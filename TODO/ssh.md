@@ -816,7 +816,7 @@ measured: a race needs two processes; the test below makes it certain.
    (`crates/podssh-ssh/src/hostkey.rs:357-381`). Else append.
 3. Hold the lock only for the read and the write, never across a prompt.
 4. When the file system refuses locks, append as today, with a verbose note
-   (a fallback that says so, `AGENTS.md:455`).
+   (a fallback that says so, `AGENTS.md:458`).
 
 ## Prove
 
@@ -7212,3 +7212,34 @@ Drafted 2026-11-26 by a drafting agent;
 Merged 2026-11-26 from the worker's draft and built: the relay's tests with the role's features and `cargo test --locked -p podssh-ws -p podssh-ssh -p podssh-cli --no-fail-fast`, 398 binaries passed after the merge's repairs (`each_refusal_is_a_line_with_its_client` took the wrong token's line for port 25's, and now finds each case's line by its target too; `ssh_record` held 255 for a recording that exists, which T-1048 makes 73; one table line of EXIT STATUS joined with the file commands' merge); clippy clean, also for `x86_64-pc-windows-gnu`; `llms-full.txt` made again. The planted run waits for T-251.
 
 The release gate of `037aafb` then failed `recording.no_overwrite` of `scripts/interop-recording.sh`, which held 255 for a recording that exists; it holds 73 now, as `ssh_record` does.
+
+
+# T-1085: `vsock://` and `podvm://` as targets of a jump
+
+**Source:** GitHub #373 (the owner, 2026-11-28), requirement 3
+**Category:** feature
+**Milestone:** backlog
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A podvm guest started with no network (`--podvm-net none`) is reached only through `podvm exec`, not as a target of
+`podssh -J`, so an IDE or a forward cannot reach it.
+
+## Premise
+
+- Read on 2026-12-01: no road of the client takes a `vsock://` or `podvm://` target.
+
+## Approach
+
+`podssh -J HOST vsock://CID:PORT` and `podssh -J HOST podvm://BOX`: the jump host opens the stream to the guest
+(vsock, or virtio-serial through `pod-link`), and the session, its pty and its `-L` forwards run over it.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test jump_vsock
+```

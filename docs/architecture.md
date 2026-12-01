@@ -257,15 +257,17 @@ bytes. See [reverse.md](reverse.md).
 | `podssh-ssh` | The SSH client: russh (aws-lc-rs) over a byte stream, the relay stream, `known_hosts`, the authentication chain, prompts, the terminal (raw mode, size, escapes), exit codes, a host-key probe, key generation | `podssh-ws` |
 | `podssh-relay` | Relay hosts, the pool and failover, tokens (mint, cache, mint again), the forward opener; the pairs, the codecs (the framing of the node and operator legs, the control messages, the close table) and the runners of the reverse road (feature `pair`); the resumable layer between two podssh ends (`session/`: its records, offsets and handshake, sans-IO, and its two ends over tokio streams); UDP in a stream (`udp/`, T-168: each datagram after its length, and the flow at the far end, a UDP socket connected to the target); the blocking facade for podvm (feature `blocking`). No C. | `podssh-ws` |
 | `podssh-ws` | The connection to the relay: TCP, proxies, the DNS fallbacks, TLS (rustls with the pure-Rust provider of `pod-tls`, PodUtils/podcrates), the WebSocket client | `pod-tls` |
-| `podssh-core` | Protocol state machines with no I/O: `irc/` | none |
-| `pod-term` (PodUtils/podcrates, taken by git tag, T-684) | A line discipline in the process, for `podssh serve` with no pty (not used yet, T-111); the grammar of a terminal's output and its ring, which `podssh session` reads | none |
-| `podssh-probe` | Facts about the structure of the relay's document (tests only) | none |
+| `podssh-core` | Protocol state machines with no I/O: `irc/`, and `chat/` (chat between two podssh ends, T-099) | none |
+| `pod-term` (PodUtils/podcrates, taken by git tag, T-684) | A line discipline in the process, for `podssh serve` where no pty opens (`crates/podssh-ssh/src/server/line.rs`, T-111); the grammar of a terminal's output and its ring, which `podssh session` reads | none |
+| `podssh-probe` | Capability detection; today the structural facts of the relay's document, read by `podssh relay spec` | none |
 | `podssh-ts` | The Tailscale adapter over `vendor/tailscale-rs` (feature `ts`) | the fork in `vendor/` |
 | `pod-iroh` (PodUtils/podcrates, taken by git tag) | The iroh road between two podssh ends (feature `iroh`, T-162, T-163): an iroh endpoint with the relays, proxy, resolver and trust store that podssh gives it (`podssh-cli`'s `iroh_way.rs`), UDP only after a probe, the resumable layer's sessions over QUIC streams, the keys in private files, the tickets, and the allowlist of a node; the fork of iroh-relay in its `vendor/` | `pod-session`, `pod-identity`, `pod-ws`, `pod-proxy`, `pod-tls` |
 | `podssh-warp` | WARP's road (feature `warp`), glue over `pod-warp` (podcrates): podssh's way out for the API and the session, a stream inside the tunnel | `podssh-ws`, `pod-warp` |
-| `podssh-tor` | The Tor road through Arti (feature `tor`) | `podssh-ws` |
+| `pod-tor` (PodUtils/podcrates, taken by git tag) | The Tor road through Arti (feature `tor`), given podssh's way out | `pod-ws`, `pod-tls`, `pod-proxy`, `pod-egress` |
+| `podssh-zerotier` | ZeroTier's road (feature `zerotier`): the vendored C++ core, linked statically | `pod-netstack`, `vendor/zerotier-node` |
+| `podssh-gsr` | The GSRN road of gsocket over `pod-gsr` (feature `gsr`) | `podssh-ws` |
 | `podssh-todo` | `cargo todo`: a wrapper of `pod-todo` (PodUtils/podcrates) with `TODO/todo.toml`, and `cargo todo interop` | none |
-| Crates of PodUtils/podcrates (T-684) | Taken by git tag: `pod-todo`, `pod-term`, `pod-identity`, `pod-core` and, in dev-dependencies, `pod-testkit`, and `pod-tls` (podssh-ws's TLS, behind thin wrappers); the others are Q101's waves (`docs/decisions.md`). From a module's import podssh changes it for fixes only (Rule Q3, `docs/decisions.md`) | none |
+| Crates of PodUtils/podcrates (T-684) | Taken by git tag: `pod-todo`, `pod-term`, `pod-identity`, `pod-core` and, in dev-dependencies, `pod-testkit`, and `pod-tls` (podssh-ws's TLS, behind thin wrappers); the others are listed in [HANDOFF.md](HANDOFF.md) and in Q101 (`docs/decisions.md`). Work on a taken crate is done in PodUtils/podcrates (Rule Q3, `docs/decisions.md`) | none |
 
 ## Design rules
 

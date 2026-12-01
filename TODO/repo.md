@@ -458,7 +458,7 @@ Read:
 3. On a run by hand, make the list of the commits since the last tag as an
    artifact, so that it can be read before a tag.
 4. Link each "Fixes #N" of a commit to its issue in the list.
-5. docs/development.md, "Release builds" (`docs/development.md:893-1040`): the
+5. docs/development.md, "Release builds" (`docs/development.md:897-1044`): the
    body is the notes file and the generated list.
 
 No new shell script: each step is a step of the workflow.
@@ -2050,7 +2050,7 @@ Read, in the tree as it is now:
   compiles one C++ file with the `cc` crate. With both variables set, the
   build must fail at `/nonexistent`; the control, with `CC` alone, must not
   stop there.
-- `docs/development.md:333-335` states the rule with `CXX`, and
+- `docs/development.md:337-339` states the rule with `CXX`, and
   `docs/STATUS.md:966` records the measurement. Rule 4 of
   `docs/architecture.md` named `CC=/nonexistent` only; it was repaired in the
   same change as the record.
@@ -2199,7 +2199,7 @@ a reviewer can see it.
 
 ## Premise
 
-Read: the rule as written is rule 3 of `docs/architecture.md:284-301` (the
+Read: the rule as written is rule 3 of `docs/architecture.md:286-303` (the
 bind check of `podssh doctor` is the one exception), rule 3 of
 `docs/target-environment.md:99-103`, and rule 2 of AGENTS.md, section 5. The
 operator ruled on 2026-10-08 (`docs/decisions.md`): Q1 allows a local
@@ -2284,7 +2284,7 @@ allowance".
   files, and a plant at each run (one `TcpListener::bind` in
   `crates/podssh-ws/src` of a temporary tree must be found). It prints the
   files read and the uses within the allowance.
-- The documents already state the rule as ruled (`docs/architecture.md:284-301`,
+- The documents already state the rule as ruled (`docs/architecture.md:286-303`,
   `docs/target-environment.md:99-103`, `AGENTS.md`, section 5): nothing to
   change there. `docs/development.md`, "Checks": the scan.
 - Prove: `python scripts/check-repo.py`: exit 0, "265 Rust files read; 32

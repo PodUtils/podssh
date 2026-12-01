@@ -6,11 +6,11 @@ measured it.
 
 ## Where things stand
 
-Read on 2026-11-27; the rows below are the measurements.
+Read on 2026-12-01; the rows below are the measurements.
 
 - **Releases.** The newest is `v1.1.0-beta.3` (2026-11-05); the newest stable is `v1.0.1`
   (2026-11-03). `v1.1.0`, the release of M10, waits for the move of the shared crates to
-  PodUtils/podcrates (T-684, T-446); betas may go out before it.
+  PodUtils/podcrates (T-684, T-446), and so does the next beta.
 - **What works.** The SSH client with the options of OpenSSH, screen frames (`--frames`, T-303),
   the files commands (`cp`, `mv`, `scp`, `sftp`, `edit`), `proxy` and `pipe`, the reverse road
   (`node`, `operator`, `relay`) with the resumable layer, `podssh relay serve` (T-720), the net
@@ -20,7 +20,7 @@ Read on 2026-11-27; the rows below are the measurements.
   HTTP/2 roads in part (T-319, T-321), the quick tunnel, and the public carriers and last fallbacks of M10 (Piping Server,
   Wisp, OpenTunnel, croc, Serveo, ssh-j, localhost.run, localtunnel, bore and others), and ZeroTier's
   road, live through ZeroTier Inc.'s roots and relay and in the release's features on Unix (T-733).
-- **The gate.** 17/18 jobs passed at `72084ae` (2026-11-27, run 46068660337); macOS BSD `od` fix at `95c11c4`.
+- **The gate.** Red at `2af14f3` (2026-11-28): one test of the manual's variables fails in each job that runs the tests of `podssh-cli` ([TODO/PROGRESS.md](../TODO/PROGRESS.md), State, item 1).
 - **Where the work is:** [TODO/PROGRESS.md](../TODO/PROGRESS.md) (the queue and the order) and
   [HANDOFF.md](HANDOFF.md) (the next step of each partial entry).
 
@@ -1665,52 +1665,15 @@ sh scripts/release-check.sh --list                        # the release check (T
 
 ## Hosted development
 
-On 2026-11-25, Codex Cloud ran `sh scripts/cloud-setup.sh --native` with an
-empty cache, then again with the populated cache. The pinned Rust 1.99.0
-toolchain and locked native dependencies passed an offline build.
-`sh scripts/session-start.sh` started both checksum-verified watchers and
-the warm run reused them. Local Git tests verified fast-forward startup
-and preservation of dirty, ahead and diverged checkouts. The Claude hook
-was exercised in the Codex host with Claude's hook variables. Its exported
-environment worked in a fresh shell.
+Measured on Codex Cloud (2026-11-25) and on Antigravity / Gemini Cloud (2026-11-27); the procedure and the
+host-specific limits are in [hosted-sessions.md](hosted-sessions.md).
 
-`sh scripts/qa-bundle.sh target/debug/podssh OUTPUT_DIR` produced a binary
-and manual that passed `sha256sum -c SHA256SUMS`. It refused an existing
-output directory and a candidate that produced no manual. The CLI also
-passed a local `podssh pipe stdio exec:/usr/bin/cat` round trip.
-
-The hosted test instructions use an owned temporary directory and scope
-the SSH configuration override to the test command. The cache-directory
-test rejected the owner of the Codex sandbox root and passed in the
-digest-pinned Debian container. Two detach cases saw zombie children on
-the host and passed when rerun under `docker-init -sg --`.
-
-On 2026-11-25, the PodRunner follow-up added the repository license to the
-QA bundle. `sha256sum -c SHA256SUMS` verified all three files and detected
-a planted license change. A startup fixture repaired a corrupt watcher
-and preserved the dirty checkout. The manual Actions procedure now starts
-with direct dispatch. The current Codex network refused the workflow
-metadata read through `gh workflow view build.yml -R PodUtils/podssh`.
-
-The default Cargo test build produced 405 executable targets. On Codex,
-libtest reported 4,252 passes, 8 failures and 87 ignored cases. All eight
-failures passed on targeted reruns. The Debian container supplied standard
-directory ownership, SSH configuration and `/proc` behavior. The terminal
-case passed with the usual short `/tmp` path, and the key generation case
-passed with `umask 022`. `cargo test --locked --offline --doc --no-fail-fast`
-completed with no doctests. The OpenSSH TOTP interop case reported that it
-could not run because `oathtool` was absent.
-
-On 2026-11-27, Antigravity / Gemini Cloud (Ubuntu 24.04 x86-64, 2 vCPUs,
-7.8 GiB RAM, `systemd`, Docker 29.10.0) ran `sh scripts/session-start.sh`
-and `sh scripts/cloud-setup.sh --native --dev-tools` (the command of
-`.agents/environment.json`). The startup set the operator's local Git
-identity, installed Rust 1.99.0 with `clippy`, `rustfmt` and
-`x86_64-unknown-linux-musl` into `/opt/rustup`, fetched locked crates into
-`/opt/cargo`, installed `groff`, `mandoc`, `shellcheck` and `musl-tools`,
-verified and self-tested both watchers, and skipped detached `setsid`
-watchers in favor of `--run-watcher watch` and `--run-watcher runs` daemon
-tasks. `. ./scripts/cloud-env.sh` set `CARGO_BUILD_JOBS=2` and
-`RUSTUP_TOOLCHAIN=1.99.0`; `python3 scripts/check-repo.py`,
-`python3 scripts/check-scripts.py`, `shellcheck`, `cargo todo check` and
-`cargo test --locked -p podssh-core` passed.
+- `sh scripts/cloud-setup.sh --native` (with `--dev-tools` on Antigravity) installs the pinned Rust 1.99.0 and the locked
+  native dependencies, with a cold and a warm cache, and the offline build passes. `sh scripts/session-start.sh` sets the
+  operator's Git identity, verifies and self-tests both watchers, and keeps a dirty, ahead or diverged checkout. On
+  Antigravity it starts no detached watcher: `--run-watcher watch` and `--run-watcher runs` run as daemon tasks.
+- `sh scripts/qa-bundle.sh BINARY OUTPUT_DIR` writes the binary, its manual and the license; `sha256sum -c SHA256SUMS`
+  verifies all three and detects a planted change; it refuses an existing directory and a candidate with no manual.
+- On Codex (2026-11-25), 8 of 4,252 cases of the default test run failed and each passed on a targeted rerun with an
+  owned temporary directory, `umask 022` and the debian container's directory ownership. Two detach cases need a subreaper (`docker-init -sg --`) where PID 1 leaves zombies;
+  the OpenSSH TOTP case says that it did not run without `oathtool`.

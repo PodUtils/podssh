@@ -550,7 +550,7 @@ that client: bytes captured from the real program (`AGENTS.md`, section 6, rule 
 ## Approach
 
 1. Add `podssh config import FORMAT FILE` (Decision). It writes `Host` blocks to stdout and a
-   summary to stderr (`docs/architecture.md:332-333`). It never writes `~/.ssh/config`; the user
+   summary to stderr (`docs/architecture.md:334-335`). It never writes `~/.ssh/config`; the user
    adds the output.
 2. First the formats that need no new crate: the Ansible INI inventory (`ansible_host`,
    `ansible_user`, `ansible_port`), Remmina `.remmina` files and MobaXterm sessions (INI), PuTTY
@@ -1954,3 +1954,38 @@ Merged and verified 2026-11-27 (Antigravity Linux x86_64, Rust 1.99.0).
   `crates/podssh-cli/tests/config_import.rs`, `crates/podssh-cli/src/man/notes_config.rs`, `docs/cli.md`,
   `TODO/config.md`, `TODO/INDEX.md`, `docs/STATUS.md`.
 - Result: `config_import::`, `tests/config_import.rs` 13 passed, `man_page` 11, `man_json` 4, clippy and rustfmt clean.
+
+
+# T-1081: A secret file is refused when others can read it or it is a link
+
+**Source:** GitHub #372 (the owner, 2026-11-28), requirement 5
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Each file that holds a secret (`--token-file`, a bootstrap lease, `--tunnel-token-file`, a private key) should be
+refused when its mode lets the group or others read it, or when its path is a symbolic link, as a token in a file
+that others read is no secret.
+
+## Premise
+
+- `crates/podssh-cli/src/access.rs:58-62`: `secret_file`, the reader of Cloudflare Access's credential files, opens
+  the path and reads it with no check of its mode or of a link.
+- The GSRN road's `--gsr-secret-file` already refuses a file that others can read (the test at
+  `crates/podssh-cli/src/gsr.rs:160`): one rule, two readers.
+
+## Approach
+
+One reader of a secret file for each of them: refuse `mode & 0o077 != 0` and a symbolic link on Unix with a
+documented exit code and one line naming the file; on Windows, the ACL check that the platform allows.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test secret_files
+```

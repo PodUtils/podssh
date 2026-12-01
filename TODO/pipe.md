@@ -72,12 +72,12 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
    (`crates/podssh-cli/src/man/examples.rs:8-328`; its test at
    `crates/podssh-cli/src/man/examples_tests.rs:101-127` learns the new variant),
    `docs/design.md:1382-1391`, `docs/STATUS.md`. Each file stays under 500
-   lines (`AGENTS.md:451-452`).
+   lines (`AGENTS.md:454-455`).
 
 ## Decision
 
 Recommendation: `exec:` splits the words itself and starts no shell, because
-podssh must not assume a shell (`AGENTS.md:402-403`), and the user can name one
+podssh must not assume a shell (`AGENTS.md:405-406`), and the user can name one
 (`exec:sh -c 'CMD'`). The alternative, a `system:` address through
 `/bin/sh -c` as in socat, lost: Windows and some images have no `/bin/sh`.
 
@@ -175,7 +175,7 @@ local program to a target, and `podssh proxy` stays a second pump.
 
 1. One adapter per kind, in crates/podssh-cli/src/pipe/remote.rs: it opens
    its road and gives a duplex stream and, at the end, a close reason. The
-   pump does not know the road (`docs/architecture.md:281-283`).
+   pump does not know the road (`docs/architecture.md:283-285`).
 2. `relay:HOST:PORT`: parse as `crates/podssh-cli/src/proxy.rs:381-391` does;
    open with `PodUtils/podssh:crates/podssh-relay/src/open.rs:212-298`. Keep the rules of
    proxy: no Close at the end of input, the ping watcher
@@ -412,7 +412,7 @@ shows that an AF_UNIX or loopback bind works (`docs/design.md:1425-1427`).
   allows the bind. The default is loopback and AF_UNIX; the user can
   configure the address and can turn listening off.
 - Read: five documents still say that podssh never listens:
-  `AGENTS.md:404-432`, `docs/architecture.md:284-301`,
+  `AGENTS.md:407-435`, `docs/architecture.md:286-303`,
   `docs/target-environment.md:99-103`, `SECURITY.md:274-309`, `README.md:47-56`.
 - Read: sandbox A refuses an AF_INET bind and allows an AF_UNIX bind
   (`docs/STATUS.md:537`). The box refuses each `bind`, AF_UNIX too
@@ -500,7 +500,7 @@ Plant: bind with no umask; the check of the mode must fail.
 ## Correction
 
 2026-10-10: three of the five documents already say what the ruling
-allows: `AGENTS.md:404-432`, `docs/architecture.md:284-301` and
+allows: `AGENTS.md:407-435`, `docs/architecture.md:286-303` and
 `docs/target-environment.md:99-103` name a listener that the user asks for,
 after a probe. `SECURITY.md` and `README.md` still said that nothing
 listens, and change here. Step 4's umask 077 makes a socket's file mode
@@ -1223,7 +1223,7 @@ and with which limits.
 - Read: through the relay, a session ends at 64 MiB (`docs/relay.md:676`);
   the traffic of a USB disk reaches that in seconds.
 - Read: podssh cannot load a module or attach a device, and never assumes a
-  privilege (`AGENTS.md:402-403`). The recipe uses the user's own `usbip` and
+  privilege (`AGENTS.md:405-406`). The recipe uses the user's own `usbip` and
   its privileges.
 
 ## Approach
@@ -1423,7 +1423,7 @@ the request's target, would be the proxy that such a program points at.
   takes one client by default, and with `--keep-listening` each client in turn, 8 at once at most,
   each joined to a new instance of the other side (`crates/podssh-cli/src/pipe/serve.rs:1-11`).
 - Read: the operator allows a listener that the user asks for, when a probe allows the bind, on
-  loopback or AF_UNIX by default (`docs/decisions.md:91`; `docs/architecture.md:284-293`); the
+  loopback or AF_UNIX by default (`docs/decisions.md:91`; `docs/architecture.md:286-295`); the
   gate's scan of listeners allows the listener of `pipe` (`scripts/check-repo.py:100-124`).
 - Read: the SOCKS side of `-D` answers once the server's channel opened, so that a client learns
   whether its target was reached (`crates/podssh-ssh/src/socks.rs:1-5`). The relay refuses a target

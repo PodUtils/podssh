@@ -1255,7 +1255,7 @@ update`, still get each defect.
 
 - `TODO/release.md:40` says "new entry: repair it, and publish `v1.0.1` by the same steps.", the
   steps of T-250.
-- `docs/development.md:1004` says "0. The version of the tag in `Cargo.toml` (`version`), then".
+- `docs/development.md:1008` says "0. The version of the tag in `Cargo.toml` (`version`), then".
 
 ## Approach
 
@@ -1456,3 +1456,35 @@ by hand at `0661ded` (run 44571898795): each job passed; its `publish` job got `
 SHA-256 and wrote `SHA256SUMS` with 11 lines (the 8 binaries, the installer, the offline bundle and
 `release-index.json`). The gate at `0661ded` (run 44571876363): each job passed. `release-proofs.yml`'s new step runs at
 the next tag.
+
+
+# T-1086: A slim build profile for small bootstrap hosts
+
+**Source:** GitHub #373 (the owner, 2026-11-28), requirement 4
+**Category:** feature
+**Milestone:** backlog
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The release binary carries each road, ZeroTier's C++ core among them, so a host with little bandwidth or disk gets
+a large binary for a first install.
+
+## Premise
+
+- Read on 2026-12-01: `crates/podssh-cli/Cargo.toml` has no feature named `slim-serve`; the release's features are
+  `release.yml`'s `RELEASE_FEATURES`.
+
+## Approach
+
+A feature profile `slim-serve` (with `--no-default-features`) without C++ and without the rarely used carriers, a
+static musl binary that `scripts/check-static.sh` passes, and its size in the release notes.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo build --release -p podssh-cli --no-default-features --features slim-serve
+```

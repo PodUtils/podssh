@@ -6565,3 +6565,43 @@ Merged and verified 2026-11-27 (Antigravity Linux x86_64, Rust 1.99.0).
 - Changed: `crates/podssh-cli/src/man/notes.rs`, `crates/podssh-cli/tests/status.rs`.
 - Result: `tests/status.rs` 12 passed (including `each_key_of_the_line_is_named_in_the_manual`), `man_page` 11,
   `man_json` 4, clippy and rustfmt clean.
+
+
+# T-1073: The gate is red: the manual's check of variables reads `AF_NETLINK` as one
+
+**Source:** the gate of `main` at `2af14f3` (2026-11-28, workflow `build`)
+**Category:** defect
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The test `man::facts::tests::each_variable_in_the_source_is_documented` fails in each job of `build` that runs the
+library tests of `podssh-cli` (`macos`, `windows`, `gate (ssh)`, `gate (iroh)`, `gate (ts)`, `gate (tor)`,
+`gate (gsr)`): "read but not in ENVIRONMENT", for `AF_NETLINK` in `crates/podssh-cli/src/node_install/system_text.rs`.
+The gate is red on `main`, which rule 1 of the work order puts before any other work.
+
+## Premise
+
+- `crates/podssh-cli/src/node_install/system_text.rs:127` passes the quoted address family `"AF_NETLINK"` to
+  `hardening.family(...)`; the line came with T-820's move of `node_install/` onto `pod-unit` (`ccc5a72`).
+- The reader of the test, `variables_read` in `crates/podssh-cli/src/man/facts/tests.rs`, takes each quoted word that
+  holds a `_` and is upper case, digits and `_` alone as a variable's name; `AF_NETLINK` is shaped so, and the test
+  (`crates/podssh-cli/src/man/facts/tests.rs:128`) finds no row of ENVIRONMENT for it.
+
+## Approach
+
+Make the reader of the test tell a name that the code reads from the environment from a constant of the host's
+interfaces, without a list of exceptions that grows by hand: a family of names that is no variable (`AF_*`, and the
+other names of `systemd.exec(5)` that the unit's text writes) is the test's table, with a planted variable that the
+reader still finds. Do not document `AF_NETLINK` as a variable. The control test beside it keeps failing on a
+planted variable.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib man::facts::tests
+```

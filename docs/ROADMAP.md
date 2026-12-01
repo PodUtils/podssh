@@ -4,9 +4,9 @@ This page gives the milestones of podssh, in order. Each milestone ends with
 something that a user can run. Its exit criteria are commands and results.
 [STATUS.md](STATUS.md) gives the measured state.
 
-- Do one milestone at a time, in order.
-- Do not start the next milestone until the exit criteria of the current
-  one pass on a real host.
+- The milestones went in order up to `v1.0.0` (M9). M10 is current; M5's
+  entries that are not done (its exit criteria, T-113, are open) and the
+  `backlog` entries go beside it, by priority ([TODO/PROGRESS.md](../TODO/PROGRESS.md)).
 - The open work of a milestone is entries in [TODO/](../TODO/INDEX.md),
   named here by id. [TODO/PROGRESS.md](../TODO/PROGRESS.md) gives the order.
   This page has no open checkbox; `cargo todo check` refuses one.

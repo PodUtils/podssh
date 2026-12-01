@@ -259,7 +259,9 @@ sh scripts/dev.sh run -- 'sh /work/scripts/gate.sh ssh'
 ```
 
 `lint` checks the format and clippy's lints (see "Checks"). `tor` runs the
-tests of `podssh-tor` and of the CLI with the feature `tor`; `gsr` those of
+tests of the CLI with the feature `tor`, with WARP's road and the Dev Tunnels
+road (the Tor road is `pod-tor` of PodUtils/podcrates, which runs its own
+tests); `gsr` those of
 `podssh-gsr` and of the CLI with the feature `gsr` (T-707), whose OpenSSL
 `openssl-src` builds from source with perl and make. The gate has no
 step at a minimum Rust and no build with no C compiler since 2026-11-05
@@ -287,14 +289,16 @@ network (Q60). By hand, with `tor` and `tor-gencert` installed:
 
 ```sh
 toml=$(sh scripts/tor-net.sh start .work/tor-net "$(hostname -I | awk '{print $1}')")
-PODSSH_TEST_TOR_NETWORK=$toml cargo test -p podssh-tor --test private_network
 PODSSH_TEST_TOR_NETWORK=$toml cargo test -p podssh-cli --features tor --test tor_private
 sh scripts/tor-net.sh wait-onion .work/tor-net
-PODSSH_TEST_TOR_NETWORK=$toml cargo test -p podssh-tor --test onion_service
+PODSSH_TEST_TOR_NETWORK=$toml cargo test -p podssh-cli --features tor --test derp_road -- --nocapture derp_onion
 sh scripts/tor-net.sh stop .work/tor-net
 ```
 
-`onion_service` (T-578) runs a node's onion service in the same network:
+The tests of `pod-tor` itself (`private_network`, `onion_service`, `transports`)
+are in PodUtils/podcrates; podssh's job `tor-net` runs the CLI's tests alone.
+
+`derp_onion` (T-578) runs a node's onion service in the same network:
 chutney's `TestingTorNetwork` makes each of its nine relays an HSDir, which
 an onion service needs five of. `wait-onion` comes first: until the
 consensus holds both shared random values (about 9 minutes after the
@@ -320,7 +324,7 @@ PODSSH_TEST_TOR_BRIDGES=$bridges cargo test -p podssh-cli --features tor --test 
 sh scripts/tor-net.sh stop .work/tor-net-bridges
 ```
 
-`cargo test -p podssh-tor --test transports` needs no network: Arti's own
+`pod-tor`'s `transports` test needs no network: Arti's own
 client of a transport reaches stand-ins of both servers through the
 sentinels.
 The other steps make sure that:

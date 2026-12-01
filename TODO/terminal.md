@@ -1,8 +1,8 @@
 This file holds the defects of the line discipline in `PodUtils/podssh:crates/podssh-terminal`,
 the rows L1 to L5 of the former defects page (`git show 3ee70dc:docs/defects.md`),
-as T-125 to T-129. `podssh serve` needs the crate on a host with no
-`/dev/ptmx` (T-111), so they come before it. No command uses the crate yet
-(`docs/STATUS.md:916`), so each defect is P2 at most. Three small terminal
+as T-125 to T-129. `podssh serve` needs the discipline on a host with no
+`/dev/ptmx` (T-111), so they came before it; the crate is now `pod-term` of
+PodUtils/podcrates (T-684), and `podssh serve` uses it. Three small terminal
 items for the backlog follow.
 
 # T-125: L1: the mode selection of the line discipline is the wrong way round
@@ -55,7 +55,7 @@ a local echo to the echo of the remote pty, so each key shows two times.
    `docs/terminal.md` ("Select a mode"), `docs/STATUS.md:916`, and the module notes
    (`PodUtils/podssh:crates/podssh-terminal/src/session.rs:1-46`,
    `PodUtils/podssh:crates/podssh-terminal/src/lib.rs:18-34`). Remove the warning markers
-   from the lines that you change (`AGENTS.md:453-454`).
+   from the lines that you change (`AGENTS.md:456-457`).
 
 ## Decision
 
@@ -169,7 +169,7 @@ writes over the rows above it.
 ## Decision
 
 Recommendation: the crate stays sans-IO and takes the size as input
-(`docs/architecture.md:276-280`); raw mode stays in `podssh-ssh`. The two
+(`docs/architecture.md:278-282`); raw mode stays in `podssh-ssh`. The two
 callers differ: the client measures its own terminal, and serve (T-111) has
 no terminal and gets the size from `pty-req` and `window-change`. Raw mode in
 the crate lost: serve has nothing to make raw, and the client's working code

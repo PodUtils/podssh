@@ -1180,7 +1180,7 @@ name is copied by hand.
   remote command with a pty (`crates/podssh-cli/src/ssh/resolve.rs:235-243`,
   `crates/podssh-cli/src/ssh/hop.rs:103-120`). Only the list is missing.
 - Read: podssh starts a program only when the user names it or a probe
-  finds it (`AGENTS.md:440-446`). Here the programs run on the server, for a
+  finds it (`AGENTS.md:443-449`). Here the programs run on the server, for a
   request of the user.
 
 ## Approach
@@ -1370,7 +1370,7 @@ expect rule.
    reads `\r`, `\n`, `\t` and `\xNN`. Each rule waits `--expect-timeout`
    (default 30 s); a miss ends the session with 255 and names the rule.
 3. No secrets: `--send` is on the command line, which each process can read
-   (`docs/architecture.md:324-326`). The manual says so; passwords come
+   (`docs/architecture.md:326-328`). The manual says so; passwords come
    through `SSH_ASKPASS`.
 4. Tasks before and after the connection: the shell does them
    (`cmd && podssh ssh host; cmd`). Only `LocalCommand` needs podssh,
@@ -1802,10 +1802,10 @@ a ticket, or a tool that asks an AI.
 ## Premise
 
 - Read: podssh starts another program only when the user names it
-  (`AGENTS.md:440-446`), as it runs `SSH_ASKPASS`: the program, no shell, and
+  (`AGENTS.md:443-449`), as it runs `SSH_ASKPASS`: the program, no shell, and
   its first line read back (`crates/podssh-ssh/src/prompt.rs:137-156`).
 - Read: credentials never go to output, logs, URLs or argv
-  (`docs/architecture.md:324-326`). The token type never shows itself
+  (`docs/architecture.md:326-328`). The token type never shows itself
   (`PodUtils/podssh:crates/podssh-relay/src/token.rs:28-57`), and doctor never shows proxy
   credentials or tokens (`docs/cli.md` lines 1345-1347 at `48a8744`).
 - Read: podssh's messages leave through two writers: `Streams.err` in the
@@ -4837,3 +4837,34 @@ cargo test -p podssh-cli --test man_flag_parity
 ## Done
 
 Merged and verified 2026-11-27 (Antigravity Linux x86_64, Rust 1.99.0): `tests/man_flag_parity.rs` 7 passed (including `help_and_manual_state_leading_hyphen_rule_for_session_and_detach_names`), `tests/man_page.rs` 11 passed, clippy and rustfmt clean.
+
+
+# T-1082: `podssh mux`: one warm session for each host, held by a daemon, on Windows too
+
+**Source:** GitHub #373 (the owner, 2026-11-28), requirement 1
+**Category:** feature
+**Milestone:** backlog
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+Win32-OpenSSH has no `ControlMaster`, so each command and each tunnel from Windows makes a new handshake.
+
+## Premise
+
+- Read on 2026-12-01: no command of `crates/podssh-cli/src/flags/` is named `mux`.
+
+## Approach
+
+`podssh mux`: a daemon over a named pipe on Windows and a Unix socket elsewhere that keeps one session (SSH and the
+end-to-end channel) for each host; `exec` reuses it; `podssh mux forward add` and `rm` change `-L` forwards live
+without dropping the others.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test mux
+```

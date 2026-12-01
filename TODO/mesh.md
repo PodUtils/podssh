@@ -6655,7 +6655,7 @@ that they let podssh in.
   which a server may count by,": a server may refuse podssh by the name of its program.
 - `PodUtils/podcrates:crates/pod-derp/tests/derp_live.rs` says "server of the fleet whose probe answers
   through the proxy of the": the live test of tailcat's fleet, 64 KiB each way, run by hand.
-- `AGENTS.md:377` says "Short, to learn whether it lets podssh in": short runs from GitHub Actions and the session's host.
+- `AGENTS.md:380` says "Short, to learn whether it lets podssh in": short runs from GitHub Actions and the session's host.
 
 ## Approach
 
@@ -6794,7 +6794,7 @@ taken over.
   proxies on", and `docs/carriers.md:260` says "No host names an operator, terms or limits. The
   sweep flagged 54 of": the sweep's hosts give no operator, and most are domains of other
   parties, so none of them is a source for this entry.
-- `AGENTS.md:378` says "The public Wisp servers that their operators run for that use":
+- `AGENTS.md:381` says "The public Wisp servers that their operators run for that use":
   short live runs may reach them.
 
 ## Approach
@@ -12330,7 +12330,7 @@ through an HTTP CONNECT proxy.
 - RFC 6062 carries the bytes on a second TCP connection to the server, bound by `ConnectionBind`,
   while the control connection that holds the allocation stays open (Read in the archive's patch,
   its file crates/podssh-ws/src/turn/mod.rs, and its docs/poc.md: "proxy logs 2 CONNECTs").
-  `AGENTS.md:404` says "Make one outbound connection", with five exceptions, none for this road.
+  `AGENTS.md:407` says "Make one outbound connection", with five exceptions, none for this road.
 - podssh-ws holds the parts of TURN's long-term credential in pure Rust: `hmac`
   (`crates/podssh-ws/Cargo.toml:42`), and `md5` and `sha1` (`crates/podssh-ws/Cargo.toml:61-62`);
   and a resolver order of its own (`PodUtils/podssh:crates/podssh-ws/src/resolve.rs:2` says "resolver works. In
@@ -17443,3 +17443,36 @@ old refusal of a key of routes alone that asks no route, which T-945 now refuses
 `node_net_url`'s new case of a node that holds a net needed a target that answers, as a node dials its target before its
 door's lines; three sentences of the manual over 25 words were split. Clippy (`-D warnings`) and rustfmt clean; the
 Windows check clean; `llms.txt` and `llms-full.txt` written again.
+
+
+# T-1079: `podssh net mint-token`: a join with no person at both ends
+
+**Source:** GitHub #372 (the owner, 2026-11-28), requirement 2
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`podssh net join` needs the owner's host to show a code while the new device types it, so cloud-init and `podinit`
+cannot enrol a node unattended.
+
+## Premise
+
+- `crates/podssh-cli/src/net/join.rs:1-6`: `join` takes the code that `podssh net invite NAME` shows on the owner's
+  host, at a prompt or on one line of a pipe, as both hosts run.
+
+## Approach
+
+`podssh net mint-token --ttl DURATION --role ROLE` writes a token that is single-use, bound to a scope and limited
+in time; `podssh net join --token-file FILE` (the file refused when others can read it or it is a link, T-1081)
+enrols with it. A token used twice or expired is refused with its own code.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test net_join_token
+```

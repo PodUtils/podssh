@@ -1,58 +1,24 @@
 # Hand-off
 
-The facts that change from day to day, as of 2026-11-27, for a session with no memory of the last
-one. Read `AGENTS.md` first. `TODO/PROGRESS.md` holds the state, tonight's queue and the work order;
+The facts that change from day to day, read on 2026-12-01, for a session with no memory of the last
+one. Read `AGENTS.md` first. `TODO/PROGRESS.md` holds the state, the next steps and the work order;
 each entry's `## Done` is its own record. Where this page and an entry disagree, the entry is right.
 This page keeps no history: git does.
 
 ## The state of `main`
 
-- **The gate:** on `72084ae` (2026-11-27, run 46068660337), 17 of 18 jobs passed (`windows`, `gate (lint)`,
-  `gate (ts)`, `gate (release)`, `gate (iroh)`, `gate (ssh)`, plus `issue-sync`, `deny`, `secrets`, and all 6
-  triggered interop workflows); the lone `macos` failure was BSD `od -An -tx1` extra spacing in
-  `crates/podssh-ssh/tests/serve_share_frames.rs`, fixed on `main` at `95c11c4`. Read the gate run of this
-  session's final push first (and `mqtt-interop.yml`'s new `filehost-0x0` job for T-738).
-- **The record agrees** (`cargo todo check`: 1003 entries — 3 open, 31 partial, 14 blocked, 955 done), and
-  `python3 scripts/check-repo.py` passes.
-- **Session work merged onto `main` (2026-11-27):**
-  - `0f336a5`, `95c11c4`, `dec781f`: **T-303 closed (`done`)** — shared-shell frames (`b`), macOS `od` fix, Mosh 1.4.0
-    reference (`f`, 320.1 ms median of 5), 3 planted defects (`g`, 3 caught), OpenSSH control master fallback (`h`).
-  - `412cad1`: `PodUtils/podcrates#263` (COORD-157) `docs/hosted-sessions.md` aligned (4-role table + 9-item worker brief).
-  - `cc1ae69`, `0184f95`: tenth black-box pass batches A and B (**T-1057 to T-1072 closed**).
-  - `72084ae`: **`PodUtils/podcrates v0.86.0` (`22d1a75`) taken** across all 39 `Cargo.lock` entries and
-    `issue-sync.yml` (**T-905 and T-975 closed**; COORDs `#359`–`#362` and `#367` closed; 6 duplicate glue layers removed).
-  - `ccc5a72`: **T-820 (partial)** — `node_install/` moved onto `pod-unit` (-210 net lines).
-  - `c4f5b8f`: **T-670 (partial)** — `podssh ping` applies road window cap (16 MiB on `--direct`) and `podssh relay serve`
-    caps forwarded downlink reads to 16 KiB.
-  - `857e7f7`: **T-720 closed (`done`)** — end-to-end net iroh relay discovery test (`relay_serve_iroh_net.rs`) and QAD Decision.
-  - `7cb5678`: **T-718 (partial)** — Cloudflare Access refusal exits 77 (no Piping fallback, never leaks secrets) and
-    `RestartPreventExitStatus=64 77 78` on `--access-host` units via `pod-unit`; only live Access account waits on operator.
-  - `e87a8f9`: **T-738 (partial)** — `mia/0x0` Docker interop harness (`scripts/interop-filehost-0x0.sh`), `filehost_0x0.rs`,
-    `t738-unsealed-upload` plant (caught), and `mqtt-interop.yml` `filehost-0x0` job (`git.0x0.st` unreachable from this VM).
-- **Releases:** the newest beta is `v1.1.0-beta.3`; the newest stable is `v1.0.1`. No release until the
-  migration to PodUtils/podcrates is done (T-684, T-446) and T-809's black-box pass is clean.
-
-## Drafts that wait
-
-**None** (as of 2026-11-27). All `wip/*` branches (`wip/t303-b-shared-frames`, `wip/qa10-t1057-t1064`,
-`wip/qa10-t1065-t1072`) and all local drafting worktrees (`t820`, `t670-pace`, `t720-iroh-net`, `t303-plant`,
-`t718-access-exit`, `t738-0x0`) are merged, verified on `main`, and removed locally. Note: `docs/research/qa10-findings.md`
-from `wip/qa10-t1057-t1064` was intentionally kept out of `main`; old merged `wip/*` remote branches await owner deletion.
-
-## Next session start (in priority order)
-
-1. **Read CI on this push:** verify `build` (including `macos` with `95c11c4`) and `mqtt-interop.yml` (`filehost-0x0`).
-   If `filehost-0x0` passes on `ubuntu-24.04`, record the run ID in `TODO/mesh.md` / `docs/STATUS.md` and **close T-738 (`done`)**.
-2. **Dispatch Actions measurements:**
-   - `gh workflow run feel-netem.yml` for `T-660`/`T-666`/`T-670` (measure `far` typing download rate after `c4f5b8f`).
-   - `gh workflow run box.yml` for `T-248` (beside running `T-248`'s local Prove: `podssh doctor`, `serve_tty`, planted `TCGETS`).
-3. **Dependabot PRs (`T-802`):** `#365` (`images/trufflehog/Dockerfile` -> `3.100.0`), `#366` (`taiki-e/install-action` -> `2.90.8`),
-   and `#364` (`peeroxide =1.8.1` + `hashbrown`; verify `--features hyperdht`, fixes 4 remote DoS advisories).
-4. **Local actionable partial/open entries:**
-   - `T-779`: 5 more clean runs of `sh scripts/m5-in-sandbox.sh BIN` from a cloud container (5 of 10 already passed) to close or capture logs.
-   - `T-304` (now unparked after `T-303` closed): evaluate QUIC datagrams for keys/frames on `pod-iroh` (coordinate with podcrates per Rule Q3).
-5. **Check PodUtils/podcrates** for any tag newer than `v0.86.0` answering `#349`, `#357`, `#358`, `#363`, `#368`, `#369`
-   (or handing over `pod-cloudflare`, `pod-ts`, `pod-relay-serve`).
+- **The gate is red** at `2af14f3`: `build` fails in each job that runs the library tests of `podssh-cli`
+  (`macos`, `windows`, `gate (ssh)`, `gate (iroh)`, `gate (ts)`, `gate (tor)`, `gate (gsr)`) on one test,
+  `man::facts::tests::each_variable_in_the_source_is_documented`, which reads `AF_NETLINK` in
+  `crates/podssh-cli/src/node_install/system_text.rs` as an undocumented variable (T-1073). `upstream` and `deny` failed
+  on 2026-11-30 and are not read. Read the gate of the newest push
+  first.
+- **The record agrees** (`cargo todo check`; the counts are in `TODO/PROGRESS.md`), and `python3 scripts/check-repo.py`
+  passes.
+- **Releases:** the newest beta is `v1.1.0-beta.3`; the newest stable is `v1.0.1`. The next beta waits for the migration to
+  PodUtils/podcrates (T-684) and a clean black-box pass (T-809).
+- **Drafts that wait:** none. The findings file of the tenth black-box pass (qa10-findings.md) was kept out of `main` on purpose.
+- **What to do next** is in `TODO/PROGRESS.md` ("Next"); the work order is there too.
 
 ## Open COORD issues
 
@@ -67,9 +33,6 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #363 (COORD-153) | ask 3 of the sixth black-box pass: failed-write class in `pod-core` (`PodUtils/podcrates@T-1413`); asks 1 and 2 (`Source::former`, failed pager) answered in `v0.86.0` |
 | #368 (COORD-155) | three asks from the ninth black-box pass: forwarder lines, a pair file's path, DNS causes as kinds (T-1049, T-1053, T-1054) |
 | #369 (COORD-156) | podcrates' record of the take of `v0.86.0` (`72084ae`), COORD-157 (`412cad1`), and `pod-unit` (`ccc5a72`), plus two asks: 8 KiB outbound chunking in `pod-e2e`/`pod-session`/`pod-relay` (T-670) and widening `pod_unit::Unit::state_dir` from 64 to `Unit::NAME_MAX` (200, T-820) |
-
-Closed on 2026-11-27, each answered in `v0.86.0` and taken at `72084ae`: #359 to #362 and #367. Earlier:
-#351 to #356, #248, #283, #311, #322, #340 to #343, #346, #347, #350.
 
 ## The sessions of PodUtils
 
@@ -106,20 +69,20 @@ the commit as a COORD issue `(to podcrates)`.
 ## The live runs and interop harnesses
 
 Each is a test ignored outside its workflow, and a workflow started by hand (or on a push of its
-road). Each has a planted run that must fail, and each did.
+road). Each has a planted run that must fail. The results, with their dates, are in `docs/STATUS.md`.
 
-| Road | Workflow | Result |
+| Road | Workflow | Note |
 | --- | --- | --- |
-| Tox (T-734) | `tox-interop.yml` | passed; live through 205.185.115.131:443 |
-| Yggdrasil (T-735) | `ygg-interop.yml` | passed; live through a wss:// peer |
-| HyperDHT (T-736) | `hyperdht-interop.yml` | passed, run 43152296592 |
-| VMess's AEAD form (T-739) | PodUtils/podcrates:.github/workflows/vmess-interop.yml | passed, run 43178390705, against Xray-core v26.10.21 |
-| Syncthing's relays (T-571) | `strelay-interop.yml` | passed, run 43164842738, live through the pool on 443 |
-| The binary's proxy nodes (T-574) | `proxy-nodes-live.yml` | 8 of 8 nodes passed, run 43305389601 |
-| ZeroTier (T-733) | `zerotier-live.yml`, `zerotier-interop.yml` | live through ZeroTier Inc.'s roots and relay; the interop passed at `72084ae` (2026-11-27, run 46068660412) |
-| Proxy lists, VLESS, Trojan, TUIC, ACME, MQTT, TURN, Outline, hostc | `proxy-lists-interop.yml`, `vless-interop.yml`, `trojan-interop.yml`, `tuic-interop.yml`, `acme-interop.yml`, `mqtt-interop.yml`, `turn-interop.yml`, `outline-interop.yml`, `hostc-interop.yml` | `proxy-lists`, `vless`, `trojan`, `acme`, `outline` passed on `72084ae` (2026-11-27); all passed on `930e5ba0`; `mqtt-interop.yml` adds `filehost-0x0` at `e87a8f9` |
-| HTTP Relay's demo (T-576) | `httprelay-probe.yml`, daily at 14:17 UTC | its `VERDICT` lines are the measurement; it never answered in three days (2026-11-14) |
-| The file hosts (T-738) | `filehost-live.yml`, `mqtt-interop.yml` (`filehost-0x0`) | `filehost-live.yml` run 43562322579 passed; `filehost-0x0` against pinned `mia/0x0` triggers on push of `e87a8f9` |
+| Tox (T-734) | `tox-interop.yml` | live through a public node on 443 |
+| Yggdrasil (T-735) | `ygg-interop.yml` | live through a `wss://` peer |
+| HyperDHT (T-736) | `hyperdht-interop.yml` | |
+| VMess's AEAD form (T-739) | PodUtils/podcrates:.github/workflows/vmess-interop.yml | against Xray-core |
+| Syncthing's relays (T-571) | `strelay-interop.yml` | live through the pool on 443 |
+| The binary's proxy nodes (T-574) | `proxy-nodes-live.yml` | 8 of 8 nodes passed when last run |
+| ZeroTier (T-733) | `zerotier-live.yml`, `zerotier-interop.yml` | live through ZeroTier Inc.'s roots and relay |
+| Proxy lists, VLESS, Trojan, TUIC, ACME, MQTT, TURN, Outline, hostc | `proxy-lists-interop.yml`, `vless-interop.yml`, `trojan-interop.yml`, `tuic-interop.yml`, `acme-interop.yml`, `mqtt-interop.yml`, `turn-interop.yml`, `outline-interop.yml`, `hostc-interop.yml` | `mqtt-interop.yml` holds the job `filehost-0x0` of T-738 |
+| HTTP Relay's demo (T-576) | `httprelay-probe.yml`, daily at 14:17 UTC | its `VERDICT` lines are the measurement; the demo had not answered once when last read (2026-11-14) |
+| The file hosts (T-738) | `filehost-live.yml`, `mqtt-interop.yml` (`filehost-0x0`) | `filehost-0x0` against a pinned `mia/0x0` passed on `main` at `2af14f3` (run 46095442230) |
 
 ## How to test
 

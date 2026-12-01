@@ -2270,8 +2270,8 @@ with no privileges needs a way that the host allows, found by a probe.
 ## Premise
 
 - Read: podssh never assumes a tool or a privilege; it starts a program only
-  when a probe found it (`AGENTS.md:402-446`).
-- Read: a credential never goes on argv or into output (`AGENTS.md:345-350`).
+  when a probe found it (`AGENTS.md:405-449`).
+- Read: a credential never goes on argv or into output (`AGENTS.md:348-353`).
   The command line of a unit file is argv, so it must hold no token.
 - Read in the reports of GitHub #20 and #18, not verified here: tty7, zuko
   and iroh-ssh install services, and iroh-ssh adds a firewall rule (which
@@ -2406,7 +2406,7 @@ own scope; serve does nothing like it.
 ## Premise
 
 - Read: podssh must not assume systemd, and starts a program only when a probe
-  found it (`AGENTS.md:402-446`, `docs/target-environment.md:116-118`).
+  found it (`AGENTS.md:405-449`, `docs/target-environment.md:116-118`).
 - Read: T-110 and T-111 start each child with `setsid`, in serve's cgroup.
 - Read in the report of GitHub #19, not verified here: ssh-obi moves its pty
   children into a transient scope when systemd is there, and works without
@@ -2484,7 +2484,7 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
 becomes a hold of the child between its fork and its exec while `busctl --user call
 org.freedesktop.systemd1 ... StartTransientUnit` moves its pid into `podssh-serve-PID-N.scope`;
 the scope keeps the child's process tree, and `setsid` and the controlling tty work as before, as
-item 2 asks. The Premise's `AGENTS.md:402-446` is section 5's rules 1 to 3 (probe at run time, one
+item 2 asks. The Premise's `AGENTS.md:405-449` is section 5's rules 1 to 3 (probe at run time, one
 connection, no helper but a program that a probe found); `busctl` is such a program.
 
 ## Done
@@ -2793,7 +2793,7 @@ a VM with no sshd, or on a network that lets only port 443 in. Without
   when the user asks for it and a probe at run time allows the bind. The
   default is loopback and AF_UNIX; the user can set the address and can turn
   listening off. The rules still say that podssh never listens
-  (`AGENTS.md:404-432`, `docs/architecture.md:284-301`).
+  (`AGENTS.md:407-435`, `docs/architecture.md:286-303`).
 - Read: russh has the listener: `Server::run_on_socket` and `run_on_address`
   (`Eugeny/russh:russh/src/server/mod.rs`, lines 900-1010 at `22c3b88`). doctor binds a
   TCP and an AF_UNIX socket to test the host, listens once on each, and closes them at once
@@ -2819,7 +2819,7 @@ a VM with no sshd, or on a network that lets only port 443 in. Without
 5. Later step: SSH and TLS on one port. Read the first bytes: `SSH-2.0-` goes
    to SSH; a TLS ClientHello (0x16) is refused.
 6. Same commit: the flags, the manual, `docs/cli.md`, and the rules in
-   `AGENTS.md:404-432` and `docs/architecture.md:284-301`, which then name this
+   `AGENTS.md:407-435` and `docs/architecture.md:286-303`, which then name this
    exception and the ruling.
 
 ## Decision
@@ -2883,7 +2883,7 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
 - The Premise's "the rules still say that podssh never listens" no longer holds: rule 2 of
   `AGENTS.md`, section 5, names as its first exception "a listener that the user asks for, when a
   probe at run time allows the bind". Step 6 changes no rule of `AGENTS.md`; the list of listeners
-  that the user asks for in `docs/architecture.md:290-291` names `podssh serve --listen`.
+  that the user asks for in `docs/architecture.md:292-293` names `podssh serve --listen`.
 - Step 1: the bind is the probe, as `pipe`'s listeners decided (T-177,
   `crates/podssh-cli/src/pipe/listen.rs:1-6`): a probe socket bound and closed before the real bind
   adds a second listener and a race, and proves nothing that the bind does not. A refusal by the
@@ -6243,3 +6243,227 @@ cargo test -p podssh-cli --test man_page
 ## Done
 
 Merged and verified 2026-11-27 (Antigravity Linux x86_64, Rust 1.99.0): `man::notes_serve::tests` 3 passed (including `the_note_of_share_names_the_writer_lease`), `tests/man_page.rs` 11 passed, `man::llms` 3 passed, clippy and rustfmt clean.
+
+
+# T-1074: `podssh serve`: privilege separation, so a session's shell runs without NoNewPrivs while the network worker keeps it
+
+**Source:** GitHub #370 (the owner, 2026-11-28)
+**Category:** feature
+**Milestone:** M5
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+`podssh serve` gives up its privileges for the whole process before it serves, so each shell and `exec` of a session
+inherits `NoNewPrivs=1`: the kernel ignores the setuid bit and the file capabilities of `sudo`, `su`, `newuidmap`
+and `newgidmap`, and the rootless helpers of podvm fail in a session. The unit that `node_install/` writes for serve
+relaxes `NoNewPrivileges` because "sudo in a session needs it", which the process then undoes itself.
+
+## Premise
+
+- `crates/podssh-cli/src/serve.rs:202` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
+  the mode of serve.
+- `crates/podssh-cli/src/harden.rs:130-147`: the plan's first step is `Step::NoNewPrivs`, then the bounding set and
+  the sets are cleared.
+- `crates/podssh-cli/src/node_install/system_text.rs:50-54` (`SERVE_RELAXED`) relaxes `NoNewPrivileges`,
+  `CapabilityBoundingSet` and `AmbientCapabilities` for serve's unit because a session's `sudo` needs them.
+- Related: T-107, T-108, T-118 and T-248 (M5's server, `partial`).
+
+## Approach
+
+1. Keep `NoNewPrivs`, the empty bounding set, seccomp and Landlock on the process that listens, exchanges keys,
+   parses before authentication and runs the SFTP server.
+2. After authentication, start a shell or an `exec` outside that process: through `systemd --user`'s
+   `StartTransientUnit` into a slice of its own where the user's bus is there (probed), else through a helper forked
+   before `give_up_at` that holds no socket of the network and takes only `(argv, env, cwd, pty)` over a private
+   `socketpair` (`SCM_RIGHTS`).
+3. `--no-shell`, `--gateway`, `--sftp-only` and `relay serve` keep `NoNewPrivs` in each process.
+4. `serve --json` and the manual name the mode: `privsep_mode` of `systemd-user`, `exec-helper` or
+   `confined-no-shell`.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test serve_privsep
+```
+
+
+# T-1075: `serve NAME`: the flags of `podssh node`, and two roads at once
+
+**Source:** GitHub #371 (the owner, 2026-11-28), requirements 1 and 2
+**Category:** feature
+**Milestone:** M5
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+`podssh serve NAME` runs the node of the pair NAME with each of `podssh node`'s settings at its default, so the
+flags of the roads, of the allowlist and of the net (`--iroh`, `--derp`, `--quick-tunnel`, `--access-host`,
+`--relay-host`, `--allow`, `--require-allow`, `--net-url`, `--spares`, `--exit`, `--routes`, `--shares`) cannot be
+given to it, and a named Cloudflare Tunnel by `--tunnel-token-file` is not there. A node also holds one road at a
+time, so a road that rotates or stalls drops the node until it reconnects.
+
+## Premise
+
+- `crates/podssh-cli/src/serve.rs:335` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
+
+## Approach
+
+1. Take the node's flags into `serve NAME` from the one table of `podssh node`'s flags, so the help, the parser and
+   the manual stay one; add `--tunnel-token-file`, the flag of `podssh funnel` (`crates/podssh-cli/src/flags/funnel.rs:10`)
+   for its client of a named tunnel with no `cloudflared`, the file refused when its mode lets others read it or it is a link (T-1081).
+2. `--modes relay,derp` (and the other roads): each road with its own loop of reconnection, its health in
+   `status --json`, and the node reachable on the other road while one rotates.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test serve_node
+cargo test -p podssh-cli --test man_page
+```
+
+
+# T-1076: `serve NAME` as a service: `--install`, `--detach --restart`, a reaper as PID 1, and a reload
+
+**Source:** GitHub #371 (the owner, 2026-11-28), requirements 3 and 4
+**Category:** feature
+**Milestone:** M5
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+`serve NAME` has no way to install itself as a service of the host, no restart of its own where no init runs, no
+reaper when it is PID 1 of a container (orphaned grandchildren stay `<defunct>`), and no reload of its settings and
+keys that keeps the live sessions.
+
+## Premise
+
+- `node_install/` writes units through `pod-unit` for `podssh node` (T-820, `partial`), including serve's relaxed
+  hardening (`crates/podssh-cli/src/node_install/system_text.rs:50-54`); `serve NAME` does not reach it
+  (`crates/podssh-cli/src/serve.rs:335`).
+
+## Approach
+
+1. `--install` and `--uninstall` through `pod-unit` (PodUtils/podcrates#277): systemd system units with the target
+   user's numeric UID written out (`XDG_RUNTIME_DIR=/run/user/UID`, never `%U` in a system unit), systemd user units,
+   OpenRC and runit.
+2. `--detach --restart` where no init runs.
+3. A reaper (`SIGCHLD`, `waitpid(-1, WNOHANG)`, `SIGTERM` passed on) when `getpid() == 1` or with `--reap`.
+4. `SIGHUP` and `podssh serve reload`: read the settings and keys again and cycle the roads, keeping the sessions of
+   the resumable layer.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test serve_service
+```
+
+
+# T-1077: `podssh verify-access`: an end-to-end check of each configured road
+
+**Source:** GitHub #371 (the owner, 2026-11-28), requirement 4
+**Category:** feature
+**Milestone:** M5
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+An operator cannot check from one command that a node is reachable and lets them in on each of its roads: the
+end-to-end channel, the SSH authentication and a command must each be tried by hand.
+
+## Premise
+
+- No command of `crates/podssh-cli/src/flags/` is named `verify-access` (read on 2026-12-01).
+
+## Approach
+
+`podssh verify-access TARGET --json`: for each configured road, the end-to-end handshake (Noise XX), the SSH
+authentication and an `exec` of `true`, with each road's latency and the peer's identity; exit 0 only when each
+required road passes, else the documented code of the first failure.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test verify_access
+```
+
+
+# T-1078: SSH certificates: user CAs and host certificates in `podssh serve`, and `@cert-authority` at the client
+
+**Source:** GitHub #372 (the owner, 2026-11-28), requirement 1
+**Category:** feature
+**Milestone:** M5
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+A fleet cannot log in to `podssh serve` with short-lived user certificates, and a client cannot verify a serve host
+by a host certificate: each key must be listed, and each host is trusted on first use.
+
+## Premise
+
+- `crates/podssh-ssh/src/server/authorized.rs:157-159`: "A certificate is not its key, and is not taken here".
+- `crates/podssh-ssh/src/server/algorithms.rs:69-74`: the server offers no host certificate
+  (`host_key_certificates` is empty).
+
+## Approach
+
+1. Server: `TrustedUserCAKeys` (principals, validity, critical options, a KRL) and `HostCertificate` for the
+   OpenSSH `*-cert-v01@openssh.com` forms.
+2. Client: `@cert-authority` lines of `known_hosts` verify a host certificate with no prompt, and a principal that
+   does not match is refused.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test serve_certificates
+```
+
+
+# T-1083: `podssh serve`: a channel window that grows with the path, and a pipelined SFTP server
+
+**Source:** GitHub #373 (the owner, 2026-11-28), requirement 2
+**Category:** feature
+**Milestone:** M5
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+`podssh serve` offers a fixed window of 512 KiB and serves SFTP one request at a time, so a copy over a path with a
+large bandwidth-delay product runs far below the link's rate.
+
+## Premise
+
+- `crates/podssh-ssh/src/run.rs:34` says "pub(crate) const WINDOW: u32 = 512 * 1024;", and the server takes it
+  (`crates/podssh-ssh/src/server/mod.rs:140`).
+- `crates/podssh-ssh/src/server/sftp/mod.rs:159` reads one packet after another in one loop.
+- Related: T-779 (a copy of 200 MiB through `podssh serve NAME` failed once, `partial`).
+
+## Approach
+
+1. The server's channel window grows with the measured path up to 16 MiB.
+2. The SFTP server answers reads and writes concurrently, with a bounded queue.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-ssh --test serve_sftp
+```

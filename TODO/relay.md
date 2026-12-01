@@ -3608,7 +3608,7 @@ to hosts that the session does not use.
 
 ## Premise
 
-- Read: `AGENTS.md:387-432`, rule 2: one outbound connection, and its four exceptions (a listener
+- Read: `AGENTS.md:390-435`, rule 2: one outbound connection, and its four exceptions (a listener
   that the user asks for, the race between relay hosts, the split HTTP road of Q44, the quick
   tunnel's second connection of Q62); `docs/decisions.md:57` adds XHTTP's second connection (Q67).
   None covers a probe of a host that the session does not use.
@@ -3725,7 +3725,7 @@ once; the test of the overlap fails.
   unasked only with `RelayRank auto`, at most once a day for each egress, 8 hosts, one probe each
   10 s at most, each with `?dial=lazy`. Item 1 no longer waits on a default.
 - 2026-11-03, the draft: the Premise's lines moved before it was read. Rule 2 begins at
-  `AGENTS.md:404`, and the rows of Q89 and Q90 came above the others: Q67 is at
+  `AGENTS.md:407`, and the rows of Q89 and Q90 came above the others: Q67 is at
   `docs/decisions.md:59`, Q83 at `docs/decisions.md:43` and Q73 at `docs/decisions.md:53`. Rule 2
   had four exceptions, and Q67's XHTTP is not among them; the draft adds Q89's as the fifth.
 - The settings file's `RelayRank` took yes or no alone (`crates/podssh-cli/src/settings.rs`, its
@@ -7344,3 +7344,72 @@ Drafted 2026-11-26 by a drafting agent;
 - Result:
 
 Merged 2026-11-26 from the worker's draft and built: the relay's tests with the role's features and `cargo test --locked -p podssh-ws -p podssh-ssh -p podssh-cli --no-fail-fast`, 398 binaries passed after the merge's repairs (`each_refusal_is_a_line_with_its_client` took the wrong token's line for port 25's, and now finds each case's line by its target too; `ssh_record` held 255 for a recording that exists, which T-1048 makes 73; one table line of EXIT STATUS joined with the file commands' merge); clippy clean, also for `x86_64-pc-windows-gnu`; `llms-full.txt` made again. The planted run waits for T-251.
+
+
+# T-1080: `podssh relay lease --scope bootstrap-pair` and the renewal of a pair at the relay role
+
+**Source:** GitHub #372 (the owner, 2026-11-28), requirement 4
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podssh's relay role mints no single-use lease for a first registration, and has no sliding renewal of a pair, so a
+self-hosted relay and PodUtils/podrelay-worker are not interchangeable.
+
+## Premise
+
+- The lease header on the forward and reverse roads is T-722 (`blocked`, a tag of podcrates).
+
+## Approach
+
+`podssh relay lease --scope bootstrap-pair --ttl DURATION`: a lease taken once, atomically; a replay gets 403.
+`POST /v1/pair/NAME/renew` renews a pair before its TTL ends. Both over the shared `pod-relay` and `pod-relay-serve`
+(PodUtils/podcrates#277).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test relay_serve_lease
+```
+
+## Start condition
+
+T-722 is done: the lease header exists on both roads.
+
+
+# T-1084: A client takes a relay role's session budget above 64 MiB, and the role's road window grows to 16 MiB
+
+**Source:** GitHub #373 (the owner, 2026-11-28), requirement 2
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A self-hosted `relay serve` may publish a session budget up to 4096 MiB, but a client still opens a new session at
+its own budget, so a long copy rotates each 64 MiB; and a pair's road holds a window of 768 KiB.
+
+## Premise
+
+- `crates/podssh-cli/src/flags/relay.rs:80-81`: `--max-session-mib` goes from 1 to 4096 (default 64), and "Above the
+  default, a client still opens a new session at its own budget".
+- `crates/podssh-ssh/src/pace/road.rs:21` says "pub const PAIR_CAP: u32 = 768 << 10;".
+
+## Approach
+
+A client takes the budget that the relay role publishes (`max_session_bytes`) when it is the user's own role, up
+to `unlimited`; the role's road (`Road::Role`) holds a window up to 16 MiB. The public relay's limits stay.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test relay_serve_budget
+```

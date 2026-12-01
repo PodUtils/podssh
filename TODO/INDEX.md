@@ -41,9 +41,9 @@ repository and CI).
 
 ## The order, and the argument for it
 
-1. The milestones go in the decided order: M3, then M4, M5 and
-   M6 (`docs/decisions.md`). M7 and M8 come after them, then the `backlog`
-   entries, then M9 (`v1.0.0`).
+1. The milestones went in the decided order up to M9 (`v1.0.0`). M10 is
+   current; the entries of M5 and of `backlog` that are not done go beside
+   it, by priority (`TODO/PROGRESS.md`, "Work order").
 2. In a milestone: P0, then P1, then P2, then P3. At one priority, an S entry
    goes first when it does not depend on a larger one.
 3. An entry that another entry depends on goes first: the transport defects
@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1003 entries: 3 open, 31 partial, 14 blocked, 955 done.**
+**1017 entries: 17 open, 31 partial, 14 blocked, 955 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 6 | 3 | 106 | 115 |
-| P2 | 0 | 20 | 4 | 351 | 375 |
-| P3 | 3 | 5 | 7 | 497 | 512 |
-| **All** | 3 | 31 | 14 | 955 | 1003 |
+| P1 | 1 | 6 | 3 | 106 | 116 |
+| P2 | 11 | 20 | 4 | 351 | 386 |
+| P3 | 5 | 5 | 7 | 497 | 514 |
+| **All** | 17 | 31 | 14 | 955 | 1017 |
 
 ## Entries
 
@@ -1079,3 +1079,17 @@ repository and CI).
 | [T-1070](multi.md) | P3 | S | backlog | defect | done | `job log --follow` of a lost tmux job says "neither its runner nor its status is there" |
 | [T-1071](multi.md) | P3 | S | backlog | docs | done | `session --help` and `--detach-name` help omit "not first a -" that the validators enforce |
 | [T-1072](serve.md) | P3 | S | backlog | docs | done | `podssh man serve` says 200 ms for the `--share` writer lease against `LEASE_IDLE`'s 400 ms |
+| [T-1073](cli.md) | P1 | S | none | defect | open | The gate is red: the manual's check of variables reads `AF_NETLINK` as one |
+| [T-1074](serve.md) | P2 | L | M5 | feature | open | `podssh serve`: privilege separation, so a session's shell runs without NoNewPrivs while the network worker keeps it |
+| [T-1075](serve.md) | P2 | L | M5 | feature | open | `serve NAME`: the flags of `podssh node`, and two roads at once |
+| [T-1076](serve.md) | P2 | L | M5 | feature | open | `serve NAME` as a service: `--install`, `--detach --restart`, a reaper as PID 1, and a reload |
+| [T-1077](serve.md) | P2 | M | M5 | feature | open | `podssh verify-access`: an end-to-end check of each configured road |
+| [T-1078](serve.md) | P2 | L | M5 | feature | open | SSH certificates: user CAs and host certificates in `podssh serve`, and `@cert-authority` at the client |
+| [T-1079](mesh.md) | P2 | M | M10 | feature | open | `podssh net mint-token`: a join with no person at both ends |
+| [T-1080](relay.md) | P2 | M | M10 | feature | open | `podssh relay lease --scope bootstrap-pair` and the renewal of a pair at the relay role |
+| [T-1081](config.md) | P2 | S | M10 | feature | open | A secret file is refused when others can read it or it is a link |
+| [T-1082](multi.md) | P2 | L | backlog | feature | open | `podssh mux`: one warm session for each host, held by a daemon, on Windows too |
+| [T-1083](serve.md) | P2 | L | M5 | feature | open | `podssh serve`: a channel window that grows with the path, and a pipelined SFTP server |
+| [T-1084](relay.md) | P2 | M | M10 | feature | open | A client takes a relay role's session budget above 64 MiB, and the role's road window grows to 16 MiB |
+| [T-1085](ssh.md) | P3 | M | backlog | feature | open | `vsock://` and `podvm://` as targets of a jump |
+| [T-1086](release.md) | P3 | M | backlog | feature | open | A slim build profile for small bootstrap hosts |

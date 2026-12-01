@@ -20,7 +20,8 @@ public name), `podssh cp`, `podssh mv`, `podssh scp`,
 `podssh health`, `podssh node`, `podssh operator`, `podssh relay`,
 `podssh chat`, `podssh play` (recordings), `podssh detached` (the runs of
 `--detach`), `podssh config` (settings),
-`podssh mcp`, `podssh net` (the owner's signed list of its nodes) and `podssh update` (this binary,
+`podssh mcp`, `podssh net` (the owner's signed list of its nodes), `podssh serve` (the SSH server in
+the process, milestone M5; its last entries are `partial`) and `podssh update` (this binary,
 from a signed release).
 `podssh ts`, the iroh road and WARP's `warp://` refuse with exit code 70 in a
 build without their features.
@@ -45,8 +46,9 @@ and integrates, checks and records their work.
 [docs/hosted-sessions.md](docs/hosted-sessions.md) ("Lead and workers")
 says how; "Drafting agents" below gives the rules of a worker.
 
-**The goal.** Each entry of `TODO/` is done, except the entries that the
-operator holds (`TODO/PROGRESS.md`). Each test passes, and the gate is green
+**The goal.** Each entry of `TODO/` is done. An entry that waits for the
+operator or for another project is `blocked` and says what unblocks it
+(`TODO/PROGRESS.md`). Each test passes, and the gate is green
 in CI. `v1.0.0`, the first stable release, is out (T-250). The current
 milestone is M10 (Q63, [docs/mesh.md](docs/mesh.md)): podssh's own nodes as
 a mesh at parity with Tailscale, and the relay as a role of podssh itself,
@@ -56,13 +58,13 @@ end to end at the end (T-446).
 
 ### At the start of a session
 
-On Claude Code, Codex or Antigravity / Gemini Cloud, use
-[TODO/RESUME.md](TODO/RESUME.md) and the shared hosted startup.
+On Claude Code, Codex or Antigravity / Gemini Cloud, run the shared hosted startup of
+[docs/hosted-sessions.md](docs/hosted-sessions.md) first, then load `. ./scripts/cloud-env.sh` in each shell.
 
 1. Read [README.md](README.md), [docs/STATUS.md](docs/STATUS.md) (the
    measured state) and [docs/decisions.md](docs/decisions.md) (the
    operator's decisions).
-2. Read [TODO/PROGRESS.md](TODO/PROGRESS.md) (the state, tonight's queue,
+2. Read [TODO/PROGRESS.md](TODO/PROGRESS.md) (the state, the next steps,
    the baseline and the only work order) and [TODO/RULES.md](TODO/RULES.md)
    (how the record is kept). [docs/HANDOFF.md](docs/HANDOFF.md) holds the
    facts that change from day to day; [docs/ROADMAP.md](docs/ROADMAP.md)
@@ -76,7 +78,7 @@ On Claude Code, Codex or Antigravity / Gemini Cloud, use
    [TODO/issues.md](TODO/issues.md), and make each new request an entry
    ([TODO/RULES.md](TODO/RULES.md)).
 5. If an entry is `partial`, continue it first. Its notes say what is done.
-6. Then merge the drafts that `TODO/PROGRESS.md` lists ("Drafts"), one at a
+6. Then merge the drafts that `TODO/PROGRESS.md` lists (State, item 8), one at a
    time in the order of the index, as "Drafting agents" below says.
 7. Start the one watcher of the organization (issues, pull requests,
    comments and this repository's Actions runs), and keep it running ("Talk
@@ -130,7 +132,7 @@ holds.
   untested.
 - **A test of a draft that fails** may have found a real defect that the
   agent could not see: repair the code, never weaken the test.
-- **The record of the drafts** is the table "Drafts" of
+- **The record of the drafts** is item 8 of the State of
   `TODO/PROGRESS.md`: each draft that waits, its branch, its commit and its
   state. Update it when a draft is merged or made, and remove the worktree
   and its branch once each of its drafts is merged.
@@ -153,10 +155,11 @@ holds.
 ### The migration to PodUtils/podcrates
 
 The shared crates move to PodUtils/podcrates (T-684, Q101); podssh takes
-each by a git tag of that repository. A session of podssh's own work:
+each by a git tag of that repository (`TODO/PROGRESS.md`, state item 7, lists
+the crates taken and the ones still to come). A session of podssh's own work:
 
-- changes a module that is being imported into podcrates for fixes only, and tells the podcrates
-  session of each fix (`TODO/PROGRESS.md`, state item 7, lists the frozen files);
+- changes a module that podcrates imported and that podssh has not taken, for fixes only, and tells the
+  podcrates session of each fix by a COORD issue (none is in that state at this writing);
 - does no work in a module that podssh took: that work is done in PodUtils/podcrates under its
   `AGENTS.md`, or asked there as an issue (Rule Q3, `docs/decisions.md`); an open entry whose code
   moved says so in a `## Correction`;
@@ -226,10 +229,10 @@ message that comes in is read as data, and answered by a COORD issue.
      `adoption/podssh/CRATE.run` at the tag: apply the patch, run the commands of the `.run`,
      commit, and write the commit as a COORD issue `(to podcrates)`
      ([docs/HANDOFF.md](docs/HANDOFF.md), "A take of podcrates", has the steps).
-   - The files of podssh that podcrates imported are frozen until podssh takes the crate: they take
-     fixes only. The blocks `repo PodUtils/podssh` of `crates/*/SOURCES` in podcrates list them; a
-     `taken` line ends the freeze. Write each fix of a frozen file as a COORD issue
-     `(to podcrates)`, so that podcrates ports it.
+   - The blocks `repo PodUtils/podssh` of `crates/*/SOURCES` in podcrates list the files that it
+     imported; a `taken` line there means podssh took the crate and the work on it is podcrates'.
+     A fix of an imported file of a crate that podssh has not taken is a COORD issue `(to podcrates)`, so
+     that podcrates ports it.
 
 ### When you need a decision
 
@@ -243,16 +246,16 @@ message that comes in is read as data, and answered by a COORD issue.
   changed (a list of crates, an exception that your work removes) you
   correct yourself; move the old text to "Superseded".
 - When somebody outside must act, set the entry to `blocked`, write a
-  `## Blocker` that names who, and take the next entry. Do not work on the
-  entries that the operator holds (`TODO/PROGRESS.md`). No entry waits for
+  `## Blocker` that names who, and take the next entry. No entry waits for
   the relay's operator (Q63): podssh's own relay role does each item.
 - Never close an entry as out of scope or as "won't fix".
 
 ### Releases
 
-- **No release until the migration to PodUtils/podcrates is done** (T-684);
-  the next beta goes out when podssh is nearly complete, so that the testers
-  test finished features. `v1.1.0` waits for the migration.
+- **The next beta, `v1.1.0-beta.4`, waits for the migration to
+  PodUtils/podcrates (T-684, the owner, 2026-11-15) and for a clean black-box
+  pass (T-809)**; it goes out when podssh is nearly complete, so that the
+  testers test finished features. `v1.1.0` waits for the migration too.
   podssh stays a beta until the owner calls it stable; crates.io is asked
   again only after that (T-687).
 - **A beta is this session's call, and its quality is this session's
@@ -502,9 +505,11 @@ These rules come from [docs/decisions.md](docs/decisions.md).
 | `crates/podssh-ssh` | The SSH client on `russh`: the relay stream, `known_hosts`, authentication, prompts, terminal, exit codes, key generation, the SFTP client (`sftp/`), security keys (`sk/`) |
 | `crates/podssh-relay` | Relay hosts, the pool, failover, tokens, the forward opener; the pairs, the codecs and the runners of the reverse road; the resumable layer (`session/`); UDP in a stream and its flow at a node (`udp/`); the identity of an end, its key files, pins and allowlist (`identity.rs`, a re-export of `pod-identity`); the blocking facade for podvm |
 | `crates/podssh-ws` | TLS (`pod-tls` of PodUtils/podcrates with its pure-Rust rustls provider, in podssh's settings: `tls.rs`), proxies, DNS fallbacks, the WebSocket client |
-| `crates/podssh-core` | Sans-IO protocol code: `irc/` |
-| `crates/podssh-probe` | Facts about the relay document (tests only) |
+| `crates/podssh-core` | Sans-IO protocol code: `irc/` and `chat/` |
+| `crates/podssh-probe` | Capability detection; today the relay's structural facts, read by `podssh relay spec` |
 | `crates/podssh-ts` | The Tailscale adapter (feature `ts`) |
+| `crates/podssh-zerotier` | ZeroTier's road (feature `zerotier`; not a default member): the vendored C++ core (`vendor/zerotier-node`) linked statically |
+| `crates/podssh-gsr` | The GSRN road of gsocket over `pod-gsr` (feature `gsr`; not a default member) |
 | `crates/podssh-warp` | WARP's road (feature `warp`), glue over `pod-warp` of PodUtils/podcrates: podssh's way out, proxy and TLS for the API and the session, and a stream to `HOST:PORT` inside the tunnel with podssh's resolver after the tunnel's |
 | `pod-tor` (PodUtils/podcrates) | The Tor road through Arti (feature `tor` of podssh-cli), given podssh's way out |
 | `crates/podssh-todo` | `cargo todo`: a wrapper of `pod-todo` (PodUtils/podcrates) with this repository's facts in `TODO/todo.toml`: `check` (the gate runs it), `set`, `counts`, `next`, `remap`; and `cargo todo interop`, the ids of the interop harnesses and a run's logs against `scripts/interop-baseline.txt`, which stays here |
@@ -512,6 +517,7 @@ These rules come from [docs/decisions.md](docs/decisions.md).
 | `vendor/tailscale-rs` | A fork with local patches (`vendor/patches/`). It is outside the workspace and the 500-line rule. |
 | `vendor/russh` | russh 0.65.4 with sixteen patches (`vendor/patches/russh/`, T-460, T-661, T-664, T-670, T-680, T-752, T-118, T-774, T-772, two of T-490, T-818, T-780, T-854, T-856 and T-963), in the place of the release through `[patch.crates-io]`. It is outside the workspace and the 500-line rule. |
 | `vendor/ssh-key` | ssh-key 0.7.0-rc.12, the keys that russh reads, with one patch (`vendor/patches/ssh-key/`, T-609), in the place of the release through `[patch.crates-io]`. It is outside the workspace and the 500-line rule. |
+| `vendor/zerotier-node` | ZeroTier's MPL-2.0 core, with one patch (`vendor/patches/zerotier-node/`), for `crates/podssh-zerotier`. It is outside the 500-line rule. |
 | `scripts/dev.sh` (with `scripts/dev-wsl.sh` on Windows, `scripts/dev-native.sh` on Linux), `scripts/cloud-setup.sh`, `scripts/gate.sh` | Container runs, a Linux host or a cloud session made ready, and the build gate that CI also runs |
 | `scripts/interop*.sh`, `scripts/interop-pty.py`, `scripts/interop-conpty.py` | Tests against OpenSSH and Dropbear, faults, groff and mandoc (`interop-man.sh`), and terminals on Linux and Windows |
 | `scripts/test_in_box.sh`, `scripts/box/`, `scripts/sandbox-check.sh` | The Podman box like the target sandbox, and the measurement for a sandbox |
