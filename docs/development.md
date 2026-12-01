@@ -418,9 +418,21 @@ that name at any depth.
 
 ## A run of GitHub Actions asked of the owner's agent
 
+The right to dispatch a workflow depends on the account that started the
+session (the owner, 2026-12-01). At the start of a session, or before its
+first dispatch, probe it with a dry run that changes nothing:
+
+```sh
+gh workflow run issue-sync.yml -R PodUtils/podssh --ref main -f dry_run=true
+gh run list -R PodUtils/podssh --workflow issue-sync.yml --event workflow_dispatch --limit 1
+```
+
+If the run starts, the session dispatches each run itself. If the dispatch
+is refused, use the fallback below for each run of this session.
+
 Check whether the intended workflow already runs on the commit. When the task
 requires a new manual run, confirm the workflow accepts `workflow_dispatch`
-and attempt it with `gh workflow run` or an available GitHub dispatch tool.
+and dispatch it with `gh workflow run` or an available GitHub dispatch tool.
 Give the exact repository, workflow, ref and required inputs.
 
 ```sh
@@ -433,8 +445,9 @@ rerunning failed jobs of a known run. Use `gh run watch -R PodUtils/podssh RUN
 --exit-status` for an accepted run. After an ambiguous response, check the
 run list for the commit before retrying or opening an issue. Correct wrong refs and inputs.
 
-If direct access is unavailable or denied, the owner's local agent can run the
-workflow. Include the direct attempt and its error in the request:
+**The fallback**, only when the probe or a dispatch was refused: the owner's
+local agent runs the workflow. Include the refused attempt and its error in the
+request:
 
 - a NEW issue of PodUtils/podssh, titled exactly `[gh action] requested`, for each run;
 - one line of why, then ONE `sh` block: `set -e` first, each `gh` command in full (`-R OWNER/REPO`
@@ -443,7 +456,8 @@ workflow. Include the direct attempt and its error in the request:
   or the line where it stopped and its error.";
 - the block of an open request is never amended, and no second block goes in a comment: close it
   and open a new issue;
-- while a block checks the head of `main`, nothing is pushed to `main` until it ran.
+- while a request is open and its block checks the head of `main`, nothing is pushed to `main`
+  until it ran. With no open request, this rule does not hold.
 
 Each such issue is mapped in `TODO/issues.md` and `TODO/github.txt` as any issue.
 

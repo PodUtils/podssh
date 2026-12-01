@@ -1,6 +1,7 @@
 # Progress
 
-The current state, the next steps, the measured baseline, and the only work order. A closed entry
+The current state, the next steps, the measured baseline, and the only work order: podssh follows its own work order,
+and no order between the projects of PodUtils holds (the owner, 2026-12-01). A closed entry
 keeps its proof in the entry, and `docs/HANDOFF.md` holds the facts that change from day to day;
 this page keeps no history (git does).
 
@@ -39,7 +40,8 @@ Read on 2026-12-01.
    label `confirmed` (the owner's rulings "Strangers" and "Issues"). Each session writes to another by a COORD issue in
    its own repository only, never by a direct message (the owner, 2026-11-12). The open COORD issues (#349, #357, #358, #363,
    #368, #369) and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731 (#195), wait behind podssh's own
-   work order, M10 included (the owner's ruling "Priority"). GitHub #370 to #373 (requests of the owner, opened 2026-11-28) map to
+   work order, M10 included (the owner's ruling "Priority"); an ask of another repository is an entry of podssh's own order
+   (the owner, 2026-12-01). GitHub #370 to #373 (requests of the owner, opened 2026-11-28) map to
    T-1074 to T-1086 and to T-446, T-711, T-779 and T-1021 (`TODO/issues.md`); #371's `v1.1.0-beta.4` stays after T-684
    and T-809. Dependabot's pull requests
    #364 (`peeroxide 1.8.1`), #365 (`trufflehog 3.100.0`) and #366 (`taiki-e/install-action 2.90.8`) are open (T-802).
@@ -74,7 +76,8 @@ Read on 2026-12-01.
 ## Next
 
 In order: (1) repair the red gate (T-1073) and read `upstream` and `deny`; (2) close T-738 from `mqtt-interop.yml`'s
-`filehost-0x0` run on `main` (46095442230, green); (3) dispatch `feel-netem.yml` (T-660, T-666, T-670: the `far` typing rate) and
+`filehost-0x0` run on `main` (46095442230, green); (3) probe whether this session can dispatch (`AGENTS.md`, "At the
+start of a session", step 8), then dispatch `feel-netem.yml` (T-660, T-666, T-670: the `far` typing rate) and
 `box.yml` (T-248); (4) the owner's requests of #370 to #373 (T-1074 to T-1086) by priority; (5) handle Dependabot's #364 to #366 (for #364, verify
 `--features hyperdht`); (6) T-779's 5 clean runs of `scripts/m5-in-sandbox.sh` and T-248's local Prove; (7) look for a
 `PodUtils/podcrates` tag newer than `v0.86.0` that answers #349, #357, #358, #363, #368 and #369, and evaluate T-304
@@ -114,8 +117,9 @@ operator interrupts it.
 5. The entries that the studies of osewa filed (Q99, `docs/research/osewa.md`) go ahead of the rest of M10: T-660, T-670
    and T-666 (each waits for a run that its `## Done` names), then the open entries of GitHub #127 to #148 by their
    priority, beside M10 (Q85, Q100).
-6. podssh's own order by priority beside M10's order below. cfb's asks stay behind podssh's own work order, M10
-   included (the owner's ruling "Priority").
+6. podssh's own order by priority beside M10's order below. An ask of another repository (a COORD issue `(to podssh)`)
+   is an entry here by its priority; no order between the projects of PodUtils holds (the owner, 2026-12-01). cfb's asks
+   stay behind podssh's own work order, M10 included (the owner's ruling "Priority").
 7. The entries of M5's `podssh serve` go by their priority after M10's entries of their priority (Q92); the work parked
    behind them ("Parked open work") starts as its condition says. T-328 (a real export of FinalShell and of Termius) and
    T-376 (the operator's throwaway cloud accounts for the live run of the roads of `iap://` and `eice://`) wait for inputs

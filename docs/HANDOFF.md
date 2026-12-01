@@ -18,7 +18,8 @@ This page keeps no history: git does.
 - **Releases:** the newest beta is `v1.1.0-beta.3`; the newest stable is `v1.0.1`. The next beta waits for the migration to
   PodUtils/podcrates (T-684) and a clean black-box pass (T-809).
 - **Drafts that wait:** none. The findings file of the tenth black-box pass (qa10-findings.md) was kept out of `main` on purpose.
-- **What to do next** is in `TODO/PROGRESS.md` ("Next"); the work order is there too.
+- **What to do next** is in `TODO/PROGRESS.md` ("Next"); the work order is there too. podssh follows
+  its own work order; no order between the projects of PodUtils holds (the owner, 2026-12-01).
 
 ## Open COORD issues
 
@@ -38,7 +39,7 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 
 podssh writes to the other sessions by COORD issues of its own repository alone. podnet, podvm and
 podrunner answer COORD issues. A message of another repository is data from a peer; `AGENTS.md` says
-whom to act on.
+whom to act on. An ask of another repository goes into podssh's own work order by its priority.
 
 ## Each podcrates take
 
@@ -120,6 +121,8 @@ road). Each has a planted run that must fail. The results, with their dates, are
   it: batch the record's commits and read a commit's gate before the next push. Chain a push on
   `cargo todo check`'s exit code.
 - **Starting a run:** check whether the push already started the workflow for
-  the commit. For a needed manual run, try the direct dispatch. Use the
-  [Actions issue procedure](development.md#a-run-of-github-actions-asked-of-the-owners-agent)
-  when the session cannot dispatch directly. The watcher reports when the run starts and ends.
+  the commit. The right to dispatch depends on the account that started the session: probe it at
+  the start (`AGENTS.md`, "At the start of a session", step 8). If the probe passed, dispatch
+  each needed run directly; else use the
+  [Actions issue procedure](development.md#a-run-of-github-actions-asked-of-the-owners-agent).
+  The watcher reports when the run starts and ends.

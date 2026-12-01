@@ -458,7 +458,7 @@ Read:
 3. On a run by hand, make the list of the commits since the last tag as an
    artifact, so that it can be read before a tag.
 4. Link each "Fixes #N" of a commit to its issue in the list.
-5. docs/development.md, "Release builds" (`docs/development.md:897-1044`): the
+5. docs/development.md, "Release builds" (`docs/development.md:911-1058`): the
    body is the notes file and the generated list.
 
 No new shell script: each step is a step of the workflow.
@@ -4769,8 +4769,8 @@ red: a session that reads the map to learn which requests wait does not see them
 
 ## Premise
 
-- Read: `TODO/RULES.md:96-97` says "Map each GitHub issue to its entries in"; an issue closes
-  when each of its entries is done, and the map then says so (`TODO/RULES.md:99-104`).
+- Read: `TODO/RULES.md:101-102` says "Map each GitHub issue to its entries in"; an issue closes
+  when each of its entries is done, and the map then says so (`TODO/RULES.md:104-109`).
 - Read: the checker knows `issues.md` as a file of the record that holds no entries
   (`PodUtils/podssh:crates/podssh-todo/src/model.rs:23`); it reads its ids and its citations, as in each file of
   `TODO/` (`PodUtils/podssh:crates/podssh-todo/src/refs.rs:22-35`), and no number of an issue.
@@ -4899,7 +4899,7 @@ that does not exist today.
 ## Decision
 
 A Correction for a target that moved won over an edit of the Prove: a Prove of a done entry is
-what ran when the entry closed (`TODO/RULES.md:41-45`). Lost: a read of the Proves of open
+what ran when the entry closed (`TODO/RULES.md:41-50`). Lost: a read of the Proves of open
 entries too, whose targets the work has not written yet; and a run of each Prove, which is the
 gate's work, not the record's.
 
@@ -4994,7 +4994,7 @@ of GitHub #69 to #72 corrected these; nothing finds the next.
    get their entry or a date, or are corrected, in the same change.
 3. A status written beside an id in those documents (`T-NNN, partial`, `(T-NNN, open)`) agrees
    with the index, unless its paragraph reads at a date or at a commit, as the record's readings
-   do (`TODO/RULES.md:153-158`): "T-099, partial" of 2026-10-10 is such a reading
+   do (`TODO/RULES.md:159-164`): "T-099, partial" of 2026-10-10 is such a reading
    (`docs/STATUS.md:916`).
 4. `TODO/RULES.md` says it, beside the rules of citations.
 
@@ -7198,7 +7198,7 @@ asks for it beside `release-short.sh`. What stays: the run on `v1.1.0-beta.4`'s 
 
 ## Problem
 
-podssh's issues are closed and commented on by hand (`TODO/RULES.md:92`), so an issue's state can drift from the
+podssh's issues are closed and commented on by hand (`TODO/RULES.md:97`), so an issue's state can drift from the
 record and mislead its readers. The ruling: an issue is open exactly while one of its entries is not done, and a
 tool writes its state as one block of its body.
 

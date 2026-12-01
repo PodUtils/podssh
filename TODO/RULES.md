@@ -40,6 +40,11 @@ recorded one.
   `TODO/todo.toml` and the defaults of `pod-todo` (PodUtils/podcrates) are the lists that the checker accepts.
 - To close an entry: run its Prove, write `## Done` with the date, the commit
   and the result, then run `cargo todo set T-NNN done`.
+- A done entry stays in its area file: the record stays whole. When the
+  pinned `pod-todo` has `todo archive` (the owner, 2026-12-01), run
+  `cargo todo archive` to move done entries into the archive that the checker
+  still reads; each id and citation stays valid. Do not move or delete a done
+  entry by hand.
 - A premise that a measurement disproves keeps its title. Write a
   `## Correction` section under it. Do not edit the premise silently.
 
@@ -107,7 +112,8 @@ entry that large is two entries.
   `TODO/issues.md` and `TODO/github.txt`, and `.github/workflows/issue-sync.yml`
   (podcrates' sync) writes the status block, closes and opens each issue to
   match. A report, a deferred issue and a tracker name one entry or more; a
-  COORD message and a `[gh action] requested` need none. `cargo todo check`
+  COORD message and a `[gh action] requested` need none (that issue is the fallback for a
+  session that cannot dispatch a workflow itself: `docs/development.md`). `cargo todo check`
   holds it (`issue_rules = "on"` in `TODO/todo.toml`). Never close or open an
   issue by hand, and never edit its block.
 - `TODO/github.txt` lists each number of the repository, an issue or a pull
