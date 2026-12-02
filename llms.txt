@@ -47,7 +47,7 @@ llms-full.txt has the manual and the documents in one file.
 - `podssh config`: ssh_config blocks from the host list of another tool: import
 - `podssh mcp`: the commands as tools for an agent: a Model Context Protocol server on stdin and stdout
 - `podssh session`: a session that outlives each call, for an agent: start it, send keys, wait until the output stops, read the screen
-- `podssh serve`: an SSH server here: one connection on stdin and stdout, as sshd -i, or the node of a pair through the relay; with a host key kept and authorized keys
+- `podssh serve`: an SSH server here: one connection on stdin and stdout, as sshd -i, or the node of a pair through the relay; with a host key kept and authorized keys; or a gateway in front of private hosts
 - `podssh detached`: the runs that --detach and -f sent into the background, by their names: list them, the state of one, stop one
 - `podssh update`: this binary from the newest release, its signature and its sum checked first; only when asked
 

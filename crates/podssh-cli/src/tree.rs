@@ -43,9 +43,10 @@ fn appended(long: &str) -> bool {
     EACH.contains(&long)
 }
 /// Value flags that one verb alone keeps each value of: `serve --listen`
-/// binds each address (T-124), and `serve --gateway-ca` reads each CA (T-902).
+/// binds each address (T-124), `serve --gateway-ca` reads each CA (T-902),
+/// and `serve --gateway-upstream-net` allows each network (T-1087).
 fn appended_in(verb: &str, long: &str) -> bool {
-    matches!((verb, long), ("serve", "listen" | "gateway-ca"))
+    matches!((verb, long), ("serve", "listen" | "gateway-ca" | "gateway-upstream-net"))
 }
 
 /// Value flags whose value may start with `-`, as getopt takes the next

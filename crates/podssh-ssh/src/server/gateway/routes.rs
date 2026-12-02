@@ -295,7 +295,7 @@ fn pattern(rest: &str) -> Result<String, String> {
 }
 
 /// `HOST[:PORT]`, an IPv6 address in brackets; 22 with no port.
-fn upstream(rest: &str) -> Result<(String, u16), String> {
+pub(crate) fn upstream(rest: &str) -> Result<(String, u16), String> {
     let wrong = || format!("upstream {rest:?}: give HOST:PORT, [IPv6]:PORT or HOST");
     if rest.contains(char::is_whitespace) {
         return Err(wrong());
@@ -334,7 +334,7 @@ fn public_key(rest: &str) -> Result<PublicKey, String> {
 }
 
 /// A principal: one word, no comma (OpenSSH splits a list of them on it).
-fn principal(rest: &str) -> Result<String, String> {
+pub(crate) fn principal(rest: &str) -> Result<String, String> {
     let fits = rest.len() <= MOST_PRINCIPAL
         && !rest.starts_with('-')
         && rest.bytes().all(|b| b.is_ascii_graphic() && b != b',');

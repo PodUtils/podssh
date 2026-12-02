@@ -6,7 +6,8 @@
 //! of its routes alone, so a flag that would rule a local session or add a
 //! key would be a promise that nothing keeps. `--gateway net:NAME` takes
 //! the routes of the net's signed document instead (T-902,
-//! `serve_gateway_net.rs`).
+//! `serve_gateway_net.rs`). `--gateway approve:URL` asks an approval service
+//! at each login (T-1087, `serve_gateway_approve.rs`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -24,12 +25,22 @@ pub fn sources(args: &ServeArgs, default: Option<PathBuf>) -> Result<Sources, Re
         if let Some(flag) = args.net.given() {
             return Err(Refusal::usage(format!("{flag} goes with --gateway net:NAME, a gateway of the net")));
         }
+        if let Some(flag) = args.approve.given() {
+            return Err(Refusal::usage(format!("{flag} goes with --gateway approve:URL, an approval gateway")));
+        }
         return Sources::of(&args.authorized_key, &args.authorized_keys, default);
     };
     if let Some(flag) = refused_with(args) {
         return Err(Refusal::usage(format!(
             "--gateway and {flag}: a gateway runs nothing on this host and lets in the keys of its routes alone"
         )));
+    }
+    // An approval service in place of routes (T-1087).
+    if let Some(url) = crate::serve_gateway_approve::url_of(path) {
+        return crate::serve_gateway_approve::open(url, args).map(Sources::approval_of);
+    }
+    if let Some(flag) = args.approve.given() {
+        return Err(Refusal::usage(format!("{flag} goes with --gateway approve:URL, an approval gateway")));
     }
     // The routes of the net's signed document (T-902).
     if let Some(name) = crate::serve_gateway_net::name_of(path) {

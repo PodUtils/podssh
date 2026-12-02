@@ -1,6 +1,8 @@
 //! The note of `podssh serve --gateway` (T-836): the route table, the login
 //! upstream by a certificate of the route's CA, and what is carried; and
-//! the routes of the net's signed document, `--gateway net:NAME` (T-902).
+//! the routes of the net's signed document, `--gateway net:NAME` (T-902);
+//! and the logins that an approval service decides, `--gateway approve:URL`
+//! (T-1087).
 
 pub const GATEWAY_NET: &str = "--gateway net:NAME takes the routes of the gateway NAME from the net's signed \
      document that this host holds (see podssh net). Its owner signs them with podssh net gateway set NAME FILE. \
@@ -41,3 +43,32 @@ pub const GATEWAY: &str = "--gateway FILE makes serve a gateway in front of priv
      serve's own sessions (--authorized-key, --authorized-keys, --shell, --pty, --motd, --shell-integration, \
      --share, --keep-lease, --totp, --publish-remote, --remote-listen, --revoke-ends-sessions) is a usage error \
      (64).";
+
+pub const GATEWAY_APPROVE: &str =
+    "--gateway approve:URL asks the approval service at URL for each login, in place of routes. URL is https://, \
+     or http:// to a loopback address. Each call sends the token of --gateway-token FILE as Authorization: \
+     Bearer. FILE is this user's, mode 0600, and its text is trimmed; the token is never printed. After the \
+     client signs with a key, serve sends POST URL/login. It names the target, the login name, the lane, the key, \
+     and the client's address and version. The target is the login name when it reads eph-NAME (a-z, 0-9 and -, 1 \
+     to 40 after eph-), else null. granted names the machine: its upstream IP:PORT, its pinned host key and the \
+     principal. The upstream must be in a network of --gateway-upstream-net NET (repeated; 100.64.0.0/10 with \
+     none). serve logs in there by a certificate of the one --gateway-ca FILE, as a route does. pending lets the \
+     client in with no upstream. Its first shell, exec or subsystem is told on stderr where the operator \
+     approves, and waits. It waits --gateway-hold SECS with no pty (30), and --gateway-hold-pty SECS with one \
+     (600). serve polls GET URL/wait/REQUEST meanwhile. Once granted, the session runs with its pty and env, and \
+     so do the later sessions of the connection. A denial, an expiry, the end of the hold or a service that fails \
+     ends the session with its reason and 255. A forward while pending is refused with the URL. denied, unknown, \
+     a status other than 200 and an answer that does not read refuse the key. The client may then try its next \
+     key; serve asks 8 times at most for a connection. A client with no key gets keyboard-interactive with the \
+     URL as its instruction and no prompt. It waits up to --gateway-hold-pty, and its approval is for its \
+     connection alone. Under --listen, give a --login-timeout longer than that hold. The first line of the stream \
+     picks the lane. SSH- is the client itself. PODSSH-VIA v1 TARGET CLIENT-IP TIME NONCE MAC is the service's \
+     WebSocket lane. MAC is an HMAC-SHA256 of the line before it, keyed with the trimmed text of \
+     --gateway-via-key FILE. TIME is within 120 s of this host's clock, and the line is 256 bytes at most. A \
+     serve of --listen takes each NONCE once within 240 s. Its TARGET and CLIENT-IP are the login's. Any other \
+     first line, a mac that does not hold, or no line within 10 s closes the connection. --gateway-label WORD \
+     starts each line that the client is shown (podssh). The audit log has a serve.gateway.decision line for each \
+     answer. These refuse the start (64): no --gateway-token, not one --gateway-ca, and a hold out of 1 to 3600. \
+     So do a network or label that does not read, a flag of the net, and these flags with another --gateway. \
+     These refuse it too (78): a token or via key that others may read or that is empty. So do a via key of fewer \
+     than 32 characters, and a CA that does not read.";

@@ -1062,10 +1062,10 @@ out with matching digests.
   T-079), and the operator connects through the relay (T-084).
 - Read: `vi`, `less` and `top` need a real pty (`docs/terminal.md:257-261`).
   The measured sandboxes have no `/dev/ptmx` (`docs/target-environment.md:26`,
-  `docs/STATUS.md:538`). With no pty device, no podssh code can give the child
+  `docs/STATUS.md:539`). With no pty device, no podssh code can give the child
   a tty: shims are excluded (`docs/decisions.md:115`).
 - Read: one relay session carries 64 MiB, both directions together
-  (`docs/relay.md:758`; measured: `docs/STATUS.md:546`). 200 MiB each way
+  (`docs/relay.md:758`; measured: `docs/STATUS.md:547`). 200 MiB each way
   needs the new sessions of T-137.
 - Read: the box matches the sandbox, except the `EACCES` on loopback
   `connect()` (`scripts/test_in_box.sh:67-74`).
@@ -2532,7 +2532,7 @@ default of russh refuses each `tcpip-forward` with no reason.
 - Read: the cage refuses `bind` (`docs/target-environment.md:25`; the box:
   `scripts/box/probe.sh:109-117`). The operator's ruling on Q1 (2026-10-08)
   allows a listener only when the user asks and a probe allows the bind.
-- Read: `docs/design.md:1425-1427` allows a listener on the far side. The relay
+- Read: `docs/design.md:1483-1485` allows a listener on the far side. The relay
   is a listener that podssh does not run: a node name takes operator
   sessions (`docs/relay.md:836-860`).
 - Read in the report of GitHub #18, not verified here: sandhole publishes
@@ -2953,7 +2953,7 @@ no reason (`docs/target-environment.md:88-89`).
   the report are older; the content is at the lines given here.
 - Read: the report says that `docs/cli.md` records why podssh does not call
   `getpwuid`. It does not; that record is `docs/target-environment.md:37-44`.
-- Read: a sandbox mounts `/tmp` and `$HOME` noexec (`docs/STATUS.md:538`):
+- Read: a sandbox mounts `/tmp` and `$HOME` noexec (`docs/STATUS.md:539`):
   the mode bits pass there, the exec fails, and `access(X_OK)` fails. doctor
   runs a real copy, as "only a real attempt tells them apart"
   (`crates/podssh-cli/src/doctor/host.rs:246-248`).
@@ -3009,7 +3009,7 @@ a data file `dash` (mode 0644), a data file with mode 0755 (the spawn or its
 run fails), a link to a missing file and a good shell: each failure is
 named, and the good shell wins. A planted `exists()` test fails the
 directory case (`t222-exists-test`). A copy of `/bin/sh` in `/dev/shm`
-(noexec: `docs/STATUS.md:485`) is refused as `--shell`, in serve_shell.rs
+(noexec: `docs/STATUS.md:486`) is refused as `--shell`, in serve_shell.rs
 and through the binary in crates/podssh-cli/tests/serve_openssh.rs, each
 "did not run" where `/dev/shm` is not noexec. The binary refuses a missing
 named shell with 78, and OpenSSH's client meets the same line. The static
@@ -3027,10 +3027,10 @@ the entry joins the work order by its priority.
   `/bin/sh` after it. That choice is the client's, and stays apart; the server's search is
   crates/podssh-ssh/src/server/shell.rs. `serve` is a verb since T-107, with its flags in
   `crates/podssh-cli/src/flags/serve.rs` (Approach item 6's `flags.rs` is that file).
-- `docs/STATUS.md:537` is now the head of a table of two sandboxes and says nothing of noexec. The
-  noexec mount that the record measured is `/dev/shm` (`docs/STATUS.md:485`, `docs/STATUS.md:512`),
+- `docs/STATUS.md:538` is now the head of a table of two sandboxes and says nothing of noexec. The
+  noexec mount that the record measured is `/dev/shm` (`docs/STATUS.md:486`, `docs/STATUS.md:513`),
   and a home that runs no program is podvm's `/state/home` (`docs/target-environment.md:37-44`).
-  The Prove's `docs/STATUS.md:483` is `docs/STATUS.md:485`.
+  The Prove's `docs/STATUS.md:484` is `docs/STATUS.md:486`.
 - doctor's "only a real attempt tells them apart" moved to `crates/podssh-cli/src/doctor/host.rs:232`.
 - Approach item 2's spawn that fails: glibc's `execvp`, which Rust's `Command` calls with a
   `pre_exec`, hands a file that the kernel refuses with ENOEXEC to `/bin/sh` as a script, so the
@@ -3089,10 +3089,10 @@ criterion of M5 (T-113) needs them.
 
 - Read: `podssh doctor` asks for a pty with `posix_openpt`
   (`crates/podssh-cli/src/doctor/unix.rs:95-153`). Both real sandboxes have no
-  `/dev/ptmx` (`docs/STATUS.md:538`), and the target has no `/dev/pts`
+  `/dev/ptmx` (`docs/STATUS.md:539`), and the target has no `/dev/pts`
   (`docs/target-environment.md:26`).
 - Read: the box and the sandboxes run with `NoNewPrivs=1` and a seccomp
-  filter (`docs/STATUS.md:501`). With `NoNewPrivs=1`, a process can add a
+  filter (`docs/STATUS.md:502`). With `NoNewPrivs=1`, a process can add a
   filter of its own; a filter is inherited by each child.
 - Read, not measured here: for a program, a tty is the success of the tty
   `ioctl` calls on its descriptors. musl's `isatty` calls `TIOCGWINSZ`;
@@ -3176,8 +3176,8 @@ instance can be one more path of that list, and serve grants a `pty-req` on what
 
 2026-11-13 (T-248's draft; the measurements are [docs/research/serve-tty.md](../docs/research/serve-tty.md)).
 
-- The citations of the Premise moved: the sandboxes' "no `/dev/ptmx`" is `docs/STATUS.md:537`, the
-  box's `NoNewPrivs=1` and seccomp `docs/STATUS.md:500`, and the refusals of `unshare`, `mount` and
+- The citations of the Premise moved: the sandboxes' "no `/dev/ptmx`" is `docs/STATUS.md:538`, the
+  box's `NoNewPrivs=1` and seccomp `docs/STATUS.md:501`, and the refusals of `unshare`, `mount` and
   `chroot` `docs/target-environment.md:19`.
 - The third Premise holds, measured: a static glibc 2.39 `isatty` asks `TCGETS` and a static musl one
   `TIOCGWINSZ`.
@@ -5805,7 +5805,7 @@ OpenSSH, `Other` for a custom one, `OPENSSH_DEFAULT` for the five permits of `ss
 `Mint::sign_with(&issuer, &[Extension])`, which writes them in the order of their names (PodUtils/podcrates@T-1371).
 
 Two facts the Approach did not name. `Mint` signs with an Ed25519 issuer alone (a `pod_identity::Identity`), where a
-route's CA is any key that `podssh ssh -i` reads (`crates/podssh-ssh/src/server/gateway/mod.rs:162`); and the
+route's CA is any key that `podssh ssh -i` reads (`crates/podssh-ssh/src/server/gateway/mod.rs:165`); and the
 gateway's certificate holds two permits, `permit-pty` and `permit-port-forwarding`, not `OPENSSH_DEFAULT`
 (which would add the agent, X11 and `~/.ssh/rc`, each a widening of what a login through the gateway may do).
 
@@ -6263,7 +6263,7 @@ relaxes `NoNewPrivileges` because "sudo in a session needs it", which the proces
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:202` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
+- `crates/podssh-cli/src/serve.rs:207` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
   the mode of serve.
 - `crates/podssh-cli/src/harden.rs:130-147`: the plan's first step is `Step::NoNewPrivs`, then the bounding set and
   the sets are cleared.
@@ -6310,7 +6310,7 @@ time, so a road that rotates or stalls drops the node until it reconnects.
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:335` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
+- `crates/podssh-cli/src/serve.rs:341` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
 
 ## Approach
 
@@ -6348,7 +6348,7 @@ keys that keeps the live sessions.
 
 - `node_install/` writes units through `pod-unit` for `podssh node` (T-820, `partial`), including serve's relaxed
   hardening (`crates/podssh-cli/src/node_install/system_text.rs:50-54`); `serve NAME` does not reach it
-  (`crates/podssh-cli/src/serve.rs:335`).
+  (`crates/podssh-cli/src/serve.rs:341`).
 
 ## Approach
 
@@ -6467,3 +6467,120 @@ large bandwidth-delay product runs far below the link's rate.
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-ssh --test serve_sftp
 ```
+
+# T-1087: `podssh serve --gateway approve:URL`: logins that an approval service decides
+
+**Source:** eph-ssh, the operator's approval service for throwaway machines on a tailnet (its design is kept outside
+this repository), asked by the operator (2026-12-02)
+**Category:** feature
+**Milestone:** backlog
+**Priority:** P2
+**Effort:** M
+**Status:** done
+
+## Problem
+
+eph-ssh puts one SSH gateway in front of throwaway machines on a tailnet. Which key may reach which
+machine is decided by the operator, per request, through an HTTP service, long after the gateway started: a route
+table read at the start (T-836) or a signed document (T-902) cannot hold a login that waits for a human, and a client
+that has no key at all has no route.
+
+## Premise
+
+- Read: the gateway of T-836 decides at `auth_publickey` from a table, and logs in upstream by a 30 s certificate
+  of the route's CA (`crates/podssh-ssh/src/server/gateway/handler.rs`, `crates/podssh-ssh/src/server/gateway/upstream.rs`).
+- Read: russh reads the client's version line itself; a line before it (the service's WebSocket lane, which must say
+  who the client is and which machine it wants) has to be read and taken off before russh starts.
+- Read: the vendored russh accepts a login at `Auth::Accept` with nothing upstream, and answers keyboard-interactive
+  with `Auth::Partial` (name, instruction, prompts), zero prompts included.
+
+## Approach
+
+1. `--gateway approve:URL` with `--gateway-token`, the one `--gateway-ca`, `--gateway-via-key`, `--gateway-hold`,
+   `--gateway-hold-pty`, `--gateway-upstream-net` and `--gateway-label`; the refusals at the start (64 and 78).
+2. The login: `POST login` after a signature; `granted` logs in upstream as a route does; `pending` accepts with no
+   upstream; anything else refuses the key. A client with no key: keyboard-interactive, the URL as the instruction,
+   held while `wait` is polled.
+3. A pending session: hold pty and env, say the URL at the first start, poll `wait`, then log in upstream, open the
+   twin, replay the held requests and the start, and pump; or say why and end with 255.
+4. The first line: `SSH-` (direct), or a `PODSSH-VIA v1` preamble checked by HMAC, time and form; anything else
+   closes.
+5. The manual's note, the flag rows, `docs/cli.md`, `--print-unit`.
+
+## Decision
+
+2026-12-02, the draft's calls against eph-ssh's design, each with what lost:
+
+- **The service is asked after the signature, never at the offer.** Each offered key is accepted as a probe; the
+  signed key is sent with `POST login`, and a refusal lets the client try its next key, 8 asks at most for a
+  connection. Lost: asking at the offer (a key that the client cannot sign with would start an approval).
+- **A pending login is a login with no upstream** (`handler_approve.rs`, `approve/held.rs`): its session channels
+  are local until the first start, which polls `wait` up to the hold; a grant serves each later channel of the
+  connection at once. A grant's `until` is read at the login alone; a session that runs is not cut at it. Lost: a
+  second login round that holds the client in authentication (OpenSSH shows nothing while it waits).
+- **A client with no key waits in keyboard-interactive** for `--gateway-hold-pty` (600 s): it has no channel to be
+  told on, and its approval holds for that connection alone. Its result is a second round with no prompt, whose
+  instruction is the refusal when there is one. No auth banner: russh asks for it before the user is known. Under
+  `--listen` the wait is within the listener's `--login-timeout` (T-631), which the deployment sets longer.
+- **The preamble's key is the via key file's trimmed text, as bytes**, never decoded. Its nonce is taken once by the
+  process within twice the window (240 s; 4096 at most, past which a preamble is refused): a gateway of `--listen`
+  refuses a copy. Under `--stdio` (`Accept=yes`) each connection is a process, and a copy within the window goes
+  unseen; such a line names a machine and a client address, and lets in nothing by itself. Lost: a store of nonces
+  shared by the processes (a file and its lock at each connection).
+- **The secret files are this user's, mode 0600** (`pod_core`'s reader refuses a bit for the group or others), as
+  eph-ssh's design has them: owner `podssh-gw`, the user that the gateway runs as. Lost: a group that reads them.
+- **An upstream is an IP literal in an allowed network** (`--gateway-upstream-net`, the tailnet's `100.64.0.0/10` by
+  default): a name would be resolved by the gateway's host, outside the operator's grant.
+- **`http://` only to a loopback address**, for a test or a service on the same host; a token never crosses a network
+  in clear.
+- **Outside the entry, repaired here** (`AGENTS.md` rule 8): `--print-unit` made `--gateway approve:URL` a path;
+  it keeps it whole now, and writes the new flags.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-ssh --lib server::gateway
+cargo test -p podssh-cli --lib serve_gateway
+cargo test -p podssh-cli --test serve_gateway_approve
+cargo test -p podssh-cli --test serve_gateway_openssh
+```
+
+OpenSSH's client through `serve --gateway approve:URL`, against a stock sshd that trusts the CA and a service that
+the test plays: a grant runs at once; pending then granted runs, with the URL on stderr; pending to the end of the
+hold exits 255; a denial and an upstream outside the networks are refused; a preamble names the machine and the
+client, and one whose mac fails closes; a client with no key is let in once approved; under `--listen` the direct
+lane's client is the TCP peer, and a copied preamble is refused.
+
+## Done
+
+2026-12-02: drafted for eph-ssh on the branch `eph-approval-gateway` (`b9669b18`, the gateway; `762e5082`, the
+nonces of a gateway of `--listen`), built and run on a fleet host (Rust 1.100.1, OpenSSH 10.0p2's client and sshd):
+
+- The service and its answers, `crates/podssh-ssh/src/server/gateway/approve/`: `answer.rs` (each decision read
+  strictly; a status other than 200 is a refusal), `service.rs` (the HTTPS client with the bearer, `POST login`, the
+  wait loop, the lines that the client is shown), `preamble.rs` (the first line, the HMAC, the stream that russh
+  then reads), `held.rs` (a pending session: its held requests, the wait, the twin, the replay), `mod.rs` (the
+  approval, its networks). Tests: `answer_tests.rs`, `preamble_tests.rs`, `service_tests.rs` (the wait under a paused
+  clock), and the networks in `mod.rs`.
+- The handler, `crates/podssh-ssh/src/server/gateway/handler_approve.rs` beside `handler.rs`; the pump takes a
+  channel already split and the messages that came while it waited (`pump.rs`, `Backlog::early` in
+  `crates/podssh-ssh/src/io/beside.rs`); `serve` reads the first lines before russh (`server/mod.rs`); the audit
+  log's `serve.gateway.decision` lines (`crates/podssh-ssh/src/server/audit/marks.rs`).
+- The command line, `crates/podssh-cli/src/serve_gateway_approve.rs`, its table of refusals in
+  `serve_gateway_approve_tests.rs`, the flag rows, `--print-unit`, the manual's `GATEWAY_APPROVE`, `docs/cli.md`.
+- Against OpenSSH, `crates/podssh-cli/tests/serve_gateway_approve.rs`: five tests, the service a thread of the
+  test on the loopback, the fifth a gateway of `--listen`; the second also runs a pending session with a pty
+  (`ssh -tt`), whose held pty request is replayed upstream before the start (`21f82f3e`).
+
+The run: `CARGO_BUILD_JOBS=4 cargo test -p podssh-ssh --lib server::gateway`: 16 passed (the crate's `--lib`: 639);
+`-p podssh-cli --lib serve_gateway`: 4 passed; `--test serve_gateway_approve`: 5 passed; `--test
+serve_gateway_openssh`: 4 passed. Planted: a preamble whose mac is not checked fails two unit tests and
+`a_preamble_names_the_machine_and_the_client_and_one_whose_mac_fails_closes` (the forged line logs in); a grant
+outside the networks taken fails `a_grant_routes_only_inside_the_allowed_networks` and
+`a_grant_runs_at_once_and_a_denial_or_a_far_upstream_is_refused`. Clippy with the gate's lints and rustfmt: clean.
+`-p podssh-cli --lib`: 1420 passed, 5 failed that are not this entry's: three of `serve_keys` and one of
+`list_hosts` under that host's umask 0002 (they pass under 022), and `man::facts`, which fails at `5dcfdcdc` too
+(`AF_NETLINK` of `crates/podssh-cli/src/node_install/system_text.rs`). A static `x86_64-unknown-linux-musl`
+release binary of `762e5082` went to the operator's eph-ssh, with its SHA-256 and the commit beside it. The entry is
+done.

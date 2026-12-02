@@ -40,7 +40,7 @@ reasons (`crates/podssh-ws/src/close.rs:48`); PEM bundles
 (`crates/podssh-ssh/src/escape.rs:94`); IRC lines and frames
 (`crates/podssh-core/src/irc/encode.rs:88`,
 `crates/podssh-core/src/irc/framing.rs:110`); the command line
-(`crates/podssh-cli/src/tree.rs:127`). No fuzz target exists. libFuzzer is
+(`crates/podssh-cli/src/tree.rs:128`). No fuzz target exists. libFuzzer is
 C++, and the message of commit `a378863` says that `rust:1-alpine` has no C++
 compiler.
 
@@ -831,7 +831,7 @@ The test target `properties` of `podssh-ws` moved to `pod-ws` of PodUtils/podcra
 
 # T-203: The fault-injection harness: latency, jitter, bandwidth, a new address
 
-**Source:** `docs/design.md:891-893` (layers 2 and 3 need the harness
+**Source:** `docs/design.md:949-951` (layers 2 and 3 need the harness
 extended), and the exit criteria of M6 (`docs/ROADMAP.md`, M6; T-156).
 **Category:** chore
 **Milestone:** M6
@@ -857,7 +857,7 @@ Read:
   names and answers a status (`scripts/fake-proxy.py:1-32`). Neither shapes
   the traffic.
 - `scripts/interop-faults.sh:35-44` starts one stand-in for each fault; its
-  checks are at lines 73-182 at `8d668b7` (`docs/STATUS.md:837-857`, 14 of 14 since T-236).
+  checks are at lines 73-182 at `8d668b7` (`docs/STATUS.md:839-859`, 14 of 14 since T-236).
 - The time limits that latency meets today: the SSH handshake, 60 s
   (`crates/podssh-ssh/src/options.rs:403`, enforced at
   `crates/podssh-ssh/src/run.rs:385-388`); a reply, 30 s
@@ -991,7 +991,7 @@ Read, each claim of GitHub #34 at the lines as they are now:
 - `crates/podssh-ssh/src/io/msg.rs:57-64`, with `crates/podssh-ssh/src/io.rs:82-84`,
   maps an exit status that does not fit
   (the -1 of `railway.new`) to 255, and an exit signal to 128 plus its number
-  (`docs/STATUS.md:260`, `docs/STATUS.md:266`).
+  (`docs/STATUS.md:261`, `docs/STATUS.md:267`).
 - A correction to the framing of #34: for a signal, podssh differs from
   OpenSSH on purpose. `docs/cli.md:7395-7396` says 128 plus the signal's number,
   and that OpenSSH gives 255. `crates/podssh-ssh/src/lib.rs:16` says that the
@@ -5075,7 +5075,7 @@ end sends while podssh waits.
 
 - Read: `crates/podssh-ssh/src/exec.rs:184` awaits `channel.eof()` with no bound after an upload that read nothing.
 - Read: `crates/podssh-ssh/src/elevate.rs:313` and `:358`; `crates/podssh-cli/src/ping/far.rs:124` and `:186`;
-  `crates/podssh-cli/src/ping/load.rs:80`; `crates/podssh-ssh/src/server/gateway/pump.rs:125`.
+  `crates/podssh-cli/src/ping/load.rs:80`; `crates/podssh-ssh/src/server/gateway/pump.rs:160`.
 - Read: `crates/podssh-ssh/src/io/beside.rs` takes the channel's messages while a write waits, and the test
   `each_wait_of_a_pump_on_the_session_goes_beside_the_channel` holds the pump's waits to it.
 
@@ -5354,3 +5354,156 @@ The Windows job of the next gate passes `access_relay`.
 
 2026-11-26: `crates/podssh-cli/tests/access_relay.rs` (`echo`); `cargo test -p podssh-cli --test access_relay` 3 passed
 here (Linux); clippy for `x86_64-pc-windows-gnu` clean. The proof is the next Windows job.
+
+# T-1088: `deny` is red on two advisories: curve25519-dalek's AVX-512 backend and snow's handshake rollback
+
+**Source:** the gate of `main` at `5dcfdcdc` and of the pull request of T-1087 (2026-12-01 and 2026-12-02, workflow
+`deny`)
+**Category:** defect
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`deny` fails on `main` and on each push since 2026-12-01: `cargo deny --locked check advisories` finds
+RUSTSEC-2026-0620 in `curve25519-dalek` 4.1.3 and 5.0.0, and RUSTSEC-2026-0626 in `snow` 0.10.0.
+
+## Premise
+
+- Read: RUSTSEC-2026-0620 (2026-11-29, x86_64; `rustsec/advisory-db:crates/curve25519-dalek/RUSTSEC-2026-0620.md`):
+  the AVX-512 backend of `curve25519-dalek` can compute a scalar multiplication on an attacker's point wrongly. It is
+  fixed in 5.1.0 and in no 4.x. 5.0.0 takes that backend with `--cfg curve25519_dalek_backend="avx512"` or the target
+  features `avx512ifma` and `avx512vl`; 4.0.0 to 4.1.3 only when built with nightly Rust, on a CPU that has them.
+- Read: RUSTSEC-2026-0626 (2026-11-30; `rustsec/advisory-db:crates/snow/RUSTSEC-2026-0626.md`): the rollback of
+  `snow`'s `HandshakeState` does not restore its `CipherState`, a denial of service by tampered input. It is fixed in
+  0.10.2 and ^0.9.7.
+- Read: `Cargo.lock` had `curve25519-dalek` 5.0.0 (russh, `x25519-dalek` 3, `ed25519-dalek` 3, `iroh-base`,
+  `tor-llcrypto`, `pod-wg`, `ironwood`) and 4.1.3 (`snow`, `ed25519-dalek` 2.2.0, `crypto_box`, `spake2`,
+  `peeroxide-dht`), and `snow` 0.10.0 through `pod-e2e` (`crates/podssh-relay/Cargo.toml`).
+- Read: each build that podssh ships is made with stable Rust (`.github/workflows/release.yml`); only `fuzz.yml` runs
+  nightly, and it ships nothing.
+
+## Approach
+
+`cargo update -p curve25519-dalek@5.0.0 --precise 5.1.0`, then `cargo update -p snow --precise 0.10.2`, the lock alone.
+4.x has no fixed release: `deny.toml` ignores RUSTSEC-2026-0620 with the judgement and the date, as T-745 did for
+SQLite; take the fix when the crates that bring 4.1.3 move to `curve25519-dalek` 5.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo deny --locked check advisories licenses bans sources
+cargo test -p podssh-cli --lib
+cargo test -p podssh-ssh --lib
+cargo test -p podssh-relay --lib
+```
+
+The next gate's `deny` is the check on CI.
+
+## Done
+
+2026-12-02, Rust 1.100.1, on a Linux host: the lock takes `curve25519-dalek` 5.1.0 and `snow` 0.10.2, whose
+`curve25519-dalek` is now 5.1.0. cargo-deny 0.20.2 (`cargo install --locked`): with the lock alone,
+`check advisories licenses bans sources` failed on RUSTSEC-2026-0620, for 4.1.3; with the ignore, "advisories ok, bans ok, licenses ok, sources ok".
+`-p podssh-cli --lib` (umask 022): 1426 passed; `-p podssh-ssh --lib`: 639 passed; `-p podssh-relay --lib`:
+81 passed, 0 failed; `-p podssh-cli --test serve_gateway_openssh`: 4 passed. The next gate's `deny` is the check on CI.
+
+# T-1089: The magic-wormhole relays of Least Authority take secp384r1 alone, which pod-tls does not offer
+
+**Source:** the gate's job `box` of the pull request of T-1087 (2026-12-02, workflow `build`), and `podssh doctor` on
+a Linux host
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+`podssh doctor` fails its check of the transit relay of Least Authority (`relay.mw.leastauthority.com`) with "TLS with
+relay.mw.leastauthority.com failed: received fatal alert: HandshakeFailure", and `box`, which wants each check of
+doctor ok, is red. The mailbox of the same operator fails the same way, but another mailbox answers. `box` passed on
+`main` on 2026-12-01.
+
+## Premise
+
+- Read, 2026-12-02, with OpenSSL 3.5.9's `s_client`: both hosts complete TLS 1.3 with `-groups secp384r1`, and answer
+  alert 40 (handshake failure) to `-groups X25519MLKEM768`, to `x25519` and to `P-256`.
+- Read: the provider of `pod-tls` (`PodUtils/podcrates:crates/pod-tls/src/crypto/suites.rs` at `v0.86.0`) offers the key
+  exchange groups X25519 and secp256r1 alone; `p384` is already an optional dependency of the crate.
+
+## Approach
+
+secp384r1 in `pod-tls`'s provider, beside X25519 and secp256r1 (`PodUtils/podcrates:crates/pod-tls/src/crypto/kx.rs`),
+with a handshake against a real peer, as the provider's rule asks; then podssh takes the release of podcrates that has
+it.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo build -p podssh-cli --bin podssh
+./target/debug/podssh doctor
+```
+
+The check of the transit relay reads ok; the next gate's `box` is the check on CI.
+
+## Blocker
+
+PodUtils/podcrates: `pod-tls` must offer secp384r1, in a release that podssh pins (a COORD issue `(to podcrates)`).
+
+# T-1090: The gate's `macos` and `windows` read Linux into three tests: a pty's name, a system unit's paths, a way to run at login
+
+**Source:** the gate of the pull request of T-1087 at `c52de044` (2026-12-02, workflow `build`, jobs `macos` and
+`windows`); `windows` fails the same two tests of node install on `main` at `5dcfdcdc`
+**Category:** defect
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+- `macos`: `--test serve_gateway_approve`'s `a_pending_session_says_where_to_approve_and_runs_once_granted_or_ends_with_its_hold`
+  wants `/dev/pts/` in what `tty` prints, and macOS names a pty `/dev/ttys000`.
+- `windows`: `node_install::tests::the_service_of_a_node_keeps_its_hosts_of_access` renders a system unit for the home
+  `/home/alice`, and Windows joins `.cache` and `podssh` to it with `\`, which the unit's list refuses (78).
+- `windows`: `--test serve_install`'s `with_no_way_the_command_to_run_at_login_and_69` hides each way by PATH, and the
+  install still makes a task at logon and exits 0, not 69.
+
+## Premise
+
+- Read: the logs of run 46836356535 (`macos`, `windows`) and of `main`'s run 46623182130 (`windows`: the same two of
+  node install, beside T-1073's test).
+- Seen in that log: with PATH set to the test's scratch `bin` alone, the install made a task at the logon of the
+  runner's user. Windows finds `schtasks.exe` in its system directory whatever PATH holds.
+- Read: `crates/podssh-cli/src/node_install/ways.rs` takes the Task form only with a user name (`USERNAME`); with
+  none it prints the command to run at login and exits 69, and `--uninstall` skips that form.
+- Read: a system unit is installed on Unix alone (`crates/podssh-cli/src/node_install/mod.rs`: `system_install` is
+  `cfg(unix)`).
+
+## Approach
+
+Each test keeps its check and names what the other system does: `/dev/ttys` beside `/dev/pts/` for macOS's pty; the
+system unit's half of the node-install test off Windows only, since a system unit is of Linux; and on Windows the
+no-way test empties `USERNAME`, the one state with no way there.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib node_install
+cargo test -p podssh-cli --test serve_install
+cargo test -p podssh-cli --test serve_gateway_approve
+```
+
+The next gate's jobs `macos` and `windows` are the check on those systems.
+
+## Done
+
+2026-12-02, Rust 1.100.1, on a Linux host: `--lib node_install`, 36 passed; `--test serve_install`, 9 passed;
+`--test serve_gateway_approve`, 5 passed; clippy of `podssh-cli`'s tests, clean. The next gate's jobs `macos` and
+`windows` are the check on those systems.

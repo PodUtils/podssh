@@ -201,7 +201,12 @@ fn with_no_systemd_a_line_of_the_crontab_and_the_user_s_lines_kept() {
 #[test]
 fn with_no_way_the_command_to_run_at_login_and_69() {
     let (home, bin, side) = home("install-none");
-    let vars = vars(&home, &bin, &side);
+    let mut vars = vars(&home, &bin, &side);
+    // Windows finds `schtasks.exe` in its system directory whatever PATH says:
+    // there, no way is no user name for the logon trigger.
+    if cfg!(windows) {
+        vars.push(("USERNAME".to_string(), String::new()));
+    }
     let before = files(&home);
     let (code, out, err) = run(&home, &["node", "lab", "127.0.0.1:22", "--install"], &vars);
     assert_eq!(code, 69, "{err}");

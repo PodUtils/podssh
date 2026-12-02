@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1017 entries: 17 open, 31 partial, 14 blocked, 955 done.**
+**1021 entries: 16 open, 31 partial, 15 blocked, 959 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 1 | 6 | 3 | 106 | 116 |
-| P2 | 11 | 20 | 4 | 351 | 386 |
+| P1 | 0 | 6 | 4 | 109 | 119 |
+| P2 | 11 | 20 | 4 | 352 | 387 |
 | P3 | 5 | 5 | 7 | 497 | 514 |
-| **All** | 17 | 31 | 14 | 955 | 1017 |
+| **All** | 16 | 31 | 15 | 959 | 1021 |
 
 ## Entries
 
@@ -1079,7 +1079,7 @@ repository and CI).
 | [T-1070](multi.md) | P3 | S | backlog | defect | done | `job log --follow` of a lost tmux job says "neither its runner nor its status is there" |
 | [T-1071](multi.md) | P3 | S | backlog | docs | done | `session --help` and `--detach-name` help omit "not first a -" that the validators enforce |
 | [T-1072](serve.md) | P3 | S | backlog | docs | done | `podssh man serve` says 200 ms for the `--share` writer lease against `LEASE_IDLE`'s 400 ms |
-| [T-1073](cli.md) | P1 | S | none | defect | open | The gate is red: the manual's check of variables reads `AF_NETLINK` as one |
+| [T-1073](cli.md) | P1 | S | none | defect | done | The gate is red: the manual's check of variables reads `AF_NETLINK` as one |
 | [T-1074](serve.md) | P2 | L | M5 | feature | open | `podssh serve`: privilege separation, so a session's shell runs without NoNewPrivs while the network worker keeps it |
 | [T-1075](serve.md) | P2 | L | M5 | feature | open | `serve NAME`: the flags of `podssh node`, and two roads at once |
 | [T-1076](serve.md) | P2 | L | M5 | feature | open | `serve NAME` as a service: `--install`, `--detach --restart`, a reaper as PID 1, and a reload |
@@ -1093,3 +1093,7 @@ repository and CI).
 | [T-1084](relay.md) | P2 | M | M10 | feature | open | A client takes a relay role's session budget above 64 MiB, and the role's road window grows to 16 MiB |
 | [T-1085](ssh.md) | P3 | M | backlog | feature | open | `vsock://` and `podvm://` as targets of a jump |
 | [T-1086](release.md) | P3 | M | backlog | feature | open | A slim build profile for small bootstrap hosts |
+| [T-1087](serve.md) | P2 | M | backlog | feature | done | `podssh serve --gateway approve:URL`: logins that an approval service decides |
+| [T-1088](robustness.md) | P1 | S | none | defect | done | `deny` is red on two advisories: curve25519-dalek's AVX-512 backend and snow's handshake rollback |
+| [T-1089](robustness.md) | P1 | S | M10 | defect | blocked | The magic-wormhole relays of Least Authority take secp384r1 alone, which pod-tls does not offer |
+| [T-1090](robustness.md) | P1 | S | none | defect | done | The gate's `macos` and `windows` read Linux into three tests: a pty's name, a system unit's paths, a way to run at login |

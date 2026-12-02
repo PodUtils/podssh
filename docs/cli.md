@@ -7404,6 +7404,43 @@ gives up each capability of the process (T-698), before it reads a file.
   document, no route taken, a document past its end and a CA key that
   others may read are 78 (`crates/podssh-cli/src/serve_gateway_net.rs`).
   `--print-unit` writes `--gateway` and these flags into the unit.
+- **A gateway that an approval service decides (T-1087, drafted
+  2026-12-02, unreleased; made for the operator's eph-ssh).** `--gateway
+  approve:URL` asks the service at URL (https, or http to a loopback
+  address) for each login, with the bearer token of `--gateway-token FILE`
+  (this user's, 0600, trimmed, never printed). After a key signs, `POST
+  URL/login` sends the target (the login name when it reads
+  `eph-[a-z0-9-]{1,40}`, else null), the user, the lane, the key and the
+  client. `granted` names an upstream `IP:PORT`, which must be in a network
+  of `--gateway-upstream-net` (repeatable, `100.64.0.0/10` by default), its
+  host key and its principal; serve logs in there by a certificate of the
+  one `--gateway-ca`, as a route does. `pending` lets the client in with no
+  upstream: its session channels are held, pty and env answered at once,
+  and the first shell, exec or subsystem says the URL and the code on
+  stderr and polls `GET URL/wait/REQUEST` for `--gateway-hold` s (30) or,
+  with a pty, `--gateway-hold-pty` s (600). A grant logs in upstream, opens
+  the twin channel, replays the held requests and the start, and pumps as
+  a route's session does; a denial, an expiry, the hold's end or a service
+  that fails says why and ends the channel with exit status 255. A
+  `direct-tcpip` while pending is refused with the URL. `denied`,
+  `unknown`, a status other than 200 or an answer that does not read
+  refuse the key, and the client may try its next one (8 asks at most for
+  a connection). A client with no key gets keyboard-interactive with the
+  URL as its instruction and no prompt, and waits up to
+  `--gateway-hold-pty`; its approval is for that connection alone. The
+  first line picks the lane: `SSH-` is the direct lane, whose client is the
+  TCP peer; `PODSSH-VIA v1 TARGET CLIENT-IP TIME NONCE MAC` is the
+  service's WebSocket lane, its HMAC-SHA256 keyed with the trimmed text of
+  `--gateway-via-key FILE` and checked in constant time, its time within
+  120 s, the line 256 bytes at most, its nonce taken once in 240 s by a
+  serve of `--listen`; any other line, a mac that fails, a nonce taken
+  already or no line within 10 s closes the connection. Under `--listen`
+  a client with no key waits within `--login-timeout` (60 s by default),
+  so the gateway's unit gives one longer than `--gateway-hold-pty`.
+  `--gateway-label WORD` heads each line that the client is shown. The audit log writes a
+  `serve.gateway.decision` line for each answer: who, the target, the
+  decision (`crates/podssh-cli/src/serve_gateway_approve.rs`,
+  `crates/podssh-ssh/src/server/gateway/approve/mod.rs`).
 - **Exit codes.** 0 when the client left, after a stop, and after a reload
   that ended the session (T-842); 255 when the
   connection failed; 64 without `--stdio`, with a terminal on stdin, or

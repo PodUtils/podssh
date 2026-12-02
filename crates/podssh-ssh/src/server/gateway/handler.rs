@@ -10,6 +10,10 @@
 //! Each request of a session channel is sent to the upstream's channel and
 //! answered with the upstream's own reply, in the order the requests came,
 //! as russh reads the next request only once the handler answered.
+//!
+//! With `--gateway approve:URL` (T-1087) the service decides each login in
+//! place of the table, and a login that waits for its operator holds its
+//! session channels here (`handler_approve.rs`, `approve/held.rs`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -19,8 +23,10 @@ use russh::keys::Algorithm;
 use russh::server::{Auth, ChannelOpenHandle, Msg, PublicKeyOffer, Session, VerifiedPublicKey};
 use russh::{client, Channel, ChannelId, ChannelOpenFailure, Pty, Sig};
 
+use super::approve::held::Begin;
+use super::approve::{Approval, Arrival};
 use super::pump::{self, Pair, Reply};
-use super::upstream::{self, Pinned};
+use super::upstream::{self, Pinned, Upstream};
 use super::{Route, Table};
 use crate::known_hosts::fingerprint;
 use crate::server::audit::{Trail, Verdict};
@@ -38,9 +44,15 @@ const METHOD: &str = "publickey,gateway";
 /// The bit of a security key's flags that says it was touched.
 const USER_PRESENT: u8 = 0x01;
 
+#[path = "handler_approve.rs"]
+mod approve;
+
 /// One connection's handler.
 pub struct Gateway {
-    table: Arc<Table>,
+    /// The route table; None where an approval service decides.
+    table: Option<Arc<Table>>,
+    /// The approval service's state of this connection (T-1087).
+    approving: Option<approve::Approving>,
     settings: Arc<Settings>,
     control: Control,
     conn: Conn,
@@ -59,14 +71,19 @@ pub struct Gateway {
 }
 
 /// A logged-in upstream, and the route it came by.
-struct Up {
-    handle: Arc<client::Handle<Pinned>>,
-    route: Arc<Route>,
+#[derive(Clone)]
+pub(in crate::server::gateway) struct Up {
+    pub(in crate::server::gateway) handle: Arc<client::Handle<Pinned>>,
+    pub(in crate::server::gateway) route: Arc<Route>,
 }
 
 impl Drop for Gateway {
     // The client left: so does the gateway, at the upstream.
     fn drop(&mut self) {
+        self.settle();
+        if let Some(approving) = self.approving.as_ref() {
+            approving.end();
+        }
         if let Some(watch) = self.watch.take() {
             watch.abort();
         }
@@ -79,11 +96,21 @@ impl Drop for Gateway {
 }
 
 impl Gateway {
-    pub(in crate::server) fn new(table: Arc<Table>, settings: Arc<Settings>, control: Control, conn: Conn) -> Gateway {
+    /// The handler of a gateway of `table`, or of `approval` for a client
+    /// that arrived as `arrival` (T-1087).
+    pub(in crate::server) fn new(
+        table: Option<Arc<Table>>,
+        approval: Option<(Arc<Approval>, Arrival)>,
+        settings: Arc<Settings>,
+        control: Control,
+        conn: Conn,
+    ) -> Gateway {
         let forwards = Slots::new(settings.max_forwards.unwrap_or(direct::MAX_FORWARDS));
         let trail = Trail::open(&settings);
+        let approving = approval.map(|(approval, arrival)| approve::Approving::new(approval, arrival, &trail));
         Gateway {
             table,
+            approving,
             settings,
             control,
             conn,
@@ -105,9 +132,37 @@ impl Gateway {
 
     /// Refuse a login, said on serve's stderr and in the audit log.
     fn refuse(&self, user: &str, who: &str, why: &str) -> Auth {
+        self.refuse_by(user, who, why, METHOD)
+    }
+
+    fn refuse_by(&self, user: &str, who: &str, why: &str, method: &str) -> Auth {
         self.settings.say(&format!("key {who}: refused as {}: {why}", printable(user)));
-        self.trail.auth(Verdict::Refused, user, Some(who), METHOD, Some(why));
+        self.trail.auth(Verdict::Refused, user, Some(who), method, Some(why));
         Auth::reject()
+    }
+
+    /// The login passed: `up` is its upstream, by `route`. Its end is this
+    /// connection's end.
+    fn land(&mut self, up: Upstream, route: Arc<Route>, user: &str, who: String, method: &str) -> Auth {
+        self.settings.say(&format!(
+            "key {who}: logged in as {} by the route {} to {}:{} as {}",
+            printable(user),
+            route.pattern,
+            route.host,
+            route.port,
+            route.principal
+        ));
+        self.trail.auth(Verdict::Accepted, user, Some(&who), method, None);
+        let (conn, mut gone) = (self.conn.clone(), up.gone);
+        let watch = tokio::spawn(async move {
+            while gone.changed().await.is_ok() {}
+            let _ = conn.end("podssh serve: the upstream closed the connection".into());
+        });
+        self.watch = Some(watch.abort_handle());
+        self.up = Some(Up { handle: Arc::new(up.handle), route });
+        self.who = who;
+        self.conn.accept();
+        Auth::Accept
     }
 
     /// Answer a request of the client with the upstream's reply; a lost
@@ -158,8 +213,9 @@ impl russh::server::Handler for Gateway {
         if self.conn.ended().is_some() {
             return Ok(Auth::reject());
         }
+        let Some(table) = self.table.as_ref() else { return Ok(self.approve_offered()) };
         // A net's document past its end lets no route in (T-902).
-        let why = match (self.table.closed(), self.table.now().route(user)) {
+        let why = match (table.closed(), table.now().route(user)) {
             (Some(why), _) => why,
             (None, Some(route)) if route.admits(offer.public_key) => return Ok(Auth::Accept),
             (None, Some(route)) => format!("not a key of the route {} (line {})", route.pattern, route.line),
@@ -179,45 +235,37 @@ impl russh::server::Handler for Gateway {
         if self.conn.ended().is_some() {
             return Ok(self.refuse(user, &who, "the connection was ended"));
         }
-        if let Some(why) = self.table.closed() {
+        // A security key that was not touched did not sign for a person.
+        let sk = matches!(key.public_key.algorithm(), Algorithm::SkEd25519 | Algorithm::SkEcdsaSha2NistP256);
+        if sk && key.sk_flags.is_none_or(|flags| flags & USER_PRESENT == 0) {
+            return Ok(self.refuse(user, &who, "a security key that was not touched"));
+        }
+        let Some(table) = self.table.clone() else { return Ok(self.approve_signed(user, key.public_key, who).await) };
+        if let Some(why) = table.closed() {
             return Ok(self.refuse(user, &who, &why));
         }
-        let Some(route) = self.table.now().route(user) else {
+        let Some(route) = table.now().route(user) else {
             return Ok(self.refuse(user, &who, "no route of --gateway matches the login name"));
         };
         if !route.admits(key.public_key) {
             let why = format!("not a key of the route {} (line {})", route.pattern, route.line);
             return Ok(self.refuse(user, &who, &why));
         }
-        // A security key that was not touched did not sign for a person.
-        let sk = matches!(key.public_key.algorithm(), Algorithm::SkEd25519 | Algorithm::SkEcdsaSha2NistP256);
-        if sk && key.sk_flags.is_none_or(|flags| flags & USER_PRESENT == 0) {
-            return Ok(self.refuse(user, &who, "a security key that was not touched"));
-        }
         let up = match upstream::log_in(&route, user, &who).await {
             Ok(up) => up,
             Err(why) => return Ok(self.refuse(user, &who, &format!("route {}: {why}", route.pattern))),
         };
-        self.settings.say(&format!(
-            "key {who}: logged in as {} by the route {} to {}:{} as {}",
-            printable(user),
-            route.pattern,
-            route.host,
-            route.port,
-            route.principal
-        ));
-        self.trail.auth(Verdict::Accepted, user, Some(&who), METHOD, None);
-        // The upstream's end is this connection's end.
-        let (conn, mut gone) = (self.conn.clone(), up.gone);
-        let watch = tokio::spawn(async move {
-            while gone.changed().await.is_ok() {}
-            let _ = conn.end("podssh serve: the upstream closed the connection".into());
-        });
-        self.watch = Some(watch.abort_handle());
-        self.up = Some(Up { handle: Arc::new(up.handle), route });
-        self.who = who;
-        self.conn.accept();
-        Ok(Auth::Accept)
+        Ok(self.land(up, route, user, who, METHOD))
+    }
+
+    // A login with no key, which only an approval service takes (T-1087).
+    async fn auth_keyboard_interactive<'a>(
+        &'a mut self,
+        user: &str,
+        _submethods: &str,
+        response: Option<russh::server::Response<'a>>,
+    ) -> Result<Auth, Self::Error> {
+        Ok(self.approve_keyless(user, response.is_some()).await)
     }
 
     // A session channel: its twin opens at the upstream first, so that the
@@ -228,7 +276,11 @@ impl russh::server::Handler for Gateway {
         reply: ChannelOpenHandle,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        let room = self.pairs.len() < crate::server::handler::MAX_SESSIONS;
+        self.settle();
+        let room = self.pairs.len() + self.held_count() < crate::server::handler::MAX_SESSIONS;
+        if self.open().is_none() && self.waiting() {
+            return self.open_held(channel, reply, room).await;
+        }
         let Some(handle) = self.open().filter(|_| room).map(|up| up.handle.clone()) else {
             reply.reject(ChannelOpenFailure::AdministrativelyProhibited).await;
             return Ok(());
@@ -253,6 +305,7 @@ impl russh::server::Handler for Gateway {
     }
 
     async fn channel_close(&mut self, channel: ChannelId, _session: &mut Session) -> Result<(), Self::Error> {
+        self.forget_held(channel);
         if let Some(pair) = self.pairs.remove(&channel) {
             let _ = pair.up.close().await;
         }
@@ -276,8 +329,10 @@ impl russh::server::Handler for Gateway {
         reply: ChannelOpenHandle,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        self.settle();
         let Some(up) = self.open() else {
-            reply.reject(ChannelOpenFailure::AdministrativelyProhibited).await;
+            // A login that waits for its operator is told where to go.
+            reply.reject(self.waiting_refusal().unwrap_or(ChannelOpenFailure::AdministrativelyProhibited)).await;
             return Ok(());
         };
         let port = match direct::check(self.settings.no_forwarding, host, port) {
@@ -337,6 +392,9 @@ impl russh::server::Handler for Gateway {
         modes: &[(Pty, u32)],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        if let Some(held) = self.hold_pty(channel, term, (cols, rows, pix_width, pix_height), modes) {
+            return if held { session.channel_success(channel) } else { session.channel_failure(channel) };
+        }
         ask!(self, channel, session, |up| up.request_pty(true, term, cols, rows, pix_width, pix_height, modes))
     }
 
@@ -353,6 +411,7 @@ impl russh::server::Handler for Gateway {
         if let Some(pair) = self.pairs.get(&channel) {
             let _ = pair.up.window_change(cols, rows, pix_width, pix_height).await;
         }
+        self.resize_held(channel, (cols, rows, pix_width, pix_height));
         Ok(())
     }
 
@@ -367,10 +426,16 @@ impl russh::server::Handler for Gateway {
         if env::refused(&env::patterns(&self.settings.accept_env), name, value).is_some() {
             return session.channel_failure(channel);
         }
+        if let Some(held) = self.hold_env(channel, name, value) {
+            return if held { session.channel_success(channel) } else { session.channel_failure(channel) };
+        }
         ask!(self, channel, session, |up| up.set_env(true, name, value))
     }
 
     async fn shell_request(&mut self, channel: ChannelId, session: &mut Session) -> Result<(), Self::Error> {
+        if self.is_held(channel) {
+            return self.start_held(channel, Begin::Shell, session);
+        }
         ask!(self, channel, session, |up| up.request_shell(true))
     }
 
@@ -380,6 +445,9 @@ impl russh::server::Handler for Gateway {
         data: &[u8],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        if self.is_held(channel) {
+            return self.start_held(channel, Begin::Exec(data.to_vec()), session);
+        }
         ask!(self, channel, session, |up| up.exec(true, data))
     }
 
@@ -389,6 +457,9 @@ impl russh::server::Handler for Gateway {
         name: &str,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        if self.is_held(channel) {
+            return self.start_held(channel, Begin::Subsystem(name.to_string()), session);
+        }
         ask!(self, channel, session, |up| up.request_subsystem(true, name))
     }
 

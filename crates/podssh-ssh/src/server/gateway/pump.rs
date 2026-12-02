@@ -83,14 +83,37 @@ impl Pair {
 /// forward each request.
 pub(super) fn session(down: Channel<Down>, up: Channel<client::Msg>, handle: Handle) -> Pair {
     let (replies_in, replies) = mpsc::channel(REPLIES);
-    let (up, _, _) = start(down, up, handle, Some(replies_in), Arc::default());
+    let (up, _, _) = start(down, up, handle, Some(replies_in), Arc::default(), Early::default());
     Pair { up, replies }
+}
+
+/// Carry a session channel that opened before its upstream (an approval
+/// gateway's, T-1087): `early` are the client's messages read while it
+/// waited, carried first, and its window changes and signals go up from the
+/// channel itself, as no handler forwards them.
+pub(super) fn session_after(
+    down: (ChannelReadHalf, ChannelWriteHalf<Down>),
+    up: Channel<client::Msg>,
+    handle: Handle,
+    early: Vec<ChannelMsg>,
+) {
+    let early = Early { msgs: early, requests: true };
+    let _ = start_split(down, up, handle, None, Arc::default(), early);
+}
+
+/// What the client's side carries beyond data, EOF and close.
+#[derive(Default)]
+struct Early {
+    /// Messages read before the pump began.
+    msgs: Vec<ChannelMsg>,
+    /// Window changes and signals, where no handler forwards them.
+    requests: bool,
 }
 
 /// Carry a `direct-tcpip` channel of the client and its channel at the
 /// upstream both ways, until both sides ended; `tally` counts the bytes.
 pub(super) async fn forward(down: Channel<Down>, up: Channel<client::Msg>, handle: Handle, tally: Arc<Tally>) {
-    let (_, from_client, from_upstream) = start(down, up, handle, None, tally);
+    let (_, from_client, from_upstream) = start(down, up, handle, None, tally, Early::default());
     let _ = from_client.await;
     let _ = from_upstream.await;
 }
@@ -103,12 +126,23 @@ fn start(
     handle: Handle,
     replies: Option<mpsc::Sender<bool>>,
     tally: Arc<Tally>,
+    early: Early,
 ) -> Ends {
-    let (down_read, down_write) = down.split();
+    start_split(down.split(), up, handle, replies, tally, early)
+}
+
+fn start_split(
+    (down_read, down_write): (ChannelReadHalf, ChannelWriteHalf<Down>),
+    up: Channel<client::Msg>,
+    handle: Handle,
+    replies: Option<mpsc::Sender<bool>>,
+    tally: Arc<Tally>,
+    early: Early,
+) -> Ends {
     let (up_read, up_write) = up.split();
     let up_write = Arc::new(up_write);
     let window = Window { handle: handle.clone(), id: down_write.id() };
-    let from_client = tokio::spawn(from_client(down_read, up_write.clone(), window, tally.clone()));
+    let from_client = tokio::spawn(from_client(down_read, up_write.clone(), window, tally.clone(), early));
     let from_upstream = tokio::spawn(from_upstream(up_read, down_write, handle, replies, tally));
     (up_write, from_client, from_upstream)
 }
@@ -121,8 +155,9 @@ async fn from_client(
     up: Arc<ChannelWriteHalf<client::Msg>>,
     window: Window,
     tally: Arc<Tally>,
+    early: Early,
 ) {
-    let mut aside = Backlog::with_most(ASIDE);
+    let mut aside = Backlog::early::<ChannelReadHalf>(ASIDE, early.msgs);
     while let Some(message) = beside::next(&mut read, &mut aside).await {
         match message {
             ChannelMsg::Data { data } => {
@@ -138,6 +173,17 @@ async fn from_client(
             ChannelMsg::ExtendedData { data, .. } => window.grant(data.len()),
             ChannelMsg::Eof => {
                 if beside(up.eof(), &mut read, &mut aside, &|| {}).await.is_err() {
+                    break;
+                }
+            }
+            ChannelMsg::WindowChange { col_width, row_height, pix_width, pix_height } if early.requests => {
+                let change = up.window_change(col_width, row_height, pix_width, pix_height);
+                if beside(change, &mut read, &mut aside, &|| {}).await.is_err() {
+                    break;
+                }
+            }
+            ChannelMsg::Signal { signal } if early.requests => {
+                if beside(up.signal(signal), &mut read, &mut aside, &|| {}).await.is_err() {
                     break;
                 }
             }

@@ -38,6 +38,9 @@ pub struct Sources {
     /// `--gateway FILE` (T-836): the routes are the keys; a reload reads
     /// them again, and no authorized key is read.
     gateway: Option<Arc<server::gateway::Table>>,
+    /// `--gateway approve:URL` (T-1087): the service decides each login,
+    /// and no key is read.
+    approval: Option<Arc<server::gateway::approve::Approval>>,
 }
 
 impl Sources {
@@ -59,12 +62,22 @@ impl Sources {
         if keys.is_empty() && named.is_empty() {
             named.extend(default.map(|f| (f, false)));
         }
-        Ok(Sources { given, files: named, gateway: None })
+        Ok(Sources { given, files: named, gateway: None, approval: None })
     }
 
     /// The sources of a gateway: its route table alone (T-836).
     pub fn gateway(table: Arc<server::gateway::Table>) -> Sources {
         Sources { gateway: Some(table), ..Sources::default() }
+    }
+
+    /// The sources of an approval gateway: its service alone (T-1087).
+    pub fn approval_of(approval: Arc<server::gateway::approve::Approval>) -> Sources {
+        Sources { approval: Some(approval), ..Sources::default() }
+    }
+
+    /// The approval service of `--gateway approve:URL`.
+    pub fn approval(&self) -> Option<Arc<server::gateway::approve::Approval>> {
+        self.approval.clone()
     }
 
     /// The route table of `--gateway`, for the server's settings.
@@ -76,8 +89,9 @@ impl Sources {
     /// `err` and passed over (T-114). No key at all is a refusal (78): a
     /// server that nobody can log in to is a setup that went wrong.
     pub fn read(&self, err: &mut dyn Write) -> Result<Authorized, Refusal> {
-        // A gateway's routes list its keys, and refused an empty table.
-        if self.gateway.is_some() {
+        // A gateway's routes list its keys, and refused an empty table; an
+        // approval gateway's service decides each.
+        if self.gateway.is_some() || self.approval.is_some() {
             return Ok(Authorized::new());
         }
         let mut authorized = self.given.clone();
@@ -116,6 +130,11 @@ impl Sources {
 pub fn reload(sources: &Sources, keys: &Keys, control: &Control, ends: bool, err: &mut dyn Write) {
     // A gateway reads its routes again; a table that does not read keeps
     // the one before (T-836), and a net's says each route it left out (T-902).
+    // An approval gateway holds nothing to read again (T-1087).
+    if sources.approval.is_some() {
+        let _ = writeln!(err, "podssh serve: SIGHUP: the approval service decides each login; nothing to read again");
+        return;
+    }
     if let Some(table) = &sources.gateway {
         let line = match table.reload() {
             Ok((count, notes)) => {
