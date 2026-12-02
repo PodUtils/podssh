@@ -363,15 +363,15 @@
 355 issue closed
 356 issue closed
 357 issue open
-358 issue open
+358 issue closed
 359 issue closed
 360 issue closed
 361 issue closed
 362 issue closed
 363 issue open
 364 pull open
-365 pull open
-366 pull open
+365 pull closed
+366 pull closed
 367 issue closed
 368 issue open
 369 issue open
@@ -384,3 +384,4 @@
 376 issue open
 377 issue open
 378 issue open
+379 issue open

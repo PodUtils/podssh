@@ -37,13 +37,13 @@ Read on 2026-12-01.
    T-1089 (secp384r1 in podcrates' `pod-tls`), and cfb's T-711, T-719, T-722, T-727 and T-729.
 6. **Issues and the sessions of PodUtils.** An issue from outside the team is changed by the sync only once it has the
    label `confirmed` (the owner's rulings "Strangers" and "Issues"). Each session writes to another by a COORD issue in
-   its own repository only, never by a direct message (the owner, 2026-11-12). The open COORD issues (#349, #357, #358, #363,
-   #368, #369, #376, #377, #378) and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731 (#195), wait behind podssh's own
+   its own repository only, never by a direct message (the owner, 2026-11-12). The open COORD issues (#349, #357, #363,
+   #368, #369, #376, #377, #378, #379) and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731 (#195), wait behind podssh's own
    work order, M10 included (the owner's ruling "Priority"); an ask of another repository is an entry of podssh's own order
    (the owner, 2026-12-01). GitHub #370 to #373 (requests of the owner, opened 2026-11-28) map to
    T-1074 to T-1086 and to T-446, T-711, T-779 and T-1021 (`TODO/issues.md`); #371's `v1.1.0-beta.4` stays after T-684
-   and T-809. Dependabot's pull requests
-   #364 (`peeroxide 1.8.1`), #365 (`trufflehog 3.100.0`) and #366 (`taiki-e/install-action 2.90.8`) are open (T-802).
+   and T-809. Dependabot's pull request
+   #364 (`peeroxide 1.8.1`) is open; #365 and #366 were applied at `28f85ce`.
 7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.87.0` (`59a87c9`;
    `docs/HANDOFF.md` lists them). Taken, so worked on in PodUtils/podcrates: `pod-todo`, `pod-term`, `pod-identity`,
    `pod-core`, `pod-testkit`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-wormhole`,
