@@ -60,10 +60,8 @@ Read on 2026-12-01.
    `pod-relay-serve` last. The plan (Q101): each crate may link C and declares Rust 1.97 and edition 2024; podssh takes it by a
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
-8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). Drafts that wait (2026-12-02), each
-   on a local branch under `.claude/worktrees/`, not built: T-1075 (`w-servename`, `5bc7496` and `f20090d`) and T-1076
-   (`w-service`, `e78599e` and `18c3e21`), both in `serve`'s files: merged one after the other. Each other draft of the
-   session is merged.
+8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). No draft waits: each draft of
+   the session of 2026-12-02 is merged.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -99,7 +97,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1037 entries: 10 open, 34 partial, 15 blocked, 978 done.
+`TODO/INDEX.md` holds 1037 entries: 6 open, 35 partial, 15 blocked, 981 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

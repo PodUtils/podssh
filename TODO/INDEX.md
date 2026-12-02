@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1037 entries: 10 open, 34 partial, 15 blocked, 978 done.**
+**1037 entries: 6 open, 35 partial, 15 blocked, 981 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 113 | 123 |
-| P2 | 4 | 22 | 4 | 363 | 393 |
-| P3 | 6 | 6 | 7 | 501 | 520 |
-| **All** | 10 | 34 | 15 | 978 | 1037 |
+| P2 | 3 | 22 | 4 | 364 | 393 |
+| P3 | 3 | 7 | 7 | 503 | 520 |
+| **All** | 6 | 35 | 15 | 981 | 1037 |
 
 ## Entries
 
@@ -1102,14 +1102,14 @@ repository and CI).
 | [T-1093](mesh.md) | P1 | M | M10 | defect | done | hostc's protocol 6: the hosted server refuses version 5, so podssh's hostc road fails |
 | [T-1094](repo.md) | P2 | S | M10 | chore | done | The operator's test machines: podcrates' `test-machine.sh`, pinned and mapped |
 | [T-1095](mesh.md) | P3 | M | M10 | feature | done | `podssh node --routes auto`: a node finds the networks that it reaches |
-| [T-1096](machine.md) | P3 | M | M10 | measurement | open | DNS and UDP in a stream while a bulk copy runs on the same road: measured, and a lane of their own if slow |
+| [T-1096](machine.md) | P3 | M | M10 | measurement | partial | DNS and UDP in a stream while a bulk copy runs on the same road: measured, and a lane of their own if slow |
 | [T-1097](ws.md) | P2 | S | M10 | feature | done | An `https://` proxy: TLS to the proxy, from podcrates `v0.87.0`'s `pod-proxy` |
 | [T-1098](serve.md) | P2 | S | M5 | defect | open | `serve --gateway approve:URL`: a keyless OpenSSH 9.6p1 client is let in without seeing the URL in the test |
 | [T-1099](robustness.md) | P1 | S | M10 | defect | done | `deny` is red: pin-project-lite 0.2.18 was yanked |
 | [T-1100](ssh.md) | P2 | M | M5 | feature | done | `podssh ssh` offers a user certificate: `CertificateFile`, and `KEY-cert.pub` beside `-i KEY` |
 | [T-1101](serve.md) | P3 | M | M5 | feature | done | `serve --revoked-keys`: the binary KRL of `ssh-keygen -k` |
-| [T-1102](serve.md) | P3 | M | M5 | feature | open | `serve`'s forwards and its gateway: a window that grows, over a queue bounded in bytes |
+| [T-1102](serve.md) | P3 | M | M5 | feature | done | `serve`'s forwards and its gateway: a window that grows, over a queue bounded in bytes |
 | [T-1103](config.md) | P3 | S | M10 | defect | done | `podssh ts --ts-auth-key-file` through the one reader of a secret file |
-| [T-1104](ssh.md) | P2 | S | M5 | defect | open | `PubkeyAcceptedAlgorithms` refuses the names of certificates |
-| [T-1105](ssh.md) | P3 | S | M5 | feature | open | A certificate of a security key or of a TPM key is offered |
+| [T-1104](ssh.md) | P2 | S | M5 | defect | done | `PubkeyAcceptedAlgorithms` refuses the names of certificates |
+| [T-1105](ssh.md) | P3 | S | M5 | feature | done | A certificate of a security key or of a TPM key is offered |
 | [T-1106](serve.md) | P1 | S | M5 | defect | done | A detached `serve NAME` ignores SIGHUP: `--detach`'s ready sets it ignored over serve's own handler |

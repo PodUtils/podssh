@@ -7415,7 +7415,7 @@ Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcr
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7433,13 +7433,6 @@ Add the `*-cert-v01@openssh.com` names of the key kinds that podssh signs to `US
 and let `UserKeys::refuses` judge a certificate by its own name, so a list that leaves the certificate form out
 keeps it from being offered.
 
-## Prove
-
-```sh
-export CARGO_BUILD_JOBS=4
-cargo test -p podssh-ssh --lib algorithms
-```
-
 ## Decision
 
 - **A certificate is judged by its own name alone**, as OpenSSH 10.3p1's `key_type_allowed_by_config`: a list of
@@ -7454,6 +7447,13 @@ cargo test -p podssh-ssh --lib algorithms
 - **The check stands where each certificate is taken** (`Certs::take`), which each certificate passes through: a key
   file's, a file's signed by the agent, and the agent's own. A refusal is said at `-v`, once, as a key's. The plain
   key's check now comes after its certificates, so that a list of certificates alone still offers them.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-ssh --lib algorithms
+```
 
 ## Done
 
@@ -7474,7 +7474,9 @@ the manual (`notes_ssh_more.rs`) and `docs/cli.md`.
 
 not run in the draft, for the main session to run: `cargo test -p podssh-ssh --lib algorithms` and `keys_cert`;
 `cargo test -p podssh-cli --test ssh_config_file -- algorithms`; `--test serve_certificates_client`; the manual's
-tests and `llms-full.txt` written again; `cargo todo remap` of the files cited; clippy. UNVERIFIED.
+tests and `llms-full.txt` written again; `cargo todo remap` of the files cited; clippy. not run in the draft.
+
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1104, T-1105, T-1102 and T-1096 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`: clean after two lints of its test (a needless deref, a slice by `from_ref`); rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,730 passed, the failures `job_far`'s three of the shell's `rm` stand-in and T-1098 alone. `algorithms::tests::a_certificate_is_judged_by_its_own_name`: passed; `--test ssh_config_file`: 24 passed; `--test serve_certificates_client`: passed.
 
 # T-1105: A certificate of a security key or of a TPM key is offered
 
@@ -7483,7 +7485,7 @@ tests and `llms-full.txt` written again; `cargo todo remap` of the files cited; 
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7498,13 +7500,6 @@ T-1100 offers the certificate of a key file and of the agent's keys, but a certi
 
 In each, ask the certificates for the key first (`certs.next_for`), and sign through `authenticate_certificate_with`
 with the security key's or the TPM's signer, as the key file's certificate is signed.
-
-## Prove
-
-```sh
-export CARGO_BUILD_JOBS=4
-cargo test -p podssh-ssh --lib keys
-```
 
 ## Decision
 
@@ -7527,6 +7522,13 @@ cargo test -p podssh-ssh --lib keys
   The units pin the pairing of a security key's and a TPM's certificate; the signature is the one each signer
   already makes for the key.
 
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-ssh --lib keys
+```
+
 ## Done
 
 Drafted 2026-12-02 by a drafting agent; not built or run in the draft. Files: `crates/podssh-ssh/src/keys_sk.rs`
@@ -7540,5 +7542,7 @@ own certificate name, beside the key file and of `CertificateFile`, once each, a
 key's name alone), the manual (`notes_ssh_more.rs`) and `docs/cli.md`.
 
 not run in the draft, for the main session to run: `cargo test -p podssh-ssh --lib keys`; the manual's tests and
-`llms-full.txt` written again; `cargo todo remap` of the files cited; clippy. UNVERIFIED. A login with a certificate of
+`llms-full.txt` written again; `cargo todo remap` of the files cited; clippy. not run in the draft. A login with a certificate of
 a real security key or TPM against a server of the CA: not run, as no test here reaches a device.
+
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1104, T-1105, T-1102 and T-1096 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`: clean after a `Copy` point taken by value in its test; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,730 passed, the failures `job_far`'s three of the shell's `rm` stand-in and T-1098 alone. `keys::cert_of::tests::a_certificate_of_a_security_key_or_a_tpm_key_pairs_as_a_key_file_s`: passed. No login test of a device: the soft security key serves unit tests alone, and the swtpm harness has no server that trusts a CA (the Decision).

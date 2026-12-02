@@ -7377,7 +7377,7 @@ Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcr
 **Milestone:** M5
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7439,6 +7439,54 @@ cargo test -p podssh-ssh --test serve_forward_window --test serve_forward --test
 cargo test -p podssh-cli --test serve_forward_openssh --test serve_gateway_openssh --test serve_gateway_approve
 cargo test -p podssh-cli --test serve_remote_forward --test man_page --lib man
 ```
+
+## Correction
+
+2026-12-02: the Premise misses a channel of `-R` (`forwarded-tcpip`, T-123), which serve opens toward the client
+for `--publish-remote` and `--remote-listen`. serve's handler leaves the window of each channel to its reader
+(`window_on_read` is true for each), and `remote_forward::Opener::open` gave russh's `ChannelStream`, which grants
+nothing: so the client's service stopped after 512 KiB, the start window. The tests carried a banner alone. The
+opener gives `Forwarded` now, a stream over the same queue whose reader grants each message once it took the whole
+of it; the CLI's handler of the relay's node takes it.
+
+## Done
+
+Drafted 2026-12-02 (not built; each result not run in the draft until the merge runs it):
+
+- `crates/podssh-ssh/src/server/inflow.rs` (new, with `inflow_tests.rs`): the queue bounded in bytes (`queue`,
+  `Sender::push`, `Receiver::next`, `Held`), the task that reads a channel at all times (`take`), and the stream over
+  the queue (`Reader`), with `Meters` for a channel's `Window` or a stand-in.
+- `crates/podssh-ssh/src/server/channel.rs`: `Window::fixed` removed; each window grows (`Window::growing`).
+- `crates/podssh-ssh/src/server/direct.rs`: `carry` reads the channel into the queue, writes it to the target and
+  grants as the target takes it; `DRAIN_LIMIT` after the client's close. A guest's vsock (`direct_guest.rs`) goes the
+  same way.
+- `crates/podssh-ssh/src/server/remote_forward.rs`: `Forwarded`, the stream of a channel of `-R`, which
+  `Opener::open` gives; `crates/podssh-cli/src/serve_forward.rs` takes it (`--remote-listen` takes it unchanged).
+- `crates/podssh-ssh/src/server/gateway/pump.rs`: the client's side grows (`Window::growing`), counts each byte as it
+  comes (`Metered`), and keeps up to `CLIENT_ASIDE` (16 MiB) beside a write.
+- `crates/podssh-ssh/src/server/window.rs`: the module's words, with the bounds of a connection and of the process.
+- The manual (`crates/podssh-cli/src/man/notes_serve.rs`): the slow client's paragraph; `docs/architecture.md`,
+  "Limits": the window's row, and a row for what waits for a forward's target. `llms-full.txt` is to be written
+  again from the binary at the merge.
+
+Tests (not run in the draft, not run in the draft):
+
+- `server::inflow` (unit): 2,000 messages of 0 to 4,000 bytes through a queue of 64 KiB come once each, in their
+  order, and each is given back to the window once, whole; a full queue holds its sender until the target took an
+  item's bytes, not only until the item left it; a sender that waits hears that the target's side is gone, and gets
+  its item back; a row for each case of an item's cost (its bytes, 64 at the least, the whole queue at most), and 10
+  empty messages fill a queue of 640 bytes; the stream grants a message only after its last byte, ends at the EOF
+  and reads nothing past it; the channel's end is the stream's end after what waits.
+- `crates/podssh-ssh/tests/serve_forward_window.rs`: a target that reads nothing of 32 MiB holds its forward alone
+  (a second forward beside it echoes 1 MiB within 15 s; the client still waits), the resident memory grows by less
+  than 8 MiB and the window's growth, and once the target reads, each byte comes in its order; over a path of 200 ms,
+  a forward to a target that keeps up grows its window (`GROWTH` past 0), carries 16 MiB whole, and gives the growth
+  back at its end (the time printed: the throughput's sanity); a channel of `-R` carries 4 MiB from the client's
+  service to a reader that waits 500 ms first, then the other way.
+- The existing: `serve_forward` (bytes both ways, the EOFs, the close, the bound of forwards), `serve_remote_forward`
+  (the stream of `-R`), `serve_pressure` (T-118), and the CLI's tests against OpenSSH for forwards and the gateway.
+
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1104, T-1105, T-1102 and T-1096 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`: clean after `Metered::wait` as an `async fn`; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,730 passed, the failures `job_far`'s three of the shell's `rm` stand-in and T-1098 alone. `server::inflow`: 6 passed; `--test serve_forward_window`: 3 passed (a forward to a target that reads nothing leaves a second forward beside it at 1 MiB within 15 s, memory within its bound; a forward over 200 ms grows its window and carries 16 MiB whole; a `-R` channel delivers 4 MiB to a slow reader, the stall that the Correction found).
 
 # T-1106: A detached `serve NAME` ignores SIGHUP: `--detach`'s ready sets it ignored over serve's own handler
 

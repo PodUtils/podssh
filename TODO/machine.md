@@ -2557,7 +2557,7 @@ as it did on `v0.50.0` (the Correction above).
 **Milestone:** M10
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -2583,7 +2583,7 @@ gh workflow run feel-netem.yml -R PodUtils/podssh --ref main
 ## Done
 
 DRAFT 2026-12-02 (worker `w-dnslane`; nothing was built or run): the row is in the lab behind the new road word `dns`,
-so a run with the default `roads` is unchanged. UNVERIFIED: every number and each test result below.
+so a run with the default `roads` is unchanged. not run in the draft: every number and each test result below.
 
 - `scripts/feel_dns.py` (the row) and `scripts/feel_dnsq.py` (the query client and a stand-in server, `--self-test`).
   `feel-matrix.py --links netem --roads dns` starts a DNS server on the loopback (dnsmasq when the host has it, else
@@ -2618,6 +2618,8 @@ node does (the row waits for that line); that `podssh pipe 'exec:...' udp:node:N
 `PODSSH_RELAY` and `PODSSH_RELAY_ADDR` set as `Bench.node` sets them; that dnsmasq as root runs with `--user=root`
 and as the runner's user with no `--user`.
 
-Prove, UNVERIFIED: `python3 -I scripts/feel_dnsq.py --self-test` (5 checks; passed on the drafting host, the one
+Prove, not run in the draft: `python3 -I scripts/feel_dnsq.py --self-test` (5 checks; passed on the drafting host, the one
 check that ran); `gh workflow run feel-netem.yml -R PodUtils/podssh --ref main -f roads=dns` for the five shapes;
-numbers (idle and beside the bulk copy, p50 and p99, per shape): UNVERIFIED.
+numbers (idle and beside the bulk copy, p50 and p99, per shape): not run in the draft.
+
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1104, T-1105, T-1102 and T-1096 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`: clean after no change; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,730 passed, the failures `job_far`'s three of the shell's `rm` stand-in and T-1098 alone. `python3 -I scripts/feel_dnsq.py --self-test`: passed; `feel-netem.yml` parses. The lab's row (`roads=dns`) waits for its dispatch on `main`; the entry stays `partial` until its numbers are read.
