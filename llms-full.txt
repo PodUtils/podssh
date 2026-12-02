@@ -78,7 +78,7 @@ SYNOPSIS
   An SSH server here:
     serve  an SSH server here: one connection on stdin and stdout, as sshd -i,
            or the node of a pair through the relay; with a host key kept and
-           authorized keys
+           authorized keys; or a gateway in front of private hosts
 
   Runs in the background:
     detached  the runs that --detach and -f sent into the background, by their
@@ -11287,7 +11287,8 @@ podssh session
 
 podssh serve
   an SSH server here: one connection on stdin and stdout, as sshd -i, or the
-  node of a pair through the relay; with a host key kept and authorized keys.
+  node of a pair through the relay; with a host key kept and authorized keys;
+  or a gateway in front of private hosts.
 
   podssh serve --stdio is an SSH server for one connection on stdin and stdout,
   as sshd -i: OpenSSH's ssh, or podssh ssh, reaches it through its

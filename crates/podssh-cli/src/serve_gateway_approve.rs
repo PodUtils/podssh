@@ -1,6 +1,6 @@
 //! `podssh serve --gateway approve:URL` on the command line (T-1087): a
-//! gateway whose logins an approval service decides (made for vps-setup's
-//! eph-ssh). Its flags, read at the start: the bearer token of the service
+//! gateway whose logins an approval service decides (made for the
+//! operator's eph-ssh). Its flags, read at the start: the bearer token of the service
 //! (`--gateway-token FILE`), the CA that signs each login's certificate
 //! (`--gateway-ca FILE`, one), the key of the preamble of the service's
 //! WebSocket lane (`--gateway-via-key FILE`), the holds of a pending session

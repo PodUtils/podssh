@@ -31,11 +31,11 @@ fn each_answer_reads_to_its_decision_or_refuses() {
     assert_eq!(grant.until, Some(NOW + 3600));
 
     let pending = r#"{"decision": "pending", "request": "r_abc-1", "code": "ABCD-EFGH",
-                      "url": "https://eph.ajam.dev/a/ABCD-EFGH", "expires": 1764710600}"#;
+                      "url": "https://gw.example.org/a/ABCD-EFGH", "expires": 1764710600}"#;
     let want = Pending {
         request: "r_abc-1".into(),
         code: "ABCD-EFGH".into(),
-        url: "https://eph.ajam.dev/a/ABCD-EFGH".into(),
+        url: "https://gw.example.org/a/ABCD-EFGH".into(),
         expires: Some(1_764_710_600),
     };
     assert_eq!(Decision::read(200, pending.as_bytes(), NOW), Ok(Decision::Pending(want)));

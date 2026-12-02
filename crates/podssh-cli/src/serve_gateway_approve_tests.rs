@@ -28,7 +28,7 @@ fn write(s: &Scratch, name: &str, text: &str, mode: u32) -> String {
     path.display().to_string()
 }
 
-const URL: &str = "approve:https://eph.ajam.dev/api/gw";
+const URL: &str = "approve:https://gw.example.org/api/gw";
 
 /// Each refusal at the start, by its code and its words, and one line that
 /// never holds a secret: a flag of an approval gateway with no approve:URL
@@ -89,7 +89,7 @@ fn an_approval_gateway_is_refused_at_the_start_with_its_code_and_one_true_line()
         ("a bad label", good(&|a| a.approve.label = Some("two words".into())), EX_USAGE, "--gateway-label"),
         (
             "http to another host",
-            good(&|a| a.gateway = Some("approve:http://eph.ajam.dev/api/gw".into())),
+            good(&|a| a.gateway = Some("approve:http://gw.example.org/api/gw".into())),
             EX_USAGE,
             "loopback",
         ),
@@ -123,7 +123,7 @@ fn an_approval_gateway_is_refused_at_the_start_with_its_code_and_one_true_line()
     assert_eq!(approval.nets, vec![Net::parse(TAILNET).unwrap()]);
     assert_eq!(approval.label, "podssh");
     assert_eq!(approval.via_key.as_deref().map(Vec::len), Some(64), "the via key's text, trimmed, never decoded");
-    assert_eq!(approval.service.shown(), "https://eph.ajam.dev/...");
+    assert_eq!(approval.service.shown(), "https://gw.example.org/...");
     assert!(!format!("{approval:?}").contains("s3cret"));
     let mut said = Vec::new();
     assert!(sources.read(&mut said).expect("no key file is read").is_empty());

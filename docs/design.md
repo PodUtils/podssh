@@ -788,6 +788,64 @@ that crosses; by a channel to its agent, yes.
 
 The choice among the three paths is in the entry's `## Decision` (T-836); its draft signs with podssh's own `cert::certify`, as `Mint` writes no extension and a stock sshd then opens no pty (its `## Correction` of 2026-11-25).
 
+### A gateway that an approval service decides (T-1087, 2026-12-02)
+
+The route file of T-836 and the signed document of T-902 say before a login
+which key reaches which host. A gateway in front of throwaway machines needs
+the other order: the operator decides each key for each machine while its
+client waits, and a client with no key at all gets in only once approved.
+`--gateway approve:URL` asks an HTTP service at each login instead
+(`crates/podssh-ssh/src/server/gateway/approve/`,
+`crates/podssh-ssh/src/server/gateway/handler_approve.rs`); the flags and the
+service's answers are in `docs/cli.md`.
+
+- **The service is asked once a key has signed.** As the research of T-836
+  found, `auth_publickey_offered` runs for keys that proved nothing, so each
+  offer is accepted as a probe with no call, and `POST URL/login` goes out
+  from `auth_publickey` with the key that signed. A refusal lets the client
+  try its next key, 8 asks at most for a connection. A key that the client
+  cannot sign with never starts an approval.
+- **A pending login is a login with no upstream.** The vendored russh lets a
+  client in at `Auth::Accept` with nothing behind it. Its session channels
+  stay local, and pty and env are answered and held; the first shell, exec
+  or subsystem says on stderr where the operator approves, and polls
+  `GET URL/wait/REQUEST` for the hold. A grant logs in upstream, opens the
+  twin channel, replays the held requests and the start, and pumps as a
+  route's session does (`approve/held.rs`, `pump.rs`). The other way, a
+  client held inside authentication, shows nothing in OpenSSH while it waits,
+  and russh asks for its banner before it knows the user.
+- **A client with no key waits in keyboard-interactive**, the URL as the
+  instruction and no prompt: before it is let in, it has no channel to be
+  told on. Its approval is for that connection alone. Under `--listen` the
+  wait counts against `--login-timeout` (T-631), so the gateway's unit sets
+  that above `--gateway-hold-pty`.
+- **The grant names the upstream, and the gateway checks it.** The upstream
+  is an IP literal inside `--gateway-upstream-net` (the tailnet's
+  `100.64.0.0/10` by default): a name would be resolved by the gateway's
+  host, outside what the operator granted. The grant pins the upstream's host
+  key, and the gateway logs in there by a short certificate of its one
+  `--gateway-ca`, as a route does.
+- **A front that carries the bytes says who the client is.** A lane that
+  reaches the gateway through the service (a WebSocket, for clients that have
+  HTTPS alone) would show the gateway that front's address, not the client's.
+  Its first line, read before russh reads the version, is
+  `PODSSH-VIA v1 TARGET CLIENT-IP TIME NONCE MAC`: HMAC-SHA256 under the via
+  key (the file's trimmed text, as bytes), checked in constant time, its time
+  within 120 s, its nonce taken once by a gateway of `--listen`
+  (`approve/preamble.rs`). A first line `SSH-` is the direct lane, whose
+  client is the TCP peer; any other line closes. Under `--stdio` each
+  connection is a process of its own, and a copied line goes unseen within
+  its window: such a line names a machine and an address, and lets nobody in
+  by itself.
+- **What each secret is worth to a thief.** The CA's key logs in to each
+  machine that trusts it, as the principals that the machine allows: it stays
+  on the gateway's host, this user's and closed to others, as a route's CA
+  is. The bearer token lets its holder ask the service as the gateway, but a
+  grant is worth nothing without the CA. The via key lets its holder name
+  another client address or machine on the front's lane; the operator still
+  decides. The service decides everything inside the allowed networks: a
+  gateway trusts it as it trusts a route file.
+
 ### A key sealed to the machine (T-839, drafted 2026-11-24)
 
 A key file that is copied works anywhere its passphrase is known. A key in a

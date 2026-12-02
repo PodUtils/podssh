@@ -8,7 +8,7 @@ use crate::server::gateway::approve::testkit::Script;
 use crate::server::gateway::approve::Lane;
 
 const PENDING: &str = r#"{"decision": "pending", "request": "r_1", "code": "ABCD-EFGH",
-                          "url": "https://eph.ajam.dev/a/ABCD-EFGH", "expires": 4000000000}"#;
+                          "url": "https://gw.example.org/a/ABCD-EFGH", "expires": 4000000000}"#;
 
 /// The login's body holds what the contract names: the target or null, the
 /// user, the lane, the key as `TYPE BASE64` with no comment or null, and
@@ -83,7 +83,7 @@ fn the_client_is_shown_the_url_the_code_and_the_hold() {
         lines,
         [
             "eph-ssh: approval needed for key SHA256:abc on eph-12021017-ab12.",
-            "eph-ssh: the operator opens https://eph.ajam.dev/a/ABCD-EFGH (code ABCD-EFGH).",
+            "eph-ssh: the operator opens https://gw.example.org/a/ABCD-EFGH (code ABCD-EFGH).",
             "eph-ssh: waiting up to 30 s; if this ends first, run the same command again once approved.",
         ]
     );
@@ -114,25 +114,25 @@ fn the_client_is_shown_the_url_the_code_and_the_hold() {
 #[test]
 fn the_service_url_and_token_are_checked() {
     let token = || Zeroizing::new("  s3cret-token\n".to_string());
-    let https = Https::new("https://eph.ajam.dev/api/gw/", token()).expect("https");
-    assert_eq!((https.host.as_str(), https.port, https.base.as_str()), ("eph.ajam.dev", 443, "/api/gw"));
+    let https = Https::new("https://gw.example.org/api/gw/", token()).expect("https");
+    assert_eq!((https.host.as_str(), https.port, https.base.as_str()), ("gw.example.org", 443, "/api/gw"));
     assert_eq!(https.token.as_str(), "s3cret-token", "trimmed");
-    assert_eq!(https.shown(), "https://eph.ajam.dev/...");
+    assert_eq!(https.shown(), "https://gw.example.org/...");
     let local = Https::new("http://127.0.0.1:8787/api/gw", token()).expect("http on the loopback");
     assert_eq!(local.host_header(), "127.0.0.1:8787");
     for (url, words) in [
-        ("http://eph.ajam.dev/api/gw", "only to an address of the loopback"),
+        ("http://gw.example.org/api/gw", "only to an address of the loopback"),
         ("http://10.0.0.1/api/gw", "only to an address of the loopback"),
-        ("ftp://eph.ajam.dev/", "https:// URL"),
-        ("https://u:p@eph.ajam.dev/", "no user"),
-        ("https://eph.ajam.dev/api?x=1", "no user, query"),
-        ("https://eph.ajam.dev:0/api", "port 0"),
+        ("ftp://gw.example.org/", "https:// URL"),
+        ("https://u:p@gw.example.org/", "no user"),
+        ("https://gw.example.org/api?x=1", "no user, query"),
+        ("https://gw.example.org:0/api", "port 0"),
     ] {
         let why = Https::new(url, token()).err().unwrap_or_else(|| panic!("{url}"));
         assert!(why.contains(words), "{url}: {why}");
     }
     for bad in ["", "two words", "tab\there"] {
-        let why = Https::new("https://eph.ajam.dev/api/gw", Zeroizing::new(bad.to_string())).err().unwrap();
+        let why = Https::new("https://gw.example.org/api/gw", Zeroizing::new(bad.to_string())).err().unwrap();
         assert!(!why.contains("words") && !why.contains("here"), "the token is never quoted: {why}");
     }
 }

@@ -7405,7 +7405,7 @@ gives up each capability of the process (T-698), before it reads a file.
   others may read are 78 (`crates/podssh-cli/src/serve_gateway_net.rs`).
   `--print-unit` writes `--gateway` and these flags into the unit.
 - **A gateway that an approval service decides (T-1087, drafted
-  2026-12-02, unreleased; made for vps-setup's eph-ssh).** `--gateway
+  2026-12-02, unreleased; made for the operator's eph-ssh).** `--gateway
   approve:URL` asks the service at URL (https, or http to a loopback
   address) for each login, with the bearer token of `--gateway-token FILE`
   (this user's, 0600, trimmed, never printed). After a key signs, `POST
@@ -7436,8 +7436,8 @@ gives up each capability of the process (T-698), before it reads a file.
   serve of `--listen`; any other line, a mac that fails, a nonce taken
   already or no line within 10 s closes the connection. Under `--listen`
   a client with no key waits within `--login-timeout` (60 s by default),
-  so the gateway's unit gives one longer than `--gateway-hold-pty`. `--gateway-label WORD` heads each
-  line that the client is shown. The audit log writes a
+  so the gateway's unit gives one longer than `--gateway-hold-pty`.
+  `--gateway-label WORD` heads each line that the client is shown. The audit log writes a
   `serve.gateway.decision` line for each answer: who, the target, the
   decision (`crates/podssh-cli/src/serve_gateway_approve.rs`,
   `crates/podssh-ssh/src/server/gateway/approve/mod.rs`).

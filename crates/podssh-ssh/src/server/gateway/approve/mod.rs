@@ -1,6 +1,6 @@
 //! `podssh serve --gateway approve:URL` (T-1087): a gateway whose routes come
 //! from an approval service at each login, not from a route file. The
-//! service (made for vps-setup's eph-ssh, its `docs/eph-ssh.md`) answers
+//! service (made for the operator's eph-ssh) answers
 //! each login with `granted` and the upstream to log in at, `pending` and
 //! the URL that its operator opens, or `denied`, `unknown` or `expired`.
 //!

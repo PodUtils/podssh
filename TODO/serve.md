@@ -2532,7 +2532,7 @@ default of russh refuses each `tcpip-forward` with no reason.
 - Read: the cage refuses `bind` (`docs/target-environment.md:25`; the box:
   `scripts/box/probe.sh:109-117`). The operator's ruling on Q1 (2026-10-08)
   allows a listener only when the user asks and a probe allows the bind.
-- Read: `docs/design.md:1425-1427` allows a listener on the far side. The relay
+- Read: `docs/design.md:1483-1485` allows a listener on the far side. The relay
   is a listener that podssh does not run: a node name takes operator
   sessions (`docs/relay.md:836-860`).
 - Read in the report of GitHub #18, not verified here: sandhole publishes
@@ -6470,8 +6470,8 @@ cargo test -p podssh-ssh --test serve_sftp
 
 # T-1087: `podssh serve --gateway approve:URL`: logins that an approval service decides
 
-**Source:** vps-setup's eph-ssh (the operator's toolkit for temp machines; its docs/eph-ssh.md), asked by the
-operator through vps-setup's coordinator (2026-12-02)
+**Source:** eph-ssh, the operator's approval service for throwaway machines on a tailnet (its design is kept outside
+this repository), asked by the operator (2026-12-02)
 **Category:** feature
 **Milestone:** backlog
 **Priority:** P2
@@ -6480,7 +6480,7 @@ operator through vps-setup's coordinator (2026-12-02)
 
 ## Problem
 
-vps-setup's eph-ssh puts one SSH gateway in front of throwaway machines on a tailnet. Which key may reach which
+eph-ssh puts one SSH gateway in front of throwaway machines on a tailnet. Which key may reach which
 machine is decided by the operator, per request, through an HTTP service, long after the gateway started: a route
 table read at the start (T-836) or a signed document (T-902) cannot hold a login that waits for a human, and a client
 that has no key at all has no route.
@@ -6509,7 +6509,7 @@ that has no key at all has no route.
 
 ## Decision
 
-2026-12-02, the draft's calls against vps-setup's docs/eph-ssh.md, each with what lost:
+2026-12-02, the draft's calls against eph-ssh's design, each with what lost:
 
 - **The service is asked after the signature, never at the offer.** Each offered key is accepted as a probe; the
   signed key is sent with `POST login`, and a refusal lets the client try its next key, 8 asks at most for a
@@ -6528,7 +6528,7 @@ that has no key at all has no route.
   unseen; such a line names a machine and a client address, and lets in nothing by itself. Lost: a store of nonces
   shared by the processes (a file and its lock at each connection).
 - **The secret files are this user's, mode 0600** (`pod_core`'s reader refuses a bit for the group or others), as
-  docs/eph-ssh.md has them: owner `podssh-gw`, the user that the gateway runs as. Lost: a group that reads them.
+  eph-ssh's design has them: owner `podssh-gw`, the user that the gateway runs as. Lost: a group that reads them.
 - **An upstream is an IP literal in an allowed network** (`--gateway-upstream-net`, the tailnet's `100.64.0.0/10` by
   default): a name would be resolved by the gateway's host, outside the operator's grant.
 - **`http://` only to a loopback address**, for a test or a service on the same host; a token never crosses a network
@@ -6554,7 +6554,7 @@ lane's client is the TCP peer, and a copied preamble is refused.
 
 ## Done
 
-2026-12-02: drafted for vps-setup's eph-ssh on the branch `eph-approval-gateway` (`1c3c38bf`, the gateway; `97cd68de`, the
+2026-12-02: drafted for eph-ssh on the branch `eph-approval-gateway` (`b9669b18`, the gateway; `762e5082`, the
 nonces of a gateway of `--listen`), built and run on a fleet host (Rust 1.100.1, OpenSSH 10.0p2's client and sshd):
 
 - The service and its answers, `crates/podssh-ssh/src/server/gateway/approve/`: `answer.rs` (each decision read
@@ -6570,7 +6570,8 @@ nonces of a gateway of `--listen`), built and run on a fleet host (Rust 1.100.1,
 - The command line, `crates/podssh-cli/src/serve_gateway_approve.rs`, its table of refusals in
   `serve_gateway_approve_tests.rs`, the flag rows, `--print-unit`, the manual's `GATEWAY_APPROVE`, `docs/cli.md`.
 - Against OpenSSH, `crates/podssh-cli/tests/serve_gateway_approve.rs`: five tests, the service a thread of the
-  test on the loopback, the fifth a gateway of `--listen`.
+  test on the loopback, the fifth a gateway of `--listen`; the second also runs a pending session with a pty
+  (`ssh -tt`), whose held pty request is replayed upstream before the start (`21f82f3e`).
 
 The run: `CARGO_BUILD_JOBS=4 cargo test -p podssh-ssh --lib server::gateway`: 16 passed (the crate's `--lib`: 639);
 `-p podssh-cli --lib serve_gateway`: 4 passed; `--test serve_gateway_approve`: 5 passed; `--test
@@ -6581,4 +6582,5 @@ outside the networks taken fails `a_grant_routes_only_inside_the_allowed_network
 `-p podssh-cli --lib`: 1420 passed, 5 failed that are not this entry's: three of `serve_keys` and one of
 `list_hosts` under that host's umask 0002 (they pass under 022), and `man::facts`, which fails at `5dcfdcdc` too
 (`AF_NETLINK` of `crates/podssh-cli/src/node_install/system_text.rs`). A static `x86_64-unknown-linux-musl`
-release binary went to vps-setup, with its SHA-256 and the commit beside it. The entry is done.
+release binary of `762e5082` went to the operator's eph-ssh, with its SHA-256 and the commit beside it. The entry is
+done.
