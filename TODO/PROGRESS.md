@@ -67,7 +67,9 @@ Read on 2026-12-01.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
-   `merge-NNN`, never on `main`. Push through a guard that runs `cargo todo check --base HEAD~1`, `python scripts/check-repo.py`
+   `merge-NNN`, never on `main`. Each commit of a batch moves its own citations (`git rebase -x .work/remap-commit.sh`-style: `cargo todo remap --base
+   HEAD~1` of each file it changed), as the gate checks the last commit alone: a batch remapped once against `origin/main`
+   turned `checks` red on 2026-12-02. Push through a guard that runs `cargo todo check --base HEAD~1`, `python scripts/check-repo.py`
    and the gate's `cargo fmt $PKGS -- --check`, each by its own exit code (a pipe's `| tail` gives 0: stale citations went out
    twice); never `cargo fmt --all`, which formats `vendor/`. Run a package's tests with `--no-fail-fast`: a plain run stops at
    `job_far`'s three known failures on hosts with an `rm` guard (Antigravity VMs carry real `/usr/bin/rm` and pass all 11
