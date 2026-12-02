@@ -1071,10 +1071,14 @@ podssh wires both ends of `pod_term::transfer` (version 2, podcrates `v0.84.0`, 
   at the end of what it read, and the lines that scrolled off before are never painted. Measured
   2026-11-25 through tmux 3.4 in a pane of 23 rows by 120: a `DATA` of 2 KiB (23 rows of base64)
   came with its head cut off, its resend was cut the same way, and the near end stopped at 64 KiB
-  with no frame; a file of 500 bytes passed, one of 3,000 did not. The far end now writes a frame
-  in parts of half its pane with 40 ms between them, so a skip over two parts still leaves both on
-  the screen that tmux redraws: 1 MiB then crossed tmux intact in 52 s, about 20 KiB/s. A codec
-  that kept each frame within the pane would need no pause; that is `pod-term`'s to give.
+  with no frame; a file of 500 bytes passed, one of 3,000 did not. From podcrates `v0.87.0` (the
+  answer to COORD-148, #358) the codec keeps each frame within the pane: the far end gives it the
+  pane's columns and rows (`Transfer::set_size`, again when the pane changes its size), and each
+  `DATA`'s chunk is the largest whose frame, broken at the width less one, takes at most the rows
+  less `SPARE_ROWS` (2) lines, never below `CHUNK_FLOOR` (256 bytes); the `HELO` caps the chunk of
+  both ends, and a `DATA` that goes again goes at `CHUNK_FLOOR`, as the path cut the frame that went.
+  So the far end writes each frame at once, with no pause between parts. Before, it wrote a frame in
+  parts of half its pane with 40 ms between them: 1 MiB crossed tmux intact in 52 s, about 20 KiB/s.
 - **What a transfer that the near end never took leaves.** The far end draws the trigger line and,
   at its end, a `STOP` line; the near end removes only the trigger line, and only while it watches.
   When it never answered (`PODSSH_ZMODEM=off`, a control master, Ctrl-C, or a pane that scrolled),

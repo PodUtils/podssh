@@ -11,5 +11,6 @@ use crate::tls::Trust;
 
 /// What a connection needs beside its URL: podssh's way out for `proxy`.
 pub fn connect_with(trust: &Trust, proxy: &ProxyChoice, timeout: Duration, note: Note) -> Connect {
-    Connect { way: crate::client::way(proxy), trust: trust.clone(), timeout, note }
+    // No login: podssh names no Wisp server that wants one (pod-egress v0.87.0's password extension).
+    Connect { way: crate::client::way(proxy), trust: trust.clone(), timeout, note, login: None }
 }

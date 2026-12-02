@@ -76,7 +76,7 @@ pub fn take(me: &PublicKey, say: &dyn Fn(String)) -> Option<Vec<u8>> {
                 "the grant is for the key {}, not this client's {me} (client.key, or --client-key): the node \
                  refuses it; its issuer signs this one: {}",
                 cert.key,
-                grant::openssh_public(me)
+                me.openssh()
             ));
         }
     }
@@ -342,7 +342,7 @@ mod tests {
     #[test]
     fn a_grantee_is_a_key_never_a_fingerprint() {
         let key = Identity::from_seed(&[0x11; 32]).public();
-        assert_eq!(grantee(&grant::openssh_public(&key)).unwrap(), key);
+        assert_eq!(grantee(&key.openssh()).unwrap(), key);
         assert_eq!(grantee(&key.hex()).unwrap(), key);
         let refused = grantee(&key.fingerprint()).unwrap_err();
         assert_eq!(refused.code, crate::exit_codes::EXIT_USAGE);
@@ -360,7 +360,7 @@ mod tests {
         let seed = dir.join("client.key");
         std::fs::write(&seed, format!("{}\n", "ab".repeat(32))).unwrap();
         let public = dir.join("client.pub");
-        std::fs::write(&public, format!("{} me@lab\n", grant::openssh_public(&key))).unwrap();
+        std::fs::write(&public, format!("{} me@lab\n", key.openssh())).unwrap();
         let refused = grantee(seed.to_str().unwrap()).unwrap_err();
         assert_eq!(refused.code, crate::exitmap::sysexits::EX_CONFIG, "{}", refused.message);
         assert!(refused.message.contains("keygen -y"), "{}", refused.message);

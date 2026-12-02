@@ -269,10 +269,19 @@ mod tests {
     fn each_list_and_node_of_the_catalog_is_read_and_each_node_passes_the_filters() {
         assert_eq!(PLAN.lists.len(), pod_services::of_kind(KIND_LIST).count(), "a list was left out");
         assert_eq!(PLAN.built_in.len(), pod_services::of_kind(KIND_NODE).count(), "a node was left out");
-        assert!(!PLAN.is_empty(), "pod-services v0.10.0 names lists and nodes");
-        let body = PLAN.built_in.join("\n");
-        let listed = podssh_ws::proxy_nodes::list::parse(body.as_bytes()).unwrap();
-        assert_eq!(listed.nodes.len(), PLAN.built_in.len(), "a shipped node fails the filters: {:?}", listed.note());
+        assert!(!PLAN.is_empty(), "pod-services names lists of nodes");
+        // podcrates v0.87.0 names no node (its T-1661 took the last one out):
+        // the round then rests on the lists alone.
+        if !PLAN.built_in.is_empty() {
+            let body = PLAN.built_in.join("\n");
+            let listed = podssh_ws::proxy_nodes::list::parse(body.as_bytes()).unwrap();
+            assert_eq!(
+                listed.nodes.len(),
+                PLAN.built_in.len(),
+                "a shipped node fails the filters: {:?}",
+                listed.note()
+            );
+        }
         assert!(Plan::default().is_empty());
         assert!(!plan(&["l.example"], &[]).is_empty());
     }

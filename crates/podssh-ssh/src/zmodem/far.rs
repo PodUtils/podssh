@@ -26,14 +26,6 @@ use crate::terminal::{self, RawMode};
 /// The narrowest terminal: the trigger's line, 39 bytes, never wraps.
 pub const MIN_COLUMNS: u32 = 48;
 
-/// The pause after each part of a frame. tmux, when its client falls
-/// behind, skips to a redraw of the screen as it is at the end: the lines
-/// that scrolled off before it, a frame's head among them, are never
-/// painted (measured through tmux 3.4, T-831). A frame goes in parts of half
-/// the pane, each given time to be painted, so a skip over two parts still
-/// leaves both on the screen it redraws.
-const PACE: std::time::Duration = std::time::Duration::from_millis(40);
-
 /// Why the far end kept no file, in one line each.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
@@ -104,8 +96,8 @@ struct Far {
     sending: Option<(File, String)>,
     /// Where the file that comes goes.
     dir: PathBuf,
-    /// The lines of each part of a frame: half the pane ([`PACE`]).
-    pace: usize,
+    /// The terminal's columns and rows that the codec was last given.
+    size: (u32, u32),
     incoming: Option<Incoming>,
     kept: Option<(PathBuf, u64)>,
     /// A failure of this end, said in place of the reason that went in `STOP`.
@@ -114,14 +106,13 @@ struct Far {
 
 impl Far {
     fn new(codec: Transfer, dir: PathBuf) -> Far {
-        Far { codec, sending: None, dir, pace: 12, incoming: None, kept: None, failure: None }
+        Far { codec, sending: None, dir, size: (0, 0), incoming: None, kept: None, failure: None }
     }
 
     /// The transfer, on a raw terminal, until its end and the end of its
     /// verdict: `true` when the receiver confirmed the file.
     fn drive(&mut self, (width, rows): (u32, u32)) -> Result<bool, Failure> {
-        self.codec.set_width(width as usize);
-        self.pace = (rows as usize / 2).max(1);
+        self.resize((width, rows));
         let raw = RawMode::enter()
             .map_err(|e| Failure::Usage(format!("the terminal cannot be made raw: {}", podssh_ws::text::said(&e))))?;
         let input = reader();
@@ -130,14 +121,18 @@ impl Far {
         let ended = loop {
             if let Some(ended) = self.run(std::mem::take(&mut events)) {
                 // The last frame (KEPT, SKIP, STOP) goes before the end.
-                let _ = put(&mut out, &self.codec.poll_output(Instant::now()), self.pace);
+                let _ = put(&mut out, &self.codec.poll_output(Instant::now()));
                 break ended;
             }
             // A codec with no session would wait for nothing: never loop on it.
             if !self.codec.active() {
                 break Ended::Stopped { code: stop::CANCELLED, by_peer: false, reason: "the terminal went".into() };
             }
-            if put(&mut out, &self.codec.poll_output(Instant::now()), self.pace).is_err() {
+            // A pane that changed its size changes the chunk that fits it.
+            if let Some(size) = terminal::size() {
+                self.resize((size.cols, size.rows));
+            }
+            if put(&mut out, &self.codec.poll_output(Instant::now())).is_err() {
                 // The terminal went: nobody reads the frames.
                 self.codec.hangup();
                 events = self.codec.events();
@@ -168,6 +163,15 @@ impl Far {
         }
     }
 
+    /// Give the codec the pane's size when it changed: the width breaks each
+    /// frame's lines, and the rows cap the chunk of each `DATA`.
+    fn resize(&mut self, (cols, rows): (u32, u32)) {
+        if (cols, rows) != self.size && cols > 0 {
+            self.size = (cols, rows);
+            self.codec.set_size(cols as usize, rows as usize);
+        }
+    }
+
     /// A receiver keeps its verdict for `LINGER` after `KEPT`, and answers
     /// a `DONE` that comes again with the same `KEPT`: the codec's rule. A
     /// sender keeps none, and goes at once. Ctrl-C or Ctrl-D from the near
@@ -186,7 +190,7 @@ impl Far {
                     self.codec.tick(Instant::now());
                 }
             }
-            if put(out, &self.codec.poll_output(Instant::now()), self.pace).is_err() {
+            if put(out, &self.codec.poll_output(Instant::now())).is_err() {
                 return;
             }
         }
@@ -288,20 +292,13 @@ fn failure(code: u8, by_peer: bool, reason: &str) -> Failure {
     }
 }
 
-/// The frames to the terminal, `pace` lines at a time with [`PACE`]
-/// between the parts.
-fn put(out: &mut impl Write, bytes: &[u8], pace: usize) -> std::io::Result<()> {
-    let lines: Vec<&[u8]> = bytes.split_inclusive(|&b| b == b'\n').collect();
-    for (i, part) in lines.chunks(pace.max(1)).enumerate() {
-        if i > 0 {
-            std::thread::sleep(PACE);
-        }
-        for line in part {
-            out.write_all(line)?;
-        }
-        out.flush()?;
-    }
-    Ok(())
+/// The frames to the terminal, at once: the codec keeps each frame within
+/// the rows of the pane (`Transfer::set_size`), so tmux, which paints only
+/// the last screen when its client falls behind (T-831), paints a frame's
+/// head too, and no pause between parts is needed.
+fn put(out: &mut impl Write, bytes: &[u8]) -> std::io::Result<()> {
+    out.write_all(bytes)?;
+    out.flush()
 }
 
 /// stdin, read on a thread of its own so that each wait has its limit: each

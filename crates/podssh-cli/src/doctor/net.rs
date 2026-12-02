@@ -141,6 +141,10 @@ fn proxy_setting(report: &mut Report<'_>, relay_host: &str) {
             let credentials = if has_credentials(&raw) { " with credentials (not shown)" } else { "" };
             let (kind, how) = match proxy.kind {
                 dial::ProxyKind::Http => ("", "podssh asks it to CONNECT by name, so no DNS is needed"),
+                dial::ProxyKind::Https => (
+                    "the HTTPS proxy ",
+                    "podssh asks it to CONNECT by name inside TLS to the proxy, so no DNS is needed",
+                ),
                 dial::ProxyKind::Socks5 { remote_dns: true } => {
                     ("the SOCKS5 proxy ", "podssh asks it to CONNECT by name, so no DNS is needed")
                 }

@@ -66,8 +66,13 @@ fn environment() -> Environment {
 }
 
 /// The dialer of `proxy`, over podssh's resolver ([`resolve::resolver`]).
+/// An `https://` proxy gets TLS to itself with the process's context and
+/// the default trust (T-1097): its certificate is checked for its host, as
+/// curl checks one; `--ca-file` names the roots of the relay, not of the
+/// proxy.
 pub fn dialer(proxy: &ProxyChoice, multipath: bool) -> Dialer {
     Dialer::new(settings(proxy, multipath), resolve::resolver())
+        .with_proxy_tls(crate::tls::context().clone(), crate::tls::Trust::Default)
 }
 
 /// The proxy, if any, the process environment selects for `target_host`. A
