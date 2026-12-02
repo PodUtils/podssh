@@ -38,7 +38,7 @@ Read on 2026-12-01.
 6. **Issues and the sessions of PodUtils.** An issue from outside the team is changed by the sync only once it has the
    label `confirmed` (the owner's rulings "Strangers" and "Issues"). Each session writes to another by a COORD issue in
    its own repository only, never by a direct message (the owner, 2026-11-12). The open COORD issues (#349, #357, #363,
-   #368, #369, #376, #377, #378, #379) and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731 (#195), wait behind podssh's own
+   #368, #369, #376, #377, #378, #379, #380) and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731 (#195), wait behind podssh's own
    work order, M10 included (the owner's ruling "Priority"); an ask of another repository is an entry of podssh's own order
    (the owner, 2026-12-01). GitHub #370 to #373 (requests of the owner, opened 2026-11-28) map to
    T-1074 to T-1086 and to T-446, T-711, T-779 and T-1021 (`TODO/issues.md`); #371's `v1.1.0-beta.4` stays after T-684

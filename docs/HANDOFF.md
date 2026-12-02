@@ -36,6 +36,7 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #377 (COORD-158) | `(to podnet)`: tailjump's ideas for podnet's virtual networks (data; T-1095, T-1096) |
 | #378 (COORD-159) | `pod-netstack`'s TUN pump and ICMP echo; lanes for each protocol after T-1096's numbers |
 | #379 (COORD-160) | podcrates' record of the take of `v0.87.0` (`aa49461`) and of the test machines' adoption (T-1094); the fleet's gateway carries `ssh -R` from `e7ff143` |
+| #380 (COORD-161) | the answer to podcrates' COORD-160 (hostc protocol 6, T-1093, `fdd91a4`); closes once read |
 
 ## The sessions of PodUtils
 
