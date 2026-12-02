@@ -9,12 +9,11 @@ this page keeps no history (git does).
 
 Read on 2026-12-01.
 
-1. **The gate is red on `main`.** At `2af14f3` the workflow `build` fails in each job that runs the library tests of
-   `podssh-cli` (`macos`, `windows`, `gate (ssh)`, `gate (iroh)`, `gate (ts)`, `gate (tor)`, `gate (gsr)`): the test
-   `man::facts::tests::each_variable_in_the_source_is_documented` reads `AF_NETLINK` in
-   `crates/podssh-cli/src/node_install/system_text.rs` as an environment variable that the manual does not document
-   (T-1073). It is the first task (rule 1 of the work order). Two other workflows were red on 2026-11-30 and are not read
-   yet: `upstream` and `deny`. Read the gate of the newest push before any other work.
+1. **The gate.** The test that kept `build` red from `2af14f3` in each job that runs the library tests of `podssh-cli`,
+   `man::facts::tests::each_variable_in_the_source_is_documented` on `AF_NETLINK`, is repaired (T-1073, 2026-12-02).
+   `deny` is red on two advisories, RUSTSEC-2026-0620 (`curve25519-dalek` before 5.1.0, two copies) and
+   RUSTSEC-2026-0626 (`snow`), each fixed by a newer release that the lock does not take yet; `upstream` was red on
+   2026-11-30 and is not read yet. Read the gate of the newest push before any other work.
 2. **Releases.** The newest beta is `v1.1.0-beta.3` (2026-11-05, at `6d30328`); the newest stable is `v1.0.1`
    (2026-11-03, at `6ece1f9`). The next beta waits for the migration to PodUtils/podcrates (T-684) and a clean black-box pass
    (T-809), under the rules of `AGENTS.md` ("Releases"); `v1.1.0` waits for the migration too (T-446). podssh stays a beta
@@ -75,7 +74,7 @@ Read on 2026-12-01.
 
 ## Next
 
-In order: (1) repair the red gate (T-1073) and read `upstream` and `deny`; (2) close T-738 from `mqtt-interop.yml`'s
+In order: (1) the advisories of `deny` (State, item 1) and read `upstream`; (2) close T-738 from `mqtt-interop.yml`'s
 `filehost-0x0` run on `main` (46095442230, green); (3) probe whether this session can dispatch (`AGENTS.md`, "At the
 start of a session", step 8), then dispatch `feel-netem.yml` (T-660, T-666, T-670: the `far` typing rate) and
 `box.yml` (T-248); (4) the owner's requests of #370 to #373 (T-1074 to T-1086) by priority; (5) handle Dependabot's #364 to #366 (for #364, verify
@@ -92,7 +91,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1018 entries: 17 open, 31 partial, 14 blocked, 956 done.
+`TODO/INDEX.md` holds 1018 entries: 16 open, 31 partial, 14 blocked, 957 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

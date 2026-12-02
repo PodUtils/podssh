@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1018 entries: 17 open, 31 partial, 14 blocked, 956 done.**
+**1018 entries: 16 open, 31 partial, 14 blocked, 957 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 1 | 6 | 3 | 106 | 116 |
+| P1 | 0 | 6 | 3 | 107 | 116 |
 | P2 | 11 | 20 | 4 | 352 | 387 |
 | P3 | 5 | 5 | 7 | 497 | 514 |
-| **All** | 17 | 31 | 14 | 956 | 1018 |
+| **All** | 16 | 31 | 14 | 957 | 1018 |
 
 ## Entries
 
@@ -1079,7 +1079,7 @@ repository and CI).
 | [T-1070](multi.md) | P3 | S | backlog | defect | done | `job log --follow` of a lost tmux job says "neither its runner nor its status is there" |
 | [T-1071](multi.md) | P3 | S | backlog | docs | done | `session --help` and `--detach-name` help omit "not first a -" that the validators enforce |
 | [T-1072](serve.md) | P3 | S | backlog | docs | done | `podssh man serve` says 200 ms for the `--share` writer lease against `LEASE_IDLE`'s 400 ms |
-| [T-1073](cli.md) | P1 | S | none | defect | open | The gate is red: the manual's check of variables reads `AF_NETLINK` as one |
+| [T-1073](cli.md) | P1 | S | none | defect | done | The gate is red: the manual's check of variables reads `AF_NETLINK` as one |
 | [T-1074](serve.md) | P2 | L | M5 | feature | open | `podssh serve`: privilege separation, so a session's shell runs without NoNewPrivs while the network worker keeps it |
 | [T-1075](serve.md) | P2 | L | M5 | feature | open | `serve NAME`: the flags of `podssh node`, and two roads at once |
 | [T-1076](serve.md) | P2 | L | M5 | feature | open | `serve NAME` as a service: `--install`, `--detach --restart`, a reaper as PID 1, and a reload |

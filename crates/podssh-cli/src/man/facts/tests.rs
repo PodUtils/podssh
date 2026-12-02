@@ -140,8 +140,17 @@ fn each_variable_in_the_source_is_documented() {
     assert!(missing.is_empty(), "read but not in ENVIRONMENT: {missing:?}");
 }
 
+/// The families of names that a unit's text writes from the source, which
+/// are the host's constants and no variable of a run (systemd.exec(5)): the
+/// address families of `RestrictAddressFamilies=` (`AF_NETLINK`, which
+/// `node_install` adds) and the capabilities of `CapabilityBoundingSet=` and
+/// `AmbientCapabilities=` (T-1073). A name that the source reads by `var`
+/// stays a variable whatever its family.
+const NO_VARIABLE: &[&str] = &["AF_", "CAP_"];
+
 /// The names that `code` reads: arguments of `var("..")` and
-/// `var_os("..")`, and quoted names shaped like variables.
+/// `var_os("..")`, and quoted names shaped like variables, but for the
+/// families of [`NO_VARIABLE`].
 fn variables_read(code: &str) -> Vec<String> {
     let mut out = Vec::new();
     for (i, _) in code.match_indices('"') {
@@ -154,6 +163,7 @@ fn variables_read(code: &str) -> Vec<String> {
             && word.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
             && word.starts_with(|c: char| c.is_ascii_uppercase())
             || word.ends_with("_proxy") && word.chars().all(|c| c.is_ascii_lowercase() || c == '_');
+        let shaped = shaped && !NO_VARIABLE.iter().any(|family| word.starts_with(family));
         let called = code[..i].ends_with("var(") || code[..i].ends_with("var_os(");
         // A name that the compiler reads (env!, option_env!) is no variable
         // of a run, so ENVIRONMENT does not list it (T-210).
@@ -171,6 +181,16 @@ fn the_reader_finds_a_planted_variable() {
     let code = r#"let a = std::env::var("PLANTED_NAME"); let b = var_os("Plain"); let c = "not a var"; "PREFIX_";
         let d = option_env!("BUILT_NAME"); let e = env!("BUILT_TOO"); let f = "LATER_NAME";"#;
     assert_eq!(variables_read(code), vec!["PLANTED_NAME", "Plain", "LATER_NAME"]);
+}
+
+/// The control of [`NO_VARIABLE`] (T-1073): an address family and a
+/// capability that a unit's text writes are no variables, a name beside them
+/// still is, and so is a name of their families that the source reads by `var`.
+#[test]
+fn a_unit_s_constant_is_no_variable_and_a_planted_one_beside_it_is() {
+    let code = r#".family("AF_NETLINK", why); let cap = "CAP_NET_BIND_SERVICE"; let v = "NETLINK_PLANTED";
+        let w = std::env::var("AF_PLANTED");"#;
+    assert_eq!(variables_read(code), vec!["NETLINK_PLANTED", "AF_PLANTED"]);
 }
 
 /// The cache directories are the ones FILES describes (T-243): the one of

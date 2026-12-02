@@ -7,12 +7,10 @@ This page keeps no history: git does.
 
 ## The state of `main`
 
-- **The gate is red** at `2af14f3`: `build` fails in each job that runs the library tests of `podssh-cli`
-  (`macos`, `windows`, `gate (ssh)`, `gate (iroh)`, `gate (ts)`, `gate (tor)`, `gate (gsr)`) on one test,
-  `man::facts::tests::each_variable_in_the_source_is_documented`, which reads `AF_NETLINK` in
-  `crates/podssh-cli/src/node_install/system_text.rs` as an undocumented variable (T-1073). `upstream` and `deny` failed
-  on 2026-11-30 and are not read. Read the gate of the newest push
-  first.
+- **The gate:** the one test of `build` that failed from `2af14f3` in each job that runs the library tests of
+  `podssh-cli`, `man::facts::tests::each_variable_in_the_source_is_documented` on `AF_NETLINK`, is repaired (T-1073,
+  2026-12-02). `deny` is red on RUSTSEC-2026-0620 (`curve25519-dalek` before 5.1.0) and RUSTSEC-2026-0626 (`snow`);
+  `upstream` failed on 2026-11-30 and is not read. Read the gate of the newest push first.
 - **The record agrees** (`cargo todo check`; the counts are in `TODO/PROGRESS.md`), and `python3 scripts/check-repo.py`
   passes.
 - **Releases:** the newest beta is `v1.1.0-beta.3`; the newest stable is `v1.0.1`. The next beta waits for the migration to

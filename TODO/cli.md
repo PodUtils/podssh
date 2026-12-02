@@ -6574,7 +6574,7 @@ Merged and verified 2026-11-27 (Antigravity Linux x86_64, Rust 1.99.0).
 **Milestone:** none
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6605,3 +6605,19 @@ planted variable.
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --lib man::facts::tests
 ```
+
+## Done
+
+2026-12-02, Rust 1.100.1, on a Linux host: the reader of the test passes over the names of `NO_VARIABLE`, the families
+that a unit's text writes from the source and that are the host's constants: `AF_*` (`RestrictAddressFamilies=`) and
+`CAP_*` (`CapabilityBoundingSet=`, `AmbientCapabilities=`), unless the source reads the name by `var`
+(`crates/podssh-cli/src/man/facts/tests.rs`). `AF_NETLINK` is not documented as a variable. The control
+`a_unit_s_constant_is_no_variable_and_a_planted_one_beside_it_is` holds an address family and a capability, which are
+passed over, and a name beside them and a name of the family `AF_` that is read by `var`, which are found.
+
+`CARGO_BUILD_JOBS=4 cargo test -p podssh-cli --lib man::facts::tests`: 10 passed. Planted: no family (`NO_VARIABLE`
+empty) fails `each_variable_in_the_source_is_documented` on `AF_NETLINK`, as the gate did, and the new control; every
+name taken as a constant (the family `""`) fails `the_reader_finds_a_planted_variable`, the new control and two more.
+`-p podssh-cli --lib` under umask 022: 1426 passed, none failed. `cargo clippy --locked --all-targets -p podssh-cli --
+-D warnings -A clippy::collapsible_if`: clean; `cargo fmt -p podssh-cli -- --check`: nothing in the file. The entry is
+done.
