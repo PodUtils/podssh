@@ -45,7 +45,7 @@ whom to act on. An ask of another repository goes into podssh's own work order b
 
 ## Each podcrates take
 
-podssh pins each podcrates crate at `tag = "v0.86.0"` (`22d1a75`, taken 2026-11-27 at `72084ae`, COORD-156 `#369`), and `issue-sync.yml` at the same commit. The crates in `Cargo.toml` at the tag: `pod-acme`,
+podssh pins each podcrates crate at `tag = "v0.87.0"` (`59a87c9`, taken 2026-12-02, COORD-160), and `issue-sync.yml` at the same commit. The crates in `Cargo.toml` at the tag: `pod-acme`,
 `pod-core`, `pod-cover`, `pod-derp`, `pod-devtunnel`, `pod-dns`, `pod-e2e`, `pod-egress`, `pod-gsr`, `pod-h2` (as the
 dependency `h2` of `podssh-ws` and `podssh-relay`; `vendor/h2` is gone), `pod-hostprobe`, `pod-identity`, `pod-iroh`, `pod-link`,
 `pod-manual`, `pod-netstack`, `pod-opentunnel`, `pod-piping`, `pod-proxy`, `pod-quic`, `pod-relay`, `pod-release`,

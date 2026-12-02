@@ -418,7 +418,7 @@ client asks for, as OpenSSH's sshd does by default (`AllowTcpForwarding yes`, `P
 the cage may dial: rule 2 of `AGENTS.md` is about podssh's own way out, and this dial is the payload
 that the user asked for on each channel, as the relay role's dials of its clients' targets are
 (`crates/podssh-relay/src/serve/sshd.rs:11-16`). The dial is podssh's own
-(`crates/podssh-ws/src/dial.rs:86-88`), so it takes the cage's proxy where one is set, and the
+(`crates/podssh-ws/src/dial.rs:91-93`), so it takes the cage's proxy where one is set, and the
 loopback and `NO_PROXY` go directly.
 
 Lost: the loopback alone (a cage's services are often on another host of its network, a database
@@ -476,9 +476,9 @@ the entry joins the work order by its priority.
   words to its handler's `channel_open_failure` alone (`vendor/russh/src/client/encrypted.rs:604-630`),
   after it woke the opener: the test waits for them there.
 - The dialer is no longer in `crates/podssh-ws/src/dial.rs` at the cited lines: `dial` is a thin call
-  of `pod-proxy`'s `Dialer` (`crates/podssh-ws/src/dial.rs:86-88`, `PodUtils/podcrates:crates/pod-proxy/src/dial.rs`),
+  of `pod-proxy`'s `Dialer` (`crates/podssh-ws/src/dial.rs:91-93`, `PodUtils/podcrates:crates/pod-proxy/src/dial.rs`),
   which reads the proxy variables at each dial, sends a loopback target directly
-  (`crates/podssh-ws/src/dial.rs:73-81`, `Rules::loopback_direct` of pod-proxy) and checks the name
+  (`crates/podssh-ws/src/dial.rs:78-86`, `Rules::loopback_direct` of pod-proxy) and checks the name
   first. `check_name` is `pod-proxy`'s (`PodUtils/podcrates:crates/pod-proxy/src/host.rs`), re-exported
   at `crates/podssh-ws/src/dial.rs:21`; its refusal is a `DialError::InvalidTarget`, whose words
   ("invalid destination: ... is not a host name") reach the client as any dial's do. A dial's words
@@ -5771,7 +5771,7 @@ gateway cannot use `Mint` today.
 
 ## Premise
 
-- Read: the gateway signs with `cert::certify` (`crates/podssh-ssh/src/server/gateway/upstream.rs:131`).
+- Read: the gateway signs with `cert::certify` (`crates/podssh-ssh/src/server/gateway/upstream.rs:134`).
 - Read: `Mint` signs with principals, a window and critical options, and no extension (PodUtils/podcrates:crates/pod-relay/src/grant/cert.rs
   at `v0.83.0`).
 
@@ -5805,7 +5805,7 @@ OpenSSH, `Other` for a custom one, `OPENSSH_DEFAULT` for the five permits of `ss
 `Mint::sign_with(&issuer, &[Extension])`, which writes them in the order of their names (PodUtils/podcrates@T-1371).
 
 Two facts the Approach did not name. `Mint` signs with an Ed25519 issuer alone (a `pod_identity::Identity`), where a
-route's CA is any key that `podssh ssh -i` reads (`crates/podssh-ssh/src/server/gateway/mod.rs:165`); and the
+route's CA is any key that `podssh ssh -i` reads (`crates/podssh-ssh/src/server/gateway/mod.rs:168`); and the
 gateway's certificate holds two permits, `permit-pty` and `permit-port-forwarding`, not `OPENSSH_DEFAULT`
 (which would add the agent, X11 and `~/.ssh/rc`, each a widening of what a login through the gateway may do).
 
@@ -6593,7 +6593,7 @@ done.
 **Milestone:** M5
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6607,7 +6607,7 @@ machines only through this gateway, and `-R` is how a machine calls a service on
 - `crates/podssh-ssh/src/server/gateway/handler.rs`: the gateway's `russh::server::Handler` carries session
   channels and `channel_open_direct_tcpip` to the upstream, and has no `tcpip_forward` or `cancel_tcpip_forward`, so
   russh's default refuses each.
-- `crates/podssh-ssh/src/server/gateway/upstream.rs:218`: the upstream's `client::Handler` (`Pinned`) has no
+- `crates/podssh-ssh/src/server/gateway/upstream.rs:225`: the upstream's `client::Handler` (`Pinned`) has no
   `server_channel_open_forwarded_tcpip`, so a channel that the upstream opens back is refused.
 
 ## Approach
@@ -6618,6 +6618,33 @@ upstream bound, when the client asked for port 0). Each `forwarded-tcpip` channe
 to the client with the same address, port and originator, and the two channels are carried by `pump.rs`. A refusal
 by the upstream reaches the client as a refusal; a request before a grant, or on a route that does not permit port
 forwarding, is refused with the audit line that a refused `direct-tcpip` writes. Agent forwarding stays off.
+
+## Decision
+
+- A request of `-R` waits for the upstream's answer inside the client's loop (20 s at most, `pump::REPLY_LIMIT`), as a
+  session's request does: russh answers a global request with the handler's return alone. Lost: a task that answers
+  later, which russh's server API does not allow.
+- A login that waits for its operator (approve:URL, pending) cannot hold the request until the grant: OpenSSH asks its
+  forwards before it opens the session whose start makes the gateway wait, and the client's loop would wait with it. It
+  is refused with the URL and the code, as a `direct-tcpip` is; the user runs the command again once approved.
+- The channels that the upstream opens reach the client's connection through a shared table (`remote::Back`, a mutex
+  over the forwards granted and the client's `Handle`), not a queue to a task of the connection: the open of the
+  client's channel runs on a task of its own for each channel (as a `direct-tcpip` does), bounded by the connection's
+  slots of open forwards (`--max-forwards`, 256 by default), so a queue would add a second bound and a task to keep
+  alive. The table refuses each channel for a port that no forward of this connection asked for, and each channel after
+  the client left (the gateway's drop clears it).
+- A channel is matched by its port, and by the address between two forwards on one port, as podssh's own client matches
+  (`crate::remote::find`); the client is told its own address of the forward, which OpenSSH's client matches against.
+- A fixed port is entered in the table before the upstream is asked, and taken out on a refusal, so that a connection
+  that comes in the moment after the upstream binds finds its forward. A request of port 0 is entered when the answer
+  names its port.
+- At most 8 forwards of `-R` on a connection (`remote_forward::MAX_REMOTE_FORWARDS`, serve's own bound); the same
+  address and port twice is refused before the upstream hears of it. A port 0 answered with no port, a port past 65535,
+  or another port than the one asked is refused, and the port that the upstream bound is cancelled there.
+- A cancel goes to the upstream only for a forward that it granted on this connection; one that the upstream refuses or
+  does not answer stays counted.
+- Each refusal is one line on serve's stderr, a `serve.forward.refused` line in the audit log with `remote: true` (also
+  on each `-R` channel's open, refusal and close, `audit::Marks`), and an `SSH_MSG_DEBUG` to the client.
 
 ## Prove
 
@@ -6630,3 +6657,83 @@ cargo test -p podssh-cli --test serve_gateway_openssh --test serve_gateway_appro
 Against OpenSSH as the client and as the upstream sshd (the gateway's tests' harness): `ssh -R` through the gateway
 forwards a connection made on the upstream back to the client's listener, `-R 0:...` gets the upstream's port, a
 cancel frees it, and a refusal by the upstream is passed back.
+
+## Correction
+
+2026-12-02. The Premise, read at `82a430a`: `handler.rs` has no `tcpip_forward` or `cancel_tcpip_forward`, and russh's
+defaults answer each with a failure (`vendor/russh/src/server/mod.rs:857-875`), as it says. `Pinned` has no
+`server_channel_open_forwarded_tcpip`, but russh's default of the client does not refuse: it accepts the channel and
+drops it (`vendor/russh/src/client/mod.rs:3133-3147`), so a forward that an upstream granted would have taken each
+connection and carried nothing. No upstream granted one, as the gateway never asked. Routes and grants have no permit of
+their own for forwards: the certificate always permits port forwarding (`upstream.rs`, `PERMITS`), so "a route that does
+not permit port forwarding" is `--no-forwarding` at the gateway, which already refuses `-L`, and the upstream's own
+`AllowTcpForwarding` and `PermitListen`, whose refusal is passed back.
+
+## Done
+
+Drafted 2026-12-02 (UNVERIFIED: nothing was built or run by the drafting worker).
+
+- `crates/podssh-ssh/src/server/gateway/remote.rs` (new): the table of the forwards granted (`Back`), the channel of
+  the upstream opened to the client and carried by `pump::forward`, and the pure rules (`matched`, `refusal`, `bound`)
+  with three table-driven unit tests.
+- `crates/podssh-ssh/src/server/gateway/handler_forward.rs` (new, a part of `Gateway`): `-L`'s `direct-tcpip` moved
+  from `handler.rs` (unchanged), `tcpip-forward` and `cancel-tcpip-forward` asked of the upstream.
+- `handler.rs`: the two global requests, `Up.back`, and the table cleared at the drop; `upstream.rs`: `Pinned`'s
+  `server_channel_open_forwarded_tcpip`; `approve/held.rs`: `Up.back`; `handler_approve.rs`: `waiting_words`;
+  `audit/marks.rs`: `Marks` (`Trail::marks`).
+- Tests: `serve_gateway_openssh.rs`'s `ssh_r_binds_at_the_upstream_and_comes_back_to_the_client` (a master's `-R` round
+  trip, `-O forward -R 0:` gets the upstream's port and carries, `-O cancel` frees the port and leaves the other, the
+  client's end frees the rest; an upstream of `AllowTcpForwarding local` refuses with "remote port forwarding failed"
+  and serve's line; `--no-forwarding` refuses before the upstream, with its audit line); `serve_gateway_approve.rs`'s
+  `ssh_r_binds_after_a_grant_and_is_refused_with_the_url_while_pending`; the shared `tests/remote_kit/`.
+- The manual (`notes_serve_gateway.rs`) and `docs/cli.md` say what is carried.
+- Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, OpenSSH 9.6p1 as client and upstream
+  sshd), on podcrates `v0.87.0`: `cargo clippy --locked --all-targets` of the gate's packages with `-D warnings`: no
+  warning; `cargo fmt --check`: clean; `cargo test --locked --no-fail-fast` (all default members): 4,563 passed, the
+  `podssh-ssh` library 643 (the four tests of `gateway::remote`), and the only failures were two of the take (repaired
+  in the take's commit: the catalog's last proxy node gone, and `llms-full.txt` written again) and `job_far`'s three
+  of this shell's `rm` stand-in. `--test serve_gateway_openssh -- --nocapture`: 5 passed, run against OpenSSH (no "did
+  not run"), `ssh_r_binds_at_the_upstream_and_comes_back_to_the_client` among them. `--test serve_gateway_approve`:
+  `ssh_r_binds_after_a_grant_and_is_refused_with_the_url_while_pending` passed once the test's user name was read
+  as its sibling file reads it (`USER`, `LOGNAME`, then `id -un`; it had said "did not run" in a shell with no
+  `USER`); its `a_client_with_no_key_is_told_the_url_and_let_in_once_approved` fails here with or without this
+  change (T-1098). `check-repo.py`: passed; `cargo todo remap` of the changed files: done.
+- The fleet takes it when its gateway is built again from `main` (COORD to podcrates, with the take of `v0.87.0`).
+
+# T-1098: `serve --gateway approve:URL`: a keyless OpenSSH 9.6p1 client is let in without seeing the URL in the test
+
+**Source:** the merge of T-1091 (2026-12-02): `serve_gateway_approve.rs` ran in a cloud container for the first time
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`a_client_with_no_key_is_told_the_url_and_let_in_once_approved` fails on Linux x86_64 with OpenSSH 9.6p1 (Ubuntu
+24.04's) as the client: the login is granted and the command runs, but the client's stderr holds no approval URL
+(the assertion `err.contains(URL)`). It fails the same with T-1091's change taken out. A person at a keyless client
+who must approve before the grant would then see no URL, if the cause is in the gateway and not in the test.
+
+## Premise
+
+- `crates/podssh-ssh/src/server/gateway/handler_approve.rs`: a pending keyless login is told the URL as the
+  instructions of a keyboard-interactive request with no prompt (`told`).
+- OpenSSH 9.6p1's `input_userauth_info_req` (`sshconnect2.c`) calls `logit("%s", inst)` for a non-empty instruction,
+  which LogLevel INFO prints to stderr.
+- The test's stand-in service answers the first call of each method pending and grants each later `GET`.
+
+## Approach
+
+Run the test with `ssh -vvv` and the service's calls printed, to learn which: the gateway skipped the pending answer
+(the first ask came as a `GET` and was granted at once), OpenSSH did not print the instruction, or the test read
+stderr before the line came. Repair the gateway if a pending login can pass untold; else make the test's service
+grant only after the URL was given.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test serve_gateway_approve -- --nocapture
+```

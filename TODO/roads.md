@@ -6064,7 +6064,7 @@ does not depend on them.
   20 s (`crates/podssh-cli/src/ssh/transport.rs:359-373`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:33`),
   and names a proxy that takes the CONNECT and sends nothing back (T-317). doctor reads the
   server's version line on port 22, straight out or through the proxy, to say whether plain ssh
-  can leave (`crates/podssh-cli/src/doctor/net.rs:193-200`, `:202-294`).
+  can leave (`crates/podssh-cli/src/doctor/net.rs:197-204`, `:206-298`).
 - Read: `cp`, `each`, `job`, `health`, `containers`, `ping` and the `ssh:` address of `pipe` reach
   their server through the same function as `podssh ssh`
   (`crates/podssh-cli/src/ssh/transport.rs:169-173`; `crates/podssh-cli/src/cp/link.rs`,
@@ -6558,7 +6558,7 @@ a hop. `doctor` has no line for a hop, so a user cannot see whether one is reach
   carries no SSH on port 443; T-372 wraps SSH in TLS for it. Through the relay, GitHub's SSH on
   port 443 answers (`docs/STATUS.md:281`).
 - Read: `doctor` asks the proxy for the relay and for `github.com` only
-  (`crates/podssh-cli/src/doctor/net.rs:202-263`).
+  (`crates/podssh-cli/src/doctor/net.rs:206-267`).
 - Read in GitHub #61 (a tester's measurement of 2026-10-31, from a host with direct egress; not
   measured here): SSH banners on port 443 at `bg2.vpnjantit.com` (Dropbear 2017.75, an account with
   a password that a form makes), `ssh.tilde.club` and `ssh.blinkenshell.org` (OpenSSH); whether
@@ -9850,7 +9850,7 @@ that is closed.
 Read at `2042200`:
 
 - The section is opened at `crates/podssh-cli/src/doctor/mod.rs:287`; its network part is
-  `crates/podssh-cli/src/doctor/net.rs:165`.
+  `crates/podssh-cli/src/doctor/net.rs:169`.
 - The two lines of UDP that exist each ask one server: `crates/podssh-cli/src/doctor/quick.rs:55`
   (`UDP out`, the quick tunnel's edge) and `crates/podssh-cli/src/doctor/iroh.rs:34` (`iroh UDP out`); a bind
   that fails is a fact, not a failure (`crates/podssh-cli/src/doctor/iroh.rs:22`), by the rule of
@@ -10176,7 +10176,7 @@ reachable one way and not the other. No record says which rule the shared reader
 - A third reader: `crates/podssh-relay/src/serve/sshd.rs:52` (`judge`) tests the four bytes `SSH-`
   for the sshd that shares the relay role's port (T-644).
 - Callers of the shared reader: `crates/podssh-cli/src/ssh/transport/after.rs:114` (10 s),
-  `crates/podssh-cli/src/doctor/net.rs:198` (5 s) and `crates/podssh-cli/src/doctor/hop.rs:105`.
+  `crates/podssh-cli/src/doctor/net.rs:202` (5 s) and `crates/podssh-cli/src/doctor/hop.rs:105`.
 - `docs/design.md:173` documents the roost's rule, and no document says what the direct road
   follows. T-363's Decision item 7 (`TODO/roads.md:6022`) chose one read and rejected a peek,
   because a proxy's stream offers none.

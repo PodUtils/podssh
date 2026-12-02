@@ -10,13 +10,15 @@
 //! With `--gateway net:NAME` (T-902) the routes come from the net's
 //! document that its owner signed, served by the test over TLS
 //! (`net_doc_kit`), and a document whose signature fails leaves the routes
-//! in force. Unix's; a host with no OpenSSH client or no sshd says the test
-//! did not run.
+//! in force. `ssh -R` through the gateway (T-1091) binds its port at the
+//! upstream, and a connection there comes back to the client. Unix's; a
+//! host with no OpenSSH client or no sshd says the test did not run.
 
 #![cfg(unix)]
 
 mod live_harness;
 mod net_doc_kit;
+mod remote_kit;
 mod serve_kit;
 
 use std::os::unix::fs::PermissionsExt;
@@ -53,6 +55,12 @@ struct Lab {
 
 impl Lab {
     fn start(tag: &str) -> Option<Lab> {
+        Lab::start_with(tag, "")
+    }
+
+    /// [`Lab::start`], with the lines `more_b` in upstream b's
+    /// configuration.
+    fn start_with(tag: &str, more_b: &str) -> Option<Lab> {
         let Some(user) = this_user().filter(|_| have_openssh()) else {
             eprintln!("did not run: no OpenSSH client or no user name here");
             return None;
@@ -67,7 +75,10 @@ impl Lab {
             // No key of its own: the certificate alone lets the gateway in.
             let none = dir.join("authorized_keys");
             std::fs::write(&none, "").unwrap();
-            let trust = format!("TrustedUserCAKeys {}\nLogLevel VERBOSE\n", home.0.join("ca.pub").display());
+            let mut trust = format!("TrustedUserCAKeys {}\nLogLevel VERBOSE\n", home.0.join("ca.pub").display());
+            if name == "b" {
+                trust.push_str(more_b);
+            }
             match sshd::start_with(&dir, &none, &trust) {
                 Ok(sshd) => upstreams.push(sshd),
                 Err(why) => {
@@ -126,6 +137,11 @@ impl Lab {
 
     /// [`Lab::ssh`] with `gateway` as serve's flags of its routes.
     fn ssh_by(&self, gateway: &str, user: &str, keys: &[PathBuf], remote: &[&str]) -> Command {
+        self.ssh_with(gateway, user, keys, &[], remote)
+    }
+
+    /// [`Lab::ssh_by`] with `options` of ssh before the destination.
+    fn ssh_with(&self, gateway: &str, user: &str, keys: &[PathBuf], options: &[&str], remote: &[&str]) -> Command {
         let proxy =
             format!("'{BIN}' serve --stdio {gateway} --host-key '{}'", self.dir().join("gateway_host_key").display());
         let mut cmd = Command::new("ssh");
@@ -137,7 +153,8 @@ impl Lab {
         for key in keys {
             cmd.arg("-i").arg(key);
         }
-        cmd.arg("-o")
+        cmd.args(options)
+            .arg("-o")
             .arg(format!("ProxyCommand={proxy}"))
             .arg(format!("{user}@box"))
             .args(remote)
@@ -345,4 +362,121 @@ fn a_gateway_of_the_net_routes_by_the_owner_s_signed_document() {
     assert_eq!(server_port(&out), Some(lab.b.port), "{err}");
     assert!(err.contains(&format!("{shown}: serial 3, in place of 2")), "{err}");
     assert_eq!(lab.logged("b", "ID podssh-gateway route=user-a user=user-a"), 1, "upstream b's log");
+}
+
+/// `ssh -S CTL -O WORD [-R FORWARD] user-a@box`, a client of the master's
+/// socket: its exit code and stdout.
+fn mux(ctl: &Path, word: &str, forward: Option<&str>) -> (Option<i32>, String, String) {
+    let mut cmd = Command::new("ssh");
+    cmd.args(["-F", "/dev/null", "-S"]).arg(ctl).args(["-O", word]);
+    if let Some(forward) = forward {
+        cmd.args(["-R", forward]);
+    }
+    cmd.arg("user-a@box").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let (code, out, err) = run(cmd, None);
+    (code, String::from_utf8_lossy(&out).trim().to_string(), err)
+}
+
+/// T-1091, GitHub #375: `ssh -R` through the gateway. A master's `-R` binds
+/// its port at the upstream, and a connection there comes back to the
+/// client's target; `-R 0` (the master's `-O forward`) is told the port
+/// that the upstream picked; a cancel frees its port, and the client's end
+/// frees the rest. An upstream that allows no `-R` refuses it, and so does
+/// a gateway of `--no-forwarding` before the upstream hears of it: the
+/// client says "remote port forwarding failed".
+#[test]
+fn ssh_r_binds_at_the_upstream_and_comes_back_to_the_client() {
+    let Some(lab) = Lab::start_with("gateway-remote", "AllowTcpForwarding local\n") else { return };
+    let keys = [line_of(&lab.dir().join("id.pub"))];
+    let text = lab.route("user-a", &lab.a, &lab.host_key("a"), &keys)
+        + &lab.route("user-b", &lab.b, &lab.host_key("b"), &keys);
+    let routes = lab.write_routes(&text);
+    let id = [lab.dir().join("id")];
+    let (target, port) = (remote_kit::echo(), remote_kit::free_port());
+    let forward = format!("{port}:127.0.0.1:{target}");
+    // A short path: a socket's name holds about 100 bytes.
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
+    let sockets = Scratch(PathBuf::from(format!("/tmp/pgw-{}-{nanos}", std::process::id())));
+    std::fs::create_dir_all(&sockets.0).unwrap();
+    let ctl = sockets.0.join("c");
+
+    // The master, with the -R of its command line, as a user writes it; its
+    // log in a file, as nobody reads its pipe while it runs.
+    let gateway = format!("--gateway '{}'", routes.display());
+    let ctl_flag = ctl.display().to_string();
+    let options = ["-M", "-S", ctl_flag.as_str(), "-N", "-o", "ExitOnForwardFailure=yes", "-R", forward.as_str()];
+    let mut master = lab.ssh_with(&gateway, "user-a", &id, &options, &[]);
+    let log = lab.dir().join("master.log");
+    master.stdout(Stdio::null()).stderr(std::fs::File::create(&log).unwrap());
+    let mut master = Killed(master.spawn().expect("ssh runs"));
+    let said = || std::fs::read_to_string(&log).unwrap_or_default();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while mux(&ctl, "check", None).0 != Some(0) {
+        assert!(std::time::Instant::now() < deadline, "the master did not start: {}", said());
+        assert!(master.0.try_wait().unwrap().is_none(), "the master ended: {}", said());
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    remote_kit::round_trip(port, "first").unwrap_or_else(|why| panic!("{why}: {}", said()));
+
+    // -R 0: the upstream picks the port, and the client is told it.
+    let (code, picked, err) = mux(&ctl, "forward", Some(&format!("0:127.0.0.1:{target}")));
+    assert_eq!(code, Some(0), "{err}");
+    let picked: u16 = picked.parse().unwrap_or_else(|_| panic!("no port in {picked:?}: {err}"));
+    assert!(picked != 0 && picked != port, "{picked}");
+    remote_kit::round_trip(picked, "second").unwrap_or_else(|why| panic!("{why}: {}", said()));
+
+    // A cancel frees its port at the upstream, and leaves the other one.
+    let (code, _, err) = mux(&ctl, "cancel", Some(&forward));
+    assert_eq!(code, Some(0), "{err}");
+    assert!(remote_kit::freed(port), "port {port} still listens after its cancel: {}", said());
+    remote_kit::round_trip(picked, "third").unwrap_or_else(|why| panic!("{why}: {}", said()));
+    // The client's end ends the upstream's connection, and its forwards.
+    let _ = mux(&ctl, "exit", None);
+    let _ = master.0.wait();
+    assert!(remote_kit::freed(picked), "port {picked} outlived the client: {}", said());
+    let said = said();
+    assert!(said.contains(&format!("-R localhost:{port} bound at the upstream 127.0.0.1:{}", lab.a.port)), "{said}");
+    assert!(said.contains(&format!("-R localhost:{port} cancelled at")), "{said}");
+
+    // An upstream that allows -L alone refuses -R, and the client hears it.
+    let (other, remote) = (remote_kit::free_port(), ["sleep", "20"]);
+    let refused = format!("{other}:127.0.0.1:{target}");
+    let options = ["-o", "ExitOnForwardFailure=yes", "-R", refused.as_str()];
+    let (code, err) = finish(lab.ssh_with(&gateway, "user-b", &id, &options, &remote));
+    assert_eq!(code, Some(255), "{err}");
+    assert!(err.contains("remote port forwarding failed"), "{err}");
+    let words = format!("-R localhost:{other} refused: the upstream 127.0.0.1:{} refused it", lab.b.port);
+    assert!(err.contains(&words), "{err}");
+
+    // --no-forwarding refuses it at the gateway, before the upstream; the
+    // audit log's refusal is told from one of -L by `remote`.
+    let audit = lab.dir().join("audit.log");
+    let quiet = format!("{gateway} --no-forwarding --audit-log '{}'", audit.display());
+    let (code, err) = finish(lab.ssh_with(&quiet, "user-a", &id, &options, &remote));
+    assert_eq!(code, Some(255), "{err}");
+    assert!(err.contains("remote port forwarding failed"), "{err}");
+    assert!(err.contains(&format!("-R localhost:{other} refused: --no-forwarding")), "{err}");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let refusal = loop {
+        let text = std::fs::read_to_string(&audit).unwrap_or_default();
+        let lines = text.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok());
+        if let Some(line) = lines.into_iter().find(|v| v["event"] == "serve.forward.refused") {
+            break line;
+        }
+        assert!(std::time::Instant::now() < deadline, "no serve.forward.refused: {text}");
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    };
+    assert_eq!(refusal["fields"]["remote"], true, "{refusal}");
+    assert_eq!(refusal["fields"]["target"], format!("localhost:{other}"), "{refusal}");
+    assert_eq!(refusal["fields"]["reason"], "--no-forwarding", "{refusal}");
+}
+
+/// A child that is killed when the test ends, also on a failure.
+struct Killed(std::process::Child);
+
+impl Drop for Killed {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }

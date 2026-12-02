@@ -9,9 +9,11 @@
 //! principal; its log names the certificate's key id, which holds the
 //! route, the login name and the client key's fingerprint. Each session
 //! channel and each `direct-tcpip` of the client is then carried to a
-//! channel of the upstream (`handler.rs`, `pump.rs`). No private key of a
-//! user reaches the gateway, and no secret of a route rests anywhere but in
-//! its CA key file.
+//! channel of the upstream (`handler.rs`, `pump.rs`); each `tcpip-forward`
+//! (`ssh -R`) is asked of the upstream, and each channel that the upstream
+//! opens on it is carried back to the client (`remote.rs`, T-1091). No
+//! private key of a user reaches the gateway, and no secret of a route
+//! rests anywhere but in its CA key file.
 //!
 //! The choice of a certificate over a relayed agent signature, and what a
 //! compromised gateway can do, are in T-836's Decision and `docs/design.md`
@@ -26,6 +28,7 @@
 pub mod approve;
 mod handler;
 mod pump;
+mod remote;
 pub mod routes;
 pub mod upstream;
 

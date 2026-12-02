@@ -44,7 +44,7 @@ Read on 2026-12-01.
    T-1074 to T-1086 and to T-446, T-711, T-779 and T-1021 (`TODO/issues.md`); #371's `v1.1.0-beta.4` stays after T-684
    and T-809. Dependabot's pull requests
    #364 (`peeroxide 1.8.1`), #365 (`trufflehog 3.100.0`) and #366 (`taiki-e/install-action 2.90.8`) are open (T-802).
-7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.86.0` (`22d1a75`;
+7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.87.0` (`59a87c9`;
    `docs/HANDOFF.md` lists them). Taken, so worked on in PodUtils/podcrates: `pod-todo`, `pod-term`, `pod-identity`,
    `pod-core`, `pod-testkit`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-wormhole`,
    `pod-session`, `pod-e2e`, `pod-relay`, `pod-warp`, `pod-transit`, `pod-acme`, `pod-piping`, `pod-opentunnel`,
@@ -61,9 +61,11 @@ Read on 2026-12-01.
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
 8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). Drafts that wait (2026-12-02), each
-   on a local branch under `.claude/worktrees/`, not built: T-1091 (`w-gw-remote`, `6003dda`), T-1077 (`w-verify`,
+   on a local branch under `.claude/worktrees/`, not built: T-1077 (`w-verify`,
    `5252865`), T-1078 (`w-certs`, `5929950`), T-1081 and T-1079 (`w-secret-net`, `61e9368`, `056f347`), T-1083
-   (`w-serve-window`, `169f04e`); merged in that order, T-1091 first as a P1 defect of the fleet. The
+   (`w-serve-window`, `169f04e`), T-1093 (`w-hostc`, `9341874`), T-1084 (`w-budget`, `c7635d6`), T-1095 (`w-routes`,
+   `4891a7b`), T-1097 (`w-https-proxy`, `b951ce5`); merged in that order, T-1093 first as a P1 defect. The review fixes
+   of T-1078 (`f8c77a1`) and of T-1081 and T-1079 (`465091d`, `8eb81a2`) are on their branches. The
    remote branches `draft/*`, `wip/*`, `beta/*` and `release/*` that are already in `main` are deleted by the owner by hand (the
    git proxy of a cloud session refuses deletes).
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
@@ -77,12 +79,16 @@ Read on 2026-12-01.
 
 ## Next
 
-In order: (1) T-1089 with podcrates (COORD-157, #376); (2) take podcrates `v0.87.0`; (3) probe whether this session can dispatch (`AGENTS.md`, "At the
-start of a session", step 8), then dispatch `feel-netem.yml` (T-660, T-666, T-670: the `far` typing rate) and
-`box.yml` (T-248); (4) the owner's requests of #370 to #373 (T-1074 to T-1086) by priority; (5) handle Dependabot's #364 to #366 (for #364, verify
-`--features hyperdht`); (6) T-779's 5 clean runs of `scripts/m5-in-sandbox.sh` and T-248's local Prove; (7) look for a
-`PodUtils/podcrates` tag newer than `v0.86.0` that answers #349, #357, #358, #363, #368 and #369, and evaluate T-304
-(`pod-iroh` QUIC datagrams, now unparked). **No beta until T-684 and T-809's black-box pass are clean.**
+In order: (1) T-1089 with podcrates (COORD-157, #376); (2) merge the drafts of State item 8 in their order (T-1093
+first: the hosted hostc server refuses podssh today), then answer podcrates#281 and file the asks that the drafts name
+(T-1084's budget API in `pod-relay`, T-1081's `read_secret` and the FIFO defect in `pod-core`, T-1097's `pod-iroh` and
+`pod-relay` dials through an `https://` proxy, T-1095's parsers for `pod-hostprobe`); (3) T-1098 (the keyless URL of
+the approval gateway); (4) dispatch `feel-netem.yml` (T-660, T-666, T-670, T-1096) and `box.yml` (T-248); (5) the owner's
+requests of #370 to #373 that remain (T-1074, T-1075, T-1076, T-1082, T-1085, T-1086) by priority; (6) Dependabot's #364
+(`peeroxide 1.8.1`, verify `--features hyperdht`) on the lock of `v0.87.0`; (7) T-779's 5 clean runs of
+`scripts/m5-in-sandbox.sh` and T-248's local Prove; (8) T-304. **No beta until T-684 and T-809's black-box pass are
+clean**; the fleet's lane is podssh (`pipe` and serve's gateway, T-1094): a release that changes either is said to
+podcrates first.
 
 ## Baseline
 
@@ -93,7 +99,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1027 entries: 21 open, 30 partial, 15 blocked, 961 done.
+`TODO/INDEX.md` holds 1029 entries: 21 open, 30 partial, 15 blocked, 963 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

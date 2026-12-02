@@ -7375,8 +7375,21 @@ gives up each capability of the process (T-698), before it reads a file.
   which the channel closes), window changes and signals are sent on, and
   data, stderr, EOF, the exit status, the exit signal and the close come
   back (`gateway/pump.rs`); each `direct-tcpip` is opened by the upstream.
-  The client's window opens as the upstream takes its bytes. X11, agent
-  forwarding, `-R` and Unix sockets are refused. The upstream's end ends
+  Each `tcpip-forward` (`-R`, T-1091) is asked of the upstream with the
+  same address and port, within 20 s, and the client gets its answer: the
+  port that it bound for port 0, or its refusal; 8 at most for a
+  connection, the same address and port once, and `--no-forwarding`
+  refuses each. Each `forwarded-tcpip` channel that the upstream opens on
+  a port of such a forward is opened to the client with the client's own
+  address of it, the upstream's port and originator, and carried by the
+  same pump; one on a port that no forward here asked for is refused. A
+  `cancel-tcpip-forward` goes to the upstream for a forward that it
+  granted here alone. Each refusal of `-R` is one line on serve's stderr,
+  a `serve.forward.refused` line with `remote: true` in the audit log,
+  and an `SSH_MSG_DEBUG` to the client (`gateway/remote.rs`,
+  `gateway/handler_forward.rs`). The client's window opens as the upstream
+  takes its bytes. X11, agent forwarding and Unix sockets are refused. The
+  upstream's end ends
   the client's connection. SIGHUP reads FILE again, keeping the routes
   before when it does not read. The flags of serve's own sessions are a
   usage error with it (64). A compromised gateway holds each route's CA:
@@ -7422,7 +7435,10 @@ gives up each capability of the process (T-698), before it reads a file.
   the twin channel, replays the held requests and the start, and pumps as
   a route's session does; a denial, an expiry, the hold's end or a service
   that fails says why and ends the channel with exit status 255. A
-  `direct-tcpip` while pending is refused with the URL. `denied`,
+  `direct-tcpip` while pending is refused with the URL, and so is a
+  `tcpip-forward`: OpenSSH asks it before the session that would wait, and
+  russh answers a global request at once, so `ssh -R` is run again once
+  approved (T-1091). `denied`,
   `unknown`, a status other than 200 or an answer that does not read
   refuse the key, and the client may try its next one (8 asks at most for
   a connection). A client with no key gets keyboard-interactive with the

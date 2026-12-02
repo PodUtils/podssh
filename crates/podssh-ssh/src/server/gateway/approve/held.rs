@@ -187,7 +187,7 @@ impl Waiter {
                                 let _ = conn.end("podssh serve: the upstream closed the connection".into());
                             });
                             self.shared.keep(watch.abort_handle());
-                            Phase::Ready(Up { handle: Arc::new(up.handle), route })
+                            Phase::Ready(Up { handle: Arc::new(up.handle), route, back: up.back })
                         }
                         Err(why) => {
                             said(format!("approved, and the upstream refused: {why}"));

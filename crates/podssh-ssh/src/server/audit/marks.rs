@@ -252,6 +252,43 @@ impl Trail {
     }
 }
 
+/// The forwards' lines of a connection, apart from its trail so that a
+/// task of its upstream can make them: the channels of a gateway's `-R`
+/// (T-1091), which the upstream opens while the handler is elsewhere.
+#[derive(Clone, Default)]
+pub struct Marks {
+    inner: Option<(Arc<Audit>, String)>,
+}
+
+impl Marks {
+    /// A forward of `-R` toward `host:port`, asked by `key`: the lines of
+    /// [`Trail::forward`], with `remote` true, so that a reader tells it
+    /// from a forward that the client opened.
+    pub fn remote(&self, key: &str, host: &str, port: u32) -> Option<Forward> {
+        let (audit, conn) = self.inner.as_ref()?;
+        let mut base = Map::new();
+        base.insert("conn".into(), Value::from(conn.as_str()));
+        base.insert("key".into(), Value::from(key));
+        base.insert("target".into(), target(host, port));
+        base.insert("remote".into(), Value::from(true));
+        Some(Forward { audit: audit.clone(), base, tally: Arc::default(), opened: None })
+    }
+
+    /// A forward of `-R` refused, and why.
+    pub fn remote_refused(&self, key: &str, host: &str, port: u32, why: &str) {
+        if let Some(mut forward) = self.remote(key, host, port) {
+            forward.refused(why);
+        }
+    }
+}
+
+impl Trail {
+    /// The forwards' lines of this connection.
+    pub fn marks(&self) -> Marks {
+        Marks { inner: self.inner.as_ref().map(|inner| (inner.audit.clone(), inner.conn.clone())) }
+    }
+}
+
 impl Drop for Trail {
     fn drop(&mut self) {
         if let Some(inner) = &self.inner {

@@ -34,8 +34,11 @@ pub const GATEWAY: &str = "--gateway FILE makes serve a gateway in front of priv
      trust the CA: TrustedUserCAKeys of a stock sshd, with the principal allowed for that user. An upstream whose \
      host key is not the pinned one, or that refuses the certificate, refuses the login, and serve's stderr says \
      why. Then each session is carried to the upstream, which answers it: pty, shell, exec, subsystem, env, window \
-     changes, signals and the exit status. So is each forward of -L, -D and -W; --accept-env and --no-forwarding hold \
-     at the gateway first. X11, agent forwarding and -R are refused. When the upstream's connection ends, so does \
+     changes, signals and the exit status. So is each forward of -L, -D and -W. Each -R is asked of the upstream \
+     with the same address and port, and its answer is the client's: the port that it bound for -R 0, or its \
+     refusal. Each connection that comes on that port at the upstream is carried back to the client. A \
+     connection holds 8 forwards of -R at most. --accept-env and --no-forwarding hold at the gateway first. X11 \
+     and agent forwarding are refused. When the upstream's connection ends, so does \
      the client's. SIGHUP reads FILE again; a file that does not read keeps the routes before. No private key of a \
      user reaches the gateway; a copy of a route's CA key mints logins for that route's principal until the \
      upstream stops trusting it. These refuse the start (78), with the file and its line: a FILE that others may write, that does not \
@@ -57,7 +60,8 @@ pub const GATEWAY_APPROVE: &str =
      approves, and waits. It waits --gateway-hold SECS with no pty (30), and --gateway-hold-pty SECS with one \
      (600). serve polls GET URL/wait/REQUEST meanwhile. Once granted, the session runs with its pty and env, and \
      so do the later sessions of the connection. A denial, an expiry, the end of the hold or a service that fails \
-     ends the session with its reason and 255. A forward while pending is refused with the URL. denied, unknown, \
+     ends the session with its reason and 255. A forward while pending is refused with the URL. That holds for -R \
+     too, which OpenSSH asks before its session waits: run it again once approved. denied, unknown, \
      a status other than 200 and an answer that does not read refuse the key. The client may then try its next \
      key; serve asks 8 times at most for a connection. A client with no key gets keyboard-interactive with the \
      URL as its instruction and no prompt. It waits up to --gateway-hold-pty, and its approval is for its \

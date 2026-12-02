@@ -25,6 +25,7 @@ use russh::{Preferred, SshId};
 use tokio::sync::watch;
 use zeroize::Zeroizing;
 
+use super::remote::{Arrived, Back};
 use super::Route;
 use crate::cert::Request;
 use crate::keygen::{generate, KeyKind};
@@ -45,11 +46,13 @@ pub const SKEW: u64 = 60;
 /// The longest login name that a certificate's key id holds, in bytes.
 const MOST_NAME: usize = 64;
 
-/// A logged-in upstream: its handle, and `gone`, whose sender drops when
-/// the upstream's connection ends.
+/// A logged-in upstream: its handle, `gone`, whose sender drops when the
+/// upstream's connection ends, and the forwards of `-R` that it granted,
+/// which its handler reads (T-1091).
 pub struct Upstream {
     pub handle: client::Handle<Pinned>,
     pub gone: watch::Receiver<()>,
+    pub(super) back: Arc<Back>,
 }
 
 /// The key id of a login's certificate, which the upstream's log names:
@@ -153,7 +156,8 @@ async fn log_in_now(route: &Route, user: &str, who: &str) -> Result<Upstream, St
     let _ = tcp.set_nodelay(true);
     let (alive, gone) = watch::channel(());
     let seen = Arc::new(Mutex::new(None));
-    let pinned = Pinned { pin: route.host_key.clone(), seen: seen.clone(), _alive: alive };
+    let back = Arc::new(Back::default());
+    let pinned = Pinned { pin: route.host_key.clone(), seen: seen.clone(), back: back.clone(), _alive: alive };
     let mut handle = match client::connect_stream(Arc::new(config(&route.host_key)), tcp, pinned).await {
         Ok(handle) => handle,
         Err(e) => {
@@ -179,7 +183,7 @@ async fn log_in_now(route: &Route, user: &str, who: &str) -> Result<Upstream, St
             fingerprint(route.ca.public_key())
         ));
     }
-    Ok(Upstream { handle, gone })
+    Ok(Upstream { handle, gone, back })
 }
 
 /// russh's configuration of the upstream's client: the pinned key's
@@ -206,10 +210,13 @@ fn config(pin: &PublicKey) -> client::Config {
 }
 
 /// The upstream's client: the route's pinned key, and nothing else, is
-/// trusted. The key that it met instead is kept for the line.
+/// trusted. The key that it met instead is kept for the line. A channel that
+/// the upstream opens on a forward of `-R` goes to the client by `back`;
+/// each other channel that it opens is refused, as russh's defaults do.
 pub struct Pinned {
     pin: PublicKey,
     seen: Arc<Mutex<Option<String>>>,
+    back: Arc<Back>,
     /// Dropped with the client's session: the gateway learns that the
     /// upstream ended.
     _alive: watch::Sender<()>,
@@ -226,6 +233,28 @@ impl client::Handler for Pinned {
         };
         *self.seen.lock().unwrap_or_else(|p| p.into_inner()) = Some(shown);
         Ok(false)
+    }
+
+    // A connection on a forward of -R, at the upstream's host: carried to
+    // the client where a forward of it asked for that port (`remote.rs`).
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self,
+        channel: russh::Channel<client::Msg>,
+        connected_address: &str,
+        connected_port: u32,
+        originator_address: &str,
+        originator_port: u32,
+        reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        let at = Arrived {
+            address: connected_address.to_string(),
+            port: connected_port,
+            from: originator_address.to_string(),
+            from_port: originator_port,
+        };
+        self.back.carry(channel, at, reply).await;
+        Ok(())
     }
 }
 

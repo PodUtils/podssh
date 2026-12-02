@@ -8,12 +8,15 @@
 //! with one line; a preamble of the WebSocket lane names the machine and
 //! the client when its mac holds, and closes the connection when not; a
 //! client with no key is told the approval URL and let in once approved.
-//! Each call carries the token as a bearer and nothing else does. Unix's; a
+//! `ssh -R` binds at the upstream after a grant, and is refused with the URL
+//! while pending (T-1091). Each call carries the token as a bearer and
+//! nothing else does. Unix's; a
 //! host with no OpenSSH client or no sshd says the test did not run.
 
 #![cfg(unix)]
 
 mod live_harness;
+mod remote_kit;
 mod serve_kit;
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -148,7 +151,16 @@ struct Lab {
 
 impl Lab {
     fn start(tag: &str) -> Option<Lab> {
-        let user = std::env::var("USER").ok().filter(|u| !u.is_empty() && have_openssh());
+        // USER, else LOGNAME, else `id -un`: a container's shell may set neither.
+        let user = std::env::var("USER")
+            .or_else(|_| std::env::var("LOGNAME"))
+            .ok()
+            .filter(|u| !u.is_empty())
+            .or_else(|| {
+                let out = std::process::Command::new("id").arg("-un").output().ok()?;
+                Some(String::from_utf8(out.stdout).ok()?.trim().to_string()).filter(|u| !u.is_empty())
+            })
+            .filter(|_| have_openssh());
         let Some(user) = user else {
             eprintln!("did not run: no OpenSSH client or no user name here");
             return None;
@@ -447,4 +459,32 @@ fn a_listening_gateway_names_the_tcp_peer_and_takes_each_preamble_once() {
     let said = std::fs::read_to_string(&log).unwrap();
     assert!(said.contains("a preamble whose nonce was taken already: closed"), "{said}");
     assert!(!said.contains(TOKEN), "the token in serve's lines");
+}
+
+/// T-1091, GitHub #375: after a grant, `ssh -R` binds its port at the
+/// machine, and a connection there comes back to the client; the client's
+/// end lets it go. While pending it is refused with where to approve, as
+/// OpenSSH asks it before its session waits.
+#[test]
+fn ssh_r_binds_after_a_grant_and_is_refused_with_the_url_while_pending() {
+    let Some(lab) = Lab::start("approve-remote") else { return };
+    let grant = lab.grant();
+    let service = Service::start(Box::new(move |_, _| (200, grant.clone())));
+    let proxy = lab.serve(&service, " --gateway-upstream-net 127.0.0.0/8");
+    let (target, port) = (remote_kit::echo(), remote_kit::free_port());
+    let forward = format!("{port}:127.0.0.1:{target}");
+    let options = ["-o", "ExitOnForwardFailure=yes", "-R", forward.as_str(), "sleep 30"];
+    let ssh = Killed(lab.ssh(&proxy, MACHINE, true, &options).stdout(Stdio::null()).spawn().expect("ssh runs"));
+    let trip = remote_kit::round_trip(port, "granted");
+    drop(ssh);
+    assert!(trip.is_ok(), "{trip:?}");
+    assert!(remote_kit::freed(port), "port {port} outlived the client");
+
+    let never = Service::start(Box::new(|_, _| (200, pending())));
+    let proxy = lab.serve(&never, " --gateway-upstream-net 127.0.0.0/8 --gateway-hold 3");
+    let (code, err) = finish(lab.ssh(&proxy, MACHINE, true, &options));
+    assert_eq!(code, Some(255), "{err}");
+    assert!(err.contains("remote port forwarding failed"), "{err}");
+    let words = format!("-R localhost:{port} refused: waiting for the operator's approval at {URL}");
+    assert!(err.contains(&words), "{err}");
 }

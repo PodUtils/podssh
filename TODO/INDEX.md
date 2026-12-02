@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1027 entries: 21 open, 30 partial, 15 blocked, 961 done.**
+**1029 entries: 21 open, 30 partial, 15 blocked, 963 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 2 | 6 | 4 | 109 | 121 |
-| P2 | 12 | 20 | 4 | 353 | 389 |
+| P1 | 1 | 6 | 4 | 110 | 121 |
+| P2 | 13 | 20 | 4 | 354 | 391 |
 | P3 | 7 | 4 | 7 | 498 | 516 |
-| **All** | 21 | 30 | 15 | 961 | 1027 |
+| **All** | 21 | 30 | 15 | 963 | 1029 |
 
 ## Entries
 
@@ -1097,9 +1097,11 @@ repository and CI).
 | [T-1088](robustness.md) | P1 | S | none | defect | done | `deny` is red on two advisories: curve25519-dalek's AVX-512 backend and snow's handshake rollback |
 | [T-1089](robustness.md) | P1 | S | M10 | defect | blocked | The magic-wormhole relays of Least Authority take secp384r1 alone, which pod-tls does not offer |
 | [T-1090](robustness.md) | P1 | S | none | defect | done | The gate's `macos` and `windows` read Linux into three tests: a pty's name, a system unit's paths, a way to run at login |
-| [T-1091](serve.md) | P1 | M | M5 | defect | open | `podssh serve --gateway`: `ssh -R` is refused after a grant, while `-L` and SFTP pass |
+| [T-1091](serve.md) | P1 | M | M5 | defect | done | `podssh serve --gateway`: `ssh -R` is refused after a grant, while `-L` and SFTP pass |
 | [T-1092](robustness.md) | P2 | S | M10 | defect | done | The weekly `upstream` workflow is red: a Zig mirror left the community list, and check-jsonschema 0.40.0 |
 | [T-1093](mesh.md) | P1 | M | M10 | defect | open | hostc's protocol 6: the hosted server refuses version 5, so podssh's hostc road fails |
-| [T-1094](repo.md) | P2 | S | M10 | chore | open | The operator's test machines: podcrates' `test-machine.sh`, pinned and mapped |
+| [T-1094](repo.md) | P2 | S | M10 | chore | done | The operator's test machines: podcrates' `test-machine.sh`, pinned and mapped |
 | [T-1095](mesh.md) | P3 | M | M10 | feature | open | `podssh node --routes auto`: a node finds the networks that it reaches |
 | [T-1096](machine.md) | P3 | M | M10 | measurement | open | DNS and UDP in a stream while a bulk copy runs on the same road: measured, and a lane of their own if slow |
+| [T-1097](ws.md) | P2 | S | M10 | feature | open | An `https://` proxy: TLS to the proxy, from podcrates `v0.87.0`'s `pod-proxy` |
+| [T-1098](serve.md) | P2 | S | M5 | defect | open | `serve --gateway approve:URL`: a keyless OpenSSH 9.6p1 client is let in without seeing the URL in the test |

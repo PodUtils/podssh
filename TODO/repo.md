@@ -6120,6 +6120,19 @@ singular/plural `bad_lines_said`), `pod-tls` `CERTIFICATE_WORDS`/`plain_certific
 `carrier_dns`, `faults` (including both ignored cert tests); `podssh-todo`, `podssh-warp`, `podssh-gsr` check clean;
 clippy (`-D warnings -A clippy::collapsible_if`) and rustfmt clean across all four core crates.
 
+
+2026-12-02, the take of podcrates `v0.87.0` (`59a87c9`, `PodUtils/podcrates#286`): each `Cargo.toml` pin and
+`issue-sync.yml` (`@59a87c93e40e61e7764b585f416639f4a27ff490`). `adoption/podssh/` held no patch, so the take was by
+hand. Three changes of the build, of which the tag's notes named one: `pod_relay::grant::openssh_public` removed
+(`grants.rs` calls `openssh()`); `pod_egress::wisp::Connect` gained `login` (`podssh-ws/src/wisp.rs` gives `None`);
+`pod_proxy::ProxyKind::Https` (doctor names it, and `podssh_ws::dial::dialer` gives each dialer the TLS of an
+`https://` proxy: T-1097). The catalog's last proxy node is gone (podcrates' entry 1661), so the forwarder's catalog
+test reads the lists alone when no node is named. COORD-148 (#358) is answered (podcrates' entry 1390): `podssh tx`'s
+far end gives the codec the pane's size (`Transfer::set_size`, again on a resize) and writes each frame at once, the
+40 ms pacing gone (`docs/terminal.md`). Verified (Linux x86_64, Rust 1.99.0): clippy of the gate's packages with
+`-D warnings`: no warning; `cargo fmt --check`: clean; `cargo test --locked --no-fail-fast`: 4,563 passed, the
+failures the two above (repaired) and `job_far`'s three of this shell's `rm` stand-in; `cargo test -p podssh-cli
+--lib`: 1,426 passed after the repairs.
 # T-685: The checks of the retired rules: the gate's `CC=/nonexistent` and its steps at a minimum Rust, edition 2021
 
 **Source:** the operator, 2026-11-05: "we use whatever is necessary, including c, zig, modern rust,
@@ -8147,7 +8160,7 @@ gate's run.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8175,3 +8188,12 @@ printf '%s  %s\n' 66454b7ea8eb41b4366b398bb1f647b468894feaf2e22cd74188ca7032bbed
     85094e0574685f43b24b5f5b1763ab038961983ed767332097e57baa894e37a4 scripts/test-machine-test.sh | sha256sum -c
 sh scripts/test-machine.sh --self-test
 ```
+
+
+## Done
+
+2026-12-02: `scripts/test-machine.sh` and `scripts/test-machine-test.sh` pinned at podcrates `b1abac75`, both
+`sha256sum -c`: OK; `sh scripts/test-machine.sh --self-test`: passed (56 checks); `pod-todo` at `v0.87.0` with the
+take (T-684), so `cargo todo` maps the kind `request`; `docs/development.md` ("A test machine of the operator's
+fleet") says when and how to ask, and that a change of `pipe` or of serve's gateway is said to podcrates first. The
+answer to podcrates is COORD-160 (the take of `v0.87.0`, this adoption and T-1091's repair of the fleet's gateway).

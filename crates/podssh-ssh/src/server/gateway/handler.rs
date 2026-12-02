@@ -13,7 +13,8 @@
 //!
 //! With `--gateway approve:URL` (T-1087) the service decides each login in
 //! place of the table, and a login that waits for its operator holds its
-//! session channels here (`handler_approve.rs`, `approve/held.rs`).
+//! session channels here (`handler_approve.rs`, `approve/held.rs`). The
+//! forwards, `-L` and `-R` alike, are in `handler_forward.rs`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -26,6 +27,7 @@ use russh::{client, Channel, ChannelId, ChannelOpenFailure, Pty, Sig};
 use super::approve::held::Begin;
 use super::approve::{Approval, Arrival};
 use super::pump::{self, Pair, Reply};
+use super::remote::Back;
 use super::upstream::{self, Pinned, Upstream};
 use super::{Route, Table};
 use crate::known_hosts::fingerprint;
@@ -35,8 +37,9 @@ use crate::server::live::Conn;
 use crate::server::stop::{Control, Stage};
 use crate::server::{env, Settings};
 
-/// The longest that the opening of a channel at the upstream may take.
-const OPEN_LIMIT: Duration = Duration::from_secs(20);
+/// The longest that the opening of a channel at the upstream, or at the
+/// client for `-R`, may take.
+pub(super) const OPEN_LIMIT: Duration = Duration::from_secs(20);
 
 /// The method of a gateway's login in the audit log.
 const METHOD: &str = "publickey,gateway";
@@ -46,6 +49,8 @@ const USER_PRESENT: u8 = 0x01;
 
 #[path = "handler_approve.rs"]
 mod approve;
+#[path = "handler_forward.rs"]
+mod forward;
 
 /// One connection's handler.
 pub struct Gateway {
@@ -75,12 +80,19 @@ pub struct Gateway {
 pub(in crate::server::gateway) struct Up {
     pub(in crate::server::gateway) handle: Arc<client::Handle<Pinned>>,
     pub(in crate::server::gateway) route: Arc<Route>,
+    /// The forwards of `-R` that the upstream granted (T-1091).
+    pub(in crate::server::gateway) back: Arc<Back>,
 }
 
 impl Drop for Gateway {
     // The client left: so does the gateway, at the upstream.
     fn drop(&mut self) {
         self.settle();
+        // No channel of a forward of -R opens to a client that left; the
+        // forwards themselves end with the upstream's connection.
+        if let Some(up) = self.up.as_ref() {
+            up.back.close();
+        }
         if let Some(approving) = self.approving.as_ref() {
             approving.end();
         }
@@ -159,7 +171,7 @@ impl Gateway {
             let _ = conn.end("podssh serve: the upstream closed the connection".into());
         });
         self.watch = Some(watch.abort_handle());
-        self.up = Some(Up { handle: Arc::new(up.handle), route });
+        self.up = Some(Up { handle: Arc::new(up.handle), route, back: up.back });
         self.who = who;
         self.conn.accept();
         Auth::Accept
@@ -317,8 +329,7 @@ impl russh::server::Handler for Gateway {
         true
     }
 
-    // A forward, opened by the upstream from its own host: the route's
-    // host is the one that the client reaches the private side through.
+    // A forward of -L, -D or -W, opened by the upstream (`handler_forward.rs`).
     async fn channel_open_direct_tcpip(
         &mut self,
         channel: Channel<Msg>,
@@ -329,56 +340,22 @@ impl russh::server::Handler for Gateway {
         reply: ChannelOpenHandle,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
-        self.settle();
-        let Some(up) = self.open() else {
-            // A login that waits for its operator is told where to go.
-            reply.reject(self.waiting_refusal().unwrap_or(ChannelOpenFailure::AdministrativelyProhibited)).await;
-            return Ok(());
-        };
-        let port = match direct::check(self.settings.no_forwarding, host, port) {
-            Ok(port) => port,
-            Err(refusal) => {
-                self.trail.forward_refused(&self.who, host, port, refusal.description());
-                reply.reject(refusal).await;
-                return Ok(());
-            }
-        };
-        let Some(slot) = self.forwards.take() else {
-            self.trail.forward_refused(&self.who, host, port.into(), direct::FULL);
-            reply.reject(ChannelOpenFailure::ResourceShortage).await;
-            return Ok(());
-        };
-        let mut mark = self.trail.forward(&self.who, host, port.into());
-        let (handle, down) = (up.handle.clone(), session.handle());
-        let (host, from) = (host.to_string(), from.to_string());
-        let at = format!("{}:{}", up.route.host, up.route.port);
-        tokio::spawn(async move {
-            let _slot = slot;
-            let opened = handle.channel_open_direct_tcpip(host.as_str(), port.into(), from, from_port);
-            let why = match tokio::time::timeout(OPEN_LIMIT, opened).await {
-                Ok(Ok(twin)) => {
-                    reply.accept().await;
-                    let tally = match mark.as_mut() {
-                        Some(mark) => {
-                            mark.opened();
-                            mark.tally()
-                        }
-                        None => Arc::default(),
-                    };
-                    // The mark, and its end in the audit log, last as long
-                    // as the forward does.
-                    pump::forward(channel, twin, down, tally).await;
-                    return;
-                }
-                Ok(Err(e)) => format!("the upstream {at} did not open {host}:{port}: {}", podssh_ws::text::said(&e)),
-                Err(_) => format!("the upstream {at} did not open {host}:{port} within {} s", OPEN_LIMIT.as_secs()),
-            };
-            if let Some(mark) = mark.as_mut() {
-                mark.refused(&why);
-            }
-            reply.reject(direct::connect_failed(&why)).await;
-        });
+        self.direct(channel, host, port, from, from_port, reply, session).await;
         Ok(())
+    }
+
+    // A forward of -R, asked of the upstream (`handler_forward.rs`).
+    async fn tcpip_forward(
+        &mut self,
+        address: &str,
+        port: &mut u32,
+        session: &mut Session,
+    ) -> Result<bool, Self::Error> {
+        Ok(self.remote_forward(address, port, session).await)
+    }
+
+    async fn cancel_tcpip_forward(&mut self, address: &str, port: u32, _: &mut Session) -> Result<bool, Self::Error> {
+        Ok(self.remote_cancel(address, port).await)
     }
 
     async fn pty_request(

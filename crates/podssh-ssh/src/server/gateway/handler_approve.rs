@@ -134,9 +134,14 @@ impl Gateway {
 
     /// A `direct-tcpip` of a login that waits: refused with the URL.
     pub(super) fn waiting_refusal(&self) -> Option<ChannelOpenFailure> {
+        self.waiting_words().map(|words| direct::prohibited(&words))
+    }
+
+    /// Where a login that waits is told to go: the URL and the code. A
+    /// forward of `-R` while it waits is refused with them (T-1091).
+    pub(super) fn waiting_words(&self) -> Option<String> {
         let (_, pending) = self.approving.as_ref()?.waiter.as_ref()?;
-        let words = format!("waiting for the operator's approval at {} (code {})", pending.url, pending.code);
-        Some(direct::prohibited(&words))
+        Some(format!("waiting for the operator's approval at {} (code {})", pending.url, pending.code))
     }
 
     /// A session channel of a login that waits, opened here.

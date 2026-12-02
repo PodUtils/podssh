@@ -26,7 +26,7 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::{Map, Value};
 
-pub use marks::{Asked, Counted, Decisions, Exit, Forward, Place, Session, Tally, Trail, Verdict};
+pub use marks::{Asked, Counted, Decisions, Exit, Forward, Marks, Place, Session, Tally, Trail, Verdict};
 
 use super::Say;
 
