@@ -5453,7 +5453,8 @@ The check of the transit relay reads ok; the next gate's `box` is the check on C
 
 ## Blocker
 
-PodUtils/podcrates: `pod-tls` must offer secp384r1, in a release that podssh pins (a COORD issue `(to podcrates)`).
+PodUtils/podcrates: `pod-tls` must offer secp384r1, in a release that podssh pins. Asked as COORD-157 (#376,
+2026-12-02); `v0.87.0` does not have it (its `pod-tls` offers X25519 and secp256r1 alone).
 
 # T-1090: The gate's `macos` and `windows` read Linux into three tests: a pty's name, a system unit's paths, a way to run at login
 

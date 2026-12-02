@@ -379,3 +379,6 @@
 371 issue open
 372 issue open
 373 issue open
+374 pull closed
+375 issue open
+376 issue open

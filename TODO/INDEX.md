@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1021 entries: 16 open, 31 partial, 15 blocked, 959 done.**
+**1022 entries: 17 open, 30 partial, 15 blocked, 960 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 6 | 4 | 109 | 119 |
+| P1 | 1 | 6 | 4 | 109 | 120 |
 | P2 | 11 | 20 | 4 | 352 | 387 |
-| P3 | 5 | 5 | 7 | 497 | 514 |
-| **All** | 16 | 31 | 15 | 959 | 1021 |
+| P3 | 5 | 4 | 7 | 498 | 514 |
+| **All** | 17 | 30 | 15 | 960 | 1022 |
 
 ## Entries
 
@@ -768,7 +768,7 @@ repository and CI).
 | [T-735](mesh.md) | P3 | L | M10 | feature | done | Yggdrasil's `wss://` peers on 443 as a last road of a podssh pair |
 | [T-736](mesh.md) | P3 | L | M10 | feature | done | HyperDHT as a road by key where UDP passes, after podssh's own |
 | [T-737](mesh.md) | P3 | M | M10 | feature | done | Public MQTT brokers on 443 as a meeting point of the pairing, after Nostr's and the trackers' |
-| [T-738](mesh.md) | P3 | L | M10 | feature | partial | File hosts as the last carrier of the resumable layer: one sealed upload for each piece |
+| [T-738](mesh.md) | P3 | L | M10 | feature | done | File hosts as the last carrier of the resumable layer: one sealed upload for each piece |
 | [T-739](mesh.md) | P3 | M | M10 | feature | done | VMess's AEAD form over a WebSocket and TLS: the third line form of the public proxy nodes |
 | [T-740](mesh.md) | P3 | S | M10 | feature | blocked | Bare servers as a hop of the WebSocket roads, tried last |
 | [T-741](mesh.md) | P3 | M | M10 | feature | done | smee.io as a last fallback: a link of two channels, a POST for each frame and server-sent events back |

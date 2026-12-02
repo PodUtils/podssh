@@ -33,6 +33,7 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #363 (COORD-153) | ask 3 of the sixth black-box pass: failed-write class in `pod-core` (`PodUtils/podcrates@T-1413`); asks 1 and 2 (`Source::former`, failed pager) answered in `v0.86.0` |
 | #368 (COORD-155) | three asks from the ninth black-box pass: forwarder lines, a pair file's path, DNS causes as kinds (T-1049, T-1053, T-1054) |
 | #369 (COORD-156) | podcrates' record of the take of `v0.86.0` (`72084ae`), COORD-157 (`412cad1`), and `pod-unit` (`ccc5a72`), plus two asks: 8 KiB outbound chunking in `pod-e2e`/`pod-session`/`pod-relay` (T-670) and widening `pod_unit::Unit::state_dir` from 64 to `Unit::NAME_MAX` (200, T-820) |
+| #376 (COORD-157) | secp384r1 in `pod-tls`'s provider (T-1089): Least Authority's wormhole servers take it alone since 2026-12-02, and `box` is red on it |
 
 ## The sessions of PodUtils
 

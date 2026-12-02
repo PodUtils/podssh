@@ -15151,7 +15151,7 @@ Done (2026-11-12): podssh's part written and tested, and the live run passed.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** L
-**Status:** partial
+**Status:** done
 
 ## Problem
 

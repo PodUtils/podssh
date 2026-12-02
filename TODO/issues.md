@@ -140,7 +140,7 @@ corrects a claim that the code does not support.
 
 ## Requests after the triage (#51 on)
 
-#37 to #50, #52, #53, #57, #58, #64 to #68, #77, #78 to #82, #119, #120, #122, #123, #149, #150, #197 to #202, #290 to #293, #301, #321, #323, #324, #331, #336, #338, #339, #344, #345, #348 and #364 to #366 are pull requests;
+#37 to #50, #52, #53, #57, #58, #64 to #68, #77, #78 to #82, #119, #120, #122, #123, #149, #150, #197 to #202, #290 to #293, #301, #321, #323, #324, #331, #336, #338, #339, #344, #345, #348, #364 to #366 and #374 are pull requests;
 Dependabot's #44 to #47, updates of a major version, are T-330, but #47 (aes-gcm 0.11), which is
 T-333 (done on 2026-10-31, after the ruling of Q48); Dependabot's #57 and #64
 to #68 are T-355, and so is #77 (pageant 0.2.5 in `fuzz/Cargo.lock`, as in the
@@ -430,6 +430,8 @@ the four once `main` held them, and opened #301 for webpki-roots 1.0.12 alone, a
 | #371 | serve NAME: unify full node flags, dual-road redundancy, --tunnel-token-file, service/reaper modes, verify-access, and v1.1.0-beta.4 release | open 2026-12-01: the premise holds (`serve NAME` builds its node from defaults); requirements 1 and 2 are T-1075, 3 and 4 T-1076 and T-1077; requirement 5, `v1.1.0-beta.4`, is T-446, ordered after T-684 and T-809 by the owner's rulings of 2026-11-15 and 2026-11-17 | T-1075, T-1076, T-1077, T-446 |
 | #372 | serve, net, and relay: SSH User/Host CA certificates, unattended pre-auth net join, strict PODSSH_PUBLIC=off, and bootstrap-pair leases | open 2026-12-01: CA certificates T-1078; the pre-auth join T-1079; strict `PODSSH_PUBLIC=off` is T-711 and T-1021 (both blocked); bootstrap-pair leases T-1080, after T-722; secret files T-1081 | T-1078, T-1079, T-711, T-1021, T-1080, T-1081 |
 | #373 | Windows persistent mux daemon, high-BDP server/SFTP throughput, >64 MiB self-hosted relay caps, vsock:/podvm: jump target, and slim binary profile | open 2026-12-01: `podssh mux` T-1082; serve's window and SFTP T-1083 (beside T-779); the role's session budget above 64 MiB and its road window T-1084 (`--max-session-mib` already reaches 4096, but a client keeps its own 64 MiB); `vsock://` and `podvm://` jumps T-1085; the slim profile T-1086 | T-1082, T-1083, T-779, T-1084, T-1085, T-1086 |
+| #375 | gateway mode: -R (tcpip-forward) is refused after a grant; -L and sftp pass | open 2026-12-02: a member of the team, from the fleet of test machines; T-1091 | T-1091 |
+| #376 | COORD-157: secp384r1 in pod-tls's provider: Least Authority's wormhole servers take it alone (to podcrates) | open 2026-12-02: until podcrates tags `pod-tls` with secp384r1 and podssh takes it | T-1089 |
 | #267 | COORD-080: what podssh's help and manual need of the shared crate (to all) | closed 2026-11-17: T-790 and T-730 done; podnet closed its COORD-090 (PodUtils/podnet#584) | T-730, T-790 |
 | #268 | COORD-081: podssh's host classes and lane for pod-lab, and its manual for pod-manual (to podcrates) | closed 2026-11-23: by the operator: podcrates closed COORD-107 and COORD-108 (PodUtils/podcrates#180, #181) on 2026-11-18 and did T-701; T-790 done, T-791 goes on | T-790, T-791 |
 | #269 | COORD-082: podssh's map of issues to entries, and its install (to podcrates) | closed 2026-11-23: by the operator: podcrates closed COORD-110 and COORD-109 (PodUtils/podcrates#183, #182) on 2026-11-18; T-792 done, T-793's installer in place | T-792, T-793 |
