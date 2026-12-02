@@ -256,10 +256,11 @@ pub const SERVE: &[&str] = &[
      waiting in its write. serve's memory does not grow; the session goes on when the client reads again. The other \
      way, each channel's window opens as the child, the SFTP server or a forward's target takes the bytes. \
      So a child that reads nothing of its stdin holds its own channel alone, never the other channels of the \
-     connection. A window starts at 512 KiB. That of a command, a shell or SFTP grows while the client sends a \
+     connection. A window starts at 512 KiB, a forward's and the gateway's too. It grows while the client sends a \
      window each round trip and the reader keeps up. It grows to twice the bytes that the reader takes in a round \
      trip, 16 MiB at most. The growth of all of serve's channels together is 64 MiB at most. The round trip is the \
-     time from a grant to the first byte that needed it. A window never shrinks; a forward's stays at 512 KiB.",
+     time from a grant to the first byte that needed it. A window never shrinks. The bytes that wait for a reader \
+     are at most its window, in a queue of serve's own.",
     "SIGTERM or SIGINT stops serve cleanly: it takes no new session or forward, and sends the client a disconnect with \
      the reason podssh serve is stopping (OpenSSH prints it). It hangs up the process group of each command, shell and \
      pty child (SIGHUP, then SIGCONT, as the kernel does when a terminal goes away). A group that still runs 5 s later \

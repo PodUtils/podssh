@@ -18,16 +18,25 @@
 //! it at `-v` alone, whatever its `always_display` says), and on the stderr
 //! of the client's next session that runs a program, as a session rarely
 //! exists yet when OpenSSH asks its forwards.
+//!
+//! Each channel opens its window as its reader takes the bytes, grown with
+//! the path ([`Forwarded`], T-1102), as each channel of serve does (T-118).
 
 use std::collections::HashMap;
 use std::future::Future;
+use std::io;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::task::{Context, Poll};
 
 use russh::server::{Handle, Msg};
-use russh::ChannelStream;
+use russh::{Channel, ChannelWriteHalf};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::task::JoinHandle;
 
+use super::channel::Window;
+use super::inflow;
 use super::{Rules, Settings};
 
 /// The forwards of `-R` open at once on one connection.
@@ -110,11 +119,11 @@ pub struct Opener {
 impl Opener {
     /// A channel toward the forward's address and port, from `from`
     /// (the session's own end, as the operator's side names it).
-    pub async fn open(&self, from: &str, from_port: u32) -> Result<ChannelStream<Msg>, String> {
+    pub async fn open(&self, from: &str, from_port: u32) -> Result<Forwarded, String> {
         let port = self.port();
         let opened = self.handle.channel_open_forwarded_tcpip(self.address.clone(), port, from, from_port);
         match opened.await {
-            Ok(channel) => Ok(channel.into_stream()),
+            Ok(channel) => Ok(Forwarded::new(channel, self.handle.clone())),
             Err(e) => Err(format!("the client did not open the forwarded channel: {}", podssh_ws::text::said(&e))),
         }
     }
@@ -122,6 +131,71 @@ impl Opener {
     /// The port that its channels name now.
     pub fn port(&self) -> u32 {
         self.port.load(Ordering::SeqCst)
+    }
+}
+
+/// A `forwarded-tcpip` channel to the client, as a stream of bytes. The
+/// window opens as the stream's reader takes the bytes, and grows with the
+/// path (T-1102): serve's handler leaves each channel's window to its
+/// reader (T-118), so a stream that granted nothing would stop the client's
+/// service after 512 KiB. A task reads the channel at all times into a
+/// queue of serve's own, bounded in bytes (`inflow.rs`), so russh's loop
+/// never waits on this channel. Its write is the channel's, and its
+/// shutdown the channel's EOF; dropped, it closes the channel.
+pub struct Forwarded {
+    read: inflow::Reader<Window>,
+    write: Pin<Box<dyn AsyncWrite + Send>>,
+    /// The channel's writing half, for the close at the drop.
+    half: Option<ChannelWriteHalf<Msg>>,
+    /// The task that reads the channel: it ends with the channel.
+    reading: JoinHandle<()>,
+}
+
+impl Forwarded {
+    fn new(channel: Channel<Msg>, handle: Handle) -> Forwarded {
+        let window = Window::growing(handle, channel.id());
+        let (read, half) = channel.split();
+        let (queue, taken) = inflow::queue(inflow::MOST);
+        let reading = tokio::spawn(inflow::take(read, queue, window.clone(), Arc::default()));
+        let write = Box::pin(half.make_writer());
+        Forwarded { read: inflow::Reader::new(taken, window), write, half: Some(half), reading }
+    }
+}
+
+impl AsyncRead for Forwarded {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.read).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for Forwarded {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+        self.write.as_mut().poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        self.write.as_mut().poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        self.write.as_mut().poll_shutdown(cx)
+    }
+}
+
+impl Drop for Forwarded {
+    // The close goes out on a task, as russh's own stream sends it; the
+    // reading task ends when the client answers it, or with the
+    // connection. With no runtime left, the reading task is stopped here.
+    fn drop(&mut self) {
+        let Some(half) = self.half.take() else { return };
+        match tokio::runtime::Handle::try_current() {
+            Ok(runtime) => {
+                runtime.spawn(async move {
+                    let _ = half.close().await;
+                });
+            }
+            Err(_) => self.reading.abort(),
+        }
     }
 }
 

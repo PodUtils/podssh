@@ -4845,8 +4845,8 @@ done; its planted defect waits for the release checks (T-251).
 
 ## Premise
 
-- Read: the server's `config` sets `methods`, `keys`, `window_size`, the timeouts and nothing of the algorithm lists, then `..russh::server::Config::default()` (`crates/podssh-ssh/src/server/mod.rs:115-138`).
-- Read: the limits that the server states are named constants (`crates/podssh-ssh/src/server/mod.rs:105`, `DIAL_LIMIT`, `MAX_FORWARDS`, `KEEPALIVE`).
+- Read: the server's `config` sets `methods`, `keys`, `window_size`, the timeouts and nothing of the algorithm lists, then `..russh::server::Config::default()` (`crates/podssh-ssh/src/server/mod.rs:117-140`).
+- Read: the limits that the server states are named constants (`crates/podssh-ssh/src/server/mod.rs:107`, `DIAL_LIMIT`, `MAX_FORWARDS`, `KEEPALIVE`).
 - Read: the client has its own algorithm list and a table of the names it knows (`crates/podssh-ssh/src/algorithms/`).
 - T-631 is the listener's deadline and cap; this entry is about the content of the handshake, not about its time.
 
@@ -6870,7 +6870,7 @@ large bandwidth-delay product runs far below the link's rate.
 ## Premise
 
 - `crates/podssh-ssh/src/run.rs:34` says "pub(crate) const WINDOW: u32 = 512 * 1024;", and the server takes it
-  (`crates/podssh-ssh/src/server/mod.rs:160`).
+  (`crates/podssh-ssh/src/server/mod.rs:162`).
 - `crates/podssh-ssh/src/server/sftp/mod.rs` line 159 at `2b0de03` reads one packet after another in one loop.
 - Related: T-779 (a copy of 200 MiB through `podssh serve NAME` failed once, `partial`).
 
@@ -7393,11 +7393,51 @@ in russh's queue of 100 messages, so a larger window there would stall the whole
 A queue of serve's own for each forward, bounded in bytes, between russh and the target; then the forward takes
 T-1083's meter and budget.
 
+## Decision
+
+2026-12-02, made with the draft.
+
+**The queue.** `crates/podssh-ssh/src/server/inflow.rs`: for each forward, a task reads russh's channel at all times
+(`take`) and puts each message into a queue of serve's own, bounded in bytes (`MOST`, 16 MiB, the cap of a window):
+a semaphore of bytes beside an unbounded queue of messages, each message costing its bytes and 64 at the least
+(`MSG_COST`), so that messages with no data are bounded too. The target's side takes from it, and a message's room
+comes back only once the target took its bytes, not when it leaves the queue. The window opens as the target takes
+the bytes (T-118's rule) with the growth that the meter asks for (T-1083): each forward takes `Window::growing`, and
+`Window::fixed` is gone. So the bytes in the queue are at most the window (the client sends no more than it was
+granted, and a grant follows a byte that the target took), and a client that keeps to its window never fills it:
+russh's loop never waits on a forward. A client that sends past its window finds the queue full, and only its own
+connection waits.
+
+**The bounds.** One forward holds at most its window: 512 KiB, or up to 16 MiB once grown. A connection holds at most
+the start of each of its channels (64 sessions and 256 forwards, 160 MiB, and the channels of its `-R`) and the
+growth that they took, as before this entry. The process holds the start of each channel and 64 MiB of growth at
+most (`TOTAL_GROWTH`), one budget for sessions, forwards and the gateway.
+
+**The close.** The client's close ends the queue behind what waits: the target takes it, then the forward ends.
+A target that does not take it within 5 s (`DRAIN_LIMIT`) is cut, so that no TCP connection outlives its channel
+for long. Before, each message was written before the next was read, the close too, and a stuck write held the close unread.
+
+**The gateway.** Its client's side already kept the bytes beside a write of the upstream in a backlog of serve's own
+(`crate::io::beside`, T-923), bounded in bytes. That backlog is the queue: its bound grows from 2 MiB to a window's
+cap (`CLIENT_ASIDE`), and the client's channel takes `Window::growing`. Each byte is counted as it comes from russh
+(`Metered`), not as the pump takes it from the backlog, so the round trip is the client's. The other way, the
+upstream's window toward the gateway is the gateway's own client's to the upstream, not serve's; it stays as it is.
+
+- Lost: the bound of russh's queue (`channel_buffer_size`) raised past 100. It would hold a window's cap only in
+  messages of 32 KiB, a client's choice; a queue in bytes holds it whatever the messages.
+- Lost: a queue for each connection, shared by its forwards. One slow target would then hold the others' room, the
+  stall that T-118 forbids.
+- Lost: a budget of growth for each connection beside the process's. T-1083 has none for sessions; a connection
+  that takes the whole 64 MiB is still bounded, and the others keep their start.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
-cargo test -p podssh-ssh --lib server::window
+cargo test -p podssh-ssh --lib -- server::inflow server::window
+cargo test -p podssh-ssh --test serve_forward_window --test serve_forward --test serve_remote_forward --test serve_pressure
+cargo test -p podssh-cli --test serve_forward_openssh --test serve_gateway_openssh --test serve_gateway_approve
+cargo test -p podssh-cli --test serve_remote_forward --test man_page --lib man
 ```
 
 # T-1106: A detached `serve NAME` ignores SIGHUP: `--detach`'s ready sets it ignored over serve's own handler

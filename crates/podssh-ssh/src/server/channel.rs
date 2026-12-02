@@ -187,39 +187,33 @@ impl Open {
 }
 
 /// A channel's window, opened by the bytes that its reader took (T-118),
-/// and on a session channel grown with the path (T-1083).
+/// and grown with the path (T-1083): a session channel's, a forward's and
+/// the gateway's. Each holds the bytes that wait for its reader in a queue
+/// of serve's own that holds the window's cap: [`INPUT_QUEUE`] for a
+/// session, `inflow::MOST` for a forward (T-1102), the gateway's backlog of
+/// the client's side (`gateway/pump.rs`); so russh's loop never waits on
+/// one channel.
 #[derive(Clone)]
 pub(super) struct Window {
     pub(super) handle: Handle,
     pub(super) id: ChannelId,
-    /// What the channel measured, where its window grows; None keeps the
-    /// start window.
-    meter: Option<Arc<Mutex<super::window::Meter>>>,
+    /// What the channel measured.
+    meter: Arc<Mutex<super::window::Meter>>,
 }
 
 impl Window {
-    /// A window that keeps its start: a forward's, and the gateway's, whose
-    /// bytes wait in russh's queue of 100 messages and no queue of serve's,
-    /// so a larger window there would stop the connection behind a slow
-    /// target (T-118).
-    pub(super) fn fixed(handle: Handle, id: ChannelId) -> Window {
-        Window { handle, id, meter: None }
-    }
-
-    /// A window that grows with the path, a session channel's: its bytes
-    /// wait in a queue of [`INPUT_QUEUE`], which holds the window's cap.
+    /// A window that starts at `window::START` and grows with the path, up
+    /// to `window::CAP`, from the process's budget.
     pub(super) fn growing(handle: Handle, id: ChannelId) -> Window {
         use super::window::{Meter, CAP, GROWTH, START};
-        Window { handle, id, meter: Some(Arc::new(Mutex::new(Meter::new(START, CAP, &GROWTH)))) }
+        Window { handle, id, meter: Arc::new(Mutex::new(Meter::new(START, CAP, &GROWTH))) }
     }
 
     /// `bytes` of the client's data came now (data or extended data: both
     /// count against the window).
     pub(super) fn arrived(&self, bytes: usize) {
-        if let Some(meter) = &self.meter {
-            if let Ok(mut meter) = meter.lock() {
-                meter.arrived(bytes, Instant::now());
-            }
+        if let Ok(mut meter) = self.meter.lock() {
+            meter.arrived(bytes, Instant::now());
         }
     }
 
@@ -231,11 +225,8 @@ impl Window {
         }
         let taken = bytes as u64;
         // A meter that a panic left poisoned grants what was taken, as a
-        // fixed window does.
-        let total = match &self.meter {
-            Some(meter) => meter.lock().map_or(taken, |mut meter| meter.granting(taken, Instant::now())),
-            None => taken,
-        };
+        // window that does not grow.
+        let total = self.meter.lock().map_or(taken, |mut meter| meter.granting(taken, Instant::now()));
         let _ = self.handle.grant_window(self.id, u32::try_from(total).unwrap_or(u32::MAX));
     }
 }

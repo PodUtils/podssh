@@ -25,9 +25,7 @@ use podssh_relay::pair::{self, Pair, PairContext, PairError};
 use podssh_relay::relay::{self, Relay};
 use podssh_relay::reverse::{self, E2e, Exit, Handler, Layered, NodeConfig, Opening, SessionId, Wire};
 use podssh_relay::session::keep::Keeper;
-use podssh_ssh::russh::server::Msg;
-use podssh_ssh::russh::ChannelStream;
-use podssh_ssh::server::remote_forward::{Asked, Opener, Publish, Published, Publisher, Publishing, Stop};
+use podssh_ssh::server::remote_forward::{Asked, Forwarded, Opener, Publish, Published, Publisher, Publishing, Stop};
 use podssh_ws::Trust;
 use tokio::io::DuplexStream;
 use tokio::sync::{oneshot, watch};
@@ -255,9 +253,9 @@ struct ToClient {
 }
 
 impl Handler for ToClient {
-    type Stream = ChannelStream<Msg>;
+    type Stream = Forwarded;
 
-    fn open(&self, _id: SessionId) -> Opening<ChannelStream<Msg>> {
+    fn open(&self, _id: SessionId) -> Opening<Forwarded> {
         let opener = self.opener.clone();
         Box::pin(async move {
             let within = OPEN_LIMIT.as_secs();

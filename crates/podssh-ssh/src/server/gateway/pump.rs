@@ -4,7 +4,10 @@
 //! and said again on the other: data, stderr, EOF, the exit status and the
 //! exit signal, and the close. The client's channel opens its window as the
 //! upstream takes its bytes (T-118's rule): a slow upstream holds its own
-//! channel alone. The upstream's replies to the requests that the handler
+//! channel alone. That window grows with the path (T-1102, T-1083's meter):
+//! the bytes that wait for the upstream's window wait in the client's
+//! side's backlog, which holds a window's cap, so russh's loop does not wait
+//! on the channel. The upstream's replies to the requests that the handler
 //! forwards come back in their order, as RFC 4254 sends them, through a
 //! queue that the handler reads.
 //!
@@ -23,19 +26,25 @@ use russh::{client, Channel, ChannelMsg, ChannelReadHalf, ChannelWriteHalf};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-use crate::io::beside::{self, beside, Backlog};
+use crate::io::beside::{self, beside, Backlog, Source};
 use crate::server::audit::Tally;
 use crate::server::channel::Window;
+use crate::server::window::CAP;
 
 /// How long the handler waits for the upstream's reply to a request: the
 /// client's connection waits with it.
 pub(super) const REPLY_LIMIT: Duration = Duration::from_secs(20);
 
-/// The most bytes that each side keeps beside a write: the client's side
-/// holds no more data than the window that the gateway gave, and the
-/// upstream's no more than this before it holds the upstream back, as the
-/// channel's queue did. Either side alone breaks the cycle.
+/// The most bytes that the upstream's side keeps beside a write, before it
+/// holds the upstream back, as the channel's queue did. Either side alone
+/// breaks the cycle.
 const ASIDE: usize = 2 << 20;
+
+/// The most bytes that the client's side keeps beside a write: a window's
+/// cap (T-1102). It holds no more data than the window that the gateway
+/// gave, so a client that keeps to its window never fills it, and russh's
+/// loop never waits on the channel while the upstream is slow.
+const CLIENT_ASIDE: usize = CAP as usize;
 
 /// The replies that may wait unread: the handler asks one at a time, so a
 /// second one is a fault of the upstream, and is dropped.
@@ -141,23 +150,57 @@ fn start_split(
 ) -> Ends {
     let (up_read, up_write) = up.split();
     let up_write = Arc::new(up_write);
-    let window = Window::fixed(handle.clone(), down_write.id());
+    let window = Window::growing(handle.clone(), down_write.id());
+    let down_read = Metered { read: down_read, window: window.clone() };
     let from_client = tokio::spawn(from_client(down_read, up_write.clone(), window, tally.clone(), early));
     let from_upstream = tokio::spawn(from_upstream(up_read, down_write, handle, replies, tally));
     (up_write, from_client, from_upstream)
+}
+
+/// The client's channel, each byte counted by its window as it comes, not
+/// as the pump takes it from the backlog: the round trip that the window
+/// measures is the client's (T-1083).
+struct Metered {
+    read: ChannelReadHalf,
+    window: Window,
+}
+
+impl Source for Metered {
+    type Msg = ChannelMsg;
+
+    // No wait between the message and its count: a dropped wait loses
+    // nothing, as the channel's own does not.
+    async fn wait(&mut self) -> Option<ChannelMsg> {
+        let message = self.read.wait().await;
+        if let Some(ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. }) = &message {
+            self.window.arrived(data.len());
+        }
+        message
+    }
+
+    fn size(msg: &ChannelMsg) -> usize {
+        <ChannelReadHalf as Source>::size(msg)
+    }
 }
 
 /// The client's side: its data to the upstream, each chunk given back to
 /// the client's window once the upstream's window took it; its EOF; its
 /// close, which closes the upstream's channel too.
 async fn from_client(
-    mut read: ChannelReadHalf,
+    mut read: Metered,
     up: Arc<ChannelWriteHalf<client::Msg>>,
     window: Window,
     tally: Arc<Tally>,
     early: Early,
 ) {
-    let mut aside = Backlog::early::<ChannelReadHalf>(ASIDE, early.msgs);
+    // What came before the pump counts as it is carried: its arrival was
+    // not seen.
+    for message in &early.msgs {
+        if let ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. } = message {
+            window.arrived(data.len());
+        }
+    }
+    let mut aside = Backlog::early::<Metered>(CLIENT_ASIDE, early.msgs);
     while let Some(message) = beside::next(&mut read, &mut aside).await {
         match message {
             ChannelMsg::Data { data } => {

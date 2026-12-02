@@ -15,16 +15,22 @@ use std::time::Duration;
 
 use podssh_ws::dial::{self, ProxyChoice};
 use russh::server::{ChannelOpenHandle, Handle, Msg};
-use russh::{Channel, ChannelMsg, ChannelOpenFailure, ChannelReadHalf};
+use russh::{Channel, ChannelOpenFailure};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
 use tokio::sync::oneshot;
 
 use super::channel::Window;
+use super::inflow::{self, Item};
 
 /// How long a dial may take, a proxy's answer included.
 pub const DIAL_LIMIT: Duration = Duration::from_secs(20);
+
+/// How long the target may take the bytes that wait for it once the client
+/// closed the channel: then the TCP connection ends, so that none outlives
+/// its channel for long.
+pub const DRAIN_LIMIT: Duration = Duration::from_secs(5);
 
 /// The most forwards open at once on one connection: past it a new one is
 /// refused with `ResourceShortage`, so one client cannot spend each
@@ -157,8 +163,9 @@ pub(super) fn open(
 }
 
 /// The answer to a dial that went through: the channel accepted, its
-/// window opened as `far` takes the bytes (T-118), the open said in the
-/// audit log, then both ways carried until the end.
+/// window opened as `far` takes the bytes (T-118) and grown with the path
+/// (T-1102), the open said in the audit log, then both ways carried until
+/// the end.
 pub(super) async fn accepted<F: Far>(
     channel: Channel<Msg>,
     far: F,
@@ -167,7 +174,7 @@ pub(super) async fn accepted<F: Far>(
     mark: &mut Option<super::audit::Forward>,
 ) {
     reply.accept().await;
-    let window = Window::fixed(handle, channel.id());
+    let window = Window::growing(handle, channel.id());
     let tally = match mark.as_mut() {
         Some(mark) => {
             mark.opened();
@@ -189,42 +196,40 @@ pub(super) async fn refused(reply: ChannelOpenHandle, words: &str, mark: &mut Op
 
 /// What ended the client's side of a forward.
 enum Up {
-    /// The client closed the channel, or the connection ended: russh has
-    /// answered the close.
+    /// The client closed the channel, or the connection ended, and each byte
+    /// before it went to the target: russh has answered the close.
     Gone,
     /// A write to the target failed.
     Failed,
 }
 
-/// The client's side: its data to the target, each chunk given back to the
-/// window once the target took it, its EOF as TCP's half-close (said on
-/// `eof`), until it closes the channel.
+/// The client's side: the bytes that wait in `queue`, in their order, to
+/// the target, each message given back to the window once the target took
+/// it; the client's EOF as TCP's half-close (said on `eof`); until the
+/// queue's end, which follows the channel's close.
 async fn client_side<W: AsyncWrite + Unpin>(
-    mut read: ChannelReadHalf,
+    mut queue: inflow::Receiver,
     mut to_far: W,
     eof: oneshot::Sender<()>,
     window: Window,
-    tally: Arc<super::audit::Tally>,
 ) -> Up {
     let mut eof = Some(eof);
-    while let Some(message) = read.wait().await {
-        match message {
-            ChannelMsg::Data { data } => {
-                tally.took(data.len());
+    while let Some((item, held)) = queue.next().await {
+        match item {
+            Item::Data(data) => {
                 if to_far.write_all(&data).await.is_err() {
                     return Up::Failed;
                 }
+                // Its room first: the bytes that the grant lets in find it.
+                drop(held);
                 window.grant(data.len());
             }
-            ChannelMsg::ExtendedData { data, .. } => window.grant(data.len()),
-            ChannelMsg::Eof => {
+            Item::Eof => {
                 let _ = to_far.shutdown().await;
                 if let Some(eof) = eof.take() {
                     let _ = eof.send(());
                 }
             }
-            ChannelMsg::Close => return Up::Gone,
-            _ => {}
         }
     }
     Up::Gone
@@ -235,46 +240,56 @@ async fn client_side<W: AsyncWrite + Unpin>(
 /// target's end is the channel's EOF, the client's EOF the target's
 /// half-close, and the channel closes once both ended, or when a side
 /// fails. A client that closes the channel ends the far connection with it,
-/// so no connection outlives its channel.
+/// once the target took what waits, or within [`DRAIN_LIMIT`].
 ///
-/// The bytes for the target are written as they come, and the channel's
-/// window opens as the target takes them (T-118): a target that reads
-/// slowly holds this forward alone. `tally` counts the bytes each way.
+/// A task reads the channel at all times into a queue of serve's own,
+/// bounded in bytes (T-1102, `inflow.rs`), and the channel's window opens
+/// as the target takes the bytes (T-118), grown with the path (T-1083): a
+/// target that reads slowly holds this forward alone, and the bytes that
+/// wait for it are at most its window. `tally` counts the bytes each way.
 pub(super) async fn carry<F: Far>(channel: Channel<Msg>, far: F, window: Window, tally: Arc<super::audit::Tally>) {
     let (read, write) = channel.split();
     let (mut from_far, to_far) = far.halves();
+    let (queue, taken) = inflow::queue(inflow::MOST);
+    let mut reading = tokio::spawn(inflow::take(read, queue, window.clone(), tally.clone()));
     let (eof_tx, mut eof_rx) = oneshot::channel();
-    let mut up = tokio::spawn(client_side(read, to_far, eof_tx, window, tally.clone()));
+    let mut up = tokio::spawn(client_side(taken, to_far, eof_tx, window));
     let mut writer = tally.count(write.make_writer());
     let down = async move { tokio::io::copy(&mut from_far, &mut writer).await.is_ok() };
     tokio::pin!(down);
-    let (mut down_done, mut client_eof, mut eof_known) = (false, false, false);
-    loop {
+    // Armed once the channel's task ended: the client closed the channel.
+    let drain = tokio::time::sleep(DRAIN_LIMIT);
+    tokio::pin!(drain);
+    let (mut down_done, mut client_eof, mut eof_known, mut read_done) = (false, false, false, false);
+    let gone = loop {
         tokio::select! {
-            ended = &mut up => {
-                if matches!(ended, Ok(Up::Gone)) {
-                    return;
-                }
-                break;
+            ended = &mut up => break matches!(ended, Ok(Up::Gone)),
+            _ = &mut reading, if !read_done => {
+                read_done = true;
+                drain.as_mut().reset(tokio::time::Instant::now() + DRAIN_LIMIT);
             }
+            _ = &mut drain, if read_done => break true,
             said = &mut eof_rx, if !eof_known => {
                 eof_known = true;
                 client_eof = said.is_ok();
                 if client_eof && down_done {
-                    break;
+                    break false;
                 }
             }
             clean = &mut down, if !down_done => {
                 down_done = true;
                 let _ = write.eof().await;
                 if !clean || client_eof {
-                    break;
+                    break false;
                 }
             }
         }
-    }
+    };
     up.abort();
-    let _ = write.close().await;
+    reading.abort();
+    if !gone {
+        let _ = write.close().await;
+    }
 }
 
 #[cfg(test)]

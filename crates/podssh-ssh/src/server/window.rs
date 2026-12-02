@@ -1,7 +1,11 @@
-//! The window of a session channel of `podssh serve` that grows with the
-//! path (T-1083): a client that sends faster than one window a round trip
-//! gets a larger one, up to [`CAP`], and the growth of every channel of the
-//! process together is [`TOTAL_GROWTH`] at most.
+//! The window of a channel of `podssh serve` that grows with the path: a
+//! session channel's (T-1083), a forward's and the gateway's (T-1102). A
+//! client that sends faster than one window a round trip gets a larger
+//! one, up to [`CAP`], and the growth of every channel of the process
+//! together is [`TOTAL_GROWTH`] at most. Each channel's bytes wait for its
+//! reader in a queue of serve's own that holds [`CAP`], never in russh's
+//! queue of 100 messages, so that russh's loop never waits on one channel
+//! (T-118).
 //!
 //! The window opens as the reader takes the bytes (T-118,
 //! `Handler::window_on_read`), so a grant adds what the reader took and,
@@ -25,7 +29,10 @@
 //! its window: [`START`] (512 KiB), or up to [`CAP`] (16 MiB) once grown.
 //! The growth of all channels together is at most [`TOTAL_GROWTH`] (64 MiB),
 //! taken from [`GROWTH`] and given back when the channel ends: a channel
-//! that finds none left keeps the window that it has.
+//! that finds none left keeps the window that it has. So a connection holds
+//! at most the start of each of its channels (64 sessions and 256 forwards,
+//! 160 MiB, and the channels of its `-R`) and the growth that they took;
+//! the process, the start of each channel and 64 MiB.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
