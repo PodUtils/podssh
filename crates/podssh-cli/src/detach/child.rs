@@ -255,7 +255,13 @@ mod unix {
             libc::dup2(input, libc::STDIN_FILENO);
             libc::dup2(sink, libc::STDERR_FILENO);
             libc::setsid();
-            libc::signal(libc::SIGHUP, libc::SIG_IGN);
+            // Ignored only where its action is still the default: a run that
+            // catches SIGHUP for itself (serve NAME's reload, T-855) keeps its
+            // handler, which a hangup of the terminal no longer reaches anyway.
+            let before = libc::signal(libc::SIGHUP, libc::SIG_IGN);
+            if before != libc::SIG_DFL && before != libc::SIG_ERR {
+                libc::signal(libc::SIGHUP, before);
+            }
         }
         let said = write_all(libc::STDOUT_FILENO, line);
         // SAFETY: as above.
