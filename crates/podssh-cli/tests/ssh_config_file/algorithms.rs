@@ -57,6 +57,11 @@ fn algorithms_each_list_and_its_forms_as_g_prints_them() {
             "ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512".to_string(),
         ),
         ("PubkeyAcceptedKeyTypes=ssh-ed25519", "pubkeyacceptedalgorithms", "ssh-ed25519".to_string()),
+        (
+            "PubkeyAcceptedAlgorithms=ssh-ed25519-cert-v01@openssh.com,ssh-ed25519",
+            "pubkeyacceptedalgorithms",
+            "ssh-ed25519-cert-v01@openssh.com,ssh-ed25519".to_string(),
+        ),
         ("CASignatureAlgorithms=-ssh-rsa", "casignaturealgorithms", without_rsa.join(",")),
         ("RequiredRSASize=3072", "requiredrsasize", "3072".to_string()),
     ];
@@ -96,7 +101,7 @@ fn algorithms_a_list_that_leaves_nothing_is_refused_before_anything_connects() {
         "Ciphers=-*",
         "MACs=!hmac-sha1",
         "KexAlgorithms=sntrup761x25519-sha512@openssh.com",
-        "PubkeyAcceptedAlgorithms=ssh-ed25519-cert-v01@openssh.com",
+        "PubkeyAcceptedAlgorithms=ssh-dss-cert-v01@openssh.com",
         "RequiredRSASize=big",
     ] {
         let err = resolve_or_refuse(&ssh(&["-F", "none", "-o", option, "host"]), &h.env()).unwrap_err();

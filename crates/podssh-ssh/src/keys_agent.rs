@@ -55,12 +55,9 @@ impl PublicKeys {
             if self.offered.iter().any(|k| k.key_data() == key.key_data()) {
                 continue;
             }
-            if let Some(why) = self.accepted.refuses(&key) {
-                self.log.verbose(&format!("skipped the agent key {}: {why}", fingerprint(&key)));
-                continue;
-            }
             // A certificate of a file for this key goes first; the key
-            // comes back for the next turn, after its certificates.
+            // comes back for the next turn, after its certificates. The
+            // list judges each certificate by its own name.
             let file = self.file_keys.iter().find(|(_, k)| k.key_data() == key.key_data()).map(|(p, _)| p.clone());
             if let Some((from, cert)) = self.certs.next_for(file.as_deref(), key.key_data(), unix_now(), &self.log) {
                 if let AgentState::Ready(_, ids) = &mut self.agent {
@@ -72,7 +69,11 @@ impl PublicKeys {
                     None => continue,
                 }
             }
-            let hash = self.hash_for(handle, &key).await;
+            if let Some(why) = self.accepted.refuses(&key) {
+                self.log.verbose(&format!("skipped the agent key {}: {why}", fingerprint(&key)));
+                continue;
+            }
+            let hash = self.hash_for(handle, &key, false).await;
             let AgentState::Ready(agent, _) = &mut self.agent else { return Ok(None) };
             self.log.debug(&format!("offering agent key {}", fingerprint(&key)));
             // The agent signs a key of a security key in its device: the
@@ -146,12 +147,10 @@ impl PublicKeys {
         cert: Certificate,
         plain: Option<PublicKey>,
     ) -> Result<Option<Step>, String> {
+        // `PubkeyAcceptedAlgorithms` judged the certificate when it was
+        // taken (`Certs::take`), by its own name.
         let public = PublicKey::new(cert.public_key().clone(), "");
-        if let Some(why) = self.accepted.refuses(&public) {
-            self.log.verbose(&format!("skipped a certificate of the key {}: {why}", fingerprint(&public)));
-            return Ok(None);
-        }
-        let hash = self.hash_for(handle, &public).await;
+        let hash = self.hash_for(handle, &public, true).await;
         let AgentState::Ready(agent, _) = &mut self.agent else { return Ok(None) };
         let touch = crate::sk::is_sk(&public)
             .then(|| format!("Confirm user presence for key {} {}", key_type(&public), fingerprint(&public)));

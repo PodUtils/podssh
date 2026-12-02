@@ -119,9 +119,9 @@ pub(super) const MORE: &[&str] = &[
      agent's certificates go before its plain keys; with IdentitiesOnly, only those of the key of a key file. A \
      certificate that is not valid now, or a host's, is said in one line with its ID and serial, and not offered. \
      Its start may be 60 s ahead of this host's clock; its end is strict. One of CertificateFile whose key no key \
-     here holds is said when the keys run out. PubkeyAcceptedAlgorithms holds a certificate by the algorithm of its \
-     key. A certificate of a key file of a security key or a TPM is not offered yet; the agent signs one that it \
-     holds.",
+     here holds is said when the keys run out. PubkeyAcceptedAlgorithms holds a certificate by its own name, as \
+     OpenSSH does: a list that names ssh-ed25519 alone keeps its certificate back. A certificate of a key file \
+     of a security key or a TPM is not offered yet; the agent signs one that it holds.",
     "A repeated value follows OpenSSH: the first -p and -l, the last -e, -E and -F, and the first value \
      of each -o keyword. A second -J or -W is refused, and so is a second --relay-host, --relay-addr or \
      --ca-file: give several hops, hosts or addresses as one comma list. A value in double quotes loses them, as \

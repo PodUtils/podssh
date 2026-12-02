@@ -20,8 +20,19 @@ pub(super) const KEX_EXTENSIONS: [kex::Name; 4] = [
 
 /// The key algorithms that podssh signs a login with: its key files and an
 /// agent's keys, a security key's among them; `ssh-rsa`, SHA-1, only for
-/// an agent's key when the server lists nothing better (T-257).
+/// an agent's key when the server lists nothing better (T-257). The
+/// certificates of those keys first, as OpenSSH lists them (T-1100): a
+/// certificate is judged by its own name.
 const USER_KEYS: &[&str] = &[
+    "ssh-ed25519-cert-v01@openssh.com",
+    "ecdsa-sha2-nistp256-cert-v01@openssh.com",
+    "ecdsa-sha2-nistp384-cert-v01@openssh.com",
+    "ecdsa-sha2-nistp521-cert-v01@openssh.com",
+    "sk-ssh-ed25519-cert-v01@openssh.com",
+    "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com",
+    "rsa-sha2-512-cert-v01@openssh.com",
+    "rsa-sha2-256-cert-v01@openssh.com",
+    "ssh-rsa-cert-v01@openssh.com",
     "ssh-ed25519",
     "ecdsa-sha2-nistp256",
     "ecdsa-sha2-nistp384",

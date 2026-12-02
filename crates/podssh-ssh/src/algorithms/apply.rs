@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use std::path::PathBuf;
 
 use russh::keys::ssh_key::public::KeyData;
-use russh::keys::{Algorithm, HashAlg, PublicKey, PublicKeyOrCertificate};
+use russh::keys::{Algorithm, Certificate, HashAlg, PublicKey, PublicKeyOrCertificate};
 use russh::{cipher, kex, mac, Preferred};
 
 use super::names::{certified, host_keys, KEX_EXTENSIONS};
@@ -49,9 +49,18 @@ pub(crate) fn certificates(list: &[String]) -> Vec<Algorithm> {
         .collect()
 }
 
-/// The names of RSA's signatures, the strongest first, with their hash.
-const RSA: [(&str, Option<HashAlg>); 3] =
-    [("rsa-sha2-512", Some(HashAlg::Sha512)), ("rsa-sha2-256", Some(HashAlg::Sha256)), ("ssh-rsa", None)];
+/// The names of RSA's signatures, the strongest first: a plain key's, a
+/// certificate's, and their hash.
+const RSA: [(&str, &str, Option<HashAlg>); 3] = [
+    ("rsa-sha2-512", "rsa-sha2-512-cert-v01@openssh.com", Some(HashAlg::Sha512)),
+    ("rsa-sha2-256", "rsa-sha2-256-cert-v01@openssh.com", Some(HashAlg::Sha256)),
+    ("ssh-rsa", "ssh-rsa-cert-v01@openssh.com", None),
+];
+
+/// RSA's names of a plain key, or of a certificate, each with its hash.
+fn rsa_names(certificate: bool) -> impl Iterator<Item = (&'static str, Option<HashAlg>)> {
+    RSA.iter().map(move |(plain, cert, hash)| (if certificate { *cert } else { *plain }, *hash))
+}
 
 /// The bits of an RSA key; `None` for another.
 fn rsa_bits(key: &KeyData) -> Option<u32> {
@@ -61,7 +70,10 @@ fn rsa_bits(key: &KeyData) -> Option<u32> {
 /// What a key of the user must meet to be offered: its algorithm in
 /// `PubkeyAcceptedAlgorithms`, and an RSA key of `RequiredRSASize` at least,
 /// as OpenSSH 10.3p1 skips another (`key_type_allowed_by_config`, and
-/// `sshkey_check_rsa_length`, of its `sshconnect2.c`).
+/// `sshkey_check_rsa_length`, of its `sshconnect2.c`). A certificate is
+/// judged by its own name (`ssh-ed25519-cert-v01@openssh.com`), not by its
+/// key's: a list that leaves the certificate's name out keeps it back, as
+/// OpenSSH keeps it.
 #[derive(Debug, Clone)]
 pub(crate) struct UserKeys {
     accepted: Vec<String>,
@@ -79,29 +91,45 @@ impl UserKeys {
 
     /// Why `key` is not offered; `None` when it is.
     pub(crate) fn refuses(&self, key: &PublicKey) -> Option<String> {
-        if let Some(bits) = rsa_bits(key.key_data()) {
+        self.judge(key.key_data(), false)
+    }
+
+    /// Why the certificate `cert` is not offered; `None` when it is.
+    pub(crate) fn refuses_certificate(&self, cert: &Certificate) -> Option<String> {
+        self.judge(cert.public_key(), true)
+    }
+
+    /// Why the key `key`, or a certificate of it, is not offered.
+    fn judge(&self, key: &KeyData, certificate: bool) -> Option<String> {
+        if let Some(bits) = rsa_bits(key) {
             // An RSA key goes with any of RSA's signatures, as OpenSSH takes it.
-            if !RSA.iter().any(|(name, _)| self.accepts(name)) {
-                return Some("PubkeyAcceptedAlgorithms names no signature of RSA".into());
+            if !rsa_names(certificate).any(|(name, _)| self.accepts(name)) {
+                let what = if certificate { "of an RSA certificate" } else { "of RSA" };
+                return Some(format!("PubkeyAcceptedAlgorithms names no signature {what}"));
             }
             let floor = self.floor;
             return (bits < floor).then(|| format!("an RSA key of {bits} bits, under RequiredRSASize {floor}"));
         }
         let algorithm = key.algorithm();
-        let name = algorithm.as_str();
-        (!self.accepts(name)).then(|| format!("{name} is not in PubkeyAcceptedAlgorithms"))
+        let name = if certificate { algorithm.to_certificate_type() } else { algorithm.as_str().to_string() };
+        (!self.accepts(&name)).then(|| format!("{name} is not in PubkeyAcceptedAlgorithms"))
     }
 
     /// The hash of an RSA signature, from `best`, the best that the server
     /// lists: `best` when the list takes it, else the list's first of RSA.
     /// OpenSSH takes the list's first that the server lists; russh tells
     /// the best alone, and a server that lists one of SHA-2 lists both.
-    pub(crate) fn rsa_hash(&self, best: Option<HashAlg>) -> Option<HashAlg> {
-        let named = RSA.iter().find(|(_, hash)| *hash == best).map(|(name, _)| *name);
+    /// Of a certificate, the names of RSA's certificates count, as
+    /// OpenSSH's `key_sig_algorithm` reads them.
+    pub(crate) fn rsa_hash(&self, best: Option<HashAlg>, certificate: bool) -> Option<HashAlg> {
+        let named = rsa_names(certificate).find(|(_, hash)| *hash == best).map(|(name, _)| name);
         if named.is_some_and(|name| self.accepts(name)) {
             return best;
         }
-        self.accepted.iter().find_map(|a| RSA.iter().find(|(name, _)| name == a)).map_or(best, |(_, hash)| *hash)
+        self.accepted
+            .iter()
+            .find_map(|a| rsa_names(certificate).find(|(name, _)| name == a))
+            .map_or(best, |(_, hash)| hash)
     }
 }
 

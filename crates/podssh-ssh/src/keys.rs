@@ -95,7 +95,8 @@ pub(crate) struct PublicKeys {
 
 impl PublicKeys {
     pub fn new(opts: &Options, host: &str, log: Arc<Log>) -> Self {
-        let certs = cert_of::Certs::read(&opts.certificate_files, &log);
+        let accepted = crate::algorithms::UserKeys::of(&opts.algorithms);
+        let certs = cert_of::Certs::read(&opts.certificate_files, accepted.clone(), &log);
         PublicKeys {
             files: opts.identity_files.iter().cloned().collect(),
             all_files: opts.identity_files.clone(),
@@ -117,7 +118,7 @@ impl PublicKeys {
             skipped_tpm: Vec::new(),
             limit: opts.connect_timeout,
             host: host.to_string(),
-            accepted: crate::algorithms::UserKeys::of(&opts.algorithms),
+            accepted,
         }
     }
 
@@ -145,22 +146,23 @@ impl PublicKeys {
             if self.offered.iter().any(|k| k.key_data() == public.key_data()) {
                 continue;
             }
-            if let Some(why) = self.accepted.refuses(&public) {
-                self.log.verbose(&format!("skipped the key file {}: {why}", path.display()));
-                continue;
-            }
             if let Some(security) = SkKey::of(key.key_data()) {
                 match self.try_security_key(handle, user, &path, security, public).await? {
                     Some(step) => return Ok(step),
                     None => continue,
                 }
             }
-            // Its certificates first, each in a turn of its own.
+            // Its certificates first, each in a turn of its own: a list
+            // that refuses the plain key may take its certificate.
             if let Some(step) = self.try_file_certificate(handle, user, &path, &key).await? {
                 self.held = Some((path, key));
                 return Ok(step);
             }
-            let hash = self.hash_for(handle, &public).await;
+            if let Some(why) = self.accepted.refuses(&public) {
+                self.log.verbose(&format!("skipped the key file {}: {why}", path.display()));
+                continue;
+            }
+            let hash = self.hash_for(handle, &public, false).await;
             let result = match rsa_key::russh_key(key, hash) {
                 Ok(key) => {
                     let kind = crate::known_hosts::key_type(&public);
@@ -244,6 +246,10 @@ impl PublicKeys {
         key: SkKey,
         public: PublicKey,
     ) -> Result<Option<Step>, String> {
+        if let Some(why) = self.accepted.refuses(&public) {
+            self.log.verbose(&format!("skipped the key file {}: {why}", path.display()));
+            return Ok(None);
+        }
         if let Err(why) = crate::sk::probe(None) {
             self.log.verbose(&format!("skipped the key file {}: {why}", path.display()));
             self.skipped_sk.push(format!("{}: {why}", path.display()));
@@ -270,8 +276,9 @@ impl PublicKeys {
     /// SHA-512. `None`, SHA-1, only when the server lists nothing better: an
     /// agent may sign with it, a key file never does (T-257). A list of
     /// `PubkeyAcceptedAlgorithms` that does not take it gives its own
-    /// (T-505).
-    async fn hash_for(&mut self, handle: &Handle<Client>, key: &PublicKey) -> Option<HashAlg> {
+    /// (T-505); of a `certificate` of `key`, by the names of RSA's
+    /// certificates.
+    async fn hash_for(&mut self, handle: &Handle<Client>, key: &PublicKey, certificate: bool) -> Option<HashAlg> {
         if !key.algorithm().is_rsa() {
             return None;
         }
@@ -281,7 +288,7 @@ impl PublicKeys {
                 _ => Some(HashAlg::Sha512),
             });
         }
-        self.accepted.rsa_hash(self.rsa_hash.flatten())
+        self.accepted.rsa_hash(self.rsa_hash.flatten(), certificate)
     }
 
     async fn load(&mut self, path: &Path) -> Option<PrivateKey> {

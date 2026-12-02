@@ -1,7 +1,9 @@
 //! The lists as OpenSSH 10.3p1 assembles them (`kex_assemble_names`), and
 //! what they do to russh's lists and to the keys that podssh offers.
 
-use russh::keys::{Algorithm, HashAlg, PrivateKey};
+use russh::keys::ssh_key::certificate::Builder;
+use russh::keys::ssh_key::public::{Ed25519PublicKey, KeyData, SkEd25519};
+use russh::keys::{Algorithm, EcdsaCurve, HashAlg, PrivateKey};
 use russh::Preferred;
 
 use super::*;
@@ -42,7 +44,7 @@ fn a_name_that_podssh_does_not_speak_is_left_out_and_a_list_of_none_is_refused()
         (Kind::Macs, "umac-128@openssh.com"),
         (Kind::Kex, "sntrup761x25519-sha512@openssh.com"),
         (Kind::Kex, "ext-info-c"),
-        (Kind::Pubkey, "ssh-ed25519-cert-v01@openssh.com"),
+        (Kind::Pubkey, "ssh-dss-cert-v01@openssh.com"),
         (Kind::Ciphers, ""),
     ] {
         let err = assemble(kind, spec).unwrap_err();
@@ -87,11 +89,11 @@ fn a_key_of_another_algorithm_or_under_the_rsa_floor_is_not_offered() {
     assert!(why.contains("ssh-ed25519") && why.contains("PubkeyAcceptedAlgorithms"), "{why}");
     // The hash of RSA: the server's best when the list takes it, else the list's.
     let keys = UserKeys::of(&chosen);
-    assert_eq!(keys.rsa_hash(Some(HashAlg::Sha512)), Some(HashAlg::Sha512));
-    assert_eq!(keys.rsa_hash(Some(HashAlg::Sha256)), Some(HashAlg::Sha512));
+    assert_eq!(keys.rsa_hash(Some(HashAlg::Sha512), false), Some(HashAlg::Sha512));
+    assert_eq!(keys.rsa_hash(Some(HashAlg::Sha256), false), Some(HashAlg::Sha512));
     chosen.set(Kind::Pubkey, vec!["ssh-ed25519".into(), "rsa-sha2-256".into()]);
-    assert_eq!(UserKeys::of(&chosen).rsa_hash(Some(HashAlg::Sha512)), Some(HashAlg::Sha256));
-    assert_eq!(UserKeys::of(&Algorithms::default()).rsa_hash(None), None, "as before, with no list");
+    assert_eq!(UserKeys::of(&chosen).rsa_hash(Some(HashAlg::Sha512), false), Some(HashAlg::Sha256));
+    assert_eq!(UserKeys::of(&Algorithms::default()).rsa_hash(None, false), None, "as before, with no list");
     // OpenSSH's floor holds under a smaller RequiredRSASize.
     chosen.required_rsa_size = Some(512);
     assert_eq!(chosen.rsa_floor(), MIN_RSA);
@@ -115,4 +117,70 @@ fn an_rsa_key_under_required_rsa_size_is_refused() {
     // A list with no signature of RSA leaves an RSA key out.
     chosen.set(Kind::Pubkey, vec!["ssh-ed25519".into()]);
     assert!(UserKeys::of(&chosen).refuses(&public).is_some());
+}
+
+/// The public key of a new key of `algorithm`.
+fn random(algorithm: Algorithm) -> KeyData {
+    PrivateKey::random(&mut rand::rng(), algorithm).expect("a key").public_key().key_data().clone()
+}
+
+/// A certificate is judged by its own name, as OpenSSH's
+/// `key_type_allowed_by_config` judges it: the name of each kind that
+/// podssh signs is spoken and in podssh's own list; a list of the plain key
+/// alone keeps its certificate back, and a list of the certificate alone
+/// takes it and keeps the plain key back.
+#[test]
+fn a_certificate_is_judged_by_its_own_name() {
+    let ca = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).expect("a CA");
+    let certify = |data: &KeyData| {
+        let mut b = Builder::new([7u8; 16], data.clone(), 0, u64::MAX).expect("a builder");
+        b.valid_principal("alice").expect("a principal");
+        b.sign(&ca).expect("a certificate")
+    };
+    let ed = random(Algorithm::Ed25519);
+    let p256 = random(Algorithm::Ecdsa { curve: EcdsaCurve::NistP256 });
+    let sk = KeyData::from(SkEd25519::new(Ed25519PublicKey([3; 32]), "ssh:"));
+    let rsa = PrivateKey::from(crate::rsa_key::generate(2048).expect("an RSA key")).public_key().key_data().clone();
+    // The key, the list, and words of the refusal; `None`: offered.
+    #[rustfmt::skip]
+    let cases: &[(&KeyData, &str, Option<&str>)] = &[
+        (&ed, "ssh-ed25519-cert-v01@openssh.com", None),
+        (&ed, "ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512", None),
+        (&ed, "ssh-ed25519", Some("ssh-ed25519-cert-v01@openssh.com is not in PubkeyAcceptedAlgorithms")),
+        (&p256, "ecdsa-sha2-nistp256-cert-v01@openssh.com", None),
+        (&p256, "ssh-ed25519-cert-v01@openssh.com", Some("ecdsa-sha2-nistp256-cert-v01@openssh.com is not in")),
+        (&sk, "sk-ssh-ed25519-cert-v01@openssh.com", None),
+        (&sk, "sk-ssh-ed25519@openssh.com", Some("sk-ssh-ed25519-cert-v01@openssh.com is not in")),
+        (&rsa, "rsa-sha2-256-cert-v01@openssh.com", None),
+        (&rsa, "ssh-rsa-cert-v01@openssh.com", None),
+        (&rsa, "rsa-sha2-512,rsa-sha2-256", Some("names no signature of an RSA certificate")),
+    ];
+    for (key, list, refused) in cases {
+        let cert = certify(key);
+        let name = cert.algorithm().to_certificate_type();
+        assert_eq!(UserKeys::of(&Algorithms::default()).refuses_certificate(&cert), None, "podssh's own: {name}");
+        assert_eq!(names(Kind::Pubkey, &name), std::slice::from_ref(&name), "{name} is spoken");
+        let mut chosen = Algorithms::default();
+        chosen.set(Kind::Pubkey, names(Kind::Pubkey, list));
+        let got = UserKeys::of(&chosen).refuses_certificate(&cert);
+        match refused {
+            None => assert_eq!(got, None, "{list}: {name}"),
+            Some(words) => assert!(got.as_deref().is_some_and(|why| why.contains(words)), "{list}: {got:?}"),
+        }
+        // A list of certificates alone keeps the plain key back.
+        if !list.contains(',') && list.ends_with("-cert-v01@openssh.com") {
+            let plain = russh::keys::PublicKey::new((*key).clone(), "");
+            assert!(UserKeys::of(&chosen).refuses(&plain).is_some(), "{list}: the plain key");
+        }
+    }
+    // A pattern takes each certificate that podssh signs, OpenSSH's first.
+    let certs = names(Kind::Pubkey, "*-cert-v01@openssh.com");
+    assert_eq!(certs.len(), 9, "{certs:?}");
+    assert_eq!(own(Kind::Pubkey)[..9], certs[..], "the certificates first, as OpenSSH lists them");
+    // The hash of an RSA certificate comes from the names of RSA's certificates.
+    let mut chosen = Algorithms::default();
+    chosen.set(Kind::Pubkey, vec!["rsa-sha2-512".into(), "rsa-sha2-256-cert-v01@openssh.com".into()]);
+    let keys = UserKeys::of(&chosen);
+    assert_eq!(keys.rsa_hash(Some(HashAlg::Sha512), true), Some(HashAlg::Sha256));
+    assert_eq!(keys.rsa_hash(Some(HashAlg::Sha512), false), Some(HashAlg::Sha512));
 }

@@ -18,6 +18,7 @@ use russh::keys::ssh_key::public::KeyData;
 use russh::keys::{Certificate, PrivateKey, PublicKey};
 
 use super::PublicKeys;
+use crate::algorithms::UserKeys;
 use crate::answer::within;
 use crate::auth::Step;
 use crate::handler::Client;
@@ -54,13 +55,16 @@ pub(super) struct Certs {
     read_beside: Vec<PathBuf>,
     /// Each certificate offered, or said and passed over.
     done: Vec<Certificate>,
+    /// `PubkeyAcceptedAlgorithms` and `RequiredRSASize`: a certificate whose
+    /// name they refuse is passed over.
+    accepted: UserKeys,
 }
 
 impl Certs {
     /// The certificates of `files`; each file that cannot be used is said.
     /// One that is not there is said at -v alone: a `CertificateFile` of a
     /// `Host *` block names a file that most hosts lack.
-    pub(super) fn read(files: &[PathBuf], log: &Log) -> Certs {
+    pub(super) fn read(files: &[PathBuf], accepted: UserKeys, log: &Log) -> Certs {
         let mut listed = Vec::new();
         for path in files {
             if !path.exists() {
@@ -72,7 +76,7 @@ impl Certs {
                 Err(why) => log.info(&format!("could not use the certificate file {}: {why}", path.display())),
             }
         }
-        Certs { listed, beside: files.is_empty(), read_beside: Vec::new(), done: Vec::new() }
+        Certs { listed, beside: files.is_empty(), read_beside: Vec::new(), done: Vec::new(), accepted }
     }
 
     /// Whether `KEY-cert.pub` beside a key file is read.
@@ -136,12 +140,17 @@ impl Certs {
     }
 
     /// Whether `cert`, from `from`, goes out now: not offered before, a
-    /// user's, valid now. One that is not is said once.
+    /// name that the list takes, a user's, valid now. One that is not is
+    /// said once: the list's refusal at -v, as a key's.
     pub(super) fn take(&mut self, from: &str, cert: &Certificate, now: u64, log: &Log) -> bool {
         if self.done.contains(cert) {
             return false;
         }
         self.done.push(cert.clone());
+        if let Some(why) = self.accepted.refuses_certificate(cert) {
+            log.verbose(&format!("skipped the certificate {from} ({}): {why}", shown(cert)));
+            return false;
+        }
         match usable(cert, now) {
             Ok(()) => true,
             Err(why) => {
@@ -245,7 +254,7 @@ impl PublicKeys {
         };
         let result = if public.algorithm().is_rsa() {
             // An RSA key signs through aws-lc-rs, never with SHA-1 (T-257).
-            let hash = self.hash_for(handle, &public).await;
+            let hash = self.hash_for(handle, &public, true).await;
             if hash.is_none() {
                 self.log.info(&format!("did not offer the certificate {from}: {}", SignError::Sha1));
                 return Ok(None);

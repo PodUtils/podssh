@@ -4,6 +4,7 @@
 //! from a log in a file.
 
 use super::*;
+use crate::algorithms::{Algorithms, Kind};
 use crate::options::LogLevel;
 use russh::keys::ssh_key::certificate::Builder;
 use russh::keys::ssh_key::private::Ed25519Keypair;
@@ -33,6 +34,11 @@ fn cert(of: &PrivateKey, kind: CertType, window: (i64, Option<i64>), id: &str) -
 /// A valid user certificate of `of`'s key.
 fn valid(of: &PrivateKey, id: &str) -> Certificate {
     cert(of, CertType::User, (-600, Some(3600)), id)
+}
+
+/// podssh's own `PubkeyAcceptedAlgorithms`, which takes each certificate.
+fn own_list() -> UserKeys {
+    UserKeys::of(&Algorithms::default())
 }
 
 fn scratch(tag: &str) -> PathBuf {
@@ -193,7 +199,7 @@ fn each_certificate_goes_with_the_key_that_it_holds_once() {
         if let Some(cert) = &case.beside {
             std::fs::write(dir.join("id-cert.pub"), cert.to_openssh().unwrap()).unwrap();
         }
-        let mut certs = Certs::read(&files, &log);
+        let mut certs = Certs::read(&files, own_list(), &log);
         let data = alice.public_key().key_data().clone();
         let mut ids = Vec::new();
         while let Some((_, cert)) = certs.next_for(Some(id.as_path()), &data, NOW, &log) {
@@ -227,7 +233,7 @@ fn a_file_that_is_no_certificate_is_said_and_a_certificate_goes_once() {
     let big = dir.join("big-cert.pub");
     std::fs::write(&big, vec![b'a'; 70 * 1024]).unwrap();
     let missing = dir.join("missing-cert.pub");
-    let mut certs = Certs::read(&[public.clone(), big.clone(), missing.clone()], &log);
+    let mut certs = Certs::read(&[public.clone(), big.clone(), missing.clone()], own_list(), &log);
     let text = said(&log_path);
     assert!(text.contains(&format!("{}: a public key, not a certificate", public.display())), "{text}");
     assert!(text.contains(&format!("{}: larger than 64 KiB", big.display())), "{text}");
@@ -237,4 +243,34 @@ fn a_file_that_is_no_certificate_is_said_and_a_certificate_goes_once() {
     assert!(certs.take("in the agent", &fresh, NOW, &log));
     assert!(!certs.take("in the agent", &fresh, NOW, &log), "offered twice");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `PubkeyAcceptedAlgorithms` judges a certificate by its own name, where
+/// each certificate is taken: a list of the plain key alone keeps it back,
+/// said at -v once; a list that names it takes it.
+#[test]
+fn the_list_judges_a_certificate_by_its_own_name_where_it_is_taken() {
+    let alice = key(1);
+    // The list, and whether the certificate of alice's Ed25519 key goes.
+    let cases: &[(&str, bool)] = &[
+        ("ssh-ed25519", false),
+        ("ssh-ed25519-cert-v01@openssh.com", true),
+        ("ssh-ed25519,ssh-ed25519-cert-v01@openssh.com", true),
+        ("ecdsa-sha2-nistp256-cert-v01@openssh.com", false),
+    ];
+    for (list, goes) in cases {
+        let dir = scratch("list");
+        let (log, log_path) = log_in(&dir);
+        let mut chosen = Algorithms::default();
+        chosen.set(Kind::Pubkey, list.split(',').map(String::from).collect());
+        let mut certs = Certs::read(&[], UserKeys::of(&chosen), &log);
+        let cert = valid(&alice, "c");
+        assert_eq!(certs.take("in the agent", &cert, NOW, &log), *goes, "{list}");
+        let text = said(&log_path);
+        let words = "(certificate ID \"c\", serial 9): ssh-ed25519-cert-v01@openssh.com is not in PubkeyAcceptedAlgorithms";
+        assert_eq!(text.contains(words), !goes, "{list}: {text}");
+        assert!(!certs.take("in the agent", &cert, NOW, &log), "{list}: taken or said once");
+        assert_eq!(said(&log_path), text, "{list}: said twice");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
