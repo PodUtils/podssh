@@ -1,6 +1,6 @@
 //! One socket of the node's tunnel (`packages/client/src/connection.ts` of
-//! `akazwz/hostc` at `c19ff67`): the node is the WebSocket's client, so its
-//! frames go masked, one message each, never in parts. A writer task owns
+//! `akazwz/hostc` at `c19ff67`, unchanged at `7ea9401`): the node is the
+//! WebSocket's client, so its frames go masked, one message each, never in parts. A writer task owns
 //! the socket's sending half and takes [`Out`] from each stream in turn; the
 //! reader decodes each message, answers the server's pings, and gives each
 //! frame to its stream ([`super::bridge`]). Any message proves the socket
@@ -11,7 +11,9 @@
 //! that is open, more body than the window that the node granted) closes
 //! the socket with `1002`, as hostc's client does; a frame of a stream that
 //! ended is let go. A stop closes it with `4000`, which frees the tunnel at
-//! once.
+//! once. The server's close with `4002` ends the tunnel at a limit of its
+//! use or of its life ([`Ended::Limit`]): the tunnel is deleted, and the
+//! node must not connect again (`tunnel.ts` of hostc's client at `7ea9401`).
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -37,6 +39,11 @@ pub const OUTBOX: usize = 32;
 pub const CLOSE_SHUTDOWN: u16 = 4000;
 /// The close code of a broken protocol.
 pub const CLOSE_PROTOCOL: u16 = 1002;
+/// The server's close code of a tunnel at a limit of its use or of its life
+/// (`CLOSE_LIMIT_REACHED`, version 6): the tunnel is gone for good.
+pub const CLOSE_LIMIT_REACHED: u16 = 4002;
+/// The most of a reason of the server's close that a line quotes.
+pub const MAX_REASON: usize = 200;
 
 /// What goes on the socket.
 #[derive(Debug)]
@@ -77,6 +84,9 @@ pub enum Ended {
     Dropped(String),
     /// The node closed it for a broken protocol.
     Protocol(String),
+    /// The server closed it with [`CLOSE_LIMIT_REACHED`] and deleted the
+    /// tunnel: no other socket, and no new tunnel, in this run.
+    Limit(String),
 }
 
 /// Serve the socket `io`, whose first bytes past the 101 are `pending`,
@@ -135,7 +145,10 @@ pub async fn serve(
                     continue;
                 }
                 Event::Frame(f) if f.opcode == frame::OPCODE_CLOSE => {
-                    break 'socket Ended::Dropped(closed_words(&f.payload));
+                    break 'socket match close_code(&f.payload) {
+                        Some(CLOSE_LIMIT_REACHED) => Ended::Limit(limit_words(&f.payload)),
+                        _ => Ended::Dropped(closed_words(&f.payload)),
+                    };
                 }
                 Event::Frame(f) => match whole(&mut partial, f) {
                     Some(message) => message,
@@ -186,19 +199,41 @@ pub async fn serve(
     ended
 }
 
+/// The code of a close's payload, where it has one.
+fn close_code(payload: &[u8]) -> Option<u16> {
+    match payload {
+        [high, low, ..] => Some(u16::from_be_bytes([*high, *low])),
+        _ => None,
+    }
+}
+
+/// The reason of a close, the server's text, on one line and cut short.
+fn close_reason(payload: &[u8]) -> String {
+    let reason = String::from_utf8_lossy(payload.get(2..).unwrap_or_default());
+    podssh_ws::text::one_line(&reason).chars().take(MAX_REASON).collect()
+}
+
 /// The close's words, for a line.
 fn closed_words(payload: &[u8]) -> String {
-    match payload {
-        [high, low, reason @ ..] => {
-            let code = u16::from_be_bytes([*high, *low]);
-            let words = match code {
-                4001 => " (a newer socket of the same tunnel replaced it)".to_string(),
-                _ => String::new(),
-            };
-            format!("the server closed the socket with {code}{words}: {}", String::from_utf8_lossy(reason))
-        }
-        _ => "the server closed the socket".into(),
-    }
+    let Some(code) = close_code(payload) else { return "the server closed the socket".into() };
+    let words = match code {
+        4001 => " (a newer socket of the same tunnel replaced it)",
+        _ => "",
+    };
+    format!("the server closed the socket with {code}{words}: {}", close_reason(payload))
+}
+
+/// The words of a close with [`CLOSE_LIMIT_REACHED`], with the server's
+/// reason where it gave one.
+fn limit_words(payload: &[u8]) -> String {
+    let reason = match close_reason(payload) {
+        none if none.is_empty() => "it gave no reason".to_string(),
+        reason => format!("its reason: {reason}"),
+    };
+    format!(
+        "the server ended the tunnel at a limit of its use or of its life (close code {CLOSE_LIMIT_REACHED}; {reason}) \
+         and deleted it"
+    )
 }
 
 /// Close the socket for a broken protocol, and say why.

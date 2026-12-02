@@ -137,10 +137,35 @@ async fn the_heartbeat_pings_and_a_socket_that_brings_nothing_after_it_is_dead()
     assert!(matches!(ended, Ended::Dropped(why) if why.contains("of a ping")), "silent after a later ping");
 }
 
+/// Each close of the server: a drop, after which the node connects again,
+/// save `4002`, the end of the tunnel at its limit, which the node keeps
+/// apart with the server's reason in its words (or that it gave none).
 #[tokio::test]
-async fn the_server_s_close_is_a_drop_that_names_a_replaced_socket() {
-    let mut run = started(long_beat());
-    run.server.send(frame::OPCODE_CLOSE, wire::close(4001, "replaced")).await;
-    let ended = tokio::time::timeout(WAIT, run.ended).await.unwrap().unwrap();
-    assert!(matches!(ended, Ended::Dropped(why) if why.contains("4001") && why.contains("replaced")));
+async fn the_server_s_close_is_a_drop_save_4002_which_ends_the_tunnel_at_its_limit() {
+    // The close's payload; whether it is the end at the limit; the words of its line.
+    let table: [(Vec<u8>, bool, &[&str]); 6] = [
+        (wire::close(4001, "replaced"), false, &["4001", "replaced", "newer socket"]),
+        (wire::close(1001, "deploy"), false, &["1001", "deploy"]),
+        (Vec::new(), false, &["the server closed the socket"]),
+        (
+            wire::close(4002, "Tunnel 6-hour duration limit reached."),
+            true,
+            &["4002", "its reason: Tunnel 6-hour duration limit reached.", "limit of its use or of its life"],
+        ),
+        (wire::close(4002, ""), true, &["4002", "it gave no reason"]),
+        // The server's text on one line: no line break or control reaches the node's line.
+        (wire::close(4002, "a\r\nb\u{1b}[2J"), true, &["its reason: a b[2J"]),
+    ];
+    for (payload, at_limit, words) in table {
+        let mut run = started(long_beat());
+        run.server.send(frame::OPCODE_CLOSE, payload.clone()).await;
+        let ended = tokio::time::timeout(WAIT, run.ended).await.unwrap().unwrap();
+        let why = match (&ended, at_limit) {
+            (Ended::Limit(why), true) | (Ended::Dropped(why), false) => why,
+            _ => panic!("{payload:?}: {ended:?}, not the end that it is"),
+        };
+        for word in words {
+            assert!(why.contains(word), "{word}: {why}");
+        }
+    }
 }

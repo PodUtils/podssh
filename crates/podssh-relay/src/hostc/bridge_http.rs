@@ -1,6 +1,6 @@
 //! A stream of an HTTP request (`HttpStream` of hostc's client, `streams.ts`
-//! at `c19ff67`), bridged to the pipe: the head of the request, then its
-//! body in chunks as `DATA` comes, each granted back with `WINDOW` once the
+//! at `c19ff67`, unchanged at `7ea9401`), bridged to the pipe: the head of
+//! the request, then its body in chunks as `DATA` comes, each granted back with `WINDOW` once the
 //! pipe took it; the pipe's answer as `HEAD`, then its body in `DATA` of
 //! 64 KiB at most, each sent only within the server's grants, then `END`.
 //! The grants back are of the bytes taken, never more: the window stays

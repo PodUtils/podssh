@@ -1,6 +1,6 @@
-//! The frames of hostc's protocol (version 5, `packages/protocol/src/frame.ts`
-//! and `messages.ts` of `akazwz/hostc` at `c19ff67`): each binary message on
-//! the node's socket is `u8 type | u32 stream id (big endian) | payload`.
+//! The frames of hostc's protocol (versions 5 and 6: `packages/protocol/src/`
+//! `frame.ts` and `messages.ts` of `akazwz/hostc` at `c19ff67`, unchanged at
+//! `7ea9401`): each binary message on the node's socket is `u8 type | u32 stream id (big endian) | payload`.
 //! The stream ids are the server's, from 1; 0 is reserved. `OPEN` and
 //! `HEAD` carry JSON, with headers as a list of `[name, value]` pairs; a
 //! WebSocket's `END` is laid out as a close frame, `u16 code | reason`; a

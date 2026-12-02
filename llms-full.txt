@@ -5712,9 +5712,12 @@ podssh node
         with --relay, the relay role answers its paths there too, and TARGET
         may be left out; the URL is the line on stdout; a third party that
         nobody vouches for, which ends the visitors' TLS, so a last fallback;
-        the road alone, with no pair's road beside it; needs the end-to-end
-        channel, and --allow or a key that the net held here names, whose
-        members are then the door.
+        the server ends a tunnel at a limit of its use or of its life (on
+        hostc's own, 6 hours, or 100 MiB or 100 connections of its visitors'
+        WebSockets, among others): the node then says the server's reason and
+        ends with 69, and connects no more in that run; the road alone, with no
+        pair's road beside it; needs the end-to-end channel, and --allow or a
+        key that the net held here names, whose members are then the door.
     --localtunnel
         serve TARGET over the localtunnel road; an HTTPS name at localtunnel's
         public server with no account (where podssh's list of services names
@@ -13037,13 +13040,16 @@ ENVIRONMENT
       to it, both on 443 by name through HTTPS_PROXY; the name is random; so a
       client takes it as a tunnel's name of the localhost.run road (podssh ssh
       node://NAME --tunnel-url https://HOST, or the node's record); this
-      variable is its switch. A server that answers 426 speaks a newer version
-      of hostc's protocol than this podssh: the road ends, and the next road
-      goes on. no: no such road, and --hostc is refused (64); an https:// URL,
-      or http:// on this host's loopback: that server of hostc's protocol;
-      unset, empty or yes: hostc's where podssh's list of services names it,
-      else no server, and --hostc is a configuration error (78). Another word
-      is a configuration error (78), which does not echo the value.
+      variable is its switch. The node sends the version of hostc's protocol
+      that podssh's list of services names; a server that answers 426 speaks
+      another: the road ends, and the next road goes on. The server's close
+      4002, at a limit of the tunnel's use or life, ends the road too: the node
+      says why, ends with 69 and connects no more in that run. no: no such
+      road, and --hostc is refused (64); an https:// URL, or http:// on this
+      host's loopback: that server of hostc's protocol; unset, empty or yes:
+      hostc's where podssh's list of services names it, else no server, and
+      --hostc is a configuration error (78). Another word is a configuration
+      error (78), which does not echo the value.
   PODSSH_LOCALTUNNEL
       The localtunnel road, a last fallback, before the bore road:
       localtunnel's public server with no account, of podssh node --localtunnel

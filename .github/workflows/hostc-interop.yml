@@ -2,7 +2,7 @@ name: hostc interop
 
 # The hostc road (T-742, the operator's rulings Q78 and Q94): a podssh node
 # behind hostc's own server (akazwz/hostc, apps/server, Apache-2.0), pinned
-# at its commit c19ff67 (version 5 of the protocol), under its local runtime
+# at its commit 7ea9401 (version 6 of the protocol, T-1093), under its local runtime
 # (`cf dev`, workerd), with a plain squid as the proxy of the node and of the
 # client, a TLS front of Caddy's internal CA for the tunnels' names on 443,
 # and OpenSSH's sshd as TARGET: crates/podssh-cli/tests/hostc_road.rs, whose
@@ -25,6 +25,7 @@ on:
       - "crates/podssh-cli/src/node_hostc*.rs"
       - "crates/podssh-cli/src/ssh/road_ssh_http.rs"
       - "crates/podssh-cli/tests/hostc_road.rs"
+      - "crates/podssh-cli/tests/hostc_stand_in/**"
       - ".github/workflows/hostc-interop.yml"
 
 permissions:
@@ -36,7 +37,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  HOSTC_COMMIT: c19ff673f36ee5bf43bfe8e8c6233feb53e922e3
+  HOSTC_COMMIT: 7ea9401d5469d46eb5736b4e8b0bff91b3a7f42c
   ZONE: hostc.test
 
 jobs:

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1029 entries: 21 open, 30 partial, 15 blocked, 963 done.**
+**1029 entries: 20 open, 30 partial, 15 blocked, 964 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 1 | 6 | 4 | 110 | 121 |
+| P1 | 0 | 6 | 4 | 111 | 121 |
 | P2 | 13 | 20 | 4 | 354 | 391 |
 | P3 | 7 | 4 | 7 | 498 | 516 |
-| **All** | 21 | 30 | 15 | 963 | 1029 |
+| **All** | 20 | 30 | 15 | 964 | 1029 |
 
 ## Entries
 
@@ -1099,7 +1099,7 @@ repository and CI).
 | [T-1090](robustness.md) | P1 | S | none | defect | done | The gate's `macos` and `windows` read Linux into three tests: a pty's name, a system unit's paths, a way to run at login |
 | [T-1091](serve.md) | P1 | M | M5 | defect | done | `podssh serve --gateway`: `ssh -R` is refused after a grant, while `-L` and SFTP pass |
 | [T-1092](robustness.md) | P2 | S | M10 | defect | done | The weekly `upstream` workflow is red: a Zig mirror left the community list, and check-jsonschema 0.40.0 |
-| [T-1093](mesh.md) | P1 | M | M10 | defect | open | hostc's protocol 6: the hosted server refuses version 5, so podssh's hostc road fails |
+| [T-1093](mesh.md) | P1 | M | M10 | defect | done | hostc's protocol 6: the hosted server refuses version 5, so podssh's hostc road fails |
 | [T-1094](repo.md) | P2 | S | M10 | chore | done | The operator's test machines: podcrates' `test-machine.sh`, pinned and mapped |
 | [T-1095](mesh.md) | P3 | M | M10 | feature | open | `podssh node --routes auto`: a node finds the networks that it reaches |
 | [T-1096](machine.md) | P3 | M | M10 | measurement | open | DNS and UDP in a stream while a bulk copy runs on the same road: measured, and a lane of their own if slow |

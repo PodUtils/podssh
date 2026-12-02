@@ -1,10 +1,11 @@
 //! The two calls of hostc's API (`packages/client/src/api.ts` and
-//! `connection.ts` of `akazwz/hostc` at `c19ff67`), each over a connection of
+//! `connection.ts` of `akazwz/hostc` at `7ea9401`), each over a connection of
 //! its own through `HTTPS_PROXY`: `POST /api/tunnels` with the header of the
-//! version, whose `201` names the tunnel ([`create`]); then the upgrade of
-//! `connectUrl` with the tunnel's bearer token ([`connect`]). The answer is
-//! checked before it is used: the id is one of the server's (12 of its
-//! alphabet), the URL is `https://` and a name under it, and `connectUrl`
+//! version that [`Service::version`] holds, whose `201` names the tunnel
+//! ([`create`]); then the upgrade of `connectUrl` with the tunnel's bearer
+//! token and the same version ([`connect`]). The answer is checked before it
+//! is used: the id is one of the server's (16 of its alphabet, or 12 of a
+//! server before `725ceea`), the URL is `https://` and a name under it, and `connectUrl`
 //! is on the API's own host, so the token goes nowhere else. The token is
 //! the service's own, never podssh's: it travels in its header alone and no
 //! line or error quotes it.
@@ -18,7 +19,7 @@ use podssh_ws::client::{self, ConnectError};
 use podssh_ws::{handshake, ProxyChoice, Trust};
 use serde_json::Value;
 
-use super::{Service, PROTOCOL_HEADER, PROTOCOL_VERSION};
+use super::{Service, PROTOCOL_HEADER};
 use crate::opentunnel::dial::BoxIo;
 
 /// The path of the API's tunnels.
@@ -28,9 +29,12 @@ pub const MAX_BODY: usize = 16 * 1024;
 /// The bound of each call, its connection and its answer: 15 s, as hostc's
 /// client bounds its own, and the connection's 20 s before it.
 pub const CALL_LIMIT: Duration = Duration::from_secs(35);
-/// The alphabet and the length of a tunnel's id (`constants.ts`).
+/// The alphabet and the length of a tunnel's id (`constants.ts`): 16 since
+/// hostc's `725ceea`, whose last 4 are the server's own tag of the first 12;
+/// 12 on a server before it, which a user may still name.
 pub const ID_ALPHABET: &str = "abcdefghijkmnpqrstuvwxyz23456789";
-pub const ID_LENGTH: usize = 12;
+pub const ID_LENGTH: usize = 16;
+pub const ID_LENGTH_BEFORE: usize = 12;
 
 /// A dial in progress.
 pub type Dialing = Pin<Box<dyn Future<Output = Result<BoxIo, String>> + Send>>;
@@ -69,6 +73,9 @@ pub struct Tunnel {
     pub web_port: u16,
     /// Where its socket goes: over TLS or not, the host, the port, the path.
     pub connect: (bool, String, u16, String),
+    /// The version of the protocol that the tunnel was asked with, which its
+    /// socket sends again.
+    pub version: u32,
     /// The service's bearer token of the socket. Never in a line.
     token: String,
 }
@@ -138,7 +145,7 @@ fn message(body: &[u8]) -> String {
 pub async fn create(service: &Service, dial: &Dial) -> Result<Tunnel, Failed> {
     let asking = async {
         let mut io = dial(&service.host, service.port, service.tls).await.map_err(Failed::ForNow)?;
-        let version = PROTOCOL_VERSION.to_string();
+        let version = service.version.to_string();
         let headers = [(PROTOCOL_HEADER, version.as_str()), ("Accept", "application/json")];
         // No body: the server takes none as no prefix (`index.ts`).
         let authority = service.authority();
@@ -184,12 +191,14 @@ pub fn parse(service: &Service, body: &[u8]) -> Result<Tunnel, String> {
     }
     let token = text("token").filter(|t| is_token(t)).ok_or("its answer names no token that a header can carry")?;
     let connect = (tls, connect_host, port, path);
-    Ok(Tunnel { id: id.to_string(), host, web_port, connect, token: token.to_string() })
+    let version = service.version;
+    Ok(Tunnel { id: id.to_string(), host, web_port, connect, version, token: token.to_string() })
 }
 
-/// Whether `id` is one of the server's ids.
+/// Whether `id` is one of the server's ids, of either length. The tag of
+/// the last 4 is the server's to check, with its secret.
 pub fn is_id(id: &str) -> bool {
-    id.len() == ID_LENGTH && id.chars().all(|c| ID_ALPHABET.contains(c))
+    [ID_LENGTH, ID_LENGTH_BEFORE].contains(&id.len()) && id.chars().all(|c| ID_ALPHABET.contains(c))
 }
 
 /// Whether `token` fits a header as one word: base64url of an HMAC.
@@ -224,7 +233,7 @@ pub fn connect_request(tunnel: &Tunnel, key: &str) -> Vec<u8> {
     };
     let mut text =
         format!("GET {path} HTTP/1.1\r\nHost: {authority}\r\nUser-Agent: {}\r\n", podssh_ws::dial::user_agent());
-    text.push_str(&format!("Authorization: Bearer {}\r\n{PROTOCOL_HEADER}: {PROTOCOL_VERSION}\r\n", tunnel.token));
+    text.push_str(&format!("Authorization: Bearer {}\r\n{PROTOCOL_HEADER}: {}\r\n", tunnel.token, tunnel.version));
     text.push_str("Connection: Upgrade\r\nUpgrade: websocket\r\n");
     text.push_str(&format!("Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"));
     text.into_bytes()
@@ -252,7 +261,8 @@ mod tests {
     use super::*;
 
     fn service() -> Service {
-        Service { host: "hostc.example.test".into(), port: 443, tls: true, zone: Some("hostc.app.test".into()) }
+        let zone = Some("hostc.app.test".into());
+        Service { host: "hostc.example.test".into(), port: 443, tls: true, zone, version: 6 }
     }
 
     /// An answer as hostc's `createTunnel` writes one (`index.ts`).
@@ -274,6 +284,13 @@ mod tests {
         for (from, to) in [("abcdefghijkm\",\"url", "ABC\",\"url"), ("https://abcdefghijkm.", "https://other.")] {
             let bad = String::from_utf8_lossy(ANSWER).replace(from, to);
             assert!(parse(&service(), bad.as_bytes()).is_err(), "{bad}");
+        }
+        // An id of version 6's 16 characters, and none of another length.
+        let long = String::from_utf8_lossy(ANSWER).replace("abcdefghijkm", "abcdefghijkmnpq2");
+        assert_eq!(parse(&service(), long.as_bytes()).unwrap().host, "abcdefghijkmnpq2.hostc.app.test");
+        for length in ["abcdefghijkmn", "abcdefghijkmnpq23"] {
+            let other = String::from_utf8_lossy(ANSWER).replace("abcdefghijkm", length);
+            assert!(parse(&service(), other.as_bytes()).is_err(), "{length}");
         }
         let prefixed = String::from_utf8_lossy(ANSWER).replace("https://abcdefghijkm.", "https://codex-abcdefghijkm.");
         assert_eq!(parse(&service(), prefixed.as_bytes()).unwrap().host, "codex-abcdefghijkm.hostc.app.test");
@@ -301,17 +318,21 @@ mod tests {
         let tunnel = parse(&service(), ANSWER).unwrap();
         let asked = String::from_utf8(connect_request(&tunnel, "dGhlIHNhbXBsZSBub25jZQ==")).unwrap();
         assert!(asked.starts_with("GET /api/tunnels/abcdefghijkm/connect HTTP/1.1\r\nHost: hostc.example.test\r\n"));
-        assert!(asked.contains("\r\nhostc-protocol: 5\r\n") && asked.contains("\r\nAuthorization: Bearer Zm9v"));
+        assert!(asked.contains("\r\nhostc-protocol: 6\r\n") && asked.contains("\r\nAuthorization: Bearer Zm9v"));
+        // The socket sends the version that the tunnel was asked with.
+        let older = parse(&Service { version: 5, ..service() }, ANSWER).unwrap();
+        let asked = String::from_utf8(connect_request(&older, "dGhlIHNhbXBsZSBub25jZQ==")).unwrap();
+        assert!(asked.contains("\r\nhostc-protocol: 5\r\n"), "{asked}");
         assert!(!asked.to_ascii_lowercase().contains("sec-websocket-extensions"), "{asked}");
     }
 
     #[test]
     fn each_answer_of_no_is_sorted_as_hostc_s_client_sorts_it() {
         let words = br#"{"error":"This hostc version is not supported by the server."}"#;
-        assert!(matches!(failed(&service(), 426, words), Failed::Version(why) if why.contains("version 5")));
+        assert!(matches!(failed(&service(), 426, words), Failed::Version(why) if why.contains("version 6")));
         assert!(matches!(failed(&service(), 404, b"{}"), Failed::Gone(_)));
         assert!(matches!(failed(&service(), 401, b""), Failed::Gone(_)));
-        assert!(matches!(failed(&service(), 429, b""), Failed::Refused(why) if why.contains("20 tunnels a minute")));
+        assert!(matches!(failed(&service(), 429, b""), Failed::Refused(why) if why.contains("10 tunnels a minute")));
         assert!(matches!(failed(&service(), 503, b"busy"), Failed::ForNow(_)));
     }
 }

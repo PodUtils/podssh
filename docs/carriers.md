@@ -1170,7 +1170,8 @@ are read; none was run for this reading, and the feature entries below carry the
     URL] reaches your server". The names are `ID.hostc.app` and the API's is `hostc.dev`,
     both behind Cloudflare, with no category (Verified [HC3]).
   - The protocol (Verified in `docs/protocol.md` and the code [HC2]): `POST /api/tunnels` with
-    the header `hostc-protocol: 5` gives `{ id, url, connectUrl, token }`; the client opens one
+    the header `hostc-protocol: 6` (5 until hostc's `7ea9401` of 2026-11-27) gives `{ id, url,
+    connectUrl, token }`, with an id of 16 characters (12 before `725ceea`); the client opens one
     WebSocket to `connectUrl` with `Authorization: Bearer TOKEN` (an HMAC of the id). Each
     visitor's request or WebSocket is a stream of binary frames (`u8` type, `u32` stream id)
     of `OPEN`, `HEAD`, `DATA` (64 KiB at most), `TEXT`, `END`, `RESET` and `WINDOW`; HTTP bodies
@@ -1189,6 +1190,15 @@ are read; none was run for this reading, and the feature entries below carry the
     connect within 2 minutes, and a dropped one keeps its name for 10; a local server has 2
     minutes to begin an answer; a stream with over 4 MiB waiting on the local side closes. No
     monthly quota is stated [HC1]; Cloudflare's own limits for a Worker apply [F9].
+    Since version 6 (`7ea9401`, `apps/server/src/limits.ts`, read on 2026-12-02 for T-1093),
+    the hosted server's free tunnel has limits of its own: 6 hours of life; 64 streams at once
+    and 128 waiting; 50,000 requests, 5 GiB and 250,000 WebSocket frames in all; and for its
+    visitors' WebSockets, 8 at once, 100 connections, 20,000 messages and 100 MiB in all, and
+    1,500 messages in 10 s. 10 tunnels a minute from one address. At a limit, the server closes
+    the node's socket with `4002` and a reason, and deletes the tunnel; hostc's client then
+    neither connects again nor asks a new tunnel, and podssh's node ends the road the same way
+    (T-1093). podssh's sessions pass as the visitors' WebSockets, so a long or a large session
+    reaches these limits: the road stays a last fallback.
   - Risks: "server updates can break older CLIs" [HC1]: the version of the protocol must match
     exactly, with a `426` and no fallback to an older one [HC2], so podssh's own client breaks
     on the next change and needs a release to follow it; one author's project of 2026; no
@@ -1197,6 +1207,10 @@ are read; none was run for this reading, and the feature entries below carry the
   - Verdict: it passes. A last fallback of the reverse road (Q78): the node makes a tunnel and
     serves the relay role behind it, as behind the quick tunnel, over a protocol that podssh
     speaks itself; T-742 is its entry.
+    Version 6 (T-1093, drafted 2026-12-02, UNVERIFIED): the version from the fact
+    `protocol-version` of `pod-services`, ids of 16 characters, the end of the road at `4002`;
+    tested against a stand-in of the server of version 6 in `hostc_road.rs`, and
+    `hostc-interop.yml` pinned at `7ea9401`.
     Built and measured on 2026-11-12 (T-742): against hostc's own server at `c19ff67`, 1 MiB
     each way through the role behind a tunnel, and `podssh ssh node://` through it with the
     pair's road down; live through `hostc.app`, from GitHub Actions, the tunnel in 1.7 s and the
@@ -3011,7 +3025,9 @@ is a file of that repository.
 - [HC1] https://github.com/akazwz/hostc (its README, Apache-2.0), https://hostc.dev/ and
   https://hostc.dev/llms.txt, https://www.npmjs.com/package/hostc, and GitHub's record of the
   repository (created 2026-04-16, last push 2026-11-06)
-- [HC2] `akazwz/hostc:docs/protocol.md` (version 5), `packages/protocol/src/constants.ts`,
+- [HC2] `akazwz/hostc:docs/protocol.md` (version 5 at `c19ff67`; version 6 at `7ea9401`, with
+  `packages/client/src/tunnel.ts`, `apps/server/src/limits.ts` and `tunnel.ts`),
+  `packages/protocol/src/constants.ts`,
   `packages/client/src/connection.ts` and `api.ts`, `apps/server/src/index.ts`,
   `apps/server/cloudflare.config.ts`, `apps/cli/tsdown.config.ts` and
   `docs/self-hosting.md`

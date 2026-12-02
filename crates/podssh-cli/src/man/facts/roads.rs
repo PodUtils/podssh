@@ -222,16 +222,16 @@ pub(super) const VARIABLES: &[(&[&str], &str)] = &[
     ),
     (
         &["PODSSH_HOSTC"],
-        "The hostc road, a last fallback, after the Sandhole road and before \
-          the localtunnel road: hostc's public server with no account, of podssh node --hostc; the node asks it for \
-          a tunnel over HTTPS and keeps one WebSocket to it, both on 443 by name through HTTPS_PROXY; the name is \
-          random; so a client takes it as a tunnel's name of the localhost.run road (podssh ssh node://NAME \
-          --tunnel-url https://HOST, or the node's record); this variable is its switch. A server that \
-          answers 426 speaks a newer version of hostc's protocol than this podssh: the road ends, and the next \
-          road goes on. no: no such road, and --hostc is refused (64); an https:// URL, or http:// on this \
-          host's loopback: that server of hostc's protocol; unset, empty or yes: hostc's where podssh's list of \
-          services names it, else no server, and --hostc is a configuration error (78). Another word is a \
-          configuration error (78), which does not echo the value.",
+        "The hostc road, a last fallback, after the Sandhole road and before the localtunnel road: hostc's public server with \
+          no account, of podssh node --hostc; the node asks it for a tunnel over HTTPS and keeps one WebSocket to it, both on \
+          443 by name through HTTPS_PROXY; the name is random; so a client takes it as a tunnel's name of the localhost.run \
+          road (podssh ssh node://NAME --tunnel-url https://HOST, or the node's record); this variable is its switch. The node \
+          sends the version of hostc's protocol that podssh's list of services names; a server that answers 426 speaks \
+          another: the road ends, and the next road goes on. The server's close 4002, at a limit of the tunnel's use or life, \
+          ends the road too: the node says why, ends with 69 and connects no more in that run. no: no such road, and --hostc \
+          is refused (64); an https:// URL, or http:// on this host's loopback: that server of hostc's protocol; unset, empty \
+          or yes: hostc's where podssh's list of services names it, else no server, and --hostc is a configuration error (78). \
+          Another word is a configuration error (78), which does not echo the value.",
     ),
     (
         &["PODSSH_LOCALTUNNEL"],

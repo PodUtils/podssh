@@ -3,8 +3,12 @@
 //! minutes after a drop, so the node asks for a new one only when the
 //! server says that the tunnel is gone (`401`, `404`) or that time passed;
 //! each new tunnel waits [`CREATE_GAP`] after the last, so the node never
-//! asks for more than the server's 20 a minute. A `426` ends the road: the
-//! server speaks another version, which only a newer podssh speaks.
+//! asks for more than the server's 10 a minute. A `426` ends the road: the
+//! server speaks another version, which only a newer podssh speaks. So does
+//! a close with `4002` (version 6): the server ended the tunnel at a limit of
+//! its use or of its life and deleted it, and hostc's client neither
+//! connects again nor asks a new tunnel after it; nor does the node, in this
+//! run.
 
 use std::time::Duration;
 
@@ -68,6 +72,7 @@ pub async fn run(
                 let name = tunnel.host.clone();
                 match link::serve(io, pending, name, visitors.clone(), keep.beat, stopped.clone()).await {
                     Ended::Stopped => return Ok(()),
+                    Ended::Limit(why) => return Err(limit_line(service, &tunnel, &why)),
                     Ended::Dropped(why) | Ended::Protocol(why) => {
                         say(format!("the tunnel's socket at {service} ended: {why}; the node opens another"));
                         dropped = Some(Instant::now());
@@ -112,6 +117,16 @@ pub async fn run(
     }
 }
 
+/// The line of a tunnel that the server ended at its limit: the road ends,
+/// and nothing connects again in this run.
+pub fn limit_line(service: &Service, tunnel: &Tunnel, why: &str) -> String {
+    format!(
+        "the tunnel {} at {service}: {why}; the node opens no other socket and asks no new tunnel in this run, \
+         as hostc's own client does; a new run asks a new tunnel",
+        tunnel.host
+    )
+}
+
 /// Wait `wait`; false when the node stopped first.
 async fn sleep_or_stop(wait: Duration, mut stopped: watch::Receiver<bool>) -> bool {
     tokio::select! {
@@ -128,7 +143,7 @@ mod tests {
     fn the_waits_double_to_their_bound_and_tunnels_stay_within_the_server_s_limit() {
         let waits: Vec<u64> = (0..8).map(|n| wait_of(n).as_secs()).collect();
         assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30, 30]);
-        assert_eq!(CREATE_GAP, Duration::from_secs(3));
+        assert_eq!(CREATE_GAP, Duration::from_secs(6));
         assert!(60_000 / CREATE_GAP.as_millis() <= u128::from(CREATE_LIMIT));
     }
 }

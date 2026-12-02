@@ -1,6 +1,6 @@
 //! A stream of a visitor's WebSocket (`WebSocketStream` of hostc's client,
-//! `streams.ts` at `c19ff67`), bridged to the pipe: the upgrade's request,
-//! with a key of this side's own as the protocol makes each side's
+//! `streams.ts` at `c19ff67`, unchanged at `7ea9401`), bridged to the pipe:
+//! the upgrade's request, with a key of this side's own as the protocol makes each side's
 //! handshake headers on its own; the pipe's 101 as `HEAD` with the chosen
 //! subprotocol, or its refusal as `HEAD` and the end; then each message both
 //! ways. Toward the pipe the bridge is the WebSocket's client, so its frames

@@ -1,12 +1,15 @@
 //! The hostc road (T-742): a last fallback of the operator's ruling Q78
 //! through hostc's public server, which gives a node a public HTTPS name
-//! with no account. What the road speaks is version 5 of hostc's protocol,
-//! read on 2026-11-12 in `akazwz/hostc` at `c19ff67` (Apache-2.0):
+//! with no account. What the road speaks is version 6 of hostc's protocol,
+//! read first on 2026-11-12 in `akazwz/hostc` at `c19ff67` (version 5) and
+//! again on 2026-12-02 at `7ea9401` (version 6, T-1093), Apache-2.0:
 //! `docs/protocol.md`, `packages/protocol/src/` (its constants, frames and
 //! messages), `packages/client/src/` (`api.ts`, `connection.ts`,
-//! `streams.ts`) and `apps/server/src/index.ts`:
+//! `streams.ts`, `tunnel.ts`) and `apps/server/src/` (`index.ts`,
+//! `tunnel.ts`, `limits.ts`):
 //!
-//! - the node asks `POST /api/tunnels` with the header `hostc-protocol: 5`
+//! - the node asks `POST /api/tunnels` with the header `hostc-protocol: N`,
+//!   N the fact `protocol-version` of `pod-services` ([`protocol_version`]),
 //!   and gets `201 {id, url, connectUrl, token}` ([`api`]); a version that
 //!   the server does not speak is `426`, with no fallback;
 //! - the node keeps one WebSocket to `connectUrl` with `Authorization:
@@ -16,7 +19,12 @@
 //!   (`u8` type, `u32` stream id) on it ([`wire`]): HTTP bodies keep windows
 //!   of 256 KiB, a WebSocket's messages pass whole below 1 MiB;
 //! - a dropped socket keeps the tunnel's name for 10 minutes, but no stream
-//!   survives it: the resumable layer carries a session over ([`keep`]).
+//!   survives it: the resumable layer carries a session over ([`keep`]);
+//! - version 6: the server ends a tunnel at a limit of its use or of its
+//!   life (on the hosted server 6 hours, 100 MiB or 100 connections of its
+//!   visitors' WebSockets, among others) with the close code `4002` and
+//!   deletes it; the node then stops the road and connects no more, as
+//!   hostc's client does. A tunnel's id has 16 characters (12 before).
 //!
 //! Each stream is written again as plain HTTP/1.1 on a pipe in this process
 //! ([`bridge`]), so the node serves it as it serves a visitor of a tunnel of
@@ -46,8 +54,12 @@ pub const ENV: &str = "PODSSH_HOSTC";
 /// its own until that list names one (`AGENTS.md`: no host of another party
 /// in podssh's code).
 pub const SERVICE_ID: &str = "hostc";
-/// The version of the protocol, which must match the server's exactly.
-pub const PROTOCOL_VERSION: u32 = 5;
+/// The version of the protocol where `pod-services` names none: hostc's 6
+/// (`packages/protocol/src/constants.ts` at `7ea9401`). The server's must
+/// match it exactly.
+pub const PROTOCOL_VERSION: u32 = 6;
+/// The fact of `pod-services` that names the hosted server's version.
+pub const VERSION_FACT: &str = "protocol-version";
 /// The header of the version, on each call of the API and the socket.
 pub const PROTOCOL_HEADER: &str = "hostc-protocol";
 /// The heartbeat, as text; the runtime answers [`PONG`]. Every other
@@ -72,8 +84,9 @@ pub const MAX_STREAMS: usize = 256;
 pub const MAX_QUEUED: usize = 4 * 1024 * 1024;
 /// How long a dropped tunnel keeps its name.
 pub const RECONNECT_GRACE: Duration = Duration::from_secs(10 * 60);
-/// The tunnels that one address may ask for in a minute (`CREATE_LIMIT`).
-pub const CREATE_LIMIT: u32 = 20;
+/// The tunnels that one address may ask for in a minute (`CREATE_RATE_LIMIT`
+/// of `limits.ts`; 20 before `7ea9401`).
+pub const CREATE_LIMIT: u32 = 10;
 /// The port of the API and of each tunnel's name, where a URL names none.
 pub const PORT: u16 = 443;
 
@@ -86,16 +99,21 @@ pub struct Service {
     pub port: u16,
     pub tls: bool,
     pub zone: Option<String>,
+    /// The version of the protocol that this server speaks, sent in
+    /// [`PROTOCOL_HEADER`] on each call of the API and the socket.
+    pub version: u32,
 }
 
 impl Service {
-    /// The hosted server, as `pod-services` names it (the endpoint `api` and
-    /// the fact `tunnel-zone`); none while that list does not hold it.
+    /// The hosted server, as `pod-services` names it (the endpoint `api`, and
+    /// the facts `tunnel-zone` and `protocol-version`); none while that list
+    /// does not hold it.
     pub fn hosted() -> Option<Service> {
         let service = pod_services::get(SERVICE_ID)?;
         let api = service.endpoint("api")?;
         let zone = service.text("tunnel-zone").map(str::to_ascii_lowercase);
-        Some(Service { host: api.host().to_ascii_lowercase(), port: api.port(), tls: true, zone })
+        let version = version_of(service.int(VERSION_FACT));
+        Some(Service { host: api.host().to_ascii_lowercase(), port: api.port(), tls: true, zone, version })
     }
 
     /// `https://HOST[:PORT][/]`, or `http://` with a host of the loopback.
@@ -113,7 +131,10 @@ impl Service {
         if !tls && !loopback(&host) {
             return Err("a hostc server over http:// must be on this host's loopback: use https://".into());
         }
-        Ok(Service { port: port.unwrap_or(if tls { PORT } else { 80 }), host, tls, zone: None })
+        // A server that the user names speaks the hosted server's version:
+        // hostc's client speaks one version alone, and so does its server.
+        let version = protocol_version();
+        Ok(Service { port: port.unwrap_or(if tls { PORT } else { 80 }), host, tls, zone: None, version })
     }
 
     /// The value of a request's `Host`: the host alone on its scheme's port.
@@ -129,6 +150,19 @@ impl std::fmt::Display for Service {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}://{}", if self.tls { "https" } else { "http" }, self.authority())
     }
+}
+
+/// The version that the node sends: the fact `protocol-version` of
+/// `pod-services`, which follows the hosted server in each take of that list,
+/// else [`PROTOCOL_VERSION`].
+pub fn protocol_version() -> u32 {
+    version_of(pod_services::get(SERVICE_ID).and_then(|service| service.int(VERSION_FACT)))
+}
+
+/// `fact` where it is a version that the header can carry (1 or more, in a
+/// `u32`), else [`PROTOCOL_VERSION`]: a fact out of range is no version.
+pub fn version_of(fact: Option<i64>) -> u32 {
+    fact.and_then(|value| u32::try_from(value).ok()).filter(|value| *value > 0).unwrap_or(PROTOCOL_VERSION)
 }
 
 /// Whether `host` is this host's loopback.
@@ -216,13 +250,14 @@ pub fn client_line(host: &str) -> String {
     )
 }
 
-/// The words of a `426`: the server speaks another version, which only a
-/// newer podssh speaks. No failure of the session: it goes to the next road.
+/// The words of a `426`: the server speaks another version than the one
+/// sent, which only a newer podssh speaks. No failure of the session: it goes
+/// to the next road.
 pub fn refused_version(service: &Service, said: &str) -> String {
     format!(
-        "{service} answered 426: it no longer speaks version {PROTOCOL_VERSION} of hostc's protocol, which this \
-         podssh {} speaks ({}); a newer release of podssh speaks the server's (podssh update), and the session \
-         goes on to its next road",
+        "{service} answered 426: it does not speak version {} of hostc's protocol, which this podssh {} sent ({}); \
+         a newer release of podssh speaks the server's (podssh update), and the session goes on to its next road",
+        service.version,
         env!("CARGO_PKG_VERSION"),
         podssh_ws::text::one_line(said).chars().take(160).collect::<String>()
     )
@@ -233,7 +268,8 @@ mod tests {
     use super::*;
 
     fn stand_in() -> Service {
-        Service { host: "hostc.stand-in.test".into(), port: 443, tls: true, zone: Some("tunnels.test".into()) }
+        let zone = Some("tunnels.test".into());
+        Service { host: "hostc.stand-in.test".into(), port: 443, tls: true, zone, version: 5 }
     }
 
     #[test]
@@ -276,6 +312,27 @@ mod tests {
         assert!(client_line("abc.tunnels.test").contains("PODSSH_HOSTC=no"));
         let refused = refused_version(&stand_in(), "{\"error\":\"This hostc version is not supported\"}");
         assert!(refused.contains("426") && refused.contains("version 5") && refused.contains("next road"), "{refused}");
+        let sent_6 = refused_version(&Service { version: 6, ..stand_in() }, "no");
+        assert!(sent_6.contains("version 6") && !sent_6.contains("version 5"), "the version sent: {sent_6}");
         assert!(unnamed_words().contains("PODSSH_HOSTC=https://HOST"));
+    }
+
+    /// The version comes from `pod-services`; the literal stands in only
+    /// where the list holds no fact, or one that no header can carry.
+    #[test]
+    fn the_version_is_the_list_s_fact_and_the_literal_only_in_its_absence() {
+        for (fact, sent) in [(Some(6), 6), (Some(7), 7), (None, PROTOCOL_VERSION), (Some(0), PROTOCOL_VERSION)] {
+            assert_eq!(version_of(fact), sent, "{fact:?}");
+        }
+        for out_of_range in [-1, i64::from(u32::MAX) + 1, i64::MIN] {
+            assert_eq!(version_of(Some(out_of_range)), PROTOCOL_VERSION, "{out_of_range}");
+        }
+        // The list of this build names the hosted server's version, 6 since
+        // `7ea9401`; the node sends it, to the hosted server or to one named.
+        let listed = pod_services::get(SERVICE_ID).and_then(|service| service.int(VERSION_FACT));
+        assert_eq!(listed, Some(6), "pod-services' fact {VERSION_FACT} of {SERVICE_ID}");
+        assert_eq!(protocol_version(), 6);
+        assert_eq!(Service::parse("http://127.0.0.1:8787").unwrap().version, 6);
+        assert_eq!(Service::hosted().map(|hosted| hosted.version), Some(6));
     }
 }

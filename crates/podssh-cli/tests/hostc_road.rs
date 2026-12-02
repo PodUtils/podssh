@@ -1,6 +1,7 @@
 //! The hostc road (T-742) against software that podssh did not write:
 //! hostc's own server (`akazwz/hostc`, `apps/server`, Apache-2.0, pinned at
-//! `c19ff67` by `.github/workflows/hostc-interop.yml`) under its local
+//! `7ea9401`, version 6 of its protocol, by
+//! `.github/workflows/hostc-interop.yml`) under its local
 //! runtime, in a container, with a plain squid as the proxy of the node and
 //! of the client. Each test of the server needs its variables, which the
 //! workflow sets, and says "did not run" without them:
@@ -10,7 +11,7 @@
 //!   podssh-relay asks a tunnel and keeps its socket; a request of the role's
 //!   `/health` at the tunnel's name gets the role's answer, and a WebSocket
 //!   at `/` is a link whose 1 MiB comes back with an equal digest, each way;
-//!   the server answers 426 to a version other than 5;
+//!   the server answers 426 to a version other than 6, version 5 among them;
 //! - with `PODSSH_HOSTC_TEST_TARGET` (an OpenSSH sshd), `..._IDENTITY` (its
 //!   user's key), `..._USER`, `..._CA` (the TLS front's CA of the tunnels'
 //!   names on 443) and `..._PROXY` (squid): `podssh node lab TARGET --hostc`
@@ -20,20 +21,26 @@
 //!   (`PODSSH_HOSTC`, else pod-services), short (Q94), one throwaway tunnel
 //!   freed at the end with 4000.
 //!
-//! The refusals of the binary need nothing and run each time. Planted
+//! The refusals of the binary need nothing and run each time, and so do the
+//! tests against a stand-in of the server of version 6 (`hostc_stand_in`,
+//! T-1093): the version of `pod-services` gives a tunnel, version 5 gets the
+//! 426 line, a close with `4002` ends the road with its line and no second
+//! connection, and another close is a drop that connects again. Planted
 //! (T-742's Prove, in the unit tests of `podssh_relay::hostc::bridge_http`):
 //! a window granted for bytes that the role did not take, and an answer's
 //! body sent past the server's grants.
 
 mod cleanup;
+mod hostc_stand_in;
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use podssh_relay::hostc::api::{self, Tunnel};
+use podssh_relay::hostc::api::{self, Failed, Tunnel};
 use podssh_relay::hostc::keep::{self, Keep};
 use podssh_relay::hostc::link::Beat;
 use podssh_relay::hostc::Service;
@@ -147,13 +154,91 @@ async fn at_hostc_s_own_server_the_role_answers_and_a_link_carries_a_mebibyte_ea
     let ((), read) = tokio::join!(writing, reading);
     read.expect("the mebibyte back in time").unwrap();
     assert_eq!(Sha256::digest(&back), Sha256::digest(&sent), "equal digests each way");
-    // The version: anything but 5 is 426, with no fallback.
+    // The version: anything but 6 is 426, with no fallback; 5 among them.
     let mut tcp = visitor(&service).await;
-    let headers = [("hostc-protocol", "4")];
+    let headers = [("hostc-protocol", "5")];
     let authority = service.authority();
     let refused = podssh_ws::http::exchange(&mut tcp, "POST", &authority, api::TUNNELS, &headers, b"", 4096);
     assert_eq!(refused.await.unwrap().status, 426, "the server speaks one version alone");
     let _ = stop.send(true);
+}
+
+/// A keeper of the stand-in's tunnel, directly, whose lines go to `lines`.
+fn kept(service: Service, lines: Arc<Mutex<Vec<String>>>) -> Keep {
+    let say = Arc::new(move |line: String| {
+        eprintln!("node: {line}");
+        lines.lock().unwrap().push(line);
+    });
+    Keep { service, dial: api::tls(Trust::Default, ProxyChoice::Direct), say, beat: Beat::default() }
+}
+
+#[tokio::test]
+async fn a_server_of_version_6_alone_gives_a_tunnel_to_6_and_the_426_line_to_5() {
+    let server = hostc_stand_in::start(6, None).await;
+    assert_eq!(server.service.version, 6, "the version of pod-services' fact protocol-version");
+    let tunnel = keep::first(&kept(server.service.clone(), Arc::default())).await.expect("a tunnel of version 6");
+    assert_eq!(tunnel.id, hostc_stand_in::ID, "an id of 16 characters");
+    assert_eq!(tunnel.url(), format!("https://{}.hostc.test", hostc_stand_in::ID));
+    let older = Service { version: 5, ..server.service.clone() };
+    let refused = keep::first(&kept(older, Arc::default())).await;
+    let why = match refused {
+        Err(Failed::Version(why)) => why,
+        other => panic!("not the 426: {other:?}"),
+    };
+    for word in ["answered 426", "version 5", "not supported by the server", "next road"] {
+        assert!(why.contains(word), "{word}: {why}");
+    }
+    assert_eq!((server.creates(), server.refused()), (1, 1));
+}
+
+#[tokio::test]
+async fn a_close_with_4002_ends_the_road_with_its_line_and_no_second_connection() {
+    let server = hostc_stand_in::start(6, Some((4002, "Tunnel 6-hour duration limit reached."))).await;
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let kept = kept(server.service.clone(), lines.clone());
+    let first = keep::first(&kept).await.expect("a tunnel");
+    let (queue, _visitors) = mpsc::channel::<Visitor>(8);
+    let (_stop, stopped) = watch::channel(false);
+    let made = Arc::new(AtomicUsize::new(0));
+    let counted = made.clone();
+    let made_one = move |_: &Tunnel| {
+        counted.fetch_add(1, Ordering::SeqCst);
+    };
+    let road = keep::run(kept, first, queue, made_one, stopped);
+    let why = tokio::time::timeout(LIMIT, road).await.expect("the road ends by itself").expect_err("4002 ends it");
+    let words = ["4002", "its reason: Tunnel 6-hour duration limit reached.", "no other socket", "no new tunnel"];
+    for word in words.into_iter().chain([hostc_stand_in::ID]) {
+        assert!(why.contains(word), "{word}: {why}");
+    }
+    // Past the first wait after a drop and the gap before a new tunnel:
+    // nothing was asked again.
+    tokio::time::sleep(keep::wait_of(0) + Duration::from_millis(1500)).await;
+    assert_eq!((server.connects(), server.creates(), made.load(Ordering::SeqCst)), (1, 1, 0));
+    assert!(lines.lock().unwrap().iter().all(|line| !line.contains("opens another")), "no line of a drop");
+}
+
+/// The control of the last: a close of another code is a drop, and the
+/// node connects again to the same tunnel.
+#[tokio::test]
+async fn a_close_other_than_4002_is_a_drop_and_the_node_connects_again() {
+    let server = hostc_stand_in::start(6, Some((1001, "deploy"))).await;
+    let lines = Arc::new(Mutex::new(Vec::new()));
+    let kept = kept(server.service.clone(), lines.clone());
+    let first = keep::first(&kept).await.expect("a tunnel");
+    let (queue, _visitors) = mpsc::channel::<Visitor>(8);
+    let (stop, stopped) = watch::channel(false);
+    let road = tokio::spawn(keep::run(kept, first, queue, |_: &Tunnel| {}, stopped));
+    let started = Instant::now();
+    while server.connects() < 2 {
+        assert!(started.elapsed() < LIMIT, "no second socket after a close with 1001");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let _ = stop.send(true);
+    let ended = tokio::time::timeout(LIMIT, road).await.expect("the stop in time").expect("the road's task");
+    assert_eq!(ended, Ok(()));
+    assert_eq!(server.creates(), 1, "the same tunnel");
+    let said = lines.lock().unwrap().join("\n");
+    assert!(said.contains("closed the socket with 1001") && said.contains("opens another"), "{said}");
 }
 
 #[tokio::test]
