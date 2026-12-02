@@ -162,6 +162,68 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # The slim binary of a bootstrap host (T-1086): the same static musl build
+  # with `--no-default-features --features slim-serve` in place of
+  # RELEASE_FEATURES, so no iroh, no WARP and no ZeroTier (no C++ and no
+  # g++), as the separate file podssh-slim-TARGET; the main binary does not
+  # change. Its own target directory keeps the two builds apart. Its size,
+  # and the full binary's, go into the release's notes (job publish).
+  linux-slim:
+    if: inputs.publish == '' || startsWith(github.ref, 'refs/tags/')
+    name: linux slim ${{ matrix.target }}
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: the build image
+        run: |
+          set -eu
+          ref=$(tr -d '\r' < images/build/Dockerfile | sed -n 's/^FROM[[:space:]]\{1,\}\([^[:space:]]\{1,\}\).*/\1/p')
+          case "$ref" in
+            *@sha256:*) echo "BUILD_IMAGE=$ref" >> "$GITHUB_ENV" ;;
+            *) echo "images/build/Dockerfile names no image pinned to a digest" >&2; exit 1 ;;
+          esac
+      - name: build (static musl, slim-serve, in the gate's image)
+        run: |
+          image=$(sh scripts/pull-image.sh "$BUILD_IMAGE")
+          docker run --rm -v "$PWD:/work" -w /work \
+            -e CARGO_BUILD_JOBS=4 -e RUSTFLAGS=-Ctarget-feature=+crt-static -e PODSSH_BUILD_COMMIT \
+            "$image" sh -c "cargo build --locked --release --target ${{ matrix.target }} --target-dir target/slim \
+              -p podssh-cli --no-default-features --features slim-serve"
+      - name: the binary is static
+        run: |
+          set -eu
+          B=target/slim/${{ matrix.target }}/release/podssh
+          sh scripts/check-static.sh "$B"
+          file "$B"
+          got=$("$B" --version)
+          want=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          test "$got" = "podssh $want ($PODSSH_BUILD_COMMIT)" ||
+            { echo "the binary prints \"$got\", not \"podssh $want ($PODSSH_BUILD_COMMIT)\""; exit 1; }
+      # The short check of the release, with --slim: the iroh and WARP roads
+      # must be refused with 70, and the refusal must name the full binary.
+      - name: the binary runs
+        run: sh scripts/release-short.sh target/slim/${{ matrix.target }}/release/podssh --net --slim
+      - name: package
+        run: |
+          set -eu
+          mkdir -p dist
+          cp target/slim/${{ matrix.target }}/release/podssh dist/podssh-slim-${{ matrix.target }}
+          echo "podssh-slim-${{ matrix.target }}: $(wc -c < dist/podssh-slim-${{ matrix.target }}) bytes"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: podssh-slim-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
   # A Raspberry Pi with 32 bits, cross-compiled as riscv64 is: Alpine's own
   # rust for armv7 lags the workspace's rust-version (1.96 against 1.99), and
   # rustup has no host toolchain for musl armv7; the binary then runs on the
@@ -502,7 +564,7 @@ jobs:
   # commit, and no other tool: it holds the rights to write the release and
   # to sign as this workflow (T-337).
   publish:
-    needs: [linux, linux-armv7, linux-riscv64, macos, windows, notes]
+    needs: [linux, linux-slim, linux-armv7, linux-riscv64, macos, windows, notes]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -535,7 +597,9 @@ jobs:
           set -eu
           version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
           sh scripts/install/get-core.sh
-          bins=$(cd dist && ls podssh-* | grep -v -e '-install\.sh$' -e '\.tar\.gz$')
+          # The installer and its bundle carry the full binaries; the slim
+          # ones (T-1086) are files of the release beside them.
+          bins=$(cd dist && ls podssh-* | grep -v -e '-install\.sh$' -e '\.tar\.gz$' -e '^podssh-slim-')
           # shellcheck disable=SC2086 # one word for each binary
           python3 -I scripts/install/pins.py sums dist $bins
           python3 -I scripts/install/pins.py stamp scripts/install/podssh.sh --version "$version" --assets dist --out dist/podssh-install.sh
@@ -648,6 +712,17 @@ jobs:
           if [ ! -f "$notes" ]; then echo "missing release notes: $notes"; exit 1; fi
           {
             cat "$notes"
+            # The size of each slim binary beside the full one (T-1086).
+            printf '\n## The slim binaries\n\n'
+            printf 'podssh-slim-TARGET is the build with --no-default-features --features slim-serve, for a bootstrap host: no iroh, WARP or ZeroTier road; its podssh update takes the slim binary.\n\n'
+            printf '| File | Bytes | The full binary | Bytes |\n| --- | --- | --- | --- |\n'
+            for slim in dist/podssh-slim-*; do
+              test -f "$slim" || { echo "dist holds no slim binary" >&2; exit 1; }
+              name=${slim#dist/}
+              full=podssh-${name#podssh-slim-}
+              test -f "dist/$full" || { echo "no $full beside $name" >&2; exit 1; }
+              printf '| `%s` | %s | `%s` | %s |\n' "$name" "$(wc -c < "$slim" | tr -d ' ')" "$full" "$(wc -c < "dist/$full" | tr -d ' ')"
+            done
             printf '\nThe licenses of the crates in the binaries, with their texts: THIRD-PARTY-LICENSES.md.\n'
             printf '\n## The commits of this release\n\n'
           } > "$RUNNER_TEMP/body.md"

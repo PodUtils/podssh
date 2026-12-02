@@ -3,14 +3,15 @@
 # (T-218): a release binary prints the version of Cargo.toml, writes the
 # whole manual, makes a key with no passphrase, prints that key's public key
 # again from the private key, and has the iroh road (T-348) and WARP's
-# (T-352). With --net, it
+# (T-352). With --slim, the binary is the slim build (T-1086): it must refuse
+# both roads with exit 70 and name the full binary. With --net, it
 # also reads GitHub's SSH banner through the live relay (podssh proxy
 # github.com 22), a test target of AGENTS.md. No target ships that no run executed. The key is a
 # throwaway, made in a directory of this run and removed with it. Where
 # PODSSH_BUILD_COMMIT names the commit of the build (the release's builds,
 # T-210), the binary must name it in --version; else it may name a commit.
 #
-#   sh scripts/release-short.sh target/release/podssh [--net]
+#   sh scripts/release-short.sh target/release/podssh [--net] [--slim]
 #
 # It runs where the binary runs: a runner of each system, or a container of
 # the target's platform. It needs a POSIX shell, sed, cut, tr, wc, head and
@@ -18,9 +19,19 @@
 set -u
 
 bin=${1:-}
-net=${2:-}
-if [ -z "$bin" ] || [ ! -f "$bin" ] || { [ -n "$net" ] && [ "$net" != --net ]; }; then
-    echo "usage: release-short.sh BINARY [--net] (got '$*')" >&2
+net=
+slim=
+bad=
+[ "$#" -gt 0 ] && shift
+for word in "$@"; do
+    case "$word" in
+        --net) net=--net ;;
+        --slim) slim=--slim ;;
+        *) bad=$word ;;
+    esac
+done
+if [ -z "$bin" ] || [ ! -f "$bin" ] || [ -n "$bad" ]; then
+    echo "usage: release-short.sh BINARY [--net] [--slim] (got '$bin $*')" >&2
     exit 64
 fi
 
@@ -62,27 +73,44 @@ if [ -z "$made" ] || [ "$made" != "$again" ]; then
 fi
 echo "ok   keygen, then keygen -y: ${made%% *}"
 
-# The iroh road is in the binary (T-348): a ticket that is no ticket is read
-# as one and refused as a usage error (64), where a build without the road
-# refuses each iroh: destination with 70. Nothing is dialled.
-"$bin" ssh -o BatchMode=yes iroh:x true < /dev/null > /dev/null 2> "$dir/iroh.err"
-rc=$?
-if [ "$rc" != 64 ] || ! grep -q "not an iroh ticket" "$dir/iroh.err"; then
-    fail "iroh:x exited $rc, not 64, so the binary has no iroh road: $(tr -d '\r' < "$dir/iroh.err" | head -n 2)"
-fi
-echo "ok   the iroh road: iroh:x is read as a ticket, and refused as one"
+# The slim build (T-1086): no iroh and no WARP road. Each is refused with
+# 70 before anything is dialled, and the line names the full binary.
+if [ -n "$slim" ]; then
+    "$bin" ssh -o BatchMode=yes iroh:x true < /dev/null > /dev/null 2> "$dir/iroh.err"
+    rc=$?
+    if [ "$rc" != 70 ] || ! grep -q "slim build" "$dir/iroh.err"; then
+        fail "iroh:x exited $rc, not 70 with the slim build named: $(tr -d '\r' < "$dir/iroh.err" | head -n 2)"
+    fi
+    echo "ok   the slim build: iroh:x is refused with 70, and the full binary is named"
+    "$bin" proxy warp://example.invalid < /dev/null > /dev/null 2> "$dir/warp.err"
+    rc=$?
+    if [ "$rc" != 70 ] || ! grep -q "slim build" "$dir/warp.err"; then
+        fail "warp://example.invalid exited $rc, not 70 with the slim build named: $(tr -d '\r' < "$dir/warp.err" | head -n 2)"
+    fi
+    echo "ok   the slim build: warp:// is refused with 70, and the full binary is named"
+else
+    # The iroh road is in the binary (T-348): a ticket that is no ticket is read
+    # as one and refused as a usage error (64), where a build without the road
+    # refuses each iroh: destination with 70. Nothing is dialled.
+    "$bin" ssh -o BatchMode=yes iroh:x true < /dev/null > /dev/null 2> "$dir/iroh.err"
+    rc=$?
+    if [ "$rc" != 64 ] || ! grep -q "not an iroh ticket" "$dir/iroh.err"; then
+        fail "iroh:x exited $rc, not 64, so the binary has no iroh road: $(tr -d '\r' < "$dir/iroh.err" | head -n 2)"
+    fi
+    echo "ok   the iroh road: iroh:x is read as a ticket, and refused as one"
 
-# WARP's road is in the binary (T-352, Q59): with no device's record and
-# Cloudflare's Terms not accepted, a warp:// destination is refused as a
-# setting (78) before anything is dialled, where a build without the road
-# refuses it with 70. With no cache, no record of the host's is found.
-PODSSH_CACHE_DIR=none PODSSH_WARP_ACCEPT_TERMS= "$bin" proxy warp://example.invalid \
-    < /dev/null > /dev/null 2> "$dir/warp.err"
-rc=$?
-if [ "$rc" != 78 ] || ! grep -q "PODSSH_WARP_ACCEPT_TERMS=yes" "$dir/warp.err"; then
-    fail "warp://example.invalid exited $rc, not 78, so the binary has no WARP road: $(tr -d '\r' < "$dir/warp.err" | head -n 2)"
+    # WARP's road is in the binary (T-352, Q59): with no device's record and
+    # Cloudflare's Terms not accepted, a warp:// destination is refused as a
+    # setting (78) before anything is dialled, where a build without the road
+    # refuses it with 70. With no cache, no record of the host's is found.
+    PODSSH_CACHE_DIR=none PODSSH_WARP_ACCEPT_TERMS= "$bin" proxy warp://example.invalid \
+        < /dev/null > /dev/null 2> "$dir/warp.err"
+    rc=$?
+    if [ "$rc" != 78 ] || ! grep -q "PODSSH_WARP_ACCEPT_TERMS=yes" "$dir/warp.err"; then
+        fail "warp://example.invalid exited $rc, not 78, so the binary has no WARP road: $(tr -d '\r' < "$dir/warp.err" | head -n 2)"
+    fi
+    echo "ok   WARP's road: warp:// asks for the Terms, and dials nothing"
 fi
-echo "ok   WARP's road: warp:// asks for the Terms, and dials nothing"
 
 [ -n "$net" ] || exit 0
 

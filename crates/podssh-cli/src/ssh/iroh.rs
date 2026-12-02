@@ -36,7 +36,8 @@ pub fn is_iroh(destination: &str) -> bool {
 pub fn not_built(what: &str) -> String {
     format!(
         "{what}: the iroh road is not in this build; build podssh with --features iroh \
-         (cargo build -p podssh-cli --features iroh)"
+         (cargo build -p podssh-cli --features iroh){}",
+        crate::slim::full_binary_hint()
     )
 }
 

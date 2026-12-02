@@ -190,6 +190,11 @@ step_lint() {
     run "clippy: no warning with the Dev Tunnels feature" \
         cargo clippy --locked --all-targets -p podssh-cli -p podssh-relay \
             --features podssh-cli/devtunnel,podssh-relay/devtunnel-standin -- -D warnings $LINTS_ALLOWED
+    # The slim build of a bootstrap host (T-1086), as release.yml's job
+    # linux-slim builds it: it must compile, so that it cannot rot.
+    run "clippy: no warning in the slim build (feature slim-serve)" \
+        cargo clippy --locked --all-targets -p podssh-cli --no-default-features --features slim-serve \
+            -- -D warnings $LINTS_ALLOWED
 }
 
 # The feature `blocking` of podssh-relay (the facade for podvm, T-081) brings
@@ -344,6 +349,10 @@ step_tor() {
     # The road of devtunnel:// in the CLI, with its feature (T-755).
     tests "the CLI with the Dev Tunnels road (feature devtunnel): tests" \
         cargo test --locked --no-fail-fast -p podssh-cli --features devtunnel --lib devtunnel
+    # The slim build (T-1086): its files of a release, and the refusal of a
+    # road of the full binary that names that binary.
+    tests "the CLI's slim build (feature slim-serve): tests" \
+        cargo test --locked --no-fail-fast -p podssh-cli --no-default-features --features slim-serve --lib -- slim:: update::tests::
 }
 
 # The GSRN road (T-707): pod-gsr links OpenSSL, which openssl-src builds from

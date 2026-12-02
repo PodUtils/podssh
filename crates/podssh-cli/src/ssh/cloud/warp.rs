@@ -67,7 +67,8 @@ pub fn destination(text: &str) -> Result<Option<(Option<String>, Target)>, Strin
 pub fn not_built(what: &str) -> String {
     format!(
         "{what}: WARP's road is not in this build; build podssh with --features warp \
-         (cargo build -p podssh-cli --features warp)"
+         (cargo build -p podssh-cli --features warp){}",
+        crate::slim::full_binary_hint()
     )
 }
 

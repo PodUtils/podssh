@@ -41,6 +41,8 @@ cargo test -p podssh-ws --features plain-ws --test cloudflare_access # the road 
 cargo build -p podssh-cli --features warp                        # with WARP's road (T-352)
 cargo test -p podssh-warp -p podssh-cli --features podssh-cli/warp --lib   # its tests
 cargo test -p podssh-relay --features warp --test quick_edge_warp # the edge inside it (T-374)
+cargo build -p podssh-cli --no-default-features --features slim-serve   # the slim build (T-1086)
+cargo test -p podssh-cli --no-default-features --features slim-serve --lib -- slim:: update::tests::
 ```
 
 - A `cargo build` or `cargo test` at the root uses `default-members`. These
@@ -1154,6 +1156,39 @@ published release (the newest by default):
 ```sh
 gh workflow run update-live.yml --ref main -f tag=vX.Y.Z
 ```
+
+### The slim binary (T-1086)
+
+The release also has a slim binary for a bootstrap host with little disk or
+bandwidth: `podssh-slim-TARGET`, for `x86_64-unknown-linux-musl` and
+`aarch64-unknown-linux-musl`. The job `linux-slim` of `release.yml` builds
+it in the gate's image with `--no-default-features --features slim-serve`
+in place of `RELEASE_FEATURES`, in the target directory `target/slim`, then
+runs `scripts/check-static.sh` and `scripts/release-short.sh BINARY --net
+--slim` on it. The main binary does not change. The job `publish` writes the
+size of each slim binary and of its full binary into the release's notes
+("The slim binaries"). The installer and its bundle carry the full binaries
+only; `SHA256SUMS`, the release index and the provenance name the slim ones
+too.
+
+- The feature `slim-serve` turns on no road. The binary has each command and
+  road of a build with no feature: `ssh` through the relay and the direct
+  road, `serve` and `serve NAME`, `cp`, `scp`, `sftp`, `pipe`, `doctor`,
+  `keygen`, `update` and `man`, and each road of podssh-relay that
+  podssh-cli turns on in each build.
+- It has none of `RELEASE_FEATURES`: no iroh road (about 200 crates), no
+  WARP road (smoltcp, MASQUE) and no ZeroTier road (ZeroTierOne's C++ core;
+  the build needs no `g++`). The C of aws-lc stays: the SSH client needs it.
+- `iroh:` and `warp://` are refused with exit 70, and the line names the
+  release's full binary. ZeroTier's road, a last road of a pair, is not
+  there, as in each build without it.
+- `podssh update` in the slim binary takes `podssh-slim-TARGET` of the
+  release, so that the host stays slim. A release with no slim binary for
+  the target is refused with exit 69, and nothing is replaced.
+- The gate's step `lint` runs clippy on the slim build, and the step `tor`
+  runs its unit tests, so that the build cannot rot.
+- Use `slim-serve` alone. With a road's feature beside it, the binary has
+  that road, and its update still takes the slim binary.
 
 ## What a user feels (T-660)
 

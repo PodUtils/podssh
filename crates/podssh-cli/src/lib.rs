@@ -405,6 +405,9 @@ pub mod funnel;
 pub mod funnel_opentunnel;
 // Commands of the settings file, shown and asked before they run (T-187).
 pub mod snippets;
+// The slim build of a bootstrap host: its files of a release, and the words
+// of a refusal of a road that the full binary has (T-1086).
+pub mod slim;
 pub mod ssh;
 pub mod status;
 pub mod suggest;

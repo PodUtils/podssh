@@ -1487,4 +1487,71 @@ static musl binary that `scripts/check-static.sh` passes, and its size in the re
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo build --release -p podssh-cli --no-default-features --features slim-serve
+cargo test -p podssh-cli --no-default-features --features slim-serve --lib -- slim:: update::tests::
+cargo test -p podssh-cli --lib slim::
+cargo test -p podssh-cli --test iroh_not_built --test warp_not_built --test chat_cli
+# In the build image, as release.yml's job linux-slim:
+RUSTFLAGS=-Ctarget-feature=+crt-static cargo build --locked --release --target x86_64-unknown-linux-musl \
+  --target-dir target/slim -p podssh-cli --no-default-features --features slim-serve
+sh scripts/check-static.sh target/slim/x86_64-unknown-linux-musl/release/podssh
+sh scripts/release-short.sh target/slim/x86_64-unknown-linux-musl/release/podssh --slim
 ```
+
+## Decision
+
+- `slim-serve` turns on no road: it is the build with no feature, as a named profile, and two switches at run time
+  (`crates/podssh-cli/src/slim.rs`). The default features of podssh-cli are empty already, so the slim binary is the
+  release's binary without `RELEASE_FEATURES` (iroh, WARP, ZeroTier). That is where the large saving is: iroh's
+  about 200 crates, WARP's smoltcp and MASQUE, and ZeroTierOne's C++ core with no `g++` in the build.
+- Lost: gating the roads that podssh-cli turns on in each build (the last fallbacks of Q78, QUIC, ACME, the cover
+  site, the S3 and DNS carriers, croc, DERP, the short code). Each is used without a gate in many files of
+  podssh-cli (`grep -rl 'podssh_relay::pinggy' crates/podssh-cli/src`: 29 files; opentunnel and piping 12 each);
+  new gates there are a refactor of their own, each with a refusal of 70, and they wait as the follow-ups below.
+- Lost: a compile error for `slim-serve` with a road's feature beside it. A build with `--all-features` would then
+  fail; the documents say to use it alone instead.
+- `podssh update` in the slim binary takes `podssh-slim-TARGET`: an update that put the full binary on a small
+  host would undo the choice. The trial of the new binary (`--version` says `podssh`) is the same.
+- `scripts/release-short.sh --slim` inverts its two road checks: iroh and WARP must exit 70 with "slim build" in
+  the line.
+- The slim binary is built for x86_64 and aarch64 musl only, on the native runners of the job `linux`. armv7 and
+  riscv64, cross-compiled with cargo-zigbuild, are a follow-up: the same job with `--slim` beside each, about 5 min
+  each.
+- Follow-ups (estimates from the dependencies, not measured; the release profile is fat LTO and `opt-level`
+  for size, and each road stays reachable by its dispatch at run time, so LTO keeps it):
+  - QUIC (`quick`, `quic` of podssh-relay; noq and pod-quic): the quick tunnel's QUIC, `--tuic`, `--hysteria` and
+    the race to the role's QUIC. About 1 to 1.5 MiB.
+  - The last fallbacks of Q78 in podssh-relay (opentunnel, pinggy, serveo, ssh-http, localtunnel, hostc, bore,
+    smee, piping, filehost, croc with num-bigint): pure Rust, about 0.5 to 1 MiB together.
+  - `relay serve --acme` and `--cover` (pod-acme, pod-cover) and `status`'s x509-parser (asn1-rs, der-parser,
+    nom): about 0.3 to 0.6 MiB.
+  - The carriers of pod-link (S3's SigV4, the DNS road), the short code (pod-wormhole: SPAKE2, its MQTT board) and
+    DERP (pod-derp, NaCl's box): about 0.3 to 0.6 MiB.
+  - `config import mremoteng` (roxmltree) and `session capture` (vt100): about 0.1 to 0.2 MiB.
+  - The armv7 and riscv64 slim binaries.
+
+## Correction
+
+- The Premise holds: `crates/podssh-cli/Cargo.toml` had no `slim-serve`, and `release.yml`'s `RELEASE_FEATURES` is
+  `iroh,warp,zerotier`. It omits one fact: podssh-cli's `default` features are empty, so `--no-default-features`
+  alone changes nothing. Each road that a build with no feature has is compiled in without a gate of podssh-cli
+  (podssh-relay's features are fixed in its dependency line), so the Approach's "without the rarely used carriers"
+  is the release's optional roads here, and the carriers that each build has are the follow-ups of the Decision.
+
+## Done
+
+Drafted 2026-12-02 by a drafting agent; UNVERIFIED (nothing was built or run).
+
+- Changed: `crates/podssh-cli/Cargo.toml` (the feature `slim-serve`), `crates/podssh-cli/src/slim.rs` (new: the
+  asset's name, the words of a refusal, and the unit tests), `crates/podssh-cli/src/lib.rs`,
+  `crates/podssh-cli/src/update/mod.rs` (`asset` takes the slim binary in the slim build; `full_asset`),
+  `crates/podssh-cli/src/ssh/iroh.rs` and `crates/podssh-cli/src/ssh/cloud/warp.rs` (the refusal names the full
+  binary in the slim build), `crates/podssh-cli/src/relay_serve/roads.rs` (its iroh refusal is `iroh::not_built`'s),
+  `.github/workflows/release.yml` (the job `linux-slim`, the artifact `podssh-slim-TARGET`, the sizes in the notes,
+  the installer without the slim binaries), `scripts/release-short.sh` (`--slim`), `scripts/gate.sh` (clippy of
+  the slim build in the step `lint`, its unit tests in the step `tor`), `docs/development.md`.
+- The tests: `slim::tests` (the slim build's asset name and hint, and each refusal of a road of the full binary:
+  one line that names the feature, with "slim build" in the slim build alone); `update::tests` (the full asset's
+  names, and this build's own); the existing `tests/iroh_not_built.rs`, `tests/warp_not_built.rs` and
+  `tests/chat_cli.rs` (exit 70 at each caller; their checks are by `contains`, so the added words keep them).
+- Result: UNVERIFIED: the build of the Prove, the static check, the slim binary's size against the full one,
+  `release-short.sh --slim`, clippy of the slim build and its unit tests, and the run of `linux-slim` on Actions.

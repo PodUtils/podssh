@@ -123,8 +123,14 @@ pub fn target() -> Option<&'static str> {
     })
 }
 
-/// The file of a target's binary in a release.
+/// The file of this build's binary for a target in a release: the slim
+/// build's own (`podssh-slim-TARGET`, T-1086), else the full one.
 pub fn asset(target: &str) -> String {
+    version::asset(crate::slim::ASSET_PROGRAM, target)
+}
+
+/// The file of the release's full binary for a target.
+pub fn full_asset(target: &str) -> String {
     version::asset(PROGRAM, target)
 }
 
@@ -388,8 +394,11 @@ mod tests {
 
     #[test]
     fn each_target_of_the_release_has_its_file() {
-        assert_eq!(asset("x86_64-unknown-linux-musl"), "podssh-x86_64-unknown-linux-musl");
-        assert_eq!(asset("aarch64-pc-windows-msvc"), "podssh-aarch64-pc-windows-msvc.exe");
+        assert_eq!(full_asset("x86_64-unknown-linux-musl"), "podssh-x86_64-unknown-linux-musl");
+        assert_eq!(full_asset("aarch64-pc-windows-msvc"), "podssh-aarch64-pc-windows-msvc.exe");
+        // The slim build updates to the slim binary, each other build to the full one.
+        let own = if crate::slim::SLIM { "podssh-slim" } else { "podssh" };
+        assert_eq!(asset("x86_64-unknown-linux-musl"), format!("{own}-x86_64-unknown-linux-musl"));
         // The build of the tests has a target of the release.
         assert!(target().is_some(), "{} {}", std::env::consts::OS, std::env::consts::ARCH);
     }
@@ -411,7 +420,7 @@ mod tests {
             "x86_64-pc-windows-msvc",
             "aarch64-pc-windows-msvc",
         ] {
-            assert!(sums.get(&asset(target)).is_ok(), "{target}");
+            assert!(sums.get(&full_asset(target)).is_ok(), "{target}");
         }
     }
 

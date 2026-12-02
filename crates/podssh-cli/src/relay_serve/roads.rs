@@ -79,9 +79,7 @@ fn iroh(mint: &Mint) -> Result<String, Refusal> {
 #[cfg(not(feature = "iroh"))]
 fn iroh(_: &Mint) -> Result<String, Refusal> {
     Err(Refusal {
-        message: "--relay-roads iroh: the iroh road is not in this build; build podssh with --features iroh \
-                  (cargo build -p podssh-cli --features iroh)"
-            .into(),
+        message: crate::ssh::iroh::not_built("--relay-roads iroh"),
         code: crate::exit_codes::EXIT_NOT_IMPLEMENTED,
     })
 }
