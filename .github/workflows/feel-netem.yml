@@ -26,11 +26,14 @@ on:
         description: "Links, separated by commas: none, far, cellular, wifi, slow; and outage, a cut of 15 s (T-786)"
         default: "none,far,cellular,wifi,slow"
       roads:
-        description: "Roads, separated by commas: openssh, direct, osewa-quic, osewa-ws; and role, with the outage shape alone (T-786)"
+        description: "Roads, separated by commas: openssh, direct, osewa-quic, osewa-ws; role, with the outage shape alone (T-786); and dns, DNS through a node's UDP beside a bulk copy (T-1096), when named"
         default: "openssh,direct,osewa-quic,osewa-ws"
       runs:
         description: "Cold connects of each cell, 1 to 20"
         default: "5"
+      queries:
+        description: "The dns road: queries of each phase, idle and beside the bulk copy, 10 to 1000"
+        default: "100"
 
 permissions:
   contents: read
@@ -68,9 +71,11 @@ jobs:
           TAG: ${{ inputs.tag }}
           RUN: ${{ inputs.run }}
           RUNS: ${{ inputs.runs }}
+          QUERIES: ${{ inputs.queries }}
         run: |
           set -eu
           case "$RUNS" in ''|*[!0-9]*) echo "runs: a whole number"; exit 2 ;; esac
+          case "$QUERIES" in ''|*[!0-9]*) echo "queries: a whole number"; exit 2 ;; esac
           case "$RUN" in *[!0-9]*) echo "run: the id of a run, digits"; exit 2 ;; esac
           if [ -z "$RUN" ]; then
             case "$TAG" in v[0-9]*) ;; *) echo "tag: the tag of a release, as v1.1.0-beta.3"; exit 2 ;; esac
@@ -152,14 +157,20 @@ jobs:
           echo "$got"
 
       # sshd for the runner's user, on the loopback, as the matrix starts it;
-      # netem, which the runner's kernel may keep in its extra modules; and
-      # ethtool, for the loopback's offloads.
+      # netem, which the runner's kernel may keep in its extra modules;
+      # ethtool, for the loopback's offloads; and dnsmasq's program alone
+      # (no service) for the dns road, which has a stand-in where it is missing.
       - name: sshd, netem and ethtool
         timeout-minutes: 10
+        env:
+          ROADS: ${{ inputs.roads }}
         run: |
           set -eu
           command -v /usr/sbin/sshd > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q openssh-server; }
           command -v ethtool > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q ethtool; }
+          if printf '%s' "$ROADS" | grep -q dns; then
+            command -v dnsmasq > /dev/null || { sudo apt-get update -q && sudo apt-get install -y -q dnsmasq-base; } || echo "no dnsmasq: the stand-in server answers"
+          fi
           if ! sudo modprobe sch_netem; then
             sudo apt-get update -q
             sudo apt-get install -y -q "linux-modules-extra-$(uname -r)"
@@ -175,6 +186,7 @@ jobs:
           SHAPES: ${{ inputs.shapes }}
           ROADS: ${{ inputs.roads }}
           RUNS: ${{ inputs.runs }}
+          QUERIES: ${{ inputs.queries }}
         run: |
           set -u
           out="$RUNNER_TEMP/feel"
@@ -188,7 +200,7 @@ jobs:
           rc=0
           # Its TERM at the limit still puts the loopback back.
           timeout 4500 python3 -I scripts/feel-matrix.py "$PODSSH" --links netem --osewa "$OSEWA" \
-            --roads "$ROADS" --shapes "$SHAPES" --runs "$RUNS" --out "$out" || rc=$?
+            --roads "$ROADS" --shapes "$SHAPES" --runs "$RUNS" --dns-queries "$QUERIES" --out "$out" || rc=$?
           {
             echo "### What a user feels, on netem's links (T-660)"
             echo
@@ -197,6 +209,13 @@ jobs:
             echo
             cat "$out/summary.tsv"
             echo '```'
+            if [ -f "$out/dns.verdicts.txt" ]; then
+              echo
+              echo "DNS through a node's UDP beside a bulk copy (T-1096):"
+              echo '```'
+              cat "$out/dns.verdicts.txt"
+              echo '```'
+            fi
             echo
             echo "feel-matrix exit $rc"
           } >> "$GITHUB_STEP_SUMMARY"

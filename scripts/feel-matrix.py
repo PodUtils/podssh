@@ -20,12 +20,14 @@ over its WebSocket (scripts/feel_osewa.py; a reference, never a road).
 
 Usage: feel-matrix.py PODSSH [--links proxy|netem] [--osewa OSEWA]
                              [--roads LIST] [--shapes LIST] [--runs N]
-                             [--out DIR]
+                             [--dns-queries N] [--out DIR]
 
   --links   proxy: the stand-in proxy shapes in user space (the default);
             netem: tc netem on the loopback, as root or through sudo -n
   --osewa   osewa's release binary, for the rows osewa-quic and osewa-ws
-  --roads   openssh, direct, role, node, iroh, derp, osewa-quic, osewa-ws
+  --roads   openssh, direct, role, node, iroh, derp, osewa-quic, osewa-ws; and
+            dns, with netem and when named: DNS queries through a node's UDP
+            while a bulk copy runs (scripts/feel_dns.py, T-1096)
             (default: the first six with proxy; openssh, direct and the two
             of osewa with netem)
   --shapes  none, far, cellular, wifi, slow (default: each); and outage,
@@ -62,12 +64,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import feel_dns  # noqa: E402
 import feel_netem  # noqa: E402
 import feel_openssh  # noqa: E402
 import feel_osewa  # noqa: E402
 import feel_outage  # noqa: E402
 
-ROADS = ("openssh", "direct", "role", "node", "iroh", "derp", "osewa-quic", "osewa-ws")
+ROADS = ("openssh", "direct", "role", "node", "iroh", "derp", "osewa-quic", "osewa-ws", "dns")
 LINKS = ("proxy", "netem")
 # What each way of shaping runs when no --roads is given.
 DEFAULT_ROADS = {"proxy": ("openssh", "direct", "role", "node", "iroh", "derp"),
@@ -84,8 +87,9 @@ NOT_HERE = {
 }
 # The roads that a way of shaping cannot shape as the others, and why.
 NOT_WITH = {
-    "proxy": {road: "osewa has no proxy client (docs/research/osewa-code.md), so the stand-in proxy cannot "
-                    "shape it: its rows run with --links netem" for road in feel_osewa.CARRIERS},
+    "proxy": {**{road: "osewa has no proxy client (docs/research/osewa-code.md), so the stand-in proxy cannot "
+                       "shape it: its rows run with --links netem" for road in feel_osewa.CARRIERS},
+              "dns": "its legs are on the loopback: it runs with --links netem"},
     "netem": {road: "each of its legs is on the loopback, and a filter by port would shape the role's own leg "
                     "to the sshd beside the client's: it runs with --links proxy" for road in ("role", "node")},
 }
@@ -368,6 +372,8 @@ def why_not(road, links, osewa, shape=None):
         return NOT_HERE[road]
     if links == "netem" and road == "role" and shape == OUTAGE:
         return ""
+    if road == "dns" and shape == OUTAGE:
+        return "the outage cell is of the role, ssh and osewa"
     if road in NOT_WITH[links]:
         return NOT_WITH[links][road]
     if road == "openssh" and not shutil.which("ssh"):
@@ -385,6 +391,7 @@ def main():
     parser.add_argument("--roads", default=None)
     parser.add_argument("--shapes", default=",".join(SHAPES))
     parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--dns-queries", type=int, default=100)
     parser.add_argument("--out", default=None)
     args = parser.parse_args()
     roads = [r for r in (args.roads or ",".join(DEFAULT_ROADS[args.links])).split(",") if r]
@@ -397,6 +404,8 @@ def main():
         parser.error("--shapes outage: a cut of netem's, with --links netem")
     if not 1 <= args.runs <= 20:
         parser.error("--runs: from 1 to 20")
+    if not 10 <= args.dns_queries <= 1000:
+        parser.error("--dns-queries: from 10 to 1000")
     podssh = shutil.which(args.podssh) or args.podssh
     if not os.access(podssh, os.X_OK):
         parser.error(f"{args.podssh}: not a program")
@@ -414,6 +423,7 @@ def main():
     # loopback back.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     bench = Bench(os.path.abspath(podssh), out, args.runs, args.links)
+    bench.dns_queries = args.dns_queries
     links = feel_netem.Links(out) if args.links == "netem" else None
     rows, failed, code = [], False, 0
     print("\t".join(HEADER), flush=True)
@@ -421,11 +431,13 @@ def main():
         bench.keys()
         bench.sshd()
         ran_here = [r for r in roads if any(not why_not(r, args.links, osewa, s) for s in shapes)]
-        if {"role", "node"} & set(ran_here):
+        if {"role", "node", "dns"} & set(ran_here):
             bench.certs()
             bench.role()
-        if "node" in ran_here:
+        if {"node", "dns"} & set(ran_here):
             bench.node()
+        if "dns" in ran_here:
+            feel_dns.start(bench)
         if set(feel_osewa.CARRIERS) & set(ran_here):
             bench.start_osewa(osewa)
         if links:
@@ -445,6 +457,12 @@ def main():
                 else:
                     if road == "openssh":
                         ran = bench.openssh(shape, port)
+                    elif road == "dns":
+                        ran, dns_note = feel_dns.run(bench, links, shape)
+                        rows.append([road, shape, str(ran)] + ["-"] * 8 + [dns_note])
+                        failed = failed or ran != 0
+                        print("\t".join(rows[-1]), flush=True)
+                        continue
                     elif road in feel_osewa.CARRIERS:
                         ran = bench.osewa_cell(road, shape)
                     else:
@@ -459,7 +477,7 @@ def main():
                 proxy.terminate()
                 proxy.wait(10)
         code = 1 if failed else 0
-    except (Setup, feel_osewa.Setup, feel_netem.Unavailable) as e:
+    except (Setup, feel_osewa.Setup, feel_dns.Setup, feel_netem.Unavailable) as e:
         print(f"feel-matrix: {e}", file=sys.stderr)
         code = 2
     finally:

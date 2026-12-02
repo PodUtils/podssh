@@ -2579,3 +2579,45 @@ its own (a lane), as T-666 gives bulk its own stream on iroh.
 ```sh
 gh workflow run feel-netem.yml -R PodUtils/podssh --ref main
 ```
+
+## Done
+
+DRAFT 2026-12-02 (worker `w-dnslane`; nothing was built or run): the row is in the lab behind the new road word `dns`,
+so a run with the default `roads` is unchanged. UNVERIFIED: every number and each test result below.
+
+- `scripts/feel_dns.py` (the row) and `scripts/feel_dnsq.py` (the query client and a stand-in server, `--self-test`).
+  `feel-matrix.py --links netem --roads dns` starts a DNS server on the loopback (dnsmasq when the host has it, else
+  the stand-in), a node of the bench's relay role for it (`podssh node NAME udp:127.0.0.1:PORT`, a pair of its own,
+  since a node's only TARGET is its udp: one), and the bench's node of the sshd for the bulk copy. A cell: a
+  warm-up, `--dns-queries` queries idle (100, 0.1 s apart, each timed from send to its answer; one outstanding; a query
+  unanswered after 5 s is lost and counts as 5000 ms in the tail), then the bulk copy
+  (`podssh ssh node://USER@PAIR`, the sshd's `head -c 64 MiB /dev/zero` again and again until the queries end) started,
+  let to fill the link's queue (5 s, or the queue's time at the link's rate plus 2 s, 20 s at most), and the same
+  number of queries beside it. The queries go through `podssh pipe 'exec:python3 ... query' udp:node:NAME`.
+- Output: `dns.SHAPE.json`, `dns.SHAPE.err`, one line `VERDICT ID TEXT` each shape in `dns.verdicts.txt` (printed, and in
+  the step summary), and a row of `summary.tsv`. `ok` is p99 beside the bulk copy at most 150 ms over the idle p50
+  with no loss; `over` is a finding (the lane of this entry's Approach), not a failed check; `FAIL` is a cell that
+  could not measure (no answer, no bulk byte, the bulk copy ended).
+- Workflow: the new input `queries`; `dnsmasq-base` (the program, no service) is installed when `roads` names dns.
+
+Design calls, to read the numbers by:
+
+1. Netem shapes the role's port, so the client's leg and each node's leg are shaped: a datagram and each byte of the
+   bulk copy cross two shaped legs, and the idle p50 on `far` is about 240 ms. The 150 ms of the Approach is read as the
+   queue that the bulk copy adds to the idle p50, not an absolute p99. The sshd's and the DNS server's own legs are not
+   shaped.
+2. The queries and the bulk copy are two sessions (two connections to the role), not one connection. What the row
+   measures is the shared shaped link's queue, which a lane of its own would not remove; it does not show a
+   head-of-line wait inside one stream. The one stream that carries several sessions is `--carrier` (`podssh pipe`
+   notes); a pipe takes one udp: side and one node: side, not both, so that case is not built here. If the numbers
+   are low, say so: they bound the problem from below.
+3. A fair row would need the lane's own link to be shaped apart; that is the remedy, not built here.
+
+Unconfirmed in the code, to check at the first run: that `podssh node` of a udp: TARGET prints `serving` as the sshd
+node does (the row waits for that line); that `podssh pipe 'exec:...' udp:node:NAME` finds the stored pair with
+`PODSSH_RELAY` and `PODSSH_RELAY_ADDR` set as `Bench.node` sets them; that dnsmasq as root runs with `--user=root`
+and as the runner's user with no `--user`.
+
+Prove, UNVERIFIED: `python3 -I scripts/feel_dnsq.py --self-test` (5 checks; passed on the drafting host, the one
+check that ran); `gh workflow run feel-netem.yml -R PodUtils/podssh --ref main -f roads=dns` for the five shapes;
+numbers (idle and beside the bulk copy, p50 and p99, per shape): UNVERIFIED.

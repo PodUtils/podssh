@@ -1227,6 +1227,26 @@ by its version and the SHA-256 of its file. It uploads the raw files as an
 artifact, writes the summary in the step summary, and puts the loopback
 back after the run, also when the run ended early.
 
+The road `dns` (T-1096), named in `--roads` and with netem only, measures DNS
+through podssh's UDP in a stream while a bulk copy runs on the same link:
+`scripts/feel_dns.py` starts a DNS server on the loopback (dnsmasq, else the
+stand-in of `scripts/feel_dnsq.py`), a node of the bench's role for it
+(`udp:127.0.0.1:PORT`), and `podssh pipe 'exec:...' udp:node:NAME` sends
+`--dns-queries` (100, 10 to 1000) timed queries idle, then the same number
+beside `podssh ssh node://...` repeating 64 MiB from the sshd. Netem shapes
+the role's port, so each datagram and each byte crosses two shaped legs, and
+the two flows are two sessions on one link, not one connection. It prints
+`VERDICT ID TEXT` lines (`dns.SHAPE.loaded`: p50 and p99 beside the bulk
+copy, the idle ones, the lost queries, the bulk rate) and keeps them in
+`dns.verdicts.txt`: `ok` when p99 is at most 150 ms over the idle p50 with
+no loss, `over` when not (a finding, T-1096's lane), `FAIL` when the cell
+could not measure. `python3 -I scripts/feel_dnsq.py --self-test` checks the
+client and the stand-in with no podssh.
+
+```sh
+gh workflow run feel-netem.yml --ref main -f roads=dns -f queries=100
+```
+
 `scripts/feel_interrupt.py` measures a Ctrl-C under a flood (T-303, step 1):
 `podssh ssh -tt` to `podssh serve --listen`, and OpenSSH's ssh to its sshd as
 the reference, through the stand-in proxy with a link of `scripts/fake_shape.py`
