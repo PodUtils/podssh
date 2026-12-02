@@ -28,7 +28,12 @@ fn body(target: &str, ip: &str, at: u64) -> String {
 fn a_preamble_holds_only_with_its_key_its_time_and_its_shape() {
     let good = signed(&body("eph-12021017-ab12", "203.0.113.7", NOW - 100), KEY);
     let via = verify(&good, KEY, NOW).expect("a good preamble");
-    assert_eq!(via, Via { target: "eph-12021017-ab12".into(), client: "203.0.113.7".parse().unwrap() });
+    let want = Via {
+        target: "eph-12021017-ab12".into(),
+        client: "203.0.113.7".parse().unwrap(),
+        nonce: "0123456789abcdef".into(),
+    };
+    assert_eq!(via, want);
     let six = signed(&body("eph-a", "2001:db8::7", NOW + 120), KEY);
     assert_eq!(verify(&six, KEY, NOW).unwrap().client, "2001:db8::7".parse::<IpAddr>().unwrap());
 
@@ -53,15 +58,21 @@ fn a_preamble_holds_only_with_its_key_its_time_and_its_shape() {
     }
 }
 
-/// Run [`arrive`] on `bytes`, then read all that russh would read.
 /// A case of [`arrive`]: the bytes, the via key, and words of the refusal.
 type Case<'a> = (Vec<u8>, Option<&'a [u8]>, &'a str);
 
+/// Run [`arrive`] on `bytes`, its nonces new, then read all that russh
+/// would read.
 fn arrived(bytes: &[u8], key: Option<&[u8]>) -> Result<(Arrival, Vec<u8>), String> {
+    arrived_in(bytes, key, &Nonces::default())
+}
+
+/// [`arrived`] with the nonces taken before.
+fn arrived_in(bytes: &[u8], key: Option<&[u8]>, nonces: &Nonces) -> Result<(Arrival, Vec<u8>), String> {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     rt.block_on(async {
         let peer = Some("198.51.100.9".parse().unwrap());
-        let (mut stream, arrival) = arrive(bytes, key, peer, NOW).await?;
+        let (mut stream, arrival) = arrive(bytes, key.map(|key| (key, nonces)), peer, NOW).await?;
         let mut rest = Vec::new();
         stream.read_to_end(&mut rest).await.unwrap();
         Ok((arrival, rest))
@@ -107,4 +118,32 @@ fn the_first_line_picks_the_lane_and_russh_reads_the_rest() {
         let why = arrived(&bytes, key).expect_err(&String::from_utf8_lossy(&bytes));
         assert!(why.contains(words), "{why}");
     }
+}
+
+/// A gateway of `--listen` takes a preamble once: the same line again is
+/// refused, another nonce passes, and a nonce is taken again once twice the
+/// window has passed. A full window refuses each new nonce.
+#[test]
+fn a_nonce_is_taken_once_within_its_window() {
+    let ssh: &[u8] = b"SSH-2.0-OpenSSH_10.3\r\n";
+    let line = |nonce: &str| {
+        let body = format!("PODSSH-VIA v1 eph-a 203.0.113.7 {NOW} {nonce}");
+        [(signed(&body, KEY) + "\r\n").as_bytes(), ssh].concat()
+    };
+    let nonces = Nonces::default();
+    arrived_in(&line("0123456789abcdef"), Some(KEY), &nonces).expect("the first time");
+    let why = arrived_in(&line("0123456789abcdef"), Some(KEY), &nonces).expect_err("a copy");
+    assert!(why.contains("a preamble whose nonce was taken already: closed"), "{why}");
+    arrived_in(&line("fedcba9876543210"), Some(KEY), &nonces).expect("another nonce");
+
+    let held = Nonces::default();
+    assert!(held.take("0123456789abcdef", NOW));
+    assert!(!held.take("0123456789abcdef", NOW + 2 * SKEW), "within the window");
+    assert!(held.take("0123456789abcdef", NOW + 2 * SKEW + 1), "past the window");
+    let full = Nonces::default();
+    for n in 0..MOST_NONCES {
+        assert!(full.take(&format!("{n:016x}"), NOW));
+    }
+    assert!(!full.take("ffffffffffffffff", NOW), "a full window refuses");
+    assert!(full.take("ffffffffffffffff", NOW + 2 * SKEW + 1), "and empties as time passes");
 }

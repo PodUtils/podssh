@@ -14,15 +14,17 @@
 //! not hold, and a preamble where no via key is set, close the connection.
 //! Either way the client's own version line is read too, for the service.
 //!
-//! A nonce is not remembered: each connection is a process of its own under
-//! systemd's `Accept=yes`. A line copied within its two minutes names a
-//! machine and an address, and lets nobody in: the login still needs the
-//! client's key or the operator.
+//! A nonce is taken once by each process: a gateway of `--listen` refuses a
+//! line that it took within twice [`SKEW`]. Under `--stdio` each connection
+//! is a process of its own, and a copy within the window goes unseen; such a
+//! line names a machine and an address, and lets nobody in by itself: the
+//! login still needs the client's key or the operator.
 
+use std::collections::HashMap;
 use std::io;
 use std::net::IpAddr;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -43,6 +45,28 @@ pub const SKEW: u64 = 120;
 pub const FIRST_LINE: Duration = Duration::from_secs(10);
 
 const MARK: &str = "PODSSH-VIA ";
+
+/// The most nonces held in the window; past it a preamble is refused, as a
+/// line could then not be told from a copy.
+const MOST_NONCES: usize = 4096;
+
+/// The nonces of the preambles taken within twice [`SKEW`].
+#[derive(Debug, Default)]
+pub struct Nonces(Mutex<HashMap<String, u64>>);
+
+impl Nonces {
+    /// Take `nonce` at `now`: false when it was taken within the window, or
+    /// when the window holds [`MOST_NONCES`] already.
+    pub fn take(&self, nonce: &str, now: u64) -> bool {
+        let mut seen = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        seen.retain(|_, at| now.saturating_sub(*at) <= 2 * SKEW);
+        if seen.len() >= MOST_NONCES || seen.contains_key(nonce) {
+            return false;
+        }
+        seen.insert(nonce.to_string(), now);
+        true
+    }
+}
 
 /// How the client came.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +114,7 @@ impl Arrival {
 pub struct Via {
     pub target: String,
     pub client: IpAddr,
+    pub nonce: String,
 }
 
 /// Check one preamble `line`, its CR LF taken off, against `key` at `now`
@@ -131,16 +156,17 @@ pub fn verify(line: &str, key: &[u8], now: u64) -> Result<Via, String> {
         return Err(format!("a preamble whose target {:?} is not a machine's name", printable(target, 64)));
     }
     let client: IpAddr = client.parse().map_err(|_| "a preamble whose client is not an IP address")?;
-    Ok(Via { target: target.to_string(), client: client.to_canonical() })
+    Ok(Via { target: target.to_string(), client: client.to_canonical(), nonce: nonce.to_ascii_lowercase() })
 }
 
 /// Read the first lines of `stream` within [`FIRST_LINE`]: the preamble
-/// where there is one, checked with `key`, and the client's version line.
+/// where there is one, checked with `key` and its nonce taken in `nonces`,
+/// and the client's version line.
 /// The stream that russh then reads gives each byte after the preamble.
 /// `peer` is the TCP peer, the direct lane's client.
 pub async fn arrive<S>(
     mut stream: S,
-    key: Option<&[u8]>,
+    key: Option<(&[u8], &Nonces)>,
     peer: Option<IpAddr>,
     now: u64,
 ) -> Result<(Prefixed<S>, Arrival), String>
@@ -158,8 +184,11 @@ where
         if !text.starts_with(MARK) {
             return Err("a first line that is neither SSH- nor PODSSH-VIA: closed".to_string());
         }
-        let key = key.ok_or("a preamble, and no --gateway-via-key to check it: closed")?;
+        let (key, nonces) = key.ok_or("a preamble, and no --gateway-via-key to check it: closed")?;
         let via = verify(&text, key, now).map_err(|why| format!("{why}: closed"))?;
+        if !nonces.take(&via.nonce, now) {
+            return Err("a preamble whose nonce was taken already: closed".to_string());
+        }
         let second = line(&mut stream, &mut head, first).await?;
         let shown = String::from_utf8_lossy(&head[first..second]).trim_end_matches(['\r', '\n']).to_string();
         if !shown.starts_with("SSH-") {
@@ -189,7 +218,7 @@ pub async fn arrive_for<S: AsyncRead + Unpin>(
     peer: Option<IpAddr>,
 ) -> Result<(Prefixed<S>, Option<(Arc<Approval>, Arrival)>), String> {
     let Some(approval) = approval else { return Ok((Prefixed::bare(stream), None)) };
-    let key = approval.via_key.as_ref().map(|key| key.as_slice());
+    let key = approval.via_key.as_ref().map(|key| (key.as_slice(), &approval.nonces));
     let (stream, arrival) = arrive(stream, key, peer, super::service::now()).await?;
     Ok((stream, Some((approval.clone(), arrival))))
 }

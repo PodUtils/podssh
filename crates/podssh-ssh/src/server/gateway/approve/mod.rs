@@ -81,6 +81,8 @@ pub struct Approval {
     pub nets: Vec<Net>,
     /// The first word of each line that the client is shown.
     pub label: String,
+    /// The nonces of the preambles taken lately, each taken once.
+    pub nonces: preamble::Nonces,
 }
 
 impl fmt::Debug for Approval {

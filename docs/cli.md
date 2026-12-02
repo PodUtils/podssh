@@ -7432,8 +7432,11 @@ gives up each capability of the process (T-698), before it reads a file.
   TCP peer; `PODSSH-VIA v1 TARGET CLIENT-IP TIME NONCE MAC` is the
   service's WebSocket lane, its HMAC-SHA256 keyed with the trimmed text of
   `--gateway-via-key FILE` and checked in constant time, its time within
-  120 s, the line 256 bytes at most; any other line, a mac that fails or
-  none within 10 s closes the connection. `--gateway-label WORD` heads each
+  120 s, the line 256 bytes at most, its nonce taken once in 240 s by a
+  serve of `--listen`; any other line, a mac that fails, a nonce taken
+  already or no line within 10 s closes the connection. Under `--listen`
+  a client with no key waits within `--login-timeout` (60 s by default),
+  so the gateway's unit gives one longer than `--gateway-hold-pty`. `--gateway-label WORD` heads each
   line that the client is shown. The audit log writes a
   `serve.gateway.decision` line for each answer: who, the target, the
   decision (`crates/podssh-cli/src/serve_gateway_approve.rs`,

@@ -246,6 +246,31 @@ impl Lab {
         std::fs::write(&script, text).unwrap();
         format!("sh '{}'", script.display())
     }
+
+    /// A ProxyCommand that dials `port` of the loopback, as a client of a
+    /// gateway of `--listen`, with `line` first where there is one; bash's
+    /// /dev/tcp, so that no tool of the host is needed.
+    fn tcp(&self, port: u16, line: Option<&str>) -> String {
+        let pre = self.dir().join("tcp-preamble");
+        std::fs::write(&pre, line.map(|line| format!("{line}\r\n")).unwrap_or_default()).unwrap();
+        let script = self.dir().join("tcp.sh");
+        let text = format!(
+            "exec 3<>/dev/tcp/127.0.0.1/{port} || exit 1\nexec 4<&0\n{{ cat '{}'; exec cat <&4; }} >&3 &\nexec cat <&3\n",
+            pre.display()
+        );
+        std::fs::write(&script, text).unwrap();
+        format!("bash '{}'", script.display())
+    }
+}
+
+/// A child that is killed when the test ends, also on a failure.
+struct Killed(std::process::Child);
+
+impl Drop for Killed {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 /// Each call of the service carries the token as its bearer.
@@ -365,4 +390,47 @@ fn a_client_with_no_key_is_told_the_url_and_let_in_once_approved() {
     assert!(err.contains(URL), "{err}");
     assert_eq!(service.logins()[0]["key"], serde_json::Value::Null);
     bearer_only(&service);
+}
+
+/// Under `--listen`, as the gateway's host runs it: the direct lane's client
+/// is the TCP peer, a preamble is taken, and the same preamble again is
+/// refused before the service hears of it.
+#[test]
+fn a_listening_gateway_names_the_tcp_peer_and_takes_each_preamble_once() {
+    let Some(lab) = Lab::start("approve-listen") else { return };
+    let grant = lab.grant();
+    let service = Service::start(Box::new(move |_, _| (200, grant.clone())));
+    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let serve = lab.serve(&service, " --gateway-upstream-net 127.0.0.0/8 --login-timeout 30");
+    let serve = serve.replacen(" --stdio ", &format!(" --listen 127.0.0.1:{port} "), 1);
+    let log = lab.dir().join("serve.log");
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c").arg(format!("exec {serve}")).stdin(Stdio::null()).stdout(Stdio::null());
+    cmd.stderr(std::fs::File::create(&log).unwrap());
+    podssh_env(&mut cmd, lab.dir());
+    let _serve = Killed(cmd.spawn().unwrap());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while TcpStream::connect(("127.0.0.1", port)).is_err() {
+        assert!(std::time::Instant::now() < deadline, "serve did not listen: {:?}", std::fs::read_to_string(&log));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+
+    let (code, out, err) = run(lab.ssh(&lab.tcp(port, None), MACHINE, true, &["echo direct"]), None);
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(String::from_utf8_lossy(&out).trim(), "direct");
+    let login = &service.logins()[0];
+    assert_eq!((login["lane"].as_str(), login["client"]["ip"].as_str()), (Some("direct"), Some("127.0.0.1")));
+
+    let body = format!("PODSSH-VIA v1 {MACHINE} 203.0.113.9 {} 0123456789abcdef", now());
+    let line = format!("{body} {}", hmac(VIA_KEY.as_bytes(), &body));
+    let (code, out, err) = run(lab.ssh(&lab.tcp(port, Some(&line)), "root", true, &["echo via"]), None);
+    assert_eq!(code, Some(0), "{err}");
+    assert_eq!(String::from_utf8_lossy(&out).trim(), "via");
+    assert_eq!(service.logins()[1]["client"]["ip"], "203.0.113.9");
+    let (code, err) = finish(lab.ssh(&lab.tcp(port, Some(&line)), "root", true, &["echo again"]));
+    assert_eq!(code, Some(255), "{err}");
+    assert_eq!(service.logins().len(), 2, "a copied preamble reached the service");
+    let said = std::fs::read_to_string(&log).unwrap();
+    assert!(said.contains("a preamble whose nonce was taken already: closed"), "{said}");
+    assert!(!said.contains(TOKEN), "the token in serve's lines");
 }

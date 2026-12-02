@@ -71,6 +71,7 @@ pub fn approval(service: Arc<dyn Service>) -> Approval {
         hold_pty: HOLD_PTY,
         nets: vec![Net::parse(TAILNET).unwrap()],
         label: "eph-ssh".to_string(),
+        nonces: Default::default(),
     }
 }
 

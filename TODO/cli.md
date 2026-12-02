@@ -199,7 +199,7 @@ measured: the debug binary has no `ts`).
    (`crates/podssh-cli/src/dispatch.rs`, lines 424-477 at `7aa955a`,
    `crates/podssh-cli/tests/non_interactive.rs` lines 252-284 at `37ace00`). `ts` is the only verb
    that runs the gate today (`crates/podssh-cli/tests/ts_behave.rs:221-227`).
-5. Same commit: `docs/STATUS.md`. `docs/cli.md:7496` needs no change.
+5. Same commit: `docs/STATUS.md`. `docs/cli.md:7499` needs no change.
 
 ## Decision
 
@@ -606,7 +606,7 @@ variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
    which `each_variable_in_the_source_is_documented` requires
    (`crates/podssh-cli/src/man/facts/tests.rs:68-81`); "default: env
    PODSSH_TIMEOUT" in the help of each `--timeout` row, as `--relay-host` says
-   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:7630-7632`;
+   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:7633-7635`;
    `docs/STATUS.md`.
 5. Do this after T-008, so that a verb that does nothing still exits 70 first.
 
@@ -1517,7 +1517,7 @@ the `sshd` login check fails.
 - At `8290fe1` the gate's step release failed in CI: in the box, `-V -5m:+1h` was refused with 64,
   as clap read a value that starts with `-` as flags, where getopt takes the next word; the checks
   of an expired certificate and of another principal then passed with no certificate made. The next
-  commit lets `-V` take such a value (`crates/podssh-cli/src/tree.rs:45-51`), tests it
+  commit lets `-V` take such a value (`crates/podssh-cli/src/tree.rs:52-57`), tests it
   (`a_validity_may_start_with_a_hyphen`; planted, the old parse failed it with 64), and counts
   each of the two refusals only once its certificate is made.
 
@@ -1879,7 +1879,7 @@ flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
 `crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:375`,
 `crates/podssh-ssh/src/keys.rs:372` and `crates/podssh-cli/src/keygen.rs:413`.
-Its refusals name the real remedies (`docs/cli.md:7587-7589`). Commands use
+Its refusals name the real remedies (`docs/cli.md:7590-7592`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
 `parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:385-412`,
 `crates/podssh-cli/src/ts.rs:56-65`) and `refuse_jsonl_in_proxy`

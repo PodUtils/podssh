@@ -123,6 +123,7 @@ pub fn open(url: &str, args: &ServeArgs) -> Result<Arc<Approval>, Refusal> {
         hold_pty,
         nets,
         label,
+        nonces: Default::default(),
     };
     Ok(Arc::new(approval))
 }

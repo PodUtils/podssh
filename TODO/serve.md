@@ -6520,12 +6520,15 @@ that has no key at all has no route.
   second login round that holds the client in authentication (OpenSSH shows nothing while it waits).
 - **A client with no key waits in keyboard-interactive** for `--gateway-hold-pty` (600 s): it has no channel to be
   told on, and its approval holds for that connection alone. Its result is a second round with no prompt, whose
-  instruction is the refusal when there is one. No auth banner: russh asks for it before the user is known.
-- **The preamble's key is the via key file's trimmed text, as bytes**, never decoded; a nonce is not remembered (one
-  process for each connection under `Accept=yes`), so a preamble may be replayed within its 120 s; it names a
-  machine and a client address, and lets in nothing by itself.
-- **The secret files are this user's, mode 0600** (`pod_core`'s reader refuses any bit for others, and for the group);
-  docs/eph-ssh.md's `root:podssh-gw 0640` becomes a file owned by the gateway's user.
+  instruction is the refusal when there is one. No auth banner: russh asks for it before the user is known. Under
+  `--listen` the wait is within the listener's `--login-timeout` (T-631), which the deployment sets longer.
+- **The preamble's key is the via key file's trimmed text, as bytes**, never decoded. Its nonce is taken once by the
+  process within twice the window (240 s; 4096 at most, past which a preamble is refused): a gateway of `--listen`
+  refuses a copy. Under `--stdio` (`Accept=yes`) each connection is a process, and a copy within the window goes
+  unseen; such a line names a machine and a client address, and lets in nothing by itself. Lost: a store of nonces
+  shared by the processes (a file and its lock at each connection).
+- **The secret files are this user's, mode 0600** (`pod_core`'s reader refuses a bit for the group or others), as
+  docs/eph-ssh.md has them: owner `podssh-gw`, the user that the gateway runs as. Lost: a group that reads them.
 - **An upstream is an IP literal in an allowed network** (`--gateway-upstream-net`, the tailnet's `100.64.0.0/10` by
   default): a name would be resolved by the gateway's host, outside the operator's grant.
 - **`http://` only to a loopback address**, for a test or a service on the same host; a token never crosses a network
@@ -6546,4 +6549,5 @@ cargo test -p podssh-cli --test serve_gateway_openssh
 OpenSSH's client through `serve --gateway approve:URL`, against a stock sshd that trusts the CA and a service that
 the test plays: a grant runs at once; pending then granted runs, with the URL on stderr; pending to the end of the
 hold exits 255; a denial and an upstream outside the networks are refused; a preamble names the machine and the
-client, and one whose mac fails closes; a client with no key is let in once approved.
+client, and one whose mac fails closes; a client with no key is let in once approved; under `--listen` the direct
+lane's client is the TCP peer, and a copied preamble is refused.

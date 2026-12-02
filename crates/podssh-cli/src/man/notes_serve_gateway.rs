@@ -61,13 +61,14 @@ pub const GATEWAY_APPROVE: &str =
      a status other than 200 and an answer that does not read refuse the key. The client may then try its next \
      key; serve asks 8 times at most for a connection. A client with no key gets keyboard-interactive with the \
      URL as its instruction and no prompt. It waits up to --gateway-hold-pty, and its approval is for its \
-     connection alone. The first line of the stream picks the lane. SSH- is the client itself. PODSSH-VIA v1 \
-     TARGET CLIENT-IP TIME NONCE MAC is the service's WebSocket lane. MAC is an HMAC-SHA256 of the line before \
-     it, keyed with the trimmed text of --gateway-via-key FILE. TIME is within 120 s of this host's clock, and \
-     the line is 256 bytes at most. Its TARGET and CLIENT-IP are the login's. Any other first line, a mac that \
-     does not hold, or no line within 10 s closes the connection. --gateway-label WORD starts each line that the \
-     client is shown (podssh). The audit log has a serve.gateway.decision line for each answer. These refuse the \
-     start (64): no --gateway-token, not one --gateway-ca, and a hold out of 1 to 3600. So do a network or label \
-     that does not read, a flag of the net, and these flags with another --gateway. These refuse it too (78): a \
-     token or via key that others may read or that is empty. So do a via key of fewer than 32 characters, and a \
-     CA that does not read.";
+     connection alone. Under --listen, give a --login-timeout longer than that hold. The first line of the stream \
+     picks the lane. SSH- is the client itself. PODSSH-VIA v1 TARGET CLIENT-IP TIME NONCE MAC is the service's \
+     WebSocket lane. MAC is an HMAC-SHA256 of the line before it, keyed with the trimmed text of \
+     --gateway-via-key FILE. TIME is within 120 s of this host's clock, and the line is 256 bytes at most. A \
+     serve of --listen takes each NONCE once within 240 s. Its TARGET and CLIENT-IP are the login's. Any other \
+     first line, a mac that does not hold, or no line within 10 s closes the connection. --gateway-label WORD \
+     starts each line that the client is shown (podssh). The audit log has a serve.gateway.decision line for each \
+     answer. These refuse the start (64): no --gateway-token, not one --gateway-ca, and a hold out of 1 to 3600. \
+     So do a network or label that does not read, a flag of the net, and these flags with another --gateway. \
+     These refuse it too (78): a token or via key that others may read or that is empty. So do a via key of fewer \
+     than 32 characters, and a CA that does not read.";
