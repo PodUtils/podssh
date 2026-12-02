@@ -30,6 +30,7 @@ mod env;
 pub(crate) mod lock;
 pub(crate) mod pipe;
 pub(crate) mod print;
+pub(crate) mod serve;
 pub(crate) mod ssh;
 pub(crate) mod system;
 #[cfg(unix)]
@@ -40,6 +41,8 @@ mod ways;
 
 #[cfg(all(test, unix))]
 mod pod_unit_tests;
+#[cfg(all(test, unix))]
+mod serve_tests;
 #[cfg(test)]
 mod system_tests;
 #[cfg(test)]
@@ -55,7 +58,7 @@ const PROGRAM_LIMIT: Duration = Duration::from_secs(10);
 pub(crate) enum Kind {
     Node,
     Ssh,
-    /// `podssh serve NAME`, whose unit is printed alone (`--print-unit`).
+    /// `podssh serve NAME` (`--print-unit`, T-709; `--install`, T-1076).
     Serve,
     /// `podssh pipe --install NAME A B` (T-726).
     Pipe,
@@ -76,7 +79,7 @@ impl Kind {
         match self {
             Kind::Node => format!("node {name} --install"),
             Kind::Ssh => format!("ssh --install {name}"),
-            Kind::Serve => format!("serve {name} --print-unit"),
+            Kind::Serve => format!("serve {name} --install"),
             Kind::Pipe => format!("pipe --install {name}"),
         }
     }
@@ -86,7 +89,7 @@ impl Kind {
         match self {
             Kind::Node => format!("node {name} --uninstall"),
             Kind::Ssh => format!("ssh --uninstall {name}"),
-            Kind::Serve => format!("serve {name} --print-unit"),
+            Kind::Serve => format!("serve {name} --uninstall"),
             Kind::Pipe => format!("pipe --uninstall {name}"),
         }
     }

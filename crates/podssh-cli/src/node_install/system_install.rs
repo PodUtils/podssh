@@ -19,6 +19,7 @@ use super::{env, lock, note_left, prepare, Kind, Spec, Target, PROGRAM_LIMIT};
 use crate::exitmap::sysexits::EX_CANTCREAT;
 use crate::node::NodeArgs;
 use crate::relay_settings::Refusal;
+use crate::serve::ServeArgs;
 
 /// Host adapter forwarding `admin` and `systemd_booted` to [`Probes`] so
 /// tests can supply their own probes without root.
@@ -57,6 +58,24 @@ pub(crate) fn install_node(args: &NodeArgs, err: &mut dyn Write) -> i32 {
     match made {
         Ok((spec, account, notes)) => install(&spec, &account, notes, err),
         Err(refusal) => refusal.report("node", err),
+    }
+}
+
+/// `podssh serve NAME --install --system --run-as USER` (T-1076): root
+/// reads no pair of USER's, as for a node; the unit's serve does, as USER.
+pub(crate) fn install_serve(args: &ServeArgs, err: &mut dyn Write) -> i32 {
+    let user = args.run_as.as_deref().unwrap_or_default();
+    let made = super::serve::label(args, "--install").and_then(|name| {
+        let account = check(&Probes::host(), user, &name, true)?;
+        let spec = super::serve::spec(args, &name, super::system_text::env_path(Kind::Serve, &name))?;
+        let cache = account.cache_dir();
+        let notes =
+            vec![format!("it reads the pair {name} and its keys from {}, the cache of {user}", cache.display())];
+        Ok((spec, account, notes))
+    });
+    match made {
+        Ok((spec, account, notes)) => install(&spec, &account, notes, err),
+        Err(refusal) => refusal.report("serve", err),
     }
 }
 

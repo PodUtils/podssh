@@ -85,15 +85,23 @@ pub(crate) fn layer() -> podssh_relay::session::Settings {
 }
 
 /// SIGHUP reads serve's keys again while the guard lives (T-855); nothing
-/// for a node of another kind. Called in the node's runtime.
+/// for a node of another kind. Called in the node's runtime. Once SIGHUP is
+/// caught, serve NAME holds the lock by which `podssh serve reload NAME`
+/// finds it (T-1076).
 pub(crate) fn hangups() -> crate::serve_keys::Hangups {
     match SERVED.get() {
-        Some(s) => crate::serve_keys::Hangups::start(
-            s.sources.clone(),
-            s.keys.clone(),
-            s.control.clone(),
-            s.settings.revoke_ends_sessions,
-        ),
+        Some(s) => {
+            let hangups = crate::serve_keys::Hangups::start(
+                s.sources.clone(),
+                s.keys.clone(),
+                s.control.clone(),
+                s.settings.revoke_ends_sessions,
+            );
+            if hangups.caught() {
+                crate::serve_reload::enter();
+            }
+            hangups
+        }
         None => crate::serve_keys::Hangups::none(),
     }
 }

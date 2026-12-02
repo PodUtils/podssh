@@ -125,6 +125,8 @@ mod notes_frames;
 mod notes_tuic;
 // A unit read before it is installed, and a system unit (T-709).
 mod notes_unit;
+// serve NAME in the background, as PID 1, and its reload (T-1076).
+mod notes_serve_service;
 // A node's route to a Unix socket, and the caller's line (T-714).
 mod notes_unix_route;
 // A node's net from a signed document at a URL (T-715).

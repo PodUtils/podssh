@@ -114,6 +114,8 @@ pub struct ServeArgs {
     pub privsep: Option<String>,
     /// The flags of `podssh node` that NAME's node takes (T-1075).
     pub node: crate::serve_node::NodeFlags,
+    /// `--install`, `--detach`, `--reap` and `serve reload NAME` (T-1076).
+    pub service: crate::serve_service::ServiceFlags,
     pub refused: Vec<(String, &'static str, &'static str)>,
 }
 
@@ -161,6 +163,7 @@ impl ServeArgs {
             run_as: matches.get_one::<String>("run-as").cloned(),
             privsep: matches.get_one::<String>("privsep").cloned(),
             node: crate::serve_node::NodeFlags::of(matches),
+            service: crate::serve_service::ServiceFlags::of(matches),
             refused,
         }
     }

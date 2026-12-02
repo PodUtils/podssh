@@ -194,12 +194,18 @@ pub(crate) fn check(probes: &Probes, user: &str, name: &str, install: bool) -> R
 }
 
 #[cfg(unix)]
-pub(crate) use super::system_install::{install_node, uninstall};
+pub(crate) use super::system_install::{install_node, install_serve, uninstall};
 
 /// Where no systemd can run.
 #[cfg(not(unix))]
 pub(crate) fn install_node(_: &crate::node::NodeArgs, err: &mut dyn std::io::Write) -> i32 {
     unavailable("a system unit of systemd is for Linux".into()).report("node", err)
+}
+
+/// Where no systemd can run.
+#[cfg(not(unix))]
+pub(crate) fn install_serve(_: &crate::serve::ServeArgs, err: &mut dyn std::io::Write) -> i32 {
+    unavailable("a system unit of systemd is for Linux".into()).report("serve", err)
 }
 
 #[cfg(not(unix))]

@@ -163,11 +163,20 @@ pub(crate) fn pod_unit(spec: &Spec, account: &Account) -> Result<pod_unit::Unit,
             // The login shell of the passwd entry, as sshd gives it.
             unit = unit.env("SHELL", shell);
         }
+        // The runtime directory of a login, by USER's number: a system
+        // unit's %U is root's, the manager's own (T-1076).
+        unit = unit.env("XDG_RUNTIME_DIR", &runtime_dir(account.uid));
     } else {
         unit.state_dir = Some(state_name(kind, name));
         paths(spec, account, &mut unit.hardening)?;
     }
     Ok(unit)
+}
+
+/// `/run/user/UID`, where logind keeps the runtime directory of the user of
+/// that number.
+pub(crate) fn runtime_dir(uid: u32) -> String {
+    format!("/run/user/{uid}")
 }
 
 /// The system unit of `spec`, rendered by `pod-unit`, which runs as `account`.

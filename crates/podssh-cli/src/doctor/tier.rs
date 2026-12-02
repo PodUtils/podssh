@@ -95,6 +95,8 @@ pub(super) const CLOSES: &[(Reason, &[Feature])] = &[
             feature("session", Some("detach"), "podssh started again from a file"),
             feature("node", Some("detach"), "podssh started again from a file"),
             feature("pipe", Some("detach"), "podssh started again from a file"),
+            feature("serve", Some("detach"), "podssh started again from a file"),
+            feature("serve", Some("reap"), "serve started again from a file, under its reaper"),
             feature("update", None, "the new binary run from a staged file"),
         ],
     ),

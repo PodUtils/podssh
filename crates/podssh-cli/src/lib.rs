@@ -383,6 +383,12 @@ mod serve_totp;
 mod serve_privsep;
 // Where `podssh serve` finds the peer of its stdin and its default keys.
 mod serve_where;
+// `podssh serve NAME` as a service: --install, --detach --restart, --reap and reload (T-1076).
+pub mod serve_service;
+// The reaper of `podssh serve` as PID 1, or with --reap (T-1076).
+mod serve_reap;
+// `podssh serve reload NAME` and the lock of the serve NAME that runs (T-1076).
+mod serve_reload;
 // `podssh serve --gateway FILE`: the route table read at the start (T-836).
 mod serve_gateway;
 // An approval service in place of a route table (T-1087).

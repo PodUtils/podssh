@@ -4568,7 +4568,7 @@ commands. The rules behind them:
 - **A unit read before it is installed, and a system unit of a named user
   (T-709).** `node NAME ... --print-unit` prints the unit that `--install`
   would write and writes nothing, on any system; `serve NAME ...
-  --print-unit` prints one that runs serve NAME (serve installs nothing).
+  --print-unit` prints the one that `serve NAME --install` writes (T-1076).
   `--install --system --run-as USER` writes
   `/etc/systemd/system/podssh-node-NAME.service` and runs `systemctl
   daemon-reload`, `enable` and `restart`. It probes first: root (77),
@@ -4603,6 +4603,40 @@ commands. The rules behind them:
   keeps no hardening: a user manager may have no namespaces to give.
   `--uninstall --system` (root) removes the unit, stopped first, and the
   file of the variables, its lock and their directory.
+- **serve NAME as a service (T-1076, GitHub #371).** `serve NAME --install`
+  and `--uninstall` take the installer of `node` above
+  (`crates/podssh-cli/src/node_install/serve.rs`), not a second one: a user
+  unit, a LaunchAgent or the crontab, and with `--system --run-as USER` the
+  system unit of serve. The unit runs `serve NAME` with the flags of the
+  run (`print.rs`, `serve_words`: `--privsep` only when given) and
+  `--env-file`, the private file `serve-NAME.env` of the variables, in the
+  cache, or `/var/lib/podssh-serve-NAME/` for a system unit; serve applies
+  it first and holds `FILE.lock`, as a node does. The system unit writes
+  `XDG_RUNTIME_DIR=/run/user/UID` with USER's number from `/etc/passwd`: in
+  a system unit `%U` is the manager's, root's. OpenRC and runit get no unit
+  until `pod-unit` renders them (PodUtils/podcrates#277); there, serve NAME
+  runs under `--detach --restart`. `serve NAME --detach` is `node
+  --detach`'s path (`detach::start`): this binary again with
+  `--detach-child`, ready at the node's line `online`; `--restart` puts the
+  supervisor of T-390 between, whose waits grow from 1 s to 30 s
+  (`pod_core::backoff`), each restart one line in the log, and `podssh
+  detached stop NAME` ends it. A detached serve holds its name's lock as a
+  node does (`detach::lock::enter_child` takes `serve`). As PID 1, or with
+  `--reap`, serve runs as the child of a reaper (`serve_reap.rs`): this
+  binary again with the same words and `PODSSH_SERVE_REAPER` set to the
+  reaper's pid, in a process group of its own. The reaper waits with
+  `waitpid(-1, WNOHANG)` after each SIGCHLD or each 250 ms, passes SIGTERM,
+  SIGINT, SIGHUP, SIGQUIT, SIGUSR1 and SIGUSR2 to serve alone, and exits
+  with serve's code (128 and the signal for a signal). A reaper in serve's
+  own process would take the statuses of the sessions that serve waits for;
+  in two processes, serve's children stay serve's, and only orphans come to
+  the reaper (as PID 1 by the kernel, with `--reap` on Linux as a
+  subreaper, `PR_SET_CHILD_SUBREAPER`). `podssh serve reload NAME` finds
+  the serve NAME that runs by `serve/NAME.lock` in the cache, which serve
+  takes once its SIGHUP is caught (`serve_reload.rs`), and sends it
+  SIGHUP: 0, else 69 when none runs, 77 when the signal is refused. The
+  reload reads what SIGHUP reads (the keys, the CAs, the revoked keys, the
+  routes); the node's other settings and its roads stay as they started.
 - **The journal's priorities (T-640, T-674, GitHub #138).** systemd files each
   line of a unit's stderr at one priority, `info`, so `journalctl -p
   warning -u UNIT` showed nothing that the node said. Where stderr is the

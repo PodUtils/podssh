@@ -279,12 +279,19 @@ pub fn add(cmd: Command, name: &str) -> Command {
         "update" => cmd,
         // `mcp` reads its messages on stdin, and takes no word.
         "mcp" => cmd,
-        // `serve --stdio` speaks SSH on stdin; `serve NAME` serves a pair's node.
-        "serve" => cmd.arg(
-            Arg::new("name")
-                .value_name("NAME")
-                .help("the label of a stored pair (podssh relay pair NAME), whose node this serves through the relay, with no TARGET and no listener; not with --stdio"),
-        ),
+        // `serve --stdio` speaks SSH on stdin; `serve NAME` serves a pair's node;
+        // `serve reload NAME` sends SIGHUP to the serve NAME that runs (T-1076).
+        "serve" => cmd
+            .arg(
+                Arg::new("name")
+                    .value_name("NAME")
+                    .help("the label of a stored pair (podssh relay pair NAME), whose node this serves through the relay, with no TARGET and no listener; not with --stdio; reload, then NAME: send SIGHUP to the serve NAME that runs here"),
+            )
+            .arg(
+                Arg::new("of")
+                    .value_name("NAME")
+                    .help("after reload: the label of the serve NAME that runs as this user, found by the lock that it holds in the cache"),
+            ),
         // `ts` takes its three forms: bare (status), `[user@]host` (a session)
         // and `-W` (a byte pipe).
         "ts" => cmd

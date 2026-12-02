@@ -265,7 +265,7 @@ pub fn enter_child(argv: &[OsString]) -> Option<i32> {
         return None;
     }
     let verb = argv.first().and_then(|w| w.to_str()).and_then(crate::flags::canonical_name)?;
-    if !matches!(verb, "ssh" | "pipe" | "node") {
+    if !matches!(verb, "ssh" | "pipe" | "node" | "serve") {
         return None;
     }
     if std::env::var_os(SUPERVISOR_VARIABLE).is_some() {

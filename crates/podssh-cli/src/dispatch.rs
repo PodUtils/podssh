@@ -225,8 +225,9 @@ pub fn run_with(p: &Parsed, s: &mut Streams<'_>, tty: Tty) -> i32 {
         Parsed::Serve(args) if args.totp_new.is_some() => {
             answer("serve", s, |out, err| crate::serve_totp::create(args, out, err))
         }
-        // SSH is on the process's own stdin and stdout; its lines on stderr.
-        Parsed::Serve(args) => crate::serve::run(args, s.err),
+        // SSH is on the process's own stdin and stdout; its lines on stderr;
+        // first the steps of a service, a reload and a reaper (T-1076).
+        Parsed::Serve(args) => crate::serve_service::run(args, s.out, s.err),
         Parsed::Session(args) if refusals("session", &args.refused, s.err) => EXIT_USAGE,
         Parsed::Session(args) => answer("session", s, |out, err| crate::session::run(args, out, err)),
         Parsed::Detached(args) if refusals("detached", &args.refused, s.err) => EXIT_USAGE,

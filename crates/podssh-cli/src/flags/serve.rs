@@ -8,9 +8,10 @@
 //! (T-124); an audit log (T-116); a one-time code (T-115); a gateway to
 //! private hosts by the login name (T-836), its routes from the net (T-902),
 //! its logins decided by an approval service (T-1087); SSH certificates
-//! (T-1078); the helper of the sessions (T-1074). Then the rows of `podssh
-//! node` that `serve NAME` takes, each the row of node's table itself, and
-//! the token of a named tunnel, `funnel`'s row (T-1075).
+//! (T-1078); the helper of the sessions (T-1074); serve NAME as a service, in
+//! the background and as PID 1 (T-1076). Then the rows of `podssh node` that
+//! `serve NAME` takes, each the row of node's table itself, and the token of a
+//! named tunnel, `funnel`'s row (T-1075).
 
 use super::{row, FlagKind, FlagRow};
 
@@ -197,9 +198,25 @@ const SERVE_OWN: &[FlagRow] = &[
         "check the chain of the audit log FILE, print what it found and the last line's SHA-256, and exit: 0 when it holds, 65 when a line was changed, 66 when FILE cannot be read", None),
     // A unit of systemd that runs serve NAME, printed (T-709).
     row(None, "print-unit", None, FlagKind::Supported,
-        "with NAME: print a unit of systemd that runs serve NAME with these flags, on stdout, and write nothing: a user unit, or with --system --run-as USER a system unit", None),
+        "with NAME: print the unit of systemd that --install would write, on stdout, and write nothing: a user unit, or with --system --run-as USER a system unit", None),
+    // serve NAME as a service of the host (T-1076).
+    row(None, "install", None, FlagKind::Supported,
+        "with NAME: make serve NAME with these flags a service of this user, which starts it again whenever it ends, as a probe finds one: a user unit of systemd, else a LaunchAgent, else a line of the crontab at boot and one each 5 minutes; no token is written into it; with --system, a system unit", None),
+    row(None, "uninstall", None, FlagKind::Supported,
+        "with NAME: remove the service that --install made for serve NAME, its file of variables and its lock, and nothing else", None),
     row(None, "system", None, FlagKind::Supported,
-        "with --print-unit: a system unit, /etc/systemd/system/podssh-serve-NAME.service, that runs as the user of --run-as, with the hardening that leaves its sessions as sshd's", None),
+        "with --install, --uninstall or --print-unit: a system unit, /etc/systemd/system/podssh-serve-NAME.service, that runs as the user of --run-as, with the hardening that leaves its sessions as sshd's; --install and --uninstall need root", None),
     row(None, "run-as", Some("USER"), FlagKind::Supported,
-        "with --system: the user that serve runs as, a user of /etc/passwd other than root; the unit names its HOME and its login shell", None),
+        "with --system: the user that serve runs as, a user of /etc/passwd other than root; the unit names its HOME, its login shell and its XDG_RUNTIME_DIR, /run/user/UID by the number", None),
+    row(None, "env-file", Some("FILE"), FlagKind::Supported,
+        "with NAME: read serve's variables from FILE, a private file of NAME=VALUE lines, before anything else; hold FILE.lock while it runs, so that a second start ends at once: the file that --install writes", None),
+    // In the background, where no init runs (T-1076).
+    row(None, "detach", None, FlagKind::Supported,
+        "with NAME: go to the background once the node is online, as podssh itself; for a serve that must outlive a logout or a reboot, --install", None),
+    row(None, "restart", None, FlagKind::Supported,
+        "with --detach: a small process in the background starts serve again whenever it ends, after a wait that grows from about 1 s to about 30 s, one line each time, but after 64, 77 or 78 or a stop of that process; it never gives up", None),
+    super::detach::DETACH_NAME,
+    // A reaper of orphaned processes, as PID 1 of a container (T-1076).
+    row(None, "reap", None, FlagKind::Supported,
+        "start serve as a child of this process, which reaps each orphaned process of the sessions (a subreaper on Linux), passes SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGUSR1 and SIGUSR2 on to serve, and exits with serve's code; on by itself as PID 1", None),
 ];

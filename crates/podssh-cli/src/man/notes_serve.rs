@@ -343,8 +343,12 @@ pub const SERVE: &[&str] = &[
     super::notes_serve_gateway::GATEWAY_NET,
     // Its logins decided by an approval service (T-1087).
     super::notes_serve_gateway::GATEWAY_APPROVE,
-    // A unit of systemd that runs serve NAME (T-709).
+    // A unit of systemd that runs serve NAME (T-709), and its install (T-1076).
     super::notes_unit::SERVE,
+    // In the background, as PID 1, and a reload (T-1076).
+    super::notes_serve_service::DETACH,
+    super::notes_serve_service::REAP,
+    super::notes_serve_service::RELOAD,
     "The connection ends when the client leaves: exit 0, else 255 when it failed; a stop exits 0, as does a session \
      that a reload ended. Without --stdio, NAME or --listen the run is a usage error (64). So are two of them, and \
      --shell with --no-shell. On Windows it exits 70.",

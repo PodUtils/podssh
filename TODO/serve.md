@@ -51,8 +51,8 @@ core: the handshake, a host key that does not change, and key authentication.
    key: exit 78. Invariant: no setting accepts each key. `auth_publickey`
    compares `key_data()`; the login name selects nothing.
 5. The verb: rows in `crates/podssh-cli/src/flags.rs:397-475` and
-   `crates/podssh-cli/src/positionals.rs:8-301`, an arm beside
-   `crates/podssh-cli/src/dispatch.rs:385-387`, the manual, `docs/cli.md`,
+   `crates/podssh-cli/src/positionals.rs:8-308`, an arm beside
+   `crates/podssh-cli/src/dispatch.rs:386-388`, the manual, `docs/cli.md`,
    `docs/STATUS.md`. The first source is `--stdio`, as `sshd -i`: OpenSSH
    then tests serve in the gate through `ProxyCommand`, with no listener.
    `podssh serve NAME` follows on the node runner of T-079. Windows: exit 70.
@@ -6263,7 +6263,7 @@ relaxes `NoNewPrivileges` because "sudo in a session needs it", which the proces
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:237` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
+- `crates/podssh-cli/src/serve.rs:240` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
   the mode of serve.
 - `crates/podssh-cli/src/harden.rs:130-147`: the plan's first step is `Step::NoNewPrivs`, then the bounding set and
   the sets are cleared.
@@ -6442,7 +6442,7 @@ time, so a road that rotates or stalls drops the node until it reconnects.
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:379` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
+- `crates/podssh-cli/src/serve.rs:382` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
 
 ## Approach
 
@@ -6561,7 +6561,7 @@ keys that keeps the live sessions.
 
 - `node_install/` writes units through `pod-unit` for `podssh node` (T-820, `partial`), including serve's relaxed
   hardening (`crates/podssh-cli/src/node_install/system_text.rs:57-61`); `serve NAME` does not reach it
-  (`crates/podssh-cli/src/serve.rs:379`).
+  (`crates/podssh-cli/src/serve.rs:382`).
 
 ## Approach
 
@@ -6579,6 +6579,61 @@ keys that keeps the live sessions.
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test serve_service
 ```
+
+## Decision
+
+2026-12-02.
+
+- **One installer.** `serve NAME --install` and `--uninstall` go to the installer of `node`
+  (`crates/podssh-cli/src/node_install/serve.rs`): `ways::install` for a user's service and
+  `system_install::install_serve` for a system unit; `--print-unit` prints the same unit, with `--env-file`. Lost: a
+  unit with no file of variables (T-709's), whose serve has no proxy at a host whose only way out is a proxy.
+- **The runtime directory.** A system unit of serve writes `XDG_RUNTIME_DIR=/run/user/UID` with USER's number from
+  `/etc/passwd`; `%U` of a system unit is the manager's (root's). The directory is there while logind keeps it (a login
+  of USER, or lingering); the note says so. A node's unit names none: it runs no login.
+- **`--detach --restart`.** The path of `node --detach` (`detach::start`, the supervisor of T-390), with `serve` among
+  the verbs whose detached child holds its name's lock. Only for NAME, whose node says `online`; `--stdio` and
+  `--listen` refuse it (64): their runs say no ready. Lost: a ready of `--listen` after the bind, which no request
+  asked for.
+- **The reaper.** As PID 1, or with `--reap`, the process forks serve (this binary again, the same words,
+  `PODSSH_SERVE_REAPER` set to its pid, in a process group of its own) and reaps with `waitpid(-1, WNOHANG)`; with
+  `--reap` on Linux it is a subreaper (`PR_SET_CHILD_SUBREAPER`). Lost: a `waitpid(-1)` inside serve, which would
+  take the statuses of the sessions that serve waits for by pid, so that each session's exit code would be lost. The
+  variable names the reaper's pid, and a run whose parent is another pid reaps as asked: a `serve --reap` in a
+  session of a served serve is not fooled by a copy of it. Signals go to serve alone, not to its group: serve ends
+  its sessions itself on a stop, and a second SIGTERM of the same moment kills them at once (T-117). serve takes the
+  terminal where the reaper was the foreground group, so that a Ctrl-C reaches it once. `--reap` with `--detach` is
+  refused (64): the reaper would hold the detached child's ready. The reaper keeps its privileges, as it does nothing
+  but wait: a NoNewPrivs on it would reach serve and stop the helper of T-1074.
+- **The reload.** `podssh serve reload NAME` sends SIGHUP to the serve NAME that holds `serve/NAME.lock` in the cache
+  (found by the lock, never by a pid alone, as `podssh detached` does). serve takes the lock once its SIGHUP is caught
+  (`node_serve::hangups`), so that no reload ends a serve whose default action of SIGHUP still holds. `reload` as the
+  first word is the reload always: a pair whose label is `reload` is not served as `serve reload`. Lost: a flag
+  (`serve NAME --reload`), which the request did not name. What SIGHUP reads again is T-117's, T-855's and T-1078's
+  (the keys, the CAs, the revoked keys, the routes). A reload of the node's settings and a cycle of its roads that
+  keeps the sessions of the resumable layer is the next step of this entry.
+
+## Correction
+
+2026-12-02. The Premise holds in part: `serve NAME --print-unit` reached `node_install` already (T-709,
+`crates/podssh-cli/src/node_install/print.rs`), but `--install` did not. `pod-unit` renders no OpenRC and no runit
+unit at podssh's pin (podcrates `v0.87.0`) nor on podcrates' `main` read on 2026-12-02: PodUtils/podcrates#277 asks for
+them. Approach item 1 for OpenRC and runit waits for that release; serve NAME runs there under `--detach --restart`.
+
+## Done
+
+2026-12-02, DRAFT (UNVERIFIED: no build ran in the draft).
+
+- `--install` and `--uninstall`, with `--system --run-as USER`, through `node_install`: the user's way that a probe
+  finds, or the system unit with `XDG_RUNTIME_DIR=/run/user/UID`; `--env-file` and its lock; `--print-unit` names the
+  file of the variables. Waits: OpenRC and runit (PodUtils/podcrates#277).
+- `--detach`, `--restart` and `--detach-name` for NAME; `podssh detached` lists and stops a detached serve.
+- The reaper as PID 1 and with `--reap` (`crates/podssh-cli/src/serve_reap.rs`).
+- `podssh serve reload NAME` by the lock of the serve that runs (`crates/podssh-cli/src/serve_reload.rs`). Waits: a
+  reload of the settings and a cycle of the roads that keeps the resumable layer's sessions.
+- The manual (`notes_unit.rs`, `notes_serve_service.rs`, the rows of `flags/serve.rs`) and `docs/cli.md`.
+- Tests: `cargo test -p podssh-cli --test serve_service` UNVERIFIED; `cargo test -p podssh-cli --lib
+  node_install::serve_tests serve_service serve_reload` UNVERIFIED.
 
 
 # T-1077: `podssh verify-access`: an end-to-end check of each configured road

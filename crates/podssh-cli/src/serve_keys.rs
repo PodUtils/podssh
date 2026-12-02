@@ -234,6 +234,13 @@ impl Hangups {
     }
 }
 
+impl Hangups {
+    /// Whether SIGHUP is caught now: then a reload no longer ends the run.
+    pub fn caught(&self) -> bool {
+        self.0.is_some()
+    }
+}
+
 impl Drop for Hangups {
     fn drop(&mut self) {
         if let Some(task) = self.0.take() {

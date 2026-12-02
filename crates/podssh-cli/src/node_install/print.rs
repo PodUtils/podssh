@@ -1,11 +1,10 @@
 //! `--print-unit` of `podssh node` and `podssh serve`: the unit of systemd
 //! on stdout, and nothing written: no unit, no file of variables, no state
-//! directory. A node's are the words of `--install`: a user unit, or with
+//! directory. Each is the words of `--install`: a user unit, or with
 //! `--system --run-as USER` the hardened system unit. A person reads it, or
 //! puts it in place by hand, on any system.
 
 use std::io::Write;
-use std::path::PathBuf;
 
 use super::system::{self, Probes};
 use super::{prepare, system_text, text, Kind, Spec, Target};
@@ -21,8 +20,8 @@ pub(crate) fn node(args: &NodeArgs, out: &mut dyn Write, err: &mut dyn Write) ->
     say(printed, "node", out, err)
 }
 
-/// `podssh serve NAME ... --print-unit`: a unit of serve NAME with these
-/// flags, which serve does not install itself.
+/// `podssh serve NAME ... --print-unit`: the unit of serve NAME with these
+/// flags that `--install` would write (T-1076).
 pub(crate) fn serve(args: &ServeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     say(serve_text(args), "serve", out, err)
 }
@@ -57,24 +56,16 @@ fn unit_of(spec: &Spec, target: &Target) -> Result<String, Refusal> {
 }
 
 fn serve_text(args: &ServeArgs) -> Result<String, Refusal> {
-    system::flags(false, false, true, args.system, args.run_as.as_deref())?;
-    if args.stdio {
-        return Err(Refusal::usage(
-            "--print-unit with --stdio: a unit runs serve NAME, the node of a pair; --stdio serves one ProxyCommand",
-        ));
-    }
-    if !args.listen.is_empty() {
-        return Err(Refusal::usage(
-            "--print-unit with --listen: a unit runs serve NAME, the node of a pair, which listens on nothing",
-        ));
-    }
-    let name = args.name.clone().ok_or_else(|| Refusal::usage("--print-unit needs NAME, the label of a pair"))?;
-    crate::pairs::check_label(&name)?;
+    let service = &args.service;
+    system::flags(service.install, service.uninstall, true, args.system, args.run_as.as_deref())?;
+    let name = super::serve::label(args, "--print-unit")?;
     let target = target(args.system, args.run_as.as_deref(), &name)?;
-    let words = serve_words(args, &name)?;
-    // serve keeps no file of variables: the unit names none.
-    let exe = super::this_binary()?;
-    let spec = Spec { kind: Kind::Serve, name, exe, args: words, dir: None, env_file: PathBuf::new() };
+    // The file of the variables that --install writes, named and not written (T-1076).
+    let env_file = match &target {
+        Target::System(_) => system_text::env_path(Kind::Serve, &name),
+        Target::User => super::env::planned(Kind::Serve, &name)?,
+    };
+    let spec = super::serve::spec(args, &name, env_file)?;
     unit_of(&spec, &target)
 }
 

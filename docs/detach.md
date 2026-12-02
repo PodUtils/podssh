@@ -81,7 +81,8 @@ service manager (UNVERIFIED).
 
 ## 4. The design
 
-- `--detach` on `ssh`, `pipe` (with a listening side) and `node`; `-f` and
+- `--detach` on `ssh`, `pipe` (with a listening side), `node` and `serve NAME`
+  (T-1076: ready at the node's line `online`, as a node); `-f` and
   `ForkAfterAuthentication yes` on `ssh`, as OpenSSH, with a command or `-N`.
 - The parent refuses what needs no network first (64, 78), refuses as PID 1
   (69), says the hazards that it finds (a systemd service, WSL, Termux, a
