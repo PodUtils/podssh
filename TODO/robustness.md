@@ -5354,3 +5354,103 @@ The Windows job of the next gate passes `access_relay`.
 
 2026-11-26: `crates/podssh-cli/tests/access_relay.rs` (`echo`); `cargo test -p podssh-cli --test access_relay` 3 passed
 here (Linux); clippy for `x86_64-pc-windows-gnu` clean. The proof is the next Windows job.
+
+# T-1088: `deny` is red on two advisories: curve25519-dalek's AVX-512 backend and snow's handshake rollback
+
+**Source:** the gate of `main` at `5dcfdcdc` and of the pull request of T-1087 (2026-12-01 and 2026-12-02, workflow
+`deny`)
+**Category:** defect
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`deny` fails on `main` and on each push since 2026-12-01: `cargo deny --locked check advisories` finds
+RUSTSEC-2026-0620 in `curve25519-dalek` 4.1.3 and 5.0.0, and RUSTSEC-2026-0626 in `snow` 0.10.0.
+
+## Premise
+
+- Read: RUSTSEC-2026-0620 (2026-11-29, x86_64; `rustsec/advisory-db:crates/curve25519-dalek/RUSTSEC-2026-0620.md`):
+  the AVX-512 backend of `curve25519-dalek` can compute a scalar multiplication on an attacker's point wrongly. It is
+  fixed in 5.1.0 and in no 4.x. 5.0.0 takes that backend with `--cfg curve25519_dalek_backend="avx512"` or the target
+  features `avx512ifma` and `avx512vl`; 4.0.0 to 4.1.3 only when built with nightly Rust, on a CPU that has them.
+- Read: RUSTSEC-2026-0626 (2026-11-30; `rustsec/advisory-db:crates/snow/RUSTSEC-2026-0626.md`): the rollback of
+  `snow`'s `HandshakeState` does not restore its `CipherState`, a denial of service by tampered input. It is fixed in
+  0.10.2 and ^0.9.7.
+- Read: `Cargo.lock` had `curve25519-dalek` 5.0.0 (russh, `x25519-dalek` 3, `ed25519-dalek` 3, `iroh-base`,
+  `tor-llcrypto`, `pod-wg`, `ironwood`) and 4.1.3 (`snow`, `ed25519-dalek` 2.2.0, `crypto_box`, `spake2`,
+  `peeroxide-dht`), and `snow` 0.10.0 through `pod-e2e` (`crates/podssh-relay/Cargo.toml`).
+- Read: each build that podssh ships is made with stable Rust (`.github/workflows/release.yml`); only `fuzz.yml` runs
+  nightly, and it ships nothing.
+
+## Approach
+
+`cargo update -p curve25519-dalek@5.0.0 --precise 5.1.0`, then `cargo update -p snow --precise 0.10.2`, the lock alone.
+4.x has no fixed release: `deny.toml` ignores RUSTSEC-2026-0620 with the judgement and the date, as T-745 did for
+SQLite; take the fix when the crates that bring 4.1.3 move to `curve25519-dalek` 5.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo deny --locked check advisories licenses bans sources
+cargo test -p podssh-cli --lib
+cargo test -p podssh-ssh --lib
+cargo test -p podssh-relay --lib
+```
+
+The next gate's `deny` is the check on CI.
+
+## Done
+
+2026-12-02, Rust 1.100.1, on a Linux host: the lock takes `curve25519-dalek` 5.1.0 and `snow` 0.10.2, whose
+`curve25519-dalek` is now 5.1.0. cargo-deny 0.20.2 (`cargo install --locked`): with the lock alone,
+`check advisories licenses bans sources` failed on RUSTSEC-2026-0620, for 4.1.3; with the ignore, "advisories ok, bans ok, licenses ok, sources ok".
+`-p podssh-cli --lib` (umask 022): 1426 passed; `-p podssh-ssh --lib`: 639 passed; `-p podssh-relay --lib`:
+81 passed, 0 failed; `-p podssh-cli --test serve_gateway_openssh`: 4 passed. The next gate's `deny` is the check on CI.
+
+# T-1089: The magic-wormhole relays of Least Authority take secp384r1 alone, which pod-tls does not offer
+
+**Source:** the gate's job `box` of the pull request of T-1087 (2026-12-02, workflow `build`), and `podssh doctor` on
+a Linux host
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+`podssh doctor` fails its check of the transit relay of Least Authority (`relay.mw.leastauthority.com`) with "TLS with
+relay.mw.leastauthority.com failed: received fatal alert: HandshakeFailure", and `box`, which wants each check of
+doctor ok, is red. The mailbox of the same operator fails the same way, but another mailbox answers. `box` passed on
+`main` on 2026-12-01.
+
+## Premise
+
+- Read, 2026-12-02, with OpenSSL 3.5.9's `s_client`: both hosts complete TLS 1.3 with `-groups secp384r1`, and answer
+  alert 40 (handshake failure) to `-groups X25519MLKEM768`, to `x25519` and to `P-256`.
+- Read: the provider of `pod-tls` (`PodUtils/podcrates:crates/pod-tls/src/crypto/suites.rs` at `v0.86.0`) offers the key
+  exchange groups X25519 and secp256r1 alone; `p384` is already an optional dependency of the crate.
+
+## Approach
+
+secp384r1 in `pod-tls`'s provider, beside X25519 and secp256r1 (`PodUtils/podcrates:crates/pod-tls/src/crypto/kx.rs`),
+with a handshake against a real peer, as the provider's rule asks; then podssh takes the release of podcrates that has
+it.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo build -p podssh-cli --bin podssh
+./target/debug/podssh doctor
+```
+
+The check of the transit relay reads ok; the next gate's `box` is the check on CI.
+
+## Blocker
+
+PodUtils/podcrates: `pod-tls` must offer secp384r1, in a release that podssh pins (a COORD issue `(to podcrates)`).

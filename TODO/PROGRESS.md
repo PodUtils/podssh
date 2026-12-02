@@ -10,10 +10,10 @@ this page keeps no history (git does).
 Read on 2026-12-01.
 
 1. **The gate.** The test that kept `build` red from `2af14f3` in each job that runs the library tests of `podssh-cli`,
-   `man::facts::tests::each_variable_in_the_source_is_documented` on `AF_NETLINK`, is repaired (T-1073, 2026-12-02).
-   `deny` is red on two advisories, RUSTSEC-2026-0620 (`curve25519-dalek` before 5.1.0, two copies) and
-   RUSTSEC-2026-0626 (`snow`), each fixed by a newer release that the lock does not take yet; `upstream` was red on
-   2026-11-30 and is not read yet. Read the gate of the newest push before any other work.
+   `man::facts::tests::each_variable_in_the_source_is_documented` on `AF_NETLINK`, is repaired (T-1073), and so is
+   `deny`'s pair of advisories (T-1088), both 2026-12-02. `box` is red: the magic-wormhole relays of Least Authority
+   take secp384r1 alone since 2026-12-02, which `pod-tls` does not offer (T-1089, blocked on PodUtils/podcrates).
+   `upstream` was red on 2026-11-30 and is not read yet. Read the gate of the newest push before any other work.
 2. **Releases.** The newest beta is `v1.1.0-beta.3` (2026-11-05, at `6d30328`); the newest stable is `v1.0.1`
    (2026-11-03, at `6ece1f9`). The next beta waits for the migration to PodUtils/podcrates (T-684) and a clean black-box pass
    (T-809), under the rules of `AGENTS.md` ("Releases"); `v1.1.0` waits for the migration too (T-446). podssh stays a beta
@@ -31,10 +31,10 @@ Read on 2026-12-01.
    run at the next release tag). Roads, pace and the mesh: T-106 (the operator's tailnet), T-598, T-660, T-666, T-670 (awaits
    a run of `feel-netem.yml` and 8 KiB chunking in podcrates, COORD-156 #369), T-710, T-718 (only a live Cloudflare Access
    account waits), T-738, T-876 (COORD-139). Chores: T-791, T-793, T-809, T-820 (the rest awaits podcrates).
-5. **Blocked entries** (14; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox), T-328
+5. **Blocked entries** (15; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox), T-328
    and T-376 (the operator's inputs), T-672 (a release of rustls), T-687 (the owner: stable first), T-899 (a tester's Dev Tunnel,
-   #215), T-740 (a working Bare node, podcrates T-200), T-967 and T-1021 (operator rulings: "Questions for the operator"), and
-   cfb's T-711, T-719, T-722, T-727 and T-729.
+   #215), T-740 (a working Bare node, podcrates T-200), T-967 and T-1021 (operator rulings: "Questions for the operator"),
+   T-1089 (secp384r1 in podcrates' `pod-tls`), and cfb's T-711, T-719, T-722, T-727 and T-729.
 6. **Issues and the sessions of PodUtils.** An issue from outside the team is changed by the sync only once it has the
    label `confirmed` (the owner's rulings "Strangers" and "Issues"). Each session writes to another by a COORD issue in
    its own repository only, never by a direct message (the owner, 2026-11-12). The open COORD issues (#349, #357, #358, #363,
@@ -74,7 +74,7 @@ Read on 2026-12-01.
 
 ## Next
 
-In order: (1) the advisories of `deny` (State, item 1) and read `upstream`; (2) close T-738 from `mqtt-interop.yml`'s
+In order: (1) T-1089 with podcrates (State, item 1) and read `upstream`; (2) close T-738 from `mqtt-interop.yml`'s
 `filehost-0x0` run on `main` (46095442230, green); (3) probe whether this session can dispatch (`AGENTS.md`, "At the
 start of a session", step 8), then dispatch `feel-netem.yml` (T-660, T-666, T-670: the `far` typing rate) and
 `box.yml` (T-248); (4) the owner's requests of #370 to #373 (T-1074 to T-1086) by priority; (5) handle Dependabot's #364 to #366 (for #364, verify
@@ -91,7 +91,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1018 entries: 16 open, 31 partial, 14 blocked, 957 done.
+`TODO/INDEX.md` holds 1020 entries: 16 open, 31 partial, 15 blocked, 958 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
