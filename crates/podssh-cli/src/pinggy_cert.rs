@@ -42,7 +42,7 @@ fn read(path: &Path) -> Result<Option<Key>, String> {
     if matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
         return Ok(None);
     }
-    let text = Zeroizing::new(podssh_relay::cache::read_private(path)?);
+    let text = Zeroizing::new(crate::secret_file::read(path)?);
     let der = certs::pem_block(&text, "PRIVATE KEY").ok_or_else(|| format!("{}: no PRIVATE KEY", path.display()))?;
     Key::from_pkcs8(&der).map(Some).map_err(|why| format!("{}: {why}", path.display()))
 }

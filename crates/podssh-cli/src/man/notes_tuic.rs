@@ -4,7 +4,7 @@
 pub const SSH_TUIC: &str = "--tuic FILE reaches the first hop through TUIC servers that you run (sing-box, mihomo, \
      shoes, Itsusinn's tuic), in place of the relay. It goes over QUIC where UDP passes: TUIC version 5, a server \
      that takes a user's UUID and a token of its password, then the target, and dials it. FILE must be yours and \
-     closed to others (chmod 600), as a pair file is: each line is a share link as panels and clients give it, \
+     closed to others (chmod 600), as each secret file is: each line is a share link as panels and clients give it, \
      tuic://UUID:PASSWORD@HOST:PORT, then ?sni= (or peer=) and alpn= (a comma list; h3 when none), joined by &, \
      and #TAG; # starts a comment. congestion_control, udp_relay_mode, disable_sni and reduce_rtt pass: the \
      first is the sender's own and no server reads it, and this road carries no UDP of its own. A certificate that is \

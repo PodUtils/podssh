@@ -50,9 +50,18 @@ fn at(cell: &Cell, flag: &str) -> String {
 /// home, and the variables that name them.
 fn credentials(s: &Session) -> [(&'static str, PathBuf); 2] {
     let (id, secret) = (s.home.join("access-id"), s.home.join("access-secret"));
-    std::fs::write(&id, format!("{ID}\n")).unwrap();
-    std::fs::write(&secret, format!("{SECRET}\n")).unwrap();
+    private_file(&id, &format!("{ID}\n"));
+    private_file(&secret, &format!("{SECRET}\n"));
     [("PODSSH_CF_ACCESS_CLIENT_ID_FILE", id), ("PODSSH_CF_ACCESS_CLIENT_SECRET_FILE", secret)]
+}
+
+/// `text` in the file `path`, closed to others, as a secret file must be
+/// (T-1081).
+fn private_file(path: &std::path::Path, text: &str) {
+    std::fs::write(path, text).unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(path, <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o600))
+        .unwrap();
 }
 
 /// The code, stdout and stderr of `child`, with `input` on its stdin, within
@@ -197,8 +206,8 @@ fn a_pair_s_road_and_operator_reach_the_relay_behind_access() {
 /// `_FILE` environment bindings.
 fn credentials_with(s: &Session, tag: &str, id: &str, secret: &str) -> [(&'static str, PathBuf); 2] {
     let (id_path, secret_path) = (s.home.join(format!("access-id-{tag}")), s.home.join(format!("access-secret-{tag}")));
-    std::fs::write(&id_path, format!("{id}\n")).unwrap();
-    std::fs::write(&secret_path, format!("{secret}\n")).unwrap();
+    private_file(&id_path, &format!("{id}\n"));
+    private_file(&secret_path, &format!("{secret}\n"));
     [("PODSSH_CF_ACCESS_CLIENT_ID_FILE", id_path), ("PODSSH_CF_ACCESS_CLIENT_SECRET_FILE", secret_path)]
 }
 

@@ -263,7 +263,7 @@ const FIRST: &[&str] = &[
     super::notes_public::PUBLIC,
     "--shadowsocks FILE reaches the first hop through Shadowsocks servers, in place of the relay: a server \
      that takes the target in an address header and dials it, with a key in place of a token. FILE must be \
-     yours and closed to others (chmod 600), as a pair file is: each line is an ss:// URI of SIP002, \
+     yours and closed to others (chmod 600), as each secret file is: each line is an ss:// URI of SIP002, \
      ss://USERINFO@HOST:PORT#TAG. Its USERINFO is method:password in base64url or percent-encoded (the older form, all \
      of it in base64, is read too); or subscription https://URL, a list that a provider serves; # \
      starts a comment. The methods are the AEAD ones, chacha20-ietf-poly1305, aes-256-gcm and aes-128-gcm, \

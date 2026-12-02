@@ -1,8 +1,8 @@
 //! `--tuic FILE` (T-581, the operator's ruling Q82): TUIC servers that the
 //! user runs (sing-box, mihomo, shoes, Itsusinn's tuic), in place of the
 //! relay, so that a server of the user's own is a road with no relay where
-//! UDP passes. FILE is private, as a pair file is
-//! (`podssh_relay::cache::read_private`): each line is a share link,
+//! UDP passes. FILE is a secret file, read as each one is
+//! (`crate::secret_file`, T-1081): each line is a share link,
 //! `tuic://UUID:PASSWORD@HOST:PORT?sni=&alpn=...`, whose UUID and password
 //! never go to argv, a log or a message; `#` starts a comment. The servers
 //! are tried in the order of the file, each after its probe of UDP
@@ -30,8 +30,7 @@ pub struct Servers {
 /// The file of `--tuic`: refused (78) when it is not this user's private
 /// file, or when a line cannot go.
 pub fn read(path: &str) -> Result<Servers, Refusal> {
-    let text =
-        podssh_relay::cache::read_private(Path::new(path)).map_err(|why| Refusal::config(format!("--tuic: {why}")))?;
+    let text = crate::secret_file::read(Path::new(path)).map_err(|why| Refusal::config(format!("--tuic: {why}")))?;
     let text = Zeroizing::new(text);
     parse(&text, path).map_err(Refusal::config)
 }

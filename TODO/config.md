@@ -1983,9 +1983,80 @@ that others read is no secret.
 One reader of a secret file for each of them: refuse `mode & 0o077 != 0` and a symbolic link on Unix with a
 documented exit code and one line naming the file; on Windows, the ACL check that the platform allows.
 
+## Decision
+
+- **One reader, in podssh-cli** (`crates/podssh-cli/src/secret_file.rs`): open with `O_NOFOLLOW | O_NONBLOCK |
+  O_NOCTTY`, then the owner, the mode and the kind from the open file, so that the file checked is the file read (no
+  check-then-use race); on Windows the open takes the link itself (`FILE_FLAG_OPEN_REPARSE_POINT`) and the handle's
+  owner and access list are checked by `pod_core::files::closed`, as OpenSSH for Windows reads a key. Lost: a change
+  of `read_private` in `crates/podssh-relay/src/cache.rs`, which pod-core took (its `SOURCES`, `taken`), so work on
+  it is podcrates'; pod-core's `read_own`, which refuses a link already, but opens a FIFO and waits for a writer,
+  caps each file at 64 KiB (a token holds a document in base64, up to 80 KiB), and says "another user's, or others
+  can read it" for each of two causes. podcrates is asked for a reader that refuses a link
+  (`pod_core::files::read_secret`), and this module becomes its glue when it comes.
+- **A hard link is refused too** (`st_nlink > 1`, Unix; a review of the draft, 2026-12-02): made from a directory
+  that others can write, it gives another private file of the user a second name that passes the owner and the mode.
+  The directories above the last name are not checked, as OpenSSH does not check those of a key; the module's
+  header says only the last name is guarded. Windows reads no count of names (the standard library has it on nightly
+  alone).
+- **A link is refused, a Kubernetes secret volume too** (its files are links into `..data`): the owner's rule says a
+  link, and whoever can change the link's directory can point the read at another file. The manual names the way:
+  mount the key with `subPath`, or copy it to a file of mode 0600; a Docker secret (root's, 0444) is copied too. Lost: a link followed when its target passes, which keeps the swap.
+- **The exit is 78**, as each of these readers gave already: a setting that names a file that podssh cannot use. A
+  missing file has its own line ("no such file", or the directory that is missing) under the same code, as each
+  reader said before.
+- **The readers moved**: Cloudflare Access's three files (`access::secret_file`), `--gsr-secret-file`,
+  `--tunnel-token-file`, `--via-auth-file`, `--chisel-auth-file`, `--wstunnel-secret-file`, `--turn-auth-file`,
+  `--proxy-auth-file`, `--shadowsocks`, `--vless`, `--trojan`, `--hysteria`, `--tuic`, `--frp`, the cloud roads'
+  `PODSSH_IAP_TOKEN_FILE`, `PODSSH_EICE_CREDENTIALS_FILE` and `PODSSH_WARP_TEAM_TOKEN_FILE`, a service's
+  `--env-file`, and the key of the Pinggy road's TLS kept beside a node's key. Left, each by a reason: `podssh ts
+  --ts-auth-key-file` (the feature `ts`, whose tests write the key with the umask's mode: a change with those tests
+  in a build with the feature); `PODSSH_DEVTUNNEL_TOKEN_FILE` (read in podssh-relay, which cannot reach podssh-cli:
+  with pod-core's reader); `serve --gateway-token` and `--gateway-via-key` (`read_own`, which refuses a link and a
+  file open to others already).
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test secret_files
 ```
+
+## Correction
+
+Read on 2026-12-02 at `2b0de03`, where the Premise and the Problem read otherwise:
+
+- `--token-file` and `--bootstrap-lease-file` are no flag of podssh yet: T-1079 adds `podssh net join --token-file`
+  (and `mint-token --token-file`), which reads through this entry's reader; T-1080's lease file is to read through it
+  too.
+- Most readers of a secret that the user names went through `podssh_relay::cache::read_private` already (a regular
+  file of this user that others cannot read), but it follows a link that the user gives, as its comment says, and
+  `--tunnel-token-file` (`crates/podssh-cli/src/funnel.rs`, `read_token`) read with `std::fs::read_to_string` and no
+  check at all. So the one reader is new, and each such reader moves to it.
+- A private key of `-i` is no such file: `crates/podssh-ssh/src/keys_words.rs` (`warn_if_readable_by_others`) uses a
+  key that others can read after a warning, by a rule that the manual states beside `-i` ("on some hosts chmod changes
+  nothing"; the target environment). Refusing it changes that rule, which is the owner's to change: this entry leaves
+  it, and the question is in the draft's report. A node's key (`--key`, `node-NAME.key`) is refused already when it
+  is a link or others can read it (`pod-identity`).
+
+## Done
+
+Drafted 2026-12-02 by a drafting agent; UNVERIFIED (nothing was built or run).
+
+- Changed: `crates/podssh-cli/src/secret_file.rs` (new: the one reader), `crates/podssh-cli/src/lib.rs`, the readers
+  (`access.rs`, `gsr.rs`, `funnel.rs`, `via/mod.rs`, `chisel/mod.rs`, `wstunnel/mod.rs`, `turn/mod.rs`,
+  `pipe/credentials.rs`, `shadowsocks/mod.rs`, `vless/mod.rs`, `trojan/mod.rs`, `hysteria/mod.rs`, `tuic/mod.rs`,
+  `frp_file.rs`, `ssh/cloud/google.rs`, `ssh/cloud/aws.rs`, `ssh/cloud/warp/road.rs`, `node_install/env.rs`,
+  `pinggy_cert.rs`), the manual (`man/data.rs`, the row of 78; `man/data_files.rs`, the row "each secret file"), the
+  tests that wrote a secret file with the umask's mode (`access.rs`'s, `ssh/cloudflare.rs`'s, `tests/access_headers.rs`,
+  `tests/access_relay.rs`), and `crates/podssh-cli/tests/secret_files.rs` (new).
+- The test: a table of modes (0600, 0400 and 0700 read; 0640, 0604, 0644, 0660, 0620, 0602, 0610, 0601 and 0666
+  refused, each line with its mode and `chmod 600`); a table of paths (a link to a private file, a dangling link, a
+  link to a directory, a missing file, a missing directory, a directory, a file over 64 KiB, a file that is no text,
+  and a cap of the caller's own), each refused by one line that names the file and its cause and holds no byte of
+  the secret; a hard link refused by both its names (review fixes); a FIFO refused at once; and a table of eight readers (gsr, Access, `--proxy-auth-file`, `--shadowsocks`,
+  `--vless`, `--trojan`, `--tuic`, `--hysteria`), each refusing a link and a file of mode 0644 with 78 and its flag.
+- Result: UNVERIFIED — `cargo test -p podssh-cli --test secret_files`, the unit tests of `access`, `gsr`,
+  `ssh::cloudflare`, `pinggy_cert`; `man_page`, `man_json`, `pod_model` (the sentences of the two new texts were
+  counted by a script of the rule, each at 25 words or fewer); `access_headers`, `access_relay`; clippy, rustfmt and
+  the Windows check (`FILE_FLAG_OPEN_REPARSE_POINT` and `pod_core::files::closed`).

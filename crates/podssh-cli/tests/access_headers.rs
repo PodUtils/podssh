@@ -116,6 +116,10 @@ impl Temp {
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let path = std::env::temp_dir().join(format!("podssh-access-headers-{}-{n}-{name}", std::process::id()));
         std::fs::write(&path, text).unwrap();
+        // A secret file is closed to others, or it is refused (T-1081).
+        #[cfg(unix)]
+        std::fs::set_permissions(&path, <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o600))
+            .unwrap();
         Temp(path)
     }
 

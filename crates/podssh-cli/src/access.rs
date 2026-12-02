@@ -10,8 +10,6 @@
 //! itself ([`podssh_ws::access`]); `cf://HOST` names its HOST by itself. No
 //! host of a pool or of a public fallback gets them.
 
-use std::io::Read;
-
 use podssh_ws::access::Named;
 use zeroize::Zeroizing;
 
@@ -54,12 +52,12 @@ pub fn check(name: &str, value: &str) -> Result<(), String> {
 }
 
 /// The credential in the file of `path`, which the variable `name` gives,
-/// trimmed. Each refusal names the variable and the path, never the value.
+/// trimmed: a secret file (`crate::secret_file`, T-1081), so no link and
+/// none that others can read. Each refusal names the variable and the path,
+/// never the value.
 pub fn secret_file(name: &str, path: &str) -> Result<Zeroizing<String>, String> {
-    let mut text = Zeroizing::new(String::with_capacity(MAX_VALUE + 1));
-    std::fs::File::open(path)
-        .and_then(|file| file.take(MAX_VALUE as u64 + 1).read_to_string(&mut text))
-        .map_err(|e| format!("{name}: {path}: {}", podssh_ws::text::said(&e)))?;
+    let text = crate::secret_file::read(std::path::Path::new(path)).map_err(|why| format!("{name}: {why}"))?;
+    let text = Zeroizing::new(text);
     let value = text.trim();
     if value.is_empty() {
         return Err(format!("{name}: {path} holds no credential"));
@@ -312,9 +310,15 @@ mod tests {
     use super::*;
     use crate::settings::Value;
 
+    /// A private file of the test, as a secret file must be (T-1081).
     fn file(at: &str, text: &str) -> String {
         let path = std::env::temp_dir().join(format!("podssh-access-{}-{at}", std::process::id()));
-        std::fs::write(&path, text).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        std::io::Write::write_all(&mut options.open(&path).unwrap(), text.as_bytes()).unwrap();
         path.to_string_lossy().into_owned()
     }
 

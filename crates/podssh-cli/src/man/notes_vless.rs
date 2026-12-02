@@ -4,7 +4,7 @@
 
 pub const SSH_VLESS: &str = "--vless FILE reaches the first hop through VLESS servers that you run (Xray-core, \
      shoes, sing-box), in place of the relay: a server that takes the target in a short header and dials it, with \
-     a user's ID in place of a token. FILE must be yours and closed to others (chmod 600), as a pair file is: each \
+     a user's ID in place of a token. FILE must be yours and closed to others (chmod 600), as a secret file is: each \
      line is a share link as panels and Xray-core's clients give it, vless://ID@HOST:PORT. Then come ?type=ws or \
      type=xhttp, security=tls, sni=, host=, path= and mode=, joined by &, and #TAG; # starts a comment. ID is a \
      UUID, or a word of 1 to 30 bytes, which Xray-core maps to one. type=ws carries the stream over a WebSocket \
@@ -56,7 +56,7 @@ pub const DOCTOR_VLESS: &str = "With --vless FILE, the section vless gives a lin
 pub const SSH_TROJAN: &str = "--trojan FILE reaches the first hop through Trojan servers that you run \
      (trojan-gfw, trojan-go, Xray-core, sing-box), in place of the relay: after a real TLS handshake the server \
      takes the SHA-224 of a password and the target in a short request, and dials it. FILE must be yours and \
-     closed to others (chmod 600), as a pair file is: each line is a share link as panels and clients give it, \
+     closed to others (chmod 600), as a secret file is: each line is a share link as panels and clients give it, \
      trojan://PASSWORD@HOST[:PORT] (443 when none). Then come ?type=tcp or type=ws, sni=, host= and path=, joined by \
      &, and #TAG; # starts a comment. type=tcp, the default, carries Trojan in TLS alone; type=ws in a WebSocket over \
      TLS at the path, which passes through a CDN or a front end that serves other paths. TLS goes to HOST:PORT, \

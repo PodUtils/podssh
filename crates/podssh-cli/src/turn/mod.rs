@@ -100,8 +100,7 @@ pub fn from(
         return Err(bad(format!("a TURN server asks a credential: give --turn-auth-file FILE, or {AUTH_ENV}")));
     };
     let at = format!("--turn-auth-file {path}");
-    let text =
-        podssh_relay::cache::read_private(Path::new(&path)).map_err(|why| Refusal::config(format!("{at}: {why}")))?;
+    let text = crate::secret_file::read(Path::new(&path)).map_err(|why| Refusal::config(format!("{at}: {why}")))?;
     let text = Zeroizing::new(text);
     let credentials = Credentials::parse(&text).map_err(|why| Refusal::config(format!("{at}: {why}")))?;
     Ok(Some(Road { server, credentials, trust }))

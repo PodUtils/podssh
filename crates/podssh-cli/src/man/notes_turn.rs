@@ -39,7 +39,7 @@ pub fn file() -> (Vec<String>, String) {
          password may hold colons); or auth-secret SECRET, the static-auth-secret of a coturn of use-auth-secret. \
          From it podssh makes a user and a password of a day, as coturn's REST API makes them. # starts a \
          comment. podssh reads it only as a regular file of yours that others cannot read (on Windows, as its \
-         access list says), as a pair file; else, and for a line that cannot be read, the run is refused (78), \
+         access list says), as each secret file; else, and for a line that cannot be read, the run is refused (78), \
          by the line's number and never its text. podssh never writes it."
             .to_string(),
     )

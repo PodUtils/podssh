@@ -113,8 +113,7 @@ fn is_user(value: &str) -> bool {
 
 /// The file at `path`, read as a private file of the user's.
 pub fn read(path: &str, trust: Trust, at: &str) -> Result<Frp, Refusal> {
-    let text =
-        podssh_relay::cache::read_private(Path::new(path)).map_err(|why| Refusal::config(format!("{at}: {why}")))?;
+    let text = crate::secret_file::read(Path::new(path)).map_err(|why| Refusal::config(format!("{at}: {why}")))?;
     let text = Zeroizing::new(text);
     parse(&text, trust).map_err(|why| Refusal::config(format!("{at}: {why}")))
 }

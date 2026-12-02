@@ -1,6 +1,6 @@
 //! `--shadowsocks FILE` (T-373, GitHub #62): a road through Shadowsocks
 //! servers that the user names, in place of the relay. FILE is private, as a
-//! pair file is (`podssh_relay::cache::read_private`): its `ss://` lines hold
+//! secret file is (`crate::secret_file`, T-1081): its `ss://` lines hold
 //! passwords, which never go to argv, a log or a message. Each line is an
 //! `ss://` URI, `subscription URL`, a list that a provider serves over
 //! TLS ([`subscription`]), or an Outline access key (T-493): `ssconf://...`,
@@ -43,8 +43,8 @@ pub struct Servers {
 /// The file of `--shadowsocks`: refused (78) when it is not this user's
 /// private file, or when a line cannot go.
 pub fn read(path: &str) -> Result<Servers, Refusal> {
-    let text = podssh_relay::cache::read_private(Path::new(path))
-        .map_err(|why| Refusal::config(format!("--shadowsocks: {why}")))?;
+    let text =
+        crate::secret_file::read(Path::new(path)).map_err(|why| Refusal::config(format!("--shadowsocks: {why}")))?;
     let text = Zeroizing::new(text);
     parse(&text, path).map_err(Refusal::config)
 }

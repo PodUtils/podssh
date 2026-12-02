@@ -96,8 +96,7 @@ impl Tokens {
         };
         let named = format!("{var}: {path}");
         let text = Zeroizing::new(
-            podssh_relay::cache::read_private(Path::new(&path))
-                .map_err(|why| TokenFault::Config(format!("{var}: {why}")))?,
+            crate::secret_file::read(Path::new(&path)).map_err(|why| TokenFault::Config(format!("{var}: {why}")))?,
         );
         let source = parse(&text, PathBuf::from(&path)).map_err(|why| TokenFault::Config(format!("{named}: {why}")))?;
         Ok(Tokens { source, named, trust, cached: Mutex::new(None) })
@@ -124,7 +123,7 @@ impl Tokens {
     }
 
     fn read_file(&self, path: &Path) -> Result<Zeroizing<String>, TokenFault> {
-        let read = podssh_relay::cache::read_private(path);
+        let read = crate::secret_file::read(path);
         let text = Zeroizing::new(read.map_err(|why| TokenFault::Config(format!("{}: {why}", self.named)))?);
         let token = text.trim();
         podssh_ws::iap::check_token(token).map_err(|why| TokenFault::Config(format!("{}: {why}", self.named)))?;

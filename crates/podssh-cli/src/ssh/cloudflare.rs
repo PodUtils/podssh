@@ -270,6 +270,10 @@ mod tests {
     fn cloudflare_token_comes_from_its_file_and_the_variable_wins() {
         let file = std::env::temp_dir().join(format!("podssh-cf-token-{}", std::process::id()));
         std::fs::write(&file, "token.from.the-file\n").unwrap();
+        // A secret file is closed to others, or it is refused (T-1081).
+        #[cfg(unix)]
+        std::fs::set_permissions(&file, <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o600))
+            .unwrap();
         let path = file.to_string_lossy().into_owned();
         let read = |var: Option<&'static str>| {
             let path = path.clone();

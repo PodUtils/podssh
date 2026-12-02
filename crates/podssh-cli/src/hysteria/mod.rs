@@ -1,7 +1,7 @@
 //! `--hysteria FILE` (T-580, the operator's ruling Q82): Hysteria 2 servers
 //! that the user runs (`apernet/hysteria`), in place of the relay, where UDP
-//! passes. FILE is private, as a pair file is
-//! (`podssh_relay::cache::read_private`): each line is a share link,
+//! passes. FILE is a secret file, read as each one is
+//! (`crate::secret_file`, T-1081): each line is a share link,
 //! `hysteria2://AUTH@HOST[:PORT]/?sni=&pinSHA256=&obfs=salamander&...`, or
 //! `hy2://`, whose credential never goes to argv, a log or a message; `#`
 //! starts a comment. The servers are tried in the order of the file, as the
@@ -33,8 +33,8 @@ pub struct Servers {
 /// The file of `--hysteria`: refused (78) when it is not this user's
 /// private file, or when a line cannot go.
 pub fn read(path: &str) -> Result<Servers, Refusal> {
-    let text = podssh_relay::cache::read_private(Path::new(path))
-        .map_err(|why| Refusal::config(format!("--hysteria: {why}")))?;
+    let text =
+        crate::secret_file::read(Path::new(path)).map_err(|why| Refusal::config(format!("--hysteria: {why}")))?;
     let text = Zeroizing::new(text);
     parse(&text, path).map_err(Refusal::config)
 }

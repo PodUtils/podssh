@@ -135,10 +135,12 @@ pub fn run(args: &FunnelArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     code
 }
 
-/// The tunnel of a token file: its own user's file, as a key is.
+/// The tunnel of a token file: a secret file (`crate::secret_file`,
+/// T-1081), its own user's, closed to others and no link.
 fn read_token(path: &str) -> Result<api::Tunnel, Refusal> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| Refusal::config(format!("--tunnel-token-file {path}: {}", podssh_ws::text::said(&e))))?;
+    let text = crate::secret_file::read(std::path::Path::new(path))
+        .map_err(|why| Refusal::config(format!("--tunnel-token-file: {why}")))?;
+    let text = zeroize::Zeroizing::new(text);
     token::read(&text).map_err(|why| Refusal::config(format!("--tunnel-token-file {path}: {why}")))
 }
 

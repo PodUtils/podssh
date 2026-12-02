@@ -7969,6 +7969,19 @@ nothing did), and why.
   T-1008) or `PODSSH_RELAY_ADDR` (also for `podssh ssh`). The same value as a
   flag is a usage error. The shell statuses 1 and 2 are not used for these, because a
   script cannot tell them from other programs' failures.
+- A secret file that a flag or a variable names (a token, a credential, a
+  shared secret, a file of share links) is read by one reader,
+  `crates/podssh-cli/src/secret_file.rs` (T-1081): a regular file of the
+  user, closed to the others (on Unix no bit of `0077` in its mode), whose
+  last name is no symbolic link and, on Unix, that has no second name (a
+  hard link, `st_nlink > 1`). The open refuses the link (`O_NOFOLLOW`, and
+  `O_NONBLOCK` so that a FIFO does not hang the run), and the owner, the mode
+  and the count of names come from the open file, so the file checked is the
+  file read. The directories above the last name are not checked, as
+  OpenSSH does not check those of a key; on Windows the handle of the link itself, and its access list
+  as OpenSSH for Windows reads a key. Each other file is 78, by one line
+  that names the file and its cause and never a byte of it. A private key of
+  `-i` is not such a file: it is used after a warning, as before.
 - `podssh ssh` uses the codes of OpenSSH, so it can replace `ssh` in
   scripts: the remote status unchanged (0 and 127 included), and 255 for a
   failure of podssh. A remote command stopped by a signal gives 128 plus the

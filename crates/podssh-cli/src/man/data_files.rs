@@ -239,16 +239,16 @@ pub fn files() -> Vec<(Vec<String>, String)> {
         (
             vec!["the file of --shadowsocks".to_string()],
             "The Shadowsocks servers of --shadowsocks: ss:// lines, subscription lines and access keys (see podssh \
-             ssh). Its keys hold passwords. So podssh reads it as it reads a pair file: only as a regular file of \
-             yours that others cannot read (on Windows, as its access list says); else, and for a line that cannot be \
-             read, the run is refused (78). podssh never writes it."
+             ssh). Its keys hold passwords. So podssh reads it as it reads each secret file, at its own path: only \
+             as a regular file of yours that others cannot read (on Windows, as its access list says); else, and for \
+             a line that cannot be read, the run is refused (78). podssh never writes it."
                 .to_string(),
         ),
         (
             vec!["the file of --via-auth-file".to_string()],
             "The Basic credentials of the forward proxy of --via: one line, USER:PASSWORD, or the password alone \
              when the URL names USER; # starts a comment. podssh reads it only as a regular file of yours that \
-             others cannot read (on Windows, as its access list says), as a pair file; else, and for a line that \
+             others cannot read (on Windows, as its access list says), as each secret file; else, and for a line that \
              cannot be read, the run is refused (78), and no message shows the line. podssh never writes it."
                 .to_string(),
         ),
@@ -256,10 +256,10 @@ pub fn files() -> Vec<(Vec<String>, String)> {
             ["the file of --vless", "the file of --trojan", "the file of --tuic"].map(String::from).to_vec(),
             "The VLESS servers of --vless, the Trojan servers of --trojan, or the TUIC servers of --tuic: a \
              vless://, trojan:// or tuic:// share link on each line (see podssh ssh); # starts a comment. Each link \
-             holds its user's ID or password. So podssh reads it as it reads a pair file: only as a regular file of \
-             yours that others cannot read (on Windows, as its access list says); else, and for a line that \
-             cannot be read, the run is refused (78), by the line's number, never its text. podssh never writes \
-             it."
+             holds its user's ID or password. So podssh reads it as it reads each secret file, at its own path: \
+             only as a regular file of yours that others cannot read (on Windows, as its access list says); else, \
+             and for a line that cannot be read, the run is refused (78), by the line's number, never its text. \
+             podssh never writes it."
             .to_string(),
         ),
         (
@@ -269,7 +269,7 @@ pub fn files() -> Vec<(Vec<String>, String)> {
              sent as Basic, or authorization VALUE, sent as it is, the Authorization that its restrictions match; \
              each once, and one of the last two; or one line, the prefix alone. # starts a comment. podssh reads \
              it only as a regular file of yours that others cannot read (on Windows, as its access list says), as \
-             a pair file; else, and for a line that cannot be read, the run is refused (78), by the line's number \
+             each secret file; else, and for a line that cannot be read, the run is refused (78), by the line's number \
              and never its text. podssh never writes it."
                 .to_string(),
         ),
@@ -373,5 +373,33 @@ pub fn files() -> Vec<(Vec<String>, String)> {
     rows.push(super::super::notes_gsr::file());
     rows.push(super::super::notes_bucket::file());
     rows.push(super::super::notes_dns::file());
+    rows.push(secret_files());
     rows
+}
+
+/// The row of the secret files (T-1081): one reader, `crate::secret_file`,
+/// and one rule for each of them.
+fn secret_files() -> (Vec<String>, String) {
+    (
+        vec!["each secret file".to_string()],
+        "Each file that holds a secret and that a flag or a variable names. These are the token of podssh net join \
+         --token-file, which podssh net mint-token --token-file writes, and the token of podssh funnel \
+         --tunnel-token-file. They are the files of Cloudflare Access (PODSSH_CF_ACCESS_TOKEN_FILE, \
+         PODSSH_CF_ACCESS_CLIENT_ID_FILE and PODSSH_CF_ACCESS_CLIENT_SECRET_FILE) and the secret of \
+         --gsr-secret-file. They are the files of --via-auth-file, --chisel-auth-file, --wstunnel-secret-file, \
+         --turn-auth-file and --proxy-auth-file, and of --shadowsocks, --vless, --trojan, --hysteria, --tuic and \
+         --frp. They are PODSSH_IAP_TOKEN_FILE, PODSSH_EICE_CREDENTIALS_FILE, PODSSH_WARP_TEAM_TOKEN_FILE and a \
+         service's --env-file. podssh reads one only when it is a regular file of yours that others cannot read: \
+         on Unix no bit of 0077 in its mode, so 0600 or 0400. Its last name must be no symbolic link, and on Unix \
+         it must have no other name (a hard link). The open refuses a link, and the owner, the mode and the names \
+         come from the open file. So the file checked is the file read. The directories above it are yours to \
+         keep, as OpenSSH keeps those of a key. On Windows a link or a junction is refused too. Its access list \
+         must let in nobody but you, SYSTEM and the Administrators, as OpenSSH for Windows reads a key. Else the \
+         run is refused (78) by one line that names the file and the cause. The causes are a link, a hard link, \
+         its mode, another owner, no such file, no regular file, more than 64 KiB, or no text. The line never \
+         holds a byte of the file. A secret of a Kubernetes volume is a link, root's, of mode 0644 by default; a \
+         Docker secret is root's, of mode 0444. Mount such a key with subPath, or copy it to a file of yours of \
+         mode 0600. A private key of -i is no such file: it is used after a warning (see podssh ssh)."
+            .to_string(),
+    )
 }

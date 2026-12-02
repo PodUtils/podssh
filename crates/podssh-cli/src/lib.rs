@@ -327,6 +327,8 @@ pub mod relay_ends;
 // `podssh proxy` in the resumable layer at podssh's relay role, where it is
 // asked for and offered (T-173).
 pub mod relay_layer;
+// The one reader of a file that holds a secret: no link, closed to others (T-1081).
+pub mod secret_file;
 // The notes of an opener that wants a Send sink, said by a caller whose sink
 // is not (pod-relay's opener and roads).
 pub mod send_notes;

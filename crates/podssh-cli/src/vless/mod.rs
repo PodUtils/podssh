@@ -1,7 +1,7 @@
 //! `--vless FILE` (T-440, the operator's ruling Q66): VLESS servers that the
 //! user runs (Xray-core, shoes, sing-box), in place of the relay, so that a
 //! server of the user's own is a road with no relay. FILE is private, as a
-//! pair file is (`podssh_relay::cache::read_private`): each line is a share
+//! secret file is (`crate::secret_file`, T-1081): each line is a share
 //! link, `vless://ID@HOST:PORT?type=ws|xhttp&security=tls&...`, whose ID never
 //! goes to argv, a log or a message; `#` starts a comment. The servers are
 //! tried in the order of the file, as the relay hosts are (T-220). The stream
@@ -34,8 +34,7 @@ pub struct Servers {
 /// The file of `--vless`: refused (78) when it is not this user's private
 /// file, or when a line cannot go.
 pub fn read(path: &str) -> Result<Servers, Refusal> {
-    let text =
-        podssh_relay::cache::read_private(Path::new(path)).map_err(|why| Refusal::config(format!("--vless: {why}")))?;
+    let text = crate::secret_file::read(Path::new(path)).map_err(|why| Refusal::config(format!("--vless: {why}")))?;
     let text = Zeroizing::new(text);
     parse(&text, path).map_err(Refusal::config)
 }

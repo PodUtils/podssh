@@ -4,8 +4,9 @@
 //! argv, a URL or a line: the relay of gsocket derives the meeting address
 //! and the password of TLS with SRP from it, so whoever holds it reaches the
 //! node's door. The file is read only as a regular file of this user that
-//! nobody else can read, as ssh reads a key, and no word of a refusal holds
-//! its text. In a build without the feature `gsr`, the flags are refused
+//! nobody else can read, at its own path and never through a link, as each
+//! secret file is (`crate::secret_file`, T-1081), and no word of a refusal
+//! holds its text. In a build without the feature `gsr`, the flags are refused
 //! with exit 70, and the variable alone is passed over in silence.
 
 use std::fmt;
@@ -69,8 +70,7 @@ pub fn parse(text: &str, at: &str) -> Result<Secret, Refusal> {
 /// from, for the words.
 pub fn read(path: &str, flag: &str) -> Result<Secret, Refusal> {
     let at = format!("{flag} {path}");
-    let text =
-        podssh_relay::cache::read_private(Path::new(path)).map_err(|why| Refusal::config(format!("{at}: {why}")))?;
+    let text = crate::secret_file::read(Path::new(path)).map_err(|why| Refusal::config(format!("{at}: {why}")))?;
     let text = Zeroizing::new(text);
     parse(&text, &at)
 }

@@ -47,7 +47,7 @@ pub fn credentials_from(read: &dyn Fn(&str) -> Option<String>, home: Option<&Pat
             }
         },
     };
-    let text = Zeroizing::new(podssh_relay::cache::read_private(&path).map_err(|why| format!("{what}: {why}"))?);
+    let text = Zeroizing::new(crate::secret_file::read(&path).map_err(|why| format!("{what}: {why}"))?);
     let profile = read(PROFILE_ENV).map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
     let profile = profile.as_deref().unwrap_or("default");
     let found = if text.trim_start().starts_with('{') { from_json(&text) } else { from_ini(&text, profile) };

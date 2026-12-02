@@ -97,8 +97,8 @@ pub fn from(
     let secret = match flags.secret_file.clone().or(secret_env) {
         Some(path) => {
             let at = format!("--wstunnel-secret-file {path}");
-            let text = podssh_relay::cache::read_private(Path::new(&path))
-                .map_err(|why| Refusal::config(format!("{at}: {why}")))?;
+            let text =
+                crate::secret_file::read(Path::new(&path)).map_err(|why| Refusal::config(format!("{at}: {why}")))?;
             let text = Zeroizing::new(text);
             Secret::parse(&text).map_err(|why| Refusal::config(format!("{at}: {why}")))?
         }

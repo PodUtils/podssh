@@ -4,8 +4,8 @@
 pub const SSH: &str = "--hysteria FILE reaches the first hop through Hysteria 2 servers that you run \
      (apernet/hysteria), in place of the relay, where UDP passes: a server of QUIC that takes a credential in one \
      HTTP/3 request and dials the target named on a stream of its own. To one who has no credential it is a web \
-     server. FILE must be yours and closed to others (chmod 600), as a \
-     pair file is: each line is a share link as Hysteria's clients give it, hysteria2://AUTH@HOST[:PORT]/ or hy2:// \
+     server. FILE must be yours and closed to others (chmod 600), as each \
+     secret file is: each line is a share link as Hysteria's clients give it, hysteria2://AUTH@HOST[:PORT]/ or hy2:// \
      (443 when no port). Then come ?sni=, pinSHA256=, insecure=, obfs=salamander and obfs-password=, joined by &, and \
      #NAME; # starts a comment. AUTH is the server's password, or USER:PASSWORD for its userpass. \
      TLS 1.3 is checked for sni (else HOST) with podssh's trust (--ca-file). With pinSHA256 (64 hex digits, as \
@@ -43,9 +43,9 @@ pub fn file() -> (Vec<String>, String) {
         vec!["the file of --hysteria".to_string()],
         "The Hysteria 2 servers of --hysteria: a hysteria2:// or hy2:// share link on each line (see podssh ssh); # \
          starts a comment. Each link holds the server's credential, and Salamander's password where it names one. So \
-         podssh reads it as it reads a pair file: only as a regular file of yours that others cannot read (on Windows, \
-         as its access list says); else, and for a line that cannot be read, the run is refused (78), by the line's \
-         number, never its text. podssh never writes it."
+         podssh reads it as it reads each secret file, at its own path: only as a regular file of yours that \
+         others cannot read (on Windows, as its access list says); else, and for a line that cannot be read, the \
+         run is refused (78), by the line's number, never its text. podssh never writes it."
             .to_string(),
     )
 }

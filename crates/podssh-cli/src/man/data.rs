@@ -154,7 +154,9 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              podssh session start and serve: PODSSH_LISTEN is no, or no directory takes the session's socket. podssh \
              serve: no authorized key, or a key file or the host key that cannot be used, or no shell that runs. \
              podssh agent: no terminal and no SSH_ASKPASS that runs, to ask a passphrase or a password. podssh \
-             verify-access: a setting or a pair that cannot be used, as for podssh ssh.",
+             verify-access: a setting or a pair that cannot be used, as for podssh ssh. Each command: a secret file \
+             that a flag or a variable names (see FILES) cannot be used. It is a link, another user's, open to others \
+             by its mode, missing, or no regular file; the line names the file and the cause.",
         ),
         row(
             podssh_ssh::EXIT_FAILURE,

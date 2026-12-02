@@ -103,8 +103,7 @@ fn api_route() -> Result<Option<String>, Failed> {
 fn team_token() -> Result<Option<zeroize::Zeroizing<String>>, Failed> {
     let Some(path) = std::env::var_os(TEAM_TOKEN_FILE_ENV) else { return Ok(None) };
     let path = PathBuf::from(path);
-    let text =
-        podssh_relay::cache::read_private(&path).map_err(|why| (format!("{TEAM_TOKEN_FILE_ENV}: {why}"), EX_CONFIG))?;
+    let text = crate::secret_file::read(&path).map_err(|why| (format!("{TEAM_TOKEN_FILE_ENV}: {why}"), EX_CONFIG))?;
     let token = zeroize::Zeroizing::new(text.trim().to_string());
     if token.is_empty() || token.contains(['\r', '\n']) {
         return Err((format!("{TEAM_TOKEN_FILE_ENV}: {} holds no token on one line", path.display()), EX_CONFIG));
