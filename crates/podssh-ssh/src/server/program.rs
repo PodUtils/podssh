@@ -68,7 +68,7 @@ pub(super) async fn start_program(
     said.iter().for_each(|told| settings.say(told));
     open.extras = extras;
     let child_env = env::with_original(child_env, original.map(std::ffi::OsString::from_vec));
-    child::spawn(open, id, &found.path, program, child_env)
+    child::spawn(open, id, &found.path, program, child_env).await
 }
 
 #[cfg(not(unix))]

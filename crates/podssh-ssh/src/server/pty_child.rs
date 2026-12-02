@@ -22,12 +22,17 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};
 use tokio::sync::watch;
 
 use super::channel::{Open, Program};
-use super::child::{command, pump_told, Running};
+use super::child::{pump_told, spec, Running};
 use super::frames::FIRST_VIEW;
 use super::predict::Teller;
+use super::privsep::Spec;
 use super::pty::{self, Pair};
 use super::share_told::Ticks;
 use super::share_view::{open_hub, Tee, Telling};
+#[cfg(target_os = "linux")]
+use super::spawned::say;
+use super::spawned::Spawned;
+use super::start::Extras;
 use crate::terminal::Size;
 
 /// A pty granted to a channel, until its program starts; then its master
@@ -88,7 +93,7 @@ fn nonblocking(fd: &OwnedFd) -> io::Result<()> {
 /// Start `program` on the pty of `open`, and the task that serves it to its
 /// end. `TERM` is the request's and `SSH_TTY` names the slave, as sshd sets
 /// them.
-pub(super) fn spawn(
+pub(super) async fn spawn(
     open: &mut Open,
     id: ChannelId,
     shell: &Path,
@@ -107,44 +112,17 @@ pub(super) fn spawn(
         Some(id) => super::kept_ask::with_id(env, id),
         None => env,
     };
-    let mut cmd = command(shell, &program, env)?;
+    let mut spec = spec(shell, &program, env)?;
     // The shell's start files of the marks (T-120), for a login shell.
     if let Some(files) = open.extras.marks.as_ref() {
-        files.apply(&mut cmd);
+        files.mark(&mut spec);
     }
-    let copy =
-        |what: &str| slave.try_clone().map_err(|e| format!("{}: {what}: {}", granted.name, podssh_ws::text::said(&e)));
-    cmd.stdin(Stdio::from(copy("stdin")?)).stdout(Stdio::from(copy("stdout")?)).stderr(Stdio::from(copy("stderr")?));
-    // A session of its own whose controlling terminal is the slave: Ctrl-C
-    // on the pty reaches the child's foreground group, and a hangup its
-    // session. std puts the standard files in place before this runs.
-    // SAFETY: setsid and ioctl are async-signal-safe and touch no memory of
-    // the parent.
-    unsafe {
-        cmd.pre_exec(|| {
-            if libc::setsid() == -1 {
-                return Err(io::Error::last_os_error());
-            }
-            if libc::ioctl(0, libc::TIOCSCTTY as _, 0) == -1 {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-    // Where systemd is there, the child waits for its move into a scope of
-    // its own before its exec (T-122).
-    #[cfg(target_os = "linux")]
-    let moving = held(&mut cmd, &mut open.extras);
-    let spawned = cmd.spawn();
-    #[cfg(target_os = "linux")]
-    if let Some(Err(why)) = moving.map(|moving| moving.finish()) {
-        say(&open.extras, &format!("the session stays in serve's own cgroup: {why}"));
-    }
+    let name = granted.name.clone();
+    let spawned = on_tty(&spec, &slave, &name, &open.extras).await;
     // Each copy of the slave in this process closes now, or the master
     // never sees the end of the child's output.
-    drop(cmd);
     drop(slave);
-    let mut child = spawned.map_err(|e| format!("{}: {}", shell.display(), super::shell::not_started(&e)))?;
+    let mut child = spawned?;
     let running = Running::take(open, id, &mut child)?;
     let Some(granted) = open.pty.as_ref() else { return Err("no pty on this channel".into()) };
     let (master, size) = (granted.master.clone(), granted.size);
@@ -231,29 +209,74 @@ pub(super) fn spawn(
     Ok(())
 }
 
-/// The hold of the child for its move into a scope (T-122), armed on `cmd`
-/// where the probe found systemd. A hold that cannot be made starts the
-/// child where serve is, with one line.
-#[cfg(target_os = "linux")]
-fn held(cmd: &mut tokio::process::Command, extras: &mut super::start::Extras) -> Option<super::scope::Moving> {
-    let tool = extras.scope.take()?;
-    match super::scope::Hold::new(tool).and_then(super::scope::Hold::start) {
-        Ok(moving) => {
-            moving.arm(cmd);
-            Some(moving)
+/// Start `spec` on the pty's `slave` (named `name`), in a session of its
+/// own whose controlling terminal is the slave: by serve's helper where
+/// there is one (T-1074), else here. Where systemd is there, the child
+/// waits for its move into a scope of its own before its exec (T-122).
+/// `Err` is the line for the client's stderr.
+async fn on_tty(spec: &Spec, slave: &OwnedFd, name: &str, extras: &Extras) -> Result<Spawned, String> {
+    #[cfg(target_os = "linux")]
+    if let Some(helper) = extras.helper.as_ref() {
+        let moving = moving(extras);
+        let hold = moving.as_ref().map(super::scope::Moving::ends);
+        let ends = super::privsep::Ends::Tty(std::os::fd::AsFd::as_fd(slave));
+        let started = helper.spawn(spec, ends, hold).await;
+        if let Some(Err(why)) = moving.map(super::scope::Moving::finish) {
+            say(extras, &format!("the session stays in serve's own cgroup: {why}"));
         }
+        if let Some(spawned) = super::spawned::by_helper(started, helper, &spec.program, extras) {
+            return spawned;
+        }
+    }
+    let _ = extras;
+    let mut cmd = spec.command();
+    let copy = |what: &str| slave.try_clone().map_err(|e| format!("{name}: {what}: {}", podssh_ws::text::said(&e)));
+    cmd.stdin(Stdio::from(copy("stdin")?)).stdout(Stdio::from(copy("stdout")?)).stderr(Stdio::from(copy("stderr")?));
+    // A session of its own whose controlling terminal is the slave: Ctrl-C
+    // on the pty reaches the child's foreground group, and a hangup its
+    // session. std puts the standard files in place before this runs.
+    // SAFETY: setsid and ioctl are async-signal-safe and touch no memory of
+    // the parent.
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::setsid() == -1 {
+                return Err(io::Error::last_os_error());
+            }
+            if libc::ioctl(0, libc::TIOCSCTTY as _, 0) == -1 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    #[cfg(target_os = "linux")]
+    let moving = moving(extras);
+    #[cfg(target_os = "linux")]
+    if let Some(moving) = moving.as_ref() {
+        moving.arm(&mut cmd);
+    }
+    let spawned = cmd.spawn();
+    #[cfg(target_os = "linux")]
+    if let Some(Err(why)) = moving.map(super::scope::Moving::finish) {
+        say(extras, &format!("the session stays in serve's own cgroup: {why}"));
+    }
+    // Each copy of the slave in the command closes with it.
+    drop(cmd);
+    let child = spawned.map_err(|e| format!("{}: {}", spec.program.display(), super::shell::not_started(&e)))?;
+    Ok(Spawned::Local(child))
+}
+
+/// The hold of the child for its move into a scope (T-122), where the
+/// probe found systemd. A hold that cannot be made starts the child where
+/// serve is, with one line.
+#[cfg(target_os = "linux")]
+fn moving(extras: &Extras) -> Option<super::scope::Moving> {
+    let tool = extras.scope.clone()?;
+    match super::scope::Hold::new(tool).and_then(super::scope::Hold::start) {
+        Ok(moving) => Some(moving),
         Err(why) => {
             say(extras, &format!("the session stays in serve's own cgroup: {why}"));
             None
         }
-    }
-}
-
-/// A line for serve's log, where the settings say lines.
-#[cfg(target_os = "linux")]
-fn say(extras: &super::start::Extras, line: &str) {
-    if let Some(super::Say(say)) = extras.say.as_ref() {
-        say(line);
     }
 }
 

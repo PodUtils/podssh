@@ -276,6 +276,11 @@ pub(crate) async fn stop() {
 /// it passed, and the node stops for it.
 #[cfg(any(unix, windows))]
 async fn ready() -> bool {
+    // serve's helper of the sessions cannot go across the execve (T-1074).
+    if let Some(why) = crate::serve_privsep::upgrade_refused() {
+        say(format!("an upgrade was asked, but {why}: the node goes on with this binary"));
+        return false;
+    }
     let binary = match pod_release::replace::running() {
         Ok(binary) => binary,
         Err(why) => {
@@ -288,7 +293,8 @@ async fn ready() -> bool {
     let probed = tokio::task::spawn_blocking(move || probe::probe(&path)).await;
     match probed {
         Ok(Ok(line)) => {
-            say(format!("an upgrade was asked: {shown} is {line}; this node hands its sessions over to it"));
+            let lost = crate::serve_privsep::upgrade_note();
+            say(format!("an upgrade was asked: {shown} is {line}; this node hands its sessions over to it{lost}"));
             podssh_relay::reverse::node::set_upgrading(true);
             *lock(&ASKED) = Some((binary, line));
             true

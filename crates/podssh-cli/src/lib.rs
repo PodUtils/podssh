@@ -379,6 +379,8 @@ mod serve_end;
 mod serve_audit;
 // The one-time code of `podssh serve --totp`, and --totp-new (T-115).
 mod serve_totp;
+// The privilege separation of `podssh serve`: its mode and its helper (T-1074).
+mod serve_privsep;
 // `podssh serve --gateway FILE`: the route table read at the start (T-836).
 mod serve_gateway;
 // An approval service in place of a route table (T-1087).

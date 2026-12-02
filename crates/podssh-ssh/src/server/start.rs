@@ -12,7 +12,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use super::{env, marks, motd, scope, Say, Settings};
+use super::{env, marks, motd, privsep, scope, Say, Settings};
 
 /// The parts of one start, kept on the channel until its child runs.
 #[derive(Debug, Default)]
@@ -30,6 +30,10 @@ pub(super) struct Extras {
     /// Where a start that the child takes later says a line: a move into a
     /// scope that failed.
     pub(super) say: Option<Say>,
+    /// serve's helper, which starts the child with no `NoNewPrivs`
+    /// (T-1074); None starts it in serve. Linux's alone.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub(super) helper: Option<privsep::Helper>,
 }
 
 /// What a start is: a login shell on a tty, or anything else.
@@ -56,7 +60,7 @@ pub(super) fn extras(
     shell: &Path,
     env: &[(OsString, OsString)],
 ) -> (Extras, Vec<String>) {
-    let mut extras = Extras { say: settings.say.clone(), ..Extras::default() };
+    let mut extras = Extras { say: settings.say.clone(), helper: settings.helper.clone(), ..Extras::default() };
     let mut said = Vec::new();
     // Each child on a pty, a command too, as sshd moves each session.
     if kind.pty {

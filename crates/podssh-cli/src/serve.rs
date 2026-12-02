@@ -26,7 +26,9 @@
 //! approve:URL` asks an approval service at each login (T-1087,
 //! `serve_gateway_approve.rs`). A user certificate of a trusted CA logs in,
 //! the revoked keys are refused, and the host key is offered with its
-//! certificate (T-1078, `serve_cert_files.rs`, `serve_host.rs`).
+//! certificate (T-1078, `serve_cert_files.rs`, `serve_host.rs`). Each
+//! session's program starts from a helper with no NoNewPrivs (T-1074,
+//! `serve_privsep.rs`).
 
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -107,6 +109,8 @@ pub struct ServeArgs {
     pub print_unit: bool,
     pub system: bool,
     pub run_as: Option<String>,
+    /// `--privsep MODE`: a helper of the sessions (T-1074).
+    pub privsep: Option<String>,
     pub refused: Vec<(String, &'static str, &'static str)>,
 }
 
@@ -152,6 +156,7 @@ impl ServeArgs {
             print_unit: matches.get_flag("print-unit"),
             system: matches.get_flag("system"),
             run_as: matches.get_one::<String>("run-as").cloned(),
+            privsep: matches.get_one::<String>("privsep").cloned(),
             refused,
         }
     }
@@ -207,6 +212,12 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
         );
         return EXIT_USAGE;
     }
+    // The sessions' helper, forked before the bind and the drop: it holds no
+    // listener and keeps no NoNewPrivs (T-1074).
+    let helper = match crate::serve_privsep::start(args, err) {
+        Ok(helper) => helper,
+        Err(refusal) => return refused(err, refusal),
+    };
     // A listener binds first, as the relay role does: a port under 1024
     // needs the one capability that the drop takes (T-124).
     let bound = match listening.as_ref().map(crate::serve_listen::Bound::all).transpose() {
@@ -287,6 +298,7 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
         gateway: sources.table(),
         approval: sources.approval(),
         host_certificate: None,
+        helper,
     };
     // --allow-vsock where no vsock opens: refused before any client (T-1085).
     if let Err(refusal) = crate::serve_guest::at_start(args) {

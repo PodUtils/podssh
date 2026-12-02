@@ -39,7 +39,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, watch};
 
 use super::channel::{Open, Program};
-use super::child::{command, own_session, Running};
+use super::child::{own_session, spec, Running};
 use answer::{Answerer, Shared};
 use supervisor::Supervisor;
 use tracer::Tracer;
@@ -67,7 +67,7 @@ pub(super) fn spawn(
     let (ctl_mine, ctl_theirs) =
         UnixStream::pair().map_err(|e| format!("no socket for the filter: {}", podssh_ws::text::said(&e)))?;
     let _ = ctl_mine.set_read_timeout(Some(PROBE_WAIT));
-    let mut cmd = command(shell, &program, env)?;
+    let mut cmd = spec(shell, &program, env)?.command();
     // The shell's start files of the marks (T-120), for a login shell.
     if let Some(files) = open.extras.marks.as_ref() {
         files.apply(&mut cmd);
@@ -90,7 +90,7 @@ pub(super) fn spawn(
     let (told_tx, told) = mpsc::unbounded_channel();
     let stop = Arc::new(AtomicBool::new(false));
     let answerer = Answerer { ours, shared: shared.clone(), told: told_tx };
-    let mut child = if traced {
+    let child = if traced {
         // T-777: the child installs the tracer's filter, then waits until
         // this tracer seized it, which a thread of its own must do while
         // the spawn waits for the exec.
@@ -161,6 +161,8 @@ pub(super) fn spawn(
             .map_err(|e| format!("no thread for the tty: {}", podssh_ws::text::said(&e)))?;
         child
     };
+    // Here, with NoNewPrivs: the filter needs it, so no helper starts it (T-1074).
+    let mut child = super::spawned::Spawned::from(child);
     let running = Running::take(open, id, &mut child)?;
     // With --share, the seats type through the lease and see the screen
     // (T-861), with the reports of each seat that asked, whose flags are the

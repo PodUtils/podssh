@@ -16,7 +16,6 @@
 
 use std::ffi::OsString;
 use std::path::Path;
-use std::process::Stdio;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
 
@@ -28,7 +27,7 @@ use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream};
 use tokio::sync::{mpsc, watch};
 
 use super::channel::{Open, Program};
-use super::child::{command, due_at, own_session, pump, Running};
+use super::child::{due_at, piped, pump, spec, Running};
 use super::marks;
 use super::share_told::Ticks;
 use super::share_view::{Keys, TtyEnds};
@@ -83,7 +82,7 @@ pub(super) fn size_of(cols: u32, rows: u32) -> Size {
 
 /// Start `program` on pipes with serve as its line discipline, and the
 /// tasks that serve it to its end. `Err` is the line for the client's stderr.
-pub(super) fn spawn(
+pub(super) async fn spawn(
     open: &mut Open,
     id: ChannelId,
     shell: &Path,
@@ -95,10 +94,8 @@ pub(super) fn spawn(
     let login = matches!(program, Program::Login);
     // TERM is the request's; the pipes have no path for SSH_TTY.
     let env = super::env::with_tty(env, &grant.term, None);
-    let mut cmd = command(shell, &program, env)?;
-    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    own_session(&mut cmd);
-    let mut child = cmd.spawn().map_err(|e| format!("{}: {}", shell.display(), super::shell::not_started(&e)))?;
+    // By serve's helper where there is one (T-1074).
+    let mut child = piped(&spec(shell, &program, env)?, &open.extras).await?;
     let running = Running::take(open, id, &mut child)?;
     // With --share, the seats type through the lease and see the screen
     // (T-861), with the reports of each seat that asked (T-896).
@@ -110,13 +107,13 @@ pub(super) fn spawn(
     let (out_in, out) = tokio::io::duplex(PIPE);
     let (err_in, err) = tokio::io::duplex(PIPE);
     let mut tasks = Vec::new();
-    if let Some(p) = child.stdout.take() {
+    if let Some(p) = child.take_stdout() {
         tasks.push(tokio::spawn(pump(p, out_in, exited.clone())));
     }
-    if let Some(p) = child.stderr.take() {
+    if let Some(p) = child.take_stderr() {
         tasks.push(tokio::spawn(pump(p, err_in, exited)));
     }
-    let lines = child.stdin.take().map(feed_lines);
+    let lines = child.take_stdin().map(feed_lines);
     let session = Session::with_utf8(Facts { selected: true, ..Facts::default() }, utf8).sized(*size.borrow());
     // A command, not a shell: no prompt around its output, as on a pty (T-848).
     let session = if login { session } else { session.without_prompt() };
@@ -130,7 +127,7 @@ pub(super) fn spawn(
 
 /// The child's stdin, fed by its own task, so that a child that reads
 /// nothing holds no key and no output of the screen.
-fn feed_lines(mut stdin: tokio::process::ChildStdin) -> mpsc::Sender<Vec<u8>> {
+fn feed_lines(mut stdin: super::spawned::Writer) -> mpsc::Sender<Vec<u8>> {
     let (tx, mut rx) = mpsc::channel::<Vec<u8>>(LINES);
     tokio::spawn(async move {
         while let Some(line) = rx.recv().await {

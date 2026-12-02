@@ -7,8 +7,8 @@
 //! the day, T-119; the marks of a shell, T-120; the scope of a pty child,
 //! T-122; a listener, T-124, `notes_serve_listen`; the audit log, T-116; a
 //! one-time code, T-115; a client's -R as a pair of the relay, T-123; SSH
-//! certificates, T-1078, `notes_serve_certs`), and the row of its host key's
-//! file.
+//! certificates, T-1078, `notes_serve_certs`; the helper of the sessions,
+//! T-1074), and the row of its host key's file.
 
 pub const SERVE: &[&str] = &[
     "podssh serve --stdio is an SSH server for one connection on stdin and stdout, as sshd -i: OpenSSH's \
@@ -16,6 +16,25 @@ pub const SERVE: &[&str] = &[
      Nothing listens. It runs as the user that started it, with no passwd entry, setgroups or chroot. At its \
      start it gives up each capability of the process, before it reads a file; a capability that stays is \
      a refusal (78).",
+    // The helper of the sessions and the mode of the start (T-1074).
+    "On Linux, with --privsep auto or require, serve forks a helper at its start, before it binds and before it gives \
+     up its capabilities; with no flag, or --privsep no, it forks none, and each session keeps NoNewPrivs \
+     (privsep_mode confined). Each session's program, a shell or a command on pipes or on a pty, starts from that \
+     helper: as the account that runs serve, with each signal's default action, and with no NoNewPrivs, so sudo, su, \
+     newuidmap and newgidmap work in it. serve itself, which listens, exchanges keys, reads each byte before a login \
+     and serves SFTP, sets NoNewPrivs and keeps no capability. The helper holds no socket of the network: it closes \
+     each descriptor of serve's but its own socket, takes only a bounded request (a program, its arguments, its \
+     environment, its directory and its standard files), never changes its uid, leads a session of its own that a \
+     hangup or a Ctrl-C of serve's group misses, and ends with serve; one line says so if it ends first. The start \
+     says its mode in one line, privsep_mode and then exec-helper; confined-no-shell with --no-shell or --gateway, \
+     where no helper is forked; or confined where no helper runs (no flag, --privsep no, serve runs as root, or it \
+     started with NoNewPrivs, as under a unit's NoNewPrivileges=yes), with why: each session then keeps NoNewPrivs, \
+     and sudo fails in it. --privsep require refuses such a start (78), and refuses an upgrade of serve NAME, whose \
+     new binary keeps serve's NoNewPrivs and could fork no helper. A tty that serve answers (--pty notify) runs in \
+     serve, with NoNewPrivs, which its filter needs. The helper cannot tell a request after a login from one of a \
+     serve that a fault before the login took over: such a fault gets, through it, an exec with no NoNewPrivs (a \
+     set-user-ID sudo of a NOPASSWD rule, newuidmap within the account's subordinate ids). That is why it is off \
+     unless asked for.",
     "podssh serve NAME is the node of the pair NAME (podssh relay pair NAME) whose sessions serve answers itself, in \
      its process: no TARGET is dialled, and nothing listens. An operator reaches it as any node: podssh ssh \
      node://user@NAME, podssh cp or sftp to node://NAME. That goes through the relay, with the node's end-to-end \

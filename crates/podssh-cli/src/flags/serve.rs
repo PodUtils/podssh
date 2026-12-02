@@ -8,7 +8,7 @@
 //! (T-124); an audit log (T-116); a one-time code (T-115); a gateway to
 //! private hosts by the login name (T-836), its routes from the net (T-902),
 //! its logins decided by an approval service (T-1087); SSH certificates
-//! (T-1078).
+//! (T-1078); the helper of the sessions (T-1074).
 
 use super::{row, FlagKind, FlagRow};
 
@@ -48,6 +48,9 @@ pub const SERVE_FLAGS: &[FlagRow] = &[
         "the shell of each session and command, the only one tried: a start where it does not run is refused (default: SHELL, then /bin/sh, /usr/bin/sh, /bin/bash, /usr/bin/bash, /bin/ash, /bin/dash)", None),
     row(None, "no-shell", None, FlagKind::Supported,
         "run no command and no shell: each such request is refused, and no shell is looked for", None),
+    // A helper of the sessions, forked before the drop of privileges (T-1074).
+    row(None, "privsep", Some("MODE"), FlagKind::Supported,
+        "where each session's program starts (Linux): no, in serve, each session with NoNewPrivs; auto, from a helper forked at the start, which holds no socket of the network and keeps no NoNewPrivs, so sudo, su and newuidmap work in a session while serve itself keeps NoNewPrivs, but a fault of serve before a login could ask the helper for the same; where no helper can start (serve runs as root, or started with NoNewPrivs), in serve, said in one line; require, a helper or no start (78), and no upgrade of serve NAME (default: no)", None),
     row(None, "pty", Some("MODE"), FlagKind::Supported,
         "what a pty request meets where no pty opens: auto, a devpts instance of serve's own, then a tty whose calls serve answers (Linux); then serve as the line discipline on pipes (echo, editing, Ctrl-C to the command); notify, the tty that serve answers with no pty tried, else the request refused; line, the line discipline with no pty tried; no, the request refused (default: auto)", None),
     // The message of the day of a login shell on a tty (T-119).

@@ -497,6 +497,24 @@ Each rule is implemented.
   capability `cap_net_bind_service` is the start that leaves it no more than
   that user's files. The certificate's key, read before the bind, is in its
   memory still.
+- `podssh serve` (T-698) gives up each capability of its start, and sets no
+  new privileges, at its start, before it reads a file; each session's
+  program keeps `NoNewPrivs` too, so `sudo` fails in it. With `--privsep
+  auto` or `require` (T-1074; off by default) it first forks a helper of
+  its sessions on Linux, so that a session's `sudo`, `su` and `newuidmap`
+  work: each session's program starts from the helper, with no
+  `NoNewPrivs`, as the account that runs serve. The helper closes each
+  descriptor of serve's but its own socket, holds no capability (its
+  bounding set stays, as a set-user-ID program takes its capabilities from
+  it), never changes its uid, takes one bounded request, leads a session of
+  its own, and ends with serve. Unlike sshd's monitor, which does the
+  authentication, it cannot tell a request after a login from one of a
+  serve that a fault took over: a fault that runs code in serve before a
+  login gets, through it, an exec with no `NoNewPrivs`, so a set-user-ID
+  `sudo` of a NOPASSWD rule, or `newuidmap` within the account's
+  subordinate ids. The account's own rights bound it. serve forks no helper
+  as root, nor when it started with `NoNewPrivs`, nor with `--no-shell` or
+  `--gateway`; its first lines name the mode (`privsep_mode`).
 - `podssh relay serve --sshd ADDR:PORT` (T-644) publishes the sshd at
   ADDR:PORT on the relay's port to each client that reaches it, behind the
   sshd's own authentication alone: no token, brake or limit of the relay

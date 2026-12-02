@@ -13,7 +13,6 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use tokio::io::unix::AsyncFd;
-use tokio::process::Child;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
@@ -23,6 +22,7 @@ use super::kept::{reports_for, watch_close, Attached, Keeper, Out, Shell, KILL_A
 use super::predict::Teller;
 use super::pty;
 use super::pty_child::Master;
+use super::spawned::Spawned;
 use super::stop::{to_group, HANGUP};
 use crate::terminal::Size;
 
@@ -37,7 +37,7 @@ pub(super) fn start(
     keeper: &Keeper,
     id: String,
     running: Running,
-    pair: (Arc<AsyncFd<OwnedFd>>, Child),
+    pair: (Arc<AsyncFd<OwnedFd>>, Spawned),
     motd: std::io::Cursor<Vec<u8>>,
     marks: Option<super::marks::Files>,
 ) {
@@ -98,7 +98,7 @@ pub(super) fn start(
 /// Wait for the child or for the shell's end. At the child's end, the pty
 /// is read to its end, then the status goes to the channel that has the
 /// shell, if one has it.
-async fn finish(shell: Arc<Shell>, mut child: Child, output: JoinHandle<()>, exited: watch::Sender<bool>) {
+async fn finish(shell: Arc<Shell>, mut child: Spawned, output: JoinHandle<()>, exited: watch::Sender<bool>) {
     let mut gone = shell.gone();
     let status = tokio::select! {
         status = child.wait() => status,
@@ -134,7 +134,7 @@ async fn finish(shell: Arc<Shell>, mut child: Child, output: JoinHandle<()>, exi
 /// a terminal goes away. After a lease (a kept shell), a group that runs
 /// on past [`KILL_AFTER`] is killed; a shell never kept is waited for, as
 /// without T-159 (`child::Running::finish`).
-async fn hang_up(shell: &Shell, child: &mut Child) {
+async fn hang_up(shell: &Shell, child: &mut Spawned) {
     let group = shell.group.load(Ordering::SeqCst);
     HANGUP.iter().for_each(|signal| to_group(group, *signal));
     if shell.name().is_none() {

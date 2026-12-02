@@ -6267,7 +6267,7 @@ relaxes `NoNewPrivileges` because "sudo in a session needs it", which the proces
   the mode of serve.
 - `crates/podssh-cli/src/harden.rs:130-147`: the plan's first step is `Step::NoNewPrivs`, then the bounding set and
   the sets are cleared.
-- `crates/podssh-cli/src/node_install/system_text.rs:50-54` (`SERVE_RELAXED`) relaxes `NoNewPrivileges`,
+- `crates/podssh-cli/src/node_install/system_text.rs:57-60` (`SERVE_RELAXED`) relaxes `NoNewPrivileges`,
   `CapabilityBoundingSet` and `AmbientCapabilities` for serve's unit because a session's `sudo` needs them.
 - Related: T-107, T-108, T-118 and T-248 (M5's server, `partial`).
 
@@ -6283,12 +6283,143 @@ relaxes `NoNewPrivileges` because "sudo in a session needs it", which the proces
 4. `serve --json` and the manual name the mode: `privsep_mode` of `systemd-user`, `exec-helper` or
    `confined-no-shell`.
 
+## Decision
+
+- **The helper is forked, not this binary started again.** `podssh_ssh::server::privsep::start` forks before the
+  bind and before `give_up_at`: no runtime runs yet, and the process has two threads (`main.rs`: the first, which
+  waits on a channel, and the command's). The child never returns: it closes each descriptor but its socket
+  (`close_range`, else `/proc/self/fd`, else each number to the limit), puts `/dev/null` on 0 to 2, empties its
+  capability sets (the bounding set stays, as a set-user-ID `sudo` takes its capabilities from it), sets
+  `PR_SET_PDEATHSIG` and checks its parent, leads a session of its own (`setsid`) and ignores SIGHUP, SIGINT,
+  SIGQUIT, SIGTERM, SIGUSR1 and SIGUSR2, so that a hangup or a Ctrl-C of serve's group or terminal, or a reload
+  by `pkill -HUP`, ends serve first and never the helper under a serve that goes on; it says `R`, and serves
+  requests until its socket ends; it ends by `_exit`, also from its panic hook, before the release's abort.
+  Each program that it starts gets each signal's default action and an empty mask back in its `pre_exec`, so a
+  serve started under `nohup` or with `&` (SIGHUP, or SIGINT and SIGQUIT, ignored) gives its sessions none of
+  that. A thread of serve (`fork.rs`, `watch`) reaps the helper, marks it down, and says one line when it ends
+  while serve runs; the thread sets `NoNewPrivs` and empties its own capability sets before the start goes on,
+  so no thread of serve keeps a privilege at `give_up_at`. Lost: an exec of `/proc/self/exe`, a clean process, which needs a hidden command in the one table of
+  the manual and a binary that may have been replaced (`podssh update`). Rule 3 of `AGENTS.md` holds: the
+  helper is no other program and no shim, but serve's own fork, which execs only what a session asks for.
+- **One request kind, a socket for each reply.** A request is one `SOCK_SEQPACKET` datagram (`codec.rs`: a
+  version, the session, the hold of a scope, then length-prefixed strings; at most 160 KiB, 4096 arguments and
+  4096 variables, no NUL, no `=` in a name, no byte after the last string) with its descriptors: a new
+  `SOCK_STREAM` socket for the replies, stdin, stdout, stderr (three pipes, or a pty's slave three times), and the
+  scope's two ends (T-122). Received with `MSG_CMSG_CLOEXEC` and room for six; a cut message or another count is
+  refused (`N`). The replies are 5 bytes each: the pid (`P`), with the child's pidfd beside it, or the errno of
+  the start (`E`), then the wait status (`X`). A reply socket for each request keeps the requests of concurrent
+  sessions apart with no demultiplexer, and its `X` is the child's end for a child that is not serve's. A `P`
+  that serve no longer reads kills the child. serve kills a child by its pidfd (`pidfd_send_signal`), never by a
+  pid that the helper may have freed; a kernel before 5.3 has none, and the start says so in a line.
+- **Nothing blocks serve's runtime.** The request is sent with `MSG_DONTWAIT`, again each 20 ms while the
+  socket is full, and the replies are read by the runtime (`readable` and `recvmsg`), so the starts that wait for
+  the helper hold no thread of a `current_thread` runtime. A helper that takes no request, or answers none,
+  within 10 s counts as stuck: it is stopped by its pidfd, marked down, and the session starts in serve, said
+  (or fails, under `require`). The helper still runs one start at a time: a start that waits for an exec or a
+  scope's hold delays the next one, not serve's other connections.
+- **Threat model, and the default.** A fault of serve that runs code before or after a login holds the
+  account's uid either way. Unlike sshd's monitor, which does the authentication itself, the helper serves any
+  request of serve: a fault before a login gets, through it, an exec with no `NoNewPrivs`, so a set-user-ID
+  `sudo` of a NOPASSWD rule, or `newuidmap` within the account's subordinate ids. Only the account's own rights
+  bound it. So the helper is off by default: `--privsep` takes `no` with no flag (`privsep_mode confined`, the
+  behaviour before T-1074), and `auto` or `require` turns it on; `--print-unit` writes the flag only where the
+  user gave it. Lost: `auto` by default, which #370 asks for, as it weakens the bound of a fault before a login
+  on each host that updates. The helper never changes its uid, holds no capability and no socket of the network,
+  and ends with serve.
+- **A question for the owner** (for `TODO/PROGRESS.md`): should `podssh serve` fork its helper by default
+  (`--privsep auto`), so that `sudo` and `newuidmap` work in each session as #370 asks, at the cost that a fault
+  of serve before a login gets an exec with no `NoNewPrivs`? Recommendation: keep it off by default until the
+  owner rules; on by default would weaken the bound of a fault before a login. A helper that authenticates (the
+  key exchange's session id and the login checked by it, as sshd's monitor) would remove the cost, and is larger
+  work.
+- **No core of serve's memory.** The helper sets `RLIMIT_CORE` to 0 and ends by `_exit` from its panic hook.
+  Lost: `PR_SET_DUMPABLE` 0, which would make `/proc/PID/fd` of the helper unreadable to its own account, so
+  neither the account nor the tests could see that it holds no socket of serve; the same account can read serve
+  itself, which holds more.
+- **No helper across a node's upgrade.** `serve NAME` upgrades by `execve` (T-668), which keeps serve's
+  `NoNewPrivs`, so the binary after it can fork no helper; the old helper ends with its socket (close-on-exec)
+  or its parent thread. Passing its socket across the `execve` would keep a helper whose parent thread is gone
+  (`PR_SET_PDEATHSIG` is the thread's) and whose watcher is not there. So `--privsep require` refuses the upgrade
+  before it, with one line, and the node serves on: a restart of serve takes the new binary with a helper. With
+  `auto` the upgrade goes on, and its line says that the sessions after it keep `NoNewPrivs` (the new binary's
+  start says `privsep_mode confined` too): an update is not held back for `sudo`.
+- **Fail safe.** No helper where serve runs as root (its sessions would each hold every capability: the
+  T-698 advice stands), or where serve started with `NoNewPrivs` (a unit's `NoNewPrivileges=yes`, a container's
+  `no-new-privileges`), or where the fork or the ready word fails within 2 s: the start says `privsep_mode
+  confined: no helper (WHY)` and serves as before. `--privsep require` refuses those starts (78). A helper that
+  is gone later: each session starts in serve, said, unless `--privsep require`, where the session fails.
+- **What stays in serve.** `--pty notify` (T-776): its seccomp filter needs `NoNewPrivs` in the child. The probe
+  of the shell (T-222): a run of `-c 'exit 0'`. `--no-shell` and `--gateway` fork no helper
+  (`confined-no-shell`). `relay serve` is untouched.
+- **`systemd-user` is not made.** `StartTransientUnit` of a service would start a session from the user's
+  manager with no helper, but the session's standard files must go by D-Bus (`StandardInputFileDescriptor`, type
+  `h`), which `busctl`'s command line cannot pass; it needs a D-Bus client in the process. Its next step: an entry
+  that adds one, behind a probe of the user's bus, with `privsep_mode systemd-user`.
+- **The unit (`SERVE_RELAXED`).** `NoNewPrivileges`, `CapabilityBoundingSet` and `AmbientCapabilities` stay
+  relaxed: systemd sets them on the unit's main process, from which the helper is forked, and a session's `sudo`
+  needs them there. serve itself sets `NoNewPrivs` and gives up its capabilities, so the network process keeps
+  them in the unit too; the reasons say so.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test serve_privsep
+cargo test -p podssh-ssh --test serve_privsep_helper
+cargo test -p podssh-ssh --lib server::privsep
+cargo test -p podssh-cli --lib serve_privsep
+cargo test -p podssh-cli --test man_page
 ```
+
+## Correction
+
+Verified 2026-12-02 at the cited lines (before this work: `serve.rs:207`, `harden.rs:130-147`,
+`system_text.rs:50-54`): the Premise holds. Four parts of GitHub #370 do not match the code:
+
+- serve's own process applies no seccomp filter and no Landlock rule: its drop is `NoNewPrivs` and the capability
+  sets (`harden.rs`). Only the child of `--pty notify` installs a filter (T-776). Approach item 1 keeps what is
+  there; a filter and Landlock on the network process are new work, not done here.
+- `CapBnd: 0` on the network process needs `CAP_SETPCAP`: `harden::plan` drops the bounding set only where the
+  start held it (root, or a file capability). An unprivileged serve, the usual one, keeps its bounding set, as before.
+- No `--sftp-only` flag exists: SFTP alone is a key's `command="internal-sftp"`, served in serve's process, which
+  keeps `NoNewPrivs`. No `serve --json` exists: the mode goes in a line at the start, `podssh serve: privsep_mode
+  MODE: ...`, and the manual names each mode.
+- `systemd-user` (Approach item 2, first road) is not made: see the Decision. The helper serves each host; on a
+  host with systemd, a pty child still moves into a scope of its own by `StartTransientUnit` (T-122), from the
+  helper now.
+
+## Done
+
+Drafted 2026-12-02 (not built by the drafter), then fixed after a security review (signals, the helper's own
+session and its watcher, a node's upgrade, no wait on serve's runtime, pidfds, the wording of the threat
+model, off by default, no core):
+
+- `crates/podssh-ssh/src/server/privsep/`: `codec.rs` (the request and the replies, with their bounds),
+  `sys.rs` (socketpair, `SCM_RIGHTS`, `close_range`, pidfds, `capset`, the signals' defaults, `RLIMIT_CORE`),
+  `fork.rs` (the probe, the fork, and the thread that reaps the helper), `helper.rs` (the helper's process),
+  `client.rs` (serve's side, async, and `Child`, whose end comes on its socket and whose kill goes by pidfd).
+- `crates/podssh-ssh/src/server/spawned.rs`: `Spawned`, a child of serve or of the helper, which `child.rs`
+  (pipes), `line.rs` (serve's line discipline), `pty_child.rs` (a pty, with the scope's hold passed to the
+  helper), `kept_run.rs` and `notify/` take; their starts are async now; `Settings::helper` and
+  `Extras::helper`.
+- `crates/podssh-cli/src/serve_privsep.rs`: `--privsep no|auto|require` (default `no`), the mode and its line,
+  and the refusal of a node's upgrade under `require` (`node_upgrade/mod.rs`); `serve.rs` forks before the bind;
+  the flag row, `--print-unit` carries it, the manual's note, `docs/cli.md`, `SECURITY.md`, `SERVE_RELAXED`'s
+  reasons. `llms-full.txt` is to be written again from the built binary (`podssh man --llms full`), as the manual
+  and `SECURITY.md` changed.
+- Tests: `privsep::codec` (a table of broken requests, the bounds, the count of descriptors, the replies);
+  `serve_privsep::tests` (each ask and its mode, its line, whether a helper is forked; no flag is `no`);
+  `tests/serve_privsep_helper.rs` (the helper's child has `NoNewPrivs` 0 while a child of the test's thread has
+  1, ignores no signal though the test ignored SIGHUP at the fork, its output and status come back; the helper
+  leads its own session, ignores SIGHUP, SIGINT and SIGTERM, and holds `/dev/null`, sockets and pidfds alone,
+  none of its parent's); `tests/serve_privsep.rs` (OpenSSH: an exec under `--privsep require` reads
+  `NoNewPrivs: 0` and `SigIgn` 0 while serve, started in the background of a shell, reads `NoNewPrivs` 1; the
+  parent is the helper, in its own session and not serve's group, whose descriptors are `/dev/null`, unix
+  sockets and pidfds, and which outlives a SIGHUP, a SIGINT and a SIGTERM and still tells the status 5; a pty
+  shell reads 0; no flag, `--privsep no` and `--no-shell` keep 1 and say their mode; a serve under `setpriv
+  --no-new-privs --privsep auto` serves on, said, and `--privsep require` exits 78).
+- Results: UNVERIFIED (each Prove command above, clippy, rustfmt, the 500-line check, and the build for macOS and
+  Windows, where `privsep` has only its codec and `Spec`).
 
 
 # T-1075: `serve NAME`: the flags of `podssh node`, and two roads at once

@@ -85,6 +85,17 @@ impl Files {
         }
         cmd.args(&self.args).envs(self.env.iter().map(|(k, v)| (k, v)));
     }
+
+    /// Start `spec`, a login shell's, with these files: by serve's helper
+    /// too (T-1074).
+    #[cfg(unix)]
+    pub(super) fn mark(&self, spec: &mut super::privsep::Spec) {
+        if let Some(arg0) = &self.arg0 {
+            spec.arg0 = arg0.clone();
+        }
+        spec.args.extend(self.args.iter().cloned());
+        spec.env.extend(self.env.iter().cloned());
+    }
 }
 
 impl Drop for Files {

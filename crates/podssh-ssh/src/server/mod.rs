@@ -40,6 +40,8 @@
 //! `cert-authority` line names logs in, and `--revoked-keys` refuses the
 //! keys of its list; the host key is offered with its certificate where
 //! `--host-certificate` gives one (T-1078, `user_cert.rs`, `revoked.rs`).
+//! Where serve forked its helper, each program starts there, with no
+//! `NoNewPrivs` (T-1074, `privsep/`, `spawned.rs`).
 
 pub mod algorithms;
 pub mod audit;
@@ -83,6 +85,8 @@ mod program;
 mod predict;
 // The count of local echo, which a shared shell's seats take too (T-896).
 mod predict_count;
+// A session's program started with no NoNewPrivs, by a helper (T-1074).
+pub mod privsep;
 #[cfg(unix)]
 pub mod pty;
 #[cfg(unix)]
@@ -106,6 +110,8 @@ mod share_told;
 mod share_view;
 #[cfg(unix)]
 pub mod shell;
+#[cfg(unix)]
+mod spawned;
 mod start;
 pub mod stop;
 pub mod totp;
@@ -253,6 +259,9 @@ pub struct Settings {
     /// offered beside the key to a client that asks for one. None offers
     /// the key alone.
     pub host_certificate: Option<russh::keys::Certificate>,
+    /// serve's helper (T-1074): each session's program starts there, with
+    /// no `NoNewPrivs`. None starts each in this process.
+    pub helper: Option<privsep::Helper>,
 }
 
 /// A sink for serve's lines (its stderr, for the CLI).

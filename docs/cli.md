@@ -6689,6 +6689,46 @@ with OpenSSH and no port (`crates/podssh-cli/tests/serve_stdio.rs`). It runs
 as the user that started it and needs no passwd entry; at its start it
 gives up each capability of the process (T-698), before it reads a file.
 
+- **Privilege separation (T-1074, GitHub #370).** Off by default
+  (`--privsep no`, `privsep_mode confined`: each session keeps
+  `NoNewPrivs`, as before), until the owner rules (T-1074, Decision). With
+  `--privsep auto` or `require`, on Linux, serve forks a
+  helper (`crates/podssh-ssh/src/server/privsep/`) before it binds and
+  before `harden::give_up_at`, and each session's program (a shell or a
+  command, on pipes, on a pty, or under serve's line discipline) starts from
+  it, with no `NoNewPrivs` and each signal's default action: `sudo`, `su`,
+  `newuidmap` and `newgidmap` work in a session. The helper leads a session
+  of its own and ignores a hangup, a Ctrl-C and a stop of serve's group;
+  a thread of serve reaps it and says one line if it ends first. A request
+  is sent with no wait, and a helper that takes none or answers none within
+  10 s is stopped and marked down. Each start reply carries the child's
+  pidfd, by which serve kills it. serve itself (the listener, the key exchange, the parser
+  before authentication, the SFTP server) sets `NoNewPrivs` and keeps no
+  capability. The helper closes each descriptor but its end of a private
+  `SOCK_SEQPACKET` socketpair (`close_range`, else `/proc/self/fd`), puts
+  `/dev/null` on 0, 1 and 2, empties its capability sets (the bounding set
+  stays, for a set-user-ID `sudo`), sets `PR_SET_PDEATHSIG`, and takes one
+  request: a program, argv\[0\], at most 4096 arguments and 4096 variables,
+  a directory, at most 160 KiB in all, with its standard files and a socket
+  for its replies by `SCM_RIGHTS` (`codec.rs`); a request that breaks a
+  rule, or comes with another count of descriptors, is refused. It never
+  changes its uid. The start says the mode in one line, `privsep_mode` and
+  then `exec-helper`; `confined-no-shell` with `--no-shell` or `--gateway`
+  (no helper is forked); or `confined` where none runs (`--privsep no`;
+  serve runs as root; it started with `NoNewPrivs`), with why: each session
+  then keeps `NoNewPrivs`, as before. `--privsep require` refuses such a
+  start (78), and an upgrade of `serve NAME` (T-668), whose new binary keeps
+  serve's `NoNewPrivs` across the `execve` and could fork no helper; with
+  `auto` the upgrade goes on, said. A helper that is gone later lets a
+  session start in serve, said, unless `--privsep require`. `--pty notify` (T-776) runs in serve, as
+  its seccomp filter needs `NoNewPrivs`. Not done: a session started by the
+  user's manager (`systemd-user`, `StartTransientUnit` of a service with its
+  standard files), which needs a D-Bus client that passes descriptors;
+  seccomp and Landlock on serve's own process. Unlike sshd's monitor, the
+  helper does no authentication: a fault of serve that runs code before a
+  login gets, through it, an exec with no `NoNewPrivs` (a set-user-ID `sudo`
+  of a NOPASSWD rule, `newuidmap`), bounded by the account's own rights.
+
 - **`--listen ADDR` (T-124).** The same server on a listener that the user
   asks for (rule 2 of `AGENTS.md`, its first exception; the operator's
   ruling on Q1). `PORT` is `127.0.0.1:PORT`, `ADDR:PORT` an address of this

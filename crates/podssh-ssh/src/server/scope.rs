@@ -232,6 +232,12 @@ mod held {
             }
         }
 
+        /// The child's two ends, its pid's and its wait's, for serve's
+        /// helper to pass to the child that it starts (T-1074).
+        pub(in crate::server) fn ends(&self) -> (std::os::fd::RawFd, std::os::fd::RawFd) {
+            (self.child_ends.0.as_raw_fd(), self.child_ends.1.as_raw_fd())
+        }
+
         /// After the spawn: the scope's name, or why the child stays where
         /// it is. The parent's copies of the child's ends close first, so a
         /// spawn that failed before the fork ends the thread's wait.

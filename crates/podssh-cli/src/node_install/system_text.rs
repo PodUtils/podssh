@@ -47,9 +47,16 @@ pub(crate) fn env_path(kind: Kind, name: &str) -> PathBuf {
 /// whose sessions run the user's own programs as sshd's do. `pod-unit`
 /// automatically relaxes `SystemCallErrorNumber` with `SystemCallFilter` and
 /// relaxes `RemoveIPC` for every named user account.
+///
+/// The first three hold for the unit's whole tree, as systemd sets them on
+/// its main process: serve's helper, forked from it, must start each
+/// session with no `NoNewPrivs` and with the bounding set that a
+/// set-user-ID `sudo` takes its capabilities from. serve itself sets
+/// `NoNewPrivs` and gives up its capabilities at its start (T-698), so the
+/// process that serves the network keeps them in this unit too (T-1074).
 pub(super) const SERVE_RELAXED: &[(&str, &str)] = &[
-    ("NoNewPrivileges", "sudo in a session needs it"),
-    ("CapabilityBoundingSet", "sudo in a session needs it"),
+    ("NoNewPrivileges", "sudo in a session needs it; serve sets it on its own network process (T-1074)"),
+    ("CapabilityBoundingSet", "sudo in a session needs it; serve gives up its own capabilities (T-698)"),
     ("AmbientCapabilities", "sudo in a session needs it"),
     ("RestrictSUIDSGID", "a session may make such files, as with sshd"),
     ("ProtectSystem", "a session writes where its user may"),

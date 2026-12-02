@@ -1,7 +1,8 @@
 //! The program of a session channel of `podssh serve` (T-108): a command as
 //! `SHELL -c COMMAND`, or the shell as a login shell, on three pipes (or on
 //! a pty, T-110: `pty_child.rs`), in a session of its own, run as the user that runs serve; its output to the
-//! channel, then its end: `exit-status` or `exit-signal`, EOF, close.
+//! channel, then its end: `exit-status` or `exit-signal`, EOF, close. Where
+//! serve has its helper, the helper starts it, with no `NoNewPrivs` (T-1074).
 //!
 //! Starting the user's shell is what the client asked for (rule 3 of
 //! `AGENTS.md`): no preload, no shim, no helper.
@@ -18,11 +19,13 @@ use std::time::Duration;
 use russh::server::{Handle, Msg};
 use russh::{ChannelId, ChannelWriteHalf};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::process::{Child, Command};
+use tokio::process::Command;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::channel::{Open, Program};
+use super::privsep::Spec;
+use super::spawned::Spawned;
 
 /// After the child ends, how long its pipes may stay silent before they
 /// are left: a job that it put in the background can hold them open.
@@ -55,21 +58,39 @@ fn argv(shell: &Path, program: &Program<'_>) -> Result<(OsString, Vec<OsString>)
     }
 }
 
-/// The command of `program` with `shell` in `env`, in its working
-/// directory; its standard files and its session are the caller's.
-pub(super) fn command(shell: &Path, program: &Program<'_>, env: Vec<(OsString, OsString)>) -> Result<Command, String> {
+/// The start of `program` with `shell` in `env`, in its working
+/// directory, as either path takes it: `Spec::command` here, with its
+/// standard files and its session the caller's.
+pub(super) fn spec(shell: &Path, program: &Program<'_>, env: Vec<(OsString, OsString)>) -> Result<Spec, String> {
     let (arg0, args) = argv(shell, program)?;
-    let mut cmd = Command::new(shell);
-    cmd.arg0(arg0).args(args).env_clear().envs(env.iter().map(|(k, v)| (k, v)));
-    cmd.current_dir(super::env::workdir(&env));
-    Ok(cmd)
+    let cwd = super::env::workdir(&env);
+    Ok(Spec { program: shell.to_path_buf(), arg0, args, env, cwd })
+}
+
+/// Start `spec` on three pipes in a session of its own: by serve's helper
+/// where there is one (T-1074), else here. `Err` is the line for the
+/// client's stderr.
+pub(super) async fn piped(spec: &Spec, extras: &super::start::Extras) -> Result<Spawned, String> {
+    #[cfg(target_os = "linux")]
+    if let Some(helper) = extras.helper.as_ref() {
+        let started = helper.spawn(spec, super::privsep::Ends::Pipes, None).await;
+        if let Some(spawned) = super::spawned::by_helper(started, helper, &spec.program, extras) {
+            return spawned;
+        }
+    }
+    let _ = extras;
+    let mut cmd = spec.command();
+    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    own_session(&mut cmd);
+    let child = cmd.spawn().map_err(|e| format!("{}: {}", spec.program.display(), super::shell::not_started(&e)))?;
+    Ok(Spawned::Local(child))
 }
 
 /// Start `program` with `shell` in `env` for the channel `open`, and the
 /// task that serves it to its end: on the pty granted to the channel when
 /// there is one (T-110), else on three pipes. `Err` is the line for the
 /// client's stderr; the request then fails.
-pub(super) fn spawn(
+pub(super) async fn spawn(
     open: &mut Open,
     id: ChannelId,
     shell: &Path,
@@ -77,7 +98,7 @@ pub(super) fn spawn(
     env: Vec<(OsString, OsString)>,
 ) -> Result<(), String> {
     if open.pty.is_some() {
-        return super::pty_child::spawn(open, id, shell, program, env);
+        return super::pty_child::spawn(open, id, shell, program, env).await;
     }
     if let Some(grant) = open.line.as_ref() {
         #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
@@ -85,15 +106,12 @@ pub(super) fn spawn(
             return super::notify::spawn(open, id, shell, program, env);
         }
         let _ = grant;
-        return super::line::spawn(open, id, shell, program, env);
+        return super::line::spawn(open, id, shell, program, env).await;
     }
-    let mut cmd = command(shell, &program, env)?;
-    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    own_session(&mut cmd);
-    let mut child = cmd.spawn().map_err(|e| format!("{}: {}", shell.display(), super::shell::not_started(&e)))?;
+    let mut child = piped(&spec(shell, &program, env)?, &open.extras).await?;
     let running = Running::take(open, id, &mut child)?;
-    if let Some(stdin) = child.stdin.take() {
-        open.give_stdin(Box::new(stdin));
+    if let Some(stdin) = child.take_stdin() {
+        open.give_stdin(stdin);
     }
     tokio::spawn(running.run(child, open.closed.clone()));
     Ok(())
@@ -128,7 +146,7 @@ pub(super) struct Running {
 impl Running {
     /// Take the channel's writing half for `child`, and note its process
     /// group for the signal requests.
-    pub(super) fn take(open: &mut Open, id: ChannelId, child: &mut Child) -> Result<Running, String> {
+    pub(super) fn take(open: &mut Open, id: ChannelId, child: &mut Spawned) -> Result<Running, String> {
         let Some(write) = open.write.take() else {
             // A channel runs one program; the handler asks before it starts one.
             let _ = child.start_kill();
@@ -179,10 +197,10 @@ impl Running {
 
     /// Pump stdout as data and stderr as extended data 1, then
     /// [`Running::finish`].
-    async fn run(self, mut child: Child, closed: watch::Receiver<bool>) {
+    async fn run(self, mut child: Spawned, closed: watch::Receiver<bool>) {
         let (exited_tx, exited) = watch::channel(false);
-        let out = child.stdout.take().map(|p| tokio::spawn(pump(p, self.writer(), exited.clone())));
-        let err = child.stderr.take().map(|p| tokio::spawn(pump(p, self.writer_ext(), exited)));
+        let out = child.take_stdout().map(|p| tokio::spawn(pump(p, self.writer(), exited.clone())));
+        let err = child.take_stderr().map(|p| tokio::spawn(pump(p, self.writer_ext(), exited)));
         let pumps: Vec<_> = [out, err].into_iter().flatten().collect();
         self.finish(child, pumps, exited_tx, closed).await;
     }
@@ -197,7 +215,7 @@ impl Running {
     /// (`nohup`). Its slot holds the group until it ends, for a stop.
     pub(super) async fn finish(
         self,
-        mut child: Child,
+        mut child: Spawned,
         mut pumps: Vec<tokio::task::JoinHandle<()>>,
         exited: watch::Sender<bool>,
         mut closed: watch::Receiver<bool>,
