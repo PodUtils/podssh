@@ -154,16 +154,15 @@ async fn ts_async(
         }
         Some(p) => p,
     };
-    // Auth key bytes: unreadable → 64 naming the path; empty → 77 naming
-    // the file. Presence was checked above, so this is readability, not
-    // configuration.
-    // Read into memory that is cleared, and trimmed in place: no plain copy.
-    let mut raw = match std::fs::read(key_path) {
-        Ok(b) => zeroize::Zeroizing::new(b),
-        Err(e) => {
-            let _ =
-                writeln!(err, "podssh ts: cannot read --ts-auth-key-file {key_path}: {}", podssh_ws::text::said(&e));
-            return EXIT_USAGE;
+    // Auth key bytes, through the one reader of a secret file (T-1081): a
+    // link, another user's file, a mode open to others or an unreadable file
+    // is 78 with one line naming the file; empty → 77 naming the file.
+    // The text moves into memory that is cleared, and is trimmed in place.
+    let mut raw = match crate::secret_file::read(std::path::Path::new(key_path)) {
+        Ok(text) => zeroize::Zeroizing::new(text.into_bytes()),
+        Err(why) => {
+            let _ = writeln!(err, "podssh ts: --ts-auth-key-file: {why}");
+            return crate::secret_file::EXIT;
         }
     };
     trim_key(&mut raw);

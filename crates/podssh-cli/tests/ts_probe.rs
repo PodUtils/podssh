@@ -16,6 +16,17 @@ use podssh_ws::ProxyChoice;
 /// The default DERP map as login.tailscale.com served it on 2026-10-10.
 const DEFAULT_MAP: &[u8] = include_bytes!("fixtures/derpmap-default-2026-10-10.json");
 
+/// Writes a key file closed to others (mode 0600 on Unix), as the one reader
+/// of a secret file asks (T-1081).
+fn write_private(path: &std::path::Path, bytes: &[u8]) {
+    std::fs::write(path, bytes).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+}
+
 fn servers(map: &str, most: usize) -> Vec<(String, u16)> {
     derp_servers(map.as_bytes(), most)
 }
@@ -94,7 +105,7 @@ fn run_in(name: &str, mode: &str, proxy: &str) -> (i32, String, String, bool) {
     std::fs::create_dir_all(&dir).unwrap();
     cleanup::at_test_end(&dir);
     let key = dir.join("key");
-    std::fs::write(&key, b"tskey-auth-test-not-a-secret").unwrap();
+    write_private(&key, b"tskey-auth-test-not-a-secret");
     let state = dir.join("state.json");
     let argv = [
         "ts",

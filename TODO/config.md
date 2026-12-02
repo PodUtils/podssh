@@ -2092,3 +2092,13 @@ key files with mode 0600; build and test with `--features ts`.
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --features ts --test ts_behave
 ```
+
+## Done
+
+`podssh ts` reads `--ts-auth-key-file` through `crate::secret_file::read`; each refusal (a link, another user's file,
+a mode open to others, a missing or unreadable file) is one line `podssh ts: --ts-auth-key-file: FILE ...` with exit 78
+(`secret_file::EXIT`); an empty file stays 77. A missing file was 64 and is now 78, as for each other secret file. The
+text moves into `Zeroizing` bytes without a copy. The tests (`ts_behave`, `ts_control`, `ts_probe`) write their key
+files with mode 0600; `ts_refuses_a_key_file_open_to_others_or_a_link_with_78` pins the refusal. The flag row of
+`--ts-auth-key-file` states the rule. `ts_two_nodes` reads a key file that its environment names, and was left as is.
+Results: UNVERIFIED (`cargo test -p podssh-cli --features ts --test ts_behave --test ts_control --test ts_probe`).

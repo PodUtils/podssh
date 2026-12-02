@@ -27,6 +27,17 @@ const KEY_ANSWER: &[u8] = concat!(
 )
 .as_bytes();
 
+/// Writes a key file closed to others (mode 0600 on Unix), as the one reader
+/// of a secret file asks (T-1081).
+fn write_private(path: &std::path::Path, bytes: &[u8]) {
+    std::fs::write(path, bytes).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+}
+
 fn control(host: &str, port: u16) -> Control {
     Control { host: host.to_string(), port }
 }
@@ -113,7 +124,7 @@ fn a_test_ca_is_said_and_an_empty_variable_is_none() {
 fn run_with(name: &str, extra: &[&str]) -> (i32, String, bool) {
     let dir = scratch(name);
     let key = dir.join("key");
-    std::fs::write(&key, b"tskey-auth-test-not-a-secret").unwrap();
+    write_private(&key, b"tskey-auth-test-not-a-secret");
     let state = dir.join("state.json");
     let mut argv: Vec<String> =
         ["ts", "--ts-auth-key-file", key.to_str().unwrap(), "--ts-state"].iter().map(|s| s.to_string()).collect();

@@ -27,10 +27,21 @@ fn run_case(argv: &[&str]) -> (i32, String, String) {
     (rc, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 
+/// Writes a key file closed to others (mode 0600 on Unix), as the one reader
+/// of a secret file asks (T-1081).
+fn write_private(path: &std::path::Path, bytes: &[u8]) {
+    std::fs::write(path, bytes).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+}
+
 /// A scratch key file with test-only bytes. Removed by the caller.
 fn scratch_key(name: &str) -> std::path::PathBuf {
     let path = std::env::temp_dir().join(format!("podssh-ts-behave-{name}-{}", std::process::id()));
-    std::fs::write(&path, b"tskey-auth-test-not-a-secret").unwrap();
+    write_private(&path, b"tskey-auth-test-not-a-secret");
     path
 }
 
@@ -65,7 +76,7 @@ fn ts_without_a_key_file_is_77_naming_the_flag() {
 }
 
 #[test]
-fn ts_with_an_unreadable_key_file_is_64_naming_the_path() {
+fn ts_with_a_missing_key_file_is_78_naming_the_path() {
     let missing = std::env::temp_dir().join("podssh-ts-behave-no-such-dir-9f3/missing.key");
     let argv = vec![
         "ts".to_string(),
@@ -79,16 +90,52 @@ fn ts_with_an_unreadable_key_file_is_64_naming_the_path() {
     let mut out: Vec<u8> = Vec::new();
     let mut err: Vec<u8> = Vec::new();
     let rc = run(&p, &mut Streams { out: &mut out, err: &mut err });
-    assert_eq!(rc, 64);
+    assert_eq!(rc, 78);
     assert!(out.is_empty());
     let text = String::from_utf8(err).unwrap();
     assert!(text.contains("missing.key"), "{text}");
 }
 
+/// A key file open to others, or a link, is refused with 78 and a line that
+/// names the file (T-1103): the same reader as each other secret file.
+#[cfg(unix)]
+#[test]
+fn ts_refuses_a_key_file_open_to_others_or_a_link_with_78() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("podssh-ts-behave-refused-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let open = dir.join("open.key");
+    write_private(&open, b"tskey-auth-test-not-a-secret");
+    std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let private = dir.join("private.key");
+    write_private(&private, b"tskey-auth-test-not-a-secret");
+    let link = dir.join("link.key");
+    std::os::unix::fs::symlink(&private, &link).unwrap();
+    for (file, name) in [(&open, "open.key"), (&link, "link.key")] {
+        let argv = vec![
+            "ts".to_string(),
+            "--ts-auth-key-file".to_string(),
+            file.to_string_lossy().into_owned(),
+            "--timeout".to_string(),
+            "30s".to_string(),
+        ];
+        let p = parse(argv);
+        let mut out: Vec<u8> = Vec::new();
+        let mut err: Vec<u8> = Vec::new();
+        let rc = run(&p, &mut Streams { out: &mut out, err: &mut err });
+        let text = String::from_utf8(err).unwrap();
+        assert_eq!(rc, 78, "{name}: {text}");
+        assert!(out.is_empty(), "{name}");
+        assert!(text.contains(name), "{name}: {text}");
+        assert!(!text.contains("tskey-"), "{name}: {text}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn ts_with_an_empty_key_file_is_77() {
     let path = std::env::temp_dir().join(format!("podssh-ts-behave-empty-{}", std::process::id()));
-    std::fs::write(&path, b"\n").unwrap();
+    write_private(&path, b"\n");
     let argv = vec![
         "ts".to_string(),
         "--ts-auth-key-file".to_string(),
