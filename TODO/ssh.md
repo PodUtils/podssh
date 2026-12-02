@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:183-189`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:107`),
-   so that only the notes change. No document changes: `docs/cli.md:7722-7782`
+   so that only the notes change. No document changes: `docs/cli.md:7819-7879`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -295,13 +295,13 @@ Read:
    terminal and no `SSH_ASKPASS`, a retry that needs a prompt stops. Keep a
    typed password in memory (zeroized) for the retry; do not ask twice.
 6. Say each retry on stderr, with the hop and the reason. Document the rule
-   in `docs/cli.md:7556-7696`, and add a row to `docs/STATUS.md`.
+   in `docs/cli.md:7653-7793`, and add a row to `docs/STATUS.md`.
 
 ## Decision
 
 Recommendation: retry inside podssh, and only before the session request.
 Only podssh knows whether the request was sent, and `podssh ssh` keeps the
-exit code 255 of OpenSSH (`docs/cli.md:7566-7569`). The alternative, a distinct
+exit code 255 of OpenSSH (`docs/cli.md:7663-7666`). The alternative, a distinct
 exit code for the caller to retry on, lost: it breaks scripts that expect
 OpenSSH's codes, and a caller that retries each 255 runs a command twice.
 
@@ -420,7 +420,7 @@ Read:
    measured code.
 4. Make the mapping from `io::End` to an exit code a pure function in
    `crates/podssh-ssh/src/session.rs`, with a test for each variant.
-5. Write the measured rule in `docs/cli.md:7556-7696`, and the measurement in
+5. Write the measured rule in `docs/cli.md:7653-7793`, and the measurement in
    `docs/STATUS.md`.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:7722-7782` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:7819-7879` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:674`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:7774-7779`). A person who types slowly must not meet a limit
+  `docs/cli.md:7871-7876`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:39-40`,
    `crates/podssh-cli/src/flags.rs:174-175`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:7809-7811` asks for a limit on the whole operation.
+   `docs/cli.md:7906-7908` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -4046,7 +4046,7 @@ road gives 64 before anything connects.
   `crates/podssh-ws/src/names.rs:37-45`: letters, digits, `.`, `-` and `_`, or an IPv6 literal),
   not the relay's.
 - Read: on the direct road, the destination is checked for an empty name and a first `-` alone
-  (`crates/podssh-cli/src/ssh/hop.rs:76-84`), then at the dial for a blank, a control character,
+  (`crates/podssh-cli/src/ssh/hop.rs:83-91`), then at the dial for a blank, a control character,
   `/`, `?`, `#` and `@` (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:346-354`, from
   `PodUtils/podssh:crates/podssh-ws/src/dial.rs:225`), which ends with "invalid destination" and 255. Inferred: the
   report's `a/b` with `--direct` is that refusal, which its table counts as a dial; `a$b` and `a!b`
@@ -6441,7 +6441,7 @@ fallback after the relay dials that family alone.
 
 ## Premise
 
-- Read: `dialed::direct` (`crates/podssh-cli/src/ssh/dialed.rs:49`) refused each family. The fallback's dial,
+- Read: `dialed::direct` (`crates/podssh-cli/src/ssh/dialed.rs:62`) refused each family. The fallback's dial,
   `after::dial` (`crates/podssh-cli/src/ssh/transport/after.rs:136`), resolves the name and dials the addresses of the
   family alone (T-253).
 
@@ -6491,7 +6491,7 @@ OpenSSH refuses it: "Cannot execute command-line and remote command." (255).
 
 ## Premise
 
-- Read: `request` (`crates/podssh-cli/src/ssh/hop.rs:105`) returned `Request::Nothing` for `-N` before it looked at
+- Read: `request` (`crates/podssh-cli/src/ssh/hop.rs:112`) returned `Request::Nothing` for `-N` before it looked at
   the command.
 
 ## Approach
@@ -7221,7 +7221,7 @@ The release gate of `037aafb` then failed `recording.no_overwrite` of `scripts/i
 **Milestone:** backlog
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -7237,12 +7237,76 @@ A podvm guest started with no network (`--podvm-net none`) is reached only throu
 `podssh -J HOST vsock://CID:PORT` and `podssh -J HOST podvm://BOX`: the jump host opens the stream to the guest
 (vsock, or virtio-serial through `pod-link`), and the session, its pty and its `-L` forwards run over it.
 
+## Decision
+
+- The wire: the hop before the guest opens a `direct-tcpip` channel to the host `vsock/CID` (or `podvm/BOX`) and the
+  port, systemd's spelling of `systemd-ssh-proxy`. No DNS name and no address can be such a host, so a stock sshd
+  refuses it as a name it cannot resolve and never dials another host by mistake; OpenSSH's `-W vsock/CID:PORT` sends
+  the same; the client needs no new channel type; `permitopen=` can name it. Lost: a channel type of podssh's own
+  (`direct-vsock@podssh`), which russh's client opens with no API of its own and no other client can send; and
+  `direct-streamlocal` to a path that maps to a vsock, which a stock sshd would open as a Unix socket.
+- The grammar is one module, `crates/podssh-ssh/src/guest.rs`, that the client and serve both read.
+- serve opens a vsock only with `--allow-vsock`, on Linux, probed at its start (a socket made and closed): 70 where
+  the system has no `AF_VSOCK`, 69 where the kernel refuses the socket. The port is 1 to 65535, as each SSH client
+  sends it; a CID of 0 (the hypervisor's) and 4294967295 (the wildcard) are refused.
+- A guest is never the first host: this host would dial it. Refused before anything connects (64) in
+  `crates/podssh-cli/src/ssh/dialed.rs`.
+- The default port is 22, where systemd's sshd listens on a guest's vsock (systemd 256's `systemd-ssh-generator`).
+- The vsock dialer is written here (`crates/podssh-ssh/src/vsock.rs`): podcrates has none today; a second project
+  (podvm, podrunner) can need it, so it is asked of podcrates (below) and this copy moves there when it is taken.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test jump_vsock
 ```
+
+## Correction
+
+The Approach's second road, podvm's guests "virtio-serial through `pod-link`", does not exist yet. Read on 2026-12-02
+in PodUtils/podvm at `main`:
+
+- `PodUtils/podvm:crates/podvm/src/machine/guest/exec.rs`: a detached guest (`run -d --podvm-tier=machine`) has a `virtserialport`
+  `podvm.exec` on a host chardev socket; `podvm exec NAME CMD` sends one line of JSON and reads frames (stdout,
+  stderr, the exit code), one command at a time (QEMU's chardev takes one client). No byte stream.
+- `PodUtils/podvm:crates/podvm/src/machine/guest/channel.rs`: `--podvm-channel HOST_SOCKET:127.0.0.1:PORT` gives the guest a
+  `virtserialport` `podvm.ch`; in the guest, `podvm guest-channel PORT` listens on `127.0.0.1:PORT` and opens a
+  `pod-link` stream for each connection, which the host dials to `HOST_SOCKET`. The streams go from the guest to the
+  host alone.
+- No vsock device (`vhost-vsock`) in the emulator's arguments of podvm.
+
+So `podvm://BOX` is read by the client and sent as `podvm/BOX`, and serve refuses it with that reason (code 2), until
+podvm gives a stream from its host into a box: for example the host side of `podvm.ch` opening `pod-link` streams to
+a port of the guest (`pod-link`'s `Link::open` works at both ends), with a socket of each box and the box's name
+resolved by podvm; or a `vhost-vsock` device with the box's CID in its state. That is an ask of PodUtils/podvm.
+
+## Done
+
+Drafted 2026-12-02 by a drafting agent; nothing was built or run.
+
+- Changed: `crates/podssh-ssh/src/guest.rs` and `guest_tests.rs` (new: the grammar), `crates/podssh-ssh/src/vsock.rs`
+  (new: the dialer), `crates/podssh-ssh/src/lib.rs`, `crates/podssh-ssh/src/hop.rs` and `hop_tests.rs` (the line of
+  a stock sshd's refusal), `crates/podssh-ssh/src/server/direct.rs` (`Far`, the generic `carry`, `accepted` and
+  `refused`), `crates/podssh-ssh/src/server/direct_guest.rs` (new), `crates/podssh-ssh/src/server/handler_forward.rs`,
+  `crates/podssh-ssh/src/server/mod.rs`; `crates/podssh-cli/src/ssh/hop.rs`, `crates/podssh-cli/src/ssh/dialed.rs`,
+  `crates/podssh-cli/src/serve.rs`, `crates/podssh-cli/src/serve_guest.rs` (new), `crates/podssh-cli/src/lib.rs`,
+  `crates/podssh-cli/src/flags/serve.rs`, `crates/podssh-cli/src/serve_gateway.rs`,
+  `crates/podssh-cli/src/node_install/print.rs`, `crates/podssh-cli/src/man/notes_serve.rs`,
+  `crates/podssh-cli/src/man/notes_serve_gateway.rs`, `crates/podssh-cli/src/man/notes_ssh_more.rs`,
+  `crates/podssh-cli/tests/jump_vsock.rs` (new), `docs/cli.md`.
+- Tests: `guest_tests.rs` (one table of the grammar, and the host on the wire), `server::direct_guest` (one table of
+  the gate, and the words of a failed connect), `hop_tests.rs` (the line of a refused guest), the CLI's `ssh::hop` and
+  `ssh::dialed` (a guest is a later host alone), and `tests/jump_vsock.rs`: the refusals before anything connects;
+  OpenSSH's `-W vsock/1:PORT` through `podssh serve --stdio --allow-vsock` to an echo on the vsock's loopback, and
+  refused without the flag; `podssh ssh -J` through `podssh serve --listen --allow-vsock` to `podssh serve --stdio`
+  on the vsock, with both host keys filed.
+- Result: not run in the draft (the lead builds and runs the Prove, the unit tests of `podssh-ssh` and `podssh-cli`, clippy,
+  also for `x86_64-pc-windows-gnu`, and `cargo todo remap docs/cli.md`). The two tests of the vsock need Linux's
+  `vsock_loopback`; elsewhere they say that they did not run.
+- Waits: `podvm://BOX` on podvm's stream into a box (the Correction); the vsock dialer's move to PodUtils/podcrates.
+
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1083, T-1086, T-1085 and T-1074 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`, and of the slim build (`--no-default-features --features slim-serve`): clean after a complex type of its test, named; rustfmt: clean; two files past 500 lines split at the merge (`serve_where.rs` from `serve.rs`, `server/drive.rs` from `server/mod.rs`); `cargo test --locked --no-fail-fast` of the default members: 4,679 passed, the failures the manual's rule of 25 words (sentences of these entries split), `llms-full.txt` (written again), `job_far`'s three of the shell's `rm` stand-in, and T-1098; `podssh-cli --lib` then 1,463 passed. `--test jump_vsock`: the refusals passed; the two runs through `vsock_loopback` said "did not run" (the module does not answer in this container: connection timed out); the unit tables of `guest` and `direct_guest`: passed. `podvm://BOX` stays refused by serve until podvm gives a stream from its host into a box (COORD-163, #382).
 
 # T-1100: `podssh ssh` offers a user certificate: `CertificateFile`, and `KEY-cert.pub` beside `-i KEY`
 

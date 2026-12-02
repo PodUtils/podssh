@@ -13707,7 +13707,7 @@ output that lists what is on.
 - Read: `podssh status` is JSON already (`crates/podssh-cli/src/status.rs:87-116`); it has `offline` and no
   public set.
 - Read: the lists of other parties' hosts moved to `pod-services` (v0.7.0 is taken,
-  `crates/podssh-cli/Cargo.toml:102`); no host is named in this entry or in the new code.
+  `crates/podssh-cli/Cargo.toml:113`); no host is named in this entry or in the new code.
 - Not read: the party field of a service in `pod-services`. Podcrates T-112 adds the party filter and the
   effective set as JSON.
 
@@ -14245,7 +14245,7 @@ a hop of a chain, so a person cannot chain a node and a second jump host. `podss
 
 ## Premise
 
-- `crates/podssh-ssh`'s hop code: `crates/podssh-cli/src/ssh/hop.rs:70`-`72` refuses: "a node cannot be a -J
+- `crates/podssh-ssh`'s hop code: `crates/podssh-cli/src/ssh/hop.rs:77`-`72` refuses: "a node cannot be a -J
   hop yet".
 - `crates/podssh-cli/src/ssh/jump.rs:105`-`148`: the first hop can be `cf://`, `iap://`, `eice://`,
   `upterm://` as a `Tunnel`; a node is not a variant.

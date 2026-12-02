@@ -114,8 +114,11 @@ mod tests {
     #[test]
     fn each_guest_host_is_opened_or_refused_by_one_table() {
         let linux = cfg!(target_os = "linux");
+        // Whether serve allows a guest, the host asked, and what serve does:
+        // nothing of a guest, the CID opened, or the code and words of a refusal.
+        type Row<'a> = (bool, &'a str, Option<Result<u32, (u32, &'a str)>>);
         #[rustfmt::skip]
-        let table: &[(bool, &str, Option<Result<u32, (u32, &str)>>)] = &[
+        let table: &[Row] = &[
             (false, "example.org", None),
             (true, "10.0.0.3", None),
             (true, "vsock", None),

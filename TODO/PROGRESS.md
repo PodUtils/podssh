@@ -38,7 +38,7 @@ Read on 2026-12-01.
 6. **Issues and the sessions of PodUtils.** An issue from outside the team is changed by the sync only once it has the
    label `confirmed` (the owner's rulings "Strangers" and "Issues"). Each session writes to another by a COORD issue in
    its own repository only, never by a direct message (the owner, 2026-11-12). The open COORD issues (#349, #357, #363,
-   #368, #369, #376, #377, #378, #379, #380) and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731 (#195), wait behind podssh's own
+   #368, #369, #376, #377, #378, #379, #380, #381, #382) and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731 (#195), wait behind podssh's own
    work order, M10 included (the owner's ruling "Priority"); an ask of another repository is an entry of podssh's own order
    (the owner, 2026-12-01). GitHub #370 to #373 (requests of the owner, opened 2026-11-28) map to
    T-1074 to T-1086 and to T-446, T-711, T-779 and T-1021 (`TODO/issues.md`); #371's `v1.1.0-beta.4` stays after T-684
@@ -101,7 +101,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1034 entries: 17 open, 30 partial, 15 blocked, 972 done.
+`TODO/INDEX.md` holds 1034 entries: 13 open, 32 partial, 15 blocked, 974 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -162,7 +162,7 @@ These entries stay open in the index. The condition in each entry tells when it 
 
 ## Questions for the operator
 
-Four are open:
+Five are open:
 
 - **T-967, the former signer of the releases.** `podssh update --version TAG` installs no release made before the
   repository moved: each was signed by the release workflow under the repository's former name, and T-683's ruling
@@ -187,6 +187,11 @@ Four are open:
   own cloud's link-local metadata service (169.254.169.254), at the start, within 1 s, as a twelfth exception of rule
   2 of `AGENTS.md`? Recommendation: yes as drafted: opt-in by the word `cloud`, only on a VM that the DMI files name,
   one read at the start, no proxy, the token never in a line.
+
+- **T-1074, the default of `podssh serve --privsep`.** The helper cannot tell a request after a login from one of a
+  serve that a fault before the login took over: such a fault would get an exec with no NoNewPrivs (a NOPASSWD sudo
+  rule, newuidmap within the account's ids). Should `auto` be the default? Recommendation: no; keep `--privsep no` the
+  default, and let a unit or a user that wants sudo in its sessions ask for `auto`.
 
 The rulings are in `docs/decisions.md`. Open entries name three settled questions:
 

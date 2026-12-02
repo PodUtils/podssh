@@ -217,8 +217,11 @@ mod tests {
     fn each_ask_takes_its_mode_and_says_it_in_one_line() {
         let up = |_: bool| Ok::<u32, String>(7);
         let fails = |_: bool| Err::<u32, String>("this process started with NoNewPrivs".into());
+        // The ask, --no-shell, Linux, whether the helper starts, then the
+        // mode or the exit code, and the words of the line.
+        type Case<'a> = (Ask, bool, bool, bool, Result<Option<Mode>, i32>, &'a str);
         #[rustfmt::skip]
-        let cases: Vec<(Ask, bool, bool, bool, Result<Option<Mode>, i32>, &str)> = vec![
+        let cases: Vec<Case> = vec![
             (Ask::Auto, false, true, true, Ok(Some(Mode::ExecHelper)), "privsep_mode exec-helper: each session starts from a helper (pid 7)"),
             (Ask::Require, false, true, true, Ok(Some(Mode::ExecHelper)), "(pid 7)"),
             (Ask::Auto, false, true, false, Ok(Some(Mode::Confined)), "privsep_mode confined: no helper (this process started with NoNewPrivs)"),
@@ -236,7 +239,11 @@ mod tests {
             let start = |required: bool| {
                 called = true;
                 assert_eq!(required, ask == Ask::Require, "{ask:?}: the helper knows whether it is required");
-                if starts { up(required) } else { fails(required) }
+                if starts {
+                    up(required)
+                } else {
+                    fails(required)
+                }
             };
             let got = choose(ask, no_shell, linux, start, |pid| *pid);
             let wanted_helper = matches!(want, Ok(Some(Mode::ExecHelper)));

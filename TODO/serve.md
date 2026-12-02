@@ -1943,8 +1943,8 @@ Correction):
   any channel holds some (`vendor/russh/src/server/session.rs:704` and `vendor/russh/src/server/session.rs:814`).
   But serve's output never puts data there: each output goes through a channel's writer, which waits
   for that channel's window (`vendor/russh/src/channels/io/tx.rs:82`, `poll_writable`), and T-108
-  already wrote it so: `pump` (`crates/podssh-ssh/src/server/child.rs:255`) reads 32 KiB, and reads
-  again only after `write_all` (`crates/podssh-ssh/src/server/child.rs:289`). Approach items 1 and 2
+  already wrote it so: `pump` (`crates/podssh-ssh/src/server/child.rs:273`) reads 32 KiB, and reads
+  again only after `write_all` (`crates/podssh-ssh/src/server/child.rs:307`). Approach items 1 and 2
   were done by T-108 and T-110; this entry proves them. A `Handle::data` loop is held too: russh's
   loop stops taking from the `Handle` while data waits, so the Prove's planted `Session::data` loop
   would grow no memory and pass. The plant of the memory bound is a read-ahead instead: a buffer of
@@ -4846,7 +4846,7 @@ done; its planted defect waits for the release checks (T-251).
 ## Premise
 
 - Read: the server's `config` sets `methods`, `keys`, `window_size`, the timeouts and nothing of the algorithm lists, then `..russh::server::Config::default()` (`crates/podssh-ssh/src/server/mod.rs:115-138`).
-- Read: the limits that the server states are named constants (`crates/podssh-ssh/src/server/mod.rs:97`, `DIAL_LIMIT`, `MAX_FORWARDS`, `KEEPALIVE`).
+- Read: the limits that the server states are named constants (`crates/podssh-ssh/src/server/mod.rs:105`, `DIAL_LIMIT`, `MAX_FORWARDS`, `KEEPALIVE`).
 - Read: the client has its own algorithm list and a table of the names it knows (`crates/podssh-ssh/src/algorithms/`).
 - T-631 is the listener's deadline and cap; this entry is about the content of the handshake, not about its time.
 
@@ -6252,7 +6252,7 @@ Merged and verified 2026-11-27 (Antigravity Linux x86_64, Rust 1.99.0): `man::no
 **Milestone:** M5
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6263,11 +6263,11 @@ relaxes `NoNewPrivileges` because "sudo in a session needs it", which the proces
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:219` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
+- `crates/podssh-cli/src/serve.rs:233` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
   the mode of serve.
 - `crates/podssh-cli/src/harden.rs:130-147`: the plan's first step is `Step::NoNewPrivs`, then the bounding set and
   the sets are cleared.
-- `crates/podssh-cli/src/node_install/system_text.rs:57-60` (`SERVE_RELAXED`) relaxes `NoNewPrivileges`,
+- `crates/podssh-cli/src/node_install/system_text.rs:57-61` (`SERVE_RELAXED`) relaxes `NoNewPrivileges`,
   `CapabilityBoundingSet` and `AmbientCapabilities` for serve's unit because a session's `sudo` needs them.
 - Related: T-107, T-108, T-118 and T-248 (M5's server, `partial`).
 
@@ -6418,9 +6418,10 @@ model, off by default, no core):
   sockets and pidfds, and which outlives a SIGHUP, a SIGINT and a SIGTERM and still tells the status 5; a pty
   shell reads 0; no flag, `--privsep no` and `--no-shell` keep 1 and say their mode; a serve under `setpriv
   --no-new-privs --privsep auto` serves on, said, and `--privsep require` exits 78).
-- Results: UNVERIFIED (each Prove command above, clippy, rustfmt, the 500-line check, and the build for macOS and
+- Results: not run in the draft (each Prove command above, clippy, rustfmt, the 500-line check, and the build for macOS and
   Windows, where `privsep` has only its codec and `Spec`).
 
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1083, T-1086, T-1085 and T-1074 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`, and of the slim build (`--no-default-features --features slim-serve`): clean after an explicit deref in the codec and a complex type of its test, named; rustfmt: clean; two files past 500 lines split at the merge (`serve_where.rs` from `serve.rs`, `server/drive.rs` from `server/mod.rs`); `cargo test --locked --no-fail-fast` of the default members: 4,679 passed, the failures the manual's rule of 25 words (sentences of these entries split), `llms-full.txt` (written again), `job_far`'s three of the shell's `rm` stand-in, and T-1098; `podssh-cli --lib` then 1,463 passed. run as an unprivileged user (`podtest`; as root serve forks no helper, and the tests say so): `--test serve_privsep`: 4 passed (an exec and a pty shell read NoNewPrivs 0 while serve reads 1; the confined modes keep 1 and say so; a serve started under NoNewPrivs serves on confined, and `--privsep require` refuses it); `podssh-ssh --test serve_privsep_helper`: 1 passed (the helper's child reads NoNewPrivs 0 and the helper holds nothing of its parent). An outside review's seven findings were repaired before the merge (signals reset, the helper in a session of its own and watched, the upgrade refused under require, a send that cannot freeze serve, pidfds, the wording, no core dump), and privsep is opt-in (`--privsep no` by default) until the operator rules (PROGRESS, Questions).
 
 # T-1075: `serve NAME`: the flags of `podssh node`, and two roads at once
 
@@ -6441,7 +6442,7 @@ time, so a road that rotates or stalls drops the node until it reconnects.
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:359` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
+- `crates/podssh-cli/src/serve.rs:379` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
 
 ## Approach
 
@@ -6478,8 +6479,8 @@ keys that keeps the live sessions.
 ## Premise
 
 - `node_install/` writes units through `pod-unit` for `podssh node` (T-820, `partial`), including serve's relaxed
-  hardening (`crates/podssh-cli/src/node_install/system_text.rs:50-54`); `serve NAME` does not reach it
-  (`crates/podssh-cli/src/serve.rs:359`).
+  hardening (`crates/podssh-cli/src/node_install/system_text.rs:57-61`); `serve NAME` does not reach it
+  (`crates/podssh-cli/src/serve.rs:379`).
 
 ## Approach
 
@@ -6722,7 +6723,7 @@ Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcr
 **Milestone:** M5
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6732,8 +6733,8 @@ large bandwidth-delay product runs far below the link's rate.
 ## Premise
 
 - `crates/podssh-ssh/src/run.rs:34` says "pub(crate) const WINDOW: u32 = 512 * 1024;", and the server takes it
-  (`crates/podssh-ssh/src/server/mod.rs:149`).
-- `crates/podssh-ssh/src/server/sftp/mod.rs:159` reads one packet after another in one loop.
+  (`crates/podssh-ssh/src/server/mod.rs:160`).
+- `crates/podssh-ssh/src/server/sftp/mod.rs` line 159 at `2b0de03` reads one packet after another in one loop.
 - Related: T-779 (a copy of 200 MiB through `podssh serve NAME` failed once, `partial`).
 
 ## Approach
@@ -6815,7 +6816,7 @@ cargo test -p podssh-cli --test man_page --lib man
 
 ## Done
 
-Drafted 2026-12-02 (not built; each result UNVERIFIED until the merge runs it):
+Drafted 2026-12-02 (not built; each result not run in the draft until the merge runs it):
 
 - `crates/podssh-ssh/src/server/window.rs` (new, with `window_tests.rs`): the `Meter`, the `Budget` and `target`;
   `crates/podssh-ssh/src/server/channel.rs`: `Window::growing` for each session channel (each byte counted as it
@@ -6826,10 +6827,10 @@ Drafted 2026-12-02 (not built; each result UNVERIFIED until the merge runs it):
   `answer.rs` (the handles say whether they append; reads and writes left to the queue), `mod.rs` (`MAX_QUEUE`,
   `QUEUE_BYTES`, `PIPE` and `THREADS` public).
 - `crates/podssh-ssh/tests/serve_sftp.rs`: 200 writes in a shuffled order and then 200 reads, each sent before any
-  reply is read: each id answered once, each read with its piece's bytes, the file whole (UNVERIFIED); a client
-  that takes no reply of 400 writes finds serve taking no more than `MAX_QUEUE` and 40 (UNVERIFIED), then each
-  answered once it reads (UNVERIFIED); the rule of the window, a row for each case (UNVERIFIED).
-- Unit tests (UNVERIFIED): on simulated paths, a client that the window holds doubles it at most once an interval,
+  reply is read: each id answered once, each read with its piece's bytes, the file whole (not run in the draft); a client
+  that takes no reply of 400 writes finds serve taking no more than `MAX_QUEUE` and 40 (not run in the draft), then each
+  answered once it reads (not run in the draft); the rule of the window, a row for each case (not run in the draft).
+- Unit tests (not run in the draft): on simulated paths, a client that the window holds doubles it at most once an interval,
   to 16 MiB within 3 s at 100 ms, the round trip timed at 100 ms; a slow reader (1 MiB/s at 100 ms, 50 MiB/s at
   1 ms) keeps 512 KiB and what waits stays under the window; a budget of 1 MiB bounds two channels and is given
   back; a pause past 2 s times no round trip. The queue: 64 calls and then none until one ends; 32 writes of
@@ -6842,7 +6843,7 @@ Drafted 2026-12-02 (not built; each result UNVERIFIED until the merge runs it):
 - Waits for the merge: the build, the Prove, clippy, and a timed copy up and down through `podssh serve` (T-118's
   5,000,000 bytes of `serve_openssh.rs`, and a copy over a path of 100 ms) before and after.
 
-The first run at the merge (2026-12-02) failed two tests; repaired in the draft (UNVERIFIED until the next run):
+The first run at the merge (2026-12-02) failed two tests; repaired in the draft (not run in the draft until the next run):
 
 - `server::window::tests::a_slow_reader_keeps_the_start_window_and_what_waits_stays_under_it` grew the window of a
   reader of 1 MiB/s at 100 ms to 932067 bytes: the rate counted the bytes as they came, and the client's start
@@ -6873,6 +6874,8 @@ Measured in the draft's worktree, 2026-12-02, Linux x86_64, Rust 1.99.0, podcrat
 - `cargo clippy --locked --all-targets -p podssh-ssh -- -D warnings -A clippy::collapsible_if`: no warning.
 - Not run here (the lead's): the CLI's tests (`serve_sftp_openssh`, `serve_pressure_openssh`, `serve_openssh`,
   `man_page`, `--lib man`), `llms-full.txt` written again, and the plant `t118-window-on-arrival`.
+
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1083, T-1086, T-1085 and T-1074 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`, and of the slim build (`--no-default-features --features slim-serve`): clean after a deprecated `fetch_update` (`try_update`); rustfmt: clean; two files past 500 lines split at the merge (`serve_where.rs` from `serve.rs`, `server/drive.rs` from `server/mod.rs`); `cargo test --locked --no-fail-fast` of the default members: 4,679 passed, the failures the manual's rule of 25 words (sentences of these entries split), `llms-full.txt` (written again), `job_far`'s three of the shell's `rm` stand-in, and T-1098; `podssh-cli --lib` then 1,463 passed. --test serve_sftp`: 8 passed (each of 400 requests in flight answered with its id and bytes, a client that reads no reply held under the queue's bound); `podssh-ssh --lib server::`: the window's rule and the queue's tests passed; `--test serve_pressure` (T-118's bound with the larger input queue): passed.
 
 # T-1087: `podssh serve --gateway approve:URL`: logins that an approval service decides
 

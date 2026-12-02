@@ -30,7 +30,7 @@ pub fn start(required: bool, say: Option<Say>) -> Result<Helper, String> {
     if unsafe { libc::geteuid() } == 0 {
         return Err("serve runs as root, whose sessions would each hold every capability: run serve as a user of its \
                     own"
-            .into());
+        .into());
     }
     match sys::no_new_privs() {
         Ok(false) => {}

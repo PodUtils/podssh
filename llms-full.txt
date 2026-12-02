@@ -1748,6 +1748,24 @@ podssh ssh
   takes no VT sequences ends the session with one line (exit 255). So do bytes
   of the far end that are no frame.
 
+  vsock://[user@]CID[:PORT], as the destination or as a later hop of -J, is a
+  guest of the jump host before it: a virtual machine with no network, which
+  the jump host reaches by its vsock, port 22 by default (systemd's sshd
+  listens there in a guest). podssh asks the jump host for a forward to the
+  host vsock/CID, systemd's spelling, which vsock/CID[:PORT] gives too; the
+  session, its pty and its -L, -D and -R then run inside that channel. The jump
+  host must be podssh serve --allow-vsock on Linux: a stock sshd reads
+  vsock/CID as a name and refuses it, and the line says what opens a guest
+  (exit 255). podvm://[user@]BOX[:PORT] is a box of podvm on the jump host,
+  which serve refuses for now: podvm gives no stream from its host into a box
+  yet. A guest is never the first host, which this host would dial: podssh ssh
+  vsock://3 with no -J is refused (64). So are a CID of 0 or 4294967295, a CID
+  that is no number, and a port of 0 or past 65535, before any connection. So
+  is a box's name that starts with no letter or digit, or that holds other than
+  letters, digits, hyphens, underscores and dots. The host key is recorded
+  under vsock/CID, or [vsock/CID]:PORT off port 22, and the blocks of
+  ssh_config for vsock/* apply.
+
   POLICY: with --policy FILE, podssh ssh judges the destination's algorithms by
   an algorithm policy. The verdict falls at the server's host key, before
   known_hosts is read and before any login. A mismatch ends the run with exit
@@ -11523,6 +11541,33 @@ podssh serve
   chroot. At its start it gives up each capability of the process, before it
   reads a file; a capability that stays is a refusal (78).
 
+  On Linux, with --privsep auto or require, serve forks a helper at its start,
+  before it binds and before it gives up its capabilities; with no flag, or
+  --privsep no, it forks none, and each session keeps NoNewPrivs (privsep_mode
+  confined). Each session's program, a shell or a command on pipes or on a pty,
+  starts from that helper: as the account that runs serve, with each signal's
+  default action, and with no NoNewPrivs, so sudo, su, newuidmap and newgidmap
+  work in it. serve itself, which listens, exchanges keys, reads each byte
+  before a login and serves SFTP, sets NoNewPrivs and keeps no capability. The
+  helper holds no socket of the network: it closes each descriptor of serve's
+  but its own socket. It takes only a bounded request: a program, its
+  arguments, its environment, its directory and its standard files. It never
+  changes its uid. It leads a session of its own, which a hangup or a Ctrl-C of
+  serve's group misses, and ends with serve; one line says so if it ends first.
+  The start says its mode in one line, privsep_mode and then exec-helper;
+  confined-no-shell with --no-shell or --gateway, where no helper is forked; or
+  confined where no helper runs, with why. No helper runs with no flag, with
+  --privsep no, as root, or when serve started with NoNewPrivs, as under a unit
+  that sets it. Each session then keeps NoNewPrivs, and sudo fails in it.
+  --privsep require refuses such a start (78), and refuses an upgrade of serve
+  NAME, whose new binary keeps serve's NoNewPrivs and could fork no helper. A
+  tty that serve answers (--pty notify) runs in serve, with NoNewPrivs, which
+  its filter needs. The helper cannot tell a request after a login from one of
+  a serve that a fault before the login took over: such a fault gets, through
+  it, an exec with no NoNewPrivs (a set-user-ID sudo of a NOPASSWD rule,
+  newuidmap within the account's subordinate ids). That is why it is off unless
+  asked for.
+
   podssh serve NAME is the node of the pair NAME (podssh relay pair NAME) whose
   sessions serve answers itself, in its process: no TARGET is dialled, and
   nothing listens. An operator reaches it as any node: podssh ssh
@@ -11844,10 +11889,17 @@ podssh serve
   s: past it the reply is a failure that says so, and the handle that it used
   is closed. The session goes on, so a FIFO with no writer or a dead mount
   cannot stop it; a session that left 8 such calls ends. At most 256 handles
-  are open in a session, a read is 255 KiB at most and a request 256 KiB. A
-  listing names owners by number, as serve reads no passwd entry. scp in its
-  legacy mode runs scp by exec, and exits 127 in a cage that has none.
-  --no-shell leaves SFTP served, as it runs no program.
+  are open in a session, a read is 255 KiB at most and a request 256 KiB. Reads
+  and writes are answered side by side, on 4 threads of the session, each as it
+  ends, with its request's id. At most 64 are in flight, with 8 MiB of data.
+  Past that, serve reads no more requests until one ends, so the client waits
+  and the memory does not grow. A read or a write waits for one before it on
+  the same bytes where either writes. The writes to a file opened to append
+  keep their order. Each other request waits until those before it ended, so a
+  close, a digest or a rename follows the writes before it. A listing names
+  owners by number, as serve reads no passwd entry. scp in its legacy mode runs
+  scp by exec, and exits 127 in a cage that has none. --no-shell leaves SFTP
+  served, as it runs no program.
 
   A client's forward (direct-tcpip, from OpenSSH's -W, -L and -J) is a TCP
   connection that serve opens from its own host. It goes to the host and port
@@ -11862,6 +11914,21 @@ podssh serve
   forwards are open at once on one connection, and one more is refused as a
   resource shortage. --no-forwarding refuses each forward, administratively
   prohibited, with the flag named.
+
+  With --allow-vsock (Linux), a forward to the host vsock/CID is the guest's
+  vsock: serve connects to that port of the guest with that CID. So a client's
+  podssh ssh -J HOST vsock://CID:PORT, or OpenSSH's -W vsock/CID:PORT, reaches
+  an SSH server in a virtual machine with no network. The rules of a forward
+  hold first: --no-forwarding, the port (1 to 65535), a key's permitopen=,
+  which can name vsock/CID:PORT, and the 256 forwards. The connect has 20 s;
+  one that fails is refused as connect failed, with its reason (nothing listens
+  on the port, or the kernel's words). Without the flag a vsock/ target is
+  refused, administratively prohibited, with the flag named; a CID of 0 or
+  4294967295 is refused as no guest. A podvm/BOX target is refused as connect
+  failed: podvm gives no stream from its host into a box yet. The flag is
+  checked at the start: on a system with no vsock sockets it is refused (70),
+  and where the kernel refuses the socket (no module, a sandbox) too (69). With
+  --gateway it is a usage error (64).
 
   A client's -R (tcpip-forward) binds no socket. Without --publish-remote,
   serve refuses each one. With it, serve makes a pair for each at the relay
@@ -11920,10 +11987,15 @@ podssh serve
   time, and read again only once that went out within the client's window. So a
   client that stops reading leaves the pipe or the pty full and the child
   waiting in its write. serve's memory does not grow; the session goes on when
-  the client reads again. The other way, each channel's window (512 KiB) opens
-  as the child, the SFTP server or a forward's target takes the bytes. So a
-  child that reads nothing of its stdin holds its own channel alone, never the
-  other channels of the connection.
+  the client reads again. The other way, each channel's window opens as the
+  child, the SFTP server or a forward's target takes the bytes. So a child that
+  reads nothing of its stdin holds its own channel alone, never the other
+  channels of the connection. A window starts at 512 KiB. That of a command, a
+  shell or SFTP grows while the client sends a window each round trip and the
+  reader keeps up. It grows to twice the bytes that the reader takes in a round
+  trip, 16 MiB at most. The growth of all of serve's channels together is 64
+  MiB at most. The round trip is the time from a grant to the first byte that
+  needed it. A window never shrinks; a forward's stays at 512 KiB.
 
   SIGTERM or SIGINT stops serve cleanly: it takes no new session or forward,
   and sends the client a disconnect with the reason podssh serve is stopping
@@ -12109,10 +12181,10 @@ podssh serve
   key mints logins for that route's principal until the upstream stops trusting
   it. These refuse the start (78), with the file and its line: a FILE that
   others may write, that does not read, or that holds no route, and a ca-key
-  that others may read. --gateway with a flag of serve's own sessions
-  (--authorized-key, --authorized-keys, --shell, --pty, --motd,
-  --shell-integration, --share, --keep-lease, --totp, --publish-remote,
-  --remote-listen, --revoke-ends-sessions) is a usage error (64).
+  that others may read. --gateway with a flag of serve's own sessions is a
+  usage error (64). Those flags: --authorized-key, --authorized-keys, --shell,
+  --pty, --motd, --shell-integration, --share, --keep-lease, --totp,
+  --publish-remote, --remote-listen, --revoke-ends-sessions, --allow-vsock.
 
   --gateway net:NAME takes the routes of the gateway NAME from the net's signed
   document that this host holds (see podssh net). Its owner signs them with
@@ -12258,6 +12330,15 @@ podssh serve
     --no-shell
         run no command and no shell: each such request is refused, and no shell
         is looked for.
+    --privsep MODE
+        where each session's program starts (Linux): no, in serve, each session
+        with NoNewPrivs; auto, from a helper forked at the start, which holds
+        no socket of the network and keeps no NoNewPrivs; so sudo, su and
+        newuidmap work in a session, while serve itself keeps NoNewPrivs; but a
+        fault of serve before a login could ask the helper for the same; where
+        no helper can start (serve runs as root, or started with NoNewPrivs),
+        in serve, said in one line; require, a helper or no start (78), and no
+        upgrade of serve NAME (default: no).
     --pty MODE
         what a pty request meets where no pty opens: auto, a devpts instance of
         serve's own, then a tty whose calls serve answers (Linux); then serve
@@ -12286,6 +12367,11 @@ podssh serve
     --no-forwarding
         open no forward: each direct-tcpip channel that a client opens is
         refused (default: each forward dials its host and port from this host).
+    --allow-vsock
+        open a guest's vsock for a client: a forward to vsock/CID:PORT (podssh
+        ssh -J HOST vsock://CID:PORT, ssh -W vsock/CID:PORT) connects to that
+        port of the guest; Linux only, checked at the start (default: each
+        vsock/ target is refused).
     --revoke-ends-sessions
         a SIGHUP that takes a key out of the authorized keys ends that key's
         open sessions, and a key's expiry-time= ends them at its time; one line
@@ -15702,6 +15788,24 @@ Each rule is implemented.
   capability `cap_net_bind_service` is the start that leaves it no more than
   that user's files. The certificate's key, read before the bind, is in its
   memory still.
+- `podssh serve` (T-698) gives up each capability of its start, and sets no
+  new privileges, at its start, before it reads a file; each session's
+  program keeps `NoNewPrivs` too, so `sudo` fails in it. With `--privsep
+  auto` or `require` (T-1074; off by default) it first forks a helper of
+  its sessions on Linux, so that a session's `sudo`, `su` and `newuidmap`
+  work: each session's program starts from the helper, with no
+  `NoNewPrivs`, as the account that runs serve. The helper closes each
+  descriptor of serve's but its own socket, holds no capability (its
+  bounding set stays, as a set-user-ID program takes its capabilities from
+  it), never changes its uid, takes one bounded request, leads a session of
+  its own, and ends with serve. Unlike sshd's monitor, which does the
+  authentication, it cannot tell a request after a login from one of a
+  serve that a fault took over: a fault that runs code in serve before a
+  login gets, through it, an exec with no `NoNewPrivs`, so a set-user-ID
+  `sudo` of a NOPASSWD rule, or `newuidmap` within the account's
+  subordinate ids. The account's own rights bound it. serve forks no helper
+  as root, nor when it started with `NoNewPrivs`, nor with `--no-shell` or
+  `--gateway`; its first lines name the mode (`privsep_mode`).
 - `podssh relay serve --sshd ADDR:PORT` (T-644) publishes the sshd at
   ADDR:PORT on the relay's port to each client that reaches it, behind the
   sshd's own authentication alone: no token, brake or limit of the relay

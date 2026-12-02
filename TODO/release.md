@@ -1148,9 +1148,9 @@ run by the binary now in place, and the user must know that a `mv` does it.
 ## Premise
 
 - Read, before this entry's change: the last line named `--rollback` for each release
-  (`crates/podssh-cli/src/update/mod.rs:253-257`, now the line of T-507), once the new binary took
-  the old one's place (`crates/podssh-cli/src/update/mod.rs:251-252`); an older release is allowed
-  with `--version` (`crates/podssh-cli/src/update/mod.rs:226`).
+  (`crates/podssh-cli/src/update/mod.rs:259-263`, now the line of T-507), once the new binary took
+  the old one's place (`crates/podssh-cli/src/update/mod.rs:257-258`); an older release is allowed
+  with `--version` (`crates/podssh-cli/src/update/mod.rs:232`).
 - Read: `--rollback` came with T-396, first in `v1.0.0-beta.4`
   (`docs/releases/v1.0.0-beta.4.md:119-120`); beta.3 has `update` and no `--rollback`
   (`docs/releases/v1.0.0-beta.3.md:101`), and the betas before it have no `update`.
@@ -1255,7 +1255,7 @@ update`, still get each defect.
 
 - `TODO/release.md:40` says "new entry: repair it, and publish `v1.0.1` by the same steps.", the
   steps of T-250.
-- `docs/development.md:1044` says "0. The version of the tag in `Cargo.toml` (`version`), then".
+- `docs/development.md:1046` says "0. The version of the tag in `Cargo.toml` (`version`), then".
 
 ## Approach
 
@@ -1465,7 +1465,7 @@ the next tag.
 **Milestone:** backlog
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -1481,21 +1481,6 @@ a large binary for a first install.
 
 A feature profile `slim-serve` (with `--no-default-features`) without C++ and without the rarely used carriers, a
 static musl binary that `scripts/check-static.sh` passes, and its size in the release notes.
-
-## Prove
-
-```sh
-export CARGO_BUILD_JOBS=4
-cargo build --release -p podssh-cli --no-default-features --features slim-serve
-cargo test -p podssh-cli --no-default-features --features slim-serve --lib -- slim:: update::tests::
-cargo test -p podssh-cli --lib slim::
-cargo test -p podssh-cli --test iroh_not_built --test warp_not_built --test chat_cli
-# In the build image, as release.yml's job linux-slim:
-RUSTFLAGS=-Ctarget-feature=+crt-static cargo build --locked --release --target x86_64-unknown-linux-musl \
-  --target-dir target/slim -p podssh-cli --no-default-features --features slim-serve
-sh scripts/check-static.sh target/slim/x86_64-unknown-linux-musl/release/podssh
-sh scripts/release-short.sh target/slim/x86_64-unknown-linux-musl/release/podssh --slim
-```
 
 ## Decision
 
@@ -1529,6 +1514,21 @@ sh scripts/release-short.sh target/slim/x86_64-unknown-linux-musl/release/podssh
   - `config import mremoteng` (roxmltree) and `session capture` (vt100): about 0.1 to 0.2 MiB.
   - The armv7 and riscv64 slim binaries.
 
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo build --release -p podssh-cli --no-default-features --features slim-serve
+cargo test -p podssh-cli --no-default-features --features slim-serve --lib -- slim:: update::tests::
+cargo test -p podssh-cli --lib slim::
+cargo test -p podssh-cli --test iroh_not_built --test warp_not_built --test chat_cli
+# In the build image, as release.yml's job linux-slim:
+RUSTFLAGS=-Ctarget-feature=+crt-static cargo build --locked --release --target x86_64-unknown-linux-musl \
+  --target-dir target/slim -p podssh-cli --no-default-features --features slim-serve
+sh scripts/check-static.sh target/slim/x86_64-unknown-linux-musl/release/podssh
+sh scripts/release-short.sh target/slim/x86_64-unknown-linux-musl/release/podssh --slim
+```
+
 ## Correction
 
 - The Premise holds: `crates/podssh-cli/Cargo.toml` had no `slim-serve`, and `release.yml`'s `RELEASE_FEATURES` is
@@ -1539,7 +1539,7 @@ sh scripts/release-short.sh target/slim/x86_64-unknown-linux-musl/release/podssh
 
 ## Done
 
-Drafted 2026-12-02 by a drafting agent; UNVERIFIED (nothing was built or run).
+Drafted 2026-12-02 by a drafting agent; not run in the draft (nothing was built or run).
 
 - Changed: `crates/podssh-cli/Cargo.toml` (the feature `slim-serve`), `crates/podssh-cli/src/slim.rs` (new: the
   asset's name, the words of a refusal, and the unit tests), `crates/podssh-cli/src/lib.rs`,
@@ -1553,5 +1553,8 @@ Drafted 2026-12-02 by a drafting agent; UNVERIFIED (nothing was built or run).
   one line that names the feature, with "slim build" in the slim build alone); `update::tests` (the full asset's
   names, and this build's own); the existing `tests/iroh_not_built.rs`, `tests/warp_not_built.rs` and
   `tests/chat_cli.rs` (exit 70 at each caller; their checks are by `contains`, so the added words keep them).
-- Result: UNVERIFIED: the build of the Prove, the static check, the slim binary's size against the full one,
+- Result: not run in the draft: the build of the Prove, the static check, the slim binary's size against the full one,
   `release-short.sh --slim`, clippy of the slim build and its unit tests, and the run of `linux-slim` on Actions.
+
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1083, T-1086, T-1085 and T-1074 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`, and of the slim build (`--no-default-features --features slim-serve`): clean after its own lines; rustfmt: clean; two files past 500 lines split at the merge (`serve_where.rs` from `serve.rs`, `server/drive.rs` from `server/mod.rs`); `cargo test --locked --no-fail-fast` of the default members: 4,679 passed, the failures the manual's rule of 25 words (sentences of these entries split), `llms-full.txt` (written again), `job_far`'s three of the shell's `rm` stand-in, and T-1098; `podssh-cli --lib` then 1,463 passed. the slim build's clippy, as `scripts/gate.sh` runs it: clean. Not yet run: `release.yml`'s job `linux-slim` (its static musl binaries, `check-static.sh`, `release-short.sh --slim` and the sizes in the notes), at the next run of the release workflow.
+

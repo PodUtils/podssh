@@ -71,7 +71,11 @@ impl fmt::Display for Refused {
 impl Request {
     /// The descriptors that this request comes with.
     pub fn fds(&self) -> usize {
-        if self.hold { MAX_FDS } else { MAX_FDS - 2 }
+        if self.hold {
+            MAX_FDS
+        } else {
+            MAX_FDS - 2
+        }
     }
 
     /// The datagram of this request; a request that [`decode`] would
@@ -181,7 +185,7 @@ pub fn decode(bytes: &[u8]) -> Result<Request, Refused> {
 
 /// The next string of `rest`, which then starts after it.
 fn take<'a>(rest: &mut &'a [u8]) -> Result<Vec<u8>, Refused> {
-    let all: &'a [u8] = *rest;
+    let all: &'a [u8] = rest;
     if all.len() < 4 {
         return Err(Refused("a string whose length is cut"));
     }

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1034 entries: 17 open, 30 partial, 15 blocked, 972 done.**
+**1034 entries: 13 open, 32 partial, 15 blocked, 974 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 112 | 122 |
-| P2 | 8 | 20 | 4 | 360 | 392 |
-| P3 | 9 | 4 | 7 | 499 | 519 |
-| **All** | 17 | 30 | 15 | 972 | 1034 |
+| P2 | 6 | 20 | 4 | 362 | 392 |
+| P3 | 7 | 6 | 7 | 499 | 519 |
+| **All** | 13 | 32 | 15 | 974 | 1034 |
 
 ## Entries
 
@@ -1080,7 +1080,7 @@ repository and CI).
 | [T-1071](multi.md) | P3 | S | backlog | docs | done | `session --help` and `--detach-name` help omit "not first a -" that the validators enforce |
 | [T-1072](serve.md) | P3 | S | backlog | docs | done | `podssh man serve` says 200 ms for the `--share` writer lease against `LEASE_IDLE`'s 400 ms |
 | [T-1073](cli.md) | P1 | S | none | defect | done | The gate is red: the manual's check of variables reads `AF_NETLINK` as one |
-| [T-1074](serve.md) | P2 | L | M5 | feature | open | `podssh serve`: privilege separation, so a session's shell runs without NoNewPrivs while the network worker keeps it |
+| [T-1074](serve.md) | P2 | L | M5 | feature | done | `podssh serve`: privilege separation, so a session's shell runs without NoNewPrivs while the network worker keeps it |
 | [T-1075](serve.md) | P2 | L | M5 | feature | open | `serve NAME`: the flags of `podssh node`, and two roads at once |
 | [T-1076](serve.md) | P2 | L | M5 | feature | open | `serve NAME` as a service: `--install`, `--detach --restart`, a reaper as PID 1, and a reload |
 | [T-1077](serve.md) | P2 | M | M5 | feature | done | `podssh verify-access`: an end-to-end check of each configured road |
@@ -1089,10 +1089,10 @@ repository and CI).
 | [T-1080](relay.md) | P2 | M | M10 | feature | open | `podssh relay lease --scope bootstrap-pair` and the renewal of a pair at the relay role |
 | [T-1081](config.md) | P2 | S | M10 | feature | done | A secret file is refused when others can read it or it is a link |
 | [T-1082](multi.md) | P2 | L | backlog | feature | open | `podssh mux`: one warm session for each host, held by a daemon, on Windows too |
-| [T-1083](serve.md) | P2 | L | M5 | feature | open | `podssh serve`: a channel window that grows with the path, and a pipelined SFTP server |
+| [T-1083](serve.md) | P2 | L | M5 | feature | done | `podssh serve`: a channel window that grows with the path, and a pipelined SFTP server |
 | [T-1084](relay.md) | P2 | M | M10 | feature | done | A client takes a relay role's session budget above 64 MiB, and the role's road window grows to 16 MiB |
-| [T-1085](ssh.md) | P3 | M | backlog | feature | open | `vsock://` and `podvm://` as targets of a jump |
-| [T-1086](release.md) | P3 | M | backlog | feature | open | A slim build profile for small bootstrap hosts |
+| [T-1085](ssh.md) | P3 | M | backlog | feature | partial | `vsock://` and `podvm://` as targets of a jump |
+| [T-1086](release.md) | P3 | M | backlog | feature | partial | A slim build profile for small bootstrap hosts |
 | [T-1087](serve.md) | P2 | M | backlog | feature | done | `podssh serve --gateway approve:URL`: logins that an approval service decides |
 | [T-1088](robustness.md) | P1 | S | none | defect | done | `deny` is red on two advisories: curve25519-dalek's AVX-512 backend and snow's handshake rollback |
 | [T-1089](robustness.md) | P1 | S | M10 | defect | blocked | The magic-wormhole relays of Least Authority take secp384r1 alone, which pod-tls does not offer |

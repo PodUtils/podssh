@@ -2,7 +2,7 @@ This file holds the work on `podssh-ws`, the crate that reaches the relay: TCP a
 with podssh's own pure-Rust provider, and the WebSocket client. W10, W13 and W14 are rows of the
 former defects page (`git show 3ee70dc:docs/defects.md`); the features come from the
 `podssh-ws` item of ROADMAP M4 and `docs/design.md:624-628`, and from GitHub issues. The crate
-must build with no C compiler (`scripts/gate.sh:193-209`).
+must build with no C compiler (`scripts/gate.sh:198-214`).
 
 # T-063: W10: the frame decoder does not check a received control frame
 
@@ -1984,7 +1984,7 @@ command says what to do. Four of the eight release binaries are for Windows and 
   clock's errors only (`crates/podssh-cli/src/doctor/relay_checks.rs` lines 96-105 at `b9e007c`), and its test
   asserts none for `UnknownIssuer` (`:393`).
 - Read: the release builds two binaries for macOS and two for Windows
-  (`.github/workflows/release.yml:321-337`, `:374-390`).
+  (`.github/workflows/release.yml:383-399`, `:436-452`).
 - Read: `windows-sys` 0.61 is already a dependency of `podssh-relay` on Windows
   (`crates/podssh-relay/Cargo.toml:290-291`), a crate with no C; `rustls-native-certs` 0.8.4,
   `schannel` and `security-framework` are in the lock through other crates
@@ -3648,7 +3648,7 @@ two requests in two directions.
 - The split is a stream of two halves (`PodUtils/podcrates:crates/pod-egress/src/vless/split.rs`).
 - `docs/STATUS.md:323` records VLESS over XHTTP against Xray-core v26.10.21, shoes and nginx in
   front of Xray-core, in packet-up, stream-up and stream-one on HTTP/2, with HTTP/1.1 refused
-  with 78. That refusal is older than T-456: `docs/STATUS.md:1155` records packet-up and stream-up
+  with 78. That refusal is older than T-456: `docs/STATUS.md:1159` records packet-up and stream-up
   over HTTP/1.1 on two connections, and stream-one alone refused
   (`PodUtils/podcrates:crates/pod-egress/src/vless/h1_modes.rs`, its reason at
   `PodUtils/podcrates:crates/pod-egress/src/vless/h1_modes.rs`). The issue's "keep the 78 refusal" reads as:

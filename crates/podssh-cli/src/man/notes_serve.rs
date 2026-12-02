@@ -23,13 +23,13 @@ pub const SERVE: &[&str] = &[
      helper: as the account that runs serve, with each signal's default action, and with no NoNewPrivs, so sudo, su, \
      newuidmap and newgidmap work in it. serve itself, which listens, exchanges keys, reads each byte before a login \
      and serves SFTP, sets NoNewPrivs and keeps no capability. The helper holds no socket of the network: it closes \
-     each descriptor of serve's but its own socket, takes only a bounded request (a program, its arguments, its \
-     environment, its directory and its standard files), never changes its uid, leads a session of its own that a \
-     hangup or a Ctrl-C of serve's group misses, and ends with serve; one line says so if it ends first. The start \
+     each descriptor of serve's but its own socket. It takes only a bounded request: a program, its arguments, its \
+     environment, its directory and its standard files. It never changes its uid. It leads a session of its own, \
+     which a hangup or a Ctrl-C of serve's group misses, and ends with serve; one line says so if it ends first. The start \
      says its mode in one line, privsep_mode and then exec-helper; confined-no-shell with --no-shell or --gateway, \
-     where no helper is forked; or confined where no helper runs (no flag, --privsep no, serve runs as root, or it \
-     started with NoNewPrivs, as under a unit's NoNewPrivileges=yes), with why: each session then keeps NoNewPrivs, \
-     and sudo fails in it. --privsep require refuses such a start (78), and refuses an upgrade of serve NAME, whose \
+     where no helper is forked; or confined where no helper runs, with why. No helper runs with no flag, with --privsep \
+     no, as root, or when serve started with NoNewPrivs, as under a unit that sets it. Each session then keeps \
+     NoNewPrivs, and sudo fails in it. --privsep require refuses such a start (78), and refuses an upgrade of serve NAME, whose \
      new binary keeps serve's NoNewPrivs and could fork no helper. A tty that serve answers (--pty notify) runs in \
      serve, with NoNewPrivs, which its filter needs. The helper cannot tell a request after a login from one of a \
      serve that a fault before the login took over: such a fault gets, through it, an exec with no NoNewPrivs (a \
@@ -206,14 +206,14 @@ pub const SERVE: &[&str] = &[
      connection, and one more is refused as a resource shortage. --no-forwarding refuses each forward, \
      administratively prohibited, with the flag named.",
     "With --allow-vsock (Linux), a forward to the host vsock/CID is the guest's vsock: serve connects to that port \
-     of the guest with that CID, so that a client's podssh ssh -J HOST vsock://CID:PORT, or OpenSSH's \
+     of the guest with that CID. So a client's podssh ssh -J HOST vsock://CID:PORT, or OpenSSH's \
      -W vsock/CID:PORT, reaches an SSH server in a virtual machine with no network. The rules of a forward hold \
      first: --no-forwarding, the port (1 to 65535), a key's permitopen=, which can name vsock/CID:PORT, and the 256 \
      forwards. The connect has 20 s; one that fails is refused as connect failed, with its reason (nothing listens \
      on the port, or the kernel's words). Without the flag a vsock/ target is refused, administratively \
      prohibited, with the flag named; a CID of 0 or 4294967295 is refused as no guest. A podvm/BOX target is \
      refused as connect failed: podvm gives no stream from its host into a box yet. The flag is checked at the \
-     start: on a system with no AF_VSOCK it is refused (70), and where the kernel refuses the socket (no module, \
+     start: on a system with no vsock sockets it is refused (70), and where the kernel refuses the socket (no module, \
      a sandbox) too (69). With --gateway it is a usage error (64).",
     "A client's -R (tcpip-forward) binds no socket. Without --publish-remote, serve refuses each one. With it, \
      serve makes a pair for each at the relay (PODSSH_RELAY, else the default) and runs the pair's node in its own \

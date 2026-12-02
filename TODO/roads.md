@@ -4417,7 +4417,7 @@ allows podssh as a client of Cloudflare (`docs/decisions.md:85`).
 
 - Read: a `-J` hop is read by `parse_hop`; `cf://HOST` holds one colon, so it is read as the host
   `cf` with the port `//HOST`, which is refused as a port
-  (`crates/podssh-cli/src/ssh/hop.rs:58-60`); `jump_hop` refuses a node only (`:68-74`).
+  (`crates/podssh-cli/src/ssh/hop.rs:65-67`); `jump_hop` refuses a node only (`:75-81`).
 - Read: a `cf://` destination refuses `-J`:
   `crates/podssh-cli/src/ssh/cloudflare.rs:72` says "a Cloudflare tunnel cannot be reached
   through a -J hop yet", and `docs/cli.md:228-229` says so too.
@@ -4530,7 +4530,7 @@ that says why.
 ## Premise
 
 - Read: the release builds `podssh-cli` with no feature on each target
-  (`.github/workflows/release.yml:129`, `:198`, `:292`, `:340`, `:421`); the feature `iroh` is
+  (`.github/workflows/release.yml:129`, `:260`, `:354`, `:402`, `:483`); the feature `iroh` is
   off by default, and `crates/podssh-cli/Cargo.toml` at `27b8d8f` said "about 200 crates, needs
   Rust 1.91 and a C compiler" of it.
 - Read: `docs/decisions.md` line 41 at `27b8d8f` said "iroh is a road that the user must select", and made n0's
@@ -4541,9 +4541,9 @@ that says why.
 - Read in the study (https://docs.iroh.computer/iroh-services/relays/public): the public relays
   are "suitable for development and hobby use only", they rate-limit, and "Only the latest stable
   release of iroh is officially supported".
-- Read: the armv7 job builds with Alpine's rust (`.github/workflows/release.yml:198`); whether it
+- Read: the armv7 job builds with Alpine's rust (`.github/workflows/release.yml:260`); whether it
   is 1.91 or later was not read (T-343 checks it in the job). The notices of the licenses are
-  made for the default features (`.github/workflows/release.yml:494`); `cargo deny` checks the
+  made for the default features (`.github/workflows/release.yml:556`); `cargo deny` checks the
   licenses and the sources with each feature (`.github/workflows/deny.yml:49-51`).
 - Read: `docs/design.md:1545-1546` says "about 190 to 245 crates, and several megabytes" of iroh.
 
@@ -6548,7 +6548,7 @@ a hop. `doctor` has no line for a hop, so a user cannot see whether one is reach
 ## Premise
 
 - Read: a hop is `[user@]host[:port]` or `ssh://[user@]host[:port]`
-  (`crates/podssh-cli/src/ssh/hop.rs:30-57`), and `-J` refuses a node only (`:68-74`). The road is
+  (`crates/podssh-cli/src/ssh/hop.rs:30-64`), and `-J` refuses a node only (`:75-81`). The road is
   chosen for the first hop's host (`crates/podssh-cli/src/ssh/resolve.rs:266`); with `--direct` it
   is TCP through `HTTPS_PROXY` (`crates/podssh-cli/src/ssh/resolve.rs:296-299`; `crates/podssh-cli/src/ssh/transport.rs:1-2`).
 - Read: a prompt goes to the terminal, or to the program of `SSH_ASKPASS`, chosen as OpenSSH
@@ -6677,7 +6677,7 @@ TCP, and podssh runs no `ProxyCommand` that could add TLS.
 ## Premise
 
 - Read: a hop is `[user@]host[:port]` or `ssh://[user@]host[:port]`
-  (`crates/podssh-cli/src/ssh/hop.rs:30-57`); a destination can also name a road by its scheme,
+  (`crates/podssh-cli/src/ssh/hop.rs:30-64`); a destination can also name a road by its scheme,
   `cf://`, `node://` or `iroh:` (`crates/podssh-cli/src/ssh/transport_kind.rs:9-74`).
 - Read: podssh runs no `ProxyCommand` (`crates/podssh-cli/src/ssh/options.rs:243-248`).
 - Read: podssh-ws opens TCP through the proxy, then a TLS handshake checked for a name

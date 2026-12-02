@@ -72,7 +72,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
 ## Decision
 
 Recommendation: a new verb, because `podssh ssh` keeps the command line and
-the exit codes of OpenSSH for one host (`docs/cli.md:7566-7569`), and a list
+the exit codes of OpenSSH for one host (`docs/cli.md:7663-7666`), and a list
 of hosts changes both. The alternative, `podssh ssh --hosts LIST`, lost: one
 flag would change what the exit status means.
 
@@ -181,10 +181,10 @@ is not a shell. A set of hosts has no name.
   and `podssh ssh '@web' true` exits 64 (`"@web": empty user name`). Thus
   `{` and a leading `@` are free.
 - Read: each host is checked before a connection
-  (`crates/podssh-cli/src/ssh/hop.rs:30-75`,
+  (`crates/podssh-cli/src/ssh/hop.rs:30-82`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:7851-7966`); they cannot define a group.
+  (`docs/cli.md:7948-8063`); they cannot define a group.
 
 ## Approach
 
@@ -726,7 +726,7 @@ command must be shown, with its values in it, before it runs.
 
 - Read: the remote command is the words of the command line joined with
   spaces, as OpenSSH joins them
-  (`crates/podssh-cli/src/ssh/hop.rs:103-104`); podssh quotes nothing.
+  (`crates/podssh-cli/src/ssh/hop.rs:110-111`); podssh quotes nothing.
 - Read: podssh can ask on the controlling terminal or through `SSH_ASKPASS`,
   and refuses when nobody can answer (`crates/podssh-ssh/src/prompt.rs:51-93`).
 - Read: no settings file exists yet; T-048 adds it.
@@ -1178,7 +1178,7 @@ name is copied by hand.
 
 - Read: `podssh ssh -t HOST -- docker exec -it NAME sh` works today, as a
   remote command with a pty (`crates/podssh-cli/src/ssh/resolve.rs:235-243`,
-  `crates/podssh-cli/src/ssh/hop.rs:103-120`). Only the list is missing.
+  `crates/podssh-cli/src/ssh/hop.rs:110-127`). Only the list is missing.
 - Read: podssh starts a program only when the user names it or a probe
   finds it (`AGENTS.md:451-457`). Here the programs run on the server, for a
   request of the user.
@@ -1209,7 +1209,7 @@ name is copied by hand.
 Recommendation: a verb that lists, and prints the `podssh ssh` command. The
 alternative, a destination such as `docker:NAME@HOST`, lost: `podssh ssh`
 takes the destinations of OpenSSH, and a new form in
-`crates/podssh-cli/src/ssh/hop.rs:30-75` breaks that parity.
+`crates/podssh-cli/src/ssh/hop.rs:30-82` breaks that parity.
 
 The draft (2026-10-13) keeps the verb. `podssh ssh` now takes `node://`,
 `iroh:` and `cf://` too (T-084, T-163, T-264), so parity alone does not
@@ -1547,7 +1547,7 @@ of the command.
    quoted for a POSIX shell (T-187). When the copy used most of the 64 MiB
    (`docs/relay.md:671`), run the exec on a new session (T-137).
 4. The exit status: the command's, with the rules of `podssh ssh`
-   (`docs/cli.md:7566-7569`). A failed copy exits 255 and runs nothing.
+   (`docs/cli.md:7663-7666`). A failed copy exits 255 and runs nothing.
 5. In the same commit: the rows, the notes, an example, `docs/cli.md`,
    `docs/STATUS.md`. This entry depends on T-134 and T-143.
 
@@ -1814,7 +1814,7 @@ a ticket, or a tool that asks an AI.
   (`crates/podssh-ssh/src/log.rs:123-145`). The exit code leaves through
   `crates/podssh-cli/src/dispatch.rs:414-463`.
 - Read: for `podssh ssh`, an exit that is not 0 can be the remote command's
-  status (`docs/cli.md:7566-7569`), which is not a failure of podssh.
+  status (`docs/cli.md:7663-7666`), which is not a failure of podssh.
 
 ## Approach
 
@@ -3706,7 +3706,7 @@ SSH runs on one.
 
 ## Premise
 
-- `crates/podssh-cli/src/ssh/iroh.rs:182` says "pub(super) async fn connect(": the iroh road's runner, which
+- `crates/podssh-cli/src/ssh/iroh.rs:183` says "pub(super) async fn connect(": the iroh road's runner, which
   gives an exit code, not a stream.
 - `crates/podssh-cli/src/ssh/derp.rs:214` says "pub(super) async fn connect(": the DERP road's, the same.
 

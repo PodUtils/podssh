@@ -252,8 +252,9 @@ pub(super) const MORE: &[&str] = &[
      channel. The jump host must be podssh serve --allow-vsock on Linux: a stock sshd reads vsock/CID as a name \
      and refuses it, and the line says what opens a guest (exit 255). podvm://[user@]BOX[:PORT] is a box of podvm \
      on the jump host, which serve refuses for now: podvm gives no stream from its host into a box yet. A guest is \
-     never the first host, which this host would dial: podssh ssh vsock://3 with no -J, a CID of 0 or 4294967295, \
-     a CID that is not a number, a port of 0 or past 65535, and a name of a box that is not a letter or a digit \
-     and then letters, digits, '-', '_' and '.' are each refused before anything connects (64). The host key is \
+     never the first host, which this host would dial: podssh ssh vsock://3 with no -J is refused (64). So are a \
+     CID of 0 or 4294967295, a CID that is no number, and a port of 0 or past 65535, before any connection. \
+     So is a box's name that starts with no letter or digit, or that holds other than letters, digits, \
+     hyphens, underscores and dots. The host key is \
      recorded under vsock/CID, or [vsock/CID]:PORT off port 22, and the blocks of ssh_config for vsock/* apply.",
 ];

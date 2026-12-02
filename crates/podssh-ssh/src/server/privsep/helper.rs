@@ -70,11 +70,11 @@ fn serve(sock: OwnedFd, parent: libc::pid_t) -> libc::c_int {
     let mut buf = vec![0u8; MAX_REQUEST + 1];
     loop {
         let mut polled = vec![libc::pollfd { fd: sock.as_raw_fd(), events: libc::POLLIN, revents: 0 }];
-        polled.extend(
-            kids.iter()
-                .filter_map(|kid| kid.pidfd.as_ref())
-                .map(|fd| libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 }),
-        );
+        polled.extend(kids.iter().filter_map(|kid| kid.pidfd.as_ref()).map(|fd| libc::pollfd {
+            fd: fd.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        }));
         let wait = if kids.iter().any(|kid| kid.pidfd.is_none()) { TICK_MS } else { -1 };
         // SAFETY: a list of pollfd of this frame, of its length.
         let n = unsafe { libc::poll(polled.as_mut_ptr(), polled.len() as libc::nfds_t, wait) };

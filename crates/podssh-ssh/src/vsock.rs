@@ -130,7 +130,11 @@ mod imp {
                     let raw = fd.get_ref().as_raw_fd();
                     // SAFETY: read into the initialized part of the buffer.
                     let n = unsafe { libc::read(raw, unfilled.as_mut_ptr().cast(), unfilled.len()) };
-                    if n < 0 { Err(io::Error::last_os_error()) } else { Ok(n as usize) }
+                    if n < 0 {
+                        Err(io::Error::last_os_error())
+                    } else {
+                        Ok(n as usize)
+                    }
                 });
                 match read {
                     Ok(Ok(n)) => {
@@ -155,7 +159,11 @@ mod imp {
                     // SAFETY: send from the caller's bytes; MSG_NOSIGNAL, so that a
                     // gone peer is an error and never SIGPIPE.
                     let n = unsafe { libc::send(raw, data.as_ptr().cast(), data.len(), libc::MSG_NOSIGNAL) };
-                    if n < 0 { Err(io::Error::last_os_error()) } else { Ok(n as usize) }
+                    if n < 0 {
+                        Err(io::Error::last_os_error())
+                    } else {
+                        Ok(n as usize)
+                    }
                 });
                 match written {
                     Ok(Ok(n)) => return Poll::Ready(Ok(n)),

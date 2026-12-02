@@ -396,7 +396,7 @@ declares `libc` (`crates/podssh-probe/Cargo.toml` line 11 at `f8a94ca`), which n
 `crates/podssh-probe/src/facts.rs` lines 3-6 at `f8a94ca` name a "startup assertion" that no command runs;
 `crates/podssh-probe/src/relay_facts.rs` lines 261-289 at `f8a94ca` are that unused startup part. CI runs
 `scripts/check-relay-spec.py` live, with three plants (`.github/workflows/build.yml:247-277`).
-The gate runs the crate's tests with no C compiler (`scripts/gate.sh:193-209`). The build image
+The gate runs the crate's tests with no C compiler (`scripts/gate.sh:198-214`). The build image
 has no Python (`crates/podssh-probe/src/facts.rs:14-19`), so the crate is the only form of the
 check that the container gate can run.
 
@@ -1960,8 +1960,8 @@ Nothing watches the expiry of the relay's domain, on which each road but `--dire
   (a relay that cannot be read) alike (`.github/workflows/build.yml:247-277`);
   the gate's step `release` asks the binary and the script for one verdict, live (`:126-131`).
 - Read: each of the eight build jobs of the release runs `podssh proxy github.com 22` through the
-  live relay (`scripts/release-short.sh:109-115`, run at `.github/workflows/release.yml:153`, `:215`,
-  `:314`, `:363` and `:467`; three of these run in a matrix of two). The audit counted seven
+  live relay (`scripts/release-short.sh:137-143`, run at `.github/workflows/release.yml:153`, `:277`,
+  `:376`, `:425` and `:529`; three of these run in a matrix of two). The audit counted seven
   jobs; the matrices give eight.
 - Read: a beta needs the job `all` of the gate (`docs/decisions.md:83`). Citations of an older
   document of the relay were once off by 35 (`TODO/repo.md:2336-2339`).
@@ -2398,7 +2398,7 @@ podssh's release already trusts:
   token goes only to the deployment that minted it (Q49).
 - For the public default: a `relays.json` of deployments, signed by a workflow of this
   repository with `cosign sign-blob --bundle`, and checked by the Sigstore verifier that
-  `podssh update` already runs on `SHA256SUMS` (`crates/podssh-cli/src/update/mod.rs:303-306`,
+  `podssh update` already runs on `SHA256SUMS` (`crates/podssh-cli/src/update/mod.rs:309-312`,
   update/sigstore.rs (in `pod-release` of podcrates since `v0.77.0`)), its identity widened from the release workflow to
   that workflow and its ref. No private key to keep offline, no new cryptography, and an
   unattended session can publish a new list. The document holds a `serial`, a `not_after` and a
@@ -4098,7 +4098,7 @@ Read at `2042200`:
   (`crates/podssh-relay/src/serve/reverse/pairs.rs:296`), and ACME's cache at each renewal. A root
   that dropped `CAP_DAC_OVERRIDE` reads a file of another owner only as its mode lets uid 0
   (Inferred from capabilities(7); not measured here).
-- `crates/podssh-cli/Cargo.toml:243` says "[target.'cfg(unix)'.dependencies]" above the binary's
+- `crates/podssh-cli/Cargo.toml:254` says "[target.'cfg(unix)'.dependencies]" above the binary's
   `libc` row, so the calls need no new crate and no C of a library crate (rule 4 of `AGENTS.md`).
 - `crates/podssh-cli/src/exitmap.rs:177` says "Fault::Capability => own(sysexits::EX_CONFIG, Some(Class::Unsupported))":
   78 is this host not set up for the mode.

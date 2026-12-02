@@ -381,6 +381,8 @@ mod serve_audit;
 mod serve_totp;
 // The privilege separation of `podssh serve`: its mode and its helper (T-1074).
 mod serve_privsep;
+// Where `podssh serve` finds the peer of its stdin and its default keys.
+mod serve_where;
 // `podssh serve --gateway FILE`: the route table read at the start (T-836).
 mod serve_gateway;
 // An approval service in place of a route table (T-1087).

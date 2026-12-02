@@ -37,6 +37,8 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #378 (COORD-159) | `pod-netstack`'s TUN pump and ICMP echo; lanes for each protocol after T-1096's numbers |
 | #379 (COORD-160) | podcrates' record of the take of `v0.87.0` (`aa49461`) and of the test machines' adoption (T-1094); the fleet's gateway carries `ssh -R` from `e7ff143` |
 | #380 (COORD-161) | the answer to podcrates' COORD-160 (hostc protocol 6, T-1093, `fdd91a4`); closes once read |
+| #381 (COORD-162) | six asks of podcrates: `read_secret` and a FIFO hang (`pod-core`), own-role budgets (`pod-relay`), `https://` proxies (`pod-iroh`, `pod-relay`), host probes (`pod-hostprobe`), a vsock dialer, notes of a tag |
+| #382 (COORD-163) | `(to podvm)`: a stream from the host into a box by name, for `podvm://BOX` (T-1085) |
 
 ## The sessions of PodUtils
 

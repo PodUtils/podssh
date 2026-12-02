@@ -35,7 +35,7 @@ OpenSSH 10.3p1 (`ssh -G -F none`, offline) gives `hostname 2001:db8::1` for
 `[2001:db8::1]:8079`: it reads no port there.
 
 Read: `parse_hop` already removes the brackets
-(`crates/podssh-cli/src/ssh/hop.rs:30-75`). The refusal is `check_host`
+(`crates/podssh-cli/src/ssh/hop.rs:30-82`). The refusal is `check_host`
 (`crates/podssh-ws/src/names.rs:8-32`, re-exported by `podssh_relay::relay`), called at
 `crates/podssh-cli/src/ssh/resolve.rs:310`, `crates/podssh-cli/src/proxy.rs:389`
 and in `forward_path` (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:205-218`); since this
@@ -189,7 +189,7 @@ measured: the debug binary has no `ts`).
 1. In the `Parsed::Command` arm, refuse a verb of `VERB_OWNER`
    (`crates/podssh-cli/src/flags.rs`, line 453 at `7aa955a`) before the gate. Keep one usage
    error first: a `--timeout` value that was given and does not parse is 64
-   (`docs/cli.md:7560-7561`).
+   (`docs/cli.md:7657-7658`).
 2. Give `require_timeout` the verb's name. The message names that verb, gives
    one true reason, and shows an example for that verb only. Replace
    `({attachment:?})` with words: "stdin or stdout is not a terminal", or
@@ -199,7 +199,7 @@ measured: the debug binary has no `ts`).
    (`crates/podssh-cli/src/dispatch.rs`, lines 424-477 at `7aa955a`,
    `crates/podssh-cli/tests/non_interactive.rs` lines 252-284 at `37ace00`). `ts` is the only verb
    that runs the gate today (`crates/podssh-cli/tests/ts_behave.rs:221-227`).
-5. Same commit: `docs/STATUS.md`. `docs/cli.md:7675` needs no change.
+5. Same commit: `docs/STATUS.md`. `docs/cli.md:7772` needs no change.
 
 ## Decision
 
@@ -475,7 +475,7 @@ Measured offline (`PODSSH_OFFLINE=1`):
   name cannot start with '-'". `--relay-host=evil.example` there sets the relay.
 - `podssh proxy --relay-host=evil.example 22` is 64, `missing PORT`.
 - Exit 64: `ssh -- -oProxyCommand=x`, `ssh -- user@-x true`, `ssh -J=-x host`
-  (`crates/podssh-cli/src/ssh/hop.rs:80-82`); `ssh --relay-host=-x host`,
+  (`crates/podssh-cli/src/ssh/hop.rs:87-89`); `ssh --relay-host=-x host`,
   `proxy -- -oX 22`, `proxy - 22` (`crates/podssh-ws/src/names.rs:17-19`).
   `ssh -- host -x` runs the command `-x`: `--` ends the options.
 - `ssh --direct -oHostName=-x host true` reaches the offline stop: `HostName`
@@ -502,7 +502,7 @@ Read, at `61e55d1`: no option made podssh start a program: `ProxyCommand` is ref
    is missing and a relay or trust flag was given, add one line: a HOST that
    starts with `-` is read as a flag; put `--` before it.
 4. Check `HostName` with the rule of the destination: one function for the
-   checks at `crates/podssh-cli/src/ssh/hop.rs:77-82`, also called at
+   checks at `crates/podssh-cli/src/ssh/hop.rs:84-89`, also called at
    `crates/podssh-cli/src/ssh/resolve.rs:159-166`.
 5. Same commit: `docs/cli.md` (lines 62-75 at `3cbf215`; the `--` rule, and a host that starts
    with `-` is refused, as OpenSSH refuses it), `docs/STATUS.md`.
@@ -606,7 +606,7 @@ variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
    which `each_variable_in_the_source_is_documented` requires
    (`crates/podssh-cli/src/man/facts/tests.rs:68-81`); "default: env
    PODSSH_TIMEOUT" in the help of each `--timeout` row, as `--relay-host` says
-   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:7809-7811`;
+   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:7906-7908`;
    `docs/STATUS.md`.
 5. Do this after T-008, so that a verb that does nothing still exits 70 first.
 
@@ -1764,7 +1764,7 @@ file); measured here on `3ee70dc`.
 A `PODSSH_RELAY` or `PODSSH_RELAY_ADDR` that cannot be used makes
 `podssh proxy`, `podssh ssh` and `podssh doctor` exit 64, the code of a usage
 error. The command line is correct; a setting of the environment is not.
-`docs/cli.md:7560-7561` and `docs/decisions.md` ("Exit codes") give 78
+`docs/cli.md:7657-7658` and `docs/decisions.md` ("Exit codes") give 78
 (`EX_CONFIG`) for a configuration error. A script that reads 64 looks for the
 fault in its arguments.
 
@@ -1879,7 +1879,7 @@ flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
 `crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:375`,
 `crates/podssh-ssh/src/keys.rs:372` and `crates/podssh-cli/src/keygen.rs:413`.
-Its refusals name the real remedies (`docs/cli.md:7766-7768`). Commands use
+Its refusals name the real remedies (`docs/cli.md:7863-7865`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
 `parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:387-414`,
 `crates/podssh-cli/src/ts.rs:56-65`) and `refuse_jsonl_in_proxy`
@@ -4504,7 +4504,7 @@ the tag, and each release through `v1.1.0-beta.3` was signed under the repositor
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/update/mod.rs:268` (the last release before the move) and T-683's Decision: "No
+- Read: `crates/podssh-cli/src/update/mod.rs:274` (the last release before the move) and T-683's Decision: "No
   bridge release and no second signer" (the operator, 2026-11-05).
 - Read: pod-release (PodUtils/podcrates:crates/pod-release/src/update.rs at `v0.85.0`) makes the identity from the
   repository that it downloads from (`Source::identity`), and adds the hint of Sigstore's roots to each refusal of
@@ -4513,7 +4513,7 @@ the tag, and each release through `v1.1.0-beta.3` was signed under the repositor
 ## Approach
 
 1. podssh's part, now: a refusal of a release through `v1.1.0-beta.3` whose cause names this build's identity is
-   said as it is (`moved`, `crates/podssh-cli/src/update/mod.rs:273`): the release was signed under the repository's
+   said as it is (`moved`, `crates/podssh-cli/src/update/mod.rs:279`): the release was signed under the repository's
    old name, before it moved, this build takes only PodUtils/podssh's signature, and its page; with no hint of the
    roots. 65 as before.
 2. The operator's question (a change of T-683's ruling): should this build take the old signer for the tags through
@@ -4556,7 +4556,7 @@ Drafted 2026-11-25 by a drafting agent.
 
 Merged 2026-11-25 from the worker's draft and built: `cargo test --locked -p podssh-ssh -p podssh-relay -p podssh-cli --no-fail-fast` 374 binaries passed after the merge's repairs (below); `cargo clippy --locked --all-targets -- -D warnings` clean, also for `x86_64-pc-windows-gnu`; `llms.txt` and `llms-full.txt` made again. The true line for a release signed under the former name is in; accepting that signer waits for the owner's ruling (`TODO/PROGRESS.md`, "Questions for the operator") and pod-release's list of former signers (COORD-153, #363).
 
-2026-11-27: podcrates `v0.86.0` (PodUtils/podcrates@T-1411) delivered `Source::former` and limited the Sigstore roots hint to `Unverified::Chain`. `moved` (`crates/podssh-cli/src/update/mod.rs:273`) still finds `"; nothing was replaced"`, `Source::former` stays empty until the owner rules, and `crates/podssh-cli/tests/update.rs` (18 passed) verifies both `Unverified::Bundle` (no roots hint) and `Unverified::Chain` (`"download the release by hand"`).
+2026-11-27: podcrates `v0.86.0` (PodUtils/podcrates@T-1411) delivered `Source::former` and limited the Sigstore roots hint to `Unverified::Chain`. `moved` (`crates/podssh-cli/src/update/mod.rs:279`) still finds `"; nothing was replaced"`, `Source::former` stays empty until the owner rules, and `crates/podssh-cli/tests/update.rs` (18 passed) verifies both `Unverified::Bundle` (no roots hint) and `Unverified::Chain` (`"download the release by hand"`).
 
 
 # T-968: `update` takes a stray word
@@ -4859,7 +4859,7 @@ host`, with two colons.
 - Read: russh's errors say the library's name first (`vendor/russh/src/keys/mod.rs:150`, "Base64 decoding error",
   and "SshKey: ..."); `keygen`'s readers printed them as they came.
 - Read, at `07d7d9b`: `destination` of `status.rs` put `TEXT: ` before the refusal of `parse_hop`, which names the
-  word itself (`crates/podssh-cli/src/ssh/hop.rs:78`).
+  word itself (`crates/podssh-cli/src/ssh/hop.rs:85`).
 
 ## Approach
 
@@ -5915,7 +5915,7 @@ raise of the limit by `io::Error`'s words, "(os error N)" included.
 ## Premise
 
 - Measured 2026-11-26: OpenSSH 9.6p1's `ssh -G 'x@y@z'` prints `user x@y` and `hostname z`: its last @ ends the user.
-- Read, at `9574133`: `status` reads a destination by `parse_hop` (`crates/podssh-cli/src/ssh/hop.rs:45`), which
+- Read, at `9574133`: `status` reads a destination by `parse_hop` (`crates/podssh-cli/src/ssh/hop.rs:52`), which
   splits at the last @, as OpenSSH; the manual's note of `status` did not say so.
 - Read, at `9574133`: `open_files` (`crates/podssh-cli/src/status.rs:266`) wrote `refused` by `to_string()` of an
   `io::Error`, which the scan of `crates/podssh-cli/tests/io_error_lines.rs` does not see (no `{e}`).
@@ -6585,7 +6585,7 @@ The gate is red on `main`, which rule 1 of the work order puts before any other 
 
 ## Premise
 
-- `crates/podssh-cli/src/node_install/system_text.rs:137` passes the quoted address family `"AF_NETLINK"` to
+- `crates/podssh-cli/src/node_install/system_text.rs:144` passes the quoted address family `"AF_NETLINK"` to
   `hardening.family(...)`; the line came with T-820's move of `node_install/` onto `pod-unit` (`ccc5a72`).
 - The reader of the test, `variables_read` in `crates/podssh-cli/src/man/facts/tests.rs`, takes each quoted word that
   holds a `_` and is upper case, digits and `_` alone as a variable's name; `AF_NETLINK` is shaped so, and the test
