@@ -48,6 +48,8 @@ mod channel;
 #[cfg(unix)]
 mod child;
 mod direct;
+// direct-tcpip to a guest's vsock, with --allow-vsock (T-1085).
+mod direct_guest;
 pub mod env;
 // The pty's screen as frames, for a channel that asked (T-303).
 mod frames;
@@ -180,6 +182,9 @@ pub struct Settings {
     pub base_env: Option<Vec<(OsString, OsString)>>,
     /// `--no-forwarding`: each direct-tcpip channel is refused.
     pub no_forwarding: bool,
+    /// `--allow-vsock`: a direct-tcpip channel to `vsock/CID` opens that
+    /// guest's vsock (T-1085); else it is refused.
+    pub allow_vsock: bool,
     /// The most forwards open at once on one connection; None is
     /// [`MAX_FORWARDS`], as a test gives a smaller bound.
     pub max_forwards: Option<usize>,

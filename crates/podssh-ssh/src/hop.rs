@@ -50,7 +50,7 @@ impl Reach {
     ) -> Result<Heard<ChannelStream<Msg>>, HopError> {
         match tokio::time::timeout(self.limit, crate::forward::open(previous, &hop.host, hop.port)).await {
             Err(_) => Err(HopError::Unreachable(self.unanswered())),
-            Ok(Err(refused)) => Err(HopError::Unreachable(refused)),
+            Ok(Err(refused)) => Err(HopError::Unreachable(guest_hint(&hop.host, refused))),
             Ok(Ok(stream)) => {
                 log.verbose(&format!("the hop {} opened a channel to {}", self.through, self.target));
                 Ok(Heard::new(stream))
@@ -133,6 +133,17 @@ impl Reach {
 
     fn still(&self, waited: Duration) -> String {
         format!("nothing yet from {} through the hop {}, after {} s", self.target, self.through, waited.as_secs())
+    }
+}
+
+/// A jump host that refused to open a guest (T-1085), in its own words;
+/// where they are not podssh serve's, which names its flag itself, the line
+/// says what opens a guest: a stock sshd reads `vsock/CID` as a name.
+fn guest_hint(host: &str, refused: String) -> String {
+    if crate::guest::is_guest(host) && !refused.contains("podssh serve:") {
+        format!("{refused}; a guest is opened by a jump host that runs podssh serve --allow-vsock")
+    } else {
+        refused
     }
 }
 

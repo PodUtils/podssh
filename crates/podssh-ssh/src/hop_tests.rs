@@ -105,3 +105,15 @@ fn an_unanswered_open_names_the_hop_and_the_target() {
         "the hop jump.example:443 did not answer the open of a channel to 10.0.0.5:22 within 60 s"
     );
 }
+
+/// A guest that a stock sshd refused (T-1085) says what opens a guest;
+/// podssh serve's own refusal, and any other host's, stays as it came.
+#[test]
+fn a_refused_guest_says_what_opens_one() {
+    let stock = "the server could not open a connection to vsock/3:22: connect failed: Name or service not known";
+    let said = guest_hint("vsock/3", stock.to_string());
+    assert_eq!(said, format!("{stock}; a guest is opened by a jump host that runs podssh serve --allow-vsock"));
+    let serve = "the server could not open a connection to vsock/3:22: podssh serve: vsock/3: ... --allow-vsock";
+    assert_eq!(guest_hint("vsock/3", serve.to_string()), serve);
+    assert_eq!(guest_hint("10.0.0.5", stock.to_string()), stock);
+}

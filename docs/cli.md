@@ -1345,6 +1345,46 @@ destination or as any hop of `-J`:
 Tested against stunnel in front of the test's SSH server
 (`crates/podssh-cli/tests/ssh_tls_hop.rs`).
 
+## A guest of the jump host: `vsock://` and `podvm://`
+
+T-1085, GitHub #373: a virtual machine with no network (podvm's
+`--podvm-net none`, or any guest with a vsock device) has an SSH server
+on its vsock, which its host alone reaches. `podssh ssh -J HOST
+vsock://[user@]CID[:PORT]` reaches it through that host:
+
+- The guest is a later host of the chain, the destination or a later hop
+  of `-J`, port 22 by default (systemd's sshd listens there in a guest).
+  podssh asks the hop before it for a `direct-tcpip` channel to the host
+  `vsock/CID`, systemd's spelling (`systemd-ssh-proxy`), which
+  `vsock/CID[:PORT]` gives too; no DNS name and no address can be it. The
+  session, its pty and its `-L`, `-D` and `-R` run inside that channel, as
+  behind any jump host (`crates/podssh-ssh/src/guest.rs`).
+- The jump host must be `podssh serve --allow-vsock` on Linux (see
+  `podssh serve`). A stock sshd reads `vsock/CID` as a name and refuses
+  it; the line then says what opens a guest (exit 255).
+- `podvm://[user@]BOX[:PORT]` names a box of podvm on the jump host, and
+  goes on the wire as `podvm/BOX`. serve refuses it for now: podvm's boxes
+  have a `virtio-serial` port for `podvm exec` (one command at a time, in
+  frames) and a channel from the guest to a socket of the host, and
+  neither carries a stream from the host into the guest (T-1085's
+  Correction).
+- Refused before anything connects (64): a guest as the first host,
+  which this host would dial (`podssh ssh vsock://3` with no `-J`); a CID
+  of 0 (the hypervisor's), 4294967295 (the wildcard) or not a number; a
+  port of 0 or past 65535; a name of a box that is not a letter or a digit,
+  then letters, digits, `-`, `_` and `.`.
+- The host key is recorded under `vsock/CID`, or `[vsock/CID]:PORT` off
+  port 22, and the blocks of `ssh_config` for `vsock/*` apply. A CID is
+  the jump host's: two jump hosts with a guest of the same CID share the
+  name, so `HostKeyAlias` tells them apart.
+
+Tested in `crates/podssh-cli/tests/jump_vsock.rs`: the refusals before
+anything connects; OpenSSH's `-W vsock/1:PORT` through `podssh serve
+--stdio --allow-vsock` to a listener on the vsock's loopback, and refused
+without the flag; and `podssh ssh -J` through `podssh serve --listen
+--allow-vsock` to `podssh serve --stdio` behind that listener. A host
+with no `vsock_loopback` says that the last two did not run.
+
 ## Shadowsocks servers: `--shadowsocks FILE`
 
 T-373, GitHub #62: a Shadowsocks server takes a target in an address header
@@ -7157,6 +7197,23 @@ gives up each capability of the process (T-698), before it reads a file.
   takes them (T-118, below): a target that reads slowly holds its forward
   alone. `--no-forwarding` refuses each forward with code 1,
   administratively prohibited, its reason naming the flag.
+- **A guest's vsock: `--allow-vsock` (T-1085, GitHub #373).** A forward
+  to the host `vsock/CID` (systemd's spelling; `podssh ssh -J HOST
+  vsock://CID:PORT`, or OpenSSH's `-W vsock/CID:PORT`) is the port of that
+  guest's vsock, which serve opens with `AF_VSOCK`
+  (`crates/podssh-ssh/src/server/direct_guest.rs`,
+  `crates/podssh-ssh/src/vsock.rs`). Without the flag it is refused with
+  code 1, its reason naming the flag. The rules of a forward hold first:
+  `--no-forwarding`, the port (1 to 65535), a key's `permitopen=`, which
+  can name `vsock/CID:PORT`, and the bound of 256. The connect has 20 s,
+  and one that fails is refused with code 2 and its reason (nothing
+  listens on the port, or the kernel's words). A CID of 0 (the
+  hypervisor's) or 4294967295 (the wildcard) names no guest, code 2.
+  `podvm/BOX` is refused with code 2 for now: podvm gives no stream from
+  its host into a box yet (T-1085's Correction). The flag is checked at
+  the start, with a socket made and closed: 70 on a system with no
+  `AF_VSOCK` (Linux alone has it), 69 where the kernel refuses the socket
+  (no module, a sandbox); with `--gateway` it is a usage error (64).
 - **A client's `-R` (T-123, GitHub #18).** serve binds no socket for a
   `tcpip-forward`. Without `--publish-remote` it refuses each one (Q108:
   each pair is a connection out, so serve's user asks for them). With

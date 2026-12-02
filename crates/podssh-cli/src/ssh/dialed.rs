@@ -30,6 +30,19 @@ pub(super) enum Road {
 pub(super) fn check(road: Road, jump: &[Hop], host: &str) -> Result<(), String> {
     let hosts: Vec<&str> = jump.iter().map(|hop| hop.host.as_str()).chain([host]).collect();
     for (at, name) in hosts.iter().enumerate() {
+        // A guest (T-1085) is the jump host's to open: never the first.
+        if let Some(guest) = podssh_ssh::guest::Guest::of_host(name) {
+            let guest = guest?;
+            if at == 0 {
+                return Err(format!(
+                    "cannot reach {} from here: a guest is opened by the jump host before it, as in podssh ssh -J \
+                     HOST {}, where HOST runs podssh serve --allow-vsock",
+                    guest.url(),
+                    guest.url()
+                ));
+            }
+            continue;
+        }
         let refused = match (at, road) {
             (0, Road::Tunnel) => continue,
             (0, Road::Relay) => check_target(name).map_err(|why| format!("{} through the relay: {why}", reach(name))),
@@ -121,5 +134,22 @@ mod tests {
             }
         }
         assert!(direct(Some(6), &[hop("192.0.2.1")], "example.org").is_err(), "the first hop is what is dialed");
+    }
+
+    /// A guest (T-1085) behind a jump host is the jump host's to open, on
+    /// each road; as the first host, or with a wrong CID, it is refused.
+    #[test]
+    fn a_guest_is_reached_through_a_jump_host_alone() {
+        for road in [Road::Relay, Road::Direct, Road::Tunnel] {
+            assert_eq!(check(road, &[hop("bastion.example")], "vsock/3"), Ok(()), "{road:?}");
+            assert_eq!(check(road, &[hop("bastion.example"), hop("vsock/3")], "10.0.0.2"), Ok(()), "{road:?}");
+            assert_eq!(check(road, &[hop("bastion.example")], "podvm/dev"), Ok(()), "{road:?}");
+            let why = check(road, &[], "vsock/3").unwrap_err();
+            assert!(why.starts_with("cannot reach vsock://3 from here: "), "{why}");
+            assert!(why.contains("-J HOST vsock://3, where HOST runs podssh serve --allow-vsock"), "{why}");
+            assert!(check(road, &[hop("vsock/3")], "example.org").unwrap_err().contains("from here"), "{road:?}");
+            let why = check(road, &[hop("bastion.example")], "vsock/0").unwrap_err();
+            assert!(why.contains("hypervisor"), "{why}");
+        }
     }
 }

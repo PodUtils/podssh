@@ -62,6 +62,8 @@ pub struct ServeArgs {
     pub shell: Option<String>,
     pub no_shell: bool,
     pub no_forwarding: bool,
+    /// `--allow-vsock`: a client's jump to a guest's vsock (T-1085).
+    pub allow_vsock: bool,
     /// `--revoke-ends-sessions` (T-842).
     pub revoke_ends_sessions: bool,
     /// `--policy FILE`: a client policy (T-838).
@@ -125,6 +127,7 @@ impl ServeArgs {
             shell: matches.get_one::<String>("shell").cloned(),
             no_shell: matches.get_flag("no-shell"),
             no_forwarding: matches.get_flag("no-forwarding"),
+            allow_vsock: matches.get_flag("allow-vsock"),
             revoke_ends_sessions: matches.get_flag("revoke-ends-sessions"),
             policy: matches.get_one::<String>("policy").cloned(),
             share: matches.get_flag("share"),
@@ -252,6 +255,7 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
         no_shell: args.no_shell || args.gateway.is_some(),
         base_env: None,
         no_forwarding: args.no_forwarding,
+        allow_vsock: args.allow_vsock,
         max_forwards: None,
         ptmx: None,
         devpts: None,
@@ -284,6 +288,10 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
         approval: sources.approval(),
         host_certificate: None,
     };
+    // --allow-vsock where no vsock opens: refused before any client (T-1085).
+    if let Err(refusal) = crate::serve_guest::at_start(args) {
+        return refused(err, refusal);
+    }
     // A listener for -R that PODSSH_LISTEN refuses: 78 before any client.
     if args.remote_listen
         && let Err(refusal) = crate::pipe::listen::allowed()

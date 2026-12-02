@@ -369,6 +369,8 @@ mod serve_keys;
 mod serve_cert_files;
 // The host key's lines and its certificate at serve's start (T-107, T-1078).
 mod serve_host;
+// `podssh serve --allow-vsock`, checked at its start (T-1085).
+mod serve_guest;
 // `podssh serve --listen`: its listeners and the caps of each (T-124).
 mod serve_listen;
 // The client's end under `podssh serve --stdio`, which a SIGHUP comes with (T-869).

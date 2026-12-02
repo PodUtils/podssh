@@ -16,8 +16,8 @@ use std::time::Duration;
 use podssh_ws::dial::{self, ProxyChoice};
 use russh::server::{ChannelOpenHandle, Handle, Msg};
 use russh::{Channel, ChannelMsg, ChannelOpenFailure, ChannelReadHalf};
-use tokio::io::AsyncWriteExt;
-use tokio::net::tcp::OwnedWriteHalf;
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
 use tokio::sync::oneshot;
 
@@ -30,6 +30,25 @@ pub const DIAL_LIMIT: Duration = Duration::from_secs(20);
 /// refused with `ResourceShortage`, so one client cannot spend each
 /// descriptor of the cage.
 pub const MAX_FORWARDS: usize = 256;
+
+/// The far end of a forward, in two owned halves, so that each direction
+/// runs on its own: TCP's split takes no lock, and a guest's vsock shares
+/// its descriptor (T-1085).
+pub(super) trait Far {
+    type Read: AsyncRead + Unpin + Send + 'static;
+    type Write: AsyncWrite + Unpin + Send + 'static;
+    fn halves(self) -> (Self::Read, Self::Write);
+}
+
+impl Far for TcpStream {
+    type Read = OwnedReadHalf;
+    type Write = OwnedWriteHalf;
+    fn halves(self) -> (OwnedReadHalf, OwnedWriteHalf) {
+        // Each keystroke of a forwarded session goes at once.
+        let _ = self.set_nodelay(true);
+        self.into_split()
+    }
+}
 
 /// RFC 4254's reason codes (section 5.1) that a refusal here carries with
 /// words of its own; russh's named ones carry fixed words.
@@ -131,27 +150,41 @@ pub(super) fn open(
     tokio::spawn(async move {
         let _slot = slot;
         match dial::dial(&host, port, &ProxyChoice::FromEnvironment, DIAL_LIMIT).await {
-            Ok(tcp) => {
-                reply.accept().await;
-                let window = Window::fixed(handle, channel.id());
-                let tally = match mark.as_mut() {
-                    Some(mark) => {
-                        mark.opened();
-                        mark.tally()
-                    }
-                    None => Arc::default(),
-                };
-                carry(channel, tcp, window, tally).await;
-            }
-            Err(e) => {
-                let words = podssh_ws::text::said(&e);
-                if let Some(mark) = mark.as_mut() {
-                    mark.refused(&words);
-                }
-                reply.reject(connect_failed(&words)).await;
-            }
+            Ok(tcp) => accepted(channel, tcp, reply, handle, &mut mark).await,
+            Err(e) => refused(reply, &podssh_ws::text::said(&e), &mut mark).await,
         }
     });
+}
+
+/// The answer to a dial that went through: the channel accepted, its
+/// window opened as `far` takes the bytes (T-118), the open said in the
+/// audit log, then both ways carried until the end.
+pub(super) async fn accepted<F: Far>(
+    channel: Channel<Msg>,
+    far: F,
+    reply: ChannelOpenHandle,
+    handle: Handle,
+    mark: &mut Option<super::audit::Forward>,
+) {
+    reply.accept().await;
+    let window = Window::fixed(handle, channel.id());
+    let tally = match mark.as_mut() {
+        Some(mark) => {
+            mark.opened();
+            mark.tally()
+        }
+        None => Arc::default(),
+    };
+    carry(channel, far, window, tally).await;
+}
+
+/// The answer to a dial that failed: code 2 with its `words`, said in the
+/// audit log too.
+pub(super) async fn refused(reply: ChannelOpenHandle, words: &str, mark: &mut Option<super::audit::Forward>) {
+    if let Some(mark) = mark.as_mut() {
+        mark.refused(words);
+    }
+    reply.reject(connect_failed(words)).await;
 }
 
 /// What ended the client's side of a forward.
@@ -166,9 +199,9 @@ enum Up {
 /// The client's side: its data to the target, each chunk given back to the
 /// window once the target took it, its EOF as TCP's half-close (said on
 /// `eof`), until it closes the channel.
-async fn client_side(
+async fn client_side<W: AsyncWrite + Unpin>(
     mut read: ChannelReadHalf,
-    mut to_far: OwnedWriteHalf,
+    mut to_far: W,
     eof: oneshot::Sender<()>,
     window: Window,
     tally: Arc<super::audit::Tally>,
@@ -197,20 +230,19 @@ async fn client_side(
     Up::Gone
 }
 
-/// Carry `channel` and `tcp` both ways. An EOF in one direction keeps the
-/// other open, as sshd does: the target's end is the channel's EOF, the
-/// client's EOF the target's half-close, and the channel closes once both
-/// ended, or when a side fails. A client that closes the channel ends the
-/// TCP connection with it, so no connection outlives its channel.
+/// Carry `channel` and `far` (a TCP connection, or a guest's vsock) both
+/// ways. An EOF in one direction keeps the other open, as sshd does: the
+/// target's end is the channel's EOF, the client's EOF the target's
+/// half-close, and the channel closes once both ended, or when a side
+/// fails. A client that closes the channel ends the far connection with it,
+/// so no connection outlives its channel.
 ///
 /// The bytes for the target are written as they come, and the channel's
 /// window opens as the target takes them (T-118): a target that reads
 /// slowly holds this forward alone. `tally` counts the bytes each way.
-pub(super) async fn carry(channel: Channel<Msg>, tcp: TcpStream, window: Window, tally: Arc<super::audit::Tally>) {
-    // Each keystroke of a forwarded session goes at once.
-    let _ = tcp.set_nodelay(true);
+pub(super) async fn carry<F: Far>(channel: Channel<Msg>, far: F, window: Window, tally: Arc<super::audit::Tally>) {
     let (read, write) = channel.split();
-    let (mut from_far, to_far) = tcp.into_split();
+    let (mut from_far, to_far) = far.halves();
     let (eof_tx, mut eof_rx) = oneshot::channel();
     let mut up = tokio::spawn(client_side(read, to_far, eof_tx, window, tally.clone()));
     let mut writer = tally.count(write.make_writer());

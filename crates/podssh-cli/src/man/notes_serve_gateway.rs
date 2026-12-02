@@ -44,7 +44,8 @@ pub const GATEWAY: &str = "--gateway FILE makes serve a gateway in front of priv
      upstream stops trusting it. These refuse the start (78), with the file and its line: a FILE that others may write, that does not \
      read, or that holds no route, and a ca-key that others may read. --gateway with a flag of \
      serve's own sessions (--authorized-key, --authorized-keys, --shell, --pty, --motd, --shell-integration, \
-     --share, --keep-lease, --totp, --publish-remote, --remote-listen, --revoke-ends-sessions) is a usage error \
+     --share, --keep-lease, --totp, --publish-remote, --remote-listen, --revoke-ends-sessions, --allow-vsock) is a \
+     usage error \
      (64).";
 
 pub const GATEWAY_APPROVE: &str =

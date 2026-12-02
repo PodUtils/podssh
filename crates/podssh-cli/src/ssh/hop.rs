@@ -34,8 +34,15 @@ pub const TLS_SCHEME: &str = "ssh+tls://";
 /// `[user@]host[:port]`, `[user@][v6]:port` or `ssh://[user@]host[:port]`;
 /// and `ssh+tls://[user@]host[:port]`, SSH inside TLS, port 443 by default
 /// (T-372). The `host:port` form is podssh's own (OpenSSH would read it as a
-/// host name), because the "did you mean" message suggests it.
+/// host name), because the "did you mean" message suggests it. A guest of
+/// the jump host before it (T-1085), `vsock://[user@]CID[:PORT]` or
+/// `podvm://[user@]BOX[:PORT]`, is the host `vsock/CID` or `podvm/BOX`
+/// that the jump host opens, port 22 by default.
 pub fn parse_hop(text: &str) -> Result<Hop, String> {
+    if let Some(found) = podssh_ssh::guest::of_url(text) {
+        let target = found?;
+        return Ok(Hop { user: target.user, host: target.guest.host(), port: target.port.unwrap_or(22), tls: false });
+    }
     let original = text;
     let (tls, text) = match text.strip_prefix(TLS_SCHEME) {
         Some(rest) => (true, rest.trim_end_matches('/')),
@@ -138,6 +145,20 @@ mod tests {
         assert_eq!(parse_hop("hop.example").map(|h| (h.port, h.tls)), Ok((22, false)));
         assert!(parse_hop("ssh+tls://@hop.example").is_err());
         assert!(parse_hop("ssh+tls://hop.example:0").is_err());
+    }
+
+    /// A guest of the jump host (T-1085) is the hop of its host on the wire,
+    /// port 22 by default; systemd's own spelling reads the same, and a
+    /// wrong CID is refused with its words.
+    #[test]
+    fn a_guest_is_a_hop_of_its_host_on_the_wire() {
+        let hop = |text| parse_hop(text).map(|h| (h.user, h.host, h.port, h.tls));
+        assert_eq!(hop("vsock://3"), Ok((None, "vsock/3".into(), 22, false)));
+        assert_eq!(hop("vsock://root@3:2222"), Ok((Some("root".into()), "vsock/3".into(), 2222, false)));
+        assert_eq!(hop("podvm://dev"), Ok((None, "podvm/dev".into(), 22, false)));
+        assert_eq!(hop("root@vsock/3:2222"), Ok((Some("root".into()), "vsock/3".into(), 2222, false)));
+        assert!(parse_hop("vsock://0").unwrap_err().contains("hypervisor"));
+        assert!(parse_hop("vsock://3:0").unwrap_err().contains("is not a port"));
     }
 
     /// A command that -N or SessionType none would not run is refused, by

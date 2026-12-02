@@ -1,12 +1,13 @@
 //! The handler's answer to a direct-tcpip channel (T-109), and to a
 //! `tcpip-forward` (T-123, whose table is `remote_forward.rs`), apart from
 //! `handler.rs` so that each file stays short. Each direct-tcpip open,
-//! refusal and end is said in the audit log (T-116).
+//! refusal and end is said in the audit log (T-116); a guest's vsock is
+//! `direct_guest.rs` (T-1085).
 
 use russh::server::{ChannelOpenHandle, Msg, Session};
 use russh::{Channel, ChannelOpenFailure};
 
-use super::super::direct;
+use super::super::{direct, direct_guest};
 use super::Served;
 
 impl Served {
@@ -39,13 +40,26 @@ impl Served {
             reply.reject(direct::prohibited(&why)).await;
             return Ok(());
         }
+        // A guest of this host (T-1085): its vsock, where serve allows it.
+        let guest = match direct_guest::gate(self.settings.allow_vsock, host) {
+            None => None,
+            Some(Ok(cid)) => Some(cid),
+            Some(Err(refusal)) => {
+                self.trail.forward_refused(&self.who, host, port.into(), refusal.description());
+                reply.reject(refusal).await;
+                return Ok(());
+            }
+        };
         let Some(slot) = self.forwards.take() else {
             self.trail.forward_refused(&self.who, host, port.into(), direct::FULL);
             reply.reject(ChannelOpenFailure::ResourceShortage).await;
             return Ok(());
         };
         let mark = self.trail.forward(&self.who, host, port.into());
-        direct::open(channel, host.to_string(), port, reply, slot, session.handle(), mark);
+        match guest {
+            Some(cid) => direct_guest::open(channel, host.to_string(), cid, port, reply, slot, session.handle(), mark),
+            None => direct::open(channel, host.to_string(), port, reply, slot, session.handle(), mark),
+        }
         Ok(())
     }
 

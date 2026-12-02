@@ -186,6 +186,16 @@ pub const SERVE: &[&str] = &[
      the other open, and the TCP connection ends with its channel. At most 256 forwards are open at once on one \
      connection, and one more is refused as a resource shortage. --no-forwarding refuses each forward, \
      administratively prohibited, with the flag named.",
+    "With --allow-vsock (Linux), a forward to the host vsock/CID is the guest's vsock: serve connects to that port \
+     of the guest with that CID, so that a client's podssh ssh -J HOST vsock://CID:PORT, or OpenSSH's \
+     -W vsock/CID:PORT, reaches an SSH server in a virtual machine with no network. The rules of a forward hold \
+     first: --no-forwarding, the port (1 to 65535), a key's permitopen=, which can name vsock/CID:PORT, and the 256 \
+     forwards. The connect has 20 s; one that fails is refused as connect failed, with its reason (nothing listens \
+     on the port, or the kernel's words). Without the flag a vsock/ target is refused, administratively \
+     prohibited, with the flag named; a CID of 0 or 4294967295 is refused as no guest. A podvm/BOX target is \
+     refused as connect failed: podvm gives no stream from its host into a box yet. The flag is checked at the \
+     start: on a system with no AF_VSOCK it is refused (70), and where the kernel refuses the socket (no module, \
+     a sandbox) too (69). With --gateway it is a usage error (64).",
     "A client's -R (tcpip-forward) binds no socket. Without --publish-remote, serve refuses each one. With it, \
      serve makes a pair for each at the relay (PODSSH_RELAY, else the default) and runs the pair's node in its own \
      process. It keeps the pair in its cache under a label, rPORT-XXXXXX. \

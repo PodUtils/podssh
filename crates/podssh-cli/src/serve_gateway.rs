@@ -74,6 +74,7 @@ fn refused_with(args: &ServeArgs) -> Option<&'static str> {
         ("--publish-remote", args.publish_remote),
         ("--remote-listen", args.remote_listen),
         ("--revoke-ends-sessions", args.revoke_ends_sessions),
+        ("--allow-vsock", args.allow_vsock),
     ];
     given.into_iter().find(|(_, set)| *set).map(|(flag, _)| flag)
 }

@@ -64,6 +64,9 @@ pub const SERVE_FLAGS: &[FlagRow] = &[
         "answer a client's -R with a listener on this host's 127.0.0.1, at the port asked or one the system picks; where the bind fails, --publish-remote's pair if it is on (default: no listener)", None),
     row(None, "no-forwarding", None, FlagKind::Supported,
         "open no forward: each direct-tcpip channel that a client opens is refused (default: each forward dials its host and port from this host)", None),
+    // A client's jump to a guest of this host by its vsock (T-1085).
+    row(None, "allow-vsock", None, FlagKind::Supported,
+        "open a guest's vsock for a client: a forward to vsock/CID:PORT (podssh ssh -J HOST vsock://CID:PORT, ssh -W vsock/CID:PORT) connects to that port of the guest; Linux only, checked at the start (default: each vsock/ target is refused)", None),
     row(None, "revoke-ends-sessions", None, FlagKind::Supported,
         "a SIGHUP that takes a key out of the authorized keys ends that key's open sessions, and a key's expiry-time= ends them at its time; one line names each key (default: a session goes on under the rules it logged in with)", None),
     // A login shell offered by two names, typed in or watched (T-837).

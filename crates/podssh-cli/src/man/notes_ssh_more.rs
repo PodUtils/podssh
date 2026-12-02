@@ -245,4 +245,15 @@ pub(super) const MORE: &[&str] = &[
      file that it includes is checked.",
     super::notes_predict::SSH_PREDICT,
     super::notes_frames::SSH_FRAMES,
+    "vsock://[user@]CID[:PORT], as the destination or as a later hop of -J, is a guest of the jump host before it: \
+     a virtual machine with no network, which the jump host reaches by its vsock, port 22 by default (systemd's \
+     sshd listens there in a guest). podssh asks the jump host for a forward to the host vsock/CID, systemd's \
+     spelling, which vsock/CID[:PORT] gives too; the session, its pty and its -L, -D and -R then run inside that \
+     channel. The jump host must be podssh serve --allow-vsock on Linux: a stock sshd reads vsock/CID as a name \
+     and refuses it, and the line says what opens a guest (exit 255). podvm://[user@]BOX[:PORT] is a box of podvm \
+     on the jump host, which serve refuses for now: podvm gives no stream from its host into a box yet. A guest is \
+     never the first host, which this host would dial: podssh ssh vsock://3 with no -J, a CID of 0 or 4294967295, \
+     a CID that is not a number, a port of 0 or past 65535, and a name of a box that is not a letter or a digit \
+     and then letters, digits, '-', '_' and '.' are each refused before anything connects (64). The host key is \
+     recorded under vsock/CID, or [vsock/CID]:PORT off port 22, and the blocks of ssh_config for vsock/* apply.",
 ];

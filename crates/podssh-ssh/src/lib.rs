@@ -60,6 +60,8 @@ pub mod expect;
 pub mod forward;
 // The far end's screen as frames, in place of each byte of its pty (T-303).
 pub mod frames;
+// A guest of a jump host as a target: `vsock://` and `podvm://` (T-1085).
+pub mod guest;
 pub mod handler;
 // What a handshake saw, for its line when it does not finish (T-588).
 pub mod handshake;
@@ -129,6 +131,8 @@ pub mod tpm;
 // One reading of a channel that did not open after the login (T-464).
 pub mod unopened;
 pub mod upgrade;
+// A stream to a guest's vsock, for serve's `--allow-vsock` (T-1085).
+pub mod vsock;
 pub mod x11;
 pub mod zmodem;
 
