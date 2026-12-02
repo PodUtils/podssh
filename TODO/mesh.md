@@ -17488,31 +17488,53 @@ Made 2026-12-02 by the drafting agent, as no ruling covers it.
   owner's SSHSIG over that line in the namespace `podssh-net-token`. The device checks that signature against the
   token's owner (and `--owner`, and the net held), the document's own, and that both name one net, owner, member, key
   and role, before a field is used; so the token is verified as the net's document is, by the same owner key, and
-  `ssh-keygen -Y sign -n podssh-net-token` makes one too. With no `--owner` and no net held, the token's owner is
-  taken: the file is a secret file of this user (T-1081), which only the owner's host could sign, as a provisioner
-  places a key; `--owner` pins it where the image knows the fingerprint.
-- **Single use, honestly.** A token joins once on a host: the device records the id (`net-tokens.spent` in the
-  cache, or `FILE.tokens` beside the file of `PODSSH_NET`), refuses an id recorded (77), and removes the token's file
-  once the key is in its key file. A token past `expires` is refused (77). What this cannot do: refuse a copy that a
-  second host uses before the end, as no owner's host is there to see the first use. Such a host becomes the same
-  member, with the same key (no more than the token gave), and `podssh net rm NAME` removes it. The manual says so,
-  and asks for a short `--ttl`.
-- Lost: (1) **a claim at the owner's host** (the device makes its own key and sends it with the token; the owner's
+  `ssh-keygen -Y sign -n podssh-net-token` makes one too. **A host that holds no net needs `--owner KEY`** (64,
+  before the file is read; a review of the draft, 2026-12-02): a token names its own owner, and anyone who can write
+  the file (user data, say) can sign a token of an owner of their own, which would pin the host to their net. With a
+  net held, the owner is that net's, and `--owner` must match it. Lost: the token's own owner taken on first use,
+  which has no anchor outside the file.
+- **Single use on a host.** The device claims the token's id by a marker made new, never over a file
+  (`net-token-ID.used` in the cache, or `FILE.token-ID.used` beside the file of `PODSSH_NET`), before it keeps
+  anything; of two joins at once one makes it, any file of that name refuses the token (77), whatever it is, and a
+  step that fails removes the marker so the token can join again. Then the key, the document, and the token's file
+  removed. A token past `expires` is refused (77). (The first draft kept a record that the cache path read as absent
+  when it could not trust it, and wrote it with no lock: a review of the draft, 2026-12-02.)
+- **What the token is, plainly** (a review of the draft, 2026-12-02). The token holds a member's key from the mint
+  on: the net lets that key in, whether a device joins or not, until `podssh net rm NAME` or the document's end.
+  `--ttl` and the marker bound podssh's join alone; whoever reads the file (user data that each process of the host
+  reads, an image, a backup) can take the key out and use it past `--ttl`, on any host. No sound bound of the key
+  fits this entry: the document has no member's own end, and a claim needs a host that is up at the join (both
+  below). So the manual, `docs/mesh.md` and the flag's sentence say that the token is a member's key, and each mint
+  prints a warning that names `podssh net rm NAME`. A copy used on a second host before the end makes it the same
+  member, with the same key.
+- Lost, each a bound of the key that this entry could not make sound: (1) **a claim at the owner's host** (the device makes its own key and sends it with the token; the owner's
   host checks the id, records it, signs the key in): true single use, and the private key never travels, but the
   owner's host must be up and serve claims unattended at each join, which this entry's Problem (a host that cannot
   wait for its owner) rules out today. (2) **A nonce recorded at the relay role** (T-1080's single-use lease, at a
   `podssh relay serve` of the owner's): single use where the role is reached, after T-1080; a later entry can add it
   as a second check, with the token's id as the lease's. (3) **A grant in the document that each node honours for the
   first key that claims it**: two nodes can see two first keys, and no node can tell which came first. (4) **The
-  member's time bound in the document** (`join_by`): an older podssh would ignore the field and keep the member;
-  making it a required part would refuse the document at each older end.
+  member's time bound in the document** (`until`, the token's end, cleared when the owner confirms the member): it
+  bounds the key, but an older podssh would ignore the field and keep the member, so it must be a required part, and
+  each older end then refuses each later document until it updates; each reader of a member (the door, the names,
+  the policy, the exit, the relay members, the channel, the gateway) must check it; and a member that its owner has
+  not confirmed by the end leaves the net, so a fleet's owner must confirm each node, which the Problem wanted to
+  spare. (5) **A short `--days` for a token's document**: the end is the whole net's, not the member's.
+- **Question for the operator** (for `TODO/PROGRESS.md`): should a token's key be bounded, and how? Recommendation:
+  (1) a claim, made at the owner's own relay role once T-1080 gives it a single-use lease (`podssh relay lease`): the
+  token then holds no key, only the owner's signed grant (id, net, member, role, end); the device makes its own key
+  and presents it with the grant to the role, which spends the id once and holds the owner's signature of the key,
+  given at the mint for that grant's id alone. The key never travels, `--ttl` bounds it, and single use holds
+  across hosts. Until then, keep this draft, with its plain words. (4) is the way if no role is up at the joins,
+  at the cost of the older ends.
 - `--role` takes one role, as the owner's request names it (`--role node`), beside `add`'s and `invite`'s `--roles
   LIST`: a token is bound to one scope. `--ttl` is 1m to 720h, an hour by default (an image that boots a while after
   its mint), and no longer than the document lasts (`--days`). The token goes to a new file of mode 0600 alone, never
   stdout, as it holds a key.
-- Codes: 78 a token's file that is a link, open to others or missing (T-1081), or a key file that holds another key;
-  65 a token that does not read or check; 77 a token of another owner or net, past its end, or used here; 73 a
-  `--token-file` of the mint that is there or cannot be written.
+- Codes: 64 a join with no `--owner` on a host with no net; 78 a token's file that is a link, open to others or
+  missing (T-1081), a key file that holds another key, or no place for the marker; 65 a token that does not read or
+  check; 77 a token of another owner or net, past its end, or used here or joining now; 73 a `--token-file` of the mint
+  that is there or cannot be written.
 
 ## Prove
 
@@ -17525,12 +17547,12 @@ cargo test -p podssh-cli --test net_join_token
 
 Drafted 2026-12-02 by a drafting agent, on the draft of T-1081; UNVERIFIED (nothing was built or run).
 
-- Changed: `crates/podssh-cli/src/net/token.rs` (new: the token's form, its check, the record of the ids used),
+- Changed: `crates/podssh-cli/src/net/token.rs` (new: the token's form, its check, the claim of an id used),
   `net/token_tests.rs` (new), `net/mint_token.rs` (new), `net/join_token.rs` (new), `net/mod.rs` (the subcommand, its
   flags and their table of subcommands), `net/sign.rs` (`check_owner` and `sign_bytes_in`, a namespace of their own;
   the words of a document's refusals unchanged), `flags/node.rs` (`--token-file`, `--ttl`, `--role`; `--owner-key`,
   `--days` and `--key` name mint-token), `positionals.rs`, the manual (`man/notes_net.rs`, three notes;
-  `man/data.rs`, the rows of 73 and 77; `man/data_files.rs`, the record's row), `docs/cli.md`, `docs/mesh.md`, and
+  `man/data.rs`, the rows of 73 and 77; `man/data_files.rs`, the marker's row), `docs/cli.md`, `docs/mesh.md`, and
   `crates/podssh-cli/tests/net_join_token.rs` (new).
 - The tests: `net_join_token` mints a token (mode 0600, no line holds it, the member `node-HEX` in the owner's net),
   joins on a second home (stdout's line, the device's `net ls` names the member with the owner's fingerprint of its
@@ -17541,8 +17563,12 @@ Drafted 2026-12-02 by a drafting agent, on the draft of T-1081; UNVERIFIED (noth
   73: a file that is there; 64: a member's name taken, with no file made); and, with OpenSSH's `ssh-keygen -Y sign -n
   podssh-net-token`, takes a token that it signed, refuses one past its end (77) and one signed by another key (65).
   `token_tests` reads a token back whole, its Debug with no key; refuses a changed byte, the line signed in the
-  document's namespace, a role and a key that its document does not give, and three that are no token; and records
-  an id once, drops it a day past its end, and refuses a record that others can read.
+  document's namespace, a role and a key that its document does not give, and three that are no token; and claims an
+  id once (see the review fixes).
+- Review fixes (2026-12-02, a second commit): `--owner` required on a host with no net (the test: 64, the file kept,
+  no net); the record replaced by a marker claimed new (the unit test: a second claim, a release, eight claims at
+  once of which one is made, a dangling link and a file of another mode as markers); the warning of each mint and
+  the plain words of the manual, `docs/cli.md` and `docs/mesh.md`; the question above.
 - Result: UNVERIFIED — `cargo test -p podssh-cli --test net_join_token`, `net::token::tests`, `net::tests`, `net`,
   `net_invite`, `flag_table`, `man_flag_parity`, `man_page`, `man_json`, `pod_model` (the sentences of the new texts
   were counted by a script of the rule, each at 25 words or fewer); clippy, rustfmt and the Windows check; `llms.txt`

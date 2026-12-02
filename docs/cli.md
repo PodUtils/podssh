@@ -5634,14 +5634,22 @@ that the owner's key signs, and that each end keeps.
   seed in hex, and `document`, the signed document in base64), then the
   owner's SSHSIG in the namespace `podssh-net-token`, which `ssh-keygen -Y
   sign -n podssh-net-token` makes too. `join --token-file FILE` reads FILE
-  as a secret file (78 for a link or a mode open to others), checks the
-  signature, the document's, and that both name one net, owner, member, key
-  and role (65), then the scope: `--owner`, the net held (77). A token past
-  its end, or one whose `id` this host recorded, is 77. Then the key goes
-  to `--key FILE` or `node-NAME.key`, never over another key (78), the
-  document is taken by the rule of `take`, the `id` is recorded
-  (`net-tokens.spent` in the cache, or `FILE.tokens` beside the file of
-  `PODSSH_NET`), and FILE is removed.
+  as a secret file (78 for a link or a mode open to others). A host with
+  no net needs `--owner KEY` (64 before the file is read), as a token
+  names its own owner and anyone can sign one; with a net held, the owner
+  is that net's. It checks the signature, the document's, and that both
+  name one net, owner, member, key and role (65), then the scope:
+  `--owner`, the net held (77). A token past its end, or one that this host
+  used or joins now, is 77. Then it claims the `id` by a marker made new,
+  never over a file (`net-token-ID.used` in the cache, or
+  `FILE.token-ID.used` beside the file of `PODSSH_NET`; of two joins at
+  once one makes it, and any file of the name refuses the token), puts the
+  key in `--key FILE` or `node-NAME.key`, never over another key (78),
+  takes the document by the rule of `take`, and removes FILE; a step that
+  fails removes the marker. The token is a member's key from the mint on:
+  `--ttl` and the marker bound podssh's join alone, and a token that leaks
+  or that no device used is removed with `podssh net rm NAME`, which each
+  mint prints.
 - **The rule of a new document**: the owner's signature, an end still to
   come, and, when a document is held, the same owner and a higher serial;
   the same document again is no change (0). The first document is the one

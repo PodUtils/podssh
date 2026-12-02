@@ -3,8 +3,9 @@
 //! net mint-token`, which signs a new member in and writes a token, and the
 //! device runs `podssh net join --token-file`. The device holds the owner's
 //! document with the member and its key; the token's file is removed. Then
-//! each refusal, each with its code and nothing kept: the token again on the
-//! same host (77), a token past its end (77), one of another owner by
+//! each refusal, each with its code and nothing kept: a host with no net and
+//! no `--owner` (64, before the file is read), the token again on the same
+//! host (77, its one marker kept), a token past its end (77), one of another owner by
 //! `--owner` or of another net held (77), a changed role or another key's
 //! signature (65), and a token's file that others can read or that is a
 //! link (78). The mint's own refusals: no `--token-file`, a file that is
@@ -90,13 +91,14 @@ fn owner_key(home: &Home, name: &str) -> (String, String) {
     (path, public.split_whitespace().take(2).collect::<Vec<_>>().join(" "))
 }
 
-/// The owner's home with the net `home` made, and its key's file.
-fn owner(root: &Dir) -> (Home, String) {
+/// The owner's home with the net `home` made, its key's file and its
+/// public line, which a device with no net names with --owner.
+fn owner(root: &Dir) -> (Home, String, String) {
     let home = Home::new(root, "owner");
-    let (key, _) = owner_key(&home, "owner");
+    let (key, public) = owner_key(&home, "owner");
     let (rc, _, err) = home.run(&["net", "init", "home", "--owner-key", &key]);
     assert_eq!(rc, 0, "{err}");
-    (home, key)
+    (home, key, public)
 }
 
 /// A token minted by `owner` into `file`, with `extra`: the member's name
@@ -128,7 +130,7 @@ fn listed(home: &Home, name: &str) -> Option<String> {
 #[test]
 fn a_device_joins_by_a_token_once_and_the_token_goes() {
     let root = Dir::new("join");
-    let (owner, key) = owner(&root);
+    let (owner, key, public) = owner(&root);
     let token = owner.at("token");
     let name = mint(&owner, &key, &token, &["--ttl", "15m", "--role", "node"]);
     assert!(name.starts_with("node-") && name.len() == 13, "{name}");
@@ -137,7 +139,11 @@ fn a_device_joins_by_a_token_once_and_the_token_goes() {
     let copy = owner.at("token-copy");
     std::fs::copy(&token, &copy).unwrap();
     let device = Home::new(&root, "device");
-    let (rc, out, err) = device.run(&["net", "join", "--token-file", &token]);
+    // No --owner on a host with no net: refused before the file is read.
+    let (rc, _, err) = device.run(&["net", "join", "--token-file", &token]);
+    assert_eq!(rc, 64, "{err}");
+    assert!(err.contains("--owner") && Path::new(&token).exists() && !device.doc.exists(), "{err}");
+    let (rc, out, err) = device.run(&["net", "join", "--token-file", &token, "--owner", &public]);
     assert_eq!(rc, 0, "{err}");
     assert!(out.starts_with(&format!("{name}: joined the net home of the owner SHA256:")), "{out}");
     assert!(!Path::new(&token).exists(), "the token's file stays: {err}");
@@ -149,6 +155,10 @@ fn a_device_joins_by_a_token_once_and_the_token_goes() {
     let (rc, out, err) = device.run(&["net", "join", "--token-file", &copy]);
     assert_eq!(rc, 77, "{err}");
     assert!(out.is_empty() && err.contains("used on this host already"), "{err}");
+    let marker = format!("{}.token-", device.doc.display());
+    let markers = std::fs::read_dir(&device.dir).unwrap().flatten();
+    let markers: Vec<_> = markers.filter(|e| e.path().display().to_string().starts_with(&marker)).collect();
+    assert_eq!(markers.len(), 1, "one marker of the token's use");
     assert_eq!(std::fs::read(&device.doc).unwrap(), held, "a refusal kept something");
     assert!(Path::new(&copy).exists(), "a refused token's file is removed");
 }
@@ -156,7 +166,7 @@ fn a_device_joins_by_a_token_once_and_the_token_goes() {
 #[test]
 fn a_token_of_another_owner_or_net_or_changed_is_refused_and_nothing_is_kept() {
     let root = Dir::new("scope");
-    let (owner, key) = owner(&root);
+    let (owner, key, public) = owner(&root);
     let token = owner.at("token");
     mint(&owner, &key, &token, &["--role", "exit"]);
     let text = std::fs::read_to_string(&token).unwrap();
@@ -177,13 +187,13 @@ fn a_token_of_another_owner_or_net_or_changed_is_refused_and_nothing_is_kept() {
     let changed = fresh.at("changed");
     assert!(text.contains("\"role\":\"exit\""), "the token's line");
     private_file(&changed, &text.replacen("\"role\":\"exit\"", "\"role\":\"node\"", 1));
-    let (rc, _, err) = fresh.run(&["net", "join", "--token-file", &changed]);
+    let (rc, _, err) = fresh.run(&["net", "join", "--token-file", &changed, "--owner", &public]);
     assert_eq!(rc, 65, "{err}");
     assert!(!fresh.doc.exists(), "a changed token kept a net: {err}");
     // Not a token at all.
     let junk = fresh.at("junk");
     private_file(&junk, "not a token\n");
-    let (rc, _, err) = fresh.run(&["net", "join", "--token-file", &junk]);
+    let (rc, _, err) = fresh.run(&["net", "join", "--token-file", &junk, "--owner", &public]);
     assert_eq!(rc, 65, "{err}");
     // A token's file that others can read, or a link to a private one.
     let open = fresh.at("open");
@@ -192,7 +202,7 @@ fn a_token_of_another_owner_or_net_or_changed_is_refused_and_nothing_is_kept() {
     let link = fresh.at("link");
     std::os::unix::fs::symlink(&token, &link).unwrap();
     for (file, cause) in [(&open, "chmod 600"), (&link, "symbolic link")] {
-        let (rc, _, err) = fresh.run(&["net", "join", "--token-file", file]);
+        let (rc, _, err) = fresh.run(&["net", "join", "--token-file", file, "--owner", &public]);
         assert_eq!(rc, 78, "{file}: {err}");
         assert!(err.contains(cause) && err.contains(file.as_str()), "{err}");
         assert!(!err.contains("\"key\""), "a line holds the token: {err}");
@@ -203,7 +213,7 @@ fn a_token_of_another_owner_or_net_or_changed_is_refused_and_nothing_is_kept() {
 #[test]
 fn the_mint_refuses_what_it_cannot_make() {
     let root = Dir::new("mint");
-    let (owner, key) = owner(&root);
+    let (owner, key, _) = owner(&root);
     let token = owner.at("token");
     let (k, t) = (key.as_str(), token.as_str());
     let cases: Vec<(Vec<&str>, i32, &str)> = vec![
@@ -265,7 +275,7 @@ fn signed_again(
 #[test]
 fn a_token_that_openssh_signs_is_read_and_one_past_its_end_is_refused() {
     let root = Dir::new("openssh");
-    let (owner, key) = owner(&root);
+    let (owner, key, public) = owner(&root);
     let token = owner.at("token");
     let name = mint(&owner, &key, &token, &[]);
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
@@ -278,18 +288,18 @@ fn a_token_that_openssh_signs_is_read_and_one_past_its_end_is_refused() {
         return;
     };
     let device = Home::new(&root, "device");
-    let (rc, _, err) = device.run(&["net", "join", "--token-file", &past]);
+    let (rc, _, err) = device.run(&["net", "join", "--token-file", &past, "--owner", &public]);
     assert_eq!(rc, 77, "{err}");
     assert!(err.contains("ended at") && !device.doc.exists(), "{err}");
     // Another key's signature over the owner's token: refused.
     let (other, _) = owner_key(&owner, "other");
     let forged = signed_again(&owner, &token, &other, "forged", &|_| {}).unwrap();
-    let (rc, _, err) = device.run(&["net", "join", "--token-file", &forged]);
+    let (rc, _, err) = device.run(&["net", "join", "--token-file", &forged, "--owner", &public]);
     assert_eq!(rc, 65, "{err}");
     assert!(err.contains("not by its owner") && !device.doc.exists(), "{err}");
     // The owner's own key through OpenSSH: the token joins.
     let same = signed_again(&owner, &token, &key, "same", &|_| {}).unwrap();
-    let (rc, out, err) = device.run(&["net", "join", "--token-file", &same]);
+    let (rc, out, err) = device.run(&["net", "join", "--token-file", &same, "--owner", &public]);
     assert_eq!(rc, 0, "{err}");
     assert!(out.starts_with(&format!("{name}: joined the net home")), "{out}");
 }

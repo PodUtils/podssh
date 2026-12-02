@@ -4,16 +4,21 @@
 //! (`crate::secret_file`), as it holds the member's key: a link, or a file
 //! that others can read, is refused (78) before a byte of it is used.
 //!
+//! The owner is fixed before the token is read: `--owner KEY`, or the owner
+//! of the net that this host holds, which a given `--owner` must match. A
+//! host with no net and no `--owner` is refused (64), as a token names its
+//! own owner, and anyone can sign a token of an owner of their own.
+//!
 //! The token is checked whole (the owner's signature, the document's, and
 //! the one net, owner, member, key and role that the two name), then its
-//! scope here: the owner of `--owner`, and the net that this host holds. An
-//! expired token, one that this host used already, and one of another owner
-//! or net are refused (77); nothing is kept. Then the member's key goes to
+//! scope here: that owner, and the net that this host holds. An expired
+//! token, one that this host used already or joins now, and one of another
+//! owner or net are refused (77); nothing is kept. Then the token's id is
+//! claimed by a marker made new (`token::claim`), the member's key goes to
 //! its file (`--key FILE`, else node-NAME.key in the cache, the key of
-//! `podssh node NAME`), the document is taken by the rule of `take`, the
-//! token's id is recorded as used, and the token's file is removed. Each
-//! step finds what an earlier run of the same token left, so a run cut
-//! short can run again until the id is recorded.
+//! `podssh node NAME`), the document is taken by the rule of `take`, and
+//! the token's file is removed. A step that fails gives the claim up, so
+//! the token can join again; the claim kept is the record of its use.
 
 use std::io::Write;
 use std::path::Path;
@@ -40,6 +45,13 @@ pub(super) fn run(args: &NetArgs, out: &mut dyn Write, err: &mut dyn Write) -> R
         ));
     }
     let named = args.owner.as_deref().map(owner_named).transpose()?;
+    let held = store::held().map_err(|why| Refusal { message: why, code: sysexits::EX_DATAERR })?;
+    if named.is_none() && held.is_none() {
+        return Err(Refusal::usage(
+            "podssh net join --token-file needs --owner KEY on a host that holds no net: the owner's fingerprint \
+             SHA256:..., which podssh net mint-token prints, as a token names its own owner, and anyone can sign one",
+        ));
+    }
     let path = Path::new(file);
     let text = crate::secret_file::read_up_to(path, token::MOST_FILE)
         .map(Zeroizing::new)
@@ -54,7 +66,6 @@ pub(super) fn run(args: &NetArgs, out: &mut dyn Write, err: &mut dyn Write) -> R
             return Err(noperm(format!("{message}; nothing is kept")));
         }
     }
-    let held = store::held().map_err(|why| Refusal { message: why, code: sysexits::EX_DATAERR })?;
     if let Some(held) = &held {
         let doc = &held.signed.doc;
         let mine = sign::owner_fingerprint(&doc.owner);
@@ -75,20 +86,25 @@ pub(super) fn run(args: &NetArgs, out: &mut dyn Write, err: &mut dyn Write) -> R
         )));
     }
     let place = store::place().map_err(Refusal::config)?;
-    if token::spent(&place, &token.id).map_err(Refusal::config)? {
-        return Err(noperm(format!(
-            "the token {short} for {member} was used on this host already, and a token joins once: the owner mints a \
-             new one with podssh net mint-token; nothing is kept"
-        )));
-    }
-    let key = install_key(args.key.as_deref(), &token)?;
-    take(&token, err)?;
-    match token::spend(&place, &token.id, token.expires, now) {
-        Ok((_, note)) => super::edit::warn(note, err),
-        Err(why) => {
-            let _ = writeln!(err, "podssh net: warning: the token is not recorded as used on this host: {why}");
+    let claim = match token::claim(&place, &token.id, token.expires) {
+        Ok(claim) => claim,
+        Err(token::NotClaimed::Used) => {
+            return Err(noperm(format!(
+                "the token {short} for {member} was used on this host already, or a join of it runs now, and a token \
+                 joins once: the owner mints a new one with podssh net mint-token; nothing is kept"
+            )));
         }
-    }
+        Err(token::NotClaimed::Fault(why)) => return Err(Refusal::config(format!("{why}; nothing is kept"))),
+    };
+    let joined = install_key(args.key.as_deref(), &token).and_then(|key| take(&token, err).map(|()| key));
+    let key = match joined {
+        Ok(key) => key,
+        Err(refusal) => {
+            claim.release();
+            return Err(refusal);
+        }
+    };
+    let _ = writeln!(err, "podssh net: the token {short} is used on this host: {}", claim.path.display());
     // The member's key is in its key file now: the token's copy of it goes.
     if let Err(e) = std::fs::remove_file(path) {
         let _ = writeln!(

@@ -1,9 +1,9 @@
 //! A join token (T-1079) made and read back here: each field and the
 //! document checked, the namespace of a token apart from a document's, a
-//! changed byte refused, and the record of the tokens used on a host.
+//! changed byte refused, and the claim of a token used on a host.
 
-use podssh_ssh::russh::keys::{Algorithm, PrivateKey};
 use podssh_relay::identity::{Identity, KeyName};
+use podssh_ssh::russh::keys::{Algorithm, PrivateKey};
 
 use super::super::doc::{Doc, Member};
 use super::super::edit;
@@ -96,25 +96,35 @@ fn text_of(signing: &Signing, minted: &Minted<'_>) -> String {
 }
 
 #[test]
-fn a_token_used_is_recorded_once_and_goes_a_day_after_its_end() {
-    let dir = std::env::temp_dir().join(format!("podssh-net-token-spent-{}", std::process::id()));
+fn a_token_is_claimed_once_and_any_marker_refuses_it() {
+    let dir = std::env::temp_dir().join(format!("podssh-net-token-used-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     podssh_relay::cache::private_dir(&dir).unwrap();
     let place = Place::File(dir.join("net.doc"));
-    assert!(!spent(&place, ID).unwrap(), "no record yet");
-    let (path, _) = spend(&place, ID, 1_000, 500).unwrap();
-    assert_eq!(path, dir.join("net.doc.tokens"));
-    assert!(spent(&place, ID).unwrap() && spent(&place, &ID.to_uppercase()).unwrap());
+    assert!(!spent(&place, ID), "no marker yet");
+    let first = claim(&place, ID, 1_000).expect("the first claim");
+    assert_eq!(first.path, dir.join(format!("net.doc.token-{ID}{USED_SUFFIX}")));
+    assert!(spent(&place, ID) && spent(&place, &ID.to_uppercase()));
+    assert!(matches!(claim(&place, ID, 1_000), Err(NotClaimed::Used)), "a second claim");
+    // A claim given up: the token can join again.
+    first.release();
+    assert!(!spent(&place, ID));
+    // Of claims at once, one is made.
+    let made: Vec<bool> = std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..8).map(|_| scope.spawn(|| claim(&place, ID, 1_000).is_ok())).collect();
+        runs.into_iter().map(|run| run.join().unwrap()).collect()
+    });
+    assert_eq!(made.iter().filter(|made| **made).count(), 1, "{made:?}");
+    // A marker that this host cannot trust refuses the token too.
     let other = "fedcba9876543210fedcba9876543210";
-    spend(&place, other, 2_000_000, 1_000 + KEPT_PAST_END + 1).unwrap();
-    assert!(!spent(&place, ID).unwrap(), "an id a day past its end is kept");
-    assert!(spent(&place, other).unwrap());
-    // A record that others can read refuses each token.
+    let marker = dir.join(format!("net.doc.token-{other}{USED_SUFFIX}"));
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
-        assert!(spent(&place, other).is_err(), "a record open to others was read");
+        std::os::unix::fs::symlink(dir.join("gone"), &marker).unwrap();
+        assert!(spent(&place, other) && matches!(claim(&place, other, 1_000), Err(NotClaimed::Used)));
+        std::fs::remove_file(&marker).unwrap();
     }
+    std::fs::write(&marker, "not ours\n").unwrap();
+    assert!(matches!(claim(&place, other, 1_000), Err(NotClaimed::Used)), "a marker of another mode");
     let _ = std::fs::remove_dir_all(&dir);
 }

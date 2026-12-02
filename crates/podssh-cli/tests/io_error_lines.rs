@@ -51,7 +51,6 @@ const NOT_IO: &[(&str, &str)] = &[
     ("net/doc.rs", r#"let value: Value = serde_json::from_slice(bytes).map_err(|e| format!("the document is not JSON: {e}"))?;"#),
     ("net/doc.rs", r#"podssh_ssh::russh::keys::PublicKey::from_openssh(&owner).map_err(|e| format!("the owner's key: {e}"))?;"#),
     ("net/policy_cmd.rs", r#"serde_json::from_slice(&bytes).map_err(|e| data(format!("{file} is not JSON: {e}")))"#),
-    ("net/sign.rs", r#"let owner = PublicKey::from_openssh(&doc.owner).map_err(|e| format!("the owner's key: {e}"))?;"#),
     ("net/sign.rs", r#"let prehash = sshsig::digest(&mut &bytes[..], read.signature.hash_alg()).map_err(|e| e.to_string())?;"#),
     ("net/sign.rs", r#"let owner = PublicKey::from_openssh(owner).map_err(|e| format!("the owner's key: {e}"))?;"#),
     ("net/sign.rs", r#"let line = PublicKey::new(public.key_data().clone(), "").to_openssh().map_err(|e| e.to_string())?;"#),
@@ -61,6 +60,9 @@ const NOT_IO: &[(&str, &str)] = &[
     ("node_upgrade/pass.rs", r#"let state = LayerState::decode(&layer).map_err(|e| e.to_string())?;"#),
     ("node_upgrade/pass_windows.rs", r#"let Decoded { from, sessions, parts } = state::decode(&bytes).map_err(|e| e.to_string())?;"#),
     ("node_upgrade/pass_windows.rs", r#"let state = LayerState::decode(&layer).map_err(|e| e.to_string())?;"#),
+    // pod_core::entropy::NoRandom: the system gave no random bytes, no I/O error.
+    ("net/mint_token.rs", r#"OsEntropy.fill(&mut id).map_err(|e| Refusal::config(format!("no id for the token: {e}")))?;"#),
+    ("net/mint_token.rs", r#"OsEntropy.fill(&mut seed[..]).map_err(|e| Refusal::config(format!("no key for the member: {e}")))?;"#),
     ("pins.rs", r#"Some(text) => podssh_ws::resolve::parse_pins(text).map_err(|e| Refusal::usage(format!("--relay-addr: {e}")))?,"#),
     ("pins.rs", r#"pins.extend(podssh_ws::resolve::parse_pins(&text).map_err(|e| Refusal::config(format!("{PINS_ENV}: {e}")))?);"#),
     ("pins.rs", r#"pins.extend(more.map_err(|e| Refusal::config(format!("{}: RelayAddr {}: {e}", value.at, value.text)))?);"#),

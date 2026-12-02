@@ -219,14 +219,18 @@ Tailscale's pre-auth keys, with no coordination server:
   and the signed document that names it, and the owner's signature over
   both in a namespace of its own (`crates/podssh-cli/src/net/token.rs`).
 - Its scope is one net, one owner, one member and one role; its time is
-  `--ttl`, checked at the join. It joins once on a host: the host records
-  its id, and removes the token's file.
-- What it cannot do: tell a second host that used a copy before its end,
-  as no owner's host is there to see it. Such a host is the same member,
-  with the same key; `podssh net rm NAME` removes it. A claim at the
-  owner's host or at its relay role (T-1080's lease) would close that, at
-  the cost of a host that is up at the join (TODO/mesh.md, T-1079,
-  Decision).
+  `--ttl`, checked at the join. It joins once on a host: the host claims
+  its id by a marker made new, and removes the token's file. A host with
+  no net needs `--owner`, as a token names its own owner.
+- What it cannot do: bound the key. The key is a member's from the mint
+  on, used or not, until `podssh net rm NAME` or the document's end;
+  `--ttl` and the marker bound podssh's join alone, and whoever reads the
+  file can use the key. It cannot tell a second host that used a copy
+  either. A claim at the owner's host or at its relay role (T-1080's
+  lease), where the device makes its own key, would bound both, at the cost
+  of a host that is up at the join; a member's own end in the document
+  would bound the key, at the cost of a part that each older end refuses.
+  The operator's choice is asked (TODO/mesh.md, T-1079, Decision).
 
 What T-435 built (2026-11-04; [cli.md](cli.md), "The status of the
 net"), as Tailscale's `ping`, `status` and `netcheck`:

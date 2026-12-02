@@ -3,8 +3,14 @@
 //! podinit. The owner's host makes the member's key, signs the member NAME
 //! with the token's one role into the net as `add` does, keeps that serial,
 //! and writes the token (`super::token`) to the new private file of
-//! `--token-file`, never to stdout or a terminal. The token ends after
-//! `--ttl`; the device's `podssh net join --token-file` takes it once.
+//! `--token-file`, never to stdout or a terminal. The device's `podssh net
+//! join --token-file` takes it once, until `--ttl` passes.
+//!
+//! The token holds the member's key, which the net lets in from the mint on,
+//! whether a device joins or not: `--ttl` and the use once bound podssh's
+//! join alone, never the key. A token that leaked, or that no device used,
+//! is a member's key until `podssh net rm NAME`; each mint says so, and
+//! names that command.
 //!
 //! The file is made first, new and private, so that a path that is taken
 //! fails before anything is signed; a run that fails after it removes it.
@@ -97,6 +103,12 @@ pub(super) fn run(args: &NetArgs, out: &mut dyn Write, err: &mut dyn Write) -> R
          FILE --owner {}",
         sign::owner_fingerprint(&signed.doc.owner)
     );
+    let _ = writeln!(
+        err,
+        "podssh net: warning: {file} holds {name}'s key, which the net lets in from now until podssh net rm {name} \
+         or the document's end, whether a device joins or not; --ttl bounds the join alone. Keep it as a key, and \
+         remove the member with podssh net rm {name} if the token leaks or is not used"
+    );
     edit::warn(note, err);
     let _ = writeln!(out, "{name}: a token for the net {net} in {file}, until {until}");
     Ok(0)
@@ -172,9 +184,8 @@ fn role(text: Option<&str>) -> Result<String, Refusal> {
 /// (30s, 15m, 2h, 720h), an hour by default; whole seconds.
 pub(super) fn ttl(text: Option<&str>) -> Result<i64, Refusal> {
     let Some(text) = text else { return Ok(token::TTL) };
-    let range = || {
-        format!("--ttl {text}: from 1m to 720h (30 days), as 30s, 15m or 2h; a token ends, and a long one is a key")
-    };
+    let range =
+        || format!("--ttl {text}: from 1m to 720h (30 days), as 30s, 15m or 2h; a token ends, and a long one is a key");
     let parsed = crate::non_interactive::parse_duration("--ttl", text).map_err(|_| Refusal::usage(range()))?;
     if parsed.subsec_nanos() != 0 {
         return Err(Refusal::usage(range()));

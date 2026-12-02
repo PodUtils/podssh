@@ -12,16 +12,22 @@
 //! one net, one owner and one member with that key and role; only then is a
 //! field of the token used.
 //!
-//! A token joins once on a host: the device records its id beside the
-//! net's document ([`spend`]) and refuses an id recorded ([`spent`]). The
-//! file is a secret file, as it holds the member's key; the device removes
-//! it once the key is in the key file.
+//! A token joins once on a host: the device claims its id by a marker file
+//! made new, never over one that is there ([`claim`]), before it keeps
+//! anything, and keeps the marker once it joined; a marker that is there,
+//! whatever it holds, refuses the id ([`spent`]). Of two joins at once, one
+//! makes the marker. The token's file is a secret file, as it holds the
+//! member's key; the device removes it once the key is in the key file.
+//!
+//! The key in a token is a member's key from the mint on, used or not: the
+//! net lets it in until the owner removes the member (`podssh net rm`) or
+//! the document ends. `--ttl` and the marker bound podssh's join alone.
 
 use std::fmt;
 use std::path::PathBuf;
 
 use base64::Engine;
-use podssh_relay::cache::{self, Others};
+use podssh_relay::cache;
 use podssh_relay::identity::Identity;
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
@@ -42,18 +48,15 @@ pub const TTL: i64 = 3600;
 /// The most bytes of a token's file: a document of 60 KiB in base64, and
 /// the rest.
 pub const MOST_FILE: u64 = 128 * 1024;
-/// The record of the tokens used on this host, in the cache, beside
-/// `net.doc`; beside the file of `PODSSH_NET`, that file's name and
-/// [`SPENT_SUFFIX`].
-pub const SPENT_FILE: &str = "net-tokens.spent";
-pub const SPENT_SUFFIX: &str = ".tokens";
-/// How long past its end an id stays in the record: a token past its end
-/// is refused by its end, and a day covers a clock that is wrong by hours.
-const KEPT_PAST_END: i64 = 86_400;
+/// The marker of a token used on this host: `USED_PREFIX`, the id and
+/// [`USED_SUFFIX`], in the cache's directories beside `net.doc`; beside the
+/// file of `PODSSH_NET`, that file's name, `.token-`, the id and the suffix.
+pub const USED_PREFIX: &str = "net-token-";
+pub const USED_SUFFIX: &str = ".used";
 
 /// A token, read and checked.
 pub struct Token {
-    /// 32 hex digits, random: the token's name in the record of this host.
+    /// 32 hex digits, random: the token's name in its marker on a host.
     pub id: String,
     pub net: String,
     /// The owner's public key, an OpenSSH line.
@@ -191,69 +194,79 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Where the record of the tokens used on this host is, for the net's
-/// `place`: beside its named file, else in the cache.
-fn spent_path(place: &Place) -> Option<PathBuf> {
+/// Each place of the marker of the token `id`, for the net's `place`: the
+/// first is where a claim makes it; each is read.
+fn markers(place: &Place, id: &str) -> Vec<PathBuf> {
+    let id = id.to_ascii_lowercase();
     match place {
         Place::File(path) => {
             let mut name = path.as_os_str().to_owned();
-            name.push(SPENT_SUFFIX);
-            Some(PathBuf::from(name))
+            name.push(format!(".token-{id}{USED_SUFFIX}"));
+            vec![PathBuf::from(name)]
         }
-        Place::Cache | Place::Off => None,
+        Place::Cache => {
+            let name = format!("{USED_PREFIX}{id}{USED_SUFFIX}");
+            cache::candidate_dirs().into_iter().map(|dir| dir.join(&name)).collect()
+        }
+        Place::Off => Vec::new(),
     }
 }
 
-/// The record's text, or none when there is none yet.
-fn record(place: &Place) -> Result<Option<String>, String> {
-    match (place, spent_path(place)) {
-        (Place::Off, _) => Ok(None),
-        (_, Some(path)) => cache::read_own(&path, Others::NoAccess),
-        (_, None) => Ok(cache::load_file(SPENT_FILE)),
+/// Whether a marker of the token `id` is there, in any place: a file, a
+/// link, or anything else of the name, readable or not, as a host that
+/// could not tell would take the token twice.
+pub fn spent(place: &Place, id: &str) -> bool {
+    markers(place, id).iter().any(|path| std::fs::symlink_metadata(path).is_ok())
+}
+
+/// Why a claim was not made.
+#[derive(Debug)]
+pub enum NotClaimed {
+    /// A marker is there: the token was used here, or a join of it runs.
+    Used,
+    /// No place takes the marker: why.
+    Fault(String),
+}
+
+/// The claim of a token on this host: its marker, made by this run.
+#[derive(Debug)]
+pub struct Claim {
+    pub path: PathBuf,
+}
+
+impl Claim {
+    /// Give the claim up, as the join failed after it: the token can join
+    /// again.
+    pub fn release(self) {
+        let _ = std::fs::remove_file(&self.path);
     }
 }
 
-/// The ids of the record, with their ends: `ID END` on each line; a line
-/// that does not read is passed over.
-fn entries(text: &str) -> Vec<(String, i64)> {
-    text.lines()
-        .filter_map(|line| {
-            let mut words = line.split_whitespace();
-            let id = words.next()?;
-            let end = words.next()?.parse::<i64>().ok()?;
-            (id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())).then(|| (id.to_ascii_lowercase(), end))
-        })
-        .collect()
-}
-
-/// Whether the token `id` was used on this host. A record that is there and
-/// cannot be read refuses each token, as a host that could not tell would
-/// take one twice.
-pub fn spent(place: &Place, id: &str) -> Result<bool, String> {
-    let text = record(place).map_err(|why| format!("the record of the tokens used here: {why}"))?;
-    Ok(text.is_some_and(|text| entries(&text).iter().any(|(seen, _)| seen.eq_ignore_ascii_case(id))))
-}
-
-/// Record the token `id`, which ends at `expires`, as used on this host;
-/// the ids past their end by a day go. The file, and the warning of a
-/// replace that is not proved on disk.
-pub fn spend(place: &Place, id: &str, expires: i64, now: i64) -> Result<(PathBuf, Option<String>), String> {
-    let mut kept: Vec<(String, i64)> = match record(place) {
-        Ok(Some(text)) => entries(&text),
-        Ok(None) => Vec::new(),
-        Err(why) => return Err(format!("the record of the tokens used here: {why}")),
+/// Claim the token `id`, which ends at `expires`, on this host: its marker
+/// made new, never over a file that is there, so that of two joins at once
+/// one claims it. The marker holds the id and the end, no secret.
+pub fn claim(place: &Place, id: &str, expires: i64) -> Result<Claim, NotClaimed> {
+    if spent(place, id) {
+        return Err(NotClaimed::Used);
+    }
+    let body = format!("{} {expires}\n", id.to_ascii_lowercase());
+    let made = match place {
+        Place::File(_) => {
+            let path = markers(place, id).remove(0);
+            cache::create_private(&path, body.as_bytes())
+                .map(|made| (path.clone(), made))
+                .map_err(|e| format!("{}: {}", path.display(), podssh_ws::text::said(&e)))
+        }
+        Place::Cache => {
+            let name = format!("{USED_PREFIX}{}{USED_SUFFIX}", id.to_ascii_lowercase());
+            cache::create_file_in_first(&cache::candidate_dirs(), &name, body.as_bytes())
+        }
+        Place::Off => Err(format!("{}=no: the net is off", super::store::ENV)),
     };
-    kept.retain(|(seen, end)| end.saturating_add(KEPT_PAST_END) > now && !seen.eq_ignore_ascii_case(id));
-    kept.push((id.to_ascii_lowercase(), expires));
-    let body: String = kept.iter().map(|(seen, end)| format!("{seen} {end}\n")).collect();
-    match spent_path(place) {
-        Some(path) => {
-            let commit = cache::replace_private(&path, body.as_bytes(), 0o600, false)
-                .map_err(|e| format!("{}: {}", path.display(), podssh_ws::text::said(&e)))?;
-            let note = cache::commit_note(&path, &commit);
-            Ok((path, note))
-        }
-        None => cache::store_file(SPENT_FILE, body.as_bytes()).map(|path| (path, None)),
+    match made {
+        Ok((path, true)) => Ok(Claim { path }),
+        Ok((_, false)) => Err(NotClaimed::Used),
+        Err(why) => Err(NotClaimed::Fault(format!("the marker of the token used here: {why}"))),
     }
 }
 

@@ -259,7 +259,7 @@ pub const NET_FLAGS: &[FlagRow] = &[
     row(None, "days", Some("N"), FlagKind::Supported,
         "init, add, rm, renew, invite, mint-token, policy set, policy clear, gateway set and gateway rm: the days that the signed document lasts, 1 to 3650 (default 365); no end takes it after", None),
     row(None, "owner", Some("KEY"), FlagKind::Supported,
-        "take and join: the owner that a first document must have, its fingerprint SHA256:... or its public key; later ones must have the owner held; join with its code on a pipe needs it, as no question can show the owner", None),
+        "take and join: the owner that a first document must have, its fingerprint SHA256:... or its public key; later ones must have the owner held; join with its code on a pipe needs it, as no question can show the owner; so does join --token-file on a host that holds no net, as a token names its own owner", None),
     row(None, "signature", None, FlagKind::Supported,
         "show: the owner's signature, as ssh-keygen -Y sign writes it, in place of the document", None),
     // The join by a short code (T-616), over the mailboxes of T-086.
@@ -278,7 +278,7 @@ pub const NET_FLAGS: &[FlagRow] = &[
     row(None, "token-file", Some("FILE"), FlagKind::Supported,
         "mint-token: the new file of mode 0600 that the token goes to, never one that is there; join: the token to take, a file of yours that others cannot read and no link, removed once it is taken", None),
     row(None, "ttl", Some("DURATION"), FlagKind::Supported,
-        "mint-token: how long the token can join, 1m to 720h, as 30s, 15m or 2h (default 1h)", None),
+        "mint-token: how long podssh net join takes the token, 1m to 720h, as 30s, 15m or 2h (default 1h); the member's key in it is let in until podssh net rm NAME, used or not", None),
     row(None, "role", Some("ROLE"), FlagKind::Supported,
         "mint-token: the one role of the member that the token enrols, of node, exit, relay and share (default node)", None),
 ];
