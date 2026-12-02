@@ -340,6 +340,19 @@ fn a_pending_session_says_where_to_approve_and_runs_once_granted_or_ends_with_it
     assert!(waits[0].path.starts_with("/api/gw/wait/r_1?timeout="), "{waits:?}");
     bearer_only(&service);
 
+    // With a pty: the held pty request is replayed upstream before the start.
+    let grant = lab.grant();
+    let service = Service::start(Box::new(move |call, before| match (call.method.as_str(), before) {
+        ("GET", n) if n >= 1 => (200, grant.clone()),
+        _ => (200, pending()),
+    }));
+    let proxy = lab.serve(&service, " --gateway-upstream-net 127.0.0.0/8 --gateway-hold-pty 20");
+    let (code, out, err) = run(lab.ssh(&proxy, MACHINE, true, &["-tt", "tty; echo on-a-pty"]), None);
+    assert_eq!(code, Some(0), "{err}");
+    let out = String::from_utf8_lossy(&out);
+    assert!(out.contains("/dev/pts/") && out.contains("on-a-pty"), "{out}");
+    assert!(err.contains("eph-ssh: waiting up to 20 s;"), "{err}");
+
     // Pending each time: the hold runs out, and the session ends with 255.
     let never = Service::start(Box::new(|_, _| (200, pending())));
     let proxy = lab.serve(&never, " --gateway-upstream-net 127.0.0.0/8 --gateway-hold 3");
