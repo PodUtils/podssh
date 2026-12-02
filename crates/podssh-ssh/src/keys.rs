@@ -4,11 +4,12 @@
 //! match a configured key file. A key file of a security key signs in its
 //! device, after a probe of the way to it (T-229); a key file of a TPM
 //! signs in the TPM, after a probe of it (T-839). A user certificate of a
-//! key goes just before that key (T-1100).
+//! key goes just before that key (T-1100), a security key's and a TPM's
+//! too, signed in the device (T-1105).
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use russh::client::Handle;
@@ -16,7 +17,7 @@ use russh::keys::agent::client::{AgentClient, AgentStream};
 use russh::keys::agent::AgentIdentity;
 use russh::keys::{HashAlg, PrivateKey, PublicKey};
 
-use crate::answer::{within, within_signing, AgentTime, Timed};
+use crate::answer::within;
 use crate::auth::Step;
 use crate::credential_store::{self, Target};
 use crate::handler::Client;
@@ -25,7 +26,6 @@ use crate::options::{Agent, Options};
 use crate::prompt::{self, PromptError};
 use crate::remember::Remembered;
 use crate::rsa_key::{self, RsaSigner, SignError};
-use crate::sk::signer::SkSigner;
 use crate::sk::SkKey;
 
 type DynAgent = AgentClient<Box<dyn AgentStream + Send + Unpin + 'static>>;
@@ -36,6 +36,9 @@ mod at_once;
 // A key file sealed to a TPM (T-839).
 #[path = "keys_tpm.rs"]
 mod tpm_key;
+// A key file of a security key (T-229).
+#[path = "keys_sk.rs"]
+mod sk_key;
 // What the key files say of themselves (T-958, T-959).
 #[path = "keys_words.rs"]
 mod words;
@@ -147,7 +150,7 @@ impl PublicKeys {
                 continue;
             }
             if let Some(security) = SkKey::of(key.key_data()) {
-                match self.try_security_key(handle, user, &path, security, public).await? {
+                match self.try_security_key(handle, user, &path, &key, security).await? {
                     Some(step) => return Ok(step),
                     None => continue,
                 }
@@ -231,45 +234,6 @@ impl PublicKeys {
             notes.push(format!("skipped the key(s) sealed to a TPM: {}", self.skipped_tpm.join("; ")));
         }
         notes
-    }
-
-    /// A key file of a security key: the probe first, and with no device the
-    /// key is skipped, with the reason, before the server sees it. Else the
-    /// device signs once the server took the key; its time, the touch
-    /// included, does not count against the server's limit, and a failure
-    /// lets the next key go on.
-    async fn try_security_key(
-        &mut self,
-        handle: &mut Handle<Client>,
-        user: &str,
-        path: &Path,
-        key: SkKey,
-        public: PublicKey,
-    ) -> Result<Option<Step>, String> {
-        if let Some(why) = self.accepted.refuses(&public) {
-            self.log.verbose(&format!("skipped the key file {}: {why}", path.display()));
-            return Ok(None);
-        }
-        if let Err(why) = crate::sk::probe(None) {
-            self.log.verbose(&format!("skipped the key file {}: {why}", path.display()));
-            self.skipped_sk.push(format!("{}: {why}", path.display()));
-            return Ok(None);
-        }
-        let shown = format!("{} {}", crate::known_hosts::key_type(&public), crate::known_hosts::fingerprint(&public));
-        self.log.debug(&format!("offering {shown} of the security key {}", path.display()));
-        let mut signer = SkSigner { key, log: self.log.clone(), shown, may_ask: self.can_prompt };
-        let time = Arc::new(Mutex::new(AgentTime::default()));
-        let mut timed = Timed { inner: &mut signer, time: time.clone(), failed: None };
-        let call = handle.authenticate_publickey_with(user, public.clone(), None, &mut timed);
-        let answer = within_signing(self.limit, &self.host, "the publickey request", &time, call).await?;
-        if let Some(why) = timed.failed.take() {
-            self.log.info(&format!("the security key of {} did not sign: {why}", path.display()));
-        }
-        self.offered.push(public);
-        match answer {
-            Ok(result) => Ok(Some(Step::from(result))),
-            Err(e) => Err(format!("public key authentication failed: {}", podssh_ws::text::said(&e))),
-        }
     }
 
     /// The hash for an RSA signature: the best the server lists, else

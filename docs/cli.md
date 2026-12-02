@@ -1142,7 +1142,9 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   `key_type_allowed_by_config` does: a list that names `ssh-ed25519` alone
   keeps its certificate back. podssh's own list names the certificates of
   the keys that it signs first, as OpenSSH's does. A certificate of a key
-  file of a security key or of a TPM is not offered yet (T-1105). A login by a certificate is not kept for the
+  file of a security key (`id_ed25519_sk-cert.pub`) or of a TPM goes the
+  same way, signed in the device or the TPM once the server took it, after
+  the probe of the device (T-1105). A login by a certificate is not kept for the
   signature at once of T-664, whose key is the plain one. `-G` prints each
   `certificatefile` after the `identityfile` lines.
 - **A key's echo while a download runs** (T-661, `crates/podssh-ssh/src/pace/`).

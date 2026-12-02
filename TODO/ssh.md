@@ -30,7 +30,7 @@ Read:
   never offers a key (`crates/podssh-ssh/src/auth.rs:129-131`).
 - The denial adds the notes of the keys with no condition
   (`crates/podssh-ssh/src/auth.rs` line 115 at `475aea9`). `PublicKeys::notes` writes "no key
-  was offered" when nothing was offered (`crates/podssh-ssh/src/keys.rs:206-225`).
+  was offered" when nothing was offered (`crates/podssh-ssh/src/keys.rs:209-228`).
 - The reporter's output (GitHub #7): the line
   `Permission denied (publickey,keyboard-interactive).`, the note about
   keyboard-interactive, then the wrong note.
@@ -52,9 +52,9 @@ Read:
 3. When the server does not accept `publickey`, say nothing about keys:
    `-i FILE` cannot help.
 4. Give the note about skipped encrypted keys
-   (`crates/podssh-ssh/src/keys.rs:220-226`) the same condition as step 1.
+   (`crates/podssh-ssh/src/keys.rs:223-229`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:107`),
-   so that only the notes change. No document changes: `docs/cli.md:7892-7952`
+   so that only the notes change. No document changes: `docs/cli.md:7894-7954`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -295,13 +295,13 @@ Read:
    terminal and no `SSH_ASKPASS`, a retry that needs a prompt stops. Keep a
    typed password in memory (zeroized) for the retry; do not ask twice.
 6. Say each retry on stderr, with the hop and the reason. Document the rule
-   in `docs/cli.md:7726-7866`, and add a row to `docs/STATUS.md`.
+   in `docs/cli.md:7728-7868`, and add a row to `docs/STATUS.md`.
 
 ## Decision
 
 Recommendation: retry inside podssh, and only before the session request.
 Only podssh knows whether the request was sent, and `podssh ssh` keeps the
-exit code 255 of OpenSSH (`docs/cli.md:7736-7739`). The alternative, a distinct
+exit code 255 of OpenSSH (`docs/cli.md:7738-7741`). The alternative, a distinct
 exit code for the caller to retry on, lost: it breaks scripts that expect
 OpenSSH's codes, and a caller that retries each 255 runs a command twice.
 
@@ -420,7 +420,7 @@ Read:
    measured code.
 4. Make the mapping from `io::End` to an exit code a pure function in
    `crates/podssh-ssh/src/session.rs`, with a test for each variant.
-5. Write the measured rule in `docs/cli.md:7726-7866`, and the measurement in
+5. Write the measured rule in `docs/cli.md:7728-7868`, and the measurement in
    `docs/STATUS.md`.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:7892-7952` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:7894-7954` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -1240,7 +1240,7 @@ and no player.
    hold a secret.
 4. Playback: a new verb `podssh play FILE`, with `--speed` and
    `--idle-limit`. Not `replay`: it is one edit from `relay`, and the
-   suggestion step would mix them (`docs/cli.md:2412-2421`). Add it to `VERBS`
+   suggestion step would mix them (`docs/cli.md:2414-2423`). Add it to `VERBS`
    (`crates/podssh-cli/src/flags.rs:401-475`), to
    `crates/podssh-cli/src/positionals.rs`, to dispatch, and to `DISPATCHED`
    (`crates/podssh-cli/tests/flag_table.rs:110-148`).
@@ -1308,7 +1308,7 @@ session starts with the size of its start
   place of the one of `scripts/interop.sh`. The next commit names that helper
   `ping_via` (`scripts/interop-ping.sh:10-16`), so that each later harness
   gets `podssh ssh`.
-- `docs/cli.md:929-940` and `docs/cli.md:6265-6277`, the manual's notes and an
+- `docs/cli.md:929-940` and `docs/cli.md:6267-6279`, the manual's notes and an
   example, say what the flag and the verb do, and their risks.
 - `cargo test -p podssh-ssh`: 151 passed; `cargo test -p podssh-cli`:
   574 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -1338,7 +1338,7 @@ runs: with no user database entry, OpenSSH's programs stop at once
 - Read: podssh uses an agent that `SSH_AUTH_SOCK` names, today. On Unix it
   connects to that socket, or to `IdentityAgent PATH`; on Windows it tries
   the named pipe of `SSH_AUTH_SOCK`, then the pipe of the OpenSSH agent, then
-  Pageant (`crates/podssh-ssh/src/keys.rs:389-429`, `connect_agent`). It offers the agent's
+  Pageant (`crates/podssh-ssh/src/keys.rs:353-393`, `connect_agent`). It offers the agent's
   keys first (`crates/podssh-ssh/src/keys.rs:236-310`), and skips the agent's
   certificates (`crates/podssh-ssh/src/keys.rs:244-247`).
 - Read: russh 0.64.1, which the binary links, has an agent server
@@ -1733,7 +1733,7 @@ gives the extension messages and the exit codes; the manual's EXIT STATUS has 65
   source; the tests of the password and of keyboard-interactive failed.
 - The doctor's tests failed in their first run on this host, where no agent runs: russh's stream
   to Pageant opens when no Pageant runs, and closes at the first request, so the line said FAIL.
-  podssh now asks for Pageant's window first (`crates/podssh-ssh/src/keys.rs:413-417`), which also
+  podssh now asks for Pageant's window first (`crates/podssh-ssh/src/keys.rs:377-381`), which also
   spares `podssh ssh` that stream, and reads an agent that closes the connection at the store's
   question as one with no store (`crates/podssh-ssh/src/credential_store.rs:366-373`). The
   doctor's tests: 10 passed, on Windows and in the build image.
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:674`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:7944-7949`). A person who types slowly must not meet a limit
+  `docs/cli.md:7946-7951`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
    `crates/podssh-cli/src/flags.rs:174-175`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:7979-7981` asks for a limit on the whole operation.
+   `docs/cli.md:7981-7983` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -2514,7 +2514,7 @@ constraint of a key (lines 296-297), and when a request to sign names such a key
 that is always ready with `true`; it never calls the agent's `confirm` (lines 348-356).
 
 Read: podssh's `confirm` refuses (`crates/podssh-cli/src/agent/serve.rs:187-190`), and is never
-called. `docs/cli.md:6159-6160` says that the key "is never used".
+called. `docs/cli.md:6161-6162` says that the key "is never used".
 
 ## Approach
 
@@ -2573,7 +2573,7 @@ its caller for a signature, it takes the caller's messages until one is a signat
 other (lines 287-299).
 
 Read: podssh offers the next key after a signature that failed
-(`crates/podssh-ssh/src/keys.rs:307`).
+(`crates/podssh-ssh/src/keys.rs:271`).
 
 ## Approach
 
@@ -2598,7 +2598,7 @@ the agent's error, as now; the test fails.
 that each server decodes and none verifies, of the key's own kind: Ed25519 64 bytes of zero, RSA
 zeros of the modulus's length, ECDSA r and s of 1 (`crates/podssh-ssh/src/answer.rs:48-106`); an
 empty one, the first try, made russh's server close the session, as it cannot decode it. The login
-says why at `-v` and goes on with the next key (`crates/podssh-ssh/src/keys.rs:299`).
+says why at `-v` and goes on with the next key (`crates/podssh-ssh/src/keys.rs:263`).
 - `cargo test -p podssh-ssh --lib -- agent_sign`: 1 passed, on Windows: for an Ed25519, an ECDSA
   and an RSA key whose agent refuses to sign, russh's server in the process refused the signature
   that stood in, and a key file logged in at once on the same connection. Planted: the agent's
@@ -2619,7 +2619,7 @@ says why at `-v` and goes on with the next key (`crates/podssh-ssh/src/keys.rs:2
 ## Problem
 
 `podssh ssh -i FILE` asks for the passphrase of a key only when russh says that it is encrypted
-(`crates/podssh-ssh/src/keys.rs:314-315`). russh says so for a key of OpenSSH and for an RSA key
+(`crates/podssh-ssh/src/keys.rs:278-279`). russh says so for a key of OpenSSH and for an RSA key
 in PEM, but not for three others. An encrypted key of PKCS#8 (`BEGIN ENCRYPTED PRIVATE KEY`) is
 read as a plain one, and fails on its DER. An encrypted key of PuTTY fails with ssh-key's "private
 key is encrypted". A key in PEM encrypted with another cipher than AES-128-CBC is read as a plain
@@ -2669,7 +2669,7 @@ Plant: answer as russh does, with no look at the text; the tests of the question
 ## Done
 
 2026-10-11. `podssh_ssh::key_file` (`crates/podssh-ssh/src/key_file.rs:25-43`) reads each key
-file: `podssh ssh -i` (`crates/podssh-ssh/src/keys.rs:306-351`), `podssh agent add` and
+file: `podssh ssh -i` (`crates/podssh-ssh/src/keys.rs:270-315`), `podssh agent add` and
 `add-passphrase`, and `podssh keygen -p` and `-c`. It finds an encrypted key by its text (a PEM key
 with `Proc-Type: 4,ENCRYPTED`, `BEGIN ENCRYPTED PRIVATE KEY`, a PuTTY key whose `Encryption` is
 not `none`) and answers "encrypted" with no passphrase. It decrypts a PEM key of AES-128-CBC,
@@ -6588,8 +6588,8 @@ KEY". The `--sudo` path names it.
 
 ## Premise
 
-- Read: `decrypt` (`crates/podssh-ssh/src/keys.rs:344`) kept the path alone for both causes, and dropped the error of
-  the question (now `crates/podssh-ssh/src/keys.rs:366`); the note had one fixed reason. The same fixed
+- Read: `decrypt` (`crates/podssh-ssh/src/keys.rs:308`) kept the path alone for both causes, and dropped the error of
+  the question (now `crates/podssh-ssh/src/keys.rs:330`); the note had one fixed reason. The same fixed
   words were in the notes of keyboard-interactive and password (`crates/podssh-ssh/src/auth.rs:261`) and of a
   security key's PIN.
 
@@ -7505,3 +7505,40 @@ with the security key's or the TPM's signer, as the key file's certificate is si
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-ssh --lib keys
 ```
+
+## Decision
+
+- **The signers stay as they are.** `SkSigner` and `TpmSigner` sign the bytes that russh gives them and ignore the
+  identity, so russh's `authenticate_certificate_with` takes them as they are, behind `Timed`: the signature of a
+  certificate's request is the key's own (`sk-ssh-ed25519@openssh.com`, `ecdsa-sha2-nistp256`), as OpenSSH sends it.
+  Lost: a signer of its own for certificates, which would repeat each.
+- **The certificate goes after the probe of the device.** With no device or no TPM, neither the certificate nor the
+  key can sign, and the key file is skipped once with the reason, as before. The certificate is asked for before
+  the probe, so that the plain key's refusal by `PubkeyAcceptedAlgorithms` does not keep back a certificate that the
+  list names (T-1104).
+- **The next turn comes back to the key**: a security key's file is held as a key file's is (`held`); a TPM's file,
+  which is no `PrivateKey`, goes back to the front of the files and is read again. Lost: a second field for a TPM's
+  file, for one read of a small file.
+- **The touch's line names the plain key** (its type and fingerprint), as the device holds it. Lost: OpenSSH's
+  name of the certificate's type in that line, which changes nothing that the person does.
+- **No test of a login here**: no test reaches a device. The software key of `crates/podssh-ssh/src/sk/soft.rs` is
+  for the units of the protocol, not a device that the login's probe finds; swtpm's harness
+  (`crates/podssh-ssh/tests/tpm_key.rs`) signs blobs and the key exchange, and has no server that trusts a CA.
+  The units pin the pairing of a security key's and a TPM's certificate; the signature is the one each signer
+  already makes for the key.
+
+## Done
+
+Drafted 2026-12-02 by a drafting agent; not built or run in the draft. Files: `crates/podssh-ssh/src/keys_sk.rs`
+(new: `try_security_key`, moved from `keys.rs` for its length, with its certificates first, signed in the device
+through `authenticate_certificate_with`), `crates/podssh-ssh/src/keys_tpm.rs` (`try_tpm_key` with its certificates
+first, signed in the TPM; the file back to the front of the files after one), `crates/podssh-ssh/src/keys.rs` (the
+module and the call), `crates/podssh-ssh/src/keys_cert_tests.rs`
+(`a_certificate_of_a_security_key_or_a_tpm_key_pairs_as_a_key_file_s`: a certificate of an `sk-ssh-ed25519` key
+beside `id_ed25519_sk`, of an `sk-ecdsa-sha2-nistp256` key beside `id_ecdsa_sk` and of a TPM's ECDSA key, each of its
+own certificate name, beside the key file and of `CertificateFile`, once each, and kept back by a list of the plain
+key's name alone), the manual (`notes_ssh_more.rs`) and `docs/cli.md`.
+
+not run in the draft, for the main session to run: `cargo test -p podssh-ssh --lib keys`; the manual's tests and
+`llms-full.txt` written again; `cargo todo remap` of the files cited; clippy. UNVERIFIED. A login with a certificate of
+a real security key or TPM against a server of the CA: not run, as no test here reaches a device.

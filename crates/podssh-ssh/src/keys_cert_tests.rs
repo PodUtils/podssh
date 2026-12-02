@@ -8,6 +8,8 @@ use crate::algorithms::{Algorithms, Kind};
 use crate::options::LogLevel;
 use russh::keys::ssh_key::certificate::Builder;
 use russh::keys::ssh_key::private::Ed25519Keypair;
+use russh::keys::ssh_key::public::{EcdsaPublicKey, Ed25519PublicKey, SkEcdsaSha2NistP256, SkEd25519};
+use russh::keys::{Algorithm, EcdsaCurve};
 
 /// A fixed time of the tests, in seconds since 1970.
 const NOW: u64 = 1_800_000_000;
@@ -21,9 +23,15 @@ fn key(seed: u8) -> PrivateKey {
 /// from [`NOW`]; `None` for its end: forever), with the ID `id`, signed by
 /// the test's CA.
 fn cert(of: &PrivateKey, kind: CertType, window: (i64, Option<i64>), id: &str) -> Certificate {
+    cert_of_data(of.public_key().key_data(), kind, window, id)
+}
+
+/// [`cert`] of the public key `data`: of a security key's, which no
+/// private key here holds.
+fn cert_of_data(data: &KeyData, kind: CertType, window: (i64, Option<i64>), id: &str) -> Certificate {
     let after = NOW.saturating_add_signed(window.0);
     let before = window.1.map_or(u64::MAX, |end| NOW.saturating_add_signed(end));
-    let mut b = Builder::new([7u8; 16], of.public_key().key_data().clone(), after, before).unwrap();
+    let mut b = Builder::new([7u8; 16], data.clone(), after, before).unwrap();
     b.serial(9).unwrap();
     b.key_id(id).unwrap();
     b.cert_type(kind).unwrap();
@@ -267,10 +275,51 @@ fn the_list_judges_a_certificate_by_its_own_name_where_it_is_taken() {
         let cert = valid(&alice, "c");
         assert_eq!(certs.take("in the agent", &cert, NOW, &log), *goes, "{list}");
         let text = said(&log_path);
-        let words = "(certificate ID \"c\", serial 9): ssh-ed25519-cert-v01@openssh.com is not in PubkeyAcceptedAlgorithms";
+        let words =
+            "(certificate ID \"c\", serial 9): ssh-ed25519-cert-v01@openssh.com is not in PubkeyAcceptedAlgorithms";
         assert_eq!(text.contains(words), !goes, "{list}: {text}");
         assert!(!certs.take("in the agent", &cert, NOW, &log), "{list}: taken or said once");
         assert_eq!(said(&log_path), text, "{list}: said twice");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// A certificate of a security key's key (`id_ed25519_sk`, `id_ecdsa_sk`),
+/// or of a TPM's ECDSA key, pairs as a key file's does: beside its key file
+/// and of `CertificateFile`, once; the list judges it by its own name, so
+/// that a list of the plain key's name alone keeps it back.
+#[test]
+fn a_certificate_of_a_security_key_or_a_tpm_key_pairs_as_a_key_file_s() {
+    let ecdsa = PrivateKey::random(&mut rand::rng(), Algorithm::Ecdsa { curve: EcdsaCurve::NistP256 }).unwrap();
+    let Some(EcdsaPublicKey::NistP256(point)) = ecdsa.public_key().key_data().ecdsa() else { panic!("a P-256 key") };
+    // The key, the name of its key file, and the name of its certificate.
+    let cases = [
+        (KeyData::from(SkEd25519::new(Ed25519PublicKey([5; 32]), "ssh:")), "id_ed25519_sk", "sk-ssh-ed25519"),
+        (KeyData::from(SkEcdsaSha2NistP256::new(*point, "ssh:")), "id_ecdsa_sk", "sk-ecdsa-sha2-nistp256"),
+        (ecdsa.public_key().key_data().clone(), "id_ecdsa_tpm", "ecdsa-sha2-nistp256"),
+    ];
+    for (data, file, kind) in cases {
+        let cert = cert_of_data(&data, CertType::User, (-600, Some(3600)), file);
+        let name = cert.algorithm().to_certificate_type();
+        assert_eq!(name, format!("{kind}-cert-v01@openssh.com"), "{file}");
+        let dir = scratch("device");
+        let (log, _) = log_in(&dir);
+        let id = dir.join(file);
+        std::fs::write(dir.join(format!("{file}-cert.pub")), cert.to_openssh().unwrap()).unwrap();
+        let listed = dir.join("listed-cert.pub");
+        std::fs::write(&listed, cert.to_openssh().unwrap()).unwrap();
+        // Beside the key file, then of CertificateFile: each once.
+        for files in [vec![], vec![listed.clone()]] {
+            let mut certs = Certs::read(&files, own_list(), &log);
+            let got = certs.next_for(Some(id.as_path()), &data, NOW, &log).map(|(_, c)| c);
+            assert_eq!(got.as_ref(), Some(&cert), "{file}: {files:?}");
+            assert!(certs.next_for(Some(id.as_path()), &data, NOW, &log).is_none(), "{file}: once");
+        }
+        // A list of the plain key's name alone keeps the certificate back.
+        let mut chosen = Algorithms::default();
+        chosen.set(Kind::Pubkey, vec![data.algorithm().as_str().to_string()]);
+        let mut certs = Certs::read(&[], UserKeys::of(&chosen), &log);
+        assert!(certs.next_for(Some(id.as_path()), &data, NOW, &log).is_none(), "{file}: {kind} alone");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
