@@ -363,6 +363,11 @@ fn the_service_of_a_node_keeps_its_hosts_of_access() {
     let access_spec = spec(&["node", "lab", "127.0.0.1:22", "--access-host", "edge.example"]);
     let user_unit = unit(&access_spec).expect("a user unit");
     assert!(user_unit.contains("RestartPreventExitStatus=64 77 78\n"), "{user_unit}");
+    // A system unit is of Linux: on Windows a `PathBuf` joins the home's
+    // directories with `\`, which a unit's list refuses.
+    if cfg!(windows) {
+        return;
+    }
     let account = super::system::Account {
         user: "alice".into(),
         uid: 1000,

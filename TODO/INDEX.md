@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1020 entries: 16 open, 31 partial, 15 blocked, 958 done.**
+**1021 entries: 16 open, 31 partial, 15 blocked, 959 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 6 | 4 | 108 | 118 |
+| P1 | 0 | 6 | 4 | 109 | 119 |
 | P2 | 11 | 20 | 4 | 352 | 387 |
 | P3 | 5 | 5 | 7 | 497 | 514 |
-| **All** | 16 | 31 | 15 | 958 | 1020 |
+| **All** | 16 | 31 | 15 | 959 | 1021 |
 
 ## Entries
 
@@ -1096,3 +1096,4 @@ repository and CI).
 | [T-1087](serve.md) | P2 | M | backlog | feature | done | `podssh serve --gateway approve:URL`: logins that an approval service decides |
 | [T-1088](robustness.md) | P1 | S | none | defect | done | `deny` is red on two advisories: curve25519-dalek's AVX-512 backend and snow's handshake rollback |
 | [T-1089](robustness.md) | P1 | S | M10 | defect | blocked | The magic-wormhole relays of Least Authority take secp384r1 alone, which pod-tls does not offer |
+| [T-1090](robustness.md) | P1 | S | none | defect | done | The gate's `macos` and `windows` read Linux into three tests: a pty's name, a system unit's paths, a way to run at login |

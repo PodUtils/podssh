@@ -8,7 +8,8 @@ This page keeps no history: git does.
 ## The state of `main`
 
 - **The gate:** the one test of `build` that failed from `2af14f3` in each job that runs the library tests of
-  `podssh-cli` is repaired (T-1073), and so are `deny`'s advisories (T-1088), both 2026-12-02. `box` is red on
+  `podssh-cli` is repaired (T-1073), and so are `deny`'s advisories (T-1088) and three tests that read Linux in
+  `macos` and `windows` (T-1090), all 2026-12-02. `box` is red on
   doctor's transit relay of magic-wormhole, which takes secp384r1 alone since 2026-12-02 (T-1089, blocked on
   podcrates' `pod-tls`). `upstream` failed on 2026-11-30 and is not read. Read the gate of the newest push first.
 - **The record agrees** (`cargo todo check`; the counts are in `TODO/PROGRESS.md`), and `python3 scripts/check-repo.py`

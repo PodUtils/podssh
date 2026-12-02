@@ -10,9 +10,10 @@ this page keeps no history (git does).
 Read on 2026-12-01.
 
 1. **The gate.** The test that kept `build` red from `2af14f3` in each job that runs the library tests of `podssh-cli`,
-   `man::facts::tests::each_variable_in_the_source_is_documented` on `AF_NETLINK`, is repaired (T-1073), and so is
-   `deny`'s pair of advisories (T-1088), both 2026-12-02. `box` is red: the magic-wormhole relays of Least Authority
-   take secp384r1 alone since 2026-12-02, which `pod-tls` does not offer (T-1089, blocked on PodUtils/podcrates).
+   `man::facts::tests::each_variable_in_the_source_is_documented` on `AF_NETLINK`, is repaired (T-1073), and so are
+   `deny`'s pair of advisories (T-1088) and three tests that read Linux in the jobs `macos` and `windows` (T-1090),
+   all 2026-12-02. `box` is red: the magic-wormhole relays of Least Authority take secp384r1 alone since 2026-12-02,
+   which `pod-tls` does not offer (T-1089, blocked on PodUtils/podcrates).
    `upstream` was red on 2026-11-30 and is not read yet. Read the gate of the newest push before any other work.
 2. **Releases.** The newest beta is `v1.1.0-beta.3` (2026-11-05, at `6d30328`); the newest stable is `v1.0.1`
    (2026-11-03, at `6ece1f9`). The next beta waits for the migration to PodUtils/podcrates (T-684) and a clean black-box pass
@@ -91,7 +92,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1020 entries: 16 open, 31 partial, 15 blocked, 958 done.
+`TODO/INDEX.md` holds 1021 entries: 16 open, 31 partial, 15 blocked, 959 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

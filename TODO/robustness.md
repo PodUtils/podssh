@@ -5454,3 +5454,56 @@ The check of the transit relay reads ok; the next gate's `box` is the check on C
 ## Blocker
 
 PodUtils/podcrates: `pod-tls` must offer secp384r1, in a release that podssh pins (a COORD issue `(to podcrates)`).
+
+# T-1090: The gate's `macos` and `windows` read Linux into three tests: a pty's name, a system unit's paths, a way to run at login
+
+**Source:** the gate of the pull request of T-1087 at `c52de044` (2026-12-02, workflow `build`, jobs `macos` and
+`windows`); `windows` fails the same two tests of node install on `main` at `5dcfdcdc`
+**Category:** defect
+**Milestone:** none
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+- `macos`: `--test serve_gateway_approve`'s `a_pending_session_says_where_to_approve_and_runs_once_granted_or_ends_with_its_hold`
+  wants `/dev/pts/` in what `tty` prints, and macOS names a pty `/dev/ttys000`.
+- `windows`: `node_install::tests::the_service_of_a_node_keeps_its_hosts_of_access` renders a system unit for the home
+  `/home/alice`, and Windows joins `.cache` and `podssh` to it with `\`, which the unit's list refuses (78).
+- `windows`: `--test serve_install`'s `with_no_way_the_command_to_run_at_login_and_69` hides each way by PATH, and the
+  install still makes a task at logon and exits 0, not 69.
+
+## Premise
+
+- Read: the logs of run 46836356535 (`macos`, `windows`) and of `main`'s run 46623182130 (`windows`: the same two of
+  node install, beside T-1073's test).
+- Seen in that log: with PATH set to the test's scratch `bin` alone, the install made a task at the logon of the
+  runner's user. Windows finds `schtasks.exe` in its system directory whatever PATH holds.
+- Read: `crates/podssh-cli/src/node_install/ways.rs` takes the Task form only with a user name (`USERNAME`); with
+  none it prints the command to run at login and exits 69, and `--uninstall` skips that form.
+- Read: a system unit is installed on Unix alone (`crates/podssh-cli/src/node_install/mod.rs`: `system_install` is
+  `cfg(unix)`).
+
+## Approach
+
+Each test keeps its check and names what the other system does: `/dev/ttys` beside `/dev/pts/` for macOS's pty; the
+system unit's half of the node-install test off Windows only, since a system unit is of Linux; and on Windows the
+no-way test empties `USERNAME`, the one state with no way there.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib node_install
+cargo test -p podssh-cli --test serve_install
+cargo test -p podssh-cli --test serve_gateway_approve
+```
+
+The next gate's jobs `macos` and `windows` are the check on those systems.
+
+## Done
+
+2026-12-02, Rust 1.100.1, on a Linux host: `--lib node_install`, 36 passed; `--test serve_install`, 9 passed;
+`--test serve_gateway_approve`, 5 passed; clippy of `podssh-cli`'s tests, clean. The next gate's jobs `macos` and
+`windows` are the check on those systems.

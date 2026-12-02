@@ -350,7 +350,8 @@ fn a_pending_session_says_where_to_approve_and_runs_once_granted_or_ends_with_it
     let (code, out, err) = run(lab.ssh(&proxy, MACHINE, true, &["-tt", "tty; echo on-a-pty"]), None);
     assert_eq!(code, Some(0), "{err}");
     let out = String::from_utf8_lossy(&out);
-    assert!(out.contains("/dev/pts/") && out.contains("on-a-pty"), "{out}");
+    // `tty` names the pty: `/dev/pts/N` on Linux, `/dev/ttysNNN` on macOS.
+    assert!((out.contains("/dev/pts/") || out.contains("/dev/ttys")) && out.contains("on-a-pty"), "{out}");
     assert!(err.contains("eph-ssh: waiting up to 20 s;"), "{err}");
 
     // Pending each time: the hold runs out, and the session ends with 255.
