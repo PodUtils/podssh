@@ -83,8 +83,18 @@ pub fn way() -> pod_ws::Way {
 /// The options of an endpoint as podssh sets up its other roads: its TLS
 /// context and its resolver, the proxy of the environment, and the
 /// variables of UDP and of QUIC; a bad arm of QUIC is refused before
-/// anything binds.
+/// anything binds. An `https://` proxy is refused too (T-1097): pod-iroh
+/// gives iroh's relay dial the proxy by its address, where the TLS to the
+/// proxy would check its name, so the CONNECT and its credentials could go
+/// where podssh's trust never checked.
 pub fn options() -> Result<Options, String> {
+    if let Some(proxy) = podssh_ws::dial::proxy_over_tls(&ProxyChoice::FromEnvironment) {
+        return Err(format!(
+            "the iroh road cannot take the proxy {proxy}: TLS to an https:// proxy checks the proxy's name, and \
+             the road's relay dial reaches its proxy by address; give an http:// or socks5h:// proxy, or take \
+             another road"
+        ));
+    }
     let quic = tuning().map_err(|why| format!("the QUIC settings of the iroh road: {why}"))?;
     let mut options = Options::new(podssh_ws::tls::context().clone(), podssh_ws::resolve::resolver());
     options.proxy = podssh_ws::dial::settings(&ProxyChoice::FromEnvironment, false).proxy;

@@ -47,13 +47,20 @@ pub const VARIABLES: &[(&[&str], &str)] = &[
     (
         &["https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"],
         "The proxy for each connection: an HTTP CONNECT proxy, as http://[USER:PASSWORD@]HOST:PORT (port \
-      80 when none is given), with Basic, or Digest when the proxy asks for it; or a SOCKS5 proxy, as \
-      socks5:// or socks5h://[USER:PASSWORD@]HOST:PORT (port 1080), with the user and password of RFC \
-      1929. The first one that is set is used, in this order. podssh sends host names to an HTTP proxy \
-      and to a socks5h:// proxy, so it needs no DNS; to a socks5:// proxy it sends the address that it \
-      resolves, as curl does: write socks5h:// where this host has no DNS. A SOCKS5 proxy that takes no \
-      names gets one more try with an address. It never shows the proxy's credentials. SOCKS4 is \
-      refused. The iroh road and podssh ts take either kind, and send the host names to both.",
+      80 when none is given), with Basic, or Digest when the proxy asks for it; the same inside TLS to \
+      the proxy, as https://[USER:PASSWORD@]HOST:PORT (port 443). Its certificate is checked for HOST \
+      with podssh's default roots: podssh-ca.pem next to the binary, the system's, the built-in ones. It \
+      is never checked with --ca-file or SSL_CERT_FILE, which are the relay's. Its credentials go inside that \
+      TLS alone. Or a SOCKS5 proxy, as socks5:// or socks5h://[USER:PASSWORD@]HOST:PORT (port 1080), \
+      with the user and password of RFC 1929. The first one that is set is used, in this order. podssh \
+      sends host names to an HTTP or HTTPS proxy and to a socks5h:// proxy, so it needs no DNS; to a \
+      socks5:// proxy it sends the address that it resolves, as curl does: write socks5h:// where this \
+      host has no DNS. A SOCKS5 proxy that takes no names gets one more try with an address. It never \
+      shows the proxy's credentials. SOCKS4 is refused. The iroh road and podssh ts take an http:// or a \
+      SOCKS5 proxy, and send the host names to both. An https:// proxy carries the relay and each HTTPS \
+      request, --direct, ping, pipe's tcp:, chat --direct and doctor's checks of what the proxy lets \
+      through. The iroh road, podssh ts and the relay role refuse it with a line that says so. So does \
+      each other dial that needs a TCP connection of its own; none sends it a CONNECT in clear.",
     ),
     (
         &["http_proxy", "HTTP_PROXY"],
@@ -442,10 +449,10 @@ fn relay() -> Vec<Block> {
                 "The relay ends a session after {cap} MiB, both ways together, or after {hours} hours. \
                  podssh cp and mv count each session's bytes and age. Before {budget} MiB or {minutes} minutes, \
                  they open a new session and go on at the offset of the copy. The new session keeps the host key \
-                 and the login of the first; PODSSH_SESSION_BUDGET lowers the bytes. At a relay that the user \
-                 names (--relay-host, PODSSH_RELAY), not of the default relay, whose /relays.json publishes a \
-                 larger cap (podssh relay serve --max-session-mib), the budget is that cap less {margin} MiB, and \
-                 there is none where it publishes no cap (unlimited); -v says it. podssh ssh, whose connection \
+                 and the login of the first; PODSSH_SESSION_BUDGET lowers the bytes. A relay that the user \
+                 names (--relay-host, PODSSH_RELAY), not of the default relay, may publish a larger cap in its \
+                 /relays.json (podssh relay serve --max-session-mib). The budget is then that cap less {margin} \
+                 MiB, and there is none where it publishes no cap (unlimited); -v says it. podssh ssh, whose connection \
                  is one, says once that a session passed {budget} MiB. A link that the cap cuts after the remote \
                  exit status and before the output's end exits 255; podssh sftp says so at 80 % and at 95 % of \
                  {budget} MiB (not with -q). To a node, the resumable layer moves the session to a new link at \

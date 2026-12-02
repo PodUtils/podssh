@@ -4169,9 +4169,89 @@ TLS proxy then has no road.
    reaches the relay; a proxy whose certificate is for another name is refused with one true line; credentials go
    inside the TLS alone. The manual's lines on `HTTPS_PROXY` name the `https://` form.
 
+## Correction
+
+- Approach 3 puts the test CA in `SSL_CERT_FILE`. The proxy's trust is `Trust::Default` (Approach 1), which
+  `SSL_CERT_FILE` does not change: it is the relay's file, as `--ca-file` is. The test puts its CA in
+  `podssh-ca.pem` beside a copy of the binary, which the default roots read (as `tests/ts_two_nodes.rs` does).
+- Approach 3 says `podssh ssh` reaches the relay. A stand-in relay behind the stand-in proxy would test the relay's
+  own protocol too; the test takes `podssh ssh --direct` to a name, carried by the stand-in to the test's SSH server,
+  which is the same dial (`podssh_ws::dial`) with the TLS of the proxy, and checks the session's output.
+- The Premise names two places. More dial through the proxy without `dialer`'s `Dial` (Done lists each): the callers
+  of `podssh_ws::dial::dial`, which gives a `TcpStream` (pod-proxy's `Dialer::tcp` refuses an `https://` proxy with
+  "the proxy for HOST:PORT is reached over TLS (https://), and this caller takes a plain TCP connection only", after
+  the CONNECT went inside TLS: no byte in clear); the iroh road, which gives iroh the proxy's URL by address
+  (pod-iroh's `proxy_url`, `Proxy::url_at`); the tailnet fork, which refuses `https://` in its own words late; and
+  the relay role's egress, which needs a `TcpStream` of its own.
+
+## Decision
+
+- The proxy's certificate: `Trust::Default` (podssh-ca.pem beside the binary, the system's stores and bundle, the
+  built-in roots), never `--ca-file` or `SSL_CERT_FILE`. Lost: `SSL_CERT_FILE` for the proxy too, as OpenSSL's
+  tools read it for each TLS, which a host with a private CA in that file alone would want. Kept because the lead
+  wired it so with the take, and `--ca-file`/`SSL_CERT_FILE` replace the roots (a file alone), so a relay's private
+  CA would then have to sign the proxy as well. An option of its own (`--proxy-ca-file`, as curl's
+  `--proxy-cacert`) is a later entry if a user asks.
+- The callers that need the bytes alone take `podssh_ws::dial::stream` (a `pod_proxy::Stream`): `--direct` (both
+  dials), `ping`'s relay leg, `pipe`'s `tcp:`, `chat --direct`, and doctor's CONNECT, IP CONNECT and reference
+  probes. The other callers of `dial::dial` keep their `TcpStream` (`into_split`, a half-close, splice) and refuse an
+  `https://` proxy with pod-proxy's line. Lost: those ways through a TLS proxy; each is a small change of its own,
+  not this entry's.
+- The iroh road, the tailnet and the relay role refuse an `https://` proxy before anything dials, with a line that
+  names it and what to give instead. Lost: those roads through a TLS proxy until pod-iroh and the fork take TLS to a
+  proxy; a TLS proxy that a road does not check is worse than a refusal.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test https_proxy
+cargo test -p podssh-ws --lib dial::
+cargo test -p podssh-ts --test config
+cargo test -p podssh-relay --lib serve::egress
 ```
+
+## Done
+
+Drafted 2026-12-02 by a drafting agent; built and tested by none yet.
+
+- `crates/podssh-ws/src/dial.rs`: `Stream` re-exported; `stream` and `stream_multipath` (a stream of any kind, the
+  TLS of an `https://` proxy with the tunnel inside it); `proxy_over_tls` (the label of an `https://` proxy of a
+  choice, no credentials), with a unit test; `dial`'s doc says that it refuses an `https://` proxy.
+- Each site that dials through the proxy, and what it does with an `https://` one:
+  - takes its TLS (`podssh_ws::dial::dialer`'s `Dial`, the lead's wiring): the relay's WebSocket road and each
+    request of `pod_ws::Way` (HTTPS GETs, DNS over HTTPS, Tor's and WARP's ways, `--via`, EICE, IAP, the forwarders),
+    the GSRN road (`podssh-gsr`'s `dialer`), `carrier_dns_https`;
+  - takes its TLS, changed here to `dial::stream`: `ssh --direct` and the direct road after the relay
+    (`crates/podssh-cli/src/ssh/transport.rs`, `transport/after.rs`), `ping`'s relay leg (`ping/relay.rs`),
+    `pipe`'s `tcp:` (`pipe/remote.rs`), `chat --direct` (`chat/irc.rs`), doctor's CONNECT probes, IP CONNECT and
+    reference handshake (`doctor/net.rs`, `doctor/address.rs`, `doctor/diagnosis.rs`; `doctor/samples.rs`'s `Tried`
+    is generic over its stream);
+  - refuses before it dials, one line, here: the iroh road (`iroh_way::options`), `podssh ts` (`podssh-ts`'s
+    `choose_proxy`, by its source), the relay role (`podssh-relay`'s `serve::egress`, 78 at its start);
+  - refuses with pod-proxy's line (`BadProxy`, "... is reached over TLS (https://), and this caller takes a plain
+    TCP connection only"), the CONNECT inside TLS: each other caller of `podssh_ws::dial::dial` with the proxy of
+    the environment: `podssh-ws`'s `turn`, `frp/dial`, `upterm`, `chisel`; `podssh-relay`'s `smee/http`,
+    `localtunnel/keep`, `bucket`, `ygg/link`, `quick/edge`, `bore`; `podssh-ssh`'s
+    `server/gateway/upstream`, `server/direct`, `remote_join`; `podssh-cli`'s `node_publish_end`,
+    `node_sshj_serve`, `doctor/stream/http`, `doctor/hop`, `doctor/policy`, `sshj/client`, `pinggy_leg`,
+    `ssh_http_leg`, `node_target`, `node_exit`, `serveo_leg`, `tox`, `strelay`, `zerotier`; pod-relay's
+    `reverse::local` and `reverse::tcp`'s handler and `dial_target` (`Dialer::tcp`, in podcrates: a node's TCP
+    target).
+- Test `crates/podssh-cli/tests/https_proxy.rs`: a stand-in CONNECT proxy behind TLS of the test's CA
+  (`update_support::acceptor`), the CA in `podssh-ca.pem` beside a copy of the binary; `ssh --direct
+  tester@ssh.example greet` with `HTTPS_PROXY=https://USER:PASSWORD@127.0.0.1:PORT` exits 0 with the greeting, the
+  stand-in reads `CONNECT ssh.example:22` and `Proxy-Authorization: Basic` inside TLS, and no byte of the CONNECT,
+  the Basic value or the password is on the wire in clear; a certificate for `proxy.example` alone exits 255 with
+  one line that names the proxy, TLS and `proxy.example`, and the stand-in reads no CONNECT. Result: UNVERIFIED.
+- Unit tests: `dial::tests::a_proxy_over_tls_is_named_without_its_credentials`, `podssh-ts`'s
+  `a_bad_proxy_is_named_by_its_source_and_never_quoted` (two `https://` cases), `podssh-relay`'s
+  `the_variables_are_read_as_the_client_reads_them` (an `https://` proxy stops the role's start). Result: UNVERIFIED.
+- Manual: `HTTPS_PROXY`'s row (`man/facts.rs`) names the `https://` form, its roots and which ways refuse it;
+  EXIT STATUS 78 (`man/data.rs`) lists `https://` among `podssh proxy`'s schemes. Docs: `docs/architecture.md`
+  ("The way to the relay"), `README.md`. `llms-full.txt` and `cargo todo remap` of the changed files wait for the
+  merge.
+- Asked of podcrates (for the lead's COORD issue): pod-iroh's `proxy_url` gives iroh `Proxy::url_at` for an
+  `https://` proxy, a URL by address whose TLS cannot check the proxy's name: refuse it, or give `Proxy::url`;
+  pod-relay's `reverse::tcp::dial_target` and `reverse::local` take `Dialer::stream`, so that a node's target goes
+  through an `https://` proxy.

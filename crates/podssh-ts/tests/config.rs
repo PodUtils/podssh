@@ -101,6 +101,9 @@ fn a_bad_proxy_is_named_by_its_source_and_never_quoted() {
         (Some("socks4://user:secret@proxy.example:1080"), &[][..], "--ts-proxy"),
         (None, &[("HTTPS_PROXY", "http://user:secret@:3128")][..], "HTTPS_PROXY"),
         (None, &[("all_proxy", "http://user:secret@proxy.example:99999")][..], "all_proxy"),
+        // TLS to the proxy, which the fork's cleartext dial cannot give (T-1097).
+        (None, &[("HTTPS_PROXY", "https://user:secret@proxy.example:3129")][..], "HTTPS_PROXY"),
+        (Some("https://user:secret@proxy.example"), &[][..], "--ts-proxy"),
     ];
     for (flag, set, source) in refused {
         let set: &'static [(&'static str, &'static str)] = Box::leak(set.to_vec().into_boxed_slice());

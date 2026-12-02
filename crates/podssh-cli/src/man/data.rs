@@ -141,7 +141,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
         row(
             sysexits::EX_CONFIG,
             "A setting of the environment cannot be used: PODSSH_RELAY or PODSSH_RELAY_ADDR (podssh ssh, cp, proxy and \
-             doctor). For podssh proxy also a proxy URL of another scheme than http://, socks5:// or socks5h://, \
+             doctor). For podssh proxy also a proxy URL of another scheme than http://, https://, socks5:// or \
+             socks5h://, \
              or a PODSSH_RELAY_TOKEN that is no token. The same value as a flag is a usage error \
              (64). A line that podssh cannot use, with its file and line named: in the settings file (see FILES), \
              or in an ssh_config file (-F, ~/.ssh/config, the system's, \

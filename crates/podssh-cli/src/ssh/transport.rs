@@ -321,15 +321,18 @@ pub async fn reach_skipping(resolved: &Resolved, skip: usize, log: &Arc<Log>) ->
                         .map_err(|e| podssh_ws::text::said(&e)),
                 };
                 match dialled {
-                    Ok(tcp) => {
-                        let _ = tcp.set_nodelay(true);
-                        // A key waits behind 16 KiB unsent at most, where the kernel takes it (T-661).
-                        if let Err(why) = podssh_ssh::pace::lowat::set(&tcp, podssh_ssh::pace::lowat::LOWAT) {
-                            log.verbose(&format!("TCP_NOTSENT_LOWAT: {why}; the send buffer stays the kernel's"));
+                    Ok(opened) => {
+                        // A key waits behind 16 KiB unsent at most, where the kernel takes it (T-661); the
+                        // socket under an https:// proxy's TLS has pod-proxy's own (T-1097).
+                        if let Some(tcp) = opened.tcp() {
+                            let _ = tcp.set_nodelay(true);
+                            if let Err(why) = podssh_ssh::pace::lowat::set(tcp, podssh_ssh::pace::lowat::LOWAT) {
+                                log.verbose(&format!("TCP_NOTSENT_LOWAT: {why}; the send buffer stays the kernel's"));
+                            }
                         }
                         // A write that makes no progress fails as on the
                         // relay leg, never a wait for ever (T-227).
-                        let stream = podssh_ws::write_limit::WriteLimit::new(tcp, podssh_ws::client::WRITE_TIMEOUT);
+                        let stream = podssh_ws::write_limit::WriteLimit::new(opened, podssh_ws::client::WRITE_TIMEOUT);
                         let Some(proxy) = podssh_ws::dial::proxy_from_env(&first.host).ok().flatten() else {
                             return Ok(Reached {
                                 stream: Box::new(stream),
@@ -365,23 +368,24 @@ fn multipath_asked(value: Option<&str>) -> Result<bool, String> {
     }
 }
 
-/// One dial of `--direct`, through `HTTPS_PROXY` when it is set; with
-/// `multipath`, Multipath TCP where the road and the host allow it, and `-v`
-/// says which the connection got.
+/// One dial of `--direct`, through `HTTPS_PROXY` when it is set, an
+/// `https://` proxy inside TLS to it (T-1097); with `multipath`, Multipath
+/// TCP where the road and the host allow it, and `-v` says which the
+/// connection got.
 async fn direct(
     host: &str,
     port: u16,
     multipath: bool,
     target: &str,
     log: &Log,
-) -> Result<tokio::net::TcpStream, podssh_ws::DialError> {
+) -> Result<podssh_ws::dial::Stream, podssh_ws::DialError> {
     let (proxy, limit) = (ProxyChoice::FromEnvironment, podssh_relay::open::CONNECT_TIMEOUT);
     if !multipath {
-        return podssh_ws::dial::dial(host, port, &proxy, limit).await;
+        return podssh_ws::dial::stream(host, port, &proxy, limit).await;
     }
-    let (tcp, how) = podssh_ws::dial::dial_multipath(host, port, &proxy, limit).await?;
+    let (stream, how) = podssh_ws::dial::stream_multipath(host, port, &proxy, limit).await?;
     log.verbose(&format!("{target}: {how}"));
-    Ok(tcp)
+    Ok(stream)
 }
 
 #[cfg(test)]

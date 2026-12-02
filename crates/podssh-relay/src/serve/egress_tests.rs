@@ -34,6 +34,11 @@ fn the_variables_are_read_as_the_client_reads_them() {
     // variable, never the credentials of the URL.
     let bad = egress_of(&[("HTTPS_PROXY", made_up("ftp", "proxy.example").as_str())]).unwrap_err();
     assert!(bad.starts_with("HTTPS_PROXY: ") && !bad.contains("s3cret"), "{bad}");
+    // TLS to the proxy gives no TCP connection of the role's own (T-1097):
+    // refused at the start, named by its variable and its place alone.
+    let tls = egress_of(&[("ALL_PROXY", made_up("https", "proxy.example:3129").as_str())]).unwrap_err();
+    assert!(tls.starts_with("ALL_PROXY: ") && tls.contains("https://proxy.example:3129"), "{tls}");
+    assert!(!tls.contains("s3cret") && !tls.contains("relayuser"), "{tls}");
 }
 
 #[test]

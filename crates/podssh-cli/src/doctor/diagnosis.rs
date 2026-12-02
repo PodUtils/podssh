@@ -11,7 +11,6 @@ use std::time::Instant;
 
 use podssh_ws::dial::{self, ProxyChoice};
 use podssh_ws::{ConnectError, Cut, Trust};
-use tokio::net::TcpStream;
 
 // The name of the reference handshake: a host that `doctor` asks for
 // already, which an allowlist of names often holds.
@@ -91,7 +90,7 @@ pub(super) enum Through {
     Direct,
     /// Through the proxy, as the report names it, over the stream of the
     /// CONNECT probe of github.com:443, when the proxy took it.
-    Proxy { shown: String, kept: Option<TcpStream> },
+    Proxy { shown: String, kept: Option<dial::Stream> },
 }
 
 /// The reference handshake: TLS with github.com on port 443 by its name,
@@ -102,7 +101,7 @@ pub(super) async fn reference(report: &mut Report<'_>, trust: &Trust, through: T
     let started = Instant::now();
     let (stream, shown) = match through {
         Through::Direct => match dial::dial(REFERENCE, 443, &ProxyChoice::Direct, PROBE).await {
-            Ok(stream) => (stream, None),
+            Ok(stream) => (dial::Stream::Tcp(stream), None),
             Err(e) => {
                 let found = met(&ConnectError::Dial(e.clone()));
                 record(report, found, None);

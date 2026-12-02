@@ -177,13 +177,14 @@ async fn open(
         _ => "DNS and TCP".to_string(),
     };
     let started = Instant::now();
-    let tcp = podssh_ws::dial::dial(&relay.host, relay.port, &ProxyChoice::FromEnvironment, STEP)
+    // A stream of any kind: an https:// proxy carries it inside its TLS (T-1097).
+    let opened = podssh_ws::dial::stream(&relay.host, relay.port, &ProxyChoice::FromEnvironment, STEP)
         .await
         .map_err(|e| ConnectError::Upgrade(format!("{how}: {}", podssh_ws::text::said(&e))))?;
     leg.connect = Some((how, started.elapsed()));
-    let peer = tcp.peer_addr().ok();
+    let peer = opened.peer_addr();
     let started = Instant::now();
-    let tls = podssh_ws::tls::connect_over(Box::new(tcp) as podssh_ws::session::BoxedIo, &relay.host, trust, STEP)
+    let tls = podssh_ws::tls::connect_over(Box::new(opened) as podssh_ws::session::BoxedIo, &relay.host, trust, STEP)
         .await
         .map_err(|why| ConnectError::Tls(why.into()))?;
     leg.tls = Some(started.elapsed());

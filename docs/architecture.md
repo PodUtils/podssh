@@ -116,8 +116,17 @@ the user gives. For each host, `podssh-ws` connects with the dial of
 (`crates/podssh-ws/src/dial.rs`):
 
 1. Through `HTTPS_PROXY` when it is set: `CONNECT` with the host name, so
-   the proxy resolves the name. The proxy can be HTTP (`http://`) or SOCKS5
-   (`socks5://`, `socks5h://`; T-070). podssh sends the host name to a
+   the proxy resolves the name. The proxy can be HTTP (`http://`), HTTP
+   inside TLS to the proxy (`https://`, port 443; T-1097) or SOCKS5
+   (`socks5://`, `socks5h://`; T-070). The certificate of an `https://`
+   proxy is checked for its host with podssh's default roots
+   (`podssh-ca.pem` next to the binary, the system's, the built-in ones),
+   never with `--ca-file` or `SSL_CERT_FILE`, which are the relay's; its
+   user and password go inside that TLS alone, and a refused certificate
+   ends the dial before any `CONNECT`. A dial that needs a plain TCP
+   connection of its own (the iroh road, the tailnet, the relay role, and
+   each caller of `podssh_ws::dial::dial`) refuses an `https://` proxy with
+   a line that says so. podssh sends the host name to a
    `socks5h://` proxy (address type 3); to a `socks5://` proxy it sends the
    address that its own resolver gives, as curl does, so a host with no DNS
    writes `socks5h://`. It gives the user and password of RFC 1929 when the

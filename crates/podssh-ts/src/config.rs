@@ -228,6 +228,16 @@ pub fn choose_proxy(flag: Option<&str>, var: impl Fn(&str) -> Option<String>) ->
     // patch 0022 (T-281), by the host's name.
     let proxy =
         podssh_ws::HttpProxy::parse(&raw).map_err(|why| ConfigError::BadProxyUrl(format!("{source}: {why}")))?;
+    // The fork dials its proxy in cleartext: an `https://` proxy would get
+    // the CONNECT, and its credentials, outside the TLS that it asks for
+    // (T-1097). Refused here, by its source, before the node starts.
+    if proxy.kind() == podssh_ws::ProxyKind::Https {
+        return Err(ConfigError::BadProxyUrl(format!(
+            "{source}: the tailnet road takes no https:// proxy ({}): its dial speaks to the proxy in cleartext; \
+             give an http:// or socks5h:// proxy",
+            proxy.label()
+        )));
+    }
     let no_proxy = match flag {
         Some(_) => None,
         None => podssh_ws::dial::NO_PROXY_VARS.iter().find_map(|name| set(name)),

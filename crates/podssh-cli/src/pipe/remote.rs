@@ -247,8 +247,11 @@ pub(crate) async fn tcp_dial(host: &str, port: u16) -> Result<End, Option<podssh
         return Err(None);
     }
     let timeout = podssh_relay::open::CONNECT_TIMEOUT;
-    let stream = podssh_ws::dial::dial(host, port, &ProxyChoice::FromEnvironment, timeout).await.map_err(Some)?;
-    let _ = stream.set_nodelay(true);
+    // A stream of any kind: an https:// proxy carries it inside its TLS (T-1097).
+    let stream = podssh_ws::dial::stream(host, port, &ProxyChoice::FromEnvironment, timeout).await.map_err(Some)?;
+    if let Some(tcp) = stream.tcp() {
+        let _ = tcp.set_nodelay(true);
+    }
     let (read, write) = tokio::io::split(stream);
     Ok(End::plain(Box::new(read), Box::new(write)))
 }

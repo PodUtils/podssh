@@ -115,10 +115,11 @@ fn jitter(ms: &[u64]) -> u64 {
 
 /// What the tries of one probe gave: the samples, the first stream that
 /// connected, kept open for a check of what comes on it, and the error of
-/// the last try that failed.
-pub(super) struct Tried {
+/// the last try that failed. The stream is TCP, or of any kind through a
+/// proxy (`podssh_ws::dial::stream`: an `https://` proxy's TLS, T-1097).
+pub(super) struct Tried<S = TcpStream> {
     pub samples: Samples,
-    pub first: Option<TcpStream>,
+    pub first: Option<S>,
     pub error: Option<DialError>,
 }
 
@@ -126,10 +127,10 @@ pub(super) struct Tried {
 /// first `first_bound`, each later one four times the first try's time,
 /// from [`LATER_LEAST`] to `first_bound`. A first try that timed out is the
 /// probe's whole answer.
-pub(super) async fn sample<F, Fut>(first_bound: Duration, mut dial: F) -> Tried
+pub(super) async fn sample<F, Fut, S>(first_bound: Duration, mut dial: F) -> Tried<S>
 where
     F: FnMut(Duration) -> Fut,
-    Fut: Future<Output = Result<TcpStream, DialError>>,
+    Fut: Future<Output = Result<S, DialError>>,
 {
     let mut tried = Tried { samples: Samples::default(), first: None, error: None };
     let began = Instant::now();

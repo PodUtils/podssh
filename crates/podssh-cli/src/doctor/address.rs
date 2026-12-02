@@ -34,7 +34,8 @@ pub(super) async fn through_proxy(report: &mut Report<'_>, proxy: &HttpProxy, tr
     let ip = address();
     let via = &ProxyChoice::Via(proxy.clone());
     let target = dial::authority(ip, 443);
-    let Tried { samples, first, error } = sample(PROBE, move |bound| dial::dial(ip, 443, via, bound)).await;
+    // A stream of any kind: an https:// proxy carries it inside its TLS (T-1097).
+    let Tried { samples, first, error } = sample(PROBE, move |bound| dial::stream(ip, 443, via, bound)).await;
     let summary = samples.summary();
     let (took, detail) = match first {
         Some(stream) => match podssh_ws::tls::connect_over(stream, ip, trust, PROBE).await {

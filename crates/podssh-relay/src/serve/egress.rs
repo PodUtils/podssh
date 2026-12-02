@@ -52,6 +52,16 @@ impl Egress {
         };
         let Some((from, url)) = first(&PROXY_VARS) else { return Ok(Egress::Direct) };
         let proxy = Proxy::parse(&url).map_err(|why| format!("{from}: {why}"))?;
+        // The role's dial of a target is a plain TCP connection, which TLS to
+        // an `https://` proxy does not give: refused at the start, not at each
+        // target (T-1097).
+        if proxy.kind == ProxyKind::Https {
+            return Err(format!(
+                "{from}: the relay role takes no https:// proxy ({}): its dial of a target is a plain TCP \
+                 connection, which TLS to the proxy does not give; give an http:// or socks5h:// proxy",
+                proxy.label()
+            ));
+        }
         Ok(Egress::Proxy { proxy, bypass: first(&NO_PROXY_VARS).map(|(_, list)| list), from })
     }
 

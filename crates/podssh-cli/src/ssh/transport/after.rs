@@ -8,7 +8,6 @@ use std::time::Duration;
 
 use podssh_ssh::{Hop, Log, RelayEnd, RelayStatus};
 use podssh_ws::ProxyChoice;
-use tokio::net::TcpStream;
 
 use super::{direct, multipath_asked, NotReached, Reached, MPTCP_ENV};
 use crate::ssh::resolve::{Resolved, Transport};
@@ -101,16 +100,19 @@ async fn once(
         lines.push(both_failed(relay_took, target, started.elapsed(), &why));
         NotReached { lines, code: relay.code }
     };
-    let tcp = match dial(first, family, target, log).await {
-        Ok(tcp) => tcp,
+    let opened = match dial(first, family, target, log).await {
+        Ok(opened) => opened,
         Err(why) => return Err(failed(why)),
     };
-    let _ = tcp.set_nodelay(true);
-    // A key waits behind 16 KiB unsent at most, where the kernel takes it (T-661).
-    if let Err(why) = podssh_ssh::pace::lowat::set(&tcp, podssh_ssh::pace::lowat::LOWAT) {
-        log.verbose(&format!("TCP_NOTSENT_LOWAT: {why}; the send buffer stays the kernel's"));
+    // A key waits behind 16 KiB unsent at most, where the kernel takes it (T-661); the socket under an
+    // https:// proxy's TLS has pod-proxy's own (T-1097).
+    if let Some(tcp) = opened.tcp() {
+        let _ = tcp.set_nodelay(true);
+        if let Err(why) = podssh_ssh::pace::lowat::set(tcp, podssh_ssh::pace::lowat::LOWAT) {
+            log.verbose(&format!("TCP_NOTSENT_LOWAT: {why}; the send buffer stays the kernel's"));
+        }
     }
-    let mut stream = podssh_ws::write_limit::WriteLimit::new(tcp, podssh_ws::client::WRITE_TIMEOUT);
+    let mut stream = podssh_ws::write_limit::WriteLimit::new(opened, podssh_ws::client::WRITE_TIMEOUT);
     match crate::ssh::banner::read(&mut stream, VERSION_WAIT).await {
         Ok(read) => {
             log.verbose(&format!("the direct road carried the session to {target}"));
@@ -133,7 +135,12 @@ async fn once(
 /// keeps it (T-253); an address is of its own family. A name's addresses go
 /// through the proxy that the name takes, as literals, since a proxy can
 /// keep no family.
-pub(super) async fn dial(first: &Hop, family: Option<u8>, target: &str, log: &Log) -> Result<TcpStream, String> {
+pub(super) async fn dial(
+    first: &Hop,
+    family: Option<u8>,
+    target: &str,
+    log: &Log,
+) -> Result<podssh_ws::dial::Stream, String> {
     let literal = first.host.parse::<std::net::IpAddr>().is_ok();
     let Some(family) = family.filter(|_| !literal) else {
         // A bad PODSSH_MPTCP asks for nothing here: the one dial is a plain one.
@@ -155,8 +162,8 @@ pub(super) async fn dial(first: &Hop, family: Option<u8>, target: &str, log: &Lo
     let mut last = String::new();
     for address in wanted {
         let left = deadline.saturating_duration_since(tokio::time::Instant::now());
-        match podssh_ws::dial::dial(&address.ip().to_string(), address.port(), &proxy, left).await {
-            Ok(tcp) => return Ok(tcp),
+        match podssh_ws::dial::stream(&address.ip().to_string(), address.port(), &proxy, left).await {
+            Ok(opened) => return Ok(opened),
             Err(e) => last = podssh_ws::text::said(&e),
         }
     }

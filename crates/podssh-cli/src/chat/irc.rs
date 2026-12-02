@@ -142,8 +142,9 @@ async fn connect(ready: &Ready) -> Result<Box<dyn Bytes>, Unreached> {
     let target = &ready.label;
     let stream: Box<dyn Bytes> = if ready.plan.direct {
         let proxy = podssh_ws::ProxyChoice::FromEnvironment;
-        match podssh_ws::dial::dial(&ready.plan.server, ready.plan.port, &proxy, DIAL_LIMIT).await {
-            Ok(tcp) => Box::new(tcp),
+        // A stream of any kind: an https:// proxy carries it inside its TLS (T-1097).
+        match podssh_ws::dial::stream(&ready.plan.server, ready.plan.port, &proxy, DIAL_LIMIT).await {
+            Ok(opened) => Box::new(opened),
             Err(podssh_ws::DialError::BadProxy(why)) => return Err(Unreached::Final(EX_CONFIG, why)),
             Err(e) => return Err(Unreached::Again(format!("{target}: {}", podssh_ws::text::said(&e)))),
         }

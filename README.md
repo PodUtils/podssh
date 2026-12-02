@@ -259,7 +259,9 @@ podssh ssh --upgrade me@example.org
 one is `HTTPS_PROXY`: podssh sends the relay's name in `CONNECT`, so it
 needs no DNS through a proxy. A SOCKS5 proxy works too
 (`ALL_PROXY=socks5h://HOST:PORT`, with a user and a password if it needs
-them).
+them), and so does a proxy that takes TLS first
+(`HTTPS_PROXY=https://HOST:PORT`): its certificate is checked with podssh's
+default roots, and its user and password go inside that TLS alone.
 
 podssh mints a relay token when it first needs one (`POST /v1/mint`, no
 account), and caches it for its lifetime in the user's cache directory. Only

@@ -8,7 +8,6 @@ use podssh_relay::relay::RelayList;
 // dialer's own list, so this report names the one that the dialer takes.
 use podssh_ws::dial::{self, HttpProxy, ProxyChoice, PROXY_VARS};
 use podssh_ws::{Trust, Verdict};
-use tokio::net::TcpStream;
 
 use super::diagnosis::Through;
 use super::samples::{sample, Tried};
@@ -208,25 +207,27 @@ pub(super) async fn no_ssh_banner<S: tokio::io::AsyncRead + Unpin>(mut stream: S
 /// proxy gave it; on port 22, only the server's banner, read on the first
 /// connection that opened, says that plain ssh can leave. Whether the proxy
 /// took a name on port 443, the relay's or GitHub's; and the first stream
-/// that it took to GitHub's 443, for the reference handshake (T-487).
+/// that it took to GitHub's 443, for the reference handshake (T-487). Each
+/// stream is of any kind: an `https://` proxy carries it inside its TLS, as
+/// the roads' dial does (T-1097).
 async fn through_proxy(
     report: &mut Report<'_>,
     proxy: &HttpProxy,
     relay_host: &str,
     relay_port: u16,
-) -> (bool, Option<TcpStream>) {
+) -> (bool, Option<dial::Stream>) {
     let mut named = false;
     let mut kept = None;
     let via = &ProxyChoice::Via(proxy.clone());
     for (host, port) in [(relay_host, relay_port), (REFERENCE_HOST, 443), (REFERENCE_HOST, 22)] {
         let target = dial::authority(host, port);
         let is_relay = host == relay_host;
-        let Tried { samples, first, error } = sample(PROBE, move |bound| dial::dial(host, port, via, bound)).await;
+        let Tried { samples, first, error } = sample(PROBE, move |bound| dial::stream(host, port, via, bound)).await;
         let summary = samples.summary();
         named |= first.is_some() && port != 22;
         let verdict = match first {
             Some(stream) => {
-                let peer = stream.peer_addr().map(|a| a.to_string()).unwrap_or_else(|_| "?".into());
+                let peer = stream.peer_addr().map(|a| a.to_string()).unwrap_or_else(|| "?".into());
                 let by = proxy_reached(proxy, &peer);
                 let detail = if port == 22 && !is_relay {
                     match no_ssh_banner(stream).await {

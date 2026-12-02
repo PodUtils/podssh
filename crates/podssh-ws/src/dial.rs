@@ -1,9 +1,10 @@
 //! Opening the TCP connection to the relay: `pod-proxy` of PodUtils/podcrates
 //! with podssh's settings ([`settings`]) and podssh's resolver (`pod-dns`, the
 //! order of [`crate::resolve`]). Directly, or through an HTTP CONNECT
-//! proxy or a SOCKS5 proxy named by the environment (`https_proxy`,
-//! `HTTPS_PROXY`, `all_proxy`, `ALL_PROXY`, minus anything
-//! `no_proxy`/`NO_PROXY` excludes), read at each dial.
+//! proxy (`http://`, or `https://` with TLS to the proxy itself) or a SOCKS5
+//! proxy named by the environment (`https_proxy`, `HTTPS_PROXY`,
+//! `all_proxy`, `ALL_PROXY`, minus anything `no_proxy`/`NO_PROXY`
+//! excludes), read at each dial.
 //!
 //! On the hosts podssh is for, the proxy is often the only way out: a direct
 //! `connect()` is refused or silently dropped and DNS does not resolve, while
@@ -20,7 +21,7 @@ use tokio::net::TcpStream;
 pub use pod_proxy::env::{is_loopback, no_proxy_entry, no_proxy_matches, NO_PROXY_VARS, PROXY_VARS};
 pub use pod_proxy::host::{authority, check_name, split_host_port};
 pub use pod_proxy::http::parse_status_line;
-pub use pod_proxy::{interleave, Carrier, DialError, HttpProxy, Multipath, Proxy, ProxyKind, ATTEMPT_DELAY};
+pub use pod_proxy::{interleave, Carrier, DialError, HttpProxy, Multipath, Proxy, ProxyKind, Stream, ATTEMPT_DELAY};
 // The stage of a [`DialError::Timeout`]: the proxy, the connection, the
 // resolution.
 pub use pod_core::Stage;
@@ -85,9 +86,29 @@ pub fn proxy_from_env(target_host: &str) -> Result<Option<Proxy>, String> {
     environment().proxy_for(target_host, &resolve::pinned(target_host))
 }
 
+/// The label of the proxy that `proxy` names when it is an `https://` one
+/// (no credentials): for a road whose library dials the proxy itself, in
+/// cleartext, and so must refuse it rather than send its CONNECT and its
+/// credentials to a TLS port (T-1097). The environment's proxy is the one
+/// of a connection of `https://` ([`pod_proxy::Scheme::Https`]), before
+/// `NO_PROXY`: such a road names no single target here.
+pub fn proxy_over_tls(proxy: &ProxyChoice) -> Option<String> {
+    let chosen = match proxy {
+        ProxyChoice::Direct => None,
+        ProxyChoice::Via(p) => Some(p.clone()),
+        ProxyChoice::FromEnvironment => {
+            environment().proxy_of(pod_proxy::Scheme::Https).and_then(|given| given.value.as_ref().ok().cloned())
+        }
+    };
+    chosen.filter(|p| p.kind() == ProxyKind::Https).map(|p| p.label())
+}
+
 /// Open a TCP connection to `host:port`, through the proxy `proxy` selects.
 /// The whole operation (resolution, connect, and the exchange with a proxy)
-/// is bounded by `timeout`.
+/// is bounded by `timeout`. An `https://` proxy gives no plain TCP
+/// connection: the dial fails with a line that says so (the stage `Proxy`,
+/// a setting that cannot be used here), never a CONNECT in cleartext to its
+/// TLS port; a caller that can take it asks [`stream`].
 pub async fn dial(host: &str, port: u16, proxy: &ProxyChoice, timeout: Duration) -> Result<TcpStream, DialError> {
     dialer(proxy, false).tcp(host, port, timeout).await
 }
@@ -105,6 +126,26 @@ pub async fn dial_multipath(
     dialer(proxy, true).tcp_multipath(host, port, timeout).await
 }
 
+/// [`dial`], as a stream of any kind (T-1097): TCP, or the TLS to an
+/// `https://` proxy with the tunnel inside it, or a proxy on a Unix socket.
+/// A caller that needs the bytes alone, not a socket of its own, takes this
+/// form, so that each proxy that the environment can name carries it. Its
+/// TCP socket, plain or under the proxy's TLS, already has `TCP_NODELAY`
+/// and the unsent bytes of `pod-proxy` ([`settings`]).
+pub async fn stream(host: &str, port: u16, proxy: &ProxyChoice, timeout: Duration) -> Result<Stream, DialError> {
+    dialer(proxy, false).stream(host, port, timeout).await.map(|(stream, _)| stream)
+}
+
+/// [`stream`], with Multipath TCP asked for, as [`dial_multipath`] asks.
+pub async fn stream_multipath(
+    host: &str,
+    port: u16,
+    proxy: &ProxyChoice,
+    timeout: Duration,
+) -> Result<(Stream, Multipath), DialError> {
+    dialer(proxy, true).stream(host, port, timeout).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,5 +161,20 @@ mod tests {
         let via = Proxy::parse("socks5h://proxy.example:1080").unwrap();
         let chosen = settings(&ProxyChoice::Via(via.clone()), false);
         assert_eq!((chosen.proxy, chosen.multipath), (pod_proxy::ProxyChoice::Via(via), false));
+    }
+
+    /// Only an `https://` proxy is named as one over TLS, by its label with
+    /// no credentials; no proxy and the other kinds are not (T-1097).
+    #[test]
+    fn a_proxy_over_tls_is_named_without_its_credentials() {
+        let tls = Proxy::parse("https://user:secret@proxy.example:3129").unwrap();
+        let named = proxy_over_tls(&ProxyChoice::Via(tls)).expect("an https:// proxy");
+        assert_eq!(named, "https://proxy.example:3129");
+        assert!(!named.contains("secret"), "{named}");
+        for plain in ["http://proxy.example:3128", "socks5h://proxy.example:1080"] {
+            let proxy = Proxy::parse(plain).unwrap();
+            assert_eq!(proxy_over_tls(&ProxyChoice::Via(proxy)), None, "{plain}");
+        }
+        assert_eq!(proxy_over_tls(&ProxyChoice::Direct), None);
     }
 }
