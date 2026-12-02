@@ -30,6 +30,10 @@ fn examples() -> Vec<(&'static str, String)> {
             "and what its server allows before a long command needs it: SFTP, -R, -J, tmux, a keepalive",
             "podssh health --preflight user@example.org".into(),
         ),
+        (
+            "each road to a node, checked to the end: its key, the login, and true run there; one JSON row each",
+            "podssh verify-access --json node://lab".into(),
+        ),
         ("log in to a host, through the relay", "podssh ssh user@example.org".into()),
         ("run one command; podssh exits with its exit status", "podssh ssh user@example.org 'uname -a'".into()),
         (

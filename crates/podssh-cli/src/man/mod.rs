@@ -59,6 +59,8 @@ mod notes_frp;
 mod notes_grant;
 // The tokens of one leg and the stop token's rotation (T-615).
 mod notes_health;
+// `podssh verify-access` (T-1077).
+mod notes_verify;
 mod notes_job;
 mod notes_keygen;
 mod notes_legs;

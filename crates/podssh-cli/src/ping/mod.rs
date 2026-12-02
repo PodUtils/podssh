@@ -447,7 +447,8 @@ mod nodes;
 
 // What a user feels (T-660): cold connects, and keys on a beat, idle and
 // beside a download on the same connection.
-mod cold;
+// `verify-access` runs `true` as a cold connect does (T-1077).
+pub(crate) mod cold;
 mod feel;
 mod keys;
 mod load;

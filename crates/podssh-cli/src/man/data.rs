@@ -24,7 +24,7 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              the --timeout passed, the run's planned end. For podssh ping: a relay host \
              gave its measures, or with a destination each measure has its number. For podssh health: the \
              facts came, or the host has no /proc and gave its system's name; with --preflight, also no \
-             check failed.",
+             check failed. For podssh verify-access: each required road passed.",
         ),
         row(
             crate::doctor::EXIT_FAILED,
@@ -35,7 +35,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
         ),
         row(
             crate::exit_codes::EXIT_USAGE,
-            "A usage error: an unknown command or flag, a bad value, a missing argument. podssh did nothing.",
+            "A usage error: an unknown command or flag, a bad value, a missing argument. podssh did nothing. \
+             podssh verify-access gives it also for a road that the target does not have, once its roads are read.",
         ),
         row(
             sysexits::EX_DATAERR,
@@ -75,7 +76,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              list has. podssh session: no session of that name answers, or its session ended (and the \
              status that it ended with is said). podssh detached status and stop: no run of that name \
              runs. podssh relay serve: the port of --listen is in use. podssh keygen -t ecdsa-tpm: no TPM \
-             that podssh may reach.",
+             that podssh may reach. podssh verify-access: a required road was not reached, or true was refused \
+             there or did not give 0, or PODSSH_OFFLINE is set.",
         ),
         row(
             crate::exit_codes::EXIT_NOT_IMPLEMENTED,
@@ -85,7 +87,7 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              digests of a copy differ, or the session broke; the destination was not changed. podssh mv: \
              the copy is verified and its source could not be removed; the data is in both places. podssh \
              chat: the peer broke the protocol, the channel failed, or the file of --file arrived with \
-             another SHA-256.",
+             another SHA-256. podssh verify-access: the end-to-end channel of a required road failed.",
         ),
         row(
             sysexits::EX_CANTCREAT,
@@ -102,7 +104,7 @@ pub fn exit_codes() -> Vec<(Code, String)> {
             "The output of a command could not be written, as to a full disk or a device that refuses it. Each \
              command whose answer is its stdout gives it: keygen, doctor, man, status, config, agent, update, health, \
              ping, play, --help and --version. It also holds for relay, job, net, share, session, detached, \
-             containers, sftp, pipe and proxy, and for podssh node --print-unit and podssh serve --print-unit. podssh \
+             containers, sftp, verify-access, pipe and proxy, and for podssh node --print-unit and podssh serve --print-unit. podssh \
              ssh and run give it too, where the command gave 0, or no status once its output stopped. The line \
              says so, and the command's own code stays when it failed first. A reader that went away, as head does, \
              is no failure.",
@@ -117,7 +119,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              output is not whole yet. podssh node --quick-tunnel: api.trycloudflare.com refused for now \
              (429 or a 5xx) and asked for a wait past 5 minutes, which the line names, or refused for 5 \
              minutes; a later run can work. --detach and -f: a run of the same --detach-name runs, and its \
-             pid is said. podssh detached stop: the run still holds its lock after it was killed.",
+             pid is said. podssh detached stop: the run still holds its lock after it was killed. podssh \
+             verify-access: the bound of a required road passed.",
         ),
         row(
             sysexits::EX_NOPERM,
@@ -129,7 +132,9 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              and mv: the server refused the login, or podssh did not accept its host key. podssh chat: the same of the pair \
              and of the keys, or the peer declined the file of --file. podssh session start: this host refuses \
              the bind of the session's socket. podssh net policy check: the policy does not let FROM reach TO. \
-             podssh agent: a wrong passphrase, or a wrong lock password.",
+             podssh agent: a wrong passphrase, or a wrong lock password. podssh verify-access: on a required \
+             road, the node's key was refused, the node refused this client's key, or the server refused the \
+             host key or the login.",
         ),
         row(
             sysexits::EX_CONFIG,
@@ -148,7 +153,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              this host refuses UDP for a udp: TARGET. podssh each --interactive: the emergency stop cannot be armed. \
              podssh session start and serve: PODSSH_LISTEN is no, or no directory takes the session's socket. podssh \
              serve: no authorized key, or a key file or the host key that cannot be used, or no shell that runs. \
-             podssh agent: no terminal and no SSH_ASKPASS that runs, to ask a passphrase or a password.",
+             podssh agent: no terminal and no SSH_ASKPASS that runs, to ask a passphrase or a password. podssh \
+             verify-access: a setting or a pair that cannot be used, as for podssh ssh.",
         ),
         row(
             podssh_ssh::EXIT_FAILURE,

@@ -348,6 +348,7 @@ mod snippet;
 mod ts;
 mod tx;
 mod update;
+mod verify;
 mod via;
 mod vless;
 pub use agent::AGENT_FLAGS;
@@ -380,6 +381,7 @@ pub use share::SHARE_FLAGS;
 pub use ts::TS_FLAGS;
 pub use tx::TX_FLAGS;
 pub use update::{ROLLBACK_SINCE, UPDATE_FLAGS};
+pub use verify::VERIFY_FLAGS;
 
 /// One verb: its names, its flags, and the flag table its `-P` belongs to.
 #[derive(Clone, Copy)]
@@ -456,6 +458,8 @@ pub const VERBS: &[Verb] = &[
         about: "a short check of the path: each step to the relay, pings, and with a host the echo and throughput; with node://NAME, each of its roads and the one that answered first; with --nodes or --net, those of each node" },
     Verb { name: "health", aliases: &["health"], flags: HEALTH_FLAGS,
         about: "the far host's load, CPUs, memory, uptime, network, disks and processes, read over one exec" },
+    Verb { name: "verify-access", aliases: &["verify-access"], flags: VERIFY_FLAGS,
+        about: "each road of a target, checked from end to end: the end-to-end channel and the node's key, the login, and true run there; one row each" },
     Verb { name: "play", aliases: &["play"], flags: PLAY_FLAGS,
         about: "play a recording of podssh ssh --record again, with its timing" },
     Verb { name: "config", aliases: &["config"], flags: CONFIG_FLAGS,

@@ -144,6 +144,8 @@ pub enum Parsed {
     Ping(Box<crate::ping::PingArgs>),
     /// `podssh health [user@]host` (T-189).
     Health(Box<crate::health::HealthArgs>),
+    /// `podssh verify-access TARGET` (T-1077).
+    VerifyAccess(Box<crate::verify_access::VerifyArgs>),
     /// `podssh play FILE` (T-033).
     Play(Box<crate::play::PlayArgs>),
     /// `podssh update` (T-375).
@@ -288,6 +290,7 @@ impl Parsed {
             Parsed::Status { refused, .. } => !refused.is_empty(),
             Parsed::Ping(args) => !args.refused.is_empty(),
             Parsed::Health(args) => !args.refused.is_empty(),
+            Parsed::VerifyAccess(args) => !args.refused.is_empty(),
             Parsed::Play(args) => !args.refused.is_empty(),
             Parsed::Update(args) => !args.refused.is_empty(),
             Parsed::Edit(args) => !args.refused.is_empty(),

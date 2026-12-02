@@ -71,7 +71,7 @@ async fn one(resolved: &Resolved, log: &Arc<Log>) -> Result<Duration, (i32, Stri
 
 /// `true` on a channel of its own: when its exit status came. The status
 /// and the server's reply to the command can come in either order.
-async fn first_command(handle: &Handle<Client>) -> Result<Instant, (i32, String)> {
+pub(crate) async fn first_command(handle: &Handle<Client>) -> Result<Instant, (i32, String)> {
     let broke = |why: String| (EXIT_FAILURE, format!("{COMMAND}: {why}"));
     let channel = match handle.channel_open_session().await {
         Ok(channel) => channel,

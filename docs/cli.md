@@ -3886,6 +3886,62 @@ judges what the peer offers.
   line is `????` and says so. `--policy` without `--hop` is 64; a file that
   cannot be used is 78, before any probe.
 
+## `podssh verify-access`
+
+`podssh verify-access [OPTIONS] TARGET` checks each road of TARGET from end
+to end (T-1077, GitHub #371), one road after the other, as `podssh ssh`
+would take that road alone: the road, the end-to-end channel where the road
+runs it, the SSH login, and `true` run there, whose exit status must be 0.
+It answers, from one command, whether a node is reachable and lets its
+operator in on each of its roads.
+
+- TARGET is resolved as `podssh ssh` resolves it (`ssh_config`, `-J`, `-i`,
+  `-o`). The roads of a node (`node://NAME`, or the name alone of a member
+  of the net) are those of the race of `podssh ssh`, in its order, read as
+  `podssh ping node://NAME` reads them, so each road that starts opens its
+  one connection once more before its check. The word of a node's road is
+  the word of `--road`: `pair`, `iroh`, `derp`, `opentunnel`, `transit`,
+  `piping`, `member`, `frp`, `record-iroh`, and the others of the race. A
+  host has the road `relay`, and `direct` after it where no relay was named
+  (the fallback of `podssh ssh`), or `direct` alone with `--direct`; a
+  road of a server of the user's (`--via`, `--vless`, ...), a ticket and a
+  node over a carrier have one road each.
+- Each road is checked with the code that the copies and `ping` connect
+  with: the road reached alone, the layer above it where it runs one, the
+  channel's check of the node's key (against `--node-key`, its ticket, the
+  net or the pins, as `podssh ssh` checks it), the login, and `true` on a
+  channel of its own, as `ping --connect-runs` runs it. A node's race keeps
+  the chosen road alone (`crates/podssh-cli/src/ssh/road_only.rs`); the
+  relay road of a host goes without its direct fallback, and the direct road
+  without the relay.
+- A road that starts with the race is required. A fallback, which starts
+  only when each road before it failed (a DERP ticket kept, the transit
+  relay, the Piping Server road that nobody asked for, the direct road after
+  the relay), is listed and not checked, so that a check costs its third
+  party nothing (Q50, Q65, Q76). `--road ROAD` (repeatable, or
+  `ROAD,ROAD`) checks the roads that it names, and each is required. A word
+  that names no road is refused before anything connects (64); a road that
+  the target does not have, once its roads are read (64).
+- Each road has the bound of `--timeout`, else `PODSSH_TIMEOUT`, else 60 s,
+  10 minutes at most; past it, its row names the step that waited (75).
+- The lines on stdout: one for each road (its word, its words in the race,
+  each step with its time from the road's start, the node's key), then
+  whether each required road passed. `--json` gives one object, also after
+  a failure: `schema` (1), `podssh`, `target`, `roads`, `error` (when no
+  road could be listed) and `exit`. Each road has `road`, `name`,
+  `required`, `checked`, `ok`, `step` (`reach`, `channel`, `login` or
+  `exec`; null when not checked), `ms` (`reach`, `channel`, `login` and
+  `exec`, each null when not reached), `peer` (the node's key, as
+  `SHA256:...`, or null), `method` (the way that SSH let the user in),
+  `error` and `code`.
+- The exit is 0 when each required road passed; else the code of the first
+  required road that failed, in sysexits: 69 a road not reached, `true`
+  refused or not 0, or `PODSSH_OFFLINE`; 70 an end-to-end channel that
+  failed; 75 the bound of a road; 77 the node's key refused, the node
+  refused this client's key, or the server refused the host key or the
+  login; 78 a setting or a pair that cannot be used, as for `podssh ssh`
+  (`crates/podssh-cli/src/verify_access/`).
+
 ## `podssh keygen`
 
 `podssh man keygen` gives the flags. The rules behind them:
@@ -7865,6 +7921,10 @@ nothing did), and why.
   the status of the remote program of a measure (127 when the host lacks
   it). `ping --nodes` gives 0 when each node answered, 69 when none did,
   and 1 when some did (T-946).
+- `podssh verify-access` uses sysexits: 0 when each required road passed,
+  else the code of the first required road that failed: 64, 69 (also
+  `true` refused or not 0), 70 a failed end-to-end channel, 75 a road's
+  bound, 77 a key or a login refused, 78 (T-1077).
 - `podssh net` uses sysexits: 65 a file or a document that cannot be used,
   a key of another member at `add`, a document that `take` refuses, a false
   case of `policy test` and a widened policy of `policy diff --exit-code`;
@@ -7887,7 +7947,7 @@ nothing did), and why.
   command whose answer is its stdout: `keygen`, `doctor`, `man`, `status`,
   `config`, `agent`, `update` and `node` or `serve` with `--print-unit`;
   since T-1046 also `health`, `ping`, `play`, `relay`, `job`, `net`,
-  `share`, `session`, `detached`, `containers`, `sftp`, `--help` and
+  `share`, `session`, `detached`, `containers`, `sftp`, `verify-access`, `--help` and
   `--version`, each through the one helper, and `pipe` and `proxy`, whose
   pump says which side's output failed (`job log --follow` checks its own
   writes, as T-603 made it, and now ends 74). `relay serve` writes its own

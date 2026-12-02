@@ -6399,6 +6399,53 @@ export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test verify_access
 ```
 
+## Decision
+
+2026-12-02. The Premise holds: no command of `crates/podssh-cli/src/flags/` is named `verify-access`, read at
+`2b0de03`.
+
+- **The roads of a target.** A node's are the race of `podssh ssh`, read as `podssh ping node://NAME` reads them
+  (`ssh::node_roads::measure`): each road that starts opens its one connection once more before its check. Lost: a
+  list made with no connection, which needs the setup of the race's roads a third time beside `ride` and `measure`.
+  A host's are `relay`, and `direct` after it where `podssh ssh` takes that fallback; any other target has its one
+  road.
+- **One road alone.** Each race of the process keeps the road that `ssh::road_only` holds (one word, a process-wide
+  choice, as `connect_bound` keeps one watch: the command checks its roads one after the other); `Roads::race` ends
+  in `road_only::keep`, which also keeps the race's words and fallbacks when no road is chosen. `node_roads::reach`
+  takes the race also for a road other than the pair's where the pair's would ride alone. Lost: a parameter through
+  `ride`, `Raced` and `Rider`, whose files are at 500 lines (`roads.rs`) and whose four callers would each change.
+- **Required.** A road that starts with the race is required; a fallback that nobody named is listed and not checked,
+  so that a check costs its third party nothing (Q50, Q65, Q76); `--road` makes each road that it names required.
+  Lost: each road required, which would fail each node with an unasked Piping Server road ("not tried") and send
+  bytes to the fallbacks' third parties at each check.
+- **The channel's key and failure.** `channel::around_told` tells `e2e_peer` the node's key when its check took it,
+  and the channel's end in the words of `channel::judged`; a road's row reads them. Lost: a return of the key through
+  `ride`'s hand-off, the same 500-line limit.
+- **Exit codes.** sysexits, as `cp` and `chat`: 69 not reached, `true` refused or not 0, `PODSSH_OFFLINE`; 70 a channel
+  that failed (`judged`'s fault); 75 a road's bound; 77 a key or a login refused; 78 a setting; 64 the command line.
+  No new code. Lost: 255 as `ping` and `health` give, which cannot tell a refused key from a road out of reach.
+
+## Done
+
+Drafted 2026-12-02 (UNVERIFIED: nothing was built or run by the drafting worker).
+
+- `crates/podssh-cli/src/verify_access/` (new): `mod.rs` (the arguments, the run, the bound, the words of `--road`),
+  `roads.rs` (the list of a target's roads), `check.rs` (one road: reach, channel, login, `true`, each step's time
+  and code), `show.rs` (lines, the JSON of stable keys, the exit); unit tests in each.
+- `crates/podssh-cli/src/ssh/road_only.rs` (new): the road chosen, `Kind::id`, the list kept of a race; `roads.rs`
+  calls it at the end of `race`; `node_roads.rs` takes the race for a chosen road; `e2e_peer.rs` (new) with the two
+  lines of `channel.rs`; `ping::cold::first_command` is the crate's.
+- The table (`flags/verify.rs`, the verb in `flags.rs` and its group), the parser (`tree.rs`, `parsed.rs`,
+  `positionals.rs`, `help.rs`), dispatch, the manual (`man/notes_verify.rs`, an example, the rows of EXIT STATUS),
+  `docs/cli.md` (a section and the exit codes), `README.md` and `AGENTS.md`.
+- `cargo test -p podssh-cli --test verify_access`: UNVERIFIED (the table against `--help`, `man --json` and the
+  parser; the refusals before anything connects; a node with no pair, 78 in lines and in JSON; `--direct` to the
+  tests' server, 0 with each step; a login refused, 77 at `login`; `serve NAME` through the stand-in relay, the
+  pair's road with the node's key, and another key 77). The unit tests of `verify_access`, `road_only`, `e2e_peer`,
+  the manual's (`notes`, `examples`, `man_flag_parity`, `man_json`, `flag_table`): UNVERIFIED. Clippy, rustfmt and
+  `check-repo.py`: UNVERIFIED. `cargo todo remap` of `docs/cli.md`, `tree.rs`, `channel.rs`, `node_roads.rs` and
+  `ping/mod.rs`: not run.
+
 
 # T-1078: SSH certificates: user CAs and host certificates in `podssh serve`, and `@cert-authority` at the client
 

@@ -91,6 +91,8 @@ pub mod h2_road;
 pub mod flushing;
 // The channel's preamble met by an operator of --no-e2e (T-1023).
 pub mod e2e_seen;
+// The channel's key or failure of the road that verify-access checks (T-1077).
+pub(crate) mod e2e_peer;
 // `--forwarder`: other products' WebSocket forwarders, in place of the
 // relay (T-369).
 pub mod forwarder;
@@ -407,6 +409,8 @@ pub mod ts;
 mod upgrade_line;
 // The commit that a release build names in `--version` (T-210).
 pub mod version;
+// `podssh verify-access`: each road of a target, checked to `true` (T-1077).
+pub mod verify_access;
 // `--via URL`: a forward proxy over TLS in place of the relay (T-439).
 pub mod via;
 // `--trojan FILE`: Trojan servers in place of the relay (T-491).

@@ -38,7 +38,7 @@ fn appended(long: &str) -> bool {
     #[rustfmt::skip]
     const EACH: &[&str] = &[
         "option", "identity-file", "allow-host", "allow-dir", "sftp-option", "exclude", "deployment", "publish",
-        "cover-name", "authorized-key", "authorized-keys", "accept-env", "allow-command", "access-host",
+        "cover-name", "authorized-key", "authorized-keys", "accept-env", "allow-command", "access-host", "road",
     ];
     EACH.contains(&long)
 }
@@ -371,6 +371,9 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
     if verb.name == "health" {
         return Parsed::Health(Box::new(crate::health::HealthArgs::from_matches(&matches, refused)));
     }
+    if verb.name == "verify-access" {
+        return Parsed::VerifyAccess(Box::new(crate::verify_access::VerifyArgs::from_matches(&matches, refused)));
+    }
 
     if verb.name == "config" {
         return Parsed::Config(Box::new(crate::config_import::ConfigArgs {
@@ -437,7 +440,6 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
     if verb.name == "net" {
         return Parsed::Net(Box::new(crate::net::NetArgs::from_matches(&matches, refused)));
     }
-
     if verb.name == "exit" {
         return Parsed::Exit(Box::new(crate::exit::ExitArgs::from_matches(&matches, refused)));
     }

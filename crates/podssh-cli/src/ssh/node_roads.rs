@@ -268,7 +268,10 @@ pub(crate) async fn reach(transport: &Transport, log: &Arc<Log>) -> Result<Reach
     }
     let mut chosen = chosen(&dest).map_err(refused)?;
     let Dest { label, pair_file, trust, race, channel, .. } = dest;
-    if !chosen.races(&dest) {
+    // A road other than the pair's, chosen alone (`podssh verify-access`,
+    // T-1077), goes through the race, which keeps that road alone.
+    let alone = super::road_only::chosen().is_none_or(|id| id == "pair");
+    if alone && !chosen.races(&dest) {
         match super::node::reach(label, pair_file, trust, channel, log).await {
             Ok(reached) => return Ok(reached),
             // The upgrade refused on the way: the Piping Server road, as

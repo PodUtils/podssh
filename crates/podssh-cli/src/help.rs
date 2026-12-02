@@ -82,6 +82,7 @@ pub fn usage_tail(verb: &Verb) -> &'static str {
         "proxy" => "[OPTIONS] [--] HOST PORT | node://NAME[/ROUTE]",
         "pipe" => "[OPTIONS] A B",
         "health" => "[OPTIONS] [user@]host",
+        "verify-access" => "[OPTIONS] TARGET",
         "play" => "[OPTIONS] FILE",
         "config" => "import FORMAT FILE",
         "session" => "SUBCOMMAND [OPTIONS] [NAME] [HOST [COMMAND...] | TEXT]",

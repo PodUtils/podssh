@@ -105,6 +105,7 @@ fn each_example_parses_with_the_real_parser() {
                 Parsed::Status { .. } => "status",
                 Parsed::Ping(_) => "ping",
                 Parsed::Health(_) => "health",
+                Parsed::VerifyAccess(_) => "verify-access",
                 Parsed::Play(_) => "play",
                 Parsed::Update(_) => "update",
                 Parsed::Edit(_) => "edit",

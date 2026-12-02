@@ -10,7 +10,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
     ("Work on a host", &["run", "job"]),
     ("Copy files", &["cp", "mv", "scp", "sftp", "edit", "tx"]),
     ("Keys", &["keygen", "agent"]),
-    ("Check this host and the path", &["doctor", "status", "ping", "health"]),
+    ("Check this host and the path", &["doctor", "status", "ping", "health", "verify-access"]),
     ("The reverse road", &["node", "operator", "net", "exit", "share", "funnel"]),
     ("An SSH server here", &["serve"]),
     ("Runs in the background", &["detached"]),

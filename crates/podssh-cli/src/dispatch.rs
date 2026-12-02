@@ -174,6 +174,8 @@ pub fn run_with(p: &Parsed, s: &mut Streams<'_>, tty: Tty) -> i32 {
         Parsed::Ping(args) => answer("ping", s, |out, err| crate::ping::node::run(args, out, err)),
         Parsed::Health(args) if refusals("health", &args.refused, s.err) => EXIT_USAGE,
         Parsed::Health(args) => answer("health", s, |out, err| crate::health::run(args, out, err)),
+        Parsed::VerifyAccess(args) if refusals("verify-access", &args.refused, s.err) => EXIT_USAGE,
+        Parsed::VerifyAccess(args) => answer("verify-access", s, |out, err| crate::verify_access::run(args, out, err)),
         Parsed::Play(args) if refusals("play", &args.refused, s.err) => EXIT_USAGE,
         Parsed::Play(args) => answer("play", s, |out, err| crate::play::run(args, out, err)),
         Parsed::Update(args) if refusals("update", &args.refused, s.err) => EXIT_USAGE,

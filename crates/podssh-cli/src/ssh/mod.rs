@@ -78,6 +78,8 @@ pub mod result;
 mod transport_kind;
 // The race of a node's roads: iroh, the pair's, DERP (T-164, T-379).
 pub(crate) mod road_link;
+// One road of that race at a time, for `podssh verify-access` (T-1077).
+pub(crate) mod road_only;
 pub(crate) mod roads;
 // The roads of servers that take the relay's place (T-369 to T-441).
 pub(crate) mod servers;

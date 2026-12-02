@@ -231,6 +231,7 @@ pub fn around_told<A: Bytes + 'static>(
         let verdict = checked(key);
         if verdict.is_ok() {
             crate::connect_bound::opened();
+            crate::e2e_peer::saw(key);
         }
         verdict
     };
@@ -239,6 +240,8 @@ pub fn around_told<A: Bytes + 'static>(
     };
     let docs = podssh_relay::e2e::net::installed();
     let (cipher, session) = ends::operator_bound(app, identity, checked, route, proof, docs, tell);
+    // Its end, for the line of `podssh verify-access` (T-1077).
+    let session = async move { crate::e2e_peer::ended(session.await) };
     (Box::new(cipher), Some(Box::pin(session)), told)
 }
 

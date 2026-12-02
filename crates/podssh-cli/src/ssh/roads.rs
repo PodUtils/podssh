@@ -192,7 +192,7 @@ impl<'a> Roads<'a> {
             pinggy.push(&mut list, &mut kinds, self.record.as_ref());
         }
         self.last.push(&mut list, &mut kinds, self.record.as_ref());
-        (list, kinds)
+        super::road_only::keep(list, kinds)
     }
 
     async fn close(&self) {

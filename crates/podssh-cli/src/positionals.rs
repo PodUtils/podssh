@@ -242,6 +242,11 @@ pub fn add(cmd: Command, name: &str) -> Command {
                 .value_name("[user@]host")
                 .help("the host to read: [user@]host, host:PORT, [user@][IPV6]:PORT or ssh://[user@]host[:PORT]"),
         ),
+        "verify-access" => cmd.arg(
+            Arg::new("destination")
+                .value_name("TARGET")
+                .help("[user@]host, host:PORT or ssh://[user@]host[:PORT] for its roads to the host; node://[user@]NAME, or a member of the net, for each of the node's roads"),
+        ),
         "play" => cmd.arg(Arg::new("file").value_name("FILE").help("the recording: an asciicast v2 file")),
         // `tx send FILE` and `tx receive [DIR]`, at the far end of a session (T-831).
         "tx" => cmd.arg(Arg::new("subcommand").value_name("SUBCOMMAND").help("send or receive")).arg(

@@ -16,7 +16,7 @@ no installed `ssh`, and no TLS or crypto library of the system.
 > public name), `podssh cp`, `podssh mv`, `podssh scp`,
 > `podssh sftp` and `podssh edit` (files), `podssh doctor`, `podssh keygen`,
 > `podssh agent`, `podssh man`, `podssh status`, `podssh ping`,
-> `podssh health`, the reverse road (`podssh node`, `podssh operator`,
+> `podssh health`, `podssh verify-access` (each road of a target, checked), the reverse road (`podssh node`, `podssh operator`,
 > `podssh relay`), `podssh chat`, `podssh play` (recordings),
 > `podssh detached` (the runs of `--detach`, by their names),
 > `podssh config` (settings), `podssh mcp`, `podssh net` (the owner's

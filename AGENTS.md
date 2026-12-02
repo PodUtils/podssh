@@ -17,7 +17,7 @@ These commands work: `podssh ssh`, `podssh each`, `podssh run`, `podssh job`, `p
 public name), `podssh cp`, `podssh mv`, `podssh scp`,
 `podssh sftp` and `podssh edit` (files), `podssh doctor`, `podssh keygen`,
 `podssh agent`, `podssh man`, `podssh status`, `podssh ping`,
-`podssh health`, `podssh node`, `podssh operator`, `podssh relay`,
+`podssh health`, `podssh verify-access`, `podssh node`, `podssh operator`, `podssh relay`,
 `podssh chat`, `podssh play` (recordings), `podssh detached` (the runs of
 `--detach`), `podssh config` (settings),
 `podssh mcp`, `podssh net` (the owner's signed list of its nodes), `podssh serve` (the SSH server in
