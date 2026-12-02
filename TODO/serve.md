@@ -6584,3 +6584,49 @@ outside the networks taken fails `a_grant_routes_only_inside_the_allowed_network
 (`AF_NETLINK` of `crates/podssh-cli/src/node_install/system_text.rs`). A static `x86_64-unknown-linux-musl`
 release binary of `762e5082` went to the operator's eph-ssh, with its SHA-256 and the commit beside it. The entry is
 done.
+
+# T-1091: `podssh serve --gateway`: `ssh -R` is refused after a grant, while `-L` and SFTP pass
+
+**Source:** GitHub #375 (a member of the team, 2026-12-02), from the operator's fleet of test machines
+(PodUtils/podcrates#279, #287)
+**Category:** defect
+**Milestone:** M5
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+Through `podssh serve --gateway approve:URL` (T-1087), a client's `tcpip-forward` global request is refused, so
+`ssh -o ExitOnForwardFailure=yes -R 18082:127.0.0.1:18082 HOST` fails with "remote port forwarding failed" while
+the same upstream sshd (`AllowTcpForwarding yes`) accepts it straight. Sessions in cloud sandboxes reach the fleet's
+machines only through this gateway, and `-R` is how a machine calls a service on the session's host.
+
+## Premise
+
+- `crates/podssh-ssh/src/server/gateway/handler.rs`: the gateway's `russh::server::Handler` carries session
+  channels and `channel_open_direct_tcpip` to the upstream, and has no `tcpip_forward` or `cancel_tcpip_forward`, so
+  russh's default refuses each.
+- `crates/podssh-ssh/src/server/gateway/upstream.rs:218`: the upstream's `client::Handler` (`Pinned`) has no
+  `server_channel_open_forwarded_tcpip`, so a channel that the upstream opens back is refused.
+
+## Approach
+
+After a grant, the gateway sends each `tcpip-forward` and `cancel-tcpip-forward` of the client to the upstream
+connection with the same address and port, and answers the client with the upstream's answer (the port that the
+upstream bound, when the client asked for port 0). Each `forwarded-tcpip` channel that the upstream opens is opened
+to the client with the same address, port and originator, and the two channels are carried by `pump.rs`. A refusal
+by the upstream reaches the client as a refusal; a request before a grant, or on a route that does not permit port
+forwarding, is refused with the audit line that a refused `direct-tcpip` writes. Agent forwarding stays off.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-ssh --lib gateway
+cargo test -p podssh-cli --test serve_gateway_openssh --test serve_gateway_approve -- --nocapture
+```
+
+Against OpenSSH as the client and as the upstream sshd (the gateway's tests' harness): `ssh -R` through the gateway
+forwards a connection made on the upstream back to the client's listener, `-R 0:...` gets the upstream's port, a
+cancel frees it, and a refusal by the upstream is passed back.

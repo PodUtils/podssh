@@ -1097,3 +1097,4 @@ repository and CI).
 | [T-1088](robustness.md) | P1 | S | none | defect | done | `deny` is red on two advisories: curve25519-dalek's AVX-512 backend and snow's handshake rollback |
 | [T-1089](robustness.md) | P1 | S | M10 | defect | blocked | The magic-wormhole relays of Least Authority take secp384r1 alone, which pod-tls does not offer |
 | [T-1090](robustness.md) | P1 | S | none | defect | done | The gate's `macos` and `windows` read Linux into three tests: a pty's name, a system unit's paths, a way to run at login |
+| [T-1091](serve.md) | P1 | M | M5 | defect | open | `podssh serve --gateway`: `ssh -R` is refused after a grant, while `-L` and SFTP pass |

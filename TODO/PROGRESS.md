@@ -20,18 +20,17 @@ Read on 2026-12-01.
    (T-809), under the rules of `AGENTS.md` ("Releases"); `v1.1.0` waits for the migration too (T-446). podssh stays a beta
    until the owner calls it stable, and nothing goes to crates.io (T-687).
 3. **The milestone** is M10 (Q63, `docs/mesh.md`). Its items 0 to 3 are done but for T-106 and T-898 (measurements); of
-   item 4, T-738 is partial (its `filehost-0x0` job of `mqtt-interop.yml` passed on `main` at `2af14f3`, run 46095442230;
-   the entry closes once a session records it) and T-740 is blocked.
+   item 4, T-738 is done (2026-12-02) and T-740 is blocked.
    M5's `podssh serve` is on `main` (Q92): commands, shells, a pty, direct-tcpip, SFTP, the options of a key line,
    `--listen`, kept shells, `--audit-log` and `--totp`; its entries stay `partial` for runs in the build image or the
    operator's real sandbox.
-4. **Partial entries** (31; each `## Done` names its next step). Tests that failed at random, each waiting for its next
+4. **Partial entries** (30; each `## Done` names its next step). Tests that failed at random, each waiting for its next
    failure or a clean streak: T-779 (5 more clean runs of `scripts/m5-in-sandbox.sh`), T-796, T-849, T-858. M5's server,
    each waiting for its run in the build image (T-251) or the operator's real sandbox: T-107 to T-112, T-114, T-117, T-118,
    T-222, T-248. The migration and the release: T-684, T-446, T-847 (the push to ghcr.io, its comparison and its attestation
    run at the next release tag). Roads, pace and the mesh: T-106 (the operator's tailnet), T-598, T-660, T-666, T-670 (awaits
    a run of `feel-netem.yml` and 8 KiB chunking in podcrates, COORD-156 #369), T-710, T-718 (only a live Cloudflare Access
-   account waits), T-738, T-876 (COORD-139). Chores: T-791, T-793, T-809, T-820 (the rest awaits podcrates).
+   account waits), T-876 (COORD-139). Chores: T-791, T-793, T-809, T-820 (the rest awaits podcrates).
 5. **Blocked entries** (15; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox), T-328
    and T-376 (the operator's inputs), T-672 (a release of rustls), T-687 (the owner: stable first), T-899 (a tester's Dev Tunnel,
    #215), T-740 (a working Bare node, podcrates T-200), T-967 and T-1021 (operator rulings: "Questions for the operator"),
@@ -75,8 +74,7 @@ Read on 2026-12-01.
 
 ## Next
 
-In order: (1) T-1089 with podcrates (State, item 1) and read `upstream`; (2) close T-738 from `mqtt-interop.yml`'s
-`filehost-0x0` run on `main` (46095442230, green); (3) probe whether this session can dispatch (`AGENTS.md`, "At the
+In order: (1) T-1089 with podcrates (State, item 1) and read `upstream`; (2) take podcrates `v0.87.0`; (3) probe whether this session can dispatch (`AGENTS.md`, "At the
 start of a session", step 8), then dispatch `feel-netem.yml` (T-660, T-666, T-670: the `far` typing rate) and
 `box.yml` (T-248); (4) the owner's requests of #370 to #373 (T-1074 to T-1086) by priority; (5) handle Dependabot's #364 to #366 (for #364, verify
 `--features hyperdht`); (6) T-779's 5 clean runs of `scripts/m5-in-sandbox.sh` and T-248's local Prove; (7) look for a
@@ -136,8 +134,7 @@ operator interrupts it.
    `H2WebSockets`, at the release check, Q88).
 2. The net: T-106 (the live test of `podssh ts` with two nodes, on the operator's tailnet).
 3. Exit, routes, share and funnel: done.
-4. The public carriers of Q65 to Q78 and what their research filed: done but for T-738 (file hosts as the last carrier,
-   partial), T-740 (Bare servers as a hop, blocked) and T-499 (parked). The DNS carrier (Q107) and its form over DNS over HTTPS
+4. The public carriers of Q65 to Q78 and what their research filed: done but for T-740 (Bare servers as a hop, blocked) and T-499 (parked). The DNS carrier (Q107) and its form over DNS over HTTPS
    are done.
 5. T-446: the next beta `v1.1.0-beta.N` when podssh is nearly complete, and `v1.1.0` at the end, once the migration is
    done.

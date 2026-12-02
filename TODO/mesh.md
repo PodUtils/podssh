@@ -15572,6 +15572,13 @@ harness and planted defect added:
 - Left to close T-738: `https://git.0x0.st/mia/0x0.git` timed out from this cloud VM; read the `filehost-0x0` job of
   `mqtt-interop.yml` on GitHub Actions (`ubuntu-24.04`) after push and close T-738 once green.
 
+Done (2026-12-02): the `filehost-0x0` job of `mqtt-interop.yml` passed on `main` at `2af14f3` (run 46095442230,
+2026-11-28, `ubuntu-24.04`) against the real `mia/0x0` container at its pinned commit: `upload_fetch_delete`,
+`carrier_256k_failover` (256 KiB each way, equal digests, 429 failover, each piece deleted) and `ciphertext_only`
+passed, and the plant `planted_unsealed` was caught (exit 101); `cargo todo interop --logs` scored
+`filehost-0x0 4 0 1 0 0 4` (4 passed, the one `env` row within the baseline's allowance). Each part of the Prove
+has run: the stand-ins, the real host's software, the plant and the live run of each host from Actions.
+
 # T-739: VMess's AEAD form over a WebSocket and TLS: the third line form of the public proxy nodes
 
 **Source:** the operator's ruling Q78 (2026-11-02).
