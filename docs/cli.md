@@ -5622,6 +5622,26 @@ that the owner's key signs, and that each end keeps.
   refused, and `--roles` with it is 64. Each end writes one line on stdout.
   A wrong code, a code that nobody holds, and a refusal at either end are
   77; no mailbox reached, or nobody within 10 minutes, 69.
+- **A new device by a token** (T-1079, drafted 2026-12-02), with no person
+  at either end and no connection, for cloud-init and an image:
+  `mint-token [NAME] --token-file FILE` on the owner's host, with `--ttl
+  DURATION` (1m to 720h, 1h by default), `--role ROLE` (one role, `node` by
+  default), `--owner-key` and `--days`. It makes the member's key, signs
+  NAME (`ROLE-HEX` by default) into the net as `add` does, keeps the serial,
+  and writes FILE new with mode 0600 (64 with no `--token-file`, 73 when
+  FILE is there). The token is one line of JSON (`podssh-net-token` 1, `id`,
+  `net`, `owner`, `member`, `role`, `issued`, `expires`, `key`, the member's
+  seed in hex, and `document`, the signed document in base64), then the
+  owner's SSHSIG in the namespace `podssh-net-token`, which `ssh-keygen -Y
+  sign -n podssh-net-token` makes too. `join --token-file FILE` reads FILE
+  as a secret file (78 for a link or a mode open to others), checks the
+  signature, the document's, and that both name one net, owner, member, key
+  and role (65), then the scope: `--owner`, the net held (77). A token past
+  its end, or one whose `id` this host recorded, is 77. Then the key goes
+  to `--key FILE` or `node-NAME.key`, never over another key (78), the
+  document is taken by the rule of `take`, the `id` is recorded
+  (`net-tokens.spent` in the cache, or `FILE.tokens` beside the file of
+  `PODSSH_NET`), and FILE is removed.
 - **The rule of a new document**: the owner's signature, an end still to
   come, and, when a document is held, the same owner and a higher serial;
   the same document again is no change (0). The first document is the one

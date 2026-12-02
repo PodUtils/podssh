@@ -16,8 +16,10 @@
 //! with no connection. A new device joins by a short code (T-616): the
 //! owner's `invite NAME` signs its key in as `add` would, and the device's
 //! `join` takes the document as `take` does (`invite`, `join`,
-//! `invitation`). stdout carries the answer (a list, a document, a verdict);
-//! podssh's words go to stderr. `podssh status --net` lists the members and
+//! `invitation`), or with no person at either end by a token (T-1079): the
+//! owner's `mint-token`, which signs the member in, and the device's `join
+//! --token-file` (`mint_token`, `join_token`, `token`). stdout carries the
+//! answer (a list, a document, a verdict); podssh's words go to stderr. `podssh status --net` lists the members and
 //! the road that last reached each from this host (`state`, `reached`).
 //! A gateway's routes are a section of the document (T-902, `gateway`):
 //! the owner's `gateway set NAME FILE` and `gateway rm NAME`, each end's
@@ -32,10 +34,14 @@ mod gateway_cmd;
 mod invitation;
 mod invite;
 mod join;
+// A join by a token, with no person at either end (T-1079).
+mod join_token;
 pub mod lookup;
 pub mod mint;
+mod mint_token;
 pub mod policy;
 mod policy_cmd;
+pub mod token;
 // A node's net from a signed document at an https:// URL (T-715).
 pub mod remote;
 // A destination tag:NAME, each member of the tag in turn (T-750).
@@ -94,6 +100,13 @@ pub struct NetArgs {
     pub expect: Option<String>,
     /// `--exit-code` of `policy diff`: 65 when the policy widens a pair.
     pub exit_code: bool,
+    /// `--token-file FILE` of `mint-token` (the new file) and `join` (the
+    /// token to take), T-1079.
+    pub token_file: Option<String>,
+    /// `--ttl DURATION` of `mint-token`: how long the token can join.
+    pub ttl: Option<String>,
+    /// `--role ROLE` of `mint-token`: the one role of the member.
+    pub role: Option<String>,
     pub refused: Vec<(String, &'static str, &'static str)>,
 }
 
@@ -119,6 +132,9 @@ impl NetArgs {
             dry_run: matches.get_flag("dry-run"),
             expect: get("expect"),
             exit_code: matches.get_flag("exit-code"),
+            token_file: get("token-file"),
+            ttl: get("ttl"),
+            role: get("role"),
             refused,
         }
     }
@@ -130,7 +146,7 @@ pub fn now() -> i64 {
 }
 
 /// The subcommands, as a refusal names them.
-const SUBCOMMANDS: &str = "init, add, rm, renew, invite, join, ls, show, take, policy or gateway";
+const SUBCOMMANDS: &str = "init, add, rm, renew, invite, mint-token, join, ls, show, take, policy or gateway";
 
 /// Run the verb; returns the process exit code.
 pub fn run(args: &NetArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -152,6 +168,8 @@ fn dispatch(word: &str, args: &NetArgs, out: &mut dyn Write, err: &mut dyn Write
         "gateway" if gateway_cmd::signs(&args.args) => edit::run(word, args, err),
         "gateway" => gateway_cmd::run(args, out, err),
         "invite" => invite::run(args, out, err),
+        "mint-token" => mint_token::run(args, out, err),
+        "join" if args.token_file.is_some() => join_token::run(args, out, err),
         "join" => join::run(args, out, err),
         "ls" => ls(out, err),
         "show" => show(args.signature, out, err),
@@ -171,6 +189,8 @@ fn checked(args: &NetArgs) -> Result<&str, Refusal> {
         "rm" => (1, "rm NAME"),
         "take" => (1, "take FILE"),
         "invite" => (1, "invite NAME"),
+        // NAME is the token's own choice when it is not given.
+        "mint-token" => (args.args.len().min(1), "mint-token [NAME]"),
         "renew" | "join" | "ls" | "show" => (0, word),
         "policy" => policy_cmd::shape(&args.args)?,
         "gateway" => gateway_cmd::shape(&args.args)?,
@@ -185,9 +205,19 @@ fn checked(args: &NetArgs) -> Result<&str, Refusal> {
         ("policy" | "gateway", Some(verb)) => format!("{word} {verb}"),
         _ => word.to_string(),
     };
-    let signing: &[&str] =
-        &["init", "add", "rm", "renew", "invite", "policy set", "policy clear", "gateway set", "gateway rm"];
-    let flags: [(&str, bool, &[&str]); 15] = [
+    let signing: &[&str] = &[
+        "init",
+        "add",
+        "rm",
+        "renew",
+        "invite",
+        "mint-token",
+        "policy set",
+        "policy clear",
+        "gateway set",
+        "gateway rm",
+    ];
+    let flags: [(&str, bool, &[&str]); 18] = [
         ("--owner-key", args.owner_key.is_some(), signing),
         ("--days", args.days.is_some(), signing),
         ("--roles", args.roles.is_some(), &["add", "invite"]),
@@ -203,6 +233,9 @@ fn checked(args: &NetArgs) -> Result<&str, Refusal> {
         ("--dry-run", args.dry_run, &["policy set"]),
         ("--expect", args.expect.is_some(), &["policy set"]),
         ("--exit-code", args.exit_code, &["policy diff"]),
+        ("--token-file", args.token_file.is_some(), &["mint-token", "join"]),
+        ("--ttl", args.ttl.is_some(), &["mint-token"]),
+        ("--role", args.role.is_some(), &["mint-token"]),
     ];
     if let Some((flag, _, with)) = flags.iter().find(|(_, given, with)| *given && !with.contains(&form.as_str())) {
         return Err(Refusal::usage(format!("{flag} is for podssh net {}", with.join(", "))));

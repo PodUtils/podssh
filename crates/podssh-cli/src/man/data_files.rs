@@ -237,6 +237,13 @@ pub fn files() -> Vec<(Vec<String>, String)> {
                 .to_string(),
         ),
         (
+            vec![crate::net::token::SPENT_FILE.to_string(), format!("FILE{}", crate::net::token::SPENT_SUFFIX)],
+            "The join tokens that this host took (podssh net join --token-file), in the cache, or beside the file of \
+             PODSSH_NET: an id and its end on each line, mode 0600. A token whose id is there is refused (77). An id \
+             goes a day after its end; a record that cannot be read refuses each token. It holds no secret."
+                .to_string(),
+        ),
+        (
             vec!["the file of --shadowsocks".to_string()],
             "The Shadowsocks servers of --shadowsocks: ss:// lines, subscription lines and access keys (see podssh \
              ssh). Its keys hold passwords. So podssh reads it as it reads each secret file, at its own path: only \

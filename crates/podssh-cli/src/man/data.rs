@@ -97,7 +97,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              cannot be made; no host has run. podssh keygen: the directory of -f is not there, or is no directory. \
              podssh ssh: the directory of --result-file, -E or --record is not there, so nothing ran; or the file \
              of -E or --record cannot be made. podssh job fetch: its DIR, or a file in it, cannot be made here. \
-             podssh session start and serve: the path of --socket cannot take a socket, so nothing connected.",
+             podssh session start and serve: the path of --socket cannot take a socket, so nothing connected. \
+             podssh net mint-token: the file of --token-file is there already, or cannot be made or written.",
         ),
         row(
             sysexits::EX_IOERR,
@@ -134,7 +135,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              the bind of the session's socket. podssh net policy check: the policy does not let FROM reach TO. \
              podssh agent: a wrong passphrase, or a wrong lock password. podssh verify-access: on a required \
              road, the node's key was refused, the node refused this client's key, or the server refused the \
-             host key or the login.",
+             host key or the login. podssh net join --token-file: the token ended, this host used it already, or it \
+             is of another owner or net.",
         ),
         row(
             sysexits::EX_CONFIG,

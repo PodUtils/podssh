@@ -27,7 +27,7 @@ This page is the design. Each part names its entry, and
 | A tailnet: a coordination server, node keys, Tailnet Lock | A net: a list of the user's nodes, signed by the user's own key, held by each node; no server to trust | T-429 |
 | MagicDNS | A member's name: `podssh ssh NAME`, `node://NAME` | T-429 |
 | ACLs and grants | The net's policy, signed by the owner, checked at each node; a grant used once, checked at the node | T-430, T-226 |
-| Auth keys, a device's approval | Pairing by a short code over a public mailbox, with a PAKE; a new device's join of the net by one, its owner checked at the device | T-086, T-616 |
+| Auth keys, a device's approval | Pairing by a short code over a public mailbox, with a PAKE; a new device's join of the net by one, its owner checked at the device; a pre-auth token that the owner mints, for a device with no person at it | T-086, T-616, T-1079 |
 | DERP and peer relays | The roads race (iroh, DERP, pairs, quick tunnel, the carriers of Q65); the relay as a role of a node, and as the net's iroh relay and DERP server; a member that relays for two others | T-169, T-427, T-428, T-434, T-720 |
 | Exit nodes | `podssh node --exit`: the node's egress for its owner's forward road, and a local SOCKS5 or HTTP proxy when the user asks | T-431 |
 | Subnet routers | `--routes CIDR,...`: the private networks that the node reaches, for the net | T-432 |
@@ -85,7 +85,9 @@ there is no server to trust and nothing to hold up (T-429).
   says it on its side (`podssh net join`), and both ends run SPAKE2 over a
   public magic-wormhole mailbox (Q65, T-086); the owner's side then signs
   the new key into the net, and gives the device the signed document
-  (T-616, below).
+  (T-616, below). With no person at either end, `podssh net mint-token`
+  signs the member in on the owner's host and writes a token, which `podssh
+  net join --token-file` takes on the device (T-1079, below).
 - **Leaving.** A member removed from a newer document is refused by each
   member that has that document; a member that a lost key held is removed
   the same way.
@@ -208,6 +210,23 @@ What T-616 built (drafted 2026-11-04; [cli.md](cli.md), "`podssh net`"):
   device: `podssh net invite NAME` again gives the device the document
   held, by a new code, as the key is the member's already; never a serial
   that the device holds and the owner does not.
+
+What T-1079 drafted (2026-12-02; [cli.md](cli.md), "`podssh net`"), as
+Tailscale's pre-auth keys, with no coordination server:
+
+- The owner's host makes the member's key and signs the member in at the
+  mint, so the device needs nobody when it joins: the token carries the key
+  and the signed document that names it, and the owner's signature over
+  both in a namespace of its own (`crates/podssh-cli/src/net/token.rs`).
+- Its scope is one net, one owner, one member and one role; its time is
+  `--ttl`, checked at the join. It joins once on a host: the host records
+  its id, and removes the token's file.
+- What it cannot do: tell a second host that used a copy before its end,
+  as no owner's host is there to see it. Such a host is the same member,
+  with the same key; `podssh net rm NAME` removes it. A claim at the
+  owner's host or at its relay role (T-1080's lease) would close that, at
+  the cost of a host that is up at the join (TODO/mesh.md, T-1079,
+  Decision).
 
 What T-435 built (2026-11-04; [cli.md](cli.md), "The status of the
 net"), as Tailscale's `ping`, `status` and `netcheck`:

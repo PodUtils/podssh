@@ -19,6 +19,9 @@ use crate::keygen_sign::{self, Signing};
 /// The namespace of the signature: a signature of the net is no signature
 /// of git's, nor of a file's.
 pub const NAMESPACE: &str = "podssh-net";
+/// The namespace of a join token's signature (T-1079): a token's signature
+/// is no document's, nor a document's a token's.
+pub const TOKEN_NAMESPACE: &str = "podssh-net-token";
 /// Where the armoured signature starts, on a line of its own.
 const ARMOUR: &[u8] = b"-----BEGIN SSH SIGNATURE-----";
 
@@ -70,23 +73,37 @@ pub fn split(signed: &[u8]) -> Result<(&[u8], &[u8]), String> {
 /// its owner field says.
 pub fn verify(bytes: &[u8], signature: &[u8]) -> Result<Signed, String> {
     let doc = Doc::parse(bytes)?;
+    check_owner(bytes, signature, &doc.owner, NAMESPACE, "the document")?;
+    let signature = String::from_utf8(signature.to_vec()).map_err(|_| "the signature is not text".to_string())?;
+    Ok(Signed { doc, bytes: bytes.to_vec(), signature })
+}
+
+/// Whether the armoured `signature` is a signature in `namespace` over
+/// `bytes`, made by the plain key `owner` (an OpenSSH line); `what` names
+/// the signed thing in the words. Another key's signature is refused,
+/// whatever the signed bytes say of their owner.
+pub(crate) fn check_owner(
+    bytes: &[u8],
+    signature: &[u8],
+    owner: &str,
+    namespace: &str,
+    what: &str,
+) -> Result<(), String> {
     let read = sshsig::read_signature(signature)?;
     if read.certificate.is_some() {
-        return Err("the document is signed with a certificate; a net's owner signs with a plain key".into());
+        return Err(format!("{what} is signed with a certificate; a net's owner signs with a plain key"));
     }
-    let owner = PublicKey::from_openssh(&doc.owner).map_err(|e| format!("the owner's key: {e}"))?;
+    let owner = PublicKey::from_openssh(owner).map_err(|e| format!("the owner's key: {e}"))?;
     if read.signature.public_key() != owner.key_data() {
         let by = PublicKey::new(read.signature.public_key().clone(), "");
         return Err(format!(
-            "the document is signed by {}, not by its owner {}",
+            "{what} is signed by {}, not by its owner {}",
             podssh_ssh::known_hosts::fingerprint(&by),
             podssh_ssh::known_hosts::fingerprint(&owner)
         ));
     }
     let prehash = sshsig::digest(&mut &bytes[..], read.signature.hash_alg()).map_err(|e| e.to_string())?;
-    sshsig::check(&read.signature, NAMESPACE, &prehash)?;
-    let signature = String::from_utf8(signature.to_vec()).map_err(|_| "the signature is not text".to_string())?;
-    Ok(Signed { doc, bytes: bytes.to_vec(), signature })
+    sshsig::check(&read.signature, namespace, &prehash)
 }
 
 /// The signed form, checked.
@@ -161,10 +178,15 @@ pub(crate) fn owner_of(path: &Path) -> Result<(String, Signing), String> {
 /// The armoured signature of `bytes`, as `ssh-keygen -Y sign` makes it,
 /// with SHA-512.
 pub(crate) fn sign_bytes(signing: &Signing, bytes: &[u8]) -> Result<String, String> {
+    sign_bytes_in(signing, NAMESPACE, bytes)
+}
+
+/// [`sign_bytes`] in `namespace`: a join token's is [`TOKEN_NAMESPACE`].
+pub(crate) fn sign_bytes_in(signing: &Signing, namespace: &str, bytes: &[u8]) -> Result<String, String> {
     let prehash = sshsig::digest(&mut &bytes[..], HashAlg::Sha512).map_err(|e| e.to_string())?;
     let signature = match signing {
-        Signing::Key(key) => sshsig::sign(key, NAMESPACE, HashAlg::Sha512, &prehash)?,
-        Signing::Agent(public) => keygen_sign::with_agent(public, NAMESPACE, HashAlg::Sha512, &prehash)?,
+        Signing::Key(key) => sshsig::sign(key, namespace, HashAlg::Sha512, &prehash)?,
+        Signing::Agent(public) => keygen_sign::with_agent(public, namespace, HashAlg::Sha512, &prehash)?,
     };
     sshsig::armour(&signature, None)
 }

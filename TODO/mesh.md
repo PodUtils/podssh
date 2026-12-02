@@ -17477,12 +17477,76 @@ cannot enrol a node unattended.
 in time; `podssh net join --token-file FILE` (the file refused when others can read it or it is a link, T-1081)
 enrols with it. A token used twice or expired is refused with its own code.
 
+## Decision
+
+Made 2026-12-02 by the drafting agent, as no ruling covers it.
+
+- **The owner's host signs the member in at the mint, and the token carries the member's key.** `podssh net mint-token
+  [NAME] --token-file FILE --ttl DURATION --role ROLE` makes an Ed25519 key, adds NAME with that key and the one role
+  as `add` does, signs and keeps the serial, and writes one file: a line of JSON (its form, a random id of 128 bits,
+  the net, the owner, the member, the role, `issued`, `expires`, the seed, and the signed document in base64) and the
+  owner's SSHSIG over that line in the namespace `podssh-net-token`. The device checks that signature against the
+  token's owner (and `--owner`, and the net held), the document's own, and that both name one net, owner, member, key
+  and role, before a field is used; so the token is verified as the net's document is, by the same owner key, and
+  `ssh-keygen -Y sign -n podssh-net-token` makes one too. With no `--owner` and no net held, the token's owner is
+  taken: the file is a secret file of this user (T-1081), which only the owner's host could sign, as a provisioner
+  places a key; `--owner` pins it where the image knows the fingerprint.
+- **Single use, honestly.** A token joins once on a host: the device records the id (`net-tokens.spent` in the
+  cache, or `FILE.tokens` beside the file of `PODSSH_NET`), refuses an id recorded (77), and removes the token's file
+  once the key is in its key file. A token past `expires` is refused (77). What this cannot do: refuse a copy that a
+  second host uses before the end, as no owner's host is there to see the first use. Such a host becomes the same
+  member, with the same key (no more than the token gave), and `podssh net rm NAME` removes it. The manual says so,
+  and asks for a short `--ttl`.
+- Lost: (1) **a claim at the owner's host** (the device makes its own key and sends it with the token; the owner's
+  host checks the id, records it, signs the key in): true single use, and the private key never travels, but the
+  owner's host must be up and serve claims unattended at each join, which this entry's Problem (a host that cannot
+  wait for its owner) rules out today. (2) **A nonce recorded at the relay role** (T-1080's single-use lease, at a
+  `podssh relay serve` of the owner's): single use where the role is reached, after T-1080; a later entry can add it
+  as a second check, with the token's id as the lease's. (3) **A grant in the document that each node honours for the
+  first key that claims it**: two nodes can see two first keys, and no node can tell which came first. (4) **The
+  member's time bound in the document** (`join_by`): an older podssh would ignore the field and keep the member;
+  making it a required part would refuse the document at each older end.
+- `--role` takes one role, as the owner's request names it (`--role node`), beside `add`'s and `invite`'s `--roles
+  LIST`: a token is bound to one scope. `--ttl` is 1m to 720h, an hour by default (an image that boots a while after
+  its mint), and no longer than the document lasts (`--days`). The token goes to a new file of mode 0600 alone, never
+  stdout, as it holds a key.
+- Codes: 78 a token's file that is a link, open to others or missing (T-1081), or a key file that holds another key;
+  65 a token that does not read or check; 77 a token of another owner or net, past its end, or used here; 73 a
+  `--token-file` of the mint that is there or cannot be written.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test net_join_token
 ```
+
+## Done
+
+Drafted 2026-12-02 by a drafting agent, on the draft of T-1081; UNVERIFIED (nothing was built or run).
+
+- Changed: `crates/podssh-cli/src/net/token.rs` (new: the token's form, its check, the record of the ids used),
+  `net/token_tests.rs` (new), `net/mint_token.rs` (new), `net/join_token.rs` (new), `net/mod.rs` (the subcommand, its
+  flags and their table of subcommands), `net/sign.rs` (`check_owner` and `sign_bytes_in`, a namespace of their own;
+  the words of a document's refusals unchanged), `flags/node.rs` (`--token-file`, `--ttl`, `--role`; `--owner-key`,
+  `--days` and `--key` name mint-token), `positionals.rs`, the manual (`man/notes_net.rs`, three notes;
+  `man/data.rs`, the rows of 73 and 77; `man/data_files.rs`, the record's row), `docs/cli.md`, `docs/mesh.md`, and
+  `crates/podssh-cli/tests/net_join_token.rs` (new).
+- The tests: `net_join_token` mints a token (mode 0600, no line holds it, the member `node-HEX` in the owner's net),
+  joins on a second home (stdout's line, the device's `net ls` names the member with the owner's fingerprint of its
+  key, the token's file gone), and refuses a copy of it on the same host (77, the document unchanged, the copy kept);
+  refuses `--owner` of another key (77), a host that holds another net (77), a changed role (65), a file that is no
+  token (65), a file of mode 0644 and a link (78, the line naming the file and no byte of the token); refuses the
+  mint's faults (64: no `--token-file`, `--ttl` 10s, 721h and `soon`, `--role admin`, two names, `--ttl` with join;
+  73: a file that is there; 64: a member's name taken, with no file made); and, with OpenSSH's `ssh-keygen -Y sign -n
+  podssh-net-token`, takes a token that it signed, refuses one past its end (77) and one signed by another key (65).
+  `token_tests` reads a token back whole, its Debug with no key; refuses a changed byte, the line signed in the
+  document's namespace, a role and a key that its document does not give, and three that are no token; and records
+  an id once, drops it a day past its end, and refuses a record that others can read.
+- Result: UNVERIFIED — `cargo test -p podssh-cli --test net_join_token`, `net::token::tests`, `net::tests`, `net`,
+  `net_invite`, `flag_table`, `man_flag_parity`, `man_page`, `man_json`, `pod_model` (the sentences of the new texts
+  were counted by a script of the rule, each at 25 words or fewer); clippy, rustfmt and the Windows check; `llms.txt`
+  and `llms-full.txt` written again from the manual.
 
 # T-1093: hostc's protocol 6: the hosted server refuses version 5, so podssh's hostc road fails
 

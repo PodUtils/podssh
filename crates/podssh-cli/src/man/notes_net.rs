@@ -41,6 +41,23 @@ pub const NET: &[&str] = &[
      the pairing's: magic-wormhole's public one, then Least Authority's, or --pair-mailbox URLS and \
      PODSSH_PAIR_MAILBOX, such as podssh relay serve's wss://HOST/v1/mailbox; no turns the code off (78), and add and \
      take are the way left.",
+    "podssh net mint-token [NAME] --token-file FILE, on the owner's host, enrols a device with no person at either \
+     end, for cloud-init or an image. It makes the member's key and signs the member NAME into the net, with the one \
+     role of --role (node by default), as add does. NAME is ROLE-HEX by default, from the key. It writes the token to \
+     FILE, a new file of mode 0600 (64 with no --token-file, 73 when FILE is there). The token never goes to \
+     stdout or a terminal. The token holds the member's secret key and the signed document that names it. The owner's \
+     key signs it with SSHSIG in the namespace podssh-net-token, so it is no document's signature. It can join \
+     until --ttl passes, 1m to 720h, an hour by default; stdout has one line, with no secret.",
+    "podssh net join --token-file FILE takes such a token on the device, with no code and no connection. FILE must \
+     be a secret file (see FILES): a link, or a file that others can read, is refused (78). The owner's signature, \
+     the document's and the member's key and role in it are checked (65 when one fails). The owner of --owner, and \
+     the net that this host holds, must be the token's. A token of another owner or net is refused (77). So is a \
+     token past its end, or one that this host used already; nothing is kept. Then the member's key goes to --key \
+     FILE, else node-NAME.key in the cache, never over another key (78). The document is taken as take takes it. \
+     The token's id is recorded beside net.doc, and FILE is removed, as the key file holds its key now.",
+    "A token joins once on each host: the record of its id refuses it again. A copy used on a second host before its \
+     end makes that host the same member, with the same key: no owner's host is there to see it. So keep the token \
+     as a key is kept, and give it a short --ttl. podssh net rm NAME removes a member that you did not enrol.",
     "Each end keeps the newest document that it was given, in net.doc of the cache (or the file of PODSSH_NET). It \
      takes another only with the owner's signature, a serial higher than the one held, and an end still to come; its \
      first is the one that the user takes, whose owner --owner can name. Two ends of the net give each other the newer \
