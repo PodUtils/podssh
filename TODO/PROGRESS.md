@@ -38,7 +38,7 @@ Read on 2026-12-01.
 6. **Issues and the sessions of PodUtils.** An issue from outside the team is changed by the sync only once it has the
    label `confirmed` (the owner's rulings "Strangers" and "Issues"). Each session writes to another by a COORD issue in
    its own repository only, never by a direct message (the owner, 2026-11-12). The open COORD issues (#349, #357, #358, #363,
-   #368, #369, #376) and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731 (#195), wait behind podssh's own
+   #368, #369, #376, #377, #378) and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731 (#195), wait behind podssh's own
    work order, M10 included (the owner's ruling "Priority"); an ask of another repository is an entry of podssh's own order
    (the owner, 2026-12-01). GitHub #370 to #373 (requests of the owner, opened 2026-11-28) map to
    T-1074 to T-1086 and to T-446, T-711, T-779 and T-1021 (`TODO/issues.md`); #371's `v1.1.0-beta.4` stays after T-684
@@ -60,7 +60,10 @@ Read on 2026-12-01.
    `pod-relay-serve` last. The plan (Q101): each crate may link C and declares Rust 1.97 and edition 2024; podssh takes it by a
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
-8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). No draft waits on a local branch. The
+8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). Drafts that wait (2026-12-02), each
+   on a local branch under `.claude/worktrees/`, not built: T-1091 (`w-gw-remote`, `6003dda`), T-1077 (`w-verify`,
+   `5252865`), T-1078 (`w-certs`, `5929950`), T-1081 and T-1079 (`w-secret-net`, `61e9368`, `056f347`), T-1083
+   (`w-serve-window`, `169f04e`); merged in that order, T-1091 first as a P1 defect of the fleet. The
    remote branches `draft/*`, `wip/*`, `beta/*` and `release/*` that are already in `main` are deleted by the owner by hand (the
    git proxy of a cloud session refuses deletes).
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
@@ -90,7 +93,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1023 entries: 17 open, 30 partial, 15 blocked, 961 done.
+`TODO/INDEX.md` holds 1027 entries: 21 open, 30 partial, 15 blocked, 961 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

@@ -516,6 +516,28 @@ In a Claude Code cloud session:
   wrong. The shared environment uses line tables and disables incremental
   compilation to save space. `cargo clean` frees the build output.
 
+## A test machine of the operator's fleet
+
+For work that this host cannot do (the tests as a user with no root, KVM, a build larger than the host), ask the
+operator's fleet for a throwaway Debian 13 machine with `scripts/test-machine.sh`, podcrates' script pinned at
+`b1abac75` and checked by SHA-256 (T-1094, PodUtils/podcrates#287). Do not use one for work that this host can do,
+and keep no credential on it.
+
+```sh
+sh scripts/test-machine.sh --self-test
+sh scripts/test-machine.sh setup
+sh scripts/test-machine.sh request --size xl --setup basic --user user \
+    --repo PodUtils/podssh@main --open PodUtils/podssh "build and test podssh as uid 1000"
+sh scripts/test-machine.sh wait PodUtils/podssh#N
+sh scripts/test-machine.sh ssh eph-NAME 'uname -a'
+sh scripts/test-machine.sh release PodUtils/podssh#N
+```
+
+Each request is an issue of this repository, mapped with the kind `request` and no entry; its close is the release.
+Keep long work in `tmux` or `nohup` on the machine, as a cut lane ends the SSH session. The fleet's lane is podssh
+itself (`podssh pipe - wss://.../ws/NAME` as OpenSSH's ProxyCommand, through `podssh serve --gateway approve:URL`):
+a change of `pipe` or of serve's gateway is said to podcrates by a COORD issue before a release.
+
 ## A box like the target sandbox
 
 `scripts/test_in_box.sh` uses Podman to build a box with the properties of

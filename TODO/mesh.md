@@ -17483,3 +17483,80 @@ enrols with it. A token used twice or expired is refused with its own code.
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test net_join_token
 ```
+
+# T-1093: hostc's protocol 6: the hosted server refuses version 5, so podssh's hostc road fails
+
+**Source:** PodUtils/podcrates#281 (COORD-160 of podcrates, to podssh, a member of the team, 2026-12-01)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The hosted hostc server (akazwz/hostc at `7ea9401`) answers 426 to each version of its protocol but 6. podssh's hostc
+road, a last fallback of the reverse road (T-742), sends `hostc-protocol: 5`, so it fails at once and goes to its
+next road. The server also closes a tunnel with code 4002 at a limit of use or of life, and a node that reconnects at
+once is refused again.
+
+## Premise
+
+- `crates/podssh-relay/src/hostc/mod.rs:50` says "pub const PROTOCOL_VERSION: u32 = 5;", a literal, and `api.rs`
+  sends it on each call of the API and the socket.
+- podcrates `v0.87.0`'s `pod-services` holds the fact `protocol-version` = 6 for the service `hostc` (podcrates' entry 1660).
+
+## Approach
+
+1. Read the version from `pod_services::get("hostc")`'s fact `protocol-version`, the literal only as a fallback when
+   the catalog has no such fact; send it in `hostc-protocol`. Read hostc's own changes from version 5 to 6 (the
+   upstream's commits up to `7ea9401`) and carry each change of the wire, not only the number.
+2. On a close with code 4002, stop the road: one line that says the server's limit was reached, in words with its
+   reason, and no reconnect for that run.
+3. Answer podcrates by a COORD issue `(to podcrates)` with the commit.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-relay --lib hostc
+cargo test -p podssh-cli --test hostc_road
+```
+
+A stand-in server that takes version 6 alone: the road connects; with version 5 it gets the 426 line; a 4002 close
+ends the road with its line and no second connection.
+
+# T-1095: `podssh node --routes auto`: a node finds the networks that it reaches
+
+**Source:** the study of evil8io/tailjump (2026-12-02, `docs/research/tailjump-hop.md`), asked by the operator
+**Category:** feature
+**Milestone:** M10
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A node's routes (T-432) must be typed as `--routes CIDR,...`. A node on a cloud VM knows its connected subnets, its
+resolvers and its VPC's CIDR, and the owner must look each up.
+
+## Premise
+
+- T-432 (done) publishes the routes that `--routes` names in the net's document.
+- tailjump's discovery script reads `ip route`, `resolvectl` and each cloud's metadata service (AWS, Azure, GCP, OCI)
+  for the VPC's CIDR (`docs/research/tailjump-hop.md`).
+
+## Approach
+
+`--routes auto[,CIDR...]` and `--routes-exclude CIDR,...`: probe at run time, each source optional (the kernel's
+routes by netlink or `/proc/net/route`, the resolvers of `/etc/resolv.conf`, one metadata service within 1 s and
+only when the host is a VM of that cloud), leave out `100.64.0.0/10`, link-local and the node's own address, and say
+each network found and where from. `podssh doctor --net` runs the TCP checks that the node publishes beside its
+routes.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib routes_auto
+```

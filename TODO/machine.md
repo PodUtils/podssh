@@ -2548,3 +2548,34 @@ ignored: `cargo test -p podssh-relay --features quic --test quic_socket_fails` 1
 way that fails each read with ECONNRESET under its bound of CPU. The planted defect (the bound left out) is the code of
 `pod-quic` now, so it is podcrates' to plant (Rule Q3); this test is the check in podssh that fails without the bound,
 as it did on `v0.50.0` (the Correction above).
+
+# T-1096: DNS and UDP in a stream while a bulk copy runs on the same road: measured, and a lane of their own if slow
+
+**Source:** the study of evil8io/tailjump (2026-12-02, `docs/research/tailjump-hop.md`): its spike 10 measured DNS at
+355 to 795 ms behind a bulk transfer on one SSH connection, asked by the operator
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podssh carries UDP in a stream (`pod_session::udp`, re-exported by `podssh-relay`) beside a node's other channels. A DNS query that
+waits behind a bulk copy on the same connection can take hundreds of milliseconds, and no test measures it.
+
+## Premise
+
+- T-660 measures a key's echo while a download runs; no measurement covers a UDP datagram in a stream.
+
+## Approach
+
+Add a row to T-660's lab (`feel-netem.yml`): DNS queries through a node's UDP while a download of 64 MiB runs on the
+same road, p50 and p99. When p99 is over 150 ms on the lab's far profile, give the UDP flow a stream or a connection of
+its own (a lane), as T-666 gives bulk its own stream on iroh.
+
+## Prove
+
+```sh
+gh workflow run feel-netem.yml -R PodUtils/podssh --ref main
+```

@@ -4388,7 +4388,7 @@ Finding 15: `podssh tx --help` showed `[FILE | DIR]...` (repeatable), but a seco
 ## Premise
 
 - The near end asks, and replaces only after `y`: `crates/podssh-ssh/src/zmodem/session/envelope.rs:283` says "exists. Replace it?
-  [y/N]" in the question; the far end never replaces: `crates/podssh-ssh/src/zmodem/far.rs:238` says "exists, and was not
+  [y/N]" in the question; the far end never replaces: `crates/podssh-ssh/src/zmodem/far.rs:242` says "exists, and was not
   replaced" and the end is `Failure::Stopped`, exit 75.
 - The positional of `tx` takes any number of words, `crates/podssh-cli/src/positionals.rs:247`, and `ask` in `crates/podssh-cli/src/tx.rs`
   refused a second one, so the help's "..." promised what the run refused.
@@ -4452,7 +4452,7 @@ visible. The manual said only that the near end removes the first line.
 
 - The far end writes the trigger and its frames to its own terminal and nothing else: `crates/podssh-ssh/src/zmodem/far.rs:293`
   (`put`) writes each frame in parts of half the pane; its last frame goes at the end in `drive`
-  (`crates/podssh-ssh/src/zmodem/far.rs:122`). It keeps no count of the rows that a terminal gave them.
+  (`crates/podssh-ssh/src/zmodem/far.rs:114`). It keeps no count of the rows that a terminal gave them.
 - The near end removes the trigger line from its screen only while it watches; with `PODSSH_ZMODEM=off`, or through a control master,
   it watches for nothing.
 
@@ -4514,7 +4514,7 @@ never saw.
 ## Approach
 
 One function, `files::cannot_create(dir, error)`, gives "a file could not be created in DIR: " and the system's words; the far end's
-failure (`crates/podssh-ssh/src/zmodem/far.rs:247`) and the near end's line (`crates/podssh-ssh/src/zmodem/session/envelope.rs:298`) both
+failure (`crates/podssh-ssh/src/zmodem/far.rs:251`) and the near end's line (`crates/podssh-ssh/src/zmodem/session/envelope.rs:298`) both
 use it. The exit code stays 73, and the manual's sentence says "cannot be created in DIR, written or kept".
 
 ## Decision

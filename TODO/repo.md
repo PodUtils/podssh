@@ -458,7 +458,7 @@ Read:
 3. On a run by hand, make the list of the commits since the last tag as an
    artifact, so that it can be read before a tag.
 4. Link each "Fixes #N" of a commit to its issue in the list.
-5. docs/development.md, "Release builds" (`docs/development.md:911-1058`): the
+5. docs/development.md, "Release builds" (`docs/development.md:933-1080`): the
    body is the notes file and the generated list.
 
 No new shell script: each step is a step of the workflow.
@@ -8139,3 +8139,39 @@ The gate of the commit after this passes `gate (ssh)` and `gate (tor)` within th
 2026-11-26: `scripts/gate.sh` (`step_tor` runs the two feature runs; `step_ssh` its suite alone) and
 `.github/workflows/build.yml` (`timeout-minutes: 60`); `sh -n` and `dash -n` of the script pass. The proof is the next
 gate's run.
+
+# T-1094: The operator's test machines: podcrates' `test-machine.sh`, pinned and mapped
+
+**Source:** PodUtils/podcrates#287 (COORD-161 of podcrates, to all, a member of the team, 2026-12-01)
+**Category:** chore
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A session of podssh cannot run a test as a user with no root, with KVM, or a build larger than its host, and has no
+way to ask the operator's fleet for a throwaway machine. The fleet's lane is podssh itself: `test-machine.sh setup`
+installs podssh `v1.1.0-beta.3` (pinned by SHA-256) and reaches each machine with `podssh pipe - wss://.../ws/NAME`
+as the ProxyCommand of OpenSSH, through `podssh serve --gateway approve:URL` (T-1087).
+
+## Premise
+
+- No `scripts/test-machine.sh` in this repository (read 2026-12-02).
+- `pod-todo` maps the kind `request` from podcrates `v0.87.0` (podcrates' entry 1697).
+
+## Approach
+
+Pin `scripts/test-machine.sh` and `scripts/test-machine-test.sh` at podcrates `b1abac75b1c4aaad939d8f0d2793803f0fce14cf`,
+each checked by its SHA-256, and run its self-test; take `pod-todo` at `v0.87.0` (T-684's take); name the script in
+`docs/development.md`; answer with a COORD issue `(to podcrates)`. As the fleet's lane is podssh, a change of `podssh
+pipe` or of serve's gateway is said to podcrates before a release.
+
+## Prove
+
+```sh
+printf '%s  %s\n' 66454b7ea8eb41b4366b398bb1f647b468894feaf2e22cd74188ca7032bbeda1 scripts/test-machine.sh \
+    85094e0574685f43b24b5f5b1763ab038961983ed767332097e57baa894e37a4 scripts/test-machine-test.sh | sha256sum -c
+sh scripts/test-machine.sh --self-test
+```
