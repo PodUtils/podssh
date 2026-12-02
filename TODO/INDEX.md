@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1036 entries: 12 open, 32 partial, 15 blocked, 977 done.**
+**1037 entries: 10 open, 34 partial, 15 blocked, 978 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 6 | 4 | 112 | 122 |
-| P2 | 6 | 20 | 4 | 363 | 393 |
+| P1 | 0 | 6 | 4 | 113 | 123 |
+| P2 | 4 | 22 | 4 | 363 | 393 |
 | P3 | 6 | 6 | 7 | 501 | 520 |
-| **All** | 12 | 32 | 15 | 977 | 1036 |
+| **All** | 10 | 34 | 15 | 978 | 1037 |
 
 ## Entries
 
@@ -1081,8 +1081,8 @@ repository and CI).
 | [T-1072](serve.md) | P3 | S | backlog | docs | done | `podssh man serve` says 200 ms for the `--share` writer lease against `LEASE_IDLE`'s 400 ms |
 | [T-1073](cli.md) | P1 | S | none | defect | done | The gate is red: the manual's check of variables reads `AF_NETLINK` as one |
 | [T-1074](serve.md) | P2 | L | M5 | feature | done | `podssh serve`: privilege separation, so a session's shell runs without NoNewPrivs while the network worker keeps it |
-| [T-1075](serve.md) | P2 | L | M5 | feature | open | `serve NAME`: the flags of `podssh node`, and two roads at once |
-| [T-1076](serve.md) | P2 | L | M5 | feature | open | `serve NAME` as a service: `--install`, `--detach --restart`, a reaper as PID 1, and a reload |
+| [T-1075](serve.md) | P2 | L | M5 | feature | partial | `serve NAME`: the flags of `podssh node`, and two roads at once |
+| [T-1076](serve.md) | P2 | L | M5 | feature | partial | `serve NAME` as a service: `--install`, `--detach --restart`, a reaper as PID 1, and a reload |
 | [T-1077](serve.md) | P2 | M | M5 | feature | done | `podssh verify-access`: an end-to-end check of each configured road |
 | [T-1078](serve.md) | P2 | L | M5 | feature | done | SSH certificates: user CAs and host certificates in `podssh serve`, and `@cert-authority` at the client |
 | [T-1079](mesh.md) | P2 | M | M10 | feature | done | `podssh net mint-token`: a join with no person at both ends |
@@ -1112,3 +1112,4 @@ repository and CI).
 | [T-1103](config.md) | P3 | S | M10 | defect | done | `podssh ts --ts-auth-key-file` through the one reader of a secret file |
 | [T-1104](ssh.md) | P2 | S | M5 | defect | open | `PubkeyAcceptedAlgorithms` refuses the names of certificates |
 | [T-1105](ssh.md) | P3 | S | M5 | feature | open | A certificate of a security key or of a TPM key is offered |
+| [T-1106](serve.md) | P1 | S | M5 | defect | done | A detached `serve NAME` ignores SIGHUP: `--detach`'s ready sets it ignored over serve's own handler |

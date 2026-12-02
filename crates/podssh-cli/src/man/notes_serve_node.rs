@@ -12,10 +12,10 @@ pub const NODE: &str = "podssh serve NAME takes the flags of podssh node that it
      socket of the relay again. A session made on one road resumes on the other, and the node stays reachable on one \
      road while the other connects again. The DERP road needs a door, --allow FILE or a net that names the node's \
      key, as with podssh node --derp; an operator reaches it by derp:TICKET, or by node://NAME with the ticket. With \
-     --quick-tunnel, or --tunnel-token-file FILE, the node serves at a quick tunnel, or at the named tunnel of the \
-     token, with no cloudflared, in place of the pair's road; it needs a door too. FILE must be a regular file of \
-     yours that others cannot read, and no link, else the start is refused (78) before the host key is made; the \
-     token goes in no line. A tunnel of Cloudflare's and --derp are not held at once yet (64). The iroh road, \
+     --quick-tunnel, the node serves at a quick tunnel in place of the pair's road; with --tunnel-token-file FILE, \
+     at the named tunnel of the token. Neither needs cloudflared, and each needs a door too. FILE must be a regular \
+     file of yours that others cannot read, and no link. Else the start is refused (78) before the host key is \
+     made; the token goes in no line. A tunnel of Cloudflare's and --derp are not held at once yet (64). The iroh road, \
      OpenTunnel's and the last fallbacks dial a TARGET, which serve has not, so serve takes none of their flags. podssh \
      status shows the state of each road (roads).";
 

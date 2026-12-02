@@ -214,9 +214,9 @@ const SERVE_OWN: &[FlagRow] = &[
     row(None, "detach", None, FlagKind::Supported,
         "with NAME: go to the background once the node is online, as podssh itself; for a serve that must outlive a logout or a reboot, --install", None),
     row(None, "restart", None, FlagKind::Supported,
-        "with --detach: a small process in the background starts serve again whenever it ends, after a wait that grows from about 1 s to about 30 s, one line each time, but after 64, 77 or 78 or a stop of that process; it never gives up", None),
+        "with --detach: a small process in the background starts serve again whenever it ends; the wait grows from about 1 s to about 30 s, one line each time; it never gives up, but stops after 64, 77 or 78, or a stop of that process", None),
     super::detach::DETACH_NAME,
     // A reaper of orphaned processes, as PID 1 of a container (T-1076).
     row(None, "reap", None, FlagKind::Supported,
-        "start serve as a child of this process, which reaps each orphaned process of the sessions (a subreaper on Linux), passes SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGUSR1 and SIGUSR2 on to serve, and exits with serve's code; on by itself as PID 1", None),
+        "start serve as a child of this process, which reaps each orphaned process of the sessions (a subreaper on Linux); it passes SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGUSR1 and SIGUSR2 on to serve, and exits with serve's code; on by itself as PID 1", None),
 ];

@@ -6430,7 +6430,7 @@ Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcr
 **Milestone:** M5
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -6515,7 +6515,7 @@ cargo test -p podssh-cli --lib serve_node node_health node_derp_roads
 
 ## Done
 
-Drafted 2026-12-02 (UNVERIFIED: nothing was built or run in the draft).
+Drafted 2026-12-02 (not run in the draft: nothing was built or run in the draft).
 
 1. Flags: `serve`'s table takes 17 rows of `NODE_FLAGS` and `TUNNEL_TOKEN_FILE`
    (`crates/podssh-cli/src/flags/serve.rs`, `crates/podssh-cli/src/flags/funnel.rs`); `serve_node.rs`
@@ -6527,7 +6527,7 @@ Drafted 2026-12-02 (UNVERIFIED: nothing was built or run in the draft).
    `node_derp.rs` (no TARGET under serve), `node_quick.rs` (serve's sessions, the named tunnel),
    `node_serve.rs` (`pipe`, `layer`, the named tunnel, `no_road`).
 3. Health: `node_health.rs`, `status.rs` (`roads`), hooks in `node.rs` and `node_derp`'s events.
-4. Tests (UNVERIFIED): `serve_node_tests.rs` (node's rows as they are, no long twice; each flag alone reaches
+4. Tests (not run in the draft): `serve_node_tests.rs` (node's rows as they are, no long twice; each flag alone reaches
    the node and is named with `--stdio`; the token asks the tunnel's road; the unit's words read back the
    same; a 0644 token and a link are 78; `--derp` with a tunnel is 64); `node_health_tests.rs` (the words of
    each road and the file read back, stale past 90 s); `node_derp_roads` (the DERP layer of serve);
@@ -6540,7 +6540,7 @@ Drafted 2026-12-02 (UNVERIFIED: nothing was built or run in the draft).
 Next step (the entry stays `partial`): a tunnel of Cloudflare's beside the pair's road and the DERP road
 under one keeper (relay and cloudflare at once), and the iroh road for serve's sessions.
 
-
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1075 and T-1076 in one build: two conflicts of `serve.rs` and `flags/serve.rs` (both sides kept) and one call of `node_serve::no_road`, whose argument T-1075 changed, repaired; clippy of the gate's packages with `-D warnings`, `--all-targets`: clean; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,716 passed, the failures the manual's rule of 25 words (sentences of these entries split), `llms-full.txt`, `job_far`'s three of the shell's `rm` stand-in, T-1098, and this entry's lines alone; `podssh-cli --lib` then 1,479 passed. the merge's tests of serve's node flags, `--tunnel-token-file` and `status` roads passed in the lib and in `--test serve_node`, `--test man_page`, `--test status`; `--test derp_road` with `derp_serve`: passed. Next (the entry stays `partial`): a tunnel of Cloudflare's beside the pair's road and the DERP road, and the iroh road for serve.
 
 # T-1076: `serve NAME` as a service: `--install`, `--detach --restart`, a reaper as PID 1, and a reload
 
@@ -6549,7 +6549,7 @@ under one keeper (relay and cloudflare at once), and the iroh road for serve's s
 **Milestone:** M5
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -6572,13 +6572,6 @@ keys that keeps the live sessions.
 3. A reaper (`SIGCHLD`, `waitpid(-1, WNOHANG)`, `SIGTERM` passed on) when `getpid() == 1` or with `--reap`.
 4. `SIGHUP` and `podssh serve reload`: read the settings and keys again and cycle the roads, keeping the sessions of
    the resumable layer.
-
-## Prove
-
-```sh
-export CARGO_BUILD_JOBS=4
-cargo test -p podssh-cli --test serve_service
-```
 
 ## Decision
 
@@ -6613,6 +6606,13 @@ cargo test -p podssh-cli --test serve_service
   (the keys, the CAs, the revoked keys, the routes). A reload of the node's settings and a cycle of its roads that
   keeps the sessions of the resumable layer is the next step of this entry.
 
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test serve_service
+```
+
 ## Correction
 
 2026-12-02. The Premise holds in part: `serve NAME --print-unit` reached `node_install` already (T-709,
@@ -6622,7 +6622,7 @@ them. Approach item 1 for OpenRC and runit waits for that release; serve NAME ru
 
 ## Done
 
-2026-12-02, DRAFT (UNVERIFIED: no build ran in the draft).
+2026-12-02, DRAFT (not run in the draft: no build ran in the draft).
 
 - `--install` and `--uninstall`, with `--system --run-as USER`, through `node_install`: the user's way that a probe
   finds, or the system unit with `XDG_RUNTIME_DIR=/run/user/UID`; `--env-file` and its lock; `--print-unit` names the
@@ -6632,9 +6632,10 @@ them. Approach item 1 for OpenRC and runit waits for that release; serve NAME ru
 - `podssh serve reload NAME` by the lock of the serve that runs (`crates/podssh-cli/src/serve_reload.rs`). Waits: a
   reload of the settings and a cycle of the roads that keeps the resumable layer's sessions.
 - The manual (`notes_unit.rs`, `notes_serve_service.rs`, the rows of `flags/serve.rs`) and `docs/cli.md`.
-- Tests: `cargo test -p podssh-cli --test serve_service` UNVERIFIED; `cargo test -p podssh-cli --lib
-  node_install::serve_tests serve_service serve_reload` UNVERIFIED.
+- Tests: `cargo test -p podssh-cli --test serve_service` not run in the draft; `cargo test -p podssh-cli --lib
+  node_install::serve_tests serve_service serve_reload` not run in the draft.
 
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1075 and T-1076 in one build: two conflicts of `serve.rs` and `flags/serve.rs` (both sides kept) and one call of `node_serve::no_road`, whose argument T-1075 changed, repaired; clippy of the gate's packages with `-D warnings`, `--all-targets`: clean; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,716 passed, the failures the manual's rule of 25 words (sentences of these entries split), `llms-full.txt`, `job_far`'s three of the shell's `rm` stand-in, T-1098, and `--test serve_service`'s detached run, whose reload a detached serve ignored: T-1106, repaired; `podssh-cli --lib` then 1,479 passed. `--test serve_service`: 6 passed after T-1106 (`--reap` reaps an orphan and keeps the session's code; as PID 1 in a user and PID namespace too; `--detach --restart` comes back after a SIGKILL and each reload reaches the run; `serve reload` with no run: 69). Waits (the entry stays `partial`): OpenRC and runit units (PodUtils/podcrates#277), and a reload that cycles the node's roads.
 
 # T-1077: `podssh verify-access`: an end-to-end check of each configured road
 
@@ -7398,3 +7399,44 @@ T-1083's meter and budget.
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-ssh --lib server::window
 ```
+
+# T-1106: A detached `serve NAME` ignores SIGHUP: `--detach`'s ready sets it ignored over serve's own handler
+
+**Source:** the merge of T-1076 (2026-12-02): its test of `serve reload` against a detached `serve NAME`
+**Category:** defect
+**Milestone:** M5
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`podssh serve NAME --detach` (and each restart under `--restart`) catches SIGHUP to read its keys again (T-855), then
+says ready; the ready of a detached run sets SIGHUP's action to ignored, which replaces serve's handler. A reload of a
+detached serve (`kill -HUP`, `podssh serve reload NAME`) then does nothing, with no line: a revoked key stays.
+
+## Premise
+
+- `crates/podssh-cli/src/detach/child.rs` (`leave`): `libc::signal(libc::SIGHUP, libc::SIG_IGN)` after `setsid()`,
+  whatever the action was.
+- `crates/podssh-cli/src/serve_keys.rs` (`Hangups::start`): serve NAME's handler, installed on the relay road before
+  its first `online` line, which calls the ready.
+
+## Approach
+
+Ignore SIGHUP only where its action is still the default; a handler that the run installed stays. After `setsid()`
+the run has no terminal whose hangup could reach it, so nothing else needs the ignore.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test serve_service a_detached_serve_comes_back_after_a_kill_takes_each_reload_and_stops
+cargo test -p podssh-cli --test detach --test node_detach --test node_restart
+```
+
+## Done
+
+2026-12-02: `leave` sets SIGHUP ignored, then puts back an action that was not the default. Linux x86_64, Rust 1.99.0:
+`--test serve_service`: 6 passed (it failed before: the log held no line of the reload); `--test detach`, `node_detach`,
+`node_restart`, `detach_scope`: 9, 8, 2 and 2 passed; `podssh-cli --lib`: 1,479 passed.

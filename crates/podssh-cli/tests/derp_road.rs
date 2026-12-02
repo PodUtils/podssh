@@ -24,10 +24,10 @@ mod derp_each;
 mod derp_hyperdht;
 mod derp_net;
 // serve NAME on the DERP road beside the pair's (T-1075).
-#[cfg(unix)]
-mod derp_serve;
 #[cfg(feature = "tor")]
 mod derp_onion;
+#[cfg(unix)]
+mod derp_serve;
 #[cfg(feature = "strelay")]
 mod derp_strelay;
 mod derp_support;

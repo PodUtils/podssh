@@ -27,13 +27,13 @@ pub(super) const NODE: &str = "--print-unit prints the unit that --install would
 pub(super) const SERVE: &str = "serve NAME --install makes serve NAME, with these flags, a service of this user, \
      through the installer of podssh node --install: a user unit of systemd, else a LaunchAgent, else two lines of \
      the crontab. Each file of a flag goes in by its absolute path. The variables that serve reads (the proxy, the \
-     relay, the places of podssh's files) go into serve-NAME.env, a private file in the cache, which the unit names \
+     relay, the places of podssh's files) go into serve-NAME.env, a private file in the cache. The unit names it \
      by --env-file; no token goes in the unit. A pair that is not stored, where no other road serves NAME, gives 78. \
      With --system --run-as USER, as root, it writes /etc/systemd/system/podssh-serve-NAME.service, with the probes \
      and the codes of podssh node --install --system. The file of the variables is then \
-     /var/lib/podssh-serve-NAME/serve-NAME.env, of mode 0600 and USER's. The unit runs as USER, with HOME, the \
-     login shell of USER's passwd entry, and XDG_RUNTIME_DIR as /run/user/ and USER's number, written out, never \
-     a specifier of systemd, which names root in a system unit. That directory is there while logind keeps it: \
+     /var/lib/podssh-serve-NAME/serve-NAME.env, of mode 0600 and USER's. The unit runs as USER, with HOME and the \
+     login shell of USER's passwd entry. Its XDG_RUNTIME_DIR is /run/user/ and USER's number, written out. It is \
+     never a specifier of systemd, which names root in a system unit. That directory is there while logind keeps it: \
      for a login of USER, or with lingering on. --uninstall, with --system as root, removes what --install wrote, \
      and nothing else. --print-unit prints the unit that --install would write, on stdout, and writes nothing, on \
      any system. Its sessions run the user's programs, as sshd's do. So the unit leaves out each line of the \

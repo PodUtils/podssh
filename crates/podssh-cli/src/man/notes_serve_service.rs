@@ -6,7 +6,7 @@
 pub(super) const DETACH: &str = "serve NAME --detach goes to the background once the node is online, as podssh \
      node --detach does: this binary starts again, the caller gets its prompt back, and podssh detached lists, \
      shows and stops the run. With --restart, a small process in the background starts serve NAME again whenever \
-     it ends, after a wait that grows from about 1 s to about 30 s, with one line in the log at each start. It \
+     it ends. The wait before each start grows from about 1 s to about 30 s, with one line in the log at each start. It \
      never gives up, but after 64, 77 or 78, which a new start would repeat. podssh detached stop NAME ends the \
      loop: that process stops serve (SIGTERM, then SIGKILL after 10 s) and exits 0. --detach is for NAME alone; \
      with --stdio or --listen it is a usage error (64), and as PID 1 it is refused (69). For a serve that must \
@@ -26,7 +26,7 @@ pub(super) const REAP: &str = "As PID 1 of a container, or with --reap, serve ru
 
 /// `podssh serve reload NAME`.
 pub(super) const RELOAD: &str = "podssh serve reload NAME sends SIGHUP to the serve NAME that runs as this user \
-     here, which then reads its keys, its CAs, its revoked keys and its gateway's routes again, and keeps each \
+     here. That serve then reads its keys, its CAs, its revoked keys and its gateway's routes again, and keeps each \
      session. It finds that serve by the lock that serve holds in the cache, serve/NAME.lock with its pid, never \
      by a pid alone. serve NAME takes the lock once it catches SIGHUP, on the relay's road. Exit 0 once the \
      signal is sent: serve's own lines say what it read. 69 when no serve NAME runs here as this user, 77 when \

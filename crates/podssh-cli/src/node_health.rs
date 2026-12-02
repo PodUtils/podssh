@@ -123,9 +123,9 @@ fn write_each(name: &str) {
 /// The file's body: the node's label, when it was written, this process,
 /// and each road.
 fn body(kept: &Kept, at_ms: i64) -> Value {
-    let roads = kept.roads.iter().map(|(name, road)| {
-        json!({ "road": name, "state": road.state.word(), "since_ms": road.since_ms, "why": road.why })
-    });
+    let roads = kept.roads.iter().map(
+        |(name, road)| json!({ "road": name, "state": road.state.word(), "since_ms": road.since_ms, "why": road.why }),
+    );
     json!({ "label": kept.label, "at_ms": at_ms, "pid": std::process::id(), "roads": roads.collect::<Vec<_>>() })
 }
 

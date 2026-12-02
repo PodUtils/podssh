@@ -73,8 +73,21 @@ fn serve_name_is_reachable_over_the_derp_road_while_the_pair_s_road_connects_aga
     let (key, allow) = (lab.node_home.join("node.key"), lab.allow.to_string_lossy().into_owned());
     let (key, servers) = (key.to_string_lossy().into_owned(), lab.servers());
     let args: [&str; 15] = [
-        "serve", "lab", "--authorized-key", public.trim(), "--shell", "/bin/sh", "--allow", &allow, "--key", &key,
-        "--ca-file", &lab.ca, "--derp", "--derp-server", &servers,
+        "serve",
+        "lab",
+        "--authorized-key",
+        public.trim(),
+        "--shell",
+        "/bin/sh",
+        "--allow",
+        &allow,
+        "--key",
+        &key,
+        "--ca-file",
+        &lab.ca,
+        "--derp",
+        "--derp-server",
+        &servers,
     ];
     let mut child = command(&lab.node_home, &args).stdin(Stdio::null()).stderr(Stdio::piped()).spawn().unwrap();
     let lines = lines_of(&mut child);
