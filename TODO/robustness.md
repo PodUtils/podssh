@@ -5508,3 +5508,45 @@ The next gate's jobs `macos` and `windows` are the check on those systems.
 2026-12-02, Rust 1.100.1, on a Linux host: `--lib node_install`, 36 passed; `--test serve_install`, 9 passed;
 `--test serve_gateway_approve`, 5 passed; clippy of `podssh-cli`'s tests, clean. The next gate's jobs `macos` and
 `windows` are the check on those systems.
+
+# T-1092: The weekly `upstream` workflow is red: a Zig mirror left the community list, and check-jsonschema 0.40.0
+
+**Source:** the workflow `upstream` (scheduled), run 46497858735 of 2026-11-30, job `release-tools`
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The step "Zig's mirrors and check-jsonschema against their sources" of `upstream.yml` failed with two lines:
+"scripts/zig-mirrors.txt is not https://ziglang.org/download/community-mirrors.txt: new [], gone
+['https://zig.karearl.com/zig']; copy the list again" and "build.yml runs check-jsonschema==0.39.0, and PyPI's newest
+is 0.40.0". The scheduled runs of 2026-11-09, 11-16 and 11-23 had failed too, and no session read them.
+
+## Premise
+
+- `scripts/zig-mirrors.txt:13` held `https://zig.karearl.com/zig`, which ziglang.org's list of 2026-12-02 no longer
+  has.
+- `.github/workflows/build.yml:222` ran `check-jsonschema==0.39.0`.
+
+## Approach
+
+Copy the mirror list again (the mirror removed), and pin check-jsonschema 0.40.0 after reading its changes: it only
+refreshes its vendored schemas (dependabot among them) and adds a github-funding schema.
+
+## Prove
+
+```sh
+python3 scripts/check-release-tools.py
+check-jsonschema --builtin-schema vendor.dependabot .github/dependabot.yml
+```
+
+## Done
+
+2026-12-02: `scripts/zig-mirrors.txt` copied again (16 mirrors, `zig.karearl.com` gone), and `build.yml` pins
+check-jsonschema 0.40.0 (both lines of the job `dependabot`). `python3 scripts/check-release-tools.py`: "ok
+scripts/zig-mirrors.txt: the 16 mirrors" and "ok check-jsonschema==0.40.0, PyPI's newest", exit 0;
+`check-jsonschema==0.40.0 --builtin-schema vendor.dependabot .github/dependabot.yml`: "validation done", exit 0. A
+dispatch of `upstream.yml` on the push is the check on CI.

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1022 entries: 17 open, 30 partial, 15 blocked, 960 done.**
+**1023 entries: 17 open, 30 partial, 15 blocked, 961 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 1 | 6 | 4 | 109 | 120 |
-| P2 | 11 | 20 | 4 | 352 | 387 |
+| P2 | 11 | 20 | 4 | 353 | 388 |
 | P3 | 5 | 4 | 7 | 498 | 514 |
-| **All** | 17 | 30 | 15 | 960 | 1022 |
+| **All** | 17 | 30 | 15 | 961 | 1023 |
 
 ## Entries
 
@@ -1098,3 +1098,4 @@ repository and CI).
 | [T-1089](robustness.md) | P1 | S | M10 | defect | blocked | The magic-wormhole relays of Least Authority take secp384r1 alone, which pod-tls does not offer |
 | [T-1090](robustness.md) | P1 | S | none | defect | done | The gate's `macos` and `windows` read Linux into three tests: a pty's name, a system unit's paths, a way to run at login |
 | [T-1091](serve.md) | P1 | M | M5 | defect | open | `podssh serve --gateway`: `ssh -R` is refused after a grant, while `-L` and SFTP pass |
+| [T-1092](robustness.md) | P2 | S | M10 | defect | done | The weekly `upstream` workflow is red: a Zig mirror left the community list, and check-jsonschema 0.40.0 |

@@ -14,7 +14,7 @@ Read on 2026-12-01.
    `deny`'s pair of advisories (T-1088) and three tests that read Linux in the jobs `macos` and `windows` (T-1090),
    all 2026-12-02. `box` is red: the magic-wormhole relays of Least Authority take secp384r1 alone since 2026-12-02,
    which `pod-tls` does not offer (T-1089, blocked on PodUtils/podcrates).
-   `upstream` was red on 2026-11-30 and is not read yet. Read the gate of the newest push before any other work.
+   `upstream` was red on 2026-11-30 on a Zig mirror and check-jsonschema's pin, repaired 2026-12-02 (T-1092). Read the gate of the newest push before any other work.
 2. **Releases.** The newest beta is `v1.1.0-beta.3` (2026-11-05, at `6d30328`); the newest stable is `v1.0.1`
    (2026-11-03, at `6ece1f9`). The next beta waits for the migration to PodUtils/podcrates (T-684) and a clean black-box pass
    (T-809), under the rules of `AGENTS.md` ("Releases"); `v1.1.0` waits for the migration too (T-446). podssh stays a beta
@@ -74,7 +74,7 @@ Read on 2026-12-01.
 
 ## Next
 
-In order: (1) T-1089 with podcrates (State, item 1) and read `upstream`; (2) take podcrates `v0.87.0`; (3) probe whether this session can dispatch (`AGENTS.md`, "At the
+In order: (1) T-1089 with podcrates (COORD-157, #376); (2) take podcrates `v0.87.0`; (3) probe whether this session can dispatch (`AGENTS.md`, "At the
 start of a session", step 8), then dispatch `feel-netem.yml` (T-660, T-666, T-670: the `far` typing rate) and
 `box.yml` (T-248); (4) the owner's requests of #370 to #373 (T-1074 to T-1086) by priority; (5) handle Dependabot's #364 to #366 (for #364, verify
 `--features hyperdht`); (6) T-779's 5 clean runs of `scripts/m5-in-sandbox.sh` and T-248's local Prove; (7) look for a
@@ -90,7 +90,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1022 entries: 17 open, 30 partial, 15 blocked, 960 done.
+`TODO/INDEX.md` holds 1023 entries: 17 open, 30 partial, 15 blocked, 961 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
