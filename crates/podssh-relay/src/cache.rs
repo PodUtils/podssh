@@ -36,7 +36,7 @@ pub use dirs::{
     candidate_dirs, candidate_dirs_from, chosen, chosen_from, kept_note, places, places_from, read_dirs, Chosen,
     Passed, Places, DIR_ENV,
 };
-pub use own::{create_file_in_first, create_private, read_own, Others};
+pub use own::{create_file_in_first, create_private, read_own, read_own_bytes, Others};
 #[cfg(unix)]
 pub use owner::{make_dirs as make_dirs_with, passwd_home, Host};
 pub use pod::{pod_places, POD_APP};

@@ -15,15 +15,15 @@
 //! the set is taken even when it then lets nobody in; one that cannot be
 //! read keeps the set before. A line that is no key is said and passed
 //! over, as a line of `authorized_keys`. A revoked list that cannot be read,
-//! or with one line that cannot be, refuses the start, and a reload keeps
-//! the set before: a list that dropped one line would let that key in. A
-//! binary KRL is named as one: serve does not read that format yet.
+//! or with one line (or, in a binary KRL of `ssh-keygen -k`, one section)
+//! that cannot be, refuses the start, and a reload keeps the set before: a
+//! list that dropped one line would let that key in (T-1101).
 
-use std::io::{Read as _, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use podssh_relay::cache::{self, Others};
-use podssh_ssh::server::revoked::{is_krl, krl_refused, Revoked};
+use podssh_ssh::server::revoked::{self, Revoked};
 use podssh_ssh::server::Authorized;
 
 use crate::relay_settings::Refusal;
@@ -73,15 +73,16 @@ impl CertFiles {
         }
         if let Some(file) = &self.revoked {
             let shown = file.display().to_string();
-            let text = match public_file(file, "--revoked-keys") {
-                Ok(text) => text,
-                // A binary KRL does not read as text: it is named as one.
-                Err(_) if starts_as_krl(file) => {
-                    return Err(Refusal::config(format!("--revoked-keys {}", krl_refused(&shown))))
-                }
-                Err(refusal) => return Err(refusal),
+            // Text or a binary KRL: bytes, up to the bound of either.
+            let bytes = match cache::read_own_bytes(file, Others::Read, revoked::MAX_FILE) {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) => return Err(Refusal::config(format!("--revoked-keys {shown}: no such file"))),
+                Err(why) => return Err(Refusal::config(format!("--revoked-keys {why}"))),
             };
-            let list = Revoked::parse(&text, &shown).map_err(|why| Refusal::config(format!("--revoked-keys {why}")))?;
+            let list = Revoked::read(&bytes, &shown).map_err(|why| Refusal::config(format!("--revoked-keys {why}")))?;
+            for note in list.notes() {
+                let _ = writeln!(err, "podssh serve: --revoked-keys {note}");
+            }
             authorized.set_revoked(list);
         }
         Ok(())
@@ -135,26 +136,6 @@ fn principals(list: &str) -> Result<Vec<String>, Refusal> {
     Ok(names)
 }
 
-/// The text of a file that others may read but not write, as sshd reads
-/// its key files; a missing one is a refusal, as the flag names it.
-fn public_file(file: &Path, flag: &str) -> Result<String, Refusal> {
-    match cache::read_own(file, Others::Read) {
-        Ok(Some(text)) => Ok(text),
-        Ok(None) => Err(Refusal::config(format!("{flag} {}: no such file", file.display()))),
-        Err(why) => Err(Refusal::config(format!("{flag} {why}"))),
-    }
-}
-
-/// Whether the file begins as a binary KRL, read with no link followed.
-fn starts_as_krl(file: &Path) -> bool {
-    let Ok(meta) = std::fs::symlink_metadata(file) else { return false };
-    if !meta.is_file() {
-        return false;
-    }
-    let mut head = [0u8; 8];
-    std::fs::File::open(file).and_then(|mut f| f.read_exact(&mut head)).is_ok_and(|()| is_krl(&head))
-}
-
 // Unix's, as serve is: the modes are Unix's.
 #[cfg(all(test, unix))]
 mod tests {
@@ -205,7 +186,7 @@ mod tests {
         let cases = [
             (files(Some(&empty), None), "no CA's public key"),
             (files(Some(&dir.join("missing")), None), "no such file"),
-            (files(None, Some(&krl)), "binary KRL"),
+            (files(None, Some(&krl)), "the KRL's header ends early"),
             (files(None, Some(&bad)), "line 1"),
         ];
         for (files, words) in cases {
@@ -213,6 +194,13 @@ mod tests {
             assert_eq!(refusal.code, crate::exitmap::sysexits::EX_CONFIG, "{}", refusal.message);
             assert!(refusal.message.contains(words), "{words}: {}", refusal.message);
         }
+        // A whole KRL is read, and its signature is said to be passed over.
+        let signed = dir.join("signed");
+        public(&signed, &signed_krl());
+        let mut said = Vec::new();
+        files(None, Some(&signed)).read_into(&mut Authorized::new(), &mut said, false).expect("a KRL");
+        let said = String::from_utf8_lossy(&said);
+        assert!(said.contains("--revoked-keys") && said.contains("signature is not checked"), "{said}");
         // A CA with no principal to check refuses the start.
         let none = CertFiles { principals: Vec::new(), ..files(Some(&cas), None) };
         let refusal = none.read_into(&mut Authorized::new(), &mut Vec::new(), false).expect_err("no principal");
@@ -246,6 +234,18 @@ mod tests {
             assert!(files(Some(&cas), None).read_into(&mut Authorized::new(), &mut Vec::new(), false).is_err());
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A KRL of PROTOCOL.krl with no entry and a signature section.
+    fn signed_krl() -> Vec<u8> {
+        let mut krl = b"SSHKRL\n\0\0\0\0\x01".to_vec();
+        krl.extend([0u8; 24]);
+        krl.extend([0u8; 8]);
+        krl.extend([4, 0, 0, 0, 3]);
+        krl.extend(b"key");
+        krl.extend([0, 0, 0, 3]);
+        krl.extend(b"sig");
+        krl
     }
 
     #[test]

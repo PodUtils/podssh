@@ -438,6 +438,7 @@ fn each_certificate_file_that_cannot_be_used_refuses_the_start() {
     let others = write("other-cert.pub", &host_cert(CertType::Host, other.public_key().key_data(), (-600, 3600)));
     let expired = write("expired-cert.pub", &host_cert(CertType::Host, hk, (-7200, -3600)));
     let public = write("public.pub", ours.public_key().to_openssh().unwrap().as_bytes());
+    // A KRL cut short in its header (T-1101): refused whole, named.
     let krl = write("revoked.krl", b"SSHKRL\n\0\x00\x00\x00\x01\xff\xfe\xfd");
     let no_ca = write("no-ca", b"# no CA yet\n");
     let bad_list = write("revoked.txt", b"serial: 9-1\n");
@@ -446,7 +447,7 @@ fn each_certificate_file_that_cannot_be_used_refuses_the_start() {
         (&["--host-certificate", others.as_str()], 78, "not of the host key"),
         (&["--host-certificate", expired.as_str()], 78, "the certificate expired at"),
         (&["--host-certificate", public.as_str()], 78, "a public key, not a certificate"),
-        (&["--revoked-keys", krl.as_str()], 78, "binary KRL"),
+        (&["--revoked-keys", krl.as_str()], 78, "the KRL's header ends early"),
         (&["--trusted-user-ca-keys", no_ca.as_str()], 78, "no CA's public key"),
         (&["--revoked-keys", bad_list.as_str()], 78, "line 1: serial: 9-1"),
         (&["--trusted-user-ca-keys", public.as_str(), "--cert-principals", "deploy,,ops"], 64, "--cert-principals"),

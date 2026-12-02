@@ -6949,14 +6949,23 @@ gives up each capability of the process (T-698), before it reads a file.
     ssh`").
   - **Revoked keys.** `--revoked-keys FILE`, as sshd's `RevokedKeys`: no
     key of it logs in, as a key, a certificate's key or a certificate's
-    CA. Text, one entry a line, in the words of ssh-keygen's KRL spec: a
-    public key or a certificate line, or after `key:`, `sha1:` or
-    `sha256:`; `hash: SHA256:...`; `serial: N` or `serial: N-M`; `id:
-    KEYID`. A serial and an ID hold for each CA's certificates (a KRL
-    names one CA for them): the list can refuse more than a KRL, never
-    less. A line that cannot be read refuses the file (78 at the start;
-    the set before stays at a SIGHUP). A binary KRL of `ssh-keygen -k` is
-    not read yet (T-1101), and is refused so (78).
+    CA. The file is a binary KRL of `ssh-keygen -k` (OpenSSH's
+    PROTOCOL.krl, known by its first bytes `SSHKRL`), or text, one entry
+    a line, in the words of ssh-keygen's KRL spec: a public key or a
+    certificate line, or after `key:`, `sha1:` or `sha256:`; `hash:
+    SHA256:...`; `serial: N` or `serial: N-M`; `id: KEYID`. A KRL is read
+    as sshd reads it (T-1101): its serials (a list, a range, a bitmap)
+    and its key IDs hold for the certificates of the CA of their section,
+    or of each CA where the section names none; its keys are revoked by
+    blob, by SHA-1 and by SHA-256 hash; an extension that is not critical
+    and a signature section are passed over, each with a line (serve, as
+    sshd, does not check a KRL's signature: it trusts the file by its
+    owner and its mode). A serial and an ID of the text hold for each
+    CA's certificates (a KRL names one CA for them): the text can refuse
+    more than a KRL, never less. The file holds at most 16 MiB and
+    1048576 entries. A line, or a section of a KRL, that cannot be read
+    refuses the whole file, in one line that names it (78 at the start;
+    the set before stays at a SIGHUP).
   - **Both files** are read with the authorized keys, at the start and at
     each SIGHUP. A CA file that is missing or has no key refuses the start
     (78); at a SIGHUP it trusts no CA, and the set is taken even when it

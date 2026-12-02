@@ -7176,7 +7176,60 @@ each section refused whole when malformed; table tests against KRLs that `ssh-ke
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-ssh --lib server::revoked
+cargo test -p podssh-cli --lib serve_cert_files
+cargo test -p podssh-cli --test serve_certificates
 ```
+
+## Decision
+
+- **One set for both forms.** The text list and the KRL fill one `Revoked`: plain keys as their wire blobs (as
+  krl.c keeps them, so a key type that ssh-key reads only as opaque still matches), SHA-1 and SHA-256 hashes of
+  those blobs, and the certificate rules (serial ranges, key IDs) in a map keyed by the CA's blob, `None` for each
+  CA. The text's `serial:` and `id:` go under `None`, its documented behaviour; a KRL keeps its section's CA. Lost:
+  two sets side by side (two checks at each login, and a second idea of a revoked key).
+- **The signature section is read past with a line, not refused.** OpenSSH's PROTOCOL.krl says 9.4 and later refuse
+  a signed KRL, but krl.c at master (the code that sshd runs) reads past it (`case KRL_SECTION_SIGNATURE`: the
+  second string skipped), and no part of sshd checks it. Each revocation of a signed KRL still holds, so passing it
+  over cannot let a key in. Lost: refusing it (78), which would refuse a file that sshd takes.
+- **Exactly krl.c's refusals, no more.** Serial 0 and a backwards range refuse (krl.c's `revoke_serial_range`); a
+  bitmap is an mpint of at most 2048 bytes past a sign byte, not negative, not past 2^64-1; a critical extension
+  refuses, one that is not is passed over with a line; trailing bytes refuse. Not checked, as krl.c does not: the
+  order of hashes, an empty blob section, the KRL's flags. A key ID that is not UTF-8 is kept (lossy): ssh-key reads
+  no certificate with such an ID, so it can match none, and dropping it would be the only way to lose one.
+- **Bounds.** The file (either form) is read up to 16 MiB through a new `cache::read_own_bytes` (the checks of
+  `read_own`: no link, a regular file, the owner and the mode, the bound also against a file that grows while read);
+  at most 1048576 entries in all, each bitmap run one range, so a file cannot grow into more memory than it names.
+  The text list's bound was the cache's 64 KiB; it is now the same 16 MiB.
+
+## Done
+
+Drafted 2026-12-02 by a drafting agent; UNVERIFIED (nothing was built or run). Files:
+
+- `crates/podssh-ssh/src/server/revoked.rs`: the one set, `Revoked::read` (KRL or UTF-8 text, 16 MiB), the text
+  lines into blobs and hashes, `notes()`, the CA-scoped rules; the matching by blob, SHA-256 and SHA-1 of the plain
+  key (a certificate's key, and its CA's).
+- `crates/podssh-ssh/src/server/revoked_krl.rs`: the reader of PROTOCOL.krl.
+- `crates/podssh-ssh/src/server/revoked_tests.rs`: the text lines (moved from `revoked.rs`, the KRL line changed),
+  a serial and an ID of the text for each CA, `read` of a file of neither form and of one too large.
+- `crates/podssh-ssh/src/server/revoked_krl_tests.rs`: a small KRL writer; `each_section_is_read_into_the_set`
+  (each section and subsection kind, CA scope, bitmaps with a sign byte and two bytes, a signature and extensions
+  passed over with their lines) and `each_malformed_section_refuses_the_krl` (26 forms, each named by section and
+  subsection, the entry bound among them).
+- `crates/podssh-ssh/src/server/revoked_openssh_tests.rs` (Unix): `ssh-keygen -k` writes a KRL of one CA (serials
+  that its cost model writes as a list, a range and a bitmap, a key ID, `key:`, `hash:`, `sha1:`, `sha256:`) and
+  one of each CA (`-s none`); the test checks that each section kind is in it, and that serve's set and `ssh-keygen
+  -Q` agree on 22 probes, with the words of serve's line. "did not run" where no ssh-keygen is.
+- `crates/podssh-relay/src/cache/own.rs`, `cache.rs`: `read_own_bytes`, `read_own` over the same checks.
+- `crates/podssh-cli/src/serve_cert_files.rs`: the file read as bytes, the notes said on serve's stderr; its test
+  (a cut KRL named by its header, a signed KRL read with its line); `crates/podssh-cli/tests/serve_certificates.rs`
+  (the cut KRL's words).
+- The manual (`notes_serve_certs.rs` REVOKED, the row of `--revoked-keys` in `flags/serve.rs`) and `docs/cli.md`.
+
+Results: UNVERIFIED.
+
+- `cargo test -p podssh-ssh --lib server::revoked`: UNVERIFIED.
+- `cargo test -p podssh-cli --lib serve_cert_files`, `--test serve_certificates`: UNVERIFIED.
+- clippy and the manual's tests (the help, the parser and the manual against one table): UNVERIFIED.
 
 # T-1102: `serve`'s forwards and its gateway: a window that grows, over a queue bounded in bytes
 

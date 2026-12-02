@@ -40,16 +40,21 @@ pub const OPTIONS: &str = "The critical options of a certificate are rules of th
      ssh offers a user certificate as OpenSSH's ssh does: with -i KEY when KEY-cert.pub is beside KEY, or by \
      CertificateFile.";
 
-/// `--revoked-keys`: its lines, and the KRL that it does not read.
+/// `--revoked-keys`: a binary KRL, or a text list in ssh-keygen's words.
 pub const REVOKED: &str = "--revoked-keys FILE names the keys that never log in, as sshd's RevokedKeys: as a key, as \
-     the key of a certificate, or as the CA of a certificate. The file is text, one entry a line, in the words of \
+     the key of a certificate, or as the CA of a certificate. The file is a binary KRL, as ssh-keygen -k writes it \
+     (OpenSSH's PROTOCOL.krl, known by its first bytes SSHKRL), or text, one entry a line, in the words of \
      ssh-keygen's KRL spec: a public key or a certificate line as it stands, or after key:, sha1: or sha256:; hash: \
-     SHA256:... for a key by its fingerprint; serial: N or serial: N-M; and id: KEYID. A serial and an ID hold for the \
-     certificates of each CA; ssh-keygen names one CA for them. So the list can refuse more than a KRL, never \
-     less. A line that cannot be read refuses the file: the start ends with 78, and a SIGHUP keeps the set before. A \
-     binary KRL (the file that ssh-keygen -k writes) is not read yet, and is refused so (78). The file is read again \
-     at each SIGHUP, with the keys and the CAs, so a revocation needs no restart; with --revoke-ends-sessions it also \
-     ends the sessions of what it revokes.";
+     SHA256:... for a key by its fingerprint; serial: N or serial: N-M; and id: KEYID. A KRL is read as sshd reads \
+     it: its serials (a list, a range or a bitmap) and its key IDs hold for the certificates of the CA of their \
+     section, or of each CA where the section names none; its keys are revoked by blob, by SHA-1 hash and by SHA-256 \
+     hash. An extension of a KRL that is not critical is passed over, and so is its signature, each with a line: \
+     serve, as sshd, does not check a KRL's signature, and trusts the file by its owner and its mode. A serial and an \
+     ID of the text hold for the certificates of each CA; ssh-keygen names one CA for them. So the text can refuse \
+     more than a KRL, never less. The file holds at most 16 MiB and 1048576 entries. A line, or a section of a KRL, \
+     that cannot be read refuses the whole file, in one line that names it: the start ends with 78, and a SIGHUP \
+     keeps the set before. The file is read again at each SIGHUP, with the keys and the CAs, so a revocation needs \
+     no restart; with --revoke-ends-sessions it also ends the sessions of what it revokes.";
 
 /// `--host-certificate`: offered beside the host key.
 pub const HOST: &str = "--host-certificate FILE is the host key's certificate, as ssh-keygen or podssh keygen writes \

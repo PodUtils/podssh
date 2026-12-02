@@ -39,7 +39,7 @@ pub const SERVE_FLAGS: &[FlagRow] = &[
     row(None, "cert-principals", Some("NAME,..."), FlagKind::Supported,
         "the principals that a user certificate must name, where no principals= of its cert-authority line names them; the login name grants nothing, as each login gets the account that runs serve (default: that account's name in the user database; with none, a CA without its principals refuses the start, 78)", None),
     row(None, "revoked-keys", Some("FILE"), FlagKind::Supported,
-        "a text list of what never logs in, as sshd's RevokedKeys: public keys and certificates, and the key:, hash:, serial: and id: lines of ssh-keygen's KRL spec (a serial or an ID for the certificates of each CA); a binary KRL is not read yet (78); read again on SIGHUP", None),
+        "what never logs in, as sshd's RevokedKeys: a binary KRL of ssh-keygen -k (serials and key IDs for the CA of their section), or a text list of public keys and certificates and the key:, hash:, serial: and id: lines of ssh-keygen's KRL spec (a serial or an ID for the certificates of each CA); a file or a section that cannot be read refuses the start (78); read again on SIGHUP", None),
     row(None, "host-certificate", Some("FILE"), FlagKind::Supported,
         "the host key's certificate (ssh-keygen -s CA -h), offered beside the key to a client that trusts its CA by a @cert-authority line; one of another key, a user certificate or an expired one refuses the start (78)", None),
     row(None, "accept-env", Some("PATTERN"), FlagKind::Supported,
