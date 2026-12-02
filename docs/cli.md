@@ -6733,10 +6733,12 @@ gives up each capability of the process (T-698), before it reads a file.
     `restrict` changes neither. A signature that falls short refuses the
     login, and serve's stderr says which flag was missing.
 
-  Refused by name: `environment=` (the names that a client may set are
-  `--accept-env`'s), `permitlisten=` (serve listens for no `-R`),
-  `tunnel=`, `principals=` and `cert-authority` (serve takes no
-  certificate). Of the lines of one key, the first whose `from=` and
+  `cert-authority` makes the key a CA of user certificates, and
+  `principals="NAME,..."` on such a line names who its certificates log in
+  as (T-1078, "SSH certificates" below); `principals=` on a plain key's
+  line makes the line unused. Refused by name: `environment=` (the names
+  that a client may set are `--accept-env`'s), `permitlisten=` (serve
+  listens for no `-R`) and `tunnel=`. Of the lines of one key, the first whose `from=` and
   `expiry-time=` let it in now holds for the connection, as in sshd. A
   key that lines name and refuse at login is said on serve's stderr with
   its fingerprint, the line and the option, as the client hears only
@@ -6769,6 +6771,80 @@ gives up each capability of the process (T-698), before it reads a file.
   private key: serve takes an OpenSSH private key ...`), never ssh-key's
   words of a NUL byte that the file does not hold. The key that serve makes is
   Ed25519, which russh signs.
+- **SSH certificates (T-1078).** OpenSSH's certificates
+  (PROTOCOL.certkeys), checked as sshd checks them, through russh's patch
+  `0017-certificate-auth` (the certificate in the offer of a key, and a
+  handler that checks the times itself):
+  - **User certificates.** A certificate logs in by its CA: a line of
+    `--trusted-user-ca-keys FILE` (one public key a line, as sshd's
+    `TrustedUserCAKeys`), or a key line of `authorized_keys` with
+    `cert-authority`, whose key never logs in as itself. Each of these
+    holds (`crates/podssh-ssh/src/server/user_cert.rs`): a user
+    certificate, not a host's; the CA did not sign it with `ssh-rsa`
+    (SHA-1, which OpenSSH refuses since 8.2) and its signature verifies;
+    the time is in its validity, its start taken 60 s early
+    (`CERTIFICATE_SKEW`, for a CA whose clock runs ahead), its end strict
+    as in sshd; not revoked; a principal that serve takes; each critical
+    option known. A certificate with no principal is refused, where sshd
+    takes one under a `cert-authority` line with no `principals=` (see the
+    Decision of T-1078).
+  - **The principal is the account's, never the login name.** Each login
+    of serve gets the one account that runs it, so the name that a client
+    asks for grants nothing: a certificate must name one of the line's
+    `principals="NAME,..."`, else one of `--cert-principals NAME,...`,
+    else the name of the account that runs serve in the user database
+    (the effective uid's entry, never `USER` or `LOGNAME`), as sshd asks
+    for the target account's name. Where that account has no name, a CA
+    with no `principals=` refuses the start (78) until
+    `--cert-principals` names them. A `--cert-principals` list with an
+    empty name or a blank is a usage error (64). serve's line names the
+    principal that was taken. The options are rules of
+    the login, merged with the line's, the stricter of each, as sshd's
+    `sshauthopt_merge`: `force-command` is the forced command (a line
+    that forces another refuses the certificate); `source-address` must
+    hold the client's address (none on a pipe); `verify-required` asks
+    the security key to verify the user; any other critical option
+    refuses; each missing `permit-*` extension turns its permission off;
+    a touch is waived only where the certificate, and a line if any, say
+    `no-touch-required`. The certificate's end is the rules' expiry, so
+    `--revoke-ends-sessions` ends its sessions at that second, and a
+    SIGHUP that no longer trusts its CA ends them. Each refusal is one line
+    on serve's stderr with the key's fingerprint, the certificate's ID,
+    serial and CA, and in the audit log. podssh's own client offers no
+    user certificate yet (`CertificateFile` is taken with a note).
+  - **Revoked keys.** `--revoked-keys FILE`, as sshd's `RevokedKeys`: no
+    key of it logs in, as a key, a certificate's key or a certificate's
+    CA. Text, one entry a line, in the words of ssh-keygen's KRL spec: a
+    public key or a certificate line, or after `key:`, `sha1:` or
+    `sha256:`; `hash: SHA256:...`; `serial: N` or `serial: N-M`; `id:
+    KEYID`. A serial and an ID hold for each CA's certificates (a KRL
+    names one CA for them): the list can refuse more than a KRL, never
+    less. A line that cannot be read refuses the file (78 at the start;
+    the set before stays at a SIGHUP). A binary KRL of `ssh-keygen -k` is
+    not read yet, and is refused so (78).
+  - **Both files** are read with the authorized keys, at the start and at
+    each SIGHUP. A CA file that is missing or has no key refuses the start
+    (78); at a SIGHUP it trusts no CA, and the set is taken even when it
+    then lets nobody in, so a CA that leaked is taken out with no restart
+    (with `--revoke-ends-sessions`, its sessions end too); a CA file that
+    cannot be read keeps the set before. A line in it that is no key is
+    said and passed over. A gateway refuses `--trusted-user-ca-keys`,
+    `--cert-principals` and `--revoked-keys` (64): it lets in its routes'
+    keys alone.
+  - **A shared shell's name** (`--share`, T-837) takes any key, but no
+    revoked key and no certificate that is not valid now (its type, its
+    CA's signature, its times), whoever its CA is.
+  - **The host certificate.** `--host-certificate FILE`
+    (`crates/podssh-ssh/src/server/host_cert.rs`) is offered beside the
+    host key, as russh's server offers its `Config::certificates`: a
+    client that trusts its CA by `@cert-authority` takes it with no
+    prompt; another checks the plain key. A file that does not read, a
+    user certificate, one of another key, one that its CA signed with
+    `ssh-rsa`, one whose CA's signature does not verify, or one that
+    expired refuses the start (78); one that
+    starts later is said. The start's line names its CA, its principals
+    and its end. `podssh ssh` checks a host certificate as T-027 says
+    (`crates/podssh-ssh/src/hostcert.rs`).
 - **The algorithms (T-841).** One stated set
   (`crates/podssh-ssh/src/server/algorithms.rs`), given to russh's server
   in the place of its default, so that a russh update changes no name that

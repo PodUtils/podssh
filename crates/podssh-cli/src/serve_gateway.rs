@@ -28,7 +28,8 @@ pub fn sources(args: &ServeArgs, default: Option<PathBuf>) -> Result<Sources, Re
         if let Some(flag) = args.approve.given() {
             return Err(Refusal::usage(format!("{flag} goes with --gateway approve:URL, an approval gateway")));
         }
-        return Sources::of(&args.authorized_key, &args.authorized_keys, default);
+        let certs = crate::serve_cert_files::CertFiles::of(args)?;
+        return Sources::of(&args.authorized_key, &args.authorized_keys, default).map(|s| s.with_certificates(certs));
     };
     if let Some(flag) = refused_with(args) {
         return Err(Refusal::usage(format!(
@@ -60,6 +61,9 @@ fn refused_with(args: &ServeArgs) -> Option<&'static str> {
     let given = [
         ("--authorized-key", !args.authorized_key.is_empty()),
         ("--authorized-keys", !args.authorized_keys.is_empty()),
+        ("--trusted-user-ca-keys", args.trusted_user_ca_keys.is_some()),
+        ("--cert-principals", args.cert_principals.is_some()),
+        ("--revoked-keys", args.revoked_keys.is_some()),
         ("--shell", args.shell.is_some()),
         ("--pty", args.pty.is_some()),
         ("--motd", args.motd.is_some()),

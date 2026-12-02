@@ -11,6 +11,8 @@
 //! (serve offers no agent, no X11 and runs no `~/.ssh/rc`). The flags of a
 //! security key's signature (`no-touch-required`, `verify-required`, T-774)
 //! are checked at login, as sshd checks them (`Rules::sk_refusal`).
+//! `cert-authority` makes the key a CA whose user certificates log in, and
+//! `principals=` names who they may log in as (T-1078, `user_cert.rs`).
 
 use std::net::IpAddr;
 
@@ -38,6 +40,15 @@ pub struct Rules {
     /// `verify-required`: a security key's signature must say that the key
     /// verified the user (bit 2 of its flags: a PIN or a finger).
     pub verify_required: bool,
+    /// `cert-authority`: the key is a CA, whose user certificates log in
+    /// (T-1078); the key never logs in as itself.
+    pub cert_authority: bool,
+    /// `principals="..."` of a `cert-authority` line: the names, one of
+    /// which a certificate must list, in the place of the account's name.
+    pub principals: Option<String>,
+    /// The principal of the certificate that logged in under these rules
+    /// (T-1078), for serve's line; None for a key and for a line.
+    pub principal: Option<String>,
 }
 
 /// One `permitopen` target: a literal host (`*` for any) and a port (None
@@ -52,7 +63,6 @@ pub struct Permit {
 /// that has one is not used.
 const REFUSED: &[(&str, &str)] = &[
     ("environment", "serve sets no variable from a key line: the names a client may set are --accept-env's"),
-    ("principals", "serve takes no certificate"),
     ("permitlisten", "serve listens for no client (-R)"),
     ("tunnel", "serve opens no tun device"),
 ];
@@ -97,6 +107,11 @@ pub fn parse(field: &str) -> Result<Rules, String> {
         }
         at = rest;
     }
+    // A plain key has no principals: a line that names some for one is a
+    // mistake, which sshd would not honour either.
+    if rules.principals.is_some() && !rules.cert_authority {
+        return Err("principals=: only a cert-authority line names principals".into());
+    }
     Ok(rules)
 }
 
@@ -112,8 +127,9 @@ fn one<'a>(at: &'a str, rules: &mut Rules) -> Result<&'a str, String> {
         rules.no_user_rc = true;
         return Ok(rest);
     }
-    if flag(at, "cert-authority", false).is_some() {
-        return Err("cert-authority: serve takes no certificate".into());
+    if let Some((rest, _)) = flag(at, "cert-authority", false) {
+        rules.cert_authority = true;
+        return Ok(rest);
     }
     if let Some((rest, on)) = flag(at, "port-forwarding", true) {
         rules.no_port_forwarding = !on;
@@ -169,6 +185,17 @@ fn one<'a>(at: &'a str, rules: &mut Rules) -> Result<&'a str, String> {
             .ok_or_else(|| format!("expiry-time=\"{value}\": not a time of YYYYMMDD[HHMM[SS]][Z]"))?;
         // Of two, the earlier holds, as in sshd.
         rules.expiry = Some(rules.expiry.map_or(time, |was| was.min(time)));
+        return Ok(rest);
+    }
+    if let Some(rest) = named(at, "principals") {
+        if rules.principals.is_some() {
+            return Err("principals= twice".into());
+        }
+        let (value, rest) = dequote(rest).map_err(|why| format!("principals=: {why}"))?;
+        if value.split(',').any(str::is_empty) {
+            return Err(format!("principals=\"{value}\": an empty name"));
+        }
+        rules.principals = Some(value);
         return Ok(rest);
     }
     if let Some(rest) = named(at, "permitopen") {

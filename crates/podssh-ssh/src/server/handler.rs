@@ -6,7 +6,8 @@
 //! a login under a shared shell's name, which attaches under its right
 //! (T-837); the requests of the kept shells (T-159, `kept_asks.rs`); and a
 //! clean refusal of each request that a later entry serves.
-//! The logins are `handler/auth.rs`; the audit log's lines (T-116),
+//! The logins are `handler/auth.rs`, a user certificate's
+//! `handler/auth_cert.rs` (T-1078); the audit log's lines (T-116),
 //! `handler/record.rs`.
 //! russh's defaults send no reply to a channel request, and a client then
 //! waits (podssh's own for 30 s): each request here is answered, in the
@@ -14,19 +15,22 @@
 //! the next.
 
 mod auth;
+mod auth_cert;
 mod record;
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use russh::server::{Auth, ChannelOpenHandle, Msg, PublicKeyOffer, Response, Session, VerifiedPublicKey};
+use russh::server::{
+    Auth, ChannelOpenHandle, Msg, PublicKeyOffer, Response, Session, VerifiedCertificate, VerifiedPublicKey,
+};
 use russh::{Channel, ChannelId, ChannelOpenFailure, Pty, Sig};
 
 use super::audit::Trail;
 use super::channel::{Open, Program};
 use super::direct::{self, Slots};
 use super::live::Conn;
-use super::program::{self, start_program};
+use super::program;
 use super::pty_grant::{grant_pty, resize_pty, Asked};
 use super::remote_forward::Forwards;
 use super::rules::{Asked as Wanted, Plan};
@@ -44,6 +48,8 @@ mod gate;
 mod kept_asks;
 #[path = "predict_ask.rs"]
 mod predict_ask;
+#[path = "handler_start.rs"]
+mod program_start;
 
 /// The most session channels open at once on one connection, as OpenSSH's
 /// `MaxSessions` bounds them.
@@ -179,58 +185,6 @@ impl Served {
     fn refuse(channel: ChannelId, session: &mut Session) -> Result<(), russh::Error> {
         session.channel_failure(channel)
     }
-
-    /// Run `program` on the channel `id`: success once it runs; else its
-    /// line on the channel's stderr and the status 1, so the client says why.
-    /// `original` is the client's command where a forced one replaced it.
-    async fn start(
-        &mut self,
-        id: ChannelId,
-        program: Program<'_>,
-        original: Option<Vec<u8>>,
-        session: &mut Session,
-    ) -> Result<(), russh::Error> {
-        let settings = self.settings.clone();
-        let shares = self.control.live.shares.clone();
-        // A login shell on a pty may be kept (T-159).
-        let keeper = if matches!(program, Program::Login) { self.keeper(id) } else { None };
-        let Some(open) = self.channels.get_mut(&id) else { return Self::refuse(id, session) };
-        // A channel runs one program, as RFC 4254 has it.
-        if open.started() {
-            return Self::refuse(id, session);
-        }
-        // With --share, the login shell on a pty is offered by name (T-837).
-        if settings.share && matches!(program, Program::Login) {
-            open.offer = Some(shares);
-        }
-        open.keeper = keeper;
-        let started = if settings.no_shell {
-            Err("--no-shell: this server runs no command and no shell".to_string())
-        } else {
-            start_program(open, id, &settings, program, original).await
-        };
-        let told = share_view::told(open);
-        let pty = open.on_pty();
-        match started {
-            Ok(()) => {
-                session.channel_success(id)?;
-                // The names of -R that no session showed yet (T-123), then its own.
-                let told: String = self.remote.untold().into_iter().chain(told).collect();
-                if told.is_empty() {
-                    Ok(())
-                } else {
-                    session.extended_data(id, 1, told.into_bytes())
-                }
-            }
-            // A channel whose program did not start can run nothing else,
-            // so it ends here: the client waits for no close of its own.
-            // The line also goes to serve's stderr, as a rule's refusal does.
-            Err(line) => {
-                self.settings.say(&format!("key {}: refused: {line}", self.who));
-                Self::ended_with(id, &line, pty, session)
-            }
-        }
-    }
 }
 
 impl russh::server::Handler for Served {
@@ -246,6 +200,16 @@ impl russh::server::Handler for Served {
     // The key decides, or a shared shell's name (T-837): `handler/auth.rs`.
     async fn auth_publickey(&mut self, user: &str, key: VerifiedPublicKey<'_>) -> Result<Auth, Self::Error> {
         Ok(self.verified(user, key))
+    }
+
+    // A user certificate of a trusted CA (T-1078): `handler/auth_cert.rs`.
+    async fn auth_certificate(&mut self, user: &str, cert: VerifiedCertificate<'_>) -> Result<Auth, Self::Error> {
+        Ok(self.verified_certificate(user, cert))
+    }
+
+    // serve checks a certificate's times itself, with a skew and a line.
+    fn checks_certificate_times(&self) -> bool {
+        true
     }
 
     // The one-time code after a key, with --totp (T-115); none else.

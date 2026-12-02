@@ -39,11 +39,22 @@ fn the_examples_of_sshd_8_read_as_sshd_reads_them() {
     assert_eq!(waived, Rules { no_touch_required: true, ..Rules::default() }, "takes a signature with no touch");
     let from = rules(r#"from="*.sales.example.net,!pc.sales.example.net""#);
     assert_eq!(from.from.as_deref(), Some("*.sales.example.net,!pc.sales.example.net"));
+    // A CA of user certificates, for the principal user_a (T-1078).
+    let ca = rules(r#"cert-authority,no-touch-required,principals="user_a""#);
+    assert!(ca.cert_authority && ca.no_touch_required, "{ca:?}");
+    assert_eq!(ca.principals.as_deref(), Some("user_a"));
+    for (field, words) in [
+        (r#"principals="user_a""#, "only a cert-authority line"),
+        (r#"cert-authority,principals="a",principals="b""#, "principals= twice"),
+        (r#"cert-authority,principals="a,,b""#, "an empty name"),
+    ] {
+        let why = refused(field);
+        assert!(why.contains(words), "{field}: {why}");
+    }
     // The examples that serve cannot honour refuse the line, named.
     for (field, named) in [
         (r#"permitlisten="localhost:8080",permitlisten="[::1]:22000""#, "permitlisten="),
         (r#"tunnel="0",command="sh /etc/netstart tun0""#, "tunnel="),
-        (r#"cert-authority,no-touch-required,principals="user_a""#, "cert-authority"),
         (r#"environment="PATH=/bin:/usr/bin""#, "environment="),
     ] {
         let why = refused(field);

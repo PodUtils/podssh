@@ -359,6 +359,10 @@ mod serve_shell;
 mod serve_keep;
 // The keys of `podssh serve`, read again on SIGHUP, and its signals (T-117).
 mod serve_keys;
+// The trusted CAs and the revoked keys of `podssh serve` (T-1078).
+mod serve_cert_files;
+// The host key's lines and its certificate at serve's start (T-107, T-1078).
+mod serve_host;
 // `podssh serve --listen`: its listeners and the caps of each (T-124).
 mod serve_listen;
 // The client's end under `podssh serve --stdio`, which a SIGHUP comes with (T-869).

@@ -1,0 +1,132 @@
+diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
+index 69c3e7c..b16db14 100644
+--- a/src/server/encrypted.rs
++++ b/src/server/encrypted.rs
+@@ -1212,13 +1212,16 @@ impl Encrypted {
+                     PublicKeyOrCertificate::Certificate(ref cert) => {
+                         // Validate certificate expiration. The bounds are None
+                         // for OpenSSH's "always valid" sentinels (PROTOCOL.certkeys),
+-                        // which skips the corresponding check.
++                        // which skips the corresponding check. A handler that
++                        // checks the times itself gets the certificate
++                        // (podssh's patch, T-1078).
+                         let now = SystemTime::now();
+-                        if cert.valid_after_time().map(|t| now < t).unwrap_or_default()
+-                            || cert
+-                                .valid_before_time()
+-                                .map(|t| now > t)
+-                                .unwrap_or_default()
++                        if !handler.checks_certificate_times()
++                            && (cert.valid_after_time().map(|t| now < t).unwrap_or_default()
++                                || cert
++                                    .valid_before_time()
++                                    .map(|t| now > t)
++                                    .unwrap_or_default())
+                         {
+                             warn!("Certificate is expired or not yet valid");
+                             reject_auth_request(until, &mut self.write, auth_request).await?;
+@@ -1300,6 +1303,7 @@ impl Encrypted {
+                         let offer = PublicKeyOffer {
+                             public_key: &pubkey,
+                             algorithm: &algorithm,
++                            certificate: pk_or_cert.certificate(),
+                         };
+                         let auth = handler.auth_publickey_offered(user, offer).await?;
+                         auth == Auth::Accept
+@@ -1327,7 +1331,12 @@ impl Encrypted {
+                                     handler.auth_publickey(user, key).await?
+                                 }
+                                 PublicKeyOrCertificate::Certificate(ref cert) => {
+-                                    handler.auth_openssh_certificate(user, cert).await?
++                                    let certificate = VerifiedCertificate {
++                                        certificate: cert,
++                                        algorithm: &algorithm,
++                                        sk_flags: sk_flags(&sig),
++                                    };
++                                    handler.auth_certificate(user, certificate).await?
+                                 }
+                             };
+ 
+@@ -1372,6 +1381,7 @@ impl Encrypted {
+                     let offer = PublicKeyOffer {
+                         public_key: &pubkey,
+                         algorithm: &algorithm,
++                        certificate: pk_or_cert.certificate(),
+                     };
+                     let auth = handler.auth_publickey_offered(user, offer).await?;
+                     match auth {
+diff --git a/src/server/mod.rs b/src/server/mod.rs
+index 373f08f..f75ca8c 100644
+--- a/src/server/mod.rs
++++ b/src/server/mod.rs
+@@ -250,6 +250,12 @@ pub struct PublicKeyOffer<'a> {
+     /// signature algorithm the certificate type maps to (for example
+     /// `rsa-sha2-256` for `rsa-sha2-256-cert-v01@openssh.com`).
+     pub algorithm: &'a ssh_key::Algorithm,
++    /// The OpenSSH certificate offered, whose key is `public_key`; None
++    /// for a plain key. A server that trusts a CA decides by it, as the
++    /// key alone names no CA. Its CA's signature over it verifies; whether
++    /// the CA is trusted is the handler's to decide (podssh's patch,
++    /// vendor/patches/russh/, T-1078).
++    pub certificate: Option<&'a Certificate>,
+ }
+ 
+ /// A public key whose ownership has been verified, passed to
+@@ -276,6 +282,25 @@ pub struct VerifiedPublicKey<'a> {
+     pub sk_flags: Option<u8>,
+ }
+ 
++/// An OpenSSH certificate whose key signed the request, passed to
++/// [`Handler::auth_certificate`] (podssh's patch, vendor/patches/russh/,
++/// T-1078). Only russh creates values of this type, after verifying the
++/// signature of the request with the certificate's key and the CA's
++/// signature over the certificate; whether the CA is trusted, and its
++/// principals, times and options, are the handler's to check.
++#[non_exhaustive]
++#[derive(Debug, Clone, Copy)]
++pub struct VerifiedCertificate<'a> {
++    /// The certificate.
++    pub certificate: &'a Certificate,
++    /// The algorithm of the verified signature (the plain algorithm that
++    /// the certificate's type maps to).
++    pub algorithm: &'a ssh_key::Algorithm,
++    /// The flags byte of a security key's signature, as
++    /// [`VerifiedPublicKey::sk_flags`]; None for any other key.
++    pub sk_flags: Option<u8>,
++}
++
+ /// Server handler. Each client will have their own handler.
+ ///
+ /// Note: this is an async trait. The trait functions return `impl Future`,
+@@ -375,6 +400,31 @@ pub trait Handler: Sized {
+         async { Ok(Auth::reject()) }
+     }
+ 
++    /// Check authentication by an OpenSSH certificate, with the algorithm
++    /// and a security key's flags of the verified signature. Called after
++    /// the signature has been verified; the default asks
++    /// [`Handler::auth_openssh_certificate`] (podssh's patch,
++    /// vendor/patches/russh/, T-1078).
++    ///
++    /// Russh makes sure rejection takes a constant [`Config::auth_rejection_time`],
++    /// except if this method takes more than that.
++    fn auth_certificate(
++        &mut self,
++        user: &str,
++        certificate: VerifiedCertificate<'_>,
++    ) -> impl Future<Output = Result<Auth, Self::Error>> + Send {
++        self.auth_openssh_certificate(user, certificate.certificate)
++    }
++
++    /// Whether this handler checks the validity times of a user
++    /// certificate itself. False (the default): russh refuses a certificate
++    /// outside its times before the handler sees it. True: russh passes it,
++    /// so that the handler can allow a clock's skew and say why it refused
++    /// one (podssh's patch, vendor/patches/russh/, T-1078).
++    fn checks_certificate_times(&self) -> bool {
++        false
++    }
++
+     /// Check authentication using the "keyboard-interactive"
+     /// method.
+     ///

@@ -6481,6 +6481,106 @@ export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test serve_certificates
 ```
 
+## Decision
+
+2026-12-02, the draft's calls, each with what lost:
+
+- **russh gets a patch, `0017-certificate-auth`.** russh's server gave `auth_publickey_offered` the plain key of an
+  offered certificate, so serve, which trusts a CA and may list no key, refused each certificate before the client
+  signed; it gave `auth_openssh_certificate` no flags of a security key; and it refused a certificate outside its
+  times itself, with no line. The patch adds `PublicKeyOffer::certificate`, `VerifiedCertificate` with
+  `Handler::auth_certificate` (default: `auth_openssh_certificate`), and `Handler::checks_certificate_times` (default
+  false: russh's check as before). Lost: accepting each offer of an unlisted key while CAs are set (the client would
+  sign with keys that no line takes, and the audit log would lose the refusal of the offer); a config flag for the
+  times (the handler is where the check is, and the gateway's handler keeps russh's).
+- **A clock skew of 60 s at the start, none at the end** (`CERTIFICATE_SKEW`). A CA whose clock runs ahead signs a
+  certificate that starts "now" by its clock; a grace at the end would lengthen the life of each certificate that
+  leaked. sshd gives none at either end. Lost: a symmetric skew; none at all (a fresh certificate of a fleet's CA fails
+  on a host whose clock is behind).
+- **The principal is the account's, never the login name** (a review of the draft, 2026-12-02: the draft matched
+  the principals against the login name that the client chooses, while serve logs each login in as the one account
+  that runs it, so a certificate of any person of a trusted CA got that account by logging in under its own name).
+  A certificate must name one of its `cert-authority` line's `principals=`, else one of `--cert-principals`, else the
+  name of the account that runs serve: the effective uid's entry in the user database, never `USER` or `LOGNAME`,
+  which the environment may set to anything. That is sshd's rule (the target account's name). Where the account has no
+  name, a CA with no `principals=` refuses the start (78) until `--cert-principals` names them. Lost: refusing
+  `--trusted-user-ca-keys` with no `--cert-principals` at each start (stricter than sshd, with nothing more safe: the
+  account's name grants exactly that account); taking `USER` as `env.rs` does for a child.
+- **A certificate with no principal is refused for each user.** sshd takes one under a `cert-authority` line with no
+  `principals=` (a "golden ticket" of its CA, `sshkey_cert_check_authority` with `require_principal` 0) and refuses it
+  under `TrustedUserCAKeys`. serve refuses it in both: fail safe. Lost: sshd's exact behaviour.
+- **The options merge as sshd's `sshauthopt_merge`**: each `permit-*` and `no-touch-required` needs both the line and
+  the certificate; `verify-required` from either; a `force-command` that differs from the line's `command=` refuses
+  the certificate (fail safe, where sshd takes the line's). A CA of `--trusted-user-ca-keys` is ruled by the
+  certificate alone, as in sshd.
+- **`principals=` on a plain key's line makes the line unused**: only a `cert-authority` line names principals.
+- **The revoked keys are a text list** in the words of ssh-keygen's KRL spec (`key:`, `sha1:`, `sha256:`, `hash:`,
+  `serial:`, `id:`, and bare key or certificate lines); a serial and an ID hold for each CA's certificates, where a
+  KRL names one CA for them, so the list refuses more than a KRL, never less. ssh-key reads no KRL, and the binary
+  format (PROTOCOL.krl: sections, bitmaps of serials, signatures) is a parser of its own: a binary KRL is refused with
+  one line (78) and is a follow-up. A line that cannot be read refuses the whole file. Lost: reading the binary KRL now.
+- **The CA and revoked files are read with the authorized keys**, at the start and at each SIGHUP, so a reload takes a
+  revocation, and `--revoke-ends-sessions` ends the sessions of what it revokes; a login by a certificate is held in
+  the server's table with its certificate, and its certificate's end is its expiry. At a SIGHUP a CA file that is
+  missing or holds no key trusts no CA, and the set is taken even when it lets nobody in (`Authorized::close`): that
+  is how a CA that leaked is taken out with no restart (the review, 2026-12-02); at the start it refuses (78). Lost:
+  keeping the set before, the rule of the keys, which kept a leaked CA trusted until a restart that the flag refused.
+- **No CA signature with SHA-1** (`ssh-rsa`), a user's or a host's certificate, as sshd since 8.2
+  (`CASignatureAlgorithms`); ssh-key verifies one, as russh builds it with `sha1`.
+- **A shared shell's name takes no revoked key and no certificate that is not valid now** (its type, its CA's
+  signature, its times), whoever its CA is: a name lets any key attach (T-837), but `--revoked-keys` says that no key of
+  it logs in. A gateway refuses
+  both flags (64): it lets in its routes' keys alone. `--host-certificate` goes with a gateway too.
+- **A host certificate that cannot be offered refuses the start (78)**: a user certificate, one of another key, one
+  whose CA's signature does not verify, one that expired. One that starts later is said, not refused.
+
+## Correction
+
+2026-12-02, read at the draft:
+
+- `crates/podssh-ssh/src/server/algorithms.rs:69-74` holds, but is not where a server offers a host certificate:
+  `Preferred::host_key_certificates` is the client's list alone (vendored russh, `src/negotiation.rs`); russh's
+  server offers the certificates of `Config::certificates` whose key it holds, under the algorithms of
+  `Preferred::key` (`server_certificate_names`). serve sets `Config::certificates` from `--host-certificate`
+  (`crates/podssh-ssh/src/server/mod.rs`, `serve_inner`), and `algorithms.rs` stays as it is.
+- Approach item 2 was done by T-027 (`crates/podssh-ssh/src/hostcert.rs`, `crates/podssh-ssh/src/hostkey.rs`,
+  `crates/podssh-cli/tests/ssh_host_keys.rs`): `@cert-authority` lines verify a host certificate with no prompt, a
+  principal that does not match and an expired one are refused (255), and `@revoked` holds for the host key and the
+  CA. This entry adds a test of `podssh ssh` against `podssh serve`'s own host certificate.
+- podssh's own client offers no user certificate (`CertificateFile` is taken with a note): the user certificates are
+  proven with russh's client and OpenSSH's.
+
+## Done
+
+Drafted 2026-12-02 by a drafting agent; UNVERIFIED (nothing was built or run). Files: the patch
+`vendor/patches/russh/0017-certificate-auth.patch`, applied in `vendor/russh/src/server/{mod,encrypted}.rs` and
+named in `vendor/README.md`, `Cargo.toml` and `AGENTS.md`; `crates/podssh-ssh/src/server/`: `user_cert.rs` (with
+`user_cert_tests.rs`), `revoked.rs`, `host_cert.rs`, `handler/auth_cert.rs`, and changes to `authorized.rs`,
+`options.rs` (`cert-authority`, `principals=`), `rules.rs`, `live.rs`, `stop.rs`, `mod.rs`, `handler.rs`,
+`handler/auth.rs`; `handler_start.rs` and `pty_mode.rs` take code out of `handler.rs` and `mod.rs`, which would pass
+500 lines; `crates/podssh-cli/src/`: `serve_cert_files.rs`, `serve_host.rs`, `ssh/resolve_env.rs` (`account_name`), `serve.rs`, `serve_keys.rs`,
+`serve_gateway.rs`, `flags/serve.rs`, `man/notes_serve_certs.rs`, `man/notes_serve.rs`, `node_install/print.rs`,
+`node_install/system_text.rs`; `docs/cli.md`.
+
+UNVERIFIED, for the main session to run:
+
+- `cargo test -p podssh-cli --test serve_certificates`: the table of user certificates (among them another person's
+  certificate logged in under that person's name, `--cert-principals`, no account name, a CA's SHA-1), the forced
+  command, the CA's key as a plain key, `podssh ssh` and serve's host certificate, and the refusals at the start
+  (`--cert-principals` with an empty name: 64).
+- `cargo test -p podssh-cli --test serve_certificates_openssh` (OpenSSH's ssh and ssh-keygen; skips without them).
+- `cargo test -p podssh-ssh --lib server::` (the units of `user_cert_tests.rs`: the account's principal, SHA-1 of a
+  user's and a host's certificate, a shared shell's name; `revoked.rs`, `options_tests.rs`) and
+  `cargo test -p podssh-cli --lib serve_cert_files` (a reload with an empty or missing CA file is taken and closed;
+  `--cert-principals` names; a CA with no principal refuses the start).
+- The review fixes of 2026-12-02 (commit "DRAFT T-1078: review fixes"): the principal is the account's,
+  `--cert-principals`, a reload that removes the last CA, SHA-1 CA signatures, a shared shell's name.
+- `cargo todo remap` of `crates/podssh-ssh/src/server/authorized.rs` and `docs/cli.md`, which this change moved.
+- The manual's tests (each note's sentences, the flags that notes name), and clippy in the build image.
+
+Left for follow-ups: a reader of the binary KRL of `ssh-keygen -k`; a user certificate offered by `podssh ssh`
+(`CertificateFile`, and `KEY-cert.pub` beside `-i KEY`).
+
 
 # T-1083: `podssh serve`: a channel window that grows with the path, and a pipelined SFTP server
 

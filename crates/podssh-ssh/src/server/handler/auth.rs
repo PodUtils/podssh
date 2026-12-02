@@ -3,12 +3,14 @@
 //! (T-116), with the key's fingerprint and why a refusal refused. With
 //! `--totp` (T-115), a key that passes gets a partial success, and the
 //! one-time code comes by keyboard-interactive, as sshd with PAM asks.
+//! A user certificate (T-1078) is `auth_cert.rs`, which ends in the same
+//! steps as a key.
 
 use std::borrow::Cow;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use russh::keys::{Algorithm, PublicKey};
+use russh::keys::{Algorithm, Certificate, PublicKey};
 use russh::server::{Auth, PublicKeyOffer, Response, VerifiedPublicKey};
 use russh::{MethodKind, MethodSet};
 use zeroize::Zeroizing;
@@ -55,6 +57,26 @@ const UNLISTED: &str = "not an authorized key";
 const ENDED: &str = "the connection was ended";
 
 impl Served {
+    /// Whether `key`, or its certificate `cert`, may not attach to a shared
+    /// shell by `user`'s name: revoked, or a certificate that is not valid
+    /// now; the reason is said and goes in the audit log.
+    fn share_refused(&self, user: &str, key: &PublicKey, cert: Option<&Certificate>) -> bool {
+        let Some(why) = self.authorized.share_refusal(key, cert, &Context::now(self.settings.peer)) else {
+            return false;
+        };
+        let who = crate::known_hosts::fingerprint(key);
+        self.settings.say(&format!("key {who} refused for a shared shell: {why}"));
+        self.trail.auth(Verdict::Refused, user, Some(&who), "share", Some(&why));
+        true
+    }
+}
+
+/// Whether `key` is a security key's, whose signature carries flags.
+pub(super) fn is_sk(key: &PublicKey) -> bool {
+    matches!(key.algorithm(), Algorithm::SkEd25519 | Algorithm::SkEcdsaSha2NistP256)
+}
+
+impl Served {
     /// The rules under which `key` logs in now, or why not; a key that
     /// lines name and refuse is said with each line's reason, as the client
     /// hears only "Permission denied".
@@ -85,8 +107,17 @@ impl Served {
         if self.conn.ended().is_some() {
             return Auth::reject();
         }
+        // A shared shell's name lets any key attach, never a revoked one
+        // (T-1078).
         if self.control.live.shares.find(user).is_some() {
-            return Auth::Accept;
+            return if self.share_refused(user, offer.public_key, offer.certificate) {
+                Auth::reject()
+            } else {
+                Auth::Accept
+            };
+        }
+        if let Some(cert) = offer.certificate {
+            return self.offered_certificate(user, cert);
         }
         match self.admit(offer.public_key) {
             Ok(_) => Auth::Accept,
@@ -109,18 +140,8 @@ impl Served {
     /// either comes first and refuses it here, or finds it.
     pub(super) fn verified(&mut self, user: &str, key: VerifiedPublicKey<'_>) -> Auth {
         let who = crate::known_hosts::fingerprint(key.public_key);
-        if self.conn.ended().is_some() {
-            self.trail.auth(Verdict::Refused, user, Some(&who), "publickey", Some(ENDED));
-            return Auth::reject();
-        }
-        // Out of the table's logins: a reload of the keys never ends it.
-        if let Some(pass) = self.control.live.shares.find(user) {
-            self.settings.say(&format!("key {who}: logged in to a shared shell, {}", pass.mode.says()));
-            self.trail.auth(Verdict::Accepted, user, Some(&who), "share", None);
-            self.who = who;
-            self.viewer = Some(pass);
-            self.conn.accept();
-            return Auth::Accept;
+        if let Some(auth) = self.ended_or_shared(user, &who, key.public_key, None) {
+            return auth;
         }
         self.conn.log_in(key.public_key);
         let rules = match self.admit(key.public_key) {
@@ -131,8 +152,43 @@ impl Served {
                 return Auth::reject();
             }
         };
-        let sk = matches!(key.public_key.algorithm(), Algorithm::SkEd25519 | Algorithm::SkEcdsaSha2NistP256);
-        if let Some(why) = rules.sk_refusal(sk, key.sk_flags) {
+        self.passed(user, rules, who, is_sk(key.public_key), key.sk_flags)
+    }
+
+    /// A connection that a reload or a client policy ended refuses each
+    /// login; a shared shell's name (T-837) lets any key or certificate
+    /// attach (`key`, and `cert` where it is one), but a revoked one, or a
+    /// certificate that is not valid now (T-1078). None: the key or the
+    /// certificate decides.
+    pub(super) fn ended_or_shared(
+        &mut self,
+        user: &str,
+        who: &str,
+        key: &PublicKey,
+        cert: Option<&Certificate>,
+    ) -> Option<Auth> {
+        if self.conn.ended().is_some() {
+            self.trail.auth(Verdict::Refused, user, Some(who), "publickey", Some(ENDED));
+            return Some(Auth::reject());
+        }
+        // Out of the table's logins: a reload of the keys never ends it.
+        let pass = self.control.live.shares.find(user)?;
+        if self.share_refused(user, key, cert) {
+            return Some(Auth::reject());
+        }
+        self.settings.say(&format!("key {who}: logged in to a shared shell, {}", pass.mode.says()));
+        self.trail.auth(Verdict::Accepted, user, Some(who), "share", None);
+        self.who = who.to_string();
+        self.viewer = Some(pass);
+        self.conn.accept();
+        Some(Auth::Accept)
+    }
+
+    /// A key or a certificate whose rules let it in: a security key's
+    /// signature must carry the flags that the rules ask for (T-774); with
+    /// `--totp` the one-time code comes next; else it logs in.
+    pub(super) fn passed(&mut self, user: &str, rules: Arc<Rules>, who: String, sk: bool, flags: Option<u8>) -> Auth {
+        if let Some(why) = rules.sk_refusal(sk, flags) {
             self.settings.say(&format!("key {who} refused: {why}"));
             self.trail.auth(Verdict::Refused, user, Some(&who), "publickey", Some(&why));
             self.conn.log_out();

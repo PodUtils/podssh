@@ -6,8 +6,9 @@
 //! kept for a lease, T-159; its screen on an attach, T-161; the message of
 //! the day, T-119; the marks of a shell, T-120; the scope of a pty child,
 //! T-122; a listener, T-124, `notes_serve_listen`; the audit log, T-116; a
-//! one-time code, T-115; a client's -R as a pair of the relay, T-123), and
-//! the row of its host key's file.
+//! one-time code, T-115; a client's -R as a pair of the relay, T-123; SSH
+//! certificates, T-1078, `notes_serve_certs`), and the row of its host key's
+//! file.
 
 pub const SERVE: &[&str] = &[
     "podssh serve --stdio is an SSH server for one connection on stdin and stdout, as sshd -i: OpenSSH's \
@@ -23,13 +24,14 @@ pub const SERVE: &[&str] = &[
      lines say serving podssh serve, in this process. Whoever holds the pair's connect token reaches serve, whose \
      authorized keys alone guard each login. SIGHUP reads the keys again for each session of the node, as \
      with --stdio, and --revoke-ends-sessions ends a removed key's sessions there too.",
-    "Only public keys log in, with a one-time code after the key where --totp asks for one (below). The keys \
+    "Only public keys and user certificates (below) log in, with a one-time code after the key where --totp asks \
+     for one (below). The keys \
      are each --authorized-key, and the lines of each --authorized-keys file; with neither, \
      ~/.ssh/authorized_keys. A key is compared by its key alone: the login name selects \
      nothing, but a name of --share (below). The options before a key are its rules (below); a line whose options serve cannot all \
      honour, and a line that is no key, are passed over, and said with their number and why. A file that \
-     is a symbolic link, another user's, or one that others can change is refused (78). With no key at \
-     all, the start is refused (78): no setting lets each key in.",
+     is a symbolic link, another user's, or one that others can change is refused (78). With no key and no CA of \
+     --trusted-user-ca-keys at all, the start is refused (78): no setting lets each key in.",
     // A listener that the user asks for (T-124).
     super::notes_serve_listen::LISTEN,
     super::notes_serve_listen::BIND,
@@ -63,12 +65,19 @@ pub const SERVE: &[&str] = &[
      (sk-ssh-ed25519, sk-ecdsa-sha2-nistp256) logs in only with a signature whose flag of presence is set (the key was \
      touched), as sshd checks it: no-touch-required takes one without, and verify-required also asks for the flag that \
      the key verified the user (a PIN); restrict changes neither, and serve's stderr names the flag that was missing. \
-     environment=, permitlisten=, tunnel=, principals=, cert-authority and any option that serve does not know make \
-     the line unused, named. Of the lines of one key, the first that lets it in now holds. Each refusal by a rule goes \
+     cert-authority makes the key a CA of user certificates, and principals=\"NAME,...\" names who its certificates \
+     log in as (below). environment=, permitlisten=, tunnel= and any option that serve does not know make the line \
+     unused, named. Of the lines of one key, the first that lets it in now holds. Each refusal by a rule goes \
      to the client: a forward refused as administratively prohibited, a pty or a command with its line on the \
      channel's stderr. A refused command or shell is taken, then ends with status 1 after its line, so OpenSSH shows \
      it. It also goes to serve's stderr, with the key's fingerprint and the option; a key refused at \
      login is said there alone, as the client hears Permission denied.",
+    // SSH certificates (T-1078).
+    super::notes_serve_certs::USER,
+    super::notes_serve_certs::PRINCIPAL,
+    super::notes_serve_certs::OPTIONS,
+    super::notes_serve_certs::REVOKED,
+    super::notes_serve_certs::HOST,
     "The host key is --host-key FILE, else serve_host_ed25519_key in the cache (see FILES): made at the \
      first start, an Ed25519 key of mode 0600, and read at each later one, never overwritten; of two \
      starts at once, one makes it and the other reads it. Its fingerprint goes to stderr at each start, \

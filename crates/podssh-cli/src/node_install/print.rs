@@ -96,6 +96,20 @@ pub(super) fn serve_words(args: &ServeArgs, name: &str) -> Result<Vec<String>, R
     for file in &args.authorized_keys {
         words.extend(["--authorized-keys".to_string(), absolute("--authorized-keys", file)?]);
     }
+    // The files of SSH certificates (T-1078), each by its path.
+    let certs = [
+        ("--trusted-user-ca-keys", &args.trusted_user_ca_keys),
+        ("--revoked-keys", &args.revoked_keys),
+        ("--host-certificate", &args.host_certificate),
+    ];
+    for (flag, file) in certs {
+        if let Some(file) = file {
+            words.extend([flag.to_string(), absolute(flag, file)?]);
+        }
+    }
+    if let Some(names) = &args.cert_principals {
+        words.extend(["--cert-principals".to_string(), names.clone()]);
+    }
     if let Some(file) = &args.policy {
         words.extend(["--policy".to_string(), absolute("--policy", file)?]);
     }

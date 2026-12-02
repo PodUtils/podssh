@@ -250,6 +250,12 @@ pub struct PublicKeyOffer<'a> {
     /// signature algorithm the certificate type maps to (for example
     /// `rsa-sha2-256` for `rsa-sha2-256-cert-v01@openssh.com`).
     pub algorithm: &'a ssh_key::Algorithm,
+    /// The OpenSSH certificate offered, whose key is `public_key`; None
+    /// for a plain key. A server that trusts a CA decides by it, as the
+    /// key alone names no CA. Its CA's signature over it verifies; whether
+    /// the CA is trusted is the handler's to decide (podssh's patch,
+    /// vendor/patches/russh/, T-1078).
+    pub certificate: Option<&'a Certificate>,
 }
 
 /// A public key whose ownership has been verified, passed to
@@ -273,6 +279,25 @@ pub struct VerifiedPublicKey<'a> {
     /// signature covers it, so it is the key's own word; russh checks none
     /// of its bits, and a server that asks for a touch reads them here
     /// (podssh's patch, vendor/patches/russh/).
+    pub sk_flags: Option<u8>,
+}
+
+/// An OpenSSH certificate whose key signed the request, passed to
+/// [`Handler::auth_certificate`] (podssh's patch, vendor/patches/russh/,
+/// T-1078). Only russh creates values of this type, after verifying the
+/// signature of the request with the certificate's key and the CA's
+/// signature over the certificate; whether the CA is trusted, and its
+/// principals, times and options, are the handler's to check.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy)]
+pub struct VerifiedCertificate<'a> {
+    /// The certificate.
+    pub certificate: &'a Certificate,
+    /// The algorithm of the verified signature (the plain algorithm that
+    /// the certificate's type maps to).
+    pub algorithm: &'a ssh_key::Algorithm,
+    /// The flags byte of a security key's signature, as
+    /// [`VerifiedPublicKey::sk_flags`]; None for any other key.
     pub sk_flags: Option<u8>,
 }
 
@@ -373,6 +398,31 @@ pub trait Handler: Sized {
         certificate: &Certificate,
     ) -> impl Future<Output = Result<Auth, Self::Error>> + Send {
         async { Ok(Auth::reject()) }
+    }
+
+    /// Check authentication by an OpenSSH certificate, with the algorithm
+    /// and a security key's flags of the verified signature. Called after
+    /// the signature has been verified; the default asks
+    /// [`Handler::auth_openssh_certificate`] (podssh's patch,
+    /// vendor/patches/russh/, T-1078).
+    ///
+    /// Russh makes sure rejection takes a constant [`Config::auth_rejection_time`],
+    /// except if this method takes more than that.
+    fn auth_certificate(
+        &mut self,
+        user: &str,
+        certificate: VerifiedCertificate<'_>,
+    ) -> impl Future<Output = Result<Auth, Self::Error>> + Send {
+        self.auth_openssh_certificate(user, certificate.certificate)
+    }
+
+    /// Whether this handler checks the validity times of a user
+    /// certificate itself. False (the default): russh refuses a certificate
+    /// outside its times before the handler sees it. True: russh passes it,
+    /// so that the handler can allow a clock's skew and say why it refused
+    /// one (podssh's patch, vendor/patches/russh/, T-1078).
+    fn checks_certificate_times(&self) -> bool {
+        false
     }
 
     /// Check authentication using the "keyboard-interactive"

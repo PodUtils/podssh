@@ -12,13 +12,17 @@
 //! The same table holds the names of the shared shells (T-837,
 //! `share.rs`): a login under a name is a connection here with no key, so
 //! no reload ends it; its name, and its shell's end, do.
+//!
+//! A login by a user certificate (T-1078) is held with its certificate: a
+//! reload that no longer trusts its CA, or that revokes it, ends it as a
+//! key's; its certificate's end is its expiry.
 
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use russh::keys::PublicKey;
+use russh::keys::{Certificate, PublicKey};
 use tokio::sync::watch;
 
 use super::authorized::{Admission, Authorized};
@@ -67,10 +71,17 @@ pub fn reload(keys: &Keys, control: &Control, set: Authorized, ends: bool) -> Re
     Reloaded::Taken(control.live.revoke(&keys.current()))
 }
 
+/// What logged in on a connection: a key, or a user certificate.
+#[derive(Debug, Clone)]
+enum Who {
+    Key(PublicKey),
+    Certificate(Box<Certificate>),
+}
+
 #[derive(Debug)]
 struct State {
-    /// The key of the login and its fingerprint; None before a login.
-    who: Mutex<Option<(PublicKey, String)>>,
+    /// What logged in and its key's fingerprint; None before a login.
+    who: Mutex<Option<(Who, String)>>,
     /// A login was accepted, by a key or by a shared shell's name: the
     /// client's close of the stream after it is its end (T-869).
     accepted: AtomicBool,
@@ -94,7 +105,15 @@ impl Conn {
     /// `key` logs in, or tries to: set before the key is checked, so that a
     /// reload between the check and this line cannot miss the connection.
     pub(super) fn log_in(&self, key: &PublicKey) {
-        let who = Some((key.clone(), crate::known_hosts::fingerprint(key)));
+        let who = Some((Who::Key(key.clone()), crate::known_hosts::fingerprint(key)));
+        *self.0.who.lock().unwrap_or_else(|p| p.into_inner()) = who;
+    }
+
+    /// The user certificate `cert` logs in, or tries to, as
+    /// [`Conn::log_in`] for a key (T-1078).
+    pub(super) fn log_in_certificate(&self, cert: &Certificate) {
+        let key = PublicKey::new(cert.public_key().clone(), "");
+        let who = Some((Who::Certificate(Box::new(cert.clone())), crate::known_hosts::fingerprint(&key)));
         *self.0.who.lock().unwrap_or_else(|p| p.into_inner()) = who;
     }
 
@@ -200,9 +219,17 @@ impl Live {
         let mut out = Vec::new();
         for conn in self.each() {
             let who = conn.0.who.lock().unwrap_or_else(|p| p.into_inner()).clone();
-            let Some((key, fingerprint)) = who else { continue };
-            let why = match set.admit(&key, &Context::now(conn.0.peer)) {
+            let Some((who, fingerprint)) = who else { continue };
+            let at = Context::now(conn.0.peer);
+            let admitted = match &who {
+                Who::Key(key) => set.admit(key, &at),
+                Who::Certificate(cert) => set.admit_certificate(cert, &at),
+            };
+            let why = match admitted {
                 Admission::Admitted(_) => continue,
+                Admission::Unlisted if matches!(who, Who::Certificate(..)) => {
+                    "its certificate's CA is no longer trusted".to_string()
+                }
                 Admission::Unlisted => "removed from the authorized keys".to_string(),
                 Admission::Refused(reasons) => format!("refused by the authorized keys now: {}", reasons.join("; ")),
             };

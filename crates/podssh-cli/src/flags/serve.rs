@@ -7,7 +7,8 @@
 //! (T-119); the marks of a shell (T-120); listeners that the user asks for
 //! (T-124); an audit log (T-116); a one-time code (T-115); a gateway to
 //! private hosts by the login name (T-836), its routes from the net (T-902),
-//! its logins decided by an approval service (T-1087).
+//! its logins decided by an approval service (T-1087); SSH certificates
+//! (T-1078).
 
 use super::{row, FlagKind, FlagRow};
 
@@ -32,6 +33,15 @@ pub const SERVE_FLAGS: &[FlagRow] = &[
         "a public key that may log in, as a line of authorized_keys: TYPE BASE64 [COMMENT]; may be repeated", None),
     row(None, "authorized-keys", Some("FILE"), FlagKind::Supported,
         "a file of authorized_keys lines; may be repeated (default, with no key flag: ~/.ssh/authorized_keys)", None),
+    // SSH certificates: user CAs, revoked keys and the host certificate (T-1078).
+    row(None, "trusted-user-ca-keys", Some("FILE"), FlagKind::Supported,
+        "a file of the public keys of CAs, one a line, as sshd's TrustedUserCAKeys: a user certificate of one logs in when it names a principal of --cert-principals, under its own options (force-command, source-address, the permit- extensions); read again on SIGHUP, where an empty or missing file trusts no CA", None),
+    row(None, "cert-principals", Some("NAME,..."), FlagKind::Supported,
+        "the principals that a user certificate must name, where no principals= of its cert-authority line names them; the login name grants nothing, as each login gets the account that runs serve (default: that account's name in the user database; with none, a CA without its principals refuses the start, 78)", None),
+    row(None, "revoked-keys", Some("FILE"), FlagKind::Supported,
+        "a text list of what never logs in, as sshd's RevokedKeys: public keys and certificates, and the key:, hash:, serial: and id: lines of ssh-keygen's KRL spec (a serial or an ID for the certificates of each CA); a binary KRL is not read yet (78); read again on SIGHUP", None),
+    row(None, "host-certificate", Some("FILE"), FlagKind::Supported,
+        "the host key's certificate (ssh-keygen -s CA -h), offered beside the key to a client that trusts its CA by a @cert-authority line; one of another key, a user certificate or an expired one refuses the start (78)", None),
     row(None, "accept-env", Some("PATTERN"), FlagKind::Supported,
         "the names of a client's env requests that a session takes, with * and ?; may be repeated (default: LANG and LC_*); never LD_*, PATH, HOME, SHELL, ENV, BASH_ENV or IFS", None),
     row(None, "shell", Some("PATH"), FlagKind::Supported,

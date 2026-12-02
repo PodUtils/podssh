@@ -102,7 +102,7 @@ fn bare_host(name: &str) -> &str {
 
 /// A time in seconds since the epoch, as `YYYY-MM-DD HH:MM:SS UTC`; the
 /// greatest value of a certificate is "forever".
-fn stamp(secs: u64) -> String {
+pub(crate) fn stamp(secs: u64) -> String {
     if secs == u64::MAX {
         return "forever".into();
     }

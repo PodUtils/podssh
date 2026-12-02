@@ -160,6 +160,15 @@ pub fn local_user() -> LocalUser {
     local_user_from(&|name| std::env::var(name).ok(), effective_uid(), &entry_of)
 }
 
+/// The name of the account that this process runs as: the effective uid's
+/// entry in the user database, `root` for uid 0 with none. Never a
+/// variable: a certificate's principal grants an account (T-1078), and the
+/// environment may name any.
+pub fn account_name() -> Option<String> {
+    let uid = effective_uid()?;
+    entry_of(uid).or_else(|| (uid == 0).then(|| "root".to_string()))
+}
+
 /// The local user from `var`, else from the entry of `uid` that `entry`
 /// reads, else `root` for uid 0. A variable that is set wins; a blank one is
 /// not set.

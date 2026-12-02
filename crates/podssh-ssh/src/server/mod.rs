@@ -36,6 +36,10 @@
 //! `--gateway FILE` the login name picks an upstream, where serve logs in
 //! with a certificate of its own, and each channel is carried there
 //! (T-836, `gateway/`), or an approval service names it (T-1087).
+//! A user certificate of a CA that `--trusted-user-ca-keys` or a
+//! `cert-authority` line names logs in, and `--revoked-keys` refuses the
+//! keys of its list; the host key is offered with its certificate where
+//! `--host-certificate` gives one (T-1078, `user_cert.rs`, `revoked.rs`).
 
 pub mod algorithms;
 pub mod audit;
@@ -49,6 +53,7 @@ pub mod env;
 mod frames;
 pub mod gateway;
 mod handler;
+mod host_cert;
 pub mod host_key;
 mod host_sign;
 mod kept;
@@ -83,7 +88,9 @@ mod pty_child;
 #[cfg(target_os = "linux")]
 pub mod pty_devpts;
 mod pty_grant;
+mod pty_mode;
 pub mod remote_forward;
+pub mod revoked;
 pub mod rules;
 pub mod scope;
 #[cfg(unix)]
@@ -112,12 +119,14 @@ use russh::keys::PrivateKey;
 use russh::{MethodKind, MethodSet, SshId};
 use tokio::io::{AsyncRead, AsyncWrite};
 
-pub use authorized::{parse_line, Admission, Authorized, Line, Read};
+pub use authorized::{parse_line, Admission, Authorized, Line, Read, SKEW as CERTIFICATE_SKEW};
 pub use direct::{DIAL_LIMIT, MAX_FORWARDS};
+pub use host_cert::host_certificate;
 pub use host_key::{HostKey, StateFiles};
 pub use kept::{KILL_AFTER, PER_KEY, RING, TOTAL};
 pub use live::{Ended, Reloaded};
 pub use options::{Permit, Rules};
+pub use pty_mode::PtyMode;
 pub use rules::Context;
 pub use stop::{Control, Keys, Stage};
 
@@ -234,35 +243,10 @@ pub struct Settings {
     pub gateway: Option<Arc<gateway::Table>>,
     /// `--gateway approve:URL` (T-1087): the service that decides each login.
     pub approval: Option<Arc<gateway::approve::Approval>>,
-}
-
-/// `--pty`: what a pty request that no pty serves meets (T-111).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum PtyMode {
-    /// A real pty, then a devpts instance of serve's own, then a tty that
-    /// serve answers (Linux), then serve as the line discipline on pipes.
-    #[default]
-    Auto,
-    /// Serve as the line discipline, with no pty tried.
-    Line,
-    /// A tty that serve answers by seccomp's user notification, with no pty
-    /// tried; else the request is refused (Linux on x86_64 and aarch64).
-    Notify,
-    /// A real pty or a devpts instance; else the request is refused.
-    No,
-}
-
-impl PtyMode {
-    /// The mode of `--pty`'s value.
-    pub fn parse(value: &str) -> Option<PtyMode> {
-        match value {
-            "auto" => Some(PtyMode::Auto),
-            "line" => Some(PtyMode::Line),
-            "notify" => Some(PtyMode::Notify),
-            "no" => Some(PtyMode::No),
-            _ => None,
-        }
-    }
+    /// `--host-certificate FILE` (T-1078): the host key's certificate,
+    /// offered beside the key to a client that asks for one. None offers
+    /// the key alone.
+    pub host_certificate: Option<russh::keys::Certificate>,
 }
 
 /// A sink for serve's lines (its stderr, for the CLI).
@@ -375,6 +359,9 @@ where
         gateway::approve::preamble::arrive_for(stream, settings.approval.as_ref(), settings.peer).await?;
     let mut config = config(host_key);
     config.methods = gateway::approve::methods(approval.is_some()).unwrap_or(config.methods);
+    // russh offers a certificate only with its own key, which the start
+    // checked (`host_key::host_certificate`).
+    config.certificates = settings.host_certificate.iter().cloned().collect();
     let config = Arc::new(config);
     // In the server's table from the first byte: a reload that comes during
     // the login still finds the connection (T-842).

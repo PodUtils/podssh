@@ -8,6 +8,11 @@
 //! dropped one would let the key do more than the line says. Of the lines
 //! of one key, the first whose `from=` and `expiry-time=` let it in now is
 //! the one that holds, as in sshd.
+//!
+//! A user certificate (T-1078, `user_cert.rs`) logs in by its CA: a CA of
+//! `--trusted-user-ca-keys`, or the key of a `cert-authority` line. The key
+//! of such a line never logs in as itself, as in sshd. The revoked keys
+//! (`--revoked-keys`, `revoked.rs`) hold for each key and each certificate.
 
 use std::sync::Arc;
 
@@ -15,7 +20,13 @@ use russh::keys::ssh_key::public::KeyData;
 use russh::keys::PublicKey;
 
 use super::options::{self, Rules};
+use super::revoked::Revoked;
 use super::rules::Context;
+
+#[path = "user_cert.rs"]
+mod user_cert;
+
+pub use user_cert::SKEW;
 
 /// What one line of an `authorized_keys` file holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,6 +115,20 @@ pub enum Admission {
 #[derive(Debug, Clone, Default)]
 pub struct Authorized {
     entries: Vec<Entry>,
+    /// The CAs of `--trusted-user-ca-keys` (T-1078), each with where it
+    /// came from: a user certificate of one logs in under its own options.
+    cas: Vec<(KeyData, String)>,
+    /// The keys and certificates that no login may use (`--revoked-keys`).
+    revoked: Revoked,
+    /// The principals that a certificate must name where no `principals=`
+    /// names them, and what named them (T-1078): `--cert-principals`, else
+    /// the account that runs serve, as sshd asks for the account's name.
+    /// Empty: no certificate logs in by such a CA.
+    principals: Vec<String>,
+    principals_from: String,
+    /// A set that may hold nothing: a reload took its last CA out, and no
+    /// login is let in until a key or a CA is named again (T-1078).
+    closed: bool,
 }
 
 impl Authorized {
@@ -154,12 +179,43 @@ impl Authorized {
         read
     }
 
+    /// Add each CA of `text`, a file of `--trusted-user-ca-keys` (T-1078):
+    /// one public key a line, as sshd's `TrustedUserCAKeys` reads it; a line
+    /// that is not one is left out, by its number.
+    pub fn trust_cas_from(&mut self, text: &str, source: &str) -> Read {
+        let mut read = Read::default();
+        for (i, line) in text.lines().enumerate() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            match PublicKey::from_openssh(line) {
+                Ok(key) if self.cas.iter().any(|(k, _)| k == key.key_data()) => {}
+                Ok(key) => {
+                    self.cas.push((key.key_data().clone(), format!("{source}, line {}", i + 1)));
+                    read.added += 1;
+                }
+                Err(_) => read.bad.push((i + 1, "not a public key of a CA".into())),
+            }
+        }
+        read
+    }
+
+    /// The revoked keys of `--revoked-keys`, in the place of any before.
+    pub fn set_revoked(&mut self, revoked: Revoked) {
+        self.revoked = revoked;
+    }
+
     /// Whether `key` may log in under `at`, and with which rules: the first
     /// line of the key that lets it in now, as sshd takes it. A certificate
-    /// is not its key, and is not taken here.
+    /// is not its key, and is not taken here; the key of a `cert-authority`
+    /// line is a CA, and logs in by no line of its own.
     pub fn admit(&self, key: &PublicKey, at: &Context) -> Admission {
+        if let Some(why) = self.revoked.key(key.key_data()) {
+            return Admission::Refused(vec![why]);
+        }
         let mut refused = Vec::new();
-        for entry in self.entries.iter().filter(|e| e.key == *key.key_data()) {
+        for entry in self.entries.iter().filter(|e| e.key == *key.key_data() && !e.rules.cert_authority) {
             match entry.rules.admits(at) {
                 Ok(()) => return Admission::Admitted(entry.rules.clone()),
                 Err(why) if entry.origin.is_empty() => refused.push(why),
@@ -178,12 +234,15 @@ impl Authorized {
         matches!(self.admit(key, &Context::now(None)), Admission::Admitted(_))
     }
 
-    /// How many lines are used.
+    /// How many lines are used: key lines, and CAs of
+    /// `--trusted-user-ca-keys`.
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.entries.len() + self.cas.len()
     }
 
+    /// No key line and no trusted CA: nobody could log in. A set that a
+    /// reload closed is not empty: it is taken, and lets nobody in.
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.entries.is_empty() && self.cas.is_empty() && !self.closed
     }
 }

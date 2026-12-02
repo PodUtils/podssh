@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::Duration;
 
-use russh::keys::PublicKey;
+use russh::keys::{Certificate, PublicKey};
 use russh::server::Handle;
 use russh::Disconnect;
 use tokio::sync::watch;
@@ -82,6 +82,18 @@ impl Keys {
     /// set of this moment (T-114's `Authorized::admit`).
     pub fn admit(&self, key: &PublicKey, at: &Context) -> Admission {
         self.current().admit(key, at)
+    }
+
+    /// Whether the user certificate `cert` may log in under `at`, and with
+    /// which rules, in the set of this moment (T-1078).
+    pub fn admit_certificate(&self, cert: &Certificate, at: &Context) -> Admission {
+        self.current().admit_certificate(cert, at)
+    }
+
+    /// Why `key`, or its certificate `cert`, may not attach to a shared
+    /// shell by name now: revoked, or a certificate not valid (T-1078).
+    pub fn share_refusal(&self, key: &PublicKey, cert: Option<&Certificate>, at: &Context) -> Option<String> {
+        self.current().share_refusal(key, cert, at)
     }
 
     /// Whether `key` may log in now, from no known address.

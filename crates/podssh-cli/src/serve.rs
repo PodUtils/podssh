@@ -24,7 +24,9 @@
 //! the upstream of its route (T-836, `serve_gateway.rs`); `--gateway net:NAME`
 //! takes the routes of the net's signed document (T-902); `--gateway
 //! approve:URL` asks an approval service at each login (T-1087,
-//! `serve_gateway_approve.rs`).
+//! `serve_gateway_approve.rs`). A user certificate of a trusted CA logs in,
+//! the revoked keys are refused, and the host key is offered with its
+//! certificate (T-1078, `serve_cert_files.rs`, `serve_host.rs`).
 
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -76,6 +78,12 @@ pub struct ServeArgs {
     /// `--totp FILE` and `--totp-new FILE` (T-115).
     pub totp: Option<String>,
     pub totp_new: Option<String>,
+    /// `--trusted-user-ca-keys`, `--cert-principals`, `--revoked-keys` and
+    /// `--host-certificate` (T-1078).
+    pub trusted_user_ca_keys: Option<String>,
+    pub cert_principals: Option<String>,
+    pub revoked_keys: Option<String>,
+    pub host_certificate: Option<String>,
     /// `--gateway FILE`: the route table of a gateway (T-836); `net:NAME`,
     /// the routes of the net's document, with its flags (T-902).
     pub gateway: Option<String>,
@@ -126,6 +134,10 @@ impl ServeArgs {
             audit_verify: matches.get_one::<String>("audit-verify").cloned(),
             totp: matches.get_one::<String>("totp").cloned(),
             totp_new: matches.get_one::<String>("totp-new").cloned(),
+            trusted_user_ca_keys: matches.get_one::<String>("trusted-user-ca-keys").cloned(),
+            cert_principals: matches.get_one::<String>("cert-principals").cloned(),
+            revoked_keys: matches.get_one::<String>("revoked-keys").cloned(),
+            host_certificate: matches.get_one::<String>("host-certificate").cloned(),
             gateway: matches.get_one::<String>("gateway").cloned(),
             net: crate::serve_gateway_net::NetFlags::of(matches),
             approve: crate::serve_gateway_approve::ApproveFlags::of(matches),
@@ -270,6 +282,7 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
         totp,
         gateway: sources.table(),
         approval: sources.approval(),
+        host_certificate: None,
     };
     // A listener for -R that PODSSH_LISTEN refuses: 78 before any client.
     if args.remote_listen
@@ -311,7 +324,12 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
         Ok(found) => found,
         Err(why) => return refused(err, Refusal::config(format!("the host key: {why}"))),
     };
-    say_host_key(err, &key, &path, made);
+    crate::serve_host::say_key(err, &key, &path, made);
+    // The host key's certificate, checked against it (T-1078).
+    settings.host_certificate = match crate::serve_host::certificate(args, &key, err) {
+        Ok(cert) => cert,
+        Err(refusal) => return refused(err, refusal),
+    };
     // The run's first line, once it can serve; its last at each end below.
     if let Some(audit) = &audit {
         let mode = match (args.stdio, bound.is_some()) {
@@ -458,31 +476,8 @@ fn default_file() -> Option<PathBuf> {
     Some(PathBuf::from(home).join(".ssh").join("authorized_keys"))
 }
 
-/// The host key's fingerprint and its file, for the client's
-/// `known_hosts`; a warning when the file may not outlive a reboot, as a
-/// new key would then meet each client's old one.
-fn say_host_key(err: &mut dyn Write, key: &podssh_ssh::russh::keys::PrivateKey, path: &Path, made: bool) {
-    let fingerprint = podssh_ssh::known_hosts::fingerprint(key.public_key());
-    let now = if made { ", made now" } else { "" };
-    let _ = writeln!(err, "podssh serve: host key {fingerprint} ({}{now})", path.display());
-    if podssh_ssh::tpm::host::is_stand_in(key) {
-        let _ = writeln!(err, "podssh serve: the host key is sealed to the TPM, which signs each key exchange");
-    }
-    if temporary(path) {
-        let _ = writeln!(
-            err,
-            "podssh serve: {} is in a temporary directory: a reboot can take it, and each client then meets a new \
-             host key; --host-key FILE keeps it where you choose",
-            path.display()
-        );
-    }
-    if let Some(note) = cache::places().kept_note(path) {
-        let _ = writeln!(err, "podssh serve: {note}");
-    }
-}
-
 /// Whether `path` is in a directory that a reboot or a logout empties.
-fn temporary(path: &Path) -> bool {
+pub(crate) fn temporary(path: &Path) -> bool {
     let mut places = vec![std::env::temp_dir(), PathBuf::from("/tmp"), PathBuf::from("/dev/shm")];
     places.extend(std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()).map(PathBuf::from));
     places.iter().any(|place| path.starts_with(place))

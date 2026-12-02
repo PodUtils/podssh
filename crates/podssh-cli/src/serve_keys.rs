@@ -14,7 +14,8 @@
 //! With `--revoke-ends-sessions` (T-842), a reload that took a key out ends
 //! that key's sessions, one line naming each; a reload that kept the set
 //! before ends nothing. `podssh serve NAME` takes the same reload on SIGHUP
-//! for each session of its node ([`Hangups`], T-855).
+//! for each session of its node ([`Hangups`], T-855). The trusted CAs and
+//! the revoked keys are read with the keys (T-1078, `serve_cert_files.rs`).
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -26,6 +27,7 @@ use podssh_ssh::server::{self, Authorized, Control, Keys, Line, Reloaded, Settin
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::relay_settings::Refusal;
+use crate::serve_cert_files::CertFiles;
 
 /// Where the keys come from: each `--authorized-key`, read once with its
 /// rules, and the files, read at the start and at each reload. A file of
@@ -41,6 +43,9 @@ pub struct Sources {
     /// `--gateway approve:URL` (T-1087): the service decides each login,
     /// and no key is read.
     approval: Option<Arc<server::gateway::approve::Approval>>,
+    /// `--trusted-user-ca-keys` and `--revoked-keys` (T-1078), read with
+    /// the keys.
+    certs: CertFiles,
 }
 
 impl Sources {
@@ -62,7 +67,13 @@ impl Sources {
         if keys.is_empty() && named.is_empty() {
             named.extend(default.map(|f| (f, false)));
         }
-        Ok(Sources { given, files: named, gateway: None, approval: None })
+        Ok(Sources { given, files: named, gateway: None, approval: None, certs: CertFiles::default() })
+    }
+
+    /// The sources with the CA and revoked files of the command line
+    /// (T-1078).
+    pub fn with_certificates(self, certs: CertFiles) -> Sources {
+        Sources { certs, ..self }
     }
 
     /// The sources of a gateway: its route table alone (T-836).
@@ -89,6 +100,12 @@ impl Sources {
     /// `err` and passed over (T-114). No key at all is a refusal (78): a
     /// server that nobody can log in to is a setup that went wrong.
     pub fn read(&self, err: &mut dyn Write) -> Result<Authorized, Refusal> {
+        self.read_at(err, false)
+    }
+
+    /// [`Sources::read`], `again` at a SIGHUP: a CA file with no CA then
+    /// trusts none, and the set is taken (T-1078, `serve_cert_files.rs`).
+    pub fn read_at(&self, err: &mut dyn Write, again: bool) -> Result<Authorized, Refusal> {
         // A gateway's routes list its keys, and refused an empty table; an
         // approval gateway's service decides each.
         if self.gateway.is_some() || self.approval.is_some() {
@@ -110,12 +127,13 @@ impl Sources {
             }
             passed += read.bad.len();
         }
+        self.certs.read_into(&mut authorized, err, again)?;
         if authorized.is_empty() {
             let tried: Vec<String> = self.files.iter().map(|(f, _)| f.display().to_string()).collect();
             let lines = if passed > 0 { format!(" ({passed} lines passed over, said above)") } else { String::new() };
             return Err(Refusal::config(format!(
-                "no authorized key{lines}, so nobody could log in: give --authorized-key KEY or --authorized-keys \
-                 FILE{}",
+                "no authorized key{lines}, so nobody could log in: give --authorized-key KEY, --authorized-keys FILE \
+                 or --trusted-user-ca-keys FILE{}",
                 if tried.is_empty() { String::new() } else { format!(" (read: {})", tried.join(", ")) }
             )));
         }
@@ -148,7 +166,7 @@ pub fn reload(sources: &Sources, keys: &Keys, control: &Control, ends: bool, err
         let _ = writeln!(err, "podssh serve: {line}");
         return;
     }
-    let (line, ended) = match sources.read(err) {
+    let (line, ended) = match sources.read_at(err, true) {
         Ok(set) => {
             let count = set.len();
             match server::live::reload(keys, control, set, ends) {

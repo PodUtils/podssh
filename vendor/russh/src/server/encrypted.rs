@@ -1212,13 +1212,16 @@ impl Encrypted {
                     PublicKeyOrCertificate::Certificate(ref cert) => {
                         // Validate certificate expiration. The bounds are None
                         // for OpenSSH's "always valid" sentinels (PROTOCOL.certkeys),
-                        // which skips the corresponding check.
+                        // which skips the corresponding check. A handler that
+                        // checks the times itself gets the certificate
+                        // (podssh's patch, T-1078).
                         let now = SystemTime::now();
-                        if cert.valid_after_time().map(|t| now < t).unwrap_or_default()
-                            || cert
-                                .valid_before_time()
-                                .map(|t| now > t)
-                                .unwrap_or_default()
+                        if !handler.checks_certificate_times()
+                            && (cert.valid_after_time().map(|t| now < t).unwrap_or_default()
+                                || cert
+                                    .valid_before_time()
+                                    .map(|t| now > t)
+                                    .unwrap_or_default())
                         {
                             warn!("Certificate is expired or not yet valid");
                             reject_auth_request(until, &mut self.write, auth_request).await?;
@@ -1300,6 +1303,7 @@ impl Encrypted {
                         let offer = PublicKeyOffer {
                             public_key: &pubkey,
                             algorithm: &algorithm,
+                            certificate: pk_or_cert.certificate(),
                         };
                         let auth = handler.auth_publickey_offered(user, offer).await?;
                         auth == Auth::Accept
@@ -1327,7 +1331,12 @@ impl Encrypted {
                                     handler.auth_publickey(user, key).await?
                                 }
                                 PublicKeyOrCertificate::Certificate(ref cert) => {
-                                    handler.auth_openssh_certificate(user, cert).await?
+                                    let certificate = VerifiedCertificate {
+                                        certificate: cert,
+                                        algorithm: &algorithm,
+                                        sk_flags: sk_flags(&sig),
+                                    };
+                                    handler.auth_certificate(user, certificate).await?
                                 }
                             };
 
@@ -1372,6 +1381,7 @@ impl Encrypted {
                     let offer = PublicKeyOffer {
                         public_key: &pubkey,
                         algorithm: &algorithm,
+                        certificate: pk_or_cert.certificate(),
                     };
                     let auth = handler.auth_publickey_offered(user, offer).await?;
                     match auth {

@@ -211,7 +211,7 @@ pub fn from_matches(patterns: &str, peer: IpAddr) -> bool {
 
 /// Whether `addr` is in the block `net/bits`; an address of the other
 /// family is not.
-fn in_block(addr: IpAddr, net: IpAddr, bits: u8) -> bool {
+pub(crate) fn in_block(addr: IpAddr, net: IpAddr, bits: u8) -> bool {
     match (addr, net) {
         (IpAddr::V4(a), IpAddr::V4(n)) => {
             let mask = if bits == 0 { 0 } else { u32::MAX << (32 - u32::from(bits)) };

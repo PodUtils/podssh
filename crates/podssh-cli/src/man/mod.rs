@@ -60,13 +60,13 @@ mod notes_grant;
 // The tokens of one leg and the stop token's rotation (T-615).
 mod notes_health;
 // `podssh verify-access` (T-1077).
-mod notes_verify;
 mod notes_job;
 mod notes_keygen;
 mod notes_legs;
 mod notes_mcp;
 mod notes_net;
 mod notes_pair;
+mod notes_verify;
 // The Pinggy road, a last fallback of Q78 (T-548).
 mod notes_ping;
 mod notes_pinggy;
@@ -78,6 +78,8 @@ mod notes_proxy;
 mod notes_serve;
 // `podssh serve --listen`: its addresses, the bind and the caps (T-124).
 mod notes_serve_listen;
+// The SSH certificates of `podssh serve` (T-1078).
+mod notes_serve_certs;
 // The audit log of `podssh serve` (T-116).
 mod notes_serve_audit;
 // The one-time code of `podssh serve --totp` (T-115).

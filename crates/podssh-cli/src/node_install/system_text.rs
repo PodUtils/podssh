@@ -84,8 +84,18 @@ pub(super) const SERVE_KEPT: &[&str] = &[
 const MADE: &[&str] = &["--key", "--iroh-key", "--host-key"];
 
 /// The flags whose file the run reads alone.
-const READ: &[&str] =
-    &["--ca-file", "--pair-file", "--allow", "--iroh-allow", "--shares", "--gsr-secret-file", "--authorized-keys"];
+const READ: &[&str] = &[
+    "--ca-file",
+    "--pair-file",
+    "--allow",
+    "--iroh-allow",
+    "--shares",
+    "--gsr-secret-file",
+    "--authorized-keys",
+    "--trusted-user-ca-keys",
+    "--revoked-keys",
+    "--host-certificate",
+];
 
 /// The trees that `ProtectHome=` hides.
 const HOMES: &[&str] = &["/home", "/root", "/run/user"];
