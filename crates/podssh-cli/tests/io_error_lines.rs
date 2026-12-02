@@ -84,6 +84,9 @@ const NOT_IO: &[(&str, &str)] = &[
 /// line without its indent): here the escape character of `~?`'s help, named `e`.
 #[rustfmt::skip]
 const SSH_NOT_IO: &[(&str, &str)] = &[
+    // ssh-key's encoding errors of a KRL's CA key: no I/O error.
+    ("server/revoked_krl.rs", r#"let key = KeyData::decode(&mut rest).map_err(|e| format!("names a CA key that does not read: {e}"))?;"#),
+    ("server/revoked_krl.rs", r#"key.encode_vec().map_err(|e| format!("names a CA key that cannot be encoded: {e}"))"#),
     ("escape.rs", r#"text.push_str(&format!(" {e}{}   - {words}\n", *key as char));"#),
     ("escape.rs", r#"text.push_str(&format!(" {e}{e}   - send the escape character by typing it twice\n"));"#),
 ];

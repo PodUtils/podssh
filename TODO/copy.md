@@ -958,7 +958,7 @@ Where podssh must replace them, OpenSSH's own `scp` and `sftp` cannot run
 
 Recommendation: `scp` and `sftp` get no `--timeout` row, as in OpenSSH, so
 the gate of `crates/podssh-cli/src/dispatch.rs:385-412` skips them; T-133's
-limits keep each wait finite. Usage errors stay 64 (`docs/cli.md:7657-7660`)
+limits keep each wait finite. Usage errors stay 64 (`docs/cli.md:7693-7696`)
 where OpenSSH gives 1; a script that tests for "not zero" works with both.
 `--timeout` required with no terminal, as for `cp`, lost: each script that
 runs `scp` in a pipe would exit 64 under `podssh scp`.
@@ -3825,7 +3825,7 @@ to the other two; no manual says that the split is a choice, or why.
   64, with ConnectTimeout and T-133's limits on each wait.
 - Inferred, against the report's evidence: a server that sends its version line and then nothing
   holds the handshake, which ConnectTimeout bounds, 60 s by default
-  (`crates/podssh-cli/src/ssh/keywords.rs:39-40`); the report killed `scp` at 30 s, before it.
+  (`crates/podssh-cli/src/ssh/keywords.rs:41-42`); the report killed `scp` at 30 s, before it.
 - Read (L-30): `PODSSH_TIMEOUT` is the default of `--timeout` "for each command that has the flag"
   (`crates/podssh-cli/src/man/facts.rs:121-124`), as the report found; met.
 - Read (L-13): the gate runs at the dispatch, before a verb reads its operands

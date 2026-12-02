@@ -1139,7 +1139,7 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   not there is said at `-v` alone, as a `Host *` block may name a file that
   most hosts lack. `PubkeyAcceptedAlgorithms` holds a certificate by its
   key's algorithm. A certificate of a key file of a security key or of a
-  TPM is not offered yet. A login by a certificate is not kept for the
+  TPM is not offered yet (T-1105). A login by a certificate is not kept for the
   signature at once of T-664, whose key is the plain one. `-G` prints each
   `certificatefile` after the `identityfile` lines.
 - **A key's echo while a download runs** (T-661, `crates/podssh-ssh/src/pace/`).

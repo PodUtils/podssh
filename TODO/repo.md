@@ -7413,7 +7413,7 @@ hold (`Commit::Durable`, `InstalledUnconfirmed`, `InPlace`), and changes nothing
   `crates/podssh-cli/src/node_install/system_install.rs:108` (`write_unit` moved to `pod-unit` in T-820), update/replace.rs:116 (in `pod-release` of podcrates since `v0.77.0`)
   with update/keep.rs:149 (in `pod-release` of podcrates since `v0.77.0`) (`pub fn sync_dir`), `crates/podssh-cli/src/chat/files.rs:81`,
   `crates/podssh-cli/src/cp/clobber.rs:328`, `crates/podssh-ssh/src/known_hosts/edit.rs:254`,
-  `crates/podssh-relay/src/cache/own.rs:68` (`create_private`, a hard link), `crates/podssh-cli/src/relay_code.rs:151`
+  `crates/podssh-relay/src/cache/own.rs:97` (`create_private`, a hard link), `crates/podssh-cli/src/relay_code.rs:151`
   (an append), `crates/podssh-cli/src/pinggy_cert.rs:56` (`create_new_private`, never a replace).
 
 ## Approach

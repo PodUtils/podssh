@@ -5765,7 +5765,7 @@ upterm's host (`upterm host`) opens a reverse tunnel from a machine with no inbo
 uptermd, over a WebSocket on port 443 through `HTTPS_PROXY`; its community server
 `uptermd.upterm.dev` needs no account. A podssh in a cage could reach the user's own machine
 through it, at both ends through 443, but podssh's first hops of `-J` are the relay and three
-tunnels: `crates/podssh-cli/src/ssh/jump.rs:109` says "The first hop's tunnel".
+tunnels: `crates/podssh-cli/src/ssh/jump.rs:110` says "The first hop's tunnel".
 
 ## Premise
 
@@ -8174,7 +8174,7 @@ not wait for TLS. podssh does not use it; Q78 makes it a last fallback, whatever
   account, over raw SSH on 22 or 443", and `docs/carriers.md:1512` says "Serveo's anonymous TCP at
   10 minutes".
 - `crates/podssh-ssh/src/remote.rs:4` says "podssh joins it to the forward's target", and
-  `crates/podssh-cli/src/ssh/jump.rs:109` says "The first hop's tunnel": the remote forward and the
+  `crates/podssh-cli/src/ssh/jump.rs:110` says "The first hop's tunnel": the remote forward and the
   first hop of `-J` exist.
 
 ## Approach
@@ -8264,7 +8264,7 @@ client's alias fails.
   session, not of an alias: its documents name no bound of a private alias. Step 4 is so: no
   renewal before a bound; the node opens a new tunnel after each end, and the layer moves its
   sessions.
-- `crates/podssh-cli/src/ssh/jump.rs:109` is the first hop of `-J` for `cf://`, `iap://` and
+- `crates/podssh-cli/src/ssh/jump.rs:110` is the first hop of `-J` for `cf://`, `iap://` and
   `eice://`, which holds the client's SSH to the target. The Serveo road's hop is a link of the
   resumable layer, so it is an SSH session of its own (`crates/podssh-cli/src/serveo_leg.rs`),
   whose handshake, check of the host key and login with no account are the Pinggy road's
@@ -9403,7 +9403,7 @@ checks of a release (T-251).
 - `docs/decisions.md:48` says "Q78: each service is a last fallback, whatever its terms".
 - `docs/carriers.md:1976-1977` says "a public SSH jump and forwarding server with no account", and
   `docs/carriers.md:1978` says "on port 22 in their own commands".
-- `crates/podssh-cli/src/ssh/jump.rs:109` says "The first hop's tunnel".
+- `crates/podssh-cli/src/ssh/jump.rs:110` says "The first hop's tunnel".
 
 ## Approach
 
@@ -14247,7 +14247,7 @@ a hop of a chain, so a person cannot chain a node and a second jump host. `podss
 
 - `crates/podssh-ssh`'s hop code: `crates/podssh-cli/src/ssh/hop.rs:77`-`72` refuses: "a node cannot be a -J
   hop yet".
-- `crates/podssh-cli/src/ssh/jump.rs:105`-`148`: the first hop can be `cf://`, `iap://`, `eice://`,
+- `crates/podssh-cli/src/ssh/jump.rs:106`-`148`: the first hop can be `cf://`, `iap://`, `eice://`,
   `upterm://` as a `Tunnel`; a node is not a variant.
 - `crates/podssh-cli/src/ssh/node.rs:1`-`40`: `node://[user@]NAME[/ROUTE]` already makes a stream through
   the operator's leg (`reach`, T-084), and `docs/relay.md:655` names `-J node://NAME` for IPv6 egress.

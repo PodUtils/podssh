@@ -61,13 +61,9 @@ Read on 2026-12-01.
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
 8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). Drafts that wait (2026-12-02), each
-   on a local branch under `.claude/worktrees/`, not built: T-1077 (`w-verify`,
-   `5252865`), T-1078 (`w-certs`, `5929950`), T-1081 and T-1079 (`w-secret-net`, `61e9368`, `056f347`), T-1083
-   (`w-serve-window`, `169f04e`), T-1093 (`w-hostc`, `9341874`), T-1084 (`w-budget`, `c7635d6`), T-1095 (`w-routes`,
-   `4891a7b`), T-1097 (`w-https-proxy`, `b951ce5`); merged in that order, T-1093 first as a P1 defect. The review fixes
-   of T-1078 (`f8c77a1`) and of T-1081 and T-1079 (`465091d`, `8eb81a2`) are on their branches. The
-   remote branches `draft/*`, `wip/*`, `beta/*` and `release/*` that are already in `main` are deleted by the owner by hand (the
-   git proxy of a cloud session refuses deletes).
+   on a local branch under `.claude/worktrees/`, not built: T-1075 (`w-servename`, `5bc7496` and `f20090d`) and T-1076
+   (`w-service`, `e78599e` and `18c3e21`), both in `serve`'s files: merged one after the other. Each other draft of the
+   session is merged.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -101,7 +97,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1034 entries: 13 open, 32 partial, 15 blocked, 974 done.
+`TODO/INDEX.md` holds 1036 entries: 12 open, 32 partial, 15 blocked, 977 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

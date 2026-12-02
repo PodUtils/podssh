@@ -12,11 +12,15 @@ use std::path::{Path, PathBuf};
 /// Each of these names a private-key operation of `rsa`, or a way to one.
 const FORBIDDEN: [&str; 3] = ["RsaKeypair::random", "pkcs1v15", "sign_with_hash_alg"];
 
-/// What may appear in one file only: the file, and the text.
-const ONLY_IN: [(&str, &str); 7] = [
+/// What may appear only in the files that the table pairs with it: the
+/// file, and the text.
+const ONLY_IN: [(&str, &str); 8] = [
     // russh signs a certificate login with the key that it is given; the
     // gateway (T-836) gives it a fresh Ed25519 key alone, never an RSA one.
     ("podssh-ssh/src/server/gateway/upstream.rs", "authenticate_openssh_cert"),
+    // A user certificate's login (T-1100) in the branch of a key that is not
+    // RSA: an RSA key's certificate signs through aws-lc-rs (`RsaSigner`).
+    ("podssh-ssh/src/keys_cert.rs", "authenticate_openssh_cert"),
     // russh signs a key that it holds; podssh hands it only keys that are
     // not RSA, through one function.
     ("podssh-ssh/src/rsa_key.rs", "PrivateKeyWithHashAlg::new"),
@@ -77,10 +81,15 @@ fn scan(name: &str, text: &str) -> Vec<String> {
         if code.contains("PrivateKey::random") && code.contains("Rsa") {
             found.push(format!("{at}: PrivateKey::random of an RSA key"));
         }
-        for (file, pattern) in ONLY_IN {
-            let hit = if pattern == "rsa::" { crate_rsa(code) } else { code.contains(pattern) };
-            if hit && name != file {
-                found.push(format!("{at}: {pattern}, which belongs in crates/{file} only"));
+        for (i, (_, pattern)) in ONLY_IN.iter().enumerate() {
+            // Each text once: its first row speaks for the files of each row.
+            if ONLY_IN[..i].iter().any(|(_, p)| p == pattern) {
+                continue;
+            }
+            let hit = if *pattern == "rsa::" { crate_rsa(code) } else { code.contains(pattern) };
+            let files: Vec<&str> = ONLY_IN.iter().filter(|(_, p)| p == pattern).map(|(f, _)| *f).collect();
+            if hit && !files.contains(&name) {
+                found.push(format!("{at}: {pattern}, which belongs in crates/{} only", files.join(" or crates/")));
             }
         }
         once += code.matches("PrivateKeyWithHashAlg::new").count();

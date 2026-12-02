@@ -43,11 +43,11 @@ pub const OPTIONS: &str = "The critical options of a certificate are rules of th
 /// `--revoked-keys`: a binary KRL, or a text list in ssh-keygen's words.
 pub const REVOKED: &str = "--revoked-keys FILE names the keys that never log in, as sshd's RevokedKeys: as a key, as \
      the key of a certificate, or as the CA of a certificate. The file is a binary KRL, as ssh-keygen -k writes it \
-     (OpenSSH's PROTOCOL.krl, known by its first bytes SSHKRL), or text, one entry a line, in the words of \
+     (OpenSSH's PROTOCOL.krl, known by its first bytes SSHKRL). Or it is text, one entry a line, in the words of \
      ssh-keygen's KRL spec: a public key or a certificate line as it stands, or after key:, sha1: or sha256:; hash: \
      SHA256:... for a key by its fingerprint; serial: N or serial: N-M; and id: KEYID. A KRL is read as sshd reads \
-     it: its serials (a list, a range or a bitmap) and its key IDs hold for the certificates of the CA of their \
-     section, or of each CA where the section names none; its keys are revoked by blob, by SHA-1 hash and by SHA-256 \
+     it. Its serials (a list, a range or a bitmap) and its key IDs hold for the certificates of their section's CA. \
+     Where the section names none, they hold for each CA; its keys are revoked by blob, by SHA-1 hash and by SHA-256 \
      hash. An extension of a KRL that is not critical is passed over, and so is its signature, each with a line: \
      serve, as sshd, does not check a KRL's signature, and trusts the file by its owner and its mode. A serial and an \
      ID of the text hold for the certificates of each CA; ssh-keygen names one CA for them. So the text can refuse \

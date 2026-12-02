@@ -56,7 +56,8 @@ fn each_line_is_read_or_refuses_the_list() {
         assert!(why.starts_with("list, line 2: ") && why.contains(words), "{bad}: {why}");
     }
     // A text that begins as a KRL is read as one, and this one is cut short.
-    let krl = Revoked::parse("SSHKRL\n\0rest", "krl").expect_err("binary");
+    // Two bytes of a format word of four.
+    let krl = Revoked::parse("SSHKRL\n\0re", "krl").expect_err("binary");
     assert!(krl.starts_with("krl: the KRL's header ends early"), "{krl}");
 }
 

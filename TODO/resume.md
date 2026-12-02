@@ -839,7 +839,7 @@ Read: a read waits 90 s at most (`crates/podssh-ws/src/client.rs:31-33`, set at
 frame each 25 s. The ping watcher acts only after a first Pong
 (`PodUtils/podssh:crates/podssh-ws/src/session.rs:296-334`); Pongs and the idle cut on reverse
 sockets are not measured (T-061). russh sends a keepalive each 60 s and ends
-the session after 3 with no answer (`crates/podssh-ssh/src/options.rs:362-402`).
+the session after 3 with no answer (`crates/podssh-ssh/src/options.rs:365-406`).
 Measured on `3ee70dc`, offline (`PODSSH_OFFLINE=1`, a `.invalid` host):
 `-o ServerAliveInterval=0` prints the warning of
 `crates/podssh-cli/src/ssh/resolve.rs:344-354` (the `warnings` of keepalives), and `podssh ssh` exits 255.
@@ -860,7 +860,7 @@ Measured on `3ee70dc`, offline (`PODSSH_OFFLINE=1`, a `.invalid` host):
 5. In the same commit: "Liveness" and "Idle limit" in the manual
    (`crates/podssh-cli/src/man/facts.rs:401-416`,
    `crates/podssh-cli/src/man/facts.rs:436-445`), the note at
-   `crates/podssh-cli/src/man/notes_ssh_more.rs:137`, `docs/relay.md`, `README.md`.
+   `crates/podssh-cli/src/man/notes_ssh_more.rs:147`, `docs/relay.md`, `README.md`.
 
 ## Decision
 

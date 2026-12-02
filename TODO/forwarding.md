@@ -191,7 +191,7 @@ remote host that must use the key, such as `git` on a build host.
   refuses, and the keyword is silent.
 - Read: podssh already connects to the local agent to log in: `SSH_AUTH_SOCK`
   on Unix; the named pipe of the OpenSSH agent, then Pageant, on Windows
-  (`crates/podssh-ssh/src/keys.rs:434-474`, `connect_agent`). That is a
+  (`crates/podssh-ssh/src/keys.rs:382-422`, `connect_agent`). That is a
   connection, not a listener.
 - Read: russh 0.64.1 has `Channel::agent_forward`
   (`auth-agent-req@openssh.com`), and its default handler accepts an
@@ -206,14 +206,14 @@ remote host that must use the key, such as `git` on a build host.
 
 1. `-A` and `-o ForwardAgent=yes|no|PATH` turn the forward on; it is off by
    default. Move `ForwardAgent` from `IGNORED` to `HONOURED`
-   (`crates/podssh-cli/src/ssh/keywords.rs:25-134`). Change the help of `-a`
+   (`crates/podssh-cli/src/ssh/keywords.rs:25-135`). Change the help of `-a`
    (`crates/podssh-cli/src/flags.rs:242-243`, the row `no-agent-forwarding`).
 2. On the destination's session channel, send `auth-agent-req@openssh.com`
    before the shell or exec request (`crates/podssh-ssh/src/session.rs:160-186`).
    Never to a jump hop.
 3. In the handler, accept `auth-agent@openssh.com` only when `-A` was given
    for this connection. For each such channel, connect to the agent with the
-   code of `crates/podssh-ssh/src/keys.rs:434-474` (`connect_agent`), then copy bytes. Reject
+   code of `crates/podssh-ssh/src/keys.rs:382-422` (`connect_agent`), then copy bytes. Reject
    the channel without `-A`, and warn, as OpenSSH does.
 4. Write the rule and the risk in the manual's notes and in `docs/cli.md`
    (section "Forwarding"): while the session lasts, root on the server can
@@ -341,7 +341,7 @@ X11 channel.
   the same (`crates/podssh-cli/src/flags.rs`, lines 259-262 at `e58ebcd`).
 - Measured, offline: `-o ForwardX11=yes` is accepted with no effect, as
   `ForwardAgent` is. Read: `ForwardX11Trusted`, `ForwardX11Timeout` and
-  `XAuthLocation` are ignored too (`crates/podssh-cli/src/ssh/keywords.rs:124-134`).
+  `XAuthLocation` are ignored too (`crates/podssh-cli/src/ssh/keywords.rs:125-135`).
 - Read: russh 0.64.1 has `Channel::request_x11` (`x11-req`), and its default
   handler accepts each `x11` channel. podssh's handler does not override it
   (`crates/podssh-ssh/src/handler.rs` lines 44-88 at `8d668b7`).
@@ -371,7 +371,7 @@ X11 channel.
    (`crates/podssh-cli/src/flags.rs:237-238`).
 6. On Windows, a `DISPLAY` such as `localhost:0` (VcXsrv, X410) is TCP port
    6000. The X server's connection is local and named by the user, as the
-   agent's connection is (`crates/podssh-ssh/src/keys.rs:434-474`, `connect_agent`).
+   agent's connection is (`crates/podssh-ssh/src/keys.rs:382-422`, `connect_agent`).
 
 ## Decision
 
@@ -432,8 +432,8 @@ channel when the destination's run asked
 (`crates/podssh-ssh/src/handler.rs:327-340`). The plan and the probe of the
 command line in `crates/podssh-cli/src/ssh/x11.rs:1-167`, the flags at
 `crates/podssh-cli/src/flags.rs:295-298`, and the keywords, honoured now, at
-`crates/podssh-cli/src/ssh/keywords.rs:49-51` and
-`crates/podssh-cli/src/ssh/keywords.rs:98`.
+`crates/podssh-cli/src/ssh/keywords.rs:51-53` and
+`crates/podssh-cli/src/ssh/keywords.rs:100`.
 - `cargo test -p podssh-ssh --lib -- x11`: 4 passed: `DISPLAY` as Xlib reads
   it, the cookie of a display in an authority file, the real cookie in the
   first packet in both byte orders (none for an X server that takes none, and
@@ -1142,7 +1142,7 @@ link: the mode at `crates/podssh-cli/src/ssh/persist.rs:38-45` and
 serves `-L` and `-D`, and tells a loss from an end
 (`crates/podssh-ssh/src/persist.rs:62-67`); a refused `-R` asked again in
 `crates/podssh-ssh/src/remote.rs:51-209`, as `Options::forwards_again` says
-(`crates/podssh-ssh/src/options.rs:344-356`), which the loop sets after the
+(`crates/podssh-ssh/src/options.rs:347-359`), which the loop sets after the
 first loss (`crates/podssh-cli/src/ssh/persist.rs:184-194`); the rule of
 `STEADY` at `crates/podssh-cli/src/ssh/persist.rs:156-162`.
 - `cargo test -p podssh-cli --test persist`: 5 passed. The new test runs
@@ -1647,7 +1647,7 @@ the SOCKS form gives a server whose egress is closed a way out through the clien
   (`crates/podssh-ssh/src/options.rs` lines 328-339 at `6f6eda2`). podssh asks for it with `tcpip_forward`
   (`crates/podssh-ssh/src/remote.rs:159-188`), and so does a control master for `-O forward -R`
   (`crates/podssh-ssh/src/mux/fwd.rs` line 52 at `6f6eda2`); `-G` prints it from those fields
-  (`crates/podssh-cli/src/ssh/dump.rs:179-191`), and `~C -R` reads it with the same parser
+  (`crates/podssh-cli/src/ssh/dump.rs:178-190`), and `~C -R` reads it with the same parser
   (`crates/podssh-cli/src/ssh/local_bind.rs:296-298`).
 - Read: the handler joins a `forwarded-tcpip` channel that podssh asked for
   (`crates/podssh-ssh/src/handler.rs:237-257`), and refuses each

@@ -168,7 +168,7 @@ Read in the reports, not verified here: iroh-ssh warns when a server's key is
 ephemeral (`rustonbsd/iroh-ssh:src/ssh.rs`); zuko hands over a ticket out of
 band (`adonm/zuko:docs/protocol.md`). Read: `podssh ts` keeps its node key in
 the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:393-394`,
-`crates/podssh-cli/src/ts.rs:183`). Credentials never go on argv
+`crates/podssh-cli/src/ts.rs:182`). Credentials never go on argv
 (`AGENTS.md`, section 4).
 
 ## Approach
@@ -381,7 +381,7 @@ sandbox can block what iroh needs, so the fallback is necessary
 6. With `-v`, print the road that won and its time.
 7. Each resume of T-153 runs the same race.
 8. Docs: the rule of the race in `docs/design.md` section 2, and the notes of
-   `ssh` in the manual (`crates/podssh-cli/src/man/notes_ssh.rs:4-499` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-196`).
+   `ssh` in the manual (`crates/podssh-cli/src/man/notes_ssh.rs:4-499` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-206`).
 
 ## Decision
 
@@ -6679,7 +6679,7 @@ TCP, and podssh runs no `ProxyCommand` that could add TLS.
 - Read: a hop is `[user@]host[:port]` or `ssh://[user@]host[:port]`
   (`crates/podssh-cli/src/ssh/hop.rs:30-64`); a destination can also name a road by its scheme,
   `cf://`, `node://` or `iroh:` (`crates/podssh-cli/src/ssh/transport_kind.rs:9-74`).
-- Read: podssh runs no `ProxyCommand` (`crates/podssh-cli/src/ssh/options.rs:243-248`).
+- Read: podssh runs no `ProxyCommand` (`crates/podssh-cli/src/ssh/options.rs:246-251`).
 - Read: podssh-ws opens TCP through the proxy, then a TLS handshake checked for a name
   (`PodUtils/podssh:crates/podssh-ws/src/client.rs:207-235`), with no ALPN and no client certificate
   (`PodUtils/podssh:crates/podssh-ws/src/tls.rs:325-328`).

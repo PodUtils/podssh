@@ -170,7 +170,7 @@ impl Revoked {
     fn cert_rules(&mut self, ca: &Option<Vec<u8>>) -> Result<&mut CertRules, String> {
         self.count()?;
         // The CA's blob is copied once, when its rules are made.
-        if self.certs.get(ca).is_none() {
+        if !self.certs.contains_key(ca) {
             self.certs.insert(ca.clone(), CertRules::default());
         }
         self.certs.get_mut(ca).ok_or_else(|| "the rules of a CA were lost".to_string())

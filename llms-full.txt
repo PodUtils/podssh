@@ -1464,7 +1464,7 @@ podssh ssh
   give them. They get none for the system's ssh_config and none with -q; the
   keywords that change nothing get a note at -v that names their place.
 
-  Paths in -i and in the IdentityFile, UserKnownHostsFile,
+  Paths in -i and in the IdentityFile, CertificateFile, UserKnownHostsFile,
   GlobalKnownHostsFile, IdentityAgent and ForwardAgent keywords take the tokens
   of OpenSSH: %% %C %d %h %i %j %k %L %l %n %p %r %u, with OpenSSH's values. %u
   is the local user and %r the remote one. An unknown token is refused: exit 64
@@ -1475,6 +1475,20 @@ podssh ssh
   used after a warning, where OpenSSH refuses it: on some hosts chmod changes
   nothing. A public key or a certificate named by -i is said as one, with the
   private key's name.
+
+  podssh ssh offers a user certificate before the key that it holds, as OpenSSH
+  does. It goes in its own algorithm, such as ssh-ed25519-cert-v01@openssh.com,
+  signed by that key; the plain key goes after it. The certificates are those
+  of CertificateFile, which is repeatable. Each goes with the key file or agent
+  key whose key it holds. With no CertificateFile, KEY-cert.pub beside each key
+  file KEY is read, as OpenSSH reads it. The agent's certificates go before its
+  plain keys; with IdentitiesOnly, only those of the key of a key file. A
+  certificate that is not valid now, or a host's, is said in one line with its
+  ID and serial, and not offered. Its start may be 60 s ahead of this host's
+  clock; its end is strict. One of CertificateFile whose key no key here holds
+  is said when the keys run out. PubkeyAcceptedAlgorithms holds a certificate
+  by the algorithm of its key. A certificate of a key file of a security key or
+  a TPM is not offered yet; the agent signs one that it holds.
 
   A repeated value follows OpenSSH: the first -p and -l, the last -e, -E and
   -F, and the first value of each -o keyword. A second -J or -W is refused, and
@@ -2367,6 +2381,9 @@ podssh ssh
     CASignatureAlgorithms=LIST
         the signatures with which a CA that a @cert-authority line names may
         sign a host certificate; another refuses it with 255
+    CertificateFile=FILE
+        a user certificate, offered before the key file or agent key that holds
+        its key; repeatable; with none, KEY-cert.pub beside each key file
     ChallengeResponseAuthentication=yes|no
         the old name of KbdInteractiveAuthentication
     Ciphers=LIST
@@ -2538,8 +2555,6 @@ podssh ssh
     BindInterface
         not applied: podssh binds no socket of its own: the relay dials, or the
         system chooses the interface with --direct
-    CertificateFile
-        not applied: podssh offers no certificate of the user, only keys
     ChannelTimeout
         not applied: podssh closes no channel for being idle
     IPQoS
@@ -11726,21 +11741,29 @@ podssh serve
   name (--share) takes no revoked key and no certificate that is not valid now.
   Each refusal goes to serve's stderr with the key's fingerprint, the
   certificate's ID, its serial and its CA, as the client hears Permission
-  denied. podssh ssh offers no user certificate yet; OpenSSH's ssh offers one
-  with -i KEY when KEY-cert.pub is beside KEY.
+  denied. podssh ssh offers a user certificate as OpenSSH's ssh does: with -i
+  KEY when KEY-cert.pub is beside KEY, or by CertificateFile.
 
   --revoked-keys FILE names the keys that never log in, as sshd's RevokedKeys:
   as a key, as the key of a certificate, or as the CA of a certificate. The
-  file is text, one entry a line, in the words of ssh-keygen's KRL spec: a
-  public key or a certificate line as it stands, or after key:, sha1: or
-  sha256:; hash: SHA256:... for a key by its fingerprint; serial: N or serial:
-  N-M; and id: KEYID. A serial and an ID hold for the certificates of each CA;
-  ssh-keygen names one CA for them. So the list can refuse more than a KRL,
-  never less. A line that cannot be read refuses the file: the start ends with
-  78, and a SIGHUP keeps the set before. A binary KRL (the file that ssh-keygen
-  -k writes) is not read yet, and is refused so (78). The file is read again at
-  each SIGHUP, with the keys and the CAs, so a revocation needs no restart;
-  with --revoke-ends-sessions it also ends the sessions of what it revokes.
+  file is a binary KRL, as ssh-keygen -k writes it (OpenSSH's PROTOCOL.krl,
+  known by its first bytes SSHKRL). Or it is text, one entry a line, in the
+  words of ssh-keygen's KRL spec: a public key or a certificate line as it
+  stands, or after key:, sha1: or sha256:; hash: SHA256:... for a key by its
+  fingerprint; serial: N or serial: N-M; and id: KEYID. A KRL is read as sshd
+  reads it. Its serials (a list, a range or a bitmap) and its key IDs hold for
+  the certificates of their section's CA. Where the section names none, they
+  hold for each CA; its keys are revoked by blob, by SHA-1 hash and by SHA-256
+  hash. An extension of a KRL that is not critical is passed over, and so is
+  its signature, each with a line: serve, as sshd, does not check a KRL's
+  signature, and trusts the file by its owner and its mode. A serial and an ID
+  of the text hold for the certificates of each CA; ssh-keygen names one CA for
+  them. So the text can refuse more than a KRL, never less. The file holds at
+  most 16 MiB and 1048576 entries. A line, or a section of a KRL, that cannot
+  be read refuses the whole file, in one line that names it: the start ends
+  with 78, and a SIGHUP keeps the set before. The file is read again at each
+  SIGHUP, with the keys and the CAs, so a revocation needs no restart; with
+  --revoke-ends-sessions it also ends the sessions of what it revokes.
 
   --host-certificate FILE is the host key's certificate, as ssh-keygen or
   podssh keygen writes it for a host (HOSTKEY-cert.pub beside HOSTKEY.pub).
@@ -12310,10 +12333,11 @@ podssh serve
         name in the user database; with none, a CA without its principals
         refuses the start, 78).
     --revoked-keys FILE
-        a text list of what never logs in, as sshd's RevokedKeys: public keys
-        and certificates, and the key:, hash:, serial: and id: lines of
-        ssh-keygen's KRL spec (a serial or an ID for the certificates of each
-        CA); a binary KRL is not read yet (78); read again on SIGHUP.
+        what never logs in, as sshd's RevokedKeys: a binary KRL of ssh-keygen
+        -k, whose serials and key IDs hold for the CA of their section; or a
+        text list of keys and certificates, with key:, hash:, serial: and id:
+        lines (a serial or an ID for each CA); a file or a section that cannot
+        be read refuses the start (78); read again on SIGHUP.
     --host-certificate FILE
         the host key's certificate (ssh-keygen -s CA -h), offered beside the
         key to a client that trusts its CA by a @cert-authority line; one of

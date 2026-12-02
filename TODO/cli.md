@@ -189,7 +189,7 @@ measured: the debug binary has no `ts`).
 1. In the `Parsed::Command` arm, refuse a verb of `VERB_OWNER`
    (`crates/podssh-cli/src/flags.rs`, line 453 at `7aa955a`) before the gate. Keep one usage
    error first: a `--timeout` value that was given and does not parse is 64
-   (`docs/cli.md:7657-7658`).
+   (`docs/cli.md:7693-7694`).
 2. Give `require_timeout` the verb's name. The message names that verb, gives
    one true reason, and shows an example for that verb only. Replace
    `({attachment:?})` with words: "stdin or stdout is not a terminal", or
@@ -198,8 +198,8 @@ measured: the debug binary has no `ts`).
 4. Change the tests that use `chat` for the gate
    (`crates/podssh-cli/src/dispatch.rs`, lines 424-477 at `7aa955a`,
    `crates/podssh-cli/tests/non_interactive.rs` lines 252-284 at `37ace00`). `ts` is the only verb
-   that runs the gate today (`crates/podssh-cli/tests/ts_behave.rs:221-227`).
-5. Same commit: `docs/STATUS.md`. `docs/cli.md:7772` needs no change.
+   that runs the gate today (`crates/podssh-cli/tests/ts_behave.rs:268-274`).
+5. Same commit: `docs/STATUS.md`. `docs/cli.md:7808` needs no change.
 
 ## Decision
 
@@ -493,7 +493,7 @@ Read, at `61e55d1`: no option made podssh start a program: `ProxyCommand` is ref
    `[OPTIONS] [--] [user@]host [COMMAND...]` for `ssh` and
    `[OPTIONS] [--] HOST PORT` for `proxy`; `--help` and the synopsis of the
    manual (`PodUtils/podssh:crates/podssh-cli/src/man/model.rs:186-190`) read it.
-2. A note for `ssh` and `proxy` (`crates/podssh-cli/src/man/notes_ssh.rs:4-499` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-196` and `crates/podssh-cli/src/man/notes.rs:79-258`)
+2. A note for `ssh` and `proxy` (`crates/podssh-cli/src/man/notes_ssh.rs:4-499` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-206` and `crates/podssh-cli/src/man/notes.rs:79-258`)
    and an example (`crates/podssh-cli/src/man/examples.rs:8-336`). Pitfall: the
    notes test reads a bare `--` as a flag that does not exist
    (`crates/podssh-cli/src/man/notes_tests.rs:56-72`); teach `flag_exists`
@@ -606,7 +606,7 @@ variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
    which `each_variable_in_the_source_is_documented` requires
    (`crates/podssh-cli/src/man/facts/tests.rs:68-81`); "default: env
    PODSSH_TIMEOUT" in the help of each `--timeout` row, as `--relay-host` says
-   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:7906-7908`;
+   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:7942-7944`;
    `docs/STATUS.md`.
 5. Do this after T-008, so that a verb that does nothing still exits 70 first.
 
@@ -632,7 +632,7 @@ is used, an empty value is unset, and `30x` from the variable is 78 and names
 `PODSSH_TIMEOUT`. The second checks ENVIRONMENT against the source in both
 directions. The third runs the binary of a `ts` build: with
 `PODSSH_TIMEOUT=30s`, `podssh ts` passes the gate and stops at the missing key
-file (77, as `crates/podssh-cli/tests/ts_behave.rs:57-65`); without it, 64.
+file (77, as `crates/podssh-cli/tests/ts_behave.rs:68-76`); without it, 64.
 Plant: drop the variable from the reader; the third test gets 64.
 
 ## Correction
@@ -1366,7 +1366,7 @@ OpenSSH's verify with `-n git` then fails.
 
 2026-10-11. Signatures and allowed signers in `crates/podssh-ssh/src/sshsig.rs:1-397`; an RSA key
 signs through `RsaSigner::sign_sha512` (`crates/podssh-ssh/src/rsa_key.rs:81-88`), and the keys of
-the agent come from `agent_keys` (`crates/podssh-ssh/src/keys.rs:420-432`). The command is
+the agent come from `agent_keys` (`crates/podssh-ssh/src/keys.rs:368-380`). The command is
 `crates/podssh-cli/src/keygen_sign.rs:1-371`, its flags at `crates/podssh-cli/src/flags/keygen.rs:41-52` and `:69-70`.
 - `cargo test -p podssh-ssh --lib -- sshsig`: 6 passed: the signatures of OpenSSH's (Ed25519 in
   `git`; RSA in `file` with SHA-256) verify, and refuse another namespace and changed data with
@@ -1420,7 +1420,7 @@ Read: `ssh-key` 0.7.0-rc.11 (`Cargo.lock`) has a certificate builder: a random
 nonce, the serial, the type, the key id, the principals, critical options,
 extensions, and `sign` (its certificate/builder.rs, read in the local cargo
 registry). `podssh ssh` uses no certificate: it ignores `CertificateFile`
-(`crates/podssh-cli/src/ssh/keywords.rs:92`), and it checks host certificates
+(`crates/podssh-cli/src/ssh/keywords.rs:94`), and it checks host certificates
 as plain keys (`docs/STATUS.md`, section "Components"). T-027 covers that side.
 
 ## Approach
@@ -1764,7 +1764,7 @@ file); measured here on `3ee70dc`.
 A `PODSSH_RELAY` or `PODSSH_RELAY_ADDR` that cannot be used makes
 `podssh proxy`, `podssh ssh` and `podssh doctor` exit 64, the code of a usage
 error. The command line is correct; a setting of the environment is not.
-`docs/cli.md:7657-7658` and `docs/decisions.md` ("Exit codes") give 78
+`docs/cli.md:7693-7694` and `docs/decisions.md` ("Exit codes") give 78
 (`EX_CONFIG`) for a configuration error. A script that reads 64 looks for the
 fault in its arguments.
 
@@ -1878,8 +1878,8 @@ flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
 `crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:375`,
-`crates/podssh-ssh/src/keys.rs:372` and `crates/podssh-cli/src/keygen.rs:413`.
-Its refusals name the real remedies (`docs/cli.md:7863-7865`). Commands use
+`crates/podssh-ssh/src/keys.rs:336` and `crates/podssh-cli/src/keygen.rs:413`.
+Its refusals name the real remedies (`docs/cli.md:7899-7901`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
 `parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:387-414`,
 `crates/podssh-cli/src/ts.rs:56-65`) and `refuse_jsonl_in_proxy`
@@ -2682,7 +2682,7 @@ later, in a file, and `ssh -f`, OpenSSH's way, is refused.
 
 - Read: `-f` is a refused row (`crates/podssh-cli/src/flags.rs:273`), and
   `ForkAfterAuthentication` a refused keyword that says to use `&`
-  (`crates/podssh-cli/src/ssh/keywords.rs:138`).
+  (`crates/podssh-cli/src/ssh/keywords.rs:139`).
 - Read: `podssh session start` (T-186) starts this binary again, its child in a session of its
   own (`setsid` in `pre_exec`), and returns at the child's line of ready
   (`crates/podssh-cli/src/session/start.rs:49-66`); its child cannot prompt, as it left the
@@ -4685,7 +4685,7 @@ agent runs. `keygen -p` with no terminal and no `SSH_ASKPASS` hinted "use -N ''"
 
 ## Approach
 
-1. `podssh_ssh::keys::held_keys` (`crates/podssh-ssh/src/keys.rs:437`): the agent's keys, `None` when none runs;
+1. `podssh_ssh::keys::held_keys` (`crates/podssh-ssh/src/keys.rs:385`): the agent's keys, `None` when none runs;
    `agent_holds` and `not_held` (`crates/podssh-cli/src/keygen_signer.rs:121`) say "-U signs with the agent alone,
    and no agent runs: SSH_AUTH_SOCK names none", as `-s -U`.
 2. `ask_new_passphrase` takes the hint of its caller: `-p`'s names `-N ''` and `-P ''`

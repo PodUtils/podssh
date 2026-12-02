@@ -1,7 +1,7 @@
 This file holds the work on configuration files: OpenSSH's `ssh_config` (`-F`, `Host`,
 `Include`, `Match` and `-G`), host lists from other clients, and a settings file for podssh's
 own options. The rules of OpenSSH that podssh follows were measured with `ssh -G` and are in
-`docs/cli.md:7948-8066`. Since T-043, `podssh ssh` reads `~/.ssh/config` and the file of `-F`.
+`docs/cli.md:7984-8102`. Since T-043, `podssh ssh` reads `~/.ssh/config` and the file of `-F`.
 
 # T-043: Read `ssh_config`: `~/.ssh/config`, `-F FILE`, `Host` patterns, and `Match` refused by name (GitHub #14, #22)
 
@@ -48,7 +48,7 @@ them too, which is wrong. An unknown `%` token stays as text (`crates/podssh-cli
    (`crates/podssh-cli/src/ssh/keywords.rs`, lines 84-89 at `c0cdd2b`), but accept a `ProxyCommand` that runs
    podssh itself (`proxy %h %p`: the path of `podssh ssh` anyway). Honour `IgnoreUnknown`.
 6. Refuse a file that another user owns or can write, as OpenSSH does, on the opened file
-   (`crates/podssh-relay/src/cache/own.rs:22-60`, `Others::Read`, since T-163). An unknown `%`
+   (`crates/podssh-relay/src/cache/own.rs:22-89`, `Others::Read`, since T-163). An unknown `%`
    token is an error.
 7. In the same commit: the `-F` row (`crates/podssh-cli/src/flags.rs`, lines 143-144 at `c0cdd2b`), VARIABLES and
    FILES (`crates/podssh-cli/src/man/facts.rs`, lines 45-127 and 98-142 at `c0cdd2b`), the `ssh` notes,
@@ -206,7 +206,7 @@ No glob code exists in podssh. `known_hosts::wildcard`
    stands, and `Match final all` applies after the last line and fills only unset values, as
    measured. Each other `Match` stays refused by name until T-045.
 6. Check each included file as T-043 checks the user file: its owner and its mode.
-7. Change `docs/cli.md:7948-8075`, FILES (`crates/podssh-cli/src/man/data_files.rs:13-377`) and the
+7. Change `docs/cli.md:7984-8111`, FILES (`crates/podssh-cli/src/man/data_files.rs:13-377`) and the
    `ssh` notes in the same commit.
 
 ## Prove
@@ -302,7 +302,7 @@ it by name, not skip it. `-P TAG` is accepted and ignored today
 The login name comes from the environment, never from the user database
 (`crates/podssh-cli/src/ssh/resolve.rs:82-120`); `Match localuser` needs it. podssh does no
 canonical pass: `CanonicalizeHostname` is accepted and ignored
-(`crates/podssh-cli/src/ssh/keywords.rs:124-134`). Measured with OpenSSH_10.3p1 (T-044):
+(`crates/podssh-cli/src/ssh/keywords.rs:125-135`). Measured with OpenSSH_10.3p1 (T-044):
 `Match all` applies where it stands, and `Match final all` fills only unset values.
 
 ## Approach
@@ -318,7 +318,7 @@ canonical pass: `CanonicalizeHostname` is accepted and ignored
 4. Keep `exec` and `localnetwork` refused by name (Decision). Refuse by name each other criterion
    of the installed ssh_config(5) that this entry does not evaluate.
 5. A value from a `Match` block follows the first-value rule
-   (`crates/podssh-cli/src/ssh/options.rs:464-468`).
+   (`crates/podssh-cli/src/ssh/options.rs:470-474`).
 6. `-G` (T-046) evaluates the same blocks and prints the result.
 7. Change `docs/cli.md`, lines 1197-1200 at `ec7f018`, and the `ssh` notes in the same commit.
 
@@ -387,12 +387,12 @@ case fails.
 `crates/podssh-cli/src/ssh/config.rs:224-248` and what a `Match` line sees
 at `crates/podssh-cli/src/ssh/config.rs:253-289`; the command line's part
 at `crates/podssh-cli/src/ssh/resolve.rs:141-152` and, for a hop of `-J`,
-`crates/podssh-cli/src/ssh/jump.rs:219-225`. `Tag` at
-`crates/podssh-cli/src/ssh/options.rs:249` and the `tag` line of `-G` at
-`crates/podssh-cli/src/ssh/dump.rs:170-172`; a key file once at
-`crates/podssh-cli/src/ssh/options.rs:147` and
-`crates/podssh-cli/src/ssh/options.rs:411-416`, the first `SetEnv` whole at
-`crates/podssh-cli/src/ssh/options.rs:214-226`, a forward once at
+`crates/podssh-cli/src/ssh/jump.rs:220-226`. `Tag` at
+`crates/podssh-cli/src/ssh/options.rs:252` and the `tag` line of `-G` at
+`crates/podssh-cli/src/ssh/dump.rs:169-171`; a key file once at
+`crates/podssh-cli/src/ssh/options.rs:149` and
+`crates/podssh-cli/src/ssh/options.rs:417-422`, the first `SetEnv` whole at
+`crates/podssh-cli/src/ssh/options.rs:217-229`, a forward once at
 `crates/podssh-cli/src/ssh/local_spec.rs:73-81` and
 `crates/podssh-cli/src/ssh/forward.rs:37-42`; the note of `-P` at
 `crates/podssh-cli/src/refuse.rs:135-151`.
@@ -458,13 +458,13 @@ result, `Resolved` (lines 27-41 at `22c3b88`), holds the settings in effect, the
    `-G`, print the settings and exit 0. Open nothing: no relay, no token, no pool refresh.
 3. Print from `Resolved` and its `Options`, not from `Settings`, so the defaults are shown.
 4. Print only keywords of OpenSSH that podssh applies
-   (`crates/podssh-cli/src/ssh/keywords.rs:25-99`), and `host`, `hostname`, `user`, `port`,
+   (`crates/podssh-cli/src/ssh/keywords.rs:25-101`), and `host`, `hostname`, `user`, `port`,
    `identityfile` and `proxyjump`. Spell each value as `ssh -G` does (`true` or `yes`).
 5. Keep a list in the test of the values that differ on purpose, each with its reason:
    `serveraliveinterval 60` (the relay's idle cut, `docs/relay.md:674`) and `connecttimeout 60`.
 6. It does not wait for T-043: with no file, `-G` shows the effect of `-o`. After T-043 and
    T-044, `-v` names the files that were read, on stderr.
-7. Change the `ssh` notes (`crates/podssh-cli/src/man/notes_ssh.rs:4-499` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-196`) and `docs/cli.md:66-1056`
+7. Change the `ssh` notes (`crates/podssh-cli/src/man/notes_ssh.rs:4-499` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-206`) and `docs/cli.md:66-1056`
    in the same commit.
 
 ## Decision
@@ -698,7 +698,7 @@ configuration directory first; the operator corrected it on 2026-10-08 (`docs/de
    names relay hosts decides where tokens go.
 4. Refuse a file that is a symbolic link, or that another user owns or can write, with an error
    that names it. Check the opened file, as `read_own` does with `Others::Read`
-   (`crates/podssh-relay/src/cache/own.rs:22-60`, since T-163).
+   (`crates/podssh-relay/src/cache/own.rs:22-89`, since T-163).
 5. No keyword for a token: a token in a file is a stored credential (question Q5, T-034).
 6. podssh never writes the file: csshw creates one, but podssh changes nothing unasked.
 7. `doctor` and `status` (T-051) name the file in use. Change in the same commit: VARIABLES and
@@ -929,12 +929,12 @@ the check fail.
 
 ## Done
 
-2026-10-11. Each hop reads its own blocks in `crates/podssh-cli/src/ssh/jump.rs:1-309`, and its
-login, made as the destination's, in `crates/podssh-cli/src/ssh/login.rs:1-96`. The options of
+2026-10-11. Each hop reads its own blocks in `crates/podssh-cli/src/ssh/jump.rs:1-310`, and its
+login, made as the destination's, in `crates/podssh-cli/src/ssh/login.rs:1-109`. The options of
 each hop are `Options::jump_options` (`crates/podssh-ssh/src/options.rs:220-224`), which
 `connect_hops` gives each hop with the run's memory of its logins
 (`crates/podssh-ssh/src/run.rs:165-193`, `crates/podssh-ssh/src/run.rs:290-301`); `BatchMode` of a
-try after the first reaches each hop (`crates/podssh-ssh/src/options.rs:363-371`).
+try after the first reaches each hop (`crates/podssh-ssh/src/options.rs:366-374`).
 - `cargo test -p podssh-cli --test ssh_config_file -- jump`: 2 passed. `-J bastion` takes the
   bastion's `HostName`, `Port`, `User`, `IdentityFile` and `HostKeyAlias` and the command line's
   `StrictHostKeyChecking`, and neither the destination's key nor its alias; a hop with no user
@@ -946,7 +946,7 @@ try after the first reaches each hop (`crates/podssh-ssh/src/options.rs:363-371`
 - `scripts/interop.sh:321-331`: `ssh.config.jump_alias`, `-F FILE -J openssh-alias dropbear-alias`
   with podssh and with OpenSSH's `ssh`, each to exit 6 (the floor of ssh is 72). The gate runs it
   at this push.
-- `docs/cli.md:166-172` and `docs/cli.md:7993-8005`, and the manual's file `~/.ssh/config`, say what
+- `docs/cli.md:166-172` and `docs/cli.md:8029-8041`, and the manual's file `~/.ssh/config`, say what
   a hop takes.
 - `cargo test -p podssh-ssh`: 142 passed; `cargo test -p podssh-cli`: 565 passed, 0 failed,
   31 ignored; clippy; rustfmt.
@@ -1458,9 +1458,9 @@ other block of the file too.
 - Read: the `-o` of the command line are applied first (`crates/podssh-cli/src/ssh/resolve.rs:79-81`),
   the file is read into settings of its own (`crates/podssh-cli/src/ssh/resolve.rs:154`), and the
   two are merged, the first value obtained winning (`crates/podssh-cli/src/ssh/resolve.rs:158`,
-  `crates/podssh-cli/src/ssh/options.rs:364-370`, `crates/podssh-cli/src/ssh/options.rs:464-468`).
-- Read: `ProxyCommand none` sets nothing (`crates/podssh-cli/src/ssh/options.rs:233`), and
-  `podssh proxy %h %p` adds a note alone (`:236`); each other value is an error (`:237-248`), which
+  `crates/podssh-cli/src/ssh/options.rs:367-373`, `crates/podssh-cli/src/ssh/options.rs:470-474`).
+- Read: `ProxyCommand none` sets nothing (`crates/podssh-cli/src/ssh/options.rs:236`), and
+  `podssh proxy %h %p` adds a note alone (`:239`); each other value is an error (`:240-251`), which
   a line of a file gets with its place and the file's exit, 78
   (`crates/podssh-cli/src/ssh/config.rs:242`, `crates/podssh-cli/src/ssh/resolve.rs:154`). So no
   value of the command line stands before the file's; and in one file, a `ProxyCommand none` of an
@@ -1593,9 +1593,9 @@ user asked for is gone with no sign, and an audit finds it.
 
 - Read: the 50 keywords are accepted with no effect, as they "ask for nothing podssh does
   differently, or limit algorithm lists that podssh keeps modern itself"
-  (`crates/podssh-cli/src/ssh/keywords.rs:121-134`), and the manual says "Accepted and ignored,
+  (`crates/podssh-cli/src/ssh/keywords.rs:122-135`), and the manual says "Accepted and ignored,
   because they change nothing that podssh does" (`crates/podssh-cli/src/man/model.rs:126-132`).
-- Read: each one is a note (`crates/podssh-cli/src/ssh/options.rs:287`), "-o NAME has no effect in
+- Read: each one is a note (`crates/podssh-cli/src/ssh/options.rs:290`), "-o NAME has no effect in
   podssh" (`crates/podssh-cli/src/ssh/resolve.rs:345`), said at `-v` alone
   (`crates/podssh-cli/src/ssh/mod.rs:315-317`): "-o" also for the line of a file, with no file and
   no line.
@@ -2070,7 +2070,7 @@ Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcr
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -2101,4 +2101,6 @@ a mode open to others, a missing or unreadable file) is one line `podssh ts: --t
 text moves into `Zeroizing` bytes without a copy. The tests (`ts_behave`, `ts_control`, `ts_probe`) write their key
 files with mode 0600; `ts_refuses_a_key_file_open_to_others_or_a_link_with_78` pins the refusal. The flag row of
 `--ts-auth-key-file` states the rule. `ts_two_nodes` reads a key file that its environment names, and was left as is.
-Results: UNVERIFIED (`cargo test -p podssh-cli --features ts --test ts_behave --test ts_control --test ts_probe`).
+Results: not run in the draft (`cargo test -p podssh-cli --features ts --test ts_behave --test ts_control --test ts_probe`).
+
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1100, T-1101 and T-1103 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`, and with `podssh-cli/ts`: clean after no change; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,687 passed, the failures the manual's rule of 25 words, `llms-full.txt`, `job_far`'s three of the shell's `rm` stand-in, and T-1098; `podssh-cli --lib` then 1,463 passed. `cargo test -p podssh-cli --features ts --test ts_behave --test ts_control --test ts_probe`: 11, 13 and 9 passed (a key file open to others or a link refused with 78, the file named).

@@ -57,8 +57,11 @@ fn said(path: &Path) -> String {
 #[test]
 fn a_certificate_is_offered_only_while_it_is_a_valid_user_certificate() {
     let alice = key(1);
+    // The case's name, its type, its window from now in seconds (no end:
+    // valid forever), and why it is not offered, if not.
+    type Case<'a> = (&'a str, CertType, (i64, Option<i64>), Option<&'a str>);
     #[rustfmt::skip]
-    let cases: &[(&str, CertType, (i64, Option<i64>), Option<&str>)] = &[
+    let cases: &[Case] = &[
         ("valid", CertType::User, (-600, Some(3600)), None),
         ("valid forever", CertType::User, (-600, None), None),
         ("a start inside the skew", CertType::User, (30, Some(3600)), None),

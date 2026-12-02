@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1034 entries: 13 open, 32 partial, 15 blocked, 974 done.**
+**1036 entries: 12 open, 32 partial, 15 blocked, 977 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 112 | 122 |
-| P2 | 6 | 20 | 4 | 362 | 392 |
-| P3 | 7 | 6 | 7 | 499 | 519 |
-| **All** | 13 | 32 | 15 | 974 | 1034 |
+| P2 | 6 | 20 | 4 | 363 | 393 |
+| P3 | 6 | 6 | 7 | 501 | 520 |
+| **All** | 12 | 32 | 15 | 977 | 1036 |
 
 ## Entries
 
@@ -1106,7 +1106,9 @@ repository and CI).
 | [T-1097](ws.md) | P2 | S | M10 | feature | done | An `https://` proxy: TLS to the proxy, from podcrates `v0.87.0`'s `pod-proxy` |
 | [T-1098](serve.md) | P2 | S | M5 | defect | open | `serve --gateway approve:URL`: a keyless OpenSSH 9.6p1 client is let in without seeing the URL in the test |
 | [T-1099](robustness.md) | P1 | S | M10 | defect | done | `deny` is red: pin-project-lite 0.2.18 was yanked |
-| [T-1100](ssh.md) | P2 | M | M5 | feature | open | `podssh ssh` offers a user certificate: `CertificateFile`, and `KEY-cert.pub` beside `-i KEY` |
-| [T-1101](serve.md) | P3 | M | M5 | feature | open | `serve --revoked-keys`: the binary KRL of `ssh-keygen -k` |
+| [T-1100](ssh.md) | P2 | M | M5 | feature | done | `podssh ssh` offers a user certificate: `CertificateFile`, and `KEY-cert.pub` beside `-i KEY` |
+| [T-1101](serve.md) | P3 | M | M5 | feature | done | `serve --revoked-keys`: the binary KRL of `ssh-keygen -k` |
 | [T-1102](serve.md) | P3 | M | M5 | feature | open | `serve`'s forwards and its gateway: a window that grows, over a queue bounded in bytes |
-| [T-1103](config.md) | P3 | S | M10 | defect | open | `podssh ts --ts-auth-key-file` through the one reader of a secret file |
+| [T-1103](config.md) | P3 | S | M10 | defect | done | `podssh ts --ts-auth-key-file` through the one reader of a secret file |
+| [T-1104](ssh.md) | P2 | S | M5 | defect | open | `PubkeyAcceptedAlgorithms` refuses the names of certificates |
+| [T-1105](ssh.md) | P3 | S | M5 | feature | open | A certificate of a security key or of a TPM key is offered |

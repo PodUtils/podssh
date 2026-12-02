@@ -123,7 +123,7 @@ on T-698.
   `VERB_OWNER` moved to `crates/podssh-cli/src/flags/availability.rs` beside it.
 - `keygen::write_pair` does not keep Approach item 3's invariant: it writes `FILE.pub` too, and a
   second start that reads between its create and its write reads half a key. The host key is made
-  with `podssh_relay::cache::create_private` (`crates/podssh-relay/src/cache/own.rs:68`): a whole
+  with `podssh_relay::cache::create_private` (`crates/podssh-relay/src/cache/own.rs:97`): a whole
   private file through a hard link, never over one that is there, so of two starts one makes it and
   the other reads it. `podssh-ssh` does not depend on `podssh-relay`, so the caller passes the
   functions (`StateFiles`), as it passes `KeyFiles` to keygen. No `.pub` file is written: the
@@ -7154,7 +7154,7 @@ cargo test -p podssh-cli --test serve_gateway_approve -- --nocapture
 **Milestone:** M5
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7170,15 +7170,6 @@ that keeps its revocations with `ssh-keygen -k` must keep a second list for serv
 A reader of OpenSSH's `PROTOCOL.krl` (the header, the sections of certificates by serial list, range, bitmap and key
 ID, of plain keys and of SHA-1 and SHA-256 hashes, and the signature section skipped with a line), bounded in size,
 each section refused whole when malformed; table tests against KRLs that `ssh-keygen -k` writes in the test.
-
-## Prove
-
-```sh
-export CARGO_BUILD_JOBS=4
-cargo test -p podssh-ssh --lib server::revoked
-cargo test -p podssh-cli --lib serve_cert_files
-cargo test -p podssh-cli --test serve_certificates
-```
 
 ## Decision
 
@@ -7201,9 +7192,18 @@ cargo test -p podssh-cli --test serve_certificates
   at most 1048576 entries in all, each bitmap run one range, so a file cannot grow into more memory than it names.
   The text list's bound was the cache's 64 KiB; it is now the same 16 MiB.
 
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-ssh --lib server::revoked
+cargo test -p podssh-cli --lib serve_cert_files
+cargo test -p podssh-cli --test serve_certificates
+```
+
 ## Done
 
-Drafted 2026-12-02 by a drafting agent; UNVERIFIED (nothing was built or run). Files:
+Drafted 2026-12-02 by a drafting agent; not run in the draft (nothing was built or run). Files:
 
 - `crates/podssh-ssh/src/server/revoked.rs`: the one set, `Revoked::read` (KRL or UTF-8 text, 16 MiB), the text
   lines into blobs and hashes, `notes()`, the CA-scoped rules; the matching by blob, SHA-256 and SHA-1 of the plain
@@ -7225,11 +7225,13 @@ Drafted 2026-12-02 by a drafting agent; UNVERIFIED (nothing was built or run). F
   (the cut KRL's words).
 - The manual (`notes_serve_certs.rs` REVOKED, the row of `--revoked-keys` in `flags/serve.rs`) and `docs/cli.md`.
 
-Results: UNVERIFIED.
+Results: not run in the draft.
 
-- `cargo test -p podssh-ssh --lib server::revoked`: UNVERIFIED.
-- `cargo test -p podssh-cli --lib serve_cert_files`, `--test serve_certificates`: UNVERIFIED.
-- clippy and the manual's tests (the help, the parser and the manual against one table): UNVERIFIED.
+- `cargo test -p podssh-ssh --lib server::revoked`: not run in the draft.
+- `cargo test -p podssh-cli --lib serve_cert_files`, `--test serve_certificates`: not run in the draft.
+- clippy and the manual's tests (the help, the parser and the manual against one table): not run in the draft.
+
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1100, T-1101 and T-1103 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`, and with `podssh-cli/ts`: clean after `contains_key`, and a test's large enum allowed with why; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,687 passed, the failures the manual's rule of 25 words, `llms-full.txt`, the table of values that are no I/O error (two lines of `revoked_krl.rs`, ssh-key's encoding errors), and a test whose KRL cut short gave a whole format word (now two bytes of it), `job_far`'s three of the shell's `rm` stand-in, and T-1098; `podssh-cli --lib` then 1,463 passed. `podssh-ssh --lib server::revoked`: 6 passed, among them the reads of KRLs that OpenSSH's `ssh-keygen -k` wrote, which serve and `ssh-keygen -Q` judge alike.
 
 # T-1102: `serve`'s forwards and its gateway: a window that grows, over a queue bounded in bytes
 

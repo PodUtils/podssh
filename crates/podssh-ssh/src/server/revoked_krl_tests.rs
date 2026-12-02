@@ -109,6 +109,8 @@ const CERT_KEY_ID: u8 = 0x23;
 type ReadCase<'a> = (&'a str, Vec<u8>, Vec<(Probe, Option<&'a str>)>, Option<&'a str>);
 
 /// What a case asks of the set.
+// A row of a test's table, made once: the size of a certificate costs nothing.
+#[allow(clippy::large_enum_variant)]
 enum Probe {
     Key(KeyData),
     Cert(Certificate),
