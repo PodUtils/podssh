@@ -19,13 +19,14 @@
 //! stays empty: the lines are on stderr. At SIGUSR2 it hands its sessions to
 //! the binary that takes its place, as the pair's road's node does (T-679,
 //! `node_upgrade`), which comes home again under the same key, a key for
-//! this run only too, so that the ticket stays.
+//! this run only too, so that the ticket stays. The two roads at once are
+//! `node_derp_roads`'; their sessions reach `podssh serve NAME` in this
+//! process too (T-1075).
 
 use std::future::Future;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use podssh_relay::derp::far::{self, Node, Roam};
 use podssh_relay::derp::{self, dial, servers, Conn, Secret, Server, Ticket};
@@ -34,19 +35,14 @@ use podssh_relay::identity::file::{self as key_file, Place};
 use podssh_relay::identity::Identity;
 use podssh_relay::pair::Pair;
 use podssh_relay::reverse::routes::Route;
-use podssh_relay::reverse::{self, Layered, NodeConfig, Wire};
 use podssh_relay::session::keep::Keeper;
 use podssh_relay::session::Settings;
 use podssh_ws::{ProxyChoice, Trust};
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::watch;
 
 use crate::exitmap::Fault;
 use crate::node::NodeArgs;
 use crate::relay_settings::Refusal;
-
-/// Bound on each dial of TARGET, under the node's 10 s to open a session.
-const DIAL_LIMIT: Duration = Duration::from_secs(8);
 
 /// `no`: no road through tailcat's fleet unasked (Q50): a node with no pair
 /// refuses as before, and a client dials no ticket that it kept.
@@ -186,7 +182,8 @@ pub(crate) async fn online(
     let (secret, dial) = (Arc::new(Secret::of_node(identity)), dial::tls(trust.clone(), proxy.clone()));
     let probe = |server: &Server| servers::answers(server.clone(), trust.clone(), proxy.clone());
     // The first server that answers and lets the node's key in (T-534).
-    let (events, names) = (derp::events(say.clone()), derp::names());
+    // Its events tell the road's health too, for `podssh status` (T-1075).
+    let (events, names) = (crate::node_health::derp_events(say.clone()), derp::names());
     let (found, missed) = derp::far::home(&secret, &dial, &events, &names, servers, probe).await;
     let Some((home, first)) = found else {
         let message = format!(
@@ -267,7 +264,11 @@ fn prepare(args: &NodeArgs, unasked: Option<String>) -> Result<Ready, Refusal> {
     let label = args.name.clone().ok_or("missing NAME: the node's name, which labels its key")?;
     crate::pairs::check_label(&label)?;
     check(args)?;
-    let targets = crate::node::targets_of(&crate::node::words_of(args), args.no_e2e)?;
+    // serve NAME's sessions are serve's own, with no TARGET (T-1075).
+    let targets = match crate::node_serve::serving() {
+        true => Vec::new(),
+        false => crate::node::targets_of(&crate::node::words_of(args), args.no_e2e)?,
+    };
     let flags = crate::node::key_flags(args)?;
     let place = crate::channel::node_place(&label, flags.key.as_deref(), flags.ephemeral)?;
     let door = door(flags.allow.as_deref(), &place)?;
@@ -324,9 +325,14 @@ pub fn run(args: &NodeArgs, unasked: Option<String>, err: &mut dyn Write) -> i32
 async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     let Ready { label, targets, roost, key, door, servers, trust, pair, unasked, record } = ready;
     // TARGET first: a node that cannot reach it would serve no session.
-    let target = match crate::node::probe(&targets, roost).await {
-        Ok(versions) => crate::node::serving(&targets, &versions),
-        Err(refusal) => return refusal.report("node", err),
+    // serve NAME has no TARGET: serve answers each session (T-1075).
+    let target = if crate::node_serve::serving() {
+        crate::node_serve::SHOWN.to_string()
+    } else {
+        match crate::node::probe(&targets, roost).await {
+            Ok(versions) => crate::node::serving(&targets, &versions),
+            Err(refusal) => return refusal.report("node", err),
+        }
     };
     let say: derp::Say = {
         let label = label.clone();
@@ -343,6 +349,8 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     // A key that an earlier run kept in another user's tree (T-593).
     let note = key.path.as_deref().and_then(podssh_relay::cache::kept_note);
     let identity = Arc::new(key.identity);
+    // Each road's health for `podssh status`, under this node's label (T-1075).
+    crate::node_health::keep(&label);
     let road = match online(&identity, &servers, &trust, say.clone()).await {
         Ok(road) => road,
         Err(refusal) => return refusal.report("node", err),
@@ -409,83 +417,13 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     let gate = crate::node_ask::gate();
     let channel = e2e::node(identity.clone(), admit, say.clone(), redeem, gate);
     let routes = crate::node::routes_of(&targets, grant, roost, Some(public));
-    let first = crate::node_exit::first(&targets);
-    let (host, port) = (first.host, first.port);
-    let handler = reverse::tcp::handler(host.clone(), port, DIAL_LIMIT, roost);
-    let target = move || {
-        let host = host.clone();
-        async move { reverse::tcp::dial_target(&host, port, DIAL_LIMIT, roost).await }
+    // Each session reaches TARGET, or serve in this process (T-1075).
+    let opens = match crate::node_serve::serving() {
+        true => crate::node_derp_roads::Opens::Serve,
+        false => crate::node_derp_roads::Opens::Tcp { first: crate::node_exit::first(&targets), roost, routes },
     };
-    // Each session of either road is a pipe (T-164): the target is reached
-    // once the operator's key is let in.
-    let open = {
-        let (channel, routes) = (Some(channel.clone()), routes.clone());
-        move || {
-            let (target, channel, routes) = (target.clone(), channel.clone(), routes.clone());
-            async move { crate::channel::piped_by(channel, routes, target).await }
-        }
-    };
-    let budget = podssh_relay::reverse::layered::NODE_BUDGET;
-    // The upgrade's keeper, for each road of the node: the sessions of the
-    // binary before this one, and those that go to the next (T-679).
-    let keeper = crate::node_upgrade::channel_keeper(&channel, settings().resume_deadline);
-    crate::node_upgrade::lines(say.clone());
-    // The transit relay of Q65 for the pair's operators (T-436), and croc's
-    // relay road (T-694), the last, beside the pair's road and with its keeper.
-    let transit = match (&pair, crate::node_transit::url()) {
-        (Ok((pair, stored)), Some(url)) => crate::node_transit::road(&label, pair, *stored, &trust, url, say.clone()),
-        _ => None,
-    };
-    let (transit_open, croc_open) = (open.clone(), open.clone());
-    let croc =
-        crate::node_croc::beside(&label, pair.as_ref().ok().map(|(p, s)| (p, *s)), &trust, say.clone()).telling(&tell);
-    let (stop, stopped) = watch::channel(false);
-    let until_stopped = |mut stopped: watch::Receiver<bool>| async move {
-        let _ = stopped.wait_for(|stop| *stop).await;
-    };
-    let derp_road = async {
-        tokio::select! {
-            () = Box::pin(road.serve(settings(), budget, open, keeper.clone())) => {}
-            () = until_stopped(stopped.clone()) => {}
-        }
-    };
-    let pair_road = async {
-        let Ok((pair, stored)) = pair else { return };
-        let channel_say = e2e::say(&channel);
-        let say_pair = |line: String| channel_say(line);
-        let proxy = ProxyChoice::FromEnvironment;
-        let (repair, expiry) = crate::node_expiry::watch(&label, &pair, stored, channel_say.clone(), &trust);
-        let mut config = NodeConfig {
-            pair,
-            label: stored.then(|| label.clone()),
-            trust: &trust,
-            ctx: &podssh_relay::context::of(&proxy),
-            timeout: crate::pairs::REQUEST_LIMIT,
-            settings: reverse::Settings { rejoin: crate::layered::settings().resume_deadline, ..reverse::settings() },
-            repair,
-            wire: Wire::Tls,
-            say: Some(&say_pair),
-        };
-        let piped = crate::channel::Piped { inner: Arc::new(handler), channel: Some(channel.clone()), routes };
-        let layered = Layered::with_keeper(piped, crate::layered::settings(), budget, keeper.clone());
-        let pair_run = Box::pin(reverse::run(&mut config, Arc::new(layered), until_stopped(stopped.clone())));
-        let with_croc = Box::pin(crate::node_croc::alongside(pair_run, croc, croc_open, keeper.clone()));
-        let exit = crate::node_transit::alongside(with_croc, transit, transit_open, keeper.clone()).await;
-        expiry.abort();
-        if let Some((_, why)) = crate::node::ended(&label, exit) {
-            channel_say(format!("the pair's road ended: {why}; the DERP road goes on"));
-        }
-    };
-    // Until Ctrl-C, an upgrade (T-679), or until both roads ended by themselves.
-    let both = async { tokio::join!(derp_road, pair_road) };
-    tokio::pin!(both);
-    tokio::select! {
-        _ = &mut both => {}
-        () = crate::node_upgrade::stop() => {
-            let _ = stop.send(true);
-            both.await;
-        }
-    }
+    let both = crate::node_derp_roads::Both { label: label.clone(), pair, trust, say, channel, road, tell };
+    Box::pin(crate::node_derp_roads::run(both, opens)).await;
     // An upgrade's handover ends this binary; else the stop's line.
     crate::node_upgrade::or_finish(|| {
         let _ = writeln!(err, "podssh node: {label}: stopped");
@@ -494,7 +432,7 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     .await
 }
 
-// The tests, in a file of their own: this one is at its limit.
+// The tests, in a file of their own.
 #[cfg(test)]
 #[path = "node_derp_tests.rs"]
 mod tests;

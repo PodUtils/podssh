@@ -197,6 +197,8 @@ pub(super) fn serve_words(args: &ServeArgs, name: &str) -> Result<Vec<String>, R
             words.push(flag.to_string());
         }
     }
+    // The flags of `podssh node` that NAME's node takes, and a named tunnel's token (T-1075).
+    words.extend(crate::serve_node::words(&args.node, &absolute)?);
     text::one_line(&words)?;
     Ok(words)
 }

@@ -137,7 +137,7 @@ pub fn run(args: &FunnelArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 
 /// The tunnel of a token file: a secret file (`crate::secret_file`,
 /// T-1081), its own user's, closed to others and no link.
-fn read_token(path: &str) -> Result<api::Tunnel, Refusal> {
+pub(crate) fn read_token(path: &str) -> Result<api::Tunnel, Refusal> {
     let text = crate::secret_file::read(std::path::Path::new(path))
         .map_err(|why| Refusal::config(format!("--tunnel-token-file: {why}")))?;
     let text = zeroize::Zeroizing::new(text);

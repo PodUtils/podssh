@@ -22,7 +22,10 @@ use crate::serve_keys::Sources;
 /// authorized keys as before.
 pub fn sources(args: &ServeArgs, default: Option<PathBuf>) -> Result<Sources, Refusal> {
     let Some(path) = args.gateway.as_deref() else {
-        if let Some(flag) = args.net.given() {
+        // With NAME, --net-url and its kin name the net of the node's door
+        // too (T-1075); a CA's key is a gateway's alone.
+        let node_reads = |flag: &str| args.name.is_some() && flag != "--gateway-ca";
+        if let Some(flag) = args.net.given().filter(|flag| !node_reads(flag)) {
             return Err(Refusal::usage(format!("{flag} goes with --gateway net:NAME, a gateway of the net")));
         }
         if let Some(flag) = args.approve.given() {

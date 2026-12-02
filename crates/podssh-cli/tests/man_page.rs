@@ -303,3 +303,20 @@ fn the_manual_says_which_public_services_podssh_tries_and_which_it_never_names()
     );
     assert!(!node.contains("podssh names no server of Tailscale's main fleet"), "the notes of node");
 }
+
+/// serve's manual and its help show each row of `podssh node` that serve
+/// NAME takes, and the token's row of `funnel` (T-1075); the parity gate
+/// holds their sentences to the table.
+#[test]
+fn serve_s_manual_and_help_show_the_node_s_flags_it_takes() {
+    let (rc, page, err) = podssh(&["man", "serve"], None);
+    assert_eq!(rc, 0, "{err}");
+    let (rc, help, err) = podssh(&["serve", "--help"], None);
+    assert_eq!(rc, 0, "{err}");
+    let longs = podssh_cli::flags::FROM_NODE.iter().copied().chain(["tunnel-token-file"]);
+    for long in longs {
+        let flag = format!("--{long}");
+        assert!(page.contains(&flag), "the manual of serve leaves out {flag}");
+        assert!(help.contains(&flag), "serve --help leaves out {flag}");
+    }
+}

@@ -167,8 +167,10 @@ pub fn run_node(args: &NodeArgs, err: &mut dyn Write) -> i32 {
             Err(refusal) => refusal.report("node", err),
         };
     }
-    // The pairs of serve NAME's -R stop first (T-123); none elsewhere.
+    // The pairs of serve NAME's -R stop first (T-123); none elsewhere. The
+    // file of its roads' health goes (T-1075).
     runtime.block_on(crate::serve_forward::end_all());
+    crate::node_health::forget();
     // A session may still be closing; the node has ended, so none is waited for.
     runtime.shutdown_background();
     code
@@ -371,8 +373,10 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         }
     });
     crate::node_upgrade::lines(say.clone());
-    // Its expiry said before it comes, and the next pair taken at it (T-395).
+    // Its expiry said before it comes, and the next pair taken at it (T-395);
+    // the road's health from its own lines, for `podssh status` (T-1075).
     let (repair, expiry) = crate::node_expiry::watch(&label, &pair, stored, say.clone(), &trust);
+    let road_say = crate::node_health::pair_say(&label, say.clone());
     let mut config = NodeConfig {
         pair,
         label: stored.then(|| label.clone()),
@@ -384,7 +388,7 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         settings: crate::node_flags::pair_settings(&say),
         repair,
         wire: Wire::Tls,
-        say: Some(&*say),
+        say: Some(&*road_say),
     };
     let first = &crate::node_exit::first(&targets);
     // A flow of UDP for each session (T-168); a flow that did not end

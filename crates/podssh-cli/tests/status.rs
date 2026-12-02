@@ -1,7 +1,8 @@
 //! `podssh status` as a process, with a scratch HOME and cache: one line of
 //! JSON; the relay hosts and where they came from; a cached token and a
 //! token in the environment that never appear; whether a host key is known;
-//! and a cache directory that the run does not change.
+//! and a cache directory that the run does not change; each node's roads
+//! (T-1075).
 
 mod cleanup;
 // `--keys` (T-716), in a file of its own.
@@ -328,6 +329,36 @@ fn the_counters_of_an_exit_s_callers_are_shown_by_label() {
     let caller = &exits[0]["callers"][0];
     assert_eq!((caller["connects"].as_u64(), caller["refusals"].as_u64()), (Some(2), Some(1)), "{exits}");
     assert_eq!((caller["bytes_up"].as_u64(), caller["bytes_down"].as_u64()), (Some(10), Some(20)), "{exits}");
+}
+
+/// Each road of each node, as the node last wrote it (T-1075): by the
+/// node's label, each road's state, and whether the node stopped writing;
+/// an empty list with none.
+#[test]
+fn the_roads_of_a_node_are_shown_by_label_and_an_old_file_is_stale() {
+    let home = scratch("roads");
+    let (rc, out, err) = status(&home, &[], &[]);
+    assert_eq!(rc, 0, "{err}");
+    assert_eq!(one_line(&out)["roads"], serde_json::json!([]));
+    let dir = cache_dir(&home);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    let derp = r#"{"road":"derp","state":"online","since_ms":5,"why":null}"#;
+    let pair = r#"{"road":"pair","state":"connecting","since_ms":6,"why":"refused; connecting again in 2.0 s"}"#;
+    for (label, at_ms) in [("fresh", now), ("old", now - 3_600_000)] {
+        let body = format!(r#"{{"label":"{label}","at_ms":{at_ms},"pid":7,"roads":[{derp},{pair}]}}"#);
+        let name = format!("roads-{label}.json");
+        podssh_relay::cache::store_file_in_first(std::slice::from_ref(&dir), &name, body.as_bytes())
+            .expect("the node's file");
+    }
+    let (rc, out, err) = status(&home, &[], &[]);
+    assert_eq!(rc, 0, "{err}");
+    let roads = one_line(&out)["roads"].clone();
+    let node = |label: &str| roads.as_array().unwrap().iter().find(|n| n["label"] == label).cloned().unwrap();
+    let fresh = node("fresh");
+    assert_eq!(fresh["stale"], false, "{roads}");
+    assert_eq!(fresh["roads"][0]["state"], "online", "{roads}");
+    assert_eq!(fresh["roads"][1]["why"], "refused; connecting again in 2.0 s", "{roads}");
+    assert_eq!(node("old")["stale"], true, "{roads}");
 }
 
 /// Each key of the line is named in the manual of `status` (T-1063): a key

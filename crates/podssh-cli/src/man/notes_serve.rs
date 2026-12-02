@@ -43,6 +43,8 @@ pub const SERVE: &[&str] = &[
      lines say serving podssh serve, in this process. Whoever holds the pair's connect token reaches serve, whose \
      authorized keys alone guard each login. SIGHUP reads the keys again for each session of the node, as \
      with --stdio, and --revoke-ends-sessions ends a removed key's sessions there too.",
+    // The flags of podssh node, and two roads at once (T-1075).
+    super::notes_serve_node::NODE,
     "Only public keys and user certificates (below) log in, with a one-time code after the key where --totp asks \
      for one (below). The keys \
      are each --authorized-key, and the lines of each --authorized-keys file; with neither, \

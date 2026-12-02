@@ -763,8 +763,8 @@ failover below the flag and the variable at
 of a bad file at `crates/podssh-cli/src/pins.rs:13-42`, the CA file at
 `crates/podssh-cli/src/settings.rs:361-371` and, for `podssh ssh`,
 `crates/podssh-cli/src/ssh/resolve.rs:98-102`; `status` at
-`crates/podssh-cli/src/status.rs:78` and
-`crates/podssh-cli/src/status.rs:94`, `doctor` at
+`crates/podssh-cli/src/status.rs:79` and
+`crates/podssh-cli/src/status.rs:95`, `doctor` at
 `crates/podssh-cli/src/doctor/mod.rs:247` and
 `crates/podssh-cli/src/doctor/mod.rs:270`.
 - `cargo test -p podssh-cli --test settings`: 4 passed here, and 5 in the

@@ -28,7 +28,8 @@
 //! the revoked keys are refused, and the host key is offered with its
 //! certificate (T-1078, `serve_cert_files.rs`, `serve_host.rs`). Each
 //! session's program starts from a helper with no NoNewPrivs (T-1074,
-//! `serve_privsep.rs`).
+//! `serve_privsep.rs`). NAME's node takes `podssh node`'s flags and a named
+//! tunnel's token (T-1075, `serve_node.rs`).
 
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -111,6 +112,8 @@ pub struct ServeArgs {
     pub run_as: Option<String>,
     /// `--privsep MODE`: a helper of the sessions (T-1074).
     pub privsep: Option<String>,
+    /// The flags of `podssh node` that NAME's node takes (T-1075).
+    pub node: crate::serve_node::NodeFlags,
     pub refused: Vec<(String, &'static str, &'static str)>,
 }
 
@@ -157,6 +160,7 @@ impl ServeArgs {
             system: matches.get_flag("system"),
             run_as: matches.get_one::<String>("run-as").cloned(),
             privsep: matches.get_one::<String>("privsep").cloned(),
+            node: crate::serve_node::NodeFlags::of(matches),
             refused,
         }
     }
@@ -176,7 +180,7 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
         let _ = writeln!(err, "podssh serve: not on Windows: it serves a Unix host");
         return EXIT_NOT_IMPLEMENTED;
     }
-    if let Err(refusal) = one_mode(args) {
+    if let Err(refusal) = one_mode(args).and_then(|()| crate::serve_node::check(args)) {
         return refused(err, refusal);
     }
     // The addresses and the caps are checked before anything binds or reads.
@@ -331,9 +335,9 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
             }
         }
     }
-    // NAME with no pair, which no other road serves: said before a host key
-    // is made in the cache (T-1043).
-    if let Some(refusal) = args.name.as_deref().and_then(crate::node_serve::no_road) {
+    // NAME with no pair, which no other road serves, and the node's flags
+    // that need a read: said before a host key is made (T-1043, T-1075).
+    if let Some(Err(refusal)) = args.name.as_deref().map(|name| crate::serve_node::before_key(args, name)) {
         return refused(err, refusal);
     }
     let found = match args.host_key.as_deref() {
@@ -376,7 +380,7 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
             stopped("failed");
             return podssh_ssh::EXIT_FAILURE;
         }
-        let node = crate::node::NodeArgs { name: Some(name.clone()), ..Default::default() };
+        let node = crate::serve_node::node_of(args, name);
         let code = crate::node::run_node(&node, err);
         stopped(if code == 0 { "ok" } else { "failed" });
         return code;

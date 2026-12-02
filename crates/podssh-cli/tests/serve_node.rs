@@ -4,7 +4,11 @@
 //! (Python and openssl), `podssh ssh node://` logs in to it with the
 //! authorized key, runs a command whose exit comes back, and is refused with
 //! another key; `--stdio` with NAME is 64. A host with neither Python nor
-//! openssl says that the test did not run. Unix's.
+//! openssl says that the test did not run. The flags of `podssh node` that
+//! serve NAME takes are NAME's (64 with `--stdio`), and a token file of a
+//! named tunnel that others can read, or a link, is refused (78) before a
+//! host key is made (T-1075). Two roads at once, through stand-in DERP
+//! servers, are `derp_road`'s module `derp_serve`. Unix's.
 
 #![cfg(unix)]
 
@@ -99,6 +103,49 @@ fn name_with_no_pair_is_refused_before_a_host_key_is_made() {
     assert_eq!(out.status.code(), Some(78), "{err}");
     assert!(err.contains("no pair is stored under \"nopair\""), "{err}");
     assert!(!err.contains("host key"), "no key was said: {err}");
+    let made = s.home.join("cache").join("podssh").join("serve_host_ed25519_key");
+    assert!(!made.exists(), "a host key was made: {}", made.display());
+}
+
+/// A flag of the node with `--stdio` is a usage error that names it (T-1075).
+#[test]
+fn a_node_flag_with_stdio_is_a_usage_error() {
+    let s = Session::start("serve-node-flag-stdio");
+    let args = ["serve", "--stdio", "--derp", "--authorized-key", "ssh-ed25519 AAAA x"].map(String::from);
+    let out = s.command(&args).stdin(Stdio::null()).output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(64), "{err}");
+    assert!(err.contains("--derp is a flag of the node of serve NAME"), "{err}");
+}
+
+/// The token file of a named tunnel (T-1075, T-1081): one that others can
+/// read, and a link to a private one, are refused (78) before a host key
+/// is made, and the line names the flag, never the token.
+#[test]
+fn a_token_file_that_others_can_read_or_a_link_is_refused_before_a_host_key() {
+    use std::os::unix::fs::PermissionsExt;
+    let s = Session::start("serve-node-token");
+    let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl github";
+    // The repository's fixture form: no credential.
+    let body = "TESTONLYNOTATOKEN\n";
+    let open = s.home.join("token-open");
+    std::fs::write(&open, body).unwrap();
+    std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let private = s.home.join("token-private");
+    std::fs::write(&private, body).unwrap();
+    std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let link = s.home.join("token-link");
+    std::os::unix::fs::symlink(&private, &link).unwrap();
+    for file in [&open, &link] {
+        let file = file.display().to_string();
+        let args = ["serve", "lab", "--authorized-key", key, "--tunnel-token-file", file.as_str()].map(String::from);
+        let out = s.command(&args).stdin(Stdio::null()).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(78), "{file}: {err}");
+        assert!(err.contains("--tunnel-token-file"), "{err}");
+        assert!(!err.contains("TESTONLYNOTATOKEN"), "the token goes in no line: {err}");
+        assert!(!err.contains("host key"), "no key was said: {err}");
+    }
     let made = s.home.join("cache").join("podssh").join("serve_host_ed25519_key");
     assert!(!made.exists(), "a host key was made: {}", made.display());
 }

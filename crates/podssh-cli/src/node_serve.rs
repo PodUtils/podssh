@@ -7,11 +7,14 @@
 //! sshd and may not listen gives a shell and its files through the relay.
 //! Also the runner of a node whose sessions are pipes in this process
 //! ([`with_handler`]), which UDP's flows share. Where serve keeps shells
-//! (T-159), its layer names `keep.v1`.
+//! (T-159), its layer names `keep.v1`. The DERP road and the quick tunnel,
+//! a named one of `--tunnel-token-file` too, carry its sessions as well
+//! (T-1075): [`pipe`] opens one where a road opens its target by a closure.
 
 use std::sync::{Arc, OnceLock};
 
 use podssh_relay::e2e::ends::Node;
+use podssh_relay::quick::api;
 use podssh_relay::reverse::{self, E2e, Exit, Handler, Layered, NodeConfig, Opening, SessionId};
 use podssh_ssh::russh::keys::PrivateKey;
 use podssh_ssh::server::{Control, Keys, Settings};
@@ -37,6 +40,24 @@ pub(crate) struct Served {
 
 static SERVED: OnceLock<Served> = OnceLock::new();
 
+/// The named tunnel of `serve NAME --tunnel-token-file` (T-1075), read
+/// before the host key; the quick tunnel's road registers it in place of a
+/// new quick tunnel.
+static NAMED: OnceLock<api::Tunnel> = OnceLock::new();
+
+/// Keep the named tunnel of serve's token; one for a process.
+pub(crate) fn name_tunnel(tunnel: api::Tunnel) {
+    let _ = NAMED.set(tunnel);
+}
+
+/// The named tunnel of serve's token, when there is one: a copy for each
+/// start of the road, as an upgrade that failed starts it again.
+pub(crate) fn named() -> Option<api::Tunnel> {
+    let kept = NAMED.get()?;
+    let (hostname, account_tag) = (kept.hostname.clone(), kept.account_tag.clone());
+    Some(api::Tunnel { id: kept.id, hostname, account_tag, secret: kept.secret.clone() })
+}
+
 /// The server of this process's node; `false` when one was set already.
 pub(crate) fn set(served: Served) -> bool {
     SERVED.set(served).is_ok()
@@ -51,6 +72,16 @@ pub(crate) fn serving() -> bool {
 /// (T-159): its layer then names `keep.v1`, which `~d` and `--attach` need.
 pub(crate) fn keeps() -> bool {
     SERVED.get().is_some_and(|s| !s.settings.keep_lease.is_zero())
+}
+
+/// The layer's settings of this process's node: `keep.v1` named where serve
+/// keeps shells, else those of any node.
+pub(crate) fn layer() -> podssh_relay::session::Settings {
+    if keeps() {
+        crate::layered::ssh_settings()
+    } else {
+        crate::layered::settings()
+    }
 }
 
 /// SIGHUP reads serve's keys again while the guard lives (T-855); nothing
@@ -95,19 +126,32 @@ impl Handler for Sessions {
     type Stream = DuplexStream;
 
     fn open(&self, _id: SessionId) -> Opening<DuplexStream> {
-        let Some(served) = SERVED.get() else {
-            return Box::pin(async { Err("podssh serve: no server in this process".to_string()) });
-        };
-        let (near, far) = tokio::io::duplex(PIPE);
-        let (key, keys) = (served.key.clone(), served.keys.clone());
-        let (settings, control) = (served.settings.clone(), served.control.clone());
-        tokio::spawn(async move {
-            if let Err(why) = podssh_ssh::server::serve_under(far, key, keys, settings, control).await {
-                podssh_ssh::err_line!("podssh serve: a session ended: {why}");
-            }
-        });
-        Box::pin(async move { Ok(near) })
+        let opened = served_pipe();
+        Box::pin(async move { opened })
     }
+}
+
+/// One session's pipe, for a road that opens its target by a closure (the
+/// DERP road's, T-1075), as [`Sessions`] opens one.
+pub(crate) async fn pipe() -> Result<DuplexStream, String> {
+    served_pipe()
+}
+
+/// One end of a new pipe, whose other end serve answers on a task of the
+/// runtime that this is called in.
+fn served_pipe() -> Result<DuplexStream, String> {
+    let Some(served) = SERVED.get() else {
+        return Err("podssh serve: no server in this process".to_string());
+    };
+    let (near, far) = tokio::io::duplex(PIPE);
+    let (key, keys) = (served.key.clone(), served.keys.clone());
+    let (settings, control) = (served.settings.clone(), served.control.clone());
+    tokio::spawn(async move {
+        if let Err(why) = podssh_ssh::server::serve_under(far, key, keys, settings, control).await {
+            podssh_ssh::err_line!("podssh serve: a session ended: {why}");
+        }
+    });
+    Ok(near)
 }
 
 /// Run the node with `inner` opening each session's target, as the TCP
@@ -118,7 +162,7 @@ pub(crate) async fn with_handler<H>(config: &mut NodeConfig<'_>, inner: H, plain
 where
     H: Handler<Stream = DuplexStream>,
 {
-    let settings = if keeps() { crate::layered::ssh_settings() } else { crate::layered::settings() };
+    let settings = layer();
     let budget = reverse::layered::NODE_BUDGET;
     let (stop, deadline) = (upgrade::stop, settings.resume_deadline);
     match (plain, channel) {
@@ -138,16 +182,20 @@ where
 
 /// `podssh serve NAME`'s pair, looked at before the host key is made
 /// (T-1043): the node's refusal when no usable pair is stored under NAME and
-/// no road that a node with no pair takes unasked would serve it (DERP's,
-/// Q50, or a tunnel's, Q78). `None` when the node may go on; a check that
-/// cannot be made is the node's own to say.
-pub(crate) fn no_road(name: &str) -> Option<crate::relay_settings::Refusal> {
+/// no road that carries serve's sessions with no pair serves it: the DERP
+/// road, asked or unasked (Q50), or a tunnel of Cloudflare's (T-1075); a
+/// pair file is the node's to read. The tunnels of Q78 are not counted: they
+/// dial a TARGET, which serve has not. `None` when the node may go on; a
+/// check that cannot be made is the node's own to say.
+pub(crate) fn no_road(node: &crate::node::NodeArgs) -> Option<crate::relay_settings::Refusal> {
+    if node.derp || node.quick_tunnel || node.pair_file.is_some() {
+        return None;
+    }
+    let name = node.name.as_deref()?;
     let checked = crate::pairs::check_label(name).and_then(|()| crate::pairs::stored(name).map(|_| ()));
     let refusal = checked.err()?;
-    let node = crate::node::NodeArgs { name: Some(name.to_string()), ..Default::default() };
-    let derp = !matches!(crate::node_derp::unasked(&node), Ok(None));
-    let tunnel = crate::node_sshj::last_of_all(&node).is_some();
-    (!derp && !tunnel).then_some(refusal)
+    let derp = !matches!(crate::node_derp::unasked(node), Ok(None));
+    (!derp).then_some(refusal)
 }
 
 #[cfg(test)]

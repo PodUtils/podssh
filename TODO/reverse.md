@@ -1765,10 +1765,10 @@ operator's at `PodUtils/podssh:crates/podssh-relay/src/e2e/ends.rs` at `cbaa806`
 `PodUtils/podssh:crates/podssh-relay/src/identity/allow.rs:33-64` and
 `PodUtils/podssh:crates/podssh-relay/src/identity/allow.rs:114-122`. The routes of a node,
 their check and their dial in `PodUtils/podssh:crates/podssh-relay/src/reverse/routes.rs:1-178`.
-The command line: the targets at `crates/podssh-cli/src/node.rs:251-288`,
-`NAME/ROUTE` at `crates/podssh-cli/src/node.rs:290-305`, the dial of each
+The command line: the targets at `crates/podssh-cli/src/node.rs:253-290`,
+`NAME/ROUTE` at `crates/podssh-cli/src/node.rs:292-307`, the dial of each
 target at `crates/podssh-cli/src/node_target.rs:18-43`, the routes at
-`crates/podssh-cli/src/node.rs:305-313`; the channel's glue at
+`crates/podssh-cli/src/node.rs:307-315`; the channel's glue at
 `crates/podssh-cli/src/channel.rs:391-400` and
 `crates/podssh-cli/src/channel.rs:438-462`; `node://NAME/ROUTE` at
 `crates/podssh-cli/src/ssh/node.rs:36-67`, and `iroh:TICKET/ROUTE` at
@@ -2231,7 +2231,7 @@ session through a node loses a link that it need not lose.
 - Measured: CI's step `m6` at `a220c13` failed in that test with `relay close 1011: node
   unavailable`; the step had passed at each push since T-156.
 - Read: `podssh node` prints its `serving` line after its probe of TARGET, before its socket to
-  the relay opens (`crates/podssh-cli/src/node.rs:350-355`), and the tests waited for that line
+  the relay opens (`crates/podssh-cli/src/node.rs:352-357`), and the tests waited for that line
   (`crates/podssh-cli/tests/m6_exit.rs:99`, `crates/podssh-cli/tests/node_plain.rs:41`,
   `crates/podssh-cli/tests/pipe_remote.rs:221`).
 - Measured, native, 2026-10-10: on a host at 42 % of its CPU, the control lost a link in each of
@@ -2313,7 +2313,7 @@ podssh knew in advance, and said nowhere.
 ## Premise
 
 - Read, at `ea2bd4f`: a unit of T-121 does not restart after 77 (node_install/text.rs:137, moved to `pod-unit` in T-820).
-- Read: the node's hook for a new pair is unset (`crates/podssh-cli/src/node.rs:381`, `repair:
+- Read: the node's hook for a new pair is unset (`crates/podssh-cli/src/node.rs:385`, `repair:
   None`).
 
 ## Approach
@@ -4044,7 +4044,7 @@ version's check refuses nothing until the first change of the dialect, as the is
    `channel::around`, which drops the line. Lost: a sayer of two levels through `channel::around`,
    which changes the sayer of each of its callers, in a dozen files.
 8. `podssh status` does not say it (Approach item 4): it reads this host's state and opens nothing
-   (`crates/podssh-cli/src/status.rs:1-9`), and a session's channel is no state that outlives it.
+   (`crates/podssh-cli/src/status.rs:1-10`), and a session's channel is no state that outlives it.
    Lost: a record for each node in the cache, read by `status --net`, whose rows are the net's
    members, where a node outside the net, the case at hand, has none.
 
@@ -4750,10 +4750,10 @@ which `piping.yml` installs, and the second's API and edge are Cloudflare's alon
   (`PodUtils/podssh:crates/podssh-relay/src/identity/file.rs:97` says "Place::Ephemeral => Ok(Key { identity:
   make(entropy)?, path: None, made: true }),"), and it is the iroh road's endpoint
   (`crates/podssh-cli/src/node_iroh.rs:273` says "options.secret = Some(key.secret.clone());") and the DERP road's
-  key at its server (`crates/podssh-cli/src/node_derp.rs:186` says "let (secret, dial) =
+  key at its server (`crates/podssh-cli/src/node_derp.rs:182` says "let (secret, dial) =
   (Arc::new(Secret::of_node(identity)), dial::tls(trust.clone(), proxy.clone()));"): a new key is a new ticket. A quick tunnel's name is new at each
   request (`crates/podssh-cli/src/node_quick.rs:4` says "The name is new each run"), which the node made
-  at each start before (`crates/podssh-cli/src/node_quick.rs:260` says "asked = api::request(&trust,
+  at each start before (`crates/podssh-cli/src/node_quick.rs:266` says "asked = api::request(&trust,
   &proxy, &*say) => asked,"). Both pass as parts of the run (Decision, items 2 and 3).
 - The Approach's "the road's own connection is made again" needs nothing more on two roads: the Piping
   Server's door comes from the pair's secret (`crates/podssh-cli/src/node_piping.rs:238` says "let secret
@@ -5049,7 +5049,7 @@ the net's key legs in one run. The beta that has the code (`v1.1.0-beta.2`) has 
 2. Repair each defect that the test finds (rule 8). Say in `docs/mesh.md` what lasts: the renewal, the
    key legs, and what ends a node (a revoked key, a pair that the relay refuses).
 3. `status` shows the end of the pair and whether a renewal is on (`pairs` of `status --json`,
-   `crates/podssh-cli/src/status.rs:111`); add `renews` there if it does not show.
+   `crates/podssh-cli/src/status.rs:112`); add `renews` there if it does not show.
 4. The beta: betas are allowed again (the owner, 2026-11-09). Cut `v1.1.0-beta.4` when the test passes and
    the gate is green at its commit (AGENTS.md section 2, "Releases"). Its notes (`docs/releases/`) name this
    test and the ask. T-446 carries the clause.
@@ -6634,7 +6634,7 @@ last line should say that another node serves the pair.
 ## Premise
 
 - Read, at `9574133`: the pair's road of `node.rs` ends a 409 that lasts 30 s with `Exit::NameInUse`, which `finish`
-  says as "another node serves this pair (409), ..." with 69 (`crates/podssh-cli/src/node.rs:468`); each road beside
+  says as "another node serves this pair (409), ..." with 69 (`crates/podssh-cli/src/node.rs:472`); each road beside
   it (the transit relay, croc's bridge, the last fallbacks, the members) passes the pair's road's end through.
 - Read, at `9574133`: the Piping Server road of `node_piping.rs`, which serves the pair's road beside its door, said
   the pair's road's fault as "the pair's road ended: ...; the Piping Server road goes on" and kept nothing of it; when

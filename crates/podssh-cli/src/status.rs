@@ -5,7 +5,8 @@
 //! podssh has a terminal, and, given a destination, whether its host key is
 //! known; the net held, and with `--net` its members (T-435); with `--keys`
 //! the public part of each key kept here (`keys`); each exit's callers, as
-//! its node counted them (`exits`, T-721). It opens no connection,
+//! its node counted them (`exits`, T-721); each road of each node, its
+//! state as the node last wrote it (`roads`, T-1075). It opens no connection,
 //! asks no DNS and writes nothing: `podssh doctor` is the report that
 //! measures.
 
@@ -112,6 +113,8 @@ pub fn run_status(args: &StatusArgs, tty: Tty, out: &mut dyn Write, err: &mut dy
         "net": crate::net::state::status_value(args.net),
         // Each exit's callers that a node of this host counted (T-721).
         "exits": crate::node_exit_count::status_value(),
+        // Each road of each node of this host, as the node last wrote it (T-1075).
+        "roads": crate::node_health::status_value(),
         "keys": keys_held,
     });
     let _ = writeln!(out, "{line}");

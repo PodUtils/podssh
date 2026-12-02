@@ -395,6 +395,7 @@ const STATUS: &[&str] = &[
     "exits lists each exit node of this host by its label, as the node last wrote it: at_ms, and its callers. Each \
      caller has key (its fingerprint), connects, refusals, bytes_up, bytes_down and last_ms. Bytes are counted at \
      the end-to-end channel, its framing included. The list is empty when no node of this host is an exit.",
+    super::notes_serve_node::STATUS_ROADS,
     "It shows no token and no proxy credentials, opens no connection, asks no DNS and writes nothing. A \
      bad --relay-host or destination is a usage error (64), a bad PODSSH_RELAY a configuration error \
      (78). The destination is read as podssh ssh reads it. Its last @ ends the user, as in OpenSSH: x@y@z is the \

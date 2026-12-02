@@ -391,6 +391,13 @@ mod serve_gateway_approve;
 mod serve_gateway_net;
 // `podssh serve NAME`: a pair's node whose sessions serve answers (T-107).
 mod node_serve;
+// The flags of `podssh node` that `serve NAME` takes, read for its node (T-1075).
+mod serve_node;
+// The DERP road and the pair's road of one node at once, apart from
+// `node_derp` for its length; their sessions reach serve too (T-1075).
+mod node_derp_roads;
+// Each road's health of a node, for `podssh status` (T-1075).
+pub(crate) mod node_health;
 // A client's `-R` under `podssh serve`, published as a pair's node (T-123).
 mod serve_forward;
 mod serve_listen_forward;

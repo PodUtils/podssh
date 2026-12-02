@@ -28,7 +28,9 @@
 //! the pair's road's node does (T-679, `node_upgrade`), and its tunnel with
 //! them (`kept_tunnel`): the new binary registers the same name again. A
 //! node with `--relay` takes no upgrade in place, as the role's tokens and
-//! pairs live in its process.
+//! pairs live in its process. The node of `podssh serve NAME` serves its
+//! sessions here too, at a quick tunnel or at the named tunnel of its
+//! `--tunnel-token-file` (T-1075).
 
 #[path = "node_quick_kept.rs"]
 mod kept_tunnel;
@@ -43,7 +45,7 @@ use podssh_relay::quick::keep::{self, Gone, Keep, Made, Plan, Roads, Say};
 use podssh_relay::quick::origin::Visitors;
 use podssh_relay::quick::register::Connector;
 use podssh_relay::quick::roads::{self, Link, Road};
-use podssh_relay::quick::{api, edge};
+use podssh_relay::quick::{api, edge, token};
 use podssh_relay::reverse::framing::SessionId;
 use podssh_relay::reverse::routes::Route;
 use podssh_relay::reverse::{self, E2e, Handler, Layered};
@@ -152,7 +154,8 @@ fn prepare(args: &NodeArgs) -> Result<Ready, Refusal> {
     // With --relay and no TARGET, the node is the relay alone (T-428); with
     // --exit and none, the exit alone (T-459).
     let words = crate::node::words_of(args);
-    let targets = match words.is_empty() && (args.relay || args.exit) {
+    // serve NAME has no TARGET: serve answers each session (T-1075).
+    let targets = match (words.is_empty() && (args.relay || args.exit)) || crate::node_serve::serving() {
         true => Vec::new(),
         false => crate::node::targets_of(&words, false)?,
     };
@@ -215,7 +218,9 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
     // TARGET first, when there is one; with none, the node is the relay
     // alone, or an exit's routes alone (T-459).
     let exit = crate::node_exit::asked();
+    let serves = crate::node_serve::serving();
     let target = match targets.is_empty() && !exit {
+        true if serves => Some(crate::node_serve::SHOWN.to_string()),
         true => None,
         false => match crate::node::probe(&targets, roost).await {
             Ok(versions) => Some(crate::node::serving(&targets, &versions)),
@@ -254,7 +259,8 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
     let (trust, mut until) = (crate::pairs::trust(None), stopped.clone());
     let handed = kept_tunnel::of_the_run();
     let from_before = handed.is_some();
-    let asked = match handed {
+    // serve NAME's named tunnel needs no request either (T-1075).
+    let asked = match handed.or_else(crate::node_serve::named) {
         Some(tunnel) => Ok(tunnel),
         None => tokio::select! {
             asked = api::request(&trust, &proxy, &*say) => asked,
@@ -279,10 +285,15 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
     };
     // For the binary after an upgrade, which registers it again (T-679).
     kept_tunnel::keep(&tunnel);
-    let url = format!("https://{}", tunnel.hostname);
+    // A named tunnel's token names no host: its account routes its names.
+    let url = match tunnel.hostname.is_empty() {
+        true => format!("the names that its account routes to the tunnel {}", token::shown_id(&tunnel.id)),
+        false => format!("https://{}", tunnel.hostname),
+    };
+    let kind = if tunnel.hostname.is_empty() { "a named tunnel" } else { "a quick tunnel" };
     let serving = match &target {
-        Some(target) => format!("serving {target} at {url}, a quick tunnel, {}", crate::node_flags::layer_mode()),
-        None => format!("serving the relay alone at {url}, a quick tunnel"),
+        Some(target) => format!("serving {target} at {url}, {kind}, {}", crate::node_flags::layer_mode()),
+        None => format!("serving the relay alone at {url}, {kind}"),
     };
     // With no --allow, the net is the door, and the first line says so (T-550).
     let by = match &door {
@@ -298,7 +309,9 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
         let _ = writeln!(err, "podssh node: {label}: {words}");
     };
     let (_record, tell) = crate::node_record::alone(record, &key.identity, &trust, say.clone(), line);
-    tell.quick(&tunnel.hostname);
+    if !tunnel.hostname.is_empty() {
+        tell.quick(&tunnel.hostname);
+    }
     // As the pair's road does: the layer, the channel above it, then TARGET,
     // or an exit's routes (T-459); the edge keeps no bound of the relay's.
     let handler: Option<Arc<dyn Handler<Stream = DuplexStream>>> = match targets.is_empty() && !exit {
@@ -312,12 +325,18 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
                 Door::Net(_) => None,
             };
             let channel = channel_of(&label, key, door, err);
-            let (settings, budget) = (crate::layered::settings().off_the_pair(), reverse::layered::NODE_BUDGET);
+            // With keep.v1 where serve NAME keeps shells (T-1075).
+            let (settings, budget) = (crate::node_serve::layer().off_the_pair(), reverse::layered::NODE_BUDGET);
             // The upgrade's keeper: the sessions of the binary before this
             // one, and those that go to the next (T-679).
             let keeper = crate::node_upgrade::channel_keeper(&channel, settings.resume_deadline);
             let grant = crate::net::admit::grant(allow, Some(me));
             match crate::node::routes_of(&targets, grant, roost, Some(me)) {
+                // serve NAME: each session a pipe to serve in this process (T-1075).
+                _ if serves => {
+                    let sessions = E2e::new(crate::node_serve::Sessions, channel);
+                    Some(Arc::new(Layered::with_keeper(sessions, settings, budget, keeper)))
+                }
                 Some(routes) => {
                     Some(Arc::new(Layered::with_keeper(Routed::new(routes, channel), settings, budget, keeper)))
                 }
@@ -329,8 +348,11 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
             }
         }
     };
-    // The name is the node's answer: the one line on stdout.
-    podssh_ssh::out_line!("{url}");
+    // The name is the node's answer: the one line on stdout; a named tunnel's
+    // names are its account's, which the user knows.
+    if !tunnel.hostname.is_empty() {
+        podssh_ssh::out_line!("{url}");
+    }
     let ids = Arc::new(AtomicU64::new(1));
     let visit = move |stream: DuplexStream| {
         // Each visitor's id in the form of a relay's session id: 32 hex digits.

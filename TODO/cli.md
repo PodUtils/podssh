@@ -3082,8 +3082,8 @@ node at its next line, often "online again" after a reconnect. A server then has
 ## Premise
 
 - Read: `panic = "abort"` in the release profile (`Cargo.toml:191`).
-- Read: the node's lines are `eprintln!` (`crates/podssh-cli/src/node.rs:367`,
-  `crates/podssh-cli/src/node_derp.rs:334`, `crates/podssh-cli/src/node_iroh.rs:346`), as are 40
+- Read: the node's lines are `eprintln!` (`crates/podssh-cli/src/node.rs:369`,
+  `crates/podssh-cli/src/node_derp.rs:340`, `crates/podssh-cli/src/node_iroh.rs:346`), as are 40
   more sites in `crates/podssh-cli/src` and 4 in `crates/podssh-ssh/src` (2026-11-01, a search for
   `eprintln!`, `println!`, `eprint!` and `print!`).
 - Read: after ready a detached child's stderr is its log (`crates/podssh-cli/src/detach/child.rs:256`).
@@ -4867,7 +4867,7 @@ host`, with two colons.
    podssh's words ("its base64 text is cut or damaged", "a length inside it is wrong: the file is cut or damaged",
    "it is not text, as a key file is"), else the text without the library's name. `keygen`'s readers of a key
    take it; a file that is not UTF-8 is refused by `key_text` itself (T-966).
-2. `status` takes `parse_hop`'s refusal as it is (`crates/podssh-cli/src/status.rs:236`).
+2. `status` takes `parse_hop`'s refusal as it is (`crates/podssh-cli/src/status.rs:239`).
 3. "SshKey: length invalid" of `agent list` was T-963's malformed blob; its line now names the lock or the error.
 
 ## Decision
@@ -5800,7 +5800,7 @@ same words refuses the pair (78).
 - Read, at `9574133`: the `prepare` of `crates/podssh-cli/src/node_install/mod.rs` read the pair only for this user's
   own service that is installed (`own` was `Target::User && !print`), and checked no TARGET: `service_args`
   (`crates/podssh-cli/src/node_install/text.rs:34`) copies the words as they are.
-- The node's own run refuses a missing TARGET with 64 (`crates/podssh-cli/src/node.rs:258`), and a pair not stored
+- The node's own run refuses a missing TARGET with 64 (`crates/podssh-cli/src/node.rs:260`), and a pair not stored
   with 78 (`crates/podssh-cli/src/pairs.rs:40`).
 
 ## Approach
@@ -5917,7 +5917,7 @@ raise of the limit by `io::Error`'s words, "(os error N)" included.
 - Measured 2026-11-26: OpenSSH 9.6p1's `ssh -G 'x@y@z'` prints `user x@y` and `hostname z`: its last @ ends the user.
 - Read, at `9574133`: `status` reads a destination by `parse_hop` (`crates/podssh-cli/src/ssh/hop.rs:52`), which
   splits at the last @, as OpenSSH; the manual's note of `status` did not say so.
-- Read, at `9574133`: `open_files` (`crates/podssh-cli/src/status.rs:266`) wrote `refused` by `to_string()` of an
+- Read, at `9574133`: `open_files` (`crates/podssh-cli/src/status.rs:269`) wrote `refused` by `to_string()` of an
   `io::Error`, which the scan of `crates/podssh-cli/tests/io_error_lines.rs` does not see (no `{e}`).
 
 ## Approach
@@ -6326,7 +6326,7 @@ refuses the variable set and empty (78, T-1008). `status` tells what a run would
 
 ## Approach
 
-1. `status` reads `PODSSH_RELAY` as it is (`crates/podssh-cli/src/status.rs:64`), so that `relays` refuses it set
+1. `status` reads `PODSSH_RELAY` as it is (`crates/podssh-cli/src/status.rs:65`), so that `relays` refuses it set
    and empty with the words of each verb, and 78; beside `--relay-host` it is not read, as for each verb.
 
 ## Decision
@@ -6534,7 +6534,7 @@ fields (`podssh man status`) left out; `docs/cli.md` names it.
 
 ## Premise
 
-- Read, at `40a83e5`: `run_status` writes `"settings": settings.path` (`crates/podssh-cli/src/status.rs:94`), the
+- Read, at `40a83e5`: `run_status` writes `"settings": settings.path` (`crates/podssh-cli/src/status.rs:95`), the
   file that `settings::locate` found, which exists, or null with none; the first note of `status`
   (`crates/podssh-cli/src/man/notes.rs`) names each other key.
 

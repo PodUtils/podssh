@@ -8,13 +8,89 @@
 //! (T-124); an audit log (T-116); a one-time code (T-115); a gateway to
 //! private hosts by the login name (T-836), its routes from the net (T-902),
 //! its logins decided by an approval service (T-1087); SSH certificates
-//! (T-1078); the helper of the sessions (T-1074).
+//! (T-1078); the helper of the sessions (T-1074). Then the rows of `podssh
+//! node` that `serve NAME` takes, each the row of node's table itself, and
+//! the token of a named tunnel, `funnel`'s row (T-1075).
 
 use super::{row, FlagKind, FlagRow};
 
-/// `serve`.
+/// `serve`: its own rows, the token of a named tunnel, then the rows of
+/// [`FROM_NODE`], in that order.
+pub const SERVE_FLAGS: &[FlagRow] = &SERVE_ROWS;
+
+/// The rows of `podssh node` that `serve NAME` takes (T-1075), by their long
+/// names: the pair and its relay, the session's layer, the node's key and
+/// its door, the DERP road beside the pair's, the quick tunnel, the serials
+/// of grants refused, the person at the terminal and the hosts of
+/// Cloudflare Access. They are the rows of `NODE_FLAGS`, so that `--help`,
+/// the parser and the manual say each one as `podssh node` says it; a name
+/// that node's table does not have stops the build. A road that does not
+/// carry serve's sessions yet (iroh's, the tunnels of Q78, the relay role,
+/// a carrier) is not taken, nor a flag of a TARGET (`--sshd`, `--exit`,
+/// `--routes`, `--shares`, `--caller-line`, `--publish-tls`) or of a
+/// service (`--detach`, `--install`, `--env-file`); `--net-url` and its kin
+/// are serve's own rows, which the node of NAME reads too.
 #[rustfmt::skip]
-pub const SERVE_FLAGS: &[FlagRow] = &[
+pub const FROM_NODE: &[&str] = &[
+    "relay-addr", "ca-file", "pair-file", "plain", "resume-deadline", "spares", "key", "ephemeral-key", "allow",
+    "no-e2e", "derp", "derp-server", "quick-tunnel", "warp", "revoked", "ask", "access-host",
+];
+
+const LEN: usize = SERVE_OWN.len() + 1 + FROM_NODE.len();
+const SERVE_ROWS: [FlagRow; LEN] = joined::<LEN>();
+
+/// [`SERVE_OWN`], `--tunnel-token-file`, then each row of [`FROM_NODE`] as
+/// node's table has it.
+const fn joined<const N: usize>() -> [FlagRow; N] {
+    let mut rows = [super::HELP_FLAG; N];
+    let mut at = 0;
+    while at < SERVE_OWN.len() {
+        rows[at] = SERVE_OWN[at];
+        at += 1;
+    }
+    rows[at] = super::funnel::TUNNEL_TOKEN_FILE;
+    at += 1;
+    let mut name = 0;
+    while name < FROM_NODE.len() {
+        rows[at] = node_row(FROM_NODE[name]);
+        at += 1;
+        name += 1;
+    }
+    assert!(at == N, "serve's table holds a row more or less than its parts");
+    rows
+}
+
+/// The row of `podssh node`'s table whose long name is `long`.
+const fn node_row(long: &str) -> FlagRow {
+    let mut i = 0;
+    while i < super::node::NODE_FLAGS.len() {
+        if same(super::node::NODE_FLAGS[i].long, long) {
+            return super::node::NODE_FLAGS[i];
+        }
+        i += 1;
+    }
+    panic!("serve takes a row of podssh node that node's table does not have");
+}
+
+/// Whether two names are the same, byte for byte, in a const context.
+const fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// `serve`'s own rows.
+#[rustfmt::skip]
+const SERVE_OWN: &[FlagRow] = &[
     row(None, "stdio", None, FlagKind::Supported,
         "serve one SSH connection on stdin and stdout, as sshd -i, for a ProxyCommand; nothing listens", None),
     // A listener that the user asks for, after a bind that the host allows (T-124).
@@ -97,13 +173,13 @@ pub const SERVE_FLAGS: &[FlagRow] = &[
     row(None, "gateway-ca", Some("FILE"), FlagKind::Supported,
         "with --gateway net:NAME: a CA's private key, mode 0600 with no passphrase, whose public half a route of the document names; may be repeated; a route whose CA is none of them is refused. With --gateway approve:URL: the one CA that signs each login's certificate", None),
     row(None, "net-url", Some("URL"), FlagKind::Supported,
-        "with --gateway net:NAME: take the net's document from URL, an https:// URL, as podssh node --net-url does: fetched at the start, unless the copy from it is younger than --net-ttl, then again each --net-ttl (default: NetUrl of the settings file)", None),
+        "with --gateway net:NAME, or NAME: take the net's document from URL, an https:// URL, as podssh node --net-url does: fetched at the start, unless the copy from it is younger than --net-ttl, then again each --net-ttl; with NAME, each door of the node reads that net too (default: NetUrl of the settings file)", None),
     row(None, "net-owner", Some("KEY"), FlagKind::Supported,
         "with --net-url: the owner that each document must have, its fingerprint SHA256:... or its public key (default: NetOwner of the settings file)", None),
     row(None, "net-ttl", Some("SECONDS"), FlagKind::Supported,
         "with --net-url: fetch the document again each SECONDS, 60 to 86400 (default 300)", None),
     row(None, "net-stale", Some("SECONDS"), FlagKind::Supported,
-        "with --net-url: read the copy for SECONDS more past --net-ttl while its server fails, 0 to 604800 (default 3600); past that, the gateway lets nobody in", None),
+        "with --net-url: read the copy for SECONDS more past --net-ttl while its server fails, 0 to 604800 (default 3600); past that, the gateway, and the node's door of the net, let nobody in", None),
     // An approval service in place of routes (T-1087).
     row(None, "gateway-token", Some("FILE"), FlagKind::Supported,
         "with --gateway approve:URL: the file of the service's bearer token, mode 0600, trimmed; sent as Authorization: Bearer and never printed", None),

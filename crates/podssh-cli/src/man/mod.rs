@@ -86,6 +86,8 @@ mod notes_serve_audit;
 mod notes_serve_totp;
 // The gateway of `podssh serve --gateway` (T-836).
 mod notes_serve_gateway;
+// The node of `podssh serve NAME`: node's flags and two roads at once (T-1075).
+mod notes_serve_node;
 // The Serveo road, a last fallback of Q78, before the ssh-j road (T-549).
 mod notes_serveo;
 // ssh's note on the public services that podssh tries last (T-533).

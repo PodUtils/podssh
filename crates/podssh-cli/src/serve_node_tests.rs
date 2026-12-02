@@ -1,0 +1,145 @@
+//! The tests of `serve_node`: each row of `podssh node` that serve takes
+//! reaches the node's arguments, is named when it is given without NAME,
+//! and goes into a unit as words that read back the same; the token's file
+//! is refused when others can read it or it is a link.
+
+use super::*;
+use crate::exit_codes::EXIT_USAGE;
+use crate::flags::{FlagRow, FROM_NODE, SERVE_FLAGS};
+use crate::tree::Parsed;
+
+/// serve's row of `long`, which its table must have.
+fn row_of(long: &str) -> &'static FlagRow {
+    SERVE_FLAGS.iter().find(|row| row.long == long).unwrap_or_else(|| panic!("serve has no row --{long}"))
+}
+
+/// `--LONG`, and a value where the row takes one.
+fn typed(long: &str) -> Vec<String> {
+    match row_of(long).arg {
+        Some(_) => vec![format!("--{long}"), format!("/v/{long}")],
+        None => vec![format!("--{long}")],
+    }
+}
+
+/// serve's arguments of `argv`, after `serve`.
+fn parsed(argv: &[String]) -> ServeArgs {
+    let words = std::iter::once("serve".to_string()).chain(argv.iter().cloned());
+    match crate::tree::parse(words) {
+        Parsed::Serve(args) => *args,
+        _ => panic!("not serve's arguments: {argv:?}"),
+    }
+}
+
+/// Each row that serve takes is the row of node's table itself, and the
+/// token's is funnel's: one table, so the help, the parser and the manual
+/// say each one as the other command does.
+#[test]
+fn serve_takes_node_s_rows_and_funnel_s_token_as_they_are() {
+    for long in FROM_NODE {
+        let ours = row_of(long);
+        let node = crate::flags::NODE_FLAGS.iter().find(|row| row.long == *long).expect("node's row");
+        assert_eq!((ours.arg, ours.help, ours.kind), (node.arg, node.help, node.kind), "--{long}");
+    }
+    let token = row_of("tunnel-token-file");
+    assert_eq!(token.help, crate::flags::TUNNEL_TOKEN_FILE.help);
+    let mut seen = std::collections::BTreeSet::new();
+    for row in SERVE_FLAGS {
+        assert!(seen.insert(row.long), "--{} twice in serve's table", row.long);
+    }
+}
+
+/// Each flag alone reaches the node's arguments, and is the one that a
+/// refusal without NAME names.
+#[test]
+fn each_node_flag_of_serve_reaches_the_node_and_is_named_without_name() {
+    let mut longs: Vec<&str> = FROM_NODE.to_vec();
+    longs.push("tunnel-token-file");
+    for long in longs {
+        let mut argv = vec!["lab".to_string()];
+        argv.extend(typed(long));
+        let args = parsed(&argv);
+        assert!(args.refused.is_empty(), "--{long}: {:?}", args.refused);
+        let flag = format!("--{long}");
+        assert_eq!(args.node.given(), Some(flag.as_str()), "--{long} reached no field");
+        assert!(check(&args).is_ok(), "--{long} with NAME");
+        let node = node_of(&args, "lab");
+        assert_eq!(node.name.as_deref(), Some("lab"));
+        assert_ne!(NodeArgs { name: None, ..node }, NodeArgs::default(), "--{long} did not reach the node");
+
+        let mut alone = vec!["--stdio".to_string()];
+        alone.extend(typed(long));
+        let refusal = check(&parsed(&alone)).expect_err("a node's flag with --stdio");
+        assert_eq!(refusal.code, EXIT_USAGE, "--{long}");
+        assert!(refusal.message.starts_with(&format!("{flag} is a flag of the node of serve NAME")), "{refusal:?}");
+    }
+}
+
+/// The token's tunnel is the quick tunnel's road, and the net's flags of
+/// serve are the node's too.
+#[test]
+fn the_token_asks_the_tunnel_s_road_and_the_net_s_flags_reach_the_node() {
+    let argv = ["lab", "--tunnel-token-file", "/t", "--net-url", "https://n.example/", "--net-ttl", "300"];
+    let args = parsed(&argv.map(String::from));
+    let node = node_of(&args, "lab");
+    assert!(node.quick_tunnel, "{node:?}");
+    assert_eq!(node.net_url.as_deref(), Some("https://n.example/"));
+    assert_eq!(node.net_ttl.as_deref(), Some("300"));
+}
+
+/// The words of a unit read back as the same flags: each file by the path
+/// that `absolute` gives, each value as it is; `--ask` is refused.
+#[test]
+fn the_words_of_a_unit_read_back_as_the_same_flags() {
+    let mut argv = vec!["lab".to_string()];
+    argv.extend(typed("tunnel-token-file"));
+    for long in FROM_NODE.iter().filter(|long| **long != "ask") {
+        argv.extend(typed(long));
+    }
+    // A repeated --access-host keeps each.
+    argv.extend(["--access-host".to_string(), "second.example".to_string()]);
+    let first = parsed(&argv);
+    let same = |_: &str, value: &str| -> Result<String, Refusal> { Ok(value.to_string()) };
+    let unit = words(&first.node, &same).expect("the words");
+    let again = parsed(&std::iter::once("lab".to_string()).chain(unit).collect::<Vec<_>>());
+    assert_eq!(again.node, first.node);
+    let asked = parsed(&["lab".to_string(), "--ask".to_string()]);
+    let refusal = words(&asked.node, &same).expect_err("--ask in a unit");
+    assert_eq!(refusal.code, EXIT_USAGE);
+}
+
+/// The token's file: one that others can read, and a link, are refused
+/// (78) before anything else is read, and the line names the flag.
+#[cfg(unix)]
+#[test]
+fn a_token_file_that_others_can_read_or_a_link_is_refused() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("podssh-serve-node-token-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let open = dir.join("open");
+    std::fs::write(&open, "not a token\n").unwrap();
+    std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let private = dir.join("private");
+    std::fs::write(&private, "not a token\n").unwrap();
+    std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let link = dir.join("link");
+    std::os::unix::fs::symlink(&private, &link).unwrap();
+    for file in [&open, &link] {
+        let argv = ["lab".to_string(), "--tunnel-token-file".to_string(), file.display().to_string()];
+        let refusal = before_key(&parsed(&argv), "lab").expect_err("refused");
+        assert_eq!(refusal.code, crate::secret_file::EXIT, "{refusal:?}");
+        assert!(refusal.message.starts_with("--tunnel-token-file"), "{refusal:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Two roads that one node of serve does not hold at once are refused (64)
+/// before the token is read.
+#[test]
+fn derp_with_a_tunnel_of_cloudflare_s_is_refused() {
+    for argv in [["lab", "--derp", "--quick-tunnel"], ["lab", "--derp", "--tunnel-token-file=/none"]] {
+        let refusal = before_key(&parsed(&argv.map(String::from)), "lab").expect_err("refused");
+        assert_eq!(refusal.code, EXIT_USAGE, "{refusal:?}");
+        assert!(refusal.message.contains("--derp and a tunnel of Cloudflare's"), "{refusal:?}");
+    }
+}

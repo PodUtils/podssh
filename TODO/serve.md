@@ -6170,7 +6170,7 @@ and said its fingerprint ("made now"), then exited 78 "no pair is stored". A run
 - Read, at `b562ec9`: serve makes or reads its host key (line 295 of `crates/podssh-cli/src/serve.rs`) before
   `run_node` (line 331 of the same file), whose `prepare` looks for the pair (line 223 of
   `crates/podssh-cli/src/node.rs`). A node with no pair may still take a road unasked: DERP's with a door (Q50,
-  `crates/podssh-cli/src/node_derp.rs:81`) or a tunnel's (Q78, `crates/podssh-cli/src/node_sshj.rs:47`).
+  `crates/podssh-cli/src/node_derp.rs:77`) or a tunnel's (Q78, `crates/podssh-cli/src/node_sshj.rs:47`).
 
 ## Approach
 
@@ -6263,7 +6263,7 @@ relaxes `NoNewPrivileges` because "sudo in a session needs it", which the proces
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:233` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
+- `crates/podssh-cli/src/serve.rs:237` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
   the mode of serve.
 - `crates/podssh-cli/src/harden.rs:130-147`: the plan's first step is `Step::NoNewPrivs`, then the bounding set and
   the sets are cleared.
@@ -6452,13 +6452,94 @@ time, so a road that rotates or stalls drops the node until it reconnects.
 2. `--modes relay,derp` (and the other roads): each road with its own loop of reconnection, its health in
    `status --json`, and the node reachable on the other road while one rotates.
 
+## Decision
+
+- **One table.** `serve`'s table is its own rows, then `funnel`'s row of `--tunnel-token-file` (one const, so
+  the two commands say it as one), then the rows of `podssh node` that `FROM_NODE` names
+  (`crates/podssh-cli/src/flags/serve.rs`), copied at compile time from `NODE_FLAGS` by a const fn; a name
+  that node's table does not have stops the build. Lost: a second list of rows in serve's file (the text
+  would drift from node's), and a clap `Command` merged at run time (the help and the manual walk `VERBS`,
+  which is data).
+- **Which rows.** Taken: `--relay-addr`, `--ca-file`, `--pair-file`, `--plain`, `--resume-deadline`,
+  `--spares`, `--key`, `--ephemeral-key`, `--allow`, `--no-e2e`, `--derp`, `--derp-server`, `--quick-tunnel`,
+  `--warp`, `--revoked`, `--ask`, `--access-host`. Not taken: the roads that do not carry serve's sessions yet
+  (iroh, OpenTunnel, the last fallbacks of Q78, frp, GSRN, the relay role): each of them dials a TARGET, so a
+  serve NAME that reached one ended with "missing TARGET" (64); the flags of a TARGET (`--sshd`, `--exit`,
+  `--routes`, `--shares`, `--caller-line`, `--publish-tls`, `--carrier`); and the flags of a service
+  (`--detach`, `--restart`, `--install`, `--uninstall`, `--env-file`), which are T-1076's. `--net-url` and its
+  kin stay serve's own rows; with NAME the node reads them too (one reader of a URL for a process, as
+  `net::remote` already allowed), so they no longer need `--gateway net:NAME` beside NAME.
+- **The steps of `podssh node` before its run** (Access hosts, `--revoked`, `--ask`), which live in
+  `node_install::dispatch`, run in `serve_node::before_key`, before the host key, with the token's read and the
+  road check of T-1043; `--grant-to` is not taken, as it mints a grant and serves nothing.
+- **Two roads at once.** The node already ran the DERP road and the pair's road at once (`node_derp`, T-164),
+  each with its own loop and one keeper; only `serve NAME` could not reach it. So `--derp` with a pair stored
+  under NAME is "relay and DERP at once": the tail of `node_derp::serve` moved to `node_derp_roads.rs`, generic
+  over what a session opens (TARGET, or a pipe to serve, `node_serve::pipe`), and serve's layer names
+  `keep.v1` on both roads where it keeps shells. Lost: a new `--modes relay,derp` grammar. It would be a second
+  spelling of what `--derp` says, beside node's one table, and `--modes derp` alone would need a way to turn
+  the pair's road off that node does not have; the roads are named by node's flags, as `podssh node` names them.
+- **The named tunnel** of `--tunnel-token-file` is the quick tunnel's road (`node_quick`), registered with
+  the token's credentials in place of a new quick tunnel, as `funnel` does, and carrying serve's sessions. A
+  tunnel of Cloudflare's and `--derp` at once (and a tunnel beside the pair's road) need the quick road to run
+  beside the others under one keeper: that is the next step, refused with 64 until then.
+- **Each road's health** goes to a private file `roads-LABEL.json` in the cache, written by a thread at each
+  change and each 30 s (`node_health.rs`), as `exits` of T-721 is; `podssh status` reads it as `roads`, with
+  `stale` past 90 s without a write, so it opens no connection. The states come from each road's own words:
+  the pair's road's `online` line and its other lines (pod-relay's documented `NodeConfig::say`), and the DERP
+  road's event kinds (pod-derp's `far::ONLINE`, `ENDED`, `UNREACHABLE`). Lost: a socket to ask the node (a
+  listener, rule 2), and a parse of stderr by status.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test serve_node
 cargo test -p podssh-cli --test man_page
+cargo test -p podssh-cli --test derp_road derp_serve
+cargo test -p podssh-cli --test status roads
+cargo test -p podssh-cli --lib serve_node node_health node_derp_roads
 ```
+
+## Correction
+
+- `podssh node` has no `--relay-host` and no `--require-allow`, which the Problem lists from GitHub #371: a
+  node's relay is the one its pair names (`podssh relay pair NAME --relay-host HOST`), and its door is
+  `--allow FILE` or a net that names its key, refused at the start without either on each road that a
+  stranger can reach (DERP's, a tunnel's). serve NAME takes `--allow`; the other two are not flags to take.
+- The Approach's `--modes relay,derp`: see the Decision; the two roads at once are `--derp` with a pair.
+- `node_serve::no_road` (T-1043) counted the unasked tunnels of Q78 as a road of serve NAME with no pair; they
+  dial a TARGET, which serve has not, so such a start went on to a "missing TARGET" (64) after its host key
+  was made. It now counts only the roads that carry serve's sessions (DERP's, a tunnel of Cloudflare's, a
+  pair file), and refuses the rest with 78 before the host key.
+
+## Done
+
+Drafted 2026-12-02 (UNVERIFIED: nothing was built or run in the draft).
+
+1. Flags: `serve`'s table takes 17 rows of `NODE_FLAGS` and `TUNNEL_TOKEN_FILE`
+   (`crates/podssh-cli/src/flags/serve.rs`, `crates/podssh-cli/src/flags/funnel.rs`); `serve_node.rs`
+   reads them into `NodeArgs` (`NodeFlags::of`), refuses each without NAME (64, named), builds NAME's node
+   (`node_of`, with the net's flags), reads the token by `secret_file` before the host key (78 for a file that
+   others can read, or a link), runs node's steps before its run, and writes the flags into
+   `--print-unit`'s words. Manual: `crates/podssh-cli/src/man/notes_serve_node.rs` (serve's note, and `roads` of status).
+2. Two roads: `node_derp_roads.rs` (the pair's road and the DERP road at once, for TARGET or serve),
+   `node_derp.rs` (no TARGET under serve), `node_quick.rs` (serve's sessions, the named tunnel),
+   `node_serve.rs` (`pipe`, `layer`, the named tunnel, `no_road`).
+3. Health: `node_health.rs`, `status.rs` (`roads`), hooks in `node.rs` and `node_derp`'s events.
+4. Tests (UNVERIFIED): `serve_node_tests.rs` (node's rows as they are, no long twice; each flag alone reaches
+   the node and is named with `--stdio`; the token asks the tunnel's road; the unit's words read back the
+   same; a 0644 token and a link are 78; `--derp` with a tunnel is 64); `node_health_tests.rs` (the words of
+   each road and the file read back, stale past 90 s); `node_derp_roads` (the DERP layer of serve);
+   `crates/podssh-cli/tests/serve_node.rs` (a node flag with `--stdio` is 64; the token file refused, 78, before a host key);
+   `crates/podssh-cli/tests/man_page.rs` (serve's manual and help show each row); `crates/podssh-cli/tests/status.rs` (`roads` by label, stale);
+   `crates/podssh-cli/tests/derp_road.rs` module `derp_serve` (serve NAME over the stand-in DERP servers with its pair's relay
+   refusing: a login by serve's key and the exit back, `roads` in status with the DERP road online and the
+   pair's not, the home's move and a login over the old ticket).
+
+Next step (the entry stays `partial`): a tunnel of Cloudflare's beside the pair's road and the DERP road
+under one keeper (relay and cloudflare at once), and the iroh road for serve's sessions.
+
 
 
 # T-1076: `serve NAME` as a service: `--install`, `--detach --restart`, a reaper as PID 1, and a reload

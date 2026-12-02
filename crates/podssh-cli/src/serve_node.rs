@@ -1,0 +1,210 @@
+//! `podssh serve NAME`'s node (T-1075): the flags of `podssh node` that
+//! serve takes (`flags::FROM_NODE`, the rows of node's own table), read into
+//! the node's arguments, so that the node of NAME runs as `podssh node NAME`
+//! runs with them; and the token of a named tunnel of Cloudflare's,
+//! `--tunnel-token-file`, read as `podssh funnel` reads it (T-1081). Each is
+//! NAME's: with `--stdio` or `--listen`, a usage error (64). The token, the
+//! steps that `podssh node` takes before its run (the hosts of Cloudflare
+//! Access, the serials of grants refused, the person at the terminal) and
+//! the check of a road (T-1043) come before the host key, so that a start
+//! that cannot serve makes none.
+
+use clap::ArgMatches;
+
+use crate::node::NodeArgs;
+use crate::relay_settings::Refusal;
+use crate::serve::ServeArgs;
+
+/// The node's flags of `serve`, as typed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NodeFlags {
+    /// The rows of `FROM_NODE`, in the fields of `podssh node`; NAME, the
+    /// net's flags and each field of another row stay unset here.
+    pub node: NodeArgs,
+    /// `--tunnel-token-file FILE`: a named tunnel, the quick tunnel's road.
+    pub tunnel_token_file: Option<String>,
+}
+
+impl NodeFlags {
+    /// The node's flags of `matches`; one field for each name of `FROM_NODE`,
+    /// which a test holds.
+    pub fn of(matches: &ArgMatches) -> NodeFlags {
+        let get = |id: &str| matches.get_one::<String>(id).cloned();
+        let on = |id: &str| matches.get_flag(id);
+        let many = |id: &str| matches.get_many::<String>(id).map(|v| v.cloned().collect()).unwrap_or_default();
+        let node = NodeArgs {
+            access_hosts: many("access-host"),
+            relay_addr: get("relay-addr"),
+            ca_file: get("ca-file"),
+            pair_file: get("pair-file"),
+            plain: on("plain"),
+            resume_deadline: get("resume-deadline"),
+            spares: get("spares"),
+            key: get("key"),
+            ephemeral_key: on("ephemeral-key"),
+            allow: get("allow"),
+            no_e2e: on("no-e2e"),
+            derp: on("derp"),
+            derp_server: get("derp-server"),
+            quick_tunnel: on("quick-tunnel"),
+            warp: on("warp"),
+            revoked: get("revoked"),
+            ask: on("ask"),
+            ..NodeArgs::default()
+        };
+        NodeFlags { node, tunnel_token_file: get("tunnel-token-file") }
+    }
+
+    /// The first of these flags given, as typed; none when none was.
+    pub fn given(&self) -> Option<&'static str> {
+        let n = &self.node;
+        let each = [
+            (self.tunnel_token_file.is_some(), "--tunnel-token-file"),
+            (!n.access_hosts.is_empty(), "--access-host"),
+            (n.relay_addr.is_some(), "--relay-addr"),
+            (n.ca_file.is_some(), "--ca-file"),
+            (n.pair_file.is_some(), "--pair-file"),
+            (n.plain, "--plain"),
+            (n.resume_deadline.is_some(), "--resume-deadline"),
+            (n.spares.is_some(), "--spares"),
+            (n.key.is_some(), "--key"),
+            (n.ephemeral_key, "--ephemeral-key"),
+            (n.allow.is_some(), "--allow"),
+            (n.no_e2e, "--no-e2e"),
+            (n.derp, "--derp"),
+            (n.derp_server.is_some(), "--derp-server"),
+            (n.quick_tunnel, "--quick-tunnel"),
+            (n.warp, "--warp"),
+            (n.revoked.is_some(), "--revoked"),
+            (n.ask, "--ask"),
+        ];
+        each.into_iter().find(|(set, _)| *set).map(|(_, flag)| flag)
+    }
+}
+
+/// Each flag of the node is NAME's: one with `--stdio` or `--listen` is a
+/// usage error (64) that names it.
+pub(crate) fn check(args: &ServeArgs) -> Result<(), Refusal> {
+    match (&args.name, args.node.given()) {
+        (None, Some(flag)) => Err(Refusal::usage(format!(
+            "{flag} is a flag of the node of serve NAME: give NAME, the label of a pair, in place of --stdio or \
+             --listen"
+        ))),
+        _ => Ok(()),
+    }
+}
+
+/// The node of NAME as `podssh node NAME` runs it with these flags: the
+/// net's flags are serve's own rows, which the node reads too (its reader
+/// of a URL is one for the process, so a gateway of the net that started it
+/// shares it); the token's tunnel is the quick tunnel's road, named.
+pub(crate) fn node_of(args: &ServeArgs, name: &str) -> NodeArgs {
+    let typed = &args.node.node;
+    NodeArgs {
+        name: Some(name.to_string()),
+        net_url: args.net.url.clone(),
+        net_owner: args.net.owner.clone(),
+        net_ttl: args.net.ttl.clone(),
+        net_stale: args.net.stale.clone(),
+        quick_tunnel: typed.quick_tunnel || args.node.tunnel_token_file.is_some(),
+        ..typed.clone()
+    }
+}
+
+/// What serve NAME's node needs before the host key is made: the token of
+/// `--tunnel-token-file` (78 for a file that others can read, or a link),
+/// the steps of `podssh node` before its run, and a road that can carry
+/// serve's sessions (T-1043). `Ok` when the start may go on.
+pub(crate) fn before_key(args: &ServeArgs, name: &str) -> Result<(), Refusal> {
+    let node = node_of(args, name);
+    if node.quick_tunnel && node.derp {
+        return Err(Refusal::usage(
+            "--derp and a tunnel of Cloudflare's (--quick-tunnel or --tunnel-token-file) are two roads that one node \
+             of serve does not hold at once yet: give one; the pair's road goes beside --derp",
+        ));
+    }
+    if node.revoked.is_some() && node.no_e2e {
+        return Err(Refusal::usage(
+            "--revoked names grants, which the end-to-end channel carries, and --no-e2e turns it off",
+        ));
+    }
+    // Read before anything connects; the token goes in no line.
+    if let Some(path) = args.node.tunnel_token_file.as_deref() {
+        crate::node_serve::name_tunnel(crate::funnel::read_token(path)?);
+    }
+    // The hosts of Cloudflare Access on the pair's road (T-718), as `podssh node` takes them.
+    crate::access::take_flags(&node.access_hosts)?;
+    // The serials of grants that the door refuses (T-226); serve mints none,
+    // so this keeps the file and writes nothing.
+    let mut none = std::io::sink();
+    let mut also_none = std::io::sink();
+    if let Some(code) = crate::grants::node(&node, &mut none, &mut also_none) {
+        return Err(Refusal { message: "--revoked: the node's grants could not be read".to_string(), code });
+    }
+    // A person at the terminal (T-638), before serve says anything more.
+    crate::node_ask::check(&node)?;
+    match crate::node_serve::no_road(&node) {
+        Some(refusal) => Err(refusal),
+        None => Ok(()),
+    }
+}
+
+/// The node's flags as the words of a unit (`--print-unit`, T-709): each
+/// file by `absolute`, as a unit does not start in this directory; each
+/// value as it is. `--ask` needs a person at a terminal, which a unit has
+/// not (64).
+pub(crate) fn words(
+    flags: &NodeFlags,
+    absolute: &dyn Fn(&str, &str) -> Result<String, Refusal>,
+) -> Result<Vec<String>, Refusal> {
+    let n = &flags.node;
+    if n.ask {
+        return Err(Refusal::usage("--print-unit with --ask: a unit has no terminal where a person answers"));
+    }
+    let mut words = Vec::new();
+    let files = [
+        ("--tunnel-token-file", &flags.tunnel_token_file),
+        ("--ca-file", &n.ca_file),
+        ("--pair-file", &n.pair_file),
+        ("--key", &n.key),
+        ("--allow", &n.allow),
+        ("--revoked", &n.revoked),
+    ];
+    for (flag, file) in files {
+        if let Some(file) = file {
+            words.extend([flag.to_string(), absolute(flag, file)?]);
+        }
+    }
+    for host in &n.access_hosts {
+        words.extend(["--access-host".to_string(), host.clone()]);
+    }
+    let values = [
+        ("--relay-addr", &n.relay_addr),
+        ("--resume-deadline", &n.resume_deadline),
+        ("--spares", &n.spares),
+        ("--derp-server", &n.derp_server),
+    ];
+    for (flag, value) in values {
+        if let Some(value) = value {
+            words.extend([flag.to_string(), value.clone()]);
+        }
+    }
+    let switches = [
+        ("--plain", n.plain),
+        ("--ephemeral-key", n.ephemeral_key),
+        ("--no-e2e", n.no_e2e),
+        ("--derp", n.derp),
+        ("--quick-tunnel", n.quick_tunnel),
+        ("--warp", n.warp),
+    ];
+    for (flag, on) in switches {
+        if on {
+            words.push(flag.to_string());
+        }
+    }
+    Ok(words)
+}
+
+#[cfg(test)]
+#[path = "serve_node_tests.rs"]
+mod tests;

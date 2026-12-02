@@ -146,7 +146,7 @@ manual do not keep the kind and the `instead` of a flag.
    (`crates/podssh-cli/src/man/mod.rs` lines 73-78 at `332ee58`).
 5. The JSON is the same on each host: no path from `HOME` (`docs/cli.md:57-58`).
 6. Add the row to `MAN_FLAGS` (`crates/podssh-cli/src/flags.rs:414-421`), the field to
-   `man::Request` (`crates/podssh-cli/src/man/mod.rs:151-158`), and the parse
+   `man::Request` (`crates/podssh-cli/src/man/mod.rs:153-160`), and the parse
    (`crates/podssh-cli/src/tree.rs:268-277`). JSON for `--help` stays with T-010.
 
 ## Prove
@@ -910,7 +910,7 @@ pump at `crates/podssh-cli/src/pipe/pump.rs:165` and
 `crates/podssh-cli/src/pipe/pump.rs:175-216`, and the relay's close at
 `crates/podssh-cli/src/pipe/relay.rs:250`. `SessionLog` at
 `crates/podssh-cli/src/settings.rs:284-287`, and `podssh status` at
-`crates/podssh-cli/src/status.rs:155-166`. The variable in VARIABLES, the
+`crates/podssh-cli/src/status.rs:158-169`. The variable in VARIABLES, the
 two files in FILES, and `docs/cli.md`.
 
 The test `crates/podssh-cli/tests/session_log.rs`, 4 tests, against the
@@ -1937,7 +1937,7 @@ node's, the client's, the iroh key, the net owner's) sit in the cache, and the t
 
 - Read: `keygen -y` and `-l` take one file (`crates/podssh-cli/src/flags/keygen.rs:23-28`), with no JSON.
 - Read: `status` is one line of JSON that opens no connection and writes nothing
-  (`crates/podssh-cli/src/status.rs:1-9`); `--net` is its precedent for a flag (`status.rs:26`).
+  (`crates/podssh-cli/src/status.rs:1-10`); `--net` is its precedent for a flag (`status.rs:26`).
 - Read: the key files and places are in `pod-identity`, taken
   (`crates/podssh-relay/src/identity.rs:5-29`, `Place`, `existing`, which reads and never makes a key); the
   iroh key reuses them (`PodUtils/podcrates:crates/pod-iroh/src/keys.rs`); the net owner's key is in the net's store

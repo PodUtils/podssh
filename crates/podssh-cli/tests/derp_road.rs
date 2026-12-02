@@ -13,7 +13,9 @@
 //! (T-452). A session goes on across the node's upgrade in place, as the
 //! node comes home again under the same key (T-679, `upgrade_support`).
 //! croc's relay road beside a node's own pair is the module `derp_croc`
-//! (T-694), and ZeroTier's is `derp_zerotier` (T-733).
+//! (T-694), and ZeroTier's is `derp_zerotier` (T-733). `podssh serve NAME`
+//! on the DERP road while its pair's road connects again is `derp_serve`
+//! (T-1075).
 
 mod cleanup;
 mod derp_croc;
@@ -21,6 +23,9 @@ mod derp_each;
 #[cfg(feature = "hyperdht")]
 mod derp_hyperdht;
 mod derp_net;
+// serve NAME on the DERP road beside the pair's (T-1075).
+#[cfg(unix)]
+mod derp_serve;
 #[cfg(feature = "tor")]
 mod derp_onion;
 #[cfg(feature = "strelay")]
