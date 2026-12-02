@@ -43,6 +43,7 @@ llms-full.txt has the manual and the documents in one file.
 - `podssh agent`: an SSH agent inside podssh, and add, list, remove and lock its keys
 - `podssh ping`: a short check of the path: each step to the relay, pings, and with a host the echo and throughput; with node://NAME, each of its roads and the one that answered first; with --nodes or --net, those of each node
 - `podssh health`: the far host's load, CPUs, memory, uptime, network, disks and processes, read over one exec
+- `podssh verify-access`: each road of a target, checked from end to end: the end-to-end channel and the node's key, the login, and true run there; one row each
 - `podssh play`: play a recording of podssh ssh --record again, with its timing
 - `podssh config`: ssh_config blocks from the host list of another tool: import
 - `podssh mcp`: the commands as tools for an agent: a Model Context Protocol server on stdin and stdout

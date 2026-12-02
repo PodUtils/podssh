@@ -13154,7 +13154,7 @@ Read at `2042200`:
   (`PodUtils/podssh:crates/podssh-relay/src/e2e/ends.rs:47`), read again for each session
   (`PodUtils/podssh:crates/podssh-relay/src/identity/allow.rs:102-106`); the doors are made in
   `crates/podssh-cli/src/net/admit.rs:119`, `crates/podssh-cli/src/net/admit.rs:230` and
-  `crates/podssh-cli/src/channel.rs:370`.
+  `crates/podssh-cli/src/channel.rs:373`.
 - The verdict: a grant decides first (`PodUtils/podssh:crates/podssh-relay/src/e2e/ends.rs:162` says "A grant decides
   alone"), and else the door (`PodUtils/podssh:crates/podssh-relay/src/e2e/ends.rs:174`).
 - The issue reads the grant's arm as a way past the door that widens a credential. It is not: the grant's
@@ -17348,7 +17348,7 @@ of these for those commands.
 - Read: `podssh net` gives 65 (`EX_DATAERR`) for a document or a file that cannot be used, a key of another member
   (`crates/podssh-cli/src/net/doc.rs:188`), a document that `take` refuses, a false case of `policy test` and a
   widened policy of `policy diff --exit-code`; 66 (`EX_NOINPUT`) for a missing FILE of `take`
-  (`crates/podssh-cli/src/net/mod.rs:270`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:124`)
+  (`crates/podssh-cli/src/net/mod.rs:303`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:124`)
   and `gateway set` (`crates/podssh-cli/src/net/gateway_cmd.rs:139`).
 - Read: `ping --nodes` gives 0, 69 when none answered, else 1 (`crates/podssh-cli/src/ping/nodes.rs:233`).
 - Read: EXIT STATUS is one table, `exit_codes` (`crates/podssh-cli/src/man/data.rs:17`), from the constants.
@@ -17459,7 +17459,7 @@ Windows check clean; `llms.txt` and `llms-full.txt` written again.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -17545,7 +17545,7 @@ cargo test -p podssh-cli --test net_join_token
 
 ## Done
 
-Drafted 2026-12-02 by a drafting agent, on the draft of T-1081; UNVERIFIED (nothing was built or run).
+Drafted 2026-12-02 by a drafting agent, on the draft of T-1081; not run in the draft (nothing was built or run).
 
 - Changed: `crates/podssh-cli/src/net/token.rs` (new: the token's form, its check, the claim of an id used),
   `net/token_tests.rs` (new), `net/mint_token.rs` (new), `net/join_token.rs` (new), `net/mod.rs` (the subcommand, its
@@ -17569,10 +17569,12 @@ Drafted 2026-12-02 by a drafting agent, on the draft of T-1081; UNVERIFIED (noth
   no net); the record replaced by a marker claimed new (the unit test: a second claim, a release, eight claims at
   once of which one is made, a dangling link and a file of another mode as markers); the warning of each mint and
   the plain words of the manual, `docs/cli.md` and `docs/mesh.md`; the question above.
-- Result: UNVERIFIED — `cargo test -p podssh-cli --test net_join_token`, `net::token::tests`, `net::tests`, `net`,
+- Result: not run in the draft — `cargo test -p podssh-cli --test net_join_token`, `net::token::tests`, `net::tests`, `net`,
   `net_invite`, `flag_table`, `man_flag_parity`, `man_page`, `man_json`, `pod_model` (the sentences of the new texts
   were counted by a script of the rule, each at 25 words or fewer); clippy, rustfmt and the Windows check; `llms.txt`
   and `llms-full.txt` written again from the manual.
+
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1077, T-1078, T-1081 and T-1079 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`: clean after the merge's fixes; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: each test of these entries passed, and the failures were T-1083's (held out of this merge), the manual's rule of 25 words (sentences of these entries split), `llms-full.txt` (written again), `job_far`'s three of the shell's `rm` stand-in, and T-1098. `--test net_join_token`: 4 passed, `ssh-keygen -Y sign` among them; `--test io_error_lines`: 6 passed once `NoRandom`'s two lines of `net/mint_token.rs` joined its table of values that are no I/O error, and a line of `net/sign.rs` that changed left it; `podssh-cli --lib`: 1,442 passed, `net::token` among them.
 
 # T-1093: hostc's protocol 6: the hosted server refuses version 5, so podssh's hostc road fails
 

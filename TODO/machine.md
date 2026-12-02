@@ -44,11 +44,11 @@ failed (lines 156-168). The sections are "this host", "egress" and "relay" (line
 3. One model and two renderers, as `podssh man` has (`crates/podssh-cli/src/man/model.rs`).
 4. Add the row to `DOCTOR_FLAGS` (`crates/podssh-cli/src/flags/relay.rs:210-282`), read it into
    `Parsed::Doctor` (`crates/podssh-cli/src/tree.rs` lines 172-181 and 384-392 at `c6f09a8`), and pass it on in
-   `crates/podssh-cli/src/dispatch.rs:249-314`. `tree.rs` has 454 lines and `dispatch.rs` 448:
+   `crates/podssh-cli/src/dispatch.rs:251-316`. `tree.rs` has 454 lines and `dispatch.rs` 448:
    keep the additions small, or split first.
 5. The JSON carries the same detail strings as the text, which hide proxy credentials and
    tokens today (`crates/podssh-cli/tests/doctor.rs:142-167`).
-6. Change the `doctor` notes (`crates/podssh-cli/src/man/notes.rs:282-370`) and
+6. Change the `doctor` notes (`crates/podssh-cli/src/man/notes.rs:284-372`) and
    `docs/cli.md` lines 1329-1347 at `48a8744` in the same commit.
 
 ## Decision
@@ -56,7 +56,7 @@ failed (lines 156-168). The sections are "this host", "egress" and "relay" (line
 Recommendation: `--json` writes one JSON document when a one-shot report is complete (`doctor`,
 `man`, `status`, `relay`, `ping`); `--jsonl` stays for the events of a long run (`chat`, `cp`,
 `ts`: `crates/podssh-cli/src/flags.rs`, lines 272-273 at `7aa955a`, `crates/podssh-cli/src/flags/copy.rs:60-61`,
-`crates/podssh-cli/src/flags.rs:401-402`). `--jsonl` also makes the run
+`crates/podssh-cli/src/flags.rs:403-404`). `--jsonl` also makes the run
 non-interactive and starts the `--timeout` rule
 (`crates/podssh-cli/src/non_interactive.rs:56-64`, 187-203), which a bounded report does not
 need. `--jsonl` everywhere lost for that reason. `--format json` lost because podssh's other
@@ -122,7 +122,7 @@ Measured: `podssh man --json` exits 64 ("unknown flag '--json'"). `podssh --help
 and prints the text help, so it drops `--json` silently (T-010).
 
 Read: the data is in tables already. Commands and flags: `VERBS`
-(`crates/podssh-cli/src/flags.rs:399-471`), each row with its kind and `instead` (lines 19-47 at `22c3b88`),
+(`crates/podssh-cli/src/flags.rs:401-475`), each row with its kind and `instead` (lines 19-47 at `22c3b88`),
 and the availability (lines 443-451 at `22c3b88`). Arguments: the parser
 (`PodUtils/podssh:crates/podssh-cli/src/man/model.rs:204-208`). Keywords:
 `crates/podssh-cli/src/ssh/keywords.rs:25-145`, with the stated defaults (lines 99-104 at `22c3b88`).
@@ -145,8 +145,8 @@ manual do not keep the kind and the `instead` of a flag.
    `--roff` is a usage error (64). No pager for JSON
    (`crates/podssh-cli/src/man/mod.rs` lines 73-78 at `332ee58`).
 5. The JSON is the same on each host: no path from `HOME` (`docs/cli.md:57-58`).
-6. Add the row to `MAN_FLAGS` (`crates/podssh-cli/src/flags.rs:412-419`), the field to
-   `man::Request` (`crates/podssh-cli/src/man/mod.rs:145-152`), and the parse
+6. Add the row to `MAN_FLAGS` (`crates/podssh-cli/src/flags.rs:414-421`), the field to
+   `man::Request` (`crates/podssh-cli/src/man/mod.rs:149-156`), and the parse
    (`crates/podssh-cli/src/tree.rs:268-277`). JSON for `--help` stays with T-010.
 
 ## Prove
@@ -228,7 +228,7 @@ opens no connection: the relay list (`PodUtils/podssh:crates/podssh-relay/src/re
 
 1. The syntax: `podssh status [OPTIONS] [[user@]host[:port]]`, with the relay flags of `doctor`
    (`crates/podssh-cli/src/flags/relay.rs:210-282`). Remove the owner row, and add "status" to
-   `DISPATCHED` (`crates/podssh-cli/tests/flag_table.rs:110-147`).
+   `DISPATCHED` (`crates/podssh-cli/tests/flag_table.rs:110-148`).
 2. Write one line of JSON to stdout and exit 0 (64 for a usage error). No text form: `doctor`
    is the report for people.
 3. The fields: `schema`; `podssh`; `relays` (host, port) and `relays_from` ("--relay-host",
@@ -335,7 +335,7 @@ and `crates/podssh-ssh/src/keys.rs:130-162` offers a key to the server.
 5. The line joins the JSON of T-049. The script can call `doctor --full` and keep its OpenSSH
    step.
 6. Change `DOCTOR_FLAGS` (`crates/podssh-cli/src/flags/relay.rs:210-282`), the `doctor` notes
-   (`crates/podssh-cli/src/man/notes.rs:282-370`) and `docs/cli.md` lines 1329-1347 at `48a8744` in the same commit.
+   (`crates/podssh-cli/src/man/notes.rs:284-372`) and `docs/cli.md` lines 1329-1347 at `48a8744` in the same commit.
 
 ## Decision
 
@@ -430,8 +430,8 @@ against 64 MiB for each session (`docs/relay.md:676`). The stand-in relay answer
 4. `--size SIZE`: 8 MiB in each direction by default. Refuse more than 30 MiB (exit 64), so both
    directions stay under the relay's 64 MiB.
 5. A time limit on each step and on the whole run. `--json` as T-049 decides.
-6. Add the verb to the tables (`crates/podssh-cli/src/flags.rs:399-471`), to the help and the
-   manual, and to `DISPATCHED` (`crates/podssh-cli/tests/flag_table.rs:110-147`).
+6. Add the verb to the tables (`crates/podssh-cli/src/flags.rs:401-475`), to the help and the
+   manual, and to `DISPATCHED` (`crates/podssh-cli/tests/flag_table.rs:110-148`).
 
 ## Decision
 
@@ -545,7 +545,7 @@ at `crates/podssh-cli/src/ssh/transport.rs:225`, and the relay's close reason is
    (`crates/podssh-ssh/src/io.rs:206-216`, and `write_out` at `crates/podssh-ssh/src/io/msg.rs:156-173`). T-055 needs the same change.
 3. stdout and stderr stay byte for byte as now; the command's output never goes into the JSON.
 4. Write the file on each path, also after a failure before the session: at the end of
-   `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:332-336`). Mode 0600. Refuse `-`: stdout is data.
+   `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:334-338`). Mode 0600. Refuse `-`: stdout is data.
 5. Add the row to `SSH_FLAGS` (`crates/podssh-cli/src/flags.rs:116-301`; the set of short flags
    does not change), and change the `ssh` notes and `docs/cli.md` in the same commit.
 
@@ -625,9 +625,9 @@ failure at `crates/podssh-ssh/src/run.rs:152-163` and
 `crates/podssh-cli/src/ssh/result.rs:18-66`, the channel's verdict at
 `crates/podssh-cli/src/ssh/result.rs:153-163`, the file at
 `crates/podssh-cli/src/ssh/result.rs:165-193`, written at the end of
-`run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:103-151`); the relay host at
+`run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:105-153`); the relay host at
 `crates/podssh-cli/src/ssh/transport.rs:226` and its close at
-`crates/podssh-cli/src/ssh/mod.rs:411`. The flag in `SSH_FLAGS`
+`crates/podssh-cli/src/ssh/mod.rs:413`. The flag in `SSH_FLAGS`
 (`crates/podssh-cli/src/flags.rs:213`), its note at
 `crates/podssh-cli/src/man/notes_ssh_more.rs:162-180`, and `docs/cli.md`.
 
@@ -674,7 +674,7 @@ stdin and stdout gives typed tools, with no shell quoting.
 
 Measured: `podssh mcp` exits 64 (unknown subcommand).
 
-Read: a prompt goes to the controlling terminal or to `SSH_ASKPASS` (`docs/cli.md:7564-7594`),
+Read: a prompt goes to the controlling terminal or to `SSH_ASKPASS` (`docs/cli.md:7724-7754`),
 and the terminal of an agent can be the user's own. The session output goes straight to the
 process's stdout (`crates/podssh-ssh/src/io/msg.rs:156-173`), which an MCP server over stdio uses for
 its protocol. podssh never listens (`docs/architecture.md:286-303`), and stdio needs no listener.
@@ -901,8 +901,8 @@ at `crates/podssh-cli/src/session_log.rs:97-121`, the lines of `ssh` and
 checks and its move aside at `crates/podssh-cli/src/session_log.rs:174-243`,
 and its last line at `crates/podssh-cli/src/session_log.rs:246-263`. The
 line of `podssh ssh` at the end of `run_ssh`, from its result
-(`crates/podssh-cli/src/ssh/mod.rs:108-151`), and its destination at
-`crates/podssh-cli/src/ssh/mod.rs:301`; that of `podssh proxy` at
+(`crates/podssh-cli/src/ssh/mod.rs:110-153`), and its destination at
+`crates/podssh-cli/src/ssh/mod.rs:303`; that of `podssh proxy` at
 `crates/podssh-cli/src/proxy.rs:94-108`, its destination at
 `crates/podssh-cli/src/proxy.rs:191` and `crates/podssh-cli/src/proxy.rs:333`,
 its session at `crates/podssh-cli/src/proxy.rs:453-460`; the bytes of the

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1030 entries: 20 open, 30 partial, 15 blocked, 965 done.**
+**1034 entries: 20 open, 30 partial, 15 blocked, 969 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 112 | 122 |
-| P2 | 13 | 20 | 4 | 354 | 391 |
-| P3 | 7 | 4 | 7 | 498 | 516 |
-| **All** | 20 | 30 | 15 | 965 | 1030 |
+| P2 | 10 | 20 | 4 | 358 | 392 |
+| P3 | 10 | 4 | 7 | 498 | 519 |
+| **All** | 20 | 30 | 15 | 969 | 1034 |
 
 ## Entries
 
@@ -1083,11 +1083,11 @@ repository and CI).
 | [T-1074](serve.md) | P2 | L | M5 | feature | open | `podssh serve`: privilege separation, so a session's shell runs without NoNewPrivs while the network worker keeps it |
 | [T-1075](serve.md) | P2 | L | M5 | feature | open | `serve NAME`: the flags of `podssh node`, and two roads at once |
 | [T-1076](serve.md) | P2 | L | M5 | feature | open | `serve NAME` as a service: `--install`, `--detach --restart`, a reaper as PID 1, and a reload |
-| [T-1077](serve.md) | P2 | M | M5 | feature | open | `podssh verify-access`: an end-to-end check of each configured road |
-| [T-1078](serve.md) | P2 | L | M5 | feature | open | SSH certificates: user CAs and host certificates in `podssh serve`, and `@cert-authority` at the client |
-| [T-1079](mesh.md) | P2 | M | M10 | feature | open | `podssh net mint-token`: a join with no person at both ends |
+| [T-1077](serve.md) | P2 | M | M5 | feature | done | `podssh verify-access`: an end-to-end check of each configured road |
+| [T-1078](serve.md) | P2 | L | M5 | feature | done | SSH certificates: user CAs and host certificates in `podssh serve`, and `@cert-authority` at the client |
+| [T-1079](mesh.md) | P2 | M | M10 | feature | done | `podssh net mint-token`: a join with no person at both ends |
 | [T-1080](relay.md) | P2 | M | M10 | feature | open | `podssh relay lease --scope bootstrap-pair` and the renewal of a pair at the relay role |
-| [T-1081](config.md) | P2 | S | M10 | feature | open | A secret file is refused when others can read it or it is a link |
+| [T-1081](config.md) | P2 | S | M10 | feature | done | A secret file is refused when others can read it or it is a link |
 | [T-1082](multi.md) | P2 | L | backlog | feature | open | `podssh mux`: one warm session for each host, held by a daemon, on Windows too |
 | [T-1083](serve.md) | P2 | L | M5 | feature | open | `podssh serve`: a channel window that grows with the path, and a pipelined SFTP server |
 | [T-1084](relay.md) | P2 | M | M10 | feature | open | A client takes a relay role's session budget above 64 MiB, and the role's road window grows to 16 MiB |
@@ -1106,3 +1106,7 @@ repository and CI).
 | [T-1097](ws.md) | P2 | S | M10 | feature | open | An `https://` proxy: TLS to the proxy, from podcrates `v0.87.0`'s `pod-proxy` |
 | [T-1098](serve.md) | P2 | S | M5 | defect | open | `serve --gateway approve:URL`: a keyless OpenSSH 9.6p1 client is let in without seeing the URL in the test |
 | [T-1099](robustness.md) | P1 | S | M10 | defect | done | `deny` is red: pin-project-lite 0.2.18 was yanked |
+| [T-1100](ssh.md) | P2 | M | M5 | feature | open | `podssh ssh` offers a user certificate: `CertificateFile`, and `KEY-cert.pub` beside `-i KEY` |
+| [T-1101](serve.md) | P3 | M | M5 | feature | open | `serve --revoked-keys`: the binary KRL of `ssh-keygen -k` |
+| [T-1102](serve.md) | P3 | M | M5 | feature | open | `serve`'s forwards and its gateway: a window that grows, over a queue bounded in bytes |
+| [T-1103](config.md) | P3 | S | M10 | defect | open | `podssh ts --ts-auth-key-file` through the one reader of a secret file |

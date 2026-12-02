@@ -75,7 +75,9 @@ Read on 2026-12-01.
    and the gate's `cargo fmt $PKGS -- --check`, each by its own exit code (a pipe's `| tail` gives 0: stale citations went out
    twice); never `cargo fmt --all`, which formats `vendor/`. Run a package's tests with `--no-fail-fast`: a plain run stops at
    `job_far`'s three known failures on hosts with an `rm` guard (Antigravity VMs carry real `/usr/bin/rm` and pass all 11
-   `job_far` tests). A test that dials a closed port dials port 1, never a port it freed (T-904).
+   `job_far` tests). A test that dials a closed port dials port 1, never a port it freed (T-904). A change of the manual's text runs
+   `cargo test -p podssh-cli --lib` before its push (the rule of 25 words a sentence, and `llms-full.txt`): a merge of
+   2026-12-02 that ran only its own tests turned each job of the gate red.
 
 ## Next
 
@@ -99,7 +101,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1030 entries: 20 open, 30 partial, 15 blocked, 965 done.
+`TODO/INDEX.md` holds 1034 entries: 20 open, 30 partial, 15 blocked, 969 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -160,7 +162,7 @@ These entries stay open in the index. The condition in each entry tells when it 
 
 ## Questions for the operator
 
-Two are open:
+Four are open:
 
 - **T-967, the former signer of the releases.** `podssh update --version TAG` installs no release made before the
   repository moved: each was signed by the release workflow under the repository's former name, and T-683's ruling
@@ -174,6 +176,17 @@ Two are open:
   the public last fallbacks of Q65, Q77 and Q78 (the transit relay, croc, smee.io). Should such a node keep its
   sessions at the user's relay by default, those fallbacks off unless `PODSSH_LAST_RESORT=yes`? Recommendation: yes;
   the user chose where the bytes go. Until a ruling, the node names each public road it waits on, with its off switch.
+
+- **T-1079, the key inside a join token.** A token of `podssh net mint-token` holds the new member's key, signed into
+  the net at the mint: a token that leaks, used or not, is a member until `podssh net rm NAME` or the document's end;
+  `--ttl` and single use bound only podssh's own `join`. Should the key be bounded? Recommendation: a claim at the
+  owner's relay role once T-1080's single-use lease exists (the token then holds the owner's signed grant alone, the
+  device makes its own key, and the role spends the id once); the fallback, a per-member end in the document, makes
+  older ends refuse new documents. Until a ruling, mint says the bound in its line and the manual.
+- **T-1095, a read of the cloud's metadata service.** May `podssh node --routes auto,cloud` make one connection to its
+  own cloud's link-local metadata service (169.254.169.254), at the start, within 1 s, as a twelfth exception of rule
+  2 of `AGENTS.md`? Recommendation: yes as drafted: opt-in by the word `cloud`, only on a VM that the DMI files name,
+  one read at the start, no proxy, the token never in a line.
 
 The rulings are in `docs/decisions.md`. Open entries name three settled questions:
 

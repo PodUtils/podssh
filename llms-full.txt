@@ -51,16 +51,19 @@ SYNOPSIS
     agent   an SSH agent inside podssh, and add, list, remove and lock its keys
 
   Check this host and the path:
-    doctor  what this host allows and whether the relay works: ok, FAIL or ????
-            per check
-    status  the state of this host as one line of JSON: relays, token, proxy,
-            terminal, a host key
-    ping    a short check of the path: each step to the relay, pings, and with
-            a host the echo and throughput; with node://NAME, each of its roads
-            and the one that answered first; with --nodes or --net, those of
-            each node
-    health  the far host's load, CPUs, memory, uptime, network, disks and
-            processes, read over one exec
+    doctor         what this host allows and whether the relay works: ok, FAIL
+                   or ???? per check
+    status         the state of this host as one line of JSON: relays, token,
+                   proxy, terminal, a host key
+    ping           a short check of the path: each step to the relay, pings,
+                   and with a host the echo and throughput; with node://NAME,
+                   each of its roads and the one that answered first; with
+                   --nodes or --net, those of each node
+    health         the far host's load, CPUs, memory, uptime, network, disks
+                   and processes, read over one exec
+    verify-access  each road of a target, checked from end to end: the
+                   end-to-end channel and the node's key, the login, and true
+                   run there; one row each
 
   The reverse road:
     node      reverse mode: expose a local service to operators
@@ -501,13 +504,13 @@ podssh ssh
   --shadowsocks FILE reaches the first hop through Shadowsocks servers, in
   place of the relay: a server that takes the target in an address header and
   dials it, with a key in place of a token. FILE must be yours and closed to
-  others (chmod 600), as a pair file is: each line is an ss:// URI of SIP002,
-  ss://USERINFO@HOST:PORT#TAG. Its USERINFO is method:password in base64url or
-  percent-encoded (the older form, all of it in base64, is read too); or
-  subscription https://URL, a list that a provider serves; # starts a comment.
-  The methods are the AEAD ones, chacha20-ietf-poly1305, aes-256-gcm and
-  aes-128-gcm, whose key is a password; and those of Shadowsocks 2022 (SIP022),
-  2022-blake3-aes-128-gcm, 2022-blake3-aes-256-gcm and
+  others (chmod 600), as each secret file is: each line is an ss:// URI of
+  SIP002, ss://USERINFO@HOST:PORT#TAG. Its USERINFO is method:password in
+  base64url or percent-encoded (the older form, all of it in base64, is read
+  too); or subscription https://URL, a list that a provider serves; # starts a
+  comment. The methods are the AEAD ones, chacha20-ietf-poly1305, aes-256-gcm
+  and aes-128-gcm, whose key is a password; and those of Shadowsocks 2022
+  (SIP022), 2022-blake3-aes-128-gcm, 2022-blake3-aes-256-gcm and
   2022-blake3-chacha20-poly1305. Their key is the base64 of 16 or 32 bytes that
   the server's operator gives, and their header holds this host's clock: a
   server more than 30 s off is named, with this host's clock. A key of several
@@ -578,8 +581,8 @@ podssh ssh
   --vless FILE reaches the first hop through VLESS servers that you run
   (Xray-core, shoes, sing-box), in place of the relay: a server that takes the
   target in a short header and dials it, with a user's ID in place of a token.
-  FILE must be yours and closed to others (chmod 600), as a pair file is: each
-  line is a share link as panels and Xray-core's clients give it,
+  FILE must be yours and closed to others (chmod 600), as a secret file is:
+  each line is a share link as panels and Xray-core's clients give it,
   vless://ID@HOST:PORT. Then come ?type=ws or type=xhttp, security=tls, sni=,
   host=, path= and mode=, joined by &, and #TAG; # starts a comment. ID is a
   UUID, or a word of 1 to 30 bytes, which Xray-core maps to one. type=ws
@@ -628,7 +631,7 @@ podssh ssh
   (trojan-gfw, trojan-go, Xray-core, sing-box), in place of the relay: after a
   real TLS handshake the server takes the SHA-224 of a password and the target
   in a short request, and dials it. FILE must be yours and closed to others
-  (chmod 600), as a pair file is: each line is a share link as panels and
+  (chmod 600), as a secret file is: each line is a share link as panels and
   clients give it, trojan://PASSWORD@HOST[:PORT] (443 when none). Then come
   ?type=tcp or type=ws, sni=, host= and path=, joined by &, and #TAG; # starts
   a comment. type=tcp, the default, carries Trojan in TLS alone; type=ws in a
@@ -656,9 +659,9 @@ podssh ssh
   (apernet/hysteria), in place of the relay, where UDP passes: a server of QUIC
   that takes a credential in one HTTP/3 request and dials the target named on a
   stream of its own. To one who has no credential it is a web server. FILE must
-  be yours and closed to others (chmod 600), as a pair file is: each line is a
-  share link as Hysteria's clients give it, hysteria2://AUTH@HOST[:PORT]/ or
-  hy2:// (443 when no port). Then come ?sni=, pinSHA256=, insecure=,
+  be yours and closed to others (chmod 600), as each secret file is: each line
+  is a share link as Hysteria's clients give it, hysteria2://AUTH@HOST[:PORT]/
+  or hy2:// (443 when no port). Then come ?sni=, pinSHA256=, insecure=,
   obfs=salamander and obfs-password=, joined by &, and #NAME; # starts a
   comment. AUTH is the server's password, or USER:PASSWORD for its userpass.
   TLS 1.3 is checked for sni (else HOST) with podssh's trust (--ca-file). With
@@ -1639,8 +1642,8 @@ podssh ssh
   (sing-box, mihomo, shoes, Itsusinn's tuic), in place of the relay. It goes
   over QUIC where UDP passes: TUIC version 5, a server that takes a user's UUID
   and a token of its password, then the target, and dials it. FILE must be
-  yours and closed to others (chmod 600), as a pair file is: each line is a
-  share link as panels and clients give it, tuic://UUID:PASSWORD@HOST:PORT,
+  yours and closed to others (chmod 600), as each secret file is: each line is
+  a share link as panels and clients give it, tuic://UUID:PASSWORD@HOST:PORT,
   then ?sni= (or peer=) and alpn= (a comma list; h3 when none), joined by &,
   and #TAG; # starts a comment. congestion_control, udp_relay_mode, disable_sni
   and reduce_rtt pass: the first is the sender's own and no server reads it,
@@ -5712,10 +5715,10 @@ podssh node
         with --relay, the relay role answers its paths there too, and TARGET
         may be left out; the URL is the line on stdout; a third party that
         nobody vouches for, which ends the visitors' TLS, so a last fallback;
-        the server ends a tunnel at a limit of its use or of its life (on
-        hostc's own, 6 hours, or 100 MiB or 100 connections of its visitors'
-        WebSockets, among others): the node then says the server's reason and
-        ends with 69, and connects no more in that run; the road alone, with no
+        the server ends a tunnel at a limit of its use or of its life; on
+        hostc's own server, 6 hours, or 100 MiB or 100 connections of the
+        visitors' WebSockets; the node then says the server's reason and ends
+        with 69, and connects no more in that run; the road alone, with no
         pair's road beside it; needs the end-to-end channel, and --allow or a
         key that the net held here names, whose members are then the door.
     --localtunnel
@@ -6215,6 +6218,45 @@ podssh net
   and PODSSH_PAIR_MAILBOX, such as podssh relay serve's wss://HOST/v1/mailbox;
   no turns the code off (78), and add and take are the way left.
 
+  podssh net mint-token [NAME] --token-file FILE, on the owner's host, enrols a
+  device with no person at either end, for cloud-init or an image. It makes the
+  member's key and signs the member NAME into the net, with the one role of
+  --role (node by default), as add does. NAME is ROLE-HEX by default, from the
+  key. It writes the token to FILE, a new file of mode 0600 (64 with no
+  --token-file, 73 when FILE is there). The token never goes to stdout or a
+  terminal. The token holds the member's secret key and the signed document
+  that names it. The owner's key signs it with SSHSIG in the namespace
+  podssh-net-token, so it is no document's signature. It can join until --ttl
+  passes, 1m to 720h, an hour by default; stdout has one line, with no secret.
+
+  A token is a member's key. The net lets that key in from the mint on, whether
+  a device joins or not, until podssh net rm NAME or the document's end. --ttl
+  and the use once bound podssh net join alone: whoever reads the file can take
+  the key out of it and use it, past --ttl too. So keep a token as a key is
+  kept. Keep it out of user data that each process of the host can read, out of
+  images and out of backups. Remove the member with podssh net rm NAME when the
+  token leaks or no device used it; each mint prints that command.
+
+  podssh net join --token-file FILE takes such a token on the device, with no
+  code and no connection. FILE must be a secret file (see FILES): a link, or a
+  file that others can read, is refused (78). The owner's signature, the
+  document's and the member's key and role in it are checked (65 when one
+  fails). A host that holds no net must name the owner with --owner KEY: a
+  token names its own owner, and anyone can sign one. Without it the run is
+  refused (64) before the file is read. With a net held, the owner is that
+  net's, and --owner must match it. A token of another owner or net is refused
+  (77). So is a token past its end, or one that this host used already or joins
+  now; nothing is kept. Then the token's id is claimed by a marker file made
+  new beside net.doc, which one of two joins at once makes. The member's key
+  goes to --key FILE, else node-NAME.key in the cache, never over another key
+  (78). The document is taken as take takes it, and FILE is removed, as the key
+  file holds its key now. A step that fails removes the marker.
+
+  A token joins once on each host: the marker of its id refuses it again,
+  whatever the marker holds. A copy used on a second host before its end makes
+  that host the same member, with the same key: no owner's host is there to see
+  it. podssh net rm NAME removes a member that you did not enrol.
+
   Each end keeps the newest document that it was given, in net.doc of the cache
   (or the file of PODSSH_NET). It takes another only with the owner's
   signature, a serial higher than the one held, and an end still to come; its
@@ -6330,24 +6372,26 @@ podssh net
 
   Arguments:
     [SUBCOMMAND]
-        init, add, rm, renew, invite, policy set or clear and gateway set or
-        rm, the owner's, each signing a new document; join, ls, show, take,
-        policy check, test, diff or show and gateway show, each end's.
+        init, add, rm, renew, invite, mint-token, policy set or clear and
+        gateway set or rm, the owner's, each signing a new document; join, ls,
+        show, take, policy check, test, diff or show and gateway show, each
+        end's.
     [NAME|KEY|FILE]...
         init NAME, the net's; add NAME KEY, a member and its key or
         fingerprint; rm NAME; invite NAME, a code for a new device, which join
-        takes; take FILE, a document that its owner signed; policy check FROM
-        TO, policy test FILE (its cases under the policy), policy diff POLICY
-        (what POLICY changes), policy show, policy set FILE, policy clear;
-        gateway set NAME FILE, a gateway's routes; gateway show NAME; gateway
-        rm NAME.
+        takes; mint-token [NAME], a token for a new device, which join
+        --token-file takes; take FILE, a document that its owner signed; policy
+        check FROM TO, policy test FILE (its cases under the policy), policy
+        diff POLICY (what POLICY changes), policy show, policy set FILE, policy
+        clear; gateway set NAME FILE, a gateway's routes; gateway show NAME;
+        gateway rm NAME.
 
   Options:
     --owner-key FILE
-        init, add, rm, renew, invite, policy set, policy clear, gateway set and
-        gateway rm: the owner's key that signs, a private key or a public one
-        that the agent holds (default: the agent's key or the key of ~/.ssh
-        that owns the net; for init, ~/.ssh/id_ed25519).
+        init, add, rm, renew, invite, mint-token, policy set, policy clear,
+        gateway set and gateway rm: the owner's key that signs, a private key
+        or a public one that the agent holds (default: the agent's key or the
+        key of ~/.ssh that owns the net; for init, ~/.ssh/id_ed25519).
     --roles LIST
         add and invite: what the member offers the net, of node, exit, relay
         and share, separated by commas (default node).
@@ -6373,14 +6417,15 @@ podssh net
         node://NAME/SHARE; with the role share; the node serves what its own
         share file holds.
     --days N
-        init, add, rm, renew, invite, policy set, policy clear, gateway set and
-        gateway rm: the days that the signed document lasts, 1 to 3650 (default
-        365); no end takes it after.
+        init, add, rm, renew, invite, mint-token, policy set, policy clear,
+        gateway set and gateway rm: the days that the signed document lasts, 1
+        to 3650 (default 365); no end takes it after.
     --owner KEY
         take and join: the owner that a first document must have, its
         fingerprint SHA256:... or its public key; later ones must have the
         owner held; join with its code on a pipe needs it, as no question can
-        show the owner.
+        show the owner; so does join --token-file on a host that holds no net,
+        as a token names its own owner.
     --signature
         show: the owner's signature, as ssh-keygen -Y sign writes it, in place
         of the document.
@@ -6401,8 +6446,20 @@ podssh net
         policy diff: exit 65 when the policy widens a pair, for a check of CI.
     --key FILE
         join: this device's key in FILE, made when missing, the member's key
-        that the owner signs in (default: node-NAME.key in the cache, the key
-        of podssh node NAME).
+        that the owner signs in; with --token-file, the token's key, never over
+        another (default: node-NAME.key in the cache, the key of podssh node
+        NAME).
+    --token-file FILE
+        mint-token: the new file of mode 0600 that the token goes to, never one
+        that is there; join: the token to take, a file of yours that others
+        cannot read and no link, removed once it is taken.
+    --ttl DURATION
+        mint-token: how long podssh net join takes the token, 1m to 720h, as
+        30s, 15m or 2h (default 1h); the member's key in it is let in until
+        podssh net rm NAME, used or not.
+    --role ROLE
+        mint-token: the one role of the member that the token enrols, of node,
+        exit, relay and share (default node).
     --help
         Print help for this subcommand and exit.
 
@@ -10794,6 +10851,126 @@ podssh health
     tmux, a keepalive
         $ podssh health --preflight user@example.org
 
+podssh verify-access
+  each road of a target, checked from end to end: the end-to-end channel and
+  the node's key, the login, and true run there; one row each.
+
+  podssh verify-access checks each road of TARGET from end to end, one road
+  after the other, as podssh ssh would take it alone. The steps: the road; the
+  end-to-end channel where the road runs it; the SSH login; and true run there,
+  whose exit status must be 0. The channel checks the node's key as podssh ssh
+  does, against --node-key, its ticket, the net or the pins. Each road gives
+  one row: its word, the step that it reached, and the time of each step. The
+  row also gives the node's key where a channel ran, and one line of why it
+  failed. TARGET is resolved as podssh ssh resolves it (ssh_config, -J, -i,
+  -o).
+
+  The roads of a node are those that podssh ssh races to it, in the order of
+  the race. TARGET is node://NAME, or the name alone of a member of the net.
+  podssh ping node://NAME lists the same roads; that list is read first, so
+  each road that starts opens its one connection once more before its check.
+  The road's word is its row's: pair, iroh, derp, opentunnel, transit, piping,
+  member, frp, record-iroh, and the others of the race. A host has the road
+  relay, then direct where the relay is not named, as podssh ssh falls back.
+  With --direct, a host has direct alone. A road of a server of the user's
+  (--via, --vless, ...) and a node over a carrier have one road each.
+
+  A road that starts with the race is required. A fallback starts only when
+  each road before it failed: a DERP ticket kept, the transit relay, the Piping
+  Server road nobody asked for, or the direct road after the relay. A fallback
+  is listed and not checked, so that a check costs its third party nothing.
+  --road names it, and a road that --road names is checked and required. A word
+  of --road that names no road is refused before anything connects (64); one
+  that names no road of TARGET, after its list is read (64).
+
+  Each road has the bound of --timeout, else PODSSH_TIMEOUT, else 60 s, 10 min
+  at most; past it the row says which step waited (75). Lines on stdout: one
+  for each road, then whether each required road passed. With --json, one JSON
+  object, also after a failure: schema (1), podssh, target, roads and exit.
+  Each road has road, name, required, checked, ok, step, ms, peer, method,
+  error and code. step is reach, channel, login or exec, or null when not
+  checked. ms holds reach, channel, login and exec in milliseconds, each null
+  when not reached. peer is the node's key as SHA256:..., or null; method is
+  the way that SSH let the user in.
+
+  The exit is 0 when each required road passed; else the code of the first
+  required road that failed: 69 a road not reached, or true refused or not 0
+  (also with PODSSH_OFFLINE); 70 an end-to-end channel that failed; 75 the
+  bound of a road passed; 77 the node's key refused, the node refused this
+  client's key, or SSH refused the host key or the login; 78 a setting or a
+  pair that cannot be used, as for the roads of podssh ssh.
+
+  Usage: podssh verify-access [OPTIONS] TARGET
+
+  Arguments:
+    [TARGET]
+        [user@]host, host:PORT or ssh://[user@]host[:PORT] for its roads to the
+        host; node://[user@]NAME, or a member of the net, for each of the
+        node's roads.
+
+  Options:
+    -p, --port PORT
+        the host's port.
+    -l, --login-name USER
+        user to log in as; also user@host.
+    -i, --identity-file FILE
+        identity file, repeatable.
+    -J, --jump-host HOSTS
+        log in through these hosts first: [user@]host[:port][,...].
+    -F, --config CONFIG
+        read this ssh_config file in place of ~/.ssh/config; none reads no
+        file.
+    -o, --option NAME=VALUE
+        an OpenSSH option, as -o Name=Value; repeatable.
+    -4, --ipv4-only
+        use IPv4 only: the relay's ?family=4, or the addresses that --direct
+        dials.
+    -6, --ipv6-only
+        use IPv6 only: the relay's ?family=6, or the addresses that --direct
+        dials.
+    -v, --verbose
+        raise log level; repeatable.
+    -q, --quiet
+        quiet: no messages from podssh itself, errors included.
+    --relay-host HOSTS
+        relay hosts to try in order, HOST[:PORT][,...] (default: env
+        PODSSH_RELAY, else the built-in relay and its pool).
+    --relay-addr HOST=IP
+        use IP for HOST instead of DNS, HOST=IP[,...]; also env
+        PODSSH_RELAY_ADDR (for hosts with no DNS).
+    --ca-file FILE
+        trust only the CA certificates in FILE for the relay (default: env
+        SSL_CERT_FILE, else system and built-in roots).
+    --direct
+        the host's one road is TCP, through HTTPS_PROXY when one is set; with
+        neither it nor a relay named, the direct road is the relay's fallback.
+    --pair-file FILE
+        node://NAME: the pair in FILE, or its operator's part, not the one
+        stored under NAME.
+    --client-key FILE
+        node://NAME: this client's key in FILE for the end-to-end channel, made
+        when missing (default: client.key in the cache).
+    --node-key KEY
+        node://NAME: the node's key, or its fingerprint SHA256:..., in place of
+        the pins of known-nodes.
+    --road ROAD
+        check this road alone, by the word of its row (pair, iroh, relay,
+        direct, ...), repeatable or ROAD,ROAD; each named is required, a
+        fallback too.
+    --json
+        the rows as one JSON object on stdout, also after a failure: each road
+        with its steps in milliseconds, the node's key and the error.
+    --timeout DURATION
+        the bound of each road, as a duration (30s, 2m), 10m at most; never
+        required (default: env PODSSH_TIMEOUT, else 60s).
+    --help
+        Print help for this subcommand and exit.
+
+  Examples:
+    each road to a node, checked to the end: its key, the login, and true run
+    there; one JSON row each
+        $ podssh verify-access --json node://lab
+
 podssh play
   play a recording of podssh ssh --record again, with its timing.
 
@@ -11313,15 +11490,16 @@ podssh serve
   session of the node, as with --stdio, and --revoke-ends-sessions ends a
   removed key's sessions there too.
 
-  Only public keys log in, with a one-time code after the key where --totp asks
-  for one (below). The keys are each --authorized-key, and the lines of each
-  --authorized-keys file; with neither, ~/.ssh/authorized_keys. A key is
-  compared by its key alone: the login name selects nothing, but a name of
-  --share (below). The options before a key are its rules (below); a line whose
-  options serve cannot all honour, and a line that is no key, are passed over,
-  and said with their number and why. A file that is a symbolic link, another
-  user's, or one that others can change is refused (78). With no key at all,
-  the start is refused (78): no setting lets each key in.
+  Only public keys and user certificates (below) log in, with a one-time code
+  after the key where --totp asks for one (below). The keys are each
+  --authorized-key, and the lines of each --authorized-keys file; with neither,
+  ~/.ssh/authorized_keys. A key is compared by its key alone: the login name
+  selects nothing, but a name of --share (below). The options before a key are
+  its rules (below); a line whose options serve cannot all honour, and a line
+  that is no key, are passed over, and said with their number and why. A file
+  that is a symbolic link, another user's, or one that others can change is
+  refused (78). With no key and no CA of --trusted-user-ca-keys at all, the
+  start is refused (78): no setting lets each key in.
 
   podssh serve --listen ADDR is the same server on a listener that you ask for.
   PORT alone listens on 127.0.0.1. ADDR:PORT takes an address of this host, and
@@ -11403,15 +11581,89 @@ podssh serve
   touched), as sshd checks it: no-touch-required takes one without, and
   verify-required also asks for the flag that the key verified the user (a
   PIN); restrict changes neither, and serve's stderr names the flag that was
-  missing. environment=, permitlisten=, tunnel=, principals=, cert-authority
-  and any option that serve does not know make the line unused, named. Of the
-  lines of one key, the first that lets it in now holds. Each refusal by a rule
-  goes to the client: a forward refused as administratively prohibited, a pty
-  or a command with its line on the channel's stderr. A refused command or
-  shell is taken, then ends with status 1 after its line, so OpenSSH shows it.
-  It also goes to serve's stderr, with the key's fingerprint and the option; a
-  key refused at login is said there alone, as the client hears Permission
-  denied.
+  missing. cert-authority makes the key a CA of user certificates, and
+  principals="NAME,..." names who its certificates log in as (below).
+  environment=, permitlisten=, tunnel= and any option that serve does not know
+  make the line unused, named. Of the lines of one key, the first that lets it
+  in now holds. Each refusal by a rule goes to the client: a forward refused as
+  administratively prohibited, a pty or a command with its line on the
+  channel's stderr. A refused command or shell is taken, then ends with status
+  1 after its line, so OpenSSH shows it. It also goes to serve's stderr, with
+  the key's fingerprint and the option; a key refused at login is said there
+  alone, as the client hears Permission denied.
+
+  A user certificate (a key signed by ssh-keygen -s CA, or podssh keygen -s)
+  logs in by its CA. A line of --trusted-user-ca-keys FILE trusts a CA: one
+  public key a line, as sshd's TrustedUserCAKeys. A key line of authorized_keys
+  with the option cert-authority trusts one too. The key of a cert-authority
+  line is a CA alone: it never logs in as itself. A certificate logs in when
+  each of these holds, as sshd checks them: it is a user certificate, not a
+  host's; its CA did not sign it with ssh-rsa, whose SHA-1 OpenSSH refuses
+  since 8.2, and its CA's signature verifies; the time is inside its validity,
+  its start taken 60 s early for a CA whose clock runs ahead (its end has no
+  such grace); it is not revoked (below); it names a principal that serve
+  takes; and serve knows each of its critical options.
+
+  The principal is the account's, never the login name. Each login of serve
+  gets the one account that runs it, so a name that the client asks for grants
+  nothing. A certificate of another person is refused, even when the client
+  logs in under that person's name. A certificate must name one of the
+  principals of its cert-authority line's principals="NAME,..."; else one of
+  --cert-principals NAME,...; else the name of the account that runs serve, in
+  the user database (never USER or LOGNAME), as sshd asks for the target
+  account's name. Where the account has no name there, a CA with no principals=
+  refuses the start (78) until --cert-principals names them. A certificate that
+  names no principal is refused (sshd takes one under a cert-authority line).
+  serve's line names the principal that was taken.
+
+  The critical options of a certificate are rules of the login: force-command
+  runs in place of each command, as command= does, and a line whose command=
+  forces another refuses the certificate; source-address must hold the client's
+  address, which serve knows only on a TCP socket (on a pipe, no address
+  matches); verify-required asks a security key to verify the user. Any other
+  critical option refuses the certificate. Each permit- extension that the
+  certificate lacks (permit-pty, permit-port-forwarding,
+  permit-agent-forwarding, permit-X11-forwarding, permit-user-rc) turns that
+  permission off; a cert-authority line's options hold too, the stricter of
+  each. A security key's certificate logs in without a touch only where it says
+  no-touch-required (and, on a cert-authority line, the line does). The
+  certificate's end is the key's expiry: --revoke-ends-sessions ends its
+  sessions at that second, and a SIGHUP that no longer trusts its CA ends them
+  too. At a SIGHUP, a --trusted-user-ca-keys file that is empty or gone trusts
+  no CA, even when nobody can then log in: that is how a CA that leaked is
+  taken out with no restart; at the start it is refused (78). A shared shell's
+  name (--share) takes no revoked key and no certificate that is not valid now.
+  Each refusal goes to serve's stderr with the key's fingerprint, the
+  certificate's ID, its serial and its CA, as the client hears Permission
+  denied. podssh ssh offers no user certificate yet; OpenSSH's ssh offers one
+  with -i KEY when KEY-cert.pub is beside KEY.
+
+  --revoked-keys FILE names the keys that never log in, as sshd's RevokedKeys:
+  as a key, as the key of a certificate, or as the CA of a certificate. The
+  file is text, one entry a line, in the words of ssh-keygen's KRL spec: a
+  public key or a certificate line as it stands, or after key:, sha1: or
+  sha256:; hash: SHA256:... for a key by its fingerprint; serial: N or serial:
+  N-M; and id: KEYID. A serial and an ID hold for the certificates of each CA;
+  ssh-keygen names one CA for them. So the list can refuse more than a KRL,
+  never less. A line that cannot be read refuses the file: the start ends with
+  78, and a SIGHUP keeps the set before. A binary KRL (the file that ssh-keygen
+  -k writes) is not read yet, and is refused so (78). The file is read again at
+  each SIGHUP, with the keys and the CAs, so a revocation needs no restart;
+  with --revoke-ends-sessions it also ends the sessions of what it revokes.
+
+  --host-certificate FILE is the host key's certificate, as ssh-keygen or
+  podssh keygen writes it for a host (HOSTKEY-cert.pub beside HOSTKEY.pub).
+  serve offers it beside the plain key. A client may trust the CA by a
+  @cert-authority line of its known_hosts. It then takes the certificate with
+  no prompt and records nothing, when the host's name is one of its principals;
+  a client that does not trust the CA checks the plain key, as before. At the
+  start, these are refused (78): a file that does not read, a user certificate,
+  and the certificate of another key. So are one whose CA's signature does not
+  verify, and one that expired; one that starts later is said. A line names its
+  CA, its principals and its end. podssh ssh checks a host certificate against
+  the @cert-authority lines of known_hosts. It refuses one for another name, an
+  expired one, or one marked @revoked, each with a line that says which (exit
+  255).
 
   The host key is --host-key FILE, else serve_host_ed25519_key in the cache
   (see FILES): made at the first start, an Ed25519 key of mode 0600, and read
@@ -11927,6 +12179,28 @@ podssh serve
     --authorized-keys FILE
         a file of authorized_keys lines; may be repeated (default, with no key
         flag: ~/.ssh/authorized_keys).
+    --trusted-user-ca-keys FILE
+        a file of the public keys of CAs, one a line, as sshd's
+        TrustedUserCAKeys: a user certificate of one logs in when it names a
+        principal of --cert-principals, under its own options (force-command,
+        source-address, the permit- extensions); read again on SIGHUP, where an
+        empty or missing file trusts no CA.
+    --cert-principals NAME,...
+        the principals that a user certificate must name, where no principals=
+        of its cert-authority line names them; the login name grants nothing,
+        as each login gets the account that runs serve (default: that account's
+        name in the user database; with none, a CA without its principals
+        refuses the start, 78).
+    --revoked-keys FILE
+        a text list of what never logs in, as sshd's RevokedKeys: public keys
+        and certificates, and the key:, hash:, serial: and id: lines of
+        ssh-keygen's KRL spec (a serial or an ID for the certificates of each
+        CA); a binary KRL is not read yet (78); read again on SIGHUP.
+    --host-certificate FILE
+        the host key's certificate (ssh-keygen -s CA -h), offered beside the
+        key to a client that trusts its CA by a @cert-authority line; one of
+        another key, a user certificate or an expired one refuses the start
+        (78).
     --accept-env PATTERN
         the names of a client's env requests that a session takes, with * and
         ?; may be repeated (default: LANG and LC_*); never LD_*, PATH, HOME,
@@ -13716,28 +13990,36 @@ FILES
       one line of JSON, then the owner's signature as ssh-keygen -Y sign writes
       it, replaced whole by each document taken. A file of the user that others
       cannot change; a node of the net reads it again for each session.
+  net-token-ID.used, FILE.token-ID.used
+      The marker of each join token that this host took (podssh net join
+      --token-file), in the cache, or beside the file of PODSSH_NET: the
+      token's id and its end, mode 0600, made new, never over a file. Of two
+      joins of one token at once, one makes it. A token whose marker is there,
+      whatever it is, is refused (77); a join that fails removes its own. It
+      holds no secret.
   the file of --shadowsocks
       The Shadowsocks servers of --shadowsocks: ss:// lines, subscription lines
       and access keys (see podssh ssh). Its keys hold passwords. So podssh
-      reads it as it reads a pair file: only as a regular file of yours that
-      others cannot read (on Windows, as its access list says); else, and for a
-      line that cannot be read, the run is refused (78). podssh never writes
-      it.
+      reads it as it reads each secret file, at its own path: only as a regular
+      file of yours that others cannot read (on Windows, as its access list
+      says); else, and for a line that cannot be read, the run is refused (78).
+      podssh never writes it.
   the file of --via-auth-file
       The Basic credentials of the forward proxy of --via: one line,
       USER:PASSWORD, or the password alone when the URL names USER; # starts a
       comment. podssh reads it only as a regular file of yours that others
-      cannot read (on Windows, as its access list says), as a pair file; else,
-      and for a line that cannot be read, the run is refused (78), and no
+      cannot read (on Windows, as its access list says), as each secret file;
+      else, and for a line that cannot be read, the run is refused (78), and no
       message shows the line. podssh never writes it.
   the file of --vless, the file of --trojan, the file of --tuic
       The VLESS servers of --vless, the Trojan servers of --trojan, or the TUIC
       servers of --tuic: a vless://, trojan:// or tuic:// share link on each
       line (see podssh ssh); # starts a comment. Each link holds its user's ID
-      or password. So podssh reads it as it reads a pair file: only as a
-      regular file of yours that others cannot read (on Windows, as its access
-      list says); else, and for a line that cannot be read, the run is refused
-      (78), by the line's number, never its text. podssh never writes it.
+      or password. So podssh reads it as it reads each secret file, at its own
+      path: only as a regular file of yours that others cannot read (on
+      Windows, as its access list says); else, and for a line that cannot be
+      read, the run is refused (78), by the line's number, never its text.
+      podssh never writes it.
   the file of --wstunnel-secret-file
       What the wstunnel server of --wstunnel checks of a client: path-prefix
       PREFIX, the prefix that it restricts its clients to, as letters, digits
@@ -13746,7 +14028,7 @@ FILES
       restrictions match; each once, and one of the last two; or one line, the
       prefix alone. # starts a comment. podssh reads it only as a regular file
       of yours that others cannot read (on Windows, as its access list says),
-      as a pair file; else, and for a line that cannot be read, the run is
+      as each secret file; else, and for a line that cannot be read, the run is
       refused (78), by the line's number and never its text. podssh never
       writes it.
   shadowsocks-HASH.json
@@ -13835,19 +14117,19 @@ FILES
       The Hysteria 2 servers of --hysteria: a hysteria2:// or hy2:// share link
       on each line (see podssh ssh); # starts a comment. Each link holds the
       server's credential, and Salamander's password where it names one. So
-      podssh reads it as it reads a pair file: only as a regular file of yours
-      that others cannot read (on Windows, as its access list says); else, and
-      for a line that cannot be read, the run is refused (78), by the line's
-      number, never its text. podssh never writes it.
+      podssh reads it as it reads each secret file, at its own path: only as a
+      regular file of yours that others cannot read (on Windows, as its access
+      list says); else, and for a line that cannot be read, the run is refused
+      (78), by the line's number, never its text. podssh never writes it.
   the file of --turn-auth-file
       The credential of the TURN server of --turn: one line, USER:PASSWORD,
       split at its first colon (the password may hold colons); or auth-secret
       SECRET, the static-auth-secret of a coturn of use-auth-secret. From it
       podssh makes a user and a password of a day, as coturn's REST API makes
       them. # starts a comment. podssh reads it only as a regular file of yours
-      that others cannot read (on Windows, as its access list says), as a pair
-      file; else, and for a line that cannot be read, the run is refused (78),
-      by the line's number and never its text. podssh never writes it.
+      that others cannot read (on Windows, as its access list says), as each
+      secret file; else, and for a line that cannot be read, the run is refused
+      (78), by the line's number and never its text. podssh never writes it.
   the file of PODSSH_DEVTUNNEL_TOKEN_FILE
       Your token of Microsoft Dev Tunnels: one line, SCHEME TOKEN, as the
       management API takes it in Authorization: github with a GitHub token (gh
@@ -13921,6 +14203,33 @@ FILES
       beside FILE. On Unix, FILE must be yours or root's, and nobody else may
       change it. A name that is no setting or is given twice, and a value out
       of its bound, are refused (78). A refusal of one line names that line.
+  each secret file
+      Each file that holds a secret and that a flag or a variable names. These
+      are the token of podssh net join --token-file, which podssh net
+      mint-token --token-file writes, and the token of podssh funnel
+      --tunnel-token-file. They are the files of Cloudflare Access
+      (PODSSH_CF_ACCESS_TOKEN_FILE, PODSSH_CF_ACCESS_CLIENT_ID_FILE and
+      PODSSH_CF_ACCESS_CLIENT_SECRET_FILE) and the secret of --gsr-secret-file.
+      They are the files of --via-auth-file, --chisel-auth-file,
+      --wstunnel-secret-file, --turn-auth-file and --proxy-auth-file, and of
+      --shadowsocks, --vless, --trojan, --hysteria, --tuic and --frp. They are
+      PODSSH_IAP_TOKEN_FILE, PODSSH_EICE_CREDENTIALS_FILE,
+      PODSSH_WARP_TEAM_TOKEN_FILE and a service's --env-file. podssh reads one
+      only when it is a regular file of yours that others cannot read: on Unix
+      no bit of 0077 in its mode, so 0600 or 0400. Its last name must be no
+      symbolic link, and on Unix it must have no other name (a hard link). The
+      open refuses a link, and the owner, the mode and the names come from the
+      open file. So the file checked is the file read. The directories above it
+      are yours to keep, as OpenSSH keeps those of a key. On Windows a link or
+      a junction is refused too. Its access list must let in nobody but you,
+      SYSTEM and the Administrators, as OpenSSH for Windows reads a key. Else
+      the run is refused (78) by one line that names the file and the cause.
+      The causes are a link, a hard link, its mode, another owner, no such
+      file, no regular file, more than 64 KiB, or no text. The line never holds
+      a byte of the file. A secret of a Kubernetes volume is a link, root's, of
+      mode 0644 by default; a Docker secret is root's, of mode 0444. Mount such
+      a key with subPath, or copy it to a file of yours of mode 0600. A private
+      key of -i is no such file: it is used after a warning (see podssh ssh).
 
 EXIT STATUS
   0
@@ -13930,8 +14239,8 @@ EXIT STATUS
       planned end. For podssh ping: a relay host gave its measures, or with a
       destination each measure has its number. For podssh health: the facts
       came, or the host has no /proc and gave its system's name; with
-      --preflight, also no check failed. podssh health --policy: the policy
-      passed.
+      --preflight, also no check failed. For podssh verify-access: each
+      required road passed. podssh health --policy: the policy passed.
   1
       podssh doctor: a check failed. podssh relay spec: a fact of the relay's
       document disagrees. podssh relay conform: a check of the relay failed.
@@ -13942,7 +14251,8 @@ EXIT STATUS
       answered and some did not (69 when none did).
   64
       A usage error: an unknown command or flag, a bad value, a missing
-      argument. podssh did nothing.
+      argument. podssh did nothing. podssh verify-access gives it also for a
+      road that the target does not have, once its roads are read.
   65
       podssh agent add-passphrase: the passphrase does not open the key file,
       or the file needs none; nothing is kept. podssh pipe: the bytes of a udp:
@@ -13986,10 +14296,11 @@ EXIT STATUS
       answers, or its session ended (and the status that it ended with is
       said). podssh detached status and stop: no run of that name runs. podssh
       relay serve: the port of --listen is in use. podssh keygen -t ecdsa-tpm:
-      no TPM that podssh may reach. podssh ssh and health with --policy: a
-      KEXINIT that does not read gives no verdict. podssh health --policy also
-      gives none with no connection, or with a size that one exchange cannot
-      measure.
+      no TPM that podssh may reach. podssh verify-access: a required road was
+      not reached, or true was refused there or did not give 0, or
+      PODSSH_OFFLINE is set. podssh ssh and health with --policy: a KEXINIT
+      that does not read gives no verdict. podssh health --policy also gives
+      none with no connection, or with a size that one exchange cannot measure.
   70
       The command is not implemented yet, or podssh failed inside. podssh node
       and operator: the relay closed the node or the session for a fault (1003,
@@ -13998,7 +14309,8 @@ EXIT STATUS
       differ, or the session broke; the destination was not changed. podssh mv:
       the copy is verified and its source could not be removed; the data is in
       both places. podssh chat: the peer broke the protocol, the channel
-      failed, or the file of --file arrived with another SHA-256.
+      failed, or the file of --file arrived with another SHA-256. podssh
+      verify-access: the end-to-end channel of a required road failed.
   73
       podssh cp and mv: the destination cannot be written. podssh edit: the far
       file changed since it was fetched, so nothing was sent and the copy here
@@ -14009,17 +14321,19 @@ EXIT STATUS
       directory of --result-file, -E or --record is not there, so nothing ran;
       or the file of -E or --record cannot be made. podssh job fetch: its DIR,
       or a file in it, cannot be made here. podssh session start and serve: the
-      path of --socket cannot take a socket, so nothing connected.
+      path of --socket cannot take a socket, so nothing connected. podssh net
+      mint-token: the file of --token-file is there already, or cannot be made
+      or written.
   74
       The output of a command could not be written, as to a full disk or a
       device that refuses it. Each command whose answer is its stdout gives it:
       keygen, doctor, man, status, config, agent, update, health, ping, play,
       --help and --version. It also holds for relay, job, net, share, session,
-      detached, containers, sftp, pipe and proxy, and for podssh node
-      --print-unit and podssh serve --print-unit. podssh ssh and run give it
-      too, where the command gave 0, or no status once its output stopped. The
-      line says so, and the command's own code stays when it failed first. A
-      reader that went away, as head does, is no failure.
+      detached, containers, sftp, verify-access, pipe and proxy, and for podssh
+      node --print-unit and podssh serve --print-unit. podssh ssh and run give
+      it too, where the command gave 0, or no status once its output stopped.
+      The line says so, and the command's own code stays when it failed first.
+      A reader that went away, as head does, is no failure.
   75
       podssh cp and mv: the --timeout passed before the copy ended; a later try
       can work. podssh chat: the --timeout passed, or the peer talks with
@@ -14032,7 +14346,8 @@ EXIT STATUS
       now (429 or a 5xx) and asked for a wait past 5 minutes, which the line
       names, or refused for 5 minutes; a later run can work. --detach and -f: a
       run of the same --detach-name runs, and its pid is said. podssh detached
-      stop: the run still holds its lock after it was killed.
+      stop: the run still holds its lock after it was killed. podssh
+      verify-access: the bound of a required road passed.
   77
       podssh proxy: the relay or the proxy refused (a token, or each as a relay
       that issues none answers 503; a blocked address; a proxy's 403 or 407).
@@ -14045,7 +14360,10 @@ EXIT STATUS
       or the peer declined the file of --file. podssh session start: this host
       refuses the bind of the session's socket. podssh net policy check: the
       policy does not let FROM reach TO. podssh agent: a wrong passphrase, or a
-      wrong lock password.
+      wrong lock password. podssh verify-access: on a required road, the node's
+      key was refused, the node refused this client's key, or the server
+      refused the host key or the login. podssh net join --token-file: the
+      token ended, this host used it already, or it is of another owner or net.
   78
       A setting of the environment cannot be used: PODSSH_RELAY or
       PODSSH_RELAY_ADDR (podssh ssh, cp, proxy and doctor). For podssh proxy
@@ -14069,10 +14387,14 @@ EXIT STATUS
       takes the session's socket. podssh serve: no authorized key, or a key
       file or the host key that cannot be used, or no shell that runs. podssh
       agent: no terminal and no SSH_ASKPASS that runs, to ask a passphrase or a
-      password. podssh ssh and health: the file of --policy cannot be read or
-      used, or the server's algorithms do not meet it. podssh serve: the file
-      of --policy cannot be used, or judges no client. podssh doctor: the file
-      of --policy cannot be used.
+      password. podssh verify-access: a setting or a pair that cannot be used,
+      as for podssh ssh. Each command: a secret file that a flag or a variable
+      names (see FILES) cannot be used. It is a link, another user's, open to
+      others by its mode, missing, or no regular file; the line names the file
+      and the cause. podssh ssh and health: the file of --policy cannot be read
+      or used, or the server's algorithms do not meet it. podssh serve: the
+      file of --policy cannot be used, or judges no client. podssh doctor: the
+      file of --policy cannot be used.
   255
       podssh ssh: the connection, the host key, a node's key or the
       authentication failed; or the server refused a session or ended the
@@ -14126,6 +14448,10 @@ EXAMPLES
   and what its server allows before a long command needs it: SFTP, -R, -J,
   tmux, a keepalive
       $ podssh health --preflight user@example.org
+
+  each road to a node, checked to the end: its key, the login, and true run
+  there; one JSON row each
+      $ podssh verify-access --json node://lab
 
   log in to a host, through the relay
       $ podssh ssh user@example.org
@@ -14455,7 +14781,7 @@ no installed `ssh`, and no TLS or crypto library of the system.
 > public name), `podssh cp`, `podssh mv`, `podssh scp`,
 > `podssh sftp` and `podssh edit` (files), `podssh doctor`, `podssh keygen`,
 > `podssh agent`, `podssh man`, `podssh status`, `podssh ping`,
-> `podssh health`, the reverse road (`podssh node`, `podssh operator`,
+> `podssh health`, `podssh verify-access` (each road of a target, checked), the reverse road (`podssh node`, `podssh operator`,
 > `podssh relay`), `podssh chat`, `podssh play` (recordings),
 > `podssh detached` (the runs of `--detach`, by their names),
 > `podssh config` (settings), `podssh mcp`, `podssh net` (the owner's

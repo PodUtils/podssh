@@ -1,7 +1,7 @@
 This file holds the work on configuration files: OpenSSH's `ssh_config` (`-F`, `Host`,
 `Include`, `Match` and `-G`), host lists from other clients, and a settings file for podssh's
 own options. The rules of OpenSSH that podssh follows were measured with `ssh -G` and are in
-`docs/cli.md:7691-7809`. Since T-043, `podssh ssh` reads `~/.ssh/config` and the file of `-F`.
+`docs/cli.md:7851-7969`. Since T-043, `podssh ssh` reads `~/.ssh/config` and the file of `-F`.
 
 # T-043: Read `ssh_config`: `~/.ssh/config`, `-F FILE`, `Host` patterns, and `Match` refused by name (GitHub #14, #22)
 
@@ -206,7 +206,7 @@ No glob code exists in podssh. `known_hosts::wildcard`
    stands, and `Match final all` applies after the last line and fills only unset values, as
    measured. Each other `Match` stays refused by name until T-045.
 6. Check each included file as T-043 checks the user file: its owner and its mode.
-7. Change `docs/cli.md:7691-7818`, FILES (`crates/podssh-cli/src/man/data_files.rs:13-366`) and the
+7. Change `docs/cli.md:7851-7978`, FILES (`crates/podssh-cli/src/man/data_files.rs:13-377`) and the
    `ssh` notes in the same commit.
 
 ## Prove
@@ -454,7 +454,7 @@ result, `Resolved` (lines 27-41 at `22c3b88`), holds the settings in effect, the
 
 1. Make the `-G` row Supported, with no `instead`; `crates/podssh-cli/tests/flag_table.rs:60-80`
    requires that pair. The reviewed set of short flags does not change.
-2. In `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:108-337`), after `resolve` (lines 36-42 at `e8bbd4d`): with
+2. In `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:110-339`), after `resolve` (lines 36-42 at `e8bbd4d`): with
    `-G`, print the settings and exit 0. Open nothing: no relay, no token, no pool refresh.
 3. Print from `Resolved` and its `Options`, not from `Settings`, so the defaults are shown.
 4. Print only keywords of OpenSSH that podssh applies
@@ -541,7 +541,7 @@ work.
 
 ## Premise
 
-Read: podssh has no import and no `config` command (`crates/podssh-cli/src/flags.rs:399-471`).
+Read: podssh has no import and no `config` command (`crates/podssh-cli/src/flags.rs:401-475`).
 `serde_json` is a dependency of the binary (`crates/podssh-cli/Cargo.toml:190`), so a JSON
 export needs no new crate. XML and YAML need a parser that the binary does not have. The export
 formats of the other clients were not read here. Each step below starts from a real export of
@@ -564,9 +564,9 @@ that client: bytes captured from the real program (`AGENTS.md`, section 6, rule 
    a comment line. Never drop it silently.
 6. The output must read with the reader of T-043 and with OpenSSH.
 7. Add the verb to the tables: `VERBS`, and `VERB_OWNER` or a dispatch arm
-   (`crates/podssh-cli/src/flags.rs:397-479`), the arguments, `usage_tail`
-   (`crates/podssh-cli/src/help.rs:63-92`), the manual's notes and examples, and
-   `DISPATCHED` (`crates/podssh-cli/tests/flag_table.rs:110-147`).
+   (`crates/podssh-cli/src/flags.rs:399-483`), the arguments, `usage_tail`
+   (`crates/podssh-cli/src/help.rs:63-93`), the manual's notes and examples, and
+   `DISPATCHED` (`crates/podssh-cli/tests/flag_table.rs:110-148`).
 
 ## Decision
 
@@ -624,10 +624,10 @@ output. Planted defect: copy the password field into a comment; the secret test 
 `crates/podssh-cli/src/config_import/mod.rs:235-239` and the options of
 `ansible_ssh_common_args` at
 `crates/podssh-cli/src/config_import/mod.rs:241-294`; the verb in the
-tables at `crates/podssh-cli/src/flags.rs:461-462`,
-`crates/podssh-cli/src/positionals.rs:253-258`,
-`crates/podssh-cli/src/tree.rs:369-375` and
-`crates/podssh-cli/src/dispatch.rs:201-202`.
+tables at `crates/podssh-cli/src/flags.rs:465-466`,
+`crates/podssh-cli/src/positionals.rs:258-263`,
+`crates/podssh-cli/src/tree.rs:369-378` and
+`crates/podssh-cli/src/dispatch.rs:203-204`.
 - `cargo test -p podssh-cli --test config_import`: 5 passed. The fixture
   `crates/podssh-cli/tests/fixtures/ansible/inventory.ini`, read by
   ansible-core 2.21.0 in the build image (`inventory.list.json` and
@@ -946,7 +946,7 @@ try after the first reaches each hop (`crates/podssh-ssh/src/options.rs:363-371`
 - `scripts/interop.sh:321-331`: `ssh.config.jump_alias`, `-F FILE -J openssh-alias dropbear-alias`
   with podssh and with OpenSSH's `ssh`, each to exit 6 (the floor of ssh is 72). The gate runs it
   at this push.
-- `docs/cli.md:166-172` and `docs/cli.md:7736-7748`, and the manual's file `~/.ssh/config`, say what
+- `docs/cli.md:166-172` and `docs/cli.md:7896-7908`, and the manual's file `~/.ssh/config`, say what
   a hop takes.
 - `cargo test -p podssh-ssh`: 142 passed; `cargo test -p podssh-cli`: 565 passed, 0 failed,
   31 ignored; clippy; rustfmt.
@@ -1597,7 +1597,7 @@ user asked for is gone with no sign, and an audit finds it.
   because they change nothing that podssh does" (`crates/podssh-cli/src/man/model.rs:126-132`).
 - Read: each one is a note (`crates/podssh-cli/src/ssh/options.rs:287`), "-o NAME has no effect in
   podssh" (`crates/podssh-cli/src/ssh/resolve.rs:345`), said at `-v` alone
-  (`crates/podssh-cli/src/ssh/mod.rs:313-315`): "-o" also for the line of a file, with no file and
+  (`crates/podssh-cli/src/ssh/mod.rs:315-317`): "-o" also for the line of a file, with no file and
   no line.
 - Read, against L-39: the two notes of each run come from Debian 13's `/etc/ssh/ssh_config`, whose
   `Host *` sets `HashKnownHosts` and `GSSAPIAuthentication` (T-044's Correction), and which podssh
@@ -1963,7 +1963,7 @@ Merged and verified 2026-11-27 (Antigravity Linux x86_64, Rust 1.99.0).
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -2041,7 +2041,7 @@ Read on 2026-12-02 at `2b0de03`, where the Premise and the Problem read otherwis
 
 ## Done
 
-Drafted 2026-12-02 by a drafting agent; UNVERIFIED (nothing was built or run).
+Drafted 2026-12-02 by a drafting agent; not run in the draft (nothing was built or run).
 
 - Changed: `crates/podssh-cli/src/secret_file.rs` (new: the one reader), `crates/podssh-cli/src/lib.rs`, the readers
   (`access.rs`, `gsr.rs`, `funnel.rs`, `via/mod.rs`, `chisel/mod.rs`, `wstunnel/mod.rs`, `turn/mod.rs`,
@@ -2056,7 +2056,39 @@ Drafted 2026-12-02 by a drafting agent; UNVERIFIED (nothing was built or run).
   and a cap of the caller's own), each refused by one line that names the file and its cause and holds no byte of
   the secret; a hard link refused by both its names (review fixes); a FIFO refused at once; and a table of eight readers (gsr, Access, `--proxy-auth-file`, `--shadowsocks`,
   `--vless`, `--trojan`, `--tuic`, `--hysteria`), each refusing a link and a file of mode 0644 with 78 and its flag.
-- Result: UNVERIFIED — `cargo test -p podssh-cli --test secret_files`, the unit tests of `access`, `gsr`,
+- Result: not run in the draft — `cargo test -p podssh-cli --test secret_files`, the unit tests of `access`, `gsr`,
   `ssh::cloudflare`, `pinggy_cert`; `man_page`, `man_json`, `pod_model` (the sentences of the two new texts were
   counted by a script of the rule, each at 25 words or fewer); `access_headers`, `access_relay`; clippy, rustfmt and
   the Windows check (`FILE_FLAG_OPEN_REPARSE_POINT` and `pod_core::files::closed`).
+
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1077, T-1078, T-1081 and T-1079 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`: clean after the merge's fixes; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: each test of these entries passed, and the failures were T-1083's (held out of this merge), the manual's rule of 25 words (sentences of these entries split), `llms-full.txt` (written again), `job_far`'s three of the shell's `rm` stand-in, and T-1098. `--test secret_files`: 5 passed; `podssh-cli --lib`: 1,442 passed; `--test io_error_lines`: 6 passed.
+
+# T-1103: `podssh ts --ts-auth-key-file` through the one reader of a secret file
+
+**Source:** the draft of T-1081 (2026-12-02): the readers left out
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podssh ts --ts-auth-key-file` reads its file with `std::fs::read` and no check of its mode or of a link, unlike each
+other secret file since T-1081; its tests (`ts_behave`, `ts_control`) write their key files open to others.
+
+## Premise
+
+- `crates/podssh-cli/src/ts.rs` reads the auth key file with `std::fs::read`.
+
+## Approach
+
+Read it through `crate::secret_file` (78 on a link, another's file, or a mode open to others), and write the tests'
+key files with mode 0600; build and test with `--features ts`.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --features ts --test ts_behave
+```

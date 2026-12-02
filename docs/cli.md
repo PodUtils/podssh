@@ -6839,7 +6839,7 @@ gives up each capability of the process (T-698), before it reads a file.
     SIGHUP that no longer trusts its CA ends them. Each refusal is one line
     on serve's stderr with the key's fingerprint, the certificate's ID,
     serial and CA, and in the audit log. podssh's own client offers no
-    user certificate yet (`CertificateFile` is taken with a note).
+    user certificate yet (T-1100; `CertificateFile` is taken with a note).
   - **Revoked keys.** `--revoked-keys FILE`, as sshd's `RevokedKeys`: no
     key of it logs in, as a key, a certificate's key or a certificate's
     CA. Text, one entry a line, in the words of ssh-keygen's KRL spec: a
@@ -6849,7 +6849,7 @@ gives up each capability of the process (T-698), before it reads a file.
     names one CA for them): the list can refuse more than a KRL, never
     less. A line that cannot be read refuses the file (78 at the start;
     the set before stays at a SIGHUP). A binary KRL of `ssh-keygen -k` is
-    not read yet, and is refused so (78).
+    not read yet (T-1101), and is refused so (78).
   - **Both files** are read with the authorized keys, at the start and at
     each SIGHUP. A CA file that is missing or has no key refuses the start
     (78); at a SIGHUP it trusts no CA, and the set is taken even when it
