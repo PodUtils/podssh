@@ -5805,7 +5805,7 @@ OpenSSH, `Other` for a custom one, `OPENSSH_DEFAULT` for the five permits of `ss
 `Mint::sign_with(&issuer, &[Extension])`, which writes them in the order of their names (PodUtils/podcrates@T-1371).
 
 Two facts the Approach did not name. `Mint` signs with an Ed25519 issuer alone (a `pod_identity::Identity`), where a
-route's CA is any key that `podssh ssh -i` reads (`crates/podssh-ssh/src/server/gateway/mod.rs:162`); and the
+route's CA is any key that `podssh ssh -i` reads (`crates/podssh-ssh/src/server/gateway/mod.rs:165`); and the
 gateway's certificate holds two permits, `permit-pty` and `permit-port-forwarding`, not `OPENSSH_DEFAULT`
 (which would add the agent, X11 and `~/.ssh/rc`, each a widening of what a login through the gateway may do).
 
@@ -6263,7 +6263,7 @@ relaxes `NoNewPrivileges` because "sudo in a session needs it", which the proces
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:202` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
+- `crates/podssh-cli/src/serve.rs:207` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
   the mode of serve.
 - `crates/podssh-cli/src/harden.rs:130-147`: the plan's first step is `Step::NoNewPrivs`, then the bounding set and
   the sets are cleared.
@@ -6310,7 +6310,7 @@ time, so a road that rotates or stalls drops the node until it reconnects.
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:335` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
+- `crates/podssh-cli/src/serve.rs:341` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
 
 ## Approach
 
@@ -6348,7 +6348,7 @@ keys that keeps the live sessions.
 
 - `node_install/` writes units through `pod-unit` for `podssh node` (T-820, `partial`), including serve's relaxed
   hardening (`crates/podssh-cli/src/node_install/system_text.rs:50-54`); `serve NAME` does not reach it
-  (`crates/podssh-cli/src/serve.rs:335`).
+  (`crates/podssh-cli/src/serve.rs:341`).
 
 ## Approach
 
@@ -6467,3 +6467,83 @@ large bandwidth-delay product runs far below the link's rate.
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-ssh --test serve_sftp
 ```
+
+# T-1087: `podssh serve --gateway approve:URL`: logins that an approval service decides
+
+**Source:** vps-setup's eph-ssh (the operator's toolkit for temp machines; its docs/eph-ssh.md), asked by the
+operator through vps-setup's coordinator (2026-12-02)
+**Category:** feature
+**Milestone:** backlog
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+vps-setup's eph-ssh puts one SSH gateway in front of throwaway machines on a tailnet. Which key may reach which
+machine is decided by the operator, per request, through an HTTP service, long after the gateway started: a route
+table read at the start (T-836) or a signed document (T-902) cannot hold a login that waits for a human, and a client
+that has no key at all has no route.
+
+## Premise
+
+- Read: the gateway of T-836 decides at `auth_publickey` from a table, and logs in upstream by a 30 s certificate
+  of the route's CA (`crates/podssh-ssh/src/server/gateway/handler.rs`, `crates/podssh-ssh/src/server/gateway/upstream.rs`).
+- Read: russh reads the client's version line itself; a line before it (the service's WebSocket lane, which must say
+  who the client is and which machine it wants) has to be read and taken off before russh starts.
+- Read: the vendored russh accepts a login at `Auth::Accept` with nothing upstream, and answers keyboard-interactive
+  with `Auth::Partial` (name, instruction, prompts), zero prompts included.
+
+## Approach
+
+1. `--gateway approve:URL` with `--gateway-token`, the one `--gateway-ca`, `--gateway-via-key`, `--gateway-hold`,
+   `--gateway-hold-pty`, `--gateway-upstream-net` and `--gateway-label`; the refusals at the start (64 and 78).
+2. The login: `POST login` after a signature; `granted` logs in upstream as a route does; `pending` accepts with no
+   upstream; anything else refuses the key. A client with no key: keyboard-interactive, the URL as the instruction,
+   held while `wait` is polled.
+3. A pending session: hold pty and env, say the URL at the first start, poll `wait`, then log in upstream, open the
+   twin, replay the held requests and the start, and pump; or say why and end with 255.
+4. The first line: `SSH-` (direct), or a `PODSSH-VIA v1` preamble checked by HMAC, time and form; anything else
+   closes.
+5. The manual's note, the flag rows, `docs/cli.md`, `--print-unit`.
+
+## Decision
+
+2026-12-02, the draft's calls against vps-setup's docs/eph-ssh.md, each with what lost:
+
+- **The service is asked after the signature, never at the offer.** Each offered key is accepted as a probe; the
+  signed key is sent with `POST login`, and a refusal lets the client try its next key, 8 asks at most for a
+  connection. Lost: asking at the offer (a key that the client cannot sign with would start an approval).
+- **A pending login is a login with no upstream** (`handler_approve.rs`, `approve/held.rs`): its session channels
+  are local until the first start, which polls `wait` up to the hold; a grant serves each later channel of the
+  connection at once. A grant's `until` is read at the login alone; a session that runs is not cut at it. Lost: a
+  second login round that holds the client in authentication (OpenSSH shows nothing while it waits).
+- **A client with no key waits in keyboard-interactive** for `--gateway-hold-pty` (600 s): it has no channel to be
+  told on, and its approval holds for that connection alone. Its result is a second round with no prompt, whose
+  instruction is the refusal when there is one. No auth banner: russh asks for it before the user is known.
+- **The preamble's key is the via key file's trimmed text, as bytes**, never decoded; a nonce is not remembered (one
+  process for each connection under `Accept=yes`), so a preamble may be replayed within its 120 s; it names a
+  machine and a client address, and lets in nothing by itself.
+- **The secret files are this user's, mode 0600** (`pod_core`'s reader refuses any bit for others, and for the group);
+  docs/eph-ssh.md's `root:podssh-gw 0640` becomes a file owned by the gateway's user.
+- **An upstream is an IP literal in an allowed network** (`--gateway-upstream-net`, the tailnet's `100.64.0.0/10` by
+  default): a name would be resolved by the gateway's host, outside the operator's grant.
+- **`http://` only to a loopback address**, for a test or a service on the same host; a token never crosses a network
+  in clear.
+- **Outside the entry, repaired here** (`AGENTS.md` rule 8): `--print-unit` made `--gateway approve:URL` a path;
+  it keeps it whole now, and writes the new flags.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-ssh --lib server::gateway
+cargo test -p podssh-cli --lib serve_gateway
+cargo test -p podssh-cli --test serve_gateway_approve
+cargo test -p podssh-cli --test serve_gateway_openssh
+```
+
+OpenSSH's client through `serve --gateway approve:URL`, against a stock sshd that trusts the CA and a service that
+the test plays: a grant runs at once; pending then granted runs, with the URL on stderr; pending to the end of the
+hold exits 255; a denial and an upstream outside the networks are refused; a preamble names the machine and the
+client, and one whose mac fails closes; a client with no key is let in once approved.

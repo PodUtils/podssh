@@ -199,7 +199,7 @@ measured: the debug binary has no `ts`).
    (`crates/podssh-cli/src/dispatch.rs`, lines 424-477 at `7aa955a`,
    `crates/podssh-cli/tests/non_interactive.rs` lines 252-284 at `37ace00`). `ts` is the only verb
    that runs the gate today (`crates/podssh-cli/tests/ts_behave.rs:221-227`).
-5. Same commit: `docs/STATUS.md`. `docs/cli.md:7462` needs no change.
+5. Same commit: `docs/STATUS.md`. `docs/cli.md:7496` needs no change.
 
 ## Decision
 
@@ -381,11 +381,11 @@ Measured offline:
 Read: `parse` returns at the first word when it is `-h`, `--help`, `-V` or
 `--version` (`crates/podssh-cli/src/tree.rs` lines 266-272 at `56b466b`), and never reads the
 rest. For a verb, clap reads each word before `--help` is answered
-(`crates/podssh-cli/src/tree.rs:239-248`), so an unknown word is refused there.
+(`crates/podssh-cli/src/tree.rs:240-249`), so an unknown word is refused there.
 
 ## Approach
 
-1. At `crates/podssh-cli/src/tree.rs:150-164`: `-h` or `--help` alone is
+1. At `crates/podssh-cli/src/tree.rs:151-165`: `-h` or `--help` alone is
    `Parsed::Help("")`. With one more word that names a verb
    (`crate::flags::verb_for`), it is `Parsed::Help` of that verb, as
    `podssh VERB --help` is. Any other word is `Parsed::Usage`:
@@ -606,7 +606,7 @@ variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
    which `each_variable_in_the_source_is_documented` requires
    (`crates/podssh-cli/src/man/facts/tests.rs:68-81`); "default: env
    PODSSH_TIMEOUT" in the help of each `--timeout` row, as `--relay-host` says
-   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:7596-7598`;
+   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:7630-7632`;
    `docs/STATUS.md`.
 5. Do this after T-008, so that a verb that does nothing still exits 70 first.
 
@@ -983,14 +983,14 @@ Read then: each value flag but `-i` and `-o` was `ArgAction::Set`.
 ## Approach
 
 1. The value flags of `ssh` keep each value (`ArgAction::Append`,
-   `crates/podssh-cli/src/tree.rs:72-82`).
+   `crates/podssh-cli/src/tree.rs:73-83`).
 2. `SshArgs::from_matches` picks the value as OpenSSH does: the first `-p` and
    `-l`, the last `-e`, `-E` and `-F`, and the first value of each `-o`
    keyword (`crates/podssh-cli/src/ssh/args.rs:308-467`).
 3. `ONCE` and `repeated` refuse a second `-J`, `-W`, `--relay-host`,
    `--relay-addr` or `--ca-file` with exit 64 before anything connects
    (`crates/podssh-cli/src/ssh/args.rs:234-303`, called at
-   `crates/podssh-cli/src/tree.rs:479-483`).
+   `crates/podssh-cli/src/tree.rs:480-484`).
 4. `docs/cli.md:1046-1051` and a note of the manual
    (`crates/podssh-cli/src/man/notes_ssh_more.rs:111-113`) state the rule.
 
@@ -1427,7 +1427,7 @@ as plain keys (`docs/STATUS.md`, section "Components"). T-027 covers that side.
 
 1. Rows: `-s CA`, `-I ID`, `-n PRINCIPALS`, `-V INTERVAL`, `-z SERIAL`,
    `-O OPTION` (repeatable), `-h` (a host certificate) and `-L`. `-h` is free:
-   a verb declares only `--help` (`crates/podssh-cli/src/tree.rs:93-102`). `-V`
+   a verb declares only `--help` (`crates/podssh-cli/src/tree.rs:94-103`). `-V`
    is a validity here, not the version: say so in `--help`, as the help says
    it for `-P` (`crates/podssh-cli/src/help/notes.rs:27-51`).
 2. Read the CA key as `-y` reads a private key (a passphrase by prompt or
@@ -1517,7 +1517,7 @@ the `sshd` login check fails.
 - At `8290fe1` the gate's step release failed in CI: in the box, `-V -5m:+1h` was refused with 64,
   as clap read a value that starts with `-` as flags, where getopt takes the next word; the checks
   of an expired certificate and of another principal then passed with no certificate made. The next
-  commit lets `-V` take such a value (`crates/podssh-cli/src/tree.rs:45-50`), tests it
+  commit lets `-V` take such a value (`crates/podssh-cli/src/tree.rs:45-51`), tests it
   (`a_validity_may_start_with_a_hyphen`; planted, the old parse failed it with 64), and counts
   each of the two refusals only once its certificate is made.
 
@@ -1879,11 +1879,11 @@ flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
 `crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:375`,
 `crates/podssh-ssh/src/keys.rs:372` and `crates/podssh-cli/src/keygen.rs:413`.
-Its refusals name the real remedies (`docs/cli.md:7553-7555`). Commands use
+Its refusals name the real remedies (`docs/cli.md:7587-7589`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
 `parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:385-412`,
 `crates/podssh-cli/src/ts.rs:56-65`) and `refuse_jsonl_in_proxy`
-(`crates/podssh-cli/src/tree.rs:224-227`).
+(`crates/podssh-cli/src/tree.rs:225-228`).
 
 ## Approach
 

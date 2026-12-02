@@ -35,7 +35,7 @@
 //! each key for a one-time code after it (T-115, `totp/`). With
 //! `--gateway FILE` the login name picks an upstream, where serve logs in
 //! with a certificate of its own, and each channel is carried there
-//! (T-836, `gateway/`).
+//! (T-836, `gateway/`), or an approval service names it (T-1087).
 
 pub mod algorithms;
 pub mod audit;
@@ -232,6 +232,8 @@ pub struct Settings {
     /// `--gateway FILE` (T-836): the route table; each login goes upstream,
     /// and nothing runs here. None serves this host.
     pub gateway: Option<Arc<gateway::Table>>,
+    /// `--gateway approve:URL` (T-1087): the service that decides each login.
+    pub approval: Option<Arc<gateway::approve::Approval>>,
 }
 
 /// `--pty`: what a pty request that no pty serves meets (T-111).
@@ -360,15 +362,20 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     // No key, no login: the caller refuses the start first, and this holds
-    // it for each other caller. A gateway's keys are its routes'.
-    if keys.is_empty() && settings.gateway.is_none() {
+    // it for each other caller. A gateway's keys are its routes' or service's.
+    if keys.is_empty() && settings.gateway.is_none() && settings.approval.is_none() {
         return Err("no authorized key: nobody could log in".into());
     }
     let stage = control.watch();
     if *stage.borrow() != Stage::Serving {
         return Ok(());
     }
-    let config = Arc::new(config(host_key));
+    // An approval gateway reads the first lines itself (T-1087).
+    let (stream, approval) =
+        gateway::approve::preamble::arrive_for(stream, settings.approval.as_ref(), settings.peer).await?;
+    let mut config = config(host_key);
+    config.methods = gateway::approve::methods(approval.is_some()).unwrap_or(config.methods);
+    let config = Arc::new(config);
     // In the server's table from the first byte: a reload that comes during
     // the login still finds the connection (T-842).
     let conn = control.live.join(settings.peer);
@@ -378,9 +385,9 @@ where
     let stream = policy_gate::Gated::new(stream, &conn, &settings);
     let watched = Watched { control: &control, conn: &conn, stage, revoked, login };
     let (ctl, joined) = (control.clone(), conn.clone());
-    match settings.gateway.clone() {
-        Some(table) => drive(config, stream, gateway::Gateway::new(table, settings, ctl, joined), watched).await,
-        None => drive(config, stream, handler::Served::new(keys, settings, ctl, joined), watched).await,
+    match (settings.gateway.clone(), approval) {
+        (None, None) => drive(config, stream, handler::Served::new(keys, settings, ctl, joined), watched).await,
+        (table, up) => drive(config, stream, gateway::Gateway::new(table, up, settings, ctl, joined), watched).await,
     }
 }
 

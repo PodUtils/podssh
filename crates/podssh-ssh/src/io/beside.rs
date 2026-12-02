@@ -86,6 +86,17 @@ impl<M> Backlog<M> {
         Some(msg)
     }
 
+    /// `msgs`, read before the pump began, handed on first, in their order
+    /// (the gateway's session that waited for its approval, T-1087).
+    pub fn early<S: Source<Msg = M>>(most: usize, msgs: impl IntoIterator<Item = M>) -> Self {
+        let mut backlog = Backlog::with_most(most);
+        for msg in msgs {
+            let size = S::size(&msg);
+            backlog.push(msg, size);
+        }
+        backlog
+    }
+
     /// How many messages wait to be handed on.
     #[cfg(test)]
     fn len(&self) -> usize {

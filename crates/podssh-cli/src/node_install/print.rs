@@ -108,12 +108,15 @@ pub(super) fn serve_words(args: &ServeArgs, name: &str) -> Result<Vec<String>, R
     if let Some(file) = &args.totp {
         words.extend(["--totp".to_string(), absolute("--totp", file)?]);
     }
-    // A gateway's table (T-836): a file by its path, net:NAME as it is, and
-    // the CA keys and the document's URL of a gateway of the net (T-902).
+    // A gateway's table (T-836): a file by its path, net:NAME and
+    // approve:URL as they are, and the CA keys and the document's URL of a
+    // gateway of the net (T-902).
     if let Some(value) = &args.gateway {
-        let table = match crate::serve_gateway_net::name_of(value) {
-            Some(_) => value.clone(),
-            None => absolute("--gateway", value)?,
+        let named = crate::serve_gateway_net::name_of(value).is_some();
+        let table = if named || crate::serve_gateway_approve::url_of(value).is_some() {
+            value.clone()
+        } else {
+            absolute("--gateway", value)?
         };
         words.extend(["--gateway".to_string(), table]);
     }
@@ -130,6 +133,26 @@ pub(super) fn serve_words(args: &ServeArgs, name: &str) -> Result<Vec<String>, R
         if let Some(value) = value {
             words.extend([flag.to_string(), value.clone()]);
         }
+    }
+    // An approval gateway's files by their paths, its values as they are
+    // (T-1087).
+    let approve = &args.approve;
+    for (flag, file) in [("--gateway-token", &approve.token), ("--gateway-via-key", &approve.via_key)] {
+        if let Some(file) = file {
+            words.extend([flag.to_string(), absolute(flag, file)?]);
+        }
+    }
+    for (flag, value) in [
+        ("--gateway-hold", &approve.hold),
+        ("--gateway-hold-pty", &approve.hold_pty),
+        ("--gateway-label", &approve.label),
+    ] {
+        if let Some(value) = value {
+            words.extend([flag.to_string(), value.clone()]);
+        }
+    }
+    for net in &approve.nets {
+        words.extend(["--gateway-upstream-net".to_string(), net.clone()]);
     }
     for pattern in &args.accept_env {
         words.extend(["--accept-env".to_string(), pattern.clone()]);

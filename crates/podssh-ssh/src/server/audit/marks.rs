@@ -220,6 +220,38 @@ impl Trail {
     }
 }
 
+/// The lines of an approval gateway's decisions (T-1087), apart from its
+/// connection's trail so that a task of the connection can keep them: who
+/// asked, for which machine, by which lane, and what the service said.
+#[derive(Clone, Default)]
+pub struct Decisions {
+    inner: Option<(Arc<Audit>, String)>,
+}
+
+impl Decisions {
+    /// A `serve.gateway.decision` line: `decision` with `pairs`, each text
+    /// cut at [`MOST_TEXT`].
+    pub fn line(&self, decision: &str, pairs: &[(&str, Option<&str>)]) {
+        let Some((audit, conn)) = &self.inner else { return };
+        let level = if matches!(decision, "granted" | "pending" | "approved") { Level::Info } else { Level::Warn };
+        let mut fields = Map::new();
+        fields.insert("conn".into(), Value::from(conn.as_str()));
+        fields.insert("decision".into(), Value::from(decision));
+        for (k, v) in pairs {
+            let value = v.map_or(Value::Null, |v| Value::from(bounded(v, MOST_TEXT).0));
+            fields.insert((*k).to_string(), value);
+        }
+        audit.line("serve.gateway.decision", level, fields);
+    }
+}
+
+impl Trail {
+    /// The decisions' lines of this connection.
+    pub fn decisions(&self) -> Decisions {
+        Decisions { inner: self.inner.as_ref().map(|inner| (inner.audit.clone(), inner.conn.clone())) }
+    }
+}
+
 impl Drop for Trail {
     fn drop(&mut self) {
         if let Some(inner) = &self.inner {

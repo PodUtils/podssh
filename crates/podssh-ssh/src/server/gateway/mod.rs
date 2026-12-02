@@ -20,7 +20,10 @@
 //! The table comes from a [`Source`]: the file of `--gateway FILE`, or the
 //! gateway's section of the net's signed document (`--gateway net:NAME`,
 //! T-902), which podssh-cli reads and whose CA keys stay in files here.
+//! With `--gateway approve:URL` no table is read: an approval service
+//! decides each login, and names its upstream (T-1087, `approve/`).
 
+pub mod approve;
 mod handler;
 mod pump;
 pub mod routes;

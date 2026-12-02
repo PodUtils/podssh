@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1017 entries: 17 open, 31 partial, 14 blocked, 955 done.**
+**1018 entries: 18 open, 31 partial, 14 blocked, 955 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 1 | 6 | 3 | 106 | 116 |
-| P2 | 11 | 20 | 4 | 351 | 386 |
+| P2 | 12 | 20 | 4 | 351 | 387 |
 | P3 | 5 | 5 | 7 | 497 | 514 |
-| **All** | 17 | 31 | 14 | 955 | 1017 |
+| **All** | 18 | 31 | 14 | 955 | 1018 |
 
 ## Entries
 
@@ -1093,3 +1093,4 @@ repository and CI).
 | [T-1084](relay.md) | P2 | M | M10 | feature | open | A client takes a relay role's session budget above 64 MiB, and the role's road window grows to 16 MiB |
 | [T-1085](ssh.md) | P3 | M | backlog | feature | open | `vsock://` and `podvm://` as targets of a jump |
 | [T-1086](release.md) | P3 | M | backlog | feature | open | A slim build profile for small bootstrap hosts |
+| [T-1087](serve.md) | P2 | M | backlog | feature | open | `podssh serve --gateway approve:URL`: logins that an approval service decides |

@@ -6,7 +6,8 @@
 //! (T-159); a unit of systemd that runs it (T-709); the message of the day
 //! (T-119); the marks of a shell (T-120); listeners that the user asks for
 //! (T-124); an audit log (T-116); a one-time code (T-115); a gateway to
-//! private hosts by the login name (T-836), its routes from the net (T-902).
+//! private hosts by the login name (T-836), its routes from the net (T-902),
+//! its logins decided by an approval service (T-1087).
 
 use super::{row, FlagKind, FlagRow};
 
@@ -75,10 +76,10 @@ pub const SERVE_FLAGS: &[FlagRow] = &[
         "make a new secret in FILE, mode 0600, never over a file that is there, print its path alone, and exit", None),
     // A gateway: the login name picks an upstream, logged in by a certificate (T-836).
     row(None, "gateway", Some("FILE"), FlagKind::Supported,
-        "serve as a gateway: the login name picks a route of FILE, whose keys may take it. serve logs in at the route's pinned upstream by a certificate of its CA, and carries each session and forward there; nothing runs here. net:NAME takes the routes of the gateway NAME from the net's signed document that this host holds", None),
+        "serve as a gateway: the login name picks a route of FILE, whose keys may take it. serve logs in at the route's pinned upstream by a certificate of its CA, and carries each session and forward there; nothing runs here. net:NAME takes the routes of the gateway NAME from the net's signed document that this host holds; approve:URL asks the approval service at URL for each login", None),
     // The routes of a gateway in the net's signed document (T-902).
     row(None, "gateway-ca", Some("FILE"), FlagKind::Supported,
-        "with --gateway net:NAME: a CA's private key, mode 0600 with no passphrase, whose public half a route of the document names; may be repeated; a route whose CA is none of them is refused", None),
+        "with --gateway net:NAME: a CA's private key, mode 0600 with no passphrase, whose public half a route of the document names; may be repeated; a route whose CA is none of them is refused. With --gateway approve:URL: the one CA that signs each login's certificate", None),
     row(None, "net-url", Some("URL"), FlagKind::Supported,
         "with --gateway net:NAME: take the net's document from URL, an https:// URL, as podssh node --net-url does: fetched at the start, unless the copy from it is younger than --net-ttl, then again each --net-ttl (default: NetUrl of the settings file)", None),
     row(None, "net-owner", Some("KEY"), FlagKind::Supported,
@@ -87,6 +88,19 @@ pub const SERVE_FLAGS: &[FlagRow] = &[
         "with --net-url: fetch the document again each SECONDS, 60 to 86400 (default 300)", None),
     row(None, "net-stale", Some("SECONDS"), FlagKind::Supported,
         "with --net-url: read the copy for SECONDS more past --net-ttl while its server fails, 0 to 604800 (default 3600); past that, the gateway lets nobody in", None),
+    // An approval service in place of routes (T-1087).
+    row(None, "gateway-token", Some("FILE"), FlagKind::Supported,
+        "with --gateway approve:URL: the file of the service's bearer token, mode 0600, trimmed; sent as Authorization: Bearer and never printed", None),
+    row(None, "gateway-via-key", Some("FILE"), FlagKind::Supported,
+        "with --gateway approve:URL: the file of the key, mode 0600, trimmed, 32 characters at least, that signs the PODSSH-VIA preamble of the service's WebSocket lane (HMAC-SHA256); without it each preamble is refused", None),
+    row(None, "gateway-hold", Some("SECS"), FlagKind::Supported,
+        "with --gateway approve:URL: how long a session with no pty waits for the operator, 1 to 3600 (default: 30)", None),
+    row(None, "gateway-hold-pty", Some("SECS"), FlagKind::Supported,
+        "with --gateway approve:URL: how long a session with a pty, and a login with no key, waits for the operator, 1 to 3600 (default: 600)", None),
+    row(None, "gateway-upstream-net", Some("NET"), FlagKind::Supported,
+        "with --gateway approve:URL: a network, ADDRESS/BITS, that a granted upstream may be in; may be repeated; an upstream in none of them is refused (default: 100.64.0.0/10)", None),
+    row(None, "gateway-label", Some("WORD"), FlagKind::Supported,
+        "with --gateway approve:URL: the first word of each line that the client is shown, 1 to 32 of A-Z a-z 0-9 . _ - (default: podssh)", None),
     row(None, "audit-verify", Some("FILE"), FlagKind::Supported,
         "check the chain of the audit log FILE, print what it found and the last line's SHA-256, and exit: 0 when it holds, 65 when a line was changed, 66 when FILE cannot be read", None),
     // A unit of systemd that runs serve NAME, printed (T-709).

@@ -22,7 +22,9 @@
 //! A client's `-R` is a pair of the relay, whose node runs here, with no
 //! bind (T-123, `serve_forward.rs`). `--gateway FILE` sends each login to
 //! the upstream of its route (T-836, `serve_gateway.rs`); `--gateway net:NAME`
-//! takes the routes of the net's signed document (T-902).
+//! takes the routes of the net's signed document (T-902); `--gateway
+//! approve:URL` asks an approval service at each login (T-1087,
+//! `serve_gateway_approve.rs`).
 
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -78,6 +80,8 @@ pub struct ServeArgs {
     /// the routes of the net's document, with its flags (T-902).
     pub gateway: Option<String>,
     pub net: crate::serve_gateway_net::NetFlags,
+    /// The flags of `--gateway approve:URL` (T-1087).
+    pub approve: crate::serve_gateway_approve::ApproveFlags,
     pub pty: Option<String>,
     /// `--motd FILE`: the message of the day (T-119).
     pub motd: Option<String>,
@@ -124,6 +128,7 @@ impl ServeArgs {
             totp_new: matches.get_one::<String>("totp-new").cloned(),
             gateway: matches.get_one::<String>("gateway").cloned(),
             net: crate::serve_gateway_net::NetFlags::of(matches),
+            approve: crate::serve_gateway_approve::ApproveFlags::of(matches),
             pty: matches.get_one::<String>("pty").cloned(),
             motd: matches.get_one::<String>("motd").cloned(),
             shell_integration: matches.get_flag("shell-integration"),
@@ -264,6 +269,7 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
         audit: audit.clone(),
         totp,
         gateway: sources.table(),
+        approval: sources.approval(),
     };
     // A listener for -R that PODSSH_LISTEN refuses: 78 before any client.
     if args.remote_listen
