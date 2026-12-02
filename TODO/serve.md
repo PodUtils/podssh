@@ -1062,10 +1062,10 @@ out with matching digests.
   T-079), and the operator connects through the relay (T-084).
 - Read: `vi`, `less` and `top` need a real pty (`docs/terminal.md:257-261`).
   The measured sandboxes have no `/dev/ptmx` (`docs/target-environment.md:26`,
-  `docs/STATUS.md:538`). With no pty device, no podssh code can give the child
+  `docs/STATUS.md:539`). With no pty device, no podssh code can give the child
   a tty: shims are excluded (`docs/decisions.md:115`).
 - Read: one relay session carries 64 MiB, both directions together
-  (`docs/relay.md:758`; measured: `docs/STATUS.md:546`). 200 MiB each way
+  (`docs/relay.md:758`; measured: `docs/STATUS.md:547`). 200 MiB each way
   needs the new sessions of T-137.
 - Read: the box matches the sandbox, except the `EACCES` on loopback
   `connect()` (`scripts/test_in_box.sh:67-74`).
@@ -2953,7 +2953,7 @@ no reason (`docs/target-environment.md:88-89`).
   the report are older; the content is at the lines given here.
 - Read: the report says that `docs/cli.md` records why podssh does not call
   `getpwuid`. It does not; that record is `docs/target-environment.md:37-44`.
-- Read: a sandbox mounts `/tmp` and `$HOME` noexec (`docs/STATUS.md:538`):
+- Read: a sandbox mounts `/tmp` and `$HOME` noexec (`docs/STATUS.md:539`):
   the mode bits pass there, the exec fails, and `access(X_OK)` fails. doctor
   runs a real copy, as "only a real attempt tells them apart"
   (`crates/podssh-cli/src/doctor/host.rs:246-248`).
@@ -3009,7 +3009,7 @@ a data file `dash` (mode 0644), a data file with mode 0755 (the spawn or its
 run fails), a link to a missing file and a good shell: each failure is
 named, and the good shell wins. A planted `exists()` test fails the
 directory case (`t222-exists-test`). A copy of `/bin/sh` in `/dev/shm`
-(noexec: `docs/STATUS.md:485`) is refused as `--shell`, in serve_shell.rs
+(noexec: `docs/STATUS.md:486`) is refused as `--shell`, in serve_shell.rs
 and through the binary in crates/podssh-cli/tests/serve_openssh.rs, each
 "did not run" where `/dev/shm` is not noexec. The binary refuses a missing
 named shell with 78, and OpenSSH's client meets the same line. The static
@@ -3027,10 +3027,10 @@ the entry joins the work order by its priority.
   `/bin/sh` after it. That choice is the client's, and stays apart; the server's search is
   crates/podssh-ssh/src/server/shell.rs. `serve` is a verb since T-107, with its flags in
   `crates/podssh-cli/src/flags/serve.rs` (Approach item 6's `flags.rs` is that file).
-- `docs/STATUS.md:537` is now the head of a table of two sandboxes and says nothing of noexec. The
-  noexec mount that the record measured is `/dev/shm` (`docs/STATUS.md:485`, `docs/STATUS.md:512`),
+- `docs/STATUS.md:538` is now the head of a table of two sandboxes and says nothing of noexec. The
+  noexec mount that the record measured is `/dev/shm` (`docs/STATUS.md:486`, `docs/STATUS.md:513`),
   and a home that runs no program is podvm's `/state/home` (`docs/target-environment.md:37-44`).
-  The Prove's `docs/STATUS.md:483` is `docs/STATUS.md:485`.
+  The Prove's `docs/STATUS.md:484` is `docs/STATUS.md:486`.
 - doctor's "only a real attempt tells them apart" moved to `crates/podssh-cli/src/doctor/host.rs:232`.
 - Approach item 2's spawn that fails: glibc's `execvp`, which Rust's `Command` calls with a
   `pre_exec`, hands a file that the kernel refuses with ENOEXEC to `/bin/sh` as a script, so the
@@ -3089,10 +3089,10 @@ criterion of M5 (T-113) needs them.
 
 - Read: `podssh doctor` asks for a pty with `posix_openpt`
   (`crates/podssh-cli/src/doctor/unix.rs:95-153`). Both real sandboxes have no
-  `/dev/ptmx` (`docs/STATUS.md:538`), and the target has no `/dev/pts`
+  `/dev/ptmx` (`docs/STATUS.md:539`), and the target has no `/dev/pts`
   (`docs/target-environment.md:26`).
 - Read: the box and the sandboxes run with `NoNewPrivs=1` and a seccomp
-  filter (`docs/STATUS.md:501`). With `NoNewPrivs=1`, a process can add a
+  filter (`docs/STATUS.md:502`). With `NoNewPrivs=1`, a process can add a
   filter of its own; a filter is inherited by each child.
 - Read, not measured here: for a program, a tty is the success of the tty
   `ioctl` calls on its descriptors. musl's `isatty` calls `TIOCGWINSZ`;
@@ -3176,8 +3176,8 @@ instance can be one more path of that list, and serve grants a `pty-req` on what
 
 2026-11-13 (T-248's draft; the measurements are [docs/research/serve-tty.md](../docs/research/serve-tty.md)).
 
-- The citations of the Premise moved: the sandboxes' "no `/dev/ptmx`" is `docs/STATUS.md:537`, the
-  box's `NoNewPrivs=1` and seccomp `docs/STATUS.md:500`, and the refusals of `unshare`, `mount` and
+- The citations of the Premise moved: the sandboxes' "no `/dev/ptmx`" is `docs/STATUS.md:538`, the
+  box's `NoNewPrivs=1` and seccomp `docs/STATUS.md:501`, and the refusals of `unshare`, `mount` and
   `chroot` `docs/target-environment.md:19`.
 - The third Premise holds, measured: a static glibc 2.39 `isatty` asks `TCGETS` and a static musl one
   `TIOCGWINSZ`.
@@ -6476,7 +6476,7 @@ operator through vps-setup's coordinator (2026-12-02)
 **Milestone:** backlog
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6551,3 +6551,34 @@ the test plays: a grant runs at once; pending then granted runs, with the URL on
 hold exits 255; a denial and an upstream outside the networks are refused; a preamble names the machine and the
 client, and one whose mac fails closes; a client with no key is let in once approved; under `--listen` the direct
 lane's client is the TCP peer, and a copied preamble is refused.
+
+## Done
+
+2026-12-02: drafted for vps-setup's eph-ssh on the branch `eph-approval-gateway` (`1c3c38bf`, the gateway; `97cd68de`, the
+nonces of a gateway of `--listen`), built and run on a fleet host (Rust 1.100.1, OpenSSH 10.0p2's client and sshd):
+
+- The service and its answers, `crates/podssh-ssh/src/server/gateway/approve/`: `answer.rs` (each decision read
+  strictly; a status other than 200 is a refusal), `service.rs` (the HTTPS client with the bearer, `POST login`, the
+  wait loop, the lines that the client is shown), `preamble.rs` (the first line, the HMAC, the stream that russh
+  then reads), `held.rs` (a pending session: its held requests, the wait, the twin, the replay), `mod.rs` (the
+  approval, its networks). Tests: `answer_tests.rs`, `preamble_tests.rs`, `service_tests.rs` (the wait under a paused
+  clock), and the networks in `mod.rs`.
+- The handler, `crates/podssh-ssh/src/server/gateway/handler_approve.rs` beside `handler.rs`; the pump takes a
+  channel already split and the messages that came while it waited (`pump.rs`, `Backlog::early` in
+  `crates/podssh-ssh/src/io/beside.rs`); `serve` reads the first lines before russh (`server/mod.rs`); the audit
+  log's `serve.gateway.decision` lines (`crates/podssh-ssh/src/server/audit/marks.rs`).
+- The command line, `crates/podssh-cli/src/serve_gateway_approve.rs`, its table of refusals in
+  `serve_gateway_approve_tests.rs`, the flag rows, `--print-unit`, the manual's `GATEWAY_APPROVE`, `docs/cli.md`.
+- Against OpenSSH, `crates/podssh-cli/tests/serve_gateway_approve.rs`: five tests, the service a thread of the
+  test on the loopback, the fifth a gateway of `--listen`.
+
+The run: `CARGO_BUILD_JOBS=4 cargo test -p podssh-ssh --lib server::gateway`: 16 passed (the crate's `--lib`: 639);
+`-p podssh-cli --lib serve_gateway`: 4 passed; `--test serve_gateway_approve`: 5 passed; `--test
+serve_gateway_openssh`: 4 passed. Planted: a preamble whose mac is not checked fails two unit tests and
+`a_preamble_names_the_machine_and_the_client_and_one_whose_mac_fails_closes` (the forged line logs in); a grant
+outside the networks taken fails `a_grant_routes_only_inside_the_allowed_networks` and
+`a_grant_runs_at_once_and_a_denial_or_a_far_upstream_is_refused`. Clippy with the gate's lints and rustfmt: clean.
+`-p podssh-cli --lib`: 1420 passed, 5 failed that are not this entry's: three of `serve_keys` and one of
+`list_hosts` under that host's umask 0002 (they pass under 022), and `man::facts`, which fails at `5dcfdcdc` too
+(`AF_NETLINK` of `crates/podssh-cli/src/node_install/system_text.rs`). A static `x86_64-unknown-linux-musl`
+release binary went to vps-setup, with its SHA-256 and the commit beside it. The entry is done.
