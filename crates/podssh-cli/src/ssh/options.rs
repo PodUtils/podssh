@@ -25,6 +25,8 @@ pub struct Settings {
     pub host_name: Option<String>,
     pub host_key_alias: Option<String>,
     pub identity_files: Vec<String>,
+    /// `CertificateFile` (T-1100): a list, as `IdentityFile`.
+    pub certificate_files: Vec<String>,
     pub identities_only: Option<bool>,
     pub identity_agent: Option<String>,
     /// `ForwardAgent`: whether to forward the agent (the first value; a path
@@ -145,6 +147,7 @@ impl Settings {
             "hostname" => set(&mut self.host_name, value.to_string()),
             "hostkeyalias" => set(&mut self.host_key_alias, value.to_string()),
             "identityfile" => add(&mut self.identity_files, unquote(value)),
+            "certificatefile" => add(&mut self.certificate_files, unquote(value)),
             "identitiesonly" => set(&mut self.identities_only, yes_no(value).ok_or_else(|| bad("expected yes or no"))?),
             "identityagent" => set(&mut self.identity_agent, unquote(value)),
             "forwardagent" => match (yes_no(value), unquote(value)) {
@@ -370,6 +373,8 @@ impl Settings {
     pub fn then_file(self, file: Settings) -> Settings {
         let mut identity_files = self.identity_files;
         file.identity_files.into_iter().for_each(|f| add(&mut identity_files, f));
+        let mut certificate_files = self.certificate_files;
+        file.certificate_files.into_iter().for_each(|f| add(&mut certificate_files, f));
         // The first SetEnv holds whole: the command line's, else the file's.
         let set_env = if self.set_env.is_empty() { file.set_env } else { self.set_env };
         let mut send_env = self.send_env;
@@ -390,6 +395,7 @@ impl Settings {
             host_name: self.host_name.or(file.host_name),
             host_key_alias: self.host_key_alias.or(file.host_key_alias),
             identity_files,
+            certificate_files,
             identities_only: self.identities_only.or(file.identities_only),
             identity_agent: self.identity_agent.or(file.identity_agent),
             forward_agent: self.forward_agent.or(file.forward_agent),

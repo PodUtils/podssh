@@ -226,6 +226,9 @@ pub struct Options {
     pub user: String,
     /// Key files to try, in order. Empty means the caller found none.
     pub identity_files: Vec<PathBuf>,
+    /// `CertificateFile` (T-1100): user certificates, each offered with the
+    /// key that it holds; empty: `KEY-cert.pub` beside each key file.
+    pub certificate_files: Vec<PathBuf>,
     /// `IdentitiesOnly`: offer only `identity_files`, even when an agent holds
     /// other keys.
     pub identities_only: bool,
@@ -389,6 +392,7 @@ impl Options {
             jump_options: Vec::new(),
             user,
             identity_files: Vec::new(),
+            certificate_files: Vec::new(),
             identities_only: false,
             agent: Agent::FromEnvironment,
             forward_agent: Agent::Off,

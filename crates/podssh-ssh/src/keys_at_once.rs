@@ -57,8 +57,12 @@ impl PublicKeys {
     }
 
     /// The key that the server took, after a success of the usual way: the
-    /// one offered last.
+    /// one offered last. None when a certificate went last (T-1100): the
+    /// plain key, signed at once, is not what the server took.
     pub(crate) fn last_offered(&self) -> Option<&PublicKey> {
+        if self.last_cert == Some(self.offered.len()) {
+            return None;
+        }
         self.offered.last()
     }
 

@@ -15,6 +15,7 @@ use super::tokens::Tokens;
 /// The lists of a login, made from its settings.
 pub(super) struct Login {
     identity_files: Vec<PathBuf>,
+    certificate_files: Vec<PathBuf>,
     user_known_hosts: Vec<PathBuf>,
     no_user_known_hosts: Option<&'static str>,
     global_known_hosts: Vec<PathBuf>,
@@ -34,6 +35,9 @@ pub(super) fn login(cli_files: &[String], settings: &Settings, tokens: &Tokens, 
     if identity_files.is_empty() {
         identity_files = env.home.as_deref().map(default_identity_files).unwrap_or_default();
     }
+    // The user certificates take the tokens and `~` of a key file (T-1100).
+    let certificate_files: Vec<PathBuf> =
+        settings.certificate_files.iter().map(|p| expand("-o CertificateFile=", p)).collect::<Result<_, _>>()?;
     let known = |setting: &str, list: &Option<Vec<String>>, default: Vec<PathBuf>| -> Result<Vec<PathBuf>, String> {
         Ok(match list {
             Some(files) if files.iter().any(|f| f.eq_ignore_ascii_case("none")) => Vec::new(),
@@ -70,7 +74,15 @@ pub(super) fn login(cli_files: &[String], settings: &Settings, tokens: &Tokens, 
         (false, Some(false)) => Some("-o PubkeyAuthentication=no".to_string()),
         (false, _) => Some("PreferredAuthentications does not list publickey".to_string()),
     };
-    Ok(Login { identity_files, user_known_hosts, no_user_known_hosts, global_known_hosts, methods, publickey_off })
+    Ok(Login {
+        identity_files,
+        certificate_files,
+        user_known_hosts,
+        no_user_known_hosts,
+        global_known_hosts,
+        methods,
+        publickey_off,
+    })
 }
 
 impl Login {
@@ -78,6 +90,7 @@ impl Login {
     /// takes: its host keys, its prompts and its times.
     pub(super) fn apply(self, options: &mut Options, settings: &Settings) {
         options.identity_files = self.identity_files;
+        options.certificate_files = self.certificate_files;
         options.identities_only = settings.identities_only.unwrap_or(false);
         options.strict_host_key_checking = settings.strict.unwrap_or(StrictHostKeyChecking::Ask);
         options.user_known_hosts = self.user_known_hosts;

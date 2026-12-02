@@ -103,8 +103,8 @@ pub(super) const MORE: &[&str] = &[
      which podssh does not apply, such as VerifyHostKeyDNS and BindAddress, get one note when you give them. They get \
      none for the system's ssh_config and none with -q; the keywords that \
      change nothing get a note at -v that names their place.",
-    "Paths in -i and in the IdentityFile, UserKnownHostsFile, GlobalKnownHostsFile, IdentityAgent and \
-     ForwardAgent keywords take the tokens of OpenSSH: %% %C %d %h %i %j %k %L %l %n %p %r %u, with \
+    "Paths in -i and in the IdentityFile, CertificateFile, UserKnownHostsFile, GlobalKnownHostsFile, IdentityAgent \
+     and ForwardAgent keywords take the tokens of OpenSSH: %% %C %d %h %i %j %k %L %l %n %p %r %u, with \
      OpenSSH's values. %u is the local user and %r the remote one. An unknown token is refused: exit 64 for -o, \
      and 78 with FILE:LINE for a line of a file. \
      ${NAME} in them is the variable NAME, which must be set (exit 64); a whole $NAME as IdentityAgent or \
@@ -112,6 +112,16 @@ pub(super) const MORE: &[&str] = &[
      as typed. A private key file that others can read is used after a warning, where OpenSSH refuses it: on some \
      hosts chmod changes nothing. A public key or a certificate named by -i is said as one, with the private key's \
      name.",
+    "podssh ssh offers a user certificate before the key that it holds, as OpenSSH does. It goes in its own \
+     algorithm, such as ssh-ed25519-cert-v01@openssh.com, signed by that key; the plain key goes after it. The \
+     certificates are those of CertificateFile, which is repeatable. Each goes with the key file or agent key whose \
+     key it holds. With no CertificateFile, KEY-cert.pub beside each key file KEY is read, as OpenSSH reads it. The \
+     agent's certificates go before its plain keys; with IdentitiesOnly, only those of the key of a key file. A \
+     certificate that is not valid now, or a host's, is said in one line with its ID and serial, and not offered. \
+     Its start may be 60 s ahead of this host's clock; its end is strict. One of CertificateFile whose key no key \
+     here holds is said when the keys run out. PubkeyAcceptedAlgorithms holds a certificate by the algorithm of its \
+     key. A certificate of a key file of a security key or a TPM is not offered yet; the agent signs one that it \
+     holds.",
     "A repeated value follows OpenSSH: the first -p and -l, the last -e, -E and -F, and the first value \
      of each -o keyword. A second -J or -W is refused, and so is a second --relay-host, --relay-addr or \
      --ca-file: give several hops, hosts or addresses as one comma list. A value in double quotes loses them, as \

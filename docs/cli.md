@@ -113,8 +113,7 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   podssh's own lists are russh's, and differ from OpenSSH's on purpose.
   `-c` and `-m` are refused, and name `-o Ciphers=LIST` and `-o MACs=LIST`.
 - **The other keywords of a restriction are said** (T-505). `BindAddress`,
-  `BindInterface`, `CertificateFile`, `ChannelTimeout`, `IPQoS`,
-  `RekeyLimit`, `SecurityKeyProvider`, `TCPKeepAlive`, `Tunnel`,
+  `BindInterface`, `ChannelTimeout`, `IPQoS`, `RekeyLimit`, `SecurityKeyProvider`, `TCPKeepAlive`, `Tunnel`,
   `TunnelDevice`, `UpdateHostKeys`, `VerifyHostKeyDNS` and `WarnWeakCrypto`
   are accepted and not applied; a value that the user gave, with `-o` or in
   a file of the user's (`-F`, `PODSSH_SSH_CONFIG`, `~/.ssh/config` and what
@@ -1096,7 +1095,7 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   instead says "Leave it out."
 - **`%` tokens are OpenSSH's** (ssh_config(5); the values of
   `DEFAULT_CLIENT_PERCENT_EXPAND_ARGS` in OpenSSH 10.3p1). In `-i`,
-  `IdentityFile`, `UserKnownHostsFile`, `GlobalKnownHostsFile`,
+  `IdentityFile`, `CertificateFile`, `UserKnownHostsFile`, `GlobalKnownHostsFile`,
   `IdentityAgent` and `ForwardAgent`: `%%`, `%C` (the SHA-1 of `%l%h%p%r%j`), `%d`, `%h` (the
   host, lowercased unless it is an address), `%i` (the user id), `%j` (the
   host of the last jump), `%k` (`HostKeyAlias`, else `%n`), `%L`, `%l`
@@ -1116,6 +1115,33 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   `$NAME` as the value of `IdentityAgent` or `ForwardAgent` is OpenSSH's
   older form: the variable that holds the path, and no agent when it is not
   set; `-G` prints it as given. Elsewhere `$NAME` is part of a file name.
+- **A user certificate goes before its key** (T-1100,
+  `crates/podssh-ssh/src/keys_cert.rs`), as OpenSSH's client offers it, so
+  that a server that lets in its CA's certificates (`podssh serve
+  --trusted-user-ca-keys`, sshd's `TrustedUserCAKeys`) takes it. The
+  certificates are those of `CertificateFile` (repeatable, with the tokens
+  and `~` of `IdentityFile`), each with the key file or agent key whose key
+  it holds; with no `CertificateFile`, `KEY-cert.pub` beside each key file
+  `KEY`, which OpenSSH reads only then too. Each goes in its own algorithm
+  (`ssh-ed25519-cert-v01@openssh.com`, `rsa-sha2-512-cert-v01@openssh.com`
+  and the others), signed by the key: a key file signs it here (RSA through
+  aws-lc-rs, never with SHA-1, T-257), and an agent that holds the plain key
+  signs it with that key. Then the plain key goes. The agent's own
+  certificates go before its plain keys, in the agent's order; with
+  `IdentitiesOnly`, only those whose key a key file holds, where OpenSSH
+  asks for the same certificate on disk. Each certificate goes once. One
+  that is not valid now is said in one line with its ID, serial and times,
+  and not offered: its start may be 60 s ahead of this host's clock, as
+  `podssh serve` takes it, and its end is strict. So is a host's
+  certificate, and a file that is no certificate (a public key, another
+  text, more than 64 KiB). A certificate of `CertificateFile` whose key no
+  key here holds is said when the keys run out; a `CertificateFile` that is
+  not there is said at `-v` alone, as a `Host *` block may name a file that
+  most hosts lack. `PubkeyAcceptedAlgorithms` holds a certificate by its
+  key's algorithm. A certificate of a key file of a security key or of a
+  TPM is not offered yet. A login by a certificate is not kept for the
+  signature at once of T-664, whose key is the plain one. `-G` prints each
+  `certificatefile` after the `identityfile` lines.
 - **A key's echo while a download runs** (T-661, `crates/podssh-ssh/src/pace/`).
   The window that podssh grants a channel bounds what its server has in flight,
   and so what waits in front of a key's echo in each queue between, the relay's
@@ -6918,8 +6944,9 @@ gives up each capability of the process (T-698), before it reads a file.
     `--revoke-ends-sessions` ends its sessions at that second, and a
     SIGHUP that no longer trusts its CA ends them. Each refusal is one line
     on serve's stderr with the key's fingerprint, the certificate's ID,
-    serial and CA, and in the audit log. podssh's own client offers no
-    user certificate yet (T-1100; `CertificateFile` is taken with a note).
+    serial and CA, and in the audit log. podssh's own client offers a
+    user certificate as OpenSSH's does (T-1100, in "Options of `podssh
+    ssh`").
   - **Revoked keys.** `--revoked-keys FILE`, as sshd's `RevokedKeys`: no
     key of it logs in, as a key, a certificate's key or a certificate's
     CA. Text, one entry a line, in the words of ssh-keygen's KRL spec: a

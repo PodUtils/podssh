@@ -7332,9 +7332,76 @@ Read `CertificateFile` and `KEY-cert.pub` beside each identity, as OpenSSH does;
 `*-cert-v01@openssh.com` algorithm first with the key's signature, then the plain key; an expired certificate is
 said in one line and not offered. The agent's certificates (an identity whose blob is a certificate) too.
 
+## Decision
+
+- **The order: each certificate just before the plain key that it holds.** OpenSSH 10.3p1 (`pubkey_prepare` of
+  `sshconnect2.c`) puts each `CertificateFile` first of all, and `KEY-cert.pub` after `KEY`. podssh offers each
+  certificate in the turn before its key, a key file's and an agent key's alike, so that a server that lets in a CA
+  alone sees the certificate first, and the plain key is never offered before the certificate that would have let
+  the user in. Lost: OpenSSH's exact order, which changes no outcome against a server that takes both.
+- **`KEY-cert.pub` only with no `CertificateFile`**, as OpenSSH's `load_public_identity_files` reads it. Lost:
+  reading both, which would offer a certificate that the user's `CertificateFile` meant to replace.
+- **A certificate that is not valid now is not offered**, as the Approach asks (OpenSSH offers it, and the server
+  refuses). Its start is taken 60 s early (the server's clock may run ahead; `podssh serve` takes it so), its end
+  strict, as sshd checks it. Lost: no grace at the start, which would pass over a certificate that a server whose
+  clock runs ahead takes.
+- **The agent signs a certificate of a file whose plain key it holds**, as OpenSSH finds the private key of a
+  certificate among its identities (`sign_and_send_pubkey`): the request names the plain key, as an agent finds a key
+  by its blob. A certificate that the agent holds goes as it is. The agent's certificates go before its plain keys.
+  With `IdentitiesOnly`, an agent's certificate goes when a key file holds its key; OpenSSH asks for the same
+  certificate on disk. Lost: OpenSSH's stricter match, which passes over a certificate that a tool put in the agent
+  alone, beside the user's own key file.
+- **A login by a certificate is not kept for T-664's signature at once**, which signs the plain key: the next login
+  goes the usual way, with the certificate first.
+- **`PubkeyAcceptedAlgorithms` holds a certificate by its key's algorithm.** podssh's list does not take the names
+  of certificates yet (`crates/podssh-ssh/src/algorithms/names.rs`); a list that names `ssh-ed25519` lets its
+  certificate go.
+- **A certificate of a key file of a security key or a TPM is not offered yet**: those keys sign in their own
+  devices through their own paths, which no test here can reach. The agent signs one that it holds.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test serve_certificates
+cargo test -p podssh-cli --test serve_certificates_client
+cargo test -p podssh-ssh --lib keys::cert_of
+cargo test -p podssh-cli --lib -- ssh::keywords ssh::dump ssh::options
 ```
+
+## Correction
+
+The Prove names `serve_certificates`, the test of T-1078, which has 469 lines: the client's cases are in a file of
+their own, `crates/podssh-cli/tests/serve_certificates_client.rs`, and the Prove runs it too, with the units of the
+pairing and the validity (`crates/podssh-ssh/src/keys_cert_tests.rs`).
+
+## Done
+
+Drafted 2026-12-02 by a drafting agent; not built or run in the draft. Files: `crates/podssh-ssh/src/keys_cert.rs`
+(the certificates of `CertificateFile` and beside each key file, their validity, a key file's certificate signed by
+it: Ed25519 and ECDSA through russh's `authenticate_openssh_cert`, RSA through aws-lc-rs and
+`authenticate_certificate_with`), `crates/podssh-ssh/src/keys_cert_tests.rs`, `crates/podssh-ssh/src/keys_agent.rs`
+(the agent's part of `keys.rs`, moved for the length of that file, with its certificates and a signer that signs a
+file's certificate with the agent's plain key), `crates/podssh-ssh/src/keys.rs` (a key file's certificates before
+it), `crates/podssh-ssh/src/keys_at_once.rs`, `crates/podssh-ssh/src/options.rs` (`certificate_files`);
+`crates/podssh-cli/src/ssh/` `options.rs`, `login.rs`, `jump.rs`, `keywords.rs` (`CertificateFile` applied, no
+longer noted), `dump.rs` (`-G` prints `certificatefile`); the manual (`notes_ssh_more.rs`, `notes_serve_certs.rs`);
+`docs/cli.md`; `crates/podssh-cli/tests/serve_certificates_client.rs`. No russh patch: russh's
+`authenticate_openssh_cert` and `authenticate_certificate_with` are enough.
+
+UNVERIFIED, for the main session to run:
+
+- `cargo test -p podssh-cli --test serve_certificates_client`: against serve in the process trusting a CA, the
+  certificate beside `-i KEY` logs in (serve's line names its ID and the principal taken); an expired one is said
+  and the plain key logs in; an expired one against a server of the CA alone is said, then 255; a `CertificateFile`
+  logs in and the expired one beside the key is not read; a `CertificateFile` of another key is said when the keys
+  run out (255). UNVERIFIED.
+- `cargo test -p podssh-ssh --lib keys::cert_of`: the table of validity (the skew of 60 s, the strict end, a host's
+  certificate, forever), the text of a certificate file, the table of the pairing (CertificateFile in order, beside,
+  not beside with a CertificateFile, another key, the same certificate twice, each said once), a file that is no
+  certificate or too large. UNVERIFIED.
+- `cargo test -p podssh-cli --test serve_certificates` and `--lib -- ssh::keywords ssh::dump ssh::options` (the
+  keyword tables: `CertificateFile` honoured and printed by `-G` when given). UNVERIFIED.
+- The manual's tests, `llms-full.txt` written again (`podssh man --llms full`), `cargo todo remap` of the files
+  that this change moved (`docs/cli.md`, `crates/podssh-ssh/src/keys.rs`, `crates/podssh-cli/src/ssh/options.rs`
+  and the others cited), clippy in the build image. UNVERIFIED.

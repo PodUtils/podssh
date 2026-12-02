@@ -74,6 +74,7 @@ impl Tunnel {
 fn for_hop(cli: &Settings) -> Settings {
     Settings {
         identity_files: cli.identity_files.clone(),
+        certificate_files: cli.certificate_files.clone(),
         identities_only: cli.identities_only,
         identity_agent: cli.identity_agent.clone(),
         strict: cli.strict,

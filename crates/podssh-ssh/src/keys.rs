@@ -3,7 +3,8 @@
 //! offered once). With `IdentitiesOnly`, agent keys are offered only when they
 //! match a configured key file. A key file of a security key signs in its
 //! device, after a probe of the way to it (T-229); a key file of a TPM
-//! signs in the TPM, after a probe of it (T-839).
+//! signs in the TPM, after a probe of it (T-839). A user certificate of a
+//! key goes just before that key (T-1100).
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -24,7 +25,7 @@ use crate::options::{Agent, Options};
 use crate::prompt::{self, PromptError};
 use crate::remember::Remembered;
 use crate::rsa_key::{self, RsaSigner, SignError};
-use crate::sk::signer::{Announced, SkSigner};
+use crate::sk::signer::SkSigner;
 use crate::sk::SkKey;
 
 type DynAgent = AgentClient<Box<dyn AgentStream + Send + Unpin + 'static>>;
@@ -38,11 +39,17 @@ mod tpm_key;
 // What the key files say of themselves (T-958, T-959).
 #[path = "keys_words.rs"]
 mod words;
+// The user certificates that go before their keys (T-1100).
+#[path = "keys_cert.rs"]
+mod cert_of;
+// The agent's keys and certificates, offered first.
+#[path = "keys_agent.rs"]
+mod agent_ids;
 use words::{no_key, not_a_file, skipped_lines, warn_if_readable_by_others};
 
 enum AgentState {
     NotTried,
-    Ready(DynAgent, VecDeque<PublicKey>),
+    Ready(DynAgent, VecDeque<AgentIdentity>),
     Done,
 }
 
@@ -56,6 +63,16 @@ pub(crate) struct PublicKeys {
     passphrase_tries: u32,
     log: Arc<Log>,
     offered: Vec<PublicKey>,
+    /// The user certificates of `CertificateFile` and beside the key files.
+    certs: cert_of::Certs,
+    /// The key file whose certificate went last: its next certificate, or
+    /// itself, goes next.
+    held: Option<(PathBuf, PrivateKey)>,
+    /// The keys of the key files, for the agent's keys that they hold.
+    file_keys: Vec<(PathBuf, PublicKey)>,
+    /// `offered.len()` when a certificate went last: a success then is the
+    /// certificate's, which no signature at once can repeat (T-664).
+    last_cert: Option<usize>,
     rsa_hash: Option<Option<HashAlg>>,
     /// Each encrypted key that was not opened, and why: BatchMode, no one
     /// to ask, or how SSH_ASKPASS failed.
@@ -78,6 +95,7 @@ pub(crate) struct PublicKeys {
 
 impl PublicKeys {
     pub fn new(opts: &Options, host: &str, log: Arc<Log>) -> Self {
+        let certs = cert_of::Certs::read(&opts.certificate_files, &log);
         PublicKeys {
             files: opts.identity_files.iter().cloned().collect(),
             all_files: opts.identity_files.clone(),
@@ -89,6 +107,10 @@ impl PublicKeys {
             remembered: opts.remembered.clone(),
             log,
             offered: Vec::new(),
+            certs,
+            held: None,
+            file_keys: Vec::new(),
+            last_cert: None,
             rsa_hash: None,
             skipped_encrypted: Vec::new(),
             skipped_sk: Vec::new(),
@@ -104,14 +126,21 @@ impl PublicKeys {
         if let Some(step) = self.try_agent(handle, user).await? {
             return Ok(step);
         }
-        while let Some(path) = self.files.pop_front() {
-            if crate::tpm::is_key_file(&path) {
-                match self.try_tpm_key(handle, user, &path).await? {
-                    Some(step) => return Ok(step),
-                    None => continue,
+        loop {
+            let (path, key) = match self.held.take() {
+                Some(held) => held,
+                None => {
+                    let Some(path) = self.files.pop_front() else { break };
+                    if crate::tpm::is_key_file(&path) {
+                        match self.try_tpm_key(handle, user, &path).await? {
+                            Some(step) => return Ok(step),
+                            None => continue,
+                        }
+                    }
+                    let Some(key) = self.load(&path).await else { continue };
+                    (path, key)
                 }
-            }
-            let Some(key) = self.load(&path).await else { continue };
+            };
             let public = key.public_key().clone();
             if self.offered.iter().any(|k| k.key_data() == public.key_data()) {
                 continue;
@@ -125,6 +154,11 @@ impl PublicKeys {
                     Some(step) => return Ok(step),
                     None => continue,
                 }
+            }
+            // Its certificates first, each in a turn of its own.
+            if let Some(step) = self.try_file_certificate(handle, user, &path, &key).await? {
+                self.held = Some((path, key));
+                return Ok(step);
             }
             let hash = self.hash_for(handle, &public).await;
             let result = match rsa_key::russh_key(key, hash) {
@@ -163,6 +197,7 @@ impl PublicKeys {
             self.offered.push(public);
             return Ok(Step::from(result));
         }
+        self.certs.say_unpaired(&self.log);
         Ok(Step::Exhausted)
     }
 
@@ -228,77 +263,6 @@ impl PublicKeys {
         match answer {
             Ok(result) => Ok(Some(Step::from(result))),
             Err(e) => Err(format!("public key authentication failed: {}", podssh_ws::text::said(&e))),
-        }
-    }
-
-    async fn try_agent(&mut self, handle: &mut Handle<Client>, user: &str) -> Result<Option<Step>, String> {
-        if let AgentState::NotTried = self.agent {
-            self.agent = match connect_agent(&self.agent_choice).await {
-                Ok(Some(mut agent)) => match agent.request_identities().await {
-                    Ok(ids) => {
-                        let wanted = if self.identities_only { self.file_public_keys() } else { Vec::new() };
-                        let keys: VecDeque<PublicKey> = ids
-                            .into_iter()
-                            .filter_map(|id| match id {
-                                AgentIdentity::PublicKey { key, .. } => Some(key),
-                                AgentIdentity::Certificate { .. } => None,
-                            })
-                            .filter(|k| !self.identities_only || wanted.iter().any(|w| w.key_data() == k.key_data()))
-                            .collect();
-                        self.log.debug(&format!("the agent offers {} usable key(s)", keys.len()));
-                        AgentState::Ready(agent, keys)
-                    }
-                    Err(e) => {
-                        self.log.verbose(&format!("the agent did not list its keys: {}", podssh_ws::text::said(&e)));
-                        AgentState::Done
-                    }
-                },
-                Ok(None) => AgentState::Done,
-                Err(why) => {
-                    self.log.verbose(&format!("no agent: {why}"));
-                    AgentState::Done
-                }
-            };
-        }
-        loop {
-            let AgentState::Ready(_, keys) = &mut self.agent else { return Ok(None) };
-            let Some(key) = keys.pop_front() else {
-                self.agent = AgentState::Done;
-                return Ok(None);
-            };
-            if self.offered.iter().any(|k| k.key_data() == key.key_data()) {
-                continue;
-            }
-            if let Some(why) = self.accepted.refuses(&key) {
-                self.log.verbose(&format!("skipped the agent key {}: {why}", crate::known_hosts::fingerprint(&key)));
-                continue;
-            }
-            let hash = self.hash_for(handle, &key).await;
-            let AgentState::Ready(agent, _) = &mut self.agent else { return Ok(None) };
-            self.log.debug(&format!("offering agent key {}", crate::known_hosts::fingerprint(&key)));
-            // The agent signs a key of a security key in its device: the
-            // person touches it when the signature is due (T-229).
-            let touch = crate::sk::is_sk(&key).then(|| {
-                let shown = crate::known_hosts::fingerprint(&key);
-                format!("Confirm user presence for key {} {shown}", crate::known_hosts::key_type(&key))
-            });
-            let mut announced = Announced { inner: agent, log: &self.log, line: touch };
-            let time = Arc::new(Mutex::new(AgentTime::default()));
-            let mut timed = Timed { inner: &mut announced, time: time.clone(), failed: None };
-            let call = handle.authenticate_publickey_with(user, key.clone(), hash, &mut timed);
-            let answer = within_signing(self.limit, &self.host, "the publickey request", &time, call).await?;
-            // The agent failed, and the server refused the signature that
-            // stood in for it: the next key goes on (T-285).
-            if let Some(why) = timed.failed.take() {
-                self.log.verbose(&format!("the agent could not sign: {why}"));
-            }
-            match answer {
-                Ok(result) => {
-                    self.offered.push(key);
-                    return Ok(Some(Step::from(result)));
-                }
-                Err(e) => self.log.verbose(&format!("the agent could not sign: {}", podssh_ws::text::said(&e))),
-            }
         }
     }
 
@@ -398,22 +362,6 @@ impl PublicKeys {
             }
         }
         None
-    }
-
-    /// The public halves of the key files, for matching agent keys under
-    /// `IdentitiesOnly`: from `FILE.pub`, else from an unencrypted `FILE`.
-    fn file_public_keys(&self) -> Vec<PublicKey> {
-        let mut out = Vec::new();
-        for path in &self.all_files {
-            let mut public_path = path.clone().into_os_string();
-            public_path.push(".pub");
-            if let Ok(k) = russh::keys::load_public_key(PathBuf::from(public_path)) {
-                out.push(k);
-            } else if let Ok(k) = crate::key_file::load(path, None) {
-                out.push(k.public_key().clone());
-            }
-        }
-        out
     }
 }
 

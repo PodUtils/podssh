@@ -27,6 +27,8 @@ pub const HONOURED: &[Keyword] = &[
     kw("BatchMode", "yes|no", "yes: never prompt; a prompt becomes an error", "yes"),
     kw("CASignatureAlgorithms", "LIST", "the signatures with which a CA that a @cert-authority line names may sign a \
         host certificate; another refuses it with 255", "-ssh-rsa"),
+    kw("CertificateFile", "FILE", "a user certificate, offered before the key file or agent key that holds its key; \
+        repeatable; with none, KEY-cert.pub beside each key file", "~/.ssh/id_ed25519-cert.pub"),
     kw("ChallengeResponseAuthentication", "yes|no", "the old name of KbdInteractiveAuthentication", "no"),
     kw("Ciphers", "LIST", "the ciphers to offer, in order", "aes256-gcm@openssh.com,aes128-ctr"),
     kw("ClearAllForwardings", "yes|no", "yes: no -L, -D or -R, from the command line or a file (default no)", "yes"),
@@ -105,7 +107,6 @@ pub const HONOURED: &[Keyword] = &[
 pub const NOTED: &[(&str, &str)] = &[
     ("BindAddress", "podssh binds no socket of its own: the relay dials, or the system chooses the address with --direct"),
     ("BindInterface", "podssh binds no socket of its own: the relay dials, or the system chooses the interface with --direct"),
-    ("CertificateFile", "podssh offers no certificate of the user, only keys"),
     ("ChannelTimeout", "podssh closes no channel for being idle"),
     ("IPQoS", "podssh leaves the type of service of its connection to the system"),
     ("RekeyLimit", "podssh rekeys at russh's limits, after 1 GiB each way or an hour"),

@@ -37,7 +37,8 @@ pub const OPTIONS: &str = "The critical options of a certificate are rules of th
      that is how a CA that leaked is taken out with no restart; at the start it is refused (78). A shared shell's name \
      (--share) takes no revoked key and no certificate that is not valid now. Each refusal goes to serve's stderr with \
      the key's fingerprint, the certificate's ID, its serial and its CA, as the client hears Permission denied. podssh \
-     ssh offers no user certificate yet; OpenSSH's ssh offers one with -i KEY when KEY-cert.pub is beside KEY.";
+     ssh offers a user certificate as OpenSSH's ssh does: with -i KEY when KEY-cert.pub is beside KEY, or by \
+     CertificateFile.";
 
 /// `--revoked-keys`: its lines, and the KRL that it does not read.
 pub const REVOKED: &str = "--revoked-keys FILE names the keys that never log in, as sshd's RevokedKeys: as a key, as \

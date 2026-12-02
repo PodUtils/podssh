@@ -81,7 +81,6 @@ pub const NOTED_PLACES: &[(&str, &str, Option<&str>)] = &[
     ("bindaddress", "requiredrsasize", None),
     ("bindinterface", "requiredrsasize", None),
     ("securitykeyprovider", "macs", None),
-    ("certificatefile", "identityfile", None),
     ("channeltimeout", "setenv", None),
     ("tunneldevice", "connecttimeout", Some("any:any")),
     ("ipqos", "escapechar", None),
@@ -93,8 +92,8 @@ pub const NOTED_PLACES: &[(&str, &str, Option<&str>)] = &[
 /// OpenSSH prints them, or never: an old name prints as its new one.
 #[rustfmt::skip]
 pub const WHEN_GIVEN: &[&str] = &[
-    "challengeresponseauthentication", "controlpath", "dynamicforward", "hostkeyalias", "identityagent",
-    "identityfile", "ignoreunknown", "localcommand", "localforward", "preferredauthentications", "proxyjump",
+    "certificatefile", "challengeresponseauthentication", "controlpath", "dynamicforward", "hostkeyalias",
+    "identityagent", "identityfile", "ignoreunknown", "localcommand", "localforward", "preferredauthentications", "proxyjump",
     "pubkeyacceptedkeytypes", "remotecommand", "remoteforward", "sendenv", "setenv", "tag",
 ];
 
@@ -191,6 +190,10 @@ pub fn lines(resolved: &Resolved) -> Vec<String> {
     }
     for file in &o.identity_files {
         out.push(format!("identityfile {}", shown_path(file, s.home.as_deref())));
+    }
+    // The user certificates follow the key files, as OpenSSH prints them.
+    for file in &o.certificate_files {
+        out.push(format!("certificatefile {}", shown_path(file, s.home.as_deref())));
     }
     out.extend(noted_after("identityfile", &s.noted));
     out.push(format!("globalknownhostsfile {}", files(&o.global_known_hosts)));
