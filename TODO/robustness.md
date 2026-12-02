@@ -5550,3 +5550,37 @@ check-jsonschema 0.40.0 (both lines of the job `dependabot`). `python3 scripts/c
 scripts/zig-mirrors.txt: the 16 mirrors" and "ok check-jsonschema==0.40.0, PyPI's newest", exit 0;
 `check-jsonschema==0.40.0 --builtin-schema vendor.dependabot .github/dependabot.yml`: "validation done", exit 0. A
 dispatch of `upstream.yml` at the push (run 46899102827): `vendored`, `release-tools` and `cloudflared` passed.
+
+# T-1099: `deny` is red: pin-project-lite 0.2.18 was yanked
+
+**Source:** the workflow `deny` on `main` at `e7ff143` (run 46933648133, 2026-12-02)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`cargo deny --locked check advisories` fails with "detected yanked crate" on `pin-project-lite 0.2.18`, which
+`futures-util` and others take; the yank came after the lock was written.
+
+## Premise
+
+- `Cargo.lock:247` held `pin-project-lite 0.2.18`.
+
+## Approach
+
+`cargo update -p pin-project-lite` (to 0.2.19, the newest of the same minor), then the same `cargo deny` check.
+
+## Prove
+
+```sh
+cargo deny --locked check advisories licenses bans sources
+```
+
+## Done
+
+2026-12-02: `pin-project-lite` 0.2.18 to 0.2.19, the lock's one change. cargo-deny 0.20.2 (the version of
+`deny.yml`, its release binary checked by its `.sha256`): "advisories ok, bans ok, licenses ok, sources ok"; `cargo
+build --locked` of the workspace's default members: built.

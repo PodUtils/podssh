@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1029 entries: 20 open, 30 partial, 15 blocked, 964 done.**
+**1030 entries: 20 open, 30 partial, 15 blocked, 965 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 6 | 4 | 111 | 121 |
+| P1 | 0 | 6 | 4 | 112 | 122 |
 | P2 | 13 | 20 | 4 | 354 | 391 |
 | P3 | 7 | 4 | 7 | 498 | 516 |
-| **All** | 20 | 30 | 15 | 964 | 1029 |
+| **All** | 20 | 30 | 15 | 965 | 1030 |
 
 ## Entries
 
@@ -1105,3 +1105,4 @@ repository and CI).
 | [T-1096](machine.md) | P3 | M | M10 | measurement | open | DNS and UDP in a stream while a bulk copy runs on the same road: measured, and a lane of their own if slow |
 | [T-1097](ws.md) | P2 | S | M10 | feature | open | An `https://` proxy: TLS to the proxy, from podcrates `v0.87.0`'s `pod-proxy` |
 | [T-1098](serve.md) | P2 | S | M5 | defect | open | `serve --gateway approve:URL`: a keyless OpenSSH 9.6p1 client is let in without seeing the URL in the test |
+| [T-1099](robustness.md) | P1 | S | M10 | defect | done | `deny` is red: pin-project-lite 0.2.18 was yanked |
