@@ -133,7 +133,7 @@ pub(super) fn open(
         match dial::dial(&host, port, &ProxyChoice::FromEnvironment, DIAL_LIMIT).await {
             Ok(tcp) => {
                 reply.accept().await;
-                let window = Window { handle, id: channel.id() };
+                let window = Window::fixed(handle, channel.id());
                 let tally = match mark.as_mut() {
                     Some(mark) => {
                         mark.opened();

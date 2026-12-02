@@ -6610,12 +6610,138 @@ large bandwidth-delay product runs far below the link's rate.
 1. The server's channel window grows with the measured path up to 16 MiB.
 2. The SFTP server answers reads and writes concurrently, with a bounded queue.
 
+## Decision
+
+2026-12-02, made with the draft.
+
+**The window.** serve's channels already open their window as the reader takes the bytes (T-118,
+`vendor/patches/russh/0009-server-window-on-read.patch`): `Handle::grant_window` adds bytes and never takes them
+back, so a grant larger than what the reader took grows the window at run time. No new patch of russh is needed.
+`crates/podssh-ssh/src/server/window.rs` keeps a `Meter` for each session channel (a command, a shell, SFTP):
+
+- The round trip is the time from a grant to the first byte past the limit before it: the client cannot send that
+  byte before the grant reached it, so each sample is the round trip or longer, and the least is kept for the
+  channel's life (the safe side: a path whose round trip grows later keeps the smaller window). A sample past 2 s
+  timed a pause of the client and is dropped.
+- The rate is the bytes that the reader took over 100 ms, or a round trip where that is longer: not the bytes that
+  came, as a client sends its whole window at once, and that burst is the rate of neither the path nor the reader
+  (the first run grew the window of a reader of 1 MiB/s at 100 ms to 910 KiB from it).
+- The target is twice the bytes of a round trip at that rate, as `pace::road` grows podssh's own client; the
+  window grows toward it at most once an interval, and at most doubles: one sample cannot reach the cap.
+- A reader slower than the client holds the grants back: what is measured is its rate, and the window stays.
+
+**The bound.** The start stays `crate::run::WINDOW` (512 KiB). A channel grows to `CAP`, 16 MiB (podssh's own
+cap off the relay, `pace::road::DIRECT_CAP`). All channels of the process together grow by `TOTAL_GROWTH`, 64 MiB,
+at most, taken from one `Budget` and given back as a channel ends; one that finds none left keeps its window. So
+the bytes that wait in serve for one channel are at most its window, and for the process at most each channel's
+start and 64 MiB. The queue of a channel's messages (`INPUT_QUEUE`) grows from 128 to 640, 20 MiB of 32 KiB
+messages, so that a client that keeps to a window at the cap never fills it and russh's loop never waits on one
+channel (T-118's rule); tokio takes a slot's room only as a message fills it, so a channel at the start window
+costs no more.
+
+- Lost: a window that also grows for a forward (direct-tcpip) and the gateway. Their bytes wait in russh's queue
+  of 100 messages and no queue of serve's: a window past it would make russh's loop wait behind a slow target,
+  and stop each other channel of the connection (T-118). They keep 512 KiB.
+- Lost: a ping to time the round trip (russh's `send_ping`, on the session alone). Its reply waits behind the
+  client's data, as a byte of data does; and the server's `Handle` cannot send one without a patch.
+- Lost: draining the window now and then to time a clean round trip, as podssh's client does (T-661). serve's
+  samples are clean whenever the window holds the client, which is when growth matters; a drain costs speed.
+- Lost: a window that shrinks. A grant is never taken back, and a smaller target would only withhold grants
+  from a reader that keeps up.
+
+**The SFTP queue.** `crates/podssh-ssh/src/server/sftp/queue.rs` is the loop. Reads and writes start in their
+order and run side by side on 4 threads of the session (`THREADS`, `worker.rs`), 64 at most (`MAX_QUEUE`, as
+OpenSSH's sftp sends 64) and 8 MiB of their data at most (`QUEUE_BYTES`); each reply goes out as its call ends,
+with its request's id. A read or a write waits for one before it on the same handle and bytes where either writes,
+so a read sees the writes before it and two writes to one place land in their order; a handle opened to append
+writes at the end whatever the offset, so its writes keep their order. Each other request (open, close, stat, a
+digest, a rename) waits until nothing is in flight, and nothing starts until it ended: a close follows the writes
+before it, and a digest still covers them (T-150). A full queue reads no more of the input: the pipe of 1 MiB and
+then the window fill, and the client waits. The memory of a session is then about 9 MiB: 8 MiB in flight, the
+pipe, and one packet read ahead.
+
+- The limit of a call counts from its start on a thread, not from its place in the queue; a call waits for a
+  thread 16 limits at most (`START_WAIT`), a guard. A stuck call's thread is replaced at once; 8 stuck calls end
+  the session, as before: 4 + 8 threads at most.
+- Lost: one queue for each handle with no order between handles. A path request (a rename after a close)
+  depends on the writes of a handle; a barrier for each request that is not a read or a write keeps
+  `sftp-server`'s order where it matters, and costs nothing while data moves.
+- Lost: a reply queue apart from the loop. The loop writes each reply itself, so a client that takes no reply
+  stops the loop, which then reads no more requests: no reply waits in serve but the ones of the 64 in flight.
+- Lost: OpenSSH's single thread. `sftp-server` answers one at a time and relies on the client's pipeline; a
+  thread that reads while another writes keeps the disk and the path busy together.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-ssh --test serve_sftp
+cargo test -p podssh-ssh --lib -- server::window server::sftp
+cargo test -p podssh-ssh --test serve_pressure --test serve_exec --test serve_pty --test serve_forward
+cargo test -p podssh-cli --test serve_sftp_openssh --test serve_pressure_openssh --test serve_openssh
+cargo test -p podssh-cli --test man_page --lib man
 ```
+
+## Done
+
+Drafted 2026-12-02 (not built; each result UNVERIFIED until the merge runs it):
+
+- `crates/podssh-ssh/src/server/window.rs` (new, with `window_tests.rs`): the `Meter`, the `Budget` and `target`;
+  `crates/podssh-ssh/src/server/channel.rs`: `Window::growing` for each session channel (each byte counted as it
+  comes, each grant with its growth), `Window::fixed` for a forward (`direct.rs`) and the gateway
+  (`gateway/pump.rs`), `INPUT_QUEUE` 640.
+- `crates/podssh-ssh/src/server/sftp/`: `queue.rs` (the loop, with `queue_tests.rs`), `frames.rs` (the packets,
+  read so that a dropped wait loses nothing), `worker.rs` (4 threads from one queue, the limit from a call's start),
+  `answer.rs` (the handles say whether they append; reads and writes left to the queue), `mod.rs` (`MAX_QUEUE`,
+  `QUEUE_BYTES`, `PIPE` and `THREADS` public).
+- `crates/podssh-ssh/tests/serve_sftp.rs`: 200 writes in a shuffled order and then 200 reads, each sent before any
+  reply is read: each id answered once, each read with its piece's bytes, the file whole (UNVERIFIED); a client
+  that takes no reply of 400 writes finds serve taking no more than `MAX_QUEUE` and 40 (UNVERIFIED), then each
+  answered once it reads (UNVERIFIED); the rule of the window, a row for each case (UNVERIFIED).
+- Unit tests (UNVERIFIED): on simulated paths, a client that the window holds doubles it at most once an interval,
+  to 16 MiB within 3 s at 100 ms, the round trip timed at 100 ms; a slow reader (1 MiB/s at 100 ms, 50 MiB/s at
+  1 ms) keeps 512 KiB and what waits stays under the window; a budget of 1 MiB bounds two channels and is given
+  back; a pause past 2 s times no round trip. The queue: 64 calls and then none until one ends; 32 writes of
+  255 KiB and then none; a row for each case of the same bytes, another handle, and a handle that appends; a call
+  on no handle answered at once. The threads run 4 calls side by side, and a call that waits for a thread is not
+  stuck. The packets come whole across reads and a dropped wait.
+- The manual (`crates/podssh-cli/src/man/notes_serve.rs`): the SFTP paragraph and the slow client's paragraph;
+  `docs/architecture.md`, "Limits": a row for the window of a session channel and one for the SFTP queue.
+  `llms-full.txt` is to be written again from the binary at the merge (`podssh man --llms full > llms-full.txt`).
+- Waits for the merge: the build, the Prove, clippy, and a timed copy up and down through `podssh serve` (T-118's
+  5,000,000 bytes of `serve_openssh.rs`, and a copy over a path of 100 ms) before and after.
+
+The first run at the merge (2026-12-02) failed two tests; repaired in the draft (UNVERIFIED until the next run):
+
+- `server::window::tests::a_slow_reader_keeps_the_start_window_and_what_waits_stays_under_it` grew the window of a
+  reader of 1 MiB/s at 100 ms to 932067 bytes: the rate counted the bytes as they came, and the client's start
+  window, all of it at 50 ms, then the first byte of the next grant at 162.5 ms, read as 512 KiB in 112.5 ms. The
+  rate counts the bytes that the reader took now (`Meter::granting`): 4 grants of 32 KiB at most in an interval of
+  100 ms, 1.25 MiB/s, a target of 256 KiB, under the start. A client that the window holds is unchanged: its reader
+  takes each message as it comes, so the bytes taken are the bytes that came.
+- `many_requests_in_flight_are_answered_each_with_its_id_and_its_bytes` read a handle that the test opened to write
+  alone: `pread` gave EBADF, whose status is no such file, as `sftp-server`'s. The test opens it to read and write
+  now; `queue_tests.rs` pins both the refusal of such a read and the order of a read sent behind a write of its
+  bytes, 32 times, through the loop.
+- Clippy and rustfmt: `try_update` in the place of the deprecated `fetch_update` (`window.rs`), `worker.rs`
+  formatted. The manual's long sentences (25 words at most) split.
+
+The second run (2026-12-02) passed the window's tests, and `many_requests_in_flight_are_answered_each_with_its_id_and_its_bytes`
+waited 30 s for serve's end. No deadlock of serve: the test's client reads the replies while its task sends, as
+OpenSSH's sftp does, and each request was answered. The test then dropped the write half of a pipe that it had
+split, while the read half lived: a half of `tokio::io::split` closes nothing then, so serve never saw the end of
+its input. The test shuts its side down now. A client that sends and never reads is held by the queue, and goes
+on once it reads (`a_client_that_takes_no_reply_finds_the_server_reading_no_more`).
+
+Measured in the draft's worktree, 2026-12-02, Linux x86_64, Rust 1.99.0, podcrates `v0.86.0`:
+
+- `cargo test --locked -p podssh-ssh --test serve_sftp`: 8 passed (the 3 of this entry with the 5 of T-112).
+- `cargo test --locked -p podssh-ssh --lib server::`: 170 passed, 34 of them `server::window` and `server::sftp`.
+- `cargo test --locked -p podssh-ssh --test serve_pressure --test serve_exec --test serve_forward`: 3, 12 and 6
+  passed (T-118's bound of the memory, and a channel beside one that reads nothing, with the larger queue).
+- `cargo clippy --locked --all-targets -p podssh-ssh -- -D warnings -A clippy::collapsible_if`: no warning.
+- Not run here (the lead's): the CLI's tests (`serve_sftp_openssh`, `serve_pressure_openssh`, `serve_openssh`,
+  `man_page`, `--lib man`), `llms-full.txt` written again, and the plant `t118-window-on-arrival`.
 
 # T-1087: `podssh serve --gateway approve:URL`: logins that an approval service decides
 

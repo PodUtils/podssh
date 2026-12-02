@@ -141,7 +141,7 @@ fn start_split(
 ) -> Ends {
     let (up_read, up_write) = up.split();
     let up_write = Arc::new(up_write);
-    let window = Window { handle: handle.clone(), id: down_write.id() };
+    let window = Window::fixed(handle.clone(), down_write.id());
     let from_client = tokio::spawn(from_client(down_read, up_write.clone(), window, tally.clone(), early));
     let from_upstream = tokio::spawn(from_upstream(up_read, down_write, handle, replies, tally));
     (up_write, from_client, from_upstream)

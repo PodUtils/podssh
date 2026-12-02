@@ -13,14 +13,17 @@
 //! (a child that closed its stdin). So a client sends at most one window
 //! ahead of the child, a child that reads nothing holds its own channel
 //! alone, and the bytes that wait in serve for one channel are at most its
-//! window.
+//! window. The window grows with the path (T-1083, [`super::window`]): each
+//! byte that comes is counted as it comes, and a grant adds the growth that
+//! the measured path asks for.
 
 // Windows refuses each program (`podssh serve` is a Unix host's), so the
 // parts that serve one are unused there.
 #![cfg_attr(not(unix), allow(dead_code))]
 
 use std::sync::atomic::{AtomicI32, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use russh::server::{Handle, Msg};
 use russh::{Channel, ChannelId, ChannelMsg, ChannelReadHalf, ChannelWriteHalf};
@@ -28,9 +31,11 @@ use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::sync::{mpsc, oneshot, watch};
 
 /// The client's messages that wait for the child's stdin: with russh's
-/// packets of 32 KiB, about 4 MiB; a client that keeps to its window fills
-/// an eighth of it at most (T-118).
-pub const INPUT_QUEUE: usize = 128;
+/// packets of 32 KiB, 20 MiB, so that a client that keeps to a window grown
+/// to its cap (16 MiB, T-1083) never fills it, and russh's loop never waits
+/// on one channel (T-118). The bytes in it are at most the window; tokio
+/// takes the room of a slot only as a message fills it.
+pub const INPUT_QUEUE: usize = 640;
 
 /// What the client may send before its program starts, kept for it.
 pub const EARLY_INPUT: usize = 1 << 20;
@@ -101,7 +106,7 @@ impl Open {
     /// Split the channel, and start the task that reads it. `group` is the
     /// slot of the server's stop for this channel's child (T-117).
     pub(super) fn new(channel: Channel<Msg>, handle: Handle, group: Arc<AtomicI32>) -> Open {
-        let window = Window { handle: handle.clone(), id: channel.id() };
+        let window = Window::growing(handle.clone(), channel.id());
         let (read, write) = channel.split();
         let (stdin_tx, stdin_rx) = oneshot::channel();
         let (closed_tx, closed) = watch::channel(false);
@@ -181,20 +186,57 @@ impl Open {
     }
 }
 
-/// A channel's window, opened by the bytes that its reader took (T-118).
+/// A channel's window, opened by the bytes that its reader took (T-118),
+/// and on a session channel grown with the path (T-1083).
 #[derive(Clone)]
 pub(super) struct Window {
     pub(super) handle: Handle,
     pub(super) id: ChannelId,
+    /// What the channel measured, where its window grows; None keeps the
+    /// start window.
+    meter: Option<Arc<Mutex<super::window::Meter>>>,
 }
 
 impl Window {
-    /// Give `bytes` back to the client's window. A session that ended
-    /// takes nothing, and needs nothing.
-    pub(super) fn grant(&self, bytes: usize) {
-        if bytes > 0 {
-            let _ = self.handle.grant_window(self.id, u32::try_from(bytes).unwrap_or(u32::MAX));
+    /// A window that keeps its start: a forward's, and the gateway's, whose
+    /// bytes wait in russh's queue of 100 messages and no queue of serve's,
+    /// so a larger window there would stop the connection behind a slow
+    /// target (T-118).
+    pub(super) fn fixed(handle: Handle, id: ChannelId) -> Window {
+        Window { handle, id, meter: None }
+    }
+
+    /// A window that grows with the path, a session channel's: its bytes
+    /// wait in a queue of [`INPUT_QUEUE`], which holds the window's cap.
+    pub(super) fn growing(handle: Handle, id: ChannelId) -> Window {
+        use super::window::{Meter, CAP, GROWTH, START};
+        Window { handle, id, meter: Some(Arc::new(Mutex::new(Meter::new(START, CAP, &GROWTH)))) }
+    }
+
+    /// `bytes` of the client's data came now (data or extended data: both
+    /// count against the window).
+    pub(super) fn arrived(&self, bytes: usize) {
+        if let Some(meter) = &self.meter {
+            if let Ok(mut meter) = meter.lock() {
+                meter.arrived(bytes, Instant::now());
+            }
         }
+    }
+
+    /// Give `bytes` back to the client's window, with the growth that the
+    /// path asks for. A session that ended takes nothing, and needs nothing.
+    pub(super) fn grant(&self, bytes: usize) {
+        if bytes == 0 {
+            return;
+        }
+        let taken = bytes as u64;
+        // A meter that a panic left poisoned grants what was taken, as a
+        // fixed window does.
+        let total = match &self.meter {
+            Some(meter) => meter.lock().map_or(taken, |mut meter| meter.granting(taken, Instant::now())),
+            None => taken,
+        };
+        let _ = self.handle.grant_window(self.id, u32::try_from(total).unwrap_or(u32::MAX));
     }
 }
 
@@ -241,6 +283,7 @@ async fn read_channel(
             }
             message = read.wait() => match message {
                 Some(ChannelMsg::Data { data }) => {
+                    window.arrived(data.len());
                     tally.took(data.len());
                     if let Some(tx) = queue.as_ref() {
                         // The feeder drains its queue even after a broken
@@ -257,7 +300,10 @@ async fn read_channel(
                     }
                 }
                 // No child reads a stream of extended data.
-                Some(ChannelMsg::ExtendedData { data, .. }) => window.grant(data.len()),
+                Some(ChannelMsg::ExtendedData { data, .. }) => {
+                    window.arrived(data.len());
+                    window.grant(data.len());
+                }
                 // The end of the child's stdin, once the queue is written.
                 Some(ChannelMsg::Eof) => {
                     eof = true;

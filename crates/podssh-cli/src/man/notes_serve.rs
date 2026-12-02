@@ -169,7 +169,12 @@ pub const SERVE: &[&str] = &[
      status code with the path and the system's words (no such file, permission denied, failure). Each call on the \
      file system has 20 s: past it the reply is a failure that says so, and the handle that it used is closed. The \
      session goes on, so a FIFO with no writer or a dead mount cannot stop it; a session that left 8 such calls ends. \
-     At most 256 handles are open in a session, a read is 255 KiB at most and a request 256 KiB. A listing names \
+     At most 256 handles are open in a session, a read is 255 KiB at most and a request 256 KiB. Reads and writes \
+     are answered side by side, on 4 threads of the session, each as it ends, with its request's id. At most 64 \
+     are in flight, with 8 MiB of data. Past that, serve reads no more requests until one ends, so the client \
+     waits and the memory does not grow. A read or a write waits for one before it on the same bytes where either \
+     writes. The writes to a file opened to append keep their order. Each other request waits until those \
+     before it ended, so a close, a digest or a rename follows the writes before it. A listing names \
      owners by number, as serve reads no passwd entry. scp in its legacy mode runs scp by exec, and exits 127 in a \
      cage that has none. --no-shell leaves SFTP served, as it runs no program.",
     "A client's forward (direct-tcpip, from OpenSSH's -W, -L and -J) is a TCP connection that serve opens from its own \
@@ -218,9 +223,12 @@ pub const SERVE: &[&str] = &[
     "A client that reads slowly slows the child: its output is read 32 KiB at a time, and read again only once that \
      went out within the client's window. So a client that stops reading leaves the pipe or the pty full and the child \
      waiting in its write. serve's memory does not grow; the session goes on when the client reads again. The other \
-     way, each channel's window (512 KiB) opens as the child, the SFTP server or a forward's target takes the bytes. \
+     way, each channel's window opens as the child, the SFTP server or a forward's target takes the bytes. \
      So a child that reads nothing of its stdin holds its own channel alone, never the other channels of the \
-     connection.",
+     connection. A window starts at 512 KiB. That of a command, a shell or SFTP grows while the client sends a \
+     window each round trip and the reader keeps up. It grows to twice the bytes that the reader takes in a round \
+     trip, 16 MiB at most. The growth of all of serve's channels together is 64 MiB at most. The round trip is the \
+     time from a grant to the first byte that needed it. A window never shrinks; a forward's stays at 512 KiB.",
     "SIGTERM or SIGINT stops serve cleanly: it takes no new session or forward, and sends the client a disconnect with \
      the reason podssh serve is stopping (OpenSSH prints it). It hangs up the process group of each command, shell and \
      pty child (SIGHUP, then SIGCONT, as the kernel does when a terminal goes away). A group that still runs 5 s later \

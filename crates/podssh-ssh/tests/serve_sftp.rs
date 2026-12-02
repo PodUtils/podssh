@@ -5,6 +5,12 @@
 //! its code and words; the bound of open handles; a FIFO with no writer fails
 //! within the time limit, and the session goes on. The same against OpenSSH's
 //! `sftp`: `podssh-cli`'s `tests/serve_sftp_openssh.rs`.
+//!
+//! The queue of T-1083, over a pipe in packets: 200 writes and 200 reads at
+//! once, in a shuffled order, each answered once with its id and its bytes;
+//! a client that takes no reply finds the server reading no more than its
+//! queue and the pipes hold, and each request is answered once it reads.
+//! The rule of the window's growth, a row for each case.
 
 #![cfg(unix)]
 
@@ -13,16 +19,22 @@ mod cleanup;
 use std::ffi::OsString;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+use bytes::Bytes;
 
 use podssh_ssh::keygen::{self, KeyKind};
 use podssh_ssh::russh::keys::{PrivateKey, PrivateKeyWithHashAlg};
 use podssh_ssh::russh::{self, client, ChannelMsg};
-use podssh_ssh::server::sftp::MAX_HANDLES;
+use podssh_ssh::server::sftp::{serve, CALL_LIMIT, MAX_HANDLES, MAX_QUEUE};
+use podssh_ssh::server::window::{target, CAP, START};
 use podssh_ssh::server::{self, Authorized, Settings};
 use podssh_ssh::sftp::{FileAttributes, Limits, OpenFlags, Sftp, SftpError};
+use russh_sftp::protocol as wire;
 use sha2::{Digest, Sha256};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 /// A bound on each wait.
 const LIMIT: Duration = Duration::from_secs(30);
@@ -223,4 +235,181 @@ async fn a_fifo_with_no_writer_fails_within_the_limit_and_the_session_goes_on() 
     assert!(message.contains("no answer within"), "{message}");
     assert!(waited < limit + Duration::from_secs(5), "{waited:?}");
     assert_eq!(PathBuf::from(sftp.realpath("").await.unwrap()), home, "the session goes on");
+}
+
+/// One packet to the server.
+async fn put<W: AsyncWrite + Unpin>(to: &mut W, packet: wire::Packet) {
+    to.write_all(&Bytes::try_from(packet).unwrap()).await.unwrap();
+}
+
+/// One packet from the server.
+async fn take<R: AsyncRead + Unpin>(from: &mut R) -> wire::Packet {
+    tokio::time::timeout(LIMIT, async {
+        let len = from.read_u32().await.unwrap();
+        let mut body = vec![0u8; len as usize];
+        from.read_exact(&mut body).await.unwrap();
+        wire::Packet::try_from(&mut Bytes::from(body)).unwrap()
+    })
+    .await
+    .expect("a reply in time")
+}
+
+/// The version exchange, then a file opened with `pflags`: its handle.
+async fn start<W, R>(to: &mut W, from: &mut R, name: &str, pflags: wire::OpenFlags) -> String
+where
+    W: AsyncWrite + Unpin,
+    R: AsyncRead + Unpin,
+{
+    put(to, wire::Packet::Init(wire::Init { version: 3, extensions: Default::default() })).await;
+    assert!(matches!(take(from).await, wire::Packet::Version(_)));
+    let open = wire::Open { id: 1, filename: name.into(), pflags, attrs: wire::FileAttributes::empty() };
+    put(to, wire::Packet::Open(open)).await;
+    match take(from).await {
+        wire::Packet::Handle(h) => h.handle,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The bytes of piece `n`: each piece its own.
+fn piece(n: u32) -> Vec<u8> {
+    (0..PIECE as u32).map(|i| i.wrapping_add(n.wrapping_mul(97)) as u8).collect()
+}
+
+const PIECE: usize = 32 * 1024;
+
+/// The replies of `count` requests, by id, each id once.
+async fn replies<R: AsyncRead + Unpin>(from: &mut R, count: u32) -> std::collections::BTreeMap<u32, wire::Packet> {
+    let mut got = std::collections::BTreeMap::new();
+    for _ in 0..count {
+        let reply = take(from).await;
+        let id = match &reply {
+            wire::Packet::Status(s) => s.id,
+            wire::Packet::Data(d) => d.id,
+            other => panic!("not a reply of a read or a write: {other:?}"),
+        };
+        assert!(got.insert(id, reply).is_none(), "the id {id} was answered twice");
+    }
+    got
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn many_requests_in_flight_are_answered_each_with_its_id_and_its_bytes() {
+    const N: u32 = 200;
+    let home = scratch("flight");
+    let (near, far) = tokio::io::duplex(1 << 22);
+    let (input, output) = tokio::io::split(far);
+    let server = tokio::spawn(serve(input, output, home.clone(), CALL_LIMIT));
+    let (mut from, mut to) = tokio::io::split(near);
+    // Read and write: the reads below go to the same handle, and a handle
+    // opened to write alone refuses a read (EBADF, as sftp-server's does).
+    let flags = wire::OpenFlags::READ | wire::OpenFlags::WRITE | wire::OpenFlags::CREATE | wire::OpenFlags::TRUNCATE;
+    let h = start(&mut to, &mut from, "pieces.bin", flags).await;
+    // Each piece at its place, in a shuffled order (7919 is prime to 200),
+    // all sent before any reply is read.
+    let order: Vec<u32> = (0..N).map(|i| (i * 7919) % N).collect();
+    let (handle, sent) = (h.clone(), order.clone());
+    let sender = tokio::spawn(async move {
+        for (n, &p) in sent.iter().enumerate() {
+            let offset = u64::from(p) * PIECE as u64;
+            let write = wire::Write { id: 1000 + n as u32, handle: handle.clone(), offset, data: piece(p) };
+            put(&mut to, wire::Packet::Write(write)).await;
+        }
+        to
+    });
+    let got = replies(&mut from, N).await;
+    let mut to = sender.await.unwrap();
+    assert_eq!(got.keys().copied().collect::<Vec<_>>(), (1000..1000 + N).collect::<Vec<_>>());
+    for (id, reply) in &got {
+        assert!(matches!(reply, wire::Packet::Status(s) if s.status_code == wire::StatusCode::Ok), "{id}: {reply:?}");
+    }
+    let whole: Vec<u8> = (0..N).flat_map(piece).collect();
+    assert_eq!(digest(&std::fs::read(home.join("pieces.bin")).unwrap()), digest(&whole), "each piece at its place");
+    // Reads of each piece, shuffled, all sent before any reply is read.
+    let (handle, sent) = (h.clone(), order.clone());
+    let sender = tokio::spawn(async move {
+        for (n, &p) in sent.iter().enumerate() {
+            let offset = u64::from(p) * PIECE as u64;
+            let read = wire::Read { id: 5000 + n as u32, handle: handle.clone(), offset, len: PIECE as u32 };
+            put(&mut to, wire::Packet::Read(read)).await;
+        }
+        to
+    });
+    let got = replies(&mut from, N).await;
+    let mut to = sender.await.unwrap();
+    for (n, &p) in order.iter().enumerate() {
+        match &got[&(5000 + n as u32)] {
+            wire::Packet::Data(d) => assert!(d.data == piece(p), "the read {n} gave another piece's bytes"),
+            other => panic!("{n}: {other:?}"),
+        }
+    }
+    put(&mut to, wire::Packet::Close(wire::Close { id: 9, handle: h })).await;
+    let closed = take(&mut from).await;
+    assert!(matches!(&closed, wire::Packet::Status(s) if s.id == 9 && s.status_code == wire::StatusCode::Ok));
+    // The end of the input: a half of a split pipe closes nothing when it is
+    // dropped while the other half lives, so it shuts its side down.
+    to.shutdown().await.unwrap();
+    let ended = tokio::time::timeout(LIMIT, server).await.expect("the end in time").unwrap();
+    assert_eq!(ended, Ok(()));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_client_that_takes_no_reply_finds_the_server_reading_no_more() {
+    const N: u32 = 400;
+    let home = scratch("backpressure");
+    // Requests on a pipe of two pieces; replies on one of 17 statuses.
+    let (mut to, server_in) = tokio::io::duplex(64 * 1024);
+    let (server_out, mut from) = tokio::io::duplex(512);
+    let server = tokio::spawn(serve(server_in, server_out, home.clone(), CALL_LIMIT));
+    let h = start(&mut to, &mut from, "held.bin", wire::OpenFlags::WRITE | wire::OpenFlags::CREATE).await;
+    let sent = Arc::new(AtomicUsize::new(0));
+    let (handle, count) = (h.clone(), sent.clone());
+    let sender = tokio::spawn(async move {
+        for n in 0..N {
+            let offset = u64::from(n) * PIECE as u64;
+            let write = wire::Write { id: n, handle: handle.clone(), offset, data: piece(n) };
+            put(&mut to, wire::Packet::Write(write)).await;
+            count.fetch_add(1, Ordering::SeqCst);
+        }
+        to
+    });
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let held = sent.load(Ordering::SeqCst);
+    assert!(held < N as usize, "the server took each request with no reply read: {held}");
+    // The queue, the pipes (2 requests in, 17 replies out), the buffer of
+    // the input (3) and one request that waits: 40 past the queue at most.
+    assert!(held <= MAX_QUEUE + 40, "{held} requests taken with no reply read: past a queue of {MAX_QUEUE}");
+    // Once the replies are read, the rest comes in, and each is answered.
+    let got = replies(&mut from, N).await;
+    let mut to = sender.await.unwrap();
+    assert_eq!(got.keys().copied().collect::<Vec<_>>(), (0..N).collect::<Vec<_>>());
+    assert!(got.values().all(|r| matches!(r, wire::Packet::Status(s) if s.status_code == wire::StatusCode::Ok)));
+    assert_eq!(std::fs::metadata(home.join("held.bin")).unwrap().len(), u64::from(N) * PIECE as u64);
+    put(&mut to, wire::Packet::Close(wire::Close { id: N, handle: h })).await;
+    assert!(matches!(take(&mut from).await, wire::Packet::Status(s) if s.id == N));
+    drop(to);
+    let ended = tokio::time::timeout(LIMIT, server).await.expect("the end in time").unwrap();
+    assert_eq!(ended, Ok(()));
+}
+
+/// The window that serve's channel grows to (T-1083): twice the bytes of a
+/// round trip at the rate, within the start and the cap.
+#[test]
+fn the_window_is_twice_the_bytes_of_a_round_trip_within_its_bounds() {
+    const MIB: u64 = 1 << 20;
+    let ms = Duration::from_millis;
+    let rows: &[(u64, Duration, u32, u32, &str)] = &[
+        (0, ms(100), CAP, START, "nothing came"),
+        (MIB, ms(125), CAP, START, "1 MiB/s for 125 ms asks 256 KiB, under the start"),
+        (10 * MIB, ms(125), CAP, 2_621_440, "10 MiB/s for 125 ms: 2.5 MiB"),
+        (125_000_000, Duration::from_micros(62_500), CAP, 15_625_000, "1 Gbit/s for 62.5 ms"),
+        (100 * MIB, ms(125), CAP, CAP, "past the cap: the cap"),
+        (u64::MAX, Duration::from_secs(2), CAP, CAP, "the most of each"),
+        (10 * MIB, Duration::ZERO, CAP, START, "no round trip"),
+        (10 * MIB, ms(125), 1 << 20, 1 << 20, "a smaller cap"),
+        (10 * MIB, ms(125), 256 << 10, START, "a cap under the start keeps the start"),
+    ];
+    for &(rate, rtt, cap, expected, row) in rows {
+        assert_eq!(target(rate, rtt, cap), expected, "{row}");
+    }
+    assert_eq!((START, CAP), (512 << 10, 16 << 20), "the start of podssh's client, and its cap off the relay");
 }

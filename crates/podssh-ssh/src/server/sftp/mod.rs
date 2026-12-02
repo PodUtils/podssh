@@ -7,42 +7,46 @@
 //! cage has none): what that user may read and write, a client may. A
 //! relative path starts at `HOME`, as `sftp-server` starts there.
 //!
-//! **Each wait has a limit.** Each file-system call runs on the session's
-//! own thread within [`CALL_LIMIT`]; past it the reply is a failure with
-//! the reason, the handle that it used is closed, and the session goes on
-//! (a FIFO with no writer, or a dead mount, must not stop it). At most
-//! [`MAX_HANDLES`] handles are open, a read is [`MAX_READ`] at most, and a
-//! request is [`MAX_PACKET`] at most: the memory of a session is bounded.
+//! **Each wait has a limit.** Each file-system call runs on one of the
+//! session's own threads ([`THREADS`]) within [`CALL_LIMIT`]; past it the
+//! reply is a failure with the reason, the handle that it used is closed,
+//! and the session goes on (a FIFO with no writer, or a dead mount, must not
+//! stop it). At most [`MAX_HANDLES`] handles are open, a read is
+//! [`MAX_READ`] at most, a request is [`MAX_PACKET`] at most, and
+//! [`MAX_QUEUE`] reads and writes with [`QUEUE_BYTES`] of data at most are in
+//! flight: the memory of a session is bounded, about 9 MiB with the
+//! channel's pipe ([`PIPE`]).
 //!
 //! **The wire is russh-sftp's** (its packets and their codec, the crate of
-//! podssh's own client, T-133); the loop is this module's, as the crate's
-//! own server loop goes on after a read that failed and never closes the
-//! channel. Requests are answered one at a time, in their order, as
-//! `sftp-server` answers them.
+//! podssh's own client, T-133); the loop is this module's (`queue`), as the
+//! crate's own server loop goes on after a read that failed and never closes
+//! the channel. Reads and writes are answered side by side, as their calls
+//! end, so that a client's requests in flight keep the disk and the path
+//! busy (T-1083); each other request alone, in its order (`queue` says why).
 
 mod answer;
+mod frames;
 mod fs;
+mod queue;
 mod worker;
 
 #[cfg(test)]
 mod tests;
 
 pub use fs::NAMES_PER_READ;
-pub use worker::MAX_STUCK;
+pub use queue::serve;
+pub use worker::{MAX_STUCK, THREADS};
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use bytes::Bytes;
-use russh_sftp::protocol::{Packet, StatusCode, Version};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use russh_sftp::protocol::{Packet, Version};
+use tokio::io::AsyncWriteExt;
 
 use super::channel::Open;
 use super::{env, Settings};
 use crate::sftp::sums::{SHA256, SHA256_BLOCKS};
-use answer::{status, Session};
-use worker::Worker;
 
 /// The limit of each file-system call.
 pub const CALL_LIMIT: Duration = Duration::from_secs(20);
@@ -53,8 +57,15 @@ pub const MAX_PACKET: u32 = 256 * 1024;
 /// The longest read, and the longest write that `limits@openssh.com` names:
 /// a reply of it stays within [`MAX_PACKET`].
 pub const MAX_READ: u32 = MAX_PACKET - 1024;
+/// The reads and writes in flight at once in a session, as OpenSSH's sftp
+/// sends 64: a full queue reads no more requests, and the client waits.
+pub const MAX_QUEUE: usize = 64;
+/// The data of the reads and writes in flight at most: 32 of the longest,
+/// or each of [`MAX_QUEUE`] at OpenSSH's 32 KiB. One call is let in alone
+/// whatever its size, so none waits for ever.
+pub const QUEUE_BYTES: u64 = 8 << 20;
 /// The bytes from the channel that wait for the server at most.
-const PIPE: usize = 1 << 20;
+pub const PIPE: usize = 1 << 20;
 
 /// A rename over an existing name, as rename(2) does (T-134 needs it).
 pub const POSIX_RENAME: &str = "posix-rename@openssh.com";
@@ -106,28 +117,6 @@ pub(in crate::server) fn start(open: &mut Open, settings: &Settings) -> Result<(
     Ok(())
 }
 
-/// One packet's body (its type and its fields), or None at the end of the
-/// input between two packets.
-async fn read_packet<R: AsyncRead + Unpin>(input: &mut R) -> Result<Option<Bytes>, String> {
-    let mut len = [0u8; 4];
-    match input.read_exact(&mut len).await {
-        Ok(_) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
-        Err(e) => return Err(format!("the channel failed: {}", podssh_ws::text::said(&e))),
-    }
-    let len = u32::from_be_bytes(len);
-    // A length past the limit leaves no packet boundary to read on from.
-    if len == 0 || len > MAX_PACKET {
-        return Err(format!("a packet of {len} bytes, where {MAX_PACKET} is the most"));
-    }
-    let mut body = vec![0u8; len as usize];
-    input
-        .read_exact(&mut body)
-        .await
-        .map_err(|e| format!("the input ended inside a packet: {}", podssh_ws::text::said(&e)))?;
-    Ok(Some(Bytes::from(body)))
-}
-
 /// A packet with its length.
 fn encode(packet: Packet) -> Result<Bytes, String> {
     Bytes::try_from(packet).map_err(|e| format!("a reply did not encode: {}", podssh_ws::text::said(&e)))
@@ -144,54 +133,4 @@ fn version() -> Packet {
 /// Whether `kind` is a request that a client may send.
 fn is_request(kind: u8) -> bool {
     kind == SSH_FXP_INIT || (3..=20).contains(&kind) || kind == SSH_FXP_EXTENDED
-}
-
-/// Serve SFTP on `input` and `output` until the input ends. `home` is where
-/// a relative path starts; `limit` bounds each file-system call. `Err` is
-/// why the session ended early: a packet that breaks the protocol, a
-/// channel that failed, or [`MAX_STUCK`] calls left.
-pub async fn serve<R, W>(mut input: R, mut output: W, home: PathBuf, limit: Duration) -> Result<(), String>
-where
-    R: AsyncRead + Unpin,
-    W: AsyncWrite + Unpin,
-{
-    let mut session: Option<Session> = None;
-    while let Some(mut body) = read_packet(&mut input).await? {
-        let kind = body[0];
-        // The id follows the type in each request but INIT.
-        let id = body.get(1..5).map_or(0, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
-        let reply = match session.as_mut() {
-            // As sftp-server: the first packet is INIT, and there is one.
-            None if kind != SSH_FXP_INIT => {
-                return Err(format!("the first packet is of type {kind}, and SSH_FXP_INIT comes first"))
-            }
-            None => None,
-            Some(_) if kind == SSH_FXP_INIT => return Err("a second SSH_FXP_INIT".into()),
-            Some(_) if !is_request(kind) => {
-                Some(status(id, StatusCode::OpUnsupported, format!("the packet type {kind} is no request served here")))
-            }
-            Some(open) => Some(match Packet::try_from(&mut body) {
-                Ok(packet) => open.answer(packet).await,
-                Err(e) => status(
-                    id,
-                    StatusCode::BadMessage,
-                    format!("a packet of type {kind} that does not parse: {}", podssh_ws::text::said(&e)),
-                ),
-            }),
-        };
-        let reply = reply.unwrap_or_else(|| {
-            session = Some(Session::new(home.clone(), Worker::new(limit)));
-            version()
-        });
-        let bytes = encode(reply)?;
-        output
-            .write_all(&bytes)
-            .await
-            .map_err(|e| format!("the reply could not be sent: {}", podssh_ws::text::said(&e)))?;
-        output.flush().await.map_err(|e| format!("the reply could not be sent: {}", podssh_ws::text::said(&e)))?;
-        if session.as_ref().is_some_and(|s| s.stuck() >= MAX_STUCK) {
-            return Err(format!("{MAX_STUCK} file-system calls gave no answer: the session ends"));
-        }
-    }
-    Ok(())
 }

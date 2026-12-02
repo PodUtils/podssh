@@ -1,5 +1,7 @@
 //! The answer to each request of an SFTP session: its handles, its calls on
-//! the session's thread, and the reply, or the status that says why not.
+//! the session's threads, and the reply, or the status that says why not.
+//! Reads and writes are answered side by side by `queue` (T-1083); each
+//! other request here, alone, once those before it ended.
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -8,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use russh_sftp::protocol::{
-    Attrs, Data, ExtendedReply, File as Named, FileAttributes, Handle, Name, Packet, Status, StatusCode,
+    Attrs, ExtendedReply, File as Named, FileAttributes, Handle, Name, OpenFlags, Packet, Status, StatusCode,
 };
 
 use super::fs::{self, Dir};
@@ -29,12 +31,25 @@ impl Refusal {
     }
 
     /// A failed call, named by `what`, with the system's words.
-    fn io(what: &str, e: &io::Error) -> Refusal {
+    pub(super) fn io(what: &str, e: &io::Error) -> Refusal {
         Refusal::new(fs::status_of(e), format!("{what}: {}", fs::words(e)))
     }
 
-    fn eof() -> Refusal {
+    pub(super) fn eof() -> Refusal {
         Refusal::new(StatusCode::Eof, "end of file")
+    }
+
+    /// A call named by `what` that gave no result; `closed` says that its
+    /// handle was closed.
+    pub(super) fn failed(what: &str, failed: &Failed, closed: bool) -> Refusal {
+        let message = match failed {
+            Failed::Stuck(limit) => {
+                let closed = if closed { ", and its handle is closed" } else { "" };
+                format!("{what}: the file system gave no answer within {limit:?}{closed}")
+            }
+            Failed::Lost(why) => format!("{what}: {why}"),
+        };
+        Refusal::new(StatusCode::Failure, message)
     }
 
     /// The status packet of this refusal, for the request `id`.
@@ -52,9 +67,11 @@ fn ok(id: u32) -> Packet {
     status(id, StatusCode::Ok, "Success")
 }
 
-/// What a handle holds.
+/// What a handle holds: a file, and whether it was opened to append (each
+/// write then lands at the end, whatever its offset, so writes to it keep
+/// their order), or a directory.
 enum Held {
-    File(Arc<File>),
+    File(Arc<File>, bool),
     Dir(Arc<Mutex<Dir>>),
 }
 
@@ -83,8 +100,12 @@ impl Handles {
     }
 
     fn file(&self, handle: &str) -> Result<Arc<File>, Refusal> {
+        self.file_of(handle).map(|(file, _)| file)
+    }
+
+    fn file_of(&self, handle: &str) -> Result<(Arc<File>, bool), Refusal> {
         match self.open.get(handle) {
-            Some(Held::File(file)) => Ok(file.clone()),
+            Some(Held::File(file, append)) => Ok((file.clone(), *append)),
             _ => Err(Refusal::new(StatusCode::Failure, format!("no open file has the handle {handle:?}"))),
         }
     }
@@ -138,7 +159,23 @@ impl Session {
 
     /// The calls that this session left stuck.
     pub(super) fn stuck(&self) -> usize {
-        self.worker.stuck
+        self.worker.stuck()
+    }
+
+    /// The session's threads, for a call that runs beside the session.
+    pub(super) fn worker(&self) -> Worker {
+        self.worker.clone()
+    }
+
+    /// The open file of `handle`, and whether it appends.
+    pub(super) fn open_file(&self, handle: &str) -> Result<(Arc<File>, bool), Refusal> {
+        self.handles.file_of(handle)
+    }
+
+    /// Close `handle` after a call on it gave no answer: a client that
+    /// tried again on it would only wait again. Whether it was open.
+    pub(super) fn close_stuck(&mut self, handle: &str) -> bool {
+        self.handles.open.remove(handle).is_some()
     }
 
     fn path(&self, path: &str) -> PathBuf {
@@ -169,17 +206,10 @@ impl Session {
         match self.worker.call_within(limit, call).await {
             Ok(Ok(value)) => Ok(value),
             Ok(Err(e)) => Err(Refusal::io(what, &e)),
-            Err(Failed::Stuck(limit)) => {
-                let closed = match handle.and_then(|h| self.handles.open.remove(h)) {
-                    Some(_) => ", and its handle is closed",
-                    None => "",
-                };
-                Err(Refusal::new(
-                    StatusCode::Failure,
-                    format!("{what}: the file system gave no answer within {limit:?}{closed}"),
-                ))
+            Err(failed) => {
+                let closed = matches!(failed, Failed::Stuck(_)) && handle.is_some_and(|h| self.close_stuck(h));
+                Err(Refusal::failed(what, &failed, closed))
             }
-            Err(Failed::Lost(why)) => Err(Refusal::new(StatusCode::Failure, format!("{what}: {why}"))),
         }
     }
 
@@ -193,9 +223,12 @@ impl Session {
                 let path = self.path(&o.filename);
                 match self.handles.room() {
                     Err(refusal) => Err(refusal),
-                    Ok(()) => self.run(&what, None, move || fs::open(&path, o.pflags, &o.attrs)).await.map(|file| {
-                        Packet::Handle(Handle { id, handle: self.handles.add(Held::File(Arc::new(file))) })
-                    }),
+                    Ok(()) => {
+                        let append = o.pflags.contains(OpenFlags::APPEND);
+                        self.run(&what, None, move || fs::open(&path, o.pflags, &o.attrs)).await.map(|file| {
+                            Packet::Handle(Handle { id, handle: self.handles.add(Held::File(Arc::new(file), append)) })
+                        })
+                    }
                 }
             }
             Packet::OpenDir(o) => {
@@ -219,15 +252,10 @@ impl Session {
                     .map(|()| ok(id)),
                 None => Err(Refusal::new(StatusCode::Failure, format!("no open handle {:?}", c.handle))),
             },
-            Packet::Read(r) => self.read(id, r.handle, r.offset, r.len).await,
-            Packet::Write(w) => match self.handles.file(&w.handle) {
-                Err(refusal) => Err(refusal),
-                Ok(file) => {
-                    let what = format!("write at {}", w.offset);
-                    let (offset, data) = (w.offset, w.data);
-                    self.run(&what, Some(&w.handle), move || fs::write_at(&file, offset, &data)).await.map(|()| ok(id))
-                }
-            },
+            // `queue` answers these beside the session, never here.
+            Packet::Read(_) | Packet::Write(_) => {
+                Err(Refusal::new(StatusCode::Failure, "a read or a write is answered by the queue"))
+            }
             Packet::Stat(s) => self.stat(id, &s.path, true).await,
             Packet::Lstat(s) => self.stat(id, &s.path, false).await,
             Packet::Fstat(f) => match self.handles.file(&f.handle) {
@@ -291,19 +319,6 @@ impl Session {
             _ => Err(Refusal::new(StatusCode::OpUnsupported, "not a request of a client")),
         };
         answered.unwrap_or_else(|refusal| refusal.packet(id))
-    }
-
-    async fn read(&mut self, id: u32, handle: String, offset: u64, len: u32) -> Result<Packet, Refusal> {
-        let file = self.handles.file(&handle)?;
-        // A longer read is cut to the limit, as sftp-server cuts it; the
-        // client reads on from where the data ended.
-        let len = len.min(MAX_READ);
-        let what = format!("read at {offset}");
-        let data = self.run(&what, Some(&handle), move || fs::read_at(&file, offset, len)).await?;
-        if data.is_empty() {
-            return Err(Refusal::eof());
-        }
-        Ok(Packet::Data(Data { id, data }))
     }
 
     async fn stat(&mut self, id: u32, path: &str, follow: bool) -> Result<Packet, Refusal> {

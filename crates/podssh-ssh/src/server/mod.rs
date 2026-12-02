@@ -107,6 +107,7 @@ pub mod shell;
 mod start;
 pub mod stop;
 pub mod totp;
+pub mod window;
 
 use std::borrow::Cow;
 use std::ffi::OsString;
@@ -135,7 +136,7 @@ pub use stop::{Control, Keys, Stage};
 pub const KEEPALIVE: Duration = Duration::from_secs(60);
 
 /// The server's settings: public keys alone (russh's default also offers
-/// passwords), the window of podssh's client, no cut of an idle session
+/// passwords), the window of podssh's client (to start: [`window`]), no cut of an idle session
 /// (russh's default cuts at 600 s), a keepalive, the algorithms of
 /// podssh's own stated set, never russh's default of the day (T-841), and
 /// the signer of the host key, which keeps an RSA key from russh (T-856).
