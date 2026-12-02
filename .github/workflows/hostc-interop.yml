@@ -84,6 +84,9 @@ jobs:
           set -eu
           # Each name of the zone is this host: dnsmasq answers them, and the
           # system's resolver asks it first.
+          # The runner's index can name packages that its mirror no longer
+          # has (404): read it again first, twice at most.
+          sudo apt-get update -q > /dev/null || { sleep 10; sudo apt-get update -q > /dev/null; }
           sudo apt-get install -y -q dnsmasq squid openssh-server > /dev/null
           echo "address=/$ZONE/127.0.0.1" | sudo tee /etc/dnsmasq.d/hostc.conf > /dev/null
           printf '%s\n' "listen-address=127.0.0.2" "bind-interfaces" | sudo tee -a /etc/dnsmasq.d/hostc.conf > /dev/null
