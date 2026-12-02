@@ -4,13 +4,13 @@ operator runners and a blocking facade in `podssh-relay`, the move of the codecs
 backlog work on that road: pairing by a code, node identity, end-to-end encryption, routes,
 finding a node, and signed grants. M4 started after M3 was complete; in M4,
 the defects of `TODO/transport.md` came first, in the work order of that time. The rules
-for the node and the operator are in `docs/reverse.md`; the wire format is in `docs/relay.md:836-878`
+for the node and the operator are in `docs/reverse.md`; the wire format is in `docs/relay.md:843-885`
 and in the pinned contract (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:123-193`).
 
 # T-078: Pairing in `podssh-relay`: pair, stop and status
 
 **Source:** ROADMAP M4 (`docs/ROADMAP.md:150-152`); `docs/design.md` lines 89-100 at `0d92eef` (`pair`, cargo feature
-`pair`); `docs/relay.md:836-878`. Read here on `3ee70dc`.
+`pair`); `docs/relay.md:843-885`. Read here on `3ee70dc`.
 **Category:** feature
 **Milestone:** M4
 **Priority:** P2
@@ -70,7 +70,7 @@ pair (`crates/podssh-relay/src/cache.rs` lines 126-153 and 221-240 at `9811e0d`)
 8. Use the control host only (`tcp.ssh.relay.ajam.dev`, or one host that the user names). No failover
    to pool hosts until a measurement shows that they serve `/v1/*`.
 9. In the same commit: `docs/relay.md` (lines 192-214 at `3632dcb`), `docs/reverse.md` (lines 46-53 at
-   `3632dcb`), and the FILES section of the manual (`crates/podssh-cli/src/man/facts.rs:308`).
+   `3632dcb`), and the FILES section of the manual (`crates/podssh-cli/src/man/facts.rs:315`).
 
 ## Decision
 
@@ -183,7 +183,7 @@ verified here).
 
 1. crates/podssh-relay/src/reverse/node.rs: `node::run(config, handler)`; `handler.open(id)` gives a byte stream
    or a reason to reject. It uses the codecs of `podssh-transport` until T-082. Invariant: no protocol above
-   bytes (`docs/architecture.md:283-285`).
+   bytes (`docs/architecture.md:292-294`).
 2. One task owns the write half; sessions send `(id, bytes)` through one bounded channel, cut by
    `chunk_for_node`. Invariant: no frame without its id; none for an id not readied, or closed.
 3. On `open`: call the handler with a limit under 15 s
@@ -200,7 +200,7 @@ verified here).
    stored expiry, a re-pair hook that is off by default; `1003` and `1009`, exit with the reason, never a loop;
    any other close, connect again with `open::backoff`.
 7. A clean stop (SIGTERM or Ctrl-C): `close {id}` with a reason for each session, a Close `1000`, then exit 0.
-8. A TCP handler dials with `podssh_ws::dial::dial` (`crates/podssh-ws/src/dial.rs:91`), which keeps loopback
+8. A TCP handler dials with `podssh_ws::dial::dial` (`crates/podssh-ws/src/dial.rs:112`), which keeps loopback
    off the proxy (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:105-109`).
 9. Record each rule in `docs/reverse.md`, and each measurement in `docs/STATUS.md`.
 10. The runner takes a `RelaySession` over any stream, not only TLS, so that the tests of podbox
@@ -773,8 +773,8 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
    `crates/podssh-cli/src/doctor/relay_checks.rs:53-107` (zuko's doctor checks its ticket and state).
 6. Remove `node` and `relay` from `VERB_OWNER`, and add them to `DISPATCHED`
    (`crates/podssh-cli/tests/flag_table.rs:110-148`). New variables go in `VARIABLES`
-   (`crates/podssh-cli/src/man/facts.rs:46`), files in FILES (`:308` there), examples in
-   `crates/podssh-cli/src/man/examples.rs:8-313`; update `docs/cli.md`, `docs/reverse.md` and
+   (`crates/podssh-cli/src/man/facts.rs:46`), files in FILES (`:315` there), examples in
+   `crates/podssh-cli/src/man/examples.rs:8-317`; update `docs/cli.md`, `docs/reverse.md` and
    `docs/STATUS.md` (lines 48-50 at `af0a163`).
 7. Pitfalls: `podssh man relay` shows the command; the topic THE RELAY has its own key since
    T-234 (`relay-facts`, `crates/podssh-cli/src/man/facts.rs:38`), so keep the two apart. Never
@@ -901,7 +901,7 @@ Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/
 `Transport` is `Relay` or `Direct` (`crates/podssh-cli/src/ssh/transport_kind.rs:9-74`, chosen at `crates/podssh-cli/src/ssh/resolve.rs:266-329`).
 `connect_and_run` gives `relay_stream::spawn` to russh (`crates/podssh-cli/src/ssh/mod.rs` lines 73-116 at `6483366`), and
 `relay_stream` closes with 1002 on a text frame (`crates/podssh-ssh/src/relay_stream.rs:284-290`); the
-operator leg receives text frames (`docs/relay.md:861-864`). A host key is recorded under the target
+operator leg receives text frames (`docs/relay.md:868-871`). A host key is recorded under the target
 host, never the relay's name (`SECURITY.md:263-273`); `HostKeyAlias` exists
 (`crates/podssh-cli/src/ssh/resolve.rs:370`). `podssh ssh` uses the exit codes of OpenSSH, and
 `podssh proxy` sysexits (`docs/cli.md:7566-7570`).
@@ -1917,15 +1917,15 @@ replay. A token that leaks from a log, a shell history or a copied file stays va
 
 Read: `POST /v1/mint` gives `{token, expires, scope}` as `ephm1.<expiry-ms>.forward.<mac>`, checked at each
 upgrade, 72 h at most (`docs/relay.md:652-656`); `POST /v1/pair` gives the three tokens of a pair, 72 h at most
-(`docs/relay.md:844-847`). The contract scopes reverse tokens to a name and a role, and states no single use and
+(`docs/relay.md:851-854`). The contract scopes reverse tokens to a name and a role, and states no single use and
 no binding to a peer (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:128-129`). A new mint secret
-ends each token at once (`docs/relay.md:832-834`). A text frame from the operator closes its socket with
-`1003`, and the operator leg carries no framing (`docs/relay.md:861-864`, `docs/reverse.md:126`).
+ends each token at once (`docs/relay.md:839-841`). A text frame from the operator closes its socket with
+`1003`, and the operator leg carries no framing (`docs/relay.md:868-871`, `docs/reverse.md:126`).
 
 Measured: `grep -rni sshsig crates scripts docs Cargo.toml` finds nothing (exit 1). The wider `sign(` hits are
 tests of primitives (`PodUtils/podssh:crates/podssh-ws/tests/crypto_vectors.rs:125-159`,
 `PodUtils/podssh:crates/podssh-ws/tests/signatures.rs:29-172`); the comment's `crypto_vectors.rs:192` is not one. Read: the
-issue's "rule 8" is rule 6 (`docs/architecture.md:328-333`), and its "section 2" sentence about an allowlist of
+issue's "rule 8" is rule 6 (`docs/architecture.md:337-342`), and its "section 2" sentence about an allowlist of
 keys is in section 7 (`docs/design.md:1726-1727`). Read in the report (not verified here): syq signs a grant in a
 fixed namespace and redeems it at most once with `flock`, `O_EXCL`, `linkat` and `fsync` (lines 55 at `22c3b88` and
 1416-1492 of `greaber/syq:src/delegation.rs`). The reporter's correction: a signed grant leaks as a token does
@@ -1935,7 +1935,7 @@ Read, what a leaked token gives today. `connect_token`: sessions to the node; an
 authentication still stands, but a raw TCP TARGET (T-083) has no other gate. `node_token`: an impersonated node
 while the real one is away (one socket for each name, and a new node gets the new sessions: `:152-156` of the
 contract); for SSH, the operator's host-key check finds it (`SECURITY.md:128-132`). `stop_token`: a denial of
-service; the node, its sessions and the pair end (`docs/relay.md:872-876`).
+service; the node, its sessions and the pair end (`docs/relay.md:879-883`).
 
 ## Approach
 
@@ -1944,7 +1944,7 @@ T-107), and the relay stays a separate project (`docs/decisions.md`). The two sh
 1. On the relay: an endpoint in place of `POST /v1/pair` that returns a signed grant naming the node, the
    principals that may use it (key fingerprints, T-087), an expiry and a nonce. The relay records the nonce as
    spent and refuses a second use. podssh caches the grant and sends it in a header or a 0600 file, never in
-   a URL (`docs/relay.md:662-664`, `docs/architecture.md:328-333`).
+   a URL (`docs/relay.md:662-664`, `docs/architecture.md:337-342`).
 2. On the client: keep the pair's tokens, and add a signed grant inside the operator leg, which the relay has
    authenticated. A text frame closes that leg with `1003`, so the grant needs a typed binary header at the
    start of the session: a change of the framing in crates/podssh-transport/src/framing/legs.rs lines 60-76 at `e8bbd4d`. The
@@ -5035,7 +5035,7 @@ the net's key legs in one run. The beta that has the code (`v1.1.0-beta.2`) has 
 - Read: a node makes a pair by its own key at each relay member of its net
   (`crates/podssh-cli/src/node_members.rs:30`, T-434), and the role mints by key (T-448, T-455), so a leg
   needs no token that a person brought.
-- Read: the default relay renews no pair (`docs/relay.md:749`); a node on it needs the next pair each 72 h.
+- Read: the default relay renews no pair (`docs/relay.md:756`); a node on it needs the next pair each 72 h.
   That is the contract, and this entry changes nothing there.
 - Read: T-668 and T-679 keep a node's sessions across its own upgrade; T-678 (Windows) is open.
 - Not measured: 90 days with a paused clock; a role that restarts in the middle (T-677 repaired its file).
@@ -6312,9 +6312,9 @@ session.
 ## Premise
 
 - Read: the role's limits are of each connection; "each link keeps the limits of a session (180 s with no payload, 12
-  h, 64 MiB)" and the layer keeps a session whose link is lost for its deadline (`docs/relay.md:1757`).
+  h, 64 MiB)" and the layer keeps a session whose link is lost for its deadline (`docs/relay.md:1764`).
 - Read: the help of `--idle` (`crates/podssh-cli/src/flags/relay.rs:77`) and the manual's paragraph of the role's
-  limits (`crates/podssh-cli/src/man/notes_relay.rs:168`) said "a session".
+  limits (`crates/podssh-cli/src/man/notes_relay.rs:169`) said "a session".
 
 ## Approach
 
@@ -6695,7 +6695,7 @@ cause: no pair is stored under the label. The manual's EXIT STATUS said neither 
 - Read, at `9574133`: `ssh`'s road to a node says each refusal of `pairs::operator_part` with 255
   (`crates/podssh-cli/src/ssh/node.rs:241`), as each failure of the connection; `operator` and `proxy node://NAME`
   report the refusal's own code, 78 (`crates/podssh-cli/src/pairs.rs:40`).
-- The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:168`) named the connection, the host key and the
+- The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:169`) named the connection, the host key and the
   login, not a node of no pair.
 
 ## Approach

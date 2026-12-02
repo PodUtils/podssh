@@ -5485,6 +5485,34 @@ podssh node
   exit, proxy --exit and pipe --exit, each session a WebSocket of the tunnel.
   --no-e2e, --temporary and a udp: TARGET are refused with it (64).
 
+  With --exit or --relay, --routes auto adds the networks that this host
+  reaches. They are found as the node starts, so that the owner need not look
+  each one up. Ranges given beside it stay as given, as in --routes
+  auto,10.9.0.0/16. Each source is optional, and one that cannot be read is one
+  line. The kernel's tables of routes (/proc/net/route and
+  /proc/net/ipv6_route, on Linux) give the connected networks: up, with no
+  gateway, no reject and no cache. Left out are the default route, loopback,
+  link-local and multicast. So are 100.64.0.0/10 (the shared space of carriers
+  and tailnets) and Tailscale's IPv6 range. So is one host, a gateway's route
+  or this host's own address. So is a public network, which the exit dials with
+  no range. So is a network that a wider one found holds. --routes-exclude
+  RANGES leaves out what it names: a network found that holds such a range is
+  cut around it, into the networks beside it. One line names each network found
+  and where from, and one line each network left out and why. Each resolver of
+  /etc/resolv.conf is said too, with the network found that holds it, as the
+  net's document has no place for a resolver. The last line gives the list,
+  which the net's owner can write for the exit in the net's document (see
+  podssh net). A node that runs as a service finds them again at each start.
+
+  The word cloud, as in --routes auto,cloud, also asks the metadata service of
+  the cloud whose VM this host is, as /sys/class/dmi/id names it: AWS (IMDSv2,
+  the ranges of the VPC), GCP, Azure or OCI (the subnet of each interface).
+  This is one connection to 169.254.169.254, on the VM's own link and through
+  no proxy, beside the node's road. So the node makes it only when asked. It
+  waits 1 s at most in all, and a step that fails is one line. A host that
+  names no such cloud asks nothing, and PODSSH_OFFLINE turns it off. cloud
+  without auto is refused (64), and so is --routes-exclude without auto.
+
   With --carrier ADDR, the node's one road is a stream that exists already. It
   is for a host whose every road out is closed but that grants one channel.
   Such is the exec channel of a platform's own SSH: stdio (or -), the stdin and
@@ -5589,7 +5617,16 @@ podssh node
         own is dialled only when a range names it alone (ADDR, or ADDR/32 and
         ADDR/128); with --relay: the private ranges that the relay role dials
         too, as podssh relay serve --routes; a prefix that sets bits past it is
-        refused.
+        refused; the word auto adds the networks that this host reaches, found
+        at each start: the kernel's connected routes that are not public; never
+        the default route, 100.64.0.0/10, link-local, loopback or one host;
+        each said on a line with where it came from; auto,cloud also asks the
+        metadata service of the cloud whose VM this host is (AWS, GCP, Azure or
+        OCI) for its network, within 1 s.
+    --routes-exclude RANGES
+        with --routes auto: the ranges that it leaves out of what it finds,
+        ADDR/BITS or one address, separated by commas; a network found that
+        holds one is cut around it; a range that --routes names itself stays.
     --carrier ADDR
         serve TARGET over ADDR, a stream that exists already, with no relay and
         no pair: stdio (or -), as the exec channel of a platform's own SSH
@@ -5922,6 +5959,10 @@ podssh node
     lend this host's egress to the members of its net, as an exit node: its
     owner gave it the role exit
         $ podssh node gw --exit
+
+    and the private networks that its host reaches, found at its start, but
+    those of its containers
+        $ podssh node gw --exit --routes auto --routes-exclude 172.16.0.0/12
 
     then the node, a roost in front of this host's sshd at 127.0.0.1:22: each
     operator's session reaches it
@@ -8566,21 +8607,23 @@ podssh relay
   403 that names no address. The cause is a line on stdout. It keeps the
   default relay's limits unless told: 180 s with no payload (--idle SECONDS, 1
   to 86400) and 12 hours (--session-hours H, 1 to 168). Also 64 MiB a session
-  (--max-session-mib M, 1 to 4096) and 10 s to dial a target (--connect
-  SECONDS, 1 to 120). Also an empty frame each 25 s (--keepalive SECONDS, 1 to
-  3600). /relays.json publishes the first four as they are, never the
-  keepalive. Each limit ends one connection, a link. A session of the resumable
-  layer goes on: its client resumes it on a new link, so --idle ends an idle
-  link, never such a session. A value above the default moves this role's cut
-  only: a client keeps its own lower budgets and its own warning, as it only
-  lowers them to what /relays.json says. --mint anyone mints a token for each
-  client; by default it mints for no one (503), as its tokens are given another
-  way. A token lives until the relay stops. Each mint, upgrade and refusal is a
-  line on stdout, and so is each session's end: end client, end gone, or end
-  close CODE REASON. A refusal reads refused STATUS and the words that the
-  client got: a wrong token, a port of the policy, a halted pair. Each line
-  begins with the event's words, then client=ADDR, and target=HOST:PORT where
-  the event has one. A line of a pair names its client and pair=NAME. Each line
+  (--max-session-mib M, 1 to 4096, or unlimited) and 10 s to dial a target
+  (--connect SECONDS, 1 to 120). Also an empty frame each 25 s (--keepalive
+  SECONDS, 1 to 3600). /relays.json publishes the first four as they are, never
+  the keepalive. Each limit ends one connection, a link. A session of the
+  resumable layer goes on: its client resumes it on a new link, so --idle ends
+  an idle link, never such a session. A value above the default moves this
+  role's cut. A client keeps its own lower budgets and its own warning, as it
+  only lowers them to what /relays.json says. The bytes of a session differ: a
+  client that names this role takes a larger --max-session-mib, less 4 MiB, and
+  no budget for unlimited. --mint anyone mints a token for each client; by
+  default it mints for no one (503), as its tokens are given another way. A
+  token lives until the relay stops. Each mint, upgrade and refusal is a line
+  on stdout, and so is each session's end: end client, end gone, or end close
+  CODE REASON. A refusal reads refused STATUS and the words that the client
+  got: a wrong token, a port of the policy, a halted pair. Each line begins
+  with the event's words, then client=ADDR, and target=HOST:PORT where the
+  event has one. A line of a pair names its client and pair=NAME. Each line
   ends with at=TIME, in UTC. The first word names the event, so grep finds it.
   A client that the relay cannot name is client=-. It listens because you ask
   it to, and PODSSH_LISTEN=no refuses it; Ctrl-C or SIGTERM stops it.
@@ -9220,8 +9263,11 @@ podssh relay
         budget.
     --max-session-mib MIB
         serve: end a session after MIB of payload, both ways together, 1 to
-        4096 (default 64); published as max_session_bytes. Above the default, a
-        client still opens a new session at its own budget.
+        4096 (default 64), or unlimited for no cap; published as
+        max_session_bytes (unlimited as 18446744073709551615). A client that
+        names this role (--relay-host, PODSSH_RELAY) takes a cap above the
+        default, less 4 MiB, and none for unlimited; one of the default relay's
+        keeps its own 64 MiB.
     --connect SECONDS
         serve: wait SECONDS for the dial of a target before the upgrade, 1 to
         120 (default 10); published as connect_timeout_ms.
@@ -12634,7 +12680,11 @@ THE RELAY
       hours. podssh cp and mv count each session's bytes and age. Before 60 MiB
       or 690 minutes, they open a new session and go on at the offset of the
       copy. The new session keeps the host key and the login of the first;
-      PODSSH_SESSION_BUDGET lowers the bytes. podssh ssh, whose connection is
+      PODSSH_SESSION_BUDGET lowers the bytes. A relay that the user names
+      (--relay-host, PODSSH_RELAY), not of the default relay, may publish a
+      larger cap in its /relays.json (podssh relay serve --max-session-mib).
+      The budget is then that cap less 4 MiB, and there is none where it
+      publishes no cap (unlimited); -v says it. podssh ssh, whose connection is
       one, says once that a session passed 60 MiB. A link that the cap cuts
       after the remote exit status and before the output's end exits 255;
       podssh sftp says so at 80 % and at 95 % of 60 MiB (not with -q). To a
@@ -12745,15 +12795,25 @@ ENVIRONMENT
   https_proxy, HTTPS_PROXY, all_proxy, ALL_PROXY
       The proxy for each connection: an HTTP CONNECT proxy, as
       http://[USER:PASSWORD@]HOST:PORT (port 80 when none is given), with
-      Basic, or Digest when the proxy asks for it; or a SOCKS5 proxy, as
-      socks5:// or socks5h://[USER:PASSWORD@]HOST:PORT (port 1080), with the
-      user and password of RFC 1929. The first one that is set is used, in this
-      order. podssh sends host names to an HTTP proxy and to a socks5h://
+      Basic, or Digest when the proxy asks for it; the same inside TLS to the
+      proxy, as https://[USER:PASSWORD@]HOST:PORT (port 443). Its certificate
+      is checked for HOST with podssh's default roots: podssh-ca.pem next to
+      the binary, the system's, the built-in ones. It is never checked with
+      --ca-file or SSL_CERT_FILE, which are the relay's. Its credentials go
+      inside that TLS alone. Or a SOCKS5 proxy, as socks5:// or
+      socks5h://[USER:PASSWORD@]HOST:PORT (port 1080), with the user and
+      password of RFC 1929. The first one that is set is used, in this order.
+      podssh sends host names to an HTTP or HTTPS proxy and to a socks5h://
       proxy, so it needs no DNS; to a socks5:// proxy it sends the address that
       it resolves, as curl does: write socks5h:// where this host has no DNS. A
       SOCKS5 proxy that takes no names gets one more try with an address. It
       never shows the proxy's credentials. SOCKS4 is refused. The iroh road and
-      podssh ts take either kind, and send the host names to both.
+      podssh ts take an http:// or a SOCKS5 proxy, and send the host names to
+      both. An https:// proxy carries the relay and each HTTPS request,
+      --direct, ping, pipe's tcp:, chat --direct and doctor's checks of what
+      the proxy lets through. The iroh road, podssh ts and the relay role
+      refuse it with a line that says so. So does each other dial that needs a
+      TCP connection of its own; none sends it a CONNECT in clear.
   http_proxy, HTTP_PROXY
       Not used: they are for http:// URLs. podssh doctor says so when one of
       them is set and no variable above is.
@@ -14367,34 +14427,34 @@ EXIT STATUS
   78
       A setting of the environment cannot be used: PODSSH_RELAY or
       PODSSH_RELAY_ADDR (podssh ssh, cp, proxy and doctor). For podssh proxy
-      also a proxy URL of another scheme than http://, socks5:// or socks5h://,
-      or a PODSSH_RELAY_TOKEN that is no token. The same value as a flag is a
-      usage error (64). A line that podssh cannot use, with its file and line
-      named: in the settings file (see FILES), or in an ssh_config file (-F,
-      ~/.ssh/config, the system's, or one that Include reads). Also such a file
-      that cannot be read or that others can change; the same keyword with -o
-      on the command line is a usage error (64). podssh node, operator, relay
-      and chat: no pair is stored under the label, the pair cannot be read or
-      stored, or a node cannot connect as it is set up; podssh node and
-      operator: the relay speaks a dialect of the reverse road that this podssh
-      does not read, or does not read its own (its hello, or 426); the line
-      names the side to update. podssh edit: VISUAL, EDITOR and PATH give no
-      editor, the editor does not start, or PODSSH_CACHE_DIR is none. podssh
-      node --sshd: a TARGET that sends lines and no version line of SSH 2,
-      which is another service. podssh node: this host refuses UDP for a udp:
-      TARGET. podssh each --interactive: the emergency stop cannot be armed.
-      podssh session start and serve: PODSSH_LISTEN is no, or no directory
-      takes the session's socket. podssh serve: no authorized key, or a key
-      file or the host key that cannot be used, or no shell that runs. podssh
-      agent: no terminal and no SSH_ASKPASS that runs, to ask a passphrase or a
-      password. podssh verify-access: a setting or a pair that cannot be used,
-      as for podssh ssh. Each command: a secret file that a flag or a variable
-      names (see FILES) cannot be used. It is a link, another user's, open to
-      others by its mode, missing, or no regular file; the line names the file
-      and the cause. podssh ssh and health: the file of --policy cannot be read
-      or used, or the server's algorithms do not meet it. podssh serve: the
-      file of --policy cannot be used, or judges no client. podssh doctor: the
-      file of --policy cannot be used.
+      also a proxy URL of another scheme than http://, https://, socks5:// or
+      socks5h://, or a PODSSH_RELAY_TOKEN that is no token. The same value as a
+      flag is a usage error (64). A line that podssh cannot use, with its file
+      and line named: in the settings file (see FILES), or in an ssh_config
+      file (-F, ~/.ssh/config, the system's, or one that Include reads). Also
+      such a file that cannot be read or that others can change; the same
+      keyword with -o on the command line is a usage error (64). podssh node,
+      operator, relay and chat: no pair is stored under the label, the pair
+      cannot be read or stored, or a node cannot connect as it is set up;
+      podssh node and operator: the relay speaks a dialect of the reverse road
+      that this podssh does not read, or does not read its own (its hello, or
+      426); the line names the side to update. podssh edit: VISUAL, EDITOR and
+      PATH give no editor, the editor does not start, or PODSSH_CACHE_DIR is
+      none. podssh node --sshd: a TARGET that sends lines and no version line
+      of SSH 2, which is another service. podssh node: this host refuses UDP
+      for a udp: TARGET. podssh each --interactive: the emergency stop cannot
+      be armed. podssh session start and serve: PODSSH_LISTEN is no, or no
+      directory takes the session's socket. podssh serve: no authorized key, or
+      a key file or the host key that cannot be used, or no shell that runs.
+      podssh agent: no terminal and no SSH_ASKPASS that runs, to ask a
+      passphrase or a password. podssh verify-access: a setting or a pair that
+      cannot be used, as for podssh ssh. Each command: a secret file that a
+      flag or a variable names (see FILES) cannot be used. It is a link,
+      another user's, open to others by its mode, missing, or no regular file;
+      the line names the file and the cause. podssh ssh and health: the file of
+      --policy cannot be read or used, or the server's algorithms do not meet
+      it. podssh serve: the file of --policy cannot be used, or judges no
+      client. podssh doctor: the file of --policy cannot be used.
   255
       podssh ssh: the connection, the host key, a node's key or the
       authentication failed; or the server refused a session or ended the
@@ -14541,6 +14601,10 @@ EXAMPLES
   lend this host's egress to the members of its net, as an exit node: its owner
   gave it the role exit
       $ podssh node gw --exit
+
+  and the private networks that its host reaches, found at its start, but those
+  of its containers
+      $ podssh node gw --exit --routes auto --routes-exclude 172.16.0.0/12
 
   SSH to a host from the exit gw, then a local SOCKS5 and HTTP proxy whose
   connections start there
@@ -15024,7 +15088,9 @@ podssh ssh --upgrade me@example.org
 one is `HTTPS_PROXY`: podssh sends the relay's name in `CONNECT`, so it
 needs no DNS through a proxy. A SOCKS5 proxy works too
 (`ALL_PROXY=socks5h://HOST:PORT`, with a user and a password if it needs
-them).
+them), and so does a proxy that takes TLS first
+(`HTTPS_PROXY=https://HOST:PORT`): its certificate is checked with podssh's
+default roots, and its user and password go inside that TLS alone.
 
 podssh mints a relay token when it first needs one (`POST /v1/mint`, no
 account), and caches it for its lifetime in the user's cache directory. Only

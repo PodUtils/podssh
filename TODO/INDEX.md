@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1034 entries: 20 open, 30 partial, 15 blocked, 969 done.**
+**1034 entries: 17 open, 30 partial, 15 blocked, 972 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 112 | 122 |
-| P2 | 10 | 20 | 4 | 358 | 392 |
-| P3 | 10 | 4 | 7 | 498 | 519 |
-| **All** | 20 | 30 | 15 | 969 | 1034 |
+| P2 | 8 | 20 | 4 | 360 | 392 |
+| P3 | 9 | 4 | 7 | 499 | 519 |
+| **All** | 17 | 30 | 15 | 972 | 1034 |
 
 ## Entries
 
@@ -1090,7 +1090,7 @@ repository and CI).
 | [T-1081](config.md) | P2 | S | M10 | feature | done | A secret file is refused when others can read it or it is a link |
 | [T-1082](multi.md) | P2 | L | backlog | feature | open | `podssh mux`: one warm session for each host, held by a daemon, on Windows too |
 | [T-1083](serve.md) | P2 | L | M5 | feature | open | `podssh serve`: a channel window that grows with the path, and a pipelined SFTP server |
-| [T-1084](relay.md) | P2 | M | M10 | feature | open | A client takes a relay role's session budget above 64 MiB, and the role's road window grows to 16 MiB |
+| [T-1084](relay.md) | P2 | M | M10 | feature | done | A client takes a relay role's session budget above 64 MiB, and the role's road window grows to 16 MiB |
 | [T-1085](ssh.md) | P3 | M | backlog | feature | open | `vsock://` and `podvm://` as targets of a jump |
 | [T-1086](release.md) | P3 | M | backlog | feature | open | A slim build profile for small bootstrap hosts |
 | [T-1087](serve.md) | P2 | M | backlog | feature | done | `podssh serve --gateway approve:URL`: logins that an approval service decides |
@@ -1101,9 +1101,9 @@ repository and CI).
 | [T-1092](robustness.md) | P2 | S | M10 | defect | done | The weekly `upstream` workflow is red: a Zig mirror left the community list, and check-jsonschema 0.40.0 |
 | [T-1093](mesh.md) | P1 | M | M10 | defect | done | hostc's protocol 6: the hosted server refuses version 5, so podssh's hostc road fails |
 | [T-1094](repo.md) | P2 | S | M10 | chore | done | The operator's test machines: podcrates' `test-machine.sh`, pinned and mapped |
-| [T-1095](mesh.md) | P3 | M | M10 | feature | open | `podssh node --routes auto`: a node finds the networks that it reaches |
+| [T-1095](mesh.md) | P3 | M | M10 | feature | done | `podssh node --routes auto`: a node finds the networks that it reaches |
 | [T-1096](machine.md) | P3 | M | M10 | measurement | open | DNS and UDP in a stream while a bulk copy runs on the same road: measured, and a lane of their own if slow |
-| [T-1097](ws.md) | P2 | S | M10 | feature | open | An `https://` proxy: TLS to the proxy, from podcrates `v0.87.0`'s `pod-proxy` |
+| [T-1097](ws.md) | P2 | S | M10 | feature | done | An `https://` proxy: TLS to the proxy, from podcrates `v0.87.0`'s `pod-proxy` |
 | [T-1098](serve.md) | P2 | S | M5 | defect | open | `serve --gateway approve:URL`: a keyless OpenSSH 9.6p1 client is let in without seeing the URL in the test |
 | [T-1099](robustness.md) | P1 | S | M10 | defect | done | `deny` is red: pin-project-lite 0.2.18 was yanked |
 | [T-1100](ssh.md) | P2 | M | M5 | feature | open | `podssh ssh` offers a user certificate: `CertificateFile`, and `KEY-cert.pub` beside `-i KEY` |

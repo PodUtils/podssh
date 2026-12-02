@@ -191,7 +191,7 @@ the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:393-394`,
    `podssh ssh iroh:TICKET` dials it (the address of `docs/design.md:1449`).
 6. Add the key files to FILES in the manual
    (`crates/podssh-cli/src/man/data_files.rs:13-377`), and each new variable to
-   `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-285`).
+   `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-292`).
 
 ## Decision
 
@@ -519,9 +519,9 @@ in iroh's source at the pinned version.
    not in the list.
 6. `doctor`, with the feature, reports the `/ping` of each relay and the home
    relay.
-7. Add the variable to `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-285`),
+7. Add the variable to `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-292`),
    the flag to the flag table, and the default to the relay section of the
-   manual (`crates/podssh-cli/src/man/facts.rs:314-468`). The tests compare
+   manual (`crates/podssh-cli/src/man/facts.rs:321-479`). The tests compare
    `VARIABLES` with the source in both directions
    (`crates/podssh-cli/src/man/facts.rs:44-45`), so a variable that only the
    feature reads is in the manual only with the feature.
@@ -1183,7 +1183,7 @@ the part of podssh:
    server of their own, on port 443.
 2. The forward path: `/connect/<host>/<port>`, the token header, `/v1/mint`,
    an empty frame each 25 s, the limits (180 s idle, 12 h, 64 MiB, frames of
-   262144 bytes), the close codes of `docs/relay.md:749-770`, and `/health`
+   262144 bytes), the close codes of `docs/relay.md:756-777`, and `/health`
    with the service name that `doctor` checks
    (`PodUtils/podssh:crates/podssh-relay/src/health.rs:13-15`).
 3. The reverse path: `/v1/pair`, `/v1/node/<name>`, `/v1/connect/<name>`,
@@ -3073,7 +3073,7 @@ proxy only, so podssh refuses the setting for the iroh road before anything bind
 2. Else carry a patch of `iroh-relay` that adds SOCKS5 to `dial_url_proxy`, as
    `vendor/tailscale-rs` is carried with its patches in `vendor/patches/`, or ask upstream
    (n0-computer/iroh) for it. Write the choice in `## Decision`.
-3. Remove the refusal; the manual's VARIABLES (`crates/podssh-cli/src/man/facts.rs:47-57`) and
+3. Remove the refusal; the manual's VARIABLES (`crates/podssh-cli/src/man/facts.rs:47-64`) and
    `docs/architecture.md` say that the iroh road takes SOCKS5 too.
 
 ## Decision
@@ -5018,7 +5018,7 @@ Endpoint puts a credential in its URL.
   aws/aws-cli:awscli/customizations/ec2instanceconnect/eicesigner.py): EC2 Instance Connect
   Endpoint takes a presigned SigV4 `wss://` URL, valid for 60 s, then raw binary frames; AWS's
   client honours `HTTPS_PROXY`; a connection lasts an hour at most, and 20 run at once.
-- Read: credentials never go in URLs (`docs/architecture.md:328-333`; `docs/design.md:82`), and
+- Read: credentials never go in URLs (`docs/architecture.md:337-342`; `docs/design.md:82`), and
   `docs/decisions.md:101` says "in a header or a 0600 file and never in a URL" of the relay's
   tokens. The presigned URL carries an access key id and a signature in its query.
 - Read: the `cf://` road uses podssh-ws's WebSocket client through the proxy
@@ -5917,7 +5917,7 @@ code that no command of the default build uses is P2 at most".
    network, as a network can change under the same address; the race of T-164 already hides the
    wait where the reverse road is there, and `PODSSH_IROH_UDP=off` takes it away.
 3. UDP beside a proxy does not change: the operator accepted the iroh road's UDP after a probe
-   (`docs/architecture.md:296-300`), and the quick tunnel's narrower rule, no QUIC where a proxy
+   (`docs/architecture.md:305-309`), and the quick tunnel's narrower rule, no QUIC where a proxy
    is set (T-301), stays its own.
 4. Two lines in doctor, not one: `iroh UDP out` (the round trip to the home relay, in the section
    `iroh`) and `UDP out` (the quick tunnel's edge, in each build), as they measure two servers on
@@ -6050,7 +6050,7 @@ does not depend on them.
 - Read: `Transport::Direct` comes from `--direct` alone
   (`crates/podssh-cli/src/ssh/resolve.rs`, lines 340-346 at `4e2010e`), and else the relay (lines 348-371 at `4e2010e`); its other
   uses are a label (`crates/podssh-cli/src/ssh/servers.rs:92`), the dial
-  (`crates/podssh-cli/src/ssh/transport.rs:296-345`) and a check of `--upgrade`
+  (`crates/podssh-cli/src/ssh/transport.rs:301-353`) and a check of `--upgrade`
   (`crates/podssh-cli/src/ssh/upgrade.rs:59`). The issue's citation of
   the arm began two lines early; it is at `crates/podssh-cli/src/ssh/resolve.rs:296-299`.
 - Read: `docs/design.md:45` says "podssh tries the roads in this order"; for a public sshd, the
@@ -6061,10 +6061,10 @@ does not depend on them.
   and for the split HTTP road (`AGENTS.md:415-443`); a race of the forward and the direct road is
   neither.
 - Read: the direct dial goes through `HTTPS_PROXY` when it is set, with the relay's step limit of
-  20 s (`crates/podssh-cli/src/ssh/transport.rs:359-373`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:33`),
+  20 s (`crates/podssh-cli/src/ssh/transport.rs:367-382`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:33`),
   and names a proxy that takes the CONNECT and sends nothing back (T-317). doctor reads the
   server's version line on port 22, straight out or through the proxy, to say whether plain ssh
-  can leave (`crates/podssh-cli/src/doctor/net.rs:197-204`, `:206-298`).
+  can leave (`crates/podssh-cli/src/doctor/net.rs:196-203`, `:205-299`).
 - Read: `cp`, `each`, `job`, `health`, `containers`, `ping` and the `ssh:` address of `pipe` reach
   their server through the same function as `podssh ssh`
   (`crates/podssh-cli/src/ssh/transport.rs:169-173`; `crates/podssh-cli/src/cp/link.rs`,
@@ -6558,7 +6558,7 @@ a hop. `doctor` has no line for a hop, so a user cannot see whether one is reach
   carries no SSH on port 443; T-372 wraps SSH in TLS for it. Through the relay, GitHub's SSH on
   port 443 answers (`docs/STATUS.md:281`).
 - Read: `doctor` asks the proxy for the relay and for `github.com` only
-  (`crates/podssh-cli/src/doctor/net.rs:206-267`).
+  (`crates/podssh-cli/src/doctor/net.rs:205-268`).
 - Read in GitHub #61 (a tester's measurement of 2026-10-31, from a host with direct egress; not
   measured here): SSH banners on port 443 at `bg2.vpnjantit.com` (Dropbear 2017.75, an account with
   a password that a form makes), `ssh.tilde.club` and `ssh.blinkenshell.org` (OpenSSH); whether
@@ -6786,7 +6786,7 @@ cannot make it a road.
   (`PodUtils/podssh:crates/podssh-ws/src/socks5.rs:1-7`); a library crate has no C (`AGENTS.md`, section 5, rule
   4).
 - Read: tokens and keys never appear in argv, logs or URLs, and go in files with tight permissions
-  (`docs/architecture.md:328-333`); an `ss://` URI holds the password.
+  (`docs/architecture.md:337-342`); an `ss://` URI holds the password.
 - Read: podssh starts no program that the user did not name (`AGENTS.md`, section 5, rule 3), and
   a plugin of Shadowsocks is another program.
 - Inferred: a proxy that waits for TLS on port 443 carries no Shadowsocks, as it carries no SSH
@@ -8531,7 +8531,7 @@ puts the fallback in its `ok` column without a probe.
 - Read: the fallback follows each failure of the relay whose exit is 69 or 77
   (`crates/podssh-cli/src/forwarder/fallback.rs:93-113`), on by default
   (`crates/podssh-cli/src/forwarder/fallback.rs:57-69`), after the direct road
-  (`crates/podssh-cli/src/ssh/transport.rs:231-265`); the module's own words are that "a target
+  (`crates/podssh-cli/src/ssh/transport.rs:236-270`); the module's own words are that "a target
   that cannot go" ends the run as before (`crates/podssh-cli/src/forwarder/fallback.rs:10-12`).
 - Read: the relay's refusal of a target by its policy (400, a blocked address range) is 77
   (`crates/podssh-cli/src/proxy.rs:418-419`), and each other answer, the 502 of a target that the
@@ -9850,7 +9850,7 @@ that is closed.
 Read at `2042200`:
 
 - The section is opened at `crates/podssh-cli/src/doctor/mod.rs:287`; its network part is
-  `crates/podssh-cli/src/doctor/net.rs:169`.
+  `crates/podssh-cli/src/doctor/net.rs:168`.
 - The two lines of UDP that exist each ask one server: `crates/podssh-cli/src/doctor/quick.rs:55`
   (`UDP out`, the quick tunnel's edge) and `crates/podssh-cli/src/doctor/iroh.rs:34` (`iroh UDP out`); a bind
   that fails is a fact, not a failure (`crates/podssh-cli/src/doctor/iroh.rs:22`), by the rule of
@@ -10175,8 +10175,8 @@ reachable one way and not the other. No record says which rule the shared reader
   waits for a partial line. `crates/podssh-cli/src/doctor/sshd.rs:11` reuses this `judge`.
 - A third reader: `crates/podssh-relay/src/serve/sshd.rs:52` (`judge`) tests the four bytes `SSH-`
   for the sshd that shares the relay role's port (T-644).
-- Callers of the shared reader: `crates/podssh-cli/src/ssh/transport/after.rs:114` (10 s),
-  `crates/podssh-cli/src/doctor/net.rs:202` (5 s) and `crates/podssh-cli/src/doctor/hop.rs:105`.
+- Callers of the shared reader: `crates/podssh-cli/src/ssh/transport/after.rs:116` (10 s),
+  `crates/podssh-cli/src/doctor/net.rs:201` (5 s) and `crates/podssh-cli/src/doctor/hop.rs:105`.
 - `docs/design.md:173` documents the roost's rule, and no document says what the direct road
   follows. T-363's Decision item 7 (`TODO/roads.md:6022`) chose one read and rejected a peek,
   because a proxy's stream offers none.
@@ -10791,7 +10791,7 @@ can run. The owner wants the Access TCP client in podssh on each system it serve
 
 - `crates/podssh-cli/src/ssh/cloudflare.rs:1`-`10`, `:40`-`:41`: a token only, from a variable or file.
 - `PodUtils/podcrates:crates/pod-egress/src/cloudflare.rs`: the WebSocket client of an Access TCP rule.
-- `crates/podssh-cli/src/man/facts.rs:130`: the manual says that `cloudflared` prints the token.
+- `crates/podssh-cli/src/man/facts.rs:137`: the manual says that `cloudflared` prints the token.
 
 ## Approach
 

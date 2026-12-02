@@ -1451,7 +1451,7 @@ measured, and the test fails.
 ## Correction
 
 - `podssh ping` with a node's destination was refused, not measured:
-  `crates/podssh-cli/src/ssh/transport.rs:269` says "a node:// destination is reached through
+  `crates/podssh-cli/src/ssh/transport.rs:274` says "a node:// destination is reached through
   its pair, not here", which `ping::run` reached for each destination that `podssh ssh` reads as a
   node (64). So item 2 gives `ping` a node's destination, with lines of its own, rather than a
   line among a host's measures.
@@ -17724,7 +17724,7 @@ podcrates `v0.87.0`); one repair at the merge: the draft used `Service::version`
 **Milestone:** M10
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -17808,7 +17808,7 @@ its last line gives the owner the words of `net add`. The Approach's "netlink" i
 
 ## Done
 
-2026-12-02 (a drafting worker of the session; UNVERIFIED: nothing was built or run). Drafted:
+2026-12-02 (a drafting worker of the session; not run in the draft: nothing was built or run). Drafted:
 
 - `crates/podssh-cli/src/routes_auto.rs`: the words of `--routes` (`auto`, `cloud`, ranges), the parsers of
   `/proc/net/route`, `/proc/net/ipv6_route` and `/etc/resolv.conf` (pure, over text), what is left out and why,
@@ -17830,11 +17830,13 @@ export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --lib routes_auto
 ```
 
-- UNVERIFIED: `routes_auto::tests` (the kernel's two tables from fixtures, the table of IPv4 only on a
+- not run in the draft: `routes_auto::tests` (the kernel's two tables from fixtures, the table of IPv4 only on a
   little-endian host; the resolvers; each reason of `left_out`; the cut, by sizes that add up; the plan; the words;
   the refusals before any file is read; and `expand` on this host's own files, whose list `--routes` reads),
   `routes_auto_cloud::tests` (the DMI table, AWS's token and MAC checked, each service's answer from a fixture),
   `man::notes_routes_auto::tests` (the notes follow the note of `--exit`).
-- UNVERIFIED: the whole `cargo test -p podssh-cli --lib` (the manual's tables: each flag that a note names, the
+- not run in the draft: the whole `cargo test -p podssh-cli --lib` (the manual's tables: each flag that a note names, the
   example parsed), clippy and `rustfmt --check`.
 - Not run: the read of a real metadata service (no VM of a cloud here), and a live node with `--routes auto`.
+
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1084, T-1095 and T-1097 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`, and with `podssh-cli/ts`: clean after one lint (a complex type, named `Parse`); rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,653 passed, and the failures were T-1083's (held out of this merge), the manual's rule of 25 words (sentences of these entries split), `job_far`'s three of the shell's `rm` stand-in, and T-1098; `podssh-cli --lib` then 1,457 passed. `podssh-cli --lib`: 1,457 passed, `routes_auto` and `routes_auto_cloud` among them.

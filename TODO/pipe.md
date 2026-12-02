@@ -69,7 +69,7 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
    shell gives. With no child, a clean end gives 0.
 7. In the same commit: `docs/cli.md`, the notes
    (`crates/podssh-cli/src/man/notes.rs:36-77`), two examples
-   (`crates/podssh-cli/src/man/examples.rs:8-332`; its test at
+   (`crates/podssh-cli/src/man/examples.rs:8-336`; its test at
    `crates/podssh-cli/src/man/examples_tests.rs:101-128` learns the new variant),
    `docs/design.md:1440-1449`, `docs/STATUS.md`. Each file stays under 500
    lines (`AGENTS.md:462-463`).
@@ -175,7 +175,7 @@ local program to a target, and `podssh proxy` stays a second pump.
 
 1. One adapter per kind, in crates/podssh-cli/src/pipe/remote.rs: it opens
    its road and gives a duplex stream and, at the end, a close reason. The
-   pump does not know the road (`docs/architecture.md:283-285`).
+   pump does not know the road (`docs/architecture.md:292-294`).
 2. `relay:HOST:PORT`: parse as `crates/podssh-cli/src/proxy.rs:381-391` does;
    open with `PodUtils/podssh:crates/podssh-relay/src/open.rs:212-298`. Keep the rules of
    proxy: no Close at the end of input, the ping watcher
@@ -412,7 +412,7 @@ shows that an AF_UNIX or loopback bind works (`docs/design.md:1483-1485`).
   allows the bind. The default is loopback and AF_UNIX; the user can
   configure the address and can turn listening off.
 - Read: five documents still say that podssh never listens:
-  `AGENTS.md:415-443`, `docs/architecture.md:286-303`,
+  `AGENTS.md:415-443`, `docs/architecture.md:295-312`,
   `docs/target-environment.md:99-103`, `SECURITY.md:274-309`, `README.md:47-56`.
 - Read: sandbox A refuses an AF_INET bind and allows an AF_UNIX bind
   (`docs/STATUS.md:538`). The box refuses each `bind`, AF_UNIX too
@@ -430,7 +430,7 @@ shows that an AF_UNIX or loopback bind works (`docs/design.md:1483-1485`).
 2. podssh listens only for a `-listen:` address that the user gives.
    `PODSSH_LISTEN=no` turns listening off: each such address then exits 78
    before any bind. Add the variable to `VARIABLES`
-   (`crates/podssh-cli/src/man/facts.rs:46-285`); the settings file of T-048
+   (`crates/podssh-cli/src/man/facts.rs:46-292`); the settings file of T-048
    can set the same.
 3. The attempt is the probe: socket, bind, listen. EACCES or EPERM exits 77
    with the errno and an address that needs no listener; another error exits
@@ -500,7 +500,7 @@ Plant: bind with no umask; the check of the mode must fail.
 ## Correction
 
 2026-10-10: three of the five documents already say what the ruling
-allows: `AGENTS.md:415-443`, `docs/architecture.md:286-303` and
+allows: `AGENTS.md:415-443`, `docs/architecture.md:295-312` and
 `docs/target-environment.md:99-103` name a listener that the user asks for,
 after a probe. `SECURITY.md` and `README.md` still said that nothing
 listens, and change here. Step 4's umask 077 makes a socket's file mode
@@ -586,7 +586,7 @@ running on the server (`docs/design.md:918-922`).
   (`crates/podssh-ssh/src/session.rs:46-49`). Raw mode is entered once for
   each session (`crates/podssh-ssh/src/session.rs:199-283`).
 - Read: the relay ends a session at 64 MiB (1009) or 12 h (1001)
-  (`docs/relay.md:754-760`). Sandbox A measured the cap at 67,107,943 bytes,
+  (`docs/relay.md:761-767`). Sandbox A measured the cap at 67,107,943 bytes,
   and one close `1011` in 180 short sessions (`docs/STATUS.md:546-547`).
 - Read: tmux is never assumed (`docs/target-environment.md:116-118`).
 
@@ -728,7 +728,7 @@ no listener, or that the relay ends a desktop stream after 64 MiB.
   `connect()` itself needs a listener (`docs/design.md:1486-1489`), which
   T-177 adds where a probe allows it.
 - Read: 64 MiB for each session, both directions together
-  (`docs/relay.md:676`), then Close 1009 (`docs/relay.md:758`); public
+  (`docs/relay.md:676`), then Close 1009 (`docs/relay.md:765`); public
   targets only (`docs/relay.md:678`). Through the proxy of sandbox A: 0.5 to
   0.7 MB/s (`docs/STATUS.md:545`).
 - Not measured: no RDP, VNC or Telnet client ran through podssh. Each claim
@@ -754,7 +754,7 @@ no listener, or that the relay ends a desktop stream after 64 MiB.
    `telnet 127.0.0.1 PORT`.
 4. Write a table "Other TCP protocols" after `README.md:220-225`: the
    protocol, what works now, what needs a listener, the 64 MiB limit. Add
-   form a to `crates/podssh-cli/src/man/examples.rs:8-332`; its ProxyCommand
+   form a to `crates/podssh-cli/src/man/examples.rs:8-336`; its ProxyCommand
    parses (`crates/podssh-cli/src/man/examples_tests.rs:78-85`). Link the table
    from `docs/design.md:1486-1489`.
 5. No code. Record the measurements in `docs/STATUS.md`.
@@ -841,7 +841,7 @@ The calls made where the Approach left a choice:
 - The example puts `-N -L` before the ProxyCommand: the start of the
   manual keeps three first steps, and its filter takes each command that
   starts with "ssh -o ProxyCommand='podssh proxy"
-  (`crates/podssh-cli/src/man/examples.rs:335`). It has no
+  (`crates/podssh-cli/src/man/examples.rs:339`). It has no
   `ServerAliveInterval`, so that its line stays within rustfmt's 120
   columns; the note of proxy asks for it
   (`crates/podssh-cli/src/man/notes.rs:286`).
@@ -899,14 +899,14 @@ and sandhole. Read in the reports, not verified here.
 
 A developer in a sandbox runs a web application and wants a URL for it. The
 relay carries TCP to public targets and reverse sessions to named nodes
-(`docs/relay.md:836-878`). It has no endpoint that takes public HTTPS for a
+(`docs/relay.md:843-885`). It has no endpoint that takes public HTTPS for a
 name, and podssh alone cannot add one.
 
 ## Premise
 
 - Read: the relay is the operator's Cloudflare Worker, another project, and
   its document is the contract (`docs/relay.md:3-16`). It has no publish
-  endpoint (`docs/relay.md:552-589`, `docs/relay.md:836-901`).
+  endpoint (`docs/relay.md:552-589`, `docs/relay.md:843-908`).
 - Read: on the measured sandbox, `connect()` to loopback fails with EACCES
   (`docs/target-environment.md:22`). A node there cannot reach a server on
   127.0.0.1; it can reach a Unix socket (T-176) or a program (`exec:`,
@@ -922,7 +922,7 @@ When the relay's operator adds the endpoint:
 
 1. The relay's operator publishes it in the contract first: a name, a public
    host name, and each incoming connection as a reverse session
-   (`open {id}`, `ready {id}`; `docs/relay.md:844-864`).
+   (`open {id}`, `ready {id}`; `docs/relay.md:851-871`).
 2. podssh uses the node runner (T-079) and `podssh node` (T-083):
    `podssh node NAME TARGET --publish`, TARGET each address of T-174 to
    T-176. podssh parses no HTTP: the bytes pass, WebSocket upgrades too.
@@ -957,7 +957,7 @@ read, moved here as `cargo todo check` refuses a Blocker on an open entry:
 
 Lifted on 2026-11-02 by Q63: see below.
 
-The Premise holds for the default deployment (`docs/relay.md:836-901`), and for the measured
+The Premise holds for the default deployment (`docs/relay.md:843-908`), and for the measured
 sandbox (`docs/target-environment.md:22`). By Q63 (2026-11-02, `docs/decisions.md`;
 docs/mesh.md, section 5) this entry is podssh's work, and becomes `podssh funnel TARGET`,
 Tailscale's funnel in podssh: a local HTTP service at a public `https://` name, through the quick
@@ -1258,7 +1258,7 @@ first command must fail.
 
 2026-10-12. What was made:
 - `README.md`, the row "USB/IP (port 3240)" of the table "Other TCP
-  protocols" of T-179 (`README.md:276`): the recipe, `usbip` with root
+  protocols" of T-179 (`README.md:278`): the recipe, `usbip` with root
   and the modules (`usbip-host` on the server, `vhci-hcd` on the client)
   and podssh with neither, 64 MiB through the relay and then 1009, and
   `ssh:`, never `relay:` to a public `usbipd`, as USB/IP is not
@@ -1311,7 +1311,7 @@ What waits:
   modules and a device): UNVERIFIED.
 
 What ran:
-- Native here: the Prove's `grep` finds the row, `README.md:276`;
+- Native here: the Prove's `grep` finds the row, `README.md:278`;
   `python scripts/check-repo.py`: each check ok, the doc links too.
 - In the build image (Alpine, `linux-tools-usbip`), with no module: the
   harness's stand-in of `usbipd` on a port of its own, and the real
@@ -1423,7 +1423,7 @@ the request's target, would be the proxy that such a program points at.
   takes one client by default, and with `--keep-listening` each client in turn, 8 at once at most,
   each joined to a new instance of the other side (`crates/podssh-cli/src/pipe/serve.rs:1-11`).
 - Read: the operator allows a listener that the user asks for, when a probe allows the bind, on
-  loopback or AF_UNIX by default (`docs/decisions.md:91`; `docs/architecture.md:286-295`); the
+  loopback or AF_UNIX by default (`docs/decisions.md:91`; `docs/architecture.md:295-304`); the
   gate's scan of listeners allows the listener of `pipe` (`scripts/check-repo.py:100-124`).
 - Read: the SOCKS side of `-D` answers once the server's channel opened, so that a client learns
   whether its target was reached (`crates/podssh-ssh/src/socks.rs:1-5`). The relay refuses a target
@@ -1777,7 +1777,7 @@ alone, so the form of `ssh:`, with its comma before the target, is found by tria
 - Read: the other side of a proxy goes to the template alone
   (`crates/podssh-cli/src/pipe/address.rs:112-116`).
 - Read: the manual's example of the proxy is `podssh pipe http-listen:3128 relay:%h:%p`
-  (`crates/podssh-cli/src/man/examples.rs:223`), and its notes give the forms in words
+  (`crates/podssh-cli/src/man/examples.rs:227`), and its notes give the forms in words
   (`crates/podssh-cli/src/man/notes_pipe.rs:32-35`); a test parses each example with the real
   parser (`crates/podssh-cli/src/man/examples_tests.rs:85`).
 - Read: `--help` of a verb gives its options, then its notes, and the notes have nothing for `pipe`
@@ -2473,7 +2473,7 @@ and rustfmt clean; `cargo check --tests --target x86_64-pc-windows-gnu -p podssh
 - Read: `BAUDS` is the list of 22 rates that Linux has a code for (`crates/podssh-cli/src/pipe/address.rs:100`);
   the manual's sentence (`crates/podssh-cli/src/man/notes_pipe.rs:139`).
 - Read: the lines of an end that did not open name its address (`node:x:`, `relay:HOST:PORT:`, `exec:PROG:`, and
-  "could not connect to HOST:PORT", `crates/podssh-cli/src/pipe/remote.rs:263`); only the pump's line of a read
+  "could not connect to HOST:PORT", `crates/podssh-cli/src/pipe/remote.rs:266`); only the pump's line of a read
   that failed names A or B, after both opened (`crates/podssh-cli/src/pipe/pump.rs:138`).
 
 ## Approach

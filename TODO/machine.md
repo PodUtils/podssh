@@ -1,7 +1,7 @@
 This file holds the work that makes podssh usable by programs and agents: JSON forms of `doctor`,
 `man` and the result of `ssh`, `podssh status`, the end-to-end check in the binary, `podssh
 ping`, an MCP server, and a log of sessions. stdout carries the answer and nothing else
-(`docs/architecture.md:334-335`). `serde` and `serde_json` are already dependencies of the binary
+(`docs/architecture.md:343-344`). `serde` and `serde_json` are already dependencies of the binary
 (`crates/podssh-cli/Cargo.toml:190`), so no entry here needs a new crate for JSON.
 
 # T-049: `podssh doctor --json` (GitHub #9)
@@ -126,7 +126,7 @@ Read: the data is in tables already. Commands and flags: `VERBS`
 and the availability (lines 443-451 at `22c3b88`). Arguments: the parser
 (`PodUtils/podssh:crates/podssh-cli/src/man/model.rs:204-208`). Keywords:
 `crates/podssh-cli/src/ssh/keywords.rs:25-145`, with the stated defaults (lines 99-104 at `22c3b88`).
-Variables: `crates/podssh-cli/src/man/facts.rs:46-285`. The files and the exit codes were text
+Variables: `crates/podssh-cli/src/man/facts.rs:46-292`. The files and the exit codes were text
 blocks only (`crates/podssh-cli/src/man/facts.rs` lines 100-145 and 231-271 at `332ee58`), and the blocks of the
 manual do not keep the kind and the `instead` of a flag.
 
@@ -146,7 +146,7 @@ manual do not keep the kind and the `instead` of a flag.
    (`crates/podssh-cli/src/man/mod.rs` lines 73-78 at `332ee58`).
 5. The JSON is the same on each host: no path from `HOME` (`docs/cli.md:57-58`).
 6. Add the row to `MAN_FLAGS` (`crates/podssh-cli/src/flags.rs:414-421`), the field to
-   `man::Request` (`crates/podssh-cli/src/man/mod.rs:149-156`), and the parse
+   `man::Request` (`crates/podssh-cli/src/man/mod.rs:151-158`), and the parse
    (`crates/podssh-cli/src/tree.rs:268-277`). JSON for `--help` stays with T-010.
 
 ## Prove
@@ -530,7 +530,7 @@ Read: a session ends as `io::End` (`crates/podssh-ssh/src/io.rs:46-67`). The exi
 signal are read in `handle_msg` (`crates/podssh-ssh/src/io/msg.rs:57-75`). The output goes straight to the process's
 stdout and stderr in `write_out` (`:156-173`), so nothing counts bytes. `session::run` maps
 the end to the exit code (`crates/podssh-ssh/src/session.rs:46-56`). The relay host is known
-at `crates/podssh-cli/src/ssh/transport.rs:225`, and the relay's close reason is in `RelayStatus`
+at `crates/podssh-cli/src/ssh/transport.rs:230`, and the relay's close reason is in `RelayStatus`
 (`crates/podssh-ssh/src/relay_stream.rs:69-176`).
 
 ## Approach
@@ -626,7 +626,7 @@ failure at `crates/podssh-ssh/src/run.rs:152-163` and
 `crates/podssh-cli/src/ssh/result.rs:153-163`, the file at
 `crates/podssh-cli/src/ssh/result.rs:165-193`, written at the end of
 `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:105-153`); the relay host at
-`crates/podssh-cli/src/ssh/transport.rs:226` and its close at
+`crates/podssh-cli/src/ssh/transport.rs:231` and its close at
 `crates/podssh-cli/src/ssh/mod.rs:413`. The flag in `SSH_FLAGS`
 (`crates/podssh-cli/src/flags.rs:213`), its note at
 `crates/podssh-cli/src/man/notes_ssh_more.rs:162-180`, and `docs/cli.md`.
@@ -677,7 +677,7 @@ Measured: `podssh mcp` exits 64 (unknown subcommand).
 Read: a prompt goes to the controlling terminal or to `SSH_ASKPASS` (`docs/cli.md:7724-7754`),
 and the terminal of an agent can be the user's own. The session output goes straight to the
 process's stdout (`crates/podssh-ssh/src/io/msg.rs:156-173`), which an MCP server over stdio uses for
-its protocol. podssh never listens (`docs/architecture.md:286-303`), and stdio needs no listener.
+its protocol. podssh never listens (`docs/architecture.md:295-312`), and stdio needs no listener.
 
 ## Approach
 
@@ -847,7 +847,7 @@ replaces a whole file (lines 178-197 at `22c3b88`), and no function appends to o
    two processes do not mix their lines.
 5. A size limit: at 1 MiB, rename the file to `sessions.1.jsonl`, and start a new one.
 6. `podssh status` (T-051) shows the last line in short form.
-7. Add the variable to VARIABLES (`crates/podssh-cli/src/man/facts.rs:46-285`; the tests require
+7. Add the variable to VARIABLES (`crates/podssh-cli/src/man/facts.rs:46-292`; the tests require
    it) and the file to FILES, in the same commit.
 
 ## Decision

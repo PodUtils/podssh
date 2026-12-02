@@ -41,7 +41,7 @@ core: the handshake, a host key that does not change, and key authentication.
    waits (podssh: 30 s, `crates/podssh-ssh/src/session.rs:19-25`).
 2. russh settings: `publickey` only (the default also offers `password`);
    the 512 KiB window of `crates/podssh-ssh/src/run.rs:30-34`; no inactivity
-   cut (russh: 600 s); a keepalive every 60 s (`docs/relay.md:757`).
+   cut (russh: 600 s); a keepalive every 60 s (`docs/relay.md:764`).
 3. Host key: `--host-key FILE`, else a file in the first usable directory of
    the cache chain, made with `keygen::generate` and `keygen::write_pair`.
    Invariant: never overwritten; the loser of a `create_new` race reads the
@@ -418,7 +418,7 @@ client asks for, as OpenSSH's sshd does by default (`AllowTcpForwarding yes`, `P
 the cage may dial: rule 2 of `AGENTS.md` is about podssh's own way out, and this dial is the payload
 that the user asked for on each channel, as the relay role's dials of its clients' targets are
 (`crates/podssh-relay/src/serve/sshd.rs:11-16`). The dial is podssh's own
-(`crates/podssh-ws/src/dial.rs:91-93`), so it takes the cage's proxy where one is set, and the
+(`crates/podssh-ws/src/dial.rs:112-114`), so it takes the cage's proxy where one is set, and the
 loopback and `NO_PROXY` go directly.
 
 Lost: the loopback alone (a cage's services are often on another host of its network, a database
@@ -476,11 +476,11 @@ the entry joins the work order by its priority.
   words to its handler's `channel_open_failure` alone (`vendor/russh/src/client/encrypted.rs:604-630`),
   after it woke the opener: the test waits for them there.
 - The dialer is no longer in `crates/podssh-ws/src/dial.rs` at the cited lines: `dial` is a thin call
-  of `pod-proxy`'s `Dialer` (`crates/podssh-ws/src/dial.rs:91-93`, `PodUtils/podcrates:crates/pod-proxy/src/dial.rs`),
+  of `pod-proxy`'s `Dialer` (`crates/podssh-ws/src/dial.rs:112-114`, `PodUtils/podcrates:crates/pod-proxy/src/dial.rs`),
   which reads the proxy variables at each dial, sends a loopback target directly
-  (`crates/podssh-ws/src/dial.rs:78-86`, `Rules::loopback_direct` of pod-proxy) and checks the name
+  (`crates/podssh-ws/src/dial.rs:79-87`, `Rules::loopback_direct` of pod-proxy) and checks the name
   first. `check_name` is `pod-proxy`'s (`PodUtils/podcrates:crates/pod-proxy/src/host.rs`), re-exported
-  at `crates/podssh-ws/src/dial.rs:21`; its refusal is a `DialError::InvalidTarget`, whose words
+  at `crates/podssh-ws/src/dial.rs:22`; its refusal is a `DialError::InvalidTarget`, whose words
   ("invalid destination: ... is not a host name") reach the client as any dial's do. A dial's words
   are `DialError`'s own: "could not connect to HOST:PORT: Connection refused (os error 111)", the
   proxy's "refused CONNECT HOST:PORT: STATUS REASON", or "timed out after 20s".
@@ -1065,7 +1065,7 @@ out with matching digests.
   `docs/STATUS.md:539`). With no pty device, no podssh code can give the child
   a tty: shims are excluded (`docs/decisions.md:115`).
 - Read: one relay session carries 64 MiB, both directions together
-  (`docs/relay.md:758`; measured: `docs/STATUS.md:547`). 200 MiB each way
+  (`docs/relay.md:765`; measured: `docs/STATUS.md:547`). 200 MiB each way
   needs the new sessions of T-137.
 - Read: the box matches the sandbox, except the `EACCES` on loopback
   `connect()` (`scripts/test_in_box.sh:67-74`).
@@ -1171,7 +1171,7 @@ so a key with limits cannot be used at all.
 - Read: the patterns of `from=` are those of `known_hosts`, which
   `crates/podssh-ssh/src/known_hosts.rs:274-297` matches (negation included).
 - Read: on the reverse road, serve does not know the client's address: the
-  stream comes from the relay (`docs/relay.md:836-860`).
+  stream comes from the relay (`docs/relay.md:843-867`).
 - Read in the reports of GitHub #21 and #18, not verified here: agent-ssh-cli
   checks regex lists before exec; sandhole limits local forwarding.
 
@@ -1850,7 +1850,7 @@ must slow the child down, and a client that is gone must end the session.
   buffer of 100 messages (T-108).
 - Read: the comment on the SSH window said that the relay drops a frame
   past 1 MiB with 1011 (`crates/podssh-ssh/src/run.rs` lines 25-29 at
-  `80f20bf`); `docs/relay.md:771-783` says that it closes with 1013 at
+  `80f20bf`); `docs/relay.md:778-790` says that it closes with 1013 at
   2 MiB. T-024 corrected the comment; T-062 measures whether the relay's
   check operates.
 
@@ -2534,7 +2534,7 @@ default of russh refuses each `tcpip-forward` with no reason.
   allows a listener only when the user asks and a probe allows the bind.
 - Read: `docs/design.md:1483-1485` allows a listener on the far side. The relay
   is a listener that podssh does not run: a node name takes operator
-  sessions (`docs/relay.md:836-860`).
+  sessions (`docs/relay.md:843-867`).
 - Read in the report of GitHub #18, not verified here: sandhole publishes
   services through a stock `ssh -R`.
 
@@ -2793,7 +2793,7 @@ a VM with no sshd, or on a network that lets only port 443 in. Without
   when the user asks for it and a probe at run time allows the bind. The
   default is loopback and AF_UNIX; the user can set the address and can turn
   listening off. The rules still say that podssh never listens
-  (`AGENTS.md:415-443`, `docs/architecture.md:286-303`).
+  (`AGENTS.md:415-443`, `docs/architecture.md:295-312`).
 - Read: russh has the listener: `Server::run_on_socket` and `run_on_address`
   (`Eugeny/russh:russh/src/server/mod.rs`, lines 900-1010 at `22c3b88`). doctor binds a
   TCP and an AF_UNIX socket to test the host, listens once on each, and closes them at once
@@ -2819,7 +2819,7 @@ a VM with no sshd, or on a network that lets only port 443 in. Without
 5. Later step: SSH and TLS on one port. Read the first bytes: `SSH-2.0-` goes
    to SSH; a TLS ClientHello (0x16) is refused.
 6. Same commit: the flags, the manual, `docs/cli.md`, and the rules in
-   `AGENTS.md:415-443` and `docs/architecture.md:286-303`, which then name this
+   `AGENTS.md:415-443` and `docs/architecture.md:295-312`, which then name this
    exception and the ruling.
 
 ## Decision
@@ -2883,7 +2883,7 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
 - The Premise's "the rules still say that podssh never listens" no longer holds: rule 2 of
   `AGENTS.md`, section 5, names as its first exception "a listener that the user asks for, when a
   probe at run time allows the bind". Step 6 changes no rule of `AGENTS.md`; the list of listeners
-  that the user asks for in `docs/architecture.md:292-293` names `podssh serve --listen`.
+  that the user asks for in `docs/architecture.md:301-302` names `podssh serve --listen`.
 - Step 1: the bind is the probe, as `pipe`'s listeners decided (T-177,
   `crates/podssh-cli/src/pipe/listen.rs:1-6`): a probe socket bound and closed before the real bind
   adds a second listener and a race, and proves nothing that the bind does not. A refusal by the
@@ -2979,7 +2979,7 @@ no reason (`docs/target-environment.md:88-89`).
    (`crates/podssh-cli/src/doctor/host.rs:12-28`) from the same function.
 6. T-108 runs the result. Never call `getpwuid`. Same commit: `--shell` in
    `crates/podssh-cli/src/flags.rs`, `SHELL` in
-   `crates/podssh-cli/src/man/facts.rs:46-285`, `docs/cli.md`.
+   `crates/podssh-cli/src/man/facts.rs:46-292`, `docs/cli.md`.
 
 ## Decision
 

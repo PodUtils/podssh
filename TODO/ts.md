@@ -145,7 +145,7 @@ Read: `podssh proxy` keeps receiving after the end of stdin (`crates/podssh-cli/
 and a closed stdout is a clean end there (`crates/podssh-cli/src/pipe/relay.rs:268-272`) and in the rules
 (`docs/cli.md`, line 610 at `8cf2587`). `podssh ts -W` exits 70 on each copy error (`crates/podssh-cli/src/ts.rs`, lines 404-407 at `1ee321d`).
 The relay closes a half-closed forward session after 15 s with no bytes from the target
-(`docs/relay.md:756`). An earlier version of the pipe waited with no limit, and hung
+(`docs/relay.md:763`). An earlier version of the pipe waited with no limit, and hung
 (`crates/podssh-ts/src/pipe.rs`, lines 77-81 at `1ee321d`).
 
 ## Approach
@@ -244,9 +244,9 @@ current node key (`vendor/tailscale-rs/ts_control_serde/src/register.rs:92-97`).
 ## Approach
 
 1. Probe each mode before `TsNode::start`, through the proxy of T-103, in 8 s per step as
-   `podssh doctor` does (`crates/podssh-cli/src/doctor/net.rs:17-18`): for `tcp`, a TLS handshake to
+   `podssh doctor` does (`crates/podssh-cli/src/doctor/net.rs:16-17`): for `tcp`, a TLS handshake to
    a stock DERP server on port 443; for `relay`, one to the relay host. Dial with
-   `crates/podssh-ws/src/dial.rs:88-91`. `Unknown` is never ready (`crates/podssh-ts/src/chain.rs:15-24`).
+   `crates/podssh-ws/src/dial.rs:106-112`. `Unknown` is never ready (`crates/podssh-ts/src/chain.rs:15-24`).
 2. Add a logout to the fork: a register request with an expiry in the past, a `ControlRunner`
    message and `Device::logout(timeout)`, as a new patch with its row in
    `vendor/tailscale-rs/LOCAL-PATCHES.md`.
@@ -381,7 +381,7 @@ the pin (`vendor/tailscale-rs/ts_runtime/src/multiderp/uniderp.rs:333-340`), and
 WebSocket mode with no pin (`vendor/tailscale-rs/ts_derp/src/client.rs:141-147`).
 
 Read, at `0b6f4b8`: `podssh ts` takes the proxy from `--ts-proxy` only (`crates/podssh-cli/src/ts.rs`
-lines 176-207), against the manual (`crates/podssh-cli/src/man/facts.rs:46-57`), the rule at
+lines 176-207), against the manual (`crates/podssh-cli/src/man/facts.rs:46-64`), the rule at
 `docs/target-environment.md:93-96` and `SECURITY.md:186-194`. A URL with no port means 80 in podssh
 (`PodUtils/podssh:crates/podssh-ws/src/proxy.rs:114`) but 8080 in the fork (`vendor/tailscale-rs/ts_http_util/src/proxy.rs`, lines
 39-41 at `0b6f4b8`).
@@ -1218,7 +1218,7 @@ is a SOCKS5 proxy, it refuses the setting, where `podssh ssh` and `podssh proxy`
    with the address type 3, RFC 1929, the reply read to its end). Or the fork takes a dialer from
    podssh, which calls `podssh_ws::dial::dial`. Write the choice in `## Decision`.
 2. Remove the refusal in `choose_proxy`; the manual's VARIABLES
-   (`crates/podssh-cli/src/man/facts.rs:47-57`) and `docs/tailscale.md` say that `podssh ts`
+   (`crates/podssh-cli/src/man/facts.rs:47-64`) and `docs/tailscale.md` say that `podssh ts`
    takes SOCKS5 too.
 
 ## Decision

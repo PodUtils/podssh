@@ -76,7 +76,7 @@ GitHub #2, not verified here: the relay's `/trace` dials `[V6]:8079`.
 6. Same commit: `docs/cli.md` (lines 62-75 at `3cbf215`), the help at
    `crates/podssh-cli/src/positionals.rs:20` and
    `crates/podssh-cli/src/positionals.rs:232`, an example in
-   `crates/podssh-cli/src/man/examples.rs:8-332`, `docs/relay.md`,
+   `crates/podssh-cli/src/man/examples.rs:8-336`, `docs/relay.md`,
    `docs/STATUS.md`. Use `2001:db8::/32` in offline tests only: the relay
    refuses that range.
 
@@ -494,7 +494,7 @@ Read, at `61e55d1`: no option made podssh start a program: `ProxyCommand` is ref
    `[OPTIONS] [--] HOST PORT` for `proxy`; `--help` and the synopsis of the
    manual (`PodUtils/podssh:crates/podssh-cli/src/man/model.rs:186-190`) read it.
 2. A note for `ssh` and `proxy` (`crates/podssh-cli/src/man/notes_ssh.rs:4-499` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-196` and `crates/podssh-cli/src/man/notes.rs:79-258`)
-   and an example (`crates/podssh-cli/src/man/examples.rs:8-332`). Pitfall: the
+   and an example (`crates/podssh-cli/src/man/examples.rs:8-336`). Pitfall: the
    notes test reads a bare `--` as a flag that does not exist
    (`crates/podssh-cli/src/man/notes_tests.rs:56-72`); teach `flag_exists`
    (`crates/podssh-cli/src/man/notes_tests.rs:13-29`) that `--` ends the options.
@@ -602,7 +602,7 @@ variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
 3. A malformed value names its source: `--timeout` (exit 64), or
    `PODSSH_TIMEOUT` (exit 78, see Decision). The variable never bounds `ssh`
    or `proxy`.
-4. Same commit: a row in `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-285`),
+4. Same commit: a row in `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-292`),
    which `each_variable_in_the_source_is_documented` requires
    (`crates/podssh-cli/src/man/facts/tests.rs:68-81`); "default: env
    PODSSH_TIMEOUT" in the help of each `--timeout` row, as `--relay-host` says
@@ -3610,7 +3610,7 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
   and the notes of `proxy` do not name it (`crates/podssh-cli/src/man/notes.rs:274`).
 - Read (L-29): a bad line of the settings file or of an `ssh_config` file is 78, and the same
   keyword with `-o` is 64, by the decision of 2026-10-05; the row of 78 names the settings of the
-  environment and the flag's 64 (`crates/podssh-cli/src/man/data.rs:142-162`), not the files.
+  environment and the flag's 64 (`crates/podssh-cli/src/man/data.rs:142-163`), not the files.
 - Read (L-36): the README's `keygen -l` names the public file alone (`README.md`, line 114 at
   `38f424c`).
 
@@ -3912,7 +3912,7 @@ third start together cannot tell a concurrency limit from a flaky network, and p
 
 ## Premise
 
-- The review: `crates/podssh-cli/src/doctor/samples.rs:17-18` (`TRIES`, `SPREAD`) and `:137-144` (a sleep
+- The review: `crates/podssh-cli/src/doctor/samples.rs:17-18` (`TRIES`, `SPREAD`) and `:138-145` (a sleep
   before each later try) make every probe sequential.
 - The review: no probe separates a concurrency limit from a lone-connection failure (GitHub #99's case).
 
@@ -5864,12 +5864,12 @@ with github.com, which is no relay. A `--hop ssh+tls://HOST` whose TLS failed sa
 
 - Read, at `9574133`: `ConnectError`'s words of a TLS failure are "TLS with the relay failed: WHY" (`pod-ws`'s
   `client.rs`, at `v0.85.0`), as the relay is its usual peer; the reference check
-  (`crates/podssh-cli/src/doctor/diagnosis.rs:126`) and the hop's TLS (`crates/podssh-cli/src/doctor/hop.rs:144`)
+  (`crates/podssh-cli/src/doctor/diagnosis.rs:125`) and the hop's TLS (`crates/podssh-cli/src/doctor/hop.rs:144`)
   said the error by `said` as it was.
 
 ## Approach
 
-`diagnosis::tls_failed(host, e)` (`crates/podssh-cli/src/doctor/diagnosis.rs:135`): a TLS failure is "TLS with HOST
+`diagnosis::tls_failed(host, e)` (`crates/podssh-cli/src/doctor/diagnosis.rs:134`): a TLS failure is "TLS with HOST
 failed: WHY", any other error its own words; the reference and the hop say it. A test: a TLS failure of each cut
 names the host and no relay; another error keeps its words.
 

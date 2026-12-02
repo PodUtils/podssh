@@ -319,7 +319,7 @@ the configuration on each call (`crates/podssh-ws/src/client.rs` lines 187-207 a
 (`PodUtils/podssh:crates/podssh-relay/src/token.rs:95-100`), the pool refresh
 (`PodUtils/podssh:crates/podssh-relay/src/pool.rs:178-186`), and the `https_*` functions (`client.rs` lines
 261-287). podssh's configuration offers no ALPN (`tls.rs` lines 174-177 at `723d90b`), because the upgrade is
-HTTP/1.1 only (`docs/relay.md:828`). The `tls12` feature of `rustls` is on in the workspace
+HTTP/1.1 only (`docs/relay.md:835`). The `tls12` feature of `rustls` is on in the workspace
 (`[workspace.dependencies]` of `Cargo.toml`).
 
 ## Approach
@@ -729,7 +729,7 @@ once (`PodUtils/podssh:crates/podssh-relay/src/open.rs:79`) and gives exit 78 in
 ## Approach
 
 1. A proxy type with two forms, HTTP and SOCKS5, in `dial.rs`; `ProxyChoice::Via` takes it
-   (`crates/podssh-ws/src/dial.rs:30-39`). Parse `socks5://` and `socks5h://` with an optional
+   (`crates/podssh-ws/src/dial.rs:31-40`). Parse `socks5://` and `socks5h://` with an optional
    `user:password@`, decoded as for HTTP (now `PodUtils/podssh:crates/podssh-ws/src/proxy.rs:177-195`).
 2. The SOCKS5 exchange (RFC 1928): offer the method 0x00, and 0x02 only with credentials; the
    user and password of RFC 1929, each of 1 to 255 bytes; CONNECT with the address type 3, the
@@ -745,9 +745,9 @@ once (`PodUtils/podssh:crates/podssh-relay/src/open.rs:79`) and gives exit 78 in
 5. Credentials never in output: `Display` shows the host and port only (now
    `PodUtils/podssh:crates/podssh-ws/src/proxy.rs:70-75`).
 6. `doctor` names the SOCKS5 proxy, and its proxy checks
-   (`crates/podssh-cli/src/doctor/net.rs:206-259`) work for both forms. The two tests above
+   (`crates/podssh-cli/src/doctor/net.rs:205-260`) work for both forms. The two tests above
    plant `ftp://` and `socks4://` instead; `socks4` and `socks4a` are refused by name.
-7. Change the proxy variables in VARIABLES (`crates/podssh-cli/src/man/facts.rs:47-57`),
+7. Change the proxy variables in VARIABLES (`crates/podssh-cli/src/man/facts.rs:47-64`),
    `docs/architecture.md` and `docs/cli.md` in the same commit.
 
 ## Decision
@@ -2324,7 +2324,7 @@ The test target `doh_wire`, the tests `resolve` of the library and the fixtures 
 A host whose clock is wrong sees each certificate as expired, or as not valid yet. `doctor` says
 that certificates are checked against this host's clock, and gives its reading; `ssh`, `proxy`
 and each other command print rustls's words alone. An error should tell what to do
-(`docs/architecture.md:336`).
+(`docs/architecture.md:345`).
 
 ## Premise
 
@@ -2444,16 +2444,16 @@ host has.
 ## Premise
 
 - Read: through a proxy, `doctor` asks for the relay's host and for `github.com` on ports 443 and
-  22, each by name (`crates/podssh-cli/src/doctor/net.rs:20-23`, `:206-267`), and
-  `crates/podssh-cli/src/doctor/net.rs:143` says "podssh asks it to CONNECT by name, so no DNS is
+  22, each by name (`crates/podssh-cli/src/doctor/net.rs:19-22`, `:205-268`), and
+  `crates/podssh-cli/src/doctor/net.rs:142` says "podssh asks it to CONNECT by name, so no DNS is
   needed".
 - Read: the dialer gives a proxy the relay's name and never an address, and a pin of the relay's
   name to an address that is not the loopback keeps the name for the proxy
-  (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:6-9`, `:125-131`); a CONNECT names the host as it was given
+  (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:6-9`, `:124-130`); a CONNECT names the host as it was given
   (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:255-264`). So no road of the release binaries asks a proxy for an address, but `--direct`,
   `pipe tcp:` and a target of `-R`, each to an address that the user gives.
 - Read: with no proxy, `doctor` reaches addresses already: DNS over HTTPS to the resolvers'
-  address literals (`crates/podssh-cli/src/doctor/net.rs:310-381`;
+  address literals (`crates/podssh-cli/src/doctor/net.rs:311-382`;
   `crates/podssh-ws/src/resolve.rs:26-31`), each checked by TLS for its address
   (`PodUtils/podssh:crates/podssh-ws/src/resolve.rs:173-183`).
 - Read: the proxy of the measured sandbox gave `200` for public names on ports 443, 80 and 8443,
@@ -2867,7 +2867,7 @@ met.
   error, a reset or a timeout, is then in the system's words alone, which differ on Windows (os
   error 10054).
 - Read: with no proxy, `doctor` reaches `github.com` by TCP on port 22 alone
-  (`crates/podssh-cli/src/doctor/net.rs:167-191`, `:272-298`), and makes TLS only where a road
+  (`crates/podssh-cli/src/doctor/net.rs:166-190`, `:273-299`), and makes TLS only where a road
   needs it: each relay host, each resolver by its address, each DERP server
   (`crates/podssh-cli/src/doctor/derp.rs:16-54`) and, in a build with iroh, n0's relays
   (`crates/podssh-cli/src/doctor/iroh.rs:1-6`). Each failure is a line of its own, and no
@@ -2875,7 +2875,7 @@ met.
   for `github.com` on port 443 by CONNECT, with no TLS
   (`crates/podssh-cli/src/doctor/net.rs` lines 198-243 at `38f424c`), and a reference probe is
   `ok` with what it met
-  (`crates/podssh-cli/src/doctor/net.rs:255-260`).
+  (`crates/podssh-cli/src/doctor/net.rs:256-261`).
 - Read: T-366 tells a proxy that takes names from one that takes addresses
   (`crates/podssh-cli/src/doctor/address.rs:1-9`); it does not look at TLS with no proxy, nor at
   the name of the handshake, which is this case.
@@ -2910,7 +2910,7 @@ met.
   (`crates/podssh-cli/src/doctor/mod.rs:441-445`), so a line about them all comes once they are
   known. Holding each line back until the end lost: a check of a minute would look like a hang.
 - One reference name, `github.com`, which `doctor` uses already
-  (`crates/podssh-cli/src/doctor/net.rs:20-23`). A list of names that an allowlist often holds
+  (`crates/podssh-cli/src/doctor/net.rs:19-22`). A list of names that an allowlist often holds
   (`pypi.org`, `registry.npmjs.org`) lost: it guesses at an allowlist, and adds connections to a
   check that must stay short.
 - A ClientHello with no SNI is not probed: no road of podssh sends one but to an address (the
@@ -3648,7 +3648,7 @@ two requests in two directions.
 - The split is a stream of two halves (`PodUtils/podcrates:crates/pod-egress/src/vless/split.rs`).
 - `docs/STATUS.md:323` records VLESS over XHTTP against Xray-core v26.10.21, shoes and nginx in
   front of Xray-core, in packet-up, stream-up and stream-one on HTTP/2, with HTTP/1.1 refused
-  with 78. That refusal is older than T-456: `docs/STATUS.md:1152` records packet-up and stream-up
+  with 78. That refusal is older than T-456: `docs/STATUS.md:1155` records packet-up and stream-up
   over HTTP/1.1 on two connections, and stream-one alone refused
   (`PodUtils/podcrates:crates/pod-egress/src/vless/h1_modes.rs`, its reason at
   `PodUtils/podcrates:crates/pod-egress/src/vless/h1_modes.rs`). The issue's "keep the 78 refusal" reads as:
@@ -4146,7 +4146,7 @@ Merged 2026-11-26 from the worker's draft and built: the relay's tests with the 
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -4168,21 +4168,6 @@ TLS proxy then has no road.
 3. A test against a stand-in proxy of `CONNECT` behind TLS with a test CA in `SSL_CERT_FILE`: `podssh ssh` through it
    reaches the relay; a proxy whose certificate is for another name is refused with one true line; credentials go
    inside the TLS alone. The manual's lines on `HTTPS_PROXY` name the `https://` form.
-
-## Correction
-
-- Approach 3 puts the test CA in `SSL_CERT_FILE`. The proxy's trust is `Trust::Default` (Approach 1), which
-  `SSL_CERT_FILE` does not change: it is the relay's file, as `--ca-file` is. The test puts its CA in
-  `podssh-ca.pem` beside a copy of the binary, which the default roots read (as `tests/ts_two_nodes.rs` does).
-- Approach 3 says `podssh ssh` reaches the relay. A stand-in relay behind the stand-in proxy would test the relay's
-  own protocol too; the test takes `podssh ssh --direct` to a name, carried by the stand-in to the test's SSH server,
-  which is the same dial (`podssh_ws::dial`) with the TLS of the proxy, and checks the session's output.
-- The Premise names two places. More dial through the proxy without `dialer`'s `Dial` (Done lists each): the callers
-  of `podssh_ws::dial::dial`, which gives a `TcpStream` (pod-proxy's `Dialer::tcp` refuses an `https://` proxy with
-  "the proxy for HOST:PORT is reached over TLS (https://), and this caller takes a plain TCP connection only", after
-  the CONNECT went inside TLS: no byte in clear); the iroh road, which gives iroh the proxy's URL by address
-  (pod-iroh's `proxy_url`, `Proxy::url_at`); the tailnet fork, which refuses `https://` in its own words late; and
-  the relay role's egress, which needs a `TcpStream` of its own.
 
 ## Decision
 
@@ -4210,6 +4195,21 @@ cargo test -p podssh-ws --lib dial::
 cargo test -p podssh-ts --test config
 cargo test -p podssh-relay --lib serve::egress
 ```
+
+## Correction
+
+- Approach 3 puts the test CA in `SSL_CERT_FILE`. The proxy's trust is `Trust::Default` (Approach 1), which
+  `SSL_CERT_FILE` does not change: it is the relay's file, as `--ca-file` is. The test puts its CA in
+  `podssh-ca.pem` beside a copy of the binary, which the default roots read (as `tests/ts_two_nodes.rs` does).
+- Approach 3 says `podssh ssh` reaches the relay. A stand-in relay behind the stand-in proxy would test the relay's
+  own protocol too; the test takes `podssh ssh --direct` to a name, carried by the stand-in to the test's SSH server,
+  which is the same dial (`podssh_ws::dial`) with the TLS of the proxy, and checks the session's output.
+- The Premise names two places. More dial through the proxy without `dialer`'s `Dial` (Done lists each): the callers
+  of `podssh_ws::dial::dial`, which gives a `TcpStream` (pod-proxy's `Dialer::tcp` refuses an `https://` proxy with
+  "the proxy for HOST:PORT is reached over TLS (https://), and this caller takes a plain TCP connection only", after
+  the CONNECT went inside TLS: no byte in clear); the iroh road, which gives iroh the proxy's URL by address
+  (pod-iroh's `proxy_url`, `Proxy::url_at`); the tailnet fork, which refuses `https://` in its own words late; and
+  the relay role's egress, which needs a `TcpStream` of its own.
 
 ## Done
 
@@ -4243,10 +4243,10 @@ Drafted 2026-12-02 by a drafting agent; built and tested by none yet.
   tester@ssh.example greet` with `HTTPS_PROXY=https://USER:PASSWORD@127.0.0.1:PORT` exits 0 with the greeting, the
   stand-in reads `CONNECT ssh.example:22` and `Proxy-Authorization: Basic` inside TLS, and no byte of the CONNECT,
   the Basic value or the password is on the wire in clear; a certificate for `proxy.example` alone exits 255 with
-  one line that names the proxy, TLS and `proxy.example`, and the stand-in reads no CONNECT. Result: UNVERIFIED.
+  one line that names the proxy, TLS and `proxy.example`, and the stand-in reads no CONNECT. Result: not run in the draft.
 - Unit tests: `dial::tests::a_proxy_over_tls_is_named_without_its_credentials`, `podssh-ts`'s
   `a_bad_proxy_is_named_by_its_source_and_never_quoted` (two `https://` cases), `podssh-relay`'s
-  `the_variables_are_read_as_the_client_reads_them` (an `https://` proxy stops the role's start). Result: UNVERIFIED.
+  `the_variables_are_read_as_the_client_reads_them` (an `https://` proxy stops the role's start). Result: not run in the draft.
 - Manual: `HTTPS_PROXY`'s row (`man/facts.rs`) names the `https://` form, its roots and which ways refuse it;
   EXIT STATUS 78 (`man/data.rs`) lists `https://` among `podssh proxy`'s schemes. Docs: `docs/architecture.md`
   ("The way to the relay"), `README.md`. `llms-full.txt` and `cargo todo remap` of the changed files wait for the
@@ -4255,3 +4255,5 @@ Drafted 2026-12-02 by a drafting agent; built and tested by none yet.
   `https://` proxy, a URL by address whose TLS cannot check the proxy's name: refuse it, or give `Proxy::url`;
   pod-relay's `reverse::tcp::dial_target` and `reverse::local` take `Dialer::stream`, so that a node's target goes
   through an `https://` proxy.
+
+Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1084, T-1095 and T-1097 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`, and with `podssh-cli/ts`: clean after rustfmt of `dial.rs`; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,653 passed, and the failures were T-1083's (held out of this merge), the manual's rule of 25 words (sentences of these entries split), `job_far`'s three of the shell's `rm` stand-in, and T-1098; `podssh-cli --lib` then 1,457 passed. `--test https_proxy`: 2 passed (`ssh --direct` through a stand-in proxy behind TLS, the CONNECT and its credentials inside TLS alone; a proxy certificate for another name refused with one line).
