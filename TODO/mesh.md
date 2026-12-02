@@ -17745,9 +17745,96 @@ only when the host is a VM of that cloud), leave out `100.64.0.0/10`, link-local
 each network found and where from. `podssh doctor --net` runs the TCP checks that the node publishes beside its
 routes.
 
+## Decision
+
+2026-12-02 (a drafting worker of the session), with the alternatives that lost:
+
+- **Where `auto` is read.** Once, as the node starts (`crate::routes_auto::expand`, called by
+  `crate::node_install::dispatch` before `crate::node::run_node`), into a plain list of ranges in place of the
+  words; each reader of `--routes` (the exit's check, the relay role of `--quick-tunnel --relay`) reads that list
+  as before. `--install` writes `--routes auto` and `--routes-exclude` as given, so a service finds again at each
+  start. Lost: a reading in each reader (two copies of the probe); a reading again at each session (a route
+  that comes up later is found at the next start, as Tailscale's `--advertise-routes` is set by hand).
+- **The kernel's routes.** `/proc/net/route` and `/proc/net/ipv6_route`, as the relay role reads its IPv6 table
+  (`crates/podssh-relay/src/serve/ipv6.rs`): connected alone (up, no gateway, no reject, cache or local entry,
+  nothing on `lo`). Lost: netlink, which needs a socket of `AF_NETLINK` and a parser of its messages for what the
+  files give; `ip route`, a program that the host may not have (rule 1 of `AGENTS.md`).
+- **What is left out**, each with its reason on a line: the default route (the exit lends the egress already),
+  loopback, link-local, `100.64.0.0/10` and its twin `fd7a:115c:a1e0::/48` (Tailscale's), multicast, one host
+  (`/32`, `/128`: a gateway's route, a peer of a tunnel, or the node's own address), a public network (by the
+  relay role's check of a public address: the exit dials it with no range), and a network that a wider one found
+  holds (a VPC holds its subnet). Container bridges (`docker0`) stay: they are networks that the host reaches, and
+  their line names the device, so the owner leaves one out with `--routes-exclude`. Lost: a list of devices to
+  pass over by name, which guesses.
+- **`--routes-exclude`.** A network found that holds an excluded range is cut around it, into the networks beside
+  it (at most one for each bit between the two prefixes), so that a policy of ranges alone holds it. A range that
+  `--routes` names itself is the owner's word, and stays. Lost: leaving the whole network out (loses the rest of a
+  VPC), or keeping it (the exclusion would mean nothing).
+- **The resolvers.** The net's document has no field of a resolver (`crates/podssh-cli/src/net/doc.rs`), so each
+  is said on a line with the network found that holds it. A field for the net's DNS is a change of the document,
+  for a later entry.
+- **The cloud's metadata service is opt-in, by the word `cloud`, and needs the owner's ruling.** It is a TCP
+  connection to `169.254.169.254:80` beside the node's road, not through `HTTPS_PROXY` (the address is on the VM's
+  link), and rule 2 of `AGENTS.md` names no such exception. Built as: only when `/sys/class/dmi/id` names the VM's
+  maker as AWS, GCP, Azure (its asset tag, so a Hyper-V VM of one's own is not one) or OCI; one service; one
+  connection kept between its steps while the service keeps it; 1 s for the whole read; not with
+  `PODSSH_OFFLINE`. **Question for the operator** (for `TODO/PROGRESS.md`): may `podssh node --routes auto,cloud`
+  make one connection to the link-local metadata service of its own cloud, at its start, within 1 s, as a twelfth
+  exception of rule 2? Recommendation: yes, as written (opt-in by its word, only on a VM that the DMI files name,
+  one read at the start, no proxy, nothing sent but the requests of the cloud's documented API, and the AWS token
+  in no line). Until the ruling, the word stays opt-in; the alternative, if refused, is to remove the word
+  `cloud` and its module (`crates/podssh-cli/src/routes_auto_cloud.rs`). Lost: asking it by default under
+  `auto` (a connection that the user did not name); reading it through the proxy (a proxy reaches no
+  link-local address of this VM).
+- **No crate of podcrates has it.** `pod-hostprobe` (v0.87.0) counts the resolvers and asks whether a default route
+  is up, and `pod-dns` reads the default route's family; neither lists the connected networks, reads the DMI files
+  or a metadata service. The parsers are here, small and pure; the ask of podcrates is in the worker's report.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --lib routes_auto
 ```
+
+## Correction
+
+2026-12-02 (a drafting worker of the session). The first item of the Premise is not exact: T-432's node does not
+publish its `--routes` in the net's document. The owner lists an exit's routes with `podssh net add NAME KEY
+--roles node,exit --routes RANGES`, and the node says at its start when the document lists other routes than its
+own (`listed_apart` of `crates/podssh-cli/src/node_exit.rs`). So `--routes auto` gives the node's own list, and
+its last line gives the owner the words of `net add`. The Approach's "netlink" is `/proc` here (the Decision).
+`podssh doctor --net`'s TCP checks are not in this draft: the next step, or an entry of its own.
+
+## Done
+
+2026-12-02 (a drafting worker of the session; UNVERIFIED: nothing was built or run). Drafted:
+
+- `crates/podssh-cli/src/routes_auto.rs`: the words of `--routes` (`auto`, `cloud`, ranges), the parsers of
+  `/proc/net/route`, `/proc/net/ipv6_route` and `/etc/resolv.conf` (pure, over text), what is left out and why,
+  a network cut around a range, the plan (kept, left out, held by a wider one), and `expand`, which says each
+  network on a line and gives the node its list; refusals (64): `cloud` or `--routes-exclude` with no `auto`, a
+  word or an excluded range that is no range.
+- `crates/podssh-cli/src/routes_auto_cloud.rs`: the cloud by the DMI files, and each service's read (AWS IMDSv2,
+  GCP, Azure, OCI) on one connection within 1 s, its answers read by pure functions.
+- `--routes-exclude` (`crates/podssh-cli/src/node_args.rs`, the table of `crates/podssh-cli/src/flags/node.rs`,
+  written by `--install`: `crates/podssh-cli/src/node_install/text.rs`); `expand` before `run_node`
+  (`crates/podssh-cli/src/node_install/mod.rs`).
+- The manual: the rows of `--routes` and `--routes-exclude`, two notes of `node`
+  (`crates/podssh-cli/src/man/notes_routes_auto.rs`, after the note of `--exit`), an example; `docs/mesh.md`
+  (section 5).
+- Not done: `podssh doctor --net`'s TCP checks of a node's routes (the Correction).
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib routes_auto
+```
+
+- UNVERIFIED: `routes_auto::tests` (the kernel's two tables from fixtures, the table of IPv4 only on a
+  little-endian host; the resolvers; each reason of `left_out`; the cut, by sizes that add up; the plan; the words;
+  the refusals before any file is read; and `expand` on this host's own files, whose list `--routes` reads),
+  `routes_auto_cloud::tests` (the DMI table, AWS's token and MAC checked, each service's answer from a fixture),
+  `man::notes_routes_auto::tests` (the notes follow the note of `--exit`).
+- UNVERIFIED: the whole `cargo test -p podssh-cli --lib` (the manual's tables: each flag that a note names, the
+  example parsed), clippy and `rustfmt --check`.
+- Not run: the read of a real metadata service (no VM of a cloud here), and a live node with `--routes auto`.

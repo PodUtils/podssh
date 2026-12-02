@@ -40,6 +40,8 @@ pub(super) fn service_args(args: &NodeArgs, name: &str, env_file: &Path) -> Resu
         ("--derp-server", &args.derp_server),
         // The exit's ranges (T-431).
         ("--routes", &args.routes),
+        // What `--routes auto` leaves out (T-1095): the service finds again at each start.
+        ("--routes-exclude", &args.routes_exclude),
         // The sessions that its relay readies ahead (T-650).
         ("--spares", &args.spares),
         // The caller's line on a route to a Unix socket (T-714).

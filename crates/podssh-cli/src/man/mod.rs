@@ -127,6 +127,8 @@ mod notes_unit;
 mod notes_unix_route;
 // A node's net from a signed document at a URL (T-715).
 mod notes_net_url;
+// The networks that `node --routes auto` finds (T-1095).
+mod notes_routes_auto;
 mod notes_update;
 // A node's upgrade in place (T-668).
 mod notes_upgrade;

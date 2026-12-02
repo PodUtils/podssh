@@ -466,6 +466,27 @@ it on a paused clock.
   --roles node,exit --routes RANGES`), and `--exit auto` takes the exit
   whose narrowest route holds a target's address ([cli.md](cli.md), "The
   exit of the net").
+
+  What T-1095 drafted (2026-12-02, unverified; the idea of tailjump's
+  discovery script, [research/tailjump-hop.md](research/tailjump-hop.md)):
+  `--routes auto[,cloud][,RANGE...]` and `--routes-exclude RANGES` find the
+  networks as the node starts, so that the owner need not look each one up.
+  The sources: the kernel's connected networks (`/proc/net/route`,
+  `/proc/net/ipv6_route`: up, no gateway, no reject, no cache); with the
+  word `cloud`, the metadata service of the cloud whose VM the host is, as
+  `/sys/class/dmi/id` names it (AWS's VPC, the subnets of GCP, Azure and
+  OCI), within 1 s; and the resolvers of `/etc/resolv.conf`, which are said
+  only, as the net's document has no place for a resolver. Left out, each
+  with its reason on a line: the default route, loopback, link-local,
+  `100.64.0.0/10` and Tailscale's IPv6 range, multicast, one host, a public
+  network, and a network that a wider one found holds. `--routes-exclude`
+  cuts a network found around each range that it names. The result is the
+  list that `--routes` takes, so each reader of it is unchanged; the last
+  line gives it for the owner's `net add`. The metadata read is a
+  connection beside the node's road, which rule 2 of `AGENTS.md` does not
+  name: it is opt-in by the word `cloud` until the owner rules (T-1095,
+  Decision). Not yet built: `podssh doctor --net`'s TCP checks of the routes
+  that a node publishes.
 - **Share** (T-433). `podssh share` adds, removes and lists the services of
   a running node by name, for the members that the policy lets in: a
   service is reached as `node://NODE/NAME`.

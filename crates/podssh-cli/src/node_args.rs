@@ -123,8 +123,11 @@ pub struct NodeArgs {
     /// `--exit`: lend this host's egress to the net's members (T-431).
     pub exit: bool,
     /// `--routes RANGES`: the private ranges that the exit, or the relay role
-    /// of `--relay` (T-635), dials too, unparsed.
+    /// of `--relay` (T-635), dials too, unparsed; `auto` and `cloud` among
+    /// them are the networks that the node finds (T-1095).
     pub routes: Option<String>,
+    /// `--routes-exclude RANGES`: what `--routes auto` leaves out (T-1095).
+    pub routes_exclude: Option<String>,
     /// `--carrier ADDR`: the node's one road, a stream that exists already
     /// (T-595), unparsed.
     pub carrier: Option<String>,
@@ -234,6 +237,7 @@ impl NodeArgs {
             spares: get("spares"),
             exit: matches.get_flag("exit"),
             routes: get("routes"),
+            routes_exclude: get("routes-exclude"),
             carrier: get("carrier"),
             grant_to: get("grant-to"),
             grant_route: get("grant-route"),

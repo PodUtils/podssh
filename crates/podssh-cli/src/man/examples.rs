@@ -131,6 +131,10 @@ fn examples() -> Vec<(&'static str, String)> {
             "podssh node gw --exit".into(),
         ),
         (
+            "and the private networks that its host reaches, found at its start, but those of its containers",
+            "podssh node gw --exit --routes auto --routes-exclude 172.16.0.0/12".into(),
+        ),
+        (
             "SSH to a host from the exit gw, then a local SOCKS5 and HTTP proxy whose connections start there",
             "podssh ssh --exit gw git@github.com && podssh exit gw --listen 127.0.0.1:1080".into(),
         ),

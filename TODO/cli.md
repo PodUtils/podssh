@@ -5806,9 +5806,9 @@ same words refuses the pair (78).
 ## Approach
 
 1. `prepare` checks the TARGETs of a node of the pair's road as its run does (`check_targets`,
-   `crates/podssh-cli/src/node_install/mod.rs:311`), by `node::targets_of`, before the pair: 64. An exit, the relay
+   `crates/podssh-cli/src/node_install/mod.rs:317`), by `node::targets_of`, before the pair: 64. An exit, the relay
    role, a quick tunnel and a `udp:` TARGET are left to their own checks, as each can serve with no TARGET.
-2. The pair is read for this user's unit, printed or installed (`crates/podssh-cli/src/node_install/mod.rs:284`):
+2. The pair is read for this user's unit, printed or installed (`crates/podssh-cli/src/node_install/mod.rs:290`):
    78. A system unit's pair is in USER's cache, which this run does not read, as before.
 3. The manual's note of the unit and the help of `--print-unit` say both codes.
 4. Tests: `crates/podssh-cli/tests/node_install.rs` stores the pair of its printed unit and gains a table of the refusals (a pair not

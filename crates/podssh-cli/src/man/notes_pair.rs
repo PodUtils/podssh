@@ -325,6 +325,9 @@ pub(super) const NODE: &[&str] = &[
      the copies reach it by the tunnel's name, which the node prints. So do podssh exit, proxy --exit and pipe \
      --exit, each session a WebSocket of the tunnel. --no-e2e, --temporary and a udp: TARGET are refused with \
      it (64).",
+    // The networks that --routes auto finds, and a cloud's (T-1095).
+    super::notes_routes_auto::NODE,
+    super::notes_routes_auto::CLOUD,
     "With --carrier ADDR, the node's one road is a stream that exists already. It is for a host whose every road \
      out is closed but that grants one channel. Such is the exec channel of a platform's own SSH: stdio (or -), \
      the stdin and stdout that such a channel gives the program that it starts; fd:N, a descriptor that the \

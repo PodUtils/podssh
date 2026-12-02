@@ -195,7 +195,13 @@ pub fn dispatch(args: &NodeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
             Ok(name) => uninstall(Kind::Node, &name, err),
             Err(refusal) => refusal.report("node", err),
         },
-        (false, false) => crate::node::run_node(args, err),
+        // The networks of --routes auto, found as this run starts (T-1095);
+        // a service finds them again at each start.
+        (false, false) => match crate::routes_auto::expand(args, err) {
+            Ok(Some(found)) => crate::node::run_node(&found, err),
+            Ok(None) => crate::node::run_node(args, err),
+            Err(refusal) => refusal.report("node", err),
+        },
     }
 }
 
