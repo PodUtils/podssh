@@ -163,14 +163,17 @@ pub const RELAY: &[&str] = &[
      refused with the network that it names). It refuses port 25 in each case. It answers a name that does not \
      resolve, or not to a public address, with one 403 that names no address. The cause is a line on stdout. It \
      keeps the default relay's limits unless told: 180 s with no payload (--idle SECONDS, 1 to 86400) and 12 hours \
-     (--session-hours H, 1 to 168). Also 64 MiB a session (--max-session-mib M, 1 to 4096) and 10 s to dial a \
-     target (--connect SECONDS, 1 to 120). Also an empty frame each 25 s (--keepalive SECONDS, 1 to 3600). \
+     (--session-hours H, 1 to 168). Also 64 MiB a session (--max-session-mib M, 1 to 4096, or unlimited) and \
+     10 s to dial a target (--connect SECONDS, 1 to 120). Also an empty frame each 25 s (--keepalive SECONDS, \
+     1 to 3600). \
      /relays.json publishes the first four as they are, never the keepalive. Each limit ends one connection, a \
      link. A session of the resumable layer goes on: its client resumes it on a new link, so --idle ends an idle \
      link, never such a session. A value above the default moves this \
-     role's cut only: a client keeps its own lower budgets and its own warning, as it only lowers them to what \
-     /relays.json says. --mint anyone mints a token for each client; by default it mints for no one (503), as its \
-     tokens are given another way. A token lives until the relay stops. Each mint, upgrade and refusal is a \
+     role's cut. A client keeps its own lower budgets and its own warning, as it only lowers them to what \
+     /relays.json says. The bytes of a session differ: a client that names this role takes a larger \
+     --max-session-mib, less 4 MiB, and no budget for unlimited. --mint anyone mints a token for each client; \
+     by default it mints for no one (503), as its tokens are given another way. A token lives until the relay \
+     stops. Each mint, upgrade and refusal is a \
      line on stdout, and so is each session's end: end client, end gone, or end close CODE REASON. A refusal \
      reads refused STATUS and the words that the client got: a wrong token, a port of the policy, a halted pair. \
      Each \

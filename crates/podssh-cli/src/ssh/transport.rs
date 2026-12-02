@@ -222,6 +222,11 @@ pub async fn reach_skipping(resolved: &Resolved, skip: usize, log: &Arc<Log>) ->
                         log.verbose(&note);
                     }
                     podssh_ssh::outcome::relay_host(&opened.relay.host);
+                    // The user's own relay's cap of a session (T-1084).
+                    if let Some(cap) = podssh_relay::relay::adopt(relays.explicit, &opened.relay) {
+                        let budget = super::near_cap::limits().0;
+                        log.verbose(&super::near_cap::own_line(&opened.relay.host, cap, budget));
+                    }
                     let (stream, status) = crate::relay_ends::spawn(opened.session, &opened.relay);
                     // The relay's silence, for the notice (T-307).
                     let heard = status.clone();

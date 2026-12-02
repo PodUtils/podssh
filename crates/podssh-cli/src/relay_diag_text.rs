@@ -28,6 +28,8 @@ fn duration(ms: u64) -> String {
 /// Bytes in the largest unit that divides them: `64 MiB`, `256 KiB`.
 fn size(bytes: u64) -> String {
     match bytes {
+        // A role's `--max-session-mib unlimited` (T-1084).
+        podssh_relay::relay::UNLIMITED => "no cap".to_string(),
         b if b >= 1 << 20 && b % (1 << 20) == 0 => format!("{} MiB", b >> 20),
         b if b >= 1 << 10 && b % (1 << 10) == 0 => format!("{} KiB", b >> 10),
         b => format!("{b} bytes"),

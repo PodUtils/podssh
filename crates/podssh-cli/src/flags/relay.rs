@@ -79,7 +79,7 @@ pub const RELAY_FLAGS: &[FlagRow] = &[
     row(None, "session-hours", Some("HOURS"), FlagKind::Supported,
         "serve: end a session after HOURS, 1 to 168 (default 12); published as max_session_ms. Above the default, a client still stops at its own budget", None),
     row(None, "max-session-mib", Some("MIB"), FlagKind::Supported,
-        "serve: end a session after MIB of payload, both ways together, 1 to 4096 (default 64); published as max_session_bytes. Above the default, a client still opens a new session at its own budget", None),
+        "serve: end a session after MIB of payload, both ways together, 1 to 4096 (default 64), or unlimited for no cap; published as max_session_bytes (unlimited as 18446744073709551615). A client that names this role (--relay-host, PODSSH_RELAY) takes a cap above the default, less 4 MiB, and none for unlimited; one of the default relay's keeps its own 64 MiB", None),
     row(None, "connect", Some("SECONDS"), FlagKind::Supported,
         "serve: wait SECONDS for the dial of a target before the upgrade, 1 to 120 (default 10); published as connect_timeout_ms", None),
     // The listener's open connections (T-748).

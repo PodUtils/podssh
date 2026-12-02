@@ -22,8 +22,23 @@ pub fn line(budget: u64, cap: u64) -> String {
     )
 }
 
+/// The line of `-v` at a session of the user's own relay (T-1084): the cap
+/// that its `/relays.json` published, and the `budget` that podssh takes
+/// under it, at `host`.
+pub fn own_line(host: &str, cap: u64, budget: u64) -> String {
+    use podssh_relay::relay::UNLIMITED;
+    let cap = if cap == UNLIMITED { "no cap of a session".to_string() } else { format!("{} MiB a session", cap >> 20) };
+    let budget = if budget == UNLIMITED {
+        "podssh cp opens no new session for its bytes".to_string()
+    } else {
+        format!("a session carries up to {} MiB before podssh cp opens a new one", budget >> 20)
+    };
+    format!("the relay host {host} is not the default relay's, and its /relays.json publishes {cap}: {budget}")
+}
+
 /// The budget of this run's relay and its cap: the relay's limits, lowered
-/// by `PODSSH_SESSION_BUDGET`, as `podssh cp` reads them (T-137, T-342).
+/// by `PODSSH_SESSION_BUDGET`, as `podssh cp` reads them (T-137, T-342); at
+/// the user's own relay, its own cap above the default's (T-1084).
 pub fn limits() -> (u64, u64) {
     use podssh_relay::relay;
     let env = std::env::var(relay::SESSION_BUDGET_ENV).ok();
@@ -111,6 +126,23 @@ mod tests {
     use super::*;
 
     const MIB: u64 = 1 << 20;
+
+    /// The line of the user's own relay names its cap and the budget, or
+    /// that there is none (T-1084).
+    #[test]
+    fn the_own_line_names_the_cap_and_the_budget() {
+        let unlimited = podssh_relay::relay::UNLIMITED;
+        assert_eq!(
+            own_line("relay.example.org", 256 * MIB, 252 * MIB),
+            "the relay host relay.example.org is not the default relay's, and its /relays.json publishes 256 MiB a \
+             session: a session carries up to 252 MiB before podssh cp opens a new one"
+        );
+        let none = own_line("relay.example.org", unlimited, unlimited);
+        let words = "publishes no cap of a session: podssh cp opens no new session for its bytes";
+        assert!(none.ends_with(words), "{none}");
+        let lowered = own_line("relay.example.org", unlimited, 100 * MIB);
+        assert!(lowered.ends_with("carries up to 100 MiB before podssh cp opens a new one"), "{lowered}");
+    }
 
     #[test]
     fn the_line_names_the_budget_and_the_cap() {

@@ -442,7 +442,10 @@ fn relay() -> Vec<Block> {
                 "The relay ends a session after {cap} MiB, both ways together, or after {hours} hours. \
                  podssh cp and mv count each session's bytes and age. Before {budget} MiB or {minutes} minutes, \
                  they open a new session and go on at the offset of the copy. The new session keeps the host key \
-                 and the login of the first; PODSSH_SESSION_BUDGET lowers the bytes. podssh ssh, whose connection \
+                 and the login of the first; PODSSH_SESSION_BUDGET lowers the bytes. At a relay that the user \
+                 names (--relay-host, PODSSH_RELAY), not of the default relay, whose /relays.json publishes a \
+                 larger cap (podssh relay serve --max-session-mib), the budget is that cap less {margin} MiB, and \
+                 there is none where it publishes no cap (unlimited); -v says it. podssh ssh, whose connection \
                  is one, says once that a session passed {budget} MiB. A link that the cap cuts after the remote \
                  exit status and before the output's end exits 255; podssh sftp says so at 80 % and at 95 % of \
                  {budget} MiB (not with -q). To a node, the resumable layer moves the session to a new link at \
@@ -453,6 +456,7 @@ fn relay() -> Vec<Block> {
                 cap = relay::session_byte_cap() >> 20,
                 hours = relay::session_time_cap().as_secs() / 3600,
                 budget = relay::SESSION_BYTE_BUDGET >> 20,
+                margin = (relay::session_byte_cap() - relay::SESSION_BYTE_BUDGET) >> 20,
                 minutes = relay::SESSION_TIME_BUDGET.as_secs() / 60,
                 moved = podssh_relay::session::resume::MOVE_BYTES >> 20,
                 move_hours = podssh_relay::session::resume::MOVE_AGE.as_secs() / 3600,

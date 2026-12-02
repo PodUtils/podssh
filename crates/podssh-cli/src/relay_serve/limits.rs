@@ -4,10 +4,11 @@
 //! connections, `--max-connections-per-address` and `--max-connections`
 //! (T-748). The defaults are the compiled caps
 //! of the default relay (`Limits::default()`, the facts of `pod-services`).
-//! A value above a default is allowed: it moves this role's cut only, and a
+//! A value above a default is allowed: it moves this role's cut, and a
 //! client keeps its own lower budgets, as it only ever lowers them to what
-//! `/relays.json` publishes. The bounds are for the operator's sense, not a
-//! client's safety.
+//! `/relays.json` publishes; but a client that names this role takes a cap
+//! of a session above the default, or `unlimited` (T-1084). The bounds are
+//! for the operator's sense, not a client's safety.
 
 use std::time::Duration;
 
@@ -40,6 +41,18 @@ fn pick<T>(
     }
 }
 
+/// `--max-session-mib`: MiB from 1 to 4096, or `unlimited`, no cap of a
+/// session at all, which `/relays.json` publishes as the largest whole number
+/// (T-1084); else `default`.
+fn session_bytes(text: Option<&str>, default: u64) -> Result<u64, Refusal> {
+    let Some(text) = text else { return Ok(default) };
+    if text.trim().eq_ignore_ascii_case("unlimited") {
+        return Ok(podssh_relay::relay::UNLIMITED);
+    }
+    let mib = whole("--max-session-mib", text, 1, 4096, "MiB");
+    mib.map(|m| m << 20).map_err(|refused| Refusal::usage(format!("{}, or unlimited", refused.message)))
+}
+
 /// The limits that the flags of `s` give; each other one is the default's.
 pub(super) fn of(s: &ServeArgs) -> Result<Limits, Refusal> {
     let d = Limits::default();
@@ -49,7 +62,7 @@ pub(super) fn of(s: &ServeArgs) -> Result<Limits, Refusal> {
         session: pick("--session-hours", s.session_hours.as_deref(), (1, 168, "hours"), d.session, |h| {
             Duration::from_secs(h * 3600)
         })?,
-        bytes: pick("--max-session-mib", s.max_session_mib.as_deref(), (1, 4096, "MiB"), d.bytes, |m| m << 20)?,
+        bytes: session_bytes(s.max_session_mib.as_deref(), d.bytes)?,
         connect: pick("--connect", s.connect.as_deref(), (1, 120, "seconds"), d.connect, Duration::from_secs)?,
         connections: Caps {
             per_address: pick(
@@ -148,5 +161,22 @@ mod tests {
         }
         let hours = with(|s| s.session_hours = Some("169".into())).unwrap_err();
         assert!(hours.message.contains("hours, from 1 to 168"), "{hours}");
+        let bytes = with(|s| s.max_session_mib = Some("4097".into())).unwrap_err();
+        assert!(bytes.message.ends_with("MiB, from 1 to 4096, or unlimited"), "{bytes}");
+    }
+
+    /// `unlimited`, in any case, is no cap of a session (T-1084); a number
+    /// stays one of MiB.
+    #[test]
+    fn the_session_s_bytes_may_be_unlimited() {
+        for word in ["unlimited", "UNLIMITED", " Unlimited "] {
+            let l = with(|s| s.max_session_mib = Some(word.into())).unwrap();
+            assert_eq!(l.bytes, podssh_relay::relay::UNLIMITED, "{word:?}");
+        }
+        let l = with(|s| s.max_session_mib = Some("256".into())).unwrap();
+        assert_eq!(l.bytes, 256 << 20);
+        for word in ["unlimit", "none", "infinite"] {
+            assert!(with(|s| s.max_session_mib = Some(word.into())).is_err(), "{word:?}");
+        }
     }
 }

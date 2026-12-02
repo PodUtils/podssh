@@ -22,10 +22,11 @@ const MOST_MIB: usize = 16 << 10;
 /// after a comma; none when no flag of them was given. `cap` is the role's
 /// byte cap of a session: under `--max-session-mib`, its end of the layer
 /// sends at most a quarter of it unacknowledged, as the client does, so that
-/// what a moved link sends again fits under the cap (T-826).
+/// what a moved link sends again fits under the cap (T-826). With no cap
+/// (`unlimited`, T-1084), its window is the layer's own, as with no flag.
 pub(super) fn of(s: &ServeArgs, cap: u64) -> Result<(Resumes, String), Refusal> {
     let mut settings = Settings::default();
-    if s.max_session_mib.is_some() {
+    if s.max_session_mib.is_some() && cap != podssh_relay::relay::UNLIMITED {
         settings.window = Some(podssh_relay::forward_layer::offer::window_under(cap));
     }
     if let Some(text) = s.resume_deadline.as_deref() {

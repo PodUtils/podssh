@@ -543,5 +543,7 @@ podssh's own relay role (`podssh relay serve`) takes these limits as flags
 move the first four, and `--keepalive` moves the empty frame. Its
 `/relays.json` publishes the four values in force, never the keepalive,
 which the pinned contract `2026-10-03-r2` does not name. A value above the
-default moves the role's own cut only: a client keeps its own lower budgets
-and its own warning, as it only lowers them to a published value.
+default moves the role's own cut: a client keeps its own lower budgets and
+its own warning, as it only lowers them to a published value, except the
+bytes of a session. A client that names the role takes a larger
+`--max-session-mib` (less 4 MiB), or none with `unlimited` (T-1084).

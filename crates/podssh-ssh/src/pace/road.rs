@@ -29,7 +29,10 @@ pub enum Road {
     /// A node over the iroh road: QUIC's own windows, and the layer's buffer.
     Iroh,
     /// The resumable layer at podssh's relay role, whose queue for a slow
-    /// reader waits for it (T-336).
+    /// reader waits for it (T-336): the role keeps a session's replay
+    /// buffer and then waits, so the rest of a 16 MiB window waits in the
+    /// path, and podssh holds at most the cap of the session's bulk
+    /// channels together (T-1084).
     Role,
     /// The default relay, or another of its contract.
     Relay,

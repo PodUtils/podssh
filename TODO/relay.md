@@ -7413,3 +7413,89 @@ to `unlimited`; the role's road (`Road::Role`) holds a window up to 16 MiB. The 
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test relay_serve_budget
 ```
+
+## Decision
+
+- The user's own relay: a host of a list that the user named (`--relay-host`, `PODSSH_RELAY`), not of the
+  default deployment (its host, or a host of its pool's parent domain, as `doctor/ipv6.rs` tells it), whose
+  `/relays.json` the client kept within a day with the offer of the layer (`forward_layer::kept`). Lost: any
+  named host (the user may name the public relay's host itself; its 64 MiB stay, GitHub #373); a read of the
+  document at the session (a second connection beside the session's, against Q96).
+- Its cap above 64 MiB gives a budget of the cap less 4 MiB (the default relay's margin), or three quarters of
+  the cap where that is more, as pod-relay's rule gives under a smaller cap; `unlimited` (published as
+  `u64::MAX`) gives no budget. A cap below 64 MiB lowers the budget (it did not before at a named host: the
+  process's limits came from the pool's cache alone). Lost: three quarters of a larger cap (a cap of 65 MiB would
+  give 48 MiB, less than the default).
+- The contract's road keeps the relay's window (1.5 MiB) at the user's own role: the margin of 4 MiB is sized
+  for it (both directions' windows in flight, 3 MiB), and the client cannot tell podssh's role from another relay
+  of the contract by its offer when the layer is off. Lost: 16 MiB there (a cut by a relay of the contract that
+  closes a slow reader at 2 MiB, and a role's cap within the margin).
+- `--max-session-mib unlimited`, in any case: the role's `limits.bytes` is `u64::MAX` (each count saturates),
+  its layer's window stays its own (no quarter of a cap), and `/relays.json` publishes 18446744073709551615, which
+  a client of an older build reads as a cap above its own. Lost: `null` (an older client then reads no limit and
+  keeps 64 MiB, the same; but this build would not tell "none" from "not given").
+- Memory: the 16 MiB window of `Road::Role` is one connection's: the session's bulk channels share it
+  (`pace::target`, each 512 KiB at least), so podssh holds at most that, or 512 KiB a channel past 32 channels, of
+  a session's bytes unread; the role keeps the session's replay buffer (4 MiB by default, within
+  `--resume-budget`) and then waits, and on the contract's road each write of the role waits for its reader, with
+  128 KiB unsent a socket (T-336).
+- Asked of podcrates, by Rule Q3 and "Shared code first":
+
+  To file as `COORD-NNN: the byte budget at the user's own relay (to podcrates)`, after the draft is on `main`:
+
+  1. `pod_relay::relay::byte_budget_under_at(env: Option<&str>, limits: &Limits, own: bool) -> u64` (or a field of
+     `Limits`, `own: bool`, that `opened` and a consumer set): the rule of
+     `crates/podssh-relay/src/relay.rs::budget_under` (T-1084), with `UNLIMITED = u64::MAX`; `RelayBudget::meter_for`
+     takes it from the context. podssh's glue then calls it and drops its copy.
+  2. `pod_relay::relay::default_deployment(host) -> bool` and `own_cap(explicit, host, published)` beside
+     `deployment()`.
+  3. `Offer::fit_at(settings, own: bool)`: at the user's own relay, `move_bytes` of three quarters of a cap above
+     the default (no move under `UNLIMITED`), within `pod_session::resume::cap::move_under`, so that a link of the
+     layer moves each 192 MiB at a role of 256 MiB, not each 48 MiB; podssh's `relay_layer::paced` then passes
+     whether the first host is the user's own.
+  4. `Offer::role: bool`, whether the document is of podssh's role (its `forward` member), so that the contract's
+     road at the user's own role may take a larger window where its budget's margin allows it.
+
+## Correction
+
+- The row of `--max-session-mib` is `crates/podssh-cli/src/flags/relay.rs:81-82` (line 80 is `--session-hours`'s,
+  which says "Above the default, a client still stops at its own budget" of time, and stays); this entry
+  replaces the words of line 82.
+- `crates/podssh-ssh/src/pace/road.rs:21` is `PAIR_CAP`, the window of a node over the pair's road
+  (`Road::Pair`), not of the role's road. `Road::Role` (the resumable layer at podssh's relay role) already holds
+  `DIRECT_CAP`, 16 MiB, since T-662 (`road.rs:10` and `Road::cap`); a session of `podssh ssh` at a user's own role
+  takes that road by default, as the client reads a named host's offer of the layer (Q96). So the window of the
+  role's road needs no change. The pair's 768 KiB is the contract's bound of 1 MiB for a slow receiver, which the
+  role keeps too (`crates/podssh-relay/src/serve/reverse/outbox.rs`): it is not this entry's (a finding for its
+  own entry).
+- The client's budget rule is pod-relay's (taken; Rule Q3): `pod_relay::relay::byte_budget_under` takes a
+  published cap only below 60 MiB, and `pod_relay::forward_layer::Offer::move_bytes` moves a link of the layer at
+  `min(48 MiB, 3/4 of the cap)`. The decision of the process's budget is podssh's glue
+  (`crates/podssh-relay/src/relay.rs`, `byte_budget`), over pod-relay's context: the rule for the user's own
+  relay is drafted there, and pod-relay is asked for it (below), so that the glue's copy goes.
+- A session on the layer has no budget of its own (`podssh cp`'s meter has no relay status there): only the
+  contract's road rotates at 60 MiB, where the layer is off (`--resume-budget 0`, `--no-resume`,
+  `PODSSH_RELAY_LAYER=no`, a role with no room). The link of the layer still moves each 48 MiB at the role.
+
+## Done
+
+Drafted 2026-12-02 (UNVERIFIED: no build in the draft; the lead fills each result).
+
+- `crates/podssh-relay/src/relay.rs`: `UNLIMITED`, `default_deployment`, `own_cap`, `budget_under`, `adopt`, and
+  `byte_budget` by the rule of the user's own relay; one table test of the rule (13 rows: the default, a smaller
+  cap, a larger one at the own relay and at another, `unlimited`, the variable), each budget under its cap and
+  growing with it, and the own relay against the default host and its seed pool. UNVERIFIED.
+- `crates/podssh-cli/src/ssh/transport.rs`: at a session that the contract's road opened, `adopt` and the line of
+  `-v` (`near_cap::own_line`, with its test). UNVERIFIED.
+- `podssh relay serve --max-session-mib unlimited` (`relay_serve/limits.rs`, with tests; `resumes.rs` keeps the
+  layer's own window); `podssh relay status` says "no cap" for it (`relay_diag_text.rs`). UNVERIFIED.
+- `crates/podssh-cli/src/ssh/window.rs`: a test of the roads at a role and of the budget's margin against the
+  contract road's window. `crates/podssh-ssh/src/pace/road.rs`: the memory bound of `Road::Role` in its comment.
+- The manual: `--max-session-mib` (flags/relay.rs), `relay serve`'s note (man/notes_relay.rs), "Session limits"
+  (man/facts.rs); `docs/relay.md` and `docs/relay-operator.md`. `llms-full.txt` and the citations of `TODO/`
+  (`cargo todo remap`) are not regenerated here.
+- Prove: `cargo test -p podssh-cli --test relay_serve_budget`: UNVERIFIED (two tests: 72 MiB by `podssh cp
+  --parallel 1` through `relay serve --max-session-mib 256 --resume-budget 0` named `relay-a.test` take one
+  connection of the test's server and say the budget of 252 MiB, with no `1009` of the role; the same role under
+  the default relay's name takes two connections or more and says nothing of its cap). `cargo test -p podssh-relay
+  --lib relay::`, `cargo test -p podssh-cli --bin podssh near_cap window relay_serve::limits`: UNVERIFIED.

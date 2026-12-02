@@ -709,8 +709,15 @@ What podssh does about it (T-253):
 podssh's own role (`podssh relay serve`) moves each of these with `--idle`,
 `--session-hours`, `--max-session-mib` and `--connect` (T-704) and publishes
 the values in force in `/relays.json`. A value above the default moves the
-server's cut only: a client keeps its own lower budgets and its own
-warning, as it only lowers them to a published value.
+server's cut: a client keeps its own lower budgets and its own warning, as
+it only lowers them to a published value, except the bytes of a session. A
+client that names the role (`--relay-host`, `PODSSH_RELAY`), on a host that
+is not of the default relay, takes a `max_session_bytes` above 64 MiB from the
+role's `/relays.json`, as it keeps it with the offer of the resumable layer
+(read once a day, before a session): its budget is that cap less 4 MiB, so
+`podssh cp` opens a new session less often, and `-v` says it. `--max-session-mib unlimited` publishes the
+largest whole number, 18446744073709551615, and the client then opens no new
+session for the bytes. The default relay's hosts keep 64 MiB (T-1084).
 
 The role also bounds the connections that its listener holds open (T-748):
 `--max-connections-per-address N` (an IPv4 address, or the /64 of an IPv6

@@ -26,6 +26,23 @@ impl Cell {
         let port = host.rsplit(':').next().and_then(|p| p.parse::<u16>().ok()).unwrap_or_default();
         Ok((port, s.home.join(events_name(mode, CERT))))
     }
+
+    /// podssh's relay role with `extra` flags and the default relay's
+    /// certificate, named as the default relay host and pinned to the
+    /// loopback (T-1084): a client takes it for the default deployment.
+    pub fn podssh_relay_as_default(s: &Session, extra: &[&str]) -> Result<Cell, Skipped> {
+        let name = "podssh's relay role under the default relay's name";
+        let mut cell = Cell::relay_process(s, "normal", name, CERT, Some(extra), &[])?;
+        let host = podssh_relay::relay::default_relay_host();
+        for arg in cell.args.iter_mut() {
+            if let Some(port) = arg.strip_prefix("relay-a.test:") {
+                *arg = format!("{host}:{port}");
+            } else if arg.as_str() == "relay-a.test=127.0.0.1" {
+                *arg = format!("{host}=127.0.0.1");
+            }
+        }
+        Ok(cell)
+    }
 }
 
 /// The leaf of the stand-in's key for the default relay host and each host
