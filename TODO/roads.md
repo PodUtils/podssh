@@ -10824,7 +10824,7 @@ secrets; owner, 2026-11-09), so the tests use a stand-in Access.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -10843,6 +10843,64 @@ stand-ins. Neither has run through a real proxy's path, nor against Apache with 
 2. A run of the HTTP/2 road against Apache's `mod_http2` with `H2WebSockets on`.
 3. Each live run against the relay role, when podssh is called stable (Q88).
 
+## Decision
+
+2026-12-03 (the drafting agent), each call with what lost:
+
+- **Two scripts on the host, not tests of Rust**: `scripts/interop-split-squid.sh` and
+  `scripts/interop-h2ws-apache.sh`, harnesses of `scripts/interop-lib.sh` with their ids in
+  `scripts/interop-baseline.txt` (runs `split-squid` and `h2ws-apache`). squid and Apache are servers of the
+  host's packages, which a test of cargo would start as helpers of its own. Lost: a test under `crates/`, which
+  `cargo test` runs on each host, where most hosts have neither server.
+- **squid ends TLS (ssl-bump: peek, stare, bump) and drops the Upgrade header, its default**
+  (`http_upgrade_request_protocols OTHER deny all`, said in the configuration): the role then gets podssh's
+  upgrade with no Upgrade and answers `426`, which `pod-relay`'s `upgrade_refused` reads as the way's refusal.
+  That is the path of T-311's proxy, and a second path of the refusal from `http_road_cli`'s stand-in, whose
+  proxy answers a page of its own. A third run (`split-squid.deny`) has squid answer the upgrade with its own
+  `403` page. podssh trusts squid's CA alone, not the role's, so a session that passes went through squid. Lost:
+  CONNECT refused, as the road is TLS (`Road::tls`) and a proxy that refuses CONNECT carries no HTTPS at all;
+  a plain squid that tunnels CONNECT, which never sees the upgrade.
+- **The cuts: squid killed (SIGKILL) and started again at a quarter of the stream, then `ss -K` of squid's
+  connections to the role's port at a half**, where `ss -K` closes sockets here (the kernel's SOCK_DESTROY and
+  CAP_NET_ADMIN; else the line is `env`). The restart loses each request in flight and each kept connection; the
+  close between squid and the role loses an answer after the role took a batch, the case of #55's invariant 5
+  (the batch sent again with its number, stored once). Lost: a restart alone, which loses mostly answers down;
+  `iptables` drops, a privilege and a tool that not each host has.
+- **The proof of the bytes: numbered chunks of 64 KiB, paced (2 MiB/s, 24 MiB each way by default) through an
+  echo**, checked by SHA-256 and by a reader that names the first chunk repeated, lost or changed. The pace
+  puts the cuts in the middle of the stream. 24 MiB each way stays under the 60 MiB of a session that a client
+  keeps at a relay whose cap it did not adopt (T-1084). Lost: 64 MiB each way, which could meet that budget and
+  fail for a reason that is not the road's; a counter echo, which shows a gap but not its place.
+- **The role offers no h2 (`--http2 no`) and podssh asks none (`PODSSH_H2=no`) in the squid run**: squid
+  speaks HTTP/1.1 to an origin that it bumps. In the Apache run the role has `--http2 no` too, so the only
+  HTTP/2 of the path is Apache's.
+- **Apache: mod_http2 with `H2WebSockets on`, and `ProxyPass / https://127.0.0.1:ROLE/ upgrade=websocket`**
+  (mod_proxy_http over TLS to the role, the chain checked against the run's CA, the name not checked as the
+  role is dialed by its address). mod_http2 makes the extended CONNECT a GET with Upgrade and a key of its own,
+  and checks the role's `Sec-WebSocket-Accept` (read in httpd 2.4.58's `modules/http2/h2_ws.c`). Lost: h2c by
+  prior knowledge, which podssh's road does not dial (it takes h2 by ALPN alone).
+- **The proof of the road**: a client of HTTP/2 in Python reads Apache's first SETTINGS
+  (ENABLE_CONNECT_PROTOCOL=1); Apache's access log (method, path, protocol, status, never a header) has the
+  session as a request of HTTP/2; `podssh ssh -v` says "over HTTP/2 (RFC 8441)" (where sshd runs); and with
+  `H2WebSockets off` the setting is gone and the same session is a request of HTTP/1.1 (`h2ws-apache.fallback`),
+  so the log's check tells the two apart. Lost: the role's events, which see Apache's HTTP/1.1 alone.
+- **The plant**: no hook drops an unacknowledged batch at run time. The planted run builds podssh with
+  `scripts/plants/t319-seq-ignored.patch` (the role reads no batch's number, so a batch sent again is written
+  twice) and expects `split-squid.bytes` and `split-squid.order` to fail. It is caught only when a cut loses an
+  answer after the role stored its batch, which the `ss -K` cut makes likely, not certain. A certain plant
+  needs a hook of the role, read only by a build with debug assertions (as `PODSSH_RELAY_RANK_PACE` is): store
+  the Nth batch, then close its connection with no answer. Lost: that hook now, which is code of the role for a
+  measurement.
+- **Exit 71 for what the host lacks** (a tool, squid without OpenSSL, Apache older than 2.4.58), as each harness
+  of `scripts/interop-lib.sh` exits. Lost: 2.
+- **Run as root, each server drops to its own user** (squid: `proxy`; Apache's children: `www-data`), which
+  cannot pass `.work/` (mode 0700): the server's directory is made under TMPDIR, outside the repository
+  (AGENTS.md, section 4, allows it), and removed at the end; the rest is under `.work/`.
+- **A workflow later**, as `.github/workflows/acme-interop.yml`: `ubuntu-24.04`, `apt-get install -y
+  squid-openssl apache2 openssh-server`, `cargo build --locked -p podssh-cli`, then each script with its exit
+  code read directly and its log printed; on a push that changes `crates/podssh-relay/src/serve/http_road/**`,
+  `crates/podssh-relay/src/serve/http2/**`, `crates/podssh-cli/src/http_road.rs` or the scripts.
+
 ## Prove
 
 ```sh
@@ -10851,6 +10909,62 @@ sh scripts/dev.sh check
 
 With the release check (T-251): the two runs above pass, and a planted road that drops an unacknowledged chunk fails
 step 1.
+
+## Done
+
+Drafted 2026-12-03 (the drafting agent): items 1 and 2 of the Approach, as scripts; nothing of them ran here (no
+build, no server). Results UNVERIFIED.
+
+- `scripts/interop-split-squid.sh`: squid with ssl-bump that drops the Upgrade header, the role, an echo;
+  `podssh proxy` in the split form across a restart of squid and an `ss -K` of its connections to the role, then
+  the serial form across a restart, then squid's own `403`. Ids: `split-squid.refused`, `.road`, `.cut-restart`,
+  `.cut-kill` (env where `ss -K` cannot), `.bytes`, `.order`, `.serial`, `.deny`. UNVERIFIED.
+- `scripts/interop-h2ws-apache.sh`: Apache with `H2WebSockets on` in front of the role; the SETTINGS,
+  `podssh proxy` through it, the access log, the role's upgrade, `podssh ssh -v` to sshd (env where none runs),
+  and `H2WebSockets off`. Ids: `h2ws-apache.settings`, `.bulk`, `.log`, `.role`, `.ssh`, `.fallback`.
+  UNVERIFIED.
+- `scripts/interop-baseline.txt`: the two harnesses and their ids (floors 7 and 5).
+
+```sh
+apt-get install -y squid-openssl apache2 openssh-server python3 openssl iproute2
+export CARGO_BUILD_JOBS=4
+cargo build -p podssh-cli
+cargo todo interop
+timeout 1200 sh scripts/interop-split-squid.sh target/debug/podssh      # 7 of 7 (8 with ss -K), exit 0: UNVERIFIED
+timeout 1200 sh scripts/interop-h2ws-apache.sh target/debug/podssh      # 5 of 5 (6 with sshd), exit 0: UNVERIFIED
+# The plant: the role reads no batch's number; split-squid.bytes and .order must fail.
+git apply scripts/plants/t319-seq-ignored.patch && cargo build -p podssh-cli
+timeout 1200 sh scripts/interop-split-squid.sh target/debug/podssh      # exit 1: UNVERIFIED
+git apply -R scripts/plants/t319-seq-ignored.patch
+```
+
+What to check at the merge, which reading could not settle: squid 6's mimic of the role's leaf (its
+subjectAltName) for rustls; the role's TLS with no SNI behind Apache (dialed by its address); the words of the
+refusal in `podssh proxy`'s stderr (`426`); the method that Apache's access log gives the CONNECT that
+mod_http2 turned into a GET; `ss -K`'s filter `dst 127.0.0.1:PORT` on this host's iproute2.
+
+Run by the main session, 2026-12-03, on its cloud container (Ubuntu 24.04, `squid-openssl` 6.14, Apache 2.4.58,
+iproute2 6.1.0, OpenSSH 9.6p1), `target/debug/podssh` at `db2f1e4`. At the merge: squid 6 names its pid file
+`pid_filename`, not `pid_file` (the parse's refusal now prints squid's own last lines, as its grep found none); and the
+Apache harness kept `PODSSH_RELAY_LAYER=no` for `proxy`, so the end of stdin stopped sending and kept receiving, as the
+manual says for a relay with no END, and the echo that waits for its input's end never closed: each `proxy` run ended at
+the role's idle limit (69). A control straight to the role showed the same, so it was the harness's, not Apache's.
+`proxy` now runs with the layer, whose END is the end of stdin, and `ssh -v` with it off, so that it names the plain
+road; the log's checks take `/v1/layer/` too; the control is a check of its own (`h2ws-apache.control`, the floor 6).
+
+- `sh scripts/interop-split-squid.sh target/debug/podssh`: 8 passed, 0 failed. squid refused the upgrade (the role's
+  426, exit 69), the road carried its batches through squid, squid was killed at 6.5 MB and started again (89
+  requests went on), `ss -K` closed 2 of its connections, 24 MiB each way with equal SHA-256, each of 384 chunks once
+  and in order; the serial form 8 MiB across a restart; squid's 403 page, 4 MiB each way. Invariant 5 of #55 holds.
+- Planted (`git apply scripts/plants/t319-seq-ignored.patch`, the batch's number not read): `split-squid.bytes` (exit
+  69, 18,120,704 of 25,165,824 bytes) and `split-squid.order` ("chunk 108: chunk 104 came in its place") fail; the
+  code back, each passes.
+- `sh scripts/interop-h2ws-apache.sh target/debug/podssh`: 7 passed, 0 failed. Apache offers ENABLE_CONNECT_PROTOCOL=1,
+  24 MiB each way through Apache with equal SHA-256 (and straight to the role), Apache's log holds the session as
+  `HTTP/2.0 101`, `podssh ssh -v` says "over HTTP/2 (RFC 8441)" and carries 8 MiB, and with `H2WebSockets off` the
+  setting is gone and the upgrade of HTTP/1.1 carries 4 MiB each way.
+- Each point that reading could not settle holds by these runs. Left (the entry stays `partial`): Approach item 3,
+  the live runs against the relay role, when podssh is called stable (Q88); a workflow of the two harnesses.
 
 
 # T-1049: The line of no forwarder says "(os error 111)" once for each forwarder

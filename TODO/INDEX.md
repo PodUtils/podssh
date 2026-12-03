@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1044 entries: 4 open, 33 partial, 15 blocked, 992 done.**
+**1044 entries: 3 open, 34 partial, 15 blocked, 992 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 114 | 124 |
 | P2 | 1 | 21 | 4 | 370 | 396 |
-| P3 | 3 | 6 | 7 | 507 | 523 |
-| **All** | 4 | 33 | 15 | 992 | 1044 |
+| P3 | 2 | 7 | 7 | 507 | 523 |
+| **All** | 3 | 34 | 15 | 992 | 1044 |
 
 ## Entries
 
@@ -906,7 +906,7 @@ repository and CI).
 | [T-895](resume.md) | P3 | S | backlog | feature | done | `podssh ssh --attach` gives the offset that it has after a lost link |
 | [T-896](resume.md) | P3 | M | backlog | feature | done | Local echo from end to end, for kept and shared shells, and on the Windows console |
 | [T-897](robustness.md) | P1 | S | M10 | defect | done | The gate at `25ac08f`: the kept shells built for Windows without `pod-term`, and macOS's bash read `!_END` |
-| [T-898](roads.md) | P3 | M | M10 | measurement | open | The live runs of the HTTP road and the HTTP/2 road: a real proxy's path, and Apache's `H2WebSockets` |
+| [T-898](roads.md) | P3 | M | M10 | measurement | partial | The live runs of the HTTP road and the HTTP/2 road: a real proxy's path, and Apache's `H2WebSockets` |
 | [T-899](ws.md) | P3 | S | M10 | measurement | blocked | The live run of the Dev Tunnels road through a tester's tunnel |
 | [T-900](mesh.md) | P3 | S | backlog | feature | done | The DNS road over DNS over HTTPS, through `HTTPS_PROXY` |
 | [T-901](resume.md) | P3 | M | backlog | feature | done | A fresh attach to a shell at a still prompt, and a seat of `--share`, find their screen |

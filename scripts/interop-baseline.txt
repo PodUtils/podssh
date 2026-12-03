@@ -74,6 +74,8 @@ harness acme acme 8 scripts/interop-acme.sh
 harness go-ssh go-ssh 8 scripts/interop-go-ssh.sh
 harness cgroup cgroup 5 scripts/interop-cgroup.sh
 harness filehost-0x0 filehost-0x0 4 scripts/interop-filehost-0x0.sh
+harness split-squid split-squid 7 scripts/interop-split-squid.sh
+harness h2ws-apache h2ws-apache 6 scripts/interop-h2ws-apache.sh
 
 # scripts/interop.sh
 ssh.exit.dropbear.0 pass
@@ -961,3 +963,20 @@ filehost-0x0.carrier_256k_failover pass
 filehost-0x0.ciphertext_only pass
 filehost-0x0.planted_unsealed pass
 filehost-0x0.binary_session env-allowed PODSSH_0X0_BINARY=yes and mosquitto (full paced CLI session)
+# scripts/interop-split-squid.sh
+split-squid.refused pass
+split-squid.road pass
+split-squid.cut-restart pass
+split-squid.cut-kill env-allowed ss -K, which needs the kernel's SOCK_DESTROY and CAP_NET_ADMIN (T-898)
+split-squid.bytes pass
+split-squid.order pass
+split-squid.serial pass
+split-squid.deny pass
+# scripts/interop-h2ws-apache.sh
+h2ws-apache.settings pass
+h2ws-apache.control pass
+h2ws-apache.bulk pass
+h2ws-apache.log pass
+h2ws-apache.role pass
+h2ws-apache.ssh env-allowed OpenSSH's sshd on this host (T-898)
+h2ws-apache.fallback pass
