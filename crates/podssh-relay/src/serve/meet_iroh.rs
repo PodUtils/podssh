@@ -147,7 +147,11 @@ async fn unbound(frames: &mut Frames) -> Result<SuccessfulAuthentication, handsh
 /// The versions that the role offers: [`OFFERED`] where it holds a name for
 /// the request (`bound`), else [`UNBOUND`].
 fn offered(bound: bool) -> &'static [ProtocolVersion] {
-    if bound { &OFFERED } else { &UNBOUND }
+    if bound {
+        &OFFERED
+    } else {
+        &UNBOUND
+    }
 }
 
 /// The newest version of [`offered`] that the client offers, as iroh-relay's
@@ -157,7 +161,7 @@ fn version_of(head: &Request, bound: bool) -> Option<ProtocolVersion> {
         .iter()
         .filter(|(name, _)| name == "sec-websocket-protocol")
         .flat_map(|(_, value)| value.split(','))
-        .filter_map(|offered| ProtocolVersion::match_from_str(offered.trim()))
+        .filter_map(|word| ProtocolVersion::match_from_str(word.trim()))
         .filter(|version| offered(bound).contains(version))
         .max()
 }

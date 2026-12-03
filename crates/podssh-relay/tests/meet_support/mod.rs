@@ -106,4 +106,3 @@ pub async fn meet(from: &mut Client, to: &mut Client, to_id: EndpointId) {
         }
     }
 }
-

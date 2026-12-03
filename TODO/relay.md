@@ -7550,7 +7550,7 @@ offers each version, met at v2 where the role has no name.
 cargo test -p podssh-relay --features serve,derp,iroh-serve --lib serve::meet
 cargo test -p podssh-relay --features serve,derp,iroh-serve --test relay_meet
 cargo test -p podssh-relay --features serve,derp,iroh-serve --test relay_meet_v3
-cargo test -p podssh-cli --features iroh --bin podssh relay_serve::roads
+cargo test -p podssh-cli --features iroh --lib relay_serve::roads
 ```
 
 A client of iroh 1.6 meets through the role on v3; a v3 signature for another URL is refused; a client of v2 still
