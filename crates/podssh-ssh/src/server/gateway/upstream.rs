@@ -1,9 +1,9 @@
 //! The gateway's login upstream (T-836, path (b) of its Decision): a fresh
 //! Ed25519 key for each login, a user certificate of it signed by the
-//! route's CA (`pod-relay`'s `Mint::sign_with` with the two extensions that
-//! a stock sshd needs for a pty and a forward, T-903; a CA of RSA or ECDSA,
-//! which `Mint` does not sign with, by podssh's `cert::certify`, as
-//! `podssh keygen -s` signs), then russh's client over a TCP connection that
+//! route's CA (`pod-relay`'s `Mint::sign_by` with the two extensions that
+//! a stock sshd needs for a pty and a forward, T-903; a CA of Ed25519,
+//! ECDSA or RSA, which signs as `podssh keygen -s` signs: RSA with SHA-512
+//! through aws-lc-rs, T-820), then russh's client over a TCP connection that
 //! is dialed as a forward is, through `HTTPS_PROXY` where it is set. The
 //! upstream's host key must be the route's pinned one; any other ends the
 //! dial before a byte of the login. The whole dial has one time limit: the
@@ -13,21 +13,18 @@ use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use pod_identity::Identity;
-use pod_relay::grant::{Extension, Mint};
+use pod_relay::grant::{Detached, Extension, Mint};
 use podssh_ws::dial::{self, ProxyChoice};
 use russh::client;
+use russh::keys::ssh_encoding::Encode;
 use russh::keys::ssh_key::certificate::Certificate;
-use russh::keys::ssh_key::private::{Ed25519Keypair, KeypairData};
-use russh::keys::ssh_key::public::{Ed25519PublicKey, KeyData};
+use russh::keys::ssh_key::public::KeyData;
 use russh::keys::{Algorithm, HashAlg, PublicKey, PublicKeyOrCertificate};
 use russh::{Preferred, SshId};
 use tokio::sync::watch;
-use zeroize::Zeroizing;
 
 use super::remote::{Arrived, Back};
 use super::Route;
-use crate::cert::Request;
 use crate::keygen::{generate, KeyKind};
 use crate::known_hosts::fingerprint;
 
@@ -70,27 +67,23 @@ pub fn key_id(route: &Route, user: &str, who: &str) -> String {
 /// The certificate of `fresh` for `route` at `now` (seconds since the
 /// epoch): the route's principal alone, a pty and forwards permitted and
 /// nothing else (no agent, no X11, no user rc), and the route's
-/// `source-address` where it gives one.
+/// `source-address` where it gives one. `pod-relay`'s `Mint::sign_by`
+/// writes it for a CA of each type that a route takes.
 pub fn certificate(route: &Route, fresh: &PublicKey, key_id: &str, now: u64) -> Result<Certificate, String> {
-    match (route.ca.key_data(), fresh.key_data()) {
-        (KeypairData::Ed25519(ca), KeyData::Ed25519(key)) => minted(route, ca, key, key_id, now),
-        _ => certified(route, fresh, key_id, now),
-    }
-}
-
-/// The extensions of a login's certificate: a pty and forwards, and
-/// nothing else (no agent, no X11, no user rc).
-const PERMITS: [Extension<'static>; 2] = [Extension::PermitPty, Extension::PermitPortForwarding];
-
-/// [`certificate`] by `pod-relay`'s `Mint`, for an Ed25519 CA.
-fn minted(
-    route: &Route,
-    ca: &Ed25519Keypair,
-    key: &Ed25519PublicKey,
-    key_id: &str,
-    now: u64,
-) -> Result<Certificate, String> {
-    let issuer = Identity::from_seed(&Zeroizing::new(ca.private.to_bytes()));
+    let KeyData::Ed25519(key) = fresh.key_data() else {
+        return Err("the gateway's key of a login is not Ed25519, the one key that its certificate holds".into());
+    };
+    let ca_key = route
+        .ca
+        .public_key()
+        .key_data()
+        .encode_vec()
+        .map_err(|e| format!("the CA's key cannot be encoded: {}", podssh_ws::text::said(&e)))?;
+    let ca = route.ca.clone();
+    let issuer = Detached::new(ca_key, move |data: &[u8]| {
+        let signature = crate::rsa_key::ca_signature(&ca, data)?;
+        signature.encode_vec().map_err(|e| podssh_ws::text::said(&e))
+    });
     // The data of `source-address` is a string of the list, as OpenSSH
     // writes an option with a value.
     let source = route.source_address.as_ref().map(|list| {
@@ -111,28 +104,15 @@ fn minted(
         critical: &critical,
     };
     let cert = mint
-        .sign_with(&issuer, &PERMITS)
+        .sign_by(&issuer, &PERMITS)
         .map_err(|e| format!("could not sign the certificate: {}", podssh_ws::text::said(&e)))?;
     Certificate::from_bytes(&cert.blob())
         .map_err(|e| format!("the certificate does not read back: {}", podssh_ws::text::said(&e)))
 }
 
-/// [`certificate`] by podssh's `cert::certify`, for a CA of RSA or ECDSA.
-fn certified(route: &Route, fresh: &PublicKey, key_id: &str, now: u64) -> Result<Certificate, String> {
-    let mut request = Request::new(key_id, false);
-    request.principals = vec![route.principal.clone()];
-    request.serial = rand::random();
-    request.valid_after = now.saturating_sub(SKEW);
-    request.valid_before = now.saturating_add(LIFE);
-    request.option("clear")?;
-    for permit in PERMITS {
-        request.option(permit.name())?;
-    }
-    if let Some(list) = &route.source_address {
-        request.option(&format!("source-address={list}"))?;
-    }
-    crate::cert::certify(&route.ca, fresh, &request, HashAlg::Sha512)
-}
+/// The extensions of a login's certificate: a pty and forwards, and
+/// nothing else (no agent, no X11, no user rc).
+const PERMITS: [Extension<'static>; 2] = [Extension::PermitPty, Extension::PermitPortForwarding];
 
 /// Log in at `route`'s upstream for the client key `who` under the login
 /// name `user`, within [`DIAL_LIMIT`]. `Err` is one line for serve's log.
@@ -288,8 +268,8 @@ mod tests {
     /// a window of [`SKEW`] before now to [`LIFE`] after it, a pty and
     /// forwards alone, the source address where the route gives one, and
     /// the route's CA as its signer, whose signature ssh-key checks. The
-    /// same for each kind of CA: Ed25519 (`pod-relay`'s `Mint`), ECDSA and
-    /// RSA (`cert::certify`).
+    /// same for each kind of CA, each by `pod-relay`'s `Mint::sign_by`:
+    /// Ed25519, ECDSA and RSA (its signature `rsa-sha2-512`).
     #[test]
     fn a_certificate_holds_the_route_s_principal_window_and_permits() {
         let kinds = [KeyKind::Ed25519, KeyKind::Ecdsa(russh::keys::EcdsaCurve::NistP256), KeyKind::Rsa(2048)];
@@ -309,10 +289,18 @@ mod tests {
             assert_eq!(made.key_id(), id);
             let ca = team.ca.public_key().fingerprint(HashAlg::Sha256);
             made.validate_at(1_000_000, [&ca]).unwrap_or_else(|e| panic!("{kind:?}: {e}"));
+            if matches!(kind, KeyKind::Rsa(_)) {
+                // As `podssh keygen -s` signs by default: never SHA-1.
+                assert_eq!(made.signature().algorithm(), Algorithm::Rsa { hash: Some(HashAlg::Sha512) });
+            }
             let open = certificate(&route_of(kind, None), fresh.public_key(), &id, 1_000_000).unwrap();
             assert!(open.critical_options().is_empty(), "no source-address unless the route gives one");
         }
         let long = key_id(&route(None), &"x".repeat(200), "SHA256:abc");
         assert!(long.contains(&format!("user={}... ", "x".repeat(MOST_NAME))), "{long}");
+        // A key of a login that is not Ed25519 is refused in one line.
+        let other = generate(KeyKind::Ecdsa(russh::keys::EcdsaCurve::NistP256), "").unwrap();
+        let why = certificate(&route(None), other.public_key(), "id", 1_000_000).unwrap_err();
+        assert!(why.contains("not Ed25519") && !why.contains('\n'), "{why}");
     }
 }

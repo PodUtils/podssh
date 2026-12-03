@@ -2,9 +2,11 @@
 //! `pod-tpm` (its feature `soft`): the forms of SSH of a key and of a
 //! signature, the policy key of an SSH key, and the probe of the device.
 //! The sequences themselves are `pod-tpm`'s, with its tests against swtpm
-//! and the simulator of the reference. podssh's own choice of the parent,
-//! the storage key kept at 0x81000001 where the owner's hierarchy has a
-//! password, is tested here.
+//! and the simulator of the reference. The storage key kept at
+//! 0x81000001 where the owner's hierarchy has a password is pod-tpm's
+//! `flow::create_signing_kept`; that podssh takes it, against `SoftTpm`
+//! with an owner's password, and refuses another parent before anything
+//! is sent, is tested here.
 
 use std::sync::Mutex;
 
@@ -48,19 +50,6 @@ pub(super) fn sealed(comment: &str) -> (Arc<Mutex<SoftTpm>>, Opener, KeyFile, Pu
     (tpm, open, file, public)
 }
 
-/// `tpm` as Windows leaves a TPM: the owner's hierarchy has a password that
-/// nobody knows, so `TPM2_CreatePrimary` gets `TPM_RC_BAD_AUTH` of the
-/// first session (0x9A2); each other command goes to `tpm`. pod-tpm's
-/// `SoftTpm` has no such knob.
-fn owner_password(tpm: &mut SoftTpm) -> impl FnMut(&[u8]) -> Result<Vec<u8>, Failure> + '_ {
-    move |command: &[u8]| {
-        if command.get(6..10) == Some(&pod_tpm::cmd::CC_CREATE_PRIMARY.to_be_bytes()[..]) {
-            return Ok(vec![0x80, 0x01, 0, 0, 0, 10, 0, 0, 0x09, 0xA2]);
-        }
-        tpm.submit(command)
-    }
-}
-
 /// Where the owner's hierarchy has a password, a key is made under the
 /// storage key that the TPM keeps, and its file names that parent; with no
 /// such key, one line names both reasons. The key still signs only while
@@ -69,23 +58,25 @@ fn owner_password(tpm: &mut SoftTpm) -> impl FnMut(&[u8]) -> Result<Vec<u8>, Fai
 #[test]
 fn an_owner_with_a_password_makes_the_key_under_the_kept_storage_key() {
     let mut tpm = booted();
+    // As Windows leaves a TPM: a password of the owner that nobody knows.
+    tpm.set_owner_password(b"set by Windows at random");
     let seven = Pcrs::parse("7").unwrap();
-    let why = make_on(&mut owner_password(&mut tpm), seven.clone(), "", None).unwrap_err();
+    let why = make_on(&mut tpm, seven.clone(), "", None).unwrap_err();
     assert!(why.contains("has a password") && why.contains("0x81000001"), "{why}");
     assert!(!why.contains('\n'), "{why}");
     assert_eq!(tpm.loaded(), 0, "no handle left");
 
     tpm.persist(PERSISTENT_SRK);
-    let (file, public) = make_on(&mut owner_password(&mut tpm), seven.clone(), "me@lab", None).unwrap();
+    let (file, public) = make_on(&mut tpm, seven.clone(), "me@lab", None).unwrap();
     assert_eq!(file.parent, PERSISTENT_SRK);
     let again = KeyFile::from_pem(&file.to_pem().unwrap()).unwrap();
     assert_eq!(again.parent, PERSISTENT_SRK, "the parent is written and read");
-    check(&public, b"a login", &sign_with(&mut owner_password(&mut tpm), &again, b"a login").unwrap()).unwrap();
+    check(&public, b"a login", &sign_with(&mut tpm, &again, b"a login").unwrap()).unwrap();
     // A key of a policy key takes the same parent.
-    let (signed, _) = make_on(&mut owner_password(&mut tpm), seven, "", Some(&policy_key())).unwrap();
+    let (signed, _) = make_on(&mut tpm, seven, "", Some(&policy_key())).unwrap();
     assert_eq!(signed.parent, PERSISTENT_SRK);
     tpm.extend(7, b"Secure Boot: off");
-    let why = sign_with(&mut owner_password(&mut tpm), &again, b"a login").unwrap_err();
+    let why = sign_with(&mut tpm, &again, b"a login").unwrap_err();
     assert!(why.contains("hold other values"), "{why}");
     assert_eq!(tpm.loaded(), 0, "no handle left");
 

@@ -13,14 +13,14 @@
 //! is the `TSS2 PRIVATE KEY` of the draft that openssl_tpm2_engine and
 //! ssh-tpm-agent read ([`KeyFile`]).
 //!
-//! The codec, the key file, the sequences and the transport of a Unix
-//! device or socket are PodUtils/podcrates' `pod-tpm` (PodUtils/podssh#351).
-//! podssh keeps the probe of the device ([`DEVICE_VARIABLE`]), the way to
-//! the TPM Base Services on Windows (`windows.rs`: tbs.dll loaded at run
-//! time, each command bounded and cancelled), the storage key kept at
-//! [`PERSISTENT_SRK`] where the owner's hierarchy has a password, the forms
-//! of SSH (the public key and the signature), the policy key of an SSH key,
-//! and the signer of a login. Beside a login, `podssh agent` holds such keys
+//! The codec, the key file, the sequences, the transports of a Unix device
+//! or socket and of Windows' TPM Base Services, and the key made under the
+//! storage key kept at [`PERSISTENT_SRK`] where the owner's hierarchy has a
+//! password, are PodUtils/podcrates' `pod-tpm` (PodUtils/podssh#351, #357).
+//! podssh keeps the probe of the device ([`DEVICE_VARIABLE`]), its words of
+//! "no TPM: " (`windows.rs`, `tbs.rs` on Windows), the check of a key
+//! file's parent, the forms of SSH (the public key and the signature), the
+//! policy key of an SSH key, and the signer of a login. Beside a login, `podssh agent` holds such keys
 //! ([`agent`]) and `podssh serve` takes one as its host key ([`host`]).
 //! Each use probes first (AGENTS.md, section 5, rule 1): with no TPM that
 //! podssh may reach, it says why, before it writes or sends anything.
@@ -36,8 +36,8 @@ mod platform;
 mod platform;
 mod policy_key;
 mod ssh;
-// Windows' codes and the bound of a command, built on each system so
-// that each system's tests check them.
+// The words of Windows' TBS, built on each system so that each system's
+// tests check them.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod tbs;
 
@@ -52,7 +52,6 @@ use std::time::Duration;
 
 use pod_core::entropy::Entropy;
 use pod_tpm::flow::{self, pcr, sign};
-use pod_tpm::rc::Code;
 use pod_tpm::wire::RH_OWNER;
 use pod_tpm::{Authorize, Policy, Statement, Transport};
 use russh::keys::ssh_key::Signature;
@@ -66,19 +65,17 @@ pub use policy_key::PolicyKey;
 /// software; `none` turns TPM keys off.
 pub const DEVICE_VARIABLE: &str = "PODSSH_TPM_DEVICE";
 
-/// The time of one command, on a device, a socket (pod-tpm's `Limits`) or
-/// Windows' TPM Base Services (which set no limit of their own); a TPM's
-/// slowest, the making of a key, takes a second or two.
+/// The time of one command, on a device, a socket or Windows' TPM Base
+/// Services (pod-tpm's `Limits` of each); a TPM's slowest, the making of a
+/// key, takes a second or two.
 pub const COMMAND_LIMIT: Duration = Duration::from_secs(30);
 
 /// The storage key that a TPM keeps, at the handle that the TCG's
-/// provisioning guidance gives it. Windows makes one, and keeps no password
-/// of the owner's hierarchy (Windows 10 1607 and later), so the owner's
-/// storage key cannot be made there.
-pub const PERSISTENT_SRK: u32 = 0x8100_0001;
-
-/// The line of an owner's hierarchy with a password.
-const OWNER_PASSWORD: &str = "the TPM's owner hierarchy has a password, and podssh uses the empty one, the default";
+/// provisioning guidance gives it (pod-tpm's `flow::KEPT_STORAGE_KEY`).
+/// Windows makes one, and keeps no password of the owner's hierarchy
+/// (Windows 10 1607 and later), so the owner's storage key cannot be made
+/// there.
+pub const PERSISTENT_SRK: u32 = flow::KEPT_STORAGE_KEY;
 
 /// The PCRs of a new key when none are named: PCR 7, the state of Secure
 /// Boot (its keys and whether it is on), which a kernel's update leaves
@@ -197,20 +194,11 @@ pub(crate) fn make_on(
 /// A new signing key of `policy` under the owner's storage key, made again
 /// from its template; where the owner's hierarchy has a password (Windows
 /// keeps one that nobody knows), under the storage key kept at
-/// [`PERSISTENT_SRK`], and the file names that parent. `pod-tpm` takes the
-/// parent that it is given; the choice is podssh's.
+/// [`PERSISTENT_SRK`], and the file names that parent: pod-tpm's
+/// `flow::create_signing_kept`. With no kept key, its one line names both
+/// reasons.
 fn create_signing(t: &mut dyn Transport, policy: &Policy) -> Result<(KeyFile, pod_tpm::EccPublic), String> {
-    match flow::create_signing(t, &mut Random, RH_OWNER, policy) {
-        Err(e) if matches!(e.code().map(|c| c.code()), Some(Code::BadAuth | Code::AuthFail)) => {
-            flow::create_signing(t, &mut Random, PERSISTENT_SRK, policy).map_err(|e| {
-                format!(
-                    "{OWNER_PASSWORD}, and no storage key kept at {PERSISTENT_SRK:#010x} takes the key: {}",
-                    podssh_ws::text::said(&e)
-                )
-            })
-        }
-        other => other.map_err(text),
-    }
+    flow::create_signing_kept(t, &mut Random, policy).map_err(text)
 }
 
 /// `file` with a new signed policy, tried first: the PCRs of `pcrs` (else

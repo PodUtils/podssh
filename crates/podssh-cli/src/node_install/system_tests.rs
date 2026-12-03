@@ -221,6 +221,26 @@ fn the_paths_of_a_system_unit_are_root_s_places() {
     assert_eq!(env_path(Kind::Node, "lab"), Path::new("/var/lib/podssh-node-lab/node-lab.env"));
 }
 
+/// A system unit of a node of podssh's longest name (128 bytes) renders:
+/// its state directory, `podssh-node-` and the name (140 bytes), is within
+/// pod-unit's `Unit::NAME_MAX`, as the name of its unit is. pod-unit took
+/// 64 bytes at most for it before `v0.88.0`, so a name past 52 was refused.
+#[cfg(unix)]
+#[test]
+fn a_system_unit_of_a_node_of_the_longest_name_renders_with_its_state_directory() {
+    let name = "n".repeat(128);
+    let env_file = env_path(Kind::Node, &name);
+    let mut args: Vec<String> = ["node", &name, "127.0.0.1:22"].iter().map(|s| s.to_string()).collect();
+    args.extend(["--env-file".to_string(), env_file.display().to_string()]);
+    let exe = PathBuf::from("/usr/local/bin/podssh");
+    let long = Spec { kind: Kind::Node, name: name.clone(), exe, args, dir: None, env_file };
+    let text = unit(&long, &alice()).unwrap_or_else(|e| panic!("{}", e.message));
+    let state = format!("podssh-node-{name}");
+    assert!(state.len() <= pod_unit::Unit::NAME_MAX && state.len() > 64, "{}", state.len());
+    assert!(text.contains(&format!("\nStateDirectory={state}\n")), "{text}");
+    assert_eq!(state_dir(Kind::Node, &name), Path::new("/var/lib").join(&state));
+}
+
 /// The probes of a host, each given.
 fn probes<'a>(
     euid: &'a dyn Fn() -> Option<u32>,

@@ -98,10 +98,10 @@ pod-term = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", fea
 # Keys sealed to the machine (T-839, PodUtils/podssh#351): PodUtils/podcrates'
 # pod-tpm, the codec, the key file, the sequences, and the transports of the
 # device of a Unix kernel and of swtpm's socket (`device`); pure Rust, no C.
-# Not its `tbs`: its TBS of Windows imports tbs.dll at the start of the
-# process and bounds no command, where podssh's (src/tpm/windows.rs) loads
-# it at run time and cancels a command after 30 s (T-839's Decision).
-pod-tpm = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", features = ["device"] }
+# `tbs`: its TBS of Windows, which loads tbs.dll from System32 at the first
+# use and cancels a command past its limit (T-839's Decision, T-820); on
+# another system the feature holds the codes of TBS, which podssh's tests read.
+pod-tpm = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", features = ["device", "tbs"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
@@ -129,7 +129,7 @@ pageant = { version = "0.2.4", default-features = false, features = ["wmmessage"
 [dev-dependencies]
 pod-testkit = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", features = ["screen"] }
 # The TPM in software of pod-tpm, for the tests of the glue of src/tpm.
-pod-tpm = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", features = ["device", "soft"] }
+pod-tpm = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", features = ["device", "tbs", "soft"] }
 # `test-util` gives the tests a paused clock: a hop's 10 s of silence (T-462)
 # and the relay's idle cut at 180 s (T-463) pass at once.
 tokio = { workspace = true, features = ["macros", "rt", "signal", "process", "test-util"] }

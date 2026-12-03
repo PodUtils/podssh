@@ -133,13 +133,9 @@ fn with_no_temporary_variable_the_fixed_places_come_last() {
 /// home comes in place of another user's (T-593, as T-500 reads it).
 #[test]
 fn the_scan_finds_no_other_absolute_path_in_the_cache() {
-    let code = [
-        include_str!("../src/cache.rs"),
-        include_str!("../src/cache/dirs.rs"),
-        include_str!("../src/cache/own.rs"),
-        include_str!("../src/cache/owner.rs"),
-    ]
-    .concat();
+    let code =
+        [include_str!("../src/cache.rs"), include_str!("../src/cache/dirs.rs"), include_str!("../src/cache/owner.rs")]
+            .concat();
     let mut found = Vec::new();
     for (i, _) in code.match_indices('"') {
         let rest = &code[i + 1..];

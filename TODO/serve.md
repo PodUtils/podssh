@@ -123,7 +123,7 @@ on T-698.
   `VERB_OWNER` moved to `crates/podssh-cli/src/flags/availability.rs` beside it.
 - `keygen::write_pair` does not keep Approach item 3's invariant: it writes `FILE.pub` too, and a
   second start that reads between its create and its write reads half a key. The host key is made
-  with `podssh_relay::cache::create_private` (`crates/podssh-relay/src/cache/own.rs:97`): a whole
+  with `podssh_relay::cache::create_private` (`PodUtils/podssh:crates/podssh-relay/src/cache/own.rs`, line 97 at `d434da877`; `pod_core::files` since T-820): a whole
   private file through a hard link, never over one that is there, so of two starts one makes it and
   the other reads it. `podssh-ssh` does not depend on `podssh-relay`, so the caller passes the
   functions (`StateFiles`), as it passes `KeyFiles` to keygen. No `.pub` file is written: the
@@ -5798,7 +5798,7 @@ gateway cannot use `Mint` today.
 
 ## Premise
 
-- Read: the gateway signs with `cert::certify` (`crates/podssh-ssh/src/server/gateway/upstream.rs:134`).
+- Read: the gateway signs with `cert::certify` (`PodUtils/podssh:crates/podssh-ssh/src/server/gateway/upstream.rs`, line 134 at `d434da877`).
 - Read: `Mint` signs with principals, a window and critical options, and no extension (PodUtils/podcrates:crates/pod-relay/src/grant/cert.rs
   at `v0.83.0`).
 
@@ -7417,7 +7417,7 @@ machines only through this gateway, and `-R` is how a machine calls a service on
 - `crates/podssh-ssh/src/server/gateway/handler.rs`: the gateway's `russh::server::Handler` carries session
   channels and `channel_open_direct_tcpip` to the upstream, and has no `tcpip_forward` or `cancel_tcpip_forward`, so
   russh's default refuses each.
-- `crates/podssh-ssh/src/server/gateway/upstream.rs:225`: the upstream's `client::Handler` (`Pinned`) has no
+- `crates/podssh-ssh/src/server/gateway/upstream.rs:205`: the upstream's `client::Handler` (`Pinned`) has no
   `server_channel_open_forwarded_tcpip`, so a channel that the upstream opens back is refused.
 
 ## Approach
@@ -7638,7 +7638,7 @@ Drafted 2026-12-02 by a drafting agent; not run in the draft (nothing was built 
   that its cost model writes as a list, a range and a bitmap, a key ID, `key:`, `hash:`, `sha1:`, `sha256:`) and
   one of each CA (`-s none`); the test checks that each section kind is in it, and that serve's set and `ssh-keygen
   -Q` agree on 22 probes, with the words of serve's line. "did not run" where no ssh-keygen is.
-- `crates/podssh-relay/src/cache/own.rs`, `cache.rs`: `read_own_bytes`, `read_own` over the same checks.
+- `PodUtils/podssh:crates/podssh-relay/src/cache/own.rs` (`pod_core::files` since T-820), `cache.rs`: `read_own_bytes`, `read_own` over the same checks.
 - `crates/podssh-cli/src/serve_cert_files.rs`: the file read as bytes, the notes said on serve's stderr; its test
   (a cut KRL named by its header, a signed KRL read with its line); `crates/podssh-cli/tests/serve_certificates.rs`
   (the cut KRL's words).
