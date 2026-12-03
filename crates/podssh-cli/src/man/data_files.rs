@@ -101,7 +101,9 @@ pub fn files() -> Vec<(Vec<String>, String)> {
             ),
         ),
         (
-            vec![podssh_relay::pair::part::file_name("name").map(|file| file.replace("name", "NAME")).unwrap_or_default()],
+            vec![podssh_relay::pair::part::file_name("name")
+                .map(|file| file.replace("name", "NAME"))
+                .unwrap_or_default()],
             "The operator's part of a pair that podssh relay join NAME took by a code, in the cache: the \
              relay, the pair's name, its connect token and its expiry, as JSON with mode 0600, replaced by the \
              next join under NAME. podssh operator, podssh ssh node:// and podssh relay status find it by NAME \

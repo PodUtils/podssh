@@ -4,10 +4,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use pod_proxy::Dialer;
-pub use pod_relay::reverse::tcp::*;
 use pod_core::Prefixed;
+use pod_proxy::Dialer;
 use pod_proxy::Stream;
+pub use pod_relay::reverse::tcp::*;
 use podssh_ws::ProxyChoice;
 
 /// podssh's dialer of a node's targets: the proxy that the environment names,
