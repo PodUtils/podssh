@@ -388,7 +388,7 @@
 380 issue open
 381 issue open
 382 issue open
-383 pull open
-384 pull open
-385 pull open
-386 pull open
+383 pull closed
+384 pull closed
+385 pull closed
+386 pull closed
