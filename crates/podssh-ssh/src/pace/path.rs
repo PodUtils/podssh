@@ -15,6 +15,10 @@ const RATE_SPAN: Duration = Duration::from_secs(5);
 /// since, the last one stands, as the path's delay does not drift fast.
 const RTT_SPAN: Duration = Duration::from_secs(10);
 
+/// The longest clean round trip is the longest of the last 20 to 40 s: two
+/// to four drains, each of which ends at one ([`super::DRAIN_EVERY`]).
+const CLEAN_SPAN: Duration = Duration::from_secs(20);
+
 /// Before any rate, two messages this close came in one burst.
 const BURST_GAP: Duration = Duration::from_millis(1);
 
@@ -101,6 +105,8 @@ pub(super) struct Path {
     /// The bulk intervals since the last sample of `long`: bytes and time.
     pending: (u64, Duration),
     rtt: Best<Duration>,
+    /// The longest of the round trips that ended a drain (T-1118).
+    clean: Best<Duration>,
     /// The channels that carried bulk in the last interval, 1 at least.
     sharing: u32,
 }
@@ -117,6 +123,7 @@ impl Default for Path {
             long: Best::new(RATE_SPAN, true),
             pending: (0, Duration::ZERO),
             rtt: Best::new(RTT_SPAN, false),
+            clean: Best::new(CLEAN_SPAN, true),
             sharing: 1,
         }
     }
@@ -142,6 +149,21 @@ impl Path {
 
     pub(super) fn round_trip(&mut self, now: Instant, rtt: Duration) {
         self.rtt.add(now, rtt);
+    }
+
+    /// The longest round trip that ended a drain lately (T-1118): a drain
+    /// empties each queue in front of the timed byte, so this is the path's
+    /// own round trip, with its own variation and none of a queue. On a path
+    /// whose round trip varies (a jitter of seconds), the least is far under
+    /// the round trip that a window sees. None when no drain ended in the
+    /// last 40 s: the path may have changed.
+    pub(super) fn clean(&self, now: Instant) -> Option<Duration> {
+        self.clean.fresh(now)
+    }
+
+    /// A round trip that ended a drain came now.
+    pub(super) fn clean_trip(&mut self, now: Instant, rtt: Duration) {
+        self.clean.add(now, rtt);
     }
 
     /// The length of an interval of the rate: a round trip, and

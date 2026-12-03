@@ -5632,6 +5632,14 @@ build --locked` of the workspace's default members: built.
 sh scripts/interop.sh target/x86_64-unknown-linux-musl/release/podssh   # in the build image; faults.jitter
 ```
 
+## Correction
+
+2026-12-03: "a stall, not a slow run" is probably wrong. The second sighting (gate `f05082d`, run 47112924737,
+`gate (release)`: 3,444,222 bytes back, exit 143) shows the stand-in's session still open at the bound (its last lines
+are `mint`, `connect`, `upgrade`, and no `ended`), so no way stopped. The cause is most probably in podssh's window
+pace, not in the stand-in: on a path whose round trip varies by seconds, the idle target falls round by round to a few
+16 KiB windows each round trip of 1.5 to 3 s, about 5 to 10 kB/s, and the last 1.5 MB then take more than 300 s.
+
 ## Done
 
 2026-12-03: step 1, `scripts/interop-faults.sh` keeps the stand-in relay's last 12 lines (its session's mint,
@@ -5639,3 +5647,49 @@ connect, upgrade and end) beside podssh's on a failure. Step 2: 12 runs on this 
 `fake-relay.py` in `jitter:0:1500:7`, a throwaway sshd), 6 with the debug build of `e323d6d` and 6 with its optimized
 build (`cargo build --release`), and one with the static binary of `bb30d38` (before T-670): each passed, 5,000,000
 bytes equal in 23 to 42 s. Not reproduced; the entry waits for a second sighting with the relay's lines.
+
+2026-12-03 (draft, not built): the cause, by reading and by a model of the run.
+
+- `crates/podssh-ssh/src/pace/target.rs`, `of()`: the idle target is the rate times the least round trip plus 200 ms,
+  and a third more. In `jitter:0:1500:7` each frame each way waits 0 to 1.5 s, in order, so the least round trip is
+  tens of ms and the typical one 1.5 to 3 s. A window that limits the flow lets three quarters of itself through each
+  typical round trip, so the rate that it measures is about 0.75 W / 2 s, and the next target is about
+  W (least + 0.2 s) / typical: smaller than W. The window falls round by round, to `FLOOR` at the worst.
+- `crates/podssh-ssh/src/pace/path.rs`, `rate()`: since T-670 (`e323d6d`) the rate that stands spans 64 KiB at least
+  (`long`), so a short burst no longer holds the target up. Both sightings are after `e323d6d`.
+- The drains of T-670 (`mod.rs`, each 10 s of bulk) hold each window at `FLOOR` until a clean round trip comes: up to
+  3 s each 10 s on this path.
+- Excluded by reading: the stand-in alone (`fake-relay.py`, `fake_shape.py`, `fake_ws.py`; 9 runs at once of 5 MB
+  through it to an echo with a client in Python passed), sshd (OpenSSH 9.6p1's `serverloop.c` always polls its socket
+  for reading), the pump of patch 0011 (it drains the channel beside each wait), the lock and the `Notify` of russh's
+  window, TLS through the split stream, and the window's sums.
+- A model in Python of the pace and of this path (each frame held 0 to 1.5 s in order, reads of 64 KiB, the keepalive
+  each 2 s, the answer to podssh's question): over 40 seeds of 5 MB, the worst took 97.9 s against 26 s with a fixed
+  window, and its target fell from 190 kB to 65 kB while its rate fell from 161 to 38 kB/s. In 60 s, against a fixed
+  window of the relay's cap, seeds 1 to 8 moved 43, 49, 69, 34, 58, 71, 76 and 65%.
+
+The repair: idle, the target's round trip is the longest round trip that ended a drain in the last 20 to 40 s when that
+is longer than the least (`Path::clean`, `Path::clean_trip`; `Inputs::clean`). A drain empties each queue in front of
+the timed byte, so that round trip is the path's own with its variation, and no queue. On a path that varies little it
+is about the least, and the target is as before; no drain ended, none is kept; while a key waits, the least, as before.
+The same model with the repair: the worst of 40 seeds took 32.3 s; in 60 s, seeds 1 to 8 moved 72, 75, 88, 82, 70, 94,
+84 and 72%.
+
+The tests, merged, built and run by the main session on 2026-12-03 (Linux x86_64, Rust 1.99.0):
+
+- `cargo test -p podssh-ssh --no-fail-fast pace::`: 55 passed, the new tests and each sim test of before among them
+  (`sim_shape_tests`, `on_a_slow_lossy_link_*`).
+- `target_tests.rs`, `idle_a_window_that_limits_the_rate_grows_where_the_round_trip_varies`: passed.
+- `drain_tests.rs`, `a_drain_waits_for_each_channel_that_carries_bulk` (the clean round trip that ends the drain is
+  kept, and one behind a queue is not): passed.
+- `sim_jitter_tests.rs`, `where_each_frame_is_held_0_to_1_5_s_a_window_keeps_up_with_the_roads_cap` (`cargo test -p
+  podssh-ssh where_each_frame_is_held -- --nocapture`): passed. Paced against a fixed window of the cap in 60 s, seeds
+  1 to 8: 73, 76, 88, 82, 71, 95, 85 and 73%, as the model in Python gave. The merge removed a variable of the
+  simulation that was set and never read (`heard`, two warnings of the compiler); the figures did not change.
+- The planted control: with the line `let rtt = if i.typing { rtt } else { i.clean.map_or(rtt, ...) };` removed from
+  `of()`, exactly the new sim test (seed 1: 12,672,130 bytes against 29,241,344, 43%) and the new target test failed,
+  53 passed; then restored. The threshold of 60% stands between 43% without the repair and 71% at the least with it.
+- `cargo test -p podssh-ssh --no-fail-fast`: 940 passed, 0 failed. Clippy `-D warnings` and rustfmt: clean.
+- `scripts/interop-faults.sh` prints the bytes back each 30 s on a failure of `faults.jitter`, so that a third
+  sighting shows a slow run apart from a stall. Left: `faults.jitter` in the build image (CI's `gate (release)`), the
+  proof over time; the entry stays partial until it passes there for some days.

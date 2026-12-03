@@ -5419,7 +5419,7 @@ the target was twice the path's, and a key after T-670's drain waited three idle
 
 ## Premise
 
-- `crates/podssh-ssh/src/pace/path.rs:171` says "pub(super) fn count(&mut self, now: Instant, n: u64) -> bool {":
+- `crates/podssh-ssh/src/pace/path.rs:193` says "pub(super) fn count(&mut self, now: Instant, n: u64) -> bool {":
   an interval ends at the first message past its length, which after a stall is the stall's first,
   so the next interval opens with the rest of the burst.
 - `crates/podssh-ssh/src/pace/path.rs:10` says "/// A rate is the best of the samples of the last 5 to 10 s; older, none:".

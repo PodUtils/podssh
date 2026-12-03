@@ -50,6 +50,9 @@ pub struct Inputs {
     pub rate: Option<u64>,
     /// The path's least round trip, when measured.
     pub rtt: Option<Duration>,
+    /// The longest round trip that ended a drain lately, when one did: the
+    /// path's own round trip with its variation, and no queue (T-1118).
+    pub clean: Option<Duration>,
     /// The channels that share the rate now: 1 at least.
     pub sharing: u32,
     /// The most that the road takes for one channel.
@@ -68,6 +71,15 @@ pub struct Inputs {
 ///   of the cap (T-662), which is never under [`START`]: channels that carry
 ///   bulk together share what the road holds, and none gets less than
 ///   before.
+/// - Idle, the round trip is the longest clean one when that is longer than
+///   the least (T-1118). Where the round trip varies by seconds (a relay
+///   that holds each frame 0 to 1.5 s), a window that limits the rate lets
+///   it through once each typical round trip, not each least one: a target
+///   of the least then makes the next rate smaller, and the window falls
+///   round by round to [`FLOOR`]. A drain empties the queues, so on a path
+///   that varies little the clean round trip is about the least, and the
+///   target is as before. While a key waits, the least: a key that comes
+///   in a short round trip waits behind no more.
 pub fn of(i: &Inputs) -> u32 {
     let cap = i.cap.max(FLOOR);
     if i.carrier {
@@ -83,6 +95,7 @@ pub fn of(i: &Inputs) -> u32 {
     let Some(rtt) = i.rtt else {
         return if i.typing { FLOOR } else { clamp(rate as f64 * UNTIMED.as_secs_f64(), start) };
     };
+    let rtt = if i.typing { rtt } else { i.clean.map_or(rtt, |clean| clean.max(rtt)) };
     let margin = if i.typing {
         let message = Duration::try_from_secs_f64(f64::from(super::PACKET) / rate.max(1) as f64);
         TYPING_MARGIN.max(message.unwrap_or(IDLE_MARGIN).min(IDLE_MARGIN))

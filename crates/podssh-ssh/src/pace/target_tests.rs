@@ -20,6 +20,7 @@ fn path(typing: bool) -> Inputs {
         carrier: false,
         rate: Some(1_250_000),
         rtt: Some(ms(60)),
+        clean: None,
         sharing: 1,
         cap: crate::run::WINDOW,
     }
@@ -209,4 +210,30 @@ fn untimed_a_window_is_half_a_second_of_the_rate() {
     assert_eq!(of(&fast), START);
     // While a key waits, the floor, as before.
     assert_eq!(of(&Inputs { typing: true, ..slow }), FLOOR);
+}
+
+/// T-1118: where the round trip varies by seconds (a relay that holds each
+/// frame 0 to 1.5 s, interop's `faults.jitter`), a window that limits the
+/// rate lets three quarters of itself through each typical round trip. A
+/// target of the least round trip then makes the window smaller round by
+/// round; the longest clean one makes it grow, by the margin.
+#[test]
+fn idle_a_window_that_limits_the_rate_grows_where_the_round_trip_varies() {
+    use crate::pace::Road;
+    let window = 256 * KIB;
+    let least = ms(50);
+    for typical in [ms(1_000), ms(2_000)] {
+        let rate = (f64::from(window) * 0.75 / typical.as_secs_f64()) as u64;
+        let at = Inputs { rate: Some(rate), rtt: Some(least), cap: Road::Relay.cap(), ..path(false) };
+        let shrinks = of(&at);
+        assert!(shrinks < window, "{typical:?}: the least alone gave {shrinks}");
+        let grows = of(&Inputs { clean: Some(typical), ..at });
+        assert!(grows > window, "{typical:?}: the clean round trip gave {grows}");
+        // While a key waits, the least: no more queue in front of the key.
+        let typing = Inputs { typing: true, ..at };
+        assert_eq!(of(&Inputs { clean: Some(typical), ..typing }), of(&typing));
+    }
+    // A clean round trip under the least changes nothing.
+    let short = Inputs { clean: Some(ms(20)), ..path(false) };
+    assert_eq!(of(&short), of(&path(false)));
 }

@@ -470,3 +470,6 @@ fn where_nobody_types_a_window_grows_to_its_roads_cap() {
 
 #[path = "sim_shape_tests.rs"]
 mod shapes;
+
+#[path = "sim_jitter_tests.rs"]
+mod jitter;

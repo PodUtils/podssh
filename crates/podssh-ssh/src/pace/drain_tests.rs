@@ -69,12 +69,15 @@ fn a_drain_waits_for_each_channel_that_carries_bulk() {
     let _ = pace.chan(A).received(440 * KIB, t0 + ms(5));
     round_trip(&mut pace, A, t0 + ms(10), t0 + ms(60));
     assert!(pace.draining(t0 + ms(60)), "B's bytes were in front of A's");
+    assert_eq!(pace.path.clean(t0 + ms(60)), None, "a round trip behind a queue is not clean");
 
     // B's bytes came too, but for a held window: A's next one is clean.
     let _ = pace.chan(B).received(448 * KIB - u64::from(FLOOR), t0 + ms(65));
     assert!(pace.others_drained(A));
     round_trip(&mut pace, A, t0 + ms(70), t0 + ms(95));
     assert!(!pace.draining(t0 + ms(95)), "a clean round trip ends the drain");
+    // T-1118: the round trip that ended it is the path's own, for the target.
+    assert_eq!(pace.path.clean(t0 + ms(95)), Some(ms(25)));
 }
 
 /// A channel that carries no bulk has room in its window, not bytes.
