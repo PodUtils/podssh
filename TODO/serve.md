@@ -7822,4 +7822,5 @@ cargo test -p podssh-cli --test serve_service
 
 2026-12-03: `system::id` reads an id as `getpwnam` does; `a_passwd_entry_is_read_as_the_c_library_reads_it` takes
 macOS's `nobody` (-2 is 4294967294), a uid past 32 bits and a word (none). Linux x86_64, Rust 1.99.0: `--lib
-node_install::system` 14 passed; `--test serve_service` 6 passed. Waits: the `macos` job of the next gate.
+node_install::system` 14 passed; `--test serve_service` 6 passed. The gate's `macos` job at `bb30d38` (run
+47031408149): passed.
