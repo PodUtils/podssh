@@ -4,6 +4,8 @@
 //! warm-up that lets it fill the path's queue, the same keys beside it, as
 //! osewa measures. The download stops once the last key came back, and its
 //! bytes while the keys ran are the rate of a bulk copy while one types.
+//! With `--load-apart` the download's channel is on a second connection
+//! (`super::apart`, T-666).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -15,6 +17,7 @@ use podssh_ssh::russh::client::Handle;
 use podssh_ssh::russh::{ChannelMsg, ChannelReadHalf};
 use serde_json::{json, Value};
 
+use super::apart::Apart;
 use super::far::{self, Failed, STEP};
 use super::keys::{self, Key, GAP, KEYS};
 use super::stats::{self, Summary};
@@ -42,17 +45,20 @@ pub struct UnderLoad {
     pub bytes: u64,
     /// Its bytes while the keys ran, and that time.
     pub typing: (u64, Duration),
+    /// The download's own connection, with `--load-apart` (T-666).
+    pub apart: Option<Apart>,
 }
 
-/// The keys idle, then beside the download, on the connection of `handle`.
-pub async fn measure(handle: &Handle<Client>) -> Result<UnderLoad, Failed> {
+/// The keys idle on the connection of `handle`, then beside the download on
+/// that of `load_on`: the same one, or a second one (T-666).
+pub async fn measure(handle: &Handle<Client>, load_on: &Handle<Client>) -> Result<UnderLoad, Failed> {
     let echo = far::open(handle, ECHO).await?;
     let (mut reader, writer) = echo.split();
     // One key that is not counted: the first can wait for the shell to start cat.
     keys::typed(&writer, &mut reader, 1, Instant::now()).await?;
     let idle = keys::typed(&writer, &mut reader, KEYS, Instant::now()).await?;
     let command = format!("head -c {LOAD} /dev/zero");
-    let load = far::open(handle, &command).await?;
+    let load = far::open(load_on, &command).await?;
     let (load_reader, load_writer) = load.split();
     let started = Instant::now();
     let mut download = Download::start(load_reader);
@@ -185,6 +191,7 @@ impl UnderLoad {
             let (command, size, secs) = (&self.command, stats::mib(bytes), took.as_secs_f64());
             lines.push(format!("down while typing ({command}): {size} in {secs:.2} s, {rate:.1} MiB/s"));
         }
+        lines.extend(self.apart.as_ref().map(Apart::line));
         lines
     }
 
@@ -213,6 +220,7 @@ impl UnderLoad {
                 "typing_seconds": self.typing.1.as_secs_f64(),
                 "ended_ms": self.ended.map(stats::ms),
             },
+            "apart": self.apart.as_ref().map(Apart::json),
         })
     }
 }
@@ -240,6 +248,7 @@ mod tests {
             ended: ended.map(Duration::from_millis),
             bytes: LOAD,
             typing: (2 * 1_048_576, Duration::from_secs(2)),
+            apart: None,
         }
     }
 
@@ -257,6 +266,18 @@ mod tests {
         assert_eq!(doc["loaded"]["p50_ms"], 470.0);
         assert_eq!(doc["idle"]["samples"].as_array().map(Vec::len), Some(2));
         assert_eq!(doc["warmup_ms"], 3000);
+        assert!(doc["apart"].is_null(), "one connection: {doc}");
+    }
+
+    /// With `--load-apart`, the last line and the JSON's `apart` say where
+    /// the download ran (T-666).
+    #[test]
+    fn a_download_apart_is_said_after_the_measures() {
+        let mut under = run(None, vec![key(3_000, 80)]);
+        under.apart = Some(Apart { login: Duration::from_millis(30), shared: true });
+        let lines = under.lines();
+        assert!(lines.last().is_some_and(|l| l.starts_with("download apart: ")), "{lines:?}");
+        assert_eq!(under.json()["apart"]["shares_iroh"], true);
     }
 
     #[test]

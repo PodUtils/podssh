@@ -9,6 +9,8 @@
 //! in its own lane: `pod_iroh::share`. The connection and its endpoint
 //! close with the last session's road.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use iroh::{EndpointAddr, RelayUrl};
 use pod_iroh::keys::{self, Place};
 use pod_iroh::{Dialer, Failure, Finder, Lane, Lease};
@@ -19,6 +21,10 @@ use tokio::sync::OnceCell;
 
 use super::Race;
 use crate::ssh::roads::Road;
+
+/// The sessions of this process that joined a connection of another's
+/// (`super::joined`).
+pub(super) static JOINED: AtomicUsize = AtomicUsize::new(0);
 
 /// The iroh road: its lease of the node's dialer, taken at its first
 /// attempt, so that the pair's road need not wait for it.
@@ -80,6 +86,7 @@ impl<'a> IrohRoad<'a> {
         let secret = key.secret.clone();
         let lease = pod_iroh::share::lease(key.public(), self.addr.id, || Box::pin(self.make(secret))).await?;
         if lease.joined() {
+            JOINED.fetch_add(1, Ordering::Relaxed);
             let lane = match lease.lane() {
                 Lane::Bulk => "a copy, below a terminal",
                 Lane::Interactive => "a session",

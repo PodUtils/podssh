@@ -5075,7 +5075,7 @@ end sends while podssh waits.
 
 - Read: `crates/podssh-ssh/src/exec.rs:184` awaits `channel.eof()` with no bound after an upload that read nothing.
 - Read: `crates/podssh-ssh/src/elevate.rs:313` and `:358`; `crates/podssh-cli/src/ping/far.rs:124` and `:186`;
-  `crates/podssh-cli/src/ping/load.rs:80`; `crates/podssh-ssh/src/server/gateway/pump.rs:206`.
+  `crates/podssh-cli/src/ping/load.rs:86`; `crates/podssh-ssh/src/server/gateway/pump.rs:206`.
 - Read: `crates/podssh-ssh/src/io/beside.rs` takes the channel's messages while a write waits, and the test
   `each_wait_of_a_pump_on_the_session_goes_beside_the_channel` holds the pump's waits to it.
 

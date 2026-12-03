@@ -266,6 +266,17 @@ pub(super) async fn connect(
 /// each resume; else over the pair's road alone (`super::node::reach`). When
 /// the carriage fails, the task says why, and SSH sees its stream end.
 pub(crate) async fn reach(transport: &Transport, log: &Arc<Log>) -> Result<Reached, NotReached> {
+    reach_in(transport, super::iroh::Lane::Bulk, log).await
+}
+
+/// [`reach`], with the session's streams in `lane` on an iroh connection
+/// that sessions of this process share (T-666): `ping --load-apart` keeps
+/// its keys in a terminal's lane and its download in a copy's.
+pub(crate) async fn reach_in(
+    transport: &Transport,
+    lane: super::iroh::Lane,
+    log: &Arc<Log>,
+) -> Result<Reached, NotReached> {
     let Some(dest) = Dest::of(transport) else {
         let why = "the roads of a node were asked for another destination".to_string();
         return Err(NotReached { lines: vec![why], code: sysexits::EX_SOFTWARE });
@@ -300,7 +311,7 @@ pub(crate) async fn reach(transport: &Transport, log: &Arc<Log>) -> Result<Reach
     let (label, pair_file, trust) = (label.to_string(), pair_file.map(str::to_string), trust.clone());
     let (race, ask, log) = (race.cloned(), channel.clone(), log.clone());
     // A copy's streams go below a terminal's on a shared iroh connection (T-666).
-    tokio::spawn(super::iroh::as_bulk(async move {
+    tokio::spawn(super::iroh::in_lane(lane, async move {
         let Chosen { record, derp, opentunnel, transit, piping, .. } = chosen;
         let raced = Raced { iroh: race.as_ref(), derp, opentunnel, transit, piping, record: record.as_ref() };
         // The copy's SSH runs at the other end of the stream: no code here.
@@ -328,11 +339,21 @@ pub(crate) async fn reach(transport: &Transport, log: &Arc<Log>) -> Result<Reach
 /// races to it, a ticket's node over the iroh or the DERP road, and any
 /// other destination as `ssh` reaches it.
 pub(crate) async fn reach_any(resolved: &super::resolve::Resolved, log: &Arc<Log>) -> Result<Reached, NotReached> {
+    reach_any_in(resolved, super::iroh::Lane::Bulk, log).await
+}
+
+/// [`reach_any`], with a node's streams in `lane` on a shared iroh
+/// connection ([`reach_in`]); each other road has no lane.
+pub(crate) async fn reach_any_in(
+    resolved: &super::resolve::Resolved,
+    lane: super::iroh::Lane,
+    log: &Arc<Log>,
+) -> Result<Reached, NotReached> {
     match &resolved.transport {
         Transport::Node { label, channel, carrier: Some(text), .. } => {
             super::carried::reach(label, text, channel, log).await
         }
-        Transport::Node { .. } => reach(&resolved.transport, log).await,
+        Transport::Node { .. } => reach_in(&resolved.transport, lane, log).await,
         // The two roads of a ticket, each in a task of its own (T-782).
         Transport::Iroh { ticket, key, relays, trust, channel } => {
             super::iroh::reach(ticket, key.as_deref(), relays, trust, channel, log).await

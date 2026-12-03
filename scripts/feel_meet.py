@@ -13,6 +13,16 @@ ticket, and a cell measures `podssh ping USER@iroh:TICKET` and `podssh ssh
 USER@iroh:TICKET true` as each other row of podssh (`ping` reaches a
 ticket's node over its road since T-782, through `node_roads::reach_any`).
 
+The rows iroh-lease and iroh-apart (T-666) reach the same iroh node as
+`node://NAME --iroh-ticket TICKET`, whose session takes a lease of an iroh
+connection that the sessions of one process share. iroh-lease keeps the
+keys and the download on one SSH connection, as each other row does;
+iroh-apart adds `ping --load-apart`, which puts the download on a second
+SSH connection, a second QUIC stream of the same iroh connection below the
+keys' stream. The two rows side by side are the echo beside a copy on its
+own stream against one stream. The note of iroh-apart says whether the
+second connection shared the first's (`apart` of ping's JSON).
+
 What is shaped: the client's first hop alone, as on the rows role and
 node. The client reaches the role through the stand-in proxy of the shape;
 each node reaches it straight, unshaped. With `PODSSH_IROH_UDP=off` at both
@@ -39,7 +49,10 @@ import tempfile
 import time
 from pathlib import Path
 
-ROADS = ("iroh", "derp")
+# The nodes of the rows, and the rows: each row takes the node of its road's
+# first word.
+NODES = ("iroh", "derp")
+ROADS = NODES + ("iroh-lease", "iroh-apart")
 SETUP_LIMIT = 60
 PROBE_LIMIT = 30
 # The roads that a node with no pair takes unasked, and each service of
@@ -68,12 +81,17 @@ class Setup(Exception):
     """A part of the rows that could not start, and why."""
 
 
+def node_of(road):
+    """The node that a row of `road` reaches."""
+    return road.split("-", 1)[0]
+
+
 def probe(podssh, env, roads):
-    """Whether the binary has the iroh road, when `roads` names it: a ticket
-    that is no ticket is refused before anything connects, with the words of
-    a build without it. A proxy that is closed stops any connection that a
-    defect would open."""
-    if "iroh" not in roads:
+    """Whether the binary has the iroh road, when `roads` names a row of it:
+    a ticket that is no ticket is refused before anything connects, with the
+    words of a build without it. A proxy that is closed stops any connection
+    that a defect would open."""
+    if not any(road in ROADS and node_of(road) == "iroh" for road in roads):
         return
     env = {**env, "HTTPS_PROXY": "http://127.0.0.1:9", **OFF}
     try:
@@ -83,12 +101,20 @@ def probe(podssh, env, roads):
     except subprocess.TimeoutExpired:
         said = ""
     if NOT_BUILT_WORDS in said:
-        NOT_BUILT["iroh"] = "this build has no iroh road (cargo build --features iroh, as each release has)"
+        for road in ROADS:
+            if node_of(road) == "iroh":
+                NOT_BUILT[road] = "this build has no iroh road (cargo build --features iroh, as each release has)"
+
+
+def nodes_for(roads):
+    """The nodes that the rows of `roads` reach, in the order of NODES."""
+    wanted = {node_of(road) for road in roads if road in ROADS and road not in NOT_BUILT}
+    return [node for node in NODES if node in wanted]
 
 
 def role_flags(roads):
     """The flag of the role's meeting points for `roads`, or none."""
-    words = [road for road in ROADS if road in roads and road not in NOT_BUILT]
+    words = nodes_for(roads)
     return ["--relay-roads", ",".join(words)] if words else []
 
 
@@ -181,10 +207,11 @@ def places(bench):
 
 
 def start(bench, roads):
-    """The client key and a node for each of `roads` that this binary has;
-    each node's ticket goes to bench.tickets."""
-    roads = [road for road in roads if road in ROADS and road not in NOT_BUILT]
-    bench.tickets = {}
+    """The client key and a node for each node that the rows of `roads`
+    reach and this binary has; each node's ticket goes to bench.tickets, and
+    its name to bench.meet_names."""
+    roads = nodes_for(roads)
+    bench.tickets, bench.meet_names = {}, {}
     if not roads:
         return
     bench.meet_cache = client_key(bench.podssh, bench.work)
@@ -209,19 +236,36 @@ def start(bench, roads):
             if time.monotonic() > deadline:
                 raise Setup(f"the {road} node said no ticket within {SETUP_LIMIT} s ({log.name})")
             time.sleep(0.1)
-        bench.tickets[road] = ticket
+        bench.tickets[road], bench.meet_names[road] = ticket, name
 
 
 def road(bench, road):
-    """A ticket's flags and destination for ping and ssh, and ping's own."""
-    return ["--ca-file", str(bench.work / "certs" / "ca.pem")], f"{bench.user}@{bench.tickets[road]}", []
+    """A row's flags and destination for ping and ssh, and ping's own: a
+    ticket's node; or, for the rows of a lease, the iroh node as
+    node://NAME with its ticket, and the download apart for iroh-apart."""
+    ca = ["--ca-file", str(bench.work / "certs" / "ca.pem")]
+    node = node_of(road)
+    if road == node:
+        return ca, f"{bench.user}@{bench.tickets[node]}", []
+    flags = ca + ["--iroh-ticket", bench.tickets[node]]
+    return flags, f"node://{bench.user}@{bench.meet_names[node]}", ["--load-apart"] if road == "iroh-apart" else []
+
+
+def note(under):
+    """The words of a cell's download apart (ping's `apart`), or ''."""
+    apart = (under or {}).get("apart")
+    if not apart:
+        return ""
+    if apart.get("shares_iroh"):
+        return "download apart: a second stream of the keys' iroh connection"
+    return "download apart: a connection of its own, not the keys' iroh connection"
 
 
 def env(bench, road):
     """The variables of a client cell of `road`: the run's client key, the
     role as the only iroh relay and DERP server, the relay carrying each
     byte; nothing for another road."""
-    if road not in getattr(bench, "tickets", {}):
+    if road not in ROADS or node_of(road) not in getattr(bench, "tickets", {}):
         return {}
     url, server = places(bench)
     return {"PODSSH_CACHE_DIR": str(bench.meet_cache), "PODSSH_IROH_RELAY": url, "PODSSH_IROH_UDP": "off",
@@ -250,6 +294,14 @@ def self_test():
     if (ticket_in(line, "iroh"), ticket_in(line, "derp"), ticket_in("serving", "iroh")) != (
             "iroh:abc2def", "derp:node@relay-a.test:443", None):
         failed.append("the tickets of a line")
+    if [node_of(r) for r in ROADS] != ["iroh", "derp", "iroh", "iroh"] or nodes_for(["iroh-apart"]) != ["iroh"]:
+        failed.append("the node of each row")
+    if nodes_for(["derp", "iroh-lease", "openssh"]) != ["iroh", "derp"]:
+        failed.append("the nodes of the rows, in their order")
+    shared, own = {"apart": {"shares_iroh": True}}, {"apart": {"shares_iroh": False}}
+    if (note(None), note({"apart": None}), "second stream" in note(shared), "of its own" in note(own)) != (
+            "", "", True, True):
+        failed.append("the note of a download apart")
     seed, public = bytes(range(32)), bytes(range(100, 132))
     if seed_of(packed(seed, public)) != seed.hex():
         failed.append("the seed of a key built here")

@@ -40,9 +40,10 @@ pub struct PingArgs {
     /// Where the relay leg goes, `HOST:PORT`.
     pub target: Option<String>,
     pub json: bool,
-    /// `--under-load` and `--connect-runs` (T-660).
+    /// `--under-load` and `--connect-runs` (T-660); `--load-apart` (T-666).
     pub under_load: bool,
     pub connect_runs: Option<String>,
+    pub load_apart: bool,
     /// `--nodes NAME,...` or `--net`, with `--parallel` and `--timeout`.
     pub nodes: Option<String>,
     pub net: bool,
@@ -295,7 +296,7 @@ async fn destination(resolved: &resolve::Resolved, plan: feel::Plan, size: u64, 
         }
     }
     let started = Instant::now();
-    let reached = match feel::reach(resolved, log).await {
+    let reached = match feel::reach_as(resolved, plan.lane(), log).await {
         Ok(reached) => reached,
         Err(not) => {
             let (code, why) = unreached(&not);
@@ -315,7 +316,7 @@ async fn destination(resolved: &resolve::Resolved, plan: feel::Plan, size: u64, 
     far.login = Some(started.elapsed());
     let handle = handles.last().expect("the destination");
     if plan.under_load {
-        match load::measure(handle).await {
+        match apart::under_load(handle, resolved, plan, log).await {
             Ok(under) => far.under = Some(under),
             Err(why) => {
                 far.status = why.status();
@@ -452,3 +453,28 @@ pub(crate) mod cold;
 mod feel;
 mod keys;
 mod load;
+// `--load-apart`: the download on a second connection, beside the keys' (T-666).
+mod apart;
+
+impl PingArgs {
+    /// The values of `ping`'s matches. Each id here is a row of
+    /// `crate::flags::PING_FLAGS`, so no read panics on a missing id.
+    pub fn from_matches(matches: &clap::ArgMatches, refused: Vec<(String, &'static str, &'static str)>) -> PingArgs {
+        let one = |id: &str| matches.get_one::<String>(id).cloned();
+        PingArgs {
+            ssh: SshArgs::from_matches(matches),
+            size: one("size"),
+            count: one("count"),
+            target: one("target"),
+            json: matches.get_flag("json"),
+            under_load: matches.get_flag("under-load"),
+            connect_runs: one("connect-runs"),
+            load_apart: matches.get_flag("load-apart"),
+            nodes: one("nodes"),
+            net: matches.get_flag("net"),
+            parallel: one("parallel"),
+            timeout: one("timeout"),
+            refused,
+        }
+    }
+}

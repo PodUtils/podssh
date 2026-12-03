@@ -232,18 +232,48 @@ pub(crate) async fn reach(
     Err(super::transport::NotReached { lines: vec![not_built(ticket)], code: crate::exitmap::sysexits::EX_SOFTWARE })
 }
 
-/// `future` as a copy's (T-666): each stream that it opens on the iroh road
-/// goes below a terminal's of the same connection, at each end that reads
-/// its lane. A task that it spawns takes the lane again with this.
+/// The lane of a session's streams on an iroh connection that sessions of
+/// this process share (T-666): a copy's go below a terminal's. A type of
+/// podssh's own, so that a build with no iroh road names it too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Lane {
+    Interactive,
+    Bulk,
+}
+
+/// `future` in `lane`: each stream that it opens on the iroh road goes in
+/// that lane, at each end that reads it. A task that it spawns takes the
+/// lane again with this, as a task-local value does not cross a spawn.
 #[cfg(feature = "iroh")]
-pub(crate) fn as_bulk<F: std::future::Future>(future: F) -> impl std::future::Future<Output = F::Output> {
-    pod_iroh::Lane::Bulk.scope(future)
+pub(crate) fn in_lane<F: std::future::Future>(
+    lane: Lane,
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    let lane = match lane {
+        Lane::Interactive => pod_iroh::Lane::Interactive,
+        Lane::Bulk => pod_iroh::Lane::Bulk,
+    };
+    lane.scope(future)
 }
 
 /// A build with no iroh road has no lane to set.
 #[cfg(not(feature = "iroh"))]
-pub(crate) fn as_bulk<F: std::future::Future>(future: F) -> F {
+pub(crate) fn in_lane<F: std::future::Future>(_: Lane, future: F) -> F {
     future
+}
+
+/// How many sessions of this process took a new stream of an iroh
+/// connection that an earlier session made, so far: `ping --load-apart`
+/// reads whether its second connection shared the first's (T-666).
+#[cfg(feature = "iroh")]
+pub(crate) fn joined() -> usize {
+    race::JOINED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// A build with no iroh road shares no iroh connection.
+#[cfg(not(feature = "iroh"))]
+pub(crate) fn joined() -> usize {
+    0
 }
 
 /// The DERP ticket of a race names the node that the iroh ticket names: a

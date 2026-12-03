@@ -258,7 +258,7 @@ where
         Err(refusal) => return hand(not_reached(&refusal.message, refusal.code)).await,
     };
     // The pair's road, when this host has the pair; a node that the DERP
-    // road, its record, a relay member or frps reaches may have none here.
+    // road, an iroh ticket, its record, a relay member or frps reaches may have none here.
     // A node's Pinggy tunnel (T-548), which needs no pair either: the last.
     // Its address may come from the node's record (T-445), with none given
     // or kept.
@@ -273,7 +273,7 @@ where
     let others = others || pinggy.is_some() || last.any() || tunnel.is_some();
     let part = match crate::pairs::operator_part(label, pair_file) {
         Ok(part) => Some(part),
-        Err(refusal) if (raced.derp.is_some() || others) && pair_file.is_none() => {
+        Err(refusal) if (raced.derp.is_some() || raced.iroh.is_some() || others) && pair_file.is_none() => {
             log.verbose(&format!("{shown}: no pair's road: {}", refusal.message));
             None
         }

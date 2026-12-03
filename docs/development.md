@@ -1240,8 +1240,18 @@ podssh. On a runner, the workflow takes `links=proxy` and the gate's
 artifact, which has the iroh road:
 
 ```sh
-gh workflow run feel-netem.yml --ref main -f run=RUN -f links=proxy -f roads=openssh,direct,node,iroh,derp
+gh workflow run feel-netem.yml --ref main -f run=RUN -f links=proxy -f roads=openssh,direct,node,iroh,derp,iroh-lease,iroh-apart
 ```
+
+The rows `iroh-lease` and `iroh-apart` (T-666) reach the same iroh node as
+`node://NAME --iroh-ticket TICKET`, whose session takes a lease of the iroh
+connection that the sessions of one process share. `iroh-lease` keeps the
+keys and the download on one SSH connection. `iroh-apart` adds `ping
+--load-apart`: the download goes on a second SSH connection, which is a
+second QUIC stream of the same iroh connection, below the keys' stream. The
+two rows side by side give the echo beside a copy on its own stream against
+one stream. The note of `iroh-apart` says whether the second connection
+shared the first's.
 
 The road `dns` (T-1096), named in `--roads` and with netem only, measures DNS
 through podssh's UDP in a stream while a bulk copy runs on the same link:

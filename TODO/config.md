@@ -626,7 +626,7 @@ output. Planted defect: copy the password field into a comment; the secret test 
 `crates/podssh-cli/src/config_import/mod.rs:241-294`; the verb in the
 tables at `crates/podssh-cli/src/flags.rs:467-468`,
 `crates/podssh-cli/src/positionals.rs:285-290`,
-`crates/podssh-cli/src/tree.rs:373-382` and
+`crates/podssh-cli/src/tree.rs:369-375` and
 `crates/podssh-cli/src/dispatch.rs:203-204`.
 - `cargo test -p podssh-cli --test config_import`: 5 passed. The fixture
   `crates/podssh-cli/tests/fixtures/ansible/inventory.ini`, read by
