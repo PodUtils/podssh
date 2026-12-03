@@ -11018,3 +11018,65 @@ Drafted 2026-11-26 by a drafting agent;
 - Result:
 
 Merged 2026-11-26 from the worker's draft and built: the relay's tests with the role's features and `cargo test --locked -p podssh-ws -p podssh-ssh -p podssh-cli --no-fail-fast`, 398 binaries passed after the merge's repairs (`each_refusal_is_a_line_with_its_client` took the wrong token's line for port 25's, and now finds each case's line by its target too; `ssh_record` held 255 for a recording that exists, which T-1048 makes 73; one table line of EXIT STATUS joined with the file commands' merge); clippy clean, also for `x86_64-pc-windows-gnu`; `llms-full.txt` made again. The planted run waits for T-251.
+
+
+# T-1121: A workflow for T-898's harnesses: the split HTTP road through squid, and the HTTP/2 road through Apache's `H2WebSockets`
+
+**Source:** T-898's close under Q88 (2026-12-03): the two harnesses passed by hand, and no workflow runs them.
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`scripts/interop-split-squid.sh` (8 checks) and `scripts/interop-h2ws-apache.sh` (7 checks) passed by hand on a cloud
+container on 2026-12-03, after `apt-get install squid-openssl apache2 iproute2`. No workflow runs them. A change to
+the split HTTP road or to the HTTP/2 road then has no run against squid or Apache, and `docs/HANDOFF.md` ("The live
+runs and interop harnesses") lists the two harnesses as "by hand".
+
+## Premise
+
+- Each script takes the binary as its one argument, must run as root (squid and Apache drop to their own users), and
+  exits 0 when each check passed, 1 when one failed, 64 on bad usage and 71 when the host lacks what the run needs
+  (`scripts/interop-split-squid.sh`, `scripts/interop-h2ws-apache.sh`, the header of each). A check that needs more of
+  the host (`ss -K`, sshd) is `env` and does not fail the run (`scripts/interop-lib.sh`).
+- `acme-interop.yml` is the pattern for a harness that runs on a push (it builds the binary); `feel-netem.yml` takes a
+  gate's artifact `podssh-x86_64-unknown-linux-musl` by the input `run`.
+- `scripts/check-repo.py` (`check_actions_pinned`) reads each `uses:` of `.github/workflows/` and wants a commit sha
+  with the tag in a comment. No check reads a workflow's `permissions:`, and none requires a workflow to be named in
+  `docs/HANDOFF.md`.
+
+## Approach
+
+1. `.github/workflows/proxy-roads-interop.yml`: `workflow_dispatch` with the input `run` (a gate's run id, its
+   artifact in place of a build), and a push to `main` on the paths of the two scripts, of `interop-lib.sh` and its
+   certificate script, and of the code of the two roads. `permissions: {}` at the top; the one job has `contents: read`
+   and `actions: read` (the artifact of another run).
+2. One job on `ubuntu-24.04`: the binary from the artifact, or a `cargo build --locked -p podssh-cli` when `run` is
+   empty; `apt-get install squid-openssl apache2 iproute2`, and a stop of the services that the packages start; each
+   script under `sudo` with a `timeout`, its exit code read alone, so that a failed check fails the step; the second
+   script runs when the first failed; the two logs are the step summary's last lines and an artifact.
+3. `docs/HANDOFF.md`'s row of T-898 names the workflow in place of "by hand" (the lead's edit, after the run).
+
+## Prove
+
+```sh
+python3 scripts/check-repo.py
+python3 -c 'import yaml; yaml.safe_load(open(".github/workflows/proxy-roads-interop.yml"))'
+cargo todo check
+# After the merge and the push, by the lead:
+gh workflow run proxy-roads-interop.yml -R PodUtils/podssh --ref main -f run=RUN_ID
+```
+
+## Done
+
+Drafted 2026-12-03 by a drafting agent; UNVERIFIED (nothing was built or run).
+
+- Changed: `.github/workflows/proxy-roads-interop.yml`, `TODO/roads.md`, `TODO/INDEX.md`.
+- Result: UNVERIFIED. Left to the run on a GitHub runner: that both scripts pass there (8 of 8 and 7 of 7, the `env`
+  checks `split-squid.cut-kill` and the sshd check of the Apache run allowed); that the runner's squid and Apache
+  packages are the versions that the scripts need (squid with `security_file_certgen`, Apache 2.4.58 or later); that
+  nothing of the image (AppArmor's profile of squid or of Apache) stops the two servers; that the push's paths start
+  the run when a road changes; and the step summary's last line of each log.
