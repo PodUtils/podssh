@@ -1,22 +1,28 @@
 # Hand-off
 
-The facts that change from day to day, read on 2026-12-01, for a session with no memory of the last
+The facts that change from day to day, read on 2026-12-03, for a session with no memory of the last
 one. Read `AGENTS.md` first. `TODO/PROGRESS.md` holds the state, the next steps and the work order;
 each entry's `## Done` is its own record. Where this page and an entry disagree, the entry is right.
 This page keeps no history: git does.
 
 ## The state of `main`
 
-- **The gate:** the one test of `build` that failed from `2af14f3` in each job that runs the library tests of
-  `podssh-cli` is repaired (T-1073), and so are `deny`'s advisories (T-1088) and three tests that read Linux in
-  `macos` and `windows` (T-1090), all 2026-12-02. `box` is red on
-  doctor's transit relay of magic-wormhole, which takes secp384r1 alone since 2026-12-02 (T-1089, blocked on
-  podcrates' `pod-tls`). `upstream` failed on 2026-11-30 on a Zig mirror and check-jsonschema's pin, repaired (T-1092). Read the gate of the newest push first.
+- **The gate:** at `cc933ad` (run 47097439937) each job passed but `box` and `macos`. `box` is red on doctor's transit
+  relay of magic-wormhole, which takes secp384r1 alone since 2026-12-02 (T-1089, blocked on podcrates' `pod-tls`,
+  COORD-157). `macos` failed on the mux's socket under macOS's long TMPDIR, repaired at `f76db17` (T-1114); the gate of the
+  session's last push (the hand-off) is the first to run it whole: read it first, and its `macos` job above all. `faults.jitter` of interop stalled once at `e323d6d`
+  (T-1118, waits for a second sighting; the check now prints the stand-in relay's lines). Read the gate of the newest
+  push first.
 - **The record agrees** (`cargo todo check`; the counts are in `TODO/PROGRESS.md`), and `python3 scripts/check-repo.py`
   passes.
 - **Releases:** the newest beta is `v1.1.0-beta.3`; the newest stable is `v1.0.1`. The next beta waits for the migration to
   PodUtils/podcrates (T-684) and a clean black-box pass (T-809).
-- **Drafts that wait:** none. The findings file of the tenth black-box pass (qa10-findings.md) was kept out of `main` on purpose.
+- **Drafts that wait:** none; no branch but `main` holds work, and no worktree is left. The session of 2026-12-03 ran
+  two outside black-box passes of its own features (T-1107 to T-1109, T-1114 to T-1117); each finding is done or filed.
+- **This host's extras** (a cloud container, gone with the session): squid-openssl 6.14, Apache 2.4.58 and iproute2
+  were installed with apt for T-898's harnesses (`scripts/interop-split-squid.sh`, `scripts/interop-h2ws-apache.sh`),
+  and Node's `hyperdht` 6.36.0 in `.work/hdht` for `PODSSH_HYPERDHT_TEST_NODE_PATH`; a new machine installs them again.
+  This kernel has no `sch_netem`: the measurements of a shaped link run on Actions (`feel-netem.yml`).
 - **What to do next** is in `TODO/PROGRESS.md` ("Next"); the work order is there too. podssh follows
   its own work order; no order between the projects of PodUtils holds (the owner, 2026-12-01).
 
@@ -35,10 +41,11 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #376 (COORD-157) | secp384r1 in `pod-tls`'s provider (T-1089): Least Authority's wormhole servers take it alone since 2026-12-02, and `box` is red on it |
 | #377 (COORD-158) | `(to podnet)`: tailjump's ideas for podnet's virtual networks (data; T-1095, T-1096) |
 | #378 (COORD-159) | `pod-netstack`'s TUN pump and ICMP echo; lanes for each protocol after T-1096's numbers |
-| #379 (COORD-160) | podcrates' record of the take of `v0.87.0` (`aa49461`) and of the test machines' adoption (T-1094); the fleet's gateway carries `ssh -R` from `e7ff143` |
+| #379 (COORD-160) | podcrates' record of the take of `v0.87.0` (`aa49461`) and of the test machines' adoption (T-1094; amended 2026-12-03: `scripts/test-machine.sh` at podcrates `5def3ef5`, `20894c2`); the fleet's gateway carries `ssh -R` from `e7ff143` |
 | #380 (COORD-161) | the answer to podcrates' COORD-160 (hostc protocol 6, T-1093, `fdd91a4`); closes once read |
 | #381 (COORD-162) | six asks of podcrates: `read_secret` and a FIFO hang (`pod-core`), own-role budgets (`pod-relay`), `https://` proxies (`pod-iroh`, `pod-relay`), host probes (`pod-hostprobe`), a vsock dialer, notes of a tag |
 | #382 (COORD-163) | `(to podvm)`: a stream from the host into a box by name, for `podvm://BOX` (T-1085) |
+| #387 (COORD-164) | the measure of a lossy UDP path between two `pod-iroh` endpoints (a key's echo with T-303's frames), then QUIC datagrams in `pod-iroh` if the measure asks for them (T-304) |
 
 ## The sessions of PodUtils
 
@@ -89,6 +96,8 @@ road). Each has a planted run that must fail. The results, with their dates, are
 | Proxy lists, VLESS, Trojan, TUIC, ACME, MQTT, TURN, Outline, hostc | `proxy-lists-interop.yml`, `vless-interop.yml`, `trojan-interop.yml`, `tuic-interop.yml`, `acme-interop.yml`, `mqtt-interop.yml`, `turn-interop.yml`, `outline-interop.yml`, `hostc-interop.yml` | `mqtt-interop.yml` holds the job `filehost-0x0` of T-738 |
 | HTTP Relay's demo (T-576) | `httprelay-probe.yml`, daily at 14:17 UTC | its `VERDICT` lines are the measurement; the demo had not answered once when last read (2026-11-14) |
 | The file hosts (T-738) | `filehost-live.yml`, `mqtt-interop.yml` (`filehost-0x0`) | `filehost-0x0` against a pinned `mia/0x0` passed on `main` at `2af14f3` (run 46095442230) |
+| The split HTTP road through squid, the HTTP/2 road through Apache's `H2WebSockets` (T-898) | `scripts/interop-split-squid.sh`, `scripts/interop-h2ws-apache.sh`, by hand (no workflow yet; `acme-interop.yml` is the pattern) | 8 of 8 and 7 of 7 on a cloud container, 2026-12-03 (`apt-get install squid-openssl apache2 iproute2`) |
+| What a user feels on a shaped link (T-660, T-670) | `feel-netem.yml`, by hand with `run=` a gate's run id | runs 47049417401 and 47095072582, 2026-12-03 |
 
 ## How to test
 
