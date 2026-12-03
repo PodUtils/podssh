@@ -8206,6 +8206,11 @@ take (T-684), so `cargo todo` maps the kind `request`; `docs/development.md` ("A
 fleet") says when and how to ask, and that a change of `pipe` or of serve's gateway is said to podcrates first. The
 answer to podcrates is COORD-160 (the take of `v0.87.0`, this adoption and T-1091's repair of the fleet's gateway).
 
+2026-12-03: COORD-161 amended its pin to podcrates `5def3ef5` (the usage's `OWNER/NAME#N`, an exact `--size`, the
+forms of `--ttl`, `--disk` and `--repo` checked, `wait`'s exit 1 on `Not made:` and `Stopped:`). Both files taken
+through fetch.web.pkgforge.dev and checked by its SHA-256 (`sha256sum -c`: OK), `sh scripts/test-machine.sh
+--self-test`: passed; `docs/development.md` names the new pin.
+
 # T-1107: The black-box pass of 2026-12-03: refuse each input before any side effect
 
 **Source:** the black-box pass of 2026-12-03 (T-809's form: the binary and the documents alone), findings F8, F10,

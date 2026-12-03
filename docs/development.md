@@ -522,7 +522,7 @@ In a Claude Code cloud session:
 
 For work that this host cannot do (the tests as a user with no root, KVM, a build larger than the host), ask the
 operator's fleet for a throwaway Debian 13 machine with `scripts/test-machine.sh`, podcrates' script pinned at
-`b1abac75` and checked by SHA-256 (T-1094, PodUtils/podcrates#287). Do not use one for work that this host can do,
+`5def3ef5` and checked by SHA-256 (T-1094, PodUtils/podcrates#287). Do not use one for work that this host can do,
 and keep no credential on it.
 
 ```sh
