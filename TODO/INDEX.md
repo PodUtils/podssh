@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1050 entries: 2 open, 33 partial, 17 blocked, 998 done.**
+**1050 entries: 2 open, 33 partial, 16 blocked, 999 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 7 | 4 | 114 | 125 |
+| P1 | 0 | 7 | 3 | 115 | 125 |
 | P2 | 1 | 21 | 4 | 373 | 399 |
 | P3 | 1 | 5 | 9 | 510 | 525 |
-| **All** | 2 | 33 | 17 | 998 | 1050 |
+| **All** | 2 | 33 | 16 | 999 | 1050 |
 
 ## Entries
 
@@ -1095,7 +1095,7 @@ repository and CI).
 | [T-1086](release.md) | P3 | M | backlog | feature | done | A slim build profile for small bootstrap hosts |
 | [T-1087](serve.md) | P2 | M | backlog | feature | done | `podssh serve --gateway approve:URL`: logins that an approval service decides |
 | [T-1088](robustness.md) | P1 | S | none | defect | done | `deny` is red on two advisories: curve25519-dalek's AVX-512 backend and snow's handshake rollback |
-| [T-1089](robustness.md) | P1 | S | M10 | defect | blocked | The magic-wormhole relays of Least Authority take secp384r1 alone, which pod-tls does not offer |
+| [T-1089](robustness.md) | P1 | S | M10 | defect | done | The magic-wormhole relays of Least Authority take secp384r1 alone, which pod-tls does not offer |
 | [T-1090](robustness.md) | P1 | S | none | defect | done | The gate's `macos` and `windows` read Linux into three tests: a pty's name, a system unit's paths, a way to run at login |
 | [T-1091](serve.md) | P1 | M | M5 | defect | done | `podssh serve --gateway`: `ssh -R` is refused after a grant, while `-L` and SFTP pass |
 | [T-1092](robustness.md) | P2 | S | M10 | defect | done | The weekly `upstream` workflow is red: a Zig mirror left the community list, and check-jsonschema 0.40.0 |

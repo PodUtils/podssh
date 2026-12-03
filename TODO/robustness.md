@@ -5419,7 +5419,7 @@ a Linux host
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -5455,6 +5455,17 @@ The check of the transit relay reads ok; the next gate's `box` is the check on C
 
 PodUtils/podcrates: `pod-tls` must offer secp384r1, in a release that podssh pins. Asked as COORD-157 (#376,
 2026-12-02); `v0.87.0` does not have it (its `pod-tls` offers X25519 and secp256r1 alone).
+
+## Done
+
+2026-12-03: podcrates `v0.88.0` (T-684's take of that day) has secp384r1 in the provider of `pod-tls`
+(PodUtils/podcrates@T-1862, the answer to COORD-157). Measured on a cloud container, Linux x86_64, through its HTTPS
+proxy, which passes TLS through to the host (`openssl s_client -proxy` names Let's Encrypt as the issuer):
+`openssl s_client -groups X25519:P-256` to `relay.mw.leastauthority.com:443` gets alert 40, and `-groups secp384r1`
+completes TLS 1.3 with the key exchange secp384r1. `cargo build` at the take, then `timeout 400 target/debug/podssh
+doctor`: exit 0, "ok transit relay wss://relay.mw.leastauthority.com/ the WebSocket opened in 1037 ms, certificate
+verified" and "ok mailbox wss://mailbox.mw.leastauthority.com/v1 welcomed in 1033 ms, certificate verified". The
+gate's job `box` is the check on CI.
 
 # T-1090: The gate's `macos` and `windows` read Linux into three tests: a pty's name, a system unit's paths, a way to run at login
 
