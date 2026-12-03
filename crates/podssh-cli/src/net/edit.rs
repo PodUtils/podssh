@@ -264,7 +264,7 @@ pub(super) fn shares(text: Option<&str>, roles: &[String]) -> Result<Vec<String>
     let mut names: Vec<String> = Vec::new();
     for name in text.split(',').map(str::trim) {
         if podssh_ws::names::check_node_name(name).is_err() {
-            let why = "letters, digits, '.', '-' and '_', not first '-' or '.'";
+            let why = podssh_ws::names::NODE_NAME_RULE;
             return Err(Refusal::usage(format!("--shares {text}: {name:?} is not a share's name: {why}")));
         }
         if !names.iter().any(|n| n == name) {

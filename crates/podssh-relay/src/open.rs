@@ -54,9 +54,20 @@ pub async fn open(req: &Request<'_>, notes: &mut (dyn FnMut(&str) + Send)) -> Re
 const GENERIC_OFFLINE: &str = "the offline setting is on, so no connection goes anywhere";
 const GENERIC_TOKEN: &str = "the relay token that was given was rejected";
 
+/// The connect errors of `failure`, one for each host that failed by a
+/// connection, for the kinds of a name that did not resolve (T-1120).
+fn connects(failure: &Failure) -> impl Iterator<Item = &podssh_ws::ConnectError> {
+    failure.attempts.iter().filter_map(|(_, e)| match e {
+        OpenError::Connect { error, .. } => Some(error),
+        _ => None,
+    })
+}
+
 /// The lines of `failure` for `target`, as `Failure::lines` gives them, in
 /// podssh's words where `pod-relay`'s name no variable: `PODSSH_OFFLINE`
-/// and `PODSSH_RELAY_TOKEN`, as before the crate moved (T-684).
+/// and `PODSSH_RELAY_TOKEN`, as before the crate moved (T-684). A name that
+/// did not resolve is said in plain clauses by its kinds, and each
+/// "(os error N)" is gone.
 pub fn words(failure: &Failure, target: &str) -> Vec<String> {
     failure
         .lines(target)
@@ -65,10 +76,29 @@ pub fn words(failure: &Failure, target: &str) -> Vec<String> {
             let line = line
                 .replace(GENERIC_OFFLINE, &offline_line())
                 .replace(GENERIC_TOKEN, &format!("the token in {} was rejected", crate::token::TOKEN_ENV));
+            let line = connects(failure).fold(line, |line, error| told(&line, error));
             // A dial's error of I/O ends in Rust's "(os error N)" inside the crate's line.
             podssh_ws::text::plain(&line)
         })
         .collect()
+}
+
+/// `line` with the line of a name that did not resolve, which `error`
+/// holds, said in plain clauses; any other line as it came.
+fn told(line: &str, error: &podssh_ws::ConnectError) -> String {
+    match podssh_ws::resolve::Unresolved::of_error(error) {
+        Some(unresolved) => podssh_ws::unresolved::told(line, unresolved),
+        None => line.to_string(),
+    }
+}
+
+/// What `-v` adds to [`words`]: the sources' own words of each name that did
+/// not resolve (DNS over HTTPS names the resolvers and the TLS library's
+/// failures), once each (T-1054).
+pub fn details(failure: &Failure) -> Vec<String> {
+    let mut out: Vec<String> = connects(failure).filter_map(|error| podssh_ws::unresolved::detail_of(error)).collect();
+    out.dedup();
+    out
 }
 
 #[cfg(test)]

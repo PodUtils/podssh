@@ -461,8 +461,8 @@ async fn session(
             crate::pipe::report(pumped, "podssh", err).await
         }
         Err(failure) => {
-            for line in failure.lines(target) {
-                let _ = writeln!(err, "podssh: {}", podssh_ws::text::plain(&line));
+            for line in podssh_relay::open::words(&failure, target) {
+                let _ = writeln!(err, "podssh: {line}");
             }
             // The HTTP road at a host whose upgrade the way refused (T-319).
             let to = (host, port);

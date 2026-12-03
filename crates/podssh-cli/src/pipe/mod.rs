@@ -378,9 +378,7 @@ pub async fn report(pumped: pump::Pumped, prefix: &str, err: &mut dyn Write) -> 
     let b_child = waited(pumped.b.child).await;
     for (_, lines) in [&b_road, &a_road].into_iter().flatten() {
         for line in lines {
-            // A name that did not resolve, in plain words (T-1054).
-            let shown = podssh_ws::text::unresolved(line).map(|(shown, _)| shown);
-            let _ = writeln!(err, "{prefix}: {}", shown.as_deref().unwrap_or(line));
+            let _ = writeln!(err, "{prefix}: {line}");
         }
     }
     if let Some((code, _)) = b_road.as_ref().or(a_road.as_ref()) {
@@ -389,7 +387,7 @@ pub async fn report(pumped: pump::Pumped, prefix: &str, err: &mut dyn Write) -> 
     // An output that could not be written, as each command's (T-1046).
     if let Some(line) = &pumped.unwritten {
         let _ = writeln!(err, "{prefix}: {line}");
-        return crate::exitmap::sysexits::EX_IOERR;
+        return crate::exitmap::ioerr();
     }
     // A plain socket's reset has only this line, and its lost bytes are no
     // clean end.

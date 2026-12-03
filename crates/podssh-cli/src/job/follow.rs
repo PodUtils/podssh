@@ -251,7 +251,7 @@ fn gone(sink: &Sink<'_>, host: &str, id: &str, log: &Log) -> i32 {
     match &sink.failed {
         Some((kind, why)) if *kind != io::ErrorKind::BrokenPipe => {
             log.error(&format!("job {id} on {host}: its output could not be written here: {why}"));
-            crate::exitmap::sysexits::EX_IOERR
+            crate::exitmap::ioerr()
         }
         _ => {
             log.verbose(&format!("job {id} on {host}: the reader of the output went away, and the follow ends"));
@@ -336,7 +336,7 @@ mod tests {
         let mut stuck = Stuck;
         let mut sink = Sink::new(&mut stuck, false);
         assert!(sink.write_all(b"x").is_err());
-        assert_eq!(gone(&sink, "h", "id", &log), crate::exitmap::sysexits::EX_IOERR);
+        assert_eq!(gone(&sink, "h", "id", &log), crate::exitmap::ioerr());
         let mut out = Vec::new();
         let went = Sink { failed: Some((io::ErrorKind::BrokenPipe, "pipe".into())), ..Sink::new(&mut out, false) };
         assert_eq!(gone(&went, "h", "id", &log), 0);

@@ -104,6 +104,8 @@ pub fn code_of(class: podssh_relay::devtunnel::Class) -> i32 {
         Class::CantCreate => EX_CANTCREAT,
         Class::Data => EX_DATAERR,
         Class::Internal => EX_SOFTWARE,
+        // A write of an output that is open failed (podcrates v0.88.0, T-1120).
+        Class::IoErr => crate::exitmap::ioerr(),
     }
 }
 

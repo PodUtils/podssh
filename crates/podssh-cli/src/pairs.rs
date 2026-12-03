@@ -59,12 +59,13 @@ pub(crate) fn from_file(path: &str) -> Result<Pair, Refusal> {
 }
 
 /// The line of a `--pair-file` that cannot be used, the file named once:
-/// pod-relay's reader puts its path before the system's words, after which
-/// podssh's own `--pair-file PATH:` would name it twice (T-1053).
-pub(crate) fn pair_file_said(path: &str, e: &dyn std::fmt::Display) -> String {
-    let said = podssh_ws::text::said(e);
-    let words = said.strip_prefix(path).and_then(|rest| rest.strip_prefix(": ")).unwrap_or(&said);
-    format!("--pair-file {path}: {words}")
+/// pod-relay's `PairError::File` keeps the path apart and says why in words
+/// that do not name it (T-1120; T-1053 took the path off by hand).
+pub(crate) fn pair_file_said(path: &str, e: &PairError) -> String {
+    match e {
+        PairError::File { why, .. } => format!("--pair-file {path}: {why}"),
+        other => format!("--pair-file {path}: {}", podssh_ws::text::said(other)),
+    }
 }
 
 /// `pair`, unless it has expired: then the remedy, with the code of an
@@ -87,7 +88,7 @@ pub(crate) fn refusal(e: &PairError) -> Refusal {
     let code = match e {
         PairError::BadLabel(_) => Fault::Usage.code(),
         PairError::Forbidden { .. } | PairError::NotMade { .. } => Fault::Auth.code(),
-        PairError::Store(_) => Fault::Config.code(),
+        PairError::Store(_) | PairError::File { .. } => Fault::Config.code(),
         PairError::Connect(c) => connect_code(c),
         _ => Fault::RelayUnreachable.code(),
     };
@@ -297,14 +298,32 @@ mod tests {
         assert!(said.contains("its connect token took its one upgrade"), "a spent token of --once is named: {said}");
     }
 
-    /// A `--pair-file` that cannot be used names its file once, with no
-    /// "(os error N)", whether the reader named it first or not (T-1053).
+    /// A `--pair-file` that cannot be used names its file once, in the
+    /// system's words with no "(os error N)", and is a setting (78): a file
+    /// that is not there, a directory, a file that holds no pair (T-1053,
+    /// T-1120). The reader is pod-relay's, on a real file.
     #[test]
     fn a_pair_file_is_named_once() {
-        for given in ["x.op: No such file or directory (os error 2)", "No such file or directory (os error 2)"] {
-            let line = super::pair_file_said("x.op", &given);
-            assert_eq!(line, "--pair-file x.op: No such file or directory", "{given}");
+        let here = std::env::temp_dir().join(format!("podssh-pairs-{}-pair-file", std::process::id()));
+        std::fs::create_dir_all(&here).expect("a scratch directory");
+        let junk = here.join("junk.json");
+        std::fs::write(&junk, "{}").expect("a file of junk");
+        // A pair file must be private, else the reader refuses it for its mode first.
+        #[cfg(unix)]
+        std::fs::set_permissions(&junk, std::os::unix::fs::PermissionsExt::from_mode(0o600)).expect("a private file");
+        let gone = here.join("gone.op");
+        let files = [gone.to_str().unwrap(), here.to_str().unwrap(), junk.to_str().unwrap()];
+        for path in files {
+            for refused in [super::from_file(path).map(drop), super::operator_part("x", Some(path)).map(drop)] {
+                let refused = refused.expect_err(path);
+                assert_eq!(refused.code, crate::exitmap::Fault::Config.code(), "{path}: {}", refused.message);
+                let line = refused.message;
+                assert!(line.starts_with(&format!("--pair-file {path}: ")), "{line}");
+                assert_eq!(line.matches(path).count(), 1, "the file once: {line}");
+                assert!(!line.contains("os error"), "{line}");
+            }
         }
+        let _ = std::fs::remove_dir_all(&here);
     }
 
     /// A relay that is down is said in the system's words once, as `proxy`

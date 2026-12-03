@@ -6304,6 +6304,7 @@ Drafted 2026-11-26 by a drafting agent;
 
 Merged 2026-11-26 from the worker's draft and built: the relay's tests with the role's features and `cargo test --locked -p podssh-ws -p podssh-ssh -p podssh-cli --no-fail-fast`, 398 binaries passed after the merge's repairs (`each_refusal_is_a_line_with_its_client` took the wrong token's line for port 25's, and now finds each case's line by its target too; `ssh_record` held 255 for a recording that exists, which T-1048 makes 73; one table line of EXIT STATUS joined with the file commands' merge); clippy clean, also for `x86_64-pc-windows-gnu`; `llms-full.txt` made again. The planted run waits for T-251.
 
+2026-12-03: the podcrates `v0.88.0` answer to ask 2 of COORD-155 (#368): `PairError::File { path, why }` keeps the path apart, so `pair_file_said` no longer strips it; T-1120.
 
 # T-1055: `status` with `PODSSH_RELAY` set and empty exits 0, where each other verb refuses it with 78
 
@@ -6621,3 +6622,134 @@ name taken as a constant (the family `""`) fails `the_reader_finds_a_planted_var
 `-p podssh-cli --lib` under umask 022: 1426 passed, none failed. `cargo clippy --locked --all-targets -p podssh-cli --
 -D warnings -A clippy::collapsible_if`: clean; `cargo fmt -p podssh-cli -- --check`: nothing in the file. The entry is
 done.
+
+# T-1120: podssh takes the lines of podcrates `v0.88.0`: forwarder and pair-file words, DNS causes as kinds, lower-case node names, and `Class::IoErr`
+
+**Source:** the take of podcrates `v0.88.0` (2026-12-03): the answers to COORD-155 (#368, asks 1 to 3) and COORD-153 (#363, ask 3), and PodUtils/podcrates@T-1682 (node names)
+**Category:** feature
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+podssh holds a local workaround for each of five asks that podcrates now answers. Each workaround reads or repairs the
+words of a crate, so it breaks when the crate's words change:
+
+1. The line of no forwarder removed "(os error N)" by `podssh_ws::text::plain` (T-1049).
+2. The line of a `--pair-file` cut the file's path off the reader's words (T-1053).
+3. A name that did not resolve was said from a parse of pod-dns's line, by a search for "DNS over HTTPS: " (T-1054).
+4. Each output that could not be written exited with podssh's own copy of 74, `EX_IOERR`.
+5. `podssh_ws::names::check_node_name` was a copy that took an upper-case letter, which the live relay refuses with
+   HTTP 400. A name with `Lab` passed podssh's check and failed at the relay.
+
+## Premise
+
+Read, in PodUtils/podcrates at `v0.88.0` (`docs/releases/v0.88.0.md`, "Breaking changes" and the table of lines):
+
+- `PodUtils/podcrates:crates/pod-egress/src/forwarder/mod.rs`: `ForwarderError::line` ends in `pod_core::text::plain`,
+  and the lines of wstunnel, VMess, VLESS, Trojan and Shadowsocks do the same (PodUtils/podcrates@T-1691).
+- `PodUtils/podcrates:crates/pod-relay/src/pair/error.rs`: `PairError::File { path, why }` is what `pair::read_file` and
+  `pair::read_operator_file` give; `why` does not name the path, and its class is `Config`, as `Store`'s (PodUtils/podcrates@T-1692).
+- `PodUtils/podcrates:crates/pod-dns/src/cause.rs`: `Resolver::lookup` gives `Result<Found, Unresolved>`, with a
+  `Cause { source, kind, words }` for each source and a `Kind` (`NoAddress`, `Said`, `Unreachable`, `Timeout`,
+  `Unreadable`, `NotAsked`). `Failure` of `Stage::Dns` and `DialError::Resolve` keep it as their typed cause;
+  `Unresolved::of_error` reads it from any chain. `Resolver::find` and `Resolver::ips` keep the line as a `String`.
+- `PodUtils/podcrates:crates/pod-core/src/failure.rs`: `Class::IoErr` (74, `ioerr`) is a failed write to an output that is
+  open. `EPIPE` is not in it. `Class::ALL` has 17 items, so a `match` with no `_` arm on a class needs it.
+- `PodUtils/podcrates:crates/pod-core/src/names.rs`: `check_node_name` refuses an upper-case ASCII letter (PodUtils/podcrates@T-1682).
+  `podssh-relay`'s server already takes this function through `pod_relay::relay`, so only `crates/podssh-ws/src/names.rs`
+  kept the old rule.
+- In podssh at `d434da877`: `failed_line` in `crates/podssh-cli/src/forwarder/fallback.rs`, `pair_file_said` in
+  `crates/podssh-cli/src/pairs.rs`, `unresolved` in `crates/podssh-ws/src/text.rs` (called by `said` in
+  `crates/podssh-cli/src/ssh/tries.rs` and by `report` in `crates/podssh-cli/src/pipe/mod.rs`),
+  `EX_IOERR` in `crates/podssh-cli/src/output.rs`, `crates/podssh-cli/src/pipe/mod.rs`,
+  `crates/podssh-cli/src/job/follow.rs`, `crates/podssh-cli/src/run_cmd/mod.rs` and
+  `crates/podssh-cli/src/run_cmd/dry.rs`, and the copy `check_node_name` in `crates/podssh-ws/src/names.rs`.
+- The `match` of `code_of` in `crates/podssh-cli/src/ssh/cloud/devtunnel.rs` (feature `devtunnel`) names each class
+  with no `_` arm, so it would not build with `Class::IoErr`. The release note says that podssh has no such `match`;
+  that is true of the default build only.
+
+## Approach
+
+1. Forwarders: `failed_line` is `ForwarderError::line`; `none_carried` joins the lines and no longer plains them.
+2. Pair files: `pair_file_said` takes the `PairError` and says `--pair-file PATH: WHY` from `PairError::File`; the strip
+   of the path is gone. `refusal` maps `PairError::File` to Config (78), as `Store`.
+3. DNS causes: `crates/podssh-ws/src/unresolved.rs` words each `Cause` by its kind (one clause for each kind and
+   source) and keeps the source's own words for `-v` (`details`). `told` replaces the line that the crate wrote for an
+   `Unresolved` in the words of an error that holds it; `said` and `detail_of` do it from the chain of an error.
+   `podssh_relay::open::words` says a relay host's failure so, and `details` gives what `-v` adds;
+   `crates/podssh-cli/src/ssh/transport.rs` logs those at `-v`. The direct road of `crates/podssh-cli/src/ssh/transport/after.rs`
+   (`-4` and `-6` too) takes `podssh_ws::resolve::lookup`. `proxy` and `pipe` say the relay's failure by `words` too.
+   `text::unresolved` and the two parses of its result are gone.
+4. `Class::IoErr`: `crate::exitmap::ioerr()` is `Class::IoErr.exit_code()`; the five sites of `EX_IOERR` use it. The
+   constant stays for the manual's row and the match of `EX_IOERR` in tests; the test of `sysexits` holds it to the
+   class, and `podssh_ssh::session::UNWRITTEN` too. `devtunnel`'s `code_of` and `refusal_of` of `node_install` take
+   the class. The manual's row 74 is podssh's own words, which `pod_manual::facts::failure_classes` does not replace
+   (podssh does not call it); it says the same: a write to an open output that failed, and a reader that left is no
+   failure.
+5. Node names: `podssh_ws::names::check_node_name` is `pod_core::names::check_node_name` (a re-export), so the copy cannot
+   differ again. The words of each refusal say "lower-case letters" from `podssh_ws::names::NODE_NAME_RULE`; the manual
+   (`podssh node`'s Routes note) and `docs/reverse.md` say it.
+
+## Decision
+
+- DNS: the user line says each source by its kind and never by the TLS library's words; the words stay for `-v`. Lost:
+  the system resolver's "found no address" had its own words (`the system resolver: no addresses`), which the clause
+  replaces; and a name whose only failure is the system resolver's is said by the clause too ("the system's resolver
+  said: ..."), where the old parse left such a line as it came. Both lines are truer, and no test or script read them.
+- `-v` shows the details when the failure happens, not at the end of the run, because the typed cause lives where
+  the failure is made and `NotReached` carries lines alone (75 constructors). Lost: the order of the detail after the
+  error line.
+- The lines of `NotReached` stay `String`s: a typed hand-off would change each constructor. The shaping is where the
+  typed cause is at hand (`open::words`, the direct road's dial).
+- `EX_IOERR` stays a constant (the manual's row and tests read it as a pattern value); code takes the class by
+  `ioerr()`. The alternative, no constant, would put `i32::from(Class::IoErr.exit_code())` into each test and the row.
+- `check_node_name` is re-exported, not aligned by hand: one definition.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-ws --lib unresolved::
+cargo test -p podssh-ws --lib names::
+cargo test -p podssh-relay --lib open::
+cargo test -p podssh-ssh --lib session::
+cargo test -p podssh-cli --lib ssh::transport
+cargo test -p podssh-cli --lib forwarder::fallback
+cargo test -p podssh-cli --lib pairs::
+cargo test -p podssh-cli --lib exitmap
+cargo test -p podssh-cli --lib job::follow
+cargo test -p podssh-cli --lib man::
+cargo test -p podssh-cli --test node
+cargo test -p podssh-cli --test forwarder_cli
+cargo test -p podssh-cli --features devtunnel --lib ssh::cloud::devtunnel
+```
+
+`podssh man --llms index > llms.txt` and `podssh man --llms full > llms-full.txt` again, as the manual changed.
+
+## Done
+
+UNVERIFIED: drafted 2026-12-03 by a drafting agent, with no build; the take of `v0.88.0` itself is another worker's.
+
+- Changed: `crates/podssh-ws/src/unresolved.rs` (new), `crates/podssh-ws/src/text.rs`, `crates/podssh-ws/src/resolve.rs`,
+  `crates/podssh-ws/src/names.rs`, `crates/podssh-ws/src/lib.rs`, `crates/podssh-relay/src/open.rs`,
+  `crates/podssh-ssh/src/session.rs`, `crates/podssh-cli/src/ssh/transport.rs`,
+  `crates/podssh-cli/src/ssh/transport/after.rs`, `crates/podssh-cli/src/ssh/transport/after/words_tests.rs` (new),
+  `crates/podssh-cli/src/ssh/tries.rs`, `crates/podssh-cli/src/pipe/mod.rs`, `crates/podssh-cli/src/pipe/relay.rs`,
+  `crates/podssh-cli/src/proxy.rs`, `crates/podssh-cli/src/forwarder/fallback.rs`, `crates/podssh-cli/src/pairs.rs`,
+  `crates/podssh-cli/src/exitmap.rs`, `crates/podssh-cli/src/exitmap_tests.rs`, `crates/podssh-cli/src/output.rs`,
+  `crates/podssh-cli/src/job/follow.rs`, `crates/podssh-cli/src/run_cmd/mod.rs`, `crates/podssh-cli/src/run_cmd/dry.rs`,
+  `crates/podssh-cli/src/ssh/cloud/devtunnel.rs`, `crates/podssh-cli/src/node_install/mod.rs`,
+  `crates/podssh-cli/src/node_install/ssh.rs`, `crates/podssh-cli/src/node.rs`, `crates/podssh-cli/src/node_unix.rs`,
+  `crates/podssh-cli/src/share/file.rs`, `crates/podssh-cli/src/share/mod.rs`, `crates/podssh-cli/src/net/edit.rs`,
+  `crates/podssh-cli/src/man/notes_pair.rs`, `docs/reverse.md`.
+- Tests: `unresolved::` (one table of each kind and source, the sources joined, a real lookup through a dial's failure),
+  `names::a_pair_name_takes_lower_case_letters_alone`, `open::words` through a real resolver
+  (`crates/podssh-cli/src/ssh/transport/after/words_tests.rs`), `pairs::tests::a_pair_file_is_named_once` (a real
+  missing file, a directory and a file of junk, through both readers; 78), `forwarder::fallback` (one table over each
+  `ForwarderError`), `exitmap_tests` (`EX_IOERR` is `Class::IoErr`'s), `session` (`UNWRITTEN`).
+- Result: UNVERIFIED (no build, no test run).
+- Waits for the lead: `cargo todo remap` of each file above that entries cite, `llms.txt` and `llms-full.txt` made
+  again, the build with `--features devtunnel`, and the run of the gate.

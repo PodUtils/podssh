@@ -1126,3 +1126,4 @@ repository and CI).
 | [T-1117](serve.md) | P3 | S | M5 | defect | done | serve's documents and lines that the outside pass found untrue |
 | [T-1118](robustness.md) | P1 | S | M10 | defect | partial | interop's `faults.jitter` stalled once in CI: 3,646,435 of 5,000,000 bytes back, then nothing for 300 s |
 | [T-1119](ssh.md) | P3 | S | M10 | feature | blocked | The node's road on the slow link: a key's echo beside a download, behind podcrates' outbound framing |
+| [T-1120](cli.md) | P3 | S | M10 | feature | partial | podssh takes the lines of podcrates `v0.88.0`: forwarder and pair-file words, DNS causes as kinds, lower-case node names, and `Class::IoErr` |

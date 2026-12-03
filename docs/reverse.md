@@ -983,8 +983,8 @@ podssh-caller v1 SHA256:<the operator's key, base64 with no padding> <ROUTE>\n
 
 Four words split by one space, then one newline: the tag, its version, the
 operator's key as OpenSSH prints the fingerprint of an Ed25519 key, and the
-route's name (letters, digits, `.`, `-` and `_`). The service reads up to
-the first newline; the rest is the session's stream. The node writes the
+route's name (lower-case letters, digits, `.`, `-` and `_`). The service reads
+up to the first newline; the rest is the session's stream. The node writes the
 line after its door let the key in (the allowlist and its `routes=`, the
 net's policy, a grant used once that named the route, the person of
 `--ask`) and before it carries any byte of the operator's, so the line is a

@@ -64,25 +64,16 @@ pub fn check_direct_target(host: &str) -> Result<(), String> {
     }
 }
 
-/// The name of a reverse pair, in `/v1/node/<name>` and `/v1/connect/<name>`:
-/// 1 to 128 bytes of letters, digits, `.`, `-` and `_`, not starting with
-/// `-` or `.` (so never `.` or `..`). The contract gives no form for a pair
-/// name; this is podvm's rule, which works against the live relay.
-pub fn check_node_name(name: &str) -> Result<(), String> {
-    if name.is_empty() {
-        return Err("the pair name is empty".into());
-    }
-    if name.len() > 128 {
-        return Err("the pair name is longer than 128 characters".into());
-    }
-    if name.starts_with(['-', '.']) {
-        return Err(format!("{name:?} is not a pair name"));
-    }
-    if let Some(bad) = name.chars().find(|c| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))) {
-        return Err(format!("{name:?} is not a pair name ({bad:?} is not allowed)"));
-    }
-    Ok(())
-}
+/// The name of a reverse pair, in `/v1/node/<name>` and `/v1/connect/<name>`,
+/// as `pod-core` checks it for each user of the relay (T-1120): 1 to 128
+/// bytes of lower-case letters, digits, `.`, `-` and `_`, not starting with
+/// `-` or `.`. The live relay refuses an upper-case letter with HTTP 400, so
+/// podssh refuses it before a request, as the relay role does.
+pub use pod_core::names::check_node_name;
+
+/// The rule of [`check_node_name`] in the words of a refusal, after "is not a
+/// route" and its likes.
+pub const NODE_NAME_RULE: &str = "lower-case letters, digits, '.', '-' and '_', not first '-' or '.'";
 
 #[cfg(test)]
 mod tests {
@@ -111,5 +102,33 @@ mod tests {
         let why = check_target("bücher.example").unwrap_err();
         assert!(why.contains("ASCII form") && why.contains("xn--"), "{why}");
         assert_eq!(check_host("a$b").unwrap_err(), "\"a$b\" is not a host name ('$' is not allowed)");
+    }
+
+    /// The name of a pair is the relay's: an upper-case letter is refused
+    /// before a request with its own word, and each rule of the name stays
+    /// (T-1120). The refusal's words and the rule's agree.
+    #[test]
+    fn a_pair_name_takes_lower_case_letters_alone() {
+        for good in ["lab", "a.b-c_d", "x1", &"a".repeat(128)[..]] {
+            assert_eq!(check_node_name(good), Ok(()), "{good}");
+        }
+        for (bad, says) in [
+            ("Lab", "'L' is not allowed"),
+            ("labS", "'S' is not allowed"),
+            ("LAB-1", "'L' is not allowed"),
+            ("", "empty"),
+            ("-a", "is not a pair name"),
+            (".a", "is not a pair name"),
+            ("a/b", "'/' is not allowed"),
+            ("a b", "' ' is not allowed"),
+            ("\u{fc}ber", "is not allowed"),
+            (&"a".repeat(129)[..], "longer than 128"),
+        ] {
+            let why = check_node_name(bad).expect_err(bad);
+            assert!(why.contains(says), "{bad:?}: {why}");
+        }
+        let why = check_node_name("Lab").unwrap_err();
+        assert!(why.contains("lower-case"), "the line says what the relay takes: {why}");
+        assert!(NODE_NAME_RULE.starts_with("lower-case letters"));
     }
 }

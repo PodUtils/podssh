@@ -201,7 +201,7 @@ pub fn run_run(args: &RunArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 
     // anything connects (T-983).
     if args.dry_run && dry::stdout_closed() {
         let _ = writeln!(err, "podssh run: --dry-run: stdout is closed, so the plan has nowhere to go");
-        return crate::exitmap::sysexits::EX_IOERR;
+        return crate::exitmap::ioerr();
     }
     let (started, scope, mut ran) = (std::time::Instant::now(), Scope::new(), Ran::default());
     // The plan of a dry run is the one output on `out`: a write of it that
