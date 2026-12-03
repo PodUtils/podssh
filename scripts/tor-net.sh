@@ -102,7 +102,7 @@ if [ ! -x "$chutney" ]; then
         if timeout 300 git clone -q "$CHUTNEY_URL" "$dir/chutney" > "$dir/clone.log" 2>&1; then
             break
         fi
-        echo "tor-net: the clone failed (try $try)" >&2
+        echo "tor-net: the clone of $CHUTNEY_URL failed (try $try): $(tail -1 "$dir/clone.log")" >&2
         [ "$try" = 3 ] && exit 69
         sleep 10
     done
