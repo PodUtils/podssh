@@ -4656,7 +4656,34 @@ commands. The rules behind them:
   takes once its SIGHUP is caught (`serve_reload.rs`), and sends it
   SIGHUP: 0, else 69 when none runs, 77 when the signal is refused. The
   reload reads what SIGHUP reads (the keys, the CAs, the revoked keys, the
-  routes); the node's other settings and its roads stay as they started.
+  routes), and then each road's setting that can change while it runs
+  (`serve_cycle.rs`): the pair (`--pair-file`'s, or the one stored under
+  NAME, told apart by its name and relay, so a renewal or a rotation of its
+  tokens is the same pair, compared with the pair that the renewal holds,
+  which an expiry's repair moves too) and the tunnel of
+  `--tunnel-token-file` (its id, its account and a digest of its secret,
+  as the edge takes the secret at each registration; no line says the
+  secret). A road whose setting changed cycles: the pair's run of
+  `reverse::run` is dropped, as a lost socket ends it, and runs again on
+  the new pair with the same handler and keeper (`serve_cycle_runs.rs`); a
+  stop would send each session's `close` and end it for good. The node's
+  stop is made once, before the first run, so a stop or a handover that
+  lands with a cycle is not lost. The renewal and the rotation of the pair
+  (T-592, T-615) follow the new pair (`Held::move_to`), so the pair before
+  is renewed no more. A new pair or tunnel that ends within a minute of its
+  cycle, as nobody asked, gives way to the one before, once, with one line.
+  The tunnel's road ends its keep and keeps the new tunnel. A road that
+  ended for good is said as ended, and no reload cycles it. The sessions of
+  the resumable layer are the keeper's, so they outlive a cycle; `--plain`'s
+  end with their link. Each other road keeps its link. The door
+  (`--allow`, the net's document) is read at each login, so it cycles no
+  road; the reload says who may come in, as the start did: `--allow`'s
+  keys, else the net that names the node's key, else the pair's connect
+  token. Each road's runner (the relay's, DERP's, iroh's, the
+  tunnel's beside them in `node_serve_roads.rs`) catches SIGHUP and takes
+  the lock: before, only the relay road's did, and SIGHUP's default action
+  ended serve NAME on the others. The node's other settings stay as they
+  started.
 - **The journal's priorities (T-640, T-674, GitHub #138).** systemd files each
   line of a unit's stderr at one priority, `info`, so `journalctl -p
   warning -u UNIT` showed nothing that the node said. Where stderr is the

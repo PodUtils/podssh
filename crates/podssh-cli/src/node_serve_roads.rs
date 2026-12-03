@@ -6,8 +6,9 @@
 //! another (`node_derp_roads`). Each road keeps its own loop of
 //! reconnection: the node stays reachable on one road while another
 //! connects again, and each road's health goes to `podssh status`. A tunnel
-//! with no pair and no `--derp` is the road of `node_quick` alone, as
-//! before. Each road asked must start: a DERP road with no server that
+//! with no pair and no `--derp` runs here too, alone, so that each tunnel of
+//! serve takes `serve reload`'s lock and its reload's cycles (T-1076). Each
+//! road asked must start: a DERP road with no server that
 //! answers, or a tunnel that the API does not give, ends the start with the
 //! code of that road alone.
 
@@ -36,15 +37,13 @@ pub(crate) struct Set {
     pub pair: bool,
 }
 
-/// The roads beside serve NAME's tunnel; none when the tunnel serves alone,
-/// with no pair and no `--derp`, as `node_quick` serves it.
-fn set_of(derp: bool, pair_file: bool, stored: bool) -> Option<Set> {
-    let pair = pair_file || stored;
-    (derp || pair).then_some(Set { derp, pair })
+/// The roads beside serve NAME's tunnel, none of them when it serves alone.
+fn set_of(derp: bool, pair_file: bool, stored: bool) -> Set {
+    Set { derp, pair: pair_file || stored }
 }
 
-/// serve NAME's tunnel with its other roads: the exit code of the run; none
-/// for a node of another kind, or a tunnel alone.
+/// serve NAME's tunnel with its other roads, or alone: the exit code of the
+/// run; none for a node of another kind.
 pub(crate) fn dispatch(args: &NodeArgs, err: &mut dyn Write) -> Option<i32> {
     if !crate::node_serve::serving() || !args.quick_tunnel {
         return None;
@@ -53,8 +52,7 @@ pub(crate) fn dispatch(args: &NodeArgs, err: &mut dyn Write) -> Option<i32> {
         .name
         .as_deref()
         .is_some_and(|label| crate::pairs::check_label(label).is_ok() && crate::pairs::stored(label).is_ok());
-    let set = set_of(args.derp, args.pair_file.is_some(), stored)?;
-    Some(run(args, set, err))
+    Some(run(args, set_of(args.derp, args.pair_file.is_some(), stored), err))
 }
 
 /// Each check that needs no network, done.
@@ -68,6 +66,8 @@ struct Ready {
     /// The pair's road: the pair, and whether it came from the store; or why
     /// there is none.
     pair: Result<(Pair, bool), String>,
+    /// Whether the pair's road was asked: a pair that is missing is said then.
+    pair_asked: bool,
     /// The edge inside WARP's tunnel first (`--warp`).
     warp: bool,
     /// The server of its record: n0's, or the one of PODSSH_IROH_PKARR (T-445, Q81).
@@ -128,7 +128,7 @@ fn prepare(args: &NodeArgs, set: Set) -> Result<Ready, Refusal> {
     // stays across an upgrade in place (T-679).
     let key = crate::node_upgrade::parts::node_key(&place)?;
     crate::node_exit::ready(&label, &key.identity.public())?;
-    Ok(Ready { label, key, door, servers, trust, pair, warp: args.warp, record })
+    Ok(Ready { label, key, door, servers, trust, pair, pair_asked: set.pair, warp: args.warp, record })
 }
 
 /// Run the node of the roads of `set`; returns the process exit code.
@@ -163,13 +163,13 @@ fn run(args: &NodeArgs, set: Set, err: &mut dyn Write) -> i32 {
 }
 
 /// The roads as the first line names them: the DERP road, the pair's road,
-/// then the tunnel; a pair that is missing is said after them.
-fn roads_line(derp: bool, pair: &Result<String, String>, tunnel: &str) -> String {
+/// then the tunnel; a pair that was asked and is missing is said after them.
+fn roads_line(derp: bool, pair: Option<&Result<String, String>>, tunnel: &str) -> String {
     let mut each = Vec::new();
     if derp {
         each.push("the DERP road".to_string());
     }
-    if let Ok(pair) = pair {
+    if let Some(Ok(pair)) = pair {
         each.push(pair.clone());
     }
     each.push(tunnel.to_string());
@@ -179,13 +179,16 @@ fn roads_line(derp: bool, pair: &Result<String, String>, tunnel: &str) -> String
         false => format!("{} and {last}", each.join(", ")),
     };
     match pair {
-        Ok(_) => roads,
-        Err(why) => format!("{roads} (no pair's road: {why})"),
+        Some(Err(why)) => format!("{roads} (no pair's road: {why})"),
+        _ => roads,
     }
 }
 
 async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
-    let Ready { label, key, door, servers, trust, pair, warp, record } = ready;
+    let Ready { label, key, door, servers, trust, pair, pair_asked, warp, record } = ready;
+    // serve's keys, and its roads' settings, read again on SIGHUP, which
+    // `serve reload NAME` finds by the lock taken here (T-855, T-1076).
+    let _hangups = crate::node_serve::hangups();
     let say: derp::Say = {
         let label = label.clone();
         Arc::new(move |line: String| {
@@ -226,7 +229,8 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     let through = pair.as_ref().map(|(pair, _)| {
         format!("the pair's road through {} (the pair expires {})", pair.relay.host, crate::pairs::utc(pair.expires_ms))
     });
-    let roads = roads_line(road.is_some(), &through.map_err(Clone::clone), &tunnel.shown());
+    let through = through.map_err(Clone::clone);
+    let roads = roads_line(road.is_some(), pair_asked.then_some(&through), &tunnel.shown());
     // With no --allow, the net is the door, and the first line says so.
     let by = match &door {
         Door::Allow(_) => String::new(),

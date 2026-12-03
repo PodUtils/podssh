@@ -22,6 +22,7 @@ use podssh_ssh::server::{Control, Keys, Settings};
 use tokio::io::DuplexStream;
 
 use crate::node_upgrade as upgrade;
+use crate::serve_cycle::pair_runs as runs;
 
 /// Each direction of the pipe between a session and serve.
 const PIPE: usize = 256 * 1024;
@@ -85,10 +86,12 @@ pub(crate) fn layer() -> podssh_relay::session::Settings {
     }
 }
 
-/// SIGHUP reads serve's keys again while the guard lives (T-855); nothing
-/// for a node of another kind. Called in the node's runtime. Once SIGHUP is
-/// caught, serve NAME holds the lock by which `podssh serve reload NAME`
-/// finds it (T-1076).
+/// SIGHUP reads serve's keys again while the guard lives (T-855), then
+/// cycles each road whose pair or token changed (`serve_cycle`); nothing for
+/// a node of another kind. Called in the node's runtime by each road's
+/// runner (the relay's, DERP's, iroh's, a tunnel's), as an uncaught SIGHUP
+/// ends the process. Once SIGHUP is caught, serve NAME holds the lock by
+/// which `podssh serve reload NAME` finds it (T-1076).
 pub(crate) fn hangups() -> crate::serve_keys::Hangups {
     match SERVED.get() {
         Some(s) => {
@@ -166,7 +169,9 @@ fn served_pipe() -> Result<DuplexStream, String> {
 /// Run the node with `inner` opening each session's target, as the TCP
 /// target's arms of `node.rs` do: at `open` with no layer, or after the
 /// layer's handshake, with the channel above the layer. Its targets are
-/// pipes in this process, which an upgrade cannot move (T-668).
+/// pipes in this process, which an upgrade cannot move (T-668). A reload
+/// whose pair changed cycles the run onto the new pair (T-1076,
+/// `serve_cycle`); with `--plain`, which has no layer, its sessions end.
 pub(crate) async fn with_handler<H>(config: &mut NodeConfig<'_>, inner: H, plain: bool, channel: Option<Node>) -> Exit
 where
     H: Handler<Stream = DuplexStream>,
@@ -175,16 +180,16 @@ where
     let budget = reverse::layered::NODE_BUDGET;
     let (stop, deadline) = (upgrade::stop, settings.resume_deadline);
     match (plain, channel) {
-        (true, None) => Box::pin(reverse::run(config, Arc::new(inner), stop())).await,
-        (true, Some(node)) => Box::pin(reverse::run(config, Arc::new(E2e::new(inner, node)), stop())).await,
+        (true, None) => Box::pin(runs(config, Arc::new(inner), stop)).await,
+        (true, Some(node)) => Box::pin(runs(config, Arc::new(E2e::new(inner, node)), stop)).await,
         (false, None) => {
             let handler = Arc::new(Layered::with_keeper(inner, settings, budget, upgrade::pipe_keeper(deadline)));
-            Box::pin(reverse::run(config, handler, stop())).await
+            Box::pin(runs(config, handler, stop)).await
         }
         (false, Some(node)) => {
             let keeper = upgrade::channel_keeper(&node, deadline);
             let handler = Arc::new(Layered::with_keeper(E2e::new(inner, node), settings, budget, keeper));
-            Box::pin(reverse::run(config, handler, stop())).await
+            Box::pin(runs(config, handler, stop)).await
         }
     }
 }

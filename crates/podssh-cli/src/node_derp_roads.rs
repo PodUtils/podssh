@@ -176,7 +176,9 @@ where
         };
         let piped = crate::channel::Piped { inner: handler, channel: Some(channel.clone()), routes };
         let layered = Layered::with_keeper(piped, layer, budget, keeper.clone());
-        let pair_run = Box::pin(reverse::run(&mut config, Arc::new(layered), until_stopped(stopped.clone())));
+        // serve NAME's reload cycles the pair's road onto a new pair (T-1076).
+        let until = || until_stopped(stopped.clone());
+        let pair_run = Box::pin(crate::serve_cycle::pair_runs(&mut config, Arc::new(layered), until));
         let with_croc = Box::pin(crate::node_croc::alongside(pair_run, croc, croc_open, keeper.clone()));
         let exit = crate::node_transit::alongside(with_croc, transit, transit_open, keeper.clone()).await;
         expiry.abort();

@@ -464,7 +464,8 @@ where
         };
         let piped = crate::channel::Piped { inner: Arc::new(handler), channel: channel.clone(), routes };
         let layered = Layered::with_keeper(piped, crate::node_serve::layer(), budget, keeper.clone());
-        let exit = Box::pin(reverse::run(&mut config, Arc::new(layered), until_stopped(stopped.clone()))).await;
+        let until = || until_stopped(stopped.clone()); // serve NAME's reload cycles it (T-1076)
+        let exit = Box::pin(crate::serve_cycle::pair_runs(&mut config, Arc::new(layered), until)).await;
         expiry.abort();
         if let Some((_, why)) = crate::node::ended(&label_text, exit) {
             say(format!("the pair's road ended: {why}; the iroh road goes on"));

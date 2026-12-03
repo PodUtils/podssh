@@ -221,6 +221,8 @@ pub fn watch_by(
     by: ByStop,
 ) -> (Option<RepairHook>, tokio::task::JoinHandle<()>) {
     let held = Held::of(pair);
+    // A reload of serve NAME that cycles the pair moves it too (T-1076).
+    crate::serve_cycle::hold(&held);
     let renewer = Renewer { pair: held.clone(), by: by.clone() };
     let lines = warn(label.to_string(), held.clone(), stored, say.clone(), Some(renewer));
     let rotation = crate::node_rotate::run(label.to_string(), held.clone(), stored, say.clone(), by);

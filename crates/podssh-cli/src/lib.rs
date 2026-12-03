@@ -408,6 +408,9 @@ pub(crate) mod node_health;
 // road under one keeper (T-1075): the tunnel's road, and the node's run.
 mod node_serve_roads;
 mod node_tunnel_road;
+// A reload of serve NAME that cycles the roads whose settings changed (T-1076).
+mod serve_cycle;
+mod serve_cycle_runs;
 // `podssh serve NAME --iroh`: serve's sessions on the iroh road (T-1075).
 #[cfg(feature = "iroh")]
 mod node_serve_iroh;

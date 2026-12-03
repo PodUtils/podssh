@@ -6495,7 +6495,8 @@ time, so a road that rotates or stalls drops the node until it reconnects.
   optional and which runs the tunnel as a third road (`node_tunnel_road`) under the same keeper; each visitor of
   the tunnel is a session of the pair's handler under serve's layer. Each road asked must start: a DERP road with
   no server that answers is 69, a tunnel that the API does not give 75 or 69, as alone; after the start each road's
-  end is its own. A tunnel with no pair and no `--derp` stays `node_quick`'s road alone. A quick tunnel's name
+  end is its own. A tunnel with no pair and no `--derp` stays `node_quick`'s road alone (until T-1076 of 2026-12-03,
+  which runs each tunnel of serve through `node_serve_roads`, for the lock of `serve reload`). A quick tunnel's name
   stays across an upgrade in place, as `node_quick` keeps it (`kept_tunnel`). Lost: a generic set of N roads (a
   trait for each road), which three roads of different shapes (a socket of a relay, a home that roams, an edge of
   two connections) do not need; and a tunnel beside `--iroh`, whose node is `node_iroh`'s own runner: refused (64)
@@ -6669,6 +6670,50 @@ keys that keeps the live sessions.
   (the keys, the CAs, the revoked keys, the routes). A reload of the node's settings and a cycle of its roads that
   keeps the sessions of the resumable layer is the next step of this entry.
 
+2026-12-03, the reload that cycles the roads.
+
+- **A cycle drops a road's run, never stops it.** At SIGHUP, after the keys, `serve_cycle::reload` reads again what a
+  road was started with and can change while it runs: the pair (`--pair-file`'s, or the one stored under NAME) and the
+  file of `--tunnel-token-file`. A road whose setting changed drops `reverse::run` (or the tunnel's keep), as a lost
+  socket would end it, and runs again on the new one with the same handler and keeper. Lost: a stop of the run, which
+  sends each session's `close` and ends it for good; a new start of the process, which ends every road's sessions.
+- **What tells a setting apart.** A pair by its name and relay: a renewal, or a rotation of its tokens, is the same
+  pair and cycles nothing. A named tunnel by its id and account, never its secret. Lost: a hash of the whole file,
+  which would cycle the road at each renewal of its pair.
+- **The door cycles nothing.** `--allow` and the net's document are read at each login on each road (T-1043, Q105), so
+  the reload says who may come in and cycles no road for them. The DERP road and the iroh road have no setting that a
+  reload reads; they never cycle. A setting that cannot be read again (gone, expired, unreadable) keeps the road on
+  its link, with one line that says why.
+- **One line each.** `podssh serve: SIGHUP: the pair's road cycled: ...` names the relay and the pair's end, never the
+  pair's name or a token; else `no road's settings changed; each road keeps its link`.
+- **The lock on every road.** Each road's runner catches SIGHUP (`node_serve::hangups`): the relay's (`node.rs`), the
+  DERP road's (`node_derp.rs`), iroh's (`node_serve_iroh.rs`) and the tunnel's beside them (`node_serve_roads.rs`,
+  which now serves each tunnel of serve, alone too). Before, only the relay road's did, so a SIGHUP ended serve NAME on
+  the others and `serve reload` found no lock.
+- **`--plain`.** A session with no resumable layer ends with its link at a cycle: it has no keeper to outlive it.
+
+2026-12-03, the repair of the draft after its review.
+
+- **The renewal follows the cycle.** `node_expiry::watch` hands its `Held` to `serve_cycle::hold`; the pair's road moves
+  it to the new pair at each cycle (`Held::move_to`), so T-592's renewal and T-615's rotation act for the new pair and
+  the pair before (which the user may have replaced because it leaked) is renewed no more. The `stored` flag of the
+  watch stays right: a cycle keeps the source (the store, or `--pair-file`). A reload compares with the `Held`'s pair,
+  which an expiry's repair moves too, so a repaired road is not cycled again. Lost: a second watch for each pair,
+  whose tasks would race the first's at the store.
+- **A road that ended.** A guard of each road marks it ended when its run ends; a reload says so, and that a new
+  start brings it back. A new pair or tunnel that ends within 60 s of its cycle, as nobody asked (refused, stopped,
+  expired, unusable), gives way to the one before, once, with one line. Lost: no window, which would send a road
+  back to a pair that the user replaced days ago.
+- **The door as the start's.** With no `--allow`, the reload reads the node's key at its place and says the net
+  that names it; else, on the pair's road, the connect token; else nobody.
+- **A tunnel's secret.** The mark holds a digest of the secret (SHA-256, 8 bytes, in memory only): a rotated secret
+  cycles the road, as each registration sends the secret of its start. Lost: a connector whose secret changes in
+  place, in `quick::register`, which a reload alone would use.
+- **The stop.** `pair_runs` makes the node's stop once and each run hears it by a flag, `biased` with the stop first:
+  a SIGTERM, SIGINT or handover that lands with a cycle is not lost.
+- **A pair read and not taken.** A reload that reads the same setting again drops the next pair or tunnel that an
+  earlier reload read, so that A, B, A moves nothing.
+
 ## Prove
 
 ```sh
@@ -6693,12 +6738,56 @@ them. Approach item 1 for OpenRC and runit waits for that release; serve NAME ru
 - `--detach`, `--restart` and `--detach-name` for NAME; `podssh detached` lists and stops a detached serve.
 - The reaper as PID 1 and with `--reap` (`crates/podssh-cli/src/serve_reap.rs`).
 - `podssh serve reload NAME` by the lock of the serve that runs (`crates/podssh-cli/src/serve_reload.rs`). Waits: a
-  reload of the settings and a cycle of the roads that keeps the resumable layer's sessions.
+  reload of the settings and a cycle of the roads that keeps the resumable layer's sessions (drafted 2026-12-03,
+  below).
 - The manual (`notes_unit.rs`, `notes_serve_service.rs`, the rows of `flags/serve.rs`) and `docs/cli.md`.
 - Tests: `cargo test -p podssh-cli --test serve_service` not run in the draft; `cargo test -p podssh-cli --lib
   node_install::serve_tests serve_service serve_reload` not run in the draft.
 
 Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1075 and T-1076 in one build: two conflicts of `serve.rs` and `flags/serve.rs` (both sides kept) and one call of `node_serve::no_road`, whose argument T-1075 changed, repaired; clippy of the gate's packages with `-D warnings`, `--all-targets`: clean; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,716 passed, the failures the manual's rule of 25 words (sentences of these entries split), `llms-full.txt`, `job_far`'s three of the shell's `rm` stand-in, T-1098, and `--test serve_service`'s detached run, whose reload a detached serve ignored: T-1106, repaired; `podssh-cli --lib` then 1,479 passed. `--test serve_service`: 6 passed after T-1106 (`--reap` reaps an orphan and keeps the session's code; as PID 1 in a user and PID namespace too; `--detach --restart` comes back after a SIGKILL and each reload reaches the run; `serve reload` with no run: 69). Waits (the entry stays `partial`): OpenRC and runit units (PodUtils/podcrates#277), and a reload that cycles the node's roads.
+
+Drafted 2026-12-03, the reload that cycles the roads (not run in the draft: no build ran in the draft).
+
+- `crates/podssh-cli/src/serve_cycle.rs` (new): the settings of each road at its start, the verdict of a reload, one
+  line for each road cycled, and `pair_runs`, the pair's road that runs again on a new pair; the pair's road of
+  `node_serve.rs`, `node_derp_roads.rs` and `node_iroh.rs` runs through it. `node_tunnel_road.rs` keeps the token's
+  next tunnel at a cycle. `serve_node::before_key` registers the files; `serve_keys::Hangups` calls the reload after
+  the keys.
+- `node_serve::hangups` in `node_derp.rs`, `node_serve_iroh.rs` and `node_serve_roads.rs`: the lock of `serve reload`
+  on every road. Every tunnel of serve runs through `node_serve_roads` (`set_of` returns a `Set`), alone too.
+- The manual (`notes_serve_service.rs`, `RELOAD`) and `docs/cli.md` (the bullet of this entry; `cargo todo remap
+  docs/cli.md` for the lines moved).
+- Tests: `cargo test -p podssh-cli --lib serve_cycle node_serve_roads` (a road cycles only when its setting reads as
+  another; a tunnel is told apart by its id and account, never its secret; a road of another node never cycles; the
+  roads' line with and without a pair asked) UNVERIFIED. `cargo test -p podssh-cli --test serve_reload_roads` (with
+  the stand-in relay: a reload that changed nothing says so and a held session lives to its end; another pair stored
+  under NAME cycles the pair's road, its line names the relay and no pair, and a new login on the new pair runs its
+  command; the same pair again cycles nothing) UNVERIFIED. `--test serve_service`, `--test serve_node_reload`,
+  `--test serve_node`, `--test man_page` again UNVERIFIED.
+- Waits (the entry stays `partial`): OpenRC and runit units (PodUtils/podcrates#277). Limits: a session made on the
+  old pair resumes only on another road or while the old pair's relay holds it, as its client's connect token is the
+  old pair's.
+
+Repaired 2026-12-03 after the review of the draft (not run in the draft):
+
+- `serve_cycle.rs` (the roads' state: off, runs, ended; `hold`, `follow`, the door of the start, the tunnel's mark
+  with a digest of its secret, the next setting dropped on a same verdict), `serve_cycle_runs.rs` (new: `pair_runs`
+  with one stop, the fallback, `take`), `serve_cycle_tests.rs` (new), `node_expiry.rs` (`hold`), `node_tunnel_road.rs`
+  (the guard and the fallback), `serve_node.rs` (the key's place), the manual's `RELOAD`, `docs/cli.md`,
+  `tests/serve_reload_roads.rs` (the held session ends on a word written after the reload; the door's line).
+- Tests: `cargo test -p podssh-cli --lib serve_cycle` (a cycle moves what the renewal holds; a repair moves the mark
+  that a reload compares; a road that ran ends and one that did not stays off; only a new pair that ends at once goes
+  back; a tunnel is told apart by its secret too, which no mark holds; the door is the start's) UNVERIFIED;
+  `--test serve_reload_roads` again UNVERIFIED.
+
+Merged and run by the main session, 2026-12-03 (Linux x86_64, Rust 1.99.0), the draft and its repair in one commit:
+no conflict and no repair at the merge; clippy of the gate's packages and of `--features podssh-cli/iroh-test`,
+`-D warnings`, `--all-targets`: clean; `podssh-cli --lib` 1,501 passed (`serve_cycle` 8, `node_serve_roads` among
+them); `--test serve_reload_roads` 2, `--test serve_service` 6, `--test serve_node_reload` 3, `--test serve_node` 6,
+`--test status` 13, `--test man_page` 12, `--test derp_road derp_serve` 1: passed. Planted: `follow_in` that moves
+nothing fails `a_cycle_moves_what_the_renewal_holds`, and the test passes again on the code. Each UNVERIFIED above
+holds by these runs. Waits (the entry stays `partial`): OpenRC and runit units (PodUtils/podcrates#277); a cycle of
+the tunnel's road has no test of its own (no stand-in of the edge's registration for a node).
 
 # T-1077: `podssh verify-access`: an end-to-end check of each configured road
 

@@ -28,10 +28,18 @@ pub(super) const REAP: &str = "As PID 1 of a container, or with --reap, serve ru
 pub(super) const RELOAD: &str = "podssh serve reload NAME sends SIGHUP to the serve NAME that runs as this user \
      here. That serve then reads its keys, its CAs, its revoked keys and its gateway's routes again, and keeps each \
      session. It finds that serve by the lock that serve holds in the cache, serve/NAME.lock with its pid, never \
-     by a pid alone. serve NAME takes the lock once it catches SIGHUP, on the relay's road. Exit 0 once the \
-     signal is sent: serve's own lines say what it read. 69 when no serve NAME runs here as this user, 77 when \
-     the system refuses the signal, 64 with no NAME. The flags, the settings and the roads of a serve that runs \
-     stay as they started: a change of them needs a new start.";
+     by a pid alone. serve NAME takes the lock once it catches SIGHUP, on each of its roads. A reload also reads \
+     the pair again, from --pair-file or stored under NAME, and the file of --tunnel-token-file. A road whose \
+     pair or tunnel changed cycles: it drops its link and connects again with the new one. A new secret of the \
+     same tunnel is a change too. A new pair or tunnel refused within a minute of its cycle gives way to the one \
+     before, with one line. A road that ended stays ended: the reload says so, and a new start brings it back. \
+     The roads whose settings did not change keep their links and their sessions. The sessions of the resumable \
+     layer outlive a cycle, for their clients to resume; a session with --plain ends with its link. The --allow \
+     file and the net's document are read at each login, so no road cycles for them; the reload says who may \
+     come in. One line on stderr names each road cycled, or says that none was. Exit 0 once the signal is sent: \
+     serve's own lines say what it read. 69 when no serve NAME runs here as this user, 77 when the system refuses \
+     the signal, 64 with no NAME. The other flags and settings of a serve that runs stay as they started: a change \
+     of them needs a new start.";
 
 /// The variable of the reaper.
 pub(super) const VARIABLES: &[(&[&str], &str)] = &[(

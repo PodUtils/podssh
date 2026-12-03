@@ -187,7 +187,8 @@ pub fn reload(sources: &Sources, keys: &Keys, control: &Control, ends: bool, err
 
 /// SIGHUP for `podssh serve NAME` (T-855): each one reads the keys again
 /// into the node's set, with the table of its live connections, as
-/// [`reload`] does for `--stdio`. The task ends when the guard drops.
+/// [`reload`] does for `--stdio`, then cycles each road whose settings
+/// changed (T-1076). The task ends when the guard drops.
 pub struct Hangups(Option<tokio::task::AbortHandle>);
 
 impl Hangups {
@@ -216,6 +217,8 @@ impl Hangups {
                 while hup.recv().await.is_some() {
                     let mut said = Vec::new();
                     reload(&sources, &keys, &control, ends, &mut said);
+                    // Then each road whose settings changed cycles (T-1076).
+                    crate::serve_cycle::reload(&mut said);
                     // One write, so that a reload's lines stay together
                     // among the node's own.
                     let mut err = std::io::stderr().lock();

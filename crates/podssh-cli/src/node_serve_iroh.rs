@@ -27,6 +27,9 @@ pub(crate) fn settings() -> Settings {
 /// Serve NAME's roads until Ctrl-C or an upgrade (T-679), each session a
 /// pipe to serve in this process.
 pub(crate) async fn serve(ready: crate::node_iroh::Ready, err: &mut dyn Write) -> i32 {
+    // serve's keys and roads read again on SIGHUP, which `serve reload NAME`
+    // finds by the lock taken here (T-855, T-1076).
+    let _hangups = crate::node_serve::hangups();
     let roads = crate::node_iroh::Roads {
         verb: "node",
         serving: format!("serving {}", crate::node_serve::SHOWN),

@@ -324,6 +324,8 @@ pub fn run(args: &NodeArgs, unasked: Option<String>, err: &mut dyn Write) -> i32
 
 async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     let Ready { label, targets, roost, key, door, servers, trust, pair, unasked, record } = ready;
+    // serve NAME's keys and roads read again on SIGHUP, and its lock (T-1076).
+    let _hangups = crate::node_serve::hangups();
     // TARGET first: a node that cannot reach it would serve no session.
     // serve NAME has no TARGET: serve answers each session (T-1075).
     let target = if crate::node_serve::serving() {

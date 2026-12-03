@@ -1,7 +1,8 @@
 //! `podssh serve reload NAME` (T-1076, GitHub #371): SIGHUP to the serve
 //! NAME that runs as this user, which reads its keys, its CAs, its revoked
-//! keys and its gateway's routes again (T-117, T-855, T-1078), and keeps
-//! each session. The run is found by its lock, never by a pid alone, which
+//! keys and its gateway's routes again (T-117, T-855, T-1078), cycles each
+//! road whose pair or token changed (`serve_cycle`), and keeps each session
+//! of the resumable layer. The run is found by its lock, never by a pid alone, which
 //! the system gives to another process once its own ended: serve NAME holds
 //! `serve/NAME.lock` in the cache, with its pid in it, from the moment it
 //! catches SIGHUP. Before that moment a SIGHUP would end it, so no reload

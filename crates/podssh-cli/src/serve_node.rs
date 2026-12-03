@@ -149,10 +149,16 @@ pub(crate) fn before_key(args: &ServeArgs, name: &str) -> Result<(), Refusal> {
     }
     // A person at the terminal (T-638), before serve says anything more.
     crate::node_ask::check(&node)?;
-    match crate::node_serve::no_road(&node) {
-        Some(refusal) => Err(refusal),
-        None => Ok(()),
+    if let Some(refusal) = crate::node_serve::no_road(&node) {
+        return Err(refusal);
     }
+    // What a reload reads again, and which road it cycles (T-1076).
+    let flags = crate::node::key_flags(&node).ok();
+    let place = flags.as_ref().and_then(|f| crate::channel::node_place(name, f.key.as_deref(), f.ephemeral).ok());
+    let allow = flags.and_then(|flags| flags.allow);
+    let token = args.node.tunnel_token_file.as_deref();
+    crate::serve_cycle::start(name, node.pair_file.as_deref(), token, allow, place);
+    Ok(())
 }
 
 /// The node's flags as the words of a unit (`--print-unit`, T-709): each

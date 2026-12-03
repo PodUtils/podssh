@@ -5,10 +5,12 @@
 //! under the keeper that the pair's road and the DERP road share
 //! (`node_derp_roads`), so that a session made on one road resumes on
 //! another. Its end is its own: the other roads go on. Its health goes to
-//! `podssh status` as the road `tunnel` (`node_health`).
+//! `podssh status` as the road `tunnel` (`node_health`). A reload whose
+//! token names another tunnel registers that one in its place (T-1076).
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::Instant;
 
 use podssh_relay::quick::keep::{self, Gone, Keep, Say};
 use podssh_relay::quick::register::Connector;
@@ -23,6 +25,7 @@ use crate::exitmap::{sysexits, Fault};
 use crate::node_health::{State, TUNNEL};
 use crate::node_quick::kept_tunnel;
 use crate::node_warp::WarpRoad;
+use crate::serve_cycle_runs::FALLBACK;
 use crate::relay_settings::Refusal;
 
 /// The tunnel, taken before the node's first line, and how it reaches the
@@ -87,16 +90,89 @@ pub(crate) async fn take(trust: &Trust, warp: bool, say: &Say) -> Result<Option<
 }
 
 /// Keep the tunnel's connections until `stopped`, each visitor a session of
-/// `handler`. An end that the stop did not ask for is said, and told to
-/// `podssh status`; the other roads go on.
+/// `handler`. A reload whose token names another tunnel (T-1076,
+/// `serve_cycle`) ends this tunnel's connections and registers the new one:
+/// the visitors' sessions are the keeper's, and resume. An end that neither
+/// asked for is said, and told to `podssh status`; the other roads go on.
 pub(crate) async fn serve(
     beside: Beside,
     handler: Arc<dyn Handler<Stream = DuplexStream>>,
     say: Say,
     stopped: watch::Receiver<bool>,
 ) {
-    let Beside { tunnel, warp, from_before } = beside;
+    let Beside { mut tunnel, warp, mut from_before } = beside;
+    // A later reload says that the road ended, and cycles nothing on it.
+    let _ends = crate::serve_cycle::Ends::tunnel();
+    // The ids go on across cycles, so that no new visitor takes an old id.
     let ids = Arc::new(AtomicU64::new(1));
+    // The tunnel before the last cycle, and when the cycle came.
+    let mut before: Option<(api::Tunnel, Instant)> = None;
+    let kept = loop {
+        // This road's own stop: the node's stop, or a reload's cycle.
+        let mut cycle = crate::serve_cycle::tunnel_road(&tunnel);
+        let (own, until) = watch::channel(false);
+        let cycled = Arc::new(AtomicBool::new(false));
+        let watcher = {
+            let (mut stopped, cycled) = (stopped.clone(), cycled.clone());
+            tokio::spawn(async move {
+                tokio::select! {
+                    _ = stopped.wait_for(|stop| *stop) => {}
+                    () = crate::serve_cycle::cycled(&mut cycle) => cycled.store(true, Ordering::SeqCst),
+                }
+                let _ = own.send(true);
+            })
+        };
+        let kept = keep_one(&tunnel, warp, handler.clone(), ids.clone(), say.clone(), until).await;
+        watcher.abort();
+        match (kept, cycled.load(Ordering::SeqCst)) {
+            (Ok(()), true) => {
+                if let Some(next) = crate::serve_cycle::next_tunnel() {
+                    // For the binary after an upgrade, as at the start (T-679).
+                    kept_tunnel::keep(&next);
+                    let old = std::mem::replace(&mut tunnel, next);
+                    (before, from_before) = (Some((old, Instant::now())), false);
+                }
+            }
+            // The edge refused the token's new tunnel at once: the tunnel
+            // before serves again, once, with one line.
+            (Err(Gone::Refused(line)), false) if before.as_ref().is_some_and(|(_, at)| at.elapsed() < FALLBACK) => {
+                let Some((old, _)) = before.take() else { continue };
+                say(format!(
+                    "the tunnel's road: the edge refused the new tunnel ({line}); the tunnel before serves again"
+                ));
+                kept_tunnel::keep(&old);
+                tunnel = old;
+            }
+            (kept, _) => break kept,
+        }
+    };
+    let why = match kept {
+        Ok(()) => return,
+        // The edge no longer takes the tunnel of the binary before this one:
+        // the next start asks for a new one (T-679).
+        Err(Gone::Refused(line)) if from_before => {
+            kept_tunnel::forget();
+            format!("{line}; the tunnel of the binary before this one is gone, and the next start asks for a new one")
+        }
+        Err(Gone::Refused(line)) => line,
+        Err(Gone::Unreached(why)) => format!(
+            "{why}; a tunnel of Cloudflare's needs port 7844 of Cloudflare's edge: UDP for QUIC, TCP directly or \
+             through a proxy that allows it, or TCP inside WARP's tunnel"
+        ),
+    };
+    crate::node_health::tell(TUNNEL, State::Ended, Some(&why));
+    say(format!("the tunnel's road ended: {why}; the other roads go on"));
+}
+
+/// The connections of one tunnel, kept until `until`.
+async fn keep_one(
+    tunnel: &api::Tunnel,
+    warp: bool,
+    handler: Arc<dyn Handler<Stream = DuplexStream>>,
+    ids: Arc<AtomicU64>,
+    say: Say,
+    until: watch::Receiver<bool>,
+) -> Result<(), Gone> {
     let visit = move |stream: DuplexStream| {
         // Each visitor's id in the form of a relay's session id: 32 hex digits.
         let id = SessionId::parse(format!("{:032x}", ids.fetch_add(1, Ordering::Relaxed)).as_bytes());
@@ -121,24 +197,9 @@ pub(crate) async fn serve(
     let roads = crate::node_quick::edge_roads(ProxyChoice::FromEnvironment, WarpRoad::new(warp), say.clone());
     // The first road online readies a detached node (T-380), this one too.
     let ready = Box::new(|| crate::detach::ready("node"));
-    let told = crate::node_health::tunnel_say(say.clone());
+    let told = crate::node_health::tunnel_say(say);
     let keep = Keep { connector, visit, roads, say: told, ready, connections: crate::node_quick::CONNECTIONS };
-    let why = match keep::keep(keep, stopped).await {
-        Ok(()) => return,
-        // The edge no longer takes the tunnel of the binary before this one:
-        // the next start asks for a new one (T-679).
-        Err(Gone::Refused(line)) if from_before => {
-            kept_tunnel::forget();
-            format!("{line}; the tunnel of the binary before this one is gone, and the next start asks for a new one")
-        }
-        Err(Gone::Refused(line)) => line,
-        Err(Gone::Unreached(why)) => format!(
-            "{why}; a tunnel of Cloudflare's needs port 7844 of Cloudflare's edge: UDP for QUIC, TCP directly or \
-             through a proxy that allows it, or TCP inside WARP's tunnel"
-        ),
-    };
-    crate::node_health::tell(TUNNEL, State::Ended, Some(&why));
-    say(format!("the tunnel's road ended: {why}; the other roads go on"));
+    keep::keep(keep, until).await
 }
 
 #[cfg(test)]
