@@ -92,9 +92,7 @@ pub(super) fn spec(args: &ServeArgs, name: &str, env_file: PathBuf) -> Result<Sp
 /// variables is written.
 fn user_service(args: &ServeArgs) -> Result<(Spec, Vec<String>), Refusal> {
     let name = label(args, "--install")?;
-    if let Some(refusal) = crate::node_serve::no_road(&crate::serve_node::node_of(args, &name)) {
-        return Err(refusal);
-    }
+    unit_checks(args, &name)?;
     let mut notes = Vec::new();
     if let Ok(pair) = crate::pairs::stored(&name) {
         notes.push(format!(
@@ -105,6 +103,24 @@ fn user_service(args: &ServeArgs) -> Result<(Spec, Vec<String>), Refusal> {
     }
     let env_file = super::env_file(Kind::Serve, &name, &mut notes)?;
     Ok((spec(args, &name, env_file)?, notes))
+}
+
+/// The checks of this user's unit of serve NAME that read no host, made
+/// alike by `--install` and `--print-unit` (T-1107): the token of
+/// `--tunnel-token-file` through the reader of secret files (78 for a file
+/// that is missing, a link, or one that others can read), then a road that
+/// carries serve's sessions, the pair kept under NAME or another (78,
+/// T-1024). A system unit is not judged here: its USER reads both, from
+/// USER's own files, which this user may not read.
+pub(super) fn unit_checks(args: &ServeArgs, name: &str) -> Result<(), Refusal> {
+    if let Some(path) = args.node.tunnel_token_file.as_deref() {
+        // Read to be judged, and dropped: the unit names the file alone.
+        crate::funnel::read_token(path)?;
+    }
+    match crate::node_serve::no_road(&crate::serve_node::node_of(args, name)) {
+        Some(refusal) => Err(refusal),
+        None => Ok(()),
+    }
 }
 
 /// `--env-file FILE` of a run of serve NAME: its variables set in this

@@ -102,7 +102,20 @@ pub(crate) fn check(args: &NodeArgs) -> Result<(), Refusal> {
 /// bits past it is refused with the network that it names (T-635), as the
 /// relay role's `--routes` refuses it.
 fn ranges(text: &str) -> Result<Vec<(String, Range)>, Refusal> {
-    podssh_relay::serve::ranges::list(text).map_err(|why| Refusal::usage(format!("--routes {text}: {why}")))
+    let list =
+        podssh_relay::serve::ranges::list(text).map_err(|why| Refusal::usage(format!("--routes {text}: {why}")))?;
+    // A range of public addresses alone is no range of an exit (T-1107).
+    crate::node_routes::refuse_public("--routes", &list)?;
+    Ok(list)
+}
+
+/// The ranges that the exit dials: those of `--routes`, then the networks
+/// that `--routes auto` found once the road's checks passed (T-1107).
+fn dialled(plan: &Plan) -> Vec<(String, Range)> {
+    let mut all = plan.ranges.clone();
+    let found = crate::routes_auto::found_later();
+    all.extend(found.iter().filter_map(|word| Range::parse(word).map(|range| (word.clone(), range))));
+    all
 }
 
 /// Whether this node is an exit (`--exit`).
@@ -116,13 +129,14 @@ pub(crate) fn asked() -> bool {
 pub(crate) fn ready(label: &str, me: &PublicKey) -> Result<(), Refusal> {
     let Some(plan) = PLAN.get() else { return Ok(()) };
     let (line, listed) = crate::net::admit::exit_ready(me).map_err(|why| Refusal::config(format!("--exit: {why}")))?;
-    let ranges: Vec<&str> = plan.ranges.iter().map(|(word, _)| word.as_str()).collect();
+    let dialled = dialled(plan);
+    let ranges: Vec<&str> = dialled.iter().map(|(word, _)| word.as_str()).collect();
     let inside = match ranges.is_empty() {
         true => ", and to no private range (--routes names some)".to_string(),
         false => format!(", and to the private ranges {}", ranges.join(", ")),
     };
     podssh_ssh::err_line!("podssh node: {label}: {line}{inside}; each name is resolved here, and each address checked");
-    if let Some(note) = listed_apart(&plan.ranges, &listed) {
+    if let Some(note) = listed_apart(&dialled, &listed) {
         podssh_ssh::err_line!("podssh node: {label}: {note}");
     }
     // Each caller's counts, for `podssh status` (T-721).
@@ -173,7 +187,7 @@ pub(crate) fn first(targets: &[Route]) -> Route {
 /// The dial of the exit at the node `me`, when it is one.
 pub(crate) fn dial(me: PublicKey) -> Option<Arc<ExitDial>> {
     let plan = PLAN.get()?;
-    let ranges: Arc<Vec<Range>> = Arc::new(plan.ranges.iter().map(|(_, range)| *range).collect());
+    let ranges: Arc<Vec<Range>> = Arc::new(dialled(plan).iter().map(|(_, range)| *range).collect());
     let dial: Arc<ExitDial> = Arc::new(move |peer: PublicKey, host: String, port: u16| {
         let ranges = ranges.clone();
         let opened: Pin<Box<dyn Future<Output = Result<TcpStream, NodeRefusal>> + Send>> =

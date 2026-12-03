@@ -121,11 +121,17 @@ pub fn choose<T>(
         }
         return Ok(Chosen { mode: None, helper: None, words: String::new() });
     }
+    // `require` asks that each session's program start from a helper; where
+    // none runs, it is met with no helper, also as root (T-1107, Decision).
     if no_shell {
-        return Ok(confined(
-            Mode::ConfinedNoShell,
-            "no session runs a program here, no helper is forked, and the process keeps NoNewPrivs".into(),
-        ));
+        let words = match ask {
+            Ask::Require => {
+                "no session runs a program here, so --privsep require needs no helper: none is forked, and the \
+                 process keeps NoNewPrivs"
+            }
+            _ => "no session runs a program here, no helper is forked, and the process keeps NoNewPrivs",
+        };
+        return Ok(confined(Mode::ConfinedNoShell, words.into()));
     }
     if ask == Ask::No {
         return Ok(confined(
@@ -228,7 +234,7 @@ mod tests {
             (Ask::Require, false, true, false, Err(78), "--privsep require: no helper: this process started with NoNewPrivs"),
             (Ask::No, false, true, true, Ok(Some(Mode::Confined)), "privsep_mode confined: each session keeps NoNewPrivs"),
             (Ask::Auto, true, true, true, Ok(Some(Mode::ConfinedNoShell)), "privsep_mode confined-no-shell: no session runs"),
-            (Ask::Require, true, true, true, Ok(Some(Mode::ConfinedNoShell)), "no helper is forked"),
+            (Ask::Require, true, true, true, Ok(Some(Mode::ConfinedNoShell)), "--privsep require needs no helper: none is forked"),
             (Ask::No, true, true, true, Ok(Some(Mode::ConfinedNoShell)), "confined-no-shell"),
             (Ask::Auto, false, false, true, Ok(None), ""),
             (Ask::Require, false, false, true, Err(78), "--privsep require: the privilege separation of serve is Linux's"),

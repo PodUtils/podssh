@@ -73,6 +73,8 @@ fn a_printed_unit_of_a_node_is_refused_where_its_install_would_be() {
 #[test]
 fn a_printed_unit_of_serve_names_its_flags_and_writes_nothing() {
     let home = scratch("t709-serve");
+    // Printed only where --install would write it: with its pair (T-1107).
+    store(&home, "lab", 0);
     let before = files(&home);
     let args = ["serve", "lab", "--no-forwarding", "--authorized-keys", "keys", "--print-unit"];
     let (rc, out, err) = podssh(&home, &args, &[]);
@@ -82,6 +84,9 @@ fn a_printed_unit_of_serve_names_its_flags_and_writes_nothing() {
     assert_eq!(files(&home), before, "a printed unit writes nothing");
     let (rc, _, err) = podssh(&home, &["serve", "--stdio", "--print-unit"], &[]);
     assert_eq!(rc, 64, "{err}");
+    let (rc, out, err) = podssh(&home, &["serve", "nosuch", "--print-unit"], &[]);
+    assert_eq!(rc, 78, "{err}");
+    assert!(err.contains("no pair is stored under \"nosuch\"") && out.is_empty(), "{err}");
 }
 
 #[test]

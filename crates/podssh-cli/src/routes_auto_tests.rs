@@ -230,19 +230,57 @@ fn routes_auto_refuses_its_wrong_words_and_leaves_the_others() {
         (with(Some("10.0.0.0/8"), Some("10.1.0.0/16"), &exit), "give --routes auto too"),
         (with(Some("auto,nope"), None, &exit), "\"nope\" is not a range"),
         (with(Some("auto"), Some("10.0.0.5/8"), &exit), "sets bits past its prefix"),
+        // T-1107: an empty word, an empty list and a public range, each
+        // before anything is read.
+        (with(Some("auto,"), None, &exit), "an empty word"),
+        (with(Some("auto,,10.0.0.0/8"), None, &exit), "an empty word"),
+        (with(Some("auto"), Some(""), &exit), "--routes-exclude names no range"),
+        (with(Some("auto"), Some(" "), &exit), "--routes-exclude names no range"),
+        (with(Some("auto"), Some("10.0.0.0/8,"), &exit), "\"\" is not a range"),
+        (with(Some("auto,8.8.8.0/24"), None, &exit), "--routes 8.8.8.0/24: a public network"),
+        (with(Some("auto,cloud,"), None, &exit), "an empty word"),
     ];
     for (args, want) in refused {
         let mut err = Vec::new();
-        let refusal = expand(args, &mut err).expect_err(want);
+        let mut kept = Vec::new();
+        let refusal = expand_with(args, &mut err, &mut |later: Later| kept.push(later)).expect_err(want);
         assert!(refusal.message.contains(want) && refusal.code == usage, "{}", refusal.message);
         assert!(err.is_empty(), "nothing is said before the refusal");
+        assert!(kept.is_empty(), "nothing is kept to find later");
     }
     let mut err = Vec::new();
     for args in
         [with(None, None, &exit), with(Some("10.0.0.0/8"), None, &exit), with(Some("auto"), None, &NodeArgs::default())]
     {
-        assert_eq!(expand(&args, &mut err).ok(), Some(None), "{args:?}");
+        let left = expand_with(&args, &mut err, &mut |_: Later| panic!("nothing to find"));
+        assert_eq!(left.ok(), Some(None), "{args:?}");
     }
+    assert!(err.is_empty());
+}
+
+/// An exit alone finds nothing as its words pass (T-1107): its routes are
+/// the ranges given, and what it finds is kept for after its road's checks,
+/// so that a refusal of a pair or a door comes before any scan or a
+/// cloud's metadata service.
+#[test]
+fn an_exit_alone_finds_its_networks_after_its_road_s_checks() {
+    let args = NodeArgs {
+        exit: true,
+        routes: Some("auto,cloud,10.250.0.0/16".into()),
+        routes_exclude: Some("10.9.0.0/16".into()),
+        ..NodeArgs::default()
+    };
+    let (mut err, mut kept) = (Vec::new(), Vec::new());
+    let found = expand_with(&args, &mut err, &mut |later: Later| kept.push(later)).expect("no refusal").expect("args");
+    assert_eq!(found.routes.as_deref(), Some("10.250.0.0/16"));
+    assert!(err.is_empty(), "no line, as nothing was read: {}", String::from_utf8_lossy(&err));
+    assert_eq!(kept.len(), 1);
+    assert!(kept[0].cloud);
+    assert_eq!(kept[0].words, ["10.250.0.0/16"]);
+    // With no range given, the exit's routes are none until then.
+    let bare = NodeArgs { routes: Some("auto".into()), routes_exclude: None, ..args };
+    let found = expand_with(&bare, &mut err, &mut |_: Later| {}).expect("no refusal").expect("args");
+    assert_eq!(found.routes, None);
     assert!(err.is_empty());
 }
 
@@ -251,9 +289,10 @@ fn routes_auto_refuses_its_wrong_words_and_leaves_the_others() {
 /// `--routes` reads.
 #[test]
 fn routes_auto_on_this_host_gives_a_list_that_routes_reads() {
-    let args = NodeArgs { exit: true, routes: Some("auto,10.250.0.0/16".into()), ..NodeArgs::default() };
+    // The relay role reads its ranges at its start, so it finds them now.
+    let args = NodeArgs { relay: true, routes: Some("auto,10.250.0.0/16".into()), ..NodeArgs::default() };
     let mut err = Vec::new();
-    let found = expand(&args, &mut err).expect("no refusal").expect("a list");
+    let found = expand_with(&args, &mut err, &mut |_: Later| panic!("found now")).expect("no refusal").expect("a list");
     let routes = found.routes.expect("the given range at least");
     assert!(routes.starts_with("10.250.0.0/16"), "{routes}");
     assert!(podssh_relay::serve::ranges::list(&routes).is_ok(), "{routes}");

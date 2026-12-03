@@ -15,7 +15,10 @@ pub(super) const NODE: &str = "With --exit or --relay, --routes auto adds the ne
      line each network left out and why. Each resolver of /etc/resolv.conf is said too, with the network found that \
      holds it, as the net's document has no place for a resolver. The last line gives the list, which the net's \
      owner can write for the exit in the net's document (see podssh net). A node that runs as a service finds them \
-     again at each start.";
+     again at each start. Each word is checked first: an empty word, an empty --routes-exclude and a range of \
+     public addresses alone are refused (64) before anything is read. An exit finds its networks only once its \
+     other checks passed. So a missing pair or a door that it lacks is refused first, with no scan and no read of a \
+     metadata service. The relay role of --relay finds them as it starts.";
 
 /// Then the word `cloud`: a cloud's metadata service.
 pub(super) const CLOUD: &str = "The word cloud, as in --routes auto,cloud, also asks the metadata service of the \

@@ -70,6 +70,11 @@ pub fn run(args: &ServeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if service.install || service.uninstall || args.system || args.run_as.is_some() {
         return crate::node_install::serve::dispatch(args, out, err);
     }
+    // Each word of the run, before a lock, a child of --detach or a reaper
+    // (T-1107): a run of the wrong words starts nothing.
+    if let Err(refusal) = usage(args) {
+        return refusal.report("serve", err);
+    }
     let reaps = crate::serve_reap::wanted(service.reap);
     // The parent of --detach holds no lock: its child takes it. The run that
     // a reaper started neither: the reaper holds it for serve's life.
@@ -88,6 +93,29 @@ pub fn run(args: &ServeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         return crate::serve_reap::run(err);
     }
     crate::serve::run(args, err)
+}
+
+/// The checks of serve's own words that read nothing (64, or 78 for
+/// `PODSSH_LISTEN=no`), as `serve::run` makes them again: here they come
+/// before the reaper's child, the child of `--detach` and the lock of
+/// `--env-file`, so that a run that serve would refuse starts none of them.
+fn usage(args: &ServeArgs) -> Result<(), Refusal> {
+    crate::serve::one_mode(args).and_then(|()| crate::serve_node::check(args))?;
+    let caps = crate::serve_listen::Caps {
+        max_connections: args.max_connections.as_deref(),
+        pending_max: args.pending_max.as_deref(),
+        login_timeout: args.login_timeout.as_deref(),
+    };
+    crate::serve_listen::Plan::of(&args.listen, &caps)?;
+    if let Some(value) = args.pty.as_deref().filter(|v| podssh_ssh::server::PtyMode::parse(v).is_none()) {
+        return Err(Refusal::usage(format!("--pty takes auto, notify, line or no, not {value:?}")));
+    }
+    crate::serve_keep::lease(args.keep_lease.as_deref(), args.name.is_some())?;
+    if args.no_shell && args.shell.is_some() {
+        return Err(Refusal::usage("--shell and --no-shell: give one of them"));
+    }
+    crate::serve_privsep::Ask::of(args.privsep.as_deref())?;
+    Ok(())
 }
 
 /// The flags of a service that go with no other, before anything is read

@@ -5511,16 +5511,19 @@ podssh node
   refuses needs a rule to its address. It also needs one of podssh node
   --routes RANGES, ADDR/BITS or one address apart by commas. A prefix that sets
   bits past it, as 10.0.0.5/8, is refused with the network that it names. A
-  name with one address that fails is refused whole. The net must give the node
-  the role exit, signed by its owner, else the node does not start (78); a key
-  of --allow, or an operator of the connect token alone, never reaches the
-  exit. TARGET is then optional. It goes on the pair's, the iroh, the DERP, the
-  transit and the Piping Server roads, and on a carrier (--carrier). It goes
-  behind a quick tunnel (--quick-tunnel) too, whose visitors are the keys of
-  --allow or, with none, the net's members: podssh ssh --exit cf://HOST and the
-  copies reach it by the tunnel's name, which the node prints. So do podssh
-  exit, proxy --exit and pipe --exit, each session a WebSocket of the tunnel.
-  --no-e2e, --temporary and a udp: TARGET are refused with it (64).
+  range of public addresses alone, as 8.8.8.0/24, is refused too (64), as the
+  exit dials a public address with no range; one address alone, as the host's
+  own public ADDR/32, is taken. A name with one address that fails is refused
+  whole. The net must give the node the role exit, signed by its owner, else
+  the node does not start (78); a key of --allow, or an operator of the connect
+  token alone, never reaches the exit. TARGET is then optional. It goes on the
+  pair's, the iroh, the DERP, the transit and the Piping Server roads, and on a
+  carrier (--carrier). It goes behind a quick tunnel (--quick-tunnel) too,
+  whose visitors are the keys of --allow or, with none, the net's members:
+  podssh ssh --exit cf://HOST and the copies reach it by the tunnel's name,
+  which the node prints. So do podssh exit, proxy --exit and pipe --exit, each
+  session a WebSocket of the tunnel. --no-e2e, --temporary and a udp: TARGET
+  are refused with it (64).
 
   With --exit or --relay, --routes auto adds the networks that this host
   reaches. They are found as the node starts, so that the owner need not look
@@ -5540,6 +5543,11 @@ podssh node
   net's document has no place for a resolver. The last line gives the list,
   which the net's owner can write for the exit in the net's document (see
   podssh net). A node that runs as a service finds them again at each start.
+  Each word is checked first: an empty word, an empty --routes-exclude and a
+  range of public addresses alone are refused (64) before anything is read. An
+  exit finds its networks only once its other checks passed. So a missing pair
+  or a door that it lacks is refused first, with no scan and no read of a
+  metadata service. The relay role of --relay finds them as it starts.
 
   The word cloud, as in --routes auto,cloud, also asks the metadata service of
   the cloud whose VM this host is, as /sys/class/dmi/id names it: AWS (IMDSv2,
@@ -11721,13 +11729,15 @@ podssh serve
   --privsep no, as root, or when serve started with NoNewPrivs, as under a unit
   that sets it. Each session then keeps NoNewPrivs, and sudo fails in it.
   --privsep require refuses such a start (78), and refuses an upgrade of serve
-  NAME, whose new binary keeps serve's NoNewPrivs and could fork no helper. A
-  tty that serve answers (--pty notify) runs in serve, with NoNewPrivs, which
-  its filter needs. The helper cannot tell a request after a login from one of
-  a serve that a fault before the login took over: such a fault gets, through
-  it, an exec with no NoNewPrivs (a set-user-ID sudo of a NOPASSWD rule,
-  newuidmap within the account's subordinate ids). That is why it is off unless
-  asked for.
+  NAME, whose new binary keeps serve's NoNewPrivs and could fork no helper.
+  With --no-shell or --gateway no session runs a program, so --privsep require
+  needs no helper there and the start goes on, also as root
+  (confined-no-shell). A tty that serve answers (--pty notify) runs in serve,
+  with NoNewPrivs, which its filter needs. The helper cannot tell a request
+  after a login from one of a serve that a fault before the login took over:
+  such a fault gets, through it, an exec with no NoNewPrivs (a set-user-ID sudo
+  of a NOPASSWD rule, newuidmap within the account's subordinate ids). That is
+  why it is off unless asked for.
 
   podssh serve NAME is the node of the pair NAME (podssh relay pair NAME) whose
   sessions serve answers itself, in its process: no TARGET is dialled, and

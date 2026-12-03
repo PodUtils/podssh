@@ -60,6 +60,10 @@ fn serve_text(args: &ServeArgs) -> Result<String, Refusal> {
     system::flags(service.install, service.uninstall, true, args.system, args.run_as.as_deref())?;
     let name = super::serve::label(args, "--print-unit")?;
     let target = target(args.system, args.run_as.as_deref(), &name)?;
+    // The checks of --install that read no host (T-1107).
+    if matches!(target, Target::User) {
+        super::serve::unit_checks(args, &name)?;
+    }
     // The file of the variables that --install writes, named and not written (T-1076).
     let env_file = match &target {
         Target::System(_) => system_text::env_path(Kind::Serve, &name),

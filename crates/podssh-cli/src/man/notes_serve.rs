@@ -30,7 +30,9 @@ pub const SERVE: &[&str] = &[
      where no helper is forked; or confined where no helper runs, with why. No helper runs with no flag, with --privsep \
      no, as root, or when serve started with NoNewPrivs, as under a unit that sets it. Each session then keeps \
      NoNewPrivs, and sudo fails in it. --privsep require refuses such a start (78), and refuses an upgrade of serve NAME, whose \
-     new binary keeps serve's NoNewPrivs and could fork no helper. A tty that serve answers (--pty notify) runs in \
+     new binary keeps serve's NoNewPrivs and could fork no helper. With --no-shell or --gateway no session \
+     runs a program, so --privsep require needs no helper there and the start goes on, also as root \
+     (confined-no-shell). A tty that serve answers (--pty notify) runs in \
      serve, with NoNewPrivs, which its filter needs. The helper cannot tell a request after a login from one of a \
      serve that a fault before the login took over: such a fault gets, through it, an exec with no NoNewPrivs (a \
      set-user-ID sudo of a NOPASSWD rule, newuidmap within the account's subordinate ids). That is why it is off \

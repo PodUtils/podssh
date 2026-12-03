@@ -316,7 +316,9 @@ pub(super) const NODE: &[&str] = &[
      elsewhere reaches nothing that was not checked. A public address needs a rule to exit:NAME (or exit:* or *) \
      of the net's policy; a private one, loopback, link-local or another that the relay refuses needs a rule to \
      its address. It also needs one of podssh node --routes RANGES, ADDR/BITS or one address apart by commas. A \
-     prefix that sets bits past it, as 10.0.0.5/8, is refused with the network that it names. A name \
+     prefix that sets bits past it, as 10.0.0.5/8, is refused with the network that it names. A range of \
+     public addresses alone, as 8.8.8.0/24, is refused too (64), as the exit dials a public address with no \
+     range; one address alone, as the host's own public ADDR/32, is taken. A name \
      with one address that fails is refused whole. The net must give the node the role exit, signed by its \
      owner, else the node does not start (78); a key of --allow, or an operator of the connect token alone, \
      never reaches the exit. TARGET is then optional. It goes on the pair's, the iroh, the DERP, the transit and \

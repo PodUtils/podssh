@@ -72,14 +72,17 @@ fn the_flags_of_a_service_that_go_with_no_other_are_refused_and_a_reload_finds_n
 #[test]
 fn the_unit_of_serve_names_its_file_of_variables_and_a_system_unit_the_runtime_directory() {
     let home = scratch("t1076-unit");
-    let args = ["serve", "lab", "--authorized-keys", "keys", "--privsep", "auto", "--print-unit"];
+    // A unit of this user's is printed where its install would be (T-1107):
+    // a pair named by --pair-file is one road, which the unit names alone.
+    let args = ["serve", "lab", "--authorized-keys", "keys", "--privsep", "auto", "--pair-file", "p", "--print-unit"];
     let (rc, out, err) = podssh(&home.0, &args);
     assert_eq!(rc, Some(0), "{err}");
     let exec = out.lines().find(|l| l.starts_with("ExecStart=")).unwrap_or_else(|| panic!("{out}"));
     assert!(exec.contains(" serve lab --authorized-keys /") && exec.contains(" --privsep auto"), "{exec}");
     assert!(exec.contains(" --env-file ") && exec.ends_with("serve-lab.env"), "{exec}");
     // T-1074's flag goes in only when given.
-    let (_, plain, _) = podssh(&home.0, &["serve", "lab", "--print-unit"]);
+    let (_, plain, _) = podssh(&home.0, &["serve", "lab", "--pair-file", "p", "--print-unit"]);
+    assert!(plain.contains("ExecStart="), "{plain}");
     assert!(!plain.contains("--privsep"), "{plain}");
 
     // A system unit of a user of /etc/passwd other than root.

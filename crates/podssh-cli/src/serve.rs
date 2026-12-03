@@ -427,7 +427,7 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
 }
 
 /// One of `--stdio`, NAME and `--listen` (T-124), else a usage error.
-fn one_mode(args: &ServeArgs) -> Result<(), Refusal> {
+pub(crate) fn one_mode(args: &ServeArgs) -> Result<(), Refusal> {
     let listen = !args.listen.is_empty();
     match (args.stdio, &args.name, listen) {
         (false, None, false) => Err(Refusal::usage(

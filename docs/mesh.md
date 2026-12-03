@@ -485,7 +485,11 @@ it on a paused clock.
   line gives it for the owner's `net add`. The metadata read is a
   connection beside the node's road, which rule 2 of `AGENTS.md` does not
   name: it is opt-in by the word `cloud` until the owner rules (T-1095,
-  Decision). Not yet built: `podssh doctor --net`'s TCP checks of the routes
+  Decision). Each word is checked before anything is read, and an exit
+  finds its networks only once its road's own checks passed, so a pair
+  that is missing is refused with no scan and no metadata read (T-1107);
+  the relay role of `--relay` reads its ranges at its start, and finds
+  them then. Not yet built: `podssh doctor --net`'s TCP checks of the routes
   that a node publishes.
 - **Share** (T-433). `podssh share` adds, removes and lists the services of
   a running node by name, for the members that the policy lets in: a

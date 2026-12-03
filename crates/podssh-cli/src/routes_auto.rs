@@ -23,6 +23,7 @@
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::sync::OnceLock;
 
 use podssh_ssh::LogLevel;
 
@@ -306,10 +307,29 @@ pub(crate) fn read_asked(text: &str) -> Asked {
 }
 
 /// The node's arguments with `--routes auto` read into ranges, or `None`
-/// when it has no word to find. The lines say each network found and where
-/// from. A node with neither `--exit` nor `--relay` is left to the exit's
-/// own check, which refuses `--routes` in its words.
+/// when it has no word to find. A node with neither `--exit` nor `--relay`
+/// is left to the exit's own check, which refuses `--routes` in its words.
+///
+/// Each word is checked first, and nothing is read before (T-1107). The
+/// relay role of `--relay` reads its ranges at its start, so its networks
+/// are found now, with a line for each. An exit alone finds them later,
+/// once its road's own checks passed (a pair that is missing, a door): its
+/// `routes` are then the ranges given, and [`found_later`] gives the rest
+/// as `crate::node_exit` asks for it, so that a refusal of the node's input
+/// comes before any scan and before a cloud's metadata service is asked.
 pub(crate) fn expand(args: &NodeArgs, err: &mut dyn Write) -> Result<Option<NodeArgs>, Refusal> {
+    expand_with(args, err, &mut |later| {
+        let _ = LATER.set(later);
+    })
+}
+
+/// [`expand`], with `keep` taking what an exit alone finds later (a test
+/// keeps it in place of the process's).
+pub(crate) fn expand_with(
+    args: &NodeArgs,
+    err: &mut dyn Write,
+    keep: &mut dyn FnMut(Later),
+) -> Result<Option<NodeArgs>, Refusal> {
     let asked = args.routes.as_deref().map(read_asked).unwrap_or_default();
     if !asked.auto {
         let why = match (asked.cloud, args.routes_exclude.is_some()) {
@@ -322,8 +342,57 @@ pub(crate) fn expand(args: &NodeArgs, err: &mut dyn Write) -> Result<Option<Node
     if !args.exit && !args.relay {
         return Ok(None);
     }
-    let given = ranges("--routes", &asked.given.join(","))?;
-    let excludes = ranges("--routes-exclude", args.routes_exclude.as_deref().unwrap_or(""))?;
+    let text = args.routes.as_deref().unwrap_or_default();
+    if asked.given.iter().any(String::is_empty) {
+        return Err(Refusal::usage(format!("--routes {text}: an empty word, between two commas or at an end")));
+    }
+    let given = ranges("--routes", &asked.given.join(","), args.exit)?;
+    // A flag given empty names no range: it is a slip, never "none".
+    let excludes = match args.routes_exclude.as_deref() {
+        Some(text) if text.trim().is_empty() => {
+            let why = "--routes-exclude names no range: give ADDR/BITS or one address, or leave it out";
+            return Err(Refusal::usage(why));
+        }
+        Some(text) => ranges("--routes-exclude", text, false)?,
+        None => Vec::new(),
+    };
+    let later = Later { cloud: asked.cloud, words: asked.given.clone(), given, excludes };
+    if !args.relay {
+        let routes = (!later.words.is_empty()).then(|| later.words.join(","));
+        keep(later);
+        return Ok(Some(NodeArgs { routes, ..args.clone() }));
+    }
+    let mut words = later.words.clone();
+    words.extend(find(&later, args.exit, err));
+    let routes = (!words.is_empty()).then(|| words.join(","));
+    Ok(Some(NodeArgs { routes, ..args.clone() }))
+}
+
+/// What an exit alone finds once its road's checks passed: the words of
+/// `--routes` already checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Later {
+    pub cloud: bool,
+    /// The ranges given beside `auto`, as given.
+    pub words: Vec<String>,
+    given: Vec<Net>,
+    excludes: Vec<Net>,
+}
+
+static LATER: OnceLock<Later> = OnceLock::new();
+static FOUND: OnceLock<Vec<String>> = OnceLock::new();
+
+/// The networks that `--routes auto` of an exit alone found, past the
+/// ranges given: read once, at the first call, with a line for each on
+/// stderr; none when the node asked for none.
+pub(crate) fn found_later() -> &'static [String] {
+    let Some(later) = LATER.get() else { return &[] };
+    FOUND.get_or_init(|| find(later, true, &mut std::io::stderr()))
+}
+
+/// The networks found, past the ranges given, each said with where from,
+/// then the list that `--routes` takes.
+fn find(later: &Later, exit: bool, err: &mut dyn Write) -> Vec<String> {
     let mut found = Vec::new();
     // Each table of the kernel, and its parser: a network and its device a line.
     type Parse = fn(&str) -> Vec<(Net, String)>;
@@ -337,10 +406,10 @@ pub(crate) fn expand(args: &NodeArgs, err: &mut dyn Write) -> Result<Option<Node
             Err(why) => say(err, &format!("{file}: {why}; no network of it is found")),
         }
     }
-    if asked.cloud {
+    if later.cloud {
         found.extend(crate::routes_auto_cloud::find(err));
     }
-    let plan = plan(found, &excludes, &crate::node_exit_own::addresses());
+    let plan = plan(found, &later.excludes, &crate::node_exit_own::addresses());
     for one in &plan.kept {
         say(err, &format!("{}, from {}", one.net, one.from));
     }
@@ -348,10 +417,12 @@ pub(crate) fn expand(args: &NodeArgs, err: &mut dyn Write) -> Result<Option<Node
         say(err, &format!("{} from {} is left out: {why}", one.net, one.from));
     }
     tell_resolvers(&plan.kept, err);
-    let mut words = asked.given.clone();
-    words.extend(plan.kept.iter().filter(|one| !given.contains(&one.net)).map(|one| one.net.to_string()));
+    let new: Vec<String> =
+        plan.kept.iter().filter(|one| !later.given.contains(&one.net)).map(|one| one.net.to_string()).collect();
+    let mut words = later.words.clone();
+    words.extend(new.iter().cloned());
     let list = words.join(",");
-    match (plan.kept.is_empty(), args.exit) {
+    match (plan.kept.is_empty(), exit) {
         (true, _) => say(err, "found no network to route"),
         (false, true) => say(
             err,
@@ -362,18 +433,21 @@ pub(crate) fn expand(args: &NodeArgs, err: &mut dyn Write) -> Result<Option<Node
         ),
         (false, false) => say(err, &format!("routes {list}")),
     }
-    let routes = (!words.is_empty()).then_some(list);
-    Ok(Some(NodeArgs { routes, ..args.clone() }))
+    new
 }
 
 /// The ranges of a flag's text, as `--routes` reads them; none for an
-/// empty text.
-fn ranges(flag: &str, text: &str) -> Result<Vec<Net>, Refusal> {
+/// empty text. `exit`: a range of public addresses alone is refused, as an
+/// exit dials those with no range (`crate::node_routes`).
+fn ranges(flag: &str, text: &str, exit: bool) -> Result<Vec<Net>, Refusal> {
     if text.trim().is_empty() {
         return Ok(Vec::new());
     }
     let list =
         podssh_relay::serve::ranges::list(text).map_err(|why| Refusal::usage(format!("{flag} {text}: {why}")))?;
+    if exit {
+        crate::node_routes::refuse_public(flag, &list)?;
+    }
     Ok(list.iter().filter_map(|(_, range)| Net::new(range.network(), range.bits())).collect())
 }
 

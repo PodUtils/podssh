@@ -166,6 +166,8 @@ pub mod node_exit;
 // Each caller's counts of the exit, for `podssh status` (T-721).
 pub(crate) mod node_exit_count;
 pub(crate) mod node_exit_own;
+// The ranges of an exit's --routes, judged before anything is read (T-1107).
+pub(crate) mod node_routes;
 // `podssh node --routes auto`: the networks that the node reaches, found at
 // its start, and a cloud's with `auto,cloud` (T-1095).
 pub(crate) mod routes_auto;

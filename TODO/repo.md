@@ -8214,7 +8214,7 @@ F11 and F12
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8238,12 +8238,66 @@ the pair first; the usage rules of serve before the reaper; `require` judged wit
 `--print-unit` runs the checks of `--install` that read no host. One table-driven test of the order (the refusal comes
 with no scan, no child, no connection).
 
+## Decision
+
+- An exit alone (`--exit` with no `--relay`) finds the networks of `--routes auto` in `crate::node_exit::ready`,
+  which each road calls once its own checks passed (the pair, the door, the key) and before it connects; its words
+  are checked at the start and nothing is read then. Lost: a copy of each road's choice (the pair's, DERP's unasked,
+  the tunnels' unasked, the Piping Server's) before the scan, to refuse a missing pair first: it would be a second
+  copy of `run_node`'s order, wrong as soon as a road is added. The relay role of `--relay` reads `args.routes` at
+  its start (`crate::node_quick_relay`), so it still finds them at the start, after the words.
+- A range of public addresses alone in an exit's `--routes` is refused (64): the exit dials each public address with
+  no range, so the range changes nothing that it does, and taking it in silence lets its owner think it does. One
+  address alone stays (`ADDR/32`), as the exit dials an address of its own host only where a range names it alone,
+  and that address can be public; a range that holds a range that is not public (`172.0.0.0/8` holds
+  `172.16.0.0/12`) stays too. Lost: taking it with a note (the owner reads a line that the flag did nothing, but a
+  unit then carries a flag that does nothing); refusing it for the relay role's `--routes` too (`relay serve
+  --routes` is the role's own contract; not changed here).
+- `--privsep require` with `--no-shell` (or `--gateway`) is met with no helper, also as root, and its line says so.
+  `require` asks that each session's program start from a helper and never keep `NoNewPrivs`; where no session runs
+  a program there is nothing to start, and root's refusal is about a helper that would hand each session every
+  capability, which no helper here does. The manual says so. Lost: refusing it as a contradiction (64): a unit of
+  `--privsep require` that later gains `--gateway` would stop starting for no gain of safety.
+- `serve NAME --print-unit` makes the checks of `--install` that read no host for this user's unit: the token of
+  `--tunnel-token-file` through the reader of secret files, then the pair or another road; the same function serves
+  `--install`, which did not read the token before. A system unit is not judged so: its USER reads both from USER's
+  own files, which this user (root) may not read as a user's own.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
-cargo test -p podssh-cli --test serve_service --test serve_node --lib routes_auto
+cargo test -p podssh-cli --test input_order --test serve_service --test node_install --test serve_node
+cargo test -p podssh-cli --lib -- routes_auto node_routes serve_privsep serve_service
 ```
+
+## Done
+
+Drafted 2026-12-03 (UNVERIFIED: no build, no run):
+
+- F12, F11: `crates/podssh-cli/src/routes_auto.rs` checks each word before anything is read (an empty word, an
+  empty `--routes-exclude`, a range that is none, a public range of an exit); an exit alone keeps what it asked
+  (`Later`) and finds its networks at the first call of `found_later`, which `crate::node_exit::ready` and `dial`
+  make once the road's checks passed; `--relay` finds them at the start, as before. `crate::node_routes` (new)
+  judges a range of public addresses alone, and `crate::node_exit::check` refuses one in `--routes` too.
+- F10: `crate::serve_service::usage` makes serve's checks that read nothing (one mode, the node's flags, `--listen`
+  and its caps, `--pty`, `--keep-lease`, `--shell` with `--no-shell`, `--privsep`) before the lock, the child of
+  `--detach` and the reaper; `serve::run` makes them again. `--privsep require` with `--no-shell` is met, and its
+  line says so (Decision); the manual says so.
+- F8: `node_install::serve::unit_checks` (the token through the secret reader, then the pair or another road),
+  made by `--install` and by `--print-unit` of this user's unit.
+- Tests: `crates/podssh-cli/tests/input_order.rs` (new, one table: each refusal with its code and line, and no
+  scan line, no reaper line, no unit), `routes_auto_tests.rs` (the new refusals; an exit alone says nothing and
+  keeps its ask), `node_routes.rs`' table, `serve_privsep.rs`' row, `tests/node_install.rs` and
+  `tests/serve_service.rs` (a printed unit of serve with its pair, and 78 with none).
+
+Merged 2026-12-03 (Linux x86_64, Rust 1.99.0): one sentence of `notes_routes_auto.rs` cut to 25 words. Clippy of the
+gate's packages: clean; `podssh-cli --lib` 1,504 passed; `--test input_order` 2, `--test serve_service` 6, `--test
+node_install` 6, `--test serve_node` 6, `--test man_page` 12: passed. Planted: serve's words checked after the reaper
+(`usage` made to pass) fails `input_order` ("the reaper," came first), and the test passes on the code. Each
+UNVERIFIED above holds by these runs.
+- Left for the lead: `cargo todo remap` of `crates/podssh-cli/src/man/notes_pair.rs` and
+  `crates/podssh-cli/src/node_exit.rs` (lines moved under cited ones); `docs/STATUS.md`.
 
 # T-1108: The black-box pass of 2026-12-03: each line and exit code true
 
