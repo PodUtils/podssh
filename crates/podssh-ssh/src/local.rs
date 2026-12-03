@@ -265,7 +265,10 @@ async fn carry(handle: &Handle<Client>, forward: &LocalForward, conn: Accepted, 
             if let Ok((Err(e), _)) = &failed
                 && refuses_the_forward(e)
             {
-                counts.set_state(&forward.shown, crate::tally::State::Refused, Some(&why), None);
+                // The code's words alone, as the result file's `reason`
+                // holds them; the line below says the server's text too.
+                let reason = open_failure(e, None);
+                counts.set_state(&forward.shown, crate::tally::State::Refused, Some(&reason), None);
             }
             log.info(&format!("{}: the server could not open {target}: {why}", forward.shown));
             if let Some(version) = socks {

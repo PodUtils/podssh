@@ -264,7 +264,7 @@ Read:
   At that point no request has reached the server.
 - The command starts with the exec, shell or subsystem request
   (`crates/podssh-ssh/src/session.rs:160-195`). `-W` reads stdin only after its
-  channel opens (`crates/podssh-ssh/src/forward.rs:72-109`). `-N` never reads
+  channel opens (`crates/podssh-ssh/src/forward.rs:72-111`). `-N` never reads
   stdin (`crates/podssh-ssh/src/run.rs:230-235`).
 - Measured by the reporter (read in the reports, not verified here): on one
   target the drop came back 3 times in 3, while other targets worked in the
@@ -396,8 +396,8 @@ Read:
   (`crates/podssh-ssh/src/run.rs`, lines 141-149 at `8cf2587`). russh 0.64.1 ends the session with
   no error when the server sends SSH_MSG_DISCONNECT.
 - `-W` gives 0 when the far end closes and when stdout closes
-  (`crates/podssh-ssh/src/forward.rs:117-121`), and 255 when the connection
-  died (`crates/podssh-ssh/src/forward.rs:141-148`).
+  (`crates/podssh-ssh/src/forward.rs:119-123`), and 255 when the connection
+  died (`crates/podssh-ssh/src/forward.rs:143-150`).
 - An exit status above 255 gives 255 (`crates/podssh-ssh/src/io.rs`, lines
   209-211 at `8cf2587`).
   OpenSSH passes the value to `exit()`, so 256 reads as 0 there. podssh's
@@ -7661,3 +7661,9 @@ Planted: `join` that leaves each text out fails `serve_s_words_of_a_refusal_reac
 passes on the code. Against OpenSSH's sshd (`AllowTcpForwarding no`), by hand: `podssh ssh -W 127.0.0.1:1` says
 "open failed: administratively prohibited: open failed", as OpenSSH's client says it; exit 255. Each UNVERIFIED above
 holds by these runs.
+
+2026-12-03, from the default suite of the next batch: `--test persist_forwards` found the result file's
+`forwards[].reason` holding the server's text too ("administratively prohibited: open failed"), where the result
+file says the reason of RFC 4254 alone. The state's reason is the code's words again (`forward.rs`, `local.rs`), and
+the line on stderr keeps the server's text: `--test persist_forwards` 3, `--test jump_vsock` 4, `podssh-ssh --lib`:
+passed.

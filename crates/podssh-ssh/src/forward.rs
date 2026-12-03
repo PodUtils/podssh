@@ -79,8 +79,10 @@ pub async fn stdio(handle: &Handle<Client>, target: &StdioTarget, log: &Log) -> 
         (Err(e), said) => {
             counts.failed();
             // The forward is its one channel: one that did not open is a
-            // refusal, with the server's reason (T-840).
-            let why = crate::local::open_failure(&e, said.as_deref());
+            // refusal, with the server's reason (T-840): the code's words
+            // alone, as the result file's `reason` holds them; the line
+            // below says the server's own text too (T-1111).
+            let why = crate::local::open_failure(&e, None);
             counts.set_state(&name, crate::tally::State::Refused, Some(&why), None);
             log.error(&refusal_words(target, &e, said.as_deref()));
             crate::outcome::failed("forward");

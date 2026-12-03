@@ -2278,7 +2278,7 @@ The line was `podssh pipe: the server could not open a connection to 127.0.0.1:1
 - Read (at `b981f5f`): `forward::open` and `refusal_words` put that `Display` after the target
   (`crates/podssh-ssh/src/forward.rs:49`); `describe` had no case for it (`crates/podssh-ssh/src/run_words.rs:38`
   is the new one); `open_failure` gave `{other:?}` for a reason of the server's own
-  (`crates/podssh-ssh/src/local.rs:312`).
+  (`crates/podssh-ssh/src/local.rs:315`).
 - Read: OpenSSH's words of each reason exist once already, `unopened::reason_text`
   (`crates/podssh-ssh/src/unopened.rs:77`), with a reason of the server's own made one safe line.
 - Searched: the other lines that put a russh error of a channel's open into words with `{e}` or `{other:?}`:

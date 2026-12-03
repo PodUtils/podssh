@@ -857,7 +857,7 @@ Read:
    to `Request::StdioForward` (`crates/podssh-ssh/src/options.rs`, lines 67-68 at `f6af943`).
 2. Open a socket with `channel_open_direct_streamlocal` in
    `crates/podssh-ssh/src/forward.rs`, and use the copy loop of `stdio`
-   (`crates/podssh-ssh/src/forward.rs:72-149`) for both kinds.
+   (`crates/podssh-ssh/src/forward.rs:72-151`) for both kinds.
 3. A server that refuses the channel (OpenSSH with
    `AllowStreamLocalForwarding no`) gives its reason, and 255, as for TCP.
 4. Change the help of the `-W` row (`crates/podssh-cli/src/flags.rs:143-144`)
@@ -940,7 +940,7 @@ many bytes moved.
 
 ## Premise
 
-Read: today the only forward is `-W` (`crates/podssh-ssh/src/forward.rs:72-149`),
+Read: today the only forward is `-W` (`crates/podssh-ssh/src/forward.rs:72-151`),
 and it counts nothing. The escapes are `~.`, `~R`, `~?` and `~~`
 (`crates/podssh-ssh/src/escape.rs:1-25`); OpenSSH also has `~#`, which lists
 the forwarded connections. `podssh status` (T-051) runs in another process,
@@ -994,11 +994,11 @@ count each chunk twice, and the unit test fails.
 2026-10-11. The counts, the table and the listing in
 `crates/podssh-ssh/src/tally.rs:1-278`; `-L` and `-D` count at
 `crates/podssh-ssh/src/local.rs:157-163`, `crates/podssh-ssh/src/local.rs:255` and
-`crates/podssh-ssh/src/local.rs:288`, `-R` at
+`crates/podssh-ssh/src/local.rs:291`, `-R` at
 `crates/podssh-ssh/src/remote.rs:180`, `crates/podssh-ssh/src/remote_join.rs:27`
 and `crates/podssh-ssh/src/remote_join.rs:48`, `-W` at
 `crates/podssh-ssh/src/forward.rs:41` and
-`crates/podssh-ssh/src/forward.rs:92`; `~#` at
+`crates/podssh-ssh/src/forward.rs:94`; `~#` at
 `crates/podssh-ssh/src/escape.rs:98` and `crates/podssh-ssh/src/io.rs:323`,
 and the lines of `-v` at `crates/podssh-ssh/src/run.rs:244`.
 - `cargo test -p podssh-ssh -- forward_counts`: 3 passed: 262144 bytes up and
@@ -1656,7 +1656,7 @@ the SOCKS form gives a server whose egress is closed a way out through the clien
   `HTTPS_PROXY` when it is set (`crates/podssh-ssh/src/remote.rs` lines 170-190 at `6f6eda2`).
 - Read: `-L` and `-D` read a socket path on either side with OpenSSH's field reader
   (`crates/podssh-cli/src/ssh/local_spec.rs:135-173`); `-L` opens `direct-streamlocal@openssh.com`
-  to a socket on the server (`crates/podssh-ssh/src/local.rs:303`); the SOCKS side of `-D` reads a
+  to a socket on the server (`crates/podssh-ssh/src/local.rs:306`); the SOCKS side of `-D` reads a
   client's request and answers once the server's channel opened
   (`crates/podssh-ssh/src/socks.rs:1-5`); `podssh pipe unix-connect:` reaches a local socket, and
   the attempt is the probe (`crates/podssh-cli/src/pipe/unix.rs:1-9`).

@@ -611,8 +611,8 @@ at `crates/podssh-ssh/src/outcome.rs:299-310`, and the cause of a failure
 at `crates/podssh-ssh/src/outcome.rs:312-333`. The bytes are counted where
 they pass: stdin at `crates/podssh-ssh/src/io.rs:285`, stdout and stderr at
 `crates/podssh-ssh/src/io/msg.rs:171`, `-W` at
-`crates/podssh-ssh/src/forward.rs:105` and
-`crates/podssh-ssh/src/forward.rs:122`. The status and the signal at
+`crates/podssh-ssh/src/forward.rs:107` and
+`crates/podssh-ssh/src/forward.rs:124`. The status and the signal at
 `crates/podssh-ssh/src/io/msg.rs:58` and `crates/podssh-ssh/src/io/msg.rs:63`,
 the end at `crates/podssh-ssh/src/session.rs:44`; the class of a hop's
 failure at `crates/podssh-ssh/src/run.rs:152-163` and
