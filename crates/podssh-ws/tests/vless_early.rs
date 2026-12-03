@@ -13,7 +13,7 @@ mod vless_support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use podssh_ws::vless::{self, AtEnd, Dial, Server};
+use podssh_ws::vless::{self, AnswerWait, AtEnd, Dial, Server};
 use podssh_ws::vless_early::{self, Opened};
 use podssh_ws::{ProxyChoice, Trust};
 use tokio::io::AsyncReadExt;
@@ -41,6 +41,7 @@ fn dial(root: &std::path::Path, nonce: &[u8], window: &Arc<vless::ReplayWindow>)
         timeout: LIMIT,
         answer: vless::ANSWER_WAIT,
         silence_is_ready: false,
+        answer_wait: AnswerWait::Bound,
         at_end: AtEnd::Now,
         early: Some(vless::early::Early::new(window.clone(), nonce.to_vec())),
     }

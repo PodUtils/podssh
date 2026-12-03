@@ -82,7 +82,8 @@ fn exit_dial(ranges: Vec<Range>) -> Arc<ExitDial> {
             if exit_caller::outside(&found, &lent).is_some() {
                 return Err(Refusal::Other(exit_caller::not_dialed(&host, port)));
             }
-            tokio::net::TcpStream::connect(found[0]).await.map_err(|e| Refusal::NoTarget(e.to_string()))
+            let tcp = tokio::net::TcpStream::connect(found[0]).await;
+            tcp.map(pod_proxy::Stream::Tcp).map_err(|e| Refusal::NoTarget(e.to_string()))
         })
     })
 }

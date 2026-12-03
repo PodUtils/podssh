@@ -37,7 +37,7 @@ use std::time::Duration;
 use podssh_relay::e2e::Refusal as NodeRefusal;
 use podssh_relay::identity::PublicKey;
 use podssh_relay::reverse::routes::{ExitDial, Route};
-use podssh_ws::dial::ProxyChoice;
+use podssh_ws::dial::{ProxyChoice, Stream};
 use tokio::net::TcpStream;
 use tokio::time::Instant;
 
@@ -190,8 +190,10 @@ pub(crate) fn dial(me: PublicKey) -> Option<Arc<ExitDial>> {
     let ranges: Arc<Vec<Range>> = Arc::new(dialled(plan).iter().map(|(_, range)| *range).collect());
     let dial: Arc<ExitDial> = Arc::new(move |peer: PublicKey, host: String, port: u16| {
         let ranges = ranges.clone();
-        let opened: Pin<Box<dyn Future<Output = Result<TcpStream, NodeRefusal>> + Send>> =
-            Box::pin(async move { open(&me, &peer, &host, port, &ranges).await });
+        // The exit dials each checked address itself, so its stream is plain
+        // TCP, which a handover can move.
+        let opened: Pin<Box<dyn Future<Output = Result<Stream, NodeRefusal>> + Send>> =
+            Box::pin(async move { open(&me, &peer, &host, port, &ranges).await.map(Stream::Tcp) });
         opened
     });
     Some(dial)

@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use podssh_ws::proxy_nodes::{carry, list, Dial};
-use podssh_ws::vless::AtEnd;
+use podssh_ws::vless::{AnswerWait, AtEnd};
 use podssh_ws::{ProxyChoice, Trust};
 use tokio::io::AsyncReadExt;
 
@@ -22,6 +22,7 @@ async fn version_line(node: &podssh_ws::proxy_nodes::Node) -> Result<String, Str
         timeout: NODE_WAIT - Duration::from_secs(4),
         answer: NODE_WAIT - Duration::from_secs(4),
         silence_is_ready: false,
+        answer_wait: AnswerWait::Bound,
         at_end: AtEnd::Now,
         early: None,
     };

@@ -8,17 +8,19 @@
 //! A Unix socket is handed on as a `TcpStream`, as `pod-relay` connects it
 //! (on Windows too): a connected stream socket of any family
 //! carries bytes as a TCP one does. So each target of a route is one type,
-//! and the upgrade in place moves its socket to the next binary as it
-//! moves a TCP target's.
+//! `pod-relay`'s `Prefixed<Stream>` with no byte given back, and the upgrade
+//! in place moves its socket to the next binary as it moves a TCP target's.
 
 use std::io;
 
+use pod_core::Prefixed;
 use podssh_relay::e2e::{ends, Ask, Refusal as NodeRefusal};
 use podssh_relay::identity::PublicKey;
 use podssh_relay::reverse::exit_caller;
 use podssh_relay::reverse::node::{Admit, NO_ROOM};
 use podssh_relay::reverse::routes::Routes;
 use podssh_relay::reverse::{Handler, Opening, SessionId};
+use podssh_ws::dial::Stream;
 use tokio::io::{AsyncWriteExt, DuplexStream};
 use tokio::net::TcpStream;
 
@@ -37,11 +39,12 @@ pub(crate) async fn open(
     key: &PublicKey,
     ask: &Ask,
     admit: impl FnOnce() -> bool,
-) -> Result<TcpStream, NodeRefusal> {
+) -> Result<Prefixed<Stream>, NodeRefusal> {
     match ask {
         Ask::Route(name) => {
             if let Some(route) = node_unix::find(name) {
-                return open_unix(routes, key, &route, admit).await;
+                let stream = open_unix(routes, key, &route, admit).await?;
+                return Ok(Prefixed::new(Vec::new(), Stream::Tcp(stream)));
             }
         }
         // A node whose targets are all Unix routes has no target of its own;

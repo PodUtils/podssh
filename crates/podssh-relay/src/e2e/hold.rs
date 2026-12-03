@@ -15,9 +15,19 @@ use crate::session::SessionId;
 
 /// The holds of the channels of this process: each node takes them
 /// (`ends::Node::holds`), so a handover finds the channel of each road.
+/// They know pod-relay's targets from the first call: a channel that this
+/// process serves through its own handler (`Routes::open_with`) holds a
+/// `Prefixed<Stream>`, whose socket only pod-relay's taker can take out;
+/// without it each such move fails with "its target is no TCP connection".
 pub fn holds() -> Arc<Holds> {
     static HOLDS: OnceLock<Arc<Holds>> = OnceLock::new();
-    HOLDS.get_or_init(Arc::default).clone()
+    HOLDS
+        .get_or_init(|| {
+            let holds = Arc::new(Holds::default());
+            holds.take_with(pod_relay::reverse::tcp::socket);
+            holds
+        })
+        .clone()
 }
 
 /// `task`, the channel's task of a session that the layer opens now, with a

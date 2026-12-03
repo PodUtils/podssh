@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use aes::cipher::{BlockCipherDecrypt, KeyInit};
 use pod_tls::crypto::aead::{Aead, AeadId};
-use podssh_ws::vmess::{self, AtEnd, Dial, Server};
+use podssh_ws::vmess::{self, AnswerWait, AtEnd, Dial, Server};
 use podssh_ws::ProxyChoice;
 use tokio::io::AsyncWriteExt;
 
@@ -285,6 +285,7 @@ async fn the_road_s_header_opens_to_the_target_and_keys_its_first_chunk() {
         timeout: LIMIT,
         answer: Duration::from_millis(300),
         silence_is_ready: true,
+        answer_wait: AnswerWait::Bound,
         at_end: AtEnd::Now,
         early: None,
     };

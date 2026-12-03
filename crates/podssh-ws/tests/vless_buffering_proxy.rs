@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
-use podssh_ws::vless::{self, AtEnd, Dial, Server, VlessError};
+use podssh_ws::vless::{self, AnswerWait, AtEnd, Dial, Server, VlessError};
 use podssh_ws::{ProxyChoice, Trust};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -66,6 +66,7 @@ fn dial() -> Dial {
         timeout: LIMIT,
         answer: vless::ANSWER_WAIT,
         silence_is_ready: false,
+        answer_wait: AnswerWait::Bound,
         at_end: AtEnd::Now,
         early: None,
     }
