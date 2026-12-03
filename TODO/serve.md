@@ -695,6 +695,33 @@ Merged, built and run by the main session the same day:
 The record's part of it is done (2026-11-14: `cargo todo check` and `cargo todo counts` agree; each citation was moved with its file since). Left: the run in the build image (T-251): `scripts/interop-pty.py` against serve and the `-tt` cases of
 `scripts/interop.sh`.
 
+Drafted 2026-12-03 for that run (no build, no run in the draft): `scripts/interop-servepty.py`, a harness of its own
+(prefix `servepty`, 28 checks, a floor of 28 in `scripts/interop-baseline.txt`), because the ids of one file of the
+baseline share one prefix and `scripts/interop-pty.py` is near its 500 lines. It starts `podssh serve --listen
+127.0.0.1:0` with a throwaway host key, the test key as its one `--authorized-key` and `--shell /bin/sh`, and reads
+the port from serve's line. Then OpenSSH's `ssh -tt` and podssh's `podssh ssh --direct -t`, each from a local pty,
+get the checks of `interop-pty.py`: a shell, 40x100 at `stty size`, a resize to 50x120, Ctrl-C, `vi`, `less`, `top`,
+exit 7, the local terminal restored, and `~.` (255, the terminal restored). Then the `-tt` cases of
+`scripts/interop.sh:418-446` through pipes, with each client: `tty` names a slave under `/dev`, Ctrl-C ends `sleep
+30` (exit 9), `vi` saves a file. Last, SIGTERM ends serve within 10 s. Each wait has a time limit; the harness's
+bound (`SERVEPTY_LIMIT`, 600 s) sends TERM, and the driver then stops serve and its ptys and removes its directory.
+`scripts/interop-servepty.sh` (a support file) runs it as the part `servepty` of `scripts/interop.sh`. The plant
+`t110-no-window-change` (serve takes a `window-change` and leaves the pty's size) must fail
+`servepty.openssh.resize` and `servepty.podssh.resize`. `docs/development.md` (the gate's item 7) names the harness.
+
+Merged, built and run by the main session on 2026-12-03 (Linux x86_64, Rust 1.99.0, OpenSSH 9.6p1's client, a pty
+granted on the host):
+
+- `python3 scripts/interop-servepty.py target/debug/podssh KEY WORKDIR`, the driver alone with a throwaway ed25519
+  key (`ssh-keygen -q -t ed25519 -N ''`): 28 ok, 0 FAIL, exit 0.
+- `cargo todo interop` (the ids of the scripts against the baseline): "841 ids of 65 harnesses meet
+  scripts/interop-baseline.txt", exit 0.
+- The plant `t110-no-window-change`, applied by hand to the tree, rebuilt and the driver run again: exactly
+  `servepty.openssh.resize` and `servepty.podssh.resize` failed (rows 24, columns 80 at `stty -a`), 26 ok, exit 1;
+  then reverted.
+- Left (the build image, which Q88 defers): `INTEROP_ONLY=servepty sh scripts/interop.sh target/debug/podssh` (the
+  script installs its tools with `apk`) and `sh scripts/plant-each.sh t110-no-window-change`.
+
 # T-111: `podssh serve` with no `/dev/ptmx`: the line discipline, and Ctrl-C to the child's process group
 
 **Source:** `docs/ROADMAP.md:190-195`, `docs/design.md:663-667`,
@@ -1062,10 +1089,10 @@ out with matching digests.
   T-079), and the operator connects through the relay (T-084).
 - Read: `vi`, `less` and `top` need a real pty (`docs/terminal.md:257-261`).
   The measured sandboxes have no `/dev/ptmx` (`docs/target-environment.md:26`,
-  `docs/STATUS.md:539`). With no pty device, no podssh code can give the child
+  `docs/STATUS.md:540`). With no pty device, no podssh code can give the child
   a tty: shims are excluded (`docs/decisions.md:115`).
 - Read: one relay session carries 64 MiB, both directions together
-  (`docs/relay.md:765`; measured: `docs/STATUS.md:547`). 200 MiB each way
+  (`docs/relay.md:765`; measured: `docs/STATUS.md:548`). 200 MiB each way
   needs the new sessions of T-137.
 - Read: the box matches the sandbox, except the `EACCES` on loopback
   `connect()` (`scripts/test_in_box.sh:67-74`).
@@ -2953,7 +2980,7 @@ no reason (`docs/target-environment.md:88-89`).
   the report are older; the content is at the lines given here.
 - Read: the report says that `docs/cli.md` records why podssh does not call
   `getpwuid`. It does not; that record is `docs/target-environment.md:37-44`.
-- Read: a sandbox mounts `/tmp` and `$HOME` noexec (`docs/STATUS.md:539`):
+- Read: a sandbox mounts `/tmp` and `$HOME` noexec (`docs/STATUS.md:540`):
   the mode bits pass there, the exec fails, and `access(X_OK)` fails. doctor
   runs a real copy, as "only a real attempt tells them apart"
   (`crates/podssh-cli/src/doctor/host.rs:246-248`).
@@ -3009,7 +3036,7 @@ a data file `dash` (mode 0644), a data file with mode 0755 (the spawn or its
 run fails), a link to a missing file and a good shell: each failure is
 named, and the good shell wins. A planted `exists()` test fails the
 directory case (`t222-exists-test`). A copy of `/bin/sh` in `/dev/shm`
-(noexec: `docs/STATUS.md:486`) is refused as `--shell`, in serve_shell.rs
+(noexec: `docs/STATUS.md:487`) is refused as `--shell`, in serve_shell.rs
 and through the binary in crates/podssh-cli/tests/serve_openssh.rs, each
 "did not run" where `/dev/shm` is not noexec. The binary refuses a missing
 named shell with 78, and OpenSSH's client meets the same line. The static
@@ -3027,10 +3054,10 @@ the entry joins the work order by its priority.
   `/bin/sh` after it. That choice is the client's, and stays apart; the server's search is
   crates/podssh-ssh/src/server/shell.rs. `serve` is a verb since T-107, with its flags in
   `crates/podssh-cli/src/flags/serve.rs` (Approach item 6's `flags.rs` is that file).
-- `docs/STATUS.md:538` is now the head of a table of two sandboxes and says nothing of noexec. The
-  noexec mount that the record measured is `/dev/shm` (`docs/STATUS.md:486`, `docs/STATUS.md:513`),
+- `docs/STATUS.md:539` is now the head of a table of two sandboxes and says nothing of noexec. The
+  noexec mount that the record measured is `/dev/shm` (`docs/STATUS.md:487`, `docs/STATUS.md:514`),
   and a home that runs no program is podvm's `/state/home` (`docs/target-environment.md:37-44`).
-  The Prove's `docs/STATUS.md:484` is `docs/STATUS.md:486`.
+  The Prove's `docs/STATUS.md:485` is `docs/STATUS.md:487`.
 - doctor's "only a real attempt tells them apart" moved to `crates/podssh-cli/src/doctor/host.rs:232`.
 - Approach item 2's spawn that fails: glibc's `execvp`, which Rust's `Command` calls with a
   `pre_exec`, hands a file that the kernel refuses with ENOEXEC to `/bin/sh` as a script, so the
@@ -3089,10 +3116,10 @@ criterion of M5 (T-113) needs them.
 
 - Read: `podssh doctor` asks for a pty with `posix_openpt`
   (`crates/podssh-cli/src/doctor/unix.rs:95-153`). Both real sandboxes have no
-  `/dev/ptmx` (`docs/STATUS.md:539`), and the target has no `/dev/pts`
+  `/dev/ptmx` (`docs/STATUS.md:540`), and the target has no `/dev/pts`
   (`docs/target-environment.md:26`).
 - Read: the box and the sandboxes run with `NoNewPrivs=1` and a seccomp
-  filter (`docs/STATUS.md:502`). With `NoNewPrivs=1`, a process can add a
+  filter (`docs/STATUS.md:503`). With `NoNewPrivs=1`, a process can add a
   filter of its own; a filter is inherited by each child.
 - Read, not measured here: for a program, a tty is the success of the tty
   `ioctl` calls on its descriptors. musl's `isatty` calls `TIOCGWINSZ`;
@@ -3176,8 +3203,8 @@ instance can be one more path of that list, and serve grants a `pty-req` on what
 
 2026-11-13 (T-248's draft; the measurements are [docs/research/serve-tty.md](../docs/research/serve-tty.md)).
 
-- The citations of the Premise moved: the sandboxes' "no `/dev/ptmx`" is `docs/STATUS.md:538`, the
-  box's `NoNewPrivs=1` and seccomp `docs/STATUS.md:501`, and the refusals of `unshare`, `mount` and
+- The citations of the Premise moved: the sandboxes' "no `/dev/ptmx`" is `docs/STATUS.md:539`, the
+  box's `NoNewPrivs=1` and seccomp `docs/STATUS.md:502`, and the refusals of `unshare`, `mount` and
   `chroot` `docs/target-environment.md:19`.
 - The third Premise holds, measured: a static glibc 2.39 `isatty` asks `TCGETS` and a static musl one
   `TIOCGWINSZ`.
