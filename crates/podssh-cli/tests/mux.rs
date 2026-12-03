@@ -22,7 +22,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const LIMIT: Duration = Duration::from_secs(30);
-const HOST: &str = "podtest@127.0.0.1";
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("podssh-mux-{name}-{}", std::process::id()));
@@ -65,6 +64,11 @@ impl Drop for ShortPlace {
 
 struct Setup {
     home: PathBuf,
+    /// The test's own user of the server, so that each test's mux has its
+    /// own key: where the cache's places are too long (macOS's TMPDIR), each
+    /// socket of this user goes to one short place, where two tests that run
+    /// at once must not meet.
+    host: String,
     port: u16,
     connections: Arc<std::sync::atomic::AtomicUsize>,
     _runtime: tokio::runtime::Runtime,
@@ -81,7 +85,7 @@ fn setup(name: &str) -> Setup {
     assert!(made.success());
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
     let (port, connections) = runtime.block_on(ssh_harness::start_counting(&key));
-    Setup { home, port, connections, _runtime: runtime }
+    Setup { home, host: format!("podtest-{name}@127.0.0.1"), port, connections, _runtime: runtime }
 }
 
 impl Setup {
@@ -106,7 +110,7 @@ impl Setup {
 
     /// `mux start` with the flags of the test's server.
     fn start(&self) -> Command {
-        self.start_as(HOST)
+        self.start_as(&self.host)
     }
 
     /// [`start`](Self::start) of `host`, a name of the test's server.
@@ -237,7 +241,7 @@ fn one_connection_carries_each_exec_and_each_forward_until_stop() {
     assert_eq!(out.status.code(), Some(0), "start: {err}");
     let _mux = Detached(pid_of(&err));
     let socket = text(&out.stdout).trim().to_string();
-    assert!(socket.ends_with("/mux/podtest@127.0.0.1.sock"), "start's stdout: {socket:?}");
+    assert!(socket.ends_with(&format!("/mux/{}.sock", s.host)), "start's stdout: {socket:?}");
     assert!(std::path::Path::new(&socket).exists(), "no socket at {socket}");
     // A second start finds it, makes nothing, and names what it did not
     // take: its forward and the connection flags of the test.
@@ -257,18 +261,18 @@ fn one_connection_carries_each_exec_and_each_forward_until_stop() {
     assert!(TcpStream::connect(("127.0.0.1", three)).is_err(), "a start that found its mux opened a forward");
     // Two commands, each through the one connection.
     for _ in 0..2 {
-        let out = ran(s.mux(&["exec", HOST, "greet"]));
+        let out = ran(s.mux(&["exec", &s.host, "greet"]));
         assert_eq!(out.status.code(), Some(0), "exec: {}", text(&out.stderr));
         assert_eq!(text(&out.stdout), ssh_harness::GREETING);
     }
     let file = s.home.join("ran");
     let append = format!("append {} 3 0", file.display());
-    let out = ran(s.mux(&["exec", HOST, &append]));
+    let out = ran(s.mux(&["exec", &s.host, &append]));
     assert_eq!(out.status.code(), Some(3), "the command's status: {}", text(&out.stderr));
     assert_eq!(s.connections.load(Ordering::SeqCst), 1, "each exec went over the mux's one connection");
     // PODSSH_LISTEN=no refuses a forward before the mux is asked (78).
     for (flag, forward) in [("-L", spec(three)), ("-D", three.to_string())] {
-        let mut cmd = s.mux(&["forward", "add", flag, &forward, HOST]);
+        let mut cmd = s.mux(&["forward", "add", flag, &forward, &s.host]);
         cmd.env("PODSSH_LISTEN", "no");
         let out = ran(cmd);
         assert_eq!(out.status.code(), Some(78), "forward add {flag}: {}", text(&out.stderr));
@@ -277,33 +281,33 @@ fn one_connection_carries_each_exec_and_each_forward_until_stop() {
     }
     // Two forwards added live; one removed, and the other still carries.
     for port in [one, two] {
-        let out = ran(s.mux(&["forward", "add", "-L", &spec(port), HOST]));
+        let out = ran(s.mux(&["forward", "add", "-L", &spec(port), &s.host]));
         assert_eq!(out.status.code(), Some(0), "forward add {port}: {}", text(&out.stderr));
     }
     assert!(echoes(one) && echoes(two), "both forwards carry");
-    let out = ran(s.mux(&["forward", "rm", "-L", &spec(one), HOST]));
+    let out = ran(s.mux(&["forward", "rm", "-L", &spec(one), &s.host]));
     assert_eq!(out.status.code(), Some(0), "forward rm: {}", text(&out.stderr));
     assert!(closed(one), "the forward that was removed still listens");
     assert!(echoes(two), "the other forward stopped with it");
-    let out = ran(s.mux(&["forward", "rm", "-L", &spec(one), HOST]));
+    let out = ran(s.mux(&["forward", "rm", "-L", &spec(one), &s.host]));
     assert_eq!(out.status.code(), Some(255), "a forward that is gone: {}", text(&out.stderr));
     assert_eq!(s.connections.load(Ordering::SeqCst), 1, "the forwards went over the same connection");
     // check, list, then stop: the mux ends, and its socket goes. check
     // writes running, the pid and the socket; list, the host first.
-    let out = ran(s.mux(&["check", HOST]));
+    let out = ran(s.mux(&["check", &s.host]));
     assert_eq!(out.status.code(), Some(0), "check: {}", text(&out.stderr));
     let check = fields(&out);
     assert_eq!(check.len(), 3, "{check:?}");
     assert!(check[0] == "running" && check[1].parse::<u32>().is_ok() && check[2] == socket, "{check:?}");
     let row = listed(&s, &socket).expect("list names the mux");
-    assert_eq!(row, [HOST, "running", check[1].as_str(), socket.as_str()], "list");
-    let out = ran(s.mux(&["stop", HOST]));
+    assert_eq!(row, [s.host.as_str(), "running", check[1].as_str(), socket.as_str()], "list");
+    let out = ran(s.mux(&["stop", &s.host]));
     assert_eq!(out.status.code(), Some(0), "stop: {}", text(&out.stderr));
     assert!(gone(&socket), "the socket stayed after stop");
     assert!(closed(two), "a forward of the mux outlived it");
-    let out = ran(s.mux(&["exec", HOST, "greet"]));
+    let out = ran(s.mux(&["exec", &s.host, "greet"]));
     assert_eq!(out.status.code(), Some(255), "exec with no mux: {}", text(&out.stderr));
-    assert!(text(&out.stderr).contains("no mux of podtest@127.0.0.1"), "{}", text(&out.stderr));
+    assert!(text(&out.stderr).contains(&format!("no mux of {}", s.host)), "{}", text(&out.stderr));
     assert_eq!(s.connections.load(Ordering::SeqCst), 1);
 }
 
@@ -315,7 +319,7 @@ fn no_listener_is_made_where_podssh_listen_is_no() {
     let out = ran(cmd);
     assert_eq!(out.status.code(), Some(78), "{}", text(&out.stderr));
     assert_eq!(s.connections.load(Ordering::SeqCst), 0, "a refused start connected");
-    let out = ran(s.mux(&["check", HOST]));
+    let out = ran(s.mux(&["check", &s.host]));
     assert_eq!(out.status.code(), Some(255), "{}", text(&out.stderr));
 }
 
@@ -324,10 +328,8 @@ fn no_listener_is_made_where_podssh_listen_is_no() {
 #[test]
 fn a_host_that_is_no_plain_name_is_listed_as_start_named_it() {
     let s = setup("named");
-    // The port is -p's too. In the URL, it makes this test's key its own: on
-    // macOS the key's long name sends each such socket to the one short place
-    // of this user, where two tests that run at once must not meet.
-    let host = format!("ssh://{HOST}:{}", s.port);
+    // The port is -p's, as in each start of the test.
+    let host = format!("ssh://{}", s.host);
     let out = ran(s.start_as(&host));
     let err = text(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "start: {err}");
@@ -364,7 +366,7 @@ fn a_connection_lost_in_a_command_says_so() {
         assert_eq!(out.status.code(), Some(0), "start: {err}");
         let _mux = Detached(pid_of(&err));
         let socket = text(&out.stdout).trim().to_string();
-        let out = ran(s.mux(&["exec", HOST, command]));
+        let out = ran(s.mux(&["exec", &s.host, command]));
         let err = text(&out.stderr);
         assert_eq!(out.status.code(), Some(255), "{command}: {err}");
         assert_eq!(err.lines().filter(|line| line.contains(said)).count(), 1, "{command}: {err}");
@@ -385,8 +387,7 @@ fn a_deep_cache_puts_the_socket_in_the_short_place() {
         cmd.env("PODSSH_CACHE_DIR", deep.join("cache")).env("HOME", &deep).env("TMPDIR", &deep).current_dir(&deep);
         cmd
     };
-    // Its own key, by the port: see the test of a host that is no plain name.
-    let host = format!("ssh://{HOST}:{}", s.port);
+    let host = format!("ssh://{}", s.host);
     let out = ran(with_deep(s.start_as(&host)));
     let err = text(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "start: {err}");
