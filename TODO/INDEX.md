@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1048 entries: 3 open, 33 partial, 15 blocked, 997 done.**
+**1048 entries: 2 open, 33 partial, 16 blocked, 997 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 114 | 124 |
 | P2 | 1 | 21 | 4 | 373 | 399 |
-| P3 | 2 | 6 | 7 | 509 | 524 |
-| **All** | 3 | 33 | 15 | 997 | 1048 |
+| P3 | 1 | 6 | 8 | 509 | 524 |
+| **All** | 2 | 33 | 16 | 997 | 1048 |
 
 ## Entries
 
@@ -376,7 +376,7 @@ repository and CI).
 | [T-301](roads.md) | P3 | M | backlog | feature | done | The quick tunnel over QUIC, where a probe finds UDP |
 | [T-302](resume.md) | P3 | M | backlog | feature | done | A notice in the terminal while the far end is silent |
 | [T-303](resume.md) | P3 | L | backlog | feature | done | The latest screen on request: frames that let Ctrl-C show within a round trip |
-| [T-304](resume.md) | P3 | L | backlog | feature | open | Keys and screen frames as QUIC datagrams on the iroh road |
+| [T-304](resume.md) | P3 | L | backlog | feature | blocked | Keys and screen frames as QUIC datagrams on the iroh road |
 | [T-305](resume.md) | P3 | M | backlog | feature | done | Roam at once: a new link beside a silent one |
 | [T-306](resume.md) | P3 | S | backlog | feature | done | A resume deadline that the user sets, for a host that sleeps |
 | [T-307](resume.md) | P3 | M | backlog | feature | done | A notice of silence on the forward road |

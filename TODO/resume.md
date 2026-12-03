@@ -3285,7 +3285,7 @@ from a numbered state, so a lost one costs only itself (its paper, §2.2).
 **Milestone:** backlog
 **Priority:** P3
 **Effort:** L
-**Status:** open
+**Status:** blocked
 
 ## Problem
 
@@ -3331,9 +3331,16 @@ Through the lossy forwarder at 10 %, each key echoes, the last screens are equal
 key's echo is below the stream's. A planted receiver that applies a difference to the wrong source
 screen fails it.
 
+## Blocker
+
+PodUtils/podcrates: the iroh road is `pod-iroh`'s, which podssh took (`docs/decisions.md`, the crates of podcrates). COORD-164 (#387, 2026-12-03) asks it
+for the measure of Approach items 1 and 2 (a lossy UDP forwarder between two `pod-iroh` endpoints, a key's echo over
+today's stream with the frames of T-303), then for datagrams in `pod-iroh` if the measure asks for them. podssh's
+side resumes at the tag that gives item 1.
 ## Start condition
 
 T-303 is done: frames of the screen exist.
+
 
 ## Correction
 
