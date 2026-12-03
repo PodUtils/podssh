@@ -1593,6 +1593,50 @@ made either way, and no change of the flow control below can show its gain.
   `osewa-linux-amd64.gz` (`8c7e90ff...a2f3`: the release's own `SHA256SUMS` and GitHub's digest of
   the asset agree) and of the static binary inside it (`db832d9d...d5b2`, of the checked file).
 
+2026-12-03, with the draft of the rows iroh and DERP (item 3):
+
+- **The bullet "The rows of iroh and DERP" of 2026-11-04 no longer holds.** Both of its reasons went
+  away after it: `ping` reaches the node of an `iroh:` or a `derp:` ticket through the road that
+  `podssh ssh` takes, since T-782 (2026-11-14) made `node_roads::reach_any` carry both
+  (`crates/podssh-cli/src/ssh/node_roads.rs`, its arms `Transport::Iroh` and `Transport::Derp`,
+  which `ping/feel.rs`'s `reach` calls); and the far ends need no Rust test, since T-720 made
+  `podssh relay serve --relay-roads iroh,derp` serve iroh's relay protocol at `/relay` and DERP at
+  `/derp` on the role's one listener.
+- **So: option A, with no change to `ping`.** The rows drive `podssh ping USER@iroh:TICKET` and
+  `podssh ssh USER@iroh:TICKET true` (and `derp:`) as each other row of podssh
+  (`scripts/feel_meet.py`, called from `scripts/feel-matrix.py`). The Rust change is a test on each
+  road, which no test held before: `ping --under-load --connect-runs 2` over the iroh road
+  (`crates/podssh-cli/tests/iroh_ping/`, feature `iroh-test`) and over the DERP road
+  (`crates/podssh-cli/tests/derp_ping/`), each with 40 idle keys and two cold connects. Lost:
+  option B, `podssh ssh` driven through a pty, as no other row is (the echo would be a pty's, and
+  the 40 keys on a beat, the warm-up and the download beside them would be a second implementation
+  in Python of `ping/load.rs`); a `ping` flag of its own for a ticket (`--iroh-relay`,
+  `--derp-server`), as the variables `PODSSH_IROH_RELAY` and `PODSSH_DERP_SERVER` already name
+  them.
+- **The far ends are the binary's own**: the bench's relay role gains `--relay-roads iroh,derp`
+  (`--mint anyone` admits each key on both); a node with no pair for each road, `podssh node NAME
+  127.0.0.1:SSHD --iroh --iroh-relay https://relay-a.test:PORT/` and `--derp --derp-server
+  relay-a.test:PORT`, each with an allowlist of one throwaway client key of the run. The client's
+  key file holds that key's seed (read from ssh-keygen's file in Python, 32 bytes in hex, as
+  pod-identity keeps a key), in a private `PODSSH_CACHE_DIR` of the run. Lost: n0's iroh relays and
+  Tailscale's DERP fleet (a third party's hosts, and not on the loopback); `pod_iroh::test_relay`
+  and podssh-relay's DERP stand-in (a Rust test's alone); one node with both roads (a node with no
+  pair takes DERP unasked, and two nodes keep each row to its road).
+- **What is shaped: the client's first hop alone**, through the stand-in proxy of the shape, as on
+  the rows of the role and of a node; each node reaches the role straight. `PODSSH_IROH_UDP=off` at
+  both ends makes iroh's relay carry each byte, as on a host whose only way out is HTTPS, so no
+  direct UDP path on the loopback goes around the shaped hop. Each road that a node with no pair
+  takes unasked is off, as the Rust tests of each road turn them off, and the client's proxy
+  refuses each name but the bench's. Lost: the rows under netem, where the client's leg and each
+  node's leg end at the role's one port and the node's leg to the sshd at the sshd's shaped port,
+  so a filter by port would shape them all (they say so in the row, as role and node do); iroh's
+  direct UDP path (its port is iroh's choice, and no filter or proxy shapes it).
+- **A binary with no iroh road** says so in the row: `podssh ssh iroh:0 true` is refused before
+  anything connects with the words of a build without it, and the role then serves DERP alone.
+- **On a runner**, `feel-netem.yml` gains the input `links` (`netem` by default, or `proxy`), and
+  its binary is the gate's artifact (`run=`, built with the release's features, the iroh road
+  among them): `v1.1.0-beta.3`, the default tag, is older than T-782 and T-720.
+
 ## Prove
 
 ```sh
@@ -1601,6 +1645,10 @@ cargo test -p podssh-cli --lib ping::
 sh scripts/plant-each.sh --here t660-samples-dropped t660-warmup-counted
 python3 scripts/feel-matrix.py target/release/podssh
 gh workflow run feel-netem.yml --ref main -f tag=v1.1.0-beta.3
+cargo test -p podssh-cli --features iroh-test --test iroh_road iroh_ping
+cargo test -p podssh-cli --test derp_road derp_ping
+python3 -I scripts/feel_meet.py --self-test
+gh workflow run feel-netem.yml --ref main -f run=RUN -f links=proxy -f roads=openssh,direct,node,iroh,derp
 ```
 
 A new test: `--under-load` through a shaped stand-in reads an echo above the idle one, and the
@@ -1685,6 +1733,30 @@ SHA-256 checked) beside podssh and OpenSSH, each shape and 5 runs: run 470494174
 in T-670's Done and in `docs/STATUS.md`; on each shape podssh's `--direct` echo beside a download is under
 OpenSSH's, and at `63ab1de` within twice the idle echo on the slow link. Item 4 holds; the entry waits for the rows of
 iroh and DERP alone.
+
+2026-12-03, drafted (unbuilt, unrun; the lead dispatches the run): the rows iroh and derp of
+`scripts/feel-matrix.py` (option A, the Decision of this date). `scripts/feel_meet.py` makes the far
+ends of the binary alone (the role with `--relay-roads iroh,derp`, a node with no pair for each road,
+a throwaway client key in a private cache), and each row runs through the stand-in proxy as the rows
+of the role and of a node; under netem each says why it did not run. `feel-netem.yml` takes
+`links=proxy`. New tests: `ping --under-load --connect-runs 2` over each road
+(`crates/podssh-cli/tests/iroh_ping/`, `derp_ping/`). `python3 -I scripts/feel_meet.py --self-test`:
+ok on this host, which has no ssh-keygen (the keys built in the script were read; a key whose parts
+differ, an encrypted one and a cut one were refused, and each of two planted defects in the reading
+was caught); its plumbing ran once against a stand-in podssh of a script (the probe, both nodes'
+arguments and tickets, the client's private key file).
+
+- `cargo test -p podssh-cli --features iroh-test --test iroh_road iroh_ping`: UNVERIFIED.
+- `cargo test -p podssh-cli --test derp_road derp_ping`: UNVERIFIED.
+- `python3 scripts/feel-matrix.py target/release/podssh --roads openssh,direct,node,iroh,derp --runs 3`
+  (a build with `--features iroh`): UNVERIFIED.
+- `feel-netem.yml` with `links=proxy`, `roads=openssh,direct,node,iroh,derp`, each shape, 5 runs:
+  UNVERIFIED. The echo beside a download (p50) on iroh and DERP against `node` and OpenSSH:
+  UNVERIFIED.
+- T-666's figure (the echo beside a copy on its own QUIC stream, against one stream) still waits:
+  `ping` puts its download on a second channel of its one SSH connection, and a ticket's session
+  takes no lease of the shared iroh connection (T-666's Decision, item 1); that row needs `ping`'s
+  download on a second SSH connection of a `node://` lease.
 
 # T-680: A cold connect on a long path takes nine round trips, where osewa's takes three
 

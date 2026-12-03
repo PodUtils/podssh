@@ -6,9 +6,9 @@ types. A cell of podssh is one run of `podssh ping --json --under-load
 --connect-runs N`, and N runs of `podssh ssh DEST true`, each timed from its
 process's spawn; OpenSSH's client is the reference (scripts/feel_openssh.py).
 Each end is on this host's loopback: OpenSSH's sshd for this user, `podssh
-relay serve` with a CA of the run, a pair of it with its node in front of the
-sshd, and scripts/fake-proxy.py --shape between each client and its first
-hop, as the client's HTTPS_PROXY. No root and no netem.
+relay serve` with a CA of the run, its pair's node and the nodes of an iroh:
+and a derp: ticket (scripts/feel_meet.py) in front of the sshd, and
+scripts/fake-proxy.py --shape before each client's first hop. No root.
 
 With --links netem the kernel shapes instead (scripts/feel_netem.py): `tc
 netem` on the loopback, as root, for the packets of the far ends' ports,
@@ -39,10 +39,9 @@ Usage: feel-matrix.py PODSSH [--links proxy|netem] [--osewa OSEWA]
             netem.json and netem.SHAPE.txt (the qdiscs' counts), and
             osewa-server.log
 
-The rows iroh and derp say why they did not run: `podssh ping` reaches no
-iroh: and no derp: ticket, and a relay of either on this host is a Rust
-test's alone. So does each row that its way of shaping cannot shape. Each
-wait has a limit. The exit is 0 when each cell that ran passed, 1 when one
+Each row that its way of shaping cannot shape, or that the binary does not
+have (iroh without the feature), says why it did not run. Each wait has a
+limit. The exit is 0 when each cell that ran passed, 1 when one
 failed, 2 when the setup could not run. No key or token is printed; the
 keys and the pair are throwaways of a scratch directory, removed at the
 end, and the loopback is put back as it was, also after a TERM.
@@ -65,6 +64,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import feel_dns  # noqa: E402
+import feel_meet  # noqa: E402
 import feel_netem  # noqa: E402
 import feel_openssh  # noqa: E402
 import feel_osewa  # noqa: E402
@@ -80,18 +80,14 @@ SHAPES = ("none", "far", "cellular", "wifi", "slow")
 OUTAGE = "outage"
 CELL_LIMIT = 300
 SETUP_LIMIT = 60
-NOT_HERE = {
-    "iroh": "podssh ping reaches no iroh: ticket (its session runs in podssh ssh's own code), and an iroh "
-            "relay on this host is a Rust test's alone",
-    "derp": "podssh ping reaches no derp: ticket, and a DERP server on this host is a Rust test's alone",
-}
 # The roads that a way of shaping cannot shape as the others, and why.
 NOT_WITH = {
     "proxy": {**{road: "osewa has no proxy client (docs/research/osewa-code.md), so the stand-in proxy cannot "
                        "shape it: its rows run with --links netem" for road in feel_osewa.CARRIERS},
               "dns": "its legs are on the loopback: it runs with --links netem"},
-    "netem": {road: "each of its legs is on the loopback, and a filter by port would shape the role's own leg "
-                    "to the sshd beside the client's: it runs with --links proxy" for road in ("role", "node")},
+    "netem": {**{road: "each of its legs is on the loopback, and a filter by port would shape the role's own leg "
+                       "to the sshd beside the client's: it runs with --links proxy" for road in ("role", "node")},
+              **feel_meet.NOT_WITH_NETEM},
 }
 # The variables of the machine that would carry a client elsewhere.
 DROPPED = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy", "NO_PROXY",
@@ -130,6 +126,7 @@ class Bench:
         self.user = pwd.getpwuid(os.getuid()).pw_name
         self.sshd_port = self.role_port = None
         self.pair = f"feel{os.getpid()}"
+        self.meet = []
 
     def env(self, **more):
         env = {k: v for k, v in os.environ.items() if k not in DROPPED}
@@ -211,7 +208,7 @@ class Bench:
         certs = self.work / "certs"
         argv = [self.podssh, "relay", "serve", "--listen", "127.0.0.1:0", "--cert", str(certs / "relay.pem"),
                 "--key", str(certs / "relay.key"), "--port-file", str(port_file), "--mint", "anyone",
-                "--allow-private"]
+                "--allow-private"] + feel_meet.role_flags(self.meet)
         self.spawn(argv, self.work / "role.log", self.env())
         wait_until(lambda: port_file.exists() and port_file.read_text().strip(), 10, "the role did not start")
         self.role_port = int(port_file.read_text().strip())
@@ -256,6 +253,8 @@ class Bench:
         if road == "role":
             flags = ["--relay-host", f"relay-a.test:{self.role_port}", "-p", str(self.sshd_port)]
             return flags, f"{self.user}@127.0.0.1", ["--target", f"127.0.0.1:{self.sshd_port}"]
+        if road in feel_meet.ROADS:
+            return feel_meet.road(self, road)
         return [], f"node://{self.user}@{self.pair}", []
 
     def cell(self, road, shape, proxy_port):
@@ -265,6 +264,7 @@ class Bench:
         # With netem the kernel shapes the far end's port, and podssh dials it
         # itself, as a client with no proxy does.
         env = self.env(HTTPS_PROXY=f"http://127.0.0.1:{proxy_port}") if proxy_port else self.env()
+        env.update(feel_meet.env(self, road))
         flags, dest, ping_only = self.road(road)
         common = self.common(self.work / f"known_hosts.{road}")
         argv = [self.podssh, "ping", "--json", "--under-load", "--connect-runs", str(self.runs)]
@@ -368,8 +368,8 @@ def why_not(road, links, osewa, shape=None):
     """Why a road does not run here with this way of shaping, or ''. The
     role's outage cell cuts the role's port alone, the client's leg, so it
     runs with netem (T-786); a node's leg goes to that port too."""
-    if road in NOT_HERE:
-        return NOT_HERE[road]
+    if road in feel_meet.NOT_BUILT:
+        return feel_meet.NOT_BUILT[road]
     if links == "netem" and road == "role" and shape == OUTAGE:
         return ""
     if road == "dns" and shape == OUTAGE:
@@ -430,12 +430,15 @@ def main():
     try:
         bench.keys()
         bench.sshd()
+        feel_meet.probe(bench.podssh, bench.env(), roads)
         ran_here = [r for r in roads if any(not why_not(r, args.links, osewa, s) for s in shapes)]
-        if {"role", "node", "dns"} & set(ran_here):
+        bench.meet = [r for r in feel_meet.ROADS if r in ran_here]
+        if {"role", "node", "dns", *bench.meet} & set(ran_here):
             bench.certs()
             bench.role()
         if {"node", "dns"} & set(ran_here):
             bench.node()
+        feel_meet.start(bench, bench.meet)
         if "dns" in ran_here:
             feel_dns.start(bench)
         if set(feel_osewa.CARRIERS) & set(ran_here):
@@ -477,7 +480,7 @@ def main():
                 proxy.terminate()
                 proxy.wait(10)
         code = 1 if failed else 0
-    except (Setup, feel_osewa.Setup, feel_dns.Setup, feel_netem.Unavailable) as e:
+    except (Setup, feel_osewa.Setup, feel_dns.Setup, feel_meet.Setup, feel_netem.Unavailable) as e:
         print(f"feel-matrix: {e}", file=sys.stderr)
         code = 2
     finally:

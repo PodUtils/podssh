@@ -5,11 +5,14 @@
 //! refused and says its key; once that key is in the allowlist, with no new
 //! start of the node, the same command logs in and runs. A session goes on
 //! across the node's upgrade in place, as the node opens its endpoint again
-//! under the same key (T-679, `upgrade_support`).
+//! under the same key (T-679, `upgrade_support`). `podssh ping --under-load
+//! --connect-runs` reaches the node of a ticket as `ssh` does (`iroh_ping`, T-660).
 #![cfg(feature = "iroh-test")]
 
 mod cleanup;
 mod iroh_each;
+// `podssh ping`'s measures of feel over the road (T-660).
+mod iroh_ping;
 mod ssh_harness;
 mod upgrade_support;
 // A TLS stand-in of the test's own CA, for a relay that refuses (T-348).
