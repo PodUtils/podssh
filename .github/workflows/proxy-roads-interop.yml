@@ -1,0 +1,179 @@
+name: proxy roads interop
+
+# The two harnesses of T-898, against software that podssh did not write:
+# * scripts/interop-split-squid.sh: the split HTTP road (T-319) through
+#   squid, which ends TLS (ssl-bump) and drops the Upgrade header, with cuts
+#   of its connections in the middle of a stream: each chunk once, in order,
+#   none lost across a reconnect (invariant 5 of GitHub #55);
+# * scripts/interop-h2ws-apache.sh: the HTTP/2 road (T-321) through Apache
+#   httpd's mod_http2 with `H2WebSockets on` (RFC 8441), in front of the
+#   relay role.
+# Both start their server on the loopback of the runner, as root (each makes
+# its directories where the server's own user can reach them, and removes
+# them). Nothing leaves the runner but the apt downloads. The exit code of
+# each script is 0 when each check passed, 1 when one failed, and 71 when
+# the host lacks what the run needs; a check that needs more of the host
+# than the runner has (`ss -K` in the squid run, sshd in the Apache run) is
+# `env` in the log and does not fail the run (scripts/interop-lib.sh).
+# Started by hand, with `run=` a gate's run id to take its static binary
+# (without it, the job builds the binary), and on a push that changes the
+# scripts or the code of the two roads; it publishes nothing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "The id of a run of build.yml or release.yml: its artifact podssh-x86_64-unknown-linux-musl, in place of a build of this commit"
+        default: ""
+  push:
+    branches: [main]
+    paths:
+      - "scripts/interop-split-squid.sh"
+      - "scripts/interop-h2ws-apache.sh"
+      - "scripts/interop-lib.sh"
+      - "scripts/interop-faults-certs.sh"
+      # The split HTTP road: the client's road and the role's side of it.
+      - "crates/podssh-cli/src/http_road*.rs"
+      - "crates/podssh-cli/src/ssh/road_ssh_http.rs"
+      - "crates/podssh-cli/src/ssh_http_leg.rs"
+      - "crates/podssh-relay/src/http_road.rs"
+      - "crates/podssh-relay/src/serve/http_road/**"
+      # The HTTP/2 road: the client's road and the role's side of it.
+      - "crates/podssh-ws/src/h2_road/**"
+      - "crates/podssh-cli/src/h2_choice.rs"
+      - "crates/podssh-cli/src/h2_road.rs"
+      - "crates/podssh-relay/src/h2_road.rs"
+      - "crates/podssh-relay/src/serve/http2/**"
+      # The versions of pod-relay and pod-ws, which hold both roads' clients.
+      - "crates/podssh-relay/Cargo.toml"
+      - "crates/podssh-ws/Cargo.toml"
+      - ".github/workflows/proxy-roads-interop.yml"
+
+permissions: {}
+
+# A newer push cancels the run of the older one (the operator, 2026-11-11).
+concurrency:
+  group: proxy-roads-interop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  interop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # The artifact of another run, when `run` names one.
+      actions: read
+    env:
+      CARGO_BUILD_JOBS: "4"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: the inputs
+        timeout-minutes: 1
+        env:
+          RUN: ${{ inputs.run }}
+        run: |
+          set -eu
+          case "$RUN" in *[!0-9]*) echo "run: the id of a run, digits"; exit 2 ;; esac
+
+      - name: podssh, from a run's artifact
+        if: inputs.run != ''
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: podssh-x86_64-unknown-linux-musl
+          path: ${{ runner.temp }}/podssh
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+
+      # build.yml's artifact holds `podssh`, release.yml's the file by its
+      # target's name.
+      - name: the artifact's binary
+        if: inputs.run != ''
+        timeout-minutes: 1
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/podssh"
+          B="$dir/podssh-x86_64-unknown-linux-musl"
+          [ -f "$B" ] || B="$dir/podssh"
+          [ -f "$B" ] || { echo "the artifact holds no podssh:"; ls -la "$dir"; exit 1; }
+          chmod 755 "$B"
+          "$B" --version
+          echo "PODSSH=$B" >> "$GITHUB_ENV"
+
+      - name: podssh, a build of this commit
+        if: inputs.run == ''
+        timeout-minutes: 30
+        run: |
+          set -eu
+          cargo build --locked -p podssh-cli
+          B="$GITHUB_WORKSPACE/target/debug/podssh"
+          "$B" --version
+          echo "PODSSH=$B" >> "$GITHUB_ENV"
+
+      # squid with OpenSSL (security_file_certgen, for ssl-bump), Apache httpd
+      # (2.4.58 or later, for H2WebSockets) and iproute2 (`ss -K`). The
+      # packages start their services; the scripts start their own servers on
+      # ports of their own, so the services stop.
+      - name: squid, Apache and iproute2
+        timeout-minutes: 10
+        run: |
+          set -eu
+          sudo apt-get update -q
+          sudo apt-get install -y -q squid-openssl apache2 iproute2
+          sudo systemctl stop squid apache2 || true
+          squid -v | head -1
+          apache2 -v
+          ls -l /usr/lib/squid/security_file_certgen
+          command -v ss /usr/sbin/sshd || true
+
+      # Each script runs as root, with the sbin directories on its PATH
+      # (sudo's own has them; the line makes it plain). Each exit code is
+      # read directly; the shell's -e would stop at it. The second script
+      # runs when the first failed: `if: always()` below.
+      - name: the split road through squid
+        timeout-minutes: 20
+        run: |
+          set -u
+          rc=0
+          sudo env "PATH=$PATH:/usr/sbin:/sbin" timeout 1100 sh scripts/interop-split-squid.sh "$PODSSH" \
+            > "$RUNNER_TEMP/split-squid.log" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/split-squid.log"
+          [ "$rc" = 0 ] || { echo "interop-split-squid exited $rc"; exit 1; }
+
+      - name: the HTTP/2 road through Apache
+        if: always()
+        timeout-minutes: 20
+        run: |
+          set -u
+          rc=0
+          sudo env "PATH=$PATH:/usr/sbin:/sbin" timeout 1100 sh scripts/interop-h2ws-apache.sh "$PODSSH" \
+            > "$RUNNER_TEMP/h2ws-apache.log" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/h2ws-apache.log"
+          [ "$rc" = 0 ] || { echo "interop-h2ws-apache exited $rc"; exit 1; }
+
+      # The step summary names each run's last line, with the count of its
+      # passes, failures and checks that the host could not make.
+      - name: the summary
+        if: always()
+        timeout-minutes: 1
+        run: |
+          {
+            echo "### The proxy roads (T-898)"
+            echo
+            echo '```'
+            for f in split-squid h2ws-apache; do
+              [ -f "$RUNNER_TEMP/$f.log" ] && tail -n 1 "$RUNNER_TEMP/$f.log" || echo "$f: no log"
+            done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: proxy-roads-interop
+          path: |
+            ${{ runner.temp }}/split-squid.log
+            ${{ runner.temp }}/h2ws-apache.log
+          if-no-files-found: warn

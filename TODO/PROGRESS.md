@@ -107,7 +107,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1050 entries: 2 open, 33 partial, 17 blocked, 998 done.
+`TODO/INDEX.md` holds 1051 entries: 2 open, 34 partial, 17 blocked, 998 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

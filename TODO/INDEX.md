@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1050 entries: 2 open, 33 partial, 17 blocked, 998 done.**
+**1051 entries: 2 open, 34 partial, 17 blocked, 998 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 7 | 4 | 114 | 125 |
 | P2 | 1 | 21 | 4 | 373 | 399 |
-| P3 | 1 | 5 | 9 | 510 | 525 |
-| **All** | 2 | 33 | 17 | 998 | 1050 |
+| P3 | 1 | 6 | 9 | 510 | 526 |
+| **All** | 2 | 34 | 17 | 998 | 1051 |
 
 ## Entries
 
@@ -1126,3 +1126,4 @@ repository and CI).
 | [T-1117](serve.md) | P3 | S | M5 | defect | done | serve's documents and lines that the outside pass found untrue |
 | [T-1118](robustness.md) | P1 | S | M10 | defect | partial | interop's `faults.jitter` stalled once in CI: 3,646,435 of 5,000,000 bytes back, then nothing for 300 s |
 | [T-1119](ssh.md) | P3 | S | M10 | feature | blocked | The node's road on the slow link: a key's echo beside a download, behind podcrates' outbound framing |
+| [T-1121](roads.md) | P3 | S | M10 | chore | partial | A workflow for T-898's harnesses: the split HTTP road through squid, and the HTTP/2 road through Apache's `H2WebSockets` |
