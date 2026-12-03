@@ -8414,7 +8414,7 @@ with no listener; behind this tunnel it would give the node a road where its egr
 2026-11-10 (the drafting agent), each call with what lost:
 
 - **The client's road is a WebSocket at `/` of the tunnel's name**, as the quick tunnel of a record
-  is taken (`crates/podssh-cli/src/ssh/cloudflare.rs:222`), under the resumable layer and the
+  is taken (`crates/podssh-cli/src/ssh/cloudflare.rs:254`), under the resumable layer and the
   end-to-end channel, in place of Step 3's relay road to `https://DOMAIN`. Lost: a pair at the
   node's own relay role, as a relay of another deployment (Q49), as a client of `node://NAME` holds
   neither a pair nor a token of that role, and a node paired with itself has both ends in one
@@ -17348,7 +17348,7 @@ of these for those commands.
 - Read: `podssh net` gives 65 (`EX_DATAERR`) for a document or a file that cannot be used, a key of another member
   (`crates/podssh-cli/src/net/doc.rs:193`), a document that `take` refuses, a false case of `policy test` and a
   widened policy of `policy diff --exit-code`; 66 (`EX_NOINPUT`) for a missing FILE of `take`
-  (`crates/podssh-cli/src/net/mod.rs:308`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:124`)
+  (`crates/podssh-cli/src/net/mod.rs:314`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:124`)
   and `gateway set` (`crates/podssh-cli/src/net/gateway_cmd.rs:139`).
 - Read: `ping --nodes` gives 0, 69 when none answered, else 1 (`crates/podssh-cli/src/ping/nodes.rs:233`).
 - Read: EXIT STATUS is one table, `exit_codes` (`crates/podssh-cli/src/man/data.rs:17`), from the constants.
@@ -17979,7 +17979,7 @@ pass: the CAs of `SSL_CERT_FILE`, the proxy's 403 not final for the pair's road,
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18000,10 +18000,74 @@ pass: the CAs of `SSL_CERT_FILE`, the proxy's 403 not final for the pair's road,
 `--tunnel-host` refused with 64 unless it is a DNS name (labels of 1 to 63, 253 at most, no address, a trailing dot
 taken off); `--iroh-ticket` parsed as a ticket before it is written.
 
+## Decision
+
+- **A second `add` changes what it names, and keeps the rest** (`net/merge.rs`): roles, routes, relay host, shares,
+  tunnel and each ticket. `--days` is the document's, not the member's, so it changes no member. Lost: `add`
+  replacing the member whole, as before, which the manual never said and which lost the tunnel of F6; a new
+  subcommand `net set NAME`, a second verb for one change.
+- **An empty value takes a field away** (`--tunnel-host ''`, `--iroh-ticket ''`, `--routes ''` and the others),
+  the one way to remove a field now that a field not named stays. Lost: a `--no-tickets`, `--no-tunnel` flag for
+  each field, six new flags for one rule; a word such as `none`, which could be a name.
+- **A kept field whose role goes goes with it, and the line says so** ("tunnel dropped with the role node"), as the
+  writer refuses that field without its role. Lost: a refusal until the owner removes the field first, two commands
+  for one change.
+- **A new KEY drops each kept ticket that does not name it**, as a ticket of the old key reaches another node;
+  with the same key, a kept ticket stays as written, read or not. The tunnel stays with a new key: the end-to-end
+  channel checks the key there.
+- **One line**: `added the member n1`, or `changed the member n1: roles node,exit; routes 10.0.0.0/8 (kept: tunnel,
+  iroh ticket)`, or `the member n1 unchanged (kept: ...)`; then the net's serial and its file, as before.
+- **One check of a tunnel's name for the writer, the reader and `cf://HOST`**: `ssh::cloudflare::dns_name` (two
+  labels or more, each 1 to 63 of letters, digits and `-`, not first or last `-`, 253 at most, lower case, one
+  trailing dot taken off, the last label not all digits, no `localhost` nor `*.localhost`), behind
+  `net::lookup::tunnel_name` (no `@`, `:` or `/`), which `edit::tunnel_host` and `lookup::tunnel_of` both call. A
+  single label is refused: a tunnel's public name has a dot. `cf://127.0.0.1` is refused too, as it would dial the
+  loopback. The reader no longer takes `ssh.example.org/` (no writer wrote it). Lost: the check in `edit.rs` alone,
+  which would leave the reader dialling what the writer refuses.
+- **An iroh ticket is read in each build**: with `--features iroh`, `pod_iroh::ticket::parse` whole, as before;
+  without it, `net/iroh_ticket.rs` reads iroh-tickets 1.0's text (`endpoint` and base32 of postcard: the variant
+  0, the 32-byte key, the count of the addresses) up to the count, and checks the key against KEY and that the
+  ticket names a road. Pinned by iroh-tickets 1.0's own vector (`test_ticket_base32`), and in the iroh build by a
+  test that iroh's own `format` reads here the same. Lost: skipping the check without the feature (F7: `bogus-ticket`
+  signed); `iroh-tickets` as a default dependency, which pulls the iroh types the release leaves out. Not checked
+  without the feature: the addresses after the count, and that the key is a point of the curve.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test net
 cargo test -p podssh-cli --lib net::
+cargo test -p podssh-cli --lib ssh::cloudflare
+cargo test -p podssh-cli --lib ssh::road_tunnel
+cargo test -p podssh-cli --test share
+cargo test -p podssh-cli --features iroh --lib net::iroh_ticket
 ```
+
+## Done
+
+Drafted 2026-12-03 by a drafting agent; not built or run in the draft. Files: `crates/podssh-cli/src/net/merge.rs`
+(new: `member`, `pick`, and the table `add_of_a_member_that_the_net_has_changes_what_it_names_and_keeps_the_rest`),
+`net/iroh_ticket.rs` (new: `node_of`, base32, `ticket_of` for the tests, iroh-tickets' vector), `net/edit.rs`
+(`add` through `merge::member`; `ticket`; `iroh_node` by feature; `tunnel_host` by `lookup::tunnel_name`; `routes`
+public to the module), `net/lookup.rs` (`tunnel_name`), `net/mod.rs`, `net/tests.rs` (the rows of F7),
+`ssh/cloudflare.rs` (`dns_name`, `destination` by it, the table `a_tunnel_s_name_is_a_dns_name_and_no_address`),
+`ssh/road_tunnel.rs` (the reader's rows), `flags/node.rs` (`--roles`, the tickets' and `--tunnel-host`'s help),
+`man/notes_net.rs`, `tests/net.rs`
+(`a_second_add_keeps_what_it_does_not_name_and_a_bad_name_or_ticket_is_refused`), `tests/share.rs` (an add with no
+`--shares` keeps them; `--shares ''` takes them away), `docs/cli.md`. rustfmt `--check` of each changed Rust file
+and `python3 scripts/check-repo.py`: passed in the draft.
+
+UNVERIFIED, for the main session to run: the Prove; clippy of podssh-cli, also with `--features iroh`; `cargo test -p
+podssh-cli --lib man` and `llms.txt`/`llms-full.txt` written again for the manual's and the help's change; `cargo
+todo remap` of `docs/cli.md`, `crates/podssh-cli/src/man/notes_net.rs`, `net/edit.rs`, `net/lookup.rs`,
+`ssh/cloudflare.rs` and `flags/node.rs`; the tests of `cf://` (`tests/cloudflare_cli.rs`, `tests/exit.rs`,
+`tests/serve_tunnel_roads.rs`) against the stricter `destination`.
+
+Merged 2026-12-03 (Linux x86_64, Rust 1.99.0). At the merge: one sentence of `--tunnel-host`'s help cut to 25 words.
+Clippy of the gate's packages and of `--features podssh-cli/iroh-test`: clean; `podssh-cli --lib` 1,516 passed;
+`--features iroh-test --lib net::iroh_ticket` 2 passed; `--test net` 13, `--test share` 4, `--test cloudflare_cli` 4,
+`--test exit` 7, `--test serve_tunnel_roads` 3, `--test man_page` 12, `--test io_error_lines` 6: passed. Planted: a
+second `add` that drops the tunnel fails `a_second_add_keeps_what_it_does_not_name_and_a_bad_name_or_ticket_is_refused`
+("the member n1 unchanged (kept: iroh ticket)"), and the test passes on the code. Each UNVERIFIED above holds by these
+runs.

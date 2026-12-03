@@ -246,11 +246,11 @@ pub const NET_FLAGS: &[FlagRow] = &[
     row(None, "owner-key", Some("FILE"), FlagKind::Supported,
         "init, add, rm, renew, invite, mint-token, policy set, policy clear, gateway set and gateway rm: the owner's key that signs, a private key or a public one that the agent holds (default: the agent's key or the key of ~/.ssh that owns the net; for init, ~/.ssh/id_ed25519)", None),
     row(None, "roles", Some("LIST"), FlagKind::Supported,
-        "add and invite: what the member offers the net, of node, exit, relay and share, separated by commas (default node)", None),
+        "add and invite: what the member offers the net, of node, exit, relay and share, separated by commas (default node; for add of a member that the net has, its roles)", None),
     row(None, "iroh-ticket", Some("TICKET"), FlagKind::Supported,
-        "add: the member's iroh ticket, which a client races for node://NAME when it names none", None),
+        "add: the member's iroh ticket, which a client races for node://NAME when it names none; it must name KEY; an empty TICKET takes it away", None),
     row(None, "derp-ticket", Some("TICKET"), FlagKind::Supported,
-        "add: the member's DERP ticket, which a client dials for node://NAME when each road before it failed", None),
+        "add: the member's DERP ticket, which a client dials for node://NAME when each road before it failed; it must name KEY; an empty TICKET takes it away", None),
     row(None, "routes", Some("RANGES"), FlagKind::Supported,
         "add: the private ranges that the member routes for the net, ADDR/BITS or one address, separated by commas, as its podssh node --exit --routes dials them; with the role exit; podssh ssh, proxy, pipe and exit find the node of an address by them with --exit auto", None),
     // Where a relay member's role serves its signed list (T-617).
@@ -261,7 +261,7 @@ pub const NET_FLAGS: &[FlagRow] = &[
         "add: the names of the member's shares, separated by commas, which podssh share ls --net lists and an operator reaches as node://NAME/SHARE; with the role share; the node serves what its own share file holds", None),
     // The name of a node's own tunnel of Cloudflare's, which node://NAME races (T-1113).
     row(None, "tunnel-host", Some("HOST"), FlagKind::Supported,
-        "add: the DNS name of the member's own tunnel of Cloudflare's, as cf://HOST takes it (podssh serve NAME --tunnel-token-file); with the role node; podssh ssh node://NAME races it after the pair's road and a ticket's, under the same resumable layer", None),
+        "add: the DNS name of the member's own tunnel of Cloudflare's: two labels or more and no address, as cf://HOST takes it (podssh serve NAME --tunnel-token-file); with the role node; an empty HOST takes it away; podssh ssh node://NAME races it after the pair's road and a ticket's, under the same resumable layer", None),
     row(None, "days", Some("N"), FlagKind::Supported,
         "init, add, rm, renew, invite, mint-token, policy set, policy clear, gateway set and gateway rm: the days that the signed document lasts, 1 to 3650 (default 365); no end takes it after", None),
     row(None, "owner", Some("KEY"), FlagKind::Supported,

@@ -108,15 +108,19 @@ mod tests {
         }
     }
 
-    /// A member's tunnel is a road only where its name reads as `cf://HOST`
-    /// reads one; each other word is kept in the document and never dialled.
+    /// A member's tunnel is a road only where its name reads as `net add
+    /// --tunnel-host` writes one (T-1116); each other word is kept in the
+    /// document and never dialled.
     #[test]
     fn a_member_s_tunnel_is_a_road_only_where_its_name_reads_as_a_name() {
         for (tunnel, want) in [
             (None, None),
             (Some("ssh.example.org"), Some("ssh.example.org")),
             (Some("SSH.Example.org"), Some("ssh.example.org")),
-            (Some("ssh.example.org/"), Some("ssh.example.org")),
+            (Some("ssh.example.org."), Some("ssh.example.org")),
+            (Some("ssh.example.org/"), None),
+            (Some("127.0.0.1"), None),
+            (Some("lab.localhost"), None),
             (Some("me@ssh.example.org"), None),
             (Some("ssh.example.org:22"), None),
             (Some("https://ssh.example.org"), None),

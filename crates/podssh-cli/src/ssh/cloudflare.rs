@@ -56,11 +56,43 @@ pub fn destination(text: &str) -> Result<Option<(Option<String>, String)>, Strin
     if host.contains(':') {
         return Err(format!("{text:?}: a tunnel has no port here: its rule names the service"));
     }
-    let named = host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.');
-    if !named || host.starts_with(['.', '-']) || !host.contains('.') {
-        return Err(format!("{text:?}: HOST is the DNS name of the tunnel's rule"));
+    let host = dns_name(host).map_err(|why| format!("{text:?}: HOST is the DNS name of the tunnel's rule: {why}"))?;
+    Ok(Some((user, host)))
+}
+
+/// HOST of `cf://HOST` and of a net's `--tunnel-host` (T-1116), which
+/// Cloudflare's edge serves by its name: two labels or more, each 1 to 63
+/// letters, digits and '-', not first or last '-', 253 at most; in lower
+/// case, a trailing dot taken off. An address (its last label all digits)
+/// and `localhost` are no tunnel's name.
+pub fn dns_name(host: &str) -> Result<String, String> {
+    let name = host.strip_suffix('.').unwrap_or(host).to_ascii_lowercase();
+    if name.len() > 253 {
+        return Err(format!("a name of {} characters, 253 at most", name.len()));
     }
-    Ok(Some((user, host.to_ascii_lowercase())))
+    if !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.') {
+        return Err("a name of letters, digits, '-' and '.' alone".into());
+    }
+    let labels: Vec<&str> = name.split('.').collect();
+    let last = labels.last().copied().unwrap_or_default();
+    if labels.len() < 2 || last == "localhost" {
+        return Err("a tunnel's name has a dot, as ssh.example.org, and is not localhost".into());
+    }
+    for label in &labels {
+        if label.is_empty() {
+            return Err("an empty label: two dots, or a dot first".into());
+        }
+        if label.len() > 63 {
+            return Err(format!("a label of {} characters, 63 at most", label.len()));
+        }
+        if label.starts_with('-') || label.ends_with('-') {
+            return Err(format!("the label {label:?} begins or ends with '-'"));
+        }
+    }
+    if last.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("an address, not a name".into());
+    }
+    Ok(name)
 }
 
 /// The road of `cf://HOST`: the WebSocket alone, from this host, so no
@@ -246,6 +278,54 @@ mod tests {
         {
             assert!(destination(bad).is_err(), "{bad}");
         }
+    }
+
+    /// One table of a tunnel's name (T-1116): `cf://HOST` and the net's
+    /// `--tunnel-host` read it by [`dns_name`].
+    #[test]
+    fn a_tunnel_s_name_is_a_dns_name_and_no_address() {
+        let (label63, label64) = ("a".repeat(63), "a".repeat(64));
+        let (long, longer) = (vec!["a".repeat(61); 4].join("."), vec!["a".repeat(61); 5].join("."));
+        assert_eq!((long.len(), longer.len()), (247, 309));
+        let full = format!("{label63}.example.org");
+        for (host, want) in [
+            ("ssh.example.org", "ssh.example.org"),
+            ("SSH.Example.ORG", "ssh.example.org"),
+            ("ssh.example.org.", "ssh.example.org"),
+            ("lab-tunnel.example.test", "lab-tunnel.example.test"),
+            ("1e100.example", "1e100.example"),
+            (full.as_str(), full.as_str()),
+            (long.as_str(), long.as_str()),
+        ] {
+            assert_eq!(dns_name(host).as_deref(), Ok(want), "{host}");
+        }
+        for (host, says) in [
+            (format!("{label64}.example.org"), "a label of 64 characters"),
+            (longer, "a name of 309 characters, 253 at most"),
+            ("127.0.0.1".into(), "an address"),
+            ("10.0.0.1.".into(), "an address"),
+            ("localhost".into(), "not localhost"),
+            ("localhost.".into(), "not localhost"),
+            ("lab.localhost".into(), "not localhost"),
+            ("lab".into(), "has a dot"),
+            ("".into(), "has a dot"),
+            (".".into(), "has a dot"),
+            ("a..example.org".into(), "an empty label"),
+            (".example.org".into(), "an empty label"),
+            ("ssh.example.org..".into(), "an empty label"),
+            ("-ssh.example.org".into(), "begins or ends with '-'"),
+            ("ssh-.example.org".into(), "begins or ends with '-'"),
+            ("ssh_1.example.org".into(), "letters, digits"),
+            ("[::1]".into(), "letters, digits"),
+            ("t\u{e9}l\u{e9}.example".into(), "letters, digits"),
+        ] {
+            match dns_name(&host) {
+                Err(why) => assert!(why.contains(says), "{host}: {why}"),
+                Ok(name) => panic!("{host}: taken as {name}"),
+            }
+        }
+        assert!(destination("cf://127.0.0.1").unwrap_err().contains("an address"));
+        assert_eq!(destination("cf://ssh.example.org.").unwrap(), Some((None, "ssh.example.org".into())));
     }
 
     #[test]

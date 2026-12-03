@@ -40,20 +40,25 @@ pub fn ticket(name: &str, kind: &str) -> Option<String> {
 }
 
 /// The name of the member's tunnel of Cloudflare's (T-1113), when it reads
-/// as `cf://HOST` reads one, in lower case: a word that does not is kept in
-/// the document and never dialled.
+/// as [`tunnel_name`], in lower case: a word that does not is kept in the
+/// document and never dialled.
 pub fn tunnel(name: &str) -> Option<String> {
     tunnel_of(&member(name)?)
 }
 
 /// [`tunnel`] of `member`, apart from the net held, for the tests.
 pub fn tunnel_of(member: &Member) -> Option<String> {
-    let host = member.tunnel.as_deref()?;
-    match crate::ssh::cloudflare::destination(&format!("{}{host}", crate::ssh::cloudflare::SCHEME)) {
-        // A user in the name is no tunnel's: the operator names the user.
-        Ok(Some((None, host))) => Some(host),
-        _ => None,
+    tunnel_name(member.tunnel.as_deref()?).ok()
+}
+
+/// A member's tunnel as `net add --tunnel-host` writes it and `node://NAME`
+/// reads it (T-1116), one check for both: HOST alone, as `cf://HOST` takes
+/// it, a DNS name and no address. A user is the operator's to name.
+pub fn tunnel_name(text: &str) -> Result<String, String> {
+    if text.contains(['@', ':', '/']) {
+        return Err("a name alone, with no user, port, path or scheme".into());
     }
+    crate::ssh::cloudflare::dns_name(text)
 }
 
 /// The member's DERP ticket, when it reads as one and names the member's

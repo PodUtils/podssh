@@ -7,7 +7,6 @@
 //! ends of the net pass it on. The invitation by a code (T-616,
 //! `super::invite`) adds its member by the change of `add`.
 
-use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -134,7 +133,8 @@ fn default_key() -> Option<PathBuf> {
 }
 
 /// `add NAME KEY`: the member, or a new key, roles, tickets, routes, relay
-/// host, shares or tunnel of one.
+/// host, shares or tunnel of one; each field that the command does not name
+/// stays (T-1116, `super::merge`).
 fn add(before: &Doc, args: &NetArgs, issued: i64, expires: i64) -> Result<(Doc, String), Refusal> {
     let (name, word) = (&args.args[0], &args.args[1]);
     doc::check_name(name).map_err(|why| Refusal::usage(format!("the member's name {why}")))?;
@@ -145,26 +145,26 @@ fn add(before: &Doc, args: &NetArgs, issued: i64, expires: i64) -> Result<(Doc, 
         ))
     })?;
     not_auto(name)?;
-    let roles = doc::parse_roles(args.roles.as_deref().unwrap_or("node")).map_err(Refusal::usage)?;
-    let routes = routes(args.routes.as_deref(), &roles)?;
-    let relay = relay_host(args.relay_host.as_deref(), &roles)?;
-    let shares = shares(args.shares.as_deref(), &roles)?;
-    let tunnel = tunnel_host(args.tunnel_host.as_deref(), &roles)?;
-    let mut tickets = BTreeMap::new();
-    if let Some(text) = &args.derp_ticket {
-        let ticket =
-            podssh_relay::derp::Ticket::parse(text).map_err(|why| Refusal::usage(format!("--derp-ticket: {why}")))?;
-        if !key.matches(&ticket.node) {
-            return Err(Refusal::usage(format!("--derp-ticket names the node {}, not {key}", ticket.node)));
+    let (member, said) = super::merge::member(before.member(name), name, key, args)?;
+    let (next, _) = with_member(before, &member, issued, expires)?;
+    Ok((next, said))
+}
+
+/// A ticket of `kind` (`iroh`, `derp`) as the member's entry keeps it,
+/// once it reads as one that names `key`.
+pub(super) fn ticket(kind: &str, text: &str, key: &KeyName) -> Result<String, Refusal> {
+    let (kept, node) = match kind {
+        "derp" => {
+            let ticket = podssh_relay::derp::Ticket::parse(text)
+                .map_err(|why| Refusal::usage(format!("--derp-ticket: {why}")))?;
+            (ticket.to_string(), ticket.node)
         }
-        tickets.insert("derp".to_string(), ticket.to_string());
+        _ => (text.to_string(), iroh_node(text).map_err(|why| Refusal::usage(format!("--iroh-ticket: {why}")))?),
+    };
+    match key.matches(&node) {
+        true => Ok(kept),
+        false => Err(Refusal::usage(format!("--{kind}-ticket names the node {node}, not {key}"))),
     }
-    if let Some(text) = &args.iroh_ticket {
-        iroh_names(text, &key)?;
-        tickets.insert("iroh".to_string(), text.clone());
-    }
-    let member = Member { name: name.clone(), key, roles, tickets, routes, relay, shares, tunnel };
-    with_member(before, &member, issued, expires)
 }
 
 /// The next document, with `member` added or in the place of the member of
@@ -199,7 +199,7 @@ pub(super) fn not_auto(name: &str) -> Result<(), Refusal> {
 /// `--routes` reads it, a prefix that sets bits past it refused (T-635), and
 /// only for a member with the role exit, as no other dials an address for
 /// the net.
-fn routes(text: Option<&str>, roles: &[String]) -> Result<Vec<String>, Refusal> {
+pub(super) fn routes(text: Option<&str>, roles: &[String]) -> Result<Vec<String>, Refusal> {
     let Some(text) = text else { return Ok(Vec::new()) };
     if !roles.iter().any(|role| role == "exit") {
         return Err(Refusal::usage("--routes names the private ranges of an exit: give --roles with exit too"));
@@ -236,21 +236,19 @@ pub(super) fn relay_host(text: Option<&str>, roles: &[String]) -> Result<Option<
 }
 
 /// `--tunnel-host HOST` of `add` (T-1113): the name of the node's tunnel of
-/// Cloudflare's, as `cf://HOST` takes it, in lower case; only for a member
-/// with the role node, as only a node serves sessions there.
+/// Cloudflare's, a DNS name as `cf://HOST` takes it, in lower case, by the
+/// check that `node://NAME` reads it with (T-1116); only for a member with
+/// the role node, as only a node serves sessions there.
 pub(super) fn tunnel_host(text: Option<&str>, roles: &[String]) -> Result<Option<String>, Refusal> {
     let Some(text) = text else { return Ok(None) };
     if !roles.iter().any(|role| role == "node") {
         return Err(Refusal::usage("--tunnel-host names a node's tunnel: give --roles with node too"));
     }
-    let shown = format!("{}{text}", crate::ssh::cloudflare::SCHEME);
-    match crate::ssh::cloudflare::destination(&shown) {
-        Ok(Some((None, host))) => Ok(Some(host)),
-        _ => Err(Refusal::usage(format!(
-            "--tunnel-host {text:?}: the DNS name of the node's tunnel, as cf://HOST takes it, with no user, port \
-             or scheme"
-        ))),
-    }
+    super::lookup::tunnel_name(text).map(Some).map_err(|why| {
+        Refusal::usage(format!(
+            "--tunnel-host {text:?} is not the DNS name of the node's tunnel, as cf://HOST takes it: {why}"
+        ))
+    })
 }
 
 /// `--shares NAMES` of `add` (T-433): the names of a node's shares, each a
@@ -288,19 +286,16 @@ fn rm(before: &Doc, name: &str, issued: i64, expires: i64) -> Result<(Doc, Strin
     Ok((next.map_err(data)?, format!("removed the member {name}")))
 }
 
-/// An iroh ticket that names the member's key, in a build with the road;
-/// without it, the ticket is kept unread, for the ends that have the road.
+/// The node that an iroh ticket names: parsed whole in a build with the
+/// road; without it, read up to its key (T-1116, `super::iroh_ticket`), so
+/// that no build signs a word that is no ticket.
 #[cfg(feature = "iroh")]
-fn iroh_names(text: &str, key: &KeyName) -> Result<(), Refusal> {
-    let addr = pod_iroh::ticket::parse(text).map_err(|why| Refusal::usage(format!("--iroh-ticket: {why}")))?;
-    let node = pod_iroh::keys::identity_key(&addr.id);
-    match key.matches(&node) {
-        true => Ok(()),
-        false => Err(Refusal::usage(format!("--iroh-ticket names the node {node}, not {key}"))),
-    }
+fn iroh_node(text: &str) -> Result<podssh_relay::identity::PublicKey, String> {
+    let addr = pod_iroh::ticket::parse(text)?;
+    Ok(pod_iroh::keys::identity_key(&addr.id))
 }
 
 #[cfg(not(feature = "iroh"))]
-fn iroh_names(_: &str, _: &KeyName) -> Result<(), Refusal> {
-    Ok(())
+fn iroh_node(text: &str) -> Result<podssh_relay::identity::PublicKey, String> {
+    super::iroh_ticket::node_of(text)
 }

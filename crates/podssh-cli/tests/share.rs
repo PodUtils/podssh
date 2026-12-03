@@ -171,9 +171,13 @@ fn the_net_lists_each_member_s_shares_as_its_owner_wrote_them() {
     let (rc, out, err) = ls();
     assert_eq!((rc, out.as_str()), (0, "lab\tweb\tnode://lab/web\nlab\tdb\tnode://lab/db\n"), "{err}");
     assert!(err.contains("the net home, serial 3"), "{err}");
-    // A member written with no share, and a net with none.
-    let (rc, _, err) = net(&["net", "add", "lab", &lab, "--roles", "node,share"]);
-    assert_eq!(rc, 0, "{err}");
+    // An add that names no --shares keeps them (T-1116); an empty one takes
+    // them away: a member with no share, and a net with none.
+    let (rc, out, err) = net(&["net", "add", "lab", &lab, "--roles", "node,share"]);
+    assert!(rc == 0 && err.contains("the member lab unchanged (kept: shares)"), "{rc} {out} {err}");
+    assert_eq!(ls().1, "lab\tweb\tnode://lab/web\nlab\tdb\tnode://lab/db\n");
+    let (rc, _, err) = net(&["net", "add", "lab", &lab, "--shares", ""]);
+    assert!(rc == 0 && err.contains("changed the member lab: shares removed"), "{rc} {err}");
     let (rc, out, err) = ls();
     assert!(rc == 0 && out.is_empty() && err.contains("the net lists no share"), "{rc} {out} {err}");
     // No net held: the remedy, 78.

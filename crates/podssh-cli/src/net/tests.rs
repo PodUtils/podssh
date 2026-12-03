@@ -297,13 +297,22 @@ fn a_node_s_tunnel_is_written_read_back_and_taken_by_add_only_as_a_name_of_a_nod
     let roles = |list: &[&str]| list.iter().map(|r| r.to_string()).collect::<Vec<_>>();
     let node = roles(&["node"]);
     assert_eq!(super::edit::tunnel_host(None, &node).unwrap(), None);
+    // T-1116: names that are no DNS name, each refused by the check
+    // that the reader takes too (`lookup::tunnel_name`).
+    let (label64, name309) = (format!("{}.example.org", "a".repeat(64)), vec!["a".repeat(61); 5].join("."));
     for (text, want) in [
         ("ssh.example.org", Ok("ssh.example.org")),
         ("SSH.Example.org", Ok("ssh.example.org")),
-        ("me@ssh.example.org", Err("--tunnel-host \"me@ssh.example.org\": the DNS name")),
-        ("ssh.example.org:22", Err("with no user, port or scheme")),
-        ("https://ssh.example.org", Err("with no user, port or scheme")),
-        ("localhost", Err("the DNS name of the node's tunnel")),
+        ("t1.example.org.", Ok("t1.example.org")),
+        ("me@ssh.example.org", Err("--tunnel-host \"me@ssh.example.org\" is not the DNS name")),
+        ("ssh.example.org:22", Err("with no user, port, path or scheme")),
+        ("https://ssh.example.org", Err("with no user, port, path or scheme")),
+        ("ssh.example.org/", Err("with no user, port, path or scheme")),
+        ("localhost", Err("not localhost")),
+        ("127.0.0.1", Err("an address, not a name")),
+        ("[::1]", Err("with no user, port, path or scheme")),
+        (label64.as_str(), Err("a label of 64 characters, 63 at most")),
+        (name309.as_str(), Err("a name of 309 characters, 253 at most")),
     ] {
         match (super::edit::tunnel_host(Some(text), &node), want) {
             (Ok(got), Ok(want)) => assert_eq!(got.as_deref(), Some(want), "{text}"),

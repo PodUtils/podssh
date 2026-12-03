@@ -5746,8 +5746,17 @@ that the owner's key signs, and that each end keeps.
 - **The owner's subcommands** each sign a document with a serial one higher
   and a new end (`--days N`, 365 by default, at most 3650): `init NAME`,
   with `--owner-key FILE` or `~/.ssh/id_ed25519`; `add NAME KEY` with
-  `--roles`, `--iroh-ticket` and `--derp-ticket`, which also replaces a
-  member; `rm NAME`; `renew`. A change finds the owner's key in
+  `--roles`, `--iroh-ticket` and `--derp-ticket`, which also changes a
+  member; `rm NAME`; `renew`. `add` of a member that the net has (T-1116)
+  changes the fields that it names and keeps each other one (roles, tickets,
+  routes, relay host, shares, tunnel); an empty value (`--tunnel-host ''`)
+  takes a field away, a new `--roles` drops a kept field of a role that it
+  leaves out, and a new KEY drops a kept ticket that does not name it. Its
+  line says each change and what stayed: `changed the member n1: roles
+  node,exit; routes 10.0.0.0/8 (kept: tunnel, iroh ticket)`. A ticket is
+  read before it is signed, and one that is no ticket or names another key
+  is refused (64); a build with no iroh road reads an iroh ticket's text up
+  to its key (iroh-tickets 1.0's form). A change finds the owner's key in
   `--owner-key`, else in the agent, else in `~/.ssh/id_*` by its public
   half; a passphrase is asked once.
 - **A relay member's host** (T-617): `add NAME KEY --roles relay
@@ -5760,6 +5769,11 @@ that the owner's key signs, and that each end keeps.
   member's field `tunnel`, the DNS name of the node's own tunnel of
   Cloudflare's (`podssh serve NAME --tunnel-token-file FILE`), as `cf://HOST`
   takes it (64 without the role `node`, or with a user, a port or a scheme).
+  HOST is a DNS name (T-1116): two labels or more, each 1 to 63 letters,
+  digits and `-`, not first or last `-`, 253 at most, a trailing dot taken
+  off; an address and `localhost` are refused (64). `cf://HOST` and the
+  reader of the member's field take the same check
+  (`crate::ssh::cloudflare::dns_name`, `net::lookup::tunnel_name`).
   `podssh ssh node://NAME` races it as the road `tunnel`, after the pair's
   road and the roads of tickets, 250 ms after the road before it, under the
   race's one resumable layer: a session that loses the tunnel resumes on the

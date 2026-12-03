@@ -4419,7 +4419,7 @@ allows podssh as a client of Cloudflare (`docs/decisions.md:85`).
   `cf` with the port `//HOST`, which is refused as a port
   (`crates/podssh-cli/src/ssh/hop.rs:69-71`); `jump_hop` refuses a node only (`:96-102`).
 - Read: a `cf://` destination refuses `-J`:
-  `crates/podssh-cli/src/ssh/cloudflare.rs:72` says "a Cloudflare tunnel cannot be reached
+  `crates/podssh-cli/src/ssh/cloudflare.rs:104` says "a Cloudflare tunnel cannot be reached
   through a -J hop yet", and `docs/cli.md:228-229` says so too.
 - Read: the road of a run is chosen for the first hop's host
   (`crates/podssh-cli/src/ssh/resolve.rs:266`), and each later hop runs in a `direct-tcpip`
@@ -4443,7 +4443,7 @@ allows podssh as a client of Cloudflare (`docs/decisions.md:85`).
    SSH channel has no road to Cloudflare's edge.
 2. The road of the run is the `cf://` road when the first hop is one: `cloudflare::transport` for
    that hop, with its refusals of `--direct`, a port, `HostName`, `-4` and `-6` as today
-   (`crates/podssh-cli/src/ssh/cloudflare.rs:68-86`), and no refusal of the hops after it.
+   (`crates/podssh-cli/src/ssh/cloudflare.rs:100-118`), and no refusal of the hops after it.
 3. The first hop's host key is kept under HOST, as for a `cf://` destination; the next hops run in
    its `direct-tcpip` channels, as each hop does today. A node behind the tunnel (a roost with
    `--quick-tunnel`) carries the first hop in the layer, as for a destination.
@@ -5022,7 +5022,7 @@ Endpoint puts a credential in its URL.
   `docs/decisions.md:101` says "in a header or a 0600 file and never in a URL" of the relay's
   tokens. The presigned URL carries an access key id and a signature in its query.
 - Read: the `cf://` road uses podssh-ws's WebSocket client through the proxy
-  (`crates/podssh-cli/src/ssh/cloudflare.rs:224`); an RSA key signs through aws-lc-rs in the
+  (`crates/podssh-cli/src/ssh/cloudflare.rs:256`); an RSA key signs through aws-lc-rs in the
   binary (`deny.toml`, the reason of RUSTSEC-2023-0071); `podssh cp` opens a new session before
   the relay's caps (`docs/relay.md:689-695`), as an hour of EICE would need.
 - Inferred: a proxy that re-terminates TLS passes either road where it passes a WebSocket.
@@ -10505,7 +10505,7 @@ the service token on `cf://` only, and reads it from variables (the secret in th
 
 - Read: `cf://` reads `PODSSH_CF_ACCESS_CLIENT_ID` and `PODSSH_CF_ACCESS_CLIENT_SECRET` from variables, and a
   user's token from `PODSSH_CF_ACCESS_TOKEN` or a file (`crates/podssh-cli/src/ssh/cloudflare.rs:36-41`,
-  `:112-122`); the headers are `access.headers()` (`PodUtils/podcrates:crates/pod-egress/src/cloudflare.rs`).
+  `:144-154`); the headers are `access.headers()` (`PodUtils/podcrates:crates/pod-egress/src/cloudflare.rs`).
 - Read: the relay client sends `X-Relay-Token` and no other credential header
   (`PodUtils/podssh:crates/podssh-ws/src/client.rs:183-205`, `crates/podssh-ws/src/handshake.rs:3`); `https_request` takes
   headers (`client.rs:343`).

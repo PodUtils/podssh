@@ -6265,16 +6265,21 @@ podssh net
 
   The owner's subcommands each sign a new document, its serial one higher: init
   NAME (the first, with --owner-key or ~/.ssh/id_ed25519); add NAME KEY (a
-  member, or a new key, roles or tickets of one); rm NAME; and renew (the same
-  members, a new end). add takes --roles, --iroh-ticket, --derp-ticket, an
-  exit's --routes and a node's --shares. Those are the names of its shares,
-  which podssh share --net lists with ls. --days sets how long a document
-  lasts, a year by default: no end takes it after its end, and a node no longer
-  lets in by it. Each end's: ls, one line for each member on stdout (its name,
-  roles, fingerprint and tickets, apart by tabs); show, the document's bytes as
-  signed, or with --signature its signature; take FILE, a document from its
-  owner, as FILE alone or as FILE and FILE.sig, as ssh-keygen -Y sign writes
-  them.
+  member, or a change of one); rm NAME; and renew (the same members, a new
+  end). add takes --roles, --iroh-ticket, --derp-ticket, an exit's --routes and
+  a node's --shares. Those are the names of its shares, which podssh share
+  --net lists with ls. add of a member that the net has changes only the fields
+  that it names; each other one stays. Its line says each change, and what
+  stayed. An empty value takes a field away, as --tunnel-host '' or
+  --iroh-ticket ''. A new --roles drops each kept field of a role that it
+  leaves out. A new KEY drops each kept ticket that does not name it. A ticket
+  is read before it is signed: a word that is no ticket, or one of another key,
+  is refused (64). --days sets how long a document lasts, a year by default: no
+  end takes it after its end, and a node no longer lets in by it. Each end's:
+  ls, one line for each member on stdout (its name, roles, fingerprint and
+  tickets, apart by tabs); show, the document's bytes as signed, or with
+  --signature its signature; take FILE, a document from its owner, as FILE
+  alone or as FILE and FILE.sig, as ssh-keygen -Y sign writes them.
 
   podssh net invite NAME, on the owner's host, adds a new device by a short
   code, as podssh relay pair gives a pair by one: the code, such as
@@ -6469,15 +6474,17 @@ podssh net
   A node may hold a named tunnel of Cloudflare's: podssh serve
   --tunnel-token-file FILE NAME. add NAME KEY --tunnel-host HOST writes the
   tunnel's name in the member's entry; --tunnel-host with no role node is
-  refused (64). podssh ssh node://NAME then races that tunnel as the road
-  tunnel, after the pair's road and the roads of tickets. It starts 250 ms
-  after the road before it. It dials HOST as cf://HOST does, under the same
-  resumable layer: a session that loses the tunnel resumes on the pair's road,
-  and the other way. The end-to-end channel checks the member's key there, so a
-  stranger at HOST gets no session. --no-e2e leaves the road out. The
-  credentials of Cloudflare Access go to HOST only when --access-host or
-  AccessHost names it. A copy races the road too; podssh ping times it; podssh
-  verify-access --road tunnel takes it alone.
+  refused (64). HOST is a DNS name of two labels or more, as cf://HOST takes
+  it. An address, localhost, or a label over 63 characters is refused (64).
+  podssh ssh node://NAME then races that tunnel as the road tunnel, after the
+  pair's road and the roads of tickets. It starts 250 ms after the road before
+  it. It dials HOST as cf://HOST does, under the same resumable layer: a
+  session that loses the tunnel resumes on the pair's road, and the other way.
+  The end-to-end channel checks the member's key there, so a stranger at HOST
+  gets no session. --no-e2e leaves the road out. The credentials of Cloudflare
+  Access go to HOST only when --access-host or AccessHost names it. A copy
+  races the road too; podssh ping times it; podssh verify-access --road tunnel
+  takes it alone.
 
   Usage: podssh net [OPTIONS] SUBCOMMAND [NAME [KEY] | FILE | FROM TO]
 
@@ -6505,13 +6512,15 @@ podssh net
         key of ~/.ssh that owns the net; for init, ~/.ssh/id_ed25519).
     --roles LIST
         add and invite: what the member offers the net, of node, exit, relay
-        and share, separated by commas (default node).
+        and share, separated by commas (default node; for add of a member that
+        the net has, its roles).
     --iroh-ticket TICKET
         add: the member's iroh ticket, which a client races for node://NAME
-        when it names none.
+        when it names none; it must name KEY; an empty TICKET takes it away.
     --derp-ticket TICKET
         add: the member's DERP ticket, which a client dials for node://NAME
-        when each road before it failed.
+        when each road before it failed; it must name KEY; an empty TICKET
+        takes it away.
     --routes RANGES
         add: the private ranges that the member routes for the net, ADDR/BITS
         or one address, separated by commas, as its podssh node --exit --routes
@@ -6528,10 +6537,11 @@ podssh net
         node://NAME/SHARE; with the role share; the node serves what its own
         share file holds.
     --tunnel-host HOST
-        add: the DNS name of the member's own tunnel of Cloudflare's, as
-        cf://HOST takes it (podssh serve NAME --tunnel-token-file); with the
-        role node; podssh ssh node://NAME races it after the pair's road and a
-        ticket's, under the same resumable layer.
+        add: the DNS name of the member's own tunnel of Cloudflare's: two
+        labels or more and no address, as cf://HOST takes it (podssh serve NAME
+        --tunnel-token-file); with the role node; an empty HOST takes it away;
+        podssh ssh node://NAME races it after the pair's road and a ticket's,
+        under the same resumable layer.
     --days N
         init, add, rm, renew, invite, mint-token, policy set, policy clear,
         gateway set and gateway rm: the days that the signed document lasts, 1

@@ -33,10 +33,16 @@ pub mod gateway;
 mod gateway_cmd;
 mod invitation;
 mod invite;
+// The text of an iroh ticket, read in each build (T-1116).
+// A build with the road parses the whole ticket, and reads this in its tests.
+#[cfg_attr(feature = "iroh", allow(dead_code))]
+mod iroh_ticket;
 mod join;
 // A join by a token, with no person at either end (T-1079).
 mod join_token;
 pub mod lookup;
+// `add` of a member that the net has: what it names changes (T-1116).
+mod merge;
 pub mod mint;
 mod mint_token;
 pub mod policy;

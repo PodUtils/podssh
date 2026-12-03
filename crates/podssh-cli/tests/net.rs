@@ -288,6 +288,65 @@ fn a_command_of_the_net_that_cannot_be_done_says_why() {
     }
 }
 
+/// The key of iroh-tickets 1.0's own test vector, and its ticket (a relay
+/// and an address), as iroh writes it: bytes that podssh did not write.
+const IROH_KEY: &str = "ae58ff8833241ac82d6ff7611046ed67b5072d142c588d0063e942d9a75502b6";
+#[rustfmt::skip]
+const IROH_TICKET: &str = "endpointacxfr74igmsbvsbnn73wcecg5vt3kbzncqwfrdiampuufwnhkublmaqacbuhi5dqhixs6zdfojyc43lffyxqcad7aaaadaai";
+
+/// T-1116: a second add of a member keeps its tunnel and its ticket and
+/// says so; a name that is no DNS name, or a word that is no ticket, is
+/// refused (64) and signs nothing; an empty
+/// value takes a field away.
+#[test]
+fn a_second_add_keeps_what_it_does_not_name_and_a_bad_name_or_ticket_is_refused() {
+    let home = private("net-add-again");
+    let doc = home.join("net.doc");
+    let (owner, _) = owner_key(&home, "owner");
+    let o = owner.display().to_string();
+    let owner_says = |args: &[&str]| {
+        let mut words = args.to_vec();
+        words.extend(["--owner-key", o.as_str()]);
+        net(&home, &doc, &words)
+    };
+    assert_eq!(owner_says(&["net", "init", "home"]).0, 0);
+    let first = ["net", "add", "n1", IROH_KEY, "--tunnel-host", "t1.example.org", "--iroh-ticket", IROH_TICKET];
+    let (rc, _, err) = owner_says(&first);
+    assert!(rc == 0 && err.contains("added the member n1"), "{err}");
+    let exit = "changed the member n1: roles node,exit; routes 10.0.0.0/8 (kept: tunnel, iroh ticket)";
+    for (args, says) in [
+        (vec!["--days", "30"], "the member n1 unchanged (kept: tunnel, iroh ticket)"),
+        (vec!["--roles", "node,exit", "--routes", "10.0.0.0/8"], exit),
+    ] {
+        let mut words = vec!["net", "add", "n1", IROH_KEY];
+        words.extend(args);
+        let (rc, _, err) = owner_says(&words);
+        assert!(rc == 0 && err.contains(says), "{words:?}: {rc} {err}");
+    }
+    let (rc, bytes, _) = net(&home, &doc, &["net", "show"]);
+    assert!(rc == 0 && bytes.contains("\"tunnel\":\"t1.example.org\"") && bytes.contains(IROH_TICKET), "{bytes}");
+    let (label64, name309) = (format!("{}.example.org", "a".repeat(64)), vec!["a".repeat(61); 5].join("."));
+    for (flag, value, says) in [
+        ("--tunnel-host", label64.as_str(), "a label of 64 characters, 63 at most"),
+        ("--tunnel-host", name309.as_str(), "a name of 309 characters, 253 at most"),
+        ("--tunnel-host", "127.0.0.1", "an address, not a name"),
+        ("--tunnel-host", "[::1]", "with no user, port, path or scheme"),
+        ("--tunnel-host", "localhost", "not localhost"),
+        ("--iroh-ticket", "bogus-ticket", "--iroh-ticket: "),
+    ] {
+        let (rc, _, err) = owner_says(&["net", "add", "n1", IROH_KEY, flag, value]);
+        assert!(rc == 64 && err.contains(says), "{flag} {value}: {rc} {err}");
+    }
+    let (rc, _, err) = net(&home, &doc, &["net", "ls"]);
+    assert!(rc == 0 && err.contains("serial 4"), "a refusal signed: {err}");
+    let (rc, _, err) = owner_says(&["net", "add", "n1", IROH_KEY, "--tunnel-host", "T2.Example.org."]);
+    assert!(rc == 0 && err.contains("changed the member n1: tunnel t2.example.org"), "{err}");
+    let (rc, _, err) = owner_says(&["net", "add", "n1", IROH_KEY, "--tunnel-host", "", "--iroh-ticket", ""]);
+    assert!(rc == 0 && err.contains("tunnel removed; the iroh ticket removed"), "{err}");
+    let (_, bytes, _) = net(&home, &doc, &["net", "show"]);
+    assert!(!bytes.contains("\"tunnel\"") && !bytes.contains("\"iroh\""), "{bytes}");
+}
+
 #[test]
 fn members_reach_a_node_by_name_and_a_removed_member_is_refused() {
     let session = Session::start("net-ends");

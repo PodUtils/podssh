@@ -9,9 +9,13 @@ pub const NET: &[&str] = &[
      So ssh-keygen -Y verify -n podssh-net checks it too. The owner's key is an OpenSSH key, which podssh keygen \
      makes, and which can stay on one host.",
     "The owner's subcommands each sign a new document, its serial one higher: init NAME (the first, with --owner-key \
-     or ~/.ssh/id_ed25519); add NAME KEY (a member, or a new key, roles or tickets of one); rm NAME; and renew (the \
-     same members, a new end). add takes --roles, --iroh-ticket, --derp-ticket, an exit's --routes and a node's \
-     --shares. Those are the names of its shares, which podssh share --net lists with ls. --days sets how long a \
+     or ~/.ssh/id_ed25519); add NAME KEY (a member, or a change of one); rm NAME; and renew (the same members, a new \
+     end). add takes --roles, --iroh-ticket, --derp-ticket, an exit's --routes and a node's --shares. Those are the \
+     names of its shares, which podssh share --net lists with ls. add of a member that the net has changes only the \
+     fields that it names; each other one stays. Its line says each change, and what stayed. An empty value takes a \
+     field away, as --tunnel-host '' or --iroh-ticket ''. A new --roles drops each kept field of a role that it \
+     leaves out. A new KEY drops each kept ticket that does not name it. A ticket is read before it is signed: a \
+     word that is no ticket, or one of another key, is refused (64). --days sets how long a \
      document lasts, a year by default: no end takes it after its end, and a node no longer lets in by it. Each end's: \
      ls, one line for each member on stdout (its name, roles, fingerprint and tickets, apart by tabs); show, the \
      document's bytes as signed, or with --signature its signature; take FILE, a document from its owner, as FILE \
@@ -141,7 +145,8 @@ pub const NET: &[&str] = &[
      podssh relay status names each relay member, its host, and whether its list was taken.",
     "A node may hold a named tunnel of Cloudflare's: podssh serve --tunnel-token-file FILE NAME. add NAME KEY \
      --tunnel-host HOST writes the tunnel's name in the member's entry; --tunnel-host with no role node is refused \
-     (64). podssh ssh node://NAME then races that tunnel as the road tunnel, after the pair's road and the roads of \
+     (64). HOST is a DNS name of two labels or more, as cf://HOST takes it. An address, localhost, or a label over \
+     63 characters is refused (64). podssh ssh node://NAME then races that tunnel as the road tunnel, after the pair's road and the roads of \
      tickets. It starts 250 ms after the road before it. It dials HOST as cf://HOST does, under the same resumable \
      layer: a session that loses the tunnel resumes on the pair's road, and the other way. The end-to-end channel \
      checks the member's key there, so a stranger at HOST gets no session. --no-e2e leaves the road out. The \
