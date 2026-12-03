@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1040 entries: 8 open, 34 partial, 15 blocked, 983 done.**
+**1040 entries: 7 open, 35 partial, 15 blocked, 983 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 113 | 123 |
-| P2 | 4 | 22 | 4 | 365 | 395 |
+| P2 | 3 | 23 | 4 | 365 | 395 |
 | P3 | 4 | 6 | 7 | 504 | 521 |
-| **All** | 8 | 34 | 15 | 983 | 1040 |
+| **All** | 7 | 35 | 15 | 983 | 1040 |
 
 ## Entries
 
@@ -1115,4 +1115,4 @@ repository and CI).
 | [T-1106](serve.md) | P1 | S | M5 | defect | done | A detached `serve NAME` ignores SIGHUP: `--detach`'s ready sets it ignored over serve's own handler |
 | [T-1107](repo.md) | P2 | S | M10 | defect | open | The black-box pass of 2026-12-03: refuse each input before any side effect |
 | [T-1108](repo.md) | P3 | S | M10 | defect | open | The black-box pass of 2026-12-03: each line and exit code true |
-| [T-1109](repo.md) | P2 | S | M5 | defect | open | `podssh ssh -i KEY` once offered the plain key alone, with `KEY-cert.pub` beside it |
+| [T-1109](repo.md) | P2 | S | M5 | defect | partial | `podssh ssh -i KEY` once offered the plain key alone, with `KEY-cert.pub` beside it |

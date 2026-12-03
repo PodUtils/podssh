@@ -8292,7 +8292,7 @@ cargo test -p podssh-cli --test secret_files --test verify_access --lib
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8317,3 +8317,12 @@ repair it, and pin it with a test of the case.
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test serve_certificates_client
 ```
+
+## Done
+
+Partial (2026-12-03): not reproduced. 75 runs on Linux x86_64 with `main` at `df6c729`, each a fresh key, a fresh
+certificate signed by `ssh-keygen -s` the same second and a fresh `podssh serve --listen --trusted-user-ca-keys`,
+then `podssh ssh --direct -i KEY` (the key beside its `-cert.pub`, and in a directory as `k/user`; with and without
+`BatchMode`): 25 with `-V +1h` (valid from this second), 25 more so in a directory, 25 with no `-V` (valid forever):
+each offered the certificate and logged in. Waits for a second sighting with its words at `-v`, as T-779 waits; the
+pass's first run may have met a certificate written after the login began.
