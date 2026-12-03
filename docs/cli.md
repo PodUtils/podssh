@@ -896,7 +896,10 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   or `closed`, which a forward that `~C` stopped says, as in `~#`),
   `reason` (the server's, or null), `closed` (stopped by `~C`),
   `connections`, `open`, `failed`, `bytes_up` and `bytes_down`; a run with
-  none has no such key. A signal ends with
+  none has no such key. `said`, the server's own text of a refusal, is
+  there only where it says more than `reason` (T-1115). Only the server's
+  policy makes a forward `refused`; `-W` to a target that is down stays
+  `bound`, with one failed connection, and the run fails as `forward`. A signal ends with
   128 + its number, as in OpenSSH, and `status` is then null. `-N` ends
   `lost` when the server or the network ends the connection, and at Ctrl-C
   `interrupted` with 130, also with `--persist` and in its wait after a
@@ -1021,7 +1024,12 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   forward)`); it is made one line of 200 characters at most, with no
   control character (T-1111). A refused `-R` has no reason, as SSH's
   answer carries none. A
-  target that is down fails one connection and leaves the word as it was.
+  target that is down fails one connection and leaves the word as it was:
+  `-W`, one channel, stays `bound`. The lines of `-W` and `-L` say the
+  cause in one form (T-1115): `the server's policy refuses a connection
+  to HOST:PORT: administratively prohibited`, or `the server could not
+  connect to HOST:PORT: connect failed: TEXT`; sshd's text `open failed`
+  says nothing more and is left out.
   A forward that `~C` stopped says `closed` instead, in `--result-file`
   too (T-866). With `--persist`, each
   change of a word is one line on stderr, `NAME: WORD`, and `waiting` ends

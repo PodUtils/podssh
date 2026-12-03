@@ -958,7 +958,7 @@ Where podssh must replace them, OpenSSH's own `scp` and `sftp` cannot run
 
 Recommendation: `scp` and `sftp` get no `--timeout` row, as in OpenSSH, so
 the gate of `crates/podssh-cli/src/dispatch.rs:389-416` skips them; T-133's
-limits keep each wait finite. Usage errors stay 64 (`docs/cli.md:7797-7800`)
+limits keep each wait finite. Usage errors stay 64 (`docs/cli.md:7805-7808`)
 where OpenSSH gives 1; a script that tests for "not zero" works with both.
 `--timeout` required with no terminal, as for `cp`, lost: each script that
 runs `scp` in a pipe would exit 64 under `podssh scp`.
@@ -2863,7 +2863,7 @@ full copy, and said nothing. After the run, the user cannot tell whether the del
 3. With `--jsonl`, the `done` object of each copy with `--delta` gains `"delta"`:
    `{"blocks": N, "sent": K, "bytes": B}` after a delta, or `{"full": "REASON"}` after a full copy.
 4. The row of `--delta` (`crates/podssh-cli/src/flags/copy.rs:44-45`), the manual,
-   `docs/cli.md:2530-2541` and `docs/STATUS.md`.
+   `docs/cli.md:2538-2549` and `docs/STATUS.md`.
 
 ## Decision
 
@@ -3033,7 +3033,7 @@ the names, with no word.
    reverse order, `-S` by size, `-t` by time of change, `-1` one name a line; without `-l` or
    `-1`, the names in columns, as OpenSSH's.
 4. The listing goes into a module of its own, so that `crates/podssh-cli/src/sftp/run.rs` stays
-   well under 500 lines. The `help` of `sftp`'s commands, the manual, `docs/cli.md:2878-2884` and
+   well under 500 lines. The `help` of `sftp`'s commands, the manual, `docs/cli.md:2886-2892` and
    `docs/STATUS.md`.
 
 ## Decision
@@ -3202,7 +3202,7 @@ with no word, which reads as a hang.
 4. `run` says its summary before the command starts, on stderr, so that the command's stdout stays
    its own; with T-475, the paths that the ignores left out.
 5. `scp` and `sftp` keep the output of OpenSSH's, with no summary. The manual,
-   `docs/cli.md:2665-2708`, `docs/STATUS.md`, and `crates/podssh-cli/tests/run_far.rs`, which reads
+   `docs/cli.md:2673-2716`, `docs/STATUS.md`, and `crates/podssh-cli/tests/run_far.rs`, which reads
    the summary in place of the line of `-v`.
 
 ## Decision
@@ -3538,7 +3538,7 @@ waits minutes: 100 files of 2 bytes took 210 s with the default.
 4. T-417's line about `--parallel` is not said when the default applies, nor after
    `--parallel 1`, which the user chose.
 5. The row of `--parallel` names the default; the manual, README.md (its copies, with the
-   measured numbers), `docs/cli.md:2495-2529` and `docs/STATUS.md`.
+   measured numbers), `docs/cli.md:2503-2537` and `docs/STATUS.md`.
 
 ## Decision
 
@@ -3705,7 +3705,7 @@ step reads as a failure, and each `podssh run`, which then runs no command.
    link that cannot be read, a name that is not UTF-8, and a refused name (70).
 4. The comments that say that a skip makes the exit not zero
    (`crates/podssh-cli/src/cp/tree.rs:57-58`, and the module comment of
-   `crates/podssh-cli/src/cp/tree_copy.rs`), the row of `-r`, the manual, `docs/cli.md:2553-2569`,
+   `crates/podssh-cli/src/cp/tree_copy.rs`), the row of `-r`, the manual, `docs/cli.md:2561-2577`,
    `docs/STATUS.md`, and `scripts/interop-cp.sh`: `cp.tree.up` asks for 0 and the note once, and
    `cp.delete.failed` takes its failed copy from a far directory at the name of a source file (the
    rename onto it fails, 73, as T-297's test makes one fail).
@@ -4836,12 +4836,12 @@ overwritten in place and stayed 0644, though the manual says "a new file for its
 
 ## Premise
 
-- The one writer (`crates/podssh-cli/src/ssh/result.rs:197`, `write`) opened FILE with `create` and `truncate`: an existing file
+- The one writer (`crates/podssh-cli/src/ssh/result.rs:203`, `write`) opened FILE with `create` and `truncate`: an existing file
   kept its mode, and a failure was a line with the run's exit code. Nothing looked at FILE's directory first.
 
 ## Approach
 
-`no_place` (`crates/podssh-cli/src/ssh/result.rs:168`) says why FILE's directory cannot take it (missing, or no directory). `cp`,
+`no_place` (`crates/podssh-cli/src/ssh/result.rs:174`) says why FILE's directory cannot take it (missing, or no directory). `cp`,
 `mv`, `scp` (`crates/podssh-cli/src/cp/mod.rs:238`) and `sftp` refuse such a FILE before anything connects, with 73 and "Nothing has
 been attempted". `write` makes a new file of mode 0600 under a private name beside FILE and renames it onto FILE; a FIFO or a device
 (`/dev/stderr`) takes the object as before. It says whether it wrote: a run of `cp`, `mv`, `scp` or `sftp` that succeeded and whose

@@ -611,8 +611,8 @@ at `crates/podssh-ssh/src/outcome.rs:299-310`, and the cause of a failure
 at `crates/podssh-ssh/src/outcome.rs:312-333`. The bytes are counted where
 they pass: stdin at `crates/podssh-ssh/src/io.rs:285`, stdout and stderr at
 `crates/podssh-ssh/src/io/msg.rs:171`, `-W` at
-`crates/podssh-ssh/src/forward.rs:107` and
-`crates/podssh-ssh/src/forward.rs:124`. The status and the signal at
+`crates/podssh-ssh/src/forward.rs:113` and
+`crates/podssh-ssh/src/forward.rs:130`. The status and the signal at
 `crates/podssh-ssh/src/io/msg.rs:58` and `crates/podssh-ssh/src/io/msg.rs:63`,
 the end at `crates/podssh-ssh/src/session.rs:44`; the class of a hop's
 failure at `crates/podssh-ssh/src/run.rs:152-163` and
@@ -622,14 +622,14 @@ failure at `crates/podssh-ssh/src/run.rs:152-163` and
 `crates/podssh-ssh/src/mux/client.rs:179`,
 `crates/podssh-ssh/src/mux/client.rs:215` and
 `crates/podssh-ssh/src/mux/client.rs:281-288`. The object in
-`crates/podssh-cli/src/ssh/result.rs:18-66`, the channel's verdict at
-`crates/podssh-cli/src/ssh/result.rs:153-163`, the file at
-`crates/podssh-cli/src/ssh/result.rs:165-193`, written at the end of
+`crates/podssh-cli/src/ssh/result.rs:18-72`, the channel's verdict at
+`crates/podssh-cli/src/ssh/result.rs:159-169`, the file at
+`crates/podssh-cli/src/ssh/result.rs:171-199`, written at the end of
 `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:105-153`); the relay host at
 `crates/podssh-cli/src/ssh/transport.rs:231` and its close at
 `crates/podssh-cli/src/ssh/mod.rs:413`. The flag in `SSH_FLAGS`
 (`crates/podssh-cli/src/flags.rs:213`), its note at
-`crates/podssh-cli/src/man/notes_ssh_more.rs:173-191`, and `docs/cli.md`.
+`crates/podssh-cli/src/man/notes_ssh_more.rs:176-194`, and `docs/cli.md`.
 
 The test `crates/podssh-cli/tests/ssh_result.rs`, against the test server,
 whose `exit N` and `kill NAME` are in
@@ -674,7 +674,7 @@ stdin and stdout gives typed tools, with no shell quoting.
 
 Measured: `podssh mcp` exits 64 (unknown subcommand).
 
-Read: a prompt goes to the controlling terminal or to `SSH_ASKPASS` (`docs/cli.md:7961-7991`),
+Read: a prompt goes to the controlling terminal or to `SSH_ASKPASS` (`docs/cli.md:7969-7999`),
 and the terminal of an agent can be the user's own. The session output goes straight to the
 process's stdout (`crates/podssh-ssh/src/io/msg.rs:156-173`), which an MCP server over stdio uses for
 its protocol. podssh never listens (`docs/architecture.md:295-312`), and stdio needs no listener.
@@ -955,8 +955,8 @@ itself. `ssh --result-file` gives one object at the end; the verbs that copy giv
 
 - Read: `--result-file` is a row of `ssh` alone (`crates/podssh-cli/src/flags.rs:213-214`); its
   object is `schema`, `exit`, `status`, `signal`, `end`, `failure`, `bytes` (stdin, stdout,
-  stderr), `duration_ms` and `relay` (`crates/podssh-cli/src/ssh/result.rs:18-66`), written with
-  the mode 0600 (`crates/podssh-cli/src/ssh/result.rs:165-193`).
+  stderr), `duration_ms` and `relay` (`crates/podssh-cli/src/ssh/result.rs:18-72`), written with
+  the mode 0600 (`crates/podssh-cli/src/ssh/result.rs:171-199`).
 - Read: `cp`, `mv` and `scp` share one run and one report (`crates/podssh-cli/src/cp/report.rs:1-5`);
   its outcome holds the files done, the failure, the deletes, the actions of a dry run and the
   files that `run` did not send again (`crates/podssh-cli/src/cp/outcome.rs:15-49`, where T-476

@@ -4,10 +4,12 @@
 //! server cuts the link and refuses each dial for a while: the forward says
 //! `waiting`, with the loss, then `up` once the link is back, and carries
 //! again. A server with `AllowTcpForwarding no` refuses a `-R` (`refused`,
-//! with `--persist` too) and a `-W` (`refused (administratively
-//! prohibited)`), as `--result-file` lists them. `-N` has no pty and so no
-//! `~#`: the lines of `--persist` and the result file carry the words. A
-//! host with no sshd skips each test with a line, as its neighbours do.
+//! with `--persist` too), as `--result-file` lists it. `-W` and `-L` follow
+//! one rule and say one line (T-1115): the policy's refusal is `refused`
+//! with the code's words, and a target that is down fails one connection
+//! and leaves the word. `-N` has no pty and so no `~#`: the lines of
+//! `--persist` and the result file carry the words. A host with no sshd
+//! skips each test with a line, as its neighbours do.
 //! Ctrl-C ends `--persist -N` as `interrupted`, with 130 and its result
 //! file, both while the forwards are up and in the wait after a loss (T-866).
 #![cfg(unix)]
@@ -238,7 +240,7 @@ fn persist_l_says_waiting_through_a_cut_and_up_once_back() {
 }
 
 #[test]
-fn a_server_that_forbids_forwarding_refuses_r_and_w() {
+fn a_server_that_forbids_forwarding_refuses_r() {
     let dir = scratch("refused");
     let Some((key, sshd)) = server(&dir, "AllowTcpForwarding no\n") else { return };
     let echo = live_harness::echo_server();
@@ -254,7 +256,7 @@ fn a_server_that_forbids_forwarding_refuses_r_and_w() {
     let result = dir.join("r.json");
     let path = result.to_str().unwrap();
     let flags = ["-N", "-o", "ExitOnForwardFailure=yes", "-R", spec.as_str(), "--result-file", path];
-    let r = finished(podssh(&dir, &key, sshd.port, &flags), &result, Some(255));
+    let (r, _) = finished(podssh(&dir, &key, sshd.port, &flags), &result, Some(255));
     let f = &r["forwards"][0];
     assert_eq!(
         (f["name"].as_str(), f["state"].as_str()),
@@ -262,19 +264,89 @@ fn a_server_that_forbids_forwarding_refuses_r_and_w() {
         "{r}"
     );
     assert!(f["reason"].is_null(), "{r}");
+}
 
-    // A -W whose channel the policy refuses: the reason of RFC 4254.
-    let target = format!("127.0.0.1:{echo}");
-    let r =
-        finished(podssh(&dir, &key, sshd.port, &["-W", target.as_str(), "--result-file", path]), &result, Some(255));
-    let f = &r["forwards"][0];
-    assert_eq!((f["state"].as_str(), f["failed"].as_u64()), (Some("refused"), Some(1)), "{r}");
-    assert_eq!(f["reason"].as_str(), Some("administratively prohibited"), "{r}");
+/// What a forward's object in the result file says: its state, its failed
+/// connections, its reason and the server's text (`said`, absent with none).
+fn word_of(f: &serde_json::Value) -> (Option<&str>, Option<u64>, Option<&str>, bool) {
+    (f["state"].as_str(), f["failed"].as_u64(), f["reason"].as_str(), f.get("said").is_some())
+}
+
+/// The line of stderr that holds `want`; empty with none.
+fn line_of<'a>(err: &'a str, want: &str) -> &'a str {
+    err.lines().find(|line| line.contains(want)).unwrap_or("")
+}
+
+/// A row of the test below: its tag, the server's extra setting, the target's
+/// port, the line's lead, `-W`'s state, `-L`'s state and the reason.
+type Row =
+    (&'static str, &'static str, u16, &'static str, Option<&'static str>, Option<&'static str>, Option<&'static str>);
+
+/// `-W` and `-L` to one target follow one rule and say one line (T-1115),
+/// against OpenSSH's sshd: a target that is down fails one connection and
+/// leaves the word (`-W`'s `bound`, `-L`'s `up`), with no reason; the
+/// policy's refusal is `refused`, with the code's words alone. sshd's text
+/// "open failed" says nothing more: no `said`, and no "open failed" in the
+/// line. Before, `-W` to a down target was `refused (connect failed)`, and
+/// its line read "open failed: administratively prohibited: open failed".
+#[test]
+fn w_and_l_say_a_down_target_and_a_policy_s_refusal_alike() {
+    let dir = scratch("alike");
+    let down = free_port();
+    let echo = live_harness::echo_server();
+    let (connect, policy) = ("the server could not connect to", "the server's policy refuses a connection to");
+    let prohibited = Some("administratively prohibited");
+    #[rustfmt::skip]
+    let rows: [Row; 2] = [
+        // A server that forwards, to a port where nothing listens.
+        ("down", "", down, connect, Some("bound"), Some("up"), None),
+        ("policy", "AllowTcpForwarding no\n", echo, policy, Some("refused"), Some("refused"), prohibited),
+    ];
+    for (tag, more, port, lead, w_state, l_state, reason) in rows {
+        let own = dir.join(tag);
+        std::fs::create_dir_all(&own).unwrap();
+        let Some((key, sshd)) = server(&own, more) else { return };
+        let target = format!("127.0.0.1:{port}");
+        let words = if reason.is_some() { "administratively prohibited" } else { "connect failed" };
+        let want = format!("{lead} {target}: {words}");
+
+        // -W: its one channel; the run fails as `forward`, with 255.
+        let result = dir.join(format!("{tag}-w.json"));
+        let path = result.to_str().unwrap();
+        let flags = ["-W", target.as_str(), "--result-file", path];
+        let (r, err) = finished(podssh(&dir, &key, sshd.port, &flags), &result, Some(255));
+        assert_eq!(r["failure"].as_str(), Some("forward"), "{tag}: {r}");
+        assert_eq!(word_of(&r["forwards"][0]), (w_state, Some(1), reason, false), "{tag}: {r}");
+        let line = line_of(&err, &want);
+        assert!(!line.is_empty() && !line.contains("open failed"), "{tag}: {err}");
+
+        // -L: the same line after its name; the listener serves on.
+        let local = free_port();
+        let spec = format!("{local}:{target}");
+        let result = dir.join(format!("{tag}-l.json"));
+        let path = result.to_str().unwrap();
+        let flags = ["--persist", "-N", "-L", spec.as_str(), "--result-file", path];
+        let mut run = Running::start(podssh(&dir, &key, sshd.port, &flags));
+        let at = run.line_with(&format!("{spec}: up"), 0);
+        // The server's answer closes the client's connection.
+        assert!(!echoes(local, b"one connection", Duration::from_secs(10)), "{tag}: {}", run.err());
+        run.line_with(&format!("-L {spec}: {want}"), at);
+        assert_eq!(ctrl_c(&mut run), Some(130), "{tag}: {}", run.err());
+        let err = run.err();
+        let r = result_of(&result, &err);
+        assert_eq!(word_of(&r["forwards"][0]), (l_state, Some(1), reason, false), "{tag}: {r}");
+        let line = line_of(&err, &format!("-L {spec}: {want}"));
+        assert!(!line.contains("open failed"), "{tag}: {err}");
+        if reason.is_some() {
+            // The policy's line ends at the code's words: sshd's filler is out.
+            assert!(line.ends_with(&want), "{tag}: {line}");
+        }
+    }
 }
 
 /// A run of `cmd` to its end, within [`LIMIT`], with the exit code `code`:
-/// the object of its result file.
-fn finished(cmd: Command, result: &Path, code: Option<i32>) -> serde_json::Value {
+/// the object of its result file, and its stderr.
+fn finished(cmd: Command, result: &Path, code: Option<i32>) -> (serde_json::Value, String) {
     let _ = std::fs::remove_file(result);
     let mut run = Running::start(cmd);
     let deadline = Instant::now() + LIMIT;
@@ -287,7 +359,12 @@ fn finished(cmd: Command, result: &Path, code: Option<i32>) -> serde_json::Value
     };
     assert_eq!(status.code(), code, "{}", run.err());
     let text = std::fs::read_to_string(result).unwrap_or_else(|e| panic!("no result file ({e}): {}", run.err()));
-    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}: {text}"))
+    // The reader of stderr ends at its EOF, a moment after the exit.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !run.err().ends_with('\n') && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    (serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}: {text}")), run.err())
 }
 
 /// SIGINT to `run`, as a terminal sends it at Ctrl-C; then its exit code

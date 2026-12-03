@@ -258,19 +258,23 @@ async fn carry(handle: &Handle<Client>, forward: &LocalForward, conn: Accepted, 
         Ok((Ok(channel), _)) => channel,
         failed => {
             counts.failed();
-            let (why, refusal) = match &failed {
-                Ok((Err(e), said)) => (open_failure(e, said.as_deref()), refusal_of(e)),
-                _ => (format!("no answer within {} s", OPEN_LIMIT.as_secs()), socks::Refusal::General),
+            let (line, refusal) = match &failed {
+                Ok((Err(e), said)) => {
+                    // Only the policy's refusal is the forward's (T-840):
+                    // the code's words as the result file's `reason`, the
+                    // server's text as its `said` (T-1115).
+                    if crate::refusal::refuses_the_forward(e) {
+                        counts.refused(&forward.shown, &open_failure(e), said.as_deref());
+                    }
+                    (crate::refusal::unopened(&target.to_string(), e, said.as_deref()), refusal_of(e))
+                }
+                _ => {
+                    let why = format!("no answer within {} s", OPEN_LIMIT.as_secs());
+                    (format!("the server could not open a connection to {target}: {why}"), socks::Refusal::General)
+                }
             };
-            if let Ok((Err(e), _)) = &failed
-                && refuses_the_forward(e)
-            {
-                // The code's words alone, as the result file's `reason`
-                // holds them; the line below says the server's text too.
-                let reason = open_failure(e, None);
-                counts.set_state(&forward.shown, crate::tally::State::Refused, Some(&reason), None);
-            }
-            log.info(&format!("{}: the server could not open {target}: {why}", forward.shown));
+            // One form with -W's line (T-1115).
+            log.info(&format!("{}: {line}", forward.shown));
             if let Some(version) = socks {
                 let _ = socks::answer(&mut write, version, Err(refusal)).await;
             }
@@ -308,28 +312,15 @@ async fn open(
     }
 }
 
-/// The server's reason, as RFC 4254 names it, then its own text, `said`
-/// (T-1111).
-pub(crate) fn open_failure(e: &russh::Error, said: Option<&str>) -> String {
+/// The server's reason, as RFC 4254 names it: the code's words alone, as
+/// the result file's `reason` holds them (T-1111); its text is `said`.
+pub(crate) fn open_failure(e: &russh::Error) -> String {
     match e {
         // OpenSSH's words; a reason of the server's own is made safe, and
         // never russh's name of it.
-        russh::Error::ChannelOpenFailure(reason) => crate::refusal::reason_words(reason, said),
+        russh::Error::ChannelOpenFailure(reason) => crate::refusal::reason_words(reason, None),
         other => crate::run::describe(other),
     }
-}
-
-/// Whether a channel that did not open says that the server refuses the
-/// forward itself (T-840): its policy (`AllowTcpForwarding no`), or a kind
-/// of channel that it lacks. A target that is down, or a server short of
-/// room, is a fault of one connection, and the forward still serves.
-fn refuses_the_forward(e: &russh::Error) -> bool {
-    matches!(
-        e,
-        russh::Error::ChannelOpenFailure(
-            ChannelOpenFailure::AdministrativelyProhibited | ChannelOpenFailure::UnknownChannelType
-        )
-    )
 }
 
 /// The SOCKS5 code of a channel that did not open.

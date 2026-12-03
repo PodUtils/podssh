@@ -1,11 +1,12 @@
 //! The state word of each forward (T-840), beside its counts: `bound` (its
 //! listener bound or its request made, with no link yet), `waiting` (the
 //! link was lost, and `--persist` connects again), `up`, and `refused`
-//! (with the server's reason when it gave one). The word is one atomic, so
-//! a read of it or a write of the same word takes no lock; only a refusal
-//! keeps its reason under a lock, off the data path. With `--persist`, each
-//! change is one line on stderr ([`announce`]), as nothing else says that a
-//! forward waits through a lost link.
+//! (with the server's reason when it gave one, and its own text, `said`,
+//! T-1115). The word is one atomic, so a read of it or a write of the same
+//! word takes no lock; only a refusal keeps its reason under a lock, off the
+//! data path. With `--persist`, each change is one line on stderr
+//! ([`announce`]), as nothing else says that a forward waits through a lost
+//! link.
 
 use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
@@ -49,7 +50,15 @@ impl State {
 #[derive(Debug, Default)]
 pub struct Word {
     state: AtomicU8,
-    reason: Mutex<Option<String>>,
+    reason: Mutex<Kept>,
+}
+
+/// A refusal's reason, the words of its code, and the server's text that
+/// says more (T-1115).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+struct Kept {
+    reason: Option<String>,
+    said: Option<String>,
 }
 
 impl Word {
@@ -59,8 +68,18 @@ impl Word {
 
     /// The server's reason of a refusal; none in another state.
     pub fn reason(&self) -> Option<String> {
+        self.kept().reason
+    }
+
+    /// The server's own text of a refusal, where it says more than the
+    /// reason (T-1115); none in another state.
+    pub fn said(&self) -> Option<String> {
+        self.kept().said
+    }
+
+    fn kept(&self) -> Kept {
         if self.get() != State::Refused {
-            return None;
+            return Kept::default();
         }
         self.reason.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
@@ -69,21 +88,32 @@ impl Word {
     /// lock, as each connection of `-L` says `up`; a refusal with another
     /// reason is a change.
     pub fn set(&self, state: State, reason: Option<&str>) -> bool {
+        self.set_said(state, reason, None)
+    }
+
+    /// [`Word::set`], with the server's text of a refusal, `said`: kept
+    /// only beside a reason, and only where it says more ([`crate::refusal::more`]).
+    pub fn set_said(&self, state: State, reason: Option<&str>, said: Option<&str>) -> bool {
         if state != State::Refused && self.get() == state {
             return false;
         }
         let reason = reason.map(clean).filter(|r| !r.is_empty() && state == State::Refused);
+        let said = reason.as_deref().and_then(|r| crate::refusal::more(r, said)).map(clean).filter(|s| !s.is_empty());
+        let new = Kept { reason, said };
         let mut kept = self.reason.lock().unwrap_or_else(|e| e.into_inner());
         let before = State::of(self.state.swap(state as u8, Relaxed));
-        let changed = before != state || *kept != reason;
-        *kept = reason;
+        let changed = before != state || *kept != new;
+        *kept = new;
         changed
     }
 
-    /// The word as shown: `refused (REASON)` when the server gave one.
+    /// The word as shown: `refused (REASON)` when the server gave one, with
+    /// its own text after the reason, as the line of the refusal says it.
     pub fn shown(&self) -> String {
-        match (self.get(), self.reason()) {
-            (State::Refused, Some(reason)) => format!("refused ({reason})"),
+        match (self.get(), self.kept()) {
+            (State::Refused, Kept { reason: Some(reason), said }) => {
+                format!("refused ({})", crate::refusal::join(&reason, said.as_deref()))
+            }
             (state, _) => state.word().to_string(),
         }
     }

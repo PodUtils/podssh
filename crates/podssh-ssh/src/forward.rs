@@ -50,16 +50,21 @@ async fn open_raw(
     .await
 }
 
-/// The line of a target that the server did not open, as [`open`] says it:
-/// the server's reason in words, never russh's name of it, and its own text
-/// after them (T-1111).
+/// The line of a target that the server did not open, as [`open`] says it
+/// for a hop of `-J` and `podssh pipe`: the server's reason in words, never
+/// russh's name of it, and its own text after them (T-1111). Their readers
+/// match OpenSSH's "open failed: administratively prohibited", so its form
+/// stays; `-W`'s own line is [`crate::refusal::unopened`] (T-1115).
 fn refusal_words(target: &StdioTarget, e: &russh::Error, said: Option<&str>) -> String {
     let why = crate::refusal::describe(e, said);
+    format!("the server could not open a connection to {}: {why}", target_words(target))
+}
+
+/// `target` in a line: `HOST:PORT`, or `the socket PATH`.
+fn target_words(target: &StdioTarget) -> String {
     match target {
-        StdioTarget::Tcp { host, port } => {
-            format!("the server could not open a connection to {}: {why}", podssh_ws::dial::authority(host, *port))
-        }
-        StdioTarget::Socket(path) => format!("the server could not open a connection to the socket {path}: {why}"),
+        StdioTarget::Tcp { host, port } => podssh_ws::dial::authority(host, *port),
+        StdioTarget::Socket(path) => format!("the socket {path}"),
     }
 }
 
@@ -78,13 +83,14 @@ pub async fn stdio(handle: &Handle<Client>, target: &StdioTarget, log: &Log) -> 
         (Ok(s), _) => s,
         (Err(e), said) => {
             counts.failed();
-            // The forward is its one channel: one that did not open is a
-            // refusal, with the server's reason (T-840): the code's words
-            // alone, as the result file's `reason` holds them; the line
-            // below says the server's own text too (T-1111).
-            let why = crate::local::open_failure(&e, None);
-            counts.set_state(&name, crate::tally::State::Refused, Some(&why), None);
-            log.error(&refusal_words(target, &e, said.as_deref()));
+            // -L's rule (T-1115): only the server's policy refuses the
+            // forward, with the code's words as `reason` and its text as
+            // `said`. A target that is down fails the one connection and
+            // leaves the word, `bound`; the run fails as `forward`.
+            if crate::refusal::refuses_the_forward(&e) {
+                counts.refused(&name, &crate::local::open_failure(&e), said.as_deref());
+            }
+            log.error(&crate::refusal::unopened(&target_words(target), &e, said.as_deref()));
             crate::outcome::failed("forward");
             return crate::run::EXIT_FAILURE;
         }

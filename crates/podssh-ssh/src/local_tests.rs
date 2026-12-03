@@ -221,7 +221,9 @@ async fn a_channel_that_the_server_refuses_is_said_to_the_client() {
         {
             let (client, _, log) = login(Some(refusal.clone())).await;
             let (socks, hand_socks) = forward(Target::Socks);
-            let (plain, hand_plain) = forward(Target::Tcp { host: "db.internal".into(), port: 1 });
+            // A name of this row alone: the table of the counts is the process's.
+            let port = 7000 + u16::from(code);
+            let (plain, hand_plain) = forward(Target::Tcp { host: "refused.internal".into(), port });
             let work = async {
                 let (mut ours, accepted) = connection(None);
                 hand_socks.send(accepted).await.expect("handed");
@@ -235,7 +237,18 @@ async fn a_channel_that_the_server_refuses_is_said_to_the_client() {
                 let mut byte = [0u8; 1];
                 assert_eq!(ours.read(&mut byte).await.expect("a read"), 0, "closed");
             };
-            alongside(&client, &[socks, plain], &log, work).await;
+            alongside(&client, &[socks, plain.clone()], &log, work).await;
+            // Only the policy refuses the forward (T-840, T-1115): a target
+            // that is down fails one connection and leaves the word, `up`.
+            // russh's server sends its code's own words, so no `said`.
+            let f = crate::tally::of(&plain.shown).snapshot(&plain.shown);
+            let want = match refusal {
+                ChannelOpenFailure::AdministrativelyProhibited => {
+                    (crate::tally::State::Refused, Some("administratively prohibited"))
+                }
+                _ => (crate::tally::State::Up, None),
+            };
+            assert_eq!((f.state, f.reason.as_deref(), f.said.as_deref(), f.failed), (want.0, want.1, None, 1), "{f:?}");
         }
     })
     .await;

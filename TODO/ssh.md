@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:223-229`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:107`),
-   so that only the notes change. No document changes: `docs/cli.md:7959-8019`
+   so that only the notes change. No document changes: `docs/cli.md:7967-8027`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -264,7 +264,7 @@ Read:
   At that point no request has reached the server.
 - The command starts with the exec, shell or subsystem request
   (`crates/podssh-ssh/src/session.rs:160-195`). `-W` reads stdin only after its
-  channel opens (`crates/podssh-ssh/src/forward.rs:72-111`). `-N` never reads
+  channel opens (`crates/podssh-ssh/src/forward.rs:77-117`). `-N` never reads
   stdin (`crates/podssh-ssh/src/run.rs:230-235`).
 - Measured by the reporter (read in the reports, not verified here): on one
   target the drop came back 3 times in 3, while other targets worked in the
@@ -295,13 +295,13 @@ Read:
    terminal and no `SSH_ASKPASS`, a retry that needs a prompt stops. Keep a
    typed password in memory (zeroized) for the retry; do not ask twice.
 6. Say each retry on stderr, with the hop and the reason. Document the rule
-   in `docs/cli.md:7793-7933`, and add a row to `docs/STATUS.md`.
+   in `docs/cli.md:7801-7941`, and add a row to `docs/STATUS.md`.
 
 ## Decision
 
 Recommendation: retry inside podssh, and only before the session request.
 Only podssh knows whether the request was sent, and `podssh ssh` keeps the
-exit code 255 of OpenSSH (`docs/cli.md:7803-7806`). The alternative, a distinct
+exit code 255 of OpenSSH (`docs/cli.md:7811-7814`). The alternative, a distinct
 exit code for the caller to retry on, lost: it breaks scripts that expect
 OpenSSH's codes, and a caller that retries each 255 runs a command twice.
 
@@ -396,8 +396,8 @@ Read:
   (`crates/podssh-ssh/src/run.rs`, lines 141-149 at `8cf2587`). russh 0.64.1 ends the session with
   no error when the server sends SSH_MSG_DISCONNECT.
 - `-W` gives 0 when the far end closes and when stdout closes
-  (`crates/podssh-ssh/src/forward.rs:119-123`), and 255 when the connection
-  died (`crates/podssh-ssh/src/forward.rs:143-150`).
+  (`crates/podssh-ssh/src/forward.rs:125-129`), and 255 when the connection
+  died (`crates/podssh-ssh/src/forward.rs:149-156`).
 - An exit status above 255 gives 255 (`crates/podssh-ssh/src/io.rs`, lines
   209-211 at `8cf2587`).
   OpenSSH passes the value to `exit()`, so 256 reads as 0 there. podssh's
@@ -420,7 +420,7 @@ Read:
    measured code.
 4. Make the mapping from `io::End` to an exit code a pure function in
    `crates/podssh-ssh/src/session.rs`, with a test for each variant.
-5. Write the measured rule in `docs/cli.md:7793-7933`, and the measurement in
+5. Write the measured rule in `docs/cli.md:7801-7941`, and the measurement in
    `docs/STATUS.md`.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:7959-8019` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:7967-8027` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -1022,7 +1022,7 @@ and no other.
    `known_hosts` cannot be read (`unverifiable` in
    `crates/podssh-ssh/src/hostkey.rs`, T-028), next to
    `-o UserKnownHostsFile=FILE`.
-6. The flag's row gives the help and the manual. Update `docs/cli.md:66-1061`,
+6. The flag's row gives the help and the manual. Update `docs/cli.md:66-1069`,
    and add an example to `crates/podssh-cli/src/man/examples.rs`.
 
 ## Decision
@@ -1193,7 +1193,7 @@ asks, and holds its input until the start (`crates/podssh-ssh/src/io.rs:213-236`
   OpenSSH's sshd and Alpine's sudo in the box: `sudo.password`, `sudo.wrong`
   and `sudo.nopass`. The gate runs them at this push; their plant in the box
   waits for T-251.
-- `docs/cli.md:905-928` and a note of the manual say what the flags do.
+- `docs/cli.md:908-931` and a note of the manual say what the flags do.
 - `cargo test -p podssh-ssh`: 147 passed; `cargo test -p podssh-cli`:
   570 passed, 0 failed, 31 ignored; clippy; rustfmt.
 
@@ -1240,7 +1240,7 @@ and no player.
    hold a secret.
 4. Playback: a new verb `podssh play FILE`, with `--speed` and
    `--idle-limit`. Not `replay`: it is one edit from `relay`, and the
-   suggestion step would mix them (`docs/cli.md:2420-2429`). Add it to `VERBS`
+   suggestion step would mix them (`docs/cli.md:2428-2437`). Add it to `VERBS`
    (`crates/podssh-cli/src/flags.rs:403-479`), to
    `crates/podssh-cli/src/positionals.rs`, to dispatch, and to `DISPATCHED`
    (`crates/podssh-cli/tests/flag_table.rs:110-149`).
@@ -1308,7 +1308,7 @@ session starts with the size of its start
   place of the one of `scripts/interop.sh`. The next commit names that helper
   `ping_via` (`scripts/interop-ping.sh:10-16`), so that each later harness
   gets `podssh ssh`.
-- `docs/cli.md:929-940` and `docs/cli.md:6332-6344`, the manual's notes and an
+- `docs/cli.md:932-943` and `docs/cli.md:6340-6352`, the manual's notes and an
   example, say what the flag and the verb do, and their risks.
 - `cargo test -p podssh-ssh`: 151 passed; `cargo test -p podssh-cli`:
   574 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:674`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:8011-8016`). A person who types slowly must not meet a limit
+  `docs/cli.md:8019-8024`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
    `crates/podssh-cli/src/flags.rs:174-175`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:8046-8048` asks for a limit on the whole operation.
+   `docs/cli.md:8054-8056` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -2272,7 +2272,7 @@ files, the `known_hosts` files, `IdentityAgent` and `-E` (lines 118-130,
    it.
 5. Do not expand `-E`, as OpenSSH does not.
 6. T-043 uses the same function for `ssh_config`. Name the tokens in the
-   manual's notes and in `docs/cli.md:66-1061`.
+   manual's notes and in `docs/cli.md:66-1069`.
 
 ## Prove
 
@@ -2514,7 +2514,7 @@ constraint of a key (lines 296-297), and when a request to sign names such a key
 that is always ready with `true`; it never calls the agent's `confirm` (lines 348-356).
 
 Read: podssh's `confirm` refuses (`crates/podssh-cli/src/agent/serve.rs:187-190`), and is never
-called. `docs/cli.md:6226-6227` says that the key "is never used".
+called. `docs/cli.md:6234-6235` says that the key "is never used".
 
 ## Approach
 
@@ -6766,7 +6766,7 @@ exited 0. The file commands refuse such a file before they connect (T-928).
 ## Premise
 
 - Read: `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:129`) checked `-` alone; `result::no_place`
-  (`crates/podssh-cli/src/ssh/result.rs:168`) was used by the file commands only.
+  (`crates/podssh-cli/src/ssh/result.rs:174`) was used by the file commands only.
 
 ## Approach
 
@@ -7187,8 +7187,8 @@ where `cp` gives 66 for a missing source.
 
 ## Approach
 
-1. One check of a file's directory for each flag, `no_place_for` (`crates/podssh-cli/src/ssh/result.rs:174`), in
-   `--result-file`'s words; `no_places` (`crates/podssh-cli/src/ssh/result.rs:187`) runs it for `--result-file`,
+1. One check of a file's directory for each flag, `no_place_for` (`crates/podssh-cli/src/ssh/result.rs:180`), in
+   `--result-file`'s words; `no_places` (`crates/podssh-cli/src/ssh/result.rs:193`) runs it for `--result-file`,
    `-E` and `--record`, first in `run_ssh` and in `run_run`: 73, "nothing ran".
 2. A file of `-E` or `--record` that still cannot be made (a mode, a file that exists) is 73 too.
 3. `run --from` that is not there: 66, "--from DIR: no such file or directory"
@@ -7688,7 +7688,7 @@ passed.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7710,6 +7710,37 @@ passed.
 failed connection; one form of line for both, the code's words first, then the server's text; the result file gains
 `said` (the server's text) beside `reason`, an addition its readers can skip.
 
+## Decision
+
+- **`-W` keeps `bound` for a target that is down.** `-W` follows `-L`'s rule, `refuses_the_forward`, which moved to
+  `refusal.rs` as the one rule of both: only `administratively prohibited` and `unknown channel type` make the forward
+  `refused`. Any other end (connect failed, resource shortage, a lost connection) counts one failed connection and
+  leaves the word, as the manual says; `-W`'s word before its one channel is `bound`, so it stays `bound`, and the run
+  ends `failure: forward`, exit 255. A script tells the two apart by `state`. Lost: a new word `failed`, which the
+  manual's five words do not have and every reader of `state` would have to learn; `up` before the open, as `-L` sets
+  when its listener serves, which would claim a channel that never carried a byte.
+- **One form of line for `-W`, `-L` and `-D`: `refusal::unopened`.** A lead that is true for the code, then the code's
+  words, then the server's text: "the server's policy refuses a connection to T: administratively prohibited[: TEXT]",
+  "the server opens no channel of this kind to T: unknown channel type", "the server could not connect to T: connect
+  failed[: TEXT]", else "the server could not open a connection to T: WORDS"; `-L`'s line is the same after its name,
+  and its timeout keeps the last lead ("no answer within 60 s"). No "open failed:" prefix. Lost: OpenSSH's form
+  ("open failed: administratively prohibited: ...") for these lines, which read as a target that is down (F8).
+- **`-J`'s hops and `podssh pipe` keep T-1111's form** (`forward::open`, `refusal_words`, `refusal::describe`): the
+  pipe's gateway maps a line to its HTTP status by "open failed: administratively prohibited" (`pipe/gateway.rs`,
+  `ssh_status`), and T-1108's guest hint reads the hop's line. Lost: the new form there too, which would break that
+  mapping for no gain of this entry; the mux's shared `-W` (`mux/msession.rs`) is T-1114's file and is not touched.
+- **sshd's filler "open failed" is no text of the server.** sshd sends `errmsg ? errmsg : "open failed"`
+  (`serverloop.c`): with no words of its own it says nothing more than the code. `refusal::join` now leaves it out, as
+  it leaves out a text that repeats the code's words (`refusal::more`, `FILLER`), on every line that joins (also `-J`
+  and the mux: "open failed: administratively prohibited" there, with no ": open failed" after it). Lost: keeping it
+  for OpenSSH's exact line, which F8 read as a target that is down.
+- **`said` in the result file:** the server's text, made safe, beside `reason`, only for a `refused` forward and only
+  where it says more than `reason` by `join`'s rule; the key is absent, not null, with none, so a reader of the earlier
+  object sees nothing new (as `forwards` is absent in a run with none). `reason` stays RFC 4254's words (T-1111). The
+  word shown in `~#`, `-v` and `--persist`'s lines is `refused (REASON: SAID)`, as the manual already said it; it had
+  been the code alone since T-1111's last fix. Lost: `said` for a down target's text ("Connection refused"), which
+  belongs to one connection and not to the forward's state; `null` for none, which every reader would see.
+
 ## Prove
 
 ```sh
@@ -7717,3 +7748,55 @@ export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test persist_forwards
 cargo test -p podssh-ssh --lib refusal forward
 ```
+
+## Correction
+
+The Prove's `cargo test -p podssh-ssh --lib refusal forward` gives cargo two filters, which it refuses; the Prove of
+the Done runs each filter alone. `ssh_result.rs`, `ssh_stdio_socket.rs` and `jump_vsock.rs` asserted the old `-W`
+state or line and change with it.
+
+## Done
+
+Drafted 2026-12-03 by a drafting agent; not built or run in the draft. Files: `crates/podssh-ssh/src/refusal.rs`
+(`FILLER`, `more`, `refuses_the_forward` moved here, `unopened`; the table `each_unopened_channel_has_a_true_lead`; the
+sshd rows of `each_open_failure_says_its_code_and_the_server_s_text` without the filler), `forward.rs` (`stdio`:
+`-L`'s rule and `unopened`; `target_words`), `local.rs` (`carry`: `unopened`, `Counts::refused`; `open_failure`
+without `said`), `local_tests.rs` (the state of `-L` after each refusal), `tally.rs` (`Counts::refused`,
+`Forward::said`), `tally_state.rs` (`Kept`, `Word::set_said`, `Word::said`, `shown` with the text),
+`tally_state_tests.rs` (a table of `said`), `hop_tests.rs` (a comment); `crates/podssh-cli/src/ssh/result.rs`
+(`said`); the manual (`notes_ssh_more.rs`: `-W`'s word, the line's cause, `said`) and `docs/cli.md`; the tests
+`persist_forwards.rs` (`w_and_l_say_a_down_target_and_a_policy_s_refusal_alike`, sshd: a down target and
+`AllowTcpForwarding no`, `-W` and `-L` each; the `-R` test keeps `-R` alone), `ssh_result.rs` (`/elsewhere` and a new
+`/forbidden` of the harness, `ssh_harness/forward.rs`), `ssh_stdio_socket.rs` and `jump_vsock.rs` (the new lines).
+`python3 scripts/check-repo.py`: passed in the draft.
+
+UNVERIFIED, for the main session to run:
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-ssh --lib refusal
+cargo test -p podssh-ssh --lib escape_list
+cargo test -p podssh-ssh --lib local::tests
+cargo test -p podssh-ssh --lib hop::tests::a_refused_guest
+cargo test -p podssh-cli --test persist_forwards
+cargo test -p podssh-cli --test ssh_result a_stdio_forward
+cargo test -p podssh-cli --test ssh_stdio_socket
+cargo test -p podssh-cli --test jump_vsock serve_s_words_of_a_refusal
+cargo test -p podssh-cli --lib man
+cargo test -p podssh-cli --test man_page
+```
+
+Also clippy and rustfmt; `llms-full.txt` written again for the manual's change; `cargo todo remap` of `docs/cli.md`,
+`crates/podssh-cli/src/man/notes_ssh_more.rs`, `crates/podssh-ssh/src/forward.rs`, `local.rs`, `refusal.rs` and
+`tally_state.rs`. Against OpenSSH's sshd (`persist_forwards`): whether a down target's text is "open failed" (sshd's
+synchronous connect failure) or "Connection refused" (its asynchronous one); the test holds for either. A planted
+defect: `-W` that marks each failure `refused` again must fail the `down` row.
+
+Merged 2026-12-03 (Linux x86_64, Rust 1.99.0, OpenSSH 9.6p1). At the merge: the new test's row type named by an
+alias (clippy). Clippy of the gate's packages: clean; `podssh-ssh --lib` 698 and `podssh-cli --lib` 1,513 passed;
+`--test persist_forwards` 4 (a down target `bound` with `failed` 1 for `-W`, `up` for `-L`; a policy's refusal
+`refused` for each, with one form of line), `--test ssh_result` 7, `--test ssh_stdio_socket` 2, `--test jump_vsock`
+4, `--test lines_true`, `--test man_page` 12, `--test io_error_lines` 6: passed. Planted: `-W` that marks each
+failure `refused` fails the `down` row, and the test passes on the code. Each UNVERIFIED above holds by these
+runs.
+

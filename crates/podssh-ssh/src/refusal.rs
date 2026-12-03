@@ -4,7 +4,9 @@
 //! podssh's patch 0019 keeps the text for an open run in its scope. A line
 //! says the code's words, then the text, as OpenSSH's client does ("open
 //! failed: administratively prohibited: TEXT"). The text is the server's,
-//! so it is made one safe line, cut at [`MOST`] characters, first.
+//! so it is made one safe line, cut at [`MOST`] characters, first. `-W`,
+//! `-L` and `-D` say a channel that did not open in one form, [`unopened`]
+//! (T-1115).
 
 use std::future::Future;
 
@@ -46,13 +48,59 @@ pub fn reason_words(reason: &ChannelOpenFailure, said: Option<&str>) -> String {
     join(&crate::unopened::reason_text(reason), said)
 }
 
-/// `words: said`. A text that only repeats the words is left out: russh's
-/// server sends "Administratively prohibited" for its code.
+/// `words: said`. A text that says nothing more than the code is left out:
+/// one that repeats its words (russh's server sends "Administratively
+/// prohibited" for its code), and [`FILLER`], OpenSSH's text when it has no
+/// reason of its own (T-1115).
 pub fn join(words: &str, said: Option<&str>) -> String {
-    match said {
-        Some(said) if !said.eq_ignore_ascii_case(words) => format!("{words}: {said}"),
-        _ => words.to_string(),
+    match more(words, said) {
+        Some(said) => format!("{words}: {said}"),
+        None => words.to_string(),
     }
+}
+
+/// The text that sshd sends with a code when it has no words of its own
+/// (`serverloop.c`: `errmsg ? errmsg : "open failed"`).
+pub const FILLER: &str = "open failed";
+
+/// `said`, where it says more than `words` by [`join`]'s rule; `None` else.
+/// The result file's `said` keeps this (T-1115).
+pub fn more<'a>(words: &str, said: Option<&'a str>) -> Option<&'a str> {
+    said.filter(|said| !said.eq_ignore_ascii_case(words) && !said.eq_ignore_ascii_case(FILLER))
+}
+
+/// Whether a channel that did not open says that the server refuses the
+/// forward itself (T-840): its policy (`AllowTcpForwarding no`), or a kind
+/// of channel that it lacks. A target that is down, or a server short of
+/// room, is a fault of one connection, and the forward still serves. One
+/// rule for the state of `-L`, `-D` and `-W`, and the lead of their line
+/// (T-1115).
+pub fn refuses_the_forward(e: &russh::Error) -> bool {
+    matches!(
+        e,
+        russh::Error::ChannelOpenFailure(
+            ChannelOpenFailure::AdministrativelyProhibited | ChannelOpenFailure::UnknownChannelType
+        )
+    )
+}
+
+/// The line of a channel to `target` (in words: `db:5432`, `the socket
+/// PATH`) that did not open, one form for `-W`, `-L` and `-D` (T-1115): a
+/// lead that says what the code means, the code's words, then the server's
+/// text. A policy's refusal never reads as a target that is down.
+pub fn unopened(target: &str, e: &russh::Error, said: Option<&str>) -> String {
+    use ChannelOpenFailure::*;
+    let lead = match e {
+        russh::Error::ChannelOpenFailure(AdministrativelyProhibited) => "the server's policy refuses a connection to",
+        russh::Error::ChannelOpenFailure(UnknownChannelType) => "the server opens no channel of this kind to",
+        russh::Error::ChannelOpenFailure(ConnectFailed) => "the server could not connect to",
+        _ => "the server could not open a connection to",
+    };
+    let words = match e {
+        russh::Error::ChannelOpenFailure(reason) => reason_words(reason, said),
+        other => crate::run::describe(other),
+    };
+    format!("{lead} {target}: {words}")
 }
 
 /// [`crate::run::describe`] of an open's error, with the server's text of
@@ -86,8 +134,9 @@ mod tests {
             // russh's server: its code's own words, said once.
             (AdministrativelyProhibited, "Administratively prohibited", "administratively prohibited"),
             (ConnectFailed, "Connect failed", "connect failed"),
-            // OpenSSH's sshd.
-            (AdministrativelyProhibited, "open failed", "administratively prohibited: open failed"),
+            // OpenSSH's sshd: its filler says nothing more (T-1115).
+            (AdministrativelyProhibited, "open failed", "administratively prohibited"),
+            (AdministrativelyProhibited, "Open Failed", "administratively prohibited"),
             (ConnectFailed, "Connection refused", "connect failed: Connection refused"),
             // No text, or none left once made safe.
             (ResourceShortage, "", "resource shortage"),
@@ -106,5 +155,43 @@ mod tests {
         let e = russh::Error::ChannelOpenFailure(AdministrativelyProhibited);
         assert_eq!(describe(&e, clean(serve).as_deref()), format!("open failed: {plain}"));
         assert_eq!(describe(&e, None), crate::run::describe(&e));
+    }
+
+    /// One form of line for each code, for `-W`, `-L` and `-D` (T-1115):
+    /// the lead says the server's policy only for a refusal that
+    /// [`refuses_the_forward`]; a target that is down reads as one. The
+    /// result file's `said` is the text that the line adds, or none.
+    #[test]
+    fn each_unopened_channel_has_a_true_lead() {
+        use ChannelOpenFailure::*;
+        let serve = "podssh serve: --no-forwarding: this server opens no forward";
+        let policy = "the server's policy refuses a connection to db:5432: administratively prohibited";
+        let served = format!("{policy}: {serve}");
+        #[rustfmt::skip]
+        let rows: Vec<(ChannelOpenFailure, Option<&str>, bool, &str)> = vec![
+            (AdministrativelyProhibited, Some("open failed"), true, policy),
+            (AdministrativelyProhibited, Some(serve), true, served.as_str()),
+            (UnknownChannelType, None, true, "the server opens no channel of this kind to db:5432: unknown channel type"),
+            (ConnectFailed, Some("Connection refused"), false,
+             "the server could not connect to db:5432: connect failed: Connection refused"),
+            (ConnectFailed, Some("Connect failed"), false, "the server could not connect to db:5432: connect failed"),
+            (ResourceShortage, None, false, "the server could not open a connection to db:5432: resource shortage"),
+        ];
+        for (reason, said, policy, want) in rows {
+            let e = russh::Error::ChannelOpenFailure(reason.clone());
+            let said = said.and_then(clean);
+            let line = unopened("db:5432", &e, said.as_deref());
+            assert_eq!(line, want, "{reason:?}");
+            assert!(!line.contains("open failed"), "no filler and no prefix: {line}");
+            assert_eq!(refuses_the_forward(&e), policy, "{reason:?}");
+        }
+        let lost = russh::Error::Disconnect;
+        let line = unopened("the socket /run/x.sock", &lost, None);
+        assert!(line.starts_with("the server could not open a connection to the socket /run/x.sock: "), "{line}");
+        assert!(!refuses_the_forward(&lost));
+        assert_eq!(more("administratively prohibited", Some("open failed")), None);
+        assert_eq!(more("connect failed", Some("Connect failed")), None);
+        assert_eq!(more("connect failed", Some("Connection refused")), Some("Connection refused"));
+        assert_eq!(more("connect failed", None), None);
     }
 }

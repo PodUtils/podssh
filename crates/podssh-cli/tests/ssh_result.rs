@@ -130,8 +130,10 @@ fn a_failure_has_its_class() {
 }
 
 /// `-W` carries stdin and stdout with no session: its bytes, and no end. A
-/// socket that the server refuses is the class `forward`. The forward is
-/// listed with its state word (T-840): `up`, or `refused` with the reason.
+/// socket that the server does not open is the class `forward`. The forward
+/// is listed with its state word (T-840): `up`; `refused` with the code's
+/// words only for the server's policy, and a socket that is down leaves
+/// `bound` with one failed connection and no reason (T-1115).
 #[test]
 fn a_stdio_forward_has_its_bytes_and_no_session() {
     let (dir, port, _runtime) = server("stdio");
@@ -146,12 +148,23 @@ fn a_stdio_forward_has_its_bytes_and_no_session() {
     let want = json!({ "schema": 1, "exit": 0, "status": null, "signal": null, "end": null, "failure": null,
         "bytes": bytes, "relay": null });
     assert_eq!(shape(r), want);
-    let (code, _, err, r) = run(&dir, port, &["-W", "/elsewhere"], "u", &[], b"");
-    assert_eq!(code, Some(255), "{err}");
-    assert_eq!((&r["end"], &r["failure"]), (&json!("failed"), &json!("forward")), "{r}");
-    let w = &r["forwards"][0];
-    assert_eq!((&w["name"], &w["state"], &w["failed"]), (&json!("-W /elsewhere"), &json!("refused"), &json!(1)), "{r}");
-    assert!(w["reason"].as_str().is_some_and(|reason| !reason.is_empty()), "the server's reason: {r}");
+    #[rustfmt::skip]
+    let rows = [
+        ("/elsewhere", "bound", Value::Null, "the server could not connect to the socket /elsewhere: connect failed"),
+        ("/forbidden", "refused", json!("administratively prohibited"),
+         "the server's policy refuses a connection to the socket /forbidden: administratively prohibited"),
+    ];
+    for (socket, state, reason, line) in rows {
+        let (code, _, err, r) = run(&dir, port, &["-W", socket], "u", &[], b"");
+        assert_eq!(code, Some(255), "{err}");
+        assert_eq!((&r["end"], &r["failure"]), (&json!("failed"), &json!("forward")), "{r}");
+        let w = &r["forwards"][0];
+        let name = format!("-W {socket}");
+        assert_eq!((&w["name"], &w["state"], &w["failed"]), (&json!(name), &json!(state), &json!(1)), "{r}");
+        // russh's server sends its code's own words: nothing more to say.
+        assert_eq!((&w["reason"], w.get("said")), (&reason, None), "{r}");
+        assert!(err.lines().any(|l| l.ends_with(line)), "{err}");
+    }
 }
 
 /// `-` is refused, as stdout is the command's; a usage error is written.

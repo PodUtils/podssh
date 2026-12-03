@@ -67,6 +67,15 @@ impl Counts {
         }
     }
 
+    /// The server refused the forward `name` by its policy (T-840): its
+    /// code's words, `reason`, and its own text, `said` (T-1115); a change is
+    /// said with `--persist`, as [`Counts::set_state`] says it.
+    pub fn refused(&self, name: &str, reason: &str, said: Option<&str>) {
+        if self.word.set_said(State::Refused, Some(reason), said) {
+            states::said(&states::line(name, &self.word.shown(), None));
+        }
+    }
+
     /// What the forward carried and where it stands, for `--result-file`.
     pub fn snapshot(&self, name: &str) -> Forward {
         let opened = self.opened.load(Relaxed);
@@ -74,6 +83,7 @@ impl Counts {
             name: name.to_string(),
             state: self.word.get(),
             reason: self.word.reason(),
+            said: self.word.said(),
             closed: self.closed.load(Relaxed),
             opened,
             open: opened.saturating_sub(self.ended.load(Relaxed)),
@@ -106,6 +116,9 @@ pub struct Forward {
     pub name: String,
     pub state: State,
     pub reason: Option<String>,
+    /// The server's own text of a refusal, where it says more than
+    /// `reason` (T-1115).
+    pub said: Option<String>,
     pub closed: bool,
     pub opened: u64,
     pub open: u64,

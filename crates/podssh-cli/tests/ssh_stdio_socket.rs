@@ -108,7 +108,7 @@ fn stdio_forward_socket_reaches_the_servers_socket() {
     assert_eq!((code, out.as_slice()), (Some(0), &b"ping over a socket\n"[..]), "{err}");
     let (code, _, err) = stdio(&dir, port, "/no-such.sock", b"");
     assert_eq!(code, Some(255), "{err}");
-    assert!(err.contains("could not open a connection to the socket /no-such.sock"), "{err}");
+    assert!(err.contains("the server could not connect to the socket /no-such.sock: connect failed"), "{err}");
     assert!(err.contains("-W /no-such.sock: 0 connections (0 open, 1 failed)"), "{err}");
 
     // T-041: with -v, the end of the run says what -W carried, each way.

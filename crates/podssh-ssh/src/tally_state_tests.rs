@@ -27,6 +27,24 @@ fn escape_list_each_change_of_state_has_one_rule() {
         (State::Up, None, true, "up"),
     ];
     let word = Word::default();
+    // The server's text after the reason, where it says more (T-1115).
+    type Said = (Option<&'static str>, Option<&'static str>, Option<&'static str>, &'static str);
+    #[rustfmt::skip]
+    let saids: &[Said] = &[
+        (Some("administratively prohibited"), Some("podssh serve: --no-forwarding"), Some("podssh serve: --no-forwarding"),
+         "refused (administratively prohibited: podssh serve: --no-forwarding)"),
+        (Some("administratively prohibited"), Some("open failed"), None, "refused (administratively prohibited)"),
+        (Some("administratively prohibited"), Some("Administratively prohibited"), None, "refused (administratively prohibited)"),
+        // No text with no reason.
+        (None, Some("words"), None, "refused"),
+    ];
+    for &(reason, said, kept, shown) in saids {
+        let word = Word::default();
+        assert!(word.set_said(State::Refused, reason, said), "{said:?}");
+        assert_eq!((word.said().as_deref(), word.shown().as_str()), (kept, shown), "{said:?}");
+        word.set(State::Up, None);
+        assert_eq!(word.said(), None, "none outside a refusal");
+    }
     assert_eq!(word.get(), State::Bound, "a new forward claims least");
     for (n, &(state, reason, changed, shown)) in steps.iter().enumerate() {
         assert_eq!(word.set(state, reason), changed, "step {n}: {state:?} {reason:?}");

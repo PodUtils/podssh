@@ -50,9 +50,11 @@ pub fn object(exit: i32, started: Instant) -> Value {
 
 /// One forward: its name as written, its state word (T-840; `closed` once
 /// `~C` stopped it, T-866) with the server's reason of a refusal, whether
-/// `~C` stopped it, and its counts (T-041).
+/// `~C` stopped it, and its counts (T-041). `said`, the server's own text
+/// of the refusal, only where it sent more than the code (T-1115): a key
+/// that a reader of the earlier object never sees.
 pub(crate) fn forward(f: &podssh_ssh::tally::Forward) -> Value {
-    json!({
+    let mut object = json!({
         "name": f.name,
         "state": f.word(),
         "reason": f.reason,
@@ -62,7 +64,11 @@ pub(crate) fn forward(f: &podssh_ssh::tally::Forward) -> Value {
         "failed": f.failed,
         "bytes_up": f.up,
         "bytes_down": f.down,
-    })
+    });
+    if let (Some(said), Value::Object(map)) = (&f.said, &mut object) {
+        map.insert("said".into(), said.as_str().into());
+    }
+    object
 }
 
 /// Each forward of the command line, named in the table before anything

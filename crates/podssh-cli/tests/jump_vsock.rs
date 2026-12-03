@@ -354,7 +354,7 @@ mod linux {
         let table: [(&[String], &str, Option<&str>); 2] = [
             // serve's words name the flag: the hint for a stock sshd stays out.
             (&guest, "open failed: administratively prohibited: podssh serve: vsock/1: this server opens no guest's vsock", Some("the jump host opens no guest")),
-            (&stdio, "open failed: administratively prohibited: podssh serve: --no-forwarding: this server opens no forward", None),
+            (&stdio, "the server's policy refuses a connection to 127.0.0.1:9: administratively prohibited: podssh serve: --no-forwarding: this server opens no forward", Some("open failed")),
         ];
         let mut heard = Vec::new();
         for (args, says, absent) in table {

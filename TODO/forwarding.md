@@ -458,7 +458,7 @@ command line in `crates/podssh-cli/src/ssh/x11.rs:1-167`, the flags at
   this Xvfb takes an untrusted cookie of `xauth` at all
   (`scripts/interop-x11.sh:37-51`): env when it does not, a failure when it
   does and podssh's `-X` fails.
-- `docs/cli.md:1204-1227`, a note of the manual and the variable `XAUTHORITY`
+- `docs/cli.md:1212-1235`, a note of the manual and the variable `XAUTHORITY`
   say what the flags do, and the risk of `-Y`.
 - `cargo test -p podssh-ssh`: 155 passed; `cargo test -p podssh-cli`:
   577 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -857,7 +857,7 @@ Read:
    to `Request::StdioForward` (`crates/podssh-ssh/src/options.rs`, lines 67-68 at `f6af943`).
 2. Open a socket with `channel_open_direct_streamlocal` in
    `crates/podssh-ssh/src/forward.rs`, and use the copy loop of `stdio`
-   (`crates/podssh-ssh/src/forward.rs:72-151`) for both kinds.
+   (`crates/podssh-ssh/src/forward.rs:77-157`) for both kinds.
 3. A server that refuses the channel (OpenSSH with
    `AllowStreamLocalForwarding no`) gives its reason, and 255, as for TCP.
 4. Change the help of the `-W` row (`crates/podssh-cli/src/flags.rs:143-144`)
@@ -940,7 +940,7 @@ many bytes moved.
 
 ## Premise
 
-Read: today the only forward is `-W` (`crates/podssh-ssh/src/forward.rs:72-151`),
+Read: today the only forward is `-W` (`crates/podssh-ssh/src/forward.rs:77-157`),
 and it counts nothing. The escapes are `~.`, `~R`, `~?` and `~~`
 (`crates/podssh-ssh/src/escape.rs:1-25`); OpenSSH also has `~#`, which lists
 the forwarded connections. `podssh status` (T-051) runs in another process,
@@ -992,13 +992,13 @@ count each chunk twice, and the unit test fails.
 ## Done
 
 2026-10-11. The counts, the table and the listing in
-`crates/podssh-ssh/src/tally.rs:1-278`; `-L` and `-D` count at
+`crates/podssh-ssh/src/tally.rs:1-291`; `-L` and `-D` count at
 `crates/podssh-ssh/src/local.rs:157-163`, `crates/podssh-ssh/src/local.rs:255` and
-`crates/podssh-ssh/src/local.rs:291`, `-R` at
+`crates/podssh-ssh/src/local.rs:295`, `-R` at
 `crates/podssh-ssh/src/remote.rs:180`, `crates/podssh-ssh/src/remote_join.rs:27`
 and `crates/podssh-ssh/src/remote_join.rs:48`, `-W` at
 `crates/podssh-ssh/src/forward.rs:41` and
-`crates/podssh-ssh/src/forward.rs:94`; `~#` at
+`crates/podssh-ssh/src/forward.rs:100`; `~#` at
 `crates/podssh-ssh/src/escape.rs:98` and `crates/podssh-ssh/src/io.rs:323`,
 and the lines of `-v` at `crates/podssh-ssh/src/run.rs:244`.
 - `cargo test -p podssh-ssh -- forward_counts`: 3 passed: 262144 bytes up and
@@ -1014,7 +1014,7 @@ and the lines of `-v` at `crates/podssh-ssh/src/run.rs:244`.
   -W` through OpenSSH's sshd to a TCP echo server, 262144 bytes each way) and
   `pty.forwards` (`scripts/interop-pty.py`, `~#` in a session with `-R
   0:127.0.0.1:2201`).
-- `docs/cli.md:974-981` and the manual's note of `-t` say what `~#` and `-v`
+- `docs/cli.md:977-984` and the manual's note of `-t` say what `~#` and `-v`
   print.
 - `cargo test -p podssh-ssh`: 158 passed; `cargo test -p podssh-cli`:
   578 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -1520,7 +1520,7 @@ ssh(1), ESCAPE CHARACTERS: `~C` opens a command line that takes `-L`, `-R`,
 - The forwards that `~C` adds belong to the connection, and those that it
   stops stay stopped: a new connection of `--persist` asks only for the
   forwards of the command line that `~C` did not stop
-  (`crates/podssh-ssh/src/remote.rs:58`, `crates/podssh-ssh/src/tally.rs:167`),
+  (`crates/podssh-ssh/src/remote.rs:58`, `crates/podssh-ssh/src/tally.rs:180`),
   and a listener that `~C` closed stays closed. Lost: asking again for each
   forward of the command line, which would bring back a forward that the
   user stopped; keeping the forwards of `~C` for later connections, which
@@ -1640,7 +1640,7 @@ the SOCKS form gives a server whose egress is closed a way out through the clien
 
 - Read: `crates/podssh-cli/src/ssh/forward.rs` line 43 at `6f6eda2` says "a Unix socket is not
   carried yet", and its line 49 says "the server's SOCKS proxy (-R [bind_address:]port) is not
-  carried yet", for a spec of one or two fields (its lines 45-54); `docs/cli.md:1135-1136` and
+  carried yet", for a spec of one or two fields (its lines 45-54); `docs/cli.md:1143-1144` and
   `crates/podssh-cli/src/man/notes_ssh_more.rs:6-7` say so too. `TODO/forwarding.md:52-54` says
   "until a later step" of both, in T-035.
 - Read: `RemoteForward` holds a port and a `host:host_port` only
@@ -1656,7 +1656,7 @@ the SOCKS form gives a server whose egress is closed a way out through the clien
   `HTTPS_PROXY` when it is set (`crates/podssh-ssh/src/remote.rs` lines 170-190 at `6f6eda2`).
 - Read: `-L` and `-D` read a socket path on either side with OpenSSH's field reader
   (`crates/podssh-cli/src/ssh/local_spec.rs:135-173`); `-L` opens `direct-streamlocal@openssh.com`
-  to a socket on the server (`crates/podssh-ssh/src/local.rs:306`); the SOCKS side of `-D` reads a
+  to a socket on the server (`crates/podssh-ssh/src/local.rs:310`); the SOCKS side of `-D` reads a
   client's request and answers once the server's channel opened
   (`crates/podssh-ssh/src/socks.rs:1-5`); `podssh pipe unix-connect:` reaches a local socket, and
   the attempt is the probe (`crates/podssh-cli/src/pipe/unix.rs:1-9`).

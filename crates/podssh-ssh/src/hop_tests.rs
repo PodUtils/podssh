@@ -116,7 +116,7 @@ fn a_refused_guest_says_what_opens_one() {
     let head = "the server could not open a connection to vsock/3:22: open failed:";
     let table = [
         ("administratively prohibited", "; the jump host opens no guest: one that runs podssh serve --allow-vsock"),
-        // OpenSSH's sshd sends a text of its own, which the line carries (T-1111).
+        // A text of the server's after the code, which the line carries (T-1111).
         ("administratively prohibited: open failed", "; the jump host opens no guest: one that runs podssh serve"),
         ("connect failed", "; either the jump host runs no podssh serve --allow-vsock (another sshd reads vsock/3"),
         ("unknown reason: busy", "; either the jump host runs no podssh serve --allow-vsock"),

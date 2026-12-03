@@ -23,7 +23,10 @@ pub(super) const MORE: &[&str] = &[
      serves on the link. refused: the server's policy refused it, as AllowTcpForwarding no does. A refused channel \
      gives the server's reason in parentheses: its code's words, then the server's own text where it sent more. \
      A refused remote forward has none, as SSH sends none. A target that \
-     is down fails one connection and leaves the word. A forward that ~C stopped says closed instead, in \
+     is down fails one connection and leaves the word. -W is one channel: a target that is down leaves bound, \
+     with one failed connection, and the run fails as forward. A channel that did not open says its cause: the \
+     server's policy refused it, or the server could not connect to the target. sshd's text open failed says \
+     nothing more, and is left out. A forward that ~C stopped says closed instead, in \
      --result-file too. With --persist, each change of a word is one line on stderr, NAME: WORD; waiting ends with \
      the loss that names the hop that broke. At the end of a run each word is the last one that the forward had.",
     "~C, in a session with a pty, opens the command line of OpenSSH, ssh>, on the terminal. -L, -D or -R \
@@ -180,7 +183,7 @@ pub(super) const MORE: &[&str] = &[
      (its host, close_code and reason, or null with no relay). A run with forwards adds forwards, also one that \
      failed before its link. Each object has name as written, state (bound, waiting, up, refused or closed) and \
      reason (the server's, or null). It also has closed (stopped by ~C), connections, open, failed, bytes_up and \
-     bytes_down. A link \
+     bytes_down. said, the server's own text of a refusal, is there only where it says more than reason. A link \
      lost after the remote exit status and before the end of the output ends lost, with exit 255 and the status \
      kept. stdout and stderr stay as they are; the command's output never goes into the file. A new file is made \
      for its owner alone; - is refused (exit 64). A FILE whose directory is missing is refused before anything \

@@ -1,8 +1,9 @@
 //! The forwards of the test's server: a direct-tcpip channel (`-W`, `podssh
 //! pipe ssh:`) reaches its HOST:PORT from the server, each way with its
 //! half-close; a direct-streamlocal channel to the socket `/echo` (T-040)
-//! sends back what it gets, and one to another socket is refused. A hop that
-//! hangs never answers a direct-tcpip open (T-462).
+//! sends back what it gets, one to `/forbidden` is refused by policy
+//! (T-1115), and one to another socket fails as a target that is down. A hop
+//! that hangs never answers a direct-tcpip open (T-462).
 
 use russh::server::{ChannelOpenHandle, Msg};
 use russh::Channel;
@@ -32,6 +33,10 @@ pub(super) fn never(channel: Channel<Msg>, reply: ChannelOpenHandle) {
 
 /// A direct-streamlocal channel to `socket_path`.
 pub(super) async fn streamlocal(channel: Channel<Msg>, socket_path: &str, reply: ChannelOpenHandle) {
+    if socket_path == "/forbidden" {
+        reply.reject(russh::ChannelOpenFailure::AdministrativelyProhibited).await;
+        return;
+    }
     if socket_path != "/echo" {
         reply.reject(russh::ChannelOpenFailure::ConnectFailed).await;
         return;
