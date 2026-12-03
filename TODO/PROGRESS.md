@@ -38,7 +38,7 @@ Read on 2026-12-03, at the end of a session on a cloud container; the next sessi
 5. **Blocked entries** (17; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox), T-328
    and T-376 (the operator's inputs), T-672 (a release of rustls), T-687 (the owner: stable first), T-899 (a tester's Dev Tunnel,
    #215), T-740 (a working Bare node, podcrates T-200), T-967 and T-1021 (operator rulings: "Questions for the operator"),
-   T-1089 (secp384r1 in podcrates' `pod-tls`), T-304 (QUIC datagrams in `pod-iroh`, COORD-164 #387), T-1119 (the node's
+   T-304 (QUIC datagrams in `pod-iroh`, COORD-164 #387), T-1119 (the node's
    outbound framing of 8 KiB, COORD-156 #369), and cfb's T-711, T-719, T-722, T-727 and T-729. Open (2): T-499 (connect-tcp
    once it is an RFC) and T-1080 (its start condition, T-722).
 6. **Issues and the sessions of PodUtils.** An issue from outside the team is changed by the sync only once it has the
@@ -50,7 +50,7 @@ Read on 2026-12-03, at the end of a session on a cloud container; the next sessi
    T-1074 to T-1086 and to T-446, T-711, T-779 and T-1021 (`TODO/issues.md`); #371's `v1.1.0-beta.4` stays after T-684
    and T-809. Dependabot's #364 and #383 to
    #386 were taken on `main` on 2026-12-03 (each pin checked upstream) and closed; none is open.
-7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.87.0` (`59a87c9`;
+7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.88.0` (`ccfca29`, taken 2026-12-03;
    `docs/HANDOFF.md` lists them). Taken, so worked on in PodUtils/podcrates: `pod-todo`, `pod-term`, `pod-identity`,
    `pod-core`, `pod-testkit`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-wormhole`,
    `pod-session`, `pod-e2e`, `pod-relay`, `pod-warp`, `pod-transit`, `pod-acme`, `pod-piping`, `pod-opentunnel`,
@@ -107,7 +107,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1051 entries: 2 open, 34 partial, 17 blocked, 998 done.
+`TODO/INDEX.md` holds 1052 entries: 3 open, 34 partial, 16 blocked, 999 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

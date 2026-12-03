@@ -9,7 +9,7 @@
 
 use std::io::Write;
 
-use podssh_ws::trojan::{self, AtEnd, Dial};
+use podssh_ws::trojan::{self, AnswerWait, AtEnd, Dial};
 use podssh_ws::{ProxyChoice, Trust};
 
 use super::Servers;
@@ -103,6 +103,8 @@ pub async fn open(
         timeout: podssh_relay::open::CONNECT_TIMEOUT,
         answer: trojan::EARLY_WAIT,
         silence_is_ready: true,
+        // The whole bound of `answer`, as the road waited before.
+        answer_wait: AnswerWait::Bound,
         at_end: AtEnd::AfterPeer,
         early: None,
     };

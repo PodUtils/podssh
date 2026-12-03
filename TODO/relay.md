@@ -4242,7 +4242,7 @@ Read at `2042200`:
 - podssh has this list already for an exit: `podssh node --exit --routes` takes ranges
   (`crates/podssh-cli/src/node_exit.rs:96`), each a `Range` of `ADDR/BITS` or one address
   (`crates/podssh-cli/src/net/policy_words.rs`, lines 123 at `c3a9b89` and on), and an address that is not public is let
-  through only inside one (`crates/podssh-cli/src/node_exit.rs:232-236`). `Range::parse` takes a
+  through only inside one (`crates/podssh-cli/src/node_exit.rs:234-238`). `Range::parse` takes a
   prefix with host bits and reads it as its network (the same file, lines 131 to 147 at `c3a9b89`):
   `10.0.0.5/8` is `10.0.0.0/8`, with no word.
 
@@ -5751,7 +5751,7 @@ Plant: change one byte of a codec; the vector test fails.
   through `podssh_ws::frame`. Only the relay role's tokens are podssh's own code
   (`crates/podssh-relay/src/serve/tokens.rs`).
 - "A test vector exists for iroh's tickets only" (`docs/design.md:1604`) held at the reading of the
-  entry; since T-712, `docs/relay.md:2035` gives vectors of the liveness member too, and
+  entry; since T-712, `docs/relay.md:2037` gives vectors of the liveness member too, and
   `pod-identity`'s tests pin the key of the seed `0x11` (which `grants.json` uses, so both agree).
 - The Approach's `HELLO` is the layer's `GREETING` and `OPEN` (`Hello` in `pod-session`): the page
   names those records.
@@ -7501,3 +7501,43 @@ Drafted 2026-12-02 (not run in the draft: no build in the draft; the lead fills 
   --lib relay::`, `cargo test -p podssh-cli --bin podssh near_cap window relay_serve::limits`: not run in the draft.
 
 Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1084, T-1095 and T-1097 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`, and with `podssh-cli/ts`: clean after the merge's fixes; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,653 passed, and the failures were T-1083's (held out of this merge), the manual's rule of 25 words (sentences of these entries split), this entry's test (repaired: its `podssh cp` had no `--timeout`, which a run with no terminal needs), `job_far`'s three of the shell's `rm` stand-in, and T-1098; `podssh-cli --lib` then 1,457 passed. `--test relay_serve_budget`: 3 passed: 72 MiB in one SSH connection through `relay serve --max-session-mib 256` named as the user's own relay, and at least two connections under the default relay's name.
+
+# T-1122: The relay role's iroh relay at version 3: the challenge bound to the relay's URL
+
+**Source:** the take of podcrates `v0.88.0` (2026-12-03, T-684): iroh 1.6.0's clients offer `iroh-relay-v3`
+**Category:** feature
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+iroh 1.6.0's clients offer `iroh-relay-v3`, in which the client signs its challenge with the URL that it dialed, so a
+signature that one relay saw cannot be replayed at another. The relay role (`podssh relay serve --relay-roads iroh`)
+runs iroh-relay's `handshake::serverside` with no relay URL, which cannot check such a signature: with v3 offered, 3 of
+the 4 tests of `crates/podssh-relay/tests/relay_meet.rs` failed. The take keeps the role at v2 and v1
+(`crates/podssh-relay/src/serve/meet_iroh.rs:55`), as iroh-relay's own server does with no relay URL, and allows the
+deprecated `serverside` with a comment. The role thus lacks v3's protection against a replayed signature.
+
+## Premise
+
+- `OFFERED` holds `V2` and `V1` alone (`crates/podssh-relay/src/serve/meet_iroh.rs:55`).
+- iroh-relay 1.6 marks `serverside` deprecated in favour of a handshake bound to `RelayUrls`.
+
+## Approach
+
+1. Build `RelayUrls` from the names that the role serves (`--host`, the TLS names of its certificate, the name of the
+   request's SNI) and call the URL-bound handshake; offer v3 first, then v2 and v1.
+2. Where the role has no name (a bare address), keep v2 and v1 and say so in `relay serve`'s first line.
+3. Remove the `#[allow(deprecated)]` when no path calls `serverside`.
+
+## Prove
+
+```sh
+cargo test -p podssh-relay --features serve,derp,iroh-serve --lib serve::meet
+cargo test -p podssh-relay --features serve,derp,iroh-serve --test relay_meet
+```
+
+A client of iroh 1.6 meets through the role on v3; a v3 signature for another URL is refused; a client of v2 still
+meets.

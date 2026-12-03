@@ -266,7 +266,7 @@ pub(crate) fn targets_of(words: &[String], no_e2e: bool) -> Result<Vec<Route>, R
             Some((route, target)) => {
                 podssh_ws::names::check_node_name(route).map_err(|_| {
                     Refusal::usage(format!(
-                        "{word}: {route:?} is not a route: letters, digits, '.', '-' and '_', not first '-' or '.'"
+                        "{word}: {route:?} is not a route: lower-case letters, digits, '.', '-' and '_', not first '-' or '.'"
                     ))
                 })?;
                 (Some(route.to_string()), target)
@@ -299,7 +299,7 @@ pub(crate) fn label_and_route(text: &str) -> Result<(String, Option<String>), Re
     if let Some(route) = route {
         podssh_ws::names::check_node_name(route).map_err(|_| {
             Refusal::usage(format!(
-                "{text}: {route:?} is not a route: letters, digits, '.', '-' and '_', not first '-' or '.'"
+                "{text}: {route:?} is not a route: lower-case letters, digits, '.', '-' and '_', not first '-' or '.'"
             ))
         })?;
     }

@@ -83,9 +83,11 @@ pub mod servers {
         pod_derp::servers::probe_kept(server, &podssh_ws::client::getter(proxy), trust).await
     }
 
-    /// [`probe`] of owned values: whether it answered.
-    pub async fn answers(server: Server, trust: Trust, proxy: ProxyChoice) -> Result<(), String> {
-        probe(&server, &trust, &proxy).await.map(|_| ())
+    /// [`probe`] of owned values: whether it answered, and whether the proxy
+    /// itself failed, so that a search stops there and does not try each
+    /// other server through the same proxy.
+    pub async fn answers(server: Server, trust: Trust, proxy: ProxyChoice) -> Result<(), Unanswered> {
+        pod_derp::servers::answers(server, podssh_ws::client::getter(&proxy), trust).await
     }
 
     /// The first of `servers` whose probe answers, in their order; and why

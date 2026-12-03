@@ -38,7 +38,7 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #363 (COORD-153) | ask 3 of the sixth black-box pass: failed-write class in `pod-core` (`PodUtils/podcrates@T-1413`); asks 1 and 2 (`Source::former`, failed pager) answered in `v0.86.0` |
 | #368 (COORD-155) | three asks from the ninth black-box pass: forwarder lines, a pair file's path, DNS causes as kinds (T-1049, T-1053, T-1054) |
 | #369 (COORD-156) | podcrates' record of the take of `v0.86.0` (`72084ae`), COORD-157 (`412cad1`), and `pod-unit` (`ccc5a72`), plus two asks: 8 KiB outbound chunking in `pod-e2e`/`pod-session`/`pod-relay` (T-670) and widening `pod_unit::Unit::state_dir` from 64 to `Unit::NAME_MAX` (200, T-820) |
-| #376 (COORD-157) | secp384r1 in `pod-tls`'s provider (T-1089): Least Authority's wormhole servers take it alone since 2026-12-02, and `box` is red on it |
+| #376 (COORD-157) | answered by `v0.88.0` (secp384r1 in `pod-tls`), taken 2026-12-03; T-1089 done: closes with the take's COORD issue |
 | #377 (COORD-158) | `(to podnet)`: tailjump's ideas for podnet's virtual networks (data; T-1095, T-1096) |
 | #378 (COORD-159) | `pod-netstack`'s TUN pump and ICMP echo; lanes for each protocol after T-1096's numbers |
 | #379 (COORD-160) | podcrates' record of the take of `v0.87.0` (`aa49461`) and of the test machines' adoption (T-1094; amended 2026-12-03: `scripts/test-machine.sh` at podcrates `5def3ef5`, `20894c2`); the fleet's gateway carries `ssh -R` from `e7ff143` |
@@ -55,7 +55,7 @@ whom to act on. An ask of another repository goes into podssh's own work order b
 
 ## Each podcrates take
 
-podssh pins each podcrates crate at `tag = "v0.87.0"` (`59a87c9`, taken 2026-12-02, COORD-160), and `issue-sync.yml` at the same commit. The crates in `Cargo.toml` at the tag: `pod-acme`,
+podssh pins each podcrates crate at `tag = "v0.88.0"` (`ccfca29`, taken 2026-12-03), and `issue-sync.yml` at the same commit. The crates in `Cargo.toml` at the tag: `pod-acme`,
 `pod-core`, `pod-cover`, `pod-derp`, `pod-devtunnel`, `pod-dns`, `pod-e2e`, `pod-egress`, `pod-gsr`, `pod-h2` (as the
 dependency `h2` of `podssh-ws` and `podssh-relay`; `vendor/h2` is gone), `pod-hostprobe`, `pod-identity`, `pod-iroh`, `pod-link`,
 `pod-manual`, `pod-netstack`, `pod-opentunnel`, `pod-piping`, `pod-proxy`, `pod-quic`, `pod-relay`, `pod-release`,

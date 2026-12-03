@@ -64,7 +64,8 @@ fn exit_dial(lent: u16) -> Arc<ExitDial> {
             if host != "127.0.0.1" || port != lent {
                 return Err(Refusal::Other(format!("{host}:{port} is inside no range of this exit")));
             }
-            tokio::net::TcpStream::connect(("127.0.0.1", port)).await.map_err(|e| Refusal::NoTarget(e.to_string()))
+            let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port)).await;
+            tcp.map(pod_proxy::Stream::Tcp).map_err(|e| Refusal::NoTarget(e.to_string()))
         })
     })
 }

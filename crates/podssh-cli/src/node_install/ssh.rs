@@ -56,7 +56,7 @@ pub(crate) fn first(args: &SshArgs, err: &mut dyn Write) -> Option<i32> {
 pub(super) fn checked(name: &str, flag: &str) -> Result<(), Refusal> {
     podssh_ws::names::check_node_name(name).map_err(|_| {
         Refusal::usage(format!(
-            "{flag} {name:?}: a name of letters, digits, '.', '-' and '_', 128 at most, that starts with neither \
+            "{flag} {name:?}: a name of lower-case letters, digits, '.', '-' and '_', 128 at most, that starts with neither \
              '.' nor '-'"
         ))
     })

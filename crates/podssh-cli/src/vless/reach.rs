@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use podssh_ssh::Log;
-use podssh_ws::vless::{self, AtEnd, Dial, VlessError};
+use podssh_ws::vless::{self, AnswerWait, AtEnd, Dial, VlessError};
 use podssh_ws::{DialError, ProxyChoice, Trust};
 
 use super::Servers;
@@ -39,6 +39,7 @@ pub async fn reach(
         timeout: podssh_relay::open::CONNECT_TIMEOUT,
         answer: vless::ANSWER_WAIT,
         silence_is_ready: false,
+        answer_wait: AnswerWait::Bound,
         at_end: AtEnd::Now,
         early,
     };

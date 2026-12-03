@@ -263,7 +263,7 @@ fn each_sysexits_value_is_pod_core_s_where_a_class_has_it() {
         (sysexits::EX_UNAVAILABLE, Some(Class::Unavailable)),
         (sysexits::EX_SOFTWARE, Some(Class::Internal)),
         (sysexits::EX_CANTCREAT, Some(Class::CantCreate)),
-        (sysexits::EX_IOERR, None),
+        (sysexits::EX_IOERR, Some(Class::IoErr)),
         (sysexits::EX_TEMPFAIL, Some(Class::TempFail)),
         (sysexits::EX_NOPERM, Some(Class::Refused)),
         (sysexits::EX_CONFIG, Some(Class::Config)),

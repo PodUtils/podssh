@@ -114,7 +114,7 @@ pub(crate) fn parse(words: &[String], caller_line: Option<&str>) -> Result<Vec<U
         };
         podssh_ws::names::check_node_name(name).map_err(|_| {
             Refusal::usage(format!(
-                "{word}: {name:?} is not a route: letters, digits, '.', '-' and '_', not first '-' or '.'"
+                "{word}: {name:?} is not a route: lower-case letters, digits, '.', '-' and '_', not first '-' or '.'"
             ))
         })?;
         let path = target.strip_prefix(PREFIX).unwrap_or(target);

@@ -4742,7 +4742,7 @@ which `piping.yml` installs, and the second's API and edge are Cloudflare's alon
 2026-11-05 (the drafting agent of T-679), read in the tree of this draft:
 
 - The Premise holds: each node starts with the signal ignored
-  (`crates/podssh-cli/src/node_upgrade/mod.rs:154` says "libc::signal(libc::SIGUSR2, libc::SIG_IGN);"),
+  (`crates/podssh-cli/src/node_upgrade/mod.rs:156` says "libc::signal(libc::SIGUSR2, libc::SIG_IGN);"),
   and at `e2507f4` the nodes of the iroh, DERP, Piping Server and OpenTunnel roads waited for the stop of
   Ctrl-C alone, each with a keeper of its own, and the quick tunnel's with the keeper of `Layered::new`.
 - The Approach's "the handover's bytes are the same" holds for the sessions, but two roads need more of

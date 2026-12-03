@@ -18,7 +18,7 @@ use std::time::Duration;
 use podssh_ssh::Log;
 use podssh_ws::proxy_nodes::list::{self, Listed};
 use podssh_ws::proxy_nodes::{carry, Carried, Dial};
-use podssh_ws::vless::{self, AtEnd};
+use podssh_ws::vless::{self, AnswerWait, AtEnd};
 use podssh_ws::{ProxyChoice, Trust};
 
 use crate::ssh::transport::Reached;
@@ -183,6 +183,8 @@ pub async fn round(
         timeout: NODE_WAIT - Duration::from_secs(4),
         answer: if how == Use::Pipe { vless::EARLY_WAIT } else { NODE_WAIT - Duration::from_secs(4) },
         silence_is_ready: how == Use::Pipe,
+        // The whole bound of `answer`, as the round waited before.
+        answer_wait: AnswerWait::Bound,
         at_end: if how == Use::Pipe { AtEnd::AfterPeer } else { AtEnd::Now },
         early: None,
     };

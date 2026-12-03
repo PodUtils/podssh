@@ -64,25 +64,13 @@ pub fn check_direct_target(host: &str) -> Result<(), String> {
     }
 }
 
-/// The name of a reverse pair, in `/v1/node/<name>` and `/v1/connect/<name>`:
-/// 1 to 128 bytes of letters, digits, `.`, `-` and `_`, not starting with
-/// `-` or `.` (so never `.` or `..`). The contract gives no form for a pair
-/// name; this is podvm's rule, which works against the live relay.
-pub fn check_node_name(name: &str) -> Result<(), String> {
-    if name.is_empty() {
-        return Err("the pair name is empty".into());
-    }
-    if name.len() > 128 {
-        return Err("the pair name is longer than 128 characters".into());
-    }
-    if name.starts_with(['-', '.']) {
-        return Err(format!("{name:?} is not a pair name"));
-    }
-    if let Some(bad) = name.chars().find(|c| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))) {
-        return Err(format!("{name:?} is not a pair name ({bad:?} is not allowed)"));
-    }
-    Ok(())
-}
+/// The name of a reverse pair, in `/v1/node/<name>` and `/v1/connect/<name>`,
+/// and of a route, a share or a label: 1 to 128 bytes of lower-case letters,
+/// digits, `.`, `-` and `_`, not starting with `-` or `.`. `pod-core`'s
+/// rule, which pod-relay and pod-e2e apply too: the live relay refuses an
+/// upper-case letter with HTTP 400, and a node reads no route word with one,
+/// so each name is refused here, before a request or a start.
+pub use pod_core::names::check_node_name;
 
 #[cfg(test)]
 mod tests {
@@ -111,5 +99,18 @@ mod tests {
         let why = check_target("bücher.example").unwrap_err();
         assert!(why.contains("ASCII form") && why.contains("xn--"), "{why}");
         assert_eq!(check_host("a$b").unwrap_err(), "\"a$b\" is not a host name ('$' is not allowed)");
+    }
+
+    /// A pair's name, a route's and a label's: the relay's rule, lower case
+    /// alone.
+    #[test]
+    fn names_of_pairs_and_their_refusals() {
+        for good in ["lab", "web-1", "a.b_c", "0x"] {
+            assert_eq!(check_node_name(good), Ok(()), "{good}");
+        }
+        for bad in ["", "-a", ".a", "a/b", "a b", "Web", "LAB", &"a".repeat(129)] {
+            assert!(check_node_name(bad).is_err(), "{bad:?}");
+        }
+        assert!(check_node_name("Web").unwrap_err().contains("only lower-case letters"));
     }
 }

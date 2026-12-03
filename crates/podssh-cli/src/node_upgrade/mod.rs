@@ -44,10 +44,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use pod_core::Prefixed;
 use podssh_relay::e2e::{ends, hold};
 use podssh_relay::session::handover::{Handed, Movable, Moved};
 use podssh_relay::session::keep::Keeper;
 use podssh_relay::session::SessionId;
+use podssh_ws::dial::Stream;
 use tokio::io::{AsyncRead, AsyncWrite, DuplexStream};
 use tokio::net::TcpStream;
 
@@ -447,10 +449,11 @@ pub(crate) fn channel_keeper(node: &ends::Node, deadline: Duration) -> Arc<Keepe
 
 /// The keeper of a node of `--no-e2e`, whose sessions reach their target as
 /// it is.
-pub(crate) fn tcp_keeper(deadline: Duration) -> Arc<Keeper<TcpStream>> {
+pub(crate) fn tcp_keeper(deadline: Duration) -> Arc<Keeper<Prefixed<Stream>>> {
     keeper_with(deadline, |_, moved: Moved| match moved.channel {
         Some(_) => Err("it ran the end-to-end channel, which --no-e2e turns off".to_string()),
-        None => connection(moved.socket),
+        // Only plain TCP with no byte given back moves, so none is lost here.
+        None => connection(moved.socket).map(|tcp| Prefixed::new(Vec::new(), Stream::Tcp(tcp))),
     })
 }
 

@@ -190,7 +190,7 @@ the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:395-396`,
 5. The node prints its ticket and its fingerprint on stderr when it starts.
    `podssh ssh iroh:TICKET` dials it (the address of `docs/design.md:1449`).
 6. Add the key files to FILES in the manual
-   (`crates/podssh-cli/src/man/data_files.rs:13-391`), and each new variable to
+   (`crates/podssh-cli/src/man/data_files.rs:13-395`), and each new variable to
    `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-293`).
 
 ## Decision
@@ -4659,7 +4659,7 @@ adapter under the layer and the tests against derper make it L.
   client's packets when its queue of 32 is full (tailscale/tailscale:cmd/derper/derper.go,
   tailscale/tailscale:derp/derp.go, tailscale/tailscale:derp/derpserver/derpserver.go). Who else
   may use the fleet is not stated, and Tailscale's terms were not read.
-- Read: `noq` 1.4.0, the QUIC of iroh, is in the lock (`Cargo.lock:4116-4117`).
+- Read: `noq` 1.4.0, the QUIC of iroh, is in the lock (`Cargo.lock:4223-4224`).
 
 ## Approach
 
@@ -10034,7 +10034,7 @@ new road from getting the rule wrong, and no test per road keeps it.
 
 - Read: `PodUtils/podcrates:crates/pod-egress/src/forwarder/mod.rs`: `Dial` has `close_at_end: bool` and derives no
   `Default`; each road writes it. Pipe roads write `false` (`crates/podssh-cli/src/forwarder/pipe.rs:111`,
-  `crates/podssh-cli/src/trojan/pipe.rs:106`), reach roads write `true`
+  `crates/podssh-cli/src/trojan/pipe.rs:108`), reach roads write `true`
   (`crates/podssh-cli/src/forwarder/reach.rs:57`).
 - Read: `PodUtils/podcrates:crates/pod-egress/src/carry.rs`: with `close_at_end` false, the read task
   waits for `down_ended_rx` before it sends Close.

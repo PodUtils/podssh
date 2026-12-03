@@ -29,6 +29,9 @@ pub fn dial(
         timeout,
         answer,
         silence_is_ready,
+        // The wait of `answer` in each case, as before the field: the callers
+        // give the bound that their road asks for.
+        answer_wait: AnswerWait::Bound,
         at_end,
         early: None,
     }

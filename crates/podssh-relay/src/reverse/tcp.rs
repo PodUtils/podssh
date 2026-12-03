@@ -4,10 +4,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use pod_core::Prefixed;
 use pod_proxy::Dialer;
+use pod_proxy::Stream;
 pub use pod_relay::reverse::tcp::*;
 use podssh_ws::ProxyChoice;
-use tokio::net::TcpStream;
 
 /// podssh's dialer of a node's targets: the proxy that the environment names,
 /// over the process's resolver.
@@ -22,7 +23,9 @@ pub fn handler(host: String, port: u16, timeout: Duration, sshd: bool) -> TcpHan
 }
 
 /// Dial `host:port` within `timeout` with [`dialer`]; a standard sshd is
-/// checked where `sshd` asks for it.
-pub async fn dial_target(host: &str, port: u16, timeout: Duration, sshd: bool) -> Result<TcpStream, String> {
+/// checked where `sshd` asks for it. The stream goes through the proxy as
+/// it is (plain TCP, TLS to an `https://` proxy, a Unix socket, a command),
+/// with the bytes that the check of the sshd read given back first.
+pub async fn dial_target(host: &str, port: u16, timeout: Duration, sshd: bool) -> Result<Prefixed<Stream>, String> {
     pod_relay::reverse::tcp::dial_target(&dialer(), host, port, timeout, sshd).await
 }
