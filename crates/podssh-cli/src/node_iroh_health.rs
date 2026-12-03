@@ -40,7 +40,7 @@ pub(crate) fn start(node: bool, label: &str, endpoint: &Endpoint, udp: bool) -> 
                 .map(|status| Look {
                     host: status.url().host_str().unwrap_or_default().to_string(),
                     connected: status.is_connected(),
-                    error: status.last_error().map(|e| pod_core::text::one_line(&e.to_string())),
+                    error: status.last_error().map(|e| pod_core::text::one_line(&podssh_ws::text::said(&e))),
                 })
                 .collect();
             node_health::iroh_look(&looks, udp);
