@@ -2007,13 +2007,15 @@ where its members used n0's iroh relays and Tailscale's DERP fleet.
 
 - **iroh** (`crates/podssh-relay/src/serve/meet_iroh.rs`, the feature
   `iroh-serve`, which `iroh` of podssh-cli turns on): iroh's relay protocol
-  at `/relay`, with iroh-relay's own server code (the vendored 1.4.1 of
+  at `/relay`, with iroh-relay's own server code (the vendored 1.6.0 of
   PodUtils/podcrates, its feature `server`): its handshake, its hook of
   access and its registry of clients, which forwards each datagram to the
   key that it names. iroh-relay serves its route with hyper on a listener
   of its own; here the role's listener already read TLS and the head, so
   the role answers the upgrade (`Sec-WebSocket-Protocol` of `iroh-relay-v2`
-  or `iroh-relay-v1`, the newest offered; none is 400) and hands the
+  or `iroh-relay-v1`, the newest offered; none is 400; not `iroh-relay-v3`,
+  whose challenge binds the URL that the client dialed, which the role does
+  not know) and hands the
   session's binary messages to iroh-relay, as iroh-relay's own embedding
   test with axum does. The role's TLS exporter is not reachable there, so
   a client proves its key by the challenge, one round trip more. Whom it

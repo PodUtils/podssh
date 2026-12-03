@@ -25,6 +25,9 @@ fn the_newest_version_that_the_client_offers_is_chosen() {
     assert_eq!(version_of(&old), Some(ProtocolVersion::V1));
     let reversed = head("Sec-WebSocket-Protocol: iroh-relay-v1\r\nSec-WebSocket-Protocol: iroh-relay-v2\r\n");
     assert_eq!(version_of(&reversed), Some(ProtocolVersion::V2));
+    // iroh 1.6's client offers v3 first; the role does not offer it.
+    let newer = head("Sec-WebSocket-Protocol: iroh-relay-v3, iroh-relay-v2, iroh-relay-v1\r\n");
+    assert_eq!(version_of(&newer), Some(ProtocolVersion::V2));
 }
 
 #[test]
@@ -32,6 +35,7 @@ fn a_client_that_offers_no_version_of_the_protocol_has_none() {
     assert_eq!(version_of(&head("")), None);
     assert_eq!(version_of(&head("Sec-WebSocket-Protocol: derp\r\n")), None);
     assert_eq!(version_of(&head("Sec-WebSocket-Protocol: iroh-relay-v9\r\n")), None);
+    assert_eq!(version_of(&head("Sec-WebSocket-Protocol: iroh-relay-v3\r\n")), None);
 }
 
 #[test]

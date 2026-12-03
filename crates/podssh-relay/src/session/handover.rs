@@ -24,6 +24,7 @@ impl Movable for tokio::net::TcpStream {
 /// The target of a node with no channel: `pod-relay`'s own taker moves
 /// plain TCP whose given-back bytes the layer read already, and refuses a
 /// stream through a proxy (TLS, a Unix socket, a command) with its kind.
+#[cfg(feature = "pair")]
 impl Movable for pod_core::Prefixed<pod_proxy::Stream> {
     fn move_out(self, _id: SessionId) -> Moving {
         let taken = pod_relay::reverse::tcp::socket(Box::new(self));

@@ -24,6 +24,8 @@ pub fn holds() -> Arc<Holds> {
     HOLDS
         .get_or_init(|| {
             let holds = Arc::new(Holds::default());
+            // A build with no pairs has no target of pod-relay to move.
+            #[cfg(feature = "pair")]
             holds.take_with(pod_relay::reverse::tcp::socket);
             holds
         })

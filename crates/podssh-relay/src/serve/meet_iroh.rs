@@ -1,5 +1,5 @@
 //! iroh's relay protocol at `/relay` (T-720), with iroh-relay's own server
-//! code (its feature `server`, the vendored 1.4.2 of PodUtils/podcrates):
+//! code (its feature `server`, the vendored 1.6.0 of PodUtils/podcrates):
 //! its handshake, by which a client proves its endpoint's key; its hook of
 //! access; and its registry of clients, which forwards each datagram to the
 //! key that it names and tells a sender's peers when it is gone.
@@ -47,6 +47,12 @@ const QUEUE: usize = 64;
 const HANDSHAKE: Duration = Duration::from_secs(10);
 /// The endpoints' keys that iroh-relay keeps parsed.
 const KEY_CACHE: usize = 1024;
+/// The versions of the protocol that the role offers, newest first. Not v3:
+/// its client signs the challenge with the URL that it dialed, which the
+/// handshake checks against the relay's own URLs, and the role does not know
+/// the name by which each client reaches it. iroh-relay's own server offers
+/// v3 only with its URLs configured, for the same reason.
+const OFFERED: [ProtocolVersion; 2] = [ProtocolVersion::V2, ProtocolVersion::V1];
 
 /// The relay of this process: one role serves it, so it lives beside the
 /// role's `Config`, as DERP's hub does.
@@ -77,7 +83,8 @@ where
         Err(refused) => return answer(&mut stream, refused.answer()).await,
     };
     let Some(version) = version_of(&head) else {
-        let why = format!("/relay: a WebSocket of a subprotocol of {}", ProtocolVersion::all_joined());
+        let offered: Vec<&str> = OFFERED.iter().map(ProtocolVersion::to_str).collect();
+        let why = format!("/relay: a WebSocket of a subprotocol of {}", offered.join(", "));
         return answer(&mut stream, request::refusal(400, &why, &[])).await;
     };
     if stream.write_all(&server::switching_to(&key, Some(version.to_str()))).await.is_err() {
@@ -102,7 +109,7 @@ where
     relay.clients.register(ClientConfig::new(guard, stream, version), relay.metrics.clone());
 }
 
-/// The newest version of the protocol that the client offers, as
+/// The newest version of [`OFFERED`] that the client offers, as
 /// iroh-relay's server picks it; none for a request that offers none.
 fn version_of(head: &Request) -> Option<ProtocolVersion> {
     head.headers
@@ -110,6 +117,7 @@ fn version_of(head: &Request) -> Option<ProtocolVersion> {
         .filter(|(name, _)| name == "sec-websocket-protocol")
         .flat_map(|(_, value)| value.split(','))
         .filter_map(|offered| ProtocolVersion::match_from_str(offered.trim()))
+        .filter(|version| OFFERED.contains(version))
         .max()
 }
 
