@@ -83,7 +83,8 @@ pub const CAPACITY_ENV: &str = "PODSSH_REPLAY_BUFFER";
 /// opens a spare link beside a silent one (T-305), unless
 /// `PODSSH_SPARE_LINKS` is `no`, and resumes unless its command line gave
 /// `--no-resume` (T-612). A link carries less than the relay holds for a
-/// slow receiver (T-443): another road takes `off_the_pair`.
+/// slow receiver (T-443): another road takes `off_the_pair`. A record carries
+/// 8 KiB at most, the reverse road's frame (`reverse::CHUNK`, T-1119).
 pub fn settings() -> Settings {
     let capacity = replay::capacity(std::env::var(CAPACITY_ENV).ok().as_deref());
     let defaults = Settings::default();
@@ -96,6 +97,7 @@ pub fn settings() -> Settings {
         client_deadline: own,
         spare_links,
         resumes: !crate::no_resume::asked(),
+        chunk: podssh_relay::reverse::CHUNK,
         ..defaults.on_the_pair()
     }
 }

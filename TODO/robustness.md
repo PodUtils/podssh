@@ -2309,7 +2309,7 @@ the channel failed: An existing connection was forcibly closed by the remote hos
   podssh took `pod-relay` of PodUtils/podcrates at v0.27.0, that crate's `reverse::operator`) writes a frame's
   bytes to the local side only while not `draining`; `end_of_input` (lines 326 to 336 there) sets `draining`
   once the input ends when `node_ends` is set,
-  which each leg of the resumable layer sets (`crates/podssh-cli/src/layered.rs:428`).
+  which each leg of the resumable layer sets (`crates/podssh-cli/src/layered.rs:430`).
 
 ## Approach
 
@@ -2944,7 +2944,7 @@ spare took the session, the node replayed the same bytes into the same third par
 
 ## Premise
 
-- `crates/podssh-cli/src/layered.rs:92` says "let spare_links = !std::env::var(SPARE_LINKS_ENV)": a client
+- `crates/podssh-cli/src/layered.rs:93` says "let spare_links = !std::env::var(SPARE_LINKS_ENV)": a client
   opens spare links on each road but the iroh road's.
 
 ## Approach

@@ -31,11 +31,26 @@ pub fn node_state() -> Arc<NodeState> {
     NODE.get_or_init(|| Arc::new(NodeState::new(Arc::new(Lines)))).clone()
 }
 
+/// The most bytes of a session in one frame of the reverse road, each way:
+/// `pod_session::SLOW_CHUNK`, 8 KiB, on each link (T-1119). The far end
+/// takes a frame whole, so at 1 Mbit/s a key's echo behind a frame of 64
+/// KiB waits 524 ms, and 66 ms behind one of 8 KiB; neither end of a node's
+/// session measures the link before its first frame, and 8 KiB costs a fast
+/// link under 1% of its bytes.
+pub const CHUNK: usize = crate::session::SLOW_CHUNK;
+
 /// The settings of a node's socket, with the node of the process: give each
 /// runner these, so that its upgrade, its rotations and its lines are the
-/// process's.
+/// process's, and its frames are of [`CHUNK`] at most. A binary that takes
+/// the node's place at a handover takes these again.
 pub fn settings() -> Settings {
-    Settings { node: node_state(), ..Settings::default() }
+    Settings { node: node_state(), chunk: CHUNK, ..Settings::default() }
+}
+
+/// The limits of an operator's session to a node: the crate's, with frames
+/// of [`CHUNK`] at most. Give each operator these, not the crate's default.
+pub fn limits() -> OperatorLimits {
+    OperatorLimits { chunk: CHUNK, ..OperatorLimits::default() }
 }
 
 /// The node's lines, as podssh said them.
@@ -49,3 +64,7 @@ impl Events for Lines {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "reverse_tests.rs"]
+mod tests;

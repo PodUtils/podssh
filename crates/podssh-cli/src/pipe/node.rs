@@ -50,7 +50,10 @@ impl Legs {
                     ctx: context,
                     timeout: podssh_relay::open::CONNECT_TIMEOUT,
                     // The node's ready, a step of --ConnectTimeout (T-589).
-                    limits: OperatorLimits { on_ready: Some(crate::connect_bound::ready), ..OperatorLimits::default() },
+                    limits: OperatorLimits {
+                        on_ready: Some(crate::connect_bound::ready),
+                        ..podssh_relay::reverse::limits()
+                    },
                     wire: Wire::Tls,
                 };
                 (config, Some(part.expires_ms))

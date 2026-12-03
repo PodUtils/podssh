@@ -116,3 +116,28 @@ fn each_note_says_a_true_line_at_its_level() {
     let words = "the application took no byte for 20 s, while 5 bytes wait for it".to_string();
     assert_eq!(verbose(line_of(Note::Stall { words: words.clone() })), words);
 }
+
+/// The layer's records carry 8 KiB at most on each road where podssh runs
+/// it, at both ends (T-1119): a record reaches the far end whole, so on a
+/// link of 1 Mbit/s a key's echo behind one of 32 KiB waits 262 ms. A node
+/// that a handover started serves each link with the settings of its own
+/// binary (`node_serve::layer`: `ssh_settings` where serve keeps shells,
+/// else `settings`), so a session handed over keeps the chunk.
+#[test]
+fn each_road_s_layer_writes_records_of_8_kib_and_a_handover_keeps_it() {
+    let chunk = podssh_relay::session::SLOW_CHUNK;
+    assert_eq!(podssh_relay::reverse::CHUNK, chunk, "the layer's record and the reverse road's frame are one size");
+    let roads: [(&str, Settings); 7] = [
+        ("the pair's road", settings()),
+        ("podssh ssh", ssh_settings()),
+        ("another road", settings().off_the_pair()),
+        ("the pair's road again", settings().off_the_pair().on_the_pair()),
+        ("iroh and DERP", iroh_settings(&[])),
+        ("a node after a handover", crate::node_serve::layer()),
+        ("a node of serve that keeps shells, after a handover", ssh_settings().off_the_pair()),
+    ];
+    for (road, layer) in roads {
+        assert_eq!(layer.chunk, chunk, "{road}");
+    }
+    assert!(chunk < Settings::default().chunk, "the crate's default is larger, so the setting is no accident");
+}

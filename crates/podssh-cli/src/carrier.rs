@@ -203,7 +203,7 @@ impl Client {
             trust: &self.trust,
             ctx: &self.ctx,
             timeout: self.ready,
-            limits: OperatorLimits { on_ready: Some(crate::connect_bound::ready), ..OperatorLimits::default() },
+            limits: OperatorLimits { on_ready: Some(crate::connect_bound::ready), ..podssh_relay::reverse::limits() },
             wire: Wire::Carrier(Carrier::of(self.door)),
         }
     }

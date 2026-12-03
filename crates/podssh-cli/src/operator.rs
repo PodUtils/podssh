@@ -163,7 +163,7 @@ pub(crate) fn to_node(args: &OperatorArgs, verb: &'static str, err: &mut dyn Wri
         trust: &trust,
         ctx: &podssh_relay::context::of(&proxy),
         timeout: pairs::REQUEST_LIMIT,
-        limits: OperatorLimits { on_ready: Some(crate::connect_bound::ready), ..OperatorLimits::default() },
+        limits: OperatorLimits { on_ready: Some(crate::connect_bound::ready), ..podssh_relay::reverse::limits() },
         wire: Wire::Tls,
     };
     // With --no-e2e, a node that runs the channel is found by its preamble,
