@@ -400,9 +400,14 @@ rc=$?
 head -c 5000000 /dev/urandom >"$FK/sent"
 r "relay-jitter.test:$(port jitter)" "$T" 'cat' >"$FK/out" 2>"$FK/err" <"$FK/sent"
 rc=$?
-[ "$rc" = 0 ] && cmp -s "$FK/sent" "$FK/out" \
-    && ok faults.jitter "a jitter of 0 to 1.5 s: 5,000,000 bytes up and back, unchanged" \
-    || bad faults.jitter "a jitter of 0 to 1.5 s: exit $rc, $(wc -c <"$FK/out") bytes back" "$FK/err"
+if [ "$rc" = 0 ] && cmp -s "$FK/sent" "$FK/out"; then
+    ok faults.jitter "a jitter of 0 to 1.5 s: 5,000,000 bytes up and back, unchanged"
+else
+    # A stall once in CI (T-1118): the relay's own lines, beside podssh's,
+    # say which way stopped.
+    { cat "$FK/err"; echo "the stand-in relay's last lines:"; tail -12 "$FK/jitter.log"; } >"$FK/err.jitter" 2>&1
+    bad faults.jitter "a jitter of 0 to 1.5 s: exit $rc, $(wc -c <"$FK/out") bytes back" "$FK/err.jitter"
+fi
 
 start=$(date +%s)
 r "relay-rate.test:$(port rate)" "$T" 'head -c 2000000 /dev/zero' >"$FK/out" 2>"$FK/err" </dev/null

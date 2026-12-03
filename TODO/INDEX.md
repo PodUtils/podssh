@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1048 entries: 2 open, 33 partial, 16 blocked, 997 done.**
+**1049 entries: 2 open, 34 partial, 16 blocked, 997 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 6 | 4 | 114 | 124 |
+| P1 | 0 | 7 | 4 | 114 | 125 |
 | P2 | 1 | 21 | 4 | 373 | 399 |
 | P3 | 1 | 6 | 8 | 509 | 524 |
-| **All** | 2 | 33 | 16 | 997 | 1048 |
+| **All** | 2 | 34 | 16 | 997 | 1049 |
 
 ## Entries
 
@@ -1124,3 +1124,4 @@ repository and CI).
 | [T-1115](ssh.md) | P2 | S | M10 | defect | done | `-W` to a target that is down is `refused` in the result file, and the refusal lines of `-W` and `-L` differ |
 | [T-1116](mesh.md) | P2 | S | M10 | defect | done | `net add` of a member that exists drops its tunnel and tickets; `--tunnel-host` takes names that are no DNS names |
 | [T-1117](serve.md) | P3 | S | M5 | defect | done | serve's documents and lines that the outside pass found untrue |
+| [T-1118](robustness.md) | P1 | S | M10 | defect | partial | interop's `faults.jitter` stalled once in CI: 3,646,435 of 5,000,000 bytes back, then nothing for 300 s |

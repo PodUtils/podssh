@@ -5584,3 +5584,47 @@ cargo deny --locked check advisories licenses bans sources
 2026-12-02: `pin-project-lite` 0.2.18 to 0.2.19, the lock's one change. cargo-deny 0.20.2 (the version of
 `deny.yml`, its release binary checked by its `.sha256`): "advisories ok, bans ok, licenses ok, sources ok"; `cargo
 build --locked` of the workspace's default members: built.
+
+# T-1118: interop's `faults.jitter` stalled once in CI: 3,646,435 of 5,000,000 bytes back, then nothing for 300 s
+
+**Source:** the gate of `e323d6d` (2026-12-03, run 47079194600, `gate (release)`)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`scripts/interop-faults.sh`'s `faults.jitter` (5,000,000 bytes up and back through `cat`, through
+`scripts/fake-relay.py` in `jitter:0:1500:7`, each chunk each way late by 0 to 1.5 s, in order) stopped after
+3,646,435 bytes back and was ended at its bound of 300 s (143). A stall, not a slow run: the same check passes in about
+30 s. The next gate (`63ab1de`, run 47087668932) passed it.
+
+## Premise
+
+- The failing gate is the first with T-670's messages of 4 KiB and its rate over 64 KiB (`e323d6d`); the gates before
+  it passed the check, and so did the one after it, with the same code.
+- CI printed podssh's lines alone (the bound's line); the stand-in relay's log was not shown.
+
+## Approach
+
+1. Keep, on a failure, the stand-in relay's last lines beside podssh's, so that a second sighting says which way
+   stopped (the relay's session ended or held; bytes held up or down).
+2. Reproduce on this host: the same pieces outside the build image (`fake-relay.py` in the same mode, an sshd, 5 MB
+   through `cat`), with the debug and the optimized builds.
+3. From the second sighting's lines, the cause and a test that makes it.
+
+## Prove
+
+```sh
+sh scripts/interop.sh target/x86_64-unknown-linux-musl/release/podssh   # in the build image; faults.jitter
+```
+
+## Done
+
+2026-12-03: step 1, `scripts/interop-faults.sh` keeps the stand-in relay's last 12 lines (its session's mint,
+connect, upgrade and end) beside podssh's on a failure. Step 2: 12 runs on this host (Ubuntu 24.04, OpenSSH 9.6p1,
+`fake-relay.py` in `jitter:0:1500:7`, a throwaway sshd), 6 with the debug build of `e323d6d` and 6 with its optimized
+build (`cargo build --release`), and one with the static binary of `bb30d38` (before T-670): each passed, 5,000,000
+bytes equal in 23 to 42 s. Not reproduced; the entry waits for a second sighting with the relay's lines.
