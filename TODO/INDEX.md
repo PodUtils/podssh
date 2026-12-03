@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1040 entries: 6 open, 35 partial, 15 blocked, 984 done.**
+**1041 entries: 6 open, 35 partial, 15 blocked, 985 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 113 | 123 |
-| P2 | 2 | 23 | 4 | 366 | 395 |
+| P2 | 2 | 23 | 4 | 367 | 396 |
 | P3 | 4 | 6 | 7 | 504 | 521 |
-| **All** | 6 | 35 | 15 | 984 | 1040 |
+| **All** | 6 | 35 | 15 | 985 | 1041 |
 
 ## Entries
 
@@ -1116,3 +1116,4 @@ repository and CI).
 | [T-1107](repo.md) | P2 | S | M10 | defect | open | The black-box pass of 2026-12-03: refuse each input before any side effect |
 | [T-1108](repo.md) | P3 | S | M10 | defect | open | The black-box pass of 2026-12-03: each line and exit code true |
 | [T-1109](repo.md) | P2 | S | M5 | defect | partial | `podssh ssh -i KEY` once offered the plain key alone, with `KEY-cert.pub` beside it |
+| [T-1110](serve.md) | P2 | S | M5 | defect | done | `--run-as nobody` on macOS: "/etc/passwd has no entry of nobody", where the entry's uid is -2 |

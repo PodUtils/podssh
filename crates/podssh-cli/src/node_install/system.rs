@@ -112,12 +112,23 @@ pub(crate) fn account_in(text: &str, user: &str) -> Option<Account> {
         }
         Some(Account {
             user: user.to_string(),
-            uid: fields[2].parse().ok()?,
-            gid: fields[3].parse().ok()?,
+            uid: id(fields[2])?,
+            gid: id(fields[3])?,
             home: PathBuf::from(fields[5]),
             shell: Some(fields[6].trim()).filter(|shell| !shell.is_empty()).map(str::to_string),
         })
     })
+}
+
+/// An id of a passwd file as the C library reads it: macOS writes its
+/// nobody as -2, which `getpwnam` gives as 4294967294.
+fn id(field: &str) -> Option<u32> {
+    let n: i64 = field.parse().ok()?;
+    if (-(1_i64 << 31)..0).contains(&n) {
+        Some(n as i32 as u32)
+    } else {
+        u32::try_from(n).ok()
+    }
 }
 
 /// A name that a unit's `User=` holds as it is.

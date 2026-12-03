@@ -7698,3 +7698,43 @@ cargo test -p podssh-cli --test detach --test node_detach --test node_restart
 2026-12-02: `leave` sets SIGHUP ignored, then puts back an action that was not the default. Linux x86_64, Rust 1.99.0:
 `--test serve_service`: 6 passed (it failed before: the log held no line of the reload); `--test detach`, `node_detach`,
 `node_restart`, `detach_scope`: 9, 8, 2 and 2 passed; `podssh-cli --lib`: 1,479 passed.
+
+# T-1110: `--run-as nobody` on macOS: "/etc/passwd has no entry of nobody", where the entry's uid is -2
+
+**Source:** the gate of `df6c729` (2026-12-03, run 47002364861), job `macos`: `tests/serve_service.rs`
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+macOS writes its `nobody` in `/etc/passwd` with the uid and gid -2, which the C library's `getpwnam` gives as
+4294967294. podssh read each id as a u32 alone, so it passed the entry over and said that the file has no entry of
+`nobody` (69): a line that is not true. The test of serve's system unit took the entry, and failed on macOS.
+
+## Premise
+
+- `crates/podssh-cli/src/node_install/system.rs` (`account_in`): `fields[2].parse().ok()?`, a `u32`.
+- `crates/podssh-cli/tests/serve_service.rs` (`the_unit_of_serve_names_its_file_of_variables_and_a_system_unit_the_runtime_directory`):
+  the first `nobody` whose uid is not 0.
+
+## Approach
+
+Read an id as the C library reads it: a negative id of 32 bits wraps to its `u32`; an id past 32 bits, or a word, is
+no entry. The test computes the runtime directory's uid the same way.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib node_install::system
+cargo test -p podssh-cli --test serve_service
+```
+
+## Done
+
+2026-12-03: `system::id` reads an id as `getpwnam` does; `a_passwd_entry_is_read_as_the_c_library_reads_it` takes
+macOS's `nobody` (-2 is 4294967294), a uid past 32 bits and a word (none). Linux x86_64, Rust 1.99.0: `--lib
+node_install::system` 14 passed; `--test serve_service` 6 passed. Waits: the `macos` job of the next gate.

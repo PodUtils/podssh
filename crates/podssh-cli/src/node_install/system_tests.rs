@@ -308,6 +308,11 @@ fn a_passwd_entry_is_read_as_the_c_library_reads_it() {
     assert_eq!(account_in(text, "bob").expect("bob").shell, None);
     assert!(account_in(text, "short").is_none() && account_in(text, "nis").is_none());
     assert!(account_in(text, "carol").is_none());
+    // macOS's nobody and nogroup are -2; a uid past 32 bits or a word is none.
+    let mac = "nobody:*:-2:-2:Unprivileged User:/var/empty:/usr/bin/false\nbig:x:4294967296:1::/:\nw:x:a:1::/:\n";
+    let nobody = account_in(mac, "nobody").expect("nobody");
+    assert_eq!((nobody.uid, nobody.gid), (4_294_967_294, 4_294_967_294));
+    assert!(account_in(mac, "big").is_none() && account_in(mac, "w").is_none());
     assert!(user_name_ok("svc-podssh_1.a") && !user_name_ok("-x") && !user_name_ok("a b") && !user_name_ok(""));
     assert!(path_ok(Path::new("/home/alice")) && !path_ok(Path::new("home")) && !path_ok(Path::new("/a:b")));
     assert!(!path_ok(Path::new("/a%b")) && !path_ok(Path::new("/a\"b")));

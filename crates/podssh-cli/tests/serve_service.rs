@@ -97,7 +97,10 @@ fn the_unit_of_serve_names_its_file_of_variables_and_a_system_unit_the_runtime_d
     let args = ["serve", "lab", "--print-unit", "--system", "--run-as", "nobody"];
     let (rc, out, err) = podssh(&home.0, &args);
     assert_eq!(rc, Some(0), "{err}");
-    let runtime = format!("Environment=\"XDG_RUNTIME_DIR=/run/user/{}\"", fields[2]);
+    // macOS writes its nobody as -2, which the C library reads as 4294967294.
+    let uid: i64 = fields[2].parse().expect("a uid");
+    let uid = if uid < 0 { uid as i32 as u32 } else { uid as u32 };
+    let runtime = format!("Environment=\"XDG_RUNTIME_DIR=/run/user/{uid}\"");
     assert!(out.lines().any(|l| l == runtime), "{runtime}: {out}");
     assert!(!out.contains("%U") && !out.contains("%u"), "no specifier names the user: {out}");
     assert!(out.contains(" --env-file /var/lib/podssh-serve-lab/serve-lab.env"), "{out}");

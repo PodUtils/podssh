@@ -25,8 +25,8 @@ use crate::exitmap::{sysexits, Fault};
 use crate::node_health::{State, TUNNEL};
 use crate::node_quick::kept_tunnel;
 use crate::node_warp::WarpRoad;
-use crate::serve_cycle_runs::FALLBACK;
 use crate::relay_settings::Refusal;
+use crate::serve_cycle_runs::FALLBACK;
 
 /// The tunnel, taken before the node's first line, and how it reaches the
 /// edge.
