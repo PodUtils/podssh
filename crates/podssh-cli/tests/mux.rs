@@ -324,13 +324,16 @@ fn no_listener_is_made_where_podssh_listen_is_no() {
 #[test]
 fn a_host_that_is_no_plain_name_is_listed_as_start_named_it() {
     let s = setup("named");
-    // The port is -p's, as in each start of the test.
-    let host = format!("ssh://{HOST}");
+    // The port is -p's too. In the URL, it makes this test's key its own: on
+    // macOS the key's long name sends each such socket to the one short place
+    // of this user, where two tests that run at once must not meet.
+    let host = format!("ssh://{HOST}:{}", s.port);
     let out = ran(s.start_as(&host));
     let err = text(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "start: {err}");
-    let _mux = Detached(pid_of(&err));
     let socket = text(&out.stdout).trim().to_string();
+    let _short = ShortPlace(PathBuf::from(&socket));
+    let _mux = Detached(pid_of(&err));
     let key = socket.rsplit('/').next().and_then(|name| name.strip_suffix(".sock")).unwrap().to_string();
     assert!(key.contains('+'), "a host with :/ has a key with a digest: {key}");
     let row = listed(&s, &socket).expect("list names the mux");
@@ -382,7 +385,8 @@ fn a_deep_cache_puts_the_socket_in_the_short_place() {
         cmd.env("PODSSH_CACHE_DIR", deep.join("cache")).env("HOME", &deep).env("TMPDIR", &deep).current_dir(&deep);
         cmd
     };
-    let host = format!("ssh://{HOST}");
+    // Its own key, by the port: see the test of a host that is no plain name.
+    let host = format!("ssh://{HOST}:{}", s.port);
     let out = ran(with_deep(s.start_as(&host)));
     let err = text(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "start: {err}");
