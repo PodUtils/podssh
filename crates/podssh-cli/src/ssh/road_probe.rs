@@ -12,7 +12,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use podssh_relay::reverse::{OperatorConfig, OperatorLimits, Wire};
+use podssh_relay::reverse::{OperatorConfig, Wire};
 use podssh_relay::session::race::{each_timed, first_answered, Timed};
 use podssh_ssh::Log;
 use podssh_ws::Trust;
@@ -106,7 +106,7 @@ pub(crate) async fn measure(
         trust,
         ctx: &context,
         timeout: podssh_relay::open::CONNECT_TIMEOUT,
-        limits: OperatorLimits::default(),
+        limits: podssh_relay::reverse::limits(),
         wire: Wire::Tls,
     });
     // The transit relay's token is the pair's, so it needs the pair.

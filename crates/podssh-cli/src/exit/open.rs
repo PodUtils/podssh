@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
-use podssh_relay::reverse::{operator, OperatorConfig, OperatorLimits, Wire};
+use podssh_relay::reverse::{operator, OperatorConfig, Wire};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
@@ -249,7 +249,7 @@ async fn by_legs<A: crate::channel::Bytes + 'static>(
                 trust,
                 ctx: &context,
                 timeout: podssh_relay::open::CONNECT_TIMEOUT,
-                limits: OperatorLimits::default(),
+                limits: podssh_relay::reverse::limits(),
                 wire: Wire::Tls,
             };
             (config, Some(part.expires_ms))

@@ -34,7 +34,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use podssh_relay::derp::Dialer;
-use podssh_relay::reverse::{legs, OperatorConfig, OperatorLimits, Outcome as LegOutcome, Wire};
+use podssh_relay::reverse::{legs, OperatorConfig, Outcome as LegOutcome, Wire};
 use podssh_relay::session::race::{in_turn, Start, HEAD_START};
 use podssh_relay::session::resume::{self, Next, Note};
 use podssh_relay::session::{client, Ask, End, Ended, OsEntropy};
@@ -338,7 +338,7 @@ where
         trust,
         ctx: &context,
         timeout: podssh_relay::open::CONNECT_TIMEOUT,
-        limits: OperatorLimits::default(),
+        limits: podssh_relay::reverse::limits(),
         wire: Wire::Tls,
     });
     // The transit relay's road: its token is the pair's, so it needs the pair.

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1052 entries: 3 open, 33 partial, 16 blocked, 1000 done.**
+**1052 entries: 3 open, 34 partial, 15 blocked, 1000 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 3 | 116 | 125 |
 | P2 | 1 | 21 | 4 | 373 | 399 |
-| P3 | 2 | 6 | 9 | 510 | 527 |
-| **All** | 3 | 33 | 16 | 1000 | 1052 |
+| P3 | 2 | 7 | 8 | 510 | 527 |
+| **All** | 3 | 34 | 15 | 1000 | 1052 |
 
 ## Entries
 
@@ -1125,6 +1125,6 @@ repository and CI).
 | [T-1116](mesh.md) | P2 | S | M10 | defect | done | `net add` of a member that exists drops its tunnel and tickets; `--tunnel-host` takes names that are no DNS names |
 | [T-1117](serve.md) | P3 | S | M5 | defect | done | serve's documents and lines that the outside pass found untrue |
 | [T-1118](robustness.md) | P1 | S | M10 | defect | partial | interop's `faults.jitter` stalled once in CI: 3,646,435 of 5,000,000 bytes back, then nothing for 300 s |
-| [T-1119](ssh.md) | P3 | S | M10 | feature | blocked | The node's road on the slow link: a key's echo beside a download, behind podcrates' outbound framing |
+| [T-1119](ssh.md) | P3 | S | M10 | feature | partial | The node's road on the slow link: a key's echo beside a download, behind podcrates' outbound framing |
 | [T-1121](roads.md) | P3 | S | M10 | chore | partial | A workflow for T-898's harnesses: the split HTTP road through squid, and the HTTP/2 road through Apache's `H2WebSockets` |
 | [T-1122](relay.md) | P3 | S | M10 | feature | open | The relay role's iroh relay at version 3: the challenge bound to the relay's URL |

@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use podssh_relay::identity::Identity;
-use podssh_relay::reverse::{operator, OperatorConfig, OperatorLimits, Wire};
+use podssh_relay::reverse::{operator, OperatorConfig, Wire};
 use podssh_relay::session::{client, Ask as LayerAsk, OsEntropy};
 use podssh_ssh::exec::{self, Captured, NoLine};
 use podssh_ssh::options::Options;
@@ -191,7 +191,7 @@ async fn through(offer: Offer, node: Channel<Msg>, me: Arc<Identity>, road: Road
         trust,
         ctx: &podssh_relay::context::of(&proxy),
         timeout: podssh_relay::open::CONNECT_TIMEOUT,
-        limits: OperatorLimits::default(),
+        limits: podssh_relay::reverse::limits(),
         wire: Wire::Tls,
     };
     let (link_end, leg_end) = tokio::io::duplex(PIPE);

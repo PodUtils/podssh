@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use podssh_relay::identity::Identity;
 use podssh_relay::pair::OperatorPart;
-use podssh_relay::reverse::{operator, OperatorConfig, OperatorLimits, Outcome as LegOutcome, Wire};
+use podssh_relay::reverse::{operator, OperatorConfig, Outcome as LegOutcome, Wire};
 use podssh_ws::client::ConnectError;
 use podssh_ws::{ProxyChoice, Trust};
 use serde_json::json;
@@ -77,7 +77,7 @@ pub(super) async fn run<W: AsyncWrite + Unpin>(
         trust: &trust,
         ctx: &podssh_relay::context::of(&proxy),
         timeout: crate::pairs::REQUEST_LIMIT,
-        limits: OperatorLimits::default(),
+        limits: podssh_relay::reverse::limits(),
         wire: Wire::Tls,
     };
     // Whether "tries again" was said since the last peer.

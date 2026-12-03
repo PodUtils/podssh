@@ -2468,7 +2468,7 @@ and rustfmt clean; `cargo check --tests --target x86_64-pc-windows-gnu -p podssh
 - Read: `node_label` passes an empty label to `pairs::check_label`, whose words are `pod-relay`'s of a pair's file
   (`crates/podssh-cli/src/pipe/address.rs:164`).
 - Read: `datagram::open_node` opened the node's session with `node::open`, whose lines are `node:{label}`
-  (`crates/podssh-cli/src/pipe/node.rs:79` is the new `open_as`).
+  (`crates/podssh-cli/src/pipe/node.rs:82` is the new `open_as`).
 - Read: `words` gave `a {q} that does not close` (`crates/podssh-cli/src/pipe/address.rs:336` is the new line).
 - Read: `BAUDS` is the list of 22 rates that Linux has a code for (`crates/podssh-cli/src/pipe/address.rs:100`);
   the manual's sentence (`crates/podssh-cli/src/man/notes_pipe.rs:139`).

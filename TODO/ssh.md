@@ -4250,8 +4250,8 @@ A defect: `ssh node://` is the documented way to log in to a node.
   names no byte, no version line and no step (`crates/podssh-ssh/src/run.rs`, lines 395-403 at
   `3bb42ea`).
 - Read: `ssh node://` carries SSH with `carry_keeping`: the layer's settings of `ssh`, which name
-  `keep.v1` (`crates/podssh-cli/src/layered.rs:225`), the far end's shells learned and its
-  silence watched (`:264-270`), and the SSH client and the carriage joined in one task
+  `keep.v1` (`crates/podssh-cli/src/layered.rs:227`), the far end's shells learned and its
+  silence watched (`:266-272`), and the SSH client and the carriage joined in one task
   (`crates/podssh-cli/src/ssh/node.rs:353-359`); `operator` carries with `carry_through`, with
   none of these (`crates/podssh-cli/src/operator.rs:191-192`). These are the client's differences
   between the run that stopped and the one that worked; which one stopped it is not known.
@@ -7891,7 +7891,7 @@ old words "could not open a connection to the socket"; `-W` to a socket that is 
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** blocked
+**Status:** partial
 
 ## Problem
 
@@ -7906,17 +7906,107 @@ carries the session in frames of 64 KiB and 32 KiB that podcrates' crates write 
 
 ## Approach
 
-Take the tag of podcrates that caps the outbound frames at 8 KiB while it still reads 64 KiB (COORD-156, #369), then
-measure the node's road on the slow link with `scripts/feel-matrix.py --roads node --shapes slow` and `feel-netem.yml`.
+1. Take podcrates' `v0.88.0` (COORD-156 ask 1, #369; the bump is its own change), which gives each layer a setting of
+   its write chunk and keeps each decoder at 64 KiB.
+2. Set 8 KiB (`pod_session::SLOW_CHUNK`) at both ends of a node's session: the node's socket
+   (`reverse::Settings::chunk`, in `podssh_relay::reverse::settings`, which each runner of a node takes), each
+   operator's session (`OperatorLimits::chunk`, in `podssh_relay::reverse::limits`, which each operator takes), and
+   the resumable layer's records (`Settings::chunk`, in `crate::layered::settings`, which each road's layer takes at
+   both ends, and a binary after a handover takes again). Decision 1 gives the rule.
+3. Ask podcrates for the end-to-end channel's chunk through the ends that podssh calls (Decision 2), and take the tag
+   that carries it and PodUtils/podcrates@T-1969 (the frames before `ready`).
+4. Measure the node's road on the slow link with `scripts/feel-matrix.py --roads openssh,node --shapes slow`, which
+   shapes it in user space (`--links proxy`): `feel-netem.yml` runs no node (the Correction).
+
+## Decision
+
+1. **8 KiB at each end of a node's session, and in the layer's records on each road, always: no test of a slow
+   link.** T-670 set its sizes the same way, on each path: the server's SSH messages of 4 KiB (`pace::PACKET`) and the
+   relay role's reads of 16 KiB (`serve/forward.rs`); podssh has no signal of a slow link that comes before a
+   session's first frame. These settings are taken at the start: the layer's at each link (`Watch::chunked`), the
+   node's at its socket, the operator's at its session. The pace measures the path later, and only in the SSH client
+   at the operator's end; the node, which writes a download's frames, has no measure at all. The cost: for each 8 KiB,
+   a record's head of 13 bytes, a frame's head (the session's id and the WebSocket's), and a TLS record's 22 bytes,
+   which a frame of 64 KiB pays four times anyway: under 1% of the bytes, about 0.6% more than the defaults (inferred
+   from the heads, not measured); at 50 Mbit/s, about 760 frames a second each way. The far link's download while
+   typing was 95% of OpenSSH's by `--direct` (T-670), over its bar of 90%. The room: on the slow link the bar is two
+   idle echoes (204 ms) against an idle echo of 102 ms, so a frame that a key's echo waits behind has about 100 ms:
+   8 KiB is 66 ms at 1 Mbit/s, 16 KiB is 131 ms. Lost: the pace's rate as the signal (the node has none, and the
+   client's comes after the settings are taken; a message of the layer to tell the node is a new feature of
+   `pod-session`); a flag or a variable (a second measure of the same thing, which a user on a slow link does not
+   know to set); 16 KiB, as the role's forward (over the room above); 4 KiB, as `pace::PACKET` (twice the heads, for
+   33 ms that the bar does not need); the node's road alone (a record of 32 KiB holds an echo 262 ms on each slow
+   road where the layer runs, so the layer takes one size).
+2. **The end-to-end channel's chunk is podcrates' to give through its ends: podssh asks, and writes no wrapper.**
+   `pod-e2e` `v0.88.0` has `Channel::chunked`, but podssh never holds a `Channel`: the crate's ends build each one
+   (`ends::serve_asked` at a node, `ends::operator_bound` at an operator, `hold::resume` after a handover, whose
+   `Channel::restored` takes `MAX_DATA`) and carry it at once. The ask (a COORD issue `(to podcrates)`): a chunk on
+   `ends::Node`, which `serve_asked` and `hold::resume` apply, so that a handover keeps it; and one for the operator's
+   end (`operator_bound`, or a builder beside it). Lost: a wrapper of the node's target and of the operator's
+   application that gives 8 KiB at most for each read, as each read is one message: a handover moves a target only
+   through the takers that know its type (`Holds::take_with`), so the wrapper would need a taker that repeats the
+   crate's chain (`hold::socket::own`, `pod-relay`'s `tcp::socket`), a second copy of shared code (the owner's
+   "Shared code first").
 
 ## Prove
 
 ```sh
+cargo test -p podssh-relay --features pair --lib reverse::tests
+cargo test -p podssh-cli --lib layered::tests
 python3 scripts/feel-matrix.py target/x86_64-unknown-linux-musl/release/podssh --runs 3 --roads openssh,node --shapes slow
 ```
 
 A key's echo beside a download through a node, on the slow link: the last 20 keys' p50 at most twice the idle echo.
 
-## Blocker
+## Correction
 
-PodUtils/podcrates: COORD-156 (#369) asks for outbound frames of 8 KiB in `pod-e2e`, `pod-session` and `pod-relay`.
+- 2026-12-03: podcrates' `v0.88.0` gives the settings that the Blocker asked for (PodUtils/podcrates@T-1694):
+  `pod_session::Settings::chunk` (default 32 KiB), `pod_e2e::Channel::chunked` (default `MAX_DATA`),
+  `pod_relay::reverse::Settings::chunk` and `OperatorLimits::chunk` (defaults 65,504 and 65,536 bytes), and
+  `pod_session::SLOW_CHUNK`, 8 KiB. The crates do not measure the link. The entry is no longer blocked; two parts
+  wait for podcrates' next tag:
+  - the input of an operator that comes before the node's `ready` goes in frames of 64 KiB in `v0.88.0`, and in
+    frames of `OperatorLimits::chunk` after PodUtils/podcrates@T-1969;
+  - the end-to-end channel's chunk cannot be set through the ends that podssh calls (Decision 2): its messages stay
+    at up to 64 KiB.
+- `feel-netem.yml` runs no node: `scripts/feel-matrix.py` leaves the roads `role` and `node` out with `--links netem`
+  ("each of its legs is on the loopback"). The node's road is measured with `--links proxy`, the default, as T-660's
+  761 ms was, on any host.
+
+## Done
+
+Partial, 2026-12-03 (a drafting agent's worktree, not built):
+
+- `podssh_relay::reverse::CHUNK` (8 KiB, `pod_session::SLOW_CHUNK`); `reverse::settings()` gives a node's socket that
+  chunk, and the new `reverse::limits()` gives it to each operator's session, in place of `OperatorLimits::default()`
+  in each of podssh's operators (`ssh` to a node, its roads, its probe, `--upgrade`, a member's road, an exit, `pipe`,
+  a carrier, `operator`, `chat`); `crate::layered::settings()` gives the layer's records that chunk on each road, and
+  each of its variants (`ssh_settings`, `iroh_settings`, `off_the_pair`, `node_serve::layer`) keeps it.
+- Tests: `reverse::tests::each_end_of_a_node_s_session_writes_frames_of_8_kib` and
+  `layered::tests::each_road_s_layer_writes_records_of_8_kib_and_a_handover_keeps_it`.
+- `docs/architecture.md`, "Limits": a row for the frames of a node's session and the records of the layer.
+- Waits: the end-to-end channel's chunk and the frames before `ready`, in podcrates' next tag (Decision 2, the
+  Correction); podcrates was asked for the end-to-end chunk by COORD-165 (#388).
+
+Merged, built and run by the main session on 2026-12-03 (Linux x86_64, Rust 1.99.0, over podcrates `v0.88.0`):
+
+- `cargo test -p podssh-relay --features pair --lib reverse::tests`: 1 passed. `cargo test -p podssh-cli --lib
+  layered::tests`: 11 passed. `cargo test -p podssh-cli --lib`: 1,523 passed.
+- `cargo test -p podssh-cli -p podssh-relay --no-fail-fast`: 3,552 passed, 3 failed (`job_far`'s three, the `rm`
+  stand-in of this host). Clippy `-D warnings` of both packages, and of `podssh-relay` with
+  `serve,plain-ws,quick,quic`: clean; rustfmt clean.
+- The measurement, `python3 scripts/feel-matrix.py target/release/podssh --runs 3 --roads openssh,node --shapes slow`
+  (a native release build, the stand-in proxy's slow link in user space), then four more runs of the row `node` with
+  `--runs 1`, each with the binary of `HEAD` before this change and with this change, in turn. The idle echo was 103 ms
+  in each run, so the bar is 207 ms. The echo beside a download (p50 of the last 20 keys, ms):
+
+  | binary | runs | p50 of each run | median |
+  | --- | --- | --- | --- |
+  | before (frames of 64 KiB and records of 32 KiB) | 4 | 234.7, 273.3, 261.2, 271.9 | 266 |
+  | after (8 KiB at both ends and in the records) | 5 | 288.5, 172.6, 218.1, 174.6, 180.6 | 181 |
+
+  OpenSSH beside the same download: 16,276 ms. After the change, three runs of five meet the bar and the median does;
+  before, no run did. The p95 stays near 970 ms in each run, before and after: some keys still wait behind frames of
+  64 KiB, which the end-to-end channel writes until podcrates gives its chunk (Decision 2). One host, a stand-in
+  shaper: a figure of this host, not the proof. T-1119 stays partial until the end-to-end chunk is taken and the bar
+  holds in each run.

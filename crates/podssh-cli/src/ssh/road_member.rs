@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use podssh_relay::identity::{Identity, KeyName, PublicKey};
 use podssh_relay::pair::{leg, PairContext};
 use podssh_relay::relay::{parse_relay, Relay};
-use podssh_relay::reverse::{operator, OperatorConfig, OperatorLimits, Outcome as LegOutcome, Wire};
+use podssh_relay::reverse::{operator, OperatorConfig, Outcome as LegOutcome, Wire};
 use podssh_relay::session::race::Start;
 use podssh_ws::{ProxyChoice, Trust};
 use tokio::task::JoinHandle;
@@ -101,7 +101,7 @@ impl MemberRoads {
             trust: &self.trust,
             ctx: &podssh_relay::context::of(&self.proxy),
             timeout,
-            limits: OperatorLimits::default(),
+            limits: podssh_relay::reverse::limits(),
             wire: Wire::Tls,
         };
         let (link, leg_end) = tokio::io::duplex(PIPE);

@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use podssh_relay::reverse::{operator, OperatorConfig, OperatorLimits, Outcome as LegOutcome, Wire};
+use podssh_relay::reverse::{operator, OperatorConfig, Outcome as LegOutcome, Wire};
 use podssh_ssh::handshake::{Flow, Road};
 use podssh_ssh::{Log, Options, EXIT_FAILURE};
 use podssh_ws::{ProxyChoice, Trust};
@@ -251,7 +251,7 @@ pub(super) async fn connect(
         trust,
         ctx: &podssh_relay::context::of(&proxy),
         timeout: podssh_relay::open::CONNECT_TIMEOUT,
-        limits: OperatorLimits::default(),
+        limits: podssh_relay::reverse::limits(),
         wire: Wire::Tls,
     };
     log.verbose(&format!("connecting to {shown} through the relay {}", part.relay.host));
@@ -424,7 +424,7 @@ pub async fn reach(
             trust: &task_trust,
             ctx: &podssh_relay::context::of(&proxy),
             timeout: podssh_relay::open::CONNECT_TIMEOUT,
-            limits: OperatorLimits::default(),
+            limits: podssh_relay::reverse::limits(),
             wire: Wire::Tls,
         };
         let (link, leg_end) = tokio::io::duplex(PIPE);
