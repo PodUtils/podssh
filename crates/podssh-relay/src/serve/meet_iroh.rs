@@ -3,6 +3,8 @@
 //! its handshake, by which a client proves its endpoint's key; its hook of
 //! access; and its registry of clients, which forwards each datagram to the
 //! key that it names and tells a sender's peers when it is gone.
+//! Version 3, whose client signs the URL that it dialed, is offered where
+//! the role holds a name (`meet_iroh_urls.rs`, T-1122); v2 and v1 beside it.
 //! iroh-relay serves the route with hyper on a listener of its own; here the
 //! role's listener read TLS and the request's head already, so the upgrade
 //! is answered here, and the session's messages go to iroh-relay as its
@@ -19,12 +21,12 @@ use std::time::Duration;
 use bytes::Bytes;
 use futures_channel::mpsc;
 use iroh_relay::http::ProtocolVersion;
-use iroh_relay::protos::handshake;
+use iroh_relay::protos::handshake::{self, SuccessfulAuthentication};
 use iroh_relay::protos::streams::StreamError;
 use iroh_relay::server::client::Config as ClientConfig;
 use iroh_relay::server::clients::Clients;
 use iroh_relay::server::streams::RelayedStream;
-use iroh_relay::server::{Access, AccessControl, ClientRequest, ConnectionId, DynAccessControl, Metrics};
+use iroh_relay::server::{Access, AccessControl, ClientRequest, ConnectionId, DynAccessControl, Metrics, RelayUrls};
 use iroh_relay::{ExportKeyingMaterial, KeyCache};
 use n0_error::AnyError;
 use n0_future::{Sink, SinkExt, Stream, StreamExt};
@@ -37,6 +39,11 @@ use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use super::super::{answer, keys, Config, Mint};
 use crate::identity::PublicKey;
 
+// The URLs of the role that a client of v3 signs (T-1122).
+#[path = "meet_iroh_urls.rs"]
+mod urls;
+pub use urls::{current as names, set as set_names, Names};
+
 /// The largest message that a client may send: iroh-relay's own bound of a
 /// frame (`MAX_FRAME_SIZE`), which its server gives tokio-websockets.
 const MAX_MESSAGE: usize = 1024 * 1024;
@@ -47,12 +54,15 @@ const QUEUE: usize = 64;
 const HANDSHAKE: Duration = Duration::from_secs(10);
 /// The endpoints' keys that iroh-relay keeps parsed.
 const KEY_CACHE: usize = 1024;
-/// The versions of the protocol that the role offers, newest first. Not v3:
-/// its client signs the challenge with the URL that it dialed, which the
-/// handshake checks against the relay's own URLs, and the role does not know
-/// the name by which each client reaches it. iroh-relay's own server offers
-/// v3 only with its URLs configured, for the same reason.
-const OFFERED: [ProtocolVersion; 2] = [ProtocolVersion::V2, ProtocolVersion::V1];
+/// The versions of the protocol that the role offers, newest first, where
+/// it holds a name for the request: v3's client signs the challenge with the
+/// URL that it dialed, which the handshake checks against the role's own
+/// URLs ([`Names::urls`]).
+const OFFERED: [ProtocolVersion; 3] = [ProtocolVersion::V3, ProtocolVersion::V2, ProtocolVersion::V1];
+/// The versions that bind no URL: all that the role offers where it holds
+/// no name (a bare address), as iroh-relay's own server offers with no
+/// relay URL.
+const UNBOUND: [ProtocolVersion; 2] = [ProtocolVersion::V2, ProtocolVersion::V1];
 
 /// The relay of this process: one role serves it, so it lives beside the
 /// role's `Config`, as DERP's hub does.
@@ -73,8 +83,9 @@ fn relay() -> &'static Relay {
 }
 
 /// Serve one client at `/relay`: the upgrade, the handshake, the hook of
-/// access, then its datagrams in iroh-relay's registry until its end.
-pub async fn request<S>(mut stream: S, head: Request, pending: Vec<u8>, cfg: Arc<Config>)
+/// access, then its datagrams in iroh-relay's registry until its end. `sni`
+/// is the name that the request's TLS asked for.
+pub async fn request<S>(mut stream: S, head: Request, pending: Vec<u8>, cfg: Arc<Config>, sni: Option<String>)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -82,8 +93,9 @@ where
         Ok(key) => key,
         Err(refused) => return answer(&mut stream, refused.answer()).await,
     };
-    let Some(version) = version_of(&head) else {
-        let offered: Vec<&str> = OFFERED.iter().map(ProtocolVersion::to_str).collect();
+    let urls = names().urls(sni.as_deref(), head.header("host"));
+    let Some(version) = version_of(&head, urls.is_some()) else {
+        let offered: Vec<&str> = offered(urls.is_some()).iter().map(ProtocolVersion::to_str).collect();
         let why = format!("/relay: a WebSocket of a subprotocol of {}", offered.join(", "));
         return answer(&mut stream, request::refusal(400, &why, &[])).await;
     };
@@ -93,15 +105,11 @@ where
     let session = server::session(stream, pending, None);
     session.set_receive_cap(MAX_MESSAGE);
     let mut frames = bridge(Arc::new(session));
-    // No header of keying material: the exporter of the role's TLS is not
-    // reachable here, so the challenge proves the key, one round trip more.
-    // The handshake of v2 and v1, the versions of `OFFERED`: iroh-relay 1.6
-    // marks it deprecated for v3's, which binds the relay's URLs.
-    #[allow(deprecated)]
-    let challenge = handshake::serverside(&mut frames, None);
-    let proven = match tokio::time::timeout(HANDSHAKE, challenge).await {
+    // The role's URLs bind the signature from v3 on; v2 and v1 bind none.
+    let bound = urls.filter(|_| version >= ProtocolVersion::V3);
+    let proven = match tokio::time::timeout(HANDSHAKE, authenticate(&mut frames, bound.as_ref())).await {
         Ok(Ok(proven)) => proven,
-        Ok(Err(why)) => return cfg.event(&format!("iroh: a handshake failed: {why}")),
+        Ok(Err(why)) => return cfg.event(&format!("iroh: a handshake of {} failed: {why}", version.to_str())),
         Err(_) => return cfg.event("iroh: a handshake took more than 10 s"),
     };
     let asked = ClientRequest::new(proven.client_key, version, parts_of(&head));
@@ -113,15 +121,44 @@ where
     relay.clients.register(ClientConfig::new(guard, stream, version), relay.metrics.clone());
 }
 
-/// The newest version of [`OFFERED`] that the client offers, as
-/// iroh-relay's server picks it; none for a request that offers none.
-fn version_of(head: &Request) -> Option<ProtocolVersion> {
+/// The client's proof of its key. No header of keying material: the
+/// exporter of the role's TLS is not reachable here, so the challenge proves
+/// the key, one round trip more. With `urls`, for v3, the signature must name
+/// one of them; with none, for v2 and v1, it names no URL.
+async fn authenticate(
+    frames: &mut Frames,
+    urls: Option<&RelayUrls>,
+) -> Result<SuccessfulAuthentication, handshake::Error> {
+    match urls {
+        Some(urls) => handshake::serverside_url_bound(frames, None, urls).await,
+        None => unbound(frames).await,
+    }
+}
+
+/// The handshake of v2 and v1, whose signature names no URL: iroh-relay 1.6
+/// marks it deprecated, as such a signature can be replayed at another
+/// relay. The role calls it only where v2 or v1 was chosen: for a client of
+/// an older iroh, or where the role holds no name for the request.
+#[allow(deprecated)]
+async fn unbound(frames: &mut Frames) -> Result<SuccessfulAuthentication, handshake::Error> {
+    handshake::serverside(frames, None).await
+}
+
+/// The versions that the role offers: [`OFFERED`] where it holds a name for
+/// the request (`bound`), else [`UNBOUND`].
+fn offered(bound: bool) -> &'static [ProtocolVersion] {
+    if bound { &OFFERED } else { &UNBOUND }
+}
+
+/// The newest version of [`offered`] that the client offers, as iroh-relay's
+/// server picks it; none for a request that offers none.
+fn version_of(head: &Request, bound: bool) -> Option<ProtocolVersion> {
     head.headers
         .iter()
         .filter(|(name, _)| name == "sec-websocket-protocol")
         .flat_map(|(_, value)| value.split(','))
         .filter_map(|offered| ProtocolVersion::match_from_str(offered.trim()))
-        .filter(|version| OFFERED.contains(version))
+        .filter(|version| offered(bound).contains(version))
         .max()
 }
 

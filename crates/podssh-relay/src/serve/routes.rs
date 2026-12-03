@@ -172,7 +172,7 @@ async fn serve_surface<S>(
         #[cfg(feature = "derp")]
         Some(surface::Id::Derp) => derp::request(stream, head, pending, cfg).await,
         // iroh's relay protocol and the probes of a meeting point (T-720).
-        Some(surface::Id::Meet) => meet::request(stream, head, pending, cfg).await,
+        Some(surface::Id::Meet) => meet::request(stream, head, pending, cfg, sni).await,
         // The HTTP road was served above, after the cover gated it; a
         // request of its path that comes back here has no answer of its own.
         Some(surface::Id::HttpRoad) => answer(&mut stream, request::refusal(404, "not found", &[])).await,

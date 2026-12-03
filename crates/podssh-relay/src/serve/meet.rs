@@ -21,6 +21,9 @@ use super::{answer, Config};
 #[cfg(feature = "iroh-serve")]
 #[path = "meet_iroh.rs"]
 pub mod protocol;
+// The names of the role, which bind iroh's protocol v3 (T-1122).
+#[cfg(feature = "iroh-serve")]
+pub use protocol::{set_names as set_iroh_names, Names as IrohNames};
 
 /// iroh's relay connection, as iroh-relay names it (`RELAY_PATH`).
 pub const RELAY_PATH: &str = "/relay";
@@ -62,8 +65,9 @@ pub fn serves(path: &str) -> bool {
     (iroh() && matches!(path, RELAY_PATH | PING_PATH)) || ((iroh() || derp()) && path == NO_CONTENT_PATH)
 }
 
-/// Serve one request of these routes.
-pub async fn request<S>(mut stream: S, head: Request, pending: Vec<u8>, cfg: Arc<Config>)
+/// Serve one request of these routes; `sni` is the name that its TLS asked
+/// for.
+pub async fn request<S>(mut stream: S, head: Request, pending: Vec<u8>, cfg: Arc<Config>, sni: Option<String>)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -72,10 +76,10 @@ where
         NO_CONTENT_PATH => answer(&mut stream, no_content(&head)).await,
         PING_PATH => answer(&mut stream, ping()).await,
         #[cfg(feature = "iroh-serve")]
-        RELAY_PATH => protocol::request(stream, head, pending, cfg).await,
+        RELAY_PATH => protocol::request(stream, head, pending, cfg, sni).await,
         _ => {
             // No byte of a body is read: these routes take none.
-            let _ = (pending, cfg);
+            let _ = (pending, cfg, sni);
             answer(&mut stream, request::refusal(404, &format!("{path}: not found"), &[])).await
         }
     }
