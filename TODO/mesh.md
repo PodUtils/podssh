@@ -17971,3 +17971,39 @@ no `cf-access` header reached the front), `--test net` 12, `--test man_page` 12,
 io_error_lines` 6: passed. Planted: a race that never adds the tunnel fails the resume test ("no road reached the
 node"), and the test passes on the code. The three points that reading could not settle hold by the resume test's
 pass: the CAs of `SSL_CERT_FILE`, the proxy's 403 not final for the pair's road, and the visit's streams ended.
+
+# T-1116: `net add` of a member that exists drops its tunnel and tickets; `--tunnel-host` takes names that are no DNS names
+
+**Source:** the black-box pass of 2026-12-03 (the session's features; the binary and the documents alone)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+- F6: `net add n1 KEY --tunnel-host t1.example.org --iroh-ticket X`, then `net add n1 KEY --days 30`: the member's
+  `tunnel` and tickets are gone, and the line says only "replaced the member n1"; the manual says add makes "a
+  member, or a new key, roles or tickets of one".
+- F7: `--tunnel-host` takes a label of 64 characters, a name of 309, `127.0.0.1` (while `[::1]` and `localhost` are
+  refused) and a trailing dot; `--help` says the DNS name of the member's tunnel. `--iroh-ticket bogus-ticket` is
+  taken with no check.
+
+## Premise
+
+- `crates/podssh-cli/src/net/edit.rs`, `net/doc.rs`, `net/lookup.rs` (`tunnel_of`), `man/notes_net.rs`.
+
+## Approach
+
+`add` of a member that exists keeps each field that the command does not name, and says each that it changed;
+`--tunnel-host` refused with 64 unless it is a DNS name (labels of 1 to 63, 253 at most, no address, a trailing dot
+taken off); `--iroh-ticket` parsed as a ticket before it is written.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test net
+cargo test -p podssh-cli --lib net::
+```

@@ -7680,3 +7680,40 @@ holds by these runs.
 file says the reason of RFC 4254 alone. The state's reason is the code's words again (`forward.rs`, `local.rs`), and
 the line on stderr keeps the server's text: `--test persist_forwards` 3, `--test jump_vsock` 4, `podssh-ssh --lib`:
 passed.
+
+# T-1115: `-W` to a target that is down is `refused` in the result file, and the refusal lines of `-W` and `-L` differ
+
+**Source:** the black-box pass of 2026-12-03 (the session's features; the binary and the documents alone)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+- F4: `podssh ssh -W 127.0.0.1:PORT` to a port where nothing listens writes `state: refused, reason: connect failed`
+  in `--result-file`; the manual says refused is the server's policy, and a target that is down fails one connection
+  and leaves the word (as `-L` to the same target does: `up`, no reason). A script cannot tell the two apart.
+- F8: the `-W` line says "the server could not open a connection to HOST:PORT: open failed: administratively
+  prohibited: open failed" for a policy refusal, which reads as a target that is down; the `-L` line of the same
+  refusal has no "open failed:"; the result file's `reason` holds the code's words alone where the line has the
+  server's text (T-1111 kept it so, as the file's contract).
+
+## Premise
+
+- `crates/podssh-ssh/src/forward.rs` (`stdio`), `local.rs` (`open_failure`, `refuses_the_forward`), `tally.rs`.
+
+## Approach
+
+`-W`'s state follows `-L`'s rule (`refuses_the_forward`): a policy's refusal is `refused`, a failed connect is a
+failed connection; one form of line for both, the code's words first, then the server's text; the result file gains
+`said` (the server's text) beside `reason`, an addition its readers can skip.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test persist_forwards
+cargo test -p podssh-ssh --lib refusal forward
+```

@@ -7824,3 +7824,43 @@ cargo test -p podssh-cli --test serve_service
 macOS's `nobody` (-2 is 4294967294), a uid past 32 bits and a word (none). Linux x86_64, Rust 1.99.0: `--lib
 node_install::system` 14 passed; `--test serve_service` 6 passed. The gate's `macos` job at `bb30d38` (run
 47031408149): passed.
+
+# T-1117: serve's documents and lines that the outside pass found untrue
+
+**Source:** the black-box pass of 2026-12-03 (the session's features; the binary and the documents alone)
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+- F3: the manual says podssh ssh reaches `serve --stdio` through its ProxyCommand; podssh ssh runs no ProxyCommand
+  (64 on the command line, 78 in ssh_config) and `--carrier exec:` is node://'s alone. OpenSSH's works.
+- F9: `podssh ssh -W ... node://NAME` says "not implemented yet" and exits 64; EXIT STATUS gives 70 to "not
+  implemented yet", and serve's text says -W cannot go with it.
+- F11: the user unit of `--print-unit` leaves out ProtectKernel*, ProtectClock, ProtectHostname and
+  ProtectControlGroups, which the manual says it keeps (the `--system` unit has them); the unit's comment holds
+  "(T-1074)", a reference of the record; a second `serve NAME` of the same host does not see the first's lock and
+  retries the relay's 409 for about 45 s, then 69; doctor's FAIL of a pair on the user's own CA suggests a proxy that
+  re-signs TLS where no proxy is set.
+
+## Premise
+
+- `crates/podssh-cli/src/man/notes_serve*.rs`, `node_install/`, `ssh/` (-W with node://), `doctor/`, `serve_node.rs`.
+
+## Approach
+
+Each document made true, or the behaviour made to match it: the manual's ProxyCommand sentence names OpenSSH's (and
+the way podssh ssh reaches a local serve); -W through a node a usage error's words, or 70; the user unit's list said
+as it is (a user unit cannot set the kernel's protections) or the protections added; no record reference in a unit;
+the lock of serve NAME taken before the relay; doctor's hint of a re-signing proxy only where a proxy is set.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test serve_service --test node_install --test man_page
+cargo test -p podssh-cli --lib doctor:: man::
+```

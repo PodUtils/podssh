@@ -4954,3 +4954,46 @@ mux:: man:: flag` 172 passed; `--test flag_table --test man_flag_parity
 clean; `cargo check --locked --tests --target x86_64-pc-windows-gnu -p
 podssh-cli` clean (no warning). Waits: a run of the Windows transport on
 Windows (the `windows` job of CI, and T-251's release checks).
+
+# T-1114: `podssh mux`: a lost connection says nothing, `forward add` listens under `PODSSH_LISTEN=no`, `list` names no host
+
+**Source:** the black-box pass of 2026-12-03 (the session's features; the binary and the documents alone)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Each was reproduced twice by the outside pass:
+- F1: `mux exec` exits 255 with no line when the mux's connection is lost in the command; `podssh ssh` says the
+  connection was lost before the session ended.
+- F2: `PODSSH_LISTEN=no podssh mux forward add -L ...` (and `-D`) exits 0 and listens; `podssh ssh -L` refuses
+  with 78, and the manual says `PODSSH_LISTEN` set to no turns listening off.
+- F5: `mux list`'s first field is the socket's key (`127.0.0.1_22221+acd1...`), not the host as `start` named it;
+  that key given back to `check` or `stop` gives 255. A plain name of more than 64 characters gets a digest, where
+  the manual says such a host is its place's name; a long path moves the socket to `/tmp/podssh-UID/mux/`, which the
+  manual does not say.
+- F10: `mux start` with new `-L`/`-D` or another connection flag against a mux that runs exits 0 and drops them, with
+  no line.
+- F11: `check` writes `pid N` where the manual says the pid; `list`'s rows have 4 fields or 3; `--control-persist no`
+  is taken but not documented; ENVIRONMENT's `PODSSH_LISTEN` names no `mux start`.
+
+## Premise
+
+- `crates/podssh-cli/src/mux/` (`mod.rs`, `unix.rs`, `place.rs`, `win_client.rs`), `man/notes_mux.rs`.
+
+## Approach
+
+One line for each end (F1), the listener's refusal for `forward add` as for `start` (F2), the host kept beside its
+socket and written by `list` (F5: a file of the host's words beside the socket, or the key's digest and the host),
+a line that names what `start` did not take (F10), and the manual matched to each output (F11).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test mux
+cargo test -p podssh-cli --lib mux::
+```
