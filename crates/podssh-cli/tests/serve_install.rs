@@ -353,13 +353,14 @@ fn what_cannot_be_a_tunnel_s_service_is_refused_and_nothing_is_written() {
     let vars = vars(&home, &bin, &side);
     let before = files(&home);
     let r = "2222:127.0.0.1:22";
-    let cases: [(&[&str], &str); 8] = [
+    let cases: [(&[&str], &str); 9] = [
         (&["ssh", "--install", "b", "--persist", "-R", r, "me@example.org"], "give -N"),
         (&["ssh", "--install", "b", "-N", "-R", r, "me@example.org"], "needs --persist"),
         (&["ssh", "--install", "b", "-N", "-f", "--persist", "-R", r, "me@example.org"], "--install with -f"),
         (&["ssh", "--install", "b", "--uninstall", "b"], "give one"),
         (&["ssh", "--install", "b", "--env-file", "x", "-N"], "--env-file is the file"),
-        (&["ssh", "--install", ".b", "-N", "--persist", "-R", r, "me@example.org"], "a name of letters"),
+        (&["ssh", "--install", ".b", "-N", "--persist", "-R", r, "me@example.org"], "a name of lower-case letters"),
+        (&["ssh", "--install", "B", "-N", "--persist", "-R", r, "me@example.org"], "a name of lower-case letters"),
         (&["ssh", "--install", "b", "-N", "--persist", "-R", r], "missing destination"),
         (&["ssh", "--install", "b", "-N", "--persist", "me@example.org"], "give -R, -L or -D"),
     ];
