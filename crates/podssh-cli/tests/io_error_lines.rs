@@ -48,6 +48,8 @@ const NOT_IO: &[(&str, &str)] = &[
     ("keygen_tpm.rs", r#"let pem = file.to_pem().map_err(|e| e.to_string())?;"#),
     ("keygen_tpm.rs", r#"PolicyKey::new(key).map_err(|e| format!("{}: {e}", path.display()))"#),
     ("keygen_tpm.rs", r#"let pem = new.to_pem().map_err(|e| format!("{} is unchanged: {e}", path.display()))?;"#),
+    ("mux/frame.rs", r#"let value: Value = serde_json::from_slice(bytes).map_err(|e| format!("a request that is no JSON: {e}"))?;"#),
+    ("mux/frame.rs", r#"let value: Value = serde_json::from_slice(bytes).map_err(|e| broken(format!("the mux's reply is no JSON: {e}")))?;"#),
     ("net/doc.rs", r#"let value: Value = serde_json::from_slice(bytes).map_err(|e| format!("the document is not JSON: {e}"))?;"#),
     ("net/doc.rs", r#"podssh_ssh::russh::keys::PublicKey::from_openssh(&owner).map_err(|e| format!("the owner's key: {e}"))?;"#),
     ("net/policy_cmd.rs", r#"serde_json::from_slice(&bytes).map_err(|e| data(format!("{file} is not JSON: {e}")))"#),
