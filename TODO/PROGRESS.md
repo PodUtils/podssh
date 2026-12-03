@@ -28,8 +28,8 @@ Read on 2026-12-01.
    failure or a clean streak: T-779 (5 more clean runs of `scripts/m5-in-sandbox.sh`), T-796, T-849, T-858. M5's server,
    each waiting for its run in the build image (T-251) or the operator's real sandbox: T-107 to T-112, T-114, T-117, T-118,
    T-222, T-248. The migration and the release: T-684, T-446, T-847 (the push to ghcr.io, its comparison and its attestation
-   run at the next release tag). Roads, pace and the mesh: T-106 (the operator's tailnet), T-598, T-660, T-666, T-670 (awaits
-   a run of `feel-netem.yml` and 8 KiB chunking in podcrates, COORD-156 #369), T-710, T-718 (only a live Cloudflare Access
+   run at the next release tag). Roads, pace and the mesh: T-106 (the operator's tailnet), T-598, T-660, T-666, T-1119 (blocked:
+   8 KiB chunking in podcrates, COORD-156 #369), T-710, T-718 (only a live Cloudflare Access
    account waits), T-876 (COORD-139). Chores: T-791, T-793, T-809, T-820 (the rest awaits podcrates).
 5. **Blocked entries** (15; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox), T-328
    and T-376 (the operator's inputs), T-672 (a release of rustls), T-687 (the owner: stable first), T-899 (a tester's Dev Tunnel,
@@ -77,7 +77,7 @@ Read on 2026-12-01.
 
 ## Next
 
-In order: (1) T-1089 with podcrates (COORD-157, #376, `blocked`); (2) dispatch `feel-netem.yml` (T-660, T-666, T-670: T-1096 measured that the remedy is T-670's pacing) and
+In order: (1) T-1089 with podcrates (COORD-157, #376, `blocked`); (2) dispatch `feel-netem.yml` (T-660, T-666) and
 `box.yml` (T-248); (3) the owner's requests of #371 to #373 that remain: T-1076 (OpenRC and runit,
 PodUtils/podcrates#277), T-1085 (podvm's stream into a box); (4) T-248's local Prove; T-1109 waits for a second sighting; (5) T-304 waits for podcrates (COORD-164, #387). **No beta until T-684 and T-809's black-box pass are clean**; the fleet's lane
 is podssh (`pipe` and serve's gateway, T-1094): a release that changes either is said to podcrates first. Operator
@@ -92,7 +92,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1049 entries: 2 open, 34 partial, 16 blocked, 997 done.
+`TODO/INDEX.md` holds 1050 entries: 2 open, 33 partial, 17 blocked, 998 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -114,7 +114,7 @@ operator interrupts it.
 4. The testers' defects, then their features (Q84, Q85): the defects first among the `none` entries, P1 before any
    other; their features (those which Q74, Q75, Q77, Q78 and Q82 filed) by priority, beside M10. Between entries: the
    `none` entries, the highest priority first, but for the testers'.
-5. The entries that the studies of osewa filed (Q99, `docs/research/osewa.md`) go ahead of the rest of M10: T-660, T-670
+5. The entries that the studies of osewa filed (Q99, `docs/research/osewa.md`) go ahead of the rest of M10: T-660
    and T-666 (each waits for a run that its `## Done` names), then the open entries of GitHub #127 to #148 by their
    priority, beside M10 (Q85, Q100).
 6. podssh's own order by priority beside M10's order below. An ask of another repository (a COORD issue `(to podssh)`)

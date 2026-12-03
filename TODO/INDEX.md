@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1049 entries: 2 open, 34 partial, 16 blocked, 997 done.**
+**1050 entries: 2 open, 33 partial, 17 blocked, 998 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 7 | 4 | 114 | 125 |
 | P2 | 1 | 21 | 4 | 373 | 399 |
-| P3 | 1 | 6 | 8 | 509 | 524 |
-| **All** | 2 | 34 | 16 | 997 | 1049 |
+| P3 | 1 | 5 | 9 | 510 | 525 |
+| **All** | 2 | 33 | 17 | 998 | 1050 |
 
 ## Entries
 
@@ -700,7 +700,7 @@ repository and CI).
 | [T-667](mesh.md) | P3 | L | M10 | feature | done | QUIC on UDP 443 to podssh's relay role, raced with its TCP roads where a probe found that UDP passes |
 | [T-668](reverse.md) | P3 | L | M10 | feature | done | A node that keeps its sessions across its own upgrade: the new binary takes the sockets and the layer's state |
 | [T-669](ssh.md) | P3 | S | M10 | measurement | done | Compression of a terminal's output on the relay roads, measured against the session's 64 MiB |
-| [T-670](ssh.md) | P3 | M | M10 | feature | partial | The download's rate while a key waits on a slow path: win back what T-661 gives up |
+| [T-670](ssh.md) | P3 | M | M10 | feature | done | The download's rate while a key waits on a slow path: win back what T-661 gives up |
 | [T-671](relay.md) | P2 | S | M10 | defect | done | The relay role's forward road drops a target's bytes after the client's Close, where the contract keeps them |
 | [T-672](ssh.md) | P3 | M | backlog | feature | blocked | TLS tickets kept across runs, once a release of rustls lets a client write one |
 | [T-673](ssh.md) | P3 | S | M10 | defect | done | The rate's best on a lossy link: a burst after a loss's stall read as the path's rate |
@@ -1125,3 +1125,4 @@ repository and CI).
 | [T-1116](mesh.md) | P2 | S | M10 | defect | done | `net add` of a member that exists drops its tunnel and tickets; `--tunnel-host` takes names that are no DNS names |
 | [T-1117](serve.md) | P3 | S | M5 | defect | done | serve's documents and lines that the outside pass found untrue |
 | [T-1118](robustness.md) | P1 | S | M10 | defect | partial | interop's `faults.jitter` stalled once in CI: 3,646,435 of 5,000,000 bytes back, then nothing for 300 s |
+| [T-1119](ssh.md) | P3 | S | M10 | feature | blocked | The node's road on the slow link: a key's echo beside a download, behind podcrates' outbound framing |

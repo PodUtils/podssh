@@ -5064,7 +5064,7 @@ The figures, with their commands, in `docs/STATUS.md`.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -5323,11 +5323,20 @@ Draft, 2026-12-03 (Decision 9; not built: a drafting agent's worktree):
 - `sh scripts/plant-each.sh --here t670-packet-8k t670-rate-of-an-interval`: 2 caught, 0 missed, each at
   `on_the_slow_lossy_link_as_netem_carries_it_each_seed_keeps_the_echo`.
 - The real path: `feel-netem.yml` on the gate's static binary of the merged commit, `shapes=far,cellular,wifi,slow`,
-  `roads=openssh,direct,osewa-ws`, `runs=5`: waits for the gate of the push. The bar: on `slow`, `direct.slow.json`'s last 20 keys' p50 at
+  `roads=openssh,direct,osewa-ws`, `runs=5`: see the measurement below. The bar: on `slow`, `direct.slow.json`'s last 20 keys' p50 at
   most twice the idle echo (204 ms) and its `typing_bytes` at 90% of OpenSSH's at least; on `far`, the download while
   typing at 90% of OpenSSH's at least (5.4 of 5.7 MiB/s before); cellular and wifi as on 2026-12-03 (83 and 44 ms,
   1.1 and 0.9 MiB/s). If the slow link still waits over twice idle, read its keys by halves again and compare the
   rate that the pace measured (a `--log-level trace` run, `pace` lines) with the stream's 119.6 kB/s.
+
+2026-12-03, the measurement of the change: `feel-netem.yml` on the static binary of `63ab1de`'s gate (run 47087668932),
+`shapes=none,far,cellular,wifi,slow`, `roads=openssh,direct,osewa-ws`, 5 runs (run 47095072582). The slow link: the
+last 20 keys' p50 129 ms (idle 102.3; the bar 204; 225 before), the first 20 keys' 180, the whole run's 162.7 (255.9
+before); osewa's WebSocket road 149, OpenSSH 2,306. The download while typing, `--direct` against OpenSSH: slow
+113.8 kB/s against 118.3 (96%), wifi 1.02 MB/s against 1.08 (95%), far 5.68 against 5.97 (95%), cellular 1.16 against
+1.19 (97%). A key's echo beside the download (p50): far 149.7 ms (OpenSSH 343.4), cellular 83.5 (1,680.5), wifi 58.9
+(322.1; 43.8 before, with its download 0.9 MiB/s then and 1.0 now). Each bar of the Prove holds on `--direct`. The node's
+road on the slow link, whose outbound framing is podcrates' (COORD-156, #369), goes to T-1119. Closed.
 
 # T-672: TLS tickets kept across runs, once a release of rustls lets a client write one
 
@@ -7875,3 +7884,39 @@ runs.
 old words "could not open a connection to the socket"; `-W` to a socket that is not there is a failed connect, said now
 "the server could not connect to the socket PATH". `scripts/interop-stdio.sh` takes either form.
 
+# T-1119: The node's road on the slow link: a key's echo beside a download, behind podcrates' outbound framing
+
+**Source:** the close of T-670 (2026-12-03)
+**Category:** feature
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+On the lab's slow link (100 ms, 1 Mbit/s, 1 % loss), a key's echo beside a download is within two idle echoes by
+`--direct` and through the relay role (T-670), but not through a node: T-660's matrix measured 761 ms. The node's road
+carries the session in frames of 64 KiB and 32 KiB that podcrates' crates write whole.
+
+## Premise
+
+- `pod-e2e` (`carry.rs`), `pod-session` (`pump.rs`) and `pod-relay` (`legs.rs`, `route.rs`) write the node's frames
+  (T-670's Decision 8); podssh took each crate.
+
+## Approach
+
+Take the tag of podcrates that caps the outbound frames at 8 KiB while it still reads 64 KiB (COORD-156, #369), then
+measure the node's road on the slow link with `scripts/feel-matrix.py --roads node --shapes slow` and `feel-netem.yml`.
+
+## Prove
+
+```sh
+python3 scripts/feel-matrix.py target/x86_64-unknown-linux-musl/release/podssh --runs 3 --roads openssh,node --shapes slow
+```
+
+A key's echo beside a download through a node, on the slow link: the last 20 keys' p50 at most twice the idle echo.
+
+## Blocker
+
+PodUtils/podcrates: COORD-156 (#369) asks for outbound frames of 8 KiB in `pod-e2e`, `pod-session` and `pod-relay`.
