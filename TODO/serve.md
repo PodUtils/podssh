@@ -695,6 +695,24 @@ Merged, built and run by the main session the same day:
 The record's part of it is done (2026-11-14: `cargo todo check` and `cargo todo counts` agree; each citation was moved with its file since). Left: the run in the build image (T-251): `scripts/interop-pty.py` against serve and the `-tt` cases of
 `scripts/interop.sh`.
 
+Drafted 2026-12-03 for that run (no build, no run in the draft): `scripts/interop-servepty.py`, a harness of its own
+(prefix `servepty`, 28 checks, a floor of 28 in `scripts/interop-baseline.txt`), because the ids of one file of the
+baseline share one prefix and `scripts/interop-pty.py` is near its 500 lines. It starts `podssh serve --listen
+127.0.0.1:0` with a throwaway host key, the test key as its one `--authorized-key` and `--shell /bin/sh`, and reads
+the port from serve's line. Then OpenSSH's `ssh -tt` and podssh's `podssh ssh --direct -t`, each from a local pty,
+get the checks of `interop-pty.py`: a shell, 40x100 at `stty size`, a resize to 50x120, Ctrl-C, `vi`, `less`, `top`,
+exit 7, the local terminal restored, and `~.` (255, the terminal restored). Then the `-tt` cases of
+`scripts/interop.sh:418-446` through pipes, with each client: `tty` names a slave under `/dev`, Ctrl-C ends `sleep
+30` (exit 9), `vi` saves a file. Last, SIGTERM ends serve within 10 s. Each wait has a time limit; the harness's
+bound (`SERVEPTY_LIMIT`, 600 s) sends TERM, and the driver then stops serve and its ptys and removes its directory.
+`scripts/interop-servepty.sh` (a support file) runs it as the part `servepty` of `scripts/interop.sh`. The plant
+`t110-no-window-change` (serve takes a `window-change` and leaves the pty's size) must fail
+`servepty.openssh.resize` and `servepty.podssh.resize`. `docs/development.md` (the gate's item 7) names the harness.
+
+- `INTEROP_ONLY=servepty sh scripts/interop.sh target/debug/podssh` in the build image: UNVERIFIED.
+- `cargo todo interop` (the ids of the scripts against the baseline): UNVERIFIED.
+- `sh scripts/plant-each.sh t110-no-window-change` in the build image: UNVERIFIED.
+
 # T-111: `podssh serve` with no `/dev/ptmx`: the line discipline, and Ctrl-C to the child's process group
 
 **Source:** `docs/ROADMAP.md:190-195`, `docs/design.md:663-667`,
