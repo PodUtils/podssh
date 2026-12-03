@@ -12,6 +12,7 @@ support scripts/interop-lib.sh
 support scripts/interop-conpty-msys2.py
 support scripts/interop-faults-certs.sh
 support scripts/interop-ptyrun.sh
+support scripts/interop-servepty.sh
 harness ssh interop 72 scripts/interop.sh
 harness limits interop 2 scripts/interop-limits.sh
 harness status interop 6 scripts/interop-status.sh
@@ -58,6 +59,7 @@ harness desktop interop 7 scripts/interop-desktop.sh
 harness usbip interop 1 scripts/interop-usbip.sh
 harness session interop 12 scripts/interop-session.sh
 harness pty interop 17 scripts/interop-pty.py
+harness servepty interop 28 scripts/interop-servepty.py
 harness man man 7 scripts/interop-man.sh
 harness conpty conpty 14 scripts/interop-conpty.py
 harness derp derp 3 scripts/interop-derp.sh
@@ -642,6 +644,36 @@ pty.zmodem.no_terminal env-allowed sz and rz of lrzsz, which Alpine does not pac
 pty.envelope.send env-allowed tmux, which scripts/interop.sh installs (T-831)
 pty.envelope.temp env-allowed tmux, which scripts/interop.sh installs (T-831)
 pty.envelope.receive env-allowed tmux, which scripts/interop.sh installs (T-831)
+
+# scripts/interop-servepty.py
+servepty.serve.listens pass
+servepty.openssh.shell pass
+servepty.openssh.size pass
+servepty.openssh.resize pass
+servepty.openssh.ctrl_c pass
+servepty.openssh.vi pass
+servepty.openssh.less pass
+servepty.openssh.top pass
+servepty.openssh.exit_status pass
+servepty.openssh.restore pass
+servepty.openssh.escape pass
+servepty.podssh.shell pass
+servepty.podssh.size pass
+servepty.podssh.resize pass
+servepty.podssh.ctrl_c pass
+servepty.podssh.vi pass
+servepty.podssh.less pass
+servepty.podssh.top pass
+servepty.podssh.exit_status pass
+servepty.podssh.restore pass
+servepty.podssh.escape pass
+servepty.tt.openssh.tty pass
+servepty.tt.openssh.ctrl_c pass
+servepty.tt.openssh.vi pass
+servepty.tt.podssh.tty pass
+servepty.tt.podssh.ctrl_c pass
+servepty.tt.podssh.vi pass
+servepty.serve.stops pass
 
 # scripts/interop-man.sh
 man.roff pass

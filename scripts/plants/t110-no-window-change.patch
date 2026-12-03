@@ -1,0 +1,14 @@
+diff --git a/crates/podssh-ssh/src/server/pty_grant.rs b/crates/podssh-ssh/src/server/pty_grant.rs
+--- a/crates/podssh-ssh/src/server/pty_grant.rs
++++ b/crates/podssh-ssh/src/server/pty_grant.rs
+@@ -96,9 +96,7 @@ pub(super) fn resize_pty(open: &Open, cols: u32, rows: u32, pix_width: u32, pix_
+         seat.resize(super::pty::size_of(cols, rows, pix_width, pix_height));
+         return;
+     }
+-    if let Some(granted) = open.pty.as_ref() {
+-        granted.resize(super::pty::size_of(cols, rows, pix_width, pix_height));
+-    }
++    let _ = open.pty.as_ref();
+     // The model of the pty's screen takes the pty's size (T-303).
+     if let Some(frames) = open.frames.as_ref() {
+         frames.resize(super::pty::size_of(cols, rows, pix_width, pix_height));

@@ -479,6 +479,8 @@ part interop-result.sh
 part interop-mcp.sh
 # shellcheck source=scripts/interop-each.sh
 part interop-each.sh
+# shellcheck source=scripts/interop-servepty.sh
+part interop-servepty.sh
 
 # shellcheck source=scripts/interop-ptyrun.sh
 part interop-ptyrun.sh

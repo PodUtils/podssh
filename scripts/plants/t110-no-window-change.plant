@@ -1,0 +1,10 @@
+# T-110: podssh serve takes a client's window-change but never sets the pty's
+# new size, so the remote stty size keeps the first size; the resize checks of
+# scripts/interop-servepty.py (OpenSSH's ssh -tt and podssh ssh -t to serve)
+# must fail. SETUP stops what an earlier interop run of this container left running.
+ENTRY=T-110
+GROUP=ssh-pty
+EXPECT='^FAIL +servepty\.(openssh|podssh)\.resize '
+SETUP='for p in sshd sshd-session sshd.pam dropbear python3 podssh tmux ssh-agent Xvfb Xvnc x0vncserver; do pkill -x "$p"; done; true'
+RUN='RUSTFLAGS=-Ctarget-feature=+crt-static CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --locked --release --target "$TARGET" -p podssh-cli && INTEROP_ONLY=servepty sh scripts/interop.sh "$BIN"'
+LIMIT=3600
