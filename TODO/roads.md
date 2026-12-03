@@ -11080,3 +11080,8 @@ Drafted 2026-12-03 by a drafting agent; UNVERIFIED (nothing was built or run).
   packages are the versions that the scripts need (squid with `security_file_certgen`, Apache 2.4.58 or later); that
   nothing of the image (AppArmor's profile of squid or of Apache) stops the two servers; that the push's paths start
   the run when a road changes; and the step summary's last line of each log.
+
+2026-12-03, the first run (the push of `c70e64f`, run 47126068566, a debug build of the commit on `ubuntu-24.04`): passed.
+squid's harness 8 of 8 (`split-squid.cut-kill` ran: `ss -K` closed 2 of squid's connections to the role); Apache 2.4.58's
+harness 6 of 7, `h2ws-apache.ssh` `env`: "Missing privilege separation directory: /run/sshd". The setup step now makes
+`/run/sshd`; the push that carries it runs the workflow again by its paths.

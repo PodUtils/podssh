@@ -123,6 +123,9 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q squid-openssl apache2 iproute2
           sudo systemctl stop squid apache2 || true
+          # OpenSSH's sshd wants its privilege separation directory, which
+          # the runner image leaves out (h2ws-apache.ssh said env without it).
+          sudo mkdir -p -m 0755 /run/sshd
           squid -v | head -1
           apache2 -v
           ls -l /usr/lib/squid/security_file_certgen
