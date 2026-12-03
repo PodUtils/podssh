@@ -42,6 +42,27 @@ impl Drop for Detached {
     }
 }
 
+/// The short place of the socket, removed when the test ends: the socket,
+/// then its directories, each only when empty, as another mux of this user
+/// can share them.
+struct ShortPlace(PathBuf);
+
+impl Drop for ShortPlace {
+    fn drop(&mut self) {
+        // As text: Path::starts_with compares whole components.
+        let short = |p: &std::path::Path| p.to_string_lossy().starts_with("/tmp/podssh-");
+        if !short(&self.0) {
+            return;
+        }
+        let _ = std::fs::remove_file(&self.0);
+        let mut dir = self.0.parent();
+        while let Some(d) = dir.filter(|d| short(d)) {
+            let _ = std::fs::remove_dir(d);
+            dir = d.parent();
+        }
+    }
+}
+
 struct Setup {
     home: PathBuf,
     port: u16,
@@ -365,8 +386,11 @@ fn a_deep_cache_puts_the_socket_in_the_short_place() {
     let out = ran(with_deep(s.start_as(&host)));
     let err = text(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "start: {err}");
-    let _mux = Detached(pid_of(&err));
     let socket = text(&out.stdout).trim().to_string();
+    // Declared before the mux, so dropped after it: the gate fails a run
+    // that leaves a podssh-* entry in the temporary directory (T-272).
+    let _short = ShortPlace(PathBuf::from(&socket));
+    let _mux = Detached(pid_of(&err));
     assert!(socket.starts_with("/tmp/podssh-") && socket.contains("/mux/"), "the short place: {socket}");
     let out = ran(with_deep(s.mux(&["check", &host])));
     assert_eq!(out.status.code(), Some(0), "check finds it: {}", text(&out.stderr));

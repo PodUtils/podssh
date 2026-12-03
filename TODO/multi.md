@@ -5087,3 +5087,8 @@ path stays short, where the cache's places are on (`PODSSH_CACHE_DIR=none` still
 `/tmp/podssh-UID/mux`, `check` and `stop` find it); `--test mux` 5 passed, `podssh-cli --lib` 1,521; planted, no
 short place, fails it with the macOS run's 78. By hand on this host, with each place deep: `start`, `exec` and
 `stop` of `ssh://root@127.0.0.1` through `/tmp/podssh-0/mux`. Waits: the next gate's `macos` job.
+
+2026-12-03, the gate of `f05082d` (run 47112924737): the steps `iroh`, `ts` and `ssh` failed at the gate's scratch check
+(T-272), "the tests left in the temporary directory: /tmp/podssh-0": the new test left the short place behind. The
+test now removes the socket, then `/tmp/podssh-UID/mux` and `/tmp/podssh-UID`, each only when empty, when it ends
+(also on a failure). `--test mux` 5 passed, and `/tmp` holds no `podssh-*` after it.
