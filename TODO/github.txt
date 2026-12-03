@@ -381,7 +381,7 @@
 373 issue open
 374 pull closed
 375 issue closed
-376 issue open
+376 issue closed
 377 issue open
 378 issue open
 379 issue open
@@ -393,3 +393,4 @@
 385 pull closed
 386 pull closed
 387 issue open
+388 issue open
