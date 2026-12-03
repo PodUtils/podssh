@@ -5076,3 +5076,14 @@ with and with no status, F2's 78 with no listener, F5's host in `list` and `chec
 -O check` ("Master running") and `ssh -S SOCKET HOST CMD` work on podssh's master with its new hello, and `mux list`
 writes the host. Planted: `forward add` that skips `PODSSH_LISTEN` fails `--test mux` at "forward add -L", and the test
 passes on the code. Each UNVERIFIED above holds by these runs.
+
+2026-12-03, the gate of `cc933ad` (run 47097439937), job `macos`: `a_host_that_is_no_plain_name_is_listed_as_start_named_it`
+failed with 78, "no directory takes the mux's socket": macOS's TMPDIR (`/var/folders/.../T/`) is long, and with a key
+of a digest each place of the cache (the test's cache, `~/.cache`, `$TMPDIR/podssh-UID`, the working directory's
+`.podssh`) passed the 104 bytes of a socket's address there. `place::dirs` now ends with `/tmp/podssh-UID/mux`, whose
+path stays short, where the cache's places are on (`PODSSH_CACHE_DIR=none` still refuses with 78), and
+`private_dir` takes it only as this user's, mode 0700; the manual says so. Test:
+`a_deep_cache_puts_the_socket_in_the_short_place` (a deep home, cache, TMPDIR and working directory: the socket in
+`/tmp/podssh-UID/mux`, `check` and `stop` find it); `--test mux` 5 passed, `podssh-cli --lib` 1,521; planted, no
+short place, fails it with the macOS run's 78. By hand on this host, with each place deep: `start`, `exec` and
+`stop` of `ssh://root@127.0.0.1` through `/tmp/podssh-0/mux`. Waits: the next gate's `macos` job.

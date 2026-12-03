@@ -33,7 +33,7 @@ pub const MUX: &[&str] = &[
      ControlPersist=TIME, and the others are its clients, as podssh ssh -S SOCKET and -O are. SOCKET is \
      KEY.sock in the directory mux of the cache (see FILES), made mode 0700, the socket mode 0600. Where that \
      path is too long for the address of a socket, the next directory of the cache takes it. That can be the \
-     temporary directory, so start writes the place on stdout. KEY.host beside it keeps the host for list, mode \
+     temporary directory, and last /tmp/podssh-UID/mux, whose path stays short. So start writes the place on stdout. KEY.host beside it keeps the host for list, mode \
      0600. A client of another user is closed. OpenSSH's ssh -S SOCKET works with it too. The background run \
      says its pid and its log as podssh ssh -f says them.",
     "ON WINDOWS a process cannot pass its stdin, stdout and stderr to another, as a control master needs. So \

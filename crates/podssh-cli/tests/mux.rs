@@ -347,3 +347,29 @@ fn a_connection_lost_in_a_command_says_so() {
         assert!(gone(&socket), "{command}: the mux outlived its connection");
     }
 }
+
+/// Where each place of the cache is too long for a socket's address (macOS's
+/// TMPDIR, a deep home), the socket goes to `/tmp/podssh-UID/mux`, and each
+/// client finds it there: the gate's macOS run refused it with 78 before.
+#[test]
+fn a_deep_cache_puts_the_socket_in_the_short_place() {
+    let s = setup("deep");
+    let deep = s.home.join("d".repeat(60)).join("e".repeat(60));
+    std::fs::create_dir_all(&deep).unwrap();
+    let with_deep = |mut cmd: Command| {
+        // The working directory too: its .podssh is a place of the cache.
+        cmd.env("PODSSH_CACHE_DIR", deep.join("cache")).env("HOME", &deep).env("TMPDIR", &deep).current_dir(&deep);
+        cmd
+    };
+    let host = format!("ssh://{HOST}");
+    let out = ran(with_deep(s.start_as(&host)));
+    let err = text(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "start: {err}");
+    let _mux = Detached(pid_of(&err));
+    let socket = text(&out.stdout).trim().to_string();
+    assert!(socket.starts_with("/tmp/podssh-") && socket.contains("/mux/"), "the short place: {socket}");
+    let out = ran(with_deep(s.mux(&["check", &host])));
+    assert_eq!(out.status.code(), Some(0), "check finds it: {}", text(&out.stderr));
+    let out = ran(with_deep(s.mux(&["stop", &host])));
+    assert_eq!(out.status.code(), Some(0), "stop: {}", text(&out.stderr));
+}

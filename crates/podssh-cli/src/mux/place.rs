@@ -82,7 +82,24 @@ mod unix {
     const DIR: &str = "mux";
 
     fn dirs() -> Vec<PathBuf> {
-        podssh_relay::cache::candidate_dirs().into_iter().map(|dir| dir.join(DIR)).collect()
+        let mut dirs: Vec<PathBuf> =
+            podssh_relay::cache::candidate_dirs().into_iter().map(|dir| dir.join(DIR)).collect();
+        // Last, a short place of this user's: where each other one is too
+        // long for a socket's address (macOS's TMPDIR, a deep home), the
+        // address still fits. `private_dir` refuses it unless it is this
+        // user's own, mode 0700. Only where the cache's places are on.
+        let short = short_dir();
+        if !dirs.is_empty() && !dirs.contains(&short) {
+            dirs.push(short);
+        }
+        dirs
+    }
+
+    /// `/tmp/podssh-UID/mux`: a socket's directory whose path stays short.
+    fn short_dir() -> PathBuf {
+        // SAFETY: geteuid reads the process's own id and cannot fail.
+        let uid = unsafe { libc::geteuid() };
+        PathBuf::from(format!("/tmp/podssh-{uid}")).join(DIR)
     }
 
     /// The most that a file of a host may hold: a host is a line.
