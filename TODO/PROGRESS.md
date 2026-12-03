@@ -60,8 +60,9 @@ Read on 2026-12-01.
    `pod-relay-serve` last. The plan (Q101): each crate may link C and declares Rust 1.97 and edition 2024; podssh takes it by a
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
-8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). No draft waits: each draft of
-   the session of 2026-12-02 is merged.
+8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). Each draft of the sessions of
+   2026-12-02 and 2026-12-03 is merged (the last: T-1082, T-1075, T-1076, T-1107, T-1108 at `4ee0d39`). In draft: T-1111
+   (a worktree of its own under `.claude/worktrees/`; pushed as `draft/<branch>` before a session ends).
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -77,16 +78,14 @@ Read on 2026-12-01.
 
 ## Next
 
-In order: (1) T-1089 with podcrates (COORD-157, #376); (2) merge the drafts of State item 8 in their order (T-1093
-first: the hosted hostc server refuses podssh today), then answer podcrates#281 and file the asks that the drafts name
-(T-1084's budget API in `pod-relay`, T-1081's `read_secret` and the FIFO defect in `pod-core`, T-1097's `pod-iroh` and
-`pod-relay` dials through an `https://` proxy, T-1095's parsers for `pod-hostprobe`); (3) T-1098 (the keyless URL of
-the approval gateway); (4) dispatch `feel-netem.yml` (T-660, T-666, T-670, T-1096) and `box.yml` (T-248); (5) the owner's
-requests of #370 to #373 that remain (T-1074, T-1075, T-1076, T-1082, T-1085, T-1086) by priority; (6) Dependabot's #364
-(`peeroxide 1.8.1`, verify `--features hyperdht`) on the lock of `v0.87.0`; (7) T-779's 5 clean runs of
-`scripts/m5-in-sandbox.sh` and T-248's local Prove; (8) T-304. **No beta until T-684 and T-809's black-box pass are
-clean**; the fleet's lane is podssh (`pipe` and serve's gateway, T-1094): a release that changes either is said to
-podcrates first.
+In order: (1) T-1089 with podcrates (COORD-157, #376, `blocked`); (2) merge T-1111's draft (the words of a refused
+channel); (3) dispatch `feel-netem.yml` (T-660, T-666, T-670: T-1096 measured that the remedy is T-670's pacing) and
+`box.yml` (T-248); (4) the owner's requests of #371 to #373 that remain: T-1075 (a stand-in of the edge's
+registration for a node; the iroh road's health), T-1076 (OpenRC and runit, PodUtils/podcrates#277), T-1085 (podvm's
+stream into a box), T-1086; (5) T-779's 5 clean runs of `scripts/m5-in-sandbox.sh` and T-248's local Prove; T-1109
+waits for a second sighting; (6) T-304. **No beta until T-684 and T-809's black-box pass are clean**; the fleet's lane
+is podssh (`pipe` and serve's gateway, T-1094): a release that changes either is said to podcrates first. Operator
+questions that stay open: T-1074's privsep default, T-1079's token key, T-1095's cloud metadata, T-967, T-1021.
 
 ## Baseline
 

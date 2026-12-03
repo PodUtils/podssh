@@ -1563,14 +1563,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "17933e749f2502cfcd1c27519292fbbea22e8fc64ce680e863f855e8cd8cce23"
 dependencies = [
  "heck",
- "indexmap 1.9.3",
+ "indexmap 2.14.2",
  "itertools 0.15.0",
  "proc-macro-crate",
  "proc-macro2",
  "quote",
  "sha3 0.12.0",
  "strum",
- "syn 3.0.10",
+ "syn 2.0.119",
  "unicode-ident",
  "void",
 ]
@@ -1696,7 +1696,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2605,9 +2605,9 @@ dependencies = [
 
 [[package]]
 name = "hashbrown"
-version = "0.17.1"
+version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
+checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 dependencies = [
  "allocator-api2",
  "equivalent",
@@ -2620,7 +2620,7 @@ version = "0.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a596f1b20ed2cc5ecac41a164aaebc7258057060f06c0cf7a2ba3991ee7990fb"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
@@ -3035,7 +3035,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
 dependencies = [
  "equivalent",
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "serde",
  "serde_core",
 ]
@@ -3719,10 +3719,12 @@ dependencies = [
 
 [[package]]
 name = "libudx"
-version = "1.7.4"
+version = "1.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19ad364afe8d2326f3cb1315c1c729fa62828ae88ba0cfa7bdc36f619d7244ca"
+checksum = "4921e98edcda3ef4c0ab70af10e18c20fce9bed89def9aaf2c0414778e4a1769"
 dependencies = [
+ "rustix",
+ "socket2",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -3774,7 +3776,7 @@ version = "0.18.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
@@ -4296,7 +4298,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4746,9 +4748,9 @@ dependencies = [
 
 [[package]]
 name = "peeroxide"
-version = "1.7.4"
+version = "1.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "10990aef71ca02d81ce797121b96729625e67c6c9967a64be5fd9a574bd71085"
+checksum = "4f2c01d199f8640ac118f9212b1d8334176b59d4fe749854aa533422cbcc1304"
 dependencies = [
  "libudx",
  "peeroxide-dht",
@@ -4760,9 +4762,9 @@ dependencies = [
 
 [[package]]
 name = "peeroxide-dht"
-version = "1.7.4"
+version = "1.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "75f8debc144b0d2efebd0e49e7d0a933dcd9c3e7e7d32caa31d1d20a7c598dbf"
+checksum = "4a46aa99f991a26c17c2a56d94768e85fbe040c491dcf25145e41b0870121199"
 dependencies = [
  "blake2 0.10.6",
  "chacha20 0.9.1",
@@ -6210,7 +6212,7 @@ dependencies = [
  "derive-deftly",
  "libc",
  "paste",
- "thiserror 1.0.69",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -6821,9 +6823,9 @@ dependencies = [
 
 [[package]]
 name = "rustix"
-version = "1.1.5"
+version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "891efababe418670775f199f0d233d84843c227a0949a883ce15b37c78d6629d"
+checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
 dependencies = [
  "bitflags 2.13.2",
  "errno",
@@ -9568,7 +9570,7 @@ dependencies = [
 name = "ts_bart_packetfilter"
 version = "0.6.1"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "smallvec",
  "ts_array256",
  "ts_bart",
@@ -9857,7 +9859,7 @@ dependencies = [
 name = "ts_packetfilter"
 version = "0.6.1"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.17.2",
  "ipnet",
  "static_assertions",
  "tracing",
