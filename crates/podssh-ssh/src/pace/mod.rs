@@ -148,6 +148,7 @@ impl Pace {
             carrier: self.carrier,
             rate: self.path.rate(now),
             rtt: self.path.rtt(),
+            clean: self.path.clean(now),
             sharing: self.path.sharing(),
             cap: self.cap,
         };
@@ -192,6 +193,7 @@ impl Pace {
             let held = self.drain.began.is_some_and(|began| sample.sent >= began);
             if self.draining(now) && held && self.others_drained(channel) {
                 self.drain.until = Some(now);
+                self.path.clean_trip(now, took.max(Duration::from_millis(1)));
             }
         }
         if !self.path.count(now, n as u64) {

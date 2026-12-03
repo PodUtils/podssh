@@ -398,14 +398,20 @@ rc=$?
     || bad faults.delay.control "the planted control of the delay: exit $rc" "$FK/err"
 
 head -c 5000000 /dev/urandom >"$FK/sent"
+: >"$FK/out"
+# The bytes back each 30 s of the bound, to tell a slow run from a stall (T-1118).
+( for n in 1 2 3 4 5 6 7 8 9 10; do sleep 30; echo "$((n * 30)) s: $(wc -c <"$FK/out")"; done ) >"$FK/jitter.progress" 2>&1 &
+sampler=$!
 r "relay-jitter.test:$(port jitter)" "$T" 'cat' >"$FK/out" 2>"$FK/err" <"$FK/sent"
 rc=$?
+kill "$sampler" 2>/dev/null; wait "$sampler" 2>/dev/null
 if [ "$rc" = 0 ] && cmp -s "$FK/sent" "$FK/out"; then
     ok faults.jitter "a jitter of 0 to 1.5 s: 5,000,000 bytes up and back, unchanged"
 else
     # A stall once in CI (T-1118): the relay's own lines, beside podssh's,
     # say which way stopped.
-    { cat "$FK/err"; echo "the stand-in relay's last lines:"; tail -12 "$FK/jitter.log"; } >"$FK/err.jitter" 2>&1
+    { cat "$FK/err"; echo "the bytes back:"; cat "$FK/jitter.progress"
+      echo "the stand-in relay's last lines:"; tail -12 "$FK/jitter.log"; } >"$FK/err.jitter" 2>&1
     bad faults.jitter "a jitter of 0 to 1.5 s: exit $rc, $(wc -c <"$FK/out") bytes back" "$FK/err.jitter"
 fi
 
