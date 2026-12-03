@@ -5252,7 +5252,11 @@ OpenSSH's. A key's echo beside the download (p50, idle in brackets): far 153.0 m
 82.9 (60.7), OpenSSH 1,680.4; wifi 43.8 (20.5), OpenSSH 378.2; slow 255.9 (102.1), OpenSSH 3,213.7, its p95 1,316.7.
 The far link's bar holds. Left (the entry stays partial): on the slow link the echo's p50 is 2.5 times the idle one,
 over the bar of twice (486 ms on 2026-11-25), with a p95 of 1.3 s; and the node's road on the slow link, whose framing
-is podcrates'.
+is podcrates'. Read by halves (`direct.slow.json`, 40 keys under load): the first 20 keys' p50 310 ms, which
+wait behind the window that the channel opened with (Decision 8 of T-661, as
+`on_a_slow_lossy_link_the_drain_waits_for_its_queue` models), and the last 20 keys' 225 ms, 2.2 times idle, where
+that test bounds them at twice; osewa's
+WebSocket road 163 ms on the same link, OpenSSH 3,245. The gap to close is the drain's last 10%, after the first keys.
 
 # T-672: TLS tickets kept across runs, once a release of rustls lets a client write one
 
