@@ -70,7 +70,7 @@ pair (`crates/podssh-relay/src/cache.rs` lines 126-153 and 221-240 at `9811e0d`)
 8. Use the control host only (`tcp.ssh.relay.ajam.dev`, or one host that the user names). No failover
    to pool hosts until a measurement shows that they serve `/v1/*`.
 9. In the same commit: `docs/relay.md` (lines 192-214 at `3632dcb`), `docs/reverse.md` (lines 46-53 at
-   `3632dcb`), and the FILES section of the manual (`crates/podssh-cli/src/man/facts.rs:316`).
+   `3632dcb`), and the FILES section of the manual (`crates/podssh-cli/src/man/facts.rs:317`).
 
 ## Decision
 
@@ -766,14 +766,14 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
    FILE, and prints only the label and the expiry. `podssh relay revoke NAME` stops the pair and deletes the
    local copies. `podssh relay status NAME` gives presence; agree on the form with T-058, whose `relay status`
    has no NAME.
-4. Exit codes as `podssh proxy` (`docs/cli.md:7787`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
+4. Exit codes as `podssh proxy` (`docs/cli.md:7793`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
    refused pair (`403`); 78 no usable pair; 0 after a stop by a signal. Add the rows to
    `crates/podssh-cli/src/man/facts/exit.rs:8`.
 5. `doctor`: one line for each stored pair, with its expiry and its presence, as in
    `crates/podssh-cli/src/doctor/relay_checks.rs:53-107` (zuko's doctor checks its ticket and state).
 6. Remove `node` and `relay` from `VERB_OWNER`, and add them to `DISPATCHED`
    (`crates/podssh-cli/tests/flag_table.rs:110-149`). New variables go in `VARIABLES`
-   (`crates/podssh-cli/src/man/facts.rs:46`), files in FILES (`:316` there), examples in
+   (`crates/podssh-cli/src/man/facts.rs:46`), files in FILES (`:317` there), examples in
    `crates/podssh-cli/src/man/examples.rs:8-325`; update `docs/cli.md`, `docs/reverse.md` and
    `docs/STATUS.md` (lines 48-50 at `af0a163`).
 7. Pitfalls: `podssh man relay` shows the command; the topic THE RELAY has its own key since
@@ -902,9 +902,9 @@ Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/
 `connect_and_run` gives `relay_stream::spawn` to russh (`crates/podssh-cli/src/ssh/mod.rs` lines 73-116 at `6483366`), and
 `relay_stream` closes with 1002 on a text frame (`crates/podssh-ssh/src/relay_stream.rs:284-290`); the
 operator leg receives text frames (`docs/relay.md:868-871`). A host key is recorded under the target
-host, never the relay's name (`SECURITY.md:263-273`); `HostKeyAlias` exists
+host, never the relay's name (`SECURITY.md:267-277`); `HostKeyAlias` exists
 (`crates/podssh-cli/src/ssh/resolve.rs:378`). `podssh ssh` uses the exit codes of OpenSSH, and
-`podssh proxy` sysexits (`docs/cli.md:7783-7787`).
+`podssh proxy` sysexits (`docs/cli.md:7789-7793`).
 
 ## Approach
 
@@ -1370,7 +1370,7 @@ Read: credentials are HMAC tokens scoped to a name and a role, issued by the rel
 over a trusted channel (`:137-138`); the node chooses what to expose (`:245-246`).
 
 Read: `podssh ssh` checks host keys with `known_hosts`, and never records one under the relay's name
-(`SECURITY.md:128-132`, `:263-273`). `podssh serve` keeps its host key in a state file and takes
+(`SECURITY.md:128-132`, `:267-277`). `podssh serve` keeps its host key in a state file and takes
 authorized keys from a flag or a file (`docs/ROADMAP.md:184-189`, T-107).
 
 Read in the reports (not verified here): iroh-ssh warns about an ephemeral node key
@@ -4749,7 +4749,7 @@ which `piping.yml` installs, and the second's API and edge are Cloudflare's alon
   the run to connect again as the same. A key of `--ephemeral-key` is made anew at each start
   (`PodUtils/podssh:crates/podssh-relay/src/identity/file.rs:97` says "Place::Ephemeral => Ok(Key { identity:
   make(entropy)?, path: None, made: true }),"), and it is the iroh road's endpoint
-  (`crates/podssh-cli/src/node_iroh.rs:281` says "options.secret = Some(key.secret.clone());") and the DERP road's
+  (`crates/podssh-cli/src/node_iroh.rs:282` says "options.secret = Some(key.secret.clone());") and the DERP road's
   key at its server (`crates/podssh-cli/src/node_derp.rs:182` says "let (secret, dial) =
   (Arc::new(Secret::of_node(identity)), dial::tls(trust.clone(), proxy.clone()));"): a new key is a new ticket. A quick tunnel's name is new at each
   request (`crates/podssh-cli/src/node_quick.rs:4` says "The name is new each run"), which the node made
@@ -5802,7 +5802,7 @@ node says "no client may connect over the iroh road", though the net's members m
   no `--allow` (`Verdict::Refused` with `allow` none is `Err`); a net of `--net-url` whose copy is too old refuses each
   key (`door_closed`, `crates/podssh-cli/src/net/remote.rs:334`).
 - Read: `node` (`crates/podssh-cli/src/channel.rs:325`) said `who_may` before the net's line in each case; the iroh
-  node did the same (`crates/podssh-cli/src/node_iroh.rs:345`).
+  node did the same (`crates/podssh-cli/src/node_iroh.rs:348`).
 
 ## Approach
 

@@ -427,6 +427,11 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
 pub(crate) fn edge_roads(proxy: ProxyChoice, warp: WarpRoad, say: Say) -> Roads {
     let over_quic = matches!(podssh_ws::dial::proxy_from_env(edge::regions()[0]), Ok(None));
     let warp_first = warp.first;
+    // A test's stand-in of the edge is said, never taken silently (T-1075).
+    if let Some(Ok(stand_in)) = edge::for_tests() {
+        let (host, port, var) = (&stand_in.regions[0], stand_in.port, edge::TEST_EDGE_ENV);
+        say(format!("the edge is {host}:{port}, of {var} (for tests only)"));
+    }
     let warp = Arc::new(Mutex::new(warp));
     let said_fixed = Arc::new(AtomicBool::new(false));
     Arc::new(move |plan: Plan| -> Made {

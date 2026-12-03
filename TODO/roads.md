@@ -60,7 +60,7 @@ unknown flag (exit 64), and `Cargo.lock` has no iroh crate.
    iroh destination refuses before it connects and names `--features iroh`,
    as `crates/podssh-cli/tests/ts_not_built.rs:1-4` shows for `ts`.
 7. Docs: the "Outbound only" item of `README.md`, "Nothing listens" in
-   `SECURITY.md:274-309`, `docs/architecture.md` (rule 3, the crates),
+   `SECURITY.md:278-313`, `docs/architecture.md` (rule 3, the crates),
    `docs/design.md` section 7, and `AGENTS.md` (sections 3 and 7).
 
 ## Decision
@@ -521,7 +521,7 @@ in iroh's source at the pinned version.
    relay.
 7. Add the variable to `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-292`),
    the flag to the flag table, and the default to the relay section of the
-   manual (`crates/podssh-cli/src/man/facts.rs:322-480`). The tests compare
+   manual (`crates/podssh-cli/src/man/facts.rs:323-481`). The tests compare
    `VARIABLES` with the source in both directions
    (`crates/podssh-cli/src/man/facts.rs:44-45`), so a variable that only the
    feature reads is in the manual only with the feature.
@@ -4281,7 +4281,7 @@ roots must be exactly three, and a refusal of the edge does not say which releas
   (`docs/design.md:274-280`), and podssh's DNS over HTTPS asks for A and AAAA only
   (`crates/podssh-ws/src/resolve.rs`, line 125 at `927eb24`).
 - Read: the edge's trust is podssh's default roots, `podssh-ca.pem` next to the binary among them,
-  and cloudflared's three (`crates/podssh-relay/src/quick/edge.rs:61-72`;
+  and cloudflared's three (`crates/podssh-relay/src/quick/edge.rs:61-73`;
   `PodUtils/podssh:crates/podssh-ws/src/tls.rs:204-233`).
 - Inferred: Cloudflare cannot map `podssh 1.0.0-beta.2` to a release of cloudflared; some filters
   block `trycloudflare.com`.
@@ -7164,7 +7164,7 @@ ask, and nothing does so.
 ## Premise
 
 - Read: the node of the iroh road serves the pair's road beside it, with one keeper for both
-  (`crates/podssh-cli/src/node_iroh.rs:396-397`), and `podssh node` sends `--iroh` there
+  (`crates/podssh-cli/src/node_iroh.rs:399-400`), and `podssh node` sends `--iroh` there
   (`crates/podssh-cli/src/node.rs:129-131`).
 - Read: `podssh ssh` resolves its destination into an enum of transports
   (`crates/podssh-cli/src/ssh/transport_kind.rs:10-74`), in a file of 488 of its 500 lines.

@@ -83,7 +83,8 @@ pub fn run(args: &NodeArgs, err: &mut dyn Write) -> i32 {
             Err(refusal) => refusal.report("node", err),
         };
     }
-    // A session may still be closing; the node has ended, so none is waited for.
+    // Its roads' health file goes (T-1075); a session may still be closing, and none is waited for.
+    crate::node_health::forget();
     runtime.shutdown_background();
     code
 }
@@ -280,14 +281,14 @@ where
     options.trust = trust;
     options.secret = Some(key.secret.clone());
     options.accepts = true;
-    let endpoint = match Box::pin(pod_iroh::endpoint::open(&options)).await {
+    let (endpoint, udp) = match Box::pin(pod_iroh::endpoint::open(&options)).await {
         Ok(opened) => {
             // Which answer the road took of this host's UDP, once a run, as a
             // node has no -v (T-359), and an arm of QUIC not iroh's (T-665).
             for line in std::iter::once(opened.udp.to_string()).chain(opened.quic_lines()) {
                 let _ = writeln!(err, "podssh {verb}: {label}: {line}");
             }
-            opened.endpoint
+            (opened.endpoint, opened.udp.keeps_udp())
         }
         Err(e) => return Refusal::config(podssh_ws::text::said(&e)).report(verb, err),
     };
@@ -341,6 +342,8 @@ where
     let _ = writeln!(err, "podssh {verb}: {label}: ticket {}", ticket::of(&endpoint, &relay));
     // The endpoint is up with its home relay: a detached node goes on (T-380).
     crate::detach::ready("node");
+    // Each road's health for `podssh status`, a node's alone (T-1075).
+    let _health = crate::node_iroh_health::start(upgrades, &label, &endpoint, udp);
     // With no --allow, a net's members are the whole door (T-941).
     let member = crate::net::admit::line(&me);
     if allow.is_some() || member.is_none() {
@@ -427,7 +430,7 @@ where
             let said: podssh_relay::derp::Say = Arc::new(say.clone());
             let road = match crate::node_derp::online(&channel.identity, &servers, &trust, said).await {
                 Ok(road) => road,
-                Err(refusal) => return say(format!("the DERP road: {}; the other roads go on", refusal.message)),
+                Err(refusal) => return crate::node_iroh_health::derp_ended(&say, &refusal.message),
             };
             say(format!("home {}, the first DERP server whose probe answered", road.home()));
             say(format!("ticket {}", road.ticket));
@@ -447,7 +450,7 @@ where
     };
     let pair_road = async {
         let Ok((pair, stored)) = pair else { return };
-        let say_pair = |line: String| say(line);
+        let say_pair = crate::node_iroh_health::pair_say(upgrades, &label_text, Arc::new(say.clone()));
         let proxy = ProxyChoice::FromEnvironment;
         let said: crate::node_expiry::Say = Arc::new(say.clone());
         let (repair, expiry) = crate::node_expiry::watch(&label_text, &pair, stored, said, &trust_pair);
@@ -460,7 +463,7 @@ where
             settings: reverse::Settings { rejoin: crate::node_serve::layer().resume_deadline, ..reverse::settings() },
             repair,
             wire: Wire::Tls,
-            say: Some(&say_pair),
+            say: Some(&*say_pair),
         };
         let piped = crate::channel::Piped { inner: Arc::new(handler), channel: channel.clone(), routes };
         let layered = Layered::with_keeper(piped, crate::node_serve::layer(), budget, keeper.clone());
@@ -468,7 +471,7 @@ where
         let exit = Box::pin(crate::serve_cycle::pair_runs(&mut config, Arc::new(layered), until)).await;
         expiry.abort();
         if let Some((_, why)) = crate::node::ended(&label_text, exit) {
-            say(format!("the pair's road ended: {why}; the iroh road goes on"));
+            crate::node_iroh_health::pair_ended(&say, &why);
         }
     };
     // Until the caller's end, or until each road ended by itself.

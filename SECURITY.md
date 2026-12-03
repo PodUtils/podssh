@@ -149,7 +149,11 @@ Each rule is implemented.
   prints a chain for a diagnosis lives in an example of `podssh-ws`, outside each library. The
   node of `podssh ts` adds the CA file of `PODSSH_TS_TEST_CA_FILE` to its
   roots, for a test's stand-in control server (T-334): a root more, never a
-  check less, and `podssh ts` says when it is set.
+  check less, and `podssh ts` says when it is set. A tunnel of Cloudflare's
+  dials a test's stand-in of the edge at `PODSSH_TEST_TUNNEL_EDGE`, and its
+  roots take the CA file of `PODSSH_TEST_TUNNEL_EDGE_CA` only while that
+  variable is set (T-1075): the edge's name `h2.cftunnel.com` is still
+  checked, and a node says when the stand-in is used.
 - **An update is checked before it is written** (T-375). `podssh update`
   runs only when asked, and no other command looks for a release. Before it
   writes a byte, it checks the release's `SHA256SUMS` against the signature

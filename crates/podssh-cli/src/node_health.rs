@@ -11,8 +11,11 @@
 //! `NodeConfig::say`); the DERP road's events have kinds (pod-derp's
 //! `far::ONLINE`, `ENDED`, `UNREACHABLE`); a tunnel of Cloudflare's says
 //! `registered at ...` for each connection that the edge took, and another
-//! line for each that it lost (`quick::keep`). A cache that takes no write
-//! loses the field of `status` alone: the roads go on.
+//! line for each that it lost (`quick::keep`); the iroh road is online while
+//! its endpoint holds a connection to a home relay, as the endpoint's own
+//! status of its relays says, with the relay and whether direct paths may
+//! take UDP as its path (`via`). A cache that takes no write loses the field
+//! of `status` alone: the roads go on.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -25,6 +28,8 @@ use serde_json::{json, Value};
 pub(crate) const PAIR: &str = "pair";
 pub(crate) const DERP: &str = "derp";
 pub(crate) const TUNNEL: &str = "tunnel";
+#[cfg_attr(not(feature = "iroh"), allow(dead_code))]
+pub(crate) const IROH: &str = "iroh";
 
 /// How often the writer looks for a change.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -60,12 +65,14 @@ impl State {
     }
 }
 
-/// One road's state, since when, and why it is not online.
+/// One road's state, since when, why it is not online, and its path where
+/// the road has one (the iroh road's relay).
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Road {
     state: State,
     since_ms: i64,
     why: Option<String>,
+    via: Option<String>,
 }
 
 /// The roads of this process's node.
@@ -126,21 +133,33 @@ fn write_each(name: &str) {
 /// The file's body: the node's label, when it was written, this process,
 /// and each road.
 fn body(kept: &Kept, at_ms: i64) -> Value {
-    let roads = kept.roads.iter().map(
-        |(name, road)| json!({ "road": name, "state": road.state.word(), "since_ms": road.since_ms, "why": road.why }),
-    );
+    let roads = kept.roads.iter().map(|(name, road)| {
+        let (state, since_ms) = (road.state.word(), road.since_ms);
+        json!({ "road": name, "state": state, "since_ms": since_ms, "why": road.why, "via": road.via })
+    });
     json!({ "label": kept.label, "at_ms": at_ms, "pid": std::process::id(), "roads": roads.collect::<Vec<_>>() })
 }
 
 /// The road `road` is now in `state`, for `why`. The first line of a state
 /// stays its why, as the lines of a retry say the same again.
 pub(crate) fn tell(road: &'static str, state: State, why: Option<&str>) {
-    let Some(mut kept) = kept() else { return };
-    if kept.roads.get(road).is_some_and(|now| now.state == state) {
+    tell_via(road, state, why, None);
+}
+
+/// [`tell`] with the road's path: a new path in the same state is a change
+/// too (the iroh road's home relay moved), which keeps its `since_ms`.
+fn tell_via(road: &'static str, state: State, why: Option<&str>, via: Option<String>) {
+    let Some(mut guard) = kept() else { return };
+    let kept = &mut *guard;
+    if let Some(now) = kept.roads.get_mut(road).filter(|now| now.state == state) {
+        if now.via != via {
+            now.via = via;
+            kept.changes += 1;
+        }
         return;
     }
     let why = why.map(|line| line.chars().take(WHY_MOST).collect::<String>());
-    kept.roads.insert(road, Road { state, since_ms: crate::pairs::now_ms(), why });
+    kept.roads.insert(road, Road { state, since_ms: crate::pairs::now_ms(), why, via });
     kept.changes += 1;
 }
 
@@ -233,6 +252,44 @@ fn tunnel_line(line: &str) -> Option<(usize, bool)> {
     let again = words.ends_with(" s") && (words.contains("connecting again in ") || words.contains("trying again in "));
     let down = again || words.starts_with("unregistered") || words.ends_with("the node keeps one connection");
     down.then_some((connection, false))
+}
+
+/// One look of the iroh endpoint at a home relay: its host, whether the
+/// endpoint holds a connection to it, and the cause of its last failed dial.
+#[cfg_attr(not(feature = "iroh"), allow(dead_code))]
+#[derive(Clone, Debug)]
+pub(crate) struct Look {
+    pub host: String,
+    pub connected: bool,
+    pub error: Option<String>,
+}
+
+/// The iroh road's health from one look at its home relays; `udp`: the
+/// endpoint keeps UDP sockets for direct paths (its probe at the start).
+#[cfg_attr(not(feature = "iroh"), allow(dead_code))]
+pub(crate) fn iroh_look(looks: &[Look], udp: bool) {
+    let (state, why, via) = iroh_state(looks, udp);
+    tell_via(IROH, state, why.as_deref(), via);
+}
+
+/// The state, the why and the path that a look at the home relays says:
+/// online while one relay holds a connection, which is the path; else
+/// connecting, with the first relay's failed dial as the why.
+#[cfg_attr(not(feature = "iroh"), allow(dead_code))]
+fn iroh_state(looks: &[Look], udp: bool) -> (State, Option<String>, Option<String>) {
+    if let Some(home) = looks.iter().find(|look| look.connected) {
+        let direct = match udp {
+            true => "direct paths may take UDP",
+            false => "the relay carries each byte",
+        };
+        return (State::Online, None, Some(format!("the iroh relay {}; {direct}", home.host)));
+    }
+    let why = match looks.iter().find(|look| look.error.is_some()).or(looks.first()) {
+        Some(Look { host, error: Some(error), .. }) => format!("no connection to the iroh relay {host}: {error}"),
+        Some(look) => format!("dialling the iroh relay {}", look.host),
+        None => "no home relay".to_string(),
+    };
+    (State::Connecting, Some(why), None)
 }
 
 /// `roads` of `podssh status`: each node's roads that the cache holds, by

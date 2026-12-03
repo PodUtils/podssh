@@ -301,6 +301,10 @@ pod-derp = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", fea
 # crate that podssh-relay's `bucket` builds already. And its DNS responder
 # (feature `dns`), which `tests/doctor_dns.rs` asks (T-875).
 pod-link = { git = "https://github.com/PodUtils/podcrates", tag = "v0.87.0", features = ["s3-standin", "dns"] }
+# The stand-in of the edge of Cloudflare's tunnels of
+# `tests/serve_tunnel_roads.rs` (T-1075): podssh-relay's own (its feature
+# `quick-standin`), on the crates of `quick`, so no crate is added.
+podssh-relay = { path = "../podssh-relay", features = ["quick-standin"] }
 
 # The pseudo console of `tests/console.rs` (T-132): the version above, with
 # the console's functions, which podssh-ssh builds too; and the job objects of

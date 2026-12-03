@@ -4628,7 +4628,13 @@ commands. The rules behind them:
   road keeps its own loop of reconnection, so a session resumes on another
   road while one connects again. A tunnel beside `--iroh` is refused (64):
   the iroh road's node is its own. Each road's state goes to `podssh status`
-  (`roads`: `pair`, `derp`, `tunnel`), from the road's own lines.
+  (`roads`: `pair`, `derp`, `tunnel`, `iroh`), from the road's own lines;
+  the iroh road's from its endpoint's status of its home relays
+  (`node_iroh_health.rs`), with its path in `via`. A test reaches the
+  tunnel's road with no Cloudflare: `PODSSH_TEST_TUNNEL_EDGE` and
+  `PODSSH_TEST_TUNNEL_EDGE_CA` (`quick/edge.rs`, `for_tests`) point the
+  tunnel at podssh-relay's `quick::stand_in` (feature `quick-standin`)
+  behind the test's TLS server (`tests/serve_tunnel_roads.rs`).
 - **serve NAME as a service (T-1076, GitHub #371).** `serve NAME --install`
   and `--uninstall` take the installer of `node` above
   (`crates/podssh-cli/src/node_install/serve.rs`), not a second one: a user

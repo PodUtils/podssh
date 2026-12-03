@@ -59,7 +59,7 @@ fn cloudflare_roots() -> &'static str {
 }
 
 /// The roots of the edge's TLS, over either transport: podssh's, and
-/// cloudflared's three.
+/// cloudflared's three; and a test's CA for its stand-in ([`TEST_EDGE_CA_ENV`]).
 pub fn roots() -> Result<podssh_ws::tls::TlsRoots, String> {
     let mut roots = podssh_ws::tls::default_roots();
     let certs = podssh_ws::bundle::pem_certificates(cloudflare_roots().as_bytes())?;
@@ -68,7 +68,23 @@ pub fn roots() -> Result<podssh_ws::tls::TlsRoots, String> {
     if added < 3 || invalid != 0 {
         return Err(format!("cloudflared's roots gave {added} anchors and {invalid} that do not parse, not 3 or more"));
     }
+    add_test_roots(&mut roots)?;
     Ok(roots)
+}
+
+/// The CA of [`TEST_EDGE_CA_ENV`] added to `roots`, only while
+/// [`TEST_EDGE_ENV`] names a stand-in: a test's CA never reaches the edge.
+fn add_test_roots(roots: &mut podssh_ws::tls::TlsRoots) -> Result<(), String> {
+    if !matches!(for_tests(), Some(Ok(_))) {
+        return Ok(());
+    }
+    let Some(path) = std::env::var_os(TEST_EDGE_CA_ENV).filter(|v| !v.is_empty()) else { return Ok(()) };
+    let text = std::fs::read(&path).map_err(|e| format!("{TEST_EDGE_CA_ENV}: {}", podssh_ws::text::said(&e)))?;
+    let certs = podssh_ws::bundle::pem_certificates(&text).map_err(|why| format!("{TEST_EDGE_CA_ENV}: {why}"))?;
+    match roots.roots.add_parsable_certificates(certs) {
+        (0, _) => Err(format!("{TEST_EDGE_CA_ENV} holds no CA certificate")),
+        _ => Ok(()),
+    }
 }
 
 /// Where the edge is: its regions, its port, and why the fixed names stand
@@ -99,10 +115,45 @@ pub fn choose(records: &[Srv]) -> Option<(Vec<String>, u16)> {
     (shaped && regions.iter().all(|r| r.ends_with(".argotunnel.com"))).then_some((regions, port))
 }
 
+/// For tests only: `HOST:PORT` of a stand-in of the edge, in place of the
+/// SRV record and the fixed names (T-1075). Its TLS is checked as the
+/// edge's: the name [`server_name`] under the roots of [`roots`], which take
+/// the CA of [`TEST_EDGE_CA_ENV`] then.
+pub const TEST_EDGE_ENV: &str = "PODSSH_TEST_TUNNEL_EDGE";
+/// For tests only, with [`TEST_EDGE_ENV`]: a PEM file of the CA of the
+/// stand-in's certificate, which the edge's roots take too.
+pub const TEST_EDGE_CA_ENV: &str = "PODSSH_TEST_TUNNEL_EDGE_CA";
+
+/// The edge that [`TEST_EDGE_ENV`] names, when it is set: its one host for
+/// each connection, or why the value is not `HOST:PORT`.
+pub fn for_tests() -> Option<Result<Edge, String>> {
+    let value = std::env::var(TEST_EDGE_ENV).ok().filter(|v| !v.trim().is_empty())?;
+    Some(test_edge_of(value.trim()))
+}
+
+/// `HOST:PORT`, an IPv6 address in brackets, as [`for_tests`] reads it; the
+/// value is no secret, but a line need not repeat it.
+fn test_edge_of(value: &str) -> Result<Edge, String> {
+    let bad = || format!("{TEST_EDGE_ENV} is not HOST:PORT");
+    let (host, port) = value.rsplit_once(':').ok_or_else(bad)?;
+    let host = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')).unwrap_or(host);
+    let port = port.parse::<u16>().ok().filter(|port| *port != 0).ok_or_else(bad)?;
+    if host.is_empty() || host.contains(|c: char| c.is_whitespace() || c == '/' || c == '@') {
+        return Err(bad());
+    }
+    Ok(Edge { regions: vec![host.to_string(), host.to_string()], port, fixed: None })
+}
+
 /// The edge, by its SRV record through `proxy` within the dial's limit; the
 /// fixed names when the record is not read, or names no edge that podssh
-/// knows.
+/// knows. A test's stand-in first, when [`TEST_EDGE_ENV`] names one; a value
+/// that is not one leaves the fixed names, and says why.
 pub async fn find(proxy: &ProxyChoice) -> Edge {
+    match for_tests() {
+        Some(Ok(edge)) => return edge,
+        Some(Err(why)) => return Edge::fixed(why),
+        None => {}
+    }
     match podssh_ws::resolve::doh_srv(srv_name(), proxy, Instant::now() + DIAL_LIMIT).await {
         Ok(records) => match choose(&records) {
             Some((regions, port)) => Edge { regions, port, fixed: None },
@@ -214,5 +265,18 @@ mod tests {
         assert_eq!(one.for_connection(1).regions, ["only.argotunnel.com"]);
         let none = Edge { regions: Vec::new(), port: port(), fixed: None };
         assert!(none.for_connection(1).regions.is_empty());
+    }
+
+    /// A test's stand-in by `HOST:PORT`, its host for each connection; a
+    /// value of another shape is refused, and the line does not repeat it.
+    #[test]
+    fn a_test_s_edge_is_host_and_port_and_another_value_is_refused() {
+        let edge = test_edge_of("127.0.0.1:7999").unwrap();
+        assert_eq!((edge.regions.clone(), edge.port, edge.fixed), (vec!["127.0.0.1".to_string(); 2], 7999, None));
+        assert_eq!(test_edge_of("[::1]:443").unwrap().regions, ["::1", "::1"]);
+        for bad in ["127.0.0.1", ":7999", "host:0", "host:x", "host:70000", "a b:1", "u@h:1", "h/p:1"] {
+            let why = test_edge_of(bad).unwrap_err();
+            assert_eq!(why, format!("{TEST_EDGE_ENV} is not HOST:PORT"), "{bad}");
+        }
     }
 }

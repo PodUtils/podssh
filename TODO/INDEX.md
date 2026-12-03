@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1043 entries: 4 open, 34 partial, 15 blocked, 990 done.**
+**1044 entries: 5 open, 33 partial, 15 blocked, 991 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 114 | 124 |
-| P2 | 1 | 22 | 4 | 369 | 396 |
-| P3 | 3 | 6 | 7 | 506 | 522 |
-| **All** | 4 | 34 | 15 | 990 | 1043 |
+| P2 | 1 | 21 | 4 | 370 | 396 |
+| P3 | 4 | 6 | 7 | 506 | 523 |
+| **All** | 5 | 33 | 15 | 991 | 1044 |
 
 ## Entries
 
@@ -1081,7 +1081,7 @@ repository and CI).
 | [T-1072](serve.md) | P3 | S | backlog | docs | done | `podssh man serve` says 200 ms for the `--share` writer lease against `LEASE_IDLE`'s 400 ms |
 | [T-1073](cli.md) | P1 | S | none | defect | done | The gate is red: the manual's check of variables reads `AF_NETLINK` as one |
 | [T-1074](serve.md) | P2 | L | M5 | feature | done | `podssh serve`: privilege separation, so a session's shell runs without NoNewPrivs while the network worker keeps it |
-| [T-1075](serve.md) | P2 | L | M5 | feature | partial | `serve NAME`: the flags of `podssh node`, and two roads at once |
+| [T-1075](serve.md) | P2 | L | M5 | feature | done | `serve NAME`: the flags of `podssh node`, and two roads at once |
 | [T-1076](serve.md) | P2 | L | M5 | feature | partial | `serve NAME` as a service: `--install`, `--detach --restart`, a reaper as PID 1, and a reload |
 | [T-1077](serve.md) | P2 | M | M5 | feature | done | `podssh verify-access`: an end-to-end check of each configured road |
 | [T-1078](serve.md) | P2 | L | M5 | feature | done | SSH certificates: user CAs and host certificates in `podssh serve`, and `@cert-authority` at the client |
@@ -1119,3 +1119,4 @@ repository and CI).
 | [T-1110](serve.md) | P2 | S | M5 | defect | done | `--run-as nobody` on macOS: "/etc/passwd has no entry of nobody", where the entry's uid is -2 |
 | [T-1111](ssh.md) | P3 | S | M5 | defect | done | The words of a refused channel reach a podssh client: serve's own reason in place of its code alone |
 | [T-1112](resume.md) | P1 | S | M10 | defect | done | `frames_e2e`'s Ctrl-C under a flood failed at random in a debug build: the terminal model unoptimised |
+| [T-1113](mesh.md) | P3 | M | M10 | feature | open | `node://NAME` races a named tunnel of Cloudflare's that the net document names for a member |

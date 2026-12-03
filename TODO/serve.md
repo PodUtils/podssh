@@ -6430,7 +6430,7 @@ Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcr
 **Milestone:** M5
 **Priority:** P2
 **Effort:** L
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6509,6 +6509,29 @@ time, so a road that rotates or stalls drops the node until it reconnects.
   edge took, a line that ends `connecting again in N s` or `trying again in N s`, `unregistered`, or `the node
   keeps one connection` for one lost; the road is online while one of its two connections is registered
   (`node_health::tunnel_say`). The quick tunnel alone (`node --quick-tunnel`) writes it too.
+- **The iroh road's health** (2026-12-03, the remainder) comes from the endpoint's own status of its home relays
+  (`Endpoint::home_relay_status`, read by `node_iroh_health.rs` until the endpoint closes): online while one home
+  relay holds a connection, else connecting, with the first failed dial as the why. Its path goes in a new field
+  `via` of each road (null for the others): the home relay, and whether direct paths may take UDP, from the UDP
+  probe at the start (`probe::Answer::keeps_udp`). A move of the home relay changes `via` and keeps `since_ms`. The
+  iroh runner now writes the pair's road and the DERP road too (`pair_say`; `ended` for a pair's road that ended and
+  a DERP road that did not come online), a node's alone: `chat --listen` keeps no file. Lost: the lines of
+  `pod_iroh::home_relay::say_changes` parsed back (a second reading of words that the status already holds, and no
+  line for a relay first seen, so a moved home would not show); a direct path for each peer (a node has one path
+  for each client, not one for the road, and `status` would show a list that changes with each session).
+- **A stand-in of the edge for a node** (2026-12-03, the remainder). `PODSSH_TEST_TUNNEL_EDGE=HOST:PORT` points
+  `quick::edge::find` at a test's stand-in in place of the SRV record and the fixed names, and
+  `PODSSH_TEST_TUNNEL_EDGE_CA=FILE` adds its CA to the edge's roots only while the first is set: the TLS is still
+  checked, by the edge's name `h2.cftunnel.com`, so neither variable alone redirects or trusts anything. A node
+  says the stand-in in one line, and the manual's ENVIRONMENT names both "for tests only", as
+  `PODSSH_TS_TEST_CA_FILE` is. The edge's side is `podssh_relay::quick::stand_in` (feature `quick-standin`, a
+  dev-dependency of podssh-cli, so no crate and no line of the lock is added): HTTP/2's client, the control stream
+  answered with the reference encoder's bytes (`tests/fixtures/quick/rpc-return-capability.bin` and
+  `rpc-return-details.bin`), what the node registered with read back by podssh's own reader of Cap'n Proto, and a
+  visitor's WebSocket. Lost: `SSL_CERT_FILE` for the edge (it replaces the roots of the pair's trust, not the
+  edge's, whose roots are podssh's and cloudflared's); a `podssh-ca.pem` beside the binary (shared by each test of
+  the build); a flag (a user-visible way to send a token's secret elsewhere); the stand-in inside the test with
+  `h2` as a dev-dependency (a new line of the lock, which a draft cannot make).
 
 ## Prove
 
@@ -6532,6 +6555,15 @@ cargo test -p podssh-cli --lib serve_node node_health node_derp_roads
   dial a TARGET, which serve has not, so such a start went on to a "missing TARGET" (64) after its host key
   was made. It now counts only the roads that carry serve's sessions (DERP's, a tunnel of Cloudflare's, a
   pair file), and refuses the rest with 78 before the host key.
+- 2026-12-03. The Next of the last step asked for "a session over the tunnel that resumes on the pair's road in
+  a test". The stand-in of the edge is not what blocks it: no client holds a tunnel of Cloudflare's and the
+  pair's road of one node for one session. `podssh ssh cf://HOST` has the tunnel alone, and `node://NAME`
+  races the pair's road with the iroh, DERP, OpenTunnel, transit and Piping roads
+  (`crates/podssh-cli/src/ssh/node_roads.rs`), and takes a quick tunnel only from a member's record of pkarr
+  (T-445), which a named tunnel has no name for. So the test proves what the node does: both roads at once, each
+  one's health, a visitor of the tunnel under serve's layer, and the node reachable on the pair's road while the
+  tunnel connects again. The resume across the two roads needs a client road first: a new entry (`node://`'s
+  race with a tunnel that the net document names for a member), for the main session to file.
 
 ## Done
 
@@ -6605,6 +6637,59 @@ derp_serve`: passed. An outside review of the draft found no defect in this step
 
 Next (the entry stays `partial`): a stand-in of the edge's registration for a node, so that a session over the
 tunnel resumes on the pair's road in a test; the iroh road's health in `podssh status`.
+
+Drafted 2026-12-03, the remainder (not run in the draft: nothing was built or run in the draft).
+
+1. The iroh road's health: `node_health.rs` (the road `iroh`, `Look`, `iroh_look`, `iroh_state`, the field `via`,
+   `tell_via`), `node_iroh_health.rs` (feature `iroh`: the watch of the home relays, the pair's road's lines, the
+   ends of the pair's road and of a DERP road that did not come online), `node_iroh.rs` (the file kept and removed,
+   the UDP probe's answer, the hooks), `lib.rs`; the manual (`notes_serve_node.rs`, `STATUS_ROADS`: `iroh`, `via`)
+   and `llms-full.txt` (that paragraph, wrapped at 79 as the rest), `docs/cli.md`.
+2. The stand-in of the edge: `crates/podssh-relay/src/quick/edge.rs` (`TEST_EDGE_ENV`, `TEST_EDGE_CA_ENV`,
+   `for_tests`, `add_test_roots`), `crates/podssh-relay/src/quick/stand_in.rs` and its feature `quick-standin`
+   (`crates/podssh-relay/Cargo.toml`), the dev-dependency in `crates/podssh-cli/Cargo.toml`, the node's line in
+   `node_quick::edge_roads`, ENVIRONMENT (`notes_serve_node::VARIABLES`, chained in `man/facts.rs`).
+3. Tests (not run in the draft): `node_health_tests.rs` (the iroh road's looks by a table: online with and
+   without UDP, a failed dial, a dial, no relay; `via` in the file read back); `quick::edge` (a test's edge by
+   `HOST:PORT`, IPv6 in brackets, eight values refused with one line that does not repeat them);
+   `quick::stand_in` (the node's own registration read back, a call before the bootstrap refused, the stand-in's
+   answers register the node at `msp01` and it finishes question 1);
+   `crates/podssh-cli/tests/serve_tunnel_roads.rs` (serve NAME `--tunnel-token-file` with a pair at the stand-in
+   relay and the stand-in edge: both connections registered with the token's account and tunnel, the stand-in
+   said, `tunnel` and `pair` online in `status`, a visitor's first frame the layer's GREETING; the edge drops
+   each connection and refuses: `tunnel` connecting with its why while `pair` stays online and a login over the
+   pair's road runs `echo DONE`; the edge takes connections again: the tunnel registers again and is online).
+   Results: UNVERIFIED.
+
+Prove of the remainder:
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib node_health
+cargo test -p podssh-cli --features iroh-test --lib node_health node_serve_iroh
+cargo test -p podssh-relay --lib quick::edge
+cargo test -p podssh-relay --features quick-standin --lib quick::stand_in
+cargo test -p podssh-cli --test serve_tunnel_roads
+cargo test -p podssh-cli --test status --test man_page --test man_flag_parity --test serve_node
+cargo clippy -p podssh-cli -p podssh-relay --all-targets --features podssh-cli/iroh-test -- -D warnings
+```
+
+The planted defects (for the lead): `node_health::tunnel_say` tells nothing on a loss (its `false` arm
+removed), and `serve_tunnel_roads` fails at "the roads did not come to the state wanted"; `node_tunnel_road`'s
+connector given another tunnel id, and it fails at "the token's tunnel"; `iroh_state` online with no connected
+relay, and `the_iroh_road_s_looks_say_its_state_and_its_path` fails.
+
+Merged and run by the main session, 2026-12-03 (Linux x86_64, Rust 1.99.0), no conflict and no repair. Clippy of the
+gate's packages and of `--features podssh-cli/iroh-test`, `-D warnings`, `--all-targets`: clean; `podssh-cli --lib`
+1,508 passed (`node_health`'s table with the road `iroh` among them); `podssh-relay --lib` 84 and `--features
+quick-standin --lib quick::` 83 passed; `--test serve_tunnel_roads` 2 (it runs: the stand-in edge registered both
+connections), `--test status` 13, `--test man_page` 12, `--test man_flag_parity` 7, `--test serve_node` 6: passed.
+Planted: `tunnel_say` that tells online on a loss fails `serve_tunnel_roads` at "the roads did not come to the state
+wanted", and the test passes on the code. Each UNVERIFIED above holds by these runs.
+
+Closed 2026-12-03: serve NAME takes node's flags and holds the pair's road, DERP's, a tunnel and iroh at once, each
+with its health in `podssh status`. A session that resumes across the tunnel and the pair's road needs a client that
+holds both roads of one node first: T-1113.
 
 # T-1076: `serve NAME` as a service: `--install`, `--detach --restart`, a reaper as PID 1, and a reload
 

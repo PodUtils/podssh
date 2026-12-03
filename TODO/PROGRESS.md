@@ -78,9 +78,8 @@ Read on 2026-12-01.
 ## Next
 
 In order: (1) T-1089 with podcrates (COORD-157, #376, `blocked`); (2) dispatch `feel-netem.yml` (T-660, T-666, T-670: T-1096 measured that the remedy is T-670's pacing) and
-`box.yml` (T-248); (3) the owner's requests of #371 to #373 that remain: T-1075 (a stand-in of the edge's
-registration for a node; the iroh road's health), T-1076 (OpenRC and runit, PodUtils/podcrates#277), T-1085 (podvm's
-stream into a box), T-1086; (4) T-248's local Prove; T-1109 waits for a second sighting; (5) T-304. **No beta until T-684 and T-809's black-box pass are clean**; the fleet's lane
+`box.yml` (T-248); (3) the owner's requests of #371 to #373 that remain: T-1076 (OpenRC and runit,
+PodUtils/podcrates#277), T-1085 (podvm's stream into a box), T-1086; then T-1113 (`node://`'s tunnel road); (4) T-248's local Prove; T-1109 waits for a second sighting; (5) T-304. **No beta until T-684 and T-809's black-box pass are clean**; the fleet's lane
 is podssh (`pipe` and serve's gateway, T-1094): a release that changes either is said to podcrates first. Operator
 questions that stay open: T-1074's privsep default, T-1079's token key, T-1095's cloud metadata, T-967, T-1021.
 
@@ -93,7 +92,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1043 entries: 4 open, 34 partial, 15 blocked, 990 done.
+`TODO/INDEX.md` holds 1044 entries: 5 open, 33 partial, 15 blocked, 991 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

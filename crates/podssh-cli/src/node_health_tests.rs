@@ -37,8 +37,11 @@ fn the_derp_road_s_events_say_its_state_by_kind() {
 #[test]
 fn the_file_reads_back_with_each_road_and_whether_it_is_stale() {
     let mut roads = BTreeMap::new();
-    roads.insert(PAIR, Road { state: State::Connecting, since_ms: 7, why: Some("refused; again in 1 s".into()) });
-    roads.insert(DERP, Road { state: State::Online, since_ms: 9, why: None });
+    let refused = Some("refused; again in 1 s".to_string());
+    roads.insert(PAIR, Road { state: State::Connecting, since_ms: 7, why: refused, via: None });
+    roads.insert(DERP, Road { state: State::Online, since_ms: 9, why: None, via: None });
+    let via = Some("the iroh relay relay.example; direct paths may take UDP".to_string());
+    roads.insert(IROH, Road { state: State::Online, since_ms: 11, why: None, via: via.clone() });
     let kept = Kept { label: "lab".into(), roads, changes: 2, done: false };
     let text = body(&kept, 1_000).to_string();
     let fresh = of_text(&text, 1_000 + STALE_MS).expect("it reads");
@@ -49,6 +52,9 @@ fn the_file_reads_back_with_each_road_and_whether_it_is_stale() {
     assert_eq!((derp["state"].as_str(), derp["why"].is_null()), (Some("online"), true));
     let pair = each.iter().find(|r| r["road"] == PAIR).expect("the pair's road");
     assert_eq!((pair["state"].as_str(), pair["why"].as_str()), (Some("connecting"), Some("refused; again in 1 s")));
+    assert!(pair["via"].is_null(), "the pair's road has no path");
+    let iroh = each.iter().find(|r| r["road"] == IROH).expect("the iroh road");
+    assert_eq!((iroh["state"].as_str(), iroh["via"].as_str()), (Some("online"), via.as_deref()));
     assert_eq!(of_text(&text, 1_001 + STALE_MS).expect("it reads")["stale"], true);
     assert!(of_text("not json", 0).is_none());
     assert!(of_text(r#"{"label":"lab","at_ms":1}"#, 0).is_none(), "no roads");
@@ -82,5 +88,32 @@ fn the_tunnel_s_lines_say_each_connection_s_state() {
     ];
     for (line, said) in cases {
         assert_eq!(tunnel_line(line), said, "{line}");
+    }
+}
+
+fn look(host: &str, connected: bool, error: Option<&str>) -> Look {
+    Look { host: host.into(), connected, error: error.map(str::to_string) }
+}
+
+/// The iroh road by its looks at its home relays: online while one holds a
+/// connection, which is its path, with or without UDP for direct paths;
+/// else connecting, with the first failed dial as the why.
+#[test]
+fn the_iroh_road_s_looks_say_its_state_and_its_path() {
+    let direct = Some("the iroh relay relay.example; direct paths may take UDP");
+    let relayed = Some("the iroh relay relay.example; the relay carries each byte");
+    let timed_out = Some("no connection to the iroh relay b.example: connect timed out");
+    let dialling = Some("dialling the iroh relay c.example");
+    let (up, failed) = (look("relay.example", true, None), look("b.example", false, Some("connect timed out")));
+    let cases = [
+        (vec![up.clone()], true, State::Online, None, direct),
+        (vec![look("b.example", false, Some("x")), up], false, State::Online, None, relayed),
+        (vec![look("c.example", false, None), failed], true, State::Connecting, timed_out, None),
+        (vec![look("c.example", false, None)], true, State::Connecting, dialling, None),
+        (vec![], true, State::Connecting, Some("no home relay"), None),
+    ];
+    for (looks, udp, state, why, via) in cases {
+        let (said, said_why, said_via) = iroh_state(&looks, udp);
+        assert_eq!((said, said_why.as_deref(), said_via.as_deref()), (state, why, via), "{udp} {}", looks.len());
     }
 }

@@ -9583,11 +9583,13 @@ podssh status
 
   roads lists each node of this host by its label, as the node last wrote it:
   at_ms, pid, stale (true when the node wrote nothing for 90 s, so it stopped
-  without a word), and roads: each road, pair, derp or tunnel, with its state
-  (online; connecting, as its loop connects again; or ended), since_ms, and
-  why, the line of the road that put it in that state, or null. A node writes
-  it at each change and each 30 s, and removes it when it stops. The list is
-  empty when no node runs here.
+  without a word), and roads: each road, pair, derp, tunnel or iroh, with its
+  state (online; connecting, as its loop connects again; or ended), since_ms,
+  why, the line of the road that put it in that state, or null, and via, the
+  road's path, or null. The iroh road is online while its endpoint holds a
+  connection to a home relay. Its via names that relay, and whether direct
+  paths may take UDP. A node writes it at each change and each 30 s, and
+  removes it when it stops. The list is empty when no node runs here.
 
   It shows no token and no proxy credentials, opens no connection, asks no DNS
   and writes nothing. A bad --relay-host or destination is a usage error (64),
@@ -14231,6 +14233,15 @@ ENVIRONMENT
       1): the reaper's pid, so that the run does not reap again. A run whose
       parent has another pid takes no notice of it. Set by podssh; a user has
       no need to set it.
+  PODSSH_TEST_TUNNEL_EDGE, PODSSH_TEST_TUNNEL_EDGE_CA
+      For tests only: HOST:PORT of a stand-in of the edge of Cloudflare's
+      tunnels. A tunnel of a node, of serve NAME or of funnel dials it in place
+      of the edge's SRV record and its two names. Its TLS is checked as the
+      edge's: the name h2.cftunnel.com under the edge's roots.
+      PODSSH_TEST_TUNNEL_EDGE_CA names a PEM file of the stand-in's CA, which
+      those roots take only while PODSSH_TEST_TUNNEL_EDGE is set. A node says
+      when it is set. A value that is not HOST:PORT leaves the edge as it is,
+      with one line.
   PODSSH_TPM_DEVICE
       The TPM 2.0 that podssh keygen -t ecdsa-tpm and podssh ssh use: a device,
       or the socket of a TPM in software (swtpm socket --server type=unixio).
@@ -15864,7 +15875,11 @@ Each rule is implemented.
   prints a chain for a diagnosis lives in an example of `podssh-ws`, outside each library. The
   node of `podssh ts` adds the CA file of `PODSSH_TS_TEST_CA_FILE` to its
   roots, for a test's stand-in control server (T-334): a root more, never a
-  check less, and `podssh ts` says when it is set.
+  check less, and `podssh ts` says when it is set. A tunnel of Cloudflare's
+  dials a test's stand-in of the edge at `PODSSH_TEST_TUNNEL_EDGE`, and its
+  roots take the CA file of `PODSSH_TEST_TUNNEL_EDGE_CA` only while that
+  variable is set (T-1075): the edge's name `h2.cftunnel.com` is still
+  checked, and a node says when the stand-in is used.
 - **An update is checked before it is written** (T-375). `podssh update`
   runs only when asked, and no other command looks for a release. Before it
   writes a byte, it checks the release's `SHA256SUMS` against the signature

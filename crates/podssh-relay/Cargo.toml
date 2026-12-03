@@ -151,6 +151,9 @@ blocking = ["pair", "pod-relay/blocking"]
 # A quick tunnel that podssh serves itself (T-300): HTTP/2 to the edge, and
 # QUIC where UDP reaches it (T-301). No C either; the gate builds it.
 quick = ["dep:h2", "dep:http", "dep:bytes", "dep:noq", "dep:rustls", "dep:pod-quic"]
+# The edge's side of a node's connection, for a test that runs a node as a
+# process (T-1075): the crates of `quick`, and no other. Tests only.
+quick-standin = ["quick"]
 # QUIC on UDP to podssh's relay role (T-667): the client's race of QUIC and
 # its TCP roads after the quick tunnel's probe of UDP, and with `serve` the
 # role's QUIC endpoint. noq and the probe are the quick tunnel's, so no crate

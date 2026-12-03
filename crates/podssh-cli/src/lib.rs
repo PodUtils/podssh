@@ -416,6 +416,9 @@ mod serve_cycle_runs;
 // `podssh serve NAME --iroh`: serve's sessions on the iroh road (T-1075).
 #[cfg(feature = "iroh")]
 mod node_serve_iroh;
+// The health of the iroh road's runner's roads, for `podssh status` (T-1075).
+#[cfg(feature = "iroh")]
+mod node_iroh_health;
 // A client's `-R` under `podssh serve`, published as a pair's node (T-123).
 mod serve_forward;
 mod serve_listen_forward;

@@ -1,6 +1,7 @@
 //! The notes of `podssh serve NAME`'s node (T-1075): the flags of `podssh
 //! node` that it takes, its roads at once, a tunnel of Cloudflare's by a
-//! token, and the health of each road in `podssh status`.
+//! token, the health of each road in `podssh status`, and the variable of a
+//! test's stand-in of the edge.
 
 pub const NODE: &str = "podssh serve NAME takes the flags of podssh node that its node uses, as the rows of \
      node's own table: --relay-addr, --ca-file, --pair-file, --plain, --resume-deadline, --spares, --key, \
@@ -22,6 +23,18 @@ pub const NODE: &str = "podssh serve NAME takes the flags of podssh node that it
 
 pub const STATUS_ROADS: &str = "roads lists each node of this host by its label, as the node last wrote it: at_ms, \
      pid, stale (true when the node wrote nothing for 90 s, so it stopped without a word), and roads: each road, \
-     pair, derp or tunnel, with its state (online; connecting, as its loop connects again; or ended), since_ms, and \
-     why, the line of the road that put it in that state, or null. A node writes it at each change and each 30 s, \
+     pair, derp, tunnel or iroh, with its state (online; connecting, as its loop connects again; or ended), since_ms, \
+     why, the line of the road that put it in that state, or null, and via, the road's path, or null. The iroh road \
+     is online while its endpoint holds a connection to a home relay. Its via names that relay, and whether direct \
+     paths may take UDP. A node writes it at each change and each 30 s, \
      and removes it when it stops. The list is empty when no node runs here.";
+
+/// The variables of a test's stand-in of the edge (T-1075), in ENVIRONMENT.
+pub(super) const VARIABLES: &[(&[&str], &str)] = &[(
+    &["PODSSH_TEST_TUNNEL_EDGE", "PODSSH_TEST_TUNNEL_EDGE_CA"],
+    "For tests only: HOST:PORT of a stand-in of the edge of Cloudflare's tunnels. A tunnel of a node, of serve \
+      NAME or of funnel dials it in place of the edge's SRV record and its two names. Its TLS is checked as the \
+      edge's: the name h2.cftunnel.com under the edge's roots. PODSSH_TEST_TUNNEL_EDGE_CA names a PEM file of \
+      the stand-in's CA, which those roots take only while PODSSH_TEST_TUNNEL_EDGE is set. A node says when it \
+      is set. A value that is not HOST:PORT leaves the edge as it is, with one line.",
+)];

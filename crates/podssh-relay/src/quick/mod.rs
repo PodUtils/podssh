@@ -45,7 +45,9 @@
 //! - `funnel` (feature `quick`): a local HTTP service at the tunnel's name,
 //!   each request to TARGET (T-180), whose bodies `origin_stream` carries as
 //!   they come; [`chunks`]: HTTP/1.1's chunked coding as a stream;
-//!   [`token`]: the token of a named tunnel of the user's own account.
+//!   [`token`]: the token of a named tunnel of the user's own account;
+//! - `stand_in` (feature `quick-standin`): the edge's side of a node's
+//!   connection, for a test that runs a node as a process (T-1075).
 
 pub mod api;
 pub mod capnp;
@@ -89,6 +91,8 @@ pub mod rpc_stream;
 pub mod serve;
 #[cfg(feature = "quick")]
 pub mod settings;
+#[cfg(feature = "quick-standin")]
+pub mod stand_in;
 pub mod token;
 #[cfg(feature = "quick")]
 pub mod visitor;

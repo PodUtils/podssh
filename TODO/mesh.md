@@ -17840,3 +17840,40 @@ cargo test -p podssh-cli --lib routes_auto
 - Not run: the read of a real metadata service (no VM of a cloud here), and a live node with `--routes auto`.
 
 Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1084, T-1095 and T-1097 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`, and with `podssh-cli/ts`: clean after one lint (a complex type, named `Parse`); rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,653 passed, and the failures were T-1083's (held out of this merge), the manual's rule of 25 words (sentences of these entries split), `job_far`'s three of the shell's `rm` stand-in, and T-1098; `podssh-cli --lib` then 1,457 passed. `podssh-cli --lib`: 1,457 passed, `routes_auto` and `routes_auto_cloud` among them.
+
+# T-1113: `node://NAME` races a named tunnel of Cloudflare's that the net document names for a member
+
+**Source:** the merge of T-1075 (2026-12-03): its Correction
+**Category:** feature
+**Milestone:** M10
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`podssh serve NAME` holds a named tunnel of Cloudflare's beside the pair's road (T-1075), but no client holds both
+roads of one node for one session: `podssh ssh cf://HOST` has the tunnel alone, and `node://NAME`'s race takes a
+quick tunnel only from a member's record of pkarr (T-445), which a named tunnel has no name for. A session made over
+the tunnel cannot resume on the pair's road, and the test of that resume cannot be written.
+
+## Premise
+
+- `crates/podssh-cli/src/ssh/node_roads.rs`: the roads of `node://NAME`'s race (pair, iroh, DERP, OpenTunnel,
+  transit, Piping), and the quick tunnel from pkarr.
+- `crates/podssh-cli/tests/serve_tunnel_roads.rs`: a stand-in of Cloudflare's edge that a node registers with.
+
+## Approach
+
+1. The net document names a member's tunnel host (the hostname of its named tunnel, with its Access headers where
+   T-718 applies); `node://NAME` adds it to the race as the road `tunnel`, under the same resumable layer as the pair's.
+2. A test over `serve_tunnel_roads`'s stand-in: a session over the tunnel; the tunnel dropped; the session resumes on
+   the pair's road with its bytes whole.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test serve_tunnel_roads
+cargo test -p podssh-cli --lib node_roads
+```
