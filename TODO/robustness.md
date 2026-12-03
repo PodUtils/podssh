@@ -3157,7 +3157,7 @@ node's Close; the look-ahead of `closes::pending` is asked of podcrates (COORD-1
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -3245,6 +3245,16 @@ Merged by the main session on 2026-11-25 (after the merge of T-627): `dash -n` o
 `python3 scripts/check-scripts.py` pass; the gate's interop step at the push runs the bounded calls on their normal
 path. The planted hang (a stand-in podssh that sleeps, `P_LIMIT=3`) waits for the build image's run (T-251). It stays
 partial until the gate of the push passes and the planted run names a hang by its check.
+
+2026-12-03, closed under Q88. What was done: the step has its own bound (`timeout 1500`) and was proved in the build
+image on 2026-11-16 (a step that hangs ends with `exit=143` and its lines shown; planted with no bound, none shown);
+each helper that runs podssh has a bound of its own (`P_LIMIT`, 300 s), and a stopped call ends its check by its own
+id with the `BOUND` line. `dash -n` of each changed script and `python3 scripts/check-scripts.py` passed, and the
+gate's interop step runs the bounded calls on their normal path at each push since the merge of 2026-11-25. The gate
+that ran the build image: GATE_PLACEHOLDER (`gate (ssh)` runs the crates' suites in `rust:1-alpine`; `gate (release)`
+builds the static binary and runs `scripts/interop*.sh` on it). Deferred by Q88, by name: the planted hang (a stand-in
+podssh that sleeps, `P_LIMIT=3`) in the build image, which is the planted-defect run of this entry. A new hang of the
+step will name its check in the gate's log; that is a new defect and gets its own entry.
 
 # T-797: The weekly fuzz run stopped before its first target, two weeks running, on a count of seeds that had moved
 

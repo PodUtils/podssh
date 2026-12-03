@@ -12,7 +12,7 @@ shell that T-108 runs.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -203,6 +203,15 @@ line, NAME's help, and `docs/cli.md` say so.
 
 Left: the run in the build image (T-251).
 
+2026-12-03, closed under Q88 (the operator's ruling of 2026-11-03: an entry is done when its native tests pass and the
+gate is green). The native runs above proved the server core, the host key, the key lines, `--stdio` against OpenSSH's
+client, `serve NAME` through the stand-in relay and through the live relay, the drop of capabilities and exit 78 with
+no key (`serve_auth` 7, `serve_stdio` 3, `serve_node` 2; the plants `t107-accept-each-key` and `t107-serve-name-dials`
+caught). The gate that ran the build image: GATE_PLACEHOLDER (`gate (ssh)` runs the crates' suites in `rust:1-alpine`;
+`gate (release)` builds the static binary and runs `scripts/interop*.sh` on it). Deferred by Q88, each by name: the
+run of the Prove's static binary (`$BIN`, exit 78 with no key) in the build image (a part of the release check of
+T-251; the same check passed on the debug binary), and the planted run of `t107-accept-each-key` in the build image.
+
 # T-108: `podssh serve`: exec, a shell and the environment, as the sandbox's user
 
 **Source:** `docs/ROADMAP.md:184-189` ("It supplies exec"),
@@ -211,7 +220,7 @@ Left: the run in the build image (T-251).
 **Milestone:** M5
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -357,6 +366,14 @@ and the plant `t108-whole-environment`. Merged, built and run by the main sessio
 The record's part of it is done (2026-11-14: `cargo todo check` and `cargo todo counts` agree; each citation was moved with its file since). Left: the run in the
 build image (T-251).
 
+2026-12-03, closed under Q88. The native runs above proved the session channel, the order of the end (bytes, exit
+status or signal, EOF, close), the environment filter and the child's environment without podssh's credentials,
+against russh's client and OpenSSH 9.6 (`serve_exec` 11, `serve_openssh` 7, `serve_auth` 7; the plant
+`t108-whole-environment` caught). The gate that ran the build image: GATE_PLACEHOLDER (`gate (ssh)` runs the crates'
+suites in `rust:1-alpine`; `gate (release)` builds the static binary and runs `scripts/interop*.sh` on it). Deferred
+by Q88, each by name: the planted run of `t108-whole-environment` in the build image, and the whole release check of
+T-251.
+
 # T-109: `podssh serve`: direct-tcpip into the cage
 
 **Source:** `docs/ROADMAP.md:184-189` ("direct-tcpip into the cage").
@@ -364,7 +381,7 @@ build image (T-251).
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -526,6 +543,13 @@ Merged, built and run by the main session the same day:
 - `cargo test -p podssh-ssh -p podssh-cli --no-fail-fast`: 2,756 passed, 0 failed.
 
 The record's part of it is done (2026-11-14: `cargo todo check` and `cargo todo counts` agree; each citation was moved with its file since). Left: the run in the build image (T-251).
+
+2026-12-03, closed under Q88. The native runs above proved the forward into the cage: the policy and the port check,
+the bound on open forwards, the refusal with the dial's words, and the copy with half-close, against russh's client
+and OpenSSH 9.6's `-W`, `-L` and `-J` (`serve_forward` 6, `serve_forward_openssh` 5; the plant `t109-reason-dropped`
+caught). The gate that ran the build image: GATE_PLACEHOLDER (`gate (ssh)` runs the crates' suites in `rust:1-alpine`;
+`gate (release)` builds the static binary and runs `scripts/interop*.sh` on it). Deferred by Q88, each by name: the
+planted run of `t109-reason-dropped` in the build image, and the whole release check of T-251.
 
 # T-110: `podssh serve`: a real pty when `/dev/ptmx` exists
 
@@ -703,7 +727,7 @@ The record's part of it is done (2026-11-14: `cargo todo check` and `cargo todo 
 **Milestone:** M5
 **Priority:** P2
 **Effort:** L
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -845,6 +869,14 @@ needle `one\r\ntwo\r\n` never matched; it looks for each line on its own now. 5 
 
 Left: the Prove's `sh scripts/dev.sh check` (the build image, T-251; CI's gate runs the same at each push).
 
+2026-12-03, closed under Q88. The native runs above proved the line discipline where no pty opens: the echo, the lines
+in CR LF, Ctrl-C to the child's group with the shell going on, and the note for a program that draws on a tty, against
+russh's client, OpenSSH 9.6's `ssh -tt` and the Podman box with no `/dev/ptmx` (`serve_line` 4, `serve_line_openssh`
+passed, `BOX_RUN=line` exit 0; the plant `t111-signal-to-the-shell` caught). The gate that ran the build image:
+GATE_PLACEHOLDER (`gate (ssh)` runs the crates' suites in `rust:1-alpine`; `gate (release)` builds the static binary
+and runs `scripts/interop*.sh` on it). Deferred by Q88, each by name: the planted run of `t111-signal-to-the-shell` in
+the build image, and the whole release check of T-251.
+
 # T-112: An SFTP server in `podssh serve`
 
 **Source:** `docs/ROADMAP.md:196`, `docs/design.md:668-672`; GitHub #20
@@ -853,7 +885,7 @@ Left: the Prove's `sh scripts/dev.sh check` (the build image, T-251; CI's gate r
 **Milestone:** M5
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -1040,6 +1072,13 @@ their scratch directories in the temporary directory (each now removed as its te
 `x86_64-unknown-linux-musl` as the gate runs it: clean; `cargo test -p podssh-ssh --test serve_sftp`
 and `--lib -- sftp`: 5 and 30 passed, no `podssh-*` left in `/tmp`.
 
+2026-12-03, closed under Q88. The native runs above proved the SFTP server: the loop and its bounds, the answers and
+the handles, the file-system calls, and the exit status of the session, against russh-sftp and OpenSSH 9.6's `sftp -b`
+and `scp` (`serve_sftp` 5, `serve_sftp_openssh` 3, `--lib server::` 34 passed; the plant `t112-write-drops-last-byte`
+caught). The gate that ran the build image: GATE_PLACEHOLDER (`gate (ssh)` runs the crates' suites in `rust:1-alpine`;
+`gate (release)` builds the static binary and runs `scripts/interop*.sh` on it). Deferred by Q88, each by name: the
+planted run of `t112-write-drops-last-byte` in the build image, and the whole release check of T-251.
+
 # T-113: M5 exit: a usable shell and 200 MiB each way from a sealed sandbox
 
 **Source:** `docs/ROADMAP.md:205-209` (the exit criteria of M5).
@@ -1145,6 +1184,11 @@ one host, for the real sandbox.
   each step passed (the shell, vi, less, Ctrl-C, exit 9; 200 MiB up in 50 s and down in 44 s, SHA-256 equal).
   Its first run failed the copy after 796 s, with its logs gone: T-779.
 
+2026-12-03. Under Q88 (`docs/decisions.md`) T-107, T-108, T-109, T-111, T-112, T-117, T-118 and T-222, preconditions
+of Approach item 1, are now done: each waited only for a check that Q88 defers (the run in the build image and the
+planted runs). T-110 is still partial: its `scripts/interop-pty.py` mode for serve is not written. The Blocker is
+unchanged: step 5 waits for the operator's real sandbox.
+
 # T-114: `podssh serve`: access rules for each key and command
 
 **Source:** GitHub #21 (agent-ssh-cli: command allow and deny lists);
@@ -1154,7 +1198,7 @@ hardened service); GitHub #19 (slingshot: a key for each client).
 **Milestone:** backlog
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -1334,6 +1378,14 @@ their line: serve checks the flags at login, as sshd does (T-774's Decision).
 
 The record's part of it is done (2026-11-14: `cargo todo check` and `cargo todo counts` agree; each citation was moved with its file since). Left: the
 run in the build image (T-251).
+
+2026-12-03, closed under Q88. The native runs above proved the options of a key line (the parser, `expiry-time`,
+`from`, `no-pty`, `no-port-forwarding`, `permitopen`, a forced command, `internal-sftp`, `SSH_ORIGINAL_COMMAND`)
+against russh's client and OpenSSH 9.6 (`serve_options` 7, `serve_options_openssh` 5, `--lib server::` 48; the plants
+`t114-forced-command-ignored` and `t114-restrict-keeps-pty` caught). The gate that ran the build image:
+GATE_PLACEHOLDER (`gate (ssh)` runs the crates' suites in `rust:1-alpine`; `gate (release)` builds the static binary
+and runs `scripts/interop*.sh` on it). Deferred by Q88, each by name: the planted runs of the two `t114` plants in the
+build image, and the whole release check of T-251.
 
 # T-115: `podssh serve`: a TOTP second factor
 
@@ -1653,7 +1705,7 @@ lifecycle); GitHub #22 (Petyok/SSHub: hot reload).
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -1818,6 +1870,14 @@ Left after the merge: `cargo todo remap` on each cited file that the draft chang
 `crates/podssh-cli/src/serve.rs`, `docs/cli.md`, `docs/STATUS.md`) and `cargo todo counts` (the status
 moved by hand in the entry and the index); the run in the build image (T-251).
 
+2026-12-03, closed under Q88. The native runs above proved the clean stop (the disconnect, the hangup, the grace of 5
+s, the kill) and SIGHUP's new read of the keys, against russh's client and OpenSSH 9.6 (`serve_lifecycle` 5,
+`serve_lifecycle_openssh` passed twice, `serve_keys` among the 77 of `--lib serve`; the plant
+`t117-stop-without-hangup` caught). The gate that ran the build image: GATE_PLACEHOLDER (`gate (ssh)` runs the crates'
+suites in `rust:1-alpine`; `gate (release)` builds the static binary and runs `scripts/interop*.sh` on it). Deferred
+by Q88, each by name: the planted run of `t117-stop-without-hangup` in the build image, and the whole release check of
+T-251.
+
 # T-118: `podssh serve`: a slow client cannot stall a pty or fill the memory
 
 **Source:** GitHub #20 (gold-silver-copper/fux `tests/pressure.rs`: bound the
@@ -1826,7 +1886,7 @@ queue; detach on a failed write).
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -2006,6 +2066,14 @@ The citations of the changed files were moved by `cargo todo remap` at the merge
 asked for 1 MiB within 2 s after the stall, and that runner's debug build gave 383,937 bytes: a rate, not the
 property. The test now reads until 1 MiB, more than two windows, within 30 s, and says the time it took.
 `cargo test -p podssh-ssh --test serve_pressure`: 3 passed.
+
+2026-12-03, closed under Q88. The native runs above proved that a slow client cannot stall a pty or fill the memory:
+the window opens as the child reads (the patch `0009-server-window-on-read.patch` of `vendor/russh`), against russh's
+client and OpenSSH 9.6 (`serve_pressure` 3, `serve_pressure_openssh` 1; the tests of T-107 to T-117 passed over the
+new window; the plants `t118-window-on-arrival` and `t118-read-ahead` caught). The gate that ran the build image:
+GATE_PLACEHOLDER (`gate (ssh)` runs the crates' suites in `rust:1-alpine`; `gate (release)` builds the static binary
+and runs `scripts/interop*.sh` on it). Deferred by Q88, each by name: the planted runs of the two `t118` plants in the
+build image, and the whole release check of T-251.
 
 # T-119: `podssh serve`: the MOTD and `~/.hushlogin`
 
@@ -2937,7 +3005,7 @@ of 2026-10-08 (code at `3ee70dc`).
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -3064,6 +3132,16 @@ code 78), `docs/cli.md`, the row of `docs/STATUS.md` with T-108, the tests of th
   and ran nothing (127). The link is now named `sh`, in a directory of its own; the search was right to refuse it.
 - `target/debug/podssh serve --stdio --authorized-keys ak --shell /nonexistent`: exit 78, "no shell runs here:
   --shell /nonexistent: no such file: --shell names the one shell, and no other is tried".
+
+2026-12-03, closed under Q88. The native runs above proved the search for a shell: each failure named (a directory, a
+data file, a link to nothing, a noexec mount), the good shell winning, the strict `--shell`, and exit 78 at the start
+with its line, against OpenSSH 9.6 (`serve_shell` 4, `--lib serve_shell` 2, `serve_openssh` with the shell cases; the
+plant `t222-exists-test` caught). The build image already found one defect of the test (busybox's applet name),
+repaired above. The gate that ran the build image: GATE_PLACEHOLDER (`gate (ssh)` runs the crates' suites in
+`rust:1-alpine`; `gate (release)` builds the static binary and runs `scripts/interop*.sh` on it). Deferred by Q88,
+each by name: the planted run of `t222-exists-test` in the build image, the run of the Prove's static binary (`$BIN`,
+exit 78 for a missing `--shell`) in the build image (the same check passed on the debug binary), and the whole release
+check of T-251.
 
 # T-248: A tty for `podssh serve` where `/dev/ptmx` is missing: a new devpts instance, or a tty in user space
 

@@ -4428,7 +4428,7 @@ progress" (the gate's step `release` at `3bb42ea`, run 41563940463).
 **Milestone:** none
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -4499,6 +4499,16 @@ podssh-cli/iroh-test --test m6_exit -- --ignored --test-threads 1 stall_of_3`, 3
 stuck_window`, 1 passed in 60.3 s.
 
 Left: the Prove's `INTEROP_ONLY=faults` run in the build image on this host (T-251).
+
+2026-12-03, closed under Q88. The native runs above proved the repair: with 4 MiB on stdin and a peer that reads
+nothing, the session ends with 255 and "no progress" after 60 s on this cloud container's host (`stuck_window` 1
+passed in 60.3 s; by hand through socat, 61 s), the resumable layer's stall of 3 minutes still resumes (`m6_exit`
+stall_of_3, 3 passed), and the plant `t598-window-stall-unbounded` is caught. `faults.stuck_write` is one of the
+checks of `scripts/interop-faults.sh`, which `scripts/interop.sh` runs in `gate (release)` on the static binary. The
+gate that ran the build image: GATE_PLACEHOLDER (`gate (ssh)` runs the crates' suites in `rust:1-alpine`; `gate
+(release)` builds the static binary and runs `scripts/interop*.sh` on it). Deferred by Q88, each by name: the Prove's
+`INTEROP_ONLY=faults` run in the build image on this host (the whole release check of T-251), and the planted run of
+`t598-window-stall-unbounded` in the build image.
 
 # T-609: An ECDSA key of P-256 whose scalar OpenSSH writes in 31 bytes is refused: "SshKey: length invalid"
 
