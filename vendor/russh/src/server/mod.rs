@@ -458,6 +458,14 @@ pub trait Handler: Sized {
         async { Ok(None) }
     }
 
+    /// A banner to send now, before the answer to a keyboard-interactive
+    /// step: RFC 4252 allows a banner at any time before the success. A
+    /// client may show a step's instruction only at a debug level (OpenSSH
+    /// 9.6), and shows a banner at its default level.
+    fn pending_banner(&mut self) -> impl Future<Output = Result<Option<String>, Self::Error>> + Send {
+        async { Ok(None) }
+    }
+
     /// Called when the client closes a channel.
     #[allow(unused_variables)]
     fn channel_close(

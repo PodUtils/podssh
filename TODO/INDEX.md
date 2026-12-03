@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1037 entries: 6 open, 35 partial, 15 blocked, 981 done.**
+**1037 entries: 5 open, 35 partial, 15 blocked, 982 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 113 | 123 |
-| P2 | 3 | 22 | 4 | 364 | 393 |
+| P2 | 2 | 22 | 4 | 365 | 393 |
 | P3 | 3 | 7 | 7 | 503 | 520 |
-| **All** | 6 | 35 | 15 | 981 | 1037 |
+| **All** | 5 | 35 | 15 | 982 | 1037 |
 
 ## Entries
 
@@ -1104,7 +1104,7 @@ repository and CI).
 | [T-1095](mesh.md) | P3 | M | M10 | feature | done | `podssh node --routes auto`: a node finds the networks that it reaches |
 | [T-1096](machine.md) | P3 | M | M10 | measurement | partial | DNS and UDP in a stream while a bulk copy runs on the same road: measured, and a lane of their own if slow |
 | [T-1097](ws.md) | P2 | S | M10 | feature | done | An `https://` proxy: TLS to the proxy, from podcrates `v0.87.0`'s `pod-proxy` |
-| [T-1098](serve.md) | P2 | S | M5 | defect | open | `serve --gateway approve:URL`: a keyless OpenSSH 9.6p1 client is let in without seeing the URL in the test |
+| [T-1098](serve.md) | P2 | S | M5 | defect | done | `serve --gateway approve:URL`: a keyless OpenSSH 9.6p1 client is let in without seeing the URL in the test |
 | [T-1099](robustness.md) | P1 | S | M10 | defect | done | `deny` is red: pin-project-lite 0.2.18 was yanked |
 | [T-1100](ssh.md) | P2 | M | M5 | feature | done | `podssh ssh` offers a user certificate: `CertificateFile`, and `KEY-cert.pub` beside `-i KEY` |
 | [T-1101](serve.md) | P3 | M | M5 | feature | done | `serve --revoked-keys`: the binary KRL of `ssh-keygen -k` |

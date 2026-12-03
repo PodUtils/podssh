@@ -280,6 +280,11 @@ impl russh::server::Handler for Gateway {
         Ok(self.approve_keyless(user, response.is_some()).await)
     }
 
+    // The approval's words as a banner too, which each client shows (T-1098).
+    async fn pending_banner(&mut self) -> Result<Option<String>, Self::Error> {
+        Ok(self.approving.as_mut().and_then(|a| a.take_banner()))
+    }
+
     // A session channel: its twin opens at the upstream first, so that the
     // client's open has the upstream's answer.
     async fn channel_open_session(

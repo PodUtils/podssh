@@ -728,11 +728,11 @@ with one rider.
 
 - A request with no signature (the probe, RFC 4252, section 7) calls
   `auth_publickey_offered` and answers `USERAUTH_PK_OK` on `Accept`
-  (`vendor/russh/src/server/encrypted.rs:1380-1398`). The callback sees the
+  (`vendor/russh/src/server/encrypted.rs:1387-1405`). The callback sees the
   user name and the key, and no proof of the key (`src/server/mod.rs:216-232`).
 - A signed request checks the signature over the session identifier and the
   request (`encrypted.rs:1225-1229`), and only then calls `auth_publickey`
-  (`:1331`) or, for a certificate, `auth_openssh_certificate` (`:1330`). The
+  (`:1338`) or, for a certificate, `auth_openssh_certificate` (`:1337`). The
   callback runs after the proof (`src/server/mod.rs:322-335`).
 - The rider: a signed request that no probe preceded calls
   `auth_publickey_offered` first (`encrypted.rs:1207-1216`). That includes

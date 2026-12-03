@@ -1140,6 +1140,13 @@ impl Encrypted {
                 let auth = handler
                     .auth_keyboard_interactive(&user, &submethods, None)
                     .await?;
+                if let Some(banner) = handler.pending_banner().await? {
+                    push_packet!(self.write, {
+                        self.write.push(msg::USERAUTH_BANNER);
+                        map_err!(banner.encode(&mut self.write))?;
+                        map_err!("".encode(&mut self.write))?;
+                    });
+                }
                 if reply_userauth_info_response(until, auth_request, &mut self.write, auth).await? {
                     self.state = EncryptedState::InitCompression
                 }
@@ -1489,6 +1496,13 @@ async fn read_userauth_info_response<H: Handler + Send, R: Reader>(
         let auth = handler
             .auth_keyboard_interactive(user, submethods, Some(Response(&mut responses.into_iter())))
             .await?;
+        if let Some(banner) = handler.pending_banner().await? {
+            push_packet!(write, {
+                write.push(msg::USERAUTH_BANNER);
+                map_err!(banner.encode(write))?;
+                map_err!("".encode(write))?;
+            });
+        }
         let resp = reply_userauth_info_response(until, auth_request, write, auth)
             .await
             .map_err(H::Error::from)?;

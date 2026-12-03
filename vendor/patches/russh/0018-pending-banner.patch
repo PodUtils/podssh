@@ -1,0 +1,51 @@
+diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
+index b16db14..b51cce9 100644
+--- a/src/server/encrypted.rs
++++ b/src/server/encrypted.rs
+@@ -1140,6 +1140,13 @@ impl Encrypted {
+                 let auth = handler
+                     .auth_keyboard_interactive(&user, &submethods, None)
+                     .await?;
++                if let Some(banner) = handler.pending_banner().await? {
++                    push_packet!(self.write, {
++                        self.write.push(msg::USERAUTH_BANNER);
++                        map_err!(banner.encode(&mut self.write))?;
++                        map_err!("".encode(&mut self.write))?;
++                    });
++                }
+                 if reply_userauth_info_response(until, auth_request, &mut self.write, auth).await? {
+                     self.state = EncryptedState::InitCompression
+                 }
+@@ -1489,6 +1496,13 @@ async fn read_userauth_info_response<H: Handler + Send, R: Reader>(
+         let auth = handler
+             .auth_keyboard_interactive(user, submethods, Some(Response(&mut responses.into_iter())))
+             .await?;
++        if let Some(banner) = handler.pending_banner().await? {
++            push_packet!(write, {
++                write.push(msg::USERAUTH_BANNER);
++                map_err!(banner.encode(write))?;
++                map_err!("".encode(write))?;
++            });
++        }
+         let resp = reply_userauth_info_response(until, auth_request, write, auth)
+             .await
+             .map_err(H::Error::from)?;
+diff --git a/src/server/mod.rs b/src/server/mod.rs
+index f75ca8c..22284e1 100644
+--- a/src/server/mod.rs
++++ b/src/server/mod.rs
+@@ -458,6 +458,14 @@ pub trait Handler: Sized {
+         async { Ok(None) }
+     }
+ 
++    /// A banner to send now, before the answer to a keyboard-interactive
++    /// step: RFC 4252 allows a banner at any time before the success. A
++    /// client may show a step's instruction only at a debug level (OpenSSH
++    /// 9.6), and shows a banner at its default level.
++    fn pending_banner(&mut self) -> impl Future<Output = Result<Option<String>, Self::Error>> + Send {
++        async { Ok(None) }
++    }
++
+     /// Called when the client closes a channel.
+     #[allow(unused_variables)]
+     fn channel_close(

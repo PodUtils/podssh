@@ -54,6 +54,10 @@ pub(super) struct Approving {
     /// A key signed: no login with no key after it.
     keyed: bool,
     keyless: Keyless,
+    /// What the client is told by a banner before the next step's answer:
+    /// OpenSSH 9.6 shows a keyboard-interactive instruction at `-v` alone
+    /// (T-1098).
+    banner: Option<String>,
     /// The pending login that was let in, and its waiter.
     waiter: Option<(Waiter, Pending)>,
     shared: Arc<Shared>,
@@ -69,11 +73,17 @@ impl Approving {
             asked: 0,
             keyed: false,
             keyless: Keyless::No,
+            banner: None,
             waiter: None,
             shared: Arc::default(),
             held: HashMap::new(),
             decisions: trail.decisions(),
         }
+    }
+
+    /// The banner that waits for the next answer, once (T-1098).
+    pub(super) fn take_banner(&mut self) -> Option<String> {
+        self.banner.take()
     }
 
     /// End each task of the connection: the waiter, each channel's wait.
@@ -371,6 +381,7 @@ impl Gateway {
                 let target = a.arrival.target(user).map(str::to_string);
                 let text = service::message(&a.approval.label, &pending, None, target.as_deref(), a.approval.hold_pty);
                 a.keyless = Keyless::Told(pending, target);
+                a.banner = Some(format!("{}\n", text.join("\n")));
                 self.trail.auth(Verdict::Partial, user, None, KEYLESS, Some("waits for the operator's approval"));
                 told(text.join("\n"))
             }
@@ -410,6 +421,9 @@ impl Gateway {
         };
         let line = service::refused(&label, &refusal);
         self.refuse_by(user, "none", &line, KEYLESS);
+        if let Some(a) = self.approving.as_mut() {
+            a.banner = Some(format!("{line}\n"));
+        }
         told(line)
     }
 }

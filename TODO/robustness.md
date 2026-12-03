@@ -5091,7 +5091,7 @@ end sends while podssh waits.
 - `io::beside` is made public (`pub mod beside`, its `Source`, `Backlog`, `next` and `beside`), so that `podssh ping`
   in podssh-cli takes the same one; a second copy in podssh-cli lost (two copies of one rule drift).
 - serve's gateway (`crates/podssh-ssh/src/server/gateway/pump.rs`) has the shape: russh's server loop also puts each
-  CHANNEL_DATA into the channel's bounded queue inline (`vendor/russh/src/server/encrypted.rs:1632`), so the gateway's
+  CHANNEL_DATA into the channel's bounded queue inline (`vendor/russh/src/server/encrypted.rs:1646`), so the gateway's
   two tasks close a cycle of four waits (the client's side on the upstream's loop, that loop on the upstream side's
   queue, that side on the client's loop, that loop on the client side's queue). Each write of each side goes beside
   its own reads, each side's backlog bounded at 2 MiB (`ASIDE`), not the pump's 16 MiB: a gateway carries many
