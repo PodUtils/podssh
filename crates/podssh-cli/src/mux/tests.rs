@@ -100,3 +100,31 @@ fn the_master_is_podssh_ssh_with_its_socket() {
     assert_eq!(ssh.options.first().map(String::as_str), Some("ControlPersist=600"));
     assert!(ssh.command.is_empty());
 }
+
+/// A `start` that finds its mux running names each forward and flag that
+/// the mux did not take, and `forward add` where a forward was given
+/// (T-1114); with none given, the line says only that it runs.
+#[test]
+fn a_start_against_a_running_mux_names_what_it_did_not_take() {
+    #[rustfmt::skip]
+    let rows: &[(&[&str], &[&str], bool)] = &[
+        (&["start", "user@h"], &[], false),
+        (&["start", "-v", "user@h"], &[], false),
+        (&["start", "-L", "8080:db:5432", "-D", "1080", "user@h"], &["-L 8080:db:5432", "-D 1080"], true),
+        (&["start", "--control-persist", "10m", "user@h"], &["--control-persist 10m"], false),
+        (&["start", "-p", "2222", "user@h"], &["the connection flags"], false),
+        (&["start", "--direct", "-D", "1080", "user@h"], &["-D 1080", "the connection flags"], true),
+    ];
+    for (words, named, forward) in rows {
+        let mut given = args(words);
+        check(&mut given).unwrap();
+        let line = runs_already(&given, 42);
+        assert!(line.starts_with("podssh mux: the mux of user@h runs already (pid 42)"), "{words:?}: {line}");
+        assert_eq!(line.contains("took none of"), !named.is_empty(), "{words:?}: {line}");
+        for name in *named {
+            assert!(line.contains(name), "{words:?}: {line}");
+        }
+        assert_eq!(line.contains("podssh mux forward add -L SPEC user@h"), *forward, "{words:?}: {line}");
+        assert!(!line.contains('\n'), "{words:?}: one line");
+    }
+}

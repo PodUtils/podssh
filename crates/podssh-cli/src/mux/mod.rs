@@ -14,7 +14,9 @@
 //!
 //! **A listener that the user asks for** (AGENTS.md, rule 2): the socket or
 //! the pipe is made only by `start`, after `PODSSH_LISTEN` is read (78), and
-//! its bind is the probe. A client of another user is closed.
+//! its bind is the probe. A client of another user is closed. `forward add`
+//! asks the mux for a listener, so it reads `PODSSH_LISTEN` too, before it
+//! asks (T-1114): the mux's own run read it at its start, not now.
 
 mod place;
 
@@ -139,6 +141,11 @@ pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -
     // -q to the master, which says what it says itself.
     let mut sink = std::io::sink();
     let err: &mut dyn Write = if args.ssh.quiet > 0 && ask != Ask::Start { &mut sink } else { err };
+    if matches!(ask, Ask::Forward { add: true, .. }) {
+        if let Err(refusal) = crate::pipe::listen::allowed() {
+            return refusal.report("mux", err);
+        }
+    }
     match ask {
         Ask::Start => backend::start(&args, tty, out, err),
         Ask::Exec(command) => backend::exec(&args, &command, out, err),
@@ -246,6 +253,31 @@ fn connection_flags(ssh: &SshArgs) -> bool {
     given.tty = 0;
     given.stdin_null = false;
     given != SshArgs::default()
+}
+
+/// The line of a `start` that found its host's mux running: that mux keeps
+/// the forwards and the flags of its own start, so the line names each that
+/// this one gave and the mux did not take (T-1114), and how to add a forward.
+pub(crate) fn runs_already(args: &MuxArgs, pid: impl std::fmt::Display) -> String {
+    let host = args.host();
+    let ssh = &args.ssh;
+    let mut not_taken: Vec<String> = ssh.local_forwards.iter().map(|s| format!("-L {s}")).collect();
+    not_taken.extend(ssh.dynamic_forwards.iter().map(|s| format!("-D {s}")));
+    if let Some(persist) = &args.control_persist {
+        not_taken.push(format!("--control-persist {persist}"));
+    }
+    if connection_flags(ssh) {
+        not_taken.push("the connection flags".into());
+    }
+    let mut line = format!("podssh mux: the mux of {host} runs already (pid {pid})");
+    if !not_taken.is_empty() {
+        let forwards = !ssh.local_forwards.is_empty() || !ssh.dynamic_forwards.is_empty();
+        line.push_str(&format!("; it keeps those of its own start and took none of {}", not_taken.join(", ")));
+        if forwards {
+            line.push_str(&format!(": podssh mux forward add -L SPEC {host} adds a forward to it"));
+        }
+    }
+    line
 }
 
 /// A runtime for one run, or the line that says why there is none.

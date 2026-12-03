@@ -350,10 +350,16 @@ pub fn files() -> Vec<(Vec<String>, String)> {
                 .to_string(),
         ),
         (
-            vec![format!("mux{}HOST.sock", std::path::MAIN_SEPARATOR)],
+            vec![
+                format!("mux{}KEY.sock", std::path::MAIN_SEPARATOR),
+                format!("mux{}KEY.host", std::path::MAIN_SEPARATOR),
+            ],
             "The socket of the mux of each host on Unix (podssh mux), in the cache: the directory mux has mode \
              0700, and each socket mode 0600; it is the control socket of podssh ssh -M, and goes when the mux \
-             ends. A socket that nobody serves is replaced by the next start of its host. On Windows a mux has a \
+             ends. KEY is the host, or a part of it and a digest (see podssh mux). A socket that nobody serves is \
+             replaced by the next start of its host. KEY.host, mode 0600, keeps the host as start named it, for \
+             podssh mux list. stop removes it, and list removes one with no socket beside it. Where the path is \
+             too long for a socket's address, the next directory of the cache takes both. On Windows a mux has a \
              named pipe of this user's in its place, and no file."
                 .to_string(),
         ),

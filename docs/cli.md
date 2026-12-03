@@ -7913,43 +7913,62 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   connection is up, with the place of the mux on stdout, and the line of
   `-f` (its pid and its log) on stderr; 0 at once, with a line, when a mux
   of HOST answers already; else the connection's code (255 for a
-  connection or a login that failed). `-L` and `-D` of `start` are served
-  by the mux. `--control-persist yes|TIME`: the mux ends after TIME with no
-  client (a forward is no client, as for OpenSSH's `ControlPersist`); `yes`,
-  the default, keeps it until `stop` or the end of its connection.
+  connection or a login that failed). That line names each `-L`, `-D`,
+  `--control-persist` and connection flag that this `start` gave and the
+  running mux did not take, and `podssh mux forward add` (T-1114): adding
+  them would make a second `start` fail at its bind. `-L` and `-D` of
+  `start` are served by the mux. `--control-persist yes|no|TIME`: the mux
+  ends after TIME with no client (a forward is no client, as for OpenSSH's
+  `ControlPersist`); `yes`, the default, keeps it until `stop` or the end
+  of its connection, and `no` is the same (a mux has no session of its
+  own).
 - `podssh mux exec [-n] [-t] HOST COMMAND`: COMMAND through the mux, with
   this process's stdin, stdout and stderr; the exit code is the command's,
   or 255 when no mux of HOST answers or the mux ended before the status.
+  A connection lost in the command says so in one line, as `podssh ssh`
+  says it: the client's hello asks the extension `lost@podssh`, and the
+  master then sends a FAILURE with that line after SESSION_OPENED
+  (T-1114); OpenSSH's client asks none, so it reads none.
   `-t` asks for a pty, on Unix only (64 on Windows).
 - `podssh mux forward add|rm -L SPEC HOST` (or `-D SPEC`): one forward
   opened or closed live on the mux; the other forwards and the commands
   that run stay. A refusal (a port in use, a forward that is not there) is
-  255 with the reason.
+  255 with the reason. `forward add` reads `PODSSH_LISTEN` before it asks
+  the mux (78 with `no`): the mux read it at its own start.
 - `podssh mux check HOST` writes `running`, the pid and the place, with a
   tab between them; `podssh mux stop HOST` ends the mux and its connection;
-  `podssh mux list` writes a line for each mux of this user: its host,
-  `running` and the pid or `no-answer`, and its place. Each exits 255 when
-  no mux of HOST answers, as OpenSSH's `-O` does with no master.
+  `podssh mux list` writes four fields for each mux of this user: its host
+  as `start` named it, `running` and the pid (or `no-answer` and `-`), and
+  its place. Each exits 255 when no mux of HOST answers, as OpenSSH's `-O`
+  does with no master.
 - **The place.** Each subcommand names the host as `start` named it. A host
-  of letters, digits, `.`, `_`, `-` and `@` (64 at most) is the name of its
-  place; another gets its plain part and a digest of the whole. On Unix the
-  place is `HOST.sock` in the directory `mux` of the cache, made mode 0700,
-  the socket mode 0600, a client of another user closed (the master's own
-  check). On Windows it is the pipe `\\.\pipe\podssh-mux-USER-HOST`,
+  of letters, digits, `.`, `_`, `-` and `@` (64 at most) is the KEY of its
+  place; another gets its plain part and a digest of the whole, and a
+  client takes that KEY too. On Unix the place is `KEY.sock` in the
+  directory `mux` of the first directory of the cache whose path fits a
+  socket's address (else the next, such as the temporary directory), made
+  mode 0700, the socket mode 0600, a client of another user closed (the
+  master's own check). `KEY.host` beside it (0600, a new file and a
+  rename) keeps the host as `start` named it, for `list`; a file whose
+  host has another KEY is not taken (T-1114). On Windows it is the pipe
+  `\\.\pipe\podssh-mux-USER-KEY`,
   USER a digest of this user's SID: its security descriptor has one entry,
   this user's, its first instance is made with
   `FILE_FLAG_FIRST_PIPE_INSTANCE` and refuses remote clients, the daemon
   closes a client whose process runs as another user, and a client sends
-  no command to a pipe whose server runs as another user (77).
+  no command to a pipe whose server runs as another user (77); the
+  daemon's reply to `check` carries the host, for `list`.
 - **A listener that the user asks for** (AGENTS.md, rule 2): `start` alone
   makes the socket or the pipe, after `PODSSH_LISTEN` (78 with `no`), and
-  the bind is the probe. A podssh started again by `-f` is no helper (Q61).
+  the bind is the probe; `forward add` reads `PODSSH_LISTEN` too, before it
+  asks the mux for a listener. A podssh started again by `-f` is no helper (Q61).
 - **The risk:** each program that runs as you can run commands through the
   mux, as it can with your keys. No key, password or token crosses the
   socket or the pipe.
 - Exit codes: 0; 64 a usage error; 77 a pipe of another user; 78
-  `PODSSH_LISTEN=no`, or no place for the socket; 255 no mux of HOST, a
-  refused forward, or a connection or a login that failed at `start`; else
+  `PODSSH_LISTEN=no` (at `start` or `forward add`), or no place for the
+  socket; 255 no mux of HOST, a refused forward, a connection lost in a
+  command, or a connection or a login that failed at `start`; else
   the command's status for `exec`.
 
 ## `podssh session`

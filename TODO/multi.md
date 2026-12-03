@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8113-8228`); they cannot define a group.
+  (`docs/cli.md:8132-8247`); they cannot define a group.
 
 ## Approach
 
@@ -1820,7 +1820,7 @@ a ticket, or a tool that asks an AI.
 
 1. A variable `PODSSH_ERROR_PROGRAM`: one program, with no shell and no
    arguments, as `SSH_ASKPASS`. Add it to `VARIABLES`
-   (`crates/podssh-cli/src/man/facts.rs:46-292`).
+   (`crates/podssh-cli/src/man/facts.rs:46-293`).
 2. When: only when podssh itself fails: a usage error (64), a configuration
    error (78), 69, 70, 77, or 255 for a failure of podssh. Never after a
    success, and never for the status of a remote command or of an `exec:`
@@ -2017,7 +2017,7 @@ queue, no wait for a result, and no way to get the output back.
    gives one object.
 4. `job wait HOST ID [--timeout D]` reads `state` every 5 s until it is
    `done`, and exits with the job's status. When the limit passes first, it
-   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-201`.
+   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-202`.
 5. `job fetch HOST ID [DIR]` copies `out`, and the files that `--files GLOB`
    names, with the engine of T-134; DIR is `./podssh-job-ID` by default.
 6. With a list of hosts (T-184), `submit` picks the host with the fewest
@@ -2086,7 +2086,7 @@ one running and two queued must fail.
 ## Correction
 
 2026-10-09 (T-134): 75 (`EX_TEMPFAIL`) is in the table of exit codes
-already (`crates/podssh-cli/src/man/data.rs:17-201`), for a `--timeout` of
+already (`crates/podssh-cli/src/man/data.rs:17-202`), for a `--timeout` of
 `cp` that passed; this entry adds its sentence for `job wait`.
 
 2026-10-13 (the draft of T-197): T-193 runs a job under tmux only; the
@@ -3127,7 +3127,7 @@ the two failures at once fails.
   `podssh mcp` reads already.
 - The Prove's `exit 3` on one host and `exit 0` on another: the test's server runs one command
   on each host, and its hosts differ by their users alone, so `cat` gives 0, and 127 for a user
-  `bare-...`, whose host has no `cat` (`crates/podssh-cli/tests/ssh_harness/mod.rs:292`), and
+  `bare-...`, whose host has no `cat` (`crates/podssh-cli/tests/ssh_harness/mod.rs:293`), and
   `exit 3` gives 3 on each host. In `scripts/interop-each.sh` the command by the server's port
   gives 0 from OpenSSH and 3 from Dropbear.
 
@@ -4962,7 +4962,7 @@ Windows (the `windows` job of CI, and T-251's release checks).
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -4990,6 +4990,42 @@ One line for each end (F1), the listener's refusal for `forward add` as for `sta
 socket and written by `list` (F5: a file of the host's words beside the socket, or the key's digest and the host),
 a line that names what `start` did not take (F10), and the manual matched to each output (F11).
 
+## Decision
+
+- F1, where the line comes from: the master says it. Its session knows whether its connection ended (the channel
+  ended with no Close, and the handle is closed within 0.5 s); the client cannot tell a lost link from a master that
+  `stop` ended, or from a server that closed the channel with no status. So a client of podssh's asks the extension
+  `lost@podssh` in its hello, and the master then sends, after SESSION_OPENED and in place of EXIT_MESSAGE, a
+  FAILURE with `podssh ssh`'s own words: "the connection to HOST was lost before the session ended", or the words of
+  a cut after the status (T-461). Lost: a probe of the socket or of the master's pid after the end (it races the
+  master's exit, and a pid of another PID namespace is no proof); a line on each end with no status (a server that
+  closes the channel with no status is no lost link, and `podssh ssh` says nothing there either); a new message type
+  (OpenSSH's client stops at an unknown one, so the ask of the hello is needed anyway). `podssh ssh -S` through a
+  podssh master gets the same line.
+- F2: `forward add` reads `PODSSH_LISTEN` in `mux::run`, before the mux is asked, on Unix and Windows (78). The mux
+  read it at its own start; asking the mux to read the client's would change the protocol of OpenSSH's `-O forward`.
+  `forward rm` closes a listener and is not refused.
+- F5: the host's words are kept beside the socket in `KEY.host` (0600, a new file and a rename), written by the
+  `start` that made the master once it is up; `list` takes it only when it is one line whose key is the socket's,
+  else it writes the key. `stop` removes it, and `list` removes one with no socket. A key (with its digest) also
+  names its mux for `check`, `stop` and the others. On Windows the daemon's `check` reply carries the host. Lost: the
+  host inside the master's reply to `check` on Unix (OpenSSH's ALIVE carries a pid only, and a new message would
+  not reach an OpenSSH client's `-O check`); a reversible key (a long host would not fit the socket's address). The
+  manual now says that a plain host of at most 64 characters is the KEY, and that a path too long for a socket's
+  address moves it to the next directory of the cache (the temporary directory, for example), whose place `start`
+  writes on stdout.
+- F10: a `start` that finds its mux running still exits 0, with its one line on stderr naming each `-L`, `-D`,
+  `--control-persist` and connection flag that it gave and the mux did not take, and `podssh mux forward add` where
+  a forward was given. Lost: adding the forwards to the running mux, as OpenSSH's client does through a master (a
+  script that runs the same `start` twice would then fail at the second bind of each port); a refusal with 64 or 75
+  (start's documented 0 when its mux answers, which a script that starts at each run relies on); silence (the
+  defect).
+- F11: the output is matched to a table, not the manual to the output: `check` writes `running`, the pid and the
+  place (no `pid ` word); `list` writes four fields always, `no-answer` and `-` for a mux that does not answer. A
+  field with a word in it breaks a reader that splits at the tab. `--control-persist no` is documented (the same as
+  `yes`: a mux has no session of its own), and ENVIRONMENT's `PODSSH_LISTEN` and EXIT STATUS's 78 name `mux start`
+  and `mux forward add`.
+
 ## Prove
 
 ```sh
@@ -4997,3 +5033,46 @@ export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test mux
 cargo test -p podssh-cli --lib mux::
 ```
+
+## Done
+
+Drafted 2026-12-03 by a drafting agent; UNVERIFIED (nothing was built or run; `python3 scripts/check-repo.py` only).
+Files: `crates/podssh-ssh/src/mux/{proto,client,master,msession}.rs` (F1: the hello's `lost@podssh`, the master's
+FAILURE, the client's line), `crates/podssh-cli/src/mux/{mod,unix,place,win_client,win_daemon,tests}.rs`,
+`crates/podssh-cli/src/man/{notes_mux,data,data_files,facts}.rs`, `crates/podssh-cli/src/flags/mux.rs`,
+`docs/cli.md`, `crates/podssh-cli/tests/mux.rs` (rows for F1, F2, F5, F10, F11), and the harness's `cut-bare N`
+(`tests/ssh_harness/cut.rs`: a cut with no status).
+
+To run when merged:
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test mux
+cargo test -p podssh-cli --lib mux::
+cargo test -p podssh-ssh --lib mux::
+cargo test -p podssh-cli --lib man::
+cargo run -q -p podssh-cli -- man --llms full > llms-full.txt
+cargo run -q -p podssh-cli -- man --llms index > llms.txt
+cargo todo remap docs/cli.md
+cargo todo check
+python scripts/check-repo.py
+```
+
+UNVERIFIED: that it compiles on Unix and on Windows (`win_client.rs`, `win_daemon.rs`: `pid_of` now gives the pid
+and the host; `serve_on` and `client` take the host; `place::is_key` is allowed dead on Windows); that the master's
+handle reads closed within 0.5 s of the channel's end on a lost link (`link_lost` in `msession.rs`); that the
+detached master of `mux start` serves its client to the end after its connection ends (`alongside` drains it), so
+the FAILURE reaches the client before the master exits; that an OpenSSH master passes over the client's
+`lost@podssh` (OpenSSH's `mux_master_process_hello` logs an unknown extension at debug); that
+`podssh_relay::cache::replace_private` and `read_private_up_to` take these arguments; `llms-full.txt` and the lines
+that `TODO/` cites in `docs/cli.md` were not written again.
+
+Merged 2026-12-03 (Linux x86_64, Rust 1.99.0, OpenSSH 9.6p1), no conflict and no repair. Clippy of the gate's
+packages: clean; `cargo check --tests --target x86_64-pc-windows-gnu -p podssh-cli -p podssh-ssh`: clean;
+`podssh-ssh --lib` 698 and `podssh-cli --lib` 1,521 passed (`mux::` among them); `--test mux` 4 (F1's line on a cut
+with and with no status, F2's 78 with no listener, F5's host in `list` and `check` by host and by key, F10's line),
+`--test ssh_control` 4, `--test frames_e2e` 5 (through a master too), `--test man_page` 12, `--test man_flag_parity` 7,
+`--test flag_table` 9, `--test io_error_lines` 6: passed. By hand, against a throwaway sshd: OpenSSH's `ssh -S SOCKET
+-O check` ("Master running") and `ssh -S SOCKET HOST CMD` work on podssh's master with its new hello, and `mux list`
+writes the host. Planted: `forward add` that skips `PODSSH_LISTEN` fails `--test mux` at "forward add -L", and the test
+passes on the code. Each UNVERIFIED above holds by these runs.

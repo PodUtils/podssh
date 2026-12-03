@@ -41,7 +41,8 @@
 //! is a shell's prompt, for the expect rules (T-191, `prompt.rs`).
 //! On one of `start_shell`, each command runs in `sh` (T-193, `shell.rs`).
 //! `cut N` and `cut-eof N` give the status 0 and N bytes, then cut the
-//! connection with no word, with no EOF or after it (T-461, `cut.rs`).
+//! connection with no word, with no EOF or after it (T-461, `cut.rs`);
+//! `cut-bare N` gives no status (T-1114).
 //! For `gone-...` users the server ends the connection right after the
 //! login, and `nosession-...` refuses each session (T-464, `gone.rs`). The
 //! users `preflight-...` get a server for `health --preflight` (T-482).

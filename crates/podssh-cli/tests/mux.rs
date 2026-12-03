@@ -3,7 +3,9 @@
 //! `exec` and two forwards go over its one connection, `forward rm` closes
 //! one forward live while the other still carries, `check` and `stop` speak
 //! to it; with no mux, `exec` fails with 255, and `PODSSH_LISTEN=no`
-//! refuses `start` (78). On Unix the mux is `podssh ssh`'s control master,
+//! refuses `start` and `forward add` (78). A lost connection in a command
+//! says so with 255, `list` names a host as `start` did, and a second
+//! `start` names what it did not take (T-1114). On Unix the mux is `podssh ssh`'s control master,
 //! so this is the front over it; Windows' named pipe has `src/mux/frame.rs`'s
 //! tests and the lead's build for Windows.
 #![cfg(unix)]
@@ -83,6 +85,11 @@ impl Setup {
 
     /// `mux start` with the flags of the test's server.
     fn start(&self) -> Command {
+        self.start_as(HOST)
+    }
+
+    /// [`start`](Self::start) of `host`, a name of the test's server.
+    fn start_as(&self, host: &str) -> Command {
         let known = format!("UserKnownHostsFile={}", self.home.join("known_hosts").display());
         let port = self.port.to_string();
         self.mux(&[
@@ -96,7 +103,7 @@ impl Setup {
             "StrictHostKeyChecking=accept-new",
             "-o",
             &known,
-            HOST,
+            host,
         ])
     }
 }
@@ -160,6 +167,35 @@ fn echoes(port: u16) -> bool {
     stream.read_exact(&mut got).is_ok() && &got == b"ping"
 }
 
+/// Within the limit, the file at `path` is gone.
+fn gone(path: &str) -> bool {
+    let deadline = Instant::now() + LIMIT;
+    while std::path::Path::new(path).exists() {
+        if Instant::now() > deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    true
+}
+
+/// The fields of the one line of `out`'s stdout, split at each tab.
+fn fields(out: &Output) -> Vec<String> {
+    let text = text(&out.stdout);
+    assert_eq!(text.lines().count(), 1, "one line: {text:?}");
+    text.trim_end().split('\t').map(str::to_string).collect()
+}
+
+/// The fields of the line of `list` whose place is `socket`, if one is: the
+/// other directories of the cache may hold another mux of this user.
+fn listed(s: &Setup, socket: &str) -> Option<Vec<String>> {
+    let out = ran(s.mux(&["list"]));
+    assert_eq!(out.status.code(), Some(0), "list: {}", text(&out.stderr));
+    let text = text(&out.stdout);
+    let line = text.lines().find(|line| line.ends_with(&format!("\t{socket}")))?;
+    Some(line.split('\t').map(str::to_string).collect())
+}
+
 /// Within the limit, nothing listens on `port` any more.
 fn closed(port: u16) -> bool {
     let deadline = Instant::now() + LIMIT;
@@ -182,10 +218,22 @@ fn one_connection_carries_each_exec_and_each_forward_until_stop() {
     let socket = text(&out.stdout).trim().to_string();
     assert!(socket.ends_with("/mux/podtest@127.0.0.1.sock"), "start's stdout: {socket:?}");
     assert!(std::path::Path::new(&socket).exists(), "no socket at {socket}");
-    // A second start finds it, and makes nothing.
-    let again = ran(s.start());
-    assert_eq!(again.status.code(), Some(0), "{}", text(&again.stderr));
-    assert!(text(&again.stderr).contains("runs already"), "{}", text(&again.stderr));
+    // A second start finds it, makes nothing, and names what it did not
+    // take: its forward and the connection flags of the test.
+    let target = echo_server();
+    let (one, two, three) = (free_port(), free_port(), free_port());
+    let spec = |port: u16| format!("{port}:127.0.0.1:{target}");
+    let mut again = s.start();
+    again.args(["-L", &spec(three)]);
+    let again = ran(again);
+    let said = text(&again.stderr);
+    assert_eq!(again.status.code(), Some(0), "{said}");
+    assert_eq!(said.lines().count(), 1, "one line: {said}");
+    let not_taken = format!("-L {}", spec(three));
+    for words in ["runs already", not_taken.as_str(), "the connection flags", "podssh mux forward add -L"] {
+        assert!(said.contains(words), "{words}: {said}");
+    }
+    assert!(TcpStream::connect(("127.0.0.1", three)).is_err(), "a start that found its mux opened a forward");
     // Two commands, each through the one connection.
     for _ in 0..2 {
         let out = ran(s.mux(&["exec", HOST, "greet"]));
@@ -197,10 +245,16 @@ fn one_connection_carries_each_exec_and_each_forward_until_stop() {
     let out = ran(s.mux(&["exec", HOST, &append]));
     assert_eq!(out.status.code(), Some(3), "the command's status: {}", text(&out.stderr));
     assert_eq!(s.connections.load(Ordering::SeqCst), 1, "each exec went over the mux's one connection");
+    // PODSSH_LISTEN=no refuses a forward before the mux is asked (78).
+    for (flag, forward) in [("-L", spec(three)), ("-D", three.to_string())] {
+        let mut cmd = s.mux(&["forward", "add", flag, &forward, HOST]);
+        cmd.env("PODSSH_LISTEN", "no");
+        let out = ran(cmd);
+        assert_eq!(out.status.code(), Some(78), "forward add {flag}: {}", text(&out.stderr));
+        assert!(text(&out.stderr).contains("PODSSH_LISTEN=no"), "{}", text(&out.stderr));
+        assert!(TcpStream::connect(("127.0.0.1", three)).is_err(), "forward add {flag} listened");
+    }
     // Two forwards added live; one removed, and the other still carries.
-    let target = echo_server();
-    let (one, two) = (free_port(), free_port());
-    let spec = |port: u16| format!("{port}:127.0.0.1:{target}");
     for port in [one, two] {
         let out = ran(s.mux(&["forward", "add", "-L", &spec(port), HOST]));
         assert_eq!(out.status.code(), Some(0), "forward add {port}: {}", text(&out.stderr));
@@ -213,19 +267,18 @@ fn one_connection_carries_each_exec_and_each_forward_until_stop() {
     let out = ran(s.mux(&["forward", "rm", "-L", &spec(one), HOST]));
     assert_eq!(out.status.code(), Some(255), "a forward that is gone: {}", text(&out.stderr));
     assert_eq!(s.connections.load(Ordering::SeqCst), 1, "the forwards went over the same connection");
-    // check, list, then stop: the mux ends, and its socket goes.
+    // check, list, then stop: the mux ends, and its socket goes. check
+    // writes running, the pid and the socket; list, the host first.
     let out = ran(s.mux(&["check", HOST]));
     assert_eq!(out.status.code(), Some(0), "check: {}", text(&out.stderr));
-    assert!(text(&out.stdout).starts_with("running\tpid "), "{}", text(&out.stdout));
-    let out = ran(s.mux(&["list"]));
-    assert!(text(&out.stdout).starts_with("podtest@127.0.0.1\trunning\tpid "), "{}", text(&out.stdout));
+    let check = fields(&out);
+    assert_eq!(check.len(), 3, "{check:?}");
+    assert!(check[0] == "running" && check[1].parse::<u32>().is_ok() && check[2] == socket, "{check:?}");
+    let row = listed(&s, &socket).expect("list names the mux");
+    assert_eq!(row, [HOST, "running", check[1].as_str(), socket.as_str()], "list");
     let out = ran(s.mux(&["stop", HOST]));
     assert_eq!(out.status.code(), Some(0), "stop: {}", text(&out.stderr));
-    let deadline = Instant::now() + LIMIT;
-    while std::path::Path::new(&socket).exists() {
-        assert!(Instant::now() < deadline, "the socket stayed after stop");
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    assert!(gone(&socket), "the socket stayed after stop");
     assert!(closed(two), "a forward of the mux outlived it");
     let out = ran(s.mux(&["exec", HOST, "greet"]));
     assert_eq!(out.status.code(), Some(255), "exec with no mux: {}", text(&out.stderr));
@@ -243,4 +296,54 @@ fn no_listener_is_made_where_podssh_listen_is_no() {
     assert_eq!(s.connections.load(Ordering::SeqCst), 0, "a refused start connected");
     let out = ran(s.mux(&["check", HOST]));
     assert_eq!(out.status.code(), Some(255), "{}", text(&out.stderr));
+}
+
+/// A host that is no plain name is listed as `start` named it, and `check`
+/// and `stop` take it, as they take the key of its socket (T-1114, F5).
+#[test]
+fn a_host_that_is_no_plain_name_is_listed_as_start_named_it() {
+    let s = setup("named");
+    // The port is -p's, as in each start of the test.
+    let host = format!("ssh://{HOST}");
+    let out = ran(s.start_as(&host));
+    let err = text(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "start: {err}");
+    let _mux = Detached(pid_of(&err));
+    let socket = text(&out.stdout).trim().to_string();
+    let key = socket.rsplit('/').next().and_then(|name| name.strip_suffix(".sock")).unwrap().to_string();
+    assert!(key.contains('+'), "a host with :/ has a key with a digest: {key}");
+    let row = listed(&s, &socket).expect("list names the mux");
+    assert_eq!((row.len(), row[0].as_str(), row[1].as_str()), (4, host.as_str(), "running"), "{row:?}");
+    for name in [host.as_str(), key.as_str()] {
+        let out = ran(s.mux(&["check", name]));
+        assert_eq!(out.status.code(), Some(0), "check {name}: {}", text(&out.stderr));
+    }
+    let out = ran(s.mux(&["stop", &host]));
+    assert_eq!(out.status.code(), Some(0), "stop: {}", text(&out.stderr));
+    assert!(gone(&socket), "the socket stayed after stop");
+    let kept = std::path::Path::new(&socket).with_extension("host");
+    assert!(!kept.exists(), "the host's file stayed after stop: {}", kept.display());
+    assert_eq!(listed(&s, &socket), None, "list names a mux that stopped");
+}
+
+/// A connection lost in a command says so in one line, and gives 255, as
+/// `podssh ssh` says it; the mux ends with its connection (T-1114, F1).
+#[test]
+fn a_connection_lost_in_a_command_says_so() {
+    let s = setup("lost");
+    for (command, said) in [
+        ("cut-bare 0", "was lost before the session ended"),
+        ("cut 0", "was lost before the output ended (the remote command had exited with 0)"),
+    ] {
+        let out = ran(s.start());
+        let err = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(0), "start: {err}");
+        let _mux = Detached(pid_of(&err));
+        let socket = text(&out.stdout).trim().to_string();
+        let out = ran(s.mux(&["exec", HOST, command]));
+        let err = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(255), "{command}: {err}");
+        assert_eq!(err.lines().filter(|line| line.contains(said)).count(), 1, "{command}: {err}");
+        assert!(gone(&socket), "{command}: the mux outlived its connection");
+    }
 }

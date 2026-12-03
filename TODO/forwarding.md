@@ -899,8 +899,8 @@ as a TCP host again, and the gate's check fails with the server's error.
 2026-10-11. The target of `-W` is `StdioTarget`, TCP or a socket
 (`crates/podssh-ssh/src/options.rs:164-181`), opened by `open_target`
 (`crates/podssh-ssh/src/forward.rs:25-51`); through a control master
-(`crates/podssh-ssh/src/mux/client.rs:190-205`,
-`crates/podssh-ssh/src/mux/msession.rs:355-362`). The command line reads a
+(`crates/podssh-ssh/src/mux/client.rs:192-207`,
+`crates/podssh-ssh/src/mux/msession.rs:387-394`). The command line reads a
 path at `crates/podssh-cli/src/ssh/hop.rs:120-123`, and the row of `-W` says so
 (`crates/podssh-cli/src/flags.rs:143-144`).
 - `cargo test -p podssh-cli --test ssh_stdio_socket`: 2 passed. The test of
@@ -1023,7 +1023,7 @@ and the lines of `-v` at `crates/podssh-ssh/src/run.rs:244`.
   the escapes with no `~#`, and the build on Windows never compiled it. The
   repair: the session of a client of a control master lists the master's
   forwards with `~#`, as OpenSSH's `~#` lists the master's connections, and
-  its `~?` names it (`crates/podssh-ssh/src/mux/msession.rs:35-37` and
+  its `~?` names it (`crates/podssh-ssh/src/mux/msession.rs:39-41` and
   `crates/podssh-ssh/src/mux/msession.rs:218-221`). In the build image
   (`sh scripts/dev.sh run`), `cargo clippy --all-targets -p podssh-ssh -p
   podssh-cli -- -D warnings` passed.
@@ -1497,7 +1497,7 @@ ssh(1), ESCAPE CHARACTERS: `~C` opens a command line that takes `-L`, `-R`,
 - `~C` is an escape only where the caller gives a `Forwarder`
   (`podssh ssh`), and not in a session that a control master carries, as
   OpenSSH offers no `~C` to a client of its master: there `~C` goes to the
-  server as typed (`crates/podssh-ssh/src/mux/msession.rs:227`). Lost: a
+  server as typed (`crates/podssh-ssh/src/mux/msession.rs:257`). Lost: a
   `~C` of a client sent as `-O forward` to the master, which OpenSSH does
   not do.
 - `-R` and `-KR` wait for the server's answer, 20 s at most

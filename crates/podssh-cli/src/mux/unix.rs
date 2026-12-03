@@ -12,13 +12,14 @@ use std::path::Path;
 use podssh_ssh::mux::client::{self, MuxClient, SessionRequest, Unreached};
 use podssh_ssh::{Log, LogLevel, EXIT_FAILURE};
 
-use super::{no_mux, place, runtime, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
+use super::{no_mux, place, runs_already, runtime, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
 use crate::pager::Tty;
 use crate::ssh::local_spec;
 
-/// `start`: 0 at once when a master of the host answers; else the master,
-/// sent into the background once its connection is up (`-f`), and the
-/// socket's path on stdout.
+/// `start`: 0 at once when a master of the host answers, with a line that
+/// names what it did not take; else the master, sent into the background
+/// once its connection is up (`-f`), the host kept beside its socket, and
+/// the socket's path on stdout.
 pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if let Err(refusal) = crate::pipe::listen::allowed() {
         return refusal.report("mux", err);
@@ -28,7 +29,7 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
     if !crate::detach::is_child() {
         if let Some(path) = place::find(&host) {
             if let Some(pid) = alive(&path, err) {
-                let _ = writeln!(err, "podssh mux: the mux of {host} runs already (pid {pid})");
+                let _ = writeln!(err, "{}", runs_already(args, pid));
                 let _ = writeln!(out, "{}", path.display());
                 return 0;
             }
@@ -45,6 +46,10 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
     let ssh = master_args(args, &path, &persist.shown());
     let code = crate::ssh::run_ssh(&ssh, tty, err);
     if code == 0 && !crate::detach::is_child() {
+        // The master listens by now: its socket is there before this file.
+        if let Err(why) = place::keep_host(&path, &host) {
+            let _ = writeln!(err, "podssh mux: {why}; podssh mux list names this mux by its key");
+        }
         let _ = writeln!(out, "{}", path.display());
     }
     code
@@ -141,13 +146,13 @@ pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, out: &mut dyn Writ
     })
 }
 
-/// `check`: the master's pid and socket on stdout.
+/// `check`: `running`, the master's pid and its socket on stdout.
 pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let host = args.host();
     let Some(path) = place::find(host) else { return no_mux(host, "no socket", err) };
     match alive(&path, err) {
         Some(pid) => {
-            let _ = writeln!(out, "running\tpid {pid}\t{}", path.display());
+            let _ = writeln!(out, "running\t{pid}\t{}", path.display());
             0
         }
         None => no_mux(host, &format!("nothing answers on {}", path.display()), err),
@@ -165,7 +170,10 @@ pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
             Err(code) => return code,
         };
         match tokio::time::timeout(ASK_WAIT, mux.terminate()).await {
-            Ok(Ok(())) => 0,
+            Ok(Ok(())) => {
+                place::forget_host(&path);
+                0
+            }
             Ok(Err(why)) => {
                 let _ = writeln!(err, "podssh mux: the master of {host}: {why}");
                 EXIT_FAILURE
@@ -179,8 +187,9 @@ pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
     })
 }
 
-/// `list`: a line for each socket of the cache's directories: its key,
-/// `running` and the pid or `no-answer`, and its path, with a tab between.
+/// `list`: a line for each socket of the cache's directories: its host as
+/// `start` named it, `running` and the pid or `no-answer` and `-`, and its
+/// path; four fields with a tab between.
 pub(super) fn list(out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let (found, unreadable) = place::all();
     for (dir, why) in &unreadable {
@@ -190,10 +199,10 @@ pub(super) fn list(out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         let _ = writeln!(err, "podssh mux: no mux runs");
         return 0;
     }
-    for (key, path) in found {
+    for (host, path) in found {
         let mut quiet = std::io::sink();
-        let state = alive(&path, &mut quiet).map_or_else(|| "no-answer".into(), |pid| format!("running\tpid {pid}"));
-        let _ = writeln!(out, "{key}\t{state}\t{}", path.display());
+        let state = alive(&path, &mut quiet).map_or_else(|| "no-answer\t-".into(), |pid| format!("running\t{pid}"));
+        let _ = writeln!(out, "{host}\t{state}\t{}", path.display());
     }
     0
 }

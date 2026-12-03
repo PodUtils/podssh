@@ -3,7 +3,8 @@
 //! no DISCONNECT, as the relay's close of a session at its cap leaves the
 //! SSH inside it. `cut N` gives the exit status 0, then N bytes, then the
 //! cut, with no EOF and no Close, as #84's server did; `cut-eof N` sends its
-//! EOF after the bytes, then the cut.
+//! EOF after the bytes, then the cut; `cut-bare N` sends no status, as a
+//! server that went in the command (T-1114).
 
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -92,7 +93,7 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Cuttable<S> {
     }
 }
 
-/// `cut N` and `cut-eof N`; `None` for another command.
+/// `cut N`, `cut-eof N` and `cut-bare N`; `None` for another command.
 pub(super) fn run(
     command: &str,
     link: &Cut,
@@ -100,9 +101,10 @@ pub(super) fn run(
     session: &mut Session,
 ) -> Option<Result<(), russh::Error>> {
     let mut words = command.split_whitespace();
-    let eof = match words.next()? {
-        "cut" => false,
-        "cut-eof" => true,
+    let (eof, status) = match words.next()? {
+        "cut" => (false, true),
+        "cut-eof" => (true, true),
+        "cut-bare" => (false, false),
         _ => return None,
     };
     let bytes: usize = words.next()?.parse().ok()?;
@@ -110,7 +112,9 @@ pub(super) fn run(
     // From a task: the session's loop must go on, to take the client's
     // window adjustments while the bytes go out.
     tokio::spawn(async move {
-        let _ = handle.exit_status_request(channel, 0).await;
+        if status {
+            let _ = handle.exit_status_request(channel, 0).await;
+        }
         let mut left = bytes;
         while left > 0 {
             let n = left.min(BLOCK);

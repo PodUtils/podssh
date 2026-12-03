@@ -18,7 +18,7 @@ use tokio::sync::mpsc;
 
 use super::frame::{self, Frames, Kind, Op};
 use super::win_pipe::{self, OwnerOnly};
-use super::{no_mux, place, runtime, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
+use super::{no_mux, place, runs_already, runtime, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
 use crate::exitmap::sysexits::{EX_NOPERM, EX_UNAVAILABLE};
 use crate::pager::Tty;
 use crate::relay_settings::Refusal;
@@ -59,8 +59,8 @@ pub(super) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err: &mut dy
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     if !crate::detach::is_child() {
         let mut quiet = std::io::sink();
-        if let Some(pid) = runtime.block_on(pid_of(&pipe, &host, &mut quiet)) {
-            let _ = writeln!(err, "podssh mux: the mux of {host} runs already (pid {pid})");
+        if let Some((pid, _)) = runtime.block_on(pid_of(&pipe, &host, &mut quiet)) {
+            let _ = writeln!(err, "{}", runs_already(args, pid));
             let _ = writeln!(out, "{pipe}");
             return 0;
         }
@@ -178,7 +178,7 @@ pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, _out: &mut dyn Wri
     })
 }
 
-/// `check`: the daemon's pid and pipe on stdout.
+/// `check`: `running`, the daemon's pid and its pipe on stdout.
 pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let host = args.host();
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
@@ -188,7 +188,7 @@ pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) ->
             Err(code) => return code,
         };
         let pid = asked.reply.get("pid").and_then(Value::as_u64).unwrap_or_default();
-        let _ = writeln!(out, "running\tpid {pid}\t{}", asked.pipe);
+        let _ = writeln!(out, "running\t{pid}\t{}", asked.pipe);
         0
     })
 }
@@ -205,8 +205,9 @@ pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
     })
 }
 
-/// `list`: a line for each pipe of a mux of this user's: its key, `running`
-/// and the pid or `no-answer`, and its name, with a tab between.
+/// `list`: a line for each pipe of a mux of this user's: its host as `start`
+/// named it (else its key), `running` and the pid or `no-answer` and `-`,
+/// and its name; four fields with a tab between.
 pub(super) fn list(out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let prefix = match OwnerOnly::new() {
         Ok(owner) => win_pipe::prefix(&owner),
@@ -235,17 +236,21 @@ pub(super) fn list(out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     for (key, pipe) in found {
         let mut quiet = std::io::sink();
-        let pid = runtime.block_on(pid_of(&pipe, &key, &mut quiet));
-        let state = pid.map_or_else(|| "no-answer".into(), |pid| format!("running\tpid {pid}"));
-        let _ = writeln!(out, "{key}\t{state}\t{pipe}");
+        let answer = runtime.block_on(pid_of(&pipe, &key, &mut quiet));
+        // The daemon's host, when it is one line whose key is the pipe's.
+        let host = answer.as_ref().and_then(|(_, host)| host.as_deref()).and_then(|h| place::host_in(h, &key));
+        let state = answer.map_or_else(|| "no-answer\t-".into(), |(pid, _)| format!("running\t{pid}"));
+        let _ = writeln!(out, "{}\t{state}\t{pipe}", host.unwrap_or(key));
     }
     0
 }
 
-/// The pid of the daemon on `pipe`, within [`ASK_WAIT`].
-async fn pid_of(pipe: &str, host: &str, err: &mut dyn Write) -> Option<u64> {
+/// The pid of the daemon on `pipe`, within [`ASK_WAIT`], and the host that
+/// its `start` named, when it says one.
+async fn pid_of(pipe: &str, host: &str, err: &mut dyn Write) -> Option<(u64, Option<String>)> {
     let asked = tokio::time::timeout(ASK_WAIT, ask_on(pipe, host, &Op::Check, err)).await.ok()?.ok()?;
-    asked.reply.get("pid").and_then(Value::as_u64)
+    let pid = asked.reply.get("pid").and_then(Value::as_u64)?;
+    Some((pid, asked.reply.get("host").and_then(Value::as_str).map(str::to_string)))
 }
 
 /// The line of a user that cannot be read, and its code.

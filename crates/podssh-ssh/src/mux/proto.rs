@@ -13,6 +13,11 @@ pub const MAX_PACKET: usize = 256 * 1024;
 pub const NO_ESCAPE: u32 = 0xffff_ffff;
 /// A port that makes its host a socket path.
 pub const PORT_STREAMLOCAL: u32 = 0xffff_fffe;
+/// The extension of a client's hello that asks a podssh master to say, in
+/// a FAILURE after SESSION_OPENED, why a session ended with no status: its
+/// connection was lost (T-1114). OpenSSH's master passes over it, and
+/// OpenSSH's client never asks, so it never reads that FAILURE.
+pub const LOST_EXT: &str = "lost@podssh";
 
 /// The type of each message.
 pub mod kind {

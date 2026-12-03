@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1048 entries: 4 open, 33 partial, 15 blocked, 996 done.**
+**1048 entries: 3 open, 33 partial, 15 blocked, 997 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 114 | 124 |
-| P2 | 2 | 21 | 4 | 372 | 399 |
+| P2 | 1 | 21 | 4 | 373 | 399 |
 | P3 | 2 | 6 | 7 | 509 | 524 |
-| **All** | 4 | 33 | 15 | 996 | 1048 |
+| **All** | 3 | 33 | 15 | 997 | 1048 |
 
 ## Entries
 
@@ -1120,7 +1120,7 @@ repository and CI).
 | [T-1111](ssh.md) | P3 | S | M5 | defect | done | The words of a refused channel reach a podssh client: serve's own reason in place of its code alone |
 | [T-1112](resume.md) | P1 | S | M10 | defect | done | `frames_e2e`'s Ctrl-C under a flood failed at random in a debug build: the terminal model unoptimised |
 | [T-1113](mesh.md) | P3 | M | M10 | feature | done | `node://NAME` races a named tunnel of Cloudflare's that the net document names for a member |
-| [T-1114](multi.md) | P2 | S | M10 | defect | open | `podssh mux`: a lost connection says nothing, `forward add` listens under `PODSSH_LISTEN=no`, `list` names no host |
+| [T-1114](multi.md) | P2 | S | M10 | defect | done | `podssh mux`: a lost connection says nothing, `forward add` listens under `PODSSH_LISTEN=no`, `list` names no host |
 | [T-1115](ssh.md) | P2 | S | M10 | defect | done | `-W` to a target that is down is `refused` in the result file, and the refusal lines of `-W` and `-L` differ |
 | [T-1116](mesh.md) | P2 | S | M10 | defect | done | `net add` of a member that exists drops its tunnel and tickets; `--tunnel-host` takes names that are no DNS names |
 | [T-1117](serve.md) | P3 | S | M5 | defect | done | serve's documents and lines that the outside pass found untrue |

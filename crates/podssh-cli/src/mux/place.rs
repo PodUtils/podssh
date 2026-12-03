@@ -9,7 +9,8 @@
 //! KEY is the host as the command line names it, when that is a plain name
 //! (letters, digits, `.`, `_`, `-` and `@`, 64 at most, not first a `.` or a
 //! `-`); else its plain part, cut to 32, and a digest of the whole, so that
-//! `ssh://u@h:2222` and `u@h` have two masters.
+//! `ssh://u@h:2222` and `u@h` have two masters. On Unix `KEY.host` beside
+//! the socket keeps the host as `start` named it, for `list` (T-1114).
 
 /// The longest key that is the host itself.
 pub const KEY_MOST: usize = 64;
@@ -29,6 +30,26 @@ pub fn digest(bytes: &[u8]) -> u64 {
 
 fn plain(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'@')
+}
+
+/// Whether `word` is a key as [`key`] makes them: a client may name a mux
+/// by the key that a socket's name shows.
+#[cfg_attr(not(unix), allow(dead_code))]
+pub fn is_key(word: &str) -> bool {
+    let Some((kept, sum)) = word.rsplit_once('+') else { return false };
+    kept.len() <= KEPT
+        && kept.bytes().all(plain)
+        && !kept.starts_with(['.', '-'])
+        && sum.len() == 16
+        && sum.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+/// The host that a file beside a socket of `key` names, when it is one
+/// line whose key is `key`; else none, and the key stands for it.
+pub fn host_in(text: &str, key_of: &str) -> Option<String> {
+    let host = text.strip_suffix('\n').unwrap_or(text);
+    let fits = !host.is_empty() && !host.chars().any(char::is_control) && key(host) == key_of;
+    fits.then(|| host.to_string())
 }
 
 /// The key of `host`: the host, or its plain part and a digest.
@@ -64,15 +85,50 @@ mod unix {
         podssh_relay::cache::candidate_dirs().into_iter().map(|dir| dir.join(DIR)).collect()
     }
 
+    /// The most that a file of a host may hold: a host is a line.
+    const HOST_MOST: u64 = 4096;
+
     fn file(dir: &Path, key: &str) -> PathBuf {
         dir.join(format!("{key}.sock"))
     }
 
+    /// The file beside a socket that keeps its host's words.
+    fn host_file(socket: &Path) -> PathBuf {
+        socket.with_extension("host")
+    }
+
     /// The socket of `host`'s master, as a client finds it: the first
-    /// directory that holds its file.
+    /// directory that holds its file. A key that `list` or a socket's name
+    /// shows names its mux too.
     pub fn find(host: &str) -> Option<PathBuf> {
         let key = super::key(host);
-        dirs().iter().map(|dir| file(dir, &key)).find(|path| path.symlink_metadata().is_ok())
+        let mut keys = vec![key.clone()];
+        if key != host && super::is_key(host) {
+            keys.push(host.to_string());
+        }
+        let dirs = dirs();
+        keys.iter().find_map(|key| dirs.iter().map(|dir| file(dir, key)).find(|path| path.symlink_metadata().is_ok()))
+    }
+
+    /// Keep `host` beside its master's socket, mode 0600, by a new file and
+    /// a rename, so that `list` names it as `start` did. A file that cannot
+    /// be written leaves `list` the key: the line says why.
+    pub fn keep_host(socket: &Path, host: &str) -> Result<(), String> {
+        let path = host_file(socket);
+        podssh_relay::cache::replace_private(&path, format!("{host}\n").as_bytes(), 0o600, false)
+            .map(|_| ())
+            .map_err(|e| format!("{}: {}", path.display(), podssh_ws::text::said(&e)))
+    }
+
+    /// Remove the host's file of a socket that its master no longer serves.
+    pub fn forget_host(socket: &Path) {
+        let _ = std::fs::remove_file(host_file(socket));
+    }
+
+    /// The host of the socket of `key`, as its file keeps it; else the key.
+    fn host_of(socket: &Path, key: &str) -> String {
+        let read = podssh_relay::cache::read_private_up_to(&host_file(socket), HOST_MOST).ok();
+        read.and_then(|text| super::host_in(&text, key)).unwrap_or_else(|| key.to_string())
     }
 
     /// Where a new master of `host` listens: the first directory that podssh
@@ -102,16 +158,19 @@ mod unix {
         Err(Refusal::config(format!("no directory takes the mux's socket: {}", why.join("; "))))
     }
 
-    /// A master's socket: its key and its path.
+    /// A master's socket: its host (else its key) and its path.
     pub type Socket = (String, PathBuf);
     /// A directory that could not be read, and why.
     pub type Unread = (String, String);
 
-    /// Each master's socket of the cache's directories: its key and its
-    /// path, once each key, sorted; and each directory that could not be
-    /// read, with why. A directory that is not there holds none.
+    /// Each master's socket of the cache's directories: its host as `start`
+    /// named it (else its key) and its path, once each key, sorted; and each
+    /// directory that could not be read, with why. A directory that is not
+    /// there holds none. A host's file with no socket beside it is removed.
     pub fn all() -> (Vec<Socket>, Vec<Unread>) {
         let (mut found, mut unreadable): (Vec<Socket>, Vec<Unread>) = (Vec::new(), Vec::new());
+        // The keys taken: a client takes the first directory's.
+        let mut seen: Vec<String> = Vec::new();
         for dir in dirs() {
             let entries = match std::fs::read_dir(&dir) {
                 Ok(entries) => entries,
@@ -123,9 +182,16 @@ mod unix {
             };
             for entry in entries.flatten() {
                 let Ok(name) = entry.file_name().into_string() else { continue };
+                if let Some(key) = name.strip_suffix(".host") {
+                    if file(&dir, key).symlink_metadata().is_err() {
+                        let _ = std::fs::remove_file(entry.path());
+                    }
+                    continue;
+                }
                 let Some(key) = name.strip_suffix(".sock") else { continue };
-                if !found.iter().any(|(k, _)| k == key) {
-                    found.push((key.to_string(), entry.path()));
+                if !seen.iter().any(|k| k == key) {
+                    seen.push(key.to_string());
+                    found.push((host_of(&entry.path(), key), entry.path()));
                 }
             }
         }
@@ -161,5 +227,35 @@ mod tests {
         assert_ne!(key("a:b"), key("a_b"));
         let long = "h".repeat(KEY_MOST + 1);
         assert_eq!(key(&long).len(), KEPT + 1 + 16);
+    }
+
+    /// A key with a digest names its mux, as `list` and a socket's name
+    /// show it; a host's file is taken only when it names its own key.
+    #[test]
+    fn a_key_names_its_mux_and_a_host_file_names_its_key() {
+        let long = "h".repeat(KEY_MOST + 1);
+        for (word, is) in [
+            (key("ssh://u@h:2222"), true),
+            (key(&long), true),
+            ("example.org".to_string(), false),
+            ("a+0123".to_string(), false),
+            ("a+0123456789ABCDEF".to_string(), false),
+            ("../x+0123456789abcdef".to_string(), false),
+            ("-x+0123456789abcdef".to_string(), false),
+        ] {
+            assert_eq!(is_key(&word), is, "{word}");
+        }
+        for (text, of, host) in [
+            ("ssh://u@h:2222\n", "ssh://u@h:2222", Some("ssh://u@h:2222")),
+            ("example.org\n", "example.org", Some("example.org")),
+            ("example.org", "example.org", Some("example.org")),
+            // Another host's words, an empty file, a second line, a control byte.
+            ("other.org\n", "example.org", None),
+            ("", "", None),
+            ("u@h\nu@h\n", "u@h", None),
+            ("u@h\u{1b}", "u@h", None),
+        ] {
+            assert_eq!(host_in(text, &key(of)).as_deref(), host, "{text:?}");
+        }
     }
 }

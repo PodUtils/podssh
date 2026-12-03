@@ -3,7 +3,8 @@
 //! this process's stdin, stdout and stderr, puts the terminal in raw mode
 //! with a pty, relays SIGWINCH to the master, which reads the new size from
 //! the terminal itself, and exits with the status of EXIT_MESSAGE, or 255
-//! with none, as OpenSSH's client does.
+//! with none, as OpenSSH's client does. Its hello asks a podssh master to
+//! say why a session has no status (T-1114); that line is said here.
 
 use std::io;
 use std::path::Path;
@@ -11,7 +12,7 @@ use std::path::Path;
 use tokio::net::UnixStream;
 use tokio::signal::unix::{signal, SignalKind};
 
-use super::proto::{Fwd, Message, NewSession, NO_ESCAPE, VERSION};
+use super::proto::{Fwd, Message, NewSession, LOST_EXT, NO_ESCAPE, VERSION};
 use super::wire;
 use crate::log::Log;
 use crate::options::StdioTarget;
@@ -60,7 +61,8 @@ pub async fn connect(path: &Path) -> Result<MuxClient, Unreached> {
     let mut stream = UnixStream::connect(path).await.map_err(Unreached::NoMaster)?;
     let broken =
         |e: io::Error| Unreached::Broken(format!("the control master broke the hello: {}", podssh_ws::text::said(&e)));
-    wire::write(&mut stream, &Message::Hello { version: VERSION, extensions: Vec::new() }).await.map_err(broken)?;
+    let hello = Message::Hello { version: VERSION, extensions: vec![(LOST_EXT.to_string(), "v1".to_string())] };
+    wire::write(&mut stream, &hello).await.map_err(broken)?;
     match wire::read(&mut stream).await.map_err(broken)? {
         Some(Message::Hello { version: VERSION, extensions }) => Ok(MuxClient { stream, rid: 0, extensions }),
         Some(Message::Hello { version, .. }) => {
@@ -259,12 +261,19 @@ impl MuxClient {
         let mut window = signal(SignalKind::window_change()).ok();
         let mut stop = [SignalKind::interrupt(), SignalKind::terminate(), SignalKind::hangup()].map(|k| signal(k).ok());
         let mut code = None;
+        let mut said = false;
         loop {
             tokio::select! {
                 msg = wire::read(&mut self.stream) => match msg {
                     Ok(Some(Message::TtyAllocFail { sid: s })) if s == sid => *raw = None,
                     Ok(Some(Message::ExitMessage { sid: s, code: c })) if s == sid => {
                         code = Some(crate::io::status_code(c));
+                    }
+                    // A podssh master's word for a session with no status:
+                    // its connection was lost (LOST_EXT).
+                    Ok(Some(Message::Failure { reason, .. })) if code.is_none() && !said => {
+                        log.error(&podssh_ws::text::one_line(&reason));
+                        said = true;
                     }
                     Ok(Some(other)) => {
                         log.error(&format!("control master: unexpected {other:?}"));
@@ -285,9 +294,16 @@ impl MuxClient {
                 }
             }
         }
-        crate::outcome::shared_ended(if code.is_some() { "shared" } else { "no-status" });
+        let end = match (code.is_some(), said) {
+            (true, _) => "shared",
+            (false, true) => "lost",
+            (false, false) => "no-status",
+        };
+        crate::outcome::shared_ended(end);
         code.unwrap_or_else(|| {
-            log.verbose("the control master ended the session with no status");
+            if !said {
+                log.verbose("the control master ended the session with no status");
+            }
             crate::run::EXIT_FAILURE
         })
     }

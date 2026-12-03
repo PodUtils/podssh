@@ -87,15 +87,18 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
     let keys: Vec<Key> = resolved.local.iter().map(|s| (s.listen.clone(), s.target.clone())).collect();
     log.verbose(&format!("mux: listening on {pipe}, for this user's programs only"));
     crate::detach::ready("mux");
-    let code = serve_on(handle, &mut listener, keys.into_iter().zip(started).collect(), bind, idle, &log).await;
+    let started = keys.into_iter().zip(started).collect();
+    let code = serve_on(handle, &host, &mut listener, started, bind, idle, &log).await;
     podssh_ssh::run::disconnect_all(&handles).await;
     code
 }
 
 /// The loop of the daemon, on its connection: until `stop`, the end of the
-/// connection, `idle_for` with no client, or a signal.
+/// connection, `idle_for` with no client, or a signal. `host` is the host as
+/// `start` named it, which `check` gives `list` (T-1114).
 async fn serve_on(
     handle: &Connection,
+    host: &str,
     listener: &mut Listener,
     started: Vec<(Key, LocalForward)>,
     bind: Bind,
@@ -118,7 +121,7 @@ async fn serve_on(
     loop {
         tokio::select! {
             accepted = listener.accept(&mut say) => match accepted {
-                Ok(stream) => clients.push(client(stream, handle, ctl.clone(), bind, log)),
+                Ok(stream) => clients.push(client(stream, handle, host, ctl.clone(), bind, log)),
                 Err(e) => {
                     log.info(&format!("mux: the pipe: {}", podssh_ws::text::said(&e)));
                     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -170,7 +173,14 @@ async fn forwarded(handle: &Connection, forward: LocalForward, cancelled: onesho
 }
 
 /// One client: its request, answered; a command takes the rest of its pipe.
-async fn client(stream: NamedPipeServer, handle: &Connection, ctl: mpsc::Sender<Ctl>, bind: Bind, log: &Arc<Log>) {
+async fn client(
+    stream: NamedPipeServer,
+    handle: &Connection,
+    host: &str,
+    ctl: mpsc::Sender<Ctl>,
+    bind: Bind,
+    log: &Arc<Log>,
+) {
     let (mut rd, mut wr) = tokio::io::split(stream);
     let mut frames = Frames::default();
     let body = match tokio::time::timeout(super::ASK_WAIT, frames.next(&mut rd)).await {
@@ -182,6 +192,7 @@ async fn client(stream: NamedPipeServer, handle: &Connection, ctl: mpsc::Sender<
         Ok(Op::Check) => {
             let mut fields = Map::new();
             fields.insert("pid".into(), json!(std::process::id()));
+            fields.insert("host".into(), json!(host));
             frame::ok(fields)
         }
         Ok(Op::Stop) => {

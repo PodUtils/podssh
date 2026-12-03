@@ -190,8 +190,8 @@ the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:395-396`,
 5. The node prints its ticket and its fingerprint on stderr when it starts.
    `podssh ssh iroh:TICKET` dials it (the address of `docs/design.md:1449`).
 6. Add the key files to FILES in the manual
-   (`crates/podssh-cli/src/man/data_files.rs:13-385`), and each new variable to
-   `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-292`).
+   (`crates/podssh-cli/src/man/data_files.rs:13-391`), and each new variable to
+   `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-293`).
 
 ## Decision
 
@@ -519,9 +519,9 @@ in iroh's source at the pinned version.
    not in the list.
 6. `doctor`, with the feature, reports the `/ping` of each relay and the home
    relay.
-7. Add the variable to `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-292`),
+7. Add the variable to `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-293`),
    the flag to the flag table, and the default to the relay section of the
-   manual (`crates/podssh-cli/src/man/facts.rs:323-481`). The tests compare
+   manual (`crates/podssh-cli/src/man/facts.rs:324-482`). The tests compare
    `VARIABLES` with the source in both directions
    (`crates/podssh-cli/src/man/facts.rs:44-45`), so a variable that only the
    feature reads is in the manual only with the feature.

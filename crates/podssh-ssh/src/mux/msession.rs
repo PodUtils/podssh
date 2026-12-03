@@ -30,6 +30,10 @@ use crate::terminal;
 const CHUNK: usize = 32 * 1024;
 /// How long the server may take to open a stdio forward's channel.
 const OPEN_LIMIT: Duration = Duration::from_secs(60);
+/// How often, and how far apart, the end of a session with no status asks
+/// whether the master's connection ended.
+const LOST_TRIES: u32 = 25;
+const LOST_STEP: Duration = Duration::from_millis(20);
 /// How long one side of a stdio forward may still talk once the other ended.
 const GRACE: Duration = Duration::from_secs(2);
 const HELP: &[u8] = b"\r\nSupported escape sequences:\r\n ~.   - terminate this session\r\n \
@@ -45,7 +49,8 @@ async fn failure(stream: &mut UnixStream, rid: u32, reason: String) {
 /// Run `asked` with the client's `fds` (stdin, stdout, stderr) and answer
 /// on `stream`. `winch` changes at each SIGWINCH of the master, which a
 /// client relays to it; `agent` says whether the master may forward its
-/// agent.
+/// agent. `lost` is the host when the client asked to hear, in a FAILURE,
+/// that the connection was lost before the session's status (T-1114).
 #[allow(clippy::too_many_arguments)]
 pub async fn session(
     handle: &Handle<Client>,
@@ -55,6 +60,7 @@ pub async fn session(
     stream: &mut UnixStream,
     agent: bool,
     winch: watch::Receiver<u64>,
+    lost: Option<&str>,
     log: &Arc<Log>,
 ) {
     let rid = asked.rid;
@@ -135,7 +141,8 @@ pub async fn session(
     // What the last frame leaves on the client's terminal, for the end.
     let leave = framed.as_ref().map(Framed::leave);
     let mut term = Term { out: &mut out, err: &mut err, framed };
-    let status = pump(channel, early, &mut input, &mut term, escapes, winch).await;
+    let (seen, whole) = pump(channel, early, &mut input, &mut term, escapes, winch).await;
+    let status = seen.filter(|_| whole);
     // The modes of the keys that the last frame set go back, and the
     // cursor shows, however the session ended, before the client hears
     // the status and writes its own line.
@@ -146,14 +153,37 @@ pub async fn session(
     let _ = err.flush().await;
     if let Some(code) = status {
         let _ = wire::write(stream, &Message::ExitMessage { sid, code: code as u32 }).await;
+    } else if let (Some(host), false) = (lost, whole) {
+        // An end that was not whole is the channel's, with no Close: the
+        // link, when the handle says so.
+        if link_lost(handle).await {
+            let reason = match seen {
+                Some(seen) => crate::session::cut(host, seen),
+                None => format!("the connection to {host} was lost before the session ended"),
+            };
+            let _ = wire::write(stream, &Message::Failure { rid, reason }).await;
+        }
     }
     log.verbose(&format!("a shared session ended ({})", status.map_or("no status".into(), |c| format!("status {c}"))));
 }
 
-/// Copy until the channel closes; the status that came, if one did. A link
-/// lost after the status and before the output's end (its EOF) gives none:
-/// the output after the cut is lost, and the client's run is no success
-/// (T-461).
+/// Whether the master's connection ended: a channel that a lost link
+/// closed can end a moment before the handle says so, so it is asked a few
+/// times. A server that closed the channel with no status leaves it open.
+async fn link_lost(handle: &Handle<Client>) -> bool {
+    for _ in 0..LOST_TRIES {
+        if handle.is_closed() {
+            return true;
+        }
+        tokio::time::sleep(LOST_STEP).await;
+    }
+    handle.is_closed()
+}
+
+/// Copy until the channel closes: the status that came, if one did, and
+/// whether the end was whole. A link lost after the status and before the
+/// output's end (its EOF) is not: the output after the cut is lost, and the
+/// client's run is no success (T-461).
 async fn pump(
     channel: Channel<Msg>,
     early: Vec<ChannelMsg>,
@@ -161,7 +191,7 @@ async fn pump(
     term: &mut Term<'_>,
     mut escapes: Option<Escapes>,
     mut winch: Option<watch::Receiver<u64>>,
-) -> Option<i32> {
+) -> (Option<i32>, bool) {
     let (mut reader, writer) = channel.split();
     let (mut status, mut eof) = (None, false);
     // Each write waits for russh's loop, which can wait for this copy to
@@ -171,10 +201,10 @@ async fn pump(
     let no_watch = || {};
     for msg in early {
         match take(msg, &mut status, &mut eof, term).await {
-            Some(Stop::Closed) => return status,
+            Some(Stop::Closed) => return (status, true),
             Some(Stop::Unframed) => {
                 let _ = beside(writer.close(), &mut reader, &mut aside, &no_watch).await;
-                return None;
+                return (None, true);
             }
             None => {}
         }
@@ -215,7 +245,7 @@ async fn pump(
                         match command {
                             Command::Disconnect => {
                                 let _ = beside(writer.close(), &mut reader, &mut aside, &no_watch).await;
-                                return status;
+                                return (status, true);
                             }
                             Command::Help => term.note(HELP).await,
                             // The forwards are the master's, as OpenSSH's
@@ -245,15 +275,17 @@ async fn pump(
                         crate::pace::echo();
                     }
                     match take(msg, &mut status, &mut eof, term).await {
-                        Some(Stop::Closed) => return status,
+                        Some(Stop::Closed) => return (status, true),
                         Some(Stop::Unframed) => {
                             let _ = beside(writer.close(), &mut reader, &mut aside, &no_watch).await;
-                            return None;
+                            return (None, true);
                         }
                         None => {}
                     }
                 }
-                None => return status.filter(|_| eof),
+                // The channel ended with no Close: whole only with its
+                // status and its EOF.
+                None => return (status, eof && status.is_some()),
             },
             changed = changed(&mut winch) => match changed {
                 true => {

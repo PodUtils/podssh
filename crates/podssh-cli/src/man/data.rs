@@ -157,7 +157,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              --sshd: a TARGET that sends lines and no version line of SSH 2, which is another service. podssh node: \
              this host refuses UDP for a udp: TARGET. podssh each --interactive: the emergency stop cannot be armed. \
              podssh session start and serve: PODSSH_LISTEN is no, or no directory takes the session's socket. podssh \
-             mux start: PODSSH_LISTEN is no, or no directory takes the mux's socket. podssh \
+             mux start and forward add: PODSSH_LISTEN is no; for start, also no directory that takes the mux's \
+             socket. podssh \
              serve: no authorized key, or a key file or the host key that cannot be used, or no shell that runs. \
              podssh node and serve: --run-as names a user with no entry in /etc/passwd. \
              podssh agent: no terminal and no SSH_ASKPASS that runs, to ask a passphrase or a password. podssh \

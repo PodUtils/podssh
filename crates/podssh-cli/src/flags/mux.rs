@@ -10,8 +10,8 @@ use super::{row, FlagKind, FlagRow};
 /// it. The rows share their ids with `ssh`'s, so `SshArgs` reads them from
 /// `mux`'s matches too.
 pub const MUX_FLAGS: &[FlagRow] = &[
-    row(None, "control-persist", Some("yes|TIME"), FlagKind::Supported,
-        "start: how long the mux stays with no client, as ControlPersist: a time such as 600, 10m or 1h30m; yes (the default) keeps it until stop or the end of its connection", None),
+    row(None, "control-persist", Some("yes|no|TIME"), FlagKind::Supported,
+        "start: how long the mux stays with no client, as ControlPersist: a time such as 600, 10m or 1h30m; yes (the default) keeps it until stop or the end of its connection, and no is the same", None),
     row(Some('L'), "forward-local", Some("SPEC"), FlagKind::Supported,
         "start, forward add and rm: a local forward, [bind_address:]port:host:hostport, as podssh ssh -L; the mux serves it on its connection", None),
     row(Some('D'), "dynamic-forward", Some("SPEC"), FlagKind::Supported,
