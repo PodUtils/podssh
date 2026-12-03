@@ -342,6 +342,14 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
     // login name came from.
     let notes: Vec<String> = super::noted::of(&settings).into_iter().chain(env.user_note()).collect();
     let mut warnings: Vec<String> = agents.warning.clone().into_iter().chain(super::noted::said(&settings)).collect();
+    // A key file of -i that is not there, said before the connection as
+    // OpenSSH warns of it; the run goes on, as the agent or another key may
+    // log in (T-1108).
+    warnings.extend(args.identity_files.iter().filter_map(|given| {
+        let path = tokens.expand("-i ", given).ok()?;
+        let gone = matches!(std::fs::metadata(&path), Err(e) if e.kind() == std::io::ErrorKind::NotFound);
+        gone.then(|| format!("-i {given}: there is no file at {}; the login goes on without it", path.display()))
+    }));
     let idle = relay::idle_secs(&podssh_relay::pool::in_use());
     if resumable {
         if keepalive_interval.is_some() {

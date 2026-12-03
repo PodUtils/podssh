@@ -47,6 +47,13 @@ pub(super) async fn through_proxy(report: &mut Report<'_>, proxy: &HttpProxy, tr
                 ),
             ),
         },
+        // The proxy itself failed (T-1108): FAIL, as no road goes through it.
+        None if error.as_ref().is_some_and(super::net::proxy_broken) => {
+            let why = error.map(|e| podssh_ws::text::said(&e)).unwrap_or_default();
+            let detail = format!("{target}: {why}; {summary}; the proxy failed, not its answer about {target}");
+            report.sampled("IP CONNECT", Verdict::Failed { detail }, &samples);
+            return false;
+        }
         None => {
             (false, format!("{target}: {}; {summary}", error.map(|e| podssh_ws::text::said(&e)).unwrap_or_default()))
         }

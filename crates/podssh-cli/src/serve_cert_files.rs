@@ -77,7 +77,9 @@ impl CertFiles {
             let bytes = match cache::read_own_bytes(file, Others::Read, revoked::MAX_FILE) {
                 Ok(Some(bytes)) => bytes,
                 Ok(None) => return Err(Refusal::config(format!("--revoked-keys {shown}: no such file"))),
-                Err(why) => return Err(Refusal::config(format!("--revoked-keys {why}"))),
+                Err(why) => {
+                    return Err(Refusal::config(format!("--revoked-keys: {}", crate::serve_keys::unread(file, why))))
+                }
             };
             let list = Revoked::read(&bytes, &shown).map_err(|why| Refusal::config(format!("--revoked-keys {why}")))?;
             for note in list.notes() {
@@ -103,7 +105,12 @@ impl CertFiles {
             Ok(Some(text)) => text,
             Ok(None) if again => String::new(),
             Ok(None) => return Err(Refusal::config(format!("--trusted-user-ca-keys {shown}: no such file"))),
-            Err(why) => return Err(Refusal::config(format!("--trusted-user-ca-keys {why}"))),
+            Err(why) => {
+                return Err(Refusal::config(format!(
+                    "--trusted-user-ca-keys: {}",
+                    crate::serve_keys::unread(file, why)
+                )))
+            }
         };
         let read = authorized.trust_cas_from(&text, &shown);
         for (n, why) in &read.bad {

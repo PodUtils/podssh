@@ -94,11 +94,13 @@ pub fn from(
     };
     let server = Server::parse(&url).map_err(bad)?;
     // The flag's file wins over the variable's, as the flag's server does.
+    let from_flag = flags.secret_file.is_some();
     let secret = match flags.secret_file.clone().or(secret_env) {
         Some(path) => {
-            let at = format!("--wstunnel-secret-file {path}");
-            let text =
-                crate::secret_file::read(Path::new(&path)).map_err(|why| Refusal::config(format!("{at}: {why}")))?;
+            let source = crate::secret_file::source("--wstunnel-secret-file", SECRET_ENV, from_flag);
+            let at = format!("{source} {path}");
+            let text = crate::secret_file::read(Path::new(&path))
+                .map_err(|why| Refusal::config(crate::secret_file::refused(source, &why)))?;
             let text = Zeroizing::new(text);
             Secret::parse(&text).map_err(|why| Refusal::config(format!("{at}: {why}")))?
         }

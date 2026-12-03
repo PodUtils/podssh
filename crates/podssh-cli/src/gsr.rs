@@ -70,7 +70,8 @@ pub fn parse(text: &str, at: &str) -> Result<Secret, Refusal> {
 /// from, for the words.
 pub fn read(path: &str, flag: &str) -> Result<Secret, Refusal> {
     let at = format!("{flag} {path}");
-    let text = crate::secret_file::read(Path::new(path)).map_err(|why| Refusal::config(format!("{at}: {why}")))?;
+    let text = crate::secret_file::read(Path::new(path))
+        .map_err(|why| Refusal::config(crate::secret_file::refused(flag, &why)))?;
     let text = Zeroizing::new(text);
     parse(&text, &at)
 }

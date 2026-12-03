@@ -4580,7 +4580,7 @@ commands. The rules behind them:
   `--install --system --run-as USER` writes
   `/etc/systemd/system/podssh-node-NAME.service` and runs `systemctl
   daemon-reload`, `enable` and `restart`. It probes first: root (77),
-  `/run/systemd/system` (69), USER's line of `/etc/passwd` (69, read as a
+  `/run/systemd/system` (69), USER's line of `/etc/passwd` (78, read as a
   file: a static binary has no NSS), and USER's cache of podssh (69); USER
   root is refused (64). The unit has `User=USER` and `HOME`,
   `XDG_CACHE_HOME` and `XDG_CONFIG_HOME` of USER's home, so the node reads

@@ -255,7 +255,7 @@ fn each_missing_part_of_a_system_install_is_refused_with_its_words() {
     assert!(refusal.message.contains("/run/systemd/system"), "{}", refusal.message);
 
     let refusal = check(&probes(&root, &yes, &nobody, &theirs), "alice", "lab", true).expect_err("no entry");
-    assert_eq!(refusal.code, EX_UNAVAILABLE, "{}", refusal.message);
+    assert_eq!(refusal.code, EX_CONFIG, "{}", refusal.message);
     assert!(refusal.message.contains("/etc/passwd"), "{}", refusal.message);
 
     let refusal = check(&probes(&root, &yes, &found, &missing), "alice", "lab", true).expect_err("no cache");
@@ -267,7 +267,7 @@ fn each_missing_part_of_a_system_install_is_refused_with_its_words() {
     let printing = probes(&user, &no, &found, &missing);
     assert_eq!(check(&printing, "alice", "lab", false), Ok(alice()));
     let refusal = check(&probes(&user, &no, &nobody, &missing), "alice", "lab", false).expect_err("no entry");
-    assert_eq!(refusal.code, EX_UNAVAILABLE, "{}", refusal.message);
+    assert_eq!(refusal.code, EX_CONFIG, "{}", refusal.message);
 
     // root, and a name that a unit cannot hold, are usage errors.
     let as_root = |_: &str| Some(Account { uid: 0, ..alice() });

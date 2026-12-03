@@ -184,8 +184,11 @@ pub(crate) fn check(probes: &Probes, user: &str, name: &str, install: bool) -> R
     if install && !(probes.systemd)() {
         return Err(unavailable(format!("systemd is not this host's service manager: {SYSTEMD_RUNS} is missing")));
     }
+    // A user that is not there is a setting that cannot be used (78), as a
+    // file that a flag names and that is not there is (T-1108).
     let Some(account) = (probes.account)(user) else {
-        return Err(unavailable(format!("--run-as {user}: {PASSWD} has no entry of {user}")));
+        let why = format!("--run-as {user}: {PASSWD} has no entry of {user}, so no unit can run as it");
+        return Err(Refusal::config(why));
     };
     if account.uid == 0 {
         return Err(Refusal::usage("--run-as names a user with no privilege, not root, whom the hardening then holds"));

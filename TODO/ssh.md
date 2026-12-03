@@ -289,7 +289,7 @@ Read:
    `1001`, `1009` or `1013`.
 4. Wait with the jittered backoff that exists
    (`PodUtils/podssh:crates/podssh-relay/src/open.rs:421-435`). Bound the whole by the rounds
-   of `ConnectionAttempts` (`crates/podssh-cli/src/ssh/resolve.rs:427`) and
+   of `ConnectionAttempts` (`crates/podssh-cli/src/ssh/resolve.rs:435`) and
    the deadline of each host.
 5. Never prompt again without a person: under `BatchMode`, or with no
    terminal and no `SSH_ASKPASS`, a retry that needs a prompt stops. Keep a
@@ -2946,7 +2946,7 @@ registers none (`openssh/openssh-portable:clientloop.c`, `client_global_request_
 - Read: keepalives are on by default, each 60 s (`crates/podssh-ssh/src/options.rs:405`), as
   russh's own (`crates/podssh-ssh/src/run_config.rs:72-73`), so that the relay's idle cut never
   meets a quiet session; `-o ServerAliveInterval=0` turns them off, with the warning of the cut
-  (`crates/podssh-cli/src/ssh/resolve.rs:350-353`) that #83's comment reads. T-332's question on
+  (`crates/podssh-cli/src/ssh/resolve.rs:358-361`) that #83's comment reads. T-332's question on
   `--direct` sends russh's ping (`crates/podssh-ssh/src/io.rs:297`), which the same reply ends.
 - Read: the handler keeps russh's error in podssh's words, and a lost session names it
   (`crates/podssh-ssh/src/handler.rs:231`, `crates/podssh-ssh/src/session.rs:33-36`); a decode
@@ -3418,7 +3418,7 @@ first word is the cut's. A warning 30 s before would let the user press a key, o
 ## Premise
 
 - Read: the warning at the connect, on the relay's road when ServerAliveInterval is off or at least
-  the cut (`crates/podssh-cli/src/ssh/resolve.rs:350-353`); after the cut, the relay's close with
+  the cut (`crates/podssh-cli/src/ssh/resolve.rs:358-361`); after the cut, the relay's close with
   its remedy (`PodUtils/podssh:crates/podssh-ws/src/close.rs:88-90`). The cut is the relay's, from its limits
   (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:97-100`), counted on payload alone (`docs/relay.md:674`).
 - Read: the relay stream counts the payload both ways
@@ -4046,7 +4046,7 @@ road gives 64 before anything connects.
   `crates/podssh-ws/src/names.rs:37-45`: letters, digits, `.`, `-` and `_`, or an IPv6 literal),
   not the relay's.
 - Read: on the direct road, the destination is checked for an empty name and a first `-` alone
-  (`crates/podssh-cli/src/ssh/hop.rs:83-91`), then at the dial for a blank, a control character,
+  (`crates/podssh-cli/src/ssh/hop.rs:104-112`), then at the dial for a blank, a control character,
   `/`, `?`, `#` and `@` (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:346-354`, from
   `PodUtils/podssh:crates/podssh-ws/src/dial.rs:225`), which ends with "invalid destination" and 255. Inferred: the
   report's `a/b` with `--direct` is that refusal, which its table counts as a dial; `a$b` and `a!b`
@@ -6491,7 +6491,7 @@ OpenSSH refuses it: "Cannot execute command-line and remote command." (255).
 
 ## Premise
 
-- Read: `request` (`crates/podssh-cli/src/ssh/hop.rs:112`) returned `Request::Nothing` for `-N` before it looked at
+- Read: `request` (`crates/podssh-cli/src/ssh/hop.rs:133`) returned `Request::Nothing` for `-N` before it looked at
   the command.
 
 ## Approach
@@ -7546,3 +7546,40 @@ not run in the draft, for the main session to run: `cargo test -p podssh-ssh --l
 a real security key or TPM against a server of the CA: not run, as no test here reaches a device.
 
 Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1104, T-1105, T-1102 and T-1096 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`: clean after a `Copy` point taken by value in its test; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,730 passed, the failures `job_far`'s three of the shell's `rm` stand-in and T-1098 alone. `keys::cert_of::tests::a_certificate_of_a_security_key_or_a_tpm_key_pairs_as_a_key_file_s`: passed. No login test of a device: the soft security key serves unit tests alone, and the swtpm harness has no server that trusts a CA (the Decision).
+
+# T-1111: The words of a refused channel reach a podssh client: serve's own reason in place of its code alone
+
+**Source:** the merge of T-1108 (2026-12-03): F14's hint of a refused vsock or forward
+**Category:** defect
+**Milestone:** M5
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A server that refuses a channel sends a code and a text; `podssh serve` writes its own reason in the text ("podssh
+serve: ..."). A podssh client says the code alone, so the user reads "administratively prohibited" where serve said
+why. OpenSSH's client prints the text.
+
+## Premise
+
+- `vendor/russh/src/client/encrypted.rs:604-630`: on `CHANNEL_OPEN_FAILURE` russh reads the text (`descr`), sends
+  the channel's waiter `ChannelMsg::OpenFailure(code)` alone, and passes the text to the handler's
+  `channel_open_failure`.
+- T-1108's hint of a refused guest is worded by the code alone (`guest_hint`, `crates/podssh-ssh/src/hop.rs`).
+
+## Approach
+
+Keep the text in podssh's client handler: `channel_open_failure` stores it by channel id, and the opener's error
+takes it when the waiter's `OpenFailure` arrives; each line of a refused forward, jump or guest then says the code
+and the server's text (control characters removed, cut to a line). No patch of russh if the order of the two holds
+(the handler runs after the waiter's send: read it); else a patch that adds the text to `OpenFailure`.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-ssh --lib open_failure
+cargo test -p podssh-cli --test lines_true
+```

@@ -65,7 +65,7 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              podssh node, operator and relay: the relay or TARGET could not be reached, the node did not take \
              the session, the pair was stopped, or another node serves it; with --sshd, a TARGET that sent \
              no line within 10 s, or closed first; with --publish-tls and --acme, the first order of the \
-             certificate failed; with --run-as, no such user. podssh cp and mv: no connection to \
+             certificate failed. podssh cp and mv: no connection to \
              the server, or it has neither SFTP nor the sh and the tools of a copy by exec. podssh chat: \
              the same of the relay and the pair, or a message went with no acknowledgement; each is said. \
              podssh ping: no relay host answered, the relay refused its default target, or PODSSH_OFFLINE is set. podssh relay status: no relay \
@@ -158,6 +158,7 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              podssh session start and serve: PODSSH_LISTEN is no, or no directory takes the session's socket. podssh \
              mux start: PODSSH_LISTEN is no, or no directory takes the mux's socket. podssh \
              serve: no authorized key, or a key file or the host key that cannot be used, or no shell that runs. \
+             podssh node and serve: --run-as names a user with no entry in /etc/passwd. \
              podssh agent: no terminal and no SSH_ASKPASS that runs, to ask a passphrase or a password. podssh \
              verify-access: a setting or a pair that cannot be used, as for podssh ssh. Each command: a secret file \
              that a flag or a variable names (see FILES) cannot be used. It is a link, another user's, open to others \

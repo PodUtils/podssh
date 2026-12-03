@@ -14245,7 +14245,7 @@ a hop of a chain, so a person cannot chain a node and a second jump host. `podss
 
 ## Premise
 
-- `crates/podssh-ssh`'s hop code: `crates/podssh-cli/src/ssh/hop.rs:77`-`72` refuses: "a node cannot be a -J
+- `crates/podssh-ssh`'s hop code: `crates/podssh-cli/src/ssh/hop.rs:98`-`72` refuses: "a node cannot be a -J
   hop yet".
 - `crates/podssh-cli/src/ssh/jump.rs:106`-`148`: the first hop can be `cf://`, `iap://`, `eice://`,
   `upterm://` as a `Tunnel`; a node is not a variant.

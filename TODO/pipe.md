@@ -188,7 +188,7 @@ local program to a target, and `podssh proxy` stays a second pump.
 4. `ssh:[USER@]HOP[,HOP...],HOST:PORT`: the last item is the target, each
    other item a hop, read as `-J` reads it
    (`crates/podssh-cli/src/ssh/resolve.rs:171-175`,
-   `crates/podssh-cli/src/ssh/hop.rs:30-82`). Make
+   `crates/podssh-cli/src/ssh/hop.rs:30-103`). Make
    `crates/podssh-ssh/src/run.rs:174-191` a public `connect_chain` that `-W`
    and the pipe both use; keep each handle alive until the pipe ends. The
    options: `-i`, `-o NAME=VALUE` through
@@ -612,7 +612,7 @@ running on the server (`docs/design.md:918-922`).
    cached token. A prompt with no terminal ends the loop
    (`docs/cli.md:7977-7979`). After the attach, send the window size again.
 7. In the same commit: `docs/cli.md`, the notes of ssh
-   (`crates/podssh-cli/src/man/notes_ssh.rs:4-499` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-206`), `docs/design.md:918-922`,
+   (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-206`), `docs/design.md:918-922`,
    `docs/STATUS.md`, and tmux in the interop image
    (`scripts/interop.sh:24-25`). T-025 shares the classes of close codes;
    T-153 replaces this loop when both ends run podssh.
@@ -2203,7 +2203,7 @@ signals only for a listening side, `node:` and `serial:`.
 2. The pids of the pipe's programs are kept from their start until podssh waits for them
    (`crates/podssh-cli/src/pipe/children.rs`); a pid is forgotten before its wait, so that no signal reaches a pid
    that the system gave again.
-3. At a signal (`crates/podssh-cli/src/pipe/mod.rs:215`): each program gets the same signal; the pipe goes on
+3. At a signal (`crates/podssh-cli/src/pipe/mod.rs:217`): each program gets the same signal; the pipe goes on
    until its ends close, `CHILD_WAIT` at most; then SIGKILL, and 2 s more for the waits. One line says which;
    the exit is 128 + N (130, 143, 129), as `serial:` gives.
 4. The manual's paragraph of `exec:` and `docs/cli.md` say it.

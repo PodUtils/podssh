@@ -18,7 +18,7 @@
 //! the revoked keys are read with the keys (T-1078, `serve_cert_files.rs`).
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use podssh_relay::cache::{self, Others};
@@ -119,7 +119,7 @@ impl Sources {
                 Ok(Some(text)) => text,
                 Ok(None) if !*named => continue,
                 Ok(None) => return Err(Refusal::config(format!("{shown}: no such file"))),
-                Err(why) => return Err(Refusal::config(why)),
+                Err(why) => return Err(Refusal::config(unread(file, why))),
             };
             let read = authorized.add_text_from(&text, &shown.to_string());
             for (n, why) in &read.bad {
@@ -139,6 +139,37 @@ impl Sources {
         }
         Ok(authorized)
     }
+}
+
+/// Why serve could not read `file`, as one true line (T-1108): a file of
+/// another user is said as such, in the manual's words, also where the open
+/// itself failed because serve, run as root, gave up root's capabilities
+/// before it reads a file (`crate::harden`); a link, or any other cause, is
+/// `why` as the reader said it.
+pub(crate) fn unread(file: &Path, why: String) -> String {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // SAFETY: geteuid has no preconditions and cannot fail.
+        let me = unsafe { libc::geteuid() };
+        let other = std::fs::symlink_metadata(file).ok().filter(|m| !m.file_type().is_symlink() && m.uid() != me);
+        if let Some(meta) = other {
+            let root = match me {
+                0 => {
+                    "; serve, run as root, gave up root's capabilities before it read a file, so it opens no file of \
+                      another user's"
+                }
+                _ => "",
+            };
+            return format!(
+                "{} is another user's (uid {}), and serve reads only its own user's files (uid {me}){root}",
+                file.display(),
+                meta.uid()
+            );
+        }
+    }
+    let _ = file;
+    why
 }
 
 /// Read the keys again into `keys` (SIGHUP): each line passed over is
@@ -362,6 +393,26 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// This user's own file keeps the reader's words; as root, a file of
+    /// another user is said as that user's, with why root does not open it.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_of_another_user_is_said_as_such() {
+        let dir = std::env::temp_dir().join(format!("podssh-unread-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("keys");
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(unread(&file, "its own words".into()), "its own words");
+        // SAFETY: geteuid has no preconditions and cannot fail.
+        if unsafe { libc::geteuid() } == 0 {
+            std::os::unix::fs::chown(&file, Some(65534), None).unwrap();
+            let line = unread(&file, "Permission denied".into());
+            assert!(line.contains("is another user's (uid 65534)"), "{line}");
+            assert!(line.contains("gave up root's capabilities"), "{line}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn line(name: &str) -> (PrivateKey, String) {
         let key = podssh_ssh::keygen::generate(podssh_ssh::keygen::KeyKind::Ed25519, name).unwrap();

@@ -9,7 +9,8 @@ pub const VERIFY: &[&str] = &[
      each step. The row also gives the node's key where a channel ran, and one line of why it failed. TARGET is \
      resolved as podssh ssh resolves it (ssh_config, -J, -i, -o).",
     "The roads of a node are those that podssh ssh races to it, in the order of the race. TARGET is node://NAME, or \
-     the name alone of a member of the net. podssh ping node://NAME lists the same roads; that list is read first, \
+     the name alone of a member of the net. A name alone that is no member of the net held here is a host, as \
+     podssh ssh reads it. A host's roads are below (the relay first). podssh ping node://NAME lists the same roads; that list is read first, \
      so each road that starts opens its one connection once more before its check. The road's word is its row's: \
      pair, iroh, derp, opentunnel, transit, piping, member, frp, record-iroh, and the others of the race. A host has \
      the road relay, then direct where the relay is not named, as podssh ssh falls back. With --direct, a host has \

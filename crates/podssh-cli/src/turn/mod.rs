@@ -96,11 +96,14 @@ pub fn from(
     podssh_ws::turn::check(&server).map_err(bad)?;
     // Each TURN server that allocates for a client asks its credential:
     // with no file there is nothing to answer its 401 with.
+    let from_flag = flags.auth_file.is_some();
     let Some(path) = flags.auth_file.clone().or(auth_env) else {
         return Err(bad(format!("a TURN server asks a credential: give --turn-auth-file FILE, or {AUTH_ENV}")));
     };
-    let at = format!("--turn-auth-file {path}");
-    let text = crate::secret_file::read(Path::new(&path)).map_err(|why| Refusal::config(format!("{at}: {why}")))?;
+    let source = crate::secret_file::source("--turn-auth-file", AUTH_ENV, from_flag);
+    let at = format!("{source} {path}");
+    let text = crate::secret_file::read(Path::new(&path))
+        .map_err(|why| Refusal::config(crate::secret_file::refused(source, &why)))?;
     let text = Zeroizing::new(text);
     let credentials = Credentials::parse(&text).map_err(|why| Refusal::config(format!("{at}: {why}")))?;
     Ok(Some(Road { server, credentials, trust }))

@@ -86,8 +86,17 @@ fn a_changed_token_another_namespace_and_a_role_that_its_document_does_not_give_
     let other = Identity::from_seed(&[8u8; 32]);
     let why = read(&text_of(&signing, &Minted { identity: &other, ..minted(&signed, &identity, "node") })).unwrap_err();
     assert!(why.contains("does not name the token's key"), "{why}");
-    for junk in ["", "{}\n", "not a token\n"] {
-        assert!(read(junk).is_err(), "{junk:?}");
+    // Each text that is no signed token says what it is (T-1108).
+    let table: &[(&str, &str)] = &[
+        ("", "the token file is empty"),
+        (" \n\n", "the token file is empty"),
+        ("{}\n", "it is no join token of podssh net"),
+        ("not a token\n", "it is no join token of podssh net"),
+        ("{\"podssh-net-token\":1}\n", "no owner's signature after the token's line"),
+    ];
+    for (junk, says) in table {
+        let why = read(junk).unwrap_err();
+        assert!(why.contains(says), "{junk:?}: {why}");
     }
 }
 

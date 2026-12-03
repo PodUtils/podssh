@@ -14,6 +14,10 @@
 //! says what it holds. One line for each road cycled, or one that says none
 //! was; a road that ended is said, and no reload brings it back.
 
+// A reload is SIGHUP's, which Windows has not: there the roads keep the
+// setting of their start, and the reading of a new one is never called.
+#![cfg_attr(not(unix), allow(dead_code))]
+
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, OnceLock};

@@ -845,7 +845,7 @@ Read:
 
 - `request` parses the value of `-W` with `parse_hop`
   (`crates/podssh-cli/src/ssh/hop.rs`, lines 81-91 at `f6af943`), which reads a value with
-  no `:` as a host on port 22 (`crates/podssh-cli/src/ssh/hop.rs:57-70`).
+  no `:` as a host on port 22 (`crates/podssh-cli/src/ssh/hop.rs:61-74`).
 - russh 0.64.1 has `Handle::channel_open_direct_streamlocal` (the channel
   `direct-streamlocal@openssh.com`). podssh opens only `direct-tcpip`
   (`crates/podssh-ssh/src/forward.rs:13-21`).
@@ -901,7 +901,7 @@ as a TCP host again, and the gate's check fails with the server's error.
 (`crates/podssh-ssh/src/forward.rs:23-45`); through a control master
 (`crates/podssh-ssh/src/mux/client.rs:190-205`,
 `crates/podssh-ssh/src/mux/msession.rs:355-362`). The command line reads a
-path at `crates/podssh-cli/src/ssh/hop.rs:99-102`, and the row of `-W` says so
+path at `crates/podssh-cli/src/ssh/hop.rs:120-123`, and the row of `-W` says so
 (`crates/podssh-cli/src/flags.rs:143-144`).
 - `cargo test -p podssh-cli --test ssh_stdio_socket`: 2 passed. The test of
   the Prove, `stdio_forward_socket_or_host_and_port`, is in this file, as
@@ -1223,7 +1223,7 @@ at the connection step (exit 255), after the parse:
 Read: `request` parses the value with `parse_hop`
 (`crates/podssh-cli/src/ssh/resolve.rs`, lines 472-482 at `97146aa`), which reads a value with no
 `:` as a host on port 22, and splits a value at its one `:`
-(`crates/podssh-cli/src/ssh/hop.rs:57-70`). `forward::open` opens
+(`crates/podssh-cli/src/ssh/hop.rs:61-74`). `forward::open` opens
 `direct-tcpip` only (`crates/podssh-ssh/src/forward.rs:13-21`).
 
 ## Approach

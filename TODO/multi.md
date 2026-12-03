@@ -57,7 +57,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
 4. No prompts: BatchMode is on (`crates/podssh-cli/src/ssh/login.rs:99`).
    An unknown host key refuses that host and gives its fingerprint and
    `-o StrictHostKeyChecking=accept-new`. stdin is not read
-   (`crates/podssh-cli/src/ssh/resolve.rs:389`).
+   (`crates/podssh-cli/src/ssh/resolve.rs:397`).
 5. Get the token once, before the fan-out. Serialize `known_hosts::append`
    in the process with a mutex; T-029 covers two processes.
 6. The exit status: the largest status of the hosts, and 255 for a host that
@@ -181,7 +181,7 @@ is not a shell. A set of hosts has no name.
   and `podssh ssh '@web' true` exits 64 (`"@web": empty user name`). Thus
   `{` and a leading `@` are free.
 - Read: each host is checked before a connection
-  (`crates/podssh-cli/src/ssh/hop.rs:30-82`,
+  (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
   (`docs/cli.md:8062-8177`); they cannot define a group.
@@ -726,7 +726,7 @@ command must be shown, with its values in it, before it runs.
 
 - Read: the remote command is the words of the command line joined with
   spaces, as OpenSSH joins them
-  (`crates/podssh-cli/src/ssh/hop.rs:110-111`); podssh quotes nothing.
+  (`crates/podssh-cli/src/ssh/hop.rs:131-132`); podssh quotes nothing.
 - Read: podssh can ask on the controlling terminal or through `SSH_ASKPASS`,
   and refuses when nobody can answer (`crates/podssh-ssh/src/prompt.rs:51-93`).
 - Read: no settings file exists yet; T-048 adds it.
@@ -1178,7 +1178,7 @@ name is copied by hand.
 
 - Read: `podssh ssh -t HOST -- docker exec -it NAME sh` works today, as a
   remote command with a pty (`crates/podssh-cli/src/ssh/resolve.rs:235-243`,
-  `crates/podssh-cli/src/ssh/hop.rs:110-127`). Only the list is missing.
+  `crates/podssh-cli/src/ssh/hop.rs:131-148`). Only the list is missing.
 - Read: podssh starts a program only when the user names it or a probe
   finds it (`AGENTS.md:452-458`). Here the programs run on the server, for a
   request of the user.
@@ -1209,7 +1209,7 @@ name is copied by hand.
 Recommendation: a verb that lists, and prints the `podssh ssh` command. The
 alternative, a destination such as `docker:NAME@HOST`, lost: `podssh ssh`
 takes the destinations of OpenSSH, and a new form in
-`crates/podssh-cli/src/ssh/hop.rs:30-82` breaks that parity.
+`crates/podssh-cli/src/ssh/hop.rs:30-103` breaks that parity.
 
 The draft (2026-10-13) keeps the verb. `podssh ssh` now takes `node://`,
 `iroh:` and `cf://` too (T-084, T-163, T-264), so parity alone does not
@@ -2017,7 +2017,7 @@ queue, no wait for a result, and no way to get the output back.
    gives one object.
 4. `job wait HOST ID [--timeout D]` reads `state` every 5 s until it is
    `done`, and exits with the job's status. When the limit passes first, it
-   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-199`.
+   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-200`.
 5. `job fetch HOST ID [DIR]` copies `out`, and the files that `--files GLOB`
    names, with the engine of T-134; DIR is `./podssh-job-ID` by default.
 6. With a list of hosts (T-184), `submit` picks the host with the fewest
@@ -2086,7 +2086,7 @@ one running and two queued must fail.
 ## Correction
 
 2026-10-09 (T-134): 75 (`EX_TEMPFAIL`) is in the table of exit codes
-already (`crates/podssh-cli/src/man/data.rs:17-199`), for a `--timeout` of
+already (`crates/podssh-cli/src/man/data.rs:17-200`), for a `--timeout` of
 `cp` that passed; this entry adds its sentence for `job wait`.
 
 2026-10-13 (the draft of T-197): T-193 runs a job under tmux only; the

@@ -194,7 +194,10 @@ fn each_reader_of_a_secret_refuses_a_link_and_a_file_open_to_others() {
                 Err(refused) => refused,
             };
             assert_eq!(code, 78, "{name}: {why}");
-            assert!(why.contains(name), "{name}: the line names no flag: {why}");
+            // One form for each reader (T-1108): the source, a colon, then
+            // the file, named once at the start of why.
+            let form = format!("{name}: {}", path.display());
+            assert!(why.starts_with(&form), "{name}: not of the one form {form:?}: {why}");
             refused_in_words(path, &why, cause);
         }
     }

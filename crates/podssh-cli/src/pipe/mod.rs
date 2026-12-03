@@ -209,7 +209,9 @@ fn hops_timeout(args: &PipeArgs) -> Option<String> {
         return None;
     }
     let bound = crate::connect_bound::chosen(None, args.timeout.as_deref(), |_| None).ok()??;
-    Some(format!("ConnectTimeout={}", bound.limit.as_secs()))
+    // Whole seconds, rounded up: ConnectTimeout=0 would be no bound at all.
+    let seconds = bound.limit.as_millis().div_ceil(1000).max(1);
+    Some(format!("ConnectTimeout={seconds}"))
 }
 
 async fn run(a: address::Address, b: address::Address, settings: &remote::Settings, err: &mut dyn Write) -> i32 {

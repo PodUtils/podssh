@@ -91,7 +91,8 @@ fn prepare(args: &NodeArgs, path: &str) -> Result<Ready, Refusal> {
     crate::pairs::check_label(&label)?;
     check(args)?;
     let trust = crate::pairs::trust(args.ca_file.as_deref());
-    let frp = frp_file::read(path, trust, &format!("--frp {path}"))?;
+    let source = crate::secret_file::source("--frp", frp_file::ENV, args.frp.is_some());
+    let frp = frp_file::read(path, trust, source)?;
     node_file(&frp, path)?;
     let targets = crate::node::targets_of(&crate::node::words_of(args), args.no_e2e)?;
     let flags = crate::node::key_flags(args)?;

@@ -38,7 +38,23 @@ fn a_user_needs_a_file_and_a_file_needs_a_proxy() {
     assert_eq!(alone.code, EXIT_USAGE);
     assert!(alone.message.starts_with("--via-auth-file is for --via"), "{}", alone.message);
     let gone = flags(Some("https://a.example"), Some("/nonexistent/podssh-via-auth"));
-    assert_eq!(from(&gone, None, None, None, Trust::Default).unwrap_err().code, EX_CONFIG);
+    let refused = from(&gone, None, None, None, Trust::Default).unwrap_err();
+    assert_eq!(refused.code, EX_CONFIG);
+    // One form (T-1108): the source, a colon, then the file once.
+    assert!(refused.message.starts_with("--via-auth-file: /nonexistent/podssh-via-auth"), "{}", refused.message);
+    assert_eq!(refused.message.matches("/nonexistent/podssh-via-auth").count(), 1, "{}", refused.message);
+    // A path of the variable is said as the variable's, never the flag's.
+    let env = from(
+        &flags(Some("https://a.example"), None),
+        None,
+        Some("/nonexistent/podssh-via-auth".into()),
+        None,
+        Trust::Default,
+    )
+    .unwrap_err();
+    assert_eq!(env.code, EX_CONFIG);
+    assert!(env.message.starts_with("PODSSH_VIA_AUTH_FILE: /nonexistent/podssh-via-auth"), "{}", env.message);
+    assert!(!env.message.contains("--via-auth-file"), "{}", env.message);
 }
 
 /// The file of mode 0600 gives the credentials; one that others can read

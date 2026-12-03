@@ -220,7 +220,7 @@ fn end_at(run: u64, deadline: Instant, limit: Duration, verb: &'static str, name
     state.passed = true;
     let step = state.step.clone();
     drop(state);
-    podssh_ssh::err_line!("podssh {verb}: {step} within {} s ({name})", limit.as_secs());
+    podssh_ssh::err_line!("podssh {verb}: {step} within {} ({name})", crate::cp::words::limit(limit));
     for stop in STOPS.lock().unwrap_or_else(|e| e.into_inner()).iter() {
         stop();
     }

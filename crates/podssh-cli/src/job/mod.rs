@@ -143,8 +143,8 @@ async fn perform(action: &Action, labels: &[String], plans: &[Resolved], log: &A
                     Ok(code) => code,
                     Err(_) => {
                         log.error(&format!(
-                            "the --timeout of {} s passed, and job {id} on {host} has not ended",
-                            limit.as_secs()
+                            "the --timeout of {} passed, and job {id} on {host} has not ended",
+                            crate::cp::words::limit(*limit)
                         ));
                         sysexits::EX_TEMPFAIL
                     }
@@ -168,8 +168,8 @@ async fn perform(action: &Action, labels: &[String], plans: &[Resolved], log: &A
                 Err(_) => {
                     sink.end(place.state.as_deref(), None);
                     log.error(&format!(
-                        "the --timeout of {} s passed, and job {id} on {host} has not ended",
-                        limit.as_secs()
+                        "the --timeout of {} passed, and job {id} on {host} has not ended",
+                        crate::cp::words::limit(*limit)
                     ));
                     sysexits::EX_TEMPFAIL
                 }

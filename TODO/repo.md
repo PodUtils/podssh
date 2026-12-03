@@ -8306,7 +8306,7 @@ UNVERIFIED above holds by these runs.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8332,12 +8332,87 @@ the connection; one form of the secret-file line naming its source, flag or vari
 proxy that failed is FAIL; a certificate file that does not read is said; the vsock lines), and make the manual say
 which wins for F1 and F4. One table test of the lines.
 
+## Decision
+
+- F3: a key file of `-i` that is not there is a warning before the connection, as OpenSSH's, and the run goes on;
+  not 78. Lost: 78 before the connection (the finding's ask): the agent or another key would log in, and a
+  `~/.ssh/config` with `IdentityFile` of a key not made yet on one host of many would stop each run there.
+- F7: serve as root keeps giving up root's capabilities before it reads a file; a file of another user is then
+  said as such (its owner and serve's, and why serve as root does not read it), not "Permission denied". Lost:
+  reading the files before the drop (a root process that reads a path a client's key named is the risk the drop
+  exists for).
+- F9: `--run-as` of a user with no entry in `/etc/passwd` is 78, a setting that cannot be used, as each other
+  setting of a unit; the manual's rows of 69 and 78 say so. Lost: 64 (the words parse; the host lacks the user).
+- F6: `mint-token` into a directory that is not there keeps 73 (a file that cannot be made, as each command's), and
+  the manual says it; making the directory was lost, as a token is a credential whose place the user chose.
+- F14, doctor: a CONNECT probe that the proxy itself failed (not reached, not its protocol, its command ended, its
+  step timed out) is FAIL; a refusal of a target stays a fact of the way out (ok), as before.
+- F14, the schemes: `ssh://`, `ssh+tls://`, `vsock://` and `podvm://` stay read as written (lower case), as
+  `ssh://` was; a scheme in another case or with one slash or three is refused (64) with the form that is meant.
+  Lost: reading each without regard to case (RFC 3986 allows it, but OpenSSH reads `ssh://` as written).
+- F14: `serve --allow-vsock` says the flag once at a listener's start, never with `--stdio`, whose stderr is the
+  client's.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
-cargo test -p podssh-cli --test secret_files --test verify_access --lib
+cargo test -p podssh-cli --test secret_files --test verify_access --test lines_true --test doctor_proxy_down \
+  --test node_install
+cargo test -p podssh-cli --lib -- via net::token serve_keys node_install::system ssh::hop cp::words
+cargo test -p podssh-ssh --lib -- keys_cert hop
 ```
+
+## Correction
+
+- F3 (2026-12-03): OpenSSH does not refuse a missing `-i`; it warns and logs in with the agent or another key, and
+  podssh's manual said the same order of keys. The fix says the missing file in one line before the connection (at
+  the default level, `-q` hides it) and goes on, not 78 (Decision).
+- F14, the certificate file (2026-12-03): at `main` the code says each `KEY-cert.pub` that does not read, garbage
+  too, in one line at INFO (`Certs::next_for` of `crates/podssh-ssh/src/keys_cert.rs`, the same path as an empty
+  file and a directory); no silent path was found by reading. A table test now pins the class at the default level;
+  a second sighting with its words at `-v` would show a path that this test does not cover.
+- F14, the vsock hint (2026-12-03): russh keeps a refusal's code and drops its text
+  (`vendor/russh/src/client/encrypted.rs`, `CHANNEL_OPEN_FAILURE`), so serve's own words ("podssh serve: ...") never
+  reach a podssh client, and the hint's exception for them never held. The hint is now true for each code instead.
+
+## Done
+
+Drafted 2026-12-03 (UNVERIFIED: no build, no run):
+
+- F2: each bound under a whole second is said in milliseconds (`crate::cp::words::limit`) in `verify-access`, `job`
+  and the connect bound's line; `pipe`'s `ConnectTimeout` for a hop rounds up to whole seconds, never 0.
+- F3: `crate::ssh::resolve` warns of each `-i` file that is not there; the manual's note of authentication says so.
+- F5: `crate::secret_file::{source, refused}` give one form, `SOURCE: PATH: why`, with the source the flag or the
+  variable that gave the path; via, wstunnel, chisel, turn, gsr and frp use it.
+- F6: `crate::net::token::read` says an empty file and a line that is no token as such; the manual documents 73.
+- F7: `crate::serve_keys::unread` says a file of another user (uid) as such, as root with why; the authorized keys,
+  `--trusted-user-ca-keys` and `--revoked-keys` use it.
+- F9: 78 for `--run-as` of no user (`node_install::system`); the manual's rows and `docs/cli.md` in place.
+- F14: doctor's FAIL (`doctor::net::proxy_broken`, in `net.rs` and `address.rs`); the vsock hint by the refusal's
+  code (`guest_hint` of `crates/podssh-ssh/src/hop.rs`); a misspelled scheme said with the form meant
+  (`crate::ssh::hop`); serve's line of `--allow-vsock` (`crate::serve_guest`).
+- F1, F4: the manual says that a name alone of no member is a host for `verify-access`, and that `-p` wins over a
+  destination's port, as OpenSSH's.
+- Tests: `tests/lines_true.rs` (new, one table: the missing `-i`, the misspelled schemes, and `-q`),
+  `tests/doctor_proxy_down.rs` (new: a proxy that is not there gives FAIL on each CONNECT line and 1),
+  `cp::words`' table of bounds, `keys_cert_tests.rs`' table of bad certificate files at INFO, `hop_tests.rs`' table
+  of the hint by code, `ssh::hop`'s table of schemes, `net::token`'s table, `serve_keys`' test of another user's
+  file, `via`'s one form, `tests/secret_files.rs`, `system_tests.rs` and `tests/node_install.rs` (78). Results:
+  UNVERIFIED.
+- Left for the lead: `cargo todo remap` of `crates/podssh-cli/src/doctor/net.rs`, `doctor/address.rs`, `gsr.rs`,
+  `job/mod.rs`, `man/data.rs`, `man/notes_ssh.rs`, `pipe/mod.rs`, `ssh/hop.rs`, `ssh/resolve.rs` and `cp/words.rs`;
+  `docs/STATUS.md`. A fix in russh that keeps a refusal's text would let serve's own words through (a patch of
+  `vendor/russh`); not made here: T-1111.
+
+Merged 2026-12-03 (Linux x86_64, Rust 1.99.0). At the merge: `parse_hop` reads a misspelled scheme before a guest's
+URL (`vsock:///3` was said as a CID of `/3`); two sentences of the manual cut to 25 words or fewer; and, of
+T-1076, the reading of a new setting allowed as dead code off Unix (a reload is SIGHUP's), which gave 11 warnings
+in the Windows build. Clippy of the gate's packages: clean; `cargo check --tests --target x86_64-pc-windows-gnu -p
+podssh-cli`: clean, no warning; `podssh-cli --lib` 1,507 passed (`via`, `net::token`, `serve_keys`,
+`node_install::system`, `ssh::hop`, `cp::words` among them); `podssh-ssh --lib` 696 passed (`keys_cert`, `hop`);
+`--test lines_true` 1, `--test doctor_proxy_down` 1, `--test secret_files` 5, `--test verify_access` 7, `--test
+node_install` 6, `--test serve_service` 6, `--test man_page` 12: passed. Each UNVERIFIED above holds by these runs.
 
 # T-1109: `podssh ssh -i KEY` once offered the plain key alone, with `KEY-cert.pub` beside it
 

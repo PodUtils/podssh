@@ -39,6 +39,26 @@ pub const MOST: u64 = 64 * 1024;
 /// file that podssh cannot use (`EX_CONFIG`).
 pub const EXIT: i32 = sysexits::EX_CONFIG;
 
+/// Where a secret file's path came from, as its refusal names it: the flag
+/// when the command line gave the path, else the variable that did
+/// (T-1108), so that a value of `PODSSH_VIA_AUTH_FILE` is never said as
+/// `--via-auth-file`.
+pub fn source<'a>(flag: &'a str, variable: &'a str, from_flag: bool) -> &'a str {
+    if from_flag {
+        flag
+    } else {
+        variable
+    }
+}
+
+/// The one form of the line of a secret file refused (T-1108): its source,
+/// a colon, and why, which names the file once at its start, as each
+/// refusal of [`read`] does. A refusal of what the file holds, which names
+/// no file, is `SOURCE FILE: why` instead.
+pub fn refused(source: &str, why: &str) -> String {
+    format!("{source}: {why}")
+}
+
 /// The text of the secret file at `path`, at most [`MOST`] bytes; or the
 /// one line of why not.
 pub fn read(path: &Path) -> Result<String, String> {

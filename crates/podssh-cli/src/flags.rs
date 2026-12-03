@@ -115,7 +115,7 @@ pub const HELP_FLAG: FlagRow =
 /// below is per-verb and never global.
 pub const SSH_FLAGS: &[FlagRow] = &[
     row(Some('p'), "port", Some("PORT"), FlagKind::Supported,
-        "port to connect to; never a proxy port", None),
+        "port to connect to; it wins over the port of host:PORT or ssh://host:PORT, as OpenSSH's -p does; never a proxy port", None),
     row(Some('l'), "login-name", Some("USER"), FlagKind::Supported,
         "user to log in as; also user@host", None),
     row(Some('i'), "identity-file", Some("FILE"), FlagKind::Supported,

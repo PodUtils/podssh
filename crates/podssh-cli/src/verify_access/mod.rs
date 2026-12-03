@@ -164,7 +164,7 @@ async fn each(resolved: &Resolved, named: &[String], bound: Duration, log: &Arc<
         let ended = tokio::time::timeout(bound, Box::pin(check::run(&one, &mut row, started, log))).await;
         if ended.is_err() {
             let step = row.step.map_or("the start", check::Step::word);
-            row.fail(EX_TEMPFAIL, format!("the bound of {} s passed at the step {step}", bound.as_secs()));
+            row.fail(EX_TEMPFAIL, format!("the bound of {} passed at the step {step}", crate::cp::words::limit(bound)));
         }
         rows.push(row);
     }

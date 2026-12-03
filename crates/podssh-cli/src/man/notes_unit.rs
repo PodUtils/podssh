@@ -10,8 +10,8 @@ pub(super) const NODE: &str = "--print-unit prints the unit that --install would
      --install checks first: a TARGET that the node refuses gives 64. A user unit of a pair not stored gives 78. \
      With --system --run-as USER, it is the system unit. --install --system --run-as USER writes \
      /etc/systemd/system/podssh-node-NAME.service, then runs systemctl daemon-reload, enable and restart. It \
-     probes first, in this order: root (else 77), systemd as the service manager (/run/systemd/system, else 69), \
-     USER in /etc/passwd (else 69), and USER's cache of podssh (else 69). USER is no root (64). The unit runs as \
+     probes first, in this order: root (else 77), then systemd as the service manager (/run/systemd/system, else \
+     69). Then USER in /etc/passwd (else 78, a setting that cannot be used), and USER's cache of podssh (else 69). USER is no root (64). The unit runs as \
      USER, with HOME, XDG_CACHE_HOME and XDG_CONFIG_HOME in USER's home. So the node reads the pair and the keys \
      that USER's own runs keep: podssh relay pair NAME, run as USER, makes them. The file of its variables is \
      /var/lib/podssh-node-NAME/node-NAME.env, of mode 0600 and USER's, in the unit's state directory. Each user \

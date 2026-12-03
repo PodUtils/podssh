@@ -93,4 +93,20 @@ mod tests {
         let two = [one[0].clone(), ("e".to_string(), "s".to_string())];
         assert!(kept(&two).contains("the partial copies stay at") && kept(&two).contains(", e"), "{}", kept(&two));
     }
+
+    /// A bound in a line (T-1108): whole seconds as such, else milliseconds,
+    /// never "0 s" for a bound under a second.
+    #[test]
+    fn a_bound_is_said_in_its_own_unit() {
+        let table = [
+            (Duration::from_secs(60), "60 s"),
+            (Duration::from_millis(1), "1 ms"),
+            (Duration::from_millis(1500), "1500 ms"),
+            (Duration::from_micros(10), "1 ms"),
+            (Duration::from_secs(0), "0 s"),
+        ];
+        for (bound, said) in table {
+            assert_eq!(limit(bound), said, "{bound:?}");
+        }
+    }
 }

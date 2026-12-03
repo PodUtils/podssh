@@ -100,13 +100,14 @@ pub fn from(
         None => Offer::Both,
     };
     // The flag's file wins over the variable's, as the flag's proxy does.
+    let from_flag = flags.auth_file.is_some();
     let via = match flags.auth_file.clone().or(auth_env) {
         Some(path) => {
-            let at = format!("--via-auth-file {path}");
-            let text =
-                crate::secret_file::read(Path::new(&path)).map_err(|why| Refusal::config(format!("{at}: {why}")))?;
+            let source = crate::secret_file::source("--via-auth-file", AUTH_ENV, from_flag);
+            let text = crate::secret_file::read(Path::new(&path))
+                .map_err(|why| Refusal::config(crate::secret_file::refused(source, &why)))?;
             let text = Zeroizing::new(text);
-            via.with_credentials(&text).map_err(|why| Refusal::config(format!("{at}: {why}")))?
+            via.with_credentials(&text).map_err(|why| Refusal::config(format!("{source} {path}: {why}")))?
         }
         None if via.names_user() => {
             return Err(bad("it names a user, and no file gives the password: give --via-auth-file FILE".into()))

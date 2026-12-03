@@ -44,7 +44,8 @@ pub const NET: &[&str] = &[
     "podssh net mint-token [NAME] --token-file FILE, on the owner's host, enrols a device with no person at either \
      end, for cloud-init or an image. It makes the member's key and signs the member NAME into the net, with the one \
      role of --role (node by default), as add does. NAME is ROLE-HEX by default, from the key. It writes the token to \
-     FILE, a new file of mode 0600 (64 with no --token-file, 73 when FILE is there). The token never goes to \
+     FILE, a new file of mode 0600 (64 with no --token-file; 73 when FILE is there, or cannot be made, as in a \
+     directory that is not there, which is not made; nothing is signed or kept then). The token never goes to \
      stdout or a terminal. The token holds the member's secret key and the signed document that names it. The owner's \
      key signs it with SSHSIG in the namespace podssh-net-token, so it is no document's signature. It can join \
      until --ttl passes, 1m to 720h, an hour by default; stdout has one line, with no secret.",

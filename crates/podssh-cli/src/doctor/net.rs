@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use podssh_relay::relay::RelayList;
 // The variables podssh reads for a proxy, in the order it reads them: the
 // dialer's own list, so this report names the one that the dialer takes.
-use podssh_ws::dial::{self, HttpProxy, ProxyChoice, PROXY_VARS};
+use podssh_ws::dial::{self, DialError, HttpProxy, ProxyChoice, PROXY_VARS};
 use podssh_ws::{Trust, Verdict};
 
 use super::diagnosis::Through;
@@ -246,8 +246,14 @@ async fn through_proxy(
                 Verdict::Ok { detail }
             }
             None => {
+                let broken = error.as_ref().is_some_and(proxy_broken);
                 let why = error.map(|e| podssh_ws::text::said(&e)).unwrap_or_default();
                 match (is_relay, port) {
+                    // The proxy itself failed: no probe through it is a fact
+                    // of the way out (T-1108).
+                    (false, _) if broken => Verdict::Failed {
+                        detail: format!("{target}: {why}; {summary}; the proxy failed, not its answer about {target}"),
+                    },
                     (true, _) => Verdict::Failed {
                         detail: format!(
                             "{target}: {why}; {summary}; another relay host may be allowed (--relay-host or PODSSH_RELAY)"
@@ -265,6 +271,23 @@ async fn through_proxy(
         report.sampled("CONNECT", verdict, &samples);
     }
     (named, kept)
+}
+
+/// Whether `e` is the proxy's own failure, not its answer about a target
+/// (T-1108): it could not be reached (an `https://` proxy's TLS too), it
+/// spoke no proxy's protocol, its command ended, or its step timed out.
+/// A CONNECT probe that failed so is FAIL, as each road through the proxy
+/// fails the same way; a refusal of a target is the proxy's answer, a fact
+/// of the way out, and stays ok.
+pub(super) fn proxy_broken(e: &DialError) -> bool {
+    match e {
+        DialError::ProxyUnreachable { .. }
+        | DialError::ProxyProtocol { .. }
+        | DialError::ProxyExited { .. }
+        | DialError::BadProxy(_) => true,
+        DialError::Timeout { stage, .. } => matches!(stage, pod_core::Stage::Proxy),
+        _ => false,
+    }
 }
 
 /// With no proxy: whether port 22 is open straight out, in which case the

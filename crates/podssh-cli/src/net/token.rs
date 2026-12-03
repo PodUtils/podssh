@@ -130,9 +130,27 @@ pub(crate) fn text(minted: &Minted<'_>, signing: &Signing) -> Result<Zeroizing<S
 /// The token of `text`, checked: its owner's signature first, then each
 /// field, then its document and what the two name together. No word of a
 /// refusal holds the key.
+/// Why a text with no owner's signature is refused: a token's line with
+/// none after it, or a text that is no token at all.
+fn unsigned(text: &str) -> String {
+    let first = text.lines().find(|line| !line.trim().is_empty()).unwrap_or_default();
+    let token = serde_json::from_str::<Value>(first).ok().and_then(|v| v.get("podssh-net-token").cloned()).is_some();
+    match token {
+        true => "no owner's signature after the token's line".into(),
+        false => format!(
+            "it is no join token of podssh net (podssh-net-token {VERSION}): a token is a line of JSON and its owner's \
+             signature, as podssh net mint-token writes it"
+        ),
+    }
+}
+
 pub fn read(text: &str) -> Result<Token, String> {
-    let (body, armour) =
-        sign::split(text.as_bytes()).map_err(|_| "no owner's signature after the token's line".to_string())?;
+    // What the file is, when it is no signed token: empty, or no token at
+    // all, before the signature that only a token has (T-1108).
+    if text.trim().is_empty() {
+        return Err("the token file is empty: it holds no token (podssh net mint-token writes one)".into());
+    }
+    let (body, armour) = sign::split(text.as_bytes()).map_err(|_| unsigned(text))?;
     let value: Value =
         serde_json::from_slice(body).map_err(|_| "the token is not a line of JSON, as mint-token writes it")?;
     if value.get("podssh-net-token").and_then(Value::as_u64) != Some(VERSION) {

@@ -1143,7 +1143,9 @@ podssh ssh
 
   Authentication tries the agent and the identity files, then
   keyboard-interactive and password. Prompts go to the terminal or to
-  SSH_ASKPASS. With -o BatchMode=yes, each prompt is an error.
+  SSH_ASKPASS. With -o BatchMode=yes, each prompt is an error. A missing -i
+  file is said before the connection, as OpenSSH warns (-q hides it), and the
+  login goes on with the other keys.
 
   A key file of a security key (ED25519-SK, ECDSA-SK) signs in its device:
   podssh first looks for a device that it may reach. With none it skips the
@@ -1951,7 +1953,8 @@ podssh ssh
 
   Options:
     -p, --port PORT
-        port to connect to; never a proxy port.
+        port to connect to; it wins over the port of host:PORT or
+        ssh://host:PORT, as OpenSSH's -p does; never a proxy port.
     -l, --login-name USER
         user to log in as; also user@host.
     -i, --identity-file FILE
@@ -5296,14 +5299,15 @@ podssh node
   --run-as USER, it is the system unit. --install --system --run-as USER writes
   /etc/systemd/system/podssh-node-NAME.service, then runs systemctl
   daemon-reload, enable and restart. It probes first, in this order: root (else
-  77), systemd as the service manager (/run/systemd/system, else 69), USER in
-  /etc/passwd (else 69), and USER's cache of podssh (else 69). USER is no root
-  (64). The unit runs as USER, with HOME, XDG_CACHE_HOME and XDG_CONFIG_HOME in
-  USER's home. So the node reads the pair and the keys that USER's own runs
-  keep: podssh relay pair NAME, run as USER, makes them. The file of its
-  variables is /var/lib/podssh-node-NAME/node-NAME.env, of mode 0600 and
-  USER's, in the unit's state directory. Each user may read a unit, so no token
-  goes in it. The unit is hardened. It sets NoNewPrivileges, an empty
+  77), then systemd as the service manager (/run/systemd/system, else 69). Then
+  USER in /etc/passwd (else 78, a setting that cannot be used), and USER's
+  cache of podssh (else 69). USER is no root (64). The unit runs as USER, with
+  HOME, XDG_CACHE_HOME and XDG_CONFIG_HOME in USER's home. So the node reads
+  the pair and the keys that USER's own runs keep: podssh relay pair NAME, run
+  as USER, makes them. The file of its variables is
+  /var/lib/podssh-node-NAME/node-NAME.env, of mode 0600 and USER's, in the
+  unit's state directory. Each user may read a unit, so no token goes in it.
+  The unit is hardened. It sets NoNewPrivileges, an empty
   CapabilityBoundingSet, ProtectSystem strict, and ProtectHome tmpfs with
   USER's cache bound in. It sets PrivateTmp, PrivateDevices, ProtectKernel*,
   and RestrictAddressFamilies to inet, inet6 and unix sockets. It sets
@@ -6309,11 +6313,13 @@ podssh net
   member's key and signs the member NAME into the net, with the one role of
   --role (node by default), as add does. NAME is ROLE-HEX by default, from the
   key. It writes the token to FILE, a new file of mode 0600 (64 with no
-  --token-file, 73 when FILE is there). The token never goes to stdout or a
-  terminal. The token holds the member's secret key and the signed document
-  that names it. The owner's key signs it with SSHSIG in the namespace
-  podssh-net-token, so it is no document's signature. It can join until --ttl
-  passes, 1m to 720h, an hour by default; stdout has one line, with no secret.
+  --token-file; 73 when FILE is there, or cannot be made, as in a directory
+  that is not there, which is not made; nothing is signed or kept then). The
+  token never goes to stdout or a terminal. The token holds the member's secret
+  key and the signed document that names it. The owner's key signs it with
+  SSHSIG in the namespace podssh-net-token, so it is no document's signature.
+  It can join until --ttl passes, 1m to 720h, an hour by default; stdout has
+  one line, with no secret.
 
   A token is a member's key. The net lets that key in from the mint on, whether
   a device joins or not, until podssh net rm NAME or the document's end. --ttl
@@ -10967,14 +10973,16 @@ podssh verify-access
   -o).
 
   The roads of a node are those that podssh ssh races to it, in the order of
-  the race. TARGET is node://NAME, or the name alone of a member of the net.
-  podssh ping node://NAME lists the same roads; that list is read first, so
-  each road that starts opens its one connection once more before its check.
-  The road's word is its row's: pair, iroh, derp, opentunnel, transit, piping,
-  member, frp, record-iroh, and the others of the race. A host has the road
-  relay, then direct where the relay is not named, as podssh ssh falls back.
-  With --direct, a host has direct alone. A road of a server of the user's
-  (--via, --vless, ...) and a node over a carrier have one road each.
+  the race. TARGET is node://NAME, or the name alone of a member of the net. A
+  name alone that is no member of the net held here is a host, as podssh ssh
+  reads it. A host's roads are below (the relay first). podssh ping node://NAME
+  lists the same roads; that list is read first, so each road that starts opens
+  its one connection once more before its check. The road's word is its row's:
+  pair, iroh, derp, opentunnel, transit, piping, member, frp, record-iroh, and
+  the others of the race. A host has the road relay, then direct where the
+  relay is not named, as podssh ssh falls back. With --direct, a host has
+  direct alone. A road of a server of the user's (--via, --vless, ...) and a
+  node over a carrier have one road each.
 
   A road that starts with the race is required. A fallback starts only when
   each road before it failed: a DERP ticket kept, the transit relay, the Piping
@@ -14826,26 +14834,26 @@ EXIT STATUS
       could not be reached, the node did not take the session, the pair was
       stopped, or another node serves it; with --sshd, a TARGET that sent no
       line within 10 s, or closed first; with --publish-tls and --acme, the
-      first order of the certificate failed; with --run-as, no such user.
-      podssh cp and mv: no connection to the server, or it has neither SFTP nor
-      the sh and the tools of a copy by exec. podssh chat: the same of the
-      relay and the pair, or a message went with no acknowledgement; each is
-      said. podssh ping: no relay host answered, the relay refused its default
-      target, or PODSSH_OFFLINE is set. podssh relay status: no relay host
-      answered; podssh relay trace: the relay would not dial the target. podssh
-      agent: no agent answers at SSH_AUTH_SOCK, or it keeps no passwords.
-      podssh agent: the agent refused a key, a list, a removal or a lock; a
-      locked agent refuses each. podssh containers: the host has none of
-      docker, podman and kubectl, one of them failed, or --exec names no
-      container that a list has. podssh session: no session of that name
-      answers, or its session ended (and the status that it ended with is
-      said). podssh detached status and stop: no run of that name runs. podssh
-      relay serve: the port of --listen is in use. podssh keygen -t ecdsa-tpm:
-      no TPM that podssh may reach. podssh verify-access: a required road was
-      not reached, or true was refused there or did not give 0, or
-      PODSSH_OFFLINE is set. podssh ssh and health with --policy: a KEXINIT
-      that does not read gives no verdict. podssh health --policy also gives
-      none with no connection, or with a size that one exchange cannot measure.
+      first order of the certificate failed. podssh cp and mv: no connection to
+      the server, or it has neither SFTP nor the sh and the tools of a copy by
+      exec. podssh chat: the same of the relay and the pair, or a message went
+      with no acknowledgement; each is said. podssh ping: no relay host
+      answered, the relay refused its default target, or PODSSH_OFFLINE is set.
+      podssh relay status: no relay host answered; podssh relay trace: the
+      relay would not dial the target. podssh agent: no agent answers at
+      SSH_AUTH_SOCK, or it keeps no passwords. podssh agent: the agent refused
+      a key, a list, a removal or a lock; a locked agent refuses each. podssh
+      containers: the host has none of docker, podman and kubectl, one of them
+      failed, or --exec names no container that a list has. podssh session: no
+      session of that name answers, or its session ended (and the status that
+      it ended with is said). podssh detached status and stop: no run of that
+      name runs. podssh relay serve: the port of --listen is in use. podssh
+      keygen -t ecdsa-tpm: no TPM that podssh may reach. podssh verify-access:
+      a required road was not reached, or true was refused there or did not
+      give 0, or PODSSH_OFFLINE is set. podssh ssh and health with --policy: a
+      KEXINIT that does not read gives no verdict. podssh health --policy also
+      gives none with no connection, or with a size that one exchange cannot
+      measure.
   70
       The command is not implemented yet, or podssh failed inside. podssh node
       and operator: the relay closed the node or the session for a fault (1003,
@@ -14934,10 +14942,11 @@ EXIT STATUS
       directory takes the session's socket. podssh mux start: PODSSH_LISTEN is
       no, or no directory takes the mux's socket. podssh serve: no authorized
       key, or a key file or the host key that cannot be used, or no shell that
-      runs. podssh agent: no terminal and no SSH_ASKPASS that runs, to ask a
-      passphrase or a password. podssh verify-access: a setting or a pair that
-      cannot be used, as for podssh ssh. Each command: a secret file that a
-      flag or a variable names (see FILES) cannot be used. It is a link,
+      runs. podssh node and serve: --run-as names a user with no entry in
+      /etc/passwd. podssh agent: no terminal and no SSH_ASKPASS that runs, to
+      ask a passphrase or a password. podssh verify-access: a setting or a pair
+      that cannot be used, as for podssh ssh. Each command: a secret file that
+      a flag or a variable names (see FILES) cannot be used. It is a link,
       another user's, open to others by its mode, missing, or no regular file;
       the line names the file and the cause. podssh ssh and health: the file of
       --policy cannot be read or used, or the server's algorithms do not meet

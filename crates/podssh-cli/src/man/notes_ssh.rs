@@ -371,7 +371,8 @@ const FIRST: &[&str] = &[
      files it. The settings of host keys and authentication of -o and -i hold for each hop, where \
      OpenSSH's command line holds for the destination only.",
     "Authentication tries the agent and the identity files, then keyboard-interactive and password. \
-     Prompts go to the terminal or to SSH_ASKPASS. With -o BatchMode=yes, each prompt is an error.",
+     Prompts go to the terminal or to SSH_ASKPASS. With -o BatchMode=yes, each prompt is an error. A missing -i \
+     file is said before the connection, as OpenSSH warns (-q hides it), and the login goes on with the other keys.",
     "A key file of a security key (ED25519-SK, ECDSA-SK) signs in its device: podssh first looks for a device that it \
      may reach. With none it skips the key, and says why with -v and in the message of a login that fails. When the \
      server takes the key, podssh asks for a touch of the device on stderr, and \

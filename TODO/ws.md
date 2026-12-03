@@ -745,7 +745,7 @@ once (`PodUtils/podssh:crates/podssh-relay/src/open.rs:79`) and gives exit 78 in
 5. Credentials never in output: `Display` shows the host and port only (now
    `PodUtils/podssh:crates/podssh-ws/src/proxy.rs:70-75`).
 6. `doctor` names the SOCKS5 proxy, and its proxy checks
-   (`crates/podssh-cli/src/doctor/net.rs:205-260`) work for both forms. The two tests above
+   (`crates/podssh-cli/src/doctor/net.rs:205-266`) work for both forms. The two tests above
    plant `ftp://` and `socks4://` instead; `socks4` and `socks4a` are refused by name.
 7. Change the proxy variables in VARIABLES (`crates/podssh-cli/src/man/facts.rs:47-64`),
    `docs/architecture.md` and `docs/cli.md` in the same commit.
@@ -2444,7 +2444,7 @@ host has.
 ## Premise
 
 - Read: through a proxy, `doctor` asks for the relay's host and for `github.com` on ports 443 and
-  22, each by name (`crates/podssh-cli/src/doctor/net.rs:19-22`, `:205-268`), and
+  22, each by name (`crates/podssh-cli/src/doctor/net.rs:19-22`, `:205-274`), and
   `crates/podssh-cli/src/doctor/net.rs:142` says "podssh asks it to CONNECT by name, so no DNS is
   needed".
 - Read: the dialer gives a proxy the relay's name and never an address, and a pin of the relay's
@@ -2453,7 +2453,7 @@ host has.
   (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:255-264`). So no road of the release binaries asks a proxy for an address, but `--direct`,
   `pipe tcp:` and a target of `-R`, each to an address that the user gives.
 - Read: with no proxy, `doctor` reaches addresses already: DNS over HTTPS to the resolvers'
-  address literals (`crates/podssh-cli/src/doctor/net.rs:311-382`;
+  address literals (`crates/podssh-cli/src/doctor/net.rs:334-405`;
   `crates/podssh-ws/src/resolve.rs:26-31`), each checked by TLS for its address
   (`PodUtils/podssh:crates/podssh-ws/src/resolve.rs:173-183`).
 - Read: the proxy of the measured sandbox gave `200` for public names on ports 443, 80 and 8443,
@@ -2867,7 +2867,7 @@ met.
   error, a reset or a timeout, is then in the system's words alone, which differ on Windows (os
   error 10054).
 - Read: with no proxy, `doctor` reaches `github.com` by TCP on port 22 alone
-  (`crates/podssh-cli/src/doctor/net.rs:166-190`, `:273-299`), and makes TLS only where a road
+  (`crates/podssh-cli/src/doctor/net.rs:166-190`, `:296-322`), and makes TLS only where a road
   needs it: each relay host, each resolver by its address, each DERP server
   (`crates/podssh-cli/src/doctor/derp.rs:16-54`) and, in a build with iroh, n0's relays
   (`crates/podssh-cli/src/doctor/iroh.rs:1-6`). Each failure is a line of its own, and no
@@ -2875,7 +2875,7 @@ met.
   for `github.com` on port 443 by CONNECT, with no TLS
   (`crates/podssh-cli/src/doctor/net.rs` lines 198-243 at `38f424c`), and a reference probe is
   `ok` with what it met
-  (`crates/podssh-cli/src/doctor/net.rs:256-261`).
+  (`crates/podssh-cli/src/doctor/net.rs:262-267`).
 - Read: T-366 tells a proxy that takes names from one that takes addresses
   (`crates/podssh-cli/src/doctor/address.rs:1-9`); it does not look at TLS with no proxy, nor at
   the name of the handshake, which is this case.
@@ -3648,7 +3648,7 @@ two requests in two directions.
 - The split is a stream of two halves (`PodUtils/podcrates:crates/pod-egress/src/vless/split.rs`).
 - `docs/STATUS.md:323` records VLESS over XHTTP against Xray-core v26.10.21, shoes and nginx in
   front of Xray-core, in packet-up, stream-up and stream-one on HTTP/2, with HTTP/1.1 refused
-  with 78. That refusal is older than T-456: `docs/STATUS.md:1175` records packet-up and stream-up
+  with 78. That refusal is older than T-456: `docs/STATUS.md:1176` records packet-up and stream-up
   over HTTP/1.1 on two connections, and stream-one alone refused
   (`PodUtils/podcrates:crates/pod-egress/src/vless/h1_modes.rs`, its reason at
   `PodUtils/podcrates:crates/pod-egress/src/vless/h1_modes.rs`). The issue's "keep the 78 refusal" reads as:

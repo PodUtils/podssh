@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1041 entries: 5 open, 35 partial, 15 blocked, 986 done.**
+**1042 entries: 5 open, 35 partial, 15 blocked, 987 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 113 | 123 |
 | P2 | 1 | 23 | 4 | 368 | 396 |
-| P3 | 4 | 6 | 7 | 504 | 521 |
-| **All** | 5 | 35 | 15 | 986 | 1041 |
+| P3 | 4 | 6 | 7 | 505 | 522 |
+| **All** | 5 | 35 | 15 | 987 | 1042 |
 
 ## Entries
 
@@ -1114,6 +1114,7 @@ repository and CI).
 | [T-1105](ssh.md) | P3 | S | M5 | feature | done | A certificate of a security key or of a TPM key is offered |
 | [T-1106](serve.md) | P1 | S | M5 | defect | done | A detached `serve NAME` ignores SIGHUP: `--detach`'s ready sets it ignored over serve's own handler |
 | [T-1107](repo.md) | P2 | S | M10 | defect | done | The black-box pass of 2026-12-03: refuse each input before any side effect |
-| [T-1108](repo.md) | P3 | S | M10 | defect | open | The black-box pass of 2026-12-03: each line and exit code true |
+| [T-1108](repo.md) | P3 | S | M10 | defect | done | The black-box pass of 2026-12-03: each line and exit code true |
 | [T-1109](repo.md) | P2 | S | M5 | defect | partial | `podssh ssh -i KEY` once offered the plain key alone, with `KEY-cert.pub` beside it |
 | [T-1110](serve.md) | P2 | S | M5 | defect | done | `--run-as nobody` on macOS: "/etc/passwd has no entry of nobody", where the entry's uid is -2 |
+| [T-1111](ssh.md) | P3 | S | M5 | defect | open | The words of a refused channel reach a podssh client: serve's own reason in place of its code alone |

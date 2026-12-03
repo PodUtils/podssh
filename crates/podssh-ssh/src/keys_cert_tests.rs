@@ -323,3 +323,42 @@ fn a_certificate_of_a_security_key_or_a_tpm_key_pairs_as_a_key_file_s() {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+/// `KEY-cert.pub` beside a key file that is no certificate is said in one
+/// line at the default level (INFO), whatever it holds instead, and the
+/// plain key goes next (T-1108): text that is no certificate, an empty
+/// file, bytes that are not UTF-8, a public key, a directory.
+#[test]
+fn a_file_beside_a_key_that_is_no_certificate_is_said_at_the_default_level() {
+    let alice = key(1);
+    let public = alice.public_key().to_openssh().unwrap();
+    // The case's name, what the file holds (None: a directory), and a part
+    // of the reason.
+    let cases: &[(&str, Option<&[u8]>, &str)] = &[
+        ("garbage", Some(b"garbage\n"), "not an OpenSSH certificate"),
+        ("empty", Some(b""), "not an OpenSSH certificate"),
+        ("not UTF-8", Some(&[0xff, 0xfe, 0x00, 0x80]), ""),
+        ("a public key", Some(public.as_bytes()), "a public key, not a certificate"),
+        ("a directory", None, ""),
+    ];
+    for (name, holds, why) in cases {
+        let dir = scratch("beside-bad");
+        let path = dir.join("log");
+        let log = Log::to_file(LogLevel::Info, &path).unwrap();
+        let id = dir.join("id");
+        let beside = dir.join("id-cert.pub");
+        match holds {
+            Some(bytes) => std::fs::write(&beside, bytes).unwrap(),
+            None => std::fs::create_dir(&beside).unwrap(),
+        }
+        let mut certs = Certs::read(&[], own_list(), &log);
+        let data = alice.public_key().key_data().clone();
+        assert!(certs.next_for(Some(id.as_path()), &data, NOW, &log).is_none(), "{name}");
+        assert!(certs.next_for(Some(id.as_path()), &data, NOW, &log).is_none(), "{name}: read once");
+        let text = said(&path);
+        let head = format!("could not use the certificate file {}: {why}", beside.display());
+        assert!(text.contains(&head), "{name}: {text}");
+        assert_eq!(text.lines().count(), 1, "{name}: one line: {text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

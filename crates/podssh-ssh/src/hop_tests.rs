@@ -106,14 +106,26 @@ fn an_unanswered_open_names_the_hop_and_the_target() {
     );
 }
 
-/// A guest that a stock sshd refused (T-1085) says what opens a guest;
-/// podssh serve's own refusal, and any other host's, stays as it came.
+/// A guest that a jump host refused (T-1085) says what opens a guest, true
+/// for each code of the refusal (T-1108): "prohibited" is a host that opens
+/// none; "connect failed" is also serve with --allow-vsock where no guest
+/// answers. podssh serve's own words, and any other host's, stay as they
+/// came.
 #[test]
 fn a_refused_guest_says_what_opens_one() {
-    let stock = "the server could not open a connection to vsock/3:22: connect failed: Name or service not known";
-    let said = guest_hint("vsock/3", stock.to_string());
-    assert_eq!(said, format!("{stock}; a guest is opened by a jump host that runs podssh serve --allow-vsock"));
+    let head = "the server could not open a connection to vsock/3:22: open failed:";
+    let table = [
+        ("administratively prohibited", "; the jump host opens no guest: one that runs podssh serve --allow-vsock"),
+        ("connect failed", "; either the jump host runs no podssh serve --allow-vsock (another sshd reads vsock/3"),
+        ("unknown reason: busy", "; either the jump host runs no podssh serve --allow-vsock"),
+    ];
+    for (code, hint) in table {
+        let refused = format!("{head} {code}");
+        let said = guest_hint("vsock/3", refused.clone());
+        assert!(said.starts_with(&format!("{refused}{hint}")), "{code}: {said}");
+        assert_eq!(said.matches("--allow-vsock").count(), 1, "{code}: {said}");
+        assert_eq!(guest_hint("10.0.0.5", refused.clone()), refused, "{code}: not a guest");
+    }
     let serve = "the server could not open a connection to vsock/3:22: podssh serve: vsock/3: ... --allow-vsock";
     assert_eq!(guest_hint("vsock/3", serve.to_string()), serve);
-    assert_eq!(guest_hint("10.0.0.5", stock.to_string()), stock);
 }

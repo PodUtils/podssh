@@ -111,17 +111,19 @@ fn is_user(value: &str) -> bool {
     (1..=64).contains(&value.len()) && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// The file at `path`, read as a private file of the user's.
-pub fn read(path: &str, trust: Trust, at: &str) -> Result<Frp, Refusal> {
-    let text = crate::secret_file::read(Path::new(path)).map_err(|why| Refusal::config(format!("{at}: {why}")))?;
+/// The file at `path`, read as a private file of the user's; `source` is
+/// the flag or the variable that named it, as its refusal says.
+pub fn read(path: &str, trust: Trust, source: &str) -> Result<Frp, Refusal> {
+    let text = crate::secret_file::read(Path::new(path))
+        .map_err(|why| Refusal::config(crate::secret_file::refused(source, &why)))?;
     let text = Zeroizing::new(text);
-    parse(&text, trust).map_err(|why| Refusal::config(format!("{at}: {why}")))
+    parse(&text, trust).map_err(|why| Refusal::config(format!("{source} {path}: {why}")))
 }
 
 /// The file that `PODSSH_FRP` names, if it names one.
 pub fn from_env(trust: Trust) -> Result<Option<Frp>, Refusal> {
     match std::env::var(ENV).ok().filter(|v| !v.trim().is_empty()) {
-        Some(path) => read(path.trim(), trust, &format!("{ENV}={path}")).map(Some),
+        Some(path) => read(path.trim(), trust, ENV).map(Some),
         None => Ok(None),
     }
 }

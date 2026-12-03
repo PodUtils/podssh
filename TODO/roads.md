@@ -381,7 +381,7 @@ sandbox can block what iroh needs, so the fallback is necessary
 6. With `-v`, print the road that won and its time.
 7. Each resume of T-153 runs the same race.
 8. Docs: the rule of the race in `docs/design.md` section 2, and the notes of
-   `ssh` in the manual (`crates/podssh-cli/src/man/notes_ssh.rs:4-499` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-206`).
+   `ssh` in the manual (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-206`).
 
 ## Decision
 
@@ -4417,7 +4417,7 @@ allows podssh as a client of Cloudflare (`docs/decisions.md:85`).
 
 - Read: a `-J` hop is read by `parse_hop`; `cf://HOST` holds one colon, so it is read as the host
   `cf` with the port `//HOST`, which is refused as a port
-  (`crates/podssh-cli/src/ssh/hop.rs:65-67`); `jump_hop` refuses a node only (`:75-81`).
+  (`crates/podssh-cli/src/ssh/hop.rs:69-71`); `jump_hop` refuses a node only (`:96-102`).
 - Read: a `cf://` destination refuses `-J`:
   `crates/podssh-cli/src/ssh/cloudflare.rs:72` says "a Cloudflare tunnel cannot be reached
   through a -J hop yet", and `docs/cli.md:228-229` says so too.
@@ -6064,7 +6064,7 @@ does not depend on them.
   20 s (`crates/podssh-cli/src/ssh/transport.rs:367-382`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:33`),
   and names a proxy that takes the CONNECT and sends nothing back (T-317). doctor reads the
   server's version line on port 22, straight out or through the proxy, to say whether plain ssh
-  can leave (`crates/podssh-cli/src/doctor/net.rs:196-203`, `:205-299`).
+  can leave (`crates/podssh-cli/src/doctor/net.rs:196-203`, `:205-322`).
 - Read: `cp`, `each`, `job`, `health`, `containers`, `ping` and the `ssh:` address of `pipe` reach
   their server through the same function as `podssh ssh`
   (`crates/podssh-cli/src/ssh/transport.rs:169-173`; `crates/podssh-cli/src/cp/link.rs`,
@@ -6548,7 +6548,7 @@ a hop. `doctor` has no line for a hop, so a user cannot see whether one is reach
 ## Premise
 
 - Read: a hop is `[user@]host[:port]` or `ssh://[user@]host[:port]`
-  (`crates/podssh-cli/src/ssh/hop.rs:30-64`), and `-J` refuses a node only (`:75-81`). The road is
+  (`crates/podssh-cli/src/ssh/hop.rs:30-68`), and `-J` refuses a node only (`:96-102`). The road is
   chosen for the first hop's host (`crates/podssh-cli/src/ssh/resolve.rs:266`); with `--direct` it
   is TCP through `HTTPS_PROXY` (`crates/podssh-cli/src/ssh/resolve.rs:296-299`; `crates/podssh-cli/src/ssh/transport.rs:1-2`).
 - Read: a prompt goes to the terminal, or to the program of `SSH_ASKPASS`, chosen as OpenSSH
@@ -6558,7 +6558,7 @@ a hop. `doctor` has no line for a hop, so a user cannot see whether one is reach
   carries no SSH on port 443; T-372 wraps SSH in TLS for it. Through the relay, GitHub's SSH on
   port 443 answers (`docs/STATUS.md:281`).
 - Read: `doctor` asks the proxy for the relay and for `github.com` only
-  (`crates/podssh-cli/src/doctor/net.rs:205-268`).
+  (`crates/podssh-cli/src/doctor/net.rs:205-274`).
 - Read in GitHub #61 (a tester's measurement of 2026-10-31, from a host with direct egress; not
   measured here): SSH banners on port 443 at `bg2.vpnjantit.com` (Dropbear 2017.75, an account with
   a password that a form makes), `ssh.tilde.club` and `ssh.blinkenshell.org` (OpenSSH); whether
@@ -6677,7 +6677,7 @@ TCP, and podssh runs no `ProxyCommand` that could add TLS.
 ## Premise
 
 - Read: a hop is `[user@]host[:port]` or `ssh://[user@]host[:port]`
-  (`crates/podssh-cli/src/ssh/hop.rs:30-64`); a destination can also name a road by its scheme,
+  (`crates/podssh-cli/src/ssh/hop.rs:30-68`); a destination can also name a road by its scheme,
   `cf://`, `node://` or `iroh:` (`crates/podssh-cli/src/ssh/transport_kind.rs:9-74`).
 - Read: podssh runs no `ProxyCommand` (`crates/podssh-cli/src/ssh/options.rs:246-251`).
 - Read: podssh-ws opens TCP through the proxy, then a TLS handshake checked for a name

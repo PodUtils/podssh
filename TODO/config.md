@@ -447,7 +447,7 @@ refused. ... podssh reads no ssh_config, so it has no configuration to print."
 lines of `keyword value`, the keyword in lower case: `port 2222`, `user alice`,
 `pubkeyauthentication true`, `batchmode no`, `connecttimeout none`, `serveraliveinterval 30`,
 `identityfile ~/.ssh/id_rsa` (with `~`), and others. Read: `resolve::resolve`
-(`crates/podssh-cli/src/ssh/resolve.rs:70-460`) decides each setting before any connection; its
+(`crates/podssh-cli/src/ssh/resolve.rs:70-468`) decides each setting before any connection; its
 result, `Resolved` (lines 27-41 at `22c3b88`), holds the settings in effect, the defaults included.
 
 ## Approach
@@ -464,7 +464,7 @@ result, `Resolved` (lines 27-41 at `22c3b88`), holds the settings in effect, the
    `serveraliveinterval 60` (the relay's idle cut, `docs/relay.md:674`) and `connecttimeout 60`.
 6. It does not wait for T-043: with no file, `-G` shows the effect of `-o`. After T-043 and
    T-044, `-v` names the files that were read, on stderr.
-7. Change the `ssh` notes (`crates/podssh-cli/src/man/notes_ssh.rs:4-499` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-206`) and `docs/cli.md:66-1056`
+7. Change the `ssh` notes (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-206`) and `docs/cli.md:66-1056`
    in the same commit.
 
 ## Decision
@@ -883,7 +883,7 @@ settings (read in the manual).
 
 Read: the hops come from `-J` or `ProxyJump` as text
 (`crates/podssh-cli/src/ssh/resolve.rs`, lines 201-205 at `b0177cf`), parsed by `jump_hop` alone
-(`crates/podssh-cli/src/ssh/hop.rs:76-78`). Each hop logs in as its own user or the destination's
+(`crates/podssh-cli/src/ssh/hop.rs:97-99`). Each hop logs in as its own user or the destination's
 (`crates/podssh-ssh/src/run.rs:350`), with the identities of the destination
 (`crates/podssh-ssh/src/run.rs:421`).
 
@@ -1470,7 +1470,7 @@ other block of the file too.
 - Read (L-07): T-043 decided to accept `ProxyCommand podssh proxy %h %p` with no effect, and to
   run no `ProxyCommand` (rule 3 of `AGENTS.md`), as `podssh ssh` is the program that it names; so
   `/nonexistent/podssh proxy %h %p`, accepted and never run, is that decision. Its note says "-o
-  ProxyCommand has no effect in podssh", at `-v` alone (`crates/podssh-cli/src/ssh/resolve.rs:345`).
+  ProxyCommand has no effect in podssh", at `-v` alone (`crates/podssh-cli/src/ssh/resolve.rs:353`).
 - Read: 78 is the exit of a configuration error (`docs/decisions.md`, 2026-10-05); the report asks
   for 255, or 64.
 
@@ -1596,7 +1596,7 @@ user asked for is gone with no sign, and an audit finds it.
   (`crates/podssh-cli/src/ssh/keywords.rs:122-135`), and the manual says "Accepted and ignored,
   because they change nothing that podssh does" (`crates/podssh-cli/src/man/model.rs:126-132`).
 - Read: each one is a note (`crates/podssh-cli/src/ssh/options.rs:290`), "-o NAME has no effect in
-  podssh" (`crates/podssh-cli/src/ssh/resolve.rs:345`), said at `-v` alone
+  podssh" (`crates/podssh-cli/src/ssh/resolve.rs:353`), said at `-v` alone
   (`crates/podssh-cli/src/ssh/mod.rs:315-317`): "-o" also for the line of a file, with no file and
   no line.
 - Read, against L-39: the two notes of each run come from Debian 13's `/etc/ssh/ssh_config`, whose
@@ -1976,7 +1976,7 @@ that others read is no secret.
 - `crates/podssh-cli/src/access.rs:58-62`: `secret_file`, the reader of Cloudflare Access's credential files, opens
   the path and reads it with no check of its mode or of a link.
 - The GSRN road's `--gsr-secret-file` already refuses a file that others can read (the test at
-  `crates/podssh-cli/src/gsr.rs:160`): one rule, two readers.
+  `crates/podssh-cli/src/gsr.rs:161`): one rule, two readers.
 
 ## Approach
 

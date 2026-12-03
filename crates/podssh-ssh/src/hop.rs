@@ -138,12 +138,23 @@ impl Reach {
 
 /// A jump host that refused to open a guest (T-1085), in its own words;
 /// where they are not podssh serve's, which names its flag itself, the line
-/// says what opens a guest: a stock sshd reads `vsock/CID` as a name.
+/// says what opens a guest: a stock sshd reads `vsock/CID` as a name. russh
+/// keeps a refusal's code and not its text (T-1108), so serve's own words
+/// seldom come; the code alone says which line is true. "Prohibited" is a
+/// host that opens no guest, as serve with no `--allow-vsock` says it;
+/// "connect failed" is also serve with `--allow-vsock` where no guest
+/// answers, so that line names both.
 fn guest_hint(host: &str, refused: String) -> String {
-    if crate::guest::is_guest(host) && !refused.contains("podssh serve:") {
-        format!("{refused}; a guest is opened by a jump host that runs podssh serve --allow-vsock")
+    if !crate::guest::is_guest(host) || refused.contains("podssh serve:") {
+        return refused;
+    }
+    if refused.contains("administratively prohibited") {
+        format!("{refused}; the jump host opens no guest: one that runs podssh serve --allow-vsock opens it")
     } else {
-        refused
+        format!(
+            "{refused}; either the jump host runs no podssh serve --allow-vsock (another sshd reads {host} as a \
+             name), or nothing of the guest answers on that port"
+        )
     }
 }
 

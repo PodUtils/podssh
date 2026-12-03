@@ -3,7 +3,7 @@
 //! (T-709), as a process, offline: a printed unit is on stdout and no file
 //! is written; a flag that goes with no other is refused with 64 before
 //! anything is probed; a run with no root is refused with 77, and a user
-//! with no passwd entry with 69. No test needs root, and none writes a unit.
+//! with no passwd entry with 78. No test needs root, and none writes a unit.
 //! A unit of this user's node is printed as `--install` would write it: a
 //! TARGET that the node refuses is 64, and a pair not stored 78 (T-1024).
 #![cfg(unix)]
@@ -124,11 +124,12 @@ fn a_system_install_with_no_root_is_refused_with_77_and_writes_nothing() {
 }
 
 #[test]
-fn a_system_unit_of_a_user_with_no_passwd_entry_is_refused_with_69() {
+fn a_system_unit_of_a_user_with_no_passwd_entry_is_refused_with_78() {
     let home = scratch("t709-user");
     let args = ["node", "lab", "127.0.0.1:22", "--print-unit", "--system", "--run-as", "no-such-user-t709"];
     let (rc, out, err) = podssh(&home, &args, &[]);
-    assert_eq!(rc, 69, "{err}");
+    // A setting that cannot be used (T-1108).
+    assert_eq!(rc, 78, "{err}");
     assert!(err.contains("/etc/passwd") && err.contains("no-such-user-t709"), "{err}");
     assert!(out.is_empty(), "{out}");
 }

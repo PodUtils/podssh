@@ -35,7 +35,7 @@ OpenSSH 10.3p1 (`ssh -G -F none`, offline) gives `hostname 2001:db8::1` for
 `[2001:db8::1]:8079`: it reads no port there.
 
 Read: `parse_hop` already removes the brackets
-(`crates/podssh-cli/src/ssh/hop.rs:30-82`). The refusal is `check_host`
+(`crates/podssh-cli/src/ssh/hop.rs:30-103`). The refusal is `check_host`
 (`crates/podssh-ws/src/names.rs:8-32`, re-exported by `podssh_relay::relay`), called at
 `crates/podssh-cli/src/ssh/resolve.rs:310`, `crates/podssh-cli/src/proxy.rs:389`
 and in `forward_path` (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:205-218`); since this
@@ -475,7 +475,7 @@ Measured offline (`PODSSH_OFFLINE=1`):
   name cannot start with '-'". `--relay-host=evil.example` there sets the relay.
 - `podssh proxy --relay-host=evil.example 22` is 64, `missing PORT`.
 - Exit 64: `ssh -- -oProxyCommand=x`, `ssh -- user@-x true`, `ssh -J=-x host`
-  (`crates/podssh-cli/src/ssh/hop.rs:87-89`); `ssh --relay-host=-x host`,
+  (`crates/podssh-cli/src/ssh/hop.rs:108-110`); `ssh --relay-host=-x host`,
   `proxy -- -oX 22`, `proxy - 22` (`crates/podssh-ws/src/names.rs:17-19`).
   `ssh -- host -x` runs the command `-x`: `--` ends the options.
 - `ssh --direct -oHostName=-x host true` reaches the offline stop: `HostName`
@@ -493,7 +493,7 @@ Read, at `61e55d1`: no option made podssh start a program: `ProxyCommand` is ref
    `[OPTIONS] [--] [user@]host [COMMAND...]` for `ssh` and
    `[OPTIONS] [--] HOST PORT` for `proxy`; `--help` and the synopsis of the
    manual (`PodUtils/podssh:crates/podssh-cli/src/man/model.rs:186-190`) read it.
-2. A note for `ssh` and `proxy` (`crates/podssh-cli/src/man/notes_ssh.rs:4-499` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-206` and `crates/podssh-cli/src/man/notes.rs:81-260`)
+2. A note for `ssh` and `proxy` (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-206` and `crates/podssh-cli/src/man/notes.rs:81-260`)
    and an example (`crates/podssh-cli/src/man/examples.rs:8-344`). Pitfall: the
    notes test reads a bare `--` as a flag that does not exist
    (`crates/podssh-cli/src/man/notes_tests.rs:56-72`); teach `flag_exists`
@@ -502,7 +502,7 @@ Read, at `61e55d1`: no option made podssh start a program: `ProxyCommand` is ref
    is missing and a relay or trust flag was given, add one line: a HOST that
    starts with `-` is read as a flag; put `--` before it.
 4. Check `HostName` with the rule of the destination: one function for the
-   checks at `crates/podssh-cli/src/ssh/hop.rs:84-89`, also called at
+   checks at `crates/podssh-cli/src/ssh/hop.rs:105-110`, also called at
    `crates/podssh-cli/src/ssh/resolve.rs:159-166`.
 5. Same commit: `docs/cli.md` (lines 62-75 at `3cbf215`; the `--` rule, and a host that starts
    with `-` is refused, as OpenSSH refuses it), `docs/STATUS.md`.
@@ -3610,7 +3610,7 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
   and the notes of `proxy` do not name it (`crates/podssh-cli/src/man/notes.rs:276`).
 - Read (L-29): a bad line of the settings file or of an `ssh_config` file is 78, and the same
   keyword with `-o` is 64, by the decision of 2026-10-05; the row of 78 names the settings of the
-  environment and the flag's 64 (`crates/podssh-cli/src/man/data.rs:143-165`), not the files.
+  environment and the flag's 64 (`crates/podssh-cli/src/man/data.rs:143-166`), not the files.
 - Read (L-36): the README's `keygen -l` names the public file alone (`README.md`, line 114 at
   `38f424c`).
 
@@ -4859,7 +4859,7 @@ host`, with two colons.
 - Read: russh's errors say the library's name first (`vendor/russh/src/keys/mod.rs:150`, "Base64 decoding error",
   and "SshKey: ..."); `keygen`'s readers printed them as they came.
 - Read, at `07d7d9b`: `destination` of `status.rs` put `TEXT: ` before the refusal of `parse_hop`, which names the
-  word itself (`crates/podssh-cli/src/ssh/hop.rs:85`).
+  word itself (`crates/podssh-cli/src/ssh/hop.rs:106`).
 
 ## Approach
 
@@ -5915,7 +5915,7 @@ raise of the limit by `io::Error`'s words, "(os error N)" included.
 ## Premise
 
 - Measured 2026-11-26: OpenSSH 9.6p1's `ssh -G 'x@y@z'` prints `user x@y` and `hostname z`: its last @ ends the user.
-- Read, at `9574133`: `status` reads a destination by `parse_hop` (`crates/podssh-cli/src/ssh/hop.rs:52`), which
+- Read, at `9574133`: `status` reads a destination by `parse_hop` (`crates/podssh-cli/src/ssh/hop.rs:56`), which
   splits at the last @, as OpenSSH; the manual's note of `status` did not say so.
 - Read, at `9574133`: `open_files` (`crates/podssh-cli/src/status.rs:269`) wrote `refused` by `to_string()` of an
   `io::Error`, which the scan of `crates/podssh-cli/tests/io_error_lines.rs` does not see (no `{e}`).

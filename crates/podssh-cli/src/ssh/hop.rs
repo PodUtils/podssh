@@ -39,6 +39,10 @@ pub const TLS_SCHEME: &str = "ssh+tls://";
 /// `podvm://[user@]BOX[:PORT]`, is the host `vsock/CID` or `podvm/BOX`
 /// that the jump host opens, port 22 by default.
 pub fn parse_hop(text: &str) -> Result<Hop, String> {
+    // First, so that `vsock:///3` is said as a scheme, not as a CID of `/3`.
+    if let Some(why) = misspelled_scheme(text) {
+        return Err(why);
+    }
     if let Some(found) = podssh_ssh::guest::of_url(text) {
         let target = found?;
         return Ok(Hop { user: target.user, host: target.guest.host(), port: target.port.unwrap_or(22), tls: false });
@@ -70,6 +74,23 @@ pub fn parse_hop(text: &str) -> Result<Hop, String> {
     };
     host_rule(original, &host)?;
     Ok(Hop { user, host, port, tls })
+}
+
+/// The schemes of a hop, each read as written: lower case, two slashes.
+const SCHEMES: [&str; 4] = ["ssh", "ssh+tls", "vsock", "podvm"];
+
+/// A scheme of [`SCHEMES`] in another case or with one slash or three
+/// (`vsock:/3`, `VSOCK://3`), said as such (T-1108): read as `HOST:PORT`, it
+/// gave a port of `/3`. A port never starts with `/`, so `HOST:PORT` with a
+/// host named `ssh` or `vsock` stays a host.
+fn misspelled_scheme(text: &str) -> Option<String> {
+    let (scheme, rest) = text.split_once(':')?;
+    let known = SCHEMES.iter().find(|s| s.eq_ignore_ascii_case(scheme))?;
+    if !rest.starts_with('/') || (scheme == *known && rest.starts_with("//") && !rest.starts_with("///")) {
+        return None;
+    }
+    let meant = format!("{known}://{}", rest.trim_start_matches('/'));
+    Some(format!("{text:?}: the scheme is {known}://, in lower case with two slashes: {meant:?}"))
 }
 
 /// A `-J` hop of a host; a node is read before (`super::jump`, T-724).
@@ -159,6 +180,35 @@ mod tests {
         assert_eq!(hop("root@vsock/3:2222"), Ok((Some("root".into()), "vsock/3".into(), 2222, false)));
         assert!(parse_hop("vsock://0").unwrap_err().contains("hypervisor"));
         assert!(parse_hop("vsock://3:0").unwrap_err().contains("is not a port"));
+    }
+
+    /// A scheme in another case, or with one slash or three, is said with
+    /// the form that is meant (T-1108); a host named as a scheme, with its
+    /// port, stays a host.
+    #[test]
+    fn a_misspelled_scheme_is_said_with_the_form_meant() {
+        let table: &[(&str, Option<&str>)] = &[
+            ("vsock:/3", Some("\"vsock://3\"")),
+            ("VSOCK://3", Some("\"vsock://3\"")),
+            ("vsock:///3", Some("\"vsock://3\"")),
+            ("Podvm://dev", Some("\"podvm://dev\"")),
+            ("SSH://me@hop.example", Some("\"ssh://me@hop.example\"")),
+            ("ssh+TLS:/hop.example", Some("\"ssh+tls://hop.example\"")),
+            ("vsock:2222", None),
+            ("ssh:22", None),
+            ("vsock://3", None),
+            ("ssh://hop.example", None),
+        ];
+        for (text, meant) in table {
+            let said = parse_hop(text);
+            match meant {
+                Some(meant) => {
+                    let why = said.expect_err(text);
+                    assert!(why.contains("in lower case with two slashes") && why.ends_with(meant), "{text}: {why}");
+                }
+                None => assert!(said.is_ok(), "{text}: {said:?}"),
+            }
+        }
     }
 
     /// A command that -N or SessionType none would not run is refused, by
