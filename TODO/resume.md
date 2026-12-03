@@ -6031,3 +6031,50 @@ a shell at a still prompt joined with no count, row for row; the measure (`--tes
 (T-895's counting client): 7 passed. Planted: no tail on a fresh attach fails `attach_screen`'s shell case; an empty
 screen for a seat fails `serve_share`'s new case.
 
+# T-1112: `frames_e2e`'s Ctrl-C under a flood failed at random in a debug build: the terminal model unoptimised
+
+**Source:** the take of Dependabot's #364 (2026-12-03): the default suite on the session's host
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`with_frames_ctrl_c_shows_the_prompt_within_three_round_trips` (`crates/podssh-cli/tests/frames_e2e.rs`) failed in 2
+of 15 runs at `main` (`4ee0d39`) on a cloud host of 4 vCPUs: the prompt at 959 and 1,091 ms after Ctrl-C, over its bar
+of three round trips (900 ms). The cost is the terminal model's parse of each byte of the flood (T-661's item 22: 1,117
+ms in a debug build against 412 ms in a release build), and a debug build optimises no dependency.
+
+## Premise
+
+- `Cargo.toml`: `[profile.dev.package."*"]` sets `debug = false` alone; `vt100` and `vte` build at `opt-level` 0.
+- The same distribution at `48e8808` and `1cbe301` (before and after T-1083), medians about 700 ms, 860 and 998 at
+  the top: the flake predates this session's work, and #364's lock does not move it (15 runs each).
+
+## Approach
+
+`opt-level = 2` for `vt100` and `vte` in the dev profile: the code that a release build ships optimised, run as such in
+the tests, with the bar unchanged. The release profile is untouched.
+
+## Decision
+
+The parser's crates optimised, not the bar raised: the bar is what a user feels (three round trips), and a debug
+build's parser was the only thing that moved it. Lost: a bar for a debug build (a weaker test); `opt-level` 1 for each
+dependency (a longer build of each crate for a gain that this test does not need); a median of several runs (a test
+of the typical case, where a user feels each case).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+for i in $(seq 15); do cargo test -p podssh-cli --test frames_e2e -- --nocapture with_frames_ctrl_c; done
+cargo test -p podssh-cli --test frames_e2e
+```
+
+## Done
+
+2026-12-03, Linux x86_64, Rust 1.99.0, 4 vCPUs: 15 runs of the Ctrl-C test gave 391 to 427 ms (median 410), against
+563 to 1,091 ms (median about 700) before, at `main` and with #364's lock alike; `--test frames_e2e` whole, three runs:
+5 passed each, the control without `--frames` at 6.4 to 7.0 s.
