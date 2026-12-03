@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1043 entries: 4 open, 35 partial, 15 blocked, 989 done.**
+**1043 entries: 4 open, 34 partial, 15 blocked, 990 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 114 | 124 |
-| P2 | 1 | 23 | 4 | 368 | 396 |
+| P2 | 1 | 22 | 4 | 369 | 396 |
 | P3 | 3 | 6 | 7 | 506 | 522 |
-| **All** | 4 | 35 | 15 | 989 | 1043 |
+| **All** | 4 | 34 | 15 | 990 | 1043 |
 
 ## Entries
 
@@ -809,7 +809,7 @@ repository and CI).
 | [T-776](serve.md) | P2 | L | M5 | feature | done | `podssh serve` answers a child's tty calls by seccomp user notification where no pty opens |
 | [T-777](serve.md) | P3 | M | M5 | feature | done | `podssh serve` answers a child's tty calls by ptrace where user notification is refused |
 | [T-778](repo.md) | P2 | S | M5 | chore | done | The box has a profile that refuses `unshare`, `mount` and `ptrace`, as the real sandboxes do |
-| [T-779](copy.md) | P2 | S | M5 | defect | partial | A copy of 200 MiB through `podssh serve NAME` failed once after 796 s, from a cloud container |
+| [T-779](copy.md) | P2 | S | M5 | defect | done | A copy of 200 MiB through `podssh serve NAME` failed once after 796 s, from a cloud container |
 | [T-780](robustness.md) | P1 | M | M6 | defect | done | m6's session with no fault hung past 600 s in the gate |
 | [T-781](robustness.md) | P2 | S | M10 | defect | done | A session through a tunnel of HTTP alone made no progress at localhost.run, as each spare link replayed the same bytes |
 | [T-782](multi.md) | P3 | M | M10 | feature | done | `each`, `run` and `job` reach an `iroh:` or a `derp:` destination |

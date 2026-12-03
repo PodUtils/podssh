@@ -4152,7 +4152,7 @@ repair.
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -4199,6 +4199,12 @@ entry still waits for a run that fails with free space, whose logs the script ke
 2026-11-25, with free space: `sh scripts/m5-in-sandbox.sh target/debug/podssh` from this cloud container passed
 (each key step ok; 200 MiB up in 115 s and down in 121 s through the live relay, SHA-256 equal). Five runs from a cloud
 container have passed since the one failure; it waits for a failure with its logs, or five more.
+
+2026-12-03: five more runs of `sh scripts/m5-in-sandbox.sh target/debug/podssh` from this cloud container, one after
+another, each passed with each key step ok (200 MiB up in 126 to 138 s and down in 145 to 158 s through the live
+relay, SHA-256 equal), with this session's serve (T-1083's window, T-1075's roads, T-1076's reload) in the binary. Ten
+runs in a row from a cloud container have passed since the one failure: the Prove holds. The failure of 796 s was not
+seen again; a new one gets an entry of its own, with the logs that the script keeps.
 
 # T-831: A 7-bit transfer envelope for a session whose pty damages ZMODEM
 
