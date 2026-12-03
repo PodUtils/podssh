@@ -1679,6 +1679,13 @@ the run that it was. `docs/development.md` ("What a user feels") tells both ways
 (far 120.5 ms, cellular 84.3, slow 486.1, against OpenSSH's 339.6, 1,680.2 and 2,226.0); the download while typing on
 the far link is 3.1 MiB/s against OpenSSH's 5.7 (T-670).
 
+2026-12-03: item 4 ran twice, on `ubuntu-24.04` runners with `tc netem` and osewa's release binary (v0.1.5, its
+SHA-256 checked) beside podssh and OpenSSH, each shape and 5 runs: run 47049417401 (podssh at `bb30d38`, roads
+`openssh,direct,osewa-quic,osewa-ws`) and run 47095072582 (`63ab1de`, `openssh,direct,osewa-ws`). Their figures are
+in T-670's Done and in `docs/STATUS.md`; on each shape podssh's `--direct` echo beside a download is under
+OpenSSH's, and at `63ab1de` within twice the idle echo on the slow link. Item 4 holds; the entry waits for the rows of
+iroh and DERP alone.
+
 # T-680: A cold connect on a long path takes nine round trips, where osewa's takes three
 
 **Source:** T-660's run of `feel-netem.yml`, 2026-11-05.
