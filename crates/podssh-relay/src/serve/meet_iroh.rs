@@ -95,7 +95,11 @@ where
     let mut frames = bridge(Arc::new(session));
     // No header of keying material: the exporter of the role's TLS is not
     // reachable here, so the challenge proves the key, one round trip more.
-    let proven = match tokio::time::timeout(HANDSHAKE, handshake::serverside(&mut frames, None)).await {
+    // The handshake of v2 and v1, the versions of `OFFERED`: iroh-relay 1.6
+    // marks it deprecated for v3's, which binds the relay's URLs.
+    #[allow(deprecated)]
+    let challenge = handshake::serverside(&mut frames, None);
+    let proven = match tokio::time::timeout(HANDSHAKE, challenge).await {
         Ok(Ok(proven)) => proven,
         Ok(Err(why)) => return cfg.event(&format!("iroh: a handshake failed: {why}")),
         Err(_) => return cfg.event("iroh: a handshake took more than 10 s"),
