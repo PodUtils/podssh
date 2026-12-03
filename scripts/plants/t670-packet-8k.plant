@@ -1,0 +1,8 @@
+# T-670: the server's messages are 8 KiB again, not 4: on the slow lossy link
+# a key waits behind the window's message beyond the round trip and the third
+# more of its top-up, over two idle echoes on some seeds of its loss.
+ENTRY=T-670
+GROUP=resume
+EXPECT='test pace::sim_tests::shapes::on_the_slow_lossy_link_as_netem_carries_it_each_seed_keeps_the_echo \.\.\. FAILED'
+RUN='cargo test --locked -p podssh-ssh --lib -- pace::sim_tests::shapes'
+LIMIT=1800

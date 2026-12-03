@@ -212,7 +212,7 @@ pub(super) const MORE: &[&str] = &[
      the connection a small window. The channels are the session's own, a forward of -L, -R or -D, SFTP, a command, \
      and the agent's. The window is what the path moves in its least round trip and 40 ms more. A third more is added, \
      as podssh tops a window up once a quarter of it is used; 16 KiB at the least, so that a key waits \
-     behind little of the download; idle, 200 ms more. Each channel takes messages of 8 KiB at most \
+     behind little of the download; idle, 200 ms more. Each channel takes messages of 4 KiB at most \
      from the server, so that a slow path's window holds a few of them. podssh measures the rate and the round trip on \
      the connection itself, end to end, through any relay or proxy and against any sshd. To time the path and not its \
      queue, it lets the windows drain at the first key and each 10 s of a download. They drain until a round trip is \

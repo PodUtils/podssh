@@ -1,0 +1,11 @@
+--- a/crates/podssh-ssh/src/pace/path.rs
++++ b/crates/podssh-ssh/src/pace/path.rs
+@@ -131,7 +131,7 @@
+     /// once that many came, else of the intervals alone, as at a
+     /// download's start.
+     pub(super) fn rate(&self, now: Instant) -> Option<u64> {
+-        self.long.fresh(now).or_else(|| self.rate.fresh(now))
++        self.rate.fresh(now)
+     }
+
+     /// When the message before came.

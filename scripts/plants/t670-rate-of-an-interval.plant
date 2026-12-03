@@ -1,0 +1,9 @@
+# T-670: the rate is the best of the intervals alone again, not of 64 KiB at
+# least: on the slow lossy link an interval that counts a message that was on
+# its way during a loss's stall reads a third over the path, and a key waits
+# over two idle echoes on some seeds of its loss.
+ENTRY=T-670
+GROUP=resume
+EXPECT='test pace::sim_tests::shapes::on_the_slow_lossy_link_as_netem_carries_it_each_seed_keeps_the_echo \.\.\. FAILED'
+RUN='cargo test --locked -p podssh-ssh --lib -- pace::sim_tests::shapes'
+LIMIT=1800

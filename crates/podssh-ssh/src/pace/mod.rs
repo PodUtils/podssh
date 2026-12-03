@@ -67,9 +67,11 @@ pub const DRAIN_MAX: Duration = Duration::from_secs(10);
 /// grant smaller than a message as one, so a window of a message or two
 /// moves one message at a time, each a round trip and its own time on the
 /// path: while a key waits, a slow path's window, its round trip and one
-/// message, is 27 KB at 1 Mbit/s and 100 ms, under one message of 32 KiB. A message
-/// costs about 40 bytes of its own, 0.5% of 8 KiB.
-pub const PACKET: u32 = 8 * 1024;
+/// message, is 22 KB at 1 Mbit/s and 100 ms, under one message of 32 KiB.
+/// 4 KiB, not 8: that message, and the third more of the top-up, wait in
+/// front of a key, so at 8 KiB a key on that path waited 2.2 idle echoes
+/// (T-670, 2026-12-03). A message costs about 40 bytes of its own, 1% of 4 KiB.
+pub const PACKET: u32 = 4 * 1024;
 
 /// The window flow of one connection, in its handler: what it measured of
 /// its path, and each channel's part, by the channel's number.

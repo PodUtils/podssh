@@ -244,3 +244,22 @@ fn a_few_keys_echo_is_no_rate() {
     let rate = path.rate(t1 + ms(2000));
     assert!(rate.is_some_and(|rate| rate > 500_000), "{rate:?}");
 }
+
+/// A message on its way during a stall came 37 ms after the burst, over half
+/// a message's time at 124 kB/s: the interval that it opens counts it as if
+/// the path carried it in 37 ms, and reads 159 kB/s, which the best of 5 s
+/// would keep. Over [`RATE_BYTES`] of intervals in a row, nine messages in
+/// 599 ms, the rate is the path's (T-670).
+#[test]
+fn a_rate_over_64_kib_holds_a_message_counted_early() {
+    let t0 = Instant::now();
+    let mut path = Path::default();
+    let mut times = vec![0, 66, 132, 198, 364, 364, 401];
+    times.extend((1..12).map(|i| 401 + 66 * i));
+    for &t in &times {
+        path.count(t0 + ms(t), 8_192);
+    }
+    let end = t0 + ms(1127);
+    assert_eq!(path.rate.fresh(end), Some(159_067), "an interval's best");
+    assert_eq!(path.rate(end), Some(123_085));
+}

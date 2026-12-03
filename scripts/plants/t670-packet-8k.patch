@@ -1,0 +1,11 @@
+--- a/crates/podssh-ssh/src/pace/mod.rs
++++ b/crates/podssh-ssh/src/pace/mod.rs
+@@ -71,7 +71,7 @@
+ /// 4 KiB, not 8: that message, and the third more of the top-up, wait in
+ /// front of a key, so at 8 KiB a key on that path waited 2.2 idle echoes
+ /// (T-670, 2026-12-03). A message costs about 40 bytes of its own, 1% of 4 KiB.
+-pub const PACKET: u32 = 4 * 1024;
++pub const PACKET: u32 = 8 * 1024;
+
+ /// The window flow of one connection, in its handler: what it measured of
+ /// its path, and each channel's part, by the channel's number.

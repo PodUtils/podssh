@@ -36,12 +36,12 @@ fn while_a_key_waits_a_window_is_a_round_trip_and_10_ms_of_the_rate() {
     assert!((queued - 0.010).abs() < 0.001, "{queued}");
 }
 
-/// On a slow path the margin is one message at its rate: 8 KiB at 125 kB/s
-/// is 65.5 ms, so the window never runs dry between messages (T-681).
+/// On a slow path the margin is one message at its rate: 4 KiB at 125 kB/s
+/// is 32.8 ms, so the window never runs dry between messages (T-681, T-670).
 #[test]
 fn on_a_slow_path_the_margin_is_a_message() {
     let slow = Inputs { rate: Some(125_000), rtt: Some(ms(100)), ..path(true) };
-    let want = 125_000.0 * (0.100 + 8192.0 / 125_000.0) * 4.0 / 3.0;
+    let want = 125_000.0 * (0.100 + f64::from(crate::pace::PACKET) / 125_000.0) * 4.0 / 3.0;
     assert!((f64::from(of(&slow)) - want).abs() < 2.0, "{} {want}", of(&slow));
 }
 

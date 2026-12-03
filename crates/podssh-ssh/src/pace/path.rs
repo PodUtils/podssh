@@ -18,6 +18,15 @@ const RTT_SPAN: Duration = Duration::from_secs(10);
 /// Before any rate, two messages this close came in one burst.
 const BURST_GAP: Duration = Duration::from_millis(1);
 
+/// A rate that stands spans this many bytes at least (T-670). An interval of a
+/// round trip carried a message and a half of 8 KiB on a slow path, so one
+/// message placed wrong after a loss's hold (it was on its way during the
+/// stall, and came a little over half a message's time after the burst) read
+/// 151 kB/s on a path of 125, and the best of 5 s kept it. Over 64 KiB a
+/// message is an eighth at most. A fast path's interval holds more, and its
+/// samples are the intervals' own, as before.
+pub(super) const RATE_BYTES: u64 = 64 * 1024;
+
 /// The best sample of the last one or two spans, kept in two numbers: a
 /// windowed filter that needs no list of samples.
 #[derive(Debug, Clone, Copy)]
@@ -86,8 +95,11 @@ pub(super) struct Path {
     /// The interval opened with a burst that may still come: its messages
     /// came at the start too.
     opening: bool,
-    /// Bytes a second.
+    /// Bytes a second: of each interval, and of [`RATE_BYTES`] at least.
     rate: Best<u64>,
+    long: Best<u64>,
+    /// The bulk intervals since the last sample of `long`: bytes and time.
+    pending: (u64, Duration),
     rtt: Best<Duration>,
     /// The channels that carried bulk in the last interval, 1 at least.
     sharing: u32,
@@ -102,6 +114,8 @@ impl Default for Path {
             burst: None,
             opening: false,
             rate: Best::new(RATE_SPAN, true),
+            long: Best::new(RATE_SPAN, true),
+            pending: (0, Duration::ZERO),
             rtt: Best::new(RTT_SPAN, false),
             sharing: 1,
         }
@@ -109,9 +123,11 @@ impl Default for Path {
 }
 
 impl Path {
-    /// The path's rate, when one was measured lately.
+    /// The path's rate, when one was measured lately: over [`RATE_BYTES`]
+    /// once that many came, else of the intervals alone, as at a
+    /// download's start.
     pub(super) fn rate(&self, now: Instant) -> Option<u64> {
-        self.rate.fresh(now)
+        self.long.fresh(now).or_else(|| self.rate.fresh(now))
     }
 
     /// When the message before came.
@@ -211,13 +227,29 @@ impl Path {
     /// interval of a few keys' echo is the terminal's pace, not the path's,
     /// and such a rate made the bytes behind a timed one seconds long, so a
     /// round trip of 1 ms stood for the least (T-681).
+    ///
+    /// The bulk intervals in a row add up to a sample of `long` once they
+    /// hold [`RATE_BYTES`]; an interval that is not bulk starts them again,
+    /// as the time of a pause is no time of the path's.
     fn sample(&mut self, now: Instant, took: Duration, bytes: u64) {
         if bytes < BUSY {
+            self.pending = (0, Duration::ZERO);
             return;
         }
-        let rate = (u128::from(bytes) * 1_000_000 / took.as_micros().max(1)) as u64;
-        self.rate.add(now, rate);
+        self.rate.add(now, per_second(bytes, took));
+        let (sum, time) = (self.pending.0.saturating_add(bytes), self.pending.1.saturating_add(took));
+        if sum < RATE_BYTES {
+            self.pending = (sum, time);
+            return;
+        }
+        self.pending = (0, Duration::ZERO);
+        self.long.add(now, per_second(sum, time));
     }
+}
+
+/// `bytes` over `took`, a second's worth; `took` of 1 µs at least.
+fn per_second(bytes: u64, took: Duration) -> u64 {
+    u64::try_from(u128::from(bytes) * 1_000_000 / took.as_micros().max(1)).unwrap_or(u64::MAX)
 }
 
 /// The adjusts whose round trips are timed at once, at most: each adjust's

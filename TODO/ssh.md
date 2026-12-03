@@ -5167,6 +5167,45 @@ a slow link pays that much of the download.
    batch arriving at one instant), inflating `target` from 27.6 KB (`direct`) to 70.5 KB (`node`). `forward.rs:320`
    now reads 16 KiB (one TLS 1.3 record); the three crates in `PodUtils/podcrates` (`v0.86.0`) stay there per Rule Q3
    and need a COORD ask to cap outbound read chunks to 8 KiB while keeping 64 KiB decode limits for wire compatibility.
+9. **2026-12-03, the slow lossy link's last keys: a rate read over the path, and a window of a message of 8 KiB and a
+   third more; the server's messages are 4 KiB (`pace::PACKET`) and a rate spans 64 KiB at least (`path::RATE_BYTES`).**
+   Read in `direct.slow.json` of run 47049417401 (`.work/feel/feel-netem/`, which git ignores): the last 20 keys' p50
+   225.1 ms, mean 219.8, from 102 to 328 ms with no spike that repeats, a steady queue of about 123 ms (14.7 KB at the
+   119.6 kB/s of the stream that 1 Mbit/s carries in segments of 1514 bytes for 1448); the first 20 keys' 309.7 ms is
+   the opening window's queue, 1,617 ms at the first key down to 117 at the eleventh. The download while typing moved
+   659,590 bytes in 6.03 s, 109 kB/s, 92% of the stream; osewa's WebSocket road's 163 ms moved 312,772 bytes in 6.05 s,
+   52 kB/s, 43% of it (osewa's QUIC road 400 ms at 78 kB/s, OpenSSH 3,245 ms at 115 kB/s): osewa's echo is no bar at
+   the same rate. netem held 1000 packets each way (`limit 1000`, 1.5 MB), with 50 ms and 1% loss each way
+   (`netem.json`). Read in a port of `pace/` and of `sim_tests.rs`'s `Run` to Python, which gives T-673's figures to
+   the byte (the rate's best 125,387 B/s, the least round trip 99.7 ms) and passes each test of the fake path as Rust
+   does: (a) `on_a_slow_lossy_link_the_drain_waits_for_its_queue` passes on its seed alone: over the seeds 1 to 40
+   the last 20 keys' p50 is 188 to 353 ms (median 221), 36 of the 40 over two idle echoes, the rate's best 151,703
+   B/s at the median on a path of 125,000; (b) the cause: an interval of the rate, a round trip, holds a message and a
+   half of 8 KiB at 1 Mbit/s, and after a loss's stall it counts the message that was on its way, 31 to 37 ms after
+   the burst, over T-673's half a message's time once the rate reads high or the link is no round number, as if the
+   path carried it then: 24,576 bytes in 162 ms, 151,703 B/s (seed 1, from 215 to 377 ms), which the best of 5 s keeps,
+   and the target with it (34.6 KB against 27.6); (c) with each segment's 66 bytes of headers on the link, as netem
+   counts them, every seed waits 222 to 395 ms (median 249), the rate's best 154,566 B/s on a stream of 119,550: the
+   measured 225 ms; (d) even at the path's rate the window, its round trip and a message of 8 KiB and a third more,
+   27.6 KB, queues 15 KB (120 ms) at its top, so the last keys wait about two idle echoes by design (a rate of 64 KiB
+   alone: median 205 to 210 ms, at most 224). Changed: the rate that the pace uses is the best of samples of the bulk
+   intervals in a row that hold 64 KiB at least (an interval that is not bulk starts them again; before 64 KiB came,
+   the intervals' own, as before), where a message counted early is an eighth at most, and a fast path's interval
+   holds more, so its samples are as before; and the server's messages are 4 KiB, which halves the message beyond the
+   round trip in a slow path's window (22 KB at 1 Mbit/s and 100 ms). The port, over 40 seeds: 146 to 189 ms (median
+   154) without the headers and 141 to 196 (median 165) with them, none of the 80 over two idle echoes; the download
+   while typing 89% to 97% of the link (92.6% at seed 670). The other tests of the fake path, in the port: the deep
+   buffer 81 ms (idle 61) and 99.5% of today's; the slow long path 146 ms (idle 101), 99.8%; the lossy link's 40 keys
+   161 ms and the last 20 150; three quarters through 1.42 times today's; no key 99.6%; the least round trip's target
+   116,892; nobody types 4.34, 4.12 and 1.42 times today's; the lab's, the last 20 keys' p50: far 96.1% at 151 ms,
+   cellular 98.2% at 78 ms, wifi 91.3% at 39 ms (76.4% at 47 before), slow 92.6% at 150 ms; far at the cap of 512 KiB 51.6%. Lost: the rate of
+   64 KiB alone (7 of the 16 runs of the new test still over two idle echoes); 4 KiB alone (the rate's outliers: 254
+   and 306 ms, 5 of the 16 over); no third more where a quarter of the target is under a message, as each message then
+   tops the window up (148 to 210 ms, but 81% to 96% of the link, under 90% on most seeds); the interval of the rate
+   itself made 64 KiB long (which channels carry bulk, and the clock of the drains, would then wait for 64 KiB after a
+   download ends; T-673's tests of an interval); more than 64 KiB (a rate that lags a path that changes); osewa's
+   figure as the bar. A message costs about 40 bytes of its own: 1% of 4 KiB against 0.5% of 8, on the far link's
+   download while typing (95% of OpenSSH's on 2026-12-03, its bar 90%).
 
 ## Prove
 
@@ -5191,6 +5230,11 @@ T-660's matrix on `far` and `slow`, before and after.
 - Approach item 1's third candidate is the fake path's cause (Decision 1), its first two the far
   link's (Decision 2); the drains' cadence is sound, their end was not (Decision 4). Approach item
   2 is not done: Decision 2 grows a window that bounds the flow without a probe.
+- 2026-12-03: the Done of that day says that `on_a_slow_lossy_link_the_drain_waits_for_its_queue` bounds the last 20
+  keys at two idle echoes as the real path does not; it held at its one seed of the loss and on a link of exactly
+  125 bytes a millisecond, which the real one is not (Decision 9). The new test of the fake path,
+  `on_the_slow_lossy_link_as_netem_carries_it_each_seed_keeps_the_echo` (`pace/sim_shape_tests.rs`, beside the lab's
+  shapes, moved there from `sim_tests.rs`, which was at 492 lines), runs eight seeds with and without the headers.
 
 ## Done
 
@@ -5257,6 +5301,33 @@ wait behind the window that the channel opened with (Decision 8 of T-661, as
 `on_a_slow_lossy_link_the_drain_waits_for_its_queue` models), and the last 20 keys' 225 ms, 2.2 times idle, where
 that test bounds them at twice; osewa's
 WebSocket road 163 ms on the same link, OpenSSH 3,245. The gap to close is the drain's last 10%, after the first keys.
+
+Draft, 2026-12-03 (Decision 9; not built: a drafting agent's worktree):
+
+- The cause, in a port of the pace and of the fake path to Python that gave T-673's figures to the byte: the rate's
+  interval of a round trip on the slow link counts a message that was on its way during a loss's stall as if the path
+  carried it then, and reads up to 232 kB/s on a path of 125, which the best of 5 s keeps; the fake path's test hid it
+  by its one seed and its link of a round number. And a window of a message of 8 KiB beyond its round trip, with a
+  third more, queues two idle echoes even at the path's rate.
+- Changed: `pace::PACKET` 4 KiB (`crates/podssh-ssh/src/pace/mod.rs`); the rate over 64 KiB at least
+  (`path::RATE_BYTES`, `Path::long`, `crates/podssh-ssh/src/pace/path.rs`); the fake path's link carries each
+  segment's headers when asked (`Run::with_headers`, `sim_tests.rs`); the new test
+  `on_the_slow_lossy_link_as_netem_carries_it_each_seed_keeps_the_echo` and the lab's shapes in
+  `pace/sim_shape_tests.rs`; `a_rate_over_64_kib_holds_a_message_counted_early` (`path_tests.rs`); the manual's note,
+  `docs/cli.md` and `docs/architecture.md` say 4 KiB; plants `t670-packet-8k` and `t670-rate-of-an-interval`.
+- `cargo test -p podssh-ssh --lib pace`: 57 passed at the merge (2026-12-03, Linux x86_64, Rust 1.99.0); in the port, the
+  new one fails on the tree before, 13 of its 16 runs over two idle echoes.
+- `podssh-ssh --lib` 700 (`run_tests` and `pace::wire_tests` among them) and `podssh-cli --lib` 1,521 passed; clippy of
+  the gate's packages clean; `--test frames_e2e` 5, `--test ping` 17, `--test persist_forwards` 4, `--test mux` 4,
+  `--test man_page` 12, and podssh-relay's `relay_serve_backpressure` 3 and `relay_serve_h2` 9: passed.
+- `sh scripts/plant-each.sh --here t670-packet-8k t670-rate-of-an-interval`: 2 caught, 0 missed, each at
+  `on_the_slow_lossy_link_as_netem_carries_it_each_seed_keeps_the_echo`.
+- The real path: `feel-netem.yml` on the gate's static binary of the merged commit, `shapes=far,cellular,wifi,slow`,
+  `roads=openssh,direct,osewa-ws`, `runs=5`: waits for the gate of the push. The bar: on `slow`, `direct.slow.json`'s last 20 keys' p50 at
+  most twice the idle echo (204 ms) and its `typing_bytes` at 90% of OpenSSH's at least; on `far`, the download while
+  typing at 90% of OpenSSH's at least (5.4 of 5.7 MiB/s before); cellular and wifi as on 2026-12-03 (83 and 44 ms,
+  1.1 and 0.9 MiB/s). If the slow link still waits over twice idle, read its keys by halves again and compare the
+  rate that the pace measured (a `--log-level trace` run, `pace` lines) with the stream's 119.6 kB/s.
 
 # T-672: TLS tickets kept across runs, once a release of rustls lets a client write one
 
@@ -5339,7 +5410,7 @@ the target was twice the path's, and a key after T-670's drain waited three idle
 
 ## Premise
 
-- `crates/podssh-ssh/src/pace/path.rs:155` says "pub(super) fn count(&mut self, now: Instant, n: u64) -> bool {":
+- `crates/podssh-ssh/src/pace/path.rs:171` says "pub(super) fn count(&mut self, now: Instant, n: u64) -> bool {":
   an interval ends at the first message past its length, which after a stall is the stall's first,
   so the next interval opens with the rest of the burst.
 - `crates/podssh-ssh/src/pace/path.rs:10` says "/// A rate is the best of the samples of the last 5 to 10 s; older, none:".

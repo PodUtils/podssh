@@ -1169,12 +1169,12 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   plus 40 ms, and a third more, as russh tops a window up once a quarter of it
   is used, not half, so that a window that bounds the flow grows (T-670);
   16 KiB at least, shared among the channels that carry bulk. Idle, plus
-  200 ms. Each channel takes messages of 8 KiB at most (OpenSSH's client asks
+  200 ms. Each channel takes messages of 4 KiB at most (OpenSSH's client asks
   for 32 KiB), so that a slow path's window holds a few. The rate is the most
-  bytes a second of the last 5 to 10 s; the round trip is the time from a
-  window adjust to the first byte that only it allowed, less that message's
-  time on the path, the least of the last 10 to 20 s: end to end, through any
-  relay or proxy, against any sshd. To time the path and not its queue, the
+  bytes a second of the last 5 to 10 s, over 64 KiB at least; the round trip
+  runs from a window adjust to the first byte that only it allowed, less its
+  message's time on the path, the least of 10 to 20 s: end to end, through
+  any relay or proxy, against any sshd. To time the path and not its queue, the
   windows drain to 16 KiB at the first key after a pause and each 10 s of a
   download until a round trip is timed with no other bulk in flight, 10 s at
   most, not until a guess from the rate (T-670). Unmeasured, a channel has the

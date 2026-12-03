@@ -24,6 +24,10 @@ const TODAY_PACKET: u64 = 32 * 1024;
 const ECHO: u64 = 64;
 /// A TCP segment's payload: what a lossy link loses (scripts/fake_shape.py).
 const SEGMENT: u64 = 1448;
+/// A segment's headers on the lab's link (T-670): Ethernet's 14 bytes, IPv4's
+/// 20 and TCP's 32 with timestamps, 1514 bytes on the link for 1448 of the
+/// stream at the MTU of 1500 that scripts/feel_netem.py sets on its loopback.
+const HEADERS: u64 = 66;
 
 /// A path: its bottleneck's rate, in bytes a millisecond, and each way's
 /// delay in milliseconds.
@@ -101,6 +105,8 @@ struct Run {
     /// The server's largest message.
     packet: u64,
     loss: Option<Loss>,
+    /// The bottleneck carries each segment's [`HEADERS`] too.
+    headers: bool,
     /// The step that the last message down arrives at: none passes it.
     last: u64,
     typing_bytes: u64,
@@ -125,6 +131,7 @@ impl Run {
             echoes: Vec::new(),
             packet: if paced { u64::from(super::PACKET) } else { TODAY_PACKET },
             loss: None,
+            headers: false,
             last: 0,
             typing_bytes: 0,
             typing_ms: 0,
@@ -140,6 +147,21 @@ impl Run {
     /// The same run on a link that loses a segment with `chance`.
     fn lossy(self, chance: f64, seed: u64) -> Self {
         Run { loss: Some(Loss::new(chance, seed)), ..self }
+    }
+
+    /// The same run on a link that carries each segment's headers, as a
+    /// real one does: its rate in the stream's bytes is no round number.
+    fn with_headers(self) -> Self {
+        Run { headers: true, ..self }
+    }
+
+    /// The bytes of a message of `n` on the bottleneck.
+    fn on_wire(&self, n: u64) -> u64 {
+        if self.headers {
+            n + n.div_ceil(SEGMENT) * HEADERS
+        } else {
+            n
+        }
     }
 
     fn at(&self, step: u64) -> Instant {
@@ -201,7 +223,7 @@ impl Run {
             let Some(head) = self.queue.front() else { break };
             if self.head_left == 0 {
                 self.head_left = match head {
-                    Down::Bulk(n) => *n,
+                    Down::Bulk(n) => self.on_wire(*n),
                     Down::Echo(_) => ECHO,
                 };
             }
@@ -323,9 +345,9 @@ fn on_a_slow_long_path_too() {
     assert!(today.echo_p50() > 10 * idle, "the reference queues up to 4 s in front of each key");
     assert!(paced.echo_p50() <= 2 * idle, "echo p50 {} ms, idle {idle} ms", paced.echo_p50());
     // A key each 300 ms for the whole run holds the bulk to a round trip and
-    // a message at the rate the whole time, 27 KB (T-681): in OpenSSH's
+    // a message at the rate the whole time, 22 KB (T-681): in OpenSSH's
     // messages of 32 KiB that was one message a round trip, 72% of today's (T-661's Correction); in
-    // messages of 8 KiB, topped up once a quarter is used, the path stays
+    // messages of 8 KiB, and of 4 since, topped up once a quarter is used, the path stays
     // full (T-670).
     assert!(paced.delivered * 10 >= today.delivered * 9, "{} of {}", paced.delivered, today.delivered);
 }
@@ -446,47 +468,5 @@ fn where_nobody_types_a_window_grows_to_its_roads_cap() {
     assert!(pace.target(BULK, at) <= super::Road::Direct.cap());
 }
 
-/// T-670: osewa's four lab shapes under `ping --under-load`, on the direct
-/// road (`Road::Direct.cap()`, 16 MiB). On `far` (50 Mbit/s, 120 ms), the
-/// BDP is 750 KB, so the road's cap lets the window grow to ~1 MiB and hold
-/// over 90% of the link while typing (~5.7 MiB/s), where the 512 KiB default
-/// cap held it to ~52% (~3.1 MiB/s); `cellular`, `wifi` and `slow` keep
-/// their echo bounds and their rates.
-#[test]
-fn on_every_lab_shape_a_download_beside_typing_keeps_its_rate_and_its_echo() {
-    struct Case {
-        name: &'static str,
-        shape: Shape,
-        loss: f64,
-        min_pct: u64,
-        p50_x: u64,
-        after_x: u64,
-    }
-    static KEYS: [Keys; 4] = [Keys::new(), Keys::new(), Keys::new(), Keys::new()];
-    static CAPPED: Keys = Keys::new();
-    let direct = super::Road::Direct.cap();
-    let s = |rate, way| Shape { rate, down: way, up: way };
-    let cases = [
-        Case { name: "far", shape: s(6_250, 60), loss: 0.0, min_pct: 90, p50_x: 2, after_x: 2 },
-        Case { name: "cellular", shape: s(1_250, 30), loss: 0.0, min_pct: 90, p50_x: 2, after_x: 2 },
-        Case { name: "wifi", shape: s(2_500, 10), loss: 0.01, min_pct: 70, p50_x: 3, after_x: 3 },
-        Case { name: "slow", shape: s(125, 50), loss: 0.01, min_pct: 90, p50_x: 8, after_x: 2 },
-    ];
-    for (keys, c) in KEYS.iter().zip(cases) {
-        let mut run = Run::capped(c.shape, direct, keys);
-        if c.loss > 0.0 {
-            run = run.lossy(c.loss, 670);
-        }
-        run.under_load();
-        assert_eq!(run.echoes.len(), 40, "{}: each key came back", c.name);
-        let (idle, after, link) = (c.shape.idle_echo(), p50(&run.echoes[20..]), c.shape.rate * run.typing_ms);
-        assert!(run.typing_bytes * 100 >= link * c.min_pct, "{}: {} of {link} bytes", c.name, run.typing_bytes);
-        assert!(run.echo_p50() <= c.p50_x * idle, "{}: p50 {} ms, idle {idle} ms", c.name, run.echo_p50());
-        assert!(after <= c.after_x * idle, "{}: last 20 p50 {after} ms, idle {idle} ms", c.name);
-    }
-    let far = Shape { rate: 6_250, down: 60, up: 60 };
-    let mut capped = Run::capped(far, super::Road::Other.cap(), &CAPPED);
-    capped.under_load();
-    let link = far.rate * capped.typing_ms;
-    assert!(capped.typing_bytes * 100 < link * 60, "512 KiB cap: {} of {link}", capped.typing_bytes);
-}
+#[path = "sim_shape_tests.rs"]
+mod shapes;
