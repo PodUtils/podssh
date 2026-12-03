@@ -41,6 +41,7 @@ pub const LISTENERS: &[Listener] = &[
     Listener { family: Family::Unix, verb: "ssh", form: "-M", label: "the control socket of -M" },
     Listener { family: Family::Unix, verb: "agent", form: "", label: "podssh agent" },
     Listener { family: Family::Unix, verb: "session", form: "", label: "podssh session" },
+    Listener { family: Family::Unix, verb: "mux", form: "", label: "podssh mux" },
     Listener { family: Family::Unix, verb: "pipe", form: "unix-listen:", label: "podssh pipe unix-listen:" },
     Listener { family: Family::Unix, verb: "pipe", form: "http-listen:", label: "podssh pipe http-listen: on a path" },
     Listener { family: Family::Unix, verb: "pipe", form: "ws-listen:", label: "podssh pipe ws-listen: on a path" },

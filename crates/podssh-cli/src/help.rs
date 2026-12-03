@@ -85,6 +85,7 @@ pub fn usage_tail(verb: &Verb) -> &'static str {
         "verify-access" => "[OPTIONS] TARGET",
         "play" => "[OPTIONS] FILE",
         "config" => "import FORMAT FILE",
+        "mux" => "SUBCOMMAND [OPTIONS] [add | rm] [HOST [COMMAND...]]",
         "session" => "SUBCOMMAND [OPTIONS] [NAME] [HOST [COMMAND...] | TEXT]",
         "detached" => "SUBCOMMAND [OPTIONS] [NAME]",
         "net" => "[OPTIONS] SUBCOMMAND [NAME [KEY] | FILE | FROM TO]",

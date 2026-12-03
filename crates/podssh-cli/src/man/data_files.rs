@@ -350,6 +350,14 @@ pub fn files() -> Vec<(Vec<String>, String)> {
                 .to_string(),
         ),
         (
+            vec![format!("mux{}HOST.sock", std::path::MAIN_SEPARATOR)],
+            "The socket of the mux of each host on Unix (podssh mux), in the cache: the directory mux has mode \
+             0700, and each socket mode 0600; it is the control socket of podssh ssh -M, and goes when the mux \
+             ends. A socket that nobody serves is replaced by the next start of its host. On Windows a mux has a \
+             named pipe of this user's in its place, and no file."
+                .to_string(),
+        ),
+        (
             podssh_ws::tls::SYSTEM_BUNDLES.iter().map(|s| s.to_string()).collect(),
             "The system CA bundles. The first one that podssh can read is added to the trust store.".to_string(),
         ),

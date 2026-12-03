@@ -1,0 +1,228 @@
+//! `podssh mux` on Unix (T-1082): a front over the control master of
+//! `podssh ssh` (T-039), with no second multiplexer. `start` is `podssh ssh
+//! -f -M -N -S SOCKET -o ControlPersist=TIME HOST` with the connection flags
+//! given; the others are clients of that socket, as `-S` and `-O` are: a
+//! session through the master with this process's stdin, stdout and stderr
+//! (SCM_RIGHTS), `-O forward` and `-O cancel`, `-O check` and `-O exit`.
+
+use std::io::Write;
+use std::os::fd::AsRawFd;
+use std::path::Path;
+
+use podssh_ssh::mux::client::{self, MuxClient, SessionRequest, Unreached};
+use podssh_ssh::{Log, LogLevel, EXIT_FAILURE};
+
+use super::{no_mux, place, runtime, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
+use crate::pager::Tty;
+use crate::ssh::local_spec;
+
+/// `start`: 0 at once when a master of the host answers; else the master,
+/// sent into the background once its connection is up (`-f`), and the
+/// socket's path on stdout.
+pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    if let Err(refusal) = crate::pipe::listen::allowed() {
+        return refusal.report("mux", err);
+    }
+    let host = args.host().to_string();
+    // The child of -f runs this again: its parent looked already.
+    if !crate::detach::is_child() {
+        if let Some(path) = place::find(&host) {
+            if let Some(pid) = alive(&path, err) {
+                let _ = writeln!(err, "podssh mux: the mux of {host} runs already (pid {pid})");
+                let _ = writeln!(out, "{}", path.display());
+                return 0;
+            }
+        }
+    }
+    let path = match place::new(&host) {
+        Ok(path) => path,
+        Err(refusal) => return refusal.report("mux", err),
+    };
+    let persist = match args.persist() {
+        Ok(persist) => persist,
+        Err(why) => return crate::relay_settings::Refusal::usage(why).report("mux", err),
+    };
+    let ssh = master_args(args, &path, &persist.shown());
+    let code = crate::ssh::run_ssh(&ssh, tty, err);
+    if code == 0 && !crate::detach::is_child() {
+        let _ = writeln!(out, "{}", path.display());
+    }
+    code
+}
+
+/// The command line of the master: the connection flags given, and `-f -M
+/// -N -S PATH`. `ControlPersist` goes first, as the first value of a
+/// keyword wins; ssh_config's `ControlMaster` and `ControlPath` lose to the
+/// flags.
+pub(super) fn master_args(args: &MuxArgs, path: &Path, persist: &str) -> crate::ssh::args::SshArgs {
+    let mut ssh = args.ssh.clone();
+    ssh.control_master = 1;
+    // A `%` of the path is no token of ControlPath.
+    ssh.control_path = Some(path.display().to_string().replace('%', "%%"));
+    ssh.control_command = None;
+    ssh.no_command = true;
+    ssh.detach = true;
+    ssh.command.clear();
+    ssh.options.insert(0, format!("ControlPersist={persist}"));
+    ssh
+}
+
+/// `exec`: COMMAND through the master, with this process's stdin, stdout
+/// and stderr (`-n`: no stdin); its exit status, or 255.
+pub(super) fn exec(args: &MuxArgs, command: &str, _out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let host = args.host();
+    let Some(path) = place::find(host) else { return no_mux(host, "no socket", err) };
+    let Some(runtime) = runtime(err) else { return NO_RUNTIME };
+    let log = Log::new(LogLevel::from_flags(args.ssh.verbose, args.ssh.quiet));
+    let code = runtime.block_on(async {
+        let mux = match connect(&path, host, err).await {
+            Ok(mux) => mux,
+            Err(code) => return code,
+        };
+        let tty = args.ssh.tty > 0;
+        let request = SessionRequest {
+            tty,
+            agent: false,
+            subsystem: false,
+            escape: tty.then_some(b'~'),
+            term: podssh_ssh::terminal::term_name(),
+            command: command.as_bytes().to_vec(),
+            env: Vec::new(),
+            host: host.to_string(),
+        };
+        if !args.ssh.stdin_null {
+            return mux.session(request, &log).await;
+        }
+        // -n, as OpenSSH's client passes /dev/null to its master.
+        match std::fs::File::open("/dev/null") {
+            Ok(null) => mux.session_on(request, [null.as_raw_fd(), 1, 2], &log).await,
+            Err(e) => {
+                let _ = writeln!(err, "podssh mux: -n: /dev/null: {}", podssh_ws::text::said(&e));
+                EXIT_FAILURE
+            }
+        }
+    });
+    // A read of stdin may still wait in a helper thread.
+    runtime.shutdown_background();
+    code
+}
+
+/// `forward add` and `rm`: `-O forward` and `-O cancel` of one `-L` or
+/// `-D`, which the master serves on its own connection.
+pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let host = args.host();
+    let read = match spec {
+        Spec::Local(s) => local_spec::local(s),
+        Spec::Dynamic(s) => local_spec::dynamic(s),
+    };
+    let fwd = match read {
+        Ok(spec) => crate::ssh::control::fwd_of(&spec),
+        Err(why) => return crate::relay_settings::Refusal::usage(why).report("mux", err),
+    };
+    let Some(path) = place::find(host) else { return no_mux(host, "no socket", err) };
+    let Some(runtime) = runtime(err) else { return NO_RUNTIME };
+    runtime.block_on(async {
+        let mut mux = match connect(&path, host, err).await {
+            Ok(mux) => mux,
+            Err(code) => return code,
+        };
+        match mux.forward(fwd, !add).await {
+            Ok(Some(port)) => {
+                let _ = writeln!(out, "{port}");
+                0
+            }
+            Ok(None) => 0,
+            Err(why) => {
+                let what = if add { "the forward" } else { "the cancel of the forward" };
+                let _ = writeln!(err, "podssh mux: the master of {host} refused {what}: {why}");
+                EXIT_FAILURE
+            }
+        }
+    })
+}
+
+/// `check`: the master's pid and socket on stdout.
+pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let host = args.host();
+    let Some(path) = place::find(host) else { return no_mux(host, "no socket", err) };
+    match alive(&path, err) {
+        Some(pid) => {
+            let _ = writeln!(out, "running\tpid {pid}\t{}", path.display());
+            0
+        }
+        None => no_mux(host, &format!("nothing answers on {}", path.display()), err),
+    }
+}
+
+/// `stop`: `-O exit`; the master ends, and its connection.
+pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
+    let host = args.host();
+    let Some(path) = place::find(host) else { return no_mux(host, "no socket", err) };
+    let Some(runtime) = runtime(err) else { return NO_RUNTIME };
+    runtime.block_on(async {
+        let mut mux = match connect(&path, host, err).await {
+            Ok(mux) => mux,
+            Err(code) => return code,
+        };
+        match tokio::time::timeout(ASK_WAIT, mux.terminate()).await {
+            Ok(Ok(())) => 0,
+            Ok(Err(why)) => {
+                let _ = writeln!(err, "podssh mux: the master of {host}: {why}");
+                EXIT_FAILURE
+            }
+            Err(_) => {
+                let wait = ASK_WAIT.as_secs();
+                let _ = writeln!(err, "podssh mux: the master of {host} gave no answer within {wait} s");
+                EXIT_FAILURE
+            }
+        }
+    })
+}
+
+/// `list`: a line for each socket of the cache's directories: its key,
+/// `running` and the pid or `no-answer`, and its path, with a tab between.
+pub(super) fn list(out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let (found, unreadable) = place::all();
+    for (dir, why) in &unreadable {
+        let _ = writeln!(err, "podssh mux: {dir}: {why}");
+    }
+    if found.is_empty() {
+        let _ = writeln!(err, "podssh mux: no mux runs");
+        return 0;
+    }
+    for (key, path) in found {
+        let mut quiet = std::io::sink();
+        let state = alive(&path, &mut quiet).map_or_else(|| "no-answer".into(), |pid| format!("running\tpid {pid}"));
+        let _ = writeln!(out, "{key}\t{state}\t{}", path.display());
+    }
+    0
+}
+
+/// The master's pid, within [`ASK_WAIT`]; `None` when nothing answers.
+fn alive(path: &Path, err: &mut dyn Write) -> Option<u32> {
+    let runtime = runtime(err)?;
+    let pid = runtime.block_on(async {
+        let asked = async {
+            let mut mux = client::connect(path).await.ok()?;
+            mux.alive().await.ok()
+        };
+        tokio::time::timeout(ASK_WAIT, asked).await.ok().flatten()
+    });
+    runtime.shutdown_background();
+    pid
+}
+
+/// The master at `path`, or the exit code once the line is said.
+async fn connect(path: &Path, host: &str, err: &mut dyn Write) -> Result<MuxClient, i32> {
+    match tokio::time::timeout(ASK_WAIT, client::connect(path)).await {
+        Ok(Ok(mux)) => Ok(mux),
+        Ok(Err(Unreached::NoMaster(e))) => {
+            Err(no_mux(host, &format!("{}: {}", path.display(), podssh_ws::text::said(&e)), err))
+        }
+        Ok(Err(Unreached::Broken(why))) => {
+            let _ = writeln!(err, "podssh mux: {}: {}", path.display(), podssh_ws::text::plain(&why));
+            Err(EXIT_FAILURE)
+        }
+        Err(_) => Err(no_mux(host, &format!("{} gave no hello within {} s", path.display(), ASK_WAIT.as_secs()), err)),
+    }
+}

@@ -244,7 +244,7 @@ async fn command_run(resolved: &Resolved, plan: &Plan, command: Command, log: &A
 }
 
 /// A forward of `-L` or `-D` as the control protocol names it.
-fn fwd_of(spec: &LocalSpec) -> Fwd {
+pub fn fwd_of(spec: &LocalSpec) -> Fwd {
     let (listen_host, listen_port) = match &spec.listen {
         Listen::Port { bind, port } => (bind.clone().unwrap_or_default(), u32::from(*port)),
         Listen::Path(path) => (path.clone(), PORT_STREAMLOCAL),

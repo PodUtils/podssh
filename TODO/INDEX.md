@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1040 entries: 7 open, 35 partial, 15 blocked, 983 done.**
+**1040 entries: 6 open, 35 partial, 15 blocked, 984 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 113 | 123 |
-| P2 | 3 | 23 | 4 | 365 | 395 |
+| P2 | 2 | 23 | 4 | 366 | 395 |
 | P3 | 4 | 6 | 7 | 504 | 521 |
-| **All** | 7 | 35 | 15 | 983 | 1040 |
+| **All** | 6 | 35 | 15 | 984 | 1040 |
 
 ## Entries
 
@@ -1088,7 +1088,7 @@ repository and CI).
 | [T-1079](mesh.md) | P2 | M | M10 | feature | done | `podssh net mint-token`: a join with no person at both ends |
 | [T-1080](relay.md) | P2 | M | M10 | feature | open | `podssh relay lease --scope bootstrap-pair` and the renewal of a pair at the relay role |
 | [T-1081](config.md) | P2 | S | M10 | feature | done | A secret file is refused when others can read it or it is a link |
-| [T-1082](multi.md) | P2 | L | backlog | feature | open | `podssh mux`: one warm session for each host, held by a daemon, on Windows too |
+| [T-1082](multi.md) | P2 | L | backlog | feature | done | `podssh mux`: one warm session for each host, held by a daemon, on Windows too |
 | [T-1083](serve.md) | P2 | L | M5 | feature | done | `podssh serve`: a channel window that grows with the path, and a pipelined SFTP server |
 | [T-1084](relay.md) | P2 | M | M10 | feature | done | A client takes a relay role's session budget above 64 MiB, and the role's road window grows to 16 MiB |
 | [T-1085](ssh.md) | P3 | M | backlog | feature | partial | `vsock://` and `podvm://` as targets of a jump |

@@ -1,0 +1,302 @@
+//! `podssh mux` (T-1082): one warm connection for each host, held in the
+//! background, which each command and each forward of the host reuses, as
+//! OpenSSH's `ControlMaster` does; Win32-OpenSSH has none.
+//!
+//! **One multiplexer.** On Unix `mux` is a front over the control master of
+//! `podssh ssh` (T-039): `start` runs `podssh ssh -f -M -N -S SOCKET -o
+//! ControlPersist=...` (this binary again, `--detach`, T-380); `exec`,
+//! `forward`, `check` and `stop` are its client (`-S`, `-O forward`, `-O
+//! cancel`, `-O check`, `-O exit`). The socket's place comes from the host,
+//! so no `-S PATH` is typed. Windows passes no descriptor between processes,
+//! which that protocol needs: there the daemon is `start` itself, sent into
+//! the background the same way, and the bytes of a command go over a named
+//! pipe of this user's in frames ([`frame`]).
+//!
+//! **A listener that the user asks for** (AGENTS.md, rule 2): the socket or
+//! the pipe is made only by `start`, after `PODSSH_LISTEN` is read (78), and
+//! its bind is the probe. A client of another user is closed.
+
+mod place;
+
+#[cfg(any(windows, test))]
+mod frame;
+
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
+use unix as backend;
+
+#[cfg(windows)]
+mod win_client;
+#[cfg(windows)]
+mod win_daemon;
+#[cfg(windows)]
+mod win_exec;
+#[cfg(windows)]
+mod win_pipe;
+#[cfg(windows)]
+use win_client as backend;
+
+#[cfg(test)]
+mod tests;
+
+use std::io::Write;
+use std::time::Duration;
+
+use clap::ArgMatches;
+
+use crate::exitmap::sysexits::EX_SOFTWARE;
+use crate::pager::Tty;
+use crate::relay_settings::Refusal;
+use crate::ssh::args::SshArgs;
+use crate::ssh::control::Persist;
+
+const SUBCOMMANDS: &str = "start, exec, forward, check, stop or list";
+/// How long a client waits for a mux's answer to a short request.
+pub const ASK_WAIT: Duration = Duration::from_secs(5);
+
+/// A forward that `forward add` or `rm` names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Spec {
+    /// `-L SPEC`.
+    Local(String),
+    /// `-D SPEC`.
+    Dynamic(String),
+}
+
+/// `mux`'s command line as parsed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MuxArgs {
+    pub subcommand: Option<String>,
+    /// The word after the subcommand: the host, or `add` or `rm` of `forward`.
+    pub word: Option<String>,
+    /// The word after it: the host of `forward`, or the first word of the
+    /// command of `exec`.
+    pub second: Option<String>,
+    /// The rest of the command of `exec`.
+    pub rest: Vec<String>,
+    /// The connection flags, read as `ssh` reads them; `-L`, `-D`, `-t` and
+    /// `-n` too.
+    pub ssh: SshArgs,
+    /// `--control-persist yes|TIME`.
+    pub control_persist: Option<String>,
+    pub refused: Vec<(String, &'static str, &'static str)>,
+}
+
+impl MuxArgs {
+    pub fn from_matches(m: &ArgMatches, refused: Vec<(String, &'static str, &'static str)>) -> Self {
+        let one = |id: &str| m.get_one::<String>(id).cloned();
+        let mut ssh = SshArgs::from_matches(m);
+        // The positionals are mux's own: the host is set once it is known.
+        ssh.destination = None;
+        ssh.command.clear();
+        MuxArgs {
+            subcommand: one("subcommand"),
+            word: one("word"),
+            second: one("second"),
+            rest: m.get_many::<String>("remote-command").map(|v| v.cloned().collect()).unwrap_or_default(),
+            ssh,
+            control_persist: one("control-persist"),
+            refused,
+        }
+    }
+
+    /// The host, once [`check`] passed.
+    fn host(&self) -> &str {
+        self.ssh.destination.as_deref().unwrap_or_default()
+    }
+
+    /// `--control-persist`, or none given: until `stop`.
+    fn persist(&self) -> Result<Persist, String> {
+        match self.control_persist.as_deref() {
+            None => Ok(Persist::Forever),
+            Some(text) => Persist::parse(text)
+                .ok_or_else(|| format!("--control-persist {text}: yes, no, or a time such as 600, 10m or 1h30m")),
+        }
+    }
+}
+
+/// What the command line asks for, once checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Ask {
+    Start,
+    Exec(String),
+    Forward { add: bool, spec: Spec },
+    Check,
+    Stop,
+    List,
+}
+
+/// Run `podssh mux`; the process exit code.
+pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let mut args = args.clone();
+    let ask = match check(&mut args) {
+        Ok(ask) => ask,
+        Err(refusal) => return refusal.report("mux", err),
+    };
+    // -q: no line of podssh's own once the command line passed, errors
+    // included, as for `podssh session`; the exit code stays. `start` gives
+    // -q to the master, which says what it says itself.
+    let mut sink = std::io::sink();
+    let err: &mut dyn Write = if args.ssh.quiet > 0 && ask != Ask::Start { &mut sink } else { err };
+    match ask {
+        Ask::Start => backend::start(&args, tty, out, err),
+        Ask::Exec(command) => backend::exec(&args, &command, out, err),
+        Ask::Forward { add, spec } => backend::forward(&args, add, &spec, out, err),
+        Ask::Check => backend::check(&args, out, err),
+        Ask::Stop => backend::stop(&args, err),
+        Ask::List => backend::list(out, err),
+    }
+}
+
+/// The usage errors of `podssh mux`, before anything runs; the host goes
+/// into the connection flags.
+pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
+    let sub = args.subcommand.clone().ok_or_else(|| format!("give a subcommand: {SUBCOMMANDS}"))?;
+    if !matches!(sub.as_str(), "start" | "exec" | "forward" | "check" | "stop" | "list") {
+        return Err(format!("no subcommand {sub:?}: {SUBCOMMANDS}").into());
+    }
+    let ssh = &args.ssh;
+    let forwards = !ssh.local_forwards.is_empty() || !ssh.dynamic_forwards.is_empty();
+    for (given, flag, takes) in [
+        (args.control_persist.is_some(), "--control-persist", &["start"][..]),
+        (forwards, "-L and -D", &["start", "forward"][..]),
+        (ssh.tty > 0, "-t", &["exec"][..]),
+        (ssh.stdin_null, "-n", &["exec"][..]),
+        (connection_flags(ssh), "a connection flag", &["start"][..]),
+    ] {
+        if given && !takes.contains(&sub.as_str()) {
+            return Err(format!("{flag} is for {}", takes.join(" and ")).into());
+        }
+    }
+    if cfg!(windows) && ssh.tty > 0 {
+        return Err("-t: a mux on Windows carries the bytes of a command, with no pty; podssh ssh -t HOST runs one"
+            .to_string()
+            .into());
+    }
+    args.persist()?;
+    let (word, second, rest) = (args.word.clone(), args.second.clone(), args.rest.clone());
+    if sub == "list" {
+        if word.is_some() {
+            return Err("list takes no host: it names each mux".into());
+        }
+        return Ok(Ask::List);
+    }
+    let usage = |form: &str| format!("give the host: podssh mux {sub} [OPTIONS] {form}");
+    let (host, ask) = match sub.as_str() {
+        "forward" => {
+            let add = match word.as_deref() {
+                Some("add") => true,
+                Some("rm") => false,
+                _ => return Err("forward takes add or rm: podssh mux forward add|rm -L SPEC HOST".into()),
+            };
+            let host = second.ok_or_else(|| usage("add|rm -L SPEC HOST"))?;
+            if !rest.is_empty() {
+                return Err("forward takes add or rm, the forward and the host, and nothing after".into());
+            }
+            let spec = match (ssh.local_forwards.as_slice(), ssh.dynamic_forwards.as_slice()) {
+                ([one], []) => Spec::Local(one.clone()),
+                ([], [one]) => Spec::Dynamic(one.clone()),
+                _ => return Err("forward takes one forward: -L SPEC or -D SPEC".into()),
+            };
+            // The spec is read here, so a bad one is refused before any
+            // connection, with the words of -L and -D.
+            match &spec {
+                Spec::Local(s) => crate::ssh::local_spec::local(s)?,
+                Spec::Dynamic(s) => crate::ssh::local_spec::dynamic(s)?,
+            };
+            (host, Ask::Forward { add, spec })
+        }
+        "exec" => {
+            let host = word.ok_or_else(|| usage("HOST COMMAND"))?;
+            let first = second.ok_or("give the command: podssh mux exec [OPTIONS] HOST COMMAND")?;
+            let command = std::iter::once(first).chain(rest).collect::<Vec<_>>().join(" ");
+            (host, Ask::Exec(command))
+        }
+        _ => {
+            let host = word.ok_or_else(|| usage("HOST"))?;
+            if second.is_some() || !rest.is_empty() {
+                return Err(format!("{sub} takes the host alone; podssh mux exec HOST COMMAND runs a command").into());
+            }
+            let ask = match sub.as_str() {
+                "start" => Ask::Start,
+                "check" => Ask::Check,
+                _ => Ask::Stop,
+            };
+            (host, ask)
+        }
+    };
+    if host.starts_with('-') {
+        return Err(format!("{host}: a host does not start with -").into());
+    }
+    args.ssh.destination = Some(host);
+    Ok(ask)
+}
+
+/// Whether a flag of the connection was given: each field of `SshArgs` but
+/// the positionals, `-v`, `-q`, and the flags that mux reads itself.
+fn connection_flags(ssh: &SshArgs) -> bool {
+    let mut given = ssh.clone();
+    given.destination = None;
+    given.command.clear();
+    given.verbose = 0;
+    given.quiet = 0;
+    given.local_forwards.clear();
+    given.dynamic_forwards.clear();
+    given.tty = 0;
+    given.stdin_null = false;
+    given != SshArgs::default()
+}
+
+/// A runtime for one run, or the line that says why there is none.
+pub(crate) fn runtime(err: &mut dyn Write) -> Option<tokio::runtime::Runtime> {
+    match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        Ok(runtime) => Some(runtime),
+        Err(e) => {
+            let _ = writeln!(err, "podssh mux: could not start the async runtime: {}", podssh_ws::text::said(&e));
+            None
+        }
+    }
+}
+
+/// The exit code of a run that could not start its runtime.
+pub(crate) const NO_RUNTIME: i32 = EX_SOFTWARE;
+
+/// The line of a host with no mux: 255, as OpenSSH's `-O` gives with no
+/// master.
+pub(crate) fn no_mux(host: &str, why: &str, err: &mut dyn Write) -> i32 {
+    let _ = writeln!(err, "podssh mux: no mux of {host} answers ({why}); start one with podssh mux start {host}");
+    podssh_ssh::EXIT_FAILURE
+}
+
+/// The other systems: neither a Unix socket nor a named pipe.
+#[cfg(not(any(unix, windows)))]
+mod backend {
+    use std::io::Write;
+
+    use super::{MuxArgs, Spec};
+    use crate::exit_codes::EXIT_NOT_IMPLEMENTED;
+
+    fn none(err: &mut dyn Write) -> i32 {
+        let _ = writeln!(err, "podssh mux: this system has neither a Unix socket nor a named pipe for a mux");
+        EXIT_NOT_IMPLEMENTED
+    }
+    pub(super) fn start(_: &MuxArgs, _: crate::pager::Tty, _: &mut dyn Write, err: &mut dyn Write) -> i32 {
+        none(err)
+    }
+    pub(super) fn exec(_: &MuxArgs, _: &str, _: &mut dyn Write, err: &mut dyn Write) -> i32 {
+        none(err)
+    }
+    pub(super) fn forward(_: &MuxArgs, _: bool, _: &Spec, _: &mut dyn Write, err: &mut dyn Write) -> i32 {
+        none(err)
+    }
+    pub(super) fn check(_: &MuxArgs, _: &mut dyn Write, err: &mut dyn Write) -> i32 {
+        none(err)
+    }
+    pub(super) fn stop(_: &MuxArgs, err: &mut dyn Write) -> i32 {
+        none(err)
+    }
+    pub(super) fn list(_: &mut dyn Write, err: &mut dyn Write) -> i32 {
+        none(err)
+    }
+}

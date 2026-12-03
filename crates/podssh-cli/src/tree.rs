@@ -44,9 +44,13 @@ fn appended(long: &str) -> bool {
 }
 /// Value flags that one verb alone keeps each value of: `serve --listen`
 /// binds each address (T-124), `serve --gateway-ca` reads each CA (T-902),
-/// and `serve --gateway-upstream-net` allows each network (T-1087).
+/// `serve --gateway-upstream-net` allows each network (T-1087), and `mux
+/// start` serves each `-L` and `-D` (T-1082).
 fn appended_in(verb: &str, long: &str) -> bool {
-    matches!((verb, long), ("serve", "listen" | "gateway-ca" | "gateway-upstream-net"))
+    matches!(
+        (verb, long),
+        ("serve", "listen" | "gateway-ca" | "gateway-upstream-net") | ("mux", "forward-local" | "dynamic-forward")
+    )
 }
 
 /// Value flags whose value may start with `-`, as getopt takes the next
@@ -404,23 +408,21 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
             refused,
         }));
     }
-
     if verb.name == "update" {
         return Parsed::Update(Box::new(crate::update::UpdateArgs::from_matches(&matches, refused)));
     }
-
     if verb.name == "edit" {
         return Parsed::Edit(Box::new(crate::edit::EditArgs::from_matches(&matches, refused)));
     }
-
     if verb.name == "each" {
         return Parsed::Each(Box::new(crate::each::EachArgs::from_matches(&matches, refused)));
     }
-
     if verb.name == "containers" {
         return Parsed::Containers(Box::new(crate::containers::ContainersArgs::from_matches(&matches, refused)));
     }
-
+    if verb.name == "mux" {
+        return Parsed::Mux(Box::new(crate::mux::MuxArgs::from_matches(&matches, refused)));
+    }
     if verb.name == "session" {
         return Parsed::Session(Box::new(crate::session::SessionArgs::from_matches(&matches, rest, refused)));
     }
@@ -443,7 +445,6 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
     if verb.name == "exit" {
         return Parsed::Exit(Box::new(crate::exit::ExitArgs::from_matches(&matches, refused)));
     }
-
     if verb.name == "share" {
         return Parsed::Share(Box::new(crate::share::ShareArgs::from_matches(&matches, refused)));
     }
@@ -468,7 +469,6 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
             refused,
         }));
     }
-
     if verb.name == "doctor" {
         return crate::doctor::parsed(&matches, refused);
     }

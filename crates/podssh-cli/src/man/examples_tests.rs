@@ -115,6 +115,7 @@ fn each_example_parses_with_the_real_parser() {
                 Parsed::Run(_) => "run",
                 Parsed::Config(_) => "config",
                 Parsed::Mcp(_) => "mcp",
+                Parsed::Mux(_) => "mux",
                 Parsed::Session(_) => "session",
                 Parsed::Detached(_) => "detached",
                 Parsed::Net(_) => "net",

@@ -34,6 +34,14 @@ fn examples() -> Vec<(&'static str, String)> {
             "each road to a node, checked to the end: its key, the login, and true run there; one JSON row each",
             "podssh verify-access --json node://lab".into(),
         ),
+        (
+            "one warm connection to a host, held in the background; then each command reuses it, with no new login",
+            "podssh mux start user@example.org && podssh mux exec user@example.org uptime".into(),
+        ),
+        (
+            "a forward added to that connection, and removed, while the others stay",
+            "podssh mux forward add -L 8080:localhost:80 user@example.org".into(),
+        ),
         ("log in to a host, through the relay", "podssh ssh user@example.org".into()),
         ("run one command; podssh exits with its exit status", "podssh ssh user@example.org 'uname -a'".into()),
         (

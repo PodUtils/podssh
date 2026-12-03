@@ -46,7 +46,7 @@ pub mod keywords;
 mod layer_alive;
 // `--list-hosts`: a record for each Host alias, which the picker shows (T-832).
 pub mod list_hosts;
-mod local_bind;
+pub(crate) mod local_bind;
 // `LocalCommand` and `PermitLocalCommand` (T-191).
 pub mod local_command;
 pub mod local_spec;

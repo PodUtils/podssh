@@ -12,6 +12,7 @@ through a WebSocket relay on port 443. It is for hosts whose only way out is
 HTTPS, often through an HTTP CONNECT proxy.
 
 These commands work: `podssh ssh`, `podssh each`, `podssh run`, `podssh job`, `podssh session`,
+`podssh mux` (one warm connection for each host),
 `podssh containers`,
 `podssh proxy`, `podssh pipe`, `podssh funnel` (a local HTTP service at a
 public name), `podssh cp`, `podssh mv`, `podssh scp`,

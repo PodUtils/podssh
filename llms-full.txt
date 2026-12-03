@@ -34,6 +34,9 @@ SYNOPSIS
     job  jobs on a host that outlive the connection, each in its tmux, and a
          queue of them: start, submit, list, log, wait, fetch, stop; an ID is
          the 8 hex digits that start or submit printed
+    mux  one warm connection for each host, held in the background, which each
+         command and each forward reuses: start it, run a command through it,
+         add or remove a forward, stop it
 
   Copy files:
     cp    copy files to or from a remote host
@@ -11313,6 +11316,138 @@ podssh mcp
     sessions that end with the server
         $ podssh mcp --allow-host build.example.org --allow-dir ./artifacts --allow-session
 
+podssh mux
+  one warm connection for each host, held in the background, which each command
+  and each forward reuses: start it, run a command through it, add or remove a
+  forward, stop it.
+
+  podssh mux start [OPTIONS] HOST opens one connection to HOST and holds it in
+  the background, as OpenSSH's ControlMaster does; Win32-OpenSSH has none. It
+  logs in as podssh ssh does, with its connection flags and the Host blocks of
+  ssh_config. It asks a password, a passphrase or a new host key on this
+  terminal. It returns 0 once the connection is up, with the place of the mux
+  on stdout; when a mux of HOST answers already, it says so and returns 0 at
+  once. Its exit code is the connection's when it fails first: 255 for a
+  connection or a login that failed. The mux ends at podssh mux stop HOST, when
+  its connection ends, or after --control-persist TIME with no client; with yes
+  (the default) only the first two end it. -L and -D of start are served by the
+  mux on its connection.
+
+  podssh mux exec [OPTIONS] HOST COMMAND runs COMMAND on HOST through its mux:
+  no new connection and no new login. stdin, stdout and stderr are this
+  process's; -n gives no stdin. The exit code is the command's, or 255 when no
+  mux of HOST answers or the mux ended before the command's status. -t asks for
+  a pty, on Unix only.
+
+  podssh mux forward add -L SPEC HOST opens a local forward on the mux of HOST.
+  podssh mux forward rm -L SPEC HOST closes it; -D SPEC does the same for a
+  SOCKS proxy. The other forwards and the commands that run stay as they are. A
+  forward that the mux refuses gives 255 and the reason. podssh mux check HOST
+  writes running, the pid of the mux and its place on stdout, with a tab
+  between them; podssh mux list writes a line for each mux of this user: its
+  host, running and the pid or no-answer, and its place. With no mux, stdout
+  stays empty and one line on stderr says so. Each of them exits 255 when no
+  mux of HOST answers.
+
+  THE HOST: each subcommand names the host as start named it: the mux of
+  example.org and the mux of user@example.org are two. A host of letters,
+  digits, dots, underscores, hyphens and @ is the name of its place; another
+  gets a part of it and a digest of the whole.
+
+  ON UNIX the mux is the control master of podssh ssh: start runs podssh ssh -f
+  -M -N -S SOCKET with ControlPersist=TIME, and the others are its clients, as
+  podssh ssh -S SOCKET and -O are. SOCKET is HOST.sock in the directory mux of
+  the cache (see FILES), made mode 0700, the socket mode 0600; a client of
+  another user is closed. OpenSSH's ssh -S SOCKET works with it too. The
+  background run says its pid and its log as podssh ssh -f says them.
+
+  ON WINDOWS a process cannot pass its stdin, stdout and stderr to another, as
+  a control master needs. So podssh ssh refuses -M, -S and -O there. The mux is
+  then start itself, in the background as -f sends a run there, on a named pipe
+  of this user: \\.\pipe\podssh-mux-USER-HOST. Its access list lets this user
+  alone open it, and no client of another host is taken; the mux closes a
+  client of another user, and a client gives no command to a pipe of another
+  user (77). exec carries the bytes of the command over the pipe, with no pty.
+
+  A LISTENER THAT YOU ASK FOR: start alone makes the socket or the pipe.
+  PODSSH_LISTEN set to no refuses it before anything connects (78), and the
+  bind is the probe. PODSSH_CACHE_DIR set to none leaves a mux on Unix no place
+  (78). THE RISK: each program that runs as you can run commands through the
+  mux, as it can with your keys. No key, password or token crosses the socket
+  or the pipe.
+
+  Usage: podssh mux SUBCOMMAND [OPTIONS] [add | rm] [HOST [COMMAND...]]
+
+  Arguments:
+    [SUBCOMMAND]
+        start, exec, forward, check, stop or list.
+    [HOST]
+        the host, as podssh ssh takes it; forward: add or rm, then the host.
+    [COMMAND]
+        exec: the command to run on the host; forward: the host.
+    [ARG]...
+        exec: more words of the command, joined with spaces.
+
+  Options:
+    --control-persist yes|TIME
+        start: how long the mux stays with no client, as ControlPersist: a time
+        such as 600, 10m or 1h30m; yes (the default) keeps it until stop or the
+        end of its connection.
+    -L, --forward-local SPEC
+        start, forward add and rm: a local forward,
+        [bind_address:]port:host:hostport, as podssh ssh -L; the mux serves it
+        on its connection.
+    -D, --dynamic-forward SPEC
+        start, forward add and rm: a SOCKS proxy on [bind_address:]port, as
+        podssh ssh -D.
+    -t, --force-tty
+        exec: ask for a pty for the command (on Unix; a mux on Windows carries
+        no pty).
+    -n, --stdin-null
+        exec: no stdin: the command reads the null device.
+    -p, --port PORT
+        start: port to connect to.
+    -l, --login-name USER
+        start: user to log in as; also user@host.
+    -i, --identity-file FILE
+        start: identity file, repeatable; also -oIdentityFile=.
+    -o, --option NAME=VALUE
+        start: an OpenSSH option, as -o Name=Value; repeatable.
+    -F, --config CONFIG
+        start: read this ssh_config file in place of ~/.ssh/config; none reads
+        no file.
+    -J, --jump-host HOSTS
+        start: log in through these hosts first: [user@]host[:port][,...].
+    -v, --verbose
+        raise log level; repeatable.
+    -q, --quiet
+        quiet: no messages from podssh itself, errors included.
+    --relay-host HOSTS
+        start: relay hosts to try in order, HOST[:PORT][,...] (default: env
+        PODSSH_RELAY, else the built-in relay and its pool).
+    --relay-failover MODE
+        start: how the relay hosts are tried: staggered (the default), parallel
+        or serial; also env PODSSH_RELAY_FAILOVER.
+    --relay-addr HOST=IP
+        start: use IP for HOST instead of DNS, HOST=IP[,...]; also env
+        PODSSH_RELAY_ADDR (for hosts with no DNS).
+    --ca-file FILE
+        start: trust only the CA certificates in FILE for the relay (default:
+        env SSL_CERT_FILE, else system and built-in roots).
+    --direct
+        start: connect without the relay: TCP, through HTTPS_PROXY when one is
+        set.
+    --help
+        Print help for this subcommand and exit.
+
+  Examples:
+    one warm connection to a host, held in the background; then each command
+    reuses it, with no new login
+        $ podssh mux start user@example.org && podssh mux exec user@example.org uptime
+
+    a forward added to that connection, and removed, while the others stay
+        $ podssh mux forward add -L 8080:localhost:80 user@example.org
+
 podssh session
   a session that outlives each call, for an agent: start it, send keys, wait
   until the output stops, read the screen.
@@ -14464,6 +14599,12 @@ FILES
       start: the system's lock, not the file, holds the name. The next start of
       NAME takes it again. podssh never removes it, as a removal could let two
       starts hold one name.
+  mux/HOST.sock
+      The socket of the mux of each host on Unix (podssh mux), in the cache:
+      the directory mux has mode 0700, and each socket mode 0600; it is the
+      control socket of podssh ssh -M, and goes when the mux ends. A socket
+      that nobody serves is replaced by the next start of its host. On Windows
+      a mux has a named pipe of this user's in its place, and no file.
   /etc/ssl/certs/ca-certificates.crt, /etc/pki/tls/certs/ca-bundle.crt,
   /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem, /etc/ssl/ca-bundle.pem,
   /etc/ssl/cert.pem, /usr/local/share/certs/ca-root-nss.crt
@@ -14738,6 +14879,8 @@ EXIT STATUS
       key was refused, the node refused this client's key, or the server
       refused the host key or the login. podssh net join --token-file: the
       token ended, this host used it already, or it is of another owner or net.
+      podssh mux on Windows: the mux's pipe is served by a process of another
+      user.
   78
       A setting of the environment cannot be used: PODSSH_RELAY or
       PODSSH_RELAY_ADDR (podssh ssh, cp, proxy and doctor). For podssh proxy
@@ -14758,9 +14901,10 @@ EXIT STATUS
       of SSH 2, which is another service. podssh node: this host refuses UDP
       for a udp: TARGET. podssh each --interactive: the emergency stop cannot
       be armed. podssh session start and serve: PODSSH_LISTEN is no, or no
-      directory takes the session's socket. podssh serve: no authorized key, or
-      a key file or the host key that cannot be used, or no shell that runs.
-      podssh agent: no terminal and no SSH_ASKPASS that runs, to ask a
+      directory takes the session's socket. podssh mux start: PODSSH_LISTEN is
+      no, or no directory takes the mux's socket. podssh serve: no authorized
+      key, or a key file or the host key that cannot be used, or no shell that
+      runs. podssh agent: no terminal and no SSH_ASKPASS that runs, to ask a
       passphrase or a password. podssh verify-access: a setting or a pair that
       cannot be used, as for podssh ssh. Each command: a secret file that a
       flag or a variable names (see FILES) cannot be used. It is a link,
@@ -14789,6 +14933,9 @@ EXIT STATUS
       login failed. podssh job: the host could not be reached or logged in to,
       has no tmux, has no such job, or gave no answer; for wait, also a job
       that is lost. podssh run: the copy failed, and the command did not run.
+      podssh mux: no mux of the host answers, or the mux refused a forward or
+      ended before the command's status. At start, also a connection or a login
+      that failed.
   N
       podssh ssh: the exit status of the remote command, unchanged. When signal
       N stopped the command, 128 + N. podssh ping: the status of the remote
@@ -14798,8 +14945,8 @@ EXIT STATUS
       --interactive, of their shells, and 130 for a host whose shell Ctrl-C cut
       after the end of the input. podssh containers --exec: the status of the
       session in the container. podssh job wait: the exit status of the job.
-      podssh run: the status of the command, as podssh ssh gives it. Each code
-      that no other row names.
+      podssh run: the status of the command, as podssh ssh gives it. podssh mux
+      exec: the status of the command. Each code that no other row names.
 
 EXAMPLES
   what works on this host, one line for each check
@@ -14826,6 +14973,13 @@ EXAMPLES
   each road to a node, checked to the end: its key, the login, and true run
   there; one JSON row each
       $ podssh verify-access --json node://lab
+
+  one warm connection to a host, held in the background; then each command
+  reuses it, with no new login
+      $ podssh mux start user@example.org && podssh mux exec user@example.org uptime
+
+  a forward added to that connection, and removed, while the others stay
+      $ podssh mux forward add -L 8080:localhost:80 user@example.org
 
   log in to a host, through the relay
       $ podssh ssh user@example.org
@@ -15154,6 +15308,7 @@ no installed `ssh`, and no TLS or crypto library of the system.
 
 > [!WARNING]
 > **Status: beta.** `podssh ssh`, `podssh each`, `podssh run`, `podssh job`, `podssh session`,
+> `podssh mux` (one warm connection for each host, also on Windows),
 > `podssh containers`,
 > `podssh proxy`, `podssh pipe`, `podssh funnel` (a local HTTP service at a
 > public name), `podssh cp`, `podssh mv`, `podssh scp`,

@@ -26,7 +26,7 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
 
 - Measured: `PODSSH_OFFLINE=1 podssh pipe stdio relay:example.org:80` exits
   64 with `podssh: unknown subcommand 'pipe'.` The verb table has no `pipe`
-  row (`crates/podssh-cli/src/flags.rs:401-475`).
+  row (`crates/podssh-cli/src/flags.rs:403-479`).
 - Read: the only pump is `crates/podssh-cli/src/pipe/relay.rs:122-270`. At the end
   of input it stops sending and keeps receiving
   (`crates/podssh-cli/src/proxy.rs:8-11`). T-101 is the opposite defect in
@@ -37,12 +37,12 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
 
 ## Approach
 
-1. The verb: a `pipe` row in `crates/podssh-cli/src/flags.rs:401-475`, two
-   required positionals (`crates/podssh-cli/src/positionals.rs:7-308`), a
-   `Parsed::Pipe` variant (`crates/podssh-cli/src/parsed.rs:10-271`), a
+1. The verb: a `pipe` row in `crates/podssh-cli/src/flags.rs:403-479`, two
+   required positionals (`crates/podssh-cli/src/positionals.rs:7-335`), a
+   `Parsed::Pipe` variant (`crates/podssh-cli/src/parsed.rs:10-273`), a
    dispatch arm, and `pipe` in `DISPATCHED`
-   (`crates/podssh-cli/tests/flag_table.rs:110-148`). No `--timeout` row: the
-   gate at `crates/podssh-cli/src/dispatch.rs:388-415` would require it.
+   (`crates/podssh-cli/tests/flag_table.rs:110-149`). No `--timeout` row: the
+   gate at `crates/podssh-cli/src/dispatch.rs:391-418` would require it.
 2. The grammar, in a new crates/podssh-cli/src/pipe/address.rs: `KIND:REST`.
    An unknown kind exits 64 and lists the kinds. `-` is `stdio`; `stdio` on
    both sides exits 64. Invariant: both addresses are valid before anything
@@ -68,16 +68,16 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
    B's. A program that is not found gives 127, one that cannot run 126, as a
    shell gives. With no child, a clean end gives 0.
 7. In the same commit: `docs/cli.md`, the notes
-   (`crates/podssh-cli/src/man/notes.rs:36-77`), two examples
-   (`crates/podssh-cli/src/man/examples.rs:8-336`; its test at
-   `crates/podssh-cli/src/man/examples_tests.rs:101-128` learns the new variant),
+   (`crates/podssh-cli/src/man/notes.rs:37-79`), two examples
+   (`crates/podssh-cli/src/man/examples.rs:8-344`; its test at
+   `crates/podssh-cli/src/man/examples_tests.rs:101-129` learns the new variant),
    `docs/design.md:1440-1449`, `docs/STATUS.md`. Each file stays under 500
-   lines (`AGENTS.md:462-463`).
+   lines (`AGENTS.md:463-464`).
 
 ## Decision
 
 Recommendation: `exec:` splits the words itself and starts no shell, because
-podssh must not assume a shell (`AGENTS.md:413-414`), and the user can name one
+podssh must not assume a shell (`AGENTS.md:414-415`), and the user can name one
 (`exec:sh -c 'CMD'`). The alternative, a `system:` address through
 `/bin/sh -c` as in socat, lost: Windows and some images have no `/bin/sh`.
 
@@ -412,8 +412,8 @@ shows that an AF_UNIX or loopback bind works (`docs/design.md:1483-1485`).
   allows the bind. The default is loopback and AF_UNIX; the user can
   configure the address and can turn listening off.
 - Read: five documents still say that podssh never listens:
-  `AGENTS.md:415-443`, `docs/architecture.md:295-312`,
-  `docs/target-environment.md:99-103`, `SECURITY.md:274-309`, `README.md:47-56`.
+  `AGENTS.md:416-444`, `docs/architecture.md:295-312`,
+  `docs/target-environment.md:99-103`, `SECURITY.md:274-309`, `README.md:48-57`.
 - Read: sandbox A refuses an AF_INET bind and allows an AF_UNIX bind
   (`docs/STATUS.md:538`). The box refuses each `bind`, AF_UNIX too
   (`scripts/box/seccomp.json:11-18`), so it gives the refused case.
@@ -500,7 +500,7 @@ Plant: bind with no umask; the check of the mode must fail.
 ## Correction
 
 2026-10-10: three of the five documents already say what the ruling
-allows: `AGENTS.md:415-443`, `docs/architecture.md:295-312` and
+allows: `AGENTS.md:416-444`, `docs/architecture.md:295-312` and
 `docs/target-environment.md:99-103` name a listener that the user asks for,
 after a probe. `SECURITY.md` and `README.md` still said that nothing
 listens, and change here. Step 4's umask 077 makes a socket's file mode
@@ -718,13 +718,13 @@ verified here.
 ## Problem
 
 Users ask how to carry RDP, VNC and Telnet. The documents show SSH and one
-HTTP request (`README.md:220-225`). They do not say which clients work with
+HTTP request (`README.md:221-226`). They do not say which clients work with
 no listener, or that the relay ends a desktop stream after 64 MiB.
 
 ## Premise
 
 - Read: a byte pipe carries each TCP protocol
-  (`crates/podssh-cli/src/man/notes.rs:274-285`); a client that calls
+  (`crates/podssh-cli/src/man/notes.rs:276-287`); a client that calls
   `connect()` itself needs a listener (`docs/design.md:1486-1489`), which
   T-177 adds where a probe allows it.
 - Read: 64 MiB for each session, both directions together
@@ -752,9 +752,9 @@ no listener, or that the relay ends a desktop stream after 64 MiB.
 3. Telnet: `podssh proxy HOST 23` carries the bytes, but a person needs a
    client that answers the IAC options: form a or b with
    `telnet 127.0.0.1 PORT`.
-4. Write a table "Other TCP protocols" after `README.md:220-225`: the
+4. Write a table "Other TCP protocols" after `README.md:221-226`: the
    protocol, what works now, what needs a listener, the 64 MiB limit. Add
-   form a to `crates/podssh-cli/src/man/examples.rs:8-336`; its ProxyCommand
+   form a to `crates/podssh-cli/src/man/examples.rs:8-344`; its ProxyCommand
    parses (`crates/podssh-cli/src/man/examples_tests.rs:78-85`). Link the table
    from `docs/design.md:1486-1489`.
 5. No code. Record the measurements in `docs/STATUS.md`.
@@ -822,7 +822,7 @@ but an AF_UNIX one, which sandbox A allows where it refuses AF_INET
   rows say that the gate's first run fills them in.
 
 The calls made where the Approach left a choice:
-- The table follows "Relay limits", not `README.md:219-224` at once: the
+- The table follows "Relay limits", not `README.md:220-225` at once: the
   paragraphs after those lines (chat, the variables, the tokens) would fall
   under its heading, and the table cites the limits above it.
 - Form c's client is the harness's own (`rfb.py`, about 40 lines of
@@ -841,10 +841,10 @@ The calls made where the Approach left a choice:
 - The example puts `-N -L` before the ProxyCommand: the start of the
   manual keeps three first steps, and its filter takes each command that
   starts with "ssh -o ProxyCommand='podssh proxy"
-  (`crates/podssh-cli/src/man/examples.rs:339`). It has no
+  (`crates/podssh-cli/src/man/examples.rs:347`). It has no
   `ServerAliveInterval`, so that its line stays within rustfmt's 120
   columns; the note of proxy asks for it
-  (`crates/podssh-cli/src/man/notes.rs:286`).
+  (`crates/podssh-cli/src/man/notes.rs:288`).
 - Form b runs with `--direct`, as `scripts/interop-pipe.sh` runs `ssh:`;
   forms a and c go through the stand-in relay.
 - The citations of `crates/podssh-cli/src/man/examples.rs` in
@@ -868,7 +868,7 @@ What ran:
   example, 4 passed; the plant of the Correction (`-L` given to the
   ProxyCommand's `podssh proxy`) fails the test of the examples with
   "unknown flag '-L'", and was taken out; the whole lib suite, 278 passed.
-  The Prove's `grep` finds the heading, `README.md:258`;
+  The Prove's `grep` finds the heading, `README.md:259`;
   `python scripts/check-repo.py`: each check ok, the doc links too;
   `python scripts/check-scripts.py`: 44 scripts LF and parse under dash.
 - An RDP client and server, and each client through the live relay, did
@@ -1223,7 +1223,7 @@ and with which limits.
 - Read: through the relay, a session ends at 64 MiB (`docs/relay.md:676`);
   the traffic of a USB disk reaches that in seconds.
 - Read: podssh cannot load a module or attach a device, and never assumes a
-  privilege (`AGENTS.md:413-414`). The recipe uses the user's own `usbip` and
+  privilege (`AGENTS.md:414-415`). The recipe uses the user's own `usbip` and
   its privileges.
 
 ## Approach
@@ -1258,7 +1258,7 @@ first command must fail.
 
 2026-10-12. What was made:
 - `README.md`, the row "USB/IP (port 3240)" of the table "Other TCP
-  protocols" of T-179 (`README.md:278`): the recipe, `usbip` with root
+  protocols" of T-179 (`README.md:279`): the recipe, `usbip` with root
   and the modules (`usbip-host` on the server, `vhci-hcd` on the client)
   and podssh with neither, 64 MiB through the relay and then 1009, and
   `ssh:`, never `relay:` to a public `usbipd`, as USB/IP is not
@@ -1311,7 +1311,7 @@ What waits:
   modules and a device): UNVERIFIED.
 
 What ran:
-- Native here: the Prove's `grep` finds the row, `README.md:278`;
+- Native here: the Prove's `grep` finds the row, `README.md:279`;
   `python scripts/check-repo.py`: each check ok, the doc links too.
 - In the build image (Alpine, `linux-tools-usbip`), with no module: the
   harness's stand-in of `usbipd` on a port of its own, and the real
@@ -1777,7 +1777,7 @@ alone, so the form of `ssh:`, with its comma before the target, is found by tria
 - Read: the other side of a proxy goes to the template alone
   (`crates/podssh-cli/src/pipe/address.rs:112-116`).
 - Read: the manual's example of the proxy is `podssh pipe http-listen:3128 relay:%h:%p`
-  (`crates/podssh-cli/src/man/examples.rs:227`), and its notes give the forms in words
+  (`crates/podssh-cli/src/man/examples.rs:235`), and its notes give the forms in words
   (`crates/podssh-cli/src/man/notes_pipe.rs:32-35`); a test parses each example with the real
   parser (`crates/podssh-cli/src/man/examples_tests.rs:85`).
 - Read: `--help` of a verb gives its options, then its notes, and the notes have nothing for `pipe`
@@ -2409,7 +2409,7 @@ learn them.
 
 - Read: `usage_tail` gives `[OPTIONS]` to each verb that it does not name, and named no `pipe`
   (`crates/podssh-cli/src/help.rs:83` is the new row).
-- Read: the help of A was a sentence of three kinds (`crates/podssh-cli/src/positionals.rs:212`, at
+- Read: the help of A was a sentence of three kinds (`crates/podssh-cli/src/positionals.rs:239`, at
   `b981f5f`).
 - Read: the refusal of an unknown kind lists `KINDS` (`crates/podssh-cli/src/pipe/address.rs:76`), the table of
   each kind.

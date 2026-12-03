@@ -228,6 +228,9 @@ pub fn run_with(p: &Parsed, s: &mut Streams<'_>, tty: Tty) -> i32 {
         // SSH is on the process's own stdin and stdout; its lines on stderr;
         // first the steps of a service, a reload and a reaper (T-1076).
         Parsed::Serve(args) => crate::serve_service::run(args, s.out, s.err),
+        Parsed::Mux(args) if refusals("mux", &args.refused, s.err) => EXIT_USAGE,
+        // exec's command has this process's stdin, stdout and stderr.
+        Parsed::Mux(args) => answer("mux", s, |out, err| crate::mux::run(args, tty, out, err)),
         Parsed::Session(args) if refusals("session", &args.refused, s.err) => EXIT_USAGE,
         Parsed::Session(args) => answer("session", s, |out, err| crate::session::run(args, out, err)),
         Parsed::Detached(args) if refusals("detached", &args.refused, s.err) => EXIT_USAGE,

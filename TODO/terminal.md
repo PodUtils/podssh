@@ -55,7 +55,7 @@ a local echo to the echo of the remote pty, so each key shows two times.
    `docs/terminal.md` ("Select a mode"), `docs/STATUS.md:918`, and the module notes
    (`PodUtils/podssh:crates/podssh-terminal/src/session.rs:1-46`,
    `PodUtils/podssh:crates/podssh-terminal/src/lib.rs:18-34`). Remove the warning markers
-   from the lines that you change (`AGENTS.md:464-465`).
+   from the lines that you change (`AGENTS.md:465-466`).
 
 ## Decision
 
@@ -702,7 +702,7 @@ passes a sequence, a user can expect podssh to act on it. No page lists both.
    pty, serve with the line discipline), list the bytes that podssh acts on,
    the bytes that it refuses, and say that each other byte passes unchanged.
 2. Put the same list in the manual's notes for `ssh`
-   (`crates/podssh-cli/src/man/notes.rs:35-77`), and for `serve` when it
+   (`crates/podssh-cli/src/man/notes.rs:36-79`), and for `serve` when it
    exists.
 3. A drift test: each escape command of `crates/podssh-ssh/src/escape.rs:12-25`
    is in the note, and the note names no other.

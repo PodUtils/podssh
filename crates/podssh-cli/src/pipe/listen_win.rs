@@ -328,7 +328,7 @@ fn peer_pid(socket: ws::SOCKET) -> io::Result<u32> {
 }
 
 /// The process at the other end of a named pipe.
-fn pipe_pid(server: &NamedPipeServer) -> io::Result<u32> {
+pub(crate) fn pipe_pid(server: &NamedPipeServer) -> io::Result<u32> {
     let mut pid: u32 = 0;
     // SAFETY: the handle is the server's, open while it is borrowed.
     if unsafe { GetNamedPipeClientProcessId(server.as_raw_handle() as HANDLE, &mut pid) } == 0 {
@@ -338,7 +338,7 @@ fn pipe_pid(server: &NamedPipeServer) -> io::Result<u32> {
 }
 
 /// Whether process `pid` runs as the user of `ours`.
-fn same_user(ours: &[u64], pid: u32) -> io::Result<bool> {
+pub(crate) fn same_user(ours: &[u64], pid: u32) -> io::Result<bool> {
     // SAFETY: the handle is checked, and closed once.
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if process.is_null() {
@@ -359,7 +359,7 @@ fn same_user(ours: &[u64], pid: u32) -> io::Result<bool> {
 }
 
 /// The `TOKEN_USER` of a process, in words.
-fn token_user(process: HANDLE) -> io::Result<Vec<u64>> {
+pub(crate) fn token_user(process: HANDLE) -> io::Result<Vec<u64>> {
     let mut token: HANDLE = std::ptr::null_mut();
     // SAFETY: `token` receives a handle, closed below.
     if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) } == 0 {

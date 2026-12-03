@@ -178,6 +178,8 @@ fn linger() -> String {
 fn extra_notes(form: Form, spec: &Spec, info: &UserPlaces, log: Option<&Path>) -> Vec<String> {
     match form {
         Form::Systemd => {
+            // On Windows no unit is systemd's, and the line of lingering is Unix's.
+            #[cfg_attr(not(unix), allow(unused_mut))]
             let mut out = vec![
                 "it starts again 5 s after each end, with no limit of starts; after 64 or 78, a refused command line \
                  or setting, it stays down until it is fixed and started"

@@ -64,9 +64,9 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
    could not connect or log in; 0 only when each host gave 0. `--fail-fast`
    starts no new host after a failure, and the running ones finish. A
    summary on stderr gives each host and its status.
-7. In the same commit: `crates/podssh-cli/src/flags.rs:401-475`,
-   `crates/podssh-cli/src/positionals.rs:7-308`, a `Parsed` variant,
-   `crates/podssh-cli/tests/flag_table.rs:110-148`, the notes, an example,
+7. In the same commit: `crates/podssh-cli/src/flags.rs:403-479`,
+   `crates/podssh-cli/src/positionals.rs:7-335`, a `Parsed` variant,
+   `crates/podssh-cli/tests/flag_table.rs:110-149`, the notes, an example,
    `docs/cli.md`, `docs/STATUS.md`. T-013 can then group the commands.
 
 ## Decision
@@ -904,7 +904,7 @@ short numbered list helps a person; a script must still get the usage error.
 - Measured: `podssh ssh </dev/null` exits 64 with "missing destination"
   (`crates/podssh-cli/src/ssh/resolve.rs:82`).
 - Read: `run_ssh` gets no terminal state
-  (`crates/podssh-cli/src/dispatch.rs:419-421`), and the entry point of the
+  (`crates/podssh-cli/src/dispatch.rs:422-424`), and the entry point of the
   tests has none on purpose (`crates/podssh-cli/src/dispatch.rs:30-38`,
   `PodUtils/podcrates:crates/pod-manual/src/pager.rs`, its `Tty`).
 - Read: the names can come only from the `Host` lines of ssh_config (T-043,
@@ -1180,7 +1180,7 @@ name is copied by hand.
   remote command with a pty (`crates/podssh-cli/src/ssh/resolve.rs:235-243`,
   `crates/podssh-cli/src/ssh/hop.rs:110-127`). Only the list is missing.
 - Read: podssh starts a program only when the user names it or a probe
-  finds it (`AGENTS.md:451-457`). Here the programs run on the server, for a
+  finds it (`AGENTS.md:452-458`). Here the programs run on the server, for a
   request of the user.
 
 ## Approach
@@ -1802,7 +1802,7 @@ a ticket, or a tool that asks an AI.
 ## Premise
 
 - Read: podssh starts another program only when the user names it
-  (`AGENTS.md:451-457`), as it runs `SSH_ASKPASS`: the program, no shell, and
+  (`AGENTS.md:452-458`), as it runs `SSH_ASKPASS`: the program, no shell, and
   its first line read back (`crates/podssh-ssh/src/prompt.rs:137-156`).
 - Read: credentials never go to output, logs, URLs or argv
   (`docs/architecture.md:335-337`). The token type never shows itself
@@ -1812,7 +1812,7 @@ a ticket, or a tool that asks an AI.
   command line (`crates/podssh-cli/src/dispatch.rs:25-28`), and `Log`, which
   writes to the stderr of the process itself
   (`crates/podssh-ssh/src/log.rs:123-145`). The exit code leaves through
-  `crates/podssh-cli/src/dispatch.rs:415-464`.
+  `crates/podssh-cli/src/dispatch.rs:418-467`.
 - Read: for `podssh ssh`, an exit that is not 0 can be the remote command's
   status (`docs/cli.md:7738-7741`), which is not a failure of podssh.
 
@@ -2017,7 +2017,7 @@ queue, no wait for a result, and no way to get the output back.
    gives one object.
 4. `job wait HOST ID [--timeout D]` reads `state` every 5 s until it is
    `done`, and exits with the job's status. When the limit passes first, it
-   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-194`.
+   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-199`.
 5. `job fetch HOST ID [DIR]` copies `out`, and the files that `--files GLOB`
    names, with the engine of T-134; DIR is `./podssh-job-ID` by default.
 6. With a list of hosts (T-184), `submit` picks the host with the fewest
@@ -2086,7 +2086,7 @@ one running and two queued must fail.
 ## Correction
 
 2026-10-09 (T-134): 75 (`EX_TEMPFAIL`) is in the table of exit codes
-already (`crates/podssh-cli/src/man/data.rs:17-194`), for a `--timeout` of
+already (`crates/podssh-cli/src/man/data.rs:17-199`), for a `--timeout` of
 `cp` that passed; this entry adds its sentence for `job wait`.
 
 2026-10-13 (the draft of T-197): T-193 runs a job under tmux only; the
@@ -4846,7 +4846,7 @@ Merged and verified 2026-11-27 (Antigravity Linux x86_64, Rust 1.99.0): `tests/m
 **Milestone:** backlog
 **Priority:** P2
 **Effort:** L
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -4862,9 +4862,95 @@ Win32-OpenSSH has no `ControlMaster`, so each command and each tunnel from Windo
 end-to-end channel) for each host; `exec` reuses it; `podssh mux forward add` and `rm` change `-L` forwards live
 without dropping the others.
 
+## Decision
+
+2026-12-03. One multiplexer, not two (AGENTS.md, "Shared code first"): on
+Unix `podssh mux` is a front over the control master of `podssh ssh`
+(T-039, `crates/podssh-ssh/src/mux/`). `start` runs `podssh ssh -f -M -N
+-S SOCKET -o ControlPersist=TIME` in-process with the connection flags
+given (`-f` is T-380's background run, Q61); `exec` is `mux::client`'s
+session with this process's descriptors; `forward add|rm` is `-O forward`
+and `-O cancel`; `check` and `stop` are `-O check` and `-O exit`. What is
+new is the front (the verb, the place of the socket from the host, `list`)
+and, on Windows, the transport: OpenSSH's protocol passes the client's
+stdin, stdout and stderr (SCM_RIGHTS), which Windows cannot, so there the
+daemon is `mux start` itself in the background (the same `--detach`), on a
+named pipe made with a security descriptor of one entry (this user), its
+first instance with `FILE_FLAG_FIRST_PIPE_INSTANCE`, remote clients
+refused, each client's user checked (`listen_win.rs`'s check, made
+`pub(crate)`), and the server's user checked by the client
+(`GetNamedPipeServerProcessId`); the bytes of `exec` go in frames
+(`mux/frame.rs`) with the reply, stdin, stdout, stderr and the status,
+over a channel of the one connection, each write beside the channel's
+messages (T-780). Alternatives that lost: (1) a second daemon of its own on
+Unix too, beside the control master: two multiplexers to keep; (2)
+OpenSSH's proxy mode (`MUX_C_PROXY`) on Windows: a whole SSH channel layer
+in the client for the bytes of one command; (3) a Windows daemon that
+passes handles with `DuplicateHandle`: the daemon would write the
+client's console from another process, and a handle of another user's
+process needs rights that a user does not have. `--control-persist`
+defaults to `yes` (until `stop`), as the issue asks for a session held by a
+daemon; a TIME ends it after that long with no client, and a forward is no
+client, as for `ControlPersist`. `-t` is Unix only (64 on Windows). The
+place: `HOST.sock` in the cache's `mux` directory, or the pipe
+`\\.\pipe\podssh-mux-USER-HOST`; a host that is no plain name gets its
+plain part and a digest (FNV-1a).
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test mux
 ```
+
+## Correction
+
+2026-12-03: the Premise holds (no verb `mux` in `crates/podssh-cli/src/flags/`
+before this entry), but the Approach missed that a multiplexer exists:
+`podssh ssh -M/-S/-O` (T-039) is a control master on Unix, refused on
+Windows (`crates/podssh-cli/src/ssh/control.rs`, `plan`). The Approach is
+now the Decision above: a front over it on Unix, and a named pipe and a
+framed transport on Windows only. The end-to-end channel is the master's
+own connection's, as `podssh ssh` makes it; nothing in `mux` adds one.
+
+## Done
+
+2026-12-03, drafted (DRAFT T-1082): `crates/podssh-cli/src/mux/` (`mod.rs`
+the command line and the dispatch; `place.rs` the place from the host;
+`unix.rs` the front over the control master; `frame.rs` the frames of the
+pipe; `win_pipe.rs`, `win_daemon.rs`, `win_exec.rs` and `win_client.rs` the
+Windows transport), `flags/mux.rs` and the rows of the tree, help, manual
+(`man/notes_mux.rs`, two examples), `doctor`'s list of listeners,
+`docs/cli.md` ("`podssh mux`", and a line in "Connection sharing"),
+README.md and AGENTS.md. Visibility only: `ssh::local_bind`,
+`control::fwd_of`, `listen_win::{pipe_pid, same_user, token_user}` and
+`pipe::unix::named_pipe` are `pub(crate)`.
+
+Tests: `tests/mux.rs` (Unix): `start` returns 0 with the socket's path and
+a second `start` finds it; two `exec ... greet` and one `exec` with status
+3 go over one SSH connection (the server counts 1); two `forward add -L`
+carry bytes, `forward rm` of one closes it while the other still carries,
+a second `rm` gives 255, still one connection; `check`, `list`, `stop`, then
+the socket goes and `exec` gives 255; `PODSSH_LISTEN=no` refuses `start`
+with 78 and no connection. Unit: `mux::tests` (the command line through the
+real parser, one table of asks and one of refusals with 64, the master's
+command line), `mux::place::tests` (the key of a host), `mux::frame::tests`
+(requests, replies, frames in any pieces, large payloads, an end inside a
+frame).
+
+Merged 2026-12-03. At the merge: the type of `place::all` named by two
+aliases (clippy); a refusal row of `mux::tests` that wanted `forward rm h -L
+SPEC` refused, where the parser takes a flag after the host as `start` does
+(the row now pins it as accepted, and `forward rm h SPEC` is the refusal);
+four sentences of the manual cut to 25 words or fewer; the note's list of
+plain marks spelled out (the check of names read `_` as a variable); a
+Windows-only `unused_mut` in `node_install/ways.rs` (T-820's) silenced.
+
+Results (2026-12-03, Linux, rustc 1.99.0): `cargo test -p podssh-cli --test
+mux` 2 passed (one connection carries each exec and each forward until
+stop; `PODSSH_LISTEN=no` makes no listener); `cargo test -p podssh-cli --lib
+mux:: man:: flag` 172 passed; `--test flag_table --test man_flag_parity
+--test man_page` 9, 7 and 12 passed; gate clippy over the ten packages
+clean; `cargo check --locked --tests --target x86_64-pc-windows-gnu -p
+podssh-cli` clean (no warning). Waits: a run of the Windows transport on
+Windows (the `windows` job of CI, and T-251's release checks).

@@ -167,7 +167,7 @@ access is by an allowlist of keys or a relay token (`docs/design.md:1726-1727`).
 Read in the reports, not verified here: iroh-ssh warns when a server's key is
 ephemeral (`rustonbsd/iroh-ssh:src/ssh.rs`); zuko hands over a ticket out of
 band (`adonm/zuko:docs/protocol.md`). Read: `podssh ts` keeps its node key in
-the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:393-394`,
+the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:395-396`,
 `crates/podssh-cli/src/ts.rs:182`). Credentials never go on argv
 (`AGENTS.md`, section 4).
 
@@ -190,7 +190,7 @@ the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:393-394`,
 5. The node prints its ticket and its fingerprint on stderr when it starts.
    `podssh ssh iroh:TICKET` dials it (the address of `docs/design.md:1449`).
 6. Add the key files to FILES in the manual
-   (`crates/podssh-cli/src/man/data_files.rs:13-377`), and each new variable to
+   (`crates/podssh-cli/src/man/data_files.rs:13-385`), and each new variable to
    `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-292`).
 
 ## Decision
@@ -1162,7 +1162,7 @@ their own server, and the gate tests faults against a stand-in in Python.
 ## Premise
 
 Read: the relay is a Cloudflare Worker, and its own document is the contract
-(`docs/relay.md:1-21`, `README.md:39-42`). The stand-in serves the forward
+(`docs/relay.md:1-21`, `README.md:40-43`). The stand-in serves the forward
 path, `/v1/mint` and `/health` only (`scripts/fake-relay.py:169-193`). The
 pinned contract gives the forward path and the tokens
 (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:73-104`), the
@@ -4537,7 +4537,7 @@ that says why.
   public relays its default until the operator runs one. The row says nothing of the release
   binaries: "off in the release" is the default of `Cargo.toml` and the build of the workflow,
   which the study reads as the operator's policy. In a build without the feature, the iroh road
-  refuses with exit code 70 (`AGENTS.md:26-27`).
+  refuses with exit code 70 (`AGENTS.md:27-28`).
 - Read in the study (https://docs.iroh.computer/iroh-services/relays/public): the public relays
   are "suitable for development and hobby use only", they rate-limit, and "Only the latest stable
   release of iroh is officially supported".
@@ -6058,7 +6058,7 @@ does not depend on them.
   "`--direct`, or when a probe shows it works"; the triage of GitHub #69 to #72 named this entry
   there.
 - Read: rule 2 of `AGENTS.md` allows a second connection at once for a race between relay hosts,
-  and for the split HTTP road (`AGENTS.md:415-443`); a race of the forward and the direct road is
+  and for the split HTTP road (`AGENTS.md:416-444`); a race of the forward and the direct road is
   neither.
 - Read: the direct dial goes through `HTTPS_PROXY` when it is set, with the relay's step limit of
   20 s (`crates/podssh-cli/src/ssh/transport.rs:367-382`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:33`),
@@ -6407,7 +6407,7 @@ and no notice.
 - Read: whether Cloudflare's terms, which forbid using its services "to provide a virtual private
   network or other similar proxy services", hold for the relay is a question for the relay's
   operator (`docs/relay-operator.md:97-101`).
-- Read: the test targets of a session are the operator's list (`AGENTS.md:369-393`), which names
+- Read: the test targets of a session are the operator's list (`AGENTS.md:370-394`), which names
   none of the three.
 
 ## Approach
@@ -6486,7 +6486,7 @@ relay host failed. Live, as Q56 allows: GitHub's banner through each, in GitHub 
 2026-10-31 (the drafting agent): two citations of the Premise, read at `a3f948d`. The question of
 Cloudflare's terms is item 15 of the relay operator's list, `docs/relay-operator.md`, lines 315-322 at `80a6407`;
 `docs/relay-operator.md:97-101` is item 1's word on the drops of reverse sockets. The test targets
-of `AGENTS.md:369-393` name the three forwarders now, from GitHub Actions only, with short runs
+of `AGENTS.md:370-394` name the three forwarders now, from GitHub Actions only, with short runs
 (Q56, the same day); the Premise read them before that ruling.
 
 ## Done
@@ -6563,7 +6563,7 @@ a hop. `doctor` has no line for a hop, so a user cannot see whether one is reach
   measured here): SSH banners on port 443 at `bg2.vpnjantit.com` (Dropbear 2017.75, an account with
   a password that a form makes), `ssh.tilde.club` and `ssh.blinkenshell.org` (OpenSSH); whether
   they allow `direct-tcpip` was not measured.
-- Read: GitHub's SSH endpoint is a test target, and those three are not (`AGENTS.md:369-393`). The
+- Read: GitHub's SSH endpoint is a test target, and those three are not (`AGENTS.md:370-394`). The
   box's proxy allows ports 443, 80 and 8443, and lets one test target through by its name
   (`scripts/box/proxy.py:6-16`).
 
@@ -6820,7 +6820,7 @@ cannot make it a road.
   `--via ss://...`, which puts the password in argv.
 - The user names each server and each list, as a proxy of `ALL_PROXY` (T-070); podssh names none.
   Its tests use servers that podssh did not write, never a public one: no public server is a test
-  target of the operator's (`AGENTS.md:369-393`).
+  target of the operator's (`AGENTS.md:370-394`).
 - Shadowsocks 2022 (SIP022) is refused by name in this entry; a later entry can take it.
 
 The draft's calls, 2026-11-01:
@@ -9859,7 +9859,7 @@ Read at `2042200`:
 - No code of podssh speaks STUN (searched); the TURN road would bring a STUN codec (T-621, its step 2).
 - The measured sandbox refuses UDP: `docs/target-environment.md:23` says "EPERM", so there the line is
   unknown.
-- A socket that a source binds must be named in `scripts/repo_listeners.py` (`:102` for `UdpSocket`),
+- A socket that a source binds must be named in `scripts/repo_listeners.py` (`:107` for `UdpSocket`),
   which `scripts/check-repo.py:289` reads.
 
 ## Approach

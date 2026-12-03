@@ -136,7 +136,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              podssh agent: a wrong passphrase, or a wrong lock password. podssh verify-access: on a required \
              road, the node's key was refused, the node refused this client's key, or the server refused the \
              host key or the login. podssh net join --token-file: the token ended, this host used it already, or it \
-             is of another owner or net.",
+             is of another owner or net. podssh mux on Windows: the mux's pipe is served by a process of another \
+             user.",
         ),
         row(
             sysexits::EX_CONFIG,
@@ -155,6 +156,7 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              --sshd: a TARGET that sends lines and no version line of SSH 2, which is another service. podssh node: \
              this host refuses UDP for a udp: TARGET. podssh each --interactive: the emergency stop cannot be armed. \
              podssh session start and serve: PODSSH_LISTEN is no, or no directory takes the session's socket. podssh \
+             mux start: PODSSH_LISTEN is no, or no directory takes the mux's socket. podssh \
              serve: no authorized key, or a key file or the host key that cannot be used, or no shell that runs. \
              podssh agent: no terminal and no SSH_ASKPASS that runs, to ask a passphrase or a password. podssh \
              verify-access: a setting or a pair that cannot be used, as for podssh ssh. Each command: a secret file \
@@ -177,7 +179,9 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              podssh containers: the host could not be reached or logged in to, or its list did not end \
              within 60 s. podssh session start: the connection or the login failed. podssh job: the host \
              could not be reached or logged in to, has no tmux, has no such job, or gave no answer; for \
-             wait, also a job that is lost. podssh run: the copy failed, and the command did not run.",
+             wait, also a job that is lost. podssh run: the copy failed, and the command did not run. podssh mux: \
+             no mux of the host answers, or the mux refused a forward or ended before the command's status. \
+             At start, also a connection or a login that failed.",
         ),
         (
             Code::Remote,
@@ -187,7 +191,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              podssh each: the largest status of the hosts, 0 only when each gave 0; with --interactive, of their \
              shells, and 130 for a host whose shell Ctrl-C cut after the end of the input. podssh containers \
              --exec: the status of the session in the container. podssh job wait: the exit status of the job. \
-             podssh run: the status of the command, as podssh ssh gives it."
+             podssh run: the status of the command, as podssh ssh gives it. podssh mux exec: the status of the \
+             command."
                 .to_string(),
         ),
     ])

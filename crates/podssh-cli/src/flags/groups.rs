@@ -7,7 +7,7 @@
 /// of the commands that work would.
 pub const GROUPS: &[(&str, &[&str])] = &[
     ("Connect", &["ssh", "each", "containers", "proxy", "pipe", "ts"]),
-    ("Work on a host", &["run", "job"]),
+    ("Work on a host", &["run", "job", "mux"]),
     ("Copy files", &["cp", "mv", "scp", "sftp", "edit", "tx"]),
     ("Keys", &["keygen", "agent"]),
     ("Check this host and the path", &["doctor", "status", "ping", "health", "verify-access"]),

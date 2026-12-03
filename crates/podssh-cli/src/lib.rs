@@ -407,6 +407,8 @@ pub(crate) mod node_health;
 // A client's `-R` under `podssh serve`, published as a pair's node (T-123).
 mod serve_forward;
 mod serve_listen_forward;
+// `podssh mux`: one warm connection for each host, held in the background (T-1082).
+pub mod mux;
 // `podssh session`: a session that outlives each call of an agent (T-186).
 pub mod session;
 // `podssh run`: copy a project, then run a command in it (T-192).

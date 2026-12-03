@@ -107,6 +107,8 @@ mod notes_bore;
 // ssh's notes on the roads to a server of the user's (T-441).
 mod notes_roads;
 mod notes_run;
+// `podssh mux` (T-1082).
+mod notes_mux;
 mod notes_session;
 // The far end of the 7-bit envelope (T-831).
 mod notes_tx;

@@ -11,6 +11,7 @@ no installed `ssh`, and no TLS or crypto library of the system.
 
 > [!WARNING]
 > **Status: beta.** `podssh ssh`, `podssh each`, `podssh run`, `podssh job`, `podssh session`,
+> `podssh mux` (one warm connection for each host, also on Windows),
 > `podssh containers`,
 > `podssh proxy`, `podssh pipe`, `podssh funnel` (a local HTTP service at a
 > public name), `podssh cp`, `podssh mv`, `podssh scp`,

@@ -64,6 +64,11 @@ LISTENERS = {
     # StreamLocalBindUnlink of -L (T-962), which leaves a stale socket in a
     # scratch directory for the refusal to find. And the test of a copy's
     # destination that is a socket (T-1038), which cp must refuse to write.
+    # And `podssh mux start` (T-1082), which the user asks for: on Unix the
+    # control socket of -M above, through `podssh ssh`, after PODSSH_LISTEN;
+    # on Windows a named pipe of this user's (mux/win_pipe.rs), after
+    # PODSSH_LISTEN, its first instance the probe. No pattern of this scan
+    # names a named pipe; the file is named here so that a reader finds it.
     "UnixListener": [
         "crates/podssh-cli/src/cp/special_tests.rs",
         "crates/podssh-cli/src/pipe/cover_tests.rs",
