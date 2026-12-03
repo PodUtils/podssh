@@ -21,7 +21,8 @@
 //! then a node's alias at Serveo (T-549), its name at ssh-j.com (T-570),
 //! its tunnel of HTTP made by `ssh -R` (T-565, `ssh_http`), its name at
 //! localtunnel's server (T-568) and its port at bore.pub (T-569), the last
-//! of all (`last`).
+//! of all (`last`). A tunnel of Cloudflare's that the net names for the
+//! member (T-1113, `tunnel`) comes 250 ms after the OpenTunnel road.
 //! A copy to the node races the same roads (T-551): [`ride`] runs the race
 //! and the layer, and hands the layered stream to the SSH client of `podssh
 //! ssh`, or to a copy's task (`super::node_roads`), whose SSH runs at its end.
@@ -79,6 +80,10 @@ pub(crate) mod ssh_http;
 #[path = "road_probe.rs"]
 pub(crate) mod probe;
 
+// The tunnel of Cloudflare's that the net names for a member (T-1113).
+#[path = "road_tunnel.rs"]
+pub(crate) mod tunnel;
+
 /// The roads of a run beside the pair's: the iroh road of `--iroh-ticket`,
 /// the DERP road of a ticket given or kept, the transit relay's, and the
 /// Piping Server road.
@@ -115,6 +120,8 @@ struct Roads<'a> {
     member: Option<member::MemberRoads>,
     /// The visit at the user's frps that `PODSSH_FRP` names (T-498).
     frp: Option<frp::FrpRoads>,
+    /// The tunnel of Cloudflare's that the net names for the member (T-1113).
+    tunnel: Option<tunnel::TunnelRoad>,
     /// A node's Pinggy tunnel, the last fallback of Q78 (T-548).
     pinggy: Option<super::pinggy::PinggyRoads>,
     /// croc's relay, a last fallback of Q78 too (T-694).
@@ -156,6 +163,9 @@ impl<'a> Roads<'a> {
             let start = if *asked { Start::After(HEAD_START) } else { Start::WhenAllFailed };
             list.push((start, Box::pin(async move { dialer.link().await.map(Road::OpenTunnel) })));
             kinds.push(Kind::OpenTunnel);
+        }
+        if let Some(tunnel) = &self.tunnel {
+            tunnel.push(&mut list, &mut kinds);
         }
         // The Piping Server road that the user asked for comes 250 ms after
         // the roads before it, so before the transit relay's, whose start
@@ -253,12 +263,14 @@ where
     // Its address may come from the node's record (T-445), with none given
     // or kept.
     let pinggy = super::pinggy::PinggyRoads::new(label, ask.off, raced.record.is_some(), &log, &shown);
+    // The tunnel that the net names for the member (T-1113), which needs no pair either.
+    let tunnel = tunnel::TunnelRoad::new(label, ask.off, trust);
     let others = raced.opentunnel.is_some() || raced.record.is_some() || member.is_some() || frp.is_some();
     // A node's alias at Serveo (T-549), of the node's key; then its name at
     // ssh-j.com (T-570), its tunnel of `ssh -R` (T-565), its name at
     // localtunnel's server (T-568) and its port at bore.pub (T-569): the last.
     let last = last::LastRoads::new(label, ask, raced.record.is_some(), trust, &log, &shown);
-    let others = others || pinggy.is_some() || last.any();
+    let others = others || pinggy.is_some() || last.any() || tunnel.is_some();
     let part = match crate::pairs::operator_part(label, pair_file) {
         Ok(part) => Some(part),
         Err(refusal) if (raced.derp.is_some() || others) && pair_file.is_none() => {
@@ -347,6 +359,7 @@ where
         record,
         member,
         frp,
+        tunnel,
         pinggy,
         croc,
         last,
@@ -460,23 +473,7 @@ where
     // The session's tokens of one leg (T-615), for its channel and its legs.
     let joined = async { tokio::join!(Box::pin(ridden), Box::pin(carried), session) };
     let (code, outcome, failed) = legs::during(joined).await;
-    if let Some(path) = roads.iroh.as_ref().and_then(IrohRoad::path) {
-        log.verbose(&format!("{shown}: the iroh road: {path}"));
-    }
-    if let Some((dialer, _)) = &roads.derp {
-        if let Some(server) = dialer.server().await {
-            log.verbose(&format!("{shown}: the DERP road's server: {server}"));
-        }
-    }
-    if let Some(carried) = roads.record.as_ref().map(|record| record.carried()) {
-        if let Some(line) = carried.await {
-            log.verbose(&format!("{shown}: {line}"));
-        }
-    }
-    if let Some((dialer, proto)) = roads.piping.as_ref().and_then(|(dialer, _)| Some((dialer, dialer.proto()?))) {
-        let form = if dialer.numbered() { "numbered pieces" } else { "streamed ways" };
-        log.verbose(&format!("{shown}: the Piping Server road: {} over {proto}, in {form}", dialer.server()));
-    }
+    roads.say_carried(&shown, &log).await;
     if let Some((fault, why)) = failed.as_ref().and_then(|e| crate::channel::judged(e, me.as_deref())) {
         log.error(&format!("{shown}: {why}"));
         crate::ssh::result::channel_failed(&fault);

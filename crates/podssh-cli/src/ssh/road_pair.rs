@@ -37,11 +37,11 @@ impl Roads<'_> {
 
     /// Whether no road can give a link again: the pair's ended for good or
     /// is not there, the iroh road's node refused this client or it is not
-    /// there, and there is no DERP road or Piping Server road, whose node
-    /// may come back.
+    /// there, and there is no DERP road, Piping Server road or tunnel of the
+    /// net (T-1113), whose node may come back.
     pub(super) async fn ended_for_good(&self) -> bool {
         let others = self.opentunnel.is_some() || self.record.is_some() || self.member.is_some() || self.frp.is_some();
-        let last = self.pinggy.is_some() || self.last.any() || self.croc.is_some();
+        let last = self.pinggy.is_some() || self.last.any() || self.croc.is_some() || self.tunnel.is_some();
         if self.derp.is_some() || others || last || self.piping_on() {
             return false;
         }

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1044 entries: 5 open, 33 partial, 15 blocked, 991 done.**
+**1044 entries: 4 open, 33 partial, 15 blocked, 992 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 114 | 124 |
 | P2 | 1 | 21 | 4 | 370 | 396 |
-| P3 | 4 | 6 | 7 | 506 | 523 |
-| **All** | 5 | 33 | 15 | 991 | 1044 |
+| P3 | 3 | 6 | 7 | 507 | 523 |
+| **All** | 4 | 33 | 15 | 992 | 1044 |
 
 ## Entries
 
@@ -1119,4 +1119,4 @@ repository and CI).
 | [T-1110](serve.md) | P2 | S | M5 | defect | done | `--run-as nobody` on macOS: "/etc/passwd has no entry of nobody", where the entry's uid is -2 |
 | [T-1111](ssh.md) | P3 | S | M5 | defect | done | The words of a refused channel reach a podssh client: serve's own reason in place of its code alone |
 | [T-1112](resume.md) | P1 | S | M10 | defect | done | `frames_e2e`'s Ctrl-C under a flood failed at random in a debug build: the terminal model unoptimised |
-| [T-1113](mesh.md) | P3 | M | M10 | feature | open | `node://NAME` races a named tunnel of Cloudflare's that the net document names for a member |
+| [T-1113](mesh.md) | P3 | M | M10 | feature | done | `node://NAME` races a named tunnel of Cloudflare's that the net document names for a member |

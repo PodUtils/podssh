@@ -134,7 +134,7 @@ fn default_key() -> Option<PathBuf> {
 }
 
 /// `add NAME KEY`: the member, or a new key, roles, tickets, routes, relay
-/// host or shares of one.
+/// host, shares or tunnel of one.
 fn add(before: &Doc, args: &NetArgs, issued: i64, expires: i64) -> Result<(Doc, String), Refusal> {
     let (name, word) = (&args.args[0], &args.args[1]);
     doc::check_name(name).map_err(|why| Refusal::usage(format!("the member's name {why}")))?;
@@ -149,6 +149,7 @@ fn add(before: &Doc, args: &NetArgs, issued: i64, expires: i64) -> Result<(Doc, 
     let routes = routes(args.routes.as_deref(), &roles)?;
     let relay = relay_host(args.relay_host.as_deref(), &roles)?;
     let shares = shares(args.shares.as_deref(), &roles)?;
+    let tunnel = tunnel_host(args.tunnel_host.as_deref(), &roles)?;
     let mut tickets = BTreeMap::new();
     if let Some(text) = &args.derp_ticket {
         let ticket =
@@ -162,7 +163,7 @@ fn add(before: &Doc, args: &NetArgs, issued: i64, expires: i64) -> Result<(Doc, 
         iroh_names(text, &key)?;
         tickets.insert("iroh".to_string(), text.clone());
     }
-    let member = Member { name: name.clone(), key, roles, tickets, routes, relay, shares };
+    let member = Member { name: name.clone(), key, roles, tickets, routes, relay, shares, tunnel };
     with_member(before, &member, issued, expires)
 }
 
@@ -232,6 +233,24 @@ pub(super) fn relay_host(text: Option<&str>, roles: &[String]) -> Result<Option<
     }
     let relay = podssh_relay::relay::parse_relay(text).map_err(|why| Refusal::usage(format!("--relay-host: {why}")))?;
     Ok(Some(podssh_relay::token::relay_name(&relay)))
+}
+
+/// `--tunnel-host HOST` of `add` (T-1113): the name of the node's tunnel of
+/// Cloudflare's, as `cf://HOST` takes it, in lower case; only for a member
+/// with the role node, as only a node serves sessions there.
+pub(super) fn tunnel_host(text: Option<&str>, roles: &[String]) -> Result<Option<String>, Refusal> {
+    let Some(text) = text else { return Ok(None) };
+    if !roles.iter().any(|role| role == "node") {
+        return Err(Refusal::usage("--tunnel-host names a node's tunnel: give --roles with node too"));
+    }
+    let shown = format!("{}{text}", crate::ssh::cloudflare::SCHEME);
+    match crate::ssh::cloudflare::destination(&shown) {
+        Ok(Some((None, host))) => Ok(Some(host)),
+        _ => Err(Refusal::usage(format!(
+            "--tunnel-host {text:?}: the DNS name of the node's tunnel, as cf://HOST takes it, with no user, port \
+             or scheme"
+        ))),
+    }
 }
 
 /// `--shares NAMES` of `add` (T-433): the names of a node's shares, each a

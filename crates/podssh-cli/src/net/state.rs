@@ -87,6 +87,7 @@ mod tests {
             routes: Vec::new(),
             relay: None,
             shares: Vec::new(),
+            tunnel: None,
         }
     }
 

@@ -5748,6 +5748,20 @@ that the owner's key signs, and that each end keeps.
   each end that holds the net asks it for the role's signed list, with no
   `--relay-host` of its own (see "The net's relay members" under `podssh
   relay`).
+- **A node's tunnel** (T-1113): `add NAME KEY --tunnel-host HOST` writes the
+  member's field `tunnel`, the DNS name of the node's own tunnel of
+  Cloudflare's (`podssh serve NAME --tunnel-token-file FILE`), as `cf://HOST`
+  takes it (64 without the role `node`, or with a user, a port or a scheme).
+  `podssh ssh node://NAME` races it as the road `tunnel`, after the pair's
+  road and the roads of tickets, 250 ms after the road before it, under the
+  race's one resumable layer: a session that loses the tunnel resumes on the
+  pair's road, and the other way, as serve NAME keeps one keeper for both
+  (`crates/podssh-cli/src/ssh/road_tunnel.rs`).
+  The end-to-end channel checks the member's key there; `--no-e2e` leaves the
+  road out. The credentials of Cloudflare Access go to HOST only where
+  `--access-host` or `AccessHost` names it. A copy races it, `podssh ping`
+  times it, and `verify-access --road tunnel` takes it alone. A word that
+  does not read as a name is kept in the document and never dialled.
 - **Each end's subcommands**: `ls` (a line for each member on stdout:
   name, roles, fingerprint, kinds of tickets, apart by tabs; the net in one
   line on stderr), `show` (the document's bytes as signed; `--signature`,

@@ -29,6 +29,7 @@ fn made() -> (Signing, Signed, Identity) {
         routes: Vec::new(),
         relay: None,
         shares: Vec::new(),
+        tunnel: None,
     };
     let (next, _) = edit::with_member(&first, &member, 1_793_577_600, 4_102_444_800).unwrap();
     let signing = Signing::Key(Box::new(key));

@@ -87,6 +87,7 @@ fn document(owner: &str, by: &Signing, changes: u64, seeds: &[u8]) -> Vec<u8> {
             routes: Vec::new(),
             relay: None,
             shares: Vec::new(),
+            tunnel: None,
         })
     });
     let values: Vec<_> = values.collect();

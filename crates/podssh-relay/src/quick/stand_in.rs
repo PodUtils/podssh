@@ -15,10 +15,11 @@ use h2::client::SendRequest;
 use h2::{RecvStream, SendStream};
 use http::Request;
 use podssh_ws::frame::{self, Role};
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream};
 use tokio::task::JoinHandle;
 
 use super::capnp::{self, Message};
+use super::h2_stream::send_all;
 use super::headers;
 use super::register::{REGISTER_CONNECTION, REGISTRATION_SERVER};
 use super::rpc::{self, Incoming};
@@ -111,7 +112,55 @@ impl Connection {
             got.extend_from_slice(&chunk(&mut from_node, limit, "the visitor's stream").await?);
         }
     }
+
+    /// A visitor's WebSocket opened on the node, as the bytes of its stream
+    /// both ways (T-1113): what the visitor sends goes to the node as it
+    /// came, and the node's frames come back as they are. A test's front for
+    /// a tunnel's name, which answers the visitor's upgrade itself, so joins
+    /// a client's WebSocket to the node, as the edge does. The pipe ends when
+    /// either end of it, or the connection, ends.
+    pub async fn visit(&self, limit: Duration) -> Result<DuplexStream, String> {
+        let mut edge = self.edge.clone().ready().await.map_err(|e| format!("HTTP/2: {e}"))?;
+        let visitor = request(headers::WEBSOCKET).header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==");
+        let visitor = visitor.body(()).map_err(|e| e.to_string())?;
+        let (answer, mut to_node) = edge.send_request(visitor, false).map_err(|e| format!("a visitor: {e}"))?;
+        let answer = tokio::time::timeout(limit, answer).await.map_err(|_| "no answer to the visitor in time")?;
+        let answer = answer.map_err(|e| format!("a visitor: {e}"))?;
+        if answer.status() != 200 {
+            return Err(format!("the node answered the visitor with {}", answer.status()));
+        }
+        let mut from_node = answer.into_body();
+        let (theirs, ours) = tokio::io::duplex(VISIT_PIPE);
+        let (mut from_visitor, mut to_visitor) = tokio::io::split(ours);
+        tokio::spawn(async move {
+            while let Some(Ok(data)) = from_node.data().await {
+                let _ = from_node.flow_control().release_capacity(data.len());
+                if to_visitor.write_all(&data).await.is_err() {
+                    break;
+                }
+            }
+            let _ = to_visitor.shutdown().await;
+        });
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; VISIT_PIPE];
+            loop {
+                match from_visitor.read(&mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if send_all(&mut to_node, &buf[..n]).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+            let _ = to_node.send_data(Bytes::new(), true);
+        });
+        Ok(theirs)
+    }
 }
+
+/// Each direction of the pipe of a visit.
+const VISIT_PIPE: usize = 64 * 1024;
 
 /// A request of the edge of the kind `kind`, as cloudflared's edge sends it.
 fn request(kind: &str) -> http::request::Builder {

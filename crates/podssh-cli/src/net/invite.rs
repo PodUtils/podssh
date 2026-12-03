@@ -203,6 +203,7 @@ fn admit(name: &str, roles: &[String], key: &PublicKey, days: i64, signing: &Sig
         routes: Vec::new(),
         relay: None,
         shares: Vec::new(),
+        tunnel: None,
     };
     let issued = now();
     let next = match edit::with_member(doc, &member, issued, issued + days * 86_400) {

@@ -71,9 +71,9 @@ pub enum Road {
     /// of the same secret (T-707), which a build with the road makes.
     #[cfg_attr(not(feature = "gsr"), allow(dead_code))]
     Gsr(podssh_relay::opentunnel::dial::BoxIo),
-    /// A WebSocket to a node's quick tunnel, of its record (T-445), which a
-    /// build with the iroh road reads.
-    #[cfg(feature = "iroh")]
+    /// A WebSocket to a node's tunnel of Cloudflare's: a quick tunnel of its
+    /// record (T-445), which a build with the iroh road reads, or the named
+    /// tunnel that the net names for the member (T-1113), in each build.
     Tunnel(DuplexStream),
 }
 
@@ -102,7 +102,6 @@ impl AsyncRead for Road {
             | Road::Smee(link)
             | Road::FileHost(link)
             | Road::Gsr(link) => Pin::new(link).poll_read(cx, buf),
-            #[cfg(feature = "iroh")]
             Road::Tunnel(link) => Pin::new(link).poll_read(cx, buf),
         }
     }
@@ -133,7 +132,6 @@ impl AsyncWrite for Road {
             | Road::Smee(link)
             | Road::FileHost(link)
             | Road::Gsr(link) => Pin::new(link).poll_write(cx, buf),
-            #[cfg(feature = "iroh")]
             Road::Tunnel(link) => Pin::new(link).poll_write(cx, buf),
         }
     }
@@ -162,7 +160,6 @@ impl AsyncWrite for Road {
             | Road::Smee(link)
             | Road::FileHost(link)
             | Road::Gsr(link) => Pin::new(link).poll_flush(cx),
-            #[cfg(feature = "iroh")]
             Road::Tunnel(link) => Pin::new(link).poll_flush(cx),
         }
     }
@@ -191,7 +188,6 @@ impl AsyncWrite for Road {
             | Road::Smee(link)
             | Road::FileHost(link)
             | Road::Gsr(link) => Pin::new(link).poll_shutdown(cx),
-            #[cfg(feature = "iroh")]
             Road::Tunnel(link) => Pin::new(link).poll_shutdown(cx),
         }
     }
@@ -257,6 +253,8 @@ pub(crate) enum Kind {
     Member,
     /// A visit to the node's STCP service at the user's frps (T-498).
     Frp,
+    /// The tunnel of Cloudflare's that the net names for the member (T-1113).
+    Tunnel,
 }
 
 /// The layer's settings for a race of `kinds`: no spare link where each
@@ -316,6 +314,7 @@ impl Kind {
             Kind::Bare => "the Bare hop",
             Kind::Member => "a member's relay role",
             Kind::Frp => "the frp road",
+            Kind::Tunnel => "the net's tunnel road",
         }
     }
 }

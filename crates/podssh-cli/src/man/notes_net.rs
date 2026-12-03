@@ -139,6 +139,14 @@ pub const NET: &[&str] = &[
      the list there only when the member's key signed it. So a client with no --relay-host and no key of its own \
      learns its role's deployments; the host itself joins no list by it, as the role's list names where sessions go. \
      podssh relay status names each relay member, its host, and whether its list was taken.",
+    "A node may hold a named tunnel of Cloudflare's: podssh serve --tunnel-token-file FILE NAME. add NAME KEY \
+     --tunnel-host HOST writes the tunnel's name in the member's entry; --tunnel-host with no role node is refused \
+     (64). podssh ssh node://NAME then races that tunnel as the road tunnel, after the pair's road and the roads of \
+     tickets. It starts 250 ms after the road before it. It dials HOST as cf://HOST does, under the same resumable \
+     layer: a session that loses the tunnel resumes on the pair's road, and the other way. The end-to-end channel \
+     checks the member's key there, so a stranger at HOST gets no session. --no-e2e leaves the road out. The \
+     credentials of Cloudflare Access go to HOST only when --access-host or AccessHost names it. A copy races the \
+     road too; podssh ping times it; podssh verify-access --road tunnel takes it alone.",
 ];
 
 /// The note of `podssh status --net` (T-435), as `tailscale status` lists a

@@ -259,6 +259,9 @@ pub const NET_FLAGS: &[FlagRow] = &[
     // The names of a node's shares, which podssh share ls --net lists (T-433).
     row(None, "shares", Some("NAMES"), FlagKind::Supported,
         "add: the names of the member's shares, separated by commas, which podssh share ls --net lists and an operator reaches as node://NAME/SHARE; with the role share; the node serves what its own share file holds", None),
+    // The name of a node's own tunnel of Cloudflare's, which node://NAME races (T-1113).
+    row(None, "tunnel-host", Some("HOST"), FlagKind::Supported,
+        "add: the DNS name of the member's own tunnel of Cloudflare's, as cf://HOST takes it (podssh serve NAME --tunnel-token-file); with the role node; podssh ssh node://NAME races it after the pair's road and a ticket's, under the same resumable layer", None),
     row(None, "days", Some("N"), FlagKind::Supported,
         "init, add, rm, renew, invite, mint-token, policy set, policy clear, gateway set and gateway rm: the days that the signed document lasts, 1 to 3650 (default 365); no end takes it after", None),
     row(None, "owner", Some("KEY"), FlagKind::Supported,

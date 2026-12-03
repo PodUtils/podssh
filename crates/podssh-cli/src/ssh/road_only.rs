@@ -78,6 +78,7 @@ pub(crate) const KNOWN: &[&str] = &[
     "bare",
     "member",
     "frp",
+    "tunnel",
     "record-iroh",
     "record-derp",
     "record-quick",
@@ -176,6 +177,7 @@ impl Kind {
             Kind::Bare => "bare",
             Kind::Member => "member",
             Kind::Frp => "frp",
+            Kind::Tunnel => "tunnel",
         };
         id.to_string()
     }
@@ -213,6 +215,7 @@ mod tests {
             Kind::Bare,
             Kind::Member,
             Kind::Frp,
+            Kind::Tunnel,
         ];
         for zone in ["sandhole", "srv-us", "tunnl-gg", "localhost-run"] {
             kinds.push(Kind::SshHttp(false, zone));

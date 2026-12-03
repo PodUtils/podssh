@@ -17346,9 +17346,9 @@ of these for those commands.
 ## Premise
 
 - Read: `podssh net` gives 65 (`EX_DATAERR`) for a document or a file that cannot be used, a key of another member
-  (`crates/podssh-cli/src/net/doc.rs:188`), a document that `take` refuses, a false case of `policy test` and a
+  (`crates/podssh-cli/src/net/doc.rs:193`), a document that `take` refuses, a false case of `policy test` and a
   widened policy of `policy diff --exit-code`; 66 (`EX_NOINPUT`) for a missing FILE of `take`
-  (`crates/podssh-cli/src/net/mod.rs:303`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:124`)
+  (`crates/podssh-cli/src/net/mod.rs:308`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:124`)
   and `gateway set` (`crates/podssh-cli/src/net/gateway_cmd.rs:139`).
 - Read: `ping --nodes` gives 0, 69 when none answered, else 1 (`crates/podssh-cli/src/ping/nodes.rs:233`).
 - Read: EXIT STATUS is one table, `exit_codes` (`crates/podssh-cli/src/man/data.rs:17`), from the constants.
@@ -17848,7 +17848,7 @@ Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcr
 **Milestone:** M10
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -17870,10 +17870,104 @@ the tunnel cannot resume on the pair's road, and the test of that resume cannot 
 2. A test over `serve_tunnel_roads`'s stand-in: a session over the tunnel; the tunnel dropped; the session resumes on
    the pair's road with its bytes whole.
 
+## Decision
+
+- **The member's entry names the tunnel: a field `tunnel`, one DNS name, written by `podssh net add NAME KEY
+  --tunnel-host HOST`** (`crates/podssh-cli/src/net/doc.rs`, `net/edit.rs`), only with the role `node` (64 else), and
+  read as `cf://HOST` reads one (64 for a user, a port or a scheme). A word that this podssh does not read is kept
+  in the document and never dialled (`net::lookup::tunnel`), as the field `relay` of T-617 is. The schema and its
+  parser are podssh's own (`crates/podssh-cli/src/net/`), so no ask of podcrates. Lost: a ticket of a new kind
+  `cloudflare` under `tickets` (a ticket names a key and a road's address in one word; a tunnel's name is no
+  ticket, and `net ls` lists the kinds of tickets as roads the member is found on); the record of pkarr (T-445),
+  which names only a quick tunnel and whose name a named tunnel does not change, so the owner's word is the place.
+- **The road `tunnel` races 250 ms after the road before it, after the pair's road and the roads of tickets and
+  names (iroh, DERP, OpenTunnel), before the Piping Server road that was asked and before the record's roads**
+  (`crates/podssh-cli/src/ssh/road_tunnel.rs`). It is the owner's own tunnel at the owner's account, named in the
+  signed document, as an iroh ticket of the net is; so it is no fallback of Q65 or Q78 that waits for each road to
+  fail. Lost: first of all (a third party's edge before podssh's own relay, which the operator's rulings put
+  first); `WhenAllFailed` (the tunnel would then never carry a session while the pair's road works, so a tunnel
+  that the owner set up beside the relay for a host where the relay is refused would wait for each road's timeout).
+- **Each link dials HOST as `cf://HOST` does** (`ssh::cloudflare::open`, a new WebSocket for each link), under the
+  race's one resumable layer and end-to-end channel, whose expected key is the net's for the member. The node holds
+  the tunnel and the pair's road under one keeper (T-1075, `node_derp_roads::serve`), so a session resumes across
+  them. No road with `--no-e2e`: the edge ends TLS and would see each byte.
+- **No credential of Cloudflare Access goes to HOST unless the user named HOST for them** (`--access-host` of
+  `ssh`, or `AccessHost` of the settings: `podssh_ws::access::process_names`), as T-718 rules: the owner's document
+  is not the user's word, and a document that a stolen owner's key signs could else point the user's credentials at
+  any name. Lost: the credentials of `PODSSH_CF_ACCESS_*` to each tunnel that the net names (what `cf://HOST` does
+  for a name that the user typed).
+- **The road is `tunnel` for `verify-access --road`** (`road_only::KNOWN`), "the net's tunnel road" in the race's
+  words; `podssh ping` times it (`road_probe`), and a copy races it (`node_roads::Chosen::net_tunnel`). A member with
+  a tunnel and no pair here is raced on the tunnel alone, as a member of the DERP road is.
+- **The test's first road is forced by its proxy, not by a knob**: the client's `HTTPS_PROXY` refuses `CONNECT` to
+  the relay until the session runs on the tunnel, then lets it, and the edge drops the tunnel. Lost: a variable that
+  orders the race (a knob for tests alone in a user's binary); `verify-access`'s choice of one road
+  (`road_only::only`), which each resume keeps too, so the session could not move to the pair's road.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test serve_tunnel_roads
 cargo test -p podssh-cli --lib node_roads
+cargo test -p podssh-cli --lib net:: ssh::roads::tunnel road_only
+cargo test -p podssh-relay --features quick-standin --lib quick::
+cargo test -p podssh-cli --test man_page --test man_flag_parity --test net
 ```
+
+## Correction
+
+- 2026-12-03. The stand-in of the edge (T-1075) read a visitor's first frame alone
+  (`Connection::first_frame`): no client's session could cross it. `quick::stand_in::Connection::visit` now opens a
+  visitor's stream on a registered connection and gives its bytes both ways, and the test's front for the tunnel's
+  name (`crates/podssh-cli/tests/edge_harness/mod.rs`, the edge moved there from `serve_tunnel_roads.rs`) answers the
+  client's upgrade itself and joins the two, as Cloudflare's edge does; 502 while no connection is registered. The
+  client reaches the front through the harness's proxy (`CONNECT HOST:443`), which also reaches the stand-in relay
+  once the test lets it.
+- The race has no way to put one road first for a test; see the Decision.
+
+## Done
+
+Drafted 2026-12-03 (not run in the draft: nothing was built or run in the draft).
+
+1. The net: the member's field `tunnel` (`net/doc.rs`), `net add --tunnel-host HOST` (`net/edit.rs`, `net/mod.rs`,
+   the row of `NET_FLAGS` in `flags/node.rs`), `net::lookup::tunnel`; each `Member` literal takes `tunnel: None`.
+2. The client: `ssh/road_tunnel.rs` (the road `tunnel`, the credentials of Access only for a name that the user
+   named, and the lines that `-v` says after a session, moved from `roads.rs` for its length), `Kind::Tunnel`
+   (`road_link.rs`, `road_only.rs`), the race (`roads.rs`), `ended_for_good` (`road_pair.rs`), the measure of `ping`
+   (`road_probe.rs`), and `node_roads::Chosen::net_tunnel`, so that a member with a tunnel races.
+3. The stand-in: `quick::stand_in::Connection::visit` (podssh-relay, feature `quick-standin`).
+4. Manual: `notes_net.rs` (a paragraph), the row of `--tunnel-host`; `llms-full.txt` (both, wrapped at 79 as the
+   rest, by a script that reproduces the paragraphs around them); `docs/cli.md` ("A node's tunnel"), `docs/mesh.md`.
+5. Tests (not run in the draft): `ssh::roads::tunnel` (a member's tunnel read as a name by a table of ten words;
+   the road's one place 250 ms after the road before it, with and without a tunnel; no road with `--no-e2e`; no
+   credential for a name that the user did not name), `node_roads` (a race with a tunnel of the net, the pair's road
+   alone with none), `net::tests` (the field written only when given, read back, a later word kept, a number
+   refused; `--tunnel-host` by a table, and only with the role node), `road_only::each_road_has_a_known_id` (the road
+   `tunnel`); `serve_tunnel_roads`: the test of T-1075 on the harness, and
+   `a_session_over_the_net_s_tunnel_resumes_on_the_pair_s_road_with_its_bytes_whole` (a net that names LABEL's key and
+   tunnel; serve LABEL `--key` with the tunnel and the pair's road; a client `node://` with `-v` behind the harness's
+   proxy, which refuses the relay: "the net's tunnel road answered first", 50 lines echoed; the relay let through and
+   the edge dropped: "the pair's road answered first", 50 more lines each once and in order, exit 0, nothing more on
+   stdout; each visitor's request named the tunnel's host and carried no `cf-access` header, though the client held
+   `PODSSH_CF_ACCESS_CLIENT_ID` and its secret). Results: UNVERIFIED.
+
+For the lead: `cargo todo remap docs/cli.md` and `cargo todo remap docs/mesh.md` (lines added). Planted defects:
+`TunnelRoad::push` with `Start::WhenAllFailed` fails `the_net_s_tunnel_takes_one_place_250_ms_after_the_road_before_it`
+(the process test still passes, as its pair's road fails first); `access_for` that gives the process's credentials
+for each host fails the process test's check of the headers; `Chosen::races` without `net_tunnel` fails
+`a_tunnel_that_the_net_names_makes_a_race_and_none_leaves_the_pair_s_road_alone`.
+What reading could not settle: that `SSL_CERT_FILE` takes a file of two CAs; that a proxy's 403 to `CONNECT` is not a
+final end of the pair's road (`layered::is_final` reads `Refused`, and pod-proxy's refusal of `CONNECT` is its own
+variant); that the h2 streams of a visit end when the edge drops a connection (the front's tasks are aborted too).
+
+Merged 2026-12-03 (Linux x86_64, Rust 1.99.0). At the merge: `Road::Tunnel` was a variant of a build with the iroh
+road alone (the quick tunnel of a record, T-445); it is now in each build, as this road needs it; the net's note
+names `--tunnel-token-file` after `podssh serve`, where the check of names reads a verb's flag. Clippy of the gate's
+packages and of `--features podssh-cli/iroh-test`: clean; `podssh-cli --lib` 1,513 passed (`node_roads`, `net::`,
+`ssh::roads::tunnel`, `road_only` among them); `podssh-relay --features quick-standin --lib quick::` 83 passed;
+`--test serve_tunnel_roads` 3 (a session over the net's tunnel resumes on the pair's road with its bytes whole, and
+no `cf-access` header reached the front), `--test net` 12, `--test man_page` 12, `--test man_flag_parity` 7, `--test
+io_error_lines` 6: passed. Planted: a race that never adds the tunnel fails the resume test ("no road reached the
+node"), and the test passes on the code. The three points that reading could not settle hold by the resume test's
+pass: the CAs of `SSL_CERT_FILE`, the proxy's 403 not final for the pair's road, and the visit's streams ended.

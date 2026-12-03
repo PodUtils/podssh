@@ -151,6 +151,14 @@ What T-445 built (drafted 2026-11-02; [design.md](design.md), section 7):
   client takes of a record what it takes of a command line, and a DERP
   ticket of another key, a name outside `trycloudflare.com`, or a Pinggy
   address that is not `NAME#PIN`, is set aside; the end-to-end channel checks the member's key on each road.
+- A member's entry may name its own tunnel of Cloudflare's (`podssh net add
+  NAME KEY --tunnel-host HOST`, T-1113): `podssh ssh node://NAME` races it
+  as the road `tunnel`, after the pair's road and the roads of tickets
+  (250 ms after the road before it) and before the record's roads, dialled
+  as `cf://HOST` dials it, under the race's one resumable layer. serve NAME
+  holds the tunnel beside the pair's road with
+  one keeper (T-1075), so a session resumes across the two
+  (`crates/podssh-cli/src/ssh/road_tunnel.rs`).
 - A member's name is a destination (`crates/podssh-cli/src/net/lookup.rs`):
   `node://NAME`, and `NAME` alone with the role `node`; the net names the key
   that the channel checks, and the tickets that race. The copies read

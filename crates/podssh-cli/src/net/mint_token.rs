@@ -138,6 +138,7 @@ fn mint(
         routes: Vec::new(),
         relay: None,
         shares: Vec::new(),
+        tunnel: None,
     };
     let issued = now();
     let (next, _) = edit::with_member(doc, &member, issued, issued + days * 86_400)?;

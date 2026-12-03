@@ -39,6 +39,23 @@ pub fn ticket(name: &str, kind: &str) -> Option<String> {
     member(name)?.tickets.get(kind).cloned()
 }
 
+/// The name of the member's tunnel of Cloudflare's (T-1113), when it reads
+/// as `cf://HOST` reads one, in lower case: a word that does not is kept in
+/// the document and never dialled.
+pub fn tunnel(name: &str) -> Option<String> {
+    tunnel_of(&member(name)?)
+}
+
+/// [`tunnel`] of `member`, apart from the net held, for the tests.
+pub fn tunnel_of(member: &Member) -> Option<String> {
+    let host = member.tunnel.as_deref()?;
+    match crate::ssh::cloudflare::destination(&format!("{}{host}", crate::ssh::cloudflare::SCHEME)) {
+        // A user in the name is no tunnel's: the operator names the user.
+        Ok(Some((None, host))) => Some(host),
+        _ => None,
+    }
+}
+
 /// The member's DERP ticket, when it reads as one and names the member's
 /// own key: a ticket of another node is never dialled for this name.
 pub fn derp_ticket(name: &str) -> Option<Ticket> {

@@ -1,8 +1,9 @@
 //! The roads of a `node://NAME` destination beside its pair's (T-551), chosen
 //! once for `podssh ssh` and for the copies, so that the two cannot drift:
 //! the iroh road of a ticket, the DERP and OpenTunnel roads of a ticket or a
-//! name given, of the net or kept, the transit relay, the Piping Server road
-//! and the member's record of pkarr. With one of them, `ssh` races them with
+//! name given, of the net or kept, the transit relay, the Piping Server road,
+//! the member's record of pkarr, and the tunnel of Cloudflare's that the net
+//! names for the member (T-1113). With one of them, `ssh` races them with
 //! the pair's ([`connect`]), and so does a copy (`cp`, `mv`, `scp`, `sftp`
 //! and `edit`, [`reach`]), in the same order with the same delays: the race
 //! of `super::roads` runs in a task of its own, which owns what the roads
@@ -90,6 +91,9 @@ struct Chosen {
     tunnel: bool,
     /// Whether a secret of the GSRN road is named (T-707).
     gsr: bool,
+    /// Whether the net names a tunnel of Cloudflare's for the member
+    /// (T-1113), which needs no pair here either.
+    net_tunnel: bool,
 }
 
 impl Chosen {
@@ -102,6 +106,7 @@ impl Chosen {
         let pair_last = self.croc || self.zerotier;
         let last = self.pinggy || self.serveo || self.sshj || pair_last || self.tunnel || self.localtunnel || self.bore;
         let last = last || self.gsr;
+        let others = others || self.net_tunnel;
         dest.race.is_some() || others || piping_asked || self.members || self.frp || last
     }
 }
@@ -173,6 +178,9 @@ fn chosen(dest: &Dest<'_>) -> Result<Chosen, Refusal> {
     let tunnel = super::roads::ssh_http::named(label, channel.off) || srv_us;
     // The GSRN road (T-707): a secret named, never with --no-e2e; a bad file is refused here.
     let gsr = super::roads::last::gsr::named(channel)?;
+    // The tunnel that the net names for the member (T-1113): never with
+    // --no-e2e, as the edge ends TLS and would see each byte.
+    let net_tunnel = !channel.off && crate::net::lookup::tunnel(label).is_some();
     Ok(Chosen {
         record,
         derp,
@@ -190,6 +198,7 @@ fn chosen(dest: &Dest<'_>) -> Result<Chosen, Refusal> {
         localtunnel,
         bore,
         gsr,
+        net_tunnel,
     })
 }
 
@@ -352,4 +361,46 @@ pub(crate) async fn measure(
     let Chosen { record, derp, opentunnel, transit, piping, .. } = chosen;
     let raced = Raced { iroh: race, derp, opentunnel, transit, piping, record: record.as_ref() };
     super::roads::probe::measure(label, pair_file, trust, raced, log.clone()).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No road beside the pair's.
+    fn none() -> Chosen {
+        Chosen {
+            record: None,
+            derp: None,
+            opentunnel: None,
+            transit: None,
+            piping: None,
+            members: false,
+            frp: false,
+            pinggy: false,
+            serveo: false,
+            sshj: false,
+            localtunnel: false,
+            bore: false,
+            croc: false,
+            zerotier: false,
+            tunnel: false,
+            gsr: false,
+            net_tunnel: false,
+        }
+    }
+
+    /// A member whose entry names a tunnel is raced (T-1113), also with no
+    /// other road beside the pair's; with none, the pair's road alone.
+    #[test]
+    fn a_tunnel_that_the_net_names_makes_a_race_and_none_leaves_the_pair_s_road_alone() {
+        let (trust, channel) = (Trust::Default, crate::channel::Ask::default());
+        let derp = crate::ssh::derp::Race { ticket: None, servers: Vec::new(), fallback: false };
+        let opentunnel = crate::ssh::opentunnel::Race { name: None, fallback: false };
+        let (derp, opentunnel, channel) = (&derp, &opentunnel, &channel);
+        let dest = Dest { label: "lab", pair_file: None, trust: &trust, race: None, derp, opentunnel, channel };
+        for (net_tunnel, races) in [(false, false), (true, true)] {
+            assert_eq!(Chosen { net_tunnel, ..none() }.races(&dest), races, "a tunnel of the net: {net_tunnel}");
+        }
+    }
 }

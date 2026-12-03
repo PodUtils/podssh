@@ -83,6 +83,9 @@ pub struct NetArgs {
     pub relay_host: Option<String>,
     /// `--shares NAMES` of `add`: the names of a node's shares (T-433).
     pub shares: Option<String>,
+    /// `--tunnel-host HOST` of `add`: the name of a node's tunnel of
+    /// Cloudflare's, which `node://NAME` races (T-1113).
+    pub tunnel_host: Option<String>,
     /// `--days N`: how long a document that the owner signs lasts.
     pub days: Option<String>,
     /// `--owner KEY` of `take` and `join`: the owner that a first document
@@ -124,6 +127,7 @@ impl NetArgs {
             routes: get("routes"),
             relay_host: get("relay-host"),
             shares: get("shares"),
+            tunnel_host: get("tunnel-host"),
             days: get("days"),
             owner: get("owner"),
             signature: matches.get_flag("signature"),
@@ -217,7 +221,7 @@ fn checked(args: &NetArgs) -> Result<&str, Refusal> {
         "gateway set",
         "gateway rm",
     ];
-    let flags: [(&str, bool, &[&str]); 18] = [
+    let flags: [(&str, bool, &[&str]); 19] = [
         ("--owner-key", args.owner_key.is_some(), signing),
         ("--days", args.days.is_some(), signing),
         ("--roles", args.roles.is_some(), &["add", "invite"]),
@@ -226,6 +230,7 @@ fn checked(args: &NetArgs) -> Result<&str, Refusal> {
         ("--routes", args.routes.is_some(), &["add"]),
         ("--relay-host", args.relay_host.is_some(), &["add"]),
         ("--shares", args.shares.is_some(), &["add"]),
+        ("--tunnel-host", args.tunnel_host.is_some(), &["add"]),
         ("--owner", args.owner.is_some(), &["take", "join"]),
         ("--signature", args.signature, &["show"]),
         ("--pair-mailbox", args.pair_mailbox.is_some(), &["invite", "join"]),

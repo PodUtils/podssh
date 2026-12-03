@@ -1,8 +1,8 @@
 //! The net's document (T-429): its name, a serial, when it was signed and
 //! when it ends, its owner's key, and its members, each with a name, an
 //! Ed25519 key, its roles, its tickets, an exit's routes (T-432), a relay
-//! role's host (T-617) and the names of a node's shares (T-433); as one JSON
-//! object, whose bytes
+//! role's host (T-617), the names of a node's shares (T-433) and the name of
+//! a node's tunnel of Cloudflare's (T-1113); as one JSON object, whose bytes
 //! the owner's key signs (`super::sign`). podssh writes it on one line, its
 //! keys in order, so that each change is a short diff of a text file.
 //!
@@ -59,6 +59,11 @@ pub struct Member {
     /// share ls --net` lists them, each reached as `node://NAME/SHARE`. The
     /// node serves what its own share file holds; this is the net's list.
     pub shares: Vec<String>,
+    /// The name of the node's own tunnel of Cloudflare's (T-1113), as the
+    /// owner wrote it: `node://NAME` races it beside the pair's road, as
+    /// `cf://HOST` dials it. A name that this podssh does not read is kept,
+    /// and unused.
+    pub tunnel: Option<String>,
 }
 
 impl Member {
@@ -270,6 +275,10 @@ pub fn member_value(member: &Member) -> Value {
     if let (false, Some(object)) = (member.shares.is_empty(), value.as_object_mut()) {
         object.insert("shares".into(), json!(member.shares));
     }
+    // Only a node's tunnel, for the same reason (T-1113).
+    if let (Some(host), Some(object)) = (&member.tunnel, value.as_object_mut()) {
+        object.insert("tunnel".into(), json!(host));
+    }
     value
 }
 
@@ -310,7 +319,11 @@ fn member_of(item: &Value) -> Result<Member, String> {
         .map(|host| host.as_str().map(str::to_string).ok_or(format!("{name}: \"relay\" is not text")))
         .transpose()?;
     let shares = texts(object, name, "shares", "a share")?;
-    Ok(Member { name: name.to_string(), key, roles, tickets, routes, relay, shares })
+    let tunnel = object
+        .get("tunnel")
+        .map(|host| host.as_str().map(str::to_string).ok_or(format!("{name}: \"tunnel\" is not text")))
+        .transpose()?;
+    Ok(Member { name: name.to_string(), key, roles, tickets, routes, relay, shares, tunnel })
 }
 
 /// The list of text `field` of the member `name`, each as it was written;

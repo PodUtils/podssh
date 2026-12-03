@@ -71,6 +71,7 @@ pub(crate) async fn measure(
     // The pair's road when this host has the pair; a node that the DERP road
     // or its record reaches may have none here, as `ride` takes it.
     let others = raced.derp.is_some() || raced.opentunnel.is_some() || raced.record.is_some();
+    let others = others || crate::net::lookup::tunnel(label).is_some();
     let part = match crate::pairs::operator_part(label, pair_file) {
         Ok(part) => Some(part),
         Err(refusal) if others && pair_file.is_none() => {
@@ -121,6 +122,8 @@ pub(crate) async fn measure(
     // The visit at the user's frps, as a run races it (T-498); a file that
     // does not read leaves the road out of the measure.
     let frp = crate::ssh::roads::frp::FrpRoads::new(label, trust).ok().flatten();
+    // The tunnel that the net names for the member, as a run races it (T-1113).
+    let tunnel = super::tunnel::TunnelRoad::new(label, false, trust);
     // A node's Pinggy tunnel only when its name was given: a measure never
     // sends a byte to the last fallback's third party unasked (Q78).
     let pinggy =
@@ -135,6 +138,7 @@ pub(crate) async fn measure(
         record,
         member,
         frp,
+        tunnel,
         pinggy,
         // croc's relay is a last fallback of Q78 too: a measure leaves it out.
         croc: None,
