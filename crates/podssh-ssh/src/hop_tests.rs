@@ -116,6 +116,8 @@ fn a_refused_guest_says_what_opens_one() {
     let head = "the server could not open a connection to vsock/3:22: open failed:";
     let table = [
         ("administratively prohibited", "; the jump host opens no guest: one that runs podssh serve --allow-vsock"),
+        // OpenSSH's sshd sends a text of its own, which the line carries (T-1111).
+        ("administratively prohibited: open failed", "; the jump host opens no guest: one that runs podssh serve"),
         ("connect failed", "; either the jump host runs no podssh serve --allow-vsock (another sshd reads vsock/3"),
         ("unknown reason: busy", "; either the jump host runs no podssh serve --allow-vsock"),
     ];
@@ -126,6 +128,7 @@ fn a_refused_guest_says_what_opens_one() {
         assert_eq!(said.matches("--allow-vsock").count(), 1, "{code}: {said}");
         assert_eq!(guest_hint("10.0.0.5", refused.clone()), refused, "{code}: not a guest");
     }
-    let serve = "the server could not open a connection to vsock/3:22: podssh serve: vsock/3: ... --allow-vsock";
+    let serve = "the server could not open a connection to vsock/3:22: open failed: administratively prohibited: \
+                 podssh serve: vsock/3: this server opens no guest's vsock; its user allows it with --allow-vsock";
     assert_eq!(guest_hint("vsock/3", serve.to_string()), serve);
 }

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1043 entries: 5 open, 35 partial, 15 blocked, 988 done.**
+**1043 entries: 4 open, 35 partial, 15 blocked, 989 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 114 | 124 |
 | P2 | 1 | 23 | 4 | 368 | 396 |
-| P3 | 4 | 6 | 7 | 505 | 522 |
-| **All** | 5 | 35 | 15 | 988 | 1043 |
+| P3 | 3 | 6 | 7 | 506 | 522 |
+| **All** | 4 | 35 | 15 | 989 | 1043 |
 
 ## Entries
 
@@ -1117,5 +1117,5 @@ repository and CI).
 | [T-1108](repo.md) | P3 | S | M10 | defect | done | The black-box pass of 2026-12-03: each line and exit code true |
 | [T-1109](repo.md) | P2 | S | M5 | defect | partial | `podssh ssh -i KEY` once offered the plain key alone, with `KEY-cert.pub` beside it |
 | [T-1110](serve.md) | P2 | S | M5 | defect | done | `--run-as nobody` on macOS: "/etc/passwd has no entry of nobody", where the entry's uid is -2 |
-| [T-1111](ssh.md) | P3 | S | M5 | defect | open | The words of a refused channel reach a podssh client: serve's own reason in place of its code alone |
+| [T-1111](ssh.md) | P3 | S | M5 | defect | done | The words of a refused channel reach a podssh client: serve's own reason in place of its code alone |
 | [T-1112](resume.md) | P1 | S | M10 | defect | done | `frames_e2e`'s Ctrl-C under a flood failed at random in a debug build: the terminal model unoptimised |

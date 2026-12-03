@@ -383,7 +383,7 @@ tells the user nothing.
   limit; `HTTPS_PROXY` when it is set) and
   `PodUtils/podssh:crates/podssh-ws/src/dial.rs:105-112` (loopback never through a proxy).
   The client copies a forward with half-close in
-  `crates/podssh-ssh/src/forward.rs:65-141`.
+  `crates/podssh-ssh/src/forward.rs:72-149`.
 - Read: in the measured sandbox, `connect()` to loopback failed with `EACCES`
   (`docs/target-environment.md:22`). Such a refusal must reach the client
   with its reason.
@@ -395,7 +395,7 @@ tells the user nothing.
    Do not add a second dialer.
 2. On success, accept, then copy between `channel.into_stream()` and the TCP
    stream in both directions. An EOF in one direction keeps the other open,
-   as `crates/podssh-ssh/src/forward.rs:65-141` does.
+   as `crates/podssh-ssh/src/forward.rs:72-149` does.
 3. On failure, reject with code 2 (connect failed) and the dial error in
    words: the errno, or the proxy's status and reason.
 4. Limits: 20 s for the dial; a stated maximum of open forwards for each
@@ -473,7 +473,7 @@ the entry joins the work order by its priority.
   (`vendor/russh/src/lib_inner.rs:431-451`; the reply at `vendor/russh/src/server/session.rs:1127-1158`):
   so a refusal of code 2 with the dial's words is `Other { code: 2, .. }`, as `ConnectFailed` carries
   the fixed words "Connect failed". russh's client maps code 2 back to `ConnectFailed` and gives the
-  words to its handler's `channel_open_failure` alone (`vendor/russh/src/client/encrypted.rs:604-630`),
+  words to its handler's `channel_open_failure` alone (`vendor/russh/src/client/encrypted.rs:604-636`),
   after it woke the opener: the test waits for them there.
 - The dialer is no longer in `crates/podssh-ws/src/dial.rs` at the cited lines: `dial` is a thin call
   of `pod-proxy`'s `Dialer` (`crates/podssh-ws/src/dial.rs:112-114`, `PodUtils/podcrates:crates/pod-proxy/src/dial.rs`),
@@ -484,7 +484,7 @@ the entry joins the work order by its priority.
   ("invalid destination: ... is not a host name") reach the client as any dial's do. A dial's words
   are `DialError`'s own: "could not connect to HOST:PORT: Connection refused (os error 111)", the
   proxy's "refused CONNECT HOST:PORT: STATUS REASON", or "timed out after 20s".
-- `crates/podssh-ssh/src/forward.rs:65-141` is the client's `-W` on stdin and stdout, not a copy
+- `crates/podssh-ssh/src/forward.rs:72-149` is the client's `-W` on stdin and stdout, not a copy
   with half-close to reuse: the server's copy is its own (`crates/podssh-ssh/src/server/direct.rs`),
   as it must tell the client's EOF from its close, which russh's channel stream reads alike; it ends
   the TCP connection when the client closes the channel, as `agent_forward::splice` ends its socket.
@@ -4490,7 +4490,7 @@ Why (b) first. It is the only path that a stock `ssh user-a@gateway` can use wit
 client, which is the Prove of this entry. It works against a stock sshd, as `TrustedUserCAKeys` is
 OpenSSH's own feature (not read here). The parts exist: the certificate is `pod-relay`'s `Mint` with
 principals, a window and critical options (PodUtils/podcrates v0.82.0, `src/grant/cert.rs:149-210`), and
-russh's client logs in with a certificate and a key in the process (`vendor/russh/src/client/mod.rs:611-619`),
+russh's client logs in with a certificate and a key in the process (`vendor/russh/src/client/mod.rs:616-624`),
 the key a fresh one for each login. The gateway proves the first hop itself: the user's signature is
 verified before any callback that can dial (`encrypted.rs:1225-1239`), and the route table lists the
 keys that may take a route.
@@ -5069,7 +5069,7 @@ Read on 2026-11-23 in the pinned russh: the drop is not in `src/server/mod.rs` b
 login takes no message of, and `server_read_authenticated`'s last arm (`unknown message received`,
 `vendor/russh/src/server/encrypted.rs:2159` with the patch), after the login. `vendor/russh/src/server/mod.rs:1276`
 passes over IGNORE, UNIMPLEMENTED and DEBUG, as RFC 4253 asks. The client passes over an unknown message after its
-login in silence too (`vendor/russh/src/client/encrypted.rs:1133`); before its login it ends the connection
+login in silence too (`vendor/russh/src/client/encrypted.rs:1139`); before its login it ends the connection
 (`Inconsistent`, `vendor/russh/src/client/encrypted.rs:139` and `:463`), which is no silence, and stays. The sequence
 number of the packet is the loop's count less one (`pkt.seqn`, incremented after read(), as the server's strict-kex
 check reads it); no function below `reply` saw it, so the patch keeps it in `CommonSession`. Item 3's test is at
@@ -7361,7 +7361,7 @@ cancel frees it, and a refusal by the upstream is passed back.
 2026-12-02. The Premise, read at `82a430a`: `handler.rs` has no `tcpip_forward` or `cancel_tcpip_forward`, and russh's
 defaults answer each with a failure (`vendor/russh/src/server/mod.rs:915-933`), as it says. `Pinned` has no
 `server_channel_open_forwarded_tcpip`, but russh's default of the client does not refuse: it accepts the channel and
-drops it (`vendor/russh/src/client/mod.rs:3133-3147`), so a forward that an upstream granted would have taken each
+drops it (`vendor/russh/src/client/mod.rs:3145-3159`), so a forward that an upstream granted would have taken each
 connection and carried nothing. No upstream granted one, as the gateway never asked. Routes and grants have no permit of
 their own for forwards: the certificate always permits port forwarding (`upstream.rs`, `PERMITS`), so "a route that does
 not permit port forwarding" is `--no-forwarding` at the gateway, which already refuses `-L`, and the upstream's own

@@ -21,7 +21,8 @@ pub(super) const MORE: &[&str] = &[
      --result-file. bound: the listener is bound, or the remote forward is asked for, and no link carries it yet. \
      waiting: the link was lost, and --persist connects again or asks again for a refused remote forward. up: it \
      serves on the link. refused: the server's policy refused it, as AllowTcpForwarding no does. A refused channel \
-     gives the server's reason in parentheses; a refused remote forward has none, as SSH sends none. A target that \
+     gives the server's reason in parentheses: its code's words, then the server's own text where it sent more. \
+     A refused remote forward has none, as SSH sends none. A target that \
      is down fails one connection and leaves the word. A forward that ~C stopped says closed instead, in \
      --result-file too. With --persist, each change of a word is one line on stderr, NAME: WORD; waiting ends with \
      the loss that names the hop that broke. At the end of a run each word is the last one that the forward had.",
@@ -260,7 +261,8 @@ pub(super) const MORE: &[&str] = &[
      sshd listens there in a guest). podssh asks the jump host for a forward to the host vsock/CID, systemd's \
      spelling, which vsock/CID[:PORT] gives too; the session, its pty and its -L, -D and -R then run inside that \
      channel. The jump host must be podssh serve --allow-vsock on Linux: a stock sshd reads vsock/CID as a name \
-     and refuses it, and the line says what opens a guest (exit 255). podvm://[user@]BOX[:PORT] is a box of podvm \
+     and refuses it, and the line says what opens a guest (exit 255). Where the jump host is podssh serve, the line \
+     gives serve's own words after the code. podvm://[user@]BOX[:PORT] is a box of podvm \
      on the jump host, which serve refuses for now: podvm gives no stream from its host into a box yet. A guest is \
      never the first host, which this host would dial: podssh ssh vsock://3 with no -J is refused (64). So are a \
      CID of 0 or 4294967295, a CID that is no number, and a port of 0 or past 65535, before any connection. \

@@ -1015,7 +1015,12 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   server's reason in parentheses when it gave one: a channel of `-L`, `-D`
   or `-W` that the server's policy refuses (`AllowTcpForwarding no`:
   `refused (administratively prohibited)`), or a kind of channel that it
-  lacks; a refused `-R` has no reason, as SSH's answer carries none. A
+  lacks. The server's own text follows the code's words where it sent
+  more (`podssh serve --no-forwarding`: `refused (administratively
+  prohibited: podssh serve: --no-forwarding: this server opens no
+  forward)`); it is made one line of 200 characters at most, with no
+  control character (T-1111). A refused `-R` has no reason, as SSH's
+  answer carries none. A
   target that is down fails one connection and leaves the word as it was.
   A forward that `~C` stopped says `closed` instead, in `--result-file`
   too (T-866). With `--persist`, each
@@ -1395,7 +1400,8 @@ vsock://[user@]CID[:PORT]` reaches it through that host:
   behind any jump host (`crates/podssh-ssh/src/guest.rs`).
 - The jump host must be `podssh serve --allow-vsock` on Linux (see
   `podssh serve`). A stock sshd reads `vsock/CID` as a name and refuses
-  it; the line then says what opens a guest (exit 255).
+  it; the line then says what opens a guest (exit 255). Where the jump
+  host is `podssh serve`, its own words follow the code's (T-1111).
 - `podvm://[user@]BOX[:PORT]` names a box of podvm on the jump host, and
   goes on the wire as `podvm/BOX`. serve refuses it for now: podvm's boxes
   have a `virtio-serial` port for `podvm exec` (one command at a time, in

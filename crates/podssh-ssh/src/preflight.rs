@@ -56,8 +56,9 @@ pub enum Forward {
 pub enum Jump {
     /// The channel opened; it is closed again at once.
     Opened,
-    /// It refused, with the reason of RFC 4254, section 5.1.
-    Refused(ChannelOpenFailure),
+    /// It refused, with the reason of RFC 4254, section 5.1, and the
+    /// server's text, made safe (T-1111).
+    Refused(ChannelOpenFailure, Option<String>),
 }
 
 /// What the server's SFTP subsystem said of itself.
@@ -104,16 +105,16 @@ pub async fn remote_forward(handle: &Handle<Client>, limit: Duration) -> Answer<
 /// A `direct-tcpip` channel to the far loopback, [`JUMP_PORT`], within
 /// `limit`, as `-J`, `-L`, `-D` and `-W` open one.
 pub async fn jump(handle: &Handle<Client>, limit: Duration) -> Answer<Jump> {
-    let open = handle.channel_open_direct_tcpip(LOOPBACK, JUMP_PORT, LOOPBACK, 0);
+    let open = crate::refusal::open(handle.channel_open_direct_tcpip(LOOPBACK, JUMP_PORT, LOOPBACK, 0));
     match tokio::time::timeout(limit, open).await {
         Err(_) => Answer::Silent(limit),
-        Ok(Ok(channel)) => {
+        Ok((Ok(channel), _)) => {
             // The probe carries no byte: the far sshd sees a connection close.
             let _ = tokio::time::timeout(limit, channel.close()).await;
             Answer::Came(Jump::Opened)
         }
-        Ok(Err(russh::Error::ChannelOpenFailure(reason))) => Answer::Came(Jump::Refused(reason)),
-        Ok(Err(e)) => Answer::Lost(lost(&e, handle).await),
+        Ok((Err(russh::Error::ChannelOpenFailure(reason)), said)) => Answer::Came(Jump::Refused(reason, said)),
+        Ok((Err(e), _)) => Answer::Lost(lost(&e, handle).await),
     }
 }
 

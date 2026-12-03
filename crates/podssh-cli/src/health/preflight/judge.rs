@@ -146,17 +146,18 @@ pub fn jump(got: &Answer<Jump>) -> Verdict {
         Answer::Came(Jump::Opened) => {
             ok(format!("the server opened a direct-tcpip channel to its own {target}: {JUMPS} work"))
         }
-        Answer::Came(Jump::Refused(ChannelOpenFailure::ConnectFailed)) => ok(format!(
+        Answer::Came(Jump::Refused(ChannelOpenFailure::ConnectFailed, _)) => ok(format!(
             "the server opens direct-tcpip channels, and its own {target} refused the connection: {JUMPS} work"
         )),
         Answer::Came(Jump::Refused(
             reason @ (ChannelOpenFailure::AdministrativelyProhibited | ChannelOpenFailure::UnknownChannelType),
+            said,
         )) => {
-            let words = podssh_ssh::unopened::reason_text(reason);
+            let words = podssh_ssh::refusal::reason_words(reason, said.as_deref());
             fail(format!("the server refused a direct-tcpip channel: open failed: {words}: {JUMPS} cannot work"))
         }
-        Answer::Came(Jump::Refused(reason)) => {
-            let words = podssh_ssh::unopened::reason_text(reason);
+        Answer::Came(Jump::Refused(reason, said)) => {
+            let words = podssh_ssh::refusal::reason_words(reason, said.as_deref());
             unknown(format!("the server refused a direct-tcpip channel: open failed: {words}; it may open one later"))
         }
         Answer::Silent(limit) => fail(format!(

@@ -111,6 +111,13 @@ pub enum ChannelMsg {
     /// (server only)
     Failure,
     OpenFailure(ChannelOpenFailure),
+    /// (client only) A refusal of an open with the server's text, which
+    /// the opener's waiter keeps for `client::with_open_failure_text`
+    /// (podssh's patch, vendor/patches/russh/).
+    OpenRefused {
+        reason: ChannelOpenFailure,
+        description: String,
+    },
 }
 
 #[derive(Clone, Debug)]

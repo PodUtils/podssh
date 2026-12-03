@@ -103,6 +103,8 @@ pub mod preflight;
 pub mod probe;
 pub mod prompt;
 pub mod record;
+// The server's own text of a refused channel (T-1111).
+pub mod refusal;
 pub mod relay_stream;
 pub mod remember;
 pub mod remote;

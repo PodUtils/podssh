@@ -736,13 +736,13 @@ with one rider.
   callback runs after the proof (`src/server/mod.rs:322-335`).
 - The rider: a signed request that no probe preceded calls
   `auth_publickey_offered` first (`encrypted.rs:1207-1216`). That includes
-  the patched client's single request (`vendor/russh/src/client/mod.rs:594-607`,
+  the patched client's single request (`vendor/russh/src/client/mod.rs:599-612`,
   patch 0003). So `auth_publickey_offered` runs for keys that proved nothing,
   and a gateway never dials in it; `auth_publickey` is the one callback that
   has a verified key and the user name.
 - A probe answered with `PK_OK` is not a rejection, and does not count
   toward `max_auth_attempts` (the cap counts `rejection_count`,
-  `encrypted.rs:63-80`; a test of russh pins it, `:242-262`): a client may
+  `encrypted.rs:63-80`; a test of russh pins it, `:247-267`): a client may
   offer any number of keys, and none of them reaches `auth_publickey` unless
   it signs. A signed attempt that is refused counts, so a connection makes
   at most 10 upstream logins by default (`src/server/mod.rs:124`).

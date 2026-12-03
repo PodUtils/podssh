@@ -619,9 +619,15 @@ impl Session {
                     enc.channels.remove(&channel_num);
                 }
 
+                // The text goes with the code, so that the opener can say
+                // it (podssh's patch): the handler below hears it only
+                // after the opener's waiter woke.
                 if let Some(sender) = self.channels.remove(&channel_num) {
                     let _ = sender
-                        .send(ChannelMsg::OpenFailure(reason_code.clone()))
+                        .send(ChannelMsg::OpenRefused {
+                            reason: reason_code.clone(),
+                            description: descr.clone(),
+                        })
                         .await;
                 }
 

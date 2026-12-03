@@ -17,6 +17,8 @@ use super::tools::{self, Probed};
 use super::{judge, Check, Checks, Road};
 
 const TEN: Duration = Duration::from_secs(10);
+/// podssh serve's own text of a forward that it refuses.
+const NO_FORWARD: &str = "podssh serve: --no-forwarding: this server opens no forward";
 
 fn label(v: &Verdict) -> &'static str {
     v.label()
@@ -53,7 +55,8 @@ fn each_answer_to_the_forward_has_its_verdict() {
 
 /// A channel that opened, or one refused as `connect failed`, shows a
 /// server that opens them; `administratively prohibited`, an unknown type
-/// and no answer fail; a shortage is not known.
+/// and no answer fail; a shortage is not known. The server's own text
+/// follows the code's words (T-1111).
 #[test]
 fn each_answer_to_the_jump_has_its_verdict() {
     let ok = |answer: Answer<Jump>| {
@@ -61,11 +64,14 @@ fn each_answer_to_the_jump_has_its_verdict() {
         assert_eq!(label(&got), "ok", "{got:?}");
         assert!(text(&got).ends_with("-J, -L, -D and -W through this host work"), "{got:?}");
     };
+    let refused = |code, said: Option<&str>| Answer::Came(Jump::Refused(code, said.map(String::from)));
     ok(Answer::Came(Jump::Opened));
-    ok(Answer::Came(Jump::Refused(ChannelOpenFailure::ConnectFailed)));
+    ok(refused(ChannelOpenFailure::ConnectFailed, None));
     for (answer, words) in [
-        (Answer::Came(Jump::Refused(ChannelOpenFailure::AdministrativelyProhibited)), "administratively prohibited"),
-        (Answer::Came(Jump::Refused(ChannelOpenFailure::UnknownChannelType)), "unknown channel type"),
+        (refused(ChannelOpenFailure::AdministrativelyProhibited, None), "administratively prohibited"),
+        (refused(ChannelOpenFailure::UnknownChannelType, None), "unknown channel type"),
+        // The server's own text follows the code's words (T-1111).
+        (refused(ChannelOpenFailure::AdministrativelyProhibited, Some(NO_FORWARD)), "prohibited: podssh serve: --no-"),
         (Answer::Silent(TEN), "in 10 s"),
         (Answer::Lost("the connection ended".into()), "the connection ended"),
     ] {
@@ -73,7 +79,7 @@ fn each_answer_to_the_jump_has_its_verdict() {
         assert_eq!(label(&got), "FAIL", "{answer:?}");
         assert!(text(&got).contains(words) && text(&got).ends_with("cannot work"), "{got:?}");
     }
-    let short = judge::jump(&Answer::Came(Jump::Refused(ChannelOpenFailure::ResourceShortage)));
+    let short = judge::jump(&refused(ChannelOpenFailure::ResourceShortage, None));
     assert_eq!(label(&short), "????", "{short:?}");
 }
 

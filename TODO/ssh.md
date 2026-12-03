@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:223-229`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:107`),
-   so that only the notes change. No document changes: `docs/cli.md:7933-7993`
+   so that only the notes change. No document changes: `docs/cli.md:7939-7999`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -264,7 +264,7 @@ Read:
   At that point no request has reached the server.
 - The command starts with the exec, shell or subsystem request
   (`crates/podssh-ssh/src/session.rs:160-195`). `-W` reads stdin only after its
-  channel opens (`crates/podssh-ssh/src/forward.rs:65-101`). `-N` never reads
+  channel opens (`crates/podssh-ssh/src/forward.rs:72-109`). `-N` never reads
   stdin (`crates/podssh-ssh/src/run.rs:230-235`).
 - Measured by the reporter (read in the reports, not verified here): on one
   target the drop came back 3 times in 3, while other targets worked in the
@@ -295,13 +295,13 @@ Read:
    terminal and no `SSH_ASKPASS`, a retry that needs a prompt stops. Keep a
    typed password in memory (zeroized) for the retry; do not ask twice.
 6. Say each retry on stderr, with the hop and the reason. Document the rule
-   in `docs/cli.md:7767-7907`, and add a row to `docs/STATUS.md`.
+   in `docs/cli.md:7773-7913`, and add a row to `docs/STATUS.md`.
 
 ## Decision
 
 Recommendation: retry inside podssh, and only before the session request.
 Only podssh knows whether the request was sent, and `podssh ssh` keeps the
-exit code 255 of OpenSSH (`docs/cli.md:7777-7780`). The alternative, a distinct
+exit code 255 of OpenSSH (`docs/cli.md:7783-7786`). The alternative, a distinct
 exit code for the caller to retry on, lost: it breaks scripts that expect
 OpenSSH's codes, and a caller that retries each 255 runs a command twice.
 
@@ -396,8 +396,8 @@ Read:
   (`crates/podssh-ssh/src/run.rs`, lines 141-149 at `8cf2587`). russh 0.64.1 ends the session with
   no error when the server sends SSH_MSG_DISCONNECT.
 - `-W` gives 0 when the far end closes and when stdout closes
-  (`crates/podssh-ssh/src/forward.rs:109-113`), and 255 when the connection
-  died (`crates/podssh-ssh/src/forward.rs:133-140`).
+  (`crates/podssh-ssh/src/forward.rs:117-121`), and 255 when the connection
+  died (`crates/podssh-ssh/src/forward.rs:141-148`).
 - An exit status above 255 gives 255 (`crates/podssh-ssh/src/io.rs`, lines
   209-211 at `8cf2587`).
   OpenSSH passes the value to `exit()`, so 256 reads as 0 there. podssh's
@@ -420,7 +420,7 @@ Read:
    measured code.
 4. Make the mapping from `io::End` to an exit code a pure function in
    `crates/podssh-ssh/src/session.rs`, with a test for each variant.
-5. Write the measured rule in `docs/cli.md:7767-7907`, and the measurement in
+5. Write the measured rule in `docs/cli.md:7773-7913`, and the measurement in
    `docs/STATUS.md`.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:7933-7993` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:7939-7999` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -1022,7 +1022,7 @@ and no other.
    `known_hosts` cannot be read (`unverifiable` in
    `crates/podssh-ssh/src/hostkey.rs`, T-028), next to
    `-o UserKnownHostsFile=FILE`.
-6. The flag's row gives the help and the manual. Update `docs/cli.md:66-1056`,
+6. The flag's row gives the help and the manual. Update `docs/cli.md:66-1061`,
    and add an example to `crates/podssh-cli/src/man/examples.rs`.
 
 ## Decision
@@ -1240,7 +1240,7 @@ and no player.
    hold a secret.
 4. Playback: a new verb `podssh play FILE`, with `--speed` and
    `--idle-limit`. Not `replay`: it is one edit from `relay`, and the
-   suggestion step would mix them (`docs/cli.md:2414-2423`). Add it to `VERBS`
+   suggestion step would mix them (`docs/cli.md:2420-2429`). Add it to `VERBS`
    (`crates/podssh-cli/src/flags.rs:403-479`), to
    `crates/podssh-cli/src/positionals.rs`, to dispatch, and to `DISPATCHED`
    (`crates/podssh-cli/tests/flag_table.rs:110-149`).
@@ -1308,7 +1308,7 @@ session starts with the size of its start
   place of the one of `scripts/interop.sh`. The next commit names that helper
   `ping_via` (`scripts/interop-ping.sh:10-16`), so that each later harness
   gets `podssh ssh`.
-- `docs/cli.md:929-940` and `docs/cli.md:6306-6318`, the manual's notes and an
+- `docs/cli.md:929-940` and `docs/cli.md:6312-6324`, the manual's notes and an
   example, say what the flag and the verb do, and their risks.
 - `cargo test -p podssh-ssh`: 151 passed; `cargo test -p podssh-cli`:
   574 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:674`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:7985-7990`). A person who types slowly must not meet a limit
+  `docs/cli.md:7991-7996`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
    `crates/podssh-cli/src/flags.rs:174-175`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:8020-8022` asks for a limit on the whole operation.
+   `docs/cli.md:8026-8028` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -2272,7 +2272,7 @@ files, the `known_hosts` files, `IdentityAgent` and `-E` (lines 118-130,
    it.
 5. Do not expand `-E`, as OpenSSH does not.
 6. T-043 uses the same function for `ssh_config`. Name the tokens in the
-   manual's notes and in `docs/cli.md:66-1056`.
+   manual's notes and in `docs/cli.md:66-1061`.
 
 ## Prove
 
@@ -2514,7 +2514,7 @@ constraint of a key (lines 296-297), and when a request to sign names such a key
 that is always ready with `true`; it never calls the agent's `confirm` (lines 348-356).
 
 Read: podssh's `confirm` refuses (`crates/podssh-cli/src/agent/serve.rs:187-190`), and is never
-called. `docs/cli.md:6200-6201` says that the key "is never used".
+called. `docs/cli.md:6206-6207` says that the key "is never used".
 
 ## Approach
 
@@ -2961,7 +2961,7 @@ registers none (`openssh/openssh-portable:clientloop.c`, `client_global_request_
   after the login, as the failure's decode ends it. #83's 15 bytes are a failure's too, then: a
   Go server that knows no `keepalive@openssh.com` refuses it.
 - Read: the project carries a patched crate in `vendor/` through `[patch.crates-io]`, iroh-relay's
-  (`vendor/README.md:214-233`, `Cargo.toml:226-228`), and watches its upstream (T-341); russh's
+  (`vendor/README.md:217-236`, `Cargo.toml:226-228`), and watches its upstream (T-341); russh's
   copy went with T-356, as 0.65.0 gave what its patch had added.
 
 ## Approach
@@ -3671,10 +3671,10 @@ Read with T-460's draft in the tree, 2026-11-02:
   test of Approach item 3.
 - The lock's russh is `vendor/russh` there, crates.io's 0.65.0 with T-460's patch, which adds 5
   lines to `src/client/mod.rs` above that code: the code that the Premise reads in cargo's copy is
-  at `vendor/russh/src/client/mod.rs:950-953` (`SendError`), `vendor/russh/src/client/mod.rs:869-872`
-  (`Disconnect`) and `vendor/russh/src/client/mod.rs:866-867` (`ChannelOpenFailure`).
+  at `vendor/russh/src/client/mod.rs:962-965` (`SendError`), `vendor/russh/src/client/mod.rs:881-884`
+  (`Disconnect`) and `vendor/russh/src/client/mod.rs:871-872` (`ChannelOpenFailure`).
 - russh closes the queue of the connection's requests before it calls the handler's
-  `disconnected` (`vendor/russh/src/client/mod.rs:1503-1512`): an open that fails with
+  `disconnected` (`vendor/russh/src/client/mod.rs:1515-1524`): an open that fails with
   `SendError` can come before the handler kept the cause. The reading waits for the cause, half a
   second at most.
 - `ChannelOpenFailure::Other` keeps the server's words of a reason that russh does not know
@@ -4596,7 +4596,7 @@ SSH, so it works against any sshd and through any relay, with nothing installed 
 - `crates/podssh-ssh/src/run.rs:34` says "pub(crate) const WINDOW: u32 = 512 * 1024;": one window for
   each channel, on each road.
 - russh's client asks its handler for each channel's next window target,
-  `vendor/russh/src/client/mod.rs:3381` says "fn adjust_window(&mut self, channel: ChannelId, window: u32) -> u32 {",
+  `vendor/russh/src/client/mod.rs:3393` says "fn adjust_window(&mut self, channel: ChannelId, window: u32) -> u32 {",
   and podssh's handler does not take that hook (no `fn adjust_window` under `crates/`).
 - osewa's own lab shows the gain is its flow control, not QUIC: over its TCP WebSocket the echo
   under load was lower than over QUIC (`docs/research/osewa-paper.md`, section 0, item 4).
@@ -4687,11 +4687,11 @@ the download within 10% of today's; the hook planted out fails it.
 
 Read at `856940b`, the tree of this entry: russh's client asks its handler for no target that it
 uses. After an adjust it passes the handler's `adjust_window` the session's
-`target_window_size` (`vendor/russh/src/client/mod.rs:103` says "target_window_size: u32,") and
+`target_window_size` (`vendor/russh/src/client/mod.rs:108` says "target_window_size: u32,") and
 keeps the answer there, but the target of each adjust of CHANNEL_DATA and CHANNEL_EXTENDED_DATA was
 the configured window, `self.common.config.window_size`, and nothing read `target_window_size`
 again. The hook alone holds no window. The patch of Decision 1 asks at each message:
-`vendor/russh/src/client/encrypted.rs:642` says "let target = window_target(client, channel_num, self.common.config.window_size);".
+`vendor/russh/src/client/encrypted.rs:648` says "let target = window_target(client, channel_num, self.common.config.window_size);".
 
 At the merge (2026-11-04) the Prove's second bound did not hold on the slowest path: on the fake
 path of 1 Mbit/s and 100 ms, with a key each 300 ms for the whole run, the paced download moved
@@ -7554,7 +7554,7 @@ Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcr
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7564,7 +7564,7 @@ why. OpenSSH's client prints the text.
 
 ## Premise
 
-- `vendor/russh/src/client/encrypted.rs:604-630`: on `CHANNEL_OPEN_FAILURE` russh reads the text (`descr`), sends
+- `vendor/russh/src/client/encrypted.rs:604-636`: on `CHANNEL_OPEN_FAILURE` russh reads the text (`descr`), sends
   the channel's waiter `ChannelMsg::OpenFailure(code)` alone, and passes the text to the handler's
   `channel_open_failure`.
 - T-1108's hint of a refused guest is worded by the code alone (`guest_hint`, `crates/podssh-ssh/src/hop.rs`).
@@ -7576,10 +7576,88 @@ takes it when the waiter's `OpenFailure` arrives; each line of a refused forward
 and the server's text (control characters removed, cut to a line). No patch of russh if the order of the two holds
 (the handler runs after the waiter's send: read it); else a patch that adds the text to `OpenFailure`.
 
+## Decision
+
+- **A patch of russh, 0019, carries the text to the opener.** The handler's way fails whatever the order: an open
+  that is refused gives its opener no channel id (russh allocates it in the session's task, and
+  `Error::ChannelOpenFailure` holds the code alone), so the opener cannot find the text that the handler stored by
+  id. Lost: a map by id with a bounded wait, which has no key to wait on; a "last refusal" of the connection, which two
+  opens at once would swap.
+- **The error's type stays.** `Error::ChannelOpenFailure(ChannelOpenFailure)` keeps its one field: podcrates'
+  `pod-devtunnel` matches on it (`failure.rs`, `relay.rs`), and podssh cannot change a crate that it took. Lost: a
+  second field of the variant or of `ChannelOpenFailure`, which would break that crate; the text as
+  `ChannelOpenFailure::Other`, which would turn each refusal of OpenSSH (it always sends a text) into an unknown code
+  for each match on `AdministrativelyProhibited` and `ConnectFailed` (pod-devtunnel's classes, `-D`'s SOCKS answer,
+  T-840's state).
+- **The text goes beside the result, in a scope of the open.** The waiter gets `ChannelMsg::OpenRefused { reason,
+  description }` (the enum is `#[non_exhaustive]`, so the variant breaks no match); `with_open_failure_text(open)`
+  runs the open and gives the text beside its output, kept in a thread-local that the scope swaps in and out around
+  each poll, as tokio's task-local does (russh's tokio has no `rt` on wasm32). The scope is the future's own, so a
+  text never reaches another open, and an open outside any scope behaves as before. Lost: a thread-local read right
+  after the open's `.await`, which holds only while no await comes between, a rule that each caller would have to
+  keep; a second set of `channel_open_*` methods with a richer error, four copies of russh's code.
+- **podssh's line: the code's words, then `: TEXT`, as OpenSSH's client prints them** (`open failed: administratively
+  prohibited: open failed` against sshd). The text is made one line by `podssh_ws::text::one_line` (no control or
+  bidirectional character, whitespace one space) and cut at 200 characters with `...`; a text that only repeats the
+  code's words (russh's server sends "Administratively prohibited" for its code) is left out. One module,
+  `crates/podssh-ssh/src/refusal.rs`, does it for each site: `-W` and `-J`'s hops (`forward.rs`), `-L` and `-D`
+  (`local.rs`), the mux's shared `-W` (`mux/msession.rs`) and the jump's probe of `podssh health --preflight`
+  (`preflight.rs`, `Jump::Refused` with the text). T-1108's `guest_hint` keeps its words by the code, and returns
+  serve's line whole now that it holds `podssh serve:`.
+- **Not changed: a session's refusal** (`unopened.rs`, `the server refused to open a session: ...`) and chisel's
+  tunnels keep the code's words: neither is a forward, a jump or a guest, and serve refuses a session with a code
+  alone. Lost: none.
+- **The test of the process is `jump_vsock.rs`, not `lines_true.rs`**: the second runs no server (`pair_harness`
+  offline); the first has serve on the loopback, and a guest refused with no `--allow-vsock` needs no vsock, as serve
+  refuses before it dials.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-ssh --lib open_failure
-cargo test -p podssh-cli --test lines_true
+cargo test -p podssh-ssh --lib hop::tests::a_refused_guest
+cargo test -p podssh-cli --lib each_answer_to_the_jump
+cargo test -p podssh-cli --test jump_vsock serve_s_words_of_a_refusal
+cargo test --manifest-path vendor/russh/Cargo.toml --target-dir .work/russh-target --lib client::open_failure_text
 ```
+
+## Correction
+
+The Approach's way without a patch cannot work: an opener whose channel was refused never learns the channel's id,
+so a text stored by id has no reader. The order of the Premise holds (`vendor/russh/src/client/encrypted.rs`: the
+waiter's send, then `channel_open_failure`), but it does not matter. Patch 0019 carries the text (the Decision). The
+Prove named `lines_true`, which runs no server: it runs `jump_vsock`'s new test, the unit of `refusal.rs`, the
+guest's hint, the preflight's verdicts and russh's own test of the scope.
+
+## Done
+
+Drafted 2026-12-03 by a drafting agent; not built or run in the draft. Files: `vendor/russh/src/channels/mod.rs`,
+`vendor/russh/src/client/encrypted.rs`, `vendor/russh/src/client/mod.rs`, `vendor/russh/src/client/open_failure_text.rs`
+(new) and `vendor/patches/russh/0019-open-failure-text.patch` (the diff of the tree of the eighteen; `git apply -R
+--check --directory=vendor/russh` passed on it); `vendor/README.md`, `Cargo.toml` and `AGENTS.md` (nineteen
+patches); `crates/podssh-ssh/src/refusal.rs` (new: `open`, `clean`, `reason_words`, `join`, `describe`, and the
+table `each_open_failure_says_its_code_and_the_server_s_text`), `lib.rs`, `forward.rs`, `local.rs`, `hop.rs` (the
+comment), `hop_tests.rs` (OpenSSH's text, serve's real line), `mux/msession.rs`, `preflight.rs`;
+`crates/podssh-cli/src/health/preflight/judge.rs` and `tests.rs` (a row with serve's text);
+`crates/podssh-cli/tests/jump_vsock.rs` (`serve_s_words_of_a_refusal_reach_podssh_s_client`: a guest of `-J` refused
+by serve with no `--allow-vsock`, and `-W` refused by `--no-forwarding`, each line with serve's words after the code);
+the manual (`notes_ssh_more.rs`: the state's reason, the guest's line) and `docs/cli.md`. `python3
+scripts/check-repo.py`: passed in the draft.
+
+UNVERIFIED, for the main session to run: the Prove; clippy and rustfmt; `cargo test -p podssh-cli --lib man` and
+`llms-full.txt` written again for the manual's change; `cargo todo remap` of `docs/cli.md`,
+`crates/podssh-cli/src/man/notes_ssh_more.rs`, `crates/podssh-ssh/src/forward.rs`, `local.rs`, `preflight.rs`,
+`mux/msession.rs`, `hop_tests.rs` and `vendor/russh/src/client/encrypted.rs`. Against OpenSSH's sshd: not run (no
+harness of this entry; the unit's rows hold its texts).
+
+Merged 2026-12-03 (Linux x86_64, Rust 1.99.0, OpenSSH 9.6p1), no conflict and no repair. Patch 0019 holds the change of
+`vendor/russh` line for line. Clippy of the gate's packages: clean; `cargo check --tests --target
+x86_64-pc-windows-gnu -p podssh-cli -p podssh-ssh`: clean, no warning; `podssh-cli --lib` 1,507 and `podssh-ssh
+--lib` 697 passed (`open_failure`, `hop::tests::a_refused_guest`, `each_answer_to_the_jump` among them); russh's
+`client::open_failure_text`: passed; `--test jump_vsock` 4 (serve's words of a refusal reach podssh's client, for a
+guest and for `-W` with `--no-forwarding`), `--test lines_true`, `--test man_page`, `--test frames_e2e`: passed.
+Planted: `join` that leaves each text out fails `serve_s_words_of_a_refusal_reach_podssh_s_client`, and the test
+passes on the code. Against OpenSSH's sshd (`AllowTcpForwarding no`), by hand: `podssh ssh -W 127.0.0.1:1` says
+"open failed: administratively prohibited: open failed", as OpenSSH's client says it; exit 255. Each UNVERIFIED above
+holds by these runs.

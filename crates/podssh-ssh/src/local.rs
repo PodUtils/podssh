@@ -253,15 +253,16 @@ async fn carry(handle: &Handle<Client>, forward: &LocalForward, conn: Accepted, 
         other => (other.clone(), None),
     };
     let counts = crate::tally::of(&forward.shown);
-    let channel = match tokio::time::timeout(OPEN_LIMIT, open(handle, &target, from)).await {
-        Ok(Ok(channel)) => channel,
+    let opening = crate::refusal::open(open(handle, &target, from));
+    let channel = match tokio::time::timeout(OPEN_LIMIT, opening).await {
+        Ok((Ok(channel), _)) => channel,
         failed => {
             counts.failed();
             let (why, refusal) = match &failed {
-                Ok(Err(e)) => (open_failure(e), refusal_of(e)),
+                Ok((Err(e), said)) => (open_failure(e, said.as_deref()), refusal_of(e)),
                 _ => (format!("no answer within {} s", OPEN_LIMIT.as_secs()), socks::Refusal::General),
             };
-            if let Ok(Err(e)) = &failed
+            if let Ok((Err(e), _)) = &failed
                 && refuses_the_forward(e)
             {
                 counts.set_state(&forward.shown, crate::tally::State::Refused, Some(&why), None);
@@ -304,12 +305,13 @@ async fn open(
     }
 }
 
-/// The server's reason, as RFC 4254 names it.
-pub(crate) fn open_failure(e: &russh::Error) -> String {
+/// The server's reason, as RFC 4254 names it, then its own text, `said`
+/// (T-1111).
+pub(crate) fn open_failure(e: &russh::Error, said: Option<&str>) -> String {
     match e {
         // OpenSSH's words; a reason of the server's own is made safe, and
         // never russh's name of it.
-        russh::Error::ChannelOpenFailure(reason) => crate::unopened::reason_text(reason),
+        russh::Error::ChannelOpenFailure(reason) => crate::refusal::reason_words(reason, said),
         other => crate::run::describe(other),
     }
 }

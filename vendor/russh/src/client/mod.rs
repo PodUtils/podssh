@@ -75,7 +75,12 @@ use crate::{
 
 mod encrypted;
 mod kex;
+// The server's text of a refused open, for the opener (podssh's patch,
+// vendor/patches/russh/).
+mod open_failure_text;
 mod session;
+
+pub use open_failure_text::with_open_failure_text;
 
 #[cfg(test)]
 mod test;
@@ -864,6 +869,13 @@ impl<H: Handler> Handle<H> {
                     });
                 }
                 Some(ChannelMsg::OpenFailure(reason)) => {
+                    return Err(crate::Error::ChannelOpenFailure(reason));
+                }
+                Some(ChannelMsg::OpenRefused {
+                    reason,
+                    description,
+                }) => {
+                    open_failure_text::keep(description);
                     return Err(crate::Error::ChannelOpenFailure(reason));
                 }
                 None => {

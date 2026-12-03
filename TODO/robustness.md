@@ -993,7 +993,7 @@ Read, each claim of GitHub #34 at the lines as they are now:
   (the -1 of `railway.new`) to 255, and an exit signal to 128 plus its number
   (`docs/STATUS.md:261`, `docs/STATUS.md:267`).
 - A correction to the framing of #34: for a signal, podssh differs from
-  OpenSSH on purpose. `docs/cli.md:7779-7780` says 128 plus the signal's number,
+  OpenSSH on purpose. `docs/cli.md:7785-7786` says 128 plus the signal's number,
   and that OpenSSH gives 255. `crates/podssh-ssh/src/lib.rs:16` says that the
   codes follow OpenSSH, with 128 plus a signal. The two texts disagree, and no
   record measures the code of OpenSSH.
@@ -1010,14 +1010,14 @@ Read, each claim of GitHub #34 at the lines as they are now:
    code. Then run podssh and compare.
 3. A table of the intended differences, each with its reason. Today one row:
    a signal (OpenSSH's code, against 128 plus the number;
-   `docs/cli.md:7779-7780`). A difference that the table does not name fails,
+   `docs/cli.md:7785-7786`). A difference that the table does not name fails,
    with both codes and the command.
 4. Keep each literal as a second check with its own name, so that a change
    gives two named failures: "differs from OpenSSH" and "differs from the
    promise".
 5. Refuse a reference of 0 for a case that must fail, so that a broken
    reference cannot pass.
-6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:7779-7780` agree with
+6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:7785-7786` agree with
    the measurement, and record the codes of OpenSSH in docs/STATUS.md.
 
 Relation: T-199 (GitHub #25) scores the harness against a committed
@@ -1054,7 +1054,7 @@ for `podssh ssh`.
 (openssh-portable at its default branch, 2026-10-12; read, not run):
 `client_input_channel_req` in `clientloop.c` takes `exit-status` and no
 `exit-signal`, and `client_loop` starts its status at -1, so a signal gives
-255, as `docs/cli.md:6418-6419` says. `check_host_key` in `sshconnect.c`
+255, as `docs/cli.md:6424-6425` says. `check_host_key` in `sshconnect.c`
 goes on past a changed key under `StrictHostKeyChecking=no`: it turns off
 password and keyboard-interactive login and the forwardings, then accepts
 the key, so `ssh.hostkey.changed_refused` gives 0 with OpenSSH. In
@@ -1095,7 +1095,7 @@ has three rows.
   podssh 143), `changed_key` (OpenSSH 0, podssh 255) and
   `unreadable_known_hosts` (OpenSSH 0, podssh 255).
 - `crates/podssh-ssh/src/lib.rs:16` now agrees with
-  `docs/cli.md:6418-6419`: 128 plus the signal's number, where OpenSSH
+  `docs/cli.md:6424-6425`: 128 plus the signal's number, where OpenSSH
   gives 255. `docs/cli.md` names the two differences of the host keys
   beside their rules; `docs/development.md` (item 7 of the gate) says that
   each code is checked twice; `docs/STATUS.md` has a row for OpenSSH's
@@ -1103,7 +1103,7 @@ has three rows.
 
 A defect found and repaired: `ssh.hostkey.strict_known` gave
 `-o StrictHostKeyChecking=yes` to `p`, whose `accept-new` came first, and
-the first value of a keyword wins (`docs/cli.md:1077` says "the first value
+the first value of a keyword wins (`docs/cli.md:1082` says "the first value
 of each"), so the check ran under `accept-new`. It now names each option
 itself, through `direct_ref`, with the run's `known_hosts`, which OpenSSH
 reads too.
@@ -2871,7 +2871,7 @@ Facts, read at `35d51884`:
   the signal, `~d`, the elevated command's acts and the close (`io.rs:307`, `313`, `334`, `338`, `367`). The test
   writes 20 MiB and closes the client's stdin, so the pump takes the `None` arm once, near the end of the upload.
 - `writer.eof()` puts its message into the bounded queue from the handle to russh's loop, of 10
-  (`vendor/russh/src/channels/mod.rs:407-425`, `vendor/russh/src/client/mod.rs:1362`). The loop takes that queue only
+  (`vendor/russh/src/channels/mod.rs:414-432`, `vendor/russh/src/client/mod.rs:1374`). The loop takes that queue only
   while no data waits for the far end's window and its unwritten output is under `OUTPUT_ROOM`
   (`client/mod.rs:1571-1574`, `1649`), and it puts each CHANNEL_DATA into the channel's queue of 100
   (`client/mod.rs:2926`) inline, awaiting room (`client/encrypted.rs:638-641`). Only the pump takes that queue.
@@ -4559,8 +4559,8 @@ server's side). `--test serve_pressure` 3 passed here; clippy clean.
 2026-11-25, step 2, the cause in the test's client (a reading of the code, not yet a run): the client holds 8 messages
 of a channel (`crates/podssh-ssh/tests/serve_pressure.rs:72`, `channel_buffer_size: 8`); after it reads 1 MiB it calls
 `channel.close()` and reads the channel no more. russh's `close()` only queues a message for the client's loop
-(`vendor/russh/src/channels/mod.rs:416-424`), and that loop delivers each CHANNEL_DATA with `chan.send(...).await` on
-the channel's bounded queue (`vendor/russh/src/client/encrypted.rs:657-659`): with `yes` flooding, the 8 slots fill and
+(`vendor/russh/src/channels/mod.rs:423-431`), and that loop delivers each CHANNEL_DATA with `chan.send(...).await` on
+the channel's bounded queue (`vendor/russh/src/client/encrypted.rs:663-665`): with `yes` flooding, the 8 slots fill and
 the loop waits there before it takes the close, so the close is sent late or never, and with it no window, which the
 second failure's `wait_woken` (a `yes` that waits for room in the pty) shows. The server's part, `finish`'s hangup on
 the close, is not in doubt. Fix (the test's client only): after `close()`, a task reads the channel until it ends, as a
@@ -4869,7 +4869,7 @@ at Ctrl-C and at CAN, each with one line and no file left under its final name.
   window's tokio lock. tokio 1.54.1's `Acquire::poll` takes its permit first and then asks the task's budget of work,
   and yields with the permit held when the budget is spent: the pinned write that waited could hold the lock while it
   was not polled, and the body queued behind it for good. russh's loop queued behind both at the server's next
-  window adjust (`vendor/russh/src/client/encrypted.rs:821`, `vendor/russh/src/channels/mod.rs:132`), so nothing more
+  window adjust (`vendor/russh/src/client/encrypted.rs:827`, `vendor/russh/src/channels/mod.rs:139`), so nothing more
   was sent or read: the far `rz` waited for the next byte. `-v` said "held in the pump's turn before its wait" and "the
   SSH session's loop read nothing of its stream for 20 s, held in a reply to CHANNEL_WINDOW_ADJUST"; a build with
   markers said, in 3 stalls of 3, that the pump waited in that check and russh's loop in the lock of `grow`.

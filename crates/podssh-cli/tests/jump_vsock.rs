@@ -13,9 +13,13 @@
 //! - podssh's own client logs in through `podssh serve --listen
 //!   --allow-vsock` to `podssh serve --stdio` behind such a listener, a
 //!   guest's sshd in place, and runs a command there.
+//! - serve's own words of a channel that it refuses reach podssh's client
+//!   after the code's (T-1111): a guest with no `--allow-vsock`, and `-W`
+//!   with `--no-forwarding`.
 //!
-//! The last two need Linux's `vsock_loopback` (and the second OpenSSH's
-//! client); a host without it says that the test did not run.
+//! The second and the third need Linux's `vsock_loopback` (and the second
+//! OpenSSH's client); a host without it says that the test did not run.
+//! The last runs on Linux with no vsock: serve refuses before it dials.
 
 #![cfg(unix)]
 
@@ -317,5 +321,53 @@ mod linux {
         // The guest's key is filed under its own name, beside the hop's.
         assert!(known.contains(&format!("[vsock/{CID_LOCAL}]:{port}")), "{known}");
         assert!(known.contains(&format!("[127.0.0.1]:{jump_port}")), "{known}");
+    }
+
+    /// One table: serve's own words of a refused channel reach podssh's
+    /// client after the code's (T-1111), for a guest of `-J` and for `-W`.
+    /// No vsock is needed: serve refuses before it dials.
+    #[test]
+    fn serve_s_words_of_a_refusal_reach_podssh_s_client() {
+        let dir = scratch("vsock-refused");
+        keygen(&dir.0, &dir.0.join("id"));
+        let (plain, plain_port) = listen_serve(&dir.0, &[]);
+        let (closed, closed_port) = listen_serve(&dir.0, &["--no-forwarding"]);
+        let common: Vec<String> = [
+            "--direct".to_string(),
+            "-i".into(),
+            dir.0.join("id").display().to_string(),
+            "-o".into(),
+            "IdentitiesOnly=yes".into(),
+            "-o".into(),
+            "BatchMode=yes".into(),
+            "-o".into(),
+            "StrictHostKeyChecking=accept-new".into(),
+            "-o".into(),
+            format!("UserKnownHostsFile={}", dir.0.join("known_hosts").display()),
+        ]
+        .into();
+        let jump = format!("anyone@127.0.0.1:{plain_port}");
+        let guest: Vec<String> = ["-J", &jump, "vsock://anyone@1:22", "true"].map(String::from).into();
+        let port = closed_port.to_string();
+        let stdio: Vec<String> = ["-W", "127.0.0.1:9", "-p", &port, "anyone@127.0.0.1"].map(String::from).into();
+        #[rustfmt::skip]
+        let table: [(&[String], &str, Option<&str>); 2] = [
+            // serve's words name the flag: the hint for a stock sshd stays out.
+            (&guest, "open failed: administratively prohibited: podssh serve: vsock/1: this server opens no guest's vsock", Some("the jump host opens no guest")),
+            (&stdio, "open failed: administratively prohibited: podssh serve: --no-forwarding: this server opens no forward", None),
+        ];
+        let mut heard = Vec::new();
+        for (args, says, absent) in table {
+            let args: Vec<String> = common.iter().chain(args).cloned().collect();
+            let (code, _, err) = run(super::podssh_ssh(&dir.0, &args), None);
+            heard.push((args, code, err, says, absent));
+        }
+        stop(plain);
+        stop(closed);
+        for (args, code, err, says, absent) in heard {
+            assert!(code.is_some_and(|c| c != 0), "{args:?}: {err}");
+            assert!(err.contains(says), "{args:?}: {err}");
+            assert!(absent.is_none_or(|absent| !err.contains(absent)), "{args:?}: {err}");
+        }
     }
 }

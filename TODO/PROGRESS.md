@@ -61,8 +61,7 @@ Read on 2026-12-01.
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
 8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). Each draft of the sessions of
-   2026-12-02 and 2026-12-03 is merged (the last: T-1082, T-1075, T-1076, T-1107, T-1108 at `4ee0d39`). In draft: T-1111
-   (a worktree of its own under `.claude/worktrees/`; pushed as `draft/<branch>` before a session ends).
+   2026-12-02 and 2026-12-03 is merged (the last: T-1082, T-1075, T-1076, T-1107, T-1108 at `4ee0d39`, and T-1111). No draft waits.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -78,12 +77,11 @@ Read on 2026-12-01.
 
 ## Next
 
-In order: (1) T-1089 with podcrates (COORD-157, #376, `blocked`); (2) merge T-1111's draft (the words of a refused
-channel); (3) dispatch `feel-netem.yml` (T-660, T-666, T-670: T-1096 measured that the remedy is T-670's pacing) and
-`box.yml` (T-248); (4) the owner's requests of #371 to #373 that remain: T-1075 (a stand-in of the edge's
+In order: (1) T-1089 with podcrates (COORD-157, #376, `blocked`); (2) dispatch `feel-netem.yml` (T-660, T-666, T-670: T-1096 measured that the remedy is T-670's pacing) and
+`box.yml` (T-248); (3) the owner's requests of #371 to #373 that remain: T-1075 (a stand-in of the edge's
 registration for a node; the iroh road's health), T-1076 (OpenRC and runit, PodUtils/podcrates#277), T-1085 (podvm's
-stream into a box), T-1086; (5) T-779's 5 clean runs of `scripts/m5-in-sandbox.sh` and T-248's local Prove; T-1109
-waits for a second sighting; (6) T-304. **No beta until T-684 and T-809's black-box pass are clean**; the fleet's lane
+stream into a box), T-1086; (4) T-779's 5 clean runs of `scripts/m5-in-sandbox.sh` and T-248's local Prove; T-1109
+waits for a second sighting; (5) T-304. **No beta until T-684 and T-809's black-box pass are clean**; the fleet's lane
 is podssh (`pipe` and serve's gateway, T-1094): a release that changes either is said to podcrates first. Operator
 questions that stay open: T-1074's privsep default, T-1079's token key, T-1095's cloud metadata, T-967, T-1021.
 
@@ -96,7 +94,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1043 entries: 5 open, 35 partial, 15 blocked, 988 done.
+`TODO/INDEX.md` holds 1043 entries: 4 open, 35 partial, 15 blocked, 989 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

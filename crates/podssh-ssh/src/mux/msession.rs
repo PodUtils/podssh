@@ -367,11 +367,11 @@ pub async fn stdio(
             handle.channel_open_direct_tcpip(host, port, "127.0.0.1", 0).await
         }
     };
-    let opened = tokio::time::timeout(OPEN_LIMIT, opening).await;
+    let opened = tokio::time::timeout(OPEN_LIMIT, crate::refusal::open(opening)).await;
     let channel = match opened {
-        Ok(Ok(channel)) => channel,
-        Ok(Err(e)) => {
-            let why = format!("stdio forwarding failed: {}", crate::run::describe(&e));
+        Ok((Ok(channel), _)) => channel,
+        Ok((Err(e), said)) => {
+            let why = format!("stdio forwarding failed: {}", crate::refusal::describe(&e, said.as_deref()));
             return failure(stream, rid, why).await;
         }
         Err(_) => return failure(stream, rid, "stdio forwarding failed: no answer from the server".into()).await,

@@ -16,8 +16,10 @@ pub async fn open(
     host: &str,
     port: u16,
 ) -> Result<russh::ChannelStream<russh::client::Msg>, String> {
-    let opened = handle.channel_open_direct_tcpip(host, u32::from(port), "127.0.0.1", 0).await;
-    opened.map(|c| c.into_stream()).map_err(|e| refusal_words(&StdioTarget::Tcp { host: host.into(), port }, &e))
+    let (opened, said) =
+        crate::refusal::open(handle.channel_open_direct_tcpip(host, u32::from(port), "127.0.0.1", 0)).await;
+    let target = StdioTarget::Tcp { host: host.into(), port };
+    opened.map(|c| c.into_stream()).map_err(|e| refusal_words(&target, &e, said.as_deref()))
 }
 
 /// Open `target` from the server: a TCP connection, or a Unix socket on it.
@@ -25,29 +27,34 @@ pub async fn open_target(
     handle: &Handle<Client>,
     target: &StdioTarget,
 ) -> Result<russh::ChannelStream<russh::client::Msg>, String> {
-    open_raw(handle, target).await.map_err(|e| refusal_words(target, &e))
+    let (opened, said) = open_raw(handle, target).await;
+    opened.map_err(|e| refusal_words(target, &e, said.as_deref()))
 }
 
 /// [`open_target`], with russh's error, whose reason `-W`'s state keeps
-/// (T-840).
+/// (T-840), and the server's text of a refusal (T-1111).
 async fn open_raw(
     handle: &Handle<Client>,
     target: &StdioTarget,
-) -> Result<russh::ChannelStream<russh::client::Msg>, russh::Error> {
-    match target {
-        StdioTarget::Tcp { host, port } => {
-            handle.channel_open_direct_tcpip(host, u32::from(*port), "127.0.0.1", 0).await.map(|c| c.into_stream())
+) -> (Result<russh::ChannelStream<russh::client::Msg>, russh::Error>, Option<String>) {
+    crate::refusal::open(async {
+        match target {
+            StdioTarget::Tcp { host, port } => {
+                handle.channel_open_direct_tcpip(host, u32::from(*port), "127.0.0.1", 0).await.map(|c| c.into_stream())
+            }
+            StdioTarget::Socket(path) => {
+                handle.channel_open_direct_streamlocal(path.as_str()).await.map(|c| c.into_stream())
+            }
         }
-        StdioTarget::Socket(path) => {
-            handle.channel_open_direct_streamlocal(path.as_str()).await.map(|c| c.into_stream())
-        }
-    }
+    })
+    .await
 }
 
 /// The line of a target that the server did not open, as [`open`] says it:
-/// the server's reason in words, never russh's name of it.
-fn refusal_words(target: &StdioTarget, e: &russh::Error) -> String {
-    let why = crate::run::describe(e);
+/// the server's reason in words, never russh's name of it, and its own text
+/// after them (T-1111).
+fn refusal_words(target: &StdioTarget, e: &russh::Error, said: Option<&str>) -> String {
+    let why = crate::refusal::describe(e, said);
     match target {
         StdioTarget::Tcp { host, port } => {
             format!("the server could not open a connection to {}: {why}", podssh_ws::dial::authority(host, *port))
@@ -68,13 +75,14 @@ pub async fn stdio(handle: &Handle<Client>, target: &StdioTarget, log: &Log) -> 
     let name = stdio_name(target);
     let counts = crate::tally::of(&name);
     let stream = match open_raw(handle, target).await {
-        Ok(s) => s,
-        Err(e) => {
+        (Ok(s), _) => s,
+        (Err(e), said) => {
             counts.failed();
             // The forward is its one channel: one that did not open is a
             // refusal, with the server's reason (T-840).
-            counts.set_state(&name, crate::tally::State::Refused, Some(&crate::local::open_failure(&e)), None);
-            log.error(&refusal_words(target, &e));
+            let why = crate::local::open_failure(&e, said.as_deref());
+            counts.set_state(&name, crate::tally::State::Refused, Some(&why), None);
+            log.error(&refusal_words(target, &e, said.as_deref()));
             crate::outcome::failed("forward");
             return crate::run::EXIT_FAILURE;
         }
