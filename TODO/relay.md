@@ -5751,7 +5751,7 @@ Plant: change one byte of a codec; the vector test fails.
   through `podssh_ws::frame`. Only the relay role's tokens are podssh's own code
   (`crates/podssh-relay/src/serve/tokens.rs`).
 - "A test vector exists for iroh's tickets only" (`docs/design.md:1604`) held at the reading of the
-  entry; since T-712, `docs/relay.md:2046` gives vectors of the liveness member too, and
+  entry; since T-712, `docs/relay.md:2048` gives vectors of the liveness member too, and
   `pod-identity`'s tests pin the key of the seed `0x11` (which `grants.json` uses, so both agree).
 - The Approach's `HELLO` is the layer's `GREETING` and `OPEN` (`Hello` in `pod-session`): the page
   names those records.
@@ -7568,16 +7568,21 @@ Drafted 2026-12-03 (no build in the draft; the lead fills each UNVERIFIED).
   (v2, v1); v3 runs `handshake::serverside_url_bound` against them; v2 and v1 run `serverside` in `unbound`, the one
   item with `#[allow(deprecated)]`. A failed handshake's line names its version (`iroh: a handshake of iroh-relay-v3
   failed: ...`). `meet::request` takes the SNI from the role's routes.
-- `crates/podssh-cli/src/relay_serve/roads.rs`: `names` and `iroh_names`; `relay serve`'s first line adds `(v3 for
-  NAMES, and v2 and v1)` after iroh's road, or `(v2 and v1 alone: the certificate names no host, ...)` with none.
+- `crates/podssh-cli/src/relay_serve/roads.rs`: `Follow` (the role's names and port) with `start` and `again`;
+  `relay serve`'s first line adds `(v3 for NAMES, and v2 and v1)` after iroh's road, or `(v2 and v1 alone: the
+  certificate names no host, ...)` with none. `crates/podssh-cli/src/relay_serve.rs` calls `again` after SIGHUP's
+  reload and at each tick of the watch (each minute: a changed `--cert` file, ACME's first or renewed certificate):
+  names that changed are held for the next handshake, with the line `the certificate's names changed: ...`.
 - Tests: `meet_iroh_tests.rs` (one table of the version for each offer, with a name and with none; the URLs of the
   names, a wildcard filled, a name that the role does not hold ignored, none with no name; texts that are no name);
   `tests/relay_meet_v3.rs` (a v3 signature for another URL refused with `signature invalid`; two clients of v3 alone
   meet, and one of each version; with no name a client of v3 alone is refused and one of each version meets at v2);
   `tests/meet_support/mod.rs`, the role and the clients that `relay_meet.rs` and `relay_meet_v3.rs` share;
-  `roads.rs` (the names, never a published one; the first line's words).
+  `roads.rs` (the names, never a published one; the first line's words; a change of the certificate's names held
+  once, with its line, and the same names again a no-op); `relay_meet_v3.rs` also changes the names while the role
+  runs, and a v3 client for the new name then meets.
 - `docs/relay.md` ("The relay role as a meeting point"): v3 and the names of its URLs.
 - `--lib serve::meet`: UNVERIFIED. `--test relay_meet`: UNVERIFIED. `--test relay_meet_v3`: UNVERIFIED.
   `podssh-cli` `relay_serve::roads` with `--features iroh`: UNVERIFIED. Clippy with `serve,derp,iroh-serve`: UNVERIFIED.
-- Waits: the names are read at the start; a certificate of other names (ACME's first certificate for another name, a
-  reload of `--cert`) takes a restart.
+- A change of the certificate's names reaches v3 within one tick of the watch (60 s) after ACME's work, and at once
+  after SIGHUP.

@@ -2026,8 +2026,10 @@ where its members used n0's iroh relays and Tailscale's DERP fleet.
   or `Host` only where it is one of those or one label under a wildcard of
   the certificate. With no name (a certificate of an address alone), the
   role offers v2 and v1 alone, as iroh-relay's own server does with no
-  relay URL, and its first line says so. The names are read at the start: a
-  certificate of other names takes a restart. Whom it
+  relay URL, and its first line says so. The names are read again at each
+  change of the certificate (SIGHUP, a changed file, ACME's first or renewed
+  certificate, seen within a minute), with a line, and bind the next
+  handshake with no restart. Whom it
   admits follows `--mint`: anyone, the keys of its list, the members of its
   net (an endpoint's key is a key of podssh's identity); `--mint nobody`
   stops the start (64). A refused endpoint gets iroh's denial, `not

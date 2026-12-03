@@ -10,6 +10,8 @@
 //! iroh's protocol v3 binds a client's signature to the relay's URL: the
 //! role's names make those URLs (T-1122), and with none it offers v2 and v1.
 
+use std::sync::Arc;
+
 use podssh_relay::serve::published::Published;
 use podssh_relay::serve::Mint;
 
@@ -88,20 +90,86 @@ fn iroh(_: &Mint) -> Result<String, Refusal> {
     })
 }
 
-/// The names by which a client reaches the role, as it starts: the DNS
-/// names of its certificate, the name of `--acme` (also before its
-/// certificate comes) and the host of `--resume-host`; never a name of
-/// `--publish`, which the node behind it answers.
-pub(super) fn names(s: &ServeArgs, source: &Source, certs: &Certs, published: &Published) -> Vec<String> {
-    let acme = match source {
-        Source::Acme { name, .. } => Some(name.as_str()),
-        Source::Files { .. } => None,
-    };
-    let leaf = certs.facts().map(|leaf| leaf.names).unwrap_or_default();
-    names_of(leaf, acme, s.resume_host.as_deref(), published)
+/// The names by which a client reaches the role, which bind iroh's protocol
+/// v3 (T-1122): the DNS names of the certificate served now, the name of
+/// `--acme` (also before its certificate comes) and the host of
+/// `--resume-host`; never a name of `--publish`, which the node behind it
+/// answers. Read at the start and again at each change of the certificate
+/// (a reload of `--cert`, ACME's first or renewed one), so that v3 takes a
+/// new name with no restart.
+pub(super) struct Follow {
+    acme: Option<String>,
+    resume_host: Option<String>,
+    published: Arc<Published>,
+    /// The listener's port, beside the default one.
+    port: u16,
 }
 
-/// [`names`] of the facts alone.
+impl Follow {
+    pub(super) fn new(s: &ServeArgs, source: &Source, published: &Arc<Published>, port: u16) -> Follow {
+        let acme = match source {
+            Source::Acme { name, .. } => Some(name.clone()),
+            Source::Files { .. } => None,
+        };
+        Follow { acme, resume_host: s.resume_host.clone(), published: published.clone(), port }
+    }
+
+    /// The names of the role with the certificate's `leaf` names.
+    fn names(&self, leaf: Vec<String>) -> Vec<String> {
+        names_of(leaf, self.acme.as_deref(), self.resume_host.as_deref(), &self.published)
+    }
+
+    /// Give iroh's road the names of `certs` as the role starts: the words
+    /// that the start's line adds after the road's.
+    pub(super) fn start(&self, certs: &Certs) -> String {
+        iroh_names(self.names(leaf_of(certs)), self.port)
+    }
+
+    /// The names of `certs` again, after its certificate may have changed:
+    /// the line that says so where they changed, else none. Nothing where
+    /// iroh's road is off.
+    pub(super) fn again(&self, certs: &Certs) -> Option<String> {
+        self.changed(leaf_of(certs))
+    }
+
+    /// [`Follow::again`] of the certificate's `leaf` names.
+    #[cfg(feature = "iroh")]
+    fn changed(&self, leaf: Vec<String>) -> Option<String> {
+        use podssh_relay::serve::meet;
+        if !meet::iroh() {
+            return None;
+        }
+        self.held(leaf)
+    }
+
+    /// No iroh road in this build: no names to follow.
+    #[cfg(not(feature = "iroh"))]
+    fn changed(&self, _: Vec<String>) -> Option<String> {
+        None
+    }
+
+    /// Hold the names of `leaf` where they differ from the names held now;
+    /// the line that says so.
+    #[cfg(feature = "iroh")]
+    fn held(&self, leaf: Vec<String>) -> Option<String> {
+        use podssh_relay::serve::meet;
+        let names = meet::IrohNames::new(self.names(leaf), [self.port]);
+        if names == meet::protocol::names() {
+            return None;
+        }
+        let line = format!("the certificate's names changed: iroh's relay protocol{}", iroh_words(&names));
+        meet::set_iroh_names(names);
+        Some(line)
+    }
+}
+
+/// The DNS names of the certificate that `certs` serves now; none before
+/// ACME's first one comes.
+fn leaf_of(certs: &Certs) -> Vec<String> {
+    certs.facts().map(|leaf| leaf.names).unwrap_or_default()
+}
+
+/// The names of the role, of its facts alone.
 fn names_of(leaf: Vec<String>, acme: Option<&str>, resume_host: Option<&str>, published: &Published) -> Vec<String> {
     let mut names = leaf;
     names.extend(acme.map(str::to_string));
@@ -120,7 +188,7 @@ fn names_of(leaf: Vec<String>, acme: Option<&str>, resume_host: Option<&str>, pu
 /// the road's: v3 for its names, or v2 and v1 alone with none. Nothing
 /// where the road is off.
 #[cfg(feature = "iroh")]
-pub(super) fn iroh_names(names: Vec<String>, port: u16) -> String {
+fn iroh_names(names: Vec<String>, port: u16) -> String {
     use podssh_relay::serve::meet;
     if !meet::iroh() {
         return String::new();
@@ -133,7 +201,7 @@ pub(super) fn iroh_names(names: Vec<String>, port: u16) -> String {
 
 /// No iroh road in this build: no words.
 #[cfg(not(feature = "iroh"))]
-pub(super) fn iroh_names(_: Vec<String>, _: u16) -> String {
+fn iroh_names(_: Vec<String>, _: u16) -> String {
     String::new()
 }
 
@@ -199,6 +267,27 @@ mod tests {
         assert_eq!(held, " (v3 for relay.example.org, and v2 and v1)");
         let bare = iroh_words(&IrohNames::new([], [443]));
         assert!(bare.starts_with(" (v2 and v1 alone: the certificate names no host"), "{bare}");
+    }
+
+    // T-1122: a change of the certificate's names reaches the handshake of
+    // v3, once, with a line; the same names again change nothing.
+    #[cfg(feature = "iroh")]
+    #[test]
+    fn the_names_of_v3_follow_a_change_of_the_certificate() {
+        use podssh_relay::serve::meet::protocol::names;
+        let published = Arc::new(Published::of(&["site.example.org=p-0123".to_string()]).unwrap());
+        let follow = Follow { acme: None, resume_host: None, published, port: 8443 };
+        let first = follow.held(vec!["a.example.org".into()]).expect("the first names");
+        assert!(first.ends_with(" (v3 for a.example.org, and v2 and v1)"), "{first}");
+        assert_eq!(follow.held(vec!["a.example.org".into()]), None, "the same names again");
+        // A reload of --cert, or ACME's renewal, for another name.
+        let renewed = follow.held(vec!["b.example.org".into(), "site.example.org".into()]).expect("a new name");
+        assert!(renewed.starts_with("the certificate's names changed: "), "{renewed}");
+        assert!(renewed.contains("v3 for b.example.org,"), "{renewed}");
+        assert_eq!(names().names(), ["b.example.org"]);
+        let bare = follow.held(vec![]).expect("no name");
+        assert!(bare.contains("v2 and v1 alone"), "{bare}");
+        assert!(names().is_empty());
     }
 
     #[cfg(not(feature = "iroh"))]

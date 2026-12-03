@@ -4,7 +4,8 @@
 //! against the URLs of its names. A role whose names hold the client's URL
 //! takes clients of v3 alone, which meet; a role whose names do not hold it
 //! refuses the signature; a role with no name (a bare address) offers v2
-//! and v1 alone. Its own binary, apart from `relay_meet.rs`: the names of
+//! and v1 alone; names that change while the role runs bind the next
+//! handshake. Its own binary, apart from `relay_meet.rs`: the names of
 //! the role are the process's, and this test changes them step by step.
 #![cfg(feature = "iroh-serve")]
 
@@ -47,4 +48,11 @@ async fn a_v3_client_meets_where_the_role_holds_its_name_and_is_refused_where_it
     assert!(!refused.contains("signature invalid"), "a version in common, not a signature: {refused}");
     let mut d = client(&url, 36).await.expect("a client of v2");
     meet(&mut a, &mut d, id(36)).await;
+
+    // The names change while the role runs, as `relay serve` holds them again
+    // at each change of its certificate: the next handshake of v3 takes the
+    // new name, with no restart.
+    set_iroh_names(IrohNames::new(["localhost.invalid".to_string(), "127.0.0.1".into()], [port]));
+    let mut e = client_from(&url, 37, ProtocolVersion::V3).await.expect("a client of v3 for the new name");
+    meet(&mut a, &mut e, id(37)).await;
 }

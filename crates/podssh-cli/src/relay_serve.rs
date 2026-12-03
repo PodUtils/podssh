@@ -88,6 +88,7 @@ struct Prepared {
     quic: Option<std::net::UdpSocket>,
     /// The owner's control socket of a cover (T-767).
     control: Option<serve::control::Control>,
+    names: roads::Follow,
 }
 
 fn prepare(s: &ServeArgs, ca_file: Option<&str>) -> Result<Prepared, Refusal> {
@@ -169,7 +170,8 @@ fn prepare(s: &ServeArgs, ca_file: Option<&str>) -> Result<Prepared, Refusal> {
     let sessions = quic::offered(sessions, &udp);
     let bound = listener.local_addr().map_err(|e| Refusal::config(podssh_ws::text::said(&e)))?;
     // The names that bind iroh's protocol v3, and its words after the road's (T-1122).
-    let derp = derp + &roads::iroh_names(roads::names(s, &source, &certs, &published), bound.port());
+    let names = roads::Follow::new(s, &source, &published, bound.port());
+    let derp = derp + &names.start(&certs);
     // The owner's socket of the documents that a cover moves, after the
     // capability drop: it is a file of this user (T-767).
     let control = match (s.control_socket.as_deref(), cover.is_some()) {
@@ -232,7 +234,7 @@ fn prepare(s: &ServeArgs, ca_file: Option<&str>) -> Result<Prepared, Refusal> {
     );
     let port_file = s.port_file.clone().map(|path| (path, bound.port()));
     let door = Door { acceptor, cleartext, sshd: owner_sshd, published, proxy: Arc::new(proxy) };
-    Ok(Prepared { listener, door, cfg: Arc::new(cfg), certs, shown, port_file, quic: udp, control })
+    Ok(Prepared { listener, door, cfg: Arc::new(cfg), certs, shown, port_file, quic: udp, control, names })
 }
 
 /// The listener of `listen`, then `give_up` once it is bound: the
@@ -364,7 +366,7 @@ fn serve_until_stopped(prepared: Prepared, err: &mut dyn Write) -> i32 {
             return EX_CONFIG;
         }
     };
-    let Prepared { listener, door, cfg, certs: kept, port_file, quic: udp, control, .. } = prepared;
+    let Prepared { listener, door, cfg, certs: kept, port_file, quic: udp, control, names, .. } = prepared;
     let control_path = control.as_ref().map(|c| c.path().to_string_lossy().into_owned());
     // SIGHUP is taken before a harness learns the port, so that none sent
     // after it ends the role.
@@ -448,13 +450,14 @@ fn serve_until_stopped(prepared: Prepared, err: &mut dyn Write) -> i32 {
                 }
                 () = hangups.next() => {
                     let _ = writeln!(said, "podssh relay serve: {}", kept.reload("SIGHUP"));
-                    // Each key's totals, beside the reload (T-636).
-                    for line in cfg.usage.lines() {
+                    // The names of iroh's v3 (T-1122) and each key's totals (T-636), beside the reload.
+                    for line in names.again(&kept).into_iter().chain(cfg.usage.lines()) {
                         let _ = writeln!(said, "podssh relay serve: {line}");
                     }
                 }
                 _ = watch.tick() => {
-                    if let Some(line) = kept.reload_if_changed() {
+                    // The names of iroh's v3 follow the certificate, ACME's too (T-1122).
+                    for line in kept.reload_if_changed().into_iter().chain(names.again(&kept)) {
                         let _ = writeln!(said, "podssh relay serve: {line}");
                     }
                 }
