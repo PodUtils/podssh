@@ -2012,13 +2012,22 @@ where its members used n0's iroh relays and Tailscale's DERP fleet.
   access and its registry of clients, which forwards each datagram to the
   key that it names. iroh-relay serves its route with hyper on a listener
   of its own; here the role's listener already read TLS and the head, so
-  the role answers the upgrade (`Sec-WebSocket-Protocol` of `iroh-relay-v2`
-  or `iroh-relay-v1`, the newest offered; none is 400; not `iroh-relay-v3`,
-  whose challenge binds the URL that the client dialed, which the role does
-  not know) and hands the
-  session's binary messages to iroh-relay, as iroh-relay's own embedding
-  test with axum does. The role's TLS exporter is not reachable there, so
-  a client proves its key by the challenge, one round trip more. Whom it
+  the role answers the upgrade (`Sec-WebSocket-Protocol` of `iroh-relay-v3`,
+  `-v2` or `-v1`, the newest offered; none is 400) and hands the session's
+  binary messages to iroh-relay, as its own embedding test with axum does.
+  The role's TLS exporter is not reachable there, so a client proves its key
+  by the challenge, one round trip more. From v3 on, the client signs the
+  challenge with the URL that it dialed, and the role checks it against its
+  own URLs (`meet_iroh_urls.rs`, T-1122), so that a signature that another
+  relay saw is refused here (`signature invalid`). The URLs are `https://`
+  and `http://` of each name that the role holds, at the default port and at
+  the listener's: the DNS names of its certificate, the name of `--acme`, the
+  host of `--resume-host`, never a name of `--publish`; and the request's SNI
+  or `Host` only where it is one of those or one label under a wildcard of
+  the certificate. With no name (a certificate of an address alone), the
+  role offers v2 and v1 alone, as iroh-relay's own server does with no
+  relay URL, and its first line says so. The names are read at the start: a
+  certificate of other names takes a restart. Whom it
   admits follows `--mint`: anyone, the keys of its list, the members of its
   net (an endpoint's key is a key of podssh's identity); `--mint nobody`
   stops the start (64). A refused endpoint gets iroh's denial, `not

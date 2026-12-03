@@ -168,6 +168,8 @@ fn prepare(s: &ServeArgs, ca_file: Option<&str>) -> Result<Prepared, Refusal> {
     })?;
     let sessions = quic::offered(sessions, &udp);
     let bound = listener.local_addr().map_err(|e| Refusal::config(podssh_ws::text::said(&e)))?;
+    // The names that bind iroh's protocol v3, and its words after the road's (T-1122).
+    let derp = derp + &roads::iroh_names(roads::names(s, &source, &certs, &published), bound.port());
     // The owner's socket of the documents that a cover moves, after the
     // capability drop: it is a file of this user (T-767).
     let control = match (s.control_socket.as_deref(), cover.is_some()) {

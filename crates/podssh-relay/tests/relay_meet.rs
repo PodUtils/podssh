@@ -7,76 +7,18 @@
 //! its keys alone. Its own binary: the road is turned on for the process.
 #![cfg(feature = "iroh-serve")]
 
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+mod meet_support;
 
-use iroh_base::{EndpointId, RelayUrl, SecretKey};
-use iroh_dns::dns::DnsResolver;
-use iroh_relay::client::{Client, ClientBuilder};
-use iroh_relay::protos::relay::{ClientToRelayMsg, Datagrams, RelayToClientMsg};
-use iroh_relay::tls::{default_provider, CaTlsConfig};
-use n0_future::{SinkExt, StreamExt};
+use iroh_base::{EndpointId, RelayUrl};
+use iroh_relay::client::Client;
+use iroh_relay::protos::relay::RelayToClientMsg;
+use meet_support::{client, id, meet, role, send, HELLO, LIMIT};
+use n0_future::StreamExt;
 use podssh_relay::identity::Identity;
 use podssh_relay::serve::keys::List;
-use podssh_relay::serve::{self, meet, Config, Mint};
+use podssh_relay::serve::Mint;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-
-const LIMIT: Duration = Duration::from_secs(20);
-/// What a client sends until its peer is up: iroh-relay drops a datagram to
-/// a key that is not registered yet.
-const HELLO: &[u8] = b"hello";
-
-/// The role on a free port of the loopback, with iroh's road on; its URL as
-/// an iroh endpoint names a relay, and its events.
-async fn role(mint: Mint) -> (RelayUrl, Arc<Mutex<Vec<String>>>) {
-    meet::enable_iroh();
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port on the loopback");
-    let port = listener.local_addr().unwrap().port();
-    let events = Arc::new(Mutex::new(Vec::new()));
-    let said = events.clone();
-    let say: serve::Events = Box::new(move |line: &str| said.lock().unwrap().push(line.to_string()));
-    let cfg = Arc::new(Config {
-        version: "podssh test".into(),
-        mint,
-        tokens: serve::tokens::Tokens::new([5; 32]),
-        policy: Default::default(),
-        egress: Default::default(),
-        limits: Default::default(),
-        pairs: Default::default(),
-        resumes: Default::default(),
-        answered: Default::default(),
-        brake: Default::default(),
-        usage: Default::default(),
-        cover: None,
-        events: Some(say),
-    });
-    tokio::spawn(async move {
-        while let Ok((tcp, peer)) = listener.accept().await {
-            tokio::spawn(serve::serve_from(tcp, cfg.clone(), None, Some(peer.ip())));
-        }
-    });
-    let url = format!("http://127.0.0.1:{port}").parse().expect("the role's URL");
-    (url, events)
-}
-
-/// A client of n0's code with the key of `seed`, as an endpoint dials its
-/// relay: `Err` with iroh's words when the relay refuses it.
-async fn client(url: &RelayUrl, seed: u8) -> Result<Client, String> {
-    let tls = CaTlsConfig::default().client_config(default_provider()).expect("a TLS configuration");
-    let builder = ClientBuilder::new(url.clone(), SecretKey::from_bytes(&[seed; 32]), DnsResolver::new());
-    let connected = tokio::time::timeout(LIMIT, builder.tls_client_config(tls).connect()).await;
-    connected.expect("a handshake in time").map_err(|e| format!("{e:#}"))
-}
-
-fn id(seed: u8) -> EndpointId {
-    SecretKey::from_bytes(&[seed; 32]).public()
-}
-
-async fn send(from: &mut Client, to: EndpointId, payload: &[u8]) {
-    let datagram = ClientToRelayMsg::Datagrams { dst_endpoint_id: to, datagrams: Datagrams::from(payload) };
-    from.send(datagram).await.expect("the relay takes a datagram");
-}
 
 /// The next datagram of `client` past the hellos: its sender and its bytes.
 async fn datagram(client: &mut Client) -> (EndpointId, Vec<u8>) {
@@ -87,33 +29,6 @@ async fn datagram(client: &mut Client) -> (EndpointId, Vec<u8>) {
                     return (remote_endpoint_id, datagrams.contents.to_vec());
                 }
             }
-            Some(Ok(_)) => {}
-            other => panic!("the relay ended the client: {other:?}"),
-        }
-    }
-}
-
-/// Until `to` hears `from`: a hello each 50 ms, as `to` may not be
-/// registered when its handshake ends. One read of `to` stays pending
-/// beside the hellos: a read dropped midway can lose its frame, which a
-/// slow host met (the gate's `libs` at `abebb7c`).
-async fn meet(from: &mut Client, to: &mut Client, to_id: EndpointId) {
-    let deadline = tokio::time::Instant::now() + LIMIT;
-    let mut tick = tokio::time::interval(Duration::from_millis(50));
-    loop {
-        let next = to.next();
-        tokio::pin!(next);
-        let got = loop {
-            tokio::select! {
-                got = &mut next => break got,
-                _ = tick.tick() => {
-                    assert!(tokio::time::Instant::now() < deadline, "the two clients never met through the role");
-                    send(from, to_id, HELLO).await;
-                }
-            }
-        };
-        match got {
-            Some(Ok(RelayToClientMsg::Datagrams { .. })) => return,
             Some(Ok(_)) => {}
             other => panic!("the relay ended the client: {other:?}"),
         }

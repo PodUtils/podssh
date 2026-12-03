@@ -5751,7 +5751,7 @@ Plant: change one byte of a codec; the vector test fails.
   through `podssh_ws::frame`. Only the relay role's tokens are podssh's own code
   (`crates/podssh-relay/src/serve/tokens.rs`).
 - "A test vector exists for iroh's tickets only" (`docs/design.md:1604`) held at the reading of the
-  entry; since T-712, `docs/relay.md:2037` gives vectors of the liveness member too, and
+  entry; since T-712, `docs/relay.md:2046` gives vectors of the liveness member too, and
   `pod-identity`'s tests pin the key of the seed `0x11` (which `grants.json` uses, so both agree).
 - The Approach's `HELLO` is the layer's `GREETING` and `OPEN` (`Hello` in `pod-session`): the page
   names those records.
@@ -7509,7 +7509,7 @@ Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcr
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -7517,12 +7517,12 @@ iroh 1.6.0's clients offer `iroh-relay-v3`, in which the client signs its challe
 signature that one relay saw cannot be replayed at another. The relay role (`podssh relay serve --relay-roads iroh`)
 runs iroh-relay's `handshake::serverside` with no relay URL, which cannot check such a signature: with v3 offered, 3 of
 the 4 tests of `crates/podssh-relay/tests/relay_meet.rs` failed. The take keeps the role at v2 and v1
-(`crates/podssh-relay/src/serve/meet_iroh.rs:55`), as iroh-relay's own server does with no relay URL, and allows the
+(`crates/podssh-relay/src/serve/meet_iroh.rs:61`), as iroh-relay's own server does with no relay URL, and allows the
 deprecated `serverside` with a comment. The role thus lacks v3's protection against a replayed signature.
 
 ## Premise
 
-- `OFFERED` holds `V2` and `V1` alone (`crates/podssh-relay/src/serve/meet_iroh.rs:55`).
+- `OFFERED` holds `V2` and `V1` alone (`crates/podssh-relay/src/serve/meet_iroh.rs:61`).
 - iroh-relay 1.6 marks `serverside` deprecated in favour of a handshake bound to `RelayUrls`.
 
 ## Approach
@@ -7532,12 +7532,52 @@ deprecated `serverside` with a comment. The role thus lacks v3's protection agai
 2. Where the role has no name (a bare address), keep v2 and v1 and say so in `relay serve`'s first line.
 3. Remove the `#[allow(deprecated)]` when no path calls `serverside`.
 
+## Correction
+
+`podssh relay serve` has no `--host` (`crates/podssh-cli/src/relay_serve/args.rs`). The names that the role holds are
+the DNS names of its certificate (`Certs::facts`), the name of `--acme` (also before its certificate comes) and the host
+of `--resume-host`, never a name of `--publish`. A request's SNI or `Host` is taken only where it is one of those names
+or one label under a wildcard of the certificate: a name that the request alone gave would let a relay replay here a
+signature for its own name, which is the attack that v3 stops. `serverside` stays for a handshake of v2 or v1 (a client
+of an older iroh, or a role with no name), as iroh 1.6 has no other handshake that binds no URL; its
+`#[allow(deprecated)]` moves onto the one function that calls it (`unbound`), and no path of v3 calls it. A client of
+iroh 1.6 offers no version below its `min_protocol_version` and none above it, so "a client of v2" is a client that
+offers each version, met at v2 where the role has no name.
+
 ## Prove
 
 ```sh
 cargo test -p podssh-relay --features serve,derp,iroh-serve --lib serve::meet
 cargo test -p podssh-relay --features serve,derp,iroh-serve --test relay_meet
+cargo test -p podssh-relay --features serve,derp,iroh-serve --test relay_meet_v3
+cargo test -p podssh-cli --features iroh --bin podssh relay_serve::roads
 ```
 
 A client of iroh 1.6 meets through the role on v3; a v3 signature for another URL is refused; a client of v2 still
 meets.
+
+## Done
+
+Drafted 2026-12-03 (no build in the draft; the lead fills each UNVERIFIED).
+
+- `crates/podssh-relay/src/serve/meet_iroh_urls.rs` (new): `Names`, the role's names and ports, held once for the
+  process (`set_iroh_names`), and `Names::urls`, the `RelayUrls` of one request: `https://` and `http://` of each name,
+  at the default port and at the listener's; the request's SNI or `Host` only where the role holds it (also one label
+  under a wildcard), with the `Host`'s port; none with no name.
+- `crates/podssh-relay/src/serve/meet_iroh.rs`: `OFFERED` is v3, v2, v1 where the request has URLs, else `UNBOUND`
+  (v2, v1); v3 runs `handshake::serverside_url_bound` against them; v2 and v1 run `serverside` in `unbound`, the one
+  item with `#[allow(deprecated)]`. A failed handshake's line names its version (`iroh: a handshake of iroh-relay-v3
+  failed: ...`). `meet::request` takes the SNI from the role's routes.
+- `crates/podssh-cli/src/relay_serve/roads.rs`: `names` and `iroh_names`; `relay serve`'s first line adds `(v3 for
+  NAMES, and v2 and v1)` after iroh's road, or `(v2 and v1 alone: the certificate names no host, ...)` with none.
+- Tests: `meet_iroh_tests.rs` (one table of the version for each offer, with a name and with none; the URLs of the
+  names, a wildcard filled, a name that the role does not hold ignored, none with no name; texts that are no name);
+  `tests/relay_meet_v3.rs` (a v3 signature for another URL refused with `signature invalid`; two clients of v3 alone
+  meet, and one of each version; with no name a client of v3 alone is refused and one of each version meets at v2);
+  `tests/meet_support/mod.rs`, the role and the clients that `relay_meet.rs` and `relay_meet_v3.rs` share;
+  `roads.rs` (the names, never a published one; the first line's words).
+- `docs/relay.md` ("The relay role as a meeting point"): v3 and the names of its URLs.
+- `--lib serve::meet`: UNVERIFIED. `--test relay_meet`: UNVERIFIED. `--test relay_meet_v3`: UNVERIFIED.
+  `podssh-cli` `relay_serve::roads` with `--features iroh`: UNVERIFIED. Clippy with `serve,derp,iroh-serve`: UNVERIFIED.
+- Waits: the names are read at the start; a certificate of other names (ACME's first certificate for another name, a
+  reload of `--cert`) takes a restart.

@@ -7,10 +7,14 @@
 //! podssh's identity); DERP's node keys by `--derp-keys FILE`, or each one
 //! where the role mints for anyone, as derper with no `--verify-clients`.
 //! A road that would admit nobody stops the start. No listener of its own.
+//! iroh's protocol v3 binds a client's signature to the relay's URL: the
+//! role's names make those URLs (T-1122), and with none it offers v2 and v1.
 
+use podssh_relay::serve::published::Published;
 use podssh_relay::serve::Mint;
 
-use super::derp;
+use super::certs::{Certs, Source};
+use super::{derp, ServeArgs};
 use crate::relay_settings::Refusal;
 
 /// The roads that `--relay-roads` named.
@@ -84,6 +88,65 @@ fn iroh(_: &Mint) -> Result<String, Refusal> {
     })
 }
 
+/// The names by which a client reaches the role, as it starts: the DNS
+/// names of its certificate, the name of `--acme` (also before its
+/// certificate comes) and the host of `--resume-host`; never a name of
+/// `--publish`, which the node behind it answers.
+pub(super) fn names(s: &ServeArgs, source: &Source, certs: &Certs, published: &Published) -> Vec<String> {
+    let acme = match source {
+        Source::Acme { name, .. } => Some(name.as_str()),
+        Source::Files { .. } => None,
+    };
+    let leaf = certs.facts().map(|leaf| leaf.names).unwrap_or_default();
+    names_of(leaf, acme, s.resume_host.as_deref(), published)
+}
+
+/// [`names`] of the facts alone.
+fn names_of(leaf: Vec<String>, acme: Option<&str>, resume_host: Option<&str>, published: &Published) -> Vec<String> {
+    let mut names = leaf;
+    names.extend(acme.map(str::to_string));
+    // `HOST[:PORT]`: the name alone.
+    let host = resume_host.map(|host| match host.rsplit_once(':') {
+        Some((name, port)) if !name.ends_with(':') && port.parse::<u16>().is_ok() => name,
+        _ => host,
+    });
+    names.extend(host.map(str::to_string));
+    names.retain(|name| !published.holds(name));
+    names
+}
+
+/// Give iroh's road the role's `names` and the listener's `port`, which
+/// bind the signature of v3; the words that the start's line adds after
+/// the road's: v3 for its names, or v2 and v1 alone with none. Nothing
+/// where the road is off.
+#[cfg(feature = "iroh")]
+pub(super) fn iroh_names(names: Vec<String>, port: u16) -> String {
+    use podssh_relay::serve::meet;
+    if !meet::iroh() {
+        return String::new();
+    }
+    let names = meet::IrohNames::new(names, [port]);
+    let words = iroh_words(&names);
+    meet::set_iroh_names(names);
+    words
+}
+
+/// No iroh road in this build: no words.
+#[cfg(not(feature = "iroh"))]
+pub(super) fn iroh_names(_: Vec<String>, _: u16) -> String {
+    String::new()
+}
+
+#[cfg(feature = "iroh")]
+fn iroh_words(names: &podssh_relay::serve::meet::IrohNames) -> String {
+    match names.names() {
+        [] => " (v2 and v1 alone: the certificate names no host, and v3 binds a client's signature to the \
+               relay's name)"
+            .into(),
+        held => format!(" (v3 for {}, and v2 and v1)", held.join(" ")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,6 +177,28 @@ mod tests {
         let refused = of(Some("iroh"), None, &Mint::Nobody).expect_err("nobody");
         assert_eq!(refused.code, crate::exit_codes::EXIT_USAGE);
         assert!(refused.message.contains("--mint nobody admits none"), "{}", refused.message);
+    }
+
+    // T-1122: the names that bind v3, never a published one, and the words
+    // of the start's line with names and with none.
+    #[test]
+    fn the_names_of_v3_are_the_role_s_own_and_never_a_published_one() {
+        let published = Published::of(&["site.example.org=p-0123".to_string()]).unwrap();
+        let leaf = vec!["relay.example.org".to_string(), "site.example.org".into()];
+        let names = names_of(leaf, Some("acme.example.org"), Some("one.example.org:8443"), &published);
+        assert_eq!(names, ["relay.example.org", "acme.example.org", "one.example.org"]);
+        assert_eq!(names_of(vec![], None, Some("[::1]:443"), &published), ["[::1]"]);
+        assert!(names_of(vec![], None, None, &published).is_empty());
+    }
+
+    #[cfg(feature = "iroh")]
+    #[test]
+    fn the_start_s_line_says_v3_for_the_names_or_v2_and_v1_alone() {
+        use podssh_relay::serve::meet::IrohNames;
+        let held = iroh_words(&IrohNames::new(["relay.example.org".to_string()], [443]));
+        assert_eq!(held, " (v3 for relay.example.org, and v2 and v1)");
+        let bare = iroh_words(&IrohNames::new([], [443]));
+        assert!(bare.starts_with(" (v2 and v1 alone: the certificate names no host"), "{bare}");
     }
 
     #[cfg(not(feature = "iroh"))]
