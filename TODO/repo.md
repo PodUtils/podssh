@@ -6133,6 +6133,41 @@ far end gives the codec the pane's size (`Transfer::set_size`, again on a resize
 `-D warnings`: no warning; `cargo fmt --check`: clean; `cargo test --locked --no-fail-fast`: 4,563 passed, the
 failures the two above (repaired) and `job_far`'s three of this shell's `rm` stand-in; `cargo test -p podssh-cli
 --lib`: 1,426 passed after the repairs.
+
+2026-12-03, the take of podcrates `v0.88.0` (`ccfca29`): each `Cargo.toml` pin, the 39 `PodUtils/podcrates` entries of
+`Cargo.lock` (resolved with Rust 1.99.0) and `issue-sync.yml` (`@ccfca29070521af2dfc9c9be78b740c8642e022d`).
+`adoption/podssh/` held no patch, so the take was by hand. iroh 1.6.0 (PodUtils/podcrates@T-1103): podssh-cli's
+`iroh` takes `>=1.6.0, <1.7`, podssh-relay's `iroh-relay`, `iroh-base` and `iroh-dns` take 1.6.0 and its `noq` 1.6,
+and the root's `[patch.crates-io]` keeps `iroh-relay` on `PodUtils/podcrates:vendor/iroh-relay` 1.6.0 at the tag. The relay role's
+`/relay` offers `iroh-relay-v2` and `-v1` alone (`serve/meet_iroh.rs`, `OFFERED`): iroh 1.6's client offers v3
+first, whose challenge binds the URL that the client dialed, and the role runs the handshake with no URLs, so with
+v3 three of the four tests of `tests/relay_meet.rs` failed (measured with the filter taken out); the handshake of
+v2 is allowed past its deprecation. The breaking changes: `answer_wait: AnswerWait::Bound` in each
+`vless`/`trojan`/`vmess::Dial` (the wait as before; PodUtils/podcrates@T-1528); `dial_target`, `Routes::open` and
+`TcpHandler::Stream` are `Prefixed<pod_proxy::Stream>` (PodUtils/podcrates@T-1434, PodUtils/podcrates@T-1930): `reverse::tcp::dial_target`,
+`node_unix_open::open` (a Unix route as `Stream::Tcp` with no byte given back), the exit's `ExitDial`
+(`node_exit::dial`, `Stream::Tcp`), the keeper of `--no-e2e` (`node_upgrade::tcp_keeper`) and a `Movable` of
+`Prefixed<Stream>` through `pod_relay::reverse::tcp::socket` (`session/handover.rs`, feature `pair`); `e2e::hold::holds()`
+gives the holds that taker once (PodUtils/podcrates@T-1955), as podssh's own `Routed` serves `Routes::open_with`;
+`derp::servers::answers` gives `pod_derp`'s `Unanswered`, so a search of the DERP servers stops at a failure of the
+proxy (PodUtils/podcrates@T-1681); a pair's name is lower case alone (PodUtils/podcrates@T-1682):
+`podssh_ws::names::check_node_name` is `pod_core::names::check_node_name`, since a node reads no route word with an
+upper-case letter, the refusals of a route, a share and a service name say "lower-case letters", the manual's
+`pair-LABEL.json` and `operator-NAME.json` come from a lower-case label, and `tests/serve_install.rs` pins `B`;
+the table of `sysexits` in `exitmap_tests.rs` has 74 as `Class::IoErr` (PodUtils/podcrates@T-1413). `pod-tls` offers
+secp384r1 (PodUtils/podcrates@T-1862), which closes T-1089. No script or workflow greps a changed line of the tag's
+"Error texts". `pod-tpm`'s `Tbs::open(limits)` is not taken: podssh's `tpm/windows.rs` keeps its own context of TBS, so
+nothing of podssh calls the changed function; the Windows build is not checked here (no `x86_64-pc-windows-gnu`
+target or MinGW). Verified (cloud container, Linux x86_64, Rust 1.99.0): clippy of the gate's packages, of the
+features `podssh-cli/iroh-test`, `serve,plain-ws,quick,quic` and `warp` with `-D warnings`: no warning; `cargo fmt
+--check` of the four core crates: clean; `cargo test --no-fail-fast -p podssh-relay -p podssh-ws -p podssh-ssh`:
+1,161 passed; `-p podssh-cli -p podssh-ws`: 3,082 passed, the failures the three above (repaired: `--lib` 1,521 and
+`serve_install` 9 then passed) and `job_far`'s three of this shell's `rm` stand-in; `-p podssh-relay --features
+serve,derp,iroh-serve --lib -- serve::meet serve::derp` 19 and `--features serve,iroh-serve --test relay_meet` 4;
+`-p podssh-cli --features podssh-cli/iroh-test` `--lib` 1,529 and the iroh tests (`iroh_road`, `iroh_cli`,
+`chat_iroh`, `pipe_iroh`, `pipe_iroh_record`, `relay_serve_iroh_net`) 17; `--features podssh-cli/ts` `--lib` 1,523
+and `ts_probe` 9; `podssh-todo`, `podssh-core`, `podssh-probe` and `podssh-gsr`: each passed;
+`python3 scripts/check-repo.py` and `cargo todo check`: ok.
 # T-685: The checks of the retired rules: the gate's `CC=/nonexistent` and its steps at a minimum Rust, edition 2021
 
 **Source:** the operator, 2026-11-05: "we use whatever is necessary, including c, zig, modern rust,
