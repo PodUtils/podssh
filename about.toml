@@ -31,3 +31,8 @@ targets = [
   "x86_64-pc-windows-msvc",
   "aarch64-pc-windows-msvc",
 ]
+
+# bzip2's own permissive license, for this crate alone (deny.toml's exception):
+# pod-release's bzip2 reads the archives of `podssh update`.
+[libbz2-rs-sys]
+accepted = ["bzip2-1.0.6"]

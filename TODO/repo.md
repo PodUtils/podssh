@@ -6168,6 +6168,11 @@ serve,derp,iroh-serve --lib -- serve::meet serve::derp` 19 and `--features serve
 `chat_iroh`, `pipe_iroh`, `pipe_iroh_record`, `relay_serve_iroh_net`) 17; `--features podssh-cli/ts` `--lib` 1,523
 and `ts_probe` 9; `podssh-todo`, `podssh-core`, `podssh-probe` and `podssh-gsr`: each passed;
 `python3 scripts/check-repo.py` and `cargo todo check`: ok.
+
+2026-12-03, the push of the take (`846f7f3`, run 47137812574): `deny` failed: `pod-release` `v0.88.0` reads bzip2
+through `libbz2-rs-sys` 0.2.7, whose license is bzip2's own (SPDX `bzip2-1.0.6`, permissive, the notice kept).
+`deny.toml` allows it for that crate alone, and `about.toml` accepts it for that crate, so the notices of a release
+carry its text. `cargo deny --locked check licenses bans sources` (0.22.3): bans ok, licenses ok, sources ok.
 # T-685: The checks of the retired rules: the gate's `CC=/nonexistent` and its steps at a minimum Rust, edition 2021
 
 **Source:** the operator, 2026-11-05: "we use whatever is necessary, including c, zig, modern rust,

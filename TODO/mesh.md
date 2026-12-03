@@ -2928,6 +2928,11 @@ alone, as the beta's notes say ("podssh 1.0.1 is the newest release: nothing to 
 now takes the newest release that is not a prerelease, and reaches a beta by `--version`
 (`279a283`); its run again passed.
 
+2026-12-03, for the notes of the next beta: since podcrates `v0.88.0` (taken at `846f7f3`), a pair name, a route, a
+share's name and a label of `podssh net` take lower-case letters alone, as the live relay does (HTTP 400). A label or
+route that a user stored with an upper-case letter is refused at the start with one line; the notes say so, with the
+fix (rename it in lower case). The relay role's iroh relay offers v2 and v1 alone until T-1122.
+
 # T-447: `podssh relay serve` takes its certificate from ACME, and reads it again on SIGHUP
 
 **Source:** the Correction of T-169 (2026-11-02), its Approach item 1, which T-169's first cut

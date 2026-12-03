@@ -106,6 +106,10 @@ exceptions = [
   # Yggdrasil's router (feature yggdrasil, T-735): copyleft for each file, the
   # crate unchanged in its own repository, as ZeroTier's core is (T-733).
   { allow = ["MPL-2.0"], crate = "ironwood" },
+  # bzip2's own permissive license (SPDX bzip2-1.0.6: keep the notice), through
+  # pod-release's bzip2 since podcrates v0.88.0: the archives of `podssh
+  # update`. The crate is a port in Rust, unchanged.
+  { allow = ["bzip2-1.0.6"], crate = "libbz2-rs-sys" },
 ]
 
 [bans]
