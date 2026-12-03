@@ -96,7 +96,7 @@ road). Each has a planted run that must fail. The results, with their dates, are
 | Proxy lists, VLESS, Trojan, TUIC, ACME, MQTT, TURN, Outline, hostc | `proxy-lists-interop.yml`, `vless-interop.yml`, `trojan-interop.yml`, `tuic-interop.yml`, `acme-interop.yml`, `mqtt-interop.yml`, `turn-interop.yml`, `outline-interop.yml`, `hostc-interop.yml` | `mqtt-interop.yml` holds the job `filehost-0x0` of T-738 |
 | HTTP Relay's demo (T-576) | `httprelay-probe.yml`, daily at 14:17 UTC | its `VERDICT` lines are the measurement; the demo had not answered once when last read (2026-11-14) |
 | The file hosts (T-738) | `filehost-live.yml`, `mqtt-interop.yml` (`filehost-0x0`) | `filehost-0x0` against a pinned `mia/0x0` passed on `main` at `2af14f3` (run 46095442230) |
-| The split HTTP road through squid, the HTTP/2 road through Apache's `H2WebSockets` (T-898) | `scripts/interop-split-squid.sh`, `scripts/interop-h2ws-apache.sh`, by hand (no workflow yet; `acme-interop.yml` is the pattern) | 8 of 8 and 7 of 7 on a cloud container, 2026-12-03 (`apt-get install squid-openssl apache2 iproute2`) |
+| The split HTTP road through squid, the HTTP/2 road through Apache's `H2WebSockets` (T-898) | `scripts/interop-split-squid.sh`, `scripts/interop-h2ws-apache.sh`, `proxy-roads-interop.yml` (a push on their paths, or a dispatch with a gate's `run`; T-1121) | 8 of 8 and 7 of 7 on `ubuntu-24.04`, run 47137599721 at `846f7f3`, 2026-12-03 |
 | What a user feels on a shaped link (T-660, T-670) | `feel-netem.yml`, by hand with `run=` a gate's run id | runs 47049417401 and 47095072582, 2026-12-03 |
 
 ## How to test

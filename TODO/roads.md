@@ -11027,7 +11027,7 @@ Merged 2026-11-26 from the worker's draft and built: the relay's tests with the 
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -11072,10 +11072,10 @@ gh workflow run proxy-roads-interop.yml -R PodUtils/podssh --ref main -f run=RUN
 
 ## Done
 
-Drafted 2026-12-03 by a drafting agent; UNVERIFIED (nothing was built or run).
+Drafted 2026-12-03 by a drafting agent; verified by the two runs below.
 
 - Changed: `.github/workflows/proxy-roads-interop.yml`, `TODO/roads.md`, `TODO/INDEX.md`.
-- Result: UNVERIFIED. Left to the run on a GitHub runner: that both scripts pass there (8 of 8 and 7 of 7, the `env`
+- Result: verified by the runs below. The draft left to the run on a GitHub runner: that both scripts pass there (8 of 8 and 7 of 7, the `env`
   checks `split-squid.cut-kill` and the sshd check of the Apache run allowed); that the runner's squid and Apache
   packages are the versions that the scripts need (squid with `security_file_certgen`, Apache 2.4.58 or later); that
   nothing of the image (AppArmor's profile of squid or of Apache) stops the two servers; that the push's paths start
@@ -11085,3 +11085,7 @@ Drafted 2026-12-03 by a drafting agent; UNVERIFIED (nothing was built or run).
 squid's harness 8 of 8 (`split-squid.cut-kill` ran: `ss -K` closed 2 of squid's connections to the role); Apache 2.4.58's
 harness 6 of 7, `h2ws-apache.ssh` `env`: "Missing privilege separation directory: /run/sshd". The setup step now makes
 `/run/sshd`; the push that carries it runs the workflow again by its paths.
+
+2026-12-03, the second run (the push of `846f7f3`, which carries `/run/sshd`, run 47137599721): passed. squid's harness
+8 of 8 (`split-squid.order`: each of 384 chunks came once, in order), Apache's 7 of 7 (`h2ws-apache.ssh` ran against the
+runner's sshd). The push's paths started both runs, and `docs/HANDOFF.md`'s row of T-898 names the workflow.
