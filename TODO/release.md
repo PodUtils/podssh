@@ -1465,7 +1465,7 @@ the next tag.
 **Milestone:** backlog
 **Priority:** P3
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -1558,3 +1558,10 @@ Drafted 2026-12-02 by a drafting agent; not run in the draft (nothing was built 
 
 Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1083, T-1086, T-1085 and T-1074 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`, and of the slim build (`--no-default-features --features slim-serve`): clean after its own lines; rustfmt: clean; two files past 500 lines split at the merge (`serve_where.rs` from `serve.rs`, `server/drive.rs` from `server/mod.rs`); `cargo test --locked --no-fail-fast` of the default members: 4,679 passed, the failures the manual's rule of 25 words (sentences of these entries split), `llms-full.txt` (written again), `job_far`'s three of the shell's `rm` stand-in, and T-1098; `podssh-cli --lib` then 1,463 passed. the slim build's clippy, as `scripts/gate.sh` runs it: clean. Not yet run: `release.yml`'s job `linux-slim` (its static musl binaries, `check-static.sh`, `release-short.sh --slim` and the sizes in the notes), at the next run of the release workflow.
 
+2026-12-03: `release.yml` by hand at `db2f1e4` (a dry run, run 47049421649): the jobs `linux slim
+x86_64-unknown-linux-musl` and `linux slim aarch64-unknown-linux-musl` passed. Each binary is static
+(`check-static.sh`: no NEEDED entry and no program interpreter, a static PIE); `release-short.sh --net --slim` on
+x86_64: `--version`, the manual (15,358 lines), keygen, `iroh:x` and `warp://` refused with 70 with the full binary
+named, and `proxy github.com 22` through the live relay; on aarch64 its checks of the slim build passed too. Sizes:
+the slim x86_64 binary 27,993,600 bytes, aarch64 20,984,744; zipped as artifacts, 12,748,457 against the full
+binary's 15,373,685. The Prove holds whole.

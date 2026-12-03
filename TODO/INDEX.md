@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1044 entries: 3 open, 34 partial, 15 blocked, 992 done.**
+**1044 entries: 3 open, 33 partial, 15 blocked, 993 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 114 | 124 |
 | P2 | 1 | 21 | 4 | 370 | 396 |
-| P3 | 2 | 7 | 7 | 507 | 523 |
-| **All** | 3 | 34 | 15 | 992 | 1044 |
+| P3 | 2 | 6 | 7 | 508 | 523 |
+| **All** | 3 | 33 | 15 | 993 | 1044 |
 
 ## Entries
 
@@ -1092,7 +1092,7 @@ repository and CI).
 | [T-1083](serve.md) | P2 | L | M5 | feature | done | `podssh serve`: a channel window that grows with the path, and a pipelined SFTP server |
 | [T-1084](relay.md) | P2 | M | M10 | feature | done | A client takes a relay role's session budget above 64 MiB, and the role's road window grows to 16 MiB |
 | [T-1085](ssh.md) | P3 | M | backlog | feature | partial | `vsock://` and `podvm://` as targets of a jump |
-| [T-1086](release.md) | P3 | M | backlog | feature | partial | A slim build profile for small bootstrap hosts |
+| [T-1086](release.md) | P3 | M | backlog | feature | done | A slim build profile for small bootstrap hosts |
 | [T-1087](serve.md) | P2 | M | backlog | feature | done | `podssh serve --gateway approve:URL`: logins that an approval service decides |
 | [T-1088](robustness.md) | P1 | S | none | defect | done | `deny` is red on two advisories: curve25519-dalek's AVX-512 backend and snow's handshake rollback |
 | [T-1089](robustness.md) | P1 | S | M10 | defect | blocked | The magic-wormhole relays of Least Authority take secp384r1 alone, which pod-tls does not offer |
