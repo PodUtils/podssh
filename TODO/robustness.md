@@ -4583,7 +4583,7 @@ passed on macOS in each gate before it since T-828.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -4620,6 +4620,10 @@ product answers rightly, with no side file; the race is the test's. Step 2: the 
 is taken, within 10 s, then judges the side file as before. Run here (Linux): `cargo test -p podssh-cli --lib cp::resume` 15 runs in 15 passed. The proof is the macOS job.
 
 2026-11-27: podcrates `v0.86.0` (PodUtils/podcrates@T-1401, COORD-150 #360) taken; `FileLock` now unlocks before closing its descriptor on drop so a forked child's inherited descriptor cannot keep the `flock(2)` held after drop. Waits for the macOS gate.
+
+2026-12-03: `suite-repeat.yml` on `macos-15` at `d434da8` (run 47124336403, `package=podssh-cli`, `filter=cp::resume`,
+50 runs): 0 of 50 runs failed, `a_copy_that_another_runs_now_keeps_no_side_file` among them in each. With podcrates'
+`FileLock` and the test's load again each 20 ms, the race is gone on macOS; a next failure is a new entry.
 
 # T-851: `shadowsocks_cli`: the second `ssserver` of a subscription's test lost its free port to another test
 
