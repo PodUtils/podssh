@@ -1229,6 +1229,22 @@ by its version and the SHA-256 of its file. It uploads the raw files as an
 artifact, writes the summary in the step summary, and puts the loopback
 back after the run, also when the run ended early.
 
+The rows `iroh` and `derp` (with `--links proxy`) reach a ticket's node as
+`podssh ssh iroh:TICKET` and `derp:TICKET` do (`scripts/feel_meet.py`): the
+bench's relay role serves both meeting points (`--relay-roads iroh,derp`), a
+node with no pair for each road stands in front of the sshd with an allowlist
+that holds a throwaway client key of the run, and `PODSSH_IROH_UDP=off` at
+both ends makes iroh's relay carry each byte, so that the stand-in proxy
+shapes the client's first hop alone, as on the rows `role` and `node`. A
+binary with no iroh road says so in the row. `python3 -I scripts/feel_meet.py
+--self-test` checks the reading of the client key and of a ticket with no
+podssh. On a runner, the workflow takes `links=proxy` and the gate's
+artifact, which has the iroh road:
+
+```sh
+gh workflow run feel-netem.yml --ref main -f run=RUN -f links=proxy -f roads=openssh,direct,node,iroh,derp
+```
+
 The road `dns` (T-1096), named in `--roads` and with netem only, measures DNS
 through podssh's UDP in a stream while a bulk copy runs on the same link:
 `scripts/feel_dns.py` starts a DNS server on the loopback (dnsmasq, else the

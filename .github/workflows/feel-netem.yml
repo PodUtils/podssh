@@ -11,7 +11,12 @@ name: feel netem
 # connection, and cold connects. osewa is a reference, never a road (Q99:
 # it runs no public server). Nothing leaves the runner but the downloads of
 # the two binaries; the raw files are the artifact, and the summary goes
-# into the step summary. By hand only.
+# into the step summary. With `links=proxy` the stand-in proxy shapes in
+# user space instead, and the roads that netem cannot shape alone run:
+# podssh's relay role, a node of its pair, and the nodes of an iroh: and a
+# derp: ticket that meet at the role (scripts/feel_meet.py, T-660); their
+# binary must have the iroh road (a release's, or the gate's artifact, by
+# `run`). By hand only.
 
 on:
   workflow_dispatch:
@@ -25,8 +30,11 @@ on:
       shapes:
         description: "Links, separated by commas: none, far, cellular, wifi, slow; and outage, a cut of 15 s (T-786)"
         default: "none,far,cellular,wifi,slow"
+      links:
+        description: "netem: tc netem on the loopback; proxy: the stand-in proxy in user space, for the roads role, node, iroh and derp (T-660)"
+        default: "netem"
       roads:
-        description: "Roads, separated by commas: openssh, direct, osewa-quic, osewa-ws; role, with the outage shape alone (T-786); and dns, DNS through a node's UDP beside a bulk copy (T-1096), when named"
+        description: "Roads, separated by commas: openssh, direct, osewa-quic, osewa-ws; role, with the outage shape alone (T-786); and dns, DNS through a node's UDP beside a bulk copy (T-1096), when named; with links=proxy: openssh, direct, role, node, iroh, derp"
         default: "openssh,direct,osewa-quic,osewa-ws"
       runs:
         description: "Cold connects of each cell, 1 to 20"
@@ -72,8 +80,10 @@ jobs:
           RUN: ${{ inputs.run }}
           RUNS: ${{ inputs.runs }}
           QUERIES: ${{ inputs.queries }}
+          LINKS: ${{ inputs.links }}
         run: |
           set -eu
+          case "$LINKS" in netem|proxy) ;; *) echo "links: netem or proxy"; exit 2 ;; esac
           case "$RUNS" in ''|*[!0-9]*) echo "runs: a whole number"; exit 2 ;; esac
           case "$QUERIES" in ''|*[!0-9]*) echo "queries: a whole number"; exit 2 ;; esac
           case "$RUN" in *[!0-9]*) echo "run: the id of a run, digits"; exit 2 ;; esac
@@ -183,6 +193,7 @@ jobs:
       - name: the matrix
         timeout-minutes: 80
         env:
+          LINKS: ${{ inputs.links }}
           SHAPES: ${{ inputs.shapes }}
           ROADS: ${{ inputs.roads }}
           RUNS: ${{ inputs.runs }}
@@ -199,10 +210,10 @@ jobs:
           } > "$out/versions.txt"
           rc=0
           # Its TERM at the limit still puts the loopback back.
-          timeout 4500 python3 -I scripts/feel-matrix.py "$PODSSH" --links netem --osewa "$OSEWA" \
+          timeout 4500 python3 -I scripts/feel-matrix.py "$PODSSH" --links "$LINKS" --osewa "$OSEWA" \
             --roads "$ROADS" --shapes "$SHAPES" --runs "$RUNS" --dns-queries "$QUERIES" --out "$out" || rc=$?
           {
-            echo "### What a user feels, on netem's links (T-660)"
+            echo "### What a user feels, on the links of $LINKS (T-660)"
             echo
             echo '```'
             cat "$out/versions.txt"
