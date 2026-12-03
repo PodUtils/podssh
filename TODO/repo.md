@@ -7683,6 +7683,12 @@ proxy and vsock. No panic, hang or secret shown (a password planted in each secr
 a side effect, one an outside connection), T-1108 (lines and codes) and T-1109 (a certificate offered once in
 thirteen runs not at all).
 
+2026-12-03, a second outside pass of the session's own features (the binary at `db2f1e4` and the documents alone, an
+agent that read no source): `podssh mux`, the refusal lines of forwards, serve's roads and reload, `net add
+--tunnel-host`. Eleven findings, each reproduced twice, filed as T-1114 to T-1117 and each done at `4d51332` with a
+planted defect caught by its test. What it proves: these features' documented error paths, on this host. What it does
+not: a run on Windows (the mux's pipe), and the next beta's candidate as a whole, which waits for T-684.
+
 # T-820: podssh's copies of shared code, as podcrates named them (COORD-131)
 
 **Source:** PodUtils/podcrates#221 (COORD-131, 2026-11-17, to all): the owner's ruling "Shared code" and podcrates'
