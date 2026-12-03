@@ -766,7 +766,7 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
    FILE, and prints only the label and the expiry. `podssh relay revoke NAME` stops the pair and deletes the
    local copies. `podssh relay status NAME` gives presence; agree on the form with T-058, whose `relay status`
    has no NAME.
-4. Exit codes as `podssh proxy` (`docs/cli.md:7829`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
+4. Exit codes as `podssh proxy` (`docs/cli.md:7832`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
    refused pair (`403`); 78 no usable pair; 0 after a stop by a signal. Add the rows to
    `crates/podssh-cli/src/man/facts/exit.rs:8`.
 5. `doctor`: one line for each stored pair, with its expiry and its presence, as in
@@ -904,7 +904,7 @@ Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/
 operator leg receives text frames (`docs/relay.md:868-871`). A host key is recorded under the target
 host, never the relay's name (`SECURITY.md:267-277`); `HostKeyAlias` exists
 (`crates/podssh-cli/src/ssh/resolve.rs:378`). `podssh ssh` uses the exit codes of OpenSSH, and
-`podssh proxy` sysexits (`docs/cli.md:7825-7829`).
+`podssh proxy` sysexits (`docs/cli.md:7828-7832`).
 
 ## Approach
 
@@ -4829,7 +4829,7 @@ dropped in the same way.
   relay". `crates/podssh-cli/src/proxy_node.rs:189-206` lists the flags (`--relay-host` at line 180,
   `--relay-failover` at line 181). The test at `crates/podssh-cli/src/proxy_node.rs:271-295` pins
   `--relay-host does not apply` with exit 64. It has no case for `--relay-failover`.
-- `crates/podssh-cli/src/ssh/node.rs:138-154` refuses `--direct`, `-J`, `-W`, a port, `-o HostName`
+- `crates/podssh-cli/src/ssh/node.rs:138-156` refuses `--direct`, `-J`, `-W`, a port, `-o HostName`
   and the family for a node. It has no clause for the relay flags.
   `crates/podssh-cli/src/ssh/carried.rs:38-68` refuses them only for `--carrier`.
 - `crates/podssh-cli/src/ssh/resolve.rs:277-278` takes a node destination first. The only read of
@@ -4838,7 +4838,7 @@ dropped in the same way.
 - `crates/podssh-cli/src/ssh/exit_road.rs:39-44` builds `Transport::Node` for `--exit NAME` and
   refuses only the family. `or_exit` runs after the plain-host branch, so a malformed relay list still
   fails there before the exit replaces the transport.
-- `crates/podssh-cli/src/ssh/node.rs:156-158` reads `--ca-file` for the pair road's TLS.
+- `crates/podssh-cli/src/ssh/node.rs:158-160` reads `--ca-file` for the pair road's TLS.
   `crates/podssh-cli/src/ssh/mod.rs:213` applies `--relay-addr` before the destination resolves.
   Both apply to a node and stay.
 - `proxy` refusing these flags was deliberate (T-587, `TODO/reverse.md:2710`; Q90 confirmed it).
@@ -6693,9 +6693,9 @@ cause: no pair is stored under the label. The manual's EXIT STATUS said neither 
 ## Premise
 
 - Read, at `9574133`: `ssh`'s road to a node says each refusal of `pairs::operator_part` with 255
-  (`crates/podssh-cli/src/ssh/node.rs:241`), as each failure of the connection; `operator` and `proxy node://NAME`
+  (`crates/podssh-cli/src/ssh/node.rs:243`), as each failure of the connection; `operator` and `proxy node://NAME`
   report the refusal's own code, 78 (`crates/podssh-cli/src/pairs.rs:40`).
-- The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:172`) named the connection, the host key and the
+- The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:173`) named the connection, the host key and the
   login, not a node of no pair.
 
 ## Approach

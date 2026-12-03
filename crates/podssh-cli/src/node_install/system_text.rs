@@ -55,8 +55,10 @@ pub(crate) fn env_path(kind: Kind, name: &str) -> PathBuf {
 /// `NoNewPrivs` and gives up its capabilities at its start (T-698), so the
 /// process that serves the network keeps them in this unit too (T-1074).
 pub(super) const SERVE_RELAXED: &[(&str, &str)] = &[
-    ("NoNewPrivileges", "sudo in a session needs it; serve sets it on its own network process (T-1074)"),
-    ("CapabilityBoundingSet", "sudo in a session needs it; serve gives up its own capabilities (T-698)"),
+    // Each reason is a comment of the unit that a user reads: no id of the
+    // record goes in it (a test checks).
+    ("NoNewPrivileges", "sudo in a session needs it; serve sets it on its own network process"),
+    ("CapabilityBoundingSet", "sudo in a session needs it; serve gives up its own capabilities"),
     ("AmbientCapabilities", "sudo in a session needs it"),
     ("RestrictSUIDSGID", "a session may make such files, as with sshd"),
     ("ProtectSystem", "a session writes where its user may"),
@@ -73,7 +75,10 @@ pub(super) const SERVE_RELAXED: &[(&str, &str)] = &[
     ("UMask", "a session keeps the umask of its user"),
 ];
 
-/// The hardening lines that `serve` keeps active; a test checks that every
+/// The hardening lines that `serve` keeps active in a system unit; a user
+/// unit keeps those of them that `pod-unit` marks `Need::Seccomp` alone
+/// (`RestrictRealtime`), as a user manager sets the others only in a user
+/// namespace. A test checks that every
 /// line of `pod_unit::hardening::LINES` is here, in [`SERVE_RELAXED`], or
 /// handled automatically by `pod-unit` (`SystemCallErrorNumber`, `RemoveIPC`).
 #[cfg(test)]

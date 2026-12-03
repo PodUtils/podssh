@@ -3,7 +3,8 @@
 //! TARGET and no listener. Through the stand-in relay of the reverse road
 //! (Python and openssl), `podssh ssh node://` logs in to it with the
 //! authorized key, runs a command whose exit comes back, and is refused with
-//! another key; `--stdio` with NAME is 64. A host with neither Python nor
+//! another key; a second serve NAME of the user ends at once (75);
+//! `--stdio` with NAME is 64. A host with neither Python nor
 //! openssl says that the test did not run. The flags of `podssh node` that
 //! serve NAME takes are NAME's (64 with `--stdio`), and a token file of a
 //! named tunnel that others can read, or a link, is refused (78) before a
@@ -52,6 +53,33 @@ fn an_operator_logs_in_to_serve_name_through_the_relay_and_its_exit_comes_back()
     let first = wait_for(&lines, "serving").expect("serve's node starts");
     assert!(first.contains("podssh serve, in this process"), "{first}");
     wait_for(&lines, "online").expect("the node is online");
+
+    // A second serve lab of this user ends at once on the first's lock
+    // (75), never after the relay's 409.
+    let mut second = s
+        .stand_in(&serve, &ca)
+        .env(pins.0, pins.1)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let began = std::time::Instant::now();
+    let code = loop {
+        if let Some(status) = second.try_wait().unwrap() {
+            break status.code();
+        }
+        if began.elapsed() > std::time::Duration::from_secs(10) {
+            let _ = second.kill();
+            let _ = second.wait();
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    let mut said = String::new();
+    std::io::Read::read_to_string(second.stderr.as_mut().unwrap(), &mut said).unwrap();
+    assert_eq!(code, Some(75), "{said}");
+    assert!(said.contains("serve lab runs already") && !said.contains("409"), "{said}");
 
     let user = std::env::var("USER").unwrap_or_else(|_| "tester".into());
     let login = |identity: &std::path::Path| {

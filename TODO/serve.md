@@ -6267,7 +6267,7 @@ relaxes `NoNewPrivileges` because "sudo in a session needs it", which the proces
   the mode of serve.
 - `crates/podssh-cli/src/harden.rs:130-147`: the plan's first step is `Step::NoNewPrivs`, then the bounding set and
   the sets are cleared.
-- `crates/podssh-cli/src/node_install/system_text.rs:57-61` (`SERVE_RELAXED`) relaxes `NoNewPrivileges`,
+- `crates/podssh-cli/src/node_install/system_text.rs:57-63` (`SERVE_RELAXED`) relaxes `NoNewPrivileges`,
   `CapabilityBoundingSet` and `AmbientCapabilities` for serve's unit because a session's `sudo` needs them.
 - Related: T-107, T-108, T-118 and T-248 (M5's server, `partial`).
 
@@ -6709,7 +6709,7 @@ keys that keeps the live sessions.
 ## Premise
 
 - `node_install/` writes units through `pod-unit` for `podssh node` (T-820, `partial`), including serve's relaxed
-  hardening (`crates/podssh-cli/src/node_install/system_text.rs:57-61`); `serve NAME` does not reach it
+  hardening (`crates/podssh-cli/src/node_install/system_text.rs:57-63`); `serve NAME` does not reach it
   (`crates/podssh-cli/src/serve.rs:382`).
 
 ## Approach
@@ -7832,7 +7832,7 @@ node_install::system` 14 passed; `--test serve_service` 6 passed. The gate's `ma
 **Milestone:** M5
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7857,6 +7857,44 @@ the way podssh ssh reaches a local serve); -W through a node a usage error's wor
 as it is (a user unit cannot set the kernel's protections) or the protections added; no record reference in a unit;
 the lock of serve NAME taken before the relay; doctor's hint of a re-signing proxy only where a proxy is set.
 
+## Decision
+
+2026-12-03, made with the draft.
+
+- **F3: OpenSSH's ProxyCommand alone.** podssh ssh runs no ProxyCommand (`ssh/options.rs`, 64 on the command line,
+  78 in ssh_config), so the manual's first paragraph of serve names OpenSSH's, and gives podssh ssh's two ways to a
+  serve: `serve --listen` with `podssh ssh --direct -p PORT user@127.0.0.1` (the road of
+  `tests/serve_certificates_client.rs`), and serve NAME as node://NAME. Lost: a ProxyCommand in podssh ssh, a new
+  feature against rule 3 and the ruling that refuses it.
+- **F9: a usage error's words, 64.** The ruling of T-084 (2026-10-09, `TODO/reverse.md`, item 4) refuses `-W` with a
+  node by name (64), and the manual says that -W cannot go with a node. No entry plans it: the node, not the client,
+  sets what it dials, and `podssh pipe - node:NAME` carries that TARGET. So the words change, not the code: `-W cannot
+  go with a node as the destination: the node sets its TARGET (podssh pipe - node:NAME)`. The iroh road and the DERP
+  road said the same in "not implemented" words; each says "cannot go with" now (64, as before). Lost: 70 with "not
+  implemented yet", which would promise work that no entry holds and change a code that scripts read.
+- **F11 (a): the manual made exact, no line added.** `pod-unit` gives a user unit the lines of seccomp alone
+  (`Need::Seccomp`): a user manager sets ProtectKernel*, ProtectClock, ProtectHostname and ProtectControlGroups only
+  in a user namespace, which some hosts refuse. PrivateUsers would make one, but it maps each other account to nobody
+  in each session (sudo, file owners), which serve's sessions must not lose. The manual says that the system unit keeps
+  the five and a user unit RestrictRealtime alone; a test pins both units against `SERVE_KEPT` and `Need`.
+- **F11 (b):** `SERVE_RELAXED`'s reasons are comments of the unit: their "(T-1074)" and "(T-698)" are gone, and a test
+  finds no id of the record in either unit. No other string of `node_install/` names one.
+- **F11 (c): a lock of the run, apart from the reload's.** serve NAME holds `serve/NAME.run` in the cache
+  (`serve_reload::claim`) from before `serve::run`, so before each road; a second run ends at once with 75 and the
+  holder's pid (75 as a second `--detach-name` of a run). The lock of reload (`serve/NAME.lock`) stays where it was,
+  taken once SIGHUP is caught: a reload that found a lock before that would end the run. `.run` and `.lock` never
+  meet for two NAMEs. Not taken: by a reaper (its child takes it), by the parent of `--detach` (its child does), and by
+  the next binary of an upgrade on Windows (`handed_by_parent`, its parent holds it); an execve upgrade closes the
+  descriptor and takes it again. Under `--restart`, 75 is not final, so the supervisor waits for the first to end. A
+  lock that cannot be had is one line, and serve goes on (as `node_install::lock`). Lost: the reload's lock taken at
+  the start (a reload's SIGHUP before the handler would end serve), and a 409 read as "another serve" (it also means a
+  connection that the relay still holds).
+- **F11 (d):** the hint is `pod-tls`'s (podcrates, taken), so doctor rewrites its line where it knows more:
+  `doctor::pairs::issuer_words` keeps the proxy's words where a proxy is set for the relay (or the variable cannot be
+  read), and with none names the CA that signs the relay's certificate, in the file of --ca-file, SSL_CERT_FILE or
+  CaFile when one was given. A change of `pod-tls`'s own words, for each consumer, is podcrates' (not asked: the
+  words are true where a proxy is set).
+
 ## Prove
 
 ```sh
@@ -7864,3 +7902,41 @@ export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test serve_service --test node_install --test man_page
 cargo test -p podssh-cli --lib doctor:: man::
 ```
+
+## Done
+
+Drafted 2026-12-03 (UNVERIFIED: nothing was built or run by the drafting worker but `python3 scripts/check-repo.py`,
+which passed):
+
+- F3: `crates/podssh-cli/src/man/notes_serve.rs`, the first paragraph.
+- F9: `crates/podssh-cli/src/ssh/node.rs`, `ssh/iroh.rs`, `ssh/derp.rs` (the words of -W); a row of
+  `tests/node_copy.rs` (`ssh -W 127.0.0.1:22 node://tester@lab`: 64, "-W cannot go with a node").
+- F11 (a), (b): `crates/podssh-cli/src/man/notes_unit.rs` (serve's paragraph);
+  `node_install/system_text.rs` (`SERVE_RELAXED` without ids); `node_install/serve_tests.rs`,
+  `each_unit_of_serve_keeps_what_the_manual_says_and_names_no_entry`.
+- F11 (c): `crates/podssh-cli/src/serve_reload.rs` (`claim`, `claim_in`, `run_path`, a unit test),
+  `serve_service.rs` (the call), the manual (`notes_serve.rs`, serve NAME's paragraph; `data.rs`, the row of 75),
+  `docs/cli.md` (serve reload's paragraph); `tests/serve_node.rs`: a second `serve lab` while the first is online ends
+  with 75 within 10 s, its line "serve lab runs already" and no 409.
+- F11 (d): `crates/podssh-cli/src/doctor/pairs.rs` (`issuer_words`, its table test).
+
+To run at the merge (UNVERIFIED):
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib serve_reload:: node_install:: doctor::pairs man::
+cargo test -p podssh-cli --test node_copy --test serve_node --test serve_service --test man_page
+cargo todo remap docs/cli.md   # and each source file above that an entry cites at a line
+python3 scripts/check-repo.py
+```
+
+The manual changed: `llms-full.txt` and each copy of the manual that the gate compares are to be written again from
+the binary at the merge.
+
+Merged 2026-12-03 (Linux x86_64, Rust 1.99.0). At the merge: `doctor/pairs.rs`'s tests moved after its last item
+(clippy). Clippy of the gate's packages and of `--features podssh-cli/iroh-test`: clean; `podssh-cli --lib` 1,519
+passed (`serve_reload::`, `node_install::`, `doctor::pairs`, `man::` among them); `--test node_copy` 3, `--test
+serve_node` 6 (a second serve lab ends at once with 75, never after the relay's 409), `--test serve_service` 6,
+`--test node_install` 6, `--test doctor_sshd` 2, `--test man_page` 12, `--test io_error_lines` 6: passed. Planted:
+`serve_reload::claim` that takes no lock fails `serve_node`'s second run, and the test passes on the code. Each
+UNVERIFIED above holds by these runs.

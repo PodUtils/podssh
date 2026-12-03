@@ -11,9 +11,11 @@
 //! T-1074), and the row of its host key's file.
 
 pub const SERVE: &[&str] = &[
-    "podssh serve --stdio is an SSH server for one connection on stdin and stdout, as sshd -i: OpenSSH's \
-     ssh, or podssh ssh, reaches it through its ProxyCommand, on this host or at the other end of any pipe. \
-     Nothing listens. It runs as the user that started it, with no passwd entry, setgroups or chroot. At its \
+    "podssh serve --stdio is an SSH server for one connection on stdin and stdout, as sshd -i, and nothing \
+     listens. OpenSSH's ssh reaches it through its ProxyCommand, on this host or at the other end of any pipe. \
+     podssh ssh runs no ProxyCommand. It reaches a serve on this host through serve --listen (below), as \
+     podssh ssh --direct -p 2222 user@127.0.0.1, or through serve NAME as node://NAME. \
+     It runs as the user that started it, with no passwd entry, setgroups or chroot. At its \
      start it gives up each capability of the process, before it reads a file; a capability that stays is \
      a refusal (78).",
     // The helper of the sessions and the mode of the start (T-1074).
@@ -44,7 +46,9 @@ pub const SERVE: &[&str] = &[
      keys, the host key and the other flags are those of --stdio; --stdio and NAME are one of the two (64). The node's \
      lines say serving podssh serve, in this process. Whoever holds the pair's connect token reaches serve, whose \
      authorized keys alone guard each login. SIGHUP reads the keys again for each session of the node, as \
-     with --stdio, and --revoke-ends-sessions ends a removed key's sessions there too.",
+     with --stdio, and --revoke-ends-sessions ends a removed key's sessions there too. One serve NAME of a user \
+     runs at a time on a host: it holds serve/NAME.run in the cache before its first road. A second serve NAME \
+     then ends at once (75), with the first's pid, where it would meet the relay's 409.",
     // The flags of podssh node, and two roads at once (T-1075).
     super::notes_serve_node::NODE,
     "Only public keys and user certificates (below) log in, with a one-time code after the key where --totp asks \

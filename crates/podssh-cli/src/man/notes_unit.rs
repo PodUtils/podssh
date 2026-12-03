@@ -37,7 +37,9 @@ pub(super) const SERVE: &str = "serve NAME --install makes serve NAME, with thes
      for a login of USER, or with lingering on. --uninstall, with --system as root, removes what --install wrote, \
      and nothing else. --print-unit prints the unit that --install would write, on stdout, and writes nothing, on \
      any system. Its sessions run the user's programs, as sshd's do. So the unit leaves out each line of the \
-     node's hardening that would change what a session may do. A comment names each, with why. It keeps \
-     ProtectKernel*, ProtectClock, ProtectHostname, ProtectControlGroups and RestrictRealtime. An init that is not \
-     systemd (OpenRC, runit) gets no unit yet: run serve NAME there under --detach --restart, or under the \
+     node's hardening that would change what a session may do. A comment names each, with why. The system unit \
+     keeps ProtectKernel*, ProtectClock, ProtectHostname, ProtectControlGroups and RestrictRealtime. A user unit \
+     keeps RestrictRealtime alone. A user manager of systemd sets the others only in a user namespace, which some \
+     hosts refuse. PrivateUsers, which would make one, would hide the other accounts from each session. \
+     An init that is not systemd (OpenRC, runit) gets no unit yet: run serve NAME there under --detach --restart, or under the \
      init's own supervision.";

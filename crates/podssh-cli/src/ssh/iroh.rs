@@ -100,7 +100,7 @@ pub(super) fn transport(dest: &Destination, r: &Ask<'_>, trust: Trust) -> Result
     } else if r.jumps > 0 {
         Some("a node of the iroh road cannot be reached through a -J hop yet")
     } else if r.forward {
-        Some("-W over the iroh road is not implemented yet")
+        Some("-W cannot go with a node of the iroh road")
     } else if r.port {
         Some("a node has no port: its TARGET is set where the node runs")
     } else if r.host_name {

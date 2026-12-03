@@ -120,7 +120,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              output is not whole yet. podssh node --quick-tunnel: api.trycloudflare.com refused for now \
              (429 or a 5xx) and asked for a wait past 5 minutes, which the line names, or refused for 5 \
              minutes; a later run can work. --detach and -f: a run of the same --detach-name runs, and its \
-             pid is said. podssh detached stop: the run still holds its lock after it was killed. podssh \
+             pid is said. podssh serve NAME: another serve NAME of this user runs here, and its pid is said. \
+             podssh detached stop: the run still holds its lock after it was killed. podssh \
              verify-access: the bound of a required road passed.",
         ),
         row(

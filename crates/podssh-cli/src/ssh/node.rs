@@ -140,7 +140,9 @@ pub(super) fn transport(
     } else if r.jumps > 0 {
         Some("a node is no destination behind a -J hop: name it as the first hop, -J node://NAME HOST")
     } else if r.forward {
-        Some("-W through a node is not implemented yet")
+        // A usage error, not work to come: the node, not this client, sets
+        // what it dials, and pipe's node:NAME carries that TARGET.
+        Some("-W cannot go with a node as the destination: the node sets its TARGET (podssh pipe - node:NAME)")
     } else if r.port {
         Some("a node has no port: its TARGET is set where the node runs")
     } else if r.host_name {

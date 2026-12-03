@@ -92,6 +92,14 @@ pub fn run(args: &ServeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if reaps {
         return crate::serve_reap::run(err);
     }
+    // One serve NAME of this user at a time, before any road dials. The
+    // reaper (above) holds none, and neither does the next binary of an
+    // upgrade on Windows, whose parent holds it.
+    if let Some(name) = args.name.as_deref().filter(|_| !crate::node_upgrade::handed_by_parent()) {
+        if let Err(refusal) = crate::serve_reload::claim(name, err) {
+            return refusal.report("serve", err);
+        }
+    }
     crate::serve::run(args, err)
 }
 

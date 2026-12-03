@@ -4674,7 +4674,10 @@ commands. The rules behind them:
   subreaper, `PR_SET_CHILD_SUBREAPER`). `podssh serve reload NAME` finds
   the serve NAME that runs by `serve/NAME.lock` in the cache, which serve
   takes once its SIGHUP is caught (`serve_reload.rs`), and sends it
-  SIGHUP: 0, else 69 when none runs, 77 when the signal is refused. The
+  SIGHUP: 0, else 69 when none runs, 77 when the signal is refused. Apart
+  from that lock, serve NAME holds `serve/NAME.run` from before its first
+  road (`serve_reload::claim`), so a second serve NAME of the same user ends
+  at once with 75 and the first's pid, not after the relay's 409. The
   reload reads what SIGHUP reads (the keys, the CAs, the revoked keys, the
   routes), and then each road's setting that can change while it runs
   (`serve_cycle.rs`): the pair (`--pair-file`'s, or the one stored under

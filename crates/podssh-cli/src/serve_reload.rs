@@ -8,6 +8,12 @@
 //! catches SIGHUP. Before that moment a SIGHUP would end it, so no reload
 //! finds it then. A run under `--reap` or `--restart` is found the same way:
 //! the lock is serve's, never its reaper's or its supervisor's.
+//!
+//! One serve NAME of this user at a time: a run holds `serve/NAME.run`
+//! from before its first road ([`claim`]), so that a second run ends at
+//! once (75), where it would meet the relay's 409 for 45 s. That lock is
+//! apart from `NAME.lock`, whose pid a reload signals: a SIGHUP before
+//! serve catches it would end the run.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -32,6 +38,8 @@ const DIR: &str = "serve";
 static NAME: OnceLock<String> = OnceLock::new();
 /// The lock that this process holds, kept open until it ends.
 static HELD: OnceLock<FileLock> = OnceLock::new();
+/// The lock of this run of serve NAME ([`claim`]), kept open until it ends.
+static RUN: OnceLock<FileLock> = OnceLock::new();
 
 /// The NAME of this run of serve, for [`enter`].
 pub fn named(name: &str) {
@@ -87,6 +95,51 @@ pub fn enter() {
         Err(why) => podssh_ssh::err_line!(
             "podssh serve: no lock of serve {name} ({why}): podssh serve reload {name} does not find this run"
         ),
+    }
+}
+
+/// `serve/NAME.run` in `dir`, a directory of the cache: it ends in `.run`
+/// and each reload lock in `.lock`, so it is never another NAME's.
+fn run_path(dir: &Path, name: &str) -> PathBuf {
+    dir.join(DIR).join(format!("{name}.run"))
+}
+
+/// Before serve NAME's first road: hold `serve/NAME.run` for the life of
+/// this process. Another run that holds it is a refusal (75) that names
+/// its pid where the file says one. A lock that cannot be had is one line,
+/// and serve goes on: a run with no lock serves.
+pub fn claim(name: &str, err: &mut dyn Write) -> Result<(), Refusal> {
+    if let Some(lock) = claim_in(own_dir().as_deref(), name, err)? {
+        let _ = RUN.set(lock);
+    }
+    Ok(())
+}
+
+fn claim_in(dir: Option<&Path>, name: &str, err: &mut dyn Write) -> Result<Option<FileLock>, Refusal> {
+    let Some(dir) = dir else {
+        let _ = writeln!(
+            err,
+            "podssh serve: no directory of the cache takes the lock of serve {name}: a second serve {name} would \
+             not be refused at its start"
+        );
+        return Ok(None);
+    };
+    let path = run_path(dir, name);
+    match try_hold(&path) {
+        Ok(Tried::Held(lock)) => Ok(Some(lock)),
+        Ok(Tried::Taken(pid)) => {
+            let by = pid.map_or_else(String::new, |pid| format!(" (pid {pid})"));
+            let message = format!("serve {name} runs already as this user{by}: it holds {}", path.display());
+            Err(Refusal { message, code: crate::exitmap::sysexits::EX_TEMPFAIL })
+        }
+        Err(why) => {
+            let _ = writeln!(
+                err,
+                "podssh serve: no lock of serve {name} ({why}): a second serve {name} would not be refused at its \
+                 start"
+            );
+            Ok(None)
+        }
     }
 }
 
@@ -189,5 +242,31 @@ mod tests {
     #[test]
     fn the_lock_is_in_the_serve_directory_of_the_cache() {
         assert_eq!(lock_path(Path::new("/c"), "lab"), PathBuf::from("/c/serve/lab.lock"));
+        assert_eq!(run_path(Path::new("/c"), "lab"), PathBuf::from("/c/serve/lab.run"));
+    }
+
+    /// A second claim of NAME, while the first holds it, is 75 with the
+    /// holder's pid; another NAME is free; the claim comes back at the
+    /// first's end; no directory is a line and no refusal.
+    #[test]
+    fn a_second_serve_name_is_refused_while_the_first_holds_its_lock() {
+        let dir = std::env::temp_dir().join(format!("podssh-serve-run-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(DIR)).expect("a scratch directory");
+        let mut err = Vec::new();
+        let first = claim_in(Some(dir.as_path()), "lab", &mut err).expect("free").expect("held");
+        let second = claim_in(Some(dir.as_path()), "lab", &mut err).expect_err("taken");
+        assert_eq!(second.code, crate::exitmap::sysexits::EX_TEMPFAIL);
+        assert!(second.message.contains("serve lab runs already"), "{second:?}");
+        // Windows keeps a locked file's bytes from another handle: no pid.
+        if cfg!(unix) {
+            assert!(second.message.contains(&format!("(pid {})", std::process::id())), "{second:?}");
+        }
+        assert!(claim_in(Some(dir.as_path()), "other", &mut err).expect("free").is_some(), "another NAME");
+        drop(first);
+        assert!(claim_in(Some(dir.as_path()), "lab", &mut err).expect("free again").is_some());
+        assert!(err.is_empty(), "{}", String::from_utf8_lossy(&err));
+        assert!(claim_in(None, "lab", &mut err).expect("no refusal").is_none());
+        assert!(String::from_utf8_lossy(&err).contains("no directory of the cache"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

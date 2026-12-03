@@ -75,3 +75,33 @@ fn a_system_unit_of_serve_names_the_runtime_directory_by_the_number() {
     let user = unit(&spec).expect("a user unit");
     assert!(!user.contains("XDG_RUNTIME_DIR"), "a user unit takes its manager's own: {user}");
 }
+
+/// What each unit of serve keeps of the hardening, from one table: a system
+/// unit each line of `SERVE_KEPT`; a user unit those that a user manager
+/// sets with no user namespace (`Need::Seccomp`). No unit, which a user
+/// reads, holds an id of the record.
+#[test]
+fn each_unit_of_serve_keeps_what_the_manual_says_and_names_no_entry() {
+    use super::system_text::SERVE_KEPT;
+    use pod_unit::hardening::{Need, LINES};
+    let spec = serve::spec(&args(Some("auto")), "lab", env_path(Kind::Serve, "lab")).expect("a spec");
+    let system = system_unit(&spec, &alice()).expect("a unit");
+    let user = unit(&spec).expect("a user unit");
+    let mut user_kept = Vec::new();
+    for &key in SERVE_KEPT {
+        let line = LINES.iter().find(|l| l.key == key).expect("a line of pod-unit");
+        let active = format!("{}={}", line.key, line.value);
+        assert!(system.lines().any(|l| l == active), "system: {active}: {system}");
+        let in_user = line.need == Need::Seccomp;
+        assert_eq!(user.lines().any(|l| l == active), in_user, "user: {active}: {user}");
+        if in_user {
+            user_kept.push(key);
+        }
+    }
+    // The manual's notes of serve NAME --install name this list alone.
+    assert_eq!(user_kept, ["RestrictRealtime"]);
+    for (form, text) in [("system", &system), ("user", &user)] {
+        let id = text.match_indices("T-").any(|(at, _)| text[at + 2..].starts_with(|c: char| c.is_ascii_digit()));
+        assert!(!id, "{form}: an id of the record: {text}");
+    }
+}

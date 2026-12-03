@@ -75,6 +75,8 @@ fn a_node_operand_names_its_pair_and_a_port_with_a_node_is_refused() {
         (vec!["sftp", "-P", "2222", "-b", script.as_str(), "node://tester@lab"], "a node has no port"),
         (vec!["sftp", "--direct", "-b", script.as_str(), "node://tester@lab"], "--direct cannot reach a node"),
         (vec!["cp", "--timeout", "30s", a.as_str(), "node://tester@lab/a b:x"], "is not a route"),
+        // -W is a usage error's words with 64, not work to come (70).
+        (vec!["ssh", "-W", "127.0.0.1:22", "node://tester@lab"], "-W cannot go with a node"),
     ] {
         let (rc, _, err) = pair_harness::podssh(&home, &args, &[]);
         assert_eq!(rc, 64, "{args:?}: {err}");

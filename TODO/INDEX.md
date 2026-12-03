@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1048 entries: 5 open, 33 partial, 15 blocked, 995 done.**
+**1048 entries: 4 open, 33 partial, 15 blocked, 996 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 114 | 124 |
 | P2 | 2 | 21 | 4 | 372 | 399 |
-| P3 | 3 | 6 | 7 | 508 | 524 |
-| **All** | 5 | 33 | 15 | 995 | 1048 |
+| P3 | 2 | 6 | 7 | 509 | 524 |
+| **All** | 4 | 33 | 15 | 996 | 1048 |
 
 ## Entries
 
@@ -1123,4 +1123,4 @@ repository and CI).
 | [T-1114](multi.md) | P2 | S | M10 | defect | open | `podssh mux`: a lost connection says nothing, `forward add` listens under `PODSSH_LISTEN=no`, `list` names no host |
 | [T-1115](ssh.md) | P2 | S | M10 | defect | done | `-W` to a target that is down is `refused` in the result file, and the refusal lines of `-W` and `-L` differ |
 | [T-1116](mesh.md) | P2 | S | M10 | defect | done | `net add` of a member that exists drops its tunnel and tickets; `--tunnel-host` takes names that are no DNS names |
-| [T-1117](serve.md) | P3 | S | M5 | defect | open | serve's documents and lines that the outside pass found untrue |
+| [T-1117](serve.md) | P3 | S | M5 | defect | done | serve's documents and lines that the outside pass found untrue |

@@ -11748,11 +11748,13 @@ podssh serve
   or a gateway in front of private hosts.
 
   podssh serve --stdio is an SSH server for one connection on stdin and stdout,
-  as sshd -i: OpenSSH's ssh, or podssh ssh, reaches it through its
-  ProxyCommand, on this host or at the other end of any pipe. Nothing listens.
-  It runs as the user that started it, with no passwd entry, setgroups or
-  chroot. At its start it gives up each capability of the process, before it
-  reads a file; a capability that stays is a refusal (78).
+  as sshd -i, and nothing listens. OpenSSH's ssh reaches it through its
+  ProxyCommand, on this host or at the other end of any pipe. podssh ssh runs
+  no ProxyCommand. It reaches a serve on this host through serve --listen
+  (below), as podssh ssh --direct -p 2222 user@127.0.0.1, or through serve NAME
+  as node://NAME. It runs as the user that started it, with no passwd entry,
+  setgroups or chroot. At its start it gives up each capability of the process,
+  before it reads a file; a capability that stays is a refusal (78).
 
   On Linux, with --privsep auto or require, serve forks a helper at its start,
   before it binds and before it gives up its capabilities; with no flag, or
@@ -11794,7 +11796,10 @@ podssh serve
   process. Whoever holds the pair's connect token reaches serve, whose
   authorized keys alone guard each login. SIGHUP reads the keys again for each
   session of the node, as with --stdio, and --revoke-ends-sessions ends a
-  removed key's sessions there too.
+  removed key's sessions there too. One serve NAME of a user runs at a time on
+  a host: it holds serve/NAME.run in the cache before its first road. A second
+  serve NAME then ends at once (75), with the first's pid, where it would meet
+  the relay's 409.
 
   podssh serve NAME takes the flags of podssh node that its node uses, as the
   rows of node's own table: --relay-addr, --ca-file, --pair-file, --plain,
@@ -12514,11 +12519,14 @@ podssh serve
   else. --print-unit prints the unit that --install would write, on stdout, and
   writes nothing, on any system. Its sessions run the user's programs, as
   sshd's do. So the unit leaves out each line of the node's hardening that
-  would change what a session may do. A comment names each, with why. It keeps
-  ProtectKernel*, ProtectClock, ProtectHostname, ProtectControlGroups and
-  RestrictRealtime. An init that is not systemd (OpenRC, runit) gets no unit
-  yet: run serve NAME there under --detach --restart, or under the init's own
-  supervision.
+  would change what a session may do. A comment names each, with why. The
+  system unit keeps ProtectKernel*, ProtectClock, ProtectHostname,
+  ProtectControlGroups and RestrictRealtime. A user unit keeps RestrictRealtime
+  alone. A user manager of systemd sets the others only in a user namespace,
+  which some hosts refuse. PrivateUsers, which would make one, would hide the
+  other accounts from each session. An init that is not systemd (OpenRC, runit)
+  gets no unit yet: run serve NAME there under --detach --restart, or under the
+  init's own supervision.
 
   serve NAME --detach goes to the background once the node is online, as podssh
   node --detach does: this binary starts again, the caller gets its prompt
@@ -14943,9 +14951,10 @@ EXIT STATUS
       whole yet. podssh node --quick-tunnel: api.trycloudflare.com refused for
       now (429 or a 5xx) and asked for a wait past 5 minutes, which the line
       names, or refused for 5 minutes; a later run can work. --detach and -f: a
-      run of the same --detach-name runs, and its pid is said. podssh detached
-      stop: the run still holds its lock after it was killed. podssh
-      verify-access: the bound of a required road passed.
+      run of the same --detach-name runs, and its pid is said. podssh serve
+      NAME: another serve NAME of this user runs here, and its pid is said.
+      podssh detached stop: the run still holds its lock after it was killed.
+      podssh verify-access: the bound of a required road passed.
   77
       podssh proxy: the relay or the proxy refused (a token, or each as a relay
       that issues none answers 503; a blocked address; a proxy's 403 or 407).
