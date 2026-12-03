@@ -1278,7 +1278,7 @@ Read:
   `stty`, `vi`, `less`, `top`, `seq`, `sed` and `/tmp`.
 - The code for Windows: `crates/podssh-ssh/src/terminal/windows.rs`,
   `crates/podssh-ssh/src/prompt.rs:132`, and the `cfg(not(unix))` branches of
-  `crates/podssh-relay/src/cache.rs:268-411`.
+  `crates/podssh-relay/src/cache.rs:264-399`.
 
 ## Approach
 
@@ -7400,7 +7400,7 @@ hold (`Commit::Durable`, `InstalledUnconfirmed`, `InPlace`), and changes nothing
     path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));` ... `std::fs::rename(&tmp, path)` (line 121).
   - `crates/podssh-cli/src/share/file.rs:305` `fn replace` (a node's share file): the same body, the rename at line
     315.
-  - `crates/podssh-relay/src/cache.rs:231` `fn write_private` (each file of the cache: the pool, `store_file`, the net's
+  - `crates/podssh-relay/src/cache.rs:233` `fn write_private` (each file of the cache: the pool, `store_file`, the net's
     document in the cache): `let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));` ...
     `std::fs::rename(&tmp, &final_path)` (line 240).
   - `crates/podssh-relay/src/serve/reverse/pairs.rs:455` `pub(crate) fn write_private` (the relay role's file of pairs,
@@ -7413,7 +7413,7 @@ hold (`Commit::Durable`, `InstalledUnconfirmed`, `InPlace`), and changes nothing
   `crates/podssh-cli/src/node_install/system_install.rs:127` (`write_unit` moved to `pod-unit` in T-820), update/replace.rs:116 (in `pod-release` of podcrates since `v0.77.0`)
   with update/keep.rs:149 (in `pod-release` of podcrates since `v0.77.0`) (`pub fn sync_dir`), `crates/podssh-cli/src/chat/files.rs:81`,
   `crates/podssh-cli/src/cp/clobber.rs:328`, `crates/podssh-ssh/src/known_hosts/edit.rs:254`,
-  `crates/podssh-relay/src/cache/own.rs:97` (`create_private`, a hard link), `crates/podssh-cli/src/relay_code.rs:151`
+  `PodUtils/podssh:crates/podssh-relay/src/cache/own.rs` line 97 at `d434da877` (`create_private`, a hard link), `crates/podssh-cli/src/relay_code.rs:151`
   (an append), `crates/podssh-cli/src/pinggy_cert.rs:56` (`create_new_private`, never a replace).
 
 ## Approach
@@ -7977,6 +7977,46 @@ mock-`Host` upgrade/removal of pre-`pod-unit` units and foreign-file refusal; sc
 rustfmt clean. Still waiting for podcrates: entry 941 (the lock of `known_hosts` on Windows), entry 501 (`pod-turn`'s
 RFC 6062), entry 879 (`pod-detach`), the remaining rows of `pod-hostprobe` for `doctor/`, COORD-142 (#352) exit-code
 notes, and widening `pod_unit::Unit::state_dir` from `NAME_SHORT` (64) to `Unit::NAME_MAX` (200).
+
+Draft, 2026-12-03 (branch `w-t820`), with podcrates `v0.88.0`, which answers COORD-147 (#357) and COORD-156 (#369 ask
+2). Nothing built or run here; each result is UNVERIFIED until the lead merges it after the take of the tag.
+- Removed: podssh's TBS of Windows. `crates/podssh-ssh/src/tpm/windows.rs` opens `pod_tpm::transport::tbs::Tbs` with
+  `Limits { command: COMMAND_LIMIT }` and probes with `Tbs::probe`; podssh's own load of tbs.dll, its context, its
+  bound on a thread, its cancel and its broken state are gone (podcrates' entry 1380 has each: tbs.dll from System32 at the
+  first probe or open, `Tbsi_GetDeviceInfo` for a TPM 2.0, each command bounded, then `Tbsip_Cancel_Commands`, 5 s
+  more, and `Unavailable` for each next command). Kept, as podssh's own: the refusal of a device named on Windows, and
+  the words of "no TPM: " (`crates/podssh-ssh/src/tpm/tbs.rs`, now `usable` of a `Probe` and `no_tpm` of the crate's
+  words, built on each system). `crates/podssh-ssh/Cargo.toml`: `pod-tpm` takes the feature `tbs` (dependencies and
+  dev-dependencies). Tests: `tbs::tests` (each answer of `probe_of`, each code of TBS: a TPM 2.0 or one line of "no
+  TPM: "; the crate's `Bounded` over a stalled context: `Timeout`, the cancel, then `Unavailable` with nothing sent).
+  The Windows build: UNVERIFIED (no Windows target here).
+- Removed: podssh's fallback to the storage key kept at `0x81000001`. `create_signing` of `tpm/mod.rs` is
+  `flow::create_signing_kept` (podcrates' entry 1381), and `PERSISTENT_SRK` is `flow::KEPT_STORAGE_KEY`. The line with no
+  kept key is the crate's ("the hierarchy 0x40000001 has a password, and the crate gives the empty one; and no storage
+  key kept at 0x81000001 takes the key: ..."). `tpm/tests.rs` takes `SoftTpm::set_owner_password` in the place of a
+  stand-in that answered `TPM2_CreatePrimary` with `TPM_RC_BAD_AUTH`. UNVERIFIED: `cargo test -p podssh-ssh --lib tpm`.
+- Removed: the second signer of serve's gateway. `crates/podssh-ssh/src/server/gateway/upstream.rs` signs a login's
+  certificate by `Mint::sign_by` (podcrates' entry 1383, COORD-147 ask 4) with a `grant::Detached` issuer for each CA:
+  Ed25519 and ECDSA through ssh-key, RSA with SHA-512 through aws-lc-rs (`rsa_key::ca_signature`, as `cert::certify`
+  signs by default). The path of `cert::certify` for an RSA or an ECDSA CA is gone from the gateway (`podssh keygen -s`
+  keeps it). No feature of `pod-relay` is needed: `Detached` and `sign_by` are of `grant`. Test: the table of an
+  Ed25519, an ECDSA P-256 and an RSA 2048 CA holds, with `rsa-sha2-512` for RSA, and a login key that is not Ed25519
+  is one line. UNVERIFIED: `cargo test -p podssh-ssh --lib gateway`, `--test serve_gateway_openssh` of podssh-cli.
+- `pod-unit`'s state directory (podcrates' entry 1695): podssh had no workaround in its code; the limit refused a system
+  unit of a node of a name past 52 bytes. Test added: `system_tests::a_system_unit_of_a_node_of_the_longest_name_renders_with_its_state_directory`
+  (128 bytes, `StateDirectory=podssh-node-` and the name). UNVERIFIED.
+- Removed: `PodUtils/podssh:crates/podssh-relay/src/cache/own.rs`, a copy of `pod_core::files::own`. `podssh_relay::cache` re-exports
+  `pod_core::files::{read_own, read_own_bytes, Others, create_private, create_file_in_first}`; `open_no_follow` of
+  `cache.rs` went with it. `serve --revoked-keys` reads the binary KRL by `read_own_bytes`. Changes that a user sees: a
+  link is "not followed here" (was "podssh does not follow here"); a new private file takes a random name in the place
+  of a pid and a counter (the rule of a pid that is not unique across PID namespaces). The citations of `own.rs` name
+  `PodUtils/podssh:` at `d434da877`. UNVERIFIED: `cargo test -p podssh-relay`, `--test cache`, `-p podssh-cli --lib
+  serve_cert_files`.
+
+Still waiting for podcrates: entry 941 (the lock of `known_hosts` on Windows), entry 501 (`pod-turn`'s RFC 6062),
+entry 879 (`pod-detach`), the remaining rows of `pod-hostprobe` for `doctor/`, and COORD-142 (#352). A finding for
+podcrates: the line of `flow::create_signing_kept` says "the crate gives the empty one", a word of the crate in a user
+line; ask it to say "the empty password is given" (a COORD issue of the main session).
 
 
 # T-1034: 40 of the 326 planted defects no longer apply to the tree

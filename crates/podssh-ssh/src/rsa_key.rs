@@ -96,6 +96,21 @@ impl RsaSigner {
     }
 }
 
+/// The SSH signature of `data` by the CA key `ca`, as `cert::certify`
+/// signs by default: an RSA CA with SHA-512 through aws-lc-rs
+/// (`rsa-sha2-512`), each other CA through ssh-key. For a certificate that
+/// `pod-relay`'s `Mint::sign_by` writes (serve's gateway, T-820).
+pub(crate) fn ca_signature(ca: &PrivateKey, data: &[u8]) -> Result<Signature, String> {
+    if !ca.algorithm().is_rsa() {
+        return <PrivateKey as signature::Signer<Signature>>::try_sign(ca, data)
+            .map_err(|e| format!("the CA did not sign: {}", podssh_ws::text::said(&e)));
+    }
+    let signer = RsaSigner::of(ca).map_err(|why| format!("the CA cannot sign: {why}"))?;
+    let bytes = signer.sign_sha512(data).map_err(|e| format!("the CA did not sign: {}", podssh_ws::text::said(&e)))?;
+    Signature::new(russh::keys::Algorithm::Rsa { hash: Some(HashAlg::Sha512) }, bytes)
+        .map_err(|e| podssh_ws::text::said(&e))
+}
+
 /// The PKCS#1 form of the RSA key of a key file, for `-m PEM` and `-m
 /// PKCS8` (T-022).
 pub(crate) fn pkcs1_der(key: &PrivateKey) -> Result<Zeroizing<Vec<u8>>, String> {

@@ -892,13 +892,13 @@ PodUtils/podcrates' `pod-tpm` since `v0.84.0`).
   manager; a socket of a TPM in software that the user names (both are
   transports of PodUtils/podcrates' `pod-tpm`, which holds the codec, the key
   file and the sequences since podssh took `v0.84.0`). Windows through its
-  TPM Base Services, podssh's own way (`crates/podssh-ssh/src/tpm/windows.rs`):
-  tbs.dll loaded at run time from System32, and each command bounded to
-  30 s, then `Tbsip_Cancel_Commands`; `pod-tpm`'s TBS transport imports
-  tbs.dll at the start of the process and bounds no command, so podssh does
-  not take it yet (T-839, T-684). Where the owner's hierarchy has a password,
-  as Windows leaves it, the key is made under the storage key kept at
-  `0x81000001`, and its file names that parent.
+  TPM Base Services, `pod-tpm`'s `Tbs` since `v0.88.0` (T-820): tbs.dll
+  loaded from System32 at the first use, each command bounded to 30 s, then
+  `Tbsip_Cancel_Commands`, 5 s more, and no command after; podssh keeps its
+  words of "no TPM: " (`crates/podssh-ssh/src/tpm/windows.rs`, `tbs.rs`).
+  Where the owner's hierarchy has a password, as Windows leaves it, the key
+  is made under the storage key kept at `0x81000001` (`pod-tpm`'s
+  `flow::create_signing_kept`), and its file names that parent.
 
 ## 5. Reliability: jitter, latency, drops, reconnections, changed addresses
 

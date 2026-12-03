@@ -26,7 +26,6 @@ mod closed;
 #[cfg(windows)]
 mod closed_win;
 mod dirs;
-mod own;
 #[cfg(unix)]
 mod owner;
 mod pod;
@@ -36,7 +35,10 @@ pub use dirs::{
     candidate_dirs, candidate_dirs_from, chosen, chosen_from, kept_note, places, places_from, read_dirs, Chosen,
     Passed, Places, DIR_ENV,
 };
-pub use own::{create_file_in_first, create_private, read_own, read_own_bytes, Others};
+// A private file that the user names, or that podssh keeps for good (a key,
+// the binary KRL of `serve --revoked-keys`): pod-core's reads, each refusal
+// with its reason, and its new file made whole under a random name (T-820).
+pub use pod_core::files::{create_file_in_first, create_private, read_own, read_own_bytes, Others};
 #[cfg(unix)]
 pub use owner::{make_dirs as make_dirs_with, passwd_home, Host};
 pub use pod::{pod_places, POD_APP};
@@ -257,20 +259,6 @@ pub fn commit_note(path: &Path, commit: &Commit) -> Option<String> {
             podssh_ws::text::said(&e)
         )),
     }
-}
-
-#[cfg(unix)]
-fn open_no_follow(path: &Path) -> std::io::Result<std::fs::File> {
-    use std::os::unix::fs::OpenOptionsExt;
-    std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(path)
-}
-
-#[cfg(not(unix))]
-fn open_no_follow(path: &Path) -> std::io::Result<std::fs::File> {
-    if std::fs::symlink_metadata(path)?.file_type().is_symlink() {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "a symlink"));
-    }
-    std::fs::File::open(path)
 }
 
 #[cfg(unix)]

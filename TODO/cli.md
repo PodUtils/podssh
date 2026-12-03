@@ -1488,7 +1488,7 @@ the `sshd` login check fails.
 ## Done
 
 2026-10-11. Certificates in `crates/podssh-ssh/src/cert.rs:1-429`, signed by an RSA CA through
-`Detached` (`crates/podssh-ssh/src/rsa_key.rs:106-134`); the command in
+`Detached` (`crates/podssh-ssh/src/rsa_key.rs:121-149`); the command in
 `crates/podssh-cli/src/keygen_cert.rs:1-199`, its new flags at
 `crates/podssh-cli/src/flags/keygen.rs:53-60` and `:67-68`.
 - `cargo test -p podssh-ssh --lib -- cert::`: 5 passed: `-L` of a certificate of OpenSSH's prints
@@ -2268,7 +2268,7 @@ write the key with `OpenOptions`, as now; the test fails.
 `KeyFiles` (`crates/podssh-ssh/src/keygen.rs:118-189`), and the CLI passes podssh-relay's
 (`crates/podssh-cli/src/keygen.rs:394-401`): the private key by `create_new_private`, a missing
 directory by `private_dir`, and `FILE.pub` by the new `create_new_public`
-(`crates/podssh-relay/src/cache.rs:296-324`), on Windows with an access list of its own that lets
+(`crates/podssh-relay/src/cache.rs:284-312`), on Windows with an access list of its own that lets
 Everyone read it, as OpenSSH's `ssh-keygen` makes it. `FILE.pub` is removed and made again, so
 that it never keeps a list that lets others change it, also after `-c`.
 - `cargo test -p podssh-cli --test keygen -- private`: 2 passed. On Windows the test opened the
@@ -3602,7 +3602,7 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
 - Read (L-22): a job's ID is 8 hex digits (`crates/podssh-cli/src/job/args.rs:121-126`), which the
   about of `job` does not say (`crates/podssh-cli/src/flags.rs:412-413`).
 - Read (L-25): a file that is a link is refused with "is a symbolic link, which podssh does not
-  follow here" (`crates/podssh-relay/src/cache/own.rs`, lines 37-38 at `38f424c`);
+  follow here" (`PodUtils/podssh:crates/podssh-relay/src/cache/own.rs`, lines 37-38 at `38f424c`);
   `--allow <(...)` gives such a link (`/dev/fd/63`), and the line does not say that a regular
   file works.
 - Read (L-27): `podssh proxy` has no direct road (`crates/podssh-cli/src/man/notes_ssh.rs:256`);
@@ -3667,7 +3667,7 @@ Drafted 2026-11-03 (built nothing; the main session merges and measures it):
   `PROXY_OF_SSH` (440 lines).
 - `crates/podssh-cli/src/flags.rs`: the about of `job` ends "an ID is the 8 hex digits that start
   or submit printed" (L-22).
-- `crates/podssh-relay/src/cache/own.rs`: a link is refused with "name a regular file (a process
+- `PodUtils/podssh:crates/podssh-relay/src/cache/own.rs` (`pod_core::files` since T-820): a link is refused with "name a regular file (a process
   substitution, <(...), gives a link)", and a file that is not regular with "name one (a process
   substitution, <(...), gives a pipe)" (L-25); `crates/podssh-relay/tests/identity_file.rs` holds
   the first.
@@ -4626,7 +4626,7 @@ Merged 2026-11-25 from the worker's draft and built: `cargo test --locked -p pod
 
 - Read, at `07d7d9b`: `generate` checked that `path` exists, not `FILE.pub`; `write_public`
   (`crates/podssh-ssh/src/keygen.rs`) removes a `FILE.pub` before it writes one, for `-c`'s sake.
-- Read: `create_new_public` (`crates/podssh-relay/src/cache.rs:297`) opens with mode 0644, which the umask masks.
+- Read: `create_new_public` (`crates/podssh-relay/src/cache.rs:285`) opens with mode 0644, which the umask masks.
 
 ## Approach
 
