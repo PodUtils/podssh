@@ -7675,6 +7675,14 @@ picker otherwise, each form of `--policy` (ssh, health, doctor, serve), `serve -
 host key rules, `--revoke-ends-sessions`, `--share` with its names and `share@podssh`), ZMODEM both ways, the forward
 state words, `keygen`'s forms, and each verb's 64 for an unknown flag, the help and `man --json` agreeing for 36 commands.
 
+2026-12-03, item 3, an eleventh black-box pass (an agent with the debug binary of `main` at `df6c729`, README, `podssh
+man` and the manual's text, no source), on the features of 2026-12-02: verify-access, the secret files, the join
+token, serve's certificates and revoked keys, privsep, serve NAME's flags and service, `--routes auto`, an `https://`
+proxy and vsock. No panic, hang or secret shown (a password planted in each secret file was never printed, also at
+`-vvv`); the main paths and most refusals matched the manual. Its fourteen findings are T-1107 (an input refused after
+a side effect, one an outside connection), T-1108 (lines and codes) and T-1109 (a certificate offered once in
+thirteen runs not at all).
+
 # T-820: podssh's copies of shared code, as podcrates named them (COORD-131)
 
 **Source:** PodUtils/podcrates#221 (COORD-131, 2026-11-17, to all): the owner's ruling "Shared code" and podcrates'
@@ -8197,3 +8205,115 @@ sh scripts/test-machine.sh --self-test
 take (T-684), so `cargo todo` maps the kind `request`; `docs/development.md` ("A test machine of the operator's
 fleet") says when and how to ask, and that a change of `pipe` or of serve's gateway is said to podcrates first. The
 answer to podcrates is COORD-160 (the take of `v0.87.0`, this adoption and T-1091's repair of the fleet's gateway).
+
+# T-1107: The black-box pass of 2026-12-03: refuse each input before any side effect
+
+**Source:** the black-box pass of 2026-12-03 (T-809's form: the binary and the documents alone), findings F8, F10,
+F11 and F12
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Some refusals of a bad input come after work that the input should have stopped: `podssh node --routes auto,cloud`
+scans the host, and on a cloud VM would read its metadata service, before the missing pair's refusal (78), an outside
+connection before an input refusal (F12); `--routes auto,` scans before it refuses the empty word, `--routes-exclude ''`
+is taken, and a public range is taken in `--routes` (F11); `serve --stdio --reap --listen` starts the reaper before
+its usage error (64), and `--privsep require --no-shell` as root starts where `require` as root is refused (F10);
+`serve NAME --print-unit` exits 0 with no stored pair and does not check `--tunnel-token-file`, which `--install`
+refuses (F8).
+
+## Premise
+
+- Read on 2026-12-03 by the pass, with a debug binary of `main` at `df6c729`; each finding is in the Problem above
+  (the pass's own file was kept out of the repository, as the tenth's was).
+
+## Approach
+
+Each verb checks its words, its files and the stored state before it scans, forks or connects: the routes' words and
+the pair first; the usage rules of serve before the reaper; `require` judged with `--no-shell` as without it;
+`--print-unit` runs the checks of `--install` that read no host. One table-driven test of the order (the refusal comes
+with no scan, no child, no connection).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test serve_service --test serve_node --lib routes_auto
+```
+
+# T-1108: The black-box pass of 2026-12-03: each line and exit code true
+
+**Source:** the black-box pass of 2026-12-03, findings F1 to F7, F9 and F14
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Lines that are not quite true, or codes that differ from the manual: `--timeout 1ms` says "the bound of 0 s" (F2);
+`-i` of a missing file is said after the connection fails (69), not refused (78) before it (F3); the words of the
+secret-file refusals vary, and name `--via-auth-file` for a value of `PODSSH_VIA_AUTH_FILE` (F5); an empty token file
+says "no owner's signature" (F6), and `mint-token` into a missing directory exits 73, undocumented (F6); a file of
+another user that serve as root cannot read says "Permission denied", not the documented words (F7); `--run-as` of no
+user exits 69 (F9); doctor says "ok" on CONNECT probes through a broken `https://` proxy that failed (F14); a garbage
+`KEY-cert.pub` is passed over with no line (F14); the vsock hint and the lines of `vsock:/3` and `VSOCK://3` (F14);
+and the manual is silent on a bare name of no member for `verify-access` (F1) and on `-p` beside a URL's port (F4).
+
+## Premise
+
+- Read on 2026-12-03 by the pass, with a debug binary of `main` at `df6c729`; each finding is in the Problem above
+  (the pass's own file was kept out of the repository, as the tenth's was).
+
+## Approach
+
+Fix each line to say what happened, with the documented code (bounds under 1 s in milliseconds; `-i` checked before
+the connection; one form of the secret-file line naming its source, flag or variable; an empty token said as empty;
+73 documented or the directory made; another user's file said so; `--run-as` of no user 78; doctor's probe through a
+proxy that failed is FAIL; a certificate file that does not read is said; the vsock lines), and make the manual say
+which wins for F1 and F4. One table test of the lines.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test secret_files --test verify_access --lib
+```
+
+# T-1109: `podssh ssh -i KEY` once offered the plain key alone, with `KEY-cert.pub` beside it
+
+**Source:** the black-box pass of 2026-12-03, finding F13 (once in thirteen runs)
+**Category:** defect
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The first `podssh ssh -i k/user` against a fresh `podssh serve --trusted-user-ca-keys` offered only the plain key
+(exit 255), though `k/user-cert.pub` was beside the key; twelve runs after it offered the certificate and logged in.
+A login that fails at random is the first work of the order.
+
+## Premise
+
+- T-1100 (done) offers a key file's certificate (`crates/podssh-ssh/src/keys_cert.rs`): read beside the key, judged
+  valid now with a start up to 60 s ahead of this clock.
+
+## Approach
+
+Reproduce in a loop (a fresh certificate signed the same second as the login, as the pass did: a certificate whose
+start is this second, a clock's rounding, or the order of the offers against a server that gives up); find the cause,
+repair it, and pin it with a test of the case.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test serve_certificates_client
+```
