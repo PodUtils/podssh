@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1052 entries: 3 open, 34 partial, 16 blocked, 999 done.**
+**1052 entries: 3 open, 33 partial, 16 blocked, 1000 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 7 | 3 | 115 | 125 |
+| P1 | 0 | 6 | 3 | 116 | 125 |
 | P2 | 1 | 21 | 4 | 373 | 399 |
 | P3 | 2 | 6 | 9 | 510 | 527 |
-| **All** | 3 | 34 | 16 | 999 | 1052 |
+| **All** | 3 | 33 | 16 | 1000 | 1052 |
 
 ## Entries
 
@@ -879,7 +879,7 @@ repository and CI).
 | [T-846](robustness.md) | P1 | S | M10 | defect | done | `serve_pressure`: `yes` on a pty ran on 5 s after its channel closed, once, in the gate |
 | [T-847](release.md) | P2 | M | M10 | release | partial | Each release of podssh also on ghcr.io, by digest, beside its GitHub assets |
 | [T-848](terminal.md) | P3 | S | M10 | defect | done | `podssh serve`'s line discipline draws its prompt `$ ` around the output of an exec'd command |
-| [T-849](robustness.md) | P1 | S | M10 | defect | partial | `cp::resume`'s test of a copy that another runs: no side file after the lock was freed, once on macOS |
+| [T-849](robustness.md) | P1 | S | M10 | defect | done | `cp::resume`'s test of a copy that another runs: no side file after the lock was freed, once on macOS |
 | [T-850](release.md) | P2 | M | M10 | chore | done | `podssh update` on `pod-release` of PodUtils/podcrates; podssh's copy of the update goes |
 | [T-851](robustness.md) | P1 | S | M10 | defect | done | `shadowsocks_cli`: the second `ssserver` of a subscription's test lost its free port to another test |
 | [T-852](reverse.md) | P3 | S | M10 | measurement | done | An upgrade in place of a node on Windows with a session through a Unix route |

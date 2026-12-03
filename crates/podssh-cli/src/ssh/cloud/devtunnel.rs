@@ -92,7 +92,7 @@ pub type Say = Arc<dyn Fn(&str) + Send + Sync>;
 #[cfg(feature = "devtunnel")]
 pub fn code_of(class: podssh_relay::devtunnel::Class) -> i32 {
     use crate::exitmap::sysexits::{
-        EX_CANTCREAT, EX_CONFIG, EX_DATAERR, EX_NOPERM, EX_SOFTWARE, EX_TEMPFAIL, EX_UNAVAILABLE, EX_USAGE,
+        EX_CANTCREAT, EX_CONFIG, EX_DATAERR, EX_IOERR, EX_NOPERM, EX_SOFTWARE, EX_TEMPFAIL, EX_UNAVAILABLE, EX_USAGE,
     };
     use podssh_relay::devtunnel::Class;
     match class {
@@ -104,6 +104,8 @@ pub fn code_of(class: podssh_relay::devtunnel::Class) -> i32 {
         Class::CantCreate => EX_CANTCREAT,
         Class::Data => EX_DATAERR,
         Class::Internal => EX_SOFTWARE,
+        // A write to an output that was open failed (podcrates v0.88.0).
+        Class::IoErr => EX_IOERR,
     }
 }
 
