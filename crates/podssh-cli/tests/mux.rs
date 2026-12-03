@@ -41,9 +41,9 @@ impl Drop for Detached {
     }
 }
 
-/// The short place of the socket, removed when the test ends: the socket,
-/// then its directories, each only when empty, as another mux of this user
-/// can share them.
+/// The short place of the socket, removed when the test ends: the socket
+/// and its host's file, then its directories, each only when empty, as
+/// another mux of this user can share them.
 struct ShortPlace(PathBuf);
 
 impl Drop for ShortPlace {
@@ -54,6 +54,8 @@ impl Drop for ShortPlace {
             return;
         }
         let _ = std::fs::remove_file(&self.0);
+        // A master that lost its connection leaves its host's file to `list`.
+        let _ = std::fs::remove_file(self.0.with_extension("host"));
         let mut dir = self.0.parent();
         while let Some(d) = dir.filter(|d| short(d)) {
             let _ = std::fs::remove_dir(d);
@@ -92,8 +94,11 @@ impl Setup {
     /// `podssh mux WORDS`, in this test's home and cache.
     fn mux(&self, words: &[&str]) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_podssh"));
+        // The working directory too: its .podssh is a place of the cache,
+        // which a run whose cache is too deep would take in the source tree.
         cmd.arg("mux")
             .args(words)
+            .current_dir(&self.home)
             .env("HOME", &self.home)
             .env("PODSSH_CACHE_DIR", self.home.join("cache"))
             .env("PODSSH_SSH_CONFIG", "none")
@@ -239,8 +244,10 @@ fn one_connection_carries_each_exec_and_each_forward_until_stop() {
     let out = ran(s.start());
     let err = text(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "start: {err}");
-    let _mux = Detached(pid_of(&err));
     let socket = text(&out.stdout).trim().to_string();
+    // Before the mux, so dropped after it.
+    let _short = ShortPlace(PathBuf::from(&socket));
+    let _mux = Detached(pid_of(&err));
     assert!(socket.ends_with(&format!("/mux/{}.sock", s.host)), "start's stdout: {socket:?}");
     assert!(std::path::Path::new(&socket).exists(), "no socket at {socket}");
     // A second start finds it, makes nothing, and names what it did not
@@ -364,8 +371,9 @@ fn a_connection_lost_in_a_command_says_so() {
         let out = ran(s.start());
         let err = text(&out.stderr);
         assert_eq!(out.status.code(), Some(0), "start: {err}");
-        let _mux = Detached(pid_of(&err));
         let socket = text(&out.stdout).trim().to_string();
+        let _short = ShortPlace(PathBuf::from(&socket));
+        let _mux = Detached(pid_of(&err));
         let out = ran(s.mux(&["exec", &s.host, command]));
         let err = text(&out.stderr);
         assert_eq!(out.status.code(), Some(255), "{command}: {err}");
