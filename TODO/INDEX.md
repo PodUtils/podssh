@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1037 entries: 5 open, 35 partial, 15 blocked, 982 done.**
+**1037 entries: 5 open, 34 partial, 15 blocked, 983 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 4 | 113 | 123 |
 | P2 | 2 | 22 | 4 | 365 | 393 |
-| P3 | 3 | 7 | 7 | 503 | 520 |
-| **All** | 5 | 35 | 15 | 982 | 1037 |
+| P3 | 3 | 6 | 7 | 504 | 520 |
+| **All** | 5 | 34 | 15 | 983 | 1037 |
 
 ## Entries
 
@@ -1102,7 +1102,7 @@ repository and CI).
 | [T-1093](mesh.md) | P1 | M | M10 | defect | done | hostc's protocol 6: the hosted server refuses version 5, so podssh's hostc road fails |
 | [T-1094](repo.md) | P2 | S | M10 | chore | done | The operator's test machines: podcrates' `test-machine.sh`, pinned and mapped |
 | [T-1095](mesh.md) | P3 | M | M10 | feature | done | `podssh node --routes auto`: a node finds the networks that it reaches |
-| [T-1096](machine.md) | P3 | M | M10 | measurement | partial | DNS and UDP in a stream while a bulk copy runs on the same road: measured, and a lane of their own if slow |
+| [T-1096](machine.md) | P3 | M | M10 | measurement | done | DNS and UDP in a stream while a bulk copy runs on the same road: measured, and a lane of their own if slow |
 | [T-1097](ws.md) | P2 | S | M10 | feature | done | An `https://` proxy: TLS to the proxy, from podcrates `v0.87.0`'s `pod-proxy` |
 | [T-1098](serve.md) | P2 | S | M5 | defect | done | `serve --gateway approve:URL`: a keyless OpenSSH 9.6p1 client is let in without seeing the URL in the test |
 | [T-1099](robustness.md) | P1 | S | M10 | defect | done | `deny` is red: pin-project-lite 0.2.18 was yanked |

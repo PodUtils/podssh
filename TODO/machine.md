@@ -2557,7 +2557,7 @@ as it did on `v0.50.0` (the Correction above).
 **Milestone:** M10
 **Priority:** P3
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -2628,3 +2628,20 @@ Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcr
 read a refused datagram (ECONNREFUSED on a connected socket, while the server was not up yet) as a fault and ended
 the row. `answered` now reads a socket's error as no answer yet. Checked here against the stand-in server; the
 row is dispatched again.
+
+Measured 2026-12-03, `feel-netem.yml` with `roads=dns` at `fa03456` (run 47001239842), 100 queries a cell, the stand-in
+server (no dnsmasq on the runner), p99 against the idle p50 (the bound: 150 ms more):
+
+| Shape | Idle p50 / p99 | Loaded p50 / p99 | Lost | Bulk | p99 over idle p50 | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| none | 2 / 42 ms | 4 / 51 ms | 0 | 13.33 MiB/s | 49 ms | ok |
+| far | 242 / 342 ms | 272 / 388 ms | 0 | 1.35 MiB/s | 146 ms | ok |
+| cellular | 153 / 162 ms | 507 / 785 ms | 0 | 0.84 MiB/s | 632 ms | over |
+| wifi | 42 / 303 ms | 61 / 382 ms | 0 | 0.86 MiB/s | 340 ms | over |
+| slow | 207 / 545 ms | 561 / 1984 ms | 0 | 0.07 MiB/s | 1776 ms | over |
+
+No query was lost. The row runs the queries and the bulk copy as two sessions on one shaped link, so what it measures
+is the link's queue, which the bulk fills, not a queue inside one stream: a lane of its own (another stream or
+connection) shares that queue and cannot remove it. The remedy is the bulk's pace on a slow link, the work of T-661
+and T-670 (the download's rate while a key waits), whose lab this row now joins. Done: the measurement of this entry
+is made; the remedy goes on in T-670.
