@@ -42,7 +42,7 @@ kill "$ECHO" 2>/dev/null
 # shellcheck disable=SC2086
 p 2201 $K -o BatchMode=yes -W "$W/no-such.sock" "$T" </dev/null >"$W/out" 2>"$W/err"
 rc=$?
-[ "$rc" = 255 ] && grep -q 'could not open a connection to the socket' "$W/err" \
+[ "$rc" = 255 ] && grep -qE 'could not (open a connection|connect) to the socket' "$W/err" \
     && ok stdio.socket_refused "-W /PATH to no socket: 255, with the server's reason" \
     || bad stdio.socket_refused "-W /PATH to no socket: exit $rc" "$W/err"
 python3 -c '

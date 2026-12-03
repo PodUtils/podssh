@@ -7871,3 +7871,7 @@ alias (clippy). Clippy of the gate's packages: clean; `podssh-ssh --lib` 698 and
 failure `refused` fails the `down` row, and the test passes on the code. Each UNVERIFIED above holds by these
 runs.
 
+2026-12-03, the gate of `e323d6d` (run 47079194600, `gate (release)`): interop's `stdio.socket_refused` looked for the
+old words "could not open a connection to the socket"; `-W` to a socket that is not there is a failed connect, said now
+"the server could not connect to the socket PATH". `scripts/interop-stdio.sh` takes either form.
+
