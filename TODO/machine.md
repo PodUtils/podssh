@@ -1756,7 +1756,8 @@ arguments and tickets, the client's private key file).
 - T-666's figure (the echo beside a copy on its own QUIC stream, against one stream) still waits:
   `ping` puts its download on a second channel of its one SSH connection, and a ticket's session
   takes no lease of the shared iroh connection (T-666's Decision, item 1); that row needs `ping`'s
-  download on a second SSH connection of a `node://` lease.
+  download on a second SSH connection of a `node://` lease. Drafted in T-666 (2026-12-03): `ping
+  --load-apart` and the rows `iroh-lease` and `iroh-apart`.
 
 # T-680: A cold connect on a long path takes nine round trips, where osewa's takes three
 

@@ -9793,15 +9793,55 @@ road puts up to 16 sessions on one TCP connection (T-321).
    is not in this draft: its client is `crates/podssh-relay/src/h2_road.rs` and podssh-ws's
    `h2_road`, outside the draft's files. It waits in this entry.
 
+2026-12-03, with the draft of the measure (T-660's last bullet of 2026-12-03 names its form):
+
+6. **The measure is a flag of `ping`, `--load-apart`**, with `--under-load` alone (64 without it):
+   the keys stay on the run's first SSH connection, and the download goes on a second one to the
+   same host (`crates/podssh-cli/src/ping/apart.rs`). To `node://NAME` over the iroh road the
+   second connection takes a lease of the first one's iroh connection, so the two are QUIC streams
+   of one connection; on another road, and to `iroh:TICKET` (whose session takes no lease, item 1),
+   it is a connection of its own, and the line and the JSON's `apart` say which. Lost: the
+   download on a second channel of a second connection opened by the race alone (no SSH above it,
+   so no `head -c`); a flag of its own for the lease form (`--iroh-lease`), when the second
+   connection is the whole difference and any road can take it.
+7. **The lanes of the measure.** With `--load-apart` the first connection reaches the node in a
+   terminal's lane and the second in a copy's: `node_roads::reach_in` takes the lane that its task
+   runs in, which `reach` keeps as a copy's (`crates/podssh-cli/src/ssh/node_roads.rs`), through
+   `in_lane` of `crates/podssh-cli/src/ssh/iroh.rs`, which replaces `as_bulk` (item 2) and is a
+   no-op in a build with no iroh road. Without the flag the one connection keeps a copy's lane, as
+   T-660 measured it: with one stream the lane changes nothing. Lost: a task-local value of
+   podssh's own read by `reach` (the lane would then depend on where a caller runs, unseen).
+8. **Whether the second connection shared**: a count in the process of the leases that joined a
+   connection of another session (`race::JOINED`, read by `ssh::iroh::joined`), read before and
+   after the second reach. Lost: `Lease::holders()` of pod-iroh, which needs the lease, and the
+   lease is the race task's; the verbose line alone, which `--json` does not carry.
+9. **`node://NAME --iroh-ticket` with no pair here** races the iroh road alone, as a DERP ticket
+   does (the guard of `operator_part` in `crates/podssh-cli/src/ssh/roads.rs`, and in
+   `crates/podssh-cli/src/ssh/road_probe.rs` for `ping node://NAME`): before, a client with
+   no pair was refused with the pair's words though the ticket's road needed none. The measure's
+   test and the matrix's rows reach a node with no pair, so that nothing leaves the loopback.
+   Lost: a pair on a relay role of the test (the race would then try a second road at the same
+   node, and the figure would be of whichever won).
+10. **`ping` takes `--iroh-ticket`** (the row of `ssh`'s, for `node://NAME`), as the net is the
+    only other way to give a node a ticket; a list of nodes refuses it (64), as a ticket names one
+    node. `PODSSH_IROH_RELAY` names the relays, as for the row iroh (T-660, its Decision).
+
 ## Prove
 
 ```sh
 cargo test -p podssh-iroh --lib
 cargo test -p podssh-iroh --test share
 sh scripts/plant-each.sh --here t666-share-while-made
+cargo test -p podssh-cli --lib ping::
+cargo test -p podssh-cli --features iroh-test --test iroh_road iroh_ping
+cargo test -p podssh-cli --test ping_feel --test iroh_cli --test flag_table
+python3 -I scripts/feel_meet.py --self-test
+python3 scripts/feel-matrix.py target/release/podssh --roads iroh-lease,iroh-apart --runs 3
 ```
 
-T-660's echo under load with a copy beside the terminal: lower than on one stream.
+T-660's echo under load with a copy beside the terminal: lower than on one stream. The row
+`iroh-apart` of the matrix reads a loaded echo (p50, p95) below the row `iroh-lease` on the shaped
+links.
 
 ## Correction
 
@@ -9828,6 +9868,36 @@ Partial, 2026-11-04, merged from its draft (`05a7326`).
   `t666-share-while-made` caught. Clippy and rustfmt clean.
 - Waits, so the entry is partial: item 2, a bulk session off the relay's HTTP/2 connection of an
   interactive one, and the echo beside a copy through T-660's matrix on the iroh road.
+
+2026-12-03, drafted (DRAFT T-666, unbuilt and unrun; the lead builds, tests and runs the matrix):
+the echo beside a copy on its own QUIC stream, against one stream (Decision items 6 to 10).
+`podssh ping --under-load --load-apart` puts the download on a second SSH connection, which to
+`node://NAME` over the iroh road takes a lease of the keys' iroh connection, in a copy's lane
+while the keys' connection took a terminal's (`node_roads::reach_in`, `ssh::iroh::in_lane`); the
+line `download apart` and the JSON's `under_load.apart` (`login_ms`, `shares_iroh`) say whether it
+shared. `ping` takes `--iroh-ticket`, and `node://NAME --iroh-ticket` with no pair here races the
+iroh road alone. The manual (a note of `ping`, the JSON's fields), `docs/cli.md`, the flag rows
+(last, so that the rows that `TODO/mesh.md` cites keep their lines), and `ping`'s reading of its
+matches moved to `PingArgs::from_matches` (`tree.rs` had 500 lines). The feel matrix gains the
+rows `iroh-lease` (`node://NAME --iroh-ticket`, one connection) and `iroh-apart` (the same with
+`--load-apart`), in `scripts/feel_meet.py`, each with the iroh node of the row iroh; the note of
+`iroh-apart` says whether the download shared the keys' connection. New tests:
+`ping_load_apart_puts_the_download_on_a_second_stream_of_one_iroh_connection`
+(`crates/podssh-cli/tests/iroh_ping/apart.rs`, feature `iroh-test`: the one-connection form takes
+no second stream, and the form apart has `shares_iroh` true, one lease that joined, and each its
+download), the refusal of `--load-apart` alone in `tests/ping_feel/`, and unit tests of the plan,
+the lane, the line and the JSON. `python3 -I scripts/feel_meet.py --self-test`: ok here (the node
+of each row, the note of a download apart). `python scripts/check-repo.py`: ok on the draft.
+
+- `cargo test -p podssh-cli --lib ping::`: UNVERIFIED.
+- `cargo test -p podssh-cli --features iroh-test --test iroh_road iroh_ping` (2 tests): UNVERIFIED.
+- `cargo test -p podssh-cli --test ping_feel --test iroh_cli --test flag_table`: UNVERIFIED.
+- `cargo test -p podssh-cli --lib man::` and clippy with `--features iroh` and without: UNVERIFIED.
+- `python3 scripts/feel-matrix.py target/release/podssh --roads iroh-lease,iroh-apart --runs 3` (a
+  build with `--features iroh`), each shape: the loaded echo p50 and p95 of `iroh-apart` against
+  `iroh-lease`: UNVERIFIED. `feel-netem.yml` with `links=proxy` and the two rows: UNVERIFIED.
+- Waits, so the entry stays partial: item 2 (a bulk session off the relay's HTTP/2 connection),
+  which is podcrates' code (`pod-ws`, `pod-relay`, Rule Q3), and the figures above.
 
 # T-641: `doctor` does not say whether this host's NAT keeps one mapping across destinations
 

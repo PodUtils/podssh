@@ -310,7 +310,8 @@ pub(crate) async fn reach_in(
     let (ended, done) = oneshot::channel();
     let (label, pair_file, trust) = (label.to_string(), pair_file.map(str::to_string), trust.clone());
     let (race, ask, log) = (race.cloned(), channel.clone(), log.clone());
-    // A copy's streams go below a terminal's on a shared iroh connection (T-666).
+    // The session's streams in its lane on a shared iroh connection: a
+    // copy's below a terminal's (T-666).
     tokio::spawn(super::iroh::in_lane(lane, async move {
         let Chosen { record, derp, opentunnel, transit, piping, .. } = chosen;
         let raced = Raced { iroh: race.as_ref(), derp, opentunnel, transit, piping, record: record.as_ref() };
