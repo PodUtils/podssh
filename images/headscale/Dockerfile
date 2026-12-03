@@ -1,6 +1,6 @@
 # headscale, the stand-in control server of scripts/ts-headscale.sh (T-334):
 # the control protocol, an embedded DERP server, pre-auth keys and Tailscale
 # SSH in its policy. Pinned to the digest of its index (headscale/headscale:
-# 0.29.7, read on Docker Hub and on ghcr.io/juanfont/headscale on 2026-11-01,
-# the same index on both; linux/amd64 and linux/arm64).
-FROM docker.io/headscale/headscale:0.29.7@sha256:11f81665e842809db9fe3006a38c56a66e968baa5abd4bac498e86445572b970
+# v0.29.8, Dependabot's #385, read on Docker Hub's tag API on 2026-12-03;
+# linux/amd64 and linux/arm64). The project tags with a v from 0.29.8 on.
+FROM docker.io/headscale/headscale:v0.29.8@sha256:f549a444481d7ab0ad8b506a7ee43cadb00001a20fbaec34b56f8ccb136735e0
