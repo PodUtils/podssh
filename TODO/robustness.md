@@ -5451,14 +5451,10 @@ cargo build -p podssh-cli --bin podssh
 
 The check of the transit relay reads ok; the next gate's `box` is the check on CI.
 
-## Blocker
-
-PodUtils/podcrates: `pod-tls` must offer secp384r1, in a release that podssh pins. Asked as COORD-157 (#376,
-2026-12-02); `v0.87.0` does not have it (its `pod-tls` offers X25519 and secp256r1 alone).
-
 ## Done
 
-2026-12-03: podcrates `v0.88.0` (T-684's take of that day) has secp384r1 in the provider of `pod-tls`
+The entry waited for `pod-tls` to offer secp384r1 in a release that podssh pins (COORD-157, #376, 2026-12-02;
+`v0.87.0` offered X25519 and secp256r1 alone). 2026-12-03: podcrates `v0.88.0` (T-684's take of that day) has secp384r1 in the provider of `pod-tls`
 (PodUtils/podcrates@T-1862, the answer to COORD-157). Measured on a cloud container, Linux x86_64, through its HTTPS
 proxy, which passes TLS through to the host (`openssl s_client -proxy` names Let's Encrypt as the issuer):
 `openssl s_client -groups X25519:P-256` to `relay.mw.leastauthority.com:443` gets alert 40, and `-groups secp384r1`
