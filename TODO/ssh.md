@@ -5245,6 +5245,15 @@ Partial, 2026-11-27 (merged from `t670-pace` onto `main`, verified on Antigravit
   (17 passed); `cargo clippy --locked -p podssh-ssh -p podssh-relay -p podssh-cli --all-targets -- -D warnings -A
   clippy::collapsible_if` and `cargo fmt` clean.
 
+2026-12-03, a measurement at `bb30d38` (the gate's static binary, run 47031408149): `feel-netem.yml` with each shape,
+`roads=openssh,direct,osewa-quic,osewa-ws`, 5 runs (run 47049417401). The download while typing: far 5.4 MiB/s by
+`--direct` (OpenSSH 5.7: 95%, over the bar of 90%; 3.1 on 2026-11-25), cellular 1.1, wifi 0.9 and slow 0.1, each as
+OpenSSH's. A key's echo beside the download (p50, idle in brackets): far 153.0 ms (120.5), OpenSSH 340.1; cellular
+82.9 (60.7), OpenSSH 1,680.4; wifi 43.8 (20.5), OpenSSH 378.2; slow 255.9 (102.1), OpenSSH 3,213.7, its p95 1,316.7.
+The far link's bar holds. Left (the entry stays partial): on the slow link the echo's p50 is 2.5 times the idle one,
+over the bar of twice (486 ms on 2026-11-25), with a p95 of 1.3 s; and the node's road on the slow link, whose framing
+is podcrates'.
+
 # T-672: TLS tickets kept across runs, once a release of rustls lets a client write one
 
 **Source:** T-664's draft, 2026-11-04 (the study of osewa, Q99; `docs/research/osewa-paper.md`, G4).
