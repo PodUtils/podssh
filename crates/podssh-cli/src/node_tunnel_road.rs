@@ -1,0 +1,158 @@
+//! A tunnel of Cloudflare's beside the other roads of `podssh serve NAME`
+//! (T-1075): a quick tunnel that podssh makes itself, or the named tunnel of
+//! `--tunnel-token-file`, kept by its own loop of reconnection to the edge
+//! (`quick::keep`, as `node_quick` keeps it), whose visitors open sessions
+//! under the keeper that the pair's road and the DERP road share
+//! (`node_derp_roads`), so that a session made on one road resumes on
+//! another. Its end is its own: the other roads go on. Its health goes to
+//! `podssh status` as the road `tunnel` (`node_health`).
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+use podssh_relay::quick::keep::{self, Gone, Keep, Say};
+use podssh_relay::quick::register::Connector;
+use podssh_relay::quick::{api, token};
+use podssh_relay::reverse::framing::SessionId;
+use podssh_relay::reverse::Handler;
+use podssh_ws::{ProxyChoice, Trust};
+use tokio::io::DuplexStream;
+use tokio::sync::watch;
+
+use crate::exitmap::{sysexits, Fault};
+use crate::node_health::{State, TUNNEL};
+use crate::node_quick::kept_tunnel;
+use crate::node_warp::WarpRoad;
+use crate::relay_settings::Refusal;
+
+/// The tunnel, taken before the node's first line, and how it reaches the
+/// edge.
+pub(crate) struct Beside {
+    pub tunnel: api::Tunnel,
+    /// The edge inside WARP's tunnel first (`--warp`).
+    pub warp: bool,
+    /// The binary before this one served it (T-679).
+    pub from_before: bool,
+}
+
+impl Beside {
+    /// Where the tunnel serves, as the first line says it.
+    pub(crate) fn shown(&self) -> String {
+        shown_of(&self.tunnel.hostname, &token::shown_id(&self.tunnel.id))
+    }
+
+    /// The name that is the node's answer on stdout: a quick tunnel's; a
+    /// named tunnel's names are its account's, which the user knows.
+    pub(crate) fn url(&self) -> Option<String> {
+        (!self.tunnel.hostname.is_empty()).then(|| format!("https://{}", self.tunnel.hostname))
+    }
+}
+
+/// A quick tunnel's name, or a named tunnel's id when its token names no
+/// host.
+fn shown_of(hostname: &str, id: &str) -> String {
+    match hostname.is_empty() {
+        true => format!("a named tunnel of Cloudflare's, at the names that its account routes to the tunnel {id}"),
+        false => format!("a quick tunnel of Cloudflare's at https://{hostname}"),
+    }
+}
+
+/// The tunnel of this start: the one that the binary before this one served
+/// (T-679), the named one of serve's token, or a new quick tunnel from the
+/// API. `Ok(None)` when Ctrl-C or an upgrade came while the API was asked
+/// (T-401); a refusal for now past the API's budget is 75, a refusal 69.
+pub(crate) async fn take(trust: &Trust, warp: bool, say: &Say) -> Result<Option<Beside>, Refusal> {
+    let handed = kept_tunnel::of_the_run();
+    let from_before = handed.is_some();
+    let tunnel = match handed.or_else(crate::node_serve::named) {
+        Some(tunnel) => tunnel,
+        None => {
+            let proxy = ProxyChoice::FromEnvironment;
+            let asked = tokio::select! {
+                asked = api::request(trust, &proxy, &**say) => asked,
+                () = crate::node_upgrade::stop() => return Ok(None),
+            };
+            match asked {
+                Ok(tunnel) => tunnel,
+                Err(api::Failed::ForNow(why)) => return Err(Refusal { message: why, code: sysexits::EX_TEMPFAIL }),
+                Err(api::Failed::Refused(why)) => {
+                    return Err(Refusal { message: why, code: Fault::RelayUnreachable.code() })
+                }
+            }
+        }
+    };
+    // For the binary after an upgrade, which registers it again (T-679).
+    kept_tunnel::keep(&tunnel);
+    Ok(Some(Beside { tunnel, warp, from_before }))
+}
+
+/// Keep the tunnel's connections until `stopped`, each visitor a session of
+/// `handler`. An end that the stop did not ask for is said, and told to
+/// `podssh status`; the other roads go on.
+pub(crate) async fn serve(
+    beside: Beside,
+    handler: Arc<dyn Handler<Stream = DuplexStream>>,
+    say: Say,
+    stopped: watch::Receiver<bool>,
+) {
+    let Beside { tunnel, warp, from_before } = beside;
+    let ids = Arc::new(AtomicU64::new(1));
+    let visit = move |stream: DuplexStream| {
+        // Each visitor's id in the form of a relay's session id: 32 hex digits.
+        let id = SessionId::parse(format!("{:032x}", ids.fetch_add(1, Ordering::Relaxed)).as_bytes());
+        let handler = handler.clone();
+        async move {
+            let Ok(id) = id else { return };
+            let Ok(mut session) = handler.open(id).await else { return };
+            let mut stream = stream;
+            let _ = tokio::io::copy_bidirectional(&mut stream, &mut session).await;
+        }
+    };
+    // The tunnel's credentials, and this run's id, version and system, as
+    // each connection registers them.
+    let connector = Arc::new(Connector {
+        account_tag: tunnel.account_tag.clone(),
+        secret: tunnel.secret.clone(),
+        tunnel_id: tunnel.id,
+        client_id: rand::random::<[u8; 16]>(),
+        version: format!("podssh {}", env!("CARGO_PKG_VERSION")),
+        arch: crate::node_quick::arch(),
+    });
+    let roads = crate::node_quick::edge_roads(ProxyChoice::FromEnvironment, WarpRoad::new(warp), say.clone());
+    // The first road online readies a detached node (T-380), this one too.
+    let ready = Box::new(|| crate::detach::ready("node"));
+    let told = crate::node_health::tunnel_say(say.clone());
+    let keep = Keep { connector, visit, roads, say: told, ready, connections: crate::node_quick::CONNECTIONS };
+    let why = match keep::keep(keep, stopped).await {
+        Ok(()) => return,
+        // The edge no longer takes the tunnel of the binary before this one:
+        // the next start asks for a new one (T-679).
+        Err(Gone::Refused(line)) if from_before => {
+            kept_tunnel::forget();
+            format!("{line}; the tunnel of the binary before this one is gone, and the next start asks for a new one")
+        }
+        Err(Gone::Refused(line)) => line,
+        Err(Gone::Unreached(why)) => format!(
+            "{why}; a tunnel of Cloudflare's needs port 7844 of Cloudflare's edge: UDP for QUIC, TCP directly or \
+             through a proxy that allows it, or TCP inside WARP's tunnel"
+        ),
+    };
+    crate::node_health::tell(TUNNEL, State::Ended, Some(&why));
+    say(format!("the tunnel's road ended: {why}; the other roads go on"));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A quick tunnel is said by its name; a named tunnel, whose token names
+    /// no host, by its id.
+    #[test]
+    fn a_quick_tunnel_is_said_by_its_name_and_a_named_one_by_its_id() {
+        let quick = shown_of("three-words-here.trycloudflare.com", "ignored");
+        assert_eq!(quick, "a quick tunnel of Cloudflare's at https://three-words-here.trycloudflare.com");
+        let named = shown_of("", "1234abcd");
+        assert!(named.starts_with("a named tunnel of Cloudflare's"), "{named}");
+        assert!(named.ends_with("the tunnel 1234abcd"), "{named}");
+    }
+}

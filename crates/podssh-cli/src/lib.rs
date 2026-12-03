@@ -404,6 +404,13 @@ mod serve_node;
 mod node_derp_roads;
 // Each road's health of a node, for `podssh status` (T-1075).
 pub(crate) mod node_health;
+// serve NAME's tunnel of Cloudflare's beside its pair's road and the DERP
+// road under one keeper (T-1075): the tunnel's road, and the node's run.
+mod node_serve_roads;
+mod node_tunnel_road;
+// `podssh serve NAME --iroh`: serve's sessions on the iroh road (T-1075).
+#[cfg(feature = "iroh")]
+mod node_serve_iroh;
 // A client's `-R` under `podssh serve`, published as a pair's node (T-123).
 mod serve_forward;
 mod serve_listen_forward;

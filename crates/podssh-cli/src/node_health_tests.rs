@@ -59,3 +59,28 @@ fn each_label_has_its_file_and_a_bad_label_none() {
     assert_eq!(file("lab").as_deref(), Some("roads-lab.json"));
     assert!(file("../x").is_none());
 }
+
+/// The tunnel's lines (`quick::keep`): a registration is its connection
+/// up, a loss or an unregistration down, by the connection that the line
+/// names (an index and its pair's are one); a road that gave way and a
+/// GOAWAY change nothing.
+#[test]
+fn the_tunnel_s_lines_say_each_connection_s_state() {
+    let cases = [
+        ("registered at Cloudflare's ams01, over quic (its race took 0.4 s)", Some((0, true))),
+        ("connection 1: registered at Cloudflare's fra02, over http2 (its race took 0.5 s)", Some((1, true))),
+        ("connection 2: registered at Cloudflare's ams01, over quic (its race took 0.3 s)", Some((0, true))),
+        ("the connection ended; connecting again in 2 s", Some((0, false))),
+        ("connection 3: the edge refused the connection for now (busy); trying again in 4 s", Some((1, false))),
+        ("no road to the edge; trying again in 8 s", Some((0, false))),
+        ("connection 1: unregistered", Some((1, false))),
+        ("connection 1: the edge refused the tunnel: gone; the node keeps one connection", Some((1, false))),
+        ("quic gave way: it had not registered when http2 did", None),
+        ("the edge sent GOAWAY: a new connection now; its visitors stay up to 90 s", None),
+        ("connection x: registered at Cloudflare's ams01", None),
+        ("connection lost: reset by the edge; connecting again in 1 s", Some((0, false))),
+    ];
+    for (line, said) in cases {
+        assert_eq!(tunnel_line(line), said, "{line}");
+    }
+}

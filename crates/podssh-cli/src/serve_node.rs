@@ -46,6 +46,8 @@ impl NodeFlags {
             no_e2e: on("no-e2e"),
             derp: on("derp"),
             derp_server: get("derp-server"),
+            iroh: on("iroh"),
+            iroh_relay: get("iroh-relay"),
             quick_tunnel: on("quick-tunnel"),
             warp: on("warp"),
             revoked: get("revoked"),
@@ -73,6 +75,8 @@ impl NodeFlags {
             (n.no_e2e, "--no-e2e"),
             (n.derp, "--derp"),
             (n.derp_server.is_some(), "--derp-server"),
+            (n.iroh, "--iroh"),
+            (n.iroh_relay.is_some(), "--iroh-relay"),
             (n.quick_tunnel, "--quick-tunnel"),
             (n.warp, "--warp"),
             (n.revoked.is_some(), "--revoked"),
@@ -117,10 +121,12 @@ pub(crate) fn node_of(args: &ServeArgs, name: &str) -> NodeArgs {
 /// serve's sessions (T-1043). `Ok` when the start may go on.
 pub(crate) fn before_key(args: &ServeArgs, name: &str) -> Result<(), Refusal> {
     let node = node_of(args, name);
-    if node.quick_tunnel && node.derp {
+    // A tunnel of Cloudflare's goes beside the pair's road and the DERP road
+    // (`node_serve_roads`), never beside the iroh road, whose node is its own.
+    if node.quick_tunnel && node.iroh {
         return Err(Refusal::usage(
-            "--derp and a tunnel of Cloudflare's (--quick-tunnel or --tunnel-token-file) are two roads that one node \
-             of serve does not hold at once yet: give one; the pair's road goes beside --derp",
+            "--iroh and a tunnel of Cloudflare's (--quick-tunnel or --tunnel-token-file) are two roads that one node \
+             of serve does not hold at once: give one; the pair's road and --derp go beside either",
         ));
     }
     if node.revoked.is_some() && node.no_e2e {
@@ -183,6 +189,7 @@ pub(crate) fn words(
         ("--resume-deadline", &n.resume_deadline),
         ("--spares", &n.spares),
         ("--derp-server", &n.derp_server),
+        ("--iroh-relay", &n.iroh_relay),
     ];
     for (flag, value) in values {
         if let Some(value) = value {
@@ -194,6 +201,7 @@ pub(crate) fn words(
         ("--ephemeral-key", n.ephemeral_key),
         ("--no-e2e", n.no_e2e),
         ("--derp", n.derp),
+        ("--iroh", n.iroh),
         ("--quick-tunnel", n.quick_tunnel),
         ("--warp", n.warp),
     ];

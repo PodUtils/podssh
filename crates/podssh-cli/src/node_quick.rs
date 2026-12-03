@@ -30,10 +30,11 @@
 //! node with `--relay` takes no upgrade in place, as the role's tokens and
 //! pairs live in its process. The node of `podssh serve NAME` serves its
 //! sessions here too, at a quick tunnel or at the named tunnel of its
-//! `--tunnel-token-file` (T-1075).
+//! `--tunnel-token-file` (T-1075), alone or beside its other roads
+//! (`node_serve_roads`); the tunnel's health goes to `podssh status`.
 
 #[path = "node_quick_kept.rs"]
-mod kept_tunnel;
+pub(crate) mod kept_tunnel;
 
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -103,6 +104,8 @@ pub fn run(args: &NodeArgs, err: &mut dyn Write) -> i32 {
     };
     // A run of --restart beats from this runtime, while it polls (T-394).
     crate::detach::beat::keep(runtime.handle());
+    // The tunnel's health for `podssh status`, under the node's label (T-1075).
+    crate::node_health::keep(args.name.as_deref().unwrap_or_default());
     let mut code = runtime.block_on(Box::pin(serve_quick(ready, err)));
     // An upgrade whose binary did not start, or a tunnel of the binary before
     // this one that the edge refused: the node serves again (T-679).
@@ -112,6 +115,7 @@ pub fn run(args: &NodeArgs, err: &mut dyn Write) -> i32 {
             Err(refusal) => refusal.report("node", err),
         };
     }
+    crate::node_health::forget();
     runtime.shutdown_background();
     code
 }
@@ -382,7 +386,8 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
     let roads = edge_roads(proxy, WarpRoad::new(warp), say.clone());
     // Said first; then a detached node goes on (T-380).
     let ready = Box::new(|| crate::detach::ready("node"));
-    let keep = Keep { connector, visit, roads, say: say.clone(), ready, connections: CONNECTIONS };
+    let told = crate::node_health::tunnel_say(say.clone());
+    let keep = Keep { connector, visit, roads, say: told, ready, connections: CONNECTIONS };
     let kept = keep::keep(keep, stopped).await;
     let message = match kept {
         // An upgrade's handover ends this binary; else the stop's line.

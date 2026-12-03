@@ -6489,6 +6489,25 @@ time, so a road that rotates or stalls drops the node until it reconnects.
   the pair's road's `online` line and its other lines (pod-relay's documented `NodeConfig::say`), and the DERP
   road's event kinds (pod-derp's `far::ONLINE`, `ENDED`, `UNREACHABLE`). Lost: a socket to ask the node (a
   listener, rule 2), and a parse of stderr by status.
+- **The tunnel beside the others** (2026-12-03, the next step). serve NAME with a tunnel of Cloudflare's and a
+  pair stored under NAME (or `--pair-file`), or `--derp`, or both, runs `node_serve_roads`: one key, one door
+  (`--allow`, else the net), one end of the channel, and the runner of `node_derp_roads`, whose DERP road is now
+  optional and which runs the tunnel as a third road (`node_tunnel_road`) under the same keeper; each visitor of
+  the tunnel is a session of the pair's handler under serve's layer. Each road asked must start: a DERP road with
+  no server that answers is 69, a tunnel that the API does not give 75 or 69, as alone; after the start each road's
+  end is its own. A tunnel with no pair and no `--derp` stays `node_quick`'s road alone. A quick tunnel's name
+  stays across an upgrade in place, as `node_quick` keeps it (`kept_tunnel`). Lost: a generic set of N roads (a
+  trait for each road), which three roads of different shapes (a socket of a relay, a home that roams, an edge of
+  two connections) do not need; and a tunnel beside `--iroh`, whose node is `node_iroh`'s own runner: refused (64)
+  before the token is read.
+- **The iroh road for serve** (2026-12-03). `node_iroh::serve` was already generic over what a session opens
+  (`Roads { handler, open }`, as `podssh chat --listen` uses it); serve NAME `--iroh` gives it serve's pipes
+  (`node_serve_iroh`) and no TARGET, with `keep.v1` in the layer of each of its roads where serve keeps shells.
+  So `--iroh` and `--iroh-relay` join `FROM_NODE`. Lost: nothing more was needed than a TARGET that is serve's.
+- **The tunnel's health** comes from its own lines (`quick::keep`): `registered at ...` for a connection that the
+  edge took, a line that ends `connecting again in N s` or `trying again in N s`, `unregistered`, or `the node
+  keeps one connection` for one lost; the road is online while one of its two connections is registered
+  (`node_health::tunnel_say`). The quick tunnel alone (`node --quick-tunnel`) writes it too.
 
 ## Prove
 
@@ -6541,6 +6560,50 @@ Next step (the entry stays `partial`): a tunnel of Cloudflare's beside the pair'
 under one keeper (relay and cloudflare at once), and the iroh road for serve's sessions.
 
 Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1075 and T-1076 in one build: two conflicts of `serve.rs` and `flags/serve.rs` (both sides kept) and one call of `node_serve::no_road`, whose argument T-1075 changed, repaired; clippy of the gate's packages with `-D warnings`, `--all-targets`: clean; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,716 passed, the failures the manual's rule of 25 words (sentences of these entries split), `llms-full.txt`, `job_far`'s three of the shell's `rm` stand-in, T-1098, and this entry's lines alone; `podssh-cli --lib` then 1,479 passed. the merge's tests of serve's node flags, `--tunnel-token-file` and `status` roads passed in the lib and in `--test serve_node`, `--test man_page`, `--test status`; `--test derp_road` with `derp_serve`: passed. Next (the entry stays `partial`): a tunnel of Cloudflare's beside the pair's road and the DERP road, and the iroh road for serve.
+
+Drafted 2026-12-03, the next step (not run in the draft: nothing was built or run in the draft).
+
+1. A tunnel of Cloudflare's beside the pair's road and the DERP road: `node_serve_roads.rs` (the set of roads
+   beside the tunnel, the checks, the start and its lines), `node_tunnel_road.rs` (the tunnel taken before the
+   first line, and kept by `quick::keep` under the shared keeper), `node_derp_roads.rs` (the DERP road optional,
+   the tunnel a third road, `Layers`), the hook in `node_localtunnel::or_quick`; `serve_node::before_key` no
+   longer refuses `--derp` with a tunnel, and refuses `--iroh` with one (64).
+2. The iroh road for serve: `node_serve_iroh.rs`; `node_iroh.rs` takes no TARGET under serve and runs serve's
+   layer on its roads; `--iroh` and `--iroh-relay` in `FROM_NODE`, `NodeFlags`, the unit's words;
+   `node_serve::no_road` counts `--iroh`.
+3. Health: the road `tunnel` (`node_health::tunnel_say`), on the tunnel beside the others and on `node
+   --quick-tunnel` alone.
+4. The manual (`notes_serve_node.rs`: each road, the refusal beside `--iroh`, `tunnel` in `roads`) and `docs/cli.md`
+   ("serve NAME's roads at once"; `cargo todo remap docs/cli.md` moves the citations after it).
+5. Tests (not run in the draft): `node_serve_roads_tests.rs` (the roads beside the tunnel for each combination
+   of `--derp`, `--pair-file` and a stored pair; the flags that no road of it carries; the first line);
+   `node_health_tests.rs` (each line of the tunnel by its connection, a GOAWAY and a road that gave way change
+   nothing); `node_tunnel_road` (a quick tunnel said by its name, a named one by its id); `node_serve_iroh`
+   (`keep.v1` after the iroh road's features, `--features iroh`); `serve_node_tests.rs` (a tunnel beside `--derp`
+   passes the checks of the start, beside `--iroh` is 64; `--iroh` and `--iroh-relay` by the table's tests);
+   `tests/man_page.rs` takes the two new rows by `FROM_NODE`. No stand-in of Cloudflare's edge for a node exists in
+   `crates/podssh-cli/tests` (only a client's, `cloudflare_layer_alive.rs`), so the tunnel beside the others is
+   proved at unit level only: UNVERIFIED. Results: UNVERIFIED.
+
+Prove of this step:
+
+```sh
+cargo test -p podssh-cli --lib node_serve_roads node_health node_tunnel_road serve_node node_derp_roads
+cargo test -p podssh-cli --features iroh --lib node_serve_iroh
+cargo test -p podssh-cli --test serve_node --test man_page --test status
+cargo test -p podssh-cli --test derp_road derp_serve
+```
+
+Merged and run by the main session, 2026-12-03 (Linux x86_64, Rust 1.99.0): no conflict and no repair; clippy of the
+gate's packages and of `--features podssh-cli/iroh-test`, `-D warnings`, `--all-targets`: clean; `cargo check --tests
+--target x86_64-pc-windows-gnu -p podssh-cli`: clean; `podssh-cli --lib` 1,493 passed (`node_serve_roads`,
+`node_health`, `node_tunnel_road`, `serve_node`, `node_derp_roads` among them); `--features iroh-test --lib
+node_serve_iroh`: passed; `--test serve_node` 6, `--test serve_node_reload` 3, `--test serve_service` 6, `--test
+status` 13, `--test man_page` 12, `--test flag_table` 9, `--test man_flag_parity` 7: passed; `--test derp_road
+derp_serve`: passed. An outside review of the draft found no defect in this step (four in T-1076's, repaired there).
+
+Next (the entry stays `partial`): a stand-in of the edge's registration for a node, so that a session over the
+tunnel resumes on the pair's road in a test; the iroh road's health in `podssh status`.
 
 # T-1076: `serve NAME` as a service: `--install`, `--detach --restart`, a reaper as PID 1, and a reload
 

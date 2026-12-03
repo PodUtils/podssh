@@ -4611,6 +4611,18 @@ commands. The rules behind them:
   keeps no hardening: a user manager may have no namespaces to give.
   `--uninstall --system` (root) removes the unit, stopped first, and the
   file of the variables, its lock and their directory.
+- **serve NAME's roads at once (T-1075, GitHub #371).** `serve NAME` takes
+  rows of `node`'s table (`flags::FROM_NODE`) and holds several roads under
+  one keeper of the resumable layer and one end of the channel: the pair's
+  road, `--derp` beside it (`node_derp_roads.rs`), `--iroh` with the pair's
+  road and `--derp` (`node_iroh.rs` with `node_serve_iroh.rs`, its TARGET
+  serve's pipes), and a tunnel of Cloudflare's (`--quick-tunnel` or
+  `--tunnel-token-file`) beside the pair's road and `--derp`
+  (`node_serve_roads.rs`, the tunnel's road `node_tunnel_road.rs`). Each
+  road keeps its own loop of reconnection, so a session resumes on another
+  road while one connects again. A tunnel beside `--iroh` is refused (64):
+  the iroh road's node is its own. Each road's state goes to `podssh status`
+  (`roads`: `pair`, `derp`, `tunnel`), from the road's own lines.
 - **serve NAME as a service (T-1076, GitHub #371).** `serve NAME --install`
   and `--uninstall` take the installer of `node` above
   (`crates/podssh-cli/src/node_install/serve.rs`), not a second one: a user

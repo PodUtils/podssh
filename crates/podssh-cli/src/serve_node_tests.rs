@@ -133,13 +133,16 @@ fn a_token_file_that_others_can_read_or_a_link_is_refused() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Two roads that one node of serve does not hold at once are refused (64)
-/// before the token is read.
+/// A tunnel of Cloudflare's goes beside `--derp` (T-1075), so no check of
+/// the start refuses the two; beside `--iroh` it is refused (64) before the
+/// token is read.
 #[test]
-fn derp_with_a_tunnel_of_cloudflare_s_is_refused() {
-    for argv in [["lab", "--derp", "--quick-tunnel"], ["lab", "--derp", "--tunnel-token-file=/none"]] {
+fn a_tunnel_goes_beside_derp_and_is_refused_beside_iroh() {
+    let beside = before_key(&parsed(&["lab", "--derp", "--quick-tunnel"].map(String::from)), "lab");
+    assert!(beside.as_ref().err().is_none_or(|refusal| !refusal.message.contains("two roads")), "{beside:?}");
+    for argv in [["lab", "--iroh", "--quick-tunnel"], ["lab", "--iroh", "--tunnel-token-file=/none"]] {
         let refusal = before_key(&parsed(&argv.map(String::from)), "lab").expect_err("refused");
         assert_eq!(refusal.code, EXIT_USAGE, "{refusal:?}");
-        assert!(refusal.message.contains("--derp and a tunnel of Cloudflare's"), "{refusal:?}");
+        assert!(refusal.message.starts_with("--iroh and a tunnel of Cloudflare's"), "{refusal:?}");
     }
 }

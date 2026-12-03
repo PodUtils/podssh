@@ -7,9 +7,10 @@
 //! sshd and may not listen gives a shell and its files through the relay.
 //! Also the runner of a node whose sessions are pipes in this process
 //! ([`with_handler`]), which UDP's flows share. Where serve keeps shells
-//! (T-159), its layer names `keep.v1`. The DERP road and the quick tunnel,
-//! a named one of `--tunnel-token-file` too, carry its sessions as well
-//! (T-1075): [`pipe`] opens one where a road opens its target by a closure.
+//! (T-159), its layer names `keep.v1`. The DERP road, the iroh road and the
+//! quick tunnel, a named one of `--tunnel-token-file` too, carry its
+//! sessions as well (T-1075), alone or several at once: [`pipe`] opens one
+//! where a road opens its target by a closure.
 
 use std::sync::{Arc, OnceLock};
 
@@ -191,12 +192,12 @@ where
 /// `podssh serve NAME`'s pair, looked at before the host key is made
 /// (T-1043): the node's refusal when no usable pair is stored under NAME and
 /// no road that carries serve's sessions with no pair serves it: the DERP
-/// road, asked or unasked (Q50), or a tunnel of Cloudflare's (T-1075); a
-/// pair file is the node's to read. The tunnels of Q78 are not counted: they
+/// road, asked or unasked (Q50), the iroh road, or a tunnel of Cloudflare's
+/// (T-1075); a pair file is the node's to read. The tunnels of Q78 are not counted: they
 /// dial a TARGET, which serve has not. `None` when the node may go on; a
 /// check that cannot be made is the node's own to say.
 pub(crate) fn no_road(node: &crate::node::NodeArgs) -> Option<crate::relay_settings::Refusal> {
-    if node.derp || node.quick_tunnel || node.pair_file.is_some() {
+    if node.derp || node.iroh || node.quick_tunnel || node.pair_file.is_some() {
         return None;
     }
     let name = node.name.as_deref()?;

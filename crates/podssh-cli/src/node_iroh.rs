@@ -18,7 +18,9 @@
 //! and channel (T-379, `node_derp`). At SIGUSR2 the node hands its sessions
 //! to the binary that takes its place, as the pair's road's node does
 //! (T-679, `node_upgrade`), which opens its endpoint again under the same
-//! key, a key for this run only too, so that the ticket stays.
+//! key, a key for this run only too, so that the ticket stays. The node of
+//! `podssh serve NAME --iroh` has no TARGET: serve in this process answers
+//! each session on each road (T-1075, `node_serve_iroh`).
 
 // Its key and who may connect (`node_iroh_door.rs`).
 #[path = "node_iroh_door.rs"]
@@ -39,7 +41,6 @@ use podssh_relay::pair::Pair;
 use podssh_relay::reverse::routes::{Route, Routes};
 use podssh_relay::reverse::{self, Handler, Layered, NodeConfig, Wire};
 use podssh_relay::session::keep::Keeper;
-use podssh_relay::session::Settings;
 use podssh_ws::{ProxyChoice, Trust};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::watch;
@@ -120,7 +121,11 @@ pub(crate) struct Flags<'a> {
 fn prepare(args: &NodeArgs) -> Result<(Ready, Vec<Route>), Refusal> {
     let label = args.name.clone().ok_or("missing NAME: the node's name, which labels its key")?;
     crate::pairs::check_label(&label)?;
-    let targets = crate::node::targets_of(&crate::node::words_of(args), args.no_e2e)?;
+    // serve NAME has no TARGET: serve answers each session (T-1075).
+    let targets = match crate::node_serve::serving() {
+        true => Vec::new(),
+        false => crate::node::targets_of(&crate::node::words_of(args), args.no_e2e)?,
+    };
     // One key for both roads (T-087), by the flags' names of T-087 or T-163.
     let flags = crate::node::key_flags(args)?;
     let place: Place = crate::channel::node_place(&label, flags.key.as_deref(), flags.ephemeral)?;
@@ -183,6 +188,9 @@ pub(crate) fn ready(flags: Flags<'_>) -> Result<Ready, Refusal> {
 /// session's, by its route (T-089); a roost's checked as an sshd each time
 /// (T-166).
 async fn serve_tcp(ready: Ready, targets: Vec<Route>, roost: bool, err: &mut dyn Write) -> i32 {
+    if crate::node_serve::serving() {
+        return Box::pin(crate::node_serve_iroh::serve(ready, err)).await;
+    }
     // TARGET first: a node that cannot reach it would serve no session, and
     // a roost whose sshd does not answer as one would refuse each.
     let target = match crate::node::probe(&targets, roost).await {
@@ -391,7 +399,8 @@ where
             async move { crate::channel::piped_by(channel, routes, target).await }
         }
     };
-    let settings = Settings { features: pod_iroh::FEATURES, ..crate::layered::settings().off_the_pair() };
+    // With `keep.v1` where serve NAME keeps shells (T-1075).
+    let settings = crate::node_serve_iroh::settings();
     let budget = podssh_relay::reverse::layered::NODE_BUDGET;
     // One keeper for both roads: a session resumes on either (T-164). A
     // node's is the upgrade's, which hands its sessions to the next binary
@@ -412,7 +421,7 @@ where
     // does not come online leaves the others.
     let derp_road = {
         let (open, keeper, channel, say) = (open.clone(), keeper.clone(), channel.clone(), say.clone());
-        let (trust, stopped) = (asked_trust.clone(), stopped.clone());
+        let (trust, stopped, keeps) = (asked_trust.clone(), stopped.clone(), crate::node_serve::keeps());
         async move {
             let (Some(servers), Some(channel)) = (derp, channel) else { return };
             let said: podssh_relay::derp::Say = Arc::new(say.clone());
@@ -425,7 +434,7 @@ where
             // The record names the DERP home now, and again when it moves.
             let road = road.telling(tell);
             tokio::select! {
-                () = Box::pin(road.serve(crate::node_derp::settings(), budget, open, keeper)) => {}
+                () = Box::pin(road.serve(crate::node_derp_roads::derp_layer(keeps), budget, open, keeper)) => {}
                 () = until_stopped(stopped) => {}
             }
         }
@@ -448,13 +457,13 @@ where
             trust: &trust_pair,
             ctx: &podssh_relay::context::of(&proxy),
             timeout: crate::pairs::REQUEST_LIMIT,
-            settings: reverse::Settings { rejoin: crate::layered::settings().resume_deadline, ..reverse::settings() },
+            settings: reverse::Settings { rejoin: crate::node_serve::layer().resume_deadline, ..reverse::settings() },
             repair,
             wire: Wire::Tls,
             say: Some(&say_pair),
         };
         let piped = crate::channel::Piped { inner: Arc::new(handler), channel: channel.clone(), routes };
-        let layered = Layered::with_keeper(piped, crate::layered::settings(), budget, keeper.clone());
+        let layered = Layered::with_keeper(piped, crate::node_serve::layer(), budget, keeper.clone());
         let exit = Box::pin(reverse::run(&mut config, Arc::new(layered), until_stopped(stopped.clone()))).await;
         expiry.abort();
         if let Some((_, why)) = crate::node::ended(&label_text, exit) {

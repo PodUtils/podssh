@@ -21,20 +21,20 @@ pub const SERVE_FLAGS: &[FlagRow] = &SERVE_ROWS;
 
 /// The rows of `podssh node` that `serve NAME` takes (T-1075), by their long
 /// names: the pair and its relay, the session's layer, the node's key and
-/// its door, the DERP road beside the pair's, the quick tunnel, the serials
-/// of grants refused, the person at the terminal and the hosts of
-/// Cloudflare Access. They are the rows of `NODE_FLAGS`, so that `--help`,
-/// the parser and the manual say each one as `podssh node` says it; a name
-/// that node's table does not have stops the build. A road that does not
-/// carry serve's sessions yet (iroh's, the tunnels of Q78, the relay role,
-/// a carrier) is not taken, nor a flag of a TARGET (`--sshd`, `--exit`,
+/// its door, the DERP road beside the pair's, the iroh road and its relays,
+/// the quick tunnel, the serials of grants refused, the person at the
+/// terminal and the hosts of Cloudflare Access. They are the rows of
+/// `NODE_FLAGS`, so that `--help`, the parser and the manual say each one as
+/// `podssh node` says it; a name that node's table does not have stops the
+/// build. A road that does not carry serve's sessions yet (the tunnels of
+/// Q78, the relay role, a carrier) is not taken, nor a flag of a TARGET (`--sshd`, `--exit`,
 /// `--routes`, `--shares`, `--caller-line`, `--publish-tls`) or of a
 /// service (`--detach`, `--install`, `--env-file`); `--net-url` and its kin
 /// are serve's own rows, which the node of NAME reads too.
 #[rustfmt::skip]
 pub const FROM_NODE: &[&str] = &[
     "relay-addr", "ca-file", "pair-file", "plain", "resume-deadline", "spares", "key", "ephemeral-key", "allow",
-    "no-e2e", "derp", "derp-server", "quick-tunnel", "warp", "revoked", "ask", "access-host",
+    "no-e2e", "derp", "derp-server", "iroh", "iroh-relay", "quick-tunnel", "warp", "revoked", "ask", "access-host",
 ];
 
 const LEN: usize = SERVE_OWN.len() + 1 + FROM_NODE.len();

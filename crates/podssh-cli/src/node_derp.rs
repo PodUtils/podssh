@@ -422,7 +422,8 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         true => crate::node_derp_roads::Opens::Serve,
         false => crate::node_derp_roads::Opens::Tcp { first: crate::node_exit::first(&targets), roost, routes },
     };
-    let both = crate::node_derp_roads::Both { label: label.clone(), pair, trust, say, channel, road, tell };
+    let (road, tunnel) = (Some(road), None);
+    let both = crate::node_derp_roads::Both { label: label.clone(), pair, trust, say, channel, road, tell, tunnel };
     Box::pin(crate::node_derp_roads::run(both, opens)).await;
     // An upgrade's handover ends this binary; else the stop's line.
     crate::node_upgrade::or_finish(|| {

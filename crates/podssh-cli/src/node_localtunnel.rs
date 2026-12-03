@@ -57,6 +57,10 @@ pub(crate) fn or_quick(args: &NodeArgs, err: &mut dyn Write) -> i32 {
     if args.localtunnel && !args.quick_tunnel {
         return run(args, None, err);
     }
+    // serve NAME's tunnel beside its pair's road or the DERP road (T-1075).
+    if let Some(code) = crate::node_serve_roads::dispatch(args, err) {
+        return code;
+    }
     crate::node_quick::run(args, err)
 }
 

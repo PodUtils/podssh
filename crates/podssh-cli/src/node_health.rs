@@ -9,8 +9,10 @@
 //! `online` at each socket that the relay took, and another line after each
 //! try that gave none or each socket that ended (pod-relay's
 //! `NodeConfig::say`); the DERP road's events have kinds (pod-derp's
-//! `far::ONLINE`, `ENDED`, `UNREACHABLE`). A cache that takes no write loses
-//! the field of `status` alone: the roads go on.
+//! `far::ONLINE`, `ENDED`, `UNREACHABLE`); a tunnel of Cloudflare's says
+//! `registered at ...` for each connection that the edge took, and another
+//! line for each that it lost (`quick::keep`). A cache that takes no write
+//! loses the field of `status` alone: the roads go on.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -22,6 +24,7 @@ use serde_json::{json, Value};
 /// The names of the roads, as `status` shows them.
 pub(crate) const PAIR: &str = "pair";
 pub(crate) const DERP: &str = "derp";
+pub(crate) const TUNNEL: &str = "tunnel";
 
 /// How often the writer looks for a change.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -193,6 +196,43 @@ fn state_of_derp(kind: &str) -> Option<State> {
         far::ENDED | far::UNREACHABLE => Some(State::Connecting),
         _ => None,
     }
+}
+
+/// The lines of a tunnel of Cloudflare's (`quick::keep`), `say` beside
+/// them: the road is online while one of its two connections (T-402) is
+/// registered, and connecting while none is.
+pub(crate) fn tunnel_say(say: podssh_relay::quick::keep::Say) -> podssh_relay::quick::keep::Say {
+    tell(TUNNEL, State::Connecting, None);
+    let up = Mutex::new([false; 2]);
+    Arc::new(move |line: String| {
+        if let Some((connection, now)) = tunnel_line(&line) {
+            let mut up = up.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            up[connection] = now;
+            match up.iter().any(|up| *up) {
+                true => tell(TUNNEL, State::Online, None),
+                false => tell(TUNNEL, State::Connecting, Some(&line)),
+            }
+        }
+        say(line)
+    })
+}
+
+/// The connection that a line of the tunnel names, 0 or 1, and whether it
+/// is registered now; none for a line that changes neither (a road that gave
+/// way, a GOAWAY, whose next connection says its own line). A line of the
+/// first connection names none; another's starts `connection N: `, and N
+/// moves to its pair's index (0 and 2, 1 and 3) after a GOAWAY.
+fn tunnel_line(line: &str) -> Option<(usize, bool)> {
+    // A line of the first connection that starts with the same word is its own.
+    let named = line.strip_prefix("connection ").and_then(|rest| rest.split_once(": "));
+    let (index, words) = named.and_then(|(index, words)| Some((index.parse::<u8>().ok()?, words))).unwrap_or((0, line));
+    let connection = usize::from(index % 2);
+    if words.starts_with("registered at ") {
+        return Some((connection, true));
+    }
+    let again = words.ends_with(" s") && (words.contains("connecting again in ") || words.contains("trying again in "));
+    let down = again || words.starts_with("unregistered") || words.ends_with("the node keeps one connection");
+    down.then_some((connection, false))
 }
 
 /// `roads` of `podssh status`: each node's roads that the cache holds, by
