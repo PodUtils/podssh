@@ -60,11 +60,16 @@ def wait(test, limit, what):
 
 
 def answered(port):
-    """True when a DNS server of this host answers a query on `port`."""
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.settimeout(1.0)
-        s.connect(("127.0.0.1", port))
-        return feel_dnsq.ask(feel_dnsq.Datagrams(s), 9, f"probe.{LOOKUP}", 1.0) is not None
+    """True when a DNS server of this host answers a query on `port`. A
+    port with nothing on it yet refuses the datagram (ECONNREFUSED on a
+    connected socket): that is no answer, not a fault of the row."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.settimeout(1.0)
+            s.connect(("127.0.0.1", port))
+            return feel_dnsq.ask(feel_dnsq.Datagrams(s), 9, f"probe.{LOOKUP}", 1.0) is not None
+    except OSError:
+        return False
 
 
 def free_udp_port():

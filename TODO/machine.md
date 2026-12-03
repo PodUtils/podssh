@@ -2623,3 +2623,8 @@ check that ran); `gh workflow run feel-netem.yml -R PodUtils/podssh --ref main -
 numbers (idle and beside the bulk copy, p50 and p99, per shape): not run in the draft.
 
 Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1104, T-1105, T-1102 and T-1096 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`: clean after no change; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,730 passed, the failures `job_far`'s three of the shell's `rm` stand-in and T-1098 alone. `python3 -I scripts/feel_dnsq.py --self-test`: passed; `feel-netem.yml` parses. The lab's row (`roads=dns`) waits for its dispatch on `main`; the entry stays `partial` until its numbers are read.
+
+2026-12-03: the first dispatch (run 46999562090) stopped at the start of the DNS server: the probe of the port
+read a refused datagram (ECONNREFUSED on a connected socket, while the server was not up yet) as a fault and ended
+the row. `answered` now reads a socket's error as no answer yet. Checked here against the stand-in server; the
+row is dispatched again.
