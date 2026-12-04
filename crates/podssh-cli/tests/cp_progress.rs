@@ -273,6 +273,27 @@ fn an_interrupted_copy_keeps_and_names_its_partial_file() {
     assert_eq!(r["transferred"]["up"], data.len() as u64 - at, "{r}: {err}");
 }
 
+/// SIGTERM in the middle ends the copy as SIGINT does, with 143, 128 + 15,
+/// as a shell reads it and as `podssh pipe` gives it (T-1130); the partial
+/// copy stays and is named.
+#[cfg(unix)]
+#[test]
+fn a_terminated_copy_exits_143_and_keeps_its_partial_file() {
+    need_server!();
+    let home = scratch("terminate");
+    let (_runtime, port) = server(&home);
+    let data: Vec<u8> = (0..30_000_000u32).map(|i| (i % 251) as u8).collect();
+    std::fs::write(home.join("t.bin"), &data).unwrap();
+    let child = cp(&home, port, &["-l", "40000", "t.bin", "u@127.0.0.1:upt.bin"], None).spawn().unwrap();
+    std::thread::sleep(Duration::from_millis(2500));
+    let killed = Command::new("kill").args(["-TERM", &child.id().to_string()]).status().unwrap();
+    assert!(killed.success());
+    let out = child.wait_with_output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(143), "{err}");
+    assert!(err.contains("interrupted by SIGTERM; the partial copy stays at"), "{err}");
+}
+
 /// A destination whose directory is missing names that directory, each
 /// way, never the hidden name of the temporary file (T-828).
 #[test]

@@ -1134,3 +1134,4 @@ repository and CI).
 | [T-1125](relay.md) | P3 | S | M10 | defect | done | The relay role's words of itself: its certificate's refusal, its own `/llms-full.txt`, its refusal lines, a name in `--listen` |
 | [T-1126](robustness.md) | P2 | S | M10 | defect | done | A relay host's failure said twice with "(os error N)", `--direct`'s resolver words, a node's silent retry |
 | [T-1127](serve.md) | P3 | S | M10 | defect | done | A refused start of serve says it listens or prints start lines; `net take DIR` is 65; a node with no pair makes `client.key` |
+| [T-1130](robustness.md) | P2 | S | M10 | defect | partial | A full stdout exits 0 in cp, scp, mv and each; mux exec never 74; signal and duplicate codes not in EXIT STATUS |

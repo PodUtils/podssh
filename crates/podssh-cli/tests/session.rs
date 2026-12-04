@@ -176,9 +176,10 @@ fn a_session_holds_its_pty_between_the_calls() {
     let (code, out, err) = session(&home, &["list"]);
     assert_eq!(code, 0, "{err}");
     assert_eq!(out, format!("w\trunning\t{destination}\n"));
-    // A second start of the name is refused, and the first runs on.
+    // A second start of the name is refused, and the first runs on: 75, a
+    // name that runs already, as a second --detach-name gives (T-1130).
     let (code, _, err) = start(&home, "w", &destination, "cat");
-    assert_eq!(code, 69, "{err}");
+    assert_eq!(code, 75, "{err}");
     assert!(err.contains("is there already"), "{err}");
 
     let (code, _, err) = session(&home, &["stop", "w"]);

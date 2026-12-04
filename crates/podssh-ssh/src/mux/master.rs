@@ -15,7 +15,8 @@ use russh::client::Handle;
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{mpsc, oneshot, watch};
 
-use super::proto::{Fwd, FwdKind, Message, LOST_EXT, VERSION};
+use super::msession::Told;
+use super::proto::{Fwd, FwdKind, Message, LOST_EXT, UNWRITTEN_EXT, VERSION};
 use super::{msession, wire};
 use crate::handler::Client;
 use crate::local::LocalForward;
@@ -198,9 +199,13 @@ impl Job<'_> {
         if wire::write(&mut stream, &hello).await.is_err() {
             return;
         }
-        // A podssh client asks to hear why a session has no status (T-1114).
+        // A podssh client asks to hear why a session has no status (T-1114),
+        // and that its output could not be written (T-1130).
         let told = match wire::read(&mut stream).await {
-            Ok(Some(Message::Hello { version: VERSION, extensions })) => extensions.iter().any(|(n, _)| n == LOST_EXT),
+            Ok(Some(Message::Hello { version: VERSION, extensions })) => {
+                let asked = |name: &str| extensions.iter().any(|(n, _)| n == name);
+                Told { lost: asked(LOST_EXT), unwritten: asked(UNWRITTEN_EXT) }
+            }
             other => {
                 self.log.verbose(&format!(
                     "control socket: a client that did not say hello in version {VERSION}: {other:?}"
@@ -216,8 +221,8 @@ impl Job<'_> {
     }
 
     /// Answer one request: whether the connection takes another. `told`:
-    /// the client asked to hear a lost connection ([`LOST_EXT`]).
-    async fn answer(&self, request: Message, stream: &mut UnixStream, told: bool) -> bool {
+    /// what the client asked to hear ([`LOST_EXT`], [`UNWRITTEN_EXT`]).
+    async fn answer(&self, request: Message, stream: &mut UnixStream, told: Told) -> bool {
         let reply = match request {
             Message::AliveCheck { rid } => Message::Alive { rid, pid: std::process::id() },
             Message::Terminate { rid } => {
@@ -247,8 +252,8 @@ impl Job<'_> {
                     return denied(stream, rid).await;
                 }
                 let (handle, agent, winch, log) = (self.handle, self.agent, self.winch.clone(), self.log);
-                let lost = told.then_some(self.host);
-                msession::session(handle, asked, fds, self.sid, stream, agent, winch, lost, log).await;
+                let host = self.host;
+                msession::session(handle, asked, fds, self.sid, stream, agent, winch, (told, host), log).await;
                 return false;
             }
             Message::NewStdioFwd { rid, host, port } => {

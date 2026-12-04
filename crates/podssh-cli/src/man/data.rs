@@ -53,7 +53,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
         row(
             sysexits::EX_NOINPUT,
             "podssh cp and mv: a source is missing or cannot be read. podssh mv: a source that changed \
-             during the move, which stays. podssh chat: the file of --file or --sendfile cannot be read. podssh edit: the file is not on the host. podssh sftp: the file of -b cannot be read, or a path that a \
+             during the move, which stays. podssh chat: the file of --file or --sendfile cannot be read. podssh edit: the file is not on the host, \
+             or is a link that a copy by exec cannot follow; or the editor removed the copy here, so nothing was sent. podssh sftp: the file of -b cannot be read, or a path that a \
              command names is not on the server. \
              podssh net: the FILE of take, policy set, test or diff, or gateway set is missing or cannot be read. \
              podssh agent: a key file is missing or cannot be read, or no passphrase or password came. \
@@ -107,9 +108,12 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              command whose answer is its stdout gives it: keygen, doctor, man, status, config, agent, update, health, \
              ping, play, --help and --version. It also holds for relay, job, net, share, session, detached, \
              containers, sftp, verify-access, pipe and proxy, and for podssh node --print-unit and podssh serve --print-unit. podssh \
-             ssh and run give it too, where the command gave 0, or no status once its output stopped. The line \
-             says so, and the command's own code stays when it failed first. A reader that went away, as head does, \
-             is no failure.",
+             cp, mv and scp give it for the objects of --jsonl and the plan of --dry-run. podssh \
+             ssh and run give it too, where the command gave 0, or no status once its output stopped. So do podssh \
+             each, where each host gave 0, and podssh mux exec, where the command gave 0. The line \
+             says so, and the command's own code stays when it failed first. For podssh job start and submit and \
+             podssh session start, the line names what started and runs, with its ID or its socket. A reader that \
+             went away, as head does, is no failure.",
         ),
         row(
             sysexits::EX_TEMPFAIL,
@@ -121,7 +125,7 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              output is not whole yet. podssh node --quick-tunnel: api.trycloudflare.com refused for now \
              (429 or a 5xx) and asked for a wait past 5 minutes, which the line names, or refused for 5 \
              minutes; a later run can work. --detach and -f: a run of the same --detach-name runs, and its \
-             pid is said. podssh serve NAME: another serve NAME of this user runs here, and its pid is said. \
+             pid is said. podssh session start: a session of that name runs already; its state and socket are said. podssh serve NAME: another serve NAME of this user runs here, and its pid is said. \
              podssh detached stop: the run still holds its lock after it was killed. podssh \
              verify-access: the bound of a required road passed.",
         ),
@@ -166,6 +170,18 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              verify-access: a setting or a pair that cannot be used, as for podssh ssh. Each command: a secret file \
              that a flag or a variable names (see FILES) cannot be used. It is a link, another user's, open to others \
              by its mode, missing, or no regular file; the line names the file and the cause.",
+        ),
+        row(
+            crate::cp::INTERRUPTED,
+            "SIGINT (Ctrl-C) ended the run. podssh cp, mv, scp and sftp: the copy in flight stops, and each partial copy \
+             stays with its record; the same command goes on from it. A second signal ends podssh at once. podssh \
+             edit: SIGINT or SIGTERM came while a file moved or the editor ran; nothing was sent. podssh pipe: SIGINT \
+             ended the pipe (see podssh pipe).",
+        ),
+        row(
+            crate::cp::TERMINATED,
+            "SIGTERM ended the run. podssh cp, mv, scp and sftp: as for 130, the partial copy stays. podssh pipe: SIGTERM \
+             ended the pipe (see podssh pipe).",
         ),
         row(
             podssh_ssh::EXIT_FAILURE,

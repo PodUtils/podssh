@@ -254,3 +254,35 @@ fn exit_status_names_the_codes_of_agent_and_of_an_output_that_failed() {
         assert!(words_of(code).contains(said), "{code}: {said}");
     }
 }
+
+/// EXIT STATUS names each code of the second outside pass of 2026-12-04
+/// (T-1130): a copy ended by a signal (130, 143), a session start of a name
+/// that runs (75), an edit whose copy here went (66), and each verb whose
+/// stdout refused its answer (74). One row of the table for each code.
+#[test]
+fn exit_status_names_the_signals_of_a_copy_and_each_answer_that_failed() {
+    use super::super::data::{exit_codes, Code};
+    use crate::exitmap::sysexits::{EX_IOERR, EX_NOINPUT, EX_TEMPFAIL, EX_UNAVAILABLE};
+    let rows = exit_codes();
+    let words_of = |code: i32| {
+        rows.iter().find(|(c, _)| matches!(c, Code::Value(n) if *n == code)).map(|(_, w)| w.clone()).unwrap_or_default()
+    };
+    assert_eq!((crate::cp::INTERRUPTED, crate::cp::TERMINATED), (128 + 2, 128 + 15));
+    for (code, said) in [
+        (crate::cp::INTERRUPTED, "SIGINT (Ctrl-C) ended the run. podssh cp, mv, scp and sftp"),
+        (crate::cp::TERMINATED, "SIGTERM ended the run. podssh cp, mv, scp and sftp"),
+        (EX_TEMPFAIL, "podssh session start: a session of that name runs already"),
+        (EX_UNAVAILABLE, "podssh session: no session of that name answers"),
+        (EX_NOINPUT, "or the editor removed the copy here"),
+        (EX_IOERR, "cp, mv and scp give it for the objects of --jsonl and the plan of --dry-run"),
+        (EX_IOERR, "podssh each, where each host gave 0, and podssh mux exec, where the command gave 0"),
+        (EX_IOERR, "podssh job start and submit and podssh session start, the line names what started"),
+    ] {
+        let words = words_of(code).split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(words.contains(said), "{code}: {said}: {words}");
+    }
+    // The codes stay in their order, the remote status last.
+    let codes: Vec<i32> =
+        rows.iter().filter_map(|(c, _)| if let Code::Value(n) = c { Some(*n) } else { None }).collect();
+    assert!(codes.windows(2).all(|w| w[0] < w[1]), "{codes:?}");
+}

@@ -108,7 +108,8 @@ const CP: &[&str] = &[
      comes from sha256sum, shasum or openssl dgst on the server, when one runs there. Else podssh reads the file \
      again over SFTP, which counts again against the relay's limits. \
      With --jsonl each file gives one JSON object: done, with the bytes, the SHA-256 and how the far \
-     side was checked, or error, with the exit code.",
+     side was checked, or error, with the exit code. When stdout cannot take them, or the plan of --dry-run, the \
+     copy exits 74 where it would exit 0.",
     "At its end a run of podssh cp or mv says on one line what it did: the files copied and their bytes; those that \
      the server renamed, with no byte moved; those that podssh run left as they were; those skipped; the paths that an exclude left out (each named at -v with its \
      pattern); those that failed; how long it took and its rate; also after a failure, before its error. -q silences \
@@ -184,7 +185,8 @@ const CP: &[&str] = &[
      partial copy that stays, with its record. With no terminal it is required, or PODSSH_TIMEOUT in its \
      place (exit 64 with neither): nobody may be there to stop a run that waits. podssh scp and podssh sftp take it \
      as a bound and need none, as OpenSSH's run in pipes with no such flag. ConnectTimeout bounds their login. The \
-     exit codes are the sysexits of EXIT STATUS, as for podssh proxy.",
+     exit codes are the sysexits of EXIT STATUS, as for podssh proxy. The first SIGINT or SIGTERM ends the copy in \
+     flight; its line names each partial copy that stays (exit 130 or 143). A second one ends podssh at once.",
     "A copy goes on after a broken connection: the temporary file stays, and a new connection writes on at the \
      offset below which each byte is in it. It tries 5 times in a row at most with no new byte, with a backoff \
      between them. A refused login, or a host key other than the first connection's, ends it. The same command run \
@@ -197,8 +199,8 @@ const CP: &[&str] = &[
      but could not write FILE exits 73. Its keys are those of podssh ssh \
      --result-file in their meaning, with verb and error: schema, verb, exit, failure (connect, relay, host-key or \
      auth where the connection failed; copy for a source, a destination or a step that the server refused; verify \
-     for digests that differ; session, timeout, interrupted, usage or config; or null), error (its words), \
-     duration_ms, relay (host, close_code, reason, and sessions, the relay sessions that the run opened); files \
+     for digests that differ; session, timeout, interrupted, output (stdout refused the answer), usage or config; \
+     or null), error (its words), duration_ms, relay (host, close_code, reason, and sessions, the relay sessions that the run opened); files \
      (sent, unchanged, skipped, deleted and failed) and transferred (up and down: the bytes of the files through \
      this host, with --delta the blocks that went, none for a rename or a hard link). A copy that goes on from an \
      earlier run's partial file counts only the bytes that this run moved. bytes is null, as in podssh ssh it \

@@ -2,9 +2,11 @@
 //! this binary that leaves this process's session (setsid; on Windows a
 //! process with no console), and its stdout and stderr once it is ready
 //! (`--detach`). Before the child starts, `start` makes the refusals of
-//! `serve` itself (64, 73, 78), and refuses a name that runs already (69). Then
+//! `serve` itself (64, 73, 78), and refuses a name that runs already (75, as a
+//! second `--detach-name` is refused). Then
 //! it passes on what the child says on stderr until its line of ready, and
-//! exits 0 with the socket's path on stdout; or with the child's own code,
+//! exits 0 with the socket's path on stdout (74 when stdout refuses it, its
+//! line naming the session that runs); or with the child's own code,
 //! when the child ended first: 77 for a bind that the host refuses, 255 for
 //! a connection or a login that failed. When the child is not ready within
 //! `--timeout`, it is stopped, and `start` exits 75.
@@ -17,7 +19,7 @@ use tokio::io::{AsyncBufReadExt, BufReader, Lines};
 use tokio::process::ChildStderr;
 
 use super::{place, wire, SessionArgs};
-use crate::exitmap::sysexits::{EX_SOFTWARE, EX_TEMPFAIL, EX_UNAVAILABLE};
+use crate::exitmap::sysexits::{EX_SOFTWARE, EX_TEMPFAIL};
 
 /// Run `podssh session start`; the exit code.
 pub fn run(args: &SessionArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -43,7 +45,9 @@ async fn start(args: &SessionArgs, timeout: Duration, out: &mut dyn Write, err: 
         if let Ok(fields) = super::client::ask(&path, &wire::request(name, &wire::Op::Info), ASK_WAIT, None).await {
             let state = fields.get("state").and_then(|s| s.as_str()).unwrap_or("running");
             let _ = writeln!(err, "podssh session: {name} is there already ({state}), at {path}: stop it first");
-            return EX_UNAVAILABLE;
+            // A name that runs already, as a second --detach-name: 75. 69
+            // says that no session of the name answers (T-1130).
+            return EX_TEMPFAIL;
         }
     }
     // Each way to start this binary again, `/proc/self/exe` first (T-380).
@@ -85,7 +89,18 @@ async fn start(args: &SessionArgs, timeout: Duration, out: &mut dyn Write, err: 
                     let Some(socket) = wire::ready_socket(&line) else { continue };
                     // What the child said before it was ready, then where it is.
                     pass_on(&mut said, err, Duration::from_millis(300)).await;
-                    let _ = writeln!(out, "{socket}");
+                    let wrote = writeln!(out, "{socket}").and_then(|()| out.flush());
+                    // The session runs on: the line that takes the place of
+                    // the plain one names it and its socket (T-1130).
+                    if let Err(e) = &wrote
+                        && crate::output::failed(e)
+                    {
+                        crate::output::instead(format!(
+                            "podssh session: {name} started and runs, at {socket}, but stdout could not take its \
+                             path: {}; podssh session stop {name} ends it",
+                            podssh_ws::text::said(e)
+                        ));
+                    }
                     return 0;
                 }
                 // The child ended before it was ready: what it said, and its code.

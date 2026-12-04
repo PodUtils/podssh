@@ -3,7 +3,8 @@
 
 pub const JOB: &[&str] = &[
     "podssh job start HOST -- COMMAND starts the command on the host in a tmux session of its own, podssh-job-ID, \
-     and prints the ID on stdout: 8 hex digits. The job runs on after the connection ends. The command runs in sh, \
+     and prints the ID on stdout: 8 hex digits. When stdout cannot take it, start and submit exit 74; the line names \
+     the job, its ID and its host. The job runs on after the connection ends. The command runs in sh, \
      in the home directory, with no input; its output and its errors go to a file. The host is reached as podssh ssh \
      reaches it, with its connection flags and the Host blocks of ssh_config. It is reached through the relay or \
      with --direct, or as a node: node://[user@]NAME or a name of the net, whose TARGET has sh (an sshd, or podssh \
