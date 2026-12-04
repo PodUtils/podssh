@@ -91,14 +91,14 @@ pub(super) async fn session(
                 }
                 continue;
             }
-            // A single file under -r --dry-run: its plan, and no change
-            // (T-924).
-            if tree.dry_run {
-                // A move would then remove its source: the plan says so too.
-                let moving = after == After::Remove;
-                dry::file(&link, source, &plan.destination, many, plan.shape.clobber, moving, log, &mut outcome).await;
-                continue;
-            }
+        }
+        // A single file under --dry-run, with or without -r: its plan, and
+        // no change (T-924, T-1128).
+        if plan.dry_run {
+            // A move would then remove its source: the plan says so too.
+            let moving = after == After::Remove;
+            dry::file(&link, source, &plan.destination, many, plan.shape.clobber, moving, log, &mut outcome).await;
+            continue;
         }
         // One file of the run's count, which its progress line shows (T-472).
         gauge::more_files(1);

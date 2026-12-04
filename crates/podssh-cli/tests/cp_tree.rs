@@ -51,6 +51,8 @@ fn cp(home: &Path, port: u16, args: &[&str]) -> (i32, String, String) {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     cmd.env("PODSSH_SSH_CONFIG", "none").env("HOME", home).env("USERPROFILE", home);
+    // --direct to the loopback: no road of another party, ever.
+    cmd.env("PODSSH_LAST_RESORT", "no").env("PODSSH_TRANSIT", "no").env("PODSSH_FORWARDER_FALLBACK", "no");
     for name in ["PODSSH_OFFLINE", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "SSH_AUTH_SOCK"] {
         cmd.env_remove(name);
     }
@@ -106,6 +108,8 @@ mod cp_tree_clobber;
 // The black-box pass of 2026-11-25: a dry run of one file, the record of mv
 // -r, the loop rule, and a failure said once (T-924 to T-935).
 mod cp_tree_dry;
+// The second outside pass of 2026-12-04: the operands and the flags (T-1128).
+mod cp_tree_operands;
 
 #[test]
 fn a_tree_goes_up_and_down_and_a_dry_run_changes_nothing() {
@@ -163,6 +167,8 @@ fn podssh_in(home: &Path, port: u16, args: &[&str]) -> (i32, String, String) {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     cmd.env("PODSSH_SSH_CONFIG", "none").env("HOME", home).env("USERPROFILE", home);
+    // --direct to the loopback: no road of another party, ever.
+    cmd.env("PODSSH_LAST_RESORT", "no").env("PODSSH_TRANSIT", "no").env("PODSSH_FORWARDER_FALLBACK", "no");
     for name in ["PODSSH_OFFLINE", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "SSH_AUTH_SOCK"] {
         cmd.env_remove(name);
     }
@@ -189,10 +195,12 @@ fn a_listing_that_names_a_path_outside_the_target_is_refused() {
     assert_eq!(std::fs::read(home.join("here/far/a/b c/d/deep")).unwrap(), b"deep");
 }
 
+/// `--dry-run` goes with a single file too (T-1128): only the flags of a
+/// tree need `-r`.
 #[test]
 fn the_tree_flags_go_with_r() {
     let home = scratch("flags");
-    for flag in [&["--dry-run"][..], &["--exclude", "*.x"], &["--exclude-from", "f"]] {
+    for flag in [&["--exclude", "*.x"][..], &["--exclude-from", "f"], &["--delete"]] {
         let mut args = flag.to_vec();
         args.extend(["a", "host:b"]);
         let (rc, _, err) = cp(&home, 1, &args);

@@ -5812,3 +5812,121 @@ Drafted 2026-11-26 by a drafting agent;
 - Result:
 
 Merged 2026-11-26 from the worker's draft and built: the relay's tests with the role's features and `cargo test --locked -p podssh-ws -p podssh-ssh -p podssh-cli --no-fail-fast`, 398 binaries passed after the merge's repairs (`each_refusal_is_a_line_with_its_client` took the wrong token's line for port 25's, and now finds each case's line by its target too; `ssh_record` held 255 for a recording that exists, which T-1048 makes 73; one table line of EXIT STATUS joined with the file commands' merge); clippy clean, also for `x86_64-pc-windows-gnu`; `llms-full.txt` made again. The planted run waits for T-251.
+
+# T-1128: `host:` as a source, `--dry-run` of one file, a tree between two servers, `mv` onto a file and `-P 0` say what is not true
+
+**Source:** the second outside black-box pass of 2026-12-04 (a debug build of `25d667a`, the documents alone), findings 1, 2, 5, 10 and 13.
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** partial
+
+## Problem
+
+- Finding 1: `podssh cp --direct lh: dl` (also `-r --dry-run`, and `mv lh: ...`) exits 66 with `stat : no such file
+  or directory`. The manual says that an empty path, `host:`, is the login directory; as a destination it is.
+- Finding 2: `podssh cp --dry-run a.txt lh:/tmp/x2` (and `mv`) exits 64 with "--dry-run, --delete, --exclude and
+  --exclude-from go with -r", where the manual and the flag's help say that `--dry-run` takes a single file too.
+- Finding 5: `podssh cp -r lh:/src/deep lh2:/r2r/` and `scp -r -3` between two aliases of one server exit 66 with
+  "a directory; -r copies it", though `-r` was given. With one alias both sides the line is true ("a directory goes
+  up or down, not from one server to another", 64), and the manual never says that a tree cannot go server to
+  server.
+- Finding 10: `podssh mv lh:yy lh:zz` with `zz` a file renames over it (`1 renamed`, 0); the manual's -r paragraph
+  says "A name that is there already is never replaced: the move fails (exit 73)".
+- Finding 13: `cp`, `scp` and `mv` with `-P 0` or `-P 70000` say `-p 0: not a port`; in these verbs `-p` is
+  `--preserve`.
+
+## Premise
+
+Each line number below reads at `25d667a`.
+
+- `plan::plan` keeps a remote source's path as typed (line 57 at `25d667a` of
+  `crates/podssh-cli/src/cp/plan.rs`), and the copy down asks `stat` of it (line 274 at `25d667a` of
+  `crates/podssh-cli/src/cp/bysftp.rs`); OpenSSH's `sftp-server` answers "No such file" for "". A destination's
+  empty path is read by `remote_target` and `local_target`.
+- `tree_of` refuses `--dry-run` without `-r` (line 198 at `25d667a` of `crates/podssh-cli/src/cp/mod.rs`); the plan
+  of a single file under `-r --dry-run` (line 96 at `25d667a` of `crates/podssh-cli/src/cp/session.rs`, `dry::file`)
+  is the whole work of a dry run of one file.
+- Between two servers the copy goes down to a temporary file and up from it, each leg with no tree (line 85 at
+  `25d667a` of `crates/podssh-cli/src/cp/across.rs`), so a directory meets the single file's refusal. Within one
+  server with `copy-data` the tree reaches `tree_copy::copy`, whose third arm says the true line (line 146 at
+  `25d667a` of `crates/podssh-cli/src/cp/tree_copy.rs`).
+- The rule of finding 10 sits in `mv`'s -r paragraph (line 268 at `25d667a` of
+  `crates/podssh-cli/src/man/notes.rs`) and is `moving_dir`'s; a file's rename goes through `clobber::before_far`,
+  which replaces unless `-n`, `-u` or `-b` asks otherwise, as `cp` does.
+- `-P` of the copies is the `port` of `SshArgs`, which `resolve` reads as `ssh`'s `-p`
+  (`crates/podssh-cli/src/ssh/resolve.rs:168` says "-p {p}: not a port").
+
+## Approach
+
+1. `plan::plan`: a remote source with an empty path is `.`, the login directory, on each road. `mv` refuses a source
+   that is the login directory (`host:`, `host:.`, `host:./`) before anything connects (64,
+   `moving::login_dir`): its move would rename the home, or empty it file by file.
+2. `--dry-run` without `-r`: `Plan::dry_run` carries it; `session` plans a single file with or without `-r`, and
+   `across` plans a copy or a move between servers. A directory without `-r` fails as its copy would ("a directory;
+   -r copies it", 66). `--delete`, `--exclude` and `--exclude-from` still go with `-r` (64). The flag's help says
+   "for a single file, and a tree with -r".
+3. A tree between two servers: `across::no_tree_across` looks at the source once, in a connection of its own,
+   before the legs (SFTP `stat`, or `test -d` by exec), and refuses a directory with the line of the copy within
+   one server (64). The same look takes the copy within one server whose server has no `copy-data`, and `mv -r`
+   whose rename the server failed. A file goes as before, with `-r` too.
+4. `mv` onto a file: the manual narrows the rule to a directory; a file replaces a file, as `cp` and GNU `mv` do,
+   and `-n`, `-u` and `-b` keep it.
+5. `-P`: `plan::port_refusal` reads it before anything connects, as `-P PORT: not a port` (64).
+6. The manual (`cp`, `mv`), `docs/cli.md`. Tests: unit tables of the empty source, the port and the login
+   directory; the offline table of `cp_args` (each verb's `-P`, `mv host:`, the flags of a tree, `--dry-run` of
+   one file going on to connect); and `cp_tree`'s module `cp_tree_operands` against OpenSSH's `sftp-server`: the
+   dry run of one file with and without `-r` for `cp` and `mv`, `host:` as a source with and without `-r`, and a
+   directory between two users of one server (two servers to podssh) and within one, for `cp`, `scp -3` and `mv`.
+
+## Decision
+
+2026-12-04, made with the draft.
+
+- **A tree between two servers is refused, not carried.** The machinery would carry it as two legs through a
+  temporary directory (a tree down, then a tree up), but three parts are not there: the up leg names each item by
+  its temporary path in each line and in `--jsonl`, where the user named the far one; `--delete` after a down leg
+  that lost a file would delete that file's far copy, as the temporary tree lacks it; and `mv -r` would remove the
+  source tree with no walk of it left. Refused, with the line that one alias already gives (64), after one look at
+  the source in a connection of its own: one login more, only for `-r` between servers. Lost: `cp -r` server to
+  server, which `cp -r` down then up does in two commands. `--dry-run` between servers makes no look and plans the
+  copy, as before.
+- **`mv` onto a file replaces it; the text narrows.** `mv` of GNU and `posix-rename@openssh.com` replace a file,
+  as podssh `cp` does, and `-n`, `-u` and `-b` give the other choices; a directory onto a name stays refused, as a
+  rename onto a directory that holds files would fail. Lost: a no-clobber default for `mv`, which `-n` gives.
+- **The login directory never moves.** `host:` now names it as a source, so `mv -r host: DIR` would empty the home
+  file by file, and `mv -r host: host:x` would rename it. Refused before anything connects (64), with what copies
+  it. A local `.` stays as it is (GNU `mv` refuses it, in its own words).
+- **`--dry-run` alone needs no `-r`.** The flags of a tree (`--delete`, `--exclude`, `--exclude-from`) stay `-r`'s:
+  each acts on the items of a walk.
+- **`-P` is checked at the command line**, not in `resolve`, which `ssh` shares, where `-p` is the port.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib -- cp::plan cp::moving cp::dry
+cargo test -p podssh-cli --test cp_args
+cargo test -p podssh-cli --test cp_tree
+cargo test -p podssh-cli --test man_page
+```
+
+`a_port_that_is_none_names_capital_p`, `an_empty_remote_source_is_the_login_directory`,
+`the_login_directory_never_moves`, `the_port_the_login_directory_and_the_dry_run_of_one_file`,
+`a_dry_run_of_one_file_needs_no_r`, `an_empty_path_as_a_source_is_the_login_directory` and
+`a_directory_between_two_servers_is_refused_in_one_true_line`. By hand, against OpenSSH with two aliases of one
+host: `cp -r lh:/d lh2:/x` is 64 with the one line; `cp --dry-run a lh:x` is 0 and plans it; `cp -r lh: dl` copies
+the login directory.
+
+## Done
+
+Drafted 2026-12-04 by a drafting agent:
+
+- Changed: `crates/podssh-cli/src/cp/plan.rs`, `crates/podssh-cli/src/cp/mod.rs`,
+  `crates/podssh-cli/src/cp/moving.rs`, `crates/podssh-cli/src/cp/session.rs`,
+  `crates/podssh-cli/src/cp/across.rs`, `crates/podssh-cli/src/cp/dry.rs`, `crates/podssh-cli/src/flags/copy.rs`,
+  `crates/podssh-cli/src/man/notes.rs`, `docs/cli.md`, `crates/podssh-cli/tests/cp_args.rs`,
+  `crates/podssh-cli/tests/cp_tree.rs`, `crates/podssh-cli/tests/cp_tree_operands/mod.rs` (new).
+- The manual changed: `llms-full.txt` is to be made again. `docs/cli.md` moved: `cargo todo remap docs/cli.md`.
+- Result: UNVERIFIED.

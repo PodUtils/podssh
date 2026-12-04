@@ -30,6 +30,9 @@ pub struct Plan {
     /// `-r`: each source that is a directory goes with what it holds
     /// (T-143).
     pub tree: Option<Tree>,
+    /// `--dry-run`, with or without `-r` (T-1128): each action said, and
+    /// nothing changed.
+    pub dry_run: bool,
 }
 
 impl Plan {
@@ -54,7 +57,16 @@ pub fn plan(paths: &[String], windows: bool) -> Result<Plan, String> {
         operands.push(parse(path, windows)?);
     }
     let destination = operands.pop().expect("two operands at least");
-    let sources = operands;
+    let mut sources = operands;
+    // `host:` as a source is the login directory, as it is as a
+    // destination: SFTP has no name "" to stat (T-1128).
+    for source in &mut sources {
+        if let Operand::Remote(remote) = source {
+            if remote.path.is_empty() {
+                remote.path = ".".into();
+            }
+        }
+    }
     let remote_sources = sources.iter().filter(|o| matches!(o, Operand::Remote(_))).count();
     if remote_sources != 0 && remote_sources != sources.len() {
         return Err("give the sources from one side: each local, or each [user@]host:path".into());
@@ -80,7 +92,14 @@ pub fn plan(paths: &[String], windows: bool) -> Result<Plan, String> {
     if direction == Direction::Across && sources.len() > 1 {
         return Err("a copy from server to server takes one source at a time".into());
     }
-    Ok(Plan { direction, sources, destination, shape: Shape::default(), tree: None })
+    Ok(Plan { direction, sources, destination, shape: Shape::default(), tree: None, dry_run: false })
+}
+
+/// `-P PORT` of `cp`, `mv` and `scp`, read before anything connects: its
+/// refusal names `-P`, as `-p` is `--preserve` in these verbs (T-1128).
+pub fn port_refusal(port: Option<&str>) -> Option<String> {
+    let port = port?;
+    crate::ssh::options::parse_port(port).is_none().then(|| format!("-P {port}: not a port"))
 }
 
 #[cfg(test)]
@@ -114,6 +133,49 @@ mod tests {
             &["u@:a", "b"][..],
         ] {
             assert!(p(words).is_err(), "{words:?} must be refused");
+        }
+    }
+
+    /// `host:` is the login directory as a source too (T-1128); a
+    /// destination keeps its empty path, which its copy reads already.
+    #[test]
+    fn an_empty_remote_source_is_the_login_directory() {
+        let path = |words: &[&str]| -> (Vec<String>, String) {
+            let plan = p(words).unwrap();
+            let paths = plan.sources.iter().map(|s| match s {
+                Operand::Remote(r) => r.path.clone(),
+                Operand::Local(l) => l.clone(),
+            });
+            let dest = match plan.destination {
+                Operand::Remote(r) => r.path,
+                Operand::Local(l) => l,
+            };
+            (paths.collect(), dest)
+        };
+        assert_eq!(path(&["h:", "dl"]), (vec![".".to_string()], "dl".to_string()));
+        assert_eq!(path(&["u@h:", "g:x"]), (vec![".".to_string()], "x".to_string()));
+        assert_eq!(path(&["a", "h:"]), (vec!["a".to_string()], String::new()));
+        assert_eq!(path(&["h:/srv/a", "."]), (vec!["/srv/a".to_string()], ".".to_string()));
+    }
+
+    /// One table: each `-P` that is no port is refused with `-P` in its
+    /// words; a port, and no `-P`, are not.
+    #[test]
+    fn a_port_that_is_none_names_capital_p() {
+        for (given, refused) in [
+            (Some("0"), true),
+            (Some("70000"), true),
+            (Some("x"), true),
+            (Some(""), true),
+            (Some("22"), false),
+            (Some("65535"), false),
+            (None, false),
+        ] {
+            let got = port_refusal(given);
+            assert_eq!(got.is_some(), refused, "{given:?}: {got:?}");
+            if let Some(why) = got {
+                assert!(why.starts_with("-P ") && why.ends_with(": not a port"), "{why}");
+            }
         }
     }
 }

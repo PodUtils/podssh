@@ -11,6 +11,10 @@ fn podssh(args: &[&str]) -> (i32, Vec<u8>, String) {
         .args(args)
         // No test may reach the network: a copy that would connect stops here.
         .env("PODSSH_OFFLINE", "1")
+        // Nor any fallback road, should the guard above ever give way.
+        .env("PODSSH_LAST_RESORT", "no")
+        .env("PODSSH_TRANSIT", "no")
+        .env("PODSSH_FORWARDER_FALLBACK", "no")
         .env_remove("PODSSH_TIMEOUT")
         // Nor read the ssh_config of the machine that runs it.
         .env("PODSSH_SSH_CONFIG", "none")
@@ -227,4 +231,40 @@ fn inplace_refuses_a_link_or_a_directory_here_before_it_connects() {
     let (rc, _, err) = cp(&["--inplace", "host:y", &into]);
     assert_eq!(rc, 69, "{err}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The words of the second outside pass of 2026-12-04 (T-1128), offline: a
+/// `-P` that is no port names `-P` in each copy verb, as `-p` is
+/// `--preserve` there; the login directory never moves; `--dry-run` of a
+/// single file goes on to connect (69), and only the flags of a tree need
+/// `-r`.
+#[test]
+fn the_port_the_login_directory_and_the_dry_run_of_one_file() {
+    for (verb, words, code, says) in [
+        ("cp", &["-P", "0", "a", "host:b"][..], 64, "-P 0: not a port"),
+        ("cp", &["-P", "70000", "host:a", "."][..], 64, "-P 70000: not a port"),
+        ("mv", &["-P", "0", "a", "host:b"][..], 64, "-P 0: not a port"),
+        ("scp", &["-P", "70000", "a", "host:b"][..], 64, "-P 70000: not a port"),
+        ("mv", &["host:", "dl"][..], 64, "host: the login directory does not move; podssh cp -r copies it"),
+        ("mv", &["-r", "u@host:.", "other:x"][..], 64, "u@host: the login directory does not move"),
+        ("cp", &["--delete", "a", "host:b"][..], 64, "--delete, --exclude and --exclude-from go with -r"),
+        ("cp", &["--exclude", "*.x", "a", "host:b"][..], 64, "go with -r"),
+        ("cp", &["--dry-run", "a", "host:b"][..], 69, ""),
+        ("mv", &["--dry-run", "host:a", "."][..], 69, ""),
+        ("cp", &["host:", "dl"][..], 69, ""),
+    ] {
+        let (rc, out, err) = match verb {
+            "cp" => cp(words),
+            "mv" => mv(words),
+            _ => podssh(&[&["scp"][..], words].concat()),
+        };
+        assert_eq!(rc, code, "{verb} {words:?}: {err}");
+        assert!(out.is_empty(), "{verb} {words:?} wrote to stdout");
+        if code == 64 {
+            assert!(err.contains(says) && err.contains("Nothing has been attempted"), "{verb} {words:?}: {err}");
+            assert!(!err.contains("-p "), "{verb} {words:?} names -p: {err}");
+        } else {
+            assert!(!err.contains("go with -r"), "{verb} {words:?}: {err}");
+        }
+    }
 }

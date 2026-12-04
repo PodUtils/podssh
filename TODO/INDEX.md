@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1058 entries: 2 open, 19 partial, 15 blocked, 1022 done.**
+**1059 entries: 2 open, 20 partial, 15 blocked, 1022 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 5 | 3 | 117 | 125 |
+| P1 | 0 | 6 | 3 | 117 | 126 |
 | P2 | 1 | 11 | 4 | 386 | 402 |
 | P3 | 1 | 3 | 8 | 518 | 530 |
-| **All** | 2 | 19 | 15 | 1022 | 1058 |
+| **All** | 2 | 20 | 15 | 1022 | 1059 |
 
 ## Entries
 
@@ -1134,3 +1134,4 @@ repository and CI).
 | [T-1125](relay.md) | P3 | S | M10 | defect | done | The relay role's words of itself: its certificate's refusal, its own `/llms-full.txt`, its refusal lines, a name in `--listen` |
 | [T-1126](robustness.md) | P2 | S | M10 | defect | done | A relay host's failure said twice with "(os error N)", `--direct`'s resolver words, a node's silent retry |
 | [T-1127](serve.md) | P3 | S | M10 | defect | done | A refused start of serve says it listens or prints start lines; `net take DIR` is 65; a node with no pair makes `client.key` |
+| [T-1128](copy.md) | P1 | M | M10 | defect | partial | `host:` as a source, `--dry-run` of one file, a tree between two servers, `mv` onto a file and `-P 0` say what is not true |

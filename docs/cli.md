@@ -2604,7 +2604,8 @@ SFTP, through the relay or with `--direct`, with the connection flags of
 - An operand names a server when a `:` comes before any `/`, as scp reads
   it: `[user@]host:path` or `[user@][IPV6]:path`. `./a:b` is a local file;
   on Windows a drive letter (`C:\x`) is local. `host:` is the login
-  directory. Two local operands, sources from both sides, or remote
+  directory, as a source (read as `host:.`) and as a destination (T-1128).
+  `-P` that is no port is refused by its own name (64). Two local operands, sources from both sides, or remote
   sources on two servers exit 64 before anything connects.
 - **A node of a pair** (T-296): `node://[user@]NAME[/ROUTE]:path` is the
   node of the pair under the label NAME, reached as `podssh ssh node://NAME`
@@ -2755,8 +2756,10 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   -r` has no default excludes and reads no `.podsshignore`, which `podssh
   run` reads (T-475); `--dry-run` says each action
   (`mkdir`, `copy`, `link`, `hardlink`, `backup`, `delete`, `skip`) and
-  changes nothing, also for a source that is one file, and for `mv`
-  (T-924, `crates/podssh-cli/src/cp/dry.rs`). The plan names only what
+  changes nothing, also for a source that is one file, with or without
+  `-r`, and for `mv` (T-924, T-1128, `crates/podssh-cli/src/cp/dry.rs`); a
+  directory without `-r` fails as the copy would (66). `--delete`,
+  `--exclude` and `--exclude-from` go with `-r` (64). The plan names only what
   would change: a directory or a link that is there as the copy would make
   it is no action (T-934). With `--jsonl` each action is
   `{"event":"plan", "action", "source", "destination"}`, with `"target"`
@@ -2765,7 +2768,10 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   of a `skip`). `mv -r` removes the source once each item of it is
   copied, and leaves a special file and the directories that hold it, and
   says so. `--delete` goes on past a special file, and never deletes its
-  name. A directory goes up or down, over SFTP, not between two servers.
+  name. A directory goes up or down, over SFTP, not between two servers nor
+  within one: `-r` with such a source is refused (64) after one look at it
+  in a connection of its own, before any byte goes, in the words of the copy
+  within one server (T-1128).
 - **What a copy keeps** (T-146, `crates/podssh-cli/src/cp/meta.rs`): the
   source's permission bits always. `-p` keeps the access and the
   modification times too (`scp -p`, `sftp -p`, `get -p` and `put -p` as
@@ -2999,11 +3005,16 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   digest (`"sha256": null`) and `"verified_by": "rename"`.
 - **A directory within one server** (`mv -r`, T-933,
   `crates/podssh-cli/src/cp/moving_dir.rs`): the server renames it, as a
-  file, into a directory that is there under its own name; a name that is
-  there already is never replaced (73; with `-n` or `-u` the source stays,
-  exit 0), and a directory never moves into itself (64). Without `-r` a
-  directory source says `mv -r moves it` (66).
-- **`-r --dry-run`** moves nothing and removes nothing (T-924): a rename
+  file, into a directory that is there under its own name; a directory
+  never replaces a name that is there already (73; with `-n` or `-u` the
+  source stays, exit 0), and a directory never moves into itself (64).
+  Without `-r` a directory source says `mv -r moves it` (66). A file
+  replaces a file that is there, as `cp` and GNU `mv` do, and `-n`, `-u`
+  and `-b` keep it (T-1128). The login directory (`host:`, `host:.`) never
+  moves (64, before anything connects): its move would rename the home or
+  empty it; `cp -r` copies it.
+- **`--dry-run`**, with or without `-r`, moves nothing and removes nothing
+  (T-924, T-1128): a rename
   within one server is planned as `rename SRC -> DST`, a move between
   servers as a `copy` and a `delete`.
 - **The record** (`--result-file`): `removed` names each source that went;
