@@ -7753,3 +7753,8 @@ want. A row of `a_reverse_refusal_says_its_cause_to_the_owner_alone` holds it, t
 and the test passes. Lost: the probe sending a mark of its own (a header), a change of `pod-piping`, a taken crate,
 and a COORD ask for a line alone; a role that logs no line for it, which would hide a node that lost its token. The
 planted defects wait for the release checks (Q88).
+
+The whole suite after the five merges of 2026-12-04 found one more test of the old line: `tests/cover_refusal.rs`,
+`a_wildcard_certificate_is_refused_with_or_without_a_cover`, asked for `--cover` in the line without a cover too,
+which is finding 5 itself. It now asks for the flag that gave the leaf (`podssh relay serve: --cert `) and no
+`--cover` where none was given, and passes (`--test cover_refusal`, 6 passed).

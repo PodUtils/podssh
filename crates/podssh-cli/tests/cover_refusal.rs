@@ -79,7 +79,10 @@ fn a_wildcard_certificate_is_refused_with_or_without_a_cover() {
         assert_eq!(out.status.code(), Some(78), "{name}: {}", String::from_utf8_lossy(&out.stderr));
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(said.contains("wildcard *.example.org"), "{name}: {said}");
-        assert!(said.contains("--cover"), "{name}: {said}");
+        // The line names the flag that gave the leaf, and never a --cover
+        // that the run did not give (T-1125).
+        assert!(said.contains("podssh relay serve: --cert "), "{name}: {said}");
+        assert!(name == "with a cover" || !said.contains("--cover"), "{name}: {said}");
     }
 }
 
