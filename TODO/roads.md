@@ -6050,7 +6050,7 @@ does not depend on them.
 - Read: `Transport::Direct` comes from `--direct` alone
   (`crates/podssh-cli/src/ssh/resolve.rs`, lines 340-346 at `4e2010e`), and else the relay (lines 348-371 at `4e2010e`); its other
   uses are a label (`crates/podssh-cli/src/ssh/servers.rs:92`), the dial
-  (`crates/podssh-cli/src/ssh/transport.rs:301-353`) and a check of `--upgrade`
+  (`crates/podssh-cli/src/ssh/transport.rs:303-355`) and a check of `--upgrade`
   (`crates/podssh-cli/src/ssh/upgrade.rs:59`). The issue's citation of
   the arm began two lines early; it is at `crates/podssh-cli/src/ssh/resolve.rs:296-299`.
 - Read: `docs/design.md:45` says "podssh tries the roads in this order"; for a public sshd, the
@@ -6061,7 +6061,7 @@ does not depend on them.
   and for the split HTTP road (`AGENTS.md:416-444`); a race of the forward and the direct road is
   neither.
 - Read: the direct dial goes through `HTTPS_PROXY` when it is set, with the relay's step limit of
-  20 s (`crates/podssh-cli/src/ssh/transport.rs:367-382`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:33`),
+  20 s (`crates/podssh-cli/src/ssh/transport.rs:369-384`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:33`),
   and names a proxy that takes the CONNECT and sends nothing back (T-317). doctor reads the
   server's version line on port 22, straight out or through the proxy, to say whether plain ssh
   can leave (`crates/podssh-cli/src/doctor/net.rs:196-203`, `:205-322`).
@@ -8531,7 +8531,7 @@ puts the fallback in its `ok` column without a probe.
 - Read: the fallback follows each failure of the relay whose exit is 69 or 77
   (`crates/podssh-cli/src/forwarder/fallback.rs:93-113`), on by default
   (`crates/podssh-cli/src/forwarder/fallback.rs:57-69`), after the direct road
-  (`crates/podssh-cli/src/ssh/transport.rs:236-270`); the module's own words are that "a target
+  (`crates/podssh-cli/src/ssh/transport.rs:236-272`); the module's own words are that "a target
   that cannot go" ends the run as before (`crates/podssh-cli/src/forwarder/fallback.rs:10-12`).
 - Read: the relay's refusal of a target by its policy (400, a blocked address range) is 77
   (`crates/podssh-cli/src/proxy.rs:418-419`), and each other answer, the 502 of a target that the
@@ -11019,6 +11019,7 @@ Drafted 2026-11-26 by a drafting agent;
 
 Merged 2026-11-26 from the worker's draft and built: the relay's tests with the role's features and `cargo test --locked -p podssh-ws -p podssh-ssh -p podssh-cli --no-fail-fast`, 398 binaries passed after the merge's repairs (`each_refusal_is_a_line_with_its_client` took the wrong token's line for port 25's, and now finds each case's line by its target too; `ssh_record` held 255 for a recording that exists, which T-1048 makes 73; one table line of EXIT STATUS joined with the file commands' merge); clippy clean, also for `x86_64-pc-windows-gnu`; `llms-full.txt` made again. The planted run waits for T-251.
 
+2026-12-03: the podcrates `v0.88.0` answer to ask 1 of COORD-155 (#368): `ForwarderError::line` and the lines of the other roads give the system's words with no "(os error N)", so `failed_line` no longer plains them; T-1120.
 
 # T-1121: A workflow for T-898's harnesses: the split HTTP road through squid, and the HTTP/2 road through Apache's `H2WebSockets`
 

@@ -140,15 +140,15 @@ pub async fn bounded(template: &Template, host: &str, port: u16, dial: &Dial) ->
 }
 
 /// The one line of a fallback that no forwarder carried: each forwarder's
-/// reason, in order, with no "(os error N)" of the system's words (T-1049).
+/// reason, in order ([`failed_line`] says each with no "(os error N)").
 pub fn none_carried(target: &str, what: &str, failures: &[String]) -> String {
-    podssh_ws::text::plain(&format!("no forwarder carried the {what} to {target}: {}", failures.join("; ")))
+    format!("no forwarder carried the {what} to {target}: {}", failures.join("; "))
 }
 
-/// The line of a forwarder that failed, as podssh shows it: pod-egress's
-/// words, with the system's "(os error N)" taken off (T-1049).
+/// The line of a forwarder that failed: pod-egress's own, which gives the
+/// system's words with no "(os error N)" (T-1120; T-1049 took it off here).
 pub fn failed_line(e: &ForwarderError, name: &str) -> String {
-    podssh_ws::text::plain(&e.line(name))
+    e.line(name)
 }
 
 /// The stream to `host:port` through the forwarders that the binary names,
@@ -285,17 +285,25 @@ mod tests {
         assert!(on_from(None, &file).unwrap_err().message.starts_with("f:2: ForwarderFallback "));
     }
 
-    /// The line of no forwarder says each reason once, with no "(os error
-    /// N)" of the system's words (T-1049).
+    /// The line of no forwarder says each reason once, and none holds an
+    /// "(os error N)" of the system's words: pod-egress's `line` of each kind
+    /// of failure (T-1049, T-1120).
     #[test]
     fn the_line_of_no_forwarder_has_no_os_error() {
-        let refused = "could not reach the proxy 127.0.0.1:1: Connection refused (os error 111)";
-        let failures = [format!("the forwarder a (a.example): {refused}"), format!("the forwarder b: {refused}")];
+        let refused = "Connection refused (os error 111)";
+        let errors = [
+            ForwarderError::Target(format!("no template: {refused}")),
+            ForwarderError::Answer(refused.into()),
+            ForwarderError::Connect(ConnectError::Config(format!("could not connect to 127.0.0.1:1: {refused}"))),
+            ForwarderError::Closed { code: Some(1011), reason: refused.into() },
+        ];
+        let failures: Vec<String> = errors.iter().map(|e| failed_line(e, "a")).collect();
+        for (e, line) in errors.iter().zip(&failures) {
+            assert!(!line.contains("os error") && line.contains("Connection refused"), "{e:?}: {line}");
+        }
         let line = none_carried("127.0.0.1:22822", "pipe", &failures);
         assert!(line.starts_with("no forwarder carried the pipe to 127.0.0.1:22822: the forwarder a"), "{line}");
-        assert!(!line.contains("os error") && line.matches("Connection refused").count() == 2, "{line}");
-        let e = ForwarderError::Answer("Connection refused (os error 111)".into());
-        assert!(!failed_line(&e, "a").contains("os error"));
+        assert!(!line.contains("os error") && line.matches("Connection refused").count() == 4, "{line}");
     }
 
     /// The fallback follows a relay of podssh's own choice that failed as a

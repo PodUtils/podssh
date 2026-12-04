@@ -76,7 +76,7 @@ State: **real** (in code, wired, tested), **partial** (in code with a stated or 
 
 | Capability | osewa (evidence) | podssh (evidence or entry) | Verdict |
 | --- | --- | --- | --- |
-| Works where the only egress is an HTTP CONNECT / SOCKS5 proxy, no DNS | Absent (section 2) | `HTTPS_PROXY` CONNECT with the relay name, SOCKS5 (`PodUtils/podssh:crates/podssh-ws/src/proxy.rs`, `socks5.rs`), pinned addresses and DoH by IP (`crates/podssh-ws/src/resolve.rs:67-69`), HTTP road for proxies that refuse the upgrade (T-319) | **podssh far ahead** |
+| Works where the only egress is an HTTP CONNECT / SOCKS5 proxy, no DNS | Absent (section 2) | `HTTPS_PROXY` CONNECT with the relay name, SOCKS5 (`PodUtils/podssh:crates/podssh-ws/src/proxy.rs`, `socks5.rs`), pinned addresses and DoH by IP (`crates/podssh-ws/src/resolve.rs:68-70`), HTTP road for proxies that refuse the upgrade (T-319) | **podssh far ahead** |
 | Reaching a host with no inbound port / behind NAT / behind a bastion | Absent; needs open TCP+UDP 7322 or a VPN (login.rs:140-147); issue #2 | Reverse road (`podssh node`, crates/podssh-relay/src/reverse/), iroh hole punching, DERP road, quick tunnel, relay role on a user's node, `-J` | **podssh far ahead** |
 | Censorship / blocking resistance | Absent | Cloudflare-fronted 443, WARP MASQUE (crates/podssh-warp), Tor (crates/podssh-tor), meek, VLESS, Shadowsocks, Wisp, wstunnel, webtunnel (crates/podssh-ws/src/), Q65/Q77 public carriers | **podssh far ahead** |
 | Works with a standard sshd (OpenSSH, Dropbear), nothing installed on the server | No: needs osewa server on the host, installs itself over ssh | Yes (the main road); never copies itself (README.md:230-233) | **podssh ahead** |

@@ -72,6 +72,10 @@ pub fn check_direct_target(host: &str) -> Result<(), String> {
 /// so each name is refused here, before a request or a start.
 pub use pod_core::names::check_node_name;
 
+/// The rule of [`check_node_name`] in the words of a refusal, after "is not a
+/// route" and its likes.
+pub const NODE_NAME_RULE: &str = "lower-case letters, digits, '.', '-' and '_', not first '-' or '.'";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,15 +106,31 @@ mod tests {
     }
 
     /// A pair's name, a route's and a label's: the relay's rule, lower case
-    /// alone.
+    /// alone; an upper-case letter is refused before a request with its own
+    /// word, and each rule of the name stays. The refusal's words and the
+    /// rule's agree.
     #[test]
-    fn names_of_pairs_and_their_refusals() {
-        for good in ["lab", "web-1", "a.b_c", "0x"] {
+    fn a_pair_name_takes_lower_case_letters_alone() {
+        for good in ["lab", "web-1", "a.b-c_d", "0x", &"a".repeat(128)[..]] {
             assert_eq!(check_node_name(good), Ok(()), "{good}");
         }
-        for bad in ["", "-a", ".a", "a/b", "a b", "Web", "LAB", &"a".repeat(129)] {
-            assert!(check_node_name(bad).is_err(), "{bad:?}");
+        for (bad, says) in [
+            ("Lab", "'L' is not allowed"),
+            ("labS", "'S' is not allowed"),
+            ("LAB-1", "'L' is not allowed"),
+            ("", "empty"),
+            ("-a", "is not a pair name"),
+            (".a", "is not a pair name"),
+            ("a/b", "'/' is not allowed"),
+            ("a b", "' ' is not allowed"),
+            ("\u{fc}ber", "is not allowed"),
+            (&"a".repeat(129)[..], "longer than 128"),
+        ] {
+            let why = check_node_name(bad).expect_err(bad);
+            assert!(why.contains(says), "{bad:?}: {why}");
         }
-        assert!(check_node_name("Web").unwrap_err().contains("only lower-case letters"));
+        let why = check_node_name("Lab").unwrap_err();
+        assert!(why.contains("only lower-case letters"), "the line says what the relay takes: {why}");
+        assert!(NODE_NAME_RULE.starts_with("lower-case letters"));
     }
 }

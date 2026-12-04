@@ -143,7 +143,7 @@ states the gap (crates/podssh-transport/src/adapt.rs at `e8bbd4d` lines 25-29). 
 Read: the helper `closed(code, reason, clean)` exists and has no caller (`socket.rs` lines
 478-481). `podssh-ws` parses a Close payload in `close_code_and_reason`
 (`crates/podssh-ws/src/close.rs:19-27`), and `podssh proxy` uses it
-(`crates/podssh-cli/src/pipe/relay.rs:202-206`).
+(`crates/podssh-cli/src/pipe/relay.rs:203-207`).
 
 Read, a related gap that the former defects page did not list: `Classified::message` prints
 "code withheld" and "reason withheld" for a close that matches no row, and the row's own words
@@ -703,7 +703,7 @@ crates/podssh-transport/tests/closes.rs lines 354-391 at `e8bbd4d`.
 Read: a node connects again "with a jittered backoff" (`docs/reverse.md:39-49`,
 `docs/ROADMAP.md:150-158`). `podssh_relay::open::backoff` doubles from 1 s to 30 s and multiplies
 by a random factor from 0.5 to 1.5 (`PodUtils/podssh:crates/podssh-relay/src/open.rs:421-435`); `podssh ssh` uses
-it (`crates/podssh-cli/src/ssh/transport.rs:310-316`).
+it (`crates/podssh-cli/src/ssh/transport.rs:312-318`).
 
 ## Approach
 

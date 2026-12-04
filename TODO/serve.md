@@ -38,7 +38,7 @@ core: the handshake, a host key that does not change, and key authentication.
 1. Add crates/podssh-ssh/src/server/ (see Decision), files under 500 lines,
    with one entry point that takes a stream. Invariant: it never listens.
    Each request handler answers: russh's defaults send no reply, and a client
-   waits (podssh: 30 s, `crates/podssh-ssh/src/session.rs:19-25`).
+   waits (podssh: 30 s, `crates/podssh-ssh/src/session.rs:19-26`).
 2. russh settings: `publickey` only (the default also offers `password`);
    the 512 KiB window of `crates/podssh-ssh/src/run.rs:30-34`; no inactivity
    cut (russh: 600 s); a keepalive every 60 s (`docs/relay.md:764`).
@@ -554,7 +554,7 @@ it there.
   read in reverse on the server; a second table would drift.
 - Read: doctor already opens a pty to test the host
   (`crates/podssh-cli/src/doctor/unix.rs` lines 95-154 at `32bf8af`). The client continues
-  without a pty when the server refuses (`crates/podssh-ssh/src/session.rs:103-118`).
+  without a pty when the server refuses (`crates/podssh-ssh/src/session.rs:104-119`).
 - Read: the measured sandbox has no `/dev/ptmx` and no `/dev/pts`
   (`docs/target-environment.md:26`); there, T-111 applies.
 
@@ -649,7 +649,7 @@ the entry joins the work order by its priority.
   and the doctor's line `pty` calls it with the same words. The probe opens each master by path
   (`/dev/ptmx`, then `/dev/pts/ptmx`) where doctor called `posix_openpt`, which opens `/dev/ptmx` alone.
 - The client's answer to a refused pty moved: since T-664 it may read the answer after the session's
-  request (`crates/podssh-ssh/src/session.rs:109-118`); it still runs without a pty after a refusal.
+  request (`crates/podssh-ssh/src/session.rs:110-119`); it still runs without a pty after a refusal.
 - `TERM`'s default is `crates/podssh-ssh/src/terminal/mod.rs:121-126` now.
 - Approach item 1's "Failure: T-111, or failure until T-111 exists": until T-111 the refusal stays, as
   T-108 made it; this entry does not do T-111.

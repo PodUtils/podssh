@@ -8412,7 +8412,7 @@ nothing did), and why.
   whose directory is not there, before anything connects (T-977); 66 a
   `--from` that is not there, in the words of `cp` (T-1048); a
   `--dry-run` whose plan cannot be written is 74 (T-983), and one whose reader went away (`| head`) is 0, as for each output (T-1059).
-- An output that could not be written is 74 (`EX_IOERR`, T-965), for each
+- An output that could not be written is 74 (`EX_IOERR`, pod-core's `Class::IoErr`, T-965, T-1120), for each
   command whose answer is its stdout: `keygen`, `doctor`, `man`, `status`,
   `config`, `agent`, `update` and `node` or `serve` with `--print-unit`;
   since T-1046 also `health`, `ping`, `play`, `relay`, `job`, `net`,

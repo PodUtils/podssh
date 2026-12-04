@@ -265,9 +265,7 @@ pub(crate) fn targets_of(words: &[String], no_e2e: bool) -> Result<Vec<Route>, R
         let (name, target) = match word.split_once('=') {
             Some((route, target)) => {
                 podssh_ws::names::check_node_name(route).map_err(|_| {
-                    Refusal::usage(format!(
-                        "{word}: {route:?} is not a route: lower-case letters, digits, '.', '-' and '_', not first '-' or '.'"
-                    ))
+                    Refusal::usage(format!("{word}: {route:?} is not a route: {}", podssh_ws::names::NODE_NAME_RULE))
                 })?;
                 (Some(route.to_string()), target)
             }
@@ -298,9 +296,7 @@ pub(crate) fn label_and_route(text: &str) -> Result<(String, Option<String>), Re
     pairs::check_label(label)?;
     if let Some(route) = route {
         podssh_ws::names::check_node_name(route).map_err(|_| {
-            Refusal::usage(format!(
-                "{text}: {route:?} is not a route: lower-case letters, digits, '.', '-' and '_', not first '-' or '.'"
-            ))
+            Refusal::usage(format!("{text}: {route:?} is not a route: {}", podssh_ws::names::NODE_NAME_RULE))
         })?;
     }
     Ok((label.to_string(), route.map(str::to_string)))

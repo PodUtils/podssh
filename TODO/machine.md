@@ -529,7 +529,7 @@ Measured: `podssh ssh --json example.org true` exits 64 (unknown flag).
 Read: a session ends as `io::End` (`crates/podssh-ssh/src/io.rs:46-67`). The exit status and the
 signal are read in `handle_msg` (`crates/podssh-ssh/src/io/msg.rs:57-75`). The output goes straight to the process's
 stdout and stderr in `write_out` (`:156-173`), so nothing counts bytes. `session::run` maps
-the end to the exit code (`crates/podssh-ssh/src/session.rs:46-56`). The relay host is known
+the end to the exit code (`crates/podssh-ssh/src/session.rs:47-57`). The relay host is known
 at `crates/podssh-cli/src/ssh/transport.rs:230`, and the relay's close reason is in `RelayStatus`
 (`crates/podssh-ssh/src/relay_stream.rs:69-176`).
 
@@ -614,7 +614,7 @@ they pass: stdin at `crates/podssh-ssh/src/io.rs:285`, stdout and stderr at
 `crates/podssh-ssh/src/forward.rs:113` and
 `crates/podssh-ssh/src/forward.rs:130`. The status and the signal at
 `crates/podssh-ssh/src/io/msg.rs:58` and `crates/podssh-ssh/src/io/msg.rs:63`,
-the end at `crates/podssh-ssh/src/session.rs:44`; the class of a hop's
+the end at `crates/podssh-ssh/src/session.rs:45`; the class of a hop's
 failure at `crates/podssh-ssh/src/run.rs:152-163` and
 `crates/podssh-ssh/src/run.rs:207`, a new connection at
 `crates/podssh-ssh/src/run.rs:173`, the relay's close first at
@@ -908,7 +908,7 @@ line of `podssh ssh` at the end of `run_ssh`, from its result
 its session at `crates/podssh-cli/src/proxy.rs:453-460`; the bytes of the
 pump at `crates/podssh-cli/src/pipe/pump.rs:165` and
 `crates/podssh-cli/src/pipe/pump.rs:175-216`, and the relay's close at
-`crates/podssh-cli/src/pipe/relay.rs:250`. `SessionLog` at
+`crates/podssh-cli/src/pipe/relay.rs:251`. `SessionLog` at
 `crates/podssh-cli/src/settings.rs:284-287`, and `podssh status` at
 `crates/podssh-cli/src/status.rs:158-169`. The variable in VARIABLES, the
 two files in FILES, and `docs/cli.md`.

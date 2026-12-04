@@ -263,7 +263,7 @@ Read:
   which only the SSH handshake prints (`crates/podssh-ssh/src/run.rs:386-414`).
   At that point no request has reached the server.
 - The command starts with the exec, shell or subsystem request
-  (`crates/podssh-ssh/src/session.rs:160-195`). `-W` reads stdin only after its
+  (`crates/podssh-ssh/src/session.rs:161-196`). `-W` reads stdin only after its
   channel opens (`crates/podssh-ssh/src/forward.rs:77-117`). `-N` never reads
   stdin (`crates/podssh-ssh/src/run.rs:230-235`).
 - Measured by the reporter (read in the reports, not verified here): on one
@@ -279,7 +279,7 @@ Read:
    that a failure reached: the handshake, the authentication, the session
    request sent, or data moved. Keep the exit codes of OpenSSH.
 2. In `connect_and_run` (`crates/podssh-cli/src/ssh/mod.rs`, lines 99-126 at `97146aa`, which
-   reaches the relay through `crates/podssh-cli/src/ssh/transport.rs:178-237`), open a
+   reaches the relay through `crates/podssh-cli/src/ssh/transport.rs:178-239`), open a
    new relay session and run again only when the failure came before the
    session request, and before `-W` read a byte of stdin.
 3. Decide by the close, with the classification of T-024. The link from the
@@ -387,9 +387,9 @@ Read:
 - A channel that closes with no `exit-status` and no `exit-signal` gives 255
   (`crates/podssh-ssh/src/io.rs`, line 226 at `8cf2587`,
   `crates/podssh-ssh/src/session.rs:19-20`,
-  `crates/podssh-ssh/src/session.rs:49`). A channel that ends with no Close
+  `crates/podssh-ssh/src/session.rs:50`). A channel that ends with no Close
   is `Lost`: an error, and 255 (`crates/podssh-ssh/src/io.rs:368`,
-  `crates/podssh-ssh/src/session.rs:50`).
+  `crates/podssh-ssh/src/session.rs:51`).
 - A closed stdout (EPIPE) gives the status so far, or 0 when none came
   (`crates/podssh-ssh/src/io.rs`, lines 200-204 at `8cf2587`).
 - `-N` gives 0 when the connection ends with no error
@@ -444,7 +444,7 @@ lost channel with no status gives 255. The open work is `-N`, a closed
 stdout, and `-W`. Also, `docs/STATUS.md`, line 76 at `8cf2587`, says that
 Tailscale SSH sends no status for a login shell, and that both clients exit
 0. With no status, podssh gives 255
-(`crates/podssh-ssh/src/session.rs:49`), so that server probably sends an
+(`crates/podssh-ssh/src/session.rs:50`), so that server probably sends an
 exit status of 0. Check it with `ssh -v` of OpenSSH, which
 logs each `exit-status` request, and correct the row.
 
@@ -1103,7 +1103,7 @@ acceptable.
 - Read: podssh asks for passwords on the terminal or through `SSH_ASKPASS`
   (`crates/podssh-ssh/src/prompt.rs:50-73`), and refuses when nobody can
   answer (`crates/podssh-ssh/src/prompt.rs:83-93`). A remote command is one
-  string for the remote shell (`crates/podssh-ssh/src/session.rs:165-180`).
+  string for the remote shell (`crates/podssh-ssh/src/session.rs:166-181`).
   Local stdin goes to the channel only after the exec request
   (`crates/podssh-ssh/src/io.rs`, lines 148-157 at `3e42773`).
 - Measured, offline: `podssh ssh --sudo example.invalid id` gives
@@ -1119,7 +1119,7 @@ acceptable.
    stdin. A second M1 (a wrong password) ends the session with a clear
    message.
 3. When neither marker comes within 30 s (as `REPLY_WAIT`,
-   `crates/podssh-ssh/src/session.rs:24-25`), stop with 255 and say why.
+   `crates/podssh-ssh/src/session.rs:25-26`), stop with 255 and say why.
 4. `--su`, a second step: `su` reads only a terminal, so it needs `-tt`. Send
    the password only for a prompt that ends the output with no newline after
    it, before M2, and once.
@@ -1172,8 +1172,8 @@ M1, and the NOPASSWD check fails.
 
 2026-10-11. The markers, the command and the filter in
 `crates/podssh-ssh/src/elevate.rs:1-419`. The session wraps the command
-(`crates/podssh-ssh/src/session.rs:165-180`, the question at
-`crates/podssh-ssh/src/session.rs:331-340`), and the pump filters the output,
+(`crates/podssh-ssh/src/session.rs:166-181`, the question at
+`crates/podssh-ssh/src/session.rs:332-341`), and the pump filters the output,
 asks, and holds its input until the start (`crates/podssh-ssh/src/io.rs:213-236`,
 `crates/podssh-ssh/src/io.rs:432-439`). The flags at
 `crates/podssh-cli/src/flags.rs:229-234`, and their check in
@@ -1281,7 +1281,7 @@ byte boundary, and the UTF-8 test fails.
 
 2026-10-11. The recorder in `crates/podssh-ssh/src/record.rs:1-153`, which a
 session starts with the size of its start
-(`crates/podssh-ssh/src/session.rs:226-233`) and its output passes through
+(`crates/podssh-ssh/src/session.rs:227-234`) and its output passes through
 (`crates/podssh-ssh/src/io.rs:130-203`). The flag at
 `crates/podssh-cli/src/flags.rs:231-232`, its check and its file in
 `crates/podssh-cli/src/ssh/recording.rs:1-42`; the verb in
@@ -1538,7 +1538,7 @@ Read:
 2. Preferred change: wrap the direct stream in a writer that fails a write
    that makes no progress for 60 s, with the constant of the relay leg
    (`crates/podssh-ws/src/client.rs:45-46`). Only
-   `crates/podssh-cli/src/ssh/transport.rs:302-355` changes, and both roads behave
+   `crates/podssh-cli/src/ssh/transport.rs:304-357` changes, and both roads behave
    the same.
 3. The other change: set `inactivity_timeout` at
    `crates/podssh-ssh/src/run_config.rs:74`. russh resets that timer only in a loop
@@ -2949,7 +2949,7 @@ registers none (`openssh/openssh-portable:clientloop.c`, `client_global_request_
   (`crates/podssh-cli/src/ssh/resolve.rs:358-361`) that #83's comment reads. T-332's question on
   `--direct` sends russh's ping (`crates/podssh-ssh/src/io.rs:297`), which the same reply ends.
 - Read: the handler keeps russh's error in podssh's words, and a lost session names it
-  (`crates/podssh-ssh/src/handler.rs:231`, `crates/podssh-ssh/src/session.rs:33-36`); a decode
+  (`crates/podssh-ssh/src/handler.rs:231`, `crates/podssh-ssh/src/session.rs:34-37`); a decode
   error has no words of podssh's (`crates/podssh-ssh/src/run_words.rs:35`), so #83 read russh's.
 - Read: a forward that the server refuses is a warning, and the run goes on
   (`crates/podssh-ssh/src/remote.rs:98-104`); a refusal with the connection gone ends the run as
@@ -3606,7 +3606,7 @@ as the server's are russh's.
   (`crates/podssh-ssh/src/run.rs:103-106`).
 - Read: the lost connection of `-R`'s requests names no cause
   (`crates/podssh-ssh/src/remote.rs`, lines 87-88 at `582b1bf`), where a lost session names
-  russh's (`crates/podssh-ssh/src/session.rs:33-36`).
+  russh's (`crates/podssh-ssh/src/session.rs:34-37`).
 
 ## Approach
 
@@ -6541,7 +6541,7 @@ fallback after the relay dials that family alone.
 ## Approach
 
 `--direct` keeps the family: the road of `Transport::Direct` dials through `after::dial` when `-4` or `-6` is given
-(`crates/podssh-cli/src/ssh/transport.rs:317`), so one rule serves both roads. An address of the other family is
+(`crates/podssh-cli/src/ssh/transport.rs:319`), so one rule serves both roads. An address of the other family is
 refused before anything connects (64), as the relay road refuses it. The flags' help says so; "yet" goes.
 
 ## Decision
@@ -6734,7 +6734,7 @@ mode 0644 is used after a warning, where OpenSSH refuses it, and the manual did 
 
 - Read: those lines wrote an `io::Error` with `{e}` (`crates/podssh-cli/src/ssh/local_bind.rs:94`,
   `crates/podssh-cli/src/ssh/control_unix.rs:50`, `crates/podssh-cli/src/ssh/mod.rs:311`,
-  `crates/podssh-cli/src/ssh/transport.rs:349`); `run_words::describe` wrote `{kind:?}`
+  `crates/podssh-cli/src/ssh/transport.rs:351`); `run_words::describe` wrote `{kind:?}`
   (`crates/podssh-ssh/src/run_words.rs:24`); `load` warned of the mode before it knew what the path was.
 
 ## Approach
@@ -7204,7 +7204,7 @@ exited 0 with no line.
 1. A write of the channel's data or of a frame that fails for another cause than EPIPE is said at once, "the output
    could not be written: WHY; the session ends" (`gone` in `crates/podssh-ssh/src/io/msg.rs`), and kept in the
    session's record (`crate::outcome::unwritten`); the session then ends as for a closed stdout, with no second line.
-2. `session::code` gives 74 (`UNWRITTEN`, `crates/podssh-ssh/src/session.rs:23`) for a status of 0, or no status,
+2. `session::code` gives 74 (`UNWRITTEN`, `crates/podssh-ssh/src/session.rs:24`) for a status of 0, or no status,
    after such a write; a nonzero status, Ctrl-C and a lost link keep theirs. `ssh`, `run` and each caller of
    `session::run` take it.
 3. EXIT STATUS's row of 74 names `ssh` and `run`; `docs/cli.md` too.

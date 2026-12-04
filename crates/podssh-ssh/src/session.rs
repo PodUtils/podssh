@@ -19,7 +19,8 @@ use crate::terminal;
 /// The exit code when the session ends without an exit status (OpenSSH: 255).
 const NO_STATUS: i32 = 255;
 /// The exit code when the session's output could not be written here:
-/// sysexits' `EX_IOERR`, as for each command of podssh (T-1047).
+/// sysexits' `EX_IOERR`, pod-core's `Class::IoErr`, as for each command of
+/// podssh (T-1047, T-1120); the test below holds it to the class.
 pub const UNWRITTEN: i32 = 74;
 /// How long to wait for the server to answer a pty or session request.
 const REPLY_WAIT: Duration = Duration::from_secs(30);
@@ -454,7 +455,7 @@ mod tests {
             }))
             .0
             .is_err());
-        assert_eq!(UNWRITTEN, 74);
+        assert_eq!(UNWRITTEN, i32::from(pod_core::failure::Class::IoErr.exit_code()));
     }
 
     /// A link that ends after the status and the output's end gives the

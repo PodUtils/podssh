@@ -234,6 +234,8 @@ pub async fn reach_skipping(resolved: &Resolved, skip: usize, log: &Arc<Log>) ->
                     Ok(Reached { stream: Box::new(stream), relay: Some(status), direct_proxy: None, layer: None })
                 }
                 Err(failure) => {
+                    // The sources' own words of a name that did not resolve (T-1054).
+                    podssh_relay::open::details(&failure).iter().for_each(|more| log.verbose(more));
                     let not = NotReached {
                         lines: podssh_relay::open::words(&failure, &target),
                         code: crate::proxy::sysexit(failure.last()),

@@ -1029,7 +1029,7 @@ that can be missing. `podssh doctor` checks only this host.
 ## Premise
 
 - Read: an exec request runs one command through the shell of the server
-  (`crates/podssh-ssh/src/session.rs:165-180`), and its output goes to stdout
+  (`crates/podssh-ssh/src/session.rs:166-181`), and its output goes to stdout
   (`crates/podssh-ssh/src/io/msg.rs:87-161`); podssh cannot read it.
 - Read: on Linux, `/proc/loadavg`, `/proc/meminfo`, `/proc/uptime` and
   `/proc/net/dev` hold the facts, and a POSIX shell reads them with `read`,
@@ -1924,7 +1924,7 @@ The premise of two writers is not whole. `Log` writes to the file of `-E`
 in place of stderr when it is given (`crates/podssh-ssh/src/log.rs:123-145`),
 and `podssh node`, `operator`, `chat`, `pipe` and `agent` write their lines
 while they serve with `eprintln!`, which is neither writer
-(`crates/podssh-cli/src/node.rs:362`). The report keeps what goes through
+(`crates/podssh-cli/src/node.rs:358`). The report keeps what goes through
 the two writers, the file of `-E` too; the lines of `eprintln!` are not
 kept, and `docs/cli.md` says so.
 
@@ -3624,7 +3624,7 @@ with no result file, no `--json`, no `--parallel` and no job record.
   and then refuses it (`crates/podssh-cli/src/each/host.rs:66`, `crates/podssh-cli/src/job/mod.rs:59`,
   `crates/podssh-cli/src/run_cmd/mod.rs:253`).
 - Read: `transport::reach` cannot reach a node, an `iroh:` or a `derp:` destination
-  (`crates/podssh-cli/src/ssh/transport.rs:273-283`). `ssh/node.rs:160` runs the whole session of a node
+  (`crates/podssh-cli/src/ssh/transport.rs:275-285`). `ssh/node.rs:160` runs the whole session of a node
   and gives no stream, so the sink of `each` (`each/host.rs:140`) has nothing to take.
 - Read: `--persist` refuses the same three (`crates/podssh-cli/src/ssh/persist.rs:65`); it stays as it is.
 - Not measured: a node whose TARGET is not an sshd. `job` needs the host's own `sh`; a node whose TARGET is a
@@ -4379,7 +4379,7 @@ each other command of the pass ended 0 there.
 
 - Read, at `40a83e5`: `answer` of `crates/podssh-cli/src/run_cmd/dry.rs` (lines 30 to 33) said each failed write of
   the plan and returned 74, a broken pipe too; `run_run` of `crates/podssh-cli/src/run_cmd/mod.rs` did not go through
-  `output::deliver` (`crates/podssh-cli/src/output.rs:62`), the helper of each other command, which passes a broken
+  `output::deliver` (`crates/podssh-cli/src/output.rs:60`), the helper of each other command, which passes a broken
   pipe over.
 
 ## Approach

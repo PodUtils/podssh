@@ -76,7 +76,9 @@ pub(super) const NODE: &[&str] = &[
      no channel, to operators run with --no-e2e too: the relay then sees them.",
     "Routes: podssh node lab 127.0.0.1:22 web=127.0.0.1:8080 db=127.0.0.1:5432 offers each TARGET under its \
      route, here web and db. A route is a name of the form of a pair's, with one pair and one node for all; the \
-     TARGET with no route is the one of an operator that names none. An operator names a route as NAME/ROUTE \
+     TARGET with no route is the one of an operator that names none. The name of a route, and a pair's name \
+     on the relay, have lower-case letters, digits, dots, hyphens and underscores. An upper-case letter is \
+     refused before any request. An operator names a route as NAME/ROUTE \
      (podssh operator NAME/ROUTE, podssh ssh node://NAME/ROUTE, iroh:TICKET/ROUTE). The name goes in the \
      end-to-end channel, so the relay never sees it and --no-e2e offers none. With --allow, a key reaches a \
      route only when its line says so: KEY routes=web,db, or routes=* for each; a key with no routes= reaches \

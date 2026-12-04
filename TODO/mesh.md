@@ -1451,7 +1451,7 @@ measured, and the test fails.
 ## Correction
 
 - `podssh ping` with a node's destination was refused, not measured:
-  `crates/podssh-cli/src/ssh/transport.rs:274` says "a node:// destination is reached through
+  `crates/podssh-cli/src/ssh/transport.rs:276` says "a node:// destination is reached through
   its pair, not here", which `ping::run` reached for each destination that `podssh ssh` reads as a
   node (64). So item 2 gives `ping` a node's destination, with lines of its own, rather than a
   line among a host's measures.
@@ -5034,7 +5034,7 @@ of podssh's.
 
 ## Premise
 
-- `crates/podssh-cli/src/man/notes_pair.rs:176` says "Tailscale's free servers for tailcat", and
+- `crates/podssh-cli/src/man/notes_pair.rs:178` says "Tailscale's free servers for tailcat", and
   `crates/podssh-cli/src/man/notes_ssh.rs:244` says "Four words name public forwarders".
 - `docs/carriers.md` (the forward road, item 7 and its "Ruled out"; the reverse road, item 2):
   Tailscale's main fleet serves Tailscale's clients; the public Wisp lists come from web proxies
@@ -11115,7 +11115,7 @@ through a relay. A feature of the mesh (Q63; Q77, the fallbacks that exist).
 - Read: `pipe` does not refuse a terminal on stdin (no such check in `crates/podssh-cli/src/pipe/`
   at `3bb42ea`); the issue's "as `pipe` does" is not this code's.
 - Read: the exit lends its egress on the node's roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:311-323`); a carrier is one more road for it (T-596).
+  (`crates/podssh-cli/src/man/notes_pair.rs:313-325`); a carrier is one more road for it (T-596).
 
 ## Approach
 
@@ -11469,8 +11469,8 @@ roads, and a carrier must be one of them.
 ## Premise
 
 - Read: the exit goes on the pair's, the iroh, the DERP, the transit and the Piping Server roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:322-323`), and needs the net's role exit, signed by
-  its owner (`:317-318`).
+  (`crates/podssh-cli/src/man/notes_pair.rs:324-325`), and needs the net's role exit, signed by
+  its owner (`:319-320`).
 - Read: `podssh exit NAME --listen` gives SOCKS5, SOCKS4a and HTTP CONNECT on a loopback address
   (`docs/STATUS.md:173`).
 - In the issue's case the end with egress starts the channel (`ssh -T sandbox CMD`), so the node

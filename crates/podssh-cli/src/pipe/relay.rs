@@ -84,8 +84,9 @@ pub async fn open(road: &Road<'_>, host: &str, port: u16, say: &mut dyn FnMut(&s
         Ok(end) => return Ok(end),
         Err(failure) => failure,
     };
-    for line in failure.lines(&target) {
-        say(&podssh_ws::text::plain(&line));
+    // A name that did not resolve is said by its kinds (T-1120).
+    for line in podssh_relay::open::words(&failure, &target) {
+        say(&line);
     }
     // The HTTP road at a host whose upgrade the way refused, as `proxy`
     // and `ssh` take it (T-319).

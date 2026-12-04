@@ -145,12 +145,17 @@ pub(super) async fn dial(
     let Some(family) = family.filter(|_| !literal) else {
         // A bad PODSSH_MPTCP asks for nothing here: the one dial is a plain one.
         let multipath = multipath_asked(std::env::var(MPTCP_ENV).ok().as_deref()).unwrap_or(false);
-        return direct(&first.host, first.port, multipath, target, log).await.map_err(|e| podssh_ws::text::said(&e));
+        return direct(&first.host, first.port, multipath, target, log).await.map_err(|e| unsaid(&e, log));
     };
     let deadline = tokio::time::Instant::now() + podssh_relay::open::CONNECT_TIMEOUT;
-    let found = podssh_ws::resolve::resolve(&first.host, first.port, deadline)
-        .await
-        .map_err(|why| format!("could not resolve {}: {why}", first.host))?;
+    let found = podssh_ws::resolve::lookup(&first.host, first.port, deadline, None).await.map_err(|why| {
+        // The kinds of each source, in plain words, and its own words at -v (T-1120).
+        if let Some(more) = podssh_ws::unresolved::details(&why.causes) {
+            log.verbose(&more);
+        }
+        format!("could not resolve {}: {}", first.host, podssh_ws::unresolved::told(why.line(), &why))
+    })?;
+    let found = found.addrs;
     let wanted: Vec<SocketAddr> = found.into_iter().filter(|a| a.is_ipv6() == (family == 6)).collect();
     if wanted.is_empty() {
         return Err(format!("{} has no IPv{family} address, as -{family} asks", first.host));
@@ -164,10 +169,19 @@ pub(super) async fn dial(
         let left = deadline.saturating_duration_since(tokio::time::Instant::now());
         match podssh_ws::dial::stream(&address.ip().to_string(), address.port(), &proxy, left).await {
             Ok(opened) => return Ok(opened),
-            Err(e) => last = podssh_ws::text::said(&e),
+            Err(e) => last = unsaid(&e, log),
         }
     }
     Err(last)
+}
+
+/// The words of a failed dial as a user line, and, at -v, the words of each
+/// source of a name that did not resolve (T-1120).
+fn unsaid(e: &podssh_ws::DialError, log: &Log) -> String {
+    if let Some(more) = podssh_ws::unresolved::detail_of(e) {
+        log.verbose(&more);
+    }
+    podssh_ws::unresolved::said(e)
 }
 
 /// The line before the direct road's dial: through a proxy, its CONNECT
@@ -226,3 +240,6 @@ mod tests {
         assert!(announce(Duration::ZERO, "h:22", None).contains("podssh tries h:22 directly (PODSSH_DIRECT=no"));
     }
 }
+
+#[cfg(test)]
+mod words_tests;

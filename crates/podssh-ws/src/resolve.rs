@@ -28,7 +28,8 @@ use crate::cut::Missed;
 use crate::dial::ProxyChoice;
 
 pub use pod_dns::{
-    https, parse_pins, split, wire, Doh, Form, Found, Remembered, Source, Srv, FRESH, NXDOMAIN, SOURCE_WAIT,
+    https, parse_pins, split, wire, Cause, Doh, Form, Found, Kind, Remembered, Source, Srv, Unresolved, FRESH,
+    NXDOMAIN, SOURCE_WAIT,
 };
 
 /// The sources, in the order asked.
@@ -121,6 +122,18 @@ pub async fn resolve(host: &str, port: u16, deadline: Instant) -> Result<Vec<Soc
 /// The addresses of the first source after `after` that gives any.
 pub async fn resolve_from(host: &str, port: u16, deadline: Instant, after: Option<Source>) -> Result<Found, String> {
     resolver().find(host, port, deadline, after).await
+}
+
+/// [`resolve_from`] with the kinds of each source that failed
+/// (`pod_dns::Unresolved`, T-1120), for a caller that says them with
+/// [`crate::unresolved`].
+pub async fn lookup(
+    host: &str,
+    port: u16,
+    deadline: Instant,
+    after: Option<Source>,
+) -> Result<Found, pod_dns::Unresolved> {
+    resolver().lookup(host, port, deadline, after).await
 }
 
 /// The resolvers of DNS over HTTPS, in the order asked.

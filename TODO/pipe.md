@@ -27,7 +27,7 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
 - Measured: `PODSSH_OFFLINE=1 podssh pipe stdio relay:example.org:80` exits
   64 with `podssh: unknown subcommand 'pipe'.` The verb table has no `pipe`
   row (`crates/podssh-cli/src/flags.rs:403-479`).
-- Read: the only pump is `crates/podssh-cli/src/pipe/relay.rs:122-270`. At the end
+- Read: the only pump is `crates/podssh-cli/src/pipe/relay.rs:123-271`. At the end
   of input it stops sending and keeps receiving
   (`crates/podssh-cli/src/proxy.rs:8-11`). T-101 is the opposite defect in
   `crates/podssh-ts/src/pipe.rs`; the new pump must not repeat it.
@@ -47,12 +47,12 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
    An unknown kind exits 64 and lists the kinds. `-` is `stdio`; `stdio` on
    both sides exits 64. Invariant: both addresses are valid before anything
    starts.
-3. Move the pump of `crates/podssh-cli/src/pipe/relay.rs:122-229` to
+3. Move the pump of `crates/podssh-cli/src/pipe/relay.rs:123-230` to
    crates/podssh-cli/src/pipe/pump.rs, over two duplex ends, with its rules:
    reads of 32 KiB; an end of input half-closes the other side (a shutdown
    of the write side, never a drop, or the reply is lost), and the other
    direction goes on; a reader that is gone ends the pipe with 0
-   (`crates/podssh-cli/src/pipe/relay.rs:268-272`). Keep
+   (`crates/podssh-cli/src/pipe/relay.rs:269-273`). Keep
    `runtime.shutdown_background()` (`crates/podssh-cli/src/proxy.rs:312-314`).
    This is the one path: T-175 moves `podssh proxy` onto it.
 4. `fd:N` (Unix): `fcntl(F_GETFD)` first. A closed N, or N below 3, exits 64.
@@ -179,12 +179,12 @@ local program to a target, and `podssh proxy` stays a second pump.
 2. `relay:HOST:PORT`: parse as `crates/podssh-cli/src/proxy.rs:381-391` does;
    open with `PodUtils/podssh:crates/podssh-relay/src/open.rs:212-298`. Keep the rules of
    proxy: no Close at the end of input, the ping watcher
-   (`crates/podssh-cli/src/pipe/relay.rs:167-169`), empty frames dropped. IPv6
+   (`crates/podssh-cli/src/pipe/relay.rs:168-170`), empty frames dropped. IPv6
    literals follow T-007.
 3. Move `podssh proxy` onto the pipe: `run_proxy`
    (`crates/podssh-cli/src/proxy.rs:94-316`) runs `stdio` and `relay:`. Keep
    its exit codes and messages (`crates/podssh-cli/src/proxy.rs:485-500`,
-   `crates/podssh-cli/src/pipe/relay.rs:242-276`).
+   `crates/podssh-cli/src/pipe/relay.rs:243-277`).
 4. `ssh:[USER@]HOP[,HOP...],HOST:PORT`: the last item is the target, each
    other item a hop, read as `-J` reads it
    (`crates/podssh-cli/src/ssh/resolve.rs:171-175`,
@@ -581,10 +581,10 @@ running on the server (`docs/design.md:918-922`).
 
 - Measured: `podssh ssh --persist host` exits 64 (`unknown flag '--persist'`).
 - Read: a lost link is `End::Lost` (`crates/podssh-ssh/src/io.rs:53-54`),
-  an error at `crates/podssh-ssh/src/session.rs:50`. An exit status, a
+  an error at `crates/podssh-ssh/src/session.rs:51`. An exit status, a
   close with no status, and `~.` are other ends
-  (`crates/podssh-ssh/src/session.rs:46-49`). Raw mode is entered once for
-  each session (`crates/podssh-ssh/src/session.rs:199-283`).
+  (`crates/podssh-ssh/src/session.rs:47-50`). Raw mode is entered once for
+  each session (`crates/podssh-ssh/src/session.rs:200-284`).
 - Read: the relay ends a session at 64 MiB (1009) or 12 h (1001)
   (`docs/relay.md:761-767`). Sandbox A measured the cap at 67,107,943 bytes,
   and one close `1011` in 180 short sessions (`docs/STATUS.md:547-548`).
@@ -1353,7 +1353,7 @@ random hides a real failure.
 Read: the input outlives a session, and its task reads stdin from the first
 session on (`crates/podssh-ssh/src/io/input.rs:62`); each session asks whether
 stdin is a terminal before its pty request
-(`crates/podssh-ssh/src/session.rs:91`). std's answer on Windows, for a
+(`crates/podssh-ssh/src/session.rs:92`). std's answer on Windows, for a
 handle that is no console, asks a pipe's name (`GetFileInformationByHandleEx`
 with `FileNameInfo`, the check for an MSYS2 pty), and the name of a pipe
 opened for synchronous reads waits while another thread's read of it is

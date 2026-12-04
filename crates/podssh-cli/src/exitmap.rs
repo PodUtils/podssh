@@ -57,7 +57,8 @@ pub mod sysexits {
     /// An output file cannot be created: a destination of `cp`.
     pub const EX_CANTCREAT: i32 = 73;
     /// The output could not be written: a stdout that is full or closed
-    /// (T-965). No class of pod-core gives it.
+    /// (T-965). pod-core's `Class::IoErr` (podcrates v0.88.0); code reads it
+    /// by [`super::ioerr`], and a test holds this value to the class.
     pub const EX_IOERR: i32 = 74;
     /// A temporary failure: the `--timeout` passed, and a later try can work.
     pub const EX_TEMPFAIL: i32 = 75;
@@ -250,6 +251,13 @@ impl Fault {
             _ => Fault::ChannelClosed,
         }
     }
+}
+
+/// The exit code of a write to an output that is open and failed: pod-core's
+/// `Class::IoErr`, 74 (T-1120). A reader that went away (`EPIPE`) is not this
+/// class; each command keeps its own code then.
+pub fn ioerr() -> i32 {
+    i32::from(Class::IoErr.exit_code())
 }
 
 /// The exit code for a fault. **The one read path**, so a second constant

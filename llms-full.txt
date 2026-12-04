@@ -4489,21 +4489,23 @@ podssh node
   Routes: podssh node lab 127.0.0.1:22 web=127.0.0.1:8080 db=127.0.0.1:5432
   offers each TARGET under its route, here web and db. A route is a name of the
   form of a pair's, with one pair and one node for all; the TARGET with no
-  route is the one of an operator that names none. An operator names a route as
-  NAME/ROUTE (podssh operator NAME/ROUTE, podssh ssh node://NAME/ROUTE,
-  iroh:TICKET/ROUTE). The name goes in the end-to-end channel, so the relay
-  never sees it and --no-e2e offers none. With --allow, a key reaches a route
-  only when its line says so: KEY routes=web,db, or routes=* for each; a key
-  with no routes= reaches the TARGET with no route alone. A line of
-  routes=web,db reaches those routes alone, not the TARGET with no route;
-  routes=* reaches both. Two lines of one key give it what each gives. A route
-  that the node does not have, or that the key may not use, is refused with the
-  same words, before any dial. With no allowlist, each operator may use each
-  route. Each TARGET is dialled once at the start. A node of the channel serves
-  its shares too: routes that podssh share adds and removes while it runs. It
-  reads them again for each session from node-NAME.shares in the cache or the
-  file of --shares FILE. Each is dialled at its session alone (see podssh
-  share).
+  route is the one of an operator that names none. The name of a route, and a
+  pair's name on the relay, have lower-case letters, digits, dots, hyphens and
+  underscores. An upper-case letter is refused before any request. An operator
+  names a route as NAME/ROUTE (podssh operator NAME/ROUTE, podssh ssh
+  node://NAME/ROUTE, iroh:TICKET/ROUTE). The name goes in the end-to-end
+  channel, so the relay never sees it and --no-e2e offers none. With --allow, a
+  key reaches a route only when its line says so: KEY routes=web,db, or
+  routes=* for each; a key with no routes= reaches the TARGET with no route
+  alone. A line of routes=web,db reaches those routes alone, not the TARGET
+  with no route; routes=* reaches both. Two lines of one key give it what each
+  gives. A route that the node does not have, or that the key may not use, is
+  refused with the same words, before any dial. With no allowlist, each
+  operator may use each route. Each TARGET is dialled once at the start. A node
+  of the channel serves its shares too: routes that podssh share adds and
+  removes while it runs. It reads them again for each session from
+  node-NAME.shares in the cache or the file of --shares FILE. Each is dialled
+  at its session alone (see podssh share).
 
   TARGET udp:HOST:PORT offers a UDP service, for a host that allows UDP: each
   session is one flow, a UDP socket from this host to HOST:PORT. Each datagram

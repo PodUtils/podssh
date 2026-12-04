@@ -10,7 +10,6 @@ use podssh_ssh::{Log, EXIT_FAILURE};
 
 use super::Plan;
 use crate::cp::sync::Synced;
-use crate::exitmap::sysexits::EX_IOERR;
 
 /// The plan of a dry run on `out`: each far directory above the project's
 /// that the run would make, the actions of the copy as `cp -r --dry-run`
@@ -35,7 +34,7 @@ pub(super) fn answer(plan: &Plan, parents: &[String], synced: &Synced, log: &Log
     // descriptor is asked as well (T-983).
     if stdout_closed() {
         log.error("the plan could not be written: stdout is closed");
-        return EX_IOERR;
+        return crate::exitmap::ioerr();
     }
     if let Some(line) = left_out(synced.counts.left_out) {
         log.info(&line);

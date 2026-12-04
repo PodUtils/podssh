@@ -113,6 +113,8 @@ pub mod trojan;
 // found that UDP passes (T-581).
 #[cfg(feature = "quic")]
 pub mod tuic;
+// A name that did not resolve, said in plain clauses from the kinds of pod-dns (T-1120).
+pub mod unresolved;
 // A guest's WebSocket to uptermd, the first hop of `-J upterm://` (T-495).
 pub mod upterm;
 pub mod url;

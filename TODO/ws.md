@@ -617,7 +617,7 @@ Read; the lines of the files that this entry changed are those of `723d90b`. `se
 `read_frame` (170-221) and `write` (223-228) return `Result<_, String>`; `watch_liveness`
 returns a `String` (142-166). The callers keep or pass the text:
 `crates/podssh-ssh/src/relay_stream.rs` lines 95-96 and 138-140 at `23b5d82` put it in `RelayEnd::Failed`;
-`crates/podssh-cli/src/pipe/relay.rs:143-227` prints it; `podssh-transport` makes a write error
+`crates/podssh-cli/src/pipe/relay.rs:144-228` prints it; `podssh-transport` makes a write error
 `TransportError::Unexpected` (crates/podssh-transport/src/socket.rs at `e8bbd4d` lines 104-113, 143, 161
 and 185), and, since T-072, a read error `Aborted` with its text. Tests and the gate match the
 text: `PodUtils/podssh:crates/podssh-ws/tests/session.rs` lines 108 ("continuation") and 172 ("without a
@@ -2454,7 +2454,7 @@ host has.
   `pipe tcp:` and a target of `-R`, each to an address that the user gives.
 - Read: with no proxy, `doctor` reaches addresses already: DNS over HTTPS to the resolvers'
   address literals (`crates/podssh-cli/src/doctor/net.rs:334-405`;
-  `crates/podssh-ws/src/resolve.rs:26-31`), each checked by TLS for its address
+  `crates/podssh-ws/src/resolve.rs:26-33`), each checked by TLS for its address
   (`PodUtils/podssh:crates/podssh-ws/src/resolve.rs:173-183`).
 - Read: the proxy of the measured sandbox gave `200` for public names on ports 443, 80 and 8443,
   and `403 not a public host` for private and metadata addresses
@@ -2748,7 +2748,7 @@ falls back to the edge's fixed names after a wasted attempt; other lookups of Do
 ## Premise
 
 - Read: `doh_srv` dials each resolver by its address through the proxy
-  (`crates/podssh-ws/src/resolve.rs:145`).
+  (`crates/podssh-ws/src/resolve.rs:158`).
 
 ## Approach
 
@@ -3129,7 +3129,7 @@ Read at `2042200`:
 - TLS has podssh's own provider and no other: `Cargo.toml:81` says "default-features = false and NO
   crypto provider feature."; its parts (`PodUtils/podssh:crates/podssh-ws/src/crypto/`) hold no HPKE, which rustls's ECH
   needs, and aws-lc's is C, which `podssh-ws` may not hold (rule 4 of `AGENTS.md`).
-- The resolvers are compiled in (`crates/podssh-ws/src/resolve.rs:66`), and are asked through the proxy
+- The resolvers are compiled in (`crates/podssh-ws/src/resolve.rs:67`), and are asked through the proxy
   (T-405).
 
 ## Approach
@@ -3648,7 +3648,7 @@ two requests in two directions.
 - The split is a stream of two halves (`PodUtils/podcrates:crates/pod-egress/src/vless/split.rs`).
 - `docs/STATUS.md:324` records VLESS over XHTTP against Xray-core v26.10.21, shoes and nginx in
   front of Xray-core, in packet-up, stream-up and stream-one on HTTP/2, with HTTP/1.1 refused
-  with 78. That refusal is older than T-456: `docs/STATUS.md:1201` records packet-up and stream-up
+  with 78. That refusal is older than T-456: `docs/STATUS.md:1202` records packet-up and stream-up
   over HTTP/1.1 on two connections, and stream-one alone refused
   (`PodUtils/podcrates:crates/pod-egress/src/vless/h1_modes.rs`, its reason at
   `PodUtils/podcrates:crates/pod-egress/src/vless/h1_modes.rs`). The issue's "keep the 78 refusal" reads as:
@@ -4105,10 +4105,10 @@ peer certificate: ...": rustls's words, which tell a user nothing of what to do,
 
 ## Approach
 
-1. `podssh_ws::text::unresolved` (`crates/podssh-ws/src/text.rs:89`): a line with "DNS over HTTPS: " becomes "could
+1. `podssh_ws::text::unresolved` (`PodUtils/podssh:crates/podssh-ws/src/text.rs` line 89 at `fa924e3d8`): a line with "DNS over HTTPS: " becomes "could
    not resolve NAME: the system's resolver said: WHY; DNS over HTTPS could not be reached" (or "found no address"
    for an answer with none), with no "(os error N)"; the words of DNS over HTTPS are the detail.
-2. `ssh` says the plain line, and the detail at `-v` (`said` of `crates/podssh-cli/src/ssh/tries.rs:117`); `pipe`
+2. `ssh` says the plain line, and the detail at `-v` (`said` of `PodUtils/podssh:crates/podssh-cli/src/ssh/tries.rs` line 117 at `fa924e3d8`); `pipe`
    and `proxy` say the plain line.
 3. Asked of podcrates (a COORD issue for the lead): pod-dns gives the cause of each source apart (a kind: no
    address, not reached, refused), so that a consumer words it with no parse of a line.
@@ -4138,6 +4138,8 @@ Drafted 2026-11-26 by a drafting agent;
 - Result:
 
 Merged 2026-11-26 from the worker's draft and built: the relay's tests with the role's features and `cargo test --locked -p podssh-ws -p podssh-ssh -p podssh-cli --no-fail-fast`, 398 binaries passed after the merge's repairs (`each_refusal_is_a_line_with_its_client` took the wrong token's line for port 25's, and now finds each case's line by its target too; `ssh_record` held 255 for a recording that exists, which T-1048 makes 73; one table line of EXIT STATUS joined with the file commands' merge); clippy clean, also for `x86_64-pc-windows-gnu`; `llms-full.txt` made again. The planted run waits for T-251.
+
+2026-12-03: the podcrates `v0.88.0` answer to ask 3 of COORD-155 (#368): `pod_dns::Unresolved` gives each source as a kind, so `podssh_ws::text::unresolved` and its two parses are gone and `crates/podssh-ws/src/unresolved.rs` words the kinds; T-1120.
 
 # T-1097: An `https://` proxy: TLS to the proxy, from podcrates `v0.87.0`'s `pod-proxy`
 

@@ -1,0 +1,43 @@
+//! The line of a relay host whose name does not resolve, said from the kinds
+//! of pod-dns and not from its words (T-1120, T-1054): through a real
+//! resolver that asks no DNS over HTTPS, so that no test depends on a network.
+
+use std::time::Duration;
+
+use pod_core::Resolve;
+use podssh_relay::open::{Failure, OpenError};
+use podssh_relay::token::Origin;
+use podssh_ws::{ConnectError, DialError};
+
+async fn unresolved(host: &str) -> Failure {
+    let resolver = pod_dns::Resolver::new(pod_dns::Settings::default());
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    let failed = resolver.resolve(host, 443, deadline).await.expect_err("a name that is not there");
+    let error = ConnectError::Dial(DialError::resolve(host, failed));
+    Failure { attempts: vec![(host.to_string(), OpenError::Connect { error, origin: Origin::Minted })] }
+}
+
+#[tokio::test]
+async fn a_relay_host_that_does_not_resolve_is_said_in_plain_clauses() {
+    let failure = unresolved("relay.invalid").await;
+    let lines = podssh_relay::open::words(&failure, "host:22");
+    let first = &lines[0];
+    assert!(first.starts_with("could not resolve relay.invalid: the system's resolver "), "{first}");
+    assert!(first.ends_with("; DNS over HTTPS was not asked"), "{first}");
+    for raw in ["system resolver:", "DNS over HTTPS: ", "(os error"] {
+        assert!(!first.contains(raw), "{raw:?} in {first}");
+    }
+    // What -v adds: the words that the clause left out, once.
+    let more = podssh_relay::open::details(&failure);
+    assert_eq!(more.len(), 1, "{more:?}");
+    assert!(more[0].contains("DNS over HTTPS: not asked for this name"), "{more:?}");
+}
+
+/// Two hosts that fail the same way give one detail.
+#[tokio::test]
+async fn the_same_detail_of_two_hosts_is_said_once() {
+    let mut failure = unresolved("relay.invalid").await;
+    let second = unresolved("relay.invalid").await.attempts.remove(0);
+    failure.attempts.push(second);
+    assert_eq!(podssh_relay::open::details(&failure).len(), 1);
+}

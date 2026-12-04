@@ -543,7 +543,7 @@ Read, the bounds today:
   (`crates/podssh-ssh/src/relay_stream.rs:36-39`). Pump buffers: 32 KiB
   (`crates/podssh-cli/src/pipe/pump.rs:26`).
 - Time: `crates/podssh-ws/src/client.rs:29-46`,
-  `PodUtils/podssh:crates/podssh-relay/src/open.rs:33-37`, `crates/podssh-ssh/src/session.rs:25`.
+  `PodUtils/podssh:crates/podssh-relay/src/open.rs:33-37`, `crates/podssh-ssh/src/session.rs:26`.
 - No limit: a `known_hosts` file was read whole (`crates/podssh-ssh/src/known_hosts.rs`,
   lines 186-192 at `72ca309`); the IRC buffer (T-096).
 - Two texts disagreed until T-024. The comment on the SSH window
@@ -690,7 +690,7 @@ Read: the candidates, each a pure function or a state machine with no I/O.
 - The joining of fragments (`PodUtils/podssh:crates/podssh-ws/src/session.rs:470-494`). It is
   private, but `RelaySession::new` (`PodUtils/podssh:crates/podssh-ws/src/session.rs:114`) takes
   any stream, so a test can drive it.
-- Relay lists and paths (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:173-266`, `crates/podssh-ws/src/names.rs:8-85`).
+- Relay lists and paths (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:173-266`, `crates/podssh-ws/src/names.rs:8-89`).
 - `known_hosts` patterns (`crates/podssh-ssh/src/known_hosts.rs:277-333`).
 - The escape filter, which keeps its state from one read to the next
   (`crates/podssh-ssh/src/escape.rs:94-138`).
@@ -861,7 +861,7 @@ Read:
 - The time limits that latency meets today: the SSH handshake, 60 s
   (`crates/podssh-ssh/src/options.rs:407`, enforced at
   `crates/podssh-ssh/src/run.rs:385-388`); a reply, 30 s
-  (`crates/podssh-ssh/src/session.rs:25`); a write, 60 s, and liveness, three
+  (`crates/podssh-ssh/src/session.rs:26`); a write, 60 s, and liveness, three
   times 10 s (`crates/podssh-ws/src/client.rs:42-46`).
 - The gate's container gets no added capability
   (`.github/workflows/build.yml:113-124`).
@@ -4736,8 +4736,8 @@ was lost: the keys never read by the client, `~d` not taken as an escape, or the
 - `[shell] ready` is the far end's word, sent at its answer to the shell request
   (`crates/podssh-cli/tests/keep_harness/mod.rs:266`); it says nothing of the client's input. The stand-in shell answers
   a line it does not know with "TEXT: not found" (`crates/podssh-cli/tests/keep_harness/mod.rs:187`), and echoes none.
-- The client enters raw mode (`crates/podssh-ssh/src/session.rs:200`) after the shell's answer
-  (`crates/podssh-ssh/src/session.rs:193`) and before the pump draws the early output
+- The client enters raw mode (`crates/podssh-ssh/src/session.rs:201`) after the shell's answer
+  (`crates/podssh-ssh/src/session.rs:194`) and before the pump draws the early output
   (`crates/podssh-ssh/src/io.rs:223`); stdin's reader starts at the pump's first wait
   (`crates/podssh-ssh/src/io.rs:253`, `crates/podssh-ssh/src/io/input.rs:62`). By the code, a key typed after `[shell]
   ready` waits in the console's input buffer, in raw mode, for that reader; nothing found in the client drops it.

@@ -62,9 +62,8 @@ impl Share {
     /// `NAME=HOST:PORT`, checked as a node checks its `ROUTE=TARGET`.
     pub fn parse(word: &str) -> Result<Share, String> {
         let (name, target) = word.split_once('=').ok_or_else(|| format!("{word:?} is not NAME=HOST:PORT"))?;
-        podssh_ws::names::check_node_name(name).map_err(|_| {
-            format!("{word}: {name:?} is not a share's name: lower-case letters, digits, '.', '-' and '_', not first '-' or '.'")
-        })?;
+        podssh_ws::names::check_node_name(name)
+            .map_err(|_| format!("{word}: {name:?} is not a share's name: {}", podssh_ws::names::NODE_NAME_RULE))?;
         // A UDP flow is a node's one TARGET (T-168), never one of its routes.
         if target.starts_with("udp:") {
             return Err(format!("{word}: a share is a TCP service; a UDP one is the TARGET of a node of its own"));

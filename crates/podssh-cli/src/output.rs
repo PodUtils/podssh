@@ -4,14 +4,12 @@
 //! `share`, `session`, `detached`, `containers`, `sftp`, `--help` and
 //! `--version`.
 //! A write that fails (a full disk, a device that refuses it) is said in one
-//! line, and the command exits 74 (`EX_IOERR`) where it would have exited 0;
+//! line, and the command exits 74 (pod-core's `Class::IoErr`) where it would have exited 0;
 //! a command that failed keeps its own code. A reader that went away
 //! (`| head`) is no failure, as elsewhere in podssh (`job follow`, a unit's
 //! print). One helper, so that no command checks its writes its own way.
 
 use std::io::{self, Write};
-
-use crate::exitmap::sysexits::EX_IOERR;
 
 /// `out`, whose first failure is kept; each write after it fails at once,
 /// so that a broken stdout is not written to again and again.
@@ -74,7 +72,7 @@ pub fn deliver(
         Some(e) => {
             let _ = writeln!(err, "podssh {verb}: the output could not be written: {}", podssh_ws::text::said(&e));
             if code == 0 {
-                EX_IOERR
+                crate::exitmap::ioerr()
             } else {
                 code
             }

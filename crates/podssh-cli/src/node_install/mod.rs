@@ -129,6 +129,7 @@ pub(super) fn refusal_of(failure: pod_core::Failure) -> Refusal {
         pod_core::Class::Config | pod_core::Class::Unsupported => EX_CONFIG,
         pod_core::Class::Refused => EX_NOPERM,
         pod_core::Class::CantCreate => EX_CANTCREAT,
+        pod_core::Class::IoErr => crate::exitmap::ioerr(),
         _ => EX_UNAVAILABLE,
     };
     Refusal { message: failure.chain(), code }

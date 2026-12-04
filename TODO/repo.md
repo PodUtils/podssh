@@ -7438,7 +7438,7 @@ hold (`Commit::Durable`, `InstalledUnconfirmed`, `InPlace`), and changes nothing
 - podssh's writes of a whole private file through a temporary one and a rename (five, not two):
   - `crates/podssh-cli/src/net/store.rs:115` `fn replace` (the file of `PODSSH_NET`): `let tmp =
     path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));` ... `std::fs::rename(&tmp, path)` (line 121).
-  - `crates/podssh-cli/src/share/file.rs:305` `fn replace` (a node's share file): the same body, the rename at line
+  - `crates/podssh-cli/src/share/file.rs:304` `fn replace` (a node's share file): the same body, the rename at line
     315.
   - `crates/podssh-relay/src/cache.rs:233` `fn write_private` (each file of the cache: the pool, `store_file`, the net's
     document in the cache): `let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));` ...
