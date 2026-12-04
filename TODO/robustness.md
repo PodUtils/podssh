@@ -5706,8 +5706,8 @@ The tests, merged, built and run by the main session on 2026-12-03 (Linux x86_64
 
 2026-12-04: the second sighting came at `2def2eb` (run 47257368759, before the repair reached `main`): exit 143 at the
 bound of 300 s, 3,251,485 bytes back. With the repair on `main`, `gate (release)` at `8b37636` (run 47273230287) passed
-`faults.jitter`: 5,000,000 bytes up and back, unchanged; interop 667 passed, 0 failed. It stays partial for some days of
-such runs.
+`faults.jitter`: 5,000,000 bytes up and back, unchanged; interop 667 passed, 0 failed. It passed again at `f11b6a6` (run
+47302623182) and at `25d667a` (run 47343101955). It stays partial for some days of such runs.
 
 # T-1126: A relay host's failure said twice with "(os error N)", `--direct`'s resolver words, a node's silent retry
 

@@ -9,20 +9,50 @@ This page keeps no history: git does.
 
 - **The gate:** at `f11b6a6` (run 47302623182) each job passed but `macos`, whose runner never came (cancelled after
   85 minutes in the queue, no step ran). `gate (release)` passed `faults.jitter` at `8b37636` and at `f11b6a6`, with
-  T-1118's repair. The gate of `9ddf1ef` carries T-1123 to T-1127: read the gate of the newest push first.
+  T-1118's repair, and at `25d667a` (run 47343101955, each job but windows and macos passed when this was written; read
+  them). Read the gate of the newest push first.
 - **The record agrees** (`cargo todo check`; the counts are in `TODO/PROGRESS.md`), and `python3 scripts/check-repo.py`
   passes.
 - **Releases:** the newest beta is `v1.1.0-beta.3`; the newest stable is `v1.0.1`. The next beta waits for the migration to
   PodUtils/podcrates (T-684) and a clean black-box pass (T-809).
-- **Drafts that wait:** none; no worktree is left. The drafts of 2026-12-04 (T-1085, and T-1123 to T-1127 from an
-  outside black-box pass of the day's features) are merged; their branches stay on GitHub as `wip/w-*`. A brief of an
-  outside pass sets `PODSSH_LAST_RESORT=no`, `PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no`.
+- **Drafts that wait:** five, #1128 to #1132, from the second outside black-box pass of 2026-12-04 (on `25d667a`).
+  Their branches are on GitHub as `draft/w-t1128` (#1128 and #1129), `draft/w-t1130`, `draft/w-t1131` and
+  `draft/w-t1132`; `TODO/PROGRESS.md` (State, item 8) gives the commits, and the section below the notes for their merge.
+  The drafts of 2026-12-04 before them (T-1085, T-1123 to T-1127) are merged; their branches stay as `wip/w-*`. A brief of
+  an outside pass sets `PODSSH_LAST_RESORT=no`, `PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no`.
 - **This host's extras** (a cloud container, gone with the session): squid-openssl 6.14, Apache 2.4.58 and iproute2
   were installed with apt for T-898's harnesses (`scripts/interop-split-squid.sh`, `scripts/interop-h2ws-apache.sh`),
   and Node's `hyperdht` 6.36.0 in `.work/hdht` for `PODSSH_HYPERDHT_TEST_NODE_PATH`; a new machine installs them again.
   This kernel has no `sch_netem`: the measurements of a shaped link run on Actions (`feel-netem.yml`).
 - **What to do next** is in `TODO/PROGRESS.md` ("Next"); the work order is there too. podssh follows
   its own work order; no order between the projects of PodUtils holds (the owner, 2026-12-01).
+
+## The drafts of the second pass
+
+Here `#1128` to `#1132` are the numbers of the drafts' entries (not GitHub issues): each entry joins the index at its
+merge (2026-12-04), and the record's check refuses an id that the index does not hold.
+
+Five drafts of 2026-12-04, each on `25d667a`, none built: one integrator merges them on one worktree from `main`, in this
+order (#1128, #1129, #1130, #1131, #1132), with `flock .work/build.lock` and the shared `target/`, then the lead
+picks its commits onto `main`. Each draft's entry has its Prove; after the last one, run the whole suite of
+`podssh-cli`, `podssh-ssh`, `podssh-relay` and `podssh-ws` (`--no-fail-fast`), `podssh-relay --features serve,plain-ws`,
+clippy (also for `x86_64-pc-windows-gnu`), write `llms-full.txt` again, and `cargo todo remap` each cited file that a
+draft edits (each draft's report lists them; most are under `crates/podssh-cli/src/cp/` and `src/man/`).
+
+- **The exit table** (`man/data.rs`): #1129 edits the 65 row, #1130 adds 130 and 143 and edits 74, 75 and 66, #1132
+  edits 75 and 255. Merge by hand.
+- **Signals:** #1130 gives 143 at SIGTERM (`crate::cp::signalled()`, `INTERRUPTED`, `TERMINATED`) and lists sftp in the
+  143 row; #1131's sftp gives 130 for both. Make sftp use `signalled()` so the row is true.
+- **#1131:** box the future of `unless_interrupted` (Windows' 1 MiB stack). A resumed cp interrupted within its first
+  4 MiB names no part either: the same gap, to repair or file.
+- **#1132:** check its detection of the direct road in `tries.rs` (the host-key text of `podssh-ssh/src/hostkey_changed.rs`).
+  The race of Windows' mux start (`mux/win_daemon.rs`) is not repaired: file an entry.
+- **#1129:** the run's first failure is now held and printed after the summary; a test that expects the error before the
+  summary changes with it (the manual says the summary comes first). `src/cp/mod.rs` is near 500 lines after #1128 and
+  #1129; #1130 edits it too: split it if the merge passes 500.
+- **#1130:** `output.rs` gains thread-local hooks (`aside`, `instead`) that assume `deliver`'s thread; mux's new hello
+  extension `unwritten@podssh` conflicts with #1132's edits of `podssh-ssh/src/mux/` and `tests/mux.rs`.
+- **Counts:** each draft wrote counts of its own: after each apply, keep `main`'s and run `cargo todo counts`.
 
 ## Open COORD issues
 

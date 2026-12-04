@@ -64,9 +64,15 @@ Read on 2026-12-04, during a session on a cloud container; the next session may 
    `pod-relay-serve` last. The plan (Q101): each crate may link C and declares Rust 1.97 and edition 2024; podssh takes it by a
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
-8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). No draft waits: each draft of
-   2026-12-03 and 2026-12-04 (T-110, T-660, T-666, T-820, T-876, T-1085, T-1118 to T-1127, the Q88 batch) is merged and
-   its worktree removed; the branches stay on GitHub as `wip/w-*`.
+8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). Five drafts of 2026-12-04 wait,
+   from the second outside black-box pass of that day (on `25d667a`); none was built or tested, each result says
+   UNVERIFIED. Their branches are on GitHub, each on `25d667a`; merge them in this order:
+   - `draft/w-t1128`: `8337f0a47` DRAFT #1128 and `94fe8c928` DRAFT #1129 (cp and mv operands, tree failures).
+   - `draft/w-t1130`: `8be7ac015` DRAFT #1130 (exit 74 where stdout fails, the exit table's 130, 143, 75 and 66 rows).
+   - `draft/w-t1131`: `c502d0d3a` DRAFT #1131 (sftp at SIGINT and its resume, the batch echo).
+   - `draft/w-t1132`: `36d0f110a` DRAFT #1132 (mux start lock, status, health, cp examples, the direct road's host-key
+     text, scp's mode).
+   The notes for their merge are in `docs/HANDOFF.md` ("The drafts of the second pass").
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -87,11 +93,12 @@ Read on 2026-12-04, during a session on a cloud container; the next session may 
 
 ## Next
 
-In order: (1) read the gate of the newest push; a red job is the first task; (2) watch COORD-166 (#389, four failure lines of podcrates);
-(3) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one: COORD-165 (#388, asks 1
-and 2), COORD-139 (#349, asks 7 to 9), T-304 (COORD-164, #387), T-1076 (PodUtils/podcrates#277); (4) T-1109 and T-1118
-wait for a second sighting or some days of green `gate (release)`; (5) a next outside black-box pass once the drafts
-land, with `PODSSH_LAST_RESORT=no`, `PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no` in its brief. **No beta
+In order: (1) read the gate of the newest push; a red job is the first task; (2) merge the five drafts of State item 8
+(#1128 to #1132), one integrator on one worktree, as `docs/HANDOFF.md` says; (3) watch COORD-166 (#389, four failure lines of podcrates);
+(4) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one: COORD-165 (#388, asks 1
+and 2), COORD-139 (#349, asks 7 to 9), T-304 (COORD-164, #387), T-1076 (PodUtils/podcrates#277); (5) T-1109 and T-1118
+wait for a second sighting or some days of green `gate (release)`; (6) a next outside black-box pass once the drafts
+land (funnel, share, proxy, pipe, chat, update, agent and keygen are not yet passed), with `PODSSH_LAST_RESORT=no`, `PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no` in its brief. **No beta
 until T-684 and T-809's black-box pass are clean**; the fleet's lane is podssh (`pipe` and serve's gateway, T-1094): a
 release that changes either is said to podcrates first. Operator questions that stay open: T-1074's privsep default,
 T-1079's token key, T-1095's cloud metadata, T-967, T-1021.
