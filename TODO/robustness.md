@@ -993,7 +993,7 @@ Read, each claim of GitHub #34 at the lines as they are now:
   (the -1 of `railway.new`) to 255, and an exit signal to 128 plus its number
   (`docs/STATUS.md:262`, `docs/STATUS.md:268`).
 - A correction to the framing of #34: for a signal, podssh differs from
-  OpenSSH on purpose. `docs/cli.md:7830-7831` says 128 plus the signal's number,
+  OpenSSH on purpose. `docs/cli.md:7829-7830` says 128 plus the signal's number,
   and that OpenSSH gives 255. `crates/podssh-ssh/src/lib.rs:16` says that the
   codes follow OpenSSH, with 128 plus a signal. The two texts disagree, and no
   record measures the code of OpenSSH.
@@ -1010,14 +1010,14 @@ Read, each claim of GitHub #34 at the lines as they are now:
    code. Then run podssh and compare.
 3. A table of the intended differences, each with its reason. Today one row:
    a signal (OpenSSH's code, against 128 plus the number;
-   `docs/cli.md:7830-7831`). A difference that the table does not name fails,
+   `docs/cli.md:7829-7830`). A difference that the table does not name fails,
    with both codes and the command.
 4. Keep each literal as a second check with its own name, so that a change
    gives two named failures: "differs from OpenSSH" and "differs from the
    promise".
 5. Refuse a reference of 0 for a case that must fail, so that a broken
    reference cannot pass.
-6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:7830-7831` agree with
+6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:7829-7830` agree with
    the measurement, and record the codes of OpenSSH in docs/STATUS.md.
 
 Relation: T-199 (GitHub #25) scores the harness against a committed
@@ -1054,7 +1054,7 @@ for `podssh ssh`.
 (openssh-portable at its default branch, 2026-10-12; read, not run):
 `client_input_channel_req` in `clientloop.c` takes `exit-status` and no
 `exit-signal`, and `client_loop` starts its status at -1, so a signal gives
-255, as `docs/cli.md:6469-6470` says. `check_host_key` in `sshconnect.c`
+255, as `docs/cli.md:6468-6469` says. `check_host_key` in `sshconnect.c`
 goes on past a changed key under `StrictHostKeyChecking=no`: it turns off
 password and keyboard-interactive login and the forwardings, then accepts
 the key, so `ssh.hostkey.changed_refused` gives 0 with OpenSSH. In
@@ -1095,7 +1095,7 @@ has three rows.
   podssh 143), `changed_key` (OpenSSH 0, podssh 255) and
   `unreadable_known_hosts` (OpenSSH 0, podssh 255).
 - `crates/podssh-ssh/src/lib.rs:16` now agrees with
-  `docs/cli.md:6469-6470`: 128 plus the signal's number, where OpenSSH
+  `docs/cli.md:6468-6469`: 128 plus the signal's number, where OpenSSH
   gives 255. `docs/cli.md` names the two differences of the host keys
   beside their rules; `docs/development.md` (item 7 of the gate) says that
   each code is checked twice; `docs/STATUS.md` has a row for OpenSSH's
@@ -3157,7 +3157,7 @@ node's Close; the look-ahead of `closes::pending` is asked of podcrates (COORD-1
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -3245,6 +3245,16 @@ Merged by the main session on 2026-11-25 (after the merge of T-627): `dash -n` o
 `python3 scripts/check-scripts.py` pass; the gate's interop step at the push runs the bounded calls on their normal
 path. The planted hang (a stand-in podssh that sleeps, `P_LIMIT=3`) waits for the build image's run (T-251). It stays
 partial until the gate of the push passes and the planted run names a hang by its check.
+
+2026-12-03, closed under Q88. What was done: the step has its own bound (`timeout 1500`) and was proved in the build
+image on 2026-11-16 (a step that hangs ends with `exit=143` and its lines shown; planted with no bound, none shown);
+each helper that runs podssh has a bound of its own (`P_LIMIT`, 300 s), and a stopped call ends its check by its own
+id with the `BOUND` line. `dash -n` of each changed script and `python3 scripts/check-scripts.py` passed, and the
+gate's interop step runs the bounded calls on their normal path at each push since the merge of 2026-11-25. The gate
+that ran the build image: the gate of `cc933ad` (run 47097439937), whose `gate (ssh)` and `gate (release)` passed (`gate (ssh)` runs the crates' suites in `rust:1-alpine`; `gate (release)`
+builds the static binary and runs `scripts/interop*.sh` on it). Deferred by Q88, by name: the planted hang (a stand-in
+podssh that sleeps, `P_LIMIT=3`) in the build image, which is the planted-defect run of this entry. A new hang of the
+step will name its check in the gate's log; that is a new defect and gets its own entry.
 
 # T-797: The weekly fuzz run stopped before its first target, two weeks running, on a count of seeds that had moved
 

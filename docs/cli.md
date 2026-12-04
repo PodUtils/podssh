@@ -4560,8 +4560,7 @@ commands. The rules behind them:
   unit (stopped first), the LaunchAgent (booted out first), the lines of
   the crontab with their mark, or the task, and the files of variables, of
   the lock and of the log: what `--install` and its runs wrote, and nothing
-  else. `podssh serve` has no command yet (T-107; the operator holds it,
-  Q32); it takes the same module when it comes.
+  else. `podssh serve NAME --install` takes the same module.
 - **A service that always starts again (T-393).** A server that only the
   tunnel reaches is locked out while the tunnel is down, so each way starts
   the run again whenever it ends, with no limit of starts. The unit has

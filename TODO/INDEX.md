@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1053 entries: 3 open, 33 partial, 15 blocked, 1002 done.**
+**1053 entries: 3 open, 21 partial, 15 blocked, 1014 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 6 | 3 | 116 | 125 |
-| P2 | 1 | 21 | 4 | 373 | 399 |
-| P3 | 2 | 6 | 8 | 512 | 528 |
-| **All** | 3 | 33 | 15 | 1002 | 1053 |
+| P1 | 0 | 5 | 3 | 117 | 125 |
+| P2 | 1 | 12 | 4 | 382 | 399 |
+| P3 | 2 | 4 | 8 | 514 | 528 |
+| **All** | 3 | 21 | 15 | 1014 | 1053 |
 
 ## Entries
 
@@ -181,18 +181,18 @@ repository and CI).
 | [T-104](ts.md) | P2 | M | M8 | feature | done | `podssh ts` connects again after a drop |
 | [T-105](ts.md) | P2 | M | M8 | defect | done | The fork shows the relay's `1008 not authorized` as a missing network map |
 | [T-106](ts.md) | P2 | M | M10 | measurement | partial | The live test of `podssh ts` with two nodes |
-| [T-107](serve.md) | P2 | M | M5 | feature | partial | `podssh serve`: the russh server, its host key in a state file, and authorized keys |
-| [T-108](serve.md) | P2 | M | M5 | feature | partial | `podssh serve`: exec, a shell and the environment, as the sandbox's user |
-| [T-109](serve.md) | P2 | S | M5 | feature | partial | `podssh serve`: direct-tcpip into the cage |
+| [T-107](serve.md) | P2 | M | M5 | feature | done | `podssh serve`: the russh server, its host key in a state file, and authorized keys |
+| [T-108](serve.md) | P2 | M | M5 | feature | done | `podssh serve`: exec, a shell and the environment, as the sandbox's user |
+| [T-109](serve.md) | P2 | S | M5 | feature | done | `podssh serve`: direct-tcpip into the cage |
 | [T-110](serve.md) | P2 | M | M5 | feature | partial | `podssh serve`: a real pty when `/dev/ptmx` exists |
-| [T-111](serve.md) | P2 | L | M5 | feature | partial | `podssh serve` with no `/dev/ptmx`: the line discipline, and Ctrl-C to the child's process group |
-| [T-112](serve.md) | P2 | M | M5 | feature | partial | An SFTP server in `podssh serve` |
+| [T-111](serve.md) | P2 | L | M5 | feature | done | `podssh serve` with no `/dev/ptmx`: the line discipline, and Ctrl-C to the child's process group |
+| [T-112](serve.md) | P2 | M | M5 | feature | done | An SFTP server in `podssh serve` |
 | [T-113](serve.md) | P2 | M | M5 | measurement | blocked | M5 exit: a usable shell and 200 MiB each way from a sealed sandbox |
-| [T-114](serve.md) | P2 | M | backlog | feature | partial | `podssh serve`: access rules for each key and command |
+| [T-114](serve.md) | P2 | M | backlog | feature | done | `podssh serve`: access rules for each key and command |
 | [T-115](serve.md) | P3 | M | backlog | feature | done | `podssh serve`: a TOTP second factor |
 | [T-116](serve.md) | P3 | S | backlog | feature | done | `podssh serve`: an audit log |
-| [T-117](serve.md) | P2 | S | M5 | feature | partial | `podssh serve`: a clean stop, and SIGHUP reads the settings again |
-| [T-118](serve.md) | P2 | S | M5 | feature | partial | `podssh serve`: a slow client cannot stall a pty or fill the memory |
+| [T-117](serve.md) | P2 | S | M5 | feature | done | `podssh serve`: a clean stop, and SIGHUP reads the settings again |
+| [T-118](serve.md) | P2 | S | M5 | feature | done | `podssh serve`: a slow client cannot stall a pty or fill the memory |
 | [T-119](serve.md) | P3 | S | backlog | feature | done | `podssh serve`: the MOTD and `~/.hushlogin` |
 | [T-120](serve.md) | P3 | M | backlog | feature | done | `podssh serve`: shell integration marks, when asked |
 | [T-121](serve.md) | P3 | M | backlog | feature | done | Install `podssh serve` or `podssh node` as a service with no privileges |
@@ -294,7 +294,7 @@ repository and CI).
 | [T-219](repo.md) | P2 | S | none | chore | done | The no-C gate also stops C++ |
 | [T-220](relay.md) | P2 | M | backlog | feature | done | A silent first relay host costs a full dial before the next host is tried (GitHub #30) |
 | [T-221](resume.md) | P3 | M | backlog | feature | done | Replayed output after dropped bytes starts at a boundary of the terminal grammar (GitHub #31) |
-| [T-222](serve.md) | P2 | S | M5 | feature | partial | `podssh serve` finds a shell with no passwd entry and no `/etc/shells`, and names each candidate that failed (GitHub #32) |
+| [T-222](serve.md) | P2 | S | M5 | feature | done | `podssh serve` finds a shell with no passwd entry and no `/etc/shells`, and names each candidate that failed (GitHub #32) |
 | [T-223](repo.md) | P3 | S | none | defect | done | `scripts/check-repo.py` passes when it finds nothing to check (GitHub #33) |
 | [T-224](repo.md) | P2 | S | none | chore | done | The gate finds a listener in the source: a scan with an allow-list (GitHub #33) |
 | [T-225](robustness.md) | P3 | M | backlog | chore | done | The interop gate takes each expected exit code from stock OpenSSH, beside the literal (GitHub #34) |
@@ -637,7 +637,7 @@ repository and CI).
 | [T-595](mesh.md) | P2 | L | M10 | feature | done | A carrier of the node's road over a byte stream that exists already (`stdio`, `fd:N`, `exec:CMD`), for a host whose every road out is closed |
 | [T-596](mesh.md) | P3 | S | M10 | feature | done | The exit over a carrier: a host that grants an exec channel alone gets egress through its other end |
 | [T-597](repo.md) | P3 | S | none | chore | done | Dependabot's updates of 2026-11-02: Python 3.15 for the box's proxy, the build image's digest, sha2 0.11.1 and simple-dns 0.13 |
-| [T-598](ssh.md) | P3 | S | none | defect | partial | On a cloud container's host, a peer that stops reading below SSH with `--direct` ends the session after 240 s on the keepalives, not after 60 s on the stuck write |
+| [T-598](ssh.md) | P3 | S | none | defect | done | On a cloud container's host, a peer that stops reading below SSH with `--direct` ends the session after 240 s on the keepalives, not after 60 s on the stuck write |
 | [T-599](roads.md) | P2 | M | none | defect | done | The stand-in edge's echo of 1 MiB inside WARP's tunnel stalls at random |
 | [T-600](resume.md) | P2 | S | none | defect | done | A resume that comes before the first link's task carries its session ends the session, as while a node opens its target |
 | [T-601](reverse.md) | P2 | S | none | defect | done | A node's `serve` that is dropped leaves its writer holding the socket, so the far side never sees the node go while a session of it lives |
@@ -826,7 +826,7 @@ repository and CI).
 | [T-793](repo.md) | P1 | S | M10 | feature | partial | One POSIX installer for podssh, hermetic, idempotent and fast, on podcrates' shared core |
 | [T-794](ssh.md) | P1 | S | M10 | defect | done | `cold_connect`'s test of the auth request failed at random on a busy runner |
 | [T-795](serve.md) | P1 | S | M10 | defect | done | `podssh serve` as root refused to start in a release build: a thread of ZeroTier's static constructor held its capabilities |
-| [T-796](robustness.md) | P1 | S | M10 | defect | partial | The gate's OpenSSH and Dropbear interop hung past the job's 45 min, and left no line of where |
+| [T-796](robustness.md) | P1 | S | M10 | defect | done | The gate's OpenSSH and Dropbear interop hung past the job's 45 min, and left no line of where |
 | [T-797](robustness.md) | P2 | S | M10 | defect | done | The weekly fuzz run stopped before its first target, two weeks running, on a count of seeds that had moved |
 | [T-798](relay.md) | P2 | M | M10 | feature | done | The resumable layer over the HTTP road, where the way refuses the WebSocket upgrade |
 | [T-799](ssh.md) | P1 | M | M10 | defect | done | russh 0.65.2 and ssh-key 0.7.0-rc.12 in the place of the copies; tailscale-rs v0.7.1 read and held |
@@ -906,7 +906,7 @@ repository and CI).
 | [T-895](resume.md) | P3 | S | backlog | feature | done | `podssh ssh --attach` gives the offset that it has after a lost link |
 | [T-896](resume.md) | P3 | M | backlog | feature | done | Local echo from end to end, for kept and shared shells, and on the Windows console |
 | [T-897](robustness.md) | P1 | S | M10 | defect | done | The gate at `25ac08f`: the kept shells built for Windows without `pod-term`, and macOS's bash read `!_END` |
-| [T-898](roads.md) | P3 | M | M10 | measurement | partial | The live runs of the HTTP road and the HTTP/2 road: a real proxy's path, and Apache's `H2WebSockets` |
+| [T-898](roads.md) | P3 | M | M10 | measurement | done | The live runs of the HTTP road and the HTTP/2 road: a real proxy's path, and Apache's `H2WebSockets` |
 | [T-899](ws.md) | P3 | S | M10 | measurement | blocked | The live run of the Dev Tunnels road through a tester's tunnel |
 | [T-900](mesh.md) | P3 | S | backlog | feature | done | The DNS road over DNS over HTTPS, through `HTTPS_PROXY` |
 | [T-901](resume.md) | P3 | M | backlog | feature | done | A fresh attach to a shell at a still prompt, and a seat of `--share`, find their screen |

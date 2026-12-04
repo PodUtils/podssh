@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:223-229`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:107`),
-   so that only the notes change. No document changes: `docs/cli.md:8003-8063`
+   so that only the notes change. No document changes: `docs/cli.md:8002-8062`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -295,13 +295,13 @@ Read:
    terminal and no `SSH_ASKPASS`, a retry that needs a prompt stops. Keep a
    typed password in memory (zeroized) for the retry; do not ask twice.
 6. Say each retry on stderr, with the hop and the reason. Document the rule
-   in `docs/cli.md:7818-7977`, and add a row to `docs/STATUS.md`.
+   in `docs/cli.md:7817-7976`, and add a row to `docs/STATUS.md`.
 
 ## Decision
 
 Recommendation: retry inside podssh, and only before the session request.
 Only podssh knows whether the request was sent, and `podssh ssh` keeps the
-exit code 255 of OpenSSH (`docs/cli.md:7828-7831`). The alternative, a distinct
+exit code 255 of OpenSSH (`docs/cli.md:7827-7830`). The alternative, a distinct
 exit code for the caller to retry on, lost: it breaks scripts that expect
 OpenSSH's codes, and a caller that retries each 255 runs a command twice.
 
@@ -420,7 +420,7 @@ Read:
    measured code.
 4. Make the mapping from `io::End` to an exit code a pure function in
    `crates/podssh-ssh/src/session.rs`, with a test for each variant.
-5. Write the measured rule in `docs/cli.md:7818-7977`, and the measurement in
+5. Write the measured rule in `docs/cli.md:7817-7976`, and the measurement in
    `docs/STATUS.md`.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:8003-8063` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:8002-8062` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -1308,7 +1308,7 @@ session starts with the size of its start
   place of the one of `scripts/interop.sh`. The next commit names that helper
   `ping_via` (`scripts/interop-ping.sh:10-16`), so that each later harness
   gets `podssh ssh`.
-- `docs/cli.md:932-943` and `docs/cli.md:6357-6369`, the manual's notes and an
+- `docs/cli.md:932-943` and `docs/cli.md:6356-6368`, the manual's notes and an
   example, say what the flag and the verb do, and their risks.
 - `cargo test -p podssh-ssh`: 151 passed; `cargo test -p podssh-cli`:
   574 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:674`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:8055-8060`). A person who types slowly must not meet a limit
+  `docs/cli.md:8054-8059`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
    `crates/podssh-cli/src/flags.rs:174-175`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:8090-8092` asks for a limit on the whole operation.
+   `docs/cli.md:8089-8091` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -2514,7 +2514,7 @@ constraint of a key (lines 296-297), and when a request to sign names such a key
 that is always ready with `true`; it never calls the agent's `confirm` (lines 348-356).
 
 Read: podssh's `confirm` refuses (`crates/podssh-cli/src/agent/serve.rs:187-190`), and is never
-called. `docs/cli.md:6251-6252` says that the key "is never used".
+called. `docs/cli.md:6250-6251` says that the key "is never used".
 
 ## Approach
 
@@ -4428,7 +4428,7 @@ progress" (the gate's step `release` at `3bb42ea`, run 41563940463).
 **Milestone:** none
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -4499,6 +4499,16 @@ podssh-cli/iroh-test --test m6_exit -- --ignored --test-threads 1 stall_of_3`, 3
 stuck_window`, 1 passed in 60.3 s.
 
 Left: the Prove's `INTEROP_ONLY=faults` run in the build image on this host (T-251).
+
+2026-12-03, closed under Q88. The native runs above proved the repair: with 4 MiB on stdin and a peer that reads
+nothing, the session ends with 255 and "no progress" after 60 s on this cloud container's host (`stuck_window` 1
+passed in 60.3 s; by hand through socat, 61 s), the resumable layer's stall of 3 minutes still resumes (`m6_exit`
+stall_of_3, 3 passed), and the plant `t598-window-stall-unbounded` is caught. `faults.stuck_write` is one of the
+checks of `scripts/interop-faults.sh`, which `scripts/interop.sh` runs in `gate (release)` on the static binary. The
+gate that ran the build image: the gate of `cc933ad` (run 47097439937), whose `gate (ssh)` and `gate (release)` passed (`gate (ssh)` runs the crates' suites in `rust:1-alpine`; `gate
+(release)` builds the static binary and runs `scripts/interop*.sh` on it). Deferred by Q88, each by name: the Prove's
+`INTEROP_ONLY=faults` run in the build image on this host (the whole release check of T-251), and the planted run of
+`t598-window-stall-unbounded` in the build image.
 
 # T-609: An ECDSA key of P-256 whose scalar OpenSSH writes in 31 bytes is refused: "SshKey: length invalid"
 

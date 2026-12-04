@@ -32,7 +32,7 @@ echoes and edits only when it is selected and neither is below; `podssh
 serve` with no `/dev/ptmx` selects it (T-111), and a client flag may later.
 In each other case the session is transparent: each byte goes both ways as
 it came, with no echo and no refusal. The absence of a pty alone never
-selects it (T-125). No command uses the crate yet (T-111, milestone M5).
+selects it (T-125). `podssh serve --pty auto` or `--pty line` uses it where no pty opens (T-111).
 
 ## What podssh reads from the terminal
 

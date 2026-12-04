@@ -107,7 +107,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1053 entries: 3 open, 33 partial, 15 blocked, 1002 done.
+`TODO/INDEX.md` holds 1053 entries: 3 open, 21 partial, 15 blocked, 1014 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -119,7 +119,7 @@ operator interrupts it.
 
 **The rules of the order**, first to last:
 
-1. A red gate, then a test that fails at random (T-796), before any other work.
+1. A red gate, then a test that fails at random, before any other work.
 2. A `partial` entry before a new one, and a draft's merge in the order of the index (State, item 8). Each partial
    entry's `## Done` says what it waits for (State, item 4).
 3. The migration's takes (T-684), as the podcrates session hands each crate over (Rule Q3 of `docs/decisions.md`:
@@ -147,8 +147,8 @@ operator interrupts it.
 **M10**, the mesh and the relay in podssh (Q63 to Q66, `docs/mesh.md`), in this order (what is done is not listed):
 
 0. A test that fails at random comes first.
-1. The relay role: done; T-898 (the live runs of the HTTP and HTTP/2 roads: a real proxy's path and Apache's
-   `H2WebSockets`, at the release check, Q88).
+1. The relay role: done; the live runs of the HTTP and HTTP/2 roads (a real proxy's path and Apache's
+   `H2WebSockets`) wait for the release check (Q88).
 2. The net: T-106 (the live test of `podssh ts` with two nodes, on the operator's tailnet).
 3. Exit, routes, share and funnel: done.
 4. The public carriers of Q65 to Q78 and what their research filed: done but for T-740 (Bare servers as a hop, blocked) and T-499 (parked). The DNS carrier (Q107) and its form over DNS over HTTPS

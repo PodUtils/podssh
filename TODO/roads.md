@@ -10824,7 +10824,7 @@ secrets; owner, 2026-11-09), so the tests use a stand-in Access.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -10965,6 +10965,17 @@ road; the log's checks take `/v1/layer/` too; the control is a check of its own 
   setting is gone and the upgrade of HTTP/1.1 carries 4 MiB each way.
 - Each point that reading could not settle holds by these runs. Left (the entry stays `partial`): Approach item 3,
   the live runs against the relay role, when podssh is called stable (Q88); a workflow of the two harnesses.
+
+2026-12-03, closed under Q88. Items 1 and 2 of the Approach ran natively and passed (the runs above:
+`scripts/interop-split-squid.sh` 8 of 8 and `scripts/interop-h2ws-apache.sh` 7 of 7; the plant
+`scripts/plants/t319-seq-ignored.patch` failed `split-squid.bytes` and `split-squid.order`, and passed with the code
+back). `scripts/interop.sh` and `scripts/gate.sh` do not run the two harnesses; the workflow of the Decision's "a
+workflow later" is `proxy-roads-interop.yml` (T-1121), whose run 47137599721 at `846f7f3` passed both on
+`ubuntu-24.04`, 8 of 8 and 7 of 7. The gate that ran the build image for the rest of
+the code: the gate of `cc933ad` (run 47097439937), whose `gate (ssh)` and `gate (release)` passed (`gate (ssh)` runs the crates' suites in `rust:1-alpine`; `gate (release)` builds the static
+binary). Deferred by Q88, each by name: Approach item 3, the live runs against the relay role
+when podssh is called stable; the dispatch of `proxy-roads-interop.yml` at a candidate; and the planted run in the
+build image.
 
 
 # T-1049: The line of no forwarder says "(os error 111)" once for each forwarder
