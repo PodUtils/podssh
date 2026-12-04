@@ -273,7 +273,7 @@ nothing, and a host that does not start TLS, each cost the 20 s limit before the
 ## Approach
 
 1. After a host fails with an error that another host can repair (`another_host_may_help`,
-   `PodUtils/podssh:crates/podssh-relay/src/open.rs:71-93`), write a record (host, time, class) into a private
+   `PodUtils/podssh:crates/podssh-relay/src/open.rs:73-126`), write a record (host, time, class) into a private
    file `relay-failures-KEY.json` with `cache::store_file`
    (`crates/podssh-relay/src/cache.rs:79-113`). Remove the record when the host succeeds.
 2. At the start of `open` (`PodUtils/podssh:crates/podssh-relay/src/open.rs:212-298`), move each host whose
@@ -284,7 +284,7 @@ nothing, and a host that does not start TLS, each cost the 20 s limit before the
 4. Print one note for each moved host: "trying HOST last: it failed N s ago (REASON)".
 5. Ignore a record with a time in the future (a clock that moved).
 6. `doctor` and `status` (T-051) show the records. State the window in THE RELAY section of the
-   manual (`crates/podssh-cli/src/man/facts.rs:354-367`) and in `docs/relay.md:109-373`.
+   manual (`crates/podssh-cli/src/man/facts.rs:354-368`) and in `docs/relay.md:109-373`.
 7. This is retry policy across runs. T-220 shortens the wait inside one run; the two work
    together.
 
@@ -522,7 +522,7 @@ relay sends no keepalives on reverse sockets, and a quiet socket becomes dormant
    reason of the close, or "open at 240 s".
 3. At 240 s, send one byte each way: a hibernated socket can stay open and not deliver.
 4. Stop the pair at the end (`POST /v1/stop/NAME`). Tokens go only in headers; never print one,
-   and above all not the `stop_token` (`docs/reverse.md:646-655`).
+   and above all not the `stop_token` (`docs/reverse.md:648-657`).
 5. Answer the question in `docs/relay.md` lines 189-195 at `cd75137`, record the result in `docs/STATUS.md` with
    the date and the command, and correct `docs/reverse.md` lines 24-29 at `cd75137` if the result differs.
 
@@ -788,7 +788,7 @@ listener" (lines 86-88 at `22c3b88`), and the ruling on Q10 allows more than one
 4. One mint at a time for each relay deployment (single flight, keyed as T-057 keys the cache),
    against the brake of `docs/relay.md:697`. When the minting attempt is the silent one, the next
    attempt mints at its own host after D.
-5. An error that each host would give (`PodUtils/podssh:crates/podssh-relay/src/open.rs:71-93`) still stops the
+5. An error that each host would give (`PodUtils/podssh:crates/podssh-relay/src/open.rs:73-126`) still stops the
    run, and stops the other attempts.
 6. Each attempt keeps its own notes, given to `notes` in the order of the list; the round notice
    (line 186 at `22c3b88`) stays a note of the run. `Failure` keeps each error; `Opened.relay` and the log
@@ -1068,7 +1068,7 @@ road refuses it.
 3. The `502` says `relay: cannot reach [ADDR]:PORT: this relay's host has no IPv6 route out`,
    words that the client shares (`podssh_relay::relay::NO_IPV6_ROUTE`) and that name no fault
    of the target's name, so that the client's opener tries the next relay host at once, with
-   no change (`PodUtils/podssh:crates/podssh-relay/src/open.rs:89` says "!target_name_fails(body)"). This
+   no change (`PodUtils/podssh:crates/podssh-relay/src/open.rs:122` says "!target_name_fails(body)"). This
    takes the place of Approach item 2's "a
    relay whose `/relays.json` says that it has IPv6 goes first": podssh keeps one
    `/relays.json` for each deployment, the first host's, so it cannot order the hosts of a
@@ -2840,7 +2840,7 @@ session on 2026-11-03.
   stream that tells the record how its session ended once SSH lets it go, which
   `crates/podssh-cli/src/ssh/transport.rs:230` spawns. `podssh proxy`
   (`crates/podssh-cli/src/proxy.rs:430`) and the relay's end of `podssh pipe` (`carry_opened`)
-  tell it at their end (`crates/podssh-cli/src/pipe/relay.rs:233-235`).
+  tell it at their end (`crates/podssh-cli/src/pipe/relay.rs:235-237`).
 - `podssh status`: `relay_failures` names the road, and `relay_opened` gives the hosts that opened
   lately (`crates/podssh-cli/src/status.rs:251-261`); `podssh doctor`'s line `failed relays` says
   each host tried last, and a line `opened relays` those tried first
@@ -4498,11 +4498,11 @@ Read at `2042200`:
   `PodUtils/podssh:crates/podssh-relay/src/open.rs:239` says "let gate = MintGate::default();", so two calls of `open`
   share no state (`PodUtils/podssh:crates/podssh-relay/src/failover.rs:294`).
 - Each host attempt runs under `HOST_DEADLINE` (`crates/podssh-relay/src/open.rs` at `96a4eb2`, line 322), 45 s
-  (`PodUtils/podssh:crates/podssh-relay/src/open.rs:37`).
+  (`PodUtils/podssh:crates/podssh-relay/src/open.rs:39`).
 - What one run learns, the next run reads: the record of failures keeps a host 600 s
   (`PodUtils/podssh:crates/podssh-relay/src/failures.rs:30`) and rests one that two short sessions cut
   (`PodUtils/podssh:crates/podssh-relay/src/failures.rs:32-36`, T-563); it orders the hosts and admits each.
-- Whether a failure is the host's: `PodUtils/podssh:crates/podssh-relay/src/open.rs:71-93`, where a `502` that names
+- Whether a failure is the host's: `PodUtils/podssh:crates/podssh-relay/src/open.rs:73-126`, where a `502` that names
   the target is final (line 89 there).
 - A server's wait: `PodUtils/podssh:crates/podssh-relay/src/token.rs:210` keeps a mint's `Retry-After`; a refused
   upgrade carries no header to the caller.

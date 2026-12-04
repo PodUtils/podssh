@@ -4540,11 +4540,15 @@ podssh node
   also name a fault of the node's bytes, or another close. The first try after
   a connection that served goes at once, as none of these is an overload, and
   once each 10 s at most; each other try after a growing wait, which the line
-  names. After a loss the relay can still hold the old connection, and answer
-  409: the node then connects again for the time that it keeps a session (10
-  minutes, or --resume-deadline), with a line for each 409. A 409 at the start
-  means that another node serves the pair. It can also mean that the relay
-  still holds the connection of the node that ran just before: the node
+  names. The wait doubles from near 1 s to near 30 s. A random factor from 0.5
+  to 1.5 scales each, so one wait can reach 45 s. The first connection at the
+  start is tried the same way, for as long as the node runs: a node waits for
+  its relay. A TARGET that cannot be reached at the start ends the node at
+  once, with 69. After a loss the relay can still hold the old connection, and
+  answer 409: the node then connects again for the time that it keeps a session
+  (10 minutes, or --resume-deadline), with a line for each 409. A 409 at the
+  start means that another node serves the pair. It can also mean that the
+  relay still holds the connection of the node that ran just before: the node
   connects again for 30 s, with a line for each 409, then exits 69. stdout
   stays empty; notes go to stderr.
 
@@ -13160,9 +13164,10 @@ THE RELAY
       Each host gets one attempt of 45 s or less, and each step (TCP, the
       proxy, TLS, the WebSocket upgrade) 20 s or less. An error that another
       host can repair goes to the next host. An error that each host would give
-      (such as a refused target) stops each attempt at once. ConnectionAttempts
-      repeats the whole round, after a random wait that starts near 1 s and
-      doubles to near 30 s.
+      (such as a refused target) stops each attempt at once. A host that fails
+      while another goes on is said in one line as it fails, and the last lines
+      do not say it again. ConnectionAttempts repeats the whole round, after a
+      random wait that starts near 1 s and doubles to near 30 s.
   --relay-failover MODE
       How the hosts are tried; also PODSSH_RELAY_FAILOVER, and the flag wins.
       staggered, the default: the next host starts when the one before it has
@@ -14960,8 +14965,9 @@ EXIT STATUS
       could not be reached, the node did not take the session, the pair was
       stopped, or another node serves it; with --sshd, a TARGET that sent no
       line within 10 s, or closed first; with --publish-tls and --acme, the
-      first order of the certificate failed. podssh cp and mv: no connection to
-      the server, or it has neither SFTP nor the sh and the tools of a copy by
+      first order of the certificate failed. A node tries its relay again until
+      it is stopped (see podssh node). podssh cp and mv: no connection to the
+      server, or it has neither SFTP nor the sh and the tools of a copy by
       exec. podssh chat: the same of the relay and the pair, or a message went
       with no acknowledgement; each is said. podssh ping: no relay host
       answered, the relay refused its default target, or PODSSH_OFFLINE is set.

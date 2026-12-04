@@ -80,12 +80,14 @@ pub async fn open(road: &Road<'_>, host: &str, port: u16, say: &mut dyn FnMut(&s
         crate::exit_codes::EXIT_USAGE
     })?;
     let target = podssh_ws::dial::authority(host, port);
-    let failure = match session(road, host, port, &path, say).await {
+    let heard = podssh_relay::open::Heard::default();
+    let failure = match session(road, host, port, &path, &mut crate::send_notes::say_heard(&heard, say)).await {
         Ok(end) => return Ok(end),
         Err(failure) => failure,
     };
-    // A name that did not resolve is said by its kinds (T-1120).
-    for line in podssh_relay::open::words(&failure, &target) {
+    // A name that did not resolve is said by its kinds (T-1120); a host
+    // that a note named is not said again (T-1126).
+    for line in heard.words(&failure, &target) {
         say(&line);
     }
     // The HTTP road at a host whose upgrade the way refused, as `proxy`

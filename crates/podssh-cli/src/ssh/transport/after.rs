@@ -176,8 +176,9 @@ pub(super) async fn dial(
 }
 
 /// The words of a failed dial as a user line, and, at -v, the words of each
-/// source of a name that did not resolve (T-1120).
-fn unsaid(e: &podssh_ws::DialError, log: &Log) -> String {
+/// source of a name that did not resolve (T-1120); `--direct`'s too, whose
+/// line quoted the crate's words of each resolver (T-1126).
+pub(super) fn unsaid(e: &podssh_ws::DialError, log: &Log) -> String {
     if let Some(more) = podssh_ws::unresolved::detail_of(e) {
         log.verbose(&more);
     }
@@ -189,7 +190,7 @@ fn unsaid(e: &podssh_ws::DialError, log: &Log) -> String {
 pub(super) fn announce(relay_took: Duration, target: &str, proxy: Option<&str>) -> String {
     format!(
         "each relay host failed, after {:.1} s; podssh tries {target} directly{} (PODSSH_DIRECT=no turns this \
-         off; -v gives the relay's lines)",
+         off)",
         relay_took.as_secs_f32(),
         through(proxy)
     )
@@ -200,8 +201,7 @@ pub(super) fn announce(relay_took: Duration, target: &str, proxy: Option<&str>) 
 pub(super) fn announce_ipv6(relay_took: Duration, target: &str, proxy: Option<&str>) -> String {
     format!(
         "the relay opened a session to {target}, then closed it before any byte came, as a relay with no IPv6 \
-         route out does, after {:.1} s; podssh tries {target} directly{} (PODSSH_DIRECT=no turns this off; -v \
-         gives the relay's lines)",
+         route out does, after {:.1} s; podssh tries {target} directly{} (PODSSH_DIRECT=no turns this off)",
         relay_took.as_secs_f32(),
         through(proxy)
     )

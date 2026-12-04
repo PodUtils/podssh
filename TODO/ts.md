@@ -141,8 +141,8 @@ of an OpenSSH `ProxyCommand` (`crates/podssh-ts/src/pipe.rs`, lines 51-61 at `1e
 (`crates/podssh-ts/tests/pipe.rs`, lines 62-95 at `1ee321d`). The next test accepts the same
 (`crates/podssh-ts/tests/pipe.rs`, lines 97-122 at `1ee321d`).
 
-Read: `podssh proxy` keeps receiving after the end of stdin (`crates/podssh-cli/src/pipe/relay.rs:144-165`),
-and a closed stdout is a clean end there (`crates/podssh-cli/src/pipe/relay.rs:269-273`) and in the rules
+Read: `podssh proxy` keeps receiving after the end of stdin (`crates/podssh-cli/src/pipe/relay.rs:146-167`),
+and a closed stdout is a clean end there (`crates/podssh-cli/src/pipe/relay.rs:271-275`) and in the rules
 (`docs/cli.md`, line 610 at `8cf2587`). `podssh ts -W` exits 70 on each copy error (`crates/podssh-cli/src/ts.rs`, lines 404-407 at `1ee321d`).
 The relay closes a half-closed forward session after 15 s with no bytes from the target
 (`docs/relay.md:783`). An earlier version of the pipe waited with no limit, and hung

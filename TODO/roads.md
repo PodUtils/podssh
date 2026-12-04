@@ -521,7 +521,7 @@ in iroh's source at the pinned version.
    relay.
 7. Add the variable to `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-293`),
    the flag to the flag table, and the default to the relay section of the
-   manual (`crates/podssh-cli/src/man/facts.rs:324-482`). The tests compare
+   manual (`crates/podssh-cli/src/man/facts.rs:324-483`). The tests compare
    `VARIABLES` with the source in both directions
    (`crates/podssh-cli/src/man/facts.rs:44-45`), so a variable that only the
    feature reads is in the manual only with the feature.
@@ -4828,7 +4828,7 @@ podssh's own, which makes it M.
   (`PodUtils/podcrates:crates/pod-iroh/src/endpoint.rs`, `:338-339`), as the design chose for a host with no
   DNS (`docs/design.md:1520`, `:1530`).
 - Read: the node's key is Ed25519 and stays across its pairs, and the operator pins it by label
-  (`docs/reverse.md:609-613`).
+  (`docs/reverse.md:611-615`).
 - Read in the study (https://docs.iroh.computer/connecting/dns-address-lookup): an endpoint
   publishes a signed packet to a DNS/Pkarr server over HTTP; n0's servers are free, rate-limited,
   with no guaranteed uptime, and "You're more than welcome to run production systems" on them,
@@ -6050,7 +6050,7 @@ does not depend on them.
 - Read: `Transport::Direct` comes from `--direct` alone
   (`crates/podssh-cli/src/ssh/resolve.rs`, lines 340-346 at `4e2010e`), and else the relay (lines 348-371 at `4e2010e`); its other
   uses are a label (`crates/podssh-cli/src/ssh/servers.rs:92`), the dial
-  (`crates/podssh-cli/src/ssh/transport.rs:303-355`) and a check of `--upgrade`
+  (`crates/podssh-cli/src/ssh/transport.rs:304-357`) and a check of `--upgrade`
   (`crates/podssh-cli/src/ssh/upgrade.rs:59`). The issue's citation of
   the arm began two lines early; it is at `crates/podssh-cli/src/ssh/resolve.rs:296-299`.
 - Read: `docs/design.md:45` says "podssh tries the roads in this order"; for a public sshd, the
@@ -6061,7 +6061,7 @@ does not depend on them.
   and for the split HTTP road (`AGENTS.md:416-444`); a race of the forward and the direct road is
   neither.
 - Read: the direct dial goes through `HTTPS_PROXY` when it is set, with the relay's step limit of
-  20 s (`crates/podssh-cli/src/ssh/transport.rs:369-384`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:33`),
+  20 s (`crates/podssh-cli/src/ssh/transport.rs:371-386`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:35`),
   and names a proxy that takes the CONNECT and sends nothing back (T-317). doctor reads the
   server's version line on port 22, straight out or through the proxy, to say whether plain ssh
   can leave (`crates/podssh-cli/src/doctor/net.rs:196-203`, `:205-322`).
@@ -6076,7 +6076,7 @@ does not depend on them.
 - Read: each road of the release binaries but `--direct` depends on Cloudflare and on one domain
   (`docs/carriers.md:23-25`; T-346).
 - Read: the opener tries the relay hosts in turn, and stops at once on a failure that each host
-  would repeat (`PodUtils/podssh:crates/podssh-relay/src/open.rs:1-14`).
+  would repeat (`PodUtils/podssh:crates/podssh-relay/src/open.rs:1-16`).
 
 ## Approach
 
@@ -8531,7 +8531,7 @@ puts the fallback in its `ok` column without a probe.
 - Read: the fallback follows each failure of the relay whose exit is 69 or 77
   (`crates/podssh-cli/src/forwarder/fallback.rs:93-113`), on by default
   (`crates/podssh-cli/src/forwarder/fallback.rs:57-69`), after the direct road
-  (`crates/podssh-cli/src/ssh/transport.rs:236-272`); the module's own words are that "a target
+  (`crates/podssh-cli/src/ssh/transport.rs:236-273`); the module's own words are that "a target
   that cannot go" ends the run as before (`crates/podssh-cli/src/forwarder/fallback.rs:10-12`).
 - Read: the relay's refusal of a target by its policy (400, a blocked address range) is 77
   (`crates/podssh-cli/src/proxy.rs:418-419`), and each other answer, the 502 of a target that the
@@ -8540,7 +8540,7 @@ puts the fallback in its `ok` column without a probe.
   target).
 - Read: the relay pool already tells these apart: another host cannot help after a refusal by
   policy or of a token, or after a 502 whose target's name fails
-  (`PodUtils/podssh:crates/podssh-relay/src/open.rs:71-93`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:147-155`).
+  (`PodUtils/podssh:crates/podssh-relay/src/open.rs:73-126`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:147-155`).
 - Read: `doctor`'s line of the fallback is `ok`, with "not asked here"
   (`crates/podssh-cli/src/doctor/forwarder.rs:28-45`); `doctor` has a mark for what it did not
   measure (`crates/podssh-cli/src/doctor/report.rs:107-109`).

@@ -210,9 +210,9 @@ pub async fn reach_skipping(resolved: &Resolved, skip: usize, log: &Arc<Log>) ->
                 rounds: resolved.connection_attempts,
                 failover: *failover,
             };
-            let note_log = log.clone();
+            let heard = podssh_relay::open::Heard::default();
             let started = tokio::time::Instant::now();
-            match crate::h2_road::open(&request, &mut |note: &str| note_log.info(note)).await {
+            match crate::h2_road::open(&request, &mut crate::send_notes::logged(log, &heard)).await {
                 Ok(opened) => {
                     // In cleartext (T-326), or over HTTP/2 (T-321), named.
                     let road = opened.road();
@@ -237,7 +237,8 @@ pub async fn reach_skipping(resolved: &Resolved, skip: usize, log: &Arc<Log>) ->
                     // The sources' own words of a name that did not resolve (T-1054).
                     podssh_relay::open::details(&failure).iter().for_each(|more| log.verbose(more));
                     let not = NotReached {
-                        lines: podssh_relay::open::words(&failure, &target),
+                        // Each host that a note named is not said again (T-1126).
+                        lines: heard.words(&failure, &target),
                         code: crate::proxy::sysexit(failure.last()),
                     };
                     let answered = crate::forwarder::fallback::answered(&failure);
@@ -318,9 +319,10 @@ pub async fn reach_skipping(resolved: &Resolved, skip: usize, log: &Arc<Log>) ->
                 // -4 or -6 keeps the family: that family's addresses alone.
                 let dialled = match resolved.shown.family {
                     Some(_) => after::dial(first, resolved.shown.family, &target, log).await,
+                    // A name that did not resolve, in plain clauses (T-1126).
                     None => direct(&first.host, first.port, multipath, &target, log)
                         .await
-                        .map_err(|e| podssh_ws::text::said(&e)),
+                        .map_err(|e| after::unsaid(&e, log)),
                 };
                 match dialled {
                     Ok(opened) => {

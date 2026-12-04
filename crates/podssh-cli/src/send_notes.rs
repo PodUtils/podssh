@@ -6,6 +6,7 @@
 
 use std::future::Future;
 
+use podssh_relay::open::Heard;
 use tokio::sync::mpsc::{self, UnboundedSender};
 
 /// The `Send` end that an opener's notes go to.
@@ -39,8 +40,24 @@ pub fn send(notes: &Notes, note: &str) {
     let _ = notes.send(note.to_string());
 }
 
+/// The sink of an opener's notes on an SSH run's log: each note at INFO, in
+/// `heard`'s words, kept there only where INFO shows it, so that the lines of
+/// the failure say no relay host twice and `-o LogLevel=ERROR` loses none
+/// (T-1126).
+pub fn logged<'a>(log: &'a podssh_ssh::Log, heard: &'a Heard) -> impl FnMut(&str) + Send + 'a {
+    move |note: &str| log.info(&heard.say(note, log.level() >= podssh_ssh::LogLevel::Info))
+}
+
+/// [`said`] with each note kept in `heard` as said, for an opener whose
+/// failure the caller says next with [`Heard::words`] (T-1126).
+pub fn say_heard<'a>(heard: &'a Heard, say: &'a mut dyn FnMut(&str)) -> impl FnMut(&str) + 'a {
+    move |note: &str| say(&heard.say(note, true))
+}
+
 #[cfg(test)]
 mod tests {
+    use podssh_relay::token::Origin;
+
     use super::*;
 
     #[tokio::test]
@@ -68,5 +85,35 @@ mod tests {
         let note = "the mint gave no answer (reset: Connection reset by peer (os error 104)): a hop may cut cleartext";
         said(|notes| async move { send(&notes, note) }, &mut |n: &str| heard.push(n.to_string())).await;
         assert_eq!(heard, ["the mint gave no answer (reset: Connection reset by peer): a hop may cut cleartext"]);
+    }
+
+    /// Each sink keeps what it said, so that the end says it no more; the
+    /// log's sink keeps nothing that its level hides (T-1126).
+    #[test]
+    fn each_sink_keeps_what_it_said_and_no_more() {
+        let note = "a.example: could not connect to 127.0.0.1:1: Connection refused (os error 111)";
+        let plain = "a.example: could not connect to 127.0.0.1:1: Connection refused";
+        let (kept, lines) = (Heard::default(), std::cell::RefCell::new(Vec::new()));
+        let mut push = |n: &str| lines.borrow_mut().push(n.to_string());
+        say_heard(&kept, &mut push)(note);
+        assert_eq!(lines.borrow().as_slice(), [plain]);
+        for (level, keeps) in [(podssh_ssh::LogLevel::Info, true), (podssh_ssh::LogLevel::Error, false)] {
+            let heard = Heard::default();
+            let log = podssh_ssh::Log::new(level);
+            logged(&log, &heard)(note);
+            let failure = podssh_relay::open::Failure {
+                attempts: ["a.example", "b.example"]
+                    .iter()
+                    .map(|h| {
+                        let said = "could not connect to 127.0.0.1:1: Connection refused (os error 111)";
+                        let error = podssh_ws::ConnectError::Config(said.into());
+                        (h.to_string(), podssh_relay::open::OpenError::Connect { error, origin: Origin::Minted })
+                    })
+                    .collect(),
+            };
+            let left = heard.words(&failure, "host:22");
+            assert_eq!(left.len(), if keeps { 1 } else { 2 }, "{level:?}: {left:?}");
+            assert_eq!(kept.words(&failure, "host:22"), left[left.len() - 1..], "the same rule for each sink");
+        }
     }
 }

@@ -543,7 +543,7 @@ Read, the bounds today:
   (`crates/podssh-ssh/src/relay_stream.rs:36-39`). Pump buffers: 32 KiB
   (`crates/podssh-cli/src/pipe/pump.rs:26`).
 - Time: `crates/podssh-ws/src/client.rs:29-46`,
-  `PodUtils/podssh:crates/podssh-relay/src/open.rs:33-37`, `crates/podssh-ssh/src/session.rs:26`.
+  `PodUtils/podssh:crates/podssh-relay/src/open.rs:35-39`, `crates/podssh-ssh/src/session.rs:26`.
 - No limit: a `known_hosts` file was read whole (`crates/podssh-ssh/src/known_hosts.rs`,
   lines 186-192 at `72ca309`); the IRC buffer (T-096).
 - Two texts disagreed until T-024. The comment on the SSH window
@@ -608,7 +608,7 @@ The test target `limits` of `podssh-ws` moved to `pod-ws` of PodUtils/podcrates 
 - The upgrade that podssh sends is `client::upgrade`, whose bound was a literal; it is
   `UPGRADE_HEAD` now (`crates/podssh-ws/src/client.rs:49`). `MAX_HANDSHAKE_RESPONSE`
   (`PodUtils/podssh:crates/podssh-ws/src/handshake.rs:144`) bounds `handshake::handshake`, which no command calls.
-- The steps of the connection wait `CONNECT_TIMEOUT` each (`PodUtils/podssh:crates/podssh-relay/src/open.rs:33`).
+- The steps of the connection wait `CONNECT_TIMEOUT` each (`PodUtils/podssh:crates/podssh-relay/src/open.rs:35`).
   `DEFAULT_TIMEOUT` (`crates/podssh-ws/src/client.rs:29`) is a default for an embedder, which no
   command of podssh takes.
 - The IRC buffer has a bound since T-096: 8192 bytes for a line
@@ -5708,3 +5708,156 @@ The tests, merged, built and run by the main session on 2026-12-03 (Linux x86_64
 bound of 300 s, 3,251,485 bytes back. With the repair on `main`, `gate (release)` at `8b37636` (run 47273230287) passed
 `faults.jitter`: 5,000,000 bytes up and back, unchanged; interop 667 passed, 0 failed. It stays partial for some days of
 such runs.
+
+# T-1126: A relay host's failure said twice with "(os error N)", `--direct`'s resolver words, a node's silent retry
+
+**Source:** the outside black-box pass of 2026-12-04 (a debug build of `86294a7`, the documents alone), findings 7, 8, 10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+Each failure gives one true line (`AGENTS.md`, section 5). Three findings break it.
+
+- Finding 8: `HTTPS_PROXY=http://127.0.0.1:1 podssh ssh git@github.com` says each relay host's failure twice, first with
+  `Connection refused (os error 111)`, then without; the line before the direct road adds "(-v gives the relay's lines)"
+  though the lines are shown; then the summary: 14 lines, exit 255. `podssh proxy github.com 22` doubles the same way,
+  exit 69. The node's line "the node could not connect to the relay (...); connecting again in 39.0 s" carries "(os
+  error 111)".
+- Finding 10: with no proxy, `podssh ssh --direct nohost.invalid` (exit 255) says `could not resolve nohost.invalid:
+  system resolver: Name or service not known; DNS over HTTPS: each of 6 resolvers failed: certificate not valid for name
+  "the address of the resolver"`: a description quoted as a name. The same where the proxy's own name does not resolve.
+- Finding 7: `podssh node lab 127.0.0.1:2222 --relay-addr localhost=127.0.0.2` with the relay down at the first start
+  says its retry line for ever, with a wait of 39 s; the exit table's 69 says "podssh node, operator and relay: the
+  relay or TARGET could not be reached", and nothing says that the first connect is tried again with no end, or that a
+  wait passes 30 s.
+
+## Premise
+
+Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
+
+- `pod-relay`'s opener notes each host that fails while another goes on, `HOST: FIRST LINE`, in the crate's words with
+  Rust's "(os error N)" (`PodUtils/podcrates:crates/pod-relay/src/open.rs`, `attempt`, line 340 at `ccfca29`); its
+  `Failure::lines` names each host again in the same words at the end (line 153 at `ccfca29`).
+- `podssh ssh` said each note at INFO as it came, raw: `note_log.info(note)` in `crates/podssh-cli/src/ssh/transport.rs`
+  (line 215 at `8b37636`); then `podssh_relay::open::words`, which strips the suffix, gave each host again (line 240 at
+  `8b37636`). `podssh proxy` and `podssh pipe` said each note through `crate::send_notes::said` (without the suffix:
+  T-1009) and then `words` again (`crates/podssh-cli/src/proxy.rs`, line 464 at `8b37636`;
+  `crates/podssh-cli/src/pipe/relay.rs`, line 88 at `8b37636`; the template gateway's
+  `crates/podssh-cli/src/pipe/gateway.rs`, line 60 at `8b37636`).
+- The line before the direct road ended "-v gives the relay's lines" (`crates/podssh-cli/src/ssh/transport/after.rs`,
+  line 192 at `8b37636`), while `once` says those lines again when the direct road fails too; the manual's promise is
+  narrower and true: "-v gives the relay's lines when the direct road carries the session"
+  (`crates/podssh-cli/src/man/notes_ssh.rs:36`).
+- `--direct` said its dial's failure with `podssh_ws::text::said` (`crates/podssh-cli/src/ssh/transport.rs`, line 323 at
+  `8b37636`): the crate's words of each resolver, where every other road says a name that did not resolve in plain
+  clauses by its kinds (`podssh_ws::unresolved::said`, T-1120). The words "the address of the resolver" come from
+  `pod-dns` (`PodUtils/podcrates:crates/pod-dns/src/lookup.rs`, `without_address`, line 108 at `ccfca29`), which puts
+  them in the place of each resolver's address, also inside a quoted name of the TLS library.
+- The node's line is made in `pod-relay` with `one_line`, not `plain`
+  (`PodUtils/podcrates:crates/pod-relay/src/reverse/node.rs`, lines 380 to 383 at `ccfca29`); it reaches podssh's
+  `crate::node_health::pair_say`, which said it as it came.
+- The node tries its relay again with `pod_core::backoff` after each failed connect, the first included, until it is
+  stopped: 1 s doubling to 30 s, each scaled by a random factor in [0.5, 1.5), so up to 45 s
+  (`PodUtils/podcrates:crates/pod-core/src/backoff.rs`, `backoff`, at `ccfca29`). The manual says only "each other try
+  after a growing wait, which the line names", after a broken connection.
+
+## Approach
+
+1. One place holds what the notes said: `podssh_relay::open::Heard` (`crates/podssh-relay/src/open.rs:96`). Its `say`
+   gives a note in podssh's words with no "(os error N)" and keeps it where the sink shows it; its `words` gives
+   `Failure::lines` in podssh's words (as `words`, `crates/podssh-relay/src/open.rs:73`), less each line that a note
+   already said. The crate's lines are not changed (Rule Q3); the glue chooses what it says.
+2. Each sink keeps what it shows: `crate::send_notes::logged` for `podssh ssh`'s log, which keeps a note only where INFO
+   shows it, so `-o LogLevel=ERROR` still gets each host at the end (`crates/podssh-cli/src/ssh/transport.rs:215`,
+   `crates/podssh-cli/src/ssh/transport.rs:241`), and `crate::send_notes::say_heard` for `pipe` and the template gateway
+   (`crates/podssh-cli/src/pipe/relay.rs:84`, `crates/podssh-cli/src/pipe/gateway.rs:59`); `proxy` keeps them in its own
+   sink (`crates/podssh-cli/src/proxy.rs:448`, `crates/podssh-cli/src/proxy.rs:465`). The gateway's HTTP reason stays
+   the first line of the whole failure.
+3. The lines before the direct road say no "-v gives the relay's lines"
+   (`crates/podssh-cli/src/ssh/transport/after.rs:192`, `crates/podssh-cli/src/ssh/transport/after.rs:204`): the manual
+   keeps its true sentence.
+4. `--direct` says its dial's failure with `after::unsaid`, the direct road's own words after the relay: plain clauses,
+   the sources' own words at `-v` (`crates/podssh-cli/src/ssh/transport.rs:323-325`).
+5. The pair's road's lines go through `podssh_ws::text::plain` in `pair_say`
+   (`crates/podssh-cli/src/node_health.rs:184`), for the node's stderr and the health file of `podssh status`.
+6. The manual: the node's section names the waits and says that the first connect is tried the same way while the node
+   runs, and that a TARGET that cannot be reached at the start ends it with 69
+   (`crates/podssh-cli/src/man/notes_pair.rs:114`); the exit table's 69 points there
+   (`crates/podssh-cli/src/man/data.rs:68`); the relay's Failover says that a host said as it fails is not said again
+   (`crates/podssh-cli/src/man/facts.rs:360`).
+7. The asks for podcrates, for one COORD issue `(to podcrates)` that the main session opens:
+   - `pod-dns`, `PodUtils/podcrates:crates/pod-dns/src/lookup.rs`, `without_address` (line 108 at `ccfca29`): an address
+     inside a quoted name (`certificate not valid for name "1.1.1.1"`) becomes `"the address of the resolver"`, a
+     description in quotes. Ask: keep a quoted address out of the replacement, or replace `name "ADDRESS"` as a whole by
+     `the resolver's name` with no quotes. podssh says it at `-v` only since this entry.
+   - `pod-relay`, `PodUtils/podcrates:crates/pod-relay/src/reverse/node.rs` (lines 380 to 383 at `ccfca29`): "the node
+     could not connect to the relay ({})" with `pod_core::text::one_line`; ask: `pod_core::text::plain(&one_line(..))`,
+     so that no embedder's line carries "(os error N)". podssh strips it in `pair_say` meanwhile.
+   - `pod-relay`, `PodUtils/podcrates:crates/pod-relay/src/open.rs` (`attempt`, line 340, and `Failure::lines`, line
+     153, at `ccfca29`): the note of a host that failed and the failure's line of the same host are one cause said
+     twice; ask: mark each attempt that a note said (`Failure::noted`, or the error beside the note), so that an
+     embedder drops them with no match of words, and can say an unresolved host by its kinds in the note.
+
+## Decision
+
+- The note stays, and the end drops what it said; the alternative that lost: the per-host notes at `-v` alone, with each
+  host said at the end. The notes are how a user sees each failover as it happens (`send_notes`), a run can wait seconds
+  on each host, and a run that opens after a failure would say nothing of that host. The cost: for a relay host whose
+  name does not resolve, the note says the crate's line of the resolvers, not T-1120's plain clauses; the plain clauses
+  need the error, which a note does not carry, and the third ask of step 7 would let the opener give it.
+- Lines are matched in podssh's words (`plain` of the crate's line with podssh's variables), not by parsing a host out
+  of a note: the same rule for each line, and a line said twice in the same words is said once whatever made it.
+- The node's first connect: documented, not changed. A node is meant to wait for its relay under a service manager
+  (`--install` starts it again at each end), and a node that exits on a relay that is restarting would make each service
+  manager's restart the retry; the exit table's 69 stays for the relay and TARGET of `operator` and `relay`, and a
+  node's TARGET at the start. The alternative that lost: exit 69 after N tries at the first start, which would break a
+  node that starts before its network or its relay (a boot, a relay's deploy). No document promised an exit: the exit
+  table is now explicit.
+
+## Prove
+
+```sh
+cargo test -p podssh-relay --lib open::words_tests
+cargo test -p podssh-cli --lib send_notes::
+cargo test -p podssh-cli --lib ssh::transport::
+cargo test -p podssh-cli --lib node_health
+cargo test -p podssh-cli --test refused_proxy_lines
+cargo test -p podssh-cli --test direct_fallback
+cargo test -p podssh-cli --lib man::
+cargo test -p podssh-cli --test man_page
+python scripts/check-repo.py
+cargo todo check
+```
+
+By hand, through a proxy that refuses, no road of another party: `HTTPS_PROXY=http://127.0.0.1:1 PODSSH_LAST_RESORT=no
+PODSSH_TRANSIT=no PODSSH_FORWARDER_FALLBACK=no podssh ssh git@github.com true`, then `podssh proxy github.com 22`: each
+host once, no "os error". With no proxy, `podssh ssh --direct nohost.invalid true`: plain clauses, no "the address of
+the resolver".
+
+## Done
+
+2026-12-04 (draft, not built): the code, the tests, the manual and the record as the Approach says.
+
+Merged and run 2026-12-04 by the main session (Linux x86_64, Rust 1.99.0). `cargo test -p podssh-relay --lib open::`
+2 passed (`open::words_tests` among them); `cargo test -p podssh-cli --lib` 1534 passed, 1 ignored (`send_notes::`,
+`ssh::transport::`, `node_health` and `man::` among them; after `llms-full.txt` was written again, `llms.txt` did not
+change); `--test refused_proxy_lines` 1, `--test direct_fallback` 4 and `--test man_page` 12 passed. The new test did
+not build as drafted: `hosts()` collected the `&str` of `default_relay_host()` and `pool::seed()` into a
+`Vec<String>`; each is now made a `String`. rustfmt joined one arm of `--direct`'s dial in `ssh/transport.rs`; clippy
+of podssh-relay and podssh-cli (`-D warnings -A clippy::collapsible_if`) and `cargo fmt -p podssh-relay -p podssh-cli
+-- --check` are clean.
+
+By hand, with a fresh cache and no road of another party: `HTTPS_PROXY=http://127.0.0.1:1 podssh ssh git@github.com
+true` wrote 6 lines (the pass saw 14): each of the four relay hosts once, `could not reach the proxy 127.0.0.1:1:
+Connection refused` with no "os error", the line before the direct road with no "-v gives the relay's lines", and the
+summary; exit 255. `podssh proxy github.com 22` said each host once, exit 69. With no proxy, `podssh ssh --direct
+nohost.invalid true` said `could not resolve nohost.invalid: the system's resolver said: failed to lookup address
+information: Name or service not known; DNS over HTTPS could not be reached`, exit 255, with no "the address of the
+resolver". The citations that the draft moved by hand against `8b37636` were set again by `cargo todo remap` at the
+merge (the cited files did not change between `8b37636` and the merge's base but `notes_pair.rs`, moved by T-1123).
+The planted defects wait for the release checks (Q88). The three asks of step 7 wait for the lead to file them as one
+COORD issue `(to podcrates)`.

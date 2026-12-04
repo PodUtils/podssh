@@ -1451,7 +1451,7 @@ measured, and the test fails.
 ## Correction
 
 - `podssh ping` with a node's destination was refused, not measured:
-  `crates/podssh-cli/src/ssh/transport.rs:276` says "a node:// destination is reached through
+  `crates/podssh-cli/src/ssh/transport.rs:277` says "a node:// destination is reached through
   its pair, not here", which `ping::run` reached for each destination that `podssh ssh` reads as a
   node (64). So item 2 gives `ping` a node's destination, with lines of its own, rather than a
   line among a host's measures.
@@ -5034,7 +5034,7 @@ of podssh's.
 
 ## Premise
 
-- `crates/podssh-cli/src/man/notes_pair.rs:179` says "Tailscale's free servers for tailcat", and
+- `crates/podssh-cli/src/man/notes_pair.rs:182` says "Tailscale's free servers for tailcat", and
   `crates/podssh-cli/src/man/notes_ssh.rs:244` says "Four words name public forwarders".
 - `docs/carriers.md` (the forward road, item 7 and its "Ruled out"; the reverse road, item 2):
   Tailscale's main fleet serves Tailscale's clients; the public Wisp lists come from web proxies
@@ -11115,7 +11115,7 @@ through a relay. A feature of the mesh (Q63; Q77, the fallbacks that exist).
 - Read: `pipe` does not refuse a terminal on stdin (no such check in `crates/podssh-cli/src/pipe/`
   at `3bb42ea`); the issue's "as `pipe` does" is not this code's.
 - Read: the exit lends its egress on the node's roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:314-326`); a carrier is one more road for it (T-596).
+  (`crates/podssh-cli/src/man/notes_pair.rs:317-329`); a carrier is one more road for it (T-596).
 
 ## Approach
 
@@ -11469,8 +11469,8 @@ roads, and a carrier must be one of them.
 ## Premise
 
 - Read: the exit goes on the pair's, the iroh, the DERP, the transit and the Piping Server roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:325-326`), and needs the net's role exit, signed by
-  its owner (`:320-321`).
+  (`crates/podssh-cli/src/man/notes_pair.rs:328-329`), and needs the net's role exit, signed by
+  its owner (`:323-324`).
 - Read: `podssh exit NAME --listen` gives SOCKS5, SOCKS4a and HTTP CONNECT on a loopback address
   (`docs/STATUS.md:173`).
 - In the issue's case the end with egress starts the channel (`ssh -T sandbox CMD`), so the node
@@ -18256,9 +18256,10 @@ Drafted 2026-12-04 by a drafting agent; not built or run in the draft. Files: `c
 
 Merged and run 2026-12-04 by the main session (Linux x86_64, Rust 1.99.0): `cargo test -p podssh-ws --lib names::`
 3 passed; `cargo test -p podssh-cli --lib` 1529 passed, 1 ignored (after `llms-full.txt` was written again for the
-manual's change); `--test names` 2 passed (each refusal one line, as the test asserts), `--test node` 11, `--test net`
-13, `--test net_invite` 6, `--test net_join_token` 4, `--test share` 18, `--test node_copy` 3, `--test chat_cli` 12,
-`--test ssh_args` 9, `--test serve_install` 4, `--test man_page` 40, each passed. Clippy of podssh-ws and podssh-cli
+manual's change); `--test names` 2 passed (each refusal one line, as the test asserts), `--test node` 18, `--test net`
+13, `--test net_invite` 6, `--test net_join_token` 4, `--test share` 4, `--test node_copy` 3, `--test chat_cli` 11,
+`--test ssh_args` 40, `--test serve_install` 9, `--test man_page` 12, each passed (the counts corrected at the merge of
+T-1126). Clippy of podssh-ws and podssh-cli
 (`-D warnings -A clippy::collapsible_if`) and `cargo fmt -p podssh-ws -p podssh-cli -- --check` clean. `llms.txt` did
 not change. The planted defect (a `check_member_name` that takes upper case fails
 `each_command_that_takes_a_name_holds_one_rule`) waits for the release checks (Q88). The COORD ask of the

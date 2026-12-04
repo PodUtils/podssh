@@ -174,10 +174,14 @@ pub(crate) fn forget() {
 
 /// The pair's road's lines, `say` beside them: `online` is the road up,
 /// each other line of the road a try that gave no socket, or one that ended.
+/// A line of `pod-relay`'s node carries the system's words of a dial with
+/// Rust's "(os error N)": said, and kept for `podssh status`, without it
+/// (T-1126).
 pub(crate) fn pair_say(label: &str, say: crate::node_expiry::Say) -> crate::node_expiry::Say {
     keep(label);
     tell(PAIR, State::Connecting, None);
     Arc::new(move |line: String| {
+        let line = podssh_ws::text::plain(&line);
         match state_of_pair_line(&line) {
             State::Online => tell(PAIR, State::Online, None),
             other => tell(PAIR, other, Some(&line)),

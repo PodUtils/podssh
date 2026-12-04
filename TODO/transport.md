@@ -143,14 +143,14 @@ states the gap (crates/podssh-transport/src/adapt.rs at `e8bbd4d` lines 25-29). 
 Read: the helper `closed(code, reason, clean)` exists and has no caller (`socket.rs` lines
 478-481). `podssh-ws` parses a Close payload in `close_code_and_reason`
 (`crates/podssh-ws/src/close.rs:19-27`), and `podssh proxy` uses it
-(`crates/podssh-cli/src/pipe/relay.rs:203-207`).
+(`crates/podssh-cli/src/pipe/relay.rs:205-209`).
 
 Read, a related gap that the former defects page did not list: `Classified::message` prints
 "code withheld" and "reason withheld" for a close that matches no row, and the row's own words
 for a matched row, never the received reason (crates/podssh-transport/src/closes.rs at `e8bbd4d` lines
 119-150). The test that says the reason survives only checks that the message is not empty
 (crates/podssh-transport/tests/closes.rs at `e8bbd4d` lines 255-258). The rules want the code and the reason
-(`docs/relay.md:789-797`, `docs/reverse.md:634-636`).
+(`docs/relay.md:789-797`, `docs/reverse.md:636-638`).
 
 ## Approach
 
@@ -398,7 +398,7 @@ flow control that podssh uses (`docs/relay.md:805-807`).
 1. Delete crates/podssh-transport/src/backpressure/mod.rs at `e8bbd4d`, `ledger.rs`, both test files, and the
    lines crates/podssh-transport/src/lib.rs line 34 at `e8bbd4d` and line 52.
 2. Keep no part of it. The runners of T-079 and T-080 bound their queues with bounded channels
-   and the relay's caps (`docs/reverse.md:124-130`), not with a ledger.
+   and the relay's caps (`docs/reverse.md:126-132`), not with a ledger.
 3. Check with `git grep` that no script or test still names the deleted files.
 4. Update the line counts of the crate in `docs/STATUS.md` (line 215 at `e8bbd4d`), and close this
    entry in place.
@@ -475,7 +475,7 @@ Read: the contract: `403 missing or wrong token` needs a new token; a `403` that
 is a policy refusal; `503` means that the relay does not issue or check tokens
 (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:97-103`, `docs/relay.md:685-688`). On
 the reverse path each failed authentication is `403 reverse: forbidden` (`docs/relay.md:771-773`),
-also after `POST /v1/stop` (`docs/reverse.md:651-653`). A `409` from `/v1/pair` means "pair again"
+also after `POST /v1/stop` (`docs/reverse.md:653-655`). A `409` from `/v1/pair` means "pair again"
 (`docs/relay.md:859-861`); a `409` on `/v1/node/<name>` means "exit" (docs/reverse.md, line 19 at `fb228e9`; since T-261, only at a node's first registration).
 
 Read: the forward path already follows the contract in `podssh-relay`. It mints once again after a
@@ -703,7 +703,7 @@ crates/podssh-transport/tests/closes.rs lines 354-391 at `e8bbd4d`.
 Read: a node connects again "with a jittered backoff" (`docs/reverse.md:39-49`,
 `docs/ROADMAP.md:150-158`). `podssh_relay::open::backoff` doubles from 1 s to 30 s and multiplies
 by a random factor from 0.5 to 1.5 (`PodUtils/podssh:crates/podssh-relay/src/open.rs:421-435`); `podssh ssh` uses
-it (`crates/podssh-cli/src/ssh/transport.rs:312-318`).
+it (`crates/podssh-cli/src/ssh/transport.rs:313-319`).
 
 ## Approach
 

@@ -87,7 +87,9 @@ says how (the relay restarting, a link with no Close, a fault, another
 close) and when the node connects again: at once the first time after a
 socket that served, and at most once each 10 s, as its sessions wait on the
 layer meanwhile (T-255, T-421); else after the jittered backoff, which the
-line names. A node that cannot connect as it is set up (an unusable
+line names. The first connection at the start takes the same backoff, with
+no end: a node waits for its relay, as under a service manager (T-1126).
+A node that cannot connect as it is set up (an unusable
 proxy setting or trust store) exits too, as connecting again would repeat
 it, and so does one whose relay speaks another dialect of the road (T-643).
 A stop closes each session with `close {id}`, then the socket with

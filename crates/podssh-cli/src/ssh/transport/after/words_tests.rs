@@ -41,3 +41,20 @@ async fn the_same_detail_of_two_hosts_is_said_once() {
     failure.attempts.push(second);
     assert_eq!(podssh_relay::open::details(&failure).len(), 1);
 }
+
+/// `--direct`'s line of a name that did not resolve (T-1126): the plain
+/// clauses of each source, as the relay's lines have them, never the crate's
+/// words, which quoted a description as a name ("the address of the resolver").
+#[tokio::test]
+async fn the_direct_road_says_a_name_that_did_not_resolve_in_plain_clauses() {
+    let host = "nohost.invalid";
+    let resolver = pod_dns::Resolver::new(pod_dns::Settings::default());
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    let failed = resolver.resolve(host, 22, deadline).await.expect_err("a name that is not there");
+    let log = podssh_ssh::Log::new(podssh_ssh::LogLevel::Error);
+    let line = super::unsaid(&DialError::resolve(host, failed), &log);
+    assert!(line.starts_with("could not resolve nohost.invalid: the system's resolver "), "{line}");
+    for raw in ["system resolver:", "DNS over HTTPS: ", "the address of the resolver", "(os error"] {
+        assert!(!line.contains(raw), "{raw:?} in {line}");
+    }
+}

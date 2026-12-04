@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1056 entries: 2 open, 19 partial, 15 blocked, 1020 done.**
+**1057 entries: 2 open, 19 partial, 15 blocked, 1021 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 5 | 3 | 117 | 125 |
-| P2 | 1 | 11 | 4 | 385 | 401 |
+| P2 | 1 | 11 | 4 | 386 | 402 |
 | P3 | 1 | 3 | 8 | 517 | 529 |
-| **All** | 2 | 19 | 15 | 1020 | 1056 |
+| **All** | 2 | 19 | 15 | 1021 | 1057 |
 
 ## Entries
 
@@ -1132,3 +1132,4 @@ repository and CI).
 | [T-1123](mesh.md) | P2 | S | M10 | defect | done | A net member's name takes upper case that no pair label takes, and a bad label says no cause |
 | [T-1124](cli.md) | P2 | S | M10 | defect | done | `ping` drops `--iroh-ticket` with no destination, refuses iroh with 64 in a build without it, and five lines that are not true |
 | [T-1125](relay.md) | P3 | S | M10 | defect | done | The relay role's words of itself: its certificate's refusal, its own `/llms-full.txt`, its refusal lines, a name in `--listen` |
+| [T-1126](robustness.md) | P2 | S | M10 | defect | done | A relay host's failure said twice with "(os error N)", `--direct`'s resolver words, a node's silent retry |

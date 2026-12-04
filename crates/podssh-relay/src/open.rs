@@ -3,6 +3,8 @@
 //! it the context of the process (`crate::context`). The variable that
 //! forbids each connection is podssh's.
 
+use std::sync::{Arc, Mutex};
+
 use podssh_ws::Trust;
 
 pub use pod_relay::open::*;
@@ -69,18 +71,49 @@ fn connects(failure: &Failure) -> impl Iterator<Item = &podssh_ws::ConnectError>
 /// did not resolve is said in plain clauses by its kinds, and each
 /// "(os error N)" is gone.
 pub fn words(failure: &Failure, target: &str) -> Vec<String> {
-    failure
-        .lines(target)
-        .into_iter()
-        .map(|line| {
-            let line = line
-                .replace(GENERIC_OFFLINE, &offline_line())
-                .replace(GENERIC_TOKEN, &format!("the token in {} was rejected", crate::token::TOKEN_ENV));
-            let line = connects(failure).fold(line, |line, error| told(&line, error));
-            // A dial's error of I/O ends in Rust's "(os error N)" inside the crate's line.
-            podssh_ws::text::plain(&line)
-        })
-        .collect()
+    failure.lines(target).into_iter().map(|line| word(failure, &line)).collect()
+}
+
+/// One line of `failure` in podssh's words, for [`words`].
+fn word(failure: &Failure, line: &str) -> String {
+    let line = named(line);
+    let line = connects(failure).fold(line, |line, error| told(&line, error));
+    // A dial's error of I/O ends in Rust's "(os error N)" inside the crate's line.
+    podssh_ws::text::plain(&line)
+}
+
+/// `line` with podssh's variables in the place of the crate's generic words.
+fn named(line: &str) -> String {
+    line.replace(GENERIC_OFFLINE, &offline_line())
+        .replace(GENERIC_TOKEN, &format!("the token in {} was rejected", crate::token::TOKEN_ENV))
+}
+
+/// The notes of one open that a user saw, so that the lines of its failure
+/// say no host twice (T-1126). `pod-relay` notes each host that fails while
+/// the others go on, and its `Failure::lines` names each host again: the
+/// note is said as it comes, and the end says only what no note said.
+#[derive(Clone, Default)]
+pub struct Heard(Arc<Mutex<Vec<String>>>);
+
+impl Heard {
+    /// `note` in a user's words, with no "(os error N)": what the sink says.
+    /// It is kept only with `shown`: a note that the log level hides leaves
+    /// its line to the end (`-o LogLevel=ERROR`).
+    pub fn say(&self, note: &str, shown: bool) -> String {
+        let words = podssh_ws::text::plain(&named(note));
+        if shown {
+            self.0.lock().unwrap_or_else(|e| e.into_inner()).push(words.clone());
+        }
+        words
+    }
+
+    /// The lines of `failure` for `target`, as [`words`] gives them, less
+    /// each line that a note already said in the same words.
+    pub fn words(&self, failure: &Failure, target: &str) -> Vec<String> {
+        let said = self.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let unsaid = |line: &String| !said.contains(&podssh_ws::text::plain(&named(line)));
+        failure.lines(target).into_iter().filter(unsaid).map(|line| word(failure, &line)).collect()
+    }
 }
 
 /// `line` with the line of a name that did not resolve, which `error`
@@ -112,5 +145,36 @@ mod words_tests {
         assert!(lines.iter().any(|l| l.contains("PODSSH_OFFLINE is set")), "{lines:?}");
         assert!(lines.iter().any(|l| l.contains(&offline_line())), "the one wording (T-1032): {lines:?}");
         assert!(!lines.iter().any(|l| l.contains(GENERIC_OFFLINE)), "{lines:?}");
+    }
+
+    /// A refused dial at each of several hosts, as a proxy that is not
+    /// there gives it: `pod-relay`'s words for two hosts and more.
+    fn refused(hosts: &[&str]) -> Failure {
+        let said = "could not connect to 127.0.0.1:1: Connection refused (os error 111)";
+        let error = || podssh_ws::ConnectError::Config(said.into());
+        let origin = crate::token::Origin::Minted;
+        Failure {
+            attempts: hosts.iter().map(|h| (h.to_string(), OpenError::Connect { error: error(), origin })).collect(),
+        }
+    }
+
+    /// One rule for each host of a failure (T-1126): a host that a shown
+    /// note named is not said again at the end; a note that the log level
+    /// hid leaves its line; no line keeps "(os error N)".
+    #[test]
+    fn a_host_that_a_note_said_is_not_said_again() {
+        let failure = refused(&["a.example", "b.example", "c.example"]);
+        let all = failure.lines("host:22");
+        for (shown, notes, left) in [(true, 0, 3), (true, 2, 1), (true, 3, 0), (false, 3, 3)] {
+            let heard = Heard::default();
+            for line in all.iter().take(notes) {
+                let said = heard.say(line, shown);
+                assert!(!said.contains("os error"), "{said}");
+            }
+            let lines = heard.words(&failure, "host:22");
+            assert_eq!(lines.len(), left, "shown {shown}, {notes} notes: {lines:?}");
+            assert!(lines.iter().all(|l| !l.contains("os error")), "{lines:?}");
+            assert_eq!(lines, words(&failure, "host:22")[all.len() - left..], "the end keeps its order");
+        }
     }
 }

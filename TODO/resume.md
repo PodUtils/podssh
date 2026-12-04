@@ -338,7 +338,7 @@ the node then exits (docs/reverse.md, line 19 at `fb228e9`).
 1. The client drives the resume. On a loss with no `CLOSE` record, it tries
    the roads of T-164 and each host of the `RelayList`
    (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:115-129`), each within `HOST_DEADLINE`
-   (`PodUtils/podssh:crates/podssh-relay/src/open.rs:35-37`), with `open::backoff` between
+   (`PodUtils/podssh:crates/podssh-relay/src/open.rs:37-39`), with `open::backoff` between
    rounds (`PodUtils/podssh:crates/podssh-relay/src/open.rs:421-435`). Do not fork it (T-077).
 2. A `CLOSE` record never reconnects; each other loss reconnects first
    (ssh-obi's rule, read in GitHub #19, not verified here). Print one stderr
@@ -354,7 +354,7 @@ the node then exits (docs/reverse.md, line 19 at `fb228e9`).
    `/v1/connect/<name>`. If none does, "each relay host" means each address of
    the control host (pins, resolver, DNS over HTTPS). Write it in
    `docs/relay.md`, with `docs/reverse.md` and the manual's relay section
-   (`crates/podssh-cli/src/man/facts.rs:324-482`).
+   (`crates/podssh-cli/src/man/facts.rs:324-483`).
 6. A node keeps the replay buffer of each session (T-152): with the relay's
    limit of 64 sessions and 4 MiB each, 256 MiB. Bound the node's whole
    replay memory (a session past the bound gets `REFUSE` busy, code 6), and
@@ -858,8 +858,8 @@ Measured on `3ee70dc`, offline (`PODSSH_OFFLINE=1`, a `.invalid` host):
 4. On the resumable road, do not print the warning of
    `crates/podssh-cli/src/ssh/resolve.rs:344-362` (the `warnings` of keepalives).
 5. In the same commit: "Liveness" and "Idle limit" in the manual
-   (`crates/podssh-cli/src/man/facts.rs:404-419`,
-   `crates/podssh-cli/src/man/facts.rs:439-448`), the note at
+   (`crates/podssh-cli/src/man/facts.rs:405-420`,
+   `crates/podssh-cli/src/man/facts.rs:440-449`), the note at
    `crates/podssh-cli/src/man/notes_ssh_more.rs:151`, `docs/relay.md`, `README.md`.
 
 ## Decision
@@ -989,7 +989,7 @@ node's side (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:133-13
 6. When the client knows the expiry of the pair (from the node's ticket,
    T-163), it warns 1 h before; at the expiry the session ends with the reason.
 7. `-v` prints one line for each move. Docs: `docs/relay.md` ("Limits that
-   users see") and the manual (`crates/podssh-cli/src/man/facts.rs:324-482`).
+   users see") and the manual (`crates/podssh-cli/src/man/facts.rs:324-483`).
 
 ## Decision
 

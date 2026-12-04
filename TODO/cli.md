@@ -3597,7 +3597,7 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
   and in the notes (`crates/podssh-cli/src/man/notes.rs:194`), and in no row of `cp --help`
   (`crates/podssh-cli/src/flags/copy.rs:20-64`).
 - Read (L-17): `job fetch` of a job that runs exits 75, as EXIT STATUS says
-  (`crates/podssh-cli/src/man/data.rs:116-118`); the rows of `job --help` do not
+  (`crates/podssh-cli/src/man/data.rs:117-119`); the rows of `job --help` do not
   (`crates/podssh-cli/src/flags/job.rs:12-24`).
 - Read (L-22): a job's ID is 8 hex digits (`crates/podssh-cli/src/job/args.rs:121-126`), which the
   about of `job` does not say (`crates/podssh-cli/src/flags.rs:412-413`).
@@ -3610,7 +3610,7 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
   and the notes of `proxy` do not name it (`crates/podssh-cli/src/man/notes.rs:276`).
 - Read (L-29): a bad line of the settings file or of an `ssh_config` file is 78, and the same
   keyword with `-o` is 64, by the decision of 2026-10-05; the row of 78 names the settings of the
-  environment and the flag's 64 (`crates/podssh-cli/src/man/data.rs:144-168`), not the files.
+  environment and the flag's 64 (`crates/podssh-cli/src/man/data.rs:145-169`), not the files.
 - Read (L-36): the README's `keygen -l` names the public file alone (`README.md`, line 114 at
   `38f424c`).
 
@@ -5967,13 +5967,13 @@ through `pod-relay`), and "not attempted: PODSSH_OFFLINE is set" (`node`, `opera
 
 ## Premise
 
-- Read, at `9574133`: the second came from `podssh_relay::open::words` (`crates/podssh-relay/src/open.rs:77`), the
+- Read, at `9574133`: the second came from `podssh_relay::open::words` (`crates/podssh-relay/src/open.rs:87`), the
   third from `pairs::online` (`crates/podssh-cli/src/pairs.rs:141`) and from each check of `doctor`, and the first was
   written again at each of some thirty places of `podssh-cli`.
 
 ## Approach
 
-1. `podssh_relay::open::offline_line()` (`crates/podssh-relay/src/open.rs:25`) is the one line: "PODSSH_OFFLINE is
+1. `podssh_relay::open::offline_line()` (`crates/podssh-relay/src/open.rs:27`) is the one line: "PODSSH_OFFLINE is
    set, so podssh does not connect anywhere". `open::words` and `pairs::online` say it.
 2. `doctor`'s checks say "not attempted: " and that line, or "not asked: " and it, by `not_attempted` and `not_asked`
    (`crates/podssh-cli/src/doctor/mod.rs:382`).

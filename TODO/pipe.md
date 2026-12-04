@@ -27,7 +27,7 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
 - Measured: `PODSSH_OFFLINE=1 podssh pipe stdio relay:example.org:80` exits
   64 with `podssh: unknown subcommand 'pipe'.` The verb table has no `pipe`
   row (`crates/podssh-cli/src/flags.rs:403-479`).
-- Read: the only pump is `crates/podssh-cli/src/pipe/relay.rs:123-271`. At the end
+- Read: the only pump is `crates/podssh-cli/src/pipe/relay.rs:125-273`. At the end
   of input it stops sending and keeps receiving
   (`crates/podssh-cli/src/proxy.rs:8-11`). T-101 is the opposite defect in
   `crates/podssh-ts/src/pipe.rs`; the new pump must not repeat it.
@@ -47,12 +47,12 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
    An unknown kind exits 64 and lists the kinds. `-` is `stdio`; `stdio` on
    both sides exits 64. Invariant: both addresses are valid before anything
    starts.
-3. Move the pump of `crates/podssh-cli/src/pipe/relay.rs:123-230` to
+3. Move the pump of `crates/podssh-cli/src/pipe/relay.rs:125-232` to
    crates/podssh-cli/src/pipe/pump.rs, over two duplex ends, with its rules:
    reads of 32 KiB; an end of input half-closes the other side (a shutdown
    of the write side, never a drop, or the reply is lost), and the other
    direction goes on; a reader that is gone ends the pipe with 0
-   (`crates/podssh-cli/src/pipe/relay.rs:269-273`). Keep
+   (`crates/podssh-cli/src/pipe/relay.rs:271-275`). Keep
    `runtime.shutdown_background()` (`crates/podssh-cli/src/proxy.rs:312-314`).
    This is the one path: T-175 moves `podssh proxy` onto it.
 4. `fd:N` (Unix): `fcntl(F_GETFD)` first. A closed N, or N below 3, exits 64.
@@ -179,12 +179,12 @@ local program to a target, and `podssh proxy` stays a second pump.
 2. `relay:HOST:PORT`: parse as `crates/podssh-cli/src/proxy.rs:381-391` does;
    open with `PodUtils/podssh:crates/podssh-relay/src/open.rs:212-298`. Keep the rules of
    proxy: no Close at the end of input, the ping watcher
-   (`crates/podssh-cli/src/pipe/relay.rs:168-170`), empty frames dropped. IPv6
+   (`crates/podssh-cli/src/pipe/relay.rs:170-172`), empty frames dropped. IPv6
    literals follow T-007.
 3. Move `podssh proxy` onto the pipe: `run_proxy`
    (`crates/podssh-cli/src/proxy.rs:94-316`) runs `stdio` and `relay:`. Keep
    its exit codes and messages (`crates/podssh-cli/src/proxy.rs:485-500`,
-   `crates/podssh-cli/src/pipe/relay.rs:243-277`).
+   `crates/podssh-cli/src/pipe/relay.rs:245-279`).
 4. `ssh:[USER@]HOP[,HOP...],HOST:PORT`: the last item is the target, each
    other item a hop, read as `-J` reads it
    (`crates/podssh-cli/src/ssh/resolve.rs:171-175`,
@@ -2286,7 +2286,7 @@ The line was `podssh pipe: the server could not open a connection to 127.0.0.1:1
   (`crates/podssh-cli/src/chisel/link.rs`), and the legs of Pinggy, Serveo, sshj and the SSH HTTP services
   (`crates/podssh-cli/src/pinggy_leg.rs`, `serveo_leg.rs`, `sshj/client.rs`, `ssh_http_leg.rs`).
 - Read: the status of `http-listen:` for an `ssh:` road read russh's name `AdministrativelyProhibited` in the
-  line (`crates/podssh-cli/src/pipe/gateway.rs:138`).
+  line (`crates/podssh-cli/src/pipe/gateway.rs:142`).
 
 ## Approach
 

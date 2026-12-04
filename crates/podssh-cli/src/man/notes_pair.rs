@@ -111,7 +111,10 @@ pub(super) const NODE: &[&str] = &[
      podssh relay serve closes each socket before it stops), or the link ended with no Close. The line may also \
      name a fault of the node's bytes, or another close. The first try after a connection that served goes \
      at once, as none of these is an overload, and once each 10 s at most; each other try after a \
-     growing wait, which the line names. After a loss the relay can still \
+     growing wait, which the line names. The wait doubles from near 1 s to near 30 s. A random factor from 0.5 \
+     to 1.5 scales each, so one wait can reach 45 s. The first connection at the start is tried the same way, \
+     for as long as the node runs: a node waits for its relay. A TARGET that cannot be reached at the start \
+     ends the node at once, with 69. After a loss the relay can still \
      hold the old connection, and answer 409: the node then connects again for the time that it keeps \
      a session (10 minutes, or --resume-deadline), with a line for each 409. A 409 at the start means that \
      another node serves the pair. It can also mean that the relay still holds the connection of the node that \

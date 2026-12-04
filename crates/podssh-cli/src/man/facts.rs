@@ -357,8 +357,9 @@ fn relay() -> Vec<Block> {
                 "Each host gets one attempt of {} s or less, and each step (TCP, the proxy, TLS, the \
                  WebSocket upgrade) {} s or less. An error that another host can repair goes to the next \
                  host. An error that each host would give (such as a refused target) stops each attempt at \
-                 once. ConnectionAttempts repeats the whole round, after a random wait that starts near {} s \
-                 and doubles to near {} s.",
+                 once. A host that fails while another goes on is said in one line as it fails, and the last \
+                 lines do not say it again. ConnectionAttempts repeats the whole round, after a random wait that \
+                 starts near {} s and doubles to near {} s.",
                 secs(open::HOST_DEADLINE),
                 secs(open::CONNECT_TIMEOUT),
                 secs(open::BACKOFF_FIRST),

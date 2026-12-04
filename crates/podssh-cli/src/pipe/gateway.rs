@@ -55,12 +55,16 @@ async fn relay(host: &str, port: u16, settings: &Settings, say: &mut dyn FnMut(&
         return Err(usage("no relay hosts were read for relay:%h:%p".into()));
     };
     let road = super::relay::Road { relays, trust: &settings.trust, failover: settings.failover };
-    let opened = super::relay::session(&road, host, port, &path, say).await;
+    let heard = podssh_relay::open::Heard::default();
+    let opened = super::relay::session(&road, host, port, &path, &mut crate::send_notes::say_heard(&heard, say)).await;
     opened.map_err(|failure| {
-        let lines = podssh_relay::open::words(&failure, &podssh_ws::dial::authority(host, port));
-        for line in &lines {
-            say(line);
+        let target = podssh_ws::dial::authority(host, port);
+        // A host that a note named is not said again (T-1126); the reason
+        // of the status is the first line, said or not.
+        for line in heard.words(&failure, &target) {
+            say(&line);
         }
+        let lines = podssh_relay::open::words(&failure, &target);
         let (status, reason) = relay_status(failure.last(), lines.first().map_or("", String::as_str));
         Unreached { code: crate::proxy::sysexit(failure.last()), status, reason }
     })

@@ -441,10 +441,11 @@ async fn session(
     }
     let target = &podssh_ws::dial::authority(host, port);
     let request = Request { relays: road.relays, path, trust: road.trust, target, rounds: 1, failover: road.failover };
+    let heard = podssh_relay::open::Heard::default();
     let opened = crate::send_notes::said(
         |notes| async move { crate::h2_road::open(&request, &mut |n: &str| crate::send_notes::send(&notes, n)).await },
         &mut |note: &str| {
-            let _ = writeln!(err, "podssh: {note}");
+            let _ = writeln!(err, "podssh: {}", heard.say(note, true));
         },
     )
     .await;
@@ -461,7 +462,7 @@ async fn session(
             crate::pipe::report(pumped, "podssh", err).await
         }
         Err(failure) => {
-            for line in podssh_relay::open::words(&failure, target) {
+            for line in heard.words(&failure, target) {
                 let _ = writeln!(err, "podssh: {line}");
             }
             // The HTTP road at a host whose upgrade the way refused (T-319).
@@ -475,7 +476,6 @@ async fn session(
             let code = sysexit(failure.last());
             let answered = crate::forwarder::fallback::answered(&failure);
             crate::connect_bound::step("no forwarder answered after the relay");
-            let to = (host, port);
             crate::forwarder::fallback::after_relay_pipe(code, answered, road.relays, to, road.trust, err).await
         }
     }
