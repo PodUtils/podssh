@@ -3350,6 +3350,11 @@ T-776 (route 2a with pod-term's discipline, the line `pty notify`, the test `ser
 Left: this entry's Prove, which needs T-775 to T-778, and the doctor lines in both real sandboxes,
 run by the operator's agents.
 
+2026-12-04, the local part of the Prove on `main` at `86294a7` (Linux x86_64 6.18, a cloud container as root, Rust
+1.99.0): `cargo test -p podssh-cli --test serve_tty` 3 passed (13.9 s); `podssh doctor` gave `ok` on each of `pty`,
+`pty devpts`, `pty notify` and `pty ptrace` (64 ok, 0 FAIL). Left: the doctor lines in both real sandboxes, run by the
+operator's agents.
+
 # T-393: `--install` that always restarts: systemd without a start limit, a cron watchdog, a LaunchAgent; and `ssh -N -R --persist`
 
 **Source:** the operator, 2026-11-01: the study of Nemo-010/d-mon (T-389's Source); its fifth
