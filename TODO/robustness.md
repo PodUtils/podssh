@@ -5703,3 +5703,8 @@ The tests, merged, built and run by the main session on 2026-12-03 (Linux x86_64
 - `scripts/interop-faults.sh` prints the bytes back each 30 s on a failure of `faults.jitter`, so that a third
   sighting shows a slow run apart from a stall. Left: `faults.jitter` in the build image (CI's `gate (release)`), the
   proof over time; the entry stays partial until it passes there for some days.
+
+2026-12-04: the second sighting came at `2def2eb` (run 47257368759, before the repair reached `main`): exit 143 at the
+bound of 300 s, 3,251,485 bytes back. With the repair on `main`, `gate (release)` at `8b37636` (run 47273230287) passed
+`faults.jitter`: 5,000,000 bytes up and back, unchanged; interop 667 passed, 0 failed. It stays partial for some days of
+such runs.

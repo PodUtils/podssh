@@ -143,15 +143,20 @@ fn links(port_socket: &Path, socket: &Path, home: &Path) {
     });
 }
 
-/// A scratch box: the key, podvm's stand-in in `bin` and its two links.
-fn a_box(tag: &str) -> (serve_kit::Scratch, PathBuf) {
+/// A scratch box: the key, podvm's stand-in in `bin` and its two links. The
+/// links sit in a short directory of `/tmp`, as macOS's TMPDIR is too long
+/// for a socket's path.
+fn a_box(tag: &str) -> (serve_kit::Scratch, PathBuf, serve_kit::Scratch) {
     let dir = scratch(tag);
     keygen(&dir.0, &dir.0.join("id"));
-    let (port_socket, socket) = (dir.0.join("link-port.sock"), dir.0.join("link.sock"));
+    let short = serve_kit::Scratch(PathBuf::from(format!("/tmp/pv-{tag}-{}", std::process::id())));
+    let _ = std::fs::remove_dir_all(&short.0);
+    std::fs::create_dir_all(&short.0).unwrap();
+    let (port_socket, socket) = (short.0.join("link-port.sock"), short.0.join("link.sock"));
     let bin = dir.0.join("bin");
     stand_in(&bin, &port_socket, &socket);
     links(&port_socket, &socket, &dir.0);
-    (dir, bin)
+    (dir, bin, short)
 }
 
 /// One table: OpenSSH's `-W` through `podssh serve --stdio` to each port
@@ -162,7 +167,7 @@ fn openssh_reaches_a_box_of_podvm_through_serve_or_hears_why_not() {
         eprintln!("did not run: no OpenSSH client here");
         return;
     }
-    let (dir, bin) = a_box("podvm-openssh");
+    let (dir, bin, _links) = a_box("podvm-openssh");
     let key = dir.0.join("id");
     // Whether podvm's stand-in is on serve's PATH, the target, and what comes back.
     #[rustfmt::skip]
@@ -258,7 +263,7 @@ fn stop(mut child: Child) {
 
 #[test]
 fn podssh_jumps_to_a_box_of_podvm_and_runs_a_command_there() {
-    let (dir, bin) = a_box("podvm-jump");
+    let (dir, bin, _links) = a_box("podvm-jump");
     let (jump, jump_port) = listen_serve(&dir.0, &path_with(Some(&bin)));
     let args: Vec<String> = [
         "--direct".to_string(),

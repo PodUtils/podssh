@@ -91,6 +91,8 @@ const SSH_NOT_IO: &[(&str, &str)] = &[
     // ssh-key's encoding errors of a KRL's CA key: no I/O error.
     ("server/revoked_krl.rs", r#"let key = KeyData::decode(&mut rest).map_err(|e| format!("names a CA key that does not read: {e}"))?;"#),
     ("server/revoked_krl.rs", r#"key.encode_vec().map_err(|e| format!("names a CA key that cannot be encoded: {e}"))"#),
+    // serde_json's fault of podvm inspect's answer, text already read: no I/O error.
+    ("server/podvm_link.rs", r#"serde_json::from_str(text.trim()).map_err(|e| format!("its answer is not JSON: {e}"))?;"#),
     ("escape.rs", r#"text.push_str(&format!(" {e}{}   - {words}\n", *key as char));"#),
     ("escape.rs", r#"text.push_str(&format!(" {e}{e}   - send the escape character by typing it twice\n"));"#),
 ];
