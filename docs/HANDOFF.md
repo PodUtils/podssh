@@ -7,18 +7,17 @@ This page keeps no history: git does.
 
 ## The state of `main`
 
-- **The gate:** at `cc933ad` (run 47097439937) each job passed but `box` and `macos`. `box` is red on doctor's transit
-  relay of magic-wormhole, which takes secp384r1 alone since 2026-12-02 (T-1089, blocked on podcrates' `pod-tls`,
-  COORD-157). `macos` failed on the mux's socket under macOS's long TMPDIR, repaired at `f76db17` (T-1114); the gate of the
-  session's last push (the hand-off) is the first to run it whole: read it first, and its `macos` job above all. `faults.jitter` of interop stalled once at `e323d6d`
-  (T-1118, waits for a second sighting; the check now prints the stand-in relay's lines). Read the gate of the newest
-  push first.
+- **The gate:** at `2def2eb` (run 47257368759) each job passed but `gate (release)`, where interop's `faults.jitter`
+  stalled a second time; its repair (T-1118, `52cde71`) landed after. `box` is green again since the take of `v0.88.0`
+  (secp384r1, T-1089 done), and `macos` since the mux tests' repair at `2def2eb`. The gate of `86294a7` (run
+  47270499627) carries T-1118's repair and the day's merged drafts: read the gate of the newest push first.
 - **The record agrees** (`cargo todo check`; the counts are in `TODO/PROGRESS.md`), and `python3 scripts/check-repo.py`
   passes.
 - **Releases:** the newest beta is `v1.1.0-beta.3`; the newest stable is `v1.0.1`. The next beta waits for the migration to
   PodUtils/podcrates (T-684) and a clean black-box pass (T-809).
-- **Drafts that wait:** none; no branch but `main` holds work, and no worktree is left. The session of 2026-12-03 ran
-  two outside black-box passes of its own features (T-1107 to T-1109, T-1114 to T-1117); each finding is done or filed.
+- **Drafts that wait:** T-1085's (`podvm://BOX` through podvm's socket per box, COORD-293), in work on 2026-12-04 in
+  `.claude/worktrees/w-t1085`; pushed as `wip/w-t1085` while it waits. The day's other drafts are merged; their branches
+  stay on GitHub as `wip/w-*`. An outside black-box pass of the day's features runs; its findings become entries.
 - **This host's extras** (a cloud container, gone with the session): squid-openssl 6.14, Apache 2.4.58 and iproute2
   were installed with apt for T-898's harnesses (`scripts/interop-split-squid.sh`, `scripts/interop-h2ws-apache.sh`),
   and Node's `hyperdht` 6.36.0 in `.work/hdht` for `PODSSH_HYPERDHT_TEST_NODE_PATH`; a new machine installs them again.
@@ -43,9 +42,9 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #379 (COORD-160) | podcrates' record of the take of `v0.87.0` (`aa49461`) and of the test machines' adoption (T-1094; amended 2026-12-03: `scripts/test-machine.sh` at podcrates `5def3ef5`, `20894c2`); the fleet's gateway carries `ssh -R` from `e7ff143` |
 | #380 (COORD-161) | the answer to podcrates' COORD-160 (hostc protocol 6, T-1093, `fdd91a4`); closes once read |
 | #381 (COORD-162) | six asks of podcrates: `read_secret` and a FIFO hang (`pod-core`), own-role budgets (`pod-relay`), `https://` proxies (`pod-iroh`, `pod-relay`), host probes (`pod-hostprobe`), a vsock dialer, notes of a tag |
-| #382 (COORD-163) | `(to podvm)`: a stream from the host into a box by name, for `podvm://BOX` (T-1085) |
+| #382 (COORD-163) | `(to podvm)`: a stream from the host into a box by name, for `podvm://BOX` (T-1085); answered by PodUtils/podvm#740 (COORD-293, PodUtils/podvm@T-2198): a socket per box found by `podvm inspect`; closes when T-1085 lands |
 | #387 (COORD-164) | the measure of a lossy UDP path between two `pod-iroh` endpoints (a key's echo with T-303's frames), then QUIC datagrams in `pod-iroh` if the measure asks for them (T-304) |
-| #388 (COORD-165) | podcrates' record of the take of `v0.88.0` (`846f7f3`), and two asks: a chunk on `pod-e2e`'s node and operator ends (T-1119), a user's line of `pod-tpm`'s `create_signing_kept` (T-820) |
+| #388 (COORD-165) | podcrates' record of the take of `v0.88.0` (`846f7f3`), and two asks: a chunk on `pod-e2e`'s node and operator ends (T-1119), a user's line of `pod-tpm`'s `create_signing_kept` (T-820); T-1120, T-820 and T-1119 landed at `443c891`, both asks open |
 
 ## The sessions of PodUtils
 
