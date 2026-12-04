@@ -137,7 +137,7 @@ fn default_key() -> Option<PathBuf> {
 /// stays (T-1116, `super::merge`).
 fn add(before: &Doc, args: &NetArgs, issued: i64, expires: i64) -> Result<(Doc, String), Refusal> {
     let (name, word) = (&args.args[0], &args.args[1]);
-    doc::check_name(name).map_err(|why| Refusal::usage(format!("the member's name {why}")))?;
+    doc::check_member_name(name).map_err(|why| Refusal::usage(format!("the member's name {why}")))?;
     let key = podssh_relay::identity::allow::key_name(word).ok_or_else(|| {
         Refusal::usage(format!(
             "{word:?} is not a key: give {}; a node says its key as it starts",
@@ -263,10 +263,8 @@ pub(super) fn shares(text: Option<&str>, roles: &[String]) -> Result<Vec<String>
     }
     let mut names: Vec<String> = Vec::new();
     for name in text.split(',').map(str::trim) {
-        if podssh_ws::names::check_node_name(name).is_err() {
-            let why = podssh_ws::names::NODE_NAME_RULE;
-            return Err(Refusal::usage(format!("--shares {text}: {name:?} is not a share's name: {why}")));
-        }
+        podssh_ws::names::check_named(name, "a share's name")
+            .map_err(|why| Refusal::usage(format!("--shares {text}: {why}")))?;
         if !names.iter().any(|n| n == name) {
             names.push(name.to_string());
         }

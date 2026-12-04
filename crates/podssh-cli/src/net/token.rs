@@ -32,6 +32,7 @@ use podssh_relay::identity::Identity;
 use serde_json::{json, Value};
 use zeroize::Zeroizing;
 
+use super::doc;
 use super::sign::{self, Signed, TOKEN_NAMESPACE};
 use super::store::Place;
 use crate::keygen_sign::Signing;
@@ -168,6 +169,9 @@ pub fn read(text: &str) -> Result<Token, String> {
         return Err("the token's id is not 32 hex digits".into());
     }
     let (net, member, role) = (word("net")?, word("member")?, word("role")?);
+    // A name that no pair can take, which an older mint-token made, is
+    // refused before its key file is named (T-1123).
+    doc::check_member_name(&member).map_err(|why| format!("the token's member {why}"))?;
     let (issued, expires) = (number("issued")?, number("expires")?);
     if expires <= issued {
         return Err("the token ends before it was made".into());

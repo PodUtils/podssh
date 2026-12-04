@@ -72,9 +72,66 @@ pub fn check_direct_target(host: &str) -> Result<(), String> {
 /// so each name is refused here, before a request or a start.
 pub use pod_core::names::check_node_name;
 
-/// The rule of [`check_node_name`] in the words of a refusal, after "is not a
-/// route" and its likes.
-pub const NODE_NAME_RULE: &str = "lower-case letters, digits, '.', '-' and '_', not first '-' or '.'";
+/// The rule of [`check_node_name`] in words, as the manual says it.
+pub const NODE_NAME_RULE: &str = "1 to 128 lower-case letters, digits, '.', '-' and '_', not first '-' or '.'";
+
+/// The longest name that [`check_node_name`] takes, in bytes.
+pub const NODE_NAME_MOST: usize = 128;
+
+/// The characters of a name, in the words of a refusal.
+const CHARACTERS: &str = "a name takes lower-case letters, digits, '.', '-' and '_' alone";
+
+/// The first character of a name, in the words of a refusal.
+const FIRST: &str = "a name begins with a lower-case letter, a digit or '_'";
+
+/// `NAME is not WHAT: CAUSE` when [`check_node_name`] refuses `name`, else
+/// `None`. The cause is the real one (T-1123): the length, the first
+/// character, or the character that is not allowed, which pod-core's words
+/// leave out or say as the relay's rule where no relay reads the name.
+/// pod-core alone decides; a refusal whose cause this does not find keeps
+/// pod-core's words.
+pub fn node_name_refusal(name: &str, what: &str) -> Option<String> {
+    let crate_words = check_node_name(name).err()?;
+    let cause = node_name_cause(name).unwrap_or(crate_words);
+    Some(format!("{} is not {what}: {cause}", shown(name)))
+}
+
+/// [`check_node_name`], its refusal said as [`node_name_refusal`] says it:
+/// `NAME is not WHAT: CAUSE`.
+pub fn check_named(name: &str, what: &str) -> Result<(), String> {
+    node_name_refusal(name, what).map_or(Ok(()), Err)
+}
+
+/// The cause of a name that [`check_node_name`] refuses, as a clause; `None`
+/// for a name with none of these causes.
+pub fn node_name_cause(name: &str) -> Option<String> {
+    if name.is_empty() {
+        return Some("it is empty".into());
+    }
+    // A long name beyond ASCII is said by its first such character: its
+    // bytes are more than its characters.
+    if name.len() > NODE_NAME_MOST && name.is_ascii() {
+        return Some(format!("it has {} characters, {NODE_NAME_MOST} at most", name.len()));
+    }
+    if let Some(first) = name.chars().next().filter(|c| matches!(c, '-' | '.')) {
+        return Some(format!("it begins with {first:?}: {FIRST}"));
+    }
+    let allowed = |c: &char| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-' | '_');
+    let bad = name.chars().find(|c| !allowed(c))?;
+    Some(match bad.is_ascii_uppercase() {
+        true => format!("{bad:?} is upper case: {CHARACTERS}"),
+        false => format!("{bad:?} is not allowed: {CHARACTERS}"),
+    })
+}
+
+/// A name as a refusal shows it: quoted, and cut after 32 characters when
+/// it is longer than a name can be.
+fn shown(name: &str) -> String {
+    match name.len() > NODE_NAME_MOST {
+        true => format!("{:?}...", name.chars().take(32).collect::<String>()),
+        false => format!("{name:?}"),
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -131,6 +188,43 @@ mod tests {
         }
         let why = check_node_name("Lab").unwrap_err();
         assert!(why.contains("only lower-case letters"), "the line says what the relay takes: {why}");
-        assert!(NODE_NAME_RULE.starts_with("lower-case letters"));
+        assert!(NODE_NAME_RULE.contains("128") && NODE_NAME_RULE.contains("not first '-' or '.'"));
+    }
+
+    /// Each refusal says its real cause (T-1123), and only pod-core decides:
+    /// a name has a refusal exactly when pod-core refuses it, and each name
+    /// that pod-core refuses has a cause here, so its words never fall back.
+    #[test]
+    fn a_refused_name_says_its_cause() {
+        let long = "a".repeat(129);
+        let long_wide = "\u{fc}".repeat(100);
+        for (name, says) in [
+            ("lab", None),
+            ("_x", None),
+            ("0.a-b_c", None),
+            (&"a".repeat(128)[..], None),
+            ("", Some("\"\" is not a pair name: it is empty")),
+            (&long[..], Some("is not a pair name: it has 129 characters, 128 at most")),
+            (".lab", Some("\".lab\" is not a pair name: it begins with '.': a name begins with a lower-case")),
+            ("-x", Some("\"-x\" is not a pair name: it begins with '-'")),
+            ("Lab", Some("\"Lab\" is not a pair name: 'L' is upper case: a name takes lower-case letters")),
+            ("laB", Some("'B' is upper case")),
+            ("a/b", Some("'/' is not allowed: a name takes lower-case letters, digits")),
+            ("a b", Some("' ' is not allowed")),
+            (&long_wide[..], Some("'\u{fc}' is not allowed")),
+        ] {
+            let said = node_name_refusal(name, "a pair name");
+            assert_eq!(said.is_some(), check_node_name(name).is_err(), "{name:?}: pod-core decides");
+            match (said, says) {
+                (None, None) => {}
+                (Some(line), Some(says)) => {
+                    assert!(line.contains(says), "{name:?}: {line}");
+                    assert!(node_name_cause(name).is_some(), "{name:?} has a cause of its own");
+                    assert!(!line.contains("the relay takes"), "no relay reads a local name: {line}");
+                    assert!(line.chars().count() < 160, "a long name is cut: {line}");
+                }
+                (said, says) => panic!("{name:?}: {said:?}, wanted {says:?}"),
+            }
+        }
     }
 }

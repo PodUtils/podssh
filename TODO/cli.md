@@ -189,7 +189,7 @@ measured: the debug binary has no `ts`).
 1. In the `Parsed::Command` arm, refuse a verb of `VERB_OWNER`
    (`crates/podssh-cli/src/flags.rs`, line 453 at `7aa955a`) before the gate. Keep one usage
    error first: a `--timeout` value that was given and does not parse is 64
-   (`docs/cli.md:7850-7851`).
+   (`docs/cli.md:7860-7861`).
 2. Give `require_timeout` the verb's name. The message names that verb, gives
    one true reason, and shows an example for that verb only. Replace
    `({attachment:?})` with words: "stdin or stdout is not a terminal", or
@@ -199,7 +199,7 @@ measured: the debug binary has no `ts`).
    (`crates/podssh-cli/src/dispatch.rs`, lines 424-477 at `7aa955a`,
    `crates/podssh-cli/tests/non_interactive.rs` lines 252-284 at `37ace00`). `ts` is the only verb
    that runs the gate today (`crates/podssh-cli/tests/ts_behave.rs:268-274`).
-5. Same commit: `docs/STATUS.md`. `docs/cli.md:7965` needs no change.
+5. Same commit: `docs/STATUS.md`. `docs/cli.md:7975` needs no change.
 
 ## Decision
 
@@ -606,7 +606,7 @@ variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
    which `each_variable_in_the_source_is_documented` requires
    (`crates/podssh-cli/src/man/facts/tests.rs:68-81`); "default: env
    PODSSH_TIMEOUT" in the help of each `--timeout` row, as `--relay-host` says
-   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8118-8120`;
+   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8128-8130`;
    `docs/STATUS.md`.
 5. Do this after T-008, so that a verb that does nothing still exits 70 first.
 
@@ -1764,7 +1764,7 @@ file); measured here on `3ee70dc`.
 A `PODSSH_RELAY` or `PODSSH_RELAY_ADDR` that cannot be used makes
 `podssh proxy`, `podssh ssh` and `podssh doctor` exit 64, the code of a usage
 error. The command line is correct; a setting of the environment is not.
-`docs/cli.md:7850-7851` and `docs/decisions.md` ("Exit codes") give 78
+`docs/cli.md:7860-7861` and `docs/decisions.md` ("Exit codes") give 78
 (`EX_CONFIG`) for a configuration error. A script that reads 64 looks for the
 fault in its arguments.
 
@@ -1879,7 +1879,7 @@ flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
 `crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:375`,
 `crates/podssh-ssh/src/keys.rs:307` and `crates/podssh-cli/src/keygen.rs:413`.
-Its refusals name the real remedies (`docs/cli.md:8075-8077`). Commands use
+Its refusals name the real remedies (`docs/cli.md:8085-8087`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
 `parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:391-418`,
 `crates/podssh-cli/src/ts.rs:56-65`) and `refuse_jsonl_in_proxy`
@@ -3082,7 +3082,7 @@ node at its next line, often "online again" after a reconnect. A server then has
 ## Premise
 
 - Read: `panic = "abort"` in the release profile (`Cargo.toml:200`).
-- Read: the node's lines are `eprintln!` (`crates/podssh-cli/src/node.rs:365`,
+- Read: the node's lines are `eprintln!` (`crates/podssh-cli/src/node.rs:362`,
   `crates/podssh-cli/src/node_derp.rs:342`, `crates/podssh-cli/src/node_iroh.rs:357`), as are 40
   more sites in `crates/podssh-cli/src` and 4 in `crates/podssh-ssh/src` (2026-11-01, a search for
   `eprintln!`, `println!`, `eprint!` and `print!`).
@@ -5801,7 +5801,7 @@ same words refuses the pair (78).
   own service that is installed (`own` was `Target::User && !print`), and checked no TARGET: `service_args`
   (`crates/podssh-cli/src/node_install/text.rs:34`) copies the words as they are.
 - The node's own run refuses a missing TARGET with 64 (`crates/podssh-cli/src/node.rs:260`), and a pair not stored
-  with 78 (`crates/podssh-cli/src/pairs.rs:40`).
+  with 78 (`crates/podssh-cli/src/pairs.rs:45`).
 
 ## Approach
 
@@ -5968,7 +5968,7 @@ through `pod-relay`), and "not attempted: PODSSH_OFFLINE is set" (`node`, `opera
 ## Premise
 
 - Read, at `9574133`: the second came from `podssh_relay::open::words` (`crates/podssh-relay/src/open.rs:77`), the
-  third from `pairs::online` (`crates/podssh-cli/src/pairs.rs:136`) and from each check of `doctor`, and the first was
+  third from `pairs::online` (`crates/podssh-cli/src/pairs.rs:141`) and from each check of `doctor`, and the first was
   written again at each of some thirty places of `podssh-cli`.
 
 ## Approach
@@ -6270,7 +6270,7 @@ missing; `share` said its count the same way.
 
 ## Approach
 
-1. `pair_file_said` (`crates/podssh-cli/src/pairs.rs:64`) names the file once: the reader's leading path is taken
+1. `pair_file_said` (`crates/podssh-cli/src/pairs.rs:69`) names the file once: the reader's leading path is taken
    off, and "(os error N)" too.
 2. `crate::refuse::word_count` (`crates/podssh-cli/src/refuse.rs:273`), one wording for `net` and `share`: "needs
    NAME and KEY" by the names of the form that are missing, or "1 word too many".

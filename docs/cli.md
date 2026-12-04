@@ -4307,7 +4307,11 @@ commands. The rules behind them:
 
 - **A pair has a label.** The relay names a pair, and the name changes with
   each new pair. NAME is the user's label for the pair in the cache
-  (`pair-NAME.json`, mode 0600), so a script stays the same.
+  (`pair-NAME.json`, mode 0600), so a script stays the same. A label, a
+  route's name and a share's have 1 to 128 lower-case letters, digits, `.`,
+  `-` and `_`, and begin with neither `.` nor `-`. Any other is refused
+  (64) before any request, by a line that names its cause: its length, its
+  first character, or the character not allowed (T-1123).
   `relay pair NAME` makes and keeps one; `node NAME TARGET` serves it;
   `relay status NAME` asks whether its node is online, and `relay status
   --pair-file FILE` the same of an operator's file (T-591); `relay revoke
@@ -4801,7 +4805,8 @@ commands. The rules behind them:
   [NAME]` asks the relay for the pair in FILE, or for its operator's part,
   which the relay answers to the connect token, so an operator's host,
   which stores no pair, sees the node online or offline and the expiry;
-  NAME is then the label shown (else FILE). In the last 24 h the expiry
+  NAME is then the label shown (else FILE), and takes a label's form all
+  the same (T-1123). In the last 24 h the expiry
   says how long is left (`expires in 5 h, at ...`), on both hosts. `--json`
   goes with `status NAME` and `--pair-file` too: one object, `schema`,
   `podssh`, `label`, `online`, `sessions`, `expires` (RFC 3339) and
@@ -5736,8 +5741,13 @@ that the owner's key signs, and that each end keeps.
 - **The document** is one JSON object: `podssh-net` (its form, 1), `name`,
   `serial`, `issued` and `expires` (seconds since 1970), `owner` (the
   owner's OpenSSH public key, `TYPE BASE64`), `members` (each with `name`,
-  `key`, `roles` and `tickets`) and `requires`. A member's name has letters,
-  digits, `-` and `_`, 63 at most, and no dot; its key is the Ed25519 key
+  `key`, `roles` and `tickets`) and `requires`. A member's name has 1 to
+  63 lower-case letters, digits, `-` and `_`, no dot, and no `-` first: it
+  is its pair's label (T-1123). `add`, `mint-token` and `invite` refuse an
+  upper-case letter (64), and `join` a token that names one (65). A net's
+  name and a tag take upper case too. A member that an older podssh named
+  in upper case still reads; `podssh ssh NAME` refuses it (64) before any
+  road, and its owner names it again in lower case. Its key is the Ed25519 key
   that a node says as it starts, as 64 hex digits, iroh's base32 or its
   fingerprint `SHA256:...`; its roles are `node`, `exit`, `relay` and
   `share`; its tickets are `iroh` and `derp`, checked to name its key. A

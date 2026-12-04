@@ -122,7 +122,12 @@ pub const NET: &[&str] = &[
      the last one's; a tag that no member has is 64 before any connection.",
     "A member's name is a destination: podssh ssh node://NAME, and podssh ssh NAME alone when NAME is a member with \
      the role node, as MagicDNS names a host of its tailnet; so is [user@]NAME:path of podssh cp, mv, scp and edit, \
-     and NAME of podssh sftp, each read as podssh ssh reads it. A name has no dot, so no DNS name is a member's. The \
+     and NAME of podssh sftp, each read as podssh ssh reads it. A name has no dot, so no DNS name is a member's. \
+     A member's name has 1 to 63 lower-case letters, digits, hyphens and underscores, and does not begin with \
+     a hyphen. It is its pair's label, so add, mint-token and invite refuse an upper-case letter (64). net join \
+     refuses a token that names one (65). A net's name and a tag take upper case too. A member that an older podssh \
+     named in upper case still reads. podssh ssh NAME then refuses it (64) before any road, and its owner names \
+     it again in lower case. The \
      net names the member's key, which the end-to-end channel checks in place of the pins of known-nodes. It names its \
      tickets too, which race beside the pair kept under NAME when the command line names none; a copy races them as \
      podssh ssh does. In a build with the iroh road, podssh ssh asks the member's record of pkarr by that key. It asks \

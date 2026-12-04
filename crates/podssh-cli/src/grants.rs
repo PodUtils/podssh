@@ -203,8 +203,8 @@ fn minted(args: &NodeArgs) -> Result<(String, String), Refusal> {
     let route = args.grant_route.as_deref();
     // `+exit` names the node's exit (T-721), which no route's name can be.
     if let Some(route) = route.filter(|r| *r != exit_caller::GRANT_ROUTE) {
-        podssh_ws::names::check_node_name(route)
-            .map_err(|_| Refusal::usage(format!("--grant-route {route:?} is not the name of a route")))?;
+        podssh_ws::names::check_named(route, "the name of a route")
+            .map_err(|why| Refusal::usage(format!("--grant-route {why}")))?;
     }
     let life = match args.grant_for.as_deref() {
         Some(text) => life(text).map_err(Refusal::usage)?,

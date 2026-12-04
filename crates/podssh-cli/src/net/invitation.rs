@@ -64,7 +64,8 @@ impl Offer {
         let text = |field: &str| value[field].as_str().ok_or(format!("the owner's offer has no {field}"));
         let (net, owner, member) = (text("net")?, text("owner")?, text("member")?);
         doc::check_name(net).map_err(|why| format!("the net's name {why}"))?;
-        doc::check_name(member).map_err(|why| format!("the device's name {why}"))?;
+        // A name that no pair can take is refused before a key is made.
+        doc::check_member_name(member).map_err(|why| format!("the device's name {why}"))?;
         if sign::owner_fingerprint(owner).is_empty() {
             return Err("the owner's key is not an OpenSSH public key".into());
         }

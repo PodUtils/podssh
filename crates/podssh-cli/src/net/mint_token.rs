@@ -49,7 +49,7 @@ pub(super) fn run(args: &NetArgs, out: &mut dyn Write, err: &mut dyn Write) -> R
         Some(name) => name.clone(),
         None => format!("{role}-{}", &identity.public().hex()[..8]),
     };
-    doc::check_name(&name).map_err(|why| Refusal::usage(format!("the member's name {why}")))?;
+    doc::check_member_name(&name).map_err(|why| Refusal::usage(format!("the member's name {why}")))?;
     edit::not_auto(&name)?;
     if doc.member(&name).is_some() {
         return Err(Refusal::usage(format!(

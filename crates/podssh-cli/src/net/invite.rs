@@ -44,7 +44,7 @@ enum Admitted {
 /// `invite NAME`: one device, by one code.
 pub(super) fn run(args: &NetArgs, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32, Refusal> {
     let name = args.args[0].as_str();
-    doc::check_name(name).map_err(|why| Refusal::usage(format!("the member's name {why}")))?;
+    doc::check_member_name(name).map_err(|why| Refusal::usage(format!("the member's name {why}")))?;
     super::edit::not_auto(name)?;
     let roles = args.roles.as_deref().map(doc::parse_roles).transpose().map_err(Refusal::usage)?;
     let days = edit::days(args.days.as_deref())?;

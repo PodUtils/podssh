@@ -27,9 +27,14 @@ pub(crate) fn utc(ms: i64) -> String {
     crate::doctor::clock::format_utc(ms.div_euclid(1000))
 }
 
-/// A label that the store takes, or a usage error that says why.
+/// A label that the store takes, or a usage error that says why: its real
+/// cause, in podssh's words where pod-relay's say no cause or the relay's
+/// rule (T-1123); pod-relay's words when no cause is found.
 pub(crate) fn check_label(label: &str) -> Result<(), Refusal> {
-    pair::file_name(label).map(|_| ()).map_err(|e| Refusal::usage(podssh_ws::text::said(&e)))
+    pair::file_name(label).map(|_| ()).map_err(|e| {
+        let said = podssh_ws::names::node_name_refusal(label, "a pair name");
+        Refusal::usage(said.map_or_else(|| podssh_ws::text::said(&e), |said| format!("the label {said}")))
+    })
 }
 
 /// The pair stored under `label`, if it has not expired.
@@ -336,14 +341,20 @@ mod tests {
         assert_eq!(said, "could not connect to 127.0.0.1:1: Connection refused");
     }
 
-    /// A label that is no name is said with "the label" once (T-949), and
-    /// stays a usage error.
+    /// A label that is no name is said with "the label" once (T-949), with
+    /// its real cause (T-1123), and stays a usage error.
     #[test]
     fn a_bad_label_is_said_once() {
+        let rule = "a name takes lower-case letters, digits, '.', '-' and '_' alone";
+        let long = format!("the label {:?}... is not a pair name: it has 129 characters, 128 at most", "a".repeat(32));
+        let first = "the label \"-x\" is not a pair name: it begins with '-': a name begins with a lower-case letter, \
+                     a digit or '_'";
+        let upper = format!("the label \"Lab\" is not a pair name: 'L' is upper case: {rule}");
         for (label, said) in [
-            ("", "the label is empty"),
-            (&"a".repeat(129)[..], "the label is longer than 128 characters"),
-            ("-x", "the label \"-x\" is not a pair name"),
+            ("", "the label \"\" is not a pair name: it is empty"),
+            (&"a".repeat(129)[..], long.as_str()),
+            ("-x", first),
+            ("Lab", upper.as_str()),
         ] {
             let refused = super::check_label(label).unwrap_err();
             assert_eq!(refused.code, crate::exit_codes::EXIT_USAGE, "{label}");

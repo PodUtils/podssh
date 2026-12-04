@@ -766,7 +766,7 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
    FILE, and prints only the label and the expiry. `podssh relay revoke NAME` stops the pair and deletes the
    local copies. `podssh relay status NAME` gives presence; agree on the form with T-058, whose `relay status`
    has no NAME.
-4. Exit codes as `podssh proxy` (`docs/cli.md:7860`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
+4. Exit codes as `podssh proxy` (`docs/cli.md:7870`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
    refused pair (`403`); 78 no usable pair; 0 after a stop by a signal. Add the rows to
    `crates/podssh-cli/src/man/facts/exit.rs:8`.
 5. `doctor`: one line for each stored pair, with its expiry and its presence, as in
@@ -904,7 +904,7 @@ Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/
 operator leg receives text frames (`docs/relay.md:868-871`). A host key is recorded under the target
 host, never the relay's name (`SECURITY.md:267-277`); `HostKeyAlias` exists
 (`crates/podssh-cli/src/ssh/resolve.rs:378`). `podssh ssh` uses the exit codes of OpenSSH, and
-`podssh proxy` sysexits (`docs/cli.md:7856-7860`).
+`podssh proxy` sysexits (`docs/cli.md:7866-7870`).
 
 ## Approach
 
@@ -1765,10 +1765,10 @@ operator's at `PodUtils/podssh:crates/podssh-relay/src/e2e/ends.rs` at `cbaa806`
 `PodUtils/podssh:crates/podssh-relay/src/identity/allow.rs:33-64` and
 `PodUtils/podssh:crates/podssh-relay/src/identity/allow.rs:114-122`. The routes of a node,
 their check and their dial in `PodUtils/podssh:crates/podssh-relay/src/reverse/routes.rs:1-178`.
-The command line: the targets at `crates/podssh-cli/src/node.rs:253-288`,
-`NAME/ROUTE` at `crates/podssh-cli/src/node.rs:290-303`, the dial of each
+The command line: the targets at `crates/podssh-cli/src/node.rs:253-287`,
+`NAME/ROUTE` at `crates/podssh-cli/src/node.rs:289-300`, the dial of each
 target at `crates/podssh-cli/src/node_target.rs:18-43`, the routes at
-`crates/podssh-cli/src/node.rs:303-311`; the channel's glue at
+`crates/podssh-cli/src/node.rs:300-308`; the channel's glue at
 `crates/podssh-cli/src/channel.rs:391-400` and
 `crates/podssh-cli/src/channel.rs:438-462`; `node://NAME/ROUTE` at
 `crates/podssh-cli/src/ssh/node.rs:36-67`, and `iroh:TICKET/ROUTE` at
@@ -2231,7 +2231,7 @@ session through a node loses a link that it need not lose.
 - Measured: CI's step `m6` at `a220c13` failed in that test with `relay close 1011: node
   unavailable`; the step had passed at each push since T-156.
 - Read: `podssh node` prints its `serving` line after its probe of TARGET, before its socket to
-  the relay opens (`crates/podssh-cli/src/node.rs:348-353`), and the tests waited for that line
+  the relay opens (`crates/podssh-cli/src/node.rs:345-350`), and the tests waited for that line
   (`crates/podssh-cli/tests/m6_exit.rs:99`, `crates/podssh-cli/tests/node_plain.rs:41`,
   `crates/podssh-cli/tests/pipe_remote.rs:221`).
 - Measured, native, 2026-10-10: on a host at 42 % of its CPU, the control lost a link in each of
@@ -2313,7 +2313,7 @@ podssh knew in advance, and said nowhere.
 ## Premise
 
 - Read, at `ea2bd4f`: a unit of T-121 does not restart after 77 (node_install/text.rs:137, moved to `pod-unit` in T-820).
-- Read: the node's hook for a new pair is unset (`crates/podssh-cli/src/node.rs:381`, `repair:
+- Read: the node's hook for a new pair is unset (`crates/podssh-cli/src/node.rs:378`, `repair:
   None`).
 
 ## Approach
@@ -2679,7 +2679,7 @@ documents works; the form that a user expects is missing.
   (`crates/podssh-ws/src/names.rs:41`). The issue's prefix `podssh ssh:` is not this code's,
   which writes `podssh proxy:` (`crates/podssh-cli/src/proxy.rs:166`); not reproduced.
 - Read: `operator NAME` is "the ProxyCommand of OpenSSH for a node"
-  (`crates/podssh-cli/src/man/notes_pair.rs:355-357`), and `pipe` takes `node:NAME`
+  (`crates/podssh-cli/src/man/notes_pair.rs:356-358`), and `pipe` takes `node:NAME`
   (`crates/podssh-cli/src/pipe/address.rs:32-33`); the about of `proxy` is "ProxyCommand form: a
   byte pipe, not an SSH client" (`crates/podssh-cli/src/flags.rs:417`), with no word of a node.
 - Read: `proxy` takes other schemes of its own, each with no PORT: `cf://HOST`, and the roads of
@@ -3078,7 +3078,7 @@ to go on. A feature.
   (`crates/podssh-cli/src/relay_cmd.rs` lines 235-239 at `2608b91`), as it did at `35a0d19`; the
   issue's claim holds where no pair is stored under NAME, as on an operator's host.
 - Read: it reads the pair from the store alone (`crates/podssh-cli/src/relay_cmd.rs` line 229 at
-  `2608b91`, `crates/podssh-cli/src/pairs.rs:36-44`); `relay` takes no `--pair-file`, and `--operator-file`
+  `2608b91`, `crates/podssh-cli/src/pairs.rs:41-49`); `relay` takes no `--pair-file`, and `--operator-file`
   goes with `pair` alone (`crates/podssh-cli/src/relay_cmd.rs:160-163`).
 - Read: the relay answers `/v1/status/<name>` to the connect token
   (`PodUtils/podssh:crates/podssh-relay/src/pair.rs:202-206`), which the operator's part holds.
@@ -5663,14 +5663,14 @@ upgrade, `podssh operator` and `podssh relay status` say "stopped, or has expire
 - Read: `pod-relay` maps each `403` of a pairing call to `PairError::Forbidden`, which holds no body and says "the
   pair is stopped or has expired" (PodUtils/podcrates:crates/pod-relay/src/pair.rs, `refused` and the `Display` of
   `PairError`); `create_by` maps the `403` of `/v1/pair` the same (PodUtils/podcrates:crates/pod-relay/src/pair/once.rs).
-- Read: podssh said the crate's words (`crates/podssh-cli/src/pairs.rs:87`), for `relay pair`
+- Read: podssh said the crate's words (`crates/podssh-cli/src/pairs.rs:92`), for `relay pair`
   (`crates/podssh-cli/src/relay_cmd.rs:301`) and `relay status`; an operator's `403` at the upgrade had its own words,
-  "it was stopped, or has expired", with the relay's body dropped (`crates/podssh-cli/src/pairs.rs:245`).
+  "it was stopped, or has expired", with the relay's body dropped (`crates/podssh-cli/src/pairs.rs:250`).
 - Read: the store keeps no mark of `--once`, so the operator cannot tell a spent token from a stopped pair.
 
 ## Approach
 
-1. `made_refusal` (`crates/podssh-cli/src/pairs.rs:125`): a `403` of a request for a new pair says that the relay
+1. `made_refusal` (`crates/podssh-cli/src/pairs.rs:130`): a `403` of a request for a new pair says that the relay
    refused to make a pair, that a relay of `--mint keys:FILE` or `net` makes pairs for the keys of its list alone, and
    this client's fingerprint, with `podssh keygen -y` for the owner's list. Exit 77 as before.
 2. `refusal`: a `403` of a pair's token names each cause that gives it, the spent token of `--once` among them.
@@ -6166,7 +6166,7 @@ Windows check clean; `llms.txt` and `llms-full.txt` written again.
 
 - Read: `pod-relay`'s `file_name` puts "the label " before `pod-core`'s "the pair name is empty"
   (PodUtils/podcrates:crates/pod-relay/src/pair.rs, `file_name`; crates/pod-core/src/names.rs, `check_node_name`);
-  podssh said it as it came (`crates/podssh-cli/src/pairs.rs:37`).
+  podssh said it as it came (`crates/podssh-cli/src/pairs.rs:42`).
 - Read: the refusal of `--sshd` with `--cover` (`crates/podssh-cli/src/relay_serve/cover.rs:199`).
 - Read: ping joined the lines of a cause with "; " (`crates/podssh-cli/src/ping/mod.rs:245`), after a line of the
   host key's refusal that ends with ".".
@@ -6447,7 +6447,7 @@ says the second in the system's words once, with no "(os error N)".
 - Read, at `9574133`: `grants::ask` (`crates/podssh-cli/src/grants.rs:58`) put the words of `pod-relay`'s
   `grant::read_file` in its line as they were; that function writes `{e}` of the `io::Error` of `metadata` and
   `read_to_string` (PodUtils/podcrates:crates/pod-relay/src/grant/mod.rs, at `v0.85.0`).
-- Read, at `9574133`: `pairs::connect_refusal` (`crates/podssh-cli/src/pairs.rs:278`) said any other `ConnectError`
+- Read, at `9574133`: `pairs::connect_refusal` (`crates/podssh-cli/src/pairs.rs:283`) said any other `ConnectError`
   by its `to_string()`, whose dial failure carries the suffix; `proxy` passes each line of a failed open through
   `podssh_ws::text::plain` (`crates/podssh-cli/src/proxy.rs`, its failed open).
 
@@ -6628,13 +6628,13 @@ Merged 2026-11-26 from the worker's draft and built: `cargo test --locked -p pod
 ## Problem
 
 A second `podssh node NAME TARGET`, while a first one served the pair, connected again for 30 s with a line for each
-409, then said "stopped". The manual says it exits 69 then (`crates/podssh-cli/src/man/notes_pair.rs:117`), and its
+409, then said "stopped". The manual says it exits 69 then (`crates/podssh-cli/src/man/notes_pair.rs:118`), and its
 last line should say that another node serves the pair.
 
 ## Premise
 
 - Read, at `9574133`: the pair's road of `node.rs` ends a 409 that lasts 30 s with `Exit::NameInUse`, which `finish`
-  says as "another node serves this pair (409), ..." with 69 (`crates/podssh-cli/src/node.rs:468`); each road beside
+  says as "another node serves this pair (409), ..." with 69 (`crates/podssh-cli/src/node.rs:465`); each road beside
   it (the transit relay, croc's bridge, the last fallbacks, the members) passes the pair's road's end through.
 - Read, at `9574133`: the Piping Server road of `node_piping.rs`, which serves the pair's road beside its door, said
   the pair's road's fault as "the pair's road ended: ...; the Piping Server road goes on" and kept nothing of it; when
@@ -6694,7 +6694,7 @@ cause: no pair is stored under the label. The manual's EXIT STATUS said neither 
 
 - Read, at `9574133`: `ssh`'s road to a node says each refusal of `pairs::operator_part` with 255
   (`crates/podssh-cli/src/ssh/node.rs:243`), as each failure of the connection; `operator` and `proxy node://NAME`
-  report the refusal's own code, 78 (`crates/podssh-cli/src/pairs.rs:40`).
+  report the refusal's own code, 78 (`crates/podssh-cli/src/pairs.rs:45`).
 - The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:174`) named the connection, the host key and the
   login, not a node of no pair.
 

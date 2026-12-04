@@ -3627,7 +3627,7 @@ The copies do ask the net (read 2026-11-02). Each reads its operand with its own
 (`crates/podssh-cli/src/cp/mod.rs:324`, `crates/podssh-cli/src/sftp/mod.rs:228`,
 `crates/podssh-cli/src/edit/mod.rs:153`), which reads the destination's node before its host
 (`crates/podssh-cli/src/ssh/resolve.rs:86`), and a name alone there in the net
-(`crates/podssh-cli/src/ssh/node.rs:44` says "crate::net::lookup::bare(text)"); the copy's link then reaches `Transport::Node` through the pair
+(`crates/podssh-cli/src/ssh/node.rs:44` says "crate::net::lookup::bare_checked(text)"); the copy's link then reaches `Transport::Node` through the pair
 (`crates/podssh-cli/src/cp/link.rs`, lines 161-162 at `6a62cdc`). So `podssh cp FILE lab:PATH` and `podssh sftp lab`
 already resolve to the member's node. What was missing: a test that proves it, the manual's and
 the documents' words, and the copies' own test of one server, which compared the operands as
@@ -5034,7 +5034,7 @@ of podssh's.
 
 ## Premise
 
-- `crates/podssh-cli/src/man/notes_pair.rs:178` says "Tailscale's free servers for tailcat", and
+- `crates/podssh-cli/src/man/notes_pair.rs:179` says "Tailscale's free servers for tailcat", and
   `crates/podssh-cli/src/man/notes_ssh.rs:244` says "Four words name public forwarders".
 - `docs/carriers.md` (the forward road, item 7 and its "Ruled out"; the reverse road, item 2):
   Tailscale's main fleet serves Tailscale's clients; the public Wisp lists come from web proxies
@@ -11115,7 +11115,7 @@ through a relay. A feature of the mesh (Q63; Q77, the fallbacks that exist).
 - Read: `pipe` does not refuse a terminal on stdin (no such check in `crates/podssh-cli/src/pipe/`
   at `3bb42ea`); the issue's "as `pipe` does" is not this code's.
 - Read: the exit lends its egress on the node's roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:313-325`); a carrier is one more road for it (T-596).
+  (`crates/podssh-cli/src/man/notes_pair.rs:314-326`); a carrier is one more road for it (T-596).
 
 ## Approach
 
@@ -11469,8 +11469,8 @@ roads, and a carrier must be one of them.
 ## Premise
 
 - Read: the exit goes on the pair's, the iroh, the DERP, the transit and the Piping Server roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:324-325`), and needs the net's role exit, signed by
-  its owner (`:319-320`).
+  (`crates/podssh-cli/src/man/notes_pair.rs:325-326`), and needs the net's role exit, signed by
+  its owner (`:320-321`).
 - Read: `podssh exit NAME --listen` gives SOCKS5, SOCKS4a and HTTP CONNECT on a loopback address
   (`docs/STATUS.md:173`).
 - In the issue's case the end with egress starts the channel (`ssh -T sandbox CMD`), so the node
@@ -17407,7 +17407,7 @@ of these for those commands.
 ## Premise
 
 - Read: `podssh net` gives 65 (`EX_DATAERR`) for a document or a file that cannot be used, a key of another member
-  (`crates/podssh-cli/src/net/doc.rs:193`), a document that `take` refuses, a false case of `policy test` and a
+  (`crates/podssh-cli/src/net/doc.rs:228`), a document that `take` refuses, a false case of `policy test` and a
   widened policy of `policy diff --exit-code`; 66 (`EX_NOINPUT`) for a missing FILE of `take`
   (`crates/podssh-cli/src/net/mod.rs:314`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:124`)
   and `gateway set` (`crates/podssh-cli/src/net/gateway_cmd.rs:139`).
@@ -18132,3 +18132,134 @@ Clippy of the gate's packages and of `--features podssh-cli/iroh-test`: clean; `
 second `add` that drops the tunnel fails `a_second_add_keeps_what_it_does_not_name_and_a_bad_name_or_ticket_is_refused`
 ("the member n1 unchanged (kept: iroh ticket)"), and the test passes on the code. Each UNVERIFIED above holds by these
 runs.
+
+# T-1123: A net member's name takes upper case that no pair label takes, and a bad label says no cause
+
+**Source:** the outside black-box pass of 2026-12-04 (a debug binary of `main` at `86294a7`, the documents alone), findings 1, 2 and 9
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+1. `podssh net add Lab KEY`, `net add LAB2 KEY` and `net mint-token Upper --token-file F` exit 0. Then `podssh ssh
+   node://Lab` exits 64: `the label "Lab" is not a pair name ('L' is not allowed: the relay takes only lower-case
+   letters)`. Joining the "Upper" token prints `podssh node Upper serves with it`, and `podssh node Upper ...` exits 64
+   with the same line. The key file is case-folded (`node-upper.key`), so a second member "UPPER" joined on that host
+   fails 78. The manual says "A member's name is a destination", and docs/cli.md gave no case rule for it.
+2. With `PODSSH_LAST_RESORT=no`, `podssh ssh Lab true` (Lab a member) exits 255 with the label's line, where `podssh
+   ssh node://Lab true` exits 64. With the defaults, `podssh ssh Lab` raced five roads of other parties for a name that
+   can never be a pair (still running at 30 s, seen once).
+3. A route's or a share's name of 129 lower-case letters is refused (64) with the character rule (`lower-case letters,
+   digits, '.', '-' and '_', not first '-' or '.'`), though its cause is the length (128 passes). The labels `.lab`
+   and `node://-x` are refused with no reason (`the label ".lab" is not a pair name`). Over 128, `the label is longer
+   than 128 characters`. The manual gave neither the length nor the first character's rule. "The relay takes only
+   lower-case letters" is untrue of a label that no relay reads: the relay names a pair `p-HEX` itself, and `relay
+   status --pair-file F Lab` ("NAME is then only the label shown") is refused 64 all the same.
+
+## Premise
+
+Read at `8b37636`:
+
+- `crates/podssh-cli/src/net/doc.rs`: `check_name` took letters of either case, `-` and `_`, 63 at most, not first
+  `-`, for a net, a member, a tag and a role, with one line for each cause. `net add` (`crates/podssh-cli/src/net/edit.rs`,
+  `add`), `net mint-token` (`crates/podssh-cli/src/net/mint_token.rs`), `net invite` (`crates/podssh-cli/src/net/invite.rs`),
+  the offer of a code (`crates/podssh-cli/src/net/invitation.rs`) and a token read (`crates/podssh-cli/src/net/token.rs`)
+  each checked a member's name by it.
+- `crates/podssh-ws/src/names.rs`: `check_node_name` is `pod_core::names::check_node_name` (podcrates `v0.88.0`, taken
+  by T-1120): 1 to 128 bytes, lower case, not first `-` or `.`. Its words: `"the pair name is longer than 128
+  characters"`, `"{name:?} is not a pair name"` for a first `-` or `.`, and `"... ('L' is not allowed: the relay takes
+  only lower-case letters)"`. pod-relay's `check_label` (`PodUtils/podcrates:crates/pod-relay/src/pair/error.rs`) puts
+  "the label" in the place of "the pair name".
+- `crates/podssh-cli/src/ssh/node.rs`, `destination`: a bare word that `net::lookup::bare` finds as a member became
+  `node://NAME` with no check of the label, so resolution went on and the label failed later, at 255, after the roads
+  had started.
+- The lines of a route's and a share's name (`crates/podssh-cli/src/node.rs`, `crates/podssh-cli/src/node_unix.rs`,
+  `crates/podssh-cli/src/share/file.rs`, `crates/podssh-cli/src/share/mod.rs`, `crates/podssh-cli/src/net/edit.rs`)
+  said `NODE_NAME_RULE` whatever the cause; those of `ssh/iroh.rs`, `ssh/derp.rs`, `net/policy_cmd.rs` and `grants.rs`
+  said no cause.
+
+## Approach
+
+1. One rule for a member's name and a pair's label: `doc::check_member_name` is `check_name` and lower case alone. `net
+   add`, `net mint-token`, `net invite`, the offer that `net join` reads and the token that `net join --token-file`
+   reads use it. A document read keeps `check_name`.
+2. `net::lookup::bare_checked`: a member found by its name alone is checked as a label (`pairs::check_label`) in
+   `ssh::node::destination`, so `podssh ssh Lab` refuses 64 at resolution, before any road.
+3. `podssh_ws::names::node_name_refusal` and `check_named` say the cause of a name that pod-core refuses: `it is
+   empty`, `it has N characters, 128 at most`, `it begins with '.': a name begins with a lower-case letter, a digit or
+   '_'`, `'L' is upper case: a name takes lower-case letters, digits, '.', '-' and '_' alone`, `'/' is not allowed:
+   ...`. pod-core alone decides: a name has a refusal exactly when pod-core refuses it, and a cause not found keeps
+   pod-core's words. `pairs::check_label` and each line of a route's and a share's name take it; a name longer than a
+   name can be is shown cut after 32 characters. `check_name` says its cause the same way.
+4. The manual (`podssh node`'s Routes note, `podssh net`'s note of a member's name, `relay status --pair-file`) and
+   docs/cli.md say the lengths (128 and 63), the first character, and the case rule.
+5. A COORD ask for podcrates (to file by the main session; Rule Q3): pod-core's `check_node_name` to give its cause as
+   a type (`NameError::{Empty, Long(n), First(c), Upper(c), Char(c)}` or the like), to say the first character's cause,
+   and not to say "the relay takes" for a name that names a label; podssh's `node_name_cause` then goes.
+
+## Decision
+
+- **Refuse upper case in a member's name; fold no case.** A member's name is a destination (`node://NAME`, `podssh ssh
+  NAME`), a pair's label and a key file's name, and each of those is lower case. Lost: folding the name to lower case
+  everywhere, which would make `Lab` and `lab` one member in the net, change what the owner typed in a signed
+  document, and leave the label's own rule (pod-core) the one place that refuses; and a name taken as written with the
+  key file folded, which is finding 1's collision (78).
+- **A document read keeps the old rule.** A net signed by an older podssh with a member "Lab" still reads, so that one
+  bad name does not take the whole net from each end. `podssh ssh Lab` then refuses it (64) with the label's line and
+  "its owner names it again in lower case"; `net rm Lab` still works, and `net add Lab KEY` is refused (64). Lost:
+  refusing the document (65), which would cut each end off its net for a name.
+- **A net's name, a tag and a role keep upper case**: none is a pair's label or a destination. Lost: one case rule for
+  all, which would refuse documents of today for no defect.
+- **A member found by its name alone, whose name no pair takes, is refused (64), not read as a host.** The word names
+  a member of the user's own net; a host of the same word would be a surprise, and a race of other parties' roads for
+  it is finding 2. Lost: falling back to a host named `Lab`.
+- **`relay status --pair-file F NAME` still takes a label's form.** NAME there is shown, and is said again in the
+  line of an expired pair (`podssh relay pair NAME`), so a name that the store would refuse would be a suggestion that
+  fails. The reason changed instead: no line says "the relay takes" for a label. Lost: any word as NAME there, a
+  second rule for one word.
+- **podssh says the cause, pod-core decides.** The causes are podssh's glue until podcrates answers the ask of the
+  Approach; a test holds that a refusal exists exactly when pod-core refuses, so the two cannot disagree on what
+  passes. Lost: rewording pod-core's lines by a search of their words (the fragile way that T-1120 removed); waiting
+  for podcrates with the wrong words in each release.
+- **A token of an older mint-token for an upper-case name is refused at `net join` (65)**, before its key file is
+  named: the token is a document. A code's offer with one is refused as the peer's words. Lost: joining it under a
+  folded file name, finding 1's collision.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-ws --lib names::
+cargo test -p podssh-cli --lib pairs::
+cargo test -p podssh-cli --lib net::
+cargo test -p podssh-cli --test names
+cargo test -p podssh-cli --test node --test net --test net_invite --test net_join_token --test share --test node_copy
+cargo test -p podssh-cli --test chat_cli --test ssh_args --test serve_install
+cargo test -p podssh-cli --lib man
+cargo test -p podssh-cli --test man_page
+```
+
+## Done
+
+Drafted 2026-12-04 by a drafting agent; not built or run in the draft. Files: `crates/podssh-ws/src/names.rs`
+(`node_name_refusal`, `check_named`, `node_name_cause`, `NODE_NAME_MOST`; the table `a_refused_name_says_its_cause`),
+`crates/podssh-cli/src/net/doc.rs` (`check_name` with its cause, `check_member_name`, `NAME_MOST`),
+`crates/podssh-cli/src/net/lookup.rs` (`bare_checked`), `crates/podssh-cli/src/ssh/node.rs` (`destination` by it),
+`crates/podssh-cli/src/pairs.rs` (`check_label` and its table), `net/edit.rs`, `net/mint_token.rs`, `net/invite.rs`,
+`net/invitation.rs`, `net/token.rs`, `net/policy_cmd.rs`, `net/tests.rs`, `node.rs`, `node_unix.rs`, `share/file.rs`,
+`share/mod.rs`, `ssh/iroh.rs`, `ssh/derp.rs`, `grants.rs`, `man/notes_pair.rs`, `man/notes_net.rs`,
+`man/notes_relay.rs`, `docs/cli.md`, and the new test target `crates/podssh-cli/tests/names.rs`
+(`each_command_that_takes_a_name_holds_one_rule`, `a_member_named_in_upper_case_is_refused_before_any_road`).
+
+Merged and run 2026-12-04 by the main session (Linux x86_64, Rust 1.99.0): `cargo test -p podssh-ws --lib names::`
+3 passed; `cargo test -p podssh-cli --lib` 1529 passed, 1 ignored (after `llms-full.txt` was written again for the
+manual's change); `--test names` 2 passed (each refusal one line, as the test asserts), `--test node` 11, `--test net`
+13, `--test net_invite` 6, `--test net_join_token` 4, `--test share` 18, `--test node_copy` 3, `--test chat_cli` 12,
+`--test ssh_args` 9, `--test serve_install` 4, `--test man_page` 40, each passed. Clippy of podssh-ws and podssh-cli
+(`-D warnings -A clippy::collapsible_if`) and `cargo fmt -p podssh-ws -p podssh-cli -- --check` clean. `llms.txt` did
+not change. The planted defect (a `check_member_name` that takes upper case fails
+`each_command_that_takes_a_name_holds_one_rule`) waits for the release checks (Q88). The COORD ask of the
+Approach, item 5, waits to be filed by the lead.

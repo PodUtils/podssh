@@ -112,9 +112,7 @@ pub(crate) fn parse(words: &[String], caller_line: Option<&str>) -> Result<Vec<U
                 "{word}: a unix-connect: TARGET has a route, which the operator names: ROUTE={word}"
             )));
         };
-        podssh_ws::names::check_node_name(name).map_err(|_| {
-            Refusal::usage(format!("{word}: {name:?} is not a route: {}", podssh_ws::names::NODE_NAME_RULE))
-        })?;
+        podssh_ws::names::check_named(name, "a route").map_err(|why| Refusal::usage(format!("{word}: {why}")))?;
         let path = target.strip_prefix(PREFIX).unwrap_or(target);
         check_path(word, path)?;
         routes.push(UnixRoute { name: name.to_string(), path: path.to_string(), caller_line: false });

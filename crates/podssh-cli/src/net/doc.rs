@@ -95,17 +95,52 @@ pub struct Doc {
     whole: Map<String, Value>,
 }
 
-/// Whether `name` can name a net or a member: letters, digits, `-` and `_`,
-/// 63 at most, not first `-`; never a dot, so that no DNS name is one, and
-/// the label of a pair takes it.
+/// The longest name of a net, a member, a tag or a role.
+pub const NAME_MOST: usize = 63;
+
+/// Whether `name` can name a net, a tag or a role, or a member in a
+/// document read: letters, digits, `-` and `_`, 63 at most, not first `-`;
+/// never a dot, so that no DNS name is one. The refusal says its cause
+/// (T-1123).
 pub fn check_name(name: &str) -> Result<(), String> {
-    let ok = !name.is_empty()
-        && name.len() <= 63
-        && !name.starts_with('-')
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-    match ok {
-        true => Ok(()),
-        false => Err(format!("{name:?} is not a name: letters, digits, '-' and '_', 63 at most, not first '-'")),
+    let cause = if name.is_empty() {
+        "it is empty".to_string()
+    } else if name.len() > NAME_MOST && name.is_ascii() {
+        // A longer name beyond ASCII is said by its first such character.
+        format!("it has {} characters, {NAME_MOST} at most", name.len())
+    } else if name.starts_with('-') {
+        "it begins with '-'".to_string()
+    } else if let Some(bad) = name.chars().find(|c| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))) {
+        format!("{bad:?} is not allowed: letters, digits, '-' and '_' alone, and no dot")
+    } else {
+        return Ok(());
+    };
+    Err(format!("{} is not a name: {cause}", shown(name)))
+}
+
+/// Whether `name` can name a new member: [`check_name`], in lower case
+/// alone. A member's name is the label of its pair (`node://NAME`, `podssh
+/// node NAME`), which takes no upper-case letter, and names its key file,
+/// which a host may fold to one case (T-1123). A document read keeps
+/// [`check_name`], so that a net whose older member has an upper-case
+/// letter still reads; reaching that member is refused by the label's rule.
+pub fn check_member_name(name: &str) -> Result<(), String> {
+    check_name(name)?;
+    match name.chars().find(char::is_ascii_uppercase) {
+        Some(upper) => Err(format!(
+            "{name:?} is not a name: {upper:?} is upper case, and a member's name is the label of its pair, which \
+             takes lower-case letters alone"
+        )),
+        None => Ok(()),
+    }
+}
+
+/// A name as a refusal shows it: quoted, cut after 32 characters when it is
+/// longer than a name can be.
+fn shown(name: &str) -> String {
+    match name.len() > NAME_MOST {
+        true => format!("{:?}...", name.chars().take(32).collect::<String>()),
+        false => format!("{name:?}"),
     }
 }
 

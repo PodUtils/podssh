@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1053 entries: 2 open, 19 partial, 15 blocked, 1017 done.**
+**1054 entries: 2 open, 19 partial, 15 blocked, 1018 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 5 | 3 | 117 | 125 |
-| P2 | 1 | 11 | 4 | 383 | 399 |
+| P2 | 1 | 11 | 4 | 384 | 400 |
 | P3 | 1 | 3 | 8 | 516 | 528 |
-| **All** | 2 | 19 | 15 | 1017 | 1053 |
+| **All** | 2 | 19 | 15 | 1018 | 1054 |
 
 ## Entries
 
@@ -1129,3 +1129,4 @@ repository and CI).
 | [T-1120](cli.md) | P3 | S | M10 | feature | done | podssh takes the lines of podcrates `v0.88.0`: forwarder and pair-file words, DNS causes as kinds, lower-case node names, and `Class::IoErr` |
 | [T-1121](roads.md) | P3 | S | M10 | chore | done | A workflow for T-898's harnesses: the split HTTP road through squid, and the HTTP/2 road through Apache's `H2WebSockets` |
 | [T-1122](relay.md) | P3 | S | M10 | feature | done | The relay role's iroh relay at version 3: the challenge bound to the relay's URL |
+| [T-1123](mesh.md) | P2 | S | M10 | defect | done | A net member's name takes upper case that no pair label takes, and a bad label says no cause |

@@ -185,8 +185,7 @@ fn wanted<'a>(doc: &Doc, word: &'a str) -> Result<Want<'a>, Refusal> {
         },
     };
     if let Some(route) = route {
-        podssh_ws::names::check_node_name(route)
-            .map_err(|_| Refusal::usage(format!("TO {word}: {route:?} is not a route")))?;
+        podssh_ws::names::check_named(route, "a route").map_err(|why| Refusal::usage(format!("TO {word}: {why}")))?;
     }
     if doc.member(node).is_none() {
         return Err(Refusal::usage(format!("TO {word}: the net {} has no member {node}; TO is {forms}", doc.name)));

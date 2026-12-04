@@ -41,7 +41,7 @@ pub type Named = (Option<String>, String, Option<String>);
 pub fn destination(text: &str) -> Result<Option<Named>, String> {
     // A member of the net by its name alone, as MagicDNS names one (T-429).
     let Some(rest) = text.strip_prefix(SCHEME) else {
-        return Ok(crate::net::lookup::bare(text).map(|(u, n)| (u, n, None)));
+        return Ok(crate::net::lookup::bare_checked(text)?.map(|(u, n)| (u, n, None)));
     };
     let rest = rest.trim_end_matches('/');
     let (user, name) = match rest.rsplit_once('@') {

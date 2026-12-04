@@ -154,6 +154,20 @@ fn names_have_no_dot_and_roles_are_known() {
     for bad in ["", "lab.example", "-lab", "a b", "a/b", long.as_str()] {
         assert!(doc::check_name(bad).is_err(), "{bad}");
     }
+    // A member's name is a pair's label too (T-1123): lower case alone; a
+    // net's name and a tag keep upper case. Each refusal says its cause.
+    assert!(doc::check_member_name("lab-1_a").is_ok());
+    for (bad, says) in [
+        ("X", "'X' is upper case"),
+        ("Lab", "'L' is upper case"),
+        ("", "it is empty"),
+        ("-lab", "it begins with '-'"),
+        ("lab.example", "'.' is not allowed"),
+        (long.as_str(), "it has 64 characters, 63 at most"),
+    ] {
+        let why = doc::check_member_name(bad).unwrap_err();
+        assert!(why.contains("is not a name") && why.contains(says), "{bad:?}: {why}");
+    }
     assert_eq!(doc::parse_roles("node, exit,node").unwrap(), ["node", "exit"]);
     assert!(doc::parse_roles("node,funnel").unwrap_err().contains("not a role"));
     assert!(doc::parse_roles(",").is_err());

@@ -34,6 +34,20 @@ pub fn bare(text: &str) -> Option<(Option<String>, String)> {
     member(name).filter(|m| m.has_role("node")).map(|m| (user, m.name))
 }
 
+/// [`bare`], its name checked as a pair's label: a member's name that no
+/// pair can take, from an older owner's document, is refused (64) before
+/// any road races for it (T-1123).
+pub fn bare_checked(text: &str) -> Result<Option<(Option<String>, String)>, String> {
+    let Some((user, name)) = bare(text) else { return Ok(None) };
+    crate::pairs::check_label(&name).map_err(|refusal| {
+        format!(
+            "{text:?} is a member of the net, reached as node://{name}: {}; its owner names it again in lower case",
+            refusal.message
+        )
+    })?;
+    Ok(Some((user, name)))
+}
+
 /// The member's ticket of `kind`, as the owner wrote it.
 pub fn ticket(name: &str, kind: &str) -> Option<String> {
     member(name)?.tickets.get(kind).cloned()

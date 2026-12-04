@@ -42,7 +42,7 @@ pub const RELAY: &[&str] = &[
      its last 24 hours, how long is left too (expires in 5 h, at ...). On an operator's host, which stores no \
      pair, podssh relay status --pair-file FILE [NAME] asks the same of the pair in FILE. FILE may also be the \
      operator's part, which podssh relay pair --operator-file writes: the relay answers the status to its connect \
-     token. NAME is then only the label shown (else FILE). With --json, the pair's state is one object: schema \
+     token. NAME is then only the label shown (else FILE), and has a label's form all the same. With --json, the pair's state is one object: schema \
      (1), podssh, label, online, sessions, expires (RFC 3339), seconds_left and halted, for a check. It has \
      halt_reason where the pair's owner halted it with words (podssh relay halt).",
     "podssh relay pair NAME --code gives the operator's part by a short code in place of a file: the pair stored \

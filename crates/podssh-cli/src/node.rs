@@ -264,9 +264,8 @@ pub(crate) fn targets_of(words: &[String], no_e2e: bool) -> Result<Vec<Route>, R
     for word in &crate::node_unix::tcp_words(words) {
         let (name, target) = match word.split_once('=') {
             Some((route, target)) => {
-                podssh_ws::names::check_node_name(route).map_err(|_| {
-                    Refusal::usage(format!("{word}: {route:?} is not a route: {}", podssh_ws::names::NODE_NAME_RULE))
-                })?;
+                podssh_ws::names::check_named(route, "a route")
+                    .map_err(|why| Refusal::usage(format!("{word}: {why}")))?;
                 (Some(route.to_string()), target)
             }
             None => (None, word.as_str()),
@@ -295,9 +294,7 @@ pub(crate) fn label_and_route(text: &str) -> Result<(String, Option<String>), Re
     };
     pairs::check_label(label)?;
     if let Some(route) = route {
-        podssh_ws::names::check_node_name(route).map_err(|_| {
-            Refusal::usage(format!("{text}: {route:?} is not a route: {}", podssh_ws::names::NODE_NAME_RULE))
-        })?;
+        podssh_ws::names::check_named(route, "a route").map_err(|why| Refusal::usage(format!("{text}: {why}")))?;
     }
     Ok((label.to_string(), route.map(str::to_string)))
 }

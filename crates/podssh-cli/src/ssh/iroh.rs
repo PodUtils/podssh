@@ -70,7 +70,7 @@ pub fn destination(text: &str) -> Result<Option<Destination>, String> {
     };
     let (ticket, route) = match named.split_once('/') {
         Some((ticket, route)) => {
-            podssh_ws::names::check_node_name(route).map_err(|_| format!("{text:?}: {route:?} is not a route"))?;
+            podssh_ws::names::check_named(route, "a route").map_err(|why| format!("{text:?}: {why}"))?;
             (ticket, Some(route.to_string()))
         }
         None => (named, None),
