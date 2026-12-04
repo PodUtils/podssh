@@ -16707,8 +16707,8 @@ podcrates, not a change here.
 
 ## Prove
 
-The issue exists and is mapped (`cargo todo issues --block 349`), and each finding has an answer of podcrates (a fix, or a reason). A test that does not
-exist yet: faults 1 and 2 against the responder, each with its answer read.
+The issue exists and is mapped (`cargo todo issues --block 349`), and each finding has an answer of podcrates (a fix, or a reason). Faults 1 and
+2 against the responder, each with its answer read: `CARGO_BUILD_JOBS=4 cargo test -p podssh-cli --test carrier_dns_faults`.
 
 ## Done
 
@@ -16720,6 +16720,60 @@ podssh took the tag (T-877's `## Correction` names what its glue sets for the la
 finding 4, the DoH `Datagrams` (for T-900), the run through `unbound` in podcrates' CI (podssh runs one natively), and
 three asks of the merge (the zone's characters, the addresses of `resolv.conf`, the record types of a TXT answer).
 Step 3 goes on with each answer.
+
+2026-12-04 (a draft; each result UNVERIFIED until the merge). Each answer read in pod-link and pod-dns at podcrates
+`v0.88.0` (`ccfca29`, the tag that podssh pins):
+
+- Finding 1, answered (PodUtils/podcrates@T-1164, `v0.83.0`): `answer` sends NOERROR with no record and AA for a name of
+  the zone of another type and for a TXT name that does not decode
+  (PodUtils/podcrates:crates/pod-link/src/dns/server.rs:357-360; `decode_query`,
+  PodUtils/podcrates:crates/pod-link/src/dns/wire.rs:143-155), REFUSED out of the zone (server.rs:350-352), each with
+  the bytes of its question (PodUtils/podcrates@T-1170).
+- Finding 2, answered (PodUtils/podcrates@T-1165, `v0.83.0`): a new session id takes a slot only where its datagram is a
+  part of the first record (server.rs:372-377): `hello::part`
+  (PodUtils/podcrates:crates/pod-link/src/dns/hello.rs:36-50) takes a DATA at the sequence `start + index` whose part 0
+  opens a TLS handshake record of a ClientHello; a poll, a PROBE, junk and a DATA that opens no ClientHello get the
+  empty NOERROR and no slot. A session silent for `Dns::handshake_quiet` (5 s,
+  PodUtils/podcrates:crates/pod-link/src/dns.rs:83; podssh's node at least its poll-max and 1 s,
+  `crates/podssh-cli/src/carrier_dns.rs:81`) frees its slot (server.rs:143-155).
+- Finding 3, answered (PodUtils/podcrates@T-1166, `v0.83.0`): a held poll, `DnsSettings::hold` (server.rs:401-407),
+  which T-877 sets.
+- Finding 4, answered (PodUtils/podcrates@T-1167, `v0.84.0`): `Dns::bare`, the ARQ with no TLS
+  (PodUtils/podcrates:crates/pod-link/src/dns.rs:125-137). podssh's road keeps the form with TLS (`carrier` sets no
+  `bare`).
+- The DoH `Datagrams`, answered (PodUtils/podcrates@T-1168, `v0.84.0`, `Dns::over_https`): T-900 took it.
+- The run through `unbound` in podcrates' CI, answered (PodUtils/podcrates@T-1169, `v0.88.0`, COORD-164 of podcrates):
+  PodUtils/podcrates:crates/pod-link/tests/dns_unbound.rs pairs two links through unbound 1.19.2 with its defaults (it
+  asks the minimised names with type A), run by PodUtils/podcrates:scripts/ci/unbound-tests.sh in the job `test` of
+  `ci.yml`, where a skip fails; no defect of the carrier showed.
+- The three asks of the merge, open: podcrates' record at `ccfca29` has no entry for any of them (it maps
+  PodUtils/podcrates@T-1164 to PodUtils/podcrates@T-1171 to #349, and its HANDOFF counts #349 as answered for
+  `v0.88.0`), and the source has none. (a) The addresses of `resolv.conf`'s `nameserver` lines:
+  PodUtils/podcrates:crates/pod-hostprobe/src/probes/network.rs:74 counts the lines alone. (b) The type of each record
+  that `pod_dns::txt::Answer` does not read: it keeps TXT and CNAME alone
+  (PodUtils/podcrates:crates/pod-dns/src/txt.rs:281-283). (d) The zone's characters: `zone_wire` checks the lengths of
+  the labels alone (PodUtils/podcrates:crates/pod-link/src/dns/wire.rs:67-80). podssh's copies hold each meanwhile
+  (T-875's Decisions 3 and 4, T-877's Decision 6).
+
+The test: `crates/podssh-cli/tests/carrier_dns_faults.rs` starts a node with `--carrier dns:FILE` and sends queries
+written by hand straight to its responder, each answer read within 3 s. Fault 1: an A query of a partial name, of the
+zone and of a datagram's own name, and TXT names that do not decode (a `-`, digits out of base32, under the 8 bytes of a
+header, the zone in mixed case), each NOERROR, its own id, QR and AA set, RA clear, no record, its question byte for
+byte; a name out of the zone REFUSED with AA clear (the RCODE is read); the node lives on and answers again. Fault 2:
+new session ids that carry no part of a ClientHello, 64 of each kind (a poll, a PROBE, a DATA at sequence 0 whose bytes
+open no TLS record, junk), each an empty NOERROR; sent again each second (a slot taken would stay taken), while an
+operator through the same node carries 4 KiB whole, both ends 0. Run: `CARGO_BUILD_JOBS=4 cargo test -p podssh-cli
+--test carrier_dns_faults`, UNVERIFIED.
+
+The plant: the defects would be pod-link's, a git dependency, so no patch under `scripts/plants/` (those patch this
+repository). At the merge, a local copy of pod-link at `ccfca29`, named by a `[patch]` table of the podcrates git source
+in the workspace's `Cargo.toml`: (1) `return;` in place of the empty answer at server.rs:359 must fail fault 1 at its
+first case (no answer); (2) `hello::part(...).or(Some(hello::Part { index: 0, count: 1 }))` at server.rs:373 (each poll
+and PROBE id holds a slot, as at `v0.82.1`) must fail fault 2 (the operator 69 at its handshake time limit). UNVERIFIED.
+
+What waits: the test's run and the plant at the merge; then the three asks. COORD-139 (#349) stays open, and so does
+this entry, until podcrates answers them: amend COORD-139's body with them as open at `v0.88.0`, as podcrates' HANDOFF
+counts #349 as answered.
 
 # T-877: The DNS road: `--carrier dns:FILE` over pod-link, and the node that answers it
 
