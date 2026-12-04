@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1053 entries: 3 open, 34 partial, 15 blocked, 1001 done.**
+**1053 entries: 3 open, 33 partial, 15 blocked, 1002 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 3 | 116 | 125 |
 | P2 | 1 | 21 | 4 | 373 | 399 |
-| P3 | 2 | 7 | 8 | 511 | 528 |
-| **All** | 3 | 34 | 15 | 1001 | 1053 |
+| P3 | 2 | 6 | 8 | 512 | 528 |
+| **All** | 3 | 33 | 15 | 1002 | 1053 |
 
 ## Entries
 
@@ -1127,5 +1127,5 @@ repository and CI).
 | [T-1118](robustness.md) | P1 | S | M10 | defect | partial | interop's `faults.jitter` stalled once in CI: 3,646,435 of 5,000,000 bytes back, then nothing for 300 s |
 | [T-1119](ssh.md) | P3 | S | M10 | feature | partial | The node's road on the slow link: a key's echo beside a download, behind podcrates' outbound framing |
 | [T-1120](cli.md) | P3 | S | M10 | feature | done | podssh takes the lines of podcrates `v0.88.0`: forwarder and pair-file words, DNS causes as kinds, lower-case node names, and `Class::IoErr` |
-| [T-1121](roads.md) | P3 | S | M10 | chore | partial | A workflow for T-898's harnesses: the split HTTP road through squid, and the HTTP/2 road through Apache's `H2WebSockets` |
+| [T-1121](roads.md) | P3 | S | M10 | chore | done | A workflow for T-898's harnesses: the split HTTP road through squid, and the HTTP/2 road through Apache's `H2WebSockets` |
 | [T-1122](relay.md) | P3 | S | M10 | feature | open | The relay role's iroh relay at version 3: the challenge bound to the relay's URL |
