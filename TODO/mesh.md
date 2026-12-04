@@ -18196,7 +18196,7 @@ Read at `8b37636`:
    name can be is shown cut after 32 characters. `check_name` says its cause the same way.
 4. The manual (`podssh node`'s Routes note, `podssh net`'s note of a member's name, `relay status --pair-file`) and
    docs/cli.md say the lengths (128 and 63), the first character, and the case rule.
-5. A COORD ask for podcrates (to file by the main session; Rule Q3): pod-core's `check_node_name` to give its cause as
+5. A COORD ask for podcrates (filed as COORD-166, #389, 2026-12-04; Rule Q3): pod-core's `check_node_name` to give its cause as
    a type (`NameError::{Empty, Long(n), First(c), Upper(c), Char(c)}` or the like), to say the first character's cause,
    and not to say "the relay takes" for a name that names a label; podssh's `node_name_cause` then goes.
 
@@ -18264,3 +18264,8 @@ T-1126). Clippy of podssh-ws and podssh-cli
 not change. The planted defect (a `check_member_name` that takes upper case fails
 `each_command_that_takes_a_name_holds_one_rule`) waits for the release checks (Q88). The COORD ask of the
 Approach, item 5, waits to be filed by the lead.
+
+2026-12-04, at the merge's review: the other callers of `ssh::node::destination` were read. `mcp/allow.rs` gives its
+refusal for a `node://` destination, and a bare member's name goes to the child `podssh ssh`, which refuses it with 64;
+`cp/operand.rs` reads it only to tell whether two operands are one server, and the copy's connection resolves through
+`ssh/resolve.rs`, which gives the refusal. No entry is needed for them. The ask for podcrates is COORD-166 (#389).

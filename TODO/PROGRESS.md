@@ -64,10 +64,9 @@ Read on 2026-12-04, during a session on a cloud container; the next session may 
    `pod-relay-serve` last. The plan (Q101): each crate may link C and declares Rust 1.97 and edition 2024; podssh takes it by a
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
-8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). The drafts of 2026-12-03 and
-   2026-12-04 (T-110, T-660, T-820, T-1118, T-1119, T-1120, T-1122, T-666, the Q88 batch, T-876) are merged and their
-   worktrees removed; their branches stay on GitHub as `wip/w-*`. In work on 2026-12-04: T-1085's draft (`w-t1085`) and
-   an outside black-box pass of the day's features (T-809's kind).
+8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). No draft waits: each draft of
+   2026-12-03 and 2026-12-04 (T-110, T-660, T-666, T-820, T-876, T-1085, T-1118 to T-1127, the Q88 batch) is merged and
+   its worktree removed; the branches stay on GitHub as `wip/w-*`.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -88,8 +87,7 @@ Read on 2026-12-04, during a session on a cloud container; the next session may 
 
 ## Next
 
-In order: (1) read the gate of the newest push; a red job is the first task; (2) merge the five drafts of the black-box findings (`w-t1123` to `w-t1127`)
-(the black-box pass of 2026-12-04; an integrator merges them on `w-merge2`), then file their COORD asks for podcrates;
+In order: (1) read the gate of the newest push; a red job is the first task; (2) watch COORD-166 (#389, four failure lines of podcrates);
 (3) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one: COORD-165 (#388, asks 1
 and 2), COORD-139 (#349, asks 7 to 9), T-304 (COORD-164, #387), T-1076 (PodUtils/podcrates#277); (4) T-1109 and T-1118
 wait for a second sighting or some days of green `gate (release)`; (5) a next outside black-box pass once the drafts

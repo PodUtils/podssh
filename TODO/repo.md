@@ -7729,6 +7729,15 @@ agent that read no source): `podssh mux`, the refusal lines of forwards, serve's
 planted defect caught by its test. What it proves: these features' documented error paths, on this host. What it does
 not: a run on Windows (the mux's pipe), and the next beta's candidate as a whole, which waits for T-684.
 
+2026-12-04, a third outside pass (an agent with the debug binary of `main` at `86294a7`, README, `docs/` and `podssh
+man`, no source), on the day's features: node and member names, `ping --load-apart` and `--iroh-ticket`, serve's pty
+against OpenSSH and podssh, `relay serve` with a node and an operator, and error lines of DNS, closed ports and proxies.
+No panic, hang or secret shown; serve's pty, exit codes and the role's roads matched the manual. Sixteen findings, each
+reproduced twice, filed as T-1123 to T-1127 and each done at `9ddf1ef`; four asks of podcrates are COORD-166 (#389).
+Learned: the pass's first runs raced the default last-resort roads and Least Authority's transit relay, hosts outside
+the test targets of `AGENTS.md`; a brief sets `PODSSH_LAST_RESORT=no`, `PODSSH_TRANSIT=no` and
+`PODSSH_FORWARDER_FALLBACK=no` from the start.
+
 # T-820: podssh's copies of shared code, as podcrates named them (COORD-131)
 
 **Source:** PodUtils/podcrates#221 (COORD-131, 2026-11-17, to all): the owner's ruling "Shared code" and podcrates'

@@ -5789,7 +5789,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
    (`crates/podssh-cli/src/man/notes_pair.rs:114`); the exit table's 69 points there
    (`crates/podssh-cli/src/man/data.rs:68`); the relay's Failover says that a host said as it fails is not said again
    (`crates/podssh-cli/src/man/facts.rs:360`).
-7. The asks for podcrates, for one COORD issue `(to podcrates)` that the main session opens:
+7. The asks for podcrates, in one COORD issue `(to podcrates)`, opened as COORD-166 (#389) on 2026-12-04:
    - `pod-dns`, `PodUtils/podcrates:crates/pod-dns/src/lookup.rs`, `without_address` (line 108 at `ccfca29`): an address
      inside a quoted name (`certificate not valid for name "1.1.1.1"`) becomes `"the address of the resolver"`, a
      description in quotes. Ask: keep a quoted address out of the replacement, or replace `name "ADDRESS"` as a whole by
