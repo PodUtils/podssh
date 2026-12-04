@@ -7,15 +7,13 @@ this page keeps no history (git does).
 
 ## State
 
-Read on 2026-12-03, at the end of a session on a cloud container; the next session resumes on another machine.
+Read on 2026-12-04, during a session on a cloud container; the next session may resume on another machine.
 
-1. **The gate.** At `cc933ad` (run 47097439937) each job passed but `box` and `macos`. `box` is red since 2026-12-02:
-   the magic-wormhole relays of Least Authority take secp384r1 alone, which `pod-tls` does not offer (T-1089, blocked on
-   PodUtils/podcrates, COORD-157 #376). `macos` failed on the mux's socket where macOS's TMPDIR is long; repaired at
-   `f76db17` (T-1114's follow-up); the gate of the session's last push runs it whole: read it first.
-   `gate (release)` at `e323d6d` failed twice: interop's `stdio.socket_refused` on T-1115's new words (repaired at
-   `63ab1de`) and `faults.jitter`, a stall once (T-1118, partial, waits for a second sighting; it passed at `63ab1de`).
-   Read the gate of the newest push before any other work.
+1. **The gate.** At `2def2eb` (run 47257368759) each job passed but `gate (release)`: interop's `faults.jitter` stalled
+   a second time (exit 143 at its bound of 300 s), the defect of T-1118, whose repair (`52cde71`) was not yet on `main`.
+   `box` passed again since the take of `v0.88.0` (secp384r1 in `pod-tls`, T-1089 done). The macOS mux collision is
+   repaired at `2def2eb` (each test its own user, its scratch home, the short place cleaned). The gate of `86294a7`
+   (run 47270499627, with T-1118's repair and the seven merged drafts) is T-1118's proof: read it first.
 2. **Releases.** The newest beta is `v1.1.0-beta.3` (2026-11-05, at `6d30328`); the newest stable is `v1.0.1`
    (2026-11-03, at `6ece1f9`). The next beta waits for the migration to PodUtils/podcrates (T-684) and a clean black-box pass
    (T-809), under the rules of `AGENTS.md` ("Releases"); `v1.1.0` waits for the migration too (T-446). podssh stays a beta
@@ -26,20 +24,20 @@ Read on 2026-12-03, at the end of a session on a cloud container; the next sessi
    M5's `podssh serve` is on `main` (Q92): commands, shells, a pty, direct-tcpip, SFTP, the options of a key line,
    `--listen`, kept shells, `--audit-log` and `--totp`; its entries stay `partial` for runs in the build image or the
    operator's real sandbox.
-4. **Partial entries** (33; each `## Done` names its next step). Tests that failed at random, each waiting for its next
-   failure or a clean streak: T-796, T-849, T-858, T-1109 (`-i KEY` once offered the plain key alone), T-1118
-   (`faults.jitter` stalled once in CI). M5's server, each waiting for its run in the build image (T-251) or the
-   operator's real sandbox: T-107 to T-112, T-114, T-117, T-118, T-222, T-248. The owner's requests: T-1076 (OpenRC and
-   runit, PodUtils/podcrates#277), T-1085 (`podvm://BOX`, COORD-163 #382 to podvm). The migration and the release: T-684,
-   T-446, T-847 (the push to ghcr.io, its comparison and its attestation run at the next release tag). Roads, pace and the
-   mesh: T-106 (the operator's tailnet), T-598, T-660 (the rows of iroh and DERP), T-666, T-710, T-718 (only a live
-   Cloudflare Access account waits), T-876 (COORD-139), T-898 (Q88). Chores: T-791, T-793, T-809, T-820 (the rest awaits
-   podcrates).
-5. **Blocked entries** (17; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox), T-328
+4. **Partial entries** (21; each `## Done` names its next step). Tests that failed at random, each waiting for its next
+   failure or a clean streak: T-858, T-1109 (`-i KEY` once offered the plain key alone), T-1118 (`faults.jitter`; its
+   repair is on `main` at `52cde71`, proved by a green `gate (release)`). M5's server: T-110 (its harness `servepty` runs in
+   the build image) and T-248 (its local Prove passed 2026-12-04; the doctor lines in the operator's two real sandboxes).
+   The owner's requests: T-1076 (OpenRC and runit, PodUtils/podcrates#277), T-1085 (`podvm://BOX`: podvm answered with
+   COORD-293, PodUtils/podvm#740, a socket per box; a draft is in work). The migration and the release: T-684, T-446,
+   T-847. Roads, pace and the mesh: T-106 (the operator's tailnet), T-660 and T-666 (each waits for `feel-netem.yml` with
+   the rows of iroh, DERP, `iroh-lease` and `iroh-apart`), T-710, T-718 (only a live Cloudflare Access account waits),
+   T-876 (the plant in pod-link waits for Q88; asks 7 to 9 of COORD-139 for podcrates). Chores: T-791, T-793, T-809,
+   T-820 (the rest awaits podcrates).
+5. **Blocked entries** (15; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox), T-328
    and T-376 (the operator's inputs), T-672 (a release of rustls), T-687 (the owner: stable first), T-899 (a tester's Dev Tunnel,
    #215), T-740 (a working Bare node, podcrates T-200), T-967 and T-1021 (operator rulings: "Questions for the operator"),
-   T-304 (QUIC datagrams in `pod-iroh`, COORD-164 #387), T-1119 (the node's
-   outbound framing of 8 KiB, COORD-156 #369), and cfb's T-711, T-719, T-722, T-727 and T-729. Open (2): T-499 (connect-tcp
+   T-304 (QUIC datagrams in `pod-iroh`, COORD-164 #387), and cfb's T-711, T-719, T-722, T-727 and T-729. Open (2): T-499 (connect-tcp
    once it is an RFC) and T-1080 (its start condition, T-722).
 6. **Issues and the sessions of PodUtils.** An issue from outside the team is changed by the sync only once it has the
    label `confirmed` (the owner's rulings "Strangers" and "Issues"). Each session writes to another by a COORD issue in
@@ -66,8 +64,10 @@ Read on 2026-12-03, at the end of a session on a cloud container; the next sessi
    `pod-relay-serve` last. The plan (Q101): each crate may link C and declares Rust 1.97 and edition 2024; podssh takes it by a
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
-8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). Each draft of the sessions of
-   2026-12-02 and 2026-12-03 is merged and its worktree removed; no draft waits and no branch but `main` holds work.
+8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). The drafts of 2026-12-03 and
+   2026-12-04 (T-110, T-660, T-820, T-1118, T-1119, T-1120, T-1122, T-666, the Q88 batch, T-876) are merged and their
+   worktrees removed; their branches stay on GitHub as `wip/w-*`. In work on 2026-12-04: T-1085's draft (`w-t1085`) and
+   an outside black-box pass of the day's features (T-809's kind).
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -88,15 +88,16 @@ Read on 2026-12-03, at the end of a session on a cloud container; the next sessi
 
 ## Next
 
-In order: (1) read the gate of the newest push: its `macos` job confirms T-1114's short place of the mux's
-socket; a red job other than `box` is the first task; (2) watch the COORD issues (`docs/HANDOFF.md`)
-and take each podcrates tag that answers one: T-1089 (COORD-157, #376), T-1119 (COORD-156, #369), T-304 (COORD-164,
-#387), T-1076 (PodUtils/podcrates#277); (3) T-660's rows of iroh and DERP, and T-666's item 2 (`feel-netem.yml` takes
-`roads=`); (4) the owner's requests of #371 to #373 that remain: T-1076, T-1085 (podvm's stream into a box, COORD-163
-#382); (5) T-1109 and T-1118 wait for a second sighting; T-248's local Prove. **No beta until T-684 and T-809's
-black-box pass are clean**; the fleet's lane is podssh (`pipe` and serve's gateway, T-1094): a release that changes
-either is said to podcrates first. Operator questions that stay open: T-1074's privsep default, T-1079's token key,
-T-1095's cloud metadata, T-967, T-1021.
+In order: (1) read the gate of the newest push: a green `gate (release)` closes T-1118 (`faults.jitter`); a red job is
+the first task; (2) merge T-1085's draft (`podvm://BOX` through podvm's socket, COORD-293) and close COORD-163 (#382)
+when it lands; (3) file and fix the findings of the black-box pass of 2026-12-04; (4) dispatch `feel-netem.yml` with
+the gate's `run` of a commit that holds T-660 and T-666 (`roads=openssh,direct,node,iroh,derp,iroh-lease,iroh-apart`)
+and record its rows; (5) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one:
+COORD-165 (#388, asks 1 and 2), COORD-139 (#349, asks 7 to 9), T-304 (COORD-164, #387), T-1076
+(PodUtils/podcrates#277); (6) T-1109 and T-1118 wait for a second sighting or a clean streak. **No beta until T-684 and
+T-809's black-box pass are clean**; the fleet's lane is podssh (`pipe` and serve's gateway, T-1094): a release that
+changes either is said to podcrates first. Operator questions that stay open: T-1074's privsep default, T-1079's token
+key, T-1095's cloud metadata, T-967, T-1021.
 
 ## Baseline
 
