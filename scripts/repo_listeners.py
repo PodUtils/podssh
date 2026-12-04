@@ -69,6 +69,9 @@ LISTENERS = {
     # on Windows a named pipe of this user's (mux/win_pipe.rs), after
     # PODSSH_LISTEN, its first instance the probe. No pattern of this scan
     # names a named pipe; the file is named here so that a reader finds it.
+    # And the stand-ins of a box's two sockets of podvm (T-1085), for the
+    # tests of serve's link into a box alone, in a scratch directory; serve
+    # itself only connects to podvm's sockets.
     "UnixListener": [
         "crates/podssh-cli/src/cp/special_tests.rs",
         "crates/podssh-cli/src/pipe/cover_tests.rs",
@@ -79,6 +82,7 @@ LISTENERS = {
         "crates/podssh-ssh/src/remote_tests.rs",
         "crates/podssh-ssh/src/mux/master.rs",
         "crates/podssh-ssh/src/mux/tests.rs",
+        "crates/podssh-ssh/src/server/podvm_link_tests.rs",
     ],
     # A node's UDP TARGET (T-168), which the user names (`podssh node NAME
     # udp:HOST:PORT`): each flow is a socket of port 0, connected to the
@@ -161,7 +165,8 @@ LISTENERS = {
     # And the DNS road's lines in doctor and their tests (T-875), and the
     # road's node and its tests (T-877), as above. And serve's listener of
     # -R (T-123, step 4), as above. And the node's call of the DNS road's
-    # bind before it says that it serves (T-908), the same listener.
+    # bind before it says that it serves (T-908), the same listener. And the
+    # stand-ins of podvm's sockets (T-1085), as above.
     "bind(": [
         "crates/podssh-cli/src/cp/special_tests.rs",
         "crates/podssh-cli/src/serve_listen_forward.rs",
@@ -204,6 +209,7 @@ LISTENERS = {
         "crates/podssh-cli/src/ssh/local_bind.rs",
         "crates/podssh-ssh/src/mux/tests.rs",
         "crates/podssh-zerotier/src/stand_in.rs",
+        "crates/podssh-ssh/src/server/podvm_link_tests.rs",
     ],
     # And the Tor road's TCP provider (T-353): Arti's trait asks each
     # provider for a listen method, and podssh's refuses each call with an

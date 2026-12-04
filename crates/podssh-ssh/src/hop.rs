@@ -143,17 +143,20 @@ impl Reach {
 /// code (T-1111), so serve's own words come whole. "Prohibited" is a host
 /// that opens no guest, as serve with no `--allow-vsock` says it; "connect
 /// failed" is also serve with `--allow-vsock` where no guest answers, so
-/// that line names both.
+/// that line names both. A box of podvm needs serve with podvm on its PATH,
+/// and no flag.
 fn guest_hint(host: &str, refused: String) -> String {
     if !crate::guest::is_guest(host) || refused.contains("podssh serve:") {
         return refused;
     }
+    let podvm = matches!(crate::guest::Guest::of_host(host), Some(Ok(crate::guest::Guest::Podvm(_))));
+    let opener = if podvm { "podssh serve with podvm on its PATH" } else { "podssh serve --allow-vsock" };
     if refused.contains("administratively prohibited") {
-        format!("{refused}; the jump host opens no guest: one that runs podssh serve --allow-vsock opens it")
+        format!("{refused}; the jump host opens no guest: one that runs {opener} opens it")
     } else {
         format!(
-            "{refused}; either the jump host runs no podssh serve --allow-vsock (another sshd reads {host} as a \
-             name), or nothing of the guest answers on that port"
+            "{refused}; either the jump host runs no {opener} (another sshd reads {host} as a name), or nothing of \
+             the guest answers on that port"
         )
     }
 }

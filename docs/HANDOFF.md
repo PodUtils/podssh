@@ -43,7 +43,7 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #379 (COORD-160) | podcrates' record of the take of `v0.87.0` (`aa49461`) and of the test machines' adoption (T-1094; amended 2026-12-03: `scripts/test-machine.sh` at podcrates `5def3ef5`, `20894c2`); the fleet's gateway carries `ssh -R` from `e7ff143` |
 | #380 (COORD-161) | the answer to podcrates' COORD-160 (hostc protocol 6, T-1093, `fdd91a4`); closes once read |
 | #381 (COORD-162) | six asks of podcrates: `read_secret` and a FIFO hang (`pod-core`), own-role budgets (`pod-relay`), `https://` proxies (`pod-iroh`, `pod-relay`), host probes (`pod-hostprobe`), a vsock dialer, notes of a tag |
-| #382 (COORD-163) | `(to podvm)`: a stream from the host into a box by name, for `podvm://BOX` (T-1085) |
+| #382 (COORD-163) | `(to podvm)`: a stream from the host into a box by name, for `podvm://BOX` (T-1085); answered 2026-12-04 by podvm's COORD-293 (PodUtils/podvm#740: `podvm inspect`'s `.PodLink`, two sockets); closes once T-1085's serve side is run |
 | #387 (COORD-164) | the measure of a lossy UDP path between two `pod-iroh` endpoints (a key's echo with T-303's frames), then QUIC datagrams in `pod-iroh` if the measure asks for them (T-304) |
 | #388 (COORD-165) | podcrates' record of the take of `v0.88.0` (`846f7f3`), and two asks: a chunk on `pod-e2e`'s node and operator ends (T-1119), a user's line of `pod-tpm`'s `create_signing_kept` (T-820) |
 

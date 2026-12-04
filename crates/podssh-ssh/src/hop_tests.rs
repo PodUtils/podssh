@@ -128,6 +128,14 @@ fn a_refused_guest_says_what_opens_one() {
         assert_eq!(said.matches("--allow-vsock").count(), 1, "{code}: {said}");
         assert_eq!(guest_hint("10.0.0.5", refused.clone()), refused, "{code}: not a guest");
     }
+    // A box of podvm names what opens it: serve with podvm, and no flag.
+    let refused = "the server could not open a connection to podvm/dev:22: open failed: connect failed".to_string();
+    let said = guest_hint("podvm/dev", refused.clone());
+    let hint = "; either the jump host runs no podssh serve with podvm on its PATH (another sshd reads podvm/dev";
+    assert!(said.starts_with(&format!("{refused}{hint}")) && !said.contains("--allow-vsock"), "{said}");
+    let refused = "the server could not open a connection to podvm/dev:22: open failed: administratively prohibited";
+    let said = guest_hint("podvm/dev", refused.to_string());
+    assert!(said.ends_with("one that runs podssh serve with podvm on its PATH opens it"), "{said}");
     let serve = "the server could not open a connection to vsock/3:22: open failed: administratively prohibited: \
                  podssh serve: vsock/3: this server opens no guest's vsock; its user allows it with --allow-vsock";
     assert_eq!(guest_hint("vsock/3", serve.to_string()), serve);

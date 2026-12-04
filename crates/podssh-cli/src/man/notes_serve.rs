@@ -219,10 +219,17 @@ pub const SERVE: &[&str] = &[
      first: --no-forwarding, the port (1 to 65535), a key's permitopen=, which can name vsock/CID:PORT, and the 256 \
      forwards. The connect has 20 s; one that fails is refused as connect failed, with its reason (nothing listens \
      on the port, or the kernel's words). Without the flag a vsock/ target is refused, administratively \
-     prohibited, with the flag named; a CID of 0 or 4294967295 is refused as no guest. A podvm/BOX target is \
-     refused as connect failed: podvm gives no stream from its host into a box yet. The flag is checked at the \
+     prohibited, with the flag named; a CID of 0 or 4294967295 is refused as no guest. The flag is checked at the \
      start: on a system with no vsock sockets it is refused (70), and where the kernel refuses the socket (no module, \
      a sandbox) too (69). With --gateway it is a usage error (64).",
+    "A forward to the host podvm/BOX is a box of podvm on serve's host, and needs no flag. So a client's podssh ssh \
+     -J HOST podvm://BOX reaches the box's sshd. serve runs podvm inspect, found on its PATH, and reads the paths of \
+     the box's two sockets. It asks the port on the box's port socket, and the stream starts after podvm's ok. Where \
+     podvm names no port socket, the box's plain socket serves podvm's own port alone. podvm's sockets have mode \
+     0600, so serve reaches the boxes of its own user alone. The rules of a forward hold first, and a key's \
+     permitopen= can name podvm/BOX:PORT. Each fault is refused as connect failed, with its reason: no podvm on \
+     PATH, a box that does not run, or podvm's own words. podvm inspect has 15 s, the connect 20 s, and podvm's \
+     answer 190 s.",
     "A client's -R (tcpip-forward) binds no socket. Without --publish-remote, serve refuses each one. With it, \
      serve makes a pair for each at the relay (PODSSH_RELAY, else the default) and runs the pair's node in its own \
      process. It keeps the pair in its cache under a label, rPORT-XXXXXX. \

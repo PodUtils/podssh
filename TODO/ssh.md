@@ -7357,12 +7357,37 @@ A podvm guest started with no network (`--podvm-net none`) is reached only throu
 - The default port is 22, where systemd's sshd listens on a guest's vsock (systemd 256's `systemd-ssh-generator`).
 - The vsock dialer is written here (`crates/podssh-ssh/src/vsock.rs`): podcrates has none today; a second project
   (podvm, podrunner) can need it, so it is asked of podcrates (below) and this copy moves there when it is taken.
+- `podvm/BOX` (2026-12-04, after podvm's answer, below): serve opens it with no flag. podvm's two sockets are mode 0600,
+  so serve reaches only the boxes of its own user, which that user reaches with `podvm` in a shell anyway; the rules of
+  a forward (`--no-forwarding`, `permitopen=`, the bound) hold first, as for TCP. Lost: `--allow-vsock` for it (a box
+  of podvm has no vsock, and that flag's probe refuses the hosts with no `AF_VSOCK` that podvm chose its socket for);
+  a flag of its own (`--allow-podvm`), a step that guards nothing beyond what the user already holds.
+- serve finds `podvm` on its own PATH at each open, a probe at run time (AGENTS.md rule 3: the client names podvm by
+  the scheme), and runs it with arguments and no shell; the name of the box is `guest::box_rule`'s, a letter or a digit
+  first, so it never reads as a flag. Lost: a path of podvm in serve's flags (one more setting for the common case);
+  the paths built from podvm's store (podvm says to read them from `inspect`).
+- Each port is asked on `PortSocket`, the default port too, and `Socket` is the fallback where podvm names no
+  `PortSocket`. `PortSocket` answers `ok` or `error: WHY` before serve accepts the channel, so podvm's refusal reaches
+  each client as the channel's reason (code 2). `Socket`'s `podvm: WHY` comes inside an accepted channel, as a line
+  before the banner, which russh drops and OpenSSH shows at `-v` alone. podvm's contract allows both ("for any PORT,
+  connect to `.PodLink.PortSocket`"). Lost: `Socket` for the default port, as podvm's step 2 says first, whose error
+  line no client shows.
+- The limits: `podvm inspect` 15 s (it reads a state), the connect 20 s (`DIAL_LIMIT`, as each forward), podvm's answer
+  190 s (podvm's own longest wait is the guest's agent at a boot, 180 s, so podvm's words come first); the answer line
+  at most 256 bytes, read a byte at a time so that no byte of the stream is taken; `inspect`'s output at most 64 KiB,
+  its stderr's first line in the refusal.
+- Shared code first: this client of podvm's socket is podssh's own. podvm owns the contract and the server side; the
+  client is a `podvm inspect`, a connect and one line, glued to serve's forward (`direct::Far`, the audit log), and no
+  sibling dials a box from a jump host. Should podrunner or podnet need a box by name, the reader of `inspect` and the
+  handshake move to podcrates then, by a COORD issue.
 
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test jump_vsock
+cargo test -p podssh-cli --test jump_podvm
+cargo test -p podssh-ssh --lib -- server::podvm_link server::direct_guest hop::tests
 ```
 
 ## Correction
@@ -7383,6 +7408,15 @@ So `podvm://BOX` is read by the client and sent as `podvm/BOX`, and serve refuse
 podvm gives a stream from its host into a box: for example the host side of `podvm.ch` opening `pod-link` streams to
 a port of the guest (`pod-link`'s `Link::open` works at both ends), with a socket of each box and the box's name
 resolved by podvm; or a `vhost-vsock` device with the box's CID in its state. That is an ask of PodUtils/podvm.
+
+Read again on 2026-12-04: podvm answered COORD-163 (#382) with its COORD-293 (PodUtils/podvm#740, a collaborator's;
+podvm T-2198, merged into podvm's `main` at `81612d8b`, no tag yet). Each running box of the machine tier has two
+Unix sockets on the host, mode 0600, named by `podvm inspect -f '{{json .PodLink}}' BOX` as
+`{"Port":22,"PortSocket":PATH2,"Socket":PATH1}`, each null for a box that does not run or has no podvm in its guest.
+`Socket` is a plain stream to the guest's `Port` (a line `podvm: WHY` where it does not open); `PortSocket` takes
+`PORT\n` and answers `ok`, then the stream, or `error: WHY`. Each connection is its own stream, and a half close
+passes. So serve now opens `podvm/BOX` (Decision), and podssh needs no tag of podvm: the contract is a program and two
+sockets, read at run time.
 
 ## Done
 
@@ -7410,6 +7444,33 @@ Drafted 2026-12-02 by a drafting agent; nothing was built or run.
 - Waits: `podvm://BOX` on podvm's stream into a box (the Correction); the vsock dialer's move to PodUtils/podcrates.
 
 Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1083, T-1086, T-1085 and T-1074 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`, and of the slim build (`--no-default-features --features slim-serve`): clean after a complex type of its test, named; rustfmt: clean; two files past 500 lines split at the merge (`serve_where.rs` from `serve.rs`, `server/drive.rs` from `server/mod.rs`); `cargo test --locked --no-fail-fast` of the default members: 4,679 passed, the failures the manual's rule of 25 words (sentences of these entries split), `llms-full.txt` (written again), `job_far`'s three of the shell's `rm` stand-in, and T-1098; `podssh-cli --lib` then 1,463 passed. `--test jump_vsock`: the refusals passed; the two runs through `vsock_loopback` said "did not run" (the module does not answer in this container: connection timed out); the unit tables of `guest` and `direct_guest`: passed. `podvm://BOX` stays refused by serve until podvm gives a stream from its host into a box (COORD-163, #382).
+
+Drafted 2026-12-04 by a drafting agent, after podvm's answer (the Correction); nothing was built or run.
+
+- Changed: `crates/podssh-ssh/src/server/podvm_link.rs` and `podvm_link_tests.rs` (new: `inspect` read, the way to a
+  port, the answer line, the connect, the task of a forward), `crates/podssh-ssh/src/server/direct_guest.rs` (`gate`
+  gives an `Open`: a CID or a box), `crates/podssh-ssh/src/server/handler_forward.rs`,
+  `crates/podssh-ssh/src/server/mod.rs`, `crates/podssh-ssh/src/hop.rs` and `hop_tests.rs` (a stock sshd's refusal of
+  a box names serve with podvm, not `--allow-vsock`), `crates/podssh-cli/tests/jump_podvm.rs` (new),
+  `crates/podssh-cli/src/man/notes_serve.rs`, `crates/podssh-cli/src/man/notes_ssh_more.rs`, `docs/cli.md`,
+  `docs/STATUS.md`, `docs/HANDOFF.md`, `TODO/issues.md`, `scripts/repo_listeners.py` (the stand-in sockets of the
+  unit tests in the listener scan's allowance; `python scripts/check-repo.py` passed in the draft).
+- Tests: `server::podvm_link` (tables of `inspect`'s answer, the way to a port and the answer line; the line bounded and
+  no byte of the stream taken; the port asked and the stream after `ok`, no byte before it; each fault of the link; the
+  plain socket; a stand-in `podvm` script for each run of `inspect`, its words checked; podvm found on a PATH or not);
+  `server::direct_guest` (the gate's table with a box opened); `hop` (the hint of a refused box);
+  `tests/jump_podvm.rs`: OpenSSH's `-W podvm/BOX:PORT` through `podssh serve --stdio`, with a stand-in `podvm` on
+  serve's PATH and Unix sockets in the place of the box's links, to each port and each fault's reason; and `podssh ssh
+  -J` through `podssh serve --listen` to the box's sshd (`podssh serve --stdio` behind `PortSocket`), its key filed
+  under `podvm/dev`.
+- Result: UNVERIFIED. The lead runs the Prove above; `cargo test -p podssh-cli --lib` (the manual's rule of 25 words a
+  sentence, and `llms-full.txt`: write it again with `cargo run -q -p podssh-cli -- man --llms full > llms-full.txt`);
+  clippy of `podssh-ssh` and `podssh-cli` with `--all-targets -D warnings`, also for `x86_64-pc-windows-gnu`
+  (`podvm_link` is Unix's alone, and `Open::Podvm` with it); rustfmt; and `cargo todo remap` of `docs/cli.md`,
+  `crates/podssh-ssh/src/server/mod.rs`, `crates/podssh-ssh/src/hop.rs`,
+  `crates/podssh-cli/src/man/notes_serve.rs` and `crates/podssh-cli/src/man/notes_ssh_more.rs`.
+- Waits: the lead's run of this draft; the vsock dialer's move to PodUtils/podcrates. Once run, close COORD-163 (#382)
+  in `TODO/issues.md` and set this entry done.
 
 # T-1100: `podssh ssh` offers a user certificate: `CertificateFile`, and `KEY-cert.pub` beside `-i KEY`
 

@@ -2,12 +2,15 @@
 //! `tcpip-forward` (T-123, whose table is `remote_forward.rs`), apart from
 //! `handler.rs` so that each file stays short. Each direct-tcpip open,
 //! refusal and end is said in the audit log (T-116); a guest's vsock is
-//! `direct_guest.rs` (T-1085).
+//! `direct_guest.rs`, and a box of podvm `podvm_link.rs` (T-1085).
 
 use russh::server::{ChannelOpenHandle, Msg, Session};
 use russh::{Channel, ChannelOpenFailure};
 
-use super::super::{direct, direct_guest};
+use super::super::direct;
+use super::super::direct_guest::{self, Open};
+#[cfg(unix)]
+use super::super::podvm_link;
 use super::Served;
 
 impl Served {
@@ -40,10 +43,11 @@ impl Served {
             reply.reject(direct::prohibited(&why)).await;
             return Ok(());
         }
-        // A guest of this host (T-1085): its vsock, where serve allows it.
+        // A guest of this host (T-1085): its vsock, where serve allows it,
+        // or a box of podvm.
         let guest = match direct_guest::gate(self.settings.allow_vsock, host) {
             None => None,
-            Some(Ok(cid)) => Some(cid),
+            Some(Ok(open)) => Some(open),
             Some(Err(refusal)) => {
                 self.trail.forward_refused(&self.who, host, port.into(), refusal.description());
                 reply.reject(refusal).await;
@@ -56,9 +60,12 @@ impl Served {
             return Ok(());
         };
         let mark = self.trail.forward(&self.who, host, port.into());
+        let (host, handle) = (host.to_string(), session.handle());
         match guest {
-            Some(cid) => direct_guest::open(channel, host.to_string(), cid, port, reply, slot, session.handle(), mark),
-            None => direct::open(channel, host.to_string(), port, reply, slot, session.handle(), mark),
+            Some(Open::Vsock(cid)) => direct_guest::open(channel, host, cid, port, reply, slot, handle, mark),
+            #[cfg(unix)]
+            Some(Open::Podvm(name)) => podvm_link::open(channel, host, name, port, reply, slot, handle, mark),
+            None => direct::open(channel, host, port, reply, slot, handle, mark),
         }
         Ok(())
     }
