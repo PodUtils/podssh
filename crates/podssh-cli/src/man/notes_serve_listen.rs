@@ -18,7 +18,8 @@ pub const BIND: &str = "The bind is the probe: serve makes no other socket to te
      cannot listen on 127.0.0.1:2222: Permission denied; this host refuses the listener. Another failure, such as a \
      port in use, ends it with 69. A path that is not a socket is never removed (64). PODSSH_LISTEN=no refuses \
      --listen before any bind (78). Each bind comes before the drop of the capabilities, so a port under 1024 binds \
-     where the start holds cap_net_bind_service.";
+     where the start holds cap_net_bind_service. serve's line that it listens comes after the keys and the host key \
+     are read, so a start refused after the bind says none.";
 
 /// The caps, and the stop.
 pub const CAPS: &str = "Each connection takes a place under --max-connections (64 by default) at its accept, before \

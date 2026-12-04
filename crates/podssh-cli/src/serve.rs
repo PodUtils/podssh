@@ -226,7 +226,8 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
         Err(refusal) => return refused(err, refusal),
     };
     // A listener binds first, as the relay role does: a port under 1024
-    // needs the one capability that the drop takes (T-124).
+    // needs the one capability that the drop takes (T-124). Its line waits
+    // for `serve_listen::run`, once the keys guard it (T-1127).
     let bound = match listening.as_ref().map(crate::serve_listen::Bound::all).transpose() {
         Ok(bound) => bound,
         Err((code, line)) => {

@@ -10,6 +10,8 @@
 //! need no listener (77 where the host refuses it, as `pipe` exits; else
 //! 69). Each binds before the drop of the capabilities, as the relay role
 //! does: a port under 1024 needs the one capability that the drop takes.
+//! The line that it listens comes once serve can serve (T-1127): a start
+//! refused after the bind, as with no key, never says that keys guard it.
 //!
 //! Each connection accepted takes a place under the caps of
 //! `podssh_ssh::server::listen` before a byte of it is read, then goes to
@@ -152,30 +154,34 @@ pub(crate) struct Bound {
     listening: Vec<Listening>,
     runtime: tokio::runtime::Runtime,
     limits: Limits,
+    /// The lines of each bind, said by [`run`]: a start that ends before it
+    /// never said that it listens.
+    said: Vec<String>,
 }
 
 impl Bound {
-    /// Bind each address of `plan` in order, each said; the first that
-    /// fails ends the start with its code and line, and the ones bound
-    /// before it close. The runtime has one thread, this one, so the drop
-    /// of the capabilities after it finds no other.
+    /// Bind each address of `plan` in order, each line kept for [`run`];
+    /// the first that fails ends the start with its code and line, and the
+    /// ones bound before it close. The runtime has one thread, this one, so
+    /// the drop of the capabilities after it finds no other.
     pub(crate) fn all(plan: &Plan) -> Result<Bound, (i32, String)> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .map_err(|e| (EXIT_NOT_IMPLEMENTED, format!("no runtime: {}", podssh_ws::text::said(&e))))?;
+        let mut said = Vec::new();
         let listening = runtime.block_on(async {
             let mut listening = Vec::new();
             for address in &plan.listen {
-                listening.push(bind(address).await?);
+                listening.push(bind(address, &mut said).await?);
             }
             Ok::<_, (i32, String)>(listening)
         })?;
-        Ok(Bound { listening, runtime, limits: plan.limits })
+        Ok(Bound { listening, runtime, limits: plan.limits, said })
     }
 }
 
-async fn bind(address: &Address) -> Result<Listening, (i32, String)> {
+async fn bind(address: &Address, said: &mut Vec<String>) -> Result<Listening, (i32, String)> {
     match address {
         Address::TcpListen { host, port } => {
             let shown = podssh_ws::dial::authority(host, *port);
@@ -185,11 +191,11 @@ async fn bind(address: &Address) -> Result<Listening, (i32, String)> {
             let at = listener.local_addr().map(|a| a.to_string()).unwrap_or(shown);
             let loopback = host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback());
             let who = if loopback { "each user of this host can connect" } else { "other hosts can connect" };
-            podssh_ssh::err_line!("podssh serve: listening on {at}: {who}; the authorized keys guard each login");
+            said.push(format!("podssh serve: listening on {at}: {who}; the authorized keys guard each login"));
             Ok(Listening::Tcp(listener, at))
         }
         Address::UnixListen(path) => {
-            let mut say = |line: &str| podssh_ssh::err_line!("podssh serve: {}", line.replace("unix-listen:", "unix:"));
+            let mut say = |line: &str| said.push(format!("podssh serve: {}", line.replace("unix-listen:", "unix:")));
             match Listener::bind(address, &mut say).await {
                 Ok(listener) => Ok(Listening::Unix(listener, format!("unix:{path}"))),
                 Err((code, line)) => {
@@ -221,7 +227,11 @@ pub(crate) fn run(
     sources: &Sources,
     err: &mut dyn Write,
 ) -> i32 {
-    let Bound { runtime, listening, limits } = bound;
+    let Bound { runtime, listening, limits, said } = bound;
+    // Keys, host key and the rest are read: now the line that it listens.
+    for line in &said {
+        podssh_ssh::err_line!("{line}");
+    }
     let served = Served { key, keys, settings: Arc::new(settings), control: Control::new(), gate: Gate::new(limits) };
     let code = runtime.block_on(serve(listening, served, sources, err));
     // Each -R's pair is stopped at the relay while the runtime runs (T-123).

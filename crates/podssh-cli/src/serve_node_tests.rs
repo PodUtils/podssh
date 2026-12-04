@@ -134,15 +134,33 @@ fn a_token_file_that_others_can_read_or_a_link_is_refused() {
 }
 
 /// A tunnel of Cloudflare's goes beside `--derp` (T-1075), so no check of
-/// the start refuses the two; beside `--iroh` it is refused (64) before the
-/// token is read.
+/// the start refuses the two; beside `--iroh` it is refused (64) by the
+/// check of the words, before any line of the start (T-1127).
 #[test]
 fn a_tunnel_goes_beside_derp_and_is_refused_beside_iroh() {
-    let beside = before_key(&parsed(&["lab", "--derp", "--quick-tunnel"].map(String::from)), "lab");
-    assert!(beside.as_ref().err().is_none_or(|refusal| !refusal.message.contains("two roads")), "{beside:?}");
+    let beside = check(&parsed(&["lab", "--derp", "--quick-tunnel"].map(String::from)));
+    assert!(beside.is_ok(), "{beside:?}");
     for argv in [["lab", "--iroh", "--quick-tunnel"], ["lab", "--iroh", "--tunnel-token-file=/none"]] {
-        let refusal = before_key(&parsed(&argv.map(String::from)), "lab").expect_err("refused");
+        let refusal = check(&parsed(&argv.map(String::from))).expect_err("refused");
         assert_eq!(refusal.code, EXIT_USAGE, "{refusal:?}");
         assert!(refusal.message.starts_with("--iroh and a tunnel of Cloudflare's"), "{refusal:?}");
+    }
+}
+
+/// Each refusal of serve NAME's words is 64 from [`check`], which `run`
+/// makes before the helper, the drop and the probe of systemd say a line
+/// (T-1127): NAME that is no label, and two flags that cannot go together.
+#[test]
+fn each_refusal_of_name_s_words_comes_from_the_check_of_the_start() {
+    let long = "a".repeat(129);
+    for (argv, says) in [
+        (vec![long.as_str()], "it has 129 characters, 128 at most"),
+        (vec!["lab", "--iroh", "--quick-tunnel"], "--iroh and a tunnel of Cloudflare's"),
+        (vec!["lab", "--revoked", "/none", "--no-e2e"], "--revoked names grants"),
+    ] {
+        let argv: Vec<String> = argv.into_iter().map(String::from).collect();
+        let refusal = check(&parsed(&argv)).expect_err("refused");
+        assert_eq!(refusal.code, EXIT_USAGE, "{argv:?}: {refusal:?}");
+        assert!(refusal.message.contains(says), "{argv:?}: {refusal:?}");
     }
 }

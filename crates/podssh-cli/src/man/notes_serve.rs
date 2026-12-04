@@ -43,7 +43,8 @@ pub const SERVE: &[&str] = &[
      its process: no TARGET is dialled, and nothing listens. An operator reaches it as any node: podssh ssh \
      node://user@NAME, podssh cp or sftp to node://NAME. That goes through the relay, with the node's end-to-end \
      channel and resumable layer. A host with no sshd, which may not listen, gives a shell and its files this way. The \
-     keys, the host key and the other flags are those of --stdio; --stdio and NAME are one of the two (64). The node's \
+     keys, the host key and the other flags are those of --stdio; --stdio and NAME are one of the two (64). A NAME \
+     that is no label of a pair is refused (64) before serve says a line of its start. The node's \
      lines say serving podssh serve, in this process. Whoever holds the pair's connect token reaches serve, whose \
      authorized keys alone guard each login. SIGHUP reads the keys again for each session of the node, as \
      with --stdio, and --revoke-ends-sessions ends a removed key's sessions there too. One serve NAME of a user \

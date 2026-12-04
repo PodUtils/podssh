@@ -314,10 +314,14 @@ fn show(signature: bool, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32
 fn take(file: &str, owner: Option<&str>, err: &mut dyn Write) -> Result<i32, Refusal> {
     let owner = owner.map(owner_named).transpose()?;
     let path = Path::new(file);
+    // FILE missing or unreadable, a directory among them, is 66 as the
+    // manual says; a document that is no net's, 65.
+    let no_input = |why: String| Refusal { message: why, code: sysexits::EX_NOINPUT };
     if !path.exists() {
-        return Err(Refusal { message: format!("{file}: no such file"), code: sysexits::EX_NOINPUT });
+        return Err(no_input(format!("{file}: no such file")));
     }
-    let signed = sign::read_file(path).map_err(|why| Refusal { message: why, code: sysexits::EX_DATAERR })?;
+    let text = std::fs::read(path).map_err(|e| no_input(format!("{file}: {}", podssh_ws::text::said(&e))))?;
+    let signed = sign::of_bytes(path, &text).map_err(|why| Refusal { message: why, code: sysexits::EX_DATAERR })?;
     let doc = &signed.doc;
     let owner_shown = sign::owner_fingerprint(&doc.owner);
     match store::take(&signed, owner.as_ref(), now()) {

@@ -268,6 +268,13 @@ fn a_command_of_the_net_that_cannot_be_done_says_why() {
         let (rc, out, err) = net(&home, &doc, &args);
         assert!(rc == code && err.contains(says) && out.is_empty(), "{args:?}: {rc} {err}");
     }
+    // The FILE of take, missing or not readable (a directory), is 66 as the
+    // manual puts it, named once in the system's words (T-1127).
+    let (dir, gone) = (home.display().to_string(), home.join("gone.json").display().to_string());
+    for file in [dir.as_str(), gone.as_str()] {
+        let (rc, _, err) = net(&home, &doc, &["net", "take", file]);
+        assert!(rc == 66 && err.contains(file) && !err.contains("os error"), "{file}: {rc} {err}");
+    }
     assert_eq!(net(&home, &doc, &["net", "init", "home", "--owner-key", o]).0, 0);
     for (args, code, says) in [
         (vec!["net", "init", "again", "--owner-key", o], 78, "holds the net home already"),

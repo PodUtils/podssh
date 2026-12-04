@@ -11853,8 +11853,9 @@ podssh serve
   relay, with the node's end-to-end channel and resumable layer. A host with no
   sshd, which may not listen, gives a shell and its files this way. The keys,
   the host key and the other flags are those of --stdio; --stdio and NAME are
-  one of the two (64). The node's lines say serving podssh serve, in this
-  process. Whoever holds the pair's connect token reaches serve, whose
+  one of the two (64). A NAME that is no label of a pair is refused (64) before
+  serve says a line of its start. The node's lines say serving podssh serve, in
+  this process. Whoever holds the pair's connect token reaches serve, whose
   authorized keys alone guard each login. SIGHUP reads the keys again for each
   session of the node, as with --stdio, and --revoke-ends-sessions ends a
   removed key's sessions there too. One serve NAME of a user runs at a time on
@@ -11916,7 +11917,9 @@ podssh serve
   failure, such as a port in use, ends it with 69. A path that is not a socket
   is never removed (64). PODSSH_LISTEN=no refuses --listen before any bind
   (78). Each bind comes before the drop of the capabilities, so a port under
-  1024 binds where the start holds cap_net_bind_service.
+  1024 binds where the start holds cap_net_bind_service. serve's line that it
+  listens comes after the keys and the host key are read, so a start refused
+  after the bind says none.
 
   Each connection takes a place under --max-connections (64 by default) at its
   accept, before a byte is read. One more gets serve's version line and a

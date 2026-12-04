@@ -87,15 +87,35 @@ impl NodeFlags {
 }
 
 /// Each flag of the node is NAME's: one with `--stdio` or `--listen` is a
-/// usage error (64) that names it.
+/// usage error (64) that names it. NAME that is no label, and two flags
+/// that cannot go together, are 64 too: each is said here, before any line
+/// of the start, as 64 means that serve did nothing.
 pub(crate) fn check(args: &ServeArgs) -> Result<(), Refusal> {
-    match (&args.name, args.node.given()) {
-        (None, Some(flag)) => Err(Refusal::usage(format!(
-            "{flag} is a flag of the node of serve NAME: give NAME, the label of a pair, in place of --stdio or \
-             --listen"
-        ))),
-        _ => Ok(()),
+    let Some(name) = args.name.as_deref() else {
+        return match args.node.given() {
+            Some(flag) => Err(Refusal::usage(format!(
+                "{flag} is a flag of the node of serve NAME: give NAME, the label of a pair, in place of --stdio or \
+                 --listen"
+            ))),
+            None => Ok(()),
+        };
+    };
+    crate::pairs::check_label(name)?;
+    let node = node_of(args, name);
+    // A tunnel of Cloudflare's goes beside the pair's road and the DERP road
+    // (`node_serve_roads`), never beside the iroh road, whose node is its own.
+    if node.quick_tunnel && node.iroh {
+        return Err(Refusal::usage(
+            "--iroh and a tunnel of Cloudflare's (--quick-tunnel or --tunnel-token-file) are two roads that one node \
+             of serve does not hold at once: give one; the pair's road and --derp go beside either",
+        ));
     }
+    if node.revoked.is_some() && node.no_e2e {
+        return Err(Refusal::usage(
+            "--revoked names grants, which the end-to-end channel carries, and --no-e2e turns it off",
+        ));
+    }
+    Ok(())
 }
 
 /// The node of NAME as `podssh node NAME` runs it with these flags: the
@@ -118,22 +138,10 @@ pub(crate) fn node_of(args: &ServeArgs, name: &str) -> NodeArgs {
 /// What serve NAME's node needs before the host key is made: the token of
 /// `--tunnel-token-file` (78 for a file that others can read, or a link),
 /// the steps of `podssh node` before its run, and a road that can carry
-/// serve's sessions (T-1043). `Ok` when the start may go on.
+/// serve's sessions (T-1043). `Ok` when the start may go on. The words of
+/// the command line were checked at the start ([`check`]).
 pub(crate) fn before_key(args: &ServeArgs, name: &str) -> Result<(), Refusal> {
     let node = node_of(args, name);
-    // A tunnel of Cloudflare's goes beside the pair's road and the DERP road
-    // (`node_serve_roads`), never beside the iroh road, whose node is its own.
-    if node.quick_tunnel && node.iroh {
-        return Err(Refusal::usage(
-            "--iroh and a tunnel of Cloudflare's (--quick-tunnel or --tunnel-token-file) are two roads that one node \
-             of serve does not hold at once: give one; the pair's road and --derp go beside either",
-        ));
-    }
-    if node.revoked.is_some() && node.no_e2e {
-        return Err(Refusal::usage(
-            "--revoked names grants, which the end-to-end channel carries, and --no-e2e turns it off",
-        ));
-    }
     // Read before anything connects; the token goes in no line.
     if let Some(path) = args.node.tunnel_token_file.as_deref() {
         crate::node_serve::name_tunnel(crate::funnel::read_token(path)?);

@@ -99,3 +99,32 @@ fn the_flags_of_the_channel_read_as_one_ask() {
     let off = Ask::of(None, None, None, true).unwrap();
     assert!(off.with(Arc::new(Identity::from_seed(&[6; 32])), Expect::Pinned("lab".into())).is_none());
 }
+
+/// Each file under `dir`, at any depth.
+fn files_under(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(files_under(&path));
+        } else {
+            found.push(path);
+        }
+    }
+    found
+}
+
+/// T-1127: `ssh node://NAME` with no pair stored, and no other road, says so
+/// and makes no key of this client: the pair is looked up before the key.
+#[test]
+fn a_node_with_no_pair_makes_no_key_of_this_client() {
+    let home = scratch("chan-no-pair");
+    let off = [("PODSSH_LAST_RESORT", "no"), ("PODSSH_TRANSIT", "no"), ("PODSSH_FORWARDER_FALLBACK", "no")];
+    let (rc, _, err) = podssh(&home, &["ssh", "node://nopair", "true"], &off);
+    assert_eq!(rc, 255, "{err}");
+    assert!(err.contains("no pair is stored under \"nopair\""), "{err}");
+    assert!(!err.contains("a new key for this client"), "{err}");
+    let keys: Vec<_> = files_under(&home).into_iter().filter(|p| p.extension().is_some_and(|e| e == "key")).collect();
+    assert!(keys.is_empty(), "a refused run made {keys:?}");
+    assert!(!cache_dir(&home).join("known-nodes").exists(), "a refused run made a pin");
+}

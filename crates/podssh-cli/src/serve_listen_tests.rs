@@ -146,6 +146,10 @@ fn each_listener_binds_and_a_taken_port_is_69() {
         Listening::Tcp(listener, _) => listener.local_addr().unwrap().port(),
         Listening::Unix(..) => panic!("the first is TCP"),
     };
+    // Each bind's line is kept, for `run` to say once serve can serve (T-1127).
+    assert_eq!(bound.said.len(), 2, "{:?}", bound.said);
+    assert!(bound.said[0].contains(&format!("listening on 127.0.0.1:{port}: ")), "{:?}", bound.said);
+    assert!(bound.said[1].contains("listening on unix:"), "{:?}", bound.said);
     #[cfg(unix)]
     {
         use std::os::unix::fs::{FileTypeExt, PermissionsExt};

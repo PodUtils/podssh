@@ -223,16 +223,8 @@ pub(super) async fn connect(
     log: Arc<Log>,
 ) -> i32 {
     let shown = format!("{SCHEME}{label}");
-    // The channel of T-088: this client's key, and the node's by the pins of
-    // the label or by --node-key.
-    let say_line = |line: String| log.info(&format!("{shown}: {line}"));
-    let channel = match ask.operator(crate::channel::Expect::Pinned(label.to_string()), &say_line) {
-        Ok(channel) => channel,
-        Err(why) => {
-            log.error(&format!("{shown}: {why}"));
-            return EXIT_FAILURE;
-        }
-    };
+    // The pair first, as `reach` takes it: a run that cannot go makes no
+    // key of this client.
     let part = match crate::pairs::operator_part(label, pair_file).and_then(|part| {
         crate::pairs::online()?;
         Ok(part)
@@ -240,6 +232,16 @@ pub(super) async fn connect(
         Ok(part) => part,
         Err(refusal) => {
             log.error(&format!("{shown}: {}", refusal.message));
+            return EXIT_FAILURE;
+        }
+    };
+    // The channel of T-088: this client's key, and the node's by the pins of
+    // the label or by --node-key.
+    let say_line = |line: String| log.info(&format!("{shown}: {line}"));
+    let channel = match ask.operator(crate::channel::Expect::Pinned(label.to_string()), &say_line) {
+        Ok(channel) => channel,
+        Err(why) => {
+            log.error(&format!("{shown}: {why}"));
             return EXIT_FAILURE;
         }
     };

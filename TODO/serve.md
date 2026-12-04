@@ -6373,7 +6373,7 @@ relaxes `NoNewPrivileges` because "sudo in a session needs it", which the proces
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:240` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
+- `crates/podssh-cli/src/serve.rs:241` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
   the mode of serve.
 - `crates/podssh-cli/src/harden.rs:130-147`: the plan's first step is `Step::NoNewPrivs`, then the bounding set and
   the sets are cleared.
@@ -6552,7 +6552,7 @@ time, so a road that rotates or stalls drops the node until it reconnects.
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:382` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
+- `crates/podssh-cli/src/serve.rs:383` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
 
 ## Approach
 
@@ -6820,7 +6820,7 @@ keys that keeps the live sessions.
 
 - `node_install/` writes units through `pod-unit` for `podssh node` (T-820, `partial`), including serve's relaxed
   hardening (`crates/podssh-cli/src/node_install/system_text.rs:57-63`); `serve NAME` does not reach it
-  (`crates/podssh-cli/src/serve.rs:382`).
+  (`crates/podssh-cli/src/serve.rs:383`).
 
 ## Approach
 
@@ -8050,3 +8050,115 @@ serve_node` 6 (a second serve lab ends at once with 75, never after the relay's 
 `--test node_install` 6, `--test doctor_sshd` 2, `--test man_page` 12, `--test io_error_lines` 6: passed. Planted:
 `serve_reload::claim` that takes no lock fails `serve_node`'s second run, and the test passes on the code. Each
 UNVERIFIED above holds by these runs.
+
+# T-1127: A refused start of serve says it listens or prints start lines; `net take DIR` is 65; a node with no pair makes `client.key`
+
+**Source:** the outside black-box pass of 2026-12-04 (the binary and the documents alone), findings 11, 15 and 16
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+- Finding 11: `podssh serve --listen P` with no authorized key, or with `--authorized-keys` naming a directory or a
+  missing file, first says `listening on 127.0.0.1:P: ... the authorized keys guard each login`, then refuses with 78.
+  `podssh serve Srv`, a NAME that is no label, says three start lines (the helper's mode, the capabilities, the cgroup)
+  before its refusal with 64, where 64 means that podssh did nothing.
+- Finding 15: `podssh net take DIR` exits 65 with "Is a directory"; the manual puts the FILE of take that is missing or
+  cannot be read under 66.
+- Finding 16: `podssh ssh node://lab.` with no stored pair makes `client.key` before it says "no pair is stored".
+
+## Premise
+
+Read, at `8b37636d5`:
+
+- serve forks its helper and says its mode (`crates/podssh-cli/src/serve.rs:224`), binds each listener
+  (`crates/podssh-cli/src/serve.rs:230`), and `bind` says the line that it listens at once
+  (`crates/podssh-cli/src/serve_listen.rs:188`). The capabilities' line comes at the drop
+  (`crates/podssh-cli/src/serve.rs:240`); the keys are read after it (`crates/podssh-cli/src/serve.rs:253`), and their
+  refusal is 78 after the line that keys guard each login.
+- `serve_node::check` (`crates/podssh-cli/src/serve_node.rs:91`) checks only that a node's flag has NAME. NAME itself
+  is checked by `node_serve::no_road` from `before_key` (`crates/podssh-cli/src/serve_node.rs:122`), called after the
+  probe of systemd (`crates/podssh-cli/src/serve.rs:334`, `crates/podssh-cli/src/serve.rs:343`); so are `--iroh` with
+  a tunnel of Cloudflare's and `--revoked` with `--no-e2e`, two refusals of the words (64).
+- `net take` reads FILE with `sign::read_file`, whose every failure is 65
+  (`crates/podssh-cli/src/net/mod.rs:320`), a read that failed among them; the manual's row of 66 names "the FILE of
+  take ... is missing or cannot be read" (`crates/podssh-cli/src/man/data.rs:58`).
+- `ssh`'s pair road loads or makes this client's key (`crates/podssh-cli/src/ssh/node.rs:229`) before it looks the pair
+  up (`crates/podssh-cli/src/ssh/node.rs:236`). `reach`, the copies' road, already takes the pair first, and so do
+  `operator` and `proxy node://NAME` (`operator::prepare`).
+
+## Approach
+
+1. serve's line that it listens: `Bound` keeps each bind's lines, and `serve_listen::run` says them first, once the
+   keys, the host key and the rest of the start were read. The bind stays first (see Decision).
+2. serve NAME's words: `serve_node::check` checks NAME with `pairs::check_label`, and makes the two refusals of the
+   flags that `before_key` made; `run` and `serve_service::usage` call it before the helper.
+3. `net take`: FILE is read by `take` itself, 66 for a read that fails (a directory among them), and parsed by
+   `sign::of_bytes`, 65 for a document that is no net's, as `policy` and `gateway set` read their files.
+4. `ssh node://`: the pair first in `ssh::node::connect`, then the channel's key.
+5. Tests: one table of serve's start refusals (the binary), with the line of each and what comes before it; unit tests
+   of `check` and of `Bound`'s lines; a row of `net take` for a directory and a missing file; a run of `ssh node://` with
+   no pair that leaves no key file in the scratch home.
+
+## Decision
+
+2026-12-04, made with the draft.
+
+- **The bind stays before the keys; its line moves.** The manual says that each bind comes before the drop of the
+  capabilities (a port under 1024) and that serve gives up each capability before it reads a file
+  (`notes_serve_listen::BIND`, serve's first paragraph). Reading the keys before the bind would read a file while
+  holding a capability, against both. So the bind stays the probe, and its line waits for `serve_listen::run`, after
+  each check of the start: the keys, the policy, the audit log, the code file, the shell, the message of the day and
+  the host key. A refusal after the bind (78) then says no listener. A failed bind still says its line at once. Lost:
+  the keys before the bind (above); a line of the bind and a second one that serves (two lines for one fact).
+- **Each refusal of the words before the start's lines.** 64 means that podssh did nothing, so NAME and the two pairs
+  of flags are checked in `check`, before the helper forks. Left as it is: a `unix:PATH` that is no socket, 64 at the
+  bind, after the helper's line, as only the bind finds it (`pipe`'s listener); said here, no change.
+- **`net take`: the read is 66, the `.sig` beside it stays 65.** FILE that cannot be read is the row of 66. A document
+  with no signature in it and no readable `FILE.sig` is a document that is not signed, 65, as before. A file larger
+  than a document is 65 too, as `policy` and `gateway set` say it.
+- **The pair before the key on the pair's road alone.** The race of roads (`roads::ride`) already looks the pair up
+  first, and goes on with no pair where another road may reach the node: there the key is needed. A carrier's road
+  (`ssh::carried`) loads the key before it starts the carrier's program; the carrier's text is checked at the command
+  line, so no refusal of the words comes after the key, and the start of a program before a key is the worse order.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib serve_node:: serve_listen::
+cargo test -p podssh-cli --test serve_start_refusals --test channel_cli --test net --test serve_node --test serve_listen_openssh
+cargo test -p podssh-cli --lib man::
+python3 scripts/check-repo.py
+```
+
+## Done
+
+Drafted 2026-12-04 (nothing was built or run by the drafting worker):
+
+- Finding 11: `crates/podssh-cli/src/serve_listen.rs` (`Bound::said`, said by `run`), `serve.rs` (a comment);
+  `serve_node.rs` (`check` takes NAME's label and the two refusals of the flags; `before_key` keeps the reads);
+  `serve_node_tests.rs` (the refusals from `check`, a table); `serve_listen_tests.rs` (each bind's line kept);
+  `tests/serve_start_refusals.rs` (new: 64 with serve's one line, 78 after a bind with no line that it listens).
+- Finding 15: `crates/podssh-cli/src/net/mod.rs` (`take` reads FILE, 66), `net/sign.rs` (`read_file` is `of_bytes`);
+  `tests/net.rs` (a directory and a missing file: 66, named, no "os error").
+- Finding 16: `crates/podssh-cli/src/ssh/node.rs` (`connect`: the pair, then the key); `tests/channel_cli.rs`
+  (`ssh node://nopair`: 255, "no pair is stored", no `*.key` under the scratch home, no pin).
+- The manual: `notes_serve_listen.rs` (BIND: the line comes after the keys and the host key) and `notes_serve.rs`
+  (serve NAME: a NAME that is no label is 64 before any line); `llms-full.txt` written again by hand at width 79
+  (the merge wrote it from the binary with `podssh man --llms full`).
+
+Merged and run 2026-12-04 by the main session (Linux x86_64, Rust 1.99.0): `cargo test -p podssh-cli --lib` 1535
+passed, 1 ignored (`serve_node::` and `serve_listen::` among them, 61 tests of `serve_`); `--test
+serve_start_refusals` 1, `--test channel_cli` 6 (`ssh node://nopair` 255 under `PODSSH_OFFLINE=1`, no key file, no
+pin), `--test net` 13, `--test serve_node` 6 and `--test serve_listen_openssh` 1 passed. Two rows failed at first, in
+`each_refusal_of_name_s_words_comes_from_the_check_of_the_start` and `serve_start_refusals`: a NAME of 129 characters
+expected "longer than 128 characters", pod-core's words, which T-1123 replaced by the cause; each row now expects
+T-1123's `it has 129 characters, 128 at most`, and passes. Clippy (`-D warnings -A clippy::collapsible_if`) and
+`cargo fmt -p podssh-cli -- --check` clean. `llms-full.txt` written again from the binary (`llms.txt` did not
+change). `cargo todo remap` moved the citations of each changed file; this entry's Premise reads at `8b37636d5`, and
+T-1027's `ssh/node.rs` citation, which reads at `9574133`, moved with the code it names. The planted defects wait for
+the release checks (Q88).
