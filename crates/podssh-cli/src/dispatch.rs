@@ -68,7 +68,11 @@ pub fn run_with(p: &Parsed, s: &mut Streams<'_>, tty: Tty) -> i32 {
         return code;
     }
     match p {
-        Parsed::Help(section) => answer("--help", s, |out, _| command::help(section, out)),
+        // A verb's help is named by its verb, as its other lines are (T-1124).
+        Parsed::Help(section) => {
+            let named = if section.is_empty() { "--help" } else { *section };
+            answer(named, s, |out, _| command::help(section, out))
+        }
         Parsed::Version => answer("--version", s, |out, _| command::version(out)),
         // A usage error is a refusal. Nothing goes to stdout, because the
         // only thing that should ever be there is an answer.

@@ -106,7 +106,8 @@ impl Cold {
     /// `connect and true, 5 runs: min 310.2, p50 ..., max ... ms`.
     pub fn line(&self) -> Option<String> {
         let summary = Summary::of(&self.samples)?;
-        Some(format!("connect and {COMMAND}, {} runs: {}", self.samples.len(), summary.shown()))
+        let runs = if self.samples.len() == 1 { "run" } else { "runs" };
+        Some(format!("connect and {COMMAND}, {} {runs}: {}", self.samples.len(), summary.shown()))
     }
 
     /// The runs in the JSON of `--json`, each run's time in order.
@@ -136,5 +137,9 @@ mod tests {
         assert_eq!((doc["runs"].as_u64(), doc["command"].as_str()), (Some(3), Some("true")));
         assert_eq!(doc["p50_ms"], 390.0);
         assert_eq!(Cold::default().line(), None);
+        // One run is one, not "1 runs" (T-1124).
+        let one = Cold { runs: 1, samples: vec![ms(400)] };
+        let line = one.line().unwrap_or_default();
+        assert!(line.starts_with("connect and true, 1 run: min 400.0"), "{line}");
     }
 }

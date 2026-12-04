@@ -178,7 +178,7 @@ done." `podssh status`, `node` and `operator x` (no `--timeout` row) exit 70.
 
 Read: dispatch runs the `--timeout` gate (`crates/podssh-cli/src/dispatch.rs` lines 186-196 at `37ace00`)
 before the refusal of a verb that is not implemented
-(`crates/podssh-cli/src/dispatch.rs:439-452`). `require_timeout` writes the
+(`crates/podssh-cli/src/dispatch.rs:443-456`). `require_timeout` writes the
 fixed text and has no verb to name (`crates/podssh-cli/src/non_interactive.rs` lines 194-201 at `37ace00`).
 `podssh ts` uses the same function (`crates/podssh-cli/src/ts.rs:56-65`), so a
 build with the `ts` feature shows the chat example for `ts` too (read, not
@@ -189,7 +189,7 @@ measured: the debug binary has no `ts`).
 1. In the `Parsed::Command` arm, refuse a verb of `VERB_OWNER`
    (`crates/podssh-cli/src/flags.rs`, line 453 at `7aa955a`) before the gate. Keep one usage
    error first: a `--timeout` value that was given and does not parse is 64
-   (`docs/cli.md:7860-7861`).
+   (`docs/cli.md:7865-7866`).
 2. Give `require_timeout` the verb's name. The message names that verb, gives
    one true reason, and shows an example for that verb only. Replace
    `({attachment:?})` with words: "stdin or stdout is not a terminal", or
@@ -199,7 +199,7 @@ measured: the debug binary has no `ts`).
    (`crates/podssh-cli/src/dispatch.rs`, lines 424-477 at `7aa955a`,
    `crates/podssh-cli/tests/non_interactive.rs` lines 252-284 at `37ace00`). `ts` is the only verb
    that runs the gate today (`crates/podssh-cli/tests/ts_behave.rs:268-274`).
-5. Same commit: `docs/STATUS.md`. `docs/cli.md:7975` needs no change.
+5. Same commit: `docs/STATUS.md`. `docs/cli.md:7980` needs no change.
 
 ## Decision
 
@@ -306,7 +306,7 @@ flag-shaped (`crates/podssh-cli/src/clap_error.rs:153-155`), so the arm calls
    when the user typed `-p`, so print both spellings.
 4. A `Refused` row with no value gets its own refusal: a value would not change
    the answer. Move the refusal text of `refusals`
-   (`crates/podssh-cli/src/dispatch.rs:405-413`) to `refuse.rs`, so the two
+   (`crates/podssh-cli/src/dispatch.rs:409-417`) to `refuse.rs`, so the two
    cannot differ.
 5. A long name with no row keeps today's message, as a fallback.
 6. Same commit: `docs/cli.md:74-80` (a flag with no value names the flag and
@@ -595,7 +595,7 @@ variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
    lookup passed in, as `proxy_from_vars` does
    (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:109-123`): the flag, else a `PODSSH_TIMEOUT`
    that is not empty, else nothing. It returns the text and its source.
-2. Call it at both gate sites: `crates/podssh-cli/src/dispatch.rs:391-418` and
+2. Call it at both gate sites: `crates/podssh-cli/src/dispatch.rs:395-422` and
    `crates/podssh-cli/src/ts.rs:56-65`. Parse with `parse_timeout`
    (`crates/podssh-cli/src/non_interactive.rs:136-182`): a whole duration,
    never zero.
@@ -606,7 +606,7 @@ variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
    which `each_variable_in_the_source_is_documented` requires
    (`crates/podssh-cli/src/man/facts/tests.rs:68-81`); "default: env
    PODSSH_TIMEOUT" in the help of each `--timeout` row, as `--relay-host` says
-   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8128-8130`;
+   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8133-8135`;
    `docs/STATUS.md`.
 5. Do this after T-008, so that a verb that does nothing still exits 70 first.
 
@@ -927,7 +927,7 @@ the same for the other fifteen.
    `-k` is supported and `-g` is accepted with no effect
    (`crates/podssh-cli/src/flags.rs`, lines 205-209 at `97146aa`).
 2. A refusal with nothing to use instead says "Leave it out."
-   (`crates/podssh-cli/src/dispatch.rs:405-413`), and `--help` shows
+   (`crates/podssh-cli/src/dispatch.rs:409-417`), and `--help` shows
    "(refused)" (`crates/podssh-cli/src/help.rs:126-129`).
 3. A test holds the reviewed set (`crates/podssh-cli/tests/flag_table.rs:15-30`).
    `docs/cli.md:1065-1069` states the rule.
@@ -1075,7 +1075,7 @@ on argv (`crates/podssh-cli/src/keygen.rs:129-136`).
    original, then rename it over the original. Never write a different key
    over the file. For `-c`, write `FILE.pub` again.
 5. Same commit: the PEM message at `crates/podssh-ssh/src/keygen.rs` (lines 184-187 at `8290fe1`)
-   names `podssh keygen -p`; `docs/cli.md:3683-3870`, the notes of `keygen`
+   names `podssh keygen -p`; `docs/cli.md:3683-3875`, the notes of `keygen`
    (`crates/podssh-cli/src/man/notes_keygen.rs:4-74`), `docs/STATUS.md`.
 
 ## Decision
@@ -1194,7 +1194,7 @@ The default files are the ones of `podssh ssh`
    it, and say so.
 4. `-H`: a random salt of 20 bytes and the HMAC-SHA1 of `hashed_matches`, so
    podssh and OpenSSH both find the result.
-5. Same commit: `docs/cli.md:3683-3870`, the notes of `keygen`, `docs/STATUS.md`.
+5. Same commit: `docs/cli.md:3683-3875`, the notes of `keygen`, `docs/STATUS.md`.
 
 Pitfall: a rewrite can lose a key that `podssh ssh` appends at the same moment
 (T-029). Read the file again just before the rename, and refuse if it changed.
@@ -1316,7 +1316,7 @@ that crate as `russh::keys::ssh_key` (`crates/podssh-ssh/src/keygen.rs:11-13`).
    matcher of `known_hosts` (`crates/podssh-ssh/src/known_hosts.rs:311-333`).
    Print the lines and the exit codes of OpenSSH.
 4. Refuse `-r` (a key revocation list) by name until podssh reads one.
-5. Same commit: `docs/cli.md:3683-3870`, the notes of `keygen`, `docs/STATUS.md`.
+5. Same commit: `docs/cli.md:3683-3875`, the notes of `keygen`, `docs/STATUS.md`.
 
 Pitfalls: read the signed file as bytes, never as text. A namespace that does
 not match is a failure, never a warning.
@@ -1439,7 +1439,7 @@ as plain keys (`docs/STATUS.md`, section "Components"). T-027 covers that side.
    `force-command=`, `source-address=`, and the `no-` and `permit-` options;
    refuse the others by name.
 5. `-L`: print the certificate as `ssh-keygen -L` does.
-6. Same commit: `docs/cli.md:3683-3870`, the notes of `keygen`, `docs/STATUS.md`.
+6. Same commit: `docs/cli.md:3683-3875`, the notes of `keygen`, `docs/STATUS.md`.
 
 ## Decision
 
@@ -1567,7 +1567,7 @@ keys/format/mod.rs, read in the local cargo registry).
    public key in that format, and write the OpenSSH line to stdout.
 4. `-m` with a new key and with `-p` (T-018): write the private key in that
    format; use `encode_pkcs8_pem_encrypted` when there is a passphrase.
-5. Same commit: `docs/cli.md:3683-3870`, the notes of `keygen`, `docs/STATUS.md`.
+5. Same commit: `docs/cli.md:3683-3875`, the notes of `keygen`, `docs/STATUS.md`.
 
 Pitfalls: no new C dependency. A format that a key type does not have (PEM
 for Ed25519) is refused by name.
@@ -1695,7 +1695,7 @@ that `forward-remote` names `-W HOST:PORT`
 1. The `-R` row (`crates/podssh-cli/src/flags.rs`, lines 206-207 at `a9299c4`): the help "remote
    forwarding is not implemented yet", the words of `-o RemoteForward`; the
    replacement `no flag`, so the refusal says "Leave it out."
-   (`crates/podssh-cli/src/dispatch.rs:405-413`).
+   (`crates/podssh-cli/src/dispatch.rs:409-417`).
 2. `crates/podssh-cli/src/help.rs`, lines 213-215 at `a9299c4` and
    `crates/podssh-cli/src/man/notes.rs`, lines 70-72 at `a9299c4`: `-L` and `-D` need a local
    listener and are refused, and `-W HOST:PORT` carries one connection; `-R`
@@ -1764,7 +1764,7 @@ file); measured here on `3ee70dc`.
 A `PODSSH_RELAY` or `PODSSH_RELAY_ADDR` that cannot be used makes
 `podssh proxy`, `podssh ssh` and `podssh doctor` exit 64, the code of a usage
 error. The command line is correct; a setting of the environment is not.
-`docs/cli.md:7860-7861` and `docs/decisions.md` ("Exit codes") give 78
+`docs/cli.md:7865-7866` and `docs/decisions.md` ("Exit codes") give 78
 (`EX_CONFIG`) for a configuration error. A script that reads 64 looks for the
 fault in its arguments.
 
@@ -1879,9 +1879,9 @@ flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
 `crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:375`,
 `crates/podssh-ssh/src/keys.rs:307` and `crates/podssh-cli/src/keygen.rs:413`.
-Its refusals name the real remedies (`docs/cli.md:8085-8087`). Commands use
+Its refusals name the real remedies (`docs/cli.md:8090-8092`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
-`parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:391-418`,
+`parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:395-422`,
 `crates/podssh-cli/src/ts.rs:56-65`) and `refuse_jsonl_in_proxy`
 (`crates/podssh-cli/src/tree.rs:229-232`).
 
@@ -3722,7 +3722,7 @@ Read at `2042200`:
   documented). The issue says the second does not exist; it does, and a retired name written in the
   source would trip it, so the table needs its own place in the manual.
 - The run's funnel `crates/podssh-cli/src/dispatch.rs` is 439 lines; `main_with_args` is at
-  `crates/podssh-cli/src/dispatch.rs:418`.
+  `crates/podssh-cli/src/dispatch.rs:422`.
 
 ## Approach
 
@@ -4375,7 +4375,7 @@ and `man_json`; `llms-full.txt` written again; clippy and fmt clean. With T-865'
 ## Premise
 
 - Read, at `07d7d9b`: each of these commands writes its answer with `let _ = writeln!(out, ...)`, so a write's error
-  is dropped; `crates/podssh-cli/src/dispatch.rs:450` hands them the process's stdout.
+  is dropped; `crates/podssh-cli/src/dispatch.rs:454` hands them the process's stdout.
 - Read: Rust's runtime opens /dev/null on a stdout that was closed before `main` (`sanitize_standard_fds` of the
   standard library on Unix), for reading and writing, so a write to a closed stdout succeeds and nothing is lost in
   the program's sight.
@@ -6200,7 +6200,7 @@ output and exited 0 with no line. T-965 gave 74 to keygen, doctor, man, status, 
 ## Approach
 
 1. Dispatch hands each answer of stdout to `deliver` through one helper, `answer`
-   (`crates/podssh-cli/src/dispatch.rs:396`): `health`, `ping`, `play`, `relay`, `net`, `share`, `session`,
+   (`crates/podssh-cli/src/dispatch.rs:400`): `health`, `ping`, `play`, `relay`, `net`, `share`, `session`,
    `detached`, `containers`, `serve --audit-verify` and `serve --totp-new`; `--help` and `--version` move to
    `crates/podssh-cli/src/dispatch/command.rs:110`, and `sftp` goes through `deliver` there.
 2. `job` goes through `deliver` for each call but `log --follow`, which checks its own writes and now ends 74.
@@ -6767,3 +6767,120 @@ and run by the main session the same day.
   (`job_far`'s three, the `rm` stand-in of this host). Clippy `-D warnings` of the four packages, and of `podssh-cli`
   with `devtunnel`, `iroh-test` and `warp`: clean. `cargo fmt -- --check` of the four: clean.
 - Left: the gate's jobs on macOS and Windows (the push).
+
+# T-1124: `ping` drops `--iroh-ticket` with no destination, refuses iroh with 64 in a build without it, and five lines that are not true
+
+**Source:** the outside black-box pass of 2026-12-04 (a debug binary of `main` at `86294a7`, the documents alone), findings 3, 4 and 14
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+1. `podssh ping --iroh-ticket garbage`, with no destination, measured the relay leg and exited 0, also with `--json`.
+   The ticket was dropped in silence. With a host it is 64, with `--nodes` 64, and `--direct` with no destination 64.
+2. In a build without the feature `iroh`, `podssh ping node://lab --iroh-ticket abc` and `podssh ping iroh:abc` exit 64
+   with "the iroh road is not in this build". `podssh ssh` and `podssh node --iroh` exit 70 for the same condition, and
+   the manual says "A build with no iroh road refuses iroh (70)".
+3. `ping --nodes Lab,lab` writes `node://Lab: "node://Lab": the label ...` (the node twice), and counts the bad name as
+   a node that did not answer (exit 1); `--nodes ,` is 64 before anything.
+4. The login line reads `ssh root@node://lab`; a user writes `node://root@lab`.
+5. `connect and true, 1 runs`.
+6. `the Piping Server road: failed after 0.0 ms, ... not tried: ...`: a road that was not tried did not fail after a time.
+7. `podssh help ping >/dev/full` says `podssh --help: the output could not be written`, where each other verb names
+   itself (`podssh man:`, `podssh play:`).
+
+## Premise
+
+- `run` in `crates/podssh-cli/src/ping/mod.rs` refused `--direct` alone among the flags of a destination when no
+  destination was given; `--iroh-ticket`, `-p`, `-l`, `-i` and `-J` were read by nothing on that path.
+- `crates/podssh-cli/src/ping/node.rs` (`run`, the entry of dispatch) had no check of the build; the 64 came from the
+  resolution, which makes each refusal a usage error. `crates/podssh-cli/src/ssh/mod.rs` checks `iroh::is_iroh` and
+  `--iroh-ticket` against `cfg!(feature = "iroh")` first and gives `EXIT_NOT_IMPLEMENTED` (70), as
+  `crates/podssh-cli/src/node.rs` (`iroh`) does.
+- `listed` in `crates/podssh-cli/src/ping/nodes.rs` refused an empty name alone; a name that the label check refuses
+  went to the resolution of each node, and its refusal, which quotes the destination (`"node://Lab": ...`), passed
+  `crate::each::unlabeled`, which strips the bare name only.
+- `destination` in `crates/podssh-cli/src/ping/mod.rs` wrote `USER@HOST`, and the host of a node is its shown name,
+  `node://NAME`. `misplaced_user` in `crates/podssh-cli/src/ssh/cloud.rs` refuses that form as a destination (T-828).
+- `Cold::line` in `crates/podssh-cli/src/ping/cold.rs` wrote "runs" for each count.
+- `piping_link` in `crates/podssh-cli/src/ssh/road_pair.rs` ends the unasked Piping Server road with an error that
+  begins "not tried: ", and `road_line` in `crates/podssh-cli/src/ping/node.rs` wrote each error after "failed after".
+- `Parsed::Help(section)` in `crates/podssh-cli/src/dispatch.rs` went to `output::deliver` as the verb `--help`, for
+  the top help and for a verb's alike.
+
+## Approach
+
+1. `crates/podssh-cli/src/ping/early.rs` (new): `unbuilt`, the 70 of an `iroh:TICKET` destination or `--iroh-ticket`
+   in a build with no iroh road, in the words of `crate::ssh::iroh::refusal` and `not_built`, called first in
+   `ping::node::run` (before `--nodes` too, as `podssh ssh` checks the build before anything); and
+   `without_destination`, one table of the flags of a destination (`--direct`, `--iroh-ticket`, `-p`, `-l`, `-i`,
+   `-J`), each refused with 64 when no destination is given, in the place of the check of `--direct` alone.
+2. `listed` checks each name of `--nodes` with `crate::ssh::node::destination`, the check of `ping node://NAME`, and
+   refuses `--nodes TEXT: WHY` with 64 before anything. `Outcome::failed` strips the quoted name too. The last line
+   says "1 of 1 node answered".
+3. `login_shown` in `crates/podssh-cli/src/ping/mod.rs`: the user after `SCHEME://` (`node://root@lab`), else before
+   the host (`root@iroh:TICKET`, as that form takes it).
+4. `Cold::line`: "1 run".
+5. `NOT_TRIED` and `Measured::not_tried` in `crates/podssh-cli/src/ssh/road_probe.rs`; `piping_link` writes its error
+   with that head, and `road_line` says `ROAD: not tried: WHY` with no time.
+6. A verb's help is delivered under the verb's name (`podssh ping:`); the top help keeps `podssh --help:`.
+7. The manual (`crates/podssh-cli/src/man/notes_ping.rs`) and `docs/cli.md` say the new refusals and the 70.
+
+## Decision
+
+- The flags of a destination refused with none are those whose row says they are a destination's (`-p`, `-l`, `-i`,
+  `-J`) or a node's (`--iroh-ticket`), with `--direct`. `-F` and `-o` are not refused: a file of `ssh_config` and an
+  option can name what the relay leg reads, so a refusal could break a run that works. Lost: one row for each flag of
+  `ping` that would never be read with no destination; that would refuse `-F none`, a common guard in scripts.
+- The 70 comes before `--nodes` and before the flags of a destination, as in `podssh ssh`: no flag of the run makes the
+  road, and the user's remedy is the build. Lost: 64 for `--iroh-ticket` with no destination in that build, which names
+  a fault that the user would hit next.
+- A bad name of `--nodes` is said in the words of `node://NAME` (`--nodes Lab,lab: "node://Lab": the label ...`): the
+  words of a label are T-1123's, and the line names which name of the list is bad. Lost: a line of its own for
+  `--nodes`, which would be a second copy of the label's rule.
+- The JSON of a road not tried keeps `started: true` and its error, which begins "not tried: ". Lost: a field `tried`,
+  a change of the schema for a road that the error names already.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib ping::
+cargo test -p podssh-cli --lib man::
+cargo test -p podssh-cli --test ping bad_flags_are_refused_before_anything_connects
+cargo test -p podssh-cli --test output_full
+cargo test -p podssh-cli --features iroh-test --test ping bad_flags_are_refused_before_anything_connects
+cargo test -p podssh-cli --test ping_nodes --test net
+cargo clippy --locked --all-targets -p podssh-cli -- -D warnings
+```
+
+## Done
+
+Drafted 2026-12-04 by a drafting agent. Files:
+`crates/podssh-cli/src/ping/early.rs` (new), `crates/podssh-cli/src/ping/mod.rs`, `crates/podssh-cli/src/ping/node.rs`,
+`crates/podssh-cli/src/ping/nodes.rs`, `crates/podssh-cli/src/ping/nodes_tests.rs`, `crates/podssh-cli/src/ping/cold.rs`,
+`crates/podssh-cli/src/ssh/road_probe.rs`, `crates/podssh-cli/src/ssh/road_pair.rs`, `crates/podssh-cli/src/dispatch.rs`,
+`crates/podssh-cli/src/man/notes_ping.rs`, `crates/podssh-cli/tests/ping.rs`, `crates/podssh-cli/tests/output_full.rs`,
+`docs/cli.md`. Tests: `ping::early::tests::each_early_refusal_has_its_code_and_its_flag` (one table: the flags, the
+destination and the build, then the code and the words; the 70 of the no-iroh build holds in either build),
+`ping::node::tests::a_road_not_tried_says_no_time`, `ping::joined_tests::the_login_is_shown_in_the_form_of_its_destination`,
+rows of `ping::nodes::tests` and `ping::cold::tests`, the table of `bad_flags_are_refused_before_anything_connects`
+(each row's code, 64 or 70 by `cfg!(feature = "iroh")`, and one line), and rows of `output_full`.
+
+Merged and run 2026-12-04 by the main session (Linux x86_64, Rust 1.99.0): `cargo test -p podssh-cli --lib` 1532
+passed, 1 ignored (its `ping::` and `man::` among them, `man::` 79; after `llms-full.txt` was written again);
+`--test ping` 17 passed, its table with one line for each row, the old rows too; `--features iroh-test --test ping
+bad_flags_are_refused_before_anything_connects` passed; `--test output_full` 1, `--test ping_nodes` 3, `--test net`
+13, each passed. Clippy (`-D warnings -A clippy::collapsible_if`) asked for a type of the table's row in
+`each_early_refusal_has_its_code_and_its_flag` (`type_complexity`); with it, clippy and `cargo fmt -p podssh-cli --
+--check` are clean. `llms.txt` did not change.
+
+Added at the merge, from T-1123: `ping/node.rs`'s `is_node` read the refusal of a node's name as "not a node", so
+`podssh ping Lab`, a member of an older owner's net that no pair can take, went on to be measured as a host named
+`Lab`. `is_node` now gives the refusal, and `ping` refuses it (64) in the words of `podssh ssh`, for `node://Lab` too:
+a row of `bad_flags_are_refused_before_anything_connects`, and `ping Lab` and `ping node://Lab` in T-1123's
+`a_member_named_in_upper_case_is_refused_before_any_road` (`tests/names.rs`, 2 passed). The planted defects wait for
+the release checks (Q88).

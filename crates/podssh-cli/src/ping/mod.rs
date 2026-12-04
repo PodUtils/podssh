@@ -5,6 +5,8 @@
 //! through `cat`, and the throughput down and up, each remote command named.
 //! Each step has a limit, and so has the whole run. A node's roads are `node`'s.
 
+// The refusals before anything is read (T-1124).
+mod early;
 mod far;
 // `relay rank` probes each host with the leg of `ping` (T-606).
 pub(crate) mod relay;
@@ -91,8 +93,8 @@ struct Far {
 
 /// Run `podssh ping`: 0 when the path works (a relay host gave its
 /// measures, or with a destination each measure has its number); 64 for a
-/// bad flag, before anything connects (also `--direct` with no destination,
-/// which has no leg to measure); 69 when no relay host answers, or with
+/// bad flag, before anything connects (also `--direct` or `-p` with no
+/// destination, which has no host to measure); 69 when no relay host answers, or with
 /// `PODSSH_OFFLINE`; with a destination, 255 as `podssh ssh` gives it when it
 /// cannot be reached or logged in to, a remote program's status when one
 /// fails (127 when the host lacks it), and 255 when a measure breaks.
@@ -113,11 +115,10 @@ pub fn run(args: &PingArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         Ok(plan) => plan,
         Err(why) => return Refusal::usage(why).report("ping", err),
     };
-    // `--direct` names the road to a host; with none, it would measure the
-    // relay that it asked to avoid.
-    if args.ssh.direct && args.ssh.destination.is_none() {
-        let why = "--direct reaches a destination without the relay: name one; with none, ping measures the relay";
-        return Refusal::usage(why.to_string()).report("ping", err);
+    // A flag of a destination with none (`--direct`, `--iroh-ticket`, `-p`)
+    // would measure the relay leg alone, as if it were measured (T-1124).
+    if let Some(refusal) = early::without_destination(args) {
+        return refusal.report("ping", err);
     }
     let target = match args.target.as_deref() {
         Some(text) => match crate::proxy::parse_target(Some(text), None) {
@@ -278,13 +279,22 @@ mod joined_tests {
         assert_eq!(super::one_line("the cause:\n a hint"), "the cause: a hint");
         assert_eq!(super::one_line("\n \n"), "");
     }
+
+    /// The login line names the user where the destination's form puts it.
+    #[test]
+    fn the_login_is_shown_in_the_form_of_its_destination() {
+        assert_eq!(super::login_shown("root", "node://lab"), "node://root@lab");
+        assert_eq!(super::login_shown("root", "node://lab/web"), "node://root@lab/web");
+        assert_eq!(super::login_shown("u", "127.0.0.1"), "u@127.0.0.1");
+        assert_eq!(super::login_shown("u", "iroh:abc"), "u@iroh:abc");
+    }
 }
 
 /// The cold connects when asked, then log in: the echo and the throughput,
 /// or the keys under load in their place.
 async fn destination(resolved: &resolve::Resolved, plan: feel::Plan, size: u64, count: usize, log: &Arc<Log>) -> Far {
     let opts = &resolved.options;
-    let mut far = Far { destination: format!("{}@{}", opts.user, opts.destination.host), ..Far::default() };
+    let mut far = Far { destination: login_shown(&opts.user, &opts.destination.host), ..Far::default() };
     if let Some(runs) = plan.connect_runs {
         match cold::runs(resolved, runs, log).await {
             Ok(cold) => far.connect = Some(cold),
@@ -330,6 +340,15 @@ async fn destination(resolved: &resolve::Resolved, plan: feel::Plan, size: u64, 
     drop(handles);
     crate::ssh::transport::settle(reached.layer).await;
     far
+}
+
+/// The login as a user writes it: `node://root@lab`, `cf://root@HOST` with a
+/// scheme of `://`; `root@host` and `root@iroh:TICKET` else (T-1124).
+fn login_shown(user: &str, host: &str) -> String {
+    match host.split_once("://") {
+        Some((scheme, rest)) => format!("{scheme}://{user}@{rest}"),
+        None => format!("{user}@{host}"),
+    }
 }
 
 /// The plain measures (T-053): the echo, then the throughput down and up.

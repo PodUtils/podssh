@@ -766,7 +766,7 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
    FILE, and prints only the label and the expiry. `podssh relay revoke NAME` stops the pair and deletes the
    local copies. `podssh relay status NAME` gives presence; agree on the form with T-058, whose `relay status`
    has no NAME.
-4. Exit codes as `podssh proxy` (`docs/cli.md:7870`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
+4. Exit codes as `podssh proxy` (`docs/cli.md:7875`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
    refused pair (`403`); 78 no usable pair; 0 after a stop by a signal. Add the rows to
    `crates/podssh-cli/src/man/facts/exit.rs:8`.
 5. `doctor`: one line for each stored pair, with its expiry and its presence, as in
@@ -904,7 +904,7 @@ Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/
 operator leg receives text frames (`docs/relay.md:868-871`). A host key is recorded under the target
 host, never the relay's name (`SECURITY.md:267-277`); `HostKeyAlias` exists
 (`crates/podssh-cli/src/ssh/resolve.rs:378`). `podssh ssh` uses the exit codes of OpenSSH, and
-`podssh proxy` sysexits (`docs/cli.md:7866-7870`).
+`podssh proxy` sysexits (`docs/cli.md:7871-7875`).
 
 ## Approach
 
@@ -6099,11 +6099,11 @@ link.
 - Read: `pod-session`'s `greeted` reads the far end's first bytes within `FIRST_BYTE_WAIT` (30 s); a read of 0 bytes
   (the far end closed) and a wait that passed both give no first bytes, and `greeting` says both as "the far end said
   nothing within 30 s" (PodUtils/podcrates:crates/pod-session/src/race.rs, `greeting`; client.rs, `greeted`).
-- Read: `road_line` said the road's why as it came (`crates/podssh-cli/src/ping/node.rs:118`).
+- Read: `road_line` said the road's why as it came (`crates/podssh-cli/src/ping/node.rs:131`).
 
 ## Approach
 
-`true_why` (`crates/podssh-cli/src/ping/node.rs:141`): a road whose why is the crate's words of a silent wait, and
+`true_why` (`crates/podssh-cli/src/ping/node.rs:158`): a road whose why is the crate's words of a silent wait, and
 that failed before that wait, is said as "the far end closed the link before it said anything"; a wait that passed
 keeps its words. A test.
 
@@ -6168,7 +6168,7 @@ Windows check clean; `llms.txt` and `llms-full.txt` written again.
   (PodUtils/podcrates:crates/pod-relay/src/pair.rs, `file_name`; crates/pod-core/src/names.rs, `check_node_name`);
   podssh said it as it came (`crates/podssh-cli/src/pairs.rs:42`).
 - Read: the refusal of `--sshd` with `--cover` (`crates/podssh-cli/src/relay_serve/cover.rs:199`).
-- Read: ping joined the lines of a cause with "; " (`crates/podssh-cli/src/ping/mod.rs:245`), after a line of the
+- Read: ping joined the lines of a cause with "; " (`crates/podssh-cli/src/ping/mod.rs:246`), after a line of the
   host key's refusal that ends with ".".
 
 ## Approach
@@ -6747,7 +6747,7 @@ refusal's, which names the node too.
 
 - Read, at `9574133`: `lines` of `crates/podssh-cli/src/ping/nodes.rs` writes each failed node as "SHOWN: ERROR", and
   the error of a node that the roads refused comes from lines that name the node already; `Outcome::failed`
-  (`crates/podssh-cli/src/ping/nodes.rs:43`) kept them as they were.
+  (`crates/podssh-cli/src/ping/nodes.rs:44`) kept them as they were.
 - `each` met the same fault and has the helper: `unlabeled` (`crates/podssh-cli/src/each/host.rs:102`, T-981).
 
 ## Approach

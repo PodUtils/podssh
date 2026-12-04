@@ -63,9 +63,12 @@ fn each_command_says_that_its_output_could_not_be_written() {
     std::fs::write(&cast, "{\"version\":2,\"width\":80,\"height\":24}\n[0.0,\"o\",\"hello\\r\\n\"]\n").unwrap();
     let input = home.join("input");
     std::fs::write(&input, "hello\n").unwrap();
-    let cases: [(&str, Vec<&str>); 5] = [
+    let cases: [(&str, Vec<&str>); 7] = [
         ("podssh --help: the output could not be written: No space left", vec!["--help"]),
-        ("podssh --help: the output could not be written: No space left", vec!["ssh", "--help"]),
+        // A verb's help is named by its verb, however it was asked (T-1124).
+        ("podssh ssh: the output could not be written: No space left", vec!["ssh", "--help"]),
+        ("podssh ping: the output could not be written: No space left", vec!["help", "ping"]),
+        ("podssh ping: the output could not be written: No space left", vec!["ping", "--help"]),
         ("podssh --version: the output could not be written: No space left", vec!["--version"]),
         ("podssh play: the output could not be written: No space left", vec!["play", cast.to_str().unwrap()]),
         (

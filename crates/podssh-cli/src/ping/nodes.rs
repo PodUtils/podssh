@@ -38,10 +38,13 @@ struct Outcome {
 }
 
 impl Outcome {
-    /// A node that was not measured; a refusal that names the node already
-    /// is said without that name, which the line's own prefix gives (T-1028).
+    /// A node that was not measured; a refusal that names the node already,
+    /// bare or quoted, is said without that name, which the line's own
+    /// prefix gives (T-1028, T-1124).
     fn failed(shown: String, code: i32, error: String) -> Outcome {
-        let error = crate::each::unlabeled(&shown, &error).to_string();
+        let quoted = format!("{shown:?}: ");
+        let error = error.strip_prefix(&quoted).unwrap_or(&error);
+        let error = crate::each::unlabeled(&shown, error).to_string();
         Outcome { shown, measures: None, code, error: Some(error) }
     }
 }
@@ -172,13 +175,20 @@ fn node_limit(flag: Option<&str>, var: impl Fn(&str) -> Option<String>) -> Resul
 }
 
 /// The names of `--nodes`: `NAME` or `node://NAME`, split at commas, each
-/// once in the order given.
+/// once in the order given. A name that no node can have is refused before
+/// anything, as an empty one is, and is not counted as a node that did not
+/// answer (T-1124).
 fn listed(text: &str) -> Result<Vec<String>, Refusal> {
     let mut names: Vec<String> = Vec::new();
     for word in text.split(',').map(str::trim) {
         let name = word.strip_prefix(crate::ssh::node::SCHEME).unwrap_or(word);
         if name.is_empty() {
             return Err(Refusal::usage(format!("--nodes {text}: a name is empty")));
+        }
+        // The check of `ping node://NAME` and `ssh node://NAME`, whose words
+        // name the bad one.
+        if let Err(why) = crate::ssh::node::destination(&format!("{}{name}", crate::ssh::node::SCHEME)) {
+            return Err(Refusal::usage(format!("--nodes {text}: {why}")));
         }
         if !names.iter().any(|kept| kept == name) {
             names.push(name.to_string());
@@ -256,7 +266,8 @@ fn lines(outcomes: &[Outcome]) -> Vec<String> {
         }
     }
     let answered = outcomes.iter().filter(|outcome| outcome.code == 0).count();
-    lines.push(format!("{answered} of {} nodes answered", outcomes.len()));
+    let nodes = if outcomes.len() == 1 { "node" } else { "nodes" };
+    lines.push(format!("{answered} of {} {nodes} answered", outcomes.len()));
     lines
 }
 

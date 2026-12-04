@@ -3719,8 +3719,11 @@ GitHub #23): the time of each step, the round trip, and the throughput.
 - 0 when the path works: a relay host gave its measures, or each measure
   through the destination has its number. 64 for a bad flag, before
   anything connects, and for `--direct` with no destination (T-865: it
-  has no relay leg to measure); 69 when no relay host answered, or with
-  `PODSSH_OFFLINE`. With a destination: 255 as `podssh ssh` gives it when
+  has no relay leg to measure), as for `--iroh-ticket`, `-p`, `-l`, `-i`
+  and `-J` with none (T-1124: each would be dropped in silence); 70 for
+  an `iroh:TICKET` destination or `--iroh-ticket` in a build with no iroh
+  road, before anything else, as `podssh ssh` gives it; 69 when no relay
+  host answered, or with `PODSSH_OFFLINE`. With a destination: 255 as `podssh ssh` gives it when
   it cannot be reached or logged in to (64 for a target that the relay
   cannot carry), with one line of the cause on stdout, or of where it is
   said (`not reached; each try is said on stderr`, for a road that logged
@@ -3738,7 +3741,9 @@ GitHub #23): the time of each step, the round trip, and the throughput.
   refusal's code) and `error`. The exit is 0 when each node answered, 1
   when some did not, 69 when none did. A destination, `--size`,
   `--count`, `--target`, `--under-load`, `--connect-runs`, `--load-apart` and `--iroh-ticket` are refused
-  with a list (64), as are `--parallel` and `--timeout` without one; `--net`
+  with a list (64), as are `--parallel` and `--timeout` without one, and a
+  name of `--nodes` that no node can have (`Lab`, `lab:22`), in the words
+  of `node://NAME`, before any node is measured (T-1124); `--net`
   with no net held, or no member with the role `node`, is 78
   (`crates/podssh-cli/src/ping/nodes.rs`).
 

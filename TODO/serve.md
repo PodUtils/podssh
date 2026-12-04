@@ -52,7 +52,7 @@ core: the handshake, a host key that does not change, and key authentication.
    compares `key_data()`; the login name selects nothing.
 5. The verb: rows in `crates/podssh-cli/src/flags.rs:399-479` and
    `crates/podssh-cli/src/positionals.rs:8-335`, an arm beside
-   `crates/podssh-cli/src/dispatch.rs:389-391`, the manual, `docs/cli.md`,
+   `crates/podssh-cli/src/dispatch.rs:393-395`, the manual, `docs/cli.md`,
    `docs/STATUS.md`. The first source is `--stdio`, as `sshd -i`: OpenSSH
    then tests serve in the gate through `ProxyCommand`, with no listener.
    `podssh serve NAME` follows on the node runner of T-079. Windows: exit 70.

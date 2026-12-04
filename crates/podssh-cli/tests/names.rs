@@ -161,6 +161,14 @@ fn a_member_named_in_upper_case_is_refused_before_any_road() {
     }
     let (rc, _, err) = podssh(&home, &["ssh", "Lab", "true"], &env);
     assert!(rc == 64 && err.contains("its owner names it again in lower case"), "{err}");
+    // podssh ping refuses it the same way, never measuring a host "Lab"
+    // (T-1124).
+    for destination in ["Lab", "node://Lab"] {
+        let (rc, out, err) = podssh(&home, &["ping", destination], &env);
+        assert_eq!(rc, 64, "ping {destination}: {err}");
+        assert!(err.contains(line) && out.is_empty(), "ping {destination}: {err}");
+        assert_eq!(err.lines().count(), 1, "ping {destination}: one line: {err}");
+    }
 }
 
 /// Whether the name `n` is a word of its own that begins with '-', which

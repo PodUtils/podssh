@@ -1,5 +1,6 @@
 //! `podssh ping` (T-053) as a process. A bad `--size`, `--count` or
-//! `--target` refuses the run with 64 before anything connects, and
+//! `--target`, or a flag of a destination with none, refuses the run with 64
+//! before anything connects (iroh in a build without it with 70), and
 //! `PODSSH_OFFLINE` with 69. With `--direct` to the test's SSH server: the
 //! login, the echo through `cat`, and the bytes down and up, each command
 //! named, in lines and in one JSON document; a host with no `cat` ends with
@@ -37,6 +38,8 @@ fn ping(s: &Session, args: &[String]) -> Command {
     for name in ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "PODSSH_RELAY", "PODSSH_RELAY_TOKEN"] {
         cmd.env_remove(name);
     }
+    // No road of a third party: a refusal here must dial nothing (T-1124).
+    cmd.env("PODSSH_LAST_RESORT", "no").env("PODSSH_FORWARDER_FALLBACK", "no");
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     cmd
 }
@@ -109,23 +112,46 @@ fn bad_flags_are_refused_before_anything_connects() {
     let s = Session::start("ping-refuse");
     let (port, reached) = counting_listener();
     let relay = format!("127.0.0.1:{port}");
-    let cases: [(&[&str], &str); 7] = [
-        (&["--size", "40M"], "at most 30M"),
-        (&["--size", "0"], "more than 0 bytes"),
-        (&["--size", "lots"], "a number of bytes"),
-        (&["--count", "0"], "from 1 to 100"),
-        (&["--count", "101"], "from 1 to 100"),
-        (&["--target", "example.org"], "missing PORT"),
-        // No destination: --direct has no road to measure (T-865, T-868).
-        (&["--direct"], "--direct reaches a destination without the relay"),
+    // The flags, the code and the words: one row for each refusal. A build
+    // with no iroh road refuses iroh with 70, as podssh ssh does (T-1124).
+    let iroh = cfg!(feature = "iroh");
+    let unbuilt = "the iroh road is not in this build";
+    let mut cases: Vec<(&[&str], i32, &str)> = vec![
+        (&["--size", "40M"], 64, "at most 30M"),
+        (&["--size", "0"], 64, "more than 0 bytes"),
+        (&["--size", "lots"], 64, "a number of bytes"),
+        (&["--count", "0"], 64, "from 1 to 100"),
+        (&["--count", "101"], 64, "from 1 to 100"),
+        (&["--target", "example.org"], 64, "missing PORT"),
+        // No destination: a flag of one has no host to measure (T-865, T-868, T-1124).
+        (&["--direct"], 64, "--direct reaches a destination without the relay"),
+        (&["-p", "2222"], 64, "-p is the destination's port"),
+        (&["-l", "tester"], 64, "-l is the user of a destination"),
+        (&["-i", "no-such-key"], 64, "-i logs in to a destination"),
+        (&["-J", "jump.test"], 64, "-J logs in through hosts"),
+        // A name that no node can have, refused before any node is measured.
+        (&["--nodes", "Lab,lab"], 64, "--nodes Lab,lab: "),
+        (&["--nodes", "lab:22"], 64, "--nodes lab:22: "),
+        // A node that no pair can take, refused as podssh ssh refuses it,
+        // never measured as a host (T-1123).
+        (&["node://Lab"], 64, "the label \"Lab\" is not a pair name: 'L' is upper case"),
     ];
-    for (flags, says) in cases {
+    if iroh {
+        cases.push((&["--iroh-ticket", "abc"], 64, "--iroh-ticket is for a node://NAME destination"));
+    } else {
+        cases.push((&["--iroh-ticket", "abc"], 70, unbuilt));
+        cases.push((&["iroh:abc"], 70, unbuilt));
+        cases.push((&["node://lab", "--iroh-ticket", "abc"], 70, unbuilt));
+        cases.push((&["--nodes", "lab", "--iroh-ticket", "abc"], 70, unbuilt));
+    }
+    for (flags, code, says) in cases {
         let mut args: Vec<String> = flags.iter().map(|f| f.to_string()).collect();
         args.extend(["--relay-host".to_string(), relay.clone()]);
         let out = ran(ping(&s, &args));
         let err = text(&out.stderr);
-        assert_eq!(out.status.code(), Some(64), "{flags:?}: {err}");
+        assert_eq!(out.status.code(), Some(code), "{flags:?}: {err}");
         assert!(err.contains(says), "{flags:?}: {err}");
+        assert_eq!(err.lines().count(), 1, "{flags:?}: one line: {err}");
         assert!(out.stdout.is_empty(), "{flags:?}: {}", text(&out.stdout));
     }
     // A target for a run that has no relay leg.

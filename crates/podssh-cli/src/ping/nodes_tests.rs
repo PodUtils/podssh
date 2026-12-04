@@ -30,6 +30,16 @@ fn the_list_takes_each_name_once_in_its_order() {
     assert_eq!(listed("node://").unwrap_err().code, 64);
     let many: Vec<String> = (0..=MOST_NODES).map(|n| format!("n{n}")).collect();
     assert_eq!(listed(&many.join(",")).unwrap_err().code, 64);
+    // A name that no node can have is refused before anything, with the
+    // words of `node://NAME`, never measured as a node that did not answer
+    // (T-1124); a user and a route are a node's.
+    for bad in ["Lab,lab", "lab:22", "node://lab:22", "lab,@lab"] {
+        let refused = listed(bad).unwrap_err();
+        assert_eq!(refused.code, 64, "{bad}: {}", refused.message);
+        assert!(refused.message.starts_with(&format!("--nodes {bad}: ")), "{}", refused.message);
+        assert!(!refused.message.contains('\n'), "{}", refused.message);
+    }
+    assert_eq!(listed("root@lab,lab/web").unwrap(), ["root@lab", "lab/web"]);
 }
 
 /// `--parallel` is from 1 to 64; a host's flags, a destination and the two
@@ -109,6 +119,7 @@ fn the_json_has_each_node_with_its_code() {
     assert!(nodes[2]["error"].as_str().is_some_and(|why| why.starts_with("no road reached the node")));
     let lines = lines(&outcomes);
     assert_eq!(lines.last().map(String::as_str), Some("1 of 3 nodes answered"));
+    assert_eq!(super::lines(&[measured("node://a", true)]).last().map(String::as_str), Some("1 of 1 node answered"));
     assert!(lines.contains(&"node://b: PODSSH_X=y: yes or no".to_string()), "{lines:#?}");
 }
 
@@ -121,6 +132,8 @@ fn a_node_is_named_once_in_its_line() {
         (format!("node://n1: {stored}"), stored.to_string()),
         (stored.to_string(), stored.to_string()),
         ("node://n2: other".to_string(), "node://n2: other".to_string()),
+        // The node quoted, as a refusal of `node://NAME` names it (T-1124).
+        (format!("\"node://n1\": {stored}"), stored.to_string()),
     ] {
         let outcome = Outcome::failed("node://n1".into(), 78, error);
         assert_eq!(outcome.error.as_deref(), Some(want.as_str()));

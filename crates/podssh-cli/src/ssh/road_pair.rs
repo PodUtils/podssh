@@ -104,7 +104,9 @@ pub(super) async fn piping_link(
     refused: &AtomicBool,
 ) -> Result<Road, String> {
     if !asked && !refused.load(Ordering::SeqCst) {
-        return Err("not tried: no road found the WebSocket upgrade refused, and PODSSH_PIPING did not ask".into());
+        let why = "no road found the WebSocket upgrade refused, and PODSSH_PIPING did not ask";
+        // `ping` says a road not tried with no time, by this head (T-1124).
+        return Err(format!("{}{why}", super::probe::NOT_TRIED));
     }
     dialer.link().await.map(Road::Piping)
 }

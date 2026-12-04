@@ -9,7 +9,8 @@ pub const PING: &[&str] = &[
      maximum in milliseconds, and the pings that had no pong in time. The target is --target, else github.com port \
      22, which podssh doctor reaches too; never the destination, whose server would see a connection that sends no \
      SSH bytes: OpenSSH's PerSourcePenalties count those against the relay's address, which other users share. \
-     --direct with no destination is refused (64): it has no relay leg to measure, and no host.",
+     With no destination, --direct, --iroh-ticket, -p, -l, -i and -J are refused (64). Each is for a host or a \
+     node.",
     "With a destination, the run is resolved as podssh ssh resolves it (ssh_config, -J, -i, --direct). The relay leg \
      is followed by the time to log in. Then comes the echo of one byte at a time through cat, --count times. One \
      echo before them is not counted, as the first can wait for cat to start. Then comes the throughput down and up \
@@ -40,7 +41,8 @@ pub const PING: &[&str] = &[
      list, then how many nodes answered. With --json, one object holds schema, podssh, nodes and exit. Each node \
      has name, roads, won and won_ms, as node of a single node, then code and error. The code of a node is 0 when \
      a road answered, 69 when none did, and 75 past its bound; a refusal of the node keeps its own code. The exit \
-     is 0 when each node answered, 1 when some did not, and 69 when none did. A destination, --size, --count, \
+     is 0 when each node answered, 1 when some did not, and 69 when none did. A name that no node can have, as \
+     Lab or lab:22, is refused before any node is measured (64), as an empty name is. A destination, --size, --count, \
      --target, --under-load and --connect-runs are refused with a list (64). So are --parallel and --timeout with \
      no list. --net with no net held, or with no member of the role node, is refused (78).",
     "What a user feels. --under-load measures the echo of keys typed as a user types them, 40 keys 150 ms apart. \
@@ -62,7 +64,8 @@ pub const PING: &[&str] = &[
      goes below a terminal's. Without the flag, both go on one SSH stream, so the two runs compare one stream with \
      two. On another road, and to an iroh:TICKET, the second connection is a connection of its own. The line \
      download apart gives its login time and says which of the two it was. --iroh-ticket TICKET gives a node://NAME \
-     its iroh road, as podssh ssh does. --load-apart with no --under-load is refused (64).",
+     its iroh road, as podssh ssh does. A build with no iroh road refuses an iroh:TICKET destination and \
+     --iroh-ticket (70), as podssh ssh does. --load-apart with no --under-load is refused (64).",
     "With --json, the run writes one JSON object on stdout when it ends, and nothing before it: schema (1), podssh, \
      count, size, relays (each with host, target, token, token_ms, connect, connect_ms, tls_ms, upgrade_ms; pings \
      with min_ms, p50_ms, p95_ms and max_ms; pings_lost and error), destination (destination, login_ms; echo with \

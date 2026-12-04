@@ -34,6 +34,21 @@ pub(crate) struct Measured {
     pub(crate) timed: Option<Timed>,
 }
 
+/// The head of a road's error when the road ended without a try: the
+/// Piping Server road unasked, when no road found the upgrade refused. Its
+/// line says no time, which would read as a try that failed (T-1124).
+pub(crate) const NOT_TRIED: &str = "not tried: ";
+
+impl Measured {
+    /// Why the road ended with no try, when it did.
+    pub(crate) fn not_tried(&self) -> Option<&str> {
+        match &self.timed {
+            Some(Timed { answered: Err(why), .. }) => why.strip_prefix(NOT_TRIED),
+            _ => None,
+        }
+    }
+}
+
 /// What the measure found.
 pub(crate) struct Measures {
     /// The node, as the lines name it: `node://NAME`.

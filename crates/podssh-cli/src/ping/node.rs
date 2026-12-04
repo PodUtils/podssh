@@ -23,8 +23,14 @@ use crate::ssh::roads::probe::{Measured, Measures};
 /// `podssh ping`: the roads of a node; else the relay legs, and a host's
 /// measures (`super::run`). 0 when a road answered; 69 when none did, or
 /// with `PODSSH_OFFLINE`; 64 for a flag of a host's measures, before
-/// anything connects; else the refusal of the node's resolution.
+/// anything connects; 70 for iroh in a build without it; else the refusal
+/// of the node's resolution.
 pub fn run(args: &PingArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    // A build with no iroh road refuses iroh first, with 70, as `podssh ssh`
+    // does: no flag of the run can make the road (T-1124).
+    if let Some(refusal) = super::early::unbuilt(args) {
+        return refusal.report("ping", err);
+    }
     // A list of nodes, each measured as one is here (`super::nodes`).
     if args.nodes.is_some() || args.net {
         return super::nodes::run(args, out, err);
@@ -36,7 +42,14 @@ pub fn run(args: &PingArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let env = Env::from_process();
     // What a user feels (T-660) logs in, through the road that `podssh ssh`
     // takes to the node, where the race alone logs in to nothing.
-    if !is_node(text, &env) || args.under_load || args.connect_runs.is_some() || args.load_apart {
+    // A name that names a node but that no pair takes (`node://Lab`, or a
+    // member that an older owner named `Lab`) is refused (64) as `podssh
+    // ssh` refuses it, never measured as a host of that name (T-1123).
+    let node = match is_node(text, &env) {
+        Ok(node) => node,
+        Err(why) => return Refusal::usage(why).report("ping", err),
+    };
+    if !node || args.under_load || args.connect_runs.is_some() || args.load_apart {
         return super::run(args, out, err);
     }
     // A node's roads race once, and the measures of a host are no road's.
@@ -96,10 +109,10 @@ pub fn run(args: &PingArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 
 /// Whether `text` names a node as `podssh ssh` reads it: `node://NAME`, or
 /// the name alone of a member with the role node; a group of one host is
-/// that host.
-fn is_node(text: &str, env: &Env) -> bool {
-    let Ok(one) = crate::hosts::one(text, &env.settings.groups) else { return false };
-    matches!(crate::ssh::node::destination(&one), Ok(Some(_)))
+/// that host. The refusal of a name that names a node no pair can take.
+fn is_node(text: &str, env: &Env) -> Result<bool, String> {
+    let Ok(one) = crate::hosts::one(text, &env.settings.groups) else { return Ok(false) };
+    Ok(crate::ssh::node::destination(&one)?.is_some())
 }
 
 /// A time in milliseconds, to a tenth.
@@ -120,6 +133,10 @@ fn road_line(shown: &str, measured: &Measured) -> String {
     let Some(timed) = &measured.timed else {
         return format!("{shown}: {road}: not started: a fallback, which starts only when each road before it failed");
     };
+    // A road that ended without a try took no time to say so (T-1124).
+    if let Some(why) = measured.not_tried() {
+        return format!("{shown}: {road}: not tried: {why}");
+    }
     // A road started with the race is a moment in, which would read as
     // "started 1.2 ms" on a busy host: only a road that waited says when,
     // and the least wait of a stagger is 10 ms (RFC 8305, section 8).
@@ -223,6 +240,19 @@ mod tests {
         let lines = super::lines(&none);
         let failed = "node://gone: the pair's road: failed after 30.0 ms: the node is offline";
         assert_eq!(lines, [failed, "node://gone: not reached: no road answered"]);
+    }
+
+    /// A road that ended without a try says so with no time, also when it
+    /// started into the race as a fallback (T-1124).
+    #[test]
+    fn a_road_not_tried_says_no_time() {
+        let why = format!("{}no road found the WebSocket upgrade refused", crate::ssh::roads::probe::NOT_TRIED);
+        let piping = Measured { road: "the Piping Server road", timed: timed(300, 10, Err(why)) };
+        let measures = Measures { shown: "node://lab".into(), roads: vec![piping], won: None };
+        let lines = super::lines(&measures);
+        let want = "node://lab: the Piping Server road: not tried: no road found the WebSocket upgrade refused";
+        assert_eq!(lines[0], want);
+        assert!(!lines[0].contains("failed after") && !lines[0].contains(" ms"), "{}", lines[0]);
     }
 
     /// A link that closed before its first byte is said as closed by

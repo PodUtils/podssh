@@ -1408,7 +1408,7 @@ reach, as `tailscale status`, `ping` and `netcheck` show.
 - **`ping` is entered at `crates/podssh-cli/src/ping/node.rs`**, which hands each destination that
   is no node to `ping::run`; a destination is a node when `podssh ssh` would read it as one
   (`node://NAME`, a member's name with the role node, a group of one of them). Lost: a branch
-  inside `ping::run`, whose lines entries cite (`crates/podssh-cli/src/ping/mod.rs:177-182`).
+  inside `ping::run`, whose lines entries cite (`crates/podssh-cli/src/ping/mod.rs:178-183`).
 - **The record of the roads is the client's**, `net-roads.json` in the cache, by the node's label:
   each race's winner writes it (`road_link::winner`, so each resume of `ssh` too), and so do
   `ping`, the pair's road alone in `crates/podssh-cli/src/ssh/node.rs` (`ssh` and the copies take
@@ -13910,7 +13910,7 @@ reached each and measures nothing.
 ## Premise
 
 - Read: `ping NAME` races the roads of a member and gives each its time and the winner
-  (T-435; `crates/podssh-cli/src/ping/node.rs:86-184`); `--json` exists (`crates/podssh-cli/src/flags/ping.rs:51`).
+  (T-435; `crates/podssh-cli/src/ping/node.rs:99-201`); `--json` exists (`crates/podssh-cli/src/flags/ping.rs:51`).
 - Read: `ping` takes one destination (`crates/podssh-cli/src/flags/ping.rs`, the positional).
 - Read: `status --net` measures no road (`crates/podssh-cli/src/status.rs:31`).
 - Read: each probe drops its link before `OPEN` (`TODO/mesh.md`, T-435 Decision), so no session starts.
@@ -17411,7 +17411,7 @@ of these for those commands.
   widened policy of `policy diff --exit-code`; 66 (`EX_NOINPUT`) for a missing FILE of `take`
   (`crates/podssh-cli/src/net/mod.rs:314`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:124`)
   and `gateway set` (`crates/podssh-cli/src/net/gateway_cmd.rs:139`).
-- Read: `ping --nodes` gives 0, 69 when none answered, else 1 (`crates/podssh-cli/src/ping/nodes.rs:238`).
+- Read: `ping --nodes` gives 0, 69 when none answered, else 1 (`crates/podssh-cli/src/ping/nodes.rs:248`).
 - Read: EXIT STATUS is one table, `exit_codes` (`crates/podssh-cli/src/man/data.rs:17`), from the constants.
 
 ## Approach
