@@ -4084,12 +4084,12 @@ so a fault in any of them runs with more than the role needs. Nothing after the 
 
 Read at `2042200`:
 
-- `crates/podssh-cli/src/relay_serve.rs:244` says "let listener = std::net::TcpListener::bind(listen)",
-  and `:153` reads its address; the runtime and its two workers come later, in
-  `crates/podssh-cli/src/relay_serve.rs:293`, which says "worker_threads(2)". Between the two the
+- `crates/podssh-cli/src/relay_serve.rs:248` says "let listener = std::net::TcpListener::bind(listen)",
+  and `:154` reads its address; the runtime and its two workers come later, in
+  `crates/podssh-cli/src/relay_serve.rs:297`, which says "worker_threads(2)". Between the two the
   process has one thread, so a drop there holds for each thread made after it. The issue's line
   numbers are of an older tree; the order is as it says.
-- The listener is the user's (Q1): `crates/podssh-cli/src/relay_serve.rs:122` says
+- The listener is the user's (Q1): `crates/podssh-cli/src/relay_serve.rs:123` says
   "crate::pipe::listen::allowed()?;" before the bind.
 - No source of the workspace calls `prctl` or `capset` (searched for `capset`, `NO_NEW_PRIVS` and
   `CAPBSET`), so no step drops a privilege today.
@@ -4232,7 +4232,7 @@ Read at `2042200`:
 - `crates/podssh-relay/src/serve/policy.rs:128-130` hands a name to the host's proxy unresolved only with
   `private`, so a role without `--allow-private` checks each address that it dials.
 - The flag: `crates/podssh-cli/src/flags/relay.rs:69` (the row `allow-private`),
-  `crates/podssh-cli/src/relay_serve.rs:193` says "private: s.allow_private", and the role behind a
+  `crates/podssh-cli/src/relay_serve.rs:197` says "private: s.allow_private", and the role behind a
   quick tunnel the same in `crates/podssh-cli/src/node_quick_relay.rs:114`.
 - Each road of the role goes through `Policy::plan`: `/connect/`
   (`crates/podssh-relay/src/serve/forward.rs:109`), the resumable layer
@@ -4754,7 +4754,7 @@ holds. Its Approach, item 3, now follows the Decision of 2026-11-05.
   `TCP_NODELAY` and says its end; another start goes to the cleartext road, or to TLS with
   `--cleartext no`. An sshd that does not answer gets the client one line
   (`crates/podssh-relay/src/serve/sshd.rs:119`). The binary: `--sshd ADDR:PORT`
-  (`crates/podssh-cli/src/flags/relay.rs:106`), read at `crates/podssh-cli/src/relay_serve.rs:124`
+  (`crates/podssh-cli/src/flags/relay.rs:106`), read at `crates/podssh-cli/src/relay_serve.rs:125`
   (an address, else 64) and named in the first line; with another subcommand, 64. The manual (the
   row and a note of `relay serve`), `docs/relay.md` ("SSH on the relay role's port"),
   `docs/cli.md`, `docs/mesh.md` and `SECURITY.md` say it. The gate runs `relay_serve_sshd` in its
@@ -4804,7 +4804,7 @@ the start with a path that was never one.
 
 Read at `2042200`:
 
-- `crates/podssh-cli/src/relay_serve.rs:228-241` reads `keys:` and makes the rest a path, with no
+- `crates/podssh-cli/src/relay_serve.rs:232-245` reads `keys:` and makes the rest a path, with no
   other form; `crates/podssh-cli/src/relay_serve.rs` at `fed191c`, lines 292-299, reads it at the start, and a file that
   does not read stops it (78). The role behind a quick tunnel reads the same words
   (`crates/podssh-cli/src/node_quick_relay.rs:77`).
@@ -5251,9 +5251,9 @@ patch and rebuild the binary.
 - `crates/podssh-relay/src/serve/mod.rs:119` (`impl Default for Limits`) holds the six values: 10 s,
   180 s, 12 h, 64 MiB, 25 s and 15 s.
 - The CLI plumbs one of them: `crates/podssh-cli/src/relay_serve.rs:69` (the settings row),
-  `crates/podssh-cli/src/relay_serve.rs:123` (`get("keepalive")`),
-  `crates/podssh-cli/src/relay_serve.rs:117` (the parser, 1 to 3600 s) and
-  `crates/podssh-cli/src/relay_serve.rs:194` (`Limits { keepalive, ..Limits::default() }`).
+  `crates/podssh-cli/src/relay_serve.rs:124` (`get("keepalive")`),
+  `crates/podssh-cli/src/relay_serve.rs:118` (the parser, 1 to 3600 s) and
+  `crates/podssh-cli/src/relay_serve.rs:198` (`Limits { keepalive, ..Limits::default() }`).
 - `/relays.json` is written from `cfg.limits`: `crates/podssh-relay/src/serve/docs.rs:80` writes
   `connect_timeout_ms`, `idle_timeout_ms`, `max_session_ms` and `max_session_bytes`. It does not
   write the keepalive.
@@ -5271,7 +5271,7 @@ patch and rebuild the binary.
 1. Add `--idle SECONDS` (1 to 86400), `--session-hours H` (1 to 168), `--max-session-mib M`
    (1 to 4096) and `--connect SECONDS` (1 to 120). Each has a settings row, a parser beside the
    `--keepalive` one, and a place in the `Limits` literal at
-   `crates/podssh-cli/src/relay_serve.rs:194`. A bad value is a usage refusal (exit 64), as
+   `crates/podssh-cli/src/relay_serve.rs:198`. A bad value is a usage refusal (exit 64), as
    `--keepalive`'s is.
 2. The defaults are the `pod-services` facts that `crates/podssh-relay/src/relay.rs` reads, not
    the literals of `Limits::default()`, so that the role and the clients have one source. Move
@@ -5751,7 +5751,7 @@ Plant: change one byte of a codec; the vector test fails.
   through `podssh_ws::frame`. Only the relay role's tokens are podssh's own code
   (`crates/podssh-relay/src/serve/tokens.rs`).
 - "A test vector exists for iroh's tickets only" (`docs/design.md:1604`) held at the reading of the
-  entry; since T-712, `docs/relay.md:2037` gives vectors of the liveness member too, and
+  entry; since T-712, `docs/relay.md:2048` gives vectors of the liveness member too, and
   `pod-identity`'s tests pin the key of the seed `0x11` (which `grants.json` uses, so both agree).
 - The Approach's `HELLO` is the layer's `GREETING` and `OPEN` (`Hello` in `pod-session`): the page
   names those records.
@@ -5878,7 +5878,7 @@ all. One client can hold thousands of connections (30 s each before TLS begins);
 
 - The review: the accept loop of `crates/podssh-cli/src/relay_serve.rs` (`let Ok((tcp, peer)) = accepted else
   { continue };`, then a spawn), with no count and no pause (lines 448-454 at `4489df2`; the loop is at
-  `crates/podssh-cli/src/relay_serve.rs:412` since the change).
+  `crates/podssh-cli/src/relay_serve.rs:416` since the change).
 - The review: `crates/podssh-relay/src/serve/brake.rs:76-104` (`Who`) already groups an IPv4 address and an
   IPv6 /64; `crates/podssh-cli/src/relay_serve/limits.rs:1-11` has no bound of connections.
 
@@ -6330,7 +6330,7 @@ SIGHUP test of `serve_certs`, which starts a role with no cover) passed. The fil
 - `Control::bind` called `UnixListener::bind(path)` with no check of the length
   (`crates/podssh-relay/src/serve/control.rs:42` now, the one branch of a path that fits), and
   the standard library refuses a longer path ("path must be shorter than SUN_LEN"). The role ends
-  at once with that line and 78 (`crates/podssh-cli/src/relay_serve.rs:174`), before its port file.
+  at once with that line and 78 (`crates/podssh-cli/src/relay_serve.rs:178`), before its port file.
 - The test sent the role's stderr to `Stdio::null()` (the line `cmd.stdin(Stdio::null())` of
   `Place::serve`, `crates/podssh-cli/tests/cover_credential.rs:89` now) and waited on the events of
   stdout and the port file alone, with `until` (`crates/podssh-cli/tests/serve_certs/mod.rs:134`),
@@ -7509,7 +7509,7 @@ Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcr
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7517,12 +7517,12 @@ iroh 1.6.0's clients offer `iroh-relay-v3`, in which the client signs its challe
 signature that one relay saw cannot be replayed at another. The relay role (`podssh relay serve --relay-roads iroh`)
 runs iroh-relay's `handshake::serverside` with no relay URL, which cannot check such a signature: with v3 offered, 3 of
 the 4 tests of `crates/podssh-relay/tests/relay_meet.rs` failed. The take keeps the role at v2 and v1
-(`crates/podssh-relay/src/serve/meet_iroh.rs:55`), as iroh-relay's own server does with no relay URL, and allows the
+(`crates/podssh-relay/src/serve/meet_iroh.rs:61`), as iroh-relay's own server does with no relay URL, and allows the
 deprecated `serverside` with a comment. The role thus lacks v3's protection against a replayed signature.
 
 ## Premise
 
-- `OFFERED` holds `V2` and `V1` alone (`crates/podssh-relay/src/serve/meet_iroh.rs:55`).
+- `OFFERED` holds `V2` and `V1` alone (`crates/podssh-relay/src/serve/meet_iroh.rs:61`).
 - iroh-relay 1.6 marks `serverside` deprecated in favour of a handshake bound to `RelayUrls`.
 
 ## Approach
@@ -7537,7 +7537,61 @@ deprecated `serverside` with a comment. The role thus lacks v3's protection agai
 ```sh
 cargo test -p podssh-relay --features serve,derp,iroh-serve --lib serve::meet
 cargo test -p podssh-relay --features serve,derp,iroh-serve --test relay_meet
+cargo test -p podssh-relay --features serve,derp,iroh-serve --test relay_meet_v3
+cargo test -p podssh-cli --features iroh --lib relay_serve::roads
 ```
 
 A client of iroh 1.6 meets through the role on v3; a v3 signature for another URL is refused; a client of v2 still
 meets.
+
+## Correction
+
+`podssh relay serve` has no `--host` (`crates/podssh-cli/src/relay_serve/args.rs`). The names that the role holds are
+the DNS names of its certificate (`Certs::facts`), the name of `--acme` (also before its certificate comes) and the host
+of `--resume-host`, never a name of `--publish`. A request's SNI or `Host` is taken only where it is one of those names
+or one label under a wildcard of the certificate: a name that the request alone gave would let a relay replay here a
+signature for its own name, which is the attack that v3 stops. `serverside` stays for a handshake of v2 or v1 (a client
+of an older iroh, or a role with no name), as iroh 1.6 has no other handshake that binds no URL; its
+`#[allow(deprecated)]` moves onto the one function that calls it (`unbound`), and no path of v3 calls it. A client of
+iroh 1.6 offers no version below its `min_protocol_version` and none above it, so "a client of v2" is a client that
+offers each version, met at v2 where the role has no name.
+
+## Done
+
+Drafted 2026-12-03 (no build in the draft; the lead fills each UNVERIFIED).
+
+- `crates/podssh-relay/src/serve/meet_iroh_urls.rs` (new): `Names`, the role's names and ports, held once for the
+  process (`set_iroh_names`), and `Names::urls`, the `RelayUrls` of one request: `https://` and `http://` of each name,
+  at the default port and at the listener's; the request's SNI or `Host` only where the role holds it (also one label
+  under a wildcard), with the `Host`'s port; none with no name.
+- `crates/podssh-relay/src/serve/meet_iroh.rs`: `OFFERED` is v3, v2, v1 where the request has URLs, else `UNBOUND`
+  (v2, v1); v3 runs `handshake::serverside_url_bound` against them; v2 and v1 run `serverside` in `unbound`, the one
+  item with `#[allow(deprecated)]`. A failed handshake's line names its version (`iroh: a handshake of iroh-relay-v3
+  failed: ...`). `meet::request` takes the SNI from the role's routes.
+- `crates/podssh-cli/src/relay_serve/roads.rs`: `Follow` (the role's names and port) with `start` and `again`;
+  `relay serve`'s first line adds `(v3 for NAMES, and v2 and v1)` after iroh's road, or `(v2 and v1 alone: the
+  certificate names no host, ...)` with none. `crates/podssh-cli/src/relay_serve.rs` calls `again` after SIGHUP's
+  reload and at each tick of the watch (each minute: a changed `--cert` file, ACME's first or renewed certificate):
+  names that changed are held for the next handshake, with the line `the certificate's names changed: ...`.
+- Tests: `meet_iroh_tests.rs` (one table of the version for each offer, with a name and with none; the URLs of the
+  names, a wildcard filled, a name that the role does not hold ignored, none with no name; texts that are no name);
+  `tests/relay_meet_v3.rs` (a v3 signature for another URL refused with `signature invalid`; two clients of v3 alone
+  meet, and one of each version; with no name a client of v3 alone is refused and one of each version meets at v2);
+  `tests/meet_support/mod.rs`, the role and the clients that `relay_meet.rs` and `relay_meet_v3.rs` share;
+  `roads.rs` (the names, never a published one; the first line's words; a change of the certificate's names held
+  once, with its line, and the same names again a no-op); `relay_meet_v3.rs` also changes the names while the role
+  runs, and a v3 client for the new name then meets.
+- `docs/relay.md` ("The relay role as a meeting point"): v3 and the names of its URLs.
+- Merged, built and run by the main session on 2026-12-04 (Linux x86_64, Rust 1.99.0, iroh 1.6.0's client):
+  `cargo test -p podssh-relay --features serve,derp,iroh-serve --lib serve::meet`, 9 passed; `--test relay_meet`, 4
+  passed; `--test relay_meet_v3`, 1 passed (each step of its table); the suite of `podssh-relay` whole with those
+  features, 336 passed. `cargo test -p podssh-cli --features iroh --lib relay_serve::roads`, 6 passed, and 4 without
+  the feature; with `iroh-test`, `--test relay_serve` 33, `relay_serve_start` 1, `relay_serve_iroh_net` 2,
+  `relay_serve_node` 9, `relay_serve_budget` 3, `iroh_road` 5 (1 ignored) and `derp_road` 13 passed. Clippy `-D
+  warnings` of `podssh-relay` with `serve,derp,iroh-serve` and with `serve,plain-ws,quick,quic`, and of `podssh-cli`
+  with no feature, with `iroh` and with `iroh-test`: clean; rustfmt clean.
+- Planted: `Names::urls` takes the request's `Host` where the role does not hold it (`Some(name)` in the place of
+  `self.held(&name)`): the unit test `the_role_s_urls_come_from_its_names_and_a_request_s_name_only_where_it_holds_it`
+  failed, and `relay_meet_v3` failed at its first step (the signature for another URL was taken); restored, both pass.
+- A change of the certificate's names reaches v3 within one tick of the watch (60 s) after ACME's work, and at once
+  after SIGHUP.

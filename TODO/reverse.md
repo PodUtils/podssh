@@ -5870,7 +5870,7 @@ Windows check clean; `llms.txt` and `llms-full.txt` written again.
 ## Premise
 
 - Read: `prepare` handed `--listen` to `TcpListener::bind` as it came, and `bind_then_drop` maps each failure to 69
-  (`crates/podssh-cli/src/relay_serve.rs:240`).
+  (`crates/podssh-cli/src/relay_serve.rs:244`).
 - Read: `derp::of` mapped each failure of the file to `Refusal::usage` (`crates/podssh-cli/src/relay_serve/derp.rs:15`);
   `cover::of` said a missing directory with `Refusal::usage`.
 - Read: T-827 chose a warning for a key that others may read (`crates/podssh-cli/src/relay_serve/certs.rs:175`); its

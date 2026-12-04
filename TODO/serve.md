@@ -3642,7 +3642,7 @@ connection.
 ## Premise
 
 - `crates/podssh-cli/src/relay_serve.rs` said `mod harden;` before this entry: the drop was private to
-  `relay_serve`. Its only call is `crates/podssh-cli/src/relay_serve.rs:170`
+  `relay_serve`. Its only call is `crates/podssh-cli/src/relay_serve.rs:171`
   (`harden::give_up()`); `crates/podssh-cli/src/relay_serve/certs.rs:145` only reads
   `harden::dropped()`. The files are `harden.rs` (284 lines), `harden_sys.rs` (118) and
   `harden_tests.rs` (228).
