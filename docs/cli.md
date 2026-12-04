@@ -1410,12 +1410,13 @@ vsock://[user@]CID[:PORT]` reaches it through that host:
   `podssh serve`). A stock sshd reads `vsock/CID` as a name and refuses
   it; the line then says what opens a guest (exit 255). Where the jump
   host is `podssh serve`, its own words follow the code's (T-1111).
-- `podvm://[user@]BOX[:PORT]` names a box of podvm on the jump host, and
-  goes on the wire as `podvm/BOX`. serve refuses it for now: podvm's boxes
-  have a `virtio-serial` port for `podvm exec` (one command at a time, in
-  frames) and a channel from the guest to a socket of the host, and
-  neither carries a stream from the host into the guest (T-1085's
-  Correction).
+- `podvm://[user@]BOX[:PORT]` names a box of podvm on the jump host, port
+  22 by default, and goes on the wire as `podvm/BOX`. The jump host must
+  be `podssh serve` with podvm on its PATH, and no flag: serve finds the
+  box's link with `podvm inspect` and opens it (podvm's contract, its
+  answer to COORD-163; see `podssh serve` below). A stock sshd reads
+  `podvm/BOX` as a name and refuses it; the line then says what opens a
+  box.
 - Refused before anything connects (64): a guest as the first host,
   which this host would dial (`podssh ssh vsock://3` with no `-J`); a CID
   of 0 (the hypervisor's), 4294967295 (the wildcard) or not a number; a
@@ -1431,7 +1432,12 @@ anything connects; OpenSSH's `-W vsock/1:PORT` through `podssh serve
 --stdio --allow-vsock` to a listener on the vsock's loopback, and refused
 without the flag; and `podssh ssh -J` through `podssh serve --listen
 --allow-vsock` to `podssh serve --stdio` behind that listener. A host
-with no `vsock_loopback` says that the last two did not run.
+with no `vsock_loopback` says that the last two did not run. The box of
+podvm is tested in `crates/podssh-cli/tests/jump_podvm.rs`, with a
+stand-in of podvm (a script on serve's PATH, and Unix sockets in the
+place of the box's links): OpenSSH's `-W podvm/BOX:PORT` through `podssh
+serve --stdio` to each port, and each fault's reason; and `podssh ssh -J`
+through `podssh serve --listen` to the box's sshd.
 
 ## Shadowsocks servers: `--shadowsocks FILE`
 
@@ -7416,11 +7422,34 @@ gives up each capability of the process (T-698), before it reads a file.
   and one that fails is refused with code 2 and its reason (nothing
   listens on the port, or the kernel's words). A CID of 0 (the
   hypervisor's) or 4294967295 (the wildcard) names no guest, code 2.
-  `podvm/BOX` is refused with code 2 for now: podvm gives no stream from
-  its host into a box yet (T-1085's Correction). The flag is checked at
-  the start, with a socket made and closed: 70 on a system with no
-  `AF_VSOCK` (Linux alone has it), 69 where the kernel refuses the socket
-  (no module, a sandbox); with `--gateway` it is a usage error (64).
+  The flag is checked at the start, with a socket made and closed: 70 on
+  a system with no `AF_VSOCK` (Linux alone has it), 69 where the kernel
+  refuses the socket (no module, a sandbox); with `--gateway` it is a
+  usage error (64).
+- **A box of podvm (T-1085, podvm's answer to COORD-163).** A
+  `direct-tcpip` channel to the host `podvm/BOX` is a box of podvm on
+  serve's host, with no flag (`crates/podssh-ssh/src/server/podvm_link.rs`).
+  podvm owns the contract: each running box of its machine tier has two
+  Unix sockets on the host, mode 0600. serve runs `podvm inspect -f
+  '{{json .PodLink}}' BOX`, with `podvm` found on its PATH and no shell,
+  and reads the paths (`Socket`, `PortSocket`) from the answer, never
+  building them. For each port it connects to `PortSocket`, writes
+  `PORT\n` and reads one line: `ok`, then the stream; `error: WHY`, then
+  the channel is refused with code 2 and podvm's words. Where podvm names
+  no `PortSocket`, `Socket` (a plain stream) serves podvm's own `Port`
+  alone. `PortSocket` comes first for the default port too: its answer
+  comes before the channel is accepted, where an SSH client drops
+  `Socket`'s `podvm: WHY` line as a line before the banner. The rules of
+  a forward hold first, as for TCP; a key's `permitopen=` can name
+  `podvm/BOX:PORT`. Each fault is refused with code 2 and one line: no
+  `podvm` on PATH; `inspect` past 15 s, an exit that is not 0 (with its
+  first line of stderr), an answer that is no JSON or past 64 KiB, a path
+  that is not absolute or past 107 bytes; a box that does not run (each
+  field null); a connect that fails or passes 20 s (a socket of another
+  user is said so); an answer past 190 s (podvm's own
+  longest wait is 180 s), past 256 bytes, or not `ok`. The sockets are
+  the box's user's alone, so serve reaches only the boxes of its own
+  user, which that user reaches with `podvm` anyway.
 - **A client's `-R` (T-123, GitHub #18).** serve binds no socket for a
   `tcpip-forward`. Without `--publish-remote` it refuses each one (Q108:
   each pair is a connection out, so serve's user asks for them). With

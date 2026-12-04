@@ -50,7 +50,7 @@ mod channel;
 #[cfg(unix)]
 mod child;
 mod direct;
-// direct-tcpip to a guest's vsock, with --allow-vsock (T-1085).
+// direct-tcpip to a guest's vsock, with --allow-vsock, or to a box of podvm (T-1085).
 mod direct_guest;
 // A connection's run until its end: the client, a stop, a reload or a deadline.
 mod drive;
@@ -82,6 +82,9 @@ pub mod motd;
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 pub mod notify;
 pub mod options;
+// direct-tcpip to a box of podvm, by podvm's own socket (T-1085).
+#[cfg(unix)]
+mod podvm_link;
 mod policy_gate;
 mod program;
 // The reports of local echo, from a pty's channel (T-160).

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1053 entries: 2 open, 21 partial, 15 blocked, 1015 done.**
+**1053 entries: 2 open, 20 partial, 15 blocked, 1016 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 5 | 3 | 117 | 125 |
 | P2 | 1 | 12 | 4 | 382 | 399 |
-| P3 | 1 | 4 | 8 | 515 | 528 |
-| **All** | 2 | 21 | 15 | 1015 | 1053 |
+| P3 | 1 | 3 | 8 | 516 | 528 |
+| **All** | 2 | 20 | 15 | 1016 | 1053 |
 
 ## Entries
 
@@ -1091,7 +1091,7 @@ repository and CI).
 | [T-1082](multi.md) | P2 | L | backlog | feature | done | `podssh mux`: one warm session for each host, held by a daemon, on Windows too |
 | [T-1083](serve.md) | P2 | L | M5 | feature | done | `podssh serve`: a channel window that grows with the path, and a pipelined SFTP server |
 | [T-1084](relay.md) | P2 | M | M10 | feature | done | A client takes a relay role's session budget above 64 MiB, and the role's road window grows to 16 MiB |
-| [T-1085](ssh.md) | P3 | M | backlog | feature | partial | `vsock://` and `podvm://` as targets of a jump |
+| [T-1085](ssh.md) | P3 | M | backlog | feature | done | `vsock://` and `podvm://` as targets of a jump |
 | [T-1086](release.md) | P3 | M | backlog | feature | done | A slim build profile for small bootstrap hosts |
 | [T-1087](serve.md) | P2 | M | backlog | feature | done | `podssh serve --gateway approve:URL`: logins that an approval service decides |
 | [T-1088](robustness.md) | P1 | S | none | defect | done | `deny` is red on two advisories: curve25519-dalek's AVX-512 backend and snow's handshake rollback |

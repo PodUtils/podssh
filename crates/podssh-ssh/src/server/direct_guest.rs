@@ -3,8 +3,9 @@
 //! `-W vsock/CID:PORT`, is the port of that guest's vsock. serve opens it
 //! only where its user allows it (`--allow-vsock`), on Linux, which has
 //! AF_VSOCK; the session, its pty and its forwards then run inside the
-//! channel, as through any jump host. `podvm/BOX` is refused with why:
-//! podvm gives no stream from its host into a box yet.
+//! channel, as through any jump host. `podvm/BOX` is a box of podvm on
+//! this host, reached by podvm's own socket (`podvm_link.rs`), with no flag:
+//! that socket is the box's user's alone, as serve's own user is.
 //!
 //! Each other rule of a forward holds first (`--no-forwarding`, the port,
 //! the key's `permitopen=`, which can name `vsock/CID`, and the bound of
@@ -16,23 +17,36 @@ use russh::{Channel, ChannelOpenFailure};
 use super::direct::{self, Slot, DIAL_LIMIT};
 use crate::guest::Guest;
 
+/// The guest that serve opens for a forward.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Open {
+    /// The CID of a guest's vsock.
+    Vsock(u32),
+    /// The name of a box of podvm, whose link podvm names.
+    #[cfg(unix)]
+    Podvm(String),
+}
+
 /// What serve does with `host`: `None` for a host of the network, else the
-/// CID of a guest's vsock to open, or the refusal of a guest's form.
-pub(super) fn gate(allow_vsock: bool, host: &str) -> Option<Result<u32, ChannelOpenFailure>> {
+/// guest to open, or the refusal of a guest's form.
+pub(super) fn gate(allow_vsock: bool, host: &str) -> Option<Result<Open, ChannelOpenFailure>> {
     let guest = Guest::of_host(host)?;
     Some(match guest {
         Err(why) => Err(direct::connect_failed(&why)),
-        Ok(Guest::Podvm(name)) => Err(direct::connect_failed(&format!(
-            "{host}: podvm gives no stream from its host into the box {name} yet; a guest with a vsock device is \
-             vsock://CID:PORT"
-        ))),
+        #[cfg(unix)]
+        Ok(Guest::Podvm(name)) => Ok(Open::Podvm(name)),
+        // podvm's links are Unix sockets, which serve opens on Unix alone.
+        #[cfg(not(unix))]
+        Ok(Guest::Podvm(_)) => {
+            Err(direct::connect_failed(&format!("{host}: podvm's link is a Unix socket, and this system has none")))
+        }
         Ok(Guest::Vsock(_)) if !allow_vsock => Err(direct::prohibited(&format!(
             "{host}: this server opens no guest's vsock; its user allows it with --allow-vsock"
         ))),
         Ok(Guest::Vsock(_)) if !cfg!(target_os = "linux") => {
             Err(direct::connect_failed(&format!("{host}: AF_VSOCK is Linux's, and this system has none")))
         }
-        Ok(Guest::Vsock(cid)) => Ok(cid),
+        Ok(Guest::Vsock(cid)) => Ok(Open::Vsock(cid)),
     })
 }
 
@@ -116,26 +130,39 @@ mod tests {
         let linux = cfg!(target_os = "linux");
         // Whether serve allows a guest, the host asked, and what serve does:
         // nothing of a guest, the CID opened, or the code and words of a refusal.
-        type Row<'a> = (bool, &'a str, Option<Result<u32, (u32, &'a str)>>);
+        type Row<'a> = (bool, &'a str, Option<Result<Open, (u32, &'a str)>>);
+        type Want = Result<Open, (u32, &'static str)>;
+        let vsock = |cid: u32| -> Want {
+            if linux {
+                Ok(Open::Vsock(cid))
+            } else {
+                Err((2, "AF_VSOCK is Linux's"))
+            }
+        };
+        // A box of podvm needs no flag: podvm's socket is its user's alone.
+        #[cfg(unix)]
+        let podvm: Want = Ok(Open::Podvm("dev".into()));
+        #[cfg(not(unix))]
+        let podvm: Want = Err((2, "podvm's link is a Unix socket"));
         #[rustfmt::skip]
         let table: &[Row] = &[
             (false, "example.org", None),
             (true, "10.0.0.3", None),
             (true, "vsock", None),
-            (true, "vsock/3", Some(if linux { Ok(3) } else { Err((2, "AF_VSOCK is Linux's")) })),
-            (true, "vsock/1", Some(if linux { Ok(1) } else { Err((2, "AF_VSOCK is Linux's")) })),
+            (true, "vsock/3", Some(vsock(3))),
+            (true, "vsock/1", Some(vsock(1))),
             (false, "vsock/3", Some(Err((1, "--allow-vsock")))),
             (true, "vsock/0", Some(Err((2, "hypervisor")))),
             (true, "vsock/x", Some(Err((2, "is not a CID")))),
-            (true, "podvm/dev", Some(Err((2, "podvm gives no stream")))),
-            (false, "podvm/dev", Some(Err((2, "podvm gives no stream")))),
+            (true, "podvm/dev", Some(podvm.clone())),
+            (false, "podvm/dev", Some(podvm)),
             (true, "podvm/a b", Some(Err((2, "is not the name of a box")))),
         ];
         for (allow, host, want) in table {
             let got = gate(*allow, host);
             match (got, want) {
                 (None, None) => {}
-                (Some(Ok(cid)), Some(Ok(want))) => assert_eq!(cid, *want, "{host}"),
+                (Some(Ok(open)), Some(Ok(want))) => assert_eq!(open, *want, "{host}"),
                 (Some(Err(refusal)), Some(Err((code, says)))) => {
                     assert_eq!(refusal.code(), *code, "{host}");
                     let why = refusal.description();

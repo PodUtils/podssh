@@ -265,8 +265,10 @@ pub(super) const MORE: &[&str] = &[
      spelling, which vsock/CID[:PORT] gives too; the session, its pty and its -L, -D and -R then run inside that \
      channel. The jump host must be podssh serve --allow-vsock on Linux: a stock sshd reads vsock/CID as a name \
      and refuses it, and the line says what opens a guest (exit 255). Where the jump host is podssh serve, the line \
-     gives serve's own words after the code. podvm://[user@]BOX[:PORT] is a box of podvm \
-     on the jump host, which serve refuses for now: podvm gives no stream from its host into a box yet. A guest is \
+     gives serve's own words after the code. podvm://[user@]BOX[:PORT] is a box of podvm on the jump host, port 22 \
+     by default. podssh asks the jump host for a forward to the host podvm/BOX. The jump host must be podssh serve, \
+     which finds the box's link with podvm inspect and needs no flag. A box that still starts can take 180 s: \
+     raise ConnectTimeout above its default of 60 s for it. A guest is \
      never the first host, which this host would dial: podssh ssh vsock://3 with no -J is refused (64). So are a \
      CID of 0 or 4294967295, a CID that is no number, and a port of 0 or past 65535, before any connection. \
      So is a box's name that starts with no letter or digit, or that holds other than letters, digits, \
