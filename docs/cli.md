@@ -3659,7 +3659,9 @@ before anything else; `podssh doctor` is the report that measures.
   be used), `proxy` (the variable, `HOST:PORT` and the kind, `http` or
   `socks5`), `offline`, `attachment`, `stdin_tty`, `stdout_tty`,
   and `host` for a destination (its name in `known_hosts`, whether a key is
-  recorded, the key types); `exits`, each exit node of this host by its `label`, as it last wrote its file, with `at_ms` and its `callers`: each one's `key` (a fingerprint), `connects`, `refusals`, `bytes_up`, `bytes_down` and `last_ms`, an empty list with none (T-721); `session_log` (T-056) and `relay_failures`, the
+  recorded, the key types), read as `podssh ssh` reads it, its ssh_config
+  blocks included: `HostName`, `Port` and `HostKeyAlias` give the name, and
+  `UserKnownHostsFile` and `GlobalKnownHostsFile` the files (T-1132); `exits`, each exit node of this host by its `label`, as it last wrote its file, with `at_ms` and its `callers`: each one's `key` (a fingerprint), `connects`, `refusals`, `bytes_up`, `bytes_down` and `last_ms`, an empty list with none (T-721); `session_log` (T-056) and `relay_failures`, the
   relay hosts that each run tries last now, with `ago_s`, the `reason` and the `road` (T-059), and
   `relay_opened`, those that opened lately, with `ago_s` and `opens` (T-563); `relay_rank`, the rank kept, with `age_s`, `this_egress`, `holds`, `named`, `source` (`relay rank`, or `background` for a session's, T-608), `partial`, `first` and `hosts`, null with none (T-606); `relay_rank_auto`, whether a setting asks for a rank in a session's background and which (`asked`, `by`), and when the last was made (`last_ms`, `last_age_s`) and whether it is `partial` (T-608); `open_files`, the limit of open files: podssh raises its soft limit at start to the hard one, at most 65,536 (on macOS within `kern.maxfilesperproc`, then `OPEN_MAX` if the host refuses more), and gives the `soft` limit, the `hard` one (null for none), the soft one `at_start`, whether it was `raised` and the host's `refused` answer, a line at `-v` ("open file limit: 256 -> 10240") and the limit after an error of too many open files; null on Windows (T-564); `pairs`, each stored pair's `label`, `expires_ms`, whether it
   `expired`, and `next_now`, whether `relay pair LABEL` makes its next pair
@@ -3668,7 +3670,7 @@ before anything else; `podssh doctor` is the report that measures.
   (`cache::peek`). It shows no proxy credentials, opens no connection, asks
   no DNS and writes nothing; it reads the signed lists kept, and checks each
   again.
-- A bad flag or destination is 64, a bad variable 78, as for `doctor`. `--keys` (T-716, `crates/podssh-cli/src/status/keys.rs`) adds `keys`, one row for each key that podssh keeps here: `role` (`client`, `node` with its `label`, `acme` with the CA's directory as `label`, `warp`, and `net_owner` when a net is held), `path`, `type`, `public`, `fingerprint`, `iroh` (an Ed25519 key in iroh's hex) and `state` (`present`, `absent`, or `unreadable` with `error`). It reads each key with `existing`, never `load`, so it makes none; a key file is read only to derive its public half. With a destination it is refused (64); without it, `keys` is null.
+- A bad flag or destination is 64, a bad variable or a line of ssh_config that cannot be used 78, as for `doctor` and `podssh ssh`. `--keys` (T-716, `crates/podssh-cli/src/status/keys.rs`) adds `keys`, one row for each key that podssh keeps here: `role` (`client`, `node` with its `label`, `acme` with the CA's directory as `label`, `warp`, and `net_owner` when a net is held), `path`, `type`, `public`, `fingerprint`, `iroh` (an Ed25519 key in iroh's hex) and `state` (`present`, `absent`, or `unreadable` with `error`). It reads each key with `existing`, never `load`, so it makes none; a key file is read only to derive its public half. With a destination it is refused (64); without it, `keys` is null.
 
 ## `podssh ping`
 
@@ -7959,7 +7961,14 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   connection or a login that failed). That line names each `-L`, `-D`,
   `--control-persist` and connection flag that this `start` gave and the
   running mux did not take, and `podssh mux forward add` (T-1114): adding
-  them would make a second `start` fail at its bind. `-L` and `-D` of
+  them would make a second `start` fail at its bind. Two starts of one host
+  at once take turns on Unix (T-1132, `crates/podssh-cli/src/mux/turn.rs`):
+  the master makes its socket before it connects, so a second `start` in
+  that window found it taken and failed at its bind with 255. Each `start`
+  now holds `KEY.lock` beside the socket for its whole start; the next waits
+  (120 s at most, then 75), then finds the mux and says so with 0. The
+  holder removes the file before it lets go, and a waiter tries again when
+  its lock's file is no longer named, so no file stays. `-L` and `-D` of
   `start` are served by the mux. `--control-persist yes|no|TIME`: the mux
   ends after TIME with no client (a forward is no client, as for OpenSSH's
   `ControlPersist`); `yes`, the default, keeps it until `stop` or the end

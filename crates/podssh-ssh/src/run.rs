@@ -308,7 +308,8 @@ fn hop_options(opts: &Options, i: usize) -> Cow<'_, Options> {
 /// with no port, as OpenSSH files it, when `opts` are the hop's own: the
 /// destination's, or a jump hop's from its own blocks (T-290). A jump hop
 /// never takes the destination's alias: its key is another server's.
-pub(crate) fn hop_key_name(hop: &Hop, is_destination: bool, opts: &Options) -> String {
+/// `podssh status` names a destination's key by it too (T-1132).
+pub fn hop_key_name(hop: &Hop, is_destination: bool, opts: &Options) -> String {
     match &opts.host_key_alias {
         Some(alias) if is_destination || opts.destination == *hop => alias.clone(),
         _ => known_hosts::host_name(&hop.host, hop.port),
@@ -359,6 +360,8 @@ where
         batch_mode: opts.batch_mode,
         pin: if is_destination { opts.host_key_pin.clone() } else { None },
         fingerprints: if is_destination { opts.host_key_fingerprints.clone() } else { Vec::new() },
+        // A jump hop is reached over the same road as the first hop.
+        direct_road: opts.direct_road,
     };
     let config = Arc::new(client_config(opts, &policy));
     // Only the destination may use the agent (-A) and the display (-X),

@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use russh::keys::ssh_key::{Certificate, PublicKey};
 
 use crate::hostcert::CertCheck;
+use crate::hostkey_changed::changed_message;
 use crate::known_hosts::{self, Lookup, Recorded, Unreadable};
 use crate::log::Log;
 use crate::options::StrictHostKeyChecking;
@@ -36,6 +37,9 @@ pub struct Policy {
     /// `--host-key-fingerprint`: when not empty, the only keys accepted, and
     /// none is recorded (T-031). A revoked or changed key is refused first.
     pub fingerprints: Vec<String>,
+    /// The direct road carries the connection, with no relay in the path:
+    /// the warning of a changed key names no relay then (T-1132).
+    pub direct_road: bool,
 }
 
 /// The destination's host key for one run of podssh, so that each new
@@ -146,7 +150,7 @@ impl Policy {
         match lookup {
             Lookup::Revoked { path, line } => Verdict::Reject(revoked_message(&self.name, &kind, &fp, &path, line)),
             Lookup::Changed { path, line, recorded } => {
-                Verdict::Reject(changed_message(&self.name, &kind, &fp, &recorded, &path, line))
+                Verdict::Reject(changed_message(&self.name, &kind, &fp, &recorded, &path, line, self.direct_road))
             }
             // After a revoked or changed key, the fingerprints that the user
             // gave decide alone, also for a key that known_hosts holds (T-031).
@@ -271,7 +275,7 @@ impl Policy {
                 Verdict::Accept
             }
             Ok(Recorded::Changed { line, recorded }) => {
-                Verdict::Reject(changed_message(&self.name, kind, fp, &recorded, path, line))
+                Verdict::Reject(changed_message(&self.name, kind, fp, &recorded, path, line, self.direct_road))
             }
             Ok(Recorded::Revoked { line }) => Verdict::Reject(revoked_message(&self.name, kind, fp, path, line)),
             Err(e) => {
@@ -354,32 +358,6 @@ fn unseen_note(unseen: &[Unreadable]) -> String {
         .collect()
 }
 
-fn changed_message(
-    name: &str,
-    kind: &str,
-    fp: &str,
-    recorded: &PublicKey,
-    path: &std::path::Path,
-    line: usize,
-) -> String {
-    format!(
-        "the host key for '{name}' has changed.\n\
-         @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n\
-         @    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n\
-         @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n\
-         IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!\n\
-         Someone could be eavesdropping on you right now (man-in-the-middle attack)!\n\
-         The relay, or anything between you and the server, could be the one doing it.\n\
-         It is also possible that the host key has just been changed.\n\
-         The {kind} key sent by '{name}' is {fp}.\n\
-         The key recorded at {}:{line} is {}.\n\
-         If the change is expected, delete line {line} of that file and connect again.\n\
-         Host key verification failed.",
-        path.display(),
-        known_hosts::fingerprint(recorded),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -437,6 +415,7 @@ mod tests {
             batch_mode: true,
             pin: None,
             fingerprints: vec![fingerprint(&a)],
+            direct_road: false,
         };
         let log = Log::new(LogLevel::Quiet);
         for strict in [StrictHostKeyChecking::AcceptNew, StrictHostKeyChecking::No, StrictHostKeyChecking::Yes] {

@@ -50,7 +50,8 @@ fn now_ms() -> i64 {
 }
 
 /// Run `podssh status`; returns the exit code: 0, or the code of a bad
-/// setting (64 for a flag or the destination, 78 for a variable).
+/// setting (64 for a flag or the destination, 78 for a variable or a line
+/// of ssh_config).
 pub fn run_status(args: &StatusArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if let Err(refusal) = crate::pins::apply(args.relay_addr.as_deref()) {
         return refusal.report("status", err);
@@ -70,7 +71,7 @@ pub fn run_status(args: &StatusArgs, tty: Tty, out: &mut dyn Write, err: &mut dy
     let host = match args.destination.as_deref().map(destination) {
         None => Value::Null,
         Some(Ok(v)) => v,
-        Some(Err(why)) => return crate::relay_settings::Refusal::usage(why).report("status", err),
+        Some(Err(refusal)) => return refusal.report("status", err),
     };
     let settings = crate::settings::here();
     let relays_from = match (&args.relay_host, &env_relay, &settings.relay_host) {
@@ -233,16 +234,27 @@ fn proxy_state(relays: &RelayList) -> Value {
 }
 
 /// The destination's name in `known_hosts`, and whether a key is recorded
-/// for it, from the files that `podssh ssh` reads by default.
-fn destination(text: &str) -> Result<Value, String> {
+/// for it, read as `podssh ssh` reads it (T-1132): the Host blocks of
+/// ssh_config give its `HostName`, `Port`, `HostKeyAlias` and the files of
+/// `UserKnownHostsFile` and `GlobalKnownHostsFile`. A bad destination is 64,
+/// a line of ssh_config that cannot be used 78, as for `podssh ssh`.
+fn destination(text: &str) -> Result<Value, crate::relay_settings::Refusal> {
     // The reader's refusal names the word itself (`"": no host`, T-974).
     let hop = crate::ssh::resolve::parse_hop(text)?;
     // The rule that `podssh ssh` applies before it connects.
     podssh_relay::relay::check_target(&hop.host).map_err(|why| format!("{text}: {why}"))?;
-    let name = podssh_ssh::known_hosts::host_name(&hop.host, hop.port);
     let env = crate::ssh::resolve::Env::from_process();
-    let mut files = env.home.as_deref().map(podssh_ssh::options::default_user_known_hosts).unwrap_or_default();
-    files.extend(podssh_ssh::options::default_global_known_hosts());
+    let ssh = crate::ssh::args::SshArgs {
+        destination: Some(text.to_string()),
+        no_command: true,
+        ..crate::ssh::args::SshArgs::default()
+    };
+    // Reads files only: no connection and no DNS, as `podssh ssh -G`.
+    let resolved = crate::ssh::resolve::resolve_or_refuse(&ssh, &env)?;
+    let opts = &resolved.options;
+    let name = podssh_ssh::run::hop_key_name(&opts.destination, true, opts);
+    let mut files = opts.user_known_hosts.clone();
+    files.extend(opts.global_known_hosts.iter().cloned());
     let algorithms = podssh_ssh::known_hosts::recorded_algorithms(&files, &name);
     let types: Vec<&str> = algorithms.iter().map(|a| a.as_str()).collect();
     Ok(json!({ "name": name, "known": !types.is_empty(), "key_types": types }))

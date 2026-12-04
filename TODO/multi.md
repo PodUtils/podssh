@@ -5092,3 +5092,151 @@ short place, fails it with the macOS run's 78. By hand on this host, with each p
 (T-272), "the tests left in the temporary directory: /tmp/podssh-0": the new test left the short place behind. The
 test now removes the socket, then `/tmp/podssh-UID/mux` and `/tmp/podssh-UID`, each only when empty, when it ends
 (also on a failure). `--test mux` 5 passed, and `/tmp` holds no `podssh-*` after it.
+
+# T-1132: Starts of one mux at once give 255; `status` reads no Host block; health's flag conflict after its file; three texts
+
+**Source:** the second outside black-box pass of 2026-12-04 (a debug build of `25d667a`, the documents alone), findings 6, 9, 15, 17, 19 and the second half of 20
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+Each was reproduced twice by the outside pass, against OpenSSH's sshd on loopback (aliases `lh` and `lh2` in ssh_config:
+HostName 127.0.0.1, Port 22222):
+
+- Finding 6: two or three `podssh mux start --direct m2` at once: one exits 0, each other says `podssh: ControlMaster:
+  .../mux/m2.sock: a program listens on it already` and exits 255. The manual says that start of a mux that runs says
+  so in one line and returns 0 at once; 255 is documented for a connection or a login that failed.
+- Finding 9: `podssh status lh` gives `"host":{"key_types":[],"known":false,"name":"lh"}` where known_hosts holds
+  `[127.0.0.1]:22222`; `status 127.0.0.1:22222` gives known: true. The manual says the destination is read as podssh
+  ssh reads it.
+- Finding 15: `podssh cp --help` and the manual's Examples of cp start mid-sentence ("or podssh itself on that channel: a
+  copy to the node's sshd..."), and no example copies a file up or down.
+- Finding 17: `podssh health --policy BADFILE --preflight` gives 78 (the file) before the 64 of the two flags; with a
+  file that loads, 64 comes as documented.
+- Finding 19: with `--direct`, the warning of a changed host key still says "The relay, or anything between you and the
+  server, could be the one doing it."
+- Finding 20, second half: scp onto a file that is there gives it the source's mode (600 became 640); OpenSSH's scp
+  without -p keeps the existing file's mode. This follows cp's documented rule, but the scp section does not say it.
+
+## Premise
+
+Read at `25d667a`:
+
+- `podssh mux start` on Unix looks for a master that answers (`place::find`, then `alive`), and only then runs `podssh
+  ssh -f -M -N -S SOCKET` (`crates/podssh-cli/src/mux/unix.rs`, lines 28 to 46 at `25d667a`). The master makes its
+  socket before it connects (`be_master` in `crates/podssh-cli/src/ssh/control_unix.rs`, line 99 at `25d667a`, through
+  `crate::pipe::listen::control_socket`), and serves it only once connected. A second start in that window finds the
+  socket, gets no hello within `ASK_WAIT`, runs its own master, and the bind's `stale` check finds a socket that accepts:
+  "a program listens on it already" (`crates/podssh-cli/src/pipe/listen.rs`, line 270 at `25d667a`), which `be_master`
+  maps to 255.
+- `podssh status`'s `destination` parses the word with `parse_hop` and looks it up under `host_name(hop.host,
+  hop.port)` in the default files only (`crates/podssh-cli/src/status.rs`, lines 237 to 248 at `25d667a`): no
+  ssh_config, so no HostName, Port, HostKeyAlias or UserKnownHostsFile.
+- The examples of each verb's help are the manual's EXAMPLES whose command runs that verb, in order (the selection is
+  `pod-manual`'s, PodUtils/podcrates); the manual's only `podssh cp` example is the carrier's, worded as a sequel of the
+  one before it (`crates/podssh-cli/src/man/examples.rs`, line 274 at `25d667a`); scp's only one says "with the same
+  file" (line 259 at `25d667a`).
+- `podssh health` resolves the command line, which loads the file of `--policy` (78, `crate::policy::load` in
+  `crates/podssh-cli/src/ssh/resolve.rs`, line 130 at `25d667a`), before it refuses `--policy` with `--preflight`
+  (`crates/podssh-cli/src/health/mod.rs`, line 131 at `25d667a`).
+- The changed key's warning is one text for each road (`changed_message`, `crates/podssh-ssh/src/hostkey.rs`, line 372
+  at `25d667a`); `hostkey::Policy` knows no road.
+- The SCP section of the manual says nothing of the mode of a file that is there (`crates/podssh-cli/src/man/notes.rs`,
+  line 209 at `25d667a`).
+
+## Approach
+
+1. Finding 6. Each `start` of a host takes a turn before it looks for a master: an exclusive lock of `KEY.lock` beside
+   the socket (`crates/podssh-cli/src/mux/turn.rs:54`), held through the master's start and the host's file
+   (`crates/podssh-cli/src/mux/unix.rs:24`, `crates/podssh-cli/src/mux/unix.rs:72`). The next start waits for it, then
+   finds the master and says the documented line with 0. The child of `-f` takes none: its parent holds it. The open,
+   the pid and the try are `node_install::lock::try_hold`'s; the holder removes the file before it lets the lock go,
+   and a waiter whose lock's file is no longer named tries again (`detach::lock::still_named`, now `pub(crate)`,
+   `crates/podssh-cli/src/detach/lock.rs:163`), so no file stays and two starts never hold two files of one name.
+2. Finding 9. `status` resolves the destination as `podssh ssh` does (`resolve_or_refuse` of an `SshArgs` with the word
+   and `-N`), and looks the key up under `podssh_ssh::run::hop_key_name` (now `pub`) in the resolved
+   `UserKnownHostsFile` and `GlobalKnownHostsFile` (`crates/podssh-cli/src/status.rs:241`). A line of ssh_config that
+   cannot be used is 78, as for `podssh ssh`. It still opens no connection and asks no DNS: `resolve` reads files
+   only.
+3. Finding 15. Two basic examples of cp (a file up and one down; a tree up) and one of scp come first
+   (`crates/podssh-cli/src/man/examples.rs:48`); the carrier's example and scp's node example are worded to stand alone
+   (`crates/podssh-cli/src/man/examples.rs:284`). Manual text only: cp's code is T-1128's and T-1129's.
+4. Finding 17. The conflict of `--policy` and `--preflight` is refused before anything reads a file
+   (`crates/podssh-cli/src/health/mod.rs:119`).
+5. Finding 19. `Options::direct_road`, set by `resolve` for `--direct` (`crates/podssh-cli/src/ssh/resolve.rs:378`) and
+   by `tries` for the direct road after the relay hosts (`crates/podssh-cli/src/ssh/tries.rs:67`), reaches
+   `hostkey::Policy::direct_road` (`crates/podssh-ssh/src/run.rs:364`); the warning then says "Anything between you and
+   the server could be the one doing it." (`crates/podssh-ssh/src/hostkey_changed.rs:13`). The warning moved to its own
+   file, as `hostkey.rs` would pass 500 lines.
+6. Finding 20. The SCP section says that a file that is there takes the source's permission bits, as with podssh cp,
+   where OpenSSH's scp without -p keeps its mode (`crates/podssh-cli/src/man/notes.rs:209`). No behaviour changes.
+7. The manual: the mux's "STARTS AT ONCE" paragraph (`man/notes_mux.rs`), the 75 and 255 rows of EXIT STATUS for `mux
+   start` (`man/data.rs`), status's paragraph (`crates/podssh-cli/src/man/notes.rs:378`); `docs/cli.md` ("`podssh mux`"
+   and "`podssh status`").
+
+## Decision
+
+2026-12-04.
+
+- Finding 6, how: a lock of the start, not a check after the bind. The bind's refusal is said by `podssh ssh`'s log
+  before `start` sees the code, so a check after it would print two lines; and the winner may still be connecting when
+  the loser's bind fails, so a check then finds no answer. Alternatives that lost: (1) the master binds only after its
+  login, as OpenSSH does: a change of T-039's master for each `-M`, where `-L`'s rule (bind before anything connects,
+  the bind is the probe, rule 2 of `AGENTS.md`) holds; (2) a poll of the socket for a hello until the winner's start
+  ends: the loser cannot tell a slow login from a program that is no mux; (3) one lock for the whole directory: a start
+  that waits at a password prompt would hold every other host's start.
+- Finding 6, the bound: 120 s, then one line that names the holder's pid and the lock, and 75 (`EX_TEMPFAIL`), as
+  `--detach` gives 75 for a name that runs: a later try can work. The first start can wait at a prompt or a relay's
+  failover, and a start that waits silently for ever breaks rule 4 of section 6.
+- Finding 6, a socket held by a program that is no mux: its refusal stays, 255 with its line, as `podssh ssh -M` gives
+  it; the manual's mux paragraph and the 255 row now say it. 69 lost: `start` is `podssh ssh -M` here, whose failures
+  of the master are 255, and a code of its own would make `mux start`'s 255 row and `ssh -M`'s differ for one fault.
+- Finding 6 on Windows: the daemon makes its pipe's first instance before it connects too
+  (`crates/podssh-cli/src/mux/win_daemon.rs`, `serve`), so the same race is likely there. Not drafted: no Windows run
+  here to prove it. The lead decides whether it is a part of this entry or one of its own.
+- Finding 9: the whole resolve, not a second reader of ssh_config: one place decides HostName, Port, HostKeyAlias and
+  the files, as AGENTS.md's "Shared code first" asks within podssh too.
+- Finding 19: a flag of the road in `Options`, worded only for the direct road; other roads keep "The relay, or anything
+  between": a node's road has the relay in it, and the others have their own party between (Cloudflare's edge, Tor),
+  which the words "anything between" cover.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test mux
+cargo test -p podssh-cli --test status
+cargo test -p podssh-cli --test health
+cargo test -p podssh-cli --lib mux:: man:: status
+cargo test -p podssh-ssh --lib hostkey
+cargo test -p podssh-ssh --test known_hosts
+cargo test -p podssh-cli --test man_page --test man_flag_parity
+```
+
+## Done
+
+2026-12-04, drafted (DRAFT T-1132), UNVERIFIED: nothing here was built or run. Files: `mux/turn.rs` (new, with its unit
+test), `mux/unix.rs`, `mux/mod.rs`, `detach/lock.rs`, `status.rs`, `health/mod.rs`, `ssh/resolve.rs`, `ssh/tries.rs`,
+`man/examples.rs`, `man/notes.rs`, `man/notes_mux.rs`, `man/data.rs` of `podssh-cli`; `hostkey_changed.rs` (new, with
+its unit test), `hostkey.rs`, `options.rs`, `run.rs`, `lib.rs` and the `Policy` literals of `escape_run_tests.rs`,
+`run_tests.rs` and `tests/known_hosts.rs` of `podssh-ssh`; `docs/cli.md`.
+
+Tests: `tests/mux.rs`, `starts_at_once_give_one_master_and_each_gives_0` (three starts at once: each 0 and one place,
+one master, one connection, each other start one line "runs already", no `KEY.lock` left; the helper sets
+`PODSSH_LAST_RESORT`, `PODSSH_TRANSIT` and `PODSSH_FORWARDER_FALLBACK` to no); `tests/status.rs`,
+`a_destination_is_read_through_its_host_block` (HostName and Port, HostKeyAlias, UserKnownHostsFile, a port typed, and a
+bad line, 78); `tests/health.rs`, `a_flag_conflict_comes_before_the_policy_file` (64 either order, 78 alone);
+`mux::turn::tests` (a wait, `Busy` with the pid, the turn after the first lets go, no file left);
+`hostkey_changed::tests` (the relay named only off the direct road).
+
+Results: UNVERIFIED. To check at the merge: that `podssh_ssh::run` is reachable as a path from `podssh-cli`; that a
+`Transport::Relay` run's `Reached` has `relay: None` only on the direct road after the relay hosts; that `resolve` of a
+bare word reads `~/.ssh/config` of the test's HOME (the status test removes `PODSSH_SSH_CONFIG`) and refuses `Port
+nonsense` with 78; the 25-word rule of the new manual sentences; `llms-full.txt` written again; `cargo todo remap` of
+each edited file that `TODO/` cites by line (`docs/cli.md`, `man/data.rs`, `man/examples.rs`, `man/notes.rs`,
+`detach/lock.rs`, `health/mod.rs`, `ssh/resolve.rs`, `ssh/tries.rs`, `status.rs`, `hostkey.rs`, `lib.rs`, `options.rs`
+and `run.rs` of `podssh-ssh`, `tests/known_hosts.rs`); `cargo todo counts` for the new row.

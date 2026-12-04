@@ -374,6 +374,8 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
     };
     let mut options = Options::new(Hop { user: None, host: shown, port, tls: target.tls }, user.clone());
     options.tls_trust = tls_trust(args, env);
+    // A changed key's warning names a relay only where one is (T-1132).
+    options.direct_road = matches!(transport, Transport::Direct);
     // OpenSSH looks a host key up, and records it, under the alias in lowercase.
     options.host_key_alias = settings.host_key_alias.as_deref().map(str::to_ascii_lowercase);
     options.jump = jump;

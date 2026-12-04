@@ -13,6 +13,11 @@ pub const MUX: &[&str] = &[
     "A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at once. That mux keeps the \
      forwards and the flags of its own start. So the line names each -L, -D, --control-persist and connection \
      flag that this start gave and the mux did not take. podssh mux forward add adds a forward to it.",
+    "STARTS AT ONCE: on Unix, two starts of one host take turns, by the lock KEY.lock beside the socket. The \
+     second waits while the first connects, then finds its mux and says so as above, with 0. When the first \
+     failed, the second connects itself. A start that waits 120 s for another, which may wait at a prompt, gives \
+     75 and names its pid. A program that is no mux and listens on the socket's place keeps start out, with its \
+     line and 255.",
     "podssh mux exec [OPTIONS] HOST COMMAND runs COMMAND on HOST through its mux: no new connection and no new \
      login. stdin, stdout and stderr are this process's; -n gives no stdin. The exit code is the command's, or 255 \
      when no mux of HOST answers or the mux ended before the command's status. A connection lost in the command \
