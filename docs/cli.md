@@ -3699,7 +3699,7 @@ GitHub #23): the time of each step, the round trip, and the throughput.
   the echo's p50 and p95 of each; it takes the place of the plain echo and
   rates, and refuses `--count` and `--size` (64). `--connect-runs N` (1 to
   20) times N cold connects, each to the exit status of `true`. A node is
-  measured as a host with either flag. `--json` carries each raw sample.
+  measured as a host with either flag. `--json` carries each raw sample. `--load-apart` (T-666) puts the download on a second SSH connection: to `node://NAME` over the iroh road, a second QUIC stream of the same iroh connection, below the keys' stream (`apart` in the JSON says which); `--iroh-ticket` gives the node its iroh road.
   `scripts/feel-matrix.py` runs each road through the four links of
   `scripts/fake_shape.py` (`profile:far`, `cellular`, `wifi` and `slow`).
 - Each step has a limit: 20 s for a step to the relay, 60 s for a wait of a
@@ -3731,7 +3731,7 @@ GitHub #23): the time of each step, the round trip, and the throughput.
   then `code` (0, 69 when no road answered, 75 past its bound, or its
   refusal's code) and `error`. The exit is 0 when each node answered, 1
   when some did not, 69 when none did. A destination, `--size`,
-  `--count`, `--target`, `--under-load` and `--connect-runs` are refused
+  `--count`, `--target`, `--under-load`, `--connect-runs`, `--load-apart` and `--iroh-ticket` are refused
   with a list (64), as are `--parallel` and `--timeout` without one; `--net`
   with no net held, or no member with the role `node`, is 78
   (`crates/podssh-cli/src/ping/nodes.rs`).

@@ -382,7 +382,7 @@ pub(super) async fn run_on(
 }
 
 /// The stream to the node of the pair under `label`, for a copy (T-296) with
-/// no road beside the pair's (`super::node_roads::reach`, T-551): a task
+/// no road beside the pair's (`super::node_roads::reach_in`, T-551): a task
 /// carries it over the operator's leg, in the resumable layer when the node
 /// offers it, a new leg after each lost one, as `connect` carries a session,
 /// and SSH runs on it as on the first hop of any road. When the carriage

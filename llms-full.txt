@@ -10655,8 +10655,19 @@ podssh ping
   Each is timed from the start of its own connection; the destination is
   resolved once before them. A run that fails ends the measures, with the code
   that podssh ssh would give. Both measure through a host, and are refused with
-  none (64). --under-load opens no connection beside the run's own;
+  none (64). --under-load alone opens no connection beside the run's own;
   --connect-runs opens one at a time, each closed before the next.
+
+  --load-apart, with --under-load, runs the download on a second SSH connection
+  to the same host. The keys keep the first connection. To a node://NAME over
+  the iroh road, the second connection takes a new QUIC stream of the iroh
+  connection that the first one made. The download's stream then goes below the
+  keys' stream, as a copy's goes below a terminal's. Without the flag, both go
+  on one SSH stream, so the two runs compare one stream with two. On another
+  road, and to an iroh:TICKET, the second connection is a connection of its
+  own. The line download apart gives its login time and says which of the two
+  it was. --iroh-ticket TICKET gives a node://NAME its iroh road, as podssh ssh
+  does. --load-apart with no --under-load is refused (64).
 
   With --json, the run writes one JSON object on stdout when it ends, and
   nothing before it: schema (1), podssh, count, size, relays (each with host,
@@ -10667,8 +10678,9 @@ podssh ping
   gap_ms, warmup_ms, idle and loaded, each with its summary and samples, each
   with sent_ms, from the download's start under load, and echo_ms; and beside
   under load, and load with command, bytes, typing_bytes, typing_seconds and
-  ended_ms; down and up with command, seconds and bytes or error, and error)
-  and exit. The exit codes are in EXIT STATUS.
+  ended_ms; and apart, null with one connection, else login_ms and shares_iroh;
+  down and up with command, seconds and bytes or error, and error) and exit.
+  The exit codes are in EXIT STATUS.
 
   Usage: podssh ping [OPTIONS]
 
@@ -10741,6 +10753,13 @@ podssh ping
     --timeout DURATION
         with --nodes or --net, the bound of each node, as a duration (30s, 2m),
         10m at most; never required (default: env PODSSH_TIMEOUT, else 60s).
+    --load-apart
+        with --under-load, the download on a second SSH connection to the same
+        host; to a node over the iroh road, a second stream of the same iroh
+        connection.
+    --iroh-ticket TICKET
+        node://NAME: race the iroh road to TICKET, first, as podssh ssh does; a
+        build with the feature iroh.
     --help
         Print help for this subcommand and exit.
 

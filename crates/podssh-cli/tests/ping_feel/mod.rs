@@ -105,7 +105,7 @@ fn the_measures_of_feel_are_refused_before_anything_connects() {
     let relay = ["--relay-host".to_string(), format!("127.0.0.1:{port}")];
     let with_host = |flags: &[&str]| direct(&s, flags, "tester");
     let none = |flags: &[&str]| flags.iter().map(|f| f.to_string()).chain(relay.clone()).collect::<Vec<_>>();
-    let cases: [(Vec<String>, &str); 7] = [
+    let cases: [(Vec<String>, &str); 8] = [
         (with_host(&["--connect-runs", "0"]), "--connect-runs 0: from 1 to 20"),
         (with_host(&["--connect-runs", "21"]), "--connect-runs 21: from 1 to 20"),
         (with_host(&["--connect-runs", "many"]), "from 1 to 20"),
@@ -113,6 +113,8 @@ fn the_measures_of_feel_are_refused_before_anything_connects() {
         (none(&["--connect-runs", "2"]), "--connect-runs measures through a host"),
         (with_host(&["--under-load", "--count", "5"]), "--count is for the plain echo and throughput"),
         (with_host(&["--under-load", "--size", "1M"]), "--size is for the plain echo and throughput"),
+        // T-666: the download apart is a form of --under-load alone.
+        (with_host(&["--load-apart"]), "--load-apart puts the download of --under-load on a second connection"),
     ];
     for (args, says) in cases {
         let out = ran(ping(&s, &args));

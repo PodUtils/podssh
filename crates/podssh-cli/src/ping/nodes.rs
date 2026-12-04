@@ -129,9 +129,14 @@ fn plan(args: &PingArgs) -> Result<(Vec<String>, usize, Duration), Refusal> {
         (args.target.is_some(), "--target"),
         (args.under_load, "--under-load"),
         (args.connect_runs.is_some(), "--connect-runs"),
+        (args.load_apart, "--load-apart"),
     ];
     if let Some((_, flag)) = host_flags.iter().find(|(given, _)| *given) {
         return Err(Refusal::usage(format!("{flag} is a host's; the roads of each node of a list race once")));
+    }
+    // A ticket names one node: each node of a list has its own, of the net.
+    if args.ssh.iroh_ticket.is_some() {
+        return Err(Refusal::usage("--iroh-ticket names one node: give node://NAME, not a list"));
     }
     let parallel = match args.parallel.as_deref() {
         None => PARALLEL,

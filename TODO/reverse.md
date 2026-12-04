@@ -6168,7 +6168,7 @@ Windows check clean; `llms.txt` and `llms-full.txt` written again.
   (PodUtils/podcrates:crates/pod-relay/src/pair.rs, `file_name`; crates/pod-core/src/names.rs, `check_node_name`);
   podssh said it as it came (`crates/podssh-cli/src/pairs.rs:37`).
 - Read: the refusal of `--sshd` with `--cover` (`crates/podssh-cli/src/relay_serve/cover.rs:199`).
-- Read: ping joined the lines of a cause with "; " (`crates/podssh-cli/src/ping/mod.rs:244`), after a line of the
+- Read: ping joined the lines of a cause with "; " (`crates/podssh-cli/src/ping/mod.rs:245`), after a line of the
   host key's refusal that ends with ".".
 
 ## Approach

@@ -25,10 +25,10 @@ Usage: feel-matrix.py PODSSH [--links proxy|netem] [--osewa OSEWA]
   --links   proxy: the stand-in proxy shapes in user space (the default);
             netem: tc netem on the loopback, as root or through sudo -n
   --osewa   osewa's release binary, for the rows osewa-quic and osewa-ws
-  --roads   openssh, direct, role, node, iroh, derp, osewa-quic, osewa-ws; and
+  --roads   openssh, direct, role, node, iroh, derp, iroh-lease, iroh-apart (T-666), osewa-quic, osewa-ws; and
             dns, with netem and when named: DNS queries through a node's UDP
             while a bulk copy runs (scripts/feel_dns.py, T-1096)
-            (default: the first six with proxy; openssh, direct and the two
+            (default: the first eight with proxy; openssh, direct and the two
             of osewa with netem)
   --shapes  none, far, cellular, wifi, slow (default: each); and outage,
             with netem only and when named: a cut of 15 s during a burst
@@ -70,10 +70,10 @@ import feel_openssh  # noqa: E402
 import feel_osewa  # noqa: E402
 import feel_outage  # noqa: E402
 
-ROADS = ("openssh", "direct", "role", "node", "iroh", "derp", "osewa-quic", "osewa-ws", "dns")
+ROADS = ("openssh", "direct", "role", "node", *feel_meet.ROADS, "osewa-quic", "osewa-ws", "dns")
 LINKS = ("proxy", "netem")
 # What each way of shaping runs when no --roads is given.
-DEFAULT_ROADS = {"proxy": ("openssh", "direct", "role", "node", "iroh", "derp"),
+DEFAULT_ROADS = {"proxy": ("openssh", "direct", "role", "node", *feel_meet.ROADS),
                  "netem": ("openssh", "direct", "osewa-quic", "osewa-ws")}
 SHAPES = ("none", "far", "cellular", "wifi", "slow")
 # A shape that runs only when named: a cut of 15 s by netem (T-786).
@@ -361,7 +361,7 @@ def row(road, shape, doc, process, note=""):
     figures = [(doc or {}).get("exit"), idle.get("p50_ms"), idle.get("p95_ms"), loaded.get("p50_ms"),
                loaded.get("p95_ms"), beside, (far.get("connect") or {}).get("p50_ms"),
                (process or {}).get("p50_ms"), rate]
-    return [road, shape] + [shown(v) for v in figures] + [note or far.get("error") or ""]
+    return [road, shape] + [shown(v) for v in figures] + [note or far.get("error") or feel_meet.note(under)]
 
 
 def why_not(road, links, osewa, shape=None):

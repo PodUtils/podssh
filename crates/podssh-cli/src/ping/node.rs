@@ -36,7 +36,7 @@ pub fn run(args: &PingArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let env = Env::from_process();
     // What a user feels (T-660) logs in, through the road that `podssh ssh`
     // takes to the node, where the race alone logs in to nothing.
-    if !is_node(text, &env) || args.under_load || args.connect_runs.is_some() {
+    if !is_node(text, &env) || args.under_load || args.connect_runs.is_some() || args.load_apart {
         return super::run(args, out, err);
     }
     // A node's roads race once, and the measures of a host are no road's.

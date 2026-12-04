@@ -7,6 +7,7 @@ use std::sync::Arc;
 use podssh_ssh::Log;
 
 use super::{cold, keys, PingArgs};
+use crate::ssh::iroh::Lane;
 use crate::ssh::resolve::Resolved;
 use crate::ssh::transport::{NotReached, Reached};
 
@@ -15,6 +16,8 @@ use crate::ssh::transport::{NotReached, Reached};
 pub struct Plan {
     pub under_load: bool,
     pub connect_runs: Option<usize>,
+    /// `--load-apart`: the download on a second SSH connection (T-666).
+    pub load_apart: bool,
 }
 
 impl Plan {
@@ -31,6 +34,9 @@ impl Plan {
         if let (Some(flag), None) = (flag, &args.ssh.destination) {
             return Err(format!("{flag} measures through a host: name one, as for the echo and the throughput"));
         }
+        if args.load_apart && !args.under_load {
+            return Err("--load-apart puts the download of --under-load on a second connection: give both".into());
+        }
         // The plain measures beside the download would pass the relay's
         // 64 MiB for one session, and their figures would be of another run.
         if args.under_load {
@@ -44,7 +50,19 @@ impl Plan {
                 }
             }
         }
-        Ok(Plan { under_load: args.under_load, connect_runs })
+        Ok(Plan { under_load: args.under_load, connect_runs, load_apart: args.load_apart })
+    }
+
+    /// The lane of the run's first connection to a node: a terminal's when
+    /// the download goes on a connection of its own beside it, so that its
+    /// keys go first on an iroh connection that both share (T-666); else a
+    /// copy's, as `podssh cp` reaches a node.
+    pub fn lane(&self) -> Lane {
+        if self.load_apart {
+            Lane::Interactive
+        } else {
+            Lane::Bulk
+        }
     }
 }
 
@@ -53,6 +71,12 @@ impl Plan {
 /// reaches one; any other as `ssh` reaches it.
 pub async fn reach(resolved: &Resolved, log: &Arc<Log>) -> Result<Reached, NotReached> {
     crate::ssh::node_roads::reach_any(resolved, log).await
+}
+
+/// [`reach`], with a node's streams in `lane` on an iroh connection that
+/// the run's connections share (T-666).
+pub async fn reach_as(resolved: &Resolved, lane: Lane, log: &Arc<Log>) -> Result<Reached, NotReached> {
+    crate::ssh::node_roads::reach_any_in(resolved, lane, log).await
 }
 
 /// The SSH options for the road that `reached` opened: its window cap from
@@ -81,6 +105,7 @@ mod tests {
                 "--connect-runs" => args.connect_runs = Some(value.to_string()),
                 "--count" => args.count = Some(value.to_string()),
                 "--size" => args.size = Some(value.to_string()),
+                "--load-apart" => args.load_apart = true,
                 other => panic!("{other}"),
             }
         }
@@ -94,7 +119,7 @@ mod tests {
             assert!(why.contains("from 1 to 20"), "{bad:?}: {why}");
         }
         let plan = Plan::read(&args(Some("host"), &[("--connect-runs", "5")])).unwrap();
-        assert_eq!(plan, Plan { under_load: false, connect_runs: Some(5) });
+        assert_eq!(plan, Plan { under_load: false, connect_runs: Some(5), load_apart: false });
         assert_eq!(Plan::read(&args(None, &[])), Ok(Plan::default()));
     }
 
@@ -114,7 +139,20 @@ mod tests {
             assert!(why.contains("40 keys 150 ms apart"), "{why}");
         }
         let plan = Plan::read(&args(Some("host"), &[("--under-load", ""), ("--connect-runs", "2")])).unwrap();
-        assert_eq!(plan, Plan { under_load: true, connect_runs: Some(2) });
+        assert_eq!(plan, Plan { under_load: true, connect_runs: Some(2), load_apart: false });
+    }
+
+    /// `--load-apart` moves the download of `--under-load`, and has no
+    /// meaning alone; with it, the keys' connection takes a terminal's lane.
+    #[test]
+    fn load_apart_needs_under_load_and_gives_the_keys_a_terminal_s_lane() {
+        let why = Plan::read(&args(Some("host"), &[("--load-apart", "")])).unwrap_err();
+        assert!(why.starts_with("--load-apart puts the download of --under-load"), "{why}");
+        let plan = Plan::read(&args(Some("node://lab"), &[("--under-load", ""), ("--load-apart", "")])).unwrap();
+        assert_eq!(plan, Plan { under_load: true, connect_runs: None, load_apart: true });
+        assert_eq!(plan.lane(), Lane::Interactive);
+        let one = Plan::read(&args(Some("node://lab"), &[("--under-load", "")])).unwrap();
+        assert_eq!(one.lane(), Lane::Bulk, "one connection reaches a node as a copy does");
     }
 
     #[test]

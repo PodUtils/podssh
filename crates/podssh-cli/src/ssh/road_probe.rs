@@ -68,9 +68,9 @@ pub(crate) async fn measure(
     let shown = format!("{}{label}", crate::ssh::node::SCHEME);
     let not_reached = |why: &str, code: i32| NotReached { lines: vec![format!("{shown}: {why}")], code };
     crate::pairs::online().map_err(|refusal| not_reached(&refusal.message, refusal.code))?;
-    // The pair's road when this host has the pair; a node that the DERP road
-    // or its record reaches may have none here, as `ride` takes it.
-    let others = raced.derp.is_some() || raced.opentunnel.is_some() || raced.record.is_some();
+    // The pair's road when this host has the pair; a node that the DERP road,
+    // an iroh ticket or its record reaches may have none here, as `ride` takes it.
+    let others = raced.derp.is_some() || raced.iroh.is_some() || raced.opentunnel.is_some() || raced.record.is_some();
     let others = others || crate::net::lookup::tunnel(label).is_some();
     let part = match crate::pairs::operator_part(label, pair_file) {
         Ok(part) => Some(part),

@@ -34,7 +34,7 @@ on:
         description: "netem: tc netem on the loopback; proxy: the stand-in proxy in user space, for the roads role, node, iroh and derp (T-660)"
         default: "netem"
       roads:
-        description: "Roads, separated by commas: openssh, direct, osewa-quic, osewa-ws; role, with the outage shape alone (T-786); and dns, DNS through a node's UDP beside a bulk copy (T-1096), when named; with links=proxy: openssh, direct, role, node, iroh, derp"
+        description: "Roads, separated by commas: openssh, direct, osewa-quic, osewa-ws; role, with the outage shape alone (T-786); and dns, DNS through a node's UDP beside a bulk copy (T-1096), when named; with links=proxy: openssh, direct, role, node, iroh, derp, iroh-lease, iroh-apart (T-666)"
         default: "openssh,direct,osewa-quic,osewa-ws"
       runs:
         description: "Cold connects of each cell, 1 to 20"

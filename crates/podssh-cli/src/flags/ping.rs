@@ -59,4 +59,10 @@ pub const PING_FLAGS: &[FlagRow] = &[
         "with --nodes or --net, the most nodes measured at once (default 8, at most 64)", None),
     optional(row(None, "timeout", Some("DURATION"), FlagKind::Supported,
         "with --nodes or --net, the bound of each node, as a duration (30s, 2m), 10m at most; never required (default: env PODSSH_TIMEOUT, else 60s)", None)),
+    // The echo beside a download on a stream of its own of one iroh
+    // connection (T-666): last, so that the rows before keep their lines.
+    row(None, "load-apart", None, FlagKind::Supported,
+        "with --under-load, the download on a second SSH connection to the same host; to a node over the iroh road, a second stream of the same iroh connection", None),
+    row(None, "iroh-ticket", Some("TICKET"), FlagKind::Supported,
+        "node://NAME: race the iroh road to TICKET, first, as podssh ssh does; a build with the feature iroh", None),
 ];

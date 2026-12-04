@@ -356,20 +356,7 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
     }
 
     if verb.name == "ping" {
-        return Parsed::Ping(Box::new(crate::ping::PingArgs {
-            ssh: crate::ssh::args::SshArgs::from_matches(&matches),
-            size: matches.get_one::<String>("size").cloned(),
-            count: matches.get_one::<String>("count").cloned(),
-            target: matches.get_one::<String>("target").cloned(),
-            json: matches.get_flag("json"),
-            under_load: matches.get_flag("under-load"),
-            connect_runs: matches.get_one::<String>("connect-runs").cloned(),
-            nodes: matches.get_one::<String>("nodes").cloned(),
-            net: matches.get_flag("net"),
-            parallel: matches.get_one::<String>("parallel").cloned(),
-            timeout: matches.get_one::<String>("timeout").cloned(),
-            refused,
-        }));
+        return Parsed::Ping(Box::new(crate::ping::PingArgs::from_matches(&matches, refused)));
     }
 
     if verb.name == "health" {

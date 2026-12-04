@@ -54,14 +54,22 @@ pub const PING: &[&str] = &[
     "--connect-runs N (1 to 20) comes first: N cold connects, one after the other, each a connection of its own, the \
      login, and true run to its exit status. Each is timed from the start of its own connection; the destination is \
      resolved once before them. A run that fails ends the measures, with the code that podssh ssh would give. Both \
-     measure through a host, and are refused with none (64). --under-load opens no connection beside the run's own; \
-     --connect-runs opens one at a time, each closed before the next.",
+     measure through a host, and are refused with none (64). --under-load alone opens no connection beside the run's \
+     own; --connect-runs opens one at a time, each closed before the next.",
+    "--load-apart, with --under-load, runs the download on a second SSH connection to the same host. The keys keep \
+     the first connection. To a node://NAME over the iroh road, the second connection takes a new QUIC stream of the \
+     iroh connection that the first one made. The download's stream then goes below the keys' stream, as a copy's \
+     goes below a terminal's. Without the flag, both go on one SSH stream, so the two runs compare one stream with \
+     two. On another road, and to an iroh:TICKET, the second connection is a connection of its own. The line \
+     download apart gives its login time and says which of the two it was. --iroh-ticket TICKET gives a node://NAME \
+     its iroh road, as podssh ssh does. --load-apart with no --under-load is refused (64).",
     "With --json, the run writes one JSON object on stdout when it ends, and nothing before it: schema (1), podssh, \
      count, size, relays (each with host, target, token, token_ms, connect, connect_ms, tls_ms, upgrade_ms; pings \
      with min_ms, p50_ms, p95_ms and max_ms; pings_lost and error), destination (destination, login_ms; echo with \
      samples_ms, the raw time of each echo; connect with runs, command, its summary and samples_ms; under_load with \
      keys, gap_ms, warmup_ms, idle and loaded, each with its summary and samples, each with sent_ms, from the \
      download's start under load, and echo_ms; and beside under load, and load with command, bytes, typing_bytes, \
-     typing_seconds and ended_ms; down and up with command, seconds and bytes or error, and error) and exit. The \
+     typing_seconds and ended_ms; and apart, null with one connection, else login_ms and shares_iroh; down and up \
+     with command, seconds and bytes or error, and error) and exit. The \
      exit codes are in EXIT STATUS.",
 ];
