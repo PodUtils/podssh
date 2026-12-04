@@ -13,6 +13,7 @@
 //! command that ended the batch ([`result`]).
 
 pub(crate) mod commands;
+mod kept;
 mod listing;
 mod result;
 mod run;
@@ -257,15 +258,24 @@ fn sftp_run(
     let ran = scope.run(session(&resolved, &server, work, &log, out, tally));
     // The bound covers the login and each command, as cp's covers its copy;
     // a carrier that the session's connection took ends after it (T-595).
-    let ended = runtime.block_on(crate::ssh::transport::settled(async {
+    // The first SIGINT or SIGTERM ends the copy in flight, as cp's does, and
+    // keeps its part for the same command (T-1131).
+    let ended = runtime.block_on(crate::ssh::transport::settled(kept::unless_interrupted(async {
         match deadline {
             Some(limit) => tokio::time::timeout(limit, ran).await.map_err(|_| limit),
             None => Ok(ran.await),
         }
-    }));
+    })));
     runtime.shutdown_background();
+    let Some(ended) = ended else {
+        let why = kept::interrupted();
+        let _ = writeln!(err, "podssh sftp: {why}");
+        (tally.did.failure, tally.did.error) = (Some("interrupted"), Some(why));
+        return kept::INTERRUPTED;
+    };
     ended.unwrap_or_else(|limit| {
-        let why = format!("the --timeout of {} passed", crate::cp::words::limit(limit));
+        // The part that it keeps, as an interruption names it.
+        let why = format!("the --timeout of {} passed{}", crate::cp::words::limit(limit), kept::parts());
         log.error(&why);
         (tally.did.failure, tally.did.error) = (Some("timeout"), Some(why));
         Fault::TimedOut.code()
@@ -304,7 +314,7 @@ async fn session(
     // The line before the budget's end (T-700); not with -q.
     let near = crate::ssh::near_cap::spawn_sftp(link.meter.clone(), log.clone());
     let code: Result<i32, crate::cp::transfer::Failed> = async {
-        let mut state = State::new(&link, log, shape, recursive).await?;
+        let mut state = State::new(&link, log, shape, recursive, kept::Server::of(resolved)).await?;
         // A path that names a file is fetched at once; a directory is where
         // the commands start.
         if !server.path.is_empty() {
@@ -345,21 +355,27 @@ async fn session(
     }
 }
 
-/// Each line of a batch, echoed unless `@`; the first error ends it unless
-/// its line starts with `-`. Each command is counted, and the one that ends
-/// the batch named, as the user wrote it (T-486).
+/// Each line of a batch, echoed as written unless `@`, as OpenSSH's sftp
+/// echoes it (T-1131); the first error ends it unless its line starts with
+/// `-`. Each command is counted, and the one that ends the batch named, as
+/// the user wrote it (T-486).
 async fn batch(state: &mut State<'_>, lines: &[String], log: &Log, out: &mut dyn Write, tally: &mut Tally) -> i32 {
     for text in lines {
+        let (keep_going, echo, _) = commands::prefixes(text);
         let line = match commands::parse_line(text) {
             Ok(Some(line)) => line,
             Ok(None) => continue,
             Err(why) => {
-                // Echoed first, as each line of the batch is (T-818), unless `@`.
-                if !text.trim_start().starts_with('@') {
-                    let _ = writeln!(out, "sftp> {}", text.trim().trim_start_matches('-'));
+                // Echoed first, as each line of the batch is (T-818).
+                if echo {
+                    let _ = writeln!(out, "sftp> {text}");
                 }
                 log.error(&why);
                 (tally.run, tally.failed) = (tally.run + 1, tally.failed + 1);
+                // A line refused with `-` goes on, as any failure of it.
+                if keep_going {
+                    continue;
+                }
                 tally.failed_command = Some(text.trim().to_string());
                 // 70 for a command that podssh does not have (T-1051).
                 let code = commands::refusal_code(&why);
@@ -368,7 +384,7 @@ async fn batch(state: &mut State<'_>, lines: &[String], log: &Log, out: &mut dyn
             }
         };
         if line.echo {
-            let _ = writeln!(out, "sftp> {}", text.trim().trim_start_matches(['-', '@']));
+            let _ = writeln!(out, "sftp> {text}");
         }
         tally.run += 1;
         match state.run(&line.command, out).await {

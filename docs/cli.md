@@ -3056,10 +3056,20 @@ renamed.
   required (`crates/podssh-cli/src/flags.rs`, `FlagRow`). Usage errors are
   64 where OpenSSH gives 1.
 - **`sftp -b FILE`** (`-b -` for stdin) runs each line in order and prints
-  it first; `@` before a command keeps the line from being printed, and `-`
-  keeps its failure from ending the batch. Else, on a terminal, `sftp`
+  it first, as written (`sftp> -rm x`, as OpenSSH's `sftp` prints it,
+  T-1131); `@` before a command keeps the line from being printed, and `-`
+  keeps its failure from ending the batch, a line that podssh refuses
+  included. Else, on a terminal, `sftp`
   asks at a prompt; with no terminal and no `-b` it refuses (64). A
   destination whose path names a file fetches it and ends.
+- **A get or a put that ends early** (T-1131) keeps its part and the side
+  file of `cp`, named by the server, the port, the direction and both
+  paths (`crates/podssh-cli/src/sftp/kept.rs`). The first SIGINT or
+  SIGTERM ends the run as it ends `cp`'s: `podssh sftp: interrupted; the
+  partial copy stays at ...` with its record, and 130. The same batch run
+  again goes on in that part while the source has the same size and time
+  of change; else the part goes and the copy starts over. So `sftp -a`
+  and `reget` need nothing more.
 - The commands: `get` and `put` (`reget` and `reput` are the same: a copy
   that broke goes on by itself; `-p` keeps the times, as `sftp -p` does
   for each), `rename`, `rm` (with `*` and `?` in the
