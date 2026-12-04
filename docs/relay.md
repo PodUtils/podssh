@@ -63,7 +63,9 @@ podssh ssh --relay-host relay.example.org user@target
 It serves `/health` (the service `tcp-ssh-relay`, the version `podssh
 VERSION`), `/v1/mint`, `/connect/<host>/<port>` with `?dial=lazy`,
 `?precheck` and `?family`, `/relays.json`, `/trace` and `/llms-full.txt`
-(the pinned copy). Its limits are the ones below. A target is dialed only
+(this deployment's own document, made at each request from its `Host`, its
+flags and its roads, with the contract's headings and each line that
+`podssh relay spec` checks; T-1125). Its limits are the ones below. A target is dialed only
 once each address of its name is public, and port 25 is refused; a `403`
 names the target and "not in the ALLOW list", as the client reads a policy
 refusal. Between that and `--allow-private`, which dials each address,
@@ -128,6 +130,22 @@ h2 client=203.0.113.7 at=2026-11-26T10:00:00Z
 upgrade client=203.0.113.7 target=github.com:22 at=2026-11-26T10:00:00Z
 end gone: the client went with no Close client=203.0.113.7 target=github.com:22 at=2026-11-26T10:04:12Z
 ```
+
+A refusal reads `refused STATUS` and the words that the client got, as
+`refused 403 forward: 140.82.112.3:25 not in the ALLOW list: port 25 is
+refused`. A cause that the client does not get follows in parentheses: a
+name that does not resolve, or not to a public address (`refused 403
+forward: HOST:22 not in the ALLOW list: this relay dials no address of it
+(no address: ...)`), and why a reverse request found no pair (`refused 403
+reverse: forbidden (a rotation: no pair of its name is held)`), which names
+the kind of request and never the name or the token that the client sent
+(T-1125). Each request is one line: one attempt of a client can make two
+requests, so two lines, and the role does not join them, as it cannot
+tell a retry from a second client at one address. A node's start asks for
+its socket once with no token, to learn whether its way takes the upgrade
+(Q65); the role answers that `403 reverse: forbidden` as the contract says,
+and its line reads `probe 403 reverse: forbidden (...)`, so that a healthy
+start shows no refusal.
 
 The lines that name a client and a target are a session's of the forward
 road, of the resumable layer and of the HTTP road: `upgrade`, `upgrade
@@ -320,10 +338,12 @@ token the credential line is `????` and says that there is no relay token.
 
 ### One name for each deployment (T-768)
 
-Each deployment uses one name from a public CA, renewed automatically:
-`--acme NAME` refuses a wildcard already. A `--cert`/`--key` whose leaf names
-a wildcard, or not the name that `--acme` asked for, is refused at the start
-(78) in both modes, with or without `--cover`; a warning is not enough for a
+Each deployment serves one name of its own: a public CA's, renewed
+automatically, by `--acme NAME`, which refuses a wildcard already, or the
+owner's own CA's by `--cert`. A `--cert`/`--key` whose leaf names a wildcard,
+or not the name that `--acme` asked for, is refused at the start (78) in both
+modes, with or without `--cover`. The line names the flag that gave the leaf
+(`--cert FILE: the certificate names the wildcard ...`, T-1125); a warning is not enough for a
 name that two deployments would share. A leaf of more than one name is a
 warning in both modes, because the test harness and a legitimate deployment
 may hold two names for the role; under `--cover` each name that the role

@@ -138,7 +138,9 @@ pub async fn request<S>(
     // Each failed authentication looks the same, as on the default relay.
     let Some(pair) = found else {
         // Its line names the client alone: the pair's name was not proven.
-        return answer(&mut stream, cfg.refused(&Of::client(from), 403, "reverse: forbidden", None)).await;
+        // The cause follows the client's words, for the owner (T-1125).
+        let line = owner_line(&cfg, kind, name, token.as_deref());
+        return answer(&mut stream, cfg.refused(&Of::client(from), 403, "reverse: forbidden", Some(line))).await;
     };
     // Each line from here on is this pair's.
     let of = Of::client(from).with_pair(&pair.name);
@@ -339,6 +341,48 @@ where
         Ok(None) => answer(stream, request::refusal(403, "reverse: forbidden", &[])).await,
         Err(why) => answer(stream, request::refusal(503, &format!("/v1/rotate: {why}"), &[])).await,
     }
+}
+
+/// Why a reverse request of `kind` found no pair, for the owner's line
+/// alone (T-1125): the kind from a fixed list and no text of the client's,
+/// so that a request that a node or a client makes by mistake is told from
+/// a guess at a name. The client gets `reverse: forbidden` in each case.
+fn forbidden(cfg: &Config, kind: &str, name: &str, token: Option<&str>) -> String {
+    let kind = match kind {
+        "node" => "a node's socket",
+        "connect" => "an operator's socket",
+        "status" => "a status",
+        "stop" => "a stop",
+        "renew" => "a renewal",
+        "rotate" => "a rotation",
+        "halt" => "a halt",
+        "resume" => "a resume",
+        _ => "a request",
+    };
+    let why = if crate::relay::check_node_name(name).is_err() {
+        "its name is no pair's name"
+    } else if token.is_none() {
+        "it carried no token"
+    } else if !cfg.pairs.holds(name) {
+        "no pair of its name is held"
+    } else {
+        "its token does not open that pair for it: a wrong token, or a token of once that was spent"
+    };
+    format!("{kind}: {why}")
+}
+
+/// The owner's line of a reverse request that no pair took: `refused 403
+/// reverse: forbidden (CAUSE)`. A node's socket of a pair's name with no
+/// token is the probe of a node's start (`pod-piping`'s, Q65), which asks
+/// whether its way takes the upgrade and wants this refusal: it is said as
+/// a probe, so that a healthy start shows no refusal (T-1125).
+fn owner_line(cfg: &Config, kind: &str, name: &str, token: Option<&str>) -> String {
+    if kind == "node" && token.is_none() && crate::relay::check_node_name(name).is_ok() {
+        return "probe 403 reverse: forbidden (a node's socket with no token: a node's start asks so whether its way \
+                takes the upgrade)"
+            .to_string();
+    }
+    format!("refused 403 reverse: forbidden ({})", forbidden(cfg, kind, name, token))
 }
 
 /// The token of a reverse request: its `X-Relay-Token`, else its `?token=`,

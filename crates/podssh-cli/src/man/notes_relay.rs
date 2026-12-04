@@ -152,7 +152,9 @@ pub const RELAY: &[&str] = &[
      --pair-file. For info it is the relay's /relays.json as it came, and for trace the relay's view of the \
      target. The exit codes are in EXIT STATUS.",
     "podssh relay serve is the relay itself, as a role of podssh: it serves the relay's forward road, the contract \
-     that podssh speaks (version 2026-10-03-r2), on --listen ADDR:PORT. Its TLS is from --cert FILE and --key FILE \
+     that podssh speaks (version 2026-10-03-r2), on --listen ADDR:PORT. ADDR is an address of this host, and \
+     localhost means 127.0.0.1; another name is not resolved, and is refused (64). A port in use stops the start \
+     (69). Its TLS is from --cert FILE and --key FILE \
      (a P-256 key in PEM), or from --acme NAME. A missing or unreadable FILE stops the start (78). A key that \
      others may read is named with its mode in the first line, and served: a secret that a container mounts is \
      often of mode 0644 and cannot be changed. So each podssh reaches it with --relay-host and the CA that signed \
@@ -161,7 +163,8 @@ pub const RELAY: &[&str] = &[
      --routes RANGES, those inside its ranges alone, ADDR/BITS or one address, separated by commas, each address \
      of a name checked, and never beside --allow-private; a prefix that sets bits past it, as 10.0.0.5/8, is \
      refused with the network that it names). It refuses port 25 in each case. It answers a name that does not \
-     resolve, or not to a public address, with one 403 that names no address. The cause is a line on stdout. It \
+     resolve, or not to a public address, with one 403 that names no address. The cause is a line on stdout. \
+     Its /llms-full.txt is the document of this deployment, made from its host, its flags and its roads. It \
      keeps the default relay's limits unless told: 180 s with no payload (--idle SECONDS, 1 to 86400) and 12 hours \
      (--session-hours H, 1 to 168). Also 64 MiB a session (--max-session-mib M, 1 to 4096, or unlimited) and \
      10 s to dial a target (--connect SECONDS, 1 to 120). Also an empty frame each 25 s (--keepalive SECONDS, \
@@ -176,6 +179,10 @@ pub const RELAY: &[&str] = &[
      stops. Each mint, upgrade and refusal is a \
      line on stdout, and so is each session's end: end client, end gone, or end close CODE REASON. A refusal \
      reads refused STATUS and the words that the client got: a wrong token, a port of the policy, a halted pair. \
+     A cause that the client does not get follows in parentheses, such as a name that does not resolve. \
+     Each request is one line, and one attempt of a client can make two requests, so two lines. \
+     A node's start asks for its socket once with no token, to learn whether its way takes the upgrade. \
+     That 403 reads probe 403, not refused. \
      Each \
      line begins with the event's words, then client=ADDR, and target=HOST:PORT where the event has one. A \
      line of a pair names its client and pair=NAME. Each line ends with at=TIME, in UTC. The first word names the \
@@ -314,7 +321,8 @@ pub const RELAY: &[&str] = &[
      key's 64, gets 403, and podssh mints another. --usage FILE keeps each key's totals of the day and the day \
      before in FILE, of mode 0600, so that they outlive a restart. FILE is written through a file beside it and a \
      rename each 2 s while a count moved, and at a planned stop; a file that does not read stops the start (78), \
-     as does a directory that cannot take it. A write that fails is a line. SIGHUP says each key's totals on stderr, the most of today first. Both \
+     as does a directory that cannot take it. A write that fails is a line. SIGHUP says each key's totals on stderr, the most of today first; \
+     a role that counts no key says none. Both \
      flags with --mint anyone or nobody, which count no key, are refused (64).",
     "The certificate and its key are read again on SIGHUP, and when either file changes, which the \
      role looks at each minute; on Windows, which has no SIGHUP, that is the way. The handshakes after \

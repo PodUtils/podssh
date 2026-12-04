@@ -2346,7 +2346,7 @@ Read, wrong facts:
   `crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt`).
 - crates/podssh-transport/src/backpressure/mod.rs lines 4-22 at `e8bbd4d` gives the reverse
   path's backpressure (1011, 1 MiB, the frame dropped: line 185 of that copy)
-  as the forward path's. For the forward path, `docs/relay.md:778-790` says
+  as the forward path's. For the forward path, `docs/relay.md:798-810` says
   1013 at 2 MiB, with no frame dropped. The comment on the SSH window said
   the same as `backpressure/mod.rs` (`crates/podssh-ssh/src/run.rs` lines
   25-28 at `80f20bf`); T-024 corrected it.
@@ -7443,7 +7443,7 @@ hold (`Commit::Durable`, `InstalledUnconfirmed`, `InPlace`), and changes nothing
   - `crates/podssh-relay/src/cache.rs:233` `fn write_private` (each file of the cache: the pool, `store_file`, the net's
     document in the cache): `let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));` ...
     `std::fs::rename(&tmp, &final_path)` (line 240).
-  - `crates/podssh-relay/src/serve/reverse/pairs.rs:455` `pub(crate) fn write_private` (the relay role's file of pairs,
+  - `crates/podssh-relay/src/serve/reverse/pairs.rs:462` `pub(crate) fn write_private` (the relay role's file of pairs,
     and through `crates/podssh-relay/src/serve/usage.rs:305` its file of counts): the rename at line 466.
   - `crates/podssh-cli/src/detach/lock.rs:329` `fn write_record` (`detached/NAME.json`, mode 0600): `if
     written.is_err() || std::fs::rename(&part, path).is_err()` (line 333), with no sync at all.

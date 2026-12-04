@@ -21,38 +21,37 @@ use crate::relay_settings::Refusal;
 /// The flag, for its refusals.
 pub const FLAG: &str = "--cover";
 
-/// Whether the leaf's names are one public name, and whether it is the one
-/// that `--acme` asked for (CERT-1, T-768). A wildcard leaf, a leaf with no
-/// DNS name and a leaf that does not hold the `--acme` name are refused in
-/// both modes (78). More than one name is the warning that the first line
+/// Whether the leaf's names are one name of this deployment, and whether it
+/// is the one that `--acme` asked for (T-768). A wildcard leaf, a leaf with
+/// no DNS name and a leaf that does not hold the `--acme` name are refused
+/// in both modes (78). More than one name is the warning that the first line
 /// says, in both modes; under `--cover` each own name must be named by
 /// `--cover-name`, which [`open`] checks. A certificate that is not held yet
-/// is no cover at all, which fails closed.
+/// is no cover at all, which fails closed. Each line names the flag that gave
+/// the leaf, as `--cover` may not be given (T-1125).
 pub(super) fn hygiene(source: &Source, facts: Option<&Leaf>, with_cover: bool) -> Result<Option<String>, Refusal> {
-    const ONE: &str = "one name from a public CA for each deployment (CERT-1)";
+    // Any CA's leaf of one name serves: a public CA's by --acme, or the
+    // owner's own CA's by --cert.
+    const ONE: &str = "a deployment serves one name of its own";
+    const WAY: &str = "--acme NAME gets a leaf of that one name, or give a --cert whose leaf names one";
     let Some(facts) = facts else {
         let why = "--cover needs the certificate of its name now: the CA's certificate is not held yet, so start \
                    once without --cover, or give --cert and --key";
         return if with_cover { Err(Refusal::config(why)) } else { Ok(None) };
     };
+    let flag = given(source);
     let names: Vec<&str> = facts.names.iter().map(String::as_str).collect();
     if let Some(name) = names.iter().find(|name| name.contains('*')) {
-        return Err(Refusal::config(format!(
-            "{FLAG}: the certificate names the wildcard {name}: {ONE}; --acme NAME is the way to one, or a --cert \
-             whose leaf names that one"
-        )));
+        return Err(Refusal::config(format!("{flag}: the certificate names the wildcard {name}, and {ONE}: {WAY}")));
     }
     if names.is_empty() {
-        return Err(Refusal::config(format!(
-            "{FLAG}: the certificate names no DNS name: {ONE}; --acme NAME is the way to one, or a --cert whose leaf \
-             names that one"
-        )));
+        return Err(Refusal::config(format!("{flag}: the certificate names no DNS name, and {ONE}: {WAY}")));
     }
     if let Source::Acme { name, .. } = source
         && !names.iter().any(|held| held.eq_ignore_ascii_case(name))
     {
         return Err(Refusal::config(format!(
-            "{FLAG}: the certificate names {}, not the --acme name {name}: {ONE}",
+            "{flag}: the certificate names {}, not the --acme name {name}, and {ONE}",
             names.join(", ")
         )));
     }
@@ -60,10 +59,19 @@ pub(super) fn hygiene(source: &Source, facts: Option<&Leaf>, with_cover: bool) -
         return Ok(None);
     }
     Ok(Some(format!(
-        "warning: the certificate names {} names ({}): {ONE}; --cover needs each own name as a --cover-name",
+        "warning: {flag}: the certificate names {} names ({}), and {ONE}; --cover needs each own name as a \
+         --cover-name",
         names.len(),
         names.join(", ")
     )))
+}
+
+/// The flag that gave the leaf, with its value, for the lines of [`hygiene`].
+fn given(source: &Source) -> String {
+    match source {
+        Source::Files { cert, .. } => format!("--cert {cert}"),
+        Source::Acme { name, .. } => format!("--acme {name}"),
+    }
 }
 
 /// The script at `path`, read now: a missing script, one with no date, one
@@ -243,23 +251,32 @@ mod tests {
         Source::Acme { name: name.into(), directory: None, ca_file: None }
     }
 
-    /// T-768 (CERT-1): a wildcard and a name that the CA was asked for and
-    /// the leaf does not hold are refused in both modes; two names are a
-    /// warning in both, and `--cover` needs each own name named.
+    /// T-768: a wildcard and a name that the CA was asked for and the leaf
+    /// does not hold are refused in both modes; two names are a warning in
+    /// both, and `--cover` needs each own name named. Each line names the
+    /// flag that gave the leaf, no internal id and no kind of CA (T-1125).
     #[test]
     fn a_wildcard_and_a_name_mismatch_are_refused_with_or_without_a_cover() {
+        let worded = |message: &str| {
+            assert!(!message.contains("CERT-1") && !message.contains("public CA"), "{message}");
+        };
         let wildcard = leaf(&["*.example.org"]);
         for with_cover in [true, false] {
             let refused = hygiene(&files(), Some(&wildcard), with_cover).unwrap_err();
             assert_eq!(refused.code, 78, "{refused:?}");
-            assert!(refused.message.contains("wildcard"), "{}", refused.message);
-            assert!(refused.message.contains("--cover"), "{}", refused.message);
+            let said = &refused.message;
+            assert!(said.starts_with("--cert c.pem: the certificate names the wildcard"), "{said}");
+            worded(&refused.message);
+            let none = hygiene(&files(), Some(&leaf(&[])), with_cover).unwrap_err();
+            assert!(none.message.starts_with("--cert c.pem: the certificate names no DNS name"), "{}", none.message);
+            worded(&none.message);
         }
 
         let two = leaf(&["a.example.org", "b.example.org"]);
         for with_cover in [true, false] {
             let warning = hygiene(&files(), Some(&two), with_cover).unwrap().unwrap();
-            assert!(warning.starts_with("warning:") && warning.contains("2 names"), "{warning}");
+            assert!(warning.starts_with("warning: --cert c.pem: ") && warning.contains("2 names"), "{warning}");
+            worded(&warning);
         }
 
         let one = leaf(&["a.example.org"]);
@@ -268,7 +285,9 @@ mod tests {
         for with_cover in [true, false] {
             let mismatch = hygiene(&acme("b.example.org"), Some(&one), with_cover).unwrap_err();
             assert_eq!(mismatch.code, 78, "{mismatch:?}");
+            assert!(mismatch.message.starts_with("--acme b.example.org: "), "{}", mismatch.message);
             assert!(mismatch.message.contains("not the --acme name b.example.org"), "{}", mismatch.message);
+            worded(&mismatch.message);
         }
 
         // No certificate held yet: no cover, which fails closed.

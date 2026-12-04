@@ -315,6 +315,13 @@ impl Pairs {
         (taken && !(role == Role::Connect && pair.connect_spent())).then_some(pair)
     }
 
+    /// Whether a pair of `name` is held and has not ended: for the owner's
+    /// line of a refusal alone, never for an answer (T-1125).
+    pub fn holds(&self, name: &str) -> bool {
+        let pair = self.map.lock().unwrap_or_else(|e| e.into_inner()).get(name).cloned();
+        pair.is_some_and(|pair| !pair.lock().ended)
+    }
+
     /// Take the connect token of `pair` for its upgrade (T-226): `false` for
     /// a token of `once` that an upgrade took, and for one whose use the file
     /// could not keep, so that a restart never gives it a second.

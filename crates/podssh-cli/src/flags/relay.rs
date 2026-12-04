@@ -53,7 +53,7 @@ pub const RELAY_FLAGS: &[FlagRow] = &[
     row(None, "forget", None, FlagKind::Supported,
         "rank: remove the rank kept in the cache; connects nowhere", None),
     row(None, "listen", Some("ADDR:PORT"), FlagKind::Supported,
-        "serve: serve the relay's forward and reverse roads on ADDR:PORT, a listener that you ask for (127.0.0.1:0 takes a free port); PODSSH_LISTEN=no refuses it", None),
+        "serve: serve the relay's forward and reverse roads on ADDR:PORT, a listener that you ask for (127.0.0.1:0 takes a free port); ADDR is an address of this host, localhost is 127.0.0.1, and another name is refused (64); PODSSH_LISTEN=no refuses it", None),
     row(None, "cert", Some("FILE"), FlagKind::Supported,
         "serve: the certificate chain that the relay presents, in PEM, read again on SIGHUP or when it changes", None),
     row(None, "key", Some("FILE"), FlagKind::Supported,

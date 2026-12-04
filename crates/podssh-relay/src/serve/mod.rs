@@ -74,6 +74,8 @@ pub mod said;
 mod routes;
 // The name of a ClientHello, read before any handshake (T-649).
 pub mod sni;
+// The role's own /llms-full.txt, of this deployment (T-1125).
+pub mod spec_doc;
 // The listener's open connections, bounded (T-748).
 pub mod slots;
 pub mod sockets;
@@ -246,6 +248,15 @@ impl Config {
     ) -> Vec<u8> {
         self.say_refused(of, status, why, logged);
         request::refusal(status, why, headers)
+    }
+
+    /// The lines of each key's totals that SIGHUP prints (T-636); none where
+    /// no key mints, as no key is counted then (T-1125).
+    pub fn usage_lines(&self) -> Vec<String> {
+        match self.mint {
+            Mint::Keys(_) | Mint::Net(..) => self.usage.lines(),
+            Mint::Anyone | Mint::Nobody => Vec::new(),
+        }
     }
 
     /// The line of [`Config::refused`] alone, for a road that answers in its

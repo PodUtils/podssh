@@ -8690,7 +8690,9 @@ podssh relay
 
   podssh relay serve is the relay itself, as a role of podssh: it serves the
   relay's forward road, the contract that podssh speaks (version
-  2026-10-03-r2), on --listen ADDR:PORT. Its TLS is from --cert FILE and --key
+  2026-10-03-r2), on --listen ADDR:PORT. ADDR is an address of this host, and
+  localhost means 127.0.0.1; another name is not resolved, and is refused (64).
+  A port in use stops the start (69). Its TLS is from --cert FILE and --key
   FILE (a P-256 key in PEM), or from --acme NAME. A missing or unreadable FILE
   stops the start (78). A key that others may read is named with its mode in
   the first line, and served: a secret that a container mounts is often of mode
@@ -8703,29 +8705,35 @@ podssh relay
   beside --allow-private; a prefix that sets bits past it, as 10.0.0.5/8, is
   refused with the network that it names). It refuses port 25 in each case. It
   answers a name that does not resolve, or not to a public address, with one
-  403 that names no address. The cause is a line on stdout. It keeps the
-  default relay's limits unless told: 180 s with no payload (--idle SECONDS, 1
-  to 86400) and 12 hours (--session-hours H, 1 to 168). Also 64 MiB a session
-  (--max-session-mib M, 1 to 4096, or unlimited) and 10 s to dial a target
-  (--connect SECONDS, 1 to 120). Also an empty frame each 25 s (--keepalive
-  SECONDS, 1 to 3600). /relays.json publishes the first four as they are, never
-  the keepalive. Each limit ends one connection, a link. A session of the
-  resumable layer goes on: its client resumes it on a new link, so --idle ends
-  an idle link, never such a session. A value above the default moves this
-  role's cut. A client keeps its own lower budgets and its own warning, as it
-  only lowers them to what /relays.json says. The bytes of a session differ: a
-  client that names this role takes a larger --max-session-mib, less 4 MiB, and
-  no budget for unlimited. --mint anyone mints a token for each client; by
-  default it mints for no one (503), as its tokens are given another way. A
-  token lives until the relay stops. Each mint, upgrade and refusal is a line
-  on stdout, and so is each session's end: end client, end gone, or end close
-  CODE REASON. A refusal reads refused STATUS and the words that the client
-  got: a wrong token, a port of the policy, a halted pair. Each line begins
-  with the event's words, then client=ADDR, and target=HOST:PORT where the
-  event has one. A line of a pair names its client and pair=NAME. Each line
-  ends with at=TIME, in UTC. The first word names the event, so grep finds it.
-  A client that the relay cannot name is client=-. It listens because you ask
-  it to, and PODSSH_LISTEN=no refuses it; Ctrl-C or SIGTERM stops it.
+  403 that names no address. The cause is a line on stdout. Its /llms-full.txt
+  is the document of this deployment, made from its host, its flags and its
+  roads. It keeps the default relay's limits unless told: 180 s with no payload
+  (--idle SECONDS, 1 to 86400) and 12 hours (--session-hours H, 1 to 168). Also
+  64 MiB a session (--max-session-mib M, 1 to 4096, or unlimited) and 10 s to
+  dial a target (--connect SECONDS, 1 to 120). Also an empty frame each 25 s
+  (--keepalive SECONDS, 1 to 3600). /relays.json publishes the first four as
+  they are, never the keepalive. Each limit ends one connection, a link. A
+  session of the resumable layer goes on: its client resumes it on a new link,
+  so --idle ends an idle link, never such a session. A value above the default
+  moves this role's cut. A client keeps its own lower budgets and its own
+  warning, as it only lowers them to what /relays.json says. The bytes of a
+  session differ: a client that names this role takes a larger
+  --max-session-mib, less 4 MiB, and no budget for unlimited. --mint anyone
+  mints a token for each client; by default it mints for no one (503), as its
+  tokens are given another way. A token lives until the relay stops. Each mint,
+  upgrade and refusal is a line on stdout, and so is each session's end: end
+  client, end gone, or end close CODE REASON. A refusal reads refused STATUS
+  and the words that the client got: a wrong token, a port of the policy, a
+  halted pair. A cause that the client does not get follows in parentheses,
+  such as a name that does not resolve. Each request is one line, and one
+  attempt of a client can make two requests, so two lines. A node's start asks
+  for its socket once with no token, to learn whether its way takes the
+  upgrade. That 403 reads probe 403, not refused. Each line begins with the
+  event's words, then client=ADDR, and target=HOST:PORT where the event has
+  one. A line of a pair names its client and pair=NAME. Each line ends with
+  at=TIME, in UTC. The first word names the event, so grep finds it. A client
+  that the relay cannot name is client=-. It listens because you ask it to, and
+  PODSSH_LISTEN=no refuses it; Ctrl-C or SIGTERM stops it.
 
   --cover DIR answers the role's own TLS name as a static site from DIR while
   the tunnel keeps the same name: index.html for /, each asset with its type,
@@ -8924,8 +8932,8 @@ podssh relay
   2 s while a count moved, and at a planned stop; a file that does not read
   stops the start (78), as does a directory that cannot take it. A write that
   fails is a line. SIGHUP says each key's totals on stderr, the most of today
-  first. Both flags with --mint anyone or nobody, which count no key, are
-  refused (64).
+  first; a role that counts no key says none. Both flags with --mint anyone or
+  nobody, which count no key, are refused (64).
 
   The certificate and its key are read again on SIGHUP, and when either file
   changes, which the role looks at each minute; on Windows, which has no
@@ -9310,8 +9318,9 @@ podssh relay
         rank: remove the rank kept in the cache; connects nowhere.
     --listen ADDR:PORT
         serve: serve the relay's forward and reverse roads on ADDR:PORT, a
-        listener that you ask for (127.0.0.1:0 takes a free port);
-        PODSSH_LISTEN=no refuses it.
+        listener that you ask for (127.0.0.1:0 takes a free port); ADDR is an
+        address of this host, localhost is 127.0.0.1, and another name is
+        refused (64); PODSSH_LISTEN=no refuses it.
     --cert FILE
         serve: the certificate chain that the relay presents, in PEM, read
         again on SIGHUP or when it changes.

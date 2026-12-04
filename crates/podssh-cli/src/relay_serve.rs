@@ -163,7 +163,7 @@ fn prepare(s: &ServeArgs, ca_file: Option<&str>) -> Result<Prepared, Refusal> {
     // The one call that may need a privilege, then none kept (T-629):
     // QUIC's socket with it.
     let mut udp = None;
-    let (listener, dropped) = bind_then_drop(listen, |tcp| {
+    let (listener, dropped) = bind_then_drop(&listen, |tcp| {
         udp = quic::bind(asked_quic, tcp)?;
         crate::harden::give_up(&[])
     })?;
@@ -450,8 +450,8 @@ fn serve_until_stopped(prepared: Prepared, err: &mut dyn Write) -> i32 {
                 }
                 () = hangups.next() => {
                     let _ = writeln!(said, "podssh relay serve: {}", kept.reload("SIGHUP"));
-                    // The names of iroh's v3 (T-1122) and each key's totals (T-636), beside the reload.
-                    for line in names.again(&kept).into_iter().chain(cfg.usage.lines()) {
+                    // The names of iroh's v3 (T-1122) and each key's totals (T-636, T-1125), beside the reload.
+                    for line in names.again(&kept).into_iter().chain(cfg.usage_lines()) {
                         let _ = writeln!(said, "podssh relay serve: {line}");
                     }
                 }

@@ -397,8 +397,14 @@ async fn a_name_that_does_not_resolve_and_one_that_the_policy_refuses_answer_the
     assert!(bodies.windows(2).all(|w| w[0] == w[1]), "{bodies:?}");
     assert!(bodies[0].contains("not in the ALLOW list"), "{bodies:?}");
     let events = role.events.lock().unwrap().clone();
+    // `refused STATUS` and the client's words, then the cause (T-1125).
+    let not_dialed = |target: &str, cause: &str| {
+        role.said(&format!(
+            "refused 403 forward: {target} not in the ALLOW list: this relay dials no address of it ({cause}"
+        ))
+    };
     assert!(
-        role.said("refused localhost:22: it resolves to") && role.said("refused no-such-name.invalid:22: no address"),
+        not_dialed("localhost:22", "it resolves to") && not_dialed("no-such-name.invalid:22", "no address"),
         "{events:?}"
     );
     assert!(stand_in.asked().is_empty(), "the proxy was asked: {:?}", stand_in.asked());

@@ -152,7 +152,8 @@ async fn serve_surface<S>(
             let reply = docs::trace(&cfg, &head).await;
             answer(&mut stream, reply).await
         }
-        Some(surface::Id::Spec) => answer(&mut stream, docs::text(docs::SPEC)).await,
+        // The document of this deployment, not the default relay's (T-1125).
+        Some(surface::Id::Spec) => answer(&mut stream, docs::text(&super::spec_doc::document(&cfg, &head))).await,
         // What a path does to a stream, for `podssh doctor --stream` (T-325).
         Some(surface::Id::Probe) => probe::request(stream, head, pending).await,
         // The application-layer credential of a cover name (T-765). A

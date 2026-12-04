@@ -114,3 +114,47 @@ async fn while_a_planned_stop_runs_no_socket_joins() {
     drop(held);
     assert!(!cfg.pairs.stopping(), "the role takes sockets again once the stop is over");
 }
+
+/// T-1125: the owner's line of a reverse refusal names the kind of request
+/// and why no pair took it; the client's words stay `reverse: forbidden`.
+#[test]
+fn a_reverse_refusal_says_its_cause_to_the_owner_alone() {
+    let cfg = Config {
+        version: "test".into(),
+        mint: crate::serve::Mint::Anyone,
+        tokens: crate::serve::tokens::Tokens::new([3; 32]),
+        policy: Default::default(),
+        egress: Default::default(),
+        limits: Default::default(),
+        pairs: Default::default(),
+        resumes: Default::default(),
+        answered: Default::default(),
+        brake: Default::default(),
+        usage: Default::default(),
+        cover: None,
+        events: None,
+    };
+    let made = cfg.pairs.make(crate::serve::tokens::now_ms()).expect("a pair");
+    let gone = "p-0000000000000000";
+    // (kind, name, token, the cause)
+    let rows: [(&str, &str, Option<&str>, &str); 5] = [
+        ("node", "bad name!", Some("t"), "a node's socket: its name is no pair's name"),
+        ("status", made.name.as_str(), None, "a status: it carried no token"),
+        ("rotate", gone, Some("t"), "a rotation: no pair of its name is held"),
+        ("connect", made.name.as_str(), Some("zzzz"), "an operator's socket: its token does not open that pair for it"),
+        ("nonsense", made.name.as_str(), Some("zzzz"), "a request: its token does not open"),
+    ];
+    for (kind, name, token, cause) in rows {
+        let said = forbidden(&cfg, kind, name, token);
+        assert!(said.starts_with(cause), "{kind} {name}: {said}");
+        assert!(!said.contains("bad name!") && !said.contains("zzzz"), "no text of the client's: {said}");
+        let line = owner_line(&cfg, kind, name, token);
+        assert_eq!(line, format!("refused 403 reverse: forbidden ({said})"), "{kind} {name}");
+    }
+    // A node's socket of a pair's name with no token is a node's probe at
+    // its start, said as one; with a bad name, it is a refusal.
+    let probe = owner_line(&cfg, "node", &made.name, None);
+    assert!(probe.starts_with("probe 403 reverse: forbidden (a node's socket with no token"), "{probe}");
+    let bad = owner_line(&cfg, "node", "bad name!", None);
+    assert!(bad.starts_with("refused 403 reverse: forbidden (a node's socket: its name"), "{bad}");
+}

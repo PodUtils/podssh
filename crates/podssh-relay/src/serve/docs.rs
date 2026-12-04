@@ -1,9 +1,7 @@
 //! The relay role's documents (T-169): `/health`, `/relays.json` and
 //! `/trace` in the shapes that podssh reads from the default relay
-//! (`docs/relay.md`, "Diagnostics"; the stand-in relay gives the same), and
-//! `/llms-full.txt`, podssh's pinned copy of the contract that the role
-//! serves, so that `podssh relay spec` checks a role as it checks the
-//! default relay.
+//! (`docs/relay.md`, "Diagnostics"; the stand-in relay gives the same).
+//! `/llms-full.txt` is this deployment's own, made by `spec_doc` (T-1125).
 
 use std::time::{Duration, Instant};
 
@@ -14,9 +12,6 @@ use tokio::io::AsyncReadExt;
 use super::egress::{self, Plan};
 use super::policy::shown;
 use super::Config;
-
-/// The contract that the role serves, as podssh pinned it.
-pub const SPEC: &str = include_str!("../../../podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt");
 
 /// How long `/trace` waits for a target's first bytes.
 const BANNER_WAIT: Duration = Duration::from_secs(5);
@@ -322,6 +317,17 @@ mod tests {
         assert_eq!((&l["max_connections_per_address"], &l["max_connections"]), (&json!(256), &json!(0)));
     }
 
+    // T-1125: SIGHUP prints no line of keys where no key mints, as none is
+    // counted; a role that mints for keys keeps its line.
+    #[test]
+    fn the_usage_lines_are_of_a_role_that_counts_keys() {
+        assert!(cfg().usage_lines().is_empty(), "--mint anyone counts no key");
+        let mut nobody = cfg();
+        nobody.mint = super::super::Mint::Nobody;
+        assert!(nobody.usage_lines().is_empty(), "--mint nobody counts no key");
+        assert_eq!(cfg().usage.lines().len(), 1, "the line that a role of keys prints");
+    }
+
     #[test]
     fn an_http_date_is_the_rfcs_form() {
         assert_eq!(http_date(784_111_777), "Sun, 06 Nov 1994 08:49:37 GMT");
@@ -337,6 +343,5 @@ mod tests {
         assert!(reply(trace(&c, &head("/trace?token=x")).await).starts_with("HTTP/1.1 400"));
         assert!(reply(trace(&c, &head("/trace?target=github.com:22")).await).starts_with("HTTP/1.1 403"));
         assert!(reply(trace(&c, &head("/trace")).await).contains("\"relay\""));
-        assert!(SPEC.contains("2026-10-03-r2"), "the pinned contract is served");
     }
 }

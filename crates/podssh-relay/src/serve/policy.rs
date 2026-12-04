@@ -100,10 +100,12 @@ impl Refused {
         }
     }
 
-    /// The operator's line, which keeps the cause that the caller loses.
+    /// The operator's line, which keeps the cause that the caller loses:
+    /// `refused STATUS` and the words that the caller got, as each refusal
+    /// reads, then the cause (T-1125).
     pub fn logged(&self) -> Option<String> {
         match self {
-            Refused::NotDialed { target, why } => Some(format!("refused {target}: {why}")),
+            Refused::NotDialed { why, .. } => Some(format!("refused {} {} ({why})", self.status(), self.answer())),
             _ => None,
         }
     }
@@ -348,9 +350,11 @@ mod tests {
         }
         assert!(private.logged().is_some_and(|l| l.contains("which is not a public address")), "{private:?}");
         assert!(missing.logged().is_some_and(|l| l.contains("no address")), "{missing:?}");
-        // In the owner's words, not the resolver library's (T-1015).
+        // In the owner's words, not the resolver library's (T-1015), after
+        // the status and the words that the client got (T-1125).
         let line = missing.logged().unwrap_or_default();
-        assert_eq!(line, format!("refused no-such-name.invalid:22: {NO_NAME}"));
+        let answer = "forward: no-such-name.invalid:22 not in the ALLOW list: this relay dials no address of it";
+        assert_eq!(line, format!("refused 403 {answer} ({NO_NAME})"));
     }
 
     #[test]
