@@ -14,13 +14,14 @@
 //! whole file: a continued copy whose digests differ starts once more from
 //! the first byte, then fails.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(test)]
 use pod_core::lock::{FileLock, Mode};
 use podssh_ssh::sftp::Sftp;
 use sha2::{Digest, Sha256};
@@ -188,7 +189,7 @@ pub struct Progress {
     pub earlier: u64,
     /// The lock of the side file, held while the copy runs: a second copy to
     /// the same destination keeps a file of its own (T-828).
-    lock: Option<Arc<FileLock>>,
+    lock: Option<Arc<SideLock>>,
 }
 
 impl Progress {
@@ -308,7 +309,7 @@ impl Progress {
     pub fn clear(&mut self) {
         podssh_relay::cache::remove_named_from(&self.dirs, &self.side);
         if let Some(lock) = &self.lock {
-            let _ = std::fs::remove_file(lock.path());
+            lock.unlink();
         }
         // This copy's own: other files may still be in flight (T-297).
         CURRENT.lock().unwrap().retain(|(side, ..)| side != &self.side);
@@ -428,31 +429,11 @@ pub fn hash_prefix(reader: &mut impl Read, hasher: &mut Sha256, n: u64) -> std::
     Ok(())
 }
 
-/// The locks that this process holds, by their file: a second load of the
-/// same side file in this process is the same run's, and shares its lock.
-static HELD: Mutex<BTreeMap<PathBuf, Weak<FileLock>>> = Mutex::new(BTreeMap::new());
-
-/// The lock of the side file `side` in the first of `dirs` that is there:
-/// `None` while another holder has it; no lock where none can be taken,
-/// and the copy then goes on as before.
-fn held(dirs: &[PathBuf], side: &str) -> Option<Option<Arc<FileLock>>> {
-    let Some(dir) = dirs.iter().find(|dir| dir.is_dir()) else { return Some(None) };
-    let path = dir.join(format!("{side}.lock"));
-    let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
-    held.retain(|_, lock| lock.strong_count() > 0);
-    if let Some(lock) = held.get(&path).and_then(Weak::upgrade) {
-        return Some(Some(lock));
-    }
-    match FileLock::try_lock(&path, Mode::Exclusive) {
-        Ok(Some(lock)) => {
-            let lock = Arc::new(lock);
-            held.insert(path, Arc::downgrade(&lock));
-            Some(Some(lock))
-        }
-        Ok(None) => None,
-        Err(_) => Some(None),
-    }
-}
+#[path = "resume_lock.rs"]
+mod side_lock;
+use side_lock::{held, SideLock};
+#[cfg(test)]
+use side_lock::still_named;
 
 #[cfg(test)]
 #[path = "resume_tests.rs"]

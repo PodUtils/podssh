@@ -7,7 +7,8 @@
 //! arrive as one file with two names (T-146). A device, a FIFO or a socket
 //! is not copied, said once, and no failure, as OpenSSH's scp and sftp skip
 //! one (T-476); each other item that cannot be copied is said once, the walk
-//! goes on, and the exit is then not zero. `--dry-run` says each action and
+//! goes on, and the exit is then not zero. A directory that cannot be made is
+//! said once, and what it holds is not tried (T-1129). `--dry-run` says each action and
 //! changes nothing. The files wait, then go K at once (`--parallel K`, else
 //! the default of T-474), before each directory's mode is set (T-297). The
 //! steps on one name each are in `tree_items.rs`. `--no-clobber`, `--update`
@@ -27,7 +28,7 @@ use super::dry::{self, Planned};
 use super::gauge;
 use super::link::{Link, Road};
 use super::meta;
-use super::mirror::{refused_root, Pending};
+use super::mirror::{note_unnamed, refused_root, Pending};
 use super::operand::{Operand, Remote};
 use super::pipe::Shape;
 use super::session::shown;
@@ -48,6 +49,32 @@ pub(super) fn remote_join(root: &str, rel: &str) -> String {
 
 pub(super) fn local_join(root: &Path, rel: &str) -> PathBuf {
     rel.split('/').filter(|c| !c.is_empty()).fold(root.to_path_buf(), |path, c| path.join(c))
+}
+
+/// A far path with no trailing `/`, the root `/` as it is.
+fn bare(path: &str) -> String {
+    match path.trim_end_matches('/') {
+        "" => path.to_string(),
+        trimmed => trimmed.to_string(),
+    }
+}
+
+/// Whether `rel` lies in a directory of `lost`, which could not be made:
+/// it is not tried, so a directory's failure is said once (T-1129).
+pub(super) fn under(lost: &[String], rel: &str) -> bool {
+    lost.iter().any(|dir| dir.is_empty() || rel.starts_with(&format!("{dir}/")))
+}
+
+/// The failure of the far directory `target`'s mkdir: where the directory
+/// above it is missing, the line says that, as a file's copy does (T-1039).
+async fn far_dir_failed(sftp: &Sftp, target: &str, e: podssh_ssh::sftp::SftpError) -> Failed {
+    let mut failed = transfer::from_sftp(e, Side::Destination);
+    let (above, _) = transfer::split_remote(target);
+    let missing = !above.is_empty() && !sftp.stat(above).await.is_ok_and(|a| a.is_dir());
+    if failed.fault == Fault::CantCreate && missing {
+        failed.message = transfer::not_made(target, above, true, &failed.message);
+    }
+    failed
 }
 
 /// The SFTP session of the connection, while it lasts.
@@ -171,8 +198,10 @@ async fn up(
     let Some(sftp) = conn.sftp() else { return };
     // `podssh run` copies onto its directory, also the second time.
     let is_dir = !tree.onto && sftp.stat(&dst.path).await.is_ok_and(|a| a.is_dir());
-    let into = !tree.onto && (many || dst.path.is_empty() || dst.path.ends_with('/') || is_dir);
-    let root = if into { remote_join(&dst.path, &leaf) } else { dst.path.clone() };
+    // A destination that is missing is the tree's new root, with a trailing
+    // `/` too, as a copy down makes it (T-1129).
+    let into = !tree.onto && (many || dst.path.is_empty() || is_dir);
+    let root = if into { remote_join(&dst.path, &leaf) } else { bare(&dst.path) };
     // A root that is there and is no directory takes no tree: said once,
     // and nothing else is tried (T-935).
     if !tree.onto && !root.is_empty() && sftp.stat(&root).await.is_ok_and(|a| !a.is_dir()) {
@@ -196,7 +225,12 @@ async fn up(
     let mut linked = Linked::new();
     // The files wait, then go K at once (T-297, T-474).
     let (batching, mut batch) = (conn.batches(shape), Waiting::new());
+    // Each directory that could not be made: what it holds is not tried.
+    let mut lost: Vec<String> = Vec::new();
     for item in &items {
+        if under(&lost, tree::rel_of(item)) {
+            continue;
+        }
         match item {
             Item::Dir { rel, stamp } => {
                 let target = remote_join(&root, rel);
@@ -216,7 +250,9 @@ async fn up(
                 };
                 if let Err(e) = made {
                     clean = false;
-                    failed(outcome, log, target.clone(), transfer::from_sftp(e, Side::Destination));
+                    let why = far_dir_failed(sftp, &target, e).await;
+                    failed(outcome, log, target.clone(), why);
+                    lost.push(rel.clone());
                     continue;
                 }
                 dirs.push((target, *stamp));
@@ -341,6 +377,7 @@ async fn up(
     if tree.delete {
         if let Some(sftp) = conn.sftp() {
             let (mut target, _) = tree::walk_far(sftp, &root, &Tree { follow: false, ..tree.clone() }, false).await;
+            note_unnamed(&target, |rel| remote_join(&root, rel), log);
             clobber::protect(&mut target, shape.clobber);
             for item in tree::to_delete(&items, &target) {
                 let path = remote_join(&root, tree::rel_of(&item));

@@ -3,7 +3,8 @@
 //! share, stays short. Its rules are those of `tree_copy.rs`: each directory
 //! made, each file copied as one copy goes, each link made, the modes and
 //! what `-p` keeps set after the files, a special file skipped, and a dry
-//! run that says only what would change (T-934).
+//! run that says only what would change (T-934). A directory that cannot be
+//! made is said once, and what it holds is not tried (T-1129).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -13,13 +14,13 @@ use podssh_ssh::Log;
 use super::clobber;
 use super::dry::{self, Planned};
 use super::meta;
-use super::mirror::{refused_root, Pending};
+use super::mirror::{note_unnamed, refused_root, Pending};
 use super::operand::{Operand, Remote};
 use super::pipe::Shape;
 use super::transfer::Failed;
 use super::tree::{self, Item, Tree};
 use super::tree_conn::{flush, Conn, Linked, Waiting};
-use super::tree_copy::{count_files, failed, kept, left_out, local_join, remote_join, skipped};
+use super::tree_copy::{count_files, failed, kept, left_out, local_join, remote_join, skipped, under};
 use super::tree_items::{make_link, remove_far};
 use super::words::said;
 use super::Outcome;
@@ -74,7 +75,12 @@ pub(super) async fn down(
     let mut clean = true;
     // The files wait, then go K at once (T-297, T-474).
     let (batching, mut batch) = (conn.batches(shape), Waiting::new());
+    // Each directory that could not be made: what it holds is not tried.
+    let mut lost: Vec<String> = Vec::new();
     for item in &items {
+        if under(&lost, tree::rel_of(item)) {
+            continue;
+        }
         match item {
             Item::Dir { rel, stamp } => {
                 let target = local_join(&root, rel);
@@ -98,6 +104,7 @@ pub(super) async fn down(
                         shown.clone(),
                         Failed::new(Fault::CantCreate, format!("{shown}: {}", said(&e))),
                     );
+                    lost.push(rel.clone());
                     continue;
                 }
                 dirs.push((target, *stamp));
@@ -171,6 +178,7 @@ pub(super) async fn down(
     // of the run (T-144).
     if tree.delete && root.is_dir() {
         let (mut target, _) = tree::walk_local(&root, &Tree { follow: false, ..tree.clone() });
+        note_unnamed(&target, |rel| local_join(&root, rel).display().to_string(), log);
         target.retain(|i| !tree::not_copied(i));
         clobber::protect(&mut target, shape.clobber);
         for item in tree::to_delete(&items, &target) {

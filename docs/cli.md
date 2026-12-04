@@ -2745,14 +2745,21 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   here on Windows a `\`, a `:`, a device's name or a trailing dot or space,
   are refused (70), so nothing is written outside the target. Into a
   directory that exists the copy goes under it, with the source's name; else
-  it is the destination. Each other item that fails (a loop, a depth past
-  64, a listing or a link that cannot be read, a name that is not UTF-8, a
-  refused name) is said once, when it comes, as is each failed file of a
-  list of sources; the rest goes on, and the exit is the first failure's,
+  it is the destination, made up as down, with a trailing `/` too
+  (T-1129). A directory that cannot be made is said once (73), with the
+  missing directory above it where that is the cause, and nothing under it
+  is tried. A name that is not UTF-8 is not copied from either side (66,
+  "the name is not UTF-8, and SFTP names are text here"): the SFTP library
+  gives a far one with U+FFFD in place of its bytes, so a name with U+FFFD
+  that no `lstat` finds is read as such; `--delete` leaves such a name in
+  its target, with a note. Each other item that fails (a loop, a depth past
+  64, a listing or a link that cannot be read, a refused name) is said once,
+  as is each failed file of a list of sources; the rest goes on, and the exit is the first failure's,
   in the order of the sources. With `--jsonl` each failure is an `error`
   object. `--exclude PATTERN` (repeatable; `*` and `?` within a name; with
   a `/`, from the root of the copy) and `--exclude-from FILE` (a pattern a
-  line; `#` starts a comment) leave paths out, and nothing else does: `cp
+  line; `#` starts a comment; a FILE that is not UTF-8 text is 65, T-1129)
+  leave paths out, and nothing else does: `cp
   -r` has no default excludes and reads no `.podsshignore`, which `podssh
   run` reads (T-475); `--dry-run` says each action
   (`mkdir`, `copy`, `link`, `hardlink`, `backup`, `delete`, `skip`) and
@@ -2884,9 +2891,12 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   that `run` left as they were, skipped a device, a FIFO or a socket of a
   tree and a file that `-n` or `-u` left out (T-473), left out the paths of
   a tree's source that an exclude left out, each named at `-v` with its
-  pattern (T-475), and failed each failure, said when it came. It comes also after a
-  failure, before an error that no line said before it, so that the error
-  stays the last line. `-q` silences it; with `--jsonl` a `summary` object on
+  pattern (T-475), and failed each failure. It comes also after a
+  failure, before the run's first error, which waits for it, so that the
+  error that gives the exit code stays the last line: one rule for a
+  failure before any file, a file's, and an item of a tree's (T-1129); each
+  later failure is said when it comes. An interruption and the `--timeout`
+  say the error that waited before their own line. `-q` silences it; with `--jsonl` a `summary` object on
   stdout takes its place (`copied`, `bytes`, `renamed`, `unchanged`,
   `skipped`, `left_out`, `failed` and `seconds`). A move that the server
   renamed counts as `renamed`, with no bytes, not as copied (T-933):
@@ -2958,7 +2968,11 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   copy whose digests differ starts once more from the first byte, then
   fails. A copy that fails for good before its first byte (a destination
   that cannot be written) keeps no side file and no lock file, and its
-  temporary file, if the server made one, goes (T-930). The state of the
+  temporary file, if the server made one, goes (T-930). The lock file
+  (`podssh-cp-*.resume.lock`) goes when its copy lets it go, while the lock
+  is still held, so none stays empty in the cache (T-1129); a run that takes
+  a lock checks that its file is still the one at the name, and else opens
+  it again, so a lock file removed under it guards nothing twice. The state of the
   source in the side file has a form of its own (`local LEN NANOS DEV:INO`,
   `sftp SIZE MTIME`, `exec LINE`, `-` for what is not known), and a side
   file in the earlier form, Rust's `Debug`, is still read (T-929).

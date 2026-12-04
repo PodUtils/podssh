@@ -100,8 +100,11 @@ pub(super) fn report(outcome: &Outcome, jsonl: bool, out: &mut dyn Write, log: &
             log.info(&summary::line(&counts, took));
         }
     }
+    // The first failure that waited for the summary is said here.
+    let _ = super::outcome::take_held();
     let Some((_, failed)) = &outcome.failed else { return 0 };
-    // Once: a failure said when it came is not said again (T-476).
+    // Once: a failure said when it came is not said again (T-476); the
+    // first that waited for the summary comes after it (T-1129).
     if !outcome.said {
         log.error(&failed.message);
     }

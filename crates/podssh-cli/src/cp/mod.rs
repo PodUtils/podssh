@@ -75,6 +75,7 @@ use clap::ArgMatches;
 use podssh_ssh::outcome::Scope;
 use podssh_ssh::Log;
 
+use crate::exitmap::sysexits::EX_DATAERR;
 use crate::exitmap::Fault;
 use crate::relay_settings::Refusal;
 use crate::ssh::args::SshArgs;
@@ -194,19 +195,21 @@ impl CpArgs {
 /// follows links, as OpenSSH's does; `cp -r` copies them as links.
 /// `--dry-run` goes with a single file too, so it is no flag of a tree alone
 /// (T-1128).
-fn tree_of(args: &CpArgs) -> Result<Option<tree::Tree>, String> {
+fn tree_of(args: &CpArgs) -> Result<Option<tree::Tree>, (i32, String)> {
     if !args.recursive {
         if args.delete || !args.excludes.is_empty() || args.exclude_from.is_some() {
-            return Err("--delete, --exclude and --exclude-from go with -r".into());
+            return Err((Fault::Usage.code(), "--delete, --exclude and --exclude-from go with -r".into()));
         }
         return Ok(None);
     }
     let mut excludes = args.excludes.clone();
     if let Some(file) = &args.exclude_from {
-        excludes.extend(
-            tree::read_excludes(std::path::Path::new(file))
-                .map_err(|e| format!("--exclude-from {file}: {}", podssh_ws::text::said(&e)))?,
-        );
+        // Bytes that are no text are 65, as each verb's file (T-1129).
+        let read = tree::read_excludes(std::path::Path::new(file)).map_err(|e| match e.kind() {
+            std::io::ErrorKind::InvalidData => (EX_DATAERR, format!("--exclude-from {file}: not UTF-8 text")),
+            _ => (Fault::Usage.code(), format!("--exclude-from {file}: {}", podssh_ws::text::said(&e))),
+        })?;
+        excludes.extend(read);
     }
     let (dry_run, follow, delete) = (args.dry_run, args.verb == "scp", args.delete);
     Ok(Some(tree::Tree { excludes, dry_run, follow, delete, ..tree::Tree::default() }))
@@ -256,9 +259,14 @@ pub fn run_cp(args: &CpArgs, deadline: Option<Duration>, jsonl: bool, out: &mut 
 
 /// A refusal before anything connects: said, kept for the record, and 64.
 fn refuse(verb: &str, why: String, err: &mut dyn Write, did: &mut Did) -> i32 {
+    refuse_as(verb, (Fault::Usage.code(), why), err, did)
+}
+
+/// [`refuse`] with the code of its cause: 65 for a file that is no text.
+fn refuse_as(verb: &str, (code, why): (i32, String), err: &mut dyn Write, did: &mut Did) -> i32 {
     let _ = writeln!(err, "podssh {verb}: {why}.\n  Nothing has been attempted.");
     did.error = Some(why);
-    Fault::Usage.code()
+    code
 }
 
 /// A refusal of the command line or the settings, kept for the record.
@@ -306,7 +314,7 @@ fn run_copy(
     rate::set(limit);
     plan.tree = match tree_of(args) {
         Ok(tree) => tree,
-        Err(why) => return refuse(verb, why, err, did),
+        Err(why) => return refuse_as(verb, why, err, did),
     };
     if let Some(why) = args.inplace.then(|| inplace_before(&plan)).flatten() {
         return refuse(verb, why, err, did);
@@ -356,6 +364,8 @@ fn run_copy(
     // scp keeps OpenSSH's output: no plain line in a pipe, and no summary.
     let scp = verb == "scp";
     gauge::init(jsonl, resolved[0].options.log_level == podssh_ssh::LogLevel::Quiet, !scp);
+    // With a summary, the first failure is the last line (T-1129).
+    outcome::hold_first(!scp && !args.dry_run);
     // Before any byte moves, and before the first line of -v.
     if let Some(text) = args.moving.then(|| moving::notice(&args.paths, &plan)).flatten() {
         log.info(&text);
@@ -392,6 +402,9 @@ fn run_copy(
             match deadline {
                 Some(limit) => tokio::time::timeout(limit, run).await.unwrap_or_else(|_| {
                     timed_out = true;
+                    if let Some(held) = outcome::take_held() {
+                        log.error(&held);
+                    }
                     // The partial copy that it keeps, as an interruption
                     // names it (T-931).
                     let kept = words::kept(&resume::each_current());
@@ -415,6 +428,9 @@ fn run_copy(
         }
     }));
     let Some(outcome) = outcome else {
+        if let Some(held) = outcome::take_held() {
+            log.error(&held);
+        }
         // Several files at once leave a partial copy each (T-297).
         let kept = words::kept(&resume::each_current());
         let _ = writeln!(err, "podssh {verb}: interrupted{kept}");

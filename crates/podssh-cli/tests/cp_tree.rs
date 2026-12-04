@@ -110,6 +110,8 @@ mod cp_tree_clobber;
 mod cp_tree_dry;
 // The second outside pass of 2026-12-04: the operands and the flags (T-1128).
 mod cp_tree_operands;
+// The same pass: the failures of a tree, and their order (T-1129).
+mod cp_tree_failures;
 
 #[test]
 fn a_tree_goes_up_and_down_and_a_dry_run_changes_nothing() {

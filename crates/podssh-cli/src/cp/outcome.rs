@@ -1,9 +1,12 @@
 //! What a run of `cp`, `mv` or `scp` ended with: each file done, each item
 //! skipped by design or by `--no-clobber` and `--update` (T-473), and its
-//! failures. Each failure is said once, when it
-//! comes (T-476): the first keeps the run's exit code, in the order of the
-//! sources (T-297), and the end of the run says it again only when nothing
-//! said it before, as for a connection that failed.
+//! failures. Each failure is said once (T-476): the first keeps the run's
+//! exit code, in the order of the sources (T-297). Where the run ends with a
+//! summary, the first waits for it and is the last line, as a failure before
+//! any file is (T-1129); each later one is said when it comes.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 use podssh_ssh::Log;
 
@@ -48,18 +51,52 @@ pub(super) struct Outcome {
     pub(super) through: bool,
 }
 
+/// The run ends with a summary, so its first failure waits for it: set
+/// once by `run_cp`, before the run, for one run in each process.
+static HOLD: AtomicBool = AtomicBool::new(false);
+
+/// The words of the first failure that waits for the summary, for an end
+/// that drops the outcome (an interruption, the `--timeout`).
+static HELD: Mutex<Option<String>> = Mutex::new(None);
+
+/// Whether the run's first failure waits for the summary (T-1129); no
+/// failure of an earlier run waits.
+pub(super) fn hold_first(on: bool) {
+    HOLD.store(on, Ordering::SeqCst);
+    take_held();
+}
+
+/// The first failure that waits and that nothing said: said by the caller.
+pub(super) fn take_held() -> Option<String> {
+    HELD.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+/// Whether a run's first failure waits: with a summary, and when no other
+/// waits already (an outcome of a second connection of the run).
+fn holds(on: bool, waiting: bool) -> bool {
+    on && !waiting
+}
+
 impl Outcome {
-    /// A failure of `name`, said now: the first is kept for the exit code,
-    /// each later one for `--jsonl`.
+    /// A failure of `name`: the first is kept for the exit code, each later
+    /// one for `--jsonl`. Each is said now, but the run's first where a
+    /// summary comes, which says it after the summary.
     pub(super) fn fail(&mut self, log: &Log, name: String, mut failed: Failed) {
         // One sentence in the system's words, however the failure was made
         // (T-929).
         failed.message = super::words::plain(&failed.message);
-        log.error(&failed.message);
         if self.failed.is_none() {
+            let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+            let wait = holds(HOLD.load(Ordering::SeqCst), held.is_some());
+            if wait {
+                *held = Some(failed.message.clone());
+            } else {
+                log.error(&failed.message);
+            }
             self.failed = Some((name, failed));
-            self.said = true;
+            self.said = !wait;
         } else {
+            log.error(&failed.message);
             self.more.push((name, failed));
         }
     }
@@ -111,6 +148,15 @@ mod tests {
         assert_eq!(outcome.failed.as_ref().map(|(_, f)| f.fault), Some(Fault::NoInput));
         let names: Vec<&str> = outcome.failures().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["a", "b"]);
+    }
+
+    /// One table: the first failure waits only with a summary, and only
+    /// when no other waits (T-1129).
+    #[test]
+    fn the_first_failure_waits_for_the_summary_alone() {
+        for (on, waiting, holds_it) in [(true, false, true), (true, true, false), (false, false, false)] {
+            assert_eq!(holds(on, waiting), holds_it, "summary {on}, another waits {waiting}");
+        }
     }
 
     #[test]

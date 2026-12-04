@@ -21,6 +21,9 @@ use super::meta::Stamp;
 /// The levels of a walk at most.
 pub const MOST_DEPTH: usize = 64;
 
+/// Why a name is not copied that is not UTF-8, here or on the server.
+pub const NOT_UTF8: &str = "the name is not UTF-8, and SFTP names are text here";
+
 /// What `-r` does: the patterns that leave paths out, whether it only says
 /// what it would do, and whether it follows links.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -338,10 +341,7 @@ fn walk_local_listed(
     for entry in entries {
         let Some(name) = entry.file_name().to_str().map(str::to_string) else {
             let shown = entry.file_name().to_string_lossy().into_owned();
-            items.push(Item::Skip {
-                rel: join(rel, &shown),
-                why: "the name is not UTF-8, and SFTP names are text here".into(),
-            });
+            items.push(Item::Skip { rel: join(rel, &shown), why: NOT_UTF8.into() });
             continue;
         };
         let path = entry.path();
@@ -425,6 +425,12 @@ pub async fn walk_far(sftp: &Sftp, root: &str, tree: &Tree, windows: bool) -> (V
             let path = format!("{}/{}", dir.trim_end_matches('/'), entry.name);
             let attrs = match sftp.lstat(&path).await {
                 Ok(attrs) => attrs,
+                // The SFTP library gives a name that is not UTF-8 with U+FFFD
+                // in place of its bytes, so no request finds it (T-1129).
+                Err(_) if entry.name.contains('\u{FFFD}') => {
+                    items.push(Item::Skip { rel: child, why: NOT_UTF8.into() });
+                    continue;
+                }
                 Err(e) => {
                     items.push(Item::Skip { rel: child, why: format!("not read: {}", podssh_ws::text::said(&e)) });
                     continue;

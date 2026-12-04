@@ -5930,3 +5930,132 @@ Drafted 2026-12-04 by a drafting agent:
   `crates/podssh-cli/tests/cp_tree.rs`, `crates/podssh-cli/tests/cp_tree_operands/mod.rs` (new).
 - The manual changed: `llms-full.txt` is to be made again. `docs/cli.md` moved: `cargo todo remap docs/cli.md`.
 - Result: UNVERIFIED.
+
+# T-1129: an upload into a missing directory, a far name that is not UTF-8, the order of summary and error, `--exclude-from` of no text and the lock file in the cache
+
+**Source:** the second outside black-box pass of 2026-12-04 (a debug build of `25d667a`, the documents alone), findings 7, 8, 14, 18 and the first half of 20.
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** partial
+
+## Problem
+
+- Finding 7: `podssh cp -r src lh:/tmp/bbr/par16/`, the far directory missing and named with a trailing `/`, says
+  40 lines (the `mkdir`, each link, and each file "no such directory"), then `0 copied, 1 skipped, 40 failed`, exit
+  73. The copy down into a missing local directory makes it and succeeds; the manual says that each failure is said
+  once.
+- Finding 8: `podssh cp -r lh:/tmp/bbr/nu dlnu`, where the directory holds `bad\xffname.txt`, says `not copied: not
+  read: lstat /tmp/bbr/nu/bad�name.txt: no such file or directory` (66): the name reached podssh with U+FFFD in
+  place of its byte. The copy up says "the name is not UTF-8, and SFTP names are text here". `-r --delete` leaves
+  such a far name in place, and says nothing.
+- Finding 14: the order of the summary and the error differs from one failure to another: a `stat` failure and "not
+  a directory, so src cannot be copied into it" say the error, then `0 copied, 1 failed`; a glob with no match and
+  "several sources" say the summary first. The manual: the summary comes "also after a failure, before its error".
+- Finding 18: `cp --exclude-from FILE` whose bytes are not UTF-8 says `--exclude-from exbad: stream did not contain
+  valid UTF-8.` (the library's words) and exits 64; the other verbs say "not UTF-8 text" and exit 65.
+- Finding 20, first half: a `podssh-cp-*.resume.lock` of zero bytes stayed in the cache after each copy ended.
+
+## Premise
+
+Each line number below reads at `25d667a`.
+
+- `tree_copy::up` copies into the destination when its path ends with `/` (line 174 at `25d667a` of
+  `crates/podssh-cli/src/cp/tree_copy.rs`), so the root is `par16/src`, whose parent is missing; the `mkdir` fails
+  (line 219 at `25d667a` of the same file) and the walk goes on, each item under it failing on its own.
+- `russh-sftp` 3.0.1 decodes a name with `String::from_utf8_lossy` (`try_get_string` in its `src/buf.rs`), so
+  `tree::walk_far`'s `lstat` of the name finds nothing (line 426 at `25d667a` of
+  `crates/podssh-cli/src/cp/tree.rs`), and line 429 says "not read". `walk_local` has the true words (line 343 at
+  `25d667a` of the same file). The `--delete` of the copy down drops each item that is not copied with no word
+  (line 174 at `25d667a` of `crates/podssh-cli/src/cp/tree_down.rs`), and the copy up passes them on (line 344 at
+  `25d667a` of `crates/podssh-cli/src/cp/tree_copy.rs`).
+- `Outcome::fail` says each failure when it comes (line 58 at `25d667a` of `crates/podssh-cli/src/cp/outcome.rs`);
+  `report::report` says the summary, then the failure that nothing said (line 106 at `25d667a` of
+  `crates/podssh-cli/src/cp/report.rs`): a failure before the walk (a glob, "several sources") comes after the
+  summary, one in the walk before it.
+- `tree_of` gives the library's words of `read_to_string` and 64 (line 208 at `25d667a` of
+  `crates/podssh-cli/src/cp/mod.rs`).
+- The lock file of a side file goes only with `Progress::clear` (line 311 at `25d667a` of
+  `crates/podssh-cli/src/cp/resume.rs`); a copy that `-n` or `-u` skipped, that failed before its first byte, or that
+  kept its record for the next run leaves it. `held` takes the lock with `FileLock::try_lock` (line 438 at
+  `25d667a` of the same file), which makes the file. `FileLock` is `pod_core::lock` of PodUtils/podcrates (taken):
+  it is used here, not changed.
+
+## Approach
+
+1. `tree_copy::up`: a missing destination is the tree's new root, with a trailing `/` too, as the copy down makes
+   it. A directory whose `mkdir` fails is said once, in the words of a file whose directory is missing where its
+   parent is missing (`far_dir_failed`, `transfer::not_made`), and each item under it is not tried (`lost`, `under`);
+   the copy down does the same with its local directories.
+2. `tree::walk_far`: an `lstat` that fails on a name that holds U+FFFD is `Item::Skip` with `tree::NOT_UTF8`, the
+   words of the walk up. `mirror::note_unnamed` says each such name that `--delete` leaves ("not deleted: ..."), up
+   and down, at the default level; it is no failure.
+3. One rule for summary and error: where the run ends with a summary (not `scp`, not `--dry-run`), its first failure
+   waits for it, and is the last line; each later one is said when it comes. `outcome::hold_first` sets it for the
+   run; an interruption and `--timeout`, which drop the outcome, say the failure that waits before their own line.
+4. `tree_of`: bytes of `--exclude-from` that are not UTF-8 are 65 with "not UTF-8 text"; a missing file stays 64
+   (`refuse_as`).
+5. `resume::side_lock::SideLock`: the lock file goes at the release, while the lock is held, only while the name
+   is still the locked file (`still_named`, device and inode). `held` checks the name after each lock, and opens the
+   file again (three times at most) where its last holder removed it. Windows removes no open file: it keeps it.
+6. The manual (`cp`'s failures, `DIR/.`, FILES, exit 65), `docs/cli.md`. Tests: unit tables (`holds`), the lock's
+   life (`no_lock_file_stays_after_its_copy`), `cp_args` (65 and 64), and `cp_tree`'s module `cp_tree_failures`
+   against OpenSSH's `sftp-server`.
+
+## Decision
+
+2026-12-04, made with the draft.
+
+- **A missing far destination is made, not refused.** The copy down makes it, and `cp -r src host:new` without the
+  `/` already made it; the `/` of a missing name now means the same, as GNU `cp -r src new/` does. Lost: the refusal
+  "no such directory" (73) that OpenSSH's scp gives in one line; the true line stays where the parent is missing,
+  said once.
+- **A directory that cannot be made is said once, and its items are not tried**, up and down: each one would fail
+  for the one cause. They count neither as copied nor as failed; the exit code is the directory's.
+- **A far name with U+FFFD whose `lstat` fails is read as a name that is not UTF-8.** `russh-sftp` gives no bytes
+  of a name, so podssh cannot tell it from a name that holds U+FFFD and went away during the walk; that second case
+  is rare and its line was no truer. A name with U+FFFD that `lstat` finds is copied as before. A change of the
+  library to give the bytes is a fork of `russh-sftp`, not taken here.
+- **`--delete` notes a name that it cannot delete, and does not fail.** The mirror is then not exact, but each
+  other delete is right, and the note names the path; a failure would stop each other delete of the run.
+- **The first failure waits for the summary**, so that the error is the last line on each path, as the manual
+  says; a run that ends with no summary (`scp`, `--dry-run`, `-q` with no summary line) still says it at the end.
+  Lost: a failure said at once in a long tree; each later failure is still said when it comes. The state is
+  global in the process: one `cp` runs in each.
+- **65 only for bytes that are no text**; a missing or unreadable `--exclude-from` stays 64, as a bad operand.
+- **The lock file goes while it is held**, with the device and inode check, so that a second run never holds a lock
+  of a file that the name no longer leads to; a removal at the release of a file that another run made at the name
+  is not done. Lost: nothing; the side file's own rules are those of T-828.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib -- cp::outcome cp::resume cp::tree
+cargo test -p podssh-cli --test cp_args
+cargo test -p podssh-cli --test cp_tree
+cargo test -p podssh-cli --test cp_progress
+cargo test -p podssh-cli --test man_page
+```
+
+`the_first_failure_waits_for_the_summary_alone`, `no_lock_file_stays_after_its_copy`,
+`an_exclude_file_that_is_no_text_is_65`, `an_upload_makes_a_missing_far_directory_and_says_a_lost_one_once`,
+`the_summary_comes_before_the_first_error_on_each_path`, `a_far_name_that_is_not_utf8_says_so_and_delete_notes_it`
+and `no_lock_file_stays_in_the_cache_after_the_copies`; `cp_progress` and each other `cp_*` suite keep passing with
+the summary before the first error. By hand, against OpenSSH: `cp -r src lh:/tmp/new/` is 0 and makes `new`;
+`cp -r src lh:/tmp/no/such/` is one line and 73; no `*.resume.lock` stays in the cache.
+
+## Done
+
+Drafted 2026-12-04 by a drafting agent:
+
+- Changed: `crates/podssh-cli/src/cp/tree.rs`, `crates/podssh-cli/src/cp/tree_copy.rs`,
+  `crates/podssh-cli/src/cp/tree_down.rs`, `crates/podssh-cli/src/cp/mirror.rs`, `crates/podssh-cli/src/cp/outcome.rs`,
+  `crates/podssh-cli/src/cp/report.rs`, `crates/podssh-cli/src/cp/mod.rs`, `crates/podssh-cli/src/cp/resume.rs`,
+  `crates/podssh-cli/src/cp/resume_lock.rs` (new), `crates/podssh-cli/src/cp/resume_tests.rs`,
+  `crates/podssh-cli/src/man/notes.rs`, `crates/podssh-cli/src/man/data.rs`, `crates/podssh-cli/src/man/data_files.rs`,
+  `docs/cli.md`, `crates/podssh-cli/tests/cp_args.rs`, `crates/podssh-cli/tests/cp_tree.rs`,
+  `crates/podssh-cli/tests/cp_tree_failures/mod.rs` (new).
+- The manual changed: `llms-full.txt` is to be made again. `docs/cli.md` moved: `cargo todo remap docs/cli.md`.
+- Result: UNVERIFIED.

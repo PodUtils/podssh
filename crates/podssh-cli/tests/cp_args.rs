@@ -268,3 +268,24 @@ fn the_port_the_login_directory_and_the_dry_run_of_one_file() {
         }
     }
 }
+
+/// `--exclude-from FILE` whose bytes are not UTF-8 text is 65 in plain
+/// words, as each verb's file (T-1129); a FILE that is missing stays a
+/// usage error (64). Both before anything connects.
+#[test]
+fn an_exclude_file_that_is_no_text_is_65() {
+    let dir = std::env::temp_dir().join(format!("podssh-cp-args-ex-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let bad = dir.join("exbad");
+    std::fs::write(&bad, b"*.log\n\xff\xfe\n").unwrap();
+    let bad = bad.display().to_string();
+    let missing = dir.join("missing").display().to_string();
+    for (file, code, says) in [(&bad, 65, "not UTF-8 text"), (&missing, 64, "--exclude-from")] {
+        let (rc, out, err) = cp(&["-r", "--exclude-from", file, "a", "host:b"]);
+        assert_eq!(rc, code, "{file}: {err}");
+        assert!(out.is_empty(), "{file} wrote to stdout");
+        assert!(err.contains(says) && err.contains("Nothing has been attempted"), "{file}: {err}");
+        assert!(!err.contains("stream did not contain"), "no words of the library: {err}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

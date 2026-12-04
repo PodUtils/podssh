@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1059 entries: 2 open, 20 partial, 15 blocked, 1022 done.**
+**1060 entries: 2 open, 21 partial, 15 blocked, 1022 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 6 | 3 | 117 | 126 |
-| P2 | 1 | 11 | 4 | 386 | 402 |
+| P2 | 1 | 12 | 4 | 386 | 403 |
 | P3 | 1 | 3 | 8 | 518 | 530 |
-| **All** | 2 | 20 | 15 | 1022 | 1059 |
+| **All** | 2 | 21 | 15 | 1022 | 1060 |
 
 ## Entries
 
@@ -1135,3 +1135,4 @@ repository and CI).
 | [T-1126](robustness.md) | P2 | S | M10 | defect | done | A relay host's failure said twice with "(os error N)", `--direct`'s resolver words, a node's silent retry |
 | [T-1127](serve.md) | P3 | S | M10 | defect | done | A refused start of serve says it listens or prints start lines; `net take DIR` is 65; a node with no pair makes `client.key` |
 | [T-1128](copy.md) | P1 | M | M10 | defect | partial | `host:` as a source, `--dry-run` of one file, a tree between two servers, `mv` onto a file and `-P 0` say what is not true |
+| [T-1129](copy.md) | P2 | M | M10 | defect | partial | an upload into a missing directory, a far name that is not UTF-8, the order of summary and error, `--exclude-from` of no text and the lock file in the cache |
