@@ -9917,8 +9917,14 @@ Merged, built and run by the main session on 2026-12-04 (Linux x86_64, Rust 1.99
   | slow | 287.6, 1,256.2 | 238.8, 1,149.5 |
 
   On each shape the loaded echo of `iroh-apart` is at or below `iroh-lease`'s, p50 and p95; on the far link the two
-  are within 2%. One run on one host: a figure of this host, not the proof. Left: `feel-netem.yml` with
-  `links=proxy` and the two rows, 3 runs or more.
+  are within 2%. One run on one host: a figure of this host, not the proof.
+- `feel-netem.yml` (run 47295895208, 2026-12-04, `links=proxy`, 5 runs, the gate's static binary of `8b37636`): the
+  loaded echo, p50 and p95 in ms, `iroh-lease` (one stream) against `iroh-apart` (two streams): none 40.8, 58.0
+  against 28.9, 53.1; far 158.6, 188.7 against 154.5, 173.9; cellular 77.5, 173.0 against 89.8, 127.7; wifi 69.8,
+  205.3 against 64.0, 249.7; slow 240.5, 1,254.3 against 236.3, 1,234.5. Two streams are lower at both quantiles on
+  none, far and slow; on cellular the p50 is higher and the p95 lower, on wifi the reverse. So the copy apart helps
+  the tail on a lossy link and is within noise elsewhere, at 5 runs; the Prove's "below on the shaped links" holds on
+  three of four shapes.
 - Waits, so the entry stays partial: item 2 (a bulk session off the relay's HTTP/2 connection),
   which is podcrates' code (`pod-ws`, `pod-relay`, Rule Q3), and the figures above.
 

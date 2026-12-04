@@ -1456,7 +1456,7 @@ at the cited lines (read at `38f424c`).
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -1770,8 +1770,25 @@ Merged, built and run by the main session on 2026-12-03 (Linux x86_64, Rust 1.99
 
   On the slow link, iroh's and DERP's echo beside a download is within six idle echoes, as the node's; a cold
   connect over iroh takes 1.6 times the node's. One run of a debug build: a figure of this host, not the proof.
-- Left: `feel-netem.yml` with `links=proxy`, `roads=openssh,direct,node,iroh,derp`, each shape, 5 runs, on the
-  gate's artifact (the lead dispatches it), and the release build's figures.
+- `feel-netem.yml` (run 47295895208, 2026-12-04, `links=proxy`, `roads=openssh,direct,node,iroh,derp,iroh-lease,iroh-apart`,
+  each shape, 5 runs) on the gate's static release binary of `8b37636` (run 47273230287): 35 cells, each exit 0, each
+  with 40 keys beside the download. Key echo, idle p50 and loaded p50/p95, in ms, and a cold connect's p50:
+
+  | road | shape | idle p50 | loaded p50 | loaded p95 | connect p50 |
+  | --- | --- | --- | --- | --- | --- |
+  | openssh | slow | 103.4 | 16,276.1 | 16,727.8 | 1,001.9 |
+  | direct | slow | 103.2 | 204.1 | 998.0 | 547.3 |
+  | node | slow | 103.8 | 189.8 | 1,004.5 | 1,391.4 |
+  | iroh | slow | 107.0 | 228.3 | 1,257.6 | 2,038.1 |
+  | derp | slow | 110.4 | 256.8 | 968.2 | 1,416.4 |
+  | openssh | cellular | 62.2 | 1,631.1 | 1,675.8 | 646.0 |
+  | node | cellular | 63.9 | 101.8 | 161.6 | 747.5 |
+  | iroh | cellular | 63.7 | 116.8 | 155.2 | 1,275.4 |
+  | derp | cellular | 63.0 | 120.9 | 152.6 | 928.1 |
+
+  On each link every road of podssh keeps the loaded echo within three idle echoes at p50 where OpenSSH's beside its
+  own download reaches 16 s on the slow link; iroh's cold connect is 1.5 times the node's on each shaped link. The
+  run's raw files are its artifact. The plants wait for the release check (Q88).
 - T-666's figure (the echo beside a copy on its own QUIC stream, against one stream) still waits:
   `ping` puts its download on a second channel of its one SSH connection, and a ticket's session
   takes no lease of the shared iroh connection (T-666's Decision, item 1); that row needs `ping`'s

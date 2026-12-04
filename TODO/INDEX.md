@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1053 entries: 2 open, 20 partial, 15 blocked, 1016 done.**
+**1053 entries: 2 open, 19 partial, 15 blocked, 1017 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 5 | 3 | 117 | 125 |
-| P2 | 1 | 12 | 4 | 382 | 399 |
+| P2 | 1 | 11 | 4 | 383 | 399 |
 | P3 | 1 | 3 | 8 | 516 | 528 |
-| **All** | 2 | 20 | 15 | 1016 | 1053 |
+| **All** | 2 | 19 | 15 | 1017 | 1053 |
 
 ## Entries
 
@@ -690,7 +690,7 @@ repository and CI).
 | [T-648](reverse.md) | P2 | M | none | feature | done | A node's socket queues each session's bytes in one line of 256 places, so one session's backlog delays each other session's |
 | [T-649](relay.md) | P3 | L | M10 | feature | done | The relay role ends TLS for each name on its listener, so a node's own HTTPS service cannot be published by its name |
 | [T-650](reverse.md) | P3 | L | M10 | feature | done | Each operator's leg waits for its node's `ready` before its first byte: no session opened ahead for a node that asks for spares |
-| [T-660](machine.md) | P2 | M | M10 | measurement | partial | What a user feels, measured on each road: a key's echo while a download runs, a cold connect and its first command, a bulk copy while one types |
+| [T-660](machine.md) | P2 | M | M10 | measurement | done | What a user feels, measured on each road: a key's echo while a download runs, a cold connect and its first command, a bulk copy while one types |
 | [T-661](ssh.md) | P2 | M | M10 | feature | done | Typing-aware flow control in podssh's SSH client: a bulk channel's window held to a round trip and 40 ms while a key waits |
 | [T-662](ssh.md) | P2 | S | M10 | feature | done | SSH windows that grow to the path where nobody types, to a cap of each road |
 | [T-663](resume.md) | P2 | S | M10 | feature | done | Liveness in round trips: a spare link after the larger of three round trips and 1 s, and a check when the host wakes |

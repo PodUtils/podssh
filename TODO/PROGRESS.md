@@ -30,8 +30,8 @@ Read on 2026-12-04, during a session on a cloud container; the next session may 
    the build image) and T-248 (its local Prove passed 2026-12-04; the doctor lines in the operator's two real sandboxes).
    The owner's requests: T-1076 (OpenRC and runit, PodUtils/podcrates#277), T-1085 (`podvm://BOX`: podvm answered with
    COORD-293, PodUtils/podvm#740, a socket per box; a draft is in work). The migration and the release: T-684, T-446,
-   T-847. Roads, pace and the mesh: T-106 (the operator's tailnet), T-660 and T-666 (each waits for `feel-netem.yml` with
-   the rows of iroh, DERP, `iroh-lease` and `iroh-apart`), T-710, T-718 (only a live Cloudflare Access account waits),
+   T-847. Roads, pace and the mesh: T-106 (the operator's tailnet), T-666 (its rows ran in
+   `feel-netem.yml` on 2026-12-04; item 2 waits for podcrates), T-710, T-718 (only a live Cloudflare Access account waits),
    T-876 (the plant in pod-link waits for Q88; asks 7 to 9 of COORD-139 for podcrates). Chores: T-791, T-793, T-809,
    T-820 (the rest awaits podcrates).
 5. **Blocked entries** (15; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox), T-328
@@ -88,16 +88,15 @@ Read on 2026-12-04, during a session on a cloud container; the next session may 
 
 ## Next
 
-In order: (1) read the gate of the newest push: a green `gate (release)` closes T-1118 (`faults.jitter`); a red job is
-the first task; (2) merge T-1085's draft (`podvm://BOX` through podvm's socket, COORD-293) and close COORD-163 (#382)
-when it lands; (3) file and fix the findings of the black-box pass of 2026-12-04; (4) dispatch `feel-netem.yml` with
-the gate's `run` of a commit that holds T-660 and T-666 (`roads=openssh,direct,node,iroh,derp,iroh-lease,iroh-apart`)
-and record its rows; (5) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one:
-COORD-165 (#388, asks 1 and 2), COORD-139 (#349, asks 7 to 9), T-304 (COORD-164, #387), T-1076
-(PodUtils/podcrates#277); (6) T-1109 and T-1118 wait for a second sighting or a clean streak. **No beta until T-684 and
-T-809's black-box pass are clean**; the fleet's lane is podssh (`pipe` and serve's gateway, T-1094): a release that
-changes either is said to podcrates first. Operator questions that stay open: T-1074's privsep default, T-1079's token
-key, T-1095's cloud metadata, T-967, T-1021.
+In order: (1) read the gate of the newest push; a red job is the first task; (2) merge the five drafts of the black-box findings (`w-t1123` to `w-t1127`)
+(the black-box pass of 2026-12-04; an integrator merges them on `w-merge2`), then file their COORD asks for podcrates;
+(3) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one: COORD-165 (#388, asks 1
+and 2), COORD-139 (#349, asks 7 to 9), T-304 (COORD-164, #387), T-1076 (PodUtils/podcrates#277); (4) T-1109 and T-1118
+wait for a second sighting or some days of green `gate (release)`; (5) a next outside black-box pass once the drafts
+land, with `PODSSH_LAST_RESORT=no`, `PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no` in its brief. **No beta
+until T-684 and T-809's black-box pass are clean**; the fleet's lane is podssh (`pipe` and serve's gateway, T-1094): a
+release that changes either is said to podcrates first. Operator questions that stay open: T-1074's privsep default,
+T-1079's token key, T-1095's cloud metadata, T-967, T-1021.
 
 ## Baseline
 
@@ -108,7 +107,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1053 entries: 2 open, 20 partial, 15 blocked, 1016 done.
+`TODO/INDEX.md` holds 1053 entries: 2 open, 19 partial, 15 blocked, 1017 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -130,8 +129,8 @@ operator interrupts it.
 4. The testers' defects, then their features (Q84, Q85): the defects first among the `none` entries, P1 before any
    other; their features (those which Q74, Q75, Q77, Q78 and Q82 filed) by priority, beside M10. Between entries: the
    `none` entries, the highest priority first, but for the testers'.
-5. The entries that the studies of osewa filed (Q99, `docs/research/osewa.md`) go ahead of the rest of M10: T-660
-   and T-666 (each waits for a run that its `## Done` names), then the open entries of GitHub #127 to #148 by their
+5. The entries that the studies of osewa filed (Q99, `docs/research/osewa.md`) go ahead of the rest of M10: T-666
+   (its item 2 waits for podcrates, Rule Q3), then the open entries of GitHub #127 to #148 by their
    priority, beside M10 (Q85, Q100).
 6. podssh's own order by priority beside M10's order below. An ask of another repository (a COORD issue `(to podssh)`)
    is an entry here by its priority; no order between the projects of PodUtils holds (the owner, 2026-12-01). cfb's asks
