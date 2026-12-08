@@ -135,8 +135,11 @@ mod tests {
         let (made, shown) = tokens(&[format!("forward={file}")], none).unwrap();
         assert!(shown.contains("the tokens of forward under the owner's secret"), "{shown}");
         assert!(!shown.contains("test-mint-secret"), "no secret in a line");
-        let vector = "ephm1.1767225600000.forward.1975cc64d7ab91d4190b25869c0b8b8ffe59e737f1303b24803a427635fcdad5";
-        assert!(made.check(vector, 1_767_225_599_999), "the shared vector");
+        // The first shared vector, of the test secret above: made of its parts,
+        // as no token of the form stands whole in a tracked file.
+        let mac = "1975cc64d7ab91d4190b25869c0b8b8ffe59e737f1303b24803a427635fcdad5";
+        let vector = format!("ephm1.{}.forward.{mac}", 1_767_225_600_000u64);
+        assert!(made.check(&vector, 1_767_225_599_999), "the shared vector");
         assert!(made.owns(Scope::Forward) && !made.owns(Scope::Iroh));
         let empty = scratch("empty", b"\n");
         let usage = crate::exit_codes::EXIT_USAGE;
