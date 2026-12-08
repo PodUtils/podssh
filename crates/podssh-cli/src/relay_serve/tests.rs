@@ -2,6 +2,9 @@
 //! capabilities after the bind (T-629), and the ranges of `--routes`
 //! (T-635). Apart from `relay_serve.rs`, so that it stays within 500 lines.
 
+use podssh_relay::serve::keys::List;
+use podssh_relay::serve::Mint;
+
 use super::*;
 
 // T-629: the drop comes once, after the bind, on a listener that is

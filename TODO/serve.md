@@ -41,7 +41,7 @@ core: the handshake, a host key that does not change, and key authentication.
    waits (podssh: 30 s, `crates/podssh-ssh/src/session.rs:19-26`).
 2. russh settings: `publickey` only (the default also offers `password`);
    the 512 KiB window of `crates/podssh-ssh/src/run.rs:30-34`; no inactivity
-   cut (russh: 600 s); a keepalive every 60 s (`docs/relay.md:784`).
+   cut (russh: 600 s); a keepalive every 60 s (`docs/relay.md:788`).
 3. Host key: `--host-key FILE`, else a file in the first usable directory of
    the cache chain, made with `keygen::generate` and `keygen::write_pair`.
    Invariant: never overwritten; the loser of a `create_new` race reads the
@@ -1131,7 +1131,7 @@ out with matching digests.
   `docs/STATUS.md:540`). With no pty device, no podssh code can give the child
   a tty: shims are excluded (`docs/decisions.md:115`).
 - Read: one relay session carries 64 MiB, both directions together
-  (`docs/relay.md:785`; measured: `docs/STATUS.md:548`). 200 MiB each way
+  (`docs/relay.md:789`; measured: `docs/STATUS.md:548`). 200 MiB each way
   needs the new sessions of T-137.
 - Read: the box matches the sandbox, except the `EACCES` on loopback
   `connect()` (`scripts/test_in_box.sh:67-74`).
@@ -1242,7 +1242,7 @@ so a key with limits cannot be used at all.
 - Read: the patterns of `from=` are those of `known_hosts`, which
   `crates/podssh-ssh/src/known_hosts.rs:274-297` matches (negation included).
 - Read: on the reverse road, serve does not know the client's address: the
-  stream comes from the relay (`docs/relay.md:863-887`).
+  stream comes from the relay (`docs/relay.md:867-891`).
 - Read in the reports of GitHub #21 and #18, not verified here: agent-ssh-cli
   checks regex lists before exec; sandhole limits local forwarding.
 
@@ -1937,7 +1937,7 @@ must slow the child down, and a client that is gone must end the session.
   buffer of 100 messages (T-108).
 - Read: the comment on the SSH window said that the relay drops a frame
   past 1 MiB with 1011 (`crates/podssh-ssh/src/run.rs` lines 25-29 at
-  `80f20bf`); `docs/relay.md:798-810` says that it closes with 1013 at
+  `80f20bf`); `docs/relay.md:802-814` says that it closes with 1013 at
   2 MiB. T-024 corrected the comment; T-062 measures whether the relay's
   check operates.
 
@@ -2629,7 +2629,7 @@ default of russh refuses each `tcpip-forward` with no reason.
   allows a listener only when the user asks and a probe allows the bind.
 - Read: `docs/design.md:1483-1485` allows a listener on the far side. The relay
   is a listener that podssh does not run: a node name takes operator
-  sessions (`docs/relay.md:863-887`).
+  sessions (`docs/relay.md:867-891`).
 - Read in the report of GitHub #18, not verified here: sandhole publishes
   services through a stock `ssh -R`.
 
@@ -3647,8 +3647,8 @@ connection.
 ## Premise
 
 - `crates/podssh-cli/src/relay_serve.rs` said `mod harden;` before this entry: the drop was private to
-  `relay_serve`. Its only call is `crates/podssh-cli/src/relay_serve.rs:171`
-  (`harden::give_up()`); `crates/podssh-cli/src/relay_serve/certs.rs:145` only reads
+  `relay_serve`. Its only call is `crates/podssh-cli/src/relay_serve.rs:204`
+  (`harden::give_up()`); `crates/podssh-cli/src/relay_serve/certs.rs:161` only reads
   `harden::dropped()`. The files are `harden.rs` (284 lines), `harden_sys.rs` (118) and
   `harden_tests.rs` (228).
 - `crates/podssh-cli/src/first_thread.rs` and `crates/podssh-cli/src/main.rs:32` hold the hand-off

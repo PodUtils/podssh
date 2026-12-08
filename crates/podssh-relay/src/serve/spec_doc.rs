@@ -5,6 +5,8 @@
 //! lines that `podssh relay spec` checks (`crates/podssh-probe/facts`), each
 //! number from the role's own constant, so that the check reads a role as it
 //! reads the default relay; each other line says what this role serves.
+//! Its `/llms.txt` is the short index of the same facts (T-1133): what this
+//! host serves, at the name asked for, and where the whole document is.
 
 use std::fmt::Write as _;
 
@@ -98,7 +100,85 @@ fn addresses(out: &mut String, cfg: &Config, host: &str) {
     if meet["derp"].is_string() {
         row(out, "DERP", format!("https://{host}/derp"));
     }
+    for (what, at) in udp_roads(host) {
+        row(out, what, at);
+    }
     out.push('\n');
+}
+
+/// The roads of UDP that are on (T-1133): STUN, and iroh's QUIC address
+/// discovery, each at its socket's port.
+fn udp_roads(host: &str) -> Vec<(&'static str, String)> {
+    let name = match host.rsplit_once(':') {
+        Some((name, port)) if !name.contains(':') && port.parse::<u16>().is_ok() => name,
+        _ => host,
+    };
+    let mut roads = Vec::new();
+    if let Some(port) = UDP_PORTS.stun.get() {
+        roads.push(("STUN (UDP)", format!("{name}:{port}")));
+    }
+    if let Some(port) = UDP_PORTS.qad.get() {
+        roads.push(("iroh's QUIC address discovery (UDP)", format!("{name}:{port}")));
+    }
+    roads
+}
+
+/// The ports of the roads of UDP, each set once its socket is bound.
+pub struct UdpPorts {
+    pub stun: std::sync::OnceLock<u16>,
+    pub qad: std::sync::OnceLock<u16>,
+}
+
+/// The ports of this process's role.
+pub static UDP_PORTS: UdpPorts = UdpPorts { stun: std::sync::OnceLock::new(), qad: std::sync::OnceLock::new() };
+
+/// `/llms.txt` for a request of `head`: the short index of this host, made
+/// from the role's own facts at each request (T-1133).
+pub fn index(cfg: &Config, head: &Request) -> String {
+    use super::tokens::Scope;
+    let host = authority(head);
+    let mut out = String::with_capacity(2048);
+    let _ = writeln!(out, "# {host}\n");
+    let _ = writeln!(
+        out,
+        "> A `podssh relay serve` role ({}): a WebSocket to TCP relay of contract {CONTRACT}, with each road\n\
+         > below that its owner turned on. Each line is made from the role's own settings.\n",
+        cfg.version
+    );
+    out.push_str("## Documents\n\n");
+    let _ = writeln!(out, "- [The whole document](https://{host}/llms-full.txt): roads, tokens, close codes, limits");
+    let _ = writeln!(out, "- [Pool and limits](https://{host}/relays.json)");
+    let _ = writeln!(out, "- [Liveness and roads](https://{host}/health)\n");
+    out.push_str("## Roads\n\n");
+    let _ = writeln!(out, "- Forward: `wss://{host}/connect/<host>/<port>`, with a token in `X-Relay-Token`");
+    let _ = writeln!(out, "- Reverse: `wss://{host}/v1/node/<name>` and `wss://{host}/v1/connect/<name>`");
+    let meet = super::meet::doc(&host);
+    if meet["iroh"].is_string() {
+        let token = match cfg.tokens.owns(Scope::Iroh) {
+            true => ", with an `iroh` token as `Authorization: Bearer TOKEN` or `?token=TOKEN`",
+            false => "",
+        };
+        let _ = writeln!(out, "- iroh relay: `https://{host}/` (iroh adds `/relay`){token}");
+    }
+    if meet["derp"].is_string() {
+        let _ =
+            writeln!(out, "- DERP: `https://{host}/derp` (`Upgrade: DERP`, or a WebSocket of the subprotocol `derp`)");
+    }
+    for (what, at) in udp_roads(&host) {
+        let _ = writeln!(out, "- {what}: `{at}`");
+    }
+    out.push_str("\n## Tokens\n\n");
+    let scope = Scope::of_host(Some(&host), cfg.tokens.owns(Scope::Iroh));
+    let _ = match cfg.mint {
+        Mint::Nobody => writeln!(out, "- This host mints no token: its owner gives them."),
+        _ => writeln!(
+            out,
+            "- `POST https://{host}/v1/mint` with `{{}}` answers `{{token, expires, scope}}`; at this name, the scope \
+             is `{}`.",
+            scope.word()
+        ),
+    };
+    out
 }
 
 fn forward(out: &mut String, cfg: &Config, host: &str) {

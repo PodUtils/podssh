@@ -25,6 +25,12 @@ pub const HELLO: &[u8] = b"hello";
 /// The role on a free port of the loopback, with iroh's road on; its URL as
 /// an iroh endpoint names a relay, and its events.
 pub async fn role(mint: Mint) -> (RelayUrl, Arc<Mutex<Vec<String>>>) {
+    role_with(mint, serve::tokens::Tokens::new([5; 32])).await
+}
+
+/// [`role`] with `tokens`: an owner's secret of `iroh` asks each client for
+/// a token (T-1133).
+pub async fn role_with(mint: Mint, tokens: serve::tokens::Tokens) -> (RelayUrl, Arc<Mutex<Vec<String>>>) {
     meet::enable_iroh();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a port on the loopback");
     let port = listener.local_addr().unwrap().port();
@@ -34,7 +40,7 @@ pub async fn role(mint: Mint) -> (RelayUrl, Arc<Mutex<Vec<String>>>) {
     let cfg = Arc::new(Config {
         version: "podssh test".into(),
         mint,
-        tokens: serve::tokens::Tokens::new([5; 32]),
+        tokens,
         policy: Default::default(),
         egress: Default::default(),
         limits: Default::default(),
@@ -64,9 +70,23 @@ pub async fn client(url: &RelayUrl, seed: u8) -> Result<Client, String> {
 /// [`client`] that offers the versions from `min` on alone: from v3, a
 /// client that a relay cannot take down to v2 (T-1122).
 pub async fn client_from(url: &RelayUrl, seed: u8, min: ProtocolVersion) -> Result<Client, String> {
+    client_with(url, seed, min, None).await
+}
+
+/// [`client_from`] that sends `token` as iroh's `auth_token` does: as
+/// `Authorization: Bearer TOKEN` (T-1133).
+pub async fn client_with(
+    url: &RelayUrl,
+    seed: u8,
+    min: ProtocolVersion,
+    token: Option<&str>,
+) -> Result<Client, String> {
     let tls = CaTlsConfig::default().client_config(default_provider()).expect("a TLS configuration");
     let builder = ClientBuilder::new(url.clone(), SecretKey::from_bytes(&[seed; 32]), DnsResolver::new());
-    let builder = builder.tls_client_config(tls).min_protocol_version(min);
+    let mut builder = builder.tls_client_config(tls).min_protocol_version(min);
+    if let Some(token) = token {
+        builder = builder.auth_token(token);
+    }
     let connected = tokio::time::timeout(LIMIT, builder.connect()).await;
     connected.expect("a handshake in time").map_err(|e| format!("{e:#}"))
 }

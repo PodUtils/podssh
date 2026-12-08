@@ -134,6 +134,10 @@ pod-tls = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
 # The ACME client of `relay serve --acme` (src/acme/): pod-acme of
 # PodUtils/podcrates (T-034 there); pod-core for the type of its lines.
 pod-acme = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
+# The request of `relay serve --derp-keys-url` with its bearer header
+# (src/relay_serve/derp_keys.rs, T-1133): pod-proxy's client, which
+# podssh-ws's `getter` builds; in the lock already.
+pod-proxy = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
 pod-core = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0" }
 # The services of `--install` and `--print-unit` (src/node_install/, T-820):
 # pod-unit's quoting of each syntax, the watchdog of the crontab, the UTF-16

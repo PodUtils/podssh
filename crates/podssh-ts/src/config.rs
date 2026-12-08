@@ -30,6 +30,19 @@ pub fn default_relay_endpoint() -> (&'static str, u16) {
     (endpoint.host(), endpoint.port())
 }
 
+/// The middlewares of the default relay (T-1134): hosts of the operator's
+/// own that serve DERP with TLS of their own, the default route of the
+/// relay, before its Worker, which stays the fallback. They move to
+/// `ajam-ts-relay` of `pod-services` at the next take of PodUtils/podcrates.
+pub const MIDDLEWARES: [(&str, u16); 1] = [("mw-lax-1.ts.relay.ajam.dev", 443)];
+
+/// The relay modes of the default relay, in the order that the chain tries
+/// them: each middleware, then the Worker's host.
+pub fn default_relays() -> Vec<TsMode> {
+    let middlewares = MIDDLEWARES.iter().map(|(host, port)| TsMode::Relay { host: host.to_string(), port: *port });
+    middlewares.chain(std::iter::once(TsMode::default_relay())).collect()
+}
+
 impl TsMode {
     /// The default relay: the sibling worker over WebSocket/443, the
     /// endpoint `default` of `ajam-ts-relay` (`pod-services`).

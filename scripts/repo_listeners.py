@@ -35,7 +35,14 @@ LISTENERS = {
     # `podssh serve --remote-listen` (T-123, step 4), which the user asks
     # for: a listener on 127.0.0.1 for each -R, the bind its probe, after
     # PODSSH_LISTEN at serve's start.
+    # And the sockets of a deployment's middleware (T-1133), each asked for by
+    # a flag of `podssh relay serve`, after PODSSH_LISTEN at its start, each
+    # bind its probe: `--http-listen` (relay_serve/plain.rs), `--stun`
+    # (relay_serve/udp.rs, served by serve/stun.rs, whose test binds the
+    # loopback); `--iroh-qad` is iroh-relay's own server, which binds in the
+    # crate.
     "TcpListener": [
+        "crates/podssh-cli/src/relay_serve/plain.rs",
         "crates/podssh-cli/src/serve_listen_forward.rs",
         "crates/podssh-cli/src/serve_listen.rs",
         "crates/podssh-cli/src/serve_listen_tests.rs",
@@ -124,6 +131,8 @@ LISTENERS = {
     # which the user asks for, after PODSSH_LISTEN, the bind its probe
     # (carrier_dns.rs); and its tests' silent socket on the loopback.
     "UdpSocket": [
+        "crates/podssh-cli/src/relay_serve/udp.rs",
+        "crates/podssh-relay/src/serve/stun.rs",
         "crates/podssh-cli/src/carrier_dns_tests.rs",
         "crates/podssh-cli/src/dns_road.rs",
         "crates/podssh-cli/src/doctor/dns_zone.rs",
@@ -168,6 +177,9 @@ LISTENERS = {
     # bind before it says that it serves (T-908), the same listener. And the
     # stand-ins of podvm's sockets (T-1085), as above.
     "bind(": [
+        "crates/podssh-cli/src/relay_serve/plain.rs",
+        "crates/podssh-cli/src/relay_serve/udp.rs",
+        "crates/podssh-relay/src/serve/stun.rs",
         "crates/podssh-cli/src/cp/special_tests.rs",
         "crates/podssh-cli/src/serve_listen_forward.rs",
         "crates/podssh-cli/src/carrier_dns.rs",

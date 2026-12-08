@@ -119,6 +119,9 @@ pod-link = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", opt
 # token file and its lines. Its SSH is russh on ring, beside podssh's
 # aws-lc-rs: only with the feature `devtunnel`.
 pod-devtunnel = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", optional = true }
+# The codec of STUN alone, for the role's responder of `--stun` (T-1133):
+# pod-turn of PodUtils/podcrates, pure Rust, in the lock already by pod-proxy.
+pod-turn = { git = "https://github.com/PodUtils/podcrates", tag = "v0.88.0", default-features = false, features = ["stun"], optional = true }
 # iroh's relay protocol at the role's `/relay` (T-720): iroh-relay's own
 # server (its feature `server`: the handshake, the hook of access and the
 # registry of clients), the vendored 1.6.0 of PodUtils/podcrates through the
@@ -232,7 +235,7 @@ grant = ["pod-relay/grant"]
 # listener and TLS. Its mailbox for the pairing by a short code (T-086) needs
 # no crypto of its own. Its HTTP/2 with extended CONNECT (T-321) is h2's
 # server, which `quick` builds already. No C either; the gate builds it.
-serve = ["pair", "dep:h2", "dep:http", "dep:bytes", "dep:pod-cover"]
+serve = ["pair", "dep:h2", "dep:http", "dep:bytes", "dep:pod-cover", "dep:pod-turn"]
 # Pairing by a short code (T-086): magic-wormhole's mailbox protocol, SPAKE2
 # keyed by the code, then its phases in NaCl's SecretBox, which carry the
 # operator's part of a pair and each end's key. No C either; the gate builds it.
@@ -268,6 +271,7 @@ devtunnel-standin = ["devtunnel", "pod-devtunnel/standin", "dep:russh"]
 # come into a release with `iroh` of podssh-cli; off in each other build.
 iroh-serve = [
     "serve",
+    "dep:rustls",
     "dep:iroh-relay",
     "dep:iroh-base",
     "dep:iroh-dns",

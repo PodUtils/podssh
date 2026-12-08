@@ -25,40 +25,58 @@ mod args;
 mod certs;
 mod cover;
 mod derp;
+mod derp_keys;
+mod egress;
 mod files;
 pub(crate) mod keys_url;
 mod limits;
 mod list;
+mod mint;
+mod plain;
 mod publish;
 mod quic;
 mod quota;
 mod resumes;
 mod roads;
+mod secrets;
 mod sshd;
 mod stopped;
+mod udp;
+mod unit;
 
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
-use podssh_relay::identity::PublicKey;
-use podssh_relay::serve::egress::Egress;
-use podssh_relay::serve::keys::List;
 use podssh_relay::serve::listener::Door;
-use podssh_relay::serve::ranges::Range;
-use podssh_relay::serve::{self, Config, Mint};
+use podssh_relay::serve::{self, Config};
 
 use crate::exitmap::sysexits::{EX_CONFIG, EX_UNAVAILABLE};
 use crate::relay_cmd::RelayArgs;
 use crate::relay_settings::Refusal;
 
 pub use args::ServeArgs;
+pub(crate) use egress::{egress_of, egress_shown, inside_shown, routes_of};
+pub(crate) use mint::{mint_of, minting_for};
 
 /// How long a planned stop waits for each reverse socket's Close to go out.
 pub(crate) const STOP_WAIT: Duration = Duration::from_secs(3);
 
 /// Run `podssh relay serve`; returns the exit code.
 pub fn run(args: &RelayArgs, err: &mut dyn Write) -> i32 {
+    // The unit of this command line, and nothing served (T-1133).
+    if args.serve.print_unit {
+        let words: Vec<String> = std::env::args().skip(1).collect();
+        let exe = std::env::current_exe().unwrap_or_else(|_| "/usr/local/bin/podssh".into());
+        return match unit::unit(&words, &exe) {
+            Ok(text) => {
+                // The unit ends with its line end; a failed write ends nothing.
+                podssh_ssh::out_line!("{}", text.trim_end_matches('\n'));
+                0
+            }
+            Err(refusal) => refusal.report("relay serve", err),
+        };
+    }
     // The host of a list of keys at a URL by --relay-addr too, as each host
     // that podssh reaches (T-646).
     let pinned = match keys_url::named(args.serve.mint.as_deref()) {
@@ -89,6 +107,12 @@ struct Prepared {
     /// The owner's control socket of a cover (T-767).
     control: Option<serve::control::Control>,
     names: roads::Follow,
+    /// STUN's socket, the listener of cleartext HTTP, the address of QUIC
+    /// address discovery and the fetch of DERP's keys (T-1133).
+    stun: Option<std::net::UdpSocket>,
+    plain: Option<std::net::TcpListener>,
+    qad: Option<std::net::SocketAddr>,
+    derp_fetch: Option<derp_keys::Fetch>,
 }
 
 fn prepare(s: &ServeArgs, ca_file: Option<&str>) -> Result<Prepared, Refusal> {
@@ -133,7 +157,14 @@ fn prepare(s: &ServeArgs, ca_file: Option<&str>) -> Result<Prepared, Refusal> {
     let published = publish::of(&s.publish, &source)?;
     // DERP for a node of `podssh ts`, for the keys of a file (T-106), and
     // iroh's relay protocol, as --relay-roads names them (T-720).
-    let derp = roads::of(s.relay_roads.as_deref(), s.derp_keys.as_deref(), &mint)?;
+    // The owner's secret of each scope of tokens (T-1133).
+    let (tokens, secret_words) = secrets::tokens(&s.token_secret, |key| std::env::var(key).ok())?;
+    // DERP's keys from a deployment's allowlist (T-1133).
+    let derp_fetch = derp_keys::of(s, ca_file)?;
+    let iroh_token = tokens.owns(serve::tokens::Scope::Iroh);
+    let derp = roads::of(s.relay_roads.as_deref(), s.derp_keys.as_deref(), derp_fetch.as_ref(), &mint, iroh_token)?;
+    // STUN and iroh's QUIC address discovery on UDP (T-1133).
+    let udp_asked = udp::asked(s.stun.as_deref(), s.iroh_qad.as_deref())?;
     let limits = limits::of(s)?;
     // The resumable sessions of the forward road (T-173).
     let (sessions, resumable) = resumes::of(s, limits.bytes)?;
@@ -153,8 +184,7 @@ fn prepare(s: &ServeArgs, ca_file: Option<&str>) -> Result<Prepared, Refusal> {
     // The list of deployments that its /relays.json signs (T-346).
     let listed = list::install(s)?;
     let acceptor =
-        podssh_ws::tls_server::acceptor_for(certs.served.clone(), certs.alpn(http2)).map_err(Refusal::config)?;
-    let tokens = serve::tokens::Tokens::random().map_err(Refusal::config)?;
+        podssh_ws::tls_server::acceptor_with(certs.resolver(), certs.alpn(http2)).map_err(Refusal::config)?;
     let pairs = serve::reverse::Pairs::open(s.pairs.as_deref().map(Into::into)).map_err(Refusal::config)?;
     let kept = match (s.pairs.as_deref(), pairs.len()) {
         (Some(file), n) => format!(", its pairs kept in {file} ({n} now)"),
@@ -162,9 +192,12 @@ fn prepare(s: &ServeArgs, ca_file: Option<&str>) -> Result<Prepared, Refusal> {
     };
     // The one call that may need a privilege, then none kept (T-629):
     // QUIC's socket with it.
-    let mut udp = None;
+    let (mut udp, mut stun, mut plain) = (None, None, None);
     let (listener, dropped) = bind_then_drop(&listen, |tcp| {
         udp = quic::bind(asked_quic, tcp)?;
+        // STUN's socket and port 80's listener, while the capability holds.
+        stun = udp_asked.stun.map(udp::bind_stun).transpose()?;
+        plain = s.http_listen.as_deref().map(plain::bind).transpose()?;
         crate::harden::give_up(&[])
     })?;
     let sessions = quic::offered(sessions, &udp);
@@ -226,15 +259,34 @@ fn prepare(s: &ServeArgs, ca_file: Option<&str>) -> Result<Prepared, Refusal> {
         _ => String::new(),
     };
     let hygiene = hygiene.map(|line| format!(", {line}")).unwrap_or_default();
+    let plain_words =
+        s.http_listen.as_deref().map(|at| format!(", /generate_204 and a redirect on {at}")).unwrap_or_default();
+    let udp_words = format!("{}{plain_words}{secret_words}", udp::shown(&udp_asked));
     let shown = format!(
         "the relay's forward and reverse roads (contract {}) at {bound}, minting for \
-         {who}{came}{metered}{inside}{kept}{through}{clear}{ssh}{named}{derp}{listed}{resumable}{h2}{over_udp}{covered}{dropped}{hygiene}; {}",
+         {who}{came}{metered}{inside}{kept}{through}{clear}{ssh}{named}{derp}{udp_words}{listed}{resumable}{h2}{over_udp}{covered}{dropped}{hygiene}; {}",
         serve::CONTRACT,
         certs.shown
     );
     let port_file = s.port_file.clone().map(|path| (path, bound.port()));
     let door = Door { acceptor, cleartext, sshd: owner_sshd, published, proxy: Arc::new(proxy) };
-    Ok(Prepared { listener, door, cfg: Arc::new(cfg), certs, shown, port_file, quic: udp, control, names })
+    let qad = udp_asked.qad;
+    let cfg = Arc::new(cfg);
+    Ok(Prepared {
+        listener,
+        door,
+        cfg,
+        certs,
+        shown,
+        port_file,
+        quic: udp,
+        control,
+        names,
+        stun,
+        plain,
+        qad,
+        derp_fetch,
+    })
 }
 
 /// The listener of `listen`, then `give_up` once it is bound: the
@@ -253,110 +305,6 @@ fn bind_then_drop(
     Ok((listener, dropped))
 }
 
-/// The words of `--mint`, as a refusal names them.
-const MINT_WORDS: &str = "anyone, nobody, keys:FILE, net or net,keys:FILE, where FILE may be an https:// URL";
-
-/// Who `--mint WORD` mints for: anyone, nobody, the keys of a list (T-448),
-/// the members of the net that this host holds (T-455), or both of those
-/// (`net,keys:FILE`: FILE is the rest of the word, commas and all), a list
-/// of an `https://` URL fetched as `lists` says (T-646); the node behind a
-/// quick tunnel reads the same words (T-428), and names its key `me`, which
-/// the net's `relay:NODE` names.
-pub(crate) fn mint_of(word: &str, me: Option<PublicKey>, lists: &keys_url::Lists) -> Result<Mint, Refusal> {
-    let list = |text: &str| {
-        let rest = text.strip_prefix("keys:").filter(|rest| !rest.is_empty())?;
-        Some(keys_url::list_of(rest, lists))
-    };
-    let net = |list: Option<List>| Mint::Net(Arc::new(crate::net::mint::Members::new(me)), list);
-    match word {
-        "anyone" => Ok(Mint::Anyone),
-        "nobody" | "none" => Ok(Mint::Nobody),
-        "net" => Ok(net(None)),
-        word => match (word.strip_prefix("net,").map(list), list(word)) {
-            (Some(Some(listed)), _) => Ok(net(Some(listed?))),
-            (None, Some(listed)) => Ok(Mint::Keys(listed?)),
-            _ => Err(Refusal::usage(format!("--mint {word:?}: {MINT_WORDS}"))),
-        },
-    }
-}
-
-/// Whom `mint` mints for, in the words of the first line. The list and the
-/// net's document are read again for each request; here, so that a list
-/// that cannot be read, or a net that this host does not hold or that
-/// ended, stops the start (78), and whom they hold is said. A list of a URL
-/// is read by its first fetch (`keys_url::first`), whose words follow.
-pub(crate) fn minting_for(mint: &Mint) -> Result<String, Refusal> {
-    Ok(match mint {
-        Mint::Anyone => "anyone".to_string(),
-        Mint::Nobody => "no one".to_string(),
-        Mint::Keys(list) => list_shown(list)?,
-        Mint::Net(net, list) => {
-            let members = net.shown().map_err(|why| Refusal::config(format!("--mint net: {why}")))?;
-            match list {
-                Some(list) => format!("{members}; and {}", list_shown(list)?),
-                None => members,
-            }
-        }
-    })
-}
-
-/// How the role dials its targets (T-457): through the proxy that this
-/// host's variables name, as each client of podssh does, else directly. A
-/// proxy that cannot be read stops the start (78), as a client refuses it.
-pub(crate) fn egress_of() -> Result<Egress, Refusal> {
-    Egress::from_env().map_err(|why| Refusal::config(format!("the proxy of this host: {why}")))
-}
-
-/// The egress in the words of the first line, after a comma; nothing when
-/// the role dials directly.
-pub(crate) fn egress_shown(egress: &Egress) -> String {
-    egress.shown().map(|words| format!(", {words}")).unwrap_or_default()
-}
-
-/// The private ranges of `--routes` (T-635), each read strictly, as an
-/// exit's: none without the flag; with `--allow-private`, which dials each
-/// address, a refusal (64), as the two say opposite things. The node behind
-/// a quick tunnel reads the same.
-pub(crate) fn routes_of(text: Option<&str>, private: bool) -> Result<Vec<(String, Range)>, Refusal> {
-    let Some(text) = text else { return Ok(Vec::new()) };
-    if private {
-        return Err(Refusal::usage(
-            "--routes names the private ranges that the relay dials, and --allow-private dials each address: give \
-             one of them",
-        ));
-    }
-    podssh_relay::serve::ranges::list(text).map_err(|why| Refusal::usage(format!("--routes {text}: {why}")))
-}
-
-/// The private targets of the first line, after a comma: each, those of
-/// the ranges, or none.
-pub(crate) fn inside_shown(private: bool, routes: &[(String, Range)]) -> String {
-    match (private, routes) {
-        (true, _) => ", private targets too".to_string(),
-        (false, []) => String::new(),
-        (false, routes) => {
-            let words: Vec<&str> = routes.iter().map(|(word, _)| word.as_str()).collect();
-            format!(", the private targets in {} too", words.join(", "))
-        }
-    }
-}
-
-/// The keys of `list`, in the words of the first line: a file's, read now;
-/// a URL's by its host, whose copy has not come.
-fn list_shown(list: &List) -> Result<String, Refusal> {
-    let List::File(file) = list else { return Ok(format!("the keys of the list at {}", list.shown())) };
-    let list = podssh_relay::identity::allow::read(file).map_err(Refusal::config)?;
-    let bad = match list.bad_lines() {
-        [] => String::new(),
-        lines => format!("; {}, and let nobody in", podssh_relay::identity::allow::bad_lines_said(lines)),
-    };
-    let keys = match list.len() {
-        1 => "the one key".to_string(),
-        n => format!("the {n} keys"),
-    };
-    Ok(format!("{keys} of {}{bad}", file.display()))
-}
-
 fn serve_until_stopped(prepared: Prepared, err: &mut dyn Write) -> i32 {
     let runtime = match tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() {
         Ok(rt) => rt,
@@ -366,7 +314,21 @@ fn serve_until_stopped(prepared: Prepared, err: &mut dyn Write) -> i32 {
             return EX_CONFIG;
         }
     };
-    let Prepared { listener, door, cfg, certs: kept, port_file, quic: udp, control, names, .. } = prepared;
+    let Prepared {
+        listener,
+        door,
+        cfg,
+        certs: kept,
+        port_file,
+        quic: udp,
+        control,
+        names,
+        stun,
+        plain,
+        qad,
+        derp_fetch,
+        ..
+    } = prepared;
     let control_path = control.as_ref().map(|c| c.path().to_string_lossy().into_owned());
     // SIGHUP is taken before a harness learns the port, so that none sent
     // after it ends the role.
@@ -404,6 +366,26 @@ fn serve_until_stopped(prepared: Prepared, err: &mut dyn Write) -> i32 {
                 let _ = listed.send(line.to_string());
             }),
         );
+        // STUN, port 80, QUIC address discovery and DERP's list (T-1133).
+        let extra = say.clone();
+        let line = move |line: String| {
+            let _ = extra.send(line);
+        };
+        if let Some(socket) = stun {
+            line(udp::spawn_stun(socket)?);
+        }
+        if let Some(listener) = plain {
+            line(plain::spawn(listener)?);
+        }
+        if let Some(at) = qad {
+            line(udp::spawn_qad(at, kept.resolver()).await?);
+        }
+        if let Some(fetch) = derp_fetch {
+            let fetched = say.clone();
+            fetch.start(Arc::new(move |text: &str| {
+                let _ = fetched.send(text.to_string());
+            }));
+        }
         let mut keeper = tokio::spawn(kept.keeper(say));
         // Each key's counts into their file, each 2 s while one moved (T-636).
         tokio::spawn(cfg.usage.clone().keep());

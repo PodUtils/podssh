@@ -27,8 +27,9 @@ pub struct ServeArgs {
     pub max_connections: Option<String>,
     /// The file that keeps the pairs of the reverse road across a restart.
     pub pairs: Option<String>,
-    /// The name of a certificate from ACME, in place of `cert` and `key`.
-    pub acme: Option<String>,
+    /// The names of certificates from ACME, in place of `cert` and `key`:
+    /// one certificate for each (T-1133).
+    pub acme: Vec<String>,
     /// The CA's directory, else Let's Encrypt's.
     pub acme_directory: Option<String>,
     /// yes or no: the cleartext road beside TLS on the listener (T-326).
@@ -83,11 +84,32 @@ pub struct ServeArgs {
     pub derp_keys: Option<String>,
     /// The meeting points that it serves, `iroh` and `derp` (T-720).
     pub relay_roads: Option<String>,
+    /// The owner's secret of each scope of tokens, `SCOPE=FILE` (T-1133).
+    pub token_secret: Vec<String>,
+    /// The URL of the node keys that DERP admits, and the file of its
+    /// bearer token (T-1133).
+    pub derp_keys_url: Option<String>,
+    pub derp_keys_token: Option<String>,
+    /// STUN on UDP, and iroh's QUIC address discovery on UDP (T-1133).
+    pub stun: Option<String>,
+    pub iroh_qad: Option<String>,
+    /// The cleartext listener of `/generate_204` and a redirect (T-1133).
+    pub http_listen: Option<String>,
+    /// Print a systemd unit of this command line, and serve nothing.
+    pub print_unit: bool,
 }
 
 impl ServeArgs {
     pub fn from_matches(matches: &clap::ArgMatches) -> ServeArgs {
         let get = |id: &str| matches.try_get_one::<String>(id).ok().flatten().cloned();
+        // A flag that `relay` keeps each value of; one value where clap
+        // holds one (the parse of another verb's tests).
+        let many = |id: &str| -> Vec<String> {
+            match matches.try_get_many::<String>(id) {
+                Ok(Some(values)) => values.cloned().collect(),
+                _ => get(id).into_iter().collect(),
+            }
+        };
         ServeArgs {
             listen: get("listen"),
             cert: get("cert"),
@@ -104,7 +126,7 @@ impl ServeArgs {
             max_connections_per_address: get("max-connections-per-address"),
             max_connections: get("max-connections"),
             pairs: get("pairs"),
-            acme: get("acme"),
+            acme: many("acme"),
             acme_directory: get("acme-directory"),
             cleartext: get("cleartext"),
             deployment: matches
@@ -140,6 +162,13 @@ impl ServeArgs {
             control_socket: get("control-socket"),
             derp_keys: get("derp-keys"),
             relay_roads: get("relay-roads"),
+            token_secret: many("token-secret"),
+            derp_keys_url: get("derp-keys-url"),
+            derp_keys_token: get("derp-keys-token"),
+            stun: get("stun"),
+            iroh_qad: get("iroh-qad"),
+            http_listen: get("http-listen"),
+            print_unit: matches.try_get_one::<bool>("print-unit").ok().flatten().copied().unwrap_or(false),
         }
     }
 

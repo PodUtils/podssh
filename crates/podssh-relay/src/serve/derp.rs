@@ -63,6 +63,24 @@ pub fn enable(keys: &Path) -> Result<usize, String> {
     Ok(listed.len())
 }
 
+/// Serve DERP at `/derp` for the node keys that a fetch keeps in the file
+/// `keys` (T-1133): until the first fetch writes it, or once its last write
+/// is older than `stale`, it admits nobody. `Ok` holds the number of keys
+/// that the file holds now, none where it is missing or unreadable (the
+/// next fetch writes it again). A second call keeps the first hub.
+pub fn enable_fetched(keys: &Path, stale: Duration) -> Result<Option<usize>, String> {
+    let listed = read_keys(keys).ok().map(|keys| keys.len());
+    let hub = Hub::fetched(Secret::from_bytes(rand::random()), keys.to_path_buf(), stale);
+    let _ = HUB.set(Arc::new(hub));
+    Ok(listed)
+}
+
+/// Whether DERP admits a node now (`/health`'s `roads.derp`): served, and
+/// its list fresh where a fetch keeps it.
+pub fn ready() -> bool {
+    HUB.get().is_some_and(|hub| hub.ready())
+}
+
 /// Serve DERP at `/derp` for each node key, as derper with no
 /// `--verify-clients` (T-720): `--relay-roads derp` of a role that mints for
 /// anyone. A second call keeps the first hub, as [`enable`] does.

@@ -33,3 +33,72 @@ pub fn certified(cert_pem: &[u8], key_pem: &[u8]) -> Result<Arc<CertifiedKey>, S
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     crate::tls::context().provider().clone()
 }
+
+/// The pairs of several names, each kept by its own [`Served`] (T-1133): a
+/// role that takes one certificate from ACME for each of its names. A
+/// handshake gets the pair of the name that its ClientHello asks for, and
+/// a CA's validation of a name gets that name's challenge; a handshake
+/// with no name, or another, gets the first's.
+#[derive(Debug)]
+pub struct ByName {
+    named: Vec<(String, Arc<Served>)>,
+}
+
+impl ByName {
+    /// The pairs of `named`, each name lower-cased; the first answers a
+    /// handshake of no name of them. `None` with none.
+    pub fn new(named: Vec<(String, Arc<Served>)>) -> Option<Arc<ByName>> {
+        if named.is_empty() {
+            return None;
+        }
+        let named = named.into_iter().map(|(name, served)| (name.to_ascii_lowercase(), served)).collect();
+        Some(Arc::new(ByName { named }))
+    }
+
+    /// The [`Served`] that a handshake for `name` takes.
+    pub fn of(&self, name: Option<&str>) -> &Arc<Served> {
+        let named = name.and_then(|name| self.named.iter().find(|(held, _)| held.eq_ignore_ascii_case(name)));
+        &named.unwrap_or(&self.named[0]).1
+    }
+}
+
+impl rustls::server::ResolvesServerCert for ByName {
+    fn resolve(&self, hello: rustls::server::ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
+        let served = self.of(hello.server_name()).clone();
+        rustls::server::ResolvesServerCert::resolve(&*served, hello)
+    }
+}
+
+/// A TLS acceptor that presents what `resolver` picks at each handshake,
+/// over TLS 1.3 and 1.2, offering `alpn`: [`acceptor_for`] of several
+/// [`Served`], as `pod-tls` builds it.
+pub fn acceptor_with(
+    resolver: Arc<dyn rustls::server::ResolvesServerCert>,
+    alpn: &[&[u8]],
+) -> Result<TlsAcceptor, String> {
+    let mut config = rustls::ServerConfig::builder_with_provider(provider())
+        .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
+        .map_err(|e| format!("the TLS versions: {e}"))?
+        .with_no_client_auth()
+        .with_cert_resolver(resolver);
+    config.alpn_protocols = alpn.iter().map(|p| p.to_vec()).collect();
+    Ok(TlsAcceptor::from(Arc::new(config)))
+}
+
+#[cfg(test)]
+mod by_name_tests {
+    use super::*;
+
+    /// A name's handshake takes that name's pairs, of either case; another
+    /// name, or none, the first's.
+    #[test]
+    fn a_handshake_takes_the_served_of_its_name_else_the_first() {
+        assert!(ByName::new(Vec::new()).is_none());
+        let (a, b) = (Served::new(None), Served::new(None));
+        let by = ByName::new(vec![("A.example.org".into(), a.clone()), ("b.example.org".into(), b.clone())]).unwrap();
+        assert!(Arc::ptr_eq(by.of(Some("a.example.org")), &a));
+        assert!(Arc::ptr_eq(by.of(Some("B.EXAMPLE.ORG")), &b));
+        assert!(Arc::ptr_eq(by.of(Some("c.example.org")), &a));
+        assert!(Arc::ptr_eq(by.of(None), &a));
+    }
+}

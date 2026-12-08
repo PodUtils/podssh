@@ -158,6 +158,18 @@ impl Url {
         Ok(Url { host, port, target: Zeroizing::new(target) })
     }
 
+    /// The whole URL, as a request asks it: it may hold a secret of its
+    /// server's, so no line says it.
+    pub(crate) fn full(&self) -> String {
+        let host = if self.host.contains(':') { format!("[{}]", self.host) } else { self.host.clone() };
+        format!("https://{host}:{}{}", self.port, self.target.as_str())
+    }
+
+    /// The path and its query, which a line replaces with `/...`.
+    pub(crate) fn target(&self) -> &str {
+        self.target.as_str()
+    }
+
     /// `https://HOST/...`: its host alone.
     pub(crate) fn shown(&self) -> String {
         let host = if self.host.contains(':') { format!("[{}]", self.host) } else { self.host.clone() };

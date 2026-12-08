@@ -59,7 +59,7 @@ pub const RELAY_FLAGS: &[FlagRow] = &[
     row(None, "key", Some("FILE"), FlagKind::Supported,
         "serve: the certificate's P-256 key, in PEM (EC PRIVATE KEY or PRIVATE KEY), in a file that only its owner should read; a key that others may read is named, with its mode, as the role starts; read again with --cert", None),
     row(None, "acme", Some("NAME"), FlagKind::Supported,
-        "serve: a certificate for NAME from an ACME CA (Let's Encrypt by default), in place of --cert and --key: proven by TLS-ALPN-01 on the listener, which the CA reaches at NAME on port 443, kept in the cache and renewed in the role", None),
+        "serve: a certificate for NAME from an ACME CA (Let's Encrypt by default), in place of --cert and --key: proven by TLS-ALPN-01 on the listener, which the CA reaches at NAME on port 443, kept in the cache and renewed in the role; repeatable: one certificate for each NAME, and a handshake gets the certificate of the name that it asks for (the first NAME for another name)", None),
     row(None, "acme-directory", Some("URL"), FlagKind::Supported,
         "serve --acme: the https:// URL of the CA's ACME directory (default: Let's Encrypt's, https://acme-v02.api.letsencrypt.org/directory)", None),
     row(None, "port-file", Some("FILE"), FlagKind::Supported,
@@ -150,6 +150,21 @@ pub const RELAY_FLAGS: &[FlagRow] = &[
     // QUIC on the listener's port of UDP (T-667).
     row(None, "quic", Some("WORD"), FlagKind::Supported,
         "serve: yes or no (the default): serve QUIC too, on UDP at the address and port of --listen, a second socket that you ask for; with TLS 1.3, the listener's certificate and the ALPN podssh-relay/1; each stream one connection of HTTP/1.1 to the same routes; /relays.json offers it as forward.quic, and podssh's client races it before TCP (PODSSH_QUIC)", None),
+    // The roads of a deployment's middleware (T-1133).
+    row(None, "token-secret", Some("SCOPE=FILE"), FlagKind::Supported,
+        "serve: make and take the tokens of SCOPE (forward or iroh) under the secret in FILE, a deployment's MINT_SECRET, as its Worker does. A token is ephm1.EXPIRY.SCOPE.MAC, MAC the hexadecimal HMAC-SHA256 of ephm-token-v1, EXPIRY and SCOPE, one a line. This way, a token of that Worker works here, and one of here works there. Repeatable, once for each scope. FILE is read once, and one line end after the secret is cut. With no flag for a scope, the file of PODSSH_TOKEN_SECRET_FORWARD or PODSSH_TOKEN_SECRET_IROH serves. With iroh, iroh's relay at /relay asks each client for a live token of iroh. A client sends it as Authorization: Bearer TOKEN or ?token=TOKEN. POST /v1/mint at a name with the label iroh mints one. With no such flag, the secret is one of this run, and iroh's relay asks for no token", None),
+    row(None, "derp-keys-url", Some("URL"), FlagKind::Supported,
+        "serve: fetch the node keys that DERP admits from the https:// URL, in the format of --derp-keys. It asks each 60 s, through the proxy of this host, with the bearer token of --derp-keys-token. Each answer is written whole to the file of --derp-keys, which a restart reads. DERP admits nobody until the first answer is written, and a copy older than 30 days admits nobody. The lines name the URL's host alone", None),
+    row(None, "derp-keys-token", Some("FILE"), FlagKind::Supported,
+        "serve --derp-keys-url: the bearer token of the URL, the first line of FILE, read again for each fetch and never shown (default: the file of PODSSH_DERP_KEYS_TOKEN)", None),
+    row(None, "stun", Some("ADDR:PORT"), FlagKind::Supported,
+        "serve: answer STUN Binding requests on UDP at ADDR:PORT (3478 for the STUNPort of a DERP server), a socket that you ask for: each request gets its source address in XOR-MAPPED-ADDRESS, and any other datagram gets no answer; /health names it as roads.stun", None),
+    row(None, "iroh-qad", Some("ADDR:PORT"), FlagKind::Supported,
+        "serve: serve iroh's QUIC address discovery on UDP at ADDR:PORT (7842, iroh's port), a socket that you ask for: iroh-relay's own QUIC server, with the listener's certificate; /health names it as roads.qad; needs a build with the iroh road", None),
+    row(None, "http-listen", Some("ADDR:PORT"), FlagKind::Supported,
+        "serve: also listen for cleartext HTTP on ADDR:PORT (80 most often), a listener that you ask for. /generate_204 answers the probe of a captive portal of Tailscale and iroh, with its challenge. Each other request goes to the same name and path over HTTPS (308). No route of the relay answers there", None),
+    row(None, "print-unit", None, FlagKind::Supported,
+        "serve: print the system unit of systemd that runs this command line, on stdout, and serve nothing. It runs as an account of the service alone (DynamicUser), with its state in /var/lib/podssh-relay as podssh's cache. It keeps the bind of a port under 1024 alone, and bounds its memory for a host of 1 GB. Each file of --token-secret and --derp-keys-token is a credential of systemd (LoadCredential), whose path the role reads in its variable. Give each such FILE by its absolute path", None),
 ];
 
 /// `--cover-credential`: the delegated credential of a cover relay on the

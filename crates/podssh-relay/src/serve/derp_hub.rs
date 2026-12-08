@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
@@ -37,6 +37,9 @@ pub(super) struct Client {
 pub struct Hub {
     secret: Secret,
     keys: Option<PathBuf>,
+    /// How old the file may be, where a fetch keeps it (T-1133): past it,
+    /// the hub admits nobody.
+    stale: Option<Duration>,
     pub(super) clients: Mutex<HashMap<Key, Client>>,
     next: AtomicU64,
 }
@@ -47,13 +50,19 @@ pub(super) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 impl Hub {
     pub fn new(secret: Secret, keys: PathBuf) -> Hub {
-        Hub { secret, keys: Some(keys), clients: Mutex::default(), next: AtomicU64::new(0) }
+        Hub { secret, keys: Some(keys), stale: None, clients: Mutex::default(), next: AtomicU64::new(0) }
+    }
+
+    /// A hub for the keys of a file that a fetch writes (T-1133): a file
+    /// written more than `stale` ago, or not yet, admits nobody.
+    pub fn fetched(secret: Secret, keys: PathBuf, stale: Duration) -> Hub {
+        Hub { stale: Some(stale), ..Hub::new(secret, keys) }
     }
 
     /// A hub that admits each node key, as derper with no
     /// `--verify-clients`: for a role whose owner mints for anyone (T-720).
     pub fn open(secret: Secret) -> Hub {
-        Hub { secret, keys: None, clients: Mutex::default(), next: AtomicU64::new(0) }
+        Hub { secret, keys: None, stale: None, clients: Mutex::default(), next: AtomicU64::new(0) }
     }
 
     /// The server's public key, which its first frame and its 101 name.
@@ -65,8 +74,41 @@ impl Hub {
     /// An open hub admits each key.
     pub(super) fn admits(&self, key: &Key) -> Result<bool, String> {
         match &self.keys {
-            Some(keys) => Ok(read_keys(keys)?.contains(key)),
+            Some(keys) => {
+                self.fresh(keys)?;
+                Ok(read_keys(keys)?.contains(key))
+            }
             None => Ok(true),
+        }
+    }
+
+    /// `Err` where a fetch keeps the file and its last write is older than
+    /// the hub takes, or it has none yet.
+    fn fresh(&self, keys: &std::path::Path) -> Result<(), String> {
+        let Some(stale) = self.stale else { return Ok(()) };
+        let written = std::fs::metadata(keys).and_then(|m| m.modified());
+        let Ok(written) = written else {
+            return Err(format!("{}: no list of node keys was fetched yet", keys.display()));
+        };
+        let age = SystemTime::now().duration_since(written).unwrap_or_default();
+        if age > stale {
+            let days = |d: Duration| d.as_secs() / 86_400;
+            return Err(format!(
+                "{}: the list of node keys was fetched {} days ago, past its {} days",
+                keys.display(),
+                days(age),
+                days(stale)
+            ));
+        }
+        Ok(())
+    }
+
+    /// Whether it admits a key now: open, or its file read and fresh, which
+    /// `/health` says as `roads.derp`.
+    pub fn ready(&self) -> bool {
+        match &self.keys {
+            Some(keys) => self.fresh(keys).is_ok() && read_keys(keys).is_ok(),
+            None => true,
         }
     }
 

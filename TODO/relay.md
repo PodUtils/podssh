@@ -131,7 +131,7 @@ Measured on `3ee70dc` (`PODSSH_OFFLINE=1`, stdin from `/dev/null`): `podssh rela
 ("'relay' is not implemented yet; nothing was done."). Its help shows `--relay-host URL`
 (`crates/podssh-cli/src/flags.rs` lines 315-316 at `af0a163`), not the `HOSTS` of the other commands (lines
 169-170, 326-327, 337-338). Read: `/trace` needs a forward token in `X-Relay-Token`
-(`docs/relay.md:774-775`). The `health` function of `doctor`
+(`docs/relay.md:778-779`). The `health` function of `doctor`
 (`crates/podssh-cli/src/doctor/relay_checks.rs:113-130`) already makes a verified `/health`
 request; `PodUtils/podssh:crates/podssh-relay/src/pool.rs:178-204` fetches `/relays.json`. `https_get` sends no
 token header (`PodUtils/podssh:crates/podssh-ws/src/client.rs:294-305`); `https_request` takes headers (lines
@@ -284,7 +284,7 @@ nothing, and a host that does not start TLS, each cost the 20 s limit before the
 4. Print one note for each moved host: "trying HOST last: it failed N s ago (REASON)".
 5. Ignore a record with a time in the future (a clock that moved).
 6. `doctor` and `status` (T-051) show the records. State the window in THE RELAY section of the
-   manual (`crates/podssh-cli/src/man/facts.rs:354-368`) and in `docs/relay.md:109-373`.
+   manual (`crates/podssh-cli/src/man/facts.rs:355-369`) and in `docs/relay.md:109-373`.
 7. This is retry policy across runs. T-220 shortens the wait inside one run; the two work
    together.
 
@@ -594,7 +594,7 @@ pairs need, and the file of Decision 1.
 
 # T-062: Measure whether the relay's backpressure close (1013) operates
 
-**Source:** `docs/relay.md:798-810`; the reverse close table of the pinned contract
+**Source:** `docs/relay.md:802-814`; the reverse close table of the pinned contract
 (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:185`); the comment on the SSH
 window (`crates/podssh-ssh/src/run.rs` lines 25-29 at `80f20bf`).
 **Category:** measurement
@@ -612,8 +612,8 @@ rule is true.
 
 ## Premise
 
-Not measured. Read: `docs/relay.md:787` gives the forward codes `1013` `client receive backlog`
-and `target write backlog` (2 MiB queued), read from the relay's source; `docs/relay.md:798-810`
+Not measured. Read: `docs/relay.md:791` gives the forward codes `1013` `client receive backlog`
+and `target write backlog` (2 MiB queued), read from the relay's source; `docs/relay.md:802-814`
 says that no frame is dropped, and that the check reads `bufferedAmount`, which Workers may not
 supply. The comment on the SSH window (`crates/podssh-ssh/src/run.rs` lines 25-29 at `80f20bf`)
 said that the relay drops a frame when more than 1 MiB waits (`1011 relay backpressure`). That is
@@ -636,7 +636,7 @@ so the comment applied a rule of the reverse path to the forward path.
 4. The other direction (`target write backlog`) needs a slow target; record it as not measured
    when none is at hand.
 5. Write the result into the comment on the window (`crates/podssh-ssh/src/run.rs:30-34`) and
-   into `docs/relay.md:798-810`. Change the window (512 KiB) only if the result asks for it.
+   into `docs/relay.md:802-814`. Change the window (512 KiB) only if the result asks for it.
 
 ## Decision
 
@@ -669,10 +669,10 @@ size, which shows that the target and the path work. The slow run then gives the
 ## Correction
 
 2026-10-08, T-024: the comment on the SSH window now gives the forward path's rule that
-`docs/relay.md:787` reads from the relay's source: `1013` when 2 MiB wait, and no frame dropped
+`docs/relay.md:791` reads from the relay's source: `1013` when 2 MiB wait, and no frame dropped
 (`crates/podssh-ssh/src/run.rs:30-33`). The two texts agree now. The question of this entry
 stays: whether the relay's check operates at all (it reads `bufferedAmount`,
-`docs/relay.md:798-810`).
+`docs/relay.md:802-814`).
 
 2026-10-31. The blocker cleared: the operator made the relay's own loop the
 target (Q42, `docs/decisions.md`). The target of item 1 is the relay
@@ -783,7 +783,7 @@ listener" (lines 86-88 at `22c3b88`), and the ruling on Q10 allows more than one
    a slow target also starts the next host. Measure the open times through a proxy in the box,
    and record D in `docs/STATUS.md`.
 3. Send a Close to each attempt that is not kept, at once. The relay then frees the target
-   socket within 15 s (`docs/design.md:770-772`, `docs/relay.md:783`); the target still sees one
+   socket within 15 s (`docs/design.md:770-772`, `docs/relay.md:787`); the target still sees one
    short connection, because the relay dials it before the upgrade.
 4. One mint at a time for each relay deployment (single flight, keyed as T-057 keys the cache),
    against the brake of `docs/relay.md:697`. When the minting attempt is the silent one, the next
@@ -1790,7 +1790,7 @@ Measured on 2026-10-31 by T-062, twice from a cloud container and once from GitH
 through the relay's own loop, a pair's node gave the relay each of 48 MiB within 15 s, while the
 outer forward client read 16 KiB/s. After 90 s the client had read 1.46 MB, and no Close had
 come; 48.9 MB that it had not read had left the node, and the relay or its edge held them
-(`docs/STATUS.md`, "The relay"). Read: the forward codes in `docs/relay.md:787` (2 MiB queued),
+(`docs/STATUS.md`, "The relay"). Read: the forward codes in `docs/relay.md:791` (2 MiB queued),
 and the reverse row of the pinned contract
 (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:185`, 1 MiB). The forward check
 reads `bufferedAmount`, which Workers may not supply (`docs/relay.md`, "Backpressure").
@@ -2123,7 +2123,7 @@ in; the code compiles it in, and the live check never reads `/relays.json`.
   `max_frame_bytes`; `crates/podssh-cli/src/relay_diag_text.rs:116-129`), and a test asserts a
   stand-in's `max_frame_bytes` of 262144 (`crates/podssh-cli/tests/relay.rs:261`).
 - Read: to a node, the resumable layer resumes after the relay's `1009` at the cap
-  (`docs/relay.md:717-723`); a forward session has no layer.
+  (`docs/relay.md:721-727`); a forward session has no layer.
 
 ## Approach
 
@@ -2236,8 +2236,8 @@ relay's operator has no way to move the binaries in the field to another deploym
   in regions of AWS, GCP and Azure, each a name of the same domain (`:30-68`). Inferred: each is a
   placement of the same Worker.
 - Read: the pairs of the reverse road live on the control host alone
-  (`PodUtils/podssh:crates/podssh-relay/src/pair.rs:1-4`; `docs/relay.md:892-897`). The audit cited
-  `docs/relay.md:884-889`; the fact is at `:892-897`.
+  (`PodUtils/podssh:crates/podssh-relay/src/pair.rs:1-4`; `docs/relay.md:896-901`). The audit cited
+  `docs/relay.md:888-893`; the fact is at `:896-901`.
 - Read: a release binary is uploaded or copied into its host, which cannot build it or download
   it (Q48, `docs/decisions.md:79`); a machine keeps one token for each deployment, and podssh
   "never sends a token to a deployment that did not mint it" (`docs/decisions.md:118`).
@@ -3166,7 +3166,7 @@ URL written into each result, and a download target that is no test target of `A
   (`crates/podssh-cli/src/ping/mod.rs:178-183`), with `--json`.
 - Read: `doctor`'s `forward` proves both legs by one of GitHub's published host keys
   (`crates/podssh-cli/src/doctor/relay_checks.rs:218-254`); `--quick` keeps the relay's sections and
-  `--jobs 1` runs them one at a time (`crates/podssh-cli/src/flags/relay.rs:229-234`).
+  `--jobs 1` runs them one at a time (`crates/podssh-cli/src/flags/relay.rs:244-249`).
 - Read: `podssh relay trace` asks the relay to dial a target and gives its own times
   (`crates/podssh-cli/src/relay_diag.rs:184-187`); `relay info` gives the pool
   (`crates/podssh-cli/src/relay_diag.rs:135-137`).
@@ -3313,7 +3313,7 @@ working hosts, which a measurement can make.
   default list is the default host, then the pool in its order
   (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:131-152`).
 - Read: the alternates are the cached pool, in the order of `/relays.json`
-  (`PodUtils/podssh:crates/podssh-relay/src/pool.rs:107-122`); `docs/relay.md:818-820` says that `/relays.json`
+  (`PodUtils/podssh:crates/podssh-relay/src/pool.rs:107-122`); `docs/relay.md:822-824` says that `/relays.json`
   ranks relays by the edge that answered, and that its `score_ms` did not agree with the measured
   latency.
 - Read: `podssh ping`'s leg times the token, the dial, TLS and the upgrade of one host, and its
@@ -3615,7 +3615,7 @@ to hosts that the session does not use.
 - Read: the pool's refresh after a mint is a request of its own in the background
   (`PodUtils/podssh:crates/podssh-relay/src/open.rs:408-419`): one request to the host that minted, at most once in
   7 days.
-- Read: the contract's `?dial=lazy` (`docs/relay.md:757-760`): the relay dials the target on the
+- Read: the contract's `?dial=lazy` (`docs/relay.md:761-764`): the relay dials the target on the
   client's first byte, so a probe with it and no byte reaches no target.
 - Read: Q83, the experience of a user first (`docs/decisions.md:41`), and Q73, `doctor`'s sections
   at once (`docs/decisions.md:51`).
@@ -3845,8 +3845,8 @@ changes with the edge", which is not true of the role: it has no edge and gives 
   (`PodUtils/podssh:crates/podssh-relay/src/rank_list.rs:146-154`), both from the cache; `doctor` words them
   (`crates/podssh-cli/src/doctor/relay_checks.rs`, lines 39-52 at `366f511`).
 - Read: podssh's own relay role answers `/relays.json` with `you.edge_colo` null
-  (`crates/podssh-relay/src/serve/docs.rs:55`) and its one host at rank 0 and score 0
-  (`crates/podssh-relay/src/serve/docs.rs:69-73`).
+  (`crates/podssh-relay/src/serve/docs.rs:79`) and its one host at rank 0 and score 0
+  (`crates/podssh-relay/src/serve/docs.rs:93-97`).
 
 ## Approach
 
@@ -3980,18 +3980,18 @@ samples hold.
 - Read: `docs/relay-operator.md` has no item on `/relays.json`'s rank or `score_ms`: its sections
   "Defects on the relay's side" (`docs/relay-operator.md:34`) and "Questions about the contract"
   (`docs/relay-operator.md:430`) name other changes.
-- Read: `docs/relay.md:851-852` says "ranks relays by the Cloudflare edge that answered, which
+- Read: `docs/relay.md:855-856` says "ranks relays by the Cloudflare edge that answered, which
   changes between identical calls" (measured 2026-10-01); #125 measured it again on 2026-11-03,
   through one proxy: three calls answered by NRT, SIN and ARN, each of the 37 hosts with another
   rank and score between the first and the third.
 - Read: the relay's document says that `/relays.json` "ranks the pool for your edge colo and the
   target" and documents its own `?prefer=`, `?region=`, `?relay=` and `?spread=`
   (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:70-71`); the record reads only
-  `?relay=` (`docs/relay.md:823-824`), so whether one of the others pins the rank is not known.
+  `?relay=` (`docs/relay.md:827-828`), so whether one of the others pins the rank is not known.
 - Read: the relay's `policy.note`, as #125 quotes it: "score_ms is a static estimate of client to
   relay to target round trip; probe /health on each host and keep the fastest for your path".
 - Read: podssh's own relay role serves its one host, with `you.edge_colo` null and a score of 0
-  (`crates/podssh-relay/src/serve/docs.rs:55`, `crates/podssh-relay/src/serve/docs.rs:69-73`), so
+  (`crates/podssh-relay/src/serve/docs.rs:79`, `crates/podssh-relay/src/serve/docs.rs:93-97`), so
   each call gets the same answer there, with no vantage to pin.
 - Read: podssh's default list takes the relay's order only where no rank and no samples hold for
   this egress, or with `RelayRank no` (`docs/relay.md:392-403`).
@@ -4053,15 +4053,15 @@ this host and none of the document's `you`; both checks pass with the new citati
   path"); and no field names the vantage of `score_ms`. So no parameter that the document names
   says that it pins the rank and the score to one vantage, and no client entry follows (the
   Decision). The reading is in the item and in `docs/relay.md`
-  (`docs/relay-operator.md:486-495`, `docs/relay.md:834-839`).
+  (`docs/relay-operator.md:486-495`, `docs/relay.md:838-843`).
 - Step 2: item 20 of the note, "A rank and a score that two calls can compare", under "Questions
   about the contract" (`docs/relay-operator.md:465-506`), with this entry and #125: the
   measurements of 2026-10-01 and of #125's three calls; the two forms that would make two answers
   comparable; the parameters of step 1; and "In podssh": T-606, T-607 and T-608, T-610 and T-618,
   and the role's one host, which `relay info` reads as no estimate.
 - Step 3: `docs/relay.md`, "Relay facts for a client that selects a relay"
-  (`docs/relay.md:816-843`): #125's measurement after the one of 2026-10-01, which keeps its words
-  (`docs/relay.md:820-822`), the parameters of step 1, podssh's own order, and the item's place.
+  (`docs/relay.md:820-847`): #125's measurement after the one of 2026-10-01, which keeps its words
+  (`docs/relay.md:824-826`), the parameters of step 1, podssh's own order, and the item's place.
 - `python scripts/check-repo.py`: passed. `cargo todo check`: the record agrees.
 
 # T-629: `podssh relay serve` keeps each capability of its start after the bind, while it serves each client
@@ -4084,12 +4084,12 @@ so a fault in any of them runs with more than the role needs. Nothing after the 
 
 Read at `2042200`:
 
-- `crates/podssh-cli/src/relay_serve.rs:248` says "let listener = std::net::TcpListener::bind(listen)",
-  and `:154` reads its address; the runtime and its two workers come later, in
+- `crates/podssh-cli/src/relay_serve.rs:300` says "let listener = std::net::TcpListener::bind(listen)",
+  and `:185` reads its address; the runtime and its two workers come later, in
   `crates/podssh-cli/src/relay_serve.rs:297`, which says "worker_threads(2)". Between the two the
   process has one thread, so a drop there holds for each thread made after it. The issue's line
   numbers are of an older tree; the order is as it says.
-- The listener is the user's (Q1): `crates/podssh-cli/src/relay_serve.rs:123` says
+- The listener is the user's (Q1): `crates/podssh-cli/src/relay_serve.rs:147` says
   "crate::pipe::listen::allowed()?;" before the bind.
 - No source of the workspace calls `prctl` or `capset` (searched for `capset`, `NO_NEW_PRIVS` and
   `CAPBSET`), so no step drops a privilege today.
@@ -4098,7 +4098,7 @@ Read at `2042200`:
   (`crates/podssh-relay/src/serve/reverse/pairs.rs:296`), and ACME's cache at each renewal. A root
   that dropped `CAP_DAC_OVERRIDE` reads a file of another owner only as its mode lets uid 0
   (Inferred from capabilities(7); not measured here).
-- `crates/podssh-cli/Cargo.toml:254` says "[target.'cfg(unix)'.dependencies]" above the binary's
+- `crates/podssh-cli/Cargo.toml:258` says "[target.'cfg(unix)'.dependencies]" above the binary's
   `libc` row, so the calls need no new crate and no C of a library crate (rule 4 of `AGENTS.md`).
 - `crates/podssh-cli/src/exitmap.rs:178` says "Fault::Capability => own(sysexits::EX_CONFIG, Some(Class::Unsupported))":
   78 is this host not set up for the mode.
@@ -4232,13 +4232,13 @@ Read at `2042200`:
 - `crates/podssh-relay/src/serve/policy.rs:130-132` hands a name to the host's proxy unresolved only with
   `private`, so a role without `--allow-private` checks each address that it dials.
 - The flag: `crates/podssh-cli/src/flags/relay.rs:69` (the row `allow-private`),
-  `crates/podssh-cli/src/relay_serve.rs:197` says "private: s.allow_private", and the role behind a
+  `crates/podssh-cli/src/relay_serve.rs:230` says "private: s.allow_private", and the role behind a
   quick tunnel the same in `crates/podssh-cli/src/node_quick_relay.rs:114`.
 - Each road of the role goes through `Policy::plan`: `/connect/`
   (`crates/podssh-relay/src/serve/forward.rs:109`), the resumable layer
   (`crates/podssh-relay/src/serve/layer.rs:197`), the HTTP road
   (`crates/podssh-relay/src/serve/http_road/mod.rs:199`) and `/trace`
-  (`crates/podssh-relay/src/serve/docs.rs:136`); one change there serves each.
+  (`crates/podssh-relay/src/serve/docs.rs:160`); one change there serves each.
 - podssh has this list already for an exit: `podssh node --exit --routes` takes ranges
   (`crates/podssh-cli/src/node_exit.rs:96`), each a `Range` of `ADDR/BITS` or one address
   (`crates/podssh-cli/src/net/policy_words.rs`, lines 123 at `c3a9b89` and on), and an address that is not public is let
@@ -4360,14 +4360,14 @@ Read at `2042200`:
 
 - One counter for both ways: `crates/podssh-relay/src/serve/forward.rs:262` says
   "let moved = Arc::new(AtomicU64::new(0));", and `:352` ends the session at the cap;
-  `crates/podssh-relay/src/serve/mod.rs:110` says "Payload bytes, both ways together." The counter
+  `crates/podssh-relay/src/serve/mod.rs:118` says "Payload bytes, both ways together." The counter
   dies with its session.
 - A token names no key: `crates/podssh-relay/src/serve/tokens.rs:61` MACs the expiry alone under the
-  run's secret, which `:52` draws at each start, so a restart ends each token
+  run's secret, which `:127` draws at each start, so a restart ends each token
   (`docs/relay.md:94` says "a token is the contract's form under a secret of the run"). A ledger keyed
   by the token, as the issue first proposes, would count a principal that the next mint or restart
   replaces; the issue's own Risks say so.
-- The key is known at the mint: `crates/podssh-relay/src/serve/mod.rs:444-448` takes the key that
+- The key is known at the mint: `crates/podssh-relay/src/serve/mod.rs:381-385` takes the key that
   proved itself, and drops it after its line.
 - The role keeps one private file already, by an atomic writer (`crates/podssh-relay/src/serve/reverse/pairs.rs:462`)
   and a SHA-256 of each token (`:461`).
@@ -4643,7 +4643,7 @@ Read at `2042200`:
   takes nothing.
 - So an SSH client, whose version line begins `SSH-`, meets the cleartext road, which reads an HTTP
   head (`crates/podssh-relay/src/serve/cleartext.rs:60`) under the role's 30 s
-  (`crates/podssh-relay/src/serve/mod.rs:95`): the client waits for a banner that never comes, then is
+  (`crates/podssh-relay/src/serve/mod.rs:103`): the client waits for a banner that never comes, then is
   cut (Inferred from the code; not measured). With `--cleartext no` it meets TLS, which fails at once.
 - The node's check of a standard sshd peeks for the version line in the same way
   (`PodUtils/podssh:crates/podssh-relay/src/reverse/sshd.rs:1-5`), each 20 ms (`:32`); the word is the node's
@@ -4737,7 +4737,7 @@ listener given no sshd, and OpenSSH's login through the role's port fails.
 
 2026-11-05 (the drafting agent of T-644). Two citations of the Premise name other lines, at
 `2042200` as at this draft. The role's 30 s for a request's head is `HEAD_WAIT`:
-`crates/podssh-relay/src/serve/mod.rs:98` says "const HEAD_WAIT". The policy refuses the loopback
+`crates/podssh-relay/src/serve/mod.rs:106` says "const HEAD_WAIT". The policy refuses the loopback
 as an address that is not public:
 `crates/podssh-relay/src/serve/policy.rs:170` says "self.unlisted(&wanted)", and
 `crates/podssh-relay/src/serve/policy.rs:219` says "ip.is_loopback()". What the Premise says of them
@@ -4754,7 +4754,7 @@ holds. Its Approach, item 3, now follows the Decision of 2026-11-05.
   `TCP_NODELAY` and says its end; another start goes to the cleartext road, or to TLS with
   `--cleartext no`. An sshd that does not answer gets the client one line
   (`crates/podssh-relay/src/serve/sshd.rs:119`). The binary: `--sshd ADDR:PORT`
-  (`crates/podssh-cli/src/flags/relay.rs:106`), read at `crates/podssh-cli/src/relay_serve.rs:125`
+  (`crates/podssh-cli/src/flags/relay.rs:106`), read at `crates/podssh-cli/src/relay_serve.rs:149`
   (an address, else 64) and named in the first line; with another subcommand, 64. The manual (the
   row and a note of `relay serve`), `docs/relay.md` ("SSH on the relay role's port"),
   `docs/cli.md`, `docs/mesh.md` and `SECURITY.md` say it. The gate runs `relay_serve_sshd` in its
@@ -4804,14 +4804,14 @@ the start with a path that was never one.
 
 Read at `2042200`:
 
-- `crates/podssh-cli/src/relay_serve.rs:232-245` reads `keys:` and makes the rest a path, with no
+- `crates/podssh-cli/src/relay_serve.rs:268-297` reads `keys:` and makes the rest a path, with no
   other form; `crates/podssh-cli/src/relay_serve.rs` at `fed191c`, lines 292-299, reads it at the start, and a file that
   does not read stops it (78). The role behind a quick tunnel reads the same words
   (`crates/podssh-cli/src/node_quick_relay.rs:77`).
 - The list is read again for each request: `crates/podssh-relay/src/serve/keys.rs` at `fed191c`, line 80, and
   `crates/podssh-relay/src/serve/keys.rs:87` says "this relay cannot read its list of keys";
   `docs/relay.md` at `fed191c`, line 849, says "read again for each request".
-- `crates/podssh-relay/src/serve/mod.rs:144` holds the list as a path; the net's members are a source
+- `crates/podssh-relay/src/serve/mod.rs:152` holds the list as a path; the net's members are a source
   that the binary gives (`crates/podssh-relay/src/serve/keys.rs:33`), which `--mint net` reads from the
   owner's signed document (T-455): a list that comes from elsewhere and is signed exists already.
 - A list fetched over HTTPS exists for Shadowsocks: a cap of 1 MiB
@@ -4936,7 +4936,7 @@ Read at `2042200`:
   (`crates/podssh-relay/tests/opentunnel_stand_in/parse.rs:110` for the record's length, `:120` for the
   name), and routing by a name's label in OpenTunnel's road (crates/podssh-relay/src/opentunnel/wire.rs:206 at `b9c04657`).
 - A node that ends a visitor's TLS with a name of its own exists for OpenTunnel (T-530):
-  `crates/podssh-relay/Cargo.toml:183` says "the key and the CSR of its" name come from the binary.
+  `crates/podssh-relay/Cargo.toml:186` says "the key and the CSR of its" name come from the binary.
 - Publishing a local HTTP service at a public name is T-180 (`podssh funnel`, TLS at the quick tunnel's
   edge); this entry is the role's form, with TLS at the node.
 
@@ -5248,13 +5248,13 @@ patch and rebuild the binary.
 
 ## Premise
 
-- `crates/podssh-relay/src/serve/mod.rs:121` (`impl Default for Limits`) holds the six values: 10 s,
+- `crates/podssh-relay/src/serve/mod.rs:129` (`impl Default for Limits`) holds the six values: 10 s,
   180 s, 12 h, 64 MiB, 25 s and 15 s.
-- The CLI plumbs one of them: `crates/podssh-cli/src/relay_serve.rs:69` (the settings row),
-  `crates/podssh-cli/src/relay_serve.rs:124` (`get("keepalive")`),
-  `crates/podssh-cli/src/relay_serve.rs:118` (the parser, 1 to 3600 s) and
-  `crates/podssh-cli/src/relay_serve.rs:198` (`Limits { keepalive, ..Limits::default() }`).
-- `/relays.json` is written from `cfg.limits`: `crates/podssh-relay/src/serve/docs.rs:75` writes
+- The CLI plumbs one of them: `crates/podssh-cli/src/relay_serve.rs:87` (the settings row),
+  `crates/podssh-cli/src/relay_serve.rs:148` (`get("keepalive")`),
+  `crates/podssh-cli/src/relay_serve.rs:142` (the parser, 1 to 3600 s) and
+  `crates/podssh-cli/src/relay_serve.rs:231` (`Limits { keepalive, ..Limits::default() }`).
+- `/relays.json` is written from `cfg.limits`: `crates/podssh-relay/src/serve/docs.rs:99` writes
   `connect_timeout_ms`, `idle_timeout_ms`, `max_session_ms` and `max_session_bytes`. It does not
   write the keepalive.
 - `half_closed` is read at `crates/podssh-relay/src/serve/forward.rs:165`. It bounds the drain
@@ -5271,7 +5271,7 @@ patch and rebuild the binary.
 1. Add `--idle SECONDS` (1 to 86400), `--session-hours H` (1 to 168), `--max-session-mib M`
    (1 to 4096) and `--connect SECONDS` (1 to 120). Each has a settings row, a parser beside the
    `--keepalive` one, and a place in the `Limits` literal at
-   `crates/podssh-cli/src/relay_serve.rs:198`. A bad value is a usage refusal (exit 64), as
+   `crates/podssh-cli/src/relay_serve.rs:231`. A bad value is a usage refusal (exit 64), as
    `--keepalive`'s is.
 2. The defaults are the `pod-services` facts that `crates/podssh-relay/src/relay.rs` reads, not
    the literals of `Limits::default()`, so that the role and the clients have one source. Move
@@ -5751,7 +5751,7 @@ Plant: change one byte of a codec; the vector test fails.
   through `podssh_ws::frame`. Only the relay role's tokens are podssh's own code
   (`crates/podssh-relay/src/serve/tokens.rs`).
 - "A test vector exists for iroh's tickets only" (`docs/design.md:1604`) held at the reading of the
-  entry; since T-712, `docs/relay.md:2068` gives vectors of the liveness member too, and
+  entry; since T-712, `docs/relay.md:2072` gives vectors of the liveness member too, and
   `pod-identity`'s tests pin the key of the seed `0x11` (which `grants.json` uses, so both agree).
 - The Approach's `HELLO` is the layer's `GREETING` and `OPEN` (`Hello` in `pod-session`): the page
   names those records.
@@ -5878,7 +5878,7 @@ all. One client can hold thousands of connections (30 s each before TLS begins);
 
 - The review: the accept loop of `crates/podssh-cli/src/relay_serve.rs` (`let Ok((tcp, peer)) = accepted else
   { continue };`, then a spawn), with no count and no pause (lines 448-454 at `4489df2`; the loop is at
-  `crates/podssh-cli/src/relay_serve.rs:416` since the change).
+  `crates/podssh-cli/src/relay_serve.rs:398` since the change).
 - The review: `crates/podssh-relay/src/serve/brake.rs:76-104` (`Who`) already groups an IPv4 address and an
   IPv6 /64; `crates/podssh-cli/src/relay_serve/limits.rs:1-11` has no bound of connections.
 
@@ -6173,10 +6173,10 @@ test fail when a new unauthenticated route appears without an entry in an allow-
 ## Premise
 
 - The router: `crates/podssh-relay/src/serve/mod.rs:317-352`; the list of the role's own paths,
-  `crates/podssh-relay/src/serve/mod.rs:276-279`.
+  `crates/podssh-relay/src/serve/mod.rs:284-287`.
 - The probes need no token (`crates/podssh-relay/src/serve/probe.rs:11`).
 - These documents are the relay contract's, which podssh's clients read from any relay host:
-  `docs/relay.md:63-66` and the section "Diagnostics" (`docs/relay.md:946-950`); `podssh relay
+  `docs/relay.md:63-66` and the section "Diagnostics" (`docs/relay.md:950-954`); `podssh relay
   spec`, `relay status`, `relay info` and `relay trace` ask them, and `doctor --stream` asks the
   probes.
 - The role has no local control socket: no file of `crates/podssh-relay/src/serve/` binds a
@@ -6330,7 +6330,7 @@ SIGHUP test of `serve_certs`, which starts a role with no cover) passed. The fil
 - `Control::bind` called `UnixListener::bind(path)` with no check of the length
   (`crates/podssh-relay/src/serve/control.rs:42` now, the one branch of a path that fits), and
   the standard library refuses a longer path ("path must be shorter than SUN_LEN"). The role ends
-  at once with that line and 78 (`crates/podssh-cli/src/relay_serve.rs:178`), before its port file.
+  at once with that line and 78 (`crates/podssh-cli/src/relay_serve.rs:211`), before its port file.
 - The test sent the role's stderr to `Stdio::null()` (the line `cmd.stdin(Stdio::null())` of
   `Place::serve`, `crates/podssh-cli/tests/cover_credential.rs:89` now) and waited on the events of
   stdout and the port file alone, with `until` (`crates/podssh-cli/tests/serve_certs/mod.rs:134`),
@@ -7305,9 +7305,9 @@ upgrade and refusal is a line on stdout".
 
 ## Approach
 
-1. One place: `Config::refused` (`crates/podssh-relay/src/serve/mod.rs:236`) gives the answer and its line, in
+1. One place: `Config::refused` (`crates/podssh-relay/src/serve/mod.rs:244`) gives the answer and its line, in
    T-1016's shape: `refused STATUS WHY client=ADDR [pair=NAME] [target=HOST:PORT] at=TIME`; where `Refused::logged`
-   keeps a cause, that line in its place. `Config::say_refused` (`crates/podssh-relay/src/serve/mod.rs:264`) for
+   keeps a cause, that line in its place. `Config::say_refused` (`crates/podssh-relay/src/serve/mod.rs:272`) for
    the HTTP road, which answers in its own form.
 2. `forward.rs` and `layer.rs`: the wrong token, the budget and the policy through it; the HTTP road's policy;
    `halt::refused` and the reverse road's 403 through it.
@@ -7636,8 +7636,8 @@ Drafted 2026-12-03 (no build in the draft; the lead fills each UNVERIFIED).
 - `Refused::logged` of a target not dialed was `refused {target}: {why}`
   (`crates/podssh-relay/src/serve/policy.rs:106`).
 - SIGHUP chained `cfg.usage.lines()`, whose empty case is the line of no key
-  (`crates/podssh-cli/src/relay_serve.rs:454`, `crates/podssh-relay/src/serve/usage.rs:266`).
-- `listen_of` passed a name with a port on to the bind (`crates/podssh-cli/src/relay_serve/args.rs:157`), as T-943
+  (`crates/podssh-cli/src/relay_serve.rs:436`, `crates/podssh-relay/src/serve/usage.rs:266`).
+- `listen_of` passed a name with a port on to the bind (`crates/podssh-cli/src/relay_serve/args.rs:186`), as T-943
   chose.
 
 ## Approach
@@ -7758,3 +7758,183 @@ The whole suite after the five merges of 2026-12-04 found one more test of the o
 `a_wildcard_certificate_is_refused_with_or_without_a_cover`, asked for `--cover` in the line without a cover too,
 which is finding 5 itself. It now asks for the flag that gave the leaf (`podssh relay serve: --cert `) and no
 `--cover` where none was given, and passes (`--test cover_refusal`, 6 passed).
+
+# T-1133: The relay role as a deployment's middleware: Worker tokens, several ACME names, DERP's allowlist URL, STUN, QAD, `/health` roads, `/llms.txt`, `--print-unit`
+
+**Source:** the operator's ruling of 2026-12-08 on relay middlewares (the contract "Relay middlewares", section "What
+the role must have", items 1 to 8, in the operator's setup repository), given to this session by the operator's
+setup session
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** done
+
+## Problem
+
+The operator makes VPS middlewares the default route of the three public relays (the ssh relay, the ts relay's DERP,
+the iroh relay), each running `podssh relay serve` on its own DNS-only names, with each relay's Worker as the fallback.
+The role lacked what that needs: a token of the role was its own (a random key of the run, a MAC in base64 of
+`ephm1.EXP.forward`), so a Worker's token was refused there and the role's at the Worker; `--acme` took one name, and
+a middleware has three; DERP admitted the keys of a file that its owner edits, not the ts Worker's allowlist; iroh's
+`/relay` admitted each endpoint where the role mints for anyone, with no token; there was no STUN and no QUIC address
+discovery; `/health` had no `roads`; there was no `/llms.txt`; and no unit of systemd for the role.
+
+## Premise
+
+- `Tokens::random` and `Tokens::mac` (`crates/podssh-relay/src/serve/tokens.rs:45`, before this entry) keyed the MAC by
+  32 random bytes of the run over `ephm1.{expiry}.forward`, base64url without padding.
+- `Source::Acme { name }` and `pod_acme::order::order(client, name, served)` (PodUtils/podcrates:crates/pod-acme/src/order.rs at
+  `v0.88.0`) order one identifier; `pod_tls::server::Served` keeps one current pair and a
+  challenge for each name.
+- `derp::enable(keys)` read the file at the start, and the hub read it again at each login
+  (`crates/podssh-relay/src/serve/derp_hub.rs:66`, before this entry).
+- `meet_iroh::request` admitted each endpoint that `--mint` admits (`Door::on_connect`), with no token.
+- `docs::health` had `ok`, `version`, `contract` and no `roads` (`crates/podssh-relay/src/serve/docs.rs:20`).
+
+## Approach
+
+1. Tokens: `ephm1.<expMs>.<scope>.<mac>`, `mac` the hexadecimal HMAC-SHA256, keyed by the bytes of a secret, of
+   `ephm-token-v1\n<expMs>\n<scope>`, compared in constant time, 72 h at most (and 5 minutes of another host's clock).
+   `--token-secret SCOPE=FILE`, repeatable, scopes `forward` and `iroh`; without it, the run's random secret, as
+   before. `POST /v1/mint` mints `iroh` at a name with the label `iroh` where the role keys that scope, else `forward`.
+   The shared vectors of the contract are a test table.
+2. `--acme NAME`, repeatable: one order and one `Served` for each name (pod-acme orders one identifier at the pinned
+   tag), and a resolver (`podssh_ws::tls_server::ByName`) that gives each handshake the pair of its name, a CA's
+   validation that name's challenge, and another name the first's.
+3. `--derp-keys-url URL` with `--derp-keys-token FILE` (a bearer token, read for each ask): the list asked each 60 s
+   through the host's proxy, each answer that parses written whole over the file of `--derp-keys`, which DERP reads at
+   each login and a restart reads first; DERP admits nobody until the first answer is written, nor once the copy is
+   older than 30 days.
+4. iroh's `/relay`: with an owner's secret of `iroh`, a live `iroh` token as `Authorization: Bearer TOKEN` or
+   `?token=TOKEN`, else 401 before the upgrade.
+5. `--stun ADDR:PORT` (pod-turn's codec: each Binding request gets its source in XOR-MAPPED-ADDRESS, any other
+   datagram nothing) and `--iroh-qad ADDR:PORT` (iroh-relay's own QUIC server with its QUIC part alone, with the role's
+   resolver).
+6. `/health` gets `roads` (`forward`, `reverse`, `derp` while its list admits, `iroh`, `stun`, `qad`).
+7. `/llms.txt`, the short index of the same facts as `/llms-full.txt`, at the name asked for; both list STUN and QUIC
+   address discovery where they are on.
+8. `--print-unit`: the system unit of the command line, rendered by `pod-unit`: `DynamicUser=yes`, the state directory
+   as podssh's cache, the bind of a port under 1024 alone (given up after the bind, T-629), memory bounded for 1 GB,
+   each secret file a credential of systemd (`LoadCredential=`, read as `cred:NAME`). And `--http-listen ADDR:PORT`
+   for port 80: `/generate_204` with its challenge, and a redirect to HTTPS for each other request.
+
+## Decision
+
+- **One certificate for each name, not one certificate of three names.** The contract asks for one SAN certificate.
+  `pod-acme` at the pinned tag orders one identifier, and podssh takes a crate only by a tag of PodUtils/podcrates
+  (Rule Q3): an order of several identifiers is asked of podcrates, and the role switches to it at the take. Until
+  then each name has its own order and pair, which a client cannot tell apart from one certificate. Lost: a copy of
+  pod-acme's order in podssh (a second copy of a taken crate); waiting for a tag (the middleware waits with it).
+- **5 minutes past 72 h for a token.** A Worker mints for the whole 72 h by its clock; a middleware whose clock is a
+  second behind would refuse that token. Lost: the exact 72 h of the vectors' note, which refuses the deployment's own
+  tokens at random.
+- **The iroh token is checked before the upgrade (401), not in iroh's hook of access.** It costs no handshake, and a
+  client's error says the token. Lost: iroh's own denial after the handshake, which costs a round trip of a client
+  with no token.
+- **A secret file is read once, its last line end cut.** A Worker's secret has no line end; an `echo` adds one. Lost:
+  the bytes as they are, which would key the MAC with the line end.
+
+## Prove
+
+- Unit tables: the shared vectors, the scope of a mint by name, the iroh token's forms, `ByName`, the flags of each
+  new road, the STUN answers, the unit's lines, the copy written whole.
+- On a Linux host, a role on the loopback with each flag: a forward session with a token minted by the role and one
+  made from the vectors' construction under the same secret; a reverse pair; DERP with a stock `derpprobe` or
+  tailscaled and a stub of the allowlist URL; an iroh 1.6 client relaying with a minted token; a STUN binding; QUIC
+  address discovery; `--print-unit` checked by `systemd-analyze verify`.
+- A static musl x86_64 binary with the release's features.
+
+## Done
+
+2026-12-08, done (Linux x86_64 box, Rust 1.99.1):
+
+- Each item of the contract: `--token-secret SCOPE=FILE` (and `PODSSH_TOKEN_SECRET_FORWARD`, `PODSSH_TOKEN_SECRET_IROH`
+  where no flag names a scope), the mint of the scope of the name, the iroh token at `/relay`, `--acme` repeatable,
+  `--derp-keys-url` with `--derp-keys-token` (and `PODSSH_DERP_KEYS_TOKEN`), `--stun`, `--iroh-qad`, `--http-listen`,
+  `/health`'s `roads`, `/llms.txt`, `--print-unit`. `docs/relay.md` ("The relay role as a deployment's middleware")
+  says each; the help and the manual have each flag and variable.
+- `cargo test -p podssh-relay --features "serve iroh-serve derp quic" --lib`: 308 passed, the shared vectors among
+  them (`tokens_tests.rs`). `--test relay_meet_token --test relay_meet` with `quick`: 6 passed: n0's `ClientBuilder`
+  with a token of the deployment's construction relays, with none, with a forward token or with another secret's it is
+  refused 401; iroh-relay's `QuicClient` learns its own address from `serve::qad` with the role's certificate.
+  `cargo test -p podssh-ws --lib tls_server`, `cargo test -p podssh-ts`: passed. `cargo test -p podssh-cli --features
+  iroh --lib`: 1552 passed. `cargo fmt --check`; clippy `-D warnings` of the four crates, of podssh-cli with
+  `iroh-test`, and of podssh-relay with `iroh-serve`: clean.
+- End to end, one debug binary of the role on the loopback with each flag, a CA of the run, a stub of the ts Worker's
+  allowlist (HTTPS, the bearer checked) and a TCP echo target: 24 of the script's 25 checks passed, the 25th the
+  script's own wrong flag; then `podssh relay conform --reverse` against the role with `--token-secret forward`,
+  21 passed, 0 failed, 6 skipped (the checks of a target's bytes, with no public `--target`). Each of: `/health` with
+  each road true; a mint at the ssh name `forward`, at the iroh name `iroh`; a forward session, banner and echo,
+  with a token of the role and with one made by the vectors' construction in Python; an iroh token refused there;
+  the iroh upgrade 401 with no token and with a forward one, 101 with `Authorization: Bearer` and with `?token=`;
+  DERP of Tailscale's own `derphttp` (v1.106.4): a packet between the two listed keys and the third key refused; the
+  list's copy on disk, kept while the URL is down and read by a restart with the URL down; a copy 31 days old admits
+  nobody and `roads.derp` is false; a STUN binding read by Tailscale's `stun` package; port 80's `/generate_204`
+  with its challenge and its 308; `/llms.txt` and `/llms-full.txt` of the name asked for; `--print-unit` through
+  `systemd-analyze verify` (systemd 249: a warning that it cannot resolve `%d` outside a run, and exit 0).
+- The unit of `--print-unit`, installed and started by the box's systemd 249 with the role's flags of a middleware
+  (`--listen 0.0.0.0:443`, `--http-listen 0.0.0.0:80`, `--stun 0.0.0.0:3478`, `--iroh-qad 0.0.0.0:7842`, the three
+  secrets root's of mode 0600 as credentials, a stub of the allowlist): 10 of 10 checks: each road true in `/health`,
+  both mints, `/trace` with a token made by the vectors' construction, DERP of Tailscale's client with the fetched
+  list, STUN, port 80's probe, `CapEff` 0 after the bind, the account of the service and not root, the copy of the
+  list in the state directory; 10 MB of memory; `systemd-analyze security` 1.7 (OK). The first run found that
+  systemd 249 drops `Environment=` with `%d` ("Invalid slot"), so the role started with no secret's path (64): the
+  role now reads the credential of its name in `$CREDENTIALS_DIRECTORY` where no flag and no variable names a
+  secret, and the run passed.
+- A static musl x86_64 binary with the release's features (`iroh,warp,zerotier`) in the gate's image: in the
+  operator's setup directory for the middleware (STATUS names its SHA-256).
+- Not run here: an order of Let's Encrypt for three names (the role on the middleware does it at its start), a stock
+  tailscaled through the middleware, and an iroh endpoint's whole session with QUIC address discovery beside the
+  relay. The one certificate of several names waits for T-1135's tag.
+
+# T-1135: The relay client dials a preferred middleware first, and the iroh road lists the operator's relays with a minted token
+
+**Source:** the operator's ruling of 2026-12-08 on relay middlewares (the contract "Relay middlewares", section
+"Discovery and failover"), given to this session by the operator's setup session
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** blocked
+
+## Problem
+
+- The ssh relay's `/relays.json` lists its middlewares in `pool` with `"kind": "middleware"` and a `state`; podssh's
+  client must dial a `preferred` one before the default host, which stays the fallback.
+- The iroh road must list the operator's relays first (`https://mw-lax-1.iroh.relay.ajam.dev`,
+  `https://iroh.relay.ajam.dev`), each with an `iroh` token minted by `POST /v1/mint` on that host, then n0's.
+
+## Premise
+
+- The pool is `pod_relay::pool::parse_pool` (PodUtils/podcrates:crates/pod-relay/src/pool.rs at `v0.88.0`, line
+  156): it reads `pool[].host` alone, and `select_relays` puts the default host first
+  (PodUtils/podcrates:crates/pod-relay/src/relay.rs, line 160).
+- iroh's relays are `pod_iroh::relays::default_urls()` (PodUtils/podcrates:crates/pod-iroh/src/relays.rs, line 20),
+  n0's alone, and `pod_iroh::endpoint::relay_mode` builds each `RelayConfig` with no `auth_token`
+  (PodUtils/podcrates:crates/pod-iroh/src/endpoint.rs, line 176).
+- Each of these is a crate that podssh took (the rule of a taken crate, `docs/decisions.md`): the change is made in
+  PodUtils/podcrates, and reaches podssh by a tag.
+
+## Approach
+
+1. podcrates: `pod-relay` reads `kind`, `state` and `probe_ms` of each pool host, keeps the preferred middlewares in
+   its cache, and places them before the default host at the dial (`rank_list::placed_now`), so that `failures::order`
+   still moves a middleware that failed behind it; the default host stays the key of the pool's cache and of the
+   token's.
+2. podcrates: `pod-services` gets `ajam-iroh-relay` (the operator's two relays) and the middleware of `ajam-ts-relay`;
+   `pod_iroh::Options` gets a token for each relay URL, set as `RelayConfig::auth_token`.
+3. podssh, at the take: `iroh_way::relays` lists the operator's relays before n0's, mints an `iroh` token for each
+   (`pod_relay::token::mint` at that host), and sets the tokens; `podssh_ts::config::MIDDLEWARES` (T-1134) moves to
+   `pod-services`.
+
+## Prove
+
+- podcrates: unit tables of the pool's order and of the token of a relay URL.
+- podssh, at the take: an iroh session through a role with `--token-secret iroh=FILE` and `--relay-roads iroh`, with
+  the token minted by the client; `podssh relay status` names the middleware first.
+
+## Blocker
+
+PodUtils/podcrates must release the changes of items 1 and 2 under a tag (asked by a COORD issue `(to podcrates)`);
+podssh takes that tag (the rule of a taken crate, `docs/decisions.md`).

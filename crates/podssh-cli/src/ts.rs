@@ -106,8 +106,9 @@ async fn ts_async(
     }
     // The relay and the control server, read before the network as the key
     // and the proxy are (T-334); a refusal names the part, never the URL.
-    let (default_host, default_port) = podssh_ts::config::default_relay_endpoint();
-    let relay = match control::host_port(a.relay.as_deref().unwrap_or(default_host), default_port) {
+    // Several relays, by commas, each tried in order (T-1134); by default
+    // the middlewares of the default relay, then its Worker.
+    let relays = match a.relay.as_deref().map(relays_of).unwrap_or_else(|| Ok(podssh_ts::config::default_relays())) {
         Ok(r) => r,
         Err(why) => {
             let _ = writeln!(err, "podssh ts: --ts-relay: {why}.");
@@ -123,11 +124,10 @@ async fn ts_async(
     };
     // Mode → selection. `tun`/`socks` parse (closed values) but their daemon
     // mechanisms do not exist yet: capability, not usage — the flag was fine.
-    let relay_mode = podssh_ts::config::TsMode::Relay { host: relay.host, port: relay.port };
     let forced = match a.mode.as_str() {
         "auto" => None,
-        "tcp" => Some(podssh_ts::config::TsMode::Tcp),
-        "relay" => Some(relay_mode.clone()),
+        "tcp" => Some(vec![podssh_ts::config::TsMode::Tcp]),
+        "relay" => Some(relays.clone()),
         "tun" | "socks" => {
             let _ = writeln!(
                 err,
@@ -210,9 +210,9 @@ async fn ts_async(
     // Each mode's network check, in chain order, before anything registers:
     // the selected mode is the first that passed, never a default that no
     // check blessed (T-102).
-    let modes = match &forced {
-        Some(m) => vec![m.clone()],
-        None => podssh_ts::chain::default_chain(relay_mode),
+    let modes = match forced {
+        Some(m) => m,
+        None => podssh_ts::chain::chain_of(relays),
     };
     // A test's CA beside the node's roots is an extra trust anchor: said.
     if let Some(line) = control::test_ca_notice(|n| std::env::var(n).ok()) {
@@ -307,6 +307,20 @@ pub fn status_json(facts: &podssh_ts::status::StatusFacts) -> String {
         "home_region": facts.home_region,
     })
     .to_string()
+}
+
+/// The relays of `--ts-relay`, `HOST[:PORT]` by commas, each on 443 with
+/// none, in order (T-1134): a word that is no host, or none, says why.
+fn relays_of(text: &str) -> Result<Vec<podssh_ts::config::TsMode>, String> {
+    let mut relays = Vec::new();
+    for word in text.split(',').map(str::trim) {
+        if word.is_empty() {
+            return Err("an empty host in the list: HOST[:PORT][,HOST[:PORT]...]".to_string());
+        }
+        let relay = control::host_port(word, 443)?;
+        relays.push(podssh_ts::config::TsMode::Relay { host: relay.host, port: relay.port });
+    }
+    Ok(relays)
 }
 
 /// Whether a proxy URL holds a user name or a password.
@@ -447,5 +461,26 @@ async fn pipe_form(
             let _ = writeln!(err, "podssh ts: the pipe failed: {}", podssh_ws::text::said(&e));
             EXIT_NOT_IMPLEMENTED
         }
+    }
+}
+
+#[cfg(test)]
+mod relays_tests {
+    use super::relays_of;
+    use podssh_ts::config::TsMode;
+
+    /// Several relays by commas, in order, each on 443 with no port; a word
+    /// that is no host is refused with why (T-1134).
+    #[test]
+    fn several_relays_are_read_in_order() {
+        let relay = |host: &str, port| TsMode::Relay { host: host.into(), port };
+        assert_eq!(relays_of("a.example").unwrap(), [relay("a.example", 443)]);
+        assert_eq!(relays_of("a.example:8443, [::1]").unwrap(), [relay("a.example", 8443), relay("::1", 443)]);
+        for bad in ["", "a.example,", "a.example,,b.example", "a:b:c"] {
+            assert!(relays_of(bad).is_err(), "{bad}");
+        }
+        let defaults = podssh_ts::config::default_relays();
+        assert_eq!(defaults.first(), Some(&relay("mw-lax-1.ts.relay.ajam.dev", 443)));
+        assert_eq!(defaults.last(), Some(&TsMode::default_relay()));
     }
 }

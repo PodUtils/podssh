@@ -145,7 +145,7 @@ Read: `podssh proxy` keeps receiving after the end of stdin (`crates/podssh-cli/
 and a closed stdout is a clean end there (`crates/podssh-cli/src/pipe/relay.rs:271-275`) and in the rules
 (`docs/cli.md`, line 610 at `8cf2587`). `podssh ts -W` exits 70 on each copy error (`crates/podssh-cli/src/ts.rs`, lines 404-407 at `1ee321d`).
 The relay closes a half-closed forward session after 15 s with no bytes from the target
-(`docs/relay.md:783`). An earlier version of the pipe waited with no limit, and hung
+(`docs/relay.md:787`). An earlier version of the pipe waited with no limit, and hung
 (`crates/podssh-ts/src/pipe.rs`, lines 77-81 at `1ee321d`).
 
 ## Approach
@@ -1014,7 +1014,7 @@ Read: the row is at `crates/podssh-cli/src/flags.rs`, lines 293-294 at `efee2fc`
 (`crates/podssh-cli/src/ts.rs`, lines 314-316 at `efee2fc`, `crates/podssh-ts/src/status.rs:17-21`), and `-W` writes the
 stream (`crates/podssh-cli/src/ts.rs`, lines 391-393 at `efee2fc`). `proxy --jsonl` is refused at parse, with the reason
 (`crates/podssh-cli/src/tree.rs`, lines 179-187 at `efee2fc`, `crates/podssh-cli/src/non_interactive.rs`, lines 309-320 at `efee2fc`).
-`serde_json` is already a dependency of the binary (`crates/podssh-cli/Cargo.toml:201`).
+`serde_json` is already a dependency of the binary (`crates/podssh-cli/Cargo.toml:205`).
 
 ## Approach
 
@@ -1588,3 +1588,44 @@ the registry, where each forward passes.
   here; planted (`unknown-key`), run 41279402684: podssh's 77 with the server's words, "the
   tailnet engine failed: internal error (actor missing or shutdown)" where the panic was, and
   the run's exit 1, as the workflow requires.
+
+# T-1134: `podssh ts` takes several relays, and tries the default relay's middlewares first
+
+**Source:** the operator's ruling of 2026-12-08 on relay middlewares (the contract "Relay middlewares", section
+"Discovery and failover"), given to this session by the operator's setup session
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+`podssh ts --ts-relay` took one `HOST[:PORT]`, and its default was the ts relay's Worker alone. The operator's
+middlewares (`mw-lax-1.ts.relay.ajam.dev`) are the default route of that relay now, with the Worker as the fallback.
+
+## Premise
+
+- `ts.rs` read one relay with `control::host_port`, defaulting to `default_relay_endpoint()`, the endpoint `default`
+  of `ajam-ts-relay` in `pod-services` (`crates/podssh-cli/src/ts.rs:109`, before this entry).
+- `chain::default_chain(relay)` made `[tcp, relay]`, and `probe::select` keeps the first mode that answers
+  (`crates/podssh-cli/src/ts/probe.rs:68`).
+
+## Approach
+
+1. `--ts-relay HOST[:PORT][,HOST[:PORT]...]`, each on 443 with no port, in order.
+2. The default: `podssh_ts::config::MIDDLEWARES` (`mw-lax-1.ts.relay.ajam.dev:443`), then the Worker's host of
+   `pod-services`. The list moves to `ajam-ts-relay` of `pod-services` at the next take of podcrates (T-1135).
+3. The chain is `tcp`, then each relay: a relay that does not answer its handshake gives way to the next
+   (`chain::chain_of`); `--ts-mode relay` tries each relay alone.
+
+## Prove
+
+- A unit table of the list and its default; `cargo test -p podssh-ts`.
+
+## Done
+
+2026-12-08, done: `--ts-relay HOSTS`, the default `default_relays()`, the chain `chain_of`. `cargo test -p podssh-cli
+--features iroh --lib` (`relays_tests`: the list, its order, a word that is no host, the default's first and last),
+1552 passed; `cargo test -p podssh-ts`, passed; clippy `-D warnings`: clean. A live tailnet through the middleware
+waits for its install by the operator's setup.

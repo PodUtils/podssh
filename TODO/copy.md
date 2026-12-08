@@ -670,7 +670,7 @@ old writer can race the new one.
 5. Only the relay transport counts: `--direct` has no cap. With `-J`, the
    one relay session carries the whole chain.
 6. A "Session limits" item in the manual's relay section
-   (`crates/podssh-cli/src/man/facts.rs:325-483`), from the constants;
+   (`crates/podssh-cli/src/man/facts.rs:326-484`), from the constants;
    `docs/relay.md` and `docs/cli.md`. T-155 does the same for the
    resumable layer of M6; this entry needs no M6 work.
 
@@ -678,7 +678,7 @@ old writer can race the new one.
 
 Recommendation: a budget of 60 MiB counted by podssh, as `podssh-core`
 uses for IRC: the relay counts bytes that podssh has not yet received, and
-can hold 2 MiB queued (`docs/relay.md:787`). Waiting for `1009` (T-136
+can hold 2 MiB queued (`docs/relay.md:791`). Waiting for `1009` (T-136
 alone) lost: each cut breaks a request in flight. Credentials stay in
 memory for the run, never on disk; asking again lost: a 200 MiB copy would
 ask four times, and with no terminal it could not ask at all.
@@ -1062,7 +1062,7 @@ trip is long, so such a copy uses a small part of what the path carries.
   (1 MiB queued, `1011`, a dropped frame;
   `crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:185`). T-024
   corrected it to the forward path's rule
-  (`crates/podssh-ssh/src/run.rs:30-33`): `docs/relay.md:798-810` gives
+  (`crates/podssh-ssh/src/run.rs:30-33`): `docs/relay.md:802-814` gives
   2 MiB, `1013` and no drop. The window can grow only after that is
   settled; T-062 measures the `1013`.
 - Measured in two sandboxes (`docs/STATUS.md:545`): 20 MiB through the
@@ -4565,7 +4565,7 @@ pty_envelope` 11, `--test zmodem` 23; `scripts/interop-pty.py` against OpenSSH 9
 
 ## Premise
 
-- `crates/podssh-cli/src/tree.rs:167` answers the word `help` as `--help` does (T-868, in `TODO/cli.md`), and `docs/cli.md` says that
+- `crates/podssh-cli/src/tree.rs:169` answers the word `help` as `--help` does (T-868, in `TODO/cli.md`), and `docs/cli.md` says that
   `podssh help COMMAND` prints the help of COMMAND; the manual's options list and its `--help` said only `--help COMMAND`
   (`crates/podssh-cli/src/flags.rs:485`).
 

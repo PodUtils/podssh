@@ -302,6 +302,7 @@ pub fn variables() -> impl Iterator<Item = &'static (&'static [&'static str], &'
         .chain(iroh_road::VARIABLES)
         .chain(roads::VARIABLES)
         .chain(turn::VARIABLES)
+        .chain(middleware::VARIABLES)
         .chain(super::notes_devtunnel::VARIABLES)
         .chain(super::notes_gsr::VARIABLES)
         .chain(super::notes_serve_service::VARIABLES)
@@ -487,6 +488,7 @@ mod exit;
 mod failed;
 mod http_road;
 mod iroh_road;
+mod middleware;
 mod net;
 mod retired;
 mod roads;

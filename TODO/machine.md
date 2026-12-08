@@ -2,7 +2,7 @@ This file holds the work that makes podssh usable by programs and agents: JSON f
 `man` and the result of `ssh`, `podssh status`, the end-to-end check in the binary, `podssh
 ping`, an MCP server, and a log of sessions. stdout carries the answer and nothing else
 (`docs/architecture.md:343-344`). `serde` and `serde_json` are already dependencies of the binary
-(`crates/podssh-cli/Cargo.toml:201`), so no entry here needs a new crate for JSON.
+(`crates/podssh-cli/Cargo.toml:205`), so no entry here needs a new crate for JSON.
 
 # T-049: `podssh doctor --json` (GitHub #9)
 
@@ -42,7 +42,7 @@ failed (lines 156-168). The sections are "this host", "egress" and "relay" (line
    and `detail`) and `counts` (`ok`, `fail`, `unknown`). `status` is "ok", "FAIL" or "unknown",
    the shape of GitHub #9. The exit code does not change.
 3. One model and two renderers, as `podssh man` has (`crates/podssh-cli/src/man/model.rs`).
-4. Add the row to `DOCTOR_FLAGS` (`crates/podssh-cli/src/flags/relay.rs:210-282`), read it into
+4. Add the row to `DOCTOR_FLAGS` (`crates/podssh-cli/src/flags/relay.rs:225-297`), read it into
    `Parsed::Doctor` (`crates/podssh-cli/src/tree.rs` lines 172-181 and 384-392 at `c6f09a8`), and pass it on in
    `crates/podssh-cli/src/dispatch.rs:259-324`. `tree.rs` has 454 lines and `dispatch.rs` 448:
    keep the additions small, or split first.
@@ -147,7 +147,7 @@ manual do not keep the kind and the `instead` of a flag.
 5. The JSON is the same on each host: no path from `HOME` (`docs/cli.md:57-58`).
 6. Add the row to `MAN_FLAGS` (`crates/podssh-cli/src/flags.rs:416-423`), the field to
    `man::Request` (`crates/podssh-cli/src/man/mod.rs:157-164`), and the parse
-   (`crates/podssh-cli/src/tree.rs:272-281`). JSON for `--help` stays with T-010.
+   (`crates/podssh-cli/src/tree.rs:274-283`). JSON for `--help` stays with T-010.
 
 ## Prove
 
@@ -227,7 +227,7 @@ opens no connection: the relay list (`PodUtils/podssh:crates/podssh-relay/src/re
 ## Approach
 
 1. The syntax: `podssh status [OPTIONS] [[user@]host[:port]]`, with the relay flags of `doctor`
-   (`crates/podssh-cli/src/flags/relay.rs:210-282`). Remove the owner row, and add "status" to
+   (`crates/podssh-cli/src/flags/relay.rs:225-297`). Remove the owner row, and add "status" to
    `DISPATCHED` (`crates/podssh-cli/tests/flag_table.rs:110-149`).
 2. Write one line of JSON to stdout and exit 0 (64 for a usage error). No text form: `doctor`
    is the report for people.
@@ -334,7 +334,7 @@ and `crates/podssh-ssh/src/keys.rs:169-201` offers a key to the server.
    be tested; the notes say so. No OpenSSH step (Decision).
 5. The line joins the JSON of T-049. The script can call `doctor --full` and keep its OpenSSH
    step.
-6. Change `DOCTOR_FLAGS` (`crates/podssh-cli/src/flags/relay.rs:210-282`), the `doctor` notes
+6. Change `DOCTOR_FLAGS` (`crates/podssh-cli/src/flags/relay.rs:225-297`), the `doctor` notes
    (`crates/podssh-cli/src/man/notes.rs:286-374`) and `docs/cli.md` lines 1329-1347 at `48a8744` in the same commit.
 
 ## Decision
@@ -1968,8 +1968,8 @@ both from the schema alone.
 
 ## Premise
 
-- Read, at `47e1eba`: `crates/podssh-cli/src/flags/relay.rs:230-232` is the `--full` row, with the QUIC
-  handshake. `crates/podssh-cli/src/flags/relay.rs:240-242` is the `--quick` row, which names no
+- Read, at `47e1eba`: `crates/podssh-cli/src/flags/relay.rs:245-247` is the `--full` row, with the QUIC
+  handshake. `crates/podssh-cli/src/flags/relay.rs:255-257` is the `--quick` row, which names no
   probe of `--full`.
 - `crates/podssh-cli/src/doctor/mod.rs:290-292` guards the whole section of the quick tunnel with
   `if !args.quick`. That section holds `udp_out` (`crates/podssh-cli/src/doctor/quick.rs:55`) and

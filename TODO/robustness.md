@@ -40,7 +40,7 @@ reasons (`crates/podssh-ws/src/close.rs:48`); PEM bundles
 (`crates/podssh-ssh/src/escape.rs:94`); IRC lines and frames
 (`crates/podssh-core/src/irc/encode.rs:88`,
 `crates/podssh-core/src/irc/framing.rs:110`); the command line
-(`crates/podssh-cli/src/tree.rs:132`). No fuzz target exists. libFuzzer is
+(`crates/podssh-cli/src/tree.rs:134`). No fuzz target exists. libFuzzer is
 C++, and the message of commit `a378863` says that `rust:1-alpine` has no C++
 compiler.
 
@@ -552,7 +552,7 @@ Read, the bounds today:
   backpressure`): the row of the reverse path in the relay's document
   (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:185`). It
   now gives the forward path's rule (`crates/podssh-ssh/src/run.rs:30-33`):
-  `docs/relay.md:798-810` says that backpressure closes with `1013` at
+  `docs/relay.md:802-814` says that backpressure closes with `1013` at
   2 MiB and drops no frame. T-062 measures whether that check operates.
 
 ## Approach
@@ -5788,7 +5788,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
    runs, and that a TARGET that cannot be reached at the start ends it with 69
    (`crates/podssh-cli/src/man/notes_pair.rs:114`); the exit table's 69 points there
    (`crates/podssh-cli/src/man/data.rs:68`); the relay's Failover says that a host said as it fails is not said again
-   (`crates/podssh-cli/src/man/facts.rs:360`).
+   (`crates/podssh-cli/src/man/facts.rs:361`).
 7. The asks for podcrates, in one COORD issue `(to podcrates)`, opened as COORD-166 (#389) on 2026-12-04:
    - `pod-dns`, `PodUtils/podcrates:crates/pod-dns/src/lookup.rs`, `without_address` (line 108 at `ccfca29`): an address
      inside a quoted name (`certificate not valid for name "1.1.1.1"`) becomes `"the address of the resolver"`, a

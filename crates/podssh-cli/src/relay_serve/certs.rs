@@ -21,32 +21,48 @@ pub const WATCH: Duration = Duration::from_secs(60);
 /// Where the certificate comes from, as the flags say.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
-    Files { cert: String, key: String },
-    Acme { name: String, directory: Option<String>, ca_file: Option<String> },
+    Files {
+        cert: String,
+        key: String,
+    },
+    /// Each `--acme` name, one certificate for each (T-1133).
+    Acme {
+        names: Vec<String>,
+        directory: Option<String>,
+        ca_file: Option<String>,
+    },
 }
 
 impl Source {
     /// The source of the flags, or the usage error that says which to give.
     pub fn of(s: &super::ServeArgs, ca_file: Option<&str>) -> Result<Source, Refusal> {
-        if s.acme_directory.is_some() && s.acme.is_none() {
+        if s.acme_directory.is_some() && s.acme.is_empty() {
             return Err(Refusal::usage("--acme-directory goes with --acme NAME"));
         }
-        match (s.cert.as_deref(), s.key.as_deref(), s.acme.as_deref()) {
-            (None, None, Some(name)) => Ok(Source::Acme {
-                name: acme_name(name)?,
-                directory: s.acme_directory.clone(),
-                ca_file: ca_file.map(str::to_string),
-            }),
+        let mut names: Vec<String> = Vec::new();
+        for name in &s.acme {
+            let name = acme_name(name)?;
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        match (s.cert.as_deref(), s.key.as_deref(), names.first()) {
+            (None, None, Some(_)) => {
+                Ok(Source::Acme { names, directory: s.acme_directory.clone(), ca_file: ca_file.map(str::to_string) })
+            }
             (_, _, Some(_)) => Err(Refusal::usage(
                 "--acme takes its certificate from the CA, and --cert and --key name files: give one or the other",
             )),
-            // --ca-file is the trust of a list of keys at a URL too (T-646).
-            (Some(cert), Some(key), None) if ca_file.is_none() || super::keys_url::named(s.mint.as_deref()) => {
+            // --ca-file is the trust of a list of keys at a URL too (T-646),
+            // and of DERP's list of node keys (T-1133).
+            (Some(cert), Some(key), None)
+                if ca_file.is_none() || super::keys_url::named(s.mint.as_deref()) || s.derp_keys_url.is_some() =>
+            {
                 Ok(Source::Files { cert: cert.to_string(), key: key.to_string() })
             }
             (Some(_), Some(_), None) => Err(Refusal::usage(
                 "--ca-file goes with serve only beside --acme, as the trust of the ACME directory, or beside --mint \
-                 keys:https://..., as the trust of the list",
+                 keys:https://... or --derp-keys-url, as the trust of the list",
             )),
             _ => Err(Refusal::usage(
                 "serve needs --cert FILE and --key FILE: a certificate chain and its P-256 key, in PEM; or --acme \
@@ -154,11 +170,52 @@ const AFTER_DROP: &str =
 
 /// The certificate of the role, and how it is kept.
 pub struct Certs {
+    /// The pair of the files, or of the first `--acme` name.
     pub served: Arc<Served>,
     files: Files,
     acme: Option<Acme>,
+    /// The certificate of each further `--acme` name (T-1133).
+    others: Vec<Other>,
     /// What the first line of the role says of its certificate.
     pub shown: String,
+}
+
+/// The certificate of one further `--acme` name, kept as the first's.
+struct Other {
+    served: Arc<Served>,
+    files: Files,
+    acme: Acme,
+}
+
+/// One name's certificate from ACME: its pair served, its file, its client
+/// and its words, `with ...` or `asking ...`.
+fn ordered(name: &str, directory: Option<&str>, ca_file: Option<&str>) -> Result<Other, Refusal> {
+    let trust = crate::pairs::trust(ca_file);
+    let ca = acme::new(name, directory, trust)?;
+    let path = ca.store.pem_path();
+    let files = Files { cert: path.clone(), key: path.clone(), seen: Mutex::new(None) };
+    Ok(Other { served: Served::new(None), files, acme: ca })
+}
+
+impl Other {
+    /// The pair kept for the name, served at once; the words of the start.
+    fn held(&self) -> String {
+        let (host, name) = (self.acme.host(), &self.acme.name);
+        let shown = match self.acme.held(acme::order::now_secs()) {
+            Ok(Some((pair, leaf))) => {
+                self.served.set(pair);
+                format!("with the certificate from ACME at {host} {}", acme::about(&leaf))
+            }
+            Ok(None) => format!("asking ACME at {host} for {name}"),
+            Err(why) => format!("asking ACME at {host} for {name} ({why})"),
+        };
+        format!("{shown}, kept in {}", self.files.cert.display())
+    }
+
+    fn leaf(&self) -> Option<Leaf> {
+        let pair = self.served.current()?;
+        acme::certs::leaf(pair.cert.first()?.as_ref()).ok()
+    }
 }
 
 impl Certs {
@@ -177,24 +234,19 @@ impl Certs {
                         "; warning: others may read the key {key} (mode {mode:04o}): chmod 600 {key}"
                     ));
                 }
-                Ok(Certs { served: Served::new(Some(pair)), files, acme: None, shown })
+                Ok(Certs { served: Served::new(Some(pair)), files, acme: None, others: Vec::new(), shown })
             }
-            Source::Acme { name, directory, ca_file } => {
-                let trust = crate::pairs::trust(ca_file.as_deref());
-                let ca = acme::new(&name, directory.as_deref(), trust)?;
-                let path = ca.store.pem_path();
-                let files = Files { cert: path.clone(), key: path.clone(), seen: Mutex::new(None) };
-                let host = ca.host();
-                let (served, shown) = match ca.held(acme::order::now_secs()) {
-                    Ok(Some((pair, leaf))) => {
-                        let shown = format!("with the certificate from ACME at {host} {}", acme::about(&leaf));
-                        (Served::new(Some(pair)), shown)
-                    }
-                    Ok(None) => (Served::new(None), format!("asking ACME at {host} for {name}")),
-                    Err(why) => (Served::new(None), format!("asking ACME at {host} for {name} ({why})")),
-                };
-                let shown = format!("{shown}, kept in {}", path.display());
-                Ok(Certs { served, files, acme: Some(ca), shown })
+            Source::Acme { names, directory, ca_file } => {
+                let mut each = Vec::new();
+                for name in &names {
+                    each.push(ordered(name, directory.as_deref(), ca_file.as_deref())?);
+                }
+                let shown: Vec<String> = each.iter().map(Other::held).collect();
+                let mut each = each.into_iter();
+                let first = each.next().ok_or_else(|| Refusal::usage("--acme names no name"))?;
+                let others: Vec<Other> = each.collect();
+                let shown = shown.join("; and ");
+                Ok(Certs { served: first.served, files: first.files, acme: Some(first.acme), others, shown })
             }
         }
     }
@@ -208,6 +260,27 @@ impl Certs {
             (false, true) => &[HTTP1, ACME_TLS_1],
             (false, false) => &[HTTP1],
         }
+    }
+
+    /// What picks the pair of each handshake: the one [`Served`], or each
+    /// name's with several `--acme` names (T-1133).
+    pub fn resolver(&self) -> Arc<dyn rustls::server::ResolvesServerCert> {
+        let first = self.acme.as_ref().map(|ca| (ca.name.clone(), self.served.clone()));
+        let named = first.into_iter().chain(self.others.iter().map(|o| (o.acme.name.clone(), o.served.clone())));
+        match (self.others.is_empty(), podssh_ws::tls_server::ByName::new(named.collect())) {
+            (false, Some(by_name)) => by_name,
+            _ => self.served.clone(),
+        }
+    }
+
+    /// The DNS names of each certificate served now: the role's names.
+    pub fn names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.leaf().map(|leaf| leaf.names).unwrap_or_default();
+        for other in &self.others {
+            names.extend(other.leaf().map(|leaf| leaf.names).unwrap_or_default());
+        }
+        names.dedup();
+        names
     }
 
     /// The leaf served now: of the files, or of ACME's last renewal.
@@ -229,8 +302,24 @@ impl Certs {
         pair.cert.first().map(|cert| cert.as_ref().to_vec())
     }
 
-    /// Read the files again, for `why`: the line that says what is served.
+    /// Read the files again, for `why`: the line that says what is served,
+    /// and the words of each further name's after it.
     pub fn reload(&self, why: &str) -> String {
+        let mut line = self.reload_first(why);
+        for other in &self.others {
+            let words = match other.files.load() {
+                Ok((pair, leaf)) => {
+                    other.served.set(pair);
+                    format!("the certificate {}", acme::about(&leaf))
+                }
+                Err(e) => format!("{} for {}", podssh_ws::text::said(&e), other.acme.name),
+            };
+            line.push_str(&format!("; and {words}"));
+        }
+        line
+    }
+
+    fn reload_first(&self, why: &str) -> String {
         match self.files.load() {
             Ok((pair, leaf)) => {
                 self.served.set(pair);
@@ -254,12 +343,22 @@ impl Certs {
     }
 
     /// The work that keeps the certificate while the role runs: ACME's
-    /// renewals, or nothing for files. Ends only with the reason to stop.
+    /// renewals of each name, or nothing for files. Ends only with the
+    /// reason to stop: a name whose first order failed.
     pub fn keeper(&self, say: acme::Say) -> impl std::future::Future<Output = String> + Send + 'static + use<> {
-        let (ca, served, held) = (self.acme.clone(), self.served.clone(), self.leaf());
+        let mut kept = Vec::new();
+        if let Some(ca) = self.acme.clone() {
+            kept.push((ca, self.served.clone(), self.leaf()));
+        }
+        kept.extend(self.others.iter().map(|o| (o.acme.clone(), o.served.clone(), o.leaf())));
         async move {
-            match ca {
-                Some(ca) => acme::keep(ca, served, held, say).await,
+            let mut each = tokio::task::JoinSet::new();
+            for (ca, served, held) in kept {
+                each.spawn(acme::keep(ca, served, held, say.clone()));
+            }
+            match each.join_next().await {
+                Some(Ok(why)) => why,
+                Some(Err(e)) => format!("the certificate's keeper stopped: {}", podssh_ws::text::said(&e)),
                 None => std::future::pending().await,
             }
         }
@@ -341,7 +440,7 @@ mod tests {
         let args = |cert: bool, acme: bool, directory: bool| super::super::ServeArgs {
             cert: cert.then(|| "c.pem".into()),
             key: cert.then(|| "k.pem".into()),
-            acme: acme.then(|| "relay.example.org".into()),
+            acme: if acme { vec!["relay.example.org".into()] } else { Vec::new() },
             acme_directory: directory.then(|| "https://ca.test/dir".into()),
             ..Default::default()
         };
@@ -349,7 +448,7 @@ mod tests {
         assert_eq!(files, Source::Files { cert: "c.pem".into(), key: "k.pem".into() });
         let acme = Source::of(&args(false, true, true), Some("ca.pem")).unwrap();
         let want = Source::Acme {
-            name: "relay.example.org".into(),
+            names: vec!["relay.example.org".into()],
             directory: Some("https://ca.test/dir".into()),
             ca_file: Some("ca.pem".into()),
         };

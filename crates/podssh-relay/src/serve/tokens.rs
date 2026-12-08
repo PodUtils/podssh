@@ -1,11 +1,16 @@
-//! The forward road's tokens, of the contract's form
-//! `ephm1.<expiry-ms>.forward.<mac>` (`docs/relay.md`, "Tokens"): a MAC of
-//! HMAC-SHA256 under a secret of this relay's, so that only the relay that
-//! minted a token takes it (Q49), and a token of the default relay is
-//! refused here, as a client sends one only where it was minted. Beside
+//! The role's tokens, of the contract's form `ephm1.<expiry-ms>.<scope>.<mac>`
+//! (`docs/relay.md`, "Tokens"), made as the default relay's Worker makes
+//! them (T-1133): the MAC is the hexadecimal HMAC-SHA256, keyed by the bytes
+//! of a secret, of `ephm-token-v1\n<expiry-ms>\n<scope>`. The secret of a
+//! scope is this run's random one, so that only the relay that minted a
+//! token takes it (Q49); or its owner's (`--token-secret SCOPE=FILE`), the
+//! `MINT_SECRET` of a deployment, so that a token of that deployment's
+//! Worker is taken here and one of here there. The scopes are `forward`,
+//! the roads of the contract, and `iroh`, iroh's relay at `/relay`. Beside
 //! them, the tokens of one session of the cleartext road (T-326),
 //! `once1.<expiry-ms>.<nonce>.<mac>`, which live minutes and which one
-//! upgrade spends, as each hop of that road reads its header.
+//! upgrade spends, as each hop of that road reads its header; they and a
+//! key's challenges take this run's secret alone.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -24,14 +29,66 @@ pub const LIFETIME_MS: u64 = 72 * 3600 * 1000;
 /// at once, so minutes are enough, and a hop that read it has no more.
 pub const ONCE_LIFETIME_MS: u64 = 5 * 60 * 1000;
 
+/// A token of another host of the deployment may end this much past the
+/// longest life by this host's clock: two clocks differ by seconds, and a
+/// Worker mints for the whole 72 h.
+pub const SKEW_MS: u64 = 5 * 60 * 1000;
+
+/// The first words of each MAC of a scope's token, as the Worker writes them.
+const SCOPED: &str = "ephm-token-v1";
+
 /// The tokens of one session spent and not ended that a relay keeps: past
 /// them such a token is refused, never taken twice.
 pub const SPENT_MAX: usize = 65_536;
 
-/// The secret that a relay's tokens are made with, and the tokens of one
-/// session that an upgrade spent, by their nonce, with their end.
+/// What a token admits to: the roads of the contract, or iroh's relay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Scope {
+    Forward,
+    Iroh,
+}
+
+impl Scope {
+    /// Each scope, as `--token-secret` names them.
+    pub const ALL: [Scope; 2] = [Scope::Forward, Scope::Iroh];
+
+    /// Its word in a token, a mint's answer and `--token-secret`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Scope::Forward => "forward",
+            Scope::Iroh => "iroh",
+        }
+    }
+
+    /// The scope of `word`, if it is one.
+    pub fn of(word: &str) -> Option<Scope> {
+        Scope::ALL.into_iter().find(|scope| scope.word() == word)
+    }
+
+    /// The scope that `POST /v1/mint` mints for the name `host` of the
+    /// request (its `Host`, else its TLS's name): `iroh` for a name with the
+    /// label `iroh` (`mw-lax-1.iroh.relay.example`) where the role mints
+    /// that scope (`iroh`); else `forward`, as each name of the ssh relay.
+    pub fn of_host(host: Option<&str>, iroh: bool) -> Scope {
+        let name = host.map(|h| match h.rsplit_once(':') {
+            Some((name, port)) if !name.contains(':') && port.parse::<u16>().is_ok() => name,
+            _ => h,
+        });
+        let labelled = name.is_some_and(|n| n.split('.').any(|label| label.eq_ignore_ascii_case("iroh")));
+        if iroh && labelled {
+            Scope::Iroh
+        } else {
+            Scope::Forward
+        }
+    }
+}
+
+/// The secret that a relay's tokens are made with, the owner's secret of
+/// each scope that it names, and the tokens of one session that an upgrade
+/// spent, by their nonce, with their end.
 pub struct Tokens {
     secret: Zeroizing<[u8; 32]>,
+    owned: HashMap<Scope, Zeroizing<Vec<u8>>>,
     spent: Mutex<HashMap<String, u64>>,
 }
 
@@ -44,7 +101,25 @@ impl std::fmt::Debug for Tokens {
 impl Tokens {
     /// Tokens under `secret`.
     pub fn new(secret: [u8; 32]) -> Tokens {
-        Tokens { secret: Zeroizing::new(secret), spent: Mutex::new(HashMap::new()) }
+        Tokens { secret: Zeroizing::new(secret), owned: HashMap::new(), spent: Mutex::new(HashMap::new()) }
+    }
+
+    /// These tokens with the owner's `secret` for `scope`: the bytes of a
+    /// deployment's `MINT_SECRET`, as its Worker keys its MAC.
+    pub fn with_secret(mut self, scope: Scope, secret: Vec<u8>) -> Tokens {
+        self.owned.insert(scope, Zeroizing::new(secret));
+        self
+    }
+
+    /// Whether the owner named a secret for `scope`: an `iroh` token is
+    /// minted, and asked for at `/relay`, only then.
+    pub fn owns(&self, scope: Scope) -> bool {
+        self.owned.contains_key(&scope)
+    }
+
+    /// The key of `scope`'s MAC: the owner's secret, else this run's.
+    fn key_of(&self, scope: Scope) -> &[u8] {
+        self.owned.get(&scope).map_or(&self.secret[..], |owned| &owned[..])
     }
 
     /// Tokens under a secret of this run: a restart ends each token, as a
@@ -56,18 +131,23 @@ impl Tokens {
         Ok(Tokens::new(secret))
     }
 
-    fn mac(&self, expiry: u64) -> HmacSha256 {
-        let mut mac = HmacSha256::new_from_slice(&self.secret[..]).expect("HMAC takes a key of any length");
-        mac.update(format!("ephm1.{expiry}.forward").as_bytes());
+    fn mac(&self, scope: Scope, expiry: u64) -> HmacSha256 {
+        let mut mac = HmacSha256::new_from_slice(self.key_of(scope)).expect("HMAC takes a key of any length");
+        mac.update(format!("{SCOPED}\n{expiry}\n{}", scope.word()).as_bytes());
         mac
     }
 
-    /// A token that ends `lifetime_ms` after `now_ms`, and its end.
+    /// A `forward` token that ends `lifetime_ms` after `now_ms`, and its end.
     pub fn mint(&self, now_ms: u64, lifetime_ms: u64) -> (String, u64) {
+        self.mint_scope(Scope::Forward, now_ms, lifetime_ms)
+    }
+
+    /// A token of `scope` that ends `lifetime_ms` after `now_ms`, 72 h at
+    /// most, and its end.
+    pub fn mint_scope(&self, scope: Scope, now_ms: u64, lifetime_ms: u64) -> (String, u64) {
         let expiry = now_ms + lifetime_ms.min(LIFETIME_MS);
-        let tag = self.mac(expiry).finalize().into_bytes();
-        let tag = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(tag);
-        (format!("ephm1.{expiry}.forward.{tag}"), expiry)
+        let tag = hex(&self.mac(scope, expiry).finalize().into_bytes());
+        (format!("ephm1.{expiry}.{}.{tag}", scope.word()), expiry)
     }
 
     /// A challenge for a key (T-448), `c1.<end-ms>.<nonce>.<mac>`, which
@@ -106,21 +186,32 @@ impl Tokens {
         mac
     }
 
-    /// Whether `token` is one of this relay's, not ended at `now_ms`; the
-    /// MAC is compared in constant time.
+    /// Whether `token` is a `forward` token of this relay's (or of its
+    /// deployment's, by the owner's secret), not ended at `now_ms`.
     pub fn check(&self, token: &str, now_ms: u64) -> bool {
+        self.check_scope(token, Scope::Forward, now_ms)
+    }
+
+    /// Whether `token` is a token of `scope` under its key, not ended at
+    /// `now_ms` and ending at most 72 h (and [`SKEW_MS`]) after it; the MAC
+    /// is compared in constant time.
+    pub fn check_scope(&self, token: &str, scope: Scope, now_ms: u64) -> bool {
         let mut parts = token.split('.');
-        let (Some("ephm1"), Some(expiry), Some("forward"), Some(tag), None) =
+        let (Some("ephm1"), Some(expiry), Some(word), Some(tag), None) =
             (parts.next(), parts.next(), parts.next(), parts.next(), parts.next())
         else {
             return false;
         };
-        let Ok(expiry) = expiry.parse::<u64>() else { return false };
-        if expiry <= now_ms || expiry > now_ms + LIFETIME_MS {
+        // Digits alone: `parse` takes a sign, which the Worker never writes.
+        if word != scope.word() || expiry.is_empty() || !expiry.bytes().all(|b| b.is_ascii_digit()) {
             return false;
         }
-        let Ok(tag) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(tag) else { return false };
-        self.mac(expiry).verify_slice(&tag).is_ok()
+        let Ok(expiry) = expiry.parse::<u64>() else { return false };
+        if expiry <= now_ms || expiry > now_ms.saturating_add(LIFETIME_MS + SKEW_MS) {
+            return false;
+        }
+        let Some(tag) = unhex(tag) else { return false };
+        self.mac(scope, expiry).verify_slice(&tag).is_ok()
     }
 
     /// A token of one session (T-326), which [`Tokens::take`] takes at one
@@ -186,6 +277,20 @@ impl Tokens {
     }
 }
 
+/// `bytes` in lower-case hexadecimal, as the Worker writes a MAC.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The bytes of `text`, two hexadecimal digits each, of either case; none
+/// for any other text.
+fn unhex(text: &str) -> Option<Vec<u8>> {
+    if text.is_empty() || !text.len().is_multiple_of(2) || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok()).collect()
+}
+
 /// The time in milliseconds since the epoch, as the contract counts it: the
 /// process's clock, which a node's pairs read too (T-710).
 pub fn now_ms() -> u64 {
@@ -193,86 +298,5 @@ pub fn now_ms() -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_minted_token_is_taken_until_its_end_and_by_its_relay_alone() {
-        let tokens = Tokens::new([1; 32]);
-        let (token, expiry) = tokens.mint(1_000, 60_000);
-        assert_eq!(expiry, 61_000);
-        assert!(token.starts_with("ephm1.61000.forward."), "{token}");
-        assert!(tokens.check(&token, 60_999));
-        assert!(!tokens.check(&token, 61_000), "ended");
-        assert!(!Tokens::new([2; 32]).check(&token, 1_000), "another relay's secret");
-    }
-
-    #[test]
-    fn a_changed_or_malformed_token_is_refused() {
-        let tokens = Tokens::new([1; 32]);
-        let (token, _) = tokens.mint(1_000, 60_000);
-        let later = token.replacen("ephm1.61000", "ephm1.99000", 1);
-        assert!(!tokens.check(&later, 1_000), "a later expiry under the old MAC");
-        for bad in ["", "ephm1", "ephm1.x.forward.y", "ephm1.61000.reverse.AAAA", &format!("{token}.extra")] {
-            assert!(!tokens.check(bad, 1_000), "{bad:?}");
-        }
-        let (long, _) = tokens.mint(1_000, u64::MAX / 2);
-        assert!(tokens.check(&long, 1_000), "the lifetime is cut to 72 h, not refused");
-    }
-
-    #[test]
-    fn a_challenge_is_this_relays_until_its_end_and_no_token() {
-        let tokens = Tokens::new([1; 32]);
-        let (challenge, ends) = tokens.challenge(1_000, 60_000).unwrap();
-        assert_eq!(ends, 61_000);
-        assert_eq!(tokens.check_challenge(&challenge, 60_999), Some(61_000));
-        assert_eq!(tokens.check_challenge(&challenge, 61_000), None, "ended");
-        assert_eq!(Tokens::new([2; 32]).check_challenge(&challenge, 1_000), None, "another relay's");
-        assert!(!tokens.check(&challenge, 1_000), "a challenge is no token");
-        let (token, _) = tokens.mint(1_000, 60_000);
-        assert_eq!(tokens.check_challenge(&token, 1_000), None, "a token is no challenge");
-        let later = challenge.replacen("c1.61000", "c1.99000", 1);
-        assert_eq!(tokens.check_challenge(&later, 1_000), None, "a later end under the old MAC");
-        assert_ne!(tokens.challenge(1_000, 60_000).unwrap().0, challenge, "each is drawn");
-    }
-
-    /// T-326: a token of one session is taken once, also by a second use
-    /// at once; until its end alone, by its relay alone; it is no token of
-    /// the contract's form, nor a challenge; and a token of 72 h is taken at
-    /// each upgrade, as before.
-    #[test]
-    fn a_token_of_one_session_is_taken_once_and_no_other_is_one() {
-        let tokens = Tokens::new([1; 32]);
-        let (once, expiry) = tokens.mint_once(1_000).unwrap();
-        assert_eq!(expiry, 1_000 + ONCE_LIFETIME_MS);
-        assert!(once.starts_with(&format!("once1.{expiry}.")), "{once}");
-        assert!(tokens.is_once(&once, 2_000) && !tokens.check(&once, 2_000), "no token of the contract's form");
-        assert_eq!(tokens.check_challenge(&once, 2_000), None, "no challenge");
-        assert!(!Tokens::new([2; 32]).is_once(&once, 2_000), "another relay's secret");
-        assert!(!tokens.is_once(&once, expiry), "ended");
-        assert!(tokens.take(&once, 2_000), "the first upgrade");
-        assert!(!tokens.take(&once, 2_001) && !tokens.is_once(&once, 2_001), "a second use");
-        assert_ne!(tokens.mint_once(1_000).unwrap().0, once, "each is drawn");
-        let later = once.replacen(&format!("once1.{expiry}"), &format!("once1.{}", expiry + 1), 1);
-        assert!(!tokens.is_once(&later, 2_000), "a later end under the old MAC");
-        let (forward, _) = tokens.mint(1_000, 60_000);
-        assert!(!tokens.is_once(&forward, 2_000), "a token of 72 h is no token of one session");
-        assert!(tokens.take(&forward, 2_000) && tokens.take(&forward, 2_001), "taken at each upgrade");
-    }
-
-    /// The spent tokens of one session are kept until their end, then
-    /// forgotten; past [`SPENT_MAX`] one more is refused, not taken twice.
-    #[test]
-    fn the_spent_tokens_are_kept_until_their_end_and_bounded() {
-        let tokens = Tokens::new([1; 32]);
-        let (first, expiry) = tokens.mint_once(1_000).unwrap();
-        assert!(tokens.take(&first, 1_001));
-        let (second, _) = tokens.mint_once(expiry).unwrap();
-        assert!(tokens.take(&second, expiry + 1), "the first is forgotten at its end");
-        assert_eq!(tokens.spent.lock().unwrap().len(), 1);
-        let full: HashMap<String, u64> = (0..SPENT_MAX).map(|i| (format!("n{i}"), u64::MAX)).collect();
-        *tokens.spent.lock().unwrap() = full;
-        let (third, _) = tokens.mint_once(expiry).unwrap();
-        assert!(!tokens.take(&third, expiry + 2), "refused when the record of spent tokens is full");
-    }
-}
+#[path = "tokens_tests.rs"]
+mod tests;

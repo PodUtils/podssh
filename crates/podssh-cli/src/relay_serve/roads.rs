@@ -16,6 +16,7 @@ use podssh_relay::serve::published::Published;
 use podssh_relay::serve::Mint;
 
 use super::certs::{Certs, Source};
+use super::derp_keys::Fetch;
 use super::{derp, ServeArgs};
 use crate::relay_settings::Refusal;
 
@@ -41,22 +42,36 @@ pub(super) fn parse(words: Option<&str>) -> Result<Roads, Refusal> {
 }
 
 /// The roads turned on: the words of the start's line, empty with none.
-/// `--derp-keys FILE` alone turns DERP on, as before (T-106).
-pub(super) fn of(words: Option<&str>, derp_keys: Option<&str>, mint: &Mint) -> Result<String, Refusal> {
+/// `--derp-keys FILE` alone turns DERP on, as before (T-106); with
+/// `--derp-keys-url`, `fetched` keeps that file (T-1133). With
+/// `iroh_token`, iroh's relay asks each client for a token of `iroh`.
+pub(super) fn of(
+    words: Option<&str>,
+    derp_keys: Option<&str>,
+    fetched: Option<&Fetch>,
+    mint: &Mint,
+    iroh_token: bool,
+) -> Result<String, Refusal> {
     let roads = parse(words)?;
     let mut shown = String::new();
     if roads.derp || derp_keys.is_some() {
-        shown.push_str(&derp_of(derp_keys, mint)?);
+        shown.push_str(&derp_of(derp_keys, fetched, mint)?);
     }
     if roads.iroh {
         shown.push_str(&iroh(mint)?);
+        if iroh_token {
+            shown.push_str(" and a token of iroh, minted at /v1/mint for a name of the label iroh");
+        }
     }
     Ok(shown)
 }
 
-/// DERP for the keys of a file, or for each key where the role mints for
-/// anyone.
-fn derp_of(keys: Option<&str>, mint: &Mint) -> Result<String, Refusal> {
+/// DERP for the keys of a file (kept by a fetch, or its owner's), or for
+/// each key where the role mints for anyone.
+fn derp_of(keys: Option<&str>, fetched: Option<&Fetch>, mint: &Mint) -> Result<String, Refusal> {
+    if let Some(fetch) = fetched {
+        return fetch.enable();
+    }
     if keys.is_some() {
         return derp::of(keys);
     }
@@ -98,7 +113,7 @@ fn iroh(_: &Mint) -> Result<String, Refusal> {
 /// (a reload of `--cert`, ACME's first or renewed one), so that v3 takes a
 /// new name with no restart.
 pub(super) struct Follow {
-    acme: Option<String>,
+    acme: Vec<String>,
     resume_host: Option<String>,
     published: Arc<Published>,
     /// The listener's port, beside the default one.
@@ -108,15 +123,15 @@ pub(super) struct Follow {
 impl Follow {
     pub(super) fn new(s: &ServeArgs, source: &Source, published: &Arc<Published>, port: u16) -> Follow {
         let acme = match source {
-            Source::Acme { name, .. } => Some(name.clone()),
-            Source::Files { .. } => None,
+            Source::Acme { names, .. } => names.clone(),
+            Source::Files { .. } => Vec::new(),
         };
         Follow { acme, resume_host: s.resume_host.clone(), published: published.clone(), port }
     }
 
     /// The names of the role with the certificate's `leaf` names.
     fn names(&self, leaf: Vec<String>) -> Vec<String> {
-        names_of(leaf, self.acme.as_deref(), self.resume_host.as_deref(), &self.published)
+        names_of(leaf, &self.acme, self.resume_host.as_deref(), &self.published)
     }
 
     /// Give iroh's road the names of `certs` as the role starts: the words
@@ -166,13 +181,18 @@ impl Follow {
 /// The DNS names of the certificate that `certs` serves now; none before
 /// ACME's first one comes.
 fn leaf_of(certs: &Certs) -> Vec<String> {
-    certs.facts().map(|leaf| leaf.names).unwrap_or_default()
+    certs.names()
+}
+
+/// Whether `names` holds `name` already, of either case.
+fn names_has(names: &[String], name: &str) -> bool {
+    names.iter().any(|held| held.eq_ignore_ascii_case(name))
 }
 
 /// The names of the role, of its facts alone.
-fn names_of(leaf: Vec<String>, acme: Option<&str>, resume_host: Option<&str>, published: &Published) -> Vec<String> {
+fn names_of(leaf: Vec<String>, acme: &[String], resume_host: Option<&str>, published: &Published) -> Vec<String> {
     let mut names = leaf;
-    names.extend(acme.map(str::to_string));
+    names.extend(acme.iter().filter(|name| !names_has(&names, name)).cloned().collect::<Vec<_>>());
     // `HOST[:PORT]`: the name alone.
     let host = resume_host.map(|host| match host.rsplit_once(':') {
         Some((name, port)) if !name.ends_with(':') && port.parse::<u16>().is_ok() => name,
@@ -234,15 +254,15 @@ mod tests {
 
     #[test]
     fn derp_with_no_file_admits_nobody_unless_the_role_mints_for_anyone() {
-        let refused = of(Some("derp"), None, &Mint::Nobody).expect_err("no file, no mint for anyone");
+        let refused = of(Some("derp"), None, None, &Mint::Nobody, false).expect_err("no file, no mint for anyone");
         assert!(refused.message.contains("--derp-keys FILE"), "{}", refused.message);
-        assert_eq!(of(None, None, &Mint::Nobody).unwrap(), "", "no road named, none on");
+        assert_eq!(of(None, None, None, &Mint::Nobody, false).unwrap(), "", "no road named, none on");
     }
 
     #[cfg(feature = "iroh")]
     #[test]
     fn iroh_with_a_mint_for_nobody_admits_nobody_and_stops_the_start() {
-        let refused = of(Some("iroh"), None, &Mint::Nobody).expect_err("nobody");
+        let refused = of(Some("iroh"), None, None, &Mint::Nobody, false).expect_err("nobody");
         assert_eq!(refused.code, crate::exit_codes::EXIT_USAGE);
         assert!(refused.message.contains("--mint nobody admits none"), "{}", refused.message);
     }
@@ -253,10 +273,13 @@ mod tests {
     fn the_names_of_v3_are_the_role_s_own_and_never_a_published_one() {
         let published = Published::of(&["site.example.org=p-0123".to_string()]).unwrap();
         let leaf = vec!["relay.example.org".to_string(), "site.example.org".into()];
-        let names = names_of(leaf, Some("acme.example.org"), Some("one.example.org:8443"), &published);
+        let names = names_of(leaf, &["acme.example.org".into()], Some("one.example.org:8443"), &published);
         assert_eq!(names, ["relay.example.org", "acme.example.org", "one.example.org"]);
-        assert_eq!(names_of(vec![], None, Some("[::1]:443"), &published), ["[::1]"]);
-        assert!(names_of(vec![], None, None, &published).is_empty());
+        assert_eq!(names_of(vec![], &[], Some("[::1]:443"), &published), ["[::1]"]);
+        assert!(names_of(vec![], &[], None, &published).is_empty());
+        // Each --acme name, once, before its certificate comes (T-1133).
+        let acme = ["a.example.org".to_string(), "b.example.org".into()];
+        assert_eq!(names_of(vec!["a.example.org".into()], &acme, None, &published), ["a.example.org", "b.example.org"]);
     }
 
     #[cfg(feature = "iroh")]
@@ -276,7 +299,7 @@ mod tests {
     fn the_names_of_v3_follow_a_change_of_the_certificate() {
         use podssh_relay::serve::meet::protocol::names;
         let published = Arc::new(Published::of(&["site.example.org=p-0123".to_string()]).unwrap());
-        let follow = Follow { acme: None, resume_host: None, published, port: 8443 };
+        let follow = Follow { acme: Vec::new(), resume_host: None, published, port: 8443 };
         let first = follow.held(vec!["a.example.org".into()]).expect("the first names");
         assert!(first.ends_with(" (v3 for a.example.org, and v2 and v1)"), "{first}");
         assert_eq!(follow.held(vec!["a.example.org".into()]), None, "the same names again");
@@ -293,7 +316,7 @@ mod tests {
     #[cfg(not(feature = "iroh"))]
     #[test]
     fn iroh_in_a_build_with_no_iroh_road_is_refused_with_70() {
-        let refused = of(Some("iroh"), None, &Mint::Anyone).expect_err("no iroh road");
+        let refused = of(Some("iroh"), None, None, &Mint::Anyone, false).expect_err("no iroh road");
         assert_eq!(refused.code, crate::exit_codes::EXIT_NOT_IMPLEMENTED);
         assert!(refused.message.contains("--features iroh"), "{}", refused.message);
     }

@@ -28,6 +28,30 @@ pub fn health(cfg: &Config) -> Value {
         "relay": { "name": "podssh" },
         // The shape of the default relay's, which `podssh relay status` reads.
         "reverse": { "enabled": true },
+        // Each road, as a deployment's discovery reads a middleware (T-1133):
+        // a road that is off, or that admits nobody now, is false.
+        "roads": roads(),
+    })
+}
+
+/// Whether each road serves now: the contract's two always; DERP while its
+/// list admits; iroh's relay, STUN and QUIC address discovery once on.
+pub fn roads() -> Value {
+    #[cfg(feature = "derp")]
+    let derp = super::derp::ready();
+    #[cfg(not(feature = "derp"))]
+    let derp = false;
+    #[cfg(feature = "iroh-serve")]
+    let qad = super::qad::serving();
+    #[cfg(not(feature = "iroh-serve"))]
+    let qad = false;
+    json!({
+        "forward": true,
+        "reverse": true,
+        "derp": derp,
+        "iroh": super::meet::iroh(),
+        "stun": super::stun::serving(),
+        "qad": qad,
     })
 }
 

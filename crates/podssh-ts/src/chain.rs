@@ -80,6 +80,12 @@ pub fn select_chain(modes: &[TsMode], inputs: &ChainInputs) -> Option<TsMode> {
     modes.iter().find(|m| probe(m, inputs) == Verdict::Ok).cloned()
 }
 
+/// The chain of several relays (T-1134): `tcp`, then each relay in order,
+/// so that a relay that does not answer gives way to the next.
+pub fn chain_of(relays: Vec<TsMode>) -> Vec<TsMode> {
+    std::iter::once(TsMode::Tcp).chain(relays).collect()
+}
+
 /// The default chain order: `tun → socks → tcp → relay`.
 pub fn default_chain(relay: TsMode) -> Vec<TsMode> {
     // Tun/Socks variants do not exist yet; the order is Tcp then the relay

@@ -47,7 +47,9 @@ pub(super) fn hygiene(source: &Source, facts: Option<&Leaf>, with_cover: bool) -
     if names.is_empty() {
         return Err(Refusal::config(format!("{flag}: the certificate names no DNS name, and {ONE}: {WAY}")));
     }
-    if let Source::Acme { name, .. } = source
+    // The cover's leaf is the first name's, with several (T-1133).
+    if let Source::Acme { names: asked, .. } = source
+        && let Some(name) = asked.first()
         && !names.iter().any(|held| held.eq_ignore_ascii_case(name))
     {
         return Err(Refusal::config(format!(
@@ -70,7 +72,7 @@ pub(super) fn hygiene(source: &Source, facts: Option<&Leaf>, with_cover: bool) -
 fn given(source: &Source) -> String {
     match source {
         Source::Files { cert, .. } => format!("--cert {cert}"),
-        Source::Acme { name, .. } => format!("--acme {name}"),
+        Source::Acme { names, .. } => format!("--acme {}", names.first().map_or("", String::as_str)),
     }
 }
 
@@ -248,7 +250,7 @@ mod tests {
     }
 
     fn acme(name: &str) -> Source {
-        Source::Acme { name: name.into(), directory: None, ca_file: None }
+        Source::Acme { names: vec![name.into()], directory: None, ca_file: None }
     }
 
     /// T-768: a wildcard and a name that the CA was asked for and the leaf

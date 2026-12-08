@@ -93,6 +93,13 @@ where
         Ok(key) => key,
         Err(refused) => return answer(&mut stream, refused.answer()).await,
     };
+    // A live `iroh` token, where the owner keys that scope (T-1133): anyone
+    // mints one at `/v1/mint`, so the gate is a token, never a key.
+    if let Err(why) = token_admits(&cfg, &head) {
+        cfg.event(&format!("iroh: refused an upgrade: {why}"));
+        let why = format!("/relay: {why}");
+        return answer(&mut stream, request::refusal(401, &why, &[("WWW-Authenticate", "Bearer")])).await;
+    }
     let urls = names().urls(sni.as_deref(), head.header("host"));
     let Some(version) = version_of(&head, urls.is_some()) else {
         let offered: Vec<&str> = offered(urls.is_some()).iter().map(ProtocolVersion::to_str).collect();
@@ -119,6 +126,31 @@ where
     let relay = relay();
     let stream = RelayedStream::new(frames, relay.keys.clone());
     relay.clients.register(ClientConfig::new(guard, stream, version), relay.metrics.clone());
+}
+
+/// Whether the request carries a live `iroh` token where the role asks for
+/// one: as `Authorization: Bearer TOKEN` (a native client of iroh 1.6,
+/// `ClientBuilder::auth_token`), or `?token=TOKEN` (a client in Wasm, which
+/// sets no header of an upgrade). With no owner's secret of `iroh`, none is
+/// asked, as before.
+pub fn token_admits(cfg: &Config, head: &Request) -> Result<(), &'static str> {
+    use super::super::tokens::{now_ms, Scope};
+    if !cfg.tokens.owns(Scope::Iroh) {
+        return Ok(());
+    }
+    let bearer = head.headers.iter().filter(|(name, _)| name == "authorization").find_map(|(_, value)| {
+        let (scheme, token) = value.trim().split_once(' ')?;
+        scheme.eq_ignore_ascii_case("bearer").then(|| token.trim().to_string())
+    });
+    let query = head.target.split_once('?').map(|(_, q)| q).unwrap_or("");
+    let queried = query.split('&').find_map(|pair| pair.strip_prefix("token=").map(str::to_string));
+    let Some(token) = bearer.or(queried) else {
+        return Err("no iroh token: send one of POST /v1/mint as Authorization: Bearer TOKEN or ?token=TOKEN");
+    };
+    match cfg.tokens.check_scope(&token, Scope::Iroh, now_ms()) {
+        true => Ok(()),
+        false => Err("the iroh token is not this relay's, or it ended; mint another at POST /v1/mint"),
+    }
 }
 
 /// The client's proof of its key. No header of keying material: the

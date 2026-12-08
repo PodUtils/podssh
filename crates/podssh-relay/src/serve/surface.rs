@@ -56,6 +56,8 @@ pub enum Id {
     Relays,
     Trace,
     Spec,
+    /// The short `/llms.txt` beside the document (T-1133).
+    Llms,
     Probe,
     Delegate,
     HttpRoad,
@@ -168,6 +170,13 @@ pub const ROUTES: &[Route] = &[
         example: "/llms-full.txt",
     },
     Route {
+        method: Method::Get,
+        id: Id::Llms,
+        reach: Reach::Local,
+        matches: Pattern::Exact("/llms.txt"),
+        example: "/llms.txt",
+    },
+    Route {
         method: Method::Any,
         id: Id::Probe,
         reach: Reach::Local,
@@ -257,6 +266,7 @@ mod tests {
             (Method::Get, Id::Relays, Reach::Local, "/relays.json"),
             (Method::Get, Id::Trace, Reach::Local, "/trace"),
             (Method::Get, Id::Spec, Reach::Local, "/llms-full.txt"),
+            (Method::Get, Id::Llms, Reach::Local, "/llms.txt"),
             (Method::Any, Id::Probe, Reach::Local, "/v1/probe/drip"),
             (Method::Any, Id::Delegate, Reach::Token, "/v1/delegate"),
             (Method::Any, Id::HttpRoad, Reach::Token, "/v1/http/open/host/22"),
@@ -300,6 +310,7 @@ mod tests {
             (Id::Relays, true),
             (Id::Trace, true),
             (Id::Spec, true),
+            (Id::Llms, true),
             (Id::Probe, true),
             (Id::Mint, false),
             (Id::Connect, false),

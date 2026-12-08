@@ -704,7 +704,11 @@ What podssh does about it (T-253):
   with the body `{}` gives `{token, expires, scope}`. `expires` is in
   milliseconds since the epoch.
 - The form is `ephm1.<expiry-ms>.forward.<mac>`. A token is valid for 72 h or
-  less. The relay checks it once for each WebSocket upgrade. podssh's relay
+  less. The relay checks it once for each WebSocket upgrade. The MAC is the
+  hexadecimal HMAC-SHA256, keyed by the deployment's secret, of
+  `ephm-token-v1`, the expiry and the scope, one a line; podssh's relay role
+  makes it the same way (T-1133, "The relay role as a deployment's
+  middleware", below). podssh's relay
   role also mints a token of one session for `POST /v1/mint?once=1`, which
   one upgrade spends: the token of the cleartext road ("The cleartext road",
   below; T-326).
@@ -2075,12 +2079,79 @@ where its members used n0's iroh relays and Tailscale's DERP fleet.
   `podssh ts` takes one relay, which a member's DERP of `--derp-keys` may
   refuse (T-720).
 
-What it does not do: iroh's QUIC address discovery (QAD, a separate UDP/QUIC
-listener defaulting to port 7842 with ALPN `/iroh-qad/0`, which cannot share
-the role's single TCP 443 listener; `pod-iroh` falls back to relay-only, and
-`PODSSH_IROH_UDP=on` takes direct UDP after a bind alone), and rate limits of
-each client, which iroh-relay's own server has; the role's slots and its log
-bound and name each connection.
+What it does not do: rate limits of each client, which iroh-relay's own
+server has; the role's slots and its log bound and name each connection.
+iroh's QUIC address discovery is a socket of its own, `--iroh-qad` (T-1133,
+below).
+
+## The relay role as a deployment's middleware (T-1133)
+
+The operator's ruling of 2026-12-08: VPS middlewares are the default route of
+the three public relays (the ssh relay, the ts relay's DERP, the iroh relay),
+each Worker the fallback. A middleware runs one `podssh relay serve` on its own
+DNS-only names (`mw-NAME.ssh.`, `.ts.` and `.iroh.` of the relay's zone),
+which ends its own TLS. The flags of that role:
+
+- **Several names** (`--acme NAME`, repeatable): one certificate from ACME for
+  each name, each with its own order and its own `Served`, and a resolver
+  (`podssh_ws::tls_server::ByName`) that gives a handshake the pair of the name
+  that it asks for, a CA's validation of a name that name's challenge, and
+  another name the first's. The contract asks for one certificate of the three
+  names; `pod-acme` at the pinned tag orders one identifier, and podssh takes
+  an order of several identifiers at the next take of PodUtils/podcrates
+  (T-1135). A client cannot tell the two apart.
+- **The Worker's tokens** (`--token-secret SCOPE=FILE`, repeatable, scopes
+  `forward` and `iroh`): `ephm1.<expMs>.<scope>.<mac>`, `mac` the hexadecimal
+  HMAC-SHA256, keyed by the bytes of the deployment's `MINT_SECRET`, of
+  `ephm-token-v1\n<expMs>\n<scope>`, compared in constant time, ending at most
+  72 h (and 5 minutes for another host's clock) after it is checked. A token
+  of the Worker works at the middleware and one of the middleware at the
+  Worker. With no secret for a scope, the role keys it with a secret of its
+  run, as before. `POST /v1/mint` mints `iroh` at a name with the label `iroh`
+  where the role holds an `iroh` secret, else `forward`.
+- **iroh's relay with a token**: with an `iroh` secret, `/relay` takes a
+  client with a live `iroh` token as `Authorization: Bearer TOKEN` (iroh 1.6's
+  `ClientBuilder::auth_token`) or `?token=TOKEN` (a client in Wasm), and
+  answers any other upgrade 401 before it. Anyone mints one: the relay is
+  public.
+- **DERP's allowlist** (`--derp-keys-url URL`, `--derp-keys-token FILE`): the
+  ts Worker's list of node keys, asked each 60 s through the host's proxy with
+  the bearer token (read again for each ask), 1 MiB at most, no redirect.
+  Each answer that parses is written whole over the file of `--derp-keys`,
+  which DERP reads at each login and a restart reads first. DERP admits
+  nobody until the first answer is written, nor once the copy is older than
+  30 days; a failed ask keeps the copy, with one line at the first failure of
+  a run.
+- **STUN** (`--stun ADDR:PORT`, DERP's `STUNPort` 3478): each Binding request
+  gets its source in XOR-MAPPED-ADDRESS (pod-turn's codec); any other datagram
+  gets nothing.
+- **QUIC address discovery** (`--iroh-qad ADDR:PORT`, iroh's 7842):
+  iroh-relay's own QUIC server, its QUIC part alone, with the role's resolver
+  of each handshake.
+- **Port 80** (`--http-listen ADDR:PORT`): `/generate_204` with the answer to
+  its challenge (DERP's `CanPort80`), and a 308 to the same name and path over
+  HTTPS for each other request.
+- **`/health`** has `roads`: `forward` and `reverse` true, `derp` while its
+  list admits, `iroh`, `stun` and `qad` once on. A discovery of the Workers
+  leaves out a middleware whose needed road is false.
+- **`/llms.txt`** beside `/llms-full.txt`: the short index of the same facts,
+  at the name asked for.
+- **`--print-unit`**: the system unit of the command line, rendered by
+  `pod-unit`: `DynamicUser=yes`, `StateDirectory=podssh-relay` as podssh's
+  cache, the bind of a port under 1024 alone (given up after the bind,
+  T-629), `MemoryHigh=384M` and `MemoryMax=640M` for a host of 1 GB, and each
+  file of `--token-secret` and `--derp-keys-token` a credential of systemd
+  (`LoadCredential=`), whose path the role reads in `PODSSH_TOKEN_SECRET_*`
+  and `PODSSH_DERP_KEYS_TOKEN`, else as the credential of its name in
+  `$CREDENTIALS_DIRECTORY` (`token-forward`, `token-iroh`,
+  `derp-keys-token`), as a systemd older than 250 drops an `Environment=`
+  with `%d`: the unit names no secret. `--resume-budget`
+  low (32 MiB, 8 sessions) keeps the resumable layer within that memory.
+
+The client's side: `podssh ts --ts-relay` takes several relays and tries the
+middlewares of the default relay first (T-1134); the pool's order of a
+preferred middleware and the iroh road's tokens wait for PodUtils/podcrates
+(T-1135).
 
 ## A relay that sleeps between frames (T-712)
 

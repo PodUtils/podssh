@@ -542,7 +542,7 @@ work.
 ## Premise
 
 Read: podssh has no import and no `config` command (`crates/podssh-cli/src/flags.rs:403-479`).
-`serde_json` is a dependency of the binary (`crates/podssh-cli/Cargo.toml:201`), so a JSON
+`serde_json` is a dependency of the binary (`crates/podssh-cli/Cargo.toml:205`), so a JSON
 export needs no new crate. XML and YAML need a parser that the binary does not have. The export
 formats of the other clients were not read here. Each step below starts from a real export of
 that client: bytes captured from the real program (`AGENTS.md`, section 6, rule 2).
@@ -626,7 +626,7 @@ output. Planted defect: copy the password field into a comment; the secret test 
 `crates/podssh-cli/src/config_import/mod.rs:241-294`; the verb in the
 tables at `crates/podssh-cli/src/flags.rs:467-468`,
 `crates/podssh-cli/src/positionals.rs:285-290`,
-`crates/podssh-cli/src/tree.rs:369-375` and
+`crates/podssh-cli/src/tree.rs:371-377` and
 `crates/podssh-cli/src/dispatch.rs:207-208`.
 - `cargo test -p podssh-cli --test config_import`: 5 passed. The fixture
   `crates/podssh-cli/tests/fixtures/ansible/inventory.ini`, read by

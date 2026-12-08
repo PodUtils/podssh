@@ -24,8 +24,8 @@ pub(super) fn args(matches: &clap::ArgMatches) -> Vec<String> {
 /// (64).
 pub(super) fn of(rows: &[String], source: &Source) -> Result<Arc<Published>, Refusal> {
     let table = Published::of(rows).map_err(|why| Refusal::usage(format!("--publish {why}")))?;
-    if let Source::Acme { name, .. } = source {
-        if table.holds(name) {
+    if let Source::Acme { names, .. } = source {
+        if let Some(name) = names.iter().find(|name| table.holds(name)) {
             return Err(Refusal::usage(format!(
                 "--publish {name}: the name of --acme is the relay's own, which the CA validates at the relay; \
                  publish another name"
@@ -69,7 +69,7 @@ mod tests {
              the node of p-0123 (the node's TLS answers; the relay reads the name, never the bytes)"
         );
         assert_eq!(shown(&of(&[], &files).unwrap()), "");
-        let acme = Source::Acme { name: "relay.example.org".into(), directory: None, ca_file: None };
+        let acme = Source::Acme { names: vec!["relay.example.org".into()], directory: None, ca_file: None };
         assert!(of(&rows(&["site.example.org=p-1"]), &acme).is_ok());
         let Err(own) = of(&rows(&["RELAY.example.org=p-1"]), &acme) else { panic!("the name of --acme published") };
         assert_eq!(own.code, crate::exit_codes::EXIT_USAGE);
