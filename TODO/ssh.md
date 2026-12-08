@@ -5171,7 +5171,7 @@ a slow link pays that much of the download.
    (8 KiB, 65.5 ms at 1 Mbit/s), but on `node` the local loopback feeds `pod-e2e` (`carry.rs:106`, `MAX_DATA = 65,518`
    bytes per atomic Noise AEAD frame, 524 ms at 1 Mbit/s), `pod-session` (`pump.rs:59`, `CHUNK = 32 KiB` per atomic
    `DATA` record, 262 ms), and `pod-relay` (`legs.rs:46`, `CHUNK_BYTES = 65,504` per WebSocket frame, 524 ms), while
-   on `role` `crates/podssh-relay/src/serve/forward.rs:350` read 64 KiB per WebSocket frame. Coalescing multiple
+   on `role` `crates/podssh-relay/src/serve/forward.rs:331` read 64 KiB per WebSocket frame. Coalescing multiple
    8 KiB SSH messages into one 32–64 KiB atomic outer frame both blocks a key's echo behind up to 524 ms of
    undeliverable ciphertext and inflates `pace`'s `min_rtt` (`sample.behind` sees only the first 8 KiB message of a
    batch arriving at one instant), inflating `target` from 27.6 KB (`direct`) to 70.5 KB (`node`). `forward.rs:320`
@@ -5288,7 +5288,7 @@ Partial, 2026-11-27 (merged from `t670-pace` onto `main`, verified on Antigravit
   `crate::ssh::window::road`) into `crates/podssh-cli/src/ping/mod.rs` and `ping/cold.rs` (Decision 7), with
   table-driven unit tests in `crates/podssh-cli/src/ping/feel.rs` (`options_give_each_road_its_window_cap`) and
   `crates/podssh-ssh/src/pace/sim_tests.rs` (`on_every_lab_shape_a_download_beside_typing_keeps_its_rate_and_its_echo`).
-- **Role / node slow-link echo latency:** capped `crates/podssh-relay/src/serve/forward.rs:350` downlink reads to
+- **Role / node slow-link echo latency:** capped `crates/podssh-relay/src/serve/forward.rs:331` downlink reads to
   16 KiB (one TLS record); the `node` road's 64 KiB / 32 KiB atomic outer framing lives in `PodUtils/podcrates`
   (`pod-e2e` `carry.rs:106`, `pod-session` `pump.rs:59`, `pod-relay` `legs.rs:46` / `route.rs:210`, Decision 8) and
   awaits a COORD issue `(to podcrates)` and re-measurement on `feel-netem.yml` and `feel-matrix.py --roads

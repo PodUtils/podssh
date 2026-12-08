@@ -23,6 +23,14 @@ fn the_target_and_options_of_a_connect_path_are_read() {
         assert!(asked(bad).is_none(), "{bad}");
     }
     assert_eq!(asked("/connect/127.0.0.1/22").unwrap().host, "127.0.0.1");
+    // T-1140: one segment, `[v6]:PORT` or `HOST:PORT`.
+    let one = asked("/connect/[2606:4700:4700::1111]:22").unwrap();
+    assert_eq!((one.host.as_str(), one.port), ("2606:4700:4700::1111", 22));
+    let named = asked("/connect/github.com:22?dial=lazy").unwrap();
+    assert_eq!((named.host.as_str(), named.port, named.lazy), ("github.com", 22, true));
+    for bad in ["/connect/2606:4700::1111", "/connect/[::1]", "/connect/github.com"] {
+        assert!(asked(bad).is_none(), "{bad}");
+    }
     assert_eq!(oversize(), "frame larger than 262144 bytes");
 }
 

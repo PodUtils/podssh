@@ -338,7 +338,7 @@ fn control_frame(pair: &Pair, text: &[u8], cfg: &Config, of: &Of) -> Result<(), 
     drop(state);
     // The operator's bytes that wait for it are for an id that the node
     // ended (T-648).
-    if let Some(node) = node {
+    if let Some(node) = &node {
         node.drop_session(&id);
     }
     let shown = control::truncate_reason(&reason);
@@ -350,6 +350,11 @@ fn control_frame(pair: &Pair, text: &[u8], cfg: &Config, of: &Of) -> Result<(), 
         session.operator.close(1011, &shown);
     } else {
         session.operator.close(1000, &shown);
+    }
+    // The node hears the session's end too, as from the default relay once
+    // the operator's leg closed (T-1140).
+    if let Some(node) = node {
+        node.text_after(id, super::close(&id, None));
     }
     Ok(())
 }

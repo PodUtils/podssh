@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1065 entries: 2 open, 19 partial, 16 blocked, 1028 done.**
+**1066 entries: 2 open, 19 partial, 16 blocked, 1029 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 5 | 3 | 122 | 130 |
+| P1 | 0 | 5 | 3 | 123 | 131 |
 | P2 | 1 | 11 | 5 | 387 | 404 |
 | P3 | 1 | 3 | 8 | 518 | 530 |
-| **All** | 2 | 19 | 16 | 1028 | 1065 |
+| **All** | 2 | 19 | 16 | 1029 | 1066 |
 
 ## Entries
 
@@ -1141,3 +1141,4 @@ repository and CI).
 | [T-1137](relay.md) | P1 | S | M10 | defect | done | The relay role's answers as the default relay's live suite reads a middleware: HTTP/2 requests, the path token, the frame cap, the order of checks, `auth` |
 | [T-1138](relay.md) | P1 | S | M10 | defect | done | The relay role's sockets send each write at once (`TCP_NODELAY`), as iroh-relay's own server does |
 | [T-1139](relay.md) | P1 | S | M10 | defect | done | The relay role's HTTP/2 WebSocket serves undici before 8.12.0 (Node 26.7): an accept in the 200, and a reset where the client keeps its side open |
+| [T-1140](relay.md) | P1 | S | M10 | defect | done | The relay role's answers to the default relay's live suite, second list: a bad target by its form, one-segment targets, the mint's 405, the pair's body, a node's close |

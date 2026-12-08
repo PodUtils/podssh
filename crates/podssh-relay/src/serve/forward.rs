@@ -53,46 +53,10 @@ fn oversize() -> String {
     format!("frame larger than {} bytes", frame::FORWARD_MAX_FRAME)
 }
 
-/// What `/connect/` was asked: the target and its options.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Asked {
-    pub host: String,
-    pub port: u16,
-    pub family: Option<u8>,
-    pub lazy: bool,
-    pub precheck: Duration,
-}
-
-/// The target and options of a request-target `/connect/<host>/<port>?...`;
-/// an IPv6 literal comes bare or in brackets.
-pub fn asked(target: &str) -> Option<Asked> {
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let rest = path.strip_prefix("/connect/")?;
-    let (host, port) = rest.rsplit_once('/')?;
-    let host = host.trim_start_matches('[').trim_end_matches(']');
-    let port: u16 = port.parse().ok().filter(|p| *p != 0)?;
-    if host.is_empty() || host.contains('/') {
-        return None;
-    }
-    // Digits and dots are an IPv4 address of four parts: `127.1`, which a
-    // resolver may read as 127.0.0.1, is a bad target, as the default relay
-    // refuses it (T-1136).
-    if host.bytes().all(|b| b.is_ascii_digit() || b == b'.') && host.parse::<std::net::Ipv4Addr>().is_err() {
-        return None;
-    }
-    let mut asked = Asked { host: host.to_string(), port, family: None, lazy: false, precheck: Duration::ZERO };
-    for pair in query.split('&').filter(|p| !p.is_empty()) {
-        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        match key {
-            "family" => asked.family = value.parse().ok().filter(|f| *f == 4 || *f == 6),
-            "dial" => asked.lazy = value == "lazy",
-            // A value that is not a number is 0, as the default relay reads it.
-            "precheck" => asked.precheck = Duration::from_millis(value.parse().unwrap_or(0)).min(PRECHECK_CAP),
-            _ => {}
-        }
-    }
-    Some(asked)
-}
+// The target and options of a path, apart for the length of this file.
+#[path = "forward_asked.rs"]
+mod asked_of;
+pub use asked_of::{asked, Asked};
 
 /// Serve one `/connect/` request on `stream`, `pending` the bytes that came
 /// after its head, of a client at `from`, whom its lines name (T-1016).
@@ -121,6 +85,23 @@ where
     };
     let target = shown(&asked.host, asked.port);
     let of = client.to(&target);
+    // A bad target by its form, before any name resolves (T-1140).
+    if let Some(why) = cfg.policy.bad_target(&asked.host, asked.port) {
+        return answer(&mut stream, cfg.refused(&of, 400, &format!("forward: {why}"), None)).await;
+    }
+    // A GET with no upgrade asks no resolver, as the default relay: an IPv6
+    // address with no route out is its 502, any other its 426 (T-1140).
+    if !server::asks_upgrade(&head) {
+        if asked.host.parse::<std::net::IpAddr>().is_ok() || asked.family == Some(6) {
+            if let Err(refused) = cfg.policy.plan(&asked.host, asked.port, asked.family, &cfg.egress).await {
+                let said = cfg.refused(&of, refused.status(), &refused.answer(), refused.logged());
+                return answer(&mut stream, said).await;
+            }
+        }
+        if let Err(refused) = server::check_upgrade(&head) {
+            return answer(&mut stream, refused.answer()).await;
+        }
+    }
     let plan = match cfg.policy.plan(&asked.host, asked.port, asked.family, &cfg.egress).await {
         Ok(plan) => plan,
         Err(refused) => {

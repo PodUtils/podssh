@@ -4235,7 +4235,7 @@ Read at `2042200`:
   `crates/podssh-cli/src/relay_serve.rs:230` says "private: s.allow_private", and the role behind a
   quick tunnel the same in `crates/podssh-cli/src/node_quick_relay.rs:114`.
 - Each road of the role goes through `Policy::plan`: `/connect/`
-  (`crates/podssh-relay/src/serve/forward.rs:124`), the resumable layer
+  (`crates/podssh-relay/src/serve/forward.rs:105`), the resumable layer
   (`crates/podssh-relay/src/serve/layer.rs:197`), the HTTP road
   (`crates/podssh-relay/src/serve/http_road/mod.rs:199`) and `/trace`
   (`crates/podssh-relay/src/serve/docs.rs:187`); one change there serves each.
@@ -4358,8 +4358,8 @@ and nothing says, or limits, what one key carried in a day. A restart forgets it
 
 Read at `2042200`:
 
-- One counter for both ways: `crates/podssh-relay/src/serve/forward.rs:289` says
-  "let moved = Arc::new(AtomicU64::new(0));", and `:382` ends the session at the cap;
+- One counter for both ways: `crates/podssh-relay/src/serve/forward.rs:270` says
+  "let moved = Arc::new(AtomicU64::new(0));", and `:363` ends the session at the cap;
   `crates/podssh-relay/src/serve/mod.rs:118` says "Payload bytes, both ways together." The counter
   dies with its session.
 - A token names no key: `crates/podssh-relay/src/serve/tokens.rs:61` MACs the expiry alone under the
@@ -4740,7 +4740,7 @@ listener given no sshd, and OpenSSH's login through the role's port fails.
 `crates/podssh-relay/src/serve/mod.rs:106` says "const HEAD_WAIT". The policy refuses the loopback
 as an address that is not public:
 `crates/podssh-relay/src/serve/policy.rs:177` says "self.unlisted(&wanted)", and
-`crates/podssh-relay/src/serve/policy.rs:226` says "ip.is_loopback()". What the Premise says of them
+`crates/podssh-relay/src/serve/policy.rs:257` says "ip.is_loopback()". What the Premise says of them
 holds. Its Approach, item 3, now follows the Decision of 2026-11-05.
 
 ## Done
@@ -5114,7 +5114,7 @@ role's forward road.
 
 - `docs/relay.md:618` says "is no TCP half-close. But the target's bytes still come after the client's",
   measured on the default relay on 2026-10-09.
-- `crates/podssh-relay/src/serve/forward.rs:329` says "return End::Client;": the client's Close
+- `crates/podssh-relay/src/serve/forward.rs:310` says "return End::Client;": the client's Close
   ends the pump of both ways, after `to_target.shutdown()`.
 
 ## Approach
@@ -5257,7 +5257,7 @@ patch and rebuild the binary.
 - `/relays.json` is written from `cfg.limits`: `crates/podssh-relay/src/serve/docs.rs:111` writes
   `connect_timeout_ms`, `idle_timeout_ms`, `max_session_ms` and `max_session_bytes`. It does not
   write the keepalive.
-- `half_closed` is read at `crates/podssh-relay/src/serve/forward.rs:188`. It bounds the drain
+- `half_closed` is read at `crates/podssh-relay/src/serve/forward.rs:169`. It bounds the drain
   after a client's Close and has no field in the contract.
 - A client only lowers its budgets to the published values. `PodUtils/podssh:crates/podssh-relay/src/relay.rs:81`
   takes the margin from the compiled cap, and `PodUtils/podssh:crates/podssh-relay/src/relay.rs:82` uses
@@ -6703,7 +6703,7 @@ legs), its mint or session setup, or the study's client (tokio-tungstenite 0.24)
 
 ## Decision
 
-2026-11-17. No change of the role. Its forward session is one task (`crates/podssh-relay/src/serve/forward.rs:395`,
+2026-11-17. No change of the role. Its forward session is one task (`crates/podssh-relay/src/serve/forward.rs:376`,
 both directions in one `select!`, no queue between its legs), and the split is the multi-thread runtime's placement
 of the tasks that wake on each socket: on one thread the run has one mode. Lost: a runtime of one thread for the role
 (its sessions would share one core), or a pinning of each session (a cost on every session for a rate that, in its
@@ -7630,7 +7630,7 @@ Drafted 2026-12-03 (no build in the draft; the lead fills each UNVERIFIED).
   deployment (CERT-1)", in both modes (`crates/podssh-cli/src/relay_serve/cover.rs:32`, as this entry changed it).
 - The route of `/llms-full.txt` answered `docs::SPEC`, an `include_str!` of
   `crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt`, the pinned copy of the default relay's document
-  (`crates/podssh-relay/src/serve/routes.rs:162`, as this entry changed it).
+  (`crates/podssh-relay/src/serve/routes.rs:168`, as this entry changed it).
 - A reverse request whose token opens no pair logged `cfg.refused(.., "reverse: forbidden", None)`, the client's words
   alone (`crates/podssh-relay/src/serve/reverse/mod.rs:143`, as this entry changed it).
 - `Refused::logged` of a target not dialed was `refused {target}: {why}`
@@ -8201,4 +8201,77 @@ the connection at once with no message; and once a session is open, it says no c
   session.
 - A unit test of the accept (RFC 6455's example); `cargo test -p podssh-relay` `--test relay_serve_h2` (16),
   `--test relay_serve_contract` (9), `--test relay_serve_reverse` (6): passed; clippy `-D warnings`: clean.
+- Under the freeze of `serve/` (COORD-175), a fix that podcrates ports (COORD-169).
+
+# T-1140: The relay role's answers to the default relay's live suite, second list: a bad target by its form, one-segment targets, the mint's 405, the pair's body, a node's close
+
+**Source:** the default relay's live suite against the middleware `mw-lax-1` at `1b257772` (its T-071, commit
+`3fc6f8f`), given by the operator's setup session
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+1. `GET /connect/nonexistent.invalid/22` with a token and no upgrade got `403 ... not in the ALLOW list`; the
+   contract's is `426` for a plain GET.
+2. `203.0.113.1`, `db.internal`, `host.corp` and the like got the same `403`, which tells a client that its token is
+   good and the target is not allowed; the contract's is `400`, a bad target, before any dial.
+3. `/connect/[2606:4700:4700::1111]:22` got `400 the path is /connect/HOST/PORT`; the contract takes `[v6]:PORT` in one
+   segment.
+4. `GET /v1/mint` got `404`; the contract's is `405`.
+5. `POST /v1/pair` with `{"x":1}` got `200`; the contract takes `{}` or nothing alone.
+6. After a node's `close {id}`, the role sent the node no `close {id}`; a conformance waits for it.
+
+## Premise
+
+- The default relay refuses a target by its form with `RelayError`, whose status is `400` (its `worker/src/targets.js`
+  `validateHostName`, `validateTarget`): an address that is not dialable, a numeric host that is no dotted quad, port
+  25, a name of `DEFAULT_BLOCK_SUFFIXES`; its plain GET of `/connect/...` checks the form, the token and the route,
+  and resolves nothing, before its `426`.
+- The role refused each with `Refused::Policy` or `Refused::NotDialed` (`403`), the latter by design for what a
+  resolver found (GitHub #126); a plain GET ran the whole plan, a resolver's lookup in it.
+- A node's `close` forgot its session before the operator's leg ended, so the leg's end found no session to tell the
+  node of (`reverse/node.rs`, `reverse/operator.rs`).
+
+## Approach
+
+1. `Policy::bad_target`: a port never dialed, an address that is not public and in no range of the owner's, a name of
+   an internal suffix (only where the owner lists no range); each `400` before any resolver, with the default
+   relay's words. What a resolver found for a name keeps #126's one answer (`403`).
+2. A GET of `/connect/...` with no upgrade: the token, the form and, for an address or `?family=6`, the route; then its
+   `426`, with no resolver.
+3. `asked`: `[v6]:PORT` and `HOST:PORT` in one segment.
+4. Any method of `/v1/mint` but POST: `405` with `Allow: POST`.
+5. `POST /v1/pair`, where anyone mints: `{}` or nothing, else `400`; a role that mints for keys takes the body of the
+   key's proof, as before.
+6. A node's `close` or `reject`: `close {id}` back to the node, after the operator's leg was closed.
+
+## Decision
+
+- **#126 stays for a name's resolved addresses.** A `403` of one sentence for a name that does not resolve and one that
+  resolves into the role's network keeps a holder of a token from mapping it; the default relay says `502 does not
+  resolve` and `400 resolves into private address space`. What the form alone shows (an address, a suffix, a port)
+  maps nothing, so it takes the contract's `400`. Lost: the default relay's words for a resolver's answers, which
+  would undo #126.
+
+## Prove
+
+- Against a role on the loopback with no `--allow-private`: each of the six; the role's tests.
+
+## Done
+
+2026-12-08, done (Linux x86_64, Rust 1.99.1):
+
+- On the loopback: `GET /connect/nonexistent.invalid/22` with no upgrade 426; `/connect/203.0.113.1/22`,
+  `/connect/10.1.2.3/22` 400 `private, loopback and link-local addresses are refused`; `/connect/db.internal/22`,
+  `/connect/host.corp/22` 400 `... is an internal-only name and is refused`; `/connect/127.0.0.1/25` 400 `port 25 is
+  blocked`; `/connect/[2606:4700:4700::1111]:22` read as its target (502, no IPv6 route out); `GET /v1/mint` 405
+  `Allow: POST`; `POST /v1/pair` with `{"x":1}` 400 and with `{}` 200.
+- `relay_serve_reverse::a_nodes_close_of_a_session_comes_back_to_it` (the leg closed 1000, the node told `close
+  {id}`); the tests that pinned the old `403`s now pin the `400`s (`relay_serve_contract`, `relay_serve_routes`,
+  `relay_serve_h2`); `cargo test -p podssh-relay` (each `relay_serve_*`, `relay_meet*`, the lib) and `cargo test -p
+  podssh-cli` (the lib, `relay_conform`, `relay_serve*`, `relay_spec`, `cover_*`): passed; clippy `-D warnings`: clean.
 - Under the freeze of `serve/` (COORD-175), a fix that podcrates ports (COORD-169).

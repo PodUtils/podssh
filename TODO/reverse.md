@@ -3972,7 +3972,7 @@ Read at `2042200`:
 - `PodUtils/podssh:crates/podssh-relay/src/reverse/control.rs` at `78b5fc8`, line 70, holds the version, and
   `PodUtils/podssh:crates/podssh-relay/src/reverse/control.rs:104-108` reads the two limits alone;
   `PodUtils/podssh:crates/podssh-relay/src/reverse/serve.rs:199` is its one call. The role sends `"version": 1`
-  (`crates/podssh-relay/src/serve/reverse/mod.rs:402-411`), as the default relay does
+  (`crates/podssh-relay/src/serve/reverse/mod.rs:406-415`), as the default relay does
   (`PodUtils/podssh:crates/podssh-relay/src/reverse/control.rs:64-65`). The issue's line numbers are of an older tree.
 - `PodUtils/podssh:crates/podssh-relay/src/reverse/serve.rs:240` says "Ok(NodeInbound::Unknown) | Err(_) => {}".
 - `PodUtils/podssh:crates/podssh-relay/src/reverse/node.rs:306` says "Next::Exit(_) => Next::Reconnect,", and
@@ -4430,7 +4430,7 @@ Read at `2042200`:
   spare is a live connection to the target with no one on it, and only a node that says it may make one
   gets one.
 - The role's `hello` already carries offers that a node of before keeps and skips
-  (`crates/podssh-relay/src/serve/reverse/mod.rs:402-411`, T-615); a node's word back is a podssh frame
+  (`crates/podssh-relay/src/serve/reverse/mod.rs:406-415`, T-615); a node's word back is a podssh frame
   of its socket, as T-615's `token` frame is.
 - `crates/podssh-relay/src/serve/reverse/pairs.rs` is 486 lines, so the spares go in a module beside it.
 - With T-615 each leg takes a token of its own; a spare is a session, not a leg, so it changes no token.
@@ -4937,7 +4937,7 @@ An operator must reproduce the cut on the relay to learn that it was the cap.
 
 ## Premise
 
-- Read: `crates/podssh-relay/src/serve/reverse/node.rs:405` sends the `close` with the reason
+- Read: `crates/podssh-relay/src/serve/reverse/node.rs:410` sends the `close` with the reason
   "session byte cap" (the limit is `SESSION_BYTES`, 64 MiB, `crates/podssh-relay/src/serve/reverse/mod.rs:75`).
 - Read: the wire form carries the reason: `PodUtils/podssh:crates/podssh-relay/src/reverse/control.rs:31-35`
   (`reason: Option<String>`).

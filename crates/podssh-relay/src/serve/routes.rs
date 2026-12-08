@@ -145,6 +145,12 @@ async fn serve_surface<S>(
         Some(surface::Id::Mint) if head.method == "POST" => {
             mint(&mut stream, &head, pending, &cfg, sni.as_deref(), from).await
         }
+        // Another method of the mint: 405, as the contract (T-1140).
+        Some(surface::Id::Mint) => {
+            let _ = body(&mut stream, &head, pending, MINT_BODY, "/v1/mint").await;
+            let reply = request::refusal(405, "/v1/mint: a POST", &[("Allow", "POST")]);
+            answer(&mut stream, reply).await
+        }
         Some(surface::Id::Connect) => forward::connect(stream, head, pending, cfg, from).await,
         // The forward road in the resumable layer (T-173), beside the contract.
         Some(surface::Id::Layer) => layer::connect(stream, head, pending, cfg, from).await,

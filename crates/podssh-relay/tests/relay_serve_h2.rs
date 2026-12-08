@@ -232,7 +232,8 @@ async fn each_refusal_is_a_line_with_its_client() {
     let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let cases = [
         ("wrong", closed, "refused 403 forward: missing or wrong token", None),
-        ("good", 25, "refused 403 forward: ", Some("127.0.0.1:25".to_string())),
+        // A port never dialed is a bad target by its form: 400 (T-1140).
+        ("good", 25, "refused 400 forward: port 25 is blocked", Some("127.0.0.1:25".to_string())),
     ];
     for (token, port, words, target) in cases {
         let token = if token == "good" { tls.token() } else { token.to_string() };

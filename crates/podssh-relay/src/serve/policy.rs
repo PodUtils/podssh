@@ -191,6 +191,32 @@ impl Policy {
         wanted.iter().map(SocketAddr::ip).find(|&ip| !public(ip) && !listed(ip))
     }
 
+    /// The contract's refusal of a target by its form alone, before any name
+    /// resolves (T-1140): a port that is never dialed, an address that is
+    /// not public and in no range of the owner's, a name of an internal
+    /// suffix; each a bad target, `400`, as the default relay answers it. A
+    /// name's address is the resolver's and stays [`Refused::NotDialed`]
+    /// (GitHub #126). With `--allow-private`, only the port; with ranges of
+    /// the owner's, no suffix.
+    pub fn bad_target(&self, host: &str, port: u16) -> Option<String> {
+        if self.denied_ports.contains(&port) {
+            return Some(format!("port {port} is blocked"));
+        }
+        if self.private {
+            return None;
+        }
+        if let Ok(ip) = host.parse::<IpAddr>() {
+            let at = SocketAddr::new(ip, port);
+            return self.unlisted(&[at]).map(|_| "private, loopback and link-local addresses are refused".to_string());
+        }
+        let name = host.trim_end_matches('.').to_ascii_lowercase();
+        // A role of the owner's ranges (`--routes`) dials a name of its own
+        // network by its addresses: no suffix is refused there.
+        let internal =
+            self.ranges.is_empty() && INTERNAL.iter().any(|suffix| name == suffix[1..] || name.ends_with(suffix));
+        internal.then(|| format!("{host} is an internal-only name and is refused"))
+    }
+
     /// `Err` for a port that is never dialed, before any name resolves: the
     /// role's, and a node's exit's (T-721, `crate::reverse::exit_caller`).
     pub fn port_allowed(&self, host: &str, port: u16) -> Result<(), Refused> {
@@ -202,6 +228,11 @@ impl Policy {
         }
     }
 }
+
+/// The suffixes of names that no public resolver answers, as the default
+/// relay refuses them (its `DEFAULT_BLOCK_SUFFIXES`).
+const INTERNAL: [&str; 8] =
+    [".internal", ".local", ".localhost", ".lan", ".home.arpa", ".intranet", ".corp", ".private"];
 
 /// `host:port`, an IPv6 literal in brackets.
 pub fn shown(host: &str, port: u16) -> String {

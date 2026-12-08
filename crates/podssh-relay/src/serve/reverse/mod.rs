@@ -217,7 +217,11 @@ where
         return answer(stream, request::refusal(503, why, &[])).await;
     }
     let empty = body.iter().all(u8::is_ascii_whitespace);
-    if !empty && !serde_json::from_slice::<serde_json::Value>(body).is_ok_and(|v| v.is_object()) {
+    let object = serde_json::from_slice::<serde_json::Value>(body).ok().filter(|v| v.is_object());
+    // Where anyone mints, `{}` or nothing, as the contract (T-1140); a key's
+    // signed proof comes in the body of a role that mints for keys.
+    let bare = object.as_ref().and_then(|v| v.as_object()).is_some_and(|o| o.is_empty());
+    if (!empty && object.is_none()) || (matches!(cfg.mint, Mint::Anyone) && !empty && !bare) {
         return answer(stream, request::refusal(400, "/v1/pair: the body is {} or nothing", &[])).await;
     }
     // For the keys of a list, as the mint (T-448).

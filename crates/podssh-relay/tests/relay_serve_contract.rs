@@ -361,10 +361,17 @@ async fn the_proxys_refusal_is_the_roles_502_with_its_status_and_never_its_place
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_target_that_the_policy_refuses_is_refused_before_any_connect() {
     let (role, stand_in, token, _) = through("200 Connection Established", false, "").await;
-    for path in ["/connect/10.255.255.1/22", "/connect/127.0.0.1/22", "/connect/140.82.112.3/25"] {
+    // T-1140: a bad target by its form, as the contract answers it: 400.
+    let table = [
+        ("/connect/10.255.255.1/22", "private, loopback and link-local addresses are refused"),
+        ("/connect/127.0.0.1/22", "private, loopback and link-local addresses are refused"),
+        ("/connect/140.82.112.3/25", "port 25 is blocked"),
+        ("/connect/db.internal/22", "db.internal is an internal-only name and is refused"),
+    ];
+    for (path, words) in table {
         let (status, body) = refusal(role.socket(path, &token).await);
-        assert_eq!(status, 403, "{path}: {body}");
-        assert!(body.contains("not in the ALLOW list"), "{path}: {body}");
+        assert_eq!(status, 400, "{path}: {body}");
+        assert!(body.contains(words), "{path}: {body}");
     }
     assert!(stand_in.asked().is_empty(), "the proxy was asked: {:?}", stand_in.asked());
 }
@@ -377,7 +384,11 @@ async fn a_target_that_the_policy_refuses_is_refused_before_any_connect() {
 async fn a_name_that_does_not_resolve_and_one_that_the_policy_refuses_answer_the_same() {
     let (role, stand_in, token, _) = through("200 Connection Established", false, "").await;
     let mut bodies = Vec::new();
-    for (host, family) in [("localhost", ""), ("no-such-name.invalid", ""), ("140.82.112.3", "?family=6")] {
+    // `localhost` is a bad target by its form now, before any resolver
+    // (T-1140); the two that a resolver answers keep #126's one answer.
+    let (status, body) = refusal(role.socket("/connect/localhost/22", &token).await);
+    assert_eq!(status, 400, "{body}");
+    for (host, family) in [("no-such-name.invalid", ""), ("140.82.112.3", "?family=6")] {
         let (status, body) = refusal(role.socket(&format!("/connect/{host}/22{family}"), &token).await);
         assert_eq!(status, 403, "{host}: {body}");
         assert!(
@@ -403,10 +414,7 @@ async fn a_name_that_does_not_resolve_and_one_that_the_policy_refuses_answer_the
             "refused 403 forward: {target} not in the ALLOW list: this relay dials no address of it ({cause}"
         ))
     };
-    assert!(
-        not_dialed("localhost:22", "it resolves to") && not_dialed("no-such-name.invalid:22", "no address"),
-        "{events:?}"
-    );
+    assert!(not_dialed("no-such-name.invalid:22", "no address"), "{events:?}");
     assert!(stand_in.asked().is_empty(), "the proxy was asked: {:?}", stand_in.asked());
 }
 

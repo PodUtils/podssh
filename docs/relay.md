@@ -2162,7 +2162,16 @@ The contract of the default relay, as its live suite reads a middleware
 (T-1137): a token in `?token=` and in the path form `/t/<token>/connect/...`
 (T-1136); a GET of `/connect/...` with no upgrade checks the target, the
 token, the policy and the route before its `426` (`127.1`, digits and dots
-that are no IPv4 address of four parts, is a bad target, `400`); an IPv4
+that are no IPv4 address of four parts, is a bad target, `400`; a GET with
+no upgrade asks no resolver, so a name that does not resolve gets its `426`,
+T-1140); a bad target by its form is `400` before any resolver, as the
+default relay answers it: an address that is not public and in no range of
+`--routes`, a name of an internal suffix (`.internal`, `.local`,
+`.localhost`, `.lan`, `.home.arpa`, `.intranet`, `.corp`, `.private`, where
+the owner lists no range), port 25; what a resolver found for a name keeps
+GitHub #126's one answer, `403`; `[v6]:PORT` and `HOST:PORT` in one segment;
+`GET /v1/mint` is `405`; `POST /v1/pair` takes `{}` or nothing where anyone
+mints; a node's `close {id}` comes back to it (T-1140); an IPv4
 address with `?family=6` on a host of no IPv6 route is the `502` of an IPv6
 target; a client frame past `max_frame_bytes` (262144) gets `1009 frame
 larger than 262144 bytes` up to four times that size, and past it `pod-ws`'s

@@ -462,3 +462,29 @@ async fn an_operators_bytes_reach_a_slow_node_before_anothers_backlog() {
     }
     flood.abort();
 }
+
+/// T-1140: a node's `close {id}` closes the operator's leg (1000), and the
+/// node hears `close {id}` back, as from the default relay once the leg
+/// closed; a conformance waits for it.
+#[tokio::test]
+async fn a_nodes_close_of_a_session_comes_back_to_it() {
+    let role = carrier::Role::new("a test's pipe", None, None).expect("the carrier's role");
+    let (link, node_end) = tokio::io::duplex(64 * 1024);
+    role.attach(Box::new(link)).expect("the node's socket");
+    let node = carrier::node_socket(node_end);
+    carrier::greet(&node).await.unwrap();
+    assert_eq!(node_text(&node).await["type"], "hello");
+    let (leg, id) = leg(&role, &node).await;
+    node.send_text(&format!(r#"{{"type":"close","id":"{id}"}}"#)).await.unwrap();
+    let closed = loop {
+        let f = tokio::time::timeout(LIMIT, leg.read_frame()).await.expect("the leg's close in time");
+        match f {
+            Ok(f) if f.opcode == podssh_ws::frame::OPCODE_CLOSE => break f,
+            Ok(_) => continue,
+            Err(e) => panic!("the leg ended with no Close: {e}"),
+        }
+    };
+    assert_eq!(&closed.payload[..2], &1000u16.to_be_bytes(), "{:?}", closed.payload);
+    let told = node_text(&node).await;
+    assert_eq!((told["type"].as_str(), told["id"].as_str()), (Some("close"), Some(id.as_str())), "{told}");
+}

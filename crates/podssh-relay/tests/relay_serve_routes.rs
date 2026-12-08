@@ -51,14 +51,16 @@ async fn a_private_target_in_a_range_is_dialed_and_one_outside_gets_the_words_of
         let (status, body) = refusal(role.socket(&path, &token).await);
         let before = refusal(plain.socket(&path, &plain_token).await);
         assert_eq!((status, &body), (before.0, &before.1), "{host}: the refusal of a role with no range");
-        assert!(body.contains("not in the ALLOW list: this relay dials no address of it"), "{host}: {body}");
+        // A bad target by its form, as the contract answers it (T-1140).
+        assert_eq!(status, 400, "{host}: {body}");
+        assert!(body.contains("private, loopback and link-local addresses are refused"), "{host}: {body}");
     }
     let events = role.events.lock().unwrap().clone();
-    assert!(role.said("which is not a public address, nor in a range of --routes"), "{events:?}");
+    assert!(role.said("refused 400 forward: private, loopback and link-local addresses are refused"), "{events:?}");
     // Port 25 is refused first, also inside a range.
     let (status, body) = refusal(role.socket("/connect/127.0.0.1/25", &token).await);
-    assert_eq!(status, 403, "{body}");
-    assert!(body.contains("port 25 is refused"), "{body}");
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("port 25 is blocked"), "{body}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -73,8 +75,9 @@ async fn a_name_whose_each_address_a_range_holds_is_dialed() {
     let (status, body) = role.http("GET", &format!("/trace?target=localhost:{target}"), Some(token.as_str())).await;
     assert_eq!(status, 200, "{body}");
     assert!(body.contains("SSH-2.0-inside-a-range"), "{body}");
-    // A role with no range refuses the same name.
+    // A role with no range refuses the same name, by its form (T-1140).
     let (plain, plain_token) = role_with(&[]).await;
     let (status, body) = refusal(plain.socket(&format!("/connect/localhost/{target}"), &plain_token).await);
-    assert_eq!(status, 403, "{body}");
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("localhost is an internal-only name"), "{body}");
 }
