@@ -7630,7 +7630,7 @@ Drafted 2026-12-03 (no build in the draft; the lead fills each UNVERIFIED).
   deployment (CERT-1)", in both modes (`crates/podssh-cli/src/relay_serve/cover.rs:32`, as this entry changed it).
 - The route of `/llms-full.txt` answered `docs::SPEC`, an `include_str!` of
   `crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt`, the pinned copy of the default relay's document
-  (`crates/podssh-relay/src/serve/routes.rs:168`, as this entry changed it).
+  (`crates/podssh-relay/src/serve/routes.rs:176`, as this entry changed it).
 - A reverse request whose token opens no pair logged `cfg.refused(.., "reverse: forbidden", None)`, the client's words
   alone (`crates/podssh-relay/src/serve/reverse/mod.rs:143`, as this entry changed it).
 - `Refused::logged` of a target not dialed was `refused {target}: {why}`

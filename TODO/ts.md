@@ -1744,3 +1744,50 @@ the wait". Headscale said the node sent no NetInfo.
 table of nine targets among them); `cargo test -p podssh-cli --features ts --lib` 1550 passed; `cargo test -p
 podssh-cli --lib` 1544 passed; clippy of the gate's flags, with and without `ts`: clean. The run on the Headscale bed
 through `mw-lax-1` waits for the operator's install of the role, then the ts session's run.
+
+# T-1147: DERP's probes closed their connection after one answer, and the fork's measure failed the region at the close
+
+**Source:** the operator's setup session, 2026-12-08: the Headscale bed's run on `31d76a94` (records of
+tcp.ts.relay.ajam.dev T-024, `68d3f45`)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+After T-1146 the probe reached the role, and the region still failed: "measuring server latency failed", "region had
+no reachable servers id=900", so again no home region (exit 78). A capture: one answer, `HTTP/1.1 200 OK`,
+`Content-Length: 0`, `Connection: close`, then close_notify and FIN at once; the fork's next request failed.
+
+## Premise
+
+- The role answers each request on a connection of its own, and each probe with `Connection: close` and a shutdown
+  (`crates/podssh-relay/src/serve/derp.rs`, `meet::ping`, `meet::no_content`); Go's derper keeps the connection.
+- The fork sends its warmup and its samples on one connection and returns the first sample's error
+  (`vendor/tailscale-rs/ts_netcheck/src/https.rs:149`).
+
+## Approach
+
+1. The role: `/derp/probe`, `/derp/latency-check`, `/generate_204` and `/ping` of HTTP/1.1, GET or HEAD, with no
+   bytes after the head and no `Connection: close` asked, answer with no close and read the connection's next
+   request, routed from the top (`routes::kept_probe`, `crates/podssh-relay/src/serve/routes.rs:132`); the client's
+   close, or 30 s with no head, ends it.
+2. The fork, patch 0030: a round trip that completed is a measurement; the region fails only where none did.
+
+## Decision
+
+- Both: the role as derper does, and the fork for a derper behind a proxy that closes. Lost: the role alone (a
+  stock DERP server behind a closing proxy stays unmeasured by the fork).
+
+## Prove
+
+- `cargo test -p podssh-relay --features iroh-serve --test relay_meet` (three probes, one in the absolute form, then
+  a document, on one connection); the bed's run through `mw-lax-1` once it serves the fix.
+
+## Done
+
+2026-12-08, done in podssh. On Linux x86_64: `cargo test -p podssh-relay --features iroh-serve`, each target: passed
+(`relay_meet` 5 passed); `cargo test -p podssh-cli --features ts --lib` 1550 passed, the fork's patch built; clippy
+of the gate's flags: clean. The bed's run waits for the install of the role on `mw-lax-1`.

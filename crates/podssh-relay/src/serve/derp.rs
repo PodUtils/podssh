@@ -115,6 +115,11 @@ pub fn enabled() -> bool {
     HUB.get().is_some()
 }
 
+/// Whether `path` is one of DERP's probes of latency (T-1147).
+pub fn is_probe(path: &str) -> bool {
+    PROBES.contains(&path)
+}
+
 /// Whether `path` is DERP's, once [`enable`] was called.
 pub fn serves(path: &str) -> bool {
     HUB.get().is_some() && (path == PATH || PROBES.contains(&path))

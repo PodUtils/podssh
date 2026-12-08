@@ -113,9 +113,9 @@ async fn head_of(url: &RelayUrl, request: &str) -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_probes_and_a_bad_upgrade_answer_as_iroh_relay_s_server() {
     let (url, _) = role(Mint::Anyone).await;
-    let ping = head_of(&url, "GET /ping HTTP/1.1\r\nHost: r\r\n\r\n").await;
+    let ping = head_of(&url, "GET /ping HTTP/1.1\r\nHost: r\r\nConnection: close\r\n\r\n").await;
     assert!(ping.starts_with("HTTP/1.1 200 ") && ping.contains("Access-Control-Allow-Origin: *"), "{ping}");
-    let asked = "GET /generate_204 HTTP/1.1\r\nHost: r\r\nX-Iroh-Challenge: abc\r\n\r\n";
+    let asked = "GET /generate_204 HTTP/1.1\r\nHost: r\r\nX-Iroh-Challenge: abc\r\nConnection: close\r\n\r\n";
     let no_content = head_of(&url, asked).await;
     let answered = no_content.contains("X-Iroh-Response: response abc");
     assert!(no_content.starts_with("HTTP/1.1 204 ") && answered, "{no_content}");
@@ -127,4 +127,34 @@ async fn the_probes_and_a_bad_upgrade_answer_as_iroh_relay_s_server() {
     // `/relays.json` names the road, so that a member lists this host first.
     let doc = head_of(&url, "GET /relays.json HTTP/1.1\r\nHost: relay.test:8443\r\n\r\n").await;
     assert!(doc.contains(r#""iroh":"https://relay.test:8443/""#), "{doc}");
+}
+
+/// T-1147: a probe keeps its connection, as derper's does: three probes,
+/// the last in the absolute form, then a document, on one connection, each
+/// answered with no close; the client's close ends it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_probes_keep_their_connection_for_the_next_request() {
+    let (url, _) = role(Mint::Anyone).await;
+    let mut tcp = TcpStream::connect(("127.0.0.1", url.port().expect("a port"))).await.unwrap();
+    let asked = [
+        ("GET /generate_204 HTTP/1.1\r\nHost: r\r\n\r\n", "HTTP/1.1 204 "),
+        ("GET /ping HTTP/1.1\r\nHost: r\r\n\r\n", "HTTP/1.1 200 "),
+        ("GET http://r/generate_204 HTTP/1.1\r\nHost: r\r\n\r\n", "HTTP/1.1 204 "),
+    ];
+    for (request, status) in asked {
+        tcp.write_all(request.as_bytes()).await.unwrap();
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") {
+            let mut byte = [0u8; 1];
+            let n = tokio::time::timeout(LIMIT, tcp.read(&mut byte)).await.expect("an answer in time").unwrap();
+            assert_eq!(n, 1, "the role closed after {head:?}");
+            head.push(byte[0]);
+        }
+        let head = String::from_utf8_lossy(&head).into_owned();
+        assert!(head.starts_with(status) && !head.contains("Connection: close"), "{head}");
+    }
+    tcp.write_all(b"GET /health HTTP/1.1\r\nHost: r\r\nConnection: close\r\n\r\n").await.unwrap();
+    let mut rest = Vec::new();
+    tokio::time::timeout(LIMIT, tcp.read_to_end(&mut rest)).await.expect("an answer in time").unwrap();
+    assert!(String::from_utf8_lossy(&rest).starts_with("HTTP/1.1 200 "), "{rest:?}");
 }

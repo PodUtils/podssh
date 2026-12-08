@@ -128,6 +128,14 @@ async fn serve_surface<S>(
         }
         return;
     }
+    // A probe keeps its connection for the next request, as derper's does (T-1147).
+    if let Some(reply) = kept_probe(route.map(|route| route.id), &head, &pending) {
+        if stream.write_all(&reply).await.is_err() || stream.flush().await.is_err() {
+            return;
+        }
+        let Some(next) = head_of(&mut stream).await else { return };
+        return Box::pin(serve_surface(stream, cfg, sni, from, surface, exporter, Some(next))).await;
+    }
     let (mut stream, head, pending) = (stream, head, pending);
     match route.map(|route| route.id) {
         Some(surface::Id::Mint) if covered => {
@@ -324,6 +332,32 @@ where
 async fn close<S: AsyncWrite + Unpin>(stream: &mut S, reply: Vec<u8>) -> bool {
     answer(stream, reply).await;
     false
+}
+
+/// The answer of a probe of latency or of a captive portal that keeps its
+/// connection (T-1147): DERP's `/derp/probe` and `/derp/latency-check`,
+/// `/generate_204` and iroh's `/ping`, as Go's derper keeps each. The fork of
+/// tailscale-rs measures DERP's latency with several GETs on one connection
+/// and fails the region at a close. `None` where the probe closes as before: a
+/// request of HTTP/1.0, one that asks the close, one with bytes after its head.
+fn kept_probe(id: Option<surface::Id>, head: &request::Request, pending: &[u8]) -> Option<Vec<u8>> {
+    let keeps = head.minor == 1
+        && matches!(head.method.as_str(), "GET" | "HEAD")
+        && pending.is_empty()
+        && !head.header("connection").is_some_and(|c| c.split(',').any(|w| w.trim().eq_ignore_ascii_case("close")));
+    if !keeps {
+        return None;
+    }
+    let path = head.target.split('?').next().unwrap_or_default();
+    let reply = match id? {
+        #[cfg(feature = "derp")]
+        surface::Id::Derp if derp::is_probe(path) => b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".to_vec(),
+        surface::Id::Meet if path == meet::NO_CONTENT_PATH && meet::serves(path) => meet::no_content(head),
+        surface::Id::Meet if path == meet::PING_PATH && meet::serves(path) => meet::ping(),
+        _ => return None,
+    };
+    let text = String::from_utf8(reply).ok()?;
+    Some(text.replace("Connection: close\r\n", "").into_bytes())
 }
 
 #[cfg(test)]

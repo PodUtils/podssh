@@ -153,19 +153,45 @@ pub async fn measure_server_latency(
 ) -> Result<Duration, Error> {
     let client: Http1<EmptyBody> = ts_http_util::http1::connect(conn).await?;
 
+    // podssh's patch 0030: a server that closes the connection after a complete answer (a
+    // `Connection: close`, as a DERP server behind a proxy may send) fails each later request on
+    // it. A round trip that completed is a measurement: the region is measured from those, and
+    // fails only where none completed.
+    let mut warm = Vec::new();
     for _ in 0..config.n_warmup {
-        if let Err(e) = measure_http_request(server, &client, config.fail_on_status).await {
-            tracing::error!(error = %e, "error during https warmup");
+        match measure_http_request(server, &client, config.fail_on_status).await {
+            Ok(dur) => warm.push(dur),
+            Err(e) => {
+                tracing::error!(error = %e, "error during https warmup");
+                break;
+            }
         }
     }
 
     let mut sum = Duration::ZERO;
+    let mut taken = 0u32;
 
     for _ in 0..config.n_samples {
-        sum += measure_http_request(server, &client, config.fail_on_status).await?;
+        match measure_http_request(server, &client, config.fail_on_status).await {
+            Ok(dur) => {
+                sum += dur;
+                taken += 1;
+            }
+            Err(e) if taken > 0 || !warm.is_empty() => {
+                tracing::debug!(error = %e, "the connection ended; measured from the answers that came");
+                break;
+            }
+            Err(e) => return Err(e),
+        }
     }
 
-    Ok(sum / config.n_samples as u32)
+    if taken == 0 {
+        // Each sample failed after a warmup that answered: the warmup's round trips.
+        let count = warm.len().max(1) as u32;
+        return Ok(warm.iter().sum::<Duration>() / count);
+    }
+
+    Ok(sum / taken)
 }
 
 /// Measure the round-trip time (RTT) of an HTTP GET request.
