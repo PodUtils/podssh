@@ -82,6 +82,25 @@ fn relay() -> &'static Relay {
     })
 }
 
+/// The counts of iroh's relay since the process started, as iroh-relay's
+/// server keeps them (T-1143): datagrams relayed and dropped (a peer that is
+/// gone, or a client's queue of iroh-relay's depth that is full), and
+/// clients; `null` before the first client.
+pub fn counts() -> serde_json::Value {
+    let Some(relay) = RELAY.get() else { return serde_json::Value::Null };
+    let m = &relay.metrics;
+    serde_json::json!({
+        "datagrams_received": m.send_packets_recv.get(),
+        "datagrams_sent": m.send_packets_sent.get(),
+        "datagrams_dropped": m.send_packets_dropped.get(),
+        "other_dropped": m.other_packets_dropped.get(),
+        "bytes_received": m.bytes_recv.get(),
+        "bytes_sent": m.bytes_sent.get(),
+        "accepts": m.accepts.get(),
+        "disconnects": m.disconnects.get(),
+    })
+}
+
 /// Serve one client at `/relay`: the upgrade, the handshake, the hook of
 /// access, then its datagrams in iroh-relay's registry until its end. `sni`
 /// is the name that the request's TLS asked for.

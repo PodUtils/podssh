@@ -216,6 +216,13 @@ where
         let why = "/v1/pair: this relay makes no pair, as it mints no token; its owner gives them";
         return answer(stream, request::refusal(503, why, &[])).await;
     }
+    // The size first, as the default relay caps a body (T-1143): 1 KiB where
+    // anyone mints, the mint's 4 KiB where a key's proof comes in it.
+    let most = if matches!(cfg.mint, Mint::Anyone) { 1024 } else { 4096 };
+    if body.len() > most {
+        let why = format!("/v1/pair: a body of {most} bytes at most");
+        return answer(stream, request::refusal(413, &why, &[])).await;
+    }
     let empty = body.iter().all(u8::is_ascii_whitespace);
     let object = serde_json::from_slice::<serde_json::Value>(body).ok().filter(|v| v.is_object());
     // Where anyone mints, `{}` or nothing, as the contract (T-1140); a key's

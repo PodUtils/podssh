@@ -162,17 +162,21 @@ async fn websocket(
 ) {
     let (parts, body) = request.into_parts();
     let accept = accept_of(&parts.headers);
+    let keyed = accept.is_some();
     let head = match upgrade_head(&parts) {
         Ok(head) => head,
-        Err((status, why)) => return refuse(&mut respond, status, why),
+        Err((status, why)) => return refused(&mut respond, keyed, status, why),
     };
     let Some(mut pipe) = route(head.into_bytes(), cfg, sni, from, exporter).await else {
-        return refuse(&mut respond, 502, "relay: the upgrade reached no route");
+        return refused(&mut respond, keyed, 502, "relay: the upgrade reached no route");
     };
     let Some((status, buf, end)) = read_head(&mut pipe).await else {
-        return refuse(&mut respond, 502, "relay: no answer to the upgrade");
+        return refused(&mut respond, keyed, 502, "relay: no answer to the upgrade");
     };
     if status != 101 {
+        if keyed {
+            return respond.send_reset(REFUSAL);
+        }
         return answer(&mut pipe, buf, respond).await;
     }
     let Ok(opened) = opened(accept.as_deref()) else { return };
@@ -188,6 +192,23 @@ async fn websocket(
         // no error ends it, once the role's last frames had their time.
         respond.send_reset(Reason::NO_ERROR);
     }
+}
+
+/// The reset that refuses an extended CONNECT of a client that sent a key.
+const REFUSAL: Reason = Reason::CANCEL;
+
+/// A refusal of an extended CONNECT: `status` and `words`, or a reset before
+/// any header where the client sent `Sec-WebSocket-Key` (T-1143). undici
+/// before 8.12.0 (Node 26.7) drops a status other than 200 there and settles
+/// nothing after it, so its socket waits until its own timeout; a reset
+/// fails its opening at once. A WebSocket of a browser or of Node says no
+/// status to its caller anyway; a client of RFC 8441 sends no key, and keeps
+/// the status and the words, podssh's own among them.
+fn refused(respond: &mut SendResponse<Bytes>, keyed: bool, status: u16, words: &str) {
+    if keyed {
+        return respond.send_reset(REFUSAL);
+    }
+    refuse(respond, status, words)
 }
 
 /// The session's bytes both ways until the role's side ends; then the

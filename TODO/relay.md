@@ -3845,8 +3845,8 @@ changes with the edge", which is not true of the role: it has no edge and gives 
   (`PodUtils/podssh:crates/podssh-relay/src/rank_list.rs:146-154`), both from the cache; `doctor` words them
   (`crates/podssh-cli/src/doctor/relay_checks.rs`, lines 39-52 at `366f511`).
 - Read: podssh's own relay role answers `/relays.json` with `you.edge_colo` null
-  (`crates/podssh-relay/src/serve/docs.rs:89`) and its one host at rank 0 and score 0
-  (`crates/podssh-relay/src/serve/docs.rs:103-109`).
+  (`crates/podssh-relay/src/serve/docs.rs:99`) and its one host at rank 0 and score 0
+  (`crates/podssh-relay/src/serve/docs.rs:113-119`).
 
 ## Approach
 
@@ -3991,7 +3991,7 @@ samples hold.
 - Read: the relay's `policy.note`, as #125 quotes it: "score_ms is a static estimate of client to
   relay to target round trip; probe /health on each host and keep the fastest for your path".
 - Read: podssh's own relay role serves its one host, with `you.edge_colo` null and a score of 0
-  (`crates/podssh-relay/src/serve/docs.rs:89`, `crates/podssh-relay/src/serve/docs.rs:103-109`), so
+  (`crates/podssh-relay/src/serve/docs.rs:99`, `crates/podssh-relay/src/serve/docs.rs:113-119`), so
   each call gets the same answer there, with no vantage to pin.
 - Read: podssh's default list takes the relay's order only where no rank and no samples hold for
   this egress, or with `RelayRank no` (`docs/relay.md:392-403`).
@@ -4238,7 +4238,7 @@ Read at `2042200`:
   (`crates/podssh-relay/src/serve/forward.rs:105`), the resumable layer
   (`crates/podssh-relay/src/serve/layer.rs:197`), the HTTP road
   (`crates/podssh-relay/src/serve/http_road/mod.rs:199`) and `/trace`
-  (`crates/podssh-relay/src/serve/docs.rs:187`); one change there serves each.
+  (`crates/podssh-relay/src/serve/docs.rs:197`); one change there serves each.
 - podssh has this list already for an exit: `podssh node --exit --routes` takes ranges
   (`crates/podssh-cli/src/node_exit.rs:96`), each a `Range` of `ADDR/BITS` or one address
   (`crates/podssh-cli/src/net/policy_words.rs`, lines 123 at `c3a9b89` and on), and an address that is not public is let
@@ -5254,7 +5254,7 @@ patch and rebuild the binary.
   `crates/podssh-cli/src/relay_serve.rs:148` (`get("keepalive")`),
   `crates/podssh-cli/src/relay_serve.rs:142` (the parser, 1 to 3600 s) and
   `crates/podssh-cli/src/relay_serve.rs:231` (`Limits { keepalive, ..Limits::default() }`).
-- `/relays.json` is written from `cfg.limits`: `crates/podssh-relay/src/serve/docs.rs:111` writes
+- `/relays.json` is written from `cfg.limits`: `crates/podssh-relay/src/serve/docs.rs:121` writes
   `connect_timeout_ms`, `idle_timeout_ms`, `max_session_ms` and `max_session_bytes`. It does not
   write the keepalive.
 - `half_closed` is read at `crates/podssh-relay/src/serve/forward.rs:169`. It bounds the drain
@@ -8334,3 +8334,76 @@ the role 0.67, 0.60, 0.58 s of CPU at 88.5, 97.5, 101.7 MiB/s; stock iroh-relay 
 to 34885248 bytes). SSH's AEADs are ring's or aws-lc's in russh (`vendor/russh/src/cipher/`), so the change does not
 touch them; only its aes-ctr and cbc, rare, are RustCrypto's. The role on `mw-lax-1` after the fix waits for the
 operator's install of the binary.
+
+# T-1143: The relay role's answers to the default relay's live suite, third list: a refused upgrade over HTTP/2 for Node 26.7, IPv6 literals and `0x` hosts, the pair's 413, iroh's drop counts
+
+**Source:** the operator's setup session, 2026-12-08: items 9 to 12 of the ssh relay's live suite (tcp.ssh T-071, its
+records `fba3696` and `d99faff`) against `f97f1eb3` on `mw-lax-1`, and the iroh session's ask for the role's counts of
+dropped datagrams
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+- Item 9: over HTTP/2, Node 26.7's WebSocket got no error for a refused upgrade (a wrong token, a stopped pair, a
+  token of the other role), only its own timeout of 30 s with 1006; over HTTP/1.1 the refusal came at once.
+- Item 10: `/connect/[not-an-ip]/22`, `/connect/[fe80::1%eth0]/22` and `/connect/1::2::3/22` were taken as names, and
+  a plain GET got 426; the default relay answers 400.
+- Item 11: `/connect/0x7f.0.0.1/22` got 426; the default relay answers 400, as for `127.1`.
+- Item 12: a body of 3000 bytes at `POST /v1/pair` got 400; the default relay answers 413, its size checked first.
+- The QUIC loss of iroh paths through the middleware (up to 1.9 %, 1.5 to 5.5 % mixed with the Worker): whether the
+  role drops datagrams was not seen anywhere.
+
+## Premise
+
+- undici 8.9.0 (`lib/web/fetch/index.js`, `onRequestUpgrade`): over HTTP/2 a status other than 200 returns `false`,
+  and `lib/dispatcher/client-h2.js` `onUpgradeResponse` then removes the stream's listeners, so neither the role's
+  END_STREAM nor a reset after the headers settles the request; 8.12.0 aborts it there. The role's refusal went
+  back with its status and body (`crates/podssh-relay/src/serve/http2/stream.rs:155`). Reproduced on the build box:
+  each of nine refusals over HTTP/2 hung for Node v26.7.0.
+- `forward_asked.rs` took any host with brackets trimmed, and refused only digits and dots that are no IPv4 address
+  (`crates/podssh-relay/src/serve/forward_asked.rs:20`).
+- `pair` read the body's form alone (`crates/podssh-relay/src/serve/reverse/mod.rs:207`).
+- iroh-relay's server counts each datagram dropped (`send_packets_dropped`: a peer gone, or its client's queue
+  full) in the `Metrics` that the role gives `Clients::register`, which nothing read.
+
+## Approach
+
+1. A refusal of an extended CONNECT whose client sent `Sec-WebSocket-Key` (undici always does; RFC 8441 asks for
+   none, and podssh's own client sends none) is `RST_STREAM(CANCEL)` before any header; a client with no key keeps
+   the status and the words.
+2. `host_of`: in brackets, or with a colon, an IPv6 literal with no zone; else letters, digits, dots and hyphens; a
+   host of digits and dots, or one that starts `0x`, a plain IPv4 address of four parts.
+3. The pair's body: 413 past 1 KiB where anyone mints, past 4 KiB where a key's proof comes in it, before it is read.
+4. `/health` `iroh`: iroh-relay's counts of the role's relay since the start, `null` before the first client.
+
+## Decision
+
+- A reset for a client of a key, not a status with a reset after it: no frame after the headers reaches undici
+  8.9's request. Lost: the status for undici 8.12 and later, whose WebSocket tells its caller no status anyway.
+- The counts in `/health`, not a log line: the iroh session reads them before and after a run. Lost: a line each
+  time a datagram drops (a flood of lines under loss).
+
+## Prove
+
+- `cargo test -p podssh-relay --features iroh-serve` (`relay_serve_h2::a_refused_connect_with_a_key_is_reset_and_
+  without_one_says_its_status`, `forward::tests`, `relay_serve_routes::the_pair_s_body_is_empty_or_bare_and_small`,
+  `relay_meet::two_clients_of_iroh_relay_meet_through_the_role_and_carry_1_mib_each_way` with the counts).
+- The static build against Node's global WebSocket, each refusal over HTTP/2 and HTTP/1.1, v26.7.0, v22.23.5 and
+  v26.14.0; the contract script of the build box for items 10 to 12.
+
+## Done
+
+2026-12-08, done. On Linux x86_64: `cargo test -p podssh-relay --features iroh-serve`, each target: passed (the h2
+table of three refusals, with a key and without; the table of `asked`, eleven bad hosts and two good; the pair's
+body, `{}`, nothing, `{"x":1}`, `[]` and 3000 bytes; the counts after 1 MiB each way); clippy of the gate's flags:
+clean. The static build (`--features iroh,warp,zerotier`) against Node's global WebSocket, nine refusals (403 of a
+wrong token and of none, 400 of a bad and of a private target, 404 of no route and of a node of no pair, 405 of the
+mint, 403 of a pair of none, 502 of an unreachable target): v26.7.0 over HTTP/2 an error and a close 1006 within 1 to
+3 ms each, where each hung before; over HTTP/1.1 and v26.14.0 both ways, within 5 ms. v22.23.5 fires its error at once
+and no close, with the binary before too: its own. The contract script: `[not-an-ip]`, `[fe80::1%25eth0]`, `1::2::3`
+and `0x7f.0.0.1` 400, a pair's body of 3000 bytes 413. Under the freeze of `serve/` (COORD-175), a fix that podcrates
+ports (COORD-169).

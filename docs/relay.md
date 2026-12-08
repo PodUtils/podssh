@@ -2143,7 +2143,11 @@ which ends its own TLS. The flags of that role:
   HTTPS for each other request.
 - **`/health`** has `roads`: `forward` and `reverse` true, `derp` while its
   list admits, `iroh`, `stun` and `qad` once on. A discovery of the Workers
-  leaves out a middleware whose needed road is false.
+  leaves out a middleware whose needed road is false. Its `iroh` object counts
+  what iroh's relay carried since the start, as iroh-relay's server keeps the
+  counts: datagrams received, sent and dropped (a peer gone, or the queue of
+  a client full), the other frames dropped, bytes each way, and clients that
+  came and went; `null` before the first client (T-1143).
 - **`/llms.txt`** beside `/llms-full.txt`: the short index of the same facts,
   at the name asked for.
 - **`--print-unit`**: the system unit of the command line, rendered by
@@ -2178,6 +2182,19 @@ larger than 262144 bytes` up to four times that size, and past it `pod-ws`'s
 `1002` until that crate says `1009` (COORD-169); `/relays.json` has the
 default relay's `auth` object. A refused node key of DERP is said once in ten
 minutes, with the count of the refusals between.
+
+Its third list (T-1143): in brackets, or with a colon, a target is an IPv6
+literal with no zone, else a bad target (`[not-an-ip]`, `[fe80::1%eth0]`,
+`1::2::3`); a name is of letters, digits, dots and hyphens; a host that
+starts `0x` is an IPv4 address of four parts in its plain form, as one of
+digits and dots is (`0x7f.0.0.1`, `2130706433`, `0177.0.0.1` are `400`);
+`POST /v1/pair` past 1 KiB where anyone mints (4 KiB where a key's proof
+comes in it) is `413` before it is read. Over HTTP/2 a refusal of an
+extended CONNECT whose client sent `Sec-WebSocket-Key`, as undici does, is
+`RST_STREAM(CANCEL)` before any header: undici before 8.12.0 (Node 26.7)
+drops a status other than 200 there and settles nothing after it, so its
+socket waited until its own timeout; a client of RFC 8441 sends no key and
+keeps the status and its words.
 
 The client's side: `podssh ts --ts-relay` takes several relays and tries the
 middlewares of the default relay first (T-1134); the pool's order of a

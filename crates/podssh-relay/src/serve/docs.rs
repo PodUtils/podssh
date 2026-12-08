@@ -33,7 +33,17 @@ pub fn health(cfg: &Config) -> Value {
         "roads": roads(),
         // The state of DERP's fetched list, where one is fetched (T-1133).
         "derp_list": derp_list(),
+        // iroh's relay: what it carried and dropped (T-1143).
+        "iroh": iroh_counts(),
     })
+}
+
+/// The counts of iroh's relay, `null` where it served no client.
+fn iroh_counts() -> Value {
+    #[cfg(feature = "iroh-serve")]
+    return super::meet::protocol::counts();
+    #[cfg(not(feature = "iroh-serve"))]
+    Value::Null
 }
 
 /// The state of DERP's fetched list, `null` where none is fetched.

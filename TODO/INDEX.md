@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1069 entries: 2 open, 19 partial, 16 blocked, 1032 done.**
+**1070 entries: 2 open, 19 partial, 16 blocked, 1033 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 2 | 2 |
-| P1 | 0 | 5 | 3 | 124 | 132 |
+| P1 | 0 | 5 | 3 | 125 | 133 |
 | P2 | 1 | 11 | 5 | 388 | 405 |
 | P3 | 1 | 3 | 8 | 518 | 530 |
-| **All** | 2 | 19 | 16 | 1032 | 1069 |
+| **All** | 2 | 19 | 16 | 1033 | 1070 |
 
 ## Entries
 
@@ -1144,4 +1144,5 @@ repository and CI).
 | [T-1140](relay.md) | P1 | S | M10 | defect | done | The relay role's answers to the default relay's live suite, second list: a bad target by its form, one-segment targets, the mint's 405, the pair's body, a node's close |
 | [T-1141](ts.md) | P2 | S | M10 | feature | done | `podssh ts` admits its own node key to the relay before it dials |
 | [T-1142](relay.md) | P1 | S | M10 | defect | done | TLS's record layer ran at about 35 MiB/s a core in a release build: the AEADs at `opt-level = "z"` |
+| [T-1143](relay.md) | P1 | S | M10 | defect | done | The relay role's answers to the default relay's live suite, third list: a refused upgrade over HTTP/2 for Node 26.7, IPv6 literals and `0x` hosts, the pair's 413, iroh's drop counts |
 | [T-1144](repo.md) | P0 | S | M10 | defect | done | The gate after T-1133 to T-1140: the token vectors, the manual's files, a test's temporary files, Windows' paths of a unit, the default relays in a test, and serde_json's advisories |

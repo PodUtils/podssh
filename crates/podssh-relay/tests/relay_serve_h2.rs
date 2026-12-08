@@ -463,3 +463,36 @@ async fn the_one_post_form_carries_4_mib_each_way_on_one_stream() {
         assert_eq!((said::field(&line, "client"), said::field(&line, "target")), (Some("127.0.0.1"), Some(&*at)));
     }
 }
+
+/// T-1143: a refusal of an extended CONNECT is a reset before any header
+/// where the client sent `Sec-WebSocket-Key`, as undici does, and its status
+/// and words where it sent none, as a client of RFC 8441 does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refused_connect_with_a_key_is_reset_and_without_one_says_its_status() {
+    let tls = Tls::start(&[H2, HTTP1], "refused").await;
+    let sender = h2_client(&tls).await;
+    let at = |path: &str| format!("https://{NAME}:{}{path}", tls.port);
+    let health = http::Request::builder().method("GET").uri(at("/health")).body(()).unwrap();
+    assert_eq!(ask(&sender, health, b"").await.expect("an answer").0, 200);
+    let token = tls.token();
+    for (path, status) in [
+        ("/connect/127.0.0.1/22?token=wrong".to_string(), 403),
+        (format!("/connect/127.1/22?token={token}"), 400),
+        (format!("/nonexistent?token={token}"), 404),
+    ] {
+        for keyed in [true, false] {
+            let mut request =
+                http::Request::builder().method("CONNECT").uri(at(&path)).header("sec-websocket-version", "13");
+            if keyed {
+                request = request.header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==");
+            }
+            let mut request = request.body(()).unwrap();
+            request.extensions_mut().insert(h2::ext::Protocol::from_static("websocket"));
+            match (keyed, ask(&sender, request, b"").await) {
+                (true, Err(reset)) => assert_eq!(reset.reason(), Some(h2::Reason::CANCEL), "{path}: {reset}"),
+                (false, Ok((said, _))) => assert_eq!(said, status, "{path}"),
+                (keyed, other) => panic!("{path} keyed={keyed}: {other:?}"),
+            }
+        }
+    }
+}

@@ -59,6 +59,12 @@ async fn two_clients_of_iroh_relay_meet_through_the_role_and_carry_1_mib_each_wa
     carry(&mut b, &mut a, id(1), id(2)).await;
     let said = events.lock().unwrap().clone();
     assert_eq!(said.iter().filter(|l| l.starts_with("iroh: the endpoint ") && l.ends_with(" is up")).count(), 2);
+    // T-1143: `/health` counts what the relay carried and what it dropped.
+    let health = head_of(&url, "GET /health HTTP/1.1\r\nHost: r\r\nConnection: close\r\n\r\n").await;
+    let body: serde_json::Value = serde_json::from_str(health.split_once("\r\n\r\n").map_or("", |(_, b)| b)).unwrap();
+    let iroh = &body["iroh"];
+    assert!(iroh["datagrams_received"].as_u64().is_some_and(|n| n > 0), "{iroh}");
+    assert!(iroh["datagrams_dropped"].is_u64() && iroh["datagrams_sent"].as_u64().is_some_and(|n| n > 0), "{iroh}");
 }
 
 // Each test its own keys: the role's registry of iroh's clients is the

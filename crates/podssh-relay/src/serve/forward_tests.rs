@@ -31,6 +31,27 @@ fn the_target_and_options_of_a_connect_path_are_read() {
     for bad in ["/connect/2606:4700::1111", "/connect/[::1]", "/connect/github.com"] {
         assert!(asked(bad).is_none(), "{bad}");
     }
+    // T-1143: a literal that is no IPv6 address, a zone, `0x`, and a name of
+    // other characters are bad targets, as the default relay refuses them.
+    for bad in [
+        "/connect/[not-an-ip]/22",
+        "/connect/[fe80::1%eth0]/22",
+        "/connect/1::2::3/22",
+        "/connect/[::1/22",
+        "/connect/0x7f.0.0.1/22",
+        "/connect/0X7F000001/22",
+        "/connect/2130706433/22",
+        "/connect/0177.0.0.1/22",
+        "/connect/a_b.example/22",
+        "/connect/-a.example/22",
+        "/connect/example.com./22",
+        "/connect/0xdead.example/22",
+    ] {
+        assert!(asked(bad).is_none(), "{bad}");
+    }
+    for (good, host) in [("/connect/[FE80::1]/22", "fe80::1"), ("/connect/x0.example-1/22", "x0.example-1")] {
+        assert_eq!(asked(good).map(|a| a.host).as_deref(), Some(host), "{good}");
+    }
     assert_eq!(oversize(), "frame larger than 262144 bytes");
 }
 

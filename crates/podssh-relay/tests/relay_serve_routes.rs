@@ -81,3 +81,16 @@ async fn a_name_whose_each_address_a_range_holds_is_dialed() {
     assert_eq!(status, 400, "{body}");
     assert!(body.contains("localhost is an internal-only name"), "{body}");
 }
+
+/// T-1140, T-1143: where anyone mints, `POST /v1/pair` takes `{}` or
+/// nothing; another object is 400, and a body past 1 KiB is 413 before it
+/// is read, as the default relay caps one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_pair_s_body_is_empty_or_bare_and_small() {
+    let role = Role::with(Mint::Anyone).await;
+    let big = format!("{{\"pad\":\"{}\"}}", "x".repeat(3000));
+    for (body, status) in [("{}", 200), ("", 200), ("{\"x\":1}", 400), ("[]", 400), (big.as_str(), 413)] {
+        let (said, words) = role.http_body("POST", "/v1/pair", None, body).await;
+        assert_eq!(said, status, "{}: {words}", &body[..body.len().min(20)]);
+    }
+}
