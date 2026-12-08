@@ -1689,8 +1689,10 @@ the relay closed its DERP link with 1008 and `podssh ts` exited 77, until the op
 podssh-cli --features ts --lib ts::` 1549 passed, the tables of `ts::admit` among them; the ignored live test
 passed (the Worker admitted a throwaway key for 120 s); clippy of the gate's Tailscale step (`--all-targets -p
 podssh-cli -p podssh-ts --features podssh-cli/ts -- -D warnings -A clippy::collapsible_if`): clean; `cargo fmt
---check`: clean. A run on a tailnet through the middleware waits for a session with a tailnet's auth key (none on
-this machine): the operator's.
+--check`: clean. Live, 2026-12-08, the ts session's throwaway Headscale (v0.29.8) bed through `mw-lax-1` on
+`78629a0a` (after T-1146 and T-1147; tcp.ts.relay.ajam.dev `2599b18`): admitted at +0.7 s, DERP up at +72.7 s, the
+status line with `home_region` 900 at +73.8 s; a stock tailscaled 1.104.7 listed the node `active; relay "ajam"`, and
+`-W` carried 8 MiB to it and 8 MiB each way through an echo, the SHA-256 equal.
 
 # T-1146: A node of `podssh ts` through the relay role never had a home region: the role answered DERP's latency probe in the absolute form 404
 
@@ -1824,3 +1826,77 @@ connection's next request is read; a redirect, a close asked, HTTP/1.0 or a body
 
 2026-12-08, done. On Linux x86_64: `cargo test -p podssh-cli --lib relay_serve::plain` 2 passed; clippy of the gate's
 flags: clean. On `mw-lax-1` it waits for the install.
+
+# T-1149: `podssh ts -W` ended the whole pipe at the peer's half-close, with stdin still to send
+
+**Source:** the operator's setup session, 2026-12-08: the Headscale bed's `-W` to a stock tailscaled 1.104.7 sink
+whose `nc -l` had no input, so it sent its FIN at once; podssh said "pipe closed: up=65536, down=0: the peer closed
+the stream" with 8 MiB on stdin
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The end of the stream ended the pipe; OpenSSH's `-W` sends on after the remote's EOF and ends when both ways have.
+
+## Premise
+
+- `pipe_streams` broke its loop at the stream's EOF (`crates/podssh-ts/src/pipe.rs:76`).
+
+## Approach
+
+The stream's EOF ends the way down alone: stdin goes up until it ends, and the pipe ends when both have. A write
+error after the stream's EOF (a close whole, not half) ends it as the remote's end; a stdin that sends nothing for
+`IDLE_AFTER_EOF` (15 s) after the stream's EOF ends it, as the same limit after stdin's EOF does.
+
+## Prove
+
+- `cargo test -p podssh-ts --test pipe` (a peer that half-closes at once gets 1 MiB of stdin whole; a stream gone
+  with a silent stdin ends at the limit, on a paused clock).
+
+## Done
+
+2026-12-08, done. On Linux x86_64: `cargo test -p podssh-ts`, each target: passed (`pipe` 9 passed); `cargo test -p
+podssh-cli --features ts --lib` 1551 passed; clippy of the gate's Tailscale step: clean. The bed's `-W` to a sink
+that half-closes waits for a bed again.
+
+# T-1150: `podssh ts -W` carried 0.6 to 0.7 MiB/s over DERP at 60 ms: the netstack's TCP buffers of 64 KiB
+
+**Source:** the operator's setup session, 2026-12-08: the Headscale bed's `-W` through `mw-lax-1`, a 60 ms round trip
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+About 0.6 to 0.7 MiB/s, near one 64 KiB window a round trip (1.07 MiB/s at 60 ms); the relay role carried 3 to 10
+MiB/s for iroh on the same path.
+
+## Premise
+
+- The fork's runtime gives each TCP socket of its smoltcp netstack 64 KiB a way
+  (`vendor/tailscale-rs/ts_runtime/src/lib.rs:151`); smoltcp 0.14 scales its window from the receive buffer's size
+  (`remote_win_shift`), so 64 KiB is no scaling at all.
+
+## Approach
+
+Patch 0031 of the fork: 1 MiB a way, 16 MiB/s at 60 ms, 2 MiB of memory for each socket.
+
+## Decision
+
+- 1 MiB, not more: a node of `podssh ts` holds few streams, and the path through a relay carried 3 to 10 MiB/s.
+  Lost: 4 MiB (64 MiB/s at 60 ms, 8 MiB a socket).
+
+## Prove
+
+- `cargo test -p podssh-cli --features ts --lib` (the fork builds with the patch); the bed's `-W` over DERP at 60 ms.
+
+## Done
+
+2026-12-08, done in podssh. The patch built, and `cargo test -p podssh-cli --features ts --lib` passed (1551). The
+rate on a path of 60 ms waits for a bed again: the loopback has no round trip to measure it on.

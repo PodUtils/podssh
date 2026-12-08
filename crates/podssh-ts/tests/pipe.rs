@@ -119,7 +119,9 @@ async fn both_sides_end_and_the_counts_are_exact() {
     assert_eq!(&peer.await.unwrap().1, b"hello");
 }
 
-#[tokio::test]
+/// The stream ends first and stdin stays open and silent: the pipe ends once
+/// stdin has sent nothing for the idle limit (T-1149), not never.
+#[tokio::test(start_paused = true)]
 async fn remote_eof_first_ends_the_pipe() {
     // local stdin: open but silent — it never ends.
     let (mut local_r, _lr_peer) = tokio::io::duplex(64);
@@ -130,9 +132,39 @@ async fn remote_eof_first_ends_the_pipe() {
     let (stream_side, s_peer) = tokio::io::duplex(64);
     drop(s_peer);
 
+    let started = tokio::time::Instant::now();
     let ends = pipe_streams(&mut local_r, &mut local_w, stream_side).await.unwrap();
     assert_eq!(ends, PipeEnds { up: 0, down: 0, local_eof: false, end: End::RemoteEof });
+    assert!(started.elapsed() >= podssh_ts::pipe::IDLE_AFTER_EOF, "{:?}", started.elapsed());
     drop(lw_pr);
+}
+
+/// T-1149: a peer that half-closes at once, as `nc -l` with no input does,
+/// still gets each byte of stdin; the pipe ends when both ways have ended.
+#[tokio::test]
+async fn a_half_closed_stream_still_takes_all_of_stdin() {
+    const SIZE: usize = 1 << 20;
+    let (mut local_r, lr_peer) = tokio::io::duplex(64 * 1024);
+    let (_lr_pr, mut lr_pw) = split(lr_peer);
+    let (mut local_w, _lw_peer) = tokio::io::duplex(64);
+    let (stream_side, s_peer) = tokio::io::duplex(64 * 1024);
+    let (mut s_pr, mut s_pw) = split(s_peer);
+    // The peer ends its sending first, then reads to the end.
+    s_pw.shutdown().await.unwrap();
+    let peer = tokio::spawn(async move {
+        let mut got = Vec::new();
+        s_pr.read_to_end(&mut got).await.unwrap();
+        got
+    });
+    let feeder = tokio::spawn(async move {
+        lr_pw.write_all(&vec![7u8; SIZE]).await.unwrap();
+        lr_pw.shutdown().await.unwrap();
+    });
+    let ends = pipe_streams(&mut local_r, &mut local_w, stream_side).await.unwrap();
+    feeder.await.unwrap();
+    assert_eq!(ends, PipeEnds { up: SIZE as u64, down: 0, local_eof: true, end: End::RemoteEof });
+    let got = peer.await.unwrap();
+    assert!(got.len() == SIZE && got.iter().all(|b| *b == 7), "{}", got.len());
 }
 
 /// A peer that takes the request and never answers nor closes: the pipe ends

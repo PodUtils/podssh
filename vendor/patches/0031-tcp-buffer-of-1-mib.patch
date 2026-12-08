@@ -1,0 +1,16 @@
+diff --git a/ts_runtime/src/lib.rs b/ts_runtime/src/lib.rs
+index 2e60dce6..7d0f66b6 100644
+--- a/ts_runtime/src/lib.rs
++++ b/ts_runtime/src/lib.rs
+@@ -148,7 +148,10 @@ impl kameo::Actor for Runtime {
+             (
+                 env.clone(),
+                 netstack::netcore::Config {
+-                    tcp_buffer_size: 64 * 1024,
++                    // podssh's patch 0031: 64 KiB a way held a TCP stream to one window a round
++                    // trip, 0.6 to 0.7 MiB/s over DERP at 60 ms; smoltcp scales its window from
++                    // the size of the receive buffer, so 1 MiB allows 16 MiB/s at 60 ms.
++                    tcp_buffer_size: 1024 * 1024,
+                     command_channel_capacity: Some(128),
+                     ..Default::default()
+                 },

@@ -66,11 +66,13 @@ pub struct PipeEnds {
 /// writable and stdout is not readable. At the end of stdin the stream's
 /// write half is shut down (a clean FIN to the remote), and the pipe reads
 /// on, so a reply that comes after the request is delivered, as `podssh
-/// proxy` and the relay's forward road deliver it. The pipe ends when the
-/// stream ends, when stdout closes, or, once stdin has ended, when the
-/// stream sends nothing for [`IDLE_AFTER_EOF`]: an earlier revision waited
-/// with no limit and hung whenever the remote never closed — measured, 30 s
-/// timeout, exit 124.
+/// proxy` and the relay's forward road deliver it. The end of the stream
+/// ends the way down alone: stdin goes on up until it ends, as OpenSSH's
+/// `-W` sends on (T-1149). The pipe ends when both ways have ended, when
+/// stdout closes, once stdin has ended when the stream sends nothing for
+/// [`IDLE_AFTER_EOF`], or once the stream has ended when stdin sends nothing
+/// for as long: an earlier revision waited with no limit and hung whenever
+/// the remote never closed — measured, 30 s timeout, exit 124.
 pub async fn pipe_streams<LR, LW, S>(local_r: &mut LR, local_w: &mut LW, stream: S) -> io::Result<PipeEnds>
 where
     LR: AsyncRead + Unpin,
@@ -95,10 +97,15 @@ where
     };
     tokio::pin!(up_leg);
     let mut local_eof = false;
+    // The stream's end of its own sending (T-1149): a half-close, as `nc -l` with no input
+    // sends at once. stdin still goes up, as OpenSSH's `-W` sends on after the remote's EOF.
+    let mut remote_eof = false;
+    let mut moved = 0u64;
     let mut down = 0u64;
     let mut buf = vec![0u8; CHUNK];
     let end = loop {
-        // A new limit for each wait: each byte from the stream restarts it.
+        // A new limit for each wait: each byte from the stream restarts it; after the stream's
+        // end, each byte of stdin does.
         let eof = local_eof;
         let idle = async move {
             if eof {
@@ -109,13 +116,26 @@ where
         };
         tokio::select! {
             r = &mut up_leg, if !local_eof => {
-                r?;
+                match r {
+                    Ok(()) => {}
+                    // The stream closed whole, not half: nothing more goes up.
+                    Err(e) if remote_eof && closed(&e) => {}
+                    Err(e) => return Err(e),
+                }
                 local_eof = true;
+                if remote_eof {
+                    break End::RemoteEof;
+                }
             }
-            r = rd.read(&mut buf) => {
+            r = rd.read(&mut buf), if !remote_eof => {
                 let n = r?;
                 if n == 0 {
-                    break End::RemoteEof;
+                    remote_eof = true;
+                    moved = up.get();
+                    if local_eof {
+                        break End::RemoteEof;
+                    }
+                    continue;
                 }
                 match write_out(local_w, &buf[..n]).await {
                     Ok(()) => down += n as u64,
@@ -123,7 +143,15 @@ where
                     Err(e) => return Err(e),
                 }
             }
-            () = idle => break End::Idle,
+            () = idle, if !remote_eof => break End::Idle,
+            // After the stream's end, a stdin that sends nothing for the same limit ends the pipe:
+            // a terminal left open does not hold it.
+            () = tokio::time::sleep(IDLE_AFTER_EOF), if remote_eof => {
+                if up.get() == moved {
+                    break End::RemoteEof;
+                }
+                moved = up.get();
+            }
         }
     };
     Ok(PipeEnds { up: up.get(), down, local_eof, end })
