@@ -69,6 +69,23 @@ async fn a_packet_goes_to_the_key_that_it_names_with_its_sender() {
     hub.forward(&a, &[1, 2, 3]);
     hub.forward(&a, &[&b.0[..], &vec![0u8; MAX_PACKET + 1][..]].concat());
     assert!(b_waits.try_recv().is_err());
+    // T-1151: each packet counted, as forwarded or by its drop's reason; a
+    // queue holds 512 packets, and 256 KiB at most.
+    use std::sync::atomic::Ordering::Relaxed;
+    for _ in 0..600 {
+        hub.forward(&a, &[&b.0[..], b"wg"].concat());
+    }
+    let c = &hub.counts;
+    assert_eq!(c.forwarded.load(Relaxed), 1 + 512, "one before, then a queue's worth");
+    assert_eq!(c.forwarded_bytes.load(Relaxed), 2 * 513);
+    assert_eq!((c.dropped_no_peer.load(Relaxed), c.dropped_queue_full.load(Relaxed)), (1, 88));
+    // Taken, a queue's bytes come back; then large packets meet the bound of bytes first.
+    while b_waits.try_recv().is_ok() {}
+    for _ in 0..10 {
+        hub.forward(&a, &[&b.0[..], &vec![0u8; MAX_PACKET][..]].concat());
+    }
+    assert_eq!(c.forwarded.load(Relaxed), 513 + 3, "three of 64 KiB and their headers fit in 256 KiB");
+    assert_eq!(c.dropped_queue_full.load(Relaxed), 88 + 7);
 }
 
 #[tokio::test]

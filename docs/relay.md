@@ -2147,7 +2147,10 @@ which ends its own TLS. The flags of that role:
   what iroh's relay carried since the start, as iroh-relay's server keeps the
   counts: datagrams received, sent and dropped (a peer gone, or the queue of
   a client full), the other frames dropped, bytes each way, and clients that
-  came and went; `null` before the first client (T-1143).
+  came and went; `null` before the first client (T-1143). Its `derp` object
+  counts DERP's links, packets forwarded and their bytes, and packets dropped
+  by reason: no peer, a full queue (512 packets or 256 KiB a client), a
+  failed write (T-1151).
 - **`/llms.txt`** beside `/llms-full.txt`: the short index of the same facts,
   at the name asked for. The name decides the subject (T-1145): a name with
   the label `ts`, where DERP is on, gets a document of a DERP relay first

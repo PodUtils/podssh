@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -16,10 +16,15 @@ use crate::derp::frame::{kind, HEADER, KEY, MAGIC, MAX_FRAME, MAX_PACKET, NONCE}
 use crate::derp::{Key, Secret};
 use crate::serve::Config;
 
-/// The packets that wait for one receiver; a packet past them is dropped,
-/// as derper drops one of a full queue: WireGuard and the TCP inside it
-/// send again what was lost.
-const QUEUE: usize = 32;
+/// The packets that wait for one client's link: iroh-relay's depth. derper
+/// keeps 32, and a burst of one TCP segment of 64 KiB inside WireGuard, about
+/// 45 packets, overflowed it while the writer drained: 21 to 26 % of such
+/// bursts lost at the role, 12 % at derper, each loss a stall of the TCP
+/// stream inside (T-1151).
+const QUEUE: usize = 512;
+/// The most bytes that wait for one client: four such bursts, so that a
+/// client's queue holds at most this much, also of DERP's largest packets.
+const QUEUE_BYTES: usize = 256 * 1024;
 /// A keepalive frame this often, as derper sends one, so that a proxy on
 /// the way keeps an idle link.
 const KEEPALIVE: Duration = Duration::from_secs(60);
@@ -35,6 +40,28 @@ const SAID_MOST: usize = 4096;
 pub(super) struct Client {
     pub(super) id: u64,
     queue: mpsc::Sender<Vec<u8>>,
+    /// The bytes in `queue` now, which [`Waiting`] gives back as it takes them.
+    queued: Arc<AtomicUsize>,
+}
+
+/// A client's end of its queue: each frame taken gives its bytes back.
+pub(super) struct Waiting {
+    rx: mpsc::Receiver<Vec<u8>>,
+    queued: Arc<AtomicUsize>,
+}
+
+impl Waiting {
+    pub(super) async fn recv(&mut self) -> Option<Vec<u8>> {
+        let frame = self.rx.recv().await?;
+        self.queued.fetch_sub(frame.len(), Ordering::Relaxed);
+        Some(frame)
+    }
+
+    pub(super) fn try_recv(&mut self) -> Result<Vec<u8>, mpsc::error::TryRecvError> {
+        let frame = self.rx.try_recv()?;
+        self.queued.fetch_sub(frame.len(), Ordering::Relaxed);
+        Ok(frame)
+    }
 }
 
 /// The DERP server: its key, the file of the keys that it admits (none:
@@ -49,6 +76,33 @@ pub struct Hub {
     next: AtomicU64,
     /// When each refused key was said last, and how many times since.
     pub(super) said: Mutex<HashMap<Key, (std::time::Instant, u64)>>,
+    /// What the hub carried and dropped since the start (T-1151).
+    pub(super) counts: Arc<Counts>,
+}
+
+/// The counts of DERP's links and packets, as derper's `/debug/vars` keeps
+/// them, for `/health`: each packet that a client sends goes to its peer's
+/// queue, or is dropped for one of the reasons here.
+#[derive(Default)]
+pub struct Counts {
+    /// Links that passed the handshake and the list.
+    pub accepted: AtomicU64,
+    /// Handshakes of a key that the list does not hold.
+    pub refused: AtomicU64,
+    /// Packets that reached a peer's queue, and their bytes.
+    pub forwarded: AtomicU64,
+    pub forwarded_bytes: AtomicU64,
+    /// Packets to a key with no link here.
+    pub dropped_no_peer: AtomicU64,
+    /// Packets to a peer whose queue was full, as derper drops them.
+    pub dropped_queue_full: AtomicU64,
+    /// Packets whose write to the peer failed or timed out: its link ends.
+    pub dropped_write: AtomicU64,
+}
+
+/// One more of `counter`.
+pub(super) fn add(counter: &AtomicU64, n: u64) {
+    counter.fetch_add(n, Ordering::Relaxed);
 }
 
 pub(super) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -58,7 +112,8 @@ pub(super) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 impl Hub {
     pub fn new(secret: Secret, keys: PathBuf) -> Hub {
         let said = Mutex::default();
-        Hub { secret, keys: Some(keys), stale: None, clients: Mutex::default(), next: AtomicU64::new(0), said }
+        let counts = Arc::new(Counts::default());
+        Hub { secret, keys: Some(keys), stale: None, clients: Mutex::default(), next: AtomicU64::new(0), said, counts }
     }
 
     /// A hub for the keys of a file that a fetch writes (T-1133): a file
@@ -71,7 +126,8 @@ impl Hub {
     /// `--verify-clients`: for a role whose owner mints for anyone (T-720).
     pub fn open(secret: Secret) -> Hub {
         let said = Mutex::default();
-        Hub { secret, keys: None, stale: None, clients: Mutex::default(), next: AtomicU64::new(0), said }
+        let counts = Arc::new(Counts::default());
+        Hub { secret, keys: None, stale: None, clients: Mutex::default(), next: AtomicU64::new(0), said, counts }
     }
 
     /// The server's public key, which its first frame and its 101 name.
@@ -165,11 +221,12 @@ impl Hub {
 
     /// `key` up on a new connection: an older one of the same key loses its
     /// queue and ends, as derper keeps the newest.
-    pub(super) fn join(&self, key: Key) -> (u64, mpsc::Receiver<Vec<u8>>) {
-        let (queue, waiting) = mpsc::channel(QUEUE);
+    pub(super) fn join(&self, key: Key) -> (u64, Waiting) {
+        let (queue, rx) = mpsc::channel(QUEUE);
+        let queued = Arc::new(AtomicUsize::new(0));
         let id = self.next.fetch_add(1, Ordering::SeqCst);
-        lock(&self.clients).insert(key, Client { id, queue });
-        (id, waiting)
+        lock(&self.clients).insert(key, Client { id, queue, queued: queued.clone() });
+        (id, Waiting { rx, queued })
     }
 
     /// The connection `id` of `key` ended: its entry goes, unless a newer
@@ -190,21 +247,45 @@ impl Hub {
         }
         let mut to = [0u8; KEY];
         to.copy_from_slice(&body[..KEY]);
-        let Some(queue) = lock(&self.clients).get(&Key(to)).map(|c| c.queue.clone()) else { return };
-        let _ = queue.try_send(framed(kind::RECV_PACKET, &[&from.0[..], &body[KEY..]].concat()));
+        let Some((queue, queued)) = lock(&self.clients).get(&Key(to)).map(|c| (c.queue.clone(), c.queued.clone()))
+        else {
+            return add(&self.counts.dropped_no_peer, 1);
+        };
+        let packet = (body.len() - KEY) as u64;
+        let frame = framed(kind::RECV_PACKET, &[&from.0[..], &body[KEY..]].concat());
+        let size = frame.len();
+        if queued.fetch_add(size, Ordering::Relaxed) + size > QUEUE_BYTES {
+            queued.fetch_sub(size, Ordering::Relaxed);
+            return add(&self.counts.dropped_queue_full, 1);
+        }
+        match queue.try_send(frame) {
+            Ok(()) => {
+                add(&self.counts.forwarded, 1);
+                add(&self.counts.forwarded_bytes, packet);
+            }
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                queued.fetch_sub(size, Ordering::Relaxed);
+                add(&self.counts.dropped_queue_full, 1)
+            }
+            Err(mpsc::error::TrySendError::Closed(_)) => {
+                queued.fetch_sub(size, Ordering::Relaxed);
+                add(&self.counts.dropped_no_peer, 1)
+            }
+        }
     }
 
     /// The handshake, then the packets of one node until its end; `stream`
     /// holds the bytes that came after the request's head.
-    pub(crate) async fn serve<S>(&self, link: Arc<Link<S>>, mut stream: Vec<u8>, cfg: &Config)
+    pub(crate) async fn serve<S>(&self, link: Arc<Link<S>>, stream: Vec<u8>, cfg: &Config)
     where
         S: AsyncRead + AsyncWrite + Send + 'static,
     {
+        let mut inbox = Inbox::new(stream);
         let first = [&MAGIC[..], &self.secret.public().0[..]].concat();
         if !link.send(&framed(kind::SERVER_KEY, &first)).await {
             return;
         }
-        let info = match tokio::time::timeout(HANDSHAKE, next(&link, &mut stream)).await {
+        let info = match tokio::time::timeout(HANDSHAKE, next(&link, &mut inbox)).await {
             Ok(Some((kind::CLIENT_INFO, body))) if body.len() >= KEY + NONCE + 16 => body,
             _ => return,
         };
@@ -223,6 +304,7 @@ impl Hub {
             Err(why) => Some(format!("nodekey:{}: {why}", key.hex())),
         };
         if let Some(why) = refused {
+            add(&self.counts.refused, 1);
             if let Some(again) = self.to_say(&key) {
                 let again =
                     if again > 0 { format!(" (and {again} times more since it was said)") } else { String::new() };
@@ -237,11 +319,12 @@ impl Hub {
             self.leave(&key, id);
             return;
         }
+        add(&self.counts.accepted, 1);
         cfg.event(&format!("derp: the node key {} is up", key.short()));
-        let mut writer = tokio::spawn(write_queue(link.clone(), waiting));
+        let mut writer = tokio::spawn(write_queue(link.clone(), waiting, self.counts.clone()));
         loop {
             let frame = tokio::select! {
-                frame = next(&link, &mut stream) => frame,
+                frame = next(&link, &mut inbox) => frame,
                 // A newer connection of the key took its queue.
                 _ = &mut writer => None,
             };
@@ -268,19 +351,38 @@ impl Hub {
     }
 }
 
+/// The most bytes of frames that one write carries: derper's bufio writer
+/// flushes at 4 KiB of its own, and at the end of its queue (T-1151).
+const BATCH: usize = 64 * 1024;
+
 /// The frames of a client's queue to its link, and a keepalive each
-/// [`KEEPALIVE`]; ends when the queue's sender goes, or a write fails.
-async fn write_queue<S>(link: Arc<Link<S>>, mut waiting: mpsc::Receiver<Vec<u8>>)
+/// [`KEEPALIVE`]; ends when the queue's sender goes, or a write fails. Each
+/// write carries each frame that waits, up to [`BATCH`], so that one TLS
+/// record and one flush carry many packets, as derper's writer flushes only
+/// when its queue is empty (T-1151): a write a packet held the role's DERP
+/// to one record, one syscall and one segment a packet.
+async fn write_queue<S>(link: Arc<Link<S>>, mut waiting: Waiting, counts: Arc<Counts>)
 where
     S: AsyncRead + AsyncWrite + Send + 'static,
 {
     let mut tick = tokio::time::interval(KEEPALIVE);
     tick.tick().await;
+    let mut batch = Vec::with_capacity(BATCH);
     loop {
         tokio::select! {
             frame = waiting.recv() => match frame {
                 Some(frame) => {
-                    if !link.send(&frame).await {
+                    batch.clear();
+                    batch.extend_from_slice(&frame);
+                    let mut frames = 1u64;
+                    while batch.len() < BATCH {
+                        let Ok(more) = waiting.try_recv() else { break };
+                        batch.extend_from_slice(&more);
+                        frames += 1;
+                    }
+                    if !link.send(&batch).await {
+                        // A keepalive among them is no packet; the count is of the batch.
+                        add(&counts.dropped_write, frames);
                         return;
                     }
                 }
@@ -298,27 +400,57 @@ where
     }
 }
 
+/// The bytes of a client not yet read as frames: a buffer and where its
+/// unread part starts, so that taking a frame moves no byte (T-1151; a
+/// `drain` of each frame moved the whole rest of each read, frame by frame).
+pub(super) struct Inbox {
+    pub(super) buf: Vec<u8>,
+    start: usize,
+}
+
+impl Inbox {
+    pub(super) fn new(pending: Vec<u8>) -> Inbox {
+        Inbox { buf: pending, start: 0 }
+    }
+
+    /// The unread bytes.
+    fn unread(&self) -> &[u8] {
+        &self.buf[self.start..]
+    }
+
+    /// Before more bytes are read: the read part goes, once there is one.
+    fn compact(&mut self) {
+        if self.start > 0 {
+            self.buf.drain(..self.start);
+            self.start = 0;
+        }
+    }
+}
+
 /// The next DERP frame of the client: its kind and its body; `None` at the
 /// end of the link, or at a frame longer than DERP's largest. The frames
 /// span a WebSocket's messages: their ends mean nothing.
-async fn next<S>(link: &Link<S>, stream: &mut Vec<u8>) -> Option<(u8, Vec<u8>)>
+async fn next<S>(link: &Link<S>, inbox: &mut Inbox) -> Option<(u8, Vec<u8>)>
 where
     S: AsyncRead + AsyncWrite + Send,
 {
     loop {
-        if stream.len() >= HEADER {
-            let len = u32::from_be_bytes([stream[1], stream[2], stream[3], stream[4]]) as usize;
+        let unread = inbox.unread();
+        if unread.len() >= HEADER {
+            let len = u32::from_be_bytes([unread[1], unread[2], unread[3], unread[4]]) as usize;
             if len > MAX_FRAME {
                 return None;
             }
-            if stream.len() >= HEADER + len {
-                let t = stream[0];
-                let body = stream[HEADER..HEADER + len].to_vec();
-                stream.drain(..HEADER + len);
+            if unread.len() >= HEADER + len {
+                let t = unread[0];
+                let body = unread[HEADER..HEADER + len].to_vec();
+                inbox.start += HEADER + len;
                 return Some((t, body));
             }
         }
-        if !link.more(stream).await {
+        // Once each whole frame of a read is taken: one move of the part of a frame.
+        inbox.compact();
+        if !link.more(&mut inbox.buf).await {
             return None;
         }
     }

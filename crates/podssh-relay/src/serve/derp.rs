@@ -115,6 +115,26 @@ pub fn enabled() -> bool {
     HUB.get().is_some()
 }
 
+/// What DERP carried and dropped since the start, for `/health` (T-1151):
+/// `null` where DERP is off.
+pub fn counts() -> Option<serde_json::Value> {
+    use std::sync::atomic::Ordering::Relaxed;
+    let hub = HUB.get()?;
+    let c = &hub.counts;
+    Some(serde_json::json!({
+        "links": hub::lock(&hub.clients).len(),
+        "accepted": c.accepted.load(Relaxed),
+        "refused": c.refused.load(Relaxed),
+        "forwarded": c.forwarded.load(Relaxed),
+        "forwarded_bytes": c.forwarded_bytes.load(Relaxed),
+        "dropped": {
+            "no_peer": c.dropped_no_peer.load(Relaxed),
+            "queue_full": c.dropped_queue_full.load(Relaxed),
+            "write": c.dropped_write.load(Relaxed),
+        },
+    }))
+}
+
 /// Whether `path` is one of DERP's probes of latency (T-1147).
 pub fn is_probe(path: &str) -> bool {
     PROBES.contains(&path)
@@ -270,14 +290,9 @@ impl<S: AsyncRead + AsyncWrite + Send> Link<S> {
                 }
             },
             Link::Raw { reader, .. } => {
-                let mut chunk = vec![0u8; 64 * 1024];
-                match reader.lock().await.read(&mut chunk).await {
-                    Ok(n) if n > 0 => {
-                        stream.extend_from_slice(&chunk[..n]);
-                        true
-                    }
-                    _ => false,
-                }
+                // Into the inbox's own spare room: no buffer zeroed for each read (T-1151).
+                stream.reserve(64 * 1024);
+                matches!(reader.lock().await.read_buf(stream).await, Ok(n) if n > 0)
             }
         }
     }

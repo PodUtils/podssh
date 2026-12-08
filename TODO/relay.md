@@ -3845,8 +3845,8 @@ changes with the edge", which is not true of the role: it has no edge and gives 
   (`PodUtils/podssh:crates/podssh-relay/src/rank_list.rs:146-154`), both from the cache; `doctor` words them
   (`crates/podssh-cli/src/doctor/relay_checks.rs`, lines 39-52 at `366f511`).
 - Read: podssh's own relay role answers `/relays.json` with `you.edge_colo` null
-  (`crates/podssh-relay/src/serve/docs.rs:99`) and its one host at rank 0 and score 0
-  (`crates/podssh-relay/src/serve/docs.rs:113-119`).
+  (`crates/podssh-relay/src/serve/docs.rs:108`) and its one host at rank 0 and score 0
+  (`crates/podssh-relay/src/serve/docs.rs:122-128`).
 
 ## Approach
 
@@ -3991,7 +3991,7 @@ samples hold.
 - Read: the relay's `policy.note`, as #125 quotes it: "score_ms is a static estimate of client to
   relay to target round trip; probe /health on each host and keep the fastest for your path".
 - Read: podssh's own relay role serves its one host, with `you.edge_colo` null and a score of 0
-  (`crates/podssh-relay/src/serve/docs.rs:99`, `crates/podssh-relay/src/serve/docs.rs:113-119`), so
+  (`crates/podssh-relay/src/serve/docs.rs:108`, `crates/podssh-relay/src/serve/docs.rs:122-128`), so
   each call gets the same answer there, with no vantage to pin.
 - Read: podssh's default list takes the relay's order only where no rank and no samples hold for
   this egress, or with `RelayRank no` (`docs/relay.md:392-403`).
@@ -4238,7 +4238,7 @@ Read at `2042200`:
   (`crates/podssh-relay/src/serve/forward.rs:105`), the resumable layer
   (`crates/podssh-relay/src/serve/layer.rs:197`), the HTTP road
   (`crates/podssh-relay/src/serve/http_road/mod.rs:199`) and `/trace`
-  (`crates/podssh-relay/src/serve/docs.rs:197`); one change there serves each.
+  (`crates/podssh-relay/src/serve/docs.rs:206`); one change there serves each.
 - podssh has this list already for an exit: `podssh node --exit --routes` takes ranges
   (`crates/podssh-cli/src/node_exit.rs:96`), each a `Range` of `ADDR/BITS` or one address
   (`crates/podssh-cli/src/net/policy_words.rs`, lines 123 at `c3a9b89` and on), and an address that is not public is let
@@ -5254,7 +5254,7 @@ patch and rebuild the binary.
   `crates/podssh-cli/src/relay_serve.rs:149` (`get("keepalive")`),
   `crates/podssh-cli/src/relay_serve.rs:143` (the parser, 1 to 3600 s) and
   `crates/podssh-cli/src/relay_serve.rs:234` (`Limits { keepalive, ..Limits::default() }`).
-- `/relays.json` is written from `cfg.limits`: `crates/podssh-relay/src/serve/docs.rs:121` writes
+- `/relays.json` is written from `cfg.limits`: `crates/podssh-relay/src/serve/docs.rs:130` writes
   `connect_timeout_ms`, `idle_timeout_ms`, `max_session_ms` and `max_session_bytes`. It does not
   write the keepalive.
 - `half_closed` is read at `crates/podssh-relay/src/serve/forward.rs:169`. It bounds the drain
@@ -7788,7 +7788,7 @@ discovery; `/health` had no `roads`; there was no `/llms.txt`; and no unit of sy
   `v0.88.0`) order one identifier; `pod_tls::server::Served` keeps one current pair and a
   challenge for each name.
 - `derp::enable(keys)` read the file at the start, and the hub read it again at each login
-  (`crates/podssh-relay/src/serve/derp_hub.rs:66`, before this entry).
+  (`crates/podssh-relay/src/serve/derp_hub.rs:121`, before this entry).
 - `meet_iroh::request` admitted each endpoint that `--mint` admits (`Door::on_connect`), with no token.
 - `docs::health` had `ok`, `version`, `contract` and no `roads` (`crates/podssh-relay/src/serve/docs.rs:20`).
 
@@ -8458,3 +8458,57 @@ subject's table of eight names and each document's facts with and without fallba
 podssh-cli --lib` (1544 passed, `relay_serve::fallback` and the manual's rules among them); clippy of the gate's
 flags: clean; `llms-full.txt` written again for the flag. The documents of `mw-lax-1`'s names wait for its install
 with `--fallback iroh=...`.
+
+# T-1151: The relay role's DERP dropped bursts of more than 32 packets, wrote a record a packet, and moved its read buffer a frame at a time
+
+**Source:** the operator's setup session, 2026-12-08: stock tailscaled to stock tailscaled through `mw-lax-1`'s DERP
+carried 0.80 to 0.91 MiB/s at a 61 ms round trip (tcp.ts.relay.ajam.dev T-024, `2f5a4cc`), where the role carried
+iroh at 3 to 10 MiB/s on the same host; `/health` said nothing of DERP
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+A TCP stream inside WireGuard over the role's DERP ran under 1 MiB/s, and nothing showed whether the role dropped.
+
+## Premise
+
+- A bench of Tailscale's own DERP client (`tailscale.com/derp/derphttp` v1.106.4, two keys, packets of 1300 B), the
+  server pinned to one core on the build box: in bursts of 45 packets (one TCP segment of 64 KiB inside WireGuard)
+  at 2 MiB/s the role lost 21 to 26 %, stock derper 10 to 12 %; in bursts of 64, 45 % and 23 %. Through `mw-lax-1`
+  (`3a7306b9`) from the build box: 2.7 % at 1 MiB/s in bursts of 45, 9.4 % at 2 MiB/s.
+- Each client's queue held 32 packets, as derper's (`crates/podssh-relay/src/serve/derp_hub.rs:24`); a full queue
+  dropped the packet with no count (`forward`); the writer wrote and flushed each frame alone, one TLS record a
+  packet (`write_queue`); the reader removed each frame with `drain`, moving the rest of each read once a frame.
+
+## Approach
+
+1. A queue of 512 packets (iroh-relay's depth), and 256 KiB at most for one client, so that its memory stays
+   bounded also for DERP's largest packets.
+2. The writer takes each frame that waits, up to 64 KiB, into one write and one flush, as derper's flushes when its
+   queue is empty.
+3. The reader keeps a cursor in its buffer, and reads into its spare room with no buffer zeroed a read.
+4. `/health` `derp`: links, accepted, refused, forwarded and their bytes, and dropped by reason (no peer, queue full,
+   write).
+
+## Decision
+
+- A deeper queue than derper's, bounded by bytes: derper's 32 drops TCP's bursts on a host of one core as the
+  writer drains; 256 KiB is four such bursts, and at most 256 KiB for each client. Lost: derper's 32 (its losses),
+  or 512 with no bound of bytes (32 MiB for a client of DERP's largest packets).
+
+## Prove
+
+- `cargo test -p podssh-relay --features iroh-serve,derp --lib serve::` (the counts, the bound of 512 packets and of
+  256 KiB); the bench of bursts on the loopback, before and after, against derper; the operator's stock-to-stock
+  run through `mw-lax-1` once it serves the fix.
+
+## Done
+
+2026-12-08, done in podssh. On Linux x86_64: `cargo test -p podssh-relay --features iroh-serve,derp --lib serve::`
+194 passed; clippy: clean. The bench of bursts at 2 MiB/s on the loopback, the server on one core, the loss in
+bursts of 10, 32, 45, 64: the role before 0, 0, 23.9, 45.6 %; after 0, 0, 0, 0 %; stock derper 0, 0, 9.6, 22.6 %.
+The run through `mw-lax-1` waits for the install.

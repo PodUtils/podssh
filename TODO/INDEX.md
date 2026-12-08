@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1076 entries: 2 open, 19 partial, 16 blocked, 1039 done.**
+**1077 entries: 2 open, 19 partial, 16 blocked, 1040 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 2 | 2 |
-| P1 | 0 | 5 | 3 | 127 | 135 |
+| P1 | 0 | 5 | 3 | 128 | 136 |
 | P2 | 1 | 11 | 5 | 391 | 408 |
 | P3 | 1 | 3 | 8 | 519 | 531 |
-| **All** | 2 | 19 | 16 | 1039 | 1076 |
+| **All** | 2 | 19 | 16 | 1040 | 1077 |
 
 ## Entries
 
@@ -1152,3 +1152,4 @@ repository and CI).
 | [T-1148](ts.md) | P3 | S | M10 | defect | done | Port 80's `/generate_204` closed its connection after one answer, where derper's keeps it |
 | [T-1149](ts.md) | P2 | S | M10 | defect | done | `podssh ts -W` ended the whole pipe at the peer's half-close, with stdin still to send |
 | [T-1150](ts.md) | P2 | S | M10 | defect | done | `podssh ts -W` carried 0.6 to 0.7 MiB/s over DERP at 60 ms: the netstack's TCP buffers of 64 KiB |
+| [T-1151](relay.md) | P1 | S | M10 | defect | done | The relay role's DERP dropped bursts of more than 32 packets, wrote a record a packet, and moved its read buffer a frame at a time |

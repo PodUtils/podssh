@@ -33,9 +33,18 @@ pub fn health(cfg: &Config) -> Value {
         "roads": roads(),
         // The state of DERP's fetched list, where one is fetched (T-1133).
         "derp_list": derp_list(),
-        // iroh's relay: what it carried and dropped (T-1143).
+        // iroh's relay and DERP: what each carried and dropped (T-1143, T-1151).
         "iroh": iroh_counts(),
+        "derp": derp_counts(),
     })
+}
+
+/// The counts of DERP, `null` where it is off.
+fn derp_counts() -> Value {
+    #[cfg(feature = "derp")]
+    return super::derp::counts().unwrap_or(Value::Null);
+    #[cfg(not(feature = "derp"))]
+    Value::Null
 }
 
 /// The counts of iroh's relay, `null` where it served no client.
