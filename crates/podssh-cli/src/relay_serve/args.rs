@@ -89,6 +89,8 @@ pub struct ServeArgs {
     /// The URL of the node keys that DERP admits, and the file of its
     /// bearer token (T-1133).
     pub derp_keys_url: Option<String>,
+    /// The deployment's own host of each road, `ROAD=URL` (T-1145).
+    pub fallback: Vec<String>,
     pub derp_keys_token: Option<String>,
     /// STUN on UDP, and iroh's QUIC address discovery on UDP (T-1133).
     pub stun: Option<String>,
@@ -164,6 +166,7 @@ impl ServeArgs {
             relay_roads: get("relay-roads"),
             token_secret: many("token-secret"),
             derp_keys_url: get("derp-keys-url"),
+            fallback: many("fallback"),
             derp_keys_token: get("derp-keys-token"),
             stun: get("stun"),
             iroh_qad: get("iroh-qad"),

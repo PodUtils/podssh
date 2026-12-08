@@ -35,6 +35,8 @@ pub(super) fn bind(text: &str) -> Result<std::net::TcpListener, Refusal> {
 /// Serve `listener` in the runtime, until the process ends.
 pub(super) fn spawn(listener: std::net::TcpListener) -> Result<String, String> {
     let at = listener.local_addr().map_err(|e| podssh_ws::text::said(&e))?;
+    // DERP's document names the captive portal's check on this port (T-1145).
+    let _ = podssh_relay::serve::spec_doc::roads::PORT_80.set(at.port());
     listener.set_nonblocking(true).map_err(|e| podssh_ws::text::said(&e))?;
     let listener = tokio::net::TcpListener::from_std(listener).map_err(|e| podssh_ws::text::said(&e))?;
     let slots = Arc::new(Semaphore::new(AT_ONCE));

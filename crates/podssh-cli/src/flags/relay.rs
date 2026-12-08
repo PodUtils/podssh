@@ -157,6 +157,8 @@ pub const RELAY_FLAGS: &[FlagRow] = &[
         "serve: fetch the node keys that DERP admits from the https:// URL, in the format of --derp-keys. It asks each 60 s, through the proxy of this host, with the bearer token of --derp-keys-token. Each answer is written whole to the file of --derp-keys, which a restart reads. DERP admits nobody until the first answer is written, and a copy older than 30 days admits nobody. The lines name the URL's host alone", None),
     row(None, "derp-keys-token", Some("FILE"), FlagKind::Supported,
         "serve --derp-keys-url: the bearer token of the URL, the first line of FILE, read again for each fetch and never shown (default: the file of PODSSH_DERP_KEYS_TOKEN)", None),
+    row(None, "fallback", Some("ROAD=URL"), FlagKind::Supported,
+        "serve: the deployment's own host of ROAD (forward, derp or iroh), an https:// URL whose origin alone is kept. The documents of a name of that road name it as the full guide and the fallback. A name of DERP has the label ts, one of iroh's relay the label iroh. For DERP it is also the place of admission and of the DERP map. Repeatable, once for each road. DERP's default is the origin of --derp-keys-url", None),
     row(None, "stun", Some("ADDR:PORT"), FlagKind::Supported,
         "serve: answer STUN Binding requests on UDP at ADDR:PORT (3478 for the STUNPort of a DERP server), a socket that you ask for: each request gets its source address in XOR-MAPPED-ADDRESS, and any other datagram gets no answer; /health names it as roads.stun", None),
     row(None, "iroh-qad", Some("ADDR:PORT"), FlagKind::Supported,

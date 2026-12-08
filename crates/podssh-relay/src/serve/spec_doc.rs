@@ -21,6 +21,19 @@ use crate::reverse::framing::{
     OPERATOR_PAYLOAD_MAX, SESSION_ID_LEN,
 };
 
+// The documents of a name of DERP or of iroh's relay (T-1145).
+#[path = "spec_doc_roads.rs"]
+pub mod roads;
+
+/// The road whose own document `host` gets, where it is DERP's or iroh's.
+fn road_of(host: &str) -> Option<roads::Subject> {
+    let meet = super::meet::doc(host);
+    match roads::subject(host, meet["derp"].is_string(), meet["iroh"].is_string()) {
+        roads::Subject::Forward => None,
+        subject => Some(subject),
+    }
+}
+
 /// The host of a request that names none, or one that is no authority.
 const NO_HOST: &str = "relay.invalid";
 
@@ -28,6 +41,9 @@ const NO_HOST: &str = "relay.invalid";
 /// that the request named, as `/relays.json` names it.
 pub fn document(cfg: &Config, head: &Request) -> String {
     let host = authority(head);
+    if let Some(subject) = road_of(&host) {
+        return roads::document(cfg, &host, subject, true);
+    }
     let mut out = String::with_capacity(12 * 1024);
     head_part(&mut out, cfg, &host);
     addresses(&mut out, cfg, &host);
@@ -137,6 +153,9 @@ pub static UDP_PORTS: UdpPorts = UdpPorts { stun: std::sync::OnceLock::new(), qa
 pub fn index(cfg: &Config, head: &Request) -> String {
     use super::tokens::Scope;
     let host = authority(head);
+    if let Some(subject) = road_of(&host) {
+        return roads::document(cfg, &host, subject, false);
+    }
     let mut out = String::with_capacity(2048);
     let _ = writeln!(out, "# {host}\n");
     let _ = writeln!(

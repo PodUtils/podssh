@@ -51,7 +51,7 @@ fn appended_in(verb: &str, long: &str) -> bool {
         (verb, long),
         ("serve", "listen" | "gateway-ca" | "gateway-upstream-net")
             | ("mux", "forward-local" | "dynamic-forward")
-            | ("relay", "acme" | "token-secret")
+            | ("relay", "acme" | "token-secret" | "fallback")
     )
 }
 

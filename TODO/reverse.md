@@ -5870,7 +5870,7 @@ Windows check clean; `llms.txt` and `llms-full.txt` written again.
 ## Premise
 
 - Read: `prepare` handed `--listen` to `TcpListener::bind` as it came, and `bind_then_drop` maps each failure to 69
-  (`crates/podssh-cli/src/relay_serve.rs:296`).
+  (`crates/podssh-cli/src/relay_serve.rs:299`).
 - Read: `derp::of` mapped each failure of the file to `Refusal::usage` (`crates/podssh-cli/src/relay_serve/derp.rs:15`);
   `cover::of` said a missing directory with `Refusal::usage`.
 - Read: T-827 chose a warning for a key that others may read (`crates/podssh-cli/src/relay_serve/certs.rs:232`); its
@@ -5878,7 +5878,7 @@ Windows check clean; `llms.txt` and `llms-full.txt` written again.
 
 ## Approach
 
-1. `args::listen_of` (`crates/podssh-cli/src/relay_serve/args.rs:183`): `ADDR:PORT`, `[V6]:PORT` or `NAME:PORT` with a
+1. `args::listen_of` (`crates/podssh-cli/src/relay_serve/args.rs:186`): `ADDR:PORT`, `[V6]:PORT` or `NAME:PORT` with a
    port of 0 to 65535, before anything is read; another word is 64 with the forms. A name that does not resolve and a
    port that is taken stay the bind's (69). A table test.
 2. `--derp-keys`: a file that is missing, unreadable or holds a line that is no key is 78; `--cover DIR` missing or

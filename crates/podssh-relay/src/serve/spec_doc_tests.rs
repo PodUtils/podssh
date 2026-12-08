@@ -73,3 +73,62 @@ fn the_mint_and_the_host_are_the_roles() {
         assert!(doc.starts_with(&format!("# {NO_HOST} ")), "{hostile:?}: {}", doc.lines().next().unwrap_or(""));
     }
 }
+
+/// T-1145: a name's label decides the subject where its road is on; the
+/// port is no label.
+#[test]
+fn a_name_of_ts_or_iroh_gets_its_road_s_document() {
+    use roads::{subject, Subject};
+    let table = [
+        ("mw-lax-1.ts.relay.example", true, true, Subject::Derp),
+        ("mw-lax-1.TS.relay.example:8443", true, false, Subject::Derp),
+        ("mw-lax-1.ts.relay.example", false, true, Subject::Forward),
+        ("mw-lax-1.iroh.relay.example", true, true, Subject::Iroh),
+        ("mw-lax-1.iroh.relay.example", true, false, Subject::Forward),
+        ("mw-lax-1.ssh.relay.example", true, true, Subject::Forward),
+        ("tsx.example", true, true, Subject::Forward),
+        ("[::1]:443", true, true, Subject::Forward),
+    ];
+    for (host, derp, iroh, want) in table {
+        assert_eq!(subject(host, derp, iroh), want, "{host}");
+    }
+}
+
+/// T-1145: DERP's and iroh's documents name their road first, with the
+/// deployment's host of each as the guide, the admission and the fallback,
+/// and the host's other roads after them.
+#[test]
+fn the_documents_of_derp_and_of_iroh_name_their_road_and_the_fallback() {
+    let mut owner = cfg(Mint::Anyone);
+    let plain = roads::document(&owner, "mw.ts.relay.example", roads::Subject::Derp, false);
+    assert!(plain.starts_with("# mw.ts.relay.example — Tailscale DERP relay\n"), "{plain}");
+    assert!(plain.contains("closed with `1008 not authorized`") && !plain.contains("/v1/admit"), "{plain}");
+    let _ = roads::FALLBACKS.derp.set("https://derp-home.example/".into());
+    let _ = roads::FALLBACKS.iroh.set("https://iroh-home.example".into());
+    let derp = roads::document(&owner, "mw.ts.relay.example", roads::Subject::Derp, true);
+    for want in [
+        "https://mw.ts.relay.example/derp (`Upgrade: DERP`, or a WebSocket of the subprotocol `derp`)",
+        "https://mw.ts.relay.example/derp/latency-check",
+        "curl -sS -X POST https://derp-home.example/v1/admit --data",
+        "https://derp-home.example/derpmap.json",
+        "[https://derp-home.example/llms.txt](https://derp-home.example/llms.txt)",
+        "## Also on this host",
+        "| Arbitrary target (WebSocket) | wss://mw.ts.relay.example/connect/<host>/<port> |",
+    ] {
+        assert!(derp.contains(want), "{want:?}: {derp}");
+    }
+    let open = roads::document(&owner, "mw.iroh.relay.example", roads::Subject::Iroh, false);
+    assert!(open.starts_with("# mw.iroh.relay.example — iroh relay\n") && open.contains("admits each endpoint"));
+    owner.tokens = Tokens::new([3; 32]).with_secret(crate::serve::tokens::Scope::Iroh, b"iroh-secret".to_vec());
+    let iroh = roads::document(&owner, "mw.iroh.relay.example", roads::Subject::Iroh, false);
+    for want in [
+        "Its relay URL is\n> `https://mw.iroh.relay.example`",
+        "`POST https://mw.iroh.relay.example/v1/mint` with `{}`",
+        "A token of `https://iroh-home.example/v1/mint` is taken here too",
+        "`Authorization: Bearer TOKEN`",
+        "- `https://iroh-home.example`: the deployment's own relay",
+    ] {
+        assert!(iroh.contains(want), "{want:?}: {iroh}");
+    }
+    assert!(!iroh.contains("| Arbitrary target"), "the index names the other roads in a line: {iroh}");
+}

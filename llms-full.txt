@@ -9575,6 +9575,13 @@ podssh relay
         serve --derp-keys-url: the bearer token of the URL, the first line of
         FILE, read again for each fetch and never shown (default: the file of
         PODSSH_DERP_KEYS_TOKEN).
+    --fallback ROAD=URL
+        serve: the deployment's own host of ROAD (forward, derp or iroh), an
+        https:// URL whose origin alone is kept. The documents of a name of
+        that road name it as the full guide and the fallback. A name of DERP
+        has the label ts, one of iroh's relay the label iroh. For DERP it is
+        also the place of admission and of the DERP map. Repeatable, once for
+        each road. DERP's default is the origin of --derp-keys-url.
     --stun ADDR:PORT
         serve: answer STUN Binding requests on UDP at ADDR:PORT (3478 for the
         STUNPort of a DERP server), a socket that you ask for: each request

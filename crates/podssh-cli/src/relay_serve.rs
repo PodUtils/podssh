@@ -27,6 +27,7 @@ mod cover;
 mod derp;
 mod derp_keys;
 mod egress;
+mod fallback;
 mod files;
 pub(crate) mod keys_url;
 mod limits;
@@ -161,6 +162,8 @@ fn prepare(s: &ServeArgs, ca_file: Option<&str>) -> Result<Prepared, Refusal> {
     let (tokens, secret_words) = secrets::tokens(&s.token_secret, |key| std::env::var(key).ok())?;
     // DERP's keys from a deployment's allowlist (T-1133).
     let derp_fetch = derp_keys::of(s, ca_file)?;
+    // The deployment's own host of each road, for the documents of its names (T-1145).
+    fallback::set(s)?;
     let iroh_token = tokens.owns(serve::tokens::Scope::Iroh);
     let derp = roads::of(s.relay_roads.as_deref(), s.derp_keys.as_deref(), derp_fetch.as_ref(), &mint, iroh_token)?;
     // STUN and iroh's QUIC address discovery on UDP (T-1133).

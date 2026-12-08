@@ -2149,7 +2149,17 @@ which ends its own TLS. The flags of that role:
   a client full), the other frames dropped, bytes each way, and clients that
   came and went; `null` before the first client (T-1143).
 - **`/llms.txt`** beside `/llms-full.txt`: the short index of the same facts,
-  at the name asked for.
+  at the name asked for. The name decides the subject (T-1145): a name with
+  the label `ts`, where DERP is on, gets a document of a DERP relay first
+  (`/derp`, its probes, `/generate_204` on port 80, STUN, self-service
+  admission at the deployment's `/v1/admit` with its one curl, the DERP map,
+  the fallback); one with the label `iroh`, where iroh's relay is on, a
+  document of an iroh relay first (the relay URL, the `iroh` token and where
+  it is minted, QAD, `/ping`, the fallback); each with the host's other roads
+  after it. Each other name gets the relay's document, whose headings
+  `podssh relay spec` checks. The deployment's host of each road is
+  `--fallback ROAD=URL` (its origin alone), DERP's by default the origin of
+  `--derp-keys-url`; the role names no other host.
 - **`--print-unit`**: the system unit of the command line, rendered by
   `pod-unit`: `DynamicUser=yes`, `StateDirectory=podssh-relay` as podssh's
   cache, the bind of a port under 1024 alone (given up after the bind,
