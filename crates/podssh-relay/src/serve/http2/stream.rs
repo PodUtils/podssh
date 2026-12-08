@@ -30,6 +30,9 @@ const ANSWER: usize = 1 << 20;
 const HEAD: usize = 16 * 1024;
 /// How long the role has to answer: its dial of a target comes first.
 const ANSWER_WAIT: Duration = Duration::from_secs(30);
+/// How long a client has to end its side of a stream after the role ended
+/// its own (END_STREAM), before the stream is reset (T-1139).
+const END_WAIT: Duration = Duration::from_secs(2);
 /// The fields of one hop, which HTTP/2 does not carry (RFC 9113 section
 /// 8.2.2).
 const HOP: &[&str] = &["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "te"];
@@ -158,6 +161,7 @@ async fn websocket(
     exporter: Option<[u8; 32]>,
 ) {
     let (parts, body) = request.into_parts();
+    let accept = accept_of(&parts.headers);
     let head = match upgrade_head(&parts) {
         Ok(head) => head,
         Err((status, why)) => return refuse(&mut respond, status, why),
@@ -171,15 +175,69 @@ async fn websocket(
     if status != 101 {
         return answer(&mut pipe, buf, respond).await;
     }
-    let Ok(opened) = http::Response::builder().status(200).body(()) else { return };
+    let Ok(opened) = opened(accept.as_deref()) else { return };
     let Ok(send) = respond.send_response(opened, false) else { return };
     let mut stream = podssh_ws::h2_road::duplex(send, body);
     // The role's first frames may have come with its 101.
     if end < buf.len() && stream.write_all(&buf[end..]).await.is_err() {
         return;
     }
-    let _ = tokio::io::copy_bidirectional_with_sizes(&mut stream, &mut pipe, PIPE, PIPE).await;
-    let _ = stream.shutdown().await;
+    if !carried(stream, pipe).await {
+        // undici before 8.12.0 keeps its side open after the role's
+        // END_STREAM, and says no close until the stream ends; a reset with
+        // no error ends it, once the role's last frames had their time.
+        respond.send_reset(Reason::NO_ERROR);
+    }
+}
+
+/// The session's bytes both ways until the role's side ends; then the
+/// stream's END_STREAM, and the client's end within [`END_WAIT`]: `true`
+/// where the client ended its side, as RFC 8441's ending of a stream asks.
+async fn carried(stream: podssh_ws::h2_road::Stream, pipe: DuplexStream) -> bool {
+    let (mut from_client, mut to_client) = tokio::io::split(stream);
+    let (mut from_role, mut to_role) = tokio::io::split(pipe);
+    let mut up = tokio::spawn(async move {
+        let _ = tokio::io::copy(&mut from_client, &mut to_role).await;
+        let _ = to_role.shutdown().await;
+    });
+    let down = async {
+        let _ =
+            tokio::io::copy_buf(&mut tokio::io::BufReader::with_capacity(PIPE, &mut from_role), &mut to_client).await;
+        let _ = to_client.shutdown().await;
+    };
+    tokio::pin!(down);
+    tokio::select! {
+        // The client ended first: the role's side ends after it, as before.
+        _ = &mut up => {
+            (&mut down).await;
+            return true;
+        }
+        () = &mut down => {}
+    }
+    let ended = tokio::time::timeout(END_WAIT, &mut up).await.is_ok();
+    up.abort();
+    ended
+}
+
+/// The `Sec-WebSocket-Accept` of the client's `Sec-WebSocket-Key`, where an
+/// extended CONNECT sends one (T-1139). RFC 8441 (section 5) does without
+/// both, and the role's upgrade takes a key of its own; but undici before
+/// 8.12.0, the WebSocket of Node 26.7 and its neighbours, checks the accept
+/// over HTTP/2 too, and fails a 200 that lacks it with a bare `TypeError`. A
+/// client of the RFC ignores the field.
+fn accept_of(headers: &HeaderMap) -> Option<String> {
+    let key = headers.get("sec-websocket-key")?.to_str().ok()?.trim();
+    (!key.is_empty() && key.len() <= 64).then(|| podssh_ws::handshake::accept_key(key))
+}
+
+/// The 200 of an extended CONNECT that the role took, with `accept` where
+/// the client sent a key.
+fn opened(accept: Option<&str>) -> http::Result<http::Response<()>> {
+    let mut answer = http::Response::builder().status(200);
+    if let Some(accept) = accept {
+        answer = answer.header("sec-websocket-accept", accept);
+    }
+    answer.body(())
 }
 
 /// A document's GET, or the mint's POST, whose body comes whole first.
@@ -280,5 +338,20 @@ mod tests {
             assert!(whole(path), "{path}");
         }
         assert!(!whole("/v1/http/open/h/22") && !whole("/v1/probe/drip"));
+    }
+
+    /// T-1139: a key of the client's gets its accept in the 200 (RFC 6455's
+    /// example), for undici before 8.12.0; no key, no field.
+    #[test]
+    fn a_connect_with_a_key_gets_its_accept() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(accept_of(&headers), None);
+        assert!(opened(None).unwrap().headers().get("sec-websocket-accept").is_none());
+        headers.insert("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==".parse().unwrap());
+        let accept = accept_of(&headers);
+        assert_eq!(accept.as_deref(), Some("s3pPLMBiTxaQ9kYGzzhZRbK+xOo="));
+        let answer = opened(accept.as_deref()).unwrap();
+        assert_eq!(answer.status(), 200);
+        assert_eq!(answer.headers()["sec-websocket-accept"], "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
     }
 }

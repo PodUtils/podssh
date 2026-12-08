@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1064 entries: 2 open, 19 partial, 16 blocked, 1027 done.**
+**1065 entries: 2 open, 19 partial, 16 blocked, 1028 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 5 | 3 | 121 | 129 |
+| P1 | 0 | 5 | 3 | 122 | 130 |
 | P2 | 1 | 11 | 5 | 387 | 404 |
 | P3 | 1 | 3 | 8 | 518 | 530 |
-| **All** | 2 | 19 | 16 | 1027 | 1064 |
+| **All** | 2 | 19 | 16 | 1028 | 1065 |
 
 ## Entries
 
@@ -1140,3 +1140,4 @@ repository and CI).
 | [T-1136](relay.md) | P1 | S | M10 | defect | done | The relay role takes a forward token in `?token=`, as the contract and the default relay do |
 | [T-1137](relay.md) | P1 | S | M10 | defect | done | The relay role's answers as the default relay's live suite reads a middleware: HTTP/2 requests, the path token, the frame cap, the order of checks, `auth` |
 | [T-1138](relay.md) | P1 | S | M10 | defect | done | The relay role's sockets send each write at once (`TCP_NODELAY`), as iroh-relay's own server does |
+| [T-1139](relay.md) | P1 | S | M10 | defect | done | The relay role's HTTP/2 WebSocket serves undici before 8.12.0 (Node 26.7): an accept in the 200, and a reset where the client keeps its side open |

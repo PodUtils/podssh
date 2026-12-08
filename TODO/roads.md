@@ -3811,7 +3811,7 @@ this road.
   its `101` answered `200`, so `/connect/`, the layer's path and the reverse road keep their own
   code, tokens, policy, brake and limits, and no file of theirs changes; `GET` of `/health`,
   `/relays.json`, `/trace`, `/llms-full.txt` and `POST /v1/mint` answer whole; each other request
-  is reset with `HTTP_1_1_REQUIRED` (`crates/podssh-relay/src/serve/http2/stream.rs:68`), which a
+  is reset with `HTTP_1_1_REQUIRED` (`crates/podssh-relay/src/serve/http2/stream.rs:71`), which a
   client of HTTP/2 follows over HTTP/1.1, as the HTTP road keeps its connection between requests
   and the probes stream. Lost: `/connect/` served on the stream itself, which would change
   `forward::connect` that T-173's layer builds on; a socket to the role's own listener on the

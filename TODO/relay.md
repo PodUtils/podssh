@@ -8151,3 +8151,54 @@ behind a balancer) and each target that the forward road dials.
 before, `TCP_NODELAY` after); the role's tests (`cargo test -p podssh-relay`, each `relay_serve_*`): passed. The live
 suite's run with the fix is the operator's setup session's (the iroh relay's O-2); its numbers go in STATUS when they
 come.
+
+# T-1139: The relay role's HTTP/2 WebSocket serves undici before 8.12.0 (Node 26.7): an accept in the 200, and a reset where the client keeps its side open
+
+**Source:** the operator's setup session, 2026-12-08: Node 26.7.0 (undici 8.9.0, as it ships on the operator's PC)
+gets an immediate bare `TypeError` for each WebSocket form against the middleware `mw-lax-1`, where Node 22 and Node
+26.14 open; the default relay's live suite on Node 26.7: 5 passed, 23 failed (each WebSocket case)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+Node 26.7.0 takes the role's HTTP/2 with extended CONNECT (RFC 8441) for `WebSocket`, gets the role's 200, and fails
+the connection at once with no message; and once a session is open, it says no close after the closing handshake.
+
+## Premise
+
+- undici 8.9.0 (`lib/web/websocket/connection.js`, `processResponse`) checks `Sec-WebSocket-Accept` against its
+  `Sec-WebSocket-Key` over HTTP/2 too, where RFC 8441 (section 5) does without both; the role answered 200 with no
+  accept. undici 8.12.0 skips the check on HTTP/2, citing the RFC (8.10.0 and 8.11.0 do not), and since then also
+  ends its side of the stream when the server ends its own (`allowHalfOpen = false`). Node 26.14.0 bundles undici
+  8.12.4.
+- The role's 200 carried no field (`http2/stream.rs`, `websocket`), and its stream ended with END_STREAM alone, after
+  which undici 8.9 waits for a close of the stream that does not come.
+
+## Approach
+
+1. Where an extended CONNECT carries `Sec-WebSocket-Key`, the 200 carries its `Sec-WebSocket-Accept`; a client of the
+   RFC ignores it.
+2. When the role's side of a session ends, END_STREAM as before; a client that does not end its side within 2 s gets
+   `RST_STREAM(NO_ERROR)`, so that the stream ends and undici 8.9 says its close.
+
+## Prove
+
+- Node 26.7.0, 22.23.5 and 26.14.0, the token in the query and in the header, over HTTP/2 and with `--http2 no`,
+  against a role on the loopback; the role's HTTP/2 tests.
+
+## Done
+
+2026-12-08, done (Linux x86_64, Node 26.7.0 with undici 8.9.0, 22.23.5, 26.14.0 with undici 8.12.4):
+
+- Before: Node 26.7.0 against the static binary of `b5355506` and against `mw-lax-1`, each form: `error` at once, close
+  1006. After, on the loopback: Node 26.7.0 opens, reads the banner and the echo, and closes `1000 target closed`
+  cleanly about 4 s after its own Close (the role's 2 s for the client's Close, then 2 s for its end of the stream);
+  Node 26.14.0 closes as before, at 2 s; each of the three Nodes, query and header, HTTP/2 and HTTP/1.1, carries the
+  session.
+- A unit test of the accept (RFC 6455's example); `cargo test -p podssh-relay` `--test relay_serve_h2` (16),
+  `--test relay_serve_contract` (9), `--test relay_serve_reverse` (6): passed; clippy `-D warnings`: clean.
+- Under the freeze of `serve/` (COORD-175), a fix that podcrates ports (COORD-169).
