@@ -3845,8 +3845,8 @@ changes with the edge", which is not true of the role: it has no edge and gives 
   (`PodUtils/podssh:crates/podssh-relay/src/rank_list.rs:146-154`), both from the cache; `doctor` words them
   (`crates/podssh-cli/src/doctor/relay_checks.rs`, lines 39-52 at `366f511`).
 - Read: podssh's own relay role answers `/relays.json` with `you.edge_colo` null
-  (`crates/podssh-relay/src/serve/docs.rs:79`) and its one host at rank 0 and score 0
-  (`crates/podssh-relay/src/serve/docs.rs:93-97`).
+  (`crates/podssh-relay/src/serve/docs.rs:89`) and its one host at rank 0 and score 0
+  (`crates/podssh-relay/src/serve/docs.rs:103-107`).
 
 ## Approach
 
@@ -3991,7 +3991,7 @@ samples hold.
 - Read: the relay's `policy.note`, as #125 quotes it: "score_ms is a static estimate of client to
   relay to target round trip; probe /health on each host and keep the fastest for your path".
 - Read: podssh's own relay role serves its one host, with `you.edge_colo` null and a score of 0
-  (`crates/podssh-relay/src/serve/docs.rs:79`, `crates/podssh-relay/src/serve/docs.rs:93-97`), so
+  (`crates/podssh-relay/src/serve/docs.rs:89`, `crates/podssh-relay/src/serve/docs.rs:103-107`), so
   each call gets the same answer there, with no vantage to pin.
 - Read: podssh's default list takes the relay's order only where no rank and no samples hold for
   this egress, or with `RelayRank no` (`docs/relay.md:392-403`).
@@ -4238,7 +4238,7 @@ Read at `2042200`:
   (`crates/podssh-relay/src/serve/forward.rs:109`), the resumable layer
   (`crates/podssh-relay/src/serve/layer.rs:197`), the HTTP road
   (`crates/podssh-relay/src/serve/http_road/mod.rs:199`) and `/trace`
-  (`crates/podssh-relay/src/serve/docs.rs:160`); one change there serves each.
+  (`crates/podssh-relay/src/serve/docs.rs:170`); one change there serves each.
 - podssh has this list already for an exit: `podssh node --exit --routes` takes ranges
   (`crates/podssh-cli/src/node_exit.rs:96`), each a `Range` of `ADDR/BITS` or one address
   (`crates/podssh-cli/src/net/policy_words.rs`, lines 123 at `c3a9b89` and on), and an address that is not public is let
@@ -5254,7 +5254,7 @@ patch and rebuild the binary.
   `crates/podssh-cli/src/relay_serve.rs:148` (`get("keepalive")`),
   `crates/podssh-cli/src/relay_serve.rs:142` (the parser, 1 to 3600 s) and
   `crates/podssh-cli/src/relay_serve.rs:231` (`Limits { keepalive, ..Limits::default() }`).
-- `/relays.json` is written from `cfg.limits`: `crates/podssh-relay/src/serve/docs.rs:99` writes
+- `/relays.json` is written from `cfg.limits`: `crates/podssh-relay/src/serve/docs.rs:109` writes
   `connect_timeout_ms`, `idle_timeout_ms`, `max_session_ms` and `max_session_bytes`. It does not
   write the keepalive.
 - `half_closed` is read at `crates/podssh-relay/src/serve/forward.rs:165`. It bounds the drain
@@ -7884,6 +7884,11 @@ discovery; `/health` had no `roads`; there was no `/llms.txt`; and no unit of sy
   secret, and the run passed.
 - A static musl x86_64 binary with the release's features (`iroh,warp,zerotier`) in the gate's image: in the
   operator's setup directory for the middleware (STATUS names its SHA-256).
+- The feed's rules as the ts Worker serves them (settled 2026-12-08 with its session): a 200 is the list also with no
+  key (deny each node, a warning), a 304 to the ETag keeps the copy fresh, a 503 or another answer keeps it, a
+  `Retry-After` delays the next ask, and `/health` names `derp_list` (state, keys, age). Against a stub of the feed
+  on the box: 12 of 12 checks (the ETag sent and the 304's fresh copy, a 503's copy kept, an empty 200's state
+  `missing`, every node refused and the warning).
 - Not run here: an order of Let's Encrypt for three names (the role on the middleware does it at its start), a stock
   tailscaled through the middleware, and an iroh endpoint's whole session with QUIC address discovery beside the
   relay. The one certificate of several names waits for T-1135's tag.
@@ -7938,3 +7943,13 @@ discovery; `/health` had no `roads`; there was no `/llms.txt`; and no unit of sy
 
 PodUtils/podcrates must release the changes of items 1 and 2 under a tag (asked by a COORD issue `(to podcrates)`);
 podssh takes that tag (the rule of a taken crate, `docs/decisions.md`).
+
+## Correction
+
+The owner's ruling "Relays" (PodUtils/podcrates#312, 2026-12-08): podcrates owns the three relays end to end, and
+podssh consumes its crates. podcrates' plan (its entries 3100 to 3114) takes this entry's items: the preferred middleware in
+`pod-relay` and the iroh road's tokens in `pod-iroh` (PodUtils/podcrates@T-3113), the hosts in `pod-services` (PodUtils/podcrates@T-3102), and an
+order of several names in `pod-acme` (PodUtils/podcrates@T-3105). Its COORD-175 (PodUtils/podcrates#313) asks podssh to freeze
+`crates/podssh-relay/src/serve/` and `crates/podssh-cli/src/relay_serve/` to fixes, each told to podcrates; this
+entry ends at the takes of `pod-relay-core` and `pod-relay-serve`, and its podssh side is `iroh_way::relays` and the
+move of `podssh_ts::config::MIDDLEWARES` to `pod-services`.

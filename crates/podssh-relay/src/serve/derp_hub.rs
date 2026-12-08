@@ -103,6 +103,15 @@ impl Hub {
         Ok(())
     }
 
+    /// The age of the copy, where a fetch keeps it (`None` within: no copy
+    /// yet); none for a hub of no fetch.
+    pub fn copy_age(&self) -> Option<Option<Duration>> {
+        self.stale?;
+        let keys = self.keys.as_ref()?;
+        let written = std::fs::metadata(keys).and_then(|m| m.modified()).ok();
+        Some(written.map(|at| SystemTime::now().duration_since(at).unwrap_or_default()))
+    }
+
     /// Whether it admits a key now: open, or its file read and fresh, which
     /// `/health` says as `roads.derp`.
     pub fn ready(&self) -> bool {

@@ -2117,11 +2117,16 @@ which ends its own TLS. The flags of that role:
 - **DERP's allowlist** (`--derp-keys-url URL`, `--derp-keys-token FILE`): the
   ts Worker's list of node keys, asked each 60 s through the host's proxy with
   the bearer token (read again for each ask), 1 MiB at most, no redirect.
-  Each answer that parses is written whole over the file of `--derp-keys`,
-  which DERP reads at each login and a restart reads first. DERP admits
-  nobody until the first answer is written, nor once the copy is older than
-  30 days; a failed ask keeps the copy, with one line at the first failure of
-  a run.
+  Each 200 that parses is written whole over the file of `--derp-keys`,
+  which DERP reads at each login and a restart reads first. A 200 is the
+  list also with no key (the Worker's allowlist missing or malformed: DERP
+  refuses every node, as the Worker does), said as a warning; its
+  `X-Allowlist-State` and keys are `/health`'s `derp_list`. A 304 to the
+  ETag of the last 200 keeps the copy fresh. Any other answer (503 when the
+  Worker cannot read its list, 401, 403, 429) or a failed fetch keeps the
+  copy, with one line at the first failure of a run, and a `Retry-After`
+  delays the next ask. DERP admits nobody until the first answer is
+  written, nor once the copy's last good answer is older than 30 days.
 - **STUN** (`--stun ADDR:PORT`, DERP's `STUNPort` 3478): each Binding request
   gets its source in XOR-MAPPED-ADDRESS (pod-turn's codec); any other datagram
   gets nothing.

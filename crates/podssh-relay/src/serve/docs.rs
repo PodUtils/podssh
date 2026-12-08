@@ -31,7 +31,17 @@ pub fn health(cfg: &Config) -> Value {
         // Each road, as a deployment's discovery reads a middleware (T-1133):
         // a road that is off, or that admits nobody now, is false.
         "roads": roads(),
+        // The state of DERP's fetched list, where one is fetched (T-1133).
+        "derp_list": derp_list(),
     })
+}
+
+/// The state of DERP's fetched list, `null` where none is fetched.
+fn derp_list() -> Value {
+    #[cfg(feature = "derp")]
+    return super::derp::list_doc().unwrap_or(Value::Null);
+    #[cfg(not(feature = "derp"))]
+    Value::Null
 }
 
 /// Whether each road serves now: the contract's two always; DERP while its

@@ -6,12 +6,19 @@
 //! renamed over it), which DERP reads at each login and a restart reads
 //! first. The URL is asked each [`EVERY`] through the host's proxy, with the
 //! bearer token of `--derp-keys-token FILE`, else of the file that
-//! `PODSSH_DERP_KEYS_TOKEN` names (read again for each ask, never said), 1 MiB at most, no redirect. Until the first answer is written DERP
-//! admits nobody; a fetch that fails keeps the copy, which DERP takes for
-//! [`STALE`] after its last write and then no more (the Worker's own grace).
+//! `PODSSH_DERP_KEYS_TOKEN` names (read again for each ask, never said),
+//! 1 MiB at most, no redirect, with the ETag of the last answer: a
+//! 304 keeps the copy fresh. A 200 is the list, also with no key (the
+//! Worker's allowlist missing or malformed: DERP refuses every node, as the
+//! Worker does), said loudly with its `X-Allowlist-State`, which `/health`
+//! shows. Until the first answer is written DERP admits nobody; any other
+//! answer (503 when the Worker cannot read its list, 401, 403, 429) or a
+//! failed fetch keeps the copy, which DERP takes for [`STALE`] after its
+//! last good answer and then no more (the Worker's own grace); a
+//! `Retry-After` delays the next ask.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use podssh_ws::{ProxyChoice, Trust};
@@ -29,6 +36,29 @@ pub const STALE: Duration = Duration::from_secs(30 * 86_400);
 const MOST: usize = 1 << 20;
 /// Bound on one ask, its TLS and its answer.
 const ASK_WAIT: Duration = Duration::from_secs(20);
+/// The longest wait that a `Retry-After` asks for which is taken.
+const RETRY_MOST: Duration = Duration::from_secs(600);
+
+/// What one ask gave: a new list, or the same as the copy's (304).
+#[derive(Debug, PartialEq, Eq)]
+enum Asked {
+    /// A 200, written: its keys and its state (`ok`, `missing`, ...).
+    Listed(usize, String),
+    /// A 304: the copy holds, and is fresh again.
+    Same,
+}
+
+/// A failed ask, and how long its server asked to wait.
+struct Failed {
+    why: String,
+    retry: Option<Duration>,
+}
+
+impl From<String> for Failed {
+    fn from(why: String) -> Failed {
+        Failed { why, retry: None }
+    }
+}
 
 /// Where the list comes from, and where it is kept.
 pub(super) struct Fetch {
@@ -38,6 +68,8 @@ pub(super) struct Fetch {
     token: PathBuf,
     file: PathBuf,
     trust: Trust,
+    /// The ETag of the last 200, for `If-None-Match`.
+    etag: Mutex<Option<String>>,
 }
 
 /// The fetch of `s`: none with no `--derp-keys-url`; a URL with no token
@@ -83,7 +115,8 @@ fn of_env(
     bearer(&token).map_err(Refusal::config)?;
     super::files::writable("--derp-keys", file)?;
     let shown = url.shown();
-    Ok(Some(Fetch { url, shown, token, file: file.into(), trust: crate::pairs::trust(ca_file) }))
+    let trust = crate::pairs::trust(ca_file);
+    Ok(Some(Fetch { url, shown, token, file: file.into(), trust, etag: Mutex::new(None) }))
 }
 
 /// The bearer token in `path`: its first line, trimmed; never said.
@@ -124,21 +157,30 @@ impl Fetch {
         tokio::spawn(async move {
             let (mut held, mut failing) = (None, false);
             loop {
+                let mut wait = EVERY;
                 match self.once().await {
-                    Ok(n) => {
-                        if held != Some(n) || failing {
-                            say(&format!("DERP: {} node keys from {}, kept in {}", n, self.shown, self.file.display()));
+                    Ok(Asked::Listed(n, state)) => {
+                        let now = Some((n, state.clone()));
+                        if held != now || failing {
+                            say(&listed_line(n, &state, &self.shown, &self.file));
                         }
-                        (held, failing) = (Some(n), false);
+                        (held, failing) = (now, false);
                     }
-                    Err(why) => {
+                    Ok(Asked::Same) => {
+                        if failing {
+                            say(&format!("DERP: the list of {} is the copy's again, kept fresh", self.shown));
+                        }
+                        failing = false;
+                    }
+                    Err(failed) => {
                         if !failing {
-                            say(&format!("DERP: the list of {}: {why}; {}", self.shown, self.kept()));
+                            say(&format!("DERP: the list of {}: {}; {}", self.shown, failed.why, self.kept()));
                         }
                         failing = true;
+                        wait = failed.retry.map_or(EVERY, |asked| asked.clamp(EVERY, RETRY_MOST));
                     }
                 }
-                tokio::time::sleep(EVERY).await;
+                tokio::time::sleep(wait).await;
             }
         });
     }
@@ -153,29 +195,80 @@ impl Fetch {
         }
     }
 
-    /// One ask: the number of keys written, or why none were.
-    async fn once(&self) -> Result<usize, String> {
+    /// One ask: the list written, or the copy kept fresh, or why neither.
+    async fn once(&self) -> Result<Asked, Failed> {
         let token = bearer(&self.token)?;
         let client = podssh_ws::client::getter(&ProxyChoice::FromEnvironment);
-        let request = pod_proxy::client::Request::new("GET", self.url.full())
+        let mut request = pod_proxy::client::Request::new("GET", self.url.full())
             .header("Authorization", format!("Bearer {}", token.as_str()))
             .header("Accept", "text/plain")
             .trust(self.trust.clone())
             .max_body(MOST)
             .timeout(ASK_WAIT)
             .redirects(0);
+        let held = self.etag.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        // The tag of the copy on disk only: a copy that went has no tag.
+        if let Some(tag) = held.filter(|_| self.file.is_file()) {
+            request = request.header("If-None-Match", tag);
+        }
         let answer = client.send(request).await.map_err(|failure| {
             // The failure names the host and the step, never the path.
             podssh_ws::text::one_line(&failure.chain()).replace(self.url.target(), "/...")
         })?;
-        if answer.status != 200 {
-            return Err(format!("HTTP {} {}", answer.status, answer.reason));
+        match answer.status {
+            200 => {}
+            304 => {
+                touch(&self.file)?;
+                return Ok(Asked::Same);
+            }
+            status => {
+                let retry = answer.header("retry-after").and_then(|s| s.trim().parse().ok()).map(Duration::from_secs);
+                let why = format!("HTTP {status} {}", answer.reason);
+                return Err(Failed { why, retry });
+            }
         }
+        let state = state_of(answer.header("x-allowlist-state"));
+        let etag = answer.header("etag").map(str::to_string);
         let text = String::from_utf8(answer.body).map_err(|_| "the answer is not UTF-8".to_string())?;
         let keys = podssh_relay::serve::derp::parse_keys(&text).map_err(|why| format!("the answer: {why}"))?;
         write_whole(&self.file, text.as_bytes())?;
-        Ok(keys.len())
+        *self.etag.lock().unwrap_or_else(|e| e.into_inner()) = etag.filter(|tag| tag.len() <= 256);
+        podssh_relay::serve::derp::set_list_state(&state, keys.len());
+        Ok(Asked::Listed(keys.len(), state))
     }
+}
+
+/// The state of a list as the Worker names it (`ok`, `missing`,
+/// `malformed`): a short word of letters, else `unknown`; `ok` where the
+/// answer names none.
+fn state_of(header: Option<&str>) -> String {
+    match header.map(str::trim) {
+        None => "ok".into(),
+        Some(word) if (1..=32).contains(&word.len()) && word.bytes().all(|b| b.is_ascii_alphabetic()) => {
+            word.to_ascii_lowercase()
+        }
+        Some(_) => "unknown".into(),
+    }
+}
+
+/// The line of a list written: loud where it holds no key, as DERP then
+/// refuses every node.
+fn listed_line(n: usize, state: &str, shown: &str, file: &std::path::Path) -> String {
+    match n {
+        0 => format!(
+            "DERP: warning: the list of {shown} holds no key (allowlist {state}): DERP refuses every node, as the \
+             deployment does; kept in {}",
+            file.display()
+        ),
+        n => format!("DERP: {n} node keys from {shown} (allowlist {state}), kept in {}", file.display()),
+    }
+}
+
+/// The copy's time of the last good answer, now: a 304 says it holds.
+fn touch(file: &std::path::Path) -> Result<(), String> {
+    let said = |e: std::io::Error| format!("{}: {}", file.display(), podssh_ws::text::said(&e));
+    let opened = std::fs::OpenOptions::new().write(true).open(file).map_err(said)?;
+    opened.set_modified(SystemTime::now()).map_err(said)
 }
 
 /// Write `bytes` to `file` whole: a new file of this process beside it,
@@ -219,6 +312,23 @@ mod tests {
             assert_eq!(refused.code, crate::exit_codes::EXIT_USAGE, "{words}");
             assert!(refused.message.contains(words), "{}", refused.message);
         }
+    }
+
+    /// The state of an answer is a short word, `ok` with none; the line of
+    /// a list of no key says that DERP refuses every node.
+    #[test]
+    fn the_state_and_the_line_of_a_list() {
+        assert_eq!(state_of(None), "ok");
+        assert_eq!(state_of(Some(" Missing ")), "missing");
+        for odd in ["", "ok\r\nX: y", "a-b", &"x".repeat(33)] {
+            assert_eq!(state_of(Some(odd)), "unknown", "{odd:?}");
+        }
+        let file = std::path::Path::new("/var/lib/k");
+        let empty = listed_line(0, "missing", "https://ts.example/...", file);
+        assert!(
+            empty.contains("warning") && empty.contains("allowlist missing") && empty.contains("refuses every node")
+        );
+        assert!(listed_line(2, "ok", "h", file).starts_with("DERP: 2 node keys from h (allowlist ok)"));
     }
 
     /// The copy is written whole, over the one before.

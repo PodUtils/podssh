@@ -75,6 +75,28 @@ pub fn enable_fetched(keys: &Path, stale: Duration) -> Result<Option<usize>, Str
     Ok(listed)
 }
 
+/// The state of the list of the last good answer of a fetch (T-1133): the
+/// Worker's word (`ok`, `missing`, `malformed`) and its keys.
+static LIST_STATE: std::sync::Mutex<Option<(String, usize)>> = std::sync::Mutex::new(None);
+
+/// Keep the state of the list of a fetch's last good answer, for `/health`.
+pub fn set_list_state(state: &str, keys: usize) {
+    *LIST_STATE.lock().unwrap_or_else(|e| e.into_inner()) = Some((state.to_string(), keys));
+}
+
+/// `/health`'s `derp_list` where a fetch keeps the list: the state of its
+/// last good answer, its keys and the copy's age; none otherwise.
+pub fn list_doc() -> Option<serde_json::Value> {
+    let hub = HUB.get()?;
+    let age = hub.copy_age()?;
+    let held = LIST_STATE.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let (state, keys) = match held {
+        Some((state, keys)) => (state, Some(keys)),
+        None => ("copy".to_string(), None),
+    };
+    Some(serde_json::json!({ "state": state, "keys": keys, "age_s": age.map(|a| a.as_secs()) }))
+}
+
 /// Whether DERP admits a node now (`/health`'s `roads.derp`): served, and
 /// its list fresh where a fetch keeps it.
 pub fn ready() -> bool {
