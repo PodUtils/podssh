@@ -19,6 +19,16 @@ HTTPS. Build it only with `--features ts`; see [development.md](development.md).
   within the same limit, for the relay's DERP link to come up.
 - The operator adds node keys to the allowlist. This needs a Tailscale admin
   token and a deployment credential for the relay.
+- Since T-1141 (2026-12-08) the node admits its own key: before it dials,
+  `podssh ts` sends its public node key to `POST /v1/admit` (JSON
+  `{"nodeKey", "ttl"}`, 6 h asked), at the Worker for the default relay and
+  its middlewares (`podssh_ts::config::MIDDLEWARES`), whose list the
+  middlewares read each 60 s, else at the named relay's own host. It posts
+  again at half the lifetime while the run lasts. After an admission a node
+  that a middleware closes with 1008 dials again for up to 150 s (or
+  `--ts-wait-allowlist`). A relay that answers 404 or 405 offers no such
+  road, and nothing is said; any other failure is one line, and the run goes
+  on as before.
 - The live test with two nodes passes in CI: T-106 wrote it, with DERP
   in podssh's own relay role so that it waits for no operator (below);
   `ts-headscale.yml` run 43358611740 (2026-11-13) carried 1 MiB each way

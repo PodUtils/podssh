@@ -253,7 +253,7 @@ current node key (`vendor/tailscale-rs/ts_control_serde/src/register.rs:92-97`).
 3. `TsNode::shutdown` logs out first when the node is ephemeral, in 5 s at most. `podssh ts` calls
    it at the end of each form, also after an error (`crates/podssh-cli/src/ts.rs`, lines 232-242 at
    `c17e64f`). Never
-   log out a node that is not ephemeral: its allowlist entry is lost (`docs/tailscale.md:170-171`).
+   log out a node that is not ephemeral: its allowlist entry is lost (`docs/tailscale.md:180-181`).
 4. Update `docs/tailscale.md` and `docs/STATUS.md:929` in the same commit.
 
 ## Decision
@@ -385,7 +385,7 @@ lines 176-207), against the manual (`crates/podssh-cli/src/man/facts.rs:46-64`),
 `docs/target-environment.md:93-96` and `SECURITY.md:190-198`. A URL with no port means 80 in podssh
 (`PodUtils/podssh:crates/podssh-ws/src/proxy.rs:114`) but 8080 in the fork (`vendor/tailscale-rs/ts_http_util/src/proxy.rs`, lines
 39-41 at `0b6f4b8`).
-Not measured: whether the proxy of a sandbox allows `tcp.ts.relay.ajam.dev:443` (`docs/tailscale.md:172-173`).
+Not measured: whether the proxy of a sandbox allows `tcp.ts.relay.ajam.dev:443` (`docs/tailscale.md:182-183`).
 
 ## Approach
 
@@ -399,7 +399,7 @@ Not measured: whether the proxy of a sandbox allows `tcp.ts.relay.ajam.dev:443` 
    print its credentials. The fork has one proxy for each process
    (`vendor/tailscale-rs/ts_http_util/src/proxy.rs:224-239`), so apply `NO_PROXY` for each host in
    the new function.
-4. Update `crates/podssh-cli/src/flags.rs:391-392`, `docs/tailscale.md:172-173` and
+4. Update `crates/podssh-cli/src/flags.rs:391-392`, `docs/tailscale.md:182-183` and
    `docs/STATUS.md:929` in the same commit.
 
 Added by T-102 (2026-10-10): the checks of each mode before the start already take `--ts-proxy`,
@@ -549,7 +549,7 @@ checks allowed (`crates/podssh-ws/src/client.rs:42-43`, `docs/relay.md:608-610`)
 4. Ping every 10 s; three silent intervals mean a dead link, after the relay answered one ping.
 5. Restart `ControlRunner` with the same backoff and no count limit. podssh-cli prints one stderr
    line for each drop and each new connection. Add the patch and its row, and update
-   `docs/tailscale.md`, `docs/STATUS.md:929` and `crates/podssh-cli/src/man/notes.rs:452-484`.
+   `docs/tailscale.md`, `docs/STATUS.md:929` and `crates/podssh-cli/src/man/notes.rs:452-489`.
 
 ## Decision
 
@@ -757,7 +757,7 @@ comment of `no_map` is gone. `docs/tailscale.md`, the manual and `docs/STATUS.md
 
 # T-106: The live test of `podssh ts` with two nodes
 
-**Source:** `docs/ROADMAP.md:254-258` ("then the tests with two nodes"), `docs/tailscale.md:22`.
+**Source:** `docs/ROADMAP.md:254-258` ("then the tests with two nodes"), `docs/tailscale.md:32`.
 Read here on `3ee70dc`.
 **Category:** measurement
 **Milestone:** M10
@@ -776,16 +776,16 @@ host or from a sandbox.
 
 Read: the ignored test makes a new state file in the temporary directory and removes it
 (`crates/podssh-cli/tests/ts_behave.rs:275-302`); a new state file is a new node key
-(`docs/tailscale.md:170-171`). Its reason still names M5. On 2026-10-07, registration worked, no map
-came in 60 s, and only the operator can add a node key to the allowlist (`docs/tailscale.md:8-24`).
+(`docs/tailscale.md:180-181`). Its reason still names M5. On 2026-10-07, registration worked, no map
+came in 60 s, and only the operator can add a node key to the allowlist (`docs/tailscale.md:8-34`).
 
-Read: `podssh ts` has no form that accepts a connection (`crates/podssh-cli/src/ts.rs:272-276`), but
+Read: `podssh ts` has no form that accepts a connection (`crates/podssh-cli/src/ts.rs:276-280`), but
 the fork can listen in its own network stack, with no socket of the host
 (`vendor/tailscale-rs/src/lib.rs:296-305`). The fork's echo example takes the auth key on the
 command line (`vendor/tailscale-rs/examples/tcp_echo/main.rs:24-28`), which podssh must not do. With
 the pin, each region's runner dials the relay
 (`vendor/tailscale-rs/ts_runtime/src/multiderp/uniderp.rs:333-340`), so two `relay` nodes meet there.
-Not measured: whether the proxy of a sandbox allows `tcp.ts.relay.ajam.dev:443` (`docs/tailscale.md:172-173`).
+Not measured: whether the proxy of a sandbox allows `tcp.ts.relay.ajam.dev:443` (`docs/tailscale.md:182-183`).
 
 ## Approach
 
@@ -800,8 +800,8 @@ Not measured: whether the proxy of a sandbox allows `tcp.ts.relay.ajam.dev:443` 
    same port. The pipe must go on, and stderr must show the drop and the new connection.
 5. Repair the ignored test: the key and state paths come from variables that only the test reads,
    and the state stays. Name M8 in its reason.
-6. Record each result with its date in `docs/STATUS.md:252`, `docs/tailscale.md:8-24` and
-   `crates/podssh-cli/src/man/notes.rs:452-484`.
+6. Record each result with its date in `docs/STATUS.md:252`, `docs/tailscale.md:8-34` and
+   `crates/podssh-cli/src/man/notes.rs:452-489`.
 
 ## Decision
 
@@ -893,7 +893,7 @@ path alone (`AGENTS.md`, section 4); no outside party acts.
 The Premise holds at its lines. By Q63 (2026-11-02, `docs/decisions.md`; docs/mesh.md,
 sections 1 and 4) the relay is a role of podssh itself, so this entry is podssh's work: the DERP
 server that `relay` mode pins need not be the operator's Tailscale relay, the default of
-`--ts-relay` (`crates/podssh-cli/src/ts.rs:109`), whose allowlist only the operator holds.
+`--ts-relay` (`crates/podssh-cli/src/ts.rs:110`), whose allowlist only the operator holds.
 `--ts-relay` names a DERP server over a WebSocket whose admission is the user's or public:
 podssh's own relay role, where it carries DERP for its user's keys (the route of a member that
 relays for two others, T-434), and Tailscale's tailcat fleet (Q58, short runs). T-334's harness
@@ -1607,7 +1607,7 @@ middlewares (`mw-lax-1.ts.relay.ajam.dev`) are the default route of that relay n
 ## Premise
 
 - `ts.rs` read one relay with `control::host_port`, defaulting to `default_relay_endpoint()`, the endpoint `default`
-  of `ajam-ts-relay` in `pod-services` (`crates/podssh-cli/src/ts.rs:109`, before this entry).
+  of `ajam-ts-relay` in `pod-services` (`crates/podssh-cli/src/ts.rs:110`, before this entry).
 - `chain::default_chain(relay)` made `[tcp, relay]`, and `probe::select` keeps the first mode that answers
   (`crates/podssh-cli/src/ts/probe.rs:68`).
 
@@ -1629,3 +1629,65 @@ middlewares (`mw-lax-1.ts.relay.ajam.dev`) are the default route of that relay n
 --features iroh --lib` (`relays_tests`: the list, its order, a word that is no host, the default's first and last),
 1552 passed; `cargo test -p podssh-ts`, passed; clippy `-D warnings`: clean. A live tailnet through the middleware
 waits for its install by the operator's setup.
+
+# T-1141: `podssh ts` admits its own node key to the relay before it dials
+
+**Source:** the operator's setup session, 2026-12-08: the ts relay's self-admission API (`POST /v1/admit` of
+`tcp.ts.relay.ajam.dev`, contract point 4 of its T-024) is live, and `podssh ts` is to use it
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The default relay and its middlewares let in only the node keys on their list. A new node's key was on no list, so
+the relay closed its DERP link with 1008 and `podssh ts` exited 77, until the operator listed the key by hand.
+
+## Premise
+
+- The Worker admits a key on `POST /v1/admit`, body `{"nodeKey": "nodekey:HEX", "ttl": SECONDS}`, and answers 200
+  `{admitted, renewed, expires (ms), ttlSec}`; 400, 413, 429 and 503 with `Retry-After`; it clamps the lifetime to
+  120 s .. 72 h, and a POST again renews from then (`worker/src/admit.ts` of the relay's repository). The
+  middlewares read the Worker's list each 60 s (T-1133, `crates/podssh-cli/src/relay_serve/derp_keys.rs`).
+- `ts_async` picks the mode with `probe::select` before `TsNode::start` (`crates/podssh-cli/src/ts.rs:223`), and
+  `retry_refused` makes a refused node dial again (T-104).
+
+## Approach
+
+1. `ts/admit.rs`: the URL (the Worker of `pod-services`' `ajam-ts-relay` for the Worker and each of
+   `MIDDLEWARES`, else the named relay's own host), the POST through the run's proxy with pod-proxy's client, the
+   reading of each answer, and the renewal at half the lifetime while the run lasts.
+2. After an admission the node dials again on 1008 (`retry_refused`), and the first wait is 150 s, so that a
+   middleware has read the list; `--ts-wait-allowlist` still wins.
+3. 404 or 405: the relay offers no admission, and nothing is said. Another failure is one line on stderr, and the run
+   goes on as before.
+
+## Decision
+
+- The POST goes to the selected relay's host, or to the Worker for the default fleet, and not to each relay of the
+  chain: the fleet shares the Worker's one list. Lost: a POST to each relay (more requests, and the middlewares have
+  no `/v1/admit`).
+- 6 h asked, not the Worker's 72 h: a key whose node stopped leaves the list the same day. Lost: 72 h (fewer
+  renewals, but a stale key stays three days).
+- The code is podssh's: it is the glue of `podssh ts` with the operator's Worker over pod-proxy's client, which is
+  the shared part.
+
+## Prove
+
+- Unit tables: the URL of each relay, each answer, the body and the renewal (`ts::admit::tests`), with
+  `cargo test -p podssh-cli --features ts --lib ts::admit`.
+- Live: the POST of a throwaway key to the default relay's Worker, for 120 s, with
+  `cargo test -p podssh-cli --features ts --lib ts::admit -- --ignored`.
+- Live, with a tailnet's auth key: a fresh state file through `mw-lax-1.ts.relay.ajam.dev` gets a DERP link with
+  no hand listing.
+
+## Done
+
+2026-12-08, done: `ts/admit.rs`, wired in `ts_async` before `TsNode::start`. On Linux x86_64: `cargo test -p
+podssh-cli --features ts --lib ts::` 1549 passed, the tables of `ts::admit` among them; the ignored live test
+passed (the Worker admitted a throwaway key for 120 s); clippy of the gate's Tailscale step (`--all-targets -p
+podssh-cli -p podssh-ts --features podssh-cli/ts -- -D warnings -A clippy::collapsible_if`): clean; `cargo fmt
+--check`: clean. A run on a tailnet through the middleware waits for a session with a tailnet's auth key (none on
+this machine): the operator's.

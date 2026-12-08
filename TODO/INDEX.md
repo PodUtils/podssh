@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1067 entries: 2 open, 19 partial, 16 blocked, 1030 done.**
+**1068 entries: 2 open, 19 partial, 16 blocked, 1031 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
 | P1 | 0 | 5 | 3 | 124 | 132 |
-| P2 | 1 | 11 | 5 | 387 | 404 |
+| P2 | 1 | 11 | 5 | 388 | 405 |
 | P3 | 1 | 3 | 8 | 518 | 530 |
-| **All** | 2 | 19 | 16 | 1030 | 1067 |
+| **All** | 2 | 19 | 16 | 1031 | 1068 |
 
 ## Entries
 
@@ -1142,4 +1142,5 @@ repository and CI).
 | [T-1138](relay.md) | P1 | S | M10 | defect | done | The relay role's sockets send each write at once (`TCP_NODELAY`), as iroh-relay's own server does |
 | [T-1139](relay.md) | P1 | S | M10 | defect | done | The relay role's HTTP/2 WebSocket serves undici before 8.12.0 (Node 26.7): an accept in the 200, and a reset where the client keeps its side open |
 | [T-1140](relay.md) | P1 | S | M10 | defect | done | The relay role's answers to the default relay's live suite, second list: a bad target by its form, one-segment targets, the mint's 405, the pair's body, a node's close |
+| [T-1141](ts.md) | P2 | S | M10 | feature | done | `podssh ts` admits its own node key to the relay before it dials |
 | [T-1142](relay.md) | P1 | S | M10 | defect | done | TLS's record layer ran at about 35 MiB/s a core in a release build: the AEADs at `opt-level = "z"` |

@@ -476,6 +476,11 @@ const TS: &[&str] = &[
     "A node key that the relay refuses ends the run with exit 77, and the line says what the key \
      needs: at once, or at the end of --ts-wait-allowlist. In relay mode, the status line and -W wait, \
      within the same limit, for the relay's DERP link to come up.",
+    "Before the node dials, podssh ts asks its relay to admit the node's public key: one POST to \
+     /v1/admit, at the Worker for the default relay and its middlewares, else at the relay's own host. \
+     An admitted key lasts 6 h and is asked again at half that while the run lasts. A middleware learns \
+     the key within about 2 minutes; until then the node dials it again, for up to 150 s unless \
+     --ts-wait-allowlist is given. A relay that answers 404 admits no key by this road.",
     "--ts-control-url https://HOST[:PORT] names another control server, such as headscale; plain http, \
      a path and a password are refused (64). The check of tcp then asks that server for its key, as the \
      node does first, and for its DERP map when it publishes one; headscale publishes none, and its \

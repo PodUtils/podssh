@@ -25,6 +25,7 @@ use podssh_ts::wait::{Deadline, FIRST_MAP_WAIT};
 use crate::exit_codes::{EXIT_NOT_IMPLEMENTED, EXIT_USAGE};
 use crate::pager::Tty;
 
+pub mod admit;
 pub mod control;
 pub mod exits;
 pub mod links;
@@ -225,6 +226,8 @@ async fn ts_async(
     };
     // A drop of a link, and its return, are said on stderr while the node runs, from its start
     // on: a start that waits says why (T-104).
+    // A relay that lists the keys it lets in admits this node's first (T-1141).
+    let (admitted, renewals) = admit::admit(&selected, std::path::Path::new(state_path), &choice, err).await;
     let (link_events, changes) = tokio::sync::broadcast::channel(64);
     let (refusal, watcher) = links::watch_refusal(link_events.subscribe());
     let printer = tokio::spawn(links::print(changes));
@@ -237,7 +240,7 @@ async fn ts_async(
         proxy_url: proxy.as_ref().map(podssh_ts::config::TsProxy::url),
         no_proxy: proxy.and_then(|p| p.no_proxy),
         // While it waits for its key's admission, a refused node dials again (T-104).
-        retry_refused: wait.is_some(),
+        retry_refused: wait.is_some() || admitted,
         link_events: Some(link_events),
     };
 
@@ -263,12 +266,13 @@ async fn ts_async(
         Err(e) => {
             let code = node_error_exit(&e, err);
             watcher.abort();
+            renewals.iter().for_each(tokio::task::JoinHandle::abort);
             return exits::refused_instead(code, &refusal, err);
         }
     };
     // The first network map may never come: each wait for it gets the
     // allowlist's window, else `FIRST_MAP_WAIT`, and never more than remains.
-    let window = wait.unwrap_or(FIRST_MAP_WAIT);
+    let window = wait.unwrap_or(if admitted { admit::SETTLE } else { FIRST_MAP_WAIT });
     let code = if let Some(target) = a.w_target.as_deref() {
         pipe_form(&node, target, err, deadline, window).await
     } else {
@@ -277,6 +281,7 @@ async fn ts_async(
     // Each form ends here, after an error too (T-102).
     printer.abort();
     watcher.abort();
+    renewals.iter().for_each(tokio::task::JoinHandle::abort);
     end(node, err).await;
     exits::refused_instead(code, &refusal, err)
 }
