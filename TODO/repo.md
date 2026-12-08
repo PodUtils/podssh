@@ -8613,4 +8613,4 @@ pass's first run may have met a certificate written after the login began.
 2026-12-08, done. `python scripts/check-wire-vectors.py`: 118 vectors of 6 files, wire version 2: ok; `--plant`: each
 planted change found. On Linux x86_64: `cargo test -p podssh-relay --features iroh-serve` (`wire_vectors` among
 them), `cargo test -p podssh-cli --lib` (1543 passed, `man::llms` among them), `cargo test -p podssh-cli --features ts
---test ts_probe` (9 passed): passed; no `/tmp/podssh-*` left. Windows' unit test and `deny` wait for the gate in CI.
+--test ts_probe` (9 passed): passed; no `/tmp/podssh-*` left. CI at `f0a968fb`: `build` 48025763154 and `deny` green.
