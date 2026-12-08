@@ -204,7 +204,7 @@ fn cover_credential_ok(cfg: &Config, head: &request::Request, exporter: Option<[
 /// still valid, without spending a token of one session.
 pub(super) fn token_ok(cfg: &Config, head: &request::Request) -> bool {
     let now = tokens::now_ms();
-    head.header("x-relay-token").is_some_and(|t| cfg.tokens.check(t, now) || cfg.tokens.is_once(t, now))
+    super::token_of(head).is_some_and(|t| cfg.tokens.check(&t, now) || cfg.tokens.is_once(&t, now))
 }
 
 /// `POST /v1/delegate`: the application-layer credential of this cover name

@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:223-229`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:107`),
-   so that only the notes change. No document changes: `docs/cli.md:8046-8106`
+   so that only the notes change. No document changes: `docs/cli.md:8047-8107`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -139,7 +139,7 @@ Read:
   (`crates/podssh-ssh/src/handler.rs` lines 31-59 at `80f20bf`), and the
   default of russh 0.64.1 drops the reason.
 - The relay's contract gives no close codes for the forward path;
-  `docs/relay.md:780-792` lists them, read from the relay's source.
+  `docs/relay.md:784-796` lists them, read from the relay's source.
   `1011 write failed: ...` means that the relay could not write to the
   target. The KTM report saw it with 0 bytes, on a target that the relay
   could dial but not use (read in the report, not verified here).
@@ -147,8 +147,8 @@ Read:
   MiB queued". That row is in the contract's table of reverse close codes
   (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:160-166`, row
   `crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:185`). On the
-  forward path, backpressure closes with `1013` at 2 MiB (`docs/relay.md:791`,
-  `docs/relay.md:802-814`). The comment on the SSH window
+  forward path, backpressure closes with `1013` at 2 MiB (`docs/relay.md:795`,
+  `docs/relay.md:806-818`). The comment on the SSH window
   (`crates/podssh-ssh/src/run.rs` lines 25-29 at `80f20bf`) also cites the
   reverse row.
 
@@ -157,7 +157,7 @@ Read:
 1. Classify a forward-path close in one place, next to
    `close_code_and_reason` (`crates/podssh-ws/src/close.rs:19-27`), which
    `podssh ssh` and `podssh proxy` both use. Map the code and the reason of
-   `docs/relay.md:785-792` to a hop. Relay to target: `1011` with
+   `docs/relay.md:789-796` to a hop. Relay to target: `1011` with
    `connect failed`, `write failed`, `target closed before sending anything`
    or `wrong target banner`, and `1013 target write backlog`. Client to
    relay: `1011` with `client send failed` or `client error`,
@@ -194,7 +194,7 @@ cargo test -p podssh-ssh -- first_line
 sh scripts/dev.sh check
 ```
 
-The first test has one case for each row of `docs/relay.md:785-792`, and one
+The first test has one case for each row of `docs/relay.md:789-796`, and one
 for an unknown code. The second builds the first line from each kind of
 `RelayEnd`, from a server disconnect, and from a bare russh error. In the
 gate, a new stand-in relay in `scripts/interop-faults.sh` (mode
@@ -295,13 +295,13 @@ Read:
    terminal and no `SSH_ASKPASS`, a retry that needs a prompt stops. Keep a
    typed password in memory (zeroized) for the retry; do not ask twice.
 6. Say each retry on stderr, with the hop and the reason. Document the rule
-   in `docs/cli.md:7861-8020`, and add a row to `docs/STATUS.md`.
+   in `docs/cli.md:7862-8021`, and add a row to `docs/STATUS.md`.
 
 ## Decision
 
 Recommendation: retry inside podssh, and only before the session request.
 Only podssh knows whether the request was sent, and `podssh ssh` keeps the
-exit code 255 of OpenSSH (`docs/cli.md:7871-7874`). The alternative, a distinct
+exit code 255 of OpenSSH (`docs/cli.md:7872-7875`). The alternative, a distinct
 exit code for the caller to retry on, lost: it breaks scripts that expect
 OpenSSH's codes, and a caller that retries each 255 runs a command twice.
 
@@ -420,7 +420,7 @@ Read:
    measured code.
 4. Make the mapping from `io::End` to an exit code a pure function in
    `crates/podssh-ssh/src/session.rs`, with a test for each variant.
-5. Write the measured rule in `docs/cli.md:7861-8020`, and the measurement in
+5. Write the measured rule in `docs/cli.md:7862-8021`, and the measurement in
    `docs/STATUS.md`.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:8046-8106` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:8047-8107` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -1308,7 +1308,7 @@ session starts with the size of its start
   place of the one of `scripts/interop.sh`. The next commit names that helper
   `ping_via` (`scripts/interop-ping.sh:10-16`), so that each later harness
   gets `podssh ssh`.
-- `docs/cli.md:932-943` and `docs/cli.md:6371-6383`, the manual's notes and an
+- `docs/cli.md:932-943` and `docs/cli.md:6372-6384`, the manual's notes and an
   example, say what the flag and the verb do, and their risks.
 - `cargo test -p podssh-ssh`: 151 passed; `cargo test -p podssh-cli`:
   574 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:694`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:8098-8103`). A person who types slowly must not meet a limit
+  `docs/cli.md:8099-8104`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
    `crates/podssh-cli/src/flags.rs:174-175`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:8133-8135` asks for a limit on the whole operation.
+   `docs/cli.md:8134-8136` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -2514,7 +2514,7 @@ constraint of a key (lines 296-297), and when a request to sign names such a key
 that is always ready with `true`; it never calls the agent's `confirm` (lines 348-356).
 
 Read: podssh's `confirm` refuses (`crates/podssh-cli/src/agent/serve.rs:187-190`), and is never
-called. `docs/cli.md:6265-6266` says that the key "is never used".
+called. `docs/cli.md:6266-6267` says that the key "is never used".
 
 ## Approach
 
@@ -5171,7 +5171,7 @@ a slow link pays that much of the download.
    (8 KiB, 65.5 ms at 1 Mbit/s), but on `node` the local loopback feeds `pod-e2e` (`carry.rs:106`, `MAX_DATA = 65,518`
    bytes per atomic Noise AEAD frame, 524 ms at 1 Mbit/s), `pod-session` (`pump.rs:59`, `CHUNK = 32 KiB` per atomic
    `DATA` record, 262 ms), and `pod-relay` (`legs.rs:46`, `CHUNK_BYTES = 65,504` per WebSocket frame, 524 ms), while
-   on `role` `crates/podssh-relay/src/serve/forward.rs:320` read 64 KiB per WebSocket frame. Coalescing multiple
+   on `role` `crates/podssh-relay/src/serve/forward.rs:321` read 64 KiB per WebSocket frame. Coalescing multiple
    8 KiB SSH messages into one 32–64 KiB atomic outer frame both blocks a key's echo behind up to 524 ms of
    undeliverable ciphertext and inflates `pace`'s `min_rtt` (`sample.behind` sees only the first 8 KiB message of a
    batch arriving at one instant), inflating `target` from 27.6 KB (`direct`) to 70.5 KB (`node`). `forward.rs:320`
@@ -5288,7 +5288,7 @@ Partial, 2026-11-27 (merged from `t670-pace` onto `main`, verified on Antigravit
   `crate::ssh::window::road`) into `crates/podssh-cli/src/ping/mod.rs` and `ping/cold.rs` (Decision 7), with
   table-driven unit tests in `crates/podssh-cli/src/ping/feel.rs` (`options_give_each_road_its_window_cap`) and
   `crates/podssh-ssh/src/pace/sim_tests.rs` (`on_every_lab_shape_a_download_beside_typing_keeps_its_rate_and_its_echo`).
-- **Role / node slow-link echo latency:** capped `crates/podssh-relay/src/serve/forward.rs:320` downlink reads to
+- **Role / node slow-link echo latency:** capped `crates/podssh-relay/src/serve/forward.rs:321` downlink reads to
   16 KiB (one TLS record); the `node` road's 64 KiB / 32 KiB atomic outer framing lives in `PodUtils/podcrates`
   (`pod-e2e` `carry.rs:106`, `pod-session` `pump.rs:59`, `pod-relay` `legs.rs:46` / `route.rs:210`, Decision 8) and
   awaits a COORD issue `(to podcrates)` and re-measurement on `feel-netem.yml` and `feel-matrix.py --roads

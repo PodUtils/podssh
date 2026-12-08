@@ -4363,7 +4363,8 @@ commands. The rules behind them:
   `skip`), `detail` and `ms`; a line each, or `--json`. Forward: `/health`,
   `/relays.json`, the mint and the token's form, an upgrade with no token
   and with a forged one (403), a token of one session in the query string
-  (refused; skipped where the relay mints none, then spent in a header),
+  (taken, as the contract's form for a client that sets no header; skipped
+  where the relay mints none),
   `?dial=lazy`, a Ping, the Close before the dial (1000), and
   `169.254.169.254:80` refused (403). With `--target HOST:PORT`: bytes each
   way, the Close after them (1000), and on a quiet session beside the

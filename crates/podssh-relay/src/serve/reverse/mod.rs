@@ -385,15 +385,8 @@ fn owner_line(cfg: &Config, kind: &str, name: &str, token: Option<&str>) -> Stri
     format!("refused 403 reverse: forbidden ({})", forbidden(cfg, kind, name, token))
 }
 
-/// The token of a reverse request: its `X-Relay-Token`, else its `?token=`,
-/// the two places that the contract names.
-fn token_of(head: &Request) -> Option<String> {
-    if let Some(token) = head.header("x-relay-token") {
-        return Some(token.to_string());
-    }
-    let query = head.target.split_once('?').map(|(_, q)| q)?;
-    query.split('&').find_map(|p| p.strip_prefix("token=")).map(str::to_string)
-}
+/// The token of a reverse request, as each road reads one ([`super::token_of`]).
+pub(super) use super::token_of;
 
 /// A new session's id: 32 lowercase hex characters, as the contract gives.
 fn new_id() -> Option<SessionId> {

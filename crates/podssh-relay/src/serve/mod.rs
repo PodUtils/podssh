@@ -369,11 +369,24 @@ pub(super) fn strike(
     let who = brake::Who::of(from);
     cfg.brake.held(who)?;
     let now = tokens::now_ms();
-    let good = head.header("x-relay-token").is_some_and(|t| cfg.tokens.check(t, now) || cfg.tokens.is_once(t, now));
+    let good = token_of(head).is_some_and(|t| cfg.tokens.check(&t, now) || cfg.tokens.is_once(&t, now));
     if !good {
         cfg.brake.strike(who);
     }
     Ok(())
+}
+
+/// The token of a request: its `X-Relay-Token`, else its `?token=`, the two
+/// places that the contract names ("Tokens": the query for a client that
+/// sets no header, as a browser's and Node's `WebSocket` do, which the
+/// deployment's Worker takes too, T-1133). The header wins where both are
+/// sent. No line of the role says a request's query.
+pub(crate) fn token_of(head: &request::Request) -> Option<String> {
+    if let Some(token) = head.header("x-relay-token") {
+        return Some(token.to_string());
+    }
+    let query = head.target.split_once('?').map(|(_, q)| q)?;
+    query.split('&').find_map(|p| p.strip_prefix("token=")).filter(|t| !t.is_empty()).map(str::to_string)
 }
 
 /// The key that proved itself for a mint or a pair, whose share of the pairs

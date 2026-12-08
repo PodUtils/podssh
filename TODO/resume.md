@@ -1239,7 +1239,7 @@ together (`docs/relay.md:696`).
    cells; 20 MiB up and 20 MiB down in separate sessions; 300 s at most each.
 4. The targets: a far podssh node that sends and drains bytes. For the
    forward road, two public targets, each checked first with `/trace`, which
-   needs a token (`docs/relay.md:778-779`; `docs/relay.md`, lines 296-302 at `24f3e2a`). Skip a
+   needs a token (`docs/relay.md:782-783`; `docs/relay.md`, lines 296-302 at `24f3e2a`). Skip a
    target that fails the check, with its reason; never count it as 0.
 5. A control: the same runs through the stand-in relay on loopback
    (`scripts/fake-relay.py`), which shows podssh's own limit.
@@ -5160,7 +5160,7 @@ Read at `2042200`:
   (`crates/podssh-relay/src/serve/layer.rs:1-8`), which `proxy` and `ssh` take unasked for a relay
   host that the user named and that offers it (Q96, `docs/decisions.md:36`); and a node's sessions with
   `--no-e2e` (`crates/podssh-cli/src/flags/node.rs:144`).
-- The plain forward road keeps a half-close: `crates/podssh-relay/src/serve/forward.rs:296-299` shuts
+- The plain forward road keeps a half-close: `crates/podssh-relay/src/serve/forward.rs:297-300` shuts
   the target's writing side at the client's Close and goes on, as the default relay does
   (`docs/relay.md:588-591`). So `podssh proxy` to a target that reads until its end loses the answer on
   the layer road where it gets it on `/connect/` (Inferred from the code; not measured).
@@ -5269,8 +5269,8 @@ fails; no `END` again after a resume, and the test of a lost `END` fails; `podss
 
 - The Premise's role "goes on" after the client's Close, as the default relay does: it does not. At
   the client's Close the role's `/connect/` shuts the target's writing side and its `up` returns
-  `End::Client` (`crates/podssh-relay/src/serve/forward.rs:299` says "return End::Client;"), which
-  ends the `select!` of the session (`crates/podssh-relay/src/serve/forward.rs:365-366`): the target's
+  `End::Client` (`crates/podssh-relay/src/serve/forward.rs:300` says "return End::Client;"), which
+  ends the `select!` of the session (`crates/podssh-relay/src/serve/forward.rs:366-367`): the target's
   later bytes are not carried, where the contract says that they come until the target closes or is
   idle for 15 s (`docs/relay.md:588-591`). That is a difference of the role from the contract, outside
   this entry; the main session files it at the merge. And `podssh proxy` sends no Close at the end of

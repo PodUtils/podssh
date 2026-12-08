@@ -714,7 +714,11 @@ What podssh does about it (T-253):
   below; T-326).
 - podssh sends the token in the `X-Relay-Token` header. The `?token=` and
   `/t/<token>/...` forms are for clients that cannot set headers. podssh
-  does not use them, because URLs go into logs.
+  does not use them, because URLs go into logs. podssh's relay role takes
+  `?token=` on each road of a token (the header wins where both come), as
+  a browser's and Node's `WebSocket` set no header and the default relay
+  takes it; it writes no request's query to a line (T-1136). It takes no
+  `/t/<token>/...` form.
 - `403 missing or wrong token`: mint a new token. A `403` that names the
   target (`not in the ALLOW list`) is a policy refusal; a new token does not
   help. `429`: wait (`Retry-After`). `503`: the relay does not issue tokens

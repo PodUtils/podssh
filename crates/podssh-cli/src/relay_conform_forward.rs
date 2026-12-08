@@ -219,10 +219,12 @@ async fn refused(id: &'static str, plan: &Plan, path: &str, token: Option<&str>)
     }
 }
 
-/// A token in the query string, never in the header: a relay that takes it
-/// takes a credential that logs keep. Asked with a token of one session
-/// alone, which the next upgrade spends, so that the URL keeps nothing of
-/// worth; a relay that mints none is a skip.
+/// A token in the query string, never in the header: the contract's form for
+/// a client that sets no header (a browser's or Node's `WebSocket`), which
+/// the default relay takes, so a relay of the contract takes it too (T-1136).
+/// Asked with a token of one session alone, which that upgrade spends, so
+/// that what a log keeps of the URL is worth nothing; a relay that mints
+/// none is a skip.
 async fn token_in_query(plan: &Plan, lazy: &str) -> Check {
     const ID: &str = "token-in-query";
     let (relay, started) = (&plan.relay, Instant::now());
@@ -244,24 +246,27 @@ async fn token_in_query(plan: &Plan, lazy: &str) -> Check {
         return Check::skip(ID, clause::TOKENS, "the token of one session has characters that a query would change");
     }
     let path = Zeroizing::new(format!("{lazy}&token={}", once.as_str()));
-    let check = match upgrade(plan, &path, None).await {
-        Err(ConnectError::Refused { status: 401 | 403, body }) => {
-            Check::pass(ID, clause::TOKENS, format!("refused in the query: {body}"), started)
-        }
-        Err(e) => {
-            Check::fail(ID, clause::TOKENS, format!("not refused as a token: {}", podssh_ws::text::said(&e)), started)
-        }
+    match upgrade(plan, &path, None).await {
         Ok(session) => {
             let _ = session.send_close(1000, "").await;
-            Check::fail(ID, clause::TOKENS, "the relay took a token in the query string", started)
+            let _ = next(&session, STEP).await;
+            Check::pass(
+                ID,
+                clause::TOKENS,
+                "101 with the token in ?token=, as for a client that sets no header",
+                started,
+            )
         }
-    };
-    // Spend it in its header, so that what a log kept is worth nothing.
-    if let Ok(session) = upgrade(plan, lazy, Some(once.as_str())).await {
-        let _ = session.send_close(1000, "").await;
-        let _ = next(&session, STEP).await;
+        Err(e) => {
+            // Spend it in its header, so that what a log kept is worth nothing.
+            if let Ok(session) = upgrade(plan, lazy, Some(once.as_str())).await {
+                let _ = session.send_close(1000, "").await;
+                let _ = next(&session, STEP).await;
+            }
+            let why = format!("the token in ?token= was refused: {}", podssh_ws::text::said(&e));
+            Check::fail(ID, clause::TOKENS, why, started)
+        }
     }
-    check
 }
 
 /// `?dial=lazy`: the upgrade with no dial, a Ping answered, and the Close of

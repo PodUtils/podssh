@@ -1500,6 +1500,7 @@ bind, 10 MB, `systemd-analyze security` 1.7; the static musl x86_64 binary of `a
 feed's rules of the ts Worker (an empty 200 is the list, 304 keeps the copy fresh, 503 keeps it, `derp_list` in
 `/health`) against a stub, 12 of 12) | **Done.** The one certificate of several names waits for a tag of PodUtils/podcrates (T-1135); a live ACME order and the real middleware host were not run here |
 | `unreleased`: `podssh ts --ts-relay` takes several relays by commas, tried in order; by default the default relay's middleware `mw-lax-1.ts.relay.ajam.dev:443`, then its Worker (T-1134, 2026-12-08: `cargo test -p podssh-cli --features iroh --lib`, `relays_tests`, passed; `cargo test -p podssh-ts`, passed) | **Done.** A live tailnet through the middleware waits for its install |
+| `unreleased`: the relay role takes a forward token in `?token=` (the header wins), as the contract and the default relay do, for a client that sets no header: Node's global `WebSocket` (T-1136, 2026-12-08, Linux x86_64, Node 22.23.5 and 26.14.0 against a role on the loopback, query and header, HTTP/2 extended CONNECT and `--http2 no`: 8 of 8 sessions with banner and echo; `cargo test -p podssh-cli --test relay_conform`, 6 passed) | **Done.** |
 
 ## The relay
 

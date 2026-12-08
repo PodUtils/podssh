@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1061 entries: 2 open, 19 partial, 16 blocked, 1024 done.**
+**1062 entries: 2 open, 19 partial, 16 blocked, 1025 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 5 | 3 | 118 | 126 |
+| P1 | 0 | 5 | 3 | 119 | 127 |
 | P2 | 1 | 11 | 5 | 387 | 404 |
 | P3 | 1 | 3 | 8 | 518 | 530 |
-| **All** | 2 | 19 | 16 | 1024 | 1061 |
+| **All** | 2 | 19 | 16 | 1025 | 1062 |
 
 ## Entries
 
@@ -1137,3 +1137,4 @@ repository and CI).
 | [T-1133](relay.md) | P1 | M | M10 | feature | done | The relay role as a deployment's middleware: Worker tokens, several ACME names, DERP's allowlist URL, STUN, QAD, `/health` roads, `/llms.txt`, `--print-unit` |
 | [T-1134](ts.md) | P2 | S | M10 | feature | done | `podssh ts` takes several relays, and tries the default relay's middlewares first |
 | [T-1135](relay.md) | P2 | M | M10 | feature | blocked | The relay client dials a preferred middleware first, and the iroh road lists the operator's relays with a minted token |
+| [T-1136](relay.md) | P1 | S | M10 | defect | done | The relay role takes a forward token in `?token=`, as the contract and the default relay do |

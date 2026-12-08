@@ -84,7 +84,8 @@ where
 {
     // A token of one session is spent here, whatever the upgrade's end, so
     // that a hop that read it in cleartext has no second use (T-326).
-    let token_ok = head.header("x-relay-token").is_some_and(|t| cfg.tokens.take(t, super::tokens::now_ms()));
+    // The header, else the query (T-1133), as the contract and the Worker take it.
+    let token_ok = super::token_of(&head).is_some_and(|t| cfg.tokens.take(&t, super::tokens::now_ms()));
     // Each refusal is a line of its client, with its target once it is read
     // (T-1050); the path's target is the client's words, as the line shows.
     let client = Of::client(from);

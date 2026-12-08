@@ -345,8 +345,8 @@ impl Usage {
 /// the role's budget: `Err` holds the words of the `403` that its road
 /// answers before anything is dialed.
 pub fn meter_of(cfg: &Config, head: &Request) -> Result<Meter, String> {
-    let token = head.header("x-relay-token").unwrap_or_default();
-    cfg.usage.meter(token, super::keys::Whom::of(&cfg.mint).is_some())
+    let token = super::token_of(head).unwrap_or_default();
+    cfg.usage.meter(&token, super::keys::Whom::of(&cfg.mint).is_some())
 }
 
 /// One session's bytes, each way apart, charged to its key once, at its

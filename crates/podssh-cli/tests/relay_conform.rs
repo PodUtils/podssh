@@ -171,12 +171,13 @@ fn a_planted_close_code_fails_its_check_and_exits_1() {
 }
 
 #[test]
-fn a_planted_token_in_the_query_string_fails_its_check_and_exits_1() {
+fn a_planted_refusal_of_a_token_in_the_query_string_fails_its_check_and_exits_1() {
     let s = Session::start("conform-query");
     // The stand-in that behaves mints no token of one session: no URL holds one.
     let Some((_, behaves)) = stand_in(&s, "normal") else { return };
     assert_eq!(verdict_of(&behaves, "token-in-query"), "skip", "{behaves:?}");
-    let Some((out, planted)) = stand_in(&s, "querytoken") else { return };
+    // T-1136: the contract takes `?token=`; a relay that takes the header alone fails.
+    let Some((out, planted)) = stand_in(&s, "headeronly") else { return };
     assert_eq!(verdict_of(&planted, "token-in-query"), "fail", "{}", said(&out));
     assert_eq!(out.status.code(), Some(1), "{}", said(&out));
 }

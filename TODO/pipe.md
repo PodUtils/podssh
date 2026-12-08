@@ -198,7 +198,7 @@ local program to a target, and `podssh proxy` stays a second pump.
 5. `node:NAME` after T-084, and `iroh:TICKET` after T-163: one adapter and
    one test each. If T-163 makes a ticket a credential, read it from a file
    (`iroh:@FILE`), never from argv.
-6. Exit codes: sysexits, as `podssh proxy` (`docs/cli.md:7875`): 69; 77 for a
+6. Exit codes: sysexits, as `podssh proxy` (`docs/cli.md:7876`): 69; 77 for a
    refusal (the relay, the proxy, a host key, the authentication); 78. Give
    `crates/podssh-ssh/src/run.rs:319-437` a typed error, so that 77 is not
    guessed from a message.
@@ -586,7 +586,7 @@ running on the server (`docs/design.md:918-922`).
   (`crates/podssh-ssh/src/session.rs:47-50`). Raw mode is entered once for
   each session (`crates/podssh-ssh/src/session.rs:200-284`).
 - Read: the relay ends a session at 64 MiB (1009) or 12 h (1001)
-  (`docs/relay.md:785-791`). Sandbox A measured the cap at 67,107,943 bytes,
+  (`docs/relay.md:789-795`). Sandbox A measured the cap at 67,107,943 bytes,
   and one close `1011` in 180 short sessions (`docs/STATUS.md:547-548`).
 - Read: tmux is never assumed (`docs/target-environment.md:116-118`).
 
@@ -610,7 +610,7 @@ running on the server (`docs/design.md:918-922`).
    Keys typed meanwhile wait in a queue of 64 KiB, and go after the attach.
 6. Each attempt checks the host key with the same policy, and uses the
    cached token. A prompt with no terminal ends the loop
-   (`docs/cli.md:8090-8092`). After the attach, send the window size again.
+   (`docs/cli.md:8091-8093`). After the attach, send the window size again.
 7. In the same commit: `docs/cli.md`, the notes of ssh
    (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-210`), `docs/design.md:918-922`,
    `docs/STATUS.md`, and tmux in the interop image
@@ -728,7 +728,7 @@ no listener, or that the relay ends a desktop stream after 64 MiB.
   `connect()` itself needs a listener (`docs/design.md:1486-1489`), which
   T-177 adds where a probe allows it.
 - Read: 64 MiB for each session, both directions together
-  (`docs/relay.md:696`), then Close 1009 (`docs/relay.md:789`); public
+  (`docs/relay.md:696`), then Close 1009 (`docs/relay.md:793`); public
   targets only (`docs/relay.md:698`). Through the proxy of sandbox A: 0.5 to
   0.7 MB/s (`docs/STATUS.md:546`).
 - Not measured: no RDP, VNC or Telnet client ran through podssh. Each claim
@@ -899,14 +899,14 @@ and sandhole. Read in the reports, not verified here.
 
 A developer in a sandbox runs a web application and wants a URL for it. The
 relay carries TCP to public targets and reverse sessions to named nodes
-(`docs/relay.md:867-909`). It has no endpoint that takes public HTTPS for a
+(`docs/relay.md:871-913`). It has no endpoint that takes public HTTPS for a
 name, and podssh alone cannot add one.
 
 ## Premise
 
 - Read: the relay is the operator's Cloudflare Worker, another project, and
   its document is the contract (`docs/relay.md:3-16`). It has no publish
-  endpoint (`docs/relay.md:572-609`, `docs/relay.md:867-932`).
+  endpoint (`docs/relay.md:572-609`, `docs/relay.md:871-936`).
 - Read: on the measured sandbox, `connect()` to loopback fails with EACCES
   (`docs/target-environment.md:22`). A node there cannot reach a server on
   127.0.0.1; it can reach a Unix socket (T-176) or a program (`exec:`,
@@ -922,7 +922,7 @@ When the relay's operator adds the endpoint:
 
 1. The relay's operator publishes it in the contract first: a name, a public
    host name, and each incoming connection as a reverse session
-   (`open {id}`, `ready {id}`; `docs/relay.md:875-895`).
+   (`open {id}`, `ready {id}`; `docs/relay.md:879-899`).
 2. podssh uses the node runner (T-079) and `podssh node` (T-083):
    `podssh node NAME TARGET --publish`, TARGET each address of T-174 to
    T-176. podssh parses no HTTP: the bytes pass, WebSocket upgrades too.
@@ -957,7 +957,7 @@ read, moved here as `cargo todo check` refuses a Blocker on an open entry:
 
 Lifted on 2026-11-02 by Q63: see below.
 
-The Premise holds for the default deployment (`docs/relay.md:867-932`), and for the measured
+The Premise holds for the default deployment (`docs/relay.md:871-936`), and for the measured
 sandbox (`docs/target-environment.md:22`). By Q63 (2026-11-02, `docs/decisions.md`;
 docs/mesh.md, section 5) this entry is podssh's work, and becomes `podssh funnel TARGET`,
 Tailscale's funnel in podssh: a local HTTP service at a public `https://` name, through the quick
@@ -1920,7 +1920,7 @@ Read at `2042200`:
   or 429, so each reads "Error"; the relay role sends four of them through it (`404` in
   `crates/podssh-relay/src/serve/reverse/mod.rs:105`, `409` and `429` in
   `crates/podssh-relay/src/serve/reverse/mod.rs:222-226`, `413` in
-  `crates/podssh-relay/src/serve/mod.rs:417`). A small defect, found here (rule 8 of `AGENTS.md`).
+  `crates/podssh-relay/src/serve/mod.rs:430`). A small defect, found here (rule 8 of `AGENTS.md`).
 - The check reads no path (`PodUtils/podssh:crates/podssh-ws/src/server.rs:52-107`), so a page is for a request that is
   no upgrade, whatever its path, as the issue corrects itself.
 - The flag's neighbours: `crates/podssh-cli/src/flags/pipe.rs:40` (`keep-listening`), refused with no
@@ -2063,7 +2063,7 @@ Read at `2042200`:
 - `crates/podssh-cli/src/pipe/ws_listen.rs:114` answers with the framed session; `tcp-listen:` already
   carries raw bytes (`crates/podssh-cli/src/pipe/serve.rs:52`).
 - The relay role's roads call the same check, and their contract is framed:
-  `crates/podssh-relay/src/serve/forward.rs:91`, `crates/podssh-relay/src/serve/layer.rs:184`,
+  `crates/podssh-relay/src/serve/forward.rs:92`, `crates/podssh-relay/src/serve/layer.rs:184`,
   `crates/podssh-relay/src/serve/reverse/node.rs:58` and `crates/podssh-relay/src/serve/reverse/operator.rs:56`;
   they keep it.
 - No TLS on `ws-listen:`: a WebTunnel client of a bridge speaks `https://`, so a front that ends TLS is

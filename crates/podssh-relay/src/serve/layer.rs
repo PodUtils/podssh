@@ -170,7 +170,7 @@ pub async fn connect<S>(mut stream: S, head: Request, pending: Vec<u8>, cfg: Arc
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let token_ok = head.header("x-relay-token").is_some_and(|t| cfg.tokens.check(t, super::tokens::now_ms()));
+    let token_ok = super::token_of(&head).is_some_and(|t| cfg.tokens.check(&t, super::tokens::now_ms()));
     // Each refusal is a line of its client (T-1050).
     let client = Of::client(from);
     if !token_ok {

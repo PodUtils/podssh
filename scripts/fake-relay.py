@@ -91,10 +91,10 @@ Modes:
   wrongclose       behave, but answer a client's Close before the dial of
                    ?dial=lazy with 1011, a planted fault of the close codes
                    for podssh relay conform (scripts/fake_conform.py, T-713)
-  querytoken       behave, and mint a token of one session at
-                   /v1/mint?once=1 too, but take a token in the query string
-                   of /connect/ as well as in its header: a planted fault
-                   for podssh relay conform (T-713)
+  headeronly       behave, and mint a token of one session at
+                   /v1/mint?once=1 too, but take a token of /connect/ in its
+                   header alone, where the contract takes the query string
+                   too: a planted fault for podssh relay conform (T-1136)
   buffer, bodybuffer, bodycap:BYTES, idle:SECONDS
                    the probes of `podssh doctor --stream` (T-325), served in
                    each mode at /v1/probe/drip and /v1/probe/anything, with a

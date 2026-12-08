@@ -84,9 +84,10 @@ pub const RELAY: &[&str] = &[
      checks, each with id, clause, verdict, detail and ms, and passed, failed, skipped and exit. The forward \
      checks: /health and /relays.json, a minted token and its form, and an upgrade with no token or a wrong one, \
      each refused with 403. Then ?dial=lazy, a Ping and its Pong, the Close of a session that dialed nothing \
-     (1000), and the refusal of a link-local target. A token of one session, where the relay mints one, checks \
-     that a token in the query string is refused; then an upgrade spends it. With --target HOST:PORT, best an \
-     echo server of yours: bytes each way, the Close after them, the keepalive, and the idle cut that \
+     (1000), and the refusal of a link-local target. Where the relay mints a token of one session, it is sent in the \
+     query string, which must open a session: the contract's form for a client that sets no header. With \
+     --target HOST:PORT, best an echo server of yours: bytes each way, the Close after them, the keepalive, and \
+     the idle cut that \
      /relays.json publishes, up to 300 s. With --reverse: a pair of the check's own, its node's hello, an \
      operator's leg opened and readied, a byte each way and the leg's close. Then the status, a wrong stop token \
      refused, the renewal and the halt where the relay offers them, and the pair's stop. The stop comes also \
