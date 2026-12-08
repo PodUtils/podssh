@@ -197,12 +197,6 @@ pub const VARIABLES: &[(&[&str], &str)] = &[
     ),
     (&["SSL_CERT_FILE"], "Trust only the CA certificates in this file, as --ca-file. The flag wins."),
     (
-        &["PODSSH_TS_TEST_CA_FILE"],
-        "For tests only: a PEM file of CA certificates that the node of podssh ts adds to its roots. With it, \
-      a test's control server of its own CA is reached with TLS checked. podssh ts says when it is set. \
-      Its checks before the start trust podssh's own roots, which take a podssh-ca.pem beside the binary.",
-    ),
-    (
         &["SSH_AUTH_SOCK"],
         "The SSH agent's socket. On Windows, a named pipe; with none set, podssh tries the pipe of the \
       OpenSSH agent, then Pageant when its window is there.",
@@ -303,6 +297,7 @@ pub fn variables() -> impl Iterator<Item = &'static (&'static [&'static str], &'
         .chain(roads::VARIABLES)
         .chain(turn::VARIABLES)
         .chain(middleware::VARIABLES)
+        .chain(ts::VARIABLES)
         .chain(super::notes_devtunnel::VARIABLES)
         .chain(super::notes_gsr::VARIABLES)
         .chain(super::notes_serve_service::VARIABLES)
@@ -496,5 +491,6 @@ mod terminal;
 #[cfg(test)]
 mod tests;
 mod trust;
+mod ts;
 // The TURN road's variables (T-621), apart for the length of roads.rs.
 mod turn;

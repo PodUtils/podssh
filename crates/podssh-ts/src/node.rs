@@ -140,7 +140,7 @@ impl TsNode {
     pub async fn status(&self) -> Result<StatusFacts, NodeError> {
         let node = self.device.self_node().await.map_err(|e| NodeError::Fork(e.to_string()))?;
         let ip = self.device.ipv4_addr().await.map_err(|e| NodeError::Fork(e.to_string()))?;
-        let region = node.derp_region.map(|r| r.0.get() as u16).ok_or(NodeError::NetmapPending)?;
+        let region = node.derp_region.map(|r| r.0.get() as u16).ok_or(NodeError::NoHomeRegion)?;
         let shown = node.node_key.to_string();
         let hex: String = shown.strip_prefix("nodekey:").unwrap_or(&shown).chars().take(8).collect();
         Ok(StatusFacts { nodekey_prefix: hex, tailnet_ip: ip.to_string(), home_region: region })
@@ -241,6 +241,10 @@ pub enum NodeError {
     /// home region to report. The caller retries under `--ts-wait-allowlist`
     /// or fails fast — never invents one.
     NetmapPending,
+    /// The network map came, and names no home region of DERP for this node yet: a control
+    /// server sets it once the node reports the region that it measured nearest, and headscale
+    /// waits for that report (T-1146).
+    NoHomeRegion,
     /// Kept until M5 proves `start` live, though no caller constructs it:
     /// removing it is part of the M5 landing.
     NotYet(&'static str),

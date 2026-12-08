@@ -30,6 +30,8 @@
 //! relay protocol and the probes of iroh's and Tailscale's reports of the
 //! network share the same listener ([`meet`], T-720).
 
+// A request-target in the absolute form, routed by its path (T-1146).
+pub mod absolute;
 #[cfg(feature = "quick")]
 pub mod behind;
 pub mod brake;
@@ -325,6 +327,9 @@ where
         }
         Err(_) => return None,
     };
+    let mut head = head;
+    // `GET https://host/path` routes as `GET /path` (T-1146).
+    absolute::to_origin_form(&mut head);
     let path = head.target.split('?').next().unwrap_or_default().to_string();
     Some((head, pending, path))
 }

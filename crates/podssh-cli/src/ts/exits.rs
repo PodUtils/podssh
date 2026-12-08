@@ -26,6 +26,7 @@ pub fn node_error_exit(e: &NodeError, err: &mut dyn Write) -> i32 {
             Fault::Auth.code()
         }
         NodeError::NetmapPending => no_map(err),
+        NodeError::NoHomeRegion => no_region(err),
         NodeError::NotYet(what) => {
             let _ = writeln!(err, "podssh ts: not yet: {what}");
             EXIT_NOT_IMPLEMENTED
@@ -71,6 +72,17 @@ pub fn no_map(err: &mut dyn Write) -> i32 {
     let _ = writeln!(
         err,
         "podssh ts: no network map came from the control server within the wait.\nPass --ts-wait-allowlist DURATION to wait longer, with the same --ts-state file\nso that the node keeps its key."
+    );
+    Fault::Capability.code()
+}
+
+/// The map came with no home region for this node within the wait (T-1146).
+pub fn no_region(err: &mut dyn Write) -> i32 {
+    let _ = writeln!(
+        err,
+        "podssh ts: the control server sent a network map, but no home DERP region for this node within the wait.
+         A control server sets it once the node reports the region that it measured nearest; check that the
+         node reaches a DERP server of the map over HTTPS (/derp/latency-check)."
     );
     Fault::Capability.code()
 }

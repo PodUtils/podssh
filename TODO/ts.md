@@ -779,7 +779,7 @@ Read: the ignored test makes a new state file in the temporary directory and rem
 (`docs/tailscale.md:180-181`). Its reason still names M5. On 2026-10-07, registration worked, no map
 came in 60 s, and only the operator can add a node key to the allowlist (`docs/tailscale.md:8-34`).
 
-Read: `podssh ts` has no form that accepts a connection (`crates/podssh-cli/src/ts.rs:276-280`), but
+Read: `podssh ts` has no form that accepts a connection (`crates/podssh-cli/src/ts.rs:283-287`), but
 the fork can listen in its own network stack, with no socket of the host
 (`vendor/tailscale-rs/src/lib.rs:296-305`). The fork's echo example takes the auth key on the
 command line (`vendor/tailscale-rs/examples/tcp_echo/main.rs:24-28`), which podssh must not do. With
@@ -893,7 +893,7 @@ path alone (`AGENTS.md`, section 4); no outside party acts.
 The Premise holds at its lines. By Q63 (2026-11-02, `docs/decisions.md`; docs/mesh.md,
 sections 1 and 4) the relay is a role of podssh itself, so this entry is podssh's work: the DERP
 server that `relay` mode pins need not be the operator's Tailscale relay, the default of
-`--ts-relay` (`crates/podssh-cli/src/ts.rs:110`), whose allowlist only the operator holds.
+`--ts-relay` (`crates/podssh-cli/src/ts.rs:117`), whose allowlist only the operator holds.
 `--ts-relay` names a DERP server over a WebSocket whose admission is the user's or public:
 podssh's own relay role, where it carries DERP for its user's keys (the route of a member that
 relays for two others, T-434), and Tailscale's tailcat fleet (Q58, short runs). T-334's harness
@@ -1607,7 +1607,7 @@ middlewares (`mw-lax-1.ts.relay.ajam.dev`) are the default route of that relay n
 ## Premise
 
 - `ts.rs` read one relay with `control::host_port`, defaulting to `default_relay_endpoint()`, the endpoint `default`
-  of `ajam-ts-relay` in `pod-services` (`crates/podssh-cli/src/ts.rs:110`, before this entry).
+  of `ajam-ts-relay` in `pod-services` (`crates/podssh-cli/src/ts.rs:117`, before this entry).
 - `chain::default_chain(relay)` made `[tcp, relay]`, and `probe::select` keeps the first mode that answers
   (`crates/podssh-cli/src/ts/probe.rs:68`).
 
@@ -1651,7 +1651,7 @@ the relay closed its DERP link with 1008 and `podssh ts` exited 77, until the op
   `{admitted, renewed, expires (ms), ttlSec}`; 400, 413, 429 and 503 with `Retry-After`; it clamps the lifetime to
   120 s .. 72 h, and a POST again renews from then (`worker/src/admit.ts` of the relay's repository). The
   middlewares read the Worker's list each 60 s (T-1133, `crates/podssh-cli/src/relay_serve/derp_keys.rs`).
-- `ts_async` picks the mode with `probe::select` before `TsNode::start` (`crates/podssh-cli/src/ts.rs:223`), and
+- `ts_async` picks the mode with `probe::select` before `TsNode::start` (`crates/podssh-cli/src/ts.rs:230`), and
   `retry_refused` makes a refused node dial again (T-104).
 
 ## Approach
@@ -1691,3 +1691,56 @@ passed (the Worker admitted a throwaway key for 120 s); clippy of the gate's Tai
 podssh-cli -p podssh-ts --features podssh-cli/ts -- -D warnings -A clippy::collapsible_if`): clean; `cargo fmt
 --check`: clean. A run on a tailnet through the middleware waits for a session with a tailnet's auth key (none on
 this machine): the operator's.
+
+# T-1146: A node of `podssh ts` through the relay role never had a home region: the role answered DERP's latency probe in the absolute form 404
+
+**Source:** the operator's setup session, 2026-12-08: the ts session's throwaway Headscale (v0.29.8) bed, a node of
+`podssh ts` (`7e15679d`) through `mw-lax-1` (records of tcp.ts.relay.ajam.dev T-024, `38639d0`)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The node was admitted (T-1141), its DERP link came up after the middleware read the list, Headscale registered it
+and sent its map, and the run ended at 150 s (and at 300 s) with "no network map came from the control server within
+the wait". Headscale said the node sent no NetInfo.
+
+## Premise
+
+- `PODSSH_TS_TRACE` (below) on the same bed: the fork's `ts_netcheck` measured region 900 with `GET
+  https://mw-lax-1.ts.relay.ajam.dev/derp/latency-check` over HTTP/1.1, the absolute form that hyper's client sends
+  (`vendor/tailscale-rs/ts_http_util/src/client.rs:44`), and got 404; "region had no reachable servers". With no
+  measurement the fork sends no `PreferredDERP` (`vendor/tailscale-rs/ts_runtime/src/control_runner.rs:363`), so
+  Headscale names no home region, and `TsNode::status` waited for one.
+- The role routes on the raw request-target (`crates/podssh-relay/src/serve/mod.rs:316`); RFC 9112 section 3.2.2
+  asks a server to take the absolute form, as Go's derper does.
+- `status` read a map with no region as `NetmapPending` (`crates/podssh-ts/src/node.rs:143`), so the line blamed the
+  map.
+
+## Approach
+
+1. `serve::absolute::to_origin_form`: a target `http://` or `https://` routes by its path and query, its authority
+   the `Host`; at the TLS listener and at port 80's.
+2. `NodeError::NoHomeRegion`: a map that came with no home region says so, and where to look.
+3. `PODSSH_TS_TRACE=FILTER`: the fork's tracing on stderr, for the next run that says too little.
+
+## Decision
+
+- The fix in the role, not in the fork's client: a stock tailscaled measures with Go's client, but each client that
+  sends the absolute form is a client of the RFC. Lost: a patch of the fork's probe (one client fixed, the role still
+  wrong).
+
+## Prove
+
+- `cargo test -p podssh-relay --lib serve::absolute` (the table of targets); `cargo test -p podssh-cli --features ts
+  --lib`; the bed's run through `mw-lax-1` once it serves the fix.
+
+## Done
+
+2026-12-08, done in podssh. On Linux x86_64: `cargo test -p podssh-relay --features iroh-serve --lib` 275 passed (the
+table of nine targets among them); `cargo test -p podssh-cli --features ts --lib` 1550 passed; `cargo test -p
+podssh-cli --lib` 1544 passed; clippy of the gate's flags, with and without `ts`: clean. The run on the Headscale bed
+through `mw-lax-1` waits for the operator's install of the role, then the ts session's run.

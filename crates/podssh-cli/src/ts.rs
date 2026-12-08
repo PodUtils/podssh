@@ -31,7 +31,7 @@ pub mod exits;
 pub mod links;
 pub mod probe;
 
-use exits::{no_map, node_error_exit};
+use exits::node_error_exit;
 
 /// The `ts` inputs, straight from `Parsed::Ts` — plain data, no fork types.
 pub struct TsArgs {
@@ -96,6 +96,13 @@ async fn ts_async(
     wait: Option<Duration>,
 ) -> i32 {
     let deadline = Deadline::after(bound);
+    // The node's own tracing on stderr, where the user asks for it (T-1146).
+    if let Ok(filter) = std::env::var("PODSSH_TS_TRACE") {
+        if let Err(why) = podssh_ts::trace::install(&filter) {
+            let _ = writeln!(err, "podssh ts: PODSSH_TS_TRACE: {why}");
+            return EXIT_USAGE;
+        }
+    }
     // The host form needs an SSH session over the tailnet, which is not built yet.
     // It names the session rather than the tailnet: the node may be fine.
     if a.destination.is_some() && a.w_target.is_none() {
@@ -370,10 +377,10 @@ async fn status_form(
                 let _ = writeln!(out, "{line}");
                 return 0;
             }
-            Err(podssh_ts::node::NodeError::NetmapPending) => {
+            Err(why @ (podssh_ts::node::NodeError::NetmapPending | podssh_ts::node::NodeError::NoHomeRegion)) => {
                 let left = until.saturating_duration_since(tokio::time::Instant::now());
                 if left.is_zero() {
-                    return no_map(err);
+                    return node_error_exit(&why, err);
                 }
                 // 2 s poll cadence: a v1 design constant, not a measurement —
                 // short enough to notice admission, long enough to not spin on

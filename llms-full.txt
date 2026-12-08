@@ -13597,12 +13597,6 @@ ENVIRONMENT
       refuses to join a shell to a client that runs inside it.
   SSL_CERT_FILE
       Trust only the CA certificates in this file, as --ca-file. The flag wins.
-  PODSSH_TS_TEST_CA_FILE
-      For tests only: a PEM file of CA certificates that the node of podssh ts
-      adds to its roots. With it, a test's control server of its own CA is
-      reached with TLS checked. podssh ts says when it is set. Its checks
-      before the start trust podssh's own roots, which take a podssh-ca.pem
-      beside the binary.
   SSH_AUTH_SOCK
       The SSH agent's socket. On Windows, a named pipe; with none set, podssh
       tries the pipe of the OpenSSH agent, then Pageant when its window is
@@ -14394,6 +14388,16 @@ ENVIRONMENT
       podssh relay serve --derp-keys-url: the file of the bearer token, where
       no --derp-keys-token names one. The unit of --print-unit sets it to its
       credential of systemd.
+  PODSSH_TS_TEST_CA_FILE
+      For tests only: a PEM file of CA certificates that the node of podssh ts
+      adds to its roots. With it, a test's control server of its own CA is
+      reached with TLS checked. podssh ts says when it is set. Its checks
+      before the start trust podssh's own roots, which take a podssh-ca.pem
+      beside the binary.
+  PODSSH_TS_TRACE
+      For a run of podssh ts that says too little: a filter of the node's own
+      tracing, such as ts_runtime=debug,ts_netcheck=trace, whose events go to
+      stderr. Unset, nothing is traced.
   PODSSH_DEVTUNNEL_TOKEN_FILE
       The file of your token of Microsoft Dev Tunnels, for a devtunnel://
       destination and podssh doctor --devtunnel (see FILES). Unset or empty

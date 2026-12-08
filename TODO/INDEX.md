@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1071 entries: 2 open, 19 partial, 16 blocked, 1034 done.**
+**1072 entries: 2 open, 19 partial, 16 blocked, 1035 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 2 | 2 |
-| P1 | 0 | 5 | 3 | 125 | 133 |
+| P1 | 0 | 5 | 3 | 126 | 134 |
 | P2 | 1 | 11 | 5 | 389 | 406 |
 | P3 | 1 | 3 | 8 | 518 | 530 |
-| **All** | 2 | 19 | 16 | 1034 | 1071 |
+| **All** | 2 | 19 | 16 | 1035 | 1072 |
 
 ## Entries
 
@@ -1147,3 +1147,4 @@ repository and CI).
 | [T-1143](relay.md) | P1 | S | M10 | defect | done | The relay role's answers to the default relay's live suite, third list: a refused upgrade over HTTP/2 for Node 26.7, IPv6 literals and `0x` hosts, the pair's 413, iroh's drop counts |
 | [T-1144](repo.md) | P0 | S | M10 | defect | done | The gate after T-1133 to T-1140: the token vectors, the manual's files, a test's temporary files, Windows' paths of a unit, the default relays in a test, and serde_json's advisories |
 | [T-1145](relay.md) | P2 | S | M10 | feature | done | The documents of a middleware's names: DERP's at a name of `ts`, iroh's at a name of `iroh`, with the deployment's host of each road |
+| [T-1146](ts.md) | P1 | S | M10 | defect | done | A node of `podssh ts` through the relay role never had a home region: the role answered DERP's latency probe in the absolute form 404 |

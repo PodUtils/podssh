@@ -50,10 +50,12 @@ pub(super) fn spawn(listener: std::net::TcpListener) -> Result<String, String> {
             };
             tokio::spawn(async move {
                 let _slot = slot;
-                let Ok(Ok((head, _))) = tokio::time::timeout(HEAD_WAIT, read_request(&mut tcp, Vec::new())).await
+                let Ok(Ok((mut head, _))) = tokio::time::timeout(HEAD_WAIT, read_request(&mut tcp, Vec::new())).await
                 else {
                     return;
                 };
+                // `GET http://host/generate_204`, as hyper's client sends it (T-1146).
+                podssh_relay::serve::absolute::to_origin_form(&mut head);
                 let _ = tcp.write_all(&answer(&head)).await;
                 let _ = tcp.shutdown().await;
             });
