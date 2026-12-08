@@ -1791,3 +1791,36 @@ no reachable servers id=900", so again no home region (exit 78). A capture: one 
 2026-12-08, done in podssh. On Linux x86_64: `cargo test -p podssh-relay --features iroh-serve`, each target: passed
 (`relay_meet` 5 passed); `cargo test -p podssh-cli --features ts --lib` 1550 passed, the fork's patch built; clippy
 of the gate's flags: clean. The bed's run waits for the install of the role on `mw-lax-1`.
+
+# T-1148: Port 80's `/generate_204` closed its connection after one answer, where derper's keeps it
+
+**Source:** the operator's setup session, 2026-12-08, measuring `78629a0a` on `mw-lax-1`: on port 80 a second request
+of `/generate_204` reconnected; derp1.tailscale.com's port 80 keeps the connection
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+T-1147 kept the probes' connection on the TLS listener alone; `--http-listen` answered one request and closed.
+
+## Premise
+
+- The listener of `--http-listen` read one head, answered, and shut the connection
+  (`crates/podssh-cli/src/relay_serve/plain.rs:75`, `kept` beside it now).
+
+## Approach
+
+The probe of HTTP/1.1, GET or HEAD with no body and no close asked, is answered with no `Connection: close`, and the
+connection's next request is read; a redirect, a close asked, HTTP/1.0 or a body end it, as before.
+
+## Prove
+
+- `cargo test -p podssh-cli --lib relay_serve::plain` (the probe kept, four answers that end it).
+
+## Done
+
+2026-12-08, done. On Linux x86_64: `cargo test -p podssh-cli --lib relay_serve::plain` 2 passed; clippy of the gate's
+flags: clean. On `mw-lax-1` it waits for the install.

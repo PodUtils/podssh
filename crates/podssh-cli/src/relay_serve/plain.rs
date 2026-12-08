@@ -50,18 +50,48 @@ pub(super) fn spawn(listener: std::net::TcpListener) -> Result<String, String> {
             };
             tokio::spawn(async move {
                 let _slot = slot;
-                let Ok(Ok((mut head, _))) = tokio::time::timeout(HEAD_WAIT, read_request(&mut tcp, Vec::new())).await
-                else {
-                    return;
-                };
-                // `GET http://host/generate_204`, as hyper's client sends it (T-1146).
-                podssh_relay::serve::absolute::to_origin_form(&mut head);
-                let _ = tcp.write_all(&answer(&head)).await;
+                let mut read = Vec::new();
+                // The probe keeps its connection for the next request, as derper's port 80
+                // does (T-1147); any other answer ends it.
+                while let Ok(Ok((mut head, rest))) = tokio::time::timeout(HEAD_WAIT, read_request(&mut tcp, read)).await
+                {
+                    // `GET http://host/generate_204`, as hyper's client sends it (T-1146).
+                    podssh_relay::serve::absolute::to_origin_form(&mut head);
+                    let keep = kept(&head);
+                    if tcp.write_all(&reply(&head, keep)).await.is_err() || !keep {
+                        break;
+                    }
+                    read = rest;
+                }
                 let _ = tcp.shutdown().await;
             });
         }
     });
     Ok(format!("/generate_204 and a redirect to HTTPS on {at}"))
+}
+
+/// Whether the connection of `head` stays for its next request (T-1147): the
+/// probe of HTTP/1.1, GET or HEAD with no body, that asks no close.
+fn kept(head: &request::Request) -> bool {
+    let path = head.target.split('?').next().unwrap_or_default();
+    let closes =
+        head.header("connection").is_some_and(|c| c.split(',').any(|w| w.trim().eq_ignore_ascii_case("close")));
+    let body = head.header("content-length").is_some_and(|l| l.trim() != "0") || head.has("transfer-encoding");
+    path == podssh_relay::serve::meet::NO_CONTENT_PATH
+        && head.minor == 1
+        && matches!(head.method.as_str(), "GET" | "HEAD")
+        && !closes
+        && !body
+}
+
+/// [`answer`], with no `Connection: close` where the connection stays.
+fn reply(head: &request::Request, keep: bool) -> Vec<u8> {
+    let said = answer(head);
+    match (keep, String::from_utf8(said)) {
+        (true, Ok(text)) => text.replace("Connection: close\r\n", "").into_bytes(),
+        (_, Ok(text)) => text.into_bytes(),
+        (_, Err(e)) => e.into_bytes(),
+    }
 }
 
 /// The answer of `head`: the probe's 204, or a redirect to HTTPS (308, so
@@ -129,6 +159,25 @@ mod tests {
         for host in [None, Some("a b"), Some("evil.example\r\nX: y"), Some("")] {
             let said = String::from_utf8(answer(&head("/", host, None))).unwrap();
             assert!(said.starts_with("HTTP/1.1 400 "), "{host:?}: {said}");
+        }
+    }
+
+    /// T-1147: the probe of HTTP/1.1 keeps its connection, with no close in
+    /// its answer; a redirect, a close asked, HTTP/1.0 or a body end it.
+    #[test]
+    fn the_probe_keeps_its_connection_and_each_other_answer_ends_it() {
+        let probe = head("/generate_204", Some("a.example"), None);
+        assert!(kept(&probe));
+        assert!(!String::from_utf8(reply(&probe, true)).unwrap().contains("Connection: close"));
+        let mut closing = probe.clone();
+        closing.headers.push(("connection".into(), "keep-alive, Close".into()));
+        let mut old = probe.clone();
+        old.minor = 0;
+        let mut posted = probe.clone();
+        posted.headers.push(("content-length".into(), "3".into()));
+        for other in [head("/x", Some("a.example"), None), closing, old, posted] {
+            assert!(!kept(&other), "{other:?}");
+            assert!(String::from_utf8(reply(&other, false)).unwrap().contains("Connection: close"), "{other:?}");
         }
     }
 }

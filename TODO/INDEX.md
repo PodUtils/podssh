@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1073 entries: 2 open, 19 partial, 16 blocked, 1036 done.**
+**1074 entries: 2 open, 19 partial, 16 blocked, 1037 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 2 | 2 |
 | P1 | 0 | 5 | 3 | 127 | 135 |
 | P2 | 1 | 11 | 5 | 389 | 406 |
-| P3 | 1 | 3 | 8 | 518 | 530 |
-| **All** | 2 | 19 | 16 | 1036 | 1073 |
+| P3 | 1 | 3 | 8 | 519 | 531 |
+| **All** | 2 | 19 | 16 | 1037 | 1074 |
 
 ## Entries
 
@@ -1149,3 +1149,4 @@ repository and CI).
 | [T-1145](relay.md) | P2 | S | M10 | feature | done | The documents of a middleware's names: DERP's at a name of `ts`, iroh's at a name of `iroh`, with the deployment's host of each road |
 | [T-1146](ts.md) | P1 | S | M10 | defect | done | A node of `podssh ts` through the relay role never had a home region: the role answered DERP's latency probe in the absolute form 404 |
 | [T-1147](ts.md) | P1 | S | M10 | defect | done | DERP's probes closed their connection after one answer, and the fork's measure failed the region at the close |
+| [T-1148](ts.md) | P3 | S | M10 | defect | done | Port 80's `/generate_204` closed its connection after one answer, where derper's keeps it |
