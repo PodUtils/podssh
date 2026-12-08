@@ -200,6 +200,42 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# TLS's record layer at full speed (T-1142). At "z" the pure provider's
+# AES-GCM sealed 30 to 38 MiB/s on one core of a 2.1 GHz Xeon, its blocks
+# copied by calls to musl's memcpy; with pod-tls, which instantiates the
+# AEADs, and RustCrypto's crates at 3 it seals 1390 MiB/s in the same
+# fat-LTO build. The relay role spent half its CPU there.
+[profile.release.package.pod-tls]
+opt-level = 3
+[profile.release.package.aes]
+opt-level = 3
+[profile.release.package.aes-gcm]
+opt-level = 3
+[profile.release.package.ctr]
+opt-level = 3
+[profile.release.package.ghash]
+opt-level = 3
+[profile.release.package.polyval]
+opt-level = 3
+[profile.release.package.chacha20]
+opt-level = 3
+[profile.release.package.poly1305]
+opt-level = 3
+[profile.release.package.chacha20poly1305]
+opt-level = 3
+[profile.release.package.cipher]
+opt-level = 3
+[profile.release.package.universal-hash]
+opt-level = 3
+[profile.release.package.aead]
+opt-level = 3
+[profile.release.package.inout]
+opt-level = 3
+[profile.release.package.crypto-common]
+opt-level = 3
+[profile.release.package.hybrid-array]
+opt-level = 3
+
 # russh 0.65.4 as published, with nineteen patches of podssh's
 # (`vendor/patches/russh/`, `vendor/README.md` says what each does). Three
 # of them, for example. T-460: the data of a reply

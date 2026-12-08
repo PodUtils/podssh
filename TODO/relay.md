@@ -8275,3 +8275,62 @@ the connection at once with no message; and once a session is open, it says no c
   `relay_serve_h2`); `cargo test -p podssh-relay` (each `relay_serve_*`, `relay_meet*`, the lib) and `cargo test -p
   podssh-cli` (the lib, `relay_conform`, `relay_serve*`, `relay_spec`, `cover_*`): passed; clippy `-D warnings`: clean.
 - Under the freeze of `serve/` (COORD-175), a fix that podcrates ports (COORD-169).
+
+# T-1142: TLS's record layer ran at about 35 MiB/s a core in a release build: the AEADs at `opt-level = "z"`
+
+**Source:** the A/B of the relay role against stock iroh-relay 1.6.0 on the operator's middleware `mw-lax-1`, asked by
+the operator's setup session (2026-12-08)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+On `mw-lax-1` (one vCPU, a 2.1 GHz E5-2683 v4 with AES-NI), the role spent 6.8 to 10.9 s of CPU on a 32 MiB iroh pair
+run, where stock iroh-relay on the same host spent 2.9 to 3.5 s; throughput and loss were the path's on both. On the
+build box over loopback the role spent 2.7 s on 32 MiB at 19 MiB/s, stock 0.53 s at about 97 MiB/s.
+
+## Premise
+
+- `perf` of the role (a build of `f97f1eb3` with `strip = false`) during a 64 MiB pair: 46 % of its CPU in the AES-CTR
+  keystream of `aes-gcm` 0.11.1 (`apply_keystream_partial`), sealing and opening TLS records; 28 % in musl's `memcpy`,
+  under it; `hybrid_array`'s helpers as calls of their own, not inlined.
+- The release profile is `opt-level = "z"` with fat LTO (`Cargo.toml:197`). A bench of 1200-byte records in the
+  same static musl build: `aes-gcm` 0.11.1 seals 2525 MiB/s at `opt-level` 3 and 30 to 38 MiB/s at "z";
+  `chacha20poly1305` 0.11.0 519 and 60 to 63; ring 3700 to 4300 at either.
+
+## Approach
+
+`[profile.release.package.*] opt-level = 3` for pod-tls, which instantiates the AEADs of its pure provider, and for
+RustCrypto's crates under it (aes, aes-gcm, ctr, ghash, polyval, chacha20, poly1305, chacha20poly1305, cipher,
+universal-hash, aead, inout, crypto-common, hybrid-array). The rest stays at "z".
+
+## Decision
+
+- Overrides of the crates of the record layer, not the whole profile at 3: the release keeps its size (a slim build
+  exists for small hosts, T-1086) and the bench shows the overrides give 1390 MiB/s, 47 times "z". Lost: the
+  whole profile at 3 (2525 MiB/s, a larger binary for every road).
+- Not ring's provider for the role: pod-tls's pure provider is the process's (T-684), ring is in the binary only with
+  the iroh road, and the overrides reach the client's TLS too. Lost: ring (faster still, C in each build).
+- The overrides name crates in podssh's own `Cargo.toml`; pod-tls itself is unchanged.
+
+## Prove
+
+- The release build in the build image, `cargo build --locked --release --target x86_64-unknown-linux-musl -p
+  podssh-cli --features iroh,warp,zerotier`, then the role (`podssh relay serve --listen 127.0.0.1:9443 --cert C
+  --key K --mint anyone --relay-roads iroh`) beside stock iroh-relay 1.6.0 on the loopback: the CPU of each process
+  (`/proc/PID/stat`) over one `relay-live pair --bytes 33554432` of the iroh relay's suite, before and after.
+- A bench of 1200-byte records of the three AEADs in the same static musl build, at "z", with the overrides, and
+  at 3 (numbers above).
+
+## Done
+
+2026-12-08, done: the overrides in `Cargo.toml`. The static musl release build (`--features iroh,warp,zerotier`) on
+the build box, both relays on the loopback, one 32 MiB pair run of the iroh relay's `relay-live`, three runs each:
+the role 0.67, 0.60, 0.58 s of CPU at 88.5, 97.5, 101.7 MiB/s; stock iroh-relay 1.6.0 0.57, 0.53, 0.54 s at 94.4,
+96.3, 93.3 MiB/s; the role before the fix 2.76, 2.68, 2.63 s at 19 to 20 MiB/s. The binary grew 284 KiB (34594432
+to 34885248 bytes). SSH's AEADs are ring's or aws-lc's in russh (`vendor/russh/src/cipher/`), so the change does not
+touch them; only its aes-ctr and cbc, rare, are RustCrypto's. The role on `mw-lax-1` after the fix waits for the
+operator's install of the binary.

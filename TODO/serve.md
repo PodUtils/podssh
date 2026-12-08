@@ -109,7 +109,7 @@ on T-698.
 2026-11-13. The Premise, read again at `f6c8ba7`:
 
 - russh is 0.65.0, not 0.64.1, and the tree builds it from `vendor/russh` with podssh's patches,
-  through `[patch.crates-io]` of the workspace (`Cargo.toml:203`). Its server module is still built
+  through `[patch.crates-io]` of the workspace (`Cargo.toml:239`). Its server module is still built
   on each target but wasm (`vendor/russh/src/lib_inner.rs:67-68`). `auth_publickey` now takes a
   `VerifiedPublicKey` (the key and the algorithm of its signature), and `auth_publickey_offered` a
   `PublicKeyOffer` (`vendor/russh/src/server/mod.rs:237-284`); a request handler that does not answer
