@@ -8098,3 +8098,56 @@ acceptance of the middleware (a refused key's line each 5 s)
   relay_serve_iroh_net --test relay_serve_node --test relay_serve_start --test relay_spec --test cover_credential
   --test cover_refusal`: passed (1553 in the lib).
 - Under the freeze of `serve/` (COORD-175), a fix that podcrates ports (COORD-169).
+
+# T-1138: The relay role's sockets send each write at once (`TCP_NODELAY`), as iroh-relay's own server does
+
+**Source:** the iroh relay's live suite through the middleware `mw-lax-1` (2026-12-08, the iroh relay's O-2): RTT p50
+100 to 102 ms where two hops are about 60 ms and the Worker's is 72 to 96 ms, and QUIC loss of 0 to 3.3 % (up to 8 %
+with mixed homes) where the Worker's is 0 %; given by the operator's setup session
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+Through the middleware, iroh's relay path is no faster than the Worker's and loses datagrams, on a host that is not
+busy (57 s of CPU in 25 minutes).
+
+## Premise
+
+- No socket that the role accepts, nor a target that its forward road dials, set `TCP_NODELAY`: `sockets::bound_unsent`,
+  which each of them passes, set `TCP_NOTSENT_LOWAT` alone (`crates/podssh-relay/src/serve/sockets.rs:16`, before this
+  entry). Nagle's rule holds a small write back until the last is acknowledged, up to a delayed ACK's 40 ms, which fits
+  the RTT above two hops.
+- iroh-relay's own server sets it on each stream (PodUtils/podcrates:vendor/iroh-relay/src/server/streams.rs, line
+  220).
+- The role's relay code is not the bottleneck: on one CPU of the Linux box, two clients of n0's code blasting 20000
+  datagrams of 1200 bytes over plain HTTP on the loopback, the role carried 75 to 118 MiB/s and lost fewer than
+  iroh-relay's own server (68 to 70 MiB/s); each drops past its client's queue, as iroh designs it. The live rates
+  (1.6 to 2.6 MiB/s) are far under both.
+
+## Approach
+
+`bound_unsent` sets `TCP_NODELAY` too, on each socket that it bounds: each accepted connection (the listener and
+behind a balancer) and each target that the forward road dials.
+
+## Decision
+
+- **Measured live, not on the loopback.** Nagle's rule shows on a path whose RTT is tens of milliseconds; the box's
+  loopback, shared with other sessions' tests, takes no delay of its own. The middleware runs the fix and the iroh
+  relay's live suite is run again; where its RTT stays above two hops, the A/B with iroh-relay's own binary on the
+  host is next. Lost: a delay on the box's loopback, which would disturb the other sessions.
+
+## Prove
+
+- A unit test: a socket that `bound_unsent` took sends at once.
+- The iroh relay's live suite through the middleware, against the numbers above.
+
+## Done
+
+2026-12-08, done: `sockets::tests::a_socket_of_the_role_sends_at_once` (an accepted and a dialed socket, Nagle's rule
+before, `TCP_NODELAY` after); the role's tests (`cargo test -p podssh-relay`, each `relay_serve_*`): passed. The live
+suite's run with the fix is the operator's setup session's (the iroh relay's O-2); its numbers go in STATUS when they
+come.

@@ -41,7 +41,10 @@ LISTENERS = {
     # (relay_serve/udp.rs, served by serve/stun.rs, whose test binds the
     # loopback); `--iroh-qad` is iroh-relay's own server, which binds in the
     # crate.
+    # And the unit test of the role's socket options (T-1138), a listener on the
+    # loopback that a test module of src/ binds.
     "TcpListener": [
+        "crates/podssh-relay/src/serve/sockets.rs",
         "crates/podssh-cli/src/relay_serve/plain.rs",
         "crates/podssh-cli/src/serve_listen_forward.rs",
         "crates/podssh-cli/src/serve_listen.rs",
@@ -177,6 +180,7 @@ LISTENERS = {
     # bind before it says that it serves (T-908), the same listener. And the
     # stand-ins of podvm's sockets (T-1085), as above.
     "bind(": [
+        "crates/podssh-relay/src/serve/sockets.rs",
         "crates/podssh-cli/src/relay_serve/plain.rs",
         "crates/podssh-cli/src/relay_serve/udp.rs",
         "crates/podssh-relay/src/serve/stun.rs",

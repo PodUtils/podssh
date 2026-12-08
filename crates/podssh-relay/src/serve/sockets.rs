@@ -5,6 +5,10 @@
 //! host's memory to its session. `TCP_NOTSENT_LOWAT` keeps a socket's bytes
 //! not yet sent under [`UNSENT`] and leaves those in flight to TCP, so a
 //! fast reader's rate is not capped as a smaller send buffer would cap it.
+//! And each socket sends at once (`TCP_NODELAY`, T-1138): the role's writes
+//! are frames that their reader waits for, and Nagle's rule held a small
+//! one back until the last was acknowledged, up to a delayed ACK's 40 ms a
+//! frame on a relay of two hops.
 
 use tokio::net::TcpStream;
 
@@ -14,6 +18,8 @@ pub const UNSENT: u32 = 128 * 1024;
 /// Bound what `tcp` holds unsent; where the system has no such option, or
 /// refuses it, its own buffers are the bound.
 pub fn bound_unsent(tcp: &TcpStream) {
+    // Each frame at once; a system that refuses it keeps Nagle's rule.
+    let _ = tcp.set_nodelay(true);
     #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         use std::os::fd::AsRawFd;
@@ -58,5 +64,23 @@ pub fn unsent_bound(tcp: &TcpStream) -> Option<u32> {
     {
         let _ = tcp;
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// T-1138: a socket of the role sends each write at once.
+    #[tokio::test]
+    async fn a_socket_of_the_role_sends_at_once() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = listener.local_addr().unwrap();
+        let (dialed, accepted) = tokio::join!(TcpStream::connect(at), listener.accept());
+        let (dialed, (accepted, _)) = (dialed.unwrap(), accepted.unwrap());
+        assert!(!accepted.nodelay().unwrap(), "Nagle's rule, before");
+        bound_unsent(&accepted);
+        bound_unsent(&dialed);
+        assert!(accepted.nodelay().unwrap() && dialed.nodelay().unwrap());
     }
 }
