@@ -124,6 +124,9 @@ def check_forward(v: dict) -> list[str]:
 # --- section 3: tokens --------------------------------------------------
 
 LIFETIME_MS = 259200000
+# A verifier takes a token whose end is up to 5 minutes past 72 hours: a
+# minter's clock that runs ahead (T-1133).
+SKEW_MS = 300000
 
 
 def b64url(raw: bytes) -> str:
@@ -131,7 +134,7 @@ def b64url(raw: bytes) -> str:
 
 
 def token_mac(secret: bytes, expiry: int) -> str:
-    return b64url(hmac.new(secret, f"ephm1.{expiry}.forward".encode(), hashlib.sha256).digest())
+    return hmac.new(secret, f"ephm-token-v1\n{expiry}\nforward".encode(), hashlib.sha256).hexdigest()
 
 
 def check_tokens(v: dict) -> list[str]:
@@ -142,7 +145,7 @@ def check_tokens(v: dict) -> list[str]:
             return ["the minted expiry or mac is not the page's"]
         return []
     now, expiry = v["now_ms"], v["expiry"]
-    taken = now < expiry <= now + LIFETIME_MS and hmac.compare_digest(v["mac"], token_mac(secret, expiry))
+    taken = now < expiry <= now + LIFETIME_MS + SKEW_MS and hmac.compare_digest(v["mac"], token_mac(secret, expiry))
     return [] if taken == v["valid"] else [f"the page says valid={taken}"]
 
 

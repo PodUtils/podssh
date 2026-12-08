@@ -1,6 +1,6 @@
 # The wire of podssh
 
-Wire version: 1
+Wire version: 2
 
 This page gives the bytes of podssh's roads in one place, with a version.
 It is for another implementation: podnet, a Worker, a relay of another
@@ -51,10 +51,13 @@ alone. Section 7 gives the form of the vectors, and section 8 the versions.
 - Other answers: `405` method, `400` body, `413` body too large, `429` with `Retry-After`, `503` no minting.
 - A forward token is `ephm1.` EXPIRY `.forward.` MAC.
 - EXPIRY is the decimal milliseconds since the epoch at which it ends.
-- At podssh's relay role, MAC is base64url of HMAC-SHA256 under the relay's 32-byte secret.
-- The message of the MAC is the ASCII text `ephm1.` EXPIRY `.forward`.
+- MAC is the lowercase hexadecimal of HMAC-SHA256 under the relay's secret, as the default relay's Worker makes it
+  (T-1133); the relay role's own secret is 32 bytes, an owner's `MINT_SECRET` its bytes as they are.
+- The message of the MAC is the ASCII text `ephm-token-v1` LF EXPIRY LF SCOPE, SCOPE `forward` here (`iroh` for
+  iroh's relay).
 - A token lives 72 hours (259200000 ms) at most; a longer life is cut to 72 hours.
-- A relay takes a token while `now < EXPIRY <= now + 259200000` and its MAC is right.
+- A relay takes a token while `now < EXPIRY <= now + 259200000 + 300000` and its MAC is right: 5 minutes of skew
+  for a minter whose clock runs ahead.
 - Each upgrade checks the token once; no frame is checked.
 - `POST /v1/mint?once=1` at the relay role gives a token of one upgrade, `once1.` EXPIRY `.` NONCE `.` MAC, and `"once": true`.
 - Its NONCE is 16 random bytes in base64url; its MAC is over `once1.` EXPIRY `.` NONCE; it lives 5 minutes.
@@ -295,3 +298,4 @@ The digest is SHA-256, in hex, of the vector files in the order of their names: 
 | Version | Date | Digest of the vectors |
 | --- | --- | --- |
 | 1 | 2026-11-17 | 35d1886cabad3c2027526ac909b285cee92bdbb148d0f3655f7acb6488eb106d |
+| 2 | 2026-12-08 | b69817be269f0dfec0e071db54fc3b48786c6a6a754d316693b14493572dde77 |

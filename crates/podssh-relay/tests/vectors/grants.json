@@ -1,5 +1,5 @@
 {
-  "wire": 1,
+  "wire": 2,
   "part": "grants",
   "about": "Grants used once: OpenSSH user certificates of Ed25519 keys.",
   "vectors": [

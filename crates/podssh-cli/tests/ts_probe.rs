@@ -235,8 +235,10 @@ fn the_check_of_relay_goes_through_a_socks5_proxy_by_name() {
     assert_eq!(rc, 78, "{err}");
     assert!(out.is_empty(), "stdout carries nothing: {out}");
     assert!(err.contains("podssh ts: mode relay tcp.ts.relay.ajam.dev:443: "), "{err}");
-    assert_eq!(*seen.lock().unwrap(), [(3, "tcp.ts.relay.ajam.dev".to_string(), 443)], "{err}");
-    assert_eq!(reached.load(Ordering::SeqCst), 1, "the tunnel did not reach the DERP server: {err}");
+    // Each relay of the default, its middleware first (T-1134), by name through the proxy.
+    let named = |host: &str| (3, host.to_string(), 443);
+    assert_eq!(*seen.lock().unwrap(), [named("mw-lax-1.ts.relay.ajam.dev"), named("tcp.ts.relay.ajam.dev")], "{err}");
+    assert_eq!(reached.load(Ordering::SeqCst), 2, "the tunnel did not reach the DERP server: {err}");
     assert!(!started, "the node started: the state file was made");
 }
 

@@ -117,13 +117,28 @@ fn read(flag: &str, file: &str) -> Result<Vec<u8>, Refusal> {
 mod tests {
     use super::*;
 
-    fn scratch(name: &str, bytes: &[u8]) -> String {
+    /// A file of `bytes` in a directory of its own, which goes with the value.
+    struct Scratch(std::path::PathBuf, String);
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    impl std::fmt::Display for Scratch {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str(&self.1)
+        }
+    }
+
+    fn scratch(name: &str, bytes: &[u8]) -> Scratch {
         let dir =
             std::env::temp_dir().join(format!("podssh-secret-{}-{:08x}", std::process::id(), rand::random::<u32>()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(name);
         std::fs::write(&path, bytes).unwrap();
-        path.display().to_string()
+        Scratch(dir, path.display().to_string())
     }
 
     /// A file's secret keys the scope's MAC, with its line end cut: a token
@@ -161,7 +176,7 @@ mod tests {
         // A scope that no flag names takes its variable's file; a flag wins.
         let iroh = scratch("iroh", b"iroh-secret");
         let env = |key: &str| match key {
-            "PODSSH_TOKEN_SECRET_IROH" => Some(iroh.clone()),
+            "PODSSH_TOKEN_SECRET_IROH" => Some(iroh.to_string()),
             "PODSSH_TOKEN_SECRET_FORWARD" => Some("/nonexistent/flag-wins".to_string()),
             _ => None,
         };
@@ -171,7 +186,7 @@ mod tests {
             tokens(&[], |key: &str| (key == "PODSSH_TOKEN_SECRET_FORWARD").then(|| "/nonexistent/x".to_string()));
         assert!(missing.err().unwrap().message.starts_with("PODSSH_TOKEN_SECRET_FORWARD: "));
         // A unit's credential where systemd set no variable.
-        let dir = std::path::Path::new(&iroh).parent().unwrap().display().to_string();
+        let dir = iroh.0.display().to_string();
         std::fs::write(std::path::Path::new(&dir).join("token-forward"), b"from-a-credential\n").unwrap();
         let credentials = |key: &str| (key == "CREDENTIALS_DIRECTORY").then(|| dir.clone());
         let (made, shown) = tokens(&[], credentials).unwrap();

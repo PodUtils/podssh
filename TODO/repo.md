@@ -8566,3 +8566,51 @@ then `podssh ssh --direct -i KEY` (the key beside its `-cert.pub`, and in a dire
 `BatchMode`): 25 with `-V +1h` (valid from this second), 25 more so in a directory, 25 with no `-V` (valid forever):
 each offered the certificate and logged in. Waits for a second sighting with its words at `-v`, as T-779 waits; the
 pass's first run may have met a certificate written after the login began.
+
+# T-1144: The gate after T-1133 to T-1140: the token vectors, the manual's files, a test's temporary files, Windows' paths of a unit, the default relays in a test, and serde_json's advisories
+
+**Source:** the gate of `f97f1eb3` (run 48006617789) and `deny` of each push since `8030ab69` (run 48017009712)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P0
+**Effort:** S
+**Status:** done
+
+## Problem
+
+- `libs`: `wire_vectors`' tokens failed: T-1133 made the MAC the Worker's, and the vectors held the old.
+- `ssh`, macOS: `man::llms` failed: `llms-full.txt` was behind the manual.
+- `gsr`, `tor`, `iroh`: `relay_serve::secrets`' tests left `/tmp/podssh-secret-*`.
+- Windows: `relay_serve::unit`'s test failed: `/usr/local/bin/podssh` and `/etc/...` are not absolute there.
+- `ts`: `ts_probe`'s SOCKS5 test pinned the Worker as the one default relay (T-1134 put the middleware first).
+- `deny`: serde_json 1.0.154 has two advisories (a `RawValue` from a `Map` skips its check; a nested `RawValue`
+  overflows the stack).
+
+## Premise
+
+- The MAC is the hexadecimal HMAC-SHA256 of `ephm-token-v1\n<expiry>\n<scope>` since `a6343493`
+  (`crates/podssh-relay/src/serve/tokens.rs:134`); `tests/vectors/tokens.json` and `scripts/check-wire-vectors.py`
+  held base64url of `ephm1.<expiry>.forward`, and `docs/wire.md` section 3 said so.
+- `scratch` of `crates/podssh-cli/src/relay_serve/secrets.rs` made a directory and removed none.
+
+## Approach
+
+1. The vectors under the Worker's MAC, a vector of the 5 minutes of skew, the second reader and `docs/wire.md` with
+   them; wire version 2 with its row, as section 8 asks of a changed vector.
+2. `llms.txt` and `llms-full.txt` written again from the manual.
+3. The test's directory goes with its value (`Drop`).
+4. A unit's paths are absolute when they start with `/`, as systemd's are, wherever `--print-unit` runs.
+5. `ts_probe` expects the middleware, then the Worker, each by name through the proxy.
+6. serde_json 1.0.157 in the lock, alone.
+
+## Prove
+
+- `python scripts/check-wire-vectors.py` and `--plant`; `cargo test -p podssh-relay --test wire_vectors`; `cargo
+  test -p podssh-cli --lib`; `cargo test -p podssh-cli --features ts --test ts_probe`; the gate in CI.
+
+## Done
+
+2026-12-08, done. `python scripts/check-wire-vectors.py`: 118 vectors of 6 files, wire version 2: ok; `--plant`: each
+planted change found. On Linux x86_64: `cargo test -p podssh-relay --features iroh-serve` (`wire_vectors` among
+them), `cargo test -p podssh-cli --lib` (1543 passed, `man::llms` among them), `cargo test -p podssh-cli --features ts
+--test ts_probe` (9 passed): passed; no `/tmp/podssh-*` left. Windows' unit test and `deny` wait for the gate in CI.

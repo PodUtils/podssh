@@ -106,7 +106,7 @@ fn rewritten(words: &[String]) -> Result<(Vec<String>, Vec<Credential>), Refusal
             None => return Err(Refusal::usage(format!("{flag} {value:?}: SCOPE=FILE"))),
         };
         let path = PathBuf::from(&file);
-        if !path.is_absolute() {
+        if !rooted(&path) {
             return Err(Refusal::usage(format!(
                 "{flag} {value}: the unit needs the absolute path of the secret's file"
             )));
@@ -114,6 +114,12 @@ fn rewritten(words: &[String]) -> Result<(Vec<String>, Vec<Credential>), Refusal
         credentials.push((name, path, variable));
     }
     Ok((args, credentials))
+}
+
+/// Whether `path` is absolute on the unit's host: a unit is systemd's, whose
+/// paths start at `/`, also where `--print-unit` runs on another system.
+fn rooted(path: &Path) -> bool {
+    path.to_str().is_some_and(|text| text.starts_with('/'))
 }
 
 /// Whether a listener of `args` takes a port under 1024.
@@ -127,7 +133,7 @@ fn binds_low(args: &[String]) -> bool {
 fn written_dirs(args: &[String]) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     for value in values(args, &WRITTEN) {
-        let dir = Path::new(value).parent().filter(|d| d.is_absolute() && !d.starts_with(STATE));
+        let dir = Path::new(value).parent().filter(|d| rooted(d) && !d.starts_with(STATE));
         if let Some(dir) = dir.filter(|d| !dirs.iter().any(|held| held == d)) {
             dirs.push(dir.to_path_buf());
         }
