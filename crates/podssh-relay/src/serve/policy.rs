@@ -127,8 +127,15 @@ impl Policy {
             self.port_allowed(host, port)?;
             return Ok(Plan::Name(host.to_string(), port));
         }
-        let plan = self.addresses(host, port, family).await.map(Plan::Addresses)?;
         let refused = |why: String| Refused::Unreachable(format!("cannot reach {}: {why}", shown(host, port)));
+        // An IPv4 address with `?family=6`, on a host of no IPv6 route out:
+        // the contract's 502, as the default relay answers it (T-1136). A
+        // name and an IPv6 address go on to the check of each address.
+        let v4_literal = host.parse::<std::net::Ipv4Addr>().is_ok();
+        if family == Some(6) && v4_literal && egress.proxy_for(host).is_none() && self.ipv6.out().0 == Some(false) {
+            return Err(refused(super::ipv6::NO_IPV6_ROUTE.to_string()));
+        }
+        let plan = self.addresses(host, port, family).await.map(Plan::Addresses)?;
         self.ipv6.keep(plan, host, egress).map_err(refused)
     }
 

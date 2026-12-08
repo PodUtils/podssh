@@ -6312,7 +6312,7 @@ session.
 ## Premise
 
 - Read: the role's limits are of each connection; "each link keeps the limits of a session (180 s with no payload, 12
-  h, 64 MiB)" and the layer keeps a session whose link is lost for its deadline (`docs/relay.md:1792`).
+  h, 64 MiB)" and the layer keeps a session whose link is lost for its deadline (`docs/relay.md:1793`).
 - Read: the help of `--idle` (`crates/podssh-cli/src/flags/relay.rs:77`) and the manual's paragraph of the role's
   limits (`crates/podssh-cli/src/man/notes_relay.rs:173`) said "a session".
 

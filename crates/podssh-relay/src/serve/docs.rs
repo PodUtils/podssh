@@ -104,6 +104,8 @@ pub fn relays(cfg: &Config, head: &Request) -> Value {
         // The meeting points that it serves, iroh's relay and DERP, each
         // `null` when off (T-720): a member of its net lists this host first.
         "meet": super::meet::doc(&authority),
+        // How a client proves itself, in the default relay's shape (T-1136).
+        "auth": auth(cfg),
         "pool": [{ "rank": 0, "name": "podssh", "host": name, "bucket": null, "region": null,
                    "client_ms": 0, "target_ms": 0, "score_ms": 0 }],
         "limits": {
@@ -125,6 +127,21 @@ pub fn relays(cfg: &Config, head: &Request) -> Value {
     });
     signed_list(&mut doc);
     doc
+}
+
+/// `/relays.json`'s `auth`, in the default relay's shape: a token on each
+/// road of the contract, its three forms, and the targets of the policy.
+fn auth(cfg: &Config) -> Value {
+    let allow = match (cfg.policy.private, cfg.policy.ranges.is_empty()) {
+        (true, _) => "any target, private ones too",
+        (false, false) => "any public target, and the owner's private ranges",
+        (false, true) => "any public target",
+    };
+    json!({
+        "token_required": true,
+        "allow": allow,
+        "token_forms": ["?token=<t>", "/t/<t>/connect/...", "header X-Relay-Token"],
+    })
 }
 
 /// The list of deployments that this role signs (T-346), which `podssh

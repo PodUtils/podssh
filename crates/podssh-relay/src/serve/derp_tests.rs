@@ -131,3 +131,18 @@ async fn of_three_keys_a_packet_reaches_the_named_one_alone() {
     assert!(b_waits.try_recv().is_err(), "B got a packet that named another key");
     assert!(c_waits.try_recv().is_err(), "C got a packet that named another key");
 }
+
+/// T-1136: a refused key is said once in ten minutes, and the next line
+/// counts the refusals between; another key is said at once.
+#[test]
+fn a_refused_key_is_said_once_in_a_while() {
+    let hub = hub();
+    let (a, b) = (Key([1; KEY]), Key([2; KEY]));
+    assert_eq!(hub.to_say(&a), Some(0));
+    assert_eq!(hub.to_say(&a), None);
+    assert_eq!(hub.to_say(&a), None);
+    assert_eq!(hub.to_say(&b), Some(0));
+    // Ten minutes and more later, the line says the two that were not said.
+    lock(&hub.said).get_mut(&a).unwrap().0 -= std::time::Duration::from_secs(601);
+    assert_eq!(hub.to_say(&a), Some(2));
+}

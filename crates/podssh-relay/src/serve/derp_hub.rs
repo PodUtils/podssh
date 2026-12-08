@@ -25,6 +25,11 @@ const QUEUE: usize = 32;
 const KEEPALIVE: Duration = Duration::from_secs(60);
 /// How long a client has for its info after the server's key.
 const HANDSHAKE: Duration = Duration::from_secs(30);
+/// A refused key is said once in this time (T-1136): a stranger's client
+/// that tries again each few seconds fills no journal.
+const SAID_EVERY: Duration = Duration::from_secs(600);
+/// The refused keys kept for that; past them, the record starts again.
+const SAID_MOST: usize = 4096;
 
 /// One client of the hub: its connection's number, and its queue.
 pub(super) struct Client {
@@ -42,6 +47,8 @@ pub struct Hub {
     stale: Option<Duration>,
     pub(super) clients: Mutex<HashMap<Key, Client>>,
     next: AtomicU64,
+    /// When each refused key was said last, and how many times since.
+    pub(super) said: Mutex<HashMap<Key, (std::time::Instant, u64)>>,
 }
 
 pub(super) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -50,7 +57,8 @@ pub(super) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 
 impl Hub {
     pub fn new(secret: Secret, keys: PathBuf) -> Hub {
-        Hub { secret, keys: Some(keys), stale: None, clients: Mutex::default(), next: AtomicU64::new(0) }
+        let said = Mutex::default();
+        Hub { secret, keys: Some(keys), stale: None, clients: Mutex::default(), next: AtomicU64::new(0), said }
     }
 
     /// A hub for the keys of a file that a fetch writes (T-1133): a file
@@ -62,7 +70,8 @@ impl Hub {
     /// A hub that admits each node key, as derper with no
     /// `--verify-clients`: for a role whose owner mints for anyone (T-720).
     pub fn open(secret: Secret) -> Hub {
-        Hub { secret, keys: None, stale: None, clients: Mutex::default(), next: AtomicU64::new(0) }
+        let said = Mutex::default();
+        Hub { secret, keys: None, stale: None, clients: Mutex::default(), next: AtomicU64::new(0), said }
     }
 
     /// The server's public key, which its first frame and its 101 name.
@@ -118,6 +127,34 @@ impl Hub {
         match &self.keys {
             Some(keys) => self.fresh(keys).is_ok() && read_keys(keys).is_ok(),
             None => true,
+        }
+    }
+
+    /// Whether the refusal of `key` is to say now: `Some` with the refusals
+    /// not said since its last line, at most once in [`SAID_EVERY`].
+    pub(super) fn to_say(&self, key: &Key) -> Option<u64> {
+        let mut said = lock(&self.said);
+        let now = std::time::Instant::now();
+        if said.len() >= SAID_MOST && !said.contains_key(key) {
+            said.retain(|_, (at, _)| now.duration_since(*at) < SAID_EVERY);
+            if said.len() >= SAID_MOST {
+                said.clear();
+            }
+        }
+        match said.get_mut(key) {
+            Some((at, quiet)) if now.duration_since(*at) < SAID_EVERY => {
+                *quiet += 1;
+                None
+            }
+            Some((at, quiet)) => {
+                let again = std::mem::take(quiet);
+                *at = now;
+                Some(again)
+            }
+            None => {
+                said.insert(*key, (now, 0));
+                Some(0)
+            }
         }
     }
 
@@ -186,7 +223,11 @@ impl Hub {
             Err(why) => Some(format!("nodekey:{}: {why}", key.hex())),
         };
         if let Some(why) = refused {
-            cfg.event(&format!("derp: refused the node key {why}"));
+            if let Some(again) = self.to_say(&key) {
+                let again =
+                    if again > 0 { format!(" (and {again} times more since it was said)") } else { String::new() };
+                cfg.event(&format!("derp: refused the node key {why}{again}"));
+            }
             link.close(REFUSED_CODE, REFUSED_REASON).await;
             return;
         }

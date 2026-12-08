@@ -1744,12 +1744,13 @@ offers it (`crates/podssh-relay/src/serve/http2/`):
   status and its body (`403 forward: missing or wrong token`, `502 relay:
   cannot reach ...`). A `CONNECT` with another `:protocol` gets `501`, one
   with none `405`.
-- **Other requests.** `GET /health`, `/relays.json`, `/trace` and
-  `/llms-full.txt`, and `POST /v1/mint`, answer as over HTTP/1.1, whole.
-  Each other request (the HTTP road's, the probes', a pair's call) is reset
-  with `HTTP_1_1_REQUIRED` (RFC 9113, section 7), which a client of HTTP/2
-  follows by asking again over HTTP/1.1, as each keeps a connection or a
-  stream as HTTP/1.1 gives it. A WebSocket of the reverse road or of the
+- **Other requests.** Each request that is no extended CONNECT (the
+  documents, the mint, the reverse road's calls) answers as over HTTP/1.1,
+  whole (T-1137: a client that does not ask again over HTTP/1.1, as Node's
+  `fetch`, gets them here). The HTTP road's requests and the probes' are
+  reset with `HTTP_1_1_REQUIRED` (RFC 9113, section 7), as each keeps a
+  connection as HTTP/1.1 gives it; a client of HTTP/2 that follows asks
+  again over HTTP/1.1. A WebSocket of the reverse road or of the
   mailbox is the upgrade of its path, as a session is.
 - **An end.** A connection with no stream for 120 s ends with a `GOAWAY`.
   The end of a session's stream is the WebSocket's; a stream reset by the
@@ -2156,6 +2157,18 @@ which ends its own TLS. The flags of that role:
   `derp-keys-token`), as a systemd older than 250 drops an `Environment=`
   with `%d`: the unit names no secret. `--resume-budget`
   low (32 MiB, 8 sessions) keeps the resumable layer within that memory.
+
+The contract of the default relay, as its live suite reads a middleware
+(T-1137): a token in `?token=` and in the path form `/t/<token>/connect/...`
+(T-1136); a GET of `/connect/...` with no upgrade checks the target, the
+token, the policy and the route before its `426` (`127.1`, digits and dots
+that are no IPv4 address of four parts, is a bad target, `400`); an IPv4
+address with `?family=6` on a host of no IPv6 route is the `502` of an IPv6
+target; a client frame past `max_frame_bytes` (262144) gets `1009 frame
+larger than 262144 bytes` up to four times that size, and past it `pod-ws`'s
+`1002` until that crate says `1009` (COORD-169); `/relays.json` has the
+default relay's `auth` object. A refused node key of DERP is said once in ten
+minutes, with the count of the refusals between.
 
 The client's side: `podssh ts --ts-relay` takes several relays and tries the
 middlewares of the default relay first (T-1134); the pool's order of a

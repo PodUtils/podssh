@@ -35,12 +35,12 @@ const ANSWER_WAIT: Duration = Duration::from_secs(30);
 const HOP: &[&str] = &["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "te"];
 
 /// Whether a request that is no CONNECT is one that the role answers whole
-/// and then closes: a document's GET, or the mint.
-fn whole(method: &Method, path: &str) -> bool {
-    matches!(
-        (method.as_str(), path),
-        ("GET", "/health" | "/relays.json" | "/trace" | "/llms-full.txt") | ("POST", "/v1/mint")
-    )
+/// and then closes: each but the HTTP road's and the probes', which hold
+/// their connection as HTTP/1.1 gives it (T-1136: a client of HTTP/2 that
+/// does not ask again over HTTP/1.1, as Node's `fetch`, gets each document,
+/// the mint and the reverse road's calls here).
+fn whole(path: &str) -> bool {
+    !(crate::serve::http_road::serves(path) || crate::serve::probe::serves(path))
 }
 
 /// Serve the stream of `request`, of a client at `from` that asked for the
@@ -59,9 +59,7 @@ pub(super) async fn serve(
         Some("websocket") if connect => websocket(request, respond, cfg, sni, from, exporter).await,
         Some(_) => refuse(&mut respond, 501, "this relay's extended CONNECT takes websocket alone"),
         None if connect => refuse(&mut respond, 405, "this relay is no proxy: a CONNECT names websocket in :protocol"),
-        None if whole(request.method(), request.uri().path()) => {
-            document(request, respond, cfg, sni, from, exporter).await
-        }
+        None if whole(request.uri().path()) => document(request, respond, cfg, sni, from, exporter).await,
         // The HTTP road's one-POST form, on this one stream (T-622).
         None if request.method() == Method::POST && crate::serve::http_road::one::serves(request.uri().path()) => {
             super::one::serve(request, respond, cfg, sni, from, exporter).await
@@ -278,7 +276,9 @@ mod tests {
         assert!(parsed.header("te").is_none(), "{head}");
         let key = podssh_ws::server::check_upgrade(&parsed).expect("an upgrade that RFC 6455 takes");
         assert_eq!(key.len(), 24);
-        assert!(whole(&Method::GET, "/health") && whole(&Method::POST, "/v1/mint"));
-        assert!(!whole(&Method::GET, "/v1/mint") && !whole(&Method::POST, "/v1/http/open/h/22"));
+        for path in ["/health", "/v1/mint", "/llms.txt", "/v1/pair", "/v1/status/p-a", "/nonexistent"] {
+            assert!(whole(path), "{path}");
+        }
+        assert!(!whole("/v1/http/open/h/22") && !whole("/v1/probe/drip"));
     }
 }

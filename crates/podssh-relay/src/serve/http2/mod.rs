@@ -9,11 +9,11 @@
 //! memory ([`stream`]), so that each road keeps its own code, its token, its
 //! checks and its brake: an extended CONNECT with `:protocol websocket` is
 //! the upgrade of its path, answered 200 for the 101, then the frames of RFC
-//! 6455 both ways; a document's GET and the mint's POST, their answers. Each
-//! other request is asked for again over HTTP/1.1 (`HTTP_1_1_REQUIRED`, RFC
-//! 9113 section 7), as the HTTP road, the probes and the reverse road's calls
-//! keep a connection, or a stream, as HTTP/1.1 gives them. A connection with
-//! no stream for [`IDLE`] ends with a GOAWAY.
+//! 6455 both ways; each other request (the documents, the mint, the reverse
+//! road's calls) its answer whole, but the HTTP road's and the probes', which
+//! are asked for again over HTTP/1.1 (`HTTP_1_1_REQUIRED`, RFC 9113 section
+//! 7), as they keep a connection as HTTP/1.1 gives it (T-1136). A connection
+//! with no stream for [`IDLE`] ends with a GOAWAY.
 
 mod one;
 mod stream;

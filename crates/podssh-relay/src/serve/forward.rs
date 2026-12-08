@@ -41,6 +41,18 @@ const TICK: Duration = Duration::from_millis(500);
 /// The wait for the client's Close after the role's own (T-826).
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
 
+/// The largest client frame that the session reads, so that one past the
+/// contract's `max_frame_bytes` gets the contract's Close, `1009 frame larger
+/// than 262144 bytes`, where the reader of `pod-ws` closes with `1002` and no
+/// reason (T-1136): four times the contract's frame. A frame past this one
+/// still gets `pod-ws`'s close, until it says 1009 itself (COORD-169).
+const OVERSIZE_READ: usize = 4 * frame::FORWARD_MAX_FRAME;
+
+/// The contract's Close of a client frame past `max_frame_bytes`.
+fn oversize() -> String {
+    format!("frame larger than {} bytes", frame::FORWARD_MAX_FRAME)
+}
+
 /// What `/connect/` was asked: the target and its options.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asked {
@@ -60,6 +72,12 @@ pub fn asked(target: &str) -> Option<Asked> {
     let host = host.trim_start_matches('[').trim_end_matches(']');
     let port: u16 = port.parse().ok().filter(|p| *p != 0)?;
     if host.is_empty() || host.contains('/') {
+        return None;
+    }
+    // Digits and dots are an IPv4 address of four parts: `127.1`, which a
+    // resolver may read as 127.0.0.1, is a bad target, as the default relay
+    // refuses it (T-1136).
+    if host.bytes().all(|b| b.is_ascii_digit() || b == b'.') && host.parse::<std::net::Ipv4Addr>().is_err() {
         return None;
     }
     let mut asked = Asked { host: host.to_string(), port, family: None, lazy: false, precheck: Duration::ZERO };
@@ -97,10 +115,6 @@ where
         Ok(meter) => meter,
         Err(why) => return answer(&mut stream, cfg.refused(&client, 403, &format!("forward: {why}"), None)).await,
     };
-    let key = match server::check_upgrade(&head) {
-        Ok(key) => key,
-        Err(refused) => return answer(&mut stream, refused.answer()).await,
-    };
     let Some(asked) = asked(&head.target) else {
         let why = format!("{}: the path is /connect/HOST/PORT", head.target);
         return answer(&mut stream, request::refusal(400, &why, &[])).await;
@@ -113,6 +127,13 @@ where
             let said = cfg.refused(&of, refused.status(), &refused.answer(), refused.logged());
             return answer(&mut stream, said).await;
         }
+    };
+    // The upgrade after the target and its policy, as the default relay
+    // checks them (T-1136): a GET with no upgrade learns of a bad target
+    // (400), a token or a policy (403) or no route (502) before its 426.
+    let key = match server::check_upgrade(&head) {
+        Ok(key) => key,
+        Err(refused) => return answer(&mut stream, refused.answer()).await,
     };
     let mut early = Vec::new();
     let dialed = if asked.lazy {
@@ -143,6 +164,7 @@ where
     cfg.event_of(&of, "upgrade");
     // The client's Close is answered once the target's bytes are over.
     let session = Arc::new(server::session(stream, pending, None).holding_close_answer());
+    session.set_receive_cap(OVERSIZE_READ);
     let tcp = match dialed {
         Some(tcp) => tcp,
         // `?dial=lazy`: the target is dialed once the client's first bytes come.
@@ -200,6 +222,10 @@ where
     loop {
         let f = session.read_frame().await.map_err(|_| None)?;
         match f.opcode {
+            frame::OPCODE_BINARY | frame::OPCODE_CONTINUATION if f.payload.len() > frame::FORWARD_MAX_FRAME => {
+                let _ = session.send_close(1009, &oversize()).await;
+                return Err(None);
+            }
             frame::OPCODE_BINARY | frame::OPCODE_CONTINUATION if !f.payload.is_empty() => {
                 return dial(host, plan, cfg).await.map(|tcp| (tcp, f.payload)).map_err(Some);
             }
@@ -283,6 +309,9 @@ pub(super) async fn pump<S, R, W>(
                     frame::OPCODE_BINARY | frame::OPCODE_CONTINUATION => {
                         if f.payload.is_empty() {
                             continue;
+                        }
+                        if f.payload.len() > frame::FORWARD_MAX_FRAME {
+                            return End::Close(1009, oversize());
                         }
                         let take = charge(&moved, f.payload.len(), cap);
                         if let Err(e) = to_target.write_all(&f.payload[..take]).await {
@@ -450,25 +479,5 @@ fn close_code(payload: &[u8]) -> u16 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_target_and_options_of_a_connect_path_are_read() {
-        let a = asked("/connect/github.com/22").unwrap();
-        assert_eq!((a.host.as_str(), a.port, a.lazy, a.family), ("github.com", 22, false, None));
-        let b = asked("/connect/2001:db8::1/22?family=6&dial=lazy&precheck=9999").unwrap();
-        assert_eq!((b.host.as_str(), b.family, b.lazy, b.precheck), ("2001:db8::1", Some(6), true, PRECHECK_CAP));
-        assert_eq!(asked("/connect/[::1]/443").unwrap().host, "::1");
-        assert_eq!(asked("/connect/h/22?precheck=soon").unwrap().precheck, Duration::ZERO);
-        for bad in ["/connect/h", "/connect//22", "/connect/h/0", "/connect/h/x", "/health", "/connect/a/b/22"] {
-            assert!(asked(bad).is_none(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn a_half_closed_session_ends_in_the_contracts_words() {
-        let idle = super::super::Limits::default().half_closed;
-        assert_eq!(half_closed(idle), "client half-closed, target idle for 15s");
-    }
-}
+#[path = "forward_tests.rs"]
+mod tests;

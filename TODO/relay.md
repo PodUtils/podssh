@@ -3846,7 +3846,7 @@ changes with the edge", which is not true of the role: it has no edge and gives 
   (`crates/podssh-cli/src/doctor/relay_checks.rs`, lines 39-52 at `366f511`).
 - Read: podssh's own relay role answers `/relays.json` with `you.edge_colo` null
   (`crates/podssh-relay/src/serve/docs.rs:89`) and its one host at rank 0 and score 0
-  (`crates/podssh-relay/src/serve/docs.rs:103-107`).
+  (`crates/podssh-relay/src/serve/docs.rs:103-109`).
 
 ## Approach
 
@@ -3991,7 +3991,7 @@ samples hold.
 - Read: the relay's `policy.note`, as #125 quotes it: "score_ms is a static estimate of client to
   relay to target round trip; probe /health on each host and keep the fastest for your path".
 - Read: podssh's own relay role serves its one host, with `you.edge_colo` null and a score of 0
-  (`crates/podssh-relay/src/serve/docs.rs:89`, `crates/podssh-relay/src/serve/docs.rs:103-107`), so
+  (`crates/podssh-relay/src/serve/docs.rs:89`, `crates/podssh-relay/src/serve/docs.rs:103-109`), so
   each call gets the same answer there, with no vantage to pin.
 - Read: podssh's default list takes the relay's order only where no rank and no samples hold for
   this egress, or with `RelayRank no` (`docs/relay.md:392-403`).
@@ -4227,7 +4227,7 @@ whole of it to each holder of a token.
 Read at `2042200`:
 
 - `crates/podssh-relay/src/serve/policy.rs:19-20` holds the choice in one `bool`, `private`;
-  `crates/podssh-relay/src/serve/policy.rs:167` says "if self.private {" and returns each address
+  `crates/podssh-relay/src/serve/policy.rs:174` says "if self.private {" and returns each address
   unchecked; else `:113` refuses the first address that is not public.
 - `crates/podssh-relay/src/serve/policy.rs:130-132` hands a name to the host's proxy unresolved only with
   `private`, so a role without `--allow-private` checks each address that it dials.
@@ -4235,10 +4235,10 @@ Read at `2042200`:
   `crates/podssh-cli/src/relay_serve.rs:230` says "private: s.allow_private", and the role behind a
   quick tunnel the same in `crates/podssh-cli/src/node_quick_relay.rs:114`.
 - Each road of the role goes through `Policy::plan`: `/connect/`
-  (`crates/podssh-relay/src/serve/forward.rs:110`), the resumable layer
+  (`crates/podssh-relay/src/serve/forward.rs:124`), the resumable layer
   (`crates/podssh-relay/src/serve/layer.rs:197`), the HTTP road
   (`crates/podssh-relay/src/serve/http_road/mod.rs:199`) and `/trace`
-  (`crates/podssh-relay/src/serve/docs.rs:170`); one change there serves each.
+  (`crates/podssh-relay/src/serve/docs.rs:187`); one change there serves each.
 - podssh has this list already for an exit: `podssh node --exit --routes` takes ranges
   (`crates/podssh-cli/src/node_exit.rs:96`), each a `Range` of `ADDR/BITS` or one address
   (`crates/podssh-cli/src/net/policy_words.rs`, lines 123 at `c3a9b89` and on), and an address that is not public is let
@@ -4264,7 +4264,7 @@ Read at `2042200`:
 2026-11-04 (the drafting agent of the triage). One word for one idea: the role's ranges are named
 `--routes`, as an exit's, and take ranges and single addresses, not names. Lost: the issue's
 `--allow-target` with names, as a name admits what the resolver says at the dial, and the check of each
-address is what holds (the policy checks addresses already, `crates/podssh-relay/src/serve/policy.rs:163-168`);
+address is what holds (the policy checks addresses already, `crates/podssh-relay/src/serve/policy.rs:170-175`);
 a second word for the exit's idea. A prefix with host bits is refused, as `ip route` refuses one,
 also for the exit, whose silent widening is the same fault.
 
@@ -4358,8 +4358,8 @@ and nothing says, or limits, what one key carried in a day. A restart forgets it
 
 Read at `2042200`:
 
-- One counter for both ways: `crates/podssh-relay/src/serve/forward.rs:263` says
-  "let moved = Arc::new(AtomicU64::new(0));", and `:353` ends the session at the cap;
+- One counter for both ways: `crates/podssh-relay/src/serve/forward.rs:289` says
+  "let moved = Arc::new(AtomicU64::new(0));", and `:382` ends the session at the cap;
   `crates/podssh-relay/src/serve/mod.rs:118` says "Payload bytes, both ways together." The counter
   dies with its session.
 - A token names no key: `crates/podssh-relay/src/serve/tokens.rs:61` MACs the expiry alone under the
@@ -4648,7 +4648,7 @@ Read at `2042200`:
 - The node's check of a standard sshd peeks for the version line in the same way
   (`PodUtils/podssh:crates/podssh-relay/src/reverse/sshd.rs:1-5`), each 20 ms (`:32`); the word is the node's
   (`crates/podssh-cli/src/flags/node.rs:134`).
-- The role's policy refuses a loopback target (`crates/podssh-relay/src/serve/policy.rs:165-168`), so an
+- The role's policy refuses a loopback target (`crates/podssh-relay/src/serve/policy.rs:172-175`), so an
   sshd of this host is no target of `/connect/`.
 - `TODO/serve.md:2389-2390` plans the same choice for `podssh serve --listen` (T-124, step 5).
 
@@ -4739,8 +4739,8 @@ listener given no sshd, and OpenSSH's login through the role's port fails.
 `2042200` as at this draft. The role's 30 s for a request's head is `HEAD_WAIT`:
 `crates/podssh-relay/src/serve/mod.rs:106` says "const HEAD_WAIT". The policy refuses the loopback
 as an address that is not public:
-`crates/podssh-relay/src/serve/policy.rs:170` says "self.unlisted(&wanted)", and
-`crates/podssh-relay/src/serve/policy.rs:219` says "ip.is_loopback()". What the Premise says of them
+`crates/podssh-relay/src/serve/policy.rs:177` says "self.unlisted(&wanted)", and
+`crates/podssh-relay/src/serve/policy.rs:226` says "ip.is_loopback()". What the Premise says of them
 holds. Its Approach, item 3, now follows the Decision of 2026-11-05.
 
 ## Done
@@ -5114,7 +5114,7 @@ role's forward road.
 
 - `docs/relay.md:618` says "is no TCP half-close. But the target's bytes still come after the client's",
   measured on the default relay on 2026-10-09.
-- `crates/podssh-relay/src/serve/forward.rs:300` says "return End::Client;": the client's Close
+- `crates/podssh-relay/src/serve/forward.rs:329` says "return End::Client;": the client's Close
   ends the pump of both ways, after `to_target.shutdown()`.
 
 ## Approach
@@ -5254,10 +5254,10 @@ patch and rebuild the binary.
   `crates/podssh-cli/src/relay_serve.rs:148` (`get("keepalive")`),
   `crates/podssh-cli/src/relay_serve.rs:142` (the parser, 1 to 3600 s) and
   `crates/podssh-cli/src/relay_serve.rs:231` (`Limits { keepalive, ..Limits::default() }`).
-- `/relays.json` is written from `cfg.limits`: `crates/podssh-relay/src/serve/docs.rs:109` writes
+- `/relays.json` is written from `cfg.limits`: `crates/podssh-relay/src/serve/docs.rs:111` writes
   `connect_timeout_ms`, `idle_timeout_ms`, `max_session_ms` and `max_session_bytes`. It does not
   write the keepalive.
-- `half_closed` is read at `crates/podssh-relay/src/serve/forward.rs:166`. It bounds the drain
+- `half_closed` is read at `crates/podssh-relay/src/serve/forward.rs:188`. It bounds the drain
   after a client's Close and has no field in the contract.
 - A client only lowers its budgets to the published values. `PodUtils/podssh:crates/podssh-relay/src/relay.rs:81`
   takes the margin from the compiled cap, and `PodUtils/podssh:crates/podssh-relay/src/relay.rs:82` uses
@@ -5751,7 +5751,7 @@ Plant: change one byte of a codec; the vector test fails.
   through `podssh_ws::frame`. Only the relay role's tokens are podssh's own code
   (`crates/podssh-relay/src/serve/tokens.rs`).
 - "A test vector exists for iroh's tickets only" (`docs/design.md:1604`) held at the reading of the
-  entry; since T-712, `docs/relay.md:2076` gives vectors of the liveness member too, and
+  entry; since T-712, `docs/relay.md:2077` gives vectors of the liveness member too, and
   `pod-identity`'s tests pin the key of the seed `0x11` (which `grants.json` uses, so both agree).
 - The Approach's `HELLO` is the layer's `GREETING` and `OPEN` (`Hello` in `pod-session`): the page
   names those records.
@@ -6703,7 +6703,7 @@ legs), its mint or session setup, or the study's client (tokio-tungstenite 0.24)
 
 ## Decision
 
-2026-11-17. No change of the role. Its forward session is one task (`crates/podssh-relay/src/serve/forward.rs:366`,
+2026-11-17. No change of the role. Its forward session is one task (`crates/podssh-relay/src/serve/forward.rs:395`,
 both directions in one `select!`, no queue between its legs), and the split is the multi-thread runtime's placement
 of the tasks that wake on each socket: on one thread the run has one mode. Lost: a runtime of one thread for the role
 (its sessions would share one core), or a pinning of each session (a cost on every session for a rate that, in its
@@ -7630,7 +7630,7 @@ Drafted 2026-12-03 (no build in the draft; the lead fills each UNVERIFIED).
   deployment (CERT-1)", in both modes (`crates/podssh-cli/src/relay_serve/cover.rs:32`, as this entry changed it).
 - The route of `/llms-full.txt` answered `docs::SPEC`, an `include_str!` of
   `crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt`, the pinned copy of the default relay's document
-  (`crates/podssh-relay/src/serve/routes.rs:156`, as this entry changed it).
+  (`crates/podssh-relay/src/serve/routes.rs:162`, as this entry changed it).
 - A reverse request whose token opens no pair logged `cfg.refused(.., "reverse: forbidden", None)`, the client's words
   alone (`crates/podssh-relay/src/serve/reverse/mod.rs:143`, as this entry changed it).
 - `Refused::logged` of a target not dialed was `refused {target}: {why}`
@@ -8019,3 +8019,82 @@ ssh relay since 2026-12-08, refused a client that its Cloudflare fallback serves
   --lib`: 308 passed; `cargo test -p podssh-cli --features iroh --lib`: passed; clippy `-D warnings`: clean.
 - Under the freeze of `serve/` (COORD-175, PodUtils/podcrates#313) this is a fix that podcrates ports, told in the
   COORD issue of podssh's fixes.
+
+# T-1137: The relay role's answers as the default relay's live suite reads a middleware: HTTP/2 requests, the path token, the frame cap, the order of checks, `auth`
+
+**Source:** the default relay's live suite against the middleware `mw-lax-1` (its T-071, 2026-12-08: 3 passed, 25
+failed, 18 skipped, each failure Node over HTTP/2), given by the operator's setup session; and the ts relay's
+acceptance of the middleware (a refused key's line each 5 s)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+- Node's `fetch` over HTTP/2 got `NGHTTP2_HTTP_1_1_REQUIRED` for each request but five documents and the mint
+  (`/llms.txt`, `/v1/pair`, `/v1/status/...`); undici does not ask again over HTTP/1.1.
+- `/t/<token>/connect/<host>/<port>`, the contract's path form of a token, got 404.
+- A client frame of 300 KiB got Close 1002 with no reason; the contract's is `1009 frame larger than 262144 bytes`.
+- `/connect/127.1/22` with no upgrade got 426, where the default relay checks the target first (400); each GET with no
+  upgrade got 426 before its target, token, policy or route was checked.
+- An IPv4 address with `?family=6` got 403 ("dials no address of it"), where the contract's is the 502 of no IPv6
+  route out.
+- `/relays.json` had no `auth` object.
+- DERP said each refusal of a key: a stranger's client that retries each 5 s writes a line each 5 s.
+
+## Premise
+
+- `http2/stream.rs` `whole` served five paths and reset each other request with `HTTP_1_1_REQUIRED`.
+- `forward::connect` checked the upgrade before the target and its policy.
+- `pod-ws`'s session reader closes a frame past its receive cap with 1002 and no reason (PodUtils/podcrates:
+  crates/pod-ws/src/session.rs at `v0.88.0`, line 363), a crate that podssh took.
+- An IPv6 literal already got the 502 before the upgrade, measured on `mw-lax-1` over HTTP/1.1; over HTTP/2 that 502
+  reaches undici as a bare error.
+
+## Approach
+
+1. Over HTTP/2, each request that is no extended CONNECT is answered whole, but the HTTP road's and the probes'.
+2. `routes::path_token`: `/t/<token>/REST` is `/REST` with the token, its percent-encoding read, as `X-Relay-Token`
+   where none came, as the default relay's `splitPathToken`; a broken encoding is 400.
+3. A forward session reads frames up to four times `FORWARD_MAX_FRAME` and closes one past it with 1009 and the
+   contract's words; past that size `pod-ws`'s 1002 stays, asked of podcrates in COORD-169.
+4. `forward::connect`: the token, the target (digits and dots that are no IPv4 address of four parts are a bad
+   target), the policy and the route, then the upgrade's 426.
+5. `?family=6` with an IPv4 address on a host of no IPv6 route: the 502 of `NO_IPV6_ROUTE`.
+6. `/relays.json` `auth`: `token_required`, `allow`, `token_forms`, as the default relay writes them.
+7. DERP says a refused key once in ten minutes, with the count of the refusals between.
+
+## Decision
+
+- **The contract's version stays `2026-10-03-r2`** in `/health`. The default relay's `2026-12-08-rN` is the version of
+  its deployment (`worker/src/config.js` `VERSION`), which moves with each Worker's change, and it holds the
+  Worker's own parts (the middleware discovery, the flow control's `1013 client receive stalled`) that the role does
+  not serve. podcrates' model of the contract (PodUtils/podcrates@T-3102, PodUtils/podcrates@T-3104) gives the version that each server states. Lost:
+  the Worker's version in the role's `/health`, which would claim parts that the role lacks.
+
+## Prove
+
+- Against a role on the loopback: each of the seven, over HTTP/1.1 and HTTP/2; Node 26's `fetch`.
+- The tests of the role: `cargo test -p podssh-relay` (each `relay_serve_*` and the unit tests), `cargo test
+  -p podssh-cli` (the lib, `relay_conform`, `relay_serve*`, `relay_spec`, `cover_*`).
+
+## Done
+
+2026-12-08, done (Linux x86_64, Rust 1.99.1, Node 26.14.0):
+
+- Against a role on the loopback: `/connect/[2606:4700:4700::1111]/853`, the same bare and `1.1.1.1:853?family=6`
+  each 502 `this relay's host has no IPv6 route out`; `/connect/127.1/22` with no upgrade 400 and
+  `/connect/github.com/22` 426; `/t/<token>/connect/127.0.0.1/9022` 101 with the banner and an echo, with a bad token
+  403; over HTTP/2 `/health`, `/relays.json`, `/llms.txt`, `/llms-full.txt`, `/v1/status/...`, `/trace` and
+  `POST /v1/pair` each answered over HTTP/2; Node 26's `fetch` of `/health`, `/llms.txt`, `/v1/status/...`,
+  `POST /v1/pair` and `POST /v1/mint` each an answer; a frame of 262144 bytes taken and one of 307200 closed `1009
+  frame larger than 262144 bytes`; `auth` in `/relays.json`.
+- `cargo test -p podssh-relay --features "serve iroh-serve derp quic quick plain-ws"` with each `relay_serve_*` and
+  `relay_meet*`: passed (the first run found `[::1]?family=6`, the host's own loopback, refused by too wide a check;
+  the check is now an IPv4 address's alone); the lib, 310 passed. `cargo test -p podssh-cli --features iroh --lib
+  --test relay_conform --test relay_serve --test relay_serve_budget --test relay_serve_doc --test
+  relay_serve_iroh_net --test relay_serve_node --test relay_serve_start --test relay_spec --test cover_credential
+  --test cover_refusal`: passed (1553 in the lib).
+- Under the freeze of `serve/` (COORD-175), a fix that podcrates ports (COORD-169).

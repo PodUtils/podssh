@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1062 entries: 2 open, 19 partial, 16 blocked, 1025 done.**
+**1063 entries: 2 open, 19 partial, 16 blocked, 1026 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 1 | 1 |
-| P1 | 0 | 5 | 3 | 119 | 127 |
+| P1 | 0 | 5 | 3 | 120 | 128 |
 | P2 | 1 | 11 | 5 | 387 | 404 |
 | P3 | 1 | 3 | 8 | 518 | 530 |
-| **All** | 2 | 19 | 16 | 1025 | 1062 |
+| **All** | 2 | 19 | 16 | 1026 | 1063 |
 
 ## Entries
 
@@ -1138,3 +1138,4 @@ repository and CI).
 | [T-1134](ts.md) | P2 | S | M10 | feature | done | `podssh ts` takes several relays, and tries the default relay's middlewares first |
 | [T-1135](relay.md) | P2 | M | M10 | feature | blocked | The relay client dials a preferred middleware first, and the iroh road lists the operator's relays with a minted token |
 | [T-1136](relay.md) | P1 | S | M10 | defect | done | The relay role takes a forward token in `?token=`, as the contract and the default relay do |
+| [T-1137](relay.md) | P1 | S | M10 | defect | done | The relay role's answers as the default relay's live suite reads a middleware: HTTP/2 requests, the path token, the frame cap, the order of checks, `auth` |

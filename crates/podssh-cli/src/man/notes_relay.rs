@@ -409,9 +409,9 @@ pub const RELAY: &[&str] = &[
      extended CONNECT and 16 streams at once. Each stream has a window of 1 MiB in one of 16 MiB for the \
      connection. So the sessions of a client's process are streams of one connection. A CONNECT whose :protocol is \
      websocket is the upgrade of its path, with its token and its checks. It is answered 200 where the upgrade is \
-     answered 101; GET /health, /relays.json, /trace and /llms-full.txt, and POST /v1/mint, answer there too; \
-     another request, such as the HTTP road's, a probe's or a pair's, is asked for again over HTTP/1.1. The answer \
-     is HTTP_1_1_REQUIRED, which a client of HTTP/2 follows at once. A connection with no stream for 2 minutes \
+     answered 101. Each other request answers there too, whole: the documents, the mint and a pair's calls. The \
+     HTTP road's requests and the probes' are asked for again over HTTP/1.1. The answer is HTTP_1_1_REQUIRED, \
+     which a client of HTTP/2 follows at once. A connection with no stream for 2 minutes \
      ends. --http2 no offers http/1.1 alone, as before; the first line says which.",
     "--quic yes serves QUIC too, on UDP at the address and port of --listen. The role binds that port with its \
      listener, before it gives up its capabilities; PODSSH_LISTEN=no refuses it with the listener, and a port of \

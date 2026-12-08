@@ -69,12 +69,18 @@ async fn serve_surface<S>(
 ) where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let Some((head, pending, first)) = (match read {
+    let Some((mut head, pending, mut first)) = (match read {
         Some(read) => Some(read),
         None => head_of(&mut stream).await,
     }) else {
         return;
     };
+    // The contract's path form of a token, `/t/<token>/...` (T-1136).
+    match path_token(&mut head) {
+        Ok(true) => first = head.target.split('?').next().unwrap_or_default().to_string(),
+        Ok(false) => {}
+        Err(why) => return answer(&mut stream, request::refusal(400, why, &[])).await,
+    }
     let path = head.target.split('?').next().unwrap_or_default().to_string();
     let route = surface::classify(&head.method, &path);
     let cover = cfg.cover.clone();
@@ -189,6 +195,51 @@ async fn serve_surface<S>(
     }
 }
 
+/// The contract's path form of a token, as the default relay reads it: a
+/// target `/t/<token>/REST` is `/REST` (`/` with none), with the token, its
+/// percent-encoding read, as if in `X-Relay-Token` where the request sends
+/// none (T-1136); `Ok(true)` where the target changed. A token whose encoding
+/// does not read is a `400`. No line says the target.
+pub(super) fn path_token(head: &mut request::Request) -> Result<bool, &'static str> {
+    const MALFORMED: &str = "relay: malformed percent-encoding in the token path";
+    let Some(rest) = head.target.strip_prefix("/t/") else { return Ok(false) };
+    let end = rest.find(['/', '?']).unwrap_or(rest.len());
+    let (encoded, tail) = rest.split_at(end);
+    if encoded.is_empty() {
+        return Ok(false);
+    }
+    let token = percent_decoded(encoded).ok_or(MALFORMED)?;
+    let target = match tail.strip_prefix('?') {
+        Some(query) => format!("/?{query}"),
+        None if tail.is_empty() => "/".to_string(),
+        None => tail.to_string(),
+    };
+    head.target = target;
+    if head.header("x-relay-token").is_none() {
+        head.headers.push(("x-relay-token".to_string(), token));
+    }
+    Ok(true)
+}
+
+/// `text` with each `%XX` read; none for a `%` that two hex digits do not
+/// follow, a byte that is no UTF-8, or a control byte.
+fn percent_decoded(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let (mut out, mut i) = (Vec::with_capacity(bytes.len()), 0);
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = text.get(i + 1..i + 3)?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    let token = String::from_utf8(out).ok()?;
+    (!token.bytes().any(|b| b < 0x20 || b == 0x7f)).then_some(token)
+}
+
 /// Whether the upgrade carries a cover credential that this role's pinned
 /// issuer signed, for this name, now, and bound to this connection's
 /// exporter. One already spent is refused as a replay.
@@ -267,4 +318,44 @@ where
 async fn close<S: AsyncWrite + Unpin>(stream: &mut S, reply: Vec<u8>) -> bool {
     answer(stream, reply).await;
     false
+}
+
+#[cfg(test)]
+mod path_token_tests {
+    use super::*;
+
+    fn head(target: &str, header: Option<&str>) -> request::Request {
+        let mut headers = Vec::new();
+        if let Some(token) = header {
+            headers.push(("x-relay-token".to_string(), token.to_string()));
+        }
+        request::Request { method: "GET".into(), target: target.into(), minor: 1, headers }
+    }
+
+    /// The path form gives the target its rest and the token its header;
+    /// a header that came wins; a broken encoding is refused; any other
+    /// target stays.
+    #[test]
+    fn the_path_form_of_a_token_is_read_as_the_default_relay_reads_it() {
+        let table = [
+            ("/t/ephm1.9.forward.ab/connect/github.com/22", None, "/connect/github.com/22", Some("ephm1.9.forward.ab")),
+            ("/t/a%2Eb/connect/h/22?dial=lazy", None, "/connect/h/22?dial=lazy", Some("a.b")),
+            ("/t/tok", None, "/", Some("tok")),
+            ("/t/tok?x=1", None, "/?x=1", Some("tok")),
+            ("/t/tok/connect/h/22", Some("hdr"), "/connect/h/22", Some("hdr")),
+        ];
+        for (target, header, want, token) in table {
+            let mut h = head(target, header);
+            assert_eq!(path_token(&mut h), Ok(true), "{target}");
+            assert_eq!((h.target.as_str(), h.header("x-relay-token")), (want, token), "{target}");
+        }
+        for target in ["/connect/h/22", "/t/", "/tea/x"] {
+            let mut h = head(target, None);
+            assert_eq!(path_token(&mut h), Ok(false), "{target}");
+            assert_eq!(h.target, target);
+        }
+        for bad in ["/t/a%zz/connect/h/22", "/t/a%2/connect/h/22", "/t/%0a/connect/h/22", "/t/%ff/x"] {
+            assert!(path_token(&mut head(bad, None)).is_err(), "{bad}");
+        }
+    }
 }
