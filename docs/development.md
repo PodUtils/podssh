@@ -969,7 +969,7 @@ checks that each binary has the first two roads, and the gate's step
   (natively where the runner runs 32-bit ARM, else under QEMU), with the
   same check (T-218);
 - a static musl binary for riscv64, cross-compiled with `cargo-zigbuild`
-  (zig 0.16.0, checked by its sum) in `rust:1-alpine` on a native runner,
+  (zig 0.17.1, checked by its sum) in `rust:1-alpine` on a native runner,
   with the same check; it runs on the runner under QEMU (T-218). Zig comes
   from a community mirror of `scripts/zig-mirrors.txt` in a random order,
   else from ziglang.org, which asks CI not to depend on it; a mirror that

@@ -31,7 +31,7 @@ jobs:
       # A release binary of cargo-deny, checked against its checksum.
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cargo-deny@0.20.2
+          tool: cargo-deny@0.22.2
 
       - name: advisories, licenses, duplicates and sources
         run: cargo deny --locked check advisories licenses bans sources

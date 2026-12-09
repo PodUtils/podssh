@@ -8622,7 +8622,7 @@ them), `cargo test -p podssh-cli --lib` (1543 passed, `man::llms` among them), `
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8645,6 +8645,35 @@ to them, or to say which old version it needs. podssh pins zig 0.16.0, cargo-zig
 ## Prove
 
 `gh workflow run release.yml --ref main` and `gh workflow run deny.yml --ref main`: both pass with the new pins.
+
+## Correction
+
+`.github/workflows/release.yml` pins the three tools twice (the armv7 job, `.github/workflows/release.yml:240-242`, and the
+riscv64 job, `.github/workflows/release.yml:311-313`); `docs/development.md:972` names the zig version.
+
+## Done
+
+2026-12-09, merged; the zig sum read again from ziglang.org's index by the lead (the same sum and size). Moved: `release.yml` (both jobs) `ZIG_VERSION` 0.16.0 to 0.17.1, `ZIG_SHA256` to
+`3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a`, `ZIGBUILD_VERSION` 0.23.4 to 0.24.1;
+`deny.yml` `tool: cargo-deny@0.22.2`; `docs/development.md` names zig 0.17.1. No other live pin of the three tools
+exists (`scripts/`, `.github/`, `docs/`; the old versions remain only in the history of closed entries and STATUS rows).
+
+- The zig sum is `shasum` of `0.17.1` -> `x86_64-linux` in <https://ziglang.org/download/index.json> (read through
+  fetch.web.pkgforge.dev), for `zig-x86_64-linux-0.17.1.tar.xz` (57411036 bytes), the name that `scripts/fetch-zig.sh`
+  downloads. Cross-check: the same file from the mirror pkg.alexrp.com (of `scripts/zig-mirrors.txt`) hashed to the same
+  value. static-pkgs' `SHA256SUMS` for `zig-0.17.1` lists only its repacked files (static-pkgs#32), so it holds no sum of
+  this file.
+- cargo-zigbuild 0.24.0 and 0.24.1 (commits `v0.23.4...v0.24.1`, read through the forge service): support for zig 0.17
+  ("Test zig 0.17.0", "drop -Wl,-O1 for zig 0.17 and newer"), Cargo global flags before the subcommand, NetBSD targets;
+  no flag of `cargo zigbuild` removed, and podssh's call (`cargo zigbuild --locked --release --target T -p podssh-cli`)
+  is as before. Its `rust-version` is 1.88; the jobs build it with the image's stable Rust.
+- cargo-deny 0.20.2 to 0.22.2 (its releases): 0.20.2 had already removed deprecated CLI options; 0.21 and 0.22 add
+  diagnostics (`advisory-withdrawn`, `patched`, build-script checks) and make `advisories.unmaintained` default to the
+  `workspace` scope (less strict than before). No key of `deny.toml` is renamed or removed, so it is unchanged; podssh's
+  commands (`cargo deny --locked check advisories licenses bans sources`) are as before. 0.22.3 (2026-12-03) exists;
+  the pin follows static-pkgs' 0.22.2.
+- Waits: `gh workflow run release.yml --ref main` (both Zig jobs) and `gh workflow run deny.yml --ref main` on the
+  pushed commit, then the COORD answer `(to static-pkgs)` with it.
 
 # T-1191: The whole suite on a fresh Debian 13 host, as root in a user namespace: seven targets fail
 
