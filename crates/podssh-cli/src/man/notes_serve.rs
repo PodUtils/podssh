@@ -44,7 +44,8 @@ pub const SERVE: &[&str] = &[
      node://user@NAME, podssh cp or sftp to node://NAME. That goes through the relay, with the node's end-to-end \
      channel and resumable layer. A host with no sshd, which may not listen, gives a shell and its files this way. The \
      keys, the host key and the other flags are those of --stdio; --stdio and NAME are one of the two (64). A NAME \
-     that is no label of a pair is refused (64) before serve says a line of its start. The node's \
+     with no pair stored under it, and no other road, is refused (78). One that is no label is refused (64). \
+     Each is said before serve says a line of its start. The node's \
      lines say serving podssh serve, in this process. Whoever holds the pair's connect token reaches serve, whose \
      authorized keys alone guard each login. SIGHUP reads the keys again for each session of the node, as \
      with --stdio, and --revoke-ends-sessions ends a removed key's sessions there too. One serve NAME of a user \
@@ -115,8 +116,7 @@ pub const SERVE: &[&str] = &[
      russh's rsa crate. An RSA key outside 2048 to 8192 bits, or a key that is not Ed25519, ECDSA or RSA, \
      is refused (78). --host-key also takes a key file of a TPM (podssh keygen -t ecdsa-tpm): the TPM signs each \
      key exchange, and serve holds no private key. Such a key must sign at the start: with no TPM, or after the \
-     boot state changed, serve does not start (78). serve NAME with no pair stored under NAME, and no other road, \
-     is refused (78) before a host key is made.",
+     boot state changed, serve does not start (78).",
     "A command (exec) runs as SHELL -c COMMAND. A shell request runs the shell as a login shell (its argv[0] the \
      shell's name after a dash). Each runs as the user that runs serve, on three pipes: stdout comes as data and \
      stderr as extended data, apart. Each child leads a session of its own (setsid), in HOME when it is a directory, \

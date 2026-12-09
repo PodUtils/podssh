@@ -190,6 +190,10 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
     if let Err(refusal) = one_mode(args).and_then(|()| crate::serve_node::check(args)) {
         return refused(err, refusal);
     }
+    // A NAME with no pair and no other road, before any line of the start (T-1233).
+    if let Some(refusal) = args.name.as_deref().and_then(|name| crate::serve_node::pair_first(args, name)) {
+        return refused(err, refusal);
+    }
     // The addresses and the caps are checked before anything binds or reads.
     let caps = crate::serve_listen::Caps {
         max_connections: args.max_connections.as_deref(),

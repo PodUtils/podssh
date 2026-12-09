@@ -135,6 +135,30 @@ fn roads(paired: bool) -> &'static str {
     }
 }
 
+/// The door of a node with no `--allow`, read before serve's own, so that
+/// the line names `up` and what to give (T-1233). A node key that is
+/// missing is made here and shown, as it is in no net yet; a net by `--net-url`
+/// is read by the node later, so only a key just made is refused for it.
+fn door_check(args: &UpArgs, name: &str) -> Result<(), Refusal> {
+    if args.allow.is_some() {
+        return Ok(());
+    }
+    let place = crate::channel::node_place(name, None, false)?;
+    let key = crate::channel::load_node_key(&place)?;
+    let me = key.identity.public();
+    let kept = key.path.as_deref().map_or_else(String::new, |p| format!(" (kept in {})", p.display()));
+    let why = match crate::net::admit::member_door(&me) {
+        Ok(_) => return Ok(()),
+        Err(_) if args.net_url.is_some() && !key.made => return Ok(()),
+        Err(why) if key.made => format!("this host's node key {me}{kept} is new, and {why}"),
+        Err(why) => why,
+    };
+    Err(Refusal::usage(format!(
+        "{why}: the net's policy is the door, and no client can come in; the owner of the net runs \
+         podssh net add {name} {me}, or give --allow FILE"
+    )))
+}
+
 /// `podssh up`: its code.
 pub fn run(args: &UpArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let serve = match serve_args(args, crate::settings::here(), store::held_or_none().is_some()) {
@@ -144,6 +168,9 @@ pub fn run(args: &UpArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let name = serve.name.clone().unwrap_or_default();
     if serve.print_unit {
         return crate::node_install::print::serve(&serve, out, err);
+    }
+    if let Err(refusal) = door_check(args, &name) {
+        return refusal.report("up", err);
     }
     // One line each: the name, the roads, the clients; the unit's place is
     // the line of the install that follows.

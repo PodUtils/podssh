@@ -135,6 +135,13 @@ pub(crate) fn node_of(args: &ServeArgs, name: &str) -> NodeArgs {
     }
 }
 
+/// The refusal of serve NAME with no pair stored and no other road (78; 64
+/// for a label the store cannot take), said before the first line of the
+/// start: a read of the node's flags that makes and starts nothing (T-1233).
+pub(crate) fn pair_first(args: &ServeArgs, name: &str) -> Option<Refusal> {
+    crate::node_serve::no_road(&node_of(args, name))
+}
+
 /// What serve NAME's node needs before the host key is made: the token of
 /// `--tunnel-token-file` (78 for a file that others can read, or a link),
 /// the steps of `podssh node` before its run, and a road that can carry

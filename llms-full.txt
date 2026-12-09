@@ -12485,7 +12485,8 @@ podssh serve
   relay, with the node's end-to-end channel and resumable layer. A host with no
   sshd, which may not listen, gives a shell and its files this way. The keys,
   the host key and the other flags are those of --stdio; --stdio and NAME are
-  one of the two (64). A NAME that is no label of a pair is refused (64) before
+  one of the two (64). A NAME with no pair stored under it, and no other road,
+  is refused (78). One that is no label is refused (64). Each is said before
   serve says a line of its start. The node's lines say serving podssh serve, in
   this process. Whoever holds the pair's connect token reaches serve, whose
   authorized keys alone guard each login. SIGHUP reads the keys again for each
@@ -12718,9 +12719,7 @@ podssh serve
   ECDSA or RSA, is refused (78). --host-key also takes a key file of a TPM
   (podssh keygen -t ecdsa-tpm): the TPM signs each key exchange, and serve
   holds no private key. Such a key must sign at the start: with no TPM, or
-  after the boot state changed, serve does not start (78). serve NAME with no
-  pair stored under NAME, and no other road, is refused (78) before a host key
-  is made.
+  after the boot state changed, serve does not start (78).
 
   A command (exec) runs as SHELL -c COMMAND. A shell request runs the shell as
   a login shell (its argv[0] the shell's name after a dash). Each runs as the
@@ -13663,7 +13662,7 @@ podssh up
 
   With no NAME, up reads the net's document held here and takes the member
   whose key this host keeps as node-NAME.key. None, or two: one line says so,
-  and the exit is 64. Up makes no key.
+  and the exit is 64. That run makes no key; give NAME to make one.
 
   The net comes from --net-url and --net-owner, or from NetUrl and NetOwner of
   the settings file. Else it is the document that this host holds (podssh net
@@ -13672,10 +13671,12 @@ podssh up
   taken.
 
   The node serves the DERP road, which needs no pair, and a pair kept under
-  NAME beside it. The net's policy is its door. With --allow FILE, the podssh
-  keys of FILE pass that door too. A tag is the owner's to give in the policy,
-  so up has no flag for one. A flag that podssh serve has and up has not stays
-  on podssh serve.
+  NAME beside it. The net's policy is its door. A missing node key is made at
+  the first run. A node that the net does not name is refused (64), with its
+  key and the podssh net add line. With --allow FILE, the podssh keys of FILE
+  pass that door too. A tag is the owner's to give in the policy, so up has no
+  flag for one. A flag that podssh serve has and up has not stays on podssh
+  serve.
 
   The door checks a client's podssh key, never its SSH key. On the client it is
   client.key in the cache, or the file of --client-key. podssh status --keys

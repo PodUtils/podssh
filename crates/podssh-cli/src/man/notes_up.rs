@@ -6,12 +6,13 @@ pub const UP: &[&str] = &[
      NAME with the defaults of a net, and nothing else runs. NAME is the node's name in the net's document, as \
      podssh net add NAME KEY wrote it. A client reaches it with podssh ssh NAME.",
     "With no NAME, up reads the net's document held here and takes the member whose key this host keeps as \
-     node-NAME.key. None, or two: one line says so, and the exit is 64. Up makes no key.",
+     node-NAME.key. None, or two: one line says so, and the exit is 64. That run makes no key; give NAME to make one.",
     "The net comes from --net-url and --net-owner, or from NetUrl and NetOwner of the settings file. Else it is the \
      document that this host holds (podssh net join). With none of them, one line says what is missing, and \
      the exit is 64. The owner's signature is the trust: a document of another owner is never taken.",
     "The node serves the DERP road, which needs no pair, and a pair kept under NAME beside it. The net's policy is \
-     its door. With --allow FILE, the podssh keys of FILE pass that door too. A tag is the owner's to give in the \
+     its door. A missing node key is made at the first run. A node that the net does not name is refused (64), \
+     with its key and the podssh net add line. With --allow FILE, the podssh keys of FILE pass that door too. A tag is the owner's to give in the \
      policy, so up has no flag for one. A flag that podssh serve has and up has not stays on podssh serve.",
     "The door checks a client's podssh key, never its SSH key. On the client it is client.key in the cache, or the \
      file of --client-key. podssh status --keys shows it, in the row client. The owner adds it with podssh net add \

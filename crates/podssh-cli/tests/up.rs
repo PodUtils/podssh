@@ -85,3 +85,17 @@ fn up_is_in_the_help() {
     assert_eq!(rc, Some(0));
     assert!(out.lines().any(|l| l.trim_start().starts_with("up ")), "{out}");
 }
+
+/// A node with no key and no `--allow` (T-1233): the key is made and shown in
+/// a line of `up` (64) that names what to run, not the line of `--derp`.
+#[test]
+fn up_with_no_node_key_makes_it_and_names_the_line_to_run() {
+    let home = scratch("t1233-no-key");
+    let args = ["up", "w1", "--net-url", "https://net.example/fleet.doc", "--net-owner", OWNER];
+    let (rc, out, err) = podssh(&home.0, &args);
+    assert_eq!(rc, Some(64), "{err}");
+    assert_eq!(err.trim_end().lines().count(), 1, "one line: {err}");
+    assert!(err.contains("podssh up:") && err.contains("is new") && err.contains("podssh net add w1 "), "{err}");
+    assert!(!err.contains("--derp"), "{err}");
+    assert!(out.is_empty(), "{out}");
+}

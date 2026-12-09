@@ -9113,7 +9113,7 @@ client that sends no version line is closed at 3 s. Idle clients so hold every p
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9126,7 +9126,15 @@ client that sends no version line is closed at 3 s. Idle clients so hold every p
 
 ## Premise
 
-- UNVERIFIED: each as the tester saw it at `146d055`.
+- Verified in the code (draft, no build). Item 1: `crates/podssh-cli/src/serve.rs` ran `serve_node::before_key`
+  (which holds the pair check, `node_serve::no_road`) only after serve's three start lines (privsep, capabilities,
+  cgroup). `pairs::stored` gives 78 for a missing pair, `pairs::check_label` 64 for a label the store cannot take;
+  `src/man/notes_serve.rs` said 64 in one note and 78 in another.
+- Item 2: `node_derp::door_of` (`src/node_derp.rs`) reads the door before the node's key is made, so a fresh `up NAME`
+  with no `--allow` stopped at "--derp needs --allow FILE ... (the node has no key yet ...)": the key was never made
+  and the line was serve's. `up_name.rs` said "up NAME makes the key and shows it", the manual "Up makes no key": neither
+  was true of the run. The net's door (`Door::Net`) is already passed on when the key is a member, so a net held
+  needs no `--allow` once the owner has added the key; the failure was the missing key and the wording.
 
 ## Approach
 
@@ -9134,9 +9142,32 @@ client that sends no version line is closed at 3 s. Idle clients so hold every p
 2. `up`'s lines and the manual agree on who makes the node's key; `up` with a net held needs no `--allow` where the
    policy is the door, or the manual says it does; each line names `up`.
 
+## Decision
+
+1. One code for a missing pair: 78 (a missing configuration, as `pairs::stored` already gives); 64 stays for a label
+   the store cannot take, which is a usage error. Alternative, 64 for both: loses, as the pair is a stored fact, not
+   a word of the command line. The check moved to `serve_node::pair_first`, called right after `one_mode` and `check`;
+   `before_key` still runs it again later (it reads, makes nothing).
+2. `up` makes the node key when it is missing (`up NAME makes the key and shows it` is kept as true, `up_name.rs`
+   keeps its line) and refuses with one line of `up` (64) that names the key and `podssh net add NAME KEY`, or
+   `--allow FILE`. The door passes the net as before: it needs no `--allow` once the net names the key. Alternative,
+   up makes no key (the manual's old line): loses, as the owner needs the key to add it and `up` is where the user is.
+   Where the net comes by `--net-url`, the node reads it later, so only a key just made is refused early.
+   The manual's "Up makes no key" is narrowed to the run with no NAME.
+
 ## Prove
 
 `cargo test -p podssh-cli --test serve_node --test up` (or the targets of `serve NAME` and `up`).
+
+## Done
+
+`serve.rs` and `serve_node.rs` (`pair_first`: `serve NAME` with no pair in the net is refused with one line and 78
+before any start line or host key), `up.rs` (`door_check`: a missing node key is made, its public line shown, and
+the `podssh net add` line to run named, exit 64), `man/notes_serve.rs`, `man/notes_up.rs`. Measured 2026-12-09,
+Linux x86_64: `cargo test -p podssh-cli --test serve_node` 6 passed (the new
+`name_with_no_pair_is_refused_before_a_host_key_is_made` among them), `--test up` 5 passed
+(`up_with_no_node_key_makes_it_and_names_the_line_to_run`), `--test serve_service` 6 and `--test man_page` 12
+passed, `--lib` 1683 passed; clippy with `-D warnings` clean.
 
 # T-1234: The smaller lines of the seventh outside pass
 

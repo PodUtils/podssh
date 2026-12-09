@@ -131,8 +131,15 @@ fn name_with_no_pair_is_refused_before_a_host_key_is_made() {
     assert_eq!(out.status.code(), Some(78), "{err}");
     assert!(err.contains("no pair is stored under \"nopair\""), "{err}");
     assert!(!err.contains("host key"), "no key was said: {err}");
+    // One line, the refusal: no line of serve's start comes before it (T-1233).
+    assert_eq!(err.trim_end().lines().count(), 1, "one line: {err}");
     let made = s.home.join("cache").join("podssh").join("serve_host_ed25519_key");
     assert!(!made.exists(), "a host key was made: {}", made.display());
+    // A label that the store cannot take is a usage error, also before any line.
+    let args = ["serve", "Not A Label!", "--authorized-key", key].map(String::from);
+    let out = s.command(&args).stdin(Stdio::null()).output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!((out.status.code(), err.trim_end().lines().count()), (Some(64), 1), "{err}");
 }
 
 /// A flag of the node with `--stdio` is a usage error that names it (T-1075).
