@@ -37,6 +37,7 @@ fn text_of(path: &Path) -> Result<String, String> {
     Ok(text)
 }
 
-#[cfg(test)]
+// Its one test sets a file's mode, which Windows has not.
+#[cfg(all(test, unix))]
 #[path = "lease_file_tests.rs"]
 mod tests;

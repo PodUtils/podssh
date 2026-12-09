@@ -147,10 +147,18 @@ fn open_source(req: &Request) -> Result<Opened, (i32, String)> {
         }
         Source::File(path) => {
             let said = |e: std::io::Error| (Fault::NoInput.code(), format!("{path}: {}", podssh_ws::text::said(&e)));
-            let file = std::fs::File::open(path).map_err(said)?;
+            let not_file = || (Fault::NoInput.code(), format!("{path}: not a file; the inbox takes one file"));
+            // Windows refuses to open a directory ("Access is denied"): say what it is, as Unix's fstat does.
+            let file = std::fs::File::open(path).map_err(|e| {
+                if std::fs::metadata(path).is_ok_and(|m| m.is_dir()) {
+                    not_file()
+                } else {
+                    said(e)
+                }
+            })?;
             let meta = file.metadata().map_err(said)?;
             if !meta.is_file() {
-                return Err((Fault::NoInput.code(), format!("{path}: not a file; the inbox takes one file")));
+                return Err(not_file());
             }
             if meta.len() > req.max {
                 return Err((

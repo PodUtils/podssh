@@ -5893,6 +5893,10 @@ Done 2026-12-09: drafted, merged, built and run the same day.
   upload's requests one at a time (a pipeline of writes would be faster through the relay); a `blocked` or paste
   hook in a terminal (T-1171).
 
+Found by the gate's `windows` job (a build of `056a79c`, COORD-183, #422): Windows refuses to open a directory ("Access
+is denied"), so the inbox said that in place of "not a file". `open_source` now reads the path's kind when the open fails,
+and says "not a file" for a directory, as on Unix (`crates/podssh-cli/src/cp/inbox/mod.rs`); `cp::inbox` 8 passed here.
+
 # T-1128: `host:` as a source, `--dry-run` of one file, a tree between two servers, `mv` onto a file and `-P 0` say what is not true
 
 **Source:** the second outside black-box pass of 2026-12-04 (a debug build of `25d667a`, the documents alone), findings 1, 2, 5, 10 and 13.

@@ -8468,6 +8468,10 @@ serve_install` 9, `--test serve_service` 6, `--test man_page` 12, `--test flag_t
 passed; `service-live.yml` is dispatched at the push. Item 3 is podcrates' part, asked in COORD-170's ask 3 (#406); item 4
 is in the manual's note of `--probe`.
 
+Found by the gate's `windows` job (a build of `056a79c`, COORD-183, #422): the test of a hidden unit wanted a path with
+`/`, and Windows joins with `\`; it now joins the expected path as the platform does (`node_install::names` 3 passed).
+`lease_file_tests.rs` (T-1202) is compiled on Unix alone, as its one test sets a file's mode.
+
 # T-1181: `podssh up` with no NAME takes the member whose key is this host's node key
 
 **Source:** the merge of T-1162 (the lead, 2026-12-09): its drafter's finding; NAME is required today

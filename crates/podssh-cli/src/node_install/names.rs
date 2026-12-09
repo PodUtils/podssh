@@ -213,7 +213,9 @@ mod tests {
         let there = |path: &Path| path == Path::new("/usr/lib/systemd/user/pipewire.service");
         let refusal = not_hidden(USER_UNIT_DIRS, "pipewire.service", &there).expect_err("hidden");
         assert_eq!(refusal.code, EX_CONFIG);
-        assert!(refusal.message.starts_with("/usr/lib/systemd/user/pipewire.service is there"), "{}", refusal.message);
+        // The path as this platform joins it: Windows writes its separator.
+        let path = Path::new("/usr/lib/systemd/user").join("pipewire.service");
+        assert!(refusal.message.starts_with(&format!("{} is there", path.display())), "{}", refusal.message);
         assert!(not_hidden(USER_UNIT_DIRS, "pod-agent-node-lab.service", &there).is_ok());
         assert!(not_hidden(SYSTEM_UNIT_DIRS, "pipewire.service", &there).is_ok());
         let agent = |path: &Path| path == Path::new("/Library/LaunchAgents/com.example.x.plist");

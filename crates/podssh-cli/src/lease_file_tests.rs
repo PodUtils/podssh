@@ -9,7 +9,6 @@ fn lease() -> String {
 
 /// One table: what the flag and the variable give, and the line of each
 /// refusal. A refusal names its source and the file, never the lease.
-#[cfg(unix)]
 #[test]
 fn a_lease_file_is_read_as_a_secret_file_and_a_refusal_never_shows_the_lease() {
     use std::os::unix::fs::PermissionsExt as _;
