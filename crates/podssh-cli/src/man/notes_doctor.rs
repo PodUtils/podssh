@@ -179,25 +179,6 @@ pub(super) fn http_road_file() -> (Vec<String>, String) {
     (vec![FILE.to_string()], text)
 }
 
-#[cfg(test)]
-mod tests {
-    /// T-705: both notes say that --quick wins over --full for the handshake and the stream probes.
-    #[test]
-    fn quick_and_stream_notes_name_the_other_flag() {
-        assert!(super::DOCTOR_QUICK.contains("--quick --full makes no QUIC handshake"));
-        assert!(super::DOCTOR_STREAM.contains("--quick, which wins"));
-    }
-
-    /// The row of FILES names the file that the road reads, and its bounds.
-    #[test]
-    fn the_file_of_the_road_s_measurements_is_named_with_its_bounds() {
-        let (names, text) = super::http_road_file();
-        assert_eq!(names, [crate::http_road_path::FILE]);
-        assert!(text.contains("at most 32 servers") && text.contains("for 7 days"), "{text}");
-        assert!(super::RELAY_PROBES.contains("limits.http"));
-    }
-}
-
 /// The notes of `podssh doctor`, with the parts above in their place: here
 /// so that `notes.rs` stays short.
 pub(super) const DOCTOR: &[&str] = &[
@@ -289,3 +270,22 @@ pub(super) const DOCTOR: &[&str] = &[
      time of each try that connected. The details are the text's, the exit code is the same, and nothing \
      is printed before the object.",
 ];
+
+#[cfg(test)]
+mod tests {
+    /// T-705: both notes say that --quick wins over --full for the handshake and the stream probes.
+    #[test]
+    fn quick_and_stream_notes_name_the_other_flag() {
+        assert!(super::DOCTOR_QUICK.contains("--quick --full makes no QUIC handshake"));
+        assert!(super::DOCTOR_STREAM.contains("--quick, which wins"));
+    }
+
+    /// The row of FILES names the file that the road reads, and its bounds.
+    #[test]
+    fn the_file_of_the_road_s_measurements_is_named_with_its_bounds() {
+        let (names, text) = super::http_road_file();
+        assert_eq!(names, [crate::http_road_path::FILE]);
+        assert!(text.contains("at most 32 servers") && text.contains("for 7 days"), "{text}");
+        assert!(super::RELAY_PROBES.contains("limits.http"));
+    }
+}

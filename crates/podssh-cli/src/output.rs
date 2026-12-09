@@ -204,7 +204,10 @@ mod tests {
         }
         type Beside = fn() -> io::Result<()>;
         let (full, gone): (Beside, Beside) = (full, gone);
-        let cases: [(Option<Beside>, Option<&str>, i32, i32, Option<&str>); 6] = [
+        // The failure beside, the words instead, the code given, the code
+        // and the line that follow.
+        type Case<'a> = (Option<Beside>, Option<&'a str>, i32, i32, Option<&'a str>);
+        let cases: [Case; 6] = [
             (None, None, 0, 0, None),
             (Some(full), None, 0, 74, Some("podssh cp: the output could not be written: No space left on device")),
             (Some(full), None, 70, 70, Some("podssh cp: the output could not be written")),

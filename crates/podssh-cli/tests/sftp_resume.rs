@@ -128,7 +128,7 @@ fn an_interrupted_get_keeps_one_part_and_goes_on_from_it() {
     // The second run cuts the part to its record's offset, then writes past
     // where the first one ended.
     let err = assert_interrupted(&interrupted(&far, &got, was + (1 << 20), true), &got);
-    assert_eq!(parts(&got), [part.clone()], "the same part: {err}");
+    assert_eq!(parts(&got), std::slice::from_ref(&part), "the same part: {err}");
     assert!(went_on_at(&err).is_some_and(|at| at > 0), "it went on from a byte past 0: {err}");
     let out = sftp(&far, &["-v"]).output().unwrap();
     let err = String::from_utf8_lossy(&out.stderr);

@@ -6006,3 +6006,6 @@ gives 143.
   `crates/podssh-cli/src/man/notes.rs` passed 500 lines (413 now). T-1129's held first failure is said before the line of an interruption here too.
 - `llms.txt` and `llms-full.txt` written again; `cargo todo remap` of each changed file.
 - The planted defects wait for the release checks (Q88).
+- clippy (`-D warnings -A clippy::collapsible_if`, all targets of `podssh-cli`, `podssh-ssh`, `podssh-relay` and
+  `podssh-ws`) passed once a later commit gave the table of `output`'s test a type of its own (`type_complexity`) and
+  put the notes of `doctor` before the module of tests (`items_after_test_module`).

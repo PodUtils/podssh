@@ -6186,3 +6186,5 @@ cargo run -q -p podssh-cli -- man --llms full > llms-full.txt
   9, `cp_delta` 7, `sftp_near_cap` 3.
 - `llms.txt` and `llms-full.txt` written again (`podssh man --llms index|full`); `cargo todo remap` of each changed
   file.
+- clippy passed once a later commit read the part of `sftp_resume` by `std::slice::from_ref`
+  (`cloned_ref_to_slice_refs`).
