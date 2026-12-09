@@ -161,9 +161,11 @@ async fn token_check(report: &mut Report<'_>, at: &Relay, trust: &Trust) -> bool
     let ctx = MintContext { relay: at, trust, ctx: &podssh_relay::context::of(&proxy), timeout: TIMEOUT };
     match token::obtain(&ctx, false).await {
         Ok(token) => {
-            let minted = token.minted_at.clone().unwrap_or_default();
+            let minted = token.minted_by.clone().unwrap_or_default();
             let detail = match (token.origin, &token.cache_warning) {
                 (Origin::Environment, _) => format!("from {} (not shown)", token::TOKEN_ENV),
+                // podssh gives no lease yet; pod-relay's lease file.
+                (Origin::Lease, _) => "a lease (not shown)".to_string(),
                 (Origin::Cache, _) => format!("a cached token minted at {minted} (not shown)"),
                 (Origin::Minted, None) if podssh_relay::cache::chosen() == podssh_relay::cache::Chosen::Nothing => {
                     format!("minted at {} (not shown), and not cached: PODSSH_CACHE_DIR is none", at.host)

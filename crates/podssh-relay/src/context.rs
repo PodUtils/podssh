@@ -89,6 +89,8 @@ pub fn settings() -> Settings {
     let given = GIVEN.read().unwrap_or_else(PoisonError::into_inner);
     Settings {
         token: var(crate::token::TOKEN_ENV),
+        // podssh offers no lease file and no session budget yet.
+        lease: None,
         offline: crate::open::offline(),
         keys: var(crate::pool::signed::KEYS_ENV),
         keys_by_settings: given.keys.clone(),
@@ -100,6 +102,7 @@ pub fn settings() -> Settings {
         h2: var(crate::h2_road::H2_ENV),
         quic: var(crate::quic_road::QUIC_ENV),
         cleartext: var(crate::cleartext::CLEARTEXT_ENV),
+        session_budget: None,
         names: Names::podssh(),
     }
 }

@@ -53,6 +53,7 @@ fn node(me: Arc<Identity>) -> (Node, Lines) {
         gate: None,
         docs: None,
         holds: Default::default(),
+        chunk: podssh_relay::e2e::MAX_DATA,
     };
     (node, lines)
 }

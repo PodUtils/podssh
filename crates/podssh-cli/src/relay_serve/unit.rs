@@ -178,9 +178,9 @@ mod tests {
             "{exec}"
         );
         for want in [
-            "\"PODSSH_TOKEN_SECRET_FORWARD=%d/token-forward\"",
-            "\"PODSSH_TOKEN_SECRET_IROH=%d/token-iroh\"",
-            "\"PODSSH_DERP_KEYS_TOKEN=%d/derp-keys-token\"",
+            "\"PODSSH_TOKEN_SECRET_FORWARD=/run/credentials/podssh-relay.service/token-forward\"",
+            "\"PODSSH_TOKEN_SECRET_IROH=/run/credentials/podssh-relay.service/token-iroh\"",
+            "\"PODSSH_DERP_KEYS_TOKEN=/run/credentials/podssh-relay.service/derp-keys-token\"",
         ] {
             assert!(text.lines().any(|l| l == format!("Environment={want}")), "{want}:\n{text}");
         }

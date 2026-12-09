@@ -93,6 +93,7 @@ mod fakes {
 
     /// `launchctl print gui/UID` answers, as in a login session at the
     /// screen, and each other step passes.
+    #[cfg(target_os = "macos")]
     pub const LAUNCHCTL: &str = "exit 0";
 
     /// `crontab -l` prints the table, or says that there is none;
@@ -270,8 +271,9 @@ fn the_variables_of_env_file_reach_the_node_first() {
 
 /// T-393: where launchctl has this user's login session, a LaunchAgent that
 /// keeps the node alive, loaded in it; `--uninstall` boots it out and
-/// leaves the home as it was.
-#[cfg(unix)]
+/// leaves the home as it was. On macOS alone: pod-unit asks launchctl
+/// nowhere else (podcrates `v0.89.0`).
+#[cfg(target_os = "macos")]
 #[test]
 fn a_launch_agent_where_launchctl_has_a_login_session() {
     let (home, bin, side) = home("install-launchd");

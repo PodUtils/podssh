@@ -3814,7 +3814,7 @@ allow, and which features does that close, before the user tries a session.
 - Read: the probes exist and each is local: `crates/podssh-cli/src/doctor/host.rs:254-268` (exec,
   with `ok` and `unknown`, never `FAIL` for a refusal), `crates/podssh-cli/src/doctor/unix.rs:95-110`
   (`pty`), `crates/podssh-cli/src/harden.rs:302` (`status_sets`, reads `CapEff`,
-  `CapPrm`, `CapInh`), `crates/podssh-ws/src/resolve.rs:1-18` (the order of the resolver).
+  `CapPrm`, `CapInh`), `crates/podssh-ws/src/resolve.rs:1-19` (the order of the resolver).
 - Read: no `--tier` and no composed verdict exist; a search for `tier` in `crates/podssh-cli/src/doctor/`
   and in `crates/podssh-cli/src/flags.rs` finds nothing.
 - Read: `????` never counts as `ok` and never fails the run (`docs/cli.md`, the list of verdicts).
@@ -4867,7 +4867,7 @@ host`, with two colons.
    podssh's words ("its base64 text is cut or damaged", "a length inside it is wrong: the file is cut or damaged",
    "it is not text, as a key file is"), else the text without the library's name. `keygen`'s readers of a key
    take it; a file that is not UTF-8 is refused by `key_text` itself (T-966).
-2. `status` takes `parse_hop`'s refusal as it is (`crates/podssh-cli/src/status.rs:243`).
+2. `status` takes `parse_hop`'s refusal as it is (`crates/podssh-cli/src/status.rs:244`).
 3. "SshKey: length invalid" of `agent list` was T-963's malformed blob; its line now names the lock or the error.
 
 ## Decision
@@ -5917,7 +5917,7 @@ raise of the limit by `io::Error`'s words, "(os error N)" included.
 - Measured 2026-11-26: OpenSSH 9.6p1's `ssh -G 'x@y@z'` prints `user x@y` and `hostname z`: its last @ ends the user.
 - Read, at `9574133`: `status` reads a destination by `parse_hop` (`crates/podssh-cli/src/ssh/hop.rs:56`), which
   splits at the last @, as OpenSSH; the manual's note of `status` did not say so.
-- Read, at `9574133`: `open_files` (`crates/podssh-cli/src/status.rs:281`) wrote `refused` by `to_string()` of an
+- Read, at `9574133`: `open_files` (`crates/podssh-cli/src/status.rs:282`) wrote `refused` by `to_string()` of an
   `io::Error`, which the scan of `crates/podssh-cli/tests/io_error_lines.rs` does not see (no `{e}`).
 
 ## Approach
