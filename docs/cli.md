@@ -2743,7 +2743,7 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   side's; then the file takes the source's permission bits and is renamed
   onto the destination, at once with `posix-rename@openssh.com`. Without it,
   an existing destination is removed first, and podssh says that the
-  replace was not atomic. A failure removes the temporary file.
+  replace was not atomic. A failure before the first byte removes the temporary file; a later one keeps it, named with its record in the failure's line, for the same command (T-1224).
 - The far digest comes from podssh's own request `sha256@podssh` when the
   server lists it (`podssh serve`, T-150: no exec and no second read; its
   JSON names it as how the far side was checked); else from `sha256sum`,
@@ -2839,7 +2839,7 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   and rsync read it (T-937). A tree onto a name that is a file is refused
   once (73), with nothing of it tried (T-935). A directory goes over SFTP:
   a server with none copies no tree (69, as for a server with neither SFTP
-  nor the tools of a copy by exec, T-936). A device, a FIFO or a socket is not copied, and is no
+  nor the tools of a copy by exec, T-936). A device, a FIFO or a socket in a tree is not copied (one named as a source fails, 66, as OpenSSH's `scp` fails, T-1224), and is no
   failure (T-476), as OpenSSH's `scp` and `sftp` skip one: one line at the
   default level names its kind (`SRC: not copied: a FIFO`), `--jsonl` gives
   a `skipped` object, and the exit stays 0 when nothing else failed; the
@@ -3139,9 +3139,9 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   A source that changed stays, and the move exits 66. A delete that fails
   exits 70 and says that the copy is complete and verified: the data is
   then in two places, never in none.
-- One file named twice is refused (64): as typed, before anything connects
-  (`host:a host:./a`), or by the server's answer (`realpath`, or `test -ef`
-  by exec).
+- One file named twice is refused (64): as typed (`host:a host:./a`), here by device and inode
+  (`m2 ./m2`, a hard link; on Windows the canonical path, T-1221), all before anything connects;
+  or by the server's answer (`realpath`, or `test -ef` by exec).
 - `--jsonl` adds `"source_removed"` to each `done` object; a rename has no
   digest (`"sha256": null`) and `"verified_by": "rename"`.
 - **A directory within one server** (`mv -r`, T-933,
@@ -3222,9 +3222,9 @@ renamed.
   whose line says `interrupted by SIGTERM`). The same batch run
   again goes on in that part while the source has the same size and time
   of change; else the part goes and the copy starts over. So `sftp -a`
-  and `reget` need nothing more.
-- The commands: `get` and `put` (`reget` and `reput` are the same: a copy
-  that broke goes on by itself; `-p` keeps the times, as `sftp -p` does
+  and `reget` need nothing more. One session holds the batch: a get or a put whose connection breaks takes no new one, where `cp` does; its line names the part and its record for `reget` or `reput` (70, T-1223).
+- The commands: `get` and `put` (`reget` and `reput` are the same: each goes
+  on from a part that a run left, T-1223; `-p` keeps the times, as `sftp -p` does
   for each), `rename`, `rm` (with `*` and `?` in the
   last name), `mkdir [-p]`, `rmdir`, `ls [-1afhlnrSt]`, `cd`, `lcd`, `pwd`,
   `lpwd`, `chmod`, `df [-hi]` (`statvfs@openssh.com`; a server with none,

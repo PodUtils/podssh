@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1159 entries: 3 open, 23 partial, 22 blocked, 1111 done.**
+**1159 entries: 3 open, 19 partial, 22 blocked, 1115 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 1 | 4 | 6 | 152 | 163 |
-| P2 | 1 | 14 | 7 | 423 | 445 |
-| P3 | 1 | 5 | 9 | 532 | 547 |
-| **All** | 3 | 23 | 22 | 1111 | 1159 |
+| P2 | 1 | 12 | 7 | 425 | 445 |
+| P3 | 1 | 3 | 9 | 534 | 547 |
+| **All** | 3 | 19 | 22 | 1115 | 1159 |
 
 ## Entries
 
@@ -1227,10 +1227,10 @@ repository and CI).
 | [T-1218](relay.md) | P3 | S | M10 | defect | blocked | A relay host that lost the race to open is said to have failed, and is tried last |
 | [T-1219](relay.md) | P3 | S | M10 | chore | done | The smaller lines of `relay rank`, `doctor` and ECH from the fifth outside pass |
 | [T-1220](serve.md) | P2 | S | M10 | defect | done | Which key of the client a net's member is, and whether `authorized_keys` is needed beside it, differ between two runs |
-| [T-1221](copy.md) | P2 | S | M10 | defect | partial | `podssh mv` of one local file named twice copies it twice and removes it after the first |
-| [T-1222](copy.md) | P2 | S | M10 | defect | partial | An `sftp` glob `get` that meets a remote name that is not UTF-8 says the file does not exist, and stops the batch |
-| [T-1223](copy.md) | P3 | M | M10 | defect | partial | `sftp`'s `put` and `get` do not take a new connection when the session breaks, as `cp` does |
-| [T-1224](copy.md) | P3 | S | M10 | chore | partial | The smaller lines and documents of `cp`, `mv`, `scp` and `edit` from the sixth outside pass |
+| [T-1221](copy.md) | P2 | S | M10 | defect | done | `podssh mv` of one local file named twice copies it twice and removes it after the first |
+| [T-1222](copy.md) | P2 | S | M10 | defect | done | An `sftp` glob `get` that meets a remote name that is not UTF-8 says the file does not exist, and stops the batch |
+| [T-1223](copy.md) | P3 | M | M10 | defect | done | `sftp`'s `put` and `get` do not take a new connection when the session breaks, as `cp` does |
+| [T-1224](copy.md) | P3 | S | M10 | chore | done | The smaller lines and documents of `cp`, `mv`, `scp` and `edit` from the sixth outside pass |
 | [T-1225](multi.md) | P3 | S | M10 | chore | done | The lines and leftovers of `mux`, `job`, `detached` and `session` from the sixth outside pass |
 | [T-1226](multi.md) | P2 | S | M10 | defect | partial | Three tests of `job_far` fail on the second lead's container: the stop's `rm -rf` of the job's directory fails |
 | [T-1227](serve.md) | P2 | S | M5 | feature | open | `podssh serve --privsep auto` by default, as the owner ruled |

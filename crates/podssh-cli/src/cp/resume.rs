@@ -85,7 +85,8 @@ pub(crate) fn upgraded(state: &str) -> String {
 
 /// What a local source is now.
 pub fn local(path: &str) -> Result<Before, Failed> {
-    let meta = std::fs::metadata(path).map_err(|e| Failed::new(Fault::NoInput, format!("{path}: {e}")))?;
+    let said = |e: std::io::Error| Failed::new(Fault::NoInput, format!("{path}: {}", super::words::source_said(&e)));
+    let meta = std::fs::metadata(path).map_err(said)?;
     Ok(Before::Local { len: meta.len(), modified: meta.modified().ok(), id: file_id(&meta) })
 }
 
@@ -337,6 +338,17 @@ impl Progress {
         let temp = self.temp.clone();
         self.clear();
         temp
+    }
+
+    /// The part and its side file while the part holds bytes that the same
+    /// command goes on from: for the line of a copy that failed (T-1223,
+    /// T-1224). `None` with no byte, or no side file written.
+    pub fn part(&self) -> Option<(String, String)> {
+        if self.offset == 0 && self.chunks.is_empty() {
+            return None;
+        }
+        let current = CURRENT.lock().unwrap();
+        current.iter().find(|(side, ..)| side == &self.side).map(|(_, temp, path)| (temp.clone(), path.clone()))
     }
 
     /// Write the side file. Without a cache directory the copy continues

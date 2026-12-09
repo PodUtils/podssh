@@ -256,3 +256,27 @@ fn no_lock_file_stays_after_its_copy() {
     drop(gone);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A part is named for a failure's line only while it holds bytes and its
+/// side file was written (T-1223, T-1224).
+#[test]
+fn a_part_is_named_while_it_holds_bytes() {
+    let dir = scratch();
+    let temp = format!("srv/{}", transfer::temp_name("f"));
+    let (mut p, _) = Progress::load_in(vec![dir.clone()], "part.resume".into(), "local 9 x".into());
+    assert_eq!(p.part(), None, "no copy yet");
+    p.begin("srv/f", &temp);
+    assert_eq!(p.part(), None, "no byte yet");
+    p.advance(1);
+    let (named, side) = p.part().expect("a part with a byte");
+    assert_eq!(named, temp);
+    assert!(side.ends_with("part.resume") && std::path::Path::new(&side).is_file(), "{side}");
+    // cp's line of a failure names it; edit's, which says its own, does not.
+    let failed = Failed::new(Fault::NoInput, "f: gone".into());
+    let said = crate::cp::session::named(failed.clone(), Some(&p), true).message;
+    assert!(said.starts_with("f: gone; the partial copy stays at ") && said.contains("(its record: "), "{said}");
+    assert_eq!(crate::cp::session::named(failed.clone(), Some(&p), false), failed);
+    p.clear();
+    assert_eq!(p.part(), None, "a copy done names no part");
+    let _ = std::fs::remove_dir_all(&dir);
+}

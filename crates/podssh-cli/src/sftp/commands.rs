@@ -103,7 +103,7 @@ pub fn refusal_code(why: &str) -> i32 {
 pub const HELP: &[(&str, &str)] = &[
     ("get [-afpR] remote [local]", "copy a file here, verified by its digest; -p keeps its times, -R a directory"),
     ("put [-afpR] local [remote]", "copy a file there, verified by its digest; -p keeps its times, -R a directory"),
-    ("reget, reput", "the same: a copy that broke goes on by itself"),
+    ("reget, reput", "the same: each goes on from a part that a run left"),
     ("rename old new", "rename a file on the server"),
     ("rm path", "remove a file; * and ? match in the last name"),
     ("mkdir [-p] path", "make a directory"),

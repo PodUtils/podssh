@@ -250,6 +250,12 @@ fn edit(
     };
     let changed = match digest::of_file(&local.file) {
         Ok(sum) => sum != record.sum,
+        // Nothing of the user's is left to keep: the directory goes (T-1224).
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            local.remove();
+            log.error(&format!("{}: the editor removed the copy here; nothing was sent", local.file.display()));
+            return Fault::NoInput.code();
+        }
         Err(e) => {
             log.error(&format!(
                 "{}: {}; nothing was sent, and {} stays",

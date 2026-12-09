@@ -189,21 +189,65 @@ fn mv_refuses_as_cp_does_and_refuses_one_file_named_twice() {
     }
 }
 
+/// One local file named twice, in any spelling or by a hard link, is 64
+/// before anything connects, and the file stays (T-1221): the first move
+/// would remove what the second copies.
+#[test]
+fn mv_refuses_one_local_file_named_twice_before_it_connects() {
+    let dir = std::env::temp_dir().join(format!("podssh-cp-args-twice-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    std::fs::write(dir.join("m2"), b"m2\n").unwrap();
+    let linked = std::fs::hard_link(dir.join("m2"), dir.join("hl")).is_ok() && cfg!(unix);
+    let mut cases = vec![&["m2", "m2"][..], &["m2", "./m2"][..], &["m2", "sub/../m2"][..]];
+    if linked {
+        cases.push(&["m2", "hl"][..]);
+    }
+    for sources in cases {
+        let mut args = vec!["mv", "--timeout", "5s"];
+        args.extend_from_slice(sources);
+        args.push("host:dir/");
+        let out = Command::new(env!("CARGO_BIN_EXE_podssh"))
+            .args(&args)
+            .current_dir(&dir)
+            .env("PODSSH_OFFLINE", "1")
+            .env("PODSSH_SSH_CONFIG", "none")
+            .env_remove("PODSSH_TIMEOUT")
+            .stdin(Stdio::null())
+            .output()
+            .expect("the podssh binary runs");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(64), "{sources:?}: {err}");
+        assert!(err.contains("name one file") && err.contains("Nothing has been attempted"), "{sources:?}: {err}");
+        assert!(!err.contains("different hosts"), "refused before the notice: {err}");
+        assert!(dir.join("m2").exists(), "{sources:?}: the file stays");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn mv_between_hosts_says_first_that_it_is_not_atomic() {
+    // A source here that is there: a missing one gets no notice (T-1224).
+    let file = std::env::temp_dir().join(format!("podssh-cp-args-notice-{}", std::process::id()));
+    std::fs::write(&file, b"a").unwrap();
+    let here = file.display().to_string();
     // Offline it reaches nothing (69), and the notice came first.
-    for words in [&["a", "host:b"][..], &["host:a", "."][..], &["host:a", "other:b"][..]] {
+    for words in [&[here.as_str(), "host:b"][..], &["host:a", "."][..], &["host:a", "other:b"][..]] {
         let (rc, _, err) = mv(words);
         assert_eq!(rc, 69, "{words:?}: {err}");
         let first = err.lines().next().unwrap_or_default();
         assert!(first.contains("are on different hosts") && first.ends_with("it is not atomic"), "{words:?}: {err}");
     }
+    let _ = std::fs::remove_file(&file);
+    let (rc, _, err) = mv(&["no-such-source-here", "host:b"]);
+    assert_eq!(rc, 69, "{err}");
+    assert!(!err.contains("different hosts"), "nothing here to move: {err}");
     // Within one server the server renames: no notice.
     let (rc, _, err) = mv(&["host:a", "host:b"]);
     assert_eq!(rc, 69, "{err}");
     assert!(!err.contains("different hosts"), "{err}");
     // -q: no notice either.
-    let (rc, _, err) = mv(&["-q", "a", "host:b"]);
+    let (rc, _, err) = mv(&["-q", "host:a", "."]);
     assert_eq!(rc, 69, "{err}");
     assert!(!err.contains("different hosts"), "{err}");
 }

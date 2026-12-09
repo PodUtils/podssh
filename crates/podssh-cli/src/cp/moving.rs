@@ -47,6 +47,12 @@ pub fn notice(paths: &[String], plan: &Plan) -> Option<String> {
             return None;
         }
     }
+    // No source here is there: nothing will move, and the copy says why
+    // with no notice before it (T-1224).
+    let gone = |s: &Operand| matches!(s, Operand::Local(p) if std::fs::symlink_metadata(p).is_err());
+    if plan.sources.iter().all(gone) {
+        return None;
+    }
     let (dest, sources) = paths.split_last()?;
     let (what, each) = match sources {
         [one] => (one.clone(), "the source"),
@@ -64,9 +70,68 @@ pub fn same_text(plan: &Plan) -> Option<String> {
     let (Operand::Remote(a), Operand::Remote(b)) = (&plan.sources[0], &plan.destination) else {
         return None;
     };
-    let plain = |p: &str| p.trim_start_matches("./").trim_end_matches('/').to_string();
     (a.same_server(b) && plain(&a.path) == plain(&b.path))
         .then(|| format!("{} and {} name one file on {}", a.path, b.path, a.destination()))
+}
+
+/// Each refusal of a move before anything connects: one file named twice,
+/// or the login directory.
+pub fn refusal(plan: &Plan) -> Option<String> {
+    same_text(plan).or_else(|| named_twice(plan)).or_else(|| login_dir(plan))
+}
+
+/// Two sources that are one file: a usage error before any copy (T-1221),
+/// as the first move would remove what the second then reads. Here by the
+/// device and inode, so a hard link and each spelling count; on the server
+/// as typed. A source that is not there is its copy's to say.
+pub fn named_twice(plan: &Plan) -> Option<String> {
+    let mut seen: Vec<(Key, &str)> = Vec::new();
+    for source in &plan.sources {
+        let (key, path) = match source {
+            Operand::Local(path) => match local_key(path) {
+                Some(key) => (Key::Here(key), path.as_str()),
+                None => continue,
+            },
+            Operand::Remote(r) => (Key::There(plain(&r.path)), r.path.as_str()),
+        };
+        if let Some((_, first)) = seen.iter().find(|(k, _)| *k == key) {
+            return Some(format!("{first} and {path} name one file"));
+        }
+        seen.push((key, path));
+    }
+    None
+}
+
+/// Which file a source names, for [`named_twice`].
+#[derive(PartialEq, Eq)]
+enum Key {
+    Here(LocalKey),
+    There(String),
+}
+
+/// A path as typed, without `./` before it and `/` after it.
+fn plain(path: &str) -> String {
+    path.trim_start_matches("./").trim_end_matches('/').to_string()
+}
+
+#[cfg(unix)]
+type LocalKey = (u64, u64);
+
+/// The device and inode of the name itself: a link is a file of its own,
+/// which its move removes, not the file it names.
+#[cfg(unix)]
+fn local_key(path: &str) -> Option<LocalKey> {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(path).ok().map(|meta| (meta.dev(), meta.ino()))
+}
+
+#[cfg(not(unix))]
+type LocalKey = std::path::PathBuf;
+
+/// The canonical path where no inode is read portably.
+#[cfg(not(unix))]
+fn local_key(path: &str) -> Option<LocalKey> {
+    std::fs::canonicalize(path).ok()
 }
 
 /// A move of the login directory, `host:` or `host:.`: a usage error before
@@ -299,10 +364,15 @@ mod tests {
 
     #[test]
     fn the_notice_names_both_hosts_and_says_it_is_not_atomic() {
-        let up = paths(&["a.txt", "h:dir/"]);
-        let text = notice(&up, &plan(&up, false).expect("a plan")).expect("between hosts");
-        assert!(text.starts_with("a.txt and h:dir/ are on different hosts"), "{text}");
+        // A source here that is there; one that is not gets no notice.
+        let file = std::env::temp_dir().join(format!("podssh-mv-notice-{:016x}", rand::random::<u64>()));
+        std::fs::write(&file, b"a").expect("written");
+        let up = vec![file.display().to_string(), "host:dir/".to_string()];
+        let text = notice(&up, &plan(&up, cfg!(windows)).expect("a plan")).expect("between hosts");
+        assert!(text.starts_with(&format!("{} and host:dir/ are on different hosts", up[0])), "{text}");
         assert!(text.contains("then a delete of the source; it is not atomic"), "{text}");
+        let _ = std::fs::remove_file(&file);
+        assert_eq!(notice(&up, &plan(&up, cfg!(windows)).expect("a plan")), None, "no source here");
         let many = paths(&["h:a", "h:b", "."]);
         let text = notice(&many, &plan(&many, false).expect("a plan")).expect("between hosts");
         assert!(text.starts_with("the 2 sources and . are"), "{text}");
@@ -323,6 +393,41 @@ mod tests {
             let p = plan(&paths(words), false).expect("a plan");
             assert_eq!(same_text(&p), None, "{words:?}");
         }
+    }
+
+    /// One table (T-1221): two sources that are one file here, in any
+    /// spelling or by a hard link, are refused; two files, a missing one
+    /// named twice, and a source with no twin are not. On the server, as typed.
+    #[test]
+    fn one_file_named_twice_among_the_sources_is_refused() {
+        let dir = std::env::temp_dir().join(format!("podssh-mv-twice-{:016x}", rand::random::<u64>()));
+        std::fs::create_dir_all(dir.join("sub")).expect("a directory");
+        std::fs::write(dir.join("m2"), b"m2").expect("written");
+        std::fs::write(dir.join("other"), b"o").expect("written");
+        let linked = std::fs::hard_link(dir.join("m2"), dir.join("hl")).is_ok();
+        let at = |name: &str| format!("{}/{name}", dir.display());
+        let (m2, dot, up, hl, other, none) = (at("m2"), at("./m2"), at("sub/../m2"), at("hl"), at("other"), at("none"));
+        for (sources, refused) in [
+            (vec![m2.clone(), m2.clone()], true),
+            (vec![m2.clone(), dot.clone()], true),
+            (vec![other.clone(), m2.clone(), up.clone()], true),
+            (vec![m2.clone(), hl.clone()], linked && cfg!(unix)),
+            (vec![m2.clone(), other.clone()], false),
+            (vec![none.clone(), none.clone()], false),
+            (vec![m2.clone()], false),
+            (vec!["host:a".to_string(), "host:./a".to_string()], true),
+            (vec!["host:a".to_string(), "host:b".to_string()], false),
+        ] {
+            let mut words = sources.clone();
+            words.push(if sources[0].starts_with("host:") { ".".into() } else { "host:dir/".into() });
+            let p = plan(&words, cfg!(windows)).expect("a plan");
+            let got = named_twice(&p);
+            assert_eq!(got.is_some(), refused, "{sources:?}: {got:?}");
+            if let Some(why) = got {
+                assert!(why.ends_with("name one file"), "{why}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// One table: the login directory never moves, in each spelling; a

@@ -59,7 +59,9 @@ impl Far {
     ) -> Result<Done, Failed> {
         let (keep, inplace) = (shape.keep, shape.inplace);
         let local = Path::new(source);
-        let before = std::fs::metadata(local).map_err(|e| failed(Fault::NoInput, format!("{source}: {e}")))?;
+        let said =
+            |e: std::io::Error| failed(Fault::NoInput, format!("{source}: {}", crate::cp::words::source_said(&e)));
+        let before = std::fs::metadata(local).map_err(said)?;
         if !before.is_file() {
             return Err(failed(Fault::NoInput, format!("{source}: not a regular file; podssh cp copies files")));
         }

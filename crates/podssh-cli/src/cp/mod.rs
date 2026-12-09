@@ -347,8 +347,8 @@ fn run_copy(
     if let Some(why) = args.inplace.then(|| inplace_before(&plan)).flatten() {
         return refuse(verb, why, err, did);
     }
-    // A move's verb is `mv`; the login directory never moves (T-1128).
-    let no_move = args.moving.then(|| moving::same_text(&plan).or_else(|| moving::login_dir(&plan))).flatten();
+    // A move's verb is `mv`; the login directory never moves (T-1128), nor one file named twice (T-1221).
+    let no_move = args.moving.then(|| moving::refusal(&plan)).flatten();
     if let Some(why) = no_move {
         return refuse(verb, why, err, did);
     }

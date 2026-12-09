@@ -3,7 +3,8 @@
 //! a path that a command names and the server does not have is a missing
 //! input, 66, for each command (T-995); a batch file that is not text is bad
 //! data, 65 (T-997). Each line is printed as written before it runs
-//! (T-1131). With no `sftp-server` on this host, each test says so and
+//! (T-1131). A glob's match whose name is not UTF-8 is said, and the others go
+//! (T-1222). With no `sftp-server` on this host, each test says so and
 //! passes.
 #![cfg(unix)]
 
@@ -73,4 +74,37 @@ fn each_line_is_echoed_as_written() {
     let echoed: Vec<&str> = out.lines().filter(|l| l.starts_with("sftp> ")).collect();
     assert_eq!(echoed, ["sftp> -rm nonexist", "sftp> -frobnicate", "sftp> pwd"], "{out}");
     assert!(err.contains("nonexist") && err.contains("frobnicate"), "each failure is said: {err}");
+}
+
+/// A glob whose matches hold a name that is not UTF-8 (T-1222): the other
+/// matches go, both ways; the name is said in the words of `cp -r`, and the
+/// command fails with 66 at its end, naming the count.
+#[test]
+fn a_glob_match_that_is_not_utf8_is_said_and_the_others_go() {
+    use std::os::unix::ffi::OsStrExt;
+    let Some(far) = far("sftp-batch-utf8") else { return };
+    let bad = std::ffi::OsStr::from_bytes(b"bad\xffname");
+    for (dir, root) in [("in", &far.home), ("up", &far.local)] {
+        std::fs::create_dir_all(root.join(dir)).unwrap();
+        for name in ["a", "z"] {
+            std::fs::write(root.join(dir).join(name), name.as_bytes()).unwrap();
+        }
+        // APFS takes no such name.
+        if std::fs::write(root.join(dir).join(bad), b"bad").is_err() {
+            eprintln!("did not run: this file system takes no name that is not UTF-8");
+            return;
+        }
+    }
+    std::fs::create_dir_all(far.local.join("dl")).unwrap();
+    std::fs::create_dir_all(far.home.join("put")).unwrap();
+    for (line, landed) in [("get in/* dl", far.local.join("dl")), ("put up/* put", far.home.join("put"))] {
+        let (code, out, err) = batch(&far, format!("{line}\n").as_bytes());
+        assert_eq!(code, 66, "{line}: {out}{err}");
+        assert!(err.contains("not copied: the name is not UTF-8, and SFTP names are text here"), "{line}: {err}");
+        assert!(err.contains("1 of its 3 matches not copied"), "{line}: {err}");
+        assert!(!err.contains("No such file") && !err.contains("no such file"), "{line}: {err}");
+        for name in ["a", "z"] {
+            assert_eq!(std::fs::read(landed.join(name)).unwrap(), name.as_bytes(), "{line}: {name}");
+        }
+    }
 }

@@ -7273,7 +7273,7 @@ where `cp` gives 66 for a missing source.
   `crates/podssh-cli/src/ssh/recording.rs:35` with `EXIT_FAILURE`, after the settings were read.
 - Read, at `b562ec9`: `local_dir` of `crates/podssh-cli/src/run_cmd/mod.rs` refused a `--from` that is no directory,
   missing or not, as a usage error; `cp` says "SOURCE: no such file or directory" with 66
-  (`crates/podssh-cli/src/cp/moving.rs:198`).
+  (`crates/podssh-cli/src/cp/moving.rs:263`).
 
 ## Approach
 

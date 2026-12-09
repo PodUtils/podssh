@@ -2269,16 +2269,16 @@ program writes on, such as a log, need not end at all.
 ## Premise
 
 Read at `a22e3ec`: the copy up over SFTP reads the source until a read
-gives no byte (`crates/podssh-cli/src/cp/bysftp.rs:192-218`), and each read
+gives no byte (`crates/podssh-cli/src/cp/bysftp.rs:193-219`), and each read
 waits for the server's answer to the write before it. The check's writer
 adds a byte to the source in a loop, so a read gives no byte only when the
 writer adds none for a whole round trip: when the runner does not schedule
 it. The check after the read gives 66 to a source whose size moved
 (`crates/podssh-cli/src/cp/finish.rs:72-75`), but only once the read
 ends. The copy up by exec reads the same way
-(`crates/podssh-cli/src/cp/byexec/files.rs:144-170`); the copies down read
+(`crates/podssh-cli/src/cp/byexec/files.rs:146-172`); the copies down read
 the far file until it ends, over SFTP
-(`crates/podssh-cli/src/cp/bysftp.rs:384-423`) and with `cat`
+(`crates/podssh-cli/src/cp/bysftp.rs:385-424`) and with `cat`
 (`crates/podssh-cli/src/cp/byexec.rs:332-369`); and so do the far digests
 that read the file again (`crates/podssh-cli/src/cp/digest.rs:78-109`,
 `crates/podssh-cli/src/cp/byexec.rs:303-330`).
@@ -2314,8 +2314,8 @@ bound fails the native test.
 
 2026-10-10. Each road of the copy reads what the source held at the start,
 and stops with 66, "the file changed while it was read", at the first byte
-past it: up over SFTP (`crates/podssh-cli/src/cp/bysftp.rs:192-218`) and by
-exec (`crates/podssh-cli/src/cp/byexec/files.rs:144-170`); down by exec
+past it: up over SFTP (`crates/podssh-cli/src/cp/bysftp.rs:193-219`) and by
+exec (`crates/podssh-cli/src/cp/byexec/files.rs:146-172`); down by exec
 past the size that `wc -c` gave; down over SFTP after a second look at the
 far size, so that a file of `/proc` goes on as before. The far digest by
 reading, over SFTP and by exec, stops one byte past the copy's size. One
@@ -2738,7 +2738,7 @@ waits minutes for what one archive would carry in seconds.
 - Read: a file up waits in turn for the target's stat, the temporary file's stat, its open, each
   write, `fsync`, its close, the far digest over an exec channel of its own (an open, an exec, a
   reply and a close), the times, the rename and the times again
-  (`crates/podssh-cli/src/cp/bysftp.rs:51-140` and the end of a copy up, now
+  (`crates/podssh-cli/src/cp/bysftp.rs:51-141` and the end of a copy up, now
   `crates/podssh-cli/src/cp/finish.rs:36-107`).
 - Measured (this cloud session, 2026-11-01): through the stand-in relay with 50 ms each way, 0.7
   files a second each way with one task, about 14 round trips a file; 4.6 up and 3.2 down with 8.
@@ -2785,7 +2785,7 @@ cargo test -p podssh-cli --test throughput_live -- --ignored --nocapture cp_smal
 ## Correction
 
 2026-11-01: a new copy makes no stat of a temporary file: only one that goes on in a temporary file
-that its side file names looks at it (`crates/podssh-cli/src/cp/bysftp.rs:112-123`). The round trips
+that its side file names looks at it (`crates/podssh-cli/src/cp/bysftp.rs:113-124`). The round trips
 of a file up, on a server with a digest command: the target's stat, the open, the write, `fsync`,
 the close, the realpath and the command's channel (some three), the mode, the rename. On the
 throughput run's server, which runs no command, the channel is refused and a second read follows
@@ -3177,7 +3177,7 @@ with no word, which reads as a hang.
   `PODSSH_PROGRESS=line` (`crates/podssh-cli/src/cp/gauge.rs`, lines 23-37 at `010abe1`): T-145's
   Approach chose nothing in a pipe.
 - Read: a gauge is made only by the SFTP road's copy of one file in one stream
-  (`crates/podssh-cli/src/cp/bysftp.rs:186`, `:376`). The chunks of `--parallel`
+  (`crates/podssh-cli/src/cp/bysftp.rs:187`, `:377`). The chunks of `--parallel`
   (`crates/podssh-cli/src/cp/chunks.rs`) and the copy by exec (`crates/podssh-cli/src/cp/byexec.rs`)
   draw none, and each file of a tree draws a line of its own, with no count of the run's files.
 - Read: the counts that a summary needs are in the run's `Outcome` already: the files done with
@@ -4058,7 +4058,7 @@ who starts a large `put` has no earlier notice that the budget is nearly gone.
 - Read: `near_cap::spawn` has one call site: `crates/podssh-cli/src/ssh/tries.rs:55`. It takes a
   `RelayStatus` (`crates/podssh-cli/src/ssh/near_cap.rs:99`), not a `Meter`. No file under
   `crates/podssh-cli/src/sftp/` calls it.
-- Read: `crates/podssh-cli/src/sftp/run.rs:166` hands `self.link.meter` to `bysftp::down` and `up`;
+- Read: `crates/podssh-cli/src/sftp/run.rs:191` hands `self.link.meter` to `bysftp::down` and `up`;
   `crates/podssh-cli/src/cp/link.rs:92-100` stops the transfer with the failure
   "the relay session is near its limits"; `Meter::left` is at `crates/podssh-cli/src/cp/link.rs:79`.
 - The issue says the transfer is "cut mid-way". That is not right: the meter stops it before the cap.
@@ -4779,9 +4779,9 @@ An edit of a file in a read-only directory ended with "cannot be written in ro/:
 
 ## Premise
 
-- The copy up names its temporary file in its record before the server makes it (`crates/podssh-cli/src/cp/bysftp.rs:144`), so
+- The copy up names its temporary file in its record before the server makes it (`crates/podssh-cli/src/cp/bysftp.rs:145`), so
   that a break between the two leaves no file that no record names; the open's failure returned with `?` and left that record,
-  which `partial()` of `crates/podssh-cli/src/edit/mod.rs:335` read as a partial copy.
+  which `partial()` of `crates/podssh-cli/src/edit/mod.rs:341` read as a partial copy.
 
 ## Approach
 
@@ -4962,15 +4962,15 @@ A copy that never started (exit 73 into `/nonexistent/dir/x` or `/etc/x`) left a
 
 ## Premise
 
-- The record is written before the server makes the temporary file (`crates/podssh-cli/src/cp/bysftp.rs:144`), and the lock file at
+- The record is written before the server makes the temporary file (`crates/podssh-cli/src/cp/bysftp.rs:145`), and the lock file at
   the load of the record; only `Progress::clear` removes both, and a failure that returned early with `?` (the open refused, a
   local directory missing) never reached it.
 
 ## Approach
 
-`Progress::drop_unstarted` (`crates/podssh-cli/src/cp/resume.rs:333`): a copy that failed for good with no byte below its offset and
+`Progress::drop_unstarted` (`crates/podssh-cli/src/cp/resume.rs:334`): a copy that failed for good with no byte below its offset and
 no chunk done clears its record and its lock, and gives its temporary file to remove, if the server made one. `session::attempts`
-(`crates/podssh-cli/src/cp/session.rs:323`) and the files at once (`lanes::attempt`) call it on each final failure; a copy with bytes
+(`crates/podssh-cli/src/cp/session.rs:362`) and the files at once (`lanes::attempt`) call it on each final failure; a copy with bytes
 keeps its record, so the same command goes on from it. The manual says that such a copy keeps no side file.
 
 ## Prove
@@ -5018,8 +5018,8 @@ SIGTERM name it). `--timeout 1ms` said "the --timeout of 0 s passed".
 
 ## Approach
 
-`words::kept` (`crates/podssh-cli/src/cp/words.rs:31`) gives the partial copies and their records, for the interruption and for the
-bound alike; `words::limit` (`:20`) names a bound in whole seconds as `N s`, else as `N ms` (at least 1). `cp`, `mv`, `scp`, `sftp`
+`words::kept` (`crates/podssh-cli/src/cp/words.rs:41`) gives the partial copies and their records, for the interruption and for the
+bound alike; `words::limit` (`:30`) names a bound in whole seconds as `N s`, else as `N ms` (at least 1). `cp`, `mv`, `scp`, `sftp`
 and `edit` use it.
 
 ## Decision
@@ -5066,7 +5066,7 @@ manual said "A destination that is a link or a directory is refused (exit 64)".
 
 ## Premise
 
-- The copy places the file first, as every copy does (`crates/podssh-cli/src/cp/bysftp.rs:76`: into DIR under its own name), and
+- The copy places the file first, as every copy does (`crates/podssh-cli/src/cp/bysftp.rs:77`: into DIR under its own name), and
   `in_place::check_far` (`crates/podssh-cli/src/cp/in_place.rs:43`) then refuses the name that it would write when that name is a
   link or a directory; down, `check_before` (`:95`) does the same before anything connects. The code was right by its own rule;
   the manual named the operand where it meant the file written.
@@ -5122,7 +5122,7 @@ though no byte moved.
 
 ## Premise
 
-- `moving::rename` (`crates/podssh-cli/src/cp/moving.rs:139`) refused each source that is no regular file, `-r` or not.
+- `moving::rename` (`crates/podssh-cli/src/cp/moving.rs:204`) refused each source that is no regular file, `-r` or not.
 - The summary counted each `done` as copied, with its bytes (`crates/podssh-cli/src/cp/summary.rs:42` now counts a rename apart).
 
 ## Approach
@@ -5289,7 +5289,7 @@ missing source.
 
 - The tree's copy gave `Fault::Capability` (78) for a server with no SFTP (`crates/podssh-cli/src/cp/tree_copy.rs:163` is the line
   now), and `df` read the client's refusal of the missing extension as a status of the source (`transfer::from_sftp` with
-  `Side::Source`, `crates/podssh-cli/src/sftp/run.rs:345` is the look now).
+  `Side::Source`, `crates/podssh-cli/src/sftp/run.rs:372` is the look now).
 
 ## Approach
 
@@ -5344,7 +5344,7 @@ named the temporary `.part` file, not the destination. `lcd nodir` said "not a d
   a `.` failed the check of one component.
 - The notes of `-p` and `--owner` named the path that they set, the temporary file before its rename
   (`crates/podssh-cli/src/cp/meta.rs:230`, `named`, gives the destination now).
-- `lcd` looked at `is_dir` alone (`crates/podssh-cli/src/sftp/run.rs:243` is its missing case now).
+- `lcd` looked at `is_dir` alone (`crates/podssh-cli/src/sftp/run.rs:270` is its missing case now).
 
 ## Approach
 
@@ -5774,7 +5774,7 @@ has the requests for several of them.
 
 1. Built: `symlink OLD NEW` and `ln -s OLD NEW` (OLD as typed, NEW under the directory there, as OpenSSH's sftp);
    `chown UID PATH` and `chgrp GID PATH` by number, the other id kept from a `stat`; `lls [PATH]`, the names here,
-   sorted; `lmkdir PATH` (`crates/podssh-cli/src/sftp/run.rs:290`).
+   sorted; `lmkdir PATH` (`crates/podssh-cli/src/sftp/run.rs:317`).
 2. Still refused: `ln` with no `-s` (a hard link, `hardlink@openssh.com`), `lumask`, `progress`, `copy`, `cp`,
    `lchdir`: 70 by `refusal_code` (`crates/podssh-cli/src/sftp/commands.rs:94`); each other fault of a line stays 64.
    `help` lists them as not implemented.
@@ -6179,13 +6179,13 @@ the summary before the first error. By hand, against OpenSSH: `cp -r src lh:/tmp
 Read at `25d667a`; each line cited is where the code is at the merge:
 
 - `run` of `crates/podssh-cli/src/sftp/run.rs` gave each `get` and `put` a `Progress::default()`: no cache directory
-  and no side file's name, so `save` (`crates/podssh-cli/src/cp/resume.rs:344`) wrote nothing, the run's list of
-  copies in flight (`each_current`, `crates/podssh-cli/src/cp/resume.rs:379`) never named the part, and no later run
-  could find it. `cp`'s attempts name the record by `side_name` (`crates/podssh-cli/src/cp/resume.rs:138`) and load
-  it by `Progress::load` (`crates/podssh-cli/src/cp/resume.rs:200`).
+  and no side file's name, so `save` (`crates/podssh-cli/src/cp/resume.rs:356`) wrote nothing, the run's list of
+  copies in flight (`each_current`, `crates/podssh-cli/src/cp/resume.rs:391`) never named the part, and no later run
+  could find it. `cp`'s attempts name the record by `side_name` (`crates/podssh-cli/src/cp/resume.rs:139`) and load
+  it by `Progress::load` (`crates/podssh-cli/src/cp/resume.rs:201`).
 - `sftp_run` of `crates/podssh-cli/src/sftp/mod.rs` ran the session in `block_on` with no handler of a signal, so
   SIGINT ended the process by its default action. `cp` selects its run against `interrupted`
-  (`crates/podssh-cli/src/cp/mod.rs:450`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:31`)
+  (`crates/podssh-cli/src/cp/mod.rs:450`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:41`)
   and returns 130 (`crates/podssh-cli/src/cp/mod.rs:470`).
 - `batch` of `crates/podssh-cli/src/sftp/mod.rs` printed `text.trim().trim_start_matches(['-', '@'])`, and a line
   that did not parse ended the batch also with `-`, where the manual says that `-` keeps a failure from ending it.
@@ -6195,21 +6195,21 @@ Read at `25d667a`; each line cited is where the code is at the merge:
 ## Approach
 
 1. A module of `sftp`'s own, `crates/podssh-cli/src/sftp/kept.rs`: `for_get` and `for_put`
-   (`crates/podssh-cli/src/sftp/kept.rs:50`) name the side file by the server (`user@host`), its port, the direction
+   (`crates/podssh-cli/src/sftp/kept.rs:54`) name the side file by the server (`user@host`), its port, the direction
    and both paths, and load it with the source's state now (`far_over` there, `local` here). A stale record's part
    goes, only by a name that `is_temp` takes. A record that goes on is written once at its start, so that an
    interruption before its next write still names its part. `after_get` and `after_put` drop a record whose part holds
    no byte, as `cp`'s attempts do (T-930).
-2. `run`'s `get` and `put` (`crates/podssh-cli/src/sftp/run.rs:173`, `crates/podssh-cli/src/sftp/run.rs:199`) take
+2. `run`'s `get` and `put` (`crates/podssh-cli/src/sftp/run.rs:198`, `crates/podssh-cli/src/sftp/run.rs:225`) take
    that record in the place of `Progress::default()`; `State` carries the server.
 3. `sftp_run` selects the session against `crate::cp::interrupted` (`unless_interrupted`,
-   `crates/podssh-cli/src/sftp/kept.rs:88`; `crates/podssh-cli/src/sftp/mod.rs:263`): the first SIGINT or SIGTERM
+   `crates/podssh-cli/src/sftp/kept.rs:113`; `crates/podssh-cli/src/sftp/mod.rs:263`): the first SIGINT or SIGTERM
    says `podssh sftp: interrupted; the partial copy stays at ... (its record: ...)`, records `interrupted` in
    `--result-file`, and exits 130; a second ends podssh at once. The line of `--timeout` names the part too, as `cp`'s.
 4. `prefixes` (`crates/podssh-cli/src/sftp/commands.rs:127`) reads a line's `-` and `@` for `parse_line` and for
    `batch` (`crates/podssh-cli/src/sftp/mod.rs:367`): each line is printed as written, and a refused line with `-`
    goes on.
-5. The manual's note of `sftp` (`crates/podssh-cli/src/man/notes.rs:270`) and `docs/cli.md` ("`podssh scp` and
+5. The manual's note of `sftp` (`crates/podssh-cli/src/man/notes.rs:276`) and `docs/cli.md` ("`podssh scp` and
    `podssh sftp`") say both.
 
 ## Decision
@@ -6287,7 +6287,7 @@ cargo run -q -p podssh-cli -- man --llms full > llms-full.txt
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6310,6 +6310,16 @@ named twice is refused (exit 64)". A remote file named twice is refused (64).
 
 `cargo test -p podssh-cli --test cp_cli` (or the target of `mv`): each is refused with 64 and nothing is copied.
 
+## Correction
+
+Read at `e2ece038`: the Premise holds in part. The one check, `moving::same_text`, compares the source and the
+destination of a move within one server, as typed; two sources were never compared, here or on the server. There is no
+target `cp_cli`: the offline test of `mv`'s refusals is `--test cp_args`.
+
+## Done
+
+2026-12-09, Linux x86_64. `mv` refuses two local sources that are one file (device and inode on Unix, the canonical path elsewhere) before any connection: "A and B name one file", exit 64 (`cp/moving.rs`, `named_twice`). `cargo test -p podssh-cli --lib` (1679 passed), `-p podssh-ssh --lib` (723), and `--test` `cp_args` (13), `cp_delta` (7), `cp_device` (2), `cp_exec` (6), `cp_inplace` (3), `cp_meta` (7), `cp_parallel` (9), `cp_progress` (11), `cp_tree` (24), `edit_args` (8), `scp_args` (8), `sftp_batch` (4), `sftp_near_cap` (3), `sftp_resume` (5); clippy and fmt of the gate clean. Live, against OpenSSH's `sshd` on the loopback: `mv m2 ./m2 HOST:DIR/` says "m2 and ./m2 name one file. Nothing has been attempted.", exit 64, and `m2` stays.
+
 # T-1222: An `sftp` glob `get` that meets a remote name that is not UTF-8 says the file does not exist, and stops the batch
 
 **Source:** the sixth outside black-box pass of T-809 (a tester with a debug binary of `main` at `5ba2419`, the documents alone, against OpenSSH's sshd on the loopback), 2026-12-09
@@ -6317,7 +6327,7 @@ named twice is refused (exit 64)". A remote file named twice is refused (64).
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6340,6 +6350,17 @@ A remote `in/bad\xffname`; the batch line `get "/srv/in/*" gl3`: "Fetching /srv/
 
 `cargo test -p podssh-cli --test sftp_cli` (or its target): the glob fetches the others and says the one.
 
+## Correction
+
+Read at `e2ece038`: podssh makes no name text itself. The SFTP library gives a name of the listing that is not UTF-8
+with U+FFFD in place of its bytes (as `cp -r`'s walk found, T-1129), and `State::expand` keeps it, so the `stat` of the
+copy down asks for a name that is not there; that failure ends the batch. The target is `--test sftp_batch`; there is no
+`sftp_cli`. A `put` with a local pattern dropped such a name with no word (`State::expand_here`).
+
+## Done
+
+2026-12-09, Linux x86_64. A glob match of `sftp` `get` or `put` whose name is not UTF-8 is said with `cp -r`'s line, the others are copied, and the command ends "PATTERN: N of its M matches not copied", exit 66 (`sftp/run.rs`). `cargo test -p podssh-cli --lib` (1679 passed), `-p podssh-ssh --lib` (723), and `--test` `cp_args` (13), `cp_delta` (7), `cp_device` (2), `cp_exec` (6), `cp_inplace` (3), `cp_meta` (7), `cp_parallel` (9), `cp_progress` (11), `cp_tree` (24), `edit_args` (8), `scp_args` (8), `sftp_batch` (4), `sftp_near_cap` (3), `sftp_resume` (5); clippy and fmt of the gate clean. Live: `get "DIR/in/*"` over `f1`, `bad\xffname` and `f3` fetches `f1` and `f3`, says the third, and exits 66.
+
 # T-1223: `sftp`'s `put` and `get` do not take a new connection when the session breaks, as `cp` does
 
 **Source:** the sixth outside black-box pass of T-809 (a tester with a debug binary of `main` at `5ba2419`, the documents alone, against OpenSSH's sshd on the loopback), 2026-12-09
@@ -6347,7 +6368,7 @@ A remote `in/bad\xffname`; the batch line `get "/srv/in/*" gl3`: "Fetching /srv/
 **Milestone:** M10
 **Priority:** P3
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6366,9 +6387,31 @@ same case say "a new connection in 0.6 s (1 of 5)" and finish. The manual: "get 
    Write the choice in `## Decision`.
 2. A test of a session cut mid-put.
 
+## Decision
+
+The manual says that `sftp` takes no new connection, and the line of a get or a put whose session broke names the part
+and its record and `reget` or `reput`; the batch ends there (70) unless its line has `-`. A reconnect lost: `State`
+borrows one `Link` for the whole batch (`crates/podssh-cli/src/sftp/run.rs`), and so do `tree_conn::over_session` of
+`get -r` and `put -r` and the near-cap watcher of the session's meter. A new connection inside the batch would make
+`State` own an `Option<Link>`, open a new SFTP session with the first one's host-key pin and login, take the working
+directories again, run the attempts of `cp::session::attempts` around `bysftp::up` and `down` with their backoff and
+their limit of tries, and start the watcher again: a change of most of the session's code, for a batch that a later
+line would meet broken anyway. The part and its record already let the same batch, or `reget`/`reput`, go on with no
+byte sent twice (T-1131).
+
 ## Prove
 
 `cargo test -p podssh-cli --test sftp_cli`.
+
+## Correction
+
+Read at `e2ece038`: the Premise holds. `sftp::session` opens one `Link`, and `State::run` copies each file with one call
+of `bysftp::up` or `down`, with none of `cp`'s attempts. There is no target `sftp_cli`: the test of a cut session is in
+`--test sftp_resume`, beside the interrupted get and put.
+
+## Done
+
+2026-12-09, Linux x86_64. As the Decision says: `sftp` takes no new connection, and a `get` or `put` whose session breaks names its part and its record, and `reget` or `reput`, which go on from it (`sftp/kept.rs`); the manual says one session holds the batch. `cargo test -p podssh-cli --lib` (1679 passed), `-p podssh-ssh --lib` (723), and `--test` `cp_args` (13), `cp_delta` (7), `cp_device` (2), `cp_exec` (6), `cp_inplace` (3), `cp_meta` (7), `cp_parallel` (9), `cp_progress` (11), `cp_tree` (24), `edit_args` (8), `scp_args` (8), `sftp_batch` (4), `sftp_near_cap` (3), `sftp_resume` (5); clippy and fmt of the gate clean. `sftp_resume`'s `a_put_whose_session_breaks_names_its_part_and_reput_goes_on` cuts a 30 MB put and resumes it.
 
 # T-1224: The smaller lines and documents of `cp`, `mv`, `scp` and `edit` from the sixth outside pass
 
@@ -6377,7 +6420,7 @@ same case say "a new connection in 0.6 s (1 of 5)" and finish. The manual: "get 
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6405,6 +6448,38 @@ same case say "a new connection in 0.6 s (1 of 5)" and finish. The manual: "get 
 
 Each item: the true line, the behaviour of the manual, or the manual's sentence; a table test where items share a rule.
 
+## Decision
+
+- Item 4: a lone FIFO, device or socket named as a source keeps failing (66), as OpenSSH's `scp` fails on one ("not a
+  regular file"); the manual's skip is the rule of a tree, and now says so. Lost: a skip with no failure, which would
+  give 0 to a command whose one source was not copied.
+- Item 5: `mv` of several sources within one server stays refused (64), and the manual says so. Lost: a rename of each,
+  which needs `plan::plan` to know the verb, a destination that must be a directory, a dry run, a record and the
+  fallback of a copy and a delete (`across::across`) for each source: each of them takes one source today.
+- Items 7 and 8: the manual says what podssh does; the behaviour stays. A rename onto a read-only file is what the
+  temporary name gives, and `cp H:f H:f` rewrites a file through a temporary one with no loss.
+- Item 9: a sentence of the manual; the order of the roads stays, as the brief of this entry asks.
+
 ## Prove
 
 `cargo test -p podssh-cli` of the targets of `cp`, `mv`, `scp` and `edit`.
+
+## Correction
+
+Read at `e2ece038`, item by item:
+
+1. Holds: `transfer::local_target` took `nodir/` for the file itself, so the temporary file went beside it and the
+   rename onto `nodir/` failed with the system's "Not a directory".
+2. Holds: `session::attempts` keeps a part that holds bytes (T-930) and its line did not name it; the manual's "A failure
+   removes the temporary file" was true only before the first byte.
+3. Holds: `digest::of_file` of a copy that is gone gave the system's line and "DIR stays" (`crates/podssh-cli/src/edit/mod.rs`).
+4. Holds; see the Decision.
+5. Holds: `plan::plan` refuses several sources from server to server for each verb.
+6. In part: the line of a missing local source came from `resume::local`, in the system's words with a capital ("No such
+   file or directory"), for `cp` as for `mv`; the copy by exec and the servers' lines say it in lower case. The notice
+   came before it.
+7. to 9. Hold as the tester read them; each is a sentence.
+
+## Done
+
+2026-12-09, Linux x86_64. Each of the nine items as its Decision says: a missing `DIR/` is "no such directory" (73); a copy that fails after its first byte names its part and record; an editor that removed the copy says so and the directory goes; the manual on a lone FIFO, `mv` within one server, a read-only destination, `cp H:f H:f` and the loopback through the relay; a missing local source in podssh's words. `cargo test -p podssh-cli --lib` (1679 passed), `-p podssh-ssh --lib` (723), and `--test` `cp_args` (13), `cp_delta` (7), `cp_device` (2), `cp_exec` (6), `cp_inplace` (3), `cp_meta` (7), `cp_parallel` (9), `cp_progress` (11), `cp_tree` (24), `edit_args` (8), `scp_args` (8), `sftp_batch` (4), `sftp_near_cap` (3), `sftp_resume` (5); clippy and fmt of the gate clean.

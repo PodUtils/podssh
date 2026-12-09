@@ -5912,7 +5912,7 @@ Read at `25d667a`:
 - `cp`'s interruption exited 130 for SIGINT and SIGTERM alike (`crates/podssh-cli/src/cp/mod.rs`, lines 403 and 415 at
   `25d667a`); `session start` returned `EX_UNAVAILABLE` for a name that answers (`crates/podssh-cli/src/session/start.rs`,
   line 46 at `25d667a`); `edit` gives 66 when the copy here cannot be read after the editor
-  (`crates/podssh-cli/src/edit/mod.rs:260`). None of these is in `crates/podssh-cli/src/man/data.rs` at `25d667a`.
+  (`crates/podssh-cli/src/edit/mod.rs:266`). None of these is in `crates/podssh-cli/src/man/data.rs` at `25d667a`.
 
 ## Approach
 

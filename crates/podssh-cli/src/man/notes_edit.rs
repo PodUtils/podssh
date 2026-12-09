@@ -24,7 +24,8 @@ pub const EDIT: &[&str] = &[
      SHA-256. When the far file changed, nothing is sent, and the exit is 73. Else the copy goes up as podssh \
      cp sends one: a temporary name, the digests, the far file's mode, then the rename.",
     "After a success the copy here goes. After a failure it stays, and podssh names it and the directory to \
-     remove once the change is merged, when it holds a change; a copy with no change goes. A later run says \
+     remove once the change is merged, when it holds a change; a copy with no change goes. An editor that removes \
+     the copy here sends nothing (exit 66), and its directory goes. A later run says \
      once which kept copies are more than 7 days old, with their directories, and removes none: each holds a \
      change of the user's. An editor that ends with a status other than 0 sends nothing, and \
      podssh edit exits with that status. A symbolic link stays a link: over SFTP podssh edits the file that it \

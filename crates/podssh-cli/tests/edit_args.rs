@@ -237,6 +237,31 @@ fn no_terminal_runs_an_editor_that_is_a_script() {
     assert_eq!(kept(&home).len(), 1, "a copy with no change goes; the one of the conflict stays");
 }
 
+/// An editor that removes the copy here (T-1224): 66, nothing sent, and its
+/// directory goes, as it holds no change to keep; the line says no "stays".
+#[cfg(unix)]
+#[test]
+fn an_editor_that_removes_the_copy_sends_nothing_and_its_directory_goes() {
+    if ssh_harness::sftp::server_path().is_none() {
+        eprintln!("did not run: no sftp-server here; PODSSH_TEST_SFTP_SERVER names one");
+        return;
+    }
+    let home = scratch("removed");
+    let (_runtime, port) = server(&home);
+    std::fs::create_dir_all(home.join("far")).unwrap();
+    std::fs::write(home.join("far/notes.txt"), b"first\n").unwrap();
+    let (rc, _, err) = edit_with(&home, port, "rm \"$1\"", &["--timeout", "60s", "u@127.0.0.1:far/notes.txt"]);
+    assert_eq!(rc, 66, "{err}");
+    assert!(err.contains("the editor removed the copy here; nothing was sent"), "{err}");
+    assert!(!err.contains("stays"), "{err}");
+    assert_eq!(std::fs::read(home.join("far/notes.txt")).unwrap(), b"first\n", "the far file as it was");
+    let dirs = std::fs::read_dir(home.join("cache")).map(|d| d.flatten().count()).unwrap_or(0);
+    let edits = std::fs::read_dir(home.join("cache"))
+        .map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().starts_with("edit-")).count())
+        .unwrap_or(0);
+    assert_eq!(edits, 0, "the directory went ({dirs} entries in the cache)");
+}
+
 #[test]
 fn the_editor_is_visual_then_editor_then_vi() {
     let env = |visual: Option<&str>, editor: Option<&str>, vi: bool| EditorEnv {

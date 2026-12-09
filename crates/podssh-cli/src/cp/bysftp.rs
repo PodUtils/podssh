@@ -61,7 +61,8 @@ pub async fn up(
 ) -> Result<Done, Failed> {
     let pipe = shape.pipe;
     let local = Path::new(source);
-    let before = std::fs::metadata(local).map_err(|e| failed(Fault::NoInput, format!("{source}: {e}")))?;
+    let said = |e: std::io::Error| failed(Fault::NoInput, format!("{source}: {}", super::words::source_said(&e)));
+    let before = std::fs::metadata(local).map_err(said)?;
     if before.is_dir() {
         return Err(failed(Fault::NoInput, format!("{source}: a directory; -r copies it")));
     }
