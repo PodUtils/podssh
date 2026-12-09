@@ -2660,8 +2660,29 @@ the cause that ended the run (the rule of `AGENTS.md`, section 5: each failure g
 
 ## Premise
 
-- UNVERIFIED: the order in which `proxy` says the failures of the TLS road and of the cleartext fallback; read the
-  proxy's dial (`crates/podssh-cli/src/proxy.rs` and the relay open it calls) first.
+- The order is read: `session()` of `crates/podssh-cli/src/proxy.rs` opens through `h2_road::open`, which calls
+  `pod_relay::open::open`; its cleartext road (`pod_relay::cleartext::last`, at the tag podssh pins) says its own failure
+  only as a note ("HOST in cleartext: the relay refused the session: HTTP 502: ..."), and the `Failure` that it returns
+  holds the TLS road's attempts alone. `Failure::lines` then ends with the TLS road's "could not mint a relay token: ...".
+  UNVERIFIED by a build: the exact text of the note at the pinned tag.
+
+## Correction
+
+The cause is not in `proxy.rs`'s order but in `pod-relay` (PodUtils/podcrates): the cleartext road's answer never enters
+the `Failure`. podssh cannot change that crate here, so the draft reads the note on podssh's side (`Heard::notes`,
+`crates/podssh-relay/src/open.rs`) and `crates/podssh-cli/src/proxy_exit.rs` (`sysexit` moved there from `proxy.rs`, which
+was at 500 lines) makes the answer the run's last line and its code, by the rule of the same answer on the TLS road
+(502 and 404 give 69; 401, 403 and a policy 400 give 77). Ask of podcrates: the cleartext road's failure kept in the
+`Failure` as a `Tried` (`OpenError::Connect { error: Refused { .. } }` at the host), so that `Failure::lines` and `last()`
+carry it and the notes need no parsing; then podssh drops `answer_of`.
+
+## Draft
+
+UNVERIFIED: `cargo test -p podssh-cli --lib proxy_exit` (one table: a 502, a 503, a 403, a policy 400, a plain 400, a 426,
+and the failures that are not an answer: a refused mint, a cut mint, a time-out, a TLS failure); a live run against
+`scripts/fake-relay.py`, and against a relay whose certificate this host does not trust and whose port serves the
+role in cleartext, for `podssh proxy 127.0.0.1 1`. Open: `podssh ssh`, `pipe` and `each` use the same open and keep the
+TLS road's last line until podcrates' ask is done.
 
 ## Approach
 

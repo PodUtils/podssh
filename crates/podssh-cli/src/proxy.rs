@@ -20,14 +20,12 @@ use std::io::Write;
 use podssh_ws::Trust;
 
 use podssh_relay::failover::Mode;
-use podssh_relay::open::{OpenError, Request};
+use podssh_relay::open::Request;
 use podssh_relay::relay::{self, RelayList};
-use podssh_relay::token::TokenError;
-use podssh_ws::dial::DialError;
-use podssh_ws::ConnectError;
 
 use crate::exit_codes::{EXIT_NOT_IMPLEMENTED, EXIT_USAGE};
-use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_UNAVAILABLE};
+use crate::exitmap::sysexits::{EX_CONFIG, EX_UNAVAILABLE};
+pub use crate::proxy_exit::sysexit;
 
 /// What `podssh proxy` was asked to do.
 #[derive(Debug, Clone, Default)]
@@ -473,28 +471,14 @@ async fn session(
             // Each relay host failed: the forwarders that the binary names,
             // where the relay was podssh's choice (T-370) and no relay host
             // answered about the target (T-509).
+            // The cleartext road's answer ends the run as its own line (T-1195).
+            if let Some(code) = crate::proxy_exit::cleartext_end(&heard.notes(), target, err) {
+                return code;
+            }
             let code = sysexit(failure.last());
             let answered = crate::forwarder::fallback::answered(&failure);
             crate::connect_bound::step("no forwarder answered after the relay");
             crate::forwarder::fallback::after_relay_pipe(code, answered, road.relays, to, road.trust, err).await
         }
-    }
-}
-
-/// The sysexits code `podssh proxy` exits with when no session opened.
-pub fn sysexit(e: &OpenError) -> i32 {
-    match e {
-        OpenError::Token(TokenError::BadEnvironment) => EX_CONFIG,
-        // A mint of a list of keys refuses this key (T-940); a relay that issues none, each (T-1009).
-        OpenError::Token(TokenError::Failed { status: 401 | 403, .. } | TokenError::NotIssued { .. }) => EX_NOPERM,
-        OpenError::Token(TokenError::Connect(c)) | OpenError::Connect { error: c, .. } => match c {
-            ConnectError::Config(_) | ConnectError::Dial(DialError::BadProxy(_)) => EX_CONFIG,
-            ConnectError::Refused { status: 401 | 403, .. } => EX_NOPERM,
-            // The relay answers 400 for a target in a blocked address range.
-            ConnectError::Refused { status: 400, body } if podssh_relay::open::is_policy_refusal(body) => EX_NOPERM,
-            ConnectError::Dial(DialError::ProxyRefused { status: 403 | 407, .. }) => EX_NOPERM,
-            _ => EX_UNAVAILABLE,
-        },
-        _ => EX_UNAVAILABLE,
     }
 }

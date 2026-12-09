@@ -324,6 +324,8 @@ pub mod tx;
 pub mod proxy_node;
 // What `proxy` takes beside `--exit` and `--client-key`.
 mod proxy_alone;
+// The exit code of `proxy` and the line of the cleartext road's answer (T-1195).
+pub mod proxy_exit;
 pub mod refuse;
 // `podssh relay pair --code` and `podssh relay join`: pairing by a short code (T-086).
 pub mod relay_cmd;

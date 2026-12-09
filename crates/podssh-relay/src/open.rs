@@ -107,6 +107,11 @@ impl Heard {
         words
     }
 
+    /// Each note said so far, in a user's words, in order (T-1195).
+    pub fn notes(&self) -> Vec<String> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
     /// The lines of `failure` for `target`, as [`words`] gives them, less
     /// each line that a note already said in the same words.
     pub fn words(&self, failure: &Failure, target: &str) -> Vec<String> {
