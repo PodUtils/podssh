@@ -6373,7 +6373,7 @@ relaxes `NoNewPrivileges` because "sudo in a session needs it", which the proces
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:241` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
+- `crates/podssh-cli/src/serve.rs:245` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
   the mode of serve.
 - `crates/podssh-cli/src/harden.rs:130-147`: the plan's first step is `Step::NoNewPrivs`, then the bounding set and
   the sets are cleared.
@@ -6552,7 +6552,7 @@ time, so a road that rotates or stalls drops the node until it reconnects.
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:383` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
+- `crates/podssh-cli/src/serve.rs:387` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
 
 ## Approach
 
@@ -6820,7 +6820,7 @@ keys that keeps the live sessions.
 
 - `node_install/` writes units through `pod-unit` for `podssh node` (T-820, `partial`), including serve's relaxed
   hardening (`crates/podssh-cli/src/node_install/system_text.rs:66-72`); `serve NAME` does not reach it
-  (`crates/podssh-cli/src/serve.rs:383`).
+  (`crates/podssh-cli/src/serve.rs:387`).
 
 ## Approach
 
@@ -8074,14 +8074,14 @@ UNVERIFIED above holds by these runs.
 
 Read, at `8b37636d5`:
 
-- serve forks its helper and says its mode (`crates/podssh-cli/src/serve.rs:224`), binds each listener
-  (`crates/podssh-cli/src/serve.rs:230`), and `bind` says the line that it listens at once
+- serve forks its helper and says its mode (`crates/podssh-cli/src/serve.rs:228`), binds each listener
+  (`crates/podssh-cli/src/serve.rs:234`), and `bind` says the line that it listens at once
   (`crates/podssh-cli/src/serve_listen.rs:188`). The capabilities' line comes at the drop
-  (`crates/podssh-cli/src/serve.rs:240`); the keys are read after it (`crates/podssh-cli/src/serve.rs:253`), and their
+  (`crates/podssh-cli/src/serve.rs:244`); the keys are read after it (`crates/podssh-cli/src/serve.rs:257`), and their
   refusal is 78 after the line that keys guard each login.
 - `serve_node::check` (`crates/podssh-cli/src/serve_node.rs:91`) checks only that a node's flag has NAME. NAME itself
   is checked by `node_serve::no_road` from `before_key` (`crates/podssh-cli/src/serve_node.rs:122`), called after the
-  probe of systemd (`crates/podssh-cli/src/serve.rs:334`, `crates/podssh-cli/src/serve.rs:343`); so are `--iroh` with
+  probe of systemd (`crates/podssh-cli/src/serve.rs:338`, `crates/podssh-cli/src/serve.rs:347`); so are `--iroh` with
   a tunnel of Cloudflare's and `--revoked` with `--no-e2e`, two refusals of the words (64).
 - `net take` reads FILE with `sign::read_file`, whose every failure is 65
   (`crates/podssh-cli/src/net/mod.rs:322`), a read that failed among them; the manual's row of 66 names "the FILE of
@@ -8652,7 +8652,7 @@ and removed an unused import.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8679,6 +8679,17 @@ back at boot before any login.
 3. A refusal (polkit, no logind, a container) is not a failure of the install: the unit stays installed and started,
    exit 0, and the line says that the node runs only while the user has a session.
 
+## Decision
+
+Only `podssh up --service` turns lingering on (`ServeArgs::up_linger`, set by `up.rs` for a user unit, never with
+`--system` or `--print-unit`); `node --install --user` and `serve --install` keep today's line. Lost: (a) all three
+verbs turn it on: lingering is a change of the host's logind state that outlives the unit and `--uninstall`, and `up`
+is the verb whose promise is one command that survives a reboot, while the other two say what they do and nothing
+more; (b) a new flag `--linger`: a second step for the one command that must have none. `up` leaves lingering on at
+`--uninstall`: other units of the user may rely on it, and `up` cannot know. `loginctl` is found by running it (a
+spawn that fails is "no loginctl", as `pod-unit` does for `systemctl`), through the `Host` of the install, so a
+test needs no `PATH`; the linger directory is a parameter of `linger::line`, so a test touches no `/var/lib`.
+
 ## Prove
 
 ```sh
@@ -8687,6 +8698,22 @@ cargo test -p podssh-cli --lib node_install
 
 - A stand-in `loginctl` on `PATH` (answers 0 and writes the linger file, answers 1, is missing): the line of each case.
 - Live, on a VM of the fleet: `up --service` as a user, then log out; the unit stays active, and survives a reboot.
+
+## Done
+
+Done 2026-12-09 (drafted, merged, built and run the same day). `crates/podssh-cli/src/node_install/linger.rs` (new) holds the line of each outcome:
+on already, off and not asked (today's line), on after `loginctl enable-linger USER` (exit 0 and the file there: "podssh
+turned it on"), answered 0 but no file, refused (the last line of its stderr, 160 characters, or "exit N"; the command
+to run as root), no `loginctl` (today's line), no `USER`/`LOGNAME` (no attempt), a name with a leading dash (no
+attempt). `ways.rs` takes `install_with(.., up_linger, ..)` (`install` keeps its signature); a refusal never changes
+the exit (0). Manual: `up` notes and the node/serve note; `docs/cli.md`, `docs/mesh.md`. Tests:
+`node_install::linger::tests::lingering_is_turned_on_only_where_asked_and_each_outcome_is_one_line` (table of nine
+cases with a stand-in `Host`); `up::tests::the_unit_flags_become_the_flags_of_serve` now pins `up_linger`.
+Found at the merge: a sentence of the node/serve note had 30 words (split), and the test's table wanted a type alias
+(clippy). Measured 2026-12-09, Linux x86_64: `cargo test -p podssh-cli --lib` 1659 passed (the nine cases among them),
+`--test node_install` 6, `--test serve_install` 9, `--test serve_service` 6, `--test flag_table` 9, `--test man_page` 12;
+clippy `-D warnings` and `cargo fmt --check`: passed; `cargo check -p podssh-cli --target x86_64-pc-windows-gnu`: no
+warning. Waits: the live run on a VM of the fleet (`up --service`, a logout, a reboot), with the next test machine.
 
 # T-1208: `podssh ssh NAME` to a node that is offline waits on the DERP road with no limit and says nothing
 

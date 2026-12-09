@@ -38,7 +38,7 @@ pub(crate) fn dispatch(args: &ServeArgs, out: &mut dyn Write, err: &mut dyn Writ
         },
         (true, false) if args.system => system::install_serve(args, err),
         (true, false) => match user_service(args) {
-            Ok((spec, notes)) => super::install(&spec, &notes, out, err),
+            Ok((spec, notes)) => super::install_with(&spec, &notes, args.up_linger, out, err),
             Err(refusal) => refusal.report("serve", err),
         },
         // system::flags refuses a --system or a --run-as with neither.

@@ -158,26 +158,17 @@ fn prepare_log(spec: &Spec) -> Result<PathBuf, crate::relay_settings::Refusal> {
     })
 }
 
-/// Whether the user's systemd units run without a login session.
-#[cfg(unix)]
-fn linger() -> String {
-    let user = ["USER", "LOGNAME"].iter().find_map(|n| std::env::var(n).ok().filter(|u| !u.is_empty()));
-    match user {
-        Some(user) if Path::new("/var/lib/systemd/linger").join(&user).exists() => {
-            format!("lingering is on for {user}: the service runs at boot and after logout")
-        }
-        Some(user) => format!(
-            "lingering is off for {user}: the service runs while {user} has a session; loginctl enable-linger \
-             {user}, where this host allows it, keeps it running at boot and after logout"
-        ),
-        None => {
-            "a user unit runs while this user has a session, unless lingering is on (loginctl enable-linger)".into()
-        }
-    }
-}
-
 /// podssh's form-specific notes appended after `pod-unit`'s install line.
-fn extra_notes(form: Form, spec: &Spec, info: &UserPlaces, log: Option<&Path>) -> Vec<String> {
+///
+/// `up_linger`: `podssh up --service` asked that lingering be turned on.
+fn extra_notes(
+    form: Form,
+    spec: &Spec,
+    info: &UserPlaces,
+    log: Option<&Path>,
+    host: &dyn Host,
+    up_linger: bool,
+) -> Vec<String> {
     match form {
         Form::Systemd => {
             // On Windows no unit is systemd's, and the line of lingering is Unix's.
@@ -188,7 +179,12 @@ fn extra_notes(form: Form, spec: &Spec, info: &UserPlaces, log: Option<&Path>) -
                     .into(),
             ];
             #[cfg(unix)]
-            out.push(linger());
+            {
+                use super::linger::{line, user, DIR};
+                out.push(line(host, user().as_deref(), Path::new(DIR), up_linger));
+            }
+            #[cfg(not(unix))]
+            let _ = (host, up_linger);
             out
         }
         Form::Launchd => {
@@ -266,6 +262,18 @@ fn not_hidden(form: Form, named: &Names) -> Result<(), crate::relay_settings::Re
 /// way or another name made for it, and with no way print the login command
 /// and exit 69.
 pub(crate) fn install(spec: &Spec, notes: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    install_with(spec, notes, false, out, err)
+}
+
+/// [`install`]; with `up_linger` (`podssh up --service`), a systemd user unit
+/// with lingering off has it turned on through `loginctl`, where it allows.
+pub(crate) fn install_with(
+    spec: &Spec,
+    notes: &[String],
+    up_linger: bool,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let (verb, name) = (spec.kind.verb(), &spec.name);
     #[cfg_attr(not(unix), allow(unused_mut))]
     let mut unit = match text::pod_unit(spec) {
@@ -324,7 +332,7 @@ pub(crate) fn install(spec: &Spec, notes: &[String], out: &mut dyn Write, err: &
             return super::refusal_of(failure).report(verb, err);
         }
     };
-    lines.extend(extra_notes(form, spec, &info, log_path.as_deref()));
+    lines.extend(extra_notes(form, spec, &info, log_path.as_deref(), &host, up_linger));
     let earlier: Vec<String> = USER_FORMS
         .iter()
         .copied()

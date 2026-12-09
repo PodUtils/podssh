@@ -16,6 +16,8 @@ pub const UP: &[&str] = &[
     "With --service, the run becomes a service of this user that starts again whenever it ends. It is a user unit \
      of systemd, else a LaunchAgent, else a line of the crontab. The service holds no token. --system with --run-as \
      USER makes a system unit, and needs root. --print-unit prints the unit and writes nothing.",
+    "For a user unit of systemd with lingering off, up runs loginctl enable-linger USER, so that the node runs at \
+     boot and after logout. A refusal or no loginctl is one line, and the install still succeeds with exit 0.",
     "Each run says on stderr its name and its roads, one line each. With --service, the lines of the installer \
      follow: where the unit is, and the command that removes it.",
 ];

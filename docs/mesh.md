@@ -325,7 +325,9 @@ GitHub #396):
   no pair, beside a pair kept under NAME; `--net-url` and `--net-owner`,
   else `NetUrl` and `NetOwner` of the settings file, else the document that
   the host holds), and with `--service` the user unit, LaunchAgent or
-  crontab line of `serve NAME --install`. It adds no server code
+  crontab line of `serve NAME --install`; for a user unit of systemd with
+  lingering off it runs `loginctl enable-linger USER` (T-1207, unverified).
+  It adds no server code
   (`crates/podssh-cli/src/up.rs`). With no net it refuses in one line (64).
   The node's tag is the owner's, in the policy, so `up` has no `--tag`.
 - With no NAME (T-1181, unverified), `up` reads the net's document held here and takes the member whose name is
