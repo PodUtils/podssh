@@ -8230,7 +8230,7 @@ u1-cert.pub` removes the certificate.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 

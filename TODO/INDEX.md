@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1137 entries: 12 open, 23 partial, 21 blocked, 1081 done.**
+**1137 entries: 10 open, 25 partial, 21 blocked, 1081 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 3 | 5 | 6 | 144 | 158 |
 | P2 | 4 | 13 | 7 | 411 | 435 |
-| P3 | 5 | 5 | 8 | 522 | 540 |
-| **All** | 12 | 23 | 21 | 1081 | 1137 |
+| P3 | 3 | 7 | 8 | 522 | 540 |
+| **All** | 10 | 25 | 21 | 1081 | 1137 |
 
 ## Entries
 
@@ -1206,10 +1206,10 @@ repository and CI).
 | [T-1197](ssh.md) | P3 | S | M10 | defect | partial | `podssh agent remove FILE` keeps the certificate that `ssh-add FILE` added beside the key |
 | [T-1198](pipe.md) | P3 | S | M10 | defect | done | Ctrl-C and SIGTERM of `podssh proxy` and `podssh funnel`: their codes and lines, as `pipe` documents them |
 | [T-1199](cli.md) | P3 | S | M10 | chore | partial | The smaller lines and documents of the third outside black-box pass |
-| [T-1200](ssh.md) | P3 | S | M10 | defect | open | `podssh agent add FILE` adds the key alone, not the certificate `FILE-cert.pub` beside it |
+| [T-1200](ssh.md) | P3 | S | M10 | defect | partial | `podssh agent add FILE` adds the key alone, not the certificate `FILE-cert.pub` beside it |
 | [T-1201](relay.md) | P3 | S | M10 | chore | open | A relay failure says each host's own note once: `Failure::lines_unsaid` of podcrates v0.91.0 |
 | [T-1202](relay.md) | P3 | S | M10 | feature | open | `--lease-file` and a relay session budget, the settings that pod-relay v0.91.0 offers |
 | [T-1203](ws.md) | P3 | S | M10 | chore | done | podssh's copy of the node name's causes goes: pod-core's `NameError` says the same words |
 | [T-1204](repo.md) | P2 | S | M10 | defect | done | `hostc interop` failed once at random: the node's tunnel was up, the client's CONNECT to its name got squid's 503 |
 | [T-1205](relay.md) | P2 | S | M10 | defect | done | `relay_serve_h2::a_refused_connect_with_a_key_is_reset_and_without_one_says_its_status` fails at random |
-| [T-1206](relay.md) | P3 | S | M10 | defect | open | A hostc server that the user names (`PODSSH_HOSTC=URL`) has its tunnel names worded as localhost.run's |
+| [T-1206](relay.md) | P3 | S | M10 | defect | partial | A hostc server that the user names (`PODSSH_HOSTC=URL`) has its tunnel names worded as localhost.run's |
