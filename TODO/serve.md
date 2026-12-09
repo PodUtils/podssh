@@ -8985,7 +8985,7 @@ Done 2026-12-09 (drafted in the worktree `w-t1220`, merged, built and run the sa
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9048,6 +9048,12 @@ VM of the fleet.
 2026-12-09: `gate (ssh)` passed at `4ab9b50` (run 48366707027), but it proves nothing here: the gate runs in a container
 as root, where the helper's tests skip. The proof moved to `suite-repeat.yml` on the runner of `ubuntu-24.04`, as its
 own user, with the new choice `show_output`, so that a test that skips says why in the log.
+
+2026-12-09, closed: `suite-repeat.yml` on `ubuntu-24.04` as the runner's own user (not root), `package=podssh-cli`,
+`test=serve_privsep`, `show_output=yes`, at `main` `2ef8308` (run 48381525334): 2 runs of 2 passed, each with its 5
+tests run and no "did not run" line (`no_flag_runs_the_helper_as_auto_does`: a session with no `--privsep` reads
+`NoNewPrivs: 0`; `each_confined_mode_keeps_no_new_privs_and_says_its_mode`: `1` under the modes that keep it). Not run:
+a session's own `sudo -n true`; `NoNewPrivs: 0` is what lets it run, and the host's sudo rules are the host's.
 
 # T-1231: `podssh serve --pty no` still gives a session a real pty
 

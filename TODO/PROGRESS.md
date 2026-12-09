@@ -70,7 +70,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). No draft waits: each draft of
    2026-12-09 is on `main`, and its history stays on its `draft/<branch>` on GitHub (the five of the second outside pass of
    2026-12-04 on `draft/merge-1128`; the others on `draft/w-t*`). One lead works now. The first lead's session ended at its
-   hand-off (`docs/HANDOFF.md`); it holds no entry, no worktree and no worker. This lead holds T-1227, T-1229 and T-1230 (partial: their proof is the `gate (ssh)` and `macos` jobs of a gate on
+   hand-off (`docs/HANDOFF.md`); it holds no entry, no worktree and no worker. This lead holds T-1229 and T-1230 (partial: their proof is the `macos` job of a gate on
    `draft/gate-*`), T-1228 (blocked on COORD-185; its draft on `draft/w-t1228`), and COORD-184's `windows` job (the `node_copy` test reads the inbox by its name; gate run 48381383165 on `draft/gate-0365748`); it runs T-809's eighth outside pass (`ssh` in depth; `relay serve`, the reverse road, `forward`, `net` and `operator` offline). A session names an entry here before it touches it.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
@@ -110,7 +110,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1165 entries: 1 open, 21 partial, 23 blocked, 1120 done.
+`TODO/INDEX.md` holds 1165 entries: 1 open, 20 partial, 23 blocked, 1121 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
