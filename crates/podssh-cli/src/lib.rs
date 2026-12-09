@@ -414,6 +414,8 @@ mod node_derp_roads;
 pub(crate) mod node_health;
 // The relay's `409` at a node: a service waits for its pair, and the age of the slot (T-1154).
 pub(crate) mod node_conflict;
+// The end of a node in a terminal at its `409` window, not a backoff after it (T-1193).
+pub(crate) mod node_window;
 // A relay host with no reverse road, said in one line (T-1160).
 pub(crate) mod relay_reverse_host;
 // serve NAME's tunnel of Cloudflare's beside its pair's road and the DERP

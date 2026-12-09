@@ -178,7 +178,7 @@ where
 {
     let settings = layer();
     let budget = reverse::layered::NODE_BUDGET;
-    let (stop, deadline) = (upgrade::stop, settings.resume_deadline);
+    let (stop, deadline) = (crate::node_window::stop, settings.resume_deadline);
     match (plain, channel) {
         (true, None) => Box::pin(runs(config, Arc::new(inner), stop)).await,
         (true, Some(node)) => Box::pin(runs(config, Arc::new(E2e::new(inner, node)), stop)).await,

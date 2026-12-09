@@ -7052,8 +7052,39 @@ its backoff (15 to 45 s, jittered, once it has grown), and the time left of the 
    crate's wait.
 2. Take the tag of podcrates whose `pod-relay` bounds the wait after a `409` by the window's time left (COORD-172, ask
    1); then the guard of step 1 stays as a second path.
-3. Bring the bound of the test (`ends_within`, 45 s) to the window and a margin.
+3. The bound of the test (`ends_within`, 45 s) is the window and a margin, and stays 45 s.
+
+## Decision
+
+podssh bounds the window itself with `crates/podssh-cli/src/node_window.rs`: `node_health::pair_say` tells it the first
+`409` of the pair's road and each `online`; the stop that `node.rs`, `node_serve::with_handler` and the `own` run of
+`node_transit::Beside::run` give `reverse::run` is the upgrade's stop or the end of the window; `node.rs` turns that
+end into `Exit::NameInUse` (`node_window::end`), so `finish` says the same line and gives the same code as the crate's
+own end. The window stands only for a node in a terminal (`RunKind::Terminal`) that was never online: a service keeps
+the crate's wait (T-1154), and a node that was online once meets a lost socket's `409`, which `rejoin` bounds (T-261),
+not `first_conflict`. Paths: the plain pair road, `with_handler` (serve and UDP, through `serve_cycle::pair_runs`, whose
+stop is made once from the same function) and `Beside::run` are covered; the roads that do not use `pair_say` (DERP,
+iroh, the tunnels) have no pair `409` here. The members' pairs of `node_members` keep the upgrade's stop: their lines
+do not go to `pair_say`.
+
+Lost: wait for podcrates alone (the test fails on two hosts now, and the tag takes a release; step 2 stays as the
+second path); change `node_upgrade::stop` for all roads (the other roads have no `409` window and would end for a
+word that is not theirs); kill the process at the deadline (no `close` to the sessions, no line, a wrong code).
+
 
 ## Prove
 
 `cargo test -p podssh-cli --test node_restart_service`, five runs in a row; a unit test of the guard's deadline.
+
+
+## Done
+
+DRAFT, UNVERIFIED (a drafting worker never builds). Step 1 is drafted: `node_window.rs` (the pure `left` and its table
+in `node_window_tests.rs`), `Conflict::first`, the call in `node_health::pair_say`, the three stops, `node_window::end` in
+`node.rs`; the comment of `node_restart_service` says why 45 s stays. Step 2 waits for the tag of podcrates (COORD-172,
+ask 1).
+
+- `cargo test -p podssh-cli --lib node_window` and `node_conflict`: UNVERIFIED.
+- `cargo test -p podssh-cli --test node_restart_service`, five runs in a row: UNVERIFIED.
+- `cargo clippy -p podssh-cli --all-targets` (the `tokio::pin!` and `enable()` of `expired`): UNVERIFIED.
+- `Beside::run`: that the end of `own` ends the node with `alongside`'s other roads: UNVERIFIED (read, not run).
