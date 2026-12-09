@@ -859,7 +859,7 @@ Read:
 - `scripts/interop-faults.sh:35-44` starts one stand-in for each fault; its
   checks are at lines 73-182 at `8d668b7` (`docs/STATUS.md:840-860`, 14 of 14 since T-236).
 - The time limits that latency meets today: the SSH handshake, 60 s
-  (`crates/podssh-ssh/src/options.rs:409`, enforced at
+  (`crates/podssh-ssh/src/options.rs:411`, enforced at
   `crates/podssh-ssh/src/run.rs:388-391`); a reply, 30 s
   (`crates/podssh-ssh/src/session.rs:26`); a write, 60 s, and liveness, three
   times 10 s (`crates/podssh-ws/src/client.rs:42-46`).
@@ -993,7 +993,7 @@ Read, each claim of GitHub #34 at the lines as they are now:
   (the -1 of `railway.new`) to 255, and an exit signal to 128 plus its number
   (`docs/STATUS.md:262`, `docs/STATUS.md:268`).
 - A correction to the framing of #34: for a signal, podssh differs from
-  OpenSSH on purpose. `docs/cli.md:7881-7882` says 128 plus the signal's number,
+  OpenSSH on purpose. `docs/cli.md:7914-7915` says 128 plus the signal's number,
   and that OpenSSH gives 255. `crates/podssh-ssh/src/lib.rs:16` says that the
   codes follow OpenSSH, with 128 plus a signal. The two texts disagree, and no
   record measures the code of OpenSSH.
@@ -1010,14 +1010,14 @@ Read, each claim of GitHub #34 at the lines as they are now:
    code. Then run podssh and compare.
 3. A table of the intended differences, each with its reason. Today one row:
    a signal (OpenSSH's code, against 128 plus the number;
-   `docs/cli.md:7881-7882`). A difference that the table does not name fails,
+   `docs/cli.md:7914-7915`). A difference that the table does not name fails,
    with both codes and the command.
 4. Keep each literal as a second check with its own name, so that a change
    gives two named failures: "differs from OpenSSH" and "differs from the
    promise".
 5. Refuse a reference of 0 for a case that must fail, so that a broken
    reference cannot pass.
-6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:7881-7882` agree with
+6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:7914-7915` agree with
    the measurement, and record the codes of OpenSSH in docs/STATUS.md.
 
 Relation: T-199 (GitHub #25) scores the harness against a committed
@@ -1054,7 +1054,7 @@ for `podssh ssh`.
 (openssh-portable at its default branch, 2026-10-12; read, not run):
 `client_input_channel_req` in `clientloop.c` takes `exit-status` and no
 `exit-signal`, and `client_loop` starts its status at -1, so a signal gives
-255, as `docs/cli.md:6491-6492` says. `check_host_key` in `sshconnect.c`
+255, as `docs/cli.md:6524-6525` says. `check_host_key` in `sshconnect.c`
 goes on past a changed key under `StrictHostKeyChecking=no`: it turns off
 password and keyboard-interactive login and the forwardings, then accepts
 the key, so `ssh.hostkey.changed_refused` gives 0 with OpenSSH. In
@@ -1095,7 +1095,7 @@ has three rows.
   podssh 143), `changed_key` (OpenSSH 0, podssh 255) and
   `unreadable_known_hosts` (OpenSSH 0, podssh 255).
 - `crates/podssh-ssh/src/lib.rs:16` now agrees with
-  `docs/cli.md:6491-6492`: 128 plus the signal's number, where OpenSSH
+  `docs/cli.md:6524-6525`: 128 plus the signal's number, where OpenSSH
   gives 255. `docs/cli.md` names the two differences of the host keys
   beside their rules; `docs/development.md` (item 7 of the gate) says that
   each code is checked twice; `docs/STATUS.md` has a row for OpenSSH's
@@ -1103,7 +1103,7 @@ has three rows.
 
 A defect found and repaired: `ssh.hostkey.strict_known` gave
 `-o StrictHostKeyChecking=yes` to `p`, whose `accept-new` came first, and
-the first value of a keyword wins (`docs/cli.md:1090` says "the first value
+the first value of a keyword wins (`docs/cli.md:1095` says "the first value
 of each"), so the check ran under `accept-new`. It now names each option
 itself, through `direct_ref`, with the run's `known_hosts`, which OpenSSH
 reads too.
@@ -1905,7 +1905,7 @@ OpenSSH's, and the client's "Warning:" lines are written at INFO, as OpenSSH's `
   (`crates/podssh-ssh/src/log.rs:75`) shows a line at INFO, as before, so `-q` and
   `-o LogLevel=ERROR` still hide it, and copies it at 4. It takes a remote forward that the server
   refused (`crates/podssh-ssh/src/remote.rs:103`, and that of `~C` at
-  `crates/podssh-ssh/src/escape_run.rs:180`), a channel of agent or X11 forwarding that the server
+  `crates/podssh-ssh/src/escape_run.rs:185`), a channel of agent or X11 forwarding that the server
   opened unasked (`crates/podssh-ssh/src/handler.rs:165`), and the warnings of the settings that
   each command says before it connects (`resolved.warnings`: an agent that is not there, a
   `ServerAliveInterval` that the relay's idle cut passes). Lost: a level WARNING of `-o LogLevel` (no
@@ -2863,7 +2863,7 @@ Facts, read at `35d51884`:
   busy watch and the pipe's, which did print. So the thread was not held, and the joined task was polled within each
   20 s (the layer's and the channel's timers wake it), each poll of SSH's part returning at once. `tokio::join!` polls
   each part that has not ended at each wake (`ssh/iroh/dial.rs:213-220`), so SSH's future was polled; had the pump been
-  in its select, each poll would have polled its wait of the channel (`crates/podssh-ssh/src/io.rs:329`), whose time
+  in its select, each poll would have polled its wait of the channel (`crates/podssh-ssh/src/io.rs:336`), whose time
   the busy watch keeps. The wait was not polled: **the pump was not in its select**, and not in a step that it names
   (the line is the idle one, `io/busy.rs:57-66`).
 - The pump marks a step only in the input's `Some` arm, the channel's arm and `send`. The input's `None` arm, the end of
@@ -4748,8 +4748,8 @@ was lost: the keys never read by the client, `~d` not taken as an escape, or the
   a line it does not know with "TEXT: not found" (`crates/podssh-cli/tests/keep_harness/mod.rs:187`), and echoes none.
 - The client enters raw mode (`crates/podssh-ssh/src/session.rs:201`) after the shell's answer
   (`crates/podssh-ssh/src/session.rs:194`) and before the pump draws the early output
-  (`crates/podssh-ssh/src/io.rs:223`); stdin's reader starts at the pump's first wait
-  (`crates/podssh-ssh/src/io.rs:253`, `crates/podssh-ssh/src/io/input.rs:62`). By the code, a key typed after `[shell]
+  (`crates/podssh-ssh/src/io.rs:230`); stdin's reader starts at the pump's first wait
+  (`crates/podssh-ssh/src/io.rs:260`, `crates/podssh-ssh/src/io/input.rs:62`). By the code, a key typed after `[shell]
   ready` waits in the console's input buffer, in raw mode, for that reader; nothing found in the client drops it.
 - `~` is an escape at the start of a line (`crates/podssh-ssh/src/escape.rs:94`): after `MARK=kept\r` it is one.
 - `detach` (`crates/podssh-cli/tests/attach.rs:309`) typed at `[shell] ready` with no sign that a key reaches the shell,
@@ -4857,7 +4857,7 @@ second, with the file open at offset 851968. A user's terminal hangs, and the pr
   time. Lost: a deadline of the sans-IO sender while it streams, which cannot know when the channel took its bytes.
 - Five CAN typed in a row, counted across reads (`crates/podssh-ssh/src/zmodem/session.rs:234`), end a transfer as
   five from the server do (7.2); fewer are dropped as each other key is.
-- The end of the local input while ZMODEM holds the keys ends the session (`crates/podssh-ssh/src/io.rs:341`,
+- The end of the local input while ZMODEM holds the keys ends the session (`crates/podssh-ssh/src/io.rs:348`,
   `crates/podssh-ssh/src/io/transfer.rs:62`): nobody is left to answer or to see, as with SIGHUP, so it exits 255 as
   `End::Terminated` does. No cancel sequence is written then: the far pty hangs up when the connection closes, and a
   write could wait on the far end that stopped.

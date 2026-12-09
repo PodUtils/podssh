@@ -688,7 +688,7 @@ passes a sequence, a user can expect podssh to act on it. No page lists both.
 - Read: in a session with a pty, the client acts only on the escape
   character at the start of a line: `~.`, `~R`, `~?` and `~~`
   (`crates/podssh-ssh/src/escape.rs:1-25`, `crates/podssh-ssh/src/escape.rs:94-138`).
-  Each other byte goes to the channel (`crates/podssh-ssh/src/io.rs:272-299`).
+  Each other byte goes to the channel (`crates/podssh-ssh/src/io.rs:279-306`).
 - Read: the line discipline acts on the arrows, Home, End and its control
   keys, and refuses other sequences (`docs/terminal.md:218-255`). T-128 and
   T-129 change that list.
@@ -702,7 +702,7 @@ passes a sequence, a user can expect podssh to act on it. No page lists both.
    pty, serve with the line discipline), list the bytes that podssh acts on,
    the bytes that it refuses, and say that each other byte passes unchanged.
 2. Put the same list in the manual's notes for `ssh`
-   (`crates/podssh-cli/src/man/notes.rs:38-82`), and for `serve` when it
+   (`crates/podssh-cli/src/man/notes.rs:39-84`), and for `serve` when it
    exists.
 3. A drift test: each escape command of `crates/podssh-ssh/src/escape.rs:12-25`
    is in the note, and the note names no other.

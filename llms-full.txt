@@ -48,6 +48,8 @@ SYNOPSIS
           host's file did not change meanwhile
     tx    in the shell of a podssh ssh session: a file to or from podssh at its
           other end, through the terminal itself
+    open  in the shell of a podssh ssh session: open a URL or a file of this
+          host on the client; a localhost URL is forwarded first
 
   Keys:
     keygen  make an SSH key pair, or print a key's public key or fingerprint
@@ -1348,6 +1350,16 @@ podssh ssh
   a program to ask. With no forward, or --persist-name, -N with --persist is
   refused (exit 64).
 
+  -N with -L, -D or -R keeps its forwards through a loss with no flag, as
+  --persist -N does, with no limit of attempts. Each change of a state word is
+  one line on stderr. --no-persist ends the run with its link instead. A first
+  connection that fails is still an error. A shell, a command, -f, a shared
+  connection and node:// are not kept this way; node:// has its own layer.
+
+  --allow-open, in a session with a pty, acts on podssh open run in the shell
+  of the host. It forwards a localhost URL and opens URLs and files here. See
+  podssh open.
+
   Each forward has a state word. It follows the counts in ~# and in the lines
   of -v, and is state in --result-file. bound: the listener is bound, or the
   remote forward is asked for, and no link carries it yet. waiting: the link
@@ -2287,6 +2299,12 @@ podssh ssh
     --no-signal
         with no pty, Ctrl-C ends podssh at once, as OpenSSH's ssh; by default
         it sends signal INT to the command first.
+    --no-persist
+        with -N and a forward, end with the link; by default the listeners stay
+        and the forwards come back after a loss.
+    --allow-open
+        in a session with a pty, open the URLs and files that podssh open asks
+        for at the host; a localhost URL is forwarded first.
     --sudo
         run the command as root with sudo -S, with no pty; the password is
         asked here (terminal or SSH_ASKPASS).
@@ -11297,6 +11315,57 @@ podssh verify-access
     there; one JSON row each
         $ podssh verify-access --json node://lab
 
+podssh open
+  in the shell of a podssh ssh session: open a URL or a file of this host on
+  the client; a localhost URL is forwarded first.
+
+  podssh open asks the client of a podssh ssh session to open a link or a file
+  of this host. Type it in the shell at the far end. Or set BROWSER to podssh
+  open there: a program that prints a login URL then opens it on the client. It
+  writes one private escape sequence, OSC 7502, on the terminal of the shell,
+  and nothing else. No connection is made and nothing listens. No answer comes
+  back, so its line says that the client was asked.
+
+  The client acts only in podssh ssh --allow-open, in a session with a pty and
+  a local terminal. Without the flag the sequence reaches the terminal as it
+  came, and a terminal ignores it. The flag is off by default, as any output of
+  the host, a file that cat shows too, could carry the request. The client says
+  one line for each request, and acts on 32 at most in a session.
+
+  A URL must be http or https. Another scheme is refused with 64, here and at
+  the client. A localhost, 127.0.0.1 or [::1] URL must give the port that the
+  host listens on. The client forwards that port, as ~C -L PORT:127.0.0.1:PORT
+  does. Then it opens the URL, so that the callback of a login reaches the
+  program on the host. A port that something holds at the client is refused, as
+  the page would be that program's. Any other URL is opened as it is.
+
+  A file is named in full by the host, which must read it. The client fetches
+  it over SFTP on the session's own connection, 64 MiB at most. It goes into a
+  directory that only the user enters, and the client opens its path. The
+  directory is removed when the session ends. With no SFTP, use podssh tx send
+  FILE. The host asks the client to open a URL or a file, never to run a
+  command.
+
+  The client finds the program that opens it by probing PATH. That is xdg-open
+  or gio open on Linux, open on macOS, and rundll32 of the system directory on
+  Windows. With none, the client prints the URL or the path. Inside tmux the
+  sequence goes in tmux's passthrough, which needs set -g allow-passthrough on.
+  Without it tmux drops the request.
+
+  podssh open exits 0 when the request was written. It exits 64 for a word that
+  is no URL or file, and 65 for a name that is not UTF-8. It exits 66 when FILE
+  cannot be read, and 69 when the shell has no terminal.
+
+  Usage: podssh open URL | FILE
+
+  Arguments:
+    [URL | FILE]
+        an http or https URL, or a file of this host: it opens on the client.
+
+  Options:
+    --help
+        Print help for this subcommand and exit.
+
 podssh play
   play a recording of podssh ssh --record again, with its timing.
 
@@ -14688,6 +14757,9 @@ ENVIRONMENT
   SystemDrive
       On Windows, the drive whose root a detached run takes as its working
       directory (see podssh ssh -f).
+  TMUX
+      Set and not empty: podssh open wraps its request in tmux's passthrough,
+      which needs set -g allow-passthrough on.
   PAGER
       The pager of podssh man on a terminal. Empty, or cat, writes the manual
       with no pager.

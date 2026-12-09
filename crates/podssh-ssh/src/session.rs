@@ -255,6 +255,12 @@ pub async fn attach(
     let predict = rtt.filter(drawn).map(crate::predict::Predict::for_terminal);
     // What the last frame leaves on the terminal, for the session's end.
     let leave = frames.as_ref().map(crate::frames::Frames::leave);
+    // `podssh open` of the host (T-1169): where ZMODEM is watched, and only when asked for.
+    let open = opts
+        .open
+        .as_ref()
+        .filter(|_| raw.is_some() && terminal::stdout_is_terminal() && frames.is_none())
+        .map(|opener| crate::open_serve::Watch::new(opener, opts.command_line.clone()));
     let through = io::Through {
         elevated,
         zmodem,
@@ -270,6 +276,7 @@ pub async fn attach(
         count: counting.as_ref().map(|counting| counting.counter.clone()),
         predict,
         frames,
+        open,
     };
     // With no remote pty, Ctrl-C sends `signal INT` to a command or a shell
     // (T-293); a subsystem gets none, as sshd refuses it for one.

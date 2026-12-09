@@ -425,3 +425,46 @@ fn ctrl_c_ends_persist_n_as_interrupted_up_and_waiting() {
         gate.open();
     }
 }
+
+/// T-1167: `-N -L` with no `--persist` keeps its listener through a cut and forwards again.
+#[test]
+fn n_with_l_keeps_its_listener_through_a_cut_with_no_flag() {
+    let dir = scratch("default");
+    let Some((key, sshd)) = server(&dir, "") else { return };
+    let gate = Gate::new(sshd.port);
+    let (echo, local) = (live_harness::echo_server(), free_port());
+    let spec = format!("{local}:127.0.0.1:{echo}");
+    let mut run = Running::start(podssh(&dir, &key, gate.port, &["-N", "-L", spec.as_str()]));
+
+    let at = run.line_with(&format!("{spec}: up"), 0);
+    assert!(echoes(local, b"before", Duration::from_secs(10)), "{}", run.err());
+    gate.cut();
+    let at = run.line_with(&format!("{spec}: waiting: "), at);
+    assert!(run.child.try_wait().unwrap().is_none(), "the run ended at the cut: {}", run.err());
+    gate.open();
+    run.line_with(&format!("{spec}: up"), at);
+    assert!(echoes(local, b"after", Duration::from_secs(10)), "{}", run.err());
+}
+
+/// T-1167: `--no-persist` gives the run that ends with its link; a first failed dial is final too.
+#[test]
+fn no_persist_ends_the_run_at_the_cut() {
+    let dir = scratch("nopersist");
+    let Some((key, sshd)) = server(&dir, "") else { return };
+    let gate = Gate::new(sshd.port);
+    let (echo, local) = (live_harness::echo_server(), free_port());
+    let spec = format!("{local}:127.0.0.1:{echo}");
+    let mut run = Running::start(podssh(&dir, &key, gate.port, &["--no-persist", "-N", "-L", spec.as_str()]));
+    // No state lines without a kept run: the listener's answer says that the link is up.
+    let deadline = Instant::now() + LIMIT;
+    while !echoes(local, b"first", Duration::from_secs(2)) {
+        assert!(Instant::now() < deadline, "no link: {}", run.err());
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    gate.cut();
+    let deadline = Instant::now() + LIMIT;
+    while run.child.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "--no-persist kept the run: {}", run.err());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}

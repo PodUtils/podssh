@@ -140,6 +140,10 @@ pub struct SshArgs {
     pub persist_name: Option<String>,
     /// `--persist-forever`: connect again with no limit (T-391).
     pub persist_forever: bool,
+    /// `--allow-open`: the session acts on `podssh open` of the host (T-1169).
+    pub allow_open: bool,
+    /// `--no-persist`: `-N` with a forward ends with its link (T-1167).
+    pub no_persist: bool,
     /// `--attach NAME`: the kept shell to join (T-158).
     pub attach: Option<String>,
     /// `--attach DEST` with no other word: list the kept shells there; set
@@ -425,6 +429,8 @@ impl SshArgs {
             persist: flag("persist"),
             persist_name: one("persist-name"),
             persist_forever: flag("persist-forever"),
+            no_persist: flag("no-persist"),
+            allow_open: flag("allow-open"),
             attach: one("attach"),
             attach_list: false,
             take: flag("take"),

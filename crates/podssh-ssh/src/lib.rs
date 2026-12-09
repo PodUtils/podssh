@@ -91,6 +91,9 @@ pub mod log;
 pub mod missing;
 pub mod mux;
 pub mod notice;
+mod open_fetch;
+pub mod open_serve;
+pub mod open_wire;
 pub mod options;
 pub mod outcome;
 // Each channel's window, held while a key waits (T-661).

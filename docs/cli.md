@@ -782,6 +782,11 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   nothing (as `BatchMode=yes`), unless `SSH_ASKPASS_REQUIRE=force` names a
   program of `SSH_ASKPASS` to ask. With `-N` and no forward, or with
   `--persist-name`, it is a usage error (64).
+- **`-N` with a forward keeps it through a loss with no flag** (T-1167): the run behaves as `--persist -N` with no limit
+  of attempts after a loss, and says each change of a forward's state as one line (`bound`, `waiting`, `up`). A first
+  connection that fails is final. A shell, a command, `-f`, a shared connection, `--upgrade`, `--attach` and `node://`
+  keep the old behaviour; `--no-persist` gives it to `-N` too, and with `--persist` it is a usage error (64).
+- **`--allow-open`** (T-1169) lets a pty session act on `podssh open` of the host, as `## podssh open` says.
 - **`--persist-forever` never gives up** (T-391), for a tunnel that a
   server must keep, as a reverse tunnel that is the only way into it: with
   `--persist`, podssh connects again after each loss for as long as it
@@ -3313,6 +3318,34 @@ session's own watch, which asks where a file goes, or which file goes, as it ask
   cannot be read; 73 the file that came cannot be created in DIR, written or kept; 75 refused, skipped, cancelled,
   or no answer in time. The last line on stderr says which. A `send` whose file and SHA-256
   went, but whose confirmation did not come back in 20 s, exits 0 and says so.
+
+## `podssh open`
+
+`podssh open URL|FILE` (T-1169) asks the client of a `podssh ssh --allow-open` session to open a
+link, or a file of the host. It is typed in the far shell, or is `BROWSER` there, so that a program
+that prints `http://localhost:PORT` for a login opens it on the client and its callback returns.
+
+- **The request** is one private OSC, `ESC ] 7502 ; open ; url|file ; BASE64 ST`, on the controlling
+  terminal of the process (`/dev/tty`; inside tmux in its passthrough, which needs `allow-passthrough`).
+  It needs no channel of its own, so it works through a standard sshd, and nothing connects or listens
+  (`AGENTS.md`, rule 2). No answer comes back: the line says that the client was asked.
+- **The near end** is the session's watch (`crates/podssh-ssh/src/open_serve.rs`), only with
+  `--allow-open`, in a session with a pty and a local terminal, as ZMODEM is watched. The flag is off by
+  default: any output of the host, a file that `cat` shows, could carry the sequence. The watch cuts the
+  request from the output, says one line for each, and serves at most 32 in a session.
+- **A URL** is http or https (the scheme table is `open_wire::target`); user information makes it
+  a plain URL, never `localhost`. A `localhost`, `127.0.0.1` or `[::1]` URL needs its port: the client
+  forwards that port as `~C -L PORT:127.0.0.1:PORT` does, refuses a port that something here holds, and then opens
+  the URL. Any other URL is opened as it is.
+- **A file** is named in full by the host. The client fetches it over SFTP on the session's own connection
+  (`open_fetch.rs`: 64 MiB at most, a directory of mode 0700 with a name of 64 random bits, the file 0600, a
+  name with no separator or control character), opens the path, and removes the directory at the session's
+  end. With no SFTP it says so, and `podssh tx send FILE` is the way.
+- **The opener** is found by a probe of PATH, never assumed (`open_client.rs`): `xdg-open` or `gio open`,
+  `open`, and on Windows `rundll32` of the system directory. With none, the URL or the path is printed. The host
+  can ask for a URL or a file, never for a command.
+- **Exit codes**: 0 the request was written; 64 a word that is no URL or file; 65 a name that is not UTF-8; 66 FILE cannot
+  be read; 69 no terminal.
 
 ## `podssh doctor`
 

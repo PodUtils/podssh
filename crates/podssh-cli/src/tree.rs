@@ -376,6 +376,10 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
         }));
     }
 
+    if verb.name == "open" {
+        return Parsed::Open(Box::new(crate::open_cmd::OpenArgs::from_matches(&matches, refused)));
+    }
+
     if verb.name == "tx" {
         return Parsed::Tx(Box::new(crate::tx::TxArgs::from_matches(&matches, refused)));
     }

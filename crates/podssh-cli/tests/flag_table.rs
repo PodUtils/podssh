@@ -130,6 +130,7 @@ fn every_verb_has_an_owner_so_no_verb_can_be_a_silent_stub() {
         "update",
         "config",
         "tx",
+        "open",
         "mcp",
         "edit",
         "each",

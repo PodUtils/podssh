@@ -20,6 +20,10 @@ pub const VARIABLES: &[(&[&str], &str)] = &[
         &["SystemDrive"],
         "On Windows, the drive whose root a detached run takes as its working directory (see podssh ssh -f).",
     ),
+    (
+        &["TMUX"],
+        "Set and not empty: podssh open wraps its request in tmux's passthrough, which needs set -g allow-passthrough on.",
+    ),
     (&["PAGER"], "The pager of podssh man on a terminal. Empty, or cat, writes the manual with no pager."),
     (
         &["SHELL", "BASH_ENV"],

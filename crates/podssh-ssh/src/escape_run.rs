@@ -48,6 +48,11 @@ impl<'a> Added<'a> {
         }));
     }
 
+    /// Serve one more thing beside the session until it ends (T-1169: a request of `podssh open`).
+    pub fn run(&mut self, work: impl Future<Output = ()> + 'a) {
+        self.serving.push(Box::pin(work));
+    }
+
     /// Until one of them ends, which drops its listeners; never, with none.
     pub async fn next(&mut self) {
         if self.serving.next().await.is_none() {

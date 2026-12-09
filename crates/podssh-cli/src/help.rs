@@ -71,6 +71,7 @@ pub fn usage_tail(verb: &Verb) -> &'static str {
         "sftp" => "[OPTIONS] DESTINATION",
         "edit" => "[OPTIONS] [user@]host:PATH",
         "tx" => "send FILE | receive [DIR]",
+        "open" => "URL | FILE",
         "chat" => "[OPTIONS] PEER",
         "man" => "[OPTIONS] [SECTION]",
         "relay" => "[OPTIONS] SUBCOMMAND [NAME | HOST PORT]",

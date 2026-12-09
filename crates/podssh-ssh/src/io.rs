@@ -156,6 +156,8 @@ pub struct Through {
     pub predict: Option<crate::predict::Predict>,
     /// The far end's screen as frames, where it sends them (T-303).
     pub frames: Option<crate::frames::Frames>,
+    /// The requests of `podssh open` in the output (T-1169).
+    pub open: Option<crate::open_serve::Watch>,
 }
 
 impl Through {
@@ -163,6 +165,11 @@ impl Through {
         let data = match self.elevated.as_mut() {
             Some(e) => e.feed(data, stderr),
             None => data.to_vec(),
+        };
+        // A request of `podssh open` is the host's word to this end, not the terminal's.
+        let data = match self.open.as_mut().filter(|_| !stderr) {
+            Some(open) => open.output(&data),
+            None => data,
         };
         // The expect rules wait for what the terminal shows.
         if let Some(x) = self.expect.as_mut() {
@@ -364,6 +371,10 @@ pub async fn pump(
                     }
                     if let Some(e) = through.elevated.as_mut() {
                         beside(e.act(&writer, &mut held, !reading, log), &mut reader, &mut aside, &mark).await;
+                    }
+                    // Each request of `podssh open` is served beside the session (T-1169).
+                    for (ask, how) in through.open.as_mut().map(crate::open_serve::Watch::take).unwrap_or_default() {
+                        added.run(crate::open_serve::serve(ask, how, handle, log));
                     }
                     // stdout's reader went: the server hears the end of input.
                     if out.gone.is_some() && !out.told {

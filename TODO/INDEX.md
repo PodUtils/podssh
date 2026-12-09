@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1114 entries: 22 open, 18 partial, 20 blocked, 1054 done.**
+**1116 entries: 22 open, 18 partial, 20 blocked, 1056 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 9 | 4 | 5 | 135 | 153 |
-| P2 | 11 | 11 | 7 | 396 | 425 |
+| P1 | 7 | 4 | 5 | 137 | 153 |
+| P2 | 13 | 11 | 7 | 396 | 427 |
 | P3 | 2 | 3 | 8 | 519 | 532 |
-| **All** | 22 | 18 | 20 | 1054 | 1114 |
+| **All** | 22 | 18 | 20 | 1056 | 1116 |
 
 ## Entries
 
@@ -1173,9 +1173,9 @@ repository and CI).
 | [T-1164](serve.md) | P1 | S | M10 | measurement | open | The proof of `podssh up` on a fresh Debian host: the service, the reboot and the latency |
 | [T-1165](resume.md) | P1 | L | M10 | feature | blocked | Sessions that survive a reboot: a record for each session, restored by `serve` at boot, and `--attach` that replays the missed output |
 | [T-1166](resume.md) | P1 | M | M10 | feature | open | One `SSH_AUTH_SOCK` for each session on the host, relayed to the operator's agent, and kept across a reconnect |
-| [T-1167](forwarding.md) | P1 | S | M10 | feature | open | A forward that keeps its listener through a loss by default, with one line for each state change |
+| [T-1167](forwarding.md) | P1 | S | M10 | feature | done | A forward that keeps its listener through a loss by default, with one line for each state change |
 | [T-1168](forwarding.md) | P1 | M | M10 | feature | open | `podssh forward open`: ask the host which ports its processes listen on, and forward the chosen one |
-| [T-1169](forwarding.md) | P1 | M | M10 | feature | open | `podssh open FILE` or `podssh open URL` and a `$BROWSER` shim: a remote link or file opens on the client, and an OAuth callback returns |
+| [T-1169](forwarding.md) | P1 | M | M10 | feature | done | `podssh open FILE` or `podssh open URL` and a `$BROWSER` shim: a remote link or file opens on the client, and an OAuth callback returns |
 | [T-1170](multi.md) | P2 | S | M10 | feature | open | `podssh job events NAME`: JSON lines of a job's states, its child's exit and its forwards |
 | [T-1171](multi.md) | P2 | S | M10 | feature | open | A notification hook when a job reports `blocked`, and OSC 7501 emitted only when asked |
 | [T-1172](copy.md) | P2 | M | M10 | feature | open | An inbox for each session: a terminal or `podssh cp` puts a file on the host and gets its path |
@@ -1190,3 +1190,5 @@ repository and CI).
 | [T-1181](serve.md) | P2 | S | M10 | feature | open | `podssh up` with no NAME takes the member whose key is this host's node key |
 | [T-1182](multi.md) | P2 | S | M10 | defect | open | Two starts of one mux at once on Windows: the second exits 69 where Unix gives 0 |
 | [T-1183](ssh.md) | P3 | M | M10 | defect | open | The warning of a direct road after the relays can name the relay where a forwarder carried the session |
+| [T-1184](forwarding.md) | P2 | M | M10 | feature | open | A kept forward tries again at once when the host's route changes, not at its next wait |
+| [T-1185](forwarding.md) | P2 | S | M10 | chore | open | A session test of `podssh open`: a localhost URL through OpenSSH's sshd, `BROWSER`, and tmux's passthrough |

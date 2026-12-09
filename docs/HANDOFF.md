@@ -36,9 +36,9 @@ The five drafts of the second outside pass (T-1128 to T-1132) are on `main` (202
 `draft/merge-1128`, and their findings are T-1182 (Windows' mux start race) and T-1183 (the direct road's flag on
 `Reached`). `job_far` and `output_full_far`'s job test fail on a host whose `rm` is guarded: a fault of the place.
 
-Waiting, each in a worktree under `.claude/worktrees/` (State item 8 of `TODO/PROGRESS.md`): T-1167 and T-1169 (applied
-on `merge-1167`), T-1156, T-1170 and T-1171 (`w-t1156`), T-1180, T-1181 and T-1175 (`w-t1180`), and the take of
-podcrates `v0.91.0` (`take-091`; it answers COORD-178's ask of podcrates).
+Waiting, each in a worktree under `.claude/worktrees/` (State item 8 of `TODO/PROGRESS.md`): T-1156, T-1170 and
+T-1171 (`w-t1156`); T-1181, T-1180 and the half of T-1175 (`w-t1180`); T-1182 and T-1177 (`w-t1177`); T-1183
+(`w-t1183`); and the take of podcrates `v0.91.0` (`take-091`; it answers COORD-178's ask of podcrates).
 
 ## Open COORD issues
 

@@ -39,6 +39,11 @@ pub struct Resolved {
     pub persist: Option<super::persist::Kept>,
     /// `--persist-forever`: no limit of attempts after a loss (T-391).
     pub persist_forever: bool,
+    /// `-N` with a forward kept through a loss with no flag (T-1167): no limit after a loss, and a
+    /// first connection that fails is final, as without `--persist`.
+    pub persist_default: bool,
+    /// `--allow-open` (T-1169).
+    pub allow_open: bool,
     /// What `-G` prints as it was given.
     pub shown: super::dump::Shown,
     /// `-L` and `-D` (T-038), bound before anything connects, and whether
@@ -439,6 +444,8 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
         warnings,
         persist: None,
         persist_forever: false,
+        persist_default: false,
+        allow_open: args.allow_open,
         shown,
         local: forwards.local,
         gateway_ports: args.gateway_ports || settings.gateway_ports.unwrap_or(false),

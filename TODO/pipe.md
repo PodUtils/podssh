@@ -26,7 +26,7 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
 
 - Measured: `PODSSH_OFFLINE=1 podssh pipe stdio relay:example.org:80` exits
   64 with `podssh: unknown subcommand 'pipe'.` The verb table has no `pipe`
-  row (`crates/podssh-cli/src/flags.rs:404-479`).
+  row (`crates/podssh-cli/src/flags.rs:404-481`).
 - Read: the only pump is `crates/podssh-cli/src/pipe/relay.rs:125-273`. At the end
   of input it stops sending and keeps receiving
   (`crates/podssh-cli/src/proxy.rs:8-11`). T-101 is the opposite defect in
@@ -37,12 +37,12 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
 
 ## Approach
 
-1. The verb: a `pipe` row in `crates/podssh-cli/src/flags.rs:404-479`, two
-   required positionals (`crates/podssh-cli/src/positionals.rs:7-342`), a
-   `Parsed::Pipe` variant (`crates/podssh-cli/src/parsed.rs:10-275`), a
+1. The verb: a `pipe` row in `crates/podssh-cli/src/flags.rs:404-481`, two
+   required positionals (`crates/podssh-cli/src/positionals.rs:7-343`), a
+   `Parsed::Pipe` variant (`crates/podssh-cli/src/parsed.rs:10-277`), a
    dispatch arm, and `pipe` in `DISPATCHED`
-   (`crates/podssh-cli/tests/flag_table.rs:110-150`). No `--timeout` row: the
-   gate at `crates/podssh-cli/src/dispatch.rs:397-424` would require it.
+   (`crates/podssh-cli/tests/flag_table.rs:110-151`). No `--timeout` row: the
+   gate at `crates/podssh-cli/src/dispatch.rs:400-427` would require it.
 2. The grammar, in a new crates/podssh-cli/src/pipe/address.rs: `KIND:REST`.
    An unknown kind exits 64 and lists the kinds. `-` is `stdio`; `stdio` on
    both sides exits 64. Invariant: both addresses are valid before anything
@@ -68,7 +68,7 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
    B's. A program that is not found gives 127, one that cannot run 126, as a
    shell gives. With no child, a clean end gives 0.
 7. In the same commit: `docs/cli.md`, the notes
-   (`crates/podssh-cli/src/man/notes.rs:39-82`), two examples
+   (`crates/podssh-cli/src/man/notes.rs:40-84`), two examples
    (`crates/podssh-cli/src/man/examples.rs:8-355`; its test at
    `crates/podssh-cli/src/man/examples_tests.rs:101-129` learns the new variant),
    `docs/design.md:1440-1449`, `docs/STATUS.md`. Each file stays under 500
@@ -187,7 +187,7 @@ local program to a target, and `podssh proxy` stays a second pump.
    `crates/podssh-cli/src/pipe/relay.rs:245-279`).
 4. `ssh:[USER@]HOP[,HOP...],HOST:PORT`: the last item is the target, each
    other item a hop, read as `-J` reads it
-   (`crates/podssh-cli/src/ssh/resolve.rs:171-175`,
+   (`crates/podssh-cli/src/ssh/resolve.rs:176-180`,
    `crates/podssh-cli/src/ssh/hop.rs:30-103`). Make
    `crates/podssh-ssh/src/run.rs:174-191` a public `connect_chain` that `-W`
    and the pipe both use; keep each handle alive until the pipe ends. The
@@ -198,7 +198,7 @@ local program to a target, and `podssh proxy` stays a second pump.
 5. `node:NAME` after T-084, and `iroh:TICKET` after T-163: one adapter and
    one test each. If T-163 makes a ticket a credential, read it from a file
    (`iroh:@FILE`), never from argv.
-6. Exit codes: sysexits, as `podssh proxy` (`docs/cli.md:7883`): 69; 77 for a
+6. Exit codes: sysexits, as `podssh proxy` (`docs/cli.md:7916`): 69; 77 for a
    refusal (the relay, the proxy, a host key, the authentication); 78. Give
    `crates/podssh-ssh/src/run.rs:320-440` a typed error, so that 77 is not
    guessed from a message.
@@ -584,7 +584,7 @@ running on the server (`docs/design.md:918-922`).
   an error at `crates/podssh-ssh/src/session.rs:51`. An exit status, a
   close with no status, and `~.` are other ends
   (`crates/podssh-ssh/src/session.rs:47-50`). Raw mode is entered once for
-  each session (`crates/podssh-ssh/src/session.rs:200-284`).
+  each session (`crates/podssh-ssh/src/session.rs:200-291`).
 - Read: the relay ends a session at 64 MiB (1009) or 12 h (1001)
   (`docs/relay.md:789-795`). Sandbox A measured the cap at 67,107,943 bytes,
   and one close `1011` in 180 short sessions (`docs/STATUS.md:547-548`).
@@ -610,9 +610,9 @@ running on the server (`docs/design.md:918-922`).
    Keys typed meanwhile wait in a queue of 64 KiB, and go after the attach.
 6. Each attempt checks the host key with the same policy, and uses the
    cached token. A prompt with no terminal ends the loop
-   (`docs/cli.md:8145-8147`). After the attach, send the window size again.
+   (`docs/cli.md:8178-8180`). After the attach, send the window size again.
 7. In the same commit: `docs/cli.md`, the notes of ssh
-   (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-210`), `docs/design.md:918-922`,
+   (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-216`), `docs/design.md:918-922`,
    `docs/STATUS.md`, and tmux in the interop image
    (`scripts/interop.sh:24-25`). T-025 shares the classes of close codes;
    T-153 replaces this loop when both ends run podssh.
@@ -724,7 +724,7 @@ no listener, or that the relay ends a desktop stream after 64 MiB.
 ## Premise
 
 - Read: a byte pipe carries each TCP protocol
-  (`crates/podssh-cli/src/man/notes.rs:278-289`); a client that calls
+  (`crates/podssh-cli/src/man/notes.rs:280-291`); a client that calls
   `connect()` itself needs a listener (`docs/design.md:1486-1489`), which
   T-177 adds where a probe allows it.
 - Read: 64 MiB for each session, both directions together
@@ -844,7 +844,7 @@ The calls made where the Approach left a choice:
   (`crates/podssh-cli/src/man/examples.rs:358`). It has no
   `ServerAliveInterval`, so that its line stays within rustfmt's 120
   columns; the note of proxy asks for it
-  (`crates/podssh-cli/src/man/notes.rs:290`).
+  (`crates/podssh-cli/src/man/notes.rs:292`).
 - Form b runs with `--direct`, as `scripts/interop-pipe.sh` runs `ssh:`;
   forms a and c go through the stand-in relay.
 - The citations of `crates/podssh-cli/src/man/examples.rs` in
@@ -2408,7 +2408,7 @@ learn them.
 ## Premise
 
 - Read: `usage_tail` gives `[OPTIONS]` to each verb that it does not name, and named no `pipe`
-  (`crates/podssh-cli/src/help.rs:83` is the new row).
+  (`crates/podssh-cli/src/help.rs:84` is the new row).
 - Read: the help of A was a sentence of three kinds (`crates/podssh-cli/src/positionals.rs:239`, at
   `b981f5f`).
 - Read: the refusal of an unknown kind lists `KINDS` (`crates/podssh-cli/src/pipe/address.rs:76`), the table of

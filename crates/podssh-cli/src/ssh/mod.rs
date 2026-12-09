@@ -392,6 +392,11 @@ pub(crate) async fn connect_and_run(mut resolved: Resolved, log: Arc<Log>) -> i3
     // ~C adds forwards as the command line does (T-291).
     let unlink = resolved.stream_local_unlink;
     resolved.options.command_line = Some(local_bind::command_line(resolved.gateway_ports, unlink, log.clone()));
+    // `podssh open` of the host, only when asked for (T-1169).
+    if resolved.allow_open {
+        resolved.options.open =
+            Some(podssh_ssh::open_serve::OpenHandle(Arc::new(crate::open_client::Launch::new(log.clone()))));
+    }
     if let Some(kept) = resolved.persist.clone() {
         return Box::pin(persist::run(&resolved, &kept, log)).await;
     }

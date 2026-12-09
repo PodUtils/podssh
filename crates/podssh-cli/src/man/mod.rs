@@ -111,6 +111,7 @@ mod notes_run;
 mod notes_mux;
 mod notes_session;
 // The far end of the 7-bit envelope (T-831).
+mod notes_open;
 mod notes_tx;
 // `podssh share` (T-433).
 mod notes_funnel;

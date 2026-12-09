@@ -313,6 +313,8 @@ pub mod play;
 pub mod policy;
 pub mod positionals;
 // `podssh tx`: the far end of the 7-bit envelope (T-831).
+pub mod open_client;
+pub mod open_cmd;
 pub mod proxy;
 pub mod tx;
 // `podssh proxy node://NAME`: the pipe of `podssh operator NAME` (T-587).

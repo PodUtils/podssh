@@ -17,6 +17,12 @@ pub(super) const MORE: &[&str] = &[
      change, and the new one is printed. The logins after the first ask nothing, unless \
      SSH_ASKPASS_REQUIRE is force and SSH_ASKPASS names a program to ask. With no forward, or \
      --persist-name, -N with --persist is refused (exit 64).",
+    "-N with -L, -D or -R keeps its forwards through a loss with no flag, as --persist -N does, with no limit of attempts. \
+     Each change of a state word is one line on stderr. --no-persist ends the run with its link instead. A first \
+     connection that fails is still an error. A shell, a command, -f, a shared connection and node:// are not kept \
+     this way; node:// has its own layer.",
+    "--allow-open, in a session with a pty, acts on podssh open run in the shell of the host. It forwards a localhost URL and \
+     opens URLs and files here. See podssh open.",
     "Each forward has a state word. It follows the counts in ~# and in the lines of -v, and is state in \
      --result-file. bound: the listener is bound, or the remote forward is asked for, and no link carries it yet. \
      waiting: the link was lost, and --persist connects again or asks again for a refused remote forward. up: it \

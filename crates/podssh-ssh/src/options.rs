@@ -276,6 +276,8 @@ pub struct Options {
     /// What `~C` asks of the caller, which parses the specs and binds the
     /// listeners (T-291); with none, `~C` is no escape.
     pub command_line: Option<crate::escape_command::Commands>,
+    /// `--allow-open`: what shows a URL or a file that `podssh open` asked for (T-1169).
+    pub open: Option<crate::open_serve::OpenHandle>,
     /// Kept shells (T-158): whether the far end keeps them, which the road
     /// learns, and what `--attach` asks of them.
     pub keep: crate::keep::Keep,
@@ -416,6 +418,7 @@ impl Options {
             request_tty: RequestTty::Auto,
             escape_char: Some(b'~'),
             command_line: None,
+            open: None,
             keep: crate::keep::Keep::default(),
             silence: crate::notice::Silence::default(),
             idle_lead: None,

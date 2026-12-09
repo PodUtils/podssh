@@ -225,7 +225,7 @@ pub const SSH_FLAGS: &[FlagRow] = &[
     expect::EXPECT, expect::SEND, expect::EXPECT_TIMEOUT,
     row(None, "upgrade", None, FlagKind::Supported,
         "log in, then move the session to a temporary node that the server's podssh starts, which resumes after a lost link; with no podssh there, the session stays", None),
-    signal::NO_SIGNAL,
+    signal::NO_SIGNAL, keep::NO_PERSIST, keep::ALLOW_OPEN,
     row(None, "sudo", None, FlagKind::Supported,
         "run the command as root with sudo -S, with no pty; the password is asked here (terminal or SSH_ASKPASS)", None),
     row(None, "record", Some("FILE"), FlagKind::Supported,
@@ -323,7 +323,7 @@ mod gsr;
 mod health;
 mod idle;
 mod job;
-mod keygen;
+mod keep; mod keygen;
 mod man;
 mod mcp;
 mod node;
@@ -461,6 +461,8 @@ pub const VERBS: &[Verb] = &[
         about: "the far host's load, CPUs, memory, uptime, network, disks and processes, read over one exec" },
     Verb { name: "verify-access", aliases: &["verify-access"], flags: VERIFY_FLAGS,
         about: "each road of a target, checked from end to end: the end-to-end channel and the node's key, the login, and true run there; one row each" },
+    Verb { name: "open", aliases: &["open"], flags: keep::OPEN_FLAGS,
+        about: "in the shell of a podssh ssh session: open a URL or a file of this host on the client; a localhost URL is forwarded first" },
     Verb { name: "play", aliases: &["play"], flags: PLAY_FLAGS,
         about: "play a recording of podssh ssh --record again, with its timing" },
     Verb { name: "config", aliases: &["config"], flags: CONFIG_FLAGS,
@@ -480,21 +482,5 @@ pub const VERBS: &[Verb] = &[
         about: "this binary from the newest release, its signature and its sum checked first; only when asked" },
 ];
 
-/// The options read before any verb (`tree::parse`), for `--help` and the
-/// manual.
-pub const TOP_OPTIONS: &[(&str, &str, &str)] = &[
-    ("-h", "--help", "Print help; --help COMMAND or help COMMAND prints the help of one command"),
-    ("-V", "--version", "Print the version, and the commit of a release build"),
-];
-
-/// Find a verb by any of its spellings. Returns `None` for anything else —
-/// and `None` is what makes `podssh example.org` a refusal rather than a
-/// connection attempt.
-pub fn verb_for(token: &str) -> Option<&'static Verb> {
-    VERBS.iter().find(|v| v.aliases.contains(&token))
-}
-
-/// The canonical name for a spelling the user typed, if it is one podssh knows.
-pub fn canonical_name(token: &str) -> Option<&'static str> {
-    verb_for(token).map(|v| v.name)
-}
+mod lookup;
+pub use lookup::{canonical_name, verb_for, TOP_OPTIONS};

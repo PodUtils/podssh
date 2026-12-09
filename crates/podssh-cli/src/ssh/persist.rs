@@ -58,10 +58,13 @@ pub fn check(args: &SshArgs, resolved: &mut Resolved) -> Result<(), Refusal> {
         return Err(crate::refuse::apart("--policy", "--persist").into());
     }
     let name = match (args.persist, args.persist_name.as_deref()) {
-        (false, None) => return Ok(()),
+        (false, None) => return keep_by_default(args, resolved),
         (false, Some(_)) => return Err("--persist-name names the tmux session of --persist; give --persist too".into()),
         (true, name) => name.unwrap_or(DEFAULT_NAME),
     };
+    if args.no_persist {
+        return Err(crate::refuse::apart("--no-persist", "--persist").into());
+    }
     if matches!(resolved.transport, Transport::Node { .. } | Transport::Iroh { .. } | Transport::Derp { .. }) {
         return Err(
             "--persist is for a standard sshd; a node://, iroh: or derp: session survives a lost link on its own layer"
@@ -99,6 +102,42 @@ pub fn check(args: &SshArgs, resolved: &mut Resolved) -> Result<(), Refusal> {
     resolved.options.request = Request::Exec(persist::command(name));
     resolved.options.request_tty = RequestTty::Force;
     resolved.persist = Some(Kept::Tmux(name.to_string()));
+    Ok(())
+}
+
+/// Whether `-N` with a forward keeps its listeners through a loss with no flag (T-1167). A shell and
+/// a command do not (a shell that came back as a new one would look like the old one), nor `-f`
+/// (the detached run has its own `--restart`), a shared connection, `--upgrade` or `--attach`,
+/// nor a road whose layer carries the session (node://, iroh:, derp:). `--no-persist` turns it off.
+#[allow(clippy::too_many_arguments)]
+pub fn by_default(
+    no_persist: bool,
+    nothing_requested: bool,
+    has_forward: bool,
+    detached: bool,
+    shared: bool,
+    other_mode: bool,
+    own_layer: bool,
+) -> bool {
+    !no_persist && nothing_requested && has_forward && !detached && !shared && !other_mode && !own_layer
+}
+
+fn keep_by_default(args: &SshArgs, resolved: &mut Resolved) -> Result<(), Refusal> {
+    let on = by_default(
+        args.no_persist,
+        resolved.options.request == Request::Nothing,
+        !resolved.options.remote_forwards.is_empty() || !resolved.local.is_empty(),
+        resolved.detach,
+        resolved.control.path.is_some() || resolved.control.command.is_some(),
+        args.upgrade || args.attach.is_some() || args.policy.is_some() || args.persist_name.is_some(),
+        matches!(resolved.transport, Transport::Node { .. } | Transport::Iroh { .. } | Transport::Derp { .. }),
+    );
+    if on {
+        resolved.persist = Some(Kept::Forwards);
+        // No limit after a loss; a first connection that fails is still final, so that a wrong
+        // host or key is an error and not a wait.
+        resolved.persist_default = true;
+    }
     Ok(())
 }
 
@@ -164,12 +203,12 @@ async fn keep(resolved: &Resolved, kept: &Kept, log: &Arc<Log>) -> i32 {
         };
         let (since, tries) = &mut round;
         let spent = since.elapsed();
-        let Some(wait) = next_wait(resolved.persist_forever, *tries, spent) else {
+        let Some(wait) = next_wait(resolved.persist_forever || resolved.persist_default, *tries, spent) else {
             log.error(&format!("{why}; gave up after {tries} new connections in {} s", spent.as_secs()));
             return EXIT_FAILURE;
         };
         *tries = tries.saturating_add(1);
-        if let Some(of) = attempt_words(resolved.persist_forever, *tries) {
+        if let Some(of) = attempt_words(resolved.persist_forever || resolved.persist_default, *tries) {
             log.info(&format!(
                 "{why}; connecting again in {:.1} s (attempt {tries}{of}; Ctrl-C stops)",
                 wait.as_secs_f64()
@@ -342,6 +381,25 @@ impl Interrupt {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One rule for the default of T-1167: each cell is (what differs from a `-N -L` run that is kept).
+    #[test]
+    fn the_default_keeps_only_n_with_a_forward_on_a_plain_road() {
+        // (no_persist, nothing, forward, detached, shared, other_mode, own_layer) -> kept
+        let table = [
+            ((false, true, true, false, false, false, false), true),
+            ((true, true, true, false, false, false, false), false),
+            ((false, false, true, false, false, false, false), false),
+            ((false, true, false, false, false, false, false), false),
+            ((false, true, true, true, false, false, false), false),
+            ((false, true, true, false, true, false, false), false),
+            ((false, true, true, false, false, true, false), false),
+            ((false, true, true, false, false, false, true), false),
+        ];
+        for ((a, b, c, d, e, f, g), want) in table {
+            assert_eq!(by_default(a, b, c, d, e, f, g), want, "{a} {b} {c} {d} {e} {f} {g}");
+        }
+    }
 
     #[test]
     fn the_limit_gives_up_after_ten_attempts_or_five_minutes() {

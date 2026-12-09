@@ -458,7 +458,7 @@ command line in `crates/podssh-cli/src/ssh/x11.rs:1-167`, the flags at
   this Xvfb takes an untrusted cookie of `xauth` at all
   (`scripts/interop-x11.sh:37-51`): env when it does not, a failure when it
   does and podssh's `-X` fails.
-- `docs/cli.md:1212-1235`, a note of the manual and the variable `XAUTHORITY`
+- `docs/cli.md:1217-1240`, a note of the manual and the variable `XAUTHORITY`
   say what the flags do, and the risk of `-Y`.
 - `cargo test -p podssh-ssh`: 155 passed; `cargo test -p podssh-cli`:
   577 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -999,7 +999,7 @@ count each chunk twice, and the unit test fails.
 and `crates/podssh-ssh/src/remote_join.rs:48`, `-W` at
 `crates/podssh-ssh/src/forward.rs:41` and
 `crates/podssh-ssh/src/forward.rs:100`; `~#` at
-`crates/podssh-ssh/src/escape.rs:98` and `crates/podssh-ssh/src/io.rs:323`,
+`crates/podssh-ssh/src/escape.rs:98` and `crates/podssh-ssh/src/io.rs:330`,
 and the lines of `-v` at `crates/podssh-ssh/src/run.rs:244`.
 - `cargo test -p podssh-ssh -- forward_counts`: 3 passed: 262144 bytes up and
   1000 down through a forward's copy, counted once, with one connection; one
@@ -1014,7 +1014,7 @@ and the lines of `-v` at `crates/podssh-ssh/src/run.rs:244`.
   -W` through OpenSSH's sshd to a TCP echo server, 262144 bytes each way) and
   `pty.forwards` (`scripts/interop-pty.py`, `~#` in a session with `-R
   0:127.0.0.1:2201`).
-- `docs/cli.md:977-984` and the manual's note of `-t` say what `~#` and `-v`
+- `docs/cli.md:982-989` and the manual's note of `-t` say what `~#` and `-v`
   print.
 - `cargo test -p podssh-ssh`: 158 passed; `cargo test -p podssh-cli`:
   578 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -1137,14 +1137,14 @@ the second read fails.
 
 2026-10-11. `podssh ssh --persist -N` keeps the forwards through a lost
 link: the mode at `crates/podssh-cli/src/ssh/persist.rs:38-45` and
-`crates/podssh-cli/src/ssh/persist.rs:105-116`; each connection in
+`crates/podssh-cli/src/ssh/persist.rs:144-155`; each connection in
 `crates/podssh-ssh/src/persist.rs:103-158`, which asks for the forwards,
 serves `-L` and `-D`, and tells a loss from an end
 (`crates/podssh-ssh/src/persist.rs:62-67`); a refused `-R` asked again in
 `crates/podssh-ssh/src/remote.rs:51-209`, as `Options::forwards_again` says
-(`crates/podssh-ssh/src/options.rs:349-361`), which the loop sets after the
-first loss (`crates/podssh-cli/src/ssh/persist.rs:184-194`); the rule of
-`STEADY` at `crates/podssh-cli/src/ssh/persist.rs:156-162`.
+(`crates/podssh-ssh/src/options.rs:351-363`), which the loop sets after the
+first loss (`crates/podssh-cli/src/ssh/persist.rs:223-233`); the rule of
+`STEADY` at `crates/podssh-cli/src/ssh/persist.rs:195-201`.
 - `cargo test -p podssh-cli --test persist`: 5 passed. The new test runs
   `--direct --persist -N -R 2291:127.0.0.1:PORT` against the test's server
   (`tests/tmux_harness`, which now takes forwards): a channel of the
@@ -1568,11 +1568,11 @@ a session with a pty:
   `process_cmdline` reads it (`crates/podssh-ssh/src/escape_command.rs:82`),
   its help, and the `Forwarder` of the caller.
 - `crates/podssh-ssh/src/escape_run.rs`: the line read from the session's
-  keys (`crates/podssh-ssh/src/escape_run.rs:82`), and each command on the
-  session's connection (`crates/podssh-ssh/src/escape_run.rs:114`): `-L`
+  keys (`crates/podssh-ssh/src/escape_run.rs:87`), and each command on the
+  session's connection (`crates/podssh-ssh/src/escape_run.rs:119`): `-L`
   and `-D` serve beside the session in its pump (`Added`), `-R` and `-KR`
-  ask the server (`crates/podssh-ssh/src/escape_run.rs:166` and
-  `crates/podssh-ssh/src/escape_run.rs:194`), `-KL` and `-KD` close
+  ask the server (`crates/podssh-ssh/src/escape_run.rs:171` and
+  `crates/podssh-ssh/src/escape_run.rs:199`), `-KL` and `-KD` close
   listeners (`crates/podssh-ssh/src/local.rs:218`).
 - `crates/podssh-ssh/src/local.rs`: `Listen` says where it listens, and
   can be closed; the table of the forwards that serve. `remote.rs`:
@@ -1640,7 +1640,7 @@ the SOCKS form gives a server whose egress is closed a way out through the clien
 
 - Read: `crates/podssh-cli/src/ssh/forward.rs` line 43 at `6f6eda2` says "a Unix socket is not
   carried yet", and its line 49 says "the server's SOCKS proxy (-R [bind_address:]port) is not
-  carried yet", for a spec of one or two fields (its lines 45-54); `docs/cli.md:1143-1144` and
+  carried yet", for a spec of one or two fields (its lines 45-54); `docs/cli.md:1148-1149` and
   `crates/podssh-cli/src/man/notes_ssh_more.rs:6-7` say so too. `TODO/forwarding.md:52-54` says
   "until a later step" of both, in T-035.
 - Read: `RemoteForward` holds a port and a `host:host_port` only
@@ -1846,7 +1846,7 @@ Draft, 2026-11-23:
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -1858,7 +1858,7 @@ and each state change is one line (`bound`, `waiting`, `live`), as `--result-fil
 
 - Read: `--persist` keeps `-N` forwards by asking again after a loss, `ATTEMPTS` 10 within `WITHIN` 300 s
   (`crates/podssh-cli/src/ssh/persist.rs:25`, `crates/podssh-cli/src/ssh/persist.rs:27`); `--persist` is refused
-  for a node, which has its own layer (`crates/podssh-cli/src/ssh/persist.rs:67`).
+  for a node, which has its own layer (`crates/podssh-cli/src/ssh/persist.rs:70`).
 - Read: the run's result file names each forward and its state (`crates/podssh-cli/src/ssh/result.rs:44`;
   `crates/podssh-cli/src/ssh/result.rs:77`).
 - The silent failure of a forward over a pair across a 40 s cut is T-1152's cause (the resume's sweep); this entry is
@@ -1889,6 +1889,30 @@ cargo test -p podssh-cli --test persist_forwards
 
 - A `-N -L` run against a server that drops its connection keeps its listener and forwards again with no flag; with
   `--no-persist` it exits. UNVERIFIED: the lab's 40 s cut answers 200 within 10 s of the restore (with T-1152).
+
+## Correction
+
+- The line for each state change already exists: `--persist -N` prints `NAME: WORD` at the default log level
+  (`podssh_ssh::tally::announce`, T-840), and the word for "live" is `up`. The entry only needs the default, so
+  approach 2 is the same code under the default; no `live` word is added.
+- `--no-persist` did not exist; it is a new flag.
+
+## Done
+
+2026-12-09, Linux x86_64. `-N` with a forward and no `--no-persist` keeps its listeners through a loss
+(`crates/podssh-cli/src/ssh/persist.rs`, `keep_by_default`, the rule in `by_default`). Not kept: a shell or a command,
+`-f`/`ForkAfterAuthentication`, a ControlPath or `-O`, `--upgrade`, `--attach`, `--policy`, `--persist-name`, and
+node://, iroh:, derp: (their own layer). No limit of attempts after a loss (`Resolved.persist_default`), but a first
+connection that fails stays final, so a wrong host or key is an error and not a wait. `--no-persist`
+(`crates/podssh-cli/src/flags/keep.rs`) gives the old end; with `--persist` it is a usage error (64). Manual:
+`crates/podssh-cli/src/man/notes_ssh_more.rs`; `docs/cli.md`.
+
+Measured: `cargo test -p podssh-cli --lib` (the `by_default` table), `--test persist_forwards`
+(`n_with_l_keeps_its_listener_through_a_cut_with_no_flag`, `no_persist_ends_the_run_at_the_cut`), `--test persist`,
+and the targets that run `-N` with a forward (`ssh_local_forward`, `serve_forward_openssh`, `serve_remote_forward`,
+`window_lost`, `stuck_window`, `ssh_control`, `ssh_exit_status`, `ssh_result`, `direct_fallback`, `detach`,
+`ssh_args`, `flag_table`, `man_page`, `man_flag_parity`, `man_json`): passed. The whole suite runs on the test
+machine of #407. Approach 3 (an attempt at once on a change of route) is T-1184.
 
 # T-1168: `podssh forward open`: ask the host which ports its processes listen on, and forward the chosen one
 
@@ -1940,7 +1964,7 @@ cargo test -p podssh-cli --lib forward
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -1967,6 +1991,30 @@ forwarded first, and `BROWSER=podssh open` completes the OAuth case.
 4. The manual says what the host can ask of the client's opener (a URL or a file, never a command), and the client
    asks nothing of the user for a `localhost` URL but prints the line that it opened.
 
+## Decision
+
+- **The request travels as a private OSC through the session's pty, not on a "control channel".** The entry's
+  channel exists only on a layer of podssh's own (a node); a standard sshd has none, and the far end of
+  `podssh tx` (T-831) is the precedent for talking through the terminal. OSC 7502 (`open_wire.rs`), cut from the
+  output by the near end, works through any sshd with one connection. Lost: a request type of the resumable layer
+  (node only, and the layer is podcrates' code); a second `podssh` connection (rule 2).
+- **`--session NAME` is dropped.** The request goes to the terminal that the command runs on, which is the
+  attached session by construction.
+- **The client acts only with `--allow-open` (off by default).** Any output of the host, such as a file that
+  `cat` shows, could carry the sequence, so a default-on watch would let a hostile host open windows and forward its
+  loopback ports. The entry asks for no question for a `localhost` URL; the opt-in is the consent. Lost: on by
+  default with a question for each request (it fails the OAuth case that the entry asks for); an env var (one more
+  row of the facts table for no gain).
+- **A file is fetched by SFTP on the session's own connection**, not by `podssh cp`, which would be a second
+  connection (rule 2) and a second login. With no SFTP the line names `podssh tx send FILE`.
+- **At most 32 requests for a session and 64 MiB for a file**, so that a loop on the host fills nothing.
+
+- **A file that runs code where it is opened is refused before it is fetched** (`open_fetch::runs_code`): a deny list
+  of extensions (exe, bat, cmd, lnk, hta, js, ps1, terminal, desktop, sh, py and their kin), the last one after
+  trailing dots and spaces, and a name with no extension. The opener of the platform runs such a file, and the host
+  is the side that the client does not trust. Lost: an allow list of documents (too narrow for a report or an image of
+  any kind); a fetch with a warning (the warning comes after the risk).
+
 ## Prove
 
 ```sh
@@ -1977,3 +2025,90 @@ cargo test -p podssh-cli --lib open
 - A stand-in session: the host's `podssh open http://localhost:PORT` makes the client forward the port and call the
   opener, a table of what the opener is given (a URL, a path); a scheme that is not http, https or file is refused.
   UNVERIFIED: a CLI with `BROWSER=podssh open` whose callback reaches it.
+
+## Correction
+
+- There is no "control channel" of an attached session on a standard sshd (see Decision). The host's side is
+  `podssh open` (a verb of its own, `crates/podssh-cli/src/open_cmd.rs`), the client's side is the watch of
+  `podssh ssh --allow-open`.
+- T-1167's listener code is reused through `~C -L` (`escape_command::Forwarder`, `Added::run`): the same bind probe,
+  `-g` and `PODSSH_LISTEN`. The forward lives as long as the connection (a run kept by T-1167 re-asks nothing: the
+  port is asked again by the next request of the host).
+
+## Done
+
+2026-12-09, Linux x86_64. `podssh open URL|FILE` on the host writes OSC 7502 with the request; the client of
+`podssh ssh --allow-open` takes it out of the output and opens it, never running what the host sends
+(`crates/podssh-ssh/src/open_wire.rs`, `open_serve.rs`, `open_fetch.rs`; `crates/podssh-cli/src/open_cmd.rs`,
+`open_client.rs`, the flag `--allow-open`). A `localhost` URL gets a forward of its port first; a file comes over SFTP
+on the session's own connection into a private directory that the session's end removes. At most 32 requests a
+session and 64 MiB a file. The lead's review added the refusal of a file that runs code where it is opened (see
+Decision), and the merge made a request cut inside its first two bytes (`ESC`, `ESC ]`) still taken: those bytes go
+to the terminal at once, and it gets `ESC ] BEL`, an empty OSC, when the request is known.
+
+Measured: `cargo test -p podssh-ssh --lib` (`open_wire::tests::a_request_is_taken_out_whole_or_cut_anywhere`, each
+cut; `a_file_that_runs_code_is_never_opened`), `cargo test -p podssh-cli --lib` (the verb and its words), `--test
+flag_table`, `--test man_page`, `--test man_flag_parity`: passed. Not measured here: a session with OpenSSH's sshd and
+a pty that runs `podssh open http://localhost:PORT`, a CLI with `BROWSER="podssh open"`, and tmux's passthrough:
+T-1185.
+
+# T-1184: A kept forward tries again at once when the host's route changes, not at its next wait
+
+**Source:** T-1167, approach 3 (GitHub #392's pass of 2026-12-07)
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A forward that T-1167 keeps waits out its next interval after a loss, also when the loss came from a change of
+network (a new Wi-Fi, a VPN up or down) that a probe of the host could see at once.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/ssh/persist.rs` waits by `next_wait` alone; nothing in podssh watches the route.
+- Shared code first (`AGENTS.md`): a watcher of the route (netlink on Linux, the routing socket on macOS and BSD,
+  `NotifyRouteChange2` on Windows) is a capability that podnet needs too, so it is asked of podcrates first.
+
+## Approach
+
+1. Ask podcrates by a COORD issue for a route-change watcher (a stream of "the default route changed", probed at run
+   time, and none where it cannot be read).
+2. Take it: a kept run cuts its wait short on a change, and says so in one line.
+
+## Prove
+
+`cargo test -p podssh-cli --lib persist`: a change of route ends the wait at once; no watcher keeps the wait.
+
+# T-1185: A session test of `podssh open`: a localhost URL through OpenSSH's sshd, `BROWSER`, and tmux's passthrough
+
+**Source:** T-1169 (its draft's limits)
+**Category:** chore
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The parts of T-1169 are tested apart (the scanner, the target table, the refusal of a file that runs code, the
+verb's words), but no test runs `podssh open` in the shell of a `--allow-open` session and sees the forward and the
+opener called.
+
+## Premise
+
+- Read: `crates/podssh-cli/tests/persist_forwards.rs` runs OpenSSH's sshd and a pty: a harness the test can reuse.
+- Read: `crates/podssh-ssh/src/open_serve.rs` serves each request beside the session.
+
+## Approach
+
+1. A test with sshd and a pty: the shell runs `podssh open http://localhost:PORT`; a stand-in opener on PATH records
+   its argument; the test reads that the URL was given and that the port answers through the forward.
+2. The same with `BROWSER="podssh open"` and a program that calls `$BROWSER URL`.
+3. Inside tmux with `allow-passthrough on` where tmux is there (skipped and said where it is not).
+
+## Prove
+
+`cargo test -p podssh-cli --test open_session`: each case passes against OpenSSH's sshd.
