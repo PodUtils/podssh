@@ -121,15 +121,17 @@ pub const RELAY: &[&str] = &[
      the token's time left out, then --count pings; --rounds rounds, 3 by default, within 10 minutes. Before each \
      probe, a session with ?dial=lazy is answered by the relay with no dial of the target. The probe also times the \
      target's first byte, as an SSH server speaks first. The target leg is the median, round by round, of that time \
-     after the probe's TLS, less the lazy session's upgrade; the client leg is the rest. A target that does not \
+     after the probe's TLS, less the faster of the two upgrades; the client leg is the rest. A target that does not \
      speak first gives no legs. A target leg within the path's own spread reads as 0 ms. The hosts go \
-     in the order of the share of probes that failed, then the median time to open, then its p95; two medians \
-     within 50 ms or 10 % go in the order of their client leg. A line for each probe goes to stderr, and the \
+     in the order of the share of probes that failed, then the median time to open, then its p95. Hosts whose \
+     medians are within 50 ms or 10 % of the fastest of their run go in the order of their client leg. A line for \
+     each probe goes to stderr, and the \
      rank to stdout, best first, or as one object with --json. Each host of it has client_leg_ms and \
      target_leg_ms. The rank holds for its one target: podssh doctor names it, and a session to another target says so \
      at -v. The cache keeps the time to open of each host, not its client leg. The rank is a private file of the cache, \
      relay-rank.json, with no token and no name of the proxy: the egress is a digest of the proxy's host and port, \
-     or direct, and the rank holds 24 h for it. --cached prints the rank kept, its age and whether it holds here, \
+     or direct, and the rank holds 24 h for it. A run in which no host opened keeps nothing. --cached prints the \
+     rank kept, its age and whether it holds here, \
      and --forget removes it; neither connects. Exit 0 when a host opened, 69 when none did or PODSSH_OFFLINE is \
      set, 64 for a bad flag. podssh probes no host that the user did not ask it to, unless RelayRank auto asks \
      (below).",

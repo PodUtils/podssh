@@ -3927,7 +3927,7 @@ info` with `--relay-host` reads the order named, and `--json` has `relay_order` 
   and `--json` adds `relay_order` and `relay_list` (each `host` and `port`) beside `info`,
   `pool_order` and `signed_list`, which stay as they were.
 - The manual's note of `relay info` (`crates/podssh-cli/src/man/notes_relay.rs:111-123`) and of the
-  default list's rank (`:150-151`), `docs/cli.md` and `docs/relay.md` say the same; the interop
+  default list's rank (`:152-153`), `docs/cli.md` and `docs/relay.md` say the same; the interop
   check `relay.info` (`scripts/interop-relay.sh`) greps the line of the measures with `relay rank`
   and the line of the order named.
 - Tests: `the_text_names_relay_rank_and_the_order_that_a_run_takes` (each of `rank`, `samples`,
@@ -8932,7 +8932,7 @@ runs the job's own server against the new line.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8956,6 +8956,13 @@ than the session.
 
 `cargo test -p podssh-cli --lib relay_rank`; `relay rank --rounds 3` to two targets: no client leg above its open p50.
 
+## Done
+
+2026-12-09, Linux x86_64. Each round takes the relay's own answer as the faster of its two upgrades
+(`relay_rank_legs::Round::of`): the client leg (connect and TLS + that upgrade) is never above the round's open, and the
+target leg keeps the dial. `cargo test -p podssh-cli --lib relay_rank` (the table row of a lazy upgrade of 900 ms beside a
+full one of 150 ms: client leg 350, target leg 250), `--test relay_rank` (6 passed). Live, `relay rank --rounds 2 --target test.rebex.net:22` over the 38 hosts of the default pool: no client leg above its open p50, and no host before another whose median is lower by more than the tie.
+
 # T-1216: The order of `relay rank` puts a host 60 ms and 25 % faster behind slower ones
 
 **Source:** the fifth outside black-box pass of T-809, 2026-12-09
@@ -8963,7 +8970,7 @@ than the session.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8988,6 +8995,14 @@ going by the client leg.
 
 `cargo test -p podssh-cli --lib relay_rank`: no host before another whose median is lower by more than the tie.
 
+## Done
+
+2026-12-09, Linux x86_64. podssh orders its rank itself (`relay_rank_legs::order`): a stable sort by the share that failed,
+the median and the p95, then each run of hosts whose medians are within the tie of the run's fastest by the client leg, so
+that no host goes before one whose median is lower by more than the tie. `cargo test -p podssh-cli --lib relay_rank` (a
+chain of 224, 240, 260 and 287 ms: 287 stays last whatever its client leg, and the property over each pair). Live, `relay rank --rounds 2 --target test.rebex.net:22` over the 38 hosts of the default pool: no client leg above its open p50, and no host before another whose median is lower by more than the tie.
+The same fault in pod-relay's `rank::order` is asked of podcrates (COORD-181); podssh drops its own at the take.
+
 # T-1217: A rank in which no host opened takes the place of a good one, and `--cached` says it holds
 
 **Source:** the fifth outside black-box pass of T-809, 2026-12-09
@@ -8995,7 +9010,7 @@ going by the client leg.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9016,6 +9031,13 @@ holds", and `doctor` said that no rank holds.
 ## Prove
 
 `cargo test -p podssh-cli --test relay_rank`.
+
+## Done
+
+2026-12-09, Linux x86_64. A run of `relay rank` in which no host opened keeps nothing: "not kept, as no host opened; the
+rank kept before stays", exit 69, and `--json`'s `kept` is false (`crates/podssh-cli/src/relay_rank.rs`). The manual says
+so. `cargo test -p podssh-cli --test relay_rank`: a good rank of 3 hosts, then a run of the host that answers nothing
+(69, the line, no "kept in the cache"), then `--cached` still gives the rank of 3 hosts.
 
 # T-1218: A relay host that lost the race to open is said to have failed, and is tried last
 

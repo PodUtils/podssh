@@ -210,6 +210,17 @@ fn the_rank_puts_the_fast_host_first_and_keeps_it() {
     assert_eq!((rank["first"].as_str(), rank["hosts"].as_u64()), (Some(fast.as_str()), Some(3)), "{rank}");
     assert_eq!((rank["holds"].as_bool(), rank["named"].as_bool()), (Some(true), Some(true)), "{rank}");
     assert_eq!(rank["target"].as_str(), Some(target.as_str()), "the rank's target: {rank}");
+    // A run in which no host opens keeps nothing: the rank kept stays (T-1217).
+    let mut none = words(&["rank", "--rounds", "1", "--count", "1", "--relay-host", &gone]);
+    none.extend(flags[..4].iter().cloned());
+    none.extend(["--target".to_string(), target.clone()]);
+    let out = ran(relay(&s.home, &none));
+    let err = text(&out.stderr);
+    assert_eq!(out.status.code(), Some(69), "{err}");
+    assert!(err.contains("not kept, as no host opened; the rank kept before stays"), "{err}");
+    assert!(!err.contains("kept in the cache;"), "{err}");
+    let out = ran(relay(&s.home, &words(&["rank", "--cached"])));
+    assert!(text(&out.stdout).starts_with("rank of 3 hosts to 127.0.0.1:"), "{}", text(&out.stdout));
     // --forget: gone.
     let out = ran(relay(&s.home, &words(&["rank", "--forget"])));
     assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));

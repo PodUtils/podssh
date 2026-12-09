@@ -46,6 +46,47 @@ fn the_total_orders_and_the_client_leg_breaks_a_tie() {
     }
 }
 
+/// A chain of ties does not carry a slow host above a fast one (T-1216):
+/// each run is measured from its fastest host. 224 and 287 are 63 ms and 28 %
+/// apart, so 287 never goes before 224, whatever its client leg; 240 is in
+/// the run of 224 and goes by its client leg.
+#[test]
+fn a_chain_of_ties_moves_no_host_past_one_much_faster() {
+    let hosts = vec![
+        host("slow", Some(287.0), 3),
+        host("middle", Some(260.0), 3),
+        host("near", Some(240.0), 3),
+        host("fast", Some(224.0), 3),
+    ];
+    let client: Legs = [("slow", 1.0), ("middle", 2.0), ("near", 3.0), ("fast", 50.0)]
+        .iter()
+        .map(|(h, v)| (h.to_string(), Two { client: *v, target: 0.0 }))
+        .collect();
+    let got = order(hosts, &client);
+    assert_eq!(names(&got), ["middle", "near", "fast", "slow"]);
+    // No host before another whose median is lower by more than the tie.
+    for (i, a) in got.iter().enumerate() {
+        for b in &got[i + 1..] {
+            let (pa, pb) = (a.open_p50_ms.unwrap(), b.open_p50_ms.unwrap());
+            assert!(pa <= pb || tied(b, a), "{} ({pa}) before {} ({pb})", a.host, b.host);
+        }
+    }
+}
+
+/// The relay's own answer is the faster of a round's two upgrades (T-1215):
+/// where the upgrade with no dial is the slower, the client leg stays within
+/// the time to open, and the target leg keeps the dial.
+#[test]
+fn the_relay_s_answer_is_the_faster_upgrade() {
+    // Connect and TLS 200, the first byte at 600; the lazy upgrade 900, the
+    // full one 150: the open is 350.
+    let round = Round::of(200.0, 600.0, 900.0, 150.0);
+    assert_eq!(round, Round { pre: 200.0, first: 600.0, up: 150.0 });
+    let t = two(&[round]).unwrap();
+    assert!(t.client <= 350.0, "{t:?}");
+    assert_eq!(t, Two { client: 350.0, target: 250.0 });
+}
+
 /// The target leg is the difference of the upgrades alone: a first probe's
 /// cold DNS and TLS do not make it 0 (a live run of 2026-12-09).
 #[test]

@@ -198,8 +198,8 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
                 };
                 let _ = writeln!(err, "{}", probe_line(round, plan.rounds, host, &probe, up, &none));
                 probes[i].push(probe);
-                if let (Ok(up), Some((pre, first))) = (&none, up) {
-                    rounds[i].push(legs::Round { pre, first, up: *up });
+                if let (Ok(lazy), Some((pre, first, full))) = (&none, up) {
+                    rounds[i].push(legs::Round::of(pre, first, *lazy, full));
                 }
                 tokio::time::sleep(PAUSE).await;
             }
@@ -232,13 +232,15 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
         source: rank::ON_DEMAND.to_string(),
         partial: false,
     };
-    let kept = rank::save(&made);
     let opened = made.first().is_some();
+    // A run in which no host opened says nothing of the hosts that the rank
+    // kept: it stays (T-1217), where this run took its place.
+    let kept = if opened { rank::save(&made).map(|_| true) } else { Ok(false) };
     if json {
         let mut doc = rank_json(&made, now_ms());
         legs::add_to_json(&mut doc, &client);
         doc["not_probed"] = json!(not_probed);
-        doc["kept"] = json!(kept.is_ok());
+        doc["kept"] = json!(matches!(kept, Ok(true)));
         let _ = writeln!(out, "{doc}");
     } else {
         for line in rank_lines_with(&made, &client) {
@@ -249,8 +251,11 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
         let _ = writeln!(err, "podssh relay rank: {not_probed} probes not made: the run's 10 minutes passed");
     }
     match &kept {
-        Ok(_) => {
+        Ok(true) => {
             let _ = writeln!(err, "podssh relay rank: kept in the cache; it holds 24 h for this egress");
+        }
+        Ok(false) => {
+            let _ = writeln!(err, "podssh relay rank: not kept, as no host opened; the rank kept before stays");
         }
         Err(why) => {
             let _ = writeln!(err, "podssh relay rank: not kept: {why}");
@@ -272,12 +277,12 @@ fn upgrade_of(leg: &crate::ping::relay::Leg) -> Result<f64, String> {
     }
 }
 
-/// Of a leg whose target spoke first: its connect and TLS, and its time
-/// from the connect to the target's first byte, in ms.
-fn first_of(leg: &crate::ping::relay::Leg) -> Option<(f64, f64)> {
+/// Of a leg whose target spoke first: its connect and TLS, its time from the
+/// connect to the target's first byte, and its upgrade, in ms.
+fn first_of(leg: &crate::ping::relay::Leg) -> Option<(f64, f64, f64)> {
     let ms = |d: &Duration| d.as_secs_f64() * 1000.0;
-    match (&leg.connect, &leg.tls, &leg.first_byte) {
-        (Some((_, c)), Some(t), Some(f)) => Some((ms(c) + ms(t), ms(f))),
+    match (&leg.connect, &leg.tls, &leg.first_byte, &leg.upgrade) {
+        (Some((_, c)), Some(t), Some(f), Some(u)) => Some((ms(c) + ms(t), ms(f), ms(u))),
         _ => None,
     }
 }
@@ -290,11 +295,11 @@ fn probe_line(
     rounds: u32,
     host: &Relay,
     probe: &Probe,
-    first: Option<(f64, f64)>,
+    first: Option<(f64, f64, f64)>,
     none: &Result<f64, String>,
 ) -> String {
     let name = podssh_ws::dial::authority(&host.host, host.port);
-    let first = first.map(|(_, f)| format!("first byte {f:.0} ms, ")).unwrap_or_default();
+    let first = first.map(|(_, f, _)| format!("first byte {f:.0} ms, ")).unwrap_or_default();
     let near = match none {
         Ok(n) => format!(" ({first}upgrade with no target {n:.0} ms)"),
         Err(why) => format!(" ({first}with no target: {why})"),

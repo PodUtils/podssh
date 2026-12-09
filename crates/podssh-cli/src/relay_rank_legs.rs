@@ -47,6 +47,15 @@ pub(crate) struct Round {
     pub up: f64,
 }
 
+impl Round {
+    /// A round from both upgrades: the relay's own answer is at most the
+    /// faster of the two. On some hosts the one with no dial is the slower,
+    /// and the client leg passed the time to open (T-1215).
+    pub(crate) fn of(pre: f64, first: f64, lazy_up: f64, full_up: f64) -> Round {
+        Round { pre, first, up: lazy_up.min(full_up) }
+    }
+}
+
 /// The two legs from a host's rounds, each the median of its rounds. The
 /// first byte holds the relay's dial of the target wherever the relay
 /// answers its upgrade; a live run of 2026-12-09 found relays that answer
@@ -63,23 +72,46 @@ pub(crate) fn two(rounds: &[Round]) -> Option<Two> {
     Some(Two { client: median(&client)?, target: median(&target)?.max(0.0) })
 }
 
-/// `hosts` in pod-relay's order (by the whole session: the share that failed,
-/// then the p50 and the p95), with each run of hosts that the rule cannot
-/// tell apart put in the order of their client leg: a tie of the totals goes
-/// to the host nearer to this one. A host with no figure of its legs stays
-/// after the ones that have one in its tie.
-pub(crate) fn order(hosts: Vec<Figures>, legs: &Legs) -> Vec<Figures> {
-    let mut out = rank::order(hosts);
+/// `hosts` in the order of the manual: the share of probes that failed,
+/// then the median time to open, then its p95; a run of hosts whose medians
+/// are each within the tie (50 ms or 10 %) of the run's fastest goes in the
+/// order of their client leg, so that a tie goes to the host nearer to this
+/// one. Each run is measured from its fastest host, which keeps the order
+/// transitive: pod-relay's `rank::order` and a tie-break of neighbours let a
+/// chain of ties put a host 60 ms and 25 % faster behind slower ones (T-1216).
+/// A host with no figure of its legs stays after those that have one in its run.
+pub(crate) fn order(mut hosts: Vec<Figures>, legs: &Legs) -> Vec<Figures> {
+    let later = |v: Option<f64>| v.unwrap_or(f64::INFINITY);
+    hosts.sort_by(|a, b| {
+        a.failed_share()
+            .total_cmp(&b.failed_share())
+            .then(later(a.open_p50_ms).total_cmp(&later(b.open_p50_ms)))
+            .then(later(a.open_p95_ms).total_cmp(&later(b.open_p95_ms)))
+    });
     let near = |f: &Figures| legs.get(&f.host).map_or(f64::INFINITY, |t| t.client);
-    let tie = |a: &Figures, b: &Figures| !rank::before(a, b) && !rank::before(b, a);
-    for i in 1..out.len() {
-        let mut j = i;
-        while j > 0 && tie(&out[j - 1], &out[j]) && near(&out[j]) < near(&out[j - 1]) {
-            out.swap(j - 1, j);
-            j -= 1;
+    let mut i = 0;
+    while i < hosts.len() {
+        let mut j = i + 1;
+        while j < hosts.len() && tied(&hosts[i], &hosts[j]) {
+            j += 1;
         }
+        // A stable sort: hosts of one client leg, or of none, keep their order.
+        hosts[i..j].sort_by(|a, b| near(a).total_cmp(&near(b)));
+        i = j;
     }
-    out
+    hosts
+}
+
+/// Whether `b` is in the run of `a`, the run's fastest: the same share that
+/// failed, and a median within the tie of `a`'s, as pod-relay's rule says.
+fn tied(a: &Figures, b: &Figures) -> bool {
+    if (a.failed_share() - b.failed_share()).abs() > f64::EPSILON {
+        return false;
+    }
+    match (a.open_p50_ms, b.open_p50_ms) {
+        (Some(a), Some(b)) => (a - b).abs() < rank::TIE_MS.max(rank::TIE_SHARE * a.max(b)),
+        _ => false,
+    }
 }
 
 /// The two legs of a host's line: `, client leg 90 ms, target leg 210 ms`;
