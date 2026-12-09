@@ -175,7 +175,7 @@ fn port_hint(host: &str, err: &mut dyn Write) {
 /// The file's bytes, as many as a `known_hosts` file has at most.
 fn read(path: &Path) -> std::io::Result<Vec<u8>> {
     let mut raw = Vec::new();
-    std::fs::File::open(path)?.take(MAX_FILE + 1).read_to_end(&mut raw)?;
+    podssh_ssh::key_text::open(path)?.take(MAX_FILE + 1).read_to_end(&mut raw)?;
     if raw.len() as u64 > MAX_FILE {
         return Err(std::io::Error::other(format!("larger than {} MiB, which no known_hosts file is", MAX_FILE >> 20)));
     }

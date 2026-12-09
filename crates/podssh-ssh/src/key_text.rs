@@ -16,7 +16,7 @@ pub const MOST: u64 = 1 << 20;
 /// The bytes of `path`; a file past [`MOST`] is an error of the kind
 /// `InvalidData` that says so, read no further.
 pub fn read(path: &Path) -> io::Result<Zeroizing<Vec<u8>>> {
-    let file = std::fs::File::open(path)?;
+    let file = open(path)?;
     let mut bytes = Zeroizing::new(Vec::new());
     file.take(MOST + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MOST {
@@ -24,6 +24,50 @@ pub fn read(path: &Path) -> io::Result<Zeroizing<Vec<u8>>> {
         return Err(io::Error::new(io::ErrorKind::InvalidData, why));
     }
     Ok(bytes)
+}
+
+/// A file opened by [`open`]: the bytes of a pipe that the open read to
+/// learn whether a program writes to it, then the rest.
+pub type KeyReader = io::Chain<io::Cursor<Zeroizing<Vec<u8>>>, std::fs::File>;
+
+/// `path` opened to read a key, a certificate or a signature. Its open
+/// waited for ever on a pipe (FIFO) that no program writes to, so that
+/// `podssh keygen -y -f FIFO` and `podssh agent add FIFO` hung with no line
+/// (T-1194): that pipe is refused at once. A pipe that a program writes to,
+/// as `<(cat key)` gives, is read as before, and so is a device.
+pub fn open(path: &Path) -> io::Result<KeyReader> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+        let mut file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path)?;
+        let mut head = Zeroizing::new(Vec::new());
+        if file.metadata()?.file_type().is_fifo() {
+            // A read that does not wait: an end of file is a pipe with no
+            // writer; "would block" is a writer that has not written yet.
+            let mut buf = Zeroizing::new([0u8; 4096]);
+            match file.read(&mut buf[..]) {
+                Ok(0) => {
+                    let why = "it is a pipe (FIFO) that no program writes to";
+                    return Err(io::Error::new(io::ErrorKind::InvalidInput, why));
+                }
+                Ok(n) => head.extend_from_slice(&buf[..n]),
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                Err(e) => return Err(e),
+            }
+        }
+        // Reads wait again, as a reader of a pipe or a terminal expects.
+        use std::os::fd::AsRawFd;
+        let fd = file.as_raw_fd();
+        // SAFETY: fcntl on a descriptor that `file` owns and keeps open.
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+        if flags >= 0 {
+            // SAFETY: as above; only the O_NONBLOCK bit changes.
+            unsafe { libc::fcntl(fd, libc::F_SETFL, flags & !libc::O_NONBLOCK) };
+        }
+        Ok(io::Cursor::new(head).chain(file))
+    }
+    #[cfg(not(unix))]
+    Ok(io::Cursor::new(Zeroizing::new(Vec::new())).chain(std::fs::File::open(path)?))
 }
 
 /// The text of `path`, as [`read`]; bytes that are not UTF-8 are refused,
@@ -106,6 +150,46 @@ mod tests {
         }
         let missing = text_of(Path::new("/nonexistent/podssh-key")).unwrap_err();
         assert!(!missing.contains("os error"), "{missing}");
+    }
+
+    /// A pipe (FIFO) with no writer is refused at once, not waited on.
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_is_refused_at_once() {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("podssh-fifo-{}-{nanos}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let fifo = dir.join("key");
+        let c = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
+        // SAFETY: a path in a directory of this test.
+        assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+        let started = std::time::Instant::now();
+        let why = text_of(&fifo).unwrap_err();
+        assert!(why.contains("it is a pipe (FIFO) that no program writes to") && !why.contains("os error"), "{why}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        // A pipe that a program writes to is read whole, as `<(cat key)`.
+        let writer = {
+            let fifo = fifo.clone();
+            std::thread::spawn(move || {
+                let mut w = std::fs::OpenOptions::new().write(true).open(&fifo).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                std::io::Write::write_all(&mut w, b"ssh-ed25519 AAAA key\n").unwrap();
+            })
+        };
+        let mut text = None;
+        for _ in 0..100 {
+            match text_of(&fifo) {
+                Ok(t) => {
+                    text = Some(t);
+                    break;
+                }
+                // The writer has not opened its end yet.
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
+            }
+        }
+        writer.join().unwrap();
+        assert_eq!(text.as_deref().map(String::as_str), Some("ssh-ed25519 AAAA key\n"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// The reader stops at the bound: a file with no end is refused, not
