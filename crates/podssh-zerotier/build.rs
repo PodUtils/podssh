@@ -3,14 +3,17 @@
 //! `osdep/OSUtils.cpp`, as `objects.mk`'s `CORE_OBJS` lists it; optimized in
 //! each profile, as an identity's memory-hard hash takes seconds unoptimized.
 
-use std::path::Path;
+use std::path::PathBuf;
 
 fn main() {
     // The road is Unix's alone (`src/lib.rs`): no core to build elsewhere.
     if std::env::var_os("CARGO_CFG_UNIX").is_none() {
         return;
     }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/zerotier-node");
+    // The directory of this run, not of the build of this script: one build
+    // of it serves each checkout (worktrees) that shares the target.
+    let here = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
+    let root = here.join("../../vendor/zerotier-node");
     let mut build = cc::Build::new();
     build.cpp(true).std("c++17").opt_level(2).warnings(false).define("NDEBUG", None).define("ZT_NO_PEER_METRICS", None);
     // The core reads no JSON; only the service does.
@@ -38,8 +41,8 @@ fn main() {
     files.sort();
     // podssh's own calls over the core (`src/shim.cpp`), and an identity of
     // a seed (`src/seed.cpp`, the core's own steps).
-    files.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/shim.cpp"));
-    files.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/seed.cpp"));
+    files.push(here.join("src/shim.cpp"));
+    files.push(here.join("src/seed.cpp"));
     build.include(&root);
     // Each header of the tree too: a change of one (a patch of the vendored
     // tree) builds the core again, which the sources alone would not tell.
