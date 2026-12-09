@@ -4955,8 +4955,8 @@ done; its planted defect waits for the release checks (T-251).
 
 ## Premise
 
-- Read: the server's `config` sets `methods`, `keys`, `window_size`, the timeouts and nothing of the algorithm lists, then `..russh::server::Config::default()` (`crates/podssh-ssh/src/server/mod.rs:121-144`).
-- Read: the limits that the server states are named constants (`crates/podssh-ssh/src/server/mod.rs:111`, `DIAL_LIMIT`, `MAX_FORWARDS`, `KEEPALIVE`).
+- Read: the server's `config` sets `methods`, `keys`, `window_size`, the timeouts and nothing of the algorithm lists, then `..russh::server::Config::default()` (`crates/podssh-ssh/src/server/mod.rs:122-145`).
+- Read: the limits that the server states are named constants (`crates/podssh-ssh/src/server/mod.rs:112`, `DIAL_LIMIT`, `MAX_FORWARDS`, `KEEPALIVE`).
 - Read: the client has its own algorithm list and a table of the names it knows (`crates/podssh-ssh/src/algorithms/`).
 - T-631 is the listener's deadline and cap; this entry is about the content of the handshake, not about its time.
 
@@ -7219,7 +7219,7 @@ large bandwidth-delay product runs far below the link's rate.
 ## Premise
 
 - `crates/podssh-ssh/src/run.rs:34` says "pub(crate) const WINDOW: u32 = 512 * 1024;", and the server takes it
-  (`crates/podssh-ssh/src/server/mod.rs:166`).
+  (`crates/podssh-ssh/src/server/mod.rs:167`).
 - `crates/podssh-ssh/src/server/sftp/mod.rs` line 159 at `2b0de03` reads one packet after another in one loop.
 - Related: T-779 (a copy of 200 MiB through `podssh serve NAME` failed once, `partial`).
 
@@ -9052,7 +9052,7 @@ VM of the fleet.
 **Milestone:** M5
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9070,9 +9070,43 @@ manual: `--pty no` refuses a pty request with its answer, and OpenSSH with `-tt`
 1. A pty request under `--pty no` is answered with failure, and the session runs with no pty, as sshd's `PermitTTY no`.
 2. A table test of the four modes against a pty request: `no` refused; `auto`, `line`, `notify` as the manual says.
 
+## Decision
+
+- `no` refuses each pty request (`grant_pty` returns false before any pty opens, and the handler answers
+  `channel_failure`), so OpenSSH with `-tt` says "PTY allocation request failed" and the command or the shell runs on
+  pipes, as sshd's `PermitTTY no`. The old meaning of `no` (a real pty or a devpts instance, nothing of serve's own)
+  stays as a new value, `kernel`: the tests of the kernel's pty (`kept_harness`, `share_harness`, `serve_motd`,
+  `serve_marks`, `serve_scope`) used it under the name `no`, and an operator who wants no emulated tty keeps it.
+- Lost: keep `no` as it was and only reword the manual. The word `no` reads as "no pty"; a tester read it so, and
+  the flag's own line ("no, the request refused") says it for each request.
+- Lost: drop the old meaning. It is the one way to forbid serve's own ttys (notify, ptrace, the line discipline)
+  and keep a real one; the tests above need it.
+
 ## Prove
 
 `cargo test -p podssh-ssh --test serve_pty` (or the target of serve's ptys); OpenSSH `ssh -tt` gets "PTY allocation request failed".
+
+## Correction
+
+The Premise was close but not exact: `no` was not the default. At `origin/main` `9bc5e7fc` the enum's doc said `No` is
+"a real pty or a devpts instance; else the request is refused", and `crates/podssh-ssh/src/server/pty_grant.rs` tried
+the host's pty for each mode but `line` and `notify`, and refused only after that failed (its arm `No`). So `no`
+was `auto` without serve's own ttys, and on a host with `/dev/ptmx` it was `auto` in each way a client saw.
+
+## Done
+
+Merged 2026-12-09, Linux x86_64: `PtyMode::No` refuses each pty request first (`crates/podssh-ssh/src/server/pty_grant.rs`),
+and `PtyMode::Kernel` (`--pty kernel`) keeps the old meaning (`pty_mode.rs`); the tests that wanted the kernel's pty take
+`Kernel`. The flag's line, the manual (`notes_serve.rs`, whose sentence the merge corrected: OpenSSH with `-t` or `-tt`
+ends at the refusal, as against sshd), `docs/cli.md` and the usage line ("--pty takes auto, notify, line, kernel or no")
+say it. `cargo test -p podssh-ssh --lib` 725 passed, `--test serve_pty` 9 (with
+`each_pty_mode_answers_a_pty_request_as_the_manual_says`), `serve_motd` 6, `serve_marks` 6, `serve_scope` 5, and the
+kept and share tests (`attach_screen`, `serve_agent`, `serve_attach_ticket`, `serve_keep`, `serve_keep_frames`,
+`serve_predict_kept`, `serve_predict_share`, `serve_share`, `serve_share_frames`) passed; `cargo test -p podssh-cli
+--test serve_tty` 3, `input_order` 2, `flag_table` 9, `man_page` 12, `serve_service` 6; clippy `-D warnings` clean.
+Live against OpenSSH 10: `podssh serve --pty no` and `sshd -o PermitTTY=no` answer alike: `ssh -tt ... tty` says `PTY
+allocation request failed on channel 0` and ends with 255 under both (OpenSSH's client makes a refused pty fatal under
+`-t`), and `ssh -T ... 'tty; echo exec-ok'` prints `not a tty` and `exec-ok` with 0; `--pty kernel` gives `/dev/pts/0`.
 
 # T-1232: `podssh serve --login-timeout` does not close a client that sent its version line and then nothing
 
@@ -9081,7 +9115,7 @@ manual: `--pty no` refuses a pty request with its answer, and OpenSSH with `-tt`
 **Milestone:** M5
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9102,9 +9136,46 @@ client that sends no version line is closed at 3 s. Idle clients so hold every p
 2. A test: a raw client that sends its version line and then nothing is closed within the timeout and a second; a real
    client then gets in under `--max-connections`.
 
+## Decision
+
+- The stream of each connection goes through a wrapper that serve can close from outside the session's task
+  (`crates/podssh-ssh/src/server/cut.rs`): the cut takes the socket out under a lock and drops it, whatever the task
+  waits for, and wakes the task, whose next read then fails, so russh's task ends too. At the login deadline
+  `drive` asks for the disconnect and waits for the session's end for 0.5 s at most (`AT_ONCE`), then cuts; each other end (a stop, a
+  revoke, the client's own) cuts last as well, so no socket outlives serve's part in it.
+- Lost: abort russh's task. `RunningSession` keeps its `JoinHandle` private and has no abort, so it needs a patch of
+  `vendor/russh`; the cut needs none, and closes the socket on the caller's own call.
+- Lost: a shorter grace in `stop::wind_down` alone. The task still holds the socket after the grace (dropping a
+  `JoinHandle` does not end its task), so the place would come back while the socket stays open.
+
 ## Prove
 
 `cargo test -p podssh-ssh --test serve_login_timeout` (or the target of serve's limits).
+
+## Correction
+
+The Premise is half right. At `origin/main` `9bc5e7fc`, the deadline's arm of `drive` called `stop::wind_down`, which
+says the disconnect on a task of its own and then waits for the session up to `GRACE`, 5 s
+(`crates/podssh-ssh/src/server/stop.rs:34`); a session held in the key exchange never ends, so the arm returned after
+5 s and only then were serve's line said and the place of `--max-connections` given back (`drop(all)`,
+`crates/podssh-ssh/src/server/mod.rs:360`). The socket did not close even then: `run_stream` runs the session on a task
+of its own (`vendor/russh/src/server/mod.rs:1237`), and dropping `RunningSession` drops its `JoinHandle`, which does
+not end that task; the task kept the socket until russh's keepalive gave up on it. The place is freed when
+`serve_admitted` returns, as the Problem supposed; the fault was that it returned late and left the socket behind.
+
+- The test target: serve's login limits are tested in `crates/podssh-ssh/tests/serve_listen.rs`; the Prove's
+  `serve_login_timeout` is no target, and the test is `serve_listen`'s.
+
+## Done
+
+Merged 2026-12-09, Linux x86_64: `crates/podssh-ssh/src/server/cut.rs` (a stream closable from outside russh's task,
+with its unit test); `drive.rs` cuts at the deadline after at most 0.5 s for the disconnect, and last at each other end.
+The manual (`notes_serve_listen.rs`) and `docs/cli.md` say the close. `cargo test -p podssh-ssh --lib` 725 passed (the
+cut's test among them), `--test serve_listen` 7 (with `a_client_silent_after_its_version_line_is_closed_and_its_place_freed`
+and `the_deadline_ends_a_handshake_with_no_login_and_spares_a_login`), `serve_lifecycle` 8, `serve_auth` 9;
+`cargo test -p podssh-cli --test man_page` 12; clippy clean. Live: `podssh serve --max-connections 2 --login-timeout 3`,
+a raw client (a Python socket) that sends `SSH-2.0-test` and then nothing reads EOF 3.50 s after it connected, serve
+says `127.0.0.1:P: no login within 3 s of the connection (--login-timeout): closed`, and two OpenSSH logins then get in.
 
 # T-1233: `serve NAME` with no pair, and `up` with no node key, say what the manual does not
 

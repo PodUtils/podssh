@@ -7,9 +7,11 @@
 //! from the accept (T-631): a client that says nothing, or a byte now and
 //! then, is gone at the limit with the line that names it; a client whose
 //! login came in time outlives it; one past `--pending-max` reads the
-//! refusal; each place comes back. The accept loop here is the CLI's in
-//! small (`podssh-cli`'s `serve_listen.rs`): the gate before a byte is
-//! read, then the server of `--stdio`.
+//! refusal; each place comes back. A client that sent its version line and
+//! then nothing is closed at the deadline, its key exchange never done, and
+//! its place taken by the next under a cap of 1 (T-1232). The accept loop
+//! here is the CLI's in small (`podssh-cli`'s `serve_listen.rs`): the gate
+//! before a byte is read, then the server of `--stdio`.
 
 #![cfg(unix)]
 
@@ -307,4 +309,32 @@ async fn past_the_pending_cap_a_client_reads_the_refusal() {
     assert!(text.starts_with("SSH-2.0-podssh_"), "{text:?}");
     assert!(text.contains("1 connections that have not logged in already (--pending-max)"), "{text:?}");
     assert_eq!(gate.open(), 1, "the refusal took no place of a connection");
+}
+
+/// A raw client that sends its version line and then nothing holds russh in
+/// the key exchange: at the deadline its socket still reads EOF within a
+/// short margin (not the 5 s of a stop's grace, nor never), serve's line
+/// names the limit, and under `--max-connections 1` a real client then
+/// gets in (T-1232).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_client_silent_after_its_version_line_is_closed_and_its_place_freed() {
+    let login = key();
+    let gate = Gate::new(Limits { connections: 1, pending: 1, login: SHORT });
+    let (at, mut heard) = loopback_with(gate.clone(), keys_of(&login.public_key().to_openssh().unwrap())).await;
+    let started = tokio::time::Instant::now();
+    let mut client = tokio::net::TcpStream::connect(at).await.unwrap();
+    client.write_all(b"SSH-2.0-test\r\n").await.unwrap();
+    let mut got = Vec::new();
+    let read = tokio::time::timeout(LIMIT, client.read_to_end(&mut got)).await.expect("the socket closes in time");
+    let took = started.elapsed();
+    assert!(read.is_ok(), "an EOF, not {read:?}");
+    assert!(took >= SHORT && took < SHORT + Duration::from_secs(2), "closed after {took:?}");
+    assert!(got.starts_with(b"SSH-2.0-podssh_"), "the client saw serve's version line");
+    let why = next_end(&mut heard).await.expect_err("reaped");
+    assert!(why.contains("no login within 2 s") && why.ends_with(": closed"), "{why}");
+    until_open(&gate, 0).await;
+    assert_eq!(gate.pending(), 0, "the pending place came back");
+    let stream = tokio::net::TcpStream::connect(at).await.unwrap();
+    let (_handle, ok) = tokio::time::timeout(LIMIT, log_in(stream, &login)).await.expect("in time");
+    assert!(ok, "a real client gets the one place");
 }

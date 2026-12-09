@@ -33,8 +33,9 @@ pub const CAPS: &str = "Each connection takes a place under --max-connections (6
 /// The deadline from the accept, and the cap on those not logged in.
 pub const DEADLINE: &str = "Each connection must log in within --login-timeout SECS of its accept (60 by default, 1 \
      to 3600). The time is counted from the accept, not from the last byte: a client that sends a byte now and then \
-     ends at the same time. Past it, serve sends a disconnect: podssh serve: no login within 60 s of the connection \
-     (--login-timeout). A client that sent no version line yet is closed with no disconnect. Each end is one line of \
-     serve's log. A login in time cancels the deadline. --pending-max N (16 by default) caps the connections that \
-     have not logged in. One more is refused as past --max-connections, with --pending-max named. A login gives its \
-     place back at once.";
+     ends at the same time. Past it, serve sends a disconnect where it can go at once: podssh serve: no login within \
+     60 s of the connection (--login-timeout); then it closes the connection whatever the state of the key exchange, \
+     and its place comes back. A client that sent no version line yet is closed with no disconnect. Each end is one \
+     line of serve's log. A login in time cancels the deadline. --pending-max N (16 by default) caps the connections \
+     that have not logged in. One more is refused as past --max-connections, with --pending-max named. A login gives \
+     its place back at once.";

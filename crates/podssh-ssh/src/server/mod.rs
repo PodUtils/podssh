@@ -50,6 +50,7 @@ mod authorized;
 mod channel;
 #[cfg(unix)]
 mod child;
+mod cut;
 mod direct;
 // direct-tcpip to a guest's vsock, with --allow-vsock, or to a box of podvm (T-1085).
 mod direct_guest;

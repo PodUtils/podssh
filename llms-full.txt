@@ -12571,13 +12571,14 @@ podssh serve
   Each connection must log in within --login-timeout SECS of its accept (60 by
   default, 1 to 3600). The time is counted from the accept, not from the last
   byte: a client that sends a byte now and then ends at the same time. Past it,
-  serve sends a disconnect: podssh serve: no login within 60 s of the
-  connection (--login-timeout). A client that sent no version line yet is
-  closed with no disconnect. Each end is one line of serve's log. A login in
-  time cancels the deadline. --pending-max N (16 by default) caps the
-  connections that have not logged in. One more is refused as past
-  --max-connections, with --pending-max named. A login gives its place back at
-  once.
+  serve sends a disconnect where it can go at once: podssh serve: no login
+  within 60 s of the connection (--login-timeout); then it closes the
+  connection whatever the state of the key exchange, and its place comes back.
+  A client that sent no version line yet is closed with no disconnect. Each end
+  is one line of serve's log. A login in time cancels the deadline.
+  --pending-max N (16 by default) caps the connections that have not logged in.
+  One more is refused as past --max-connections, with --pending-max named. A
+  login gives its place back at once.
 
   The algorithms are one stated set, the same at each start, never russh's
   default of the day. Key exchanges: mlkem768x25519-sha256, curve25519-sha256,
@@ -12779,8 +12780,10 @@ podssh serve
   SIGINT and SIGQUIT. So Ctrl-C ends the command and not the shell; serve draws
   the prompt $. A program that draws on a tty (vi, less, top) gets a line that
   says so, then runs. --pty line takes the line discipline with no pty tried;
-  --pty no refuses such a request with its answer, and a command then runs on
-  pipes (OpenSSH, with -tt, ends with PTY allocation request failed); podssh
+  --pty kernel takes a real pty or a devpts instance and refuses such a
+  request; --pty no refuses each pty request, as sshd's PermitTTY no: a client
+  that goes on runs the command or the shell on pipes. OpenSSH with -t or -tt
+  ends instead, with PTY allocation request failed, as against sshd; podssh
   doctor's lines pty, pty devpts and pty notify say which a client meets. On
   Windows the request is refused.
 
@@ -13408,8 +13411,9 @@ podssh serve
         serve's own, then a tty whose calls serve answers (Linux); then serve
         as the line discipline on pipes (echo, editing, Ctrl-C to the command);
         notify, the tty that serve answers with no pty tried, else the request
-        refused; line, the line discipline with no pty tried; no, the request
-        refused (default: auto).
+        refused; line, the line discipline with no pty tried; kernel, a real
+        pty or a devpts instance, else the request refused; no, each pty
+        request refused, as sshd's PermitTTY no (default: auto).
     --motd FILE
         the message of the day: shown before each login shell on a tty, never
         for a command, and not when ~/.hushlogin exists; at most 64 KiB, with

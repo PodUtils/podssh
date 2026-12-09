@@ -154,9 +154,10 @@ pub const SERVE: &[&str] = &[
      Ctrl-\\ go to the program's process group as SIGINT and SIGQUIT. Its output comes around the line under edit, \
      with each line ending CR LF. A login shell runs with no prompt of its own and a trap of SIGINT and SIGQUIT. So \
      Ctrl-C ends the command and not the shell; serve draws the prompt $. A program that draws on a tty (vi, less, \
-     top) gets a line that says so, then runs. --pty line takes the line discipline with no pty tried; --pty no \
-     refuses such a request with its answer, and a command then runs on pipes (OpenSSH, with -tt, ends with PTY \
-     allocation request failed); podssh doctor's lines pty, pty devpts and pty notify say which a client meets. On \
+     top) gets a line that says so, then runs. --pty line takes the line discipline with no pty tried; --pty kernel \
+     takes a real pty or a devpts instance and refuses such a request; --pty no refuses each pty request, as sshd's \
+     PermitTTY no: a client that goes on runs the command or the shell on pipes. OpenSSH with -t or -tt ends instead, \
+     with PTY allocation request failed, as against sshd; podssh doctor's lines pty, pty devpts and pty notify say which a client meets. On \
      Windows the request is refused.",
     // The message of the day (T-119).
     "A login shell on a tty, of any of the kinds above, is shown the message of the day first, as sshd shows it. The \

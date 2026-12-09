@@ -192,7 +192,7 @@ async fn marks_on_a_pty(shell: &str, files: &[(&str, &str)], ask: &[u8]) {
         std::fs::write(home.join(name), text).unwrap();
     }
     let before: Vec<Vec<u8>> = files.iter().map(|(name, _)| std::fs::read(home.join(name)).unwrap()).collect();
-    let handle = connect(shell, &home, &tmp, PtyMode::No, true).await;
+    let handle = connect(shell, &home, &tmp, PtyMode::Kernel, true).await;
     let mut channel = login(&handle).await;
     let mut out = Vec::new();
     read_until(&mut channel, &mut out, A).await;
@@ -251,7 +251,7 @@ async fn another_shell_and_no_flag_get_no_mark() {
     }
     let (home, tmp) = (scratch("none-home"), scratch("none-tmp"));
     for (shell, on) in [("/bin/sh", true), (shell_of(&["/bin/bash", "/usr/bin/bash"]).unwrap_or("/bin/sh"), false)] {
-        let handle = connect(shell, &home, &tmp, PtyMode::No, on).await;
+        let handle = connect(shell, &home, &tmp, PtyMode::Kernel, on).await;
         let mut channel = login(&handle).await;
         channel.data(&b"echo DO''NE\n"[..]).await.unwrap();
         let mut out = Vec::new();

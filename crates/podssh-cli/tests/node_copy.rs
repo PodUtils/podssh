@@ -234,24 +234,30 @@ fn inbox(session: &Session, ca: &str, want: &[u8]) {
     assert_eq!(rc, 0, "{err}");
     let path = out.trim_end_matches('\n').to_string();
     assert!(!path.contains('\n') && path.ends_with("-big.bin"), "stdout is the path alone: {out:?}");
-    let stored = std::fs::read(&path).unwrap_or_else(|e| panic!("the inbox file {path:?}: {e}"));
+    // The path is the far host's own: an MSYS server on Windows names this
+    // HOME `/tmp/...`, which a Windows program cannot open. The far HOME is
+    // this scratch HOME, so the file is read here by its name (COORD-184).
+    let dir = home.join(".podssh").join("inbox").join("t1");
+    let local = |printed: &str| {
+        let name = printed.rsplit('/').next().unwrap();
+        assert!(printed.ends_with(&format!(".podssh/inbox/t1/{name}")), "{printed}");
+        dir.join(name)
+    };
+    let stored = std::fs::read(local(&path)).unwrap_or_else(|e| panic!("the inbox file {path:?}: {e}"));
     assert_eq!(stored, big, "the inbox file");
-    let dir = Path::new(&path).parent().unwrap().to_path_buf();
-    assert!(dir.ends_with(".podssh/inbox/t1"), "{path}");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode(&dir), 0o700, "the session's directory is private");
-        assert_eq!(mode(Path::new(&path)), 0o600, "the file is private");
+        assert_eq!(mode(&local(&path)), 0o600, "the file is private");
     }
     // Stdin, with a name that tries to leave: it stays in the directory.
     let (rc, out, err) =
         cp(&["--inbox", "--session", "t1", "--stdin-name", "../../evil.txt", "node://tester@lab:"], Some(b"paste"));
     assert_eq!(rc, 0, "{err}");
-    let pasted = Path::new(out.trim_end());
-    assert_eq!(pasted.parent().unwrap(), dir, "{out}");
-    assert_eq!(std::fs::read(pasted).unwrap(), b"paste");
+    let pasted = local(out.trim_end());
+    assert_eq!(std::fs::read(&pasted).unwrap_or_else(|e| panic!("{out:?}: {e}")), b"paste");
     assert!(!home.join("evil.txt").exists() && !home.join("..").join("evil.txt").exists());
     // No side file stays, and a file past the bound is refused before it goes.
     let (rc, out, err) =

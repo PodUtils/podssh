@@ -1,12 +1,21 @@
 //! A connection's run under `podssh serve` until its end: the client leaves,
 //! a stop or a reload ends it, or a listener's deadline passes; and the words
 //! of an end. Apart from `mod.rs` so that each file stays short.
+//!
+//! russh runs the connection on a task of its own, which outlives its
+//! `RunningSession`: each end here cuts the stream last (`cut.rs`), so no
+//! socket stays open after serve is done with it (T-1232).
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use super::{listen, live, stop, Control, Stage};
+use super::{cut, listen, live, stop, Control, Stage};
+
+/// How long a disconnect at the login deadline may take: a client that
+/// holds the key exchange still hears nothing, and is cut (T-1232).
+const AT_ONCE: Duration = Duration::from_millis(500);
 
 /// What a connection's run watches beside the client: the server's stop,
 /// the end of this connection by a reload, and a listener's deadline.
@@ -31,6 +40,7 @@ where
     H: russh::server::Handler<Error = russh::Error> + Send + 'static,
 {
     let Watched { control, conn, mut stage, mut revoked, login } = watched;
+    let (stream, cut) = cut::cuttable(stream);
     let started = russh::server::run_stream(config, stream, handler);
     // A listener's deadline holds from the accept: russh waits for the
     // client's version line with no bound of its own here (T-631).
@@ -45,21 +55,37 @@ where
         result = &mut running => result,
         () = stop::reached(&mut stage, Stage::Stopping) => {
             stop::wind_down(handle, control, &control.groups, stop::STOPPING, running).await;
+            cut.cut();
             return Ok(());
         }
         // The key was taken out by a reload, or expired: this connection
         // alone ends, as a stop ends each.
         told = live::ended(&mut revoked) => {
             stop::wind_down(handle, control, conn.groups(), &told, running).await;
+            cut.cut();
             return Ok(());
         }
-        // No login by the listener's deadline: the client hears the limit,
-        // and serve's log gets the same line.
+        // No login by the listener's deadline: the client hears the limit
+        // where it can go at once, the socket closes whatever the key
+        // exchange's state, and serve's log gets the same line (T-1232).
         told = reaped => {
-            stop::wind_down(handle, control, conn.groups(), &told, running).await;
+            let mut done = false;
+            let said = async {
+                let _ = handle.disconnect(russh::Disconnect::ByApplication, told.clone(), String::new()).await;
+                let _ = (&mut running).await;
+                done = true;
+            };
+            let _ = tokio::time::timeout(AT_ONCE, said).await;
+            cut.cut();
+            // A session cut ends at its next read; a child, if any, is hung up.
+            if !done {
+                stop::wind_down(handle, control, conn.groups(), &told, running).await;
+            }
             return Err(format!("{}: closed", told.trim_start_matches("podssh serve: ")));
         }
     };
+    // The client's own end, or russh's: the stream goes with it.
+    cut.cut();
     match result {
         Ok(()) => Ok(()),
         // The client's own end of the connection.

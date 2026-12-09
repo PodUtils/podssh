@@ -60,7 +60,7 @@ impl Tty {
     /// The `--pty` mode that gives this tty.
     pub fn mode(self) -> PtyMode {
         match self {
-            Tty::Kernel => PtyMode::No,
+            Tty::Kernel => PtyMode::Kernel,
             Tty::Line => PtyMode::Line,
             Tty::Notify => PtyMode::Notify,
         }

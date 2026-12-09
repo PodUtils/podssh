@@ -22,7 +22,8 @@ pub(super) struct Asked<'a> {
 #[cfg(unix)]
 pub(super) fn grant_pty(open: &mut Open, settings: &Settings, asked: &Asked<'_>) -> bool {
     use super::{line::LineGrant, pty, pty_child::Granted, PtyMode};
-    if open.started() || open.pty.is_some() || open.line.is_some() {
+    // `no` refuses each request before a pty opens (T-1231).
+    if settings.pty == PtyMode::No || open.started() || open.pty.is_some() || open.line.is_some() {
         return false;
     }
     if !matches!(settings.pty, PtyMode::Line | PtyMode::Notify) {
@@ -41,7 +42,7 @@ pub(super) fn grant_pty(open: &mut Open, settings: &Settings, asked: &Asked<'_>)
     let answered = answered_here();
     let (line, notify) = match settings.pty {
         PtyMode::Line => (true, None),
-        PtyMode::No => (false, None),
+        PtyMode::Kernel | PtyMode::No => (false, None),
         PtyMode::Notify => (answered.is_some(), answered),
         PtyMode::Auto => (settings.ptmx.is_none(), answered),
     };
