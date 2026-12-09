@@ -53,6 +53,12 @@ on:
         default: "no"
         type: choice
         options: ["no", "yes"]
+      show_output:
+        description: "Show each test's own output, also of a test that passed (a test that skips says why)"
+        required: false
+        default: "no"
+        type: choice
+        options: ["no", "yes"]
 
 permissions:
   contents: read
@@ -91,6 +97,7 @@ jobs:
           TEST: ${{ inputs.test }}
           FILTER: ${{ inputs.filter }}
           IGNORED: ${{ inputs.ignored }}
+          SHOW: ${{ inputs.show_output }}
         run: |
           set -u
           case $RUNS in ''|*[!0-9]*) echo "runs must be a number, not $RUNS"; exit 2 ;; esac
@@ -101,9 +108,10 @@ jobs:
           case $TEST in *[!a-z0-9_]*) echo "not a test target's name: $TEST"; exit 2 ;; esac
           case $FILTER in *[!A-Za-z0-9_:]*) echo "not a filter of test names: $FILTER"; exit 2 ;; esac
           case $IGNORED in no|yes) ;; *) echo "ignored is yes or no, not $IGNORED"; exit 2 ;; esac
+          case $SHOW in no|yes) ;; *) echo "show_output is yes or no, not $SHOW"; exit 2 ;; esac
           {
             echo "RUNS=$RUNS"; echo "PACKAGE=$PACKAGE"; echo "FEATURES=$FEATURES"
-            echo "TEST=$TEST"; echo "FILTER=$FILTER"; echo "IGNORED=$IGNORED"
+            echo "TEST=$TEST"; echo "FILTER=$FILTER"; echo "IGNORED=$IGNORED"; echo "SHOW=$SHOW"
           } >> "$GITHUB_ENV"
       - name: the build of the suite
         shell: bash
@@ -126,6 +134,7 @@ jobs:
           set -- "$@" --no-fail-fast --
           [ -n "$FILTER" ] && set -- "$@" "$FILTER"
           [ "$IGNORED" = yes ] && set -- "$@" --ignored --nocapture
+          [ "$SHOW" = yes ] && set -- "$@" --show-output
           limit=""
           command -v timeout > /dev/null 2>&1 && limit="timeout 3600"
           failed=0

@@ -9045,6 +9045,10 @@ Waits: the helper's tests as a user who is not root, `no_flag_runs_the_helper_as
 a gate on `draft/gate-*`; the live check (`sudo -n true`, `NoNewPrivs` in a session, with and without `--privsep no`) on a
 VM of the fleet.
 
+2026-12-09: `gate (ssh)` passed at `4ab9b50` (run 48366707027), but it proves nothing here: the gate runs in a container
+as root, where the helper's tests skip. The proof moved to `suite-repeat.yml` on the runner of `ubuntu-24.04`, as its
+own user, with the new choice `show_output`, so that a test that skips says why in the log.
+
 # T-1231: `podssh serve --pty no` still gives a session a real pty
 
 **Source:** the seventh outside black-box pass of T-809 (a tester with a debug binary of `main` at `146d055`, the documents alone; OpenSSH's `ssh` against `podssh serve` on the loopback), 2026-12-09; reproduced by the lead
