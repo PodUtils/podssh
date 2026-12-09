@@ -1,18 +1,15 @@
 //! `podssh agent remove FILE` takes a certificate out with its key, as
 //! `ssh-add -d FILE` does (T-1197). The agent is podssh's, on a socket of
-//! the test; the certificate goes in as `ssh-add` sends one, as podssh's
-//! `add` sends the key alone. Unix only: the test speaks to the socket.
+//! the test. `add FILE` puts the certificate beside the key in with it, as
+//! `ssh-add` does (T-1200). Unix only: the test speaks to the socket.
 #![cfg(unix)]
 
 mod cleanup;
 
-use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::net::UnixStream;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
-
-use russh::keys::ssh_key::{Certificate, Encode, PrivateKey};
 
 const LIMIT: Duration = Duration::from_secs(30);
 
@@ -79,31 +76,6 @@ fn agent(home: &Path) -> (Running, String) {
     (Running(child), sock)
 }
 
-fn put_string(out: &mut Vec<u8>, value: &[u8]) {
-    out.extend_from_slice(&(value.len() as u32).to_be_bytes());
-    out.extend_from_slice(value);
-}
-
-/// `key` with `cert`, to the agent, as `ssh-add` sends an Ed25519
-/// certificate: the blob, then the private fields without the type's name.
-fn add_certified(sock: &str, key: &PrivateKey, cert: &Certificate) {
-    let mut plain = Vec::new();
-    key.key_data().encode(&mut plain).unwrap();
-    let name = u32::from_be_bytes(plain[..4].try_into().unwrap()) as usize;
-    let mut body = vec![17u8];
-    put_string(&mut body, cert.algorithm().to_certificate_type().as_bytes());
-    put_string(&mut body, &cert.to_bytes().unwrap());
-    body.extend_from_slice(&plain[4 + name..]);
-    put_string(&mut body, b"cert-test");
-    let mut stream = UnixStream::connect(sock).unwrap();
-    stream.set_read_timeout(Some(LIMIT)).unwrap();
-    stream.write_all(&(body.len() as u32).to_be_bytes()).unwrap();
-    stream.write_all(&body).unwrap();
-    let mut answer = [0u8; 5];
-    stream.read_exact(&mut answer).unwrap();
-    assert_eq!(answer[4], 6, "the agent refused the certificate");
-}
-
 /// A key `user`, certified by a CA, and the agent that holds the key
 /// (`with_cert`: its certificate too).
 fn setup(name: &str, with_cert: bool) -> (PathBuf, Running, String, PathBuf) {
@@ -118,15 +90,18 @@ fn setup(name: &str, with_cert: bool) -> (PathBuf, Running, String, PathBuf) {
         assert!(made.success());
     }
     let public = format!("{}.pub", user.display());
-    let certified = ran(podssh(&home, None, &["keygen", "-q", "-s", ca.to_str().unwrap(), "-I", "id", "-n", "a", &public]));
-    assert_eq!(certified.status.code(), Some(0), "{}", String::from_utf8_lossy(&certified.stderr));
     let (running, sock) = agent(&home);
-    let added = ran(podssh(&home, Some(&sock), &["agent", "add", user.to_str().unwrap()]));
-    assert_eq!(added.status.code(), Some(0), "{}", String::from_utf8_lossy(&added.stderr));
-    if with_cert {
-        let key = PrivateKey::read_openssh_file(&user).unwrap();
-        let cert = Certificate::read_file(home.join("user-cert.pub")).unwrap();
-        add_certified(&sock, &key, &cert);
+    // The certificate beside the key goes in with it, so it is signed first
+    // where the agent is to hold it, and after the add where it is not.
+    for before in [with_cert, !with_cert] {
+        if before {
+            let certified =
+                ran(podssh(&home, None, &["keygen", "-q", "-s", ca.to_str().unwrap(), "-I", "id", "-n", "a", &public]));
+            assert_eq!(certified.status.code(), Some(0), "{}", String::from_utf8_lossy(&certified.stderr));
+        } else {
+            let added = ran(podssh(&home, Some(&sock), &["agent", "add", user.to_str().unwrap()]));
+            assert_eq!(added.status.code(), Some(0), "{}", String::from_utf8_lossy(&added.stderr));
+        }
     }
     (home, running, sock, user)
 }
@@ -197,5 +172,69 @@ fn a_certificate_of_another_key_is_not_removed() {
     let removed = ran(podssh(&home, Some(&sock), &["agent", "remove", cert_file.to_str().unwrap()]));
     assert_eq!(removed.status.code(), Some(0), "{}", String::from_utf8_lossy(&removed.stderr));
     assert_eq!(listed(&home, &sock).0, Some(1));
+    drop(running);
+}
+
+/// `add FILE` takes `FILE-cert.pub` in with the key, says it as `ssh-add`
+/// does, and `remove FILE` takes both out (T-1200).
+#[test]
+fn add_takes_the_certificate_beside_the_key_and_remove_takes_both() {
+    let home = scratch("cert-add");
+    let (ca, user) = (home.join("ca"), home.join("user"));
+    for path in [&ca, &user] {
+        let made = Command::new(env!("CARGO_BIN_EXE_podssh"))
+            .args(["keygen", "-q", "-t", "ed25519", "-N", "", "-f"])
+            .arg(path)
+            .status()
+            .unwrap();
+        assert!(made.success());
+    }
+    let public = format!("{}.pub", user.display());
+    let signed = ran(podssh(&home, None, &["keygen", "-q", "-s", ca.to_str().unwrap(), "-I", "key-id-1", "-n", "a", &public]));
+    assert_eq!(signed.status.code(), Some(0), "{}", String::from_utf8_lossy(&signed.stderr));
+    let (running, sock) = agent(&home);
+    let added = ran(podssh(&home, Some(&sock), &["agent", "add", user.to_str().unwrap()]));
+    let err = String::from_utf8_lossy(&added.stderr);
+    assert_eq!(added.status.code(), Some(0), "{err}");
+    assert!(err.contains("Certificate added:") && err.contains("user-cert.pub (key-id-1)"), "{err}");
+    let (code, shown) = listed(&home, &sock);
+    assert!(code == Some(0) && shown.contains("(ED25519-CERT)") && shown.contains("(ED25519)"), "{shown}");
+    let removed = ran(podssh(&home, Some(&sock), &["agent", "remove", user.to_str().unwrap()]));
+    assert_eq!(removed.status.code(), Some(0), "{}", String::from_utf8_lossy(&removed.stderr));
+    assert_eq!(listed(&home, &sock).0, Some(1), "both are gone");
+    drop(running);
+}
+
+/// A certificate of another key is not added, and its line says so; the
+/// key is added all the same and `add` succeeds.
+#[test]
+fn add_leaves_a_certificate_of_another_key_with_one_line() {
+    let home = scratch("cert-add-other");
+    let (ca, user, other) = (home.join("ca"), home.join("user"), home.join("other"));
+    for path in [&ca, &user, &other] {
+        let made = Command::new(env!("CARGO_BIN_EXE_podssh"))
+            .args(["keygen", "-q", "-t", "ed25519", "-N", "", "-f"])
+            .arg(path)
+            .status()
+            .unwrap();
+        assert!(made.success());
+    }
+    let other_pub = format!("{}.pub", other.display());
+    let signed = ran(podssh(&home, None, &["keygen", "-q", "-s", ca.to_str().unwrap(), "-I", "o", "-n", "a", &other_pub]));
+    assert_eq!(signed.status.code(), Some(0));
+    std::fs::copy(home.join("other-cert.pub"), home.join("user-cert.pub")).unwrap();
+    let (running, sock) = agent(&home);
+    let added = ran(podssh(&home, Some(&sock), &["agent", "add", user.to_str().unwrap()]));
+    let err = String::from_utf8_lossy(&added.stderr);
+    assert_eq!(added.status.code(), Some(0), "{err}");
+    assert!(err.contains("another key") && err.contains("not added") && !err.contains("Certificate added"), "{err}");
+    let (_, shown) = listed(&home, &sock);
+    assert!(shown.contains("(ED25519)") && !shown.contains("(ED25519-CERT)"), "{shown}");
+    // A file that is no certificate is a line too.
+    std::fs::write(home.join("user-cert.pub"), "not a certificate\n").unwrap();
+    let added = ran(podssh(&home, Some(&sock), &["agent", "add", user.to_str().unwrap()]));
+    let err = String::from_utf8_lossy(&added.stderr);
+    assert_eq!(added.status.code(), Some(0), "{err}");
+    assert!(err.contains("not an OpenSSH certificate") && err.contains("not added"), "{err}");
     drop(running);
 }

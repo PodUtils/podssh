@@ -6609,9 +6609,11 @@ OpenSSH program that runs; one binary, as the operator ruled (Q5).
   refuses the bind gets the reason and the ways with no agent: key files
   with `-i`, whose passphrase is asked on the terminal or through
   `SSH_ASKPASS`.
-- `podssh agent add FILE...` sends each key, its passphrase asked on the
-  terminal or through `SSH_ASKPASS` (`-t SECONDS`, `--lifetime`: the key
-  leaves after that); `list` writes a line for each key as `ssh-add -l`
+- `podssh agent add FILE...` sends each key, and `FILE-cert.pub` when it
+  certifies that key (as `ssh-add`; another key's gets a line, no failure),
+  its passphrase asked on the
+  terminal or through `SSH_ASKPASS` (`-t SECONDS`, `--lifetime`: they
+  leave after that); `list` writes a line for each key as `ssh-add -l`
   does (1 when there is none); `remove FILE...` (the key and `FILE-cert.pub`, as `ssh-add -d`) or `remove --all`; `lock`
   (the password asked twice) and `unlock`. They talk to the agent of
   `SSH_AUTH_SOCK`, so they work with OpenSSH's agent too, and OpenSSH's

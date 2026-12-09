@@ -8256,7 +8256,13 @@ certificate then fails with the key that the agent holds, and `podssh agent list
 
 ## Premise
 
-- UNVERIFIED: `crates/podssh-cli/src/agent/keys.rs` (`add`) sends the key's ADD_IDENTITY and reads no `FILE-cert.pub`.
+- `crates/podssh-cli/src/agent/keys.rs` (`add`) sends the key's ADD_IDENTITY through russh's `add_identity`, and reads no
+  `FILE-cert.pub`: fact, by reading. The client's `add_identity` (`vendor/russh/src/keys/agent/client.rs`) encodes
+  `key.key_data()` only and has no certificate form, so a certified key goes as a raw frame
+  (`cert_beside::add`, on `connect(..).into_inner()` as `add_tpm` does). The server (`certified_keypair` in
+  `vendor/russh/src/keys/agent/server.rs`) takes the type `*-cert-v01@openssh.com`, the blob, then the private fields
+  that the public part does not repeat (Ed25519: pk and sk; RSA: d, iqmp, p, q; ECDSA: the scalar), and keeps the key
+  under the certificate's blob. UNVERIFIED: build and the test; OpenSSH's own `ssh-agent` taking the frame.
 
 ## Approach
 
@@ -8264,6 +8270,11 @@ certificate then fails with the key that the agent holds, and `podssh agent list
    certifies the file's key, and adds it as a certified key, as `ssh-add` does; it says "Certificate added: PATH".
 2. A certificate that is absent is no error; one of another key, or one that cannot be read, is a line and no failure.
 3. A test: `add FILE` with a certificate beside it, then `list` shows the key and the certificate.
+
+DRAFT (UNVERIFIED): `cert_remove.rs` is renamed `cert_beside.rs` (it serves `add` and `remove`); `beside` takes the
+word of what is left ("not removed", "not added"). A security key's certificate is left with a line (its frame was not
+checked). The certificate takes the key's lifetime. Tests: `add_takes_the_certificate_beside_the_key_and_remove_takes_both`
+and `add_leaves_a_certificate_of_another_key_with_one_line` in `crates/podssh-cli/tests/agent_cert_remove.rs`.
 
 ## Prove
 

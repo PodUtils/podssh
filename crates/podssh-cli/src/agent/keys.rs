@@ -17,7 +17,7 @@ use podssh_ssh::russh::keys::agent::{AgentIdentity, Constraint};
 use podssh_ssh::russh::keys::{HashAlg, PrivateKey, PublicKey};
 use zeroize::Zeroizing;
 
-use super::{cert_remove, AgentArgs};
+use super::{cert_beside, AgentArgs};
 use crate::exitmap::sysexits::{EX_CONFIG, EX_DATAERR, EX_NOINPUT, EX_NOPERM, EX_UNAVAILABLE};
 
 type Agent = AgentClient<Box<dyn AgentStream + Send + Unpin + 'static>>;
@@ -94,8 +94,38 @@ pub async fn add(args: &AgentArgs, _out: &mut dyn Write, err: &mut dyn Write) ->
         if let Some(seconds) = lifetime {
             let _ = writeln!(err, "Lifetime set to {seconds} seconds");
         }
+        // The certificate beside the file goes too, as `ssh-add` does; one
+        // that is absent, of another key or unreadable is a line, no failure.
+        add_certificate(Path::new(file), &key, lifetime, err).await;
     }
     0
+}
+
+/// `FILE-cert.pub`, as the certificate of `key`, to the agent on a
+/// connection of its own: the client of russh sends the plain key only.
+async fn add_certificate(file: &Path, key: &PrivateKey, lifetime: Option<u32>, err: &mut dyn Write) {
+    let (path, cert) = match cert_beside::beside(file, key.public_key().key_data(), "not added") {
+        Ok(Some(found)) => found,
+        Ok(None) => return,
+        Err(why) => {
+            let _ = writeln!(err, "podssh agent: {why}");
+            return;
+        }
+    };
+    if podssh_ssh::sk::is_sk(key.public_key()) {
+        let _ = writeln!(err, "podssh agent: {}: a certificate of a security key: not added", path.display());
+        return;
+    }
+    let Ok(agent) = connect(err).await else { return };
+    let mut stream = agent.into_inner();
+    match cert_beside::add(&mut stream, key, &cert, lifetime).await {
+        Ok(()) => {
+            let _ = writeln!(err, "Certificate added: {} ({})", path.display(), cert.key_id());
+        }
+        Err(why) => {
+            let _ = writeln!(err, "podssh agent: {}: {why}: not added", path.display());
+        }
+    }
 }
 
 /// Why an agent may refuse a key: podssh's keeps no RSA key (T-257), as its
@@ -199,13 +229,13 @@ pub async fn remove(args: &AgentArgs, _out: &mut dyn Write, err: &mut dyn Write)
     }
     for file in &args.args {
         // A certificate file named itself goes by its own blob, as the agent keeps it.
-        if let Ok(cert) = cert_remove::read(Path::new(file)) {
+        if let Ok(cert) = cert_beside::read(Path::new(file)) {
             match forget(Path::new(file), &cert, err).await {
-                Ok(cert_remove::Outcome::Removed) => {
+                Ok(cert_beside::Outcome::Removed) => {
                     let _ = writeln!(err, "Identity removed: {file}");
                     continue;
                 }
-                Ok(cert_remove::Outcome::NotHeld) => {
+                Ok(cert_beside::Outcome::NotHeld) => {
                     let why = format!("it does not hold it, or {MAYBE_LOCKED}");
                     let _ = writeln!(err, "podssh agent: the agent did not remove {file}: {why}");
                     return EX_UNAVAILABLE;
@@ -225,14 +255,14 @@ pub async fn remove(args: &AgentArgs, _out: &mut dyn Write, err: &mut dyn Write)
         // the agent does not hold is skipped quietly, and with no key held
         // either, the failure below stands.
         let mut cert_gone = false;
-        match cert_remove::beside(Path::new(file), public.key_data()) {
+        match cert_beside::beside(Path::new(file), public.key_data(), "not removed") {
             Ok(None) => {}
             Ok(Some((path, cert))) => match forget(&path, &cert, err).await {
-                Ok(cert_remove::Outcome::Removed) => {
+                Ok(cert_beside::Outcome::Removed) => {
                     cert_gone = true;
                     let _ = writeln!(err, "Identity removed: {}", path.display());
                 }
-                Ok(cert_remove::Outcome::NotHeld) => {}
+                Ok(cert_beside::Outcome::NotHeld) => {}
                 Err(code) => return code,
             },
             Err(why) => {
@@ -254,9 +284,9 @@ async fn forget(
     path: &Path,
     cert: &podssh_ssh::russh::keys::ssh_key::Certificate,
     err: &mut dyn Write,
-) -> Result<cert_remove::Outcome, i32> {
+) -> Result<cert_beside::Outcome, i32> {
     let mut stream = connect(err).await?.into_inner();
-    cert_remove::remove(&mut stream, cert).await.map_err(|why| {
+    cert_beside::remove(&mut stream, cert).await.map_err(|why| {
         let _ = writeln!(err, "podssh agent: the agent did not remove {}: {why}", path.display());
         EX_UNAVAILABLE
     })
