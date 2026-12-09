@@ -44,6 +44,8 @@ pub mod carrier_dns;
 // Its `resolver` of DNS over HTTPS, through HTTPS_PROXY (T-900).
 pub(crate) mod carrier_dns_https;
 pub mod channel;
+// Which key of this client a node refused, and what adds it (T-1220).
+pub mod channel_said;
 // The lines of an allowlist that are not keys, said once for each set (T-1025).
 pub mod allow_said;
 pub mod chat;

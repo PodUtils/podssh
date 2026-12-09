@@ -132,10 +132,7 @@ pub(crate) fn why_failed(
     fingerprint: &str,
 ) -> Option<String> {
     match carried {
-        Err(Failure::Refused) => Some(format!(
-            "the node refused this client's key {fingerprint}: it is not in the node's allowlist; the node's \
-             operator adds the key to the file of --allow"
-        )),
+        Err(Failure::Refused) => Some(crate::channel_said::not_allowed_at_door(fingerprint)),
         Err(Failure::Failed(why)) => Some(why),
         Ok(outcome) => crate::layered::why_ended(outcome),
     }

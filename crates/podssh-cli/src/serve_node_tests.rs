@@ -164,3 +164,35 @@ fn each_refusal_of_name_s_words_comes_from_the_check_of_the_start() {
         assert!(refusal.message.contains(says), "{argv:?}: {refusal:?}");
     }
 }
+
+/// One rule for the words of serve's refusal of a key that no line lists
+/// (T-1220): a node whose door took the client's podssh key says that this
+/// key is no login, and names each keys file where the SSH key goes; a
+/// serve with no node, a gateway and a node of --no-e2e add nothing.
+#[test]
+fn a_node_s_refusal_of_an_unlisted_key_says_that_its_door_s_key_is_no_login() {
+    let words = |argv: &[&str]| parsed(&argv.iter().map(|w| w.to_string()).collect::<Vec<_>>());
+    let home = [(std::path::PathBuf::from("/h/.ssh/authorized_keys"), false)];
+    let two = [(std::path::PathBuf::from("/k/a"), true), (std::path::PathBuf::from("/k/b"), true)];
+    let none: [(std::path::PathBuf, bool); 0] = [];
+    let table: Vec<(ServeArgs, &[(std::path::PathBuf, bool)], Option<&str>)> = vec![
+        (words(&["lab"]), &home[..], Some("an SSH key that /h/.ssh/authorized_keys lists")),
+        (words(&["lab"]), &two[..], Some("an SSH key that /k/a or /k/b lists")),
+        (words(&["lab"]), &none[..], Some("an SSH key that a --authorized-key of this serve lists")),
+        (words(&["lab", "--no-e2e"]), &home[..], None),
+        (words(&["--stdio"]), &home[..], None),
+        (ServeArgs { gateway: Some("/r".into()), ..words(&["lab"]) }, &home[..], None),
+    ];
+    for (args, files, want) in table {
+        let hint = unlisted_hint(&args, files);
+        match (hint.as_deref(), want) {
+            (Some(line), Some(want)) => {
+                assert!(line.contains(want), "{line}");
+                assert!(line.contains("by its podssh key") && line.contains("member of the net"), "{line}");
+                assert!(!line.contains('\n'), "one line: {line}");
+            }
+            (None, None) => {}
+            (got, want) => panic!("{:?}: got {got:?}, want {want:?}", args.name),
+        }
+    }
+}

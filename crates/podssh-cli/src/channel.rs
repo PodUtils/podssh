@@ -249,18 +249,12 @@ pub fn around_told<A: Bytes + 'static>(
 /// and its line. A cut, or a failed stream, leaves the word to the layer and
 /// the relay's close.
 pub fn judged(e: &e2e::Error, me: Option<&Identity>) -> Option<(Fault, String)> {
-    let mine = me.map(|identity| format!(" {}", identity.public())).unwrap_or_default();
     Some(match e {
         e2e::Error::NodeKey(why) => (Fault::Auth, format!("refused the node: {why}")),
-        e2e::Error::Refused(NodeRefusal::NotAllowed) => (
-            Fault::Auth,
-            format!(
-                "the node refused this client's key{mine}: not in its allowlist for that (a line of routes= alone \
-                 reaches those routes, as NAME/ROUTE), nor a member that its net's policy lets reach that; the node's \
-                 operator adds the key to the file of --allow, or the net's owner a rule; or the person at a node of \
-                 --ask said no, or gave no answer"
-            ),
-        ),
+        // The key, which key it is, and what adds it (T-1220).
+        e2e::Error::Refused(NodeRefusal::NotAllowed) => {
+            (Fault::Auth, crate::channel_said::not_allowed(me.map(|identity| identity.public()).as_ref()))
+        }
         e2e::Error::Refused(NodeRefusal::NoTarget(why)) => {
             (Fault::SessionFault, format!("the node could not reach its target: {why}"))
         }

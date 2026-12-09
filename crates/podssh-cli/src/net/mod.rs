@@ -43,6 +43,8 @@ mod join_token;
 // The names that the document held and holds no more (T-1163).
 pub mod gone;
 pub mod lookup;
+// Which key of a client the net names, as the owner's commands say it (T-1220).
+pub mod member_key;
 // `add` of a member that the net has: what it names changes (T-1116).
 mod merge;
 pub mod mint;

@@ -437,6 +437,9 @@ fn members_reach_a_node_by_name_and_a_removed_member_is_refused() {
     assert!(rc != 0 && out.is_empty() && err.contains("refused this client's key"), "{rc} {err}");
     let refused = wait_for(&lines, "refused the operator key").expect("the node names the refusal");
     assert!(refused.contains("not a member of the net home (serial 5)"), "{refused}");
+    // Both ends name the key that was refused and the owner's command for it (T-1220).
+    assert!(refused.contains("podssh net add NAME SHA256:"), "{refused}");
+    assert!(err.contains("podssh net add NAME ") && err.contains("never the SSH key"), "{err}");
     // A refused end gets no document: b still holds serial 4.
     let (_, _, err) = net(&session.home, &b_doc, &["net", "ls"]);
     assert!(err.contains("serial 4"), "{err}");

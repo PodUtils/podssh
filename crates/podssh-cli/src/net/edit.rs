@@ -42,6 +42,10 @@ pub(super) fn run(word: &str, args: &NetArgs, err: &mut dyn Write) -> Result<i32
         "gateway" => super::gateway_cmd::change(before, args, issued, expires, err)?,
         _ => (before.next(issued, expires, |_| {}).map_err(data)?, "renewed".to_string()),
     };
+    // A KEY that is one of this host's SSH keys opens no node's door (T-1220).
+    if word == "add" {
+        super::member_key::warn_ssh_key(&args.args[1], err);
+    }
     // `--dry-run` (T-749): each check, the diff and the cases ran; nothing is signed.
     if args.dry_run {
         let _ = writeln!(

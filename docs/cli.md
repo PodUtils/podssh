@@ -5977,6 +5977,22 @@ that the owner's key signs, and that each end keeps.
   field that this podssh does not know stays as it is when the owner signs a
   change; a document whose `requires` names a part that it does not read is
   refused (the policy below takes its own part, `policy`).
+- **Which key a member is** (T-1220, unverified): the key of the
+  end-to-end channel, never an SSH key. A client's is `client.key` in the
+  cache, or the file of `--client-key`; `podssh ssh` makes it at its first
+  run and `podssh status --keys` shows it (the row `client`), so the owner
+  adds a client with `podssh net add NAME KEY` of that key. The net opens a
+  node's door, never its login: `podssh serve` (and so `podssh up`) logs a
+  key in only by its authorized keys (`~/.ssh/authorized_keys`,
+  `--authorized-keys`), a line of which the SSH key still needs. The node's
+  refusal ("it is not a member of the net NET (serial N): ...") and the
+  client's ("the node refused this client's key SHA256:... (its podssh key:
+  ...)") each name the key and `podssh net add NAME SHA256:...`; serve's
+  "not an authorized key" on a node says that the door's key is no login
+  and names the keys file; `net add` of one of this host's SSH keys warns,
+  and `net mint-token` says whether this host's client key is a member
+  (`crates/podssh-cli/src/net/member_key.rs`,
+  `crates/podssh-cli/src/channel_said.rs`).
 - **The signature** is OpenSSH's SSHSIG over the document's bytes, in the
   namespace `podssh-net`, with SHA-512: `ssh-keygen -Y verify -f ALLOWED -I
   owner -n podssh-net -s FILE.sig < FILE` checks it, and a document that

@@ -20,7 +20,7 @@ use podssh_relay::{cache, pool, token};
 
 use crate::pager::Tty;
 
-mod keys;
+pub(crate) mod keys;
 
 /// The version of the line's shape: a change that breaks a reader raises it.
 pub const SCHEMA: u32 = 1;

@@ -22,7 +22,7 @@ const NODE_PREFIXES: [&str; 2] = ["node-", "iroh-node-"];
 const KEY_SUFFIX: &str = ".key";
 /// The keys of `~/.ssh` that may be the net's owner, as `podssh net` looks
 /// for the one that signs.
-const SSH_NAMES: [&str; 5] = ["id_ed25519", "id_ecdsa", "id_ed25519_sk", "id_ecdsa_sk", "id_rsa"];
+pub(crate) const SSH_NAMES: [&str; 5] = ["id_ed25519", "id_ecdsa", "id_ed25519_sk", "id_ecdsa_sk", "id_rsa"];
 
 /// Where the keys are looked for.
 pub(crate) struct Dirs {

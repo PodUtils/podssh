@@ -8875,3 +8875,98 @@ cargo test -p podssh-cli --lib net
 
 - The two refusals of the run of #421 each name the key that would be let in and the command.
 - Live: the manual's flow on a fresh VM reaches the node with the steps that the manual names, and no other.
+
+## Decision
+
+One rule, two keys: **a member of the net is the client's podssh key of the end-to-end channel, and it opens the
+node's door, never its login.** `podssh serve`, and so `podssh up`, logs an SSH key in only by its authorized keys (a
+line of `~/.ssh/authorized_keys`, of `--authorized-keys`, or a CA), as today. What changes is what the user reads: each
+refusal names the key that it saw and the command that adds that very key, and the owner's and the node's commands say
+which key a client's member key is.
+
+Lost:
+
+- **serve logs a member in by the channel's identity** (as Tailscale SSH takes the tailnet's identity). It meets the bar
+  of #396 in full, but it is a change of the security model: today a member reaches the node's TARGET, which "only its
+  own login guards" (the node's warning of `--allow`, `crates/podssh-cli/src/channel.rs`), and SECURITY.md has the
+  owner's key decide who *reaches* the nodes, not who gets a shell as the node's user. Even Tailscale keeps the
+  network's ACLs apart from its SSH rules (`ssh` rules with users). The change belongs to the owner, and it needs the
+  channel's peer key carried from each road (the pair's, DERP, iroh) to serve's per-connection auth (`serve_routed`
+  gives it, `piped` drops it today) and a word of the policy for logins. Recommended to the owner: a policy rule `ssh`
+  (from a member or a tag, to a node, with the login users), which serve on a node would read beside `authorized_keys`;
+  asked of the lead as a question for `TODO/PROGRESS.md`, not done here.
+- **The SSH key of `-i` as the member key.** A pod-identity key is a 32-byte Ed25519 seed in a hex file; an OpenSSH
+  private key, a key in the agent or a security key cannot run the channel's Noise handshake, so the channel cannot
+  prove it.
+- **`up` writes the owner's SSH key into `authorized_keys`.** It writes a login file that nobody asked for, and gives
+  the owner's key a shell on each node whether the owner is the client or not.
+- **Refuse `net add` of an SSH key.** The match is a guess from this host's `~/.ssh`, and the owner may mean it; a
+  refusal by a guess blocks a real use, so `add` warns instead.
+
+## Correction
+
+The Premise was "to read". What the code does (read 2026-12-09 at `18978d4`):
+
+1. **Which key the node's door checks.** The door is the end-to-end channel's admission (pod-e2e's `serve_asked`, which
+   calls the node's `Admit` with the peer's channel key): `crates/podssh-cli/src/net/admit.rs` (`verdict`, `doors`,
+   `members_only`) lets in a peer whose channel key the net's document names (`Doc::member_of_key`), and else the keys
+   of `--allow`. On a refusal the node says "refused the operator key SHA256:...: it is not a member of the net NET
+   (serial N)", already with the key, but with no command; the client hears pod-e2e's `NotAllowed` with no reason, and
+   `crate::channel::judged` said "not in its allowlist ... nor a member", with its key's fingerprint but no command.
+2. **Which key the client brings.** `crate::channel::Ask::operator` calls `client_identity(--client-key)`: the file of
+   `--client-key` (or `--iroh-key`), else `client.key` in the cache, made at the first run with the line "a new key for
+   this client ...". `-i`, the agent and ssh_config's `IdentityFile` never reach it: they are SSH's keys, used after the
+   door. The key file is pod-identity's 32-byte seed in hex, so an OpenSSH private key cannot be it.
+3. **Why `net add laptop SHA256:<SSH key>` passed and then refused.** `podssh net add` takes any fingerprint
+   `SHA256:...` as a member's key name (`KeyName::Fingerprint`), and an Ed25519 SSH key's fingerprint has the same form
+   as a pod-identity key's, so the document named a key that no channel ever proves.
+4. **What serve's login accepts.** `crates/podssh-ssh/src/server/handler/auth.rs` (`admit`) asks `Authorized`: lines of
+   `--authorized-key`, `--authorized-keys FILE`, else `~/.ssh/authorized_keys` (`crate::serve_keys::Sources::of`), a
+   user CA (`--trusted-user-ca-keys`, `cert-authority`), a gateway's routes. No path takes a net member, and podssh-ssh
+   knows nothing of the net.
+5. **Why the two runs differed.** In T-1164's run on #418, `net add laptop` named the client's podssh key (the key
+   that the client's first run printed), so the door let it in; the login passed because the SSH key was already in the
+   user's `~/.ssh/authorized_keys`, which serve reads by default: most likely the key by which the session reached the
+   fleet's VM through the VM's own sshd (the run's note "no line in `authorized_keys` was needed" read the membership
+   as the cause, which the code cannot do). In the run of #421 the SSH key's fingerprint went to `net add` (item 3), and
+   the SSH key was not in `authorized_keys`. To confirm at the next run on a VM: `ssh-keygen -lf
+   ~/.ssh/authorized_keys` as the node's user before the first login.
+
+## Done
+
+Drafted 2026-12-09 in the worktree `w-t1220`; UNVERIFIED: no build ran.
+
+- `crates/podssh-cli/src/channel_said.rs` (new): `WHICH` (the podssh key, client.key or `--client-key`, never the SSH
+  key of `-i` or the agent), `adds` (`podssh net add NAME SHA256:...` of that key, or `--allow`; KEY and `podssh status
+  --keys` where the key is not known), `not_allowed` (the channel's refusal, used by `crate::channel::judged`) and
+  `not_allowed_at_door` (the iroh road's door, `ssh::iroh::dial::why_failed`). Both keep "the node refused this
+  client's key SHA256:..." first, which doctor's exit and the roads' tests read.
+- `crates/podssh-cli/src/net/admit.rs`: `not_member`, the node's words "it is not a member of the net NET (serial N): a
+  member is a client's podssh key ..., never its SSH key; the net's owner adds this one with podssh net add NAME
+  SHA256:..., and this node takes the newer document from that client's channel or by podssh net take".
+- `crates/podssh-ssh/src/server/mod.rs`: `Settings::unlisted_hint`; `handler/auth.rs`: `unlisted_line` (the reread's
+  hint, then the CLI's words; the audit log keeps "not an authorized key"). `crates/podssh-cli/src/serve_node.rs`:
+  `unlisted_hint` for serve NAME (not a gateway, not `--no-e2e`): "the node's door let this client in by its podssh key,
+  as a member of the net or a key of --allow, but a login takes an SSH key that FILE lists: add this key's public line
+  there"; `serve.rs` sets it.
+- `crates/podssh-cli/src/net/member_key.rs` (new): `client_line` (this host's client key, read and never made, and
+  whether the net names it; `net mint-token` says it), `NODE_LINE` (`podssh up`'s third line: which key the net names,
+  and that a login takes `~/.ssh/authorized_keys`), and `warn_ssh_key` (`net add NAME KEY` with KEY one of this host's
+  `~/.ssh/*.pub` keys warns, one line; `status::keys::SSH_NAMES` is now `pub(crate)`).
+- The manual: `notes_net.rs` (a paragraph: which key a member is, and that the net opens the door, never the login),
+  `notes_up.rs` (a paragraph on the door's key and the login; "the keys of FILE may log in" of `--allow` corrected to
+  "pass that door"; the third line of stderr). `docs/cli.md` (`podssh net`, a bullet), `docs/mesh.md` (after T-1181's
+  bullet). `llms-full.txt` waits for a build.
+- Tests: `channel_said::tests::each_refusal_of_this_client_s_key_names_the_key_and_the_command_that_adds_it`,
+  `net::admit::tests::a_peer_that_the_net_does_not_name_is_refused_with_its_key_and_the_command_that_adds_it`,
+  `net::member_key::tests::the_line_of_this_host_s_client_key_names_it_and_the_command_that_adds_it`,
+  `net::member_key::tests::add_of_this_host_s_ssh_key_is_said_and_any_other_key_is_not`,
+  `serve_node::tests::a_node_s_refusal_of_an_unlisted_key_says_that_its_door_s_key_is_no_login` (podssh-cli lib);
+  `server::handler::auth::tests::the_line_of_an_unlisted_key_adds_the_reread_and_the_cli_s_words_in_turn`
+  (podssh-ssh lib); `tests/net.rs` (the removed member's refusal names `podssh net add NAME SHA256:` at the node and
+  `never the SSH key` at the client) and `tests/net_join_token.rs` (`mint` sees "this host has no client key yet").
+- Waits: the build, `cargo test -p podssh-cli --lib` (the five above), `cargo test -p podssh-ssh --lib auth`,
+  `--test net`, `--test net_join_token`, `--test serve_options`, `--test man_page`, clippy `-D warnings`,
+  `cargo fmt --check`; `cargo todo remap docs/cli.md` and `docs/mesh.md` (lines moved); a live run of the manual's flow
+  on a fresh VM (`net add` of the client's podssh key, then the SSH key in `authorized_keys`, each refusal's line read).
+- Asked of the owner (by the lead): the rule `ssh` of the Decision, for a login by the net's membership alone.
