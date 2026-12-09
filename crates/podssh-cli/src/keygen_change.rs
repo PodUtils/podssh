@@ -40,6 +40,9 @@ fn run(args: &KeygenArgs, path: &Path, out: &mut dyn Write, err: &mut dyn Write)
         check_comment(comment)?;
     }
     let text = podssh_ssh::key_text::text_of(path).map_err(failed)?;
+    // Said when others can read it (T-1211); the file that replaces it is
+    // private, so the change also ends that.
+    crate::keygen::mode::warn(path, err);
     let (key, old) = open(path, &text, args.old_passphrase)?;
     let original = key.public_key().clone();
     let (mut key, passphrase) = (key, old);

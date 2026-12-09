@@ -168,3 +168,46 @@ fn certificate_refusals() {
     }
     assert!(!Path::new(&file(&dir, "user-cert.pub")).exists(), "a refused -s wrote a certificate");
 }
+
+/// `-l` of a certificate prints its key's fingerprint, the type TYPE-CERT
+/// and the comment of its line, as `ssh-keygen -l` does; `-e` writes the
+/// certificate in RFC 4716, as `ssh-keygen -e` does; `-y` names -L (T-1212).
+/// One row for each key type; OpenSSH's `ssh-keygen`, where the host has
+/// one, gives the lines to match.
+#[test]
+fn a_certificate_is_read_by_l_and_e_as_ssh_keygen_reads_it() {
+    let dir = scratch();
+    let ca = file(&dir, "ca");
+    assert_eq!(podssh(&["keygen", "-q", "-N", "", "-f", &ca]).code, 0);
+    let openssh = std::process::Command::new("ssh-keygen").arg("-?").output().is_ok();
+    for (kind, cert_type) in [("ed25519", "ED25519-CERT"), ("ecdsa", "ECDSA-CERT")] {
+        let key = file(&dir, kind);
+        assert_eq!(podssh(&["keygen", "-q", "-t", kind, "-N", "", "-C", "the-user", "-f", &key]).code, 0, "{kind}");
+        let signed = podssh(&["keygen", "-q", "-s", &ca, "-I", "id", "-n", "me", &format!("{key}.pub")]);
+        assert_eq!(signed.code, 0, "{kind}: {}", signed.err);
+        let cert = format!("{key}-cert.pub");
+        let plain = podssh(&["keygen", "-l", "-f", &format!("{key}.pub")]);
+        let line = podssh(&["keygen", "-l", "-f", &cert]);
+        assert_eq!(line.code, 0, "{kind}: {}", line.err);
+        let want = plain.out.trim_end().strip_suffix(')').map(|head| format!("{head}-CERT)\n")).unwrap();
+        assert_eq!(line.out, want, "{kind}");
+        assert!(line.out.trim_end().ends_with(&format!(" the-user ({cert_type})")), "{kind}: {}", line.out);
+        let exported = podssh(&["keygen", "-e", "-f", &cert]);
+        assert_eq!(exported.code, 0, "{kind}: {}", exported.err);
+        assert!(exported.out.contains(&format!("-bit {cert_type}, converted by ")), "{kind}: {}", exported.out);
+        let printed = podssh(&["keygen", "-y", "-f", &cert]);
+        assert_eq!(printed.code, 1, "{kind}: {}", printed.out);
+        assert!(printed.err.contains("is a certificate") && printed.err.contains("-L"), "{kind}: {}", printed.err);
+        if openssh {
+            let theirs = |args: &[&str]| {
+                let run = std::process::Command::new("ssh-keygen").args(args).output().unwrap();
+                assert!(run.status.success(), "ssh-keygen {args:?}: {}", String::from_utf8_lossy(&run.stderr));
+                String::from_utf8_lossy(&run.stdout).into_owned()
+            };
+            assert_eq!(line.out, theirs(&["-l", "-f", &cert]), "{kind}: ssh-keygen -l");
+            // The comment names the user and host of each program: the rest is the same.
+            let body = |text: &str| text.lines().filter(|l| !l.starts_with("Comment: ")).collect::<Vec<_>>().join("\n");
+            assert_eq!(body(&exported.out), body(&theirs(&["-e", "-f", &cert])), "{kind}: ssh-keygen -e");
+        }
+    }
+}

@@ -101,6 +101,7 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              podssh ssh: the directory of --result-file, -E or --record is not there, so nothing ran; or the file \
              of -E or --record cannot be made. podssh job fetch: its DIR, or a file in it, cannot be made here. \
              podssh session start and serve: the path of --socket cannot take a socket, so nothing connected. \
+             podssh agent: its socket, at --socket PATH or in its new directory, cannot be made, so no agent serves. \
              podssh net mint-token: the file of --token-file is there already, or cannot be made or written.",
         ),
         row(

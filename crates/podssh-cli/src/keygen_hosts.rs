@@ -23,6 +23,13 @@ use crate::keygen::{KeygenArgs, EXIT_FAILED};
 /// `-F HOST`, `-R HOST` or `-H`, on the file of `-f`, else
 /// `~/.ssh/known_hosts`.
 pub fn run(args: &KeygenArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    // An empty host names none: a usage error, before any file (T-1213).
+    for (host, flag) in [(&args.find_host, "-F"), (&args.remove_host, "-R")] {
+        if host.as_deref().is_some_and(|h| h.trim().is_empty()) {
+            let _ = writeln!(err, "podssh keygen: {flag} needs a host: an empty one names none");
+            return EXIT_USAGE;
+        }
+    }
     let path = match &args.file {
         Some(file) => PathBuf::from(file),
         None => match crate::ssh::resolve::Env::from_process().home {

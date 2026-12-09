@@ -3792,7 +3792,7 @@ home; a number that overflows or an argument that is not UTF-8 can panic a parse
 
 - `crates/podssh-cli/src/ssh/x11.rs:136`: `podssh-x11-PID` in the temporary directory, made with `private_dir`, which
   takes a directory that exists, and removed at the end of the run.
-- `crates/podssh-cli/src/keygen_cert.rs:140`, `crates/podssh-cli/src/keygen_change.rs:159` and
+- `crates/podssh-cli/src/keygen_cert.rs:151`, `crates/podssh-cli/src/keygen_change.rs:162` and
   `crates/podssh-ssh/src/known_hosts/edit.rs:287`: `.NAME.podssh-new-PID` beside a key or `known_hosts`, made with
   `create_new`.
 
@@ -5941,10 +5941,10 @@ Read at `25d667a`:
 6. cp, mv and scp give 128 + the signal's number: 130 at SIGINT, 143 at SIGTERM, also at a second signal
    (`crates/podssh-cli/src/cp/mod.rs:450`, `crates/podssh-cli/src/cp/signals.rs:26`); the line says "interrupted by SIGTERM" for the second. `session start` of
    a name that runs gives 75 (`crates/podssh-cli/src/session/start.rs:50`).
-7. The manual: EXIT STATUS gains 130 and 143 (`crates/podssh-cli/src/man/data.rs:176`), with cp, mv, scp and sftp
+7. The manual: EXIT STATUS gains 130 and 143 (`crates/podssh-cli/src/man/data.rs:177`), with cp, mv, scp and sftp
    (sftp's handling is T-1131's), edit and pipe; 74 names cp, mv, scp, each, mux exec, and what job and session start
-   say (`crates/podssh-cli/src/man/data.rs:106`); 75 names session start's duplicate
-   (`crates/podssh-cli/src/man/data.rs:119`); 66 names edit's link by exec and a copy that the editor removed
+   say (`crates/podssh-cli/src/man/data.rs:107`); 75 names session start's duplicate
+   (`crates/podssh-cli/src/man/data.rs:120`); 66 names edit's link by exec and a copy that the editor removed
    (`crates/podssh-cli/src/man/data.rs:54`). The sections of cp, each, mux, job and session say the same, and cp's
    record lists `output`. `docs/cli.md` (session start) follows.
 

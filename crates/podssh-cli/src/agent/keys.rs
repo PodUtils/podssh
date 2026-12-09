@@ -67,6 +67,11 @@ pub async fn add(args: &AgentArgs, _out: &mut dyn Write, err: &mut dyn Write) ->
             Ok(key) => key,
             Err(code) => return code,
         };
+        // ssh-add refuses a key that others can read; podssh says so and
+        // goes on, as `podssh ssh -i` does (T-1211).
+        if let Some(line) = podssh_ssh::key_text::readable_by_others(Path::new(file)) {
+            let _ = writeln!(err, "podssh agent: {line}");
+        }
         let mut constraints: Vec<Constraint> =
             lifetime.map(|seconds| vec![Constraint::KeyLifetime { seconds }]).unwrap_or_default();
         // A key of a security key goes as ssh-add sends one, with the helper

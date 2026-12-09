@@ -4,7 +4,7 @@
 //! alone, and a refusal that says whether no agent runs or it lacks the key
 //! (T-971). Each file is read within its bound (T-966).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use podssh_ssh::options::Agent;
 use podssh_ssh::russh::keys::ssh_key::{Certificate, HashAlg, SshSig};
@@ -39,8 +39,9 @@ pub(crate) fn signer(path: &Path, agent_only: bool) -> Result<(Signing, Option<C
     open_private(path, &text).map(|key| (Signing::Key(Box::new(key)), None))
 }
 
-/// The certificate in `-f`, when its first line is one.
-fn certificate_line(text: &str) -> Option<Certificate> {
+/// The certificate in `-f`, when its first line is one; `-l` and `-e` read
+/// it too (T-1212).
+pub(crate) fn certificate_line(text: &str) -> Option<Certificate> {
     let line = text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#'))?;
     Certificate::from_openssh(line).ok()
 }
@@ -59,8 +60,8 @@ fn certified(path: &Path, certificate: &Certificate, agent_only: bool) -> Result
         return Err(not_held(held));
     }
     let shown = path.to_string_lossy();
-    let private = ["-cert.pub", ".pub"].iter().find_map(|suffix| shown.strip_suffix(suffix)).unwrap_or(&shown);
-    let private = Path::new(private);
+    let private = private_of(path);
+    let private = private.as_path();
     if !private.exists() {
         return Err(format!("No private key found for public key \"{shown}\""));
     }
@@ -70,6 +71,14 @@ fn certified(path: &Path, certificate: &Certificate, agent_only: bool) -> Result
         return Err(format!("Public key {shown} doesn't match private {}", private.display()));
     }
     Ok(Signing::Key(Box::new(key)))
+}
+
+/// The private key file of a certificate `-f KEY-cert.pub` (or `KEY.pub`):
+/// KEY, as OpenSSH's `load_sign_key` finds it.
+pub(crate) fn private_of(path: &Path) -> PathBuf {
+    let shown = path.to_string_lossy();
+    let private = ["-cert.pub", ".pub"].iter().find_map(|suffix| shown.strip_suffix(suffix)).unwrap_or(&shown);
+    PathBuf::from(private)
 }
 
 /// The public key of `-f`: the file's when it is one, else `FILE.pub`, else

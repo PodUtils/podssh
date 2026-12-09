@@ -145,8 +145,9 @@ Not done here: the home-region override, and connecting again after a drop
   of T-1078, written on 2026-12-02 on the tree of the sixteen,
   `0018-pending-banner.patch` of T-1098, written on 2026-12-03 on the tree of
   the seventeen, `0019-open-failure-text.patch` of T-1111, written on
-  2026-12-03 on the tree of the eighteen, and `0020-agent-empty-lock.patch` of
-  T-1209, written on 2026-12-09 on the tree of the nineteen), and nothing else.
+  2026-12-03 on the tree of the eighteen, `0020-agent-empty-lock.patch` of
+  T-1209, written on 2026-12-09 on the tree of the nineteen, and `0021-agent-key-order.patch` of T-1213, written on
+  2026-12-09 on the tree of the twenty), and nothing else.
 - **License**: Apache-2.0, as its `Cargo.toml` says.
 - **How podssh uses it**: the root `Cargo.toml` puts it in the place of the
   release with `[patch.crates-io]`, and excludes it from the workspace, so
@@ -180,6 +181,7 @@ Not done here: the home-region override, and connecting again after a drop
 | `patches/russh/0018-pending-banner.patch` | `src/server/mod.rs`, `src/server/encrypted.rs` | podssh T-1098: OpenSSH 9.6p1 (Ubuntu 24.04's) shows the instruction of a keyboard-interactive step at `-v` alone, so a client with no key that `podssh serve --gateway approve:URL` asked to approve never saw the URL; russh sent a banner once, at the first request, before the gateway knew it. The patch adds `Handler::pending_banner`, None by default, which russh asks after each keyboard-interactive step and sends as `SSH_MSG_USERAUTH_BANNER` before the step's answer (RFC 4252 allows a banner at any time before the success). The approval gateway gives the words of a pending login, and of a refusal, that way too (`crates/podssh-ssh/src/server/gateway/handler_approve.rs`). Proven in podssh by `crates/podssh-cli/tests/serve_gateway_approve.rs` (OpenSSH's ssh at `LogLevel=INFO`: the URL is shown). |
 | `patches/russh/0019-open-failure-text.patch` | `src/channels/mod.rs`, `src/client/encrypted.rs`, `src/client/mod.rs`, `src/client/open_failure_text.rs` (new) | podssh T-1111: RFC 4254, section 5.1, sends a refused channel's code and a text, and `podssh serve` says why in the text; russh's client sent the opener's waiter the code alone (`ChannelMsg::OpenFailure`) and gave the text to the handler only after the waiter woke, with no channel id that the opener knows, so podssh's client said "administratively prohibited" where serve had named the flag. `Error::ChannelOpenFailure` keeps its one field, as pod-devtunnel and podssh match on it. The patch sends the waiter `ChannelMsg::OpenRefused { reason, description }` (the enum is `#[non_exhaustive]`), and adds `client::with_open_failure_text(open)`: an open run inside it gets, beside its output, the text of the refusal that it met, kept by the waiter in the scope of the future being polled (a thread-local swapped in and out around each poll, as a task-local would be, with no need of tokio's `rt`, which wasm32 lacks). An open outside such a scope behaves as before. Proven by the test of `src/client/open_failure_text.rs` (a text across a pending poll, none without a refusal, none outside a scope, a scope inside another), and in podssh by `crates/podssh-cli/tests/jump_vsock.rs` (`serve_s_words_of_a_refusal_reach_podssh_s_client`: podssh's client against serve, a guest of `-J` and `-W` refused with serve's words after the code). |
 | `patches/russh/0020-agent-empty-lock.patch` | `src/keys/agent/server.rs` | podssh T-1209: the agent is locked while a password is stored, so a LOCK with an empty password stored nothing and the server answered SUCCESS: `podssh agent lock` said "Agent locked." of an agent that still signed. The patch answers FAILURE to an empty password, as OpenSSH's agent does. Proven by the test of `src/keys/agent/server.rs` (`an_empty_lock_password_is_refused`), and in podssh by `crates/podssh-cli/tests/agent_cli.rs` (the client refuses it first, exit 65). |
+| `patches/russh/0021-agent-key-order.patch` | `src/keys/agent/server.rs` | podssh T-1213, the fifth outside pass of T-809: russh's agent server kept its keys in a `HashMap`, so `REQUEST_IDENTITIES` listed them in any order, and `podssh agent list` gave a key and its certificate either way round, where OpenSSH's agent lists them in the order of their addition. The patch keeps them in `Keys`, a list in that order with the few methods of a map that the server uses; a key added again keeps its place, with its new constraints, as in OpenSSH's agent. Proven by the test of `src/keys/agent/server.rs` (`keys_keep_the_order_of_their_addition`), and in podssh by `crates/podssh-cli/tests/agent_cli.rs` (`agent_list_keeps_the_order_of_addition`). |
 
 No podssh build runs the crate's own tests. Run its tests of the patches
 with its manifest, in a target directory of their own (it fetches the
@@ -191,8 +193,9 @@ client::encrypted::tests::a_key_signed_at_once`, `... --lib
 server::unimplemented`, `... --lib client::unimplemented`, `... --lib
 server::host_key_signer`, `... --lib keys::agent::server::cert_tests`, `... --lib
 keys::agent::client::tests::a_refused_list`, `... --lib
-client::open_failure_text` and `... --lib
-keys::agent::server::tests::an_empty_lock_password_is_refused`.
+client::open_failure_text`, `... --lib
+keys::agent::server::tests::an_empty_lock_password_is_refused` and `... --lib
+keys::agent::server::tests::keys_keep_the_order_of_their_addition`.
 
 The patches are for russh upstream too: sending them is the operator's, as
 no session changes another repository. Drop a patch when a release of russh

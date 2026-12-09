@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1150 entries: 3 open, 21 partial, 23 blocked, 1103 done.**
+**1150 entries: 3 open, 18 partial, 23 blocked, 1106 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 6 | 152 | 162 |
-| P2 | 0 | 12 | 9 | 419 | 440 |
-| P3 | 3 | 5 | 8 | 528 | 544 |
-| **All** | 3 | 21 | 23 | 1103 | 1150 |
+| P2 | 0 | 11 | 9 | 420 | 440 |
+| P3 | 3 | 3 | 8 | 530 | 544 |
+| **All** | 3 | 18 | 23 | 1106 | 1150 |
 
 ## Entries
 
@@ -1217,9 +1217,9 @@ repository and CI).
 | [T-1208](serve.md) | P1 | S | M10 | defect | done | `podssh ssh NAME` to a node that is offline waits on the DERP road with no limit and says nothing |
 | [T-1209](ssh.md) | P1 | S | M10 | defect | done | `podssh agent lock` with an empty password says "Agent locked." and locks nothing |
 | [T-1210](ssh.md) | P2 | S | M10 | defect | done | `podssh keygen -H -f FIFO` and `keygen -R HOST -f FIFO` hang |
-| [T-1211](ssh.md) | P2 | S | M10 | defect | partial | `podssh agent add` and `keygen -s` take a private key that others can read, with no word |
-| [T-1212](ssh.md) | P3 | S | M10 | defect | partial | `podssh keygen -l`, `-y` and `-e` refuse a certificate file |
-| [T-1213](ssh.md) | P3 | S | M10 | chore | partial | The smaller lines and documents of `agent` and `keygen` from the fifth outside pass |
+| [T-1211](ssh.md) | P2 | S | M10 | defect | done | `podssh agent add` and `keygen -s` take a private key that others can read, with no word |
+| [T-1212](ssh.md) | P3 | S | M10 | defect | done | `podssh keygen -l`, `-y` and `-e` refuse a certificate file |
+| [T-1213](ssh.md) | P3 | S | M10 | chore | done | The smaller lines and documents of `agent` and `keygen` from the fifth outside pass |
 | [T-1214](ssh.md) | P1 | S | M10 | defect | done | An answer through SSH_ASKPASS that is neither yes nor no asks the question of a host key for ever |
 | [T-1215](relay.md) | P2 | S | M10 | defect | done | `relay rank` gives a client leg larger than the time to open, and a target leg of 0 to a far target |
 | [T-1216](relay.md) | P2 | S | M10 | defect | done | The order of `relay rank` puts a host 60 ms and 25 % faster behind slower ones |

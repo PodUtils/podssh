@@ -440,3 +440,48 @@ fn a_key_added_by_ssh_add_with_its_certificate_is_listed_and_signs() {
         assert_eq!(signed.status.code(), Some(0), "{kind}: {}", String::from_utf8_lossy(&signed.stderr));
     }
 }
+
+/// `agent add` of a key that others can read says so and adds it, as
+/// `podssh ssh -i` and `keygen` do; ssh-add refuses it (T-1211). A key of
+/// mode 0600 says nothing.
+#[cfg(unix)]
+#[test]
+fn agent_add_says_a_key_that_others_can_read_and_adds_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = scratch("mode");
+    let (_running, sock) = agent(&home, &[]);
+    for (mode, said) in [(0o644, true), (0o600, false)] {
+        let key = home.join(format!("id_{mode:o}"));
+        let made = Command::new(env!("CARGO_BIN_EXE_podssh"))
+            .args(["keygen", "-q", "-t", "ed25519", "-N", "", "-f"])
+            .arg(&key)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(mode)).unwrap();
+        let added = ran(podssh(&home, Some(&sock), &["agent", "add", key.to_str().unwrap()]));
+        let err = String::from_utf8_lossy(&added.stderr);
+        assert_eq!(added.status.code(), Some(0), "{mode:o}: {err}");
+        let line = format!("podssh agent: warning: the key file {} can be read by others (mode 0644)", key.display());
+        assert_eq!(err.contains(&line), said, "{mode:o}: {err}");
+        assert!(err.contains("Identity added"), "{mode:o}: {err}");
+    }
+}
+
+/// `list` keeps the order of addition, as OpenSSH's agent does (T-1213):
+/// four keys, which a map listed in any order.
+#[test]
+fn agent_list_keeps_the_order_of_addition() {
+    let home = scratch("order");
+    let (_running, sock) = agent(&home, &[]);
+    for name in ["k3", "k1", "k4", "k2"] {
+        let key = home.join(name).display().to_string();
+        let keygen = ["keygen", "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", &key];
+        assert!(Command::new(env!("CARGO_BIN_EXE_podssh")).args(keygen).status().unwrap().success());
+        assert_eq!(ran(podssh(&home, Some(&sock), &["agent", "add", &key])).status.code(), Some(0), "{name}");
+    }
+    let listed = ran(podssh(&home, Some(&sock), &["agent", "list"]));
+    let out = String::from_utf8_lossy(&listed.stdout);
+    let names: Vec<&str> = out.lines().filter_map(|l| l.split_whitespace().nth(2)).collect();
+    assert_eq!(names, ["k3", "k1", "k4", "k2"], "{out}");
+}

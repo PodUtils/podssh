@@ -1052,7 +1052,7 @@ and `-c [-a rounds] [-C comment] [-f keyfile] [-P passphrase]`.
 Read: `KEYGEN_FLAGS` has generation, `-y` and `-l`
 (`crates/podssh-cli/src/flags/keygen.rs:8-71`). The parts exist: decryption with a
 prompt (`crates/podssh-cli/src/keygen.rs`, lines 342-373 at `8290fe1`), a new passphrase asked
-twice (`crates/podssh-cli/src/keygen.rs:393-412`), encryption as OpenSSH does
+twice (`crates/podssh-cli/src/keygen.rs:397-416`), encryption as OpenSSH does
 it (`crates/podssh-ssh/src/keygen.rs:95-109`), and the refusal of a passphrase
 on argv (`crates/podssh-cli/src/keygen.rs:132-139`).
 
@@ -1065,10 +1065,10 @@ on argv (`crates/podssh-cli/src/keygen.rs:132-139`).
    `russh::keys::decode_secret_key`, the reader behind `load_secret_key`
    (`crates/podssh-ssh/src/keys.rs`, line 231 at `fe19445`). Ask for the old passphrase on the
    terminal or through `SSH_ASKPASS`, as `-y` does. With neither, refuse at
-   once and name `-P ''` and `-N ''` (as `crates/podssh-cli/src/keygen.rs:416-418`).
+   once and name `-P ''` and `-N ''` (as `crates/podssh-cli/src/keygen.rs:420-422`).
 3. `-p`: ask for the new passphrase twice (or take `-N ''`), and encrypt with
    `keygen::protect`. `-c`: take `-C` or ask; refuse a control character, as
-   `crates/podssh-cli/src/keygen.rs:298-301` does. Write the OpenSSH format.
+   `crates/podssh-cli/src/keygen.rs:302-305` does. Write the OpenSSH format.
 4. A new invariant beside "never over an existing file" (`docs/cli.md:3732`):
    write a new file in the same directory (`create_new`, mode 0600), read it
    back, decrypt it with the new passphrase, compare its public key with the
@@ -1076,7 +1076,7 @@ on argv (`crates/podssh-cli/src/keygen.rs:132-139`).
    over the file. For `-c`, write `FILE.pub` again.
 5. Same commit: the PEM message at `crates/podssh-ssh/src/keygen.rs` (lines 184-187 at `8290fe1`)
    names `podssh keygen -p`; `docs/cli.md:3725-3917`, the notes of `keygen`
-   (`crates/podssh-cli/src/man/notes_keygen.rs:4-74`), `docs/STATUS.md`.
+   (`crates/podssh-cli/src/man/notes_keygen.rs:4-78`), `docs/STATUS.md`.
 
 ## Decision
 
@@ -1114,7 +1114,7 @@ the compare of step 4 and write a fresh key; the public-key test fails.
 
 ## Done
 
-2026-10-11. `podssh keygen -p` and `-c` in `crates/podssh-cli/src/keygen_change.rs:22-92`, their
+2026-10-11. `podssh keygen -p` and `-c` in `crates/podssh-cli/src/keygen_change.rs:22-95`, their
 flags at `crates/podssh-cli/src/flags/keygen.rs:21-26` and their refusals at
 `crates/podssh-cli/src/keygen.rs:140-147` and `:254-273`; `keygen::protect` keeps the comment
 (`crates/podssh-ssh/src/keygen.rs:95-109`).
@@ -1245,7 +1245,7 @@ Plant: drop the comment lines in the rewrite; the byte test fails.
 `append` opens the file again when a rewrite took its place
 (`crates/podssh-ssh/src/known_hosts.rs:342-412`); the flags at
 `crates/podssh-cli/src/flags/keygen.rs:35-40`, and the command in
-`crates/podssh-cli/src/keygen_hosts.rs:23-184`.
+`crates/podssh-cli/src/keygen_hosts.rs:23-191`.
 - `cargo test -p podssh-ssh --lib -- known_hosts`: 8 passed on Windows (9 in the build image, with
   the link): the lines found are those that `ssh-keygen -F` printed; `-R` keeps every other line
   byte for byte (a comment, a blank line, a CRLF line, spacing, a line that is not UTF-8, the
@@ -1367,7 +1367,7 @@ OpenSSH's verify with `-n git` then fails.
 2026-10-11. Signatures and allowed signers in `crates/podssh-ssh/src/sshsig.rs:1-397`; an RSA key
 signs through `RsaSigner::sign_sha512` (`crates/podssh-ssh/src/rsa_key.rs:81-88`), and the keys of
 the agent come from `agent_keys` (`crates/podssh-ssh/src/keys.rs:339-351`). The command is
-`crates/podssh-cli/src/keygen_sign.rs:1-385`, its flags at `crates/podssh-cli/src/flags/keygen.rs:41-52` and `:69-70`.
+`crates/podssh-cli/src/keygen_sign.rs:1-397`, its flags at `crates/podssh-cli/src/flags/keygen.rs:41-52` and `:69-70`.
 - `cargo test -p podssh-ssh --lib -- sshsig`: 6 passed: the signatures of OpenSSH's (Ed25519 in
   `git`; RSA in `file` with SHA-256) verify, and refuse another namespace and changed data with
   OpenSSH's words; each kind of key signs with each hash, an RSA key with `rsa-sha2-512`; the lines
@@ -1489,7 +1489,7 @@ the `sshd` login check fails.
 
 2026-10-11. Certificates in `crates/podssh-ssh/src/cert.rs:1-429`, signed by an RSA CA through
 `Detached` (`crates/podssh-ssh/src/rsa_key.rs:121-149`); the command in
-`crates/podssh-cli/src/keygen_cert.rs:1-199`, its new flags at
+`crates/podssh-cli/src/keygen_cert.rs:1-216`, its new flags at
 `crates/podssh-cli/src/flags/keygen.rs:53-60` and `:67-68`.
 - `cargo test -p podssh-ssh --lib -- cert::`: 5 passed: `-L` of a certificate of OpenSSH's prints
   the lines that OpenSSH printed for it (each kind of option among them); `-V`, `-z` and `-O` as
@@ -1621,10 +1621,10 @@ ECDSA; `-y` can read through it.
 
 ## Done
 
-2026-10-11. The forms of other systems in `crates/podssh-ssh/src/convert.rs:1-318`, an encrypted
+2026-10-11. The forms of other systems in `crates/podssh-ssh/src/convert.rs:1-333`, an encrypted
 PEM key written by `encrypt_pem` (`crates/podssh-ssh/src/key_file.rs:212-236`); the command in
-`crates/podssh-cli/src/keygen_convert.rs:1-72`, the key loader and the text of `-m` at
-`crates/podssh-cli/src/keygen_convert.rs:74-157`, and the flags at `crates/podssh-cli/src/flags/keygen.rs:61-66`.
+`crates/podssh-cli/src/keygen_convert.rs:1-76`, the key loader and the text of `-m` at
+`crates/podssh-cli/src/keygen_convert.rs:78-221`, and the flags at `crates/podssh-cli/src/flags/keygen.rs:61-66`.
 - `cargo test -p podssh-ssh --lib -- convert`: 3 passed: `-e` writes, byte for byte, what OpenSSH's
   `ssh-keygen -e` wrote for its Ed25519, ECDSA (P-256, P-384, P-521) and RSA keys in each form,
   and `-i` reads each back; the refusals name their reason; `-m PEM` and `-m PKCS8` keys of RSA and
@@ -1648,7 +1648,7 @@ PEM key written by `encrypt_pem` (`crates/podssh-ssh/src/key_file.rs:212-236`); 
   `cert`, each `keygen_*` test file, `flag_table` and the manual passed.
 - `flags.rs`, `keygen.rs` and `man/notes.rs` of the CLI had gone over 500 lines: the flags and
   the notes of `keygen` moved to `crates/podssh-cli/src/flags/keygen.rs:1-71` and
-  `crates/podssh-cli/src/man/notes_keygen.rs:1-74`, as those of the other commands are, and the
+  `crates/podssh-cli/src/man/notes_keygen.rs:1-78`, as those of the other commands are, and the
   key loader to `keygen_convert.rs`; the manual did not change.
 
 # T-230: The help and the manual say that `-R` is refused because podssh never binds
@@ -1878,7 +1878,7 @@ flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
 `crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:375`,
-`crates/podssh-ssh/src/keys.rs:307` and `crates/podssh-cli/src/keygen.rs:416`.
+`crates/podssh-ssh/src/keys.rs:307` and `crates/podssh-cli/src/keygen.rs:420`.
 Its refusals name the real remedies (`docs/cli.md:8291-8293`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
 `parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:405-432`,
@@ -2266,7 +2266,7 @@ write the key with `OpenOptions`, as now; the test fails.
 
 2026-10-11. `write_pair` makes the files of a key pair with the makers that its caller passes,
 `KeyFiles` (`crates/podssh-ssh/src/keygen.rs:118-189`), and the CLI passes podssh-relay's
-(`crates/podssh-cli/src/keygen.rs:397-404`): the private key by `create_new_private`, a missing
+(`crates/podssh-cli/src/keygen.rs:401-408`): the private key by `create_new_private`, a missing
 directory by `private_dir`, and `FILE.pub` by the new `create_new_public`
 (`crates/podssh-relay/src/cache.rs:284-312`), on Windows with an access list of its own that lets
 Everyone read it, as OpenSSH's `ssh-keygen` makes it. `FILE.pub` is removed and made again, so
@@ -2390,9 +2390,9 @@ checks of a line (`not_authorized`, `:145`) and the principals of `find-principa
 `read_signature` gives a `Signed`, the signature and its certificate
 (`crates/podssh-ssh/src/sshsig.rs:26-32`, `:147-154`); `names_key` names a CA's certificate
 (`:392-397`); an agent that holds a key only in a certificate signs by it (`:114-132`). The
-command: `-f KEY-cert.pub` in `crates/podssh-cli/src/keygen_sign.rs:185-253`, the lines of `verify`
-and `check-novalidate` (`:246-304`) and `find-principals` (`:321-361`). The manual's note
-(`crates/podssh-cli/src/man/notes_keygen.rs:29-33`), the help of `-f`
+command: `-f KEY-cert.pub` in `crates/podssh-cli/src/keygen_sign.rs:197-265`, the lines of `verify`
+and `check-novalidate` (`:258-316`) and `find-principals` (`:333-373`). The manual's note
+(`crates/podssh-cli/src/man/notes_keygen.rs:31-36`), the help of `-f`
 (`crates/podssh-cli/src/flags/keygen.rs:17-18`), `docs/cli.md` (section of `keygen`) and
 `docs/STATUS.md` say it.
 
@@ -2473,7 +2473,7 @@ nothing.
   `tcp-listen:` and `unix-listen:` (`crates/podssh-cli/src/pipe/listen.rs:149-163`, `:190-214`),
   the control socket of `-M` (`:216-224`), `-L` and `-D` on a port or a path
   (`crates/podssh-cli/src/ssh/local_bind.rs:79-89`, `:113-130`), `podssh agent`
-  (`crates/podssh-cli/src/agent/serve.rs:41-44`) and `podssh session`
+  (`crates/podssh-cli/src/agent/serve.rs:45-48`) and `podssh session`
   (`crates/podssh-cli/src/session/daemon.rs:174`); on Windows, `bind` and `listen` together
   (`crates/podssh-cli/src/pipe/listen_win.rs:147`).
 - Read: a refused listener exits 77 in `pipe`, `podssh agent` and `podssh session`
@@ -3597,7 +3597,7 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
   and in the notes (`crates/podssh-cli/src/man/notes.rs:208`), and in no row of `cp --help`
   (`crates/podssh-cli/src/flags/copy.rs:20-75`).
 - Read (L-17): `job fetch` of a job that runs exits 75, as EXIT STATUS says
-  (`crates/podssh-cli/src/man/data.rs:122-124`); the rows of `job --help` do not
+  (`crates/podssh-cli/src/man/data.rs:123-125`); the rows of `job --help` do not
   (`crates/podssh-cli/src/flags/job.rs:12-29`).
 - Read (L-22): a job's ID is 8 hex digits (`crates/podssh-cli/src/job/args.rs:138-143`), which the
   about of `job` does not say (`crates/podssh-cli/src/flags.rs:420-421`).
@@ -3610,7 +3610,7 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
   and the notes of `proxy` do not name it (`crates/podssh-cli/src/man/notes.rs:307`).
 - Read (L-29): a bad line of the settings file or of an `ssh_config` file is 78, and the same
   keyword with `-o` is 64, by the decision of 2026-10-05; the row of 78 names the settings of the
-  environment and the flag's 64 (`crates/podssh-cli/src/man/data.rs:151-175`), not the files.
+  environment and the flag's 64 (`crates/podssh-cli/src/man/data.rs:152-176`), not the files.
 - Read (L-36): the README's `keygen -l` names the public file alone (`README.md`, line 114 at
   `38f424c`).
 
@@ -4632,7 +4632,7 @@ Merged 2026-11-25 from the worker's draft and built: `cargo test --locked -p pod
 
 1. An empty `-f` is a usage error (64) before any line (`crates/podssh-cli/src/keygen.rs:150`).
 2. A new key is refused when `FILE` or `FILE.pub` exists, a link too, before any question
-   (`crates/podssh-cli/src/keygen.rs:322`).
+   (`crates/podssh-cli/src/keygen.rs:326`).
 3. `create_new_public` sets the mode 0644 again once the file is open, so the umask leaves it as the manual says.
    `FILE.old` of `-R` and `-H` keeps the original's mode, as the manual says already.
 
@@ -4686,12 +4686,12 @@ agent runs. `keygen -p` with no terminal and no `SSH_ASKPASS` hinted "use -N ''"
 ## Approach
 
 1. `podssh_ssh::keys::held_keys` (`crates/podssh-ssh/src/keys.rs:356`): the agent's keys, `None` when none runs;
-   `agent_holds` and `not_held` (`crates/podssh-cli/src/keygen_signer.rs:121`) say "-U signs with the agent alone,
+   `agent_holds` and `not_held` (`crates/podssh-cli/src/keygen_signer.rs:130`) say "-U signs with the agent alone,
    and no agent runs: SSH_AUTH_SOCK names none", as `-s -U`.
 2. `ask_new_passphrase` takes the hint of its caller: `-p`'s names `-N ''` and `-P ''`
-   (`crates/podssh-cli/src/keygen.rs:411`).
+   (`crates/podssh-cli/src/keygen.rs:415`).
 3. `-q` prints nothing but a failure for `-R` and `-H`; `-H`'s warning that `FILE.old` holds the names stays, on
-   stderr (`crates/podssh-cli/src/keygen_hosts.rs:122`).
+   stderr (`crates/podssh-cli/src/keygen_hosts.rs:129`).
 
 ## Decision
 
@@ -4863,7 +4863,7 @@ host`, with two colons.
 
 ## Approach
 
-1. `podssh_ssh::key_text::why` (`crates/podssh-ssh/src/key_text.rs:125`): one table of a library's marks and
+1. `podssh_ssh::key_text::why` (`crates/podssh-ssh/src/key_text.rs:146`): one table of a library's marks and
    podssh's words ("its base64 text is cut or damaged", "a length inside it is wrong: the file is cut or damaged",
    "it is not text, as a key file is"), else the text without the library's name. `keygen`'s readers of a key
    take it; a file that is not UTF-8 is refused by `key_text` itself (T-966).

@@ -2513,7 +2513,7 @@ Read in russh 0.64.1's `src/keys/agent/server.rs` (the local cargo registry): th
 constraint of a key (lines 296-297), and when a request to sign names such a key, it takes a future
 that is always ready with `true`; it never calls the agent's `confirm` (lines 348-356).
 
-Read: podssh's `confirm` refuses (`crates/podssh-cli/src/agent/serve.rs:187-190`), and is never
+Read: podssh's `confirm` refuses (`crates/podssh-cli/src/agent/serve.rs:206-209`), and is never
 called. `docs/cli.md:6384-6385` says that the key "is never used".
 
 ## Approach
@@ -2741,8 +2741,8 @@ package (T-341).
   and GHSA-vp5q-ff62-jwqv, an agent server that never calls `Agent::confirm`.
 - Read: podssh runs russh's client and its agent server (`crates/podssh-cli/src/agent/serve.rs:14`),
   and russh's SSH server only in tests; the agent refuses a key added for confirmation as it is
-  added (`crates/podssh-cli/src/agent/serve.rs:180-184`, T-284), and its front bounds each frame
-  (`crates/podssh-cli/src/agent/serve.rs:198-206`).
+  added (`crates/podssh-cli/src/agent/serve.rs:199-203`, T-284), and its front bounds each frame
+  (`crates/podssh-cli/src/agent/serve.rs:217-225`).
 - Read, through forge.web.pkgforge.dev on 2026-10-31: advisory-db's directory of russh holds
   RUSTSEC-2026-0154 alone; none of the six is there yet.
 - Read: the same release adds `AgentSessionBinding` to the client (#794): "Exposes the verified
@@ -2961,7 +2961,7 @@ registers none (`openssh/openssh-portable:clientloop.c`, `client_global_request_
   after the login, as the failure's decode ends it. #83's 15 bytes are a failure's too, then: a
   Go server that knows no `keepalive@openssh.com` refuses it.
 - Read: the project carries a patched crate in `vendor/` through `[patch.crates-io]`, iroh-relay's
-  (`vendor/README.md:220-239`, `Cargo.toml:262-264`), and watches its upstream (T-341); russh's
+  (`vendor/README.md:223-242`, `Cargo.toml:262-264`), and watches its upstream (T-341); russh's
   copy went with T-356, as 0.65.0 gave what its patch had added.
 
 ## Approach
@@ -3754,7 +3754,7 @@ name to give. OpenSSH on the same host connects.
   `docs/decisions.md`; T-222 (on hold) says the same of the shell of `podssh serve`.
 - Read: the same name is `%u`, `Match localuser` (`crates/podssh-cli/src/ssh/config/matching.rs:110`),
   the nick of `chat`, and the default comment of `keygen`, "never from the user database"
-  (`crates/podssh-cli/src/man/notes_keygen.rs:64-65`).
+  (`crates/podssh-cli/src/man/notes_keygen.rs:68-69`).
 - Read, against the report: the README of this repository holds no prompt with `ssh railway.new`
   (no line of `README.md` names Railway, at `01e371e` and at `35a0d19`); that one-liner is
   Railway's own page. Its L-02, Railway's refusal of each login of the day, is the service's state,
@@ -6960,11 +6960,11 @@ list` against OpenSSH's agent named a certificate's identity "(ECDSA)" where `ss
 - Read: OpenSSH's PROTOCOL.agent and draft-miller-ssh-agent, section 4.2.3: a key with its certificate goes as the
   certificate's type, the certificate, then only the key's private fields (ECDSA: the scalar; Ed25519: the public
   key and the seed with it; RSA: d, iqmp, p, q), and the agent lists the certificate's blob.
-- Read: `crates/podssh-cli/src/agent/keys.rs:205` (the line of `list`) named the type of the key alone.
+- Read: `crates/podssh-cli/src/agent/keys.rs:210` (the line of `list`) named the type of the key alone.
 
 ## Approach
 
-1. russh's patch `vendor/patches/russh/0016-agent-certificates.patch` (`vendor/russh/src/keys/agent/server.rs:423`,
+1. russh's patch `vendor/patches/russh/0016-agent-certificates.patch` (`vendor/russh/src/keys/agent/server.rs:483`,
    `certified_keypair`): a request whose type ends `-cert-v01@openssh.com` is read as OpenSSH's agent reads it. The
    plain key is the certificate's public key with the private fields after it (Ed25519's repeat its public key, so
    its type alone goes first; RSA's private encoding has n before e). A private key that is not the certificate's
@@ -7040,7 +7040,7 @@ On a locked `podssh agent`, `podssh agent list` said "The agent has no identitie
 1. russh's patch 0016 (`vendor/russh/src/keys/agent/client.rs:291`): a FAILURE to `REQUEST_IDENTITIES` is
    `Error::AgentFailure`, and `remove_all_identities` sends one frame of the request alone.
 2. `list` says that the agent did not list its keys and may be locked (69); `remove --all` sends the one request of
-   `ssh-add -D`, and a refusal says the same (69) (`crates/podssh-cli/src/agent/keys.rs:215`).
+   `ssh-add -D`, and a refusal says the same (69) (`crates/podssh-cli/src/agent/keys.rs:220`).
 
 ## Decision
 
@@ -7088,7 +7088,7 @@ and "no password source". `agent add k_rsa` refused RSA with a line that named r
 
 - Read, at `07d7d9b`: the agent's commands returned `EX_SOFTWARE` (70) for a refused key, list or removal, and
   `EX_NOPERM` (77) for a prompt that gave nothing, two passwords that differ and a refused lock.
-- Read: `crates/podssh-cli/src/agent/keys.rs:133` (the refusal of an RSA key, now in the user's words) and
+- Read: `crates/podssh-cli/src/agent/keys.rs:138` (the refusal of an RSA key, now in the user's words) and
   `crates/podssh-cli/src/agent/mod.rs:83` (the check of `--socket`).
 
 ## Approach
@@ -7096,7 +7096,7 @@ and "no password source". `agent add k_rsa` refused RSA with a line that named r
 1. One code for each kind, from sysexits: 65 a key file that is no key, or lock passwords that differ; 66 a key
    file missing or unreadable, or no passphrase or password came; 69 no agent answers, or it refused a key, a
    list, a removal or a lock; 77 a wrong passphrase or lock password; 78 no terminal and no `SSH_ASKPASS` that runs
-   (`no_answer`, `crates/podssh-cli/src/agent/keys.rs:344`). `credentials.rs` takes the same rule. The EXIT STATUS
+   (`no_answer`, `crates/podssh-cli/src/agent/keys.rs:349`). `credentials.rs` takes the same rule. The EXIT STATUS
    rows name `podssh agent` in each.
 2. The RSA line: "podssh agent keeps no RSA key, as its RSA signing is not constant-time: use an Ed25519 key, or
    OpenSSH's ssh-agent"; the manual says that the agent keeps no RSA key.
@@ -8383,7 +8383,7 @@ the run at 10 s if it waits), `-p podssh-ssh --lib known_hosts` (10 passed).
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8406,9 +8406,36 @@ the manual says neither.
    key of mode 0644.
 3. The manual says the rule once, where it names key files.
 
+## Decision
+
+Warn and go on, for each reader: `agent add`, `keygen -y`, `-s`, `-Y sign`, `-p` and `-c` say the line that `podssh ssh -i`
+says and use the key. `ssh -i` set this rule (its note in the manual: on some hosts `chmod` changes nothing), and one rule
+for each reader is the point of the entry. The alternative that lost, `ssh-add`'s refusal (exit 1, the key ignored): on a
+host whose file system keeps no mode (a mount of another system, a sandbox that maps each file to 0644), the user could
+not fix the mode, so the agent and the signatures of `keygen` would refuse each key there, where `ssh -i` takes it; a
+refusal would also make `agent add` disagree with `ssh -i` on the same file. The line names the file and its mode, so the
+user who can `chmod` learns that they should. `-p` and `-c` end the fault too: the file that takes the key's place is
+private (0600).
+
 ## Prove
 
 `cargo test -p podssh-cli --test agent_cli --test keygen`: each reader of a key that others can read says so.
+
+## Correction
+
+`warn_if_readable_by_others` is in `crates/podssh-ssh/src/keys_words.rs`, not in podssh-cli; the line of `keygen -y` was
+a second copy in `crates/podssh-cli/src/keygen_mode.rs`. The one line is now `podssh_ssh::key_text::readable_by_others`
+(`crates/podssh-ssh/src/key_text.rs`), which `ssh -i` (through keys_words.rs), `agent add` and `keygen`
+(keygen_mode.rs, now its writer for each mode) share; the line of `keygen -y` gains "; using it anyway", as `ssh -i`
+said it.
+
+## Done
+
+2026-12-09, Linux x86_64. One warning, `podssh_ssh::key_text::readable_by_others`, used by `podssh ssh -i`, `keygen -y`,
+`-s` (a CA from its file), `-Y sign` (a key from its file; for `-f KEY-cert.pub` it names KEY), `-p`, `-c` and `agent add`:
+"warning: the key file PATH can be read by others (mode NNNN); using it anyway", and the key is used (the Decision). `cargo test -p podssh-cli --lib` (1661 passed), `--test agent_cli` (10), `agent_store` (5), `agent_cert_remove` (5), `keygen` (15), `keygen_cert` (6), `keygen_known_hosts` (6), `keygen_sign` (8), `keygen_convert` (4); `-p podssh-ssh --lib` (722); clippy and fmt of the gate clean.
+The table test `each_reader_of_a_key_that_others_can_read_says_so_and_goes_on` runs each mode at 0644 and at 0600. The
+binary: `agent add` of a key of mode 0644 warns once and adds it.
 
 # T-1212: `podssh keygen -l`, `-y` and `-e` refuse a certificate file
 
@@ -8417,7 +8444,7 @@ the manual says neither.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8435,9 +8462,25 @@ c1-cert.pub` prints the fingerprint with `(ED25519-CERT)`. `-y` and `-e` refuse 
 2. `-y` and `-e` of a certificate: what `ssh-keygen` does, or one line that names `-L`.
 3. A table test against `ssh-keygen`'s output.
 
+## Decision
+
+Each mode does what OpenSSH 9.6's `ssh-keygen` does, measured on 2026-12-09: `-l -f X-cert.pub` prints the certified
+key's fingerprint, the comment of the certificate's line ("no comment" for none) and `(ED25519-CERT)`; `-e` writes the
+certificate's blob in RFC 4716 with the comment "256-bit ED25519-CERT, converted by USER@HOST from OpenSSH", and with
+`-m PKCS8` or `PEM` the certified key (an RSA or ECDSA key; an Ed25519 key has no such form there either). `-y` of a
+certificate fails in `ssh-keygen` too ("Load key ...: error in libcrypto"); podssh's line names `-L`, which prints a
+certificate. The alternative that lost, a line naming `-L` for `-e` as well: `ssh-keygen -e` exports a certificate, and
+the armour was already podssh's.
+
 ## Prove
 
 `cargo test -p podssh-cli --test keygen_cert`: `-l` of a certificate equals `ssh-keygen -l`.
+
+## Done
+
+2026-12-09, Linux x86_64. `keygen -l` of a certificate prints its key's fingerprint with `TYPE-CERT`, and `-e` writes the
+certificate in RFC 4716, as `ssh-keygen` does; `-y` of one says that `-y` reads a private key and `-L` prints a certificate.
+`cargo test -p podssh-cli --lib` (1661 passed), `--test agent_cli` (10), `agent_store` (5), `agent_cert_remove` (5), `keygen` (15), `keygen_cert` (6), `keygen_known_hosts` (6), `keygen_sign` (8), `keygen_convert` (4); `-p podssh-ssh --lib` (722); clippy and fmt of the gate clean. The binary against OpenSSH 9.6p1: `keygen -l -f u-cert.pub` gives the same line as `ssh-keygen -l`.
 
 # T-1213: The smaller lines and documents of `agent` and `keygen` from the fifth outside pass
 
@@ -8446,7 +8489,7 @@ c1-cert.pub` prints the fingerprint with `(ED25519-CERT)`. `-y` and `-e` refuse 
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8479,9 +8522,41 @@ The tester's items 6 to 19, each a line or a document:
 
 Each item: the true line (what happened), or the manual's sentence; a table test where items share a rule.
 
+## Decision
+
+- Item 3: each failure to make the agent's socket exits 73 (EX_CANTCREAT), whatever the kind of the path, as
+  `session start` and `serve` exit for a `--socket` that cannot take a socket; EXIT STATUS names it. The alternatives
+  that lost: 69 (it reads as an agent that did not answer, which is the clients' code) and 64 (a path that exists but
+  cannot be bound is no usage error). A path past `sun_path` is said before the bind, with its length and the most.
+- Item 2: the hint of a client with no agent is gone from the server's failure; the line of the bind ends "no agent
+  serves", which is what happened.
+- Item 6: an empty principal (`-n ''`, `a,,b`) is refused, "Empty principal name" as OpenSSH 9.6 says it, as a usage
+  error (64; OpenSSH exits 255): `-n ''` asks for a list and would give none, which OpenSSH reads as any principal.
+- Item 7: `ssh-keygen -L` of a private key prints a line for each of its lines too; podssh says it once, with the file
+  that `-L` reads.
+- Item 10: "podssh keygen: note: an ED25519 key has no PEM form, so it is saved in OpenSSH's format", exit 0.
+- Item 11: the order is that of russh's agent server, so the fix is a patch of `vendor/russh`, 0021: the keys in a list
+  in their order of addition, a key added again in its place, as OpenSSH's agent keeps them.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib man` and the tests of `agent_cli` and `keygen`.
+
+## Correction
+
+Item 14 did not reproduce on 2026-12-09: OpenSSH 9.6p1's `ssh-keygen -Y verify` (Ubuntu 24.04) took each signature
+that a debug binary of `main` made with `-Y sign -f KEY-cert.pub` against a `cert-authority` line (Ed25519, ECDSA and RSA
+keys; an Ed25519 and an RSA CA), and refused, with podssh's own words, a certificate with no principal and one of
+another principal. The manual says that OpenSSH takes such a signature; a case that differs needs the tester's files.
+
+## Done
+
+2026-12-09, Linux x86_64. Each of the fourteen items as its Decision and Correction say; item 14 did not reproduce
+(OpenSSH 9.6 takes such a signature), and the manual says so. Item 11: podssh's agent keeps its keys in the order of their
+addition (`vendor/patches/russh/0021-agent-key-order.patch`, the twenty-first). `cargo test -p podssh-cli --lib` (1661 passed), `--test agent_cli` (10), `agent_store` (5), `agent_cert_remove` (5), `keygen` (15), `keygen_cert` (6), `keygen_known_hosts` (6), `keygen_sign` (8), `keygen_convert` (4); `-p podssh-ssh --lib` (722); clippy and fmt of the gate clean. The russh tests of
+`keys::agent::server` (8 passed, with `keys_keep_the_order_of_their_addition`). The binary: `agent list` gives a key added
+first, first; `podssh agent --socket` of a path of 146 bytes says "a socket's path holds at most 107 bytes here, and this
+one has 146", exit 73.
 
 # T-1214: An answer through SSH_ASKPASS that is neither yes nor no asks the question of a host key for ever
 

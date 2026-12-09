@@ -277,3 +277,40 @@ fn a_refused_password_is_forgotten_and_never_tried_twice() {
     assert!(!err.contains("from podssh agent"), "the refused password was asked for again: {err}");
     assert_eq!(*tried.lock().unwrap(), [wrong], "the server saw the refused password once");
 }
+
+/// What `add-password` and `add-passphrase` refuse before they ask anything,
+/// each in one line that says what is there (T-1213): an empty server, a
+/// server named once, a directory, a file that is no key.
+#[test]
+fn add_password_and_add_passphrase_say_what_they_refuse() {
+    let dir = std::env::temp_dir().join(format!("podssh-agent-refusals-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let not_key = dir.join("notkey");
+    std::fs::write(&not_key, "hello\n").unwrap();
+    let (shown_dir, shown_not_key) = (dir.display().to_string(), not_key.display().to_string());
+    // (subcommand, argument, exit code, words of its line)
+    #[rustfmt::skip]
+    let rows: [(&str, &str, i32, &str); 4] = [
+        ("add-password", "", 64, "an empty one names none"),
+        ("add-password", "me@host:99999", 64, "\"99999\" is not a port"),
+        ("add-passphrase", shown_dir.as_str(), 66, "it is a directory, not a key file"),
+        ("add-passphrase", shown_not_key.as_str(), 65, "not a key that podssh reads"),
+    ];
+    for (sub, arg, code, words) in rows {
+        let run = Command::new(env!("CARGO_BIN_EXE_podssh"))
+            .args(["agent", sub, arg])
+            .env("HOME", &dir)
+            .env("PODSSH_SSH_CONFIG", "none")
+            .env_remove("SSH_AUTH_SOCK")
+            .env_remove("SSH_ASKPASS")
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&run.stderr);
+        assert_eq!(run.status.code(), Some(code), "{sub} {arg:?}: {err}");
+        assert_eq!(err.lines().count(), 1, "{sub} {arg:?}: {err}");
+        assert!(err.contains(words), "{sub} {arg:?}: {err}");
+        assert!(arg.is_empty() || err.matches(arg).count() == 1, "{sub} {arg:?}: named once: {err}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

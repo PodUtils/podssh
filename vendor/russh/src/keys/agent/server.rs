@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::marker::Sync;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
@@ -23,7 +22,7 @@ const MAX_AGENT_FRAME_LEN: usize = 256 * 1024;
 
 #[derive(Clone)]
 #[allow(clippy::type_complexity)]
-struct KeyStore(Arc<RwLock<HashMap<Vec<u8>, (Arc<PrivateKey>, Option<Instant>, Vec<Constraint>)>>>);
+struct KeyStore(Arc<RwLock<Keys<(Arc<PrivateKey>, Option<Instant>, Vec<Constraint>)>>>);
 
 impl KeyStore {
     fn purge_expired(&self) {
@@ -31,6 +30,67 @@ impl KeyStore {
             let now = Instant::now();
             keys.retain(|_, (_, expiry, _)| expiry.is_none_or(|expiry| expiry > now));
         }
+    }
+}
+
+/// The agent's keys in the order of their addition, as OpenSSH's agent
+/// lists them (podssh's patch, vendor/patches/russh/): a HashMap listed
+/// them in any order, a key and its certificate either way round. A key
+/// added again keeps its place. An agent holds few keys, so a search of
+/// the list is cheap.
+struct Keys<V>(Vec<(Vec<u8>, V)>);
+
+#[allow(dead_code)]
+impl<V> Keys<V> {
+    fn new() -> Self {
+        Keys(Vec::new())
+    }
+
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn clear(&mut self) {
+        self.0.clear()
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (&Vec<u8>, &V)> {
+        self.0.iter().map(|(k, v)| (k, v))
+    }
+
+    fn values(&self) -> impl Iterator<Item = &V> {
+        self.0.iter().map(|(_, v)| v)
+    }
+
+    fn contains_key(&self, key: &[u8]) -> bool {
+        self.get(key).is_some()
+    }
+
+    fn get(&self, key: &[u8]) -> Option<&V> {
+        self.0.iter().find(|(k, _)| k.as_slice() == key).map(|(_, v)| v)
+    }
+
+    fn insert(&mut self, key: Vec<u8>, value: V) -> Option<V> {
+        match self.0.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, old)) => Some(std::mem::replace(old, value)),
+            None => {
+                self.0.push((key, value));
+                None
+            }
+        }
+    }
+
+    fn remove(&mut self, key: &[u8]) -> Option<V> {
+        let at = self.0.iter().position(|(k, _)| k.as_slice() == key)?;
+        Some(self.0.remove(at).1)
+    }
+
+    fn retain(&mut self, mut keep: impl FnMut(&Vec<u8>, &mut V) -> bool) {
+        self.0.retain_mut(|(k, v)| keep(k, v))
     }
 }
 
@@ -73,7 +133,7 @@ where
     L: Stream<Item = tokio::io::Result<S>> + Unpin,
     A: Agent + Send + Sync + 'static,
 {
-    let keys = KeyStore(Arc::new(RwLock::new(HashMap::new())));
+    let keys = KeyStore(Arc::new(RwLock::new(Keys::new())));
     let lock = Lock(Arc::new(RwLock::new(CryptoVec::new())));
     while let Some(Ok(stream)) = listener.next().await {
         russh_util::runtime::spawn(
@@ -471,7 +531,7 @@ mod tests {
     use byteorder::{BigEndian, ByteOrder};
     use tokio::io::AsyncWriteExt;
 
-    use super::{Connection, KeyStore, Lock, MAX_AGENT_FRAME_LEN};
+    use super::{Connection, Keys, KeyStore, Lock, MAX_AGENT_FRAME_LEN};
     use crate::keys::Error;
 
     #[test]
@@ -487,7 +547,7 @@ mod tests {
                     crate::CryptoVec::new(),
                 ))),
                 keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
-                    std::collections::HashMap::new(),
+                    super::Keys::new(),
                 ))),
                 agent: Some(()),
                 s: server,
@@ -518,7 +578,7 @@ mod tests {
                 crate::CryptoVec::new(),
             ))),
             keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
-                std::collections::HashMap::new(),
+                super::Keys::new(),
             ))),
             agent: Some(()),
             s: server,
@@ -552,7 +612,7 @@ mod tests {
                 crate::CryptoVec::new(),
             ))),
             keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
-                std::collections::HashMap::new(),
+                super::Keys::new(),
             ))),
             agent: Some(()),
             s: server,
@@ -634,7 +694,7 @@ mod tests {
         let connection = Connection {
             lock: lock.clone(),
             keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
-                std::collections::HashMap::new(),
+                super::Keys::new(),
             ))),
             agent: Some(Delayed(entered.clone(), release.clone())),
             s: server,
@@ -704,7 +764,7 @@ mod tests {
         let mut connection = Connection {
             lock: lock.clone(),
             keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
-                std::collections::HashMap::new(),
+                super::Keys::new(),
             ))),
             agent: Some(Delayed(entered.clone(), release.clone())),
             s: server,
@@ -748,7 +808,7 @@ mod tests {
                 crate::CryptoVec::new(),
             ))),
             keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
-                std::collections::HashMap::new(),
+                super::Keys::new(),
             ))),
             agent: Some(()),
             s: server,
@@ -774,7 +834,7 @@ mod tests {
                 crate::CryptoVec::new(),
             ))),
             keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
-                std::collections::HashMap::new(),
+                super::Keys::new(),
             ))),
             agent: Some(()),
             s: server,
@@ -785,5 +845,23 @@ mod tests {
         b"".as_slice().encode(&mut payload).unwrap();
         assert!(connection.lock(&mut &payload[..]).is_err());
         assert!(connection.lock.0.read().unwrap().is_empty());
+    }
+
+    /// The keys are listed in the order of their addition, as OpenSSH's
+    /// agent lists them; a key added again keeps its place, with its new
+    /// value (podssh's patch).
+    #[test]
+    fn keys_keep_the_order_of_their_addition() {
+        let mut keys = Keys::new();
+        for (blob, value) in [(b"b", 1), (b"a", 2), (b"c", 3)] {
+            assert!(keys.insert(blob.to_vec(), value).is_none());
+        }
+        assert_eq!(keys.insert(b"a".to_vec(), 4), Some(2));
+        let order: Vec<(&[u8], i32)> = keys.iter().map(|(k, v)| (k.as_slice(), *v)).collect();
+        assert_eq!(order, [(&b"b"[..], 1), (&b"a"[..], 4), (&b"c"[..], 3)]);
+        assert_eq!(keys.remove(b"b"), Some(1));
+        keys.retain(|k, _| k.as_slice() != b"c");
+        assert_eq!(keys.get(b"a"), Some(&4));
+        assert_eq!((keys.len(), keys.get(b"c")), (1, None));
     }
 }

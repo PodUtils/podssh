@@ -11,7 +11,7 @@ use base64::Engine;
 use russh::keys::ssh_key::encoding::Encode;
 use russh::keys::ssh_key::private::{EcdsaKeypair, KeypairData};
 use russh::keys::ssh_key::public::{EcdsaPublicKey, Ed25519PublicKey, KeyData, RsaPublicKey};
-use russh::keys::ssh_key::Mpint;
+use russh::keys::ssh_key::{Certificate, Mpint};
 use russh::keys::{PrivateKey, PublicKey};
 use zeroize::Zeroizing;
 
@@ -58,19 +58,8 @@ pub fn export(key: &PublicKey, format: Format, by: &str) -> Result<String, Strin
     match format {
         Format::Rfc4716 => {
             let blob = key.key_data().encode_vec().map_err(|e| e.to_string())?;
-            let body = STANDARD.encode(blob);
-            let mut out = String::from("---- BEGIN SSH2 PUBLIC KEY ----\n");
-            let kind = crate::known_hosts::key_type(key);
-            out.push_str(&format!(
-                "Comment: \"{}-bit {kind}, converted by {by} from OpenSSH\"\n",
-                crate::keygen::bits(key)
-            ));
-            for line in body.as_bytes().chunks(70) {
-                out.push_str(std::str::from_utf8(line).unwrap_or_default());
-                out.push('\n');
-            }
-            out.push_str("---- END SSH2 PUBLIC KEY ----\n");
-            Ok(out)
+            let (kind, bits) = (crate::known_hosts::key_type(key), crate::keygen::bits(key));
+            Ok(rfc4716_armour(&blob, &format!("{bits}-bit {kind}, converted by {by} from OpenSSH")))
         }
         Format::Pem if matches!(key.key_data(), KeyData::Rsa(_)) => {
             let KeyData::Rsa(rsa) = key.key_data() else { unreachable!() };
@@ -91,6 +80,32 @@ pub fn export(key: &PublicKey, format: Format, by: &str) -> Result<String, Strin
             Ok(armour("PUBLIC KEY", &spki))
         }
     }
+}
+
+/// `-e` of a certificate, as `ssh-keygen -e` writes it (T-1212): the
+/// certificate's blob in RFC 4716, its type `TYPE-CERT`. PKCS#8 and PEM
+/// have no form of a certificate; `ssh-keygen` writes its key there, and so
+/// does `podssh keygen` through [`export`].
+pub fn export_certificate(certificate: &Certificate, by: &str) -> Result<String, String> {
+    let blob = certificate.encode_vec().map_err(|e| format!("could not encode the certificate: {e}"))?;
+    let key = PublicKey::new(certificate.public_key().clone(), "");
+    let kind = crate::known_hosts::key_type(&key);
+    let bits = crate::keygen::bits(&key);
+    Ok(rfc4716_armour(&blob, &format!("{bits}-bit {kind}-CERT, converted by {by} from OpenSSH")))
+}
+
+/// RFC 4716's armour of `blob`, its lines of 70 characters, as OpenSSH
+/// writes them.
+fn rfc4716_armour(blob: &[u8], comment: &str) -> String {
+    let body = STANDARD.encode(blob);
+    let mut out = String::from("---- BEGIN SSH2 PUBLIC KEY ----\n");
+    out.push_str(&format!("Comment: \"{comment}\"\n"));
+    for line in body.as_bytes().chunks(70) {
+        out.push_str(std::str::from_utf8(line).unwrap_or_default());
+        out.push('\n');
+    }
+    out.push_str("---- END SSH2 PUBLIC KEY ----\n");
+    out
 }
 
 fn curve_of(ec: &EcdsaPublicKey) -> &'static [u8] {

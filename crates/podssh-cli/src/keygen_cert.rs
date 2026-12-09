@@ -38,7 +38,12 @@ pub fn sign(args: &KeygenArgs, err: &mut dyn Write) -> i32 {
     }
     let mut request = Request::new(key_id, args.host_certificate);
     if let Some(principals) = &args.namespace {
-        request.principals = principals.split(',').filter(|p| !p.is_empty()).map(str::to_string).collect();
+        // An empty name, -n '' or a,,b, is refused as ssh-keygen refuses it
+        // (T-1213): a certificate for no one reads as one for anyone.
+        if principals.split(',').any(str::is_empty) {
+            return usage(err, "Empty principal name: -n takes NAME[,NAME...]");
+        }
+        request.principals = principals.split(',').map(str::to_string).collect();
     }
     let now =
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
@@ -71,7 +76,13 @@ pub fn sign(args: &KeygenArgs, err: &mut dyn Write) -> i32 {
     };
     let ca_path = Path::new(args.signature_file.as_deref().unwrap_or_default());
     let ca = match ca(ca_path, args.agent_key) {
-        Ok(ca) => ca,
+        Ok(ca) => {
+            // A CA's private key read from its file: said when others can read it (T-1211).
+            if matches!(ca, Ca::Key(_)) {
+                crate::keygen::mode::warn(ca_path, err);
+            }
+            ca
+        }
         Err(why) => {
             let _ = writeln!(err, "podssh keygen: {why}");
             return EXIT_FAILED;
@@ -163,6 +174,12 @@ pub fn print(args: &KeygenArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32
             return EXIT_FAILED;
         }
     };
+    // A private key is said once, not as each of its lines (T-1213).
+    let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default();
+    if first.starts_with("-----BEGIN") || first.starts_with("PuTTY-User-Key-File") {
+        let _ = writeln!(err, "podssh keygen: {path} holds a private key, not a certificate: -L reads KEY-cert.pub");
+        return EXIT_FAILED;
+    }
     let mut any = false;
     for (index, line) in text.lines().enumerate() {
         let number = index + 1;

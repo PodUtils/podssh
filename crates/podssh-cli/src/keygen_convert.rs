@@ -11,7 +11,7 @@ use std::path::Path;
 use podssh_ssh::convert::{self, Format};
 use podssh_ssh::keygen::{self, KeyFile};
 use podssh_ssh::prompt;
-use podssh_ssh::russh::keys::ssh_key::LineEnding;
+use podssh_ssh::russh::keys::ssh_key::{Certificate, LineEnding};
 use podssh_ssh::russh::keys::{PrivateKey, PublicKey};
 use zeroize::Zeroizing;
 
@@ -25,15 +25,19 @@ pub fn export(args: &KeygenArgs, format: Option<Format>, out: &mut dyn Write, er
         let _ = writeln!(err, "podssh keygen: -e exports the key in -f FILE");
         return EXIT_USAGE;
     };
-    let key = match load_key(Path::new(file), false) {
-        Ok(KeyFile::Public(key)) => key,
-        Ok(KeyFile::Private(key)) => key.public_key().clone(),
+    let (format, by) = (format.unwrap_or(Format::Rfc4716), crate::keygen::default_comment());
+    let exported = match load(Path::new(file), false) {
+        Ok(Loaded::Key(KeyFile::Public(key))) => convert::export(&key, format, &by),
+        Ok(Loaded::Key(KeyFile::Private(key))) => convert::export(key.public_key(), format, &by),
+        // A certificate whole in RFC 4716, else its key, as ssh-keygen -e (T-1212).
+        Ok(Loaded::Certificate(cert)) if format == Format::Rfc4716 => convert::export_certificate(&cert, &by),
+        Ok(Loaded::Certificate(cert)) => convert::export(&PublicKey::new(cert.public_key().clone(), ""), format, &by),
         Err(why) => {
             let _ = writeln!(err, "podssh keygen: {why}");
             return EXIT_FAILED;
         }
     };
-    match convert::export(&key, format.unwrap_or(Format::Rfc4716), &crate::keygen::default_comment()) {
+    match exported {
         Ok(text) => {
             let _ = out.write_all(text.as_bytes());
             0
@@ -85,10 +89,11 @@ pub(crate) fn private_text(
             return Ok(text);
         }
         if format != Format::Rfc4716 {
+            // A notice, not a failure: the key is written (T-1213).
             let _ = writeln!(
                 err,
-                "podssh keygen: an {} key has no form of -m {}: it is written in the format of OpenSSH, as \
-                 ssh-keygen writes it",
+                "podssh keygen: note: an {} key has no {} form, so it is saved in OpenSSH's format, as ssh-keygen \
+                 saves it",
                 podssh_ssh::known_hosts::key_type(key.public_key()),
                 args_format_name(format)
             );
@@ -107,24 +112,83 @@ fn args_format_name(format: Format) -> &'static str {
     }
 }
 
-/// The key of `path` for `-y` (`private`), `-l` and `-e`: a public key
-/// line; for `-l` and `-e` also the public half of an OpenSSH private key,
-/// encrypted or not, and `FILE.pub`; else the private key, in each format
-/// that `podssh ssh -i` reads (T-022), its passphrase asked when it has one.
+/// What `-l` and `-e` read: a key, or a certificate, which `ssh-keygen -l`
+/// and `-e` read too (T-1212).
+// One value of one file a run, read once: its size costs nothing.
+#[allow(clippy::large_enum_variant)]
+pub(crate) enum Loaded {
+    Key(KeyFile),
+    Certificate(Box<Certificate>),
+}
+
+/// The key of `path` for `-y` (`private`): as [`load`] reads it, where a
+/// certificate is no key.
 pub(crate) fn load_key(path: &Path, private: bool) -> Result<KeyFile, String> {
+    match load(path, private)? {
+        Loaded::Key(key) => Ok(key),
+        Loaded::Certificate(_) => Err(format!("{} is a certificate: -L prints it", path.display())),
+    }
+}
+
+/// `-l`: the fingerprint line `ssh-keygen -l` prints, for a public key line,
+/// the public half of a private key, or a certificate: its key's, with the
+/// type TYPE-CERT and the comment of its line (T-1212).
+pub(crate) fn fingerprint(path: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let line = match load(path, false) {
+        Ok(Loaded::Key(key)) => keygen::fingerprint_line(key.public_key()),
+        Ok(Loaded::Certificate(cert)) => certificate_fingerprint(&cert),
+        Err(why) => {
+            let _ = writeln!(err, "podssh keygen: {why}");
+            return EXIT_FAILED;
+        }
+    };
+    let _ = writeln!(out, "{line}");
+    0
+}
+
+/// The line of `-l` for a certificate: its key's, the type that ends it in
+/// parentheses as TYPE-CERT, as `ssh-keygen -l` and `ssh-add -l` write it.
+fn certificate_fingerprint(cert: &Certificate) -> String {
+    let line = keygen::fingerprint_line(&PublicKey::new(cert.public_key().clone(), cert.comment()));
+    match line.strip_suffix(')') {
+        Some(head) => format!("{head}-CERT)"),
+        None => line,
+    }
+}
+
+/// The key of `path` for `-y` (`private`), `-l` and `-e`: a public key
+/// line, or for `-l` and `-e` a certificate; for `-l` and `-e` also the
+/// public half of an OpenSSH private key, encrypted or not, and `FILE.pub`;
+/// else the private key, in each format that `podssh ssh -i` reads (T-022),
+/// its passphrase asked when it has one. The file is read once, so a pipe
+/// works too.
+pub(crate) fn load(path: &Path, private: bool) -> Result<Loaded, String> {
     let shown = path.display();
     // A key file of a TPM holds its public area in the clear (T-839).
     if podssh_ssh::tpm::is_key_file(path) {
         let file = podssh_ssh::tpm::read_key_file(path)?;
-        return podssh_ssh::tpm::public_key(&file).map(KeyFile::Public);
+        return podssh_ssh::tpm::public_key(&file).map(|key| Loaded::Key(KeyFile::Public(key)));
     }
     let text = podssh_ssh::key_text::text_of(path)?;
+    // ssh-keygen -y of a certificate fails as a private key that does not load.
+    if let Some(cert) = crate::keygen_signer::certificate_line(&text) {
+        if private {
+            return Err(format!("{shown} is a certificate; -y reads a private key, and -L prints a certificate"));
+        }
+        return Ok(Loaded::Certificate(Box::new(cert)));
+    }
     if let Some(public) = crate::keygen_sign::public_line(&text) {
         if private {
             return Err(format!("{shown} holds a public key; -y reads a private key"));
         }
-        return Ok(KeyFile::Public(public));
+        return Ok(Loaded::Key(KeyFile::Public(public)));
     }
+    load_private(path, &text, private).map(Loaded::Key)
+}
+
+/// The rest of [`load`]: a private key's text.
+fn load_private(path: &Path, text: &str, private: bool) -> Result<KeyFile, String> {
+    let shown = path.display();
     if !private {
         let beside = podssh_ssh::key_text::read_text(&keygen::public_path(path)).ok();
         let beside = beside.as_deref().and_then(|text| crate::keygen_sign::public_line(text));
@@ -135,20 +199,20 @@ pub(crate) fn load_key(path: &Path, private: bool) -> Result<KeyFile, String> {
             return Ok(KeyFile::Public(public));
         }
     }
-    match podssh_ssh::key_file::decode(&text, None) {
+    match podssh_ssh::key_file::decode(text, None) {
         Ok(key) => Ok(KeyFile::Private(key)),
         Err(podssh_ssh::russh::keys::Error::KeyIsEncrypted) => {
             let passphrase = prompt::ask("Enter passphrase: ", false)
                 .map_err(|e| format!("{shown} is encrypted, and its passphrase: {}", podssh_ws::text::said(&e)))?;
-            podssh_ssh::key_file::decode(&text, Some(passphrase.as_str()))
+            podssh_ssh::key_file::decode(text, Some(passphrase.as_str()))
                 .map(KeyFile::Private)
                 .map_err(|_| format!("{shown}: incorrect passphrase"))
         }
         // podssh's own key file (client.key, node.key): the 64 hex digits of
         // an Ed25519 seed, so that -y prints the line that --grant-to and an
         // allowlist take (T-828).
-        Err(_) if seed_of(&text).is_some() => {
-            let seed = seed_of(&text).unwrap_or_default();
+        Err(_) if seed_of(text).is_some() => {
+            let seed = seed_of(text).unwrap_or_default();
             let pair = podssh_ssh::russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&seed);
             Ok(KeyFile::Private(PrivateKey::from(pair)))
         }

@@ -87,7 +87,7 @@ fn check(args: &AgentArgs) -> Result<(), String> {
     }
     if let Some(seconds) = &args.lifetime {
         if !matches!(seconds.parse::<u32>(), Ok(n) if n > 0) {
-            return Err(format!("--lifetime {seconds}: a number of seconds, 1 or more"));
+            return Err(format!("--lifetime {seconds}: a number of seconds, 1 to {}", u32::MAX));
         }
     }
     if args.all && sub != Some("remove") {
@@ -95,6 +95,9 @@ fn check(args: &AgentArgs) -> Result<(), String> {
     }
     match (sub, args.args.len(), args.all) {
         (Some("add"), 0, _) => Err("add needs a key file: podssh agent add FILE".into()),
+        (Some("add-password"), 1, _) if args.args[0].trim().is_empty() => {
+            Err("add-password needs a server, [USER@]HOST[:PORT]: an empty one names none".into())
+        }
         (Some("add-password"), n, _) if n != 1 => {
             Err("add-password takes one server, [USER@]HOST[:PORT]; the password comes from stdin, the terminal or \
                  SSH_ASKPASS, never from the command line"
@@ -133,11 +136,15 @@ mod tests {
         assert!(check(&args(Some("add-password"), &["u@h"])).is_ok());
         assert!(check(&args(Some("add-password"), &[])).unwrap_err().contains("never from the command line"));
         assert!(check(&args(Some("add-password"), &["u@h", "pw"])).unwrap_err().contains("takes one server"));
+        assert!(check(&args(Some("add-password"), &[""])).unwrap_err().contains("an empty one names none"));
         assert!(check(&args(Some("add-passphrase"), &["k"])).is_ok());
         assert!(check(&args(Some("add-passphrase"), &[])).unwrap_err().contains("one key file"));
         let mut a = args(Some("add"), &["k"]);
-        a.lifetime = Some("0".into());
-        assert!(check(&a).unwrap_err().contains("1 or more"));
+        // Each lifetime out of range names the range (T-1213).
+        for out in ["0", "4294967296", "-1", "x"] {
+            a.lifetime = Some(out.into());
+            assert!(check(&a).unwrap_err().contains("1 to 4294967295"), "{out}");
+        }
         a.lifetime = Some("600".into());
         assert!(check(&a).is_ok());
         let mut r = args(Some("remove"), &[]);

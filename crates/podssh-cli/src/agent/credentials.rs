@@ -30,6 +30,11 @@ pub async fn add_password(args: &AgentArgs, err: &mut dyn Write) -> i32 {
             let user = hop.user.clone().unwrap_or_else(|| resolved.options.user.clone());
             Target::password(&user, &hop.host, hop.port)
         }
+        // The parser's line names the argument already (T-1213).
+        Err(why) if why.contains(destination.as_str()) => {
+            let _ = writeln!(err, "podssh agent: {why}");
+            return EXIT_USAGE;
+        }
         Err(why) => {
             let _ = writeln!(err, "podssh agent: {destination}: {why}");
             return EXIT_USAGE;
@@ -48,13 +53,39 @@ pub async fn add_password(args: &AgentArgs, err: &mut dyn Write) -> i32 {
 pub async fn add_passphrase(args: &AgentArgs, err: &mut dyn Write) -> i32 {
     let file = &args.args[0];
     let path = Path::new(file);
-    if !path.is_file() {
-        let _ = writeln!(err, "podssh agent: {file}: no such key file");
-        return EX_NOINPUT;
+    // What is at the path, said as it is (T-1213): no file, a directory.
+    match std::fs::metadata(path) {
+        Ok(meta) if meta.is_dir() => {
+            let _ = writeln!(err, "podssh agent: {file}: it is a directory, not a key file");
+            return EX_NOINPUT;
+        }
+        Ok(meta) if meta.is_file() => {}
+        Ok(_) => {
+            let _ = writeln!(err, "podssh agent: {file}: it is not a regular file, as a key file is");
+            return EX_NOINPUT;
+        }
+        Err(e) => {
+            let _ = writeln!(err, "podssh agent: {file}: {}", podssh_ws::text::said(&e));
+            return EX_NOINPUT;
+        }
     }
-    if podssh_ssh::key_file::load(path, None).is_ok() {
-        let _ = writeln!(err, "podssh agent: {file} needs no passphrase: nothing to keep");
-        return EX_DATAERR;
+    // A file that is no key is said before any question, not as a wrong
+    // passphrase (T-1213).
+    match podssh_ssh::key_file::load(path, None) {
+        Ok(_) => {
+            let _ = writeln!(err, "podssh agent: {file} needs no passphrase: nothing to keep");
+            return EX_DATAERR;
+        }
+        Err(podssh_ssh::russh::keys::Error::KeyIsEncrypted) => {}
+        Err(podssh_ssh::russh::keys::Error::IO(e)) if e.kind() != std::io::ErrorKind::InvalidData => {
+            let _ = writeln!(err, "podssh agent: {file}: {}", podssh_ws::text::said(&e));
+            return EX_NOINPUT;
+        }
+        Err(e) => {
+            let why = podssh_ssh::key_text::why(&e);
+            let _ = writeln!(err, "podssh agent: {file}: not a key that podssh reads: {why}");
+            return EX_DATAERR;
+        }
     }
     let secret = match read_secret(&format!("Enter passphrase for key '{file}': "), err) {
         Ok(secret) => secret,

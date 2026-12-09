@@ -5563,7 +5563,7 @@ seed as a public key, and mints a grant for a key that nobody holds.
   `parse_with`); `ssh-ed25519` is no key, so the whole line is a bad one. The relay role's list is the same reader
   (`crates/podssh-relay/src/serve/keys/list.rs:55`), and so is the iroh road's (`pod_iroh::Allowlist`).
 - Read: `--grant-to` reads OpenSSH's line with `grant::parse_public` (`crates/podssh-cli/src/grants.rs:270`), and
-  `keygen -y` prints it for podssh's own key file (`crates/podssh-cli/src/keygen_convert.rs:148`).
+  `keygen -y` prints it for podssh's own key file (`crates/podssh-cli/src/keygen_convert.rs:212`).
 - Read: `--temporary` and `--node-key` read one word with `KeyName::parse`, and name their forms in their own words.
 - Read: `grantee` reads the first line of a file with `grant::parse_public`, which takes 64 hex digits as a key; the
   key file that `pod-identity` writes is the seed in 64 hex digits and a newline.
@@ -6695,7 +6695,7 @@ cause: no pair is stored under the label. The manual's EXIT STATUS said neither 
 - Read, at `9574133`: `ssh`'s road to a node says each refusal of `pairs::operator_part` with 255
   (`crates/podssh-cli/src/ssh/node.rs:235`), as each failure of the connection; `operator` and `proxy node://NAME`
   report the refusal's own code, 78 (`crates/podssh-cli/src/pairs.rs:45`).
-- The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:194`) named the connection, the host key and the
+- The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:195`) named the connection, the host key and the
   login, not a node of no pair.
 
 ## Approach

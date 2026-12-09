@@ -105,6 +105,27 @@ pub fn bytes_of(path: &Path) -> Result<Zeroizing<Vec<u8>>, String> {
     read(path).map_err(|e| format!("{}: {}", path.display(), podssh_ws::text::said(&e)))
 }
 
+/// The one warning of a private key file that others can read, or none
+/// (T-1211): each reader of a key file the user names (`ssh -i`, `agent
+/// add`, `keygen -y`, `-s`, `-Y sign`, `-p`, `-c`) says this line and goes
+/// on. OpenSSH refuses such a key; on the hosts podssh targets `chmod` may
+/// do nothing, and the manual says so.
+pub fn readable_by_others(path: &Path) -> Option<String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(path).ok()?.permissions().mode() & 0o777;
+        (mode & 0o077 != 0).then(|| {
+            format!("warning: the key file {} can be read by others (mode {mode:04o}); using it anyway", path.display())
+        })
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        None
+    }
+}
+
 /// The words of a key library's error, by what it names: a key whose text
 /// is cut said "Base64 decoding error: invalid length at 160", one whose
 /// lengths are wrong "SshKey: length invalid". The library's own text stays
@@ -214,6 +235,26 @@ mod tests {
     fn a_file_with_no_end_is_refused_at_the_bound() {
         let why = text_of(Path::new("/dev/zero")).unwrap_err();
         assert!(why.contains("larger than 1 MiB"), "{why}");
+    }
+
+    /// Each mode and whether its file is said: any bit of the group or of
+    /// the others, and only those; a file that is not there says nothing.
+    #[cfg(unix)]
+    #[test]
+    fn a_mode_that_others_can_read_is_said_and_a_private_one_is_not() {
+        use std::os::unix::fs::PermissionsExt;
+        let path = scratch("mode", b"k");
+        for (mode, said) in [(0o600, false), (0o640, true), (0o604, true), (0o644, true), (0o400, false), (0o610, true)]
+        {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            let line = readable_by_others(&path);
+            assert_eq!(line.is_some(), said, "{mode:o}");
+            if let Some(line) = line {
+                assert!(line.ends_with(&format!("(mode {mode:04o}); using it anyway")), "{line}");
+            }
+        }
+        let _ = std::fs::remove_file(&path);
+        assert!(readable_by_others(&path).is_none());
     }
 
     #[test]
