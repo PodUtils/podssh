@@ -118,6 +118,8 @@ fn private_dir() -> Result<PathBuf, String> {
     let base = std::env::temp_dir();
     for _ in 0..8 {
         let dir = base.join(format!("podssh-open-{:016x}", rand::random::<u64>()));
+        // The mode is set on Unix alone.
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut make = std::fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut make, 0o700);
