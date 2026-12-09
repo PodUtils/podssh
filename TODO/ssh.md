@@ -8601,3 +8601,118 @@ harness: `maybe` asks 3 times, `no` once, each run ends at 255 within its 30 s b
 passed); clippy and fmt of the gate clean. Live, `test.rebex.net` with an askpass that answers `maybe`: 3 calls, exit
 255, in 4.7 s, where it ran for ever.
 
+# T-1236: `podssh ssh` passes over a `@cert-authority HOST` line on a port other than 22, which OpenSSH honours
+
+**Source:** the eighth outside black-box pass of T-809 (two testers with a debug binary of `main` at `0365748`, the documents alone; OpenSSH 9.6's `ssh` and `sshd`, `podssh relay serve`, `node` and `serve` on the loopback), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+With `@cert-authority 127.0.0.1 CA` alone in `UserKnownHostsFile` and a server on port 2204 whose host certificate the CA
+signed for the principal `127.0.0.1`, OpenSSH 9.6's `ssh -p 2204 ... -o StrictHostKeyChecking=yes` logs in (0), and
+`podssh ssh --direct -p 2204` refuses: "no ED25519 host key is known for '[127.0.0.1]:2204' and StrictHostKeyChecking is
+yes" (255). podssh takes the certificate with `@cert-authority [127.0.0.1]:2204 CA` or `@cert-authority * CA`. The
+refusal does not say that a CA line was read and why it did not apply. The manual: "A host that a @cert-authority line
+names is asked for a host certificate".
+
+## Premise
+
+Reproduced by the lead the same day with OpenSSH 9.6p1's `ssh` and `sshd` on the loopback (a random port): OpenSSH 0,
+podssh 255. The match of a CA line against the host is in `crates/podssh-ssh/src/known_hosts/`.
+
+## Approach
+
+1. Read how OpenSSH matches a `@cert-authority` line for a host on a port other than 22 (its `sshconnect.c` and
+   `hostfile.c`, at the release that the interop tests pin), and match it: the bare name as OpenSSH takes it, and the
+   principal checked against the bare name as now.
+2. Where a CA line names the host but the certificate fails (a principal, a date, a type), the refusal says so.
+3. An interop test against OpenSSH's `sshd` with a host certificate on a port other than 22, for the bare name, the
+   `[host]:port` form and `*`, beside OpenSSH's `ssh` with the same file.
+
+## Prove
+
+`cargo test -p podssh-cli` (the interop test with `sshd`); the lead's reproduction gives 0 for both clients.
+
+# T-1237: `podssh ssh` after wrong passphrases and passwords says "Permission denied ()" and "no key was offered"; `NumberOfPasswordPrompts=0` still asks
+
+**Source:** the eighth outside black-box pass of T-809 (two testers with a debug binary of `main` at `0365748`, the documents alone; OpenSSH 9.6's `ssh` and `sshd`, `podssh relay serve`, `node` and `serve` on the loopback), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+With a key whose passphrase `SSH_ASKPASS` answers wrongly (`-i pk -o IdentitiesOnly=yes`), podssh says "Bad passphrase
+for pk." three times, then asks for the password three times (each refused, and `sshd` logs "Too many authentication
+failures"), then ends with "podssh: root@127.0.0.1: Permission denied ()." and "no key was offered: no agent answered and
+none of these could be used: pk" (255). The list of methods is empty; the password tries are not said; "no key was
+offered" is not the cause. OpenSSH says "Permission denied, please try again." after each wrong password and ends with
+the server's methods. `-o NumberOfPasswordPrompts=0` asks once; OpenSSH asks none.
+
+## Premise
+
+Seen by the tester with OpenSSH 9.6's `sshd` on the loopback; the line of the end of authentication and the count of
+password prompts are in `crates/podssh-ssh/src/auth.rs` and its callers.
+
+## Approach
+
+1. A wrong password says OpenSSH's "Permission denied, please try again." on stderr, as each refused answer.
+2. The final line names the methods that the server last listed, also when the server ends the connection after too many
+   failures (its disconnect text, T-1234's item 1), and the note on keys names what happened to them (a key whose
+   passphrase was refused is not "not offered").
+3. `NumberOfPasswordPrompts=0` asks no password, as OpenSSH; a table test of 0, 1 and 2.
+
+## Prove
+
+`cargo test -p podssh-cli` (a test against `sshd` with a wrong passphrase and wrong passwords: the lines and 255), and
+by hand beside OpenSSH's `ssh`.
+
+# T-1238: The smaller lines of the eighth outside pass
+
+**Source:** the eighth outside black-box pass of T-809 (two testers with a debug binary of `main` at `0365748`, the documents alone; OpenSSH 9.6's `ssh` and `sshd`, `podssh relay serve`, `node` and `serve` on the loopback), 2026-12-09
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+1. `ssh -o UpdateHostKeys=x`, `IPQoS=nonsense`, `RekeyLimit=bad` and `TCPKeepAlive=maybe` each say "... value (-o) is not
+   applied" and exit 0: a bad value is never called bad (64, as other bad values).
+2. `ssh -o ConnectTimeout=0` and `-1` say "not a number of seconds"; OpenSSH takes 0. The words are false for 0.
+3. `ssh -p 2201 @127.0.0.1` says `"@127.0.0.1": @127.0.0.1: no group of that name in the settings file, which has none`
+   (64): an empty user is no group; `-l ''` runs with an empty user ("@127.0.0.1: Permission denied").
+4. `ssh -J root@127.0.0.1:1` (a dead jump host) says "could not connect to 127.0.0.1:1: Connection refused" and not that
+   it is the jump host.
+5. A server that answers "HTTP/1.1 400" and closes gives only "Connection reset by peer"; one that stays open is named by
+   its first line.
+6. The system's words with no cause of podssh's own: `net take FILE` with no `.sig` ("...junk.sig: No such file or
+   directory"), `net renew --owner-key /nonexist`, `relay spec --document /nonexist` and a directory ("Is a directory"),
+   `relay serve --cert DIR`.
+7. `net renew --owner-key` of a private key with mode 0644 is taken with no word; `ssh -i` says "can be read by others
+   (mode 0644); using it anyway".
+8. `relay serve`'s stdout has no line for the end of a reverse session (the forward one has `end close 1000 ...`), and
+   its reverse lines name `pair=p-<32 hex>` where the manual says `pair=NAME`.
+9. `relay spec` against a live `relay serve` prints 7 notes "... move the line in the facts file", which point at a file
+   that a user does not have; the manual says it "prints ok with the document's lines, its digest and the version".
+
+## Premise
+
+Each item as the testers saw it at `0365748` (their commands are in their report, kept in T-809's notes); each is read
+at its code by the work.
+
+## Approach
+
+Each item: the true line or behaviour, or the manual's sentence, with a table test where items share a rule (items 1
+and 2 with the table of `-o` values; item 6 with the reader of T-1235 where it is the same read).
+
+## Prove
+
+`cargo test -p podssh-cli` (the tests that the items add), `cargo todo check`, `python scripts/check-repo.py`.

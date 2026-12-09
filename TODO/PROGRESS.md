@@ -71,7 +71,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    2026-12-09 is on `main`, and its history stays on its `draft/<branch>` on GitHub (the five of the second outside pass of
    2026-12-04 on `draft/merge-1128`; the others on `draft/w-t*`). One lead works now. The first lead's session ended at its
    hand-off (`docs/HANDOFF.md`); it holds no entry, no worktree and no worker. This lead holds T-1229 and T-1230 (partial: their proof is the `macos` job of a gate on
-   `draft/gate-*`), T-1228 (blocked on COORD-185; its draft on `draft/w-t1228`), and COORD-184's `windows` job (the `node_copy` test reads the inbox by its name; gate run 48381383165 on `draft/gate-0365748`); it runs T-809's eighth outside pass (`ssh` in depth; `relay serve`, the reverse road, `forward`, `net` and `operator` offline). A session names an entry here before it touches it.
+   `draft/gate-*`), T-1228 (blocked on COORD-185; its draft on `draft/w-t1228`), and COORD-184's `windows` job (the `node_copy` test reads the inbox by its name; gate run 48381383165 on `draft/gate-0365748`); and T-1235 to T-1238 (the findings of T-809's eighth outside pass, drafted by its workers). A session names an entry here before it touches it.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -92,7 +92,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 
 ## Next
 
-In order: (1) read the gate on `draft/gate-d2bfaf2` (run 48342451713: `windows`, `macos`, `gate (ssh)`), then close COORD-184 (#423) with its record; a red job is the first task, and a gate that no push cancels runs on a branch of `draft/` (`docs/HANDOFF.md`); (2) T-1228 (P1: a member logs in by a rule `ssh` of the net's policy, the owner's ruling; the last step of #396's bar but T-1188) and T-1227 (`--privsep auto` by default); (3) the take of podcrates `v0.92.0` when it is tagged (PodUtils/podcrates#325: it drops podssh's own bound of T-1193, and its PodUtils/podcrates@T-3856 unblocks T-1188), and a live run of the flow of T-1220 on the next VM of the fleet;
+In order: (1) read the gate on `draft/gate-0365748` (run 48381383165: `windows` for COORD-184, #423; `macos` for T-1229 and T-1230), then close them with their record; a red job is the first task, and a gate that no push cancels runs on a branch of `draft/` (`docs/HANDOFF.md`); (2) the findings of T-809's eighth outside pass: T-1235 (P1: `net take /dev/zero` exhausts memory, a FIFO hangs three flags), T-1236 and T-1237 (P2, `ssh`), T-1238 (P3); then T-1228 (P1: a member logs in by a rule `ssh` of the net's policy, blocked on COORD-185); (3) the take of podcrates `v0.92.0` when it is tagged (PodUtils/podcrates#325: it drops podssh's own bound of T-1193, and its PodUtils/podcrates@T-3856 unblocks T-1188), and a live run of the flow of T-1220 on the next VM of the fleet;
 (3) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one (the next after `v0.91.0`
 unblocks T-1155, T-1165, T-1188 and T-1174 as it carries their asks); (4) T-858 and T-1109 wait for a second sighting;
 (5) a next outside black-box pass (`agent` is not yet passed; the third pass of T-809 is on `main`), with
@@ -110,7 +110,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1165 entries: 1 open, 20 partial, 23 blocked, 1121 done.
+`TODO/INDEX.md` holds 1169 entries: 5 open, 20 partial, 23 blocked, 1121 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

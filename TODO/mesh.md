@@ -18584,3 +18584,42 @@ cargo test -p podssh-cli --test net --test net_policy
 PodUtils/podcrates: COORD-185 (#424). `pod-e2e`'s `serve_asked` gives the code that opens a node's target no key of the
 session, so `serve` cannot know which member the channel proved. The draft (`draft/w-t1228`, `b4205961`) reads the asked
 `ends::opening()`, and builds once a tag of podcrates has it.
+
+# T-1235: `net take`, `relay spec --document` and `relay serve --cert` read a file with no bound: `/dev/zero` exhausts memory, a FIFO hangs
+
+**Source:** the eighth outside black-box pass of T-809 (two testers with a debug binary of `main` at `0365748`, the documents alone; OpenSSH 9.6's `ssh` and `sshd`, `podssh relay serve`, `node` and `serve` on the loopback), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podssh net take /dev/zero` read until the kernel killed a process (7.7 GB of RSS in 3 s; under `ulimit -v 1500000` it
+says `podssh net: /dev/zero: out of memory`, 66). `net take FIFO`, `relay spec --document FIFO` and `relay serve --cert
+FIFO` wait for ever for a writer. Each other path flag that the pass tried (`--pair-file`, `--owner-key`, `PODSSH_NET`)
+refuses both at once ("it is a pipe (FIFO) that no program writes to", "is not a regular file: name one"). The manual
+of `net`: "a file that cannot be used ... too large ... nothing kept" (65); of `relay serve`: "A missing or unreadable
+FILE stops the start (78)".
+
+## Premise
+
+`take` of `crates/podssh-cli/src/net/mod.rs:318-327` checks `path.exists()`, then `std::fs::read(path)`: no type, no
+bound. The class is each read of a file that a user names and that holds nothing secret, read with `std::fs::read` or
+`read_to_string`.
+
+## Approach
+
+1. Take `pod_core::files::public::read_public(path, most)` (in pod-core at `v0.91.0`: no wait at the open, a file that is
+   not regular refused at once, `FileTooLarge` past `most`) for each such read: `net take`, `relay spec --document`,
+   `relay serve --cert` and `--key`, and each other read of a user's public file that a search of `std::fs::read(` and
+   `read_to_string(` in `crates/podssh-cli/src` and `crates/podssh-relay/src` finds (a bound for each from its format: a
+   net document's own limit, a certificate chain's).
+2. One table test: each flag with `/dev/zero`, a FIFO with no writer, a directory and a missing file gives its
+   documented code and one line within a second, and no read past the bound.
+
+## Prove
+
+`cargo test -p podssh-cli` (the new table test), and by hand: `timeout 5 podssh net take /dev/zero` under `ulimit -v
+1500000` and `net take FIFO` each end at once with one line and 65 or 66.

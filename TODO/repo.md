@@ -7780,6 +7780,17 @@ no` gives a pty (T-1231, P1), `--login-timeout` does not close a client silent a
 NAME` and `up` say what the manual does not (T-1233), and twelve smaller lines (T-1234). What it does not prove: `up` and
 `net invite`/`join` online, `serve --install`, and a host with no container runtime.
 
+2026-12-09, item 3, an eighth outside pass (two agents with the debug binary of `main` at `0365748`, the documents alone;
+OpenSSH 9.6's `ssh` and `sshd`, `podssh relay serve`, `node` and `serve` on the loopback; the same three variables at
+`no`; 7 minutes each), on `ssh` in depth (options, `-F`, `Match`, `Include`, forwards, `-J`, `known_hosts`, failures of
+authentication, escapes) and on `relay serve`, `relay pair`, the reverse road, `node`, `forward open`, `net` and
+`operator` offline, `detached`, `status` and `doctor`. No panic, no "(os error N)"; remote exit codes, signals (128+N),
+forwards, jumps, `known_hosts` and the reverse road matched the manual. Findings: `net take /dev/zero` exhausts memory and
+three flags hang on a FIFO (T-1235, P1), a bare `@cert-authority` line on a port other than 22 (T-1236), the lines after
+wrong passphrases and passwords and `NumberOfPasswordPrompts=0` (T-1237), and nine smaller lines (T-1238). What it does
+not prove: `net invite`/`join` by code, a node's expiry notices, `--exit` and `--routes` of a relay role, IPv6, and
+ControlMaster with the relay road.
+
 # T-820: podssh's copies of shared code, as podcrates named them (COORD-131)
 
 **Source:** PodUtils/podcrates#221 (COORD-131, 2026-11-17, to all): the owner's ruling "Shared code" and podcrates'
