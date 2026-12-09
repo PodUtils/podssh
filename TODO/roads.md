@@ -190,7 +190,7 @@ the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:396-397`,
 5. The node prints its ticket and its fingerprint on stderr when it starts.
    `podssh ssh iroh:TICKET` dials it (the address of `docs/design.md:1449`).
 6. Add the key files to FILES in the manual
-   (`crates/podssh-cli/src/man/data_files.rs:13-397`), and each new variable to
+   (`crates/podssh-cli/src/man/data_files.rs:13-398`), and each new variable to
    `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-297`).
 
 ## Decision
@@ -521,7 +521,7 @@ in iroh's source at the pinned version.
    relay.
 7. Add the variable to `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-297`),
    the flag to the flag table, and the default to the relay section of the
-   manual (`crates/podssh-cli/src/man/facts.rs:329-488`). The tests compare
+   manual (`crates/podssh-cli/src/man/facts.rs:330-490`). The tests compare
    `VARIABLES` with the source in both directions
    (`crates/podssh-cli/src/man/facts.rs:44-45`), so a variable that only the
    feature reads is in the manual only with the feature.
@@ -5018,7 +5018,7 @@ Endpoint puts a credential in its URL.
   aws/aws-cli:awscli/customizations/ec2instanceconnect/eicesigner.py): EC2 Instance Connect
   Endpoint takes a presigned SigV4 `wss://` URL, valid for 60 s, then raw binary frames; AWS's
   client honours `HTTPS_PROXY`; a connection lasts an hour at most, and 20 run at once.
-- Read: credentials never go in URLs (`docs/architecture.md:337-342`; `docs/design.md:82`), and
+- Read: credentials never go in URLs (`docs/architecture.md:342-347`; `docs/design.md:82`), and
   `docs/decisions.md:102` says "in a header or a 0600 file and never in a URL" of the relay's
   tokens. The presigned URL carries an access key id and a signature in its query.
 - Read: the `cf://` road uses podssh-ws's WebSocket client through the proxy
@@ -5917,7 +5917,7 @@ code that no command of the default build uses is P2 at most".
    network, as a network can change under the same address; the race of T-164 already hides the
    wait where the reverse road is there, and `PODSSH_IROH_UDP=off` takes it away.
 3. UDP beside a proxy does not change: the operator accepted the iroh road's UDP after a probe
-   (`docs/architecture.md:305-309`), and the quick tunnel's narrower rule, no QUIC where a proxy
+   (`docs/architecture.md:310-314`), and the quick tunnel's narrower rule, no QUIC where a proxy
    is set (T-301), stays its own.
 4. Two lines in doctor, not one: `iroh UDP out` (the round trip to the home relay, in the section
    `iroh`) and `UDP out` (the quick tunnel's edge, in each build), as they measure two servers on
@@ -6786,7 +6786,7 @@ cannot make it a road.
   (`PodUtils/podssh:crates/podssh-ws/src/socks5.rs:1-7`); a library crate has no C (`AGENTS.md`, section 5, rule
   4).
 - Read: tokens and keys never appear in argv, logs or URLs, and go in files with tight permissions
-  (`docs/architecture.md:337-342`); an `ss://` URI holds the password.
+  (`docs/architecture.md:342-347`); an `ss://` URI holds the password.
 - Read: podssh starts no program that the user did not name (`AGENTS.md`, section 5, rule 3), and
   a plugin of Shadowsocks is another program.
 - Inferred: a proxy that waits for TLS on port 443 carries no Shadowsocks, as it carries no SSH
@@ -11364,8 +11364,8 @@ URL already waits for the first registration.
 
 ## Premise
 
-- Read: funnel's stderr line before the race (`crates/podssh-cli/src/funnel.rs:222`), and its stdout URL at the first
-  `ready` (`crates/podssh-cli/src/funnel.rs:258`).
+- Read: funnel's stderr line before the race (`crates/podssh-cli/src/funnel.rs:242`), and its stdout URL at the first
+  `ready` (`crates/podssh-cli/src/funnel.rs:278`).
 - Read: serve's line of its roads names the tunnel at the start (`crates/podssh-cli/src/node_serve_roads.rs:240`).
 
 ## Approach

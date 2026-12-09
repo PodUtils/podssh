@@ -70,7 +70,7 @@ pair (`crates/podssh-relay/src/cache.rs` lines 126-153 and 221-240 at `9811e0d`)
 8. Use the control host only (`tcp.ssh.relay.ajam.dev`, or one host that the user names). No failover
    to pool hosts until a measurement shows that they serve `/v1/*`.
 9. In the same commit: `docs/relay.md` (lines 192-214 at `3632dcb`), `docs/reverse.md` (lines 46-53 at
-   `3632dcb`), and the FILES section of the manual (`crates/podssh-cli/src/man/facts.rs:323`).
+   `3632dcb`), and the FILES section of the manual (`crates/podssh-cli/src/man/facts.rs:324`).
 
 ## Decision
 
@@ -183,7 +183,7 @@ verified here).
 
 1. crates/podssh-relay/src/reverse/node.rs: `node::run(config, handler)`; `handler.open(id)` gives a byte stream
    or a reason to reject. It uses the codecs of `podssh-transport` until T-082. Invariant: no protocol above
-   bytes (`docs/architecture.md:292-294`).
+   bytes (`docs/architecture.md:297-299`).
 2. One task owns the write half; sessions send `(id, bytes)` through one bounded channel, cut by
    `chunk_for_node`. Invariant: no frame without its id; none for an id not readied, or closed.
 3. On `open`: call the handler with a limit under 15 s
@@ -437,7 +437,7 @@ through `curl` (`docs/design.md:631-632`).
 
 Read: `podssh-relay` declares the workspace minimum, Rust 1.88 (`crates/podssh-relay/Cargo.toml:5-6`,
 `Cargo.toml` lines 45-48 at `0d92eef`), above podbox's 1.85. `podssh proxy` already runs async code from sync code with
-a current-thread runtime and `shutdown_background` (`crates/podssh-cli/src/proxy.rs:302-315`).
+a current-thread runtime and `shutdown_background` (`crates/podssh-cli/src/proxy.rs:303-315`).
 
 Read: podbox keeps `ring` and TLS 1.2 through a `rustls::ClientConfig` that it supplies
 (`docs/design.md:624-628`); that is T-066, not this entry.
@@ -773,7 +773,7 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
    `crates/podssh-cli/src/doctor/relay_checks.rs:53-115` (zuko's doctor checks its ticket and state).
 6. Remove `node` and `relay` from `VERB_OWNER`, and add them to `DISPATCHED`
    (`crates/podssh-cli/tests/flag_table.rs:110-151`). New variables go in `VARIABLES`
-   (`crates/podssh-cli/src/man/facts.rs:46`), files in FILES (`:323` there), examples in
+   (`crates/podssh-cli/src/man/facts.rs:46`), files in FILES (`:324` there), examples in
    `crates/podssh-cli/src/man/examples.rs:8-336`; update `docs/cli.md`, `docs/reverse.md` and
    `docs/STATUS.md` (lines 48-50 at `af0a163`).
 7. Pitfalls: `podssh man relay` shows the command; the topic THE RELAY has its own key since
@@ -1925,7 +1925,7 @@ ends each token at once (`docs/relay.md:867-869`). A text frame from the operato
 Measured: `grep -rni sshsig crates scripts docs Cargo.toml` finds nothing (exit 1). The wider `sign(` hits are
 tests of primitives (`PodUtils/podssh:crates/podssh-ws/tests/crypto_vectors.rs:125-159`,
 `PodUtils/podssh:crates/podssh-ws/tests/signatures.rs:29-172`); the comment's `crypto_vectors.rs:192` is not one. Read: the
-issue's "rule 8" is rule 6 (`docs/architecture.md:337-342`), and its "section 2" sentence about an allowlist of
+issue's "rule 8" is rule 6 (`docs/architecture.md:342-347`), and its "section 2" sentence about an allowlist of
 keys is in section 7 (`docs/design.md:1726-1727`). Read in the report (not verified here): syq signs a grant in a
 fixed namespace and redeems it at most once with `flock`, `O_EXCL`, `linkat` and `fsync` (lines 55 at `22c3b88` and
 1416-1492 of `greaber/syq:src/delegation.rs`). The reporter's correction: a signed grant leaks as a token does
@@ -1944,7 +1944,7 @@ T-107), and the relay stays a separate project (`docs/decisions.md`). The two sh
 1. On the relay: an endpoint in place of `POST /v1/pair` that returns a signed grant naming the node, the
    principals that may use it (key fingerprints, T-087), an expiry and a nonce. The relay records the nonce as
    spent and refuses a second use. podssh caches the grant and sends it in a header or a 0600 file, never in
-   a URL (`docs/relay.md:682-684`, `docs/architecture.md:337-342`).
+   a URL (`docs/relay.md:682-684`, `docs/architecture.md:342-347`).
 2. On the client: keep the pair's tokens, and add a signed grant inside the operator leg, which the relay has
    authenticated. A text frame closes that leg with `1003`, so the grant needs a typed binary header at the
    start of the session: a change of the framing in crates/podssh-transport/src/framing/legs.rs lines 60-76 at `e8bbd4d`. The
@@ -2677,13 +2677,13 @@ documents works; the form that a user expects is missing.
   (`crates/podssh-cli/src/proxy.rs:417`) and says that `"//NAME"` is not a port (`:387-388`), the
   issue's words; with a second word, that `"node://NAME"` is not a host name or an IPv6 address
   (`crates/podssh-ws/src/names.rs:41`). The issue's prefix `podssh ssh:` is not this code's,
-  which writes `podssh proxy:` (`crates/podssh-cli/src/proxy.rs:166`); not reproduced.
+  which writes `podssh proxy:` (`crates/podssh-cli/src/proxy.rs:167`); not reproduced.
 - Read: `operator NAME` is "the ProxyCommand of OpenSSH for a node"
   (`crates/podssh-cli/src/man/notes_pair.rs:363-365`), and `pipe` takes `node:NAME`
   (`crates/podssh-cli/src/pipe/address.rs:32-33`); the about of `proxy` is "ProxyCommand form: a
   byte pipe, not an SSH client" (`crates/podssh-cli/src/flags.rs:418`), with no word of a node.
 - Read: `proxy` takes other schemes of its own, each with no PORT: `cf://HOST`, and the roads of
-  `iap://`, `eice://`, `warp://` and `tor://` (`crates/podssh-cli/src/proxy.rs:147-162`).
+  `iap://`, `eice://`, `warp://` and `tor://` (`crates/podssh-cli/src/proxy.rs:148-163`).
 
 ## Approach
 
@@ -3693,7 +3693,7 @@ A new test: a session through a node goes on across the node's upgrade, its byte
 - The Problem's `podssh update` ends no session by itself: it renames the new file over the running
   one, and update/replace.rs:5 (in `pod-release` of podcrates since `v0.77.0`) says "running file, which keeps running from
   the old inode"; the manual says that an installed node "goes on with its own binary until it
-  starts again" (`crates/podssh-cli/src/man/notes_update.rs:23`). The sessions end when the node
+  starts again" (`crates/podssh-cli/src/man/notes_update.rs:24`). The sessions end when the node
   starts again to take the new binary. The Premise holds: the sessions are in the process
   (`PodUtils/podssh:crates/podssh-relay/src/session/keep.rs:142` says "slots: Mutex<HashMap<SessionId, Slot<A>>>,").
 - Approach item 1, "inherits the node's links": a link to the relay is a TLS session in rustls,
@@ -3708,7 +3708,7 @@ A new test: a session through a node goes on across the node's upgrade, its byte
   the end-to-end channel above the layer by default, and its keys live in snow's transport
   (`PodUtils/podssh:crates/podssh-relay/src/e2e/channel.rs:39` says "state: StatelessTransportState,").
 - A detached child closes each descriptor from 3 up at its start
-  (`crates/podssh-cli/src/detach/child.rs:175`), which would close the sessions' sockets in the new
+  (`crates/podssh-cli/src/detach/child.rs:177`), which would close the sessions' sockets in the new
   binary: it no longer does when the variable of the handover names a descriptor.
 
 2026-11-11, the take of `pod-e2e` (PodUtils/podcrates `v0.22.0`): the test target
@@ -6634,7 +6634,7 @@ last line should say that another node serves the pair.
 ## Premise
 
 - Read, at `9574133`: the pair's road of `node.rs` ends a 409 that lasts 30 s with `Exit::NameInUse`, which `finish`
-  says as "another node serves this pair (409), ..." with 69 (`crates/podssh-cli/src/node.rs:465`); each road beside
+  says as "another node serves this pair (409), ..." with 69 (`crates/podssh-cli/src/node.rs:467`); each road beside
   it (the transit relay, croc's bridge, the last fallbacks, the members) passes the pair's road's end through.
 - Read, at `9574133`: the Piping Server road of `node_piping.rs`, which serves the pair's road beside its door, said
   the pair's road's fault as "the pair's road ended: ...; the Piping Server road goes on" and kept nothing of it; when
@@ -6695,7 +6695,7 @@ cause: no pair is stored under the label. The manual's EXIT STATUS said neither 
 - Read, at `9574133`: `ssh`'s road to a node says each refusal of `pairs::operator_part` with 255
   (`crates/podssh-cli/src/ssh/node.rs:235`), as each failure of the connection; `operator` and `proxy node://NAME`
   report the refusal's own code, 78 (`crates/podssh-cli/src/pairs.rs:45`).
-- The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:193`) named the connection, the host key and the
+- The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:194`) named the connection, the host key and the
   login, not a node of no pair.
 
 ## Approach
@@ -6859,7 +6859,7 @@ service (`podssh serve NAME --install`) then needs a human with a new pair.
   node its settings in `crates/podssh-relay/src/reverse.rs:46`, which keeps the crate's default for
   `first_conflict`.
 - Read: the node's end for `NameInUse` says "another node serves this pair (409), or the relay held this node's lost
-  socket, or the socket of the node before it, for too long" (`crates/podssh-cli/src/node.rs:467`). T-416 chose the 30 s
+  socket, or the socket of the node before it, for too long" (`crates/podssh-cli/src/node.rs:469`). T-416 chose the 30 s
   so that a second node of a pair that serves ends soon with words that say why (`## Decision` of T-416).
 - Read: a node's roads file for `podssh status` is written by `crates/podssh-cli/src/node_health.rs:184` from the
   pair's lines; it has the state `connecting` and the last line, and no field for the 409.
@@ -7029,7 +7029,7 @@ crate.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7052,8 +7052,37 @@ its backoff (15 to 45 s, jittered, once it has grown), and the time left of the 
    crate's wait.
 2. Take the tag of podcrates whose `pod-relay` bounds the wait after a `409` by the window's time left (COORD-172, ask
    1); then the guard of step 1 stays as a second path.
-3. Bring the bound of the test (`ends_within`, 45 s) to the window and a margin.
+3. The bound of the test (`ends_within`, 45 s) is the window and a margin, and stays 45 s.
+
+## Decision
+
+podssh bounds the window itself with `crates/podssh-cli/src/node_window.rs`: `node_health::pair_say` tells it the first
+`409` of the pair's road and each `online`; the stop that `node.rs`, `node_serve::with_handler` and the `own` run of
+`node_transit::Beside::run` give `reverse::run` is the upgrade's stop or the end of the window; `node.rs` turns that
+end into `Exit::NameInUse` (`node_window::end`), so `finish` says the same line and gives the same code as the crate's
+own end. The window stands only for a node in a terminal (`RunKind::Terminal`) that was never online: a service keeps
+the crate's wait (T-1154), and a node that was online once meets a lost socket's `409`, which `rejoin` bounds (T-261),
+not `first_conflict`. Paths: the plain pair road, `with_handler` (serve and UDP, through `serve_cycle::pair_runs`, whose
+stop is made once from the same function) and `Beside::run` are covered; the roads that do not use `pair_say` (DERP,
+iroh, the tunnels) have no pair `409` here. The members' pairs of `node_members` keep the upgrade's stop: their lines
+do not go to `pair_say`.
+
+Lost: wait for podcrates alone (the test fails on two hosts now, and the tag takes a release; step 2 stays as the
+second path); change `node_upgrade::stop` for all roads (the other roads have no `409` window and would end for a
+word that is not theirs); kill the process at the deadline (no `close` to the sessions, no line, a wrong code).
+
 
 ## Prove
 
 `cargo test -p podssh-cli --test node_restart_service`, five runs in a row; a unit test of the guard's deadline.
+
+
+## Done
+
+2026-12-09, Linux x86_64, Rust 1.99.0, merged with the batch of 2026-12-09. Step 1: `crates/podssh-cli/src/node_window.rs` (the pure `left` and its table
+in `node_window_tests.rs`), `Conflict::first`, the call in `node_health::pair_say`, the stops, and `node_window::end` in
+`node.rs`, which maps the stop at the end of the window to the name's code. Measured: the cli lib suite (1615, the table
+of `left` and `node_conflict` among them), `--test node_restart_service` (2 passed, 133 s; and 2 on the take before),
+clippy `-D warnings`: passed. Steps 2 and 3 (the tag of podcrates with COORD-172's ask 1, then the test's bound to the
+window and a margin) wait for that tag; T-1188 waits on the same issue, and the take that brings it removes podssh's
+guard where the crate's own wait then holds.

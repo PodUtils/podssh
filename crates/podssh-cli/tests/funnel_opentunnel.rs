@@ -407,6 +407,32 @@ fn a_funnel_whose_quick_tunnel_the_proxy_refuses_takes_opentunnel_unasked() {
     drop(lab.runtime);
 }
 
+/// SIGINT and SIGTERM stop the funnel with 130 and 143 (T-1198), as `pipe`
+/// does: its last line is "stopped", and no failure line follows it.
+#[cfg(unix)]
+#[test]
+fn a_signal_stops_the_funnel_with_130_or_143_and_no_line_after_stopped() {
+    let lab = Lab::new("signal");
+    for (signal, code) in [(libc::SIGINT, 130), (libc::SIGTERM, 143)] {
+        let (mut funnel, url, lines) = lab.funnel(&["127.0.0.1:9", "--opentunnel"]);
+        check_url(&url);
+        // SAFETY: a signal to the podssh that this test started.
+        unsafe { libc::kill(funnel.0.id() as libc::pid_t, signal) };
+        let start = Instant::now();
+        let status = loop {
+            if let Some(status) = funnel.0.try_wait().unwrap() {
+                break status;
+            }
+            assert!(start.elapsed() < Duration::from_secs(30), "signal {signal}: the funnel did not stop");
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        assert_eq!(status.code(), Some(code), "signal {signal}");
+        let all = said(&lines);
+        assert_eq!(all.last().map(String::as_str), Some("podssh funnel: stopped"), "signal {signal}: {all:#?}");
+    }
+    drop(lab.runtime);
+}
+
 #[test]
 fn opentunnel_off_or_beside_another_road_is_refused_before_anything_connects() {
     let lab = Lab::new("refused");

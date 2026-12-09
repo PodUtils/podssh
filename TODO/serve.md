@@ -2888,7 +2888,7 @@ a VM with no sshd, or on a network that lets only port 443 in. Without
   when the user asks for it and a probe at run time allows the bind. The
   default is loopback and AF_UNIX; the user can set the address and can turn
   listening off. The rules still say that podssh never listens
-  (`AGENTS.md:419-447`, `docs/architecture.md:295-312`).
+  (`AGENTS.md:419-447`, `docs/architecture.md:300-317`).
 - Read: russh has the listener: `Server::run_on_socket` and `run_on_address`
   (`Eugeny/russh:russh/src/server/mod.rs`, lines 900-1010 at `22c3b88`). doctor binds a
   TCP and an AF_UNIX socket to test the host, listens once on each, and closes them at once
@@ -2914,7 +2914,7 @@ a VM with no sshd, or on a network that lets only port 443 in. Without
 5. Later step: SSH and TLS on one port. Read the first bytes: `SSH-2.0-` goes
    to SSH; a TLS ClientHello (0x16) is refused.
 6. Same commit: the flags, the manual, `docs/cli.md`, and the rules in
-   `AGENTS.md:419-447` and `docs/architecture.md:295-312`, which then name this
+   `AGENTS.md:419-447` and `docs/architecture.md:300-317`, which then name this
    exception and the ruling.
 
 ## Decision
@@ -2978,7 +2978,7 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
 - The Premise's "the rules still say that podssh never listens" no longer holds: rule 2 of
   `AGENTS.md`, section 5, names as its first exception "a listener that the user asks for, when a
   probe at run time allows the bind". Step 6 changes no rule of `AGENTS.md`; the list of listeners
-  that the user asks for in `docs/architecture.md:301-302` names `podssh serve --listen`.
+  that the user asks for in `docs/architecture.md:306-307` names `podssh serve --listen`.
 - Step 1: the bind is the probe, as `pipe`'s listeners decided (T-177,
   `crates/podssh-cli/src/pipe/listen.rs:1-6`): a probe socket bound and closed before the real bind
   adds a second listener and a race, and proves nothing that the bind does not. A refusal by the

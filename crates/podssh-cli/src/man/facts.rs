@@ -297,6 +297,7 @@ pub fn variables() -> impl Iterator<Item = &'static (&'static [&'static str], &'
         .chain(roads::VARIABLES)
         .chain(turn::VARIABLES)
         .chain(middleware::VARIABLES)
+        .chain(title::VARIABLES)
         .chain(ts::VARIABLES)
         .chain(super::notes_devtunnel::VARIABLES)
         .chain(super::notes_gsr::VARIABLES)
@@ -418,19 +419,20 @@ fn relay() -> Vec<Block> {
         item(
             vec![lit("DNS")],
             format!(
-                "Through a proxy, podssh sends host names and needs no DNS. With no proxy, it finds a relay's \
-                 address in this order: an IP address in place of the name, --relay-addr and PODSSH_RELAY_ADDR, \
-                 the system resolver. Next comes an address that carried a session to the host in the last {fresh} \
-                 days ({file} in the cache). Then DNS over HTTPS to {} (by address), each by its JSON API where it \
-                 has one. A server with no JSON API, or whose JSON does not read, is asked in RFC 8484's wire \
-                 form. Last comes an older address that carried a session. An address of the cache that does not \
-                 connect within {wait} s hands over to the next source. TLS checks the relay's name at each \
-                 address, so a wrong one fails the handshake; an address of the cache at which a host fails so, or \
-                 as no relay would (the upgrade, another server's answer), is forgotten.",
+                "Through a proxy, podssh sends host names and needs no DNS. With no proxy, it finds a relay's address \
+                 in this order: an IP address in place of the name, --relay-addr and PODSSH_RELAY_ADDR. Then the hosts \
+                 file and the system resolver ({system} s at most). Next, an address that carried a session to the \
+                 host in the last {fresh} days ({file} in the cache). Then DNS over HTTPS to {} (by address): by a \
+                 server's JSON API where it has one and its answer reads, else in RFC 8484's wire form. Last, an older \
+                 cached address. A cached address that does not connect within {wait} s gives way to the next source. \
+                 TLS checks the relay's name at each address, so a wrong one fails the handshake; a cached address at \
+                 which a host fails so, or as no relay would (the upgrade, another server's answer), is forgotten. A \
+                 name that nothing resolves gets a hint: --relay-addr HOST=IP.",
                 doh.join(", "),
                 fresh = podssh_ws::resolve::FRESH.as_secs() / 86_400,
                 file = podssh_relay::addresses::FILE,
                 wait = podssh_ws::resolve::SOURCE_WAIT.as_secs(),
+                system = podssh_ws::resolve::SYSTEM_WITHIN.as_secs(),
             ),
         ),
         trust::block(),
@@ -491,6 +493,7 @@ mod roads;
 mod terminal;
 #[cfg(test)]
 mod tests;
+mod title;
 mod trust;
 mod ts;
 // The TURN road's variables (T-621), apart for the length of roads.rs.

@@ -206,7 +206,7 @@ impl Stops {
 
 /// Whether the process ignores `number`, read from its disposition.
 #[cfg(unix)]
-fn ignored(number: libc::c_int) -> bool {
+pub(crate) fn ignored(number: libc::c_int) -> bool {
     // SAFETY: a query alone (no new action), into a zeroed struct that the
     // call fills.
     unsafe {

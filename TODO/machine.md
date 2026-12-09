@@ -1,7 +1,7 @@
 This file holds the work that makes podssh usable by programs and agents: JSON forms of `doctor`,
 `man` and the result of `ssh`, `podssh status`, the end-to-end check in the binary, `podssh
 ping`, an MCP server, and a log of sessions. stdout carries the answer and nothing else
-(`docs/architecture.md:343-344`). `serde` and `serde_json` are already dependencies of the binary
+(`docs/architecture.md:348-349`). `serde` and `serde_json` are already dependencies of the binary
 (`crates/podssh-cli/Cargo.toml:205`), so no entry here needs a new crate for JSON.
 
 # T-049: `podssh doctor --json` (GitHub #9)
@@ -677,7 +677,7 @@ Measured: `podssh mcp` exits 64 (unknown subcommand).
 Read: a prompt goes to the controlling terminal or to `SSH_ASKPASS` (`docs/cli.md:8180-8210`),
 and the terminal of an agent can be the user's own. The session output goes straight to the
 process's stdout (`crates/podssh-ssh/src/io/msg.rs:156-173`), which an MCP server over stdio uses for
-its protocol. podssh never listens (`docs/architecture.md:295-312`), and stdio needs no listener.
+its protocol. podssh never listens (`docs/architecture.md:300-317`), and stdio needs no listener.
 
 ## Approach
 
@@ -903,13 +903,13 @@ and its last line at `crates/podssh-cli/src/session_log.rs:246-263`. The
 line of `podssh ssh` at the end of `run_ssh`, from its result
 (`crates/podssh-cli/src/ssh/mod.rs:111-154`), and its destination at
 `crates/podssh-cli/src/ssh/mod.rs:304`; that of `podssh proxy` at
-`crates/podssh-cli/src/proxy.rs:94-108`, its destination at
-`crates/podssh-cli/src/proxy.rs:191` and `crates/podssh-cli/src/proxy.rs:333`,
-its session at `crates/podssh-cli/src/proxy.rs:454-461`; the bytes of the
+`crates/podssh-cli/src/proxy.rs:94-109`, its destination at
+`crates/podssh-cli/src/proxy.rs:192` and `crates/podssh-cli/src/proxy.rs:333`,
+its session at `crates/podssh-cli/src/proxy.rs:456-463`; the bytes of the
 pump at `crates/podssh-cli/src/pipe/pump.rs:165` and
 `crates/podssh-cli/src/pipe/pump.rs:175-216`, and the relay's close at
 `crates/podssh-cli/src/pipe/relay.rs:253`. `SessionLog` at
-`crates/podssh-cli/src/settings.rs:284-287`, and `podssh status` at
+`crates/podssh-cli/src/settings.rs:287-290`, and `podssh status` at
 `crates/podssh-cli/src/status.rs:159-170`. The variable in VARIABLES, the
 two files in FILES, and `docs/cli.md`.
 

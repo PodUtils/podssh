@@ -1,9 +1,9 @@
 //! Turning a host name into addresses without trusting that this host's
 //! resolver works: `pod-dns` of PodUtils/podcrates, with podssh's settings.
 //! In order ([`ORDER`]): an IP literal; the addresses pinned for the name
-//! ([`set_pins`]: podssh's `--relay-addr` and `PODSSH_RELAY_ADDR`); a hosts
-//! file, which podssh does not give yet (T-1161), so the step is skipped; the
-//! system resolver; the addresses that carried a session within [`FRESH`]
+//! ([`set_pins`]: podssh's `--relay-addr` and `PODSSH_RELAY_ADDR`); the
+//! system's hosts file ([`hosts_file`], T-1161), read before any resolver;
+//! the system resolver, bounded by [`SYSTEM_WITHIN`]; the addresses that carried a session within [`FRESH`]
 //! ([`set_remembered`]: podssh keeps them in its cache, T-344); DNS over
 //! HTTPS to the public resolvers of `pod-services`, asked straight at each
 //! resolver's address, in each form that it serves; the older addresses that
@@ -20,7 +20,9 @@
 //! change.
 
 use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::{Arc, PoisonError, RwLock};
+use std::time::Duration;
 
 use pod_dns::Way;
 use tokio::time::Instant;
@@ -46,12 +48,35 @@ struct State {
 
 static STATE: RwLock<State> = RwLock::new(State { pins: Vec::new(), remembered: Vec::new(), resolver: None });
 
-/// podssh's settings of the resolver: `pins`, its user agent, and pod-dns's
-/// defaults, which are podssh's (the resolvers of `pod-services` in turns,
-/// each by its name first through a proxy, 5 s for a resolver and 3 s for
-/// its connection, NXDOMAIN ends the lookup, the cache on).
+/// The bound of the system resolver (T-1161): on a host with no working
+/// resolver its lookup runs to the lookup's deadline, and the cache and DNS
+/// over HTTPS after it wait for that. A working resolver answers well within.
+pub const SYSTEM_WITHIN: Duration = Duration::from_secs(1);
+
+/// The system's hosts file, which the resolver reads before the system
+/// resolver (pod-dns bounds the read and takes a file that is not UTF-8); none
+/// where the system has no such file.
+pub fn hosts_file() -> Option<PathBuf> {
+    if cfg!(windows) {
+        let root = std::env::var_os("SystemRoot")?;
+        return Some(PathBuf::from(root).join(r"System32\drivers\etc\hosts"));
+    }
+    Some(PathBuf::from("/etc/hosts"))
+}
+
+/// podssh's settings of the resolver: `pins`, the hosts file, the bound of
+/// the system resolver, its user agent, and pod-dns's defaults, which are
+/// podssh's (the resolvers of `pod-services` in turns, each by its name first
+/// through a proxy, 5 s for a resolver, 3 s for its connection and 1 s for the
+/// whole step of them, NXDOMAIN ends the lookup, the cache on).
 pub fn settings(pins: Vec<(String, IpAddr)>) -> pod_dns::Settings {
-    pod_dns::Settings { pins, user_agent: crate::dial::user_agent(), ..pod_dns::Settings::default() }
+    pod_dns::Settings {
+        pins,
+        hosts: hosts_file(),
+        system: Some(SYSTEM_WITHIN),
+        user_agent: crate::dial::user_agent(),
+        ..pod_dns::Settings::default()
+    }
 }
 
 /// The resolver of `pins`: DNS over HTTPS straight at each resolver's
@@ -181,3 +206,7 @@ fn way<'a>(resolver: &'a pod_dns::Resolver, dial: &'a pod_proxy::Dialer) -> Way<
     // that none waits beside a session (rule 2 of AGENTS.md).
     Way { settings: resolver.settings(), context: crate::tls::context(), dial, kept: None }
 }
+
+#[cfg(test)]
+#[path = "resolve_tests.rs"]
+mod tests;

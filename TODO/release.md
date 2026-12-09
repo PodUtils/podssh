@@ -1148,9 +1148,9 @@ run by the binary now in place, and the user must know that a `mv` does it.
 ## Premise
 
 - Read, before this entry's change: the last line named `--rollback` for each release
-  (`crates/podssh-cli/src/update/mod.rs:259-263`, now the line of T-507), once the new binary took
-  the old one's place (`crates/podssh-cli/src/update/mod.rs:257-258`); an older release is allowed
-  with `--version` (`crates/podssh-cli/src/update/mod.rs:232`).
+  (`crates/podssh-cli/src/update/mod.rs:271-275`, now the line of T-507), once the new binary took
+  the old one's place (`crates/podssh-cli/src/update/mod.rs:269-270`); an older release is allowed
+  with `--version` (`crates/podssh-cli/src/update/mod.rs:240`).
 - Read: `--rollback` came with T-396, first in `v1.0.0-beta.4`
   (`docs/releases/v1.0.0-beta.4.md:119-120`); beta.3 has `update` and no `--rollback`
   (`docs/releases/v1.0.0-beta.3.md:101`), and the betas before it have no `update`.
@@ -1573,7 +1573,7 @@ binary's 15,373,685. The Prove holds whole.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -1584,7 +1584,10 @@ tag (T-967), so "nothing to do" hides that the newest release could not be insta
 
 ## Premise
 
-- UNVERIFIED: where `update --check` stops at the newest (read `crates/podssh-cli/src/update/`).
+- Read: `update` in `crates/podssh-cli/src/update/mod.rs`: `pod_release::update::plan` gives `UpToDate` where this build's
+  version is the newest's, and that arm printed "is the newest release: nothing to do" and returned before `steps::signed`,
+  `--check` or not. `moved` (T-967) wraps only the `signed` call, so it never ran at the newest. Confirmed by reading;
+  the reproduction is the testers' (UNVERIFIED here).
 
 ## Approach
 
@@ -1594,6 +1597,26 @@ tag (T-967), so "nothing to do" hides that the newest release could not be insta
    newest"; decide by what the manual promises (record it in `## Decision`).
 3. A test with a stand-in release index: the newest, signed and not.
 
+## Decision
+
+`--check` at the newest release checks its signature (the first of the Approach's ways), as the manual promises: with this
+build at the newest, `--check` fetches `SHA256SUMS` and its bundle, checks them as for any tag, and says "podssh V is the
+newest release, signed as expected: nothing to do"; a refusal is the line and the code of any other check (T-967's line
+for a release before the move, 65). It reads no binary and replaces nothing. A plain `update` at the newest stays "nothing
+to do" with no fetch: it promises no check, and the existing test pins that no `SHA256SUMS` is asked. Lost: the second
+way (the manual and the line say that the newest is not checked): it would keep a "nothing to do" that hides a newest
+that this build cannot install, which is what the testers found. Lost: a check when this build is newer than the newest
+(a build of `main`): it names no release to install, and a refusal there would fail a build that needs nothing.
+
 ## Prove
 
-`cargo test -p podssh-cli --test update` (or the update module's tests): both rows.
+`cargo test -p podssh-cli --test update` (or the update module's tests): both rows
+(`check_at_the_newest_release_checks_its_signature`: signed as expected; signed under the old name, refused with 65).
+
+## Done
+
+2026-12-09, Linux x86_64, Rust 1.99.0, merged with the batch of 2026-12-09. `update` (`crates/podssh-cli/src/update/mod.rs`) checks the signature at the
+newest release under `--check` (`at_newest`): "signed as expected: nothing to do", or the refusal's line and its code;
+a plain `update` at the newest still fetches nothing. The notes of `update` in the manual say so. Measured: `--test
+update` with `check_at_the_newest_release_checks_its_signature` (the newest signed as expected; signed under the former
+name, refused with T-967's line and 65), the cli lib suite (1615), `--test man_page`, clippy `-D warnings`: passed.

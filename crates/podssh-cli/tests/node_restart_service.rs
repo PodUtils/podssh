@@ -84,7 +84,9 @@ fn a_service_node_waits_out_a_409_past_30_s_and_a_node_in_a_terminal_ends_at_30_
     let (mut service, service_lines) = start(true);
     assert!(wait_for(&service_lines, "(409)", Duration::from_secs(15)), "{}", service_lines.lock().unwrap());
 
-    // The node run by hand ends at the crate's 30 s; the service connects on.
+    // The node run by hand ends at its 30 s window (the crate's wait, with podssh's guard of T-1193 at
+    // the deadline, not a backoff of up to 45 s after it); 45 s is the window and a margin for the
+    // start and the exit, and stays.
     let ended = ends_within(&mut by_hand.0, Duration::from_secs(45));
     assert!(ended.is_some_and(|s| !s.success()), "{ended:?}: {}", by_hand_lines.lock().unwrap());
     assert!(service.0.try_wait().unwrap().is_none(), "{}", service_lines.lock().unwrap());

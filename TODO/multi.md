@@ -1370,7 +1370,7 @@ expect rule.
    reads `\r`, `\n`, `\t` and `\xNN`. Each rule waits `--expect-timeout`
    (default 30 s); a miss ends the session with 255 and names the rule.
 3. No secrets: `--send` is on the command line, which each process can read
-   (`docs/architecture.md:335-337`). The manual says so; passwords come
+   (`docs/architecture.md:340-342`). The manual says so; passwords come
    through `SSH_ASKPASS`.
 4. Tasks before and after the connection: the shell does them
    (`cmd && podssh ssh host; cmd`). Only `LocalCommand` needs podssh,
@@ -1805,7 +1805,7 @@ a ticket, or a tool that asks an AI.
   (`AGENTS.md:455-461`), as it runs `SSH_ASKPASS`: the program, no shell, and
   its first line read back (`crates/podssh-ssh/src/prompt.rs:137-156`).
 - Read: credentials never go to output, logs, URLs or argv
-  (`docs/architecture.md:335-337`). The token type never shows itself
+  (`docs/architecture.md:340-342`). The token type never shows itself
   (`PodUtils/podssh:crates/podssh-relay/src/token.rs:28-57`), and doctor never shows proxy
   credentials or tokens (`docs/cli.md` lines 1345-1347 at `48a8744`).
 - Read: podssh's messages leave through two writers: `Streams.err` in the
@@ -2017,7 +2017,7 @@ queue, no wait for a result, and no way to get the output back.
    gives one object.
 4. `job wait HOST ID [--timeout D]` reads `state` every 5 s until it is
    `done`, and exits with the job's status. When the limit passes first, it
-   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-222`.
+   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-223`.
 5. `job fetch HOST ID [DIR]` copies `out`, and the files that `--files GLOB`
    names, with the engine of T-134; DIR is `./podssh-job-ID` by default.
 6. With a list of hosts (T-184), `submit` picks the host with the fewest
@@ -2086,7 +2086,7 @@ one running and two queued must fail.
 ## Correction
 
 2026-10-09 (T-134): 75 (`EX_TEMPFAIL`) is in the table of exit codes
-already (`crates/podssh-cli/src/man/data.rs:17-222`), for a `--timeout` of
+already (`crates/podssh-cli/src/man/data.rs:17-223`), for a `--timeout` of
 `cp` that passed; this entry adds its sentence for `job wait`.
 
 2026-10-13 (the draft of T-197): T-193 runs a job under tmux only; the
@@ -5157,7 +5157,7 @@ has no file beside it). Measured: `cargo test -p podssh-cli --lib` (`mux::took::
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5169,8 +5169,8 @@ a neutral title for the holding child, and a neutral process title and argv by d
 ## Premise
 
 - Read: a detached run starts this binary again by `/proc/self/exe` with the first word `--detach-child`, and sets
-  only `argv[0]` to the name that started podssh (`crates/podssh-cli/src/detach/mod.rs:169`,
-  `crates/podssh-cli/src/detach/child.rs:108`). `comm` is the kernel's name for the executable, and nothing in
+  only `argv[0]` to the name that started podssh (`crates/podssh-cli/src/detach/mod.rs:170`,
+  `crates/podssh-cli/src/detach/child.rs:110`). `comm` is the kernel's name for the executable, and nothing in
   podssh sets it (`grep -rn PR_SET_NAME crates` finds none), so an `exe` of `agent` with a `comm` of `podssh` is
   not explained by this code. UNVERIFIED: how the owner's harness got that pair; read it first.
 - Read, in PodUtils/podcrates:crates/pod-enter/src/title.rs (at `v0.88.0`): `hide` points the command line at a short
@@ -5195,6 +5195,17 @@ A title at run time, not a rename of the subcommand and not a rename of the file
 process name, which a title answers and a `connect` alias does not. Lost: a second binary name (a packaging choice,
 and no help to a run that starts as `podssh`).
 
+- A choice by variable, then settings file, then the default `pod-agent`; a word that is no title falls to the next
+  source (a bad word must not leave a run with its old name). Lost: refusing a bad `PODSSH_TITLE` with 64 (a monitored
+  host would rather run than stop); the settings file's `Title` is refused at its read, as each keyword is.
+- 1 to 15 bytes of `[A-Za-z0-9._-]`: `comm` holds 15, and a space or a non-ASCII byte would make a list of processes
+  ambiguous. Lost: any text.
+- Linux: `pod_enter::title::hide`, then `prctl(PR_SET_NAME)` for `comm` alone if it refuses. macOS: `argv[0]` only, as
+  the kernel gives no safe rewrite of the rest; the words after it stay in `ps`, and the manual says so. Windows: none.
+  Lost: a hack of `environ` and `argv` memory by podssh itself (`pod-enter` is the one place that does it).
+- `podssh detached status` prints `title:` from the run's record. `list` stays as it is, found by lock and pid. `mux
+  list` and `mux status` stay: a mux's own title line waits for T-1156 (its `status`).
+
 ## Prove
 
 ```sh
@@ -5208,6 +5219,12 @@ cargo test -p podssh-cli --test mux
 
 ## Correction
 
+Premise, second bullet: wrong. Something does set `comm`: `crates/podssh-cli/src/detach/child.rs` (`unix::prepare`)
+called `prctl(PR_SET_NAME, "podssh")`, so that `pgrep podssh` finds the child that `/proc/self/exe` would name `exe`.
+That is the pair of the owner's log (`comm: "podssh"` with an `exe` of `agent`). The draft replaces that call by the
+neutral title. A node's upgrade, `doctor` and the start of a run read `std::env::args_os()`, which a rewritten command
+line changes: they read `detach::title::args_os()`, the words as the process started.
+
 The capability is in PodUtils/podcrates `v0.91.0` and needs no new crate or COORD issue:
 PodUtils/podcrates:crates/pod-enter/src/title.rs has `hide(title: &str) -> Result<Saved, Refused>`, `restore(&Saved)`, `blank_in_place`
 (unsafe) and `Refused`; the crate is public as `pod_enter::title` and sets `comm` with the command line and the
@@ -5216,6 +5233,20 @@ environment. `pod-enter` is Linux-only (empty elsewhere) and its dependencies ar
 child calls it before its runtime starts. podssh takes it at the take of `v0.91.0` (podssh task "Take podcrates
 v0.91.0"); the glue (the `pod-agent` default, `PODSSH_TITLE`, `Title off`, `mux status`) is podssh's. Not measured:
 the size that `pod-enter` adds to the static binary.
+
+## Done
+
+2026-12-09, Linux x86_64, Rust 1.99.0, merged with the batch of 2026-12-09, after the take of podcrates `v0.91.0`:
+- `crates/podssh-cli/src/detach/title.rs` (new): the title by `PODSSH_TITLE`, then the settings file's `Title`, then
+  `pod-agent`; on Linux `pod_enter::title::hide`, which remaps the command line and leaves this process's own `environ`
+  and arguments as they are (`std::env` reads them after), with `prctl(PR_SET_NAME)` for `comm` where it refuses;
+  `title::args_os()` for the words the run started with. `child.rs`, `lock.rs`, `control.rs`, `mod.rs`, `settings.rs`
+  (`Title`), the manual (`PODSSH_TITLE`, FILES), `docs/cli.md`, and `pod-enter` (Linux only) in `Cargo.toml`.
+- At the merge: the `Saved` of `hide` is `Copy`, so the draft's `mem::forget` of it was a no-op that clippy refuses; the
+  title is kept by not calling `restore`. Two sentences of the manual split to 25 words.
+Measured: the cli lib suite (1615, `detach`'s tests among them), `--test mux`, `--test detach`, `--test detach_scope`,
+`--test node_detach`, `--test man_page`, clippy `-D warnings`: passed. Not measured: the owner's 50 ms monitor sees no
+ssh-like process, argv or port for a whole session.
 
 # T-1170: `podssh job events NAME`: JSON lines of a job's states, its child's exit and its forwards
 

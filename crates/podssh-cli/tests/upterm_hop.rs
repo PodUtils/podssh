@@ -21,8 +21,9 @@ use base64::Engine as _;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-/// The ID of the session that the stand-in knows.
-const SESSION: &str = "tester-session-1";
+/// The SSH user of the session that the stand-in knows, in the form of upterm 0.41's `sshCommand`:
+/// ID, `:`, the node's address in URL-safe base64 (`routing.EmbeddedEncodeDecoder`).
+const SESSION: &str = "tester-session-1:dGVzdDoyMjIy";
 /// The header and value of a guest of upterm.
 const VERSION: (&str, &str) = ("upterm-client-version", "SSH-2.0-upterm-client-client");
 
@@ -176,7 +177,9 @@ async fn websocket(ssh_port: u16, heads: Arc<Mutex<Vec<String>>>) -> u16 {
                 if tcp.write_all(answer.as_bytes()).await.is_err() {
                     return;
                 }
-                let session = user.split_once(':').map_or(user.as_str(), |(id, _)| id).to_string();
+                // wsproxy.go joins Basic's user and password again in embedded mode; a bare ID has an
+                // empty password.
+                let session = user.strip_suffix(':').unwrap_or(&user).to_string();
                 if session != SESSION {
                     // A Close 1011 with its reason, as uptermd's wsError.
                     let reason = format!("error resolving SSH user {session}: session not found");
@@ -269,7 +272,7 @@ fn a_command_runs_on_the_host_s_sshd_with_an_upterm_session_as_the_first_hop() {
     assert_eq!(String::from_utf8_lossy(&out), ssh_harness::GREETING, "{err}");
     let heads = stand.heads.lock().unwrap().clone();
     assert_eq!(heads.len(), 1, "one WebSocket: {heads:?}");
-    let expected = base64::engine::general_purpose::STANDARD.encode(format!("{SESSION}:"));
+    let expected = base64::engine::general_purpose::STANDARD.encode(SESSION);
     assert_eq!(header(&heads[0], "authorization"), Some(format!("Basic {expected}")), "{}", heads[0]);
     assert_eq!(header(&heads[0], VERSION.0).as_deref(), Some(VERSION.1), "{}", heads[0]);
     assert!(heads[0].starts_with("GET / HTTP/1.1\r\n"), "{}", heads[0]);

@@ -114,6 +114,7 @@ pub mod health;
 // The hosts of a word: braces and groups (T-184).
 pub mod hosts;
 // The HTTP road of proxy and ssh, where the way refused the upgrade (T-319).
+pub mod cleartext_end;
 pub mod http_road;
 // What doctor --stream measured of a path, kept for the HTTP road's tuning (T-319).
 pub mod http_road_path;
@@ -343,6 +344,7 @@ pub mod secret_file;
 // The notes of an opener that wants a Send sink, said by a caller whose sink
 // is not (pod-relay's opener and roads).
 pub mod send_notes;
+pub mod stop_signal;
 // `podssh relay pair --renew NAME`: a pair renewed at podssh's relay role (T-592).
 mod relay_renew;
 // `podssh relay halt NAME` and `resume NAME`: the owner's halt of a pair (T-647).
@@ -414,6 +416,8 @@ mod node_derp_roads;
 pub(crate) mod node_health;
 // The relay's `409` at a node: a service waits for its pair, and the age of the slot (T-1154).
 pub(crate) mod node_conflict;
+// The end of a node in a terminal at its `409` window, not a backoff after it (T-1193).
+pub(crate) mod node_window;
 // A relay host with no reverse road, said in one line (T-1160).
 pub(crate) mod relay_reverse_host;
 // serve NAME's tunnel of Cloudflare's beside its pair's road and the DERP

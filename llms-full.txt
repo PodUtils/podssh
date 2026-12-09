@@ -1664,17 +1664,19 @@ podssh ssh
   upterm://SESSION@HOST[:PORT] reaches a session of upterm's host
   (owenthereal/upterm) as its guests reach it: a WebSocket to the uptermd at
   HOST, port 443 by default, through HTTPS_PROXY when one is set, its TLS
-  checked with podssh's trust. Then SSH runs inside it as the user SESSION, the
-  session's ID that its host shows. It logs in with your keys, which uptermd
-  checks against the host's list. uptermd's host key is a certificate:
-  known_hosts checks it under the @cert-authority line that upterm gives for
-  its server, for the name [HOST]:443, as upterm's own client keys it. As the
-  destination it is the session, the host's shared terminal. As the first hop
-  of -J it carries the next hop in a direct-tcpip channel to the host's
-  loopback. upterm host lets a guest forward there (its forwarding allowed to
-  loopback). So the host's own sshd checks you end to end: podssh ssh -J
-  upterm://SESSION@HOST user@127.0.0.1. A session that uptermd knows not is
-  refused in its words (ssh's exit 255, as for any first hop not reached;
+  checked with podssh's trust. Then SSH runs inside it as the user SESSION: the
+  whole user of the ssh line that its host shows. That user is an ID, often
+  with a colon and the node's address in base64 after it. It logs in with your
+  keys, which uptermd checks against the host's list. uptermd's host key is a
+  certificate: known_hosts checks it under the @cert-authority line that upterm
+  gives for its server, for the name [HOST]:443, as upterm's own client keys
+  it. The certificate must name the HOST that you give, as upterm's own client
+  checks. As the destination it is the session, the host's shared terminal. As
+  the first hop of -J it carries the next hop in a direct-tcpip channel to the
+  host's loopback. upterm host lets a guest forward there (its forwarding
+  allowed to loopback). So the host's own sshd checks you end to end: podssh
+  ssh -J upterm://SESSION@HOST user@127.0.0.1. A session that uptermd knows not
+  is refused in its words (ssh's exit 255, as for any first hop not reached;
   podssh proxy's 77), and a host that lets no forward refuses the channel in
   its own. podssh names no uptermd: give the server's name, the community
   server's too. upterm+ws://SESSION@127.0.0.1:PORT reaches an uptermd of this
@@ -3711,7 +3713,7 @@ podssh proxy
 
   The session ends when the target closes the connection or when stdout closes;
   both are a success. An error is one line on stderr; the codes are in EXIT
-  STATUS.
+  STATUS. Ctrl-C or SIGTERM stops podssh proxy with one line: 130 or 143.
 
   HOST can be an IPv6 address, bare (as OpenSSH gives %h) or in brackets. In
   one word, the form is [ADDRESS]:PORT. Through the relay, see the IPv6 note of
@@ -6909,9 +6911,9 @@ podssh funnel
   TLS ends at Cloudflare's edge, so Cloudflare can read each byte of this
   traffic, and the first lines say so. The name is public: anyone who learns it
   reaches TARGET, with no key and no allowlist, so publish only what may be
-  public, and stop the funnel with Ctrl-C. For a channel that only your keys
-  open, use the quick tunnel of podssh node NAME TARGET (its notes say how).
-  Its visitors are SSH clients of your net.
+  public. Stop the funnel with Ctrl-C (exit 130) or SIGTERM (143). For a
+  channel that only your keys open, use the quick tunnel of podssh node NAME
+  TARGET (its notes say how). Its visitors are SSH clients of your net.
 
   --tunnel-token-file FILE serves a named tunnel of your own Cloudflare account
   in place of a quick tunnel. It uses the token that the account's dashboard
@@ -13437,7 +13439,9 @@ podssh update
   through HTTPS_PROXY when it is set: a prerelease only when this binary is
   one, and never one older than this build. --version TAG takes that release,
   an older one too. --check stops before the binary: it names the release,
-  checks its signature, and names the file that it would replace.
+  checks its signature, and names the file that it would replace. At the newest
+  release it checks the signature too, and replaces nothing. A refused
+  signature is 65.
 
   Nothing is written before two checks. The release's SHA256SUMS against the
   signature that its workflow made with Sigstore (SHA256SUMS.sigstore.json):
@@ -13606,17 +13610,17 @@ THE RELAY
   DNS
       Through a proxy, podssh sends host names and needs no DNS. With no proxy,
       it finds a relay's address in this order: an IP address in place of the
-      name, --relay-addr and PODSSH_RELAY_ADDR, the system resolver. Next comes
-      an address that carried a session to the host in the last 7 days
-      (relay-addresses.json in the cache). Then DNS over HTTPS to 1.1.1.1,
-      8.8.8.8, 1.0.0.1, 8.8.4.4, 9.9.9.9, 149.112.112.112 (by address), each by
-      its JSON API where it has one. A server with no JSON API, or whose JSON
-      does not read, is asked in RFC 8484's wire form. Last comes an older
-      address that carried a session. An address of the cache that does not
-      connect within 4 s hands over to the next source. TLS checks the relay's
-      name at each address, so a wrong one fails the handshake; an address of
-      the cache at which a host fails so, or as no relay would (the upgrade,
-      another server's answer), is forgotten.
+      name, --relay-addr and PODSSH_RELAY_ADDR. Then the hosts file and the
+      system resolver (1 s at most). Next, an address that carried a session to
+      the host in the last 7 days (relay-addresses.json in the cache). Then DNS
+      over HTTPS to 1.1.1.1, 8.8.8.8, 1.0.0.1, 8.8.4.4, 9.9.9.9,
+      149.112.112.112 (by address): by a server's JSON API where it has one and
+      its answer reads, else in RFC 8484's wire form. Last, an older cached
+      address. A cached address that does not connect within 4 s gives way to
+      the next source. TLS checks the relay's name at each address, so a wrong
+      one fails the handshake; a cached address at which a host fails so, or as
+      no relay would (the upgrade, another server's answer), is forgotten. A
+      name that nothing resolves gets a hint: --relay-addr HOST=IP.
   Trust
       TLS is always verified, and no option turns the check off. With --ca-file
       or SSL_CERT_FILE, only that file is trusted. Else the trust store is the
@@ -14703,6 +14707,16 @@ ENVIRONMENT
       podssh relay serve --derp-keys-url: the file of the bearer token, where
       no --derp-keys-token names one. The unit of --print-unit sets it to its
       credential of systemd.
+  PODSSH_TITLE
+      The name that a run in the background shows in a list of processes, so
+      that a monitor of process names does not end it. A run in the background
+      is one of --detach, -f, podssh mux start and podssh session start. The
+      default is pod-agent. Give 1 to 15 letters, digits, - _ or ., or off to
+      keep the name that started podssh. On Linux it is the process name and
+      the command line, with the words of the run hidden. On macOS and other
+      Unix it is the first word of the command line only. On Windows it changes
+      nothing. A run is still found by podssh detached, which lists each run
+      and its title. The Title line of the settings file is the same.
   PODSSH_TS_TEST_CA_FILE
       For tests only: a PEM file of CA certificates that the node of podssh ts
       adds to its roots. With it, a test's control server of its own CA is
@@ -15133,20 +15147,22 @@ FILES
       DoctorJobs (the sections of podssh doctor at once), RelayKeys (the keys
       of a signed list of relay deployments; each line adds), ECH (as
       PODSSH_ECH), AccessHost (each line adds), AccessClientIdFile and
-      AccessClientSecretFile (see podssh pipe). NetUrl and NetOwner are
-      --net-url and --net-owner of podssh node. They are Keyword value lines,
-      below the flags and the variables. The file of PODSSH_SETTINGS, else the
-      first of these that exists (~/.config/podssh/settings with no
-      XDG_CONFIG_HOME; the second beside the podssh binary); never one of the
-      working directory. A symbolic link, a file of another user than you or
-      root, one that others can change, and a bad line are refused (78). Each
-      command that reaches the relay refuses them. podssh never writes it, and
-      no keyword holds a token. After a line [groups], each line is NAME HOSTS:
-      a group of hosts, parted by commas or blanks (by commas alone on the
-      command line), which podssh each takes as @NAME. After a line [snippets],
-      each line is NAME COMMAND: a command that podssh ssh --snippet NAME and
-      podssh each run, with its placeholders (see podssh ssh). A COMMAND in
-      double quotes, with none inside, loses them, and a # in it is no comment.
+      AccessClientSecretFile (see podssh pipe). Title is the name of a run in
+      the background in a list of processes, as PODSSH_TITLE. NetUrl and
+      NetOwner are --net-url and --net-owner of podssh node. They are Keyword
+      value lines, below the flags and the variables. The file of
+      PODSSH_SETTINGS, else the first of these that exists
+      (~/.config/podssh/settings with no XDG_CONFIG_HOME; the second beside the
+      podssh binary); never one of the working directory. A symbolic link, a
+      file of another user than you or root, one that others can change, and a
+      bad line are refused (78). Each command that reaches the relay refuses
+      them. podssh never writes it, and no keyword holds a token. After a line
+      [groups], each line is NAME HOSTS: a group of hosts, parted by commas or
+      blanks (by commas alone on the command line), which podssh each takes as
+      @NAME. After a line [snippets], each line is NAME COMMAND: a command that
+      podssh ssh --snippet NAME and podssh each run, with its placeholders (see
+      podssh ssh). A COMMAND in double quotes, with none inside, loses them,
+      and a # in it is no comment.
   sessions.jsonl, sessions.1.jsonl
       The log of the sessions of this host, in the cache, when
       PODSSH_SESSION_LOG or SessionLog asks for it: a JSON line for each run of
@@ -15505,10 +15521,12 @@ EXIT STATUS
       command goes on from it. A second signal ends podssh at once. podssh
       edit: SIGINT or SIGTERM came while a file moved or the editor ran;
       nothing was sent. podssh pipe: SIGINT ended the pipe (see podssh pipe).
+      podssh proxy and funnel: SIGINT stopped the command, and a line says so.
+      podssh funnel says stopped, and no line follows.
   143
       SIGTERM ended the run. podssh cp, mv, scp and sftp: as for 130, the
       partial copy stays. podssh pipe: SIGTERM ended the pipe (see podssh
-      pipe).
+      pipe). podssh proxy and funnel: SIGTERM stopped the command, as for 130.
   255
       podssh ssh: the connection, the host key, a node's key or the
       authentication failed; or the server refused a session or ended the

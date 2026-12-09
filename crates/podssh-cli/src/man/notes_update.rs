@@ -6,7 +6,8 @@ pub const UPDATE: &[&str] = &[
      no other command looks for a release. It reads the newest release from GitHub's API, else from the \
      releases' Atom feed, through HTTPS_PROXY when it is set: a prerelease only when this binary is one, and \
      never one older than this build. --version TAG takes that release, an older one too. --check stops before \
-     the binary: it names the release, checks its signature, and names the file that it would replace.",
+     the binary: it names the release, checks its signature, and names the file that it would replace. \
+     At the newest release it checks the signature too, and replaces nothing. A refused signature is 65.",
     "Nothing is written before two checks. The release's SHA256SUMS against the signature that its workflow made \
      with Sigstore (SHA256SUMS.sigstore.json): the certificate that Fulcio gave the workflow release.yml of this \
      repository at that tag, by Sigstore's roots compiled into podssh. It also checks Rekor's record of the \

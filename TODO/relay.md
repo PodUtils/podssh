@@ -284,7 +284,7 @@ nothing, and a host that does not start TLS, each cost the 20 s limit before the
 4. Print one note for each moved host: "trying HOST last: it failed N s ago (REASON)".
 5. Ignore a record with a time in the future (a clock that moved).
 6. `doctor` and `status` (T-051) show the records. State the window in THE RELAY section of the
-   manual (`crates/podssh-cli/src/man/facts.rs:359-373`) and in `docs/relay.md:109-373`.
+   manual (`crates/podssh-cli/src/man/facts.rs:360-374`) and in `docs/relay.md:109-373`.
 7. This is retry policy across runs. T-220 shortens the wait inside one run; the two work
    together.
 
@@ -2398,7 +2398,7 @@ podssh's release already trusts:
   token goes only to the deployment that minted it (Q49).
 - For the public default: a `relays.json` of deployments, signed by a workflow of this
   repository with `cosign sign-blob --bundle`, and checked by the Sigstore verifier that
-  `podssh update` already runs on `SHA256SUMS` (`crates/podssh-cli/src/update/mod.rs:309-312`,
+  `podssh update` already runs on `SHA256SUMS` (`crates/podssh-cli/src/update/mod.rs:321-324`,
   update/sigstore.rs (in `pod-release` of podcrates since `v0.77.0`)), its identity widened from the release workflow to
   that workflow and its ref. No private key to keep offline, no new cryptography, and an
   unattended session can publish a new list. The document holds a `serial`, a `not_after` and a

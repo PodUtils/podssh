@@ -19,7 +19,7 @@ pub const FUNNEL: &[&str] = &[
      502 in podssh's words, and a line on stderr.",
     "TLS ends at Cloudflare's edge, so Cloudflare can read each byte of this traffic, and the first lines say so. \
      The name is public: anyone who learns it reaches TARGET, with no key and no allowlist, so publish only what may \
-     be public, and stop the funnel with Ctrl-C. For a channel that only your keys open, use the quick tunnel of \
+     be public. Stop the funnel with Ctrl-C (exit 130) or SIGTERM (143). For a channel that only your keys open, use the quick tunnel of \
      podssh node NAME TARGET (its notes say how). Its visitors are SSH clients of your net.",
     "--tunnel-token-file FILE serves a named tunnel of your own Cloudflare account in place of a quick tunnel. It \
      uses the token that the account's dashboard gives for it: the name is then the one that the account routes to \

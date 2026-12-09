@@ -206,7 +206,7 @@ No glob code exists in podssh. `known_hosts::wildcard`
    stands, and `Match final all` applies after the last line and fills only unset values, as
    measured. Each other `Match` stays refused by name until T-045.
 6. Check each included file as T-043 checks the user file: its owner and its mode.
-7. Change `docs/cli.md:8307-8434`, FILES (`crates/podssh-cli/src/man/data_files.rs:13-397`) and the
+7. Change `docs/cli.md:8307-8434`, FILES (`crates/podssh-cli/src/man/data_files.rs:13-398`) and the
    `ssh` notes in the same commit.
 
 ## Prove
@@ -550,7 +550,7 @@ that client: bytes captured from the real program (`AGENTS.md`, section 6, rule 
 ## Approach
 
 1. Add `podssh config import FORMAT FILE` (Decision). It writes `Host` blocks to stdout and a
-   summary to stderr (`docs/architecture.md:343-344`). It never writes `~/.ssh/config`; the user
+   summary to stderr (`docs/architecture.md:348-349`). It never writes `~/.ssh/config`; the user
    adds the output.
 2. First the formats that need no new crate: the Ansible INI inventory (`ansible_host`,
    `ansible_user`, `ansible_port`), Remmina `.remmina` files and MobaXterm sessions (INI), PuTTY
@@ -674,7 +674,7 @@ Read: each command resolves the same settings in its own copy. Relay hosts (`--r
 then `PODSSH_RELAY`, then the default and the pool: `PodUtils/podssh:crates/podssh-relay/src/relay.rs:134-152`)
 go through one function since T-231 (`crates/podssh-cli/src/relay_settings.rs:67-98`), called in
 `crates/podssh-cli/src/ssh/resolve.rs`, line 314 at `99743e6`, `crates/podssh-cli/src/doctor/mod.rs:187-190` and
-`crates/podssh-cli/src/proxy.rs:279-282`. Trust (`--ca-file`, then `SSL_CERT_FILE`) in
+`crates/podssh-cli/src/proxy.rs:280-283`. Trust (`--ca-file`, then `SSL_CERT_FILE`) in
 `crates/podssh-cli/src/ssh/resolve.rs`, lines 328-331 at `99743e6`, `crates/podssh-cli/src/doctor/mod.rs:238-257` and
 `crates/podssh-cli/src/proxy.rs`, lines 100-104 at `99743e6`. The pins of the flag and of the variable add up
 (`crates/podssh-cli/src/pins.rs:15-42`). The token cache uses the user's
@@ -753,15 +753,15 @@ the file before the variable; the precedence test fails.
 
 ## Done
 
-2026-10-12. The settings file in `crates/podssh-cli/src/settings.rs:1-375`:
-its places at `crates/podssh-cli/src/settings.rs:147-170`, its checks at
-`crates/podssh-cli/src/settings.rs:193-217`, its lines at
-`crates/podssh-cli/src/settings.rs:219-359`; the relay hosts and the
+2026-10-12. The settings file in `crates/podssh-cli/src/settings.rs:1-384`:
+its places at `crates/podssh-cli/src/settings.rs:150-173`, its checks at
+`crates/podssh-cli/src/settings.rs:196-220`, its lines at
+`crates/podssh-cli/src/settings.rs:222-368`; the relay hosts and the
 failover below the flag and the variable at
 `crates/podssh-cli/src/relay_settings.rs:73-94` and
 `crates/podssh-cli/src/relay_settings.rs:139-149`, the pins and the refusal
 of a bad file at `crates/podssh-cli/src/pins.rs:13-42`, the CA file at
-`crates/podssh-cli/src/settings.rs:361-371` and, for `podssh ssh`,
+`crates/podssh-cli/src/settings.rs:370-380` and, for `podssh ssh`,
 `crates/podssh-cli/src/ssh/resolve.rs:106-110`; `status` at
 `crates/podssh-cli/src/status.rs:80` and
 `crates/podssh-cli/src/status.rs:96`, `doctor` at

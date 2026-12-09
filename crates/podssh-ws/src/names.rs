@@ -75,62 +75,16 @@ pub use pod_core::names::check_node_name;
 /// The rule of [`check_node_name`] in words, as the manual says it.
 pub const NODE_NAME_RULE: &str = "1 to 128 lower-case letters, digits, '.', '-' and '_', not first '-' or '.'";
 
-/// The longest name that [`check_node_name`] takes, in bytes.
-pub const NODE_NAME_MOST: usize = 128;
-
-/// The characters of a name, in the words of a refusal.
-const CHARACTERS: &str = "a name takes lower-case letters, digits, '.', '-' and '_' alone";
-
-/// The first character of a name, in the words of a refusal.
-const FIRST: &str = "a name begins with a lower-case letter, a digit or '_'";
+/// The longest name that [`check_node_name`] takes, in bytes; and
+/// [`check_named`], its refusal as `NAME is not WHAT: CAUSE`. pod-core's
+/// words name the real cause (the length, the first character, the
+/// character not allowed), so podssh keeps no copy of them (T-1203).
+pub use pod_core::names::{check_named, NODE_NAME_MOST};
 
 /// `NAME is not WHAT: CAUSE` when [`check_node_name`] refuses `name`, else
-/// `None`. The cause is the real one (T-1123): the length, the first
-/// character, or the character that is not allowed, which pod-core's words
-/// leave out or say as the relay's rule where no relay reads the name.
-/// pod-core alone decides; a refusal whose cause this does not find keeps
-/// pod-core's words.
+/// `None`: [`check_named`] for a caller that wants the line alone.
 pub fn node_name_refusal(name: &str, what: &str) -> Option<String> {
-    let crate_words = check_node_name(name).err()?.to_string();
-    let cause = node_name_cause(name).unwrap_or(crate_words);
-    Some(format!("{} is not {what}: {cause}", shown(name)))
-}
-
-/// [`check_node_name`], its refusal said as [`node_name_refusal`] says it:
-/// `NAME is not WHAT: CAUSE`.
-pub fn check_named(name: &str, what: &str) -> Result<(), String> {
-    node_name_refusal(name, what).map_or(Ok(()), Err)
-}
-
-/// The cause of a name that [`check_node_name`] refuses, as a clause; `None`
-/// for a name with none of these causes.
-pub fn node_name_cause(name: &str) -> Option<String> {
-    if name.is_empty() {
-        return Some("it is empty".into());
-    }
-    // A long name beyond ASCII is said by its first such character: its
-    // bytes are more than its characters.
-    if name.len() > NODE_NAME_MOST && name.is_ascii() {
-        return Some(format!("it has {} characters, {NODE_NAME_MOST} at most", name.len()));
-    }
-    if let Some(first) = name.chars().next().filter(|c| matches!(c, '-' | '.')) {
-        return Some(format!("it begins with {first:?}: {FIRST}"));
-    }
-    let allowed = |c: &char| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-' | '_');
-    let bad = name.chars().find(|c| !allowed(c))?;
-    Some(match bad.is_ascii_uppercase() {
-        true => format!("{bad:?} is upper case: {CHARACTERS}"),
-        false => format!("{bad:?} is not allowed: {CHARACTERS}"),
-    })
-}
-
-/// A name as a refusal shows it: quoted, and cut after 32 characters when
-/// it is longer than a name can be.
-fn shown(name: &str) -> String {
-    match name.len() > NODE_NAME_MOST {
-        true => format!("{:?}...", name.chars().take(32).collect::<String>()),
-        false => format!("{name:?}"),
-    }
+    check_named(name, what).err()
 }
 
 #[cfg(test)]
@@ -219,7 +173,6 @@ mod tests {
                 (None, None) => {}
                 (Some(line), Some(says)) => {
                     assert!(line.contains(says), "{name:?}: {line}");
-                    assert!(node_name_cause(name).is_some(), "{name:?} has a cause of its own");
                     assert!(!line.contains("the relay takes"), "no relay reads a local name: {line}");
                     assert!(line.chars().count() < 160, "a long name is cut: {line}");
                 }

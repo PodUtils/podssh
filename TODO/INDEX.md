@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1135 entries: 18 open, 26 partial, 21 blocked, 1070 done.**
+**1135 entries: 11 open, 25 partial, 21 blocked, 1078 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 7 | 5 | 6 | 140 | 158 |
-| P2 | 5 | 16 | 7 | 406 | 434 |
-| P3 | 6 | 5 | 8 | 520 | 539 |
-| **All** | 18 | 26 | 21 | 1070 | 1135 |
+| P1 | 3 | 5 | 6 | 144 | 158 |
+| P2 | 4 | 15 | 7 | 408 | 434 |
+| P3 | 4 | 5 | 8 | 522 | 539 |
+| **All** | 11 | 25 | 21 | 1078 | 1135 |
 
 ## Entries
 
@@ -1163,11 +1163,11 @@ repository and CI).
 | [T-1154](reverse.md) | P1 | S | M10 | defect | done | A node that meets 409 keeps trying while its pair is valid, and says how long the relay has held the slot |
 | [T-1155](reverse.md) | P1 | M | M10 | feature | blocked | A node that presents the pair's node token takes over its own previous socket at the relay |
 | [T-1156](multi.md) | P1 | S | M10 | defect | done | `podssh mux start` takes the flags of a node: `--pair-file`, `--client-key`, `--node-key`, `--no-e2e` and `--no-resume` |
-| [T-1157](multi.md) | P1 | S | M10 | feature | open | A neutral process title for the child that a detached run leaves, so that a monitor on the process name does not kill it |
+| [T-1157](multi.md) | P1 | S | M10 | feature | done | A neutral process title for the child that a detached run leaves, so that a monitor on the process name does not kill it |
 | [T-1158](roads.md) | P1 | M | M10 | feature | open | The quick tunnel's relay leg: the edge's HTTP/2 connection inside a WebSocket to the relay, for a host that reaches TCP 80 and 443 alone |
 | [T-1159](roads.md) | P1 | S | M10 | defect | done | A quick tunnel's name is printed after an edge registered it; with no edge, the node exits 69 before printing, naming the relay |
 | [T-1160](relay.md) | P1 | S | M10 | feature | done | A relay host that does not serve the reverse road is refused early, and said to be one: `relay pair`, `relay status`, `doctor` and the docs |
-| [T-1161](ws.md) | P1 | S | M10 | defect | open | A host with no resolver: the first connect takes the pin or the cache at once, and the failure line names `--relay-addr` |
+| [T-1161](ws.md) | P1 | S | M10 | defect | done | A host with no resolver: the first connect takes the pin or the cache at once, and the failure line names `--relay-addr` |
 | [T-1162](serve.md) | P1 | M | M10 | feature | done | `podssh up`: one command that makes a host a node of the net, as a service, with no sshd and no tailscaled |
 | [T-1163](mesh.md) | P1 | S | M10 | feature | done | A name that the net's document no longer has is refused in one line, and `podssh ssh NAME` needs no config file |
 | [T-1164](serve.md) | P1 | S | M10 | measurement | partial | The proof of `podssh up` on a fresh Debian host: the service, the reboot and the latency |
@@ -1198,16 +1198,16 @@ repository and CI).
 | [T-1189](serve.md) | P2 | S | M10 | defect | done | A key added to `authorized_keys` after serve started is refused with no word of SIGHUP |
 | [T-1190](multi.md) | P1 | S | M10 | defect | done | The job tests' harness ends the user's own tmux server when the suite runs inside tmux |
 | [T-1191](repo.md) | P1 | M | M10 | defect | done | The whole suite on a fresh Debian 13 host, as root in a user namespace: seven targets fail |
-| [T-1192](mesh.md) | P1 | S | M10 | defect | open | The upterm interop has failed in each run since it was added: upterm 0.41's session IDs and its certificate's name |
-| [T-1193](reverse.md) | P1 | S | M10 | defect | open | A node in a terminal ends at the end of its 409 window, not a whole backoff after it |
+| [T-1192](mesh.md) | P1 | S | M10 | defect | done | The upterm interop has failed in each run since it was added: upterm 0.41's session IDs and its certificate's name |
+| [T-1193](reverse.md) | P1 | S | M10 | defect | done | A node in a terminal ends at the end of its 409 window, not a whole backoff after it |
 | [T-1194](ssh.md) | P2 | S | M10 | defect | done | A key, certificate or signature file that is a FIFO hangs `keygen` and `agent add` with no line |
-| [T-1195](pipe.md) | P2 | S | M10 | defect | partial | `podssh proxy`'s last line blames TLS where the cleartext road reached the relay and the target refused |
-| [T-1196](release.md) | P2 | S | M10 | defect | open | `podssh update --check` at the newest release checks no signature, and says nothing to do where the newest could not be installed |
+| [T-1195](pipe.md) | P2 | S | M10 | defect | done | `podssh proxy`'s last line blames TLS where the cleartext road reached the relay and the target refused |
+| [T-1196](release.md) | P2 | S | M10 | defect | done | `podssh update --check` at the newest release checks no signature, and says nothing to do where the newest could not be installed |
 | [T-1197](ssh.md) | P3 | S | M10 | defect | partial | `podssh agent remove FILE` keeps the certificate that `ssh-add FILE` added beside the key |
-| [T-1198](pipe.md) | P3 | S | M10 | defect | open | Ctrl-C and SIGTERM of `podssh proxy` and `podssh funnel`: their codes and lines, as `pipe` documents them |
+| [T-1198](pipe.md) | P3 | S | M10 | defect | done | Ctrl-C and SIGTERM of `podssh proxy` and `podssh funnel`: their codes and lines, as `pipe` documents them |
 | [T-1199](cli.md) | P3 | S | M10 | chore | partial | The smaller lines and documents of the third outside black-box pass |
 | [T-1200](ssh.md) | P3 | S | M10 | defect | open | `podssh agent add FILE` adds the key alone, not the certificate `FILE-cert.pub` beside it |
 | [T-1201](relay.md) | P3 | S | M10 | chore | open | A relay failure says each host's own note once: `Failure::lines_unsaid` of podcrates v0.91.0 |
 | [T-1202](relay.md) | P3 | S | M10 | feature | open | `--lease-file` and a relay session budget, the settings that pod-relay v0.91.0 offers |
-| [T-1203](ws.md) | P3 | S | M10 | chore | open | podssh's copy of the node name's causes goes: pod-core's `NameError` says the same words |
+| [T-1203](ws.md) | P3 | S | M10 | chore | done | podssh's copy of the node name's causes goes: pod-core's `NameError` says the same words |
 | [T-1204](repo.md) | P2 | S | M10 | defect | partial | `hostc interop` failed once at random: the node's tunnel was up, the client's CONNECT to its name got squid's 503 |

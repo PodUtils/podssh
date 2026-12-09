@@ -175,7 +175,7 @@ local program to a target, and `podssh proxy` stays a second pump.
 
 1. One adapter per kind, in crates/podssh-cli/src/pipe/remote.rs: it opens
    its road and gives a duplex stream and, at the end, a close reason. The
-   pump does not know the road (`docs/architecture.md:292-294`).
+   pump does not know the road (`docs/architecture.md:297-299`).
 2. `relay:HOST:PORT`: parse as `crates/podssh-cli/src/proxy.rs:381-391` does;
    open with `PodUtils/podssh:crates/podssh-relay/src/open.rs:212-298`. Keep the rules of
    proxy: no Close at the end of input, the ping watcher
@@ -412,7 +412,7 @@ shows that an AF_UNIX or loopback bind works (`docs/design.md:1483-1485`).
   allows the bind. The default is loopback and AF_UNIX; the user can
   configure the address and can turn listening off.
 - Read: five documents still say that podssh never listens:
-  `AGENTS.md:419-447`, `docs/architecture.md:295-312`,
+  `AGENTS.md:419-447`, `docs/architecture.md:300-317`,
   `docs/target-environment.md:99-103`, `SECURITY.md:278-313`, `README.md:48-57`.
 - Read: sandbox A refuses an AF_INET bind and allows an AF_UNIX bind
   (`docs/STATUS.md:539`). The box refuses each `bind`, AF_UNIX too
@@ -500,7 +500,7 @@ Plant: bind with no umask; the check of the mode must fail.
 ## Correction
 
 2026-10-10: three of the five documents already say what the ruling
-allows: `AGENTS.md:419-447`, `docs/architecture.md:295-312` and
+allows: `AGENTS.md:419-447`, `docs/architecture.md:300-317` and
 `docs/target-environment.md:99-103` name a listener that the user asks for,
 after a probe. `SECURITY.md` and `README.md` still said that nothing
 listens, and change here. Step 4's umask 077 makes a socket's file mode
@@ -1423,7 +1423,7 @@ the request's target, would be the proxy that such a program points at.
   takes one client by default, and with `--keep-listening` each client in turn, 8 at once at most,
   each joined to a new instance of the other side (`crates/podssh-cli/src/pipe/serve.rs:1-11`).
 - Read: the operator allows a listener that the user asks for, when a probe allows the bind, on
-  loopback or AF_UNIX by default (`docs/decisions.md:92`; `docs/architecture.md:295-304`); the
+  loopback or AF_UNIX by default (`docs/decisions.md:92`; `docs/architecture.md:300-309`); the
   gate's scan of listeners allows the listener of `pipe` (`scripts/check-repo.py:100-124`).
 - Read: the SOCKS side of `-D` answers once the server's channel opened, so that a client learns
   whether its target was reached (`crates/podssh-ssh/src/socks.rs:1-5`). The relay refuses a target
@@ -2648,7 +2648,7 @@ Merged 2026-11-26 from the worker's draft and built: `cargo test --locked -p pod
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -2660,8 +2660,12 @@ the cause that ended the run (the rule of `AGENTS.md`, section 5: each failure g
 
 ## Premise
 
-- UNVERIFIED: the order in which `proxy` says the failures of the TLS road and of the cleartext fallback; read the
-  proxy's dial (`crates/podssh-cli/src/proxy.rs` and the relay open it calls) first.
+- Verified by reading (draft, no build): `proxy`'s `session` (`crates/podssh-cli/src/proxy.rs`) opens through
+  `h2_road::open`, which calls `pod_relay::open`. After the TLS road failed at each host, `pod_relay::cleartext::last`
+  tries the cleartext road and says each step only as a note ("HOST in cleartext: WHY"); the returned `Failure` stays
+  the TLS road's (the crate's own comment, `open.rs`). So `heard.words(&failure)` and `sysexit(failure.last())` named
+  the TLS failure, as the Problem says. `Failure` now carries `Tried` and `lines_unsaid` (v0.91.0), but nothing of the
+  cleartext road's error: its `why` is `ConnectError`'s text.
 
 ## Approach
 
@@ -2670,9 +2674,32 @@ the cause that ended the run (the rule of `AGENTS.md`, section 5: each failure g
    that says it was the first road.
 2. A table-driven test of the lines: TLS fails then cleartext gets 502, 403, 400; TLS fails and cleartext fails too.
 
+## Decision
+
+The cause is read from the note of the cleartext road: `ConnectError::Refused`'s text ("the relay refused the session:
+HTTP N: BODY") gives the status and body back, a `Refused` is rebuilt, and the crate's own `OpenError::lines` and
+podssh's `sysexit` and `answered` classify it, so no wording of a cause and no table is copied. Lost: a change of
+`pod-relay` to keep the cleartext attempt's error in `Failure` (the right fix; asked of podcrates, see Done, and this
+reader then goes), which a worker may not make; a copy of the cleartext road in podssh. A cleartext road that did not
+reach the relay (no answer, a time-out, a mint cut) leaves the TLS failure as the last line, after the note that said
+why the cleartext road failed. The first road's failure is one line before the cause, not a line at `-v`: `proxy` has
+no verbosity of its own for it. The same read serves `pipe relay:` and `ssh` later (`cleartext_end::of`).
+
 ## Prove
 
 `cargo test -p podssh-cli --test error_lines` (or the proxy's test): one true last line for each row.
+
+## Done
+
+2026-12-09, Linux x86_64, Rust 1.99.0, merged with the batch of 2026-12-09 (the first lead's draft; the second lead's, `draft/w-t1195`, read and not
+merged, COORD-176). `crates/podssh-cli/src/cleartext_end.rs` (new): `of` rebuilds the relay's refusal from the cleartext
+road's note, and the crate's `OpenError::lines`, podssh's `sysexit` and `forwarder::fallback::answered` class it;
+`settle` in `proxy.rs`'s failure arm puts that line last, one line before it that says the first road, TLS, failed, and
+its code (69 refused, 77 policy). A cleartext road with no answer leaves the TLS lines and code. Measured: the cli lib
+suite (1615, `cleartext_end`'s table of 502, 403, 400 of port 25, 403 with no body and two failures with no answer, each
+row with its own target), `--test proxy_exit`, clippy `-D warnings`: passed. Not run: the Problem's command against a
+relay whose certificate this host does not trust. Asked of podcrates (COORD-177): a `Tried` of the cleartext road in
+`Failure`, so that the class comes from the type and not from the note's words.
 
 # T-1198: Ctrl-C and SIGTERM of `podssh proxy` and `podssh funnel`: their codes and lines, as `pipe` documents them
 
@@ -2681,7 +2708,7 @@ the cause that ended the run (the rule of `AGENTS.md`, section 5: each failure g
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -2691,7 +2718,11 @@ manual says only "stop the funnel with Ctrl-C". Reproduced twice (the line after
 
 ## Premise
 
-- UNVERIFIED: the signal paths of `proxy` and `funnel` (`crates/podssh-cli/src/proxy.rs`, `crates/podssh-cli/src/funnel*`).
+- Verified by reading (draft, no build): `proxy` has no signal handler on any road: its end is the target's or
+  stdin's, so a SIGINT that a shell left ignored (a background job) and a closed stdin give 0 with no line; a
+  SIGINT that is not ignored kills the process with no line. `funnel` stops through `node_upgrade::stop_signal`, which
+  sets a watch; the road says "stopped" and returns 0; the visitors' tasks keep saying lines (the "closed before a whole
+  head" of a visitor cut by the stop) until the process exits. `pipe` gives 128 + N (`pipe/serve.rs`, `Interrupt`).
 
 ## Approach
 
@@ -2700,6 +2731,32 @@ manual says only "stop the funnel with Ctrl-C". Reproduced twice (the line after
 2. No line after "stopped": the tunnel's close at a stop is not a failure.
 3. A test of each command at SIGINT and SIGTERM.
 
+## Decision
+
+One rule, `pipe`'s: a stop by signal is 128 + N, 130 at SIGINT and 143 at SIGTERM, with one line that names the
+signal (`proxy`) or the funnel's "stopped" (`funnel`), and nothing after it (a line that a stop caused is dropped by the
+funnel's `say`). `crate::stop_signal` holds it: `Signals` registers both at once; `proxy` takes them in a thread that
+says its line, appends its session log line, and exits; `funnel` keeps its graceful stop and maps its 0 to the
+signal's code. Lost: 0 for a stop that was asked (a service that is stopped on purpose would be a success; systemd's
+`SuccessExitStatus=143` says it for a unit, and a shell's `$?` of 130 is what `pipe` and every Unix command give);
+one rule for the pair with `pipe` wins. Lost: reusing `pipe`'s `Interrupt`, which is private to the pipe's module and
+tied to its SIGHUP and Ctrl-Break (130 there for a program); its names stay in `pipe::children::named`.
+A signal ignored at the start stays ignored, as `hangup` keeps it (`hangup::ignored`): a shell with no job control
+ignores a background job's SIGINT so that Ctrl-C at the foreground does not end it, and nohup does the same. Lost (the
+draft's first reading): registering both even then, which would end each background proxy of a script at one Ctrl-C;
+such a run stops at SIGTERM (143) or at its stdin's end.
+
 ## Prove
 
-`cargo test -p podssh-cli --test funnel --test proxy` (the signal rows).
+`cargo test -p podssh-cli --lib stop_signal` and `cargo test -p podssh-cli --test proxy_signal --test funnel_opentunnel` (the
+signal rows).
+
+## Done
+
+2026-12-09, Linux x86_64, Rust 1.99.0, merged with the batch of 2026-12-09. `crates/podssh-cli/src/stop_signal.rs` (new): `Signals` takes SIGINT and
+SIGTERM at once, except one that was ignored at the start (`hangup::ignored`); `proxy` stops in a thread that says its
+line, appends the session log's line and exits 130 or 143; `funnel`'s `serve` maps its 0 after a stop to the signal's code,
+and its `say` drops each line after the stop but "stopped". The manual: EXIT STATUS rows 130 and 143, the notes of
+`funnel` and of `proxy`. Measured: the cli lib suite (1615, `stop_signal`'s test among them), `--test proxy_signal`,
+`--test funnel_opentunnel` (its signal test on the OpenTunnel road), `--test man_page`, clippy `-D warnings`: passed. The
+quick tunnel's stop is not run by a test: it needs Cloudflare's edge, and its code path is the same `serve`.

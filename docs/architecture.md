@@ -143,7 +143,10 @@ the user gives. For each host, `podssh-ws` connects with the dial of
    with its subdomains, `*`, or a block `ADDR/BITS` for each address inside
    it, never a name (T-316), as curl, Go and Python's requests read it.
 2. Else directly. The address comes from, in order: an IP literal, a pinned
-   address (`--relay-addr`), the system resolver, an address that carried a
+   address (`--relay-addr`), the system's hosts file (`/etc/hosts`; read with
+   a bound of 1 MiB, and a line that is not UTF-8 passed over, T-1161), the
+   system resolver (1 s at most, so that a host with no resolver does not
+   hold the cache back), an address that carried a
    session to the name in the last 7 days (`relay-addresses.json` in the
    cache, T-344), DNS over HTTPS by IP literal, and last an older address
    that carried one. DNS over HTTPS asks Cloudflare's and Google's
@@ -156,7 +159,9 @@ the user gives. For each host, `podssh-ws` connects with the dial of
    an address of the cache at which a host fails as no relay would (TLS
    refuses the name, the upgrade breaks, another server answers) is
    forgotten. `podssh doctor` names the source of each address that it
-   reached.
+   reached. A name that no source resolves ends its line with the hint to
+   pin its address with `--relay-addr HOST=IP` (`PIN_HINT`,
+   `crates/podssh-ws/src/unresolved.rs`; the doctor says the same words).
 3. TLS with a verified certificate for the relay's name, then the
    WebSocket upgrade. One ClientHello offers TLS 1.3 first, and TLS 1.2
    with ECDHE and AES-GCM or ChaCha20-Poly1305, for a proxy that intercepts
@@ -403,6 +408,7 @@ session whose output nobody reads.
 | --- | --- | --- | --- |
 | Each step of reaching a relay host: the proxy and TCP, TLS, the upgrade, a mint | 20 s | `CONNECT_TIMEOUT`, `crates/podssh-relay/src/open.rs` | The next relay host |
 | One relay host, its mint included | 45 s | `HOST_DEADLINE`, `crates/podssh-relay/src/open.rs` | "the relay host did not answer within 45 s", and the next relay host |
+| The system resolver (T-1161) | 1 s | `SYSTEM_WITHIN`, `crates/podssh-ws/src/resolve.rs` | "the system's resolver gave no answer in time", and the next source |
 | The connection to one resolver of DNS over HTTPS; its answers | 3 s; 5 s | `CONNECT`, `EACH`, `PodUtils/podcrates:crates/pod-dns/src/settings.rs` | "no connection within 3 s" or "timed out", and the next resolver |
 | With `PODSSH_ECH`: the read of a name's `HTTPS` record; the answer to a sealed hello (T-642) | 4 s; 10 s, or the step's bound when it is less | `READ_WITHIN`, `SEALED_WAIT`, `PodUtils/podcrates:crates/pod-tls/src/ech/road.rs` | The hello goes plain, and the name is asked again 30 s later; the hello goes plain on a new connection, and the name is left alone for 5 minutes (`strict`: the connection fails) |
 | The addresses of a source with another after it: the cache's, or those of DNS over HTTPS before an old address | 4 s | `SOURCE_WAIT`, `PodUtils/podcrates:crates/pod-core/src/dial.rs` | "no address of this source answered within 4 s", and the next source; DNS over HTTPS ends 4 s before the step's limit, for the old address |

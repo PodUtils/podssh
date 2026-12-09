@@ -228,6 +228,7 @@ pub fn enter(verb: &str, supervisor: bool, words: &[OsString], err: &mut dyn Wri
         "verb": verb,
         "pid": std::process::id(),
         "supervised": supervisor,
+        "title": super::title::shown(),
         "run": null,
         "words": words.iter().map(|w| w.to_string_lossy().into_owned()).collect::<Vec<_>>(),
         "log": null,

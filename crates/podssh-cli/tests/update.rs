@@ -383,6 +383,35 @@ async fn this_build_s_release_or_a_newer_build_is_nothing_to_do_and_an_old_one_i
     assert_eq!(std::fs::read(&stand.exe).unwrap(), binary);
 }
 
+/// `--check` at the newest release checks its signature (T-1196): a release
+/// signed as expected says so, one signed under the old name is refused (65).
+#[tokio::test]
+async fn check_at_the_newest_release_checks_its_signature() {
+    let stand = Stand::new("check-newest").await;
+    let binary = b"a binary of the release".to_vec();
+    stand.release(TAG, &binary, stand.sums_of(&binary), &Leaf::of_tag(TAG));
+    stand.list(&[TAG]);
+    let (result, out) = run(&stand.options("1.0.0-beta.3"), true, None).await;
+    assert!(result.is_ok(), "{result:?}\n{out}");
+    assert!(out.contains(&format!("SHA256SUMS of {TAG}: signed by")), "{out}");
+    assert!(out.contains("podssh 1.0.0-beta.3 is the newest release, signed as expected: nothing to do"), "{out}");
+    assert!(!out.contains("would replace") && !stand.binary_asked());
+    stand.assert_untouched();
+    // The newest signed under the old name: no "nothing to do", the refusal and its code.
+    let old = Stand::new("check-newest-old").await;
+    let mut leaf = Leaf::of_tag(TAG);
+    leaf.uri = leaf.uri.replace(REPO, "Azathothas/podssh");
+    old.release(TAG, &binary, old.sums_of(&binary), &leaf);
+    old.list(&[TAG]);
+    let (result, out) = run(&old.options("1.0.0-beta.3"), true, None).await;
+    let code = result.as_ref().err().map(podssh_cli::update::code);
+    let why = refused(result);
+    assert!(why.contains("was signed under the repository's old name, before it moved"), "{why}");
+    assert!(!out.contains("nothing to do"), "{out}");
+    assert_eq!(code, Some(65));
+    old.assert_untouched();
+}
+
 #[tokio::test]
 async fn a_release_that_is_not_there_and_a_loop_of_redirects_are_unavailable() {
     let stand = Stand::new("missing").await;

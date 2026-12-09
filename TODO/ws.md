@@ -1988,7 +1988,7 @@ command says what to do. Four of the eight release binaries are for Windows and 
 - Read: `windows-sys` 0.61 is already a dependency of `podssh-relay` on Windows
   (`crates/podssh-relay/Cargo.toml:297-298`), a crate with no C; `rustls-native-certs` 0.8.4,
   `schannel` and `security-framework` are in the lock through other crates
-  (`Cargo.lock:6928-6929`).
+  (`Cargo.lock:6949-6950`).
 - Read: one proxy that re-terminates TLS was measured, with its CA in `SSL_CERT_FILE` and in the
   system's store of Linux (`docs/target-environment.md:61-67`).
 - Inferred: on macOS, `/etc/ssl/cert.pem` lacks a root that an administrator added to a keychain;
@@ -2324,7 +2324,7 @@ The test target `doh_wire`, the tests `resolve` of the library and the fixtures 
 A host whose clock is wrong sees each certificate as expired, or as not valid yet. `doctor` says
 that certificates are checked against this host's clock, and gives its reading; `ssh`, `proxy`
 and each other command print rustls's words alone. An error should tell what to do
-(`docs/architecture.md:345`).
+(`docs/architecture.md:350`).
 
 ## Premise
 
@@ -2333,7 +2333,7 @@ and each other command print rustls's words alone. An error should tell what to 
 - Read: the other commands print the error's text: `PodUtils/podssh:crates/podssh-ws/src/client.rs:142` says "TLS
   with the relay failed: {why}"; the TLS of IRC and of the quick tunnel's edge gives the text of
   `PodUtils/podssh:crates/podssh-ws/src/tls.rs:151` (`crates/podssh-relay/src/quick/edge.rs:162-164`).
-- Read: rustls 0.23.46 (`Cargo.lock:6878-6879`) has the errors `Expired`, `ExpiredContext`,
+- Read: rustls 0.23.46 (`Cargo.lock:6899-6900`) has the errors `Expired`, `ExpiredContext`,
   `NotValidYet` and `NotValidYetContext`, and writes the two with a context as "certificate
   expired: verification time" and "certificate not valid yet: verification time" (its
   `src/error.rs`, read in cargo's registry); doctor's match of the text ("expired", "not valid
@@ -2454,7 +2454,7 @@ host has.
   `pipe tcp:` and a target of `-R`, each to an address that the user gives.
 - Read: with no proxy, `doctor` reaches addresses already: DNS over HTTPS to the resolvers'
   address literals (`crates/podssh-cli/src/doctor/net.rs:334-405`;
-  `crates/podssh-ws/src/resolve.rs:27-34`), each checked by TLS for its address
+  `crates/podssh-ws/src/resolve.rs:29-36`), each checked by TLS for its address
   (`PodUtils/podssh:crates/podssh-ws/src/resolve.rs:173-183`).
 - Read: the proxy of the measured sandbox gave `200` for public names on ports 443, 80 and 8443,
   and `403 not a public host` for private and metadata addresses
@@ -2748,7 +2748,7 @@ falls back to the edge's fixed names after a wasted attempt; other lookups of Do
 ## Premise
 
 - Read: `doh_srv` dials each resolver by its address through the proxy
-  (`crates/podssh-ws/src/resolve.rs:159`).
+  (`crates/podssh-ws/src/resolve.rs:184`).
 
 ## Approach
 
@@ -3129,7 +3129,7 @@ Read at `2042200`:
 - TLS has podssh's own provider and no other: `Cargo.toml:81` says "default-features = false and NO
   crypto provider feature."; its parts (`PodUtils/podssh:crates/podssh-ws/src/crypto/`) hold no HPKE, which rustls's ECH
   needs, and aws-lc's is C, which `podssh-ws` may not hold (rule 4 of `AGENTS.md`).
-- The resolvers are compiled in (`crates/podssh-ws/src/resolve.rs:68`), and are asked through the proxy
+- The resolvers are compiled in (`crates/podssh-ws/src/resolve.rs:93`), and are asked through the proxy
   (T-405).
 
 ## Approach
@@ -4267,7 +4267,7 @@ Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcr
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -4284,7 +4284,7 @@ again with the pin switched inside one session.
 - Read: `pod-dns` reads no host file itself (`grep -rn /etc/hosts` in its sources finds none). The system resolver is
   the C library's lookup, which on musl reads `/etc/hosts` before it asks a server. So the claim that `/etc/hosts` is
   ignored is not read from the code. UNVERIFIED: the claim, and the 5727 ms.
-- Read: podssh gives the resolver its settings in `crates/podssh-ws/src/resolve.rs:53`, with pod-dns's defaults for
+- Read: podssh gives the resolver its settings in `crates/podssh-ws/src/resolve.rs:72`, with pod-dns's defaults for
   the bound of one resolver (`each`, 5 s), the connection to one (`connect`, 3 s) and the system resolver's
   (`system`, none: the lookup's deadline), so a dead resolver costs up to the deadline of the lookup
   (PodUtils/podcrates:crates/pod-dns/src/settings.rs).
@@ -4294,13 +4294,29 @@ again with the pin switched inside one session.
 ## Approach
 
 1. Measure first, with the pin toggled inside one session, on a host with no resolver: the time of each source.
-2. podssh's settings (`crates/podssh-ws/src/resolve.rs:53`): `system` bounded at about 1 s and `each` at about 1 s
+2. podssh's settings (`crates/podssh-ws/src/resolve.rs:72`): `system` bounded at about 1 s and `each` at about 1 s
    for the relay's host names, so one bounded DoH attempt precedes the old cache. The change is in podssh's own
    settings and needs no change of the crate.
 3. The line of a session whose name did not resolve ends with the hint "pin its address with --relay-addr HOST=IP, or
    keep one in relay-addresses.json" (the doctor's words, one place).
 4. If the order or the serial asking of the resolvers must change in `pod-dns` (a host file read first, a parallel
    ask), it is an ask of podcrates: COORD-167, ask 1, GitHub #403.
+
+## Decision
+
+- The pin comes first already, so a seeded address is used at once. The cache comes after the system resolver in
+  `Source::ORDER`, and the order is the crate's. podssh bounds the system resolver at 1 s (`SYSTEM_WITHIN`), so a host
+  with no resolver waits 1 s, not the lookup's deadline, before the cache. Lost: a bound of 0 (a working resolver
+  that answers in 1.2 s would be skipped on a slow link); the cache before the system resolver (an ask of podcrates,
+  below).
+- The hosts file is `/etc/hosts` (on Windows `%SystemRoot%\System32\drivers\etc\hosts`), given in
+  `resolve::settings`. The size bound and the lines that are not UTF-8 are pod-dns's (`HOSTS_MAX`, 1 MiB, lossy).
+  Lost: a read in podssh (a second copy of a capability that the crate has).
+- The step of DNS over HTTPS keeps the crate's default of 1 s (`Settings::step`) and its stagger: the six resolvers
+  in series of the report are gone at `v0.91.0`. Lost: a setting of podssh's own, which only repeats the default.
+- The hint is one constant, `unresolved::PIN_HINT`, which `told` appends and the doctor's two lines use; the
+  placeholder `HOST` stays, as the doctor had it. With several relay hosts each line carries it. Lost: the hint once
+  after the last line (the lines are built apart, and the hint belongs to a name).
 
 ## Prove
 
@@ -4313,6 +4329,27 @@ cargo test -p podssh-cli --lib doctor::names
 - A table test with stand-in resolvers that never answer: the lookup ends within the bounds, and the line holds the
   hint. UNVERIFIED: the first connect with no resolver and no pin under 1.5 s; with a pin the time of a working
   resolver (about 670 ms).
+
+## Correction
+
+- The Premise's order is the old one. At `v0.91.0` `Source::ORDER` has seven sources: literal, pin, hosts, system,
+  cache, DNS over HTTPS, old cache; `Settings` has `hosts` (read before the system resolver) and `step` (1 s for the
+  whole step of DNS over HTTPS) and `stagger`. COORD-167 ask 1 landed in the crate; what is left is podssh's own
+  settings. The Premise's "reads no host file" is true of podssh, which gave none.
+- Approach 2 says `each` at about 1 s: not needed, because `step` bounds the whole step. Only `system` is set.
+
+## Done
+
+2026-12-09, Linux x86_64, Rust 1.99.0, merged with the batch of 2026-12-09, on podcrates `v0.91.0`:
+- `crates/podssh-ws/src/resolve.rs`: `settings` gives `hosts` (`hosts_file`: `/etc/hosts`, or Windows' under
+  `SystemRoot`) and `system: Some(SYSTEM_WITHIN)` (1 s); `resolve_tests.rs` holds the bounds in one table and a hosts
+  file with a line that is not UTF-8, which resolves with source `Hosts`.
+- `crates/podssh-ws/src/unresolved.rs`: `PIN_HINT`, appended by `told`; `doctor/names.rs` says the same words.
+- The manual (`man/facts.rs`, item DNS) and `docs/architecture.md` (the order and the table of bounds).
+Measured: `cargo test -p podssh-ws --lib` (85), `-p podssh-cli --lib` (1615, `doctor::names` and
+`ssh::transport::after` among them), `--test man_page`, clippy `-D warnings`: passed. Not measured: a first connect on a
+host with no resolver and no pin (1 s of the system resolver, then the cache). Asked of podcrates (COORD-177): the cache
+before the system resolver, and optionally a typed hint in `Unresolved`.
 
 # T-1173: The client's defaults for a web app's look: a browser-shaped HTTP/2 and Encrypted Client Hello where the host has a record
 
@@ -4501,7 +4538,7 @@ and `--test devtunnel` passed, clippy with `podssh-cli/devtunnel` and `podssh-re
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -4520,3 +4557,10 @@ and `--test devtunnel` passed, clippy with `podssh-cli/devtunnel` and `podssh-re
 ## Prove
 
 `cargo test -p podssh-ws --lib names` and `cargo test -p podssh-cli --test man_page`.
+
+## Done
+
+2026-12-09, Linux x86_64, Rust 1.99.0, merged with the batch of 2026-12-09. `crates/podssh-ws/src/names.rs` re-exports pod-core's `check_named` and
+`NODE_NAME_MOST`; `node_name_refusal` is `check_named(..).err()`; `node_name_cause`, its two clauses and `shown` are gone.
+Measured: the table of `names` in `cargo test -p podssh-ws --lib` (85) and each caller's tests in `-p podssh-cli --lib`
+(1615), clippy `-D warnings`: passed.

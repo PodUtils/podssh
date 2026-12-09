@@ -2199,7 +2199,7 @@ a reviewer can see it.
 
 ## Premise
 
-Read: the rule as written is rule 3 of `docs/architecture.md:295-312` (the
+Read: the rule as written is rule 3 of `docs/architecture.md:300-317` (the
 bind check of `podssh doctor` is the one exception), rule 3 of
 `docs/target-environment.md:99-103`, and rule 2 of AGENTS.md, section 5. The
 operator ruled on 2026-10-08 (`docs/decisions.md`): Q1 allows a local
@@ -2284,7 +2284,7 @@ allowance".
   files, and a plant at each run (one `TcpListener::bind` in
   `crates/podssh-ws/src` of a temporary tree must be found). It prints the
   files read and the uses within the allowance.
-- The documents already state the rule as ruled (`docs/architecture.md:295-312`,
+- The documents already state the rule as ruled (`docs/architecture.md:300-317`,
   `docs/target-environment.md:99-103`, `AGENTS.md`, section 5): nothing to
   change there. `docs/development.md`, "Checks": the scan.
 - Prove: `python scripts/check-repo.py`: exit 0, "265 Rust files read; 32
@@ -7445,7 +7445,7 @@ hold (`Commit::Durable`, `InstalledUnconfirmed`, `InPlace`), and changes nothing
     `std::fs::rename(&tmp, &final_path)` (line 240).
   - `crates/podssh-relay/src/serve/reverse/pairs.rs:462` `pub(crate) fn write_private` (the relay role's file of pairs,
     and through `crates/podssh-relay/src/serve/usage.rs:305` its file of counts): the rename at line 466.
-  - `crates/podssh-cli/src/detach/lock.rs:330` `fn write_record` (`detached/NAME.json`, mode 0600): `if
+  - `crates/podssh-cli/src/detach/lock.rs:331` `fn write_record` (`detached/NAME.json`, mode 0600): `if
     written.is_err() || std::fs::rename(&part, path).is_err()` (line 333), with no sync at all.
   None of the five syncs the directory after the rename.
 - The others that write through a new file, or sync a directory, are not such a replace (see `## Decision`):
@@ -8706,7 +8706,7 @@ host; each is fixed or made to skip with a true line.
 1. `mux` `a_deep_cache_puts_the_socket_in_the_short_place` (`crates/podssh-cli/tests/mux.rs:421`): the socket went to
    `/run/user/0/podssh/mux/...`, where the test wants another short place.
 2. `node_restart_service` `a_service_node_waits_out_a_409_past_30_s_and_a_node_in_a_terminal_ends_at_30_s`
-   (`crates/podssh-cli/tests/node_restart_service.rs:96`): the node in a terminal kept waiting out the 409 (3599 s)
+   (`crates/podssh-cli/tests/node_restart_service.rs:98`): the node in a terminal kept waiting out the 409 (3599 s)
    where it should end at 30 s.
 3. `persist_forwards` `ctrl_c_ends_persist_n_as_interrupted_up_and_waiting` and
    `w_and_l_say_a_down_target_and_a_policy_s_refusal_alike` (`crates/podssh-cli/tests/persist_forwards.rs:381`):

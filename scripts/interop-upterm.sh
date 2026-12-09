@@ -107,6 +107,9 @@ image_of() {
 }
 ALPINE=$(image_of "$REPO/images/box/Dockerfile") || die "Alpine's image did not pull"
 
+# uptermd's key, which signs its host certificate for each --hostname: a client checks the name that it
+# dialed against those principals, as upterm's own does (x/crypto's knownhosts), so the run's guests that
+# dial 127.0.0.1 need it there beside uptermd.test, the name that the upterm host dials.
 # uptermd's key, which signs its host certificate; the user's key, which the
 # host's guests and its sshd let in; another authority, for the plant.
 mkdir -p "$W/k"
@@ -126,7 +129,7 @@ grep -q "$UPTERM_VERSION" "$W/version.log" &&
 timeout 60 "$ENGINE" network create "$NET" >/dev/null 2>&1 || die "no network for the run"
 timeout 120 "$ENGINE" run -d --name podssh-upterm-d --network "$NET" --network-alias uptermd.test \
     -p "127.0.0.1:$PORT:8080" -v "$W/up:/u:ro" -v "$W/k:/k:ro" "$ALPINE" \
-    /u/uptermd --ssh-addr 0.0.0.0:2222 --ws-addr 0.0.0.0:8080 --hostname uptermd.test \
+    /u/uptermd --ssh-addr 0.0.0.0:2222 --ws-addr 0.0.0.0:8080 --hostname uptermd.test,127.0.0.1 \
     --private-key /k/uptermd >"$W/d.log" 2>&1 || die "uptermd did not start: $(tail -3 "$W/d.log")"
 
 # The host: sshd on its loopback for root by the user's key, and upterm's
@@ -183,7 +186,10 @@ rc=$?
 
 podssh_to "$W/known_hosts" "no-such-session" 'echo no' >"$W/gone.out" 2>"$W/gone.err"
 rc=$?
-[ "$rc" = 255 ] && grep -q "knows no session no-such-session" "$W/gone.err" &&
+# uptermd's refusal comes as its banner ("isn't a session on this relay", the SSH proxy of an uptermd that
+# routes by node) or, with no SSH proxy in front, as the WebSocket's Close that podssh words as "knows no
+# session".
+[ "$rc" = 255 ] && grep -q -e "knows no session no-such-session" -e "isn't a session on this relay" "$W/gone.err" &&
     ok upterm.gone "a session that uptermd knows not: refused in its words (255)" ||
     bad upterm.gone "an unknown session: exit $rc" "$W/gone.err"
 
@@ -194,7 +200,8 @@ timeout 120 ssh -F /dev/null -i "$W/k/user" -o IdentitiesOnly=yes -o UserKnownHo
 rc=$?
 # The session's own shell takes the command, or uptermd lets the login in and
 # the host's terminal answers: OpenSSH's login is what is under test.
-grep -q -i "permission denied\|host key verification failed" "$W/proxy.err" &&
+grep -q -i "permission denied\|host key verification failed\|kex_exchange_identification\|connection closed\|certificate invalid" \
+    "$W/proxy.err" &&
     bad upterm.proxy "OpenSSH through podssh proxy: exit $rc" "$W/proxy.err" ||
     ok upterm.proxy "OpenSSH's ProxyCommand podssh proxy upterm+ws://...: logged in to uptermd (exit $rc)"
 

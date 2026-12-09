@@ -68,14 +68,11 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
 8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). The five drafts of the second
    outside pass of 2026-12-04 (#1128 to #1132) are on `main` (2026-12-09); their history stays on `draft/merge-1128`.
-   T-1182, T-1177, T-1183, T-1187, T-1186, T-1189, T-1191 and T-1188 (its rest blocked on COORD-172) are on `main`. Each
-   draft that waits is pushed as `draft/<branch>`, in the order of its merge (the take of podcrates `v0.91.0` is on
-   `main`): T-1192 (`w-t1192`); T-1193 (`w-t1193`); T-1203 (`w-t1202`); T-1161 (`w-t1161`); T-1157 (`w-t1157`); T-1196
-   (`w-t1196`); T-1198 (`w-t1198`); T-1175's item 1 (`w-t1175`); T-1158 (`w-t1158`); T-1184 and T-1185 (`w-t1184`,
-   `eab931f`, `9aa06eb`); T-1166 (`w-t1166`, `637f015`); T-1172 (`w-t1172`, `6be02c6`); T-1168 (`w-t1168`, `916d0fe`). A
-   worker drafts T-1202 (`w-t1202b`). T-1195 is the second lead's: both leads drafted it, and the first lead's draft
-   (`draft/w-t1195-first`) is there to read, not to merge; it asks podcrates that `pod_relay::Failure` keep the
-   cleartext road's error.
+   T-1182, T-1177, T-1183, T-1187, T-1186, T-1189, T-1191 and T-1188 (its rest blocked on COORD-172) are on `main`, and
+   so are the take of podcrates `v0.91.0`, T-1192, T-1193, T-1203, T-1196, T-1198, T-1195, T-1161 and T-1157. Each draft
+   that waits is pushed as `draft/<branch>`, in the order of its merge: T-1175's item 1 (`w-t1175`); T-1202 (`w-t1202b`);
+   T-1158 (`w-t1158`); T-1184 and T-1185 (`w-t1184`, `eab931f`, `9aa06eb`); T-1166 (`w-t1166`, `637f015`); T-1172
+   (`w-t1172`, `6be02c6`); T-1168 (`w-t1168`, `916d0fe`).
    A second lead (a session started 2026-12-09 09:47 UTC) takes none of them; it holds the third outside
    black-box pass of T-809 (funnel, share, proxy, pipe, chat, update and keygen, on `main`), and names each entry it takes here first: T-1173, T-1176, T-1197, T-1199 and T-1204 (drafts on `draft/w-t1176`, `draft/w-t1197`, `draft/w-t1199`; T-1195, claimed first by the first lead, released by COORD-176, #414); the pass filed T-1194 to T-1199, and T-1197's draft filed T-1200.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
@@ -117,7 +114,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1135 entries: 18 open, 26 partial, 21 blocked, 1070 done.
+`TODO/INDEX.md` holds 1135 entries: 11 open, 25 partial, 21 blocked, 1078 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

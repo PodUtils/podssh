@@ -70,7 +70,7 @@ GitHub #2, not verified here: the relay's `/trace` dials `[V6]:8079`.
    `split_host_port` (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:356-375`).
 5. Messages use `podssh_ws::dial::authority` (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:336-343`),
    not `host:port` (`crates/podssh-cli/src/ssh/transport.rs:189`,
-   `crates/podssh-cli/src/proxy.rs:310`, where it is used since this entry). `known_hosts` keeps the literal as
+   `crates/podssh-cli/src/proxy.rs:311`, where it is used since this entry). `known_hosts` keeps the literal as
    typed: `host_name` writes `[V6]:PORT` as OpenSSH does
    (`crates/podssh-ssh/src/known_hosts.rs:89-96`).
 6. Same commit: `docs/cli.md` (lines 62-75 at `3cbf215`), the help at
@@ -3086,7 +3086,7 @@ node at its next line, often "online again" after a reconnect. A server then has
   `crates/podssh-cli/src/node_derp.rs:342`, `crates/podssh-cli/src/node_iroh.rs:357`), as are 40
   more sites in `crates/podssh-cli/src` and 4 in `crates/podssh-ssh/src` (2026-11-01, a search for
   `eprintln!`, `println!`, `eprint!` and `print!`).
-- Read: after ready a detached child's stderr is its log (`crates/podssh-cli/src/detach/child.rs:256`).
+- Read: after ready a detached child's stderr is its log (`crates/podssh-cli/src/detach/child.rs:251`).
 - Read in Rust's documentation: `eprintln!` "panics if writing to io::stderr fails"; only EBADF is
   ignored.
 - Read: `crates/podssh-ssh/src/log.rs:135` already writes its lines and ignores a failure.
@@ -3156,7 +3156,7 @@ not a run of `ssh -f`.
 ## Premise
 
 - Read: T-380's parent returns once the child said ready, and nothing watches the child after that
-  (`crates/podssh-cli/src/detach/mod.rs:196`).
+  (`crates/podssh-cli/src/detach/mod.rs:197`).
 - Read: the node retries its relay for ever within its process (`PodUtils/podssh:crates/podssh-relay/src/open.rs:429`,
   its backoff); what ends the process ends the tunnel.
 - Read in d-mon's code: a supervisor of one `poll` loop that restarts its program, with a cap that
@@ -3240,7 +3240,7 @@ or stop it, but by `kill` of a pid that may have been reused.
 ## Premise
 
 - Read: T-380's files are in `detached/` of the state directory; there is no lock
-  (`crates/podssh-cli/src/detach/mod.rs:83`).
+  (`crates/podssh-cli/src/detach/mod.rs:84`).
 - Read: `session start` probes its socket before it binds, and two starts can pass the probe
   (`crates/podssh-cli/src/session/daemon.rs:174`).
 - Read in d-mon's code: a `flock` on the pid file, which `status` and `stop` test by taking it
@@ -3474,8 +3474,8 @@ working directory, which an unmount then refuses.
 ## Premise
 
 - Read: `leave` returns false when `/dev/null` does not open, and the child then ends with 75
-  (`crates/podssh-cli/src/detach/child.rs:284`).
-- Read: the rotation is `fs::copy` and then `set_len(0)` (`crates/podssh-cli/src/detach/child.rs:128`).
+  (`crates/podssh-cli/src/detach/child.rs:279`).
+- Read: the rotation is `fs::copy` and then `set_len(0)` (`crates/podssh-cli/src/detach/child.rs:130`).
 - Read: no code removes a file of `detached/` (2026-11-01, a search of `crates/podssh-cli/src/detach`).
 
 ## Approach
@@ -4401,7 +4401,7 @@ podssh (70). Lost: 73, which `node --print-unit` keeps for now (that file is of 
 to `deliver` later). A stdout closed at the start (`>&-`) is not told apart. The draft read it by its mode (descriptor 1 is /dev/null
 opened for reading and writing, as Rust's runtime opens it there) and failed each write of every command; the merge
 dropped that, because a daemon, systemd's `StandardOutput=null` and `--detach`'s own child
-(`crates/podssh-cli/src/detach/child.rs:242`) each open /dev/null so for a stdout meant to be thrown away, so that each
+(`crates/podssh-cli/src/detach/child.rs:237`) each open /dev/null so for a stdout meant to be thrown away, so that each
 write of a detached run would fail. Lost: that check; `keygen -l >&-` stays exit 0 with
 its output lost, as in OpenSSH's `ssh-keygen`.
 Asked of podcrates (a COORD issue for the lead): a class of pod-core for an output that could not be written.
@@ -4504,7 +4504,7 @@ the tag, and each release through `v1.1.0-beta.3` was signed under the repositor
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/update/mod.rs:274` (the last release before the move) and T-683's Decision: "No
+- Read: `crates/podssh-cli/src/update/mod.rs:286` (the last release before the move) and T-683's Decision: "No
   bridge release and no second signer" (the operator, 2026-11-05).
 - Read: pod-release (PodUtils/podcrates:crates/pod-release/src/update.rs at `v0.85.0`) makes the identity from the
   repository that it downloads from (`Source::identity`), and adds the hint of Sigstore's roots to each refusal of
@@ -4513,7 +4513,7 @@ the tag, and each release through `v1.1.0-beta.3` was signed under the repositor
 ## Approach
 
 1. podssh's part, now: a refusal of a release through `v1.1.0-beta.3` whose cause names this build's identity is
-   said as it is (`moved`, `crates/podssh-cli/src/update/mod.rs:279`): the release was signed under the repository's
+   said as it is (`moved`, `crates/podssh-cli/src/update/mod.rs:291`): the release was signed under the repository's
    old name, before it moved, this build takes only PodUtils/podssh's signature, and its page; with no hint of the
    roots. 65 as before.
 2. The operator's question (a change of T-683's ruling): should this build take the old signer for the tags through
@@ -4556,7 +4556,7 @@ Drafted 2026-11-25 by a drafting agent.
 
 Merged 2026-11-25 from the worker's draft and built: `cargo test --locked -p podssh-ssh -p podssh-relay -p podssh-cli --no-fail-fast` 374 binaries passed after the merge's repairs (below); `cargo clippy --locked --all-targets -- -D warnings` clean, also for `x86_64-pc-windows-gnu`; `llms.txt` and `llms-full.txt` made again. The true line for a release signed under the former name is in; accepting that signer waits for the owner's ruling (`TODO/PROGRESS.md`, "Questions for the operator") and pod-release's list of former signers (COORD-153, #363).
 
-2026-11-27: podcrates `v0.86.0` (PodUtils/podcrates@T-1411) delivered `Source::former` and limited the Sigstore roots hint to `Unverified::Chain`. `moved` (`crates/podssh-cli/src/update/mod.rs:279`) still finds `"; nothing was replaced"`, `Source::former` stays empty until the owner rules, and `crates/podssh-cli/tests/update.rs` (18 passed) verifies both `Unverified::Bundle` (no roots hint) and `Unverified::Chain` (`"download the release by hand"`).
+2026-11-27: podcrates `v0.86.0` (PodUtils/podcrates@T-1411) delivered `Source::former` and limited the Sigstore roots hint to `Unverified::Chain`. `moved` (`crates/podssh-cli/src/update/mod.rs:291`) still finds `"; nothing was replaced"`, `Source::former` stays empty until the owner rules, and `crates/podssh-cli/tests/update.rs` (18 passed) verifies both `Unverified::Bundle` (no roots hint) and `Unverified::Chain` (`"download the release by hand"`).
 
 
 # T-968: `update` takes a stray word

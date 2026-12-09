@@ -348,7 +348,7 @@ mod exec {
                 return Some(path);
             }
         }
-        let arg0 = PathBuf::from(std::env::args_os().next()?);
+        let arg0 = PathBuf::from(crate::detach::title::args_os().into_iter().next()?);
         if arg0.components().count() > 1 {
             return arg0.is_file().then_some(arg0);
         }

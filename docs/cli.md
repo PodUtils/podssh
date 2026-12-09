@@ -418,7 +418,8 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   guests reach it (T-495).** A WebSocket to the uptermd at HOST, port 443
   by default, through `HTTPS_PROXY` when one is set, its TLS checked with
   podssh's trust (`crates/podssh-ws/src/upterm.rs`): the upgrade of `/`
-  with `Authorization: Basic` of `SESSION:` and `Upterm-Client-Version:
+  with `Authorization: Basic` of `SESSION` (a bare ID gets a colon and no
+  node; `ID:NODE`, the user that upterm 0.41 prints, goes as it is) and `Upterm-Client-Version:
   SSH-2.0-upterm-client-client`, as `upterm proxy wss://SESSION@HOST`
   sends them; then SSH inside it as the user SESSION, with the user's keys,
   which uptermd checks against the host's list. uptermd's host key is a
@@ -1866,6 +1867,18 @@ the parent, which prints the child's pid and log
 and exits 0. A child that ends first gives the parent its code, its lines
 already on the caller's stderr; Ctrl-C before ready reaches both.
 
+- The title (T-1157): the child shows a neutral name, `pod-agent`, in
+  `comm` and in the command line, never `podssh` or the words of the run,
+  so that a monitor that ends each process whose name holds `ssh` leaves it
+  be. `PODSSH_TITLE` or the settings file's `Title` (1 to 15 letters,
+  digits, `-`, `_` or `.`) change it; `off` keeps the name that started
+  podssh. Linux: `pod_enter::title::hide` rewrites the command line and
+  `comm`, with `prctl(PR_SET_NAME)` for `comm` alone where it refuses.
+  Other Unix (macOS): the child's `argv[0]` is the title, and the words after
+  it stay in `ps`. Windows: the image name is the file's; nothing is set.
+  `podssh detached list` and `status` find the run by its lock and pid, not
+  by its name, and `status` prints `title:` (`none`, or the title with what
+  it could set). `ps` shows the title, not podssh: that is the point.
 - The log: `detached/VERB-PID.log` in the cache (mode 0600, in a directory
   of mode 0700), cut back past 1 MiB, its earlier part in `.log.1`; none
   with `PODSSH_CACHE_DIR=none`. The cut renames the log and puts a new file
@@ -8381,7 +8394,7 @@ or no, as `PODSSH_DIRECT`: the direct road after the relay hosts, T-363),
 `RelayRank` (yes, no or auto, as `PODSSH_RELAY_RANK`: the measured order of
 the default relay hosts, T-607, and with auto a rank in a session's
 background, T-608),
-`DoctorJobs` (1 to 64, as `doctor --jobs`, T-511), `RelayKeys` (keys
+`DoctorJobs` (1 to 64, as `doctor --jobs`, T-511), `Title` (1 to 15 characters or `off`, as `PODSSH_TITLE`, T-1157), `RelayKeys` (keys
 of a signed list of relay deployments, as `PODSSH_RELAY_KEYS`; each line
 adds, T-346) and `ECH` (yes, no or strict, as `PODSSH_ECH`: Encrypted
 Client Hello, T-642). It has `Keyword value` lines, `Keyword=value` too, and `#`

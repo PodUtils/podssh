@@ -413,7 +413,7 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
             // reaches TARGET only once the operator's key is let in.
             // The keeper of each layered arm is the upgrade's, which hands its
             // sessions to the next binary and takes those of the one before (T-668).
-            let (stop, deadline) = (upgrade::stop, settings.resume_deadline);
+            let (stop, deadline) = (crate::node_window::stop, settings.resume_deadline);
             match (plain, channel, routes) {
                 // Routes (T-089): the target of the route that each operator named.
                 (true, Some(node), Some(routes)) => {
@@ -440,6 +440,8 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
             }
         }
     };
+    // A node in a terminal that ran out its `409` window is the crate's NameInUse (T-1193).
+    let exit = crate::node_window::end(exit);
     expiry.abort();
     let access_why = crate::access::node_exit_why(&exit, &config.pair, &trust, &proxy).await;
     upgrade::or_finish(|| finish(&label, exit, access_why, err)).await

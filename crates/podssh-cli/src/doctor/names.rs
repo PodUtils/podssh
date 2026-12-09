@@ -133,7 +133,7 @@ async fn doh(report: &mut Report<'_>, host: &str, another_way: bool) -> bool {
                 } else {
                     report.fail(
                         "DNS over HTTPS",
-                        format!("{detail}: check the relay's name, or pin its address with --relay-addr HOST=IP"),
+                        format!("{detail}: check the relay's name, or {}", podssh_ws::unresolved::PIN_HINT),
                     );
                 }
                 return true;
@@ -150,7 +150,7 @@ async fn doh(report: &mut Report<'_>, host: &str, another_way: bool) -> bool {
     } else {
         report.fail(
             "DNS over HTTPS",
-            format!("{detail}, and the system resolver fails too: pin the relay's address with --relay-addr HOST=IP"),
+            format!("{detail}, and the system resolver fails too: {}", podssh_ws::unresolved::PIN_HINT),
         );
     }
     false

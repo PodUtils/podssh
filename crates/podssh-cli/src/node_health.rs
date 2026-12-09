@@ -194,7 +194,10 @@ pub(crate) fn pair_say(label: &str, say: crate::node_expiry::Say) -> crate::node
         // The age of the relay's hold, in the file and once a minute in a line (T-1154).
         let noted = {
             let mut c = conflict.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            c.note(&line, std::time::Instant::now(), crate::pairs::now_ms())
+            let noted = c.note(&line, std::time::Instant::now(), crate::pairs::now_ms());
+            // The end of a node's `409` window in a terminal (T-1193).
+            crate::node_window::note(c.first(), line.starts_with("online"));
+            noted
         };
         set_conflict(PAIR, noted.0);
         say(line);

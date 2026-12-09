@@ -79,6 +79,11 @@ pub(crate) struct Conflict {
 }
 
 impl Conflict {
+    /// When the first `409` of the present run of them came; none once online.
+    pub(crate) fn first(&self) -> Option<Instant> {
+        self.since.map(|(at, _)| at)
+    }
+
     /// Look at a line of the pair's road at `now` (`now_ms`: the wall clock).
     /// Returns when the first `409` came, in ms, or none while there is none;
     /// and the node's own line of the age, once a minute after the first.

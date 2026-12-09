@@ -30,6 +30,7 @@ mod log;
 #[cfg(target_os = "linux")]
 pub mod scope;
 pub mod supervise;
+pub mod title;
 
 pub use child::{keep_own_handles, prepare_process, ready};
 pub use cwd::stay_here;
@@ -128,7 +129,7 @@ pub(crate) fn binaries() -> Vec<PathBuf> {
             out.push(path);
         }
     }
-    if let Some(first) = std::env::args_os().next().map(PathBuf::from) {
+    if let Some(first) = title::args_os().into_iter().next().map(PathBuf::from) {
         if first.components().count() > 1 && first.exists() && !out.contains(&first) {
             out.push(first);
         }

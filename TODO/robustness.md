@@ -690,7 +690,7 @@ Read: the candidates, each a pure function or a state machine with no I/O.
 - The joining of fragments (`PodUtils/podssh:crates/podssh-ws/src/session.rs:470-494`). It is
   private, but `RelaySession::new` (`PodUtils/podssh:crates/podssh-ws/src/session.rs:114`) takes
   any stream, so a test can drive it.
-- Relay lists and paths (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:173-266`, `crates/podssh-ws/src/names.rs:8-146`).
+- Relay lists and paths (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:173-266`, `crates/podssh-ws/src/names.rs:8-100`).
 - `known_hosts` patterns (`crates/podssh-ssh/src/known_hosts.rs:277-333`).
 - The escape filter, which keeps its state from one read to the next
   (`crates/podssh-ssh/src/escape.rs:94-138`).
@@ -1103,7 +1103,7 @@ has three rows.
 
 A defect found and repaired: `ssh.hostkey.strict_known` gave
 `-o StrictHostKeyChecking=yes` to `p`, whose `accept-new` came first, and
-the first value of a keyword wins (`docs/cli.md:1095` says "the first value
+the first value of a keyword wins (`docs/cli.md:1096` says "the first value
 of each"), so the check ran under `accept-new`. It now names each option
 itself, through `direct_ref`, with the run's `known_hosts`, which OpenSSH
 reads too.
@@ -1558,7 +1558,7 @@ fails with `EMFILE` and nothing says that the limit was the reason.
 
 ## Premise
 
-- `crates/podssh-cli/src/detach/child.rs:221` says "let max = if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } == 0 {":
+- `crates/podssh-cli/src/detach/child.rs:216` says "let max = if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } == 0 {":
   the limit is read there alone, and no `setrlimit` is called in `crates/`.
 
 ## Approach
@@ -5779,7 +5779,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
    shows it, so `-o LogLevel=ERROR` still gets each host at the end (`crates/podssh-cli/src/ssh/transport.rs:224`,
    `crates/podssh-cli/src/ssh/transport.rs:250`), and `crate::send_notes::say_heard` for `pipe` and the template gateway
    (`crates/podssh-cli/src/pipe/relay.rs:84`, `crates/podssh-cli/src/pipe/gateway.rs:59`); `proxy` keeps them in its own
-   sink (`crates/podssh-cli/src/proxy.rs:448`, `crates/podssh-cli/src/proxy.rs:465`). The gateway's HTTP reason stays
+   sink (`crates/podssh-cli/src/proxy.rs:450`, `crates/podssh-cli/src/proxy.rs:465`). The gateway's HTTP reason stays
    the first line of the whole failure.
 3. The lines before the direct road say no "-v gives the relay's lines"
    (`crates/podssh-cli/src/ssh/transport/after.rs:206`, `crates/podssh-cli/src/ssh/transport/after.rs:218`): the manual
@@ -5792,7 +5792,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
    runs, and that a TARGET that cannot be reached at the start ends it with 69
    (`crates/podssh-cli/src/man/notes_pair.rs:114`); the exit table's 69 points there
    (`crates/podssh-cli/src/man/data.rs:70`); the relay's Failover says that a host said as it fails is not said again
-   (`crates/podssh-cli/src/man/facts.rs:365`).
+   (`crates/podssh-cli/src/man/facts.rs:366`).
 7. The asks for podcrates, in one COORD issue `(to podcrates)`, opened as COORD-166 (#389) on 2026-12-04:
    - `pod-dns`, `PodUtils/podcrates:crates/pod-dns/src/lookup.rs`, `without_address` (line 108 at `ccfca29`): an address
      inside a quoted name (`certificate not valid for name "1.1.1.1"`) becomes `"the address of the resolver"`, a

@@ -214,7 +214,7 @@ impl Beside<'_> {
         };
         let piped = crate::channel::Piped { inner: Arc::new(tcp), channel: Some(node.clone()), routes: routes.clone() };
         let layered = Layered::with_keeper(piped, settings, budget, keeper.clone());
-        let own = Box::pin(reverse::run(config, Arc::new(layered), crate::node_upgrade::stop()));
+        let own = Box::pin(reverse::run(config, Arc::new(layered), crate::node_window::stop()));
         let stop = crate::node_upgrade::stop;
         let pair_road =
             Box::pin(crate::node_members::alongside(own, members, member_handler, self.trust, &self.say, stop));

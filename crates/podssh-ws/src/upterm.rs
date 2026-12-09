@@ -101,7 +101,10 @@ impl UptermError {
 /// The upgrade request of a guest of `server`; it holds the session's ID,
 /// which uptermd reads, and no secret of the user's.
 pub fn request(server: &Server, key: &str) -> String {
-    let auth = base64::engine::general_purpose::STANDARD.encode(format!("{}:", server.session));
+    // Basic's user and password are upterm's: the ID, then the node after a colon
+    // that an embedded-mode uptermd joins again; a bare ID gets an empty node.
+    let user = if server.session.contains(':') { server.session.clone() } else { format!("{}:", server.session) };
+    let auth = base64::engine::general_purpose::STANDARD.encode(user);
     format!(
         "GET / HTTP/1.1\r\nHost: {}\r\nUser-Agent: {}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
          Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\nAuthorization: Basic {auth}\r\n\
@@ -213,6 +216,15 @@ mod tests {
         assert!(request.contains("\r\nAuthorization: Basic YWJjMTIzOg==\r\n"), "{request}");
         assert!(request.contains("\r\nUpterm-Client-Version: SSH-2.0-upterm-client-client\r\n"), "{request}");
         assert!(request.starts_with("GET / HTTP/1.1\r\nHost: uptermd.test\r\n"), "{request}");
+    }
+
+    #[test]
+    fn a_session_with_its_node_goes_in_the_request_as_it_is() {
+        let mut s = server("uptermd.test", 443, true);
+        s.session = "abc123:Zm9vYg==".into();
+        let request = request(&s, "a2V5");
+        // base64("abc123:Zm9vYg=="): uptermd reads user "abc123", password "Zm9vYg==".
+        assert!(request.contains("\r\nAuthorization: Basic YWJjMTIzOlptOXZZZz09\r\n"), "{request}");
     }
 
     #[test]
