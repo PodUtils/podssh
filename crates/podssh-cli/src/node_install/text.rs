@@ -15,6 +15,7 @@ pub(super) use pod_unit::quote::{sh_word, windows_word};
 #[cfg(test)]
 pub(super) use pod_unit::quote::{systemd_word, xml};
 
+use super::names::Names;
 use super::{Kind, Spec};
 use crate::node::NodeArgs;
 use crate::relay_settings::Refusal;
@@ -120,16 +121,6 @@ pub(super) fn one_line(words: &[String]) -> Result<(), Refusal> {
     }
 }
 
-/// `podssh-node-NAME`, `podssh-ssh-NAME`, `podssh-serve-NAME`, `podssh-pipe-NAME`.
-pub(super) fn service_name(kind: Kind, name: &str) -> String {
-    format!("podssh-{}", kind.stem(name))
-}
-
-/// `dev.podssh.node.NAME`, `dev.podssh.ssh.NAME`.
-pub(super) fn launchd_label(kind: Kind, name: &str) -> String {
-    format!("dev.podssh.{}.{name}", kind.verb())
-}
-
 /// The `pod-unit` mark (`podssh node`, `podssh ssh`, `podssh serve`,
 /// `podssh pipe`): holds no `--` even when a pair's name contains `--`.
 pub(super) fn mark(kind: Kind) -> String {
@@ -156,25 +147,33 @@ pub(super) fn old_task_mark(kind: Kind, name: &str) -> String {
     format!("podssh {} {name}; podssh {} removes it", kind.verb(), kind.uninstall_words(name))
 }
 
-/// The identity and older marks of a service of `kind` and `name`, used as
-/// the base of [`pod_unit`] and for removals (which have no command).
-pub(super) fn base_unit(kind: Kind, name: &str, program: &Path) -> pod_unit::Unit {
-    let mut unit = pod_unit::Unit::new(&service_name(kind, name), program, &mark(kind))
+/// The identity and older marks of a service of `kind` and `name`, under
+/// `names` (T-1175), used as the base of [`pod_unit`] and for removals
+/// (which have no command). The mark stays podssh's under any name: it is
+/// how an install and a removal know a unit of their own.
+pub(super) fn base_unit(kind: Kind, name: &str, names: &Names, program: &Path) -> pod_unit::Unit {
+    let mut unit = pod_unit::Unit::new(&names.unit, program, &mark(kind))
         .older_mark(UNIT_MARK)
         .older_mark(PLIST_MARK)
         .older_mark(&cron_mark(kind, name))
         .older_mark(&old_cron_mark(kind, name))
         .older_mark(&old_task_mark(kind, name));
-    unit.label = Some(launchd_label(kind, name));
-    unit.description = format!("podssh {} {name}", kind.verb());
+    unit.label = Some(names.label.clone());
+    unit.description = names.description.clone();
     unit
+}
+
+/// The names of `spec`'s unit: those of `--unit-name`, else the neutral
+/// ones.
+pub(super) fn names_of(spec: &Spec) -> Names {
+    Names::of(spec.kind, &spec.name, spec.unit_name.as_deref())
 }
 
 /// The `pod_unit::Unit` of a user service from `spec`, with podssh's
 /// hardening choices (`AF_NETLINK` for `--exit`, `--routes`, `--iroh`;
 /// session relaxations for `serve`).
 pub(super) fn pod_unit(spec: &Spec) -> Result<pod_unit::Unit, Refusal> {
-    let mut unit = base_unit(spec.kind, &spec.name, &spec.exe).args(&spec.args);
+    let mut unit = base_unit(spec.kind, &spec.name, &names_of(spec), &spec.exe).args(&spec.args);
     unit.dir = spec.dir.clone();
     // T-718: keep exit 77 from looping every 5 s on bad or revoked Cloudflare
     // Access credentials; services without `--access-host` keep `64 78`.
@@ -201,7 +200,7 @@ pub(super) fn cron_lines(spec: &Spec) -> Result<Vec<String>, Refusal> {
 /// given, through `pod_unit::cron::table`.
 #[cfg(test)]
 pub(super) fn cron_table(table: &str, kind: Kind, name: &str, lines: Option<&[String]>) -> (String, bool) {
-    let unit = base_unit(kind, name, Path::new("/usr/bin/podssh"));
+    let unit = base_unit(kind, name, &Names::of(kind, name, None), Path::new("/usr/bin/podssh"));
     pod_unit::cron::table(table, &unit, lines)
 }
 

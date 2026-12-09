@@ -223,6 +223,6 @@ pub(crate) fn install_serve(_: &crate::serve::ServeArgs, err: &mut dyn std::io::
 }
 
 #[cfg(not(unix))]
-pub(crate) fn uninstall(_: super::Kind, _: &str, _: &Probes, err: &mut dyn std::io::Write) -> i32 {
+pub(crate) fn uninstall(_: super::Kind, _: &str, _: Option<&str>, _: &Probes, err: &mut dyn std::io::Write) -> i32 {
     unavailable("a system unit of systemd is for Linux".into()).report("node", err)
 }

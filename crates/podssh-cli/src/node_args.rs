@@ -112,6 +112,9 @@ pub struct NodeArgs {
     pub system: bool,
     /// `--run-as USER`: the user of the system unit.
     pub run_as: Option<String>,
+    /// `--unit-name UNIT`: the service's name in its manager, in the place
+    /// of the neutral one (T-1175).
+    pub unit_name: Option<String>,
     /// `--env-file FILE`: the variables of the node, read before anything
     /// else; what `--install` writes for the service.
     pub env_file: Option<String>,
@@ -232,6 +235,7 @@ impl NodeArgs {
             print_unit: matches.get_flag("print-unit"),
             system: matches.get_flag("system"),
             run_as: get("run-as"),
+            unit_name: get("unit-name"),
             env_file: get("env-file"),
             resume_deadline: get("resume-deadline"),
             spares: get("spares"),

@@ -13,6 +13,7 @@ use pod_unit::{Form, Host, Places, Removed, SystemPlaces};
 use podssh_ssh::keygen::{generate, KeyKind};
 use podssh_ssh::russh::keys::ssh_key::HashAlg;
 
+use super::names::Names;
 use super::system::Account;
 use super::text::{self, PLIST_MARK, UNIT_MARK};
 use super::{system_text, Kind, Spec};
@@ -25,6 +26,7 @@ fn spec(kind: Kind, name: &str, words: &[String]) -> Spec {
         args: words.to_vec(),
         dir: None,
         env_file: PathBuf::from("/c/node-lab.env"),
+        unit_name: None,
     }
 }
 
@@ -99,8 +101,10 @@ impl Host for FakeHost {
     }
 }
 
-/// A unit or plist written by pre-`pod-unit` podssh is upgraded in place and
-/// removed cleanly via `older_marks`; a foreign file is refused and kept.
+/// A unit or plist written by pre-`pod-unit` podssh is upgraded in place
+/// under the old name, and removed cleanly via `older_marks` by the unit of
+/// the name before (T-1175); the neutral unit goes beside it; a foreign file
+/// is refused and kept.
 #[test]
 fn pod_unit_upgrades_older_podssh_units_and_refuses_foreign_files() {
     let root = std::env::temp_dir().join(format!("podssh-pod-unit-{}", std::process::id()));
@@ -114,28 +118,44 @@ fn pod_unit_upgrades_older_podssh_units_and_refuses_foreign_files() {
     let host = FakeHost::new(true);
     let words = ["node", "lab", "127.0.0.1:22", "--env-file", "/c/node-lab.env"].map(String::from);
     let user_unit = text::pod_unit(&spec(Kind::Node, "lab", &words)).unwrap();
+    // The unit of the name before, as `--install` and `--uninstall` build it.
+    let old_unit = text::base_unit(Kind::Node, "lab", &Names::old(Kind::Node, "lab"), Path::new("/usr/bin/podssh"));
+    // The old name given back by --unit-name: the older file is replaced in place.
+    let kept = Spec { unit_name: Some("podssh-node-lab".into()), ..spec(Kind::Node, "lab", &words) };
+    let kept_unit = text::pod_unit(&kept).unwrap();
 
-    // Older pre-pod-unit systemd user unit is replaced and then removed.
+    // Older pre-pod-unit systemd user unit is replaced in place, then removed
+    // by the unit of the name before.
     let unit_file = places.systemd_user.join("podssh-node-lab.service");
     std::fs::write(&unit_file, format!("{UNIT_MARK}node lab --install; podssh node lab --uninstall removes it.\n"))
         .unwrap();
-    install(&user_unit, Form::Systemd, &places, &host).expect("replaces older podssh unit");
+    install(&kept_unit, Form::Systemd, &places, &host).expect("replaces older podssh unit");
     let replaced = std::fs::read_to_string(&unit_file).unwrap();
     assert!(replaced.starts_with("# Written by podssh node.\n"), "{replaced}");
-    assert!(matches!(remove(&user_unit, Form::Systemd, &places, &host).unwrap(), Removed::Done(_)));
+    assert!(matches!(remove(&old_unit, Form::Systemd, &places, &host).unwrap(), Removed::Done(_)));
     assert!(!unit_file.exists());
 
+    // The neutral unit, in its own file.
+    let neutral_file = places.systemd_user.join("pod-agent-node-lab.service");
+    install(&user_unit, Form::Systemd, &places, &host).expect("the neutral unit");
+    let neutral = std::fs::read_to_string(&neutral_file).unwrap();
+    assert!(neutral.starts_with("# Written by podssh node.\n"), "{neutral}");
+    assert!(neutral.contains("\nDescription=pod-agent node lab\n"), "{neutral}");
+    assert!(matches!(remove(&user_unit, Form::Systemd, &places, &host).unwrap(), Removed::Done(_)));
+    assert!(!neutral_file.exists());
+
     // Foreign unit file is refused and untouched.
-    std::fs::write(&unit_file, "# Written by someone else.\n").unwrap();
+    std::fs::write(&neutral_file, "# Written by someone else.\n").unwrap();
     let refused = install(&user_unit, Form::Systemd, &places, &host).unwrap_err();
     assert_eq!(refused.class, pod_core::Class::Config);
-    assert_eq!(std::fs::read_to_string(&unit_file).unwrap(), "# Written by someone else.\n");
+    assert_eq!(std::fs::read_to_string(&neutral_file).unwrap(), "# Written by someone else.\n");
 
     // Older pre-pod-unit LaunchAgent plist is recognized and removed.
     let plist_file = places.launch_agents.join("dev.podssh.node.lab.plist");
     std::fs::write(&plist_file, format!("{PLIST_MARK}; its uninstall of the service removes this file. -->\n"))
         .unwrap();
-    assert!(matches!(remove(&user_unit, Form::Launchd, &places, &host).unwrap(), Removed::Done(_)));
+    assert!(matches!(remove(&user_unit, Form::Launchd, &places, &host).unwrap(), Removed::Nothing));
+    assert!(matches!(remove(&old_unit, Form::Launchd, &places, &host).unwrap(), Removed::Done(_)));
     assert!(!plist_file.exists());
 
     // System unit: older pre-pod-unit system unit is replaced via install_system and removed via remove_system.
@@ -147,21 +167,29 @@ fn pod_unit_upgrades_older_podssh_units_and_refuses_foreign_files() {
         shell: Some("/bin/bash".into()),
     };
     let sys_unit = system_text::pod_unit(&spec(Kind::Node, "lab", &words), &account).unwrap();
-    let sys_file = sys_places.systemd.join("podssh-node-lab.service");
-    std::fs::write(&sys_file, format!("{UNIT_MARK}node lab --install --system --run-as alice.\n")).unwrap();
-    install_system(&sys_unit, Form::Systemd, &sys_places, &host).expect("install_system replaces older unit");
+    let old_sys = sys_places.systemd.join("podssh-node-lab.service");
+    std::fs::write(&old_sys, format!("{UNIT_MARK}node lab --install --system --run-as alice.\n")).unwrap();
+    let rm_old = old_unit.clone().system(None);
+    assert!(matches!(remove_system(&rm_old, Form::Systemd, &sys_places, &host).unwrap(), Removed::Done(_)));
+    assert!(!old_sys.exists());
+    let sys_file = sys_places.systemd.join("pod-agent-node-lab.service");
+    install_system(&sys_unit, Form::Systemd, &sys_places, &host).expect("install_system writes the neutral unit");
     let sys_text = std::fs::read_to_string(&sys_file).unwrap();
     assert!(sys_text.starts_with("# Written by podssh node.\n") && sys_text.contains("User=alice\n"), "{sys_text}");
+    assert!(sys_text.contains("\nDescription=pod-agent node lab, as alice\n"), "{sys_text}");
     assert!(pod_unit::systemd::audit(&sys_text, true).is_empty(), "{sys_text}");
-    let rm_unit = text::base_unit(Kind::Node, "lab", Path::new("/usr/bin/podssh")).system(None);
+    let neutral_names = Names::of(Kind::Node, "lab", None);
+    let rm_unit = text::base_unit(Kind::Node, "lab", &neutral_names, Path::new("/usr/bin/podssh")).system(None);
     assert!(matches!(remove_system(&rm_unit, Form::Systemd, &sys_places, &host).unwrap(), Removed::Done(_)));
     assert!(!sys_file.exists());
 
     let calls = host.calls.lock().unwrap();
     assert!(calls.iter().any(|c| c == "systemctl --user restart podssh-node-lab.service"), "{calls:?}");
+    assert!(calls.iter().any(|c| c == "systemctl --user restart pod-agent-node-lab.service"), "{calls:?}");
     assert!(calls.iter().any(|c| c == "launchctl bootout gui/1000/dev.podssh.node.lab"), "{calls:?}");
-    assert!(calls.iter().any(|c| c == "systemctl restart podssh-node-lab.service"), "{calls:?}");
     assert!(calls.iter().any(|c| c == "systemctl disable --now podssh-node-lab.service"), "{calls:?}");
+    assert!(calls.iter().any(|c| c == "systemctl restart pod-agent-node-lab.service"), "{calls:?}");
+    assert!(calls.iter().any(|c| c == "systemctl disable --now pod-agent-node-lab.service"), "{calls:?}");
 
     let _ = std::fs::remove_dir_all(&root);
 }

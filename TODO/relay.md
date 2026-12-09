@@ -4647,7 +4647,7 @@ Read at `2042200`:
   cut (Inferred from the code; not measured). With `--cleartext no` it meets TLS, which fails at once.
 - The node's check of a standard sshd peeks for the version line in the same way
   (`PodUtils/podssh:crates/podssh-relay/src/reverse/sshd.rs:1-5`), each 20 ms (`:32`); the word is the node's
-  (`crates/podssh-cli/src/flags/node.rs:134`).
+  (`crates/podssh-cli/src/flags/node.rs:139`).
 - The role's policy refuses a loopback target (`crates/podssh-relay/src/serve/policy.rs:172-175`), so an
   sshd of this host is no target of `/connect/`.
 - `TODO/serve.md:2389-2390` plans the same choice for `podssh serve --listen` (T-124, step 5).

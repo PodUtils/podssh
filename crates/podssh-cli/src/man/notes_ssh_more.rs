@@ -199,7 +199,7 @@ pub(super) const MORE: &[&str] = &[
      interrupted. A run of -N, also with --persist, ends at Ctrl-C as interrupted, with 130 and its file.",
     "--install NAME, with -N, --persist and a forward, makes the tunnel a service of this user. The service starts it \
      again whenever it ends, as podssh node --install makes a node's, by the same ways: a user \
-     unit of systemd (podssh-ssh-NAME.service), a LaunchAgent (dev.podssh.ssh.NAME), two lines of the \
+     unit of systemd (pod-agent-ssh-NAME.service), a LaunchAgent (dev.pod-agent.ssh.NAME), two lines of the \
      crontab, or a task of Windows. A server that only the tunnel reaches is locked out while it is down. \
      The service runs this program with the words of this command line but --install NAME. It runs in this directory, \
      so that each relative path means what it meant; after ssh come BatchMode=yes, ForkAfterAuthentication=no, \

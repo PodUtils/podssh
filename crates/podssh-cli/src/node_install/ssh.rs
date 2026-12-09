@@ -41,7 +41,7 @@ pub(crate) fn first(args: &SshArgs, err: &mut dyn Write) -> Option<i32> {
     }
     if let Some(name) = &args.uninstall {
         return Some(match checked(name, "--uninstall") {
-            Ok(()) => super::uninstall(Kind::Ssh, name, err),
+            Ok(()) => super::uninstall(Kind::Ssh, name, None, err),
             Err(refusal) => refusal.report("ssh", err),
         });
     }
@@ -111,7 +111,8 @@ fn prepare(args: &SshArgs, name: &str) -> Result<(Spec, Vec<String>), Refusal> {
          run the same command once in the foreground to see that it does",
         SERVICE_OPTIONS.join(", ")
     ));
-    let spec = Spec { kind: Kind::Ssh, name: name.to_string(), exe, args: words, dir, env_file };
+    // ssh takes no --unit-name (T-1175): its service has the neutral names.
+    let spec = Spec { kind: Kind::Ssh, name: name.to_string(), exe, args: words, dir, env_file, unit_name: None };
     Ok((spec, notes))
 }
 

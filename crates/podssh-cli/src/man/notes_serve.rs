@@ -359,8 +359,9 @@ pub const SERVE: &[&str] = &[
     super::notes_serve_gateway::GATEWAY_NET,
     // Its logins decided by an approval service (T-1087).
     super::notes_serve_gateway::GATEWAY_APPROVE,
-    // A unit of systemd that runs serve NAME (T-709), and its install (T-1076).
+    // A unit of systemd that runs serve NAME (T-709), its install (T-1076), and its names (T-1175).
     super::notes_unit::SERVE,
+    super::notes_unit::NAMES,
     // In the background, as PID 1, and a reload (T-1076).
     super::notes_serve_service::DETACH,
     super::notes_serve_service::REAP,

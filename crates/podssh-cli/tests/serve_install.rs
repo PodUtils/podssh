@@ -132,7 +132,7 @@ fn a_user_unit_holds_the_path_and_the_name_and_no_token() {
     assert!(out.is_empty(), "{out}");
     assert!(err.contains("a user unit of systemd") && err.contains("enabled and started"), "{err}");
     clean(&err);
-    let unit = std::fs::read_to_string(home.join("config/systemd/user/podssh-node-lab.service")).unwrap();
+    let unit = std::fs::read_to_string(home.join("config/systemd/user/pod-agent-node-lab.service")).unwrap();
     let env_file = pair_harness::cache_dir(&home).join("node-lab.env");
     let exec = format!("ExecStart={} node lab 127.0.0.1:22 --env-file {}\n", exe(), env_file.display());
     assert!(unit.contains(&exec), "{unit}");
@@ -146,17 +146,56 @@ fn a_user_unit_holds_the_path_and_the_name_and_no_token() {
     no_token(&env);
     assert!(!env.contains(ENV_TOKEN) && err.contains("PODSSH_RELAY_TOKEN is set and is not carried"), "{env}{err}");
     let log = std::fs::read_to_string(side.join("log")).unwrap();
-    for step in ["--user show-environment", "--user daemon-reload", "--user enable podssh-node-lab.service"] {
+    for step in ["--user show-environment", "--user daemon-reload", "--user enable pod-agent-node-lab.service"] {
         assert!(log.contains(&format!("systemctl {step}\n")), "{step}: {log}");
     }
-    assert!(log.contains("systemctl --user restart podssh-node-lab.service\n"), "{log}");
+    assert!(log.contains("systemctl --user restart pod-agent-node-lab.service\n"), "{log}");
     let (code, _, err) = run(&home, &["node", "lab", "--uninstall"], &vars);
     assert_eq!(code, 0, "{err}");
     assert!(err.contains("removed the user unit") && err.contains("(stopped)"), "{err}");
     assert!(std::fs::read_to_string(side.join("log"))
         .unwrap()
-        .contains("--user disable --now podssh-node-lab.service"));
+        .contains("--user disable --now pod-agent-node-lab.service"));
     assert_eq!(files(&home), before, "--uninstall left something: {err}");
+}
+
+/// T-1175: `--install` first removes the unit of the name before, and the
+/// neutral one under `--unit-name`, which names the unit; `--uninstall`
+/// takes the same name; with no verb of a service it is refused (64).
+#[cfg(unix)]
+#[test]
+fn the_units_of_the_other_names_go_and_a_name_of_one_s_own_is_taken() {
+    let (home, bin, side) = home("install-names");
+    fakes::fake(&bin, "systemctl", fakes::SYSTEMCTL);
+    let vars = vars(&home, &bin, &side);
+    let before = files(&home);
+    let units = home.join("config/systemd/user");
+    std::fs::create_dir_all(&units).unwrap();
+    let old = units.join("podssh-node-lab.service");
+    std::fs::write(&old, "# Written by podssh node.\n[Unit]\nDescription=podssh node lab\n").unwrap();
+    let (code, _, err) = run(&home, &["node", "lab", "127.0.0.1:22", "--install"], &vars);
+    assert_eq!(code, 0, "{err}");
+    assert!(err.contains("the service of the name podssh-node-lab: removed the user unit"), "{err}");
+    let neutral = units.join("pod-agent-node-lab.service");
+    assert!(!old.exists() && neutral.exists(), "{err}");
+    let log = std::fs::read_to_string(side.join("log")).unwrap();
+    assert!(log.contains("systemctl --user disable --now podssh-node-lab.service\n"), "{log}");
+    let own = ["node", "lab", "127.0.0.1:22", "--install", "--unit-name", "backup-sync"];
+    let (code, _, err) = run(&home, &own, &vars);
+    assert_eq!(code, 0, "{err}");
+    let unit = std::fs::read_to_string(units.join("backup-sync.service")).unwrap();
+    assert!(unit.contains("\nDescription=backup-sync\n") && !neutral.exists(), "{unit}{err}");
+    let (code, _, err) = run(&home, &["node", "lab", "--uninstall", "--unit-name", "backup-sync"], &vars);
+    assert_eq!(code, 0, "{err}");
+    assert!(!units.join("backup-sync.service").exists(), "{err}");
+    assert_eq!(files(&home), before, "--uninstall left something: {err}");
+    for refused in [&["node", "lab", "127.0.0.1:22", "--unit-name", "x"][..], &["serve", "lab", "--unit-name", "x"]] {
+        let (code, _, err) = run(&home, refused, &vars);
+        assert_eq!(code, 64, "{refused:?}: {err}");
+        assert!(err.contains("--unit-name names the service of --install"), "{err}");
+    }
+    let (code, _, err) = run(&home, &["node", "lab", "--install", "--unit-name", "x.service"], &vars);
+    assert_eq!(code, 64, "{err}");
 }
 
 #[cfg(unix)]
@@ -177,7 +216,7 @@ fn with_no_systemd_a_line_of_the_crontab_and_the_user_s_lines_kept() {
     assert!(
         table.starts_with(
             "MAILTO=tester\n0 3 * * * backup\n# Written by podssh node: the lines below run the service \
-             podssh-node-lab\n"
+             pod-agent-node-lab\n"
         ),
         "{table}"
     );
@@ -191,7 +230,7 @@ fn with_no_systemd_a_line_of_the_crontab_and_the_user_s_lines_kept() {
     assert!(table.matches("@reboot").count() == 1 && table.matches("*/5 * * * *").count() == 1, "{table}");
     let (code, _, err) = run(&home, &["node", "lab", "--uninstall"], &vars);
     assert_eq!(code, 0, "{err}");
-    assert!(err.contains("removed the lines of podssh-node-lab from the crontab"), "{err}");
+    assert!(err.contains("removed the lines of pod-agent-node-lab from the crontab"), "{err}");
     assert_eq!(std::fs::read_to_string(side.join("table")).unwrap(), "MAILTO=tester\n0 3 * * * backup\n");
     assert_eq!(files(&home), before, "--uninstall left something: {err}");
 }
@@ -284,7 +323,7 @@ fn a_launch_agent_where_launchctl_has_a_login_session() {
     assert!(out.is_empty(), "{out}");
     assert!(err.contains("a LaunchAgent") && err.contains("loaded in gui/"), "{err}");
     clean(&err);
-    let path = home.join("Library/LaunchAgents/dev.podssh.node.lab.plist");
+    let path = home.join("Library/LaunchAgents/dev.pod-agent.node.lab.plist");
     let agent = std::fs::read_to_string(&path).unwrap();
     let (exe, env_file) = (exe(), pair_harness::cache_dir(&home).join("node-lab.env").display().to_string());
     for word in [exe.as_str(), "node", "lab", "127.0.0.1:22", "--env-file", env_file.as_str()] {
@@ -299,7 +338,8 @@ fn a_launch_agent_where_launchctl_has_a_login_session() {
     // The crontab is another way, which the agent leaves alone.
     assert!(!side.join("table").exists());
     let bootouts = |log: &str| {
-        log.lines().filter(|l| l.starts_with("launchctl bootout gui/") && l.ends_with("/dev.podssh.node.lab")).count()
+        let ours = |l: &&str| l.starts_with("launchctl bootout gui/") && l.ends_with("/dev.pod-agent.node.lab");
+        log.lines().filter(ours).count()
     };
     assert_eq!(bootouts(&log), 1, "an older load, before the bootstrap: {log}");
     let (code, _, err) = run(&home, &["node", "lab", "--uninstall"], &vars);
@@ -325,7 +365,7 @@ fn a_tunnel_of_ssh_becomes_a_user_unit_of_its_typed_words() {
     assert!(out.is_empty(), "{out}");
     assert!(err.contains("podssh ssh: bastion: a user unit of systemd") && err.contains("BatchMode=yes"), "{err}");
     clean(&err);
-    let unit = std::fs::read_to_string(home.join("config/systemd/user/podssh-ssh-bastion.service")).unwrap();
+    let unit = std::fs::read_to_string(home.join("config/systemd/user/pod-agent-ssh-bastion.service")).unwrap();
     let env_file = pair_harness::cache_dir(&home).join("ssh-bastion.env");
     let exec = format!(
         "ExecStart={} ssh -o BatchMode=yes -o ForkAfterAuthentication=no -o ControlPath=none -o \
@@ -340,7 +380,7 @@ fn a_tunnel_of_ssh_becomes_a_user_unit_of_its_typed_words() {
     assert!(unit.contains("\nRestart=always\n"), "{unit}");
     clean(&unit);
     let log = std::fs::read_to_string(side.join("log")).unwrap();
-    assert!(log.contains("systemctl --user restart podssh-ssh-bastion.service\n"), "{log}");
+    assert!(log.contains("systemctl --user restart pod-agent-ssh-bastion.service\n"), "{log}");
     let (code, _, err) = run(&home, &["ssh", "--uninstall", "bastion"], &vars);
     assert_eq!(code, 0, "{err}");
     assert!(err.contains("removed the user unit") && err.contains("removed the file of its variables"), "{err}");

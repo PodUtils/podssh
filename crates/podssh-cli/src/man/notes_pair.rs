@@ -131,11 +131,11 @@ pub(super) const NODE: &[&str] = &[
      run. A second start of a name that runs refuses (75), where a second node of the pair would meet the \
      relay's 409; see podssh detached.",
     "--install makes the node a service of this user, with no privilege. The service starts it again whenever it \
-     ends, by the first way that a probe finds. A user unit of systemd (podssh-node-NAME.service, \
+     ends, by the first way that a probe finds. A user unit of systemd (pod-agent-node-NAME.service, \
      enabled and started) when systemctl answers for this user: it restarts 5 s after each end with no \
      limit of starts, but not after 64 or 78, a refused command line or setting; 77, an expired pair, is \
      started again, so that a new pair is taken at the next start. Else a LaunchAgent \
-     (~/Library/LaunchAgents/dev.podssh.node.NAME.plist, with KeepAlive and RunAtLoad), loaded with \
+     (~/Library/LaunchAgents/dev.pod-agent.node.NAME.plist, with KeepAlive and RunAtLoad), loaded with \
      launchctl bootstrap in the user's login session, when launchctl has one: it starts now, at each \
      login and 5 s after each end, and its lines go to node-NAME.log in the cache. Else two lines of the \
      crontab when crontab answers: one at boot, and one each 5 minutes that starts the node when it is \
@@ -259,8 +259,9 @@ pub(super) const NODE: &[&str] = &[
     super::notes_legs::NODE,
     // The sessions that its relay readies ahead (T-650).
     super::notes_spares::NODE,
-    // The unit printed, and a system unit of a named user (T-709).
+    // The unit printed, a system unit of a named user (T-709), and the names of each (T-1175).
     super::notes_unit::NODE,
+    super::notes_unit::NAMES,
     // A route to a Unix socket, and the caller's line (T-714).
     super::notes_unix_route::NODE,
     // A node's net from a signed document at a URL (T-715).

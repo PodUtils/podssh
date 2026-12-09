@@ -203,10 +203,10 @@ pub fn files() -> Vec<(Vec<String>, String)> {
              cache: the private file of the variables that it reads (the file of --env-file), with no token; \
              FILE.lock beside it, which its run holds with its pid in it, so that a second start of the service \
              ends at once; and a LaunchAgent's log, node-NAME.log, made with mode 0600 before launchd opens it. \
-             --uninstall removes them, with the unit, the LaunchAgent \
-             (~/Library/LaunchAgents/dev.podssh.VERB.NAME.plist), the lines of the crontab or the task."
+             --uninstall removes them, with the unit, the LaunchAgent, the lines of the crontab or the task."
                 .to_string(),
         ),
+        service_units(),
         (
             vec!["node-NAME.shares".to_string(), "node-NAME.shares.lock".to_string()],
             "The shares of podssh node NAME, in the cache beside its key, or the file of podssh node --shares \
@@ -433,4 +433,30 @@ fn secret_files() -> (Vec<String>, String) {
          mode 0600. A private key of -i is no such file: it is used after a warning (see podssh ssh)."
             .to_string(),
     )
+}
+
+/// The units of `--install` (T-1175), by the names that the code gives:
+/// neutral, and those of podssh before, which an install and a removal
+/// still find.
+fn service_units() -> (Vec<String>, String) {
+    use crate::node_install::names::{Names, OLD_STEM, STEM};
+    let (new, old) = (Names::shown(STEM), Names::shown(OLD_STEM));
+    let names = if cfg!(windows) {
+        vec![format!("the task {}", new.unit)]
+    } else {
+        vec![
+            format!("{}.service", new.unit),
+            format!("/etc/systemd/system/{}.service", new.unit),
+            format!("~/Library/LaunchAgents/{}.plist", new.label),
+        ]
+    };
+    let what = format!(
+        "The service of podssh VERB NAME --install, VERB one of node, ssh, serve and pipe. It is a user unit of \
+         systemd, a LaunchAgent, or the task {} of Windows. Its description is {}. A system unit of --system keeps \
+         its state in /var/lib/{}. node and serve take --unit-name UNIT for the unit, the label and the description. \
+         --install first removes the service of the names that podssh gave before, {} and {}; --uninstall removes \
+         both.",
+        new.unit, new.description, new.unit, old.unit, old.label
+    );
+    (names, what)
 }

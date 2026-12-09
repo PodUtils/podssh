@@ -4702,7 +4702,7 @@ commands. The rules behind them:
   installed with `--access-host` sets `RestartPreventExitStatus=64 77 78`
   instead, so bad or revoked Cloudflare Access credentials stop restarting
   instead of looping every 5 s. The
-  LaunchAgent (`~/Library/LaunchAgents/dev.podssh.node.NAME.plist`) has
+  LaunchAgent (`~/Library/LaunchAgents/dev.pod-agent.node.NAME.plist`) has
   `RunAtLoad`, `KeepAlive` and a `ThrottleInterval` of 5 s, and is loaded
   by `launchctl bootstrap gui/UID`, removed by `bootout`; its stderr goes
   to `node-NAME.log` beside the variables, as launchd keeps no journal.
@@ -4713,21 +4713,21 @@ commands. The rules behind them:
   user is logged on (a time trigger, with `IgnoreNew` for a running one),
   and a minute after a failure; after a reboot it waits for the logon, and
   its line names the task at boot that only an administrator can make.
-  A new `--install` removes what an earlier one made by another way, so
-  that two ways never start the same service.
+  A new `--install` removes what an earlier one made by another way, or under the name before T-1175 (`podssh-VERB-NAME`, `dev.podssh.VERB.NAME`), so
+  that two ways never start the same service. Each name is neutral by default (T-1175): the unit `pod-agent-VERB-NAME`, the label `dev.pod-agent.VERB.NAME`, the description `pod-agent VERB NAME` (`crates/podssh-cli/src/node_install/names.rs`); `node` and `serve` take `--unit-name UNIT`, which `--uninstall` needs again, and a name that would hide another's unit of systemd or launchd is refused (78). The mark and the command still name podssh: no disguise.
 - **A unit read before it is installed, and a system unit of a named user
   (T-709).** `node NAME ... --print-unit` prints the unit that `--install`
   would write and writes nothing, on any system; `serve NAME ...
   --print-unit` prints the one that `serve NAME --install` writes (T-1076).
   `--install --system --run-as USER` writes
-  `/etc/systemd/system/podssh-node-NAME.service` and runs `systemctl
+  `/etc/systemd/system/pod-agent-node-NAME.service` and runs `systemctl
   daemon-reload`, `enable` and `restart`. It probes first: root (77),
   `/run/systemd/system` (69), USER's line of `/etc/passwd` (78, read as a
   file: a static binary has no NSS), and USER's cache of podssh (69); USER
   root is refused (64). The unit has `User=USER` and `HOME`,
   `XDG_CACHE_HOME` and `XDG_CONFIG_HOME` of USER's home, so the node reads
   the pair and keys that USER's own runs keep; root reads none of them.
-  The file of the variables goes to `/var/lib/podssh-node-NAME/`, the
+  The file of the variables goes to `/var/lib/pod-agent-node-NAME/` (whatever `--unit-name` says, as root makes it USER's), the
   unit's `StateDirectory`: root makes the directory USER's, then writes a
   new file of mode 0600 with no link followed, gives it to USER by its
   descriptor and renames it into place, so no link of USER's leads a write
@@ -4778,7 +4778,7 @@ commands. The rules behind them:
   system unit of serve. The unit runs `serve NAME` with the flags of the
   run (`print.rs`, `serve_words`: `--privsep` only when given) and
   `--env-file`, the private file `serve-NAME.env` of the variables, in the
-  cache, or `/var/lib/podssh-serve-NAME/` for a system unit; serve applies
+  cache, or `/var/lib/pod-agent-serve-NAME/` for a system unit; serve applies
   it first and holds `FILE.lock`, as a node does. The system unit writes
   `XDG_RUNTIME_DIR=/run/user/UID` with USER's number from `/etc/passwd`: in
   a system unit `%U` is the manager's, root's. OpenRC and runit get no unit
@@ -4883,9 +4883,9 @@ commands. The rules behind them:
   no lock is said, and the run goes on without one: a service that does
   not start is worse than two.
 - **A pipe as a service (T-726).** `podssh pipe --install NAME A B` makes
-  the same service of a pipe (`podssh-pipe-NAME.service`,
-  `dev.podssh.pipe.NAME`, the crontab's lines, or the task
-  `podssh-pipe-NAME`), for a local forward (`tcp-listen:PORT` to a road) or
+  the same service of a pipe (`pod-agent-pipe-NAME.service`,
+  `dev.pod-agent.pipe.NAME`, the crontab's lines, or the task
+  `pod-agent-pipe-NAME`), for a local forward (`tcp-listen:PORT` to a road) or
   a gateway that outlives the shell. It runs the words that the user typed
   but `--install NAME`, in the directory where they were typed; after the
   verb come `-o BatchMode=yes`, `--env-file` with `pipe-NAME.env`, and
@@ -4896,9 +4896,9 @@ commands. The rules behind them:
   NAME` and `--env-file FILE` are as for `ssh`.
 - **A tunnel of `podssh ssh` as a service (T-393).** `podssh ssh --install
   NAME -N -R ... --persist DEST` makes the same service of a reverse
-  tunnel to a standard sshd (`podssh-ssh-NAME.service`,
-  `dev.podssh.ssh.NAME`, the crontab's lines, or the task
-  `podssh-ssh-NAME`). It runs the words that the user typed but
+  tunnel to a standard sshd (`pod-agent-ssh-NAME.service`,
+  `dev.pod-agent.ssh.NAME`, the crontab's lines, or the task
+  `pod-agent-ssh-NAME`). It runs the words that the user typed but
   `--install NAME`, in the directory where they were typed, so that each
   flag and each relative path means what it meant, with no second list of
   ssh's flags to keep in step; after the verb come `-o BatchMode=yes`,

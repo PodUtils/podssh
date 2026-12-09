@@ -1,5 +1,5 @@
 //! The system unit of systemd that runs as a named user (T-709, T-820):
-//! `/etc/systemd/system/podssh-node-NAME.service`, rendered by `pod-unit`
+//! `/etc/systemd/system/pod-agent-node-NAME.service` (T-1175), rendered by `pod-unit`
 //! with `User=`, that user's places, a state directory for the file of
 //! variables, and the hardening of `pod_unit::Hardening`. Each user may read
 //! a unit, so no secret is in it: the variables are in a private file of the
@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use super::names;
 use super::system::{path_ok, Account};
 use super::{env, Kind, Spec};
 use crate::relay_settings::Refusal;
@@ -19,23 +20,31 @@ pub(crate) const UNIT_DIR: &str = "/etc/systemd/system";
 /// Where `StateDirectory=` puts a unit's state.
 pub(crate) const STATE_ROOT: &str = "/var/lib";
 
-/// `/etc/systemd/system/podssh-node-NAME.service`, as `pod-unit` names it.
+/// `/etc/systemd/system/UNIT.service` of `named`, as `pod-unit` names it.
 #[cfg(test)]
-pub(crate) fn unit_path(kind: Kind, name: &str) -> PathBuf {
-    let unit = super::text::base_unit(kind, name, Path::new("/usr/bin/podssh"));
+pub(crate) fn unit_path(kind: Kind, name: &str, named: &names::Names) -> PathBuf {
+    let unit = super::text::base_unit(kind, name, named, Path::new("/usr/bin/podssh"));
     pod_unit::SystemPlaces::default().systemd.join(pod_unit::systemd::file_name(&unit))
 }
 
-/// The name of `StateDirectory=`: `podssh-node-NAME`.
+/// The name of `StateDirectory=`: `pod-agent-node-NAME`, whatever
+/// `--unit-name` says (`names::state_name`).
 pub(crate) fn state_name(kind: Kind, name: &str) -> String {
-    format!("podssh-{}", kind.stem(name))
+    names::state_name(names::STEM, kind, name)
 }
 
-/// `/var/lib/podssh-node-NAME`, the user's own, where the file of the
+/// `/var/lib/pod-agent-node-NAME`, the user's own, where the file of the
 /// variables and its lock are: a directory of root's above it, so that no
 /// link of the user's can lead a write of root's elsewhere.
 pub(crate) fn state_dir(kind: Kind, name: &str) -> PathBuf {
     Path::new(STATE_ROOT).join(state_name(kind, name))
+}
+
+/// `/var/lib/podssh-node-NAME`, where podssh kept them before T-1175, which
+/// `--install` and `--uninstall` remove.
+#[cfg_attr(not(unix), allow(dead_code))]
+pub(crate) fn old_state_dir(kind: Kind, name: &str) -> PathBuf {
+    Path::new(STATE_ROOT).join(names::state_name(names::OLD_STEM, kind, name))
 }
 
 /// The file of the variables of a system unit, in its state directory.
@@ -158,7 +167,7 @@ pub(crate) fn pod_unit(spec: &Spec, account: &Account) -> Result<pod_unit::Unit,
     let (kind, name, user) = (spec.kind, &spec.name, &account.user);
     let home = account.home.display().to_string();
     let mut unit = super::text::pod_unit(spec)?.system(Some(user));
-    unit.description = format!("podssh {} {name}, as {user}", kind.verb());
+    unit.description = format!("{}, as {user}", super::text::names_of(spec).description);
     unit = unit
         .env("HOME", &home)
         .env("XDG_CACHE_HOME", &format!("{home}/.cache"))

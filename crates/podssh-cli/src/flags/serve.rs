@@ -205,9 +205,10 @@ const SERVE_OWN: &[FlagRow] = &[
     row(None, "uninstall", None, FlagKind::Supported,
         "with NAME: remove the service that --install made for serve NAME, its file of variables and its lock, and nothing else", None),
     row(None, "system", None, FlagKind::Supported,
-        "with --install, --uninstall or --print-unit: a system unit, /etc/systemd/system/podssh-serve-NAME.service, that runs as the user of --run-as, with the hardening that leaves its sessions as sshd's; --install and --uninstall need root", None),
+        "with --install, --uninstall or --print-unit: a system unit, /etc/systemd/system/pod-agent-serve-NAME.service, that runs as the user of --run-as, with the hardening that leaves its sessions as sshd's; --install and --uninstall need root", None),
     row(None, "run-as", Some("USER"), FlagKind::Supported,
         "with --system: the user that serve runs as, a user of /etc/passwd other than root; the unit names its HOME, its login shell and its XDG_RUNTIME_DIR, /run/user/UID by the number", None),
+    super::node::UNIT_NAME,
     row(None, "env-file", Some("FILE"), FlagKind::Supported,
         "with NAME: read serve's variables from FILE, a private file of NAME=VALUE lines, before anything else; hold FILE.lock while it runs, so that a second start ends at once: the file that --install writes", None),
     // In the background, where no init runs (T-1076).
