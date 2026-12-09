@@ -419,18 +419,20 @@ fn relay() -> Vec<Block> {
             vec![lit("DNS")],
             format!(
                 "Through a proxy, podssh sends host names and needs no DNS. With no proxy, it finds a relay's \
-                 address in this order: an IP address in place of the name, --relay-addr and PODSSH_RELAY_ADDR, \
-                 the system resolver. Next comes an address that carried a session to the host in the last {fresh} \
+                 address in this order: an IP address in place of the name, --relay-addr and PODSSH_RELAY_ADDR. \
+                 Then come the system's hosts file and the system resolver, which gets {system} s at most. Next comes an address that carried a session to the host in the last {fresh} \
                  days ({file} in the cache). Then DNS over HTTPS to {} (by address), each by its JSON API where it \
                  has one. A server with no JSON API, or whose JSON does not read, is asked in RFC 8484's wire \
                  form. Last comes an older address that carried a session. An address of the cache that does not \
                  connect within {wait} s hands over to the next source. TLS checks the relay's name at each \
                  address, so a wrong one fails the handshake; an address of the cache at which a host fails so, or \
-                 as no relay would (the upgrade, another server's answer), is forgotten.",
+                 as no relay would (the upgrade, another server's answer), is forgotten. A name that no source \
+                 resolves ends its line with the hint to pin its address with --relay-addr HOST=IP.",
                 doh.join(", "),
                 fresh = podssh_ws::resolve::FRESH.as_secs() / 86_400,
                 file = podssh_relay::addresses::FILE,
                 wait = podssh_ws::resolve::SOURCE_WAIT.as_secs(),
+                system = podssh_ws::resolve::SYSTEM_WITHIN.as_secs(),
             ),
         ),
         trust::block(),

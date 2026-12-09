@@ -4302,6 +4302,30 @@ again with the pin switched inside one session.
 4. If the order or the serial asking of the resolvers must change in `pod-dns` (a host file read first, a parallel
    ask), it is an ask of podcrates: COORD-167, ask 1, GitHub #403.
 
+## Decision
+
+- The pin comes first already, so a seeded address is used at once. The cache comes after the system resolver in
+  `Source::ORDER`, and the order is the crate's. podssh bounds the system resolver at 1 s (`SYSTEM_WITHIN`), so a host
+  with no resolver waits 1 s, not the lookup's deadline, before the cache. Lost: a bound of 0 (a working resolver
+  that answers in 1.2 s would be skipped on a slow link); the cache before the system resolver (an ask of podcrates,
+  below).
+- The hosts file is `/etc/hosts` (on Windows `%SystemRoot%\System32\drivers\etc\hosts`), given in
+  `resolve::settings`. The size bound and the lines that are not UTF-8 are pod-dns's (`HOSTS_MAX`, 1 MiB, lossy).
+  Lost: a read in podssh (a second copy of a capability that the crate has).
+- The step of DNS over HTTPS keeps the crate's default of 1 s (`Settings::step`) and its stagger: the six resolvers
+  in series of the report are gone at `v0.91.0`. Lost: a setting of podssh's own, which only repeats the default.
+- The hint is one constant, `unresolved::PIN_HINT`, which `told` appends and the doctor's two lines use; the
+  placeholder `HOST` stays, as the doctor had it. With several relay hosts each line carries it. Lost: the hint once
+  after the last line (the lines are built apart, and the hint belongs to a name).
+
+## Correction
+
+- The Premise's order is the old one. At `v0.91.0` `Source::ORDER` has seven sources: literal, pin, hosts, system,
+  cache, DNS over HTTPS, old cache; `Settings` has `hosts` (read before the system resolver) and `step` (1 s for the
+  whole step of DNS over HTTPS) and `stagger`. COORD-167 ask 1 landed in the crate; what is left is podssh's own
+  settings. The Premise's "reads no host file" is true of podssh, which gave none.
+- Approach 2 says `each` at about 1 s: not needed, because `step` bounds the whole step. Only `system` is set.
+
 ## Prove
 
 ```sh
@@ -4313,6 +4337,24 @@ cargo test -p podssh-cli --lib doctor::names
 - A table test with stand-in resolvers that never answer: the lookup ends within the bounds, and the line holds the
   hint. UNVERIFIED: the first connect with no resolver and no pin under 1.5 s; with a pin the time of a working
   resolver (about 670 ms).
+
+## Done
+
+Draft of 2026-12-09 on the take of podcrates `v0.91.0`, not built.
+
+- `crates/podssh-ws/src/resolve.rs`: `settings` gives `hosts` (`hosts_file`), `system: Some(SYSTEM_WITHIN)`.
+  `resolve_tests.rs`: the bounds in one table test, and a hosts file with a line that is not UTF-8 resolves with
+  source `Hosts`.
+- `crates/podssh-ws/src/unresolved.rs`: `PIN_HINT`, appended by `told`; `crates/podssh-cli/src/doctor/names.rs` says
+  the same words; `words_tests.rs` and the lookup test pin the hint.
+- The manual (`man/facts.rs`, item DNS) and `docs/architecture.md` (the order and the table of bounds).
+- UNVERIFIED: each test above, clippy, the manual's rule of 25 words, and the first connect with no resolver and no
+  pin under 1.5 s (1 s of the system resolver plus the cache).
+- Asked of podcrates, for the lead's COORD issue (COORD-167, ask 1): (a) the cache of addresses younger than `FRESH`
+  before the system resolver, or the system resolver asked beside the cache with the first answer taken, so that a
+  host with no resolver takes the cache at once and not after 1 s; (b) a typed `Unresolved` hint so that the
+  `--relay-addr` words are the crate's for each consumer (optional; podssh's constant serves).
+
 
 # T-1173: The client's defaults for a web app's look: a browser-shaped HTTP/2 and Encrypted Client Hello where the host has a record
 

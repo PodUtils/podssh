@@ -13,6 +13,10 @@ use pod_dns::{Cause, Kind, Source, Unresolved};
 
 use crate::text::plain;
 
+/// What a user does when no source gave an address: the one hint, which
+/// `podssh doctor` says too. `HOST` is the name that did not resolve.
+pub const PIN_HINT: &str = "pin its address with --relay-addr HOST=IP, or keep one in relay-addresses.json";
+
 /// The source as a user line names it.
 fn who(source: Source) -> &'static str {
     match source {
@@ -68,13 +72,14 @@ pub fn details(causes: &[Cause]) -> Option<String> {
 /// The line that the crate wrote for `unresolved` in `text`, in plain
 /// clauses. `text` is the words of an error that holds `unresolved`
 /// (`could not resolve HOST: LINE`); a text with no such line, and an
-/// `Unresolved` with no source, stay as they are.
+/// `Unresolved` with no source, stay as they are. The line ends with
+/// [`PIN_HINT`] (T-1161).
 pub fn told(text: &str, unresolved: &Unresolved) -> String {
     let line = unresolved.line();
     if unresolved.causes.is_empty() || line.is_empty() {
         return text.to_string();
     }
-    text.replacen(line, &clauses(&unresolved.causes), 1)
+    text.replacen(line, &format!("{}; {PIN_HINT}", clauses(&unresolved.causes)), 1)
 }
 
 /// The words of `error` as a user line: the system's own, with no
@@ -190,8 +195,11 @@ mod tests {
         let shown = said(&failure);
         assert!(!shown.contains("system resolver:") && !shown.contains("DNS over HTTPS: "), "{shown}");
         assert!(shown.contains("the system's resolver "), "{shown}");
-        assert!(shown.ends_with("DNS over HTTPS was not asked"), "a resolver with no DNS over HTTPS: {shown}");
-        assert_eq!(shown, plain(&words.replacen(unresolved.line(), &clauses(&unresolved.causes), 1)));
+        assert!(shown.contains("DNS over HTTPS was not asked"), "a resolver with no DNS over HTTPS: {shown}");
+        let told = format!("{}; {PIN_HINT}", clauses(&unresolved.causes));
+        assert_eq!(shown, plain(&words.replacen(unresolved.line(), &told, 1)));
+        assert!(shown.ends_with("--relay-addr HOST=IP, or keep one in relay-addresses.json"), "{shown}");
+        assert_eq!(shown.matches("--relay-addr").count(), 1, "one hint: {shown}");
         assert!(detail_of(&failure).is_some_and(|d| d.contains("DNS over HTTPS: not asked for this name")));
         // An error with no kinds is its words, as `text::said` gives them.
         let other = std::io::Error::from_raw_os_error(111);
