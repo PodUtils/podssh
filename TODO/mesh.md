@@ -18269,3 +18269,48 @@ Approach, item 5, waits to be filed by the lead.
 refusal for a `node://` destination, and a bare member's name goes to the child `podssh ssh`, which refuses it with 64;
 `cp/operand.rs` reads it only to tell whether two operands are one server, and the copy's connection resolves through
 `ssh/resolve.rs`, which gives the refusal. No entry is needed for them. The ask for podcrates is COORD-166 (#389).
+
+# T-1163: A name that the net's document no longer has is refused in one line, and `podssh ssh NAME` needs no config file
+
+**Source:** GitHub #396 (`podssh up`, the product issue of the owner's pass of 2026-12-07, P1), milestone M1 (names), acceptance 3
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podssh ssh worker-1` is to be resolved from the net document, and removing the name in the document is to refuse the
+connection with one line. Today a name that the net does not hold is read as an ordinary destination (an ssh_config
+alias or a DNS name), so a removed member can fall through to another host of the same name.
+
+## Premise
+
+- Read: a member's name is looked up in the net first; "a fault of the net's file names nothing, and the destination
+  is read as before" (`crates/podssh-cli/src/net/lookup.rs:1`). `member` returns `None` for a name that the document
+  does not hold (`crates/podssh-cli/src/net/lookup.rs:15`), and nothing tells a removed name from one that was never
+  there.
+- Read: the net's state is held with its serial and its time (`crates/podssh-cli/src/net/store.rs`), so the client can
+  know that a name was in the document it held before.
+
+## Approach
+
+1. The store keeps the names of the last good document. A name that was there and is not in the document now is
+   refused before any connection: exit 64, one line, "NAME is no longer in the net NET (removed by its owner on
+   DATE); remove it from your ssh_config too, or use node://NAME for a pair". A name that no document held is read as
+   before.
+2. `podssh ssh NAME` with only a net (no ssh_config, no pair file) works from the document alone; the lines of the
+   refusal for a name that is not a member and not a host say so.
+3. The time to a shell for a name from the document is measured on the lab profiles (the issue's bar: under 1.5 s).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib net::lookup
+cargo test -p podssh-cli --test net_status
+```
+
+- A table test: a name held before and gone now is refused with the line; a name never held falls through.
+- UNVERIFIED: under 1.5 s to a shell on the lab profiles.

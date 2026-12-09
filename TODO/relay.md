@@ -8512,3 +8512,107 @@ A TCP stream inside WireGuard over the role's DERP ran under 1 MiB/s, and nothin
 194 passed; clippy: clean. The bench of bursts at 2 MiB/s on the loopback, the server on one core, the loss in
 bursts of 10, 32, 45, 64: the role before 0, 0, 23.9, 45.6 %; after 0, 0, 0, 0 %; stock derper 0, 0, 9.6, 22.6 %.
 The run through `mw-lax-1` waits for the install.
+
+# T-1160: A relay host that does not serve the reverse road is refused early, and said to be one: `relay pair`, `relay status`, `doctor` and the docs
+
+**Source:** GitHub #394 (the owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` at `9f6a2aa` (author Azathothas)) and its comment; GitHub #403 (COORD-167, ask 2)
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`/relays.json` lists 37 hosts, and `/health` says `reverse.enabled: true` on `tcp.ssh.relay.ajam.dev` alone. The 36
+pool hosts answer `POST /v1/pair` with `503 reverse: unavailable`. A node therefore has one relay, and the forward
+road's ranking and failover do not apply to it. The owner asks that the user is told where the choice is made, and
+that a host that cannot serve the reverse road is refused with one line that names the road, in place of a 503 after
+a connect.
+
+## Premise
+
+- Corrected against the issue's example: `podssh ssh --relay-host HOST node://lab` is refused already, with exit 64
+  and "--relay-host does not apply to node://lab: the pair names its relay" (`crates/podssh-cli/src/node_relay.rs:20`,
+  T-697). The pair's own relay carries the session, and a resumed session comes back through the control host
+  (`docs/relay.md:931`: "Only the control host serves the reverse road", measured 2026-10-09). No document of this
+  repository says that a `node://` session fails over across the pool.
+- Read: `podssh relay status` with no NAME asks each host's `/health` and prints a line for each; the line says
+  "its reverse road is off" when `reverse` is false (PodUtils/podcrates:crates/pod-relay/src/health.rs, `line`;
+  `crates/podssh-cli/src/relay_diag.rs:79`), and `--json` has `reverse` (`crates/podssh-cli/src/relay_diag.rs:111`).
+  It names nothing when the road is on, and it does not say that pairs are or are not made there.
+- Read: `podssh relay pair --relay-host HOST` makes its pair at `relays.primary()` whatever that host serves
+  (`crates/podssh-cli/src/relay_cmd.rs:296`), so a pool host gets the 503 after the connect. The same holds for the
+  relay of `podssh serve` and `podssh node`.
+- The pool's own change (the pool serving `/v1/pair`) is an ask of podcrates: COORD-167, ask 2, GitHub #403.
+
+## Approach
+
+1. Before `relay pair`, `serve` and `node` ask a host for a pair, read its `/health` (one GET, through
+   `HTTPS_PROXY`, bounded); on `reverse.enabled: false` refuse with one line: "HOST does not serve the reverse road
+   (pairs and nodes); use tcp.ssh.relay.ajam.dev or a host that does", exit 64 for a flag and 69 otherwise. A host
+   whose `/health` says nothing is tried as now.
+2. `relay status` says "reverse road on" or "off" in each line, and "pairs: yes" or "no".
+3. `doctor` names the relay hosts that serve the reverse road, and the manual and `docs/relay.md` get a table of the
+   hosts of the pool with the two roads.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib relay_diag
+cargo test -p podssh-cli --test relay_rank
+```
+
+- A stand-in relay with `reverse.enabled: false` makes `relay pair --relay-host` exit with the line at once, with no
+  `POST /v1/pair`; one with it on gets the pair.
+
+# T-1176: Rank the relays by client, relay and target: both legs shown, and a rank kept for each target
+
+**Source:** GitHub #401 (the owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` at `9f6a2aa` (author Azathothas)), P2
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+In a matrix of 15 relays against `test.rebex.net:22` the client leg did not predict the session: a host of 200 ms open
+and 7 ms ping took 2472 ms for the session, and a host of 397 and 184 took 2013. The target leg dominates, by about
+2.8 times between the best and the worst. `relays.json`'s `score_ms` is a static estimate (every `ap` host is
+5/5/10, every `eu` host 130/130/260).
+
+## Premise
+
+- Corrected against the issue: `podssh relay rank --target HOST:PORT` exists. Each probe is a session of `ping`'s
+  relay leg to that target, timed from the dial to the upgrade, which the relay answers once it reached the target, so
+  one figure holds both legs (`crates/podssh-cli/src/relay_rank.rs:83`, `crates/podssh-cli/src/flags/relay.rs:46`,
+  `crates/podssh-cli/src/ping/relay.rs:25`). The default target is `github.com:22`, which is why the issue's
+  numbers, taken for another target, did not agree.
+- Read: the rank file holds one `target` and one rank for each egress (PodUtils/podcrates:crates/pod-relay/src/rank.rs,
+  `Rank`), kept 24 h; a session to another target uses the same order. Both are in a crate that podssh took.
+- Read: `/relays.json`'s `score_ms` is shown as a score today (`crates/podssh-cli/src/relay_diag_text.rs:109`).
+- Not measured here: the matrix. UNVERIFIED.
+
+## Approach
+
+1. `relay rank` prints the client leg (the time to the upgrade of a session with `?dial=lazy`, no target dialed, as
+   Q89's rank does) and the total with the target, and their difference as the target leg; the order is by total, the
+   client leg breaks a tie.
+2. `relay status` and `relay rank --cached` say which target the rank is for, and `doctor` names it.
+3. The output and `relay info` say that `score_ms` is the relay's own static estimate, not a measurement of this host.
+4. A rank for each (relay, target) with a short TTL is an ask of podcrates (`pod-relay`'s `rank`), by a COORD issue
+   `(to podcrates)`; until the take, podssh keeps the target of the last rank and says when a session's target
+   differs from it.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test relay_rank
+cargo test -p podssh-cli --lib relay_rank
+```
+
+- A stand-in relay with a client leg and a target leg that disagree in order: the rank orders by total and shows both.
+  UNVERIFIED: the order matches a measured 3-sample session for at least 10 relays in two target regions.

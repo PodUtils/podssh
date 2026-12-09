@@ -5092,3 +5092,189 @@ short place, fails it with the macOS run's 78. By hand on this host, with each p
 (T-272), "the tests left in the temporary directory: /tmp/podssh-0": the new test left the short place behind. The
 test now removes the socket, then `/tmp/podssh-UID/mux` and `/tmp/podssh-UID`, each only when empty, when it ends
 (also on a failure). `--test mux` 5 passed, and `/tmp` holds no `podssh-*` after it.
+
+# T-1156: `podssh mux start` takes the flags of a node: `--pair-file`, `--client-key`, `--node-key`, `--no-e2e` and `--no-resume`
+
+**Source:** GitHub #392 (the owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` at `9f6a2aa` (author Azathothas)), required item 1 and the third observation
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podssh mux start node://lab10 --pair-file op.json` is refused with `unknown flag '--pair-file'`. The mux works only
+when the operator's part sits at the cache path of the label, so there is no supported way to point it at a pair
+file. The owner saw `mux exec` take 185 to 194 ms for a command, against 1.0 to 2.3 s for a fresh connection (a
+console observation; the raw timings were not kept).
+
+## Premise
+
+- Read: the rows of `mux` are a list of its own (`crates/podssh-cli/src/flags/mux.rs:12`): `--relay-host`,
+  `--relay-addr`, `--direct` and the connection flags of `ssh`, and none of the node's. The rows of `pair-file`,
+  `client-key`, `node-key` and `no-e2e` are in `crates/podssh-cli/src/flags/copy.rs:92`, and the rows of
+  `no-resume` in `crates/podssh-cli/src/flags/node.rs:38`; `SshArgs::from_matches` reads them by id.
+- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:161`) and
+  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:245`); the master's command line is
+  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:62`), so a flag that the parser takes reaches the
+  master. A mux that runs already keeps the flags of its own start, and `runs_already` names those that a later
+  `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:261`).
+- Not measured here: the 185 to 194 ms. UNVERIFIED.
+
+## Approach
+
+1. Add the five rows to `MUX_FLAGS` (the same ids and words as `ssh`'s, "start: ..."), and put them in
+   `connection_flags`, so that `exec`, `check` and `stop` refuse them as they refuse the others.
+2. A node's mux keeps the pair file's path in its record, so that `runs_already` can name it.
+3. `mux status` (`check`) and `exec -v` print the flags that the mux took at its start.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test mux
+cargo test -p podssh-cli --lib mux::
+```
+
+- `mux start --pair-file FILE node://NAME` starts a mux with no cache file; `exec` gets the command's output.
+- UNVERIFIED: `mux exec` under 250 ms at p50 on the lab path.
+
+# T-1157: A neutral process title for the child that a detached run leaves, so that a monitor on the process name does not kill it
+
+**Source:** GitHub #392 (the owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` at `9f6a2aa` (author Azathothas)), observation 2 and required item 2; GitHub #400, the first two rows of its table
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A monitor that kills any process whose `comm`, `exe` or argv holds `ssh` killed the mux child. The log of the monitor
+reads `comm: "podssh"`, `exe: "/root/lab/agent"` and `argv: ["./agent", "--detach-child", "mux", "start",
+"node://lab10", "-i"]`. The reason is the name `podssh`; a rename of the subcommand does not evade it. The owner asks
+a neutral title for the holding child, and a neutral process title and argv by default (GitHub #400).
+
+## Premise
+
+- Read: a detached run starts this binary again by `/proc/self/exe` with the first word `--detach-child`, and sets
+  only `argv[0]` to the name that started podssh (`crates/podssh-cli/src/detach/mod.rs:169`,
+  `crates/podssh-cli/src/detach/child.rs:108`). `comm` is the kernel's name for the executable, and nothing in
+  podssh sets it (`grep -rn PR_SET_NAME crates` finds none), so an `exe` of `agent` with a `comm` of `podssh` is
+  not explained by this code. UNVERIFIED: how the owner's harness got that pair; read it first.
+- Read, in PodUtils/podcrates:crates/pod-enter/src/title.rs (at `v0.88.0`): `hide` points the command line at a short
+  title with `prctl(PR_SET_MM, PR_SET_MM_MAP)` and sets `comm` too. podssh does not use `pod-enter`.
+- Shared code first (`AGENTS.md`): the title belongs in podcrates, in a crate that podssh can take without
+  `pod-enter`'s namespaces.
+
+## Approach
+
+1. Ask podcrates, by a COORD issue `(to podcrates)`, for the title of `pod-enter` as a small crate (or as a function
+   of `pod-hostprobe`): it sets `comm` and the visible command line, and says what it could not do (qemu-user,
+   a kernel with no `CONFIG_CHECKPOINT_RESTORE`).
+2. podssh's glue: each detached child (`mux`, `--detach`, `session start`) sets a neutral title at its start (the
+   default `pod-agent`; `PODSSH_TITLE` and the settings file's `Title` change it, `Title off` keeps the name), before
+   its first connection. The words of its own options are not in the title.
+3. `mux status` and `mux list` print the title of each mux, and `exec -v` the flags that it took (T-1156).
+4. Packaging stays the packager's: the binary's own file name is not changed here.
+
+## Decision
+
+A title at run time, not a rename of the subcommand and not a rename of the file: the owner's monitor reads the
+process name, which a title answers and a `connect` alias does not. Lost: a second binary name (a packaging choice,
+and no help to a run that starts as `podssh`).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib detach
+cargo test -p podssh-cli --test mux
+```
+
+- A detached child's `/proc/PID/comm` and `/proc/PID/cmdline` hold no `ssh` and no option's value; the SSH session
+  still runs. UNVERIFIED: the owner's 50 ms monitor sees no ssh-like process, argv or port for a whole session.
+
+# T-1170: `podssh job events NAME`: JSON lines of a job's states, its child's exit and its forwards
+
+**Source:** GitHub #399 (agent-facing events and an in-session upload and download primitive, part of `podssh up`, P2), required item 1
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`job wait` returns the status, and `--result-file` has `status`, `exit`, `signal`, `end`, `failure`, `bytes` and
+`forwards`. An agent that waits for a job has no stream of events: it reads the file or scrapes the output. The owner
+asks `podssh job events NAME` as JSON lines: `started`, `status`, `child_exited` with `exit_code`, and each state
+change of a forward.
+
+## Premise
+
+- Read: `job log --follow --jsonl` gives one object for each output line and a last `end` with the state and the
+  status (`crates/podssh-cli/src/job/follow.rs:77`), and the verbs of `job` are start, submit, list, log, wait, fetch
+  and stop (`crates/podssh-cli/src/job/args.rs:12`).
+- Read: the forwards and their states are in the result (`crates/podssh-cli/src/ssh/result.rs:44`).
+
+## Approach
+
+1. A subcommand `events` of `job`, built on the follow of T-485: one JSON object for each event, a `schema` field, the
+   job's name, a time, and no output lines (`log` has those). It ends with the `child_exited` event and the exit code
+   of the command, the same code as `job wait`.
+2. The forward events come from the same tally as `--result-file`, so the two cannot disagree.
+3. A broken link goes on where it stopped, as `log --follow` does; no event is sent twice.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib job::
+```
+
+- A table test of the events of a job that starts, runs, forwards and exits with 3: the lines in order, the code 3 in
+  `child_exited`, and a restart of the stream with no repeat.
+
+# T-1171: A notification hook when a job reports `blocked`, and OSC 7501 emitted only when asked
+
+**Source:** GitHub #399 (agent-facing events and an in-session upload and download primitive, part of `podssh up`, P2), required items 2 and the last line of its acceptance
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+An agent that waits for a permission is found hours later. The owner asks an optional hook on `blocked` (a webhook or
+an ntfy URL) that fires in under 1 s, and a transport that emits the Program Status Protocol (OSC 7501) only when the
+user asks for it.
+
+## Premise
+
+- Read: no hook of a job exists; `job` has `--timeout` for `wait` only (`crates/podssh-cli/src/job/args.rs:201`).
+- The sequence OSC 7501 is the terminal's (Rex's); a program reports `state=blocked:kind=permission` and the terminal
+  shows it. podssh passes a program's bytes through and reads none of it today.
+- A webhook is an outbound connection to a URL that the user names: rule 2 of `AGENTS.md` allows one connection that
+  the user asks for; the hook is such a request, and goes through `HTTPS_PROXY`.
+
+## Approach
+
+1. `--notify-url URL` of `job start` and `submit` (and the settings file's `Notify`): a POST of a small JSON object,
+   or ntfy's text form for an `ntfy` URL, once for each `blocked` event of T-1170, with a time limit of 5 s and a
+   retry once. The URL's credentials are never printed; a failure is one line.
+2. `blocked` comes from OSC 7501 in the job's output, read by the job's far script only when the job asked for it
+   (`--status-protocol`); the bytes are passed through unchanged, and no other sequence is read.
+3. The transport emits OSC 7501 to the client's terminal only with `--status-protocol` too.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib job::
+```
+
+- A stand-in webhook receives the `blocked` event in under 1 s on a loopback test; a failing hook is one line and the
+  job goes on; without `--status-protocol` no byte of the output is read as a status.

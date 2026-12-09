@@ -6085,3 +6085,232 @@ cargo test -p podssh-cli --test frames_e2e
 2026-12-03, Linux x86_64, Rust 1.99.0, 4 vCPUs: 15 runs of the Ctrl-C test gave 391 to 427 ms (median 410), against
 563 to 1,091 ms (median about 700) before, at `main` and with #364's lock alike; `--test frames_e2e` whole, three runs:
 5 passed each, the control without `--frames` at 6.4 to 7.0 s.
+
+# T-1152: A resume of a session that has a configured road stays on that road: the last-resort roads do not carry it
+
+**Source:** GitHub #390 (the owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` at `9f6a2aa` (author Azathothas)) and its comment (a `-N -L` forward across a 40 s cut); GitHub #398's comment says the same of forwards
+**Category:** defect
+**Milestone:** M10
+**Priority:** P0
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A session over a pair (`podssh ssh --pair-file op.json -tt node://NAME cat`) whose only path was cut for 60 s did not
+come back; the client's own line says 284.3 s. At 30 s of silence the client starts a resume, and the resume races
+each road again, the last-resort roads of Q78 too (croc's relay, smee.io, Serveo, ssh-j and bore through the forwarder
+`mudlet`, localtunnel). The node is on none of them, so each one waits out its time. After the sweep the pair's own
+road answered in 214 to 231 ms. With `PODSSH_LAST_RESORT=no` the same cut keeps the session (18.1 s after the
+restore), and OpenSSH through `podssh proxy` keeps it too (0.79 s). A `-N -L` forward across a 40 s cut stayed dead
+for 90 s while the client and its listener stayed up.
+
+A pair that the relay refuses (404) must end the session at once with one line. It cannot today (Premise).
+
+## Premise
+
+- Read: each resume races the roads again (`crates/podssh-cli/src/ssh/roads.rs:423`), and `Roads::race` adds the
+  third-party roads whatever road carries the session (`crates/podssh-cli/src/ssh/roads.rs:204`). They start
+  `Start::WhenAllFailed` (PodUtils/podcrates:crates/pod-session/src/race.rs, `in_turn`), so they begin when the pair's
+  leg has failed, after its connect time of 20 s (`crates/podssh-cli/src/ssh/roads.rs:340`).
+- Read: `ended_for_good` says no whenever a last road, croc, Pinggy, a tunnel or the Piping Server road is in the
+  race (`crates/podssh-cli/src/ssh/road_pair.rs:44`). The stop for a refused pair (`pair_final`, set at
+  `crates/podssh-cli/src/ssh/road_pair.rs:92` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:457`) is
+  therefore never taken in a default run: a revoked pair is retried for the whole resume window.
+- Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layered.rs:468`).
+- The rulings Q65, Q77 and Q78 make these roads a way to reach a node that no configured road reaches
+  (`docs/decisions.md`). None says that they carry an established session.
+- Not measured here (the owner's lab): the 284.3 s, the 18.1 s and the forward's 90 s. UNVERIFIED until the lab
+  script of the pass runs on the fix.
+
+## Approach
+
+1. `Roads::race` learns whether it is a resume, and the kind of the road that carries the session (the kind that
+   `winner` gave, `crates/podssh-cli/src/ssh/road_link.rs:405`). On a resume of a session that is on a configured
+   road (the pair's, a ticket the user gave, a record's road, a relay member of the net, a tunnel the user named),
+   the race holds the roads of that kind and the user's other configured roads. It leaves out the transit relay,
+   croc, the Piping Server road when the user did not ask for it, Pinggy and each road of
+   `crates/podssh-cli/src/ssh/road_last.rs:209`. A session that started on a last-resort road keeps them: they are
+   its road.
+2. `ended_for_good` counts the roads that are in this race. When the pair's leg is final (401, 403, 404, 410, 426) and
+   no other configured road is left, the session ends at once, with the one line of `crate::pairs::session_end` that
+   names the pair.
+3. The loss line says that the session stays on its own road, and `PODSSH_LAST_RESORT=no` stays as documented
+   (the manual's notes of the last fallbacks say that they reach a node and do not carry a session that has a
+   configured road).
+4. The cadence of the resume's connect is T-1153.
+
+## Decision
+
+A session on a configured road resumes there only, and ends with one line when that road is gone for good. Lost: keep
+the sweep after a longer silence (a cut that lasts is the case that the owner measured, and it moves a live session to
+a third party); an opt-in switch (the safe course must be the default, and `PODSSH_LAST_RESORT=no` stays for the
+rest).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib ssh::roads
+cargo test -p podssh-cli --test node_cut
+```
+
+- A table test of the race: a resume on the pair's road holds no third-party road; a first connect holds them; a
+  session that started on a last-resort road keeps them.
+- A refused pair (404) ends a default run at once with one line that names the pair.
+- UNVERIFIED: the lab's `resume.py --drop 60` (`session_survived` true) and `-N -L` across a 40 s cut (200 within 10 s
+  of the restore), with `-v` showing no croc, smee or Serveo road.
+
+# T-1153: A resume attempt must not block the next one: a connect time under the retry interval, and a capped sweep of the fallbacks
+
+**Source:** GitHub #390 (the owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` at `9f6a2aa` (author Azathothas)), required item 4, and its comment (cap the sweep, one line for each road, a failed road not tried again)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P0
+**Effort:** S
+**Status:** open
+
+## Problem
+
+With the last-resort roads off, the first re-dial used a connect time of 19 s on a retry cycle of 1.2 s
+(`connecting to tcp.ssh.relay.ajam.dev:443 timed out after 19s`), and the next attempt answered in 214 ms. One attempt
+blocked the next. The owner asks a recovery under 10 s after T-1152 (18.1 s with the resume rule alone). Where the
+last-resort roads do run (a first connect, a session that is on one), the sweep has no total bound, and a road that
+failed is tried again at the next resume.
+
+## Premise
+
+- Read: the pair's leg connects within `podssh_relay::open::CONNECT_TIMEOUT`, 20 s
+  (`crates/podssh-cli/src/ssh/roads.rs:340`; PodUtils/podcrates:crates/pod-core/src/backoff.rs, `CONNECT_TIMEOUT`).
+  The race returns only when each road has ended (`in_turn`), and the layer waits its backoff after that
+  (PodUtils/podcrates:crates/pod-session/src/resume.rs, `pod_core::backoff::backoff`: 1 s doubling to 30 s, each
+  with a random factor of 0.5 to 1.5). So one attempt of 20 s is followed by the next backoff, and an attempt that
+  would have worked at 214 ms waits behind it.
+- Read: each last road says its privacy line when it starts, for example
+  `the localtunnel road, a last fallback: ...` (`crates/podssh-relay/src/localtunnel/mod.rs:202`), so the user reads
+  the line after the road began, not before.
+- The backoff and the attempt's limit are in a crate that podssh took (Rule Q3); podssh's own lever is the leg's
+  `timeout` and the race it builds.
+
+## Approach
+
+1. A resume's leg of the pair's road connects within a resume budget (5 s; a first connect keeps 20 s): the next
+   attempt starts at the backoff, not 20 s late. The value is one constant in `crates/podssh-cli/src/ssh/roads.rs`.
+2. The whole fallback sweep of one race ends after 30 s in total; a road that failed in this run is not started at
+   the next resume (a set in `Roads`, cleared when a road works).
+3. Each last road says its privacy line before it opens a connection. A road that podssh does not start says nothing.
+4. If the attempt's limit or the backoff needs a change in `pod-session`, it is an ask of podcrates (a COORD issue,
+   `(to podcrates)`); podssh does not edit the taken crate.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib ssh::roads
+cargo test -p podssh-cli --test node_cut
+```
+
+- A test on a paused clock: a leg that never answers ends at 5 s on a resume, and the next attempt starts at its
+  backoff. A sweep of roads that all fail ends at 30 s, and the second resume does not start a road that failed.
+- UNVERIFIED: the lab's 60 s cut with the fix of T-1152: recovery under 10 s after the restore.
+
+# T-1165: Sessions that survive a reboot: a record for each session, restored by `serve` at boot, and `--attach` that replays the missed output
+
+**Source:** GitHub #397 (durable sessions and a per-terminal `SSH_AUTH_SOCK`, part of `podssh up`, P1), and GitHub #403 (COORD-167, ask 3)
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** L
+**Status:** blocked
+
+## Problem
+
+`serve` and `ssh --attach` keep one shell while the process lives, and nothing survives a reboot. `--persist` runs the
+shell in tmux on the server, and tmux dies at the reboot too. The owner asks a durable store beside the node key: one
+record for each session (name, route, cwd, an allowlist of the environment, the pty's size, the shell, the start time,
+a bounded replay buffer, the last exit status). At boot the service makes each pty and shell again in its cwd, and a
+client reattaches with `podssh ssh --attach NAME` and gets the output that it missed.
+
+## Premise
+
+- Read: `--attach`, `--take` and `--reset` join a shell that the far end keeps after `~d`; the far end names `keep.v1`
+  in the resumable layer and keeps shells in memory (`crates/podssh-cli/src/ssh/attach.rs:1`; PodUtils/podcrates:
+  crates/pod-session/src/keep.rs).
+- Read: `--persist` is refused for a node: "a node://, iroh: or derp: session survives a lost link on its own layer"
+  (`crates/podssh-cli/src/ssh/persist.rs:67`).
+- The store and the handover are `pod-session`'s (PodUtils/podcrates:crates/pod-session/src/handover and keep.rs); the
+  glue of `serve` and `node` is in `crates/podssh-relay/src/session/`. COORD-167's third ask (GitHub #403) asks
+  podcrates for a serializable session and a handover that `serve` can adopt.
+
+## Approach
+
+1. podcrates (`pod-session`): the record and the store, written with a rename (never a half file), the buffer bounded,
+   a record that cannot be read left aside with a line (ask 3 of COORD-167).
+2. podssh, at the take: `serve` writes a record when a shell starts and updates it at each change of cwd (OSC 7) and
+   at the end (the status); at boot, `serve` reads the store and makes each shell again (a program that reports
+   OSC 7501 may be run again by its own command, opt-in); the client's `--attach NAME` reads the offset it holds and
+   gets the rest.
+3. A real exit of the target ends its record and keeps the status for `job`-style readers. tmux stays as the
+   compatibility road for a standard sshd.
+4. Where the host's own pty cannot be remade (a restricted host with no pty), the service says so in one line and
+   starts no shell for that record.
+
+## Prove
+
+- podcrates: its tests of the store (a crash between a write and its rename leaves the old record).
+- podssh, at the take: a stand-in host that restarts `serve` with three sessions: all three are back in their cwds,
+  `--attach` shows the missed output, and a real exit ends its record. UNVERIFIED: the same on a rebooted lab host.
+
+## Blocker
+
+PodUtils/podcrates answers COORD-167's third ask (GitHub #403) with a tag that has the durable store and its handover
+in `pod-session`; podssh takes that tag (the rule of a taken crate, `docs/decisions.md`).
+
+# T-1166: One `SSH_AUTH_SOCK` for each session on the host, relayed to the operator's agent, and kept across a reconnect
+
+**Source:** GitHub #397 (durable sessions and a per-terminal `SSH_AUTH_SOCK`, part of `podssh up`, P1), and GitHub #403 (COORD-167, ask 3), required item 3
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`-A` lasts while the session lasts, and a reconnect gets a new socket. The owner asks that the host owns one Unix
+socket for each session (its path is `SSH_AUTH_SOCK` in the shell) and relays the agent's requests to the operator's
+agent over the control channel. The socket survives a reconnect and a client restart, and keys never travel to the
+host. `ssh-add -l` then works in a shell opened before a reboot.
+
+## Premise
+
+- Read: the agent of the run is chosen by `-A`, `-a`, `ForwardAgent` and `IdentityAgent`
+  (`crates/podssh-cli/src/ssh/agents.rs:1`); the forwarding itself is the SSH channel `auth-agent@openssh.com`
+  (`crates/podssh-ssh/src/agent_forward.rs`), which ends with the SSH session.
+- Read: the resumable layer keeps a session across links, so a shell under `serve` outlives a link
+  (`crates/podssh-cli/src/ssh/attach.rs:1`); the agent channel does not move with it.
+
+## Approach
+
+1. `serve` makes a socket of mode 0600 in a private directory of the session at its start, sets `SSH_AUTH_SOCK` in the
+   shell, and keeps it while the session's record lasts (T-1165 for the reboot).
+2. A request on the socket goes to the operator over the control channel of the layer (a new request type of the
+   channel, with a size bound and a time limit); with no operator attached, it gets the agent's refusal at once, never a
+   hang. The operator's side answers from the agent that `-A` names.
+3. Keys never leave the operator's agent; the host sees the requests and the signatures only. The manual says what a
+   compromised host can do while the agent is attached (sign requests), as OpenSSH's `-A` does.
+
+## Decision
+
+The socket belongs to the session record, not to a connection. Lost: a socket for each connection (what `-A` is
+today, and what the owner reports).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test node_live
+```
+
+- A stand-in `serve`: a shell started under one connection answers `ssh-add -l` after a reconnect with a new client;
+  with no operator attached, `ssh-add -l` fails at once. UNVERIFIED: after a reboot (needs T-1165).

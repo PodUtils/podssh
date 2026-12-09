@@ -6834,3 +6834,111 @@ Drafted 2026-11-26 by a drafting agent;
 -
 
 Merged 2026-11-26 from the worker's draft and built: `cargo test --locked -p podssh-relay -p podssh-ssh -p podssh-cli --no-fail-fast` 381 binaries passed; clippy clean, also for `x86_64-pc-windows-gnu`; `llms-full.txt` made again. The record's citations were moved by `cargo todo remap` on `main`, in place of the worker's stand-in script. Live: `ping --nodes n1 --timeout 0s` gives one line, "bad --timeout \"0s\": it must be greater than zero; want a whole duration like 30s, 2m or 1h" (64). The planted run waits for T-251.
+
+# T-1154: A node that meets 409 keeps trying while its pair is valid, and says how long the relay has held the slot
+
+**Source:** GitHub #391 (the owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` at `9f6a2aa` (author Azathothas)) and its comments, GitHub #403 (COORD-167, ask 5), required items 2 and 3
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A node that stops answering with its TCP open (SIGSTOP, a hung process, a half-dead path) leaves the relay holding its
+reverse slot for more than 10 minutes. A restart gets six lines of 409 with a countdown of 29 to 10, and exits after
+32 to 41 s; the pair stays offline until a new pair is made. A SIGKILL restart is online in 1 s with no 409. A
+service (`podssh serve NAME --install`) then needs a human with a new pair.
+
+## Premise
+
+- Read: the 409 budget is `Settings::first_conflict`, 30 s (PodUtils/podcrates:crates/pod-relay/src/reverse/serve.rs,
+  `FIRST_CONFLICT`), and the loop that prints "the relay still holds ... (409); connecting again, for N s more" and
+  returns `Exit::NameInUse` at zero is in PodUtils/podcrates:crates/pod-relay/src/reverse/node.rs. podssh gives the
+  node its settings in `crates/podssh-relay/src/reverse.rs:46`, which keeps the crate's default for
+  `first_conflict`.
+- Read: the node's end for `NameInUse` says "another node serves this pair (409), or the relay held this node's lost
+  socket, or the socket of the node before it, for too long" (`crates/podssh-cli/src/node.rs:467`). T-416 chose the 30 s
+  so that a second node of a pair that serves ends soon with words that say why (`## Decision` of T-416).
+- Read: a node's roads file for `podssh status` is written by `crates/podssh-cli/src/node_health.rs:180` from the
+  pair's lines; it has the state `connecting` and the last line, and no field for the 409.
+- Not measured here (the owner's lab): the hold at 210, 360 and 600 s. UNVERIFIED.
+
+## Approach
+
+1. podssh's part (this entry): `crates/podssh-relay/src/reverse.rs` sets `first_conflict` to the whole of
+   `rejoin` for a node that runs as a service (`--install`, `--detach` with restart, a unit): it connects again with
+   the crate's jittered backoff for as long as the pair is valid, and a genuinely different node of the same name
+   keeps getting its 409 and never takes the pair. A node run by hand in a terminal keeps 30 s.
+2. The node's lines name the age of the slot and the time left, and `roads-LABEL.json` and `podssh status` carry
+   `reconnect.409_since`. The words of the 409 line are the crate's: the age in them is an ask of podcrates
+   (COORD-167, ask 5, GitHub #403). Until the take, podssh prints its own line once a minute with the time since the
+   first 409.
+3. A pair that is gone (404, 410, 403 before the expiry) still exits at once with one line.
+4. The takeover itself, a node that presents the pair's node token replacing its own old socket, is T-1155.
+
+## Decision
+
+A service waits for as long as its pair is valid; a node in a terminal waits 30 s, as T-416 decided. Lost: wait for
+ever in a terminal too (a second node would hang with no word, the case of T-416); a longer fixed budget (the hold
+follows the old TCP's life and has no bound that the node can read).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test node_restart
+cargo test -p podssh-cli --lib node_health
+```
+
+- A service-mode node that meets 409 for longer than 30 s is still connecting, then online once the old socket ends;
+  a node in a terminal exits at 30 s; a different node of the same name never takes the pair; a 404 exits at once.
+- UNVERIFIED: the lab's SIGSTOP restarts at 30, 210 and 600 s reach online (by waiting or by T-1155).
+
+# T-1155: A node that presents the pair's node token takes over its own previous socket at the relay
+
+**Source:** GitHub #391 (the owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` at `9f6a2aa` (author Azathothas)), its comments, and GitHub #403 (COORD-167, ask 5), required item 1
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** blocked
+
+## Problem
+
+Waiting cannot be bounded: the relay's hold follows the old TCP's life, not the 180 s `idle_timeout_ms`; it still
+held a frozen node's socket at 10 minutes. The one fix that does not depend on the old TCP dying is a takeover: a node
+that presents the pair's node token replaces its own previous socket, and the relay closes the old one.
+
+## Premise
+
+- Read: the role's reverse road answers a second node of a name with `409` (`docs/relay.md:992`, the role's reverse
+  road), and `crates/podssh-relay/src/serve/` and `crates/podssh-cli/src/relay_serve/` are frozen for fixes only since
+  COORD-169 (GitHub #405), as podcrates ports the role under its ruling "Relays" (PodUtils/podcrates#312).
+- The default relay's Worker and the node's client (`pod_relay::reverse::node`) are podcrates' (Rule Q3). COORD-167's
+  fifth ask (a comment on GitHub #403) asks podcrates for the takeover and the slot's age.
+
+## Approach
+
+podcrates (`pod-relay`, the role's port `pod-relay-serve`, and the Worker): a node that presents the pair's node token
+replaces the socket that the same pair's node holds, and the relay closes the old one with a close code that the
+old node reads as "replaced"; the reverse road's `hello` or the 409 body names the age of the held slot. podssh, at
+the take: the node prints the age in its line (T-1154) and a replaced node ends with one line that says so. A node of
+another name or another token still gets 409.
+
+## Decision
+
+The takeover is asked of podcrates and not written in the frozen role: COORD-169 froze the role for fixes, a takeover
+is a change of the contract that the Worker needs too, and a second copy in the role would be ported twice. Lost:
+write it in `crates/podssh-relay/src/serve/` now (a feature in a frozen module, and a copy beside the Worker's).
+
+## Prove
+
+- podcrates: its tests of the takeover (a frozen old socket is replaced; a different token is refused with 409).
+- podssh, at the take: `cargo test -p podssh-cli --test node_restart` with a frozen first node; UNVERIFIED until then.
+
+## Blocker
+
+PodUtils/podcrates answers COORD-167's fifth ask (GitHub #403) with a tag that has the takeover in `pod-relay` and in
+the role's port, and the Worker; podssh takes that tag. Until then T-1154 carries the wait.

@@ -4259,3 +4259,195 @@ Drafted 2026-12-02 by a drafting agent; built and tested by none yet.
   through an `https://` proxy.
 
 Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1084, T-1095 and T-1097 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`, and with `podssh-cli/ts`: clean after rustfmt of `dial.rs`; rustfmt: clean; `cargo test --locked --no-fail-fast` of the default members: 4,653 passed, and the failures were T-1083's (held out of this merge), the manual's rule of 25 words (sentences of these entries split), `job_far`'s three of the shell's `rm` stand-in, and T-1098; `podssh-cli --lib` then 1,457 passed. `--test https_proxy`: 2 passed (`ssh --direct` through a stand-in proxy behind TLS, the CONNECT and its credentials inside TLS alone; a proxy certificate for another name refused with one line).
+
+# T-1161: A host with no resolver: the first connect takes the pin or the cache at once, and the failure line names `--relay-addr`
+
+**Source:** GitHub #395 (the owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` at `9f6a2aa` (author Azathothas)); GitHub #403 (COORD-167, ask 1)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+On a box with no working resolver, the first `podssh ssh` took 5727 ms. With a seeded `relay-addresses.json` the same
+handshake took 670 ms. The owner reads this as six DoH resolvers asked in turn after the system resolver failed, with
+no host file read first. The two numbers come from separate runs three minutes apart; the 8.5 times is to be measured
+again with the pin switched inside one session.
+
+## Premise
+
+- Read: the order of the sources is literal, pin, system, cache, DNS over HTTPS and the old cache
+  (PodUtils/podcrates:crates/pod-dns/src/order.rs, `Source::ORDER`). The pin comes before the system resolver, so a
+  seeded address is used with no query.
+- Read: `pod-dns` reads no host file itself (`grep -rn /etc/hosts` in its sources finds none). The system resolver is
+  the C library's lookup, which on musl reads `/etc/hosts` before it asks a server. So the claim that `/etc/hosts` is
+  ignored is not read from the code. UNVERIFIED: the claim, and the 5727 ms.
+- Read: podssh gives the resolver its settings in `crates/podssh-ws/src/resolve.rs:52`, with pod-dns's defaults for
+  the bound of one resolver (`each`, 5 s), the connection to one (`connect`, 3 s) and the system resolver's
+  (`system`, none: the lookup's deadline), so a dead resolver costs up to the deadline of the lookup
+  (PodUtils/podcrates:crates/pod-dns/src/settings.rs).
+- Read: `podssh doctor` names `--relay-addr` when a name fails (`crates/podssh-cli/src/doctor/names.rs:136`); the
+  failure line of a session does not.
+
+## Approach
+
+1. Measure first, with the pin toggled inside one session, on a host with no resolver: the time of each source.
+2. podssh's settings (`crates/podssh-ws/src/resolve.rs:52`): `system` bounded at about 1 s and `each` at about 1 s
+   for the relay's host names, so one bounded DoH attempt precedes the old cache. The change is in podssh's own
+   settings and needs no change of the crate.
+3. The line of a session whose name did not resolve ends with the hint "pin its address with --relay-addr HOST=IP, or
+   keep one in relay-addresses.json" (the doctor's words, one place).
+4. If the order or the serial asking of the resolvers must change in `pod-dns` (a host file read first, a parallel
+   ask), it is an ask of podcrates: COORD-167, ask 1, GitHub #403.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-ws --lib resolve
+cargo test -p podssh-cli --lib doctor::names
+```
+
+- A table test with stand-in resolvers that never answer: the lookup ends within the bounds, and the line holds the
+  hint. UNVERIFIED: the first connect with no resolver and no pin under 1.5 s; with a pin the time of a working
+  resolver (about 670 ms).
+
+# T-1173: The client's defaults for a web app's look: a browser-shaped HTTP/2 and Encrypted Client Hello where the host has a record
+
+**Source:** GitHub #400 (defaults that look like a web app: cover site, ECH, padding, neutral names; part of `podssh up`, P2) and its comment
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The owner asks the pieces that exist to be on by default. On the client the HTTP/2 shape is podssh's own and ECH is
+off, so a prober that watches the first flight sees a client that no browser is.
+
+## Premise
+
+- Read: the HTTP/2 shape is `existing` when `PODSSH_H2_SHAPE` is not set; `browser` and `firefox` are
+  there as data (`crates/podssh-ws/src/h2_road/mod.rs:95`, T-763).
+- Read: ECH is off unless `PODSSH_ECH` or the settings file's `ECH` say so (`crates/podssh-cli/src/pins.rs:51`).
+- The server's side (the cover site, a neutral relay hostname, padding) is T-1174 and T-1175; the relay's name and its
+  cover page belong to the deployment, which podcrates owns under its ruling "Relays".
+
+## Approach
+
+1. The default shape becomes `browser`; `existing` stays by name, for a relay that refuses it. A relay that refuses the
+   browser shape makes the client try `existing` once, with a line at `-v`.
+2. ECH goes to `auto`: used for a host that publishes a record, never an error where there is none; `strict` and
+   `off` stay.
+3. `doctor` says which shape and which ECH mode a run will use, and whether the relay host published a record
+   (`crates/podssh-cli/src/doctor/ech.rs:26` has the line for the mode).
+4. The docs say what this does and does not do: a TLS-terminating proxy still breaks the edge, and nothing here is
+   a claim of stealth.
+
+## Decision
+
+A browser shape by default with a fallback, ECH on `auto`. Lost: keep both off (the owner's request); `strict` by
+default (a host with no record could not connect).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-ws --lib h2_road
+cargo test -p podssh-cli --lib doctor::ech
+```
+
+- A table test of the defaults and their fallbacks; a stand-in relay that refuses the browser shape gets one
+  `existing` retry. UNVERIFIED: the live relay accepts the browser shape.
+
+# T-1174: Padding on by default: the e2e record layer uses `pod-shape`
+
+**Source:** GitHub #400 (defaults that look like a web app: cover site, ECH, padding, neutral names; part of `podssh up`, P2) and its comment, required item 1 (padding)
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** blocked
+
+## Problem
+
+The owner asks record padding on by default. The shaping crate exists, and nothing uses it.
+
+## Premise
+
+- Read, in PodUtils/podcrates at `v0.88.0`: `pod-shape` gives a `Shaper` that chooses a bucket for each record and pads
+  the body (PodUtils/podcrates:crates/pod-shape/src/lib.rs), and no other crate of podcrates depends on it (only its own
+  `Cargo.toml` names it). podssh uses neither: `grep -rn pod_shape crates` finds nothing.
+- The record layer is `pod-e2e` (`crates/podssh-relay/Cargo.toml:56`), a crate that podssh took.
+
+## Approach
+
+podcrates: the record layer of `pod-e2e` takes a `Shaper` for each end, and the handshake offers padding so that an end
+that does not know it still works (a flag in the hello, as the layer's other features are). podssh, at the take: the
+default profile (a terminal's, with a page load's first flight), `--no-pad` and the settings file's `Pad off`, and
+the count of padded bytes in `podssh ping`'s and `doctor`'s figures. The cost (bytes and time) is measured and written
+in the manual.
+
+## Prove
+
+- podcrates: its tests of the offer and of a peer without it.
+- podssh, at the take: a session with padding against OpenSSH's sshd through `podssh serve`, and the same with an end
+  that has none; UNVERIFIED until the take.
+
+## Blocker
+
+PodUtils/podcrates wires `pod-shape` into `pod-e2e` and releases it under a tag (asked by a COORD issue
+`(to podcrates)`); podssh takes that tag (the rule of a taken crate, `docs/decisions.md`).
+
+# T-1177: The Dev Tunnels road: failure lines that name the token form, and a document that says creating a tunnel needs a credential
+
+**Source:** GitHub #402 (the owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` at `9f6a2aa` (author Azathothas)), P2; the live run itself is T-899
+**Category:** docs
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Microsoft does not allow anonymous tunnel creation: a logged-out `devtunnel host --allow-anonymous` is refused with
+"Anonymous does not have 'create' access scope". `--allow-anonymous` grants anonymous clients, and a host with no login
+runs with a token (`-t TOKEN`) that an account mints. The owner asks the live run with an operator's token (T-899),
+fast failure lines that name the token form, and documents that say so.
+
+## Premise
+
+- Read: the road is behind the feature `devtunnel`, off in the default build as a trial until its live run
+  (`crates/podssh-cli/Cargo.toml:57`); the token files are `PODSSH_DEVTUNNEL_TOKEN_FILE` and
+  `PODSSH_DEVTUNNEL_ACCESS_FILE` (`crates/podssh-relay/src/devtunnel/mod.rs:36`), and the manual says that no token is
+  taken by a tunnel that allows anonymous access (`crates/podssh-cli/src/man/notes_devtunnel.rs:9`). It does not say
+  that creating needs a credential.
+- Read: the crate's management client classes 401 and 403 as refused and 404 as not found
+  (PodUtils/podcrates:crates/pod-devtunnel/src/management.rs, `class_of`), and its stand-in refuses with the words of the
+  token form it was given (PodUtils/podcrates:crates/pod-devtunnel/src/standin.rs, `refused_words`).
+- The live run (T-899) waits for an operator's token; COORD-167's fourth ask (GitHub #403) is the same run in
+  podcrates.
+
+## Approach
+
+1. Check that podssh's line for a refused token names the form that was sent (user, access or none) and holds no
+   secret, and that a 404 names the tunnel and the cluster; where it does not, change the line in podssh's glue, or ask
+   podcrates when the words are the crate's.
+2. The manual's notes and `docs/` say that creating a tunnel needs a login or a token, that anonymous is
+   client-only, and that a logged-out host runs with a token.
+3. `doctor --devtunnel` reports the leg and its time (it exists, `crates/podssh-cli/src/doctor/devtunnel.rs`); the
+   check is that its line holds the token form.
+4. When T-899's run passes, the feature goes into the release build (a separate change under T-899).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-relay --features devtunnel --test devtunnel
+```
+
+- A wrong token exits with the form named and no secret in the line; a missing tunnel names the tunnel and the cluster;
+  the manual's note holds the sentence about creation.

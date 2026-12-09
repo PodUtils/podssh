@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1077 entries: 2 open, 19 partial, 16 blocked, 1040 done.**
+**1103 entries: 25 open, 19 partial, 19 blocked, 1040 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
-| P0 | 0 | 0 | 0 | 2 | 2 |
-| P1 | 0 | 5 | 3 | 128 | 136 |
-| P2 | 1 | 11 | 5 | 391 | 408 |
+| P0 | 2 | 0 | 0 | 2 | 4 |
+| P1 | 14 | 5 | 5 | 128 | 152 |
+| P2 | 8 | 11 | 6 | 391 | 416 |
 | P3 | 1 | 3 | 8 | 519 | 531 |
-| **All** | 2 | 19 | 16 | 1040 | 1077 |
+| **All** | 25 | 19 | 19 | 1040 | 1103 |
 
 ## Entries
 
@@ -1153,3 +1153,29 @@ repository and CI).
 | [T-1149](ts.md) | P2 | S | M10 | defect | done | `podssh ts -W` ended the whole pipe at the peer's half-close, with stdin still to send |
 | [T-1150](ts.md) | P2 | S | M10 | defect | done | `podssh ts -W` carried 0.6 to 0.7 MiB/s over DERP at 60 ms: the netstack's TCP buffers of 64 KiB |
 | [T-1151](relay.md) | P1 | S | M10 | defect | done | The relay role's DERP dropped bursts of more than 32 packets, wrote a record a packet, and moved its read buffer a frame at a time |
+| [T-1152](resume.md) | P0 | S | M10 | defect | open | A resume of a session that has a configured road stays on that road: the last-resort roads do not carry it |
+| [T-1153](resume.md) | P0 | S | M10 | defect | open | A resume attempt must not block the next one: a connect time under the retry interval, and a capped sweep of the fallbacks |
+| [T-1154](reverse.md) | P1 | S | M10 | defect | open | A node that meets 409 keeps trying while its pair is valid, and says how long the relay has held the slot |
+| [T-1155](reverse.md) | P1 | M | M10 | feature | blocked | A node that presents the pair's node token takes over its own previous socket at the relay |
+| [T-1156](multi.md) | P1 | S | M10 | defect | open | `podssh mux start` takes the flags of a node: `--pair-file`, `--client-key`, `--node-key`, `--no-e2e` and `--no-resume` |
+| [T-1157](multi.md) | P1 | S | M10 | feature | open | A neutral process title for the child that a detached run leaves, so that a monitor on the process name does not kill it |
+| [T-1158](roads.md) | P1 | M | M10 | feature | open | The quick tunnel's relay leg: the edge's HTTP/2 connection inside a WebSocket to the relay, for a host that reaches TCP 80 and 443 alone |
+| [T-1159](roads.md) | P1 | S | M10 | defect | open | A quick tunnel's name is printed after an edge registered it; with no edge, the node exits 69 before printing, naming the relay |
+| [T-1160](relay.md) | P1 | S | M10 | feature | open | A relay host that does not serve the reverse road is refused early, and said to be one: `relay pair`, `relay status`, `doctor` and the docs |
+| [T-1161](ws.md) | P1 | S | M10 | defect | open | A host with no resolver: the first connect takes the pin or the cache at once, and the failure line names `--relay-addr` |
+| [T-1162](serve.md) | P1 | M | M10 | feature | open | `podssh up`: one command that makes a host a node of the net, as a service, with no sshd and no tailscaled |
+| [T-1163](mesh.md) | P1 | S | M10 | feature | open | A name that the net's document no longer has is refused in one line, and `podssh ssh NAME` needs no config file |
+| [T-1164](serve.md) | P1 | S | M10 | measurement | open | The proof of `podssh up` on a fresh Debian host: the service, the reboot and the latency |
+| [T-1165](resume.md) | P1 | L | M10 | feature | blocked | Sessions that survive a reboot: a record for each session, restored by `serve` at boot, and `--attach` that replays the missed output |
+| [T-1166](resume.md) | P1 | M | M10 | feature | open | One `SSH_AUTH_SOCK` for each session on the host, relayed to the operator's agent, and kept across a reconnect |
+| [T-1167](forwarding.md) | P1 | S | M10 | feature | open | A forward that keeps its listener through a loss by default, with one line for each state change |
+| [T-1168](forwarding.md) | P1 | M | M10 | feature | open | `podssh forward open`: ask the host which ports its processes listen on, and forward the chosen one |
+| [T-1169](forwarding.md) | P1 | M | M10 | feature | open | `podssh open FILE` or `podssh open URL` and a `$BROWSER` shim: a remote link or file opens on the client, and an OAuth callback returns |
+| [T-1170](multi.md) | P2 | S | M10 | feature | open | `podssh job events NAME`: JSON lines of a job's states, its child's exit and its forwards |
+| [T-1171](multi.md) | P2 | S | M10 | feature | open | A notification hook when a job reports `blocked`, and OSC 7501 emitted only when asked |
+| [T-1172](copy.md) | P2 | M | M10 | feature | open | An inbox for each session: a terminal or `podssh cp` puts a file on the host and gets its path |
+| [T-1173](ws.md) | P2 | S | M10 | feature | open | The client's defaults for a web app's look: a browser-shaped HTTP/2 and Encrypted Client Hello where the host has a record |
+| [T-1174](ws.md) | P2 | M | M10 | feature | blocked | Padding on by default: the e2e record layer uses `pod-shape` |
+| [T-1175](serve.md) | P2 | S | M10 | feature | open | A neutral unit name by default, and `doctor` says what a prober sees of the relay |
+| [T-1176](relay.md) | P2 | M | M10 | feature | open | Rank the relays by client, relay and target: both legs shown, and a rank kept for each target |
+| [T-1177](ws.md) | P2 | S | M10 | docs | open | The Dev Tunnels road: failure lines that name the token form, and a document that says creating a tunnel needs a credential |

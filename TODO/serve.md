@@ -8162,3 +8162,143 @@ T-1123's `it has 129 characters, 128 at most`, and passes. Clippy (`-D warnings 
 change). `cargo todo remap` moved the citations of each changed file; this entry's Premise reads at `8b37636d5`, and
 T-1027's `ssh/node.rs` citation, which reads at `9574133`, moved with the code it names. The planted defects wait for
 the release checks (Q88).
+
+# T-1162: `podssh up`: one command that makes a host a node of the net, as a service, with no sshd and no tailscaled
+
+**Source:** GitHub #396 (`podssh up`, the product issue of the owner's pass of 2026-12-07, P1), milestone M1
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The owner's goal is one static binary on every machine: `podssh up` on a host (a service, with no sshd, no tailscaled
+and no setup scripts) and `podssh ssh NAME` on a client. Today the host's side is `podssh serve NAME` with its flags
+(`--install`, `--net-url`, `--net-owner`, `--allow`), and the user assembles them.
+
+## Premise
+
+- Read: `serve NAME --install` makes the run a service of this user, as a probe finds one: a user unit, a LaunchAgent
+  or a crontab line, with no token in it (`crates/podssh-cli/src/flags/serve.rs:203`; the unit by `pod-unit`,
+  `crates/podssh-cli/src/node_install/mod.rs`).
+- Read: the net's document gives names, tags and a policy (T-429, `crates/podssh-cli/src/net/doc.rs`), and a node reads
+  it with `--net-url` and `--net-owner` (rule 2, exception 9, of `AGENTS.md`).
+- Read: no verb `up` exists (`crates/podssh-cli/src/flags.rs` lists the verbs).
+- The measured baseline in the issue (lab-a, the same relay): podssh client with serve, 1062 ms for the handshake and
+  77.6 ms for an echo; OpenSSH with serve, 1270 and 89.5; OpenSSH with sshd, 1375 and 85.2. Not measured here.
+
+## Approach
+
+1. A verb `podssh up [--service] [--name NAME] [--tag TAG] [--allow FILE]`: create or load the identity (the node key
+   beside the cache), read the net document (the owner's URL and key come from an invitation, T-429's `join`), start
+   serve's roads for NAME with the net's policy as the door, and with `--service` install the unit and enable it.
+   It is `serve NAME --install --net-url ... --net-owner ...` with defaults, in one place: no new server code.
+2. At most one settings file; everything else has a default. A flag that `serve` has and `up` does not stays on
+   `serve`.
+3. `podssh up` prints, one line each: the name, the roads that are on, and where the unit is.
+4. The manual (`podssh man`) and `docs/mesh.md` name the verb; the verb is new, so its row is added to the tables of
+   `crates/podssh-cli/src/flags.rs` and the manual's pages (`crates/podssh-cli/src/man/`).
+
+## Decision
+
+`up` is a thin verb over `serve`, so that it adds no second path to the server. Lost: a separate daemon with its own
+configuration file (a second thing to keep right beside `serve`, and the goal says one config file at most).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib flags
+cargo test -p podssh-cli --test serve_service
+```
+
+- `up --service --print-unit` prints the unit of `serve` for the net's name; `up` with no net says what is missing in
+  one line (exit 64); the verb is in the help, the man page and the flag tables (the checks of `cargo todo check` and
+  the man-page tests pass).
+
+# T-1164: The proof of `podssh up` on a fresh Debian host: the service, the reboot and the latency
+
+**Source:** GitHub #396 (`podssh up`, the product issue of the owner's pass of 2026-12-07, P1), acceptance of M1
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The acceptance of the first milestone of `podssh up` is a run on a fresh host, which no test of this repository does.
+
+## Premise
+
+- The bar, from the issue: one command installs and starts the service; `systemctl status` is healthy; no sshd and no
+  tailscaled is installed; from a second host `podssh ssh worker-1` reaches a shell in under 1.5 s on the lab
+  profiles; the service survives a reboot and the client reconnects with no step.
+- `scripts/pod-lab-serve-lane.sh` is the lane of serve on `pod-lab`'s profiles (T-791), and `scripts/cloud-setup.sh`
+  prepares a Linux host.
+
+## Approach
+
+After T-1162 and T-1163: a run in `pod-lab` (Debian 13, systemd 257) of the issue's four lines, the numbers in
+`docs/STATUS.md`. A reboot test needs the lab's machine to restart; where it cannot, the run says so.
+
+## Prove
+
+```sh
+sh scripts/pod-lab-serve-lane.sh
+```
+
+The four lines of the acceptance, with the time of each; UNVERIFIED until the run.
+
+## Start condition
+
+T-1162 and T-1163 are done.
+
+# T-1175: A neutral unit name by default, and `doctor` says what a prober sees of the relay
+
+**Source:** GitHub #400 (defaults that look like a web app: cover site, ECH, padding, neutral names; part of `podssh up`, P2) and its comment (required: a neutral process title and unit name; `doctor` reports what a prober sees; no claim of stealth)
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The unit that `--install` writes, its file and its description name `podssh`. The owner asks neutral names by default
+and a `doctor` that reports what a prober sees of the relay host: the status and the headers of the cover, the ALPN
+and the ECH state. The comment on the issue adds that the relay's name has `ssh` in it and its `/` is a markdown
+protocol page, so the endpoint is the bigger tell.
+
+## Premise
+
+- Read: `serve NAME --install` writes a user unit, a LaunchAgent or a crontab line named for the run
+  (`crates/podssh-cli/src/flags/serve.rs:203`), by `pod-unit` (`crates/podssh-cli/src/node_install/mod.rs`).
+- Read: the cover site is a flag of the role, `--cover DIR` (`crates/podssh-cli/src/flags/relay.rs:115`), off by
+  default; the default relay's hostname and `/` are the deployment's, which podcrates owns under its ruling "Relays"
+  (PodUtils/podcrates#312). A neutral hostname and a cover page there are asks to it, not changes here.
+- The process title is T-1157; the client's shape and ECH are T-1173.
+
+## Approach
+
+1. The unit's name and description are neutral by default (`pod-agent` and the label), `--unit-name` changes them; the
+   files that the manual lists (FILES) are renamed in one table and the old names are read for an upgrade.
+2. `doctor --probe HOST` makes one request as a prober would, with no token: the HTTP status, the headers, the first
+   line of the body, the ALPN and whether ECH was offered, and prints them; it says in one line that a TLS-terminating
+   box still sees what the edge sees.
+3. A COORD issue `(to podcrates)` asks for the neutral relay hostname (the current name kept as an alias) and the cover
+   page at `/` by default for the deployment.
+4. The docs say plainly that none of this is invisibility.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test node_install
+cargo test -p podssh-cli --lib doctor
+```
+
+- The unit that `--install` writes holds no `ssh` in its name, its description or its command line's title; a table
+  test of the probe's report on a stand-in with a cover and one without.

@@ -5812,3 +5812,47 @@ Drafted 2026-11-26 by a drafting agent;
 - Result:
 
 Merged 2026-11-26 from the worker's draft and built: the relay's tests with the role's features and `cargo test --locked -p podssh-ws -p podssh-ssh -p podssh-cli --no-fail-fast`, 398 binaries passed after the merge's repairs (`each_refusal_is_a_line_with_its_client` took the wrong token's line for port 25's, and now finds each case's line by its target too; `ssh_record` held 255 for a recording that exists, which T-1048 makes 73; one table line of EXIT STATUS joined with the file commands' merge); clippy clean, also for `x86_64-pc-windows-gnu`; `llms-full.txt` made again. The planted run waits for T-251.
+
+# T-1172: An inbox for each session: a terminal or `podssh cp` puts a file on the host and gets its path
+
+**Source:** GitHub #399 (agent-facing events and an in-session upload and download primitive, part of `podssh up`, P2), required item 3
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+Pasting a file or a screenshot into a remote terminal should put it on the host and type its path. The owner asks a
+control-channel endpoint that takes a local path or bytes, writes them to a per-session inbox, and returns the path;
+`podssh cp` is the same path without the terminal.
+
+## Premise
+
+- Read: `podssh cp` moves files over the session's road, on an SSH channel with SFTP or a stream (`crates/podssh-cli/src/flags/copy.rs`),
+  and a node has no inbox of its own.
+- Read: the resumable layer carries control requests (`keep.v1`, `crates/podssh-cli/src/ssh/attach.rs:1`); an
+  endpoint of that kind is where the inbox request goes.
+- The paste is the terminal's; podssh gives the endpoint and the CLI.
+
+## Approach
+
+1. `podssh cp --inbox [--session NAME] SRC`: the file goes to a private directory of the session on the host (mode
+   0700, a name from a counter and the file's own base name with `/` and control characters removed), and the command
+   prints the remote path alone on stdout.
+2. A size bound (the default 64 MiB, a flag), the host's free space probed first, and a write with a rename so that a
+   broken upload leaves nothing under the final name.
+3. The inbox lives with the session and is removed when the session's record is (T-1165's end); the bound of its total
+   size is a flag too.
+4. A terminal calls the same endpoint with bytes on stdin (`--stdin-name NAME`).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test node_copy
+```
+
+- A 2 MiB file goes to the inbox of a stand-in node and the printed path holds its bytes; a name with `../` stays
+  inside; a file past the bound is refused before it is sent.

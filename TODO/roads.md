@@ -11200,3 +11200,112 @@ harness 6 of 7, `h2ws-apache.ssh` `env`: "Missing privilege separation directory
 2026-12-03, the second run (the push of `846f7f3`, which carries `/run/sshd`, run 47137599721): passed. squid's harness
 8 of 8 (`split-squid.order`: each of 384 chunks came once, in order), Apache's 7 of 7 (`h2ws-apache.ssh` ran against the
 runner's sshd). The push's paths started both runs, and `docs/HANDOFF.md`'s row of T-898 names the workflow.
+
+# T-1158: The quick tunnel's relay leg: the edge's HTTP/2 connection inside a WebSocket to the relay, for a host that reaches TCP 80 and 443 alone
+
+**Source:** GitHub #393 (the owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` at `9f6a2aa` (author Azathothas)) and its comment (the 8 MiB is no transfer measure; podnet's relay leg is opt-in)
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+On a host whose egress is TCP 80 and 443 alone, `podssh serve NAME --quick-tunnel` prints
+`https://NAME.trycloudflare.com`, and the client then gets `HTTP 530: error code: 1033`: no edge connection exists.
+The tunnel's legs are QUIC on UDP 7844, HTTP/2 on TCP 7844 and, with WARP, HTTP/2 inside WARP's tunnel. With the
+serving host's egress extended to TCP 7844 and nothing else, the same command registered at Cloudflare's ord10 over
+HTTP/2 in 7.4 s and a client in a strict 80/443 namespace got a shell through `cf://`. The client never needs 7844.
+
+## Premise
+
+- Read: the race of the roads to the edge is QUIC, HTTP/2, then WARP's (`crates/podssh-relay/src/quick/roads.rs:1`;
+  the list is built at `crates/podssh-cli/src/node_quick.rs:427`), staggered by 2 s as the relay hosts are
+  (`crates/podssh-relay/src/failover.rs`), and the first registration is kept.
+- Read: the WARP leg is the pattern: the edge's TCP stream comes from another dial, and the client of T-300 runs on it
+  as it is (`crates/podssh-relay/src/quick/edge_warp.rs:3`).
+- Read: the relay's direct road refuses Cloudflare's address ranges, and its VPC road does not (`docs/relay.md:735`;
+  T-374's Premise); the relay's caps are 64 MiB for a session, 12 h and 180 s idle. So the leg depends on the
+  deployment, and a long-lived node must open a new leg before each cap.
+- Read in the comment of GitHub #393, from podnet at `fb69f01`: `--transport auto` is QUIC, HTTP/2 and QUIC
+  inside WARP; the relay leg is chosen only by `--transport relay`. So an automatic fallback to the relay is ours,
+  not parity. TLS runs inside the WebSocket with the SNI `h2.cftunnel.com`.
+- The relay token: anonymous `POST /v1/mint` can be off; then an operator token is needed.
+- Not measured here (no live run in this entry's draft): the relay's answer for `region1.v2.argotunnel.com:7844`.
+  UNVERIFIED.
+
+## Approach
+
+1. A fourth road of the race, `relay`, in `crates/podssh-relay/src/quick/` (`edge_relay.rs`): open a forward session
+   to the edge's region and port 7844 through the relay client (hosts, token, failover as for `ssh`), then the edge's
+   TLS over that stream (as `edge_warp` does) and the client of T-300 on it. It starts when no leg before it has
+   registered or failed within the stagger of 2 s.
+2. The leg is replaced by a new one before 64 MiB, 12 h or 180 s of idle (the node keeps the second connection that
+   the edge allows, Q62, so a visitor's streams move with the drain of T-408's GOAWAY path).
+3. `podssh doctor --full` reports the relay leg: whether the relay opened `region1:7844` and in how many ms
+   (`crates/podssh-cli/src/doctor/quick.rs:77` is the place of the other legs).
+4. Rule 2 of `AGENTS.md` counts this leg: it is one more connection of a race, opened for a short time. The entry's
+   Done says which exception covers it, and the owner is told if none does.
+5. The name is printed only after a registration: T-1159.
+
+## Decision
+
+The relay leg starts after the stagger, as an improvement over podnet's opt-in. Lost: only with an explicit flag (the
+user in a cage would not know to ask); first in the list (a relay hop costs a round trip and 64 MiB of cap that a
+direct leg does not).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-relay --features quick --lib quick::roads
+```
+
+- A table test of the race with a stand-in edge: a host that reaches the relay alone registers over the relay leg;
+  a host that reaches UDP does not start it.
+- UNVERIFIED (a live run in Actions or the box): in a namespace that allows TCP 80 and 443 only, a client outside
+  reaches a shell through the printed name.
+
+# T-1159: A quick tunnel's name is printed after an edge registered it; with no edge, the node exits 69 before printing, naming the relay
+
+**Source:** GitHub #393 (the owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` at `9f6a2aa` (author Azathothas)), required items 4 and the acceptance
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The node prints `serving TARGET at https://NAME.trycloudflare.com` as soon as the API gave the name, then races the
+edge for 25 s. A host that reaches no edge leg has printed a name that cannot work, and the client meets
+`HTTP 530: error code: 1033`.
+
+## Premise
+
+- Read: the line is written before the race (`crates/podssh-cli/src/node_quick.rs:307`, built at
+  `crates/podssh-cli/src/node_quick.rs:298`), and the end for a host that reaches no edge, `Gone::Unreached`, comes
+  after it (`crates/podssh-cli/src/node_quick.rs:413`), with the words "a quick tunnel needs port 7844 of
+  Cloudflare's edge". The registration's own line, "registered at Cloudflare's ...", is in
+  `crates/podssh-relay/src/quick/keep.rs:233`, and `shared.ready` runs there once.
+
+## Approach
+
+1. The line with the name is written from the `ready` of the first registration (the node's record and `tell.quick`
+   with it), not before the race.
+2. When no leg registers, the node exits 69 (`Fault::RelayUnreachable`) without a name, in one line that names each
+   leg and why it failed, the relay leg (T-1158) too, and the alternatives that podssh has for a host in a cage: the
+   WARP leg (`--warp`) and the self-hosted relay.
+3. A node whose edge connection is lost later keeps its name and says so, as now.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib node_quick
+cargo test -p podssh-cli --features quick-standin --test node_quick_relay
+```
+
+- With a stand-in edge that refuses every leg, stdout holds no `trycloudflare.com` name and the exit is 69; with one
+  that registers, the name is printed after the registration line.

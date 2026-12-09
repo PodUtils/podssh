@@ -1838,3 +1838,142 @@ Draft, 2026-11-23:
 - `cargo test -p podssh-cli --test persist_forwards`, against OpenSSH's sshd (`live_harness::sshd`, skipped with a line where none runs). With `--persist -N -L` through the stand-in of the network: `up`, an echo through the listener, the cut, `waiting:` with the loss, no connection carried during the cut, `up` again, and an echo. With `AllowTcpForwarding no`: `--persist -N -R` says `refused`; `-N -o ExitOnForwardFailure=yes -R` ends 255 with the forward `refused`, reason null, in the result; `-W` ends 255 with `refused` and reason `administratively prohibited`. Result: 2 passed against OpenSSH 9.6p1 (not skipped).
 - `cargo test -p podssh-cli --test ssh_result`: the `-W` test now reads `forwards` (`up`, 1 connection and 10000 bytes each way; `refused` with a reason for `/elsewhere`). Result: 5 passed. The manual's note was cut to sentences of 25 words or fewer (`pod_model`), with no `-R` beside `-W` (T-035's note test); `--lib man` 115 passed, `llms-full.txt` written again; clippy and fmt clean.
 - Planted defects (they wait for T-251): `Word::set` that always says no change (the table test and the line `waiting` of `persist_forwards` fail); `refuses_the_forward` true for `connect failed` (no test of this crate holds it yet: a gap, named here).
+
+# T-1167: A forward that keeps its listener through a loss by default, with one line for each state change
+
+**Source:** GitHub #398 (forwards persist by default, a listening port is discoverable, and localhost links open through the client; part of `podssh up`, P1), required item 1, and its comment
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`-L`, `-R` and `-D` keep their listeners through a loss only with `--persist` (10 tries in 5 minutes) or
+`--persist-forever`. The owner asks the default: the listeners stay through a loss, return after a change of network,
+and each state change is one line (`bound`, `waiting`, `live`), as `--result-file` models.
+
+## Premise
+
+- Read: `--persist` keeps `-N` forwards by asking again after a loss, `ATTEMPTS` 10 within `WITHIN` 300 s
+  (`crates/podssh-cli/src/ssh/persist.rs:25`, `crates/podssh-cli/src/ssh/persist.rs:27`); `--persist` is refused
+  for a node, which has its own layer (`crates/podssh-cli/src/ssh/persist.rs:67`).
+- Read: the run's result file names each forward and its state (`crates/podssh-cli/src/ssh/result.rs:44`;
+  `crates/podssh-cli/src/ssh/result.rs:77`).
+- The silent failure of a forward over a pair across a 40 s cut is T-1152's cause (the resume's sweep); this entry is
+  the default.
+
+## Approach
+
+1. `-N` with a forward and no `--no-persist` behaves as `--persist-forever` on a road that has no layer of its own
+   (a standard sshd); on a node the layer carries it. `--no-persist` gives the old behaviour, and `-f` and a command
+   keep it.
+2. Each state change of a forward prints one line to stderr at the default log level (not only at `-v`), and the
+   result file keeps the last dial that worked (the issue's `doctor` line too).
+3. A change of network (the route or the address of the client changes) triggers an attempt at once, not at the
+   backoff, where the host reports it (a probe, never assumed).
+
+## Decision
+
+On for `-N` with a forward, off for a shell and a command: a shell that came back as a new one would look like the old
+one, which `--persist`'s own comment refuses. Lost: on for each run (it changes the exit of a command); opt-in as now
+(the owner's request).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test persist_forwards
+```
+
+- A `-N -L` run against a server that drops its connection keeps its listener and forwards again with no flag; with
+  `--no-persist` it exits. UNVERIFIED: the lab's 40 s cut answers 200 within 10 s of the restore (with T-1152).
+
+# T-1168: `podssh forward open`: ask the host which ports its processes listen on, and forward the chosen one
+
+**Source:** GitHub #398 (forwards persist by default, a listening port is discoverable, and localhost links open through the client; part of `podssh up`, P1), required item 2
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The user names the port of a forward. The owner asks `podssh forward open [-b BLOCK]`, which asks the host for the TCP
+ports that its processes listen on and forwards the one that the user picks, and a call that a terminal's shell
+integration can make when it sees `localhost:PORT` in the output.
+
+## Premise
+
+- Read: no verb `forward` exists; `forward add|rm` is a subcommand of `mux` only (`crates/podssh-cli/src/mux/mod.rs:161`),
+  and a forward is named by `-L` (`crates/podssh-cli/src/ssh/local_spec.rs`).
+- Correction against the issue: it names `pod-hostprobe` for `/proc/net/tcp*`. At `v0.88.0` that crate has no reader of
+  the host's listening sockets (`grep -rln proc/net/tcp` in PodUtils/podcrates finds `pod-testkit` and a README of
+  `pod-transit` only). The reader is to be asked of podcrates before it is written here (shared code first).
+- The terminal's part (a click on a link) is the terminal's, outside podssh (the issue's "what not to build").
+
+## Approach
+
+1. Ask podcrates, by a COORD issue `(to podcrates)`, for a probe of listening TCP sockets (address, port, the process
+   when readable) in `pod-hostprobe`, on Linux `/proc/net/tcp` and `/proc/net/tcp6`, with a bound on the rows.
+2. A host side that answers it: on a node, a request of the control channel; on a standard sshd, a `sh` command that
+   reads the same files, probed and never assumed.
+3. `podssh forward open HOST [-b BLOCK]` lists the ports, or forwards the one that the user chose to a local port, and
+   prints the URL. It shares the listener code of `-L` and its persistence (T-1167).
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib forward
+```
+
+- A stand-in host with a server on a port: `forward open` lists it and forwards it; a host with no `/proc` says so in
+  one line. UNVERIFIED: a dev server in a remote shell reached by the printed URL.
+
+# T-1169: `podssh open FILE` or `podssh open URL` and a `$BROWSER` shim: a remote link or file opens on the client, and an OAuth callback returns
+
+**Source:** GitHub #398 (forwards persist by default, a listening port is discoverable, and localhost links open through the client; part of `podssh up`, P1), required item 3; GitHub #399, required item 4
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A CLI on the host that prints `http://localhost:PORT` for a login opens nothing on the client, and its callback
+cannot reach it. The owner asks `podssh open FILE|URL`: a file is downloaded and opened locally, a `localhost` URL is
+forwarded first, and `BROWSER=podssh open` completes the OAuth case.
+
+## Premise
+
+- Read: `-L PORT:127.0.0.1:PORT` covers the callback by hand (the issue); no `open` verb and no `$BROWSER` shim
+  exist (`crates/podssh-cli/src/flags.rs` lists the verbs).
+- Read: `podssh cp` moves a file over the same road (`crates/podssh-cli/src/flags/copy.rs`), which `open` can use for
+  the download.
+
+## Approach
+
+1. A verb `podssh open [--session NAME] FILE|URL`. On the host it is called as `$BROWSER`: it sends the URL on the
+   session's control channel (a request type that only the operator's end of an attached session reads). On the client
+   the receiving end forwards the port of a `localhost` URL (T-1167's listener), then starts the client's own opener
+   (`xdg-open`, `open`, `start`), found by a probe and never assumed; with none, it prints the URL.
+2. A file: `podssh cp` brings it to a private temporary directory, and the opener gets its path.
+3. A URL that is not `localhost` is opened as it is. A request needs the operator's attached session; with none, the
+   host's command fails at once with a line.
+4. The manual says what the host can ask of the client's opener (a URL or a file, never a command), and the client
+   asks nothing of the user for a `localhost` URL but prints the line that it opened.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib open
+```
+
+- A stand-in session: the host's `podssh open http://localhost:PORT` makes the client forward the port and call the
+  opener, a table of what the opener is given (a URL, a path); a scheme that is not http, https or file is refused.
+  UNVERIFIED: a CLI with `BROWSER=podssh open` whose callback reaches it.
