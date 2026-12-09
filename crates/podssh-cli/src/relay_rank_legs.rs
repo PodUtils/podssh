@@ -1,9 +1,10 @@
 //! The two legs of `podssh relay rank` (T-1176, GitHub #401): beside each
 //! session to the target, one that dials no target (`?dial=lazy`, as the
-//! background rank of Q89). The difference of their upgrades is the target
-//! leg, which decided the session in the owner's matrix where the client leg
-//! did not; the rest of the time to open is the client leg.
-//! The rank is kept for one target; a session to another target is told so.
+//! background rank of Q89). The lazy session's time to open is the client
+//! leg; the target leg is what the target adds to the time to its first
+//! byte, round by round. It decided the session in the owner's matrix where
+//! the client leg did not. The rank is kept for one target; a session to
+//! another target is told so.
 
 use std::collections::BTreeMap;
 
@@ -17,9 +18,11 @@ pub(crate) const CLIENT_PINGS: usize = 1;
 /// The two legs of a host, in ms.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Two {
-    /// The whole session's median less the target leg: this host to the relay.
+    /// The median time to open a session that dials no target: this host to
+    /// the relay.
     pub client: f64,
-    /// The relay to the target.
+    /// What the target adds to the time to its first byte: the relay to the
+    /// target and back.
     pub target: f64,
 }
 
@@ -34,16 +37,18 @@ pub(crate) fn median(values: &[f64]) -> Option<f64> {
     sorted.get(sorted.len().saturating_sub(1) / 2).copied()
 }
 
-/// The two legs from the median open of the whole sessions (`total`) and the
-/// upgrades of the sessions that dialed the target (`full`) and of those
-/// that dialed none (`lazy`). Only the upgrades differ by the target: the
-/// relay answers the one after its dial, the other at once. DNS, TCP and TLS
-/// are the same leg to the relay, and a first probe pays their cold costs,
-/// so a difference of whole opens said the target leg was 0 where it was not
-/// (a live run of 2026-12-09). Never below 0.
-pub(crate) fn two(total: Option<f64>, full: &[f64], lazy: &[f64]) -> Option<Two> {
-    let target = (median(full)? - median(lazy)?).max(0.0);
-    Some(Two { client: (total? - target).max(0.0), target })
+/// The two legs from the opens of the sessions that dialed no target
+/// (`lazy`) and the pairs of one round each: that open, and the time to the
+/// target's first byte of the session beside it. The first byte holds the
+/// relay's dial of the target wherever the relay answers its upgrade; a
+/// live run of 2026-12-09 found relays that answer it before the dial ends,
+/// so that a difference of the upgrades said 0 for a target an ocean away.
+/// A pair's two sessions are a moment apart, so the drift of the path that
+/// moved a host's time by hundreds of ms between runs falls out. Never
+/// below 0.
+pub(crate) fn two(lazy: &[f64], pairs: &[(f64, f64)]) -> Option<Two> {
+    let added: Vec<f64> = pairs.iter().map(|(open, first)| first - open).collect();
+    Some(Two { client: median(lazy)?, target: median(&added)?.max(0.0) })
 }
 
 /// `hosts` in pod-relay's order (by the whole session: the share that failed,

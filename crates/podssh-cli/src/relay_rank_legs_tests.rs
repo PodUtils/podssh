@@ -49,18 +49,21 @@ fn the_total_orders_and_the_client_leg_breaks_a_tie() {
 /// The target leg is the difference of the upgrades alone: a first probe's
 /// cold DNS and TLS do not make it 0 (a live run of 2026-12-09).
 #[test]
-fn the_target_leg_is_the_difference_of_the_upgrades() {
+fn the_target_leg_is_what_the_target_adds_to_its_first_byte() {
     assert_eq!(median(&[]), None);
     assert_eq!(median(&[3.0, 1.0, 2.0]), Some(2.0));
     assert_eq!(median(&[4.0, 1.0, 3.0, 2.0]), Some(2.0));
-    let t = two(Some(2472.0), &[2300.0, 2290.0, 2310.0], &[30.0, 28.0, 31.0]).unwrap();
-    assert_eq!(t, Two { client: 2472.0 - 2270.0, target: 2270.0 });
-    // Upgrades that cross: no target leg below 0, and no client leg either.
-    assert_eq!(two(Some(100.0), &[20.0], &[25.0]), Some(Two { client: 100.0, target: 0.0 }));
-    assert_eq!(two(Some(100.0), &[500.0], &[0.0]), Some(Two { client: 0.0, target: 500.0 }));
-    assert_eq!(two(None, &[20.0], &[25.0]), None);
-    assert_eq!(two(Some(100.0), &[], &[25.0]), None);
-    assert_eq!(two(Some(100.0), &[20.0], &[]), None);
+    // Each round's pair: the open with no target, the first byte beside it.
+    // The path drifts between rounds (300, then 700, then 320); the
+    // difference of each pair does not.
+    let pairs = [(300.0, 520.0), (700.0, 930.0), (320.0, 530.0)];
+    let t = two(&[300.0, 700.0, 320.0], &pairs).unwrap();
+    assert_eq!(t, Two { client: 320.0, target: 220.0 });
+    // A first byte before the open beside it: no target leg below 0.
+    assert_eq!(two(&[100.0], &[(100.0, 90.0)]), Some(Two { client: 100.0, target: 0.0 }));
+    // No pair (a target that does not speak first): no legs.
+    assert_eq!(two(&[100.0], &[]), None);
+    assert_eq!(two(&[], &[(100.0, 200.0)]), None);
     let legs: Legs = [("a".to_string(), Two { client: 90.0, target: 210.0 })].into();
     assert_eq!(words(&host("a", Some(300.0), 3), &legs), ", client leg 90 ms, target leg 210 ms");
     assert_eq!(words(&host("b", Some(300.0), 3), &legs), "");

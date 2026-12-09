@@ -168,9 +168,10 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     let target = (plan.target.0.as_str(), plan.target.1);
     let shown_target = podssh_ws::dial::authority(target.0, target.1);
     let mut probes: Vec<Vec<Probe>> = vec![Vec::new(); plan.hosts.len()];
-    // The upgrades of each host's sessions to the target, and with no target.
-    let mut full_up: Vec<Vec<f64>> = vec![Vec::new(); plan.hosts.len()];
-    let mut lazy_up: Vec<Vec<f64>> = vec![Vec::new(); plan.hosts.len()];
+    // Each host's opens with no target, and the pairs of one round: that
+    // open and the time to the target's first byte beside it.
+    let mut lazy_open: Vec<Vec<f64>> = vec![Vec::new(); plan.hosts.len()];
+    let mut pairs: Vec<Vec<(f64, f64)>> = vec![Vec::new(); plan.hosts.len()];
     let mut not_probed = 0usize;
     let work = async {
         let deadline = Instant::now() + RUN_LIMIT;
@@ -187,20 +188,22 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
                 let lazy = podssh_relay::rank_auto::LAZY;
                 let leg = crate::ping::relay::leg_with(host, &plan.trust, target, lazy, legs::CLIENT_PINGS);
                 let none = match tokio::time::timeout(left, leg).await {
-                    Ok(leg) => upgrade_of(&leg),
+                    Ok(leg) => open_of(&leg),
                     Err(_) => Err("the run's 10 minutes passed".into()),
                 };
                 tokio::time::sleep(PAUSE).await;
                 let left = deadline.saturating_duration_since(Instant::now());
-                let leg = crate::ping::relay::leg(host, &plan.trust, target, None, plan.count as usize);
+                let leg = crate::ping::relay::leg_to_first_byte(host, &plan.trust, target, plan.count as usize);
                 let (probe, up) = match tokio::time::timeout(left, leg).await {
-                    Ok(leg) => (probe_of(&leg), upgrade_of(&leg).ok()),
+                    Ok(leg) => (probe_of(&leg), first_of(&leg)),
                     Err(_) => (Probe { why: Some("the run's 10 minutes passed".into()), ..Probe::default() }, None),
                 };
                 let _ = writeln!(err, "{}", probe_line(round, plan.rounds, host, &probe, up, &none));
                 probes[i].push(probe);
-                full_up[i].extend(up);
-                lazy_up[i].extend(none.ok());
+                if let Ok(open) = none {
+                    lazy_open[i].push(open);
+                    pairs[i].extend(up.map(|first| (open, first)));
+                }
                 tokio::time::sleep(PAUSE).await;
             }
         }
@@ -217,7 +220,7 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     let client: legs::Legs = figures
         .iter()
         .enumerate()
-        .filter_map(|(i, f)| Some((f.host.clone(), legs::two(f.open_p50_ms, &full_up[i], &lazy_up[i])?)))
+        .filter_map(|(i, f)| Some((f.host.clone(), legs::two(&lazy_open[i], &pairs[i])?)))
         .collect();
     let old = rank::load();
     let made = Rank {
@@ -267,30 +270,37 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     }
 }
 
-/// The upgrade of a leg that opened, in ms, or why it did not open.
-fn upgrade_of(leg: &crate::ping::relay::Leg) -> Result<f64, String> {
-    match (&leg.upgrade, &leg.failed) {
-        (Some(up), _) => Ok(up.as_secs_f64() * 1000.0),
-        (None, why) => Err(why.clone().unwrap_or_else(|| "no session".into())),
+/// The time to open a leg (dial, TLS and upgrade), in ms, or why it did
+/// not open.
+fn open_of(leg: &crate::ping::relay::Leg) -> Result<f64, String> {
+    match probe_of(leg) {
+        Probe { open_ms: Some(open), .. } => Ok(open),
+        Probe { why, .. } => Err(why.unwrap_or_else(|| "no session".into())),
     }
 }
 
-/// `rank 2/3 HOST: open 312 ms (upgrade 210 ms, 40 ms with no target), ping
-/// p50 41 ms`, or why it failed; the failure of the session with no target
-/// is said in the brackets.
+/// The time to the target's first byte of a leg, in ms; none where the
+/// target said nothing first.
+fn first_of(leg: &crate::ping::relay::Leg) -> Option<f64> {
+    leg.first_byte.map(|d| d.as_secs_f64() * 1000.0)
+}
+
+/// `rank 2/3 HOST: open 312 ms (first byte 520 ms, open with no target 300
+/// ms), ping p50 41 ms`, or why it failed; the failure of the session with
+/// no target is said in the brackets.
 fn probe_line(
     round: u32,
     rounds: u32,
     host: &Relay,
     probe: &Probe,
-    up: Option<f64>,
+    first: Option<f64>,
     none: &Result<f64, String>,
 ) -> String {
     let name = podssh_ws::dial::authority(&host.host, host.port);
-    let up = up.map(|u| format!("upgrade {u:.0} ms, ")).unwrap_or_default();
+    let first = first.map(|f| format!("first byte {f:.0} ms, ")).unwrap_or_default();
     let near = match none {
-        Ok(n) => format!(" ({up}{n:.0} ms with no target)"),
-        Err(why) => format!(" ({up}with no target: {why})"),
+        Ok(n) => format!(" ({first}open with no target {n:.0} ms)"),
+        Err(why) => format!(" ({first}with no target: {why})"),
     };
     match (probe.open_ms, &probe.why) {
         (Some(open), None) => {
