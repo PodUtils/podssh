@@ -4321,7 +4321,7 @@ cargo test -p podssh-cli --lib doctor::names
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -4362,6 +4362,11 @@ cargo test -p podssh-cli --lib doctor::ech
 
 - A table test of the defaults and their fallbacks; a stand-in relay that refuses the browser shape gets one
   `existing` retry. UNVERIFIED: the live relay accepts the browser shape.
+
+## Done
+
+Partial, 2026-12-09: held by the second lead (the session started 2026-12-09 09:47 UTC, COORD-173, #411); work in progress.
+
 
 # T-1174: Padding on by default: the e2e record layer uses `pod-shape`
 
