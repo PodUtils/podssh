@@ -516,6 +516,10 @@ In a Claude Code cloud session:
   intercepts it (T-311). podssh's tests ignore the machine's proxy where they
   use the stand-in relay (T-313), and the live handshakes go through the
   proxy (T-315).
+- The session puts a guard of its own first on `PATH`, a stand-in for `rm` that checks each removal. The far host of
+  `job_far`'s tests links its tools from `PATH`, so its `rm -rf` of a job's directory meets the guard, and three
+  tests fail there (`job stop` ends 255, "failed to remove"): T-1226. They pass in CI's `gate (ssh)`. Read them
+  there, not as a defect of podssh.
 - The session's disk is an allowance of about 40 GB, and `df` reads it
   wrong. The shared environment uses line tables and disables incremental
   compilation to save space. `cargo clean` frees the build output.

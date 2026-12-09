@@ -458,7 +458,7 @@ Read:
 3. On a run by hand, make the list of the commits since the last tag as an
    artifact, so that it can be read before a tag.
 4. Link each "Fixes #N" of a commit to its issue in the list.
-5. docs/development.md, "Release builds" (`docs/development.md:950-1097`): the
+5. docs/development.md, "Release builds" (`docs/development.md:954-1101`): the
    body is the notes file and the generated list.
 
 No new shell script: each step is a step of the workflow.
@@ -8683,7 +8683,7 @@ to them, or to say which old version it needs. podssh pins zig 0.16.0, cargo-zig
 ## Correction
 
 `.github/workflows/release.yml` pins the three tools twice (the armv7 job, `.github/workflows/release.yml:240-242`, and the
-riscv64 job, `.github/workflows/release.yml:311-313`); `docs/development.md:985` names the zig version.
+riscv64 job, `.github/workflows/release.yml:311-313`); `docs/development.md:989` names the zig version.
 
 ## Done
 

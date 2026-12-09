@@ -5755,7 +5755,7 @@ clippy and fmt of the gate clean. Live, against OpenSSH's `sshd` on the loopback
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -5766,8 +5766,7 @@ and `with_no_tmux_two_jobs_run_and_a_stop_of_one_leaves_the_other` fail each run
 
 ## Premise
 
-- UNVERIFIED: in `crates/podssh-cli/src/job/far.sh:425` (the stop), `rm -rf "$d"` runs after `halt`, while the
-  runner that was stopped may still write its `status` or a log into `$d`, so `rm` meets a directory that is not empty.
+- Corrected below: the cause is not a race in `far.sh`.
 
 ## Approach
 
@@ -5780,6 +5779,24 @@ and `with_no_tmux_two_jobs_run_and_a_stop_of_one_leaves_the_other` fail each run
 ## Prove
 
 `cargo test -p podssh-cli --test job_far` on this host, 20 runs.
+
+## Correction
+
+2026-12-09: no defect of podssh. The far host of these tests is a directory of links to tools that
+`job_harness::bin_of` finds on `PATH` (`crates/podssh-cli/tests/job_harness/mod.rs:63`). In this hosted session the
+first `rm` on `PATH` is the session's own guard, a stand-in that checks each removal before it runs the next `rm`
+(`which -a rm`: the guard first, then `/usr/bin/rm`). The far script's `rm -rf "$d"` of a job's directory meets the
+guard, which refuses it, so `job stop` says "failed to remove". The same three tests pass in CI's `gate (ssh)`, where
+`rm` is the system's. A test of podssh that runs `rm` through a guard of the host is not a fault of podssh's script, and
+the run without the guard was not made: changing the session's `PATH` to go round its own check is not this session's
+to do. `docs/development.md` (the notes of a Claude Code cloud session) says so, so that a later session reads these
+three failures there for what they are.
+
+## Done
+
+2026-12-09. The cause found and written (the Correction); `docs/development.md` says it for each hosted session. The
+three tests pass in `gate (ssh)` of CI (runs 48314105142 and 48330194286 list no failure of `job_far` there).
+
 
 # T-1229: `podssh forward open` to a macOS (BSD) host says that no process listens, where one does
 
