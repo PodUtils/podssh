@@ -36,7 +36,7 @@ use super::remote_forward::Forwards;
 use super::rules::{Asked as Wanted, Plan};
 use super::share::Pass;
 use super::stop::{Control, Keys, Stage};
-use super::{env, share_ctl, share_view, Rules, Settings};
+use super::{env, share_ctl, share_view, ByChannel, Rules, Settings};
 
 #[path = "handler_agent.rs"]
 mod agent;
@@ -84,6 +84,9 @@ pub struct Served {
     viewer: Option<Pass>,
     /// A key that passed, whose one-time code is still to come (T-115).
     pending: Option<auth::Pending>,
+    /// A login with no key that the caller's end-to-end channel may let in
+    /// (T-1228); None on each other connection.
+    channel: Option<ByChannel>,
     /// The audit log's lines of this connection (T-116); last, so that the
     /// end of each session is written before the connection's.
     trail: Trail,
@@ -116,8 +119,16 @@ impl Served {
             expiry,
             viewer,
             pending,
+            channel: None,
             trail,
         }
+    }
+
+    /// The connection's login by its end-to-end channel, where the caller
+    /// gives one (T-1228).
+    pub(super) fn by_channel(mut self, channel: Option<ByChannel>) -> Served {
+        self.channel = channel;
+        self
     }
 
     /// Refuse a request on `channel` for a key's rule: `why` on the
@@ -191,6 +202,12 @@ impl Served {
 
 impl russh::server::Handler for Served {
     type Error = russh::Error;
+
+    // A login with no key, only where the connection's end-to-end channel
+    // lets it (T-1228); else refused, as russh's default refuses it.
+    async fn auth_none(&mut self, user: &str) -> Result<Auth, Self::Error> {
+        Ok(self.none(user))
+    }
 
     // A key that is not listed, or that its lines refuse now (from=,
     // expiry-time=), is refused before the client signs with it; so is

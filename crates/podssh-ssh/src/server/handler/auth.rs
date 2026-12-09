@@ -4,7 +4,8 @@
 //! `--totp` (T-115), a key that passes gets a partial success, and the
 //! one-time code comes by keyboard-interactive, as sshd with PAM asks.
 //! A user certificate (T-1078) is `auth_cert.rs`, which ends in the same
-//! steps as a key.
+//! steps as a key. A login with no key (`none`) passes only where the
+//! connection's end-to-end channel lets it (T-1228, [`Served::none`]).
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -20,10 +21,17 @@ use crate::server::audit::Verdict;
 use crate::server::authorized::Admission;
 use crate::server::rules::Context;
 use crate::server::totp::{self, Checked};
-use crate::server::Rules;
+use crate::server::{Granted, Rules};
 
 /// The method of a login with a key and a code, in the audit log.
 const BOTH: &str = "publickey,keyboard-interactive";
+
+/// The method of a login that the end-to-end channel let in with no key
+/// (T-1228), in the audit log.
+const NONE: &str = "none";
+
+/// The same, with a one-time code after it.
+const NONE_AND_CODE: &str = "none,keyboard-interactive";
 
 /// The codes that one key may get wrong on one connection before it must
 /// sign again, as sshd's PAM conversation ends after three.
@@ -39,6 +47,8 @@ pub(super) struct Pending {
     rules: Arc<Rules>,
     who: String,
     tries: u32,
+    /// The methods in the audit log: a key's and the code, or `none`'s.
+    method: &'static str,
 }
 
 fn methods(kind: MethodKind) -> MethodSet {
@@ -112,8 +122,8 @@ impl Served {
             // connection bounds these lines.
             Admission::Unlisted => {
                 let who = crate::known_hosts::fingerprint(key);
-                let extra = self.settings.unlisted_hint.as_deref();
-                self.settings.say(&unlisted_line(&who, self.authorized.rereads(), extra));
+                let extra = self.unlisted_words();
+                self.settings.say(&unlisted_line(&who, self.authorized.rereads(), extra.as_deref()));
                 Err(UNLISTED.to_string())
             }
             Admission::Refused(reasons) => {
@@ -223,7 +233,7 @@ impl Served {
         // With --totp, the key alone is half: the code comes next.
         if self.settings.totp.is_some() {
             self.trail.auth(Verdict::Partial, user, Some(&who), "publickey", None);
-            self.pending = Some(Pending { user: user.to_string(), rules, who, tries: 0 });
+            self.pending = Some(Pending { user: user.to_string(), rules, who, tries: 0, method: BOTH });
             let next = Some(methods(MethodKind::KeyboardInteractive));
             return Auth::Reject { proceed_with_methods: next, partial_success: true };
         }
@@ -255,7 +265,7 @@ impl Served {
         match judged.map_err(|e| podssh_ws::text::said(&e)).and_then(|checked| checked) {
             Ok(Checked::Accepted) => {
                 let Some(pending) = self.pending.take() else { return back_to_keys() };
-                self.trail.auth(Verdict::Accepted, user, Some(&who), BOTH, None);
+                self.trail.auth(Verdict::Accepted, user, Some(&who), pending.method, None);
                 self.log_in(pending.rules, pending.who);
                 Auth::Accept
             }
@@ -271,13 +281,56 @@ impl Served {
         let Some(pending) = self.pending.as_mut() else { return back_to_keys() };
         pending.tries += 1;
         self.settings.say(&format!("key {}: one-time code refused: {why}", pending.who));
-        self.trail.auth(Verdict::Refused, user, Some(&pending.who), BOTH, Some(why));
+        self.trail.auth(Verdict::Refused, user, Some(&pending.who), pending.method, Some(why));
         if last || pending.tries >= MOST_TRIES {
             self.pending = None;
             self.conn.log_out();
             return back_to_keys();
         }
         Auth::Reject { proceed_with_methods: Some(methods(MethodKind::KeyboardInteractive)), partial_success: true }
+    }
+
+    /// A login with no key (T-1228): only on a connection whose end-to-end
+    /// channel proved the client's key, and lets it now; never under a
+    /// shared shell's name, whose keys decide, nor on a connection that a
+    /// reload or a policy ended. Under `--totp` the code comes next, as
+    /// after a key. Each other `none` is refused in silence: OpenSSH's
+    /// client asks it first of each login, and a key's refusal says why.
+    pub(super) fn none(&mut self, user: &str) -> Auth {
+        let Some(channel) = self.channel.clone() else { return Auth::reject() };
+        if self.conn.ended().is_some() || self.control.live.shares.find(user).is_some() {
+            return Auth::reject();
+        }
+        let Ok(Granted { key, who, by }) = channel() else { return Auth::reject() };
+        let said = format!("{who}, by {by}");
+        self.settings.say(&format!("key {key}: logged in with no key, as {said}"));
+        let rules = Arc::new(Rules::default());
+        if self.settings.totp.is_some() {
+            self.trail.auth(Verdict::Partial, user, Some(&key), NONE, Some(&said));
+            self.pending = Some(Pending { user: user.to_string(), rules, who: key, tries: 0, method: NONE_AND_CODE });
+            let next = Some(methods(MethodKind::KeyboardInteractive));
+            return Auth::Reject { proceed_with_methods: next, partial_success: true };
+        }
+        self.trail.auth(Verdict::Accepted, user, Some(&key), NONE, Some(&said));
+        self.log_in(rules, key);
+        Auth::Accept
+    }
+
+    /// The words after the line of a key that no line lists: the CLI's
+    /// (T-1220), then the channel's, which name the rule `ssh` that would
+    /// let this member in, or say that one does (T-1228).
+    fn unlisted_words(&self) -> Option<String> {
+        let hint = self.settings.unlisted_hint.clone();
+        let net = match self.channel.as_ref().map(|channel| channel()) {
+            Some(Ok(Granted { who, by, .. })) => Some(format!("{who} may log in with no key (method none): {by}")),
+            Some(Err(Some(why))) => Some(format!("or by the net: {why}")),
+            Some(Err(None)) | None => None,
+        };
+        match (hint, net) {
+            (Some(hint), Some(net)) => Some(format!("{hint}; {net}")),
+            (hint, None) => hint,
+            (None, net) => net,
+        }
     }
 
     /// The login of a key under `rules`: its expiry timer where asked, and

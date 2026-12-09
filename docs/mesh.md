@@ -339,6 +339,14 @@ GitHub #396):
   `~/.ssh/authorized_keys`, as `podssh serve` takes it. A login by the net's membership alone is a change of the
   security model, the owner's to rule (the question of T-1220's Decision). Each refusal names the key it saw and
   the command that adds it.
+- A login by a rule `ssh` (T-1228, unverified; the owner ruled it on 2026-12-09): a rule of the net's signed policy,
+  `{"from": ["tag:ops"], "to": ["tag:servers"], "ssh": ["deploy"]}`, lets its members log in at its nodes with no
+  SSH key, as Tailscale SSH does. `*` is each user but root; `root` only by its own word. serve asks the rule for the
+  account that runs it, at each login, with the key that the end-to-end channel proved and the newest document held;
+  an untrusted, ended or stale document, a key that is no member, or no such rule grants nothing. With no rule
+  `ssh`, nothing changes. `net policy check FROM USER@NODE` names the rule. An older podssh reads the field as
+  unread, and the rule lets nothing in there. This takes the last step of #396's bar but T-1188's ticket: a member
+  reaches a shell on a fresh node with no step but the owner's `net add` and the rule.
 
 ## 4. The relay as a role of podssh
 

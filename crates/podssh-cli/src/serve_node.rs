@@ -188,6 +188,19 @@ pub(crate) fn unlisted_hint(args: &ServeArgs, files: &[(std::path::PathBuf, bool
     ))
 }
 
+/// serve NAME, with its channel, on a host that holds a net: a start with
+/// no authorized key is no refusal, as a rule `ssh` of the net's policy may
+/// let a member in (T-1228); the node's line of its net says how many.
+/// Each other serve keeps the refusal of a set with no key (78).
+pub(crate) fn with_net_login(args: &ServeArgs, sources: crate::serve_keys::Sources) -> crate::serve_keys::Sources {
+    let node = args.name.is_some() && args.gateway.is_none() && !args.node.node.no_e2e;
+    if node && crate::net::store::on() && matches!(crate::net::store::held(), Ok(Some(_))) {
+        sources.net_login()
+    } else {
+        sources
+    }
+}
+
 /// The node's flags as the words of a unit (`--print-unit`, T-709): each
 /// file by `absolute`, as a unit does not start in this directory; each
 /// value as it is. `--ask` needs a person at a terminal, which a unit has

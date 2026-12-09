@@ -78,6 +78,23 @@ private key decides who reaches the user's nodes, so that key is kept as a
 login key is; a removed member is refused by each node that holds the newer
 document, and a document that ended lets nobody in by the net.
 
+The net's membership opens a node's door, never its login, but one grant
+(T-1228, the owner's ruling on T-1220): a rule `ssh` of the net's policy
+lets its members log in at its nodes with no SSH key, as the users that it
+names. So whoever holds the owner's private key may also give a shell on
+each `podssh serve NAME` node, as the account that runs it; with privilege
+separation that account's `sudo` goes with it. The grant holds only for the
+key that the end-to-end channel proved in its handshake (never a word of
+the client's, a login name or an SSH key), and only while that key is a
+member of a document that the node holds, whose owner's signature it
+checked, in force and not closed as too old (`--net-url`). It is read again
+at each login. `*` never takes root (uid 0): only a rule that names `root`
+does. A connection with no channel (`--no-e2e`, `--stdio`, `--listen`)
+never logs in by the net. Each such login is said at the node with the
+member, the rule and its note, and in the audit log. A podssh before
+T-1228 reads the field as unread and grants nothing by it. With no rule
+`ssh`, a login takes an authorized key or a CA, as before.
+
 An exit node (`podssh node --exit`, T-431) lends its host's egress: it dials,
 from its own host, a target that a member of its net names inside the
 channel, so the relay sees neither the target nor a byte. It lets out only

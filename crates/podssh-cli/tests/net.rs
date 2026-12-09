@@ -8,12 +8,15 @@
 //! channel, and the removed member is refused at its next session. The
 //! net's policy (T-430) is the module `net_policy`, a member that relays
 //! between two others (T-434) the module `net_relay`, the copies to a member
-//! by its name alone (T-453) the module `net_copy`, and `ping NAME`, `status
-//! --net` and doctor's section of the net (T-435) the module `net_status`. A
+//! by its name alone (T-453) the module `net_copy`, `ping NAME`, `status
+//! --net` and doctor's section of the net (T-435) the module `net_status`,
+//! and a login by a rule `ssh` (T-1228) the module `net_login`. A
 //! check that needs ssh-keygen, or Python and openssl for the stand-in, says
 //! that it did not run when this host has none.
 
 mod net_copy;
+// A login by a rule `ssh` of the policy (T-1228).
+mod net_login;
 mod net_policy;
 mod net_policy_test;
 // A member that relays between two others (T-434).

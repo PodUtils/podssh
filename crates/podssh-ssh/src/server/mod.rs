@@ -41,7 +41,10 @@
 //! keys of its list; the host key is offered with its certificate where
 //! `--host-certificate` gives one (T-1078, `user_cert.rs`, `revoked.rs`).
 //! Where serve forked its helper, each program starts there, with no
-//! `NoNewPrivs` (T-1074, `privsep/`, `spawned.rs`).
+//! `NoNewPrivs` (T-1074, `privsep/`, `spawned.rs`). A connection whose
+//! end-to-end channel proved the client's key may log in with no key, by
+//! the method `none`, where the caller's [`ByChannel`] lets it: `podssh
+//! serve NAME`'s rule `ssh` of the net's policy (T-1228).
 
 mod agent_relay;
 pub mod algorithms;
@@ -275,6 +278,25 @@ pub struct Settings {
     pub unlisted_hint: Option<String>,
 }
 
+/// A login with no key that the caller decides for one connection
+/// (T-1228), asked at each `none` request and read again each time: the
+/// caller's end-to-end channel proved the client's key, never the client's
+/// words. `Err(None)`: nothing to say; `Err(Some(why))`: words for the
+/// refusal of a key that no line lists.
+pub type ByChannel = Arc<dyn Fn() -> Result<Granted, Option<String>> + Send + Sync>;
+
+/// A login that [`ByChannel`] let in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Granted {
+    /// The fingerprint of the key that the channel proved: the login's key
+    /// in serve's lines, the audit log and the kept shells.
+    pub key: String,
+    /// Who it is, in the caller's words (a member of a net).
+    pub who: String,
+    /// What let it in (a rule of the net's policy, with its note).
+    pub by: String,
+}
+
 /// A sink for serve's lines (its stderr, for the CLI).
 #[derive(Clone)]
 pub struct Say(pub Arc<dyn Fn(&str) + Send + Sync>);
@@ -336,7 +358,24 @@ pub async fn serve_under<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    serve_inner(stream, host_key, keys, settings, control, None).await
+    serve_inner(stream, host_key, keys, settings, control, None, None).await
+}
+
+/// [`serve_under`] for a connection whose end-to-end channel proved the
+/// client's key (T-1228): `channel` may let a login in with no key. With
+/// no line of keys at all, only it can.
+pub async fn serve_by_channel<S>(
+    stream: S,
+    host_key: PrivateKey,
+    keys: Keys,
+    settings: Arc<Settings>,
+    control: Control,
+    channel: ByChannel,
+) -> Result<(), String>
+where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
+    serve_inner(stream, host_key, keys, settings, control, None, Some(channel)).await
 }
 
 /// [`serve_under`] for a connection that a listener let in (T-124,
@@ -355,7 +394,7 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let listen::Admitted { all, login } = admitted;
-    let ended = serve_inner(stream, host_key, keys, settings, control, Some(login)).await;
+    let ended = serve_inner(stream, host_key, keys, settings, control, Some(login), None).await;
     drop(all);
     ended
 }
@@ -367,13 +406,15 @@ async fn serve_inner<S>(
     settings: Arc<Settings>,
     control: Control,
     login: Option<listen::Login>,
+    channel: Option<ByChannel>,
 ) -> Result<(), String>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     // No key, no login: the caller refuses the start first, and this holds
-    // it for each other caller. A gateway's keys are its routes' or service's.
-    if keys.is_empty() && settings.gateway.is_none() && settings.approval.is_none() {
+    // it for each other caller. A gateway's keys are its routes' or
+    // service's; a channel's grant may be the one way in (T-1228).
+    if keys.is_empty() && settings.gateway.is_none() && settings.approval.is_none() && channel.is_none() {
         return Err("no authorized key: nobody could log in".into());
     }
     let stage = control.watch();
@@ -399,7 +440,10 @@ where
     let watched = drive::Watched { control: &control, conn: &conn, stage, revoked, login };
     let (ctl, joined) = (control.clone(), conn.clone());
     match (settings.gateway.clone(), approval) {
-        (None, None) => drive::drive(config, stream, handler::Served::new(keys, settings, ctl, joined), watched).await,
+        (None, None) => {
+            let served = handler::Served::new(keys, settings, ctl, joined).by_channel(channel);
+            drive::drive(config, stream, served, watched).await
+        }
         (table, up) => {
             drive::drive(config, stream, gateway::Gateway::new(table, up, settings, ctl, joined), watched).await
         }

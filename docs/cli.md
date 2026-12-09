@@ -5993,6 +5993,30 @@ that the owner's key signs, and that each end keeps.
   and `net mint-token` says whether this host's client key is a member
   (`crates/podssh-cli/src/net/member_key.rs`,
   `crates/podssh-cli/src/channel_said.rs`).
+- **A login by a rule `ssh`** (T-1228, unverified; the owner's ruling on
+  T-1220): a rule of the policy may hold `"ssh": ["USER", ...]`, the login
+  users that its members may take at its nodes with no SSH key, as
+  Tailscale SSH's rules do. A word is `*` (each user but root), `root`
+  (root alone, never by `*`), or a user's name. `podssh serve` runs each
+  session as the account that runs it, so the rule is asked for that
+  account (root by uid 0), never for the login name, as a certificate's
+  principal (T-1078). The node asks it at each login of a session whose
+  end-to-end channel proved the client's key, with the newest document
+  held (its signature checked, in force, not closed by `--net-url`'s
+  staleness); the client logs in by the method `none`, which `podssh ssh`
+  and OpenSSH try first, and `--totp` still asks the code. Each such login
+  is one line at the node ("key SHA256:...: logged in with no key, as the
+  member NAME of the net NET, by rule N ... (NOTE)") and an audit line
+  (method `none`, the member and rule in `reason`). A key that serve
+  refuses on a node is told the rule that would let the member in, beside
+  T-1220's remedy. `net policy check FROM USER@NODE` says which rule lets
+  FROM log in at NODE as USER (0) or why not (77); `policy diff` and `set`
+  count each login that a rule `ssh` names. With a net held, `serve NAME`
+  starts with no authorized key. A podssh before T-1228 reads `ssh` as an
+  unread field, so that rule lets nothing in there, neither the login nor
+  the reach (`crates/podssh-cli/src/net/policy_ssh.rs`,
+  `crates/podssh-cli/src/net/login.rs`,
+  `crates/podssh-ssh/src/server/handler/auth.rs`).
 - **The signature** is OpenSSH's SSHSIG over the document's bytes, in the
   namespace `podssh-net`, with SHA-512: `ssh-keygen -Y verify -f ALLOWED -I
   owner -n podssh-net -s FILE.sig < FILE` checks it, and a document that
