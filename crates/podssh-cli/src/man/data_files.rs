@@ -320,7 +320,7 @@ pub fn files() -> Vec<(Vec<String>, String)> {
             },
             "podssh's own settings: RelayHost, RelayAddr (each line adds), RelayFailover, CaFile, SessionLog, \
              Forwarder, ForwarderFallback; DoctorJobs (the sections of podssh doctor at once), RelayKeys (the keys of \
-             a signed list of relay deployments; each line adds), ECH (as PODSSH_ECH), AccessHost (each line \
+             a signed list of relay deployments; each line adds), Title (the name of a run in the background in a list of processes, as PODSSH_TITLE), ECH (as PODSSH_ECH), AccessHost (each line \
              adds), AccessClientIdFile and AccessClientSecretFile (see podssh pipe). NetUrl and NetOwner are \
              --net-url and --net-owner of podssh node. They are Keyword value lines, below the flags and the \
              variables. The file of PODSSH_SETTINGS, else the first of these that exists \

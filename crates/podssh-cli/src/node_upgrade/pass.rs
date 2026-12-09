@@ -226,7 +226,7 @@ fn exec(binary: &Path, value: &str) -> String {
     // must not end the node: an ignored signal stays ignored across exec.
     // SAFETY: the disposition of one signal of this process.
     unsafe { libc::signal(libc::SIGUSR2, libc::SIG_IGN) };
-    let mut words = std::env::args_os();
+    let mut words = crate::detach::title::args_os().into_iter();
     let mut cmd = std::process::Command::new(binary);
     if let Some(first) = words.next() {
         cmd.arg0(first);

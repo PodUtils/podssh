@@ -265,6 +265,8 @@ fn status(dir: &Path, name: &str, out: &mut dyn Write, err: &mut dyn Write) -> i
     }
     let _ = writeln!(out, "verb: {}", seen.text("verb"));
     let _ = writeln!(out, "words: {}", seen.text("words"));
+    // The name that the run shows in a list of processes (T-1157).
+    let _ = writeln!(out, "title: {}", seen.text("title"));
     let _ = writeln!(out, "log: {}", seen.text("log"));
     let started = seen.record.as_ref().and_then(|r| r.get("started")).and_then(Value::as_i64);
     let _ = writeln!(out, "started: {}", started.map_or_else(|| "-".to_string(), crate::doctor::clock::format_utc));

@@ -43,3 +43,38 @@ fn a_process_that_is_no_child_sends_no_ready() {
     ready("ssh");
     assert!(!is_child());
 }
+
+/// One rule for the title (T-1157): the variable, then the settings file,
+/// then the default; a word that is no title falls to the next source.
+#[test]
+fn the_title_comes_from_the_variable_then_the_file_then_the_default() {
+    use title::Choice::{Name, Off};
+    let name = |s: &str| Name(s.to_string());
+    let table: &[(Option<&str>, Option<&str>, title::Choice)] = &[
+        (None, None, name("pod-agent")),
+        (Some("worker"), Some("other"), name("worker")),
+        (None, Some("other"), name("other")),
+        (Some("off"), Some("other"), Off),
+        (Some("OFF"), None, Off),
+        (None, Some("off"), Off),
+        // Not a title: a space, too long (16 bytes), empty, not ASCII.
+        (Some("two words"), Some("other"), name("other")),
+        (Some("sixteen-bytes-xx"), None, name("pod-agent")),
+        (Some(""), None, name("pod-agent")),
+        (Some("agént"), None, name("pod-agent")),
+        (Some("fifteen-bytes-x"), None, name("fifteen-bytes-x")),
+    ];
+    for (variable, setting, want) in table {
+        assert_eq!(&title::choose(*variable, *setting), want, "{variable:?} {setting:?}");
+    }
+    assert!(!title::DEFAULT.to_ascii_lowercase().contains("ssh"));
+}
+
+/// The title of a settings file is checked at its read, with the line.
+#[test]
+fn a_bad_title_in_the_settings_file_is_refused_with_its_line() {
+    let ok = crate::settings::parse("Title worker\n", "f", None).unwrap();
+    assert_eq!(ok.title.unwrap().text, "worker");
+    let why = crate::settings::parse("Title two words\n", "f", None).unwrap_err();
+    assert!(why.starts_with("f:1: Title \"two words\""), "{why}");
+}

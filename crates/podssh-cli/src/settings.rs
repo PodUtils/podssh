@@ -47,6 +47,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ("AccessClientSecretFile", "FILE: its secret, as PODSSH_CF_ACCESS_CLIENT_SECRET_FILE; ~ is the home"),
     ("NetUrl", "URL: the https:// URL of the signed net document that podssh node reads, as --net-url"),
     ("NetOwner", "KEY: the owner that the document of NetUrl must have, as --net-owner"),
+    ("Title", "NAME or off: the name that a run in the background shows in a list of processes, as PODSSH_TITLE (default pod-agent)"),
 ];
 /// The largest file read.
 const MAX_FILE: u64 = 1 << 20;
@@ -93,6 +94,8 @@ pub struct Defaults {
     /// `NetUrl` and `NetOwner`: a node's net at a URL (T-715).
     pub net_url: Option<Value>,
     pub net_owner: Option<Value>,
+    /// `Title`: a detached child's name in a list of processes (T-1157).
+    pub title: Option<Value>,
     /// The `[groups]` table (T-184): each group's name and its hosts.
     pub groups: crate::hosts::Groups,
     /// The `[snippets]` table (T-187): each snippet's name and its command.
@@ -343,6 +346,14 @@ pub fn parse(text: &str, file: &str, home: Option<&Path>) -> Result<Defaults, St
             "netowner" => {
                 crate::net::remote::owner_of(text).map_err(|why| format!("{at}: NetOwner: {why}"))?;
                 d.net_owner.get_or_insert(value);
+            }
+            "title" => {
+                if crate::detach::title::parse(text).is_none() {
+                    return Err(format!(
+                        "{at}: Title {text:?}: off, or 1 to 15 letters, digits, - _ or ."
+                    ));
+                }
+                d.title.get_or_insert(value);
             }
             _ => {
                 let names: Vec<&str> = KEYWORDS.iter().map(|(k, _)| *k).collect();

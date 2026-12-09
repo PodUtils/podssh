@@ -297,6 +297,7 @@ pub fn variables() -> impl Iterator<Item = &'static (&'static [&'static str], &'
         .chain(roads::VARIABLES)
         .chain(turn::VARIABLES)
         .chain(middleware::VARIABLES)
+        .chain(title::VARIABLES)
         .chain(ts::VARIABLES)
         .chain(super::notes_devtunnel::VARIABLES)
         .chain(super::notes_gsr::VARIABLES)
@@ -489,6 +490,7 @@ mod net;
 mod retired;
 mod roads;
 mod terminal;
+mod title;
 #[cfg(test)]
 mod tests;
 mod trust;

@@ -5157,7 +5157,7 @@ has no file beside it). Measured: `cargo test -p podssh-cli --lib` (`mux::took::
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -5195,6 +5195,29 @@ A title at run time, not a rename of the subcommand and not a rename of the file
 process name, which a title answers and a `connect` alias does not. Lost: a second binary name (a packaging choice,
 and no help to a run that starts as `podssh`).
 
+## Decision (draft)
+
+- A choice by variable, then settings file, then the default `pod-agent`; a word that is no title falls to the next
+  source (a bad word must not leave a run with its old name). Lost: refusing a bad `PODSSH_TITLE` with 64 (a monitored
+  host would rather run than stop); the settings file's `Title` is refused at its read, as each keyword is.
+- 1 to 15 bytes of `[A-Za-z0-9._-]`: `comm` holds 15, and a space or a non-ASCII byte would make a list of processes
+  ambiguous. Lost: any text.
+- Linux: `pod_enter::title::hide`, then `prctl(PR_SET_NAME)` for `comm` alone if it refuses. macOS: `argv[0]` only, as
+  the kernel gives no safe rewrite of the rest; the words after it stay in `ps`, and the manual says so. Windows: none.
+  Lost: a hack of `environ` and `argv` memory by podssh itself (`pod-enter` is the one place that does it).
+- `podssh detached status` prints `title:` from the run's record. `list` stays as it is, found by lock and pid. `mux
+  list` and `mux status` stay: a mux's own title line waits for T-1156 (its `status`).
+
+## Done (draft)
+
+- `crates/podssh-cli/src/detach/title.rs` (new), `child.rs`, `lock.rs`, `control.rs`, `mod.rs`, `settings.rs`
+  (`Title`), the manual (`PODSSH_TITLE`, FILES), `docs/cli.md`, `Cargo.toml` (`pod-enter`, Linux only).
+- UNVERIFIED: the build; `pod_enter::title::hide`'s signature and that `Refused` is a type to drop; that `Saved` can be
+  forgotten; whether `hide` blanks the environment in place (a later `std::env::var` of `PODSSH_DETACH_NAME` or
+  `PODSSH_NODE_UPGRADE` would then read nothing): check with a detached `mux start` that keeps its name and `podssh
+  detached status NAME` shows it. The tag of `pod-enter` must be the take's: a second tag beside `v0.88.0` splits the
+  types of `pod-core`; merge after the take of `v0.91.0`, with the `Cargo.lock`.
+
 ## Prove
 
 ```sh
@@ -5207,6 +5230,12 @@ cargo test -p podssh-cli --test mux
   still runs. UNVERIFIED: the owner's 50 ms monitor sees no ssh-like process, argv or port for a whole session.
 
 ## Correction
+
+Premise, second bullet: wrong. Something does set `comm`: `crates/podssh-cli/src/detach/child.rs` (`unix::prepare`)
+called `prctl(PR_SET_NAME, "podssh")`, so that `pgrep podssh` finds the child that `/proc/self/exe` would name `exe`.
+That is the pair of the owner's log (`comm: "podssh"` with an `exe` of `agent`). The draft replaces that call by the
+neutral title. A node's upgrade, `doctor` and the start of a run read `std::env::args_os()`, which a rewritten command
+line changes: they read `detach::title::args_os()`, the words as the process started.
 
 The capability is in PodUtils/podcrates `v0.91.0` and needs no new crate or COORD issue:
 PodUtils/podcrates:crates/pod-enter/src/title.rs has `hide(title: &str) -> Result<Saved, Refused>`, `restore(&Saved)`, `blank_in_place`

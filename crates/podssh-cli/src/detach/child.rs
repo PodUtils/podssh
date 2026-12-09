@@ -19,6 +19,8 @@ static SENT: AtomicBool = AtomicBool::new(false);
 /// them. Elsewhere nothing.
 pub fn prepare_process(args: &[OsString]) {
     if args.first().is_some_and(|a| a == super::CHILD_FLAG || a == super::supervise::SUPERVISE_FLAG) {
+        // A name that a monitor does not kill, before any thread (T-1157).
+        super::title::apply();
         // A node's next binary in this process keeps what the one before
         // left open for it: its sessions' sockets and their state (T-668).
         let handed = std::env::var_os(crate::node_upgrade::VARIABLE).is_some_and(|v| v != crate::node_upgrade::PROBE);
@@ -103,13 +105,13 @@ pub(super) fn leave(log: Option<&std::fs::File>, line: &[u8]) -> bool {
     said
 }
 
-/// The child's name in a list of processes: the name that started podssh,
-/// not `/proc/self/exe`.
+/// The child's name in a list of processes: the neutral title (T-1157), or
+/// with `Title off` the name that started podssh, never `/proc/self/exe`.
 pub fn name_it(cmd: &mut Command) {
     #[cfg(unix)]
-    if let Some(first) = std::env::args_os().next() {
+    if let Some(first) = super::title::args_os().into_iter().next() {
         use std::os::unix::process::CommandExt;
-        cmd.arg0(first);
+        cmd.arg0(super::title::argv0(first));
     }
     #[cfg(not(unix))]
     let _ = cmd;
@@ -178,13 +180,6 @@ mod unix {
     pub(super) fn prepare(close: bool) {
         if close && !close_range() {
             close_listed();
-        }
-        // Started through /proc/self/exe, the process's name would be
-        // "exe"; `pgrep podssh` finds it by this one.
-        #[cfg(target_os = "linux")]
-        // SAFETY: a name of 6 bytes and its NUL, for this thread's process.
-        unsafe {
-            libc::prctl(libc::PR_SET_NAME, c"podssh".as_ptr());
         }
         // SAFETY: an empty set, and the default action of three signals; no
         // thread runs yet.
