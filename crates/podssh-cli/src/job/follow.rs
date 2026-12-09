@@ -235,7 +235,7 @@ async fn watch(
             }
             ("lost", _) => {
                 sink.end(Some("lost"), None);
-                log.error(&queue::lost_line(id, host));
+                queue::say_lost(log, id, host, first);
                 return Some(EXIT_FAILURE);
             }
             _ => {}

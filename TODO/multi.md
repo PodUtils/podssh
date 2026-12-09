@@ -3195,7 +3195,7 @@ output comes in steps.
 ## Premise
 
 - Read: the far script's `log` prints the file `out` once
-  (`crates/podssh-cli/src/job/far.sh:309-321`), and the client streams those bytes as they come
+  (`crates/podssh-cli/src/job/far.sh:330-342`), and the client streams those bytes as they come
   (`crates/podssh-cli/src/job/far.rs`, lines 121-169 at `477b47c`), in one call
   (`crates/podssh-cli/src/job/mod.rs`, lines 262-272 at `477b47c`).
 - Read: `job wait` reads the state over one connection each 5 s until the job ends, and exits with
@@ -5766,7 +5766,7 @@ and `with_no_tmux_two_jobs_run_and_a_stop_of_one_leaves_the_other` fail each run
 
 ## Premise
 
-- UNVERIFIED: in `crates/podssh-cli/src/job/far.sh:425` (the stop), `rm -rf "$d"` runs after `halt`, while the
+- UNVERIFIED: in `crates/podssh-cli/src/job/far.sh:446` (the stop), `rm -rf "$d"` runs after `halt`, while the
   runner that was stopped may still write its `status` or a log into `$d`, so `rm` meets a directory that is not empty.
 
 ## Approach
@@ -5872,6 +5872,46 @@ status, and nothing runs it", exit 255, where the job ended with 3 (the test wan
    directory printed on failure).
 2. A POSIX form that both userlands take; a test of the far script's own parts where it can run here.
 
+## Decision
+
+- The fix is in the far script's `state_of`, not in each client: one place, and each reader of `state` (`wait`,
+  `events`, `log --follow`, `list`, `stop`) gets it.
+- A lost job's `state` answer carries `saw FILES state=WORD` after its three words, which each client's
+  `parse_state` already ignores; the clients print it as a second line (information) under the one error line, so
+  a lost job on a host podssh cannot reach tells why. Lost: listing with `ls` (a tool the script would have to probe;
+  the glob of sh needs none).
+- Each form of `far.sh` and `far_notmux.sh` was read against BSD's userland: no `stat -c`, `date +%N`, `sed -i`,
+  `ps -o`, `readlink -f`, `head -c`, `mktemp` or `timeout`; `tail -c +N`, `wc -c` (its blanks are read away),
+  `tr`, `kill -0`, `kill -TERM 0` and `nohup` are POSIX and BSD's take them; `setsid` and `/proc` are probed with a
+  path for their lack (`away`, `loose`, `leads`, `mine`, `hint`). So no form was changed for BSD.
+
 ## Prove
 
 The gate's `macos` job passes `job_far`.
+
+## Correction
+
+The Premise is wrong, on a reading of the code (2026-12-09): no form of the far script is one that BSD lacks (the
+Decision lists each). The log of the failed job (run 48330194286) shows the `lost` 2.4 s after the start of a job of
+`sleep 2; exit 3`, that is at the job's end, while each other test of `job_far` with no tmux (stop, follow, two jobs,
+no setsid) passed on the same macOS: the runner works there. The cause is a race in `state_of`
+(`crates/podssh-cli/src/job/far.sh:89`): it looks for `status` first, and asks whether the runner runs after; the
+runner writes `status` and ends between the two looks, so the job reads as lost. Each look forks (`cat`, `kind_of`,
+`cat pid`), and a fork on macOS is slow, so the window is wide there; it is there on Linux too. Measured here with
+dash, a stand-in runner that writes `status` and ends at 0.3 s and a reader of `state` in a tight loop: the script of
+`origin/main` read `lost` in 24 of 60 rounds, the new one in 0 of 60. That macOS's failure is this race is a
+hypothesis until its `macos` job passes; if it fails again, the line under the error now says what the job's
+directory held.
+
+## Done
+
+Draft, 2026-12-09 (branch `w-t1229`): `state_of` looks for `status` again after `runs` says no, so a job that ended
+between the looks is done, not lost; a lost job's `state` answer has `saw` and its directory's files and state word
+(`seen`, sh's glob only), which `wait`, `events` and `log --follow` print under the error line
+(`queue::say_lost`); the manual (notes of `job`) says so. The far script passed `sh -n` and `dash -n`, and its
+`state` ran under dash on a directory with no runner (`state lost - saw cmd kind out pid state state=running`), with a
+status (`state done 3`), and in the race above (0 lost of 60). Test: `parse_state` and `saw_line` of a lost answer in
+`queue.rs`'s tests.
+
+UNVERIFIED: `cargo test -p podssh-cli --lib job`; `--test job_far` (13) and `--test job_queue` here; the gate's `macos`
+job with `job_far::events_give_the_states_in_order_and_exit_with_the_status`, which only macOS proves.
