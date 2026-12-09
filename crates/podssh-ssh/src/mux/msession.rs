@@ -18,7 +18,7 @@ use tokio::sync::watch;
 
 use super::afd::Passed;
 use super::mframes::{self, Framed};
-use super::proto::{Message, NewSession, NO_ESCAPE};
+use super::proto::{Message, NewSession, NO_ESCAPE, UNWRITTEN_STATUS};
 use super::wire;
 use crate::escape::{Command, Escapes};
 use crate::handler::Client;
@@ -46,11 +46,34 @@ async fn failure(stream: &mut UnixStream, rid: u32, reason: String) {
     let _ = wire::write(stream, &Message::Failure { rid, reason }).await;
 }
 
+/// What a podssh client asked its master to tell it, in its hello.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Told {
+    /// That the connection was lost before the status (T-1114).
+    pub lost: bool,
+    /// That the session's output could not be written to its stdout, and
+    /// 74 for a status of 0 (T-1130).
+    pub unwritten: bool,
+}
+
+/// The status that the client hears, and the FAILURE said before it: a
+/// status of 0 whose output could not be written is 74 for a client that
+/// asked (T-1130); each other status stays.
+pub fn told_status(status: i32, unwritten: Option<&str>, told: Told) -> (u32, Option<String>) {
+    match unwritten {
+        Some(why) if status == 0 && told.unwritten => {
+            (UNWRITTEN_STATUS, Some(format!("the output could not be written: {why}")))
+        }
+        _ => (status as u32, None),
+    }
+}
+
 /// Run `asked` with the client's `fds` (stdin, stdout, stderr) and answer
 /// on `stream`. `winch` changes at each SIGWINCH of the master, which a
 /// client relays to it; `agent` says whether the master may forward its
-/// agent. `lost` is the host when the client asked to hear, in a FAILURE,
-/// that the connection was lost before the session's status (T-1114).
+/// agent. `told` says what the client asked to hear in a FAILURE: that the
+/// connection to `host` was lost before the session's status (T-1114), or
+/// that its output could not be written (T-1130).
 #[allow(clippy::too_many_arguments)]
 pub async fn session(
     handle: &Handle<Client>,
@@ -60,9 +83,10 @@ pub async fn session(
     stream: &mut UnixStream,
     agent: bool,
     winch: watch::Receiver<u64>,
-    lost: Option<&str>,
+    (told, host): (Told, &str),
     log: &Arc<Log>,
 ) {
+    let lost = told.lost.then_some(host);
     let rid = asked.rid;
     // The client's `--frames` (T-303): the master's to read, never a
     // variable of the server's.
@@ -140,8 +164,9 @@ pub async fn session(
     let winch = pty.then_some(winch);
     // What the last frame leaves on the client's terminal, for the end.
     let leave = framed.as_ref().map(Framed::leave);
-    let mut term = Term { out: &mut out, err: &mut err, framed };
+    let mut term = Term { out: &mut out, err: &mut err, framed, unwritten: None };
     let (seen, whole) = pump(channel, early, &mut input, &mut term, escapes, winch).await;
+    let mut unwritten = term.unwritten.take();
     let status = seen.filter(|_| whole);
     // The modes of the keys that the last frame set go back, and the
     // cursor shows, however the session ended, before the client hears
@@ -149,10 +174,18 @@ pub async fn session(
     if let Some(bytes) = leave.map(|leave| leave.bytes()).filter(|bytes| !bytes.is_empty()) {
         let _ = out.write_all(&bytes).await;
     }
-    let _ = out.flush().await;
+    // A file or a device is written on tokio's threads: its failure can
+    // come at the flush alone.
+    if let Err(e) = out.flush().await {
+        keep_unwritten(&mut unwritten, &e);
+    }
     let _ = err.flush().await;
     if let Some(code) = status {
-        let _ = wire::write(stream, &Message::ExitMessage { sid, code: code as u32 }).await;
+        let (code, said) = told_status(code, unwritten.as_deref(), told);
+        if let Some(reason) = said {
+            let _ = wire::write(stream, &Message::Failure { rid, reason }).await;
+        }
+        let _ = wire::write(stream, &Message::ExitMessage { sid, code }).await;
     } else if let (Some(host), false) = (lost, whole) {
         // An end that was not whole is the channel's, with no Close: the
         // link, when the handle says so.
@@ -307,11 +340,21 @@ async fn pump(
 }
 
 /// The client's terminal: its output and its stderr, and the frames drawn
-/// on its output where the client asked for them (T-303).
+/// on its output where the client asked for them (T-303); why its output
+/// could not be written, the first time (T-1130).
 struct Term<'a> {
     out: &'a mut Passed,
     err: &'a mut Passed,
     framed: Option<Framed>,
+    unwritten: Option<String>,
+}
+
+/// Keep the first failure of the client's stdout; a reader that went away
+/// (`| head`) is none, as for `podssh ssh`.
+fn keep_unwritten(unwritten: &mut Option<String>, e: &std::io::Error) {
+    if e.kind() != std::io::ErrorKind::BrokenPipe && unwritten.is_none() {
+        *unwritten = Some(podssh_ws::text::said(e));
+    }
 }
 
 impl Term<'_> {
@@ -348,11 +391,13 @@ async fn changed(winch: &mut Option<watch::Receiver<u64>>) -> bool {
 async fn take(msg: ChannelMsg, status: &mut Option<i32>, eof: &mut bool, term: &mut Term<'_>) -> Option<Stop> {
     match msg {
         ChannelMsg::Data { data } => {
-            let _ = term.out.write_all(&data).await;
+            if let Err(e) = term.out.write_all(&data).await {
+                keep_unwritten(&mut term.unwritten, &e);
+            }
         }
         // A frame of the far end's screen, in place of its bytes (T-303).
         ChannelMsg::ExtendedData { data, ext } if ext == crate::frames::EXT && term.framed.is_some() => {
-            let Term { out, err, framed } = term;
+            let Term { out, err, framed, .. } = term;
             if let Some(framed) = framed.as_mut() {
                 if !framed.draw(&data, out, err).await {
                     return Some(Stop::Unframed);
@@ -415,4 +460,30 @@ pub async fn stdio(
     crate::agent_forward::splice(local, channel.into_stream(), GRACE).await;
     let shown = if port == super::proto::PORT_STREAMLOCAL { host.to_string() } else { format!("{host}:{port}") };
     log.verbose(&format!("a shared stdio forward to {shown} ended"));
+}
+
+#[cfg(test)]
+mod told_tests {
+    use super::*;
+
+    /// Each case: the session's status, why its output failed, whether the
+    /// client asked to hear it; the status sent and whether a line goes
+    /// first (T-1130). A failed command's own status always stays.
+    #[test]
+    fn a_status_of_0_whose_output_failed_is_74_for_a_client_that_asked() {
+        let asked = Told { lost: true, unwritten: true };
+        let cases = [
+            (0, None, asked, 0, false),
+            (0, Some("No space left on device"), asked, 74, true),
+            (4, Some("No space left on device"), asked, 4, false),
+            (0, Some("No space left on device"), Told { lost: true, unwritten: false }, 0, false),
+        ];
+        for (status, why, told, sent, said) in cases {
+            let (code, line) = told_status(status, why, told);
+            assert_eq!((code, line.is_some()), (sent, said), "{status} {why:?} {told:?}");
+            if let Some(line) = line {
+                assert_eq!(line, "the output could not be written: No space left on device");
+            }
+        }
+    }
 }

@@ -86,6 +86,10 @@ fn each_verb_gives_its_keys() {
         (&json!("usage"), &Value::Null, &Value::Null)
     );
     assert_eq!(usage["error"], json!("give a source and a destination"));
+    // A copy done whose stdout refused the answer: output, no connection
+    // (T-1130).
+    let output = copy_object("cp", 74, Duration::ZERO, &record, &did);
+    assert_eq!((&output["failure"], &output["exit"]), (&json!("output"), &json!(74)));
     // sftp has no files of its own.
     let sftp = object("sftp", 0, Duration::ZERO, &record, &Did::default());
     assert!(sftp.get("files").is_none() && sftp.get("transferred").is_none());

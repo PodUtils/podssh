@@ -52,6 +52,7 @@ mod remote_glob;
 pub(crate) mod result;
 pub(crate) mod resume;
 pub(crate) mod session;
+mod signals;
 // A destination that is a device or a FIFO: written into, never replaced
 // (T-1038).
 pub(crate) mod special;
@@ -91,6 +92,8 @@ use transfer::Failed;
 
 // The tests of several files at once read the default (T-474).
 pub use pipe::FILES_AT_ONCE;
+// The signals that end a run, which `edit` and `sftp` wait for too.
+pub(crate) use signals::{interrupted, signalled, EXIT_INTERRUPTED, EXIT_TERMINATED};
 
 /// `cp`'s or `mv`'s command line as parsed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -245,7 +248,12 @@ pub fn run_cp(args: &CpArgs, deadline: Option<Duration>, jsonl: bool, out: &mut 
         return Fault::CantCreate.code();
     }
     let (started, scope, mut did) = (std::time::Instant::now(), Scope::new(), Did::default());
-    let code = run_copy(args, deadline, jsonl, out, err, &scope, &mut did);
+    // The plan of a dry run and the objects of --jsonl are the answer on
+    // stdout: a write of it that fails is said once, 74 where the copy gave
+    // 0, as for `run` (T-1130). Inside the record's code.
+    let code = crate::output::deliver(args.verb, out, err, |out, err| {
+        run_copy(args, deadline, jsonl, out, err, &scope, &mut did)
+    });
     if let Some(path) = file {
         let object = result::copy_object(args.verb, code, started.elapsed(), &scope.record(), &did);
         // A run that did its work, and whose record is missing, does not
@@ -416,27 +424,31 @@ fn run_copy(
         };
         // The first SIGINT or SIGTERM (Ctrl-C on Windows) ends the copy in
         // flight and keeps what it made; a second one ends podssh at once.
+        // Each exits 128 + its number, as a shell reads it (T-1130).
         tokio::select! {
-            outcome = run => Some(outcome),
-            () = interrupted() => {
+            outcome = run => Ok(outcome),
+            code = signalled() => {
                 tokio::spawn(async {
-                    interrupted().await;
-                    std::process::exit(130);
+                    std::process::exit(signalled().await);
                 });
-                None
+                Err(code)
             }
         }
     }));
-    let Some(outcome) = outcome else {
-        if let Some(held) = outcome::take_held() {
-            log.error(&held);
+    let outcome = match outcome {
+        Ok(outcome) => outcome,
+        Err(code) => {
+            if let Some(held) = outcome::take_held() {
+                log.error(&held);
+            }
+            // Several files at once leave a partial copy each (T-297).
+            let kept = words::kept(&resume::each_current());
+            let by = if code == EXIT_TERMINATED { " by SIGTERM" } else { "" };
+            let _ = writeln!(err, "podssh {verb}: interrupted{by}{kept}");
+            (did.failure, did.error) = (Some("interrupted"), Some(format!("interrupted{by}{kept}")));
+            runtime.shutdown_background();
+            return code;
         }
-        // Several files at once leave a partial copy each (T-297).
-        let kept = words::kept(&resume::each_current());
-        let _ = writeln!(err, "podssh {verb}: interrupted{kept}");
-        (did.failure, did.error) = (Some("interrupted"), Some(format!("interrupted{kept}")));
-        runtime.shutdown_background();
-        return 130;
     };
     runtime.shutdown_background();
     // After the --timeout the run's records went with its future, so a
@@ -448,31 +460,6 @@ fn run_copy(
         (did.failure, did.error) = (Some(result::class(failed, &scope.record().facts)), Some(failed.message.clone()));
     }
     report(&outcome, jsonl, out, &log, took)
-}
-
-/// A signal that asks the run to end: SIGINT or SIGTERM, or Ctrl-C on
-/// Windows; never when none can be listened for. `podssh edit` waits for it
-/// too.
-pub(crate) async fn interrupted() {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{signal, SignalKind};
-        match (signal(SignalKind::interrupt()), signal(SignalKind::terminate())) {
-            (Ok(mut int), Ok(mut term)) => {
-                tokio::select! {
-                    _ = int.recv() => {}
-                    _ = term.recv() => {}
-                }
-            }
-            _ => std::future::pending().await,
-        }
-    }
-    #[cfg(windows)]
-    {
-        if tokio::signal::ctrl_c().await.is_err() {
-            std::future::pending::<()>().await;
-        }
-    }
 }
 
 /// Run each copy of the plan; `after` says what becomes of each source.

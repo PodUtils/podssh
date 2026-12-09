@@ -6,7 +6,8 @@ pub const SESSION: &[&str] = &[
      HOST as podssh ssh does, with its connection flags and the Host blocks of ssh_config. It holds one session with \
      a pty: the login shell, or COMMAND. start returns once the session is ready, with the path of its socket on \
      stdout; what the session's podssh says until then comes on stderr. Its exit code is start's when it ends first \
-     (255 for a connection or a login that failed). The pty's size is that of COLUMNS and LINES, else 80 by 24. \
+     (255 for a connection or a login that failed). A name that runs already is refused (75). When stdout cannot \
+     take the path, start exits 74; its line names the session, which runs, and its socket. The pty's size is that of COLUMNS and LINES, else 80 by 24. \
      Until it is ready, the session's podssh keeps start's terminal: a password, a key's passphrase and a new host \
      key are asked there, as podssh ssh asks them (within --timeout), and Ctrl-C reaches it; then it leaves that \
      terminal and its session. With no terminal, they come from podssh agent or SSH_ASKPASS, and a new host key \

@@ -4842,10 +4842,10 @@ overwritten in place and stayed 0644, though the manual says "a new file for its
 ## Approach
 
 `no_place` (`crates/podssh-cli/src/ssh/result.rs:174`) says why FILE's directory cannot take it (missing, or no directory). `cp`,
-`mv`, `scp` (`crates/podssh-cli/src/cp/mod.rs:243`) and `sftp` refuse such a FILE before anything connects, with 73 and "Nothing has
+`mv`, `scp` (`crates/podssh-cli/src/cp/mod.rs:246`) and `sftp` refuse such a FILE before anything connects, with 73 and "Nothing has
 been attempted". `write` makes a new file of mode 0600 under a private name beside FILE and renames it onto FILE; a FIFO or a device
 (`/dev/stderr`) takes the object as before. It says whether it wrote: a run of `cp`, `mv`, `scp` or `sftp` that succeeded and whose
-record could not be written at the end exits 73 (`crates/podssh-cli/src/cp/mod.rs:253`). `ssh`, `run` and `each` keep their exit
+record could not be written at the end exits 73 (`crates/podssh-cli/src/cp/mod.rs:261`). `ssh`, `run` and `each` keep their exit
 code, as their record is no part of their work.
 
 ## Decision
@@ -5013,7 +5013,7 @@ SIGTERM name it). `--timeout 1ms` said "the --timeout of 0 s passed".
 
 ## Premise
 
-- The line of the bound (`crates/podssh-cli/src/cp/mod.rs:411`) was built from `limit.as_secs()`, and named no partial copy; the
+- The line of the bound (`crates/podssh-cli/src/cp/mod.rs:419`) was built from `limit.as_secs()`, and named no partial copy; the
   words of an interruption, a few lines below, did. `sftp` and `edit` built theirs the same way.
 
 ## Approach

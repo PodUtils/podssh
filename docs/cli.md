@@ -8060,7 +8060,9 @@ output stops, and reads its screen, each with a call of its own.
   `start`'s: 255 for a connection or a login that failed, 77 for a bind
   that this host refuses. When the session is not ready within `--timeout`
   (60 s), it is stopped, and `start` exits 75. A name that runs already is
-  refused (69).
+  refused (75, as a second `--detach-name` is; 69 says that no session of
+  the name answers: T-1130). When stdout cannot take the path, `start`
+  exits 74, and its line names the session, which runs, and its socket.
 - Until it is ready, the session's podssh keeps `start`'s terminal and
   session (T-382): a password, a key's passphrase and a new host key are
   asked there as `podssh ssh` asks them, within `--timeout`, and Ctrl-C

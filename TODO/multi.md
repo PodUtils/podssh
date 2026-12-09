@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8201-8316`); they cannot define a group.
+  (`docs/cli.md:8203-8318`); they cannot define a group.
 
 ## Approach
 
@@ -2017,7 +2017,7 @@ queue, no wait for a result, and no way to get the output back.
    gives one object.
 4. `job wait HOST ID [--timeout D]` reads `state` every 5 s until it is
    `done`, and exits with the job's status. When the limit passes first, it
-   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-204`.
+   exits 75; add the code to `crates/podssh-cli/src/man/data.rs:17-220`.
 5. `job fetch HOST ID [DIR]` copies `out`, and the files that `--files GLOB`
    names, with the engine of T-134; DIR is `./podssh-job-ID` by default.
 6. With a list of hosts (T-184), `submit` picks the host with the fewest
@@ -2086,7 +2086,7 @@ one running and two queued must fail.
 ## Correction
 
 2026-10-09 (T-134): 75 (`EX_TEMPFAIL`) is in the table of exit codes
-already (`crates/podssh-cli/src/man/data.rs:17-204`), for a `--timeout` of
+already (`crates/podssh-cli/src/man/data.rs:17-220`), for a `--timeout` of
 `cp` that passed; this entry adds its sentence for `job wait`.
 
 2026-10-13 (the draft of T-197): T-193 runs a job under tmux only; the
@@ -4379,7 +4379,7 @@ each other command of the pass ended 0 there.
 
 - Read, at `40a83e5`: `answer` of `crates/podssh-cli/src/run_cmd/dry.rs` (lines 30 to 33) said each failed write of
   the plan and returned 74, a broken pipe too; `run_run` of `crates/podssh-cli/src/run_cmd/mod.rs` did not go through
-  `output::deliver` (`crates/podssh-cli/src/output.rs:60`), the helper of each other command, which passes a broken
+  `output::deliver` (`crates/podssh-cli/src/output.rs:97`), the helper of each other command, which passes a broken
   pipe over.
 
 ## Approach

@@ -18,6 +18,13 @@ pub const PORT_STREAMLOCAL: u32 = 0xffff_fffe;
 /// connection was lost (T-1114). OpenSSH's master passes over it, and
 /// OpenSSH's client never asks, so it never reads that FAILURE.
 pub const LOST_EXT: &str = "lost@podssh";
+/// The extension of a client's hello that asks a podssh master to say, in
+/// a FAILURE before EXIT_MESSAGE, that the session's output could not be
+/// written to the client's stdout, and to send 74 for a status of 0, as
+/// `podssh ssh` exits (T-1130). OpenSSH's master passes over it.
+pub const UNWRITTEN_EXT: &str = "unwritten@podssh";
+/// The status that a master sends for that session: sysexits' `EX_IOERR`.
+pub const UNWRITTEN_STATUS: u32 = 74;
 
 /// The type of each message.
 pub mod kind {

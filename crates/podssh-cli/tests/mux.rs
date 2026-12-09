@@ -410,3 +410,30 @@ fn a_deep_cache_puts_the_socket_in_the_short_place() {
     let out = ran(with_deep(s.mux(&["stop", &host])));
     assert_eq!(out.status.code(), Some(0), "stop: {}", text(&out.stderr));
 }
+
+/// A stdout that refuses the command's output (`/dev/full`): a command that
+/// gave 0 gives 74 with one line, and one that failed keeps its status, as
+/// in podssh ssh (T-1130). The mux writes to the descriptor that exec
+/// passed it, and says so to exec.
+#[test]
+fn a_full_stdout_gives_74_where_the_command_gave_0() {
+    let s = setup("full");
+    let out = ran(s.start());
+    let err = text(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "start: {err}");
+    let socket = text(&out.stdout).trim().to_string();
+    let _short = ShortPlace(PathBuf::from(&socket));
+    let _mux = Detached(pid_of(&err));
+    for (command, code, lines) in [("greet", 74, 1), ("exit 4", 4, 0)] {
+        let full = std::fs::OpenOptions::new().write(true).open("/dev/full").unwrap();
+        let mut cmd = s.mux(&["exec", &s.host, command]);
+        cmd.env("PODSSH_LAST_RESORT", "no").env("PODSSH_TRANSIT", "no").env("PODSSH_FORWARDER_FALLBACK", "no");
+        cmd.stdout(full);
+        let out = ran(cmd);
+        let err = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(code), "{command}: {err}");
+        let said: Vec<&str> = err.lines().filter(|l| l.contains("the output could not be written")).collect();
+        assert_eq!(said.len(), lines, "{command}: {err}");
+        assert!(said.iter().all(|l| l.contains("No space left on device") && !l.contains("os error")), "{err}");
+    }
+}

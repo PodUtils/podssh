@@ -271,8 +271,8 @@ impl Gauge {
             "seconds": (self.started.elapsed().as_secs_f64() * 10.0).round() / 10.0,
         });
         let mut out = std::io::stdout().lock();
-        let _ = writeln!(out, "{object}");
-        let _ = out.flush();
+        // A stdout that refuses it fails the run as its answer would (T-1130).
+        crate::output::aside(&writeln!(out, "{object}").and_then(|()| out.flush()));
     }
 
     /// The copy's end, once: the file counts as done when its bytes all went,

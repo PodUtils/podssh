@@ -4,7 +4,8 @@
 //! with a pty, relays SIGWINCH to the master, which reads the new size from
 //! the terminal itself, and exits with the status of EXIT_MESSAGE, or 255
 //! with none, as OpenSSH's client does. Its hello asks a podssh master to
-//! say why a session has no status (T-1114); that line is said here.
+//! say why a session has no status (T-1114), and that its output could not
+//! be written to this process's stdout (T-1130); that line is said here.
 
 use std::io;
 use std::path::Path;
@@ -12,7 +13,7 @@ use std::path::Path;
 use tokio::net::UnixStream;
 use tokio::signal::unix::{signal, SignalKind};
 
-use super::proto::{Fwd, Message, NewSession, LOST_EXT, NO_ESCAPE, VERSION};
+use super::proto::{Fwd, Message, NewSession, LOST_EXT, NO_ESCAPE, UNWRITTEN_EXT, VERSION};
 use super::wire;
 use crate::log::Log;
 use crate::options::StdioTarget;
@@ -61,7 +62,10 @@ pub async fn connect(path: &Path) -> Result<MuxClient, Unreached> {
     let mut stream = UnixStream::connect(path).await.map_err(Unreached::NoMaster)?;
     let broken =
         |e: io::Error| Unreached::Broken(format!("the control master broke the hello: {}", podssh_ws::text::said(&e)));
-    let hello = Message::Hello { version: VERSION, extensions: vec![(LOST_EXT.to_string(), "v1".to_string())] };
+    // A podssh master says why a session has no status (T-1114), and that
+    // its output could not be written here (T-1130).
+    let extensions = [LOST_EXT, UNWRITTEN_EXT].map(|name| (name.to_string(), "v1".to_string())).to_vec();
+    let hello = Message::Hello { version: VERSION, extensions };
     wire::write(&mut stream, &hello).await.map_err(broken)?;
     match wire::read(&mut stream).await.map_err(broken)? {
         Some(Message::Hello { version: VERSION, extensions }) => Ok(MuxClient { stream, rid: 0, extensions }),
@@ -270,7 +274,9 @@ impl MuxClient {
                         code = Some(crate::io::status_code(c));
                     }
                     // A podssh master's word for a session with no status:
-                    // its connection was lost (LOST_EXT).
+                    // its connection was lost (LOST_EXT); or, before the
+                    // status, that its output could not be written here
+                    // (UNWRITTEN_EXT).
                     Ok(Some(Message::Failure { reason, .. })) if code.is_none() && !said => {
                         log.error(&podssh_ws::text::one_line(&reason));
                         said = true;

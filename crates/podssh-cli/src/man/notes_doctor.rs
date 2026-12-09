@@ -197,3 +197,95 @@ mod tests {
         assert!(super::RELAY_PROBES.contains("limits.http"));
     }
 }
+
+/// The notes of `podssh doctor`, with the parts above in their place: here
+/// so that `notes.rs` stays short.
+pub(super) const DOCTOR: &[&str] = &[
+    "Each line is ok, FAIL or ????, the check, and what podssh found. ok: podssh can work with it; a \
+     missing pty, listener, DNS or user database entry is ok, because podssh is made for them. FAIL: \
+     something that podssh needs is broken. ????: the check could not run, and it does not fail the run.",
+    "The checks cover this host, the egress and the relay. This host: the user database entry, and where host keys and \
+     tokens can be written. They say whether PODSSH_CACHE_DIR chose the place or is none. They name each usual place \
+     of the cache passed over as another user's (see FILES). Then /proc, a pty, and a socket bind that is closed at \
+     once. Then the directories that can run programs, the terminal, and the sshd of a roost. The egress: the proxy \
+     setting, TLS and the trust store, what the proxy allows, and the system resolver. Then the addresses of the \
+     cache, and DNS over HTTPS with the form that answered; on github.com port 22 only the server's banner shows that \
+     plain ssh can leave, as a proxy can take the CONNECT and carry nothing. The relay: each relay host, with where \
+     its address came from: a pin, the system resolver, the cache or DNS over HTTPS; a token, a session to github.com \
+     port 22 that must show the published host key of GitHub, and the clock.",
+    super::notes_pair::DOCTOR_SSHD,
+    super::notes_doctor::DOCTOR_AT_ONCE,
+    super::notes_doctor::DOCTOR_QUICK,
+    super::notes_doctor::DOCTOR_BURST,
+    super::notes_doctor::DOCTOR_TIER,
+    super::notes_doctor::DOCTOR_DIAGNOSIS,
+    super::notes_doctor::DOCTOR_NAT,
+    super::notes_doctor::DOCTOR_IPV6,
+    super::notes_doctor::DOCTOR_EXIT,
+    super::notes_doctor::DOCTOR_CLEARTEXT,
+    super::notes_doctor::DOCTOR_HTTP2,
+    super::notes_doctor::DOCTOR_ECH,
+    super::notes_doctor::DOCTOR_STREAM,
+    super::notes_net::DOCTOR_NET,
+    super::notes_policy::DOCTOR_LINE,
+    "Each CONNECT, and the direct TCP check, is tried nine times over a second or more: its line gives the best time \
+     (the path's floor), the median and the 95th percentile. It gives the jitter (the median change from one try to \
+     the next), and the loss: the tries that timed out and those that broke counted apart. A refusal is an answer, not \
+     a loss. A first try that timed out is not repeated, and no try starts that could end more than 10 s after the \
+     first began.",
+    "Through a proxy, the line IP CONNECT asks for an address, the first resolver of DNS over HTTPS. Then it asks for \
+     TLS with that address, as each other road asks for a name; the line egress takes names the case: names and \
+     addresses, names only (a road to an address, as --direct to one, cannot leave), addresses only, or neither. With \
+     no proxy, the same line comes of the direct TCP check and of DNS over HTTPS, which reaches its resolvers by their \
+     addresses.",
+    "A forward session whose upgrade fails says which of three ways. One is an answer other than 101, with its status \
+     and its text: the relay or a hop refused. One is a 101 whose Sec-WebSocket-Accept is not the one of the request's \
+     key: something between answered in the relay's place. One is a valid 101 after which the connection ends with no \
+     Close: something between drops the stream after the upgrade.",
+    "podssh doctor connects to the relay hosts and, through the relay, to github.com. The report goes to \
+     stdout; the exit codes are in EXIT STATUS. Its line UDP out says whether a node's quick tunnel takes \
+     QUIC: with a proxy set it takes HTTP/2, as no proxy carries UDP, and nothing is sent. Its line edge \
+     road says, with --full, which road over TCP reaches the edge, as the node tries them: port 7844 \
+     directly or through the proxy, else, in a build with the feature warp and with a device of WARP kept, \
+     inside WARP's tunnel; doctor registers no device, and keeps a new key of WARP's endpoint, read from \
+     WARP's API, as a run of warp:// keeps it.",
+    "With --full, the relay section adds login: podssh logs in to github.com through the relay as git, with an Ed25519 \
+     key made for the check and never written, and GitHub refuses it. That shows that the handshake, the host key (the \
+     one that forward identified) and the authentication path work. No pty is asked for: GitHub refuses the key before \
+     a channel opens. With no proxy set, --full (not with --quick, which wins) also sends the node's probe of UDP to \
+     the quick tunnel's edge, Cloudflare's. The probe is one QUIC packet that the edge answers with a Version \
+     Negotiation, waited for 300 ms; when it is answered, a QUIC handshake with the edge, as the node's QUIC makes \
+     one, closed at once with nothing registered: UDP out then says what answered, and in what time, or that the node \
+     skips QUIC and takes HTTP/2. In a build with the feature tor, --full bootstraps Tor as a tor:// destination does, \
+     and opens no stream. It goes through the proxy, its first hops on the ports of PODSSH_TOR_PORTS or the bridges of \
+     PODSSH_TOR_BRIDGES, the network of PODSSH_TOR_NETWORK. The line tor says how long it took, through which bridges' \
+     transports, or why it failed.",
+    "With --forwarder, PODSSH_FORWARDER or Forwarder of the settings file, the section forwarders gives a line for \
+     each forwarder, in order: the upgrade, then a session through it to github.com port 22. Its host key must be one \
+     that GitHub publishes, as the relay's forward line asks; a forwarder that closes before GitHub's bytes says its \
+     code and its reason. With none named, its line fallback says whether a run whose relay hosts all failed tries the \
+     forwarders that podssh names (see podssh ssh); it asks none of them, so it is ???? (unknown in --json), never ok.",
+    "With --shadowsocks FILE, the section shadowsocks gives a line for the first server of FILE. When the file starts \
+     with a subscription, that is the subscription's first (its list fetched or kept, as a run takes it): the TCP \
+     through HTTPS_PROXY when one is set, and the server's salt and first chunk with their time. Then the section \
+     opens a session through it to github.com port 22, whose host key must be one that GitHub publishes. A server that \
+     stays silent names the proxy as the likely cause when one carried the TCP, else the password or the method.",
+    "With --via URL or PODSSH_VIA, the section via gives a line for that forward proxy over TLS: the proxy of \
+     HTTPS_PROXY that carried the TCP to it, if one did. It gives the version of HTTP that it chose (HTTP/2 or \
+     HTTP/1.1) and the time of its CONNECT. Then the section opens a session through it to github.com port 22, whose \
+     host key must be one that GitHub publishes. A 407 says what the proxy asks for.",
+    super::notes_vless::DOCTOR_VLESS,
+    super::notes_hysteria::DOCTOR,
+    super::notes_tuic::DOCTOR_TUIC,
+    super::notes_turn::DOCTOR,
+    super::notes_devtunnel::DOCTOR,
+    super::notes_gsr::DOCTOR,
+    super::notes_dns::DOCTOR,
+    "With --json, the report is one JSON object on stdout when every check has run: schema (1), podssh, \
+     os, arch, checks (each with section, check, status and detail; status is ok, FAIL or unknown), \
+     counts (ok, fail, unknown) and diagnosis (each case after the counts; empty when none). A check tried \
+     several times adds samples: tries, connected, best_ms, \
+     median_ms, p95_ms and jitter_ms (null when no try connected), timed_out, broke, refused, and ms, the \
+     time of each try that connected. The details are the text's, the exit code is the same, and nothing \
+     is printed before the object.",
+];

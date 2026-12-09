@@ -152,8 +152,13 @@ pub(crate) fn object(
     did: &Did,
 ) -> serde_json::Map<String, Value> {
     // A run that knew no class of its failure ended before its work: the
-    // exit code tells why, as for `ssh`.
-    let failure = did.failure.or_else(|| if exit == 0 { None } else { crate::ssh::result::refused(exit) });
+    // exit code tells why, as for `ssh`; 74 is a stdout that refused the
+    // answer, after the work (T-1130), never a connection.
+    let failure = did.failure.or_else(|| match exit {
+        0 => None,
+        code if code == crate::exitmap::ioerr() => Some("output"),
+        code => crate::ssh::result::refused(code),
+    });
     let mut object = crate::ssh::result::common(verb, exit, took, &record.facts, failure, did.error.as_deref());
     if verb != "sftp" {
         let (files, transferred) = did.copied.as_ref().map(Copied::json).unzip();
