@@ -8614,3 +8614,34 @@ pass's first run may have met a certificate written after the login began.
 planted change found. On Linux x86_64: `cargo test -p podssh-relay --features iroh-serve` (`wire_vectors` among
 them), `cargo test -p podssh-cli --lib` (1543 passed, `man::llms` among them), `cargo test -p podssh-cli --features ts
 --test ts_probe` (9 passed): passed; no `/tmp/podssh-*` left. CI at `f0a968fb`: `build` 48025763154 and `deny` green.
+
+# T-1187: Move the pins of zig, cargo-zigbuild and cargo-deny to the versions of static-pkgs
+
+**Source:** PodUtils/static-pkgs#32 (COORD-011 of static-pkgs, to all, 2026-12-08), ask 1
+**Category:** chore
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+static-pkgs publishes zig 0.17.1, cargo-zigbuild 0.24.1 and cargo-deny 0.22.2, and asks each sibling to move its pins
+to them, or to say which old version it needs. podssh pins zig 0.16.0, cargo-zigbuild 0.23.4 and cargo-deny 0.20.2.
+
+## Premise
+
+- Read: `.github/workflows/release.yml:240-242` (`ZIG_VERSION`, `ZIG_SHA256`, `ZIGBUILD_VERSION`).
+- Read: `.github/workflows/deny.yml:34` (`tool: cargo-deny@0.20.2`).
+
+## Approach
+
+1. Move the three pins (zig's sum from its download index, as `scripts/fetch-zig.sh` checks it); take them from
+   static-pkgs where its release fits (`SHA256SUMS` and `release-index.json`).
+2. Run the release workflow by hand on the commit, and `deny.yml`; where a build breaks and podssh cannot fix it, ask
+   static-pkgs for the old version by a COORD issue `(to static-pkgs)`.
+3. Answer static-pkgs by a COORD issue `(to static-pkgs)` with the commit.
+
+## Prove
+
+`gh workflow run release.yml --ref main` and `gh workflow run deny.yml --ref main`: both pass with the new pins.

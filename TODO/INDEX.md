@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1117 entries: 20 open, 18 partial, 20 blocked, 1059 done.**
+**1118 entries: 21 open, 18 partial, 20 blocked, 1059 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 6 | 4 | 5 | 138 | 153 |
-| P2 | 12 | 11 | 7 | 398 | 428 |
+| P2 | 13 | 11 | 7 | 398 | 429 |
 | P3 | 2 | 3 | 8 | 519 | 532 |
-| **All** | 20 | 18 | 20 | 1059 | 1117 |
+| **All** | 21 | 18 | 20 | 1059 | 1118 |
 
 ## Entries
 
@@ -1193,3 +1193,4 @@ repository and CI).
 | [T-1184](forwarding.md) | P2 | M | M10 | feature | open | A kept forward tries again at once when the host's route changes, not at its next wait |
 | [T-1185](forwarding.md) | P2 | S | M10 | chore | open | A session test of `podssh open`: a localhost URL through OpenSSH's sshd, `BROWSER`, and tmux's passthrough |
 | [T-1186](multi.md) | P2 | S | M10 | defect | open | The hook's URL of `job events` from a file or a variable, never only in argv |
+| [T-1187](repo.md) | P2 | S | M10 | chore | open | Move the pins of zig, cargo-zigbuild and cargo-deny to the versions of static-pkgs |
