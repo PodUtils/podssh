@@ -200,7 +200,7 @@ impl<'a> State<'a> {
                     let done = bysftp::down(sftp, handle, source, &shown, many, self.log, &mut progress, meter, shape);
                     let done = done.await;
                     kept::after_get(&mut progress);
-                    done?;
+                    done.map_err(|f| kept::broke(f, &progress, "reget"))?;
                 }
                 not_all(remote, skipped, sources.len())?;
             }
@@ -227,7 +227,7 @@ impl<'a> State<'a> {
                         let done = bysftp::up(sftp, handle, &shown, &dest, many, self.log, &mut progress, meter, shape);
                         let done = done.await;
                         kept::after_put(sftp, &mut progress).await;
-                        done?;
+                        done.map_err(|f| kept::broke(f, &progress, "reput"))?;
                     }
                 }
                 not_all(local, skipped, sources.len() + skipped)?;

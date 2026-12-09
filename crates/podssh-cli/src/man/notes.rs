@@ -269,7 +269,9 @@ const SFTP: &[&str] = &[
      cp -r does, each link as a link; an item that fails is said, the rest goes on, and the command fails at its \
      end. The exit code is that of the first command that ends the batch, as for podssh cp; a usage error is 64 \
      where OpenSSH gives 1.",
-    "A get or a put keeps its part and its record as podssh cp does, so sftp -a and reget need nothing more. The \
+    "A get or a put keeps its part and its record as podssh cp does, so sftp -a and reget need nothing more. One \
+     session holds the batch, so a get or a put whose connection breaks takes no new one, where podssh cp does. It \
+     fails (exit 70), and its line names the part and its record, which reget or reput goes on from. The \
      first SIGINT ends the run with 130, and SIGTERM with 143; the line names the part and its record. The same command run again \
      goes on from that part while the source has the same size and time of change. Else the part goes, and the copy \
      starts over.",

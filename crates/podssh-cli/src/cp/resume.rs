@@ -339,6 +339,17 @@ impl Progress {
         temp
     }
 
+    /// The part and its side file while the part holds bytes that the same
+    /// command goes on from: for the line of a copy that failed (T-1223,
+    /// T-1224). `None` with no byte, or no side file written.
+    pub fn part(&self) -> Option<(String, String)> {
+        if self.offset == 0 && self.chunks.is_empty() {
+            return None;
+        }
+        let current = CURRENT.lock().unwrap();
+        current.iter().find(|(side, ..)| side == &self.side).map(|(_, temp, path)| (temp.clone(), path.clone()))
+    }
+
     /// Write the side file. Without a cache directory the copy continues
     /// within this run only.
     pub fn save(&mut self) {

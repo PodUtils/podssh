@@ -6409,9 +6409,47 @@ same case say "a new connection in 0.6 s (1 of 5)" and finish. The manual: "get 
    Write the choice in `## Decision`.
 2. A test of a session cut mid-put.
 
+## Decision
+
+The manual says that `sftp` takes no new connection, and the line of a get or a put whose session broke names the part
+and its record and `reget` or `reput`; the batch ends there (70) unless its line has `-`. A reconnect lost: `State`
+borrows one `Link` for the whole batch (`crates/podssh-cli/src/sftp/run.rs`), and so do `tree_conn::over_session` of
+`get -r` and `put -r` and the near-cap watcher of the session's meter. A new connection inside the batch would make
+`State` own an `Option<Link>`, open a new SFTP session with the first one's host-key pin and login, take the working
+directories again, run the attempts of `cp::session::attempts` around `bysftp::up` and `down` with their backoff and
+their limit of tries, and start the watcher again: a change of most of the session's code, for a batch that a later
+line would meet broken anyway. The part and its record already let the same batch, or `reget`/`reput`, go on with no
+byte sent twice (T-1131).
+
 ## Prove
 
 `cargo test -p podssh-cli --test sftp_cli`.
+
+## Correction
+
+Read at `e2ece038`: the Premise holds. `sftp::session` opens one `Link`, and `State::run` copies each file with one call
+of `bysftp::up` or `down`, with none of `cp`'s attempts. There is no target `sftp_cli`: the test of a cut session is in
+`--test sftp_resume`, beside the interrupted get and put.
+
+## Done
+
+Draft of 2026-12-09 (branch `w-t1221`): `sftp::kept::broke` ends the line of a get or a put whose connection broke
+(`Cause::Broke`, or `Spent` near the relay's limits) with "podssh sftp takes no new connection", then the part and its
+record in `cp`'s words (`cp::words::kept`) and "reget goes on from it too" (`reput` for a put); a part with no byte
+names none. `Progress::part` gives the part and its side file while it holds bytes. The manual and `docs/cli.md` say
+that one session holds the batch, where `cp` connects again; `help`'s row of `reget, reput` no longer says that a copy
+goes on by itself. Tests: the tables `sftp::kept::tests::a_broken_session_names_its_part_and_the_command_again` and
+`cp::resume::tests::a_part_is_named_while_it_holds_bytes`, and `sftp_resume`'s
+`a_put_whose_session_breaks_names_its_part_and_reput_goes_on` (the watched server cuts the first connection after
+12,000,000 bytes of a put of 30 MB: 70, one connection, the line; then `reput` again goes on from a byte past 0 to a
+file equal to its source).
+
+- `cargo test -p podssh-cli --lib -- sftp::kept cp::resume`: UNVERIFIED.
+- `cargo test -p podssh-cli --test sftp_resume`: UNVERIFIED.
+- `cargo todo remap` of `crates/podssh-cli/src/sftp/run.rs`, `crates/podssh-cli/src/sftp/kept.rs`,
+  `crates/podssh-cli/src/sftp/commands.rs`, `crates/podssh-cli/src/cp/resume.rs`,
+  `crates/podssh-cli/src/cp/resume_tests.rs`, `crates/podssh-cli/src/man/notes.rs` and
+  `crates/podssh-cli/tests/sftp_resume.rs`, and `llms-full.txt` written again: UNVERIFIED.
 
 # T-1224: The smaller lines and documents of `cp`, `mv`, `scp` and `edit` from the sixth outside pass
 

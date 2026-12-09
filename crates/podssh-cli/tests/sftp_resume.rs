@@ -196,3 +196,61 @@ fn a_terminated_get_exits_143_and_keeps_its_part() {
     assert!(err.contains("podssh sftp: interrupted by SIGTERM; the partial copy stays at "), "{err}");
     assert!(record_of(&err).exists() && parts(&got).len() == 1, "{err}");
 }
+
+/// A session cut in the middle of a put (T-1223): `sftp` holds one session
+/// for its batch and takes no new connection, where `cp` does. Its line says
+/// so, with the part and its record, and 70; the same batch run again, with
+/// `reput`, goes on from that part to a file equal to its source.
+#[test]
+fn a_put_whose_session_breaks_names_its_part_and_reput_goes_on() {
+    use std::sync::atomic::Ordering;
+    if ssh_harness::sftp::server_path().is_none() {
+        eprintln!("did not run: no sftp-server here; PODSSH_TEST_SFTP_SERVER names one");
+        return;
+    }
+    let home = job_harness::scratch("sftp-resume-cut");
+    let key = home.join("host_key");
+    let made = Command::new(env!("CARGO_BIN_EXE_podssh"))
+        .args(["keygen", "-q", "-t", "ed25519", "-N", "", "-f"])
+        .arg(&key)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    // The first login of the user `cut-N-...` ends after N bytes of SFTP input.
+    let (port, connections, _watch) = runtime.block_on(ssh_harness::watch::start_watched(&key));
+    let data = data();
+    std::fs::write(home.join("big"), &data).unwrap();
+    std::fs::write(home.join("batch"), "reput big bigk\n").unwrap();
+    let run = |verbose: bool| {
+        let known = format!("UserKnownHostsFile={}", home.join("known_hosts").display());
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_podssh"));
+        cmd.args(["sftp", "--timeout", "120s", "--direct", "-P", &port.to_string(), "-o", "BatchMode=yes"])
+            .args(["-o", "StrictHostKeyChecking=accept-new", "-o", known.as_str()])
+            .args(if verbose { &["-v"][..] } else { &[][..] })
+            .args(["-b", "batch", "cut-12000000-u@127.0.0.1"])
+            .current_dir(&home)
+            .env("PODSSH_SSH_CONFIG", "none")
+            .env("PODSSH_CACHE_DIR", home.join("cache"))
+            .env("HOME", &home)
+            .stdin(std::process::Stdio::null());
+        for name in ["PODSSH_OFFLINE", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "SSH_AUTH_SOCK"] {
+            cmd.env_remove(name);
+        }
+        cmd.output().unwrap()
+    };
+    let out = run(false);
+    let err = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(out.status.code(), Some(70), "{err}");
+    assert_eq!(connections.load(Ordering::SeqCst), 1, "no new connection: {err}");
+    assert!(err.contains("podssh sftp takes no new connection; the partial copy stays at "), "{err}");
+    assert!(err.contains("reput goes on from it too"), "{err}");
+    assert!(record_of(&err).exists() && parts(&home).len() == 1, "{err}");
+    // The same user again, whose later logins are not cut.
+    let out = run(true);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(0), "{err}");
+    assert!(went_on_at(&err).is_some_and(|at| at > 0), "reput went on from its part: {err}");
+    assert!(std::fs::read(home.join("bigk")).unwrap() == data, "the copy equals its source");
+    assert!(parts(&home).is_empty(), "no part stays: {:?}", parts(&home));
+}

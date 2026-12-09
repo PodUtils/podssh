@@ -3222,9 +3222,9 @@ renamed.
   whose line says `interrupted by SIGTERM`). The same batch run
   again goes on in that part while the source has the same size and time
   of change; else the part goes and the copy starts over. So `sftp -a`
-  and `reget` need nothing more.
-- The commands: `get` and `put` (`reget` and `reput` are the same: a copy
-  that broke goes on by itself; `-p` keeps the times, as `sftp -p` does
+  and `reget` need nothing more. One session holds the batch: a get or a put whose connection breaks takes no new one, where `cp` does; its line names the part and its record for `reget` or `reput` (70, T-1223).
+- The commands: `get` and `put` (`reget` and `reput` are the same: each goes
+  on from a part that a run left, T-1223; `-p` keeps the times, as `sftp -p` does
   for each), `rename`, `rm` (with `*` and `?` in the
   last name), `mkdir [-p]`, `rmdir`, `ls [-1afhlnrSt]`, `cd`, `lcd`, `pwd`,
   `lpwd`, `chmod`, `df [-hi]` (`statvfs@openssh.com`; a server with none,

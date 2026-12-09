@@ -8,6 +8,9 @@
 //! over. The copy itself is cp's ([`crate::cp::bysftp`]); this module only
 //! gives it the record, as `cp`'s attempts do.
 //!
+//! **A broken session ends its get or put** (T-1223): one session holds the
+//! batch, and its line names the part and its record for `reget` or `reput`.
+//!
 //! **A signal ends the run as it ends cp's**: the first SIGINT or SIGTERM
 //! (Ctrl-C on Windows) drops the command in flight, its part kept, and the
 //! run says `interrupted` with each part and its record, then exits 130 (143 at SIGTERM); a
@@ -18,6 +21,7 @@ use std::future::Future;
 use podssh_ssh::sftp::Sftp;
 
 use crate::cp::resume::{self, Progress};
+use crate::cp::transfer::{Cause, Failed};
 use crate::ssh::resolve::Resolved;
 
 /// The server that a session reached, as cp names it in a side file.
@@ -83,6 +87,27 @@ pub(super) async fn after_put(sftp: &Sftp, progress: &mut Progress) {
     }
 }
 
+/// A get or a put whose session broke (T-1223): `sftp` holds one session for
+/// its batch and takes no new connection, as `cp` does. Its line says so, and
+/// names the part and its record that `again` (`reget`, `reput`) goes on from.
+pub(super) fn broke(mut failed: Failed, progress: &Progress, again: &str) -> Failed {
+    if matches!(failed.cause, Cause::Broke | Cause::Spent) {
+        failed.message = no_new_connection(&failed.message, progress.part(), again);
+    }
+    failed
+}
+
+/// The words of [`broke`].
+fn no_new_connection(message: &str, part: Option<(String, String)>, again: &str) -> String {
+    match part {
+        Some(part) => {
+            let kept = crate::cp::words::kept(&[part]);
+            format!("{message}; podssh sftp takes no new connection{kept}; {again} goes on from it too")
+        }
+        None => format!("{message}; podssh sftp takes no new connection"),
+    }
+}
+
 /// `run`, or the exit of the signal that came first: 130 at SIGINT, 143 at
 /// SIGTERM, as cp gives them; then a second signal ends podssh at once.
 pub(super) async fn unless_interrupted<T>(run: impl Future<Output = T>) -> Result<T, i32> {
@@ -116,6 +141,25 @@ pub(super) fn interrupted(code: i32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One table (T-1223): the line of a broken session says that no new
+    /// connection comes, and names the part and its record when one stays.
+    #[test]
+    fn a_broken_session_names_its_part_and_the_command_again() {
+        let part = Some((".big.podssh-0123456789abcdef.part".to_string(), "c/podssh-cp-1.resume".to_string()));
+        for (part, again, said) in [
+            (part.clone(), "reput", "; the partial copy stays at .big.podssh-0123456789abcdef.part"),
+            (part, "reget", "(its record: c/podssh-cp-1.resume); reget goes on from it too"),
+            (None, "reput", "the server closed the SFTP session; podssh sftp takes no new connection"),
+        ] {
+            let line = no_new_connection("the server closed the SFTP session", part, again);
+            assert!(line.contains(said), "{line}");
+            assert!(line.contains("takes no new connection"), "{line}");
+        }
+        // An answer of the server is no break: its line stays as it is.
+        let answer = Failed::new(crate::exitmap::Fault::NoInput, "f: no such file".into());
+        assert_eq!(broke(answer.clone(), &Progress::default(), "reget"), answer);
+    }
 
     /// The direction and the paths each name a record of their own; the
     /// same command, the same record.
