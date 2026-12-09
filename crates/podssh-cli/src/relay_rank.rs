@@ -6,6 +6,8 @@
 //! session's destination (`ping`'s rule), timed from the dial to the
 //! upgrade, the token's time left out. Rounds in a new random order each, so
 //! that a cold start or the proxy's state falls on no one host each time.
+//! Beside each, a probe that dials no target measures the client leg alone,
+//! so that a line says how much of the time is the target's (T-1176).
 
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -16,6 +18,7 @@ use serde_json::json;
 
 use crate::exitmap::sysexits::EX_UNAVAILABLE;
 use crate::relay_cmd::RelayArgs;
+use crate::relay_rank_legs as legs;
 use crate::relay_settings::Refusal;
 
 /// The default and the largest `--rounds`.
@@ -165,6 +168,7 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     let target = (plan.target.0.as_str(), plan.target.1);
     let shown_target = podssh_ws::dial::authority(target.0, target.1);
     let mut probes: Vec<Vec<Probe>> = vec![Vec::new(); plan.hosts.len()];
+    let mut near: Vec<Vec<Probe>> = vec![Vec::new(); plan.hosts.len()];
     let mut not_probed = 0usize;
     let work = async {
         let deadline = Instant::now() + RUN_LIMIT;
@@ -176,13 +180,24 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
                     not_probed += 1;
                     continue;
                 }
+                // The client leg first: a session that the relay answers
+                // with no dial of the target (`?dial=lazy`).
+                let lazy = podssh_relay::rank_auto::LAZY;
+                let leg = crate::ping::relay::leg_with(host, &plan.trust, target, lazy, legs::CLIENT_PINGS);
+                let client = match tokio::time::timeout(left, leg).await {
+                    Ok(leg) => probe_of(&leg),
+                    Err(_) => Probe { why: Some("the run's 10 minutes passed".into()), ..Probe::default() },
+                };
+                tokio::time::sleep(PAUSE).await;
+                let left = deadline.saturating_duration_since(Instant::now());
                 let leg = crate::ping::relay::leg(host, &plan.trust, target, None, plan.count as usize);
                 let probe = match tokio::time::timeout(left, leg).await {
                     Ok(leg) => probe_of(&leg),
                     Err(_) => Probe { why: Some("the run's 10 minutes passed".into()), ..Probe::default() },
                 };
-                let _ = writeln!(err, "{}", probe_line(round, plan.rounds, host, &probe));
+                let _ = writeln!(err, "{}", probe_line(round, plan.rounds, host, &probe, &client));
                 probes[i].push(probe);
+                near[i].push(client);
                 tokio::time::sleep(PAUSE).await;
             }
         }
@@ -190,6 +205,15 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     if let Err(refusal) = crate::relay_cmd::block_on(work) {
         return refusal.report("relay", err);
     }
+    let client: legs::ClientLegs = plan
+        .hosts
+        .iter()
+        .zip(&near)
+        .filter_map(|(host, p)| {
+            let name = podssh_ws::dial::authority(&host.host, host.port);
+            legs::client_p50(&name, p).map(|ms| (name, ms))
+        })
+        .collect();
     let figures: Vec<Figures> = plan
         .hosts
         .iter()
@@ -204,7 +228,7 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
         target: shown_target,
         rounds: plan.rounds,
         named: plan.named,
-        hosts: rank::order(figures),
+        hosts: legs::order(figures, &client),
         // The samples of the races are kept across ranks (T-607), and when
         // the last background rank was made (T-608).
         background_ms: old.as_ref().map_or(0, |o| o.background_ms),
@@ -216,11 +240,12 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     let opened = made.first().is_some();
     if json {
         let mut doc = rank_json(&made, now_ms());
+        legs::add_to_json(&mut doc, &client);
         doc["not_probed"] = json!(not_probed);
         doc["kept"] = json!(kept.is_ok());
         let _ = writeln!(out, "{doc}");
     } else {
-        for line in rank_lines(&made) {
+        for line in rank_lines_with(&made, &client) {
             let _ = writeln!(out, "{line}");
         }
     }
@@ -243,15 +268,20 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     }
 }
 
-/// `rank 2/3 HOST: open 312 ms, ping p50 41 ms`, or why it failed.
-fn probe_line(round: u32, rounds: u32, host: &Relay, probe: &Probe) -> String {
+/// `rank 2/3 HOST: open 312 ms (client leg 90 ms), ping p50 41 ms`, or why
+/// it failed; the client leg's own failure is said after it.
+fn probe_line(round: u32, rounds: u32, host: &Relay, probe: &Probe, client: &Probe) -> String {
     let name = podssh_ws::dial::authority(&host.host, host.port);
+    let near = match (client.open_ms, &client.why) {
+        (Some(c), None) => format!(" (client leg {c:.0} ms)"),
+        (_, why) => format!(" (client leg: {})", why.as_deref().unwrap_or("no session")),
+    };
     match (probe.open_ms, &probe.why) {
         (Some(open), None) => {
             let ping = probe.ping_ms.map(|p| format!(", ping p50 {p:.0} ms")).unwrap_or_default();
-            format!("rank {round}/{rounds} {name}: open {open:.0} ms{ping}")
+            format!("rank {round}/{rounds} {name}: open {open:.0} ms{near}{ping}")
         }
-        (_, why) => format!("rank {round}/{rounds} {name}: {}", why.as_deref().unwrap_or("no session")),
+        (_, why) => format!("rank {round}/{rounds} {name}: {}{near}", why.as_deref().unwrap_or("no session")),
     }
 }
 
@@ -261,11 +291,18 @@ fn ms(value: Option<f64>) -> String {
 
 /// The lines of a rank, best first.
 pub(crate) fn rank_lines(made: &Rank) -> Vec<String> {
+    rank_lines_with(made, &legs::ClientLegs::new())
+}
+
+/// The lines of a rank with the client leg of each host that a run measured
+/// (the cache keeps the whole session's figures alone).
+fn rank_lines_with(made: &Rank, client: &legs::ClientLegs) -> Vec<String> {
     let mut lines = Vec::new();
     for (i, h) in made.hosts.iter().enumerate() {
         let why = h.why.as_deref().map(|w| format!("; {w}")).unwrap_or_default();
+        let two = legs::words(h, client);
         lines.push(format!(
-            "{:>2} {}: opened {} of {}, open p50 {} ms, p95 {} ms, ping p50 {} ms{why}",
+            "{:>2} {}: opened {} of {}, open p50 {} ms, p95 {} ms{two}, ping p50 {} ms{why}",
             i + 1,
             h.host,
             h.opened,
@@ -356,6 +393,7 @@ pub(crate) fn status_value() -> serde_json::Value {
         "this_egress": kept.egress == here,
         "holds": kept.holds(now, &here),
         "named": kept.named,
+        "target": kept.target,
         "source": source(&kept),
         "partial": kept.partial,
         "first": kept.first().map(|h| h.host.clone()),

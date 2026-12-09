@@ -141,8 +141,14 @@ pub(crate) fn order_words(word: &str, background: bool) -> &'static str {
 pub(crate) fn doctor_line(relays: &RelayList) -> String {
     let order = run_order(relays);
     let hosts: Vec<&str> = order.hosts.iter().map(|r| r.host.as_str()).collect();
-    let words = background_words(rank_auto::asked_by(), rank::load().as_ref(), crate::pairs::now_ms());
-    format!("{}: {}; {words}", order.words, hosts.join(", "))
+    let kept = rank::load();
+    let words = background_words(rank_auto::asked_by(), kept.as_ref(), crate::pairs::now_ms());
+    // Whose target the rank measured (T-1176): its order is that target's.
+    let target = match (order.word, kept.as_ref()) {
+        ("rank", Some(k)) if !k.target.is_empty() => format!(" (measured to {})", k.target),
+        _ => String::new(),
+    };
+    format!("{}{target}: {}; {words}", order.words, hosts.join(", "))
 }
 
 /// Whether a session ranks in its background, as `by` asks, in words.
