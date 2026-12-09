@@ -28,6 +28,7 @@ not, 2 when the rows could not run: a row that did not run is not a pass.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -303,10 +304,22 @@ def row_net(r):
     return expect(r.run(["net", "ls"]), code={0, 78})
 
 
+# The releases signed before the repository moved: `--check` refuses their
+# signer with 65 until T-967's ruling (T-1196), and only them.
+BEFORE_THE_MOVE = re.compile(r"\bv1\.(0\.\d+|1\.0-beta\.[1-3])\b")
+
+
 def row_update(r):
     # The release's page, read: 0 when it answers. A runner with no way out
     # says so in its line.
-    return expect(r.run(["update", "--check"], timeout=120), code={0, 1})
+    got = r.run(["update", "--check"], timeout=120)
+    why = expect(got, code={0, 1})
+    if why is None or got is None or got[0] != 65:
+        return why
+    line = got[2].strip()
+    if "does not accept" in line and BEFORE_THE_MOVE.search(line):
+        return None
+    return why
 
 
 # Each row: its name, the command, what it checks, and whether it needs the

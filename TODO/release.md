@@ -1620,3 +1620,9 @@ newest release under `--check` (`at_newest`): "signed as expected: nothing to do
 a plain `update` at the newest still fetches nothing. The notes of `update` in the manual say so. Measured: `--test
 update` with `check_at_the_newest_release_checks_its_signature` (the newest signed as expected; signed under the former
 name, refused with T-967's line and 65), the cli lib suite (1615), `--test man_page`, clippy `-D warnings`: passed.
+
+Found by the gate after the push (`windows-arm`, `cab3f6b` to `d7ec6d8`): the operator smoke's row `update` wanted 0 or
+1 of `update --check`, and the newest release now gives 65 under T-967. The row passes that 65 when its line is the
+refusal of a release signed before the move (`v1.1.0-beta.3` or older), and fails each other 65
+(`scripts/smoke-operator.py`). The stub of `agent_relay.rs` re-exported `with_agent`, unused on Windows: allowed there.
+

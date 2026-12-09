@@ -18,7 +18,9 @@
 
 #[cfg(unix)]
 pub(super) use real::{with_agent, Relay};
+// Its tests use `with_agent`; on Windows no program does.
 #[cfg(not(unix))]
+#[allow(unused_imports)]
 pub(super) use stub::{with_agent, Relay};
 
 /// The name of the variable that holds the socket's path.
