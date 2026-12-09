@@ -8144,7 +8144,7 @@ change too (gate (tor) at f638031); the crate's recursion limit on `main` answer
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8154,7 +8154,7 @@ change too (gate (tor) at f638031); the crate's recursion limit on `main` answer
 
 ## Premise
 
-- Read: `crates/podssh-ssh/src/key_text.rs` (`read`): `std::fs::File::open` then a read of at most 1 MiB; the open waits
+- Verified 2026-12-09: `crates/podssh-ssh/src/key_text.rs` (`read`): `std::fs::File::open` then a read of at most 1 MiB; the open waits
   for a writer of a FIFO.
 - Read: `crates/podssh-ssh/src/tpm/mod.rs` (`is_key_file`, `read_key_file`) opens the same path first, the same way.
 - Read: `crates/podssh-cli/src/keygen_sign.rs` (`allowed`): `-Y verify`'s allowed-signers file is read with `std::fs::read`.
@@ -8167,9 +8167,33 @@ change too (gate (tor) at f638031); the crate's recursion limit on `main` answer
 2. `-Y verify`'s allowed-signers file and the other readers of `keygen` go through it too.
 3. A test: a FIFO with no writer is refused within 5 s, its line with no "(os error N)".
 
+## Decision
+
+A pipe that a program writes to stays readable: `podssh keygen -y -f <(cat key)` worked before the fix only by chance and
+is how a key that lives in a secret store is often read. So the open does not refuse each FIFO: it opens with
+`O_NONBLOCK`, reads once, and an end of file there is a pipe with no writer, refused with "it is a pipe (FIFO) that no
+program writes to"; "would block" is a writer that has not written yet, and the read then waits as before. Lost: refusing
+each FIFO (it broke `<(...)`), and a time limit on the open (a wait with no line until it ends). `tpm::is_key_file`, which
+read the head of the file before the reader of the key, answers by the file's metadata for a pipe, so that the pipe's
+bytes are not read twice: a key of a TPM comes from a file.
+
 ## Prove
 
 `cargo test -p podssh-ssh --lib key_text`; `podssh keygen -y -f FIFO` and `podssh agent add FIFO` end at once with their line.
+
+## Done
+
+2026-12-09, Linux x86_64. `key_text::open` is the one opener of a key, a certificate, a signature, an allowed-signers
+file, a `known_hosts` file of `keygen` and the data that `-Y sign` signs; `tpm::is_key_file` does not read a pipe.
+`cargo test -p podssh-ssh --lib` (718 passed, with `a_fifo_is_refused_at_once`: a FIFO with no writer refused within
+5 s with no "os error", then the same FIFO with a writer read whole), `-p podssh-cli --lib` (1608 passed), and
+`--test keygen --test keygen_cert --test keygen_convert --test keygen_known_hosts --test keygen_sign --test keygen_tpm
+--test agent_cli --test agent_store` (each passed); fmt and clippy of the gate (`-A clippy::collapsible_if`) clean.
+The binary: `keygen -y -f FIFO`, `keygen -l -f FIFO`, `keygen -F x -f FIFO` and `keygen -Y verify -s FIFO` each end at
+once with "PATH: it is a pipe (FIFO) that no program writes to" (1); `keygen -y -f <(cat key)`, `keygen -l -f <(cat
+key.pub)` and `keygen -l -f <(cat key)` print the key (0). `agent add FIFO` goes through the same reader (`key_file::load`);
+with no agent it ends at SSH_AUTH_SOCK first. Not proved: the build image and macOS (the same `O_NONBLOCK` rule of POSIX).
+
 
 # T-1197: `podssh agent remove FILE` keeps the certificate that `ssh-add FILE` added beside the key
 

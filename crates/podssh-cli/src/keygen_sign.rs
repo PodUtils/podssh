@@ -155,7 +155,7 @@ fn sign(args: &KeygenArgs, options: &Options, out: &mut dyn Write, err: &mut dyn
         if !args.quiet {
             let _ = writeln!(err, "Signing file {file}");
         }
-        let made = std::fs::File::open(file)
+        let made = podssh_ssh::key_text::open(Path::new(file))
             .map_err(|e| format!("{file}: {}", podssh_ws::text::said(&e)))
             .and_then(|mut f| make(&mut f));
         let written = made.and_then(|text| {
@@ -214,10 +214,24 @@ fn checked(args: &KeygenArgs, out: &mut dyn Write, err: &mut dyn Write) -> Optio
     }
 }
 
-/// The allowed-signers file of `-f`.
+/// The allowed-signers file of `-f`, read with the bound of a
+/// `known_hosts` file; a pipe that no program writes to is refused, not
+/// waited on (T-1194).
 fn allowed(args: &KeygenArgs, err: &mut dyn Write) -> Option<(String, Vec<Line>)> {
     let path = args.file.as_deref().unwrap_or_default();
-    match std::fs::read(path) {
+    let read = |path: &str| -> std::io::Result<Vec<u8>> {
+        let most = podssh_ssh::known_hosts::MAX_FILE;
+        let mut raw = Vec::new();
+        podssh_ssh::key_text::open(Path::new(path))?.take(most + 1).read_to_end(&mut raw)?;
+        if raw.len() as u64 > most {
+            return Err(std::io::Error::other(format!(
+                "larger than {} MiB, which no allowed-signers file is",
+                most >> 20
+            )));
+        }
+        Ok(raw)
+    };
+    match read(path) {
         Ok(raw) => Some((path.to_string(), sshsig::allowed_signers(&String::from_utf8_lossy(&raw)))),
         Err(e) => {
             let _ = writeln!(err, "podssh keygen: {path}: {}", podssh_ws::text::said(&e));

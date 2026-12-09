@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1134 entries: 18 open, 26 partial, 21 blocked, 1069 done.**
+**1134 entries: 18 open, 25 partial, 21 blocked, 1070 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 7 | 5 | 6 | 140 | 158 |
-| P2 | 5 | 16 | 7 | 405 | 433 |
+| P2 | 5 | 15 | 7 | 406 | 433 |
 | P3 | 6 | 5 | 8 | 520 | 539 |
-| **All** | 18 | 26 | 21 | 1069 | 1134 |
+| **All** | 18 | 25 | 21 | 1070 | 1134 |
 
 ## Entries
 
@@ -1200,7 +1200,7 @@ repository and CI).
 | [T-1191](repo.md) | P1 | M | M10 | defect | done | The whole suite on a fresh Debian 13 host, as root in a user namespace: seven targets fail |
 | [T-1192](mesh.md) | P1 | S | M10 | defect | open | The upterm interop has failed in each run since it was added: upterm 0.41's session IDs and its certificate's name |
 | [T-1193](reverse.md) | P1 | S | M10 | defect | open | A node in a terminal ends at the end of its 409 window, not a whole backoff after it |
-| [T-1194](ssh.md) | P2 | S | M10 | defect | partial | A key, certificate or signature file that is a FIFO hangs `keygen` and `agent add` with no line |
+| [T-1194](ssh.md) | P2 | S | M10 | defect | done | A key, certificate or signature file that is a FIFO hangs `keygen` and `agent add` with no line |
 | [T-1195](pipe.md) | P2 | S | M10 | defect | partial | `podssh proxy`'s last line blames TLS where the cleartext road reached the relay and the target refused |
 | [T-1196](release.md) | P2 | S | M10 | defect | open | `podssh update --check` at the newest release checks no signature, and says nothing to do where the newest could not be installed |
 | [T-1197](ssh.md) | P3 | S | M10 | defect | partial | `podssh agent remove FILE` keeps the certificate that `ssh-add FILE` added beside the key |

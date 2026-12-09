@@ -12098,8 +12098,8 @@ other items hold, with three facts that the Approach did not know:
   while a document may have more bytes than that:
   `crates/podssh-cli/src/net/doc.rs:35` says "pub const MAX_DOC: usize = 60 * 1024;"
   The last words carry the document in parts of 6 KiB.
-- The agent's signature, `crates/podssh-cli/src/keygen_sign.rs:288`, starts a runtime of its own
-  (`:292`), which cannot start inside the exchange's: the owner's host signs on a thread of its
+- The agent's signature, `crates/podssh-cli/src/keygen_sign.rs:302`, starts a runtime of its own
+  (`:306`), which cannot start inside the exchange's: the owner's host signs on a thread of its
   own.
 
 The new Approach, in place of items 1 and 2 above (item 3 holds):

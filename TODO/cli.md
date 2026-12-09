@@ -1367,7 +1367,7 @@ OpenSSH's verify with `-n git` then fails.
 2026-10-11. Signatures and allowed signers in `crates/podssh-ssh/src/sshsig.rs:1-397`; an RSA key
 signs through `RsaSigner::sign_sha512` (`crates/podssh-ssh/src/rsa_key.rs:81-88`), and the keys of
 the agent come from `agent_keys` (`crates/podssh-ssh/src/keys.rs:339-351`). The command is
-`crates/podssh-cli/src/keygen_sign.rs:1-371`, its flags at `crates/podssh-cli/src/flags/keygen.rs:41-52` and `:69-70`.
+`crates/podssh-cli/src/keygen_sign.rs:1-385`, its flags at `crates/podssh-cli/src/flags/keygen.rs:41-52` and `:69-70`.
 - `cargo test -p podssh-ssh --lib -- sshsig`: 6 passed: the signatures of OpenSSH's (Ed25519 in
   `git`; RSA in `file` with SHA-256) verify, and refuse another namespace and changed data with
   OpenSSH's words; each kind of key signs with each hash, an RSA key with `rsa-sha2-512`; the lines
@@ -2390,8 +2390,8 @@ checks of a line (`not_authorized`, `:145`) and the principals of `find-principa
 `read_signature` gives a `Signed`, the signature and its certificate
 (`crates/podssh-ssh/src/sshsig.rs:26-32`, `:147-154`); `names_key` names a CA's certificate
 (`:392-397`); an agent that holds a key only in a certificate signs by it (`:114-132`). The
-command: `-f KEY-cert.pub` in `crates/podssh-cli/src/keygen_sign.rs:185-239`, the lines of `verify`
-and `check-novalidate` (`:232-290`) and `find-principals` (`:307-347`). The manual's note
+command: `-f KEY-cert.pub` in `crates/podssh-cli/src/keygen_sign.rs:185-253`, the lines of `verify`
+and `check-novalidate` (`:246-304`) and `find-principals` (`:321-361`). The manual's note
 (`crates/podssh-cli/src/man/notes_keygen.rs:29-33`), the help of `-f`
 (`crates/podssh-cli/src/flags/keygen.rs:17-18`), `docs/cli.md` (section of `keygen`) and
 `docs/STATUS.md` say it.
@@ -4863,7 +4863,7 @@ host`, with two colons.
 
 ## Approach
 
-1. `podssh_ssh::key_text::why` (`crates/podssh-ssh/src/key_text.rs:66`): one table of a library's marks and
+1. `podssh_ssh::key_text::why` (`crates/podssh-ssh/src/key_text.rs:125`): one table of a library's marks and
    podssh's words ("its base64 text is cut or damaged", "a length inside it is wrong: the file is cut or damaged",
    "it is not text, as a key file is"), else the text without the library's name. `keygen`'s readers of a key
    take it; a file that is not UTF-8 is refused by `key_text` itself (T-966).

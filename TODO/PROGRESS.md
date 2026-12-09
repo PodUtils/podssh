@@ -77,7 +77,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    (`draft/w-t1195-first`) is there to read, not to merge; it asks podcrates that `pod_relay::Failure` keep the
    cleartext road's error.
    A second lead (a session started 2026-12-09 09:47 UTC) takes none of them; it holds the third outside
-   black-box pass of T-809 (funnel, share, proxy, pipe, chat, update and keygen, on `main`), and names each entry it takes here first: T-1173, T-1176, T-1194, T-1195, T-1197 and T-1199 (drafts on `draft/w-fifo`, `draft/w-t1176`, `draft/w-t1195`, `draft/w-t1197`, `draft/w-t1199`); the pass filed T-1194 to T-1199, and T-1197's draft filed T-1200.
+   black-box pass of T-809 (funnel, share, proxy, pipe, chat, update and keygen, on `main`), and names each entry it takes here first: T-1173, T-1176, T-1195, T-1197 and T-1199 (drafts on `draft/w-t1176`, `draft/w-t1195`, `draft/w-t1197`, `draft/w-t1199`); the pass filed T-1194 to T-1199, and T-1197's draft filed T-1200.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -117,7 +117,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1134 entries: 18 open, 26 partial, 21 blocked, 1069 done.
+`TODO/INDEX.md` holds 1134 entries: 18 open, 25 partial, 21 blocked, 1070 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

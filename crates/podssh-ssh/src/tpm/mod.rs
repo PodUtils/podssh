@@ -313,8 +313,14 @@ pub fn public_key(file: &KeyFile) -> Result<PublicKey, String> {
 
 /// Whether the file at `path` is a key file of a TPM: its first line.
 pub fn is_key_file(path: &Path) -> bool {
+    // A pipe is read once: its head read here was lost to the reader of the
+    // key after it, so `-f <(cat key)` failed (T-1194). A TPM key comes
+    // from a file.
+    if crate::key_text::is_pipe(path) {
+        return false;
+    }
     let mut head = [0u8; 128];
-    let Ok(mut file) = std::fs::File::open(path) else { return false };
+    let Ok(mut file) = crate::key_text::open(path) else { return false };
     let n = file.read(&mut head).unwrap_or(0);
     pod_tpm::keyfile::is_pem(&head[..n])
 }
@@ -322,7 +328,7 @@ pub fn is_key_file(path: &Path) -> bool {
 /// The key file of a TPM at `path`, read with a bound on its size.
 pub fn read_key_file(path: &Path) -> Result<KeyFile, String> {
     let max = pod_tpm::keyfile::MAX_PEM;
-    let file = std::fs::File::open(path).map_err(|e| format!("{}: {}", path.display(), podssh_ws::text::said(&e)))?;
+    let file = crate::key_text::open(path).map_err(|e| format!("{}: {}", path.display(), podssh_ws::text::said(&e)))?;
     let mut text = Vec::new();
     file.take(max as u64 + 1)
         .read_to_end(&mut text)
