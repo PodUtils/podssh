@@ -421,7 +421,7 @@ pub(super) const VARIABLES: &[(&[&str], &str)] = &[
       croc's relay road, PODSSH_CROC; ZeroTier's road, PODSSH_ZEROTIER; Tox's relay road, PODSSH_TOX; Yggdrasil's \
       road, PODSSH_YGGDRASIL; HyperDHT's road, PODSSH_HYPERDHT; Syncthing's relay road, PODSSH_SYNCTHING_RELAY; the \
       onion road, PODSSH_ONION; the smee.io road, PODSSH_SMEE; the file hosts' road, PODSSH_FILEHOSTS; and the roads \
-      that join them. yes, the default, leaves each to its own variable. Another word is no.",
+      that join them. yes, the default, leaves each to its own variable; none starts past 30 s. Another word is no.",
     ),
     (
         &["PODSSH_VIA"],

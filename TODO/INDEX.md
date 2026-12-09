@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1103 entries: 23 open, 19 partial, 19 blocked, 1042 done.**
+**1103 entries: 23 open, 18 partial, 19 blocked, 1043 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
-| P0 | 0 | 1 | 0 | 3 | 4 |
+| P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 14 | 4 | 5 | 129 | 152 |
 | P2 | 8 | 11 | 6 | 391 | 416 |
 | P3 | 1 | 3 | 8 | 519 | 531 |
-| **All** | 23 | 19 | 19 | 1042 | 1103 |
+| **All** | 23 | 18 | 19 | 1043 | 1103 |
 
 ## Entries
 
@@ -1154,7 +1154,7 @@ repository and CI).
 | [T-1150](ts.md) | P2 | S | M10 | defect | done | `podssh ts -W` carried 0.6 to 0.7 MiB/s over DERP at 60 ms: the netstack's TCP buffers of 64 KiB |
 | [T-1151](relay.md) | P1 | S | M10 | defect | done | The relay role's DERP dropped bursts of more than 32 packets, wrote a record a packet, and moved its read buffer a frame at a time |
 | [T-1152](resume.md) | P0 | S | M10 | defect | done | A resume of a session that has a configured road stays on that road: the last-resort roads do not carry it |
-| [T-1153](resume.md) | P0 | S | M10 | defect | partial | A resume attempt must not block the next one: a connect time under the retry interval, and a capped sweep of the fallbacks |
+| [T-1153](resume.md) | P0 | S | M10 | defect | done | A resume attempt must not block the next one: a connect time under the retry interval, and a capped sweep of the fallbacks |
 | [T-1154](reverse.md) | P1 | S | M10 | defect | open | A node that meets 409 keeps trying while its pair is valid, and says how long the relay has held the slot |
 | [T-1155](reverse.md) | P1 | M | M10 | feature | blocked | A node that presents the pair's node token takes over its own previous socket at the relay |
 | [T-1156](multi.md) | P1 | S | M10 | defect | open | `podssh mux start` takes the flags of a node: `--pair-file`, `--client-key`, `--node-key`, `--no-e2e` and `--no-resume` |

@@ -24,8 +24,8 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    `crates/podssh-cli/src/relay_serve/` change for fixes only, each told in COORD-169 (#405), until podssh takes
    `pod-relay-core` and `pod-relay-serve`; T-1135 waits for those tags. M5's `podssh serve` is on `main` (Q92); its
    entries stay `partial` for runs in the build image or the operator's real sandbox.
-4. **Partial entries** (19; each `## Done` names its next step). #390's cadence: T-1153 (items 2 and 3, the sweep of
-   a first connect). Tests that failed at random: T-858, T-1109 (`-i KEY` once offered the plain key alone; a second
+4. **Partial entries** (18; each `## Done` names its next step). #390 is done (T-1152, T-1153); its lab numbers
+   wait for the owner's run on the next beta. Tests that failed at random: T-858, T-1109 (`-i KEY` once offered the plain key alone; a second
    sighting). M5's server: T-110 (its harness `servepty` runs in the build
    image) and T-248 (the doctor lines in the operator's two real sandboxes). The owner's request T-1076 (OpenRC and runit,
    PodUtils/podcrates#277). The migration and the release: T-684, T-446, T-847. Roads, pace and the mesh: T-106 (the
@@ -89,8 +89,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 
 ## Next
 
-In order: (1) read the gate of the newest push; a red job is the first task; (2) T-1153's items 2 and 3 (#390's P0; T-1152
-is done: a resume stays on the session's own roads); (3) the merge of the five drafts of State item 8;
+In order: (1) read the gate of the newest push; a red job is the first task; (2) #390's P0 is done (T-1152, T-1153); (3) the merge of the five drafts of State item 8;
 (4) the P1s of the owner's pass by priority (State item 6), each part in a taken crate asked of podcrates by a COORD
 issue (COORD-167, #403, holds five); (5) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that
 answers one; (6) T-1109 waits for a second sighting; (7) a next outside black-box pass once the drafts land (funnel,
@@ -109,7 +108,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1103 entries: 23 open, 19 partial, 19 blocked, 1042 done.
+`TODO/INDEX.md` holds 1103 entries: 23 open, 18 partial, 19 blocked, 1043 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

@@ -8,8 +8,10 @@
 //! own road and a sweep of third parties only holds the next try back. A
 //! session that a last fallback carried keeps that road. Each attempt of a
 //! resume has its own bound, so that a connect that hangs in a cut does not
-//! hold the next attempt after the link is back.
-//! Apart from `roads.rs`, for the length of that file.
+//! hold the next attempt after the link is back. A race starts no last
+//! fallback once they have had [`SWEEP`] in all, so that a node that no road
+//! reaches is said to be so in about that time, not after each third party's
+//! own wait. Apart from `roads.rs`, for the length of that file.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -27,12 +29,18 @@ use crate::ssh::road_link::winner;
 /// cut is dropped, and the next one starts once the link may be back.
 pub(super) const RESUME_ATTEMPT: Duration = Duration::from_secs(6);
 
+/// The time in which the last fallbacks of one race may start, from the
+/// start of the first: the road that runs at its end keeps its own bound.
+pub(super) const SWEEP: Duration = Duration::from_secs(30);
+
 /// The road that carried the session last, and whether `-v` said that the
 /// last fallbacks stay off at a resume.
 #[derive(Default)]
 pub(super) struct Carried {
     kind: Option<Kind>,
     said: bool,
+    /// When the first last fallback of this race started.
+    sweep: Option<tokio::time::Instant>,
 }
 
 fn lock(carried: &Mutex<Carried>) -> MutexGuard<'_, Carried> {
@@ -85,6 +93,20 @@ impl Roads<'_> {
         winner(won, took, kinds, shown, log)
     }
 
+    /// The attempts of a first connect: the race of `race`, each last
+    /// fallback in the sweep of [`SWEEP`].
+    pub(super) fn first(&self) -> (Vec<(Start, Going<'_>)>, Vec<Kind>) {
+        let (list, kinds) = self.race(None);
+        lock(&self.carried).sweep = None;
+        let asked = self.asked_piping();
+        let list = list.into_iter().zip(&kinds);
+        let list = list.map(|((start, going), kind)| match kind.a_last_fallback(asked) {
+            true => (start, swept(&self.carried, going)),
+            false => (start, going),
+        });
+        (list.collect(), kinds)
+    }
+
     /// The attempts of a resume: the race of `race`, with the last
     /// fallbacks out unless one of them carried the session, and each
     /// attempt in [`RESUME_ATTEMPT`].
@@ -95,6 +117,7 @@ impl Roads<'_> {
         log: &Log,
     ) -> (Vec<(Start, Going<'_>)>, Vec<Kind>) {
         let (list, kinds) = self.race(previous);
+        lock(&self.carried).sweep = None;
         let carried = lock(&self.carried).kind;
         let keep = kept_at_resume(&kinds, carried, self.asked_piping());
         let left_out = keep.iter().any(|kept| !kept);
@@ -116,6 +139,22 @@ impl Roads<'_> {
         }
         (kept, which)
     }
+}
+
+/// `going`, a last fallback, when it starts within [`SWEEP`] of the first
+/// last fallback of the race; else a true line, and nothing sent.
+fn swept<'r>(carried: &'r Mutex<Carried>, going: Going<'r>) -> Going<'r> {
+    Box::pin(async move {
+        let now = tokio::time::Instant::now();
+        let first = *lock(carried).sweep.get_or_insert(now);
+        if now.duration_since(first) >= SWEEP {
+            return Err(format!(
+                "not tried: the last fallbacks had their {} s, and none reached the node",
+                SWEEP.as_secs()
+            ));
+        }
+        going.await
+    })
 }
 
 /// `going` in [`RESUME_ATTEMPT`], with a true line when it ran out.
@@ -199,5 +238,23 @@ mod tests {
         assert!(why.contains("no answer in 6 s"), "{why}");
         let failed: Going<'static> = Box::pin(async { Err("refused".to_string()) });
         assert_eq!(bounded(failed).await.err().as_deref(), Some("refused"));
+    }
+
+    /// The last fallbacks of a race start within the sweep's 30 s of the
+    /// first; one that would start after it sends nothing and says why.
+    #[tokio::test(start_paused = true)]
+    async fn no_last_fallback_starts_after_the_sweep_s_30_s() {
+        let carried = Mutex::new(Carried::default());
+        let slow: Going<'_> = Box::pin(async {
+            tokio::time::sleep(Duration::from_secs(29)).await;
+            Err("the first's own end".to_string())
+        });
+        assert_eq!(swept(&carried, slow).await.err().as_deref(), Some("the first's own end"));
+        let second: Going<'_> = Box::pin(async { Err("the second ran".to_string()) });
+        assert_eq!(swept(&carried, second).await.err().as_deref(), Some("the second ran"), "at 29 s");
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let late: Going<'_> = Box::pin(async { Err("the late one ran".to_string()) });
+        let why = swept(&carried, late).await.err().unwrap_or_default();
+        assert!(why.starts_with("not tried: the last fallbacks had their 30 s"), "{why}");
     }
 }

@@ -6192,7 +6192,7 @@ refuses a pair during a session.
 **Milestone:** M10
 **Priority:** P0
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6240,12 +6240,18 @@ cargo test -p podssh-cli --test node_cut
 
 ## Done
 
-Partial (2026-12-09): item 1 is done with T-1152: each attempt of a resume ends at 6 s
+Done (2026-12-09). Item 1, with T-1152: each attempt of a resume ends at 6 s
 (`crates/podssh-cli/src/ssh/road_resume.rs`, `RESUME_ATTEMPT`, every road of the resume's race, not the pair's leg
-alone), with the line `no answer in 6 s, the bound of one attempt of a resume; the next attempt follows`; a test on a
-paused clock (`an_attempt_of_a_resume_ends_at_its_bound`) passed. Left: item 2 (the sweep of a first connect bounded at
-30 s in all, and a road that failed in this run not started again) and item 3 (each last road's privacy line before
-its connection).
+alone), with the line `no answer in 6 s, the bound of one attempt of a resume; the next attempt follows`. Item 2: the
+last fallbacks of a race have 30 s in all (`SWEEP`, `swept`): one that would start later ends at once with
+`not tried: the last fallbacks had their 30 s, and none reached the node`; and a resume races the session's own roads
+with only the last fallback that carried the session (`kept_at_resume`), so a last fallback that failed or lost is not
+started again. The session's own roads are tried at each resume, as a cut needs. Item 3, by reading: each last road
+says its line in its `link()` before its first byte (croc: `crates/podssh-cli/src/ssh/croc.rs`, the others in their
+modules), and a road that the race does not poll says nothing (`in_turn` starts a road only when polled). Item 4: no
+change of `pod-session` was needed. Tests on a paused clock: `an_attempt_of_a_resume_ends_at_its_bound`,
+`no_last_fallback_starts_after_the_sweep_s_30_s`; `cargo test -p podssh-cli --lib` 1547 passed, `--test node_cut` 4
+passed. UNVERIFIED: the lab's 60 s cut (the owner's run on the next beta).
 
 
 # T-1165: Sessions that survive a reboot: a record for each session, restored by `serve` at boot, and `--attach` that replays the missed output

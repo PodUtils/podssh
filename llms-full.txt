@@ -14252,7 +14252,8 @@ ENVIRONMENT
       road, PODSSH_HYPERDHT; Syncthing's relay road, PODSSH_SYNCTHING_RELAY;
       the onion road, PODSSH_ONION; the smee.io road, PODSSH_SMEE; the file
       hosts' road, PODSSH_FILEHOSTS; and the roads that join them. yes, the
-      default, leaves each to its own variable. Another word is no.
+      default, leaves each to its own variable; none starts past 30 s. Another
+      word is no.
   PODSSH_VIA
       The forward proxy over TLS of podssh ssh, of each command that reaches
       its server as podssh ssh does; and of podssh proxy and podssh doctor, as

@@ -359,7 +359,7 @@ where
         pair_final,
         carried: Mutex::default(),
     };
-    let (list, kinds) = roads.race(None);
+    let (list, kinds) = roads.first();
     log.verbose(&format!("connecting to {shown}: {}", order(&kinds, roads.unasked())));
     let first = match in_turn(list).await {
         Ok((won, took)) => roads.winner(won, took, &kinds, &shown, &log),
