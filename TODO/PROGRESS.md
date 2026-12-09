@@ -66,10 +66,9 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
 8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). The five drafts of the second
-   outside pass of 2026-12-04 (#1128 to #1132, branches `draft/w-t1128`, `draft/w-t1130`, `draft/w-t1131` and
-   `draft/w-t1132` on `25d667a`) are in merge on 2026-12-09 on a local branch `merge-1128`, one integrator, as
-   `docs/HANDOFF.md` says; their branches go once each is on `main`. The drafts of the owner's pass: T-1154 and T-1160
-   and T-1159 are on `main` (2026-12-09); no draft of the pass waits.
+   outside pass of 2026-12-04 (#1128 to #1132) are on `main` (2026-12-09); their history stays on `draft/merge-1128`.
+   Drafts that wait, each in a worktree under `.claude/worktrees/`: T-1167 and T-1169 (`w-t1167`, in merge); T-1156,
+   T-1170 and T-1171 (`w-t1156`); T-1180, T-1181 and T-1175 (`w-t1180`); the take of podcrates `v0.91.0` (`take-091`).
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -109,7 +108,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1112 entries: 20 open, 18 partial, 20 blocked, 1054 done.
+`TODO/INDEX.md` holds 1114 entries: 22 open, 18 partial, 20 blocked, 1054 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

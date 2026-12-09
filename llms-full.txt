@@ -2743,8 +2743,10 @@ podssh each
 
   At the end a summary on stderr gives each host and its status; -q leaves it
   out. The exit status is the largest of the hosts': 0 only when each host gave
-  0, and 255 when one could not connect or log in. With --fail-fast no host
-  starts after one failed, and the hosts that run end as they end.
+  0, and 255 when one could not connect or log in. When stdout cannot take the
+  lines or the object of --json, one line says so, and a run of 0 gives 74.
+  With --fail-fast no host starts after one failed, and the hosts that run end
+  as they end.
 
   For a program: --result-file FILE writes one JSON object to FILE at the end,
   a new file for its owner alone, and the lines stay as they are; - is refused
@@ -3347,12 +3349,14 @@ podssh job
 
   podssh job start HOST -- COMMAND starts the command on the host in a tmux
   session of its own, podssh-job-ID, and prints the ID on stdout: 8 hex digits.
-  The job runs on after the connection ends. The command runs in sh, in the
-  home directory, with no input; its output and its errors go to a file. The
-  host is reached as podssh ssh reaches it, with its connection flags and the
-  Host blocks of ssh_config. It is reached through the relay or with --direct,
-  or as a node: node://[user@]NAME or a name of the net, whose TARGET has sh
-  (an sshd, or podssh serve), or the node of an iroh: or derp: ticket.
+  When stdout cannot take it, start and submit exit 74; the line names the job,
+  its ID and its host. The job runs on after the connection ends. The command
+  runs in sh, in the home directory, with no input; its output and its errors
+  go to a file. The host is reached as podssh ssh reaches it, with its
+  connection flags and the Host blocks of ssh_config. It is reached through the
+  relay or with --direct, or as a node: node://[user@]NAME or a name of the
+  net, whose TARGET has sh (an sshd, or podssh serve), or the node of an iroh:
+  or derp: ticket.
 
   Nothing of podssh runs on the host but a POSIX sh script, which each call
   sends and keeps as ~/.podssh/jobs/jobs.sh. Each job is a directory beside it,
@@ -7085,9 +7089,10 @@ podssh cp
   -v and -q, and -P for the port, as scp has it. An operand names a server when
   a : comes before any /: [user@]host:path or [user@][IPV6]:path. ./a:b is a
   local file, and on Windows so is C:\x. An empty path, host:, is the login
-  directory. A remote source whose last name holds * or ? names the files of
-  its directory that it matches, in order, over SFTP; a name that starts with .
-  only by a pattern that does. A pattern that matches nothing exits 66.
+  directory, as a source and as a destination. A remote source whose last name
+  holds * or ? names the files of its directory that it matches, in order, over
+  SFTP; a name that starts with . only by a pattern that does. A pattern that
+  matches nothing exits 66.
 
   node://[user@]NAME[/ROUTE]:path is the node of the pair under the label NAME
   (see podssh node). It is reached as podssh ssh node://NAME reaches it, on the
@@ -7121,7 +7126,8 @@ podssh cp
   on the server, when one runs there. Else podssh reads the file again over
   SFTP, which counts again against the relay's limits. With --jsonl each file
   gives one JSON object: done, with the bytes, the SHA-256 and how the far side
-  was checked, or error, with the exit code.
+  was checked, or error, with the exit code. When stdout cannot take them, or
+  the plan of --dry-run, the copy exits 74 where it would exit 0.
 
   At its end a run of podssh cp or mv says on one line what it did: the files
   copied and their bytes; those that the server renamed, with no byte moved;
@@ -7137,26 +7143,33 @@ podssh cp
   Several sources go into a directory that is there. A destination that is a
   file, or is missing, is said once, before any source goes (exit 73). A copy
   from server to server goes through a temporary file on this host, one
-  connection at a time. -r copies a directory and what it holds, each link as a
-  link (scp -r follows links); it has no default excludes and reads no
-  .podsshignore, where podssh run leaves out target/, node_modules/, .git/ and
-  what the project's .podsshignore names. A device, a FIFO or a socket is not
-  copied: one line says so, with --jsonl a skipped object, and it is no
-  failure, as OpenSSH's scp and sftp skip one. Each failure is said once, when
-  it comes; the rest goes on, and the exit code is the first failure's.
+  connection at a time. A directory goes up or down only: from one server to
+  another, or within one, it is refused (exit 64). -r copies a directory and
+  what it holds, each link as a link (scp -r follows links); it has no default
+  excludes and reads no .podsshignore, where podssh run leaves out target/,
+  node_modules/, .git/ and what the project's .podsshignore names. A device, a
+  FIFO or a socket is not copied: one line says so, with --jsonl a skipped
+  object, and it is no failure, as OpenSSH's scp and sftp skip one. Each
+  failure is said once, and the rest goes on. The first gives the exit code,
+  and with a summary it comes after the summary, as the last line. Each later
+  one is said when it comes.
 
   A source DIR/. copies what DIR holds into the destination, as GNU cp -r does.
   A tree onto a name that is a file is refused once (exit 73), and nothing of
-  it is copied. When scp -r follows links, a directory reached on two paths is
-  copied twice, as OpenSSH's scp copies it. A link back to a directory that
-  holds it is a loop: it is said, not followed, and the exit is 66. A directory
-  goes over SFTP: a server with none copies no tree (exit 69).
+  it is copied. A missing destination becomes the tree's root, up as down, with
+  a trailing / too. A directory that cannot be made is said once (exit 73), and
+  nothing under it is tried. A name that is not UTF-8 is not copied, from
+  either side (exit 66); --delete leaves it, with a note. When scp -r follows
+  links, a directory reached on two paths is copied twice, as OpenSSH's scp
+  copies it. A link back to a directory that holds it is a loop: it is said,
+  not followed, and the exit is 66. A directory goes over SFTP: a server with
+  none copies no tree (exit 69).
 
   --dry-run says each action and changes nothing, for a source that is one file
-  too. It names only what would change: a directory or a link that is there
-  already is no action. With --jsonl each action is a plan object: action,
-  source and destination, with target for a link and reason for a skip. A key
-  that does not apply is null.
+  too, with or without -r. It names only what would change: a directory or a
+  link that is there already is no action. With --jsonl each action is a plan
+  object: action, source and destination, with target for a link and reason for
+  a skip. A key that does not apply is null.
 
   Several files go at once, each over an SFTP session of its own in the one
   connection. So do the files of a tree with -r: as many as the row of
@@ -7236,7 +7249,9 @@ podssh cp
   stop a run that waits. podssh scp and podssh sftp take it as a bound and need
   none, as OpenSSH's run in pipes with no such flag. ConnectTimeout bounds
   their login. The exit codes are the sysexits of EXIT STATUS, as for podssh
-  proxy.
+  proxy. The first SIGINT or SIGTERM ends the copy in flight; its line names
+  each partial copy that stays (exit 130 or 143). A second one ends podssh at
+  once.
 
   A copy goes on after a broken connection: the temporary file stays, and a new
   connection writes on at the offset below which each byte is in it. It tries 5
@@ -7256,15 +7271,16 @@ podssh cp
   those of podssh ssh --result-file in their meaning, with verb and error:
   schema, verb, exit, failure (connect, relay, host-key or auth where the
   connection failed; copy for a source, a destination or a step that the server
-  refused; verify for digests that differ; session, timeout, interrupted, usage
-  or config; or null), error (its words), duration_ms, relay (host, close_code,
-  reason, and sessions, the relay sessions that the run opened); files (sent,
-  unchanged, skipped, deleted and failed) and transferred (up and down: the
-  bytes of the files through this host, with --delta the blocks that went, none
-  for a rename or a hard link). A copy that goes on from an earlier run's
-  partial file counts only the bytes that this run moved. bytes is null, as in
-  podssh ssh it counts a command's streams. After the --timeout, files and
-  transferred are null. --jsonl keeps its events on stdout.
+  refused; verify for digests that differ; session, timeout, interrupted,
+  output (stdout refused the answer), usage or config; or null), error (its
+  words), duration_ms, relay (host, close_code, reason, and sessions, the relay
+  sessions that the run opened); files (sent, unchanged, skipped, deleted and
+  failed) and transferred (up and down: the bytes of the files through this
+  host, with --delta the blocks that went, none for a rename or a hard link). A
+  copy that goes on from an earlier run's partial file counts only the bytes
+  that this run moved. bytes is null, as in podssh ssh it counts a command's
+  streams. After the --timeout, files and transferred are null. --jsonl keeps
+  its events on stdout.
 
   -P here is the port, as on scp and sftp. On ssh it is a Tag.
 
@@ -7333,9 +7349,9 @@ podssh cp
         copy succeeded; never an excluded name, the file that a link names, the
         root or the home directory.
     --dry-run
-        with -r, say each action that would change something (mkdir, copy,
-        link, backup, delete, skip) on stdout, for a single file too, and
-        change nothing.
+        say each action that would change something (mkdir, copy, link, backup,
+        delete, skip) on stdout, and change nothing; for a single file, and a
+        tree with -r.
     -F, --config CONFIG
         read this ssh_config file in place of ~/.ssh/config; none reads no
         file.
@@ -7474,8 +7490,15 @@ podssh cp
         Print help for this subcommand and exit.
 
   Examples:
-    or podssh itself on that channel: a copy to the node's sshd, each
-    connection a session of the one stream
+    copy a file up to a host's login directory, then one down to here; each is
+    verified, then renamed
+        $ podssh cp notes.txt user@example.org: && podssh cp user@example.org:logs/app.log app.log
+
+    a directory up, with what it holds, as cp -r copies it
+        $ podssh cp -r site user@example.org:www
+
+    a copy to the sshd of a node on a platform's own SSH exec channel, with no
+    relay and no pair: each connection is a session of the one stream
         $ podssh cp --carrier 'exec:ssh -T sandbox podssh node --carrier stdio box 127.0.0.1:22' notes.txt node://user@box:notes.txt
 
 podssh scp
@@ -7484,8 +7507,10 @@ podssh scp
   podssh scp takes the command line of OpenSSH's scp, and copies as podssh cp
   does: over SFTP, or by exec when the server has no SFTP; under a temporary
   name, verified by its digest, then renamed. -p keeps the times, as podssh cp
-  -p does. As OpenSSH's scp, it gives no summary at its end, and no progress
-  where stderr is no terminal.
+  -p does. A file that is there already takes the source's permission bits, as
+  with podssh cp. OpenSSH's scp without -p keeps that file's own mode. As
+  OpenSSH's scp, it gives no summary at its end, and no progress where stderr
+  is no terminal.
 
   Each letter of OpenSSH's usage parses: -B is BatchMode=yes, -3, -s and -T are
   accepted and change nothing, and the others that podssh does not carry are
@@ -7704,25 +7729,29 @@ podssh scp
         Print help for this subcommand and exit.
 
   Examples:
-    copy a file to the node's SSH server with the same file; the path comes
-    after the first : after the name
+    a copy up by OpenSSH's scp command line; -p keeps the times
+        $ podssh scp -p notes.txt user@example.org:notes.txt
+
+    copy a file to the node's SSH server with the operator's file; the path
+    comes after the first : after the name
         $ podssh scp --pair-file lab-operator.json notes.txt node://user@lab:notes.txt
 
 podssh sftp
   file commands on a host, from a batch or at a prompt, as OpenSSH's sftp.
 
   podssh sftp takes the command line of OpenSSH's sftp. With -b FILE, or -b -
-  for stdin, it runs the commands of FILE in order and prints each line first;
-  a line that starts with @ is not printed, and one that starts with - does not
-  end the batch when it fails. Else, on a terminal, it asks at a prompt; with
-  no terminal and no -b it refuses (exit 64). A destination with the path of a
-  file fetches that file and ends; one with a directory starts there. The
-  destination can be the node of a pair, node://[user@]NAME[/ROUTE][:path], or
-  a member of the net by its name alone, as for podssh cp. With --carrier ADDR
-  it can be a node at the other end of a stream that exists already;
-  --no-resume ends the session with its link, as podssh ssh does. --timeout
-  DURATION, or PODSSH_TIMEOUT, bounds the whole run, the login and the batch
-  included (exit 75), and is never required, as for podssh scp.
+  for stdin, it runs the commands of FILE in order and prints each line first,
+  as written. A line that starts with @ is not printed. One that starts with -
+  does not end the batch when it fails, or when podssh refuses it. Else, on a
+  terminal, it asks at a prompt; with no terminal and no -b it refuses (exit
+  64). A destination with the path of a file fetches that file and ends; one
+  with a directory starts there. The destination can be the node of a pair,
+  node://[user@]NAME[/ROUTE][:path], or a member of the net by its name alone,
+  as for podssh cp. With --carrier ADDR it can be a node at the other end of a
+  stream that exists already; --no-resume ends the session with its link, as
+  podssh ssh does. --timeout DURATION, or PODSSH_TIMEOUT, bounds the whole run,
+  the login and the batch included (exit 75), and is never required, as for
+  podssh scp.
 
   The commands: get and put (with reget and reput, which are the same), rename,
   rm (with * and ? in the last name), mkdir [-p], rmdir, ls [-1afhlnrSt], cd,
@@ -7736,6 +7765,12 @@ podssh sftp
   fails is said, the rest goes on, and the command fails at its end. The exit
   code is that of the first command that ends the batch, as for podssh cp; a
   usage error is 64 where OpenSSH gives 1.
+
+  A get or a put keeps its part and its record as podssh cp does, so sftp -a
+  and reget need nothing more. The first SIGINT ends the run with 130, and
+  SIGTERM with 143; the line names the part and its record. The same command
+  run again goes on from that part while the source has the same size and time
+  of change. Else the part goes, and the copy starts over.
 
   get takes * and ? in the last name of the server's path, and put in the last
   name of a local path: each file that matches goes, in order, into the
@@ -7968,9 +8003,11 @@ podssh mv
   becomes a copy and a delete, said first.
 
   With -r the server renames a directory too, into a directory that is there
-  under its own name. A name that is there already is never replaced: the move
-  fails (exit 73), and with -n or -u the source stays. A directory never moves
-  into itself (exit 64). The summary counts each rename as renamed, with no
+  under its own name. A directory never replaces a name that is there already:
+  the move fails (exit 73), and with -n or -u the source stays. A file replaces
+  a file, as podssh cp does; -n, -u and -b keep it. A directory never moves
+  into itself (exit 64), nor from one server to another. The login directory
+  never moves (exit 64). The summary counts each rename as renamed, with no
   bytes. With --dry-run nothing moves and nothing is removed.
 
   Between hosts a move is not atomic, and podssh says so on stderr before any
@@ -8061,9 +8098,9 @@ podssh mv
         copy succeeded; never an excluded name, the file that a link names, the
         root or the home directory.
     --dry-run
-        with -r, say each action that would change something (mkdir, copy,
-        link, backup, delete, skip) on stdout, for a single file too, and
-        change nothing.
+        say each action that would change something (mkdir, copy, link, backup,
+        delete, skip) on stdout, and change nothing; for a single file, and a
+        tree with -r.
     -F, --config CONFIG
         read this ssh_config file in place of ~/.ssh/config; none reads no
         file.
@@ -9740,8 +9777,11 @@ podssh status
   It shows no token and no proxy credentials, opens no connection, asks no DNS
   and writes nothing. A bad --relay-host or destination is a usage error (64),
   a bad PODSSH_RELAY a configuration error (78). The destination is read as
-  podssh ssh reads it. Its last @ ends the user, as in OpenSSH: x@y@z is the
-  user x@y at the host z. podssh doctor is the report that measures.
+  podssh ssh reads it, with its Host blocks of ssh_config. Its HostName, Port
+  and HostKeyAlias give host's name, and UserKnownHostsFile the files read. A
+  line of ssh_config that cannot be used is 78. Its last @ ends the user, as in
+  OpenSSH: x@y@z is the user x@y at the host z. podssh doctor is the report
+  that measures.
 
   Usage: podssh status [OPTIONS]
 
@@ -11531,12 +11571,20 @@ podssh mux
   names each -L, -D, --control-persist and connection flag that this start gave
   and the mux did not take. podssh mux forward add adds a forward to it.
 
+  STARTS AT ONCE: on Unix, two starts of one host take turns, by the lock
+  KEY.lock beside the socket. The second waits while the first connects, then
+  finds its mux and says so as above, with 0. When the first failed, the second
+  connects itself. A start that waits 120 s for another, which may wait at a
+  prompt, gives 75 and names its pid. A program that is no mux and listens on
+  the socket's place keeps start out, with its line and 255.
+
   podssh mux exec [OPTIONS] HOST COMMAND runs COMMAND on HOST through its mux:
   no new connection and no new login. stdin, stdout and stderr are this
   process's; -n gives no stdin. The exit code is the command's, or 255 when no
   mux of HOST answers or the mux ended before the command's status. A
-  connection lost in the command says so in one line, as podssh ssh says it. -t
-  asks for a pty, on Unix only.
+  connection lost in the command says so in one line, as podssh ssh says it.
+  When stdout cannot take the output, a command that gave 0 gives 74, with one
+  line, as in podssh ssh. -t asks for a pty, on Unix only.
 
   podssh mux forward add -L SPEC HOST opens a local forward on the mux of HOST.
   podssh mux forward rm -L SPEC HOST closes it; -D SPEC does the same for a
@@ -11665,8 +11713,10 @@ podssh session
   login shell, or COMMAND. start returns once the session is ready, with the
   path of its socket on stdout; what the session's podssh says until then comes
   on stderr. Its exit code is start's when it ends first (255 for a connection
-  or a login that failed). The pty's size is that of COLUMNS and LINES, else 80
-  by 24. Until it is ready, the session's podssh keeps start's terminal: a
+  or a login that failed). A name that runs already is refused (75). When
+  stdout cannot take the path, start exits 74; its line names the session,
+  which runs, and its socket. The pty's size is that of COLUMNS and LINES, else
+  80 by 24. Until it is ready, the session's podssh keeps start's terminal: a
   password, a key's passphrase and a new host key are asked there, as podssh
   ssh asks them (within --timeout), and Ctrl-C reaches it; then it leaves that
   terminal and its session. With no terminal, they come from podssh agent or
@@ -14718,9 +14768,11 @@ FILES
       label (pair-LABEL.json), as podssh relay pair writes it. Until a copy
       that broke is done, it holds its side file (podssh-cp-*.resume: the
       offset, the temporary file's name and the source's state, never a byte of
-      the file). While podssh edit runs, a directory edit-RANDOM of mode 0700
-      holds the copy of the far file; it goes after the edit, and stays, named,
-      after a failure when the copy holds a change. Each file has mode 0600; on
+      the file). While the copy runs, an empty podssh-cp-*.resume.lock beside
+      it keeps a second copy to the same destination from it; it goes with the
+      copy. While podssh edit runs, a directory edit-RANDOM of mode 0700 holds
+      the copy of the far file; it goes after the edit, and stays, named, after
+      a failure when the copy holds a change. Each file has mode 0600; on
       Windows, an access list that lets in only you, SYSTEM and the
       Administrators. podssh ignores a cache file that is a symbolic link, that
       belongs to another user, or that others can read. On Unix,
@@ -15131,17 +15183,20 @@ EXIT STATUS
       document that the rule of the store refuses; policy test: a case is
       false; policy diff --exit-code: the new policy widens the old. podssh
       agent: a key file that is no key, or lock passwords that differ. podssh
-      sftp: the file of -b is not UTF-8 text. podssh config import: the file is
+      sftp: the file of -b is not UTF-8 text. podssh cp, mv and scp: the file
+      of --exclude-from is not UTF-8 text. podssh config import: the file is
       not UTF-8 text, or a line or a session of it cannot be read.
   66
       podssh cp and mv: a source is missing or cannot be read. podssh mv: a
       source that changed during the move, which stays. podssh chat: the file
       of --file or --sendfile cannot be read. podssh edit: the file is not on
-      the host. podssh sftp: the file of -b cannot be read, or a path that a
-      command names is not on the server. podssh net: the FILE of take, policy
-      set, test or diff, or gateway set is missing or cannot be read. podssh
-      agent: a key file is missing or cannot be read, or no passphrase or
-      password came. podssh run: the directory of --from is not there.
+      the host, or is a link that a copy by exec cannot follow; or the editor
+      removed the copy here, so nothing was sent. podssh sftp: the file of -b
+      cannot be read, or a path that a command names is not on the server.
+      podssh net: the FILE of take, policy set, test or diff, or gateway set is
+      missing or cannot be read. podssh agent: a key file is missing or cannot
+      be read, or no passphrase or password came. podssh run: the directory of
+      --from is not there.
   69
       podssh proxy: no relay host could be reached, or the relay ended the
       session abnormally. podssh node, operator and relay: the relay or TARGET
@@ -15198,10 +15253,14 @@ EXIT STATUS
       keygen, doctor, man, status, config, agent, update, health, ping, play,
       --help and --version. It also holds for relay, job, net, share, session,
       detached, containers, sftp, verify-access, pipe and proxy, and for podssh
-      node --print-unit and podssh serve --print-unit. podssh ssh and run give
-      it too, where the command gave 0, or no status once its output stopped.
-      The line says so, and the command's own code stays when it failed first.
-      A reader that went away, as head does, is no failure.
+      node --print-unit and podssh serve --print-unit. podssh cp, mv and scp
+      give it for the objects of --jsonl and the plan of --dry-run. podssh ssh
+      and run give it too, where the command gave 0, or no status once its
+      output stopped. So do podssh each, where each host gave 0, and podssh mux
+      exec, where the command gave 0. The line says so, and the command's own
+      code stays when it failed first. For podssh job start and submit and
+      podssh session start, the line names what started and runs, with its ID
+      or its socket. A reader that went away, as head does, is no failure.
   75
       podssh cp and mv: the --timeout passed before the copy ended; a later try
       can work. podssh chat: the --timeout passed, or the peer talks with
@@ -15213,10 +15272,12 @@ EXIT STATUS
       whole yet. podssh node --quick-tunnel: api.trycloudflare.com refused for
       now (429 or a 5xx) and asked for a wait past 5 minutes, which the line
       names, or refused for 5 minutes; a later run can work. --detach and -f: a
-      run of the same --detach-name runs, and its pid is said. podssh serve
-      NAME: another serve NAME of this user runs here, and its pid is said.
-      podssh detached stop: the run still holds its lock after it was killed.
-      podssh verify-access: the bound of a required road passed.
+      run of the same --detach-name runs, and its pid is said. podssh session
+      start: a session of that name runs already; its state and socket are
+      said. podssh serve NAME: another serve NAME of this user runs here, and
+      its pid is said. podssh detached stop: the run still holds its lock after
+      it was killed. podssh verify-access: the bound of a required road passed.
+      podssh mux start: another start of the host still connected after 120 s.
   77
       podssh proxy: the relay or the proxy refused (a token, or each as a relay
       that issues none answers 503; a blocked address; a proxy's 403 or 407).
@@ -15269,6 +15330,16 @@ EXIT STATUS
       used, or the server's algorithms do not meet it. podssh serve: the file
       of --policy cannot be used, or judges no client. podssh doctor: the file
       of --policy cannot be used.
+  130
+      SIGINT (Ctrl-C) ended the run. podssh cp, mv, scp and sftp: the copy in
+      flight stops, and each partial copy stays with its record; the same
+      command goes on from it. A second signal ends podssh at once. podssh
+      edit: SIGINT or SIGTERM came while a file moved or the editor ran;
+      nothing was sent. podssh pipe: SIGINT ended the pipe (see podssh pipe).
+  143
+      SIGTERM ended the run. podssh cp, mv, scp and sftp: as for 130, the
+      partial copy stays. podssh pipe: SIGTERM ended the pipe (see podssh
+      pipe).
   255
       podssh ssh: the connection, the host key, a node's key or the
       authentication failed; or the server refused a session or ended the
@@ -15291,7 +15362,7 @@ EXIT STATUS
       that is lost. podssh run: the copy failed, and the command did not run.
       podssh mux: no mux of the host answers, or the mux refused a forward or
       ended before the command's status. At start, also a connection or a login
-      that failed.
+      that failed, or a program that is no mux on the place of its socket.
   N
       podssh ssh: the exit status of the remote command, unchanged. When signal
       N stopped the command, 128 + N. podssh ping: the status of the remote
@@ -15342,6 +15413,16 @@ EXAMPLES
 
   run one command; podssh exits with its exit status
       $ podssh ssh user@example.org 'uname -a'
+
+  copy a file up to a host's login directory, then one down to here; each is
+  verified, then renamed
+      $ podssh cp notes.txt user@example.org: && podssh cp user@example.org:logs/app.log app.log
+
+  a directory up, with what it holds, as cp -r copies it
+      $ podssh cp -r site user@example.org:www
+
+  a copy up by OpenSSH's scp command line; -p keeps the times
+      $ podssh scp -p notes.txt user@example.org:notes.txt
 
   keys for a menu after the login, then the session; with no match in 30 s,
   exit 255
@@ -15542,8 +15623,8 @@ EXAMPLES
   from outside, log in to the node's SSH server with the operator's file
       $ podssh ssh --pair-file lab-operator.json node://user@lab
 
-  copy a file to the node's SSH server with the same file; the path comes after
-  the first : after the name
+  copy a file to the node's SSH server with the operator's file; the path comes
+  after the first : after the name
       $ podssh scp --pair-file lab-operator.json notes.txt node://user@lab:notes.txt
 
   or with OpenSSH, with podssh as its way to the node
@@ -15554,8 +15635,8 @@ EXAMPLES
   pair
       $ ssh -o ProxyCommand="podssh operator --carrier 'exec:ssh -T sandbox podssh node --carrier stdio box 127.0.0.1:22' box" user@box
 
-  or podssh itself on that channel: a copy to the node's sshd, each connection
-  a session of the one stream
+  a copy to the sshd of a node on a platform's own SSH exec channel, with no
+  relay and no pair: each connection is a session of the one stream
       $ podssh cp --carrier 'exec:ssh -T sandbox podssh node --carrier stdio box 127.0.0.1:22' notes.txt node://user@box:notes.txt
 
   or the other way: that host's programs reach the internet through this one,

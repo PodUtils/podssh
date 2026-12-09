@@ -5438,3 +5438,36 @@ cargo test -p podssh-cli --test man_page --test man_flag_parity
 - Not repaired: the same race of two starts on Windows, whose daemon makes its pipe's first instance before it
   connects (`crates/podssh-cli/src/mux/win_daemon.rs`). No Windows run here; an entry of its own.
 - The planted defects wait for the release checks (Q88).
+
+# T-1182: Two starts of one mux at once on Windows: the second exits 69 where Unix gives 0
+
+**Source:** the merge of T-1132 on 2026-12-09 (a finding of the review)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Two `podssh mux start` of one host at once on Windows: the second's `pid_of` gets no answer from the daemon that the
+first started, which made its pipe's first instance but serves it only once connected. The second starts a daemon of its
+own, whose `Listener::first` fails with "a pipe of that name is there already", exit 69. The manual says one line and 0.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/mux/win_client.rs:36-68` (`start`): `pid_of` at `crates/podssh-cli/src/mux/win_client.rs:62`, then
+  `detach::start` at `crates/podssh-cli/src/mux/win_client.rs:68`,
+  with no turn around them.
+- Read: `crates/podssh-cli/src/mux/turn.rs:54` (`take`): the turn of Unix, `KEY.lock` beside the socket for the whole start
+  (T-1132).
+
+## Approach
+
+1. In `win_client.rs::start`, take `mux::turn::take` on the pipe's key in the cache directory before `pid_of`, and hold it
+   through `detach::start` until the child says ready, so that the next start finds the daemon and gives 0.
+2. A Windows test in CI like `starts_at_once_give_one_master_and_each_gives_0` of `tests/mux.rs`.
+
+## Prove
+
+Windows CI (`cargo test -p podssh-cli --test mux starts_at_once`): two starts at once each give 0 and one daemon runs.

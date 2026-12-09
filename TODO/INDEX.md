@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1112 entries: 20 open, 18 partial, 20 blocked, 1054 done.**
+**1114 entries: 22 open, 18 partial, 20 blocked, 1054 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 9 | 4 | 5 | 135 | 153 |
-| P2 | 10 | 11 | 7 | 396 | 424 |
-| P3 | 1 | 3 | 8 | 519 | 531 |
-| **All** | 20 | 18 | 20 | 1054 | 1112 |
+| P2 | 11 | 11 | 7 | 396 | 425 |
+| P3 | 2 | 3 | 8 | 519 | 532 |
+| **All** | 22 | 18 | 20 | 1054 | 1114 |
 
 ## Entries
 
@@ -1188,3 +1188,5 @@ repository and CI).
 | [T-1179](reverse.md) | P2 | S | M10 | defect | blocked | A node's registration on a host with no reverse road ends in one line, not a loop |
 | [T-1180](mesh.md) | P2 | S | M10 | feature | open | A bare word that is no member of the net and no host says so when its connection fails |
 | [T-1181](serve.md) | P2 | S | M10 | feature | open | `podssh up` with no NAME takes the member whose key is this host's node key |
+| [T-1182](multi.md) | P2 | S | M10 | defect | open | Two starts of one mux at once on Windows: the second exits 69 where Unix gives 0 |
+| [T-1183](ssh.md) | P3 | M | M10 | defect | open | The warning of a direct road after the relays can name the relay where a forwarder carried the session |

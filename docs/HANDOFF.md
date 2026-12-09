@@ -30,32 +30,15 @@ This page keeps no history: git does.
 - **What to do next** is in `TODO/PROGRESS.md` ("Next"); the work order is there too. podssh follows
   its own work order; no order between the projects of PodUtils holds (the owner, 2026-12-01).
 
-## The drafts of the second pass
+## The drafts that wait
 
-Here `#1128` to `#1132` are the numbers of the drafts' entries (not GitHub issues): each entry joins the index at its
-merge (2026-12-04), and the record's check refuses an id that the index does not hold.
+The five drafts of the second outside pass (T-1128 to T-1132) are on `main` (2026-12-09); their history is on
+`draft/merge-1128`, and their findings are T-1182 (Windows' mux start race) and T-1183 (the direct road's flag on
+`Reached`). `job_far` and `output_full_far`'s job test fail on a host whose `rm` is guarded: a fault of the place.
 
-Five drafts of 2026-12-04, each on `25d667a`, none built: one integrator merges them on one worktree from `main`, in this
-order (#1128, #1129, #1130, #1131, #1132), with `flock .work/build.lock` and the shared `target/`, then the lead
-picks its commits onto `main`. Each draft's entry has its Prove; after the last one, run the whole suite of
-`podssh-cli`, `podssh-ssh`, `podssh-relay` and `podssh-ws` (`--no-fail-fast`), `podssh-relay --features serve,plain-ws`,
-clippy (also for `x86_64-pc-windows-gnu`), write `llms-full.txt` again, and `cargo todo remap` each cited file that a
-draft edits (each draft's report lists them; most are under `crates/podssh-cli/src/cp/` and `src/man/`).
-
-- **The exit table** (`man/data.rs`): #1129 edits the 65 row, #1130 adds 130 and 143 and edits 74, 75 and 66, #1132
-  edits 75 and 255. Merge by hand.
-- **Signals:** #1130 gives 143 at SIGTERM (`crate::cp::signalled()`, `INTERRUPTED`, `TERMINATED`) and lists sftp in the
-  143 row; #1131's sftp gives 130 for both. Make sftp use `signalled()` so the row is true.
-- **#1131:** box the future of `unless_interrupted` (Windows' 1 MiB stack). A resumed cp interrupted within its first
-  4 MiB names no part either: the same gap, to repair or file.
-- **#1132:** check its detection of the direct road in `tries.rs` (the host-key text of `podssh-ssh/src/hostkey_changed.rs`).
-  The race of Windows' mux start (`mux/win_daemon.rs`) is not repaired: file an entry.
-- **#1129:** the run's first failure is now held and printed after the summary; a test that expects the error before the
-  summary changes with it (the manual says the summary comes first). `src/cp/mod.rs` is near 500 lines after #1128 and
-  #1129; #1130 edits it too: split it if the merge passes 500.
-- **#1130:** `output.rs` gains thread-local hooks (`aside`, `instead`) that assume `deliver`'s thread; mux's new hello
-  extension `unwritten@podssh` conflicts with #1132's edits of `podssh-ssh/src/mux/` and `tests/mux.rs`.
-- **Counts:** each draft wrote counts of its own: after each apply, keep `main`'s and run `cargo todo counts`.
+Waiting, each in a worktree under `.claude/worktrees/` (State item 8 of `TODO/PROGRESS.md`): T-1167 and T-1169 (applied
+on `merge-1167`), T-1156, T-1170 and T-1171 (`w-t1156`), T-1180, T-1181 and T-1175 (`w-t1180`), and the take of
+podcrates `v0.91.0` (`take-091`; it answers COORD-178's ask of podcrates).
 
 ## Open COORD issues
 
@@ -79,6 +62,7 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #389 (COORD-166) | four failure lines of podcrates found by the black-box pass of 2026-12-04: a typed cause of `pod-core`'s `check_node_name` (T-1123), `pod-dns`'s quoted placeholder, `pod-relay`'s node line with "(os error N)" and its hosts said twice (T-1126) |
 | #403 (COORD-167) | five asks of the owner's pass of 2026-12-07: `pod-dns`'s host file and one bounded DoH (T-1161), `pod-relay`'s reverse road on the pool (T-1160), `pod-session`'s durable store (T-1165), `pod-devtunnel`'s live run (T-899), the relay's takeover of a node's own slot (T-1155) |
 | #405 (COORD-169) | the answer to podcrates' COORD-175 (PodUtils/podcrates#313): the source commits of the role, the freeze accepted, what the port keeps, and each fix since; closes at the take of `pod-relay-serve` |
+| #406 (COORD-170) | four asks of the owner's pass: `pod-hostprobe`'s listening sockets (T-1168), `pod-e2e`'s shaping (T-1174), the default deployment's neutral name and cover page (T-1175), a rank for each relay and target (T-1176) |
 
 ## The sessions of PodUtils
 

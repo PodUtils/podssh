@@ -8086,3 +8086,34 @@ Merged, built and run by the main session on 2026-12-03 (Linux x86_64, Rust 1.99
   64 KiB, which the end-to-end channel writes until podcrates gives its chunk (Decision 2). One host, a stand-in
   shaper: a figure of this host, not the proof. T-1119 stays partial until the end-to-end chunk is taken and the bar
   holds in each run.
+
+# T-1183: The warning of a direct road after the relays can name the relay where a forwarder carried the session
+
+**Source:** the merge of T-1132 on 2026-12-09 (a finding of the review)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+When `then_direct` is true, a reach of the relay transport with no relay leg is taken as the direct road. It could also be
+the split HTTP road (through the relay host) or a forwarder after the relays. The warning of a changed key then says
+"Anything between you and the server", which is still true, but the road it names can be wrong.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/ssh/tries.rs:69`: the direct road is inferred from `then_direct: true` and
+  `reached.relay.is_none()`.
+- Read: `crates/podssh-cli/src/ssh/transport.rs:34-42` (`Reached`): no field says which road carried the stream.
+
+## Approach
+
+1. A `direct` flag on `Reached`, set only by `transport/after.rs::once` (the direct road after the relays); `tries.rs`
+   reads it in place of the inference. Each road's constructor sets it false (about 30 files, the feature-gated ones too).
+2. A table-driven test of the road's words for each kind of `Reached`.
+
+## Prove
+
+- `cargo test -p podssh-cli --lib tries`: each kind of reach names its own road.
