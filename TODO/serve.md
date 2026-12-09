@@ -30,7 +30,7 @@ core: the handshake, a host key that does not change, and key authentication.
   `crates/podssh-ssh/Cargo.toml:15` has it. `run_stream` serves one
   connection over any stream, as `crates/podssh-ssh/src/run.rs:36-41` does.
   To reuse: `crates/podssh-ssh/src/keygen.rs:78-174` (a key, mode 0600, never
-  over a file), `crates/podssh-ssh/src/known_hosts.rs:266-271` (a key line),
+  over a file), `crates/podssh-ssh/src/known_hosts.rs:276-281` (a key line),
   `crates/podssh-relay/src/cache/dirs.rs:136-241` (the directories).
 
 ## Approach
@@ -250,7 +250,7 @@ and stderr apart, and an environment that a cage can give.
    `pre_exec`); the working directory `HOME` when it exists, else `/`.
 4. Environment: see Decision. `env` requests: only names that match
    `--accept-env PATTERN` (default `LANG`, `LC_*`), with the wildcard of
-   `crates/podssh-ssh/src/known_hosts.rs:310-333`. Never `LD_*`, `PATH`,
+   `crates/podssh-ssh/src/known_hosts.rs:320-343`. Never `LD_*`, `PATH`,
    `HOME`, `SHELL`, `ENV`, `BASH_ENV` or `IFS`, whatever the pattern.
 5. Output: stdout as data and stderr as extended data 1, through each
    channel's writer (T-118). After the child exits, read its pipes to their
@@ -652,7 +652,7 @@ opens, `ssh -tt` gets a terminal, 80x24 (OpenSSH sends a zero size with no local
 client's `TERM`, and Ctrl-C ends `sleep 25`; where none opens, the refusal and 255. The plant
 `t110-no-window-size` (no `TIOCSWINSZ` at the request) fails the size check. In the build image
 (T-251): `scripts/interop-pty.py` with a mode for `podssh serve --stdio` (resize, `vi`, `less`, `top`,
-`~.`) and the `-tt` cases of `scripts/interop.sh:418-446` against serve.
+`~.`) and the `-tt` cases of `scripts/interop.sh:420-448` against serve.
 
 ## Correction
 
@@ -726,7 +726,7 @@ baseline share one prefix and `scripts/interop-pty.py` is near its 500 lines. It
 the port from serve's line. Then OpenSSH's `ssh -tt` and podssh's `podssh ssh --direct -t`, each from a local pty,
 get the checks of `interop-pty.py`: a shell, 40x100 at `stty size`, a resize to 50x120, Ctrl-C, `vi`, `less`, `top`,
 exit 7, the local terminal restored, and `~.` (255, the terminal restored). Then the `-tt` cases of
-`scripts/interop.sh:418-446` through pipes, with each client: `tty` names a slave under `/dev`, Ctrl-C ends `sleep
+`scripts/interop.sh:420-448` through pipes, with each client: `tty` names a slave under `/dev`, Ctrl-C ends `sleep
 30` (exit 9), `vi` saves a file. Last, SIGTERM ends serve within 10 s. Each wait has a time limit; the harness's
 bound (`SERVEPTY_LIMIT`, 600 s) sends TERM, and the driver then stops serve and its ptys and removes its directory.
 `scripts/interop-servepty.sh` (a support file) runs it as the part `servepty` of `scripts/interop.sh`. The plant
@@ -829,7 +829,7 @@ sh scripts/test_in_box.sh target/x86_64-unknown-linux-musl/release/podssh
 The test file crates/podssh-ssh/tests/serve_line.rs uses `--pty line`: Ctrl-C
 ends `sleep 30` within 5 s, the next line runs, and output lines end in CR
 LF. The gate runs the same through OpenSSH's `ssh -tt`, in the shape of
-`scripts/interop.sh:427-436`: `AFTER-5` and exit 9 within 15 s. In the box
+`scripts/interop.sh:429-438`: `AFTER-5` and exit 9 within 15 s. In the box
 (no `/dev/ptmx`), a new step drives `podssh serve --stdio` with
 `podman exec -i` from OpenSSH on the host. A planted serve that signals the
 shell's pid and not its group fails the 15 s check.
@@ -929,7 +929,7 @@ default since OpenSSH 9.0), need an SFTP subsystem on the server.
   `subsystem_request` must answer (`Eugeny/russh:russh/src/server/mod.rs`,
   lines 686-696 at `22c3b88`).
 - Read: the client reaches an SFTP subsystem already: `-s sftp` gets
-  `SSH_FXP_VERSION` from OpenSSH's `sftp-server` (`scripts/interop.sh:361-369`).
+  `SSH_FXP_VERSION` from OpenSSH's `sftp-server` (`scripts/interop.sh:363-371`).
 - Read in the report of GitHub #20, not verified here: tty7 issue #1126 is an
   SFTP wait that did not end; GitHub #15 is the same class in podssh.
 
@@ -1047,7 +1047,7 @@ the entry joins the work order by its priority.
   The task gives its data to a writer that a program or the SFTP server takes: a child's stdin, or one
   end of a pipe in the process whose other end the server reads; the replies go out through the
   channel's writing half, and the server sends EOF and close when the client's EOF ends its input.
-- The client side (`scripts/interop.sh:360-369`) holds as read: `-s sftp` gets `SSH_FXP_VERSION`
+- The client side (`scripts/interop.sh:362-371`) holds as read: `-s sftp` gets `SSH_FXP_VERSION`
   from OpenSSH's `sftp-server`.
 - russh-sftp reads each path as text: a request whose path is not UTF-8 is a bad message, and a name
   in a listing that is not UTF-8 has U+FFFD in place of each bad byte, as the client's module says.
@@ -1240,7 +1240,7 @@ so a key with limits cannot be used at all.
   OpenSSH's `authorized_keys` options are the format that users know
   (sshd(8), section "AUTHORIZED_KEYS FILE FORMAT").
 - Read: the patterns of `from=` are those of `known_hosts`, which
-  `crates/podssh-ssh/src/known_hosts.rs:274-297` matches (negation included).
+  `crates/podssh-ssh/src/known_hosts.rs:284-307` matches (negation included).
 - Read: on the reverse road, serve does not know the client's address: the
   stream comes from the relay (`docs/relay.md:890-914`).
 - Read in the reports of GitHub #21 and #18, not verified here: agent-ssh-cli
@@ -1348,7 +1348,7 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
   (crates/podssh-ssh/src/server/), so the draft starts on it.
 - Premise item 1 holds: `crates/podssh-ssh/src/server/authorized.rs` counted each line with options
   and used none of them ("T-114 reads them").
-- Premise item 2 holds at `crates/podssh-ssh/src/known_hosts.rs:274-297`, but `from=` does not reuse
+- Premise item 2 holds at `crates/podssh-ssh/src/known_hosts.rs:284-307`, but `from=` does not reuse
   `matches`: that function matches host names with no CIDR block (a `from=` pattern may be one) and
   reads hashed names (a `from=` list has none). The draft matches with the same `wildcard` and a
   block of its own (`crates/podssh-ssh/src/server/rules.rs`).
@@ -1435,8 +1435,8 @@ one-time code (TOTP) needs only a shared secret and a clock.
   partial success, then `auth_keyboard_interactive`
   (`Eugeny/russh:russh/src/server/mod.rs`, lines 175-208 and 309-318).
 - Read: podssh's client answers keyboard-interactive after a partial success
-  (`crates/podssh-ssh/src/auth.rs:151-162`,
-  `crates/podssh-ssh/src/auth.rs:247-340`), through the terminal or
+  (`crates/podssh-ssh/src/auth.rs:152-166`,
+  `crates/podssh-ssh/src/auth.rs:292-382`), through the terminal or
   `SSH_ASKPASS`.
 - Read: HMAC and SHA-1 are dependencies already
   (`crates/podssh-ssh/Cargo.toml:22-23`).
@@ -1534,7 +1534,7 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
   `vendor/russh/src/server/mod.rs:434-441`), with one fact the entry did not say: russh does not check that a method is in the set it sent
   (`vendor/russh/src/server/encrypted.rs:1124-1153`), so the handler keeps which key passed (Decision).
 - Premise item 2 moved: podssh's client answers keyboard-interactive after a partial success at
-  `crates/podssh-ssh/src/auth.rs:151-162` and `crates/podssh-ssh/src/auth.rs:247-340`, as cited; it holds.
+  `crates/podssh-ssh/src/auth.rs:152-166` and `crates/podssh-ssh/src/auth.rs:292-382`, as cited; it holds.
 - Premise item 3 holds at `crates/podssh-ssh/Cargo.toml:22-25` (`hmac` and `sha1`).
 - Approach item 2's "prints only the path" holds; the file is the secret's one line in base32, which an
   app takes, and `--totp-new` runs alone (64 with `--stdio`, NAME or `--totp`).
@@ -3648,7 +3648,7 @@ connection.
 
 - `crates/podssh-cli/src/relay_serve.rs` said `mod harden;` before this entry: the drop was private to
   `relay_serve`. Its only call is `crates/podssh-cli/src/relay_serve.rs:207`
-  (`harden::give_up()`); `crates/podssh-cli/src/relay_serve/certs.rs:161` only reads
+  (`harden::give_up()`); `crates/podssh-cli/src/relay_serve/certs.rs:168` only reads
   `harden::dropped()`. The files are `harden.rs` (284 lines), `harden_sys.rs` (118) and
   `harden_tests.rs` (228).
 - `crates/podssh-cli/src/first_thread.rs` and `crates/podssh-cli/src/main.rs:50` hold the hand-off

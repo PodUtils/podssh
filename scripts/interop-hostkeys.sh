@@ -1,7 +1,8 @@
 # The name that each host key is filed under (T-030): each hop of -J its own,
 # and HostKeyAlias with no port, as OpenSSH files it. Sourced by
 # scripts/interop.sh after its check of -J; uses ok, bad, $W, $BIN, $K and $T,
-# and its servers on ports 2201 (OpenSSH) and 2203 (Dropbear).
+# its servers on ports 2201 (OpenSSH) and 2203 (Dropbear), and sshd_conf
+# and wait_port for its own sshd on 2212 (T-1236).
 
 # Each hop files its key under its own name (T-030): from an empty file under
 # accept-new, the jump's key is [127.0.0.1]:2201 and the destination's
@@ -56,3 +57,34 @@ alias_login openssh "$W/kh_alias_podssh" yes && by_openssh=read || by_openssh=re
 [ "$by_podssh" = read ] && [ "$by_openssh" = read ] \
     && ok hostkeys.alias_read "HostKeyAlias: each tool reads the key that the other filed" \
     || bad hostkeys.alias_read "HostKeyAlias: OpenSSH's file $by_podssh by podssh, podssh's $by_openssh by OpenSSH" "$W/err"
+# Off port 22, a line for the host with no port holds when [HOST]:PORT knows
+# no key and names no CA, as OpenSSH reads it "without port identifier"
+# (T-1236): a CA line for 127.0.0.1 and one for any host, against an sshd on
+# 2212 that serves T-027's host certificate, and a plain key of 127.0.0.1 on
+# 2201. OpenSSH's ssh and podssh read the same file, under strict checking.
+# The certificate is signed again here, so that its hour runs from now.
+ssh-keygen -q -s "$W/ca_t027" -I podssh-t1236 -h -n 127.0.0.1 -V -5m:+1h "$W/host_ed25519.pub"
+sshd_conf 2212 "KbdInteractiveAuthentication no" "HostCertificate $W/host_ed25519-cert.pub"
+/usr/sbin/sshd -f "$W/sshd-2212.conf" -E "$W/sshd-2212.log" || cat "$W/sshd-2212.log"
+wait_port 2212
+for spec in ca_bare ca_any key_bare; do
+    case $spec in
+        ca_bare) port=2212 line="@cert-authority 127.0.0.1 $(cat "$W/ca_t027.pub")" ;;
+        ca_any) port=2212 line="@cert-authority * $(cat "$W/ca_t027.pub")" ;;
+        *) port=2201 line="127.0.0.1 $(cut -d' ' -f1,2 "$W/host_ed25519.pub")" ;;
+    esac
+    printf '%s\n' "$line" >"$W/kh_unported"
+    # shellcheck disable=SC2086
+    timeout 60 ssh -F /dev/null -p "$port" -o UserKnownHostsFile="$W/kh_unported" -o StrictHostKeyChecking=yes \
+        -o IdentitiesOnly=yes $K -o BatchMode=yes "$T" true </dev/null >"$W/out" 2>"$W/err.openssh"
+    theirs=$?
+    # shellcheck disable=SC2086
+    env -u SSH_AUTH_SOCK HOME="$W" "$BIN" ssh --direct -p "$port" -o UserKnownHostsFile="$W/kh_unported" \
+        -o StrictHostKeyChecking=yes -o IdentityAgent=none -o IdentitiesOnly=yes $K -o BatchMode=yes "$T" true \
+        </dev/null >"$W/out" 2>"$W/err"
+    ours=$?
+    [ "$ours" = 0 ] && [ "$theirs" = 0 ] && [ "$(cat "$W/kh_unported")" = "$line" ] \
+        && ok "hostkeys.unported_${spec}" "T-1236: $spec off port 22: OpenSSH and podssh log in; nothing recorded" \
+        || bad "hostkeys.unported_${spec}" "T-1236: $spec off port 22: podssh $ours, OpenSSH $theirs" "$W/err"
+done
+kill "$(cat "$W/sshd-2212.pid")" 2>/dev/null

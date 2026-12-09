@@ -151,6 +151,11 @@ impl Policy {
         // seen there, as one of them cannot be read, is not known to be new.
         let unseen: Vec<Unreadable> =
             unreadable.into_iter().filter(|file| self.user_files.contains(&file.path)).collect();
+        let lookup = if matches!(lookup, Lookup::Unknown | Lookup::OtherTypes(_)) {
+            self.without_port(key, &fp, log).unwrap_or(lookup)
+        } else {
+            lookup
+        };
         match lookup {
             Lookup::Revoked { path, line } => Verdict::Reject(revoked_message(&self.name, &kind, &fp, &path, line)),
             Lookup::Changed { path, line, recorded } => {
@@ -165,6 +170,21 @@ impl Policy {
             }
             Lookup::OtherTypes(types) => self.unknown(key, &kind, &fp, Some(&types), &unseen, log),
             Lookup::Unknown => self.unknown(key, &kind, &fp, None, &unseen, log),
+        }
+    }
+
+    /// A key that `[host]:port` does not know, under the host with no port, as
+    /// OpenSSH does "without port identifier" (T-1236): known there, accepted
+    /// and not recorded; revoked there, refused; else new for `[host]:port`.
+    fn without_port(&self, key: &PublicKey, fp: &str, log: &Log) -> Option<Lookup> {
+        let bare = known_hosts::without_port(&self.name)?;
+        match known_hosts::lookup(&self.files(), bare, key) {
+            found @ Lookup::Known { .. } => {
+                log.verbose(&format!("the host key {fp} of '{}' is known for '{bare}', with no port", self.name));
+                Some(found)
+            }
+            revoked @ Lookup::Revoked { .. } => Some(revoked),
+            _ => None,
         }
     }
 

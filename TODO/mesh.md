@@ -3624,7 +3624,7 @@ relay. Planted, the net's lookup skipped, and the test fails.
 
 The copies do ask the net (read 2026-11-02). Each reads its operand with its own parser
 (`crates/podssh-cli/src/cp/operand.rs:114`), and hands the server to `ssh`'s resolution
-(`crates/podssh-cli/src/cp/mod.rs:368`, `crates/podssh-cli/src/sftp/mod.rs:229`,
+(`crates/podssh-cli/src/cp/mod.rs:373`, `crates/podssh-cli/src/sftp/mod.rs:229`,
 `crates/podssh-cli/src/edit/mod.rs:153`), which reads the destination's node before its host
 (`crates/podssh-cli/src/ssh/resolve.rs:94`), and a name alone there in the net
 (`crates/podssh-cli/src/ssh/node.rs:44` says "crate::net::lookup::bare_checked(text)"); the copy's link then reaches `Transport::Node` through the pair
@@ -16232,8 +16232,8 @@ policy: N rules, M tags": an owner learns what a policy changed when a member is
 
 ## Premise
 
-- The review: `crates/podssh-cli/src/net/policy_cmd.rs:24-33` lists the verbs `check`, `set`, `show`, `clear`;
-  `:149-169`, `set` prints no effect.
+- The review: `crates/podssh-cli/src/net/policy_cmd.rs:23-32` lists the verbs `check`, `set`, `show`, `clear`;
+  `:140-160`, `set` prints no effect.
 - The review: `crates/podssh-cli/src/net/policy.rs:167-176` (`check`) is the one evaluator, which a node uses
   for each session.
 
@@ -17409,8 +17409,8 @@ of these for those commands.
 - Read: `podssh net` gives 65 (`EX_DATAERR`) for a document or a file that cannot be used, a key of another member
   (`crates/podssh-cli/src/net/doc.rs:228`), a document that `take` refuses, a false case of `policy test` and a
   widened policy of `policy diff --exit-code`; 66 (`EX_NOINPUT`) for a missing FILE of `take`
-  (`crates/podssh-cli/src/net/mod.rs:318`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:124`)
-  and `gateway set` (`crates/podssh-cli/src/net/gateway_cmd.rs:139`).
+  (`crates/podssh-cli/src/net/mod.rs:318`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:123`)
+  and `gateway set` (`crates/podssh-cli/src/net/gateway_cmd.rs:138`).
 - Read: `ping --nodes` gives 0, 69 when none answered, else 1 (`crates/podssh-cli/src/ping/nodes.rs:248`).
 - Read: EXIT STATUS is one table, `exit_codes` (`crates/podssh-cli/src/man/data.rs:17`), from the constants.
 
@@ -17469,7 +17469,7 @@ parser also takes `policy test FILE` and `policy diff POLICY`, which they do not
 
 ## Premise
 
-- Read: `shape` takes `check`, `test`, `diff`, `set`, `show` and `clear` (`crates/podssh-cli/src/net/policy_cmd.rs:24`).
+- Read: `shape` takes `check`, `test`, `diff`, `set`, `show` and `clear` (`crates/podssh-cli/src/net/policy_cmd.rs:23`).
 - Read: the help of SUBCOMMAND and of the arguments of `net` (`crates/podssh-cli/src/positionals.rs:196`), which the
   manual's Arguments show too, named four of them.
 
@@ -18592,7 +18592,7 @@ session, so `serve` cannot know which member the channel proved. The draft (`dra
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18619,7 +18619,90 @@ bound. The class is each read of a file that a user names and that holds nothing
 2. One table test: each flag with `/dev/zero`, a FIFO with no writer, a directory and a missing file gives its
    documented code and one line within a second, and no read past the bound.
 
+## Decision
+
+1. One reader in podssh for each such file, `crates/podssh-cli/src/public_file.rs` (`read_public`, `read_public_text`,
+   `too_large`, `public_said`), re-exported by `secret_file`, the reader of secret files, as the crate's root has no
+   room for a module. It reads with pod-core's `read_public` and says a failure in podssh's words: the kind of a path
+   that is no regular file, read from its metadata with no open ("a directory, not a file", "a pipe (FIFO), not a
+   regular file", "a device, not a regular file"), "no such file", or the bound. Lost: pod-core's one sentence for
+   each kind ("not a regular file: name one ..."), which T-1238's item 6 asks to give in podssh's words; and a word of
+   each kind in pod-core itself, which podcrates can take later (podssh's words stay a thin layer over its read).
+2. The sites, each with a bound from its format: `net take` (and the verbs of `net` that read a FILE: `policy set`,
+   `test`, `diff`, `gateway set`) through one `net::read_file`, the bound of a document (66 for a FILE that cannot be
+   read, a FIFO, a device and a directory among them; 65 past the bound); `FILE.sig` of `take`, a document's bound;
+   `relay spec --document`, its live read's 1 MiB (78); `relay serve --cert` and `--key`, 1 MiB (78, read at the start
+   and at each reload); `--exclude-from` of `cp`, `mv`, `scp` and `run`, and `run`'s ignore file, 1 MiB (65 past it);
+   `--grant-to FILE`, a secret file's 64 KiB; `XAUTHORITY` of `ssh -X`, 1 MiB, passed over as a file with no cookie;
+   `relay serve --derp-keys` (`podssh-relay`'s role, a fix only, for COORD-169), 4 MiB.
+3. Left out, as no read of this class: the secret files of `relay serve` (`--cover-issuer-key`, `--derp-keys-token`
+   and the files of `secrets.rs`): a secret has its own reader (`secret_file`, T-1081), whose check of the mode would
+   refuse the files of mode 0644 that a container mounts and that `relay serve` serves today; `sftp -b` and `chat
+   --file`, where a pipe that a program writes to is an input that OpenSSH's `sftp -b` takes; and the reads that have
+   a bound but whose open waits on a FIFO with no writer (`--policy`, `--carrier s3:` and `dns:` files,
+   `PODSSH_ZEROTIER_PLANET`, the bridges file of Tor, `play`, `serve --audit-verify`, `node --routes auto`'s file,
+   `config import`). These are a new entry for the main session to file: the same reader, or `open_public` where an
+   owner is checked on the open file.
+4. A pipe given by `<(...)` is refused by these flags now, as `--pair-file`, `--owner-key` and `PODSSH_NET` refuse
+   it: each of them is a file that is read again or kept, not a stream. Lost: `key_text::open`, which reads a pipe
+   that a program writes to, as `ssh -i <(...)` needs; none of these flags is documented as taking a pipe.
+
 ## Prove
 
 `cargo test -p podssh-cli` (the new table test), and by hand: `timeout 5 podssh net take /dev/zero` under `ulimit -v
 1500000` and `net take FIFO` each end at once with one line and 65 or 66.
+
+## Correction
+
+The module `public` of pod-core is private at `v0.91.0`: the reader is `pod_core::files::read_public` (and
+`read_public_text`), which `files` re-exports.
+
+## Done
+
+Merged 2026-12-09, Linux x86_64. One reader of a file that a user names and that holds nothing secret,
+`crates/podssh-cli/src/public_file.rs` (over `pod_core::files::read_public`: no wait at the open, a bound, the cause in
+podssh's words), re-exported by `secret_file.rs`; through it: `net take` and its `.sig` (with T-1238's words for a
+missing `.sig`), `net policy` and `gateway` files, `relay spec --document` (1 MiB, 78), `relay serve --cert` and `--key`
+(1 MiB, 78), `--exclude-from` and `run`'s ignore file, `--grant-to`, `XAUTHORITY`, and the relay role's `--derp-keys`
+(`crates/podssh-relay/src/serve/derp.rs`, told to podcrates in COORD-169). The manual (`notes_net.rs`, `notes_relay.rs`,
+`data.rs`, whose sentence of exit code 66 the merge split at 25 words). Measured: `cargo test -p podssh-cli --lib` 1691
+passed (the table of `public_file_tests.rs` among them), `--test public_files` 1 (four flags against `/dev/zero`, a FIFO,
+a directory and a missing file, each under a time limit), `net` 14, `relay_spec` 3, `relay_serve_start` 1, `cp_tree` 24,
+`man_page` 12; `-p podssh-relay --lib` 87; clippy clean. Live: under `ulimit -v 1500000`, `net take /dev/zero` says
+`/dev/zero: a device, not a regular file: name a file` (66, at once); `net take FIFO` says `a pipe (FIFO), not a regular
+file: podssh does not wait for a writer; name a file` (66); `relay spec --document FIFO` and a directory, 78; `relay
+serve --cert FIFO`, 78. The reads that have a bound but still wait on a FIFO with no writer are T-1239.
+
+# T-1239: The reads that have a bound but still wait on a FIFO with no writer
+
+**Source:** T-1235's draft (2026-12-09): its search of each read of a file that a user names found these, which have a bound but open with a wait
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A FIFO with no writer, named where podssh reads a file, holds the command for ever: the open waits. T-1235 gave the
+reads with no bound one reader that does not wait (`crates/podssh-cli/src/public_file.rs`); these reads have a bound of
+their own and still open with a wait: `--policy`, the carrier files of `s3:` and `dns:`, the ZeroTier planet, Tor's
+bridges, `play`'s recording, `serve --audit-verify`, `routes auto`, and `config import`. The relay role's secret files
+(`--cover-issuer-key`, `--derp-keys-token`, `secrets.rs`) are read without the checks of `secret_file`, whose mode rule
+would refuse the 0644 files that a container mounts.
+
+## Premise
+
+From T-1235's draft (its Decision item 3), not yet read at each line; the work reads each first.
+
+## Approach
+
+1. Each read of the list through `public_file` (or `secret_file` for a secret), with its own bound kept, so that a FIFO,
+   a device or a directory is refused at once with its documented code.
+2. The relay role's secret files: a reader with no wait and a bound, but no mode rule where a container's mount is the
+   usual case; the relay role changes for fixes only, each told to podcrates in COORD-169.
+3. One table test of the flags against a FIFO with no writer, each under a time limit.
+
+## Prove
+
+`cargo test -p podssh-cli` (the table test), and by hand: each flag of the list with a FIFO ends at once with one line.

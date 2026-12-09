@@ -122,10 +122,13 @@ pub async fn authenticate(
     log.debug(&format!("the server accepts: {}", allowed.iter().map(kind_name).collect::<Vec<_>>().join(",")));
     // The first list, for the refusal: `allowed` changes in the loop.
     let first_allowed = allowed.clone();
+    // The last list that was not empty, for the refusal: a connection that
+    // the server closed (after too many failures) ends with none (T-1237).
+    let mut listed = allowed.clone();
     let mut exhausted: Vec<Method> = Vec::new();
     let mut kbd_rounds = 0u32;
     let mut password_tries = 0u32;
-    let mut notes: Vec<String> = Vec::new();
+    let mut tally = Tally::default();
     loop {
         let next = opts.methods.iter().copied().find(|m| allowed.contains(&kind(*m)) && !exhausted.contains(m));
         let Some(method) = next else { break };
@@ -133,18 +136,16 @@ pub async fn authenticate(
             Method::PublicKey => keys.try_next(handle, user).await?,
             Method::KeyboardInteractive => {
                 kbd_rounds += 1;
-                if kbd_rounds > opts.password_prompts.max(1) {
-                    Step::Exhausted
-                } else {
-                    keyboard_interactive(handle, user, host, &stored, opts, log, &mut notes).await?
+                match turn(kbd_rounds, opts.password_prompts) {
+                    None => Step::Exhausted,
+                    Some(_) => keyboard_interactive(handle, user, host, &stored, opts, log, &mut tally.notes).await?,
                 }
             }
             Method::Password => {
                 password_tries += 1;
-                if password_tries > opts.password_prompts.max(1) {
-                    Step::Exhausted
-                } else {
-                    password(handle, user, host, &stored, opts, log, &mut notes).await?
+                match turn(password_tries, opts.password_prompts) {
+                    None => Step::Exhausted,
+                    Some(_) => password(handle, user, host, &stored, opts, log, &mut tally).await?,
                 }
             }
         };
@@ -158,19 +159,63 @@ pub async fn authenticate(
                     log.verbose(&format!("{} accepted; the server asks for another method", method.name()));
                     remember(id.as_deref(), method, &keys);
                 }
+                if !remaining.is_empty() {
+                    listed.clone_from(&remaining);
+                }
                 allowed = remaining;
             }
             Step::Exhausted => exhausted.push(method),
         }
     }
+    let mut notes = tally.notes;
+    if tally.refused_typed > 0 {
+        notes.push(refused_typed(tally.refused_typed));
+    }
     notes.extend(key_notes(&opts.methods, &first_allowed, opts.publickey_off.as_deref(), keys.notes()));
+    // The server's last list, as OpenSSH names it: an empty one is a closed
+    // connection's, never the server's word.
+    let shown = if allowed.is_empty() { &listed } else { &allowed };
     let mut message =
-        format!("{user}@{host}: Permission denied ({}).", allowed.iter().map(kind_name).collect::<Vec<_>>().join(","));
+        format!("{user}@{host}: Permission denied ({}).", shown.iter().map(kind_name).collect::<Vec<_>>().join(","));
     for note in notes {
         message.push_str("\n  ");
         message.push_str(&note);
     }
     Err(AuthError::Refused(message))
+}
+
+/// What a login says at its end, gathered on the way: the notes of the
+/// methods, and the count of typed passwords that the server refused.
+#[derive(Default)]
+struct Tally {
+    notes: Vec<String>,
+    refused_typed: u32,
+}
+
+/// What the `n`th call (from 1) of password or keyboard-interactive may do
+/// under `NumberOfPasswordPrompts` (T-1237): `None`, no call; else whether
+/// it may ask a person. As OpenSSH, as many questions as `prompts` and none
+/// with 0; one call goes with 0 too, for a password that asks nobody
+/// (podssh agent's, or this run's).
+fn turn(n: u32, prompts: u32) -> Option<bool> {
+    (n <= prompts.max(1)).then_some(prompts > 0)
+}
+
+/// Why no person is asked for a password or an answer.
+fn why_not_asked(opts: &Options) -> String {
+    if opts.password_prompts == 0 {
+        "NumberOfPasswordPrompts is 0, which asks no question".into()
+    } else {
+        prompt::why_not_asked(opts.batch_mode)
+    }
+}
+
+/// The note of the passwords typed that the server refused.
+fn refused_typed(n: u32) -> String {
+    match n {
+        1 => "password was refused: the server did not take the password typed".into(),
+        n => format!("password was refused: the server took none of the {n} passwords typed"),
+    }
 }
 
 /// The key that this host took last, signed in the first request, with no
@@ -253,12 +298,12 @@ async fn keyboard_interactive(
     log: &Log,
     notes: &mut Vec<String>,
 ) -> Result<Step, String> {
-    let can_ask = !opts.batch_mode && prompt::can_ask();
+    let can_ask = opts.password_prompts > 0 && !opts.batch_mode && prompt::can_ask();
     // The password that podssh agent keeps answers one prompt for a password
     // with no echo, as PAM asks (T-228); BatchMode forbids a prompt, not it.
     let mut stored = credential_store::stored(&opts.agent, target, log).await;
     if !can_ask && stored.is_none() {
-        notes.push(format!("keyboard-interactive was skipped: {}", prompt::why_not_asked(opts.batch_mode)));
+        notes.push(format!("keyboard-interactive was skipped: {}", why_not_asked(opts)));
         return Ok(Step::Exhausted);
     }
     // The prompt that the stored password answered, until the server shows
@@ -309,10 +354,7 @@ async fn keyboard_interactive(
                     answered = Some(prompts[0].prompt.clone());
                     answers.push(secret.to_string());
                 } else if !prompts.is_empty() && !can_ask {
-                    notes.push(format!(
-                        "keyboard-interactive was abandoned: {}",
-                        prompt::why_not_asked(opts.batch_mode)
-                    ));
+                    notes.push(format!("keyboard-interactive was abandoned: {}", why_not_asked(opts)));
                     return Ok(Step::Exhausted);
                 } else {
                     for p in prompts {
@@ -346,7 +388,7 @@ async fn password(
     target: &Target,
     opts: &Options,
     log: &Log,
-    notes: &mut Vec<String>,
+    tally: &mut Tally,
 ) -> Result<Step, String> {
     // The password that the server took earlier in this run goes first: a
     // later connection of a copy must not ask again (T-137).
@@ -379,9 +421,13 @@ async fn password(
         }
         credential_store::forget(&opts.agent, target, log).await;
     }
-    if opts.batch_mode || !prompt::can_ask() {
-        notes.push(format!("password authentication was skipped: {}", prompt::why_not_asked(opts.batch_mode)));
+    if opts.password_prompts == 0 || opts.batch_mode || !prompt::can_ask() {
+        tally.notes.push(format!("password authentication was skipped: {}", why_not_asked(opts)));
         return Ok(Step::Exhausted);
+    }
+    // OpenSSH's line before each question after a refused one.
+    if tally.refused_typed > 0 {
+        log.error("Permission denied, please try again.");
     }
     match ask(format!("{user}@{host}'s password: "), false).await {
         Ok(pw) => {
@@ -390,13 +436,15 @@ async fn password(
                     .await?
                     .map(Step::from)
                     .map_err(|e| format!("password authentication failed: {}", podssh_ws::text::said(&e)))?;
-            if let (Step::Success, Some(memory)) = (&step, &opts.remembered) {
-                memory.keep_password(pw.as_str());
+            match (&step, &opts.remembered) {
+                (Step::Success, Some(memory)) => memory.keep_password(pw.as_str()),
+                (Step::Failure { partial: false, .. }, _) => tally.refused_typed += 1,
+                _ => {}
             }
             Ok(step)
         }
         Err(e) => {
-            notes.push(format!("password authentication was abandoned: {}", podssh_ws::text::said(&e)));
+            tally.notes.push(format!("password authentication was abandoned: {}", podssh_ws::text::said(&e)));
             Ok(Step::Exhausted)
         }
     }
@@ -408,6 +456,19 @@ mod tests {
 
     fn keys() -> Vec<String> {
         vec!["no key was offered: no agent answered and none of these could be used: id; use -i FILE".into()]
+    }
+
+    /// `NumberOfPasswordPrompts` (T-1237): as many questions as it says, none
+    /// with 0 as OpenSSH; and one call with 0 still, which asks nobody.
+    #[test]
+    fn password_prompts_bound_the_questions_and_zero_asks_none() {
+        for (prompts, calls, questions) in [(0, 1, 0), (1, 1, 1), (2, 2, 2), (3, 3, 3)] {
+            let turns: Vec<bool> = (1..=10).map_while(|n| turn(n, prompts)).collect();
+            assert_eq!(turns.len(), calls, "NumberOfPasswordPrompts={prompts}: calls");
+            assert_eq!(turns.iter().filter(|ask| **ask).count(), questions, "NumberOfPasswordPrompts={prompts}");
+        }
+        assert!(refused_typed(1).contains("the password typed"));
+        assert!(refused_typed(3).contains("none of the 3 passwords typed"));
     }
 
     #[test]

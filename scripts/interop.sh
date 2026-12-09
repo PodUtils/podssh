@@ -184,6 +184,8 @@ if [ -n "$PAM_SSHD" ]; then
 else
     unmet ssh.auth.kbdint_pam "keyboard-interactive: sshd.pam is not in this image"
 fi
+# shellcheck source=scripts/interop-auth.sh
+part interop-auth.sh
 
 echo
 echo "== host keys"

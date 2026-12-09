@@ -125,7 +125,7 @@ Read: the data is in tables already. Commands and flags: `VERBS`
 (`crates/podssh-cli/src/flags.rs:409-488`), each row with its kind and `instead` (lines 19-47 at `22c3b88`),
 and the availability (lines 443-451 at `22c3b88`). Arguments: the parser
 (`PodUtils/podssh:crates/podssh-cli/src/man/model.rs:204-208`). Keywords:
-`crates/podssh-cli/src/ssh/keywords.rs:25-146`, with the stated defaults (lines 99-104 at `22c3b88`).
+`crates/podssh-cli/src/ssh/keywords.rs:25-147`, with the stated defaults (lines 99-104 at `22c3b88`).
 Variables: `crates/podssh-cli/src/man/facts.rs:46-291`. The files and the exit codes were text
 blocks only (`crates/podssh-cli/src/man/facts.rs` lines 100-145 and 231-271 at `332ee58`), and the blocks of the
 manual do not keep the kind and the `instead` of a flag.
@@ -316,7 +316,7 @@ session to `github.com:22` and checks the host key against GitHub's published ke
 banner step. The script's `ssh` steps trust the key on first use (`accept-new`, line 65), not by
 equality, and its `-tt` step never reaches a pty request: GitHub refuses the key before a
 channel opens. `keygen::generate` makes a key in memory (`crates/podssh-ssh/src/keygen.rs:80-93`),
-and `crates/podssh-ssh/src/keys.rs:169-201` offers a key to the server.
+and `crates/podssh-ssh/src/keys.rs:170-202` offers a key to the server.
 
 ## Approach
 
@@ -1052,7 +1052,7 @@ fails.
 
 - The Prove's `cp -r` of a tree with one file changed and `files.unchanged` 2: `cp -r` sends each
   file of a tree; only `podssh run` leaves a file that it finds as it is
-  (`crates/podssh-cli/src/run_cmd/mod.rs:163`, `changed_only`), and the outcome counts it as
+  (`crates/podssh-cli/src/run_cmd/mod.rs:164`, `changed_only`), and the outcome counts it as
   unchanged for `run` alone (`crates/podssh-cli/src/cp/outcome.rs:44`). A copy that leaves the
   unchanged files is `cp -r -u` (`crates/podssh-cli/src/flags/copy.rs:35`), which counts them as
   skipped (T-473). The test measures both: `cp -r -u` with one file newer gives `files.sent` 1 and

@@ -1150,8 +1150,10 @@ podssh ssh
   and it is valid now. Else it is refused with the check that failed. Each hop
   of -J checks its own key, under its own name, [HOST]:PORT off port 22;
   HostKeyAlias names the destination's key alone, with no port, as OpenSSH
-  files it. The settings of host keys and authentication of -o and -i hold for
-  each hop, where OpenSSH's command line holds for the destination only.
+  files it. Where no line for [HOST]:PORT knows the key or names the CA, the
+  lines for HOST alone hold, as in OpenSSH. The settings of host keys and
+  authentication of -o and -i hold for each hop, where OpenSSH's command line
+  holds for the destination only.
 
   Authentication tries the agent and the identity files, then
   keyboard-interactive and password. Prompts go to the terminal or to
@@ -2513,7 +2515,8 @@ podssh ssh
         the MACs to offer, in order; a cipher with its own, such as AES-GCM,
         uses none
     NumberOfPasswordPrompts=N
-        password attempts (default 3)
+        the questions for a password, a passphrase or keyboard-interactive
+        answers, each its own count; 0 asks none (default 3)
     PasswordAuthentication=yes|no
         allow password authentication
     PermitLocalCommand=yes|no
@@ -6594,7 +6597,8 @@ podssh net
   (its name, roles, fingerprint and tickets, apart by tabs); show, the
   document's bytes as signed, or with --signature its signature; take FILE, a
   document from its owner, as FILE alone or as FILE and FILE.sig, as ssh-keygen
-  -Y sign writes them.
+  -Y sign writes them. A FILE that is no regular file, such as a FIFO, a device
+  or a directory, is refused at once (66).
 
   podssh net invite NAME, on the owner's host, adds a new device by a short
   code, as podssh relay pair gives a pair by one: the code, such as
@@ -9018,9 +9022,10 @@ podssh relay
   digest and the version that the relay serves. Else it prints a FAIL line for
   each fact that disagrees, and exits 1: the relay changed something that
   podssh depends on. With --document FILE, it checks FILE and reads nothing
-  from the network. After ok, a note line follows for each fact that holds at
-  another line of its section than podssh's facts name: a relay of another
-  build writes its document with other lines, and nothing is wrong.
+  from the network; a FILE that is no regular file, or past 1 MiB, is refused
+  (78). After ok, a note line follows for each fact that holds at another line
+  of its section than podssh's facts name: a relay of another build writes its
+  document with other lines, and nothing is wrong.
 
   podssh relay conform --relay-host HOST[:PORT] checks whether one relay host
   keeps the contract, by using it. It never checks the default relay unless you
@@ -9149,49 +9154,49 @@ podssh relay
   2026-10-03-r2), on --listen ADDR:PORT. ADDR is an address of this host, and
   localhost means 127.0.0.1; another name is not resolved, and is refused (64).
   A port in use stops the start (69). Its TLS is from --cert FILE and --key
-  FILE (a P-256 key in PEM), or from --acme NAME. A missing or unreadable FILE
-  stops the start (78). A key that others may read is named with its mode in
-  the first line, and served: a secret that a container mounts is often of mode
-  0644 and cannot be changed. So each podssh reaches it with --relay-host and
-  the CA that signed its certificate. It serves /health, /v1/mint,
-  /connect/HOST/PORT, /relays.json, /trace and /llms-full.txt, dials a target
-  only once its name resolves to public addresses (--allow-private dials the
-  others too; --routes RANGES, those inside its ranges alone, ADDR/BITS or one
-  address, separated by commas, each address of a name checked, and never
-  beside --allow-private; a prefix that sets bits past it, as 10.0.0.5/8, is
-  refused with the network that it names). It refuses port 25 in each case. It
-  answers a name that does not resolve, or not to a public address, with one
-  403 that names no address. The cause is a line on stdout. Its /llms-full.txt
-  is the document of this deployment, made from its host, its flags and its
-  roads. It keeps the default relay's limits unless told: 180 s with no payload
-  (--idle SECONDS, 1 to 86400) and 12 hours (--session-hours H, 1 to 168). Also
-  64 MiB a session (--max-session-mib M, 1 to 4096, or unlimited) and 10 s to
-  dial a target (--connect SECONDS, 1 to 120). Also an empty frame each 25 s
-  (--keepalive SECONDS, 1 to 3600). /relays.json publishes the first four as
-  they are, never the keepalive. Each limit ends one connection, a link. A
-  session of the resumable layer goes on: its client resumes it on a new link,
-  so --idle ends an idle link, never such a session. A value above the default
-  moves this role's cut. A client keeps its own lower budgets and its own
-  warning, as it only lowers them to what /relays.json says. The bytes of a
-  session differ: a client that names this role takes a larger
-  --max-session-mib, less 4 MiB, and no budget for unlimited. --mint anyone
-  mints a token for each client; by default it mints for no one (503), as its
-  tokens are given another way. A token lives until the relay stops. Each mint,
-  upgrade and refusal is a line on stdout, and so is each session's end: end
-  client, end gone, or end close CODE REASON. A refusal reads refused STATUS
-  and the words that the client got: a wrong token, a port of the policy, a
-  halted pair. A cause that the client does not get follows in parentheses,
-  such as a name that does not resolve. Each request is one line, and one
-  attempt of a client can make two requests, so two lines. A node's start asks
-  for its socket once with no token, to learn whether its way takes the
-  upgrade. That 403 reads probe 403, not refused. Each line begins with the
-  event's words, then client=ADDR, and target=HOST:PORT where the event has
-  one. A line of a pair names its client and pair=NAME, which is p- and 32 hex
-  digits for a reverse pair. A reverse session's end has no line of its own:
-  reverse node gone ends the node's link. Each line ends with at=TIME, in UTC.
-  The first word names the event, so grep finds it. A client that the relay
-  cannot name is client=-. It listens because you ask it to, and
-  PODSSH_LISTEN=no refuses it; Ctrl-C or SIGTERM stops it.
+  FILE (a P-256 key in PEM), or from --acme NAME. A FILE that is missing,
+  unreadable, no regular file (a FIFO, a device) or past 1 MiB stops the start
+  (78). A key that others may read is named with its mode in the first line,
+  and served: a secret that a container mounts is often of mode 0644 and cannot
+  be changed. So each podssh reaches it with --relay-host and the CA that
+  signed its certificate. It serves /health, /v1/mint, /connect/HOST/PORT,
+  /relays.json, /trace and /llms-full.txt, dials a target only once its name
+  resolves to public addresses (--allow-private dials the others too; --routes
+  RANGES, those inside its ranges alone, ADDR/BITS or one address, separated by
+  commas, each address of a name checked, and never beside --allow-private; a
+  prefix that sets bits past it, as 10.0.0.5/8, is refused with the network
+  that it names). It refuses port 25 in each case. It answers a name that does
+  not resolve, or not to a public address, with one 403 that names no address.
+  The cause is a line on stdout. Its /llms-full.txt is the document of this
+  deployment, made from its host, its flags and its roads. It keeps the default
+  relay's limits unless told: 180 s with no payload (--idle SECONDS, 1 to
+  86400) and 12 hours (--session-hours H, 1 to 168). Also 64 MiB a session
+  (--max-session-mib M, 1 to 4096, or unlimited) and 10 s to dial a target
+  (--connect SECONDS, 1 to 120). Also an empty frame each 25 s (--keepalive
+  SECONDS, 1 to 3600). /relays.json publishes the first four as they are, never
+  the keepalive. Each limit ends one connection, a link. A session of the
+  resumable layer goes on: its client resumes it on a new link, so --idle ends
+  an idle link, never such a session. A value above the default moves this
+  role's cut. A client keeps its own lower budgets and its own warning, as it
+  only lowers them to what /relays.json says. The bytes of a session differ: a
+  client that names this role takes a larger --max-session-mib, less 4 MiB, and
+  no budget for unlimited. --mint anyone mints a token for each client; by
+  default it mints for no one (503), as its tokens are given another way. A
+  token lives until the relay stops. Each mint, upgrade and refusal is a line
+  on stdout, and so is each session's end: end client, end gone, or end close
+  CODE REASON. A refusal reads refused STATUS and the words that the client
+  got: a wrong token, a port of the policy, a halted pair. A cause that the
+  client does not get follows in parentheses, such as a name that does not
+  resolve. Each request is one line, and one attempt of a client can make two
+  requests, so two lines. A node's start asks for its socket once with no
+  token, to learn whether its way takes the upgrade. That 403 reads probe 403,
+  not refused. Each line begins with the event's words, then client=ADDR, and
+  target=HOST:PORT where the event has one. A line of a pair names its client
+  and pair=NAME, which is p- and 32 hex digits for a reverse pair. A reverse
+  session's end has no line of its own: reverse node gone ends the node's link.
+  Each line ends with at=TIME, in UTC. The first word names the event, so grep
+  finds it. A client that the relay cannot name is client=-. It listens because
+  you ask it to, and PODSSH_LISTEN=no refuses it; Ctrl-C or SIGTERM stops it.
 
   --cover DIR answers the role's own TLS name as a static site from DIR while
   the tunnel keeps the same name: index.html for /, each asset with its type,
@@ -15806,9 +15811,9 @@ EXIT STATUS
       removed the copy here, so nothing was sent. podssh sftp: the file of -b
       cannot be read, or a path that a command names is not on the server.
       podssh net: the FILE of take, policy set, test or diff, or gateway set is
-      missing or cannot be read. podssh agent: a key file is missing or cannot
-      be read, or no passphrase or password came. podssh run: the directory of
-      --from is not there.
+      missing or unreadable, or no regular file: a FIFO, a device, a directory.
+      podssh agent: a key file is missing or cannot be read, or no passphrase
+      or password came. podssh run: the directory of --from is not there.
   69
       podssh proxy: no relay host could be reached, or the relay ended the
       session abnormally. podssh node, operator and relay: the relay or TARGET

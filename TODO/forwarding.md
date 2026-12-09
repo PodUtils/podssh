@@ -191,7 +191,7 @@ remote host that must use the key, such as `git` on a build host.
   refuses, and the keyword is silent.
 - Read: podssh already connects to the local agent to log in: `SSH_AUTH_SOCK`
   on Unix; the named pipe of the OpenSSH agent, then Pageant, on Windows
-  (`crates/podssh-ssh/src/keys.rs:353-393`, `connect_agent`). That is a
+  (`crates/podssh-ssh/src/keys.rs:378-418`, `connect_agent`). That is a
   connection, not a listener.
 - Read: russh 0.64.1 has `Channel::agent_forward`
   (`auth-agent-req@openssh.com`), and its default handler accepts an
@@ -206,14 +206,14 @@ remote host that must use the key, such as `git` on a build host.
 
 1. `-A` and `-o ForwardAgent=yes|no|PATH` turn the forward on; it is off by
    default. Move `ForwardAgent` from `IGNORED` to `HONOURED`
-   (`crates/podssh-cli/src/ssh/keywords.rs:25-135`). Change the help of `-a`
+   (`crates/podssh-cli/src/ssh/keywords.rs:25-136`). Change the help of `-a`
    (`crates/podssh-cli/src/flags.rs:245-246`, the row `no-agent-forwarding`).
 2. On the destination's session channel, send `auth-agent-req@openssh.com`
    before the shell or exec request (`crates/podssh-ssh/src/session.rs:161-187`).
    Never to a jump hop.
 3. In the handler, accept `auth-agent@openssh.com` only when `-A` was given
    for this connection. For each such channel, connect to the agent with the
-   code of `crates/podssh-ssh/src/keys.rs:353-393` (`connect_agent`), then copy bytes. Reject
+   code of `crates/podssh-ssh/src/keys.rs:378-418` (`connect_agent`), then copy bytes. Reject
    the channel without `-A`, and warn, as OpenSSH does.
 4. Write the rule and the risk in the manual's notes and in `docs/cli.md`
    (section "Forwarding"): while the session lasts, root on the server can
@@ -341,7 +341,7 @@ X11 channel.
   the same (`crates/podssh-cli/src/flags.rs`, lines 259-262 at `e58ebcd`).
 - Measured, offline: `-o ForwardX11=yes` is accepted with no effect, as
   `ForwardAgent` is. Read: `ForwardX11Trusted`, `ForwardX11Timeout` and
-  `XAuthLocation` are ignored too (`crates/podssh-cli/src/ssh/keywords.rs:125-135`).
+  `XAuthLocation` are ignored too (`crates/podssh-cli/src/ssh/keywords.rs:126-136`).
 - Read: russh 0.64.1 has `Channel::request_x11` (`x11-req`), and its default
   handler accepts each `x11` channel. podssh's handler does not override it
   (`crates/podssh-ssh/src/handler.rs` lines 44-88 at `8d668b7`).
@@ -371,7 +371,7 @@ X11 channel.
    (`crates/podssh-cli/src/flags.rs:240-241`).
 6. On Windows, a `DISPLAY` such as `localhost:0` (VcXsrv, X410) is TCP port
    6000. The X server's connection is local and named by the user, as the
-   agent's connection is (`crates/podssh-ssh/src/keys.rs:353-393`, `connect_agent`).
+   agent's connection is (`crates/podssh-ssh/src/keys.rs:378-418`, `connect_agent`).
 
 ## Decision
 
@@ -430,10 +430,10 @@ swap of the cookie in `crates/podssh-ssh/src/x11.rs:1-345`; the session asks
 (`crates/podssh-ssh/src/session.rs:132-134`) and the handler joins an `x11`
 channel when the destination's run asked
 (`crates/podssh-ssh/src/handler.rs:337-350`). The plan and the probe of the
-command line in `crates/podssh-cli/src/ssh/x11.rs:1-167`, the flags at
+command line in `crates/podssh-cli/src/ssh/x11.rs:1-173`, the flags at
 `crates/podssh-cli/src/flags.rs:298-301`, and the keywords, honoured now, at
 `crates/podssh-cli/src/ssh/keywords.rs:51-53` and
-`crates/podssh-cli/src/ssh/keywords.rs:100`.
+`crates/podssh-cli/src/ssh/keywords.rs:101`.
 - `cargo test -p podssh-ssh --lib -- x11`: 4 passed: `DISPLAY` as Xlib reads
   it, the cookie of a display in an authority file, the real cookie in the
   first packet in both byte orders (none for an X server that takes none, and

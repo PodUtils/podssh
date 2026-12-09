@@ -42,7 +42,7 @@ them too, which is wrong. An unknown `%` token stays as text (`crates/podssh-cli
    `USERPROFILE` (`crates/podssh-cli/src/ssh/resolve.rs`, lines 71-83 at `c0cdd2b`). Only a missing `-F` file is an
    error (`docs/cli.md`, lines 599-600 at `c0cdd2b`).
 4. `Host` patterns through `known_hosts::wildcard`
-   (`crates/podssh-ssh/src/known_hosts.rs:311-333`); not `matches`, which accepts `|1|` hashes.
+   (`crates/podssh-ssh/src/known_hosts.rs:321-343`); not `matches`, which accepts `|1|` hashes.
 5. Refuse `Match`, and `Include` until T-044, by name with FILE:LINE (`docs/cli.md`, lines 596-598 at `c0cdd2b`).
    In a block that applies, refuse each option that `-o` refuses
    (`crates/podssh-cli/src/ssh/keywords.rs`, lines 84-89 at `c0cdd2b`), but accept a `ProxyCommand` that runs
@@ -188,7 +188,7 @@ Measured here with `ssh -G -F FILE x` (OpenSSH_10.3p1 of Git for Windows, no net
   of `Host x`.
 
 No glob code exists in podssh. `known_hosts::wildcard`
-(`crates/podssh-ssh/src/known_hosts.rs:311-333`) matches `*` and `?`.
+(`crates/podssh-ssh/src/known_hosts.rs:321-343`) matches `*` and `?`.
 
 ## Approach
 
@@ -302,14 +302,14 @@ it by name, not skip it. `-P TAG` is accepted and ignored today
 The login name comes from the environment, never from the user database
 (`crates/podssh-cli/src/ssh/resolve.rs:90-128`); `Match localuser` needs it. podssh does no
 canonical pass: `CanonicalizeHostname` is accepted and ignored
-(`crates/podssh-cli/src/ssh/keywords.rs:125-135`). Measured with OpenSSH_10.3p1 (T-044):
+(`crates/podssh-cli/src/ssh/keywords.rs:126-136`). Measured with OpenSSH_10.3p1 (T-044):
 `Match all` applies where it stands, and `Match final all` fills only unset values.
 
 ## Approach
 
 1. Evaluate the criteria `all`, `host`, `originalhost`, `user`, `localuser`, `tagged`,
    `canonical` and `final`, each with `!` negation and with comma lists of patterns, through
-   `known_hosts::wildcard` (`crates/podssh-ssh/src/known_hosts.rs:311-333`).
+   `known_hosts::wildcard` (`crates/podssh-ssh/src/known_hosts.rs:321-343`).
 2. `originalhost` matches the name as typed. `host` matches the name after a `HostName` of an
    earlier block. Measure each order with `ssh -G`, and keep the case of sshping PR #212 (a
    `Match` that sets `HostName`) as a test.
@@ -458,7 +458,7 @@ result, `Resolved` (lines 27-41 at `22c3b88`), holds the settings in effect, the
    `-G`, print the settings and exit 0. Open nothing: no relay, no token, no pool refresh.
 3. Print from `Resolved` and its `Options`, not from `Settings`, so the defaults are shown.
 4. Print only keywords of OpenSSH that podssh applies
-   (`crates/podssh-cli/src/ssh/keywords.rs:25-101`), and `host`, `hostname`, `user`, `port`,
+   (`crates/podssh-cli/src/ssh/keywords.rs:25-102`), and `host`, `hostname`, `user`, `port`,
    `identityfile` and `proxyjump`. Spell each value as `ssh -G` does (`true` or `yes`).
 5. Keep a list in the test of the values that differ on purpose, each with its reason:
    `serveraliveinterval 60` (the relay's idle cut, `docs/relay.md:694`) and `connecttimeout 60`.
@@ -943,7 +943,7 @@ try after the first reaches each hop (`crates/podssh-ssh/src/options.rs:370-378`
   hop that reads no block (the Prove's plant): both tests failed; restored.
 - `cargo test -p podssh-ssh --lib -- run::`: 3 passed, among them a hop's own options with the
   run's memory, else the connection's, its own `HostKeyAlias`, and `set_batch_mode` for each hop.
-- `scripts/interop.sh:321-331`: `ssh.config.jump_alias`, `-F FILE -J openssh-alias dropbear-alias`
+- `scripts/interop.sh:323-333`: `ssh.config.jump_alias`, `-F FILE -J openssh-alias dropbear-alias`
   with podssh and with OpenSSH's `ssh`, each to exit 6 (the floor of ssh is 72). The gate runs it
   at this push.
 - `docs/cli.md:166-172` and `docs/cli.md:8442-8454`, and the manual's file `~/.ssh/config`, say what
@@ -1593,7 +1593,7 @@ user asked for is gone with no sign, and an audit finds it.
 
 - Read: the 50 keywords are accepted with no effect, as they "ask for nothing podssh does
   differently, or limit algorithm lists that podssh keeps modern itself"
-  (`crates/podssh-cli/src/ssh/keywords.rs:122-135`), and the manual says "Accepted and ignored,
+  (`crates/podssh-cli/src/ssh/keywords.rs:123-136`), and the manual says "Accepted and ignored,
   because they change nothing that podssh does" (`crates/podssh-cli/src/man/model.rs:126-132`).
 - Read: each one is a note (`crates/podssh-cli/src/ssh/options.rs:296`), "-o NAME has no effect in
   podssh" (`crates/podssh-cli/src/ssh/resolve.rs:367`), said at `-v` alone

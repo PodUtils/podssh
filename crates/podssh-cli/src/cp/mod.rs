@@ -221,10 +221,15 @@ fn tree_of(args: &CpArgs) -> Result<Option<tree::Tree>, (i32, String)> {
     }
     let mut excludes = args.excludes.clone();
     if let Some(file) = &args.exclude_from {
-        // Bytes that are no text are 65, as each verb's file (T-1129).
-        let read = tree::read_excludes(std::path::Path::new(file)).map_err(|e| match e.kind() {
+        // Bytes that are no text are 65, as each verb's file (T-1129), and
+        // so is a file past the bound of a list (T-1235).
+        let path = std::path::Path::new(file);
+        let read = tree::read_excludes(path).map_err(|e| match e.kind() {
             std::io::ErrorKind::InvalidData => (EX_DATAERR, format!("--exclude-from {file}: not UTF-8 text")),
-            _ => (Fault::Usage.code(), format!("--exclude-from {file}: {}", podssh_ws::text::said(&e))),
+            kind => {
+                let code = if kind == std::io::ErrorKind::FileTooLarge { EX_DATAERR } else { Fault::Usage.code() };
+                (code, format!("--exclude-from {file}: {}", crate::secret_file::public_said(path, &e)))
+            }
         })?;
         excludes.extend(read);
     }

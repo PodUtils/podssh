@@ -5,7 +5,6 @@
 
 use std::io::Write;
 use std::net::IpAddr;
-use std::path::Path;
 
 use podssh_relay::identity::KeyName;
 use serde_json::{json, Map, Value};
@@ -122,15 +121,7 @@ fn expectations(doc: &Doc, value: &Value, file: &str, out: &mut dyn Write) -> Re
 
 /// The JSON of `file`, read as `set` reads its own.
 fn read_json(file: &str) -> Result<Value, Refusal> {
-    let path = Path::new(file);
-    let no_input = |why: String| Refusal { message: why, code: sysexits::EX_NOINPUT };
-    if !path.exists() {
-        return Err(no_input(format!("{file}: no such file")));
-    }
-    let bytes = std::fs::read(path).map_err(|e| no_input(format!("{file}: {}", podssh_ws::text::said(&e))))?;
-    if bytes.len() > MAX_DOC {
-        return Err(data(format!("{file} has {} bytes, more than a net's document holds", bytes.len())));
-    }
+    let bytes = super::read_file(file, MAX_DOC as u64)?;
     serde_json::from_slice(&bytes).map_err(|e| data(format!("{file} is not JSON: {e}")))
 }
 

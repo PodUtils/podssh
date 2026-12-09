@@ -41,7 +41,7 @@ ever (tty7's issue 1126, read in GitHub #20; GitHub #15 was this class).
   reads and writes of 261120 bytes, 3195 handles. No extension gives a
   digest.
 - Read: that server exits at the end of its input without its last reply
-  (`scripts/interop.sh:362-364`).
+  (`scripts/interop.sh:364-366`).
 
 ## Approach
 
@@ -648,8 +648,8 @@ old writer can race the new one.
   (`crates/podssh-ssh/src/relay_stream.rs:236`,
   `crates/podssh-ssh/src/relay_stream.rs:265-277`). Each new SSH
   connection asks again for a passphrase or a password
-  (`crates/podssh-ssh/src/keys.rs:294-372`,
-  `crates/podssh-ssh/src/auth.rs:342-403`).
+  (`crates/podssh-ssh/src/keys.rs:300-397`,
+  `crates/podssh-ssh/src/auth.rs:384-451`).
 
 ## Approach
 
@@ -4726,8 +4726,8 @@ directory is met again" and exit 66, and `real` was never copied. OpenSSH's scp 
 ## Premise
 
 - The walk that follows links kept a set of each directory seen anywhere in the walk, so the second path to one directory read as a
-  loop: here (`crates/podssh-cli/src/cp/tree.rs:287`, `walk_local_in`) by its canonical path, and on the server
-  (`crates/podssh-cli/src/cp/tree.rs:395`, `walk_far`) by its `realpath`.
+  loop: here (`crates/podssh-cli/src/cp/tree.rs:293`, `walk_local_in`) by its canonical path, and on the server
+  (`crates/podssh-cli/src/cp/tree.rs:401`, `walk_far`) by its `realpath`.
 
 ## Approach
 
@@ -4842,10 +4842,10 @@ overwritten in place and stayed 0644, though the manual says "a new file for its
 ## Approach
 
 `no_place` (`crates/podssh-cli/src/ssh/result.rs:174`) says why FILE's directory cannot take it (missing, or no directory). `cp`,
-`mv`, `scp` (`crates/podssh-cli/src/cp/mod.rs:260`) and `sftp` refuse such a FILE before anything connects, with 73 and "Nothing has
+`mv`, `scp` (`crates/podssh-cli/src/cp/mod.rs:265`) and `sftp` refuse such a FILE before anything connects, with 73 and "Nothing has
 been attempted". `write` makes a new file of mode 0600 under a private name beside FILE and renames it onto FILE; a FIFO or a device
 (`/dev/stderr`) takes the object as before. It says whether it wrote: a run of `cp`, `mv`, `scp` or `sftp` that succeeded and whose
-record could not be written at the end exits 73 (`crates/podssh-cli/src/cp/mod.rs:275`). `ssh`, `run` and `each` keep their exit
+record could not be written at the end exits 73 (`crates/podssh-cli/src/cp/mod.rs:280`). `ssh`, `run` and `each` keep their exit
 code, as their record is no part of their work.
 
 ## Decision
@@ -5013,7 +5013,7 @@ SIGTERM name it). `--timeout 1ms` said "the --timeout of 0 s passed".
 
 ## Premise
 
-- The line of the bound (`crates/podssh-cli/src/cp/mod.rs:439`) was built from `limit.as_secs()`, and named no partial copy; the
+- The line of the bound (`crates/podssh-cli/src/cp/mod.rs:444`) was built from `limit.as_secs()`, and named no partial copy; the
   words of an interruption, a few lines below, did. `sftp` and `edit` built theirs the same way.
 
 ## Approach
@@ -6185,8 +6185,8 @@ Read at `25d667a`; each line cited is where the code is at the merge:
   it by `Progress::load` (`crates/podssh-cli/src/cp/resume.rs:201`).
 - `sftp_run` of `crates/podssh-cli/src/sftp/mod.rs` ran the session in `block_on` with no handler of a signal, so
   SIGINT ended the process by its default action. `cp` selects its run against `interrupted`
-  (`crates/podssh-cli/src/cp/mod.rs:450`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:41`)
-  and returns 130 (`crates/podssh-cli/src/cp/mod.rs:470`).
+  (`crates/podssh-cli/src/cp/mod.rs:455`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:41`)
+  and returns 130 (`crates/podssh-cli/src/cp/mod.rs:475`).
 - `batch` of `crates/podssh-cli/src/sftp/mod.rs` printed `text.trim().trim_start_matches(['-', '@'])`, and a line
   that did not parse ended the batch also with `-`, where the manual says that `-` keeps a failure from ending it.
 - The copy itself, its temporary name and its digest are `cp`'s (`crates/podssh-cli/src/cp/bysftp.rs`); the SFTP

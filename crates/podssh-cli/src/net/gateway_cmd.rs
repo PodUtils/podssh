@@ -6,7 +6,6 @@
 //! the private key stays on the gateway's host (`super::gateway`).
 
 use std::io::Write;
-use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
@@ -137,15 +136,7 @@ fn none_for(doc: &Doc, name: &str) -> Refusal {
 /// The text of `file`: there (66), at most what a document holds, and
 /// UTF-8 (65).
 fn read_text(file: &str) -> Result<String, Refusal> {
-    let path = Path::new(file);
-    let no_input = |why: String| Refusal { message: why, code: sysexits::EX_NOINPUT };
-    if !path.exists() {
-        return Err(no_input(format!("{file}: no such file")));
-    }
-    let bytes = std::fs::read(path).map_err(|e| no_input(format!("{file}: {}", podssh_ws::text::said(&e))))?;
-    if bytes.len() > MAX_DOC {
-        return Err(data(format!("{file} has {} bytes, more than a net's document holds", bytes.len())));
-    }
+    let bytes = super::read_file(file, MAX_DOC as u64)?;
     String::from_utf8(bytes).map_err(|_| data(format!("{file} is not UTF-8 text")))
 }
 

@@ -273,8 +273,10 @@ fn grantee(text: &str) -> Result<PublicKey, Refusal> {
     }
     let path = Path::new(text);
     if path.is_file() {
-        let read = std::fs::read_to_string(path)
-            .map_err(|e| Refusal::config(format!("--grant-to {text}: {}", podssh_ws::text::said(&e))))?;
+        // A key's line, read with a bound (T-1235): a large file is no key.
+        let read = crate::secret_file::read_public_text(path, crate::secret_file::MOST).map_err(|e| {
+            Refusal::config(format!("--grant-to {text}: {}", crate::secret_file::public_said(path, &e)))
+        })?;
         if is_seed_file(&read) {
             return Err(Refusal::config(format!(
                 "--grant-to {text}: this is a private key file of podssh (64 hex digits alone); give its public line, \

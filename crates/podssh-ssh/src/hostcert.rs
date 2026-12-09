@@ -28,15 +28,32 @@ pub enum CertCheck {
 }
 
 /// Whether `files` hold a `@cert-authority` line for `name` (`host` or
-/// `[host]:port`): podssh then asks the server for a certificate.
+/// `[host]:port`), or for the host of `[host]:port` with no port, as
+/// OpenSSH reads it (T-1236): podssh then asks the server for a certificate.
 pub fn trusted_for(files: &[PathBuf], name: &str) -> bool {
-    known_hosts::entries_for(files, name).iter().any(|e| e.marker == Some(Marker::CertAuthority))
+    let names_ca =
+        |name: &str| known_hosts::entries_for(files, name).iter().any(|e| e.marker == Some(Marker::CertAuthority));
+    names_ca(name) || known_hosts::without_port(name).is_some_and(names_ca)
+}
+
+/// The entries that judge a certificate for `name`: its own; and when no CA
+/// line of them names `ca` and `name` has a port, those of the host with no
+/// port too, as OpenSSH checks again "without port identifier" (T-1236).
+fn entries_of(files: &[PathBuf], name: &str, ca: &KeyData) -> Vec<known_hosts::Entry> {
+    let names = |entries: &[known_hosts::Entry]| {
+        entries.iter().any(|e| e.marker == Some(Marker::CertAuthority) && e.key.key_data() == ca)
+    };
+    let mut entries = known_hosts::entries_for(files, name);
+    if let (false, Some(bare)) = (names(&entries[..]), known_hosts::without_port(name)) {
+        entries.extend(known_hosts::entries_for(files, bare));
+    }
+    entries
 }
 
 /// Check `cert` for `name` against `files`, at `now` (seconds since the Unix
 /// epoch).
 pub fn check(cert: &Certificate, files: &[PathBuf], name: &str, now: u64) -> CertCheck {
-    let entries = known_hosts::entries_for(files, name);
+    let entries = entries_of(files, name, cert.signature_key());
     let host_fp = cert.public_key().fingerprint(HashAlg::Sha256);
     let ca = cert.signature_key();
     let ca_fp = ca.fingerprint(HashAlg::Sha256);
@@ -94,10 +111,7 @@ pub fn check(cert: &Certificate, files: &[PathBuf], name: &str, now: u64) -> Cer
 
 /// `host` of a `known_hosts` name: `host`, or `[host]:port`.
 fn bare_host(name: &str) -> &str {
-    match name.strip_prefix('[').and_then(|rest| rest.rsplit_once("]:")) {
-        Some((host, _port)) => host,
-        None => name,
-    }
+    known_hosts::without_port(name).unwrap_or(name)
 }
 
 /// A time in seconds since the epoch, as `YYYY-MM-DD HH:MM:SS UTC`; the

@@ -174,10 +174,15 @@ fn key_of(hex: &str) -> Option<Key> {
     Some(Key(raw))
 }
 
-/// The keys of the file at `path`, read now.
+/// The most bytes of a file of node keys: some 50,000 keys of a line each.
+const KEYS_MOST: u64 = 4 << 20;
+
+/// The keys of the file at `path`, read now. A FIFO or a device is refused
+/// at once, not waited on, and a file past [`KEYS_MOST`] is not read whole
+/// (T-1235).
 pub(crate) fn read_keys(path: &Path) -> Result<Vec<Key>, String> {
-    let text =
-        std::fs::read_to_string(path).map_err(|e| format!("{}: {}", path.display(), podssh_ws::text::said(&e)))?;
+    let text = pod_core::files::read_public_text(path, KEYS_MOST)
+        .map_err(|e| format!("{}: {}", path.display(), podssh_ws::text::file_said(path, &e)))?;
     parse_keys(&text).map_err(|why| format!("{}: {why}", path.display()))
 }
 

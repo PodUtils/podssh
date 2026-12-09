@@ -1173,8 +1173,8 @@ on a scratch file that holds one public host key (offline):
   keeps `FILE.old`, and warns that `FILE.old` holds the names.
 
 Read: podssh matches hashed lines with HMAC-SHA1
-(`crates/podssh-ssh/src/known_hosts.rs:274-308`), finds the lines of a host
-with their numbers (`scan`, `crates/podssh-ssh/src/known_hosts.rs:149-179`), and
+(`crates/podssh-ssh/src/known_hosts.rs:284-318`), finds the lines of a host
+with their numbers (`scan`, `crates/podssh-ssh/src/known_hosts.rs:159-189`), and
 appends without a rewrite (`crates/podssh-ssh/src/known_hosts.rs`, lines 323-372 at `f6b7676`).
 The default files are the ones of `podssh ssh`
 (`crates/podssh-cli/src/man/data_files.rs:31`).
@@ -1243,7 +1243,7 @@ Plant: drop the comment lines in the rewrite; the byte test fails.
 2026-10-11. `find`, `remove`, `hash` and `rewrite` in
 `crates/podssh-ssh/src/known_hosts/edit.rs:89-294`, on the bytes of the file;
 `append` opens the file again when a rewrite took its place
-(`crates/podssh-ssh/src/known_hosts.rs:342-412`); the flags at
+(`crates/podssh-ssh/src/known_hosts.rs:352-422`); the flags at
 `crates/podssh-cli/src/flags/keygen.rs:35-40`, and the command in
 `crates/podssh-cli/src/keygen_hosts.rs:23-191`.
 - `cargo test -p podssh-ssh --lib -- known_hosts`: 8 passed on Windows (9 in the build image, with
@@ -1313,7 +1313,7 @@ that crate as `russh::keys::ssh_key` (`crates/podssh-ssh/src/keygen.rs:11-13`).
 3. `verify`, `check-novalidate`, `find-principals`, `match-principals`: parse
    the allowed-signers format of ssh-keygen(1) (principals, `namespaces=`,
    `valid-after=`, `valid-before=`, `cert-authority`), with the pattern
-   matcher of `known_hosts` (`crates/podssh-ssh/src/known_hosts.rs:311-333`).
+   matcher of `known_hosts` (`crates/podssh-ssh/src/known_hosts.rs:321-343`).
    Print the lines and the exit codes of OpenSSH.
 4. Refuse `-r` (a key revocation list) by name until podssh reads one.
 5. Same commit: `docs/cli.md:3729-3921`, the notes of `keygen`, `docs/STATUS.md`.
@@ -1366,7 +1366,7 @@ OpenSSH's verify with `-n git` then fails.
 
 2026-10-11. Signatures and allowed signers in `crates/podssh-ssh/src/sshsig.rs:1-397`; an RSA key
 signs through `RsaSigner::sign_sha512` (`crates/podssh-ssh/src/rsa_key.rs:81-88`), and the keys of
-the agent come from `agent_keys` (`crates/podssh-ssh/src/keys.rs:339-351`). The command is
+the agent come from `agent_keys` (`crates/podssh-ssh/src/keys.rs:364-376`). The command is
 `crates/podssh-cli/src/keygen_sign.rs:1-397`, its flags at `crates/podssh-cli/src/flags/keygen.rs:41-52` and `:69-70`.
 - `cargo test -p podssh-ssh --lib -- sshsig`: 6 passed: the signatures of OpenSSH's (Ed25519 in
   `git`; RSA in `file` with SHA-256) verify, and refuse another namespace and changed data with
@@ -1420,7 +1420,7 @@ Read: `ssh-key` 0.7.0-rc.11 (`Cargo.lock`) has a certificate builder: a random
 nonce, the serial, the type, the key id, the principals, critical options,
 extensions, and `sign` (its certificate/builder.rs, read in the local cargo
 registry). `podssh ssh` uses no certificate: it ignores `CertificateFile`
-(`crates/podssh-cli/src/ssh/keywords.rs:94`), and it checks host certificates
+(`crates/podssh-cli/src/ssh/keywords.rs:95`), and it checks host certificates
 as plain keys (`docs/STATUS.md`, section "Components"). T-027 covers that side.
 
 ## Approach
@@ -1878,7 +1878,7 @@ flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
 `crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:382`,
-`crates/podssh-ssh/src/keys.rs:307` and `crates/podssh-cli/src/keygen.rs:420`.
+`crates/podssh-ssh/src/keys.rs:318` and `crates/podssh-cli/src/keygen.rs:420`.
 Its refusals name the real remedies (`docs/cli.md:8312-8314`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
 `parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:405-432`,
@@ -2682,7 +2682,7 @@ later, in a file, and `ssh -f`, OpenSSH's way, is refused.
 
 - Read: `-f` is a refused row (`crates/podssh-cli/src/flags.rs:276`), and
   `ForkAfterAuthentication` a refused keyword that says to use `&`
-  (`crates/podssh-cli/src/ssh/keywords.rs:139`).
+  (`crates/podssh-cli/src/ssh/keywords.rs:140`).
 - Read: `podssh session start` (T-186) starts this binary again, its child in a session of its
   own (`setsid` in `pre_exec`), and returns at the child's line of ready
   (`crates/podssh-cli/src/session/start.rs:53-70`); its child cannot prompt, as it left the
@@ -3597,7 +3597,7 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
   and in the notes (`crates/podssh-cli/src/man/notes.rs:214`), and in no row of `cp --help`
   (`crates/podssh-cli/src/flags/copy.rs:20-75`).
 - Read (L-17): `job fetch` of a job that runs exits 75, as EXIT STATUS says
-  (`crates/podssh-cli/src/man/data.rs:123-125`); the rows of `job --help` do not
+  (`crates/podssh-cli/src/man/data.rs:124-126`); the rows of `job --help` do not
   (`crates/podssh-cli/src/flags/job.rs:12-29`).
 - Read (L-22): a job's ID is 8 hex digits (`crates/podssh-cli/src/job/args.rs:138-143`), which the
   about of `job` does not say (`crates/podssh-cli/src/flags.rs:420-421`).
@@ -3610,7 +3610,7 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
   and the notes of `proxy` do not name it (`crates/podssh-cli/src/man/notes.rs:307`).
 - Read (L-29): a bad line of the settings file or of an `ssh_config` file is 78, and the same
   keyword with `-o` is 64, by the decision of 2026-10-05; the row of 78 names the settings of the
-  environment and the flag's 64 (`crates/podssh-cli/src/man/data.rs:152-176`), not the files.
+  environment and the flag's 64 (`crates/podssh-cli/src/man/data.rs:153-177`), not the files.
 - Read (L-36): the README's `keygen -l` names the public file alone (`README.md`, line 114 at
   `38f424c`).
 
@@ -4687,7 +4687,7 @@ agent runs. `keygen -p` with no terminal and no `SSH_ASKPASS` hinted "use -N ''"
 
 ## Approach
 
-1. `podssh_ssh::keys::held_keys` (`crates/podssh-ssh/src/keys.rs:356`): the agent's keys, `None` when none runs;
+1. `podssh_ssh::keys::held_keys` (`crates/podssh-ssh/src/keys.rs:381`): the agent's keys, `None` when none runs;
    `agent_holds` and `not_held` (`crates/podssh-cli/src/keygen_signer.rs:130`) say "-U signs with the agent alone,
    and no agent runs: SSH_AUTH_SOCK names none", as `-s -U`.
 2. `ask_new_passphrase` takes the hint of its caller: `-p`'s names `-N ''` and `-P ''`

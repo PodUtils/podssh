@@ -107,6 +107,10 @@ pub fn acme_name(text: &str) -> Result<String, Refusal> {
     Ok(name)
 }
 
+/// The most bytes of `--cert` or `--key`: a chain of a few certificates
+/// and its key, in PEM, fit many times over.
+const PEM_MOST: u64 = 1 << 20;
+
 /// The files read again, and what they held when they were read last.
 #[derive(Debug)]
 struct Files {
@@ -141,9 +145,12 @@ impl Files {
             true => ("the certificate and its key", "the certificate and its key"),
             false => ("the certificate", "the key"),
         };
+        // A FIFO or a device is refused at once, and no file is read past a
+        // chain's bound (T-1235).
         let read = |what: &str, p: &PathBuf| {
-            std::fs::read(p)
-                .map_err(|e| format!("{what} {}: {}{}", p.display(), podssh_ws::text::file_said(p, &e), after_drop(&e)))
+            crate::secret_file::read_public(p, PEM_MOST).map_err(|e| {
+                format!("{what} {}: {}{}", p.display(), crate::secret_file::public_said(p, &e), after_drop(&e))
+            })
         };
         let (cert, key) = (read(cert_is, &self.cert)?, read(key_is, &self.key)?);
         acme::certs::load(&cert, &key).map_err(|e| format!("{}: {}", self.shown(), podssh_ws::text::said(&e)))

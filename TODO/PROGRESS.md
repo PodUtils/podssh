@@ -92,7 +92,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 
 ## Next
 
-In order: (1) read the gate on `draft/gate-0365748` (run 48381383165: `windows` for COORD-184, #423; `macos` for T-1229 and T-1230), then close them with their record; a red job is the first task, and a gate that no push cancels runs on a branch of `draft/` (`docs/HANDOFF.md`); (2) the findings of T-809's eighth outside pass: T-1235 (P1: `net take /dev/zero` exhausts memory, a FIFO hangs three flags), T-1236 and T-1237 (P2, `ssh`), T-1238 (P3); then T-1228 (P1: a member logs in by a rule `ssh` of the net's policy, blocked on COORD-185); (3) the take of podcrates `v0.92.0` when it is tagged (PodUtils/podcrates#325: it drops podssh's own bound of T-1193, and its PodUtils/podcrates@T-3856 unblocks T-1188), and a live run of the flow of T-1220 on the next VM of the fleet;
+In order: (1) read the gate on `draft/gate-0365748` (run 48381383165: `windows` for COORD-184, #423; `macos` for T-1229 and T-1230), then close them with their record; a red job is the first task, and a gate that no push cancels runs on a branch of `draft/` (`docs/HANDOFF.md`); (2) T-1239 (P2: the reads that have a bound but still wait on a FIFO, left by T-1235); then T-1228 (P1: a member logs in by a rule `ssh` of the net's policy, blocked on COORD-185); (3) the take of podcrates `v0.92.0` when it is tagged (PodUtils/podcrates#325: it drops podssh's own bound of T-1193, and its PodUtils/podcrates@T-3856 unblocks T-1188), and a live run of the flow of T-1220 on the next VM of the fleet;
 (3) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one (the next after `v0.91.0`
 unblocks T-1155, T-1165, T-1188 and T-1174 as it carries their asks); (4) T-858 and T-1109 wait for a second sighting;
 (5) a next outside black-box pass (`agent` is not yet passed; the third pass of T-809 is on `main`), with
@@ -110,7 +110,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1169 entries: 4 open, 20 partial, 23 blocked, 1122 done.
+`TODO/INDEX.md` holds 1170 entries: 2 open, 20 partial, 23 blocked, 1125 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

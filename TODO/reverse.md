@@ -5579,7 +5579,7 @@ seed as a public key, and mints a grant for a key that nobody holds.
    the iroh road's door (`crates/podssh-cli/src/node_iroh_door.rs`), the relay role's list of a file or a URL, the
    code's allowlist (`crates/podssh-cli/src/relay_code.rs`), `--temporary`, `--node-key` and `net add`.
 3. `--grant-to FILE`: a file of 64 hex digits alone is refused (78) as podssh's private key file, with the
-   `podssh keygen -y FILE` to run (`crates/podssh-cli/src/grants.rs:298`).
+   `podssh keygen -y FILE` to run (`crates/podssh-cli/src/grants.rs:300`).
 4. The manual (the file of `--allow`, the node's paragraph of `--allow`, the grant's paragraph) and `docs/cli.md`
    say the forms.
 
@@ -5873,7 +5873,7 @@ Windows check clean; `llms.txt` and `llms-full.txt` written again.
   (`crates/podssh-cli/src/relay_serve.rs:299`).
 - Read: `derp::of` mapped each failure of the file to `Refusal::usage` (`crates/podssh-cli/src/relay_serve/derp.rs:15`);
   `cover::of` said a missing directory with `Refusal::usage`.
-- Read: T-827 chose a warning for a key that others may read (`crates/podssh-cli/src/relay_serve/certs.rs:232`); its
+- Read: T-827 chose a warning for a key that others may read (`crates/podssh-cli/src/relay_serve/certs.rs:239`); its
   record says the help's words allow it.
 
 ## Approach
@@ -6314,7 +6314,7 @@ session.
 - Read: the role's limits are of each connection; "each link keeps the limits of a session (180 s with no payload, 12
   h, 64 MiB)" and the layer keeps a session whose link is lost for its deadline (`docs/relay.md:1822`).
 - Read: the help of `--idle` (`crates/podssh-cli/src/flags/relay.rs:77`) and the manual's paragraph of the role's
-  limits (`crates/podssh-cli/src/man/notes_relay.rs:189`) said "a session".
+  limits (`crates/podssh-cli/src/man/notes_relay.rs:190`) said "a session".
 
 ## Approach
 
@@ -6696,7 +6696,7 @@ cause: no pair is stored under the label. The manual's EXIT STATUS said neither 
 - Read, at `9574133`: `ssh`'s road to a node says each refusal of `pairs::operator_part` with 255
   (`crates/podssh-cli/src/ssh/node.rs:235`), as each failure of the connection; `operator` and `proxy node://NAME`
   report the refusal's own code, 78 (`crates/podssh-cli/src/pairs.rs:45`).
-- The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:195`) named the connection, the host key and the
+- The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:196`) named the connection, the host key and the
   login, not a node of no pair.
 
 ## Approach

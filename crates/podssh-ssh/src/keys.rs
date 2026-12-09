@@ -107,7 +107,8 @@ impl PublicKeys {
             agent_choice: opts.agent.clone(),
             agent: AgentState::NotTried,
             can_prompt: !opts.batch_mode,
-            passphrase_tries: opts.password_prompts.max(1),
+            // As OpenSSH: as many questions as NumberOfPasswordPrompts, none with 0 (T-1237).
+            passphrase_tries: opts.password_prompts,
             remembered: opts.remembered.clone(),
             log,
             offered: Vec::new(),
@@ -216,8 +217,13 @@ impl PublicKeys {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => format!("{} (no such file)", p.display()),
                 _ => p.display().to_string(),
             };
-            let files: Vec<String> = self.all_files.iter().map(shown).collect();
-            notes.push(if files.is_empty() {
+            // A file with a line of its own below (a refused passphrase) is
+            // not one that "could not be used" with no reason (T-1237).
+            let said = |p: &&PathBuf| self.skipped_encrypted.iter().any(|(s, _)| s == *p);
+            let files: Vec<String> = self.all_files.iter().filter(|p| !said(p)).map(shown).collect();
+            notes.push(if files.is_empty() && !self.skipped_encrypted.is_empty() {
+                "no key was offered: no agent answered, and each key file was skipped as the next lines say".to_string()
+            } else if files.is_empty() {
                 "no key was offered: no key file is configured and no agent answered; use -i FILE".to_string()
             } else {
                 format!(
@@ -304,6 +310,11 @@ impl PublicKeys {
                 Err(_) => credential_store::forget(&self.agent_choice, &target, &self.log).await,
             }
         }
+        if self.passphrase_tries == 0 {
+            let why = "NumberOfPasswordPrompts is 0, which asks no question".to_string();
+            self.skipped_encrypted.push((path.to_path_buf(), why));
+            return None;
+        }
         if !self.can_prompt || !prompt::can_ask() {
             self.skipped_encrypted.push((path.to_path_buf(), prompt::why_not_asked(!self.can_prompt)));
             return None;
@@ -314,7 +325,10 @@ impl PublicKeys {
                 .await
                 .unwrap_or(Err(PromptError::Failed("the prompt thread failed".into())));
             match answer {
-                Ok(p) if p.is_empty() => return None,
+                Ok(p) if p.is_empty() => {
+                    self.skipped_encrypted.push((path.to_path_buf(), "no passphrase was given".into()));
+                    return None;
+                }
                 Ok(p) => match crate::key_file::load(path, Some(p.as_str())) {
                     Ok(key) => {
                         if let Some(memory) = &self.remembered {
@@ -332,7 +346,18 @@ impl PublicKeys {
                 }
             }
         }
+        // Each passphrase was wrong: the final lines say so, where "could
+        // not be used" named no cause (T-1237).
+        self.skipped_encrypted.push((path.to_path_buf(), wrong_passphrases(self.passphrase_tries)));
         None
+    }
+}
+
+/// The cause of an encrypted key that each passphrase given failed to open.
+fn wrong_passphrases(tries: u32) -> String {
+    match tries {
+        1 => "the passphrase given does not open it".into(),
+        n => format!("none of the {n} passphrases given opens it"),
     }
 }
 

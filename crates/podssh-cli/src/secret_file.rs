@@ -31,6 +31,12 @@ use zeroize::Zeroize;
 
 use crate::exitmap::sysexits;
 
+// The reader of a file that holds nothing secret sits beside this one, as
+// the crate's root has no room for another module.
+#[path = "public_file.rs"]
+mod public_file;
+pub use public_file::{public_said, read_public, read_public_text, too_large};
+
 /// The most bytes of a secret file: a token, a lease or a list of share
 /// links fits many times over.
 pub const MOST: u64 = 64 * 1024;

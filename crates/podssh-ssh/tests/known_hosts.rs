@@ -395,3 +395,44 @@ fn cert_authority_refuses_a_certificate_that_fails_a_check() {
         Verdict::Accept => panic!("accepted a certificate of a revoked CA"),
     }
 }
+
+/// A server off port 22 is filed as `[host]:port`; a line for the bare
+/// host holds there too when the port's name knows no key, as OpenSSH
+/// checks again "without port identifier" (T-1236): a `@cert-authority`
+/// line asks for a certificate and accepts one, and a plain key is known
+/// and not recorded. A key that the port's name records otherwise is still
+/// a changed key, and one revoked for the bare host is refused.
+#[test]
+fn a_line_for_the_host_with_no_port_holds_on_another_port() {
+    let log = Log::new(LogLevel::Quiet);
+    let t = now();
+    let ca = |pattern: &str| format!("@cert-authority {pattern} {}\n", seeded(1).public_key().to_openssh().unwrap());
+    let host_a = || Offer::Key(key(A));
+    let good = move || offer(cert(10, 1, CertType::Host, "example.org", t - 60, t + 3600));
+    let other = move || offer(cert(10, 1, CertType::Host, "other.example", t - 60, t + 3600));
+    // (the file, the offer, Ok(()) for an accepted key or Err(the refusal's words))
+    type Row = (String, Box<dyn Fn() -> Offer>, Result<(), &'static str>);
+    let rows: Vec<Row> = vec![
+        (ca("example.org"), Box::new(good), Ok(())),
+        (ca("[example.org]:2204"), Box::new(good), Ok(())),
+        (ca("*"), Box::new(good), Ok(())),
+        (ca("example.org"), Box::new(other), Err("names other.example, not example.org")),
+        (ca("other.example"), Box::new(good), Err("is in no @cert-authority line")),
+        (format!("example.org {A}\n"), Box::new(host_a), Ok(())),
+        (format!("example.org {B}\n"), Box::new(host_a), Err("no ED25519 host key is known")),
+        (format!("[example.org]:2204 {B}\nexample.org {A}\n"), Box::new(host_a), Err("has changed")),
+        (format!("example.org {A}\n@revoked example.org {A}\n"), Box::new(host_a), Err("revoked")),
+    ];
+    for (n, (text, offered, want)) in rows.into_iter().enumerate() {
+        let f = file(&format!("unported-{n}"), &text);
+        let policy = Policy { name: host_name("example.org", 2204), ..strict(&f) };
+        let names_ca = text.starts_with("@cert-authority") && !text.contains("other.example");
+        assert_eq!(podssh_ssh::hostcert::trusted_for(std::slice::from_ref(&f), &policy.name), names_ca, "{text}");
+        match (policy.check_offer(&offered(), &log), want) {
+            (Verdict::Accept, Ok(())) => {}
+            (Verdict::Reject(why), Err(says)) => assert!(why.contains(says), "{text}: {why}"),
+            (got, want) => panic!("{text}: {got:?}, where {want:?}"),
+        }
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), text, "nothing is recorded: {text}");
+    }
+}

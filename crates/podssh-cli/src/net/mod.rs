@@ -318,13 +318,7 @@ fn show(signature: bool, out: &mut dyn Write, err: &mut dyn Write) -> Result<i32
 fn take(file: &str, owner: Option<&str>, err: &mut dyn Write) -> Result<i32, Refusal> {
     let owner = owner.map(owner_named).transpose()?;
     let path = Path::new(file);
-    // FILE missing or unreadable, a directory among them, is 66 as the
-    // manual says; a document that is no net's, 65.
-    let no_input = |why: String| Refusal { message: why, code: sysexits::EX_NOINPUT };
-    if !path.exists() {
-        return Err(no_input(format!("{file}: no such file")));
-    }
-    let text = std::fs::read(path).map_err(|e| no_input(format!("{file}: {}", podssh_ws::text::said(&e))))?;
+    let text = read_file(file, podssh_relay::cache::MAX_FILE)?;
     let signed = sign::of_bytes(path, &text).map_err(|why| Refusal { message: why, code: sysexits::EX_DATAERR })?;
     let doc = &signed.doc;
     let owner_shown = sign::owner_fingerprint(&doc.owner);
@@ -350,6 +344,19 @@ fn take(file: &str, owner: Option<&str>, err: &mut dyn Write) -> Result<i32, Ref
         }
         Err(why) => Err(Refusal { message: format!("{file}: not taken: {why}"), code: sysexits::EX_DATAERR }),
     }
+}
+
+/// The bytes of FILE that a verb of `net` names, at most `most`. FILE
+/// missing or unreadable, a directory, a FIFO and a device among them, is 66
+/// as the manual says; one past the bound, which no document of a net is,
+/// 65. The read neither waits for a writer nor runs past the bound
+/// (T-1235).
+pub(super) fn read_file(file: &str, most: u64) -> Result<Vec<u8>, Refusal> {
+    let path = Path::new(file);
+    crate::secret_file::read_public(path, most).map_err(|e| Refusal {
+        message: format!("{file}: {}", crate::secret_file::public_said(path, &e)),
+        code: if crate::secret_file::too_large(&e) { sysexits::EX_DATAERR } else { sysexits::EX_NOINPUT },
+    })
 }
 
 /// The owner of `--owner KEY`: its fingerprint, or its OpenSSH public key.

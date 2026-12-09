@@ -57,7 +57,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              during the move, which stays. podssh chat: the file of --file or --sendfile cannot be read. podssh edit: the file is not on the host, \
              or is a link that a copy by exec cannot follow; or the editor removed the copy here, so nothing was sent. podssh sftp: the file of -b cannot be read, or a path that a \
              command names is not on the server. \
-             podssh net: the FILE of take, policy set, test or diff, or gateway set is missing or cannot be read. \
+             podssh net: the FILE of take, policy set, test or diff, or gateway set is missing or unreadable, \
+             or no regular file: a FIFO, a device, a directory. \
              podssh agent: a key file is missing or cannot be read, or no passphrase or password came. \
              podssh run: the directory of --from is not there.",
         ),

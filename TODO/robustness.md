@@ -36,7 +36,7 @@ reasons (`crates/podssh-ws/src/close.rs:48`); PEM bundles
 (`PodUtils/podssh:crates/podssh-ws/src/bundle.rs:72`); relay lists and the pool document
 (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:173`, `PodUtils/podssh:crates/podssh-relay/src/pool.rs:153`);
 `known_hosts` lines, in a private function
-(`crates/podssh-ssh/src/known_hosts.rs:250`); the escape filter
+(`crates/podssh-ssh/src/known_hosts.rs:260`); the escape filter
 (`crates/podssh-ssh/src/escape.rs:94`); IRC lines and frames
 (`crates/podssh-core/src/irc/encode.rs:88`,
 `crates/podssh-core/src/irc/framing.rs:110`); the command line
@@ -691,7 +691,7 @@ Read: the candidates, each a pure function or a state machine with no I/O.
   private, but `RelaySession::new` (`PodUtils/podssh:crates/podssh-ws/src/session.rs:114`) takes
   any stream, so a test can drive it.
 - Relay lists and paths (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:173-266`, `crates/podssh-ws/src/names.rs:8-100`).
-- `known_hosts` patterns (`crates/podssh-ssh/src/known_hosts.rs:277-333`).
+- `known_hosts` patterns (`crates/podssh-ssh/src/known_hosts.rs:287-343`).
 - The escape filter, which keeps its state from one read to the next
   (`crates/podssh-ssh/src/escape.rs:94-138`).
 - The sanitizer (`crates/podssh-ws/src/text.rs:12-57`).
@@ -1888,7 +1888,7 @@ ssh -N -L` sees its warnings and errors at `info`.
 lines that `journal::line` writes, and `Log` writes its own to stderr. The client's log has no level
 of warnings: `crates/podssh-ssh/src/options.rs:115-124` lists the levels of `-o LogLevel`, as
 OpenSSH's, and the client's "Warning:" lines are written at INFO, as OpenSSH's `logit` writes them
-(`crates/podssh-ssh/src/hostkey.rs:283` says "Warning: Permanently added"). So:
+(`crates/podssh-ssh/src/hostkey.rs:303` says "Warning: Permanently added"). So:
 
 - The sink is a function that the binary gives podssh-ssh's log once
   (`crates/podssh-ssh/src/log.rs:204`, `copy_lines`), as it gives the hint of an error
@@ -3790,7 +3790,7 @@ home; a number that overflows or an argument that is not UTF-8 can panic a parse
 
 ## Premise
 
-- `crates/podssh-cli/src/ssh/x11.rs:136`: `podssh-x11-PID` in the temporary directory, made with `private_dir`, which
+- `crates/podssh-cli/src/ssh/x11.rs:142`: `podssh-x11-PID` in the temporary directory, made with `private_dir`, which
   takes a directory that exists, and removed at the end of the run.
 - `crates/podssh-cli/src/keygen_cert.rs:151`, `crates/podssh-cli/src/keygen_change.rs:162` and
   `crates/podssh-ssh/src/known_hosts/edit.rs:287`: `.NAME.podssh-new-PID` beside a key or `known_hosts`, made with
@@ -3841,7 +3841,7 @@ all. The end's line does not say what happened: the target was taken and sent no
 
 - `scripts/pod-lab-serve-lane.sh`, rows "an unreachable target" and "a name with no answer": two lines and 31 s behind
   the two classes; one line at once on the host and behind `proxy-only`, whose proxy refuses with 403.
-- `crates/podssh-ssh/src/run.rs:471`: `describe` says "the connection closed unexpectedly" of each end of the stream.
+- `crates/podssh-ssh/src/run.rs:476`: `describe` says "the connection closed unexpectedly" of each end of the stream.
 
 ## Approach
 
@@ -5791,7 +5791,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
 6. The manual: the node's section names the waits and says that the first connect is tried the same way while the node
    runs, and that a TARGET that cannot be reached at the start ends it with 69
    (`crates/podssh-cli/src/man/notes_pair.rs:114`); the exit table's 69 points there
-   (`crates/podssh-cli/src/man/data.rs:70`); the relay's Failover says that a host said as it fails is not said again
+   (`crates/podssh-cli/src/man/data.rs:71`); the relay's Failover says that a host said as it fails is not said again
    (`crates/podssh-cli/src/man/facts.rs:361`).
 7. The asks for podcrates, in one COORD issue `(to podcrates)`, opened as COORD-166 (#389) on 2026-12-04:
    - `pod-dns`, `PodUtils/podcrates:crates/pod-dns/src/lookup.rs`, `without_address` (line 108 at `ccfca29`): an address
@@ -5923,7 +5923,7 @@ Read at `25d667a`:
    current-thread runtime run on `deliver`'s thread, and two tests in one process never meet. A reader that went away
    stays no failure, wherever it was seen.
 2. `run_cp` runs its copy through `deliver`, inside the record's code, as `run` does
-   (`crates/podssh-cli/src/cp/mod.rs:268`). The record's failure of a 74 is `output`, not `connect`
+   (`crates/podssh-cli/src/cp/mod.rs:273`). The record's failure of a 74 is `output`, not `connect`
    (`crates/podssh-cli/src/cp/result.rs:159`), for cp, mv, scp, run and sftp alike.
 3. `each`'s writer returns the first failure of stdout (`crates/podssh-cli/src/each/out.rs:126`); the run says it once
    and gives 74 where each host gave 0 (`crates/podssh-cli/src/each/mod.rs:214`); `--json` writes and flushes its record
@@ -5939,12 +5939,12 @@ Read at `25d667a`:
    stdout could not take its path: WHY; podssh session stop NAME ends it" (`crates/podssh-cli/src/session/start.rs:98`).
    Each exits 74.
 6. cp, mv and scp give 128 + the signal's number: 130 at SIGINT, 143 at SIGTERM, also at a second signal
-   (`crates/podssh-cli/src/cp/mod.rs:450`, `crates/podssh-cli/src/cp/signals.rs:26`); the line says "interrupted by SIGTERM" for the second. `session start` of
+   (`crates/podssh-cli/src/cp/mod.rs:455`, `crates/podssh-cli/src/cp/signals.rs:26`); the line says "interrupted by SIGTERM" for the second. `session start` of
    a name that runs gives 75 (`crates/podssh-cli/src/session/start.rs:50`).
-7. The manual: EXIT STATUS gains 130 and 143 (`crates/podssh-cli/src/man/data.rs:177`), with cp, mv, scp and sftp
+7. The manual: EXIT STATUS gains 130 and 143 (`crates/podssh-cli/src/man/data.rs:178`), with cp, mv, scp and sftp
    (sftp's handling is T-1131's), edit and pipe; 74 names cp, mv, scp, each, mux exec, and what job and session start
-   say (`crates/podssh-cli/src/man/data.rs:107`); 75 names session start's duplicate
-   (`crates/podssh-cli/src/man/data.rs:120`); 66 names edit's link by exec and a copy that the editor removed
+   say (`crates/podssh-cli/src/man/data.rs:108`); 75 names session start's duplicate
+   (`crates/podssh-cli/src/man/data.rs:121`); 66 names edit's link by exec and a copy that the editor removed
    (`crates/podssh-cli/src/man/data.rs:54`). The sections of cp, each, mux, job and session say the same, and cp's
    record lists `output`. `docs/cli.md` (session start) follows.
 

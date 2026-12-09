@@ -27,10 +27,10 @@ Read:
 
 - `resolve` removes `publickey` from the methods when `PubkeyAuthentication`
   is `no` (`crates/podssh-cli/src/ssh/login.rs:63-71`). The chain then
-  never offers a key (`crates/podssh-ssh/src/auth.rs:129-131`).
+  never offers a key (`crates/podssh-ssh/src/auth.rs:132-134`).
 - The denial adds the notes of the keys with no condition
   (`crates/podssh-ssh/src/auth.rs` line 115 at `475aea9`). `PublicKeys::notes` writes "no key
-  was offered" when nothing was offered (`crates/podssh-ssh/src/keys.rs:209-228`).
+  was offered" when nothing was offered (`crates/podssh-ssh/src/keys.rs:210-234`).
 - The reporter's output (GitHub #7): the line
   `Permission denied (publickey,keyboard-interactive).`, the note about
   keyboard-interactive, then the wrong note.
@@ -52,7 +52,7 @@ Read:
 3. When the server does not accept `publickey`, say nothing about keys:
    `-i FILE` cannot help.
 4. Give the note about skipped encrypted keys
-   (`crates/podssh-ssh/src/keys.rs:223-229`) the same condition as step 1.
+   (`crates/podssh-ssh/src/keys.rs:229-235`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:107`),
    so that only the notes change. No document changes: `docs/cli.md:8268-8328`
    already says that a refusal names the remedy.
@@ -128,7 +128,7 @@ sends with its disconnect is not shown at all.
 Read:
 
 - `describe` maps `Disconnect`, `HUP`, `RecvError`, `SendError` and an
-  unexpected EOF to one sentence (`crates/podssh-ssh/src/run.rs:463-469`).
+  unexpected EOF to one sentence (`crates/podssh-ssh/src/run.rs:468-474`).
   `run` prints it first, and the relay's reason second
   (`crates/podssh-ssh/src/run.rs` lines 38-46 at `80f20bf`,
   `crates/podssh-ssh/src/relay_stream.rs:51-67`).
@@ -524,18 +524,18 @@ ends up with pinned keys where the CA was the intent.
 Read:
 
 - `known_hosts` parses the marker (`crates/podssh-ssh/src/known_hosts.rs:34-40`,
-  `crates/podssh-ssh/src/known_hosts.rs:258`), and the lookup uses only lines
+  `crates/podssh-ssh/src/known_hosts.rs:268`), and the lookup uses only lines
   with no marker, besides `@revoked`
-  (`judge`, `crates/podssh-ssh/src/known_hosts.rs:112-129`). `CertAuthority` has two
+  (`judge`, `crates/podssh-ssh/src/known_hosts.rs:122-139`). `CertAuthority` has two
   hits in `crates/` and `docs/`: the definition and the parse.
 - The check takes the plain key of what russh gives
   (`crates/podssh-ssh/src/handler.rs`, line 99 at `33c9a31`). The comment at
   lines 96-98 there says that OpenSSH falls back the
   same way when no CA line matches; podssh never looks for a CA line.
-- The refusal comes from the policy: `crates/podssh-ssh/src/hostkey.rs:197-201`
-  (`yes`), `crates/podssh-ssh/src/hostkey.rs:207-211` (BatchMode),
-  `crates/podssh-ssh/src/hostkey.rs:239-247` (no terminal). `accept-new`
-  records the plain key (`crates/podssh-ssh/src/hostkey.rs:206`). GitHub #29
+- The refusal comes from the policy: `crates/podssh-ssh/src/hostkey.rs:217-221`
+  (`yes`), `crates/podssh-ssh/src/hostkey.rs:227-231` (BatchMode),
+  `crates/podssh-ssh/src/hostkey.rs:259-267` (no terminal). `accept-new`
+  records the plain key (`crates/podssh-ssh/src/hostkey.rs:226`). GitHub #29
   cites line 91 at `22c3b88`, which builds the question about other key types.
 - `ssh-key` 0.7.0-rc.11 is in the tree (`Cargo.lock:7778-7779`).
   `Certificate::validate_at` checks the signature, the SHA-256 fingerprint of
@@ -552,7 +552,7 @@ back to the plain key only when no CA line matches.
    (`crates/podssh-ssh/src/run_config.rs:17-84`) to the algorithms of
    `preferred.key`. A host with no CA line keeps today's negotiation.
 2. Add a lookup of CA keys in `crates/podssh-ssh/src/known_hosts.rs`, beside
-   the `@revoked` arm (`crates/podssh-ssh/src/known_hosts.rs:113-115`). Match CA
+   the `@revoked` arm (`crates/podssh-ssh/src/known_hosts.rs:123-125`). Match CA
    lines with the name `host` or `[host]:port`
    (`crates/podssh-ssh/src/known_hosts.rs:89-96`).
 3. In `check_server_key` (`crates/podssh-ssh/src/handler.rs:166-210`), branch on
@@ -682,7 +682,7 @@ Read:
   (`crates/podssh-ssh/src/known_hosts.rs`, lines 100-105 at `bc59415`). A key recorded in an
   unreadable file never makes a key "changed".
 - The lookup runs before `record`, so a changed or revoked key in a readable
-  file is still refused (`crates/podssh-ssh/src/hostkey.rs:96-169`).
+  file is still refused (`crates/podssh-ssh/src/hostkey.rs:96-174`).
 - `podssh doctor` fails when the default file cannot be written
   (`crates/podssh-cli/src/doctor/host.rs:84-111`).
 
@@ -691,10 +691,10 @@ Not measured here: each case needs a server.
 ## Approach
 
 1. In `entries_for` (now `scan` and `read_file`,
-   `crates/podssh-ssh/src/known_hosts.rs:149-205`), tell a
+   `crates/podssh-ssh/src/known_hosts.rs:159-215`), tell a
    missing file (NotFound) from a file that cannot be read (another error,
    or not a regular file). Give the unreadable files to the policy.
-2. In `Policy::check` (`crates/podssh-ssh/src/hostkey.rs:96-169`), refuse an
+2. In `Policy::check` (`crates/podssh-ssh/src/hostkey.rs:96-174`), refuse an
    unknown key under `accept-new` and `no` when a user file exists and cannot
    be read: podssh cannot verify. Name the file, the error, and the remedy
    (`-o UserKnownHostsFile=FILE`, or the fingerprint of T-031).
@@ -793,19 +793,19 @@ recorded, and later each is accepted as known.
 ## Premise
 
 Read: the check reads the files, then `record` appends; nothing between them
-sees another process (`crates/podssh-ssh/src/hostkey.rs:96-169`,
+sees another process (`crates/podssh-ssh/src/hostkey.rs:96-174`,
 `crates/podssh-ssh/src/hostkey.rs`, lines 190-202 at `b657023`). `append`
 opens the file for appending and writes one line
 (`crates/podssh-ssh/src/known_hosts.rs`, lines 281-314 at `b657023`),
 so two lines do not mix, but nothing stops the second record. A lookup
 accepts a key that any plain line of the host holds
-(`crates/podssh-ssh/src/known_hosts.rs:116-119`), so two recorded keys of one
+(`crates/podssh-ssh/src/known_hosts.rs:126-129`), so two recorded keys of one
 type are both "known". OpenSSH appends the same way (not measured here). Not
 measured: a race needs two processes; the test below makes it certain.
 
 ## Approach
 
-1. In `append` (`crates/podssh-ssh/src/known_hosts.rs:335-412`), lock the open
+1. In `append` (`crates/podssh-ssh/src/known_hosts.rs:345-422`), lock the open
    file with `std::fs::File::try_lock`. It is stable since Rust 1.89, the
    minimum that `crates/podssh-ssh/Cargo.toml:8` declares, and it needs no new
    dependency (`flock` on Unix, `LockFileEx` on Windows). Try again for 5 s at
@@ -813,7 +813,7 @@ measured: a race needs two processes; the test below makes it certain.
 2. Under the lock, read the file again and look the name up. The same key:
    write nothing. Another key of the same type: return a new result, and let
    `record` refuse with the changed-key message
-   (`crates/podssh-ssh/src/hostkey.rs:370-394`). Else append.
+   (`crates/podssh-ssh/src/hostkey.rs:390-414`). Else append.
 3. Hold the lock only for the read and the write, never across a prompt.
 4. When the file system refuses locks, append as today, with a verbose note
    (a fallback that says so, `AGENTS.md:479`).
@@ -888,8 +888,8 @@ Read: each hop gets its own name for the check, its host and its port, as
 `crates/podssh-ssh/src/known_hosts.rs:89-96`). `HostKeyAlias` applies to the
 destination only (`crates/podssh-ssh/src/run.rs`, lines 270-273 at `e85e6d2`). The order of
 host-key algorithms comes from the keys recorded for that hop
-(`crates/podssh-ssh/src/run.rs:458-480`). The gate's check "-J through
-OpenSSH to Dropbear" (`scripts/interop.sh:355-356`) passes only when this
+(`crates/podssh-ssh/src/run.rs:463-485`). The gate's check "-J through
+OpenSSH to Dropbear" (`scripts/interop.sh:357-358`) passes only when this
 holds: both hops are 127.0.0.1, both keys are Ed25519 and differ, and each
 is recorded under its own port.
 
@@ -953,8 +953,8 @@ filed as it is, with no port, as OpenSSH files it (the Correction).
   `-o HostKeyAlias=ghalias`: after the change podssh filed `ghalias`, as OpenSSH
   10.3p1 did, and under `StrictHostKeyChecking=yes` each tool took the key that
   the other had filed and went on to the login.
-- A new harness, `scripts/interop-hostkeys.sh:1-58`, sourced after the check of
-  `-J` (`scripts/interop.sh:357-358`), has four checks (its floor is 4):
+- A new harness, `scripts/interop-hostkeys.sh:1-59`, sourced after the check of
+  `-J` (`scripts/interop.sh:359-360`), has four checks (its floor is 4):
   `hostkeys.jump_names`, from an empty file under accept-new, `-J` through
   OpenSSH to Dropbear files `[127.0.0.1]:2201` and `[127.0.0.1]:2203`;
   `hostkeys.jump_changed`, with the jump's key changed, exits 255 with a
@@ -992,13 +992,13 @@ and no other.
 ## Premise
 
 - Read: the host-key question accepts a typed fingerprint
-  (`crates/podssh-ssh/src/hostkey.rs:231-255`), and an `SSH_ASKPASS` program
+  (`crates/podssh-ssh/src/hostkey.rs:251-275`), and an `SSH_ASKPASS` program
   can answer it (`crates/podssh-ssh/src/prompt.rs:50-73`). A script then
   needs an askpass program that it can run, which a noexec sandbox can
   refuse.
 - Read: OpenSSH has no keyword for this. podssh refuses
   `KnownHostsCommand` (`crates/podssh-cli/src/ssh/options.rs:297-301`,
-  `crates/podssh-cli/src/ssh/keywords.rs:142`).
+  `crates/podssh-cli/src/ssh/keywords.rs:143`).
 - Measured, offline (`PODSSH_OFFLINE=1`):
   `podssh ssh --host-key-fingerprint SHA256:abc example.invalid true` gives
   `unknown flag '--host-key-fingerprint'`, exit 64.
@@ -1013,8 +1013,8 @@ and no other.
    `Policy` (`crates/podssh-ssh/src/hostkey.rs:24-47`), for the destination
    only, as `HostKeyAlias` (`crates/podssh-ssh/src/run.rs:309-315`).
 3. In `Policy::check`, refuse a revoked key and a changed key first, as today
-   (`crates/podssh-ssh/src/hostkey.rs:155-158`). Then accept a key whose SHA-256
-   fingerprint (`crates/podssh-ssh/src/known_hosts.rs:428-431`) is in the
+   (`crates/podssh-ssh/src/hostkey.rs:160-163`). Then accept a key whose SHA-256
+   fingerprint (`crates/podssh-ssh/src/known_hosts.rs:438-441`) is in the
    list, and record nothing. Refuse any other key, also under `accept-new`
    and `no`, with the fingerprint seen and the ones expected.
 4. Jump hops keep the normal policy; say so in the help.
@@ -1338,9 +1338,9 @@ runs: with no user database entry, OpenSSH's programs stop at once
 - Read: podssh uses an agent that `SSH_AUTH_SOCK` names, today. On Unix it
   connects to that socket, or to `IdentityAgent PATH`; on Windows it tries
   the named pipe of `SSH_AUTH_SOCK`, then the pipe of the OpenSSH agent, then
-  Pageant (`crates/podssh-ssh/src/keys.rs:353-393`, `connect_agent`). It offers the agent's
-  keys first (`crates/podssh-ssh/src/keys.rs:236-310`), and skips the agent's
-  certificates (`crates/podssh-ssh/src/keys.rs:244-247`).
+  Pageant (`crates/podssh-ssh/src/keys.rs:378-418`, `connect_agent`). It offers the agent's
+  keys first (`crates/podssh-ssh/src/keys.rs:242-321`), and skips the agent's
+  certificates (`crates/podssh-ssh/src/keys.rs:250-253`).
 - Read: russh 0.64.1, which the binary links, has an agent server
   (`russh::keys::agent::server::serve`): identities, signatures, add and
   remove, lock, and the lifetime and confirm constraints. It has no handler
@@ -1733,7 +1733,7 @@ gives the extension messages and the exit codes; the manual's EXIT STATUS has 65
   source; the tests of the password and of keyboard-interactive failed.
 - The doctor's tests failed in their first run on this host, where no agent runs: russh's stream
   to Pageant opens when no Pageant runs, and closes at the first request, so the line said FAIL.
-  podssh now asks for Pageant's window first (`crates/podssh-ssh/src/keys.rs:377-381`), which also
+  podssh now asks for Pageant's window first (`crates/podssh-ssh/src/keys.rs:402-406`), which also
   spares `podssh ssh` that stream, and reads an agent that closes the connection at the store's
   question as one with no store (`crates/podssh-ssh/src/credential_store.rs:366-373`). The
   doctor's tests: 10 passed, on Windows and in the build image.
@@ -1773,10 +1773,10 @@ with the key file of one, and has no agent to hold one.
   exit 64, and writes nothing.
 - Read: the default key files leave out the types of security keys
   (`crates/podssh-ssh/src/options.rs`, lines 392-399 at `c7c5aa6`). `known_hosts::key_type` names
-  them (`crates/podssh-ssh/src/known_hosts.rs:418-419`), and `ssh-key`
+  them (`crates/podssh-ssh/src/known_hosts.rs:428-429`), and `ssh-key`
   0.7.0-rc.11 has their algorithms.
 - Read: podssh offers each key that an agent lists
-  (`crates/podssh-ssh/src/keys.rs:236-310`), so an `sk-` key in OpenSSH's
+  (`crates/podssh-ssh/src/keys.rs:242-321`), so an `sk-` key in OpenSSH's
   `ssh-agent`, with its device present, can work today. Not measured.
 - Read: `-I` (PKCS#11) is refused by name
   (`crates/podssh-cli/src/flags.rs:280-283`).
@@ -2058,7 +2058,7 @@ Not measured: it needs a server that stalls.
    (line 148 at `8d668b7` there), keyboard-interactive (`crates/podssh-ssh/src/auth.rs`
    lines 162-165 and 194 at `8d668b7`) and the password (lines 214-218 at `8d668b7` there).
 3. Do not count a local prompt: each prompt runs before its request
-   (`crates/podssh-ssh/src/auth.rs:240-245`). Pitfall: an agent that asks its
+   (`crates/podssh-ssh/src/auth.rs:285-290`). Pitfall: an agent that asks its
    user to confirm a signature (`ssh-add -c`) runs inside the agent request.
 4. On expiry, end with 255, and name the step, as "HOST did not answer the
    publickey request within 60 s".
@@ -2573,7 +2573,7 @@ its caller for a signature, it takes the caller's messages until one is a signat
 other (lines 287-299).
 
 Read: podssh offers the next key after a signature that failed
-(`crates/podssh-ssh/src/keys.rs:271`).
+(`crates/podssh-ssh/src/keys.rs:277`).
 
 ## Approach
 
@@ -2598,7 +2598,7 @@ the agent's error, as now; the test fails.
 that each server decodes and none verifies, of the key's own kind: Ed25519 64 bytes of zero, RSA
 zeros of the modulus's length, ECDSA r and s of 1 (`crates/podssh-ssh/src/answer.rs:48-106`); an
 empty one, the first try, made russh's server close the session, as it cannot decode it. The login
-says why at `-v` and goes on with the next key (`crates/podssh-ssh/src/keys.rs:263`).
+says why at `-v` and goes on with the next key (`crates/podssh-ssh/src/keys.rs:269`).
 - `cargo test -p podssh-ssh --lib -- agent_sign`: 1 passed, on Windows: for an Ed25519, an ECDSA
   and an RSA key whose agent refuses to sign, russh's server in the process refused the signature
   that stood in, and a key file logged in at once on the same connection. Planted: the agent's
@@ -2619,7 +2619,7 @@ says why at `-v` and goes on with the next key (`crates/podssh-ssh/src/keys.rs:2
 ## Problem
 
 `podssh ssh -i FILE` asks for the passphrase of a key only when russh says that it is encrypted
-(`crates/podssh-ssh/src/keys.rs:278-279`). russh says so for a key of OpenSSH and for an RSA key
+(`crates/podssh-ssh/src/keys.rs:284-285`). russh says so for a key of OpenSSH and for an RSA key
 in PEM, but not for three others. An encrypted key of PKCS#8 (`BEGIN ENCRYPTED PRIVATE KEY`) is
 read as a plain one, and fails on its DER. An encrypted key of PuTTY fails with ssh-key's "private
 key is encrypted". A key in PEM encrypted with another cipher than AES-128-CBC is read as a plain
@@ -2669,7 +2669,7 @@ Plant: answer as russh does, with no look at the text; the tests of the question
 ## Done
 
 2026-10-11. `podssh_ssh::key_file` (`crates/podssh-ssh/src/key_file.rs:25-43`) reads each key
-file: `podssh ssh -i` (`crates/podssh-ssh/src/keys.rs:270-315`), `podssh agent add` and
+file: `podssh ssh -i` (`crates/podssh-ssh/src/keys.rs:276-326`), `podssh agent add` and
 `add-passphrase`, and `podssh keygen -p` and `-c`. It finds an encrypted key by its text (a PEM key
 with `Proc-Type: 4,ENCRYPTED`, `BEGIN ENCRYPTED PRIVATE KEY`, a PuTTY key whose `Encryption` is
 not `none`) and answers "encrypted" with no passphrase. It decrypts a PEM key of AES-128-CBC,
@@ -3596,7 +3596,7 @@ as the server's are russh's.
   russh's words after (`crates/podssh-ssh/src/session.rs`, lines 62-63 at `582b1bf`), and that
   open has no limit, where the exec's and SFTP's have one (`crates/podssh-ssh/src/exec.rs:85`,
   `crates/podssh-ssh/src/sftp/mod.rs:174`). `describe` reads `Disconnect` and `SendError` as a
-  connection that closed (`crates/podssh-ssh/src/run.rs:466-468`); the session's open does not
+  connection that closed (`crates/podssh-ssh/src/run.rs:471-473`); the session's open does not
   call it. The other opens give one line for each error alike (read at `582b1bf`:
   `crates/podssh-ssh/src/exec.rs` line 84, `crates/podssh-ssh/src/mux/msession.rs` line 65,
   `crates/podssh-ssh/src/sftp/mod.rs` line 170, `crates/podssh-cli/src/ping/far.rs` line 51).
@@ -6691,8 +6691,8 @@ KEY". The `--sudo` path names it.
 
 ## Premise
 
-- Read: `decrypt` (`crates/podssh-ssh/src/keys.rs:308`) kept the path alone for both causes, and dropped the error of
-  the question (now `crates/podssh-ssh/src/keys.rs:330`); the note had one fixed reason. The same fixed
+- Read: `decrypt` (`crates/podssh-ssh/src/keys.rs:319`) kept the path alone for both causes, and dropped the error of
+  the question (now `crates/podssh-ssh/src/keys.rs:344`); the note had one fixed reason. The same fixed
   words were in the notes of keyboard-interactive and password (`crates/podssh-ssh/src/auth.rs:261`) and of a
   security key's PIN.
 
@@ -7282,7 +7282,7 @@ where `cp` gives 66 for a missing source.
    `-E` and `--record`, first in `run_ssh` and in `run_run`: 73, "nothing ran".
 2. A file of `-E` or `--record` that still cannot be made (a mode, a file that exists) is 73 too.
 3. `run --from` that is not there: 66, "--from DIR: no such file or directory"
-   (`crates/podssh-cli/src/run_cmd/mod.rs:233`); one that is a file stays 64.
+   (`crates/podssh-cli/src/run_cmd/mod.rs:237`); one that is a file stays 64.
 4. EXIT STATUS's rows of 66 and 73, `--record`'s note, and `docs/cli.md` ("Exit codes").
 
 ## Decision
@@ -8608,7 +8608,7 @@ passed); clippy and fmt of the gate clean. Live, `test.rebex.net` with an askpas
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8633,9 +8633,54 @@ podssh 255. The match of a CA line against the host is in `crates/podssh-ssh/src
 3. An interop test against OpenSSH's `sshd` with a host certificate on a port other than 22, for the bare name, the
    `[host]:port` form and `*`, beside OpenSSH's `ssh` with the same file.
 
+## Decision
+
+1. OpenSSH's rule, as its `sshconnect.c` has it (`check_host_key`): when the name with the port, `[host]:port`, gives
+   no key of the type offered (`HOST_NEW`), no `HostKeyAlias` is set and the port is not 22, it checks again "without
+   port identifier", under the bare host, read only and quiet; a key or a CA found there is taken ("found matching key
+   w/out port"), and nothing is recorded. That holds for a plain key as for a certificate, so podssh does both: one
+   rule, `known_hosts::without_port`. Lost: the certificate alone, which would leave a plain key of the bare host
+   refused on another port where OpenSSH takes it (the same rule, half kept).
+2. The cause had two parts. `hostcert::trusted_for` looked for a CA line under `[127.0.0.1]:2204` alone, so podssh did
+   not ask the server for a certificate at all; the server gave its plain key, and the refusal was "no ED25519 host key
+   is known". And `hostcert::check` read the entries of `[host]:port` alone. Both now read the bare host's lines when
+   the port's name has none that serve (`entries_of`).
+3. The safe side where the two reads differ from OpenSSH: a key revoked under the bare host is refused (OpenSSH's
+   quiet second read fails and the key stays new for the port's name, which `accept-new` would record); a key that the
+   bare host records otherwise is not "changed" (the key stays new for `[host]:port`, as in OpenSSH's quiet read). A
+   name that the port's lines record otherwise is changed, as before. A certificate of a named CA that fails a check is
+   refused with the check, as for a name with no port (OpenSSH falls back to its plain key; T-027 chose the refusal).
+4. `HostKeyAlias` gives a name with no port, so there is no second read, as in OpenSSH; an alias written as
+   `[host]:port` is read as a port's name. Lost: a flag of the policy that says whether an alias gave the name, a
+   field more in each of the six places that build a `Policy`, for an alias that nobody writes.
+5. The order of host-key algorithms (`run_config.rs`) still reads the port's name alone: OpenSSH's
+   `order_hostkeyalgs` reads the name with the port too.
+6. Approach item 2 holds already: a CA line that names the host and a certificate that fails says the check that
+   failed (`hostcert::check`'s refusals, T-027).
+
 ## Prove
 
 `cargo test -p podssh-cli` (the interop test with `sshd`); the lead's reproduction gives 0 for both clients.
+
+## Correction
+
+The match is not in the directory `crates/podssh-ssh/src/known_hosts/` (its `edit.rs` and `lock.rs` edit and lock
+the file): the lookup is `crates/podssh-ssh/src/known_hosts.rs`, the check of a certificate
+`crates/podssh-ssh/src/hostcert.rs`, the policy `crates/podssh-ssh/src/hostkey.rs`, and the ask of a certificate
+`crates/podssh-ssh/src/run_config.rs` (through `hostcert::trusted_for`).
+
+## Done
+
+Merged 2026-12-09, Linux x86_64. `known_hosts::without_port` (OpenSSH's second look "without port identifier"), used by
+`hostcert::trusted_for` and `check` and by `Policy::without_port` (`hostkey.rs`): off port 22, a line for the bare host
+holds where `[HOST]:PORT` knows no key and names no CA; a key that the port's name records otherwise is still a changed
+key, and one revoked for the bare host is refused. The manual (`notes_ssh.rs`) and `docs/cli.md` say the rule. At the
+merge the new table test's closures borrowed a local past its life (made `move`). Measured: `cargo test -p podssh-ssh
+--lib` 727 passed, `--test known_hosts` 19 (with `a_line_for_the_host_with_no_port_holds_on_another_port`, nine rows);
+clippy clean. Live, the lead's reproduction: OpenSSH 9.6p1's `sshd` with a host certificate on a random port,
+`@cert-authority 127.0.0.1 CA` alone, `StrictHostKeyChecking=yes`: `podssh ssh --direct` logs in (0), as OpenSSH's `ssh`
+does. The interop checks `hostkeys.unported_ca_bare`, `_ca_any` and `_key_bare` (`scripts/interop-hostkeys.sh`, in the
+baseline) run in the build image with T-251's checks.
 
 # T-1237: `podssh ssh` after wrong passphrases and passwords says "Permission denied ()" and "no key was offered"; `NumberOfPasswordPrompts=0` still asks
 
@@ -8644,7 +8689,7 @@ podssh 255. The match of a CA line against the host is in `crates/podssh-ssh/src
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8668,10 +8713,56 @@ password prompts are in `crates/podssh-ssh/src/auth.rs` and its callers.
    passphrase was refused is not "not offered").
 3. `NumberOfPasswordPrompts=0` asks no password, as OpenSSH; a table test of 0, 1 and 2.
 
+## Decision
+
+1. The cause of "Permission denied ()": russh answers a request whose connection the server closed as a failure with
+   an empty list (`wait_recv_reply` of `vendor/russh/src/client/mod.rs`), and OpenSSH's `sshd` sends its disconnect
+   "Too many authentication failures" before the failure. The refusal now names the last list that was not empty
+   (`listed` in `auth::authenticate`), and `run.rs` adds the server's disconnect to the refusal as T-1234 added it to a
+   broken exchange: "the server ended the connection: Too many authentication failures (...)". Lost: a refusal turned
+   into a broken exchange (69 in `cp`), which would hide that the server refused each method.
+2. "Permission denied, please try again." is said before each question after a refused typed password, as OpenSSH's
+   `userauth_passwd` does (`attempt != 1`): three wrong passwords give two such lines and then the last line, as
+   OpenSSH gives. At ERROR, as OpenSSH's `error()`, so `-q` hides it. The last lines add "password was refused: the
+   server took none of the N passwords typed".
+3. A key whose passphrases were each wrong is a line of its own, "skipped encrypted key(s) FILE: none of the 3
+   passphrases given opens it" (or "no passphrase was given"); the line "no key was offered" lists only the key files
+   that have no line of their own, and with none left says "no agent answered, and each key file was skipped as the
+   next lines say", with no `-i FILE`, which would not help.
+4. `NumberOfPasswordPrompts=0` asks no question, as OpenSSH: no passphrase (OpenSSH's `load_identity_file` tries the
+   empty one alone), no password, no keyboard-interactive answer; each says why in the last lines. One call of
+   password and of keyboard-interactive still goes, for a password that asks nobody (podssh agent's, T-228, and the
+   one this run took, T-137). Lost: 0 as "no password method at all", which would drop the agent's password, which
+   OpenSSH does not have and the user set up on purpose. One rule, `auth::turn`, with the table test of 0, 1, 2 and 3.
+5. The interop checks go in a part of their own, `scripts/interop-auth.sh` (`scripts/interop.sh` is at its 500
+   lines), with an `sshd` of `MaxAuthTries 2` on port 2215 for the disconnect. No `cargo test` can log in with a
+   password: the native harness (`crates/podssh-cli/tests/live_harness/sshd.rs`) runs `sshd` as the user, with no
+   password to check.
+
 ## Prove
 
 `cargo test -p podssh-cli` (a test against `sshd` with a wrong passphrase and wrong passwords: the lines and 255), and
 by hand beside OpenSSH's `ssh`.
+
+## Correction
+
+Approach item 1 says "as each refused answer"; OpenSSH says the line before the next question, not after the last
+answer (Decision item 2). The passphrase's count is in `crates/podssh-ssh/src/keys.rs` too, beside `auth.rs`.
+
+## Done
+
+Merged 2026-12-09, Linux x86_64. `crates/podssh-ssh/src/auth.rs` (`Tally`, `turn`: one rule for the count of questions;
+the last non-empty list of methods), `keys.rs` (a refused passphrase named with its count), `run.rs` (the disconnect's
+text after a refusal), the help of `NumberOfPasswordPrompts`, `docs/cli.md`; `scripts/interop-auth.sh` with four checks
+in the baseline. Measured: `cargo test -p podssh-ssh --lib` 727 passed (`password_prompts_bound_the_questions_and_zero_asks_none`
+among them), `cargo test -p podssh-cli --lib` 1691; clippy clean. Live against OpenSSH 9.6p1's `sshd` (passwords on),
+beside OpenSSH's `ssh` with the same `SSH_ASKPASS` that answers wrongly: podssh says `Bad passphrase for pk.` three
+times, `Permission denied, please try again.` twice, then `root@127.0.0.1: Permission denied (publickey,password).` with
+the notes `password was refused: the server took none of the 3 passwords typed` and `skipped encrypted key(s) pk: none of
+the 3 passphrases given opens it` (255); OpenSSH says the same two try-again lines and the same last line (255). With
+`-o NumberOfPasswordPrompts=0`, askpass is asked nothing, and the note says `password authentication was skipped:
+NumberOfPasswordPrompts is 0, which asks no question` (255). `INTEROP_ONLY=auth` runs in the build image with T-251's
+checks.
 
 # T-1238: The smaller lines of the eighth outside pass
 

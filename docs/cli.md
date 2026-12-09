@@ -8819,6 +8819,13 @@ nothing did), and why.
   waited for ever (GitHub #114). A key is the console's answer; a focus, a
   mouse or a size is taken from it, and the wait goes on.
 - `-o BatchMode=yes` makes each prompt a refusal.
+- `-o NumberOfPasswordPrompts=N` bounds the questions for a password, for
+  each key's passphrase and for keyboard-interactive, 3 by default; 0 asks
+  none, as OpenSSH (T-1237). A password that the server refuses is followed
+  by OpenSSH's `Permission denied, please try again.` before the next
+  question. The last line names the server's methods, also when the server
+  ended the connection after too many failures, whose words follow it; a key
+  whose passphrase was refused is named with that cause.
 - A changed host key is refused, also on a terminal.
   So it is under `StrictHostKeyChecking=no`, where OpenSSH warns, turns off
   passwords and forwarding, and logs in with a key (T-225).
@@ -8831,6 +8838,11 @@ nothing did), and why.
   (an expired one names this host's clock, which `podssh doctor` checks),
   and one from a CA that no line names is checked as its plain key. podssh
   asks for a principal where OpenSSH takes a certificate with none.
+- Off port 22 a host is filed as `[HOST]:PORT`. When no line for that
+  name knows the key, or no `@cert-authority` line for it names the CA, the
+  lines for `HOST` alone are read too, as OpenSSH reads them "without port
+  identifier" (T-1236): a key known there is accepted and not recorded, one
+  revoked there is refused. `HostKeyAlias` has no port, and no second read.
 - Under `accept-new` and `no`, a key that podssh cannot verify is refused
   (T-028): one that no readable file knows while a user `known_hosts` file
   exists and cannot be read (a directory, a FIFO, no permission), as a key

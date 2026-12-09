@@ -126,15 +126,17 @@ pub fn of_bytes(path: &Path, text: &[u8]) -> Result<Signed, String> {
         return verify_signed(text).map_err(|why| format!("{shown}: {why}"));
     }
     let sig_path = PathBuf::from(format!("{}.sig", path.display()));
-    let signature = std::fs::read(&sig_path).map_err(|e| match e.kind() {
+    // A signature is far smaller than the document's own bound; the read of
+    // a FIFO or a device beside the document stops at once (T-1235).
+    let signature = crate::secret_file::read_public(&sig_path, podssh_relay::cache::MAX_FILE).map_err(|e| match e.kind() {
         // The cause in podssh's words: what a document must have, not the
-        // system's line about a path that the user never typed.
+        // system's line about a path that the user never typed (T-1238).
         std::io::ErrorKind::NotFound => format!(
             "{shown} holds no signature, and {} does not exist: sign the document with ssh-keygen -Y sign -n {NAMESPACE}, \
              which writes it, or take a document that podssh net made",
             sig_path.display()
         ),
-        _ => format!("{shown} holds no signature, and {}: {}", sig_path.display(), podssh_ws::text::said(&e)),
+        _ => format!("{shown} holds no signature, and {}: {}", sig_path.display(), crate::secret_file::public_said(&sig_path, &e)),
     })?;
     verify(text, &signature).map_err(|why| format!("{shown}: {why}"))
 }

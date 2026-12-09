@@ -195,10 +195,16 @@ impl Tree {
     }
 }
 
+/// The most bytes of an exclude file: patterns of a tree fit many times
+/// over.
+pub const EXCLUDES_MOST: u64 = 1 << 20;
+
 /// The patterns of an exclude file: one a line; an empty line, and a line
-/// that starts with `#`, are none.
+/// that starts with `#`, are none. A FIFO or a device is refused at once,
+/// and a file past [`EXCLUDES_MOST`] is `FileTooLarge` (T-1235); the
+/// caller says each with `secret_file::public_said`.
 pub fn read_excludes(path: &Path) -> std::io::Result<Vec<String>> {
-    let text = std::fs::read_to_string(path)?;
+    let text = crate::secret_file::read_public_text(path, EXCLUDES_MOST)?;
     Ok(text
         .lines()
         .map(|l| l.trim_end_matches('\r'))
