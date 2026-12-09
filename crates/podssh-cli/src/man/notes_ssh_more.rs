@@ -234,10 +234,12 @@ pub(super) const MORE: &[&str] = &[
      takes that option (Linux and macOS).",
     "upterm://SESSION@HOST[:PORT] reaches a session of upterm's host (owenthereal/upterm) as its guests \
      reach it: a WebSocket to the uptermd at HOST, port 443 by default, through HTTPS_PROXY when one is set, its TLS \
-     checked with podssh's trust. Then SSH runs inside it as the user SESSION, the session's ID that its host shows. \
+     checked with podssh's trust. Then SSH runs inside it as the user SESSION, the whole user of the ssh line that its host shows (an ID, and often a colon and \
+     the node's address in base64 after it). \
      It logs in with your keys, which uptermd checks against the host's list. uptermd's host key \
      is a certificate: known_hosts checks it under the @cert-authority line that upterm gives for its \
-     server, for the name [HOST]:443, as upterm's own client keys it. As the destination it is the \
+     server, for the name [HOST]:443, as upterm's own client keys it, and the certificate must name the HOST that you give, as upterm's own client \
+     checks. As the destination it is the \
      session, the host's shared terminal. As the first hop of -J it carries the next hop in a direct-tcpip channel to \
      the host's loopback. upterm host lets a guest forward there (its forwarding allowed to loopback). So the host's \
      own sshd checks you end to end: podssh ssh -J \

@@ -418,7 +418,8 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   guests reach it (T-495).** A WebSocket to the uptermd at HOST, port 443
   by default, through `HTTPS_PROXY` when one is set, its TLS checked with
   podssh's trust (`crates/podssh-ws/src/upterm.rs`): the upgrade of `/`
-  with `Authorization: Basic` of `SESSION:` and `Upterm-Client-Version:
+  with `Authorization: Basic` of `SESSION` (a bare ID gets a colon and no
+  node; `ID:NODE`, the user that upterm 0.41 prints, goes as it is) and `Upterm-Client-Version:
   SSH-2.0-upterm-client-client`, as `upterm proxy wss://SESSION@HOST`
   sends them; then SSH inside it as the user SESSION, with the user's keys,
   which uptermd checks against the host's list. uptermd's host key is a

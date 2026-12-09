@@ -1198,3 +1198,4 @@ repository and CI).
 | [T-1189](serve.md) | P2 | S | M10 | defect | open | A key added to `authorized_keys` after serve started is refused with no word of SIGHUP |
 | [T-1190](multi.md) | P1 | S | M10 | defect | done | The job tests' harness ends the user's own tmux server when the suite runs inside tmux |
 | [T-1191](repo.md) | P1 | M | M10 | defect | partial | The whole suite on a fresh Debian 13 host, as root in a user namespace: seven targets fail |
+| [T-1192](mesh.md) | P1 | S | M10 | defect | partial | The upterm interop has failed in each run since it was added: upterm 0.41's session IDs and its certificate's name |

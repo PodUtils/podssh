@@ -61,7 +61,7 @@ pub fn destination(text: &str) -> Result<Option<(Option<String>, Target)>, Strin
     let form =
         || format!("{text:?}: give it as {SCHEME}SESSION@HOST[:PORT], with the session's ID that its host shows");
     let (session, place) = rest.trim_end_matches('/').split_once('@').ok_or_else(form)?;
-    if session.is_empty() || !session.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) {
+    if !session_ok(session) {
         return Err(form());
     }
     let default = if tls { TLS_PORT } else { 80 };
@@ -78,6 +78,13 @@ pub fn destination(text: &str) -> Result<Option<(Option<String>, Target)>, Strin
     }
     let server = Server { host, port, tls, session: session.to_string() };
     Ok(Some((Some(session.to_string()), Target { server })))
+}
+
+/// The SSH user of upterm 0.41's `sshCommand`: the ID (ASCII letters and digits) and, on an uptermd
+/// that routes by node (its default), `:` and the node's address in URL-safe base64 (`-_`, `=` padding).
+/// A space, `@`, `/` and control bytes are never in one.
+fn session_ok(session: &str) -> bool {
+    !session.is_empty() && session.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.:=".contains(&b))
 }
 
 /// `HOST[:PORT]` or `[V6][:PORT]`, the port `default` when none is given.
@@ -160,11 +167,27 @@ mod tests {
     }
 
     #[test]
+    fn upterm_a_session_id_of_uptermd_0_41_s_form_is_taken_whole() {
+        // upterm v0.41.0, server/session.go Register + routing/routing.go
+        // EmbeddedEncodeDecoder.Encode: ID ":" base64.URLEncoding(node address).
+        for user in ["Ab3dEfGhIjKlMnOpQrSt:MTcyLjE4LjAuMjoyMjIy", "Ab3dEfGhIjKlMnOpQrSt:Zm9vYg==", "a-b_c.d:eA==", "x:-_-_"] {
+            let (ssh_user, t) = destination(&format!("upterm+ws://{user}@127.0.0.1:18470")).unwrap().unwrap();
+            assert_eq!(ssh_user.as_deref(), Some(user), "{user}");
+            assert_eq!(t.server.session, user);
+            assert_eq!(t.shown(), format!("upterm+ws://{user}@127.0.0.1:18470"));
+        }
+    }
+
+    #[test]
     fn upterm_a_bad_form_or_ws_to_another_host_is_refused() {
         for bad in [
             "upterm://uptermd.test",
             "upterm://@uptermd.test",
             "upterm://a b@uptermd.test",
+            "upterm://a/b@uptermd.test",
+            "upterm://a\u{1}b@uptermd.test",
+            "upterm://a\tb:eA==@uptermd.test",
+            "upterm://a:b@c@uptermd.test",
             "upterm://abc@",
             "upterm://abc@uptermd.test:0",
             "upterm://abc@uptermd.test:http",

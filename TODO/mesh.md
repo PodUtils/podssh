@@ -18424,3 +18424,111 @@ word, a net is held, the net has no member of that name (nor a removed one), no 
 flag_table`, `--test ssh_args`, clippy: passed. Not written: a process test against a relay stand-in that refuses a
 name (the harness of `--test net` has none).
 
+# T-1192: The upterm interop has failed in each run since it was added: upterm 0.41's session IDs and its certificate's name
+
+**Source:** the run of `upterm-interop.yml` at `b01d0c2` (48269558133), 2026-12-09; the same three failures at `cdb46f8` (2026-11-09) and in each run since
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`scripts/interop-upterm.sh` against upterm 0.41.0 and its own uptermd passes 2 of 5 in each run since T-495 added it,
+and the record did not know:
+
+- `upterm.hop` and `upterm.cert`: `podssh ssh -J "upterm+ws://SESSION@127.0.0.1:PORT"` exits 64 with "give it as
+  upterm://SESSION@HOST[:PORT]". The session ID that upterm 0.41 gives (the user of its `sshCommand`) holds bytes that
+  `destination` refuses: it takes only ASCII letters, digits and `-_.`.
+- `upterm.gone`: an unknown session exits 255 with "the host certificate of '[127.0.0.1]:PORT' ... names
+  uptermd.test, not 127.0.0.1", where the test wants uptermd's own refusal ("knows no session"). uptermd signs its
+  host certificate for its `--hostname`; podssh checks the principal against the host that it dialed.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/ssh/cloud/upterm.rs:62` builds the refusal, and the next lines take only
+  `[A-Za-z0-9-_.]` in the session.
+- Read: `scripts/interop-upterm.sh:151` takes the session from `sshCommand`'s user; `scripts/interop-upterm.sh:140`
+  writes `@cert-authority [uptermd.test]:2222` for the upterm host.
+
+## Approach
+
+1. Read upterm 0.41's session ID form (its `sshCommand`, its source at the tag), and take each byte that it can hold
+   in `destination` (a table test with an ID of that form), still refusing a space, `@`, `/` and control bytes.
+2. Read how OpenSSH's ProxyCommand road (`upterm.proxy`, which passes) checks uptermd's certificate, and check
+   uptermd's certificate as upterm's own client does: against the principal of the server's name, or with a
+   `HostKeyAlias` that the script gives. Fix podssh or the script, whichever is wrong.
+3. Run the workflow again: 5 of 5.
+
+## Prove
+
+`cargo test -p podssh-cli --lib ssh::cloud::upterm` and `cargo test -p podssh-cli --test upterm_hop`; then
+`gh workflow run upterm-interop.yml --ref main`: 5 passed.
+
+## Correction
+
+The Problem's second cause was wrong, and a third one was hidden behind both. Read at upterm v0.41.0 (each path
+below is of that tag in owenthereal/upterm):
+
+- The session "ID" of `sshCommand` is not an ID alone. `server/session.go` (`SessionManager.Register`, "return reg,
+  sm.encodeDecoder.Encode(s.ID, s.NodeAddr), nil") gives the SSH user, and `routing/routing.go`
+  (`EmbeddedEncodeDecoder.Encode`, the default `--routing embedded` of `cmd/uptermd/command/root.go`) is
+  `sessionID + ":" + base64.URLEncoding.EncodeToString([]byte(nodeAddr))`. The user is `ID:NODE`: the ID is
+  `[A-Za-z0-9]{20}` (`utils/utils.go` `GenerateSessionID` is `uniuri.NewLen(uniuri.UUIDLen)`;
+  `internal/registration/registration.go` `idAlphabet`), the node is URL-safe base64 with `=` padding. So `:` and `=`
+  were the bytes that `destination` refused (exit 64).
+- `server/wsproxy.go` (`ServeHTTP`): `user, pass, ok := r.BasicAuth()`, then, in embedded mode, `sshUser = user + ":" +
+  pass`. upterm's own client (`cmd/upterm/command/session.go` `proxyURL`) cuts the user at the first colon, so that
+  Basic is `ID:NODE`. podssh sent `base64(session + ":")`: for `ID:NODE` that is `ID:NODE:`, which uptermd rereads as
+  `ID:NODE::` and cannot decode. So taking the form in `destination` alone would have failed on the wire; `request()`
+  of `crates/podssh-ws/src/upterm.rs` now sends a session that holds a colon as it is.
+- The certificate: `server/server.go` (host signers, `HostCertSigner{Hostnames: opt.Hostnames}`) and `server/cert.go`
+  (`HostCertSigner.SignCert`: `ValidPrincipals: s.Hostnames`, `KeyId: "uptermd"`) sign for each `--hostname` the run
+  gave, which is `uptermd.test` alone. upterm's own client checks the name that it dialed against the principals:
+  `host/knownhosts.go` (`KnownHosts.Check`, on x/crypto's `knownhosts` with `@cert-authority`) is called with the dialed
+  `host:port`. So podssh's check, "names uptermd.test, not 127.0.0.1", is the same as upterm's. The script is wrong: it
+  dials 127.0.0.1 and gives a certificate for another name.
+- `upterm.proxy` passed for no good reason: its `grep` fails the check only on "permission denied" or "host key
+  verification failed", and the session in the ProxyCommand's URL (`ID:NODE=`) came out of the same wrong Basic as
+  above, so uptermd closed the WebSocket, ssh printed "Connection closed" and the check passed with exit 255. After
+  the fix it would reach the certificate check, which the script would also have failed. UNVERIFIED (not run).
+- `upterm.gone`, after the certificate: `server/wsproxy.go` (`ServeHTTP`, "In embedded mode a resolve failure is a
+  decode failure, which the SSH proxy refuses without one ... `sshProxyHandOff`") keeps the WebSocket open when the
+  handler fronts the SSH proxy, and `server/sshproxy.go` (`bannerFor`, `undecodableUser`) refuses in SSH with the
+  banner `upterm: "no-such-session" isn't a session on this relay; use the whole ssh command the host shared.` The
+  Close 1011 that podssh words as "knows no session" is only the other path. The CI log shows the first path (the
+  SSH handshake began). So the test's expected words were wrong for this uptermd too.
+
+## Decision
+
+- The certificate: uptermd is started with `--hostname uptermd.test,127.0.0.1` (a string slice) in
+  `scripts/interop-upterm.sh`, so that its certificate names each name that a client of the run dials (the upterm host
+  dials `uptermd.test`; podssh and OpenSSH dial `127.0.0.1`). podssh's check stays. Lost: a `HostKeyAlias` for the
+  hop (`-o HostKeyAlias=uptermd.test` does not reach a `-J` hop in podssh, and it would change the name under which
+  `known_hosts` keys the hop, away from upterm's own `[HOST]:PORT`); leaving the principal unchecked for a `ws://`
+  loopback hop (a weaker check than OpenSSH's and upterm's own, and `upterm.cert` is the plant that the certificate is
+  checked at all); a second `@cert-authority` line (it does not change the principals).
+- The bytes of a session: `destination` takes `[A-Za-z0-9-_.:=]`, the ID of uptermd's two forms (`ID`, `ID:NODE`),
+  and refuses the rest, a space, `@`, `/`, `%`, quotes and control bytes included. Lost: any printable byte (the user
+  goes into messages and a URL, and no uptermd gives one); a decode of `ID:NODE` into two fields (podssh has no use
+  of the node: uptermd reads it).
+- `upterm.gone` accepts either refusal of uptermd (its banner or the Close that podssh words) with exit 255. Lost:
+  keeping only the Close's words (that is the path of an uptermd without the SSH proxy; this one has it).
+- `upterm.proxy` also fails on "connection closed", "kex_exchange_identification" and "certificate invalid", so that it
+  no longer passes when uptermd refused the login.
+
+## Done
+
+- `crates/podssh-cli/src/ssh/cloud/upterm.rs`: `session_ok` takes `[A-Za-z0-9-_.:=]`; the table test
+  `upterm_a_session_id_of_uptermd_0_41_s_form_is_taken_whole` and the refused forms (`/`, a control byte, a tab, a
+  second `@`). UNVERIFIED: `cargo test -p podssh-cli --lib ssh::cloud::upterm`.
+- `crates/podssh-ws/src/upterm.rs`: `request()` sends `ID:NODE` as it is and `ID:` for a bare ID; test
+  `a_session_with_its_node_goes_in_the_request_as_it_is`. UNVERIFIED: `cargo test -p podssh-ws upterm`.
+- `crates/podssh-cli/tests/upterm_hop.rs`: the stand-in's session is `tester-session-1:dGVzdDoyMjIy` and it joins
+  Basic's user and password as `wsproxy.go` does. UNVERIFIED: `cargo test -p podssh-cli --test upterm_hop`
+  (the harness's SSH server must take a user that holds `:` and `=`).
+- `scripts/interop-upterm.sh`: `--hostname uptermd.test,127.0.0.1`, the words of `upterm.gone`, the failures of
+  `upterm.proxy`. UNVERIFIED: `gh workflow run upterm-interop.yml --ref main`, 5 passed.
+- The manual (`notes_ssh_more.rs`) and `docs/cli.md` say the form of the user and that the certificate names the HOST.
+  UNVERIFIED: `cargo test -p podssh-cli --test man` and `--test flag_table`.
