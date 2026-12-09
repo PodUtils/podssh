@@ -2239,3 +2239,7 @@ the two ways, the held port, tmux's passthrough. Measured 2026-12-09 on a host w
 `cargo test -p podssh-cli --test open_session` 3 passed; clippy and `cargo fmt --check`: passed. Waits for the
 release check (Q88): a run in the build image.
 
+Found by the gate's `macos` job (a build of `056a79c`, 2026-12-09): `tests/open_session.rs` did not compile on macOS
+(`pty_harness`'s `ptsname_r`, and `TIOCSCTTY`'s type for `ioctl`). The file is Linux's alone now, as the other tests of
+a pty are, and the request is cast to the platform's type; `--test open_session` 3 passed again here.
+

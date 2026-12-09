@@ -6,8 +6,9 @@
 //! client. The host and the client are one machine here, so the forward's port is free of any
 //! service, and what the test sees is the listener that accepts: a byte that crosses needs a
 //! host of its own. A port that a program here holds is refused and opens nothing. A host with
-//! no sshd, or no tmux for its case, skips with a line, as its neighbours do.
-#![cfg(unix)]
+//! no sshd, or no tmux for its case, skips with a line, as its neighbours do. Linux alone:
+//! `pty_harness` uses `ptsname_r`, which macOS lacks, as the other tests of a pty do.
+#![cfg(target_os = "linux")]
 
 mod cleanup;
 mod live_harness;
@@ -94,7 +95,7 @@ fn start(tag: &str) -> Option<Session> {
     unsafe {
         cmd.pre_exec(|| {
             libc::setsid();
-            libc::ioctl(0, libc::TIOCSCTTY, 0);
+            libc::ioctl(0, libc::TIOCSCTTY as _, 0);
             Ok(())
         });
     }
