@@ -8734,6 +8734,62 @@ password prompts are in `crates/podssh-ssh/src/auth.rs` and its callers.
 `cargo test -p podssh-cli` (a test against `sshd` with a wrong passphrase and wrong passwords: the lines and 255), and
 by hand beside OpenSSH's `ssh`.
 
+## Decision
+
+1. The cause of "Permission denied ()": russh answers a request whose connection the server closed as a failure with
+   an empty list (`wait_recv_reply` of `vendor/russh/src/client/mod.rs`), and OpenSSH's `sshd` sends its disconnect
+   "Too many authentication failures" before the failure. The refusal now names the last list that was not empty
+   (`listed` in `auth::authenticate`), and `run.rs` adds the server's disconnect to the refusal as T-1234 added it to a
+   broken exchange: "the server ended the connection: Too many authentication failures (...)". Lost: a refusal turned
+   into a broken exchange (69 in `cp`), which would hide that the server refused each method.
+2. "Permission denied, please try again." is said before each question after a refused typed password, as OpenSSH's
+   `userauth_passwd` does (`attempt != 1`): three wrong passwords give two such lines and then the last line, as
+   OpenSSH gives. At ERROR, as OpenSSH's `error()`, so `-q` hides it. The last lines add "password was refused: the
+   server took none of the N passwords typed".
+3. A key whose passphrases were each wrong is a line of its own, "skipped encrypted key(s) FILE: none of the 3
+   passphrases given opens it" (or "no passphrase was given"); the line "no key was offered" lists only the key files
+   that have no line of their own, and with none left says "no agent answered, and each key file was skipped as the
+   next lines say", with no `-i FILE`, which would not help.
+4. `NumberOfPasswordPrompts=0` asks no question, as OpenSSH: no passphrase (OpenSSH's `load_identity_file` tries the
+   empty one alone), no password, no keyboard-interactive answer; each says why in the last lines. One call of
+   password and of keyboard-interactive still goes, for a password that asks nobody (podssh agent's, T-228, and the
+   one this run took, T-137). Lost: 0 as "no password method at all", which would drop the agent's password, which
+   OpenSSH does not have and the user set up on purpose. One rule, `auth::turn`, with the table test of 0, 1, 2 and 3.
+5. The interop checks go in a part of their own, `scripts/interop-auth.sh` (`scripts/interop.sh` is at its 500
+   lines), with an `sshd` of `MaxAuthTries 2` on port 2215 for the disconnect. No `cargo test` can log in with a
+   password: the native harness (`crates/podssh-cli/tests/live_harness/sshd.rs`) runs `sshd` as the user, with no
+   password to check.
+
+## Correction
+
+Approach item 1 says "as each refused answer"; OpenSSH says the line before the next question, not after the last
+answer (Decision item 2). The passphrase's count is in `crates/podssh-ssh/src/keys.rs` too, beside `auth.rs`.
+
+## Done
+
+Draft, UNVERIFIED (2026-12-09, a drafting worker; nothing built or run). Files: `crates/podssh-ssh/src/auth.rs`
+(`Tally`, `turn`, `why_not_asked`, `refused_typed`, the last list; the table test
+`password_prompts_bound_the_questions_and_zero_asks_none`), `crates/podssh-ssh/src/keys.rs` (the passphrase's count
+and its lines), `crates/podssh-ssh/src/run.rs` (the disconnect after a refusal), `crates/podssh-cli/src/ssh/keywords.rs`
+(the help of `NumberOfPasswordPrompts`), `scripts/interop-auth.sh` (new: `auth.wrong_passwords` and `auth.no_prompts`
+beside OpenSSH's `ssh`, `auth.wrong_passphrase`, `auth.too_many`), `scripts/interop.sh`, `scripts/interop-baseline.txt`,
+`docs/cli.md`, `docs/STATUS.md`. The main session runs:
+
+```sh
+cargo test -p podssh-ssh --lib auth keys
+cargo test -p podssh-cli --lib ssh::keywords
+cargo test -p podssh-ssh --test known_hosts
+cargo clippy -p podssh-ssh -p podssh-cli --all-targets -- -D warnings
+cargo fmt --check
+cargo todo interop
+cargo todo remap --base HEAD~1 $(git diff --name-only HEAD~1 HEAD)
+cargo todo check --base HEAD~1 && python scripts/check-repo.py
+```
+
+and by hand beside OpenSSH's `ssh` (an `sshd` of this host with passwords, or the build image): the tester's case
+(`-i pk -o IdentitiesOnly=yes`, `SSH_ASKPASS` wrong) and `-o NumberOfPasswordPrompts=0`; `INTEROP_ONLY=auth sh
+scripts/interop.sh BIN` in the build image when T-251's checks run.
+
 # T-1238: The smaller lines of the eighth outside pass
 
 **Source:** the eighth outside black-box pass of T-809 (two testers with a debug binary of `main` at `0365748`, the documents alone; OpenSSH 9.6's `ssh` and `sshd`, `podssh relay serve`, `node` and `serve` on the loopback), 2026-12-09

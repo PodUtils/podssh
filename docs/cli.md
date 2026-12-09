@@ -8819,6 +8819,13 @@ nothing did), and why.
   waited for ever (GitHub #114). A key is the console's answer; a focus, a
   mouse or a size is taken from it, and the wait goes on.
 - `-o BatchMode=yes` makes each prompt a refusal.
+- `-o NumberOfPasswordPrompts=N` bounds the questions for a password, for
+  each key's passphrase and for keyboard-interactive, 3 by default; 0 asks
+  none, as OpenSSH (T-1237). A password that the server refuses is followed
+  by OpenSSH's `Permission denied, please try again.` before the next
+  question. The last line names the server's methods, also when the server
+  ended the connection after too many failures, whose words follow it; a key
+  whose passphrase was refused is named with that cause.
 - A changed host key is refused, also on a terminal.
   So it is under `StrictHostKeyChecking=no`, where OpenSSH warns, turns off
   passwords and forwarding, and logs in with a key (T-225).

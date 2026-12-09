@@ -69,7 +69,8 @@ pub const HONOURED: &[Keyword] = &[
     kw("LocalForward", "[BIND:]PORT HOST:HOSTPORT", "the same as -L, with a space between the two sides; repeatable", "8080 db:5432"),
     kw("LogLevel", "QUIET|FATAL|ERROR|INFO|VERBOSE|DEBUG|DEBUG2|DEBUG3", "how much podssh says on stderr (default INFO)", "VERBOSE"),
     kw("MACs", "LIST", "the MACs to offer, in order; a cipher with its own, such as AES-GCM, uses none", "hmac-sha2-256-etm@openssh.com"),
-    kw("NumberOfPasswordPrompts", "N", "password attempts (default 3)", "2"),
+    kw("NumberOfPasswordPrompts", "N", "the questions for a password, a passphrase or keyboard-interactive \
+        answers, each its own count; 0 asks none (default 3)", "2"),
     kw("PasswordAuthentication", "yes|no", "allow password authentication", "no"),
     kw("PermitLocalCommand", "yes|no", "yes: run LocalCommand (default no)", "yes"),
     kw("Port", "PORT", "the same as -p", "2222"),

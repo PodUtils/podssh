@@ -426,7 +426,12 @@ where
     }
     retry::reached(Phase::Auth);
     let method = auth::authenticate(&mut handle, &user, &hop.host, hop.port, opts, log).await.map_err(|e| match e {
-        auth::AuthError::Refused(m) => HopError::Auth(m),
+        // A server that ended the connection after too many failures says
+        // so in its disconnect; the refusal keeps it (T-1237).
+        auth::AuthError::Refused(m) => match disconnect.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            Some(said) => HopError::Auth(format!("{m}\n  the server ended the connection: {said}")),
+            None => HopError::Auth(m),
+        },
         auth::AuthError::Broke(m) => {
             // A disconnect that the server sent says why; a request that
             // met the closed session says only "Channel send error".
