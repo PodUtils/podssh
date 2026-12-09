@@ -207,7 +207,7 @@ remote host that must use the key, such as `git` on a build host.
 1. `-A` and `-o ForwardAgent=yes|no|PATH` turn the forward on; it is off by
    default. Move `ForwardAgent` from `IGNORED` to `HONOURED`
    (`crates/podssh-cli/src/ssh/keywords.rs:25-135`). Change the help of `-a`
-   (`crates/podssh-cli/src/flags.rs:242-243`, the row `no-agent-forwarding`).
+   (`crates/podssh-cli/src/flags.rs:245-246`, the row `no-agent-forwarding`).
 2. On the destination's session channel, send `auth-agent-req@openssh.com`
    before the shell or exec request (`crates/podssh-ssh/src/session.rs:161-187`).
    Never to a jump hop.
@@ -368,7 +368,7 @@ X11 channel.
    allows. Else refuse `-X`, and name `-Y`.
 5. Move `ForwardX11`, `ForwardX11Trusted`, `ForwardX11Timeout` and
    `XAuthLocation` to `HONOURED`. Change the help of `-x`
-   (`crates/podssh-cli/src/flags.rs:237-238`).
+   (`crates/podssh-cli/src/flags.rs:240-241`).
 6. On Windows, a `DISPLAY` such as `localhost:0` (VcXsrv, X410) is TCP port
    6000. The X server's connection is local and named by the user, as the
    agent's connection is (`crates/podssh-ssh/src/keys.rs:353-393`, `connect_agent`).
@@ -431,7 +431,7 @@ swap of the cookie in `crates/podssh-ssh/src/x11.rs:1-345`; the session asks
 channel when the destination's run asked
 (`crates/podssh-ssh/src/handler.rs:327-340`). The plan and the probe of the
 command line in `crates/podssh-cli/src/ssh/x11.rs:1-167`, the flags at
-`crates/podssh-cli/src/flags.rs:295-298`, and the keywords, honoured now, at
+`crates/podssh-cli/src/flags.rs:298-301`, and the keywords, honoured now, at
 `crates/podssh-cli/src/ssh/keywords.rs:51-53` and
 `crates/podssh-cli/src/ssh/keywords.rs:100`.
 - `cargo test -p podssh-ssh --lib -- x11`: 4 passed: `DISPLAY` as Xlib reads
@@ -1143,8 +1143,8 @@ serves `-L` and `-D`, and tells a loss from an end
 (`crates/podssh-ssh/src/persist.rs:62-67`); a refused `-R` asked again in
 `crates/podssh-ssh/src/remote.rs:51-209`, as `Options::forwards_again` says
 (`crates/podssh-ssh/src/options.rs:351-363`), which the loop sets after the
-first loss (`crates/podssh-cli/src/ssh/persist.rs:223-233`); the rule of
-`STEADY` at `crates/podssh-cli/src/ssh/persist.rs:195-201`.
+first loss (`crates/podssh-cli/src/ssh/persist.rs:225-235`); the rule of
+`STEADY` at `crates/podssh-cli/src/ssh/persist.rs:197-203`.
 - `cargo test -p podssh-cli --test persist`: 5 passed. The new test runs
   `--direct --persist -N -R 2291:127.0.0.1:PORT` against the test's server
   (`tests/tmux_harness`, which now takes forwards): a channel of the
@@ -1584,7 +1584,7 @@ a session with a pty:
 - `crates/podssh-cli/src/ssh/local_bind.rs`: the TCP listener and the
   socket of `-L` and `-D` can be closed (`crates/podssh-cli/src/ssh/local_bind.rs:167`
   and `crates/podssh-cli/src/ssh/local_bind.rs:214`), and the `Forwarder`
-  of `podssh ssh`, which `crates/podssh-cli/src/ssh/mod.rs:389` gives to
+  of `podssh ssh`, which `crates/podssh-cli/src/ssh/mod.rs:391` gives to
   each session.
 - The manual: the note of the terminal names `~C`, and a note of its own
   (`crates/podssh-cli/src/man/notes_ssh_more.rs:13`); `docs/cli.md` ("`~C`
@@ -1921,7 +1921,7 @@ machine of #407. Approach 3 (an attempt at once on a change of route) is T-1184.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -1947,15 +1947,84 @@ integration can make when it sees `localhost:PORT` in the output.
 3. `podssh forward open HOST [-b BLOCK]` lists the ports, or forwards the one that the user chose to a local port, and
    prints the URL. It shares the listener code of `-L` and its persistence (T-1167).
 
+## Decision
+
+- **A verb `forward` with the subcommand `open`**, not a flag of `mux`: the issue asks `podssh forward open`, and
+  `mux forward add` stays as it is. Lost: `mux forward open` (needs a mux started, the issue names none).
+- **The list is read on one login, the forward is `ssh::run_ssh` with `-N -L` on a second.** Both on one connection
+  would need `persist::run`'s loop (T-1167, T-1184 rewrites it) beside a hand-made one, and the forward would lose the
+  persistence that the entry asks it to share. The two connections are one after the other, never at the same
+  time (rule 2); the cost is a second login (a password twice). Lost: one connection for both.
+- **The probe is a script of `sh`, one command, as `containers`'.** `/proc/net/tcp` and `tcp6` first (probed with
+  `[ -r ]`), `ss -ltnp` where `command -v` finds it, `netstat -ltn` only where neither is there; with the first two the
+  two lists are merged by port, so a sandbox with an empty `/proc/net/tcp` still gets `ss`. The process comes from the
+  `/proc/PID/fd` links of this login's own processes, one `ls -l` for all of them; no `lsof`, `fuser`, `pgrep` (none
+  is probed, and each is one more program). Lost: `ss -p` alone (it needs a privilege for other users' sockets and
+  `ss` may be missing); a read of each process's fd one by one (a fork for each).
+- **The target of the forward is loopback, or the one address of the socket** (`::1` for `::`). Lost: the address as
+  listed (a forward to `0.0.0.0` is refused by some servers); always `127.0.0.1` (a v6-only or one-address socket
+  would refuse it).
+- **The choice at a terminal is a line read with `read_line`** (the picker of T-188 does so), a port or a row, a
+  listed port first. Lost: a full-screen picker (a terminal mode that podssh has not got for a list, and a fault
+  where the terminal is a pipe).
+- **No terminal and no `--target` is the list**, not an error: a script reads it, and the stderr line names
+  `--target`. Lost: an exit 64 (a list is an answer, and `--list` says it in words).
+- **`-b BLOCK` is the name of an ssh_config `Host` block**, the destination word's place. The issue does not say
+  what BLOCK is; the other reading (a block of ports) has no meaning on a host. A wrong reading costs the
+  word; `-b` is free in this verb (`ssh`'s `-b` is a bind address, a different table).
+- **The port here is the port there, and 8000 more under 1024**, so that a user may bind it on Unix without a
+  privilege. Lost: a free port that podssh finds by a bind at port 0 (a listener that nobody asked for before the
+  forward, rule 2).
+- **The URL is `http://localhost:PORT/`**, always http: the host's scheme is not known from a port. It is printed
+  before the login, as the forward ends only with the command.
+- **What waits for podcrates:** the parser of the tables' text (`probe::parse`), to be replaced by
+  `pod-hostprobe`'s when it has one; the script stays here. The copy of `containers`'s `resolved` (about 20 lines)
+  waits for a shared one (T-820).
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --lib forward
+cargo test -p podssh-cli --test forward_open_session
 ```
 
 - A stand-in host with a server on a port: `forward open` lists it and forwards it; a host with no `/proc` says so in
-  one line. UNVERIFIED: a dev server in a remote shell reached by the printed URL.
+  one line. Passed 2026-12-09 (2 tests). A dev server in a remote shell, reached by the printed URL: with T-809.
+
+## Correction
+
+The Premise holds at its lines (`forward add|rm` is `mux`'s, `crates/podssh-cli/src/mux/mod.rs:154-209`). Two points
+that change the Approach, read on 2026-12-09:
+
+- The probe runs **on the host**, from a script of `sh`; no crate of this machine can read the host's `/proc`. What
+  `pod-hostprobe` could give (COORD-170, GitHub #406) is a parser of the tables' text, which is pure and does not
+  need a connection. It is not in the crate at the pinned tag, and the sources of the crate are not in this
+  checkout, so podssh writes the parser (`crates/podssh-cli/src/forward_open/probe.rs`) with no I/O and an
+  interface of one function, `parse(&[u8]) -> Found`.
+- Approach 2's "a request of the control channel" on a node is left out: a node has no such request, and it would
+  be a layer of podssh's own that a standard sshd lacks. `--target PORT` is the way for a node (it asks nothing).
+
+## Done
+
+Done 2026-12-09: drafted, merged, built and run the same day.
+
+- `crates/podssh-cli/src/forward_open/` (`mod.rs`, `probe.rs`, tests in `probe_tests.rs` and `mod_tests.rs`): the
+  verb's arguments and plan, the one login and script, the list and the question, and the forward through
+  `ssh::run_ssh`.
+- Wired: `flags/forward.rs` and `flags.rs` (the verb), `flags/groups.rs`, `positionals.rs`, `help.rs`, `parsed.rs`,
+  `tree.rs`, `dispatch.rs`, `lib.rs`; the manual in `man/notes_forward.rs`, an example, `docs/cli.md`, `docs/STATUS.md`,
+  and `tests/flag_table.rs` (the verb is dispatched).
+- Test against OpenSSH: `crates/podssh-cli/tests/forward_open_session.rs` (`--list` against a real sshd lists a
+  listener of the test; `--target` with `--local-port` carries an echo through the forward; 2 passed 2026-12-09). The
+  host with no `/proc/net/tcp`, `ss` or `netstat` has no seam in the product and stays with the parser's unit tests.
+- Found at the merge: `flags/forward.rs` was cut off in the draft (completed with `containers`' rows of the
+  connection); a test read 0A02010A as 10.2.1.10 where the kernel's little-endian word gives 10.1.2.10 (the test was
+  wrong, the parser right); a complex type in a test (an alias). Measured 2026-12-09: `cargo test -p podssh-cli --lib`
+  1652 passed (`forward_open` among them), `--test flag_table` 9, `--test man_page` 12, clippy and
+  `cargo fmt --check`: passed.
+- Follows: a host with no `/proc` and no `ss` (the parser's unit tests cover its fallbacks), and a dev server in a
+  remote shell reached by the printed URL, go with the black-box pass of the next beta (T-809).
 
 # T-1169: `podssh open FILE` or `podssh open URL` and a `$BROWSER` shim: a remote link or file opens on the client, and an OAuth callback returns
 
@@ -2059,7 +2128,7 @@ T-1185.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -2078,9 +2147,40 @@ network (a new Wi-Fi, a VPN up or down) that a probe of the host could see at on
    time, and none where it cannot be read).
 2. Take it: a kept run cuts its wait short on a change, and says so in one line.
 
+## Decision
+
+- **Read the table, do not listen.** `crates/podssh-cli/src/ssh/route_watch.rs` reads `/proc/net/route` and
+  `/proc/net/ipv6_route` every 2 s while a run waits, and compares the default routes (interface, gateway, metric).
+  Lost: a netlink socket (`RTMGRP_IPV4_ROUTE`): at once, but it is a socket to open, a second path to probe, and
+  rule 2 asks for no helper; a read of a file has no such edge. Lost: `NotifyRouteChange2` and the routing socket: no
+  Windows or BSD host here to try them on; those hosts have no watch and the old wait (rule 1: probed, never assumed).
+- **The baseline is the table when the connection began**, not when it was lost, so that a change that caused the
+  loss cuts the first wait. After a failed attempt the baseline is read again, so a table that stays changed does not
+  make attempts with no wait; a change settles for 1 s first.
+- **It cuts the wait of `Kept::Tmux` too**, not only of the forwards: the loss is the same.
+- **No new flag or variable**; a wait that a route change shortens never lengthens one.
+- COORD to send, `(to podcrates)`: "a route-change watcher: a future that resolves when the default route differs
+  (netlink on Linux, the routing socket on macOS and BSD, `NotifyRouteChange2` on Windows), probed at run time and
+  pending where it cannot be read; podssh's `ssh/route_watch.rs` is the stand-in to replace".
+
 ## Prove
 
 `cargo test -p podssh-cli --lib persist`: a change of route ends the wait at once; no watcher keeps the wait.
+
+## Correction
+
+DRAFT of 2026-12-09: a drafting agent cannot open a COORD issue (a write to GitHub), so approach 1 is not done; the
+text to send is in the Decision. The watcher below is podssh's own and small, and stands until podcrates has one.
+
+## Done
+
+Done 2026-12-09: drafted, merged, built and run the same day. `ssh/route_watch.rs` (`fingerprint`, `snapshot`, `Watch`, `pause`),
+used in the wait of `persist::keep`; tests in the module (`the_fingerprint_follows_the_default_route_only`,
+`an_unreadable_table_gives_no_fingerprint_and_so_no_watch`, `a_change_of_route_ends_the_wait_at_once_and_no_watcher_keeps_it`);
+manual note in `notes_ssh_more.rs`; `docs/cli.md`. Measured 2026-12-09: `cargo test -p podssh-cli --lib` 1652
+passed (the three tests of `route_watch` among them), `--test man_page` 12, clippy and `cargo fmt --check`:
+passed. The watcher is podssh's own for now; the ask of item 1 (a shared watcher) is in COORD-177 (#415). Waits for the
+release check (Q88): a live check with `ip route` changed in a namespace.
 
 # T-1185: A session test of `podssh open`: a localhost URL through OpenSSH's sshd, `BROWSER`, and tmux's passthrough
 
@@ -2089,7 +2189,7 @@ network (a new Wi-Fi, a VPN up or down) that a probe of the host could see at on
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -2109,6 +2209,33 @@ opener called.
 2. The same with `BROWSER="podssh open"` and a program that calls `$BROWSER URL`.
 3. Inside tmux with `allow-passthrough on` where tmux is there (skipped and said where it is not).
 
+## Decision
+
+- **One file, `crates/podssh-cli/tests/open_session.rs`, on `pty_harness` and `live_harness::sshd`**, not an extension of
+  `persist_forwards.rs` (470 lines, `-N` with no pty). Lost: a harness of `scripts/interop*.sh`: the cargo test runs
+  with the others and skips the same way.
+- **The two ways to ask are one table** (typed command, and `BROWSER='podssh open' sh -c '$BROWSER URL'`), each with
+  the same checks; the held port and tmux are cases of their own.
+- **The opener is a stand-in `xdg-open` first on the client's PATH**, as `open_client::CANDIDATES` finds it; no
+  browser starts. tmux is probed (3.3 or later for `allow-passthrough`) and its server is killed by its own socket in
+  the scratch directory.
+
 ## Prove
 
 `cargo test -p podssh-cli --test open_session`: each case passes against OpenSSH's sshd.
+
+## Correction
+
+DRAFT of 2026-12-09: the host and the client of the test are one machine, and `podssh open` forwards the same port
+here (`open_serve.rs`, `{port}:127.0.0.1:{port}`). A service of the test on that port would make the forward refuse
+(the port is held), and one that is not there leaves nothing to answer. So "the port answers through the forward"
+is read as "the client's listener on PORT accepts"; a byte across needs a host of its own (a network namespace needs
+a privilege that rule 1 does not assume). The refusal of a held port is a case of its own.
+
+## Done
+
+Done 2026-12-09: drafted, merged, built and run the same day. `crates/podssh-cli/tests/open_session.rs`: three tests, the table of
+the two ways, the held port, tmux's passthrough. Measured 2026-12-09 on a host with OpenSSH's sshd and tmux:
+`cargo test -p podssh-cli --test open_session` 3 passed; clippy and `cargo fmt --check`: passed. Waits for the
+release check (Q88): a run in the build image.
+

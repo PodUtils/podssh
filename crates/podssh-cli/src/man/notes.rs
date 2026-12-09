@@ -10,6 +10,7 @@ use super::notes_detached::DETACHED;
 use super::notes_doctor::DOCTOR;
 use super::notes_each::EACH;
 use super::notes_edit::EDIT;
+use super::notes_forward::FORWARD;
 use super::notes_health::HEALTH;
 use super::notes_job::JOB;
 use super::notes_keygen::KEYGEN;
@@ -42,6 +43,7 @@ pub fn for_verb(name: &str) -> &'static [&'static str] {
         "ssh" => SSH,
         "each" => EACH,
         "containers" => CONTAINERS,
+        "forward" => FORWARD,
         "job" => JOB,
         "run" => RUN,
         "cp" => CP,
@@ -216,6 +218,17 @@ const CP: &[&str] = &[
      earlier run's partial file counts only the bytes that this run moved. bytes is null, as in podssh ssh it \
      counts a command's streams. After the --timeout, files and transferred are null. --jsonl keeps its \
      events on stdout.",
+    "--inbox puts one file in a session's inbox on the host: podssh cp --inbox SRC HOST:. The inbox is \
+     ~/.podssh/inbox/SESSION, made with mode 0700 and never through a link. The stored name is the time, a random \
+     part and the file's own name, with / and control characters turned into an underscore. The command prints \
+     the file's \
+     absolute path on the host, alone, on stdout; with --jsonl one object holds path and bytes. --stdin-name NAME \
+     reads the bytes from stdin instead, as in cat shot.png | podssh cp --inbox --stdin-name shot.png HOST:. \
+     --session NAME picks the session, and default is the one with none. --inbox-max refuses a larger file before it \
+     is sent (default 64M), and --inbox-total bounds what the session's inbox holds (default 1G). The host's free \
+     space is checked first where the server can say it. The bytes go into a side file that a rename ends, so a \
+     broken upload leaves nothing under a stored name. The inbox needs SFTP (exit 69 without). It has no resume, no \
+     digest, and none of the other flags of cp. Nothing removes an inbox yet: delete its directory by hand.",
 ];
 
 const SCP: &[&str] = &[

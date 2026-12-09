@@ -22,6 +22,7 @@ fn spec(args: &[&str]) -> Spec {
         args: args.iter().map(|s| s.to_string()).collect(),
         dir: None,
         env_file: PathBuf::from("/c/node-lab.env"),
+        unit_name: None,
     }
 }
 
@@ -88,8 +89,25 @@ fn a_unit_restarts_after_each_end_with_no_limit_of_starts() {
 fn a_tunnel_s_unit_runs_in_its_directory_and_names_its_own_removal() {
     let unit = unit(&tunnel("/home/me/100% here")).unwrap();
     assert!(unit.starts_with("# Written by podssh ssh.\n"), "{unit}");
-    assert!(unit.contains("Description=podssh ssh bastion\n"), "{unit}");
+    assert!(unit.contains("Description=pod-agent ssh bastion\n"), "{unit}");
     assert!(unit.contains("\nWorkingDirectory=-/home/me/100%% here\n"), "{unit}");
+}
+
+/// T-1175: the unit's description names no ssh by default, and a name of
+/// `--unit-name` is the unit's description and the name in the crontab's
+/// mark; the mark stays podssh's, so that a removal knows its own.
+#[test]
+fn a_unit_has_the_neutral_names_or_those_of_unit_name() {
+    let neutral = unit(&spec(&["node", "lab"])).unwrap();
+    let description = neutral.lines().find(|l| l.starts_with("Description=")).unwrap_or_else(|| panic!("{neutral}"));
+    assert_eq!(description, "Description=pod-agent node lab");
+    let own = Spec { unit_name: Some("backup-sync".into()), ..spec(&["node", "lab"]) };
+    let text = unit(&own).unwrap();
+    assert!(text.starts_with("# Written by podssh node.\n") && text.contains("\nDescription=backup-sync\n"), "{text}");
+    let built = super::text::pod_unit(&own).unwrap();
+    assert_eq!((built.name.as_str(), built.launchd_label()), ("backup-sync", "backup-sync"));
+    let (table, _) = pod_unit::cron::table("", &built, Some(&[]));
+    assert_eq!(table, "# Written by podssh node: the lines below run the service backup-sync\n");
 }
 
 #[test]
@@ -101,7 +119,7 @@ fn the_crontab_gets_the_lines_of_the_name_and_loses_them_again() {
     let command = "'/opt/pod ssh/podssh' node lab --env-file '/c/100\\%/node-lab.env'";
     assert_eq!(boot, &format!("@reboot {command}"));
     assert_eq!(watchdog, &format!("*/5 * * * * {command}"));
-    let mark = "# Written by podssh node: the lines below run the service podssh-node-lab";
+    let mark = "# Written by podssh node: the lines below run the service pod-agent-node-lab";
     let before = "MAILTO=x\n0 * * * * backup\n";
     let (with, found) = cron_table(before, Kind::Node, "lab", Some(lines.as_slice()));
     assert!(!found);
@@ -178,7 +196,7 @@ fn the_task_runs_as_this_user_at_its_logon_with_no_privilege() {
 #[test]
 fn the_launch_agent_reads_back_as_its_program_and_keeps_it_alive() {
     let agent = spec(&["node", "lab", "a&b <c>", "--env-file", "/c/node-lab.env"]);
-    let text = plist(&agent, "dev.podssh.node.lab", Path::new("/c/node-lab.log")).unwrap();
+    let text = plist(&agent, "dev.pod-agent.node.lab", Path::new("/c/node-lab.log")).unwrap();
     let options = roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
     let doc = roxmltree::Document::parse_with_options(&text, options).unwrap_or_else(|e| panic!("{e}: {text}"));
     let root = doc.root_element();
@@ -190,7 +208,7 @@ fn the_launch_agent_reads_back_as_its_program_and_keeps_it_alive() {
         let at = items.iter().position(|n| n.tag_name().name() == "key" && n.text() == Some(key));
         items[at.unwrap_or_else(|| panic!("{key}: {text}")) + 1]
     };
-    assert_eq!(value("Label").text(), Some("dev.podssh.node.lab"));
+    assert_eq!(value("Label").text(), Some("dev.pod-agent.node.lab"));
     let array = value("ProgramArguments");
     let program: Vec<&str> = array.children().filter(|n| n.is_element()).filter_map(|n| n.text()).collect();
     assert_eq!(program, ["/opt/pod ssh/podssh", "node", "lab", "a&b <c>", "--env-file", "/c/node-lab.env"]);
@@ -201,7 +219,7 @@ fn the_launch_agent_reads_back_as_its_program_and_keeps_it_alive() {
     assert_eq!(value("Umask").text(), Some("63"));
     assert_eq!(value("StandardErrorPath").text(), Some("/c/node-lab.log"));
     assert!(!items.iter().any(|n| n.text() == Some("WorkingDirectory")), "{text}");
-    let text = plist(&tunnel("/Users/me"), "dev.podssh.ssh.bastion", Path::new("/c/ssh-bastion.log")).unwrap();
+    let text = plist(&tunnel("/Users/me"), "dev.pod-agent.ssh.bastion", Path::new("/c/ssh-bastion.log")).unwrap();
     assert!(text.contains("  <key>WorkingDirectory</key>\n  <string>/Users/me</string>\n"), "{text}");
 }
 
@@ -216,7 +234,7 @@ fn pod_unit_renders_long_names_double_dash_names_and_user_hardening() {
         assert!(u.contains("RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK\n"), "{u}");
         assert!(cron_lines(&s).is_ok(), "{name}");
         assert!(task_xml(&s, "HOST\\me").is_ok(), "{name}");
-        assert!(plist(&s, &format!("dev.podssh.node.{name}"), Path::new("/c/n.log")).is_ok(), "{name}");
+        assert!(plist(&s, &format!("dev.pod-agent.node.{name}"), Path::new("/c/n.log")).is_ok(), "{name}");
     }
     let serve_spec = Spec { kind: Kind::Serve, ..spec(&["serve", "lab"]) };
     let u = unit(&serve_spec).unwrap();

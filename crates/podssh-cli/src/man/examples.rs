@@ -70,6 +70,10 @@ fn examples() -> Vec<(&'static str, String)> {
             "podssh containers --exec web --shell bash user@example.org".into(),
         ),
         (
+            "the TCP ports that a host listens on, listed; then forward the one that a dev server has, with its URL",
+            "podssh forward open --list user@example.org && podssh forward open --target 3000 user@example.org".into(),
+        ),
+        (
             "twelve hosts in one word, and the group db of the settings file; each host once",
             "podssh each 'web{01..12}.example.org,@db' -- 'df -h /'".into(),
         ),

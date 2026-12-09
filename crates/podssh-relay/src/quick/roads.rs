@@ -7,14 +7,17 @@
 //! registers is kept. A road still dialing is dropped then, and a connection
 //! that registered too is unregistered and closed, as its stop goes with the
 //! race. The race takes whole registrations, not connections: a road that
-//! connects and is refused is no road.
+//! connects and is refused is no road. A road with a budget, the relay's
+//! (T-1158), says when its budget is spent, and the keeper of the kept
+//! connection hears it ([`spent`]).
 
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 use podssh_ws::ProxyChoice;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
 use super::edge::{self, Edge, EdgeIo};
@@ -33,6 +36,12 @@ pub const HTTP2: &str = "HTTP/2";
 pub enum Link {
     Quic(EdgeConnection),
     Http2(Box<dyn EdgeIo>),
+    /// HTTP/2 on a leg whose budget ends (the relay's, T-1158): `spent`
+    /// comes when the leg must give way to a new connection.
+    Bounded {
+        io: Box<dyn EdgeIo>,
+        spent: Spent,
+    },
 }
 
 impl Link {
@@ -46,10 +55,30 @@ impl Link {
     ) -> Result<(), Ended> {
         match self {
             Link::Quic(edge) => edge.serve(registration, visit, steps, stop).await,
-            Link::Http2(io) => serve::serve(io, registration, visit, steps, stop).await,
+            Link::Http2(io) | Link::Bounded { io, .. } => serve::serve(io, registration, visit, steps, stop).await,
+        }
+    }
+
+    /// The link to serve, and the spend of its budget when it has one: the
+    /// race serves the one and watches the other.
+    fn split(self) -> (Link, Option<Spent>) {
+        match self {
+            Link::Bounded { io, spent } => (Link::Http2(io), Some(spent)),
+            other => (other, None),
         }
     }
 }
+
+/// Why a leg with a budget gives way, and how long the visitors on it stay
+/// while the next connection takes the new ones.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Spend {
+    pub why: String,
+    pub drain: Duration,
+}
+
+/// The spend of a leg's budget, when it comes.
+pub type Spent = Pin<Box<dyn Future<Output = Spend> + Send>>;
 
 /// The dial of a road: its connection, or why it made none.
 pub type Dial = Pin<Box<dyn Future<Output = Result<Link, String>> + Send>>;
@@ -113,6 +142,8 @@ pub struct Serving {
     /// The word that ends it: an unregistration, then the close.
     pub(super) stop: watch::Sender<bool>,
     pub(super) served: JoinHandle<Result<(), Failed>>,
+    /// The word of its leg's spent budget, heard once ([`spent`]).
+    pub(super) spent: Option<oneshot::Receiver<Spend>>,
 }
 
 impl Serving {
@@ -136,6 +167,21 @@ pub async fn ended(served: &mut JoinHandle<Result<(), Failed>>) -> Result<(), En
         // A connection that was kept had dialed; a task that panicked left
         // no connection.
         Ok(Err(Failed::Dial(_))) | Err(_) => Err(Ended::Closed),
+    }
+}
+
+/// Until the spend of a kept connection's budget, heard on `word`: never for
+/// a leg with no budget, whose sender is gone, nor once the word was heard.
+pub async fn spent(word: &mut Option<oneshot::Receiver<Spend>>) -> Spend {
+    let heard = match word.as_mut() {
+        Some(word) => word.await.ok(),
+        None => None,
+    };
+    // A receiver is polled once to its end, never again.
+    *word = None;
+    match heard {
+        Some(spend) => spend,
+        None => std::future::pending().await,
     }
 }
 
@@ -176,13 +222,27 @@ where
     // Dropped with the attempt, when the race goes on without it: its task
     // reads that as its stop.
     let (stop, stopped) = watch::channel(false);
+    // A leg's spent budget, said to the connection's keeper (T-1158). A word
+    // that comes before the registration waits for it.
+    let (spend_word, heard) = oneshot::channel();
     let mut served = tokio::spawn(async move {
         let link = tokio::select! {
             link = dial => link.map_err(Failed::Dial)?,
             () = asked(stopped.clone(), all.clone()) => return Ok(()),
         };
+        let (link, spent) = link.split();
         let registration = connector.registration(conn_index);
-        link.serve(&registration, visit, tell, asked(stopped, all)).await.map_err(Failed::Ended)
+        let serving = link.serve(&registration, visit, tell, asked(stopped, all));
+        let Some(spent) = spent else { return serving.await.map_err(Failed::Ended) };
+        tokio::pin!(serving);
+        tokio::select! {
+            ended = &mut serving => return ended.map_err(Failed::Ended),
+            spend = spent => {
+                let _ = spend_word.send(spend);
+            }
+        }
+        // It serves on while it drains, until the keeper stops it.
+        serving.await.map_err(Failed::Ended)
     });
     let mut open = true;
     loop {
@@ -190,7 +250,8 @@ where
             biased;
             step = steps.recv(), if open => match step {
                 Some(Step::Registered { location }) => {
-                    let result = Ok(Serving { road: name, location, steps, stop, served });
+                    let spent = Some(heard);
+                    let result = Ok(Serving { road: name, location, steps, stop, served, spent });
                     return Attempt { result, notes: Vec::new() };
                 }
                 Some(_) => {}

@@ -39,7 +39,7 @@ jobs:
           systemctl --user show-environment >/dev/null
           python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &
           label="svc-$GITHUB_RUN_ID"
-          unit="podssh-node-$label.service"
+          unit="pod-agent-node-$label.service"
           "$bin" relay pair "$label"
           rc=0
           "$bin" node "$label" 127.0.0.1:8765 --install || rc=$?
@@ -206,8 +206,8 @@ jobs:
           as_user() { sudo -u "$user" -H "$@"; }
           python3 -m http.server 8769 --bind 127.0.0.1 >/dev/null 2>&1 &
           label="sys-$GITHUB_RUN_ID"
-          unit="podssh-node-$label.service"
-          vars="/var/lib/podssh-node-$label/node-$label.env"
+          unit="pod-agent-node-$label.service"
+          vars="/var/lib/pod-agent-node-$label/node-$label.env"
           as_user "$bin" relay pair "$label"
           rc=0
           sudo "$bin" node "$label" 127.0.0.1:8769 --install --system --run-as "$user" || rc=$?

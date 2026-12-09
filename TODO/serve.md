@@ -41,7 +41,7 @@ core: the handshake, a host key that does not change, and key authentication.
    waits (podssh: 30 s, `crates/podssh-ssh/src/session.rs:19-26`).
 2. russh settings: `publickey` only (the default also offers `password`);
    the 512 KiB window of `crates/podssh-ssh/src/run.rs:30-34`; no inactivity
-   cut (russh: 600 s); a keepalive every 60 s (`docs/relay.md:792`).
+   cut (russh: 600 s); a keepalive every 60 s (`docs/relay.md:811`).
 3. Host key: `--host-key FILE`, else a file in the first usable directory of
    the cache chain, made with `keygen::generate` and `keygen::write_pair`.
    Invariant: never overwritten; the loser of a `create_new` race reads the
@@ -50,9 +50,9 @@ core: the handshake, a host key that does not change, and key authentication.
    `$HOME/.ssh/authorized_keys`. Lines with options wait for T-114. No usable
    key: exit 78. Invariant: no setting accepts each key. `auth_publickey`
    compares `key_data()`; the login name selects nothing.
-5. The verb: rows in `crates/podssh-cli/src/flags.rs:400-481` and
-   `crates/podssh-cli/src/positionals.rs:8-343`, an arm beside
-   `crates/podssh-cli/src/dispatch.rs:400-402`, the manual, `docs/cli.md`,
+5. The verb: rows in `crates/podssh-cli/src/flags.rs:405-488` and
+   `crates/podssh-cli/src/positionals.rs:8-351`, an arm beside
+   `crates/podssh-cli/src/dispatch.rs:403-405`, the manual, `docs/cli.md`,
    `docs/STATUS.md`. The first source is `--stdio`, as `sshd -i`: OpenSSH
    then tests serve in the gate through `ProxyCommand`, with no listener.
    `podssh serve NAME` follows on the node runner of T-079. Windows: exit 70.
@@ -1131,7 +1131,7 @@ out with matching digests.
   `docs/STATUS.md:540`). With no pty device, no podssh code can give the child
   a tty: shims are excluded (`docs/decisions.md:116`).
 - Read: one relay session carries 64 MiB, both directions together
-  (`docs/relay.md:793`; measured: `docs/STATUS.md:548`). 200 MiB each way
+  (`docs/relay.md:812`; measured: `docs/STATUS.md:548`). 200 MiB each way
   needs the new sessions of T-137.
 - Read: the box matches the sandbox, except the `EACCES` on loopback
   `connect()` (`scripts/test_in_box.sh:67-74`).
@@ -1242,7 +1242,7 @@ so a key with limits cannot be used at all.
 - Read: the patterns of `from=` are those of `known_hosts`, which
   `crates/podssh-ssh/src/known_hosts.rs:274-297` matches (negation included).
 - Read: on the reverse road, serve does not know the client's address: the
-  stream comes from the relay (`docs/relay.md:871-895`).
+  stream comes from the relay (`docs/relay.md:890-914`).
 - Read in the reports of GitHub #21 and #18, not verified here: agent-ssh-cli
   checks regex lists before exec; sandhole limits local forwarding.
 
@@ -1937,7 +1937,7 @@ must slow the child down, and a client that is gone must end the session.
   buffer of 100 messages (T-108).
 - Read: the comment on the SSH window said that the relay drops a frame
   past 1 MiB with 1011 (`crates/podssh-ssh/src/run.rs` lines 25-29 at
-  `80f20bf`); `docs/relay.md:806-818` says that it closes with 1013 at
+  `80f20bf`); `docs/relay.md:825-837` says that it closes with 1013 at
   2 MiB. T-024 corrected the comment; T-062 measures whether the relay's
   check operates.
 
@@ -2629,7 +2629,7 @@ default of russh refuses each `tcpip-forward` with no reason.
   allows a listener only when the user asks and a probe allows the bind.
 - Read: `docs/design.md:1483-1485` allows a listener on the far side. The relay
   is a listener that podssh does not run: a node name takes operator
-  sessions (`docs/relay.md:871-895`).
+  sessions (`docs/relay.md:890-914`).
 - Read in the report of GitHub #18, not verified here: sandhole publishes
   services through a stock `ssh -R`.
 
@@ -3044,7 +3044,7 @@ no reason (`docs/target-environment.md:88-89`).
 ## Premise
 
 - Read: no source in `crates/` reads `SHELL` or selects a shell; `serve` is
-  not a verb (`crates/podssh-cli/src/flags.rs:400-481`). The line numbers in
+  not a verb (`crates/podssh-cli/src/flags.rs:405-488`). The line numbers in
   the report are older; the content is at the lines given here.
 - Read: the report says that `docs/cli.md` records why podssh does not call
   `getpwuid`. It does not; that record is `docs/target-environment.md:37-44`.
@@ -3074,7 +3074,7 @@ no reason (`docs/target-environment.md:88-89`).
    (`crates/podssh-cli/src/doctor/host.rs:12-28`) from the same function.
 6. T-108 runs the result. Never call `getpwuid`. Same commit: `--shell` in
    `crates/podssh-cli/src/flags.rs`, `SHELL` in
-   `crates/podssh-cli/src/man/facts.rs:46-297`, `docs/cli.md`.
+   `crates/podssh-cli/src/man/facts.rs:46-291`, `docs/cli.md`.
 
 ## Decision
 
@@ -3759,9 +3759,9 @@ without a user manager gets a cron line. The unit has no hardening.
 ## Premise
 
 - Read: the ways are a user unit, a LaunchAgent, cron and a Windows task
-  (`crates/podssh-cli/src/node_install/ways.rs:18-23`); the probe is `systemctl --user show-environment`
+  (`crates/podssh-cli/src/node_install/ways.rs:20-25`); the probe is `systemctl --user show-environment`
   (node_install/unix.rs:19-27, moved to `pod-unit` in T-820); the units go to `~/.config/systemd/user`
-  (`crates/podssh-cli/src/node_install/ways.rs:101-108`).
+  (`crates/podssh-cli/src/node_install/ways.rs:103-110`).
 - Read: the unit has `Restart=always` and no `User=`, `NoNewPrivileges` or `ProtectSystem`
   (node_install/text.rs:134-162, moved to `pod-unit` in T-820).
 - Read: no token is in a unit now. The variables go to a private file beside the pair, and a secret is
@@ -4789,7 +4789,7 @@ which of two writers' bytes reach the pty.
 
 - Read: `podssh serve` gives each session channel its own pty and child, and the login name selects
   nothing (`crates/podssh-ssh/src/server/handler/auth.rs:129-138`,
-  `crates/podssh-ssh/src/server/handler.rs:315-338`); `--listen` is T-124, still open.
+  `crates/podssh-ssh/src/server/handler.rs:317-340`); `--listen` is T-124, still open.
 - Read: the attach of T-158 refuses "a second client unless take" (`TODO/resume.md` T-158's Done); there
   is no viewer with a different right.
 - Read: per-key rules exist (`crates/podssh-ssh/src/server/rules.rs:115`, `pty_refusal`), so a right per
@@ -4955,8 +4955,8 @@ done; its planted defect waits for the release checks (T-251).
 
 ## Premise
 
-- Read: the server's `config` sets `methods`, `keys`, `window_size`, the timeouts and nothing of the algorithm lists, then `..russh::server::Config::default()` (`crates/podssh-ssh/src/server/mod.rs:120-143`).
-- Read: the limits that the server states are named constants (`crates/podssh-ssh/src/server/mod.rs:110`, `DIAL_LIMIT`, `MAX_FORWARDS`, `KEEPALIVE`).
+- Read: the server's `config` sets `methods`, `keys`, `window_size`, the timeouts and nothing of the algorithm lists, then `..russh::server::Config::default()` (`crates/podssh-ssh/src/server/mod.rs:121-144`).
+- Read: the limits that the server states are named constants (`crates/podssh-ssh/src/server/mod.rs:111`, `DIAL_LIMIT`, `MAX_FORWARDS`, `KEEPALIVE`).
 - Read: the client has its own algorithm list and a table of the names it knows (`crates/podssh-ssh/src/algorithms/`).
 - T-631 is the listener's deadline and cap; this entry is about the content of the handshake, not about its time.
 
@@ -6377,7 +6377,7 @@ relaxes `NoNewPrivileges` because "sudo in a session needs it", which the proces
   the mode of serve.
 - `crates/podssh-cli/src/harden.rs:130-147`: the plan's first step is `Step::NoNewPrivs`, then the bounding set and
   the sets are cleared.
-- `crates/podssh-cli/src/node_install/system_text.rs:57-63` (`SERVE_RELAXED`) relaxes `NoNewPrivileges`,
+- `crates/podssh-cli/src/node_install/system_text.rs:66-72` (`SERVE_RELAXED`) relaxes `NoNewPrivileges`,
   `CapabilityBoundingSet` and `AmbientCapabilities` for serve's unit because a session's `sudo` needs them.
 - Related: T-107, T-108, T-118 and T-248 (M5's server, `partial`).
 
@@ -6819,7 +6819,7 @@ keys that keeps the live sessions.
 ## Premise
 
 - `node_install/` writes units through `pod-unit` for `podssh node` (T-820, `partial`), including serve's relaxed
-  hardening (`crates/podssh-cli/src/node_install/system_text.rs:57-63`); `serve NAME` does not reach it
+  hardening (`crates/podssh-cli/src/node_install/system_text.rs:66-72`); `serve NAME` does not reach it
   (`crates/podssh-cli/src/serve.rs:383`).
 
 ## Approach
@@ -7217,7 +7217,7 @@ large bandwidth-delay product runs far below the link's rate.
 ## Premise
 
 - `crates/podssh-ssh/src/run.rs:34` says "pub(crate) const WINDOW: u32 = 512 * 1024;", and the server takes it
-  (`crates/podssh-ssh/src/server/mod.rs:165`).
+  (`crates/podssh-ssh/src/server/mod.rs:166`).
 - `crates/podssh-ssh/src/server/sftp/mod.rs` line 159 at `2b0de03` reads one packet after another in one loop.
 - Related: T-779 (a copy of 200 MiB through `podssh serve NAME` failed once, `partial`).
 
@@ -8328,7 +8328,7 @@ Partial, 2026-12-09, on the fleet's test machine of #407 (Debian 13, systemd 257
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8359,16 +8359,36 @@ protocol page, so the endpoint is the bigger tell.
 
 ## Decision
 
-Items 2 and 4 are done in this change; items 1 and 3 are not, and the entry stays open for them.
+Items 2 and 4 are done in the change of 2026-12-09; item 1 is drafted (UNVERIFIED, below); item 3 is not, and the entry
+stays open for it.
 
-- Item 1 (a neutral unit name by default) is a change of the key of each service, not of a string: `service_name`
-  and `launchd_label` (`crates/podssh-cli/src/node_install/text.rs`) are the name that `podssh update` and a reload
-  find a node's unit by (`crates/podssh-cli/src/node_upgrade/state.rs`), that `--uninstall` removes, that the
-  manual's FILES lists, and that about 47 lines of the tests, `.github/workflows/service-live.yml` and the manual
-  name. A default changed beside a read of the old names for an upgrade, with `--unit-name` for four verbs, cannot be
-  drafted safely with no build. Alternative taken: leave the default, and do it as its own step with a build, where
-  `--install` first removes the unit of the old name and `--uninstall` removes both. The neutral stem proposed:
-  `pod-agent-KIND-NAME`, the label `dev.pod-agent.KIND.NAME`, the description `pod-agent KIND NAME`.
+- Item 1, the names. The neutral stem is `pod-agent`, the word of a detached run's default process title (T-1157):
+  the unit `pod-agent-VERB-NAME`, the label `dev.pod-agent.VERB.NAME`, the description `pod-agent VERB NAME`, one
+  table in `crates/podssh-cli/src/node_install/names.rs` that the code, the manual's FILES and the tests read.
+  Alternatives that lost: `podssh-VERB-NAME` kept (the owner asked neutral names); a name with no stem at all, as
+  `node-NAME` (it meets a unit of another program more often, and says less of what the unit is to its own user).
+- The mark in the unit's first comment (`# Written by podssh VERB.`) and the binary's path in its command stay: the mark
+  is how `--install` and `--uninstall` know a unit of their own and refuse another's (`pod-unit`), and the manual says
+  that a neutral name hides nothing from one who reads the file. Alternative that lost: a neutral mark, which would
+  need each older mark kept beside it and would claim more than it gives.
+- `--unit-name UNIT` is taken by `node` and `serve`, with `--install`, `--uninstall` and `--print-unit` (64 with
+  none of them), for the unit, the label, the task and the description. Alternatives that lost: all four verbs (`ssh`
+  and `pipe` parse through `SshArgs`, whose table is OpenSSH's, and they carry the typed words into the service's
+  command, so a second flag would have to be stripped there too; they keep the neutral names, which is what the owner
+  asked); `up` (a thin verb over serve: it keeps the default); a setting of the settings file (a name is one service's,
+  not the host's).
+- The state directory of a system unit is `/var/lib/pod-agent-VERB-NAME` whatever `--unit-name` says: root makes that
+  directory the user's (`chown`, 0700), and a name of one's own could name another program's (`--unit-name dpkg`).
+- A name that a unit of another has where this one would hide it is refused (78) before anything is written: a user
+  unit beside `/usr/lib/systemd/user/NAME.service` and the other places of systemd's user units, a system unit beside
+  `/usr/lib/systemd/system/NAME.service` and its kin, a LaunchAgent beside `/Library/LaunchAgents/LABEL.plist`. A
+  unit file of another program in the unit's own place was refused already (`pod-unit`, 78).
+- `--install` first removes the units of the other names of the same service: the old names (`podssh-VERB-NAME`,
+  `dev.podssh.VERB.NAME`, and for a system unit `/var/lib/podssh-VERB-NAME`) and, under `--unit-name`, the neutral
+  ones; beside the new unit, either would start the same run. `--uninstall` removes the unit of its names and each
+  other. A unit of an earlier `--unit-name A` installed again as `B` is not found: `--uninstall --unit-name A` first.
+  Alternative that lost: a record of the name in the file of variables, read by `--uninstall` (a second meaning in a
+  file that `--env-file` parses; a later entry if a tester asks).
 - Item 3 is a COORD issue `(to podcrates)`, opened by the lead, not by a draft: the neutral relay hostname (the
   current name kept as an alias) and the cover page at `/` by default for the deployment, GitHub #400 and COORD-170
   ask 3.
@@ -8379,14 +8399,29 @@ Items 2 and 4 are done in this change; items 1 and 3 are not, and the entry stay
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test node_install
 cargo test -p podssh-cli --lib doctor
+cargo test -p podssh-cli --lib node_install::
+cargo test -p podssh-cli --lib serve_service
+cargo test -p podssh-cli --test serve_install --test serve_service --test man_page --test flag_table
 ```
 
 - The unit that `--install` writes holds no `ssh` in its name, its description or its command line's title; a table
   test of the probe's report on a stand-in with a cover and one without.
+- A unit of the old name is removed by `--install` (`serve_install`, `the_units_of_the_other_names_go_...`), a name of
+  `--unit-name` names the unit and is removed by `--uninstall` with it, and a name that would hide another's unit is
+  refused (78).
+
+## Correction
+
+The Decision of 2026-12-09 said that `podssh update` and a reload find a node's unit by its name in
+`crates/podssh-cli/src/node_upgrade/state.rs`. They do not: `state.rs` holds the bytes that a node hands to the binary
+after it, `podssh update` signals the runs of `--detach` by their records, a unit's node takes the new binary by a
+`systemctl kill` of its user (`crates/podssh-cli/src/man/notes_upgrade.rs`), and `serve reload NAME` finds its run by
+the lock `serve/NAME.lock`. No code but `--install`, `--uninstall` and `--print-unit` reads a unit's name, so no
+reader of the old name is needed there.
 
 ## Done
 
-Partial. 2026-12-09, Linux x86_64: `podssh doctor --probe HOST[:PORT]` (`crates/podssh-cli/src/doctor/
+Done 2026-12-09, Linux x86_64. Item 2: `podssh doctor --probe HOST[:PORT]` (`crates/podssh-cli/src/doctor/
 probe.rs`): one request for `/` with no token through `HTTPS_PROXY`; the lines `probe`, `probe headers`, `probe
 body`, `probe tls` (ALPN, offered `http/1.1` alone) and `probe ech`, and `probe note` that says a TLS-terminating box
 sees what the edge sees and that nothing here is invisibility. It is a mode of its own after this host's section, as
@@ -8398,7 +8433,22 @@ Measured: `cargo test -p podssh-cli --lib doctor::probe` (the three tests above)
 man_page`, `--test flag_table`, clippy: passed. Not run: `--probe` against the live relay. Item 2 of the Approach says the report holds
 "whether ECH was offered": the line `probe ech` reuses the verdict of `ech.rs`, which says it from what the process
 kept, so it is `off` unless `PODSSH_ECH` asks.
-Not done: item 1, the neutral unit name (see Decision), and item 3, podcrates' part, which is COORD-170's ask 3.
+Item 1, drafted 2026-12-09 and merged, built and run the same day: `crates/podssh-cli/src/node_install/names.rs` (the names, the
+check of `--unit-name`, the places that a unit would hide); `text::base_unit` takes the names; `ways.rs` and
+`system_install.rs` remove the units of the other names first and on `--uninstall`; `system_text.rs` names the state
+directory `pod-agent-VERB-NAME`; the row `--unit-name` (`UNIT_NAME`, of `node` and `serve`); the manual's note
+`notes_unit::NAMES` and the FILES row of the units; `docs/cli.md`; `service-live.yml`. Tests:
+`names::tests::the_names_are_neutral_by_default_and_the_old_ones_are_kept`, `a_name_of_one_s_own_is_checked`,
+`a_name_that_would_hide_another_s_unit_is_refused`; `tests::a_unit_has_the_neutral_names_or_those_of_unit_name`;
+`system_tests::a_system_unit_of_a_name_of_one_s_own_keeps_the_neutral_state_directory`; the upgrade test of
+`pod_unit_tests` on the old name and the new;
+`serve_install::the_units_of_the_other_names_go_and_a_name_of_one_s_own_is_taken`; a printed unit's description and
+`--unit-name` in `node_install`; the names in the existing tests moved. Found at the merge: the flag row's sentence
+over 25 words, split. Measured 2026-12-09: `cargo test -p podssh-cli --test node_install` 6, `--test
+serve_install` 9, `--test serve_service` 6, `--test man_page` 12, `--test flag_table`
+9, `--lib` 1652 (`doctor`, `node_install::`, `serve_service` among them), clippy and `cargo fmt --check`:
+passed; `service-live.yml` is dispatched at the push. Item 3 is podcrates' part, asked in COORD-170's ask 3 (#406); item 4
+is in the manual's note of `--probe`.
 
 # T-1181: `podssh up` with no NAME takes the member whose key is this host's node key
 

@@ -65,6 +65,7 @@ pub fn usage_tail(verb: &Verb) -> &'static str {
         "ssh" => "[OPTIONS] [--] [user@]host [COMMAND...]",
         "each" => "[OPTIONS] HOSTS [--] COMMAND...",
         "containers" => "[OPTIONS] [user@]host",
+        "forward" => "open [OPTIONS] [user@]host",
         "job" => "[OPTIONS] SUBCOMMAND HOST [ID [DIR]] [-- COMMAND...]",
         "run" => "[OPTIONS] [user@]host[:DIR] [--] COMMAND...",
         "cp" | "mv" | "scp" => "[OPTIONS] SRC... DST",

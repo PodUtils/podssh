@@ -48,6 +48,7 @@ fn command(home: &Path, verb: &str, args: &[&str], set: &[(&str, &str)]) -> Comm
         "PODSSH_RELAY",
         "PODSSH_RELAY_ADDR",
         "PODSSH_RELAY_TOKEN",
+        "PODSSH_LEASE_FILE",
         "PODSSH_CACHE_DIR",
         // ~/.ssh/config of the scratch HOME is the file read.
         "PODSSH_SSH_CONFIG",
@@ -161,6 +162,10 @@ fn no_token_appears_and_the_cache_is_unchanged() {
     let (_, out, err) = status(&home, &[], &[("PODSSH_RELAY_TOKEN", SECRET_ENV)]);
     assert!(!out.contains(SECRET_ENV) && !err.contains(SECRET_ENV), "{out}{err}");
     assert_eq!(one_line(&out)["token"]["source"], "PODSSH_RELAY_TOKEN");
+    // A lease file goes before a token, and status names the origin only.
+    let (_, out, err) = status(&home, &[], &[("PODSSH_LEASE_FILE", "/none/lease"), ("PODSSH_RELAY_TOKEN", SECRET_ENV)]);
+    assert!(!out.contains(SECRET_ENV) && !err.contains(SECRET_ENV), "{out}{err}");
+    assert_eq!(one_line(&out)["token"]["source"], "lease");
     let _ = std::fs::remove_dir_all(&home);
 }
 

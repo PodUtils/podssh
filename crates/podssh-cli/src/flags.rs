@@ -177,6 +177,9 @@ pub const SSH_FLAGS: &[FlagRow] = &[
         "relay hosts to try in order, HOST[:PORT][,...] (default: env PODSSH_RELAY, else the built-in relay and its pool)", None),
     row(None, "relay-failover", Some("MODE"), FlagKind::Supported,
         "how the relay hosts are tried: staggered (the next starts after 2 s or a failure; the default), parallel or serial; also env PODSSH_RELAY_FAILOVER", None),
+    row(None, "lease-file", Some("FILE"), FlagKind::Supported,
+        "a lease of one use for one relay host, in FILE, a private file: sent in the place of a relay token, to \
+         that host alone; never in argv; also env PODSSH_LEASE_FILE", None),
     row(None, "relay-addr", Some("HOST=IP"), FlagKind::Supported,
         "use IP for HOST instead of DNS, HOST=IP[,...]; also env PODSSH_RELAY_ADDR (for hosts with no DNS); a \
          HOST pinned to loopback addresses alone goes with no proxy", None),
@@ -315,6 +318,7 @@ mod dns;
 mod each;
 mod edit;
 mod expect;
+mod forward;
 mod forwarder;
 mod frames;
 mod grant;
@@ -362,6 +366,7 @@ pub use copy::CP_FLAGS;
 pub use detach::DETACHED_FLAGS;
 pub use each::EACH_FLAGS;
 pub use edit::EDIT_FLAGS;
+pub use forward::FORWARD_FLAGS;
 pub use funnel::{FUNNEL_FLAGS, TUNNEL_TOKEN_FILE};
 pub use groups::GROUPS;
 pub use health::HEALTH_FLAGS;
@@ -410,6 +415,8 @@ pub const VERBS: &[Verb] = &[
         about: "one command on many hosts at once: each line with its host, and the worst status as the exit" },
     Verb { name: "containers", aliases: &["containers"], flags: CONTAINERS_FLAGS,
         about: "the containers of a host, of docker, podman or kubectl, each with the command that enters it" },
+    Verb { name: "forward", aliases: &["forward"], flags: FORWARD_FLAGS,
+        about: "open: the TCP ports that a host's processes listen on, listed, and the one that you pick forwarded here, with its URL" },
     Verb { name: "run", aliases: &["run"], flags: RUN_FLAGS,
         about: "copy a project to a host, only the files that changed, then run a command in it, with its exit status" },
     Verb { name: "job", aliases: &["job"], flags: JOB_FLAGS,

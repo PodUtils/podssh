@@ -185,12 +185,6 @@ pub const VARIABLES: &[(&[&str], &str)] = &[
       such a terminal, but inside tmux or screen. The title is saved first on its stack of titles.",
     ),
     (
-        &["PODSSH_SESSION_BUDGET"],
-        "Lowers the bytes that podssh cp and mv carry in one relay session before they open a new one, \
-      for a relay with smaller limits: a whole number of bytes, 1048576 at least. It never raises the \
-      budget of THE RELAY's session limits; another value is ignored.",
-    ),
-    (
         &["PODSSH_SHELL_ID"],
         "Set by a far end that keeps shells in each shell that it starts: the shell's id there. podssh ssh \
       --attach sends it, so that the far end refuses to join a shell to a client that runs inside it.",
@@ -299,6 +293,7 @@ pub fn variables() -> impl Iterator<Item = &'static (&'static [&'static str], &'
         .chain(middleware::VARIABLES)
         .chain(title::VARIABLES)
         .chain(ts::VARIABLES)
+        .chain(lease::VARIABLES)
         .chain(super::notes_devtunnel::VARIABLES)
         .chain(super::notes_gsr::VARIABLES)
         .chain(super::notes_serve_service::VARIABLES)
@@ -486,6 +481,7 @@ mod exit;
 mod failed;
 mod http_road;
 mod iroh_road;
+mod lease;
 mod middleware;
 mod net;
 mod retired;

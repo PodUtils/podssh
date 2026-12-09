@@ -24,6 +24,11 @@ pub const SSH_UNINSTALL: FlagRow = row(
 pub const SSH_ENV_FILE: FlagRow = row(None, "env-file", Some("FILE"), FlagKind::Supported,
     "read the variables of FILE, a private file of NAME=VALUE lines, before anything else; hold FILE.lock while it runs, so that a second start ends at once: the file that --install writes", None);
 
+/// The service's name in its manager (T-1175), of `node` and `serve`: the
+/// neutral names by default, so that a list of units does not name podssh.
+pub const UNIT_NAME: FlagRow = row(None, "unit-name", Some("UNIT"), FlagKind::Supported,
+    "with --install, --uninstall or --print-unit: the service's name in its manager and its description: a unit of systemd, a label of launchd or a task of Windows. It is 1 to 200 of A-Z a-z 0-9 . _ - (default: pod-agent-VERB-NAME, dev.pod-agent.VERB.NAME); give --uninstall the name that --install had", None);
+
 /// The hosts that get the headers of Cloudflare Access on the relay's roads
 /// (T-718), of `ssh`, `operator` and `node`.
 pub const ACCESS_HOST: FlagRow = row(None, "access-host", Some("HOST"), FlagKind::Supported,
@@ -198,9 +203,10 @@ pub const NODE_FLAGS: &[FlagRow] = &[
     row(None, "print-unit", None, FlagKind::Supported,
         "print the unit of systemd that --install would write, on stdout, and write nothing: a user unit, or with --system --run-as USER the system unit; on any system; a TARGET that the node refuses is 64, and a user unit of a pair not stored 78, as with --install", None),
     row(None, "system", None, FlagKind::Supported,
-        "with --install, --uninstall or --print-unit: a system unit of systemd, /etc/systemd/system/podssh-node-NAME.service, hardened, that runs as the user of --run-as; --install and --uninstall need root", None),
+        "with --install, --uninstall or --print-unit: a system unit of systemd, /etc/systemd/system/pod-agent-node-NAME.service, hardened, that runs as the user of --run-as; --install and --uninstall need root", None),
     row(None, "run-as", Some("USER"), FlagKind::Supported,
         "with --system: the user that the node runs as, a user of /etc/passwd other than root; the unit names its HOME and its cache, which hold the pair and the keys", None),
+    UNIT_NAME,
     row(None, "env-file", Some("FILE"), FlagKind::Supported,
         "read the node's variables from FILE, a private file of NAME=VALUE lines, before anything else; hold FILE.lock while it runs, so that a second start ends at once: the file that --install writes beside the pair", None),
     row(None, "iroh-relay", Some("URLS"), FlagKind::Supported,

@@ -202,6 +202,9 @@ pub fn run_with(p: &Parsed, s: &mut Streams<'_>, tty: Tty) -> i32 {
         Parsed::Containers(args) => {
             answer("containers", s, |out, err| crate::containers::run_containers(args, out, err))
         }
+        Parsed::Forward(args) if refusals("forward", &args.refused, s.err) => EXIT_USAGE,
+        // The list and the URL go to stdout; the forward is `podssh ssh -N -L`.
+        Parsed::Forward(args) => answer("forward", s, |out, err| crate::forward_open::run(args, tty, out, err)),
         Parsed::Job(args) if refusals("job", &args.refused, s.err) => EXIT_USAGE,
         // An ID, a list or a job's output on stdout; podssh's words on stderr.
         Parsed::Job(args) => crate::job::run_job(args, s.out, s.err),

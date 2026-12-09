@@ -21,6 +21,8 @@ pub(super) const MORE: &[&str] = &[
      Each change of a state word is one line on stderr. --no-persist ends the run with its link instead. A first \
      connection that fails is still an error. A shell, a command, -f, a shared connection and node:// are not kept \
      this way; node:// has its own layer.",
+    "A kept run reads the host's routing table while it waits to connect again. Where the default route changes, on Linux, it \
+     connects at once and says so in one line. Where the table cannot be read, the wait runs out as before.",
     "--allow-open, in a session with a pty, acts on podssh open run in the shell of the host. It forwards a localhost URL and \
      opens URLs and files here. See podssh open.",
     "Each forward has a state word. It follows the counts in ~# and in the lines of -v, and is state in \
@@ -199,7 +201,7 @@ pub(super) const MORE: &[&str] = &[
      interrupted. A run of -N, also with --persist, ends at Ctrl-C as interrupted, with 130 and its file.",
     "--install NAME, with -N, --persist and a forward, makes the tunnel a service of this user. The service starts it \
      again whenever it ends, as podssh node --install makes a node's, by the same ways: a user \
-     unit of systemd (podssh-ssh-NAME.service), a LaunchAgent (dev.podssh.ssh.NAME), two lines of the \
+     unit of systemd (pod-agent-ssh-NAME.service), a LaunchAgent (dev.pod-agent.ssh.NAME), two lines of the \
      crontab, or a task of Windows. A server that only the tunnel reaches is locked out while it is down. \
      The service runs this program with the words of this command line but --install NAME. It runs in this directory, \
      so that each relative path means what it meant; after ssh come BatchMode=yes, ForkAfterAuthentication=no, \

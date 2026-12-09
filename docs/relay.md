@@ -719,6 +719,21 @@ What podssh does about it (T-253):
   a browser's and Node's `WebSocket` set no header and the default relay
   takes it; it writes no request's query to a line (T-1136). It takes no
   `/t/<token>/...` form.
+- A lease replaces a token for one upgrade (T-722, T-1202). `podssh ssh
+  --lease-file FILE`, or `PODSSH_LEASE_FILE` (the flag wins), names a private
+  file that holds one lease (`pod-lease/1`, then its base64url text), which an
+  issuer's key signed for one relay host, one path and one window. podssh reads
+  the file as it reads each secret file (`crate::secret_file`, T-1081), checks
+  that it has the form of a lease, and gives its text to the relay client,
+  which sends it in `X-Relay-Lease` in the place of `X-Relay-Token`, to the
+  lease's own relay host alone: a lease for another host is not sent there, and
+  the line says so. With a lease, no pool is asked for more hosts, as with
+  `PODSSH_RELAY_TOKEN`. A file that cannot be used is exit 78 and its line
+  names the flag or the variable and the file, never a byte of the lease.
+  The relay takes each lease once, so a second session needs a second lease;
+  `doctor` and `podssh ping` name the token's origin a lease, and `podssh
+  status` names its source `lease`; none shows any of it. This is the client's half: the relay role checks a lease at its
+  upgrade where T-1080 gives it.
 - `403 missing or wrong token`: mint a new token. A `403` that names the
   target (`not in the ALLOW list`) is a policy refusal; a new token does not
   help. `429`: wait (`Retry-After`). `503`: the relay does not issue tokens
@@ -772,7 +787,11 @@ MiB or 11 h 30 min they open a new session and go on at the offset of the
 copy (T-137; the constants are in `crates/podssh-relay/src/relay.rs`). The
 4 MiB under the cap leave room for what the relay holds queued (up to 2 MiB)
 and the framing of SSH. `PODSSH_SESSION_BUDGET` lowers the byte budget for a
-relay with smaller caps; it never raises it.
+relay with smaller caps; it never raises it. The relay client takes the same
+variable as its own setting (`Settings::session_budget` of `pod-relay`,
+T-1202), so that each session that it opens is bounded by it; a size under
+1 MiB or text that is no size is ignored, and the relay's budget stays. podssh
+adds no flag and no settings key for it: the variable is the one spelling.
 
 To a node, the resumable layer moves the session before these limits
 (T-155): at 48 MiB of a link, both ways, or at 11 h, the client opens a new

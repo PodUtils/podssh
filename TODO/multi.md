@@ -47,7 +47,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
    flags), and `--parallel N` (default 8, 64 at most), `--fail-fast`,
    `--output-dir DIR`.
 2. One runtime, one task for each host, each on the existing path: the relay
-   open and `podssh_ssh::run` (`crates/podssh-cli/src/ssh/mod.rs:346-435`,
+   open and `podssh_ssh::run` (`crates/podssh-cli/src/ssh/mod.rs:348-437`,
    `crates/podssh-ssh/src/run.rs:39-89`). Invariant: no second SSH client.
 3. Sinks: give `crates/podssh-ssh/src/io.rs:213-468` (and `crates/podssh-ssh/src/io/msg.rs:11-173`) a sink for stdout and
    stderr in place of the streams of the process, and give `Log` a prefix
@@ -57,22 +57,22 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
 4. No prompts: BatchMode is on (`crates/podssh-cli/src/ssh/login.rs:99`).
    An unknown host key refuses that host and gives its fingerprint and
    `-o StrictHostKeyChecking=accept-new`. stdin is not read
-   (`crates/podssh-cli/src/ssh/resolve.rs:412`).
+   (`crates/podssh-cli/src/ssh/resolve.rs:413`).
 5. Get the token once, before the fan-out. Serialize `known_hosts::append`
    in the process with a mutex; T-029 covers two processes.
 6. The exit status: the largest status of the hosts, and 255 for a host that
    could not connect or log in; 0 only when each host gave 0. `--fail-fast`
    starts no new host after a failure, and the running ones finish. A
    summary on stderr gives each host and its status.
-7. In the same commit: `crates/podssh-cli/src/flags.rs:404-481`,
-   `crates/podssh-cli/src/positionals.rs:7-343`, a `Parsed` variant,
-   `crates/podssh-cli/tests/flag_table.rs:110-151`, the notes, an example,
+7. In the same commit: `crates/podssh-cli/src/flags.rs:409-488`,
+   `crates/podssh-cli/src/positionals.rs:7-351`, a `Parsed` variant,
+   `crates/podssh-cli/tests/flag_table.rs:110-152`, the notes, an example,
    `docs/cli.md`, `docs/STATUS.md`. T-013 can then group the commands.
 
 ## Decision
 
 Recommendation: a new verb, because `podssh ssh` keeps the command line and
-the exit codes of OpenSSH for one host (`docs/cli.md:7923-7926`), and a list
+the exit codes of OpenSSH for one host (`docs/cli.md:7987-7990`), and a list
 of hosts changes both. The alternative, `podssh ssh --hosts LIST`, lost: one
 flag would change what the exit status means.
 
@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8307-8422`); they cannot define a group.
+  (`docs/cli.md:8371-8486`); they cannot define a group.
 
 ## Approach
 
@@ -904,7 +904,7 @@ short numbered list helps a person; a script must still get the usage error.
 - Measured: `podssh ssh </dev/null` exits 64 with "missing destination"
   (`crates/podssh-cli/src/ssh/resolve.rs:90`).
 - Read: `run_ssh` gets no terminal state
-  (`crates/podssh-cli/src/dispatch.rs:433-435`), and the entry point of the
+  (`crates/podssh-cli/src/dispatch.rs:436-438`), and the entry point of the
   tests has none on purpose (`crates/podssh-cli/src/dispatch.rs:30-38`,
   `PodUtils/podcrates:crates/pod-manual/src/pager.rs`, its `Tty`).
 - Read: the names can come only from the `Host` lines of ssh_config (T-043,
@@ -1547,7 +1547,7 @@ of the command.
    quoted for a POSIX shell (T-187). When the copy used most of the 64 MiB
    (`docs/relay.md:691`), run the exec on a new session (T-137).
 4. The exit status: the command's, with the rules of `podssh ssh`
-   (`docs/cli.md:7923-7926`). A failed copy exits 255 and runs nothing.
+   (`docs/cli.md:7987-7990`). A failed copy exits 255 and runs nothing.
 5. In the same commit: the rows, the notes, an example, `docs/cli.md`,
    `docs/STATUS.md`. This entry depends on T-134 and T-143.
 
@@ -1662,7 +1662,7 @@ outlives the session, show it later, or stop it.
 ## Premise
 
 - Read: a session ends with its connection (`docs/design.md:522`), and `-f`
-  is refused (`crates/podssh-cli/src/flags.rs:273-274`).
+  is refused (`crates/podssh-cli/src/flags.rs:276-277`).
 - Read: tmux is never assumed; T-178 probes it with `command -v tmux`.
 - Read: `podssh serve` (T-107, M5) runs on the far end only where the user
   starts it.
@@ -1812,15 +1812,15 @@ a ticket, or a tool that asks an AI.
   command line (`crates/podssh-cli/src/dispatch.rs:25-28`), and `Log`, which
   writes to the stderr of the process itself
   (`crates/podssh-ssh/src/log.rs:123-145`). The exit code leaves through
-  `crates/podssh-cli/src/dispatch.rs:429-478`.
+  `crates/podssh-cli/src/dispatch.rs:432-481`.
 - Read: for `podssh ssh`, an exit that is not 0 can be the remote command's
-  status (`docs/cli.md:7923-7926`), which is not a failure of podssh.
+  status (`docs/cli.md:7987-7990`), which is not a failure of podssh.
 
 ## Approach
 
 1. A variable `PODSSH_ERROR_PROGRAM`: one program, with no shell and no
    arguments, as `SSH_ASKPASS`. Add it to `VARIABLES`
-   (`crates/podssh-cli/src/man/facts.rs:46-297`).
+   (`crates/podssh-cli/src/man/facts.rs:46-291`).
 2. When: only when podssh itself fails: a usage error (64), a configuration
    error (78), 69, 70, 77, or 255 for a failure of podssh. Never after a
    success, and never for the status of a remote command or of an `exec:`
@@ -2301,7 +2301,7 @@ a command.
    `.podsshignore`, and that `run` does. `docs/cli.md` and `docs/STATUS.md`.
 5. (L-20.) The row of `--exclude` and the notes of `run` say that an exclude leaves a path out of
    the copy and removes nothing: what an earlier run sent stays on the far side. `run` has no
-   `--delete`, which `cp -r` has (`crates/podssh-cli/src/flags/copy.rs:54-55`); the notes say so.
+   `--delete`, which `cp -r` has (`crates/podssh-cli/src/flags/copy.rs:65-66`); the notes say so.
 
 ## Decision
 
@@ -3522,7 +3522,7 @@ session on 2026-11-03.
   podssh-cli --test flag_table`: 9; `--lib session::`, 17; `--lib man`, 66; `--lib help`, 9.
 - Planted: `scripts/plants/t506-empty-silent.plant` (the line of an empty list never written):
   `sh scripts/plant-each.sh --here t506-empty-silent`: caught, the test of the empty list failed.
-- The Premise reads at `582b1bf`, so its citations stay; `crates/podssh-cli/src/tree.rs:484-488`
+- The Premise reads at `582b1bf`, so its citations stay; `crates/podssh-cli/src/tree.rs:487-491`
   (`TODO/cli.md`) and the citations of `docs/cli.md` were moved by hand; `cargo todo remap` from the
   tree before the draft confirmed them. rustfmt of `podssh-cli` (`exchange` of `session/client.rs`)
   and clippy of `podssh-cli` with `-D warnings`, all targets: clean.
@@ -5113,8 +5113,8 @@ console observation; the raw timings were not kept).
 
 - Read: the rows of `mux` are a list of its own (`crates/podssh-cli/src/flags/mux.rs:12`): `--relay-host`,
   `--relay-addr`, `--direct` and the connection flags of `ssh`, and none of the node's. The rows of `pair-file`,
-  `client-key`, `node-key` and `no-e2e` are in `crates/podssh-cli/src/flags/copy.rs:92`, and the rows of
-  `no-resume` in `crates/podssh-cli/src/flags/node.rs:38`; `SshArgs::from_matches` reads them by id.
+  `client-key`, `node-key` and `no-e2e` are in `crates/podssh-cli/src/flags/copy.rs:103`, and the rows of
+  `no-resume` in `crates/podssh-cli/src/flags/node.rs:43`; `SshArgs::from_matches` reads them by id.
 - Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:163`) and
   `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:247`); the master's command line is
   made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:78`), so a flag that the parser takes reaches the
@@ -5441,21 +5441,21 @@ Read at `25d667a`:
    `crates/podssh-cli/src/detach/lock.rs:163`), so no file stays and two starts never hold two files of one name.
 2. Finding 9. `status` resolves the destination as `podssh ssh` does (`resolve_or_refuse` of an `SshArgs` with the word
    and `-N`), and looks the key up under `podssh_ssh::run::hop_key_name` (now `pub`) in the resolved
-   `UserKnownHostsFile` and `GlobalKnownHostsFile` (`crates/podssh-cli/src/status.rs:242`). A line of ssh_config that
+   `UserKnownHostsFile` and `GlobalKnownHostsFile` (`crates/podssh-cli/src/status.rs:246`). A line of ssh_config that
    cannot be used is 78, as for `podssh ssh`. It still opens no connection and asks no DNS: `resolve` reads files
    only.
 3. Finding 15. Two basic examples of cp (a file up and one down; a tree up) and one of scp come first
    (`crates/podssh-cli/src/man/examples.rs:48`); the carrier's example and scp's node example are worded to stand alone
-   (`crates/podssh-cli/src/man/examples.rs:284`). Manual text only: cp's code is T-1128's and T-1129's.
+   (`crates/podssh-cli/src/man/examples.rs:288`). Manual text only: cp's code is T-1128's and T-1129's.
 4. Finding 17. The conflict of `--policy` and `--preflight` is refused before anything reads a file
    (`crates/podssh-cli/src/health/mod.rs:119`).
-5. Finding 19. `Options::direct_road`, set by `resolve` for `--direct` (`crates/podssh-cli/src/ssh/resolve.rs:391`) and
+5. Finding 19. `Options::direct_road`, set by `resolve` for `--direct` (`crates/podssh-cli/src/ssh/resolve.rs:392`) and
    by `tries` for the direct road after the relay hosts (`crates/podssh-cli/src/ssh/tries.rs:70`), reaches
    `hostkey::Policy::direct_road` (`crates/podssh-ssh/src/run.rs:364`); the warning then says "Anything between you and
    the server could be the one doing it." (`crates/podssh-ssh/src/hostkey_changed.rs:13`). The warning moved to its own
    file, as `hostkey.rs` would pass 500 lines.
 6. Finding 20. The SCP section says that a file that is there takes the source's permission bits, as with podssh cp,
-   where OpenSSH's scp without -p keeps its mode (`crates/podssh-cli/src/man/notes.rs:222`). No behaviour changes.
+   where OpenSSH's scp without -p keeps its mode (`crates/podssh-cli/src/man/notes.rs:235`). No behaviour changes.
 7. The manual: the mux's "STARTS AT ONCE" paragraph (`man/notes_mux.rs`), the 75 and 255 rows of EXIT STATUS for `mux
    start` (`man/data.rs`), status's paragraph (`crates/podssh-cli/src/man/notes.rs:327`); `docs/cli.md` ("`podssh mux`"
    and "`podssh status`").

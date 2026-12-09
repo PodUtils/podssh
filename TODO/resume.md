@@ -354,7 +354,7 @@ the node then exits (docs/reverse.md, line 19 at `fb228e9`).
    `/v1/connect/<name>`. If none does, "each relay host" means each address of
    the control host (pins, resolver, DNS over HTTPS). Write it in
    `docs/relay.md`, with `docs/reverse.md` and the manual's relay section
-   (`crates/podssh-cli/src/man/facts.rs:330-490`).
+   (`crates/podssh-cli/src/man/facts.rs:325-486`).
 6. A node keeps the replay buffer of each session (T-152): with the relay's
    limit of 64 sessions and 4 MiB each, 256 MiB. Bound the node's whole
    replay memory (a session past the bound gets `REFUSE` busy, code 6), and
@@ -842,7 +842,7 @@ sockets are not measured (T-061). russh sends a keepalive each 60 s and ends
 the session after 3 with no answer (`crates/podssh-ssh/src/options.rs:369-410`).
 Measured on `3ee70dc`, offline (`PODSSH_OFFLINE=1`, a `.invalid` host):
 `-o ServerAliveInterval=0` prints the warning of
-`crates/podssh-cli/src/ssh/resolve.rs:357-375` (the `warnings` of keepalives), and `podssh ssh` exits 255.
+`crates/podssh-cli/src/ssh/resolve.rs:358-376` (the `warnings` of keepalives), and `podssh ssh` exits 255.
 
 ## Approach
 
@@ -856,11 +856,11 @@ Measured on `3ee70dc`, offline (`PODSSH_OFFLINE=1`, a `.invalid` host):
 3. Carry the `ACK` of T-152 in each `PONG`. The cost is about 20 bytes each
    way each 10 s: under 0.2 MiB in 12 h.
 4. On the resumable road, do not print the warning of
-   `crates/podssh-cli/src/ssh/resolve.rs:357-375` (the `warnings` of keepalives).
+   `crates/podssh-cli/src/ssh/resolve.rs:358-376` (the `warnings` of keepalives).
 5. In the same commit: "Liveness" and "Idle limit" in the manual
-   (`crates/podssh-cli/src/man/facts.rs:411-426`,
-   `crates/podssh-cli/src/man/facts.rs:447-456`), the note at
-   `crates/podssh-cli/src/man/notes_ssh_more.rs:157`, `docs/relay.md`, `README.md`.
+   (`crates/podssh-cli/src/man/facts.rs:406-421`,
+   `crates/podssh-cli/src/man/facts.rs:442-451`), the note at
+   `crates/podssh-cli/src/man/notes_ssh_more.rs:159`, `docs/relay.md`, `README.md`.
 
 ## Decision
 
@@ -989,7 +989,7 @@ node's side (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:133-13
 6. When the client knows the expiry of the pair (from the node's ticket,
    T-163), it warns 1 h before; at the expiry the session ends with the reason.
 7. `-v` prints one line for each move. Docs: `docs/relay.md` ("Limits that
-   users see") and the manual (`crates/podssh-cli/src/man/facts.rs:330-490`).
+   users see") and the manual (`crates/podssh-cli/src/man/facts.rs:325-486`).
 
 ## Decision
 
@@ -1239,7 +1239,7 @@ together (`docs/relay.md:696`).
    cells; 20 MiB up and 20 MiB down in separate sessions; 300 s at most each.
 4. The targets: a far podssh node that sends and drains bytes. For the
    forward road, two public targets, each checked first with `/trace`, which
-   needs a token (`docs/relay.md:782-783`; `docs/relay.md`, lines 296-302 at `24f3e2a`). Skip a
+   needs a token (`docs/relay.md:801-802`; `docs/relay.md`, lines 296-302 at `24f3e2a`). Skip a
    target that fails the check, with its reason; never count it as 0.
 5. A control: the same runs through the stand-in relay on loopback
    (`scripts/fake-relay.py`), which shows podssh's own limit.
@@ -1355,7 +1355,7 @@ new SSH login to a far end that kept the shell (T-159). Read: podssh knows
 the escapes `~.`, `~R`, `~?` and `~~`, and another character after `~` goes
 to the server with the `~` (`crates/podssh-ssh/src/escape.rs:1-9`,
 `crates/podssh-ssh/src/escape.rs:90-138`). The flag table has 469 lines, near
-the limit of 500 (the table of `ssh`: `crates/podssh-cli/src/flags.rs:116-301`).
+the limit of 500 (the table of `ssh`: `crates/podssh-cli/src/flags.rs:116-304`).
 
 ## Approach
 
@@ -3387,7 +3387,7 @@ reached the far end's model.
   so it is said skipped.
 - Read: serve feeds the model each byte that it reads from the pty, with no drop
   (`crates/podssh-ssh/src/server/child.rs:365`, `crates/podssh-ssh/src/server/frames_epoch.rs:224`,
-  `crates/podssh-ssh/src/server/pty_child.rs:287`).
+  `crates/podssh-ssh/src/server/pty_child.rs:299`).
 - Inferred: so the two rows were neighbours in the far end's model, which never had the nine lines
   between them. Where a pty loses output: at Ctrl-C with `ISIG` and no `NOFLSH`, the driver discards
   its output queue (POSIX; Linux's `n_tty` and the BSD line discipline of macOS both do), so what the
@@ -5159,7 +5159,7 @@ Read at `2042200`:
 - Sessions of the layer with no channel above it: the relay role's road for a standard sshd
   (`crates/podssh-relay/src/serve/layer.rs:1-8`), which `proxy` and `ssh` take unasked for a relay
   host that the user named and that offers it (Q96, `docs/decisions.md:37`); and a node's sessions with
-  `--no-e2e` (`crates/podssh-cli/src/flags/node.rs:144`).
+  `--no-e2e` (`crates/podssh-cli/src/flags/node.rs:149`).
 - The plain forward road keeps a half-close: `crates/podssh-relay/src/serve/forward.rs:307-310` shuts
   the target's writing side at the client's Close and goes on, as the default relay does
   (`docs/relay.md:588-591`). So `podssh proxy` to a target that reads until its end loses the answer on
@@ -5380,15 +5380,15 @@ same setting.
 
 ## Premise
 
-- Read, at `47e1eba`: `crates/podssh-cli/src/ssh/resolve.rs:347` decides `resumable` from
+- Read, at `47e1eba`: `crates/podssh-cli/src/ssh/resolve.rs:348` decides `resumable` from
   `Transport::Node`, `Transport::Iroh` and `Transport::Derp`. `Transport::Cloudflare` is not in the
   list.
-- The warning at `crates/podssh-cli/src/ssh/resolve.rs:367-372` sits inside `if resumable`.
+- The warning at `crates/podssh-cli/src/ssh/resolve.rs:368-373` sits inside `if resumable`.
 - `crates/podssh-cli/src/ssh/cloudflare.rs:199` branches on `greeted.layer()`;
   `crates/podssh-cli/src/ssh/cloudflare.rs:239` returns `layer: Some(done)`. The greeting is known
   only after the connection, so the list at `resolve.rs:375` cannot decide it.
 - The guard at `crates/podssh-cli/src/ssh/tries.rs:52` removes the keepalives only when
-  `resolved.alive_default` holds, which `crates/podssh-cli/src/ssh/resolve.rs:465` sets when the user
+  `resolved.alive_default` holds, which `crates/podssh-cli/src/ssh/resolve.rs:466` sets when the user
   named no interval.
 - T-300 chose "SSH's keepalives off there unless `ServerAliveInterval` is given"
   (`TODO/roads.md:2031-2032`). T-154's Correction (`TODO/resume.md:891-895`) says that the resumable
@@ -6313,7 +6313,7 @@ in `pod-session`; podssh takes that tag (the rule of a taken crate, `docs/decisi
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6345,12 +6345,49 @@ host. `ssh-add -l` then works in a shell opened before a reboot.
 The socket belongs to the session record, not to a connection. Lost: a socket for each connection (what `-A` is
 today, and what the owner reports).
 
+Draft of 2026-12-09:
+
+- The relay goes over the SSH channel that agent forwarding already is: serve opens one `auth-agent@openssh.com`
+  channel to the client that has the shell, for each connection to the socket, and the client's `agent_forward::join`
+  serves it, bound to the host key as for `-A`. Lost: a new request type of the layer's control channel (as Approach 2
+  says): it needs a change of `pod-session`, a taken crate (Rule Q3), and a second agent path in the client; the
+  channel gives the same size bound and time limit (8 connections, 10 s to open, 5 minutes each) with no new frame.
+- The socket is served by the shell (`kept.rs` holds the `Relay`); its operator is the connection of the channel that
+  has the shell and asked `-A`. A detach, a lost client and a take clear it, so a request with none gets
+  SSH_AGENT_FAILURE at once. Lost: the last operator as the standing one (a stale link would hang a request).
+- Only a login shell on a kernel pty (`Kind.pty`) gets the socket; a command, a shell on serve's line discipline and
+  `--share` seats follow sshd's `-A` for a command, which is none here. Lost: a socket for a command (no kept shell
+  to own it).
+- `no-agent-forwarding` and a certificate with no `permit-agent-forwarding` now refuse the request (they changed
+  nothing before). serve's own `SSH_AUTH_SOCK` is dropped from a child that has a socket.
+- The reboot (T-1165) is not done here: the socket is in a temp directory of the running serve.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
-cargo test -p podssh-cli --test node_live
+cargo test -p podssh-ssh --test serve_agent
 ```
 
 - A stand-in `serve`: a shell started under one connection answers `ssh-add -l` after a reconnect with a new client;
-  with no operator attached, `ssh-add -l` fails at once. UNVERIFIED: after a reboot (needs T-1165).
+  with no operator attached, `ssh-add -l` fails at once. Passed 2026-12-09 (2 tests). After a reboot: with T-1165.
+
+## Done
+
+Done 2026-12-09 (drafted, merged, built and run the same day): `crates/podssh-ssh/src/server/agent_relay.rs` (the socket, the
+operator, the refusal, the bounds; `agent_relay_tests.rs`: the environment table, the mode of the socket and its
+directory, the refusal with no operator and the clean-up); `handler_agent.rs` and `agent_request` in `handler.rs`
+(`Open.agent`); `program.rs` binds the socket for a login shell on a pty and `pty_child.rs` sets `SSH_AUTH_SOCK` and
+serves it; `kept.rs`, `kept_run.rs` and `kept_join.rs` give the socket to the kept shell and move its operator at each
+attach and clear it at each detach and end; `Forwarded::new` of `remote_forward.rs` is `pub(super)`; the manual
+(`notes_serve.rs`); a row of `docs/STATUS.md`. Integration cases in `crates/podssh-ssh/tests/serve_agent.rs`
+(`the_socket_of_a_kept_shell_is_answered_by_the_client_that_has_it`, `a_socket_with_no_agent_attached_fails_at_once`:
+a client harness that answers `auth-agent@openssh.com`, the shell's `SSH_AUTH_SOCK` read and asked by the test itself,
+a new client with -A answered at the same path, and SSH_AGENT_FAILURE at once while detached or with a client that gave
+no agent). Found at the merge: the socket was a listener outside the allowance of `check-repo.py`; it now binds after
+`PODSSH_LISTEN` (a value other than yes keeps it off; the table test `podssh_listen_decides_the_socket`), the allowance
+names it (`scripts/repo_listeners.py`), and the manual says it. Measured 2026-12-09: `cargo test -p podssh-ssh --lib
+server::` 212 passed (`agent_relay` among them), `--test serve_agent` 2 passed, `--test serve_keep` 4; clippy and
+`cargo fmt --check`: passed. Follows: the case after a reboot comes with T-1165; a run of OpenSSH's `ssh-add` against an
+`ssh-agent` goes with the interop checks of the release (T-251).
+

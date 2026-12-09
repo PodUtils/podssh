@@ -28,6 +28,7 @@ use crate::relay_settings::Refusal;
 
 mod env;
 pub(crate) mod lock;
+pub(crate) mod names;
 pub(crate) mod pipe;
 pub(crate) mod print;
 pub(crate) mod serve;
@@ -113,6 +114,9 @@ pub(crate) struct Spec {
     /// The file of `--env-file`, beside which a LaunchAgent's log or a
     /// Windows task's temporary XML goes.
     pub env_file: PathBuf,
+    /// The name of `--unit-name` (T-1175); none: the neutral names of
+    /// [`names::Names`].
+    pub unit_name: Option<String>,
 }
 
 /// Whose service it is: this user's, or a system unit that runs as the
@@ -162,6 +166,9 @@ pub fn dispatch(args: &NodeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
     if let Err(refusal) = system::flags(installing, removing, printing, args.system, args.run_as.as_deref()) {
         return refusal.report("node", err);
     }
+    if let Err(refusal) = unit_name(args.unit_name.as_deref(), installing || removing || printing) {
+        return refusal.report("node", err);
+    }
     if let Some(file) = &args.env_file {
         if installing || removing || printing {
             let why = "--env-file is the file that --install writes for the service: give it to the node alone";
@@ -195,8 +202,10 @@ pub fn dispatch(args: &NodeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
             Err(refusal) => refusal.report("node", err),
         },
         (false, true) => match label(args, "--uninstall") {
-            Ok(name) if args.system => system::uninstall(Kind::Node, &name, &system::Probes::host(), err),
-            Ok(name) => uninstall(Kind::Node, &name, err),
+            Ok(name) if args.system => {
+                system::uninstall(Kind::Node, &name, args.unit_name.as_deref(), &system::Probes::host(), err)
+            }
+            Ok(name) => uninstall(Kind::Node, &name, args.unit_name.as_deref(), err),
             Err(refusal) => refusal.report("node", err),
         },
         // The networks of --routes auto, found as this run starts (T-1095);
@@ -207,6 +216,17 @@ pub fn dispatch(args: &NodeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
             Err(refusal) => refusal.report("node", err),
         },
     }
+}
+
+/// `--unit-name` (T-1175): a name that each manager takes, and only with a
+/// verb of a service, `service` (64).
+pub(crate) fn unit_name(given: Option<&str>, service: bool) -> Result<(), Refusal> {
+    let Some(given) = given else { return Ok(()) };
+    if !service {
+        let why = format!("{} names the service of --install, --uninstall or --print-unit: give one", names::FLAG);
+        return Err(Refusal::usage(why));
+    }
+    names::check(given)
 }
 
 /// The label of `--install` or `--uninstall`, checked.
@@ -311,7 +331,8 @@ fn prepare(args: &NodeArgs, target: &Target, print: bool) -> Result<(Spec, Vec<S
         Target::User => env_file(Kind::Node, &name, &mut notes)?,
     };
     let words = text::service_args(args, &name, &env_file)?;
-    Ok((Spec { kind: Kind::Node, name, exe, args: words, dir: None, env_file }, notes))
+    let unit_name = args.unit_name.clone();
+    Ok((Spec { kind: Kind::Node, name, exe, args: words, dir: None, env_file, unit_name }, notes))
 }
 
 /// The TARGETs of a node of the pair's road, as its run checks them (64): a

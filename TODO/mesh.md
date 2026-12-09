@@ -3624,7 +3624,7 @@ relay. Planted, the net's lookup skipped, and the test fails.
 
 The copies do ask the net (read 2026-11-02). Each reads its operand with its own parser
 (`crates/podssh-cli/src/cp/operand.rs:114`), and hands the server to `ssh`'s resolution
-(`crates/podssh-cli/src/cp/mod.rs:348`, `crates/podssh-cli/src/sftp/mod.rs:229`,
+(`crates/podssh-cli/src/cp/mod.rs:368`, `crates/podssh-cli/src/sftp/mod.rs:229`,
 `crates/podssh-cli/src/edit/mod.rs:153`), which reads the destination's node before its host
 (`crates/podssh-cli/src/ssh/resolve.rs:94`), and a name alone there in the net
 (`crates/podssh-cli/src/ssh/node.rs:44` says "crate::net::lookup::bare_checked(text)"); the copy's link then reaches `Transport::Node` through the pair
@@ -11115,7 +11115,7 @@ through a relay. A feature of the mesh (Q63; Q77, the fallbacks that exist).
 - Read: `pipe` does not refuse a terminal on stdin (no such check in `crates/podssh-cli/src/pipe/`
   at `3bb42ea`); the issue's "as `pipe` does" is not this code's.
 - Read: the exit lends its egress on the node's roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:321-333`); a carrier is one more road for it (T-596).
+  (`crates/podssh-cli/src/man/notes_pair.rs:322-334`); a carrier is one more road for it (T-596).
 
 ## Approach
 
@@ -11469,8 +11469,8 @@ roads, and a carrier must be one of them.
 ## Premise
 
 - Read: the exit goes on the pair's, the iroh, the DERP, the transit and the Piping Server roads
-  (`crates/podssh-cli/src/man/notes_pair.rs:332-333`), and needs the net's role exit, signed by
-  its owner (`:327-328`).
+  (`crates/podssh-cli/src/man/notes_pair.rs:333-334`), and needs the net's role exit, signed by
+  its owner (`:328-329`).
 - Read: `podssh exit NAME --listen` gives SOCKS5, SOCKS4a and HTTP CONNECT on a loopback address
   (`docs/STATUS.md:173`).
 - In the issue's case the end with egress starts the channel (`ssh -T sandbox CMD`), so the node
@@ -13766,7 +13766,7 @@ that a person copies (`net join`, `net invite`).
 ## Premise
 
 - Read: the node takes its door from `--allow FILE` or from the net held on its host
-  (`crates/podssh-cli/src/flags/node.rs:142`, `crates/podssh-cli/src/node_members.rs:1-10`,
+  (`crates/podssh-cli/src/flags/node.rs:147`, `crates/podssh-cli/src/node_members.rs:1-10`,
   `crates/podssh-cli/src/net/store.rs:62`).
 - Read: `store::take(signed, owner, now)` verifies a document against its owner's key and its end
   (`crates/podssh-cli/src/net/store.rs:172`); the document is signed (`crates/podssh-cli/src/net/sign.rs`).
@@ -17470,7 +17470,7 @@ parser also takes `policy test FILE` and `policy diff POLICY`, which they do not
 ## Premise
 
 - Read: `shape` takes `check`, `test`, `diff`, `set`, `show` and `clear` (`crates/podssh-cli/src/net/policy_cmd.rs:24`).
-- Read: the help of SUBCOMMAND and of the arguments of `net` (`crates/podssh-cli/src/positionals.rs:188`), which the
+- Read: the help of SUBCOMMAND and of the arguments of `net` (`crates/podssh-cli/src/positionals.rs:196`), which the
   manual's Arguments show too, named four of them.
 
 ## Approach
@@ -18531,4 +18531,4 @@ below is of that tag in owenthereal/upterm):
 - The manual (`notes_ssh_more.rs`, two sentences split to 25 words) and `docs/cli.md` say the form of the user.
 Measured: `cargo test -p podssh-ws --lib` (85), `-p podssh-cli --lib` (1615), `--test upterm_hop`, `--test man_page`,
 `--test flag_table`, clippy `-D warnings`, `cargo fmt --check`: passed. The interop against upterm 0.41
-(`gh workflow run upterm-interop.yml --ref main`) is dispatched after the push; its result goes in `docs/STATUS.md`.
+(`gh workflow run upterm-interop.yml --ref main`) passed at 60b1ff2, run 48289701333.

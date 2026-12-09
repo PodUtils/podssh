@@ -3,7 +3,8 @@
 //! LaunchAgent (`launchctl` in `gui/UID`), two lines of the crontab, or a
 //! task of the Windows Task Scheduler. podssh builds the host's [`Places`],
 //! keeps the LaunchAgent's private log file, cleans up any earlier install
-//! of another way, and adds its user-facing notes (linger, start-now line).
+//! of another way or under another name of the service (T-1175), and adds
+//! its user-facing notes (linger, start-now line).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -11,6 +12,7 @@ use std::path::{Path, PathBuf};
 use pod_unit::install::{install as unit_install, probe, remove as unit_remove};
 use pod_unit::{Form, Host, Places, Removed, System};
 
+use super::names::{self, Names};
 use super::{text, Kind, Spec, PROGRAM_LIMIT};
 use crate::exitmap::sysexits::EX_UNAVAILABLE;
 
@@ -233,8 +235,36 @@ fn remove_form(unit: &pod_unit::Unit, form: Form, info: &UserPlaces, host: &dyn 
     }
 }
 
+/// The unit of `named` for a removal, which needs no command.
+fn unit_named(kind: Kind, name: &str, named: &Names) -> pod_unit::Unit {
+    text::base_unit(kind, name, named, Path::new("/usr/bin/podssh"))
+}
+
+/// Remove the units of the other names of the same service beside `named`
+/// (`names::others`) from each user form, with the lines that say so.
+fn remove_others(kind: Kind, name: &str, named: &Names, info: &UserPlaces, host: &dyn Host) -> Vec<String> {
+    let mut lines = Vec::new();
+    for other in names::others(kind, name, named) {
+        let unit = unit_named(kind, name, &other);
+        let removed = USER_FORMS.iter().flat_map(|&form| remove_form(&unit, form, info, host));
+        lines.extend(removed.map(|line| format!("the service of the name {}: {line}", other.unit)));
+    }
+    lines
+}
+
+/// A unit of this user's whose name another's unit has, where the manager
+/// would take one in the place of the other (78).
+fn not_hidden(form: Form, named: &Names) -> Result<(), crate::relay_settings::Refusal> {
+    match form {
+        Form::Systemd => names::not_hidden(names::USER_UNIT_DIRS, &format!("{}.service", named.unit), &names::on_host),
+        Form::Launchd => names::not_hidden(names::AGENT_DIRS, &format!("{}.plist", named.label), &names::on_host),
+        _ => Ok(()),
+    }
+}
+
 /// Make the user service by the first way that is there, remove what another
-/// way made for it before, and with no way print the login command and exit 69.
+/// way or another name made for it, and with no way print the login command
+/// and exit 69.
 pub(crate) fn install(spec: &Spec, notes: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let (verb, name) = (spec.kind.verb(), &spec.name);
     #[cfg_attr(not(unix), allow(unused_mut))]
@@ -278,9 +308,21 @@ pub(crate) fn install(spec: &Spec, notes: &[String], out: &mut dyn Write, err: &
     };
     #[cfg(not(unix))]
     let log_path: Option<PathBuf> = None;
+    let named = text::names_of(spec);
+    if let Err(refusal) = not_hidden(form, &named) {
+        return refusal.report(verb, err);
+    }
+    // A unit of another name of this service goes first: beside the new one,
+    // both would start the same run, and the second would end on its lock.
+    let before = remove_others(spec.kind, name, &named, &info, &host);
     let mut lines = match unit_install(&unit, form, &info.places, &host) {
         Ok(lines) => lines,
-        Err(failure) => return super::refusal_of(failure).report(verb, err),
+        Err(failure) => {
+            for line in &before {
+                let _ = writeln!(err, "podssh {verb}: {name}: {line}");
+            }
+            return super::refusal_of(failure).report(verb, err);
+        }
     };
     lines.extend(extra_notes(form, spec, &info, log_path.as_deref()));
     let earlier: Vec<String> = USER_FORMS
@@ -290,7 +332,7 @@ pub(crate) fn install(spec: &Spec, notes: &[String], out: &mut dyn Write, err: &
         .flat_map(|other| remove_form(&unit, other, &info, &host))
         .map(|line| format!("an earlier --install of another way: {line}"))
         .collect();
-    for line in lines.iter().chain(&earlier).chain(notes) {
+    for line in before.iter().chain(&lines).chain(&earlier).chain(notes) {
         let _ = writeln!(err, "podssh {verb}: {name}: {line}");
     }
     let _ = writeln!(err, "podssh {verb}: {name}: podssh {} removes it", spec.kind.uninstall_words(name));
@@ -298,14 +340,18 @@ pub(crate) fn install(spec: &Spec, notes: &[String], out: &mut dyn Write, err: &
 }
 
 /// Remove what `--install` wrote for `kind`'s NAME across each user form,
-/// plus the files of its variables, lock and log.
-pub(crate) fn uninstall(kind: Kind, name: &str, err: &mut dyn Write) -> i32 {
+/// under the names of `given` (`--unit-name`) or the neutral ones, and
+/// under the other names of the same service (T-1175), plus the files of
+/// its variables, lock and log.
+pub(crate) fn uninstall(kind: Kind, name: &str, given: Option<&str>, err: &mut dyn Write) -> i32 {
     let verb = kind.verb();
-    let unit = text::base_unit(kind, name, Path::new("/usr/bin/podssh"));
+    let named = Names::of(kind, name, given);
+    let unit = unit_named(kind, name, &named);
     let info = UserPlaces::of_host(PathBuf::new());
     let host = System { limit: PROGRAM_LIMIT };
     let mut removed: Vec<String> =
         USER_FORMS.iter().copied().flat_map(|form| remove_form(&unit, form, &info, &host)).collect();
+    removed.extend(remove_others(kind, name, &named, &info, &host));
     if let Some(path) = super::env::remove(kind, name) {
         removed.push(format!("removed the file of its variables, {}", path.display()));
     }

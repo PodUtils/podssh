@@ -64,7 +64,7 @@ pub fn run_status(args: &StatusArgs, tty: Tty, out: &mut dyn Write, err: &mut dy
     // Set and empty, the variable is refused (78), as each verb that reads
     // the relay list refuses it (T-1008, T-1055): not filtered as unset.
     let env_relay = std::env::var(relay::RELAY_ENV).ok();
-    let relays = match crate::relay_settings::relays(args.relay_host.as_deref(), env_relay.clone()) {
+    let relays = match crate::relay_settings::relays_for_status(args.relay_host.as_deref(), env_relay.clone()) {
         Ok(r) => r,
         Err(refusal) => return refusal.report("status", err),
     };
@@ -195,10 +195,14 @@ fn cache_state() -> Value {
     json!({ "from": from, "dirs": dirs, "passed": passed })
 }
 
-/// Where the token would come from, never the token: the variable, the
-/// cache entry of the first relay's deployment, or none.
+/// Where the token would come from, never the token: a lease file, the
+/// variable, the cache entry of the first relay's deployment, or none. A
+/// lease goes before a token (T-1202); its file is not read here.
 fn token_state(relays: &RelayList) -> Value {
     let key = token::token_key(relays.primary());
+    if var(crate::lease_file::ENV).is_some_and(|v| !v.trim().is_empty()) {
+        return json!({ "source": "lease", "for": null, "minted_at": null, "expires_ms": null, "usable": true });
+    }
     if var("PODSSH_RELAY_TOKEN").is_some() {
         return json!({ "source": "PODSSH_RELAY_TOKEN", "for": null, "minted_at": null, "expires_ms": null, "usable": true });
     }

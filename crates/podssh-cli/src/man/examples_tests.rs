@@ -111,6 +111,7 @@ fn each_example_parses_with_the_real_parser() {
                 Parsed::Edit(_) => "edit",
                 Parsed::Each(_) => "each",
                 Parsed::Containers(_) => "containers",
+                Parsed::Forward(_) => "forward",
                 Parsed::Job(_) => "job",
                 Parsed::Run(_) => "run",
                 Parsed::Config(_) => "config",

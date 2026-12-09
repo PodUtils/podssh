@@ -9,6 +9,8 @@
 //! visitors for the drain. A refusal for good of the first connection, and a
 //! first race in which no road reached the edge, end the node; the second
 //! connection's end is its own. At the stop, each connection unregisters.
+//! A leg whose budget is spent (the relay's, T-1158) is replaced as after a
+//! GOAWAY, and the node ends it once its drain is over, as the edge does not.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -20,7 +22,7 @@ use tokio::time::Instant;
 
 use super::origin::Visit;
 use super::register::Connector;
-use super::roads::{self, Failed, Road, Serving};
+use super::roads::{self, Failed, Road, Serving, Spend};
 use super::serve::{Ended, Step, CLOSE_GRACE, DRAIN, UNREGISTER_WAIT};
 
 /// The waits between races after a loss: doubled from the first, to the
@@ -148,14 +150,33 @@ async fn pause(wait: &mut Duration, end: &mut watch::Receiver<bool>) {
 enum Served {
     /// The edge sent GOAWAY: the connection drains in its task.
     GoingAway,
+    /// Its leg's budget is spent: it drains, and the node ends it after.
+    Spent(Spend),
     /// It ended, at the end asked for or before it.
     Ended(Result<(), Ended>),
 }
 
-/// Until `serving` ends or the edge sends its GOAWAY, its lines said.
-async fn served<V>(shared: &Shared<V>, serving: &mut Serving, conn_index: u8) -> Served {
+/// A connection that drains while the next one serves, under its index:
+/// after the edge's GOAWAY, whose close ends it, or after its leg spent its
+/// budget, which the node ends at `until` (T-1158).
+struct Draining {
+    serving: Serving,
+    index: u8,
+    until: Option<Instant>,
+}
+
+/// Until `serving` ends, the edge sends its GOAWAY or its leg's budget is
+/// spent, its lines said; the drain of `draining` is ended at its deadline
+/// meanwhile.
+async fn served<V>(
+    shared: &Shared<V>,
+    serving: &mut Serving,
+    conn_index: u8,
+    draining: &mut Option<Draining>,
+) -> Served {
     let mut open = true;
     loop {
+        let until = draining.as_ref().and_then(|old| old.until);
         tokio::select! {
             // A GOAWAY and the close that follows it at once: the GOAWAY.
             biased;
@@ -165,8 +186,38 @@ async fn served<V>(shared: &Shared<V>, serving: &mut Serving, conn_index: u8) ->
                 Some(_) => {}
                 None => open = false,
             },
+            spend = roads::spent(&mut serving.spent) => return Served::Spent(spend),
             ended = roads::ended(&mut serving.served) => return Served::Ended(ended),
+            () = sleep_until(until), if until.is_some() => {
+                if let Some(old) = draining.take() {
+                    let (index, road) = (old.index, old.serving.road);
+                    end_drain(old).await;
+                    shared.tell(index, format!("the drain of its connection over {road} is over: closed"));
+                }
+            }
         }
+    }
+}
+
+/// `next` drains in the place of the connection that drained before it,
+/// which ends first: it holds the index that comes next.
+async fn drain_next(draining: &mut Option<Draining>, next: Draining) {
+    if let Some(older) = draining.replace(next) {
+        end_drain(older).await;
+    }
+}
+
+/// The end of a connection that drains: its unregistration, then its close.
+async fn end_drain(mut old: Draining) {
+    old.serving.stop();
+    let _ = tokio::time::timeout(END_WAIT, old.serving.finished()).await;
+}
+
+/// Until `deadline`; for ever with none.
+async fn sleep_until(deadline: Option<Instant>) {
+    match deadline {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
     }
 }
 
@@ -184,8 +235,9 @@ where
     let (mut wait, mut reached, mut index) = (RETRY_FIRST, false, base);
     // A node with no registration yet has no name to keep: the bound ends it.
     let (mut registered, opened) = (false, Instant::now());
-    // The connection that drains after a GOAWAY, while the next one serves.
-    let mut draining: Option<Serving> = None;
+    // The connection that drains after a GOAWAY or a spent budget, while the
+    // next one serves.
+    let mut draining: Option<Draining> = None;
     let kept = loop {
         if *end.borrow() {
             break Ok(());
@@ -244,17 +296,22 @@ where
         if let Some(ready) = ready {
             ready();
         }
-        let ended = match served(shared, &mut serving, index).await {
+        let ended = match served(shared, &mut serving, index, &mut draining).await {
             Served::GoingAway => {
                 let drain = DRAIN.as_secs();
                 let line = format!("the edge sent GOAWAY: a new connection now; its visitors stay up to {drain} s");
                 shared.tell(index, line);
-                // A drain that still runs holds the index that comes next:
-                // it ends first.
-                if let Some(mut older) = draining.replace(serving) {
-                    older.stop();
-                    let _ = tokio::time::timeout(END_WAIT, older.finished()).await;
-                }
+                // The edge closes it at its drain's end.
+                drain_next(&mut draining, Draining { serving, index, until: None }).await;
+                index = paired(index);
+                continue;
+            }
+            Served::Spent(spend) => {
+                let drain = spend.drain.as_secs();
+                shared.tell(index, format!("{}: a new connection now; its visitors stay up to {drain} s", spend.why));
+                // The edge sent no GOAWAY, so the node ends it at its drain's end.
+                let until = Some(Instant::now() + spend.drain);
+                drain_next(&mut draining, Draining { serving, index, until }).await;
                 index = paired(index);
                 continue;
             }
@@ -270,9 +327,8 @@ where
     };
     // The connection that drains ends with the others: `end` asked for it,
     // or this asks.
-    if let Some(mut old) = draining {
-        old.stop();
-        let _ = tokio::time::timeout(END_WAIT, old.finished()).await;
+    if let Some(old) = draining {
+        end_drain(old).await;
     }
     kept
 }

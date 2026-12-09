@@ -106,7 +106,7 @@ fn the_unit_of_serve_names_its_file_of_variables_and_a_system_unit_the_runtime_d
     let runtime = format!("Environment=\"XDG_RUNTIME_DIR=/run/user/{uid}\"");
     assert!(out.lines().any(|l| l == runtime), "{runtime}: {out}");
     assert!(!out.contains("%U") && !out.contains("%u"), "no specifier names the user: {out}");
-    assert!(out.contains(" --env-file /var/lib/podssh-serve-lab/serve-lab.env"), "{out}");
+    assert!(out.contains(" --env-file /var/lib/pod-agent-serve-lab/serve-lab.env"), "{out}");
 }
 
 /// The ProxyCommand of serve under its reaper (`--reap`), with the reaper's

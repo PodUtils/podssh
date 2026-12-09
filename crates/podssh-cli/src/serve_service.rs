@@ -18,6 +18,7 @@ use std::io::Write;
 
 use clap::ArgMatches;
 
+use crate::node_install::names::FLAG as NAME_FLAG;
 use crate::relay_settings::Refusal;
 use crate::serve::ServeArgs;
 
@@ -33,6 +34,8 @@ pub struct ServiceFlags {
     pub reap: bool,
     /// The word after NAME: the label of `podssh serve reload NAME`.
     pub of: Option<String>,
+    /// `--unit-name UNIT`: the service's name in its manager (T-1175).
+    pub unit_name: Option<String>,
 }
 
 impl ServiceFlags {
@@ -47,6 +50,7 @@ impl ServiceFlags {
             detach_name: one("detach-name"),
             reap: matches.get_flag("reap"),
             of: one("of"),
+            unit_name: one("unit-name"),
         }
     }
 }
@@ -142,6 +146,8 @@ fn check(args: &ServeArgs, child: bool) -> Result<(), Refusal> {
     } else if service.detach && (service.install || service.uninstall || args.print_unit) {
         "--detach sends this run into the background: it goes with no --install, --uninstall or --print-unit"
             .to_string()
+    } else if service.unit_name.is_some() && !(service.install || service.uninstall || args.print_unit) {
+        format!("{NAME_FLAG} names the service of --install, --uninstall or --print-unit: give one")
     } else if service.env_file.is_some() && (service.install || service.uninstall) {
         "--env-file is the file that --install writes for the service: give it to serve NAME alone".to_string()
     } else if service.detach && service.reap {
@@ -175,6 +181,7 @@ mod tests {
             (ServiceFlags { detach: true, install: true, ..on() }, "--detach sends"),
             (ServiceFlags { env_file: Some("f".into()), uninstall: true, ..on() }, "--env-file is the file"),
             (ServiceFlags { detach: true, reap: true, ..on() }, "--detach and --reap"),
+            (ServiceFlags { unit_name: Some("x".into()), ..on() }, "--unit-name names the service"),
         ];
         for (flags, says) in refused {
             let refusal = check(&args(Some("lab"), flags.clone()), false).expect_err("refused");
@@ -189,6 +196,7 @@ mod tests {
             ServiceFlags { install: true, ..on() },
             ServiceFlags { env_file: Some("f".into()), detach: true, ..on() },
             ServiceFlags { reap: true, ..on() },
+            ServiceFlags { unit_name: Some("x".into()), uninstall: true, ..on() },
         ] {
             assert!(check(&args(Some("lab"), flags.clone()), false).is_ok(), "{flags:?}");
         }

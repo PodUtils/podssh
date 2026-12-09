@@ -25,8 +25,9 @@ pub const FUNNEL: &[&str] = &[
      uses the token that the account's dashboard gives for it: the name is then the one that the account routes to \
      the tunnel, which podssh does not know. So stdout stays empty, and the first line names the tunnel's id. The \
      token is a credential: podssh reads it from FILE only, and says it in no line. The funnel reaches the edge as \
-     the quick tunnel of podssh node does: QUIC on UDP port 7844 where no proxy is set, else HTTP/2 on TCP port \
-     7844, directly or through HTTPS_PROXY. With --warp it goes inside WARP's tunnel first; it keeps two \
+     the quick tunnel of podssh node does, as that node's notes say. It tries QUIC on UDP port 7844 where no \
+     proxy is set, else HTTP/2 on TCP port 7844, directly or through HTTPS_PROXY. Then it tries WARP's tunnel, \
+     and last the relay. With --warp it goes inside WARP's tunnel first; it keeps two \
      connections, and connects again after a loss with the same name, until Ctrl-C.",
     "--opentunnel publishes through OpenTunnel, a blind TLS tunnel with no account (https://opentunnel.xyz, or the \
      service of PODSSH_OPENTUNNEL), in place of a quick tunnel. Its TLS ends at this host: the funnel makes one \

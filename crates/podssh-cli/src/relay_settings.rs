@@ -68,15 +68,29 @@ pub fn relays(flag: Option<&str>, env: Option<String>) -> Result<RelayList, Refu
     relays_from(flag, env, crate::settings::here())
 }
 
+/// [`relays`] for `podssh status`, which names a lease's origin and never
+/// reads its file (T-1202): a check that must be safe to run first.
+pub fn relays_for_status(flag: Option<&str>, env: Option<String>) -> Result<RelayList, Refusal> {
+    listed(flag, env, crate::settings::here(), false)
+}
+
 /// [`relays`] with the settings given. The default list is followed by the
 /// hosts of other deployments that a signed list names (T-346).
 pub fn relays_from(flag: Option<&str>, env: Option<String>, file: &Defaults) -> Result<RelayList, Refusal> {
+    listed(flag, env, file, true)
+}
+
+fn listed(flag: Option<&str>, env: Option<String>, file: &Defaults, lease: bool) -> Result<RelayList, Refusal> {
     // A variable that names where traffic goes, set and empty, is refused
     // (78): `PODSSH_RELAY=$UNSET` would send the target to the default
     // relays and their forwarders, which the run did not name. The flag
     // wins, so beside one the variable is not read.
     if flag.is_none() && env.as_deref().is_some_and(|v| v.trim().is_empty()) {
         return Err(Refusal::config(format!("{} {EMPTY}", relay::RELAY_ENV)));
+    }
+    // A lease that the flag gave stays; else the variable's file (T-1202).
+    if lease && !podssh_relay::context::lease_given() {
+        crate::lease_file::install(None, std::env::var(crate::lease_file::ENV).ok())?;
     }
     crate::relay_deployments::install(file)?;
     let pool = ranked(podssh_relay::pool::alternates(relay::default_relay_host()), file);

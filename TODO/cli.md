@@ -37,7 +37,7 @@ OpenSSH 10.3p1 (`ssh -G -F none`, offline) gives `hostname 2001:db8::1` for
 Read: `parse_hop` already removes the brackets
 (`crates/podssh-cli/src/ssh/hop.rs:30-103`). The refusal is `check_host`
 (`crates/podssh-ws/src/names.rs:8-32`, re-exported by `podssh_relay::relay`), called at
-`crates/podssh-cli/src/ssh/resolve.rs:323`, `crates/podssh-cli/src/proxy.rs:389`
+`crates/podssh-cli/src/ssh/resolve.rs:324`, `crates/podssh-cli/src/proxy.rs:389`
 and in `forward_path` (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:205-218`); since this
 entry, each calls `check_target` there. Tests assert the refusal:
 `PodUtils/podssh:crates/podssh-relay/src/relay.rs:351`, and `crates/podssh-cli/tests/proxy.rs`
@@ -62,7 +62,7 @@ GitHub #2, not verified here: the relay's `/trace` dials `[V6]:8079`.
    relay hosts, which are TLS names (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:190-203`,
    `PodUtils/podssh:crates/podssh-relay/src/pool.rs:148`).
 3. `forward_path` writes the literal in the measured form. `podssh ssh` uses
-   the new check at `crates/podssh-cli/src/ssh/resolve.rs:323`, and refuses
+   the new check at `crates/podssh-cli/src/ssh/resolve.rs:324`, and refuses
    `-4` with an IPv6 literal (64).
 4. `podssh proxy` (`crates/podssh-cli/src/proxy.rs:381-391`): `HOST PORT` takes
    a bare literal (the `%h %p` form) or `[V6]`. One word takes `[V6]:PORT` and
@@ -75,8 +75,8 @@ GitHub #2, not verified here: the relay's `/trace` dials `[V6]:8079`.
    (`crates/podssh-ssh/src/known_hosts.rs:89-96`).
 6. Same commit: `docs/cli.md` (lines 62-75 at `3cbf215`), the help at
    `crates/podssh-cli/src/positionals.rs:20` and
-   `crates/podssh-cli/src/positionals.rs:259`, an example in
-   `crates/podssh-cli/src/man/examples.rs:8-355`, `docs/relay.md`,
+   `crates/podssh-cli/src/positionals.rs:267`, an example in
+   `crates/podssh-cli/src/man/examples.rs:8-359`, `docs/relay.md`,
    `docs/STATUS.md`. Use `2001:db8::/32` in offline tests only: the relay
    refuses that range.
 
@@ -178,7 +178,7 @@ done." `podssh status`, `node` and `operator x` (no `--timeout` row) exit 70.
 
 Read: dispatch runs the `--timeout` gate (`crates/podssh-cli/src/dispatch.rs` lines 186-196 at `37ace00`)
 before the refusal of a verb that is not implemented
-(`crates/podssh-cli/src/dispatch.rs:450-463`). `require_timeout` writes the
+(`crates/podssh-cli/src/dispatch.rs:453-466`). `require_timeout` writes the
 fixed text and has no verb to name (`crates/podssh-cli/src/non_interactive.rs` lines 194-201 at `37ace00`).
 `podssh ts` uses the same function (`crates/podssh-cli/src/ts.rs:57-66`), so a
 build with the `ts` feature shows the chat example for `ts` too (read, not
@@ -189,7 +189,7 @@ measured: the debug binary has no `ts`).
 1. In the `Parsed::Command` arm, refuse a verb of `VERB_OWNER`
    (`crates/podssh-cli/src/flags.rs`, line 453 at `7aa955a`) before the gate. Keep one usage
    error first: a `--timeout` value that was given and does not parse is 64
-   (`docs/cli.md:7917-7918`).
+   (`docs/cli.md:7981-7982`).
 2. Give `require_timeout` the verb's name. The message names that verb, gives
    one true reason, and shows an example for that verb only. Replace
    `({attachment:?})` with words: "stdin or stdout is not a terminal", or
@@ -199,7 +199,7 @@ measured: the debug binary has no `ts`).
    (`crates/podssh-cli/src/dispatch.rs`, lines 424-477 at `7aa955a`,
    `crates/podssh-cli/tests/non_interactive.rs` lines 252-284 at `37ace00`). `ts` is the only verb
    that runs the gate today (`crates/podssh-cli/tests/ts_behave.rs:268-274`).
-5. Same commit: `docs/STATUS.md`. `docs/cli.md:8032` needs no change.
+5. Same commit: `docs/STATUS.md`. `docs/cli.md:8096` needs no change.
 
 ## Decision
 
@@ -306,7 +306,7 @@ flag-shaped (`crates/podssh-cli/src/clap_error.rs:153-155`), so the arm calls
    when the user typed `-p`, so print both spellings.
 4. A `Refused` row with no value gets its own refusal: a value would not change
    the answer. Move the refusal text of `refusals`
-   (`crates/podssh-cli/src/dispatch.rs:416-424`) to `refuse.rs`, so the two
+   (`crates/podssh-cli/src/dispatch.rs:419-427`) to `refuse.rs`, so the two
    cannot differ.
 5. A long name with no row keeps today's message, as a fallback.
 6. Same commit: `docs/cli.md:74-80` (a flag with no value names the flag and
@@ -397,7 +397,7 @@ rest. For a verb, clap reads each word before `--help` is answered
 4. If the top-level help text changes (`TOP_OPTIONS`,
    `crates/podssh-cli/src/flags/lookup.rs:7-10`), update its test
    `no_top_level_option_runs_into_its_description`
-   (`crates/podssh-cli/src/help.rs:136-146`). Same commit: `docs/cli.md:74-80`,
+   (`crates/podssh-cli/src/help.rs:137-147`). Same commit: `docs/cli.md:74-80`,
    `docs/STATUS.md`.
 5. The JSON that GitHub #10 asks for is T-050. This entry only stops the drop.
 
@@ -489,12 +489,12 @@ Read, at `61e55d1`: no option made podssh start a program: `ProxyCommand` is ref
 
 ## Approach
 
-1. Document `--`: `usage_tail` (`crates/podssh-cli/src/help.rs:63-96`) gives
+1. Document `--`: `usage_tail` (`crates/podssh-cli/src/help.rs:63-97`) gives
    `[OPTIONS] [--] [user@]host [COMMAND...]` for `ssh` and
    `[OPTIONS] [--] HOST PORT` for `proxy`; `--help` and the synopsis of the
    manual (`PodUtils/podssh:crates/podssh-cli/src/man/model.rs:186-190`) read it.
-2. A note for `ssh` and `proxy` (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-216` and `crates/podssh-cli/src/man/notes.rs:86-277`)
-   and an example (`crates/podssh-cli/src/man/examples.rs:8-355`). Pitfall: the
+2. A note for `ssh` and `proxy` (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-218` and `crates/podssh-cli/src/man/notes.rs:88-290`)
+   and an example (`crates/podssh-cli/src/man/examples.rs:8-359`). Pitfall: the
    notes test reads a bare `--` as a flag that does not exist
    (`crates/podssh-cli/src/man/notes_tests.rs:56-72`); teach `flag_exists`
    (`crates/podssh-cli/src/man/notes_tests.rs:13-29`) that `--` ends the options.
@@ -581,9 +581,9 @@ Measured offline: `PODSSH_TIMEOUT=5s podssh mv` and
 `--timeout` refusal. No file of `crates/` or `docs/` names the variable.
 
 Read: the `--timeout` rows are those of `cp` and `mv`
-(`crates/podssh-cli/src/flags/copy.rs:63-64`), `chat`
+(`crates/podssh-cli/src/flags/copy.rs:74-75`), `chat`
 (`crates/podssh-cli/src/flags.rs`, lines 274-275 at `7aa955a`), `ts`
-(`crates/podssh-cli/src/flags.rs:408-409`) and `relay`
+(`crates/podssh-cli/src/flags.rs:413-414`) and `relay`
 (`crates/podssh-cli/src/flags.rs` lines 317-318 at `af0a163`). Each but `ts` exits 70
 (`crates/podssh-cli/src/flags.rs` lines 436-443 at `af0a163`), and `ts` needs its feature. So the
 variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
@@ -595,18 +595,18 @@ variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
    lookup passed in, as `proxy_from_vars` does
    (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:109-123`): the flag, else a `PODSSH_TIMEOUT`
    that is not empty, else nothing. It returns the text and its source.
-2. Call it at both gate sites: `crates/podssh-cli/src/dispatch.rs:402-429` and
+2. Call it at both gate sites: `crates/podssh-cli/src/dispatch.rs:405-432` and
    `crates/podssh-cli/src/ts.rs:57-66`. Parse with `parse_timeout`
    (`crates/podssh-cli/src/non_interactive.rs:136-182`): a whole duration,
    never zero.
 3. A malformed value names its source: `--timeout` (exit 64), or
    `PODSSH_TIMEOUT` (exit 78, see Decision). The variable never bounds `ssh`
    or `proxy`.
-4. Same commit: a row in `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-297`),
+4. Same commit: a row in `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-291`),
    which `each_variable_in_the_source_is_documented` requires
    (`crates/podssh-cli/src/man/facts/tests.rs:68-81`); "default: env
    PODSSH_TIMEOUT" in the help of each `--timeout` row, as `--relay-host` says
-   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8265-8267`;
+   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8329-8331`;
    `docs/STATUS.md`.
 5. Do this after T-008, so that a verb that does nothing still exits 70 first.
 
@@ -689,7 +689,7 @@ node, operator, chat, cp, mv, man, relay, status, doctor, keygen, ts. Seven
 lines say "(not implemented yet)" and `ts` says "(not in this build)".
 `podssh man --no-pager` shows the same order under "Commands".
 
-Read, at `3a78cff`: one table, `VERBS` (`crates/podssh-cli/src/flags.rs:400-481`), has no
+Read, at `3a78cff`: one table, `VERBS` (`crates/podssh-cli/src/flags.rs:405-488`), has no
 group. Four places render it: `top_level_help`
 (`crates/podssh-cli/src/help.rs`, lines 132-146), the start of the manual
 (`crates/podssh-cli/src/man/model.rs`, lines 120-126), `unknown_verb`
@@ -699,12 +699,12 @@ group. Four places render it: `top_level_help`
 ## Approach
 
 1. Add the group to the table in `crates/podssh-cli/src/flags.rs`: a field of
-   `Verb` (`crates/podssh-cli/src/flags.rs:389-400`), or one list of groups. A
+   `Verb` (`crates/podssh-cli/src/flags.rs:394-405`), or one list of groups. A
    new test in `crates/podssh-cli/tests/flag_table.rs` asserts that each verb
    is in exactly one group, as `every_verb_has_an_owner_so_no_verb_can_be_a_silent_stub`
    does for owners (`crates/podssh-cli/tests/flag_table.rs:104`).
 2. Render the groups in `--help` and in the manual's "Commands" table. Keep
-   the availability note of each line (`crates/podssh-cli/src/help.rs:207-214`).
+   the availability note of each line (`crates/podssh-cli/src/help.rs:208-215`).
 3. Keep the two refusal lists flat, or raise their limit with a reason:
    `a_refusal_is_a_line_not_a_usage_dump` allows 18 lines
    (`crates/podssh-cli/src/refuse.rs:329-330`), and the list for
@@ -759,7 +759,7 @@ problem of one long list stands; the mix of working and missing commands is gone
 ## Done
 
 2026-10-11. `GROUPS` in `crates/podssh-cli/src/flags/groups.rs:8-24`; `--help`
-(`crates/podssh-cli/src/help.rs:173-200`) and the manual's "Commands"
+(`crates/podssh-cli/src/help.rs:174-201`) and the manual's "Commands"
 (`crates/podssh-cli/src/man/model.rs:120-131`) print the commands in their groups.
 - `cargo test -p podssh-cli --test flag_table -- each_verb_is_in_one_group`: 1 passed. Planted:
   `ssh` also in "Copy files"; the test failed.
@@ -923,12 +923,12 @@ the same for the other fifteen.
 ## Approach
 
 1. Rows in `SSH_FLAGS`: `-c -m -f -G -I -K -M -O -S -Q -w -X -Y -y` are refused
-   by name with what to use instead (`crates/podssh-cli/src/flags.rs:268-300`).
+   by name with what to use instead (`crates/podssh-cli/src/flags.rs:271-303`).
    `-k` is supported and `-g` is accepted with no effect
    (`crates/podssh-cli/src/flags.rs`, lines 205-209 at `97146aa`).
 2. A refusal with nothing to use instead says "Leave it out."
-   (`crates/podssh-cli/src/dispatch.rs:416-424`), and `--help` shows
-   "(refused)" (`crates/podssh-cli/src/help.rs:128-131`).
+   (`crates/podssh-cli/src/dispatch.rs:419-427`), and `--help` shows
+   "(refused)" (`crates/podssh-cli/src/help.rs:129-132`).
 3. A test holds the reviewed set (`crates/podssh-cli/tests/flag_table.rs:15-30`).
    `docs/cli.md:1070-1074` states the rule.
 
@@ -986,13 +986,13 @@ Read then: each value flag but `-i` and `-o` was `ArgAction::Set`.
    `crates/podssh-cli/src/tree.rs:79-89`).
 2. `SshArgs::from_matches` picks the value as OpenSSH does: the first `-p` and
    `-l`, the last `-e`, `-E` and `-F`, and the first value of each `-o`
-   keyword (`crates/podssh-cli/src/ssh/args.rs:312-473`).
+   keyword (`crates/podssh-cli/src/ssh/args.rs:316-478`).
 3. `ONCE` and `repeated` refuse a second `-J`, `-W`, `--relay-host`,
    `--relay-addr` or `--ca-file` with exit 64 before anything connects
-   (`crates/podssh-cli/src/ssh/args.rs:238-307`, called at
-   `crates/podssh-cli/src/tree.rs:484-488`).
+   (`crates/podssh-cli/src/ssh/args.rs:241-311`, called at
+   `crates/podssh-cli/src/tree.rs:487-491`).
 4. `docs/cli.md:1064-1069` and a note of the manual
-   (`crates/podssh-cli/src/man/notes_ssh_more.rs:121-123`) state the rule.
+   (`crates/podssh-cli/src/man/notes_ssh_more.rs:123-125`) state the rule.
 
 ## Prove
 
@@ -1695,7 +1695,7 @@ that `forward-remote` names `-W HOST:PORT`
 1. The `-R` row (`crates/podssh-cli/src/flags.rs`, lines 206-207 at `a9299c4`): the help "remote
    forwarding is not implemented yet", the words of `-o RemoteForward`; the
    replacement `no flag`, so the refusal says "Leave it out."
-   (`crates/podssh-cli/src/dispatch.rs:416-424`).
+   (`crates/podssh-cli/src/dispatch.rs:419-427`).
 2. `crates/podssh-cli/src/help.rs`, lines 213-215 at `a9299c4` and
    `crates/podssh-cli/src/man/notes.rs`, lines 70-72 at `a9299c4`: `-L` and `-D` need a local
    listener and are refused, and `-W HOST:PORT` carries one connection; `-R`
@@ -1764,7 +1764,7 @@ file); measured here on `3ee70dc`.
 A `PODSSH_RELAY` or `PODSSH_RELAY_ADDR` that cannot be used makes
 `podssh proxy`, `podssh ssh` and `podssh doctor` exit 64, the code of a usage
 error. The command line is correct; a setting of the environment is not.
-`docs/cli.md:7917-7918` and `docs/decisions.md` ("Exit codes") give 78
+`docs/cli.md:7981-7982` and `docs/decisions.md` ("Exit codes") give 78
 (`EX_CONFIG`) for a configuration error. A script that reads 64 looks for the
 fault in its arguments.
 
@@ -1879,9 +1879,9 @@ flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
 `crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:375`,
 `crates/podssh-ssh/src/keys.rs:307` and `crates/podssh-cli/src/keygen.rs:413`.
-Its refusals name the real remedies (`docs/cli.md:8222-8224`). Commands use
+Its refusals name the real remedies (`docs/cli.md:8286-8288`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
-`parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:402-429`,
+`parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:405-432`,
 `crates/podssh-cli/src/ts.rs:57-66`) and `refuse_jsonl_in_proxy`
 (`crates/podssh-cli/src/tree.rs:231-234`).
 
@@ -1975,7 +1975,7 @@ user reads options such as `--timeout` and `-r`, and then gets exit 70.
 Measured offline: `podssh node`, `operator`, `chat` (also `irc`), `cp` (also
 `scp`), `mv`, `relay`, `status` and `ts`, each with `--help`, exit 0, and the
 text has no "not implemented" and no "not in this build". Controls:
-`podssh --help` marks each of them (`crates/podssh-cli/src/help.rs:192`), and
+`podssh --help` marks each of them (`crates/podssh-cli/src/help.rs:193`), and
 the manual says "Not implemented yet. The command exits 70 and does nothing."
 with no options (`crates/podssh-cli/src/man/model.rs` lines 188-200 at
 `fdbba30`).
@@ -2082,7 +2082,7 @@ The SECTION help names `relay` (`crates/podssh-cli/src/positionals.rs` line
 2. The section of the command `relay` names the topic in one line.
 3. A new test: no two sections share a key or an alias, and each topic key
    finds its own section.
-4. Change the SECTION help (`crates/podssh-cli/src/positionals.rs:112`):
+4. Change the SECTION help (`crates/podssh-cli/src/positionals.rs:120`):
    `the_section_argument_names_each_topic` requires each topic key in it
    (`PodUtils/podssh:crates/podssh-cli/src/man/model.rs:417-428`). Same commit: `docs/STATUS.md`.
 
@@ -2152,7 +2152,7 @@ after 4, with its text at character 13.
 
 Read: `--help` has a line of its own, `format!("{:<12}{}", "    --help", ...)`
 (`crates/podssh-cli/src/help.rs`, line 215 at `8c05b5e`), outside `flag_line`
-(`crates/podssh-cli/src/help.rs:76-87`). `flag_column` measures only the
+(`crates/podssh-cli/src/help.rs:77-88`). `flag_column` measures only the
 verb's own rows (`crates/podssh-cli/src/help.rs:34-39`).
 
 ## Approach
@@ -2165,7 +2165,7 @@ verb's own rows (`crates/podssh-cli/src/help.rs:34-39`).
    (`crates/podssh-cli/tests/man_extract/mod.rs:35-52`).
    `scripts/interop-man.sh:48-50` reads an option line at any indent.
 3. Add `--help` to the layout test `no_flag_runs_into_its_description`
-   (`crates/podssh-cli/src/help.rs:184-193`), or add a test that each
+   (`crates/podssh-cli/src/help.rs:185-194`), or add a test that each
    long-only line and `--help` start in one column.
 4. The block before a command (`  -h, --help`) is another table and stays as
    it is. Same commit: `docs/STATUS.md`.
@@ -2680,7 +2680,7 @@ later, in a file, and `ssh -f`, OpenSSH's way, is refused.
 
 ## Premise
 
-- Read: `-f` is a refused row (`crates/podssh-cli/src/flags.rs:273`), and
+- Read: `-f` is a refused row (`crates/podssh-cli/src/flags.rs:276`), and
   `ForkAfterAuthentication` a refused keyword that says to use `&`
   (`crates/podssh-cli/src/ssh/keywords.rs:139`).
 - Read: `podssh session start` (T-186) starts this binary again, its child in a session of its
@@ -3593,21 +3593,21 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
   it. Inferred: a line shaped as OpenSSH's would make OpenSSH's server apply the quirks of its own
   client's versions to podssh, so the line stays podssh's. Against the report: the README says
   that podssh has "the options of OpenSSH" (`README.md:153`), not that it is OpenSSH.
-- Read (L-14): the side file of a broken copy is in FILES (`crates/podssh-cli/src/man/data_files.rs:81-82`)
-  and in the notes (`crates/podssh-cli/src/man/notes.rs:206`), and in no row of `cp --help`
-  (`crates/podssh-cli/src/flags/copy.rs:20-64`).
+- Read (L-14): the side file of a broken copy is in FILES (`crates/podssh-cli/src/man/data_files.rs:88-89`)
+  and in the notes (`crates/podssh-cli/src/man/notes.rs:208`), and in no row of `cp --help`
+  (`crates/podssh-cli/src/flags/copy.rs:20-75`).
 - Read (L-17): `job fetch` of a job that runs exits 75, as EXIT STATUS says
   (`crates/podssh-cli/src/man/data.rs:122-124`); the rows of `job --help` do not
   (`crates/podssh-cli/src/flags/job.rs:12-29`).
 - Read (L-22): a job's ID is 8 hex digits (`crates/podssh-cli/src/job/args.rs:138-143`), which the
-  about of `job` does not say (`crates/podssh-cli/src/flags.rs:413-414`).
+  about of `job` does not say (`crates/podssh-cli/src/flags.rs:420-421`).
 - Read (L-25): a file that is a link is refused with "is a symbolic link, which podssh does not
   follow here" (`PodUtils/podssh:crates/podssh-relay/src/cache/own.rs`, lines 37-38 at `38f424c`);
   `--allow <(...)` gives such a link (`/dev/fd/63`), and the line does not say that a regular
   file works.
 - Read (L-27): `podssh proxy` has no direct road (`crates/podssh-cli/src/man/notes_ssh.rs:256`);
   `podssh pipe - tcp:%h:%p` is that road as a `ProxyCommand` (`crates/podssh-cli/src/man/notes_pipe.rs:5-15`),
-  and the notes of `proxy` do not name it (`crates/podssh-cli/src/man/notes.rs:294`).
+  and the notes of `proxy` do not name it (`crates/podssh-cli/src/man/notes.rs:307`).
 - Read (L-29): a bad line of the settings file or of an `ssh_config` file is 78, and the same
   keyword with `-o` is 64, by the decision of 2026-10-05; the row of 78 names the settings of the
   environment and the flag's 64 (`crates/podssh-cli/src/man/data.rs:151-175`), not the files.
@@ -3644,7 +3644,7 @@ Planted: none; each sentence is text, which the manual's tests read.
 
 Read at `38f424c` (2026-11-03): the notes of `proxy` are in `crates/podssh-cli/src/man/notes_proxy.rs`
 since T-431, and the premise's line of `crates/podssh-cli/src/man/notes.rs` holds the notes of
-`mv`; the about of `job` is at `crates/podssh-cli/src/flags.rs:406-407`. The manual's notes of
+`mv`; the about of `job` is at `crates/podssh-cli/src/flags.rs:411-412`. The manual's notes of
 `job` already gave the 8 hex digits and the 75 of `fetch` (`crates/podssh-cli/src/man/notes_job.rs:6`,
 `:74`): the gap was `job --help` alone. `crates/podssh-cli/src/help.rs` had 496 lines, so the
 notes under a verb's options went to a file of their own, `crates/podssh-cli/src/help/notes.rs`.
@@ -3722,7 +3722,7 @@ Read at `2042200`:
   documented). The issue says the second does not exist; it does, and a retired name written in the
   source would trip it, so the table needs its own place in the manual.
 - The run's funnel `crates/podssh-cli/src/dispatch.rs` is 439 lines; `main_with_args` is at
-  `crates/podssh-cli/src/dispatch.rs:429`.
+  `crates/podssh-cli/src/dispatch.rs:432`.
 
 ## Approach
 
@@ -4375,7 +4375,7 @@ and `man_json`; `llms-full.txt` written again; clippy and fmt clean. With T-865'
 ## Premise
 
 - Read, at `07d7d9b`: each of these commands writes its answer with `let _ = writeln!(out, ...)`, so a write's error
-  is dropped; `crates/podssh-cli/src/dispatch.rs:461` hands them the process's stdout.
+  is dropped; `crates/podssh-cli/src/dispatch.rs:464` hands them the process's stdout.
 - Read: Rust's runtime opens /dev/null on a stdout that was closed before `main` (`sanitize_standard_fds` of the
   standard library on Unix), for reading and writing, so a write to a closed stdout succeeds and nothing is lost in
   the program's sight.
@@ -4580,7 +4580,7 @@ Merged 2026-11-25 from the worker's draft and built: `cargo test --locked -p pod
 
 ## Approach
 
-`update` takes no positional (`crates/podssh-cli/src/positionals.rs:307`), as `doctor`: clap refuses a stray word,
+`update` takes no positional (`crates/podssh-cli/src/positionals.rs:315`), as `doctor`: clap refuses a stray word,
 which dispatch makes a usage error (64), and the help lists no `[ARGS]`.
 
 ## Decision
@@ -4807,7 +4807,7 @@ exited 0 with 0 hosts, where the readers of Remmina and mRemoteNG exit 65.
 ## Approach
 
 1. One table, `config_import::FORMATS` (`crates/podssh-cli/src/config_import/mod.rs:48`), each format with what it
-   reads: the help (`formats_help`, `crates/podssh-cli/src/positionals.rs:290`) and the refusal of another word
+   reads: the help (`formats_help`, `crates/podssh-cli/src/positionals.rs:298`) and the refusal of another word
    (`format_names`) take it.
 2. MobaXterm's reader refuses a file with no `[Bookmarks]` section (65,
    `crates/podssh-cli/src/config_import/mobaxterm.rs:71`); PuTTY's a session file with no `key=value` line.
@@ -4867,7 +4867,7 @@ host`, with two colons.
    podssh's words ("its base64 text is cut or damaged", "a length inside it is wrong: the file is cut or damaged",
    "it is not text, as a key file is"), else the text without the library's name. `keygen`'s readers of a key
    take it; a file that is not UTF-8 is refused by `key_text` itself (T-966).
-2. `status` takes `parse_hop`'s refusal as it is (`crates/podssh-cli/src/status.rs:244`).
+2. `status` takes `parse_hop`'s refusal as it is (`crates/podssh-cli/src/status.rs:248`).
 3. "SshKey: length invalid" of `agent list` was T-963's malformed blob; its line now names the lock or the error.
 
 ## Decision
@@ -5799,16 +5799,16 @@ same words refuses the pair (78).
 
 - Read, at `9574133`: the `prepare` of `crates/podssh-cli/src/node_install/mod.rs` read the pair only for this user's
   own service that is installed (`own` was `Target::User && !print`), and checked no TARGET: `service_args`
-  (`crates/podssh-cli/src/node_install/text.rs:34`) copies the words as they are.
+  (`crates/podssh-cli/src/node_install/text.rs:35`) copies the words as they are.
 - The node's own run refuses a missing TARGET with 64 (`crates/podssh-cli/src/node.rs:260`), and a pair not stored
   with 78 (`crates/podssh-cli/src/pairs.rs:45`).
 
 ## Approach
 
 1. `prepare` checks the TARGETs of a node of the pair's road as its run does (`check_targets`,
-   `crates/podssh-cli/src/node_install/mod.rs:321`), by `node::targets_of`, before the pair: 64. An exit, the relay
+   `crates/podssh-cli/src/node_install/mod.rs:342`), by `node::targets_of`, before the pair: 64. An exit, the relay
    role, a quick tunnel and a `udp:` TARGET are left to their own checks, as each can serve with no TARGET.
-2. The pair is read for this user's unit, printed or installed (`crates/podssh-cli/src/node_install/mod.rs:294`):
+2. The pair is read for this user's unit, printed or installed (`crates/podssh-cli/src/node_install/mod.rs:314`):
    78. A system unit's pair is in USER's cache, which this run does not read, as before.
 3. The manual's note of the unit and the help of `--print-unit` say both codes.
 4. Tests: `crates/podssh-cli/tests/node_install.rs` stores the pair of its printed unit and gains a table of the refusals (a pair not
@@ -5917,7 +5917,7 @@ raise of the limit by `io::Error`'s words, "(os error N)" included.
 - Measured 2026-11-26: OpenSSH 9.6p1's `ssh -G 'x@y@z'` prints `user x@y` and `hostname z`: its last @ ends the user.
 - Read, at `9574133`: `status` reads a destination by `parse_hop` (`crates/podssh-cli/src/ssh/hop.rs:56`), which
   splits at the last @, as OpenSSH; the manual's note of `status` did not say so.
-- Read, at `9574133`: `open_files` (`crates/podssh-cli/src/status.rs:282`) wrote `refused` by `to_string()` of an
+- Read, at `9574133`: `open_files` (`crates/podssh-cli/src/status.rs:286`) wrote `refused` by `to_string()` of an
   `io::Error`, which the scan of `crates/podssh-cli/tests/io_error_lines.rs` does not see (no `{e}`).
 
 ## Approach
@@ -6200,7 +6200,7 @@ output and exited 0 with no line. T-965 gave 74 to keygen, doctor, man, status, 
 ## Approach
 
 1. Dispatch hands each answer of stdout to `deliver` through one helper, `answer`
-   (`crates/podssh-cli/src/dispatch.rs:407`): `health`, `ping`, `play`, `relay`, `net`, `share`, `session`,
+   (`crates/podssh-cli/src/dispatch.rs:410`): `health`, `ping`, `play`, `relay`, `net`, `share`, `session`,
    `detached`, `containers`, `serve --audit-verify` and `serve --totp-new`; `--help` and `--version` move to
    `crates/podssh-cli/src/dispatch/command.rs:110`, and `sftp` goes through `deliver` there.
 2. `job` goes through `deliver` for each call but `log --follow`, which checks its own writes and now ends 74.
@@ -6586,7 +6586,7 @@ The gate is red on `main`, which rule 1 of the work order puts before any other 
 
 ## Premise
 
-- `crates/podssh-cli/src/node_install/system_text.rs:149` passes the quoted address family `"AF_NETLINK"` to
+- `crates/podssh-cli/src/node_install/system_text.rs:158` passes the quoted address family `"AF_NETLINK"` to
   `hardening.family(...)`; the line came with T-820's move of `node_install/` onto `pod-unit` (`ccc5a72`).
 - The reader of the test, `variables_read` in `crates/podssh-cli/src/man/facts/tests.rs`, takes each quoted word that
   holds a `_` and is upper case, digits and `_` alone as a variable's name; `AF_NETLINK` is shaped so, and the test

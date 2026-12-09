@@ -552,7 +552,7 @@ Read, the bounds today:
   backpressure`): the row of the reverse path in the relay's document
   (`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:185`). It
   now gives the forward path's rule (`crates/podssh-ssh/src/run.rs:30-33`):
-  `docs/relay.md:806-818` says that backpressure closes with `1013` at
+  `docs/relay.md:825-837` says that backpressure closes with `1013` at
   2 MiB and drops no frame. T-062 measures whether that check operates.
 
 ## Approach
@@ -993,7 +993,7 @@ Read, each claim of GitHub #34 at the lines as they are now:
   (the -1 of `railway.new`) to 255, and an exit signal to 128 plus its number
   (`docs/STATUS.md:262`, `docs/STATUS.md:268`).
 - A correction to the framing of #34: for a signal, podssh differs from
-  OpenSSH on purpose. `docs/cli.md:7925-7926` says 128 plus the signal's number,
+  OpenSSH on purpose. `docs/cli.md:7989-7990` says 128 plus the signal's number,
   and that OpenSSH gives 255. `crates/podssh-ssh/src/lib.rs:16` says that the
   codes follow OpenSSH, with 128 plus a signal. The two texts disagree, and no
   record measures the code of OpenSSH.
@@ -1010,14 +1010,14 @@ Read, each claim of GitHub #34 at the lines as they are now:
    code. Then run podssh and compare.
 3. A table of the intended differences, each with its reason. Today one row:
    a signal (OpenSSH's code, against 128 plus the number;
-   `docs/cli.md:7925-7926`). A difference that the table does not name fails,
+   `docs/cli.md:7989-7990`). A difference that the table does not name fails,
    with both codes and the command.
 4. Keep each literal as a second check with its own name, so that a change
    gives two named failures: "differs from OpenSSH" and "differs from the
    promise".
 5. Refuse a reference of 0 for a case that must fail, so that a broken
    reference cannot pass.
-6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:7925-7926` agree with
+6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:7989-7990` agree with
    the measurement, and record the codes of OpenSSH in docs/STATUS.md.
 
 Relation: T-199 (GitHub #25) scores the harness against a committed
@@ -1054,7 +1054,7 @@ for `podssh ssh`.
 (openssh-portable at its default branch, 2026-10-12; read, not run):
 `client_input_channel_req` in `clientloop.c` takes `exit-status` and no
 `exit-signal`, and `client_loop` starts its status at -1, so a signal gives
-255, as `docs/cli.md:6535-6536` says. `check_host_key` in `sshconnect.c`
+255, as `docs/cli.md:6599-6600` says. `check_host_key` in `sshconnect.c`
 goes on past a changed key under `StrictHostKeyChecking=no`: it turns off
 password and keyboard-interactive login and the forwardings, then accepts
 the key, so `ssh.hostkey.changed_refused` gives 0 with OpenSSH. In
@@ -1095,7 +1095,7 @@ has three rows.
   podssh 143), `changed_key` (OpenSSH 0, podssh 255) and
   `unreadable_known_hosts` (OpenSSH 0, podssh 255).
 - `crates/podssh-ssh/src/lib.rs:16` now agrees with
-  `docs/cli.md:6535-6536`: 128 plus the signal's number, where OpenSSH
+  `docs/cli.md:6599-6600`: 128 plus the signal's number, where OpenSSH
   gives 255. `docs/cli.md` names the two differences of the host keys
   beside their rules; `docs/development.md` (item 7 of the gate) says that
   each code is checked twice; `docs/STATUS.md` has a row for OpenSSH's
@@ -1103,7 +1103,7 @@ has three rows.
 
 A defect found and repaired: `ssh.hostkey.strict_known` gave
 `-o StrictHostKeyChecking=yes` to `p`, whose `accept-new` came first, and
-the first value of a keyword wins (`docs/cli.md:1096` says "the first value
+the first value of a keyword wins (`docs/cli.md:1099` says "the first value
 of each"), so the check ran under `accept-new`. It now names each option
 itself, through `direct_ref`, with the run's `known_hosts`, which OpenSSH
 reads too.
@@ -1775,7 +1775,7 @@ Read at `2042200`:
 - podssh writes text with no level past its own process: `crates/podssh-ssh/src/line.rs:22-24` writes a
   line to stderr, and `crates/podssh-ssh/src/log.rs:32-37` holds a level and stderr or a file; the
   level stops in the process.
-- `crates/podssh-cli/src/flags.rs:300` says "podssh does not write to syslog", for `-y`.
+- `crates/podssh-cli/src/flags.rs:303` says "podssh does not write to syslog", for `-y`.
 - The unit that the install writes restarts the node (node_install/text.rs:155, moved to `pod-unit` in T-820)
   and stops on 64 and 78 (`RestartPreventExitStatus=64 78`, now rendered by `pod-unit`): a fault of the journal
   must never become one of those.
@@ -5792,7 +5792,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
    runs, and that a TARGET that cannot be reached at the start ends it with 69
    (`crates/podssh-cli/src/man/notes_pair.rs:114`); the exit table's 69 points there
    (`crates/podssh-cli/src/man/data.rs:70`); the relay's Failover says that a host said as it fails is not said again
-   (`crates/podssh-cli/src/man/facts.rs:366`).
+   (`crates/podssh-cli/src/man/facts.rs:361`).
 7. The asks for podcrates, in one COORD issue `(to podcrates)`, opened as COORD-166 (#389) on 2026-12-04:
    - `pod-dns`, `PodUtils/podcrates:crates/pod-dns/src/lookup.rs`, `without_address` (line 108 at `ccfca29`): an address
      inside a quoted name (`certificate not valid for name "1.1.1.1"`) becomes `"the address of the resolver"`, a
@@ -5923,7 +5923,7 @@ Read at `25d667a`:
    current-thread runtime run on `deliver`'s thread, and two tests in one process never meet. A reader that went away
    stays no failure, wherever it was seen.
 2. `run_cp` runs its copy through `deliver`, inside the record's code, as `run` does
-   (`crates/podssh-cli/src/cp/mod.rs:254`). The record's failure of a 74 is `output`, not `connect`
+   (`crates/podssh-cli/src/cp/mod.rs:268`). The record's failure of a 74 is `output`, not `connect`
    (`crates/podssh-cli/src/cp/result.rs:159`), for cp, mv, scp, run and sftp alike.
 3. `each`'s writer returns the first failure of stdout (`crates/podssh-cli/src/each/out.rs:126`); the run says it once
    and gives 74 where each host gave 0 (`crates/podssh-cli/src/each/mod.rs:214`); `--json` writes and flushes its record
@@ -5939,7 +5939,7 @@ Read at `25d667a`:
    stdout could not take its path: WHY; podssh session stop NAME ends it" (`crates/podssh-cli/src/session/start.rs:98`).
    Each exits 74.
 6. cp, mv and scp give 128 + the signal's number: 130 at SIGINT, 143 at SIGTERM, also at a second signal
-   (`crates/podssh-cli/src/cp/mod.rs:430`, `crates/podssh-cli/src/cp/signals.rs:26`); the line says "interrupted by SIGTERM" for the second. `session start` of
+   (`crates/podssh-cli/src/cp/mod.rs:450`, `crates/podssh-cli/src/cp/signals.rs:26`); the line says "interrupted by SIGTERM" for the second. `session start` of
    a name that runs gives 75 (`crates/podssh-cli/src/session/start.rs:50`).
 7. The manual: EXIT STATUS gains 130 and 143 (`crates/podssh-cli/src/man/data.rs:176`), with cp, mv, scp and sftp
    (sftp's handling is T-1131's), edit and pipe; 74 names cp, mv, scp, each, mux exec, and what job and session start

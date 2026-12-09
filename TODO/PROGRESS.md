@@ -69,11 +69,10 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). The five drafts of the second
    outside pass of 2026-12-04 (#1128 to #1132) are on `main` (2026-12-09); their history stays on `draft/merge-1128`.
    T-1182, T-1177, T-1183, T-1187, T-1186, T-1189, T-1191 and T-1188 (its rest blocked on COORD-172) are on `main`, and
-   so are the take of podcrates `v0.91.0`, T-1192, T-1193, T-1203, T-1196, T-1198, T-1195, T-1161 and T-1157. Each draft
-   that waits is pushed as `draft/<branch>`, in the order of its merge: T-1175's item 1 (`w-t1175`); T-1202 (`w-t1202b`);
-   T-1158 (`w-t1158`); T-1184 and T-1185 (`w-t1184`, `eab931f`, `9aa06eb`); T-1166 (`w-t1166`, `637f015`); T-1172
-   (`w-t1172`, `6be02c6`); T-1168 (`w-t1168`, `916d0fe`); T-1201 (`w-t1201`, `4accf2e`). The first lead took T-1205
-   (a worker, `w-t1205`); the second lead, not seeing the claim, fixed it on `main` in `a03427a9` (COORD-179, #417).
+   so are the take of podcrates `v0.91.0`, T-1192, T-1193, T-1203, T-1196, T-1198, T-1195, T-1161, T-1157, and the
+   second batch of 2026-12-09: T-1158, T-1166, T-1168, T-1172, T-1175, T-1184, T-1185, T-1201 and T-1202
+   (each draft's history stays on its `draft/<branch>`). No draft waits; no worker of the first lead runs. T-1205 is the second lead's `a03427a9`
+   (COORD-179, #417); the first lead's draft of it (`draft/w-t1205`) is dropped.
    A second lead (a session started 2026-12-09 09:47 UTC) takes none of them; it holds the third outside
    black-box pass of T-809 (funnel, share, proxy, pipe, chat, update and keygen, on `main`), and names each entry it takes here first: T-1173, T-1197, T-1199, T-1200 and T-1206 (drafts on `draft/w-t1197`, `draft/w-t1199`; T-1195, claimed first by the first lead, released by COORD-176, #414); the pass filed T-1194 to T-1199, and T-1197's draft filed T-1200.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
@@ -115,7 +114,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1137 entries: 10 open, 25 partial, 21 blocked, 1081 done.
+`TODO/INDEX.md` holds 1137 entries: 2 open, 24 partial, 21 blocked, 1090 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

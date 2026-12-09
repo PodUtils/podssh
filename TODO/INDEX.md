@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1137 entries: 10 open, 25 partial, 21 blocked, 1081 done.**
+**1137 entries: 2 open, 24 partial, 21 blocked, 1090 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 3 | 5 | 6 | 144 | 158 |
-| P2 | 4 | 13 | 7 | 411 | 435 |
-| P3 | 3 | 7 | 8 | 522 | 540 |
-| **All** | 10 | 25 | 21 | 1081 | 1137 |
+| P1 | 0 | 5 | 6 | 147 | 158 |
+| P2 | 1 | 12 | 7 | 415 | 435 |
+| P3 | 1 | 7 | 8 | 524 | 540 |
+| **All** | 2 | 24 | 21 | 1090 | 1137 |
 
 ## Entries
 
@@ -1164,7 +1164,7 @@ repository and CI).
 | [T-1155](reverse.md) | P1 | M | M10 | feature | blocked | A node that presents the pair's node token takes over its own previous socket at the relay |
 | [T-1156](multi.md) | P1 | S | M10 | defect | done | `podssh mux start` takes the flags of a node: `--pair-file`, `--client-key`, `--node-key`, `--no-e2e` and `--no-resume` |
 | [T-1157](multi.md) | P1 | S | M10 | feature | done | A neutral process title for the child that a detached run leaves, so that a monitor on the process name does not kill it |
-| [T-1158](roads.md) | P1 | M | M10 | feature | open | The quick tunnel's relay leg: the edge's HTTP/2 connection inside a WebSocket to the relay, for a host that reaches TCP 80 and 443 alone |
+| [T-1158](roads.md) | P1 | M | M10 | feature | done | The quick tunnel's relay leg: the edge's HTTP/2 connection inside a WebSocket to the relay, for a host that reaches TCP 80 and 443 alone |
 | [T-1159](roads.md) | P1 | S | M10 | defect | done | A quick tunnel's name is printed after an edge registered it; with no edge, the node exits 69 before printing, naming the relay |
 | [T-1160](relay.md) | P1 | S | M10 | feature | done | A relay host that does not serve the reverse road is refused early, and said to be one: `relay pair`, `relay status`, `doctor` and the docs |
 | [T-1161](ws.md) | P1 | S | M10 | defect | done | A host with no resolver: the first connect takes the pin or the cache at once, and the failure line names `--relay-addr` |
@@ -1172,16 +1172,16 @@ repository and CI).
 | [T-1163](mesh.md) | P1 | S | M10 | feature | done | A name that the net's document no longer has is refused in one line, and `podssh ssh NAME` needs no config file |
 | [T-1164](serve.md) | P1 | S | M10 | measurement | partial | The proof of `podssh up` on a fresh Debian host: the service, the reboot and the latency |
 | [T-1165](resume.md) | P1 | L | M10 | feature | blocked | Sessions that survive a reboot: a record for each session, restored by `serve` at boot, and `--attach` that replays the missed output |
-| [T-1166](resume.md) | P1 | M | M10 | feature | open | One `SSH_AUTH_SOCK` for each session on the host, relayed to the operator's agent, and kept across a reconnect |
+| [T-1166](resume.md) | P1 | M | M10 | feature | done | One `SSH_AUTH_SOCK` for each session on the host, relayed to the operator's agent, and kept across a reconnect |
 | [T-1167](forwarding.md) | P1 | S | M10 | feature | done | A forward that keeps its listener through a loss by default, with one line for each state change |
-| [T-1168](forwarding.md) | P1 | M | M10 | feature | open | `podssh forward open`: ask the host which ports its processes listen on, and forward the chosen one |
+| [T-1168](forwarding.md) | P1 | M | M10 | feature | done | `podssh forward open`: ask the host which ports its processes listen on, and forward the chosen one |
 | [T-1169](forwarding.md) | P1 | M | M10 | feature | done | `podssh open FILE` or `podssh open URL` and a `$BROWSER` shim: a remote link or file opens on the client, and an OAuth callback returns |
 | [T-1170](multi.md) | P2 | S | M10 | feature | done | `podssh job events NAME`: JSON lines of a job's states, its child's exit and its forwards |
 | [T-1171](multi.md) | P2 | S | M10 | feature | done | A notification hook when a job reports `blocked`, and OSC 7501 emitted only when asked |
-| [T-1172](copy.md) | P2 | M | M10 | feature | open | An inbox for each session: a terminal or `podssh cp` puts a file on the host and gets its path |
+| [T-1172](copy.md) | P2 | M | M10 | feature | done | An inbox for each session: a terminal or `podssh cp` puts a file on the host and gets its path |
 | [T-1173](ws.md) | P2 | S | M10 | feature | partial | The client's defaults for a web app's look: a browser-shaped HTTP/2 and Encrypted Client Hello where the host has a record |
 | [T-1174](ws.md) | P2 | M | M10 | feature | blocked | Padding on by default: the e2e record layer uses `pod-shape` |
-| [T-1175](serve.md) | P2 | S | M10 | feature | partial | A neutral unit name by default, and `doctor` says what a prober sees of the relay |
+| [T-1175](serve.md) | P2 | S | M10 | feature | done | A neutral unit name by default, and `doctor` says what a prober sees of the relay |
 | [T-1176](relay.md) | P2 | M | M10 | feature | done | Rank the relays by client, relay and target: both legs shown, and a rank kept for each target |
 | [T-1177](ws.md) | P2 | S | M10 | docs | done | The Dev Tunnels road: failure lines that name the token form, and a document that says creating a tunnel needs a credential |
 | [T-1178](roads.md) | P2 | S | M10 | defect | done | funnel and serve NAME's tunnel name their public URL only once the edge registered the tunnel |
@@ -1190,8 +1190,8 @@ repository and CI).
 | [T-1181](serve.md) | P2 | S | M10 | feature | done | `podssh up` with no NAME takes the member whose key is this host's node key |
 | [T-1182](multi.md) | P2 | S | M10 | defect | done | Two starts of one mux at once on Windows: the second exits 69 where Unix gives 0 |
 | [T-1183](ssh.md) | P3 | M | M10 | defect | done | The warning of a direct road after the relays can name the relay where a forwarder carried the session |
-| [T-1184](forwarding.md) | P2 | M | M10 | feature | open | A kept forward tries again at once when the host's route changes, not at its next wait |
-| [T-1185](forwarding.md) | P2 | S | M10 | chore | open | A session test of `podssh open`: a localhost URL through OpenSSH's sshd, `BROWSER`, and tmux's passthrough |
+| [T-1184](forwarding.md) | P2 | M | M10 | feature | done | A kept forward tries again at once when the host's route changes, not at its next wait |
+| [T-1185](forwarding.md) | P2 | S | M10 | chore | done | A session test of `podssh open`: a localhost URL through OpenSSH's sshd, `BROWSER`, and tmux's passthrough |
 | [T-1186](multi.md) | P2 | S | M10 | defect | done | The hook's URL of `job events` from a file or a variable, never only in argv |
 | [T-1187](repo.md) | P2 | S | M10 | chore | done | Move the pins of zig, cargo-zigbuild and cargo-deny to the versions of static-pkgs |
 | [T-1188](serve.md) | P1 | S | M10 | defect | blocked | `podssh ssh NAME` finds no road to a node that `podssh up` started, until the owner adds its DERP ticket by hand |
@@ -1207,8 +1207,8 @@ repository and CI).
 | [T-1198](pipe.md) | P3 | S | M10 | defect | done | Ctrl-C and SIGTERM of `podssh proxy` and `podssh funnel`: their codes and lines, as `pipe` documents them |
 | [T-1199](cli.md) | P3 | S | M10 | chore | partial | The smaller lines and documents of the third outside black-box pass |
 | [T-1200](ssh.md) | P3 | S | M10 | defect | partial | `podssh agent add FILE` adds the key alone, not the certificate `FILE-cert.pub` beside it |
-| [T-1201](relay.md) | P3 | S | M10 | chore | open | A relay failure says each host's own note once: `Failure::lines_unsaid` of podcrates v0.91.0 |
-| [T-1202](relay.md) | P3 | S | M10 | feature | open | `--lease-file` and a relay session budget, the settings that pod-relay v0.91.0 offers |
+| [T-1201](relay.md) | P3 | S | M10 | chore | done | A relay failure says each host's own note once: `Failure::lines_unsaid` of podcrates v0.91.0 |
+| [T-1202](relay.md) | P3 | S | M10 | feature | done | `--lease-file` and a relay session budget, the settings that pod-relay v0.91.0 offers |
 | [T-1203](ws.md) | P3 | S | M10 | chore | done | podssh's copy of the node name's causes goes: pod-core's `NameError` says the same words |
 | [T-1204](repo.md) | P2 | S | M10 | defect | done | `hostc interop` failed once at random: the node's tunnel was up, the client's CONNECT to its name got squid's 503 |
 | [T-1205](relay.md) | P2 | S | M10 | defect | done | `relay_serve_h2::a_refused_connect_with_a_key_is_reset_and_without_one_says_its_status` fails at random |

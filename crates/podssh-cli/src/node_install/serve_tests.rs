@@ -44,7 +44,7 @@ fn each_form_of_a_unit_of_serve_runs_serve_name_with_its_file_of_variables() {
         ("the crontab", cron_lines(&user).expect("lines").join("\n"), &user_env),
         (
             "a LaunchAgent",
-            plist(&user, "dev.podssh.serve.lab", Path::new("/c/serve-lab.log")).expect("a plist"),
+            plist(&user, "dev.pod-agent.serve.lab", Path::new("/c/serve-lab.log")).expect("a plist"),
             &user_env,
         ),
         ("a task of Windows", task_xml(&user, "HOST\\alice").expect("a task"), &user_env),
@@ -58,7 +58,7 @@ fn each_form_of_a_unit_of_serve_runs_serve_name_with_its_file_of_variables() {
             assert!(!text.contains(secret), "{form}: {secret}: {text}");
         }
     }
-    assert_eq!(system_env, PathBuf::from("/var/lib/podssh-serve-lab/serve-lab.env"));
+    assert_eq!(system_env, PathBuf::from("/var/lib/pod-agent-serve-lab/serve-lab.env"));
 }
 
 #[test]

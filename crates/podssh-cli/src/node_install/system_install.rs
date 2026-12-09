@@ -1,7 +1,8 @@
 //! The writes of a system unit (Unix, T-709, T-820): the private file of
 //! variables owned by the service account (`write_env`), then the unit write,
 //! `systemctl` steps (`daemon-reload`, `enable`, `restart`), rollback and
-//! removal through `pod_unit::install::{install_system, remove_system}`. root
+//! removal through `pod_unit::install::{install_system, remove_system}`; the
+//! units of the service's other names (T-1175) go first. root
 //! writes into the state directory with no link followed and no file written
 //! over in place: a new private file, given to the user by its descriptor,
 //! then renamed into its place.
@@ -13,8 +14,9 @@ use std::path::Path;
 use pod_unit::install::{install_system, remove_system};
 use pod_unit::{Form, Host, Removed, System, SystemPlaces};
 
+use super::names::{self, Names};
 use super::system::{check, Account, Probes};
-use super::system_text::state_dir;
+use super::system_text::{old_state_dir, state_dir};
 use super::{env, lock, note_left, prepare, Kind, Spec, Target, PROGRAM_LIMIT};
 use crate::exitmap::sysexits::EX_CANTCREAT;
 use crate::node::NodeArgs;
@@ -91,6 +93,25 @@ fn install(spec: &Spec, account: &Account, mut notes: Vec<String>, err: &mut dyn
     if let Err(failure) = pod_unit::systemd::render(&unit) {
         return super::refusal_of(failure).report(verb, err);
     }
+    let named = super::text::names_of(spec);
+    let file = format!("{}.service", named.unit);
+    if let Err(refusal) = names::not_hidden(names::SYSTEM_UNIT_DIRS, &file, &names::on_host) {
+        return refusal.report(verb, err);
+    }
+    // A unit of another name of this service goes before anything is
+    // written: beside the new one, both would serve the same pair.
+    let host = System { limit: PROGRAM_LIMIT };
+    for other in names::others(spec.kind, name, &named) {
+        match remove_named(spec.kind, name, &other, &state_of(spec.kind, name, &other), &host) {
+            Ok(lines) => {
+                for line in lines {
+                    let said = format!("the service of the name {}: {line}", other.unit);
+                    let _ = writeln!(err, "podssh {verb}: {name}: {said}");
+                }
+            }
+            Err(refusal) => return refusal.report(verb, err),
+        }
+    }
     let (body, left, dropped) = env::body_for_system();
     note_left(left, &mut notes);
     for variable in dropped {
@@ -100,7 +121,6 @@ fn install(spec: &Spec, account: &Account, mut notes: Vec<String>, err: &mut dyn
         let message = format!("the file of the service's variables, {}: {why}", spec.env_file.display());
         return Refusal { message, code: EX_CANTCREAT }.report(verb, err);
     }
-    let host = System { limit: PROGRAM_LIMIT };
     let mut lines = match install_system(&unit, Form::Systemd, &SystemPlaces::default(), &host) {
         Ok(lines) => lines,
         Err(failure) => return super::refusal_of(failure).report(verb, err),
@@ -158,30 +178,21 @@ fn write_env(path: &Path, body: &[u8], account: &Account) -> Result<(), String> 
     Ok(())
 }
 
-/// `podssh node NAME --uninstall --system`: the unit that podssh wrote,
-/// stopped and disabled first through `pod_unit::install::remove_system`,
-/// and the file of the variables with its lock and their directory. Nothing
-/// to remove is no failure.
-pub(crate) fn uninstall(kind: Kind, name: &str, probes: &Probes, err: &mut dyn Write) -> i32 {
+/// `podssh node NAME --uninstall --system`: the unit that podssh wrote
+/// under the names of `given` (`--unit-name`) or the neutral ones, and under
+/// its other names (T-1175), each stopped and disabled first through
+/// `pod_unit::install::remove_system`, and the file of the variables with
+/// its lock and their directory. Nothing to remove is no failure.
+pub(crate) fn uninstall(kind: Kind, name: &str, given: Option<&str>, probes: &Probes, err: &mut dyn Write) -> i32 {
     let verb = kind.verb();
-    let unit = super::text::base_unit(kind, name, Path::new("/usr/bin/podssh")).system(None);
     let host = SystemHost { inner: System { limit: PROGRAM_LIMIT }, probes };
-    let mut removed = match remove_system(&unit, Form::Systemd, &SystemPlaces::default(), &host) {
-        Ok(Removed::Done(lines)) => lines,
-        Ok(Removed::Nothing) => Vec::new(),
-        Err(failure) => return super::refusal_of(failure).report(verb, err),
-    };
-    let state = state_dir(kind, name);
-    let env_name = env::file_name(kind, name);
-    for file in [lock::file_name(&env_name), env_name] {
-        let at = state.join(file);
-        // unlink takes the link itself, never what it names.
-        if std::fs::symlink_metadata(&at).is_ok() && std::fs::remove_file(&at).is_ok() {
-            removed.push(format!("removed {}", at.display()));
+    let named = Names::of(kind, name, given);
+    let mut removed = Vec::new();
+    for each in std::iter::once(named.clone()).chain(names::others(kind, name, &named)) {
+        match remove_named(kind, name, &each, &state_of(kind, name, &each), &host) {
+            Ok(lines) => removed.extend(lines),
+            Err(refusal) => return refusal.report(verb, err),
         }
-    }
-    if std::fs::remove_dir(&state).is_ok() {
-        removed.push(format!("removed {}", state.display()));
     }
     if removed.is_empty() {
         let _ = writeln!(err, "podssh {verb}: {name}: nothing that --install --system writes is here");
@@ -190,4 +201,38 @@ pub(crate) fn uninstall(kind: Kind, name: &str, probes: &Probes, err: &mut dyn W
         let _ = writeln!(err, "podssh {verb}: {name}: {line}");
     }
     0
+}
+
+/// The state directory of a unit of `named`: the old one for the old names,
+/// else the neutral one, whatever `--unit-name` says.
+fn state_of(kind: Kind, name: &str, named: &Names) -> std::path::PathBuf {
+    if *named == Names::old(kind, name) {
+        old_state_dir(kind, name)
+    } else {
+        state_dir(kind, name)
+    }
+}
+
+/// Remove the system unit of `named`, stopped and disabled first, then the
+/// file of the variables and its lock in `state`, and `state` once empty:
+/// the lines that say what went.
+fn remove_named(kind: Kind, name: &str, named: &Names, state: &Path, host: &dyn Host) -> Result<Vec<String>, Refusal> {
+    let unit = super::text::base_unit(kind, name, named, Path::new("/usr/bin/podssh")).system(None);
+    let mut removed = match remove_system(&unit, Form::Systemd, &SystemPlaces::default(), host) {
+        Ok(Removed::Done(lines)) => lines,
+        Ok(Removed::Nothing) => Vec::new(),
+        Err(failure) => return Err(super::refusal_of(failure)),
+    };
+    let env_name = env::file_name(kind, name);
+    for file in [lock::file_name(&env_name), env_name] {
+        let at = state.join(file);
+        // unlink takes the link itself, never what it names.
+        if std::fs::symlink_metadata(&at).is_ok() && std::fs::remove_file(&at).is_ok() {
+            removed.push(format!("removed {}", at.display()));
+        }
+    }
+    if std::fs::remove_dir(state).is_ok() {
+        removed.push(format!("removed {}", state.display()));
+    }
+    Ok(removed)
 }

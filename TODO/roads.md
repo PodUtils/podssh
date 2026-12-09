@@ -167,7 +167,7 @@ access is by an allowlist of keys or a relay token (`docs/design.md:1726-1727`).
 Read in the reports, not verified here: iroh-ssh warns when a server's key is
 ephemeral (`rustonbsd/iroh-ssh:src/ssh.rs`); zuko hands over a ticket out of
 band (`adonm/zuko:docs/protocol.md`). Read: `podssh ts` keeps its node key in
-the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:396-397`,
+the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:401-402`,
 `crates/podssh-cli/src/ts.rs:190`). Credentials never go on argv
 (`AGENTS.md`, section 4).
 
@@ -190,8 +190,8 @@ the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:396-397`,
 5. The node prints its ticket and its fingerprint on stderr when it starts.
    `podssh ssh iroh:TICKET` dials it (the address of `docs/design.md:1449`).
 6. Add the key files to FILES in the manual
-   (`crates/podssh-cli/src/man/data_files.rs:13-398`), and each new variable to
-   `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-297`).
+   (`crates/podssh-cli/src/man/data_files.rs:13-413`), and each new variable to
+   `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-291`).
 
 ## Decision
 
@@ -381,7 +381,7 @@ sandbox can block what iroh needs, so the fallback is necessary
 6. With `-v`, print the road that won and its time.
 7. Each resume of T-153 runs the same race.
 8. Docs: the rule of the race in `docs/design.md` section 2, and the notes of
-   `ssh` in the manual (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-216`).
+   `ssh` in the manual (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-218`).
 
 ## Decision
 
@@ -519,9 +519,9 @@ in iroh's source at the pinned version.
    not in the list.
 6. `doctor`, with the feature, reports the `/ping` of each relay and the home
    relay.
-7. Add the variable to `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-297`),
+7. Add the variable to `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-291`),
    the flag to the flag table, and the default to the relay section of the
-   manual (`crates/podssh-cli/src/man/facts.rs:330-490`). The tests compare
+   manual (`crates/podssh-cli/src/man/facts.rs:325-486`). The tests compare
    `VARIABLES` with the source in both directions
    (`crates/podssh-cli/src/man/facts.rs:44-45`), so a variable that only the
    feature reads is in the manual only with the feature.
@@ -1183,7 +1183,7 @@ the part of podssh:
    server of their own, on port 443.
 2. The forward path: `/connect/<host>/<port>`, the token header, `/v1/mint`,
    an empty frame each 25 s, the limits (180 s idle, 12 h, 64 MiB, frames of
-   262144 bytes), the close codes of `docs/relay.md:784-805`, and `/health`
+   262144 bytes), the close codes of `docs/relay.md:803-824`, and `/health`
    with the service name that `doctor` checks
    (`PodUtils/podssh:crates/podssh-relay/src/health.rs:13-15`).
 3. The reverse path: `/v1/pair`, `/v1/node/<name>`, `/v1/connect/<name>`,
@@ -5024,7 +5024,7 @@ Endpoint puts a credential in its URL.
 - Read: the `cf://` road uses podssh-ws's WebSocket client through the proxy
   (`crates/podssh-cli/src/ssh/cloudflare.rs:262`); an RSA key signs through aws-lc-rs in the
   binary (`deny.toml`, the reason of RUSTSEC-2023-0071); `podssh cp` opens a new session before
-  the relay's caps (`docs/relay.md:713-723`), as an hour of EICE would need.
+  the relay's caps (`docs/relay.md:713-738`), as an hour of EICE would need.
 - Inferred: a proxy that re-terminates TLS passes either road where it passes a WebSocket.
 
 ## Approach
@@ -9187,7 +9187,7 @@ as a firewall or a wrong port; it never says that this host has no sshd, or what
   the dial's error, with 69 (`crates/podssh-cli/src/node_target.rs:28-29`); only a dial that
   worked reaches the check of the version line, whose refusal names `--sshd` (`:33-39`).
 - Read: the row of `--sshd` says that each TARGET "is a standard sshd"
-  (`crates/podssh-cli/src/flags/node.rs:134-135`), and the manual that the node "serves a standard
+  (`crates/podssh-cli/src/flags/node.rs:139-140`), and the manual that the node "serves a standard
   sshd" (`crates/podssh-cli/src/man/notes_pair.rs:34`); neither says that it must run already.
 - Read: no line of `doctor` names sshd (searched in `crates/podssh-cli/src/doctor/` at `3bb42ea`).
 - Read: T-481 (open) names the command that installs tmux, from the package managers that a probe
@@ -9958,7 +9958,7 @@ Read at `2042200`:
 - No code of podssh speaks STUN (searched); the TURN road would bring a STUN codec (T-621, its step 2).
 - The measured sandbox refuses UDP: `docs/target-environment.md:23` says "EPERM", so there the line is
   unknown.
-- A socket that a source binds must be named in `scripts/repo_listeners.py` (`:118` for `UdpSocket`),
+- A socket that a source binds must be named in `scripts/repo_listeners.py` (`:123` for `UdpSocket`),
   which `scripts/check-repo.py:289` reads.
 
 ## Approach
@@ -11208,7 +11208,7 @@ runner's sshd). The push's paths started both runs, and `docs/HANDOFF.md`'s row 
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11225,7 +11225,7 @@ HTTP/2 in 7.4 s and a client in a strict 80/443 namespace got a shell through `c
   (`crates/podssh-relay/src/failover.rs`), and the first registration is kept.
 - Read: the WARP leg is the pattern: the edge's TCP stream comes from another dial, and the client of T-300 runs on it
   as it is (`crates/podssh-relay/src/quick/edge_warp.rs:3`).
-- Read: the relay's direct road refuses Cloudflare's address ranges, and its VPC road does not (`docs/relay.md:735`;
+- Read: the relay's direct road refuses Cloudflare's address ranges, and its VPC road does not (`docs/relay.md:750`;
   T-374's Premise); the relay's caps are 64 MiB for a session, 12 h and 180 s idle. So the leg depends on the
   deployment, and a long-lived node must open a new leg before each cap.
 - Read in the comment of GitHub #393, from podnet at `fb69f01`: `--transport auto` is QUIC, HTTP/2 and QUIC
@@ -11255,17 +11255,108 @@ The relay leg starts after the stagger, as an improvement over podnet's opt-in. 
 user in a cage would not know to ask); first in the list (a relay hop costs a round trip and 64 MiB of cap that a
 direct leg does not).
 
+The drafter's calls (2026-12-09):
+
+- **Last in the race, after WARP's leg.** The order is QUIC, HTTP/2, WARP, then the relay; with `--warp`, WARP, QUIC,
+  HTTP/2, then the relay. Lost: before WARP's leg. WARP's leg needs no relay of the operator's and no session's cap,
+  and in a build without the feature it fails at once, so the relay leg then starts with no wait of its own.
+- **podssh's own leg in `crates/podssh-relay/src/quick/`, not pod-cloudflare's.** pod-cloudflare of PodUtils/podcrates
+  has a leg `http2+relay` (its `EdgeRelay`, a `Dial` and a relay context), but podssh runs its own quick tunnel of
+  T-300 and has not taken pod-cloudflare (`TODO/PROGRESS.md`, state item 7: it comes next). The leg is thin: a `Dial`
+  (`pod_core::Dial`) of the relay client, the edge's TLS of `edge.rs`, and the budget of `pod-relay`'s
+  `byte_budget`/`time_budget` with `pod_core::Metered`, each shared code. Lost: waiting for the take of
+  pod-cloudflare, which leaves a P1 open for an unknown time; copying pod-cloudflare's race beside podssh's. The take
+  of pod-cloudflare replaces this leg with the rest of `quick/`; a COORD ask keeps the automatic fallback there.
+- **The relay's settings are those of `ssh`, with no flag on the node.** `PODSSH_RELAY` or `RelayHost`, else the
+  default relays, and `PODSSH_RELAY_FAILOVER` (`crate::quick_leg::dial`). Lost: a `--relay-host` on `podssh node`:
+  `crates/podssh-cli/src/node_relay.rs` refuses the relay's flags beside a node, as a pair names its relay, and the
+  quick tunnel's node has no pair; a variable that turns the leg off: the leg starts only where each other road
+  failed or stayed silent, and the relay sees only the edge's TLS. A test's stand-in edge (`PODSSH_TEST_TUNNEL_EDGE`)
+  keeps the leg off, as no relay reaches this host's loopback; so does `PODSSH_OFFLINE`.
+- **A spent leg drains as after a GOAWAY, and the node ends it.** The leg counts its bytes below the edge's TLS (the
+  relay's payload) and its age, under the budget of a forward session (60 MiB and 11 h 30 min on the default relay,
+  less under a smaller cap, more at the user's own relay, `PODSSH_SESSION_BUDGET` lower). At the spend the next
+  connection starts at once under the other index of the pair, and the spent one keeps its visitors for 90 s (the
+  `DRAIN` of T-402), then unregisters and closes, as the edge sends no GOAWAY for it. Lost: a GOAWAY of the node's own
+  (HTTP/2's GOAWAY of a server stops the edge's new streams, but the edge does not then start a new connection, the
+  node does); an end at the cap with no drain (each visitor would resume elsewhere at once).
+- **Rule 2 of `AGENTS.md`.** The leg is one more road of the race of T-400, which T-400 read inside the race of
+  exception 2 (Q10): it opens for a short time beside the others, and is dropped when another registers. Kept, it is
+  one of the node's edge connections of exception 4 (Q62), and the drain of a spent leg is the overlap that T-402 read
+  as the race's short second connection. No new exception is asked; the merger checks this reading, and a question
+  for the operator follows if it does not hold.
+- **The doctor's line is in the relay's part, not the quick tunnel's.** `edge relay leg` runs after `burst`, as T-747
+  keeps each connection to the relay in that part; `--quick` leaves it out with the edge's other lines. Lost: beside
+  `edge road` (`crates/podssh-cli/src/doctor/quick.rs:77`), where it would open a relay session beside the relay's
+  own checks.
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
-cargo test -p podssh-relay --features quick --lib quick::roads
+cargo test -p podssh-relay --features quick --lib quick::edge_relay
+cargo test -p podssh-relay --features quick --test quick_relay_leg --test quick_resilience --test quick_unreached
+cargo test -p podssh-cli --lib quick_leg doctor::quick node_quick
+cargo test -p podssh-cli --test doctor --test doctor_jobs
 ```
 
 - A table test of the race with a stand-in edge: a host that reaches the relay alone registers over the relay leg;
   a host that reaches UDP does not start it.
 - UNVERIFIED (a live run in Actions or the box): in a namespace that allows TCP 80 and 443 only, a client outside
   reaches a shell through the printed name.
+
+## Correction
+
+Read on 2026-12-09 at `84586ec`. The Premise holds but for three points, and the Approach changes with them.
+
+- The list of the roads is no longer built in `crates/podssh-cli/src/node_quick.rs`: T-1159 moved `edge_roads` to
+  `crates/podssh-cli/src/node_quick_roads.rs`, which `funnel` and serve's tunnel road share. The leg joins there, so
+  the three take it.
+- The relay's idle cut of 180 s does not come: the node sends an HTTP/2 PING each 30 s (`PING_EVERY` of
+  `crates/podssh-relay/src/quick/serve.rs`), inside the edge's TLS, which is payload to the relay. Only the bytes and
+  the age replace a leg (Approach item 2).
+- Approach item 2 names the drain of T-408; the drain after a GOAWAY is T-402's (T-408 is h2's budget of small
+  frames). Approach item 3's place moves to the relay's part of `doctor` (Decision). The Prove's table runs against
+  the stand-in edge of `crates/podssh-relay/tests/quick_harness/mod.rs`, which a test of the library cannot reach, so
+  it is the test `quick_relay_leg`; the library's tests hold the budget.
+
+## Done
+
+Done 2026-12-09: drafted (`d00ae5b`), merged, built and run the same day.
+
+- `crates/podssh-relay/src/quick/edge_relay.rs` (new): the road `HTTP/2 through the relay`; each region by the
+  relay's `Dial` within 30 s, `pod_core::Metered` below the edge's TLS, and `Budget::of_the_process` from the
+  process's relay limits; the spend at the bytes or the age, with its line and the drain of 90 s.
+- `crates/podssh-relay/src/quick/roads.rs`: `Link::Bounded`, `Spend`, `Spent`; a race's task says a spent budget on a
+  one-shot word that `Serving` keeps, and `roads::spent` reads it once.
+- `crates/podssh-relay/src/quick/keep.rs`: `Served::Spent`; the next connection at once under the paired index; the
+  spent one drains in `Draining` with a deadline, ended in `served` by `end_drain`, with the line "the drain of its
+  connection over ... is over: closed".
+- `crates/podssh-cli/src/quick_leg.rs` (new): `RelayDial`, the `Dial` of the relay client (`podssh_relay::open`, one
+  round, `relay_stream::spawn`), and `dial`, the run's relay settings or a line of why the leg is off.
+- `crates/podssh-cli/src/node_quick_roads.rs`: the leg last in `edge_roads`; off with a test's stand-in edge.
+- `crates/podssh-cli/src/node_quick_gone.rs`: the end with no name names a relay of the user's own that the relay
+  leg takes.
+- `crates/podssh-cli/src/doctor/quick.rs`, `crates/podssh-cli/src/doctor/sections.rs`: the line `edge relay leg`
+  in the relay's part, with `--full` and not with `--quick`; unknown with `PODSSH_OFFLINE`.
+- Manual: `crates/podssh-cli/src/man/notes_pair.rs` (the `--quick-tunnel` note, the same number of lines),
+  `notes_doctor.rs`, `notes_funnel.rs`. Documents: `docs/cli.md`, `docs/mesh.md`, `docs/STATUS.md`.
+- Tests: `edge_relay::tests` (the words of a budget, the spend at the bytes and at the age on a paused clock);
+  `quick_relay_leg::the_relay_leg_starts_only_where_no_road_before_it_registered` (a table of five hosts);
+  `quick_relay_leg::a_spent_relay_leg_gives_way_at_once_and_is_closed_after_its_drain`;
+  `quick_leg::tests::a_target_that_no_path_carries_is_refused_before_a_connection`;
+  `doctor::quick::tests::each_answer_of_the_relay_leg_says_what_the_node_has`; the `--quick` list of
+  `crates/podssh-cli/tests/doctor_jobs.rs` takes `edge relay leg`.
+- Found at the merge: four sentences of the manual over 25 words (`notes_funnel.rs`, `notes_doctor.rs`), split; a
+  test's `.err().expect()` (`quick_leg.rs`), a `let ... else` as `Connected` has no `Debug`.
+- Measured 2026-12-09 (Linux x86_64): `cargo test -p podssh-relay --features quick --lib quick::` 85 passed;
+  `--test quick_relay_leg` 2, `--test quick_resilience` 12, `--test quick_unreached` 2; `cargo test
+  -p podssh-cli --lib` 1652 passed (`quick_leg`, `doctor::quick`, `node_quick` among them); `--test doctor` 13,
+  `--test doctor_jobs` 3; clippy `-D warnings` (the gate's, and podssh-relay's tests with `quick`) and
+  `cargo fmt --check`: passed.
+- Live, the same day: `podssh doctor --full` through the default relay: `ok edge relay leg`, the relay opened TCP port 7844 of the
+  edge and the edge answered TLS inside it, in 283 ms.
+- Waits for the release check (Q88): the Prove's live run in a namespace that lets TCP 80 and 443 out alone.
 
 # T-1159: A quick tunnel's name is printed after an edge registered it; with no edge, the node exits 69 before printing, naming the relay
 
@@ -11288,7 +11379,7 @@ edge for 25 s. A host that reaches no edge leg has printed a name that cannot wo
   `crates/podssh-cli/src/node_quick.rs:302`), and the end for a host that reaches no edge, `Gone::Unreached`, comes
   after it (`crates/podssh-cli/src/node_quick.rs:413`), with the words "a quick tunnel needs port 7844 of
   Cloudflare's edge". The registration's own line, "registered at Cloudflare's ...", is in
-  `crates/podssh-relay/src/quick/keep.rs:241`, and `shared.ready` runs there once.
+  `crates/podssh-relay/src/quick/keep.rs:293`, and `shared.ready` runs there once.
 
 ## Approach
 

@@ -267,6 +267,7 @@ pub fn flags(ssh: &SshArgs) -> Vec<String> {
         ("--trojan", &ssh.trojan),
         ("--tuic", &ssh.tuic),
         ("--hysteria", &ssh.hysteria),
+        ("--lease-file", &ssh.lease_file),
         ("--wstunnel", &ssh.wstunnel),
         ("--wstunnel-secret-file", &ssh.wstunnel_secret_file),
         ("--chisel", &ssh.chisel),

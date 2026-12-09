@@ -87,9 +87,22 @@ fn a_node_operand_names_its_pair_and_a_port_with_a_node_is_refused() {
 /// `podssh ARGS` in the session's home, with the stand-in's CA and its
 /// address: the code, stdout and stderr, within [`RUN_LIMIT`].
 fn ran(session: &Session, ca: &str, args: &[String]) -> (i32, String, String) {
+    ran_with(session, ca, args, None)
+}
+
+/// [`ran`] with `input` on stdin (none: stdin is empty).
+fn ran_with(session: &Session, ca: &str, args: &[String], input: Option<&[u8]>) -> (i32, String, String) {
     let mut cmd = session.stand_in(&args[..1], ca);
     cmd.args(PINS).args(&args[1..]).current_dir(&session.home);
-    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let stdin = if input.is_some() { Stdio::piped() } else { Stdio::null() };
+    let mut child = cmd.stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    if let Some(bytes) = input {
+        let mut to = child.stdin.take().expect("stdin");
+        let bytes = bytes.to_vec();
+        std::thread::spawn(move || {
+            let _ = std::io::Write::write_all(&mut to, &bytes);
+        });
+    }
     let read = |mut from: Box<dyn Read + Send>| {
         std::thread::spawn(move || {
             let mut text = String::new();
@@ -199,4 +212,58 @@ fn copies_reach_a_node_and_its_route_through_the_stand_in_relay() {
     let (rc, _, err) = copy("sftp", &["-b", "batch", "node://tester@lab/other"]);
     assert_eq!(rc, 0, "{err}");
     assert_eq!(std::fs::read(home.join("routed-back.bin")).unwrap(), want, "sftp's get through the route");
+    inbox(&session, &ca, &want);
+}
+
+/// The inbox of a session (T-1172) on the node's TARGET: a 2 MiB file and
+/// a stream of stdin arrive with their bytes, in a private directory, under
+/// names that no `../` leaves; the printed path is the whole of stdout; a
+/// file past `--inbox-max` is refused before it is sent.
+fn inbox(session: &Session, ca: &str, want: &[u8]) {
+    let home = &session.home;
+    let words = |list: &[&str]| list.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+    let cp = |rest: &[&str], input: Option<&[u8]>| {
+        let mut args = words(&["cp", "--timeout", "120s"]);
+        args.extend(session.common());
+        args.extend(words(rest));
+        ran_with(session, ca, &args, input)
+    };
+    let big: Vec<u8> = want.iter().cycle().take(2 << 20).copied().collect();
+    std::fs::write(home.join("big.bin"), &big).unwrap();
+    let (rc, out, err) = cp(&["--inbox", "--session", "t1", "big.bin", "node://tester@lab:"], None);
+    assert_eq!(rc, 0, "{err}");
+    let path = out.trim_end_matches('\n').to_string();
+    assert!(!path.contains('\n') && path.ends_with("-big.bin"), "stdout is the path alone: {out:?}");
+    assert_eq!(std::fs::read(&path).unwrap(), big, "the inbox file");
+    let dir = Path::new(&path).parent().unwrap().to_path_buf();
+    assert!(dir.ends_with(".podssh/inbox/t1"), "{path}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&dir), 0o700, "the session's directory is private");
+        assert_eq!(mode(Path::new(&path)), 0o600, "the file is private");
+    }
+    // Stdin, with a name that tries to leave: it stays in the directory.
+    let (rc, out, err) =
+        cp(&["--inbox", "--session", "t1", "--stdin-name", "../../evil.txt", "node://tester@lab:"], Some(b"paste"));
+    assert_eq!(rc, 0, "{err}");
+    let pasted = Path::new(out.trim_end());
+    assert_eq!(pasted.parent().unwrap(), dir, "{out}");
+    assert_eq!(std::fs::read(pasted).unwrap(), b"paste");
+    assert!(!home.join("evil.txt").exists() && !home.join("..").join("evil.txt").exists());
+    // No side file stays, and a file past the bound is refused before it goes.
+    let (rc, out, err) =
+        cp(&["--inbox", "--session", "t1", "--inbox-max", "1M", "big.bin", "node://tester@lab:"], None);
+    assert_eq!((rc, out.as_str()), (64, ""), "{err}");
+    assert!(err.contains("past --inbox-max"), "{err}");
+    let names: Vec<String> =
+        std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(names.len(), 2, "{names:?}");
+    assert!(names.iter().all(|n| !n.starts_with(".partial-")), "{names:?}");
+    // The session's total bound is a refusal, and leaves nothing either.
+    let (rc, _, err) =
+        cp(&["--inbox", "--session", "t1", "--inbox-total", "1M", "big.bin", "node://tester@lab:"], None);
+    assert_eq!(rc, 73, "{err}");
+    assert!(err.contains("--inbox-total"), "{err}");
 }

@@ -183,12 +183,12 @@ leave a short or wrong file under the destination's name.
 ## Approach
 
 1. `CpArgs` in a new module crates/podssh-cli/src/cp/, read as `SshArgs` is
-   (`crates/podssh-cli/src/ssh/args.rs:312-473`). An operand is remote when a
+   (`crates/podssh-cli/src/ssh/args.rs:316-478`). An operand is remote when a
    `:` comes before any `/`; on Windows, `C:\x` is local. Fewer than two
    operands, or none remote, exit 64.
 2. Build an `SshArgs` (host, `-P` as the port, `-i`, `-o`) for
    `crate::ssh::resolve::resolve`
-   (`crates/podssh-cli/src/ssh/resolve.rs:78-489`), so `-F` follows the rule
+   (`crates/podssh-cli/src/ssh/resolve.rs:78-490`), so `-F` follows the rule
    of `ssh`. Add `-o`, `-J`, `-v`, `-q` and the relay rows of `ssh`
    (`--relay-host`, `--relay-addr`, `--ca-file`, `--direct`) to `CP_FLAGS`.
 3. Split `crates/podssh-cli/src/ssh/mod.rs` lines 73-151 at `6483366` so that the relay (with
@@ -657,7 +657,7 @@ old writer can race the new one.
    ways; 11 h 30 min) go in `crates/podssh-relay/src/relay.rs`, beside
    `RELAY_IDLE_SECS`. A variable `PODSSH_SESSION_BUDGET` can lower the byte
    budget (a relay with smaller caps, the tests), never raise it; add it to
-   `crates/podssh-cli/src/man/facts.rs:46-297`.
+   `crates/podssh-cli/src/man/facts.rs:46-291`.
 2. Count the payload bytes both ways in the relay stream (an atomic counter
    beside `RelayStatus`), and keep the session's start time.
 3. Invariant: no session passes a budget. Before a data request that would
@@ -670,7 +670,7 @@ old writer can race the new one.
 5. Only the relay transport counts: `--direct` has no cap. With `-J`, the
    one relay session carries the whole chain.
 6. A "Session limits" item in the manual's relay section
-   (`crates/podssh-cli/src/man/facts.rs:331-490`), from the constants;
+   (`crates/podssh-cli/src/man/facts.rs:326-486`), from the constants;
    `docs/relay.md` and `docs/cli.md`. T-155 does the same for the
    resumable layer of M6; this entry needs no M6 work.
 
@@ -678,7 +678,7 @@ old writer can race the new one.
 
 Recommendation: a budget of 60 MiB counted by podssh, as `podssh-core`
 uses for IRC: the relay counts bytes that podssh has not yet received, and
-can hold 2 MiB queued (`docs/relay.md:795`). Waiting for `1009` (T-136
+can hold 2 MiB queued (`docs/relay.md:814`). Waiting for `1009` (T-136
 alone) lost: each cut breaks a request in flight. Credentials stay in
 memory for the run, never on disk; asking again lost: a 200 MiB copy would
 ask four times, and with no terminal it could not ask at all.
@@ -755,7 +755,7 @@ relay's limits, and logs in as the first session did".
 
 **Source:** ROADMAP M5 ("Across hosts, `mv` is copy, verify, delete; podssh
 says first that it is not atomic"); the description of `mv` in
-`crates/podssh-cli/src/flags.rs:439-440`.
+`crates/podssh-cli/src/flags.rs:446-447`.
 **Category:** feature
 **Milestone:** M5
 **Priority:** P2
@@ -773,7 +773,7 @@ user must know this before the move starts.
 
 - Measured on `3ee70dc`, offline: `podssh mv --timeout 30s a b` exits 70
   (`'mv' is not implemented yet; nothing was done.`).
-- Read: `mv` shares `CP_FLAGS` (`crates/podssh-cli/src/flags.rs:439-440`),
+- Read: `mv` shares `CP_FLAGS` (`crates/podssh-cli/src/flags.rs:446-447`),
   so the operands and options of T-134 apply.
 - Measured (T-133's offline probe): `posix-rename@openssh.com` replaces in
   one step; `SSH_FXP_RENAME` refuses an existing target.
@@ -957,8 +957,8 @@ Where podssh must replace them, OpenSSH's own `scp` and `sftp` cannot run
 ## Decision
 
 Recommendation: `scp` and `sftp` get no `--timeout` row, as in OpenSSH, so
-the gate of `crates/podssh-cli/src/dispatch.rs:400-427` skips them; T-133's
-limits keep each wait finite. Usage errors stay 64 (`docs/cli.md:7917-7920`)
+the gate of `crates/podssh-cli/src/dispatch.rs:403-430` skips them; T-133's
+limits keep each wait finite. Usage errors stay 64 (`docs/cli.md:7981-7984`)
 where OpenSSH gives 1; a script that tests for "not zero" works with both.
 `--timeout` required with no terminal, as for `cp`, lost: each script that
 runs `scp` in a pipe would exit 64 under `podssh scp`.
@@ -1062,7 +1062,7 @@ trip is long, so such a copy uses a small part of what the path carries.
   (1 MiB queued, `1011`, a dropped frame;
   `crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt:185`). T-024
   corrected it to the forward path's rule
-  (`crates/podssh-ssh/src/run.rs:30-33`): `docs/relay.md:806-818` gives
+  (`crates/podssh-ssh/src/run.rs:30-33`): `docs/relay.md:825-837` gives
   2 MiB, `1013` and no drop. The window can grow only after that is
   settled; T-062 measures the `1013`.
 - Measured in two sandboxes (`docs/STATUS.md:545`): 20 MiB through the
@@ -1356,7 +1356,7 @@ sent and their bytes; `docs/cli.md` and `docs/STATUS.md` say the rest.
 
 # T-143: Copy directories: `-r`, `--exclude`, an ignore file, `--dry-run`
 
-**Source:** the `-r` row (`crates/podssh-cli/src/flags/copy.rs:46-47`);
+**Source:** the `-r` row (`crates/podssh-cli/src/flags/copy.rs:57-58`);
 GitHub #21 (syq's `--dry-run`, parsync's `--exclude`, slingshot's copy with
 no build output) and GitHub #18 (quic-ssh's `qsh cp -r`), read in the
 issues.
@@ -1428,7 +1428,7 @@ drop the name check; that case must then fail.
 ## Correction
 
 2026-10-09 (T-134): `-r` is refused by name now
-(`crates/podssh-cli/src/flags/copy.rs:46-47`), and `podssh cp` copies files
+(`crates/podssh-cli/src/flags/copy.rs:57-58`), and `podssh cp` copies files
 (`crates/podssh-cli/src/cp/`): this entry builds on its temporary name, its
 digest check and its rename for each file of a tree.
 
@@ -1554,7 +1554,7 @@ uplink of a shared host.
 
 - Read: stdout carries answers only, and messages go to stderr
   (`crates/podssh-cli/src/dispatch.rs:3-7`). `cp` has a `--jsonl` row
-  (`crates/podssh-cli/src/flags/copy.rs:60-61`).
+  (`crates/podssh-cli/src/flags/copy.rs:71-72`).
 - Read: `podssh ssh` handles SIGTERM and SIGHUP only with a raw terminal
   (`crates/podssh-ssh/src/terminal/termination.rs:26-93`); no copy code exists yet.
 - Measured (T-139): the `scp` and `sftp` of OpenSSH 10.3p1 take
@@ -2012,13 +2012,13 @@ host, and the copy back then destroys that change with no word.
   probe (`PodUtils/podcrates:crates/pod-manual/src/pager.rs`, `find_program`) and runs it with
   `run_program` (`PodUtils/podcrates:crates/pod-manual/src/pager.rs`).
 - Read: `VISUAL` and `EDITOR` are not in the manual's variables
-  (`crates/podssh-cli/src/man/facts.rs:46-297`).
+  (`crates/podssh-cli/src/man/facts.rs:46-291`).
 - Read: the relay cuts a session after 180 s with no payload
   (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:19-21`); an editor stays open longer.
 
 ## Approach
 
-1. A new verb `edit` in `VERBS` (`crates/podssh-cli/src/flags.rs:404-481`),
+1. A new verb `edit` in `VERBS` (`crates/podssh-cli/src/flags.rs:409-488`),
    with the connection flags that T-134 gives `cp`. It needs a terminal on
    stdin and stdout; else exit 64.
 2. Download with T-134 into a new directory of mode 0700 in the cache
@@ -2862,7 +2862,7 @@ full copy, and said nothing. After the run, the user cannot tell whether the del
    a full copy.
 3. With `--jsonl`, the `done` object of each copy with `--delta` gains `"delta"`:
    `{"blocks": N, "sent": K, "bytes": B}` after a delta, or `{"full": "REASON"}` after a full copy.
-4. The row of `--delta` (`crates/podssh-cli/src/flags/copy.rs:44-45`), the manual,
+4. The row of `--delta` (`crates/podssh-cli/src/flags/copy.rs:55-56`), the manual,
    `docs/cli.md:2543-2554` and `docs/STATUS.md`.
 
 ## Decision
@@ -2997,7 +2997,7 @@ the names, with no word.
 - Read: `ls` takes `-1afhlnrSt` and keeps `l`, `n` and `a` alone
   (`crates/podssh-cli/src/sftp/commands.rs`, lines 201-205 at `582b1bf`): `-n` is `-l`, and `-f`,
   `-h`, `-r`, `-S` and `-t` do nothing. `docs/cli.md` (line 1916 at `582b1bf`) names `ls [-la]`.
-- Read: the about of `sftp` says "as OpenSSH's sftp" (`crates/podssh-cli/src/flags.rs:438`); the
+- Read: the about of `sftp` says "as OpenSSH's sftp" (`crates/podssh-cli/src/flags.rs:445`); the
   issue names it the README's.
 - Read: `Sftp::read_dir` keeps the name and the attributes of each entry, and drops the long name
   that the server sends with each (`crates/podssh-ssh/src/sftp/mod.rs`, lines 71-78 and 426-441
@@ -3677,7 +3677,7 @@ step reads as a failure, and each `podssh run`, which then runs no command.
   source that is missing or cannot be read" (`crates/podssh-cli/src/cp/mod.rs:13-14`). T-143 chose
   it (its Approach, item 3, and its Decision, "as `scp` does"), and the comment of `Item::Skip`
   said so (`tree.rs`, lines 56-57 at `582b1bf`). The row of `-r` says "a device, FIFO or socket
-  skipped with a note" (`crates/podssh-cli/src/flags/copy.rs:46-47`).
+  skipped with a note" (`crates/podssh-cli/src/flags/copy.rs:57-58`).
 - Read, in OpenSSH 10.2p1 (`openssh/openssh-portable:sftp-client.c` at the tag `V_10_2_P1`, the
   functions `upload_dir_internal` and `download_dir_internal`): `scp -r` in its SFTP mode, the
   default since OpenSSH 9.0, and `sftp`'s `put -r` and `get -r` log "not a regular file" for such
@@ -3819,8 +3819,8 @@ to the other two; no manual says that the split is a choice, or why.
 ## Premise
 
 - Read: the gate asks for `--timeout` with no terminal of each verb whose table has the flag
-  (`crates/podssh-cli/src/dispatch.rs:378-402`, `crates/podssh-cli/src/non_interactive.rs:191-215`);
-  `cp` and `mv` have it (`crates/podssh-cli/src/flags/copy.rs:63-64`), and `scp` and `sftp` have
+  (`crates/podssh-cli/src/dispatch.rs:381-405`, `crates/podssh-cli/src/non_interactive.rs:191-215`);
+  `cp` and `mv` have it (`crates/podssh-cli/src/flags/copy.rs:74-75`), and `scp` and `sftp` have
   none, by T-139's Decision: as in OpenSSH, so that a script that runs `scp` in a pipe does not exit
   64, with ConnectTimeout and T-133's limits on each wait.
 - Inferred, against the report's evidence: a server that sends its version line and then nothing
@@ -3829,7 +3829,7 @@ to the other two; no manual says that the split is a choice, or why.
 - Read (L-30): `PODSSH_TIMEOUT` is the default of `--timeout` "for each command that has the flag"
   (`crates/podssh-cli/src/man/facts.rs:121-124`), as the report found; met.
 - Read (L-13): the gate runs at the dispatch, before a verb reads its operands
-  (`crates/podssh-cli/src/dispatch.rs:378-402`), so with no terminal `cp DIR HOST:` with no `-r`
+  (`crates/podssh-cli/src/dispatch.rs:381-405`), so with no terminal `cp DIR HOST:` with no `-r`
   gets 64 for the missing `--timeout` first, and on a terminal 66.
 
 ## Approach
@@ -4396,7 +4396,7 @@ Finding 15: `podssh tx --help` showed `[FILE | DIR]...` (repeatable), but a seco
 - The near end asks, and replaces only after `y`: `crates/podssh-ssh/src/zmodem/session/envelope.rs:283` says "exists. Replace it?
   [y/N]" in the question; the far end never replaces: `crates/podssh-ssh/src/zmodem/far.rs:242` says "exists, and was not
   replaced" and the end is `Failure::Stopped`, exit 75.
-- The positional of `tx` takes any number of words, `crates/podssh-cli/src/positionals.rs:280`, and `ask` in `crates/podssh-cli/src/tx.rs`
+- The positional of `tx` takes any number of words, `crates/podssh-cli/src/positionals.rs:288`, and `ask` in `crates/podssh-cli/src/tx.rs`
   refused a second one, so the help's "..." promised what the run refused.
 
 ## Approach
@@ -4567,7 +4567,7 @@ pty_envelope` 11, `--test zmodem` 23; `scripts/interop-pty.py` against OpenSSH 9
 
 - `crates/podssh-cli/src/tree.rs:169` answers the word `help` as `--help` does (T-868, in `TODO/cli.md`), and `docs/cli.md` says that
   `podssh help COMMAND` prints the help of COMMAND; the manual's options list and its `--help` said only `--help COMMAND`
-  (`crates/podssh-cli/src/flags.rs:485`).
+  (`crates/podssh-cli/src/flags.rs:492`).
 
 ## Approach
 
@@ -4842,10 +4842,10 @@ overwritten in place and stayed 0644, though the manual says "a new file for its
 ## Approach
 
 `no_place` (`crates/podssh-cli/src/ssh/result.rs:174`) says why FILE's directory cannot take it (missing, or no directory). `cp`,
-`mv`, `scp` (`crates/podssh-cli/src/cp/mod.rs:246`) and `sftp` refuse such a FILE before anything connects, with 73 and "Nothing has
+`mv`, `scp` (`crates/podssh-cli/src/cp/mod.rs:260`) and `sftp` refuse such a FILE before anything connects, with 73 and "Nothing has
 been attempted". `write` makes a new file of mode 0600 under a private name beside FILE and renames it onto FILE; a FIFO or a device
 (`/dev/stderr`) takes the object as before. It says whether it wrote: a run of `cp`, `mv`, `scp` or `sftp` that succeeded and whose
-record could not be written at the end exits 73 (`crates/podssh-cli/src/cp/mod.rs:261`). `ssh`, `run` and `each` keep their exit
+record could not be written at the end exits 73 (`crates/podssh-cli/src/cp/mod.rs:275`). `ssh`, `run` and `each` keep their exit
 code, as their record is no part of their work.
 
 ## Decision
@@ -5013,7 +5013,7 @@ SIGTERM name it). `--timeout 1ms` said "the --timeout of 0 s passed".
 
 ## Premise
 
-- The line of the bound (`crates/podssh-cli/src/cp/mod.rs:419`) was built from `limit.as_secs()`, and named no partial copy; the
+- The line of the bound (`crates/podssh-cli/src/cp/mod.rs:439`) was built from `limit.as_secs()`, and named no partial copy; the
   words of an interruption, a few lines below, did. `sftp` and `edit` built theirs the same way.
 
 ## Approach
@@ -5820,7 +5820,7 @@ Merged 2026-11-26 from the worker's draft and built: the relay's tests with the 
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5847,6 +5847,24 @@ control-channel endpoint that takes a local path or bytes, writes them to a per-
    size is a flag too.
 4. A terminal calls the same endpoint with bytes on stdin (`--stdin-name NAME`).
 
+## Decision
+
+- **The command line is `cp --inbox SRC HOST:`**, the host alone as the destination (the entry's `SRC` alone had no
+  host). Lost: a new verb `podssh inbox` (one more verb for one flag's work; `cp` has the connection flags, the
+  resolution and the relay already); a destination path (the inbox's path is the command's answer, never an input).
+- **One upload of its own (`crates/podssh-cli/src/cp/inbox/`), not the copy's pipeline.** The pipeline is made for
+  file to file with trees, clobber rules, resume and digests; the inbox wants a directory it checks, bounds, and a
+  stdin stream of unknown size. Lost: a copy up to a computed destination (it needs a `mkdir`, the total bound and
+  stdin in a plan that has none of them). Cost: no resume and no digest; the server acknowledges each write.
+- **SFTP only.** The checks (`lstat` of each directory, `setstat` of the mode, `statvfs`) have no portable exec
+  twin; a host with none exits 69 and says so. Lost: a copy by exec with `mkdir -m 700` and `umask 077` (a later
+  entry may add it).
+- **A name is the time, a random 32-bit nonce and the cleaned base name**, not a counter: a counter needs a listing
+  and a lock between two uploads at once; the time and the nonce are unique with none (a pid is not). The listing is
+  read for the total bound anyway, but its race would still be there.
+- **The session is a name given with `--session`** (default `default`), checked as one path component; the inbox does
+  not read the session's record, which T-1165 (blocked) makes. Removal of the inbox with the record waits for it.
+
 ## Prove
 
 ```sh
@@ -5856,6 +5874,24 @@ cargo test -p podssh-cli --test node_copy
 
 - A 2 MiB file goes to the inbox of a stand-in node and the printed path holds its bytes; a name with `../` stays
   inside; a file past the bound is refused before it is sent.
+
+## Done
+
+Done 2026-12-09: drafted, merged, built and run the same day.
+
+- `crates/podssh-cli/src/cp/inbox/` (`mod.rs`: the request and its refusals, the run; `name.rs`: the session and file
+  names; `upload.rs`: the directories, the room, the write and the rename; `tests.rs`), the flags `--inbox`,
+  `--session`, `--stdin-name`, `--inbox-max` and `--inbox-total` in `flags/copy.rs`, `CpArgs` and the dispatch at the
+  top of `run_copy` in `cp/mod.rs`, `pipe::size` made `pub(super)`.
+- The manual (a paragraph of `cp` in `man/notes.rs`, a FILES entry in `man/data_files.rs`), `docs/cli.md`, a row of
+  `docs/STATUS.md`, and `node_copy.rs` (`inbox`: 2 MiB file, stdin with `../../evil.txt`, a file past
+  `--inbox-max`, `--inbox-total`).
+- Found at the merge: the word `_` of the manual read as a variable (now "an underscore"); a complex type (an alias).
+  Measured 2026-12-09: `cargo test -p podssh-cli --test node_copy` 3 passed (the inbox's cases among them),
+  `--lib` 1652, clippy and `cargo fmt --check`: passed.
+- Waits: the removal of an inbox with its session's record (T-1165); a copy by exec; the
+  upload's requests one at a time (a pipeline of writes would be faster through the relay); a `blocked` or paste
+  hook in a terminal (T-1171).
 
 # T-1128: `host:` as a source, `--dry-run` of one file, a tree between two servers, `mv` onto a file and `-P 0` say what is not true
 
@@ -6140,8 +6176,8 @@ Read at `25d667a`; each line cited is where the code is at the merge:
   it by `Progress::load` (`crates/podssh-cli/src/cp/resume.rs:200`).
 - `sftp_run` of `crates/podssh-cli/src/sftp/mod.rs` ran the session in `block_on` with no handler of a signal, so
   SIGINT ended the process by its default action. `cp` selects its run against `interrupted`
-  (`crates/podssh-cli/src/cp/mod.rs:430`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:31`)
-  and returns 130 (`crates/podssh-cli/src/cp/mod.rs:450`).
+  (`crates/podssh-cli/src/cp/mod.rs:450`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:31`)
+  and returns 130 (`crates/podssh-cli/src/cp/mod.rs:470`).
 - `batch` of `crates/podssh-cli/src/sftp/mod.rs` printed `text.trim().trim_start_matches(['-', '@'])`, and a line
   that did not parse ended the batch also with `-`, where the manual says that `-` keeps a failure from ending it.
 - The copy itself, its temporary name and its digest are `cp`'s (`crates/podssh-cli/src/cp/bysftp.rs`); the SFTP
@@ -6164,7 +6200,7 @@ Read at `25d667a`; each line cited is where the code is at the merge:
 4. `prefixes` (`crates/podssh-cli/src/sftp/commands.rs:127`) reads a line's `-` and `@` for `parse_line` and for
    `batch` (`crates/podssh-cli/src/sftp/mod.rs:367`): each line is printed as written, and a refused line with `-`
    goes on.
-5. The manual's note of `sftp` (`crates/podssh-cli/src/man/notes.rs:257`) and `docs/cli.md` ("`podssh scp` and
+5. The manual's note of `sftp` (`crates/podssh-cli/src/man/notes.rs:270`) and `docs/cli.md` ("`podssh scp` and
    `podssh sftp`") say both.
 
 ## Decision
