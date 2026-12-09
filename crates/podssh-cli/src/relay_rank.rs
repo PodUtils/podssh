@@ -373,8 +373,12 @@ fn source(made: &Rank) -> &'static str {
 /// with no connection.
 fn cached(json: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let Some(kept) = kept(rank::load()) else {
+        // Nothing was asked of a host, so 69 is not its word; as `--forget` does, 0 (T-1219).
         let _ = writeln!(err, "podssh relay rank: no rank is kept; `podssh relay rank` measures and keeps one");
-        return EX_UNAVAILABLE;
+        if json {
+            let _ = writeln!(out, "null");
+        }
+        return 0;
     };
     let now = now_ms();
     let here = egress_of(&Relay { host: podssh_relay::relay::default_relay_host().to_string(), port: 443 });

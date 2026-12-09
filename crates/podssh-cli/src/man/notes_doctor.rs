@@ -116,8 +116,8 @@ pub(super) const DOCTOR_HTTP2: &str = "The line http2, in the section relay, aft
      line is ok, a fact; ???? when the host was not reached; FAIL for a word of PODSSH_H2 that is not auto, yes or no. \
      The line http2 shape names the shape that a run sends. With --h2-shape WORD (default: PODSSH_H2_SHAPE), it \
      names the shape's SETTINGS and window, which podssh-ws's h2 road sends. It says that its PRIORITY frames and \
-     padded DATA are recorded and not sent through h2 0.4. With no word, it says existing: the forward road sends \
-     pod-ws's own SETTINGS. \
+     padded DATA are recorded and not sent through h2 0.4. With no word, it says existing, with the same SETTINGS: \
+     the forward road sends pod-ws's own. \
      A word of --h2-shape that is no shape is a usage error (64); one of PODSSH_H2_SHAPE is a configuration error \
      (78). \
      With --early-data 0rtt|1rtt|off (default: PODSSH_VLESS_EARLY_DATA), the \
@@ -133,7 +133,8 @@ pub(super) const DOCTOR_ECH: &str =
      choice of the run (PODSSH_ECH: auto by default, yes, no or strict) and whether the host publishes a list in its \
      HTTPS record. Then: the name went sealed, and whether with the retry configs that the server sent; or why its \
      hello named it: no list, or a read of the record that failed or that auto did not make (a reserved or a pinned \
-     name). Or the server refused the sealed hello, or one was refused within the last 5 minutes. The line \
+     name). Or the server refused the sealed hello, or this run's own earlier hello failed and a plain one named \
+     the host. The line \
      is ok, a fact, as a plain hello reaches the host as before; ???? when no connection to the host was made; FAIL \
      when PODSSH_ECH=strict sent no plain hello.";
 

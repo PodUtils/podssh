@@ -132,7 +132,8 @@ pub const RELAY: &[&str] = &[
      relay-rank.json, with no token and no name of the proxy: the egress is a digest of the proxy's host and port, \
      or direct, and the rank holds 24 h for it. A run in which no host opened keeps nothing. --cached prints the \
      rank kept, its age and whether it holds here, \
-     and --forget removes it; neither connects. Exit 0 when a host opened, 69 when none did or PODSSH_OFFLINE is \
+     and --forget removes it; neither connects, and each exits 0 when no rank is kept (--cached --json \
+     prints null). Exit 0 when a host opened, 69 when none did or PODSSH_OFFLINE is \
      set, 64 for a bad flag. podssh probes no host that the user did not ask it to, unless RelayRank auto asks \
      (below).",
     "The default list of relay hosts takes the rank: while a rank of podssh relay rank holds for this egress, the \

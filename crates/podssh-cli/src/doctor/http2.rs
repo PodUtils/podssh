@@ -33,10 +33,13 @@ pub(super) async fn check(report: &mut Report<'_>, relay: &Relay, explicit: bool
 /// The line where no shape was chosen: the forward road (`pod-relay`'s)
 /// sends pod-ws's own SETTINGS, and takes no shape.
 fn unnamed_shape() -> Verdict {
+    // The same words as `--h2-shape existing`, as the default is that shape.
+    let sent = podssh_ws::h2_road::shape_of(Some("existing")).map_or_else(|why| why, |shape| shape.words());
     Verdict::Ok {
-        detail: "existing: no shape was chosen, so the road of each session sends pod-ws's own SETTINGS; --h2-shape \
-                 browser sends Chrome's on podssh's own road, to the first relay host alone"
-            .into(),
+        detail: format!(
+            "existing: no shape was chosen, so the road of each session sends pod-ws's own SETTINGS ({sent}); \
+             --h2-shape browser sends Chrome's on podssh's own road, to the first relay host alone"
+        ),
     }
 }
 
@@ -169,6 +172,13 @@ mod tests {
         assert!(named_shape_of(None).is_none());
         let unnamed = unnamed_shape();
         assert!(matches!(&unnamed, Verdict::Ok { detail } if detail.starts_with("existing: no shape was chosen")));
+        // The default gives the SETTINGS that `--h2-shape existing` gives.
+        let existing = named_shape_of(Some("existing"));
+        let (Some(Verdict::Ok { detail: want }), Verdict::Ok { detail: got }) = (&existing, &unnamed) else {
+            panic!("{existing:?} {unnamed:?}")
+        };
+        let settings = want.split(" | ").next().unwrap_or_default();
+        assert!(settings.starts_with("SETTINGS ") && got.contains(settings), "{got}");
         let bad = named_shape_of(Some("safari"));
         assert!(matches!(&bad, Some(Verdict::Failed { detail }) if detail.starts_with("PODSSH_H2_SHAPE")), "{bad:?}");
     }

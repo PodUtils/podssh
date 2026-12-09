@@ -225,9 +225,12 @@ fn the_rank_puts_the_fast_host_first_and_keeps_it() {
     let out = ran(relay(&s.home, &words(&["rank", "--forget"])));
     assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
     assert!(found(&s.home, "relay-rank.json").is_empty());
+    // None kept: exit 0 as --forget does, as --cached connects to no host (T-1219).
     let out = ran(relay(&s.home, &words(&["rank", "--cached"])));
-    assert_eq!(out.status.code(), Some(69), "{}", text(&out.stderr));
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
     assert!(text(&out.stderr).contains("no rank is kept"), "{}", text(&out.stderr));
+    let out = ran(relay(&s.home, &words(&["rank", "--cached", "--json"])));
+    assert_eq!((out.status.code(), text(&out.stdout).trim()), (Some(0), "null"));
     let mut status = podssh(&s.home, &words(&["status"]));
     status.env("PODSSH_OFFLINE", "1");
     let doc: serde_json::Value = serde_json::from_slice(&ran(status).stdout).unwrap();

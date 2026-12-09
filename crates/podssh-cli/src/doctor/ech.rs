@@ -38,9 +38,19 @@ fn verdict_of(host: &str, choice: Choice, outcome: Option<Outcome>) -> Verdict {
     let word = choice.word();
     match outcome {
         None => Verdict::Unknown { why: format!("not measured: no connection to {host} was made (ECH {word})") },
+        // The why of a strict failure names its host already: one prefix.
         Some(outcome @ Outcome::Strict(_)) => {
-            Verdict::Failed { detail: format!("{word}: {host}: {}", outcome.words(ech::STRICT)) }
+            let words = outcome.words(ech::STRICT);
+            let named = if words.starts_with(&format!("{host}:")) { String::new() } else { format!("{host}: ") };
+            Verdict::Failed { detail: format!("{word}: {named}{words}") }
         }
+        // The cooldown is kept in this process, so its failure was made by this run's own hello.
+        Some(Outcome::Cooled) => Verdict::Ok {
+            detail: format!(
+                "{word}: {host}: {}; its sealed hello failed earlier in this run, so a plain hello named it",
+                record(&Outcome::Cooled)
+            ),
+        },
         Some(outcome) => {
             let record = record(&outcome);
             Verdict::Ok { detail: format!("{word}: {host}: {record}; {}", outcome.words(ech::STRICT)) }
@@ -51,10 +61,9 @@ fn verdict_of(host: &str, choice: Choice, outcome: Option<Outcome>) -> Verdict {
 /// Whether the host published a list, as the connection learned it.
 fn record(outcome: &Outcome) -> &'static str {
     match outcome {
-        Outcome::Sealed { .. } | Outcome::Refused(_) => "it publishes a list",
+        Outcome::Sealed { .. } | Outcome::Refused(_) | Outcome::Cooled => "it publishes a list",
         Outcome::NotPublished => "it publishes no list",
         Outcome::ReadFailed(_) | Outcome::Strict(_) => "whether it publishes a list is not known",
-        Outcome::Cooled => "its list was not read again",
     }
 }
 
@@ -87,12 +96,17 @@ mod tests {
                 "auto: r.test: it publishes a list; the sealed",
                 "ok",
             ),
-            (Choice::Yes, Some(Outcome::Cooled), "yes: r.test: its list was not read again", "ok"),
+            (
+                Choice::Yes,
+                Some(Outcome::Cooled),
+                "yes: r.test: it publishes a list; its sealed hello failed earlier in this run, so a plain hello",
+                "ok",
+            ),
             (Choice::Auto, None, "not measured: no connection to r.test was made (ECH auto)", "????"),
             (
                 Choice::Strict,
                 Some(Outcome::Strict("r.test: a reset".into())),
-                "strict: r.test: r.test: a reset",
+                "strict: r.test: a reset; with PODSSH_ECH=strict",
                 "FAIL",
             ),
         ];
@@ -106,5 +120,16 @@ mod tests {
         }
         let strict = verdict_of("r.test", Choice::Strict, Some(Outcome::Strict("r.test: a reset".into())));
         assert!(matches!(&strict, Verdict::Failed { detail } if detail.contains("PODSSH_ECH=strict")), "{strict:?}");
+        // A why that does not name the host gets one prefix; one that does gets none.
+        let bare = verdict_of("r.test", Choice::Strict, Some(Outcome::Strict("a reset".into())));
+        assert!(
+            matches!(&bare, Verdict::Failed { detail } if detail.starts_with("strict: r.test: a reset")),
+            "{bare:?}"
+        );
+        let text = |v: &Verdict| match v {
+            Verdict::Failed { detail } => detail.matches("r.test:").count(),
+            _ => 0,
+        };
+        assert_eq!((text(&strict), text(&bare)), (1, 1));
     }
 }

@@ -3927,7 +3927,7 @@ info` with `--relay-host` reads the order named, and `--json` has `relay_order` 
   and `--json` adds `relay_order` and `relay_list` (each `host` and `port`) beside `info`,
   `pool_order` and `signed_list`, which stay as they were.
 - The manual's note of `relay info` (`crates/podssh-cli/src/man/notes_relay.rs:111-123`) and of the
-  default list's rank (`:152-153`), `docs/cli.md` and `docs/relay.md` say the same; the interop
+  default list's rank (`:153-154`), `docs/cli.md` and `docs/relay.md` say the same; the interop
   check `relay.info` (`scripts/interop-relay.sh`) greps the line of the measures with `relay rank`
   and the line of the order named.
 - Tests: `the_text_names_relay_rank_and_the_order_that_a_run_takes` (each of `rank`, `samples`,
@@ -9080,7 +9080,7 @@ podssh takes the change at the tag.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9102,6 +9102,28 @@ podssh takes the change at the tag.
 
 Each item: the true line, or the manual's sentence; item 5 goes to #410 for the operator.
 
+## Decision
+
+Item 1: `relay rank --cached` with none kept exits 0 with its line, as `--forget` does: it connects to no host, so
+69 ("no host opened or PODSSH_OFFLINE") is not true of it. The line stays on stderr; `--cached --json` prints `null`
+on stdout, as `podssh status` does. Alternative that lost: keeping 69 and documenting it; no script or test relied on
+it except `tests/relay_rank.rs`, which is changed.
+Item 3: the cooldown of `pod-tls` is in the memory of the process, so a `Cooled` outcome in `doctor` is that run's
+own failure; the line says "its sealed hello failed earlier in this run, so a plain hello named it", and does not
+say that a list was not read again. The words of `Outcome::Cooled` in `pod-tls` (podcrates) stay; a COORD ask is
+open if its other users should say the same.
+Item 5: not a code change. The relay's operator's: it goes to GitHub #410 (`tcp-kathmandu` measures 30 ms from a
+host in the US and 63 ms from GitHub), and a comment there says so once the draft is merged.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib` and the targets of `doctor` and `relay_rank`.
+
+## Done
+
+2026-12-09, Linux x86_64. 1. `relay rank --cached` with no rank kept exits 0, as `--forget` does, and `--json` prints
+`null` (the Decision). 2. `PODSSH_ECH=strict podssh doctor` names the host once. 3. `doctor`'s ECH line of a sealed hello
+that failed says it failed earlier in this run, where it said "within the last 5 minutes". 4. The `http2 shape` line of
+the default gives the SETTINGS of `existing`, as the word does. 5. `tcp-kathmandu` is the operator's: GitHub #410, known
+problem 8. `cargo test -p podssh-cli --lib` (1664 passed), `--test relay_rank` (6), `--test doctor` (13) and
+`--test doctor_tls` (3); clippy and fmt of the gate clean.

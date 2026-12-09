@@ -9056,9 +9056,10 @@ podssh relay
   proxy: the egress is a digest of the proxy's host and port, or direct, and
   the rank holds 24 h for it. A run in which no host opened keeps nothing.
   --cached prints the rank kept, its age and whether it holds here, and
-  --forget removes it; neither connects. Exit 0 when a host opened, 69 when
-  none did or PODSSH_OFFLINE is set, 64 for a bad flag. podssh probes no host
-  that the user did not ask it to, unless RelayRank auto asks (below).
+  --forget removes it; neither connects, and each exits 0 when no rank is kept
+  (--cached --json prints null). Exit 0 when a host opened, 69 when none did or
+  PODSSH_OFFLINE is set, 64 for a bad flag. podssh probes no host that the user
+  did not ask it to, unless RelayRank auto asks (below).
 
   The default list of relay hosts takes the rank: while a rank of podssh relay
   rank holds for this egress, the default list takes it. The list is then the
@@ -10346,9 +10347,9 @@ podssh doctor
   that a run sends. With --h2-shape WORD (default: PODSSH_H2_SHAPE), it names
   the shape's SETTINGS and window, which podssh-ws's h2 road sends. It says
   that its PRIORITY frames and padded DATA are recorded and not sent through h2
-  0.4. With no word, it says existing: the forward road sends pod-ws's own
-  SETTINGS. A word of --h2-shape that is no shape is a usage error (64); one of
-  PODSSH_H2_SHAPE is a configuration error (78). With --early-data
+  0.4. With no word, it says existing, with the same SETTINGS: the forward road
+  sends pod-ws's own. A word of --h2-shape that is no shape is a usage error
+  (64); one of PODSSH_H2_SHAPE is a configuration error (78). With --early-data
   0rtt|1rtt|off (default: PODSSH_VLESS_EARLY_DATA), the session of each VLESS
   server offers that early data, and its line names the first write. With
   --trojan, the section trojan states Trojan's controls by name from
@@ -10364,10 +10365,10 @@ podssh doctor
   HTTPS record. Then: the name went sealed, and whether with the retry configs
   that the server sent; or why its hello named it: no list, or a read of the
   record that failed or that auto did not make (a reserved or a pinned name).
-  Or the server refused the sealed hello, or one was refused within the last 5
-  minutes. The line is ok, a fact, as a plain hello reaches the host as before;
-  ???? when no connection to the host was made; FAIL when PODSSH_ECH=strict
-  sent no plain hello.
+  Or the server refused the sealed hello, or this run's own earlier hello
+  failed and a plain one named the host. The line is ok, a fact, as a plain
+  hello reaches the host as before; ???? when no connection to the host was
+  made; FAIL when PODSSH_ECH=strict sent no plain hello.
 
   --probe HOST[:PORT] checks this host, then what a prober sees of HOST, and
   nothing else. It sends one request for / with no token, through HTTPS_PROXY.
