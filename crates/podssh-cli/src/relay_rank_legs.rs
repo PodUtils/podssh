@@ -1,45 +1,63 @@
-//! The two legs of `podssh relay rank` (T-1176, GitHub #401): the time to
-//! the relay alone, measured by a session that dials no target
-//! (`?dial=lazy`, as the background rank of Q89), beside the time of a
-//! whole session to the target. Their difference is the target leg, which
-//! decided the session in the owner's matrix where the client leg did not.
+//! The two legs of `podssh relay rank` (T-1176, GitHub #401): beside each
+//! session to the target, one that dials no target (`?dial=lazy`, as the
+//! background rank of Q89). The difference of their upgrades is the target
+//! leg, which decided the session in the owner's matrix where the client leg
+//! did not; the rest of the time to open is the client leg.
 //! The rank is kept for one target; a session to another target is told so.
 
 use std::collections::BTreeMap;
 
-use podssh_relay::rank::{self, Figures, Probe};
+use podssh_relay::rank::{self, Figures};
 use podssh_relay::relay::RelayList;
 
-/// The pings of a probe of the client leg: its open is the figure, so one
+/// The pings of a probe of the client leg: its upgrade is the figure, so one
 /// ping is enough.
 pub(crate) const CLIENT_PINGS: usize = 1;
 
-/// The client leg's p50 of each host, in ms, by the host's `HOST:PORT`.
-pub(crate) type ClientLegs = BTreeMap<String, f64>;
-
-/// The p50 of the opens of `probes`, the probes of a host's client leg.
-pub(crate) fn client_p50(host: &str, probes: &[Probe]) -> Option<f64> {
-    rank::figures(host, probes).open_p50_ms
+/// The two legs of a host, in ms.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Two {
+    /// The whole session's median less the target leg: this host to the relay.
+    pub client: f64,
+    /// The relay to the target.
+    pub target: f64,
 }
 
-/// The target leg: the whole session's p50 less the client leg's, never
-/// below 0 (two medians of different probes can cross).
-pub(crate) fn target_leg(total: Option<f64>, client: Option<f64>) -> Option<f64> {
-    Some((total? - client?).max(0.0))
+/// The two legs of each host that a run measured, by its `HOST:PORT`.
+pub(crate) type Legs = BTreeMap<String, Two>;
+
+/// The median of `values`, the lower of the two middle ones for an even
+/// count; none for none.
+pub(crate) fn median(values: &[f64]) -> Option<f64> {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    sorted.get(sorted.len().saturating_sub(1) / 2).copied()
+}
+
+/// The two legs from the median open of the whole sessions (`total`) and the
+/// upgrades of the sessions that dialed the target (`full`) and of those
+/// that dialed none (`lazy`). Only the upgrades differ by the target: the
+/// relay answers the one after its dial, the other at once. DNS, TCP and TLS
+/// are the same leg to the relay, and a first probe pays their cold costs,
+/// so a difference of whole opens said the target leg was 0 where it was not
+/// (a live run of 2026-12-09). Never below 0.
+pub(crate) fn two(total: Option<f64>, full: &[f64], lazy: &[f64]) -> Option<Two> {
+    let target = (median(full)? - median(lazy)?).max(0.0);
+    Some(Two { client: (total? - target).max(0.0), target })
 }
 
 /// `hosts` in pod-relay's order (by the whole session: the share that failed,
 /// then the p50 and the p95), with each run of hosts that the rule cannot
 /// tell apart put in the order of their client leg: a tie of the totals goes
-/// to the host nearer to this one. A host with no client figure stays after
-/// the ones that have one in its tie.
-pub(crate) fn order(hosts: Vec<Figures>, client: &ClientLegs) -> Vec<Figures> {
+/// to the host nearer to this one. A host with no figure of its legs stays
+/// after the ones that have one in its tie.
+pub(crate) fn order(hosts: Vec<Figures>, legs: &Legs) -> Vec<Figures> {
     let mut out = rank::order(hosts);
-    let leg = |f: &Figures| client.get(&f.host).copied().unwrap_or(f64::INFINITY);
+    let near = |f: &Figures| legs.get(&f.host).map_or(f64::INFINITY, |t| t.client);
     let tie = |a: &Figures, b: &Figures| !rank::before(a, b) && !rank::before(b, a);
     for i in 1..out.len() {
         let mut j = i;
-        while j > 0 && tie(&out[j - 1], &out[j]) && leg(&out[j]) < leg(&out[j - 1]) {
+        while j > 0 && tie(&out[j - 1], &out[j]) && near(&out[j]) < near(&out[j - 1]) {
             out.swap(j - 1, j);
             j -= 1;
         }
@@ -47,27 +65,23 @@ pub(crate) fn order(hosts: Vec<Figures>, client: &ClientLegs) -> Vec<Figures> {
     out
 }
 
-/// The two legs of a host's line: `, client leg 90 ms, target leg 210 ms`,
-/// or the client leg alone where the session did not open.
-pub(crate) fn words(host: &Figures, client: &ClientLegs) -> String {
-    let near = client.get(&host.host).copied();
-    match (near, target_leg(host.open_p50_ms, near)) {
-        (Some(c), Some(t)) => format!(", client leg {c:.0} ms, target leg {t:.0} ms"),
-        (Some(c), None) => format!(", client leg {c:.0} ms"),
-        _ => String::new(),
+/// The two legs of a host's line: `, client leg 90 ms, target leg 210 ms`;
+/// nothing where they were not measured.
+pub(crate) fn words(host: &Figures, legs: &Legs) -> String {
+    match legs.get(&host.host) {
+        Some(t) => format!(", client leg {:.0} ms, target leg {:.0} ms", t.client, t.target),
+        None => String::new(),
     }
 }
 
-/// The legs of each host of a rank's JSON object: `client_p50_ms` and
+/// The legs of each host of a rank's JSON object: `client_leg_ms` and
 /// `target_leg_ms`, null where they were not measured.
-pub(crate) fn add_to_json(doc: &mut serde_json::Value, client: &ClientLegs) {
+pub(crate) fn add_to_json(doc: &mut serde_json::Value, legs: &Legs) {
     let Some(hosts) = doc["hosts"].as_array_mut() else { return };
     for host in hosts {
-        let name = host["host"].as_str().unwrap_or_default().to_string();
-        let near = client.get(&name).copied();
-        let total = host["open_p50_ms"].as_f64();
-        host["client_p50_ms"] = serde_json::json!(near);
-        host["target_leg_ms"] = serde_json::json!(target_leg(total, near));
+        let two = legs.get(host["host"].as_str().unwrap_or_default()).copied();
+        host["client_leg_ms"] = serde_json::json!(two.map(|t| t.client));
+        host["target_leg_ms"] = serde_json::json!(two.map(|t| t.target));
     }
 }
 
