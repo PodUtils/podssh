@@ -26,6 +26,20 @@ pub const CLIENTS: &[(&str, &str)] = &[
     ("gemini", "~/.gemini/settings.json, under mcpServers"),
 ];
 
+/// What `-F FLAG` names, made absolute: the names that read nothing (`none`,
+/// `/dev/null`, `NUL`) as `ssh` takes them, else a file that is there. The
+/// line of a refusal, true of a missing file and of a directory (T-1234).
+pub fn config_file(flag: &str) -> Result<std::path::PathBuf, String> {
+    if matches!(crate::ssh::config::file(Some(flag), None, None), crate::ssh::config::Source::None) {
+        return Ok(Path::new(flag).to_path_buf());
+    }
+    match std::fs::canonicalize(flag) {
+        Ok(file) if file.is_file() => Ok(file),
+        Ok(file) if file.is_dir() => Err(format!("-F {flag}: a directory, not a file")),
+        _ => Err(format!("-F {flag}: no such file")),
+    }
+}
+
 /// The arguments of the entry: `mcp`, then the flags in the order typed
 /// (T-985), with the directories as resolved and `-F`'s file made
 /// absolute. With no order kept, the order of the fields.
@@ -123,10 +137,10 @@ pub fn print(args: &McpArgs, client: &str, out: &mut dyn Write, err: &mut dyn Wr
             return EX_USAGE;
         }
     };
-    let config = match args.config.as_deref().map(std::fs::canonicalize) {
-        Some(Ok(file)) if file.is_file() => Some(file),
-        Some(_) => {
-            let _ = writeln!(err, "podssh mcp: -F {}: no such file", args.config.as_deref().unwrap_or_default());
+    let config = match args.config.as_deref().map(config_file) {
+        Some(Ok(file)) => Some(file),
+        Some(Err(why)) => {
+            let _ = writeln!(err, "podssh mcp: {why}");
             return EX_CONFIG;
         }
         None => None,
@@ -233,5 +247,28 @@ mod tests {
         let bad = McpArgs { allow_host: vec![String::new()], ..McpArgs::default() };
         assert_eq!(print(&bad, "cursor", &mut out, &mut Vec::new()), EX_USAGE);
         assert!(out.is_empty(), "nothing printed");
+    }
+
+    #[test]
+    fn a_config_flag_is_a_file_or_a_name_that_reads_nothing() {
+        let dir = std::env::temp_dir();
+        let file = dir.join(format!("podssh-mcp-f-{}", std::process::id()));
+        std::fs::write(&file, b"").unwrap();
+        let missing = dir.join("podssh-mcp-f-missing");
+        let cases = [
+            ("none", Ok(Path::new("none"))),
+            ("/dev/null", Ok(Path::new("/dev/null"))),
+            (dir.to_str().unwrap(), Err("a directory, not a file")),
+            (missing.to_str().unwrap(), Err("no such file")),
+        ];
+        for (flag, want) in cases {
+            match (config_file(flag), want) {
+                (Ok(got), Ok(want)) => assert_eq!(got, want, "{flag}"),
+                (Err(got), Err(want)) => assert!(got.starts_with("-F ") && got.ends_with(want), "{got}"),
+                (got, want) => panic!("{flag}: {got:?} against {want:?}"),
+            }
+        }
+        assert!(config_file(file.to_str().unwrap()).is_ok());
+        let _ = std::fs::remove_file(&file);
     }
 }

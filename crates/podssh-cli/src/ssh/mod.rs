@@ -357,9 +357,14 @@ pub(crate) async fn connect_and_run(mut resolved: Resolved, log: Arc<Log>) -> i3
         }
     }
     // The file of --record, before anything connects (T-033).
+    // Held to the end of the run: a file that stayed empty is taken away.
+    let mut _discard = None;
     if let Some(path) = resolved.record.clone() {
         match recording::create(&path) {
-            Ok(target) => resolved.options.record = Some(target),
+            Ok(target) => {
+                resolved.options.record = Some(target);
+                _discard = Some(recording::Discard::new(path));
+            }
             // A file that cannot be made, as --result-file's (T-1048).
             Err(why) => {
                 log.error(&why);

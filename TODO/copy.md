@@ -649,7 +649,7 @@ old writer can race the new one.
   `crates/podssh-ssh/src/relay_stream.rs:265-277`). Each new SSH
   connection asks again for a passphrase or a password
   (`crates/podssh-ssh/src/keys.rs:294-372`,
-  `crates/podssh-ssh/src/auth.rs:335-396`).
+  `crates/podssh-ssh/src/auth.rs:342-403`).
 
 ## Approach
 

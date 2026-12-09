@@ -81,10 +81,18 @@ impl Served {
     ) -> Result<bool, russh::Error> {
         let rules = self.rules();
         let told = self.remote.ask(&self.settings, rules, &self.who, address, port, session.handle()).await;
-        let Some(line) = told else { return Ok(false) };
         // OpenSSH shows it at -v alone, as "Remote: ...": the session's
-        // stderr is the line that a user sees.
-        session.debug(true, line.trim_end(), "")?;
-        Ok(true)
+        // stderr is the line that a user sees. A refusal's reason goes the
+        // same way, as the reply has no text (T-1234); podssh ssh shows it.
+        match told {
+            Ok(line) => {
+                session.debug(true, line.trim_end(), "")?;
+                Ok(true)
+            }
+            Err(why) => {
+                session.debug(true, &why, "")?;
+                Ok(false)
+            }
+        }
     }
 }

@@ -40,3 +40,44 @@ pub fn create(path: &Path) -> Result<Target, String> {
         _ => format!("--record {}: {}", path.display(), podssh_ws::text::said(&e)),
     })
 }
+
+/// The file that this run made for `--record`, taken away when the run ends
+/// with it empty (T-1234): the recording's header is its first bytes, so an
+/// empty file means that no session began (a refused login, a host that
+/// was not reached). Never a file that was there before: `create` makes
+/// none over one. Where the system keeps an open file (Windows), it stays.
+pub struct Discard(PathBuf);
+
+impl Discard {
+    pub fn new(path: PathBuf) -> Self {
+        Discard(path)
+    }
+}
+
+impl Drop for Discard {
+    fn drop(&mut self) {
+        if std::fs::metadata(&self.0).is_ok_and(|meta| meta.is_file() && meta.len() == 0) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_file_is_taken_away_and_one_with_a_header_stays() {
+        let dir = std::env::temp_dir().join(format!("podssh-record-discard-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (empty, kept) = (dir.join("empty.cast"), dir.join("kept.cast"));
+        std::fs::write(&empty, b"").unwrap();
+        std::fs::write(&kept, b"{\"version\": 2}\n").unwrap();
+        drop(Discard::new(empty.clone()));
+        drop(Discard::new(kept.clone()));
+        drop(Discard::new(dir.join("never-made.cast")));
+        assert!(!empty.exists(), "the empty file is gone");
+        assert!(kept.exists(), "a recording stays");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

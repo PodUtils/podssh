@@ -105,6 +105,18 @@ fn record_refuses_a_run_with_no_session() {
     }
 }
 
+/// A run that failed before any session leaves no empty file (T-1234): the
+/// port is one that was free a moment ago, so the connection is refused.
+#[test]
+fn a_failed_run_takes_its_empty_recording_away() {
+    let dir = scratch("failed");
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let file = dir.join("s.cast");
+    let failed = recorded(&dir, port, &file, &["-o", "ConnectTimeout=5"]);
+    assert_ne!(failed.code, Some(0), "{}", failed.err);
+    assert!(!file.exists(), "an empty recording was left: {}", failed.err);
+}
+
 /// The output events in order, each at its time; another kind is passed
 /// over; --speed and --idle-limit shorten the waits.
 #[test]

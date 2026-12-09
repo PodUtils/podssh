@@ -367,7 +367,7 @@ fn a_destination_not_reached_or_refused_exits_255_with_its_cause() {
         assert_eq!(out.status.code(), Some(255), "{destination}: stdout: {stdout}\nstderr: {stderr}");
         let lines: Vec<&str> = stdout.lines().collect();
         assert_eq!(lines.len(), 1, "{destination}: one line: {stdout}");
-        let why = lines[0].strip_prefix(&format!("ssh {destination}: ")).unwrap_or_else(|| panic!("{stdout}"));
+        let why = lines[0].strip_prefix(&format!("ping {destination}: ")).unwrap_or_else(|| panic!("{stdout}"));
         assert!(!why.trim().is_empty(), "{destination}: a line with no cause: {stdout:?}");
         if let Some(tried) = tried {
             assert!(stderr.contains(tried) || why.contains(tried), "{destination}: the try is named: {stderr}");

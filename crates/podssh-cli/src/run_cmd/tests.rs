@@ -123,8 +123,8 @@ fn a_dry_run_says_the_parents_the_actions_then_the_command() {
 
 /// A plan that cannot be written is 74, as each output that cannot be
 /// written (T-983, T-965): a full disk, or Windows' stdout with no handle.
-/// On Unix, Rust's runtime puts /dev/null on a closed stdout before `main`,
-/// so `>&-` cannot be told from an output thrown away on purpose. A reader
+/// On Unix, Rust's runtime puts /dev/null on a closed stdout before `main`;
+/// the binary reads descriptor 1 before it (T-1234), not this test. A reader
 /// that went away (`| head -c0`) is no failure: 0 and no line (T-1059).
 /// Each case goes through `output::deliver`, as `run_run` puts it.
 #[test]

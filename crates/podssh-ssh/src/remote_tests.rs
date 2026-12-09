@@ -18,6 +18,9 @@ use crate::run::HopError;
 /// The port that the server chooses for a forward that asks for 0.
 const CHOSEN: u32 = 4242;
 
+/// The port whose refusal the server explains.
+const WHY_PORT: u32 = 2299;
+
 /// What `asked` keeps for a path, which has no port.
 const PATH: u32 = u32::MAX;
 
@@ -60,6 +63,11 @@ impl server::Handler for Forwarder {
             *port = CHOSEN;
         }
         let take = asked.len() > self.refuse;
+        // The reason of a refusal goes as a debug message, as podssh serve's
+        // does (T-1234); only for this port, as the other tests see none.
+        if !take && *port == WHY_PORT {
+            session.debug(true, "the policy of this test refuses it", "")?;
+        }
         if take && self.open_first {
             // Written now, so it goes out before the answer to the request.
             session.channel_open_forwarded_tcpip(address, *port, "192.0.2.1", 40000)?;
@@ -461,6 +469,23 @@ async fn the_socks_form_answers_after_its_dial_and_names_a_target_that_is_down()
         assert_eq!(read_n(&mut down, 2).await, [5, 0]);
         down.data(&request(gone_port)[..]).await.expect("the request");
         assert_eq!(read_n(&mut down, 10).await, [5, 5, 0, 1, 0, 0, 0, 0, 0, 0], "refused: the target is down");
+    };
+    tokio::time::timeout(Duration::from_secs(60), test).await.expect("the test ends within 60 s");
+}
+
+/// A refusal has no text on the wire; the debug message that the server sent
+/// before it is the reason, and the line of the refusal ends with it (T-1234).
+#[tokio::test]
+async fn a_refused_forward_says_the_servers_reason() {
+    let test = async {
+        let run = log_in(vec![forward(WHY_PORT as u16, "localhost", 80)], false, true).await;
+        match run.client {
+            Err(HopError::Forward(m)) => assert_eq!(
+                m,
+                "Error: remote port forwarding failed for listen port 2299: the policy of this test refuses it"
+            ),
+            other => panic!("expected a refused forward, got {:?}", other.err()),
+        }
     };
     tokio::time::timeout(Duration::from_secs(60), test).await.expect("the test ends within 60 s");
 }

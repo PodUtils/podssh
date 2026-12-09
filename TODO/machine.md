@@ -604,11 +604,11 @@ stderr into stdout; the byte test fails.
 
 ## Done
 
-2026-10-12. The record of a run in `crates/podssh-ssh/src/outcome.rs:1-366`:
-the bytes at `crates/podssh-ssh/src/outcome.rs:258-269`, the end at
-`crates/podssh-ssh/src/outcome.rs:279-297`, a run through a control master
-at `crates/podssh-ssh/src/outcome.rs:299-310`, and the cause of a failure
-at `crates/podssh-ssh/src/outcome.rs:312-333`. The bytes are counted where
+2026-10-12. The record of a run in `crates/podssh-ssh/src/outcome.rs:1-375`:
+the bytes at `crates/podssh-ssh/src/outcome.rs:267-278`, the end at
+`crates/podssh-ssh/src/outcome.rs:288-306`, a run through a control master
+at `crates/podssh-ssh/src/outcome.rs:308-319`, and the cause of a failure
+at `crates/podssh-ssh/src/outcome.rs:321-342`. The bytes are counted where
 they pass: stdin at `crates/podssh-ssh/src/io.rs:292`, stdout and stderr at
 `crates/podssh-ssh/src/io/msg.rs:171`, `-W` at
 `crates/podssh-ssh/src/forward.rs:113` and
@@ -627,7 +627,7 @@ failure at `crates/podssh-ssh/src/run.rs:152-163` and
 `crates/podssh-cli/src/ssh/result.rs:171-199`, written at the end of
 `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:108-156`); the relay host at
 `crates/podssh-cli/src/ssh/transport.rs:244` and its close at
-`crates/podssh-cli/src/ssh/mod.rs:421`. The flag in `SSH_FLAGS`
+`crates/podssh-cli/src/ssh/mod.rs:426`. The flag in `SSH_FLAGS`
 (`crates/podssh-cli/src/flags.rs:216`), its note at
 `crates/podssh-cli/src/man/notes_ssh_more.rs:184-202`, and `docs/cli.md`.
 

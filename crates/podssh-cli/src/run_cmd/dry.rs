@@ -70,19 +70,5 @@ pub(super) fn left_out(count: usize) -> Option<String> {
 /// handle on Windows. Rust's stdout takes each write there for done, so a
 /// plan would be lost with exit 0 (T-983).
 pub(super) fn stdout_closed() -> bool {
-    // SAFETY: F_GETFD only reads the table of descriptors; a closed one
-    // fails with EBADF.
-    #[cfg(unix)]
-    let closed = unsafe { libc::fcntl(libc::STDOUT_FILENO, libc::F_GETFD) } == -1;
-    #[cfg(windows)]
-    let closed = {
-        use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
-        use windows_sys::Win32::System::Console::{GetStdHandle, STD_OUTPUT_HANDLE};
-        // SAFETY: a read of this process's standard handle.
-        let handle = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) };
-        handle.is_null() || handle == INVALID_HANDLE_VALUE
-    };
-    #[cfg(not(any(unix, windows)))]
-    let closed = false;
-    closed
+    crate::output::stdout_closed()
 }

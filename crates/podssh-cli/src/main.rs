@@ -13,6 +13,24 @@
 //! what the command sends it, as Linux keeps capabilities for each thread
 //! (`podssh_cli::first_thread`, T-629).
 
+/// Descriptor 1 read before Rust's runtime replaces a closed one with
+/// /dev/null, so that an answer to a closed stdout is said (T-1234): an
+/// entry of the constructors that the loader runs before `main`.
+#[cfg(any(
+    target_os = "linux",
+    target_os = "android",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
+#[used]
+#[unsafe(link_section = ".init_array")]
+static NOTE_STDOUT: extern "C" fn() = podssh_cli::output::note_stdout_at_start;
+#[cfg(target_vendor = "apple")]
+#[used]
+#[unsafe(link_section = "__DATA,__mod_init_func")]
+static NOTE_STDOUT: extern "C" fn() = podssh_cli::output::note_stdout_at_start;
+
 /// The stack of the thread that runs the command.
 const STACK: usize = 16 << 20;
 

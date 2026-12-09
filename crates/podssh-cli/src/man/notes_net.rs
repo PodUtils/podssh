@@ -16,7 +16,8 @@ pub const NET: &[&str] = &[
      field away, as --tunnel-host '' or --iroh-ticket ''. A new --roles drops each kept field of a role that it \
      leaves out. A new KEY drops each kept ticket that does not name it. A ticket is read before it is signed: a \
      word that is no ticket, or one of another key, is refused (64). --days sets how long a \
-     document lasts, a year by default: no end takes it after its end, and a node no longer lets in by it. Each end's: \
+     document lasts, 365 days by default. Each owner command signs its own end from now, so a renew --days 400 is \
+     undone by the next command with no --days. A node no longer lets in by a document after its end. Each end's: \
      ls, one line for each member on stdout (its name, roles, fingerprint and tickets, apart by tabs); show, the \
      document's bytes as signed, or with --signature its signature; take FILE, a document from its owner, as FILE \
      alone or as FILE and FILE.sig, as ssh-keygen -Y sign writes them.",

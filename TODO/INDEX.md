@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1165 entries: 1 open, 24 partial, 23 blocked, 1117 done.**
+**1165 entries: 1 open, 23 partial, 23 blocked, 1118 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 6 | 7 | 152 | 165 |
 | P2 | 0 | 14 | 7 | 427 | 448 |
-| P3 | 1 | 4 | 9 | 534 | 548 |
-| **All** | 1 | 24 | 23 | 1117 | 1165 |
+| P3 | 1 | 3 | 9 | 535 | 548 |
+| **All** | 1 | 23 | 23 | 1118 | 1165 |
 
 ## Entries
 
@@ -1240,4 +1240,4 @@ repository and CI).
 | [T-1231](serve.md) | P1 | S | M5 | defect | partial | `podssh serve --pty no` still gives a session a real pty |
 | [T-1232](serve.md) | P1 | S | M5 | defect | partial | `podssh serve --login-timeout` does not close a client that sent its version line and then nothing |
 | [T-1233](serve.md) | P2 | S | M10 | defect | done | `serve NAME` with no pair, and `up` with no node key, say what the manual does not |
-| [T-1234](serve.md) | P3 | S | M10 | chore | partial | The smaller lines of the seventh outside pass |
+| [T-1234](serve.md) | P3 | S | M10 | chore | done | The smaller lines of the seventh outside pass |

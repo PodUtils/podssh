@@ -67,24 +67,27 @@ fn play(path: &str, speed: f64, idle: Option<f64>, out: &mut dyn Write) -> Resul
     }
     let file = std::fs::File::open(path).map_err(|e| format!(": {}", podssh_ws::text::said(&e)))?;
     let mut lines = std::io::BufReader::new(file).lines();
-    let first = lines.next().transpose().map_err(|e| format!(": {}", podssh_ws::text::said(&e)))?;
+    let first = lines.next().transpose().map_err(|e| read_said(&e, 1))?;
     let header: Option<Value> = first.and_then(|line| serde_json::from_str(&line).ok());
     let header = header.filter(|h| h.get("version").and_then(Value::as_u64) == Some(2));
     let Some(header) = header else { return Err(": not an asciicast v2 recording".into()) };
     let idle = idle.or_else(|| header.get("idle_time_limit").and_then(Value::as_f64).filter(|v| *v > 0.0));
     let (start, mut last, mut clock) = (Instant::now(), 0.0_f64, 0.0_f64);
     for (n, line) in lines.enumerate() {
-        let line = line.map_err(|e| format!(": {}", podssh_ws::text::said(&e)))?;
+        let line = line.map_err(|e| read_said(&e, n + 2))?;
         if line.trim().is_empty() {
             continue;
         }
         let event: Option<Value> = serde_json::from_str(&line).ok();
         let event = event.as_ref().and_then(|e| Some((e.get(0)?.as_f64()?, e.get(1)?.as_str()?, e.get(2)?.as_str()?)));
+        // JSON cannot hold `1e999`, so the parse fails there; it is a time
+        // too large, the same as `1e30` (T-1234), not a line of no event.
+        let event = event.or_else(|| huge_time(&line).map(|at| (at, "", "")));
         let Some((at, kind, data)) = event else { return Err(format!(":{}: not an event", n + 2)) };
         // A time below 0 is no time of a recording (T-984). One before the
         // latest plays at once, as asciinema's player waits only for a later
         // time, and the clock goes on from the latest.
-        if at < 0.0 || !at.is_finite() {
+        if at < 0.0 || at.is_nan() {
             return Err(format!(":{}: a time below 0 ({at})", n + 2));
         }
         // A time that no Duration holds is a bad line too, said for what it
@@ -111,6 +114,22 @@ fn play(path: &str, speed: f64, idle: Option<f64>, out: &mut dyn Write) -> Resul
         }
     }
     Ok(())
+}
+
+/// The first element of a line that opens an array, where it is a number
+/// that no `f64` holds: infinity.
+fn huge_time(line: &str) -> Option<f64> {
+    let first = line.trim_start().strip_prefix('[')?.split(',').next()?;
+    first.trim().parse::<f64>().ok().filter(|at| at.is_infinite() && *at > 0.0)
+}
+
+/// A read that failed on line `number`: a line that is not UTF-8 is said as
+/// what it is, with its number, not in Rust's words (T-1234).
+fn read_said(e: &std::io::Error, number: usize) -> String {
+    match e.kind() {
+        std::io::ErrorKind::InvalidData => format!(":{number}: not valid UTF-8, which a recording is"),
+        _ => format!(": {}", podssh_ws::text::said(e)),
+    }
 }
 
 /// The instant `clock` seconds after `start`, or `None` where no Duration or
@@ -171,6 +190,10 @@ mod tests {
             ("first", &["[-0.5,\"o\",\"a\"]"][..], Err(":2: a time below 0")),
             // A time that no Duration holds (T-1058), of output or not.
             ("huge", &["[1e300,\"o\",\"x\"]"][..], Err(":2: a time too large to wait for (1e300 s)")),
+            // One rule for each size: 1e30 parses, 1e999 does not (T-1234).
+            ("inf", &["[1e999,\"o\",\"x\"]"][..], Err(":2: a time too large to wait for")),
+            ("late", &["[0.0,\"o\",\"a\"]", "[ 1e999 ,\"o\",\"b\"]"][..], Err(":3: a time too large to wait for")),
+            ("big", &["[1e30,\"o\",\"x\"]"][..], Err(":2: a time too large to wait for")),
             ("past", &["[0.0,\"o\",\"a\"]", "[1.9e19,\"i\",\"b\"]"][..], Err(":3: a time too large to wait for")),
         ] {
             let path = recording(name, events);
@@ -223,5 +246,22 @@ mod tests {
         assert!(deadline(Instant::now(), f64::INFINITY).is_none());
         assert!(deadline(Instant::now(), 1e20).is_none());
         assert!(deadline(Instant::now(), 1.5).is_some());
+    }
+
+    /// A line that is not UTF-8 is said with its number, whether it is the
+    /// header or an event (T-1234).
+    #[test]
+    fn a_line_that_is_not_utf8_is_said_with_its_number() {
+        let header: &[u8] = b"{\"version\":2}\n";
+        for (name, bytes, want) in [
+            ("header", [&b"\xff\xfe\n"[..]].concat(), ":1: not valid UTF-8, which a recording is"),
+            ("event", [header, b"[0.0,\"o\",\"\xff\"]\n"].concat(), ":2: not valid UTF-8, which a recording is"),
+        ] {
+            let path = std::env::temp_dir().join(format!("podssh-play-utf8-{name}-{}.cast", std::process::id()));
+            std::fs::write(&path, bytes).unwrap();
+            let got = play(path.to_str().unwrap(), 1.0, None, &mut Vec::new());
+            let _ = std::fs::remove_file(&path);
+            assert_eq!(got, Err(want.to_string()), "{name}");
+        }
     }
 }

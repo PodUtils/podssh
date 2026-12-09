@@ -225,6 +225,16 @@ impl Handler for Client {
         Ok(())
     }
 
+    // A refused request carries no reason on the wire; a server that has
+    // one (podssh serve) sends it as a debug message to show (T-1234).
+    async fn server_debug(&mut self, always_display: bool, message: &str) -> Result<(), Self::Error> {
+        if let Some(text) = always_display.then(|| crate::refusal::clean(message)).flatten() {
+            self.log.verbose(&format!("the server said: {text}"));
+            self.here.debugged(text);
+        }
+        Ok(())
+    }
+
     async fn disconnected(&mut self, reason: DisconnectReason<Self::Error>) -> Result<(), Self::Error> {
         match reason {
             DisconnectReason::ReceivedDisconnect(info) => {

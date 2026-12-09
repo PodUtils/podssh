@@ -427,7 +427,15 @@ where
     retry::reached(Phase::Auth);
     let method = auth::authenticate(&mut handle, &user, &hop.host, hop.port, opts, log).await.map_err(|e| match e {
         auth::AuthError::Refused(m) => HopError::Auth(m),
-        auth::AuthError::Broke(m) => HopError::Unreachable(m),
+        auth::AuthError::Broke(m) => {
+            // A disconnect that the server sent says why; a request that
+            // met the closed session says only "Channel send error".
+            let said = disconnect.lock().unwrap_or_else(|e| e.into_inner()).take();
+            HopError::Unreachable(match said {
+                Some(said) => format!("{label}: the server ended the connection: {said}"),
+                None => m,
+            })
+        }
     })?;
     log.verbose(&format!("authenticated to {label} as {user}"));
     if is_destination {

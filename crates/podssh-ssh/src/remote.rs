@@ -163,10 +163,16 @@ pub(crate) async fn ask(handle: &Handle<Client>, table: &Table, forward: &Remote
     // as OpenSSH's client records it: the server may open a channel for it
     // as soon as it answers, before this task reads the answer.
     let early = named(forward);
+    // A reason that an earlier request left is not this one's.
+    let _ = crate::outcome::take_debugged();
     if let Some(at) = &early {
         table.lock().unwrap_or_else(|e| e.into_inner()).push(Bound { at: at.clone(), forward: forward.clone() });
     }
     let Some(at) = open_on_server(handle, forward).await else {
+        // The reply has no text; a server that has one sends it just before.
+        if let Some(why) = crate::outcome::take_debugged() {
+            reasons().insert(name(forward), why);
+        }
         if let Some(at) = early {
             table.lock().unwrap_or_else(|e| e.into_inner()).retain(|b| !(b.at == at && b.forward == *forward));
         }
@@ -203,9 +209,21 @@ fn target_words(forward: &RemoteForward) -> String {
     }
 }
 
-/// OpenSSH's line for a forward that the server refused.
+/// OpenSSH's line for a forward that the server refused, with the server's
+/// reason where it sent one (T-1234).
 pub(crate) fn failed(level: &str, forward: &RemoteForward) -> String {
-    format!("{level}: {}", refused(forward))
+    let line = format!("{level}: {}", refused(forward));
+    match reasons().remove(&name(forward)) {
+        Some(why) => format!("{line}: {why}"),
+        None => line,
+    }
+}
+
+/// The server's reason for each forward that it refused, by name, until the
+/// line of the refusal is made.
+fn reasons() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, String>> {
+    static MAP: std::sync::OnceLock<Mutex<std::collections::HashMap<String, String>>> = std::sync::OnceLock::new();
+    MAP.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// OpenSSH's words for a forward that the server refused, with no level, as

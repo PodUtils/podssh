@@ -72,10 +72,25 @@ pub fn formats_help() -> String {
 pub fn run(args: &ConfigArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     match (args.subcommand.as_deref(), args.args.as_slice()) {
         (Some("import"), [format, file]) => import(format, file, out, err),
+        // Another word first is the fault to name, as for two arguments (T-1234).
+        (Some("import"), [format, _, _, ..]) => match known(format) {
+            true => usage(err, "give one file after the format: podssh config import ansible FILE"),
+            false => usage(err, &not_a_format(format)),
+        },
         (Some("import"), _) => usage(err, "give the format and the file: podssh config import ansible FILE"),
         (Some(other), _) => usage(err, &format!("{other}: not a subcommand of config; it has import")),
         (None, _) => usage(err, "give a subcommand: podssh config import FORMAT FILE"),
     }
+}
+
+/// Whether `format` is one that `import` takes or names as not yet.
+fn known(format: &str) -> bool {
+    let format = format.to_ascii_lowercase();
+    NOT_YET.contains(&format.as_str()) || FORMATS.iter().any(|(name, _)| *name == format)
+}
+
+fn not_a_format(format: &str) -> String {
+    format!("import {}: not a format; give {}", format.to_ascii_lowercase(), format_names())
 }
 
 fn usage(err: &mut dyn Write, why: &str) -> i32 {
@@ -99,8 +114,7 @@ fn import(format: &str, file: &str, out: &mut dyn Write, err: &mut dyn Write) ->
         "remmina" => (remmina::read, "Remmina", Some(remmina::EXTENSION)),
         "mremoteng" => (mremoteng::read, "mRemoteNG", None),
         _ => {
-            let why = format!("import {format}: not a format; give {}", format_names());
-            return usage(err, &why);
+            return usage(err, &not_a_format(&format));
         }
     };
     let (inputs, passed) = match inputs(file, only) {

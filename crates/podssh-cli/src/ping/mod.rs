@@ -395,7 +395,8 @@ fn say_far(far: &Far, size: u64, json: bool, out: &mut dyn Write) {
             lines.push(format!("ssh {}: login {:.0} ms", far.destination, login.as_secs_f64() * 1000.0))
         }
         // One line: a cause can carry its hint on a line of its own.
-        (None, Some(why)) => lines.push(format!("ssh {}: {}", far.destination, one_line(why))),
+        // The verb is the command's: the failure may be of any step (T-1234).
+        (None, Some(why)) => lines.push(format!("ping {}: {}", far.destination, one_line(why))),
         (None, None) => {}
     }
     lines.extend(far.connect.as_ref().and_then(cold::Cold::line));

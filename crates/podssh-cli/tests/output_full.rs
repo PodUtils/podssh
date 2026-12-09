@@ -99,3 +99,22 @@ fn each_command_says_that_its_output_could_not_be_written() {
     assert!(err.is_empty(), "{err}");
     let _ = std::fs::remove_dir_all(&home);
 }
+
+/// A stdout that is closed (`>&-`) takes no answer, and Rust's stdout says
+/// nothing of it: the command says so itself, 74 (T-1234).
+#[test]
+fn a_closed_stdout_is_said_and_exits_74() {
+    let home = scratch("closed");
+    for (verb, args) in [("status", vec!["status"]), ("man", vec!["man", "doctor"]), ("ping", vec!["ping", "--help"])] {
+        let mut cmd = Command::new("sh");
+        cmd.arg("-c").arg(r#"exec "$0" "$@" >&-"#).arg(env!("CARGO_BIN_EXE_podssh")).args(&args);
+        cmd.env("HOME", &home).env("PODSSH_SSH_CONFIG", "none").env("PODSSH_OFFLINE", "1");
+        cmd.env_remove("SSH_AUTH_SOCK").stdin(Stdio::null()).stderr(Stdio::piped());
+        let out = cmd.output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(74), "{args:?}: {err}");
+        assert!(err.contains(&format!("podssh {verb}: the output could not be written: stdout is closed")), "{err}");
+        assert_eq!(err.lines().count(), 1, "{args:?}: said once: {err}");
+    }
+    let _ = std::fs::remove_dir_all(&home);
+}

@@ -1436,7 +1436,7 @@ one-time code (TOTP) needs only a shared secret and a clock.
   (`Eugeny/russh:russh/src/server/mod.rs`, lines 175-208 and 309-318).
 - Read: podssh's client answers keyboard-interactive after a partial success
   (`crates/podssh-ssh/src/auth.rs:151-162`,
-  `crates/podssh-ssh/src/auth.rs:247-333`), through the terminal or
+  `crates/podssh-ssh/src/auth.rs:247-340`), through the terminal or
   `SSH_ASKPASS`.
 - Read: HMAC and SHA-1 are dependencies already
   (`crates/podssh-ssh/Cargo.toml:22-23`).
@@ -1534,7 +1534,7 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
   `vendor/russh/src/server/mod.rs:434-441`), with one fact the entry did not say: russh does not check that a method is in the set it sent
   (`vendor/russh/src/server/encrypted.rs:1124-1153`), so the handler keeps which key passed (Decision).
 - Premise item 2 moved: podssh's client answers keyboard-interactive after a partial success at
-  `crates/podssh-ssh/src/auth.rs:151-162` and `crates/podssh-ssh/src/auth.rs:247-333`, as cited; it holds.
+  `crates/podssh-ssh/src/auth.rs:151-162` and `crates/podssh-ssh/src/auth.rs:247-340`, as cited; it holds.
 - Premise item 3 holds at `crates/podssh-ssh/Cargo.toml:22-25` (`hmac` and `sha1`).
 - Approach item 2's "prints only the path" holds; the file is the secret's one line in base32, which an
   app takes, and `--totp-new` runs alone (64 with `--stdio`, NAME or `--totp`).
@@ -3651,7 +3651,7 @@ connection.
   (`harden::give_up()`); `crates/podssh-cli/src/relay_serve/certs.rs:161` only reads
   `harden::dropped()`. The files are `harden.rs` (284 lines), `harden_sys.rs` (118) and
   `harden_tests.rs` (228).
-- `crates/podssh-cli/src/first_thread.rs` and `crates/podssh-cli/src/main.rs:32` hold the hand-off
+- `crates/podssh-cli/src/first_thread.rs` and `crates/podssh-cli/src/main.rs:50` hold the hand-off
   of the first thread. A drop on the calling thread alone is not enough (T-629's Correction); a
   drop of `serve` inherits this.
 - T-107's Approach (`TODO/serve.md:36`, steps 1 to 5) does not mention capabilities. No entry
@@ -7558,7 +7558,7 @@ cancel frees it, and a refusal by the upstream is passed back.
 2026-12-02. The Premise, read at `82a430a`: `handler.rs` has no `tcpip_forward` or `cancel_tcpip_forward`, and russh's
 defaults answer each with a failure (`vendor/russh/src/server/mod.rs:915-933`), as it says. `Pinned` has no
 `server_channel_open_forwarded_tcpip`, but russh's default of the client does not refuse: it accepts the channel and
-drops it (`vendor/russh/src/client/mod.rs:3145-3159`), so a forward that an upstream granted would have taken each
+drops it (`vendor/russh/src/client/mod.rs:3165-3179`), so a forward that an upstream granted would have taken each
 connection and carried nothing. No upstream granted one, as the gateway never asked. Routes and grants have no permit of
 their own for forwards: the certificate always permits port forwarding (`upstream.rs`, `PERMITS`), so "a route that does
 not permit port forwarding" is `--no-forwarding` at the gateway, which already refuses `-L`, and the upstream's own
@@ -9176,7 +9176,7 @@ passed, `--lib` 1683 passed; clippy with `-D warnings` clean.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -9197,12 +9197,80 @@ passed, `--lib` 1683 passed; clippy with `-D warnings` clean.
 
 ## Premise
 
-- UNVERIFIED: each as the testers saw it at `146d055`.
+Each item was read at its code in the draft; the lines the testers saw at `146d055` are UNVERIFIED until a run. Item 3
+and item 6 are not where the entry puts them (the Correction).
 
 ## Approach
 
 Each item: the true line or behaviour, or the manual's sentence; a table test where items share a rule.
 
+## Decision
+
+- Item 12: the manual says it (`notes_net.rs`). Alternative: each command keeps the document's end by default. It lost: a
+  renew that nobody asked to shorten would then quietly keep the old end, and `--days` is the one word of the length;
+  the sentence is the smaller change and the owner can still pass `--days` each time.
+- Item 5: only the failure line of `ping` changes (`ping HOST: why`). The success line `ssh HOST: login N ms` names the
+  login leg that it measures, and tests pin it. The cause after the colon is unchanged.
+- Item 6: the fix is in podssh's `show` (`crates/podssh-cli/src/pager.rs`), which checks that a `PAGER` program exists
+  before it calls `pod_manual::pager::show_with`: that function falls back to its built-in pager with no line when the
+  spawn fails. The text then follows with no pager, as for a failing one. Alternative: change `pod-manual` in
+  PodUtils/podcrates (Rule Q3: the work on a taken crate is its own). It lost for now; a COORD issue `(to podcrates)` should
+  ask for the line in `show_with`, after which the wrapper's check is removed.
+- Item 10: in `output::deliver`, which every command of an answer on stdout already uses, so that no command checks
+  its own way. It says so only where the command wrote a byte and `F_GETFD` of fd 1 fails (what `run --dry-run` already
+  did, T-983; `stdout_closed` moved to `output.rs`).
+- Item 11: a guard (`recording::Discard`) removes the file at the end of the run when it is empty. The header is the first
+  write of a session, so empty means no session began. It acts only on a file that this run made (`create` makes none over
+  one that exists).
+
 ## Prove
 
 `cargo test -p podssh-cli` of the targets of these commands.
+
+## Correction
+
+- Item 3: the server's reason is not in the refusal. RFC 4254 REQUEST_FAILURE has no data; `podssh serve` sends the reason
+  as an SSH_MSG_DEBUG with always-display (`gateway/handler_forward.rs`, `refuse_remote`), and russh dropped each DEBUG
+  message. The change is a russh patch (`vendor/patches/russh/0022-server-debug.patch`: a `Handler::server_debug` with an
+  empty default), the handler keeps the last such text (`outcome.rs`), and `remote::ask` ties it to the forward it refused;
+  `failed` ends the line with it: `Error: remote port forwarding failed for listen port N: REASON`. Any server that
+  sends a debug message to show before a refusal is read the same way; one that sends none gives the line as before.
+  At the merge (2026-12-09), plain `serve` (not the gateway) sent no reason at all: `remote_forward.rs` `Forwards::ask`
+  now returns the refusal's line, and `handler_forward.rs` sends it as a debug message to show, as the gateway does.
+- Item 10: Rust's runtime puts /dev/null on a closed descriptor 1 before `main`, so the draft's `F_GETFD` in `deliver`
+  never saw `>&-` on Unix. The binary reads descriptor 1 in a constructor that the loader runs first (`main.rs`,
+  `.init_array` and Mach-O's `__mod_init_func`, calling `output::note_stdout_at_start`); `stdout_closed` asks that state.
+- Item 1: the disconnect text was already kept by the handler for the handshake (`run.rs`, `login`); the auth path did not
+  read it. It now does for an `AuthError::Broke`.
+- Item 2: the final line names the methods the server still lists, not the one that failed. A note now says
+  `keyboard-interactive was refused: the server did not take the answers` when answers were sent and refused (not for a
+  partial success).
+- Item 4: `mcp -F` took `Path::is_file`; `/dev/null`, `none` and `NUL` now read nothing as `ssh -F` does
+  (`client_config::config_file`, which uses `ssh::config::file`), and a directory says `-F DIR: a directory, not a file`
+  (78 as a missing file is).
+- Item 7: `1e999` does not parse as JSON, so it was "not an event"; the first element of such a line is read as a time of
+  infinity and falls to the rule of `1e30` ("a time too large to wait for"). `inf` is shown by `{:e}`. A line that is not
+  UTF-8 says `:N: not valid UTF-8, which a recording is` (N the file's line, the header being 1).
+- Item 9: the directory that is itself the keys' directory says `it holds this user's keys, and a copy would hand them to
+  the agent`; "is inside it" stays for a keys directory below the one named.
+- Item 8: an unknown FORMAT with extra arguments is `import FORMAT: not a format; give ...`; a known one with extra
+  arguments is `give one file after the format`.
+
+## Done
+
+Merged 2026-12-09, Linux x86_64. Changed: `crates/podssh-ssh/src/{run,auth,handler,outcome,remote}.rs` and
+`remote_tests.rs`; `server/{remote_forward,handler_forward}.rs` (plain serve sends its refusal's reason);
+`vendor/russh/src/client/mod.rs` with `vendor/patches/russh/0022-server-debug.patch` (twenty-two patches;
+`git apply --check` against the tree before it passed); `crates/podssh-cli/src/{main,pager,output,play}.rs`,
+`ping/mod.rs`, `mcp/`, `config_import/mod.rs`, `run_cmd/dry.rs`, `ssh/{mod,recording}.rs`, `man/notes_net.rs`.
+Measured: `cargo test -p podssh-ssh --lib` 724 passed (`a_refused_forward_says_the_servers_reason` among them),
+`--test serve_remote_forward` 2 and `serve_forward` 6; `cargo test -p podssh-cli --lib` 1687 passed, `--test
+config_import` 5 and `config_import_files` 8 (the file split at 500 lines), `output_full` 2, `ssh_record` 5, `mcp_client_config` 3, `man_page` 12, `ping` 17 (its pin of the
+failure line moved to `ping HOST:`), `serve_remote_forward` 6, `serve_forward_openssh` 5; clippy `-D warnings` clean.
+Live: `podssh ssh -R 0:127.0.0.1:22` against `podssh serve --no-forwarding` says `Error: remote port forwarding failed
+for listen port 0: podssh serve: -R localhost:0 refused: --no-forwarding` (OpenSSH's `ssh` shows the old line, as it
+shows a debug message at `-v` alone); `PAGER=nonexistent-pager-x podssh man doctor` on a terminal (`script`) says
+`The pager nonexistent-pager-x was not found. The text follows with no pager.` and the text; `podssh status >&-` says
+`podssh status: the output could not be written: stdout is closed` and exits 74, while `>/dev/null` and `| head -c0`
+stay 0. Items 1 and 2 (a policy disconnect, a wrong one-time code) were read at their code and not run live. The line
+for a pager that cannot start belongs in `pod-manual`'s `show_with`: asked of podcrates by COORD-186.

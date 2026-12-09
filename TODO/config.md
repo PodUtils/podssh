@@ -618,12 +618,12 @@ output. Planted defect: copy the password field into a comment; the secret test 
 ## Done
 
 2026-10-12. `podssh config import ansible FILE`: the verb at
-`crates/podssh-cli/src/config_import/mod.rs:72-233`, the inventory at
+`crates/podssh-cli/src/config_import/mod.rs:72-247`, the inventory at
 `crates/podssh-cli/src/config_import/ansible.rs:1-308`, the blocks at
-`crates/podssh-cli/src/config_import/mod.rs:345-389`, with the secrets at
-`crates/podssh-cli/src/config_import/mod.rs:235-239` and the options of
+`crates/podssh-cli/src/config_import/mod.rs:359-403`, with the secrets at
+`crates/podssh-cli/src/config_import/mod.rs:249-253` and the options of
 `ansible_ssh_common_args` at
-`crates/podssh-cli/src/config_import/mod.rs:241-294`; the verb in the
+`crates/podssh-cli/src/config_import/mod.rs:255-308`; the verb in the
 tables at `crates/podssh-cli/src/flags.rs:475-476`,
 `crates/podssh-cli/src/positionals.rs:294-299`,
 `crates/podssh-cli/src/tree.rs:371-377` and
@@ -1806,7 +1806,7 @@ that cannot be read; each other "not UTF-8" of podssh (`net`'s files, `sftp -b`)
 
 ## Approach
 
-1. `read` (`crates/podssh-cli/src/config_import/mod.rs:173`) tells a file that cannot be read (66) from bytes that
+1. `read` (`crates/podssh-cli/src/config_import/mod.rs:187`) tells a file that cannot be read (66) from bytes that
    are no text (65); `inventory` says each with its words.
 2. EXIT STATUS's row of 65, the note of `config import ansible` and `docs/cli.md` say so.
 
@@ -1920,7 +1920,7 @@ printed no block for the valid `.remmina` profiles beside it.
 ## Approach
 
 1. Define `remmina::EXTENSION = "remmina"` (`crates/podssh-cli/src/config_import/remmina.rs:13`) and give
-   `inputs(file, only)` (`crates/podssh-cli/src/config_import/mod.rs:205-233`) an optional extension filter for
+   `inputs(file, only)` (`crates/podssh-cli/src/config_import/mod.rs:219-247`) an optional extension filter for
    directories: only files whose extension matches (ASCII case-insensitive) are opened and read (by `&Path` directly
    via `bytes_path`, so non-UTF-8 directory entries still open); other files are returned as passed over. A single
    named file (or `-`) is still read regardless of its name.

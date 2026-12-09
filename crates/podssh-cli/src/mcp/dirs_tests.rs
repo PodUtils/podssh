@@ -90,6 +90,9 @@ fn a_directory_of_keys_or_above_one_is_refused_and_none_allows_nothing() {
     let (code, why) = Dirs::new(&[shown(&home)], &keys).unwrap_err();
     assert_eq!(code, EX_USAGE);
     assert!(why.contains(".ssh is inside it"), "{why}");
+    // The directory of keys itself: its own words, not "inside it".
+    let (code, why) = Dirs::new(&[shown(&s.dir("home/.ssh"))], &keys).unwrap_err();
+    assert!(code == EX_USAGE && why.contains("it holds this user's keys") && !why.contains("inside"), "{why}");
     let below = s.dir("home/.ssh/sub");
     let (code, why) = Dirs::new(&[shown(&below)], &keys).unwrap_err();
     assert!(code == EX_USAGE && why.contains("which holds keys"), "{why}");

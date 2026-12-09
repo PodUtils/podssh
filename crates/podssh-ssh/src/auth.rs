@@ -264,6 +264,9 @@ async fn keyboard_interactive(
     // The prompt that the stored password answered, until the server shows
     // whether it took it.
     let mut answered: Option<String> = None;
+    // Whether the server took answers and refused them: the list that ends
+    // the refusal names the methods left, not the one that failed (T-1234).
+    let mut replied = false;
     let fail = |e: russh::Error| format!("keyboard-interactive authentication failed: {}", podssh_ws::text::said(&e));
     let limit = opts.connect_timeout;
     let start = handle.authenticate_keyboard_interactive_start(user, None::<String>);
@@ -275,6 +278,9 @@ async fn keyboard_interactive(
             KeyboardInteractiveAuthResponse::Failure { remaining_methods, partial_success } => {
                 if answered.is_some() {
                     credential_store::forget(&opts.agent, target, log).await;
+                }
+                if replied && !partial_success {
+                    notes.push("keyboard-interactive was refused: the server did not take the answers".into());
                 }
                 return Ok(Step::Failure {
                     remaining: remaining_methods.iter().copied().collect(),
@@ -323,6 +329,7 @@ async fn keyboard_interactive(
                 }
                 // The answers were typed before this request, so the limit
                 // is the server's time only.
+                replied = true;
                 let respond = handle.authenticate_keyboard_interactive_respond(answers);
                 response = within(limit, host, "the keyboard-interactive answers", respond).await?.map_err(fail)?;
             }

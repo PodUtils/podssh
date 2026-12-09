@@ -47,7 +47,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
    flags), and `--parallel N` (default 8, 64 at most), `--fail-fast`,
    `--output-dir DIR`.
 2. One runtime, one task for each host, each on the existing path: the relay
-   open and `podssh_ssh::run` (`crates/podssh-cli/src/ssh/mod.rs:348-437`,
+   open and `podssh_ssh::run` (`crates/podssh-cli/src/ssh/mod.rs:348-442`,
    `crates/podssh-ssh/src/run.rs:39-89`). Invariant: no second SSH client.
 3. Sinks: give `crates/podssh-ssh/src/io.rs:213-468` (and `crates/podssh-ssh/src/io/msg.rs:11-173`) a sink for stdout and
    stderr in place of the streams of the process, and give `Log` a prefix
@@ -4379,7 +4379,7 @@ each other command of the pass ended 0 there.
 
 - Read, at `40a83e5`: `answer` of `crates/podssh-cli/src/run_cmd/dry.rs` (lines 30 to 33) said each failed write of
   the plan and returned 74, a broken pipe too; `run_run` of `crates/podssh-cli/src/run_cmd/mod.rs` did not go through
-  `output::deliver` (`crates/podssh-cli/src/output.rs:97`), the helper of each other command, which passes a broken
+  `output::deliver` (`crates/podssh-cli/src/output.rs:141`), the helper of each other command, which passes a broken
   pipe over.
 
 ## Approach

@@ -34,6 +34,11 @@ impl Dirs {
                 return Err((EX_USAGE, format!("--allow-dir {value}: the root of the file system holds each file")));
             }
             for key in keys {
+                // The directory itself is not "inside" itself (T-1234).
+                if *key == resolved {
+                    let why = "it holds this user's keys, and a copy would hand them to the agent";
+                    return Err((EX_USAGE, format!("--allow-dir {value}: {why}; name a directory that holds no keys")));
+                }
                 if key.starts_with(&resolved) {
                     let why = format!("{} is inside it, and a copy would hand its keys to the agent", key.display());
                     return Err((EX_USAGE, format!("--allow-dir {value}: {why}; name a directory that holds no keys")));

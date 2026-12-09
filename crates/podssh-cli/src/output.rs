@@ -53,11 +53,14 @@ pub fn failed(e: &io::Error) -> bool {
 pub struct Checked<'a> {
     out: &'a mut dyn Write,
     failed: Option<io::Error>,
+    /// Whether the command wrote any byte: a command that has no answer to
+    /// give loses nothing at a closed stdout.
+    wrote: bool,
 }
 
 impl<'a> Checked<'a> {
     pub fn new(out: &'a mut dyn Write) -> Self {
-        Checked { out, failed: None }
+        Checked { out, failed: None, wrote: false }
     }
 
     fn kept<T>(&mut self, done: io::Result<T>) -> io::Result<T> {
@@ -79,6 +82,7 @@ impl Write for Checked<'_> {
         if let Some(e) = self.again() {
             return Err(e);
         }
+        self.wrote |= !buf.is_empty();
         let done = self.out.write(buf);
         self.kept(done)
     }
@@ -90,6 +94,46 @@ impl Write for Checked<'_> {
         let done = self.out.flush();
         self.kept(done)
     }
+}
+
+/// Whether descriptor 1 was closed when the process started, as the
+/// constructor of the binary read it before Rust's runtime put /dev/null
+/// there (T-1234).
+static CLOSED_AT_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Reads descriptor 1 before Rust's runtime runs: the binary calls it from
+/// its constructor. Elsewhere it is never called, and a closed stdout reads
+/// as open.
+#[cfg(unix)]
+pub extern "C" fn note_stdout_at_start() {
+    // SAFETY: F_GETFD only reads the table of descriptors; a closed one
+    // fails with EBADF. No Rust state is touched before main but an atomic.
+    if unsafe { libc::fcntl(libc::STDOUT_FILENO, libc::F_GETFD) } == -1 {
+        CLOSED_AT_START.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Whether this process has no stdout: its descriptor closed (`>&-`), or no
+/// handle on Windows. Rust's stdout takes each write there for done, so an
+/// answer would be lost with exit 0 (T-983, T-1234). On Unix the runtime
+/// puts /dev/null on a closed descriptor before `main`, so the state at the
+/// start is asked too: a later read alone sees /dev/null.
+pub(crate) fn stdout_closed() -> bool {
+    #[cfg(unix)]
+    let closed = CLOSED_AT_START.load(std::sync::atomic::Ordering::Relaxed)
+        // SAFETY: as above.
+        || unsafe { libc::fcntl(libc::STDOUT_FILENO, libc::F_GETFD) } == -1;
+    #[cfg(windows)]
+    let closed = {
+        use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+        use windows_sys::Win32::System::Console::{GetStdHandle, STD_OUTPUT_HANDLE};
+        // SAFETY: a read of this process's standard handle.
+        let handle = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) };
+        handle.is_null() || handle == INVALID_HANDLE_VALUE
+    };
+    #[cfg(not(any(unix, windows)))]
+    let closed = false;
+    closed
 }
 
 /// Run `command` with `out` checked, then flush it: the command's code, or
@@ -106,6 +150,11 @@ pub fn deliver(
     let mut checked = Checked::new(out);
     let code = command(&mut checked, err);
     let _ = checked.flush();
+    // Rust's stdout reports no error at a closed descriptor: say it here,
+    // where the command wrote an answer, and `out` is the process's stdout.
+    if checked.failed.is_none() && checked.wrote && stdout_closed() {
+        checked.failed = Some(io::Error::other("stdout is closed"));
+    }
     let aside = ASIDE.with(|slot| slot.borrow_mut().take());
     let instead = INSTEAD.with(|slot| slot.borrow_mut().take());
     // A reader that went away is no failure, wherever it was seen.

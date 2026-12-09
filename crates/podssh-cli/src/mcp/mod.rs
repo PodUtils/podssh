@@ -140,8 +140,8 @@ pub fn run(args: &McpArgs, err: &mut dyn Write) -> i32 {
             return EX_USAGE;
         }
     };
-    if let Some(file) = args.config.as_deref().filter(|f| !Path::new(f).is_file()) {
-        let _ = writeln!(err, "podssh mcp: -F {file}: no such file");
+    if let Some(Err(why)) = args.config.as_deref().map(client_config::config_file) {
+        let _ = writeln!(err, "podssh mcp: {why}");
         return EX_CONFIG;
     }
     let dirs = match dirs::Dirs::new(&args.allow_dir, &dirs::key_dirs()) {

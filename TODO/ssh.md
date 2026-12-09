@@ -128,7 +128,7 @@ sends with its disconnect is not shown at all.
 Read:
 
 - `describe` maps `Disconnect`, `HUP`, `RecvError`, `SendError` and an
-  unexpected EOF to one sentence (`crates/podssh-ssh/src/run.rs:448-454`).
+  unexpected EOF to one sentence (`crates/podssh-ssh/src/run.rs:456-462`).
   `run` prints it first, and the relay's reason second
   (`crates/podssh-ssh/src/run.rs` lines 38-46 at `80f20bf`,
   `crates/podssh-ssh/src/relay_stream.rs:51-67`).
@@ -888,7 +888,7 @@ Read: each hop gets its own name for the check, its host and its port, as
 `crates/podssh-ssh/src/known_hosts.rs:89-96`). `HostKeyAlias` applies to the
 destination only (`crates/podssh-ssh/src/run.rs`, lines 270-273 at `e85e6d2`). The order of
 host-key algorithms comes from the keys recorded for that hop
-(`crates/podssh-ssh/src/run.rs:443-465`). The gate's check "-J through
+(`crates/podssh-ssh/src/run.rs:451-473`). The gate's check "-J through
 OpenSSH to Dropbear" (`scripts/interop.sh:355-356`) passes only when this
 holds: both hops are 127.0.0.1, both keys are Ed25519 and differ, and each
 is recorded under its own port.
@@ -1285,7 +1285,7 @@ session starts with the size of its start
 (`crates/podssh-ssh/src/io.rs:130-210`). The flag at
 `crates/podssh-cli/src/flags.rs:234-235`, its check and its file in
 `crates/podssh-cli/src/ssh/recording.rs:1-42`; the verb in
-`crates/podssh-cli/src/play.rs:1-124`, its flags in
+`crates/podssh-cli/src/play.rs:1-143`, its flags in
 `crates/podssh-cli/src/flags/play.rs:1-14`.
 - `cargo test -p podssh-ssh -- asciicast`: 4 passed: the header and both
   events, the escapes of quotes and control bytes, a character split across
@@ -2949,7 +2949,7 @@ registers none (`openssh/openssh-portable:clientloop.c`, `client_global_request_
   (`crates/podssh-cli/src/ssh/resolve.rs:372-375`) that #83's comment reads. T-332's question on
   `--direct` sends russh's ping (`crates/podssh-ssh/src/io.rs:304`), which the same reply ends.
 - Read: the handler keeps russh's error in podssh's words, and a lost session names it
-  (`crates/podssh-ssh/src/handler.rs:231`, `crates/podssh-ssh/src/session.rs:34-37`); a decode
+  (`crates/podssh-ssh/src/handler.rs:241`, `crates/podssh-ssh/src/session.rs:34-37`); a decode
   error has no words of podssh's (`crates/podssh-ssh/src/run_words.rs:35`), so #83 read russh's.
 - Read: a forward that the server refuses is a warning, and the run goes on
   (`crates/podssh-ssh/src/remote.rs:98-104`); a refusal with the connection gone ends the run as
@@ -2961,7 +2961,7 @@ registers none (`openssh/openssh-portable:clientloop.c`, `client_global_request_
   after the login, as the failure's decode ends it. #83's 15 bytes are a failure's too, then: a
   Go server that knows no `keepalive@openssh.com` refuses it.
 - Read: the project carries a patched crate in `vendor/` through `[patch.crates-io]`, iroh-relay's
-  (`vendor/README.md:223-242`, `Cargo.toml:262-264`), and watches its upstream (T-341); russh's
+  (`vendor/README.md:225-244`, `Cargo.toml:262-264`), and watches its upstream (T-341); russh's
   copy went with T-356, as 0.65.0 gave what its patch had added.
 
 ## Approach
@@ -3596,12 +3596,12 @@ as the server's are russh's.
   russh's words after (`crates/podssh-ssh/src/session.rs`, lines 62-63 at `582b1bf`), and that
   open has no limit, where the exec's and SFTP's have one (`crates/podssh-ssh/src/exec.rs:85`,
   `crates/podssh-ssh/src/sftp/mod.rs:174`). `describe` reads `Disconnect` and `SendError` as a
-  connection that closed (`crates/podssh-ssh/src/run.rs:451-453`); the session's open does not
+  connection that closed (`crates/podssh-ssh/src/run.rs:459-461`); the session's open does not
   call it. The other opens give one line for each error alike (read at `582b1bf`:
   `crates/podssh-ssh/src/exec.rs` line 84, `crates/podssh-ssh/src/mux/msession.rs` line 65,
   `crates/podssh-ssh/src/sftp/mod.rs` line 170, `crates/podssh-cli/src/ping/far.rs` line 51).
 - Read: the handler keeps the server's DISCONNECT in words, and russh's error
-  (`crates/podssh-ssh/src/handler.rs:226`, `crates/podssh-ssh/src/handler.rs:231`); the open reads
+  (`crates/podssh-ssh/src/handler.rs:226`, `crates/podssh-ssh/src/handler.rs:241`); the open reads
   neither. The relay's close with 1000 comes as a line after the message
   (`crates/podssh-ssh/src/run.rs:103-106`).
 - Read: the lost connection of `-R`'s requests names no cause
@@ -4173,9 +4173,9 @@ would still say why the pause comes.
 
 ## Premise
 
-- `crates/podssh-cli/src/ssh/mod.rs:395-403` says "if let Some(kept) = resolved.persist.clone() {",
+- `crates/podssh-cli/src/ssh/mod.rs:400-408` says "if let Some(kept) = resolved.persist.clone() {",
   and returns from `persist::run` before the watch of the relay's road starts.
-- `crates/podssh-cli/src/ssh/mod.rs:407-408` says "if let Some(upgrade) = resolved.upgrade.clone() {",
+- `crates/podssh-cli/src/ssh/mod.rs:412-413` says "if let Some(upgrade) = resolved.upgrade.clone() {",
   and so does `upgrade::run`.
 - Read at `7e457b4`: `docs/cli.md` said "with `--persist`, which attaches again after the cut, and
   `--upgrade`, not before T-583" (this entry changed that line).
@@ -4606,7 +4606,7 @@ SSH, so it works against any sshd and through any relay, with nothing installed 
 - `crates/podssh-ssh/src/run.rs:34` says "pub(crate) const WINDOW: u32 = 512 * 1024;": one window for
   each channel, on each road.
 - russh's client asks its handler for each channel's next window target,
-  `vendor/russh/src/client/mod.rs:3393` says "fn adjust_window(&mut self, channel: ChannelId, window: u32) -> u32 {",
+  `vendor/russh/src/client/mod.rs:3413` says "fn adjust_window(&mut self, channel: ChannelId, window: u32) -> u32 {",
   and podssh's handler does not take that hook (no `fn adjust_window` under `crates/`).
 - osewa's own lab shows the gain is its flow control, not QUIC: over its TCP WebSocket the echo
   under load was lower than over QUIC (`docs/research/osewa-paper.md`, section 0, item 4).
@@ -4637,7 +4637,7 @@ SSH, so it works against any sshd and through any relay, with nothing installed 
    one target for the whole session, and set once an adjust went out, a window late (4 s at
    1 Mbit/s and 512 KiB); a grant as podssh reads the data rather than as russh receives it (the
    paper's form): it touches russh's read halves and its queue of 100 messages, and podssh reads
-   each channel at once anyway (`crates/podssh-ssh/src/handler.rs:259` says "Asked for: joined at
+   each channel at once anyway (`crates/podssh-ssh/src/handler.rs:269` says "Asked for: joined at
    once, as a channel kept unread stops the"); a lane of its own for the session's data in russh's
    writer: a deeper patch, where podssh's senders can hold instead (Approach item 3).
 2. **The round trip from the window's adjusts, not from keepalives.** russh sends its

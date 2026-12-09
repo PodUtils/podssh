@@ -209,8 +209,8 @@ pub(super) struct Forwards {
 
 impl Forwards {
     /// Answer a `tcpip-forward`: the line that tells the client its name,
-    /// with `port` set to the port published; None, with a line of serve's
-    /// log that says why, for a refusal.
+    /// with `port` set to the port published; for a refusal, the line that
+    /// tells the client why, said in serve's log as well.
     pub(super) async fn ask(
         &mut self,
         settings: &Settings,
@@ -219,11 +219,11 @@ impl Forwards {
         address: &str,
         port: &mut u32,
         handle: Handle,
-    ) -> Option<String> {
+    ) -> Result<String, String> {
         let shown = format!("-R {address}:{port}");
         let refused = |why: &str| {
             settings.say(&format!("key {who}: {shown} refused: {why}"));
-            None
+            Err(format!("podssh serve: {shown} refused: {why}"))
         };
         if let Some(why) = refusal(settings, rules.as_deref(), address, *port, self.live.len()) {
             return refused(&why);
@@ -258,7 +258,7 @@ impl Forwards {
             self.untold.remove(0);
         }
         self.untold.push(line.clone());
-        Some(line)
+        Ok(line)
     }
 
     /// Answer a `cancel-tcpip-forward`: its forward stops, once.

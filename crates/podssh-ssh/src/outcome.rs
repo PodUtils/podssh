@@ -84,6 +84,9 @@ pub struct Recorder {
     /// error in words, as the handler keeps them (T-026, T-227).
     said: Mutex<Option<String>>,
     broke: Mutex<Option<String>>,
+    /// The server's last SSH_MSG_DEBUG that it asked to show: where it
+    /// refuses a request, this is its reason (T-1234).
+    debugged: Mutex<Option<String>>,
     /// Whether the command says the cause of a road of the resumable layer
     /// itself, and that cause, which the road then keeps here (T-824).
     road: Mutex<(bool, Option<String>)>,
@@ -102,6 +105,7 @@ impl Recorder {
             phase: AtomicU8::new(0),
             said: Mutex::new(None),
             broke: Mutex::new(None),
+            debugged: Mutex::new(None),
             road: Mutex::new((false, None)),
             unwritten: Mutex::new(None),
         }
@@ -152,6 +156,11 @@ impl Here {
     /// The server's words of a disconnect, for the session that ends.
     pub(crate) fn said(&self, words: String) {
         self.with(|r| *lock(&r.said) = Some(words));
+    }
+
+    /// The server's words of a debug message that it asked to show.
+    pub(crate) fn debugged(&self, words: String) {
+        self.with(|r| *lock(&r.debugged) = Some(words));
     }
 
     /// Why the connection failed after its handshake, in words.
@@ -368,6 +377,11 @@ pub fn record() -> Record {
 /// The server's last words of a disconnect, taken.
 pub(crate) fn take_said() -> Option<String> {
     with(|r| lock(&r.said).take())
+}
+
+/// The server's last debug message that it asked to show, taken.
+pub(crate) fn take_debugged() -> Option<String> {
+    with(|r| lock(&r.debugged).take())
 }
 
 /// The connection's last error, taken.

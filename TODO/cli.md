@@ -1877,7 +1877,7 @@ lines 9-13 at `8c05b5e`. A test asserts the false
 flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
-`crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:375`,
+`crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:382`,
 `crates/podssh-ssh/src/keys.rs:307` and `crates/podssh-cli/src/keygen.rs:420`.
 Its refusals name the real remedies (`docs/cli.md:8312-8314`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
@@ -4385,7 +4385,7 @@ and `man_json`; `llms-full.txt` written again; clippy and fmt clean. With T-865'
 
 ## Approach
 
-1. One helper, `crate::output::deliver` (`crates/podssh-cli/src/output.rs:97`): the command writes to a checked
+1. One helper, `crate::output::deliver` (`crates/podssh-cli/src/output.rs:141`): the command writes to a checked
    stdout, whose first failure is kept and fails each later write at once; at the end it flushes, and a failure is
    one line, `podssh VERB: the output could not be written: WHY`, with 74 (`EX_IOERR`) where the command would exit
    0; a command that failed first keeps its code; a broken pipe is no failure. Dispatch runs `keygen`, `doctor`,
@@ -4914,7 +4914,7 @@ Merged 2026-11-25 from the worker's draft and built: `cargo test --locked -p pod
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/pager.rs:14` hands the text to `pod_manual::pager::show_with` (PodUtils/podcrates:crates/pod-manual/src/pager.rs
+- Read: `crates/podssh-cli/src/pager.rs:17` hands the text to `pod_manual::pager::show_with` (PodUtils/podcrates:crates/pod-manual/src/pager.rs
   at `v0.85.0`): its `run_program` returns `Ok` once the program started, whatever
   its exit, and `show_with` falls back to its own pager only when the program did not start.
 

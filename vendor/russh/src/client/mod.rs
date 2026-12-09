@@ -2141,7 +2141,16 @@ async fn reply<H: Handler>(
             validate_server_msg_strict_kex(*message_type, seqno as usize)?;
         }
 
-        if [msg::IGNORE, msg::UNIMPLEMENTED, msg::DEBUG].contains(message_type) {
+        // A debug message that the server asks to show is its words for a
+        // refusal that has no text on the wire (podssh's patch, T-1234).
+        if *message_type == msg::DEBUG {
+            let mut r: &[u8] = &pkt.buffer[1..];
+            if let (Ok(always), Ok(text)) = (u8::decode(&mut r), String::decode(&mut r)) {
+                handler.server_debug(always != 0, &text).await?;
+            }
+            return Ok(());
+        }
+        if [msg::IGNORE, msg::UNIMPLEMENTED].contains(message_type) {
             return Ok(());
         }
     }
@@ -3016,6 +3025,17 @@ pub trait Handler: Sized + Send {
         &mut self,
         banner: &str,
         session: &mut Session,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send {
+        async { Ok(()) }
+    }
+
+    /// Called when the server sends a debug message (RFC 4253, 11.3).
+    /// `always_display` is its flag: the server asks to show it.
+    #[allow(unused_variables)]
+    fn server_debug(
+        &mut self,
+        always_display: bool,
+        message: &str,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send {
         async { Ok(()) }
     }
