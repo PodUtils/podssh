@@ -119,10 +119,10 @@ pub const RELAY: &[&str] = &[
      --relay-host. Each round probes each host in a new random order, 250 ms apart. A probe is a session to \
      github.com:22 (--target HOST:PORT for another) that sends no byte. It times the dial, TLS and the upgrade, \
      the token's time left out, then --count pings; --rounds rounds, 3 by default, within 10 minutes. Before each \
-     probe, a session with ?dial=lazy is answered by the relay with no dial of the target: the median of its time to \
-     open is the client leg. The probe also times the target's first byte, as an SSH server speaks first. The \
-     target leg is the median, round by round, of that time less the open beside it. A target that does not speak \
-     first gives no legs. A target leg within the path's own spread reads as 0 ms. The hosts go \
+     probe, a session with ?dial=lazy is answered by the relay with no dial of the target. The probe also times the \
+     target's first byte, as an SSH server speaks first. The target leg is the median, round by round, of that time \
+     after the probe's TLS, less the lazy session's upgrade; the client leg is the rest. A target that does not \
+     speak first gives no legs. A target leg within the path's own spread reads as 0 ms. The hosts go \
      in the order of the share of probes that failed, then the median time to open, then its p95; two medians \
      within 50 ms or 10 % go in the order of their client leg. A line for each probe goes to stderr, and the \
      rank to stdout, best first, or as one object with --json. Each host of it has client_leg_ms and \

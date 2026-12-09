@@ -53,17 +53,16 @@ fn the_target_leg_is_what_the_target_adds_to_its_first_byte() {
     assert_eq!(median(&[]), None);
     assert_eq!(median(&[3.0, 1.0, 2.0]), Some(2.0));
     assert_eq!(median(&[4.0, 1.0, 3.0, 2.0]), Some(2.0));
-    // Each round's pair: the open with no target, the first byte beside it.
-    // The path drifts between rounds (300, then 700, then 320); the
-    // difference of each pair does not.
-    let pairs = [(300.0, 520.0), (700.0, 930.0), (320.0, 530.0)];
-    let t = two(&[300.0, 700.0, 320.0], &pairs).unwrap();
-    assert_eq!(t, Two { client: 320.0, target: 220.0 });
-    // A first byte before the open beside it: no target leg below 0.
-    assert_eq!(two(&[100.0], &[(100.0, 90.0)]), Some(Two { client: 100.0, target: 0.0 }));
-    // No pair (a target that does not speak first): no legs.
-    assert_eq!(two(&[100.0], &[]), None);
-    assert_eq!(two(&[], &[(100.0, 200.0)]), None);
+    // Each round: connect and TLS, the first byte, the upgrade with no
+    // target. The path drifts between rounds (100, then 500, then 120);
+    // what follows each session's TLS does not.
+    let r = |pre, first, up| Round { pre, first, up };
+    let rounds = [r(100.0, 350.0, 30.0), r(500.0, 760.0, 40.0), r(120.0, 370.0, 30.0)];
+    assert_eq!(two(&rounds), Some(Two { client: 150.0, target: 220.0 }));
+    // A first byte before the upgrade with no target: no target leg below 0.
+    assert_eq!(two(&[r(100.0, 120.0, 30.0)]), Some(Two { client: 130.0, target: 0.0 }));
+    // No round (a target that does not speak first): no legs.
+    assert_eq!(two(&[]), None);
     let legs: Legs = [("a".to_string(), Two { client: 90.0, target: 210.0 })].into();
     assert_eq!(words(&host("a", Some(300.0), 3), &legs), ", client leg 90 ms, target leg 210 ms");
     assert_eq!(words(&host("b", Some(300.0), 3), &legs), "");

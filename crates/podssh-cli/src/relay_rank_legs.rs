@@ -1,8 +1,7 @@
 //! The two legs of `podssh relay rank` (T-1176, GitHub #401): beside each
 //! session to the target, one that dials no target (`?dial=lazy`, as the
-//! background rank of Q89). The lazy session's time to open is the client
-//! leg; the target leg is what the target adds to the time to its first
-//! byte, round by round. It decided the session in the owner's matrix where
+//! background rank of Q89). The target leg is what the target adds to the
+//! time to its first byte, round by round; the client leg is the rest. It decided the session in the owner's matrix where
 //! the client leg did not. The rank is kept for one target; a session to
 //! another target is told so.
 
@@ -18,8 +17,8 @@ pub(crate) const CLIENT_PINGS: usize = 1;
 /// The two legs of a host, in ms.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Two {
-    /// The median time to open a session that dials no target: this host to
-    /// the relay.
+    /// The time to open a session that dials no target: this host to the
+    /// relay.
     pub client: f64,
     /// What the target adds to the time to its first byte: the relay to the
     /// target and back.
@@ -37,18 +36,31 @@ pub(crate) fn median(values: &[f64]) -> Option<f64> {
     sorted.get(sorted.len().saturating_sub(1) / 2).copied()
 }
 
-/// The two legs from the opens of the sessions that dialed no target
-/// (`lazy`) and the pairs of one round each: that open, and the time to the
-/// target's first byte of the session beside it. The first byte holds the
-/// relay's dial of the target wherever the relay answers its upgrade; a
-/// live run of 2026-12-09 found relays that answer it before the dial ends,
-/// so that a difference of the upgrades said 0 for a target an ocean away.
-/// A pair's two sessions are a moment apart, so the drift of the path that
-/// moved a host's time by hundreds of ms between runs falls out. Never
+/// One round of a host: of the session to the target, its connect and TLS
+/// (`pre`) and its time from the connect to the target's first byte
+/// (`first`); of the session beside it that dialed no target, its upgrade
+/// (`up`), the relay's answer with no dial. All in ms.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Round {
+    pub pre: f64,
+    pub first: f64,
+    pub up: f64,
+}
+
+/// The two legs from a host's rounds, each the median of its rounds. The
+/// first byte holds the relay's dial of the target wherever the relay
+/// answers its upgrade; a live run of 2026-12-09 found relays that answer
+/// it before the dial ends, so that a difference of the upgrades said 0
+/// for a target an ocean away. Only what follows each session's own TLS is
+/// compared: the second of two connections to a host opens faster (a warm
+/// path through the proxy and the relay's edge), by 60 to 200 ms in that
+/// run, so the whole opens of two sessions do not compare. The client leg
+/// is the connect and TLS of the one and the upgrade of the other. Never
 /// below 0.
-pub(crate) fn two(lazy: &[f64], pairs: &[(f64, f64)]) -> Option<Two> {
-    let added: Vec<f64> = pairs.iter().map(|(open, first)| first - open).collect();
-    Some(Two { client: median(lazy)?, target: median(&added)?.max(0.0) })
+pub(crate) fn two(rounds: &[Round]) -> Option<Two> {
+    let client: Vec<f64> = rounds.iter().map(|r| r.pre + r.up).collect();
+    let target: Vec<f64> = rounds.iter().map(|r| r.first - r.pre - r.up).collect();
+    Some(Two { client: median(&client)?, target: median(&target)?.max(0.0) })
 }
 
 /// `hosts` in pod-relay's order (by the whole session: the share that failed,
