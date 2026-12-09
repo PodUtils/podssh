@@ -159,6 +159,8 @@ fn origin(origin: Origin) -> &'static str {
         Origin::Environment => "from PODSSH_RELAY_TOKEN",
         Origin::Cache => "cached",
         Origin::Minted => "minted",
+        // podssh gives no lease yet; pod-relay's lease file.
+        Origin::Lease => "from a lease",
     }
 }
 

@@ -361,8 +361,8 @@ pub(crate) fn unserved(relays: &RelayList, missed: &Missed, at: &str) -> Option<
 /// session, so that refusal ends nothing here.
 pub(crate) fn way_refused(missed: &Missed) -> bool {
     let attempts = missed.failure().map(|failure| failure.attempts.as_slice()).unwrap_or_default();
-    attempts.iter().any(|(_, e)| {
-        matches!(e, podssh_relay::open::OpenError::Connect { error, .. }
+    attempts.iter().any(|t| {
+        matches!(&t.error, podssh_relay::open::OpenError::Connect { error, .. }
             if podssh_relay::piping::probe::upgrade_refused(error))
     })
 }

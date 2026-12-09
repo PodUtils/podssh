@@ -75,7 +75,7 @@ pub fn on_from(env: Option<String>, file: &Defaults) -> Result<bool, Refusal> {
 /// A refused token, a 5xx of the relay's own, a dial, TLS, a time-out and
 /// an upgrade say nothing of the target.
 pub fn answered(failure: &Failure) -> bool {
-    failure.attempts.iter().any(|(_, e)| about_the_target(e))
+    failure.attempts.iter().any(|t| about_the_target(&t.error))
 }
 
 fn about_the_target(e: &OpenError) -> bool {
@@ -340,7 +340,13 @@ mod tests {
     }
 
     fn failure(attempts: Vec<OpenError>) -> Failure {
-        Failure { attempts: attempts.into_iter().enumerate().map(|(i, e)| (format!("r{i}.example"), e)).collect() }
+        Failure {
+            attempts: attempts
+                .into_iter()
+                .enumerate()
+                .map(|(i, e)| podssh_relay::open::Tried::unnoted(format!("r{i}.example"), e))
+                .collect(),
+        }
     }
 
     fn refused(status: u16, body: &str) -> OpenError {

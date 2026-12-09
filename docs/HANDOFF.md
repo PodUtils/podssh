@@ -71,13 +71,14 @@ whom to act on. An ask of another repository goes into podssh's own work order b
 
 ## Each podcrates take
 
-podssh pins each podcrates crate at `tag = "v0.88.0"` (`ccfca29`, taken 2026-12-03), and `issue-sync.yml` at the same commit. The crates in `Cargo.toml` at the tag: `pod-acme`,
+podssh pins each podcrates crate at `tag = "v0.91.0"` (`f688116`, taken 2026-12-09; `issue-sync.yml` stays at `ccfca29`, the commit of `v0.88.0`). The crates in `Cargo.toml` at the tag: `pod-acme`,
 `pod-core`, `pod-cover`, `pod-derp`, `pod-devtunnel`, `pod-dns`, `pod-e2e`, `pod-egress`, `pod-gsr`, `pod-h2` (as the
 dependency `h2` of `podssh-ws` and `podssh-relay`; `vendor/h2` is gone), `pod-hostprobe`, `pod-identity`, `pod-iroh`, `pod-link`,
 `pod-manual`, `pod-netstack`, `pod-opentunnel`, `pod-piping`, `pod-proxy`, `pod-quic`, `pod-relay`, `pod-release`,
 `pod-services`, `pod-session`, `pod-term`, `pod-testkit`, `pod-tls`, `pod-todo`, `pod-tor`, `pod-tpm` (feature
 `device`; its `tbs` is not taken, `crates/podssh-ssh/src/tpm/windows.rs` stays), `pod-transit`, `pod-unit`
 (`node_install/` moved at `ccc5a72`), `pod-warp`, `pod-wormhole`, `pod-ws`; and the fork `iroh-relay` in `[patch.crates-io]`.
+`pod-relay-core` (the token of `ephm1`) comes with `pod-relay` since `v0.91.0`; serve's `tokens.rs` is not on it yet.
 
 Work on a crate that podssh took is done in PodUtils/podcrates (Rule Q3); podssh keeps the glue
 (`TODO/PROGRESS.md`, State item 7). Next, as podcrates names them: `pod-cloudflare` and `pod-ts`, then

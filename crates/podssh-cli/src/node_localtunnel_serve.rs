@@ -103,6 +103,7 @@ pub(crate) async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         gate,
         docs: podssh_relay::e2e::net::process(),
         holds: podssh_relay::e2e::hold::holds(),
+        chunk: podssh_relay::e2e::MAX_DATA,
     };
     // The upgrade's keeper (T-679), whose lost sessions a sweep ends.
     let keeper = crate::node_upgrade::channel_keeper(&channel, settings().resume_deadline);

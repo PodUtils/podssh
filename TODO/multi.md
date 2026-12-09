@@ -5410,7 +5410,7 @@ Read at `25d667a`:
    `crates/podssh-cli/src/detach/lock.rs:163`), so no file stays and two starts never hold two files of one name.
 2. Finding 9. `status` resolves the destination as `podssh ssh` does (`resolve_or_refuse` of an `SshArgs` with the word
    and `-N`), and looks the key up under `podssh_ssh::run::hop_key_name` (now `pub`) in the resolved
-   `UserKnownHostsFile` and `GlobalKnownHostsFile` (`crates/podssh-cli/src/status.rs:241`). A line of ssh_config that
+   `UserKnownHostsFile` and `GlobalKnownHostsFile` (`crates/podssh-cli/src/status.rs:242`). A line of ssh_config that
    cannot be used is 78, as for `podssh ssh`. It still opens no connection and asks no DNS: `resolve` reads files
    only.
 3. Finding 15. Two basic examples of cp (a file up and one down; a tree up) and one of scp come first

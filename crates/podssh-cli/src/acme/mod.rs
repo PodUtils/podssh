@@ -37,7 +37,8 @@ pub fn new(name: &str, directory: Option<&str>, trust: Trust) -> Result<Acme, Re
     let client = podssh_ws::client::getter(&ProxyChoice::FromEnvironment);
     let http = client::Http { client, trust, timeout: pod_acme::REQUEST };
     let places = cache::candidate_dirs();
-    Acme::new(name, directory, http, &places, Arc::new(pod_core::NoEvents)).map_err(|failed| match failed {
+    let names = pod_acme::Names::one(name).map_err(|why| Refusal::usage(format!("--acme {why}")))?;
+    Acme::new(names, directory, http, &places, Arc::new(pod_core::NoEvents)).map_err(|failed| match failed {
         Failed::Directory(why) => Refusal::usage(format!("--acme-directory {why}")),
         other => Refusal { message: other.to_string(), code: EX_CANTCREAT },
     })

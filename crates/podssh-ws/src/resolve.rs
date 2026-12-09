@@ -1,7 +1,8 @@
 //! Turning a host name into addresses without trusting that this host's
 //! resolver works: `pod-dns` of PodUtils/podcrates, with podssh's settings.
 //! In order ([`ORDER`]): an IP literal; the addresses pinned for the name
-//! ([`set_pins`]: podssh's `--relay-addr` and `PODSSH_RELAY_ADDR`); the
+//! ([`set_pins`]: podssh's `--relay-addr` and `PODSSH_RELAY_ADDR`); a hosts
+//! file, which podssh does not give yet (T-1161), so the step is skipped; the
 //! system resolver; the addresses that carried a session within [`FRESH`]
 //! ([`set_remembered`]: podssh keeps them in its cache, T-344); DNS over
 //! HTTPS to the public resolvers of `pod-services`, asked straight at each
@@ -33,7 +34,7 @@ pub use pod_dns::{
 };
 
 /// The sources, in the order asked.
-pub const ORDER: [Source; 6] = Source::ORDER;
+pub const ORDER: [Source; 7] = Source::ORDER;
 
 /// The pins and the remembered addresses that the process gave, and the
 /// resolver made of them.

@@ -115,12 +115,12 @@ pub fn store_noting(dirs: &[PathBuf], name: &str, body: &[u8]) -> Result<Stored,
 /// Save a token under `key` (see `token::token_key`), with the relay that
 /// minted it, in the first directory that accepts it. Returns where it went,
 /// or every directory's reason for refusing.
-pub fn store(key: &str, token: &str, expires_ms: i64, minted_at: &str) -> Result<PathBuf, String> {
-    store_in_first(&candidate_dirs(), key, token, expires_ms, minted_at)
+pub fn store(key: &str, token: &str, expires_ms: i64, minted_by: &str) -> Result<PathBuf, String> {
+    store_in_first(&candidate_dirs(), key, token, expires_ms, minted_by)
 }
 
 /// [`store`], with the refusals of the directories that came first.
-pub fn store_noted(key: &str, token: &str, expires_ms: i64, minted_at: &str) -> Result<Stored, String> {
+pub fn store_noted(key: &str, token: &str, expires_ms: i64, minted_by: &str) -> Result<Stored, String> {
     if !valid_token(token) {
         return Err("refusing to cache something that is not a relay token".into());
     }
@@ -128,7 +128,7 @@ pub fn store_noted(key: &str, token: &str, expires_ms: i64, minted_at: &str) -> 
     if dirs.is_empty() {
         return Err(format!("{DIR_ENV} is none, so podssh keeps no file such as {}", file_name(key)));
     }
-    let stored = pod_relay::cache::Cache::in_dirs(dirs).store_noted(key, token, expires_ms, minted_at)?;
+    let stored = pod_relay::cache::Cache::in_dirs(dirs).store_noted(key, token, expires_ms, minted_by)?;
     Ok(Stored { path: stored.path, refused: stored.refused })
 }
 

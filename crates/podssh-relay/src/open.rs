@@ -59,7 +59,7 @@ const GENERIC_TOKEN: &str = "the relay token that was given was rejected";
 /// The connect errors of `failure`, one for each host that failed by a
 /// connection, for the kinds of a name that did not resolve (T-1120).
 fn connects(failure: &Failure) -> impl Iterator<Item = &podssh_ws::ConnectError> {
-    failure.attempts.iter().filter_map(|(_, e)| match e {
+    failure.attempts.iter().filter_map(|t| match &t.error {
         OpenError::Connect { error, .. } => Some(error),
         _ => None,
     })
@@ -140,7 +140,7 @@ mod words_tests {
 
     #[test]
     fn the_lines_name_podssh_s_variables() {
-        let failure = Failure { attempts: vec![(String::from("relay.example"), OpenError::Offline)] };
+        let failure = Failure { attempts: vec![Tried::unnoted("relay.example", OpenError::Offline)] };
         let lines = words(&failure, "host:22");
         assert!(lines.iter().any(|l| l.contains("PODSSH_OFFLINE is set")), "{lines:?}");
         assert!(lines.iter().any(|l| l.contains(&offline_line())), "the one wording (T-1032): {lines:?}");
@@ -154,7 +154,7 @@ mod words_tests {
         let error = || podssh_ws::ConnectError::Config(said.into());
         let origin = crate::token::Origin::Minted;
         Failure {
-            attempts: hosts.iter().map(|h| (h.to_string(), OpenError::Connect { error: error(), origin })).collect(),
+            attempts: hosts.iter().map(|h| Tried::unnoted(*h, OpenError::Connect { error: error(), origin })).collect(),
         }
     }
 
