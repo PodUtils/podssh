@@ -181,7 +181,7 @@ impl<'a> RecordRoads<'a> {
             return Err("its record names no DERP home".into());
         };
         let dialer = self.derp_dialer(&ticket, servers)?;
-        dialer.link().await.map(Road::Derp).map_err(|e| podssh_ws::text::said(&e))
+        crate::ssh::derp::wait::first(&dialer).await.map(Road::Derp)
     }
 
     /// The dialer of `ticket`: the one made for it, else a new one, the

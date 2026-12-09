@@ -8728,3 +8728,55 @@ cargo test -p podssh-cli --lib ssh::derp
 - A stand-in DERP server with no peer behind the ticket: the road ends within the limit with its line, and the next road
   is tried.
 - Live: with the node stopped, `podssh ssh NAME` ends with the line within the limit.
+
+## Decision
+
+- **Where the time went.** `pod-derp` at `v0.91.0` already bounds each step: DERP's handshake 10 s, and a link's `OPEN`
+  6 s at one server (`link::OPEN_LIMIT`), after which `Dialer::link` tries the next server of the list. The list of a
+  ticket of tailcat's fleet is the ticket's server, the other three of tailcat's, then Tailscale's main fleet, so an
+  offline node costs 6 s and a connection for each of them, with no line for a server missed. No signal of the crate
+  ends the wait sooner: derper's `PeerGone` of a key it does not know fails one server's link, and `link` moves on.
+- **Chosen: podssh's bound on the first link, 15 s in all** (`wait::FIRST_ANSWER`,
+  `crates/podssh-cli/src/ssh/derp_wait.rs`): the home server keeps its whole 6 s and a second server most of its own; a
+  live node's whole login took 0.9 to 1.4 s in T-1164's runs. A link after a loss keeps the crate's bounds (a resume of
+  `node://NAME` has its 6 s for each attempt already, `road_resume.rs`).
+- Lost: a bound inside `pod-derp` alone. It is the better home (each consumer has the same wait), but it is a taken
+  crate: the ask goes to podcrates by a COORD issue (below), and podssh's bound stays until a tag has it.
+- Lost: a bound on the whole `carry_heard`. It would cut a live session too; the first link is the only wait with no
+  end. So `derp:TICKET` and the stream form take the first link themselves, then carry from it (`wait::carry`, the steps
+  of `carry_heard` after its first link).
+- Lost: a line at once at the bound inside the race of `node://NAME`. The race says each road's reason in its last line,
+  "no road reached the node: the DERP road: ..."; a line for each road that failed would be the first of its kind.
+- Exit codes: `derp:TICKET` ends with 255, as it does for each other carriage that fails and as `iroh:TICKET` does; the
+  stream of `each`, `job` and `run` is not reached (69), as the iroh road's stream is; `node://NAME` keeps its 69 when
+  no road reached the node.
+- The ask for podcrates (a COORD issue `(to podcrates)`, for the lead to file): `pod-derp`'s `Dialer::link` takes a
+  bound for the whole attempt across servers (or a `Dialer` setting of it), says each server missed as a
+  `pod_core::Event` (so `-v` names it, as `podssh ssh -v` promises), and a `PeerGone` of `NOT_HERE` at the ticket's own
+  server, after the node was there, ends the attempt at that server at once.
+
+## Done
+
+Drafted 2026-12-09 (DRAFT T-1208; nothing built or run, each result UNVERIFIED):
+
+- `crates/podssh-cli/src/ssh/derp_wait.rs` (new, `derp::wait`): `FIRST_ANSWER` (15 s), `silent` (the line: "the node did
+  not answer through SERVER [or the servers after it] in 15 s: it may be offline"), `within` (a future in a limit),
+  `first_link` (the seam with the limit), `first`, and `carry` (the session from a first link).
+- `crates/podssh-cli/src/ssh/derp.rs`: `connect` (`derp:TICKET`) takes the first link in the bound before SSH starts; at
+  the bound one line, "derp:KEY: the DERP road: the node did not answer ...", and 255. `reach` does the same and returns
+  `NotReached` with 69.
+- `crates/podssh-cli/src/ssh/roads.rs`: the DERP road of the race of `node://NAME` is `wait::first`: at the bound it
+  fails with the line, and the next road of the order starts. `crates/podssh-cli/src/ssh/iroh/record.rs`: the same for
+  the DERP road of a member's record.
+- Tests, `crates/podssh-cli/src/ssh/derp_wait_tests.rs`:
+  `the_first_answer_is_bounded_and_an_answer_or_a_refusal_in_time_is_kept` (table: answers at once, at 1 s, at 14 s,
+  refused first, never), `an_offline_node_at_a_stand_in_server_ends_the_derp_road_at_the_bound` (pod-derp's stand-in
+  with no node behind the ticket, three servers, a limit of 2 s: the line, under 6 s),
+  `the_next_road_is_asked_once_the_derp_road_s_bound_ran_out` (`in_turn` with a fallback after the DERP road: the
+  fallback carries it, at the bound): UNVERIFIED.
+- The manual: `crates/podssh-cli/src/man/notes_ssh.rs`, a sentence on the 15 s in the paragraphs of `derp:TICKET` and of
+  `--derp-ticket` (the paragraphs reflowed, the file's length kept). `llms-full.txt` waits for a build.
+- `docs/STATUS.md`: a row marked UNVERIFIED after T-1164's; `docs/cli.md`: the 15 s in the two bullets of the DERP road.
+- Waits: the build, `cargo test -p podssh-cli --lib ssh::derp`, clippy `-D warnings`, `cargo todo remap
+  crates/podssh-cli/src/ssh/derp.rs` (the Premise's lines moved), and the live check: with the node's unit stopped,
+  `podssh ssh user@NAME -- 'echo ok'` ends within about 15 s and the order's last road with the line.
