@@ -281,7 +281,11 @@ pub fn run_keygen(args: &KeygenArgs, out: &mut dyn Write, err: &mut dyn Write) -
             return EXIT_USAGE;
         };
         let path = Path::new(file);
-        return if args.print_public { print_public(path, out, err) } else { print_fingerprint(path, out, err) };
+        return if args.print_public {
+            print_public(path, out, err)
+        } else {
+            crate::keygen_convert::fingerprint(path, out, err)
+        };
     }
     generate(args, out, err)
 }
@@ -467,21 +471,6 @@ fn no_directory(path: &Path) -> Option<String> {
         Ok(_) => Some(format!("{} is not a directory", dir.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(format!("no such directory: {}", dir.display())),
         Err(e) => Some(format!("{}: {}", dir.display(), podssh_ws::text::said(&e))),
-    }
-}
-
-/// `-l`: the fingerprint line `ssh-keygen -l` prints, for a public key line
-/// or the public half of a private key.
-fn print_fingerprint(path: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    match crate::keygen_convert::load_key(path, false) {
-        Ok(key) => {
-            let _ = writeln!(out, "{}", keygen::fingerprint_line(key.public_key()));
-            0
-        }
-        Err(why) => {
-            let _ = writeln!(err, "podssh keygen: {why}");
-            EXIT_FAILED
-        }
     }
 }
 

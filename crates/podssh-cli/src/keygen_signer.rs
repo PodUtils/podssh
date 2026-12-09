@@ -39,8 +39,9 @@ pub(crate) fn signer(path: &Path, agent_only: bool) -> Result<(Signing, Option<C
     open_private(path, &text).map(|key| (Signing::Key(Box::new(key)), None))
 }
 
-/// The certificate in `-f`, when its first line is one.
-fn certificate_line(text: &str) -> Option<Certificate> {
+/// The certificate in `-f`, when its first line is one; `-l` and `-e` read
+/// it too (T-1212).
+pub(crate) fn certificate_line(text: &str) -> Option<Certificate> {
     let line = text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#'))?;
     Certificate::from_openssh(line).ok()
 }

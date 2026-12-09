@@ -8469,6 +8469,27 @@ c1-cert.pub` prints the fingerprint with `(ED25519-CERT)`. `-y` and `-e` refuse 
 
 `cargo test -p podssh-cli --test keygen_cert`: `-l` of a certificate equals `ssh-keygen -l`.
 
+## Decision
+
+Each mode does what OpenSSH 9.6's `ssh-keygen` does, measured on 2026-12-09: `-l -f X-cert.pub` prints the certified
+key's fingerprint, the comment of the certificate's line ("no comment" for none) and `(ED25519-CERT)`; `-e` writes the
+certificate's blob in RFC 4716 with the comment "256-bit ED25519-CERT, converted by USER@HOST from OpenSSH", and with
+`-m PKCS8` or `PEM` the certified key (an RSA or ECDSA key; an Ed25519 key has no such form there either). `-y` of a
+certificate fails in `ssh-keygen` too ("Load key ...: error in libcrypto"); podssh's line names `-L`, which prints a
+certificate. The alternative that lost, a line naming `-L` for `-e` as well: `ssh-keygen -e` exports a certificate, and
+the armour was already podssh's.
+
+## Done
+
+Draft, 2026-12-09: `crate::keygen_convert::load` reads a certificate line (before a public key line, with
+`keygen_signer`'s `certificate_line`) for `-l` and `-e`, and refuses it for `-y` with a line that names `-L`;
+`-l` moved to `keygen_convert::fingerprint`; `podssh_ssh::convert::export_certificate` writes RFC 4716 through the armour
+that `export` uses. The rows of `-l` and `-e` and the note of `-e` say it. Test:
+`a_certificate_is_read_by_l_and_e_as_ssh_keygen_reads_it` (tests/keygen_cert.rs: Ed25519 and ECDSA, matched to
+`ssh-keygen -l` and to `ssh-keygen -e` but its Comment line, where the host has `ssh-keygen`).
+UNVERIFIED: `cargo test -p podssh-cli --test keygen_cert`, `cargo test -p podssh-cli --lib keygen_convert man`, clippy;
+`llms-full.txt` written again (`podssh man --llms full`).
+
 # T-1213: The smaller lines and documents of `agent` and `keygen` from the fifth outside pass
 
 **Source:** the fifth outside black-box pass of T-809, 2026-12-09
