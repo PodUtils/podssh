@@ -286,7 +286,8 @@ pub const SERVE: &[&str] = &[
      not used is passed over and said. The next login meets the new set; a session that logged in goes \
      on, under the rules it logged in with. A file that is gone or cannot be read, or no key at all, \
      keeps the set before, and one line on stderr says why; a reload that took says how many lines are \
-     used now. The other settings are the command line's, and a restart changes them. Under --stdio, a SIGHUP \
+     used now. A login with a key that no line lists reads the file again when its time changed, once a \
+     second at most; a key added later logs in. The other settings are the command line's, and a restart changes them. Under --stdio, a SIGHUP \
      that comes with the end of the input is the client's end, as OpenSSH hangs up its ProxyCommand when it \
      exits: it reads nothing and says nothing. A client that closes the connection after its login, with or \
      without a disconnect, ends it with no line.",

@@ -252,7 +252,7 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
         Err(refusal) => return refused(err, refusal),
     };
     let keys = match sources.read(err) {
-        Ok(authorized) => Keys::new(authorized),
+        Ok(authorized) => crate::serve_keys_watch::watched(Keys::new(authorized), &sources),
         Err(refusal) => return refused(err, refusal),
     };
     let policy = match args.policy.as_deref().map(client_policy).transpose() {

@@ -47,17 +47,62 @@ const TICK: Duration = Duration::from_millis(50);
 /// The keys that may log in, shared by each connection of one server and
 /// replaced whole by a reload.
 #[derive(Debug, Clone)]
-pub struct Keys(Arc<RwLock<Arc<Authorized>>>);
+pub struct Keys {
+    set: Arc<RwLock<Arc<Authorized>>>,
+    /// Reads the keys' file again when it changed (T-1189); none where the
+    /// keys do not come from a file.
+    again: Option<Again>,
+}
+
+/// What a refused key asks of the keys' source: a new set when the source
+/// changed since its last read, else none. The source bounds its own rate.
+#[derive(Clone)]
+struct Again(Arc<dyn Fn() -> Option<Authorized> + Send + Sync>);
+
+impl std::fmt::Debug for Again {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Again")
+    }
+}
 
 impl Keys {
     pub fn new(authorized: Authorized) -> Keys {
-        Keys(Arc::new(RwLock::new(Arc::new(authorized))))
+        Keys::from(Arc::new(authorized))
+    }
+
+    /// The keys, with `again` asked at each refused key, as sshd reads its
+    /// file for each connection (T-1189).
+    pub fn with_again(self, again: impl Fn() -> Option<Authorized> + Send + Sync + 'static) -> Keys {
+        Keys { again: Some(Again(Arc::new(again))), ..self }
+    }
+
+    /// Whether a refused key can be a key added since the last read.
+    pub fn rereads(&self) -> bool {
+        self.again.is_some()
+    }
+
+    /// At a key that no line lists: when the source changed, take its new
+    /// set as a SIGHUP would (with `ends`, ending what the set no longer
+    /// lets in; each such end said by `say`); whether a set was taken.
+    pub fn refresh(&self, control: &Control, ends: bool, say: &dyn Fn(&str)) -> bool {
+        let Some(set) = self.again.as_ref().and_then(|again| (again.0)()) else {
+            return false;
+        };
+        match super::live::reload(self, control, set, ends) {
+            super::live::Reloaded::Taken(ended) => {
+                for one in ended {
+                    say(&format!("the keys were read again: {one}"));
+                }
+                true
+            }
+            super::live::Reloaded::Refused => false,
+        }
     }
 
     /// The set of this moment.
     pub fn current(&self) -> Arc<Authorized> {
         // A writer that panicked left a whole set: the swap is one store.
-        match self.0.read() {
+        match self.set.read() {
             Ok(set) => set.clone(),
             Err(poisoned) => poisoned.into_inner().clone(),
         }
@@ -71,7 +116,7 @@ impl Keys {
             return false;
         }
         let new = Arc::new(authorized);
-        match self.0.write() {
+        match self.set.write() {
             Ok(mut set) => *set = new,
             Err(poisoned) => *poisoned.into_inner() = new,
         }
@@ -112,7 +157,7 @@ impl Keys {
 
 impl From<Arc<Authorized>> for Keys {
     fn from(authorized: Arc<Authorized>) -> Keys {
-        Keys(Arc::new(RwLock::new(authorized)))
+        Keys { set: Arc::new(RwLock::new(authorized)), again: None }
     }
 }
 

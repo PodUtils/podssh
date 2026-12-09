@@ -4549,8 +4549,8 @@ a pair, and no gateway that routes a stock `ssh` client by its user name.
 ## Premise
 
 - Read: `podssh serve` ignores the login name: "the login name selects nothing: the key alone decides"
-  (`crates/podssh-ssh/src/server/handler/auth.rs:132-141`). It refuses a key before a signature
-  (`crates/podssh-ssh/src/server/handler/auth.rs:103-129`), which is the check that sshpiper lacks.
+  (`crates/podssh-ssh/src/server/handler/auth.rs:129-138`). It refuses a key before a signature
+  (`crates/podssh-ssh/src/server/handler/auth.rs:103-126`), which is the check that sshpiper lacks.
 - Read: who may reach which node is the net's policy (T-430), signed by its owner; a gateway's table
   would be a second table.
 - Read in the report, not verified here: sshpiper stops the downstream handshake after the service
@@ -4788,7 +4788,7 @@ which of two writers' bytes reach the pty.
 ## Premise
 
 - Read: `podssh serve` gives each session channel its own pty and child, and the login name selects
-  nothing (`crates/podssh-ssh/src/server/handler/auth.rs:132-141`,
+  nothing (`crates/podssh-ssh/src/server/handler/auth.rs:129-138`,
   `crates/podssh-ssh/src/server/handler.rs:315-338`); `--listen` is T-124, still open.
 - Read: the attach of T-158 refuses "a second client unless take" (`TODO/resume.md` T-158's Done); there
   is no viewer with a different right.
@@ -8462,7 +8462,7 @@ flag_table`, clippy: passed.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** blocked
 
 ## Problem
 
@@ -8485,10 +8485,43 @@ derp:...` with the ticket from the node's log. The issue's bar is one command on
 2. Else, or also: `up` and `net join` print the ticket line that the owner's `podssh net add NAME KEY --derp-ticket` takes.
 3. A test: a member with no ticket in the document is reached over a stand-in DERP server.
 
+## Decision
+
+Approach 2 alone: each node of the DERP road (`podssh node`, `serve NAME`, and so `up`) says, after its ticket line,
+`for the net's owner: podssh net add NAME KEY --derp-ticket TICKET` (`net::lookup::add_line_unless_held`; not said
+when the net held already names this very ticket). Lost: a client-side road made from the key (impossible, above);
+a ticket that the node puts in the document itself (the owner's key alone signs the document, Q63). What would
+close the bar of "one command on the node": a derivation of the DERP key from the node's public key (an
+Ed25519 to X25519 map, as `crypto_sign_ed25519_pk_to_curve25519` does), or the node's DERP key in its signed
+join request; both change `pod-derp` and the ticket, so they are PodUtils/podcrates' (COORD `(to podcrates)`).
+
+Done in part, 2026-12-09 (merged by the lead; drafted by a worker): approach 2 of the Decision. `net/lookup.rs`: `add_line`,
+`add_line_unless_held` and the test `the_owner_s_line_is_one_line_that_net_add_reads_back`; the line is written in
+`node_derp.rs` and `node_serve_roads.rs` after the ticket line. At the merge the lead removed a `clone` of a `Copy` key
+and put a host of `example.com` in the test's ticket.
+
+- `cargo test -p podssh-cli --lib net::lookup`: 3 passed. `--test serve_openssh` 9, `--test man_page` 12: passed.
+  clippy `-D warnings` of the workspace's packages and `cargo fmt --check`: clean.
+- The rest (a client that reaches a member with no ticket) is blocked: see the Blocker.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib derp`: a member with no ticket gets a road on the default servers; a run on the test
 machine as T-1164 did, with no `--derp-ticket`.
+
+## Blocker
+
+PodUtils/podcrates: a DERP key that a client can compute from a node's public key, or the node's DERP key in its
+signed join request; both change `pod-derp` and the ticket. Asked by COORD-172 (GitHub #409). When a tag has it,
+podssh takes it and tries the default DERP servers for a member with no ticket (approach 1).
+
+## Correction
+
+The Premise's second line is wrong for the DERP road. A ticket is the node's key, its DERP key and a server
+(`Ticket` of `pod-derp`, `ticket.rs:24`), and the node's DERP key is derived from the seed of its identity
+(`key.rs`, `Secret::of_node`, an HKDF of the secret seed). A client that has only the member's public key cannot
+compute the DERP public key, and a DERP server sends only to a key that it knows. So approach 1 cannot be done in
+podssh, and a ticket cannot be made from a key and no server: the server is the smaller part.
 
 # T-1189: A key added to `authorized_keys` after serve started is refused with no word of SIGHUP
 
@@ -8497,7 +8530,7 @@ machine as T-1164 did, with no `--derp-ticket`.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8516,6 +8549,30 @@ connection, so a user who knows sshd adds the key and is refused with no hint.
    that the keys were read at the start and SIGHUP reads them again.
 2. A test: a key added to the file after the start logs in.
 
+## Decision
+
+The hook sits in `Keys` (`podssh-ssh`, `server/stop.rs`) and is given by the cli (`serve_keys_watch.rs`): the handler
+asks it only at `Admission::Unlisted`, so a key that a line names and refuses is not read for. The hook reads the
+sources as a SIGHUP does and takes the set with `live::reload`, so `--revoke-ends-sessions` still ends the sessions
+of a key that the file dropped, each said. One `Mutex` holds the last look and the time seen: sessions that come
+at once take one read. Lost: reading for each connection (sshd's way: costly for a busy server, and a changed
+mtime is the cheaper sign); a hash of the content (a file changed in the same mtime tick is missed until SIGHUP).
+A change between the start's read and the baseline stat is left to SIGHUP.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib serve_keys`: a key added after the start logs in; a file that did not change is not read again.
+
+## Done
+
+2026-12-09 (merged by the lead; drafted by a worker). `serve_keys_watch.rs` (`Watch`, `watched`),
+`Keys::with_again`, `rereads` and `refresh` (`crates/podssh-ssh/src/server/stop.rs`), `Served::admit` in
+`handler/auth.rs`, the refusal line's hint, one manual sentence in `man/notes_serve.rs`. At the merge the lead moved the
+tests' module inside `serve_keys_watch.rs` (the draft declared it at the crate's root, where `super::*` named the root)
+and removed an unused import.
+
+- `cargo test -p podssh-cli --lib serve_keys`: 7 passed, among them the table of `Watch::due`, a key added after the
+  start logs in while an unchanged file is not read again, and no hook for keys of no file.
+- `cargo test -p podssh-ssh --lib server::`: 209 passed. `cargo test -p podssh-ssh --test serve_options`: 12 passed
+  (the refusal line's hint). clippy `-D warnings` and `cargo fmt --check`: clean.
+- Waits for T-251: a planted defect (a `Watch` that never reads) in the build image.

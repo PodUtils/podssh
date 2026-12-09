@@ -53,6 +53,11 @@ fn back_to_keys() -> Auth {
 /// The audit log's words for a key that no line lists.
 const UNLISTED: &str = "not an authorized key";
 
+/// What the operator's line adds to the refusal of a key when the keys come
+/// from a file: it is read at the start, when it changes, and at SIGHUP.
+const UNLISTED_HINT: &str =
+    " (the keys file is read at the start and when it changes, once a second at most; SIGHUP reads it again)";
+
 /// The audit log's words for a connection that a reload or a policy ended.
 const ENDED: &str = "the connection was ended";
 
@@ -81,13 +86,24 @@ impl Served {
     /// lines name and refuse is said with each line's reason, as the client
     /// hears only "Permission denied".
     pub(super) fn admit(&self, key: &PublicKey) -> Result<Arc<Rules>, String> {
-        match self.authorized.admit(key, &Context::now(self.settings.peer)) {
+        let at = Context::now(self.settings.peer);
+        let mut admission = self.authorized.admit(key, &at);
+        // A key added to the file since the last read: sshd would see it,
+        // so read the file again once (the source bounds its rate, T-1189).
+        if matches!(admission, Admission::Unlisted) {
+            let say = |line: &str| self.settings.say(line);
+            if self.authorized.refresh(&self.control, self.settings.revoke_ends_sessions, &say) {
+                admission = self.authorized.admit(key, &at);
+            }
+        }
+        match admission {
             Admission::Admitted(rules) => Ok(rules),
             // Said too, as the client hears only "Permission denied": a
             // client's line names no key. russh's bound of tries per
             // connection bounds these lines.
             Admission::Unlisted => {
-                self.settings.say(&format!("key {} refused: {UNLISTED}", crate::known_hosts::fingerprint(key)));
+                let hint = if self.authorized.rereads() { UNLISTED_HINT } else { "" };
+                self.settings.say(&format!("key {} refused: {UNLISTED}{hint}", crate::known_hosts::fingerprint(key)));
                 Err(UNLISTED.to_string())
             }
             Admission::Refused(reasons) => {

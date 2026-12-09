@@ -67,10 +67,12 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
 8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). The five drafts of the second
    outside pass of 2026-12-04 (#1128 to #1132) are on `main` (2026-12-09); their history stays on `draft/merge-1128`.
-   T-1182, T-1177, T-1183, T-1187 and T-1186 are on `main` (T-1187 waits for its dispatched runs). No draft waits: the drafts
-   of T-1188 and T-1189, T-1184 and T-1185, T-1166, T-1172 and T-1168, and the take of podcrates `v0.91.0`, were never pushed
-   and were lost with the last container (2026-12-09). Their entries are `open`; the lead makes them again in this order,
-   T-1188 and T-1189 first (`w-t1188`).
+   T-1182, T-1177, T-1183, T-1187, T-1186, T-1189 and T-1188 (its rest blocked on COORD-172) are on `main` (T-1187 waits
+   for its dispatched runs). The drafts were not lost: the lead that made them still runs (2026-12-09), and each draft that
+   waits is pushed as `draft/<branch>`, in the order of its merge: T-1184 and T-1185 (`w-t1184`, `eab931f`, `9aa06eb`);
+   T-1166 (`w-t1166`, `637f015`); T-1172 (`w-t1172`, `6be02c6`); T-1168 (`w-t1168`, `916d0fe`); the take of podcrates
+   `v0.91.0` (`take-091`); T-1157 (`w-t1157`, `610bc0e`, after the take); T-1192 (`w-t1192`, `3dd68d1`). A worker drafts
+   T-1158 (`w-t1158`). A second session takes none of these entries.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -110,7 +112,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1122 entries: 14 open, 22 partial, 20 blocked, 1066 done.
+`TODO/INDEX.md` holds 1122 entries: 12 open, 22 partial, 21 blocked, 1067 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

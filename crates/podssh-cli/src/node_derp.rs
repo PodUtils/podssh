@@ -393,6 +393,9 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         servers::fleet_note(road.home())
     );
     let _ = writeln!(err, "podssh node: {label}: ticket {}", road.ticket);
+    if let Some(line) = crate::net::lookup::add_line_unless_held(&label, &public, &road.ticket) {
+        let _ = writeln!(err, "podssh node: {label}: {line}");
+    }
     if let Door::Allow(allow) = &door {
         let _ = writeln!(err, "podssh node: {label}: {}", crate::channel::who_may(Some(allow.as_path())));
     }

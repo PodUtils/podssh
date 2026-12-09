@@ -130,6 +130,20 @@ pub fn derp_ticket(name: &str) -> Option<Ticket> {
     member.key.matches(&ticket.node).then_some(ticket)
 }
 
+/// The line that gives the owner the command that puts a node's DERP ticket
+/// in the net (T-1188). The ticket cannot be made from the key: the node's
+/// key on the server comes from its secret seed, so a client has nothing to
+/// dial until the document holds the ticket.
+pub fn add_line(name: &str, key: &podssh_relay::identity::PublicKey, ticket: &Ticket) -> String {
+    format!("for the net's owner: podssh net add {name} {key} --derp-ticket {ticket}")
+}
+
+/// [`add_line`], or none when the net held already has this very ticket for
+/// `name`: the owner has nothing to do then.
+pub fn add_line_unless_held(name: &str, key: &podssh_relay::identity::PublicKey, ticket: &Ticket) -> Option<String> {
+    (derp_ticket(name).as_ref() != Some(ticket)).then(|| add_line(name, key, ticket))
+}
+
 /// The check of a node's key by the net: `None` when the net does not name
 /// `label`; else whether `key` is the member's, and why not.
 pub fn check_key(label: &str, key: &podssh_relay::identity::PublicKey) -> Option<Result<(), String>> {
@@ -148,6 +162,25 @@ pub fn check_key(label: &str, key: &podssh_relay::identity::PublicKey) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The owner's line is one line that `net add` reads back: the key and
+    /// the ticket name the same node.
+    #[test]
+    fn the_owner_s_line_is_one_line_that_net_add_reads_back() {
+        use podssh_relay::derp::{Key, Server};
+        use podssh_relay::identity::PublicKey;
+        let key = PublicKey([7; 32]);
+        let ticket = Ticket { node: key, derp: Key([8; 32]), server: Server::parse("derp.example.com").unwrap() };
+        let line = add_line("worker-1", &key, &ticket);
+        assert!(!line.contains('\n'));
+        let words: Vec<&str> = line.split(' ').collect();
+        let at = words.iter().position(|w| *w == "--derp-ticket").unwrap();
+        assert_eq!(&words[at - 3..at - 1], ["add", "worker-1"]);
+        assert_eq!(words[at - 1], key.to_string());
+        assert_eq!(Ticket::parse(words[at + 1]).unwrap(), ticket);
+        // With no net held in the test, nothing is held: the line is said.
+        assert_eq!(add_line_unless_held("worker-1", &key, &ticket), Some(line));
+    }
 
     #[test]
     fn the_refusal_of_a_removed_name_is_one_line_that_names_what_to_do() {

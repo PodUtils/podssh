@@ -96,6 +96,11 @@ impl Sources {
         self.gateway.clone()
     }
 
+    /// The files that the keys are read from, for the watch of T-1189.
+    pub(crate) fn files(&self) -> &[(PathBuf, bool)] {
+        &self.files
+    }
+
     /// The keys of each source now, each line that is not used said on
     /// `err` and passed over (T-114). No key at all is a refusal (78): a
     /// server that nobody can log in to is a setup that went wrong.
