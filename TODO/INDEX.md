@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1134 entries: 18 open, 25 partial, 21 blocked, 1070 done.**
+**1135 entries: 19 open, 25 partial, 21 blocked, 1070 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 7 | 5 | 6 | 140 | 158 |
-| P2 | 5 | 15 | 7 | 406 | 433 |
+| P2 | 6 | 15 | 7 | 406 | 434 |
 | P3 | 6 | 5 | 8 | 520 | 539 |
-| **All** | 18 | 25 | 21 | 1070 | 1134 |
+| **All** | 19 | 25 | 21 | 1070 | 1135 |
 
 ## Entries
 
@@ -1210,3 +1210,4 @@ repository and CI).
 | [T-1201](relay.md) | P3 | S | M10 | chore | open | A relay failure says each host's own note once: `Failure::lines_unsaid` of podcrates v0.91.0 |
 | [T-1202](relay.md) | P3 | S | M10 | feature | open | `--lease-file` and a relay session budget, the settings that pod-relay v0.91.0 offers |
 | [T-1203](ws.md) | P3 | S | M10 | chore | open | podssh's copy of the node name's causes goes: pod-core's `NameError` says the same words |
+| [T-1204](repo.md) | P2 | S | M10 | defect | open | `hostc interop` failed once at random: the node's tunnel was up, the client's CONNECT to its name got squid's 503 |

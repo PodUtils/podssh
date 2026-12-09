@@ -8776,3 +8776,44 @@ Approach 1: `server::child::default_signals` (each action to its default, an emp
 `ctrl_c_ends_the_command_when_serve_started_with_sigint_ignored` (`crates/podssh-ssh/tests/serve_pty.rs`) runs the
 Ctrl-C test again in a test process that starts with SIGINT and SIGQUIT ignored: it passed, and failed with the reset
 planted out. clippy `-D warnings` of podssh-cli and podssh-ssh and `cargo fmt --check`: clean.
+
+# T-1204: `hostc interop` failed once at random: the node's tunnel was up, the client's CONNECT to its name got squid's 503
+
+**Source:** the run of `hostc interop` at `9f2d6ef` (run 48282365016, attempt 1 failed, attempt 2 passed), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`the_binary_s_node_behind_hostc_s_server_carries_a_session_of_ssh_with_the_pair_s_road_down`
+(`crates/podssh-cli/tests/hostc_road.rs`) exited 255 where 0 was asked: the node said its tunnel was up
+(`mjnsh4syfz97u65t.hostc.test`), and the client's `CONNECT mjnsh4syfz97u65t.hostc.test:443` through the job's squid
+(`127.0.0.1:3128`, names by dnsmasq at `127.0.0.2`) got "503 Service Unavailable". wrangler's log shows no request for
+that name, so the 503 is squid's own (a name it could not resolve or a host it could not reach), not hostc's server. The
+rerun passed with no change. Two more things the log shows:
+
+- The client called the name "the localhost.run road, a last fallback: ... a tunnel's name at localhost.run" where the
+  node had said "the hostc road": the client's words for a kept name of a test zone are wrong, and they may be wrong for a
+  real hostc name too.
+- The node printed the name `mjnsh4syfz97u65t` while wrangler's log has the tunnel `5upgn7568xtafnyq`: two ids of one
+  run that do not match, or two tunnels.
+
+## Premise
+
+- UNVERIFIED: the workflow (`.github/workflows/` of hostc interop) starts dnsmasq and squid and reads no answer of
+  dnsmasq for a name of the zone before the tests; the test waits for the node's line, not for the name to resolve.
+
+## Approach
+
+1. Find the 503's cause: run the job's harness locally (squid, dnsmasq, caddy and wrangler as the workflow starts them),
+   or read squid's `access.log`/`cache.log` in the job on a failure (print them in the failure's tail).
+2. Wait in the harness until a name of the zone resolves through dnsmasq and squid reaches caddy, before the tests.
+3. Make the client's words for a hostc name say the hostc road (the name's zone, or the kept name's road), with a test.
+4. Explain the two tunnel ids, or make them one.
+
+## Prove
+
+`hostc interop` passes ten runs in a row by dispatch; the client's line names the hostc road.
