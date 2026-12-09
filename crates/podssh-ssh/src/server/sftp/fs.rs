@@ -316,8 +316,9 @@ mod tests {
         let m = std::fs::symlink_metadata(&dir).unwrap();
         let line = long_name("top", &m, 0);
         assert!(line.starts_with('d'), "{line}");
-        // A new directory with one below it has three links.
-        assert_eq!(&line[12..15], "  3", "{line}");
+        // The link count that the file system gives: three for a new directory
+        // with one below it on ext4, one on btrfs.
+        assert_eq!(&line[12..15], format!("{:>3}", m.nlink()), "{line}");
         assert!(line.ends_with(" top"), "{line}");
         let _ = std::fs::remove_dir_all(&dir);
     }

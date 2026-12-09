@@ -8682,7 +8682,7 @@ exists (`scripts/`, `.github/`, `docs/`; the old versions remain only in the his
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8691,16 +8691,16 @@ capabilities inside a user namespace, `/run/user/0` a tmpfs owned by a mapped ui
 OpenSSH, Dropbear and tmux installed) seven targets fail. Each is a real defect of podssh or a test that assumes its
 host; each is fixed or made to skip with a true line.
 
-1. `mux` `a_deep_cache_puts_the_socket_in_the_short_place` (`crates/podssh-cli/tests/mux.rs:419`): the socket went to
+1. `mux` `a_deep_cache_puts_the_socket_in_the_short_place` (`crates/podssh-cli/tests/mux.rs:421`): the socket went to
    `/run/user/0/podssh/mux/...`, where the test wants another short place.
 2. `node_restart_service` `a_service_node_waits_out_a_409_past_30_s_and_a_node_in_a_terminal_ends_at_30_s`
-   (`crates/podssh-cli/tests/node_restart_service.rs:94`): the node in a terminal kept waiting out the 409 (3599 s)
+   (`crates/podssh-cli/tests/node_restart_service.rs:96`): the node in a terminal kept waiting out the 409 (3599 s)
    where it should end at 30 s.
 3. `persist_forwards` `ctrl_c_ends_persist_n_as_interrupted_up_and_waiting` and
    `w_and_l_say_a_down_target_and_a_policy_s_refusal_alike` (`crates/podssh-cli/tests/persist_forwards.rs:381`):
    podssh did not end at SIGINT.
 4. `serve_tty` `where_a_listener_already_stands_serve_answers_the_tty_by_ptrace`
-   (`crates/podssh-cli/tests/serve_tty.rs:194`): serve closed the connection at the key exchange.
+   (`crates/podssh-cli/tests/serve_tty.rs:205`): serve closed the connection at the key exchange.
 5. `sftp_resume` `an_interrupted_put_goes_on_from_its_part_there` (`crates/podssh-cli/tests/sftp_resume.rs:154`): the
    put continued its part at byte 0, the whole 30 MB having gone at 20 MiB/s before the interruption landed.
 6. `ssh_args` `ssh_user::binary::podssh_user_names_the_login_before_user_and_the_user_database` and
@@ -8735,8 +8735,32 @@ each passes on a fresh test machine of the fleet, as root and as uid 1000, and i
 
 ## Done
 
-Partial, 2026-12-09. Approach 1 is done: `server::child::default_signals` (each action to its default, an empty mask)
-runs in each child's `pre_exec` (`child.rs`, `pty_child.rs`; privsep's helper calls the same), and
+2026-12-09. Each item read on a run of the suite in tmux on the test machine at `f638031` (its log in `.work/machine/`
+of the session, not in git), and each fix run there again and on the session's host:
+
+1. `mux` `a_deep_cache_puts_the_socket_in_the_short_place`: `XDG_RUNTIME_DIR` is a short place of its own
+   (`serve_where`'s and the cache's places), so the socket went to `/run/user/0/podssh/mux/`. The test now removes
+   `XDG_RUNTIME_DIR`, so the last short place is the one under test. Passed on the machine and here.
+2. `node_restart_service`: the node in a terminal ran past 45 s after "for 2 s more": `pod-relay`'s backoff after a
+   `409` is not bounded by the window. That is T-1193 (podssh's own bound) and COORD-172's ask 1 (#409). The test's wait
+   for the service's age line is now 70 s, as the crate's backoff (up to 45 s) can put the first `409` past the minute
+   that much later. The run of the first lead's own earlier log that said 3599 s was the service's line, not the node's.
+3. `persist_forwards`: passed in tmux; its two failures came from the ignored SIGINT of item 8.
+4. `serve_tty` `where_a_listener_already_stands_serve_answers_the_tty_by_ptrace`: the machine's own seccomp filter
+   holds a listener, so the test's wrapper could not add its own (exit 71) and serve never started. The test now runs
+   serve with no wrapper where the wrapper is refused and serve's own notification is refused too (the host is then the
+   case under test), and says that it did not run where only the wrapper fails. 3 passed on the machine and here.
+5. `sftp_resume`: passed in tmux; not seen again.
+6. `ssh_args` `ssh_user::binary`: as root the test ran the binary as another uid, which could not open it under
+   `/root` (mode 0700). The test now takes another uid only where each directory above the binary and the binary let
+   others in. 3 passed on the machine and here.
+7. `job_far`: T-1190.
+8. Approach 1 (above, the signal reset): done and planted.
+9. `server::sftp::fs`'s long-name test: btrfs gives a directory one link, not three. The test now wants the link count
+   that the file system gives. 4 passed on the machine and here.
+
+Approach 1: `server::child::default_signals` (each action to its default, an empty mask) runs in each child's
+`pre_exec` (`child.rs`, `pty_child.rs`; privsep's helper calls the same), and
 `ctrl_c_ends_the_command_when_serve_started_with_sigint_ignored` (`crates/podssh-ssh/tests/serve_pty.rs`) runs the
 Ctrl-C test again in a test process that starts with SIGINT and SIGQUIT ignored: it passed, and failed with the reset
-planted out. Waits: items 1 to 6 and 9, read on a run of the suite in tmux on a test machine (started at `f638031`).
+planted out. clippy `-D warnings` of podssh-cli and podssh-ssh and `cargo fmt --check`: clean.

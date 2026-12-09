@@ -178,7 +178,18 @@ fn where_a_listener_already_stands_serve_answers_the_tty_by_ptrace() {
     let dir = scratch("tty-held");
     let wrapper = dir.0.join("listener_held.py");
     std::fs::write(&wrapper, LISTENER_HELD).unwrap();
-    let wrapper = format!("python3 '{}'", wrapper.display());
+    // A host whose own filter already holds a listener (a sandbox, a test
+    // machine) refuses the wrapper's (71): serve meets EBUSY there with no
+    // wrapper, which is the case under test.
+    let held = std::process::Command::new("python3").arg(&wrapper).arg("true").status().is_ok_and(|s| s.success());
+    let wrapper = match (held, notify_here()) {
+        (true, _) => Some(format!("python3 '{}'", wrapper.display())),
+        (false, false) => None,
+        (false, true) => {
+            eprintln!("did not run: the wrapper could not hold a listener, and serve's own would stand");
+            return;
+        }
+    };
     let keys: &[(u64, &[u8])] = &[
         (2500, b"test -t 0 && echo TTY-YES-$(stty size | tr ' ' x)\r"),
         (500, b"test -t 3 3</dev/tty && echo DEVTTY-$((1+1))\r"),
@@ -190,7 +201,7 @@ fn where_a_listener_already_stands_serve_answers_the_tty_by_ptrace() {
         (500, b"echo LESS-DONE-$?\r"),
         (500, b"exit 9\r"),
     ];
-    let ((text, code), err) = session_in(" --pty notify --shell /bin/bash", keys, Some(&wrapper));
+    let ((text, code), err) = session_in(" --pty notify --shell /bin/bash", keys, wrapper.as_deref());
     assert!(err.contains("answered by ptrace"), "serve took the ptrace route: {err}");
     assert!(text.contains("TTY-YES-24x80"), "test -t 0 and stty size, traced: {text:?}");
     assert!(text.contains("DEVTTY-2"), "/dev/tty opens as the socket's copy, and is a tty: {text:?}");

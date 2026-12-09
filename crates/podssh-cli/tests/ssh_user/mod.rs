@@ -85,10 +85,23 @@ mod binary {
         if me != 0 {
             return (me, entry_name(me));
         }
+        // Another uid runs the binary only where each directory above it and
+        // the file let others in (a build under /root, mode 0700, does not).
+        if !others_may_run(std::path::Path::new(env!("CARGO_BIN_EXE_podssh"))) {
+            return (0, entry_name(0));
+        }
         match entries().into_iter().find(|(uid, _)| *uid != 0) {
             Some((uid, name)) => (uid, Some(name)),
             None => (0, entry_name(0)),
         }
+    }
+
+    /// Whether a uid of no group of the file's may run it: the bit x of
+    /// "others" on the file and on each directory above it.
+    fn others_may_run(bin: &std::path::Path) -> bool {
+        use std::os::unix::fs::PermissionsExt;
+        let Ok(bin) = bin.canonicalize() else { return false };
+        bin.ancestors().all(|p| std::fs::metadata(p).is_ok_and(|m| m.permissions().mode() & 0o001 != 0))
     }
 
     /// `podssh ssh -G` of a host as `uid`, with each user variable removed

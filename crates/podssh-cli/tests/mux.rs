@@ -405,6 +405,8 @@ fn a_deep_cache_puts_the_socket_in_the_short_place() {
     let with_deep = |mut cmd: Command| {
         // The working directory too: its .podssh is a place of the cache.
         cmd.env("PODSSH_CACHE_DIR", deep.join("cache")).env("HOME", &deep).env("TMPDIR", &deep).current_dir(&deep);
+        // XDG_RUNTIME_DIR is a short place of its own: without it, the last one.
+        cmd.env_remove("XDG_RUNTIME_DIR");
         cmd
     };
     let host = format!("ssh://{}", s.host);

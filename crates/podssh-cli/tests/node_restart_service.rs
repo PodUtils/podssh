@@ -89,8 +89,10 @@ fn a_service_node_waits_out_a_409_past_30_s_and_a_node_in_a_terminal_ends_at_30_
     assert!(ended.is_some_and(|s| !s.success()), "{ended:?}: {}", by_hand_lines.lock().unwrap());
     assert!(service.0.try_wait().unwrap().is_none(), "{}", service_lines.lock().unwrap());
 
-    // Past a minute, the service says how long the relay has held the name.
-    let aged = wait_for(&service_lines, "the relay has held this name for 1 min", Duration::from_secs(40));
+    // Past a minute, the service says how long the relay has held the name:
+    // at its first 409 past the minute, which the crate's backoff (up to 45 s,
+    // jittered) can put that much after it.
+    let aged = wait_for(&service_lines, "the relay has held this name for 1 min", Duration::from_secs(70));
     assert!(aged, "{}", service_lines.lock().unwrap());
     assert!(!service_lines.lock().unwrap().contains("online"), "{}", service_lines.lock().unwrap());
 

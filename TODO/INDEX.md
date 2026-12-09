@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1123 entries: 13 open, 22 partial, 21 blocked, 1067 done.**
+**1124 entries: 14 open, 21 partial, 21 blocked, 1068 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 6 | 6 | 6 | 139 | 157 |
+| P1 | 7 | 5 | 6 | 140 | 158 |
 | P2 | 6 | 13 | 7 | 404 | 430 |
 | P3 | 1 | 3 | 8 | 520 | 532 |
-| **All** | 13 | 22 | 21 | 1067 | 1123 |
+| **All** | 14 | 21 | 21 | 1068 | 1124 |
 
 ## Entries
 
@@ -1197,5 +1197,6 @@ repository and CI).
 | [T-1188](serve.md) | P1 | S | M10 | defect | blocked | `podssh ssh NAME` finds no road to a node that `podssh up` started, until the owner adds its DERP ticket by hand |
 | [T-1189](serve.md) | P2 | S | M10 | defect | done | A key added to `authorized_keys` after serve started is refused with no word of SIGHUP |
 | [T-1190](multi.md) | P1 | S | M10 | defect | done | The job tests' harness ends the user's own tmux server when the suite runs inside tmux |
-| [T-1191](repo.md) | P1 | M | M10 | defect | partial | The whole suite on a fresh Debian 13 host, as root in a user namespace: seven targets fail |
+| [T-1191](repo.md) | P1 | M | M10 | defect | done | The whole suite on a fresh Debian 13 host, as root in a user namespace: seven targets fail |
 | [T-1192](mesh.md) | P1 | S | M10 | defect | open | The upterm interop has failed in each run since it was added: upterm 0.41's session IDs and its certificate's name |
+| [T-1193](reverse.md) | P1 | S | M10 | defect | open | A node in a terminal ends at the end of its 409 window, not a whole backoff after it |

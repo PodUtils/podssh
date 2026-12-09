@@ -7021,3 +7021,39 @@ cargo test -p podssh-cli --lib relay_reverse_host
 
 PodUtils/podcrates: the `Exit` in `pod_relay::reverse::node` (COORD-167, GitHub #403). podssh does not edit the taken
 crate.
+
+# T-1193: A node in a terminal ends at the end of its 409 window, not a whole backoff after it
+
+**Source:** T-1191's runs on a test machine of the fleet (#407), 2026-12-09; COORD-172 (#409), ask 1
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A node run by hand that meets the relay's `409` should end at its 30 s (T-416, T-1154). On the test machine, the node of
+`node_restart_service` said "connecting again, for 2 s more" and still ran at 45 s: after a `409`, `pod-relay` sleeps
+its backoff (15 to 45 s, jittered, once it has grown), and the time left of the window does not bound that sleep.
+
+## Premise
+
+- Read, at podcrates `ccfca29` (the same at `v0.91.0`): `PodUtils/podcrates:crates/pod-relay/src/reverse/node.rs` computes `left` at a
+  `409` and returns `Next::Reconnect`; the reconnect then sleeps `crate::open::backoff(retry)` with no bound by `left`.
+  The crate is podssh's by a tag, and podcrates does its work (Rule Q3).
+
+## Approach
+
+1. podssh bounds the window itself until the crate does: the node already sees each `409` line (`pair_say`,
+   `node_conflict::Conflict`); for a node in a terminal, the stop future that podssh gives `reverse::run`
+   (`crates/podssh-cli/src/node.rs`, `upgrade::stop`) also ends at the first `409` plus `first_conflict`, and that end
+   is said and exits as the crate's `Exit::NameInUse` does (the same line and the same code). A service keeps the
+   crate's wait.
+2. Take the tag of podcrates whose `pod-relay` bounds the wait after a `409` by the window's time left (COORD-172, ask
+   1); then the guard of step 1 stays as a second path.
+3. Bring the bound of the test (`ends_within`, 45 s) to the window and a margin.
+
+## Prove
+
+`cargo test -p podssh-cli --test node_restart_service`, five runs in a row; a unit test of the guard's deadline.
