@@ -7353,7 +7353,7 @@ Merged 2026-11-26 from the worker's draft and built: the relay's tests with the 
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** blocked
 
 ## Problem
 
@@ -7377,9 +7377,22 @@ export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --test relay_serve_lease
 ```
 
+## Blocker
+
+PodUtils/podcrates: the relay role is podcrates' to build (the owner's ruling "Relays", 2026-12-08, `docs/decisions.md`;
+COORD-169, #405), and podssh changes `crates/podssh-relay/src/serve/` and `crates/podssh-cli/src/relay_serve/` for fixes
+only. The single-use lease and the renewal of a pair are new features of the role: they go into `pod-relay-serve`, as
+PodUtils/podcrates#277 asks, and podssh takes them with the role's port. The start condition, T-722, is blocked too.
+
 ## Start condition
 
 T-722 is done: the lease header exists on both roads.
+
+## Correction
+
+2026-12-09, the second lead: the entry was `open`, but since the ruling "Relays" its work is no longer podssh's to do in
+place; set to `blocked` on podcrates, as the Blocker says. podssh's part, once the port lands, is the command line of
+`podssh relay lease --scope bootstrap-pair` and its test (`relay_serve_lease`).
 
 
 # T-1084: A client takes a relay role's session budget above 64 MiB, and the role's road window grows to 16 MiB

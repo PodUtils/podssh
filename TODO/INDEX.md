@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1137 entries: 2 open, 19 partial, 22 blocked, 1094 done.**
+**1137 entries: 1 open, 19 partial, 23 blocked, 1094 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 5 | 6 | 147 | 158 |
-| P2 | 1 | 11 | 8 | 415 | 435 |
+| P2 | 0 | 11 | 9 | 415 | 435 |
 | P3 | 1 | 3 | 8 | 528 | 540 |
-| **All** | 2 | 19 | 22 | 1094 | 1137 |
+| **All** | 1 | 19 | 23 | 1094 | 1137 |
 
 ## Entries
 
@@ -1086,7 +1086,7 @@ repository and CI).
 | [T-1077](serve.md) | P2 | M | M5 | feature | done | `podssh verify-access`: an end-to-end check of each configured road |
 | [T-1078](serve.md) | P2 | L | M5 | feature | done | SSH certificates: user CAs and host certificates in `podssh serve`, and `@cert-authority` at the client |
 | [T-1079](mesh.md) | P2 | M | M10 | feature | done | `podssh net mint-token`: a join with no person at both ends |
-| [T-1080](relay.md) | P2 | M | M10 | feature | open | `podssh relay lease --scope bootstrap-pair` and the renewal of a pair at the relay role |
+| [T-1080](relay.md) | P2 | M | M10 | feature | blocked | `podssh relay lease --scope bootstrap-pair` and the renewal of a pair at the relay role |
 | [T-1081](config.md) | P2 | S | M10 | feature | done | A secret file is refused when others can read it or it is a link |
 | [T-1082](multi.md) | P2 | L | backlog | feature | done | `podssh mux`: one warm session for each host, held by a daemon, on Windows too |
 | [T-1083](serve.md) | P2 | L | M5 | feature | done | `podssh serve`: a channel window that grows with the path, and a pipelined SFTP server |
