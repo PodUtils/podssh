@@ -5659,3 +5659,38 @@ result after it. The harness's `kill-server` reached the user's server, not the 
 it, `cargo test -p podssh-cli --test job_far` left that server answering `has-session`; the planted old harness
 (`HEAD~1`'s file) ended it at `two_jobs_run_and_a_stop_of_one_leaves_the_other`. The test of tmux passed; three tests
 of jobs with no tmux fail on this host alone, by its guard on `rm` ("to remove ..."), as before.
+
+# T-1225: The lines and leftovers of `mux`, `job`, `detached` and `session` from the sixth outside pass
+
+**Source:** the sixth outside black-box pass of T-809 (a tester with a debug binary of `main` at `5ba2419`, the documents alone, against OpenSSH's sshd on the loopback), 2026-12-09
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+1. `mux start -p 22002` while a mux of the same host as typed runs (to 22001): "runs already ... took none of the
+   connection flags", exit 0; the line does not name `-p` (it names `-L`), and the next `mux exec` reaches 22001.
+2. `job` of a job whose tmux session was killed: "lost: no status, and nothing runs it, as after a restart of the host"; the
+   cause is a guess.
+3. `detached stop` of a run with `--restart` lists it "ended, exit 0" after SIGTERM; without `--restart`, `ended: -`,
+   `exit: -`, as the manual says of a killed run.
+4. The manual: `detached status` prints `title: pod-agent`, and each background podssh shows as `pod-agent` in `ps`.
+5. The manual: the log of `--detach --detach-name NAME` is `detached/VERB-PID.log`, not `NAME.log`.
+6. Leftovers: `sessions/NAME.sock.lock` stays after each `session start` that ended; `detached/*.json`, `*.lock` and
+   `*.log` gather with no prune; a mux master killed with `-9` leaves `KEY.sock` and `KEY.host` until a later `list`, and
+   `mux stop` of it does not remove them.
+
+## Premise
+
+- UNVERIFIED: each as the tester saw it at `5ba2419`.
+
+## Approach
+
+Each item: the true line or behaviour, the manual's sentence, or the removal of what is left; a test where they share a rule.
+
+## Prove
+
+`cargo test -p podssh-cli` of the targets of `mux`, `job`, `detached` and `session`.

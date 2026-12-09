@@ -6274,3 +6274,132 @@ cargo run -q -p podssh-cli -- man --llms full > llms-full.txt
   file.
 - clippy passed once a later commit read the part of `sftp_resume` by `std::slice::from_ref`
   (`cloned_ref_to_slice_refs`).
+
+# T-1221: `podssh mv` of one local file named twice copies it twice and removes it after the first
+
+**Source:** the sixth outside black-box pass of T-809 (a tester with a debug binary of `main` at `5ba2419`, the documents alone, against OpenSSH's sshd on the loopback), 2026-12-09; reproduced by the second lead
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`podssh mv m2 ./m2 HOST:/dir/`: "2 copied (6 B), 1 failed", "./m2 could not be checked after the copy (./m2: No such
+file or directory), so podssh did not remove it", exit 66; the source is gone after the first copy. The manual: "One file
+named twice is refused (exit 64)". A remote file named twice is refused (64).
+
+## Premise
+
+- UNVERIFIED: the check of a file named twice compares the operands as typed, or for the remote side alone; `m2` and
+  `./m2` are one local file.
+
+## Approach
+
+1. Before any copy, two local sources that are one file (by device and inode on Unix, by the canonical path elsewhere)
+   are refused with one line naming both, exit 64.
+2. A table test: `m2 m2`, `m2 ./m2`, `m2 DIR/../m2`, a hard link of `m2`.
+
+## Prove
+
+`cargo test -p podssh-cli --test cp_cli` (or the target of `mv`): each is refused with 64 and nothing is copied.
+
+# T-1222: An `sftp` glob `get` that meets a remote name that is not UTF-8 says the file does not exist, and stops the batch
+
+**Source:** the sixth outside black-box pass of T-809 (a tester with a debug binary of `main` at `5ba2419`, the documents alone, against OpenSSH's sshd on the loopback), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+A remote `in/bad\xffname`; the batch line `get "/srv/in/*" gl3`: "Fetching /srv/in/bad<U+FFFD>name ..." then "stat
+/srv/in/bad?name: no such file or directory (the server says: No such file)", exit 66; the later matches are not fetched.
+`podssh cp -r` of the same tree says "not copied: the name is not UTF-8, and SFTP names are text here" and copies the rest.
+
+## Premise
+
+- UNVERIFIED: the glob's matches are made text (with U+FFFD) before the `stat`, so the name asked is not the name that is
+  there.
+
+## Approach
+
+1. A match whose name is not UTF-8 is skipped with `cp`'s line, and the other matches are fetched; the exit says one was
+   not copied (66), as `cp -r` does.
+2. A test against a server of the tests with such a name.
+
+## Prove
+
+`cargo test -p podssh-cli --test sftp_cli` (or its target): the glob fetches the others and says the one.
+
+# T-1223: `sftp`'s `put` and `get` do not take a new connection when the session breaks, as `cp` does
+
+**Source:** the sixth outside black-box pass of T-809 (a tester with a debug binary of `main` at `5ba2419`, the documents alone, against OpenSSH's sshd on the loopback), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** M
+**Status:** partial
+
+## Problem
+
+A server session killed during `put big /srv/bigk` of a `-b` batch: "R/bigk: write at 9400320: the server closed the SFTP
+session", exit 70, no new connection, and the line does not name the part and its record. `podssh cp` and `scp` in the
+same case say "a new connection in 0.6 s (1 of 5)" and finish. The manual: "get and put copy as podssh cp does".
+
+## Premise
+
+- UNVERIFIED: `sftp` holds one session for the batch and its copy has no reconnect.
+
+## Approach
+
+1. A `put` or `get` whose session breaks takes a new connection and resumes, as `cp` does, and the batch goes on in the
+   new session; or the manual says that `sftp` does not, and the line names the part and its record and `reput`/`reget`.
+   Write the choice in `## Decision`.
+2. A test of a session cut mid-put.
+
+## Prove
+
+`cargo test -p podssh-cli --test sftp_cli`.
+
+# T-1224: The smaller lines and documents of `cp`, `mv`, `scp` and `edit` from the sixth outside pass
+
+**Source:** the sixth outside black-box pass of T-809 (a tester with a debug binary of `main` at `5ba2419`, the documents alone, against OpenSSH's sshd on the loopback), 2026-12-09
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+1. A missing local directory with a slash (`... nodir/`) says "nodir/: Not a directory", exit 73; without the slash,
+   "no such directory: nodir".
+2. A copy that fails after its first byte keeps a part (`.NAME.podssh-*.part`) and its last line does not name it, where
+   an interrupt and `--timeout` do; the manual says "a failure removes the temporary file".
+3. `edit` whose editor removed the copy says the directory "stays", which holds no change.
+4. A lone FIFO named as a source fails (66, "not a regular file"); the manual says a FIFO is skipped with one line and no
+   failure, as OpenSSH's do (OpenSSH's `scp` fails on a lone one).
+5. `mv` of several sources within one server is refused (64, "a copy from server to server takes one source at a time"),
+   where the server renames each; the manual names no such limit for `mv`.
+6. `mv` of a missing source says the "different hosts ... not atomic" warning first, and "No such file or directory" in
+   capitals, where `cp` says it in its own words.
+7. The manual: `cp` and `scp` replace a read-only destination file by rename, where OpenSSH's `scp` fails.
+8. The manual: `cp H:/f H:/f` is taken (a rewrite through a temporary file), where `mv` of the pair is refused.
+9. A destination of the loopback (`127.0.0.1`) is tried through the relay first, which reaches the relay's own loopback,
+   then directly; the line or the manual should say why, or the loopback go direct.
+
+## Premise
+
+- UNVERIFIED: each as the tester saw it at `5ba2419`.
+
+## Approach
+
+Each item: the true line, the behaviour of the manual, or the manual's sentence; a table test where items share a rule.
+
+## Prove
+
+`cargo test -p podssh-cli` of the targets of `cp`, `mv`, `scp` and `edit`.

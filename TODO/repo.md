@@ -7763,6 +7763,15 @@ done the same day. What it proves: these commands' documented forms, error paths
 `056a79c` from other work, COORD-183), a terminal (the testers had none), and ECH sealed end to end (the relay's path
 reset each sealed hello).
 
+2026-12-09, item 3, a sixth outside pass (two agents with the debug binary of `main` at `5ba2419`, README, `docs/` and
+`podssh man`, no source; OpenSSH's `sshd` on the loopback, `--direct`; the same three variables at `no`; 7 and 5
+minutes), on `cp`, `mv`, `scp`, `sftp`, `edit`, `run`, `each`, `job`, `session`, `mux`, `ssh -f`, `--detach` and
+`detached`. No panic, no hang, no "(os error N)", no exit code outside EXIT STATUS; bytes matched after each copy (50 MiB,
+sparse, trees, interrupts and resumes), and exit codes, streams and signals passed through `run`, `each`, `job` and
+`mux`. Findings: `mv` of one local file named twice (T-1221), an `sftp` glob over a name that is not UTF-8 (T-1222),
+`sftp` with no new connection after a break (T-1223), and the smaller lines, documents and leftovers (T-1224, T-1225).
+What it does not prove: a relay road for these commands, a terminal's own behaviour, and Windows.
+
 # T-820: podssh's copies of shared code, as podcrates named them (COORD-131)
 
 **Source:** PodUtils/podcrates#221 (COORD-131, 2026-11-17, to all): the owner's ruling "Shared code" and podcrates'
