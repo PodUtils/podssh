@@ -8682,7 +8682,7 @@ exists (`scripts/`, `.github/`, `docs/`; the old versions remain only in the his
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8732,3 +8732,11 @@ host; each is fixed or made to skip with a true line.
 
 `cargo test -p podssh-cli --test mux --test node_restart_service --test persist_forwards --test serve_tty --test sftp_resume --test ssh_args`:
 each passes on a fresh test machine of the fleet, as root and as uid 1000, and in CI.
+
+## Done
+
+Partial, 2026-12-09. Approach 1 is done: `server::child::default_signals` (each action to its default, an empty mask)
+runs in each child's `pre_exec` (`child.rs`, `pty_child.rs`; privsep's helper calls the same), and
+`ctrl_c_ends_the_command_when_serve_started_with_sigint_ignored` (`crates/podssh-ssh/tests/serve_pty.rs`) runs the
+Ctrl-C test again in a test process that starts with SIGINT and SIGQUIT ignored: it passed, and failed with the reset
+planted out. Waits: items 1 to 6 and 9, read on a run of the suite in tmux on a test machine (started at `f638031`).
