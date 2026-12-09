@@ -18540,7 +18540,7 @@ Measured: `cargo test -p podssh-ws --lib` (85), `-p podssh-cli --lib` (1615), `-
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 

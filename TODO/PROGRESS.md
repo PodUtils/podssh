@@ -71,7 +71,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    2026-12-09 is on `main`, and its history stays on its `draft/<branch>` on GitHub (the five of the second outside pass of
    2026-12-04 on `draft/merge-1128`; the others on `draft/w-t*`). One lead works now. The first lead's session ended at its
    hand-off (`docs/HANDOFF.md`); it holds no entry, no worktree and no worker. This lead holds T-1226 (`job_far`'s three
-   tests on its container), T-1229 and T-1230 (the `macos` job's two, `w-t1229`). A session names an entry here before it touches it.
+   tests on its container), T-1229 and T-1230 (the `macos` job's two, `w-t1229`), T-1227 (`w-t1227`) and T-1228. A session names an entry here before it touches it.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -110,7 +110,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1161 entries: 3 open, 21 partial, 22 blocked, 1115 done.
+`TODO/INDEX.md` holds 1161 entries: 1 open, 23 partial, 22 blocked, 1115 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

@@ -8985,7 +8985,7 @@ Done 2026-12-09 (drafted in the worktree `w-t1220`, merged, built and run the sa
 **Milestone:** M5
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
