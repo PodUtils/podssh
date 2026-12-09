@@ -8188,7 +8188,15 @@ u1-cert.pub` removes the certificate.
 
 ## Premise
 
-- UNVERIFIED: how `agent remove FILE` matches identities (`crates/podssh-cli/src/agent/keys.rs`).
+- Verified at `crates/podssh-cli/src/agent/keys.rs` (`remove`): it sent `REMOVE_IDENTITY` for the plain key's blob only. The
+  agent keeps a certificate under the certificate's own blob (`vendor/russh/src/keys/agent/server.rs`, `certified_keypair`), so
+  the removal left it. True.
+
+## Correction
+
+`podssh agent add FILE` sends the key alone and never `FILE-cert.pub`; the tester's `ssh-add u1` was OpenSSH's, which sends
+both. The certificate in the agent comes from `ssh-add` or another client, so `remove` must handle it, but `add` itself is
+a separate gap (`ssh-add FILE` adds the certificate beside the key) that this entry does not close.
 
 ## Approach
 
@@ -8198,3 +8206,11 @@ u1-cert.pub` removes the certificate.
 ## Prove
 
 `cargo test -p podssh-cli --test agent`: the certificate goes with its key.
+
+## Done (draft)
+
+`agent/cert_remove.rs` reads `FILE-cert.pub`, skips it when absent, says one line when it is not a certificate or is of
+another key (not removed), and sends `REMOVE_IDENTITY` with the certificate's blob on a second connection; `FAILURE` (not
+held) is quiet. `remove CERTFILE` removes that certificate by its blob. Tests: two unit tests in `cert_remove.rs` and
+`crates/podssh-cli/tests/agent_cert_remove.rs`. The manual and `docs/cli.md` say it. UNVERIFIED: the build, the tests
+(`cargo test -p podssh-cli --lib agent` and `--test agent_cert_remove`) and clippy.
