@@ -1234,7 +1234,7 @@ repository and CI).
 | [T-1225](multi.md) | P3 | S | M10 | chore | done | The lines and leftovers of `mux`, `job`, `detached` and `session` from the sixth outside pass |
 | [T-1226](multi.md) | P2 | S | M10 | defect | done | Three tests of `job_far` fail on the second lead's container: the stop's `rm -rf` of the job's directory fails |
 | [T-1227](serve.md) | P2 | S | M5 | feature | done | `podssh serve --privsep auto` by default, as the owner ruled |
-| [T-1228](mesh.md) | P1 | M | M10 | feature | blocked | A member of the net logs in to a node by a rule `ssh` of the net's policy |
+| [T-1228](mesh.md) | P1 | M | M10 | feature | open | A member of the net logs in to a node by a rule `ssh` of the net's policy |
 | [T-1229](multi.md) | P2 | S | M10 | defect | done | `podssh forward open` to a macOS (BSD) host says that no process listens, where one does |
 | [T-1230](multi.md) | P2 | S | M10 | defect | done | `podssh job events` on a macOS host says a job that ended with 3 is lost |
 | [T-1231](serve.md) | P1 | S | M5 | defect | done | `podssh serve --pty no` still gives a session a real pty |

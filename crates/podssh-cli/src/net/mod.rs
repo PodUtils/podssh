@@ -42,6 +42,8 @@ mod join;
 mod join_token;
 // The names that the document held and holds no more (T-1163).
 pub mod gone;
+// A login by a rule `ssh` of the policy, at a node (T-1228).
+pub mod login;
 pub mod lookup;
 // Which key of a client the net names, as the owner's commands say it (T-1220).
 pub mod member_key;
@@ -51,6 +53,8 @@ pub mod mint;
 mod mint_token;
 pub mod policy;
 mod policy_cmd;
+// The words of a rule's `ssh`, and the login that it lets (T-1228).
+pub mod policy_ssh;
 pub mod token;
 // A node's net from a signed document at an https:// URL (T-715).
 pub mod remote;

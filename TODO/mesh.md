@@ -18540,7 +18540,7 @@ Measured: `cargo test -p podssh-ws --lib` (85), `-p podssh-cli --lib` (1615), `-
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** blocked
+**Status:** open
 
 ## Problem
 
@@ -18567,11 +18567,63 @@ logs in by a rule `ssh` of the net's signed policy alone, as Tailscale SSH does;
    user); the manual's notes of `net`, `up` and `serve`, and `docs/mesh.md`, say it; SECURITY.md says the grant.
 4. The refusal of T-1220 names the rule that would let the member in, beside the `authorized_keys` remedy.
 
+## Decision
+
+**The form: a field `ssh` on a rule, `{"from": [...], "to": [...], "ssh": ["USER", ...]}`.** Its words are `*` (each
+account but root), `root` (root alone: `*` and a name never take uid 0), or an account's name (1 to 32 of letters,
+digits, `.`, `_`, `-`, not first `-`, a last `$` allowed). The rule's `from` and `to` say who and which nodes (`to`
+read as the node with no route: a word `NODE`, `tag:TAG` or `*`; a route, an exit, a range or a relay takes no login,
+which `policy set` says). The rule also lets its reach, as every rule does. A word of another form, or an `ssh` that is
+no list of text (a later podssh's), takes nothing: the rule reads it as unread and allows nothing there.
+
+**Which user.** `podssh serve` runs each session as the one account that runs it, and the login name selects nothing
+(the ruling of T-1078 on a certificate's principal). So the rule is asked for that account (its name in the user
+database, root by its effective uid 0), never for the login name that the client sends. `podssh ssh node://NAME` with
+the laptop's own user name then reaches a VM whose account is `ubuntu`, where a rule names `ubuntu` or `*`.
+
+**Who.** The member is the key that the end-to-end channel proved in its handshake, carried from the channel's opening
+of the session's target to serve's connection (pod-e2e's `ends::opening`, podcrates `v0.93.0`), never a word of the
+client: not the login name, not an SSH key. A connection that no channel opened (`--no-e2e`, `--stdio`, `--listen`) has
+no grant. The node's own key comes from the same opening, so the node's name in the document is the channel's node.
+
+**How the client logs in.** By the method `none`, as Tailscale SSH: `podssh ssh` and OpenSSH ask `none` first. A key
+that no line lists is still refused by its own path, and its line names the rule that would let the member in. With
+`--totp`, the code is still asked after the grant. A shared shell's name (T-837) never logs in by the channel.
+
+**The version question.** No change of the document's version and no part in `requires`. `requires` names a part
+that *narrows* a rule, so that an older reader refuses the document instead of skipping a limit; `ssh` only *widens*,
+and an older podssh reads it as an unread field of the rule (`Rule::unread`, `crates/podssh-cli/src/net/policy.rs`),
+which then allows nothing at all (neither the login, which it never knew, nor the reach). That is the safe side. A
+`requires` would make an older node refuse the whole document and lock out each member; the owner's ruling "No legacy
+baggage before stable" allows a version move, but none is needed for safety. Said in the manual: on a net with older
+nodes, a rule of reach alone beside the rule `ssh` keeps them reachable.
+
+**A start with no key.** `podssh serve NAME` (not a gateway, not `--no-e2e`) on a host that holds a net starts with
+no authorized key (no refusal 78), as the bar of #396 is a fresh host whose user may have no `authorized_keys`; the
+node's line of its net says how many rules `ssh` reach it.
+
+Lost:
+
+- **A top-level `ssh` section of the policy**, as Tailscale's `ssh` list beside `acls`: an older podssh would read the
+  policy with the section skipped (no grant, and the reach kept). Lost because the owner's ruling names "a rule
+  `ssh`", one rule then says who, where and as whom, and `net policy check` and `diff` keep one evaluator; the cost
+  (an older node drops the reach of such a rule) is the safe side and said in the manual.
+- **The login name as the user** (Tailscale's form). serve never switches accounts, so a name other than the
+  account's would grant a shell of another account than the one named; refusing a login name that differs from the
+  account's would break `podssh ssh NAME`, whose default user is the client's own.
+- **A grant by any SSH key that the client offers.** It ties the grant to a key that proves nothing here; `none` is
+  what the channel's proof stands for.
+- **A podssh-side copy of pod-relay's `E2e` handler that passes the key**, to avoid the ask of podcrates: a second copy
+  of shared code (the owner's ruling "Shared code first"), and the DERP and iroh roads go through pod-e2e anyway.
+- **A map from the task's id to the key, filled by the node's `Admit`**: a task id may be used again, and a session
+  let in by a grant never calls `Admit`, so a stale key could log in a session of another; refused as unsafe.
+
 ## Prove
 
 ```sh
-cargo test -p podssh-cli --lib net::policy
-cargo test -p podssh-cli --test net --test net_policy
+cargo test -p podssh-cli --lib -- net::policy net::login
+cargo test -p podssh-cli --test net
+cargo test -p podssh-ssh --test serve_by_channel
 ```
 
 - A member with a rule `ssh` to the node as `user` logs in with no line in `authorized_keys`; as `root` with a rule
@@ -18579,11 +18631,80 @@ cargo test -p podssh-cli --test net --test net_policy
 - Live: the flow of #396 on a fresh VM of the fleet reaches a shell with no step but the owner's `net add` (and T-1188's
   ticket while it is blocked).
 
-## Blocker
+## Correction
 
-PodUtils/podcrates: COORD-185 (#424). `pod-e2e`'s `serve_asked` gives the code that opens a node's target no key of the
-session, so `serve` cannot know which member the channel proved. The draft (`draft/w-t1228`, `b4205961`) reads the asked
-`ends::opening()`, and builds once a tag of podcrates has it.
+- The Premise holds: at `origin/main` (`b89ac94a`), `crates/podssh-cli/src/net/policy.rs:39-48` is `Rule` with `from`,
+  `to`, `note` and `unread`, and `RULE_FIELDS` is `from`, `to`, `note`; a rule with a field that this podssh does not
+  read allows nothing (`Rule::lets`). serve's login (`crates/podssh-ssh/src/server/handler/auth.rs`, `admit`) asks
+  `authorized_keys`, a CA or a gateway, as T-1220's Correction says; russh's default refuses `none`.
+- What the Approach did not know: the key that the channel proved does not reach serve. Each road of `serve NAME` runs
+  the channel through pod-e2e's `ends::serve_asked`, which knows the peer (and gives it to `serve_routed`'s `open`),
+  but pod-relay's `reverse::E2e` (the pair's road and the tunnel's) calls `serve_node`, and podssh's `channel::piped`
+  (the DERP and iroh roads) does too, whose `open` takes no key; `node_serve::served_pipe` then starts serve with
+  none. This is in PodUtils/podcrates, which podssh took (Rule Q3): the ask is a task-local beside `ends::granted`,
+  `ends::opening() -> Option<Opening { peer, node }>`, set by `serve_asked` while `open` runs. podssh's side reads it
+  (`crates/podssh-cli/src/net/login.rs`, `by_channel`). COORD-185 (#424) asked it; podcrates `v0.93.0` has it.
+- Against the old draft (`b4205961`, written before the tag): PodUtils/podcrates:crates/pod-e2e/src/ends.rs at
+  `v0.93.0` has the shape that the draft assumed: `Opening { peer, node }`, both `pod_identity::PublicKey` and `Copy`,
+  and `opening()` `None` outside a target's open. `serve_asked` puts `open`'s call, not only its await, inside its
+  `OPENING.scope`, so `Sessions::open`'s synchronous `served_pipe` sees it; `serve_node` and `serve_routed` go
+  through it, so pod-relay's `E2e` and podssh's `channel::piped` (the pair's road, a tunnel's, DERP's and iroh's) set
+  it. The task-local does not cross `tokio::spawn`, so `served_pipe` reads it before serve's task, as the draft did.
+  No code changed for the API: the draft gains a test that `by_channel` is `None` outside an open, and a comment of
+  why `served_pipe` reads it first; "asked of podcrates" and "waits for the tag" leave the record, `docs/STATUS.md`
+  and the commit. The entry is no longer blocked: its Blocker went, and its Status is open until the build.
+- `--test net_policy` is no target: `tests/net_policy/` is a module of `tests/net.rs`. The Prove now runs `--test
+  net`, whose modules `net_policy` and `net_login` (new) it holds, `--lib net::login` beside `net::policy`, and
+  podssh-ssh's `--test serve_by_channel` for serve's side.
+
+## Done
+
+Draft (2026-12-09, worktree `w-t1228`; brought to podcrates `v0.93.0` on 2026-12-10, worktree `w-t1228b`; not built).
+UNVERIFIED until the build on `v0.93.0`.
+
+- The policy: `crates/podssh-cli/src/net/policy.rs` (`Rule::ssh`, `RULE_FIELDS` with `ssh`, an `ssh` of another form
+  unread, `Want::Login { node, user }`, `check` of a login by `policy_ssh` alone, `checked` of the words, the rule's
+  words with `, ssh as ...`); `crates/podssh-cli/src/net/policy_ssh.rs` (new: `Account`, `check_user`, `takes`,
+  `login`, `checked`, `logins_here`).
+- The node: `crates/podssh-cli/src/net/login.rs` (new: `by_channel` from `ends::opening`, `verdict` from the store,
+  `judge` on what was read); `crates/podssh-cli/src/node_serve.rs` (`served_pipe` serves by the channel where one
+  opened the session); `crates/podssh-cli/src/serve_node.rs` (`with_net_login`) and
+  `crates/podssh-cli/src/serve_keys.rs` (`Sources::net_login`): serve NAME with a net held starts with no key;
+  `crates/podssh-cli/src/net/admit.rs` (the node's line counts the rules `ssh` that reach it);
+  `crates/podssh-cli/src/ssh/resolve_env.rs` (`effective_uid` public).
+- serve: `crates/podssh-ssh/src/server/mod.rs` (`ByChannel`, `Granted`, `serve_by_channel`; no key and no channel
+  still refuses); `handler.rs` (`auth_none`, the connection's channel); `handler/auth.rs` (`none`: the grant, its line
+  and audit line with method `none`, `--totp` after it, never a shared shell's name nor an ended connection;
+  `unlisted_words`: the refusal of an unlisted key adds the channel's words; `Pending::method`).
+- `podssh net policy`: `check FROM USER@NODE` (`policy_cmd.rs`), and `diff` and `set` ask each login that a rule
+  `ssh` names (`policy_diff.rs`, `Target::Login`). `net::member_key::NODE_LINE` names the rule.
+- The manual: `notes_net.rs` (a paragraph, and the door paragraph), `notes_up.rs`, `notes_serve_node.rs`;
+  `docs/cli.md`, `docs/mesh.md`, `SECURITY.md`. `llms-full.txt` waits for a build.
+- Tests (UNVERIFIED): `net::login::tests::no_channel_opens_now_so_no_login_by_the_net` (`ends::opening` is `None`
+  outside a target's open, a spawned task too),
+  `net::login::tests::a_login_is_granted_only_by_a_rule_ssh_of_a_trusted_document_for_a_member` (the table:
+  a rule's user, `*` by a tag, `*` and root, uid 0 by another name, root by its word, a reach with no `ssh`, a key and
+  a node that are no member, no net, another key's signature, no signature, a copy too old, an ended document, no
+  policy, a later field, an `ssh` of another form),
+  `root_is_taken_only_by_its_word_and_a_name_only_by_its_account`, `a_rule_ssh_is_read_shown_and_checked_strictly`;
+  `net::policy_diff::tests::a_rule_ssh_widens_the_logins_that_it_lets_and_no_other`; `net::member_key` (the line);
+  `tests/net.rs` module `net_login` (`a_rule_ssh_is_set_and_checked_with_no_connection`,
+  `a_member_logs_in_to_serve_by_a_rule_ssh_with_no_key_and_another_is_told_the_rule`, on the stand-in relay); podssh-ssh
+  `tests/serve_by_channel.rs` (two tests, russh's client over pipes).
+- Waits, for the main session, on the take of `v0.93.0` (merged before this draft):
+  - `cargo todo counts` (the Status moved to open by hand: a worker types no count), then `cargo todo check`;
+  - `cargo build -p podssh-cli`, then the Prove: `cargo test -p podssh-cli --lib -- net::policy net::login
+    net::member_key`, `cargo test -p podssh-cli --test net`, `cargo test -p podssh-ssh --test serve_by_channel`, and
+    the whole `cargo test -p podssh-cli --lib` and `cargo test -p podssh-ssh` for what serve's `none` touches;
+  - `cargo test -p podssh-cli --test man_page --test flag_table` (the manual's paragraphs, 25 words a sentence);
+  - `cargo run -q -p podssh-cli -- man --llms index > llms.txt` and `cargo run -q -p podssh-cli -- man --llms full >
+    llms-full.txt` (SECURITY.md and the notes changed), then `cargo test -p podssh-cli --lib man::`;
+  - `cargo fmt -p podssh-cli -p podssh-ssh -- --check` and the clippy of `docs/development.md` ("Checks"), also with
+    `--features iroh-test`; `python scripts/check-repo.py`; `cargo todo remap` of each file whose cited lines moved
+    (`crates/podssh-cli/src/net/policy.rs`, `crates/podssh-ssh/src/server/handler/auth.rs`, `node_serve.rs`);
+  - CI's `windows` job (serve's server and the net's login compile there too);
+  - live, the flow of #396 on a fresh VM of the fleet: a member with a rule `ssh` for the VM's account reaches a shell
+    with no line in `authorized_keys`; `*` as root is refused; with no rule, T-1220's refusal names the rule.
 
 # T-1235: `net take`, `relay spec --document` and `relay serve --cert` read a file with no bound: `/dev/zero` exhausts memory, a FIFO hangs
 
