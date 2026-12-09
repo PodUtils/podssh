@@ -14,7 +14,11 @@ pub enum PtyMode {
     /// A tty that serve answers by seccomp's user notification, with no pty
     /// tried; else the request is refused (Linux on x86_64 and aarch64).
     Notify,
-    /// A real pty or a devpts instance; else the request is refused.
+    /// A real pty or a devpts instance; else the request is refused: no
+    /// tty that serve answers or emulates (the old meaning of `no`).
+    Kernel,
+    /// Each pty request refused, as sshd's `PermitTTY no` (T-1231): the
+    /// command or the shell runs on pipes.
     No,
 }
 
@@ -25,6 +29,7 @@ impl PtyMode {
             "auto" => Some(PtyMode::Auto),
             "line" => Some(PtyMode::Line),
             "notify" => Some(PtyMode::Notify),
+            "kernel" => Some(PtyMode::Kernel),
             "no" => Some(PtyMode::No),
             _ => None,
         }

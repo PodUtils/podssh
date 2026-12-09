@@ -201,7 +201,7 @@ async fn a_pty_shows_it_before_any_byte_of_the_shell() {
     let home = scratch("pty");
     let file = home.join("motd");
     std::fs::write(&file, TEXT).unwrap();
-    let handle = connect(&home, &file, PtyMode::No).await;
+    let handle = connect(&home, &file, PtyMode::Kernel).await;
     let mut shell = handle.channel_open_session().await.unwrap();
     shell.request_pty(true, "xterm", 80, 24, 0, 0, &[]).await.unwrap();
     shell.request_shell(true).await.unwrap();

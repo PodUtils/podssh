@@ -9070,9 +9070,42 @@ manual: `--pty no` refuses a pty request with its answer, and OpenSSH with `-tt`
 1. A pty request under `--pty no` is answered with failure, and the session runs with no pty, as sshd's `PermitTTY no`.
 2. A table test of the four modes against a pty request: `no` refused; `auto`, `line`, `notify` as the manual says.
 
+## Decision
+
+- `no` refuses each pty request (`grant_pty` returns false before any pty opens, and the handler answers
+  `channel_failure`), so OpenSSH with `-tt` says "PTY allocation request failed" and the command or the shell runs on
+  pipes, as sshd's `PermitTTY no`. The old meaning of `no` (a real pty or a devpts instance, nothing of serve's own)
+  stays as a new value, `kernel`: the tests of the kernel's pty (`kept_harness`, `share_harness`, `serve_motd`,
+  `serve_marks`, `serve_scope`) used it under the name `no`, and an operator who wants no emulated tty keeps it.
+- Lost: keep `no` as it was and only reword the manual. The word `no` reads as "no pty"; a tester read it so, and
+  the flag's own line ("no, the request refused") says it for each request.
+- Lost: drop the old meaning. It is the one way to forbid serve's own ttys (notify, ptrace, the line discipline)
+  and keep a real one; the tests above need it.
+
 ## Prove
 
 `cargo test -p podssh-ssh --test serve_pty` (or the target of serve's ptys); OpenSSH `ssh -tt` gets "PTY allocation request failed".
+
+## Correction
+
+The Premise was close but not exact: `no` was not the default. At `origin/main` `9bc5e7fc` the enum's doc said `No` is
+"a real pty or a devpts instance; else the request is refused", and `crates/podssh-ssh/src/server/pty_grant.rs` tried
+the host's pty for each mode but `line` and `notify`, and refused only after that failed (its arm `No`). So `no`
+was `auto` without serve's own ttys, and on a host with `/dev/ptmx` it was `auto` in each way a client saw.
+
+## Done
+
+Draft, 2026-12-09, not built: `PtyMode::No` refuses each pty request first
+(`crates/podssh-ssh/src/server/pty_grant.rs:26`), and `PtyMode::Kernel` (`--pty kernel`) keeps the old meaning
+(`crates/podssh-ssh/src/server/pty_mode.rs`); the tests that wanted the kernel's pty take `Kernel`. The flag's line,
+the manual (`notes_serve.rs`), `docs/cli.md` and the usage line ("--pty takes auto, notify, line, kernel or no") say
+it. A table test, `each_pty_mode_answers_a_pty_request_as_the_manual_says` in `crates/podssh-ssh/tests/serve_pty.rs`:
+the five modes against one pty request, then `exec`; under `no` a shell too, each on pipes with exit 0.
+UNVERIFIED: `cargo test -p podssh-ssh --test serve_pty --test serve_motd --test serve_marks --test serve_scope` and the
+kept and share tests; `cargo test -p podssh-cli --test serve_tty --test input_order --test flag_table --test man_page`;
+clippy. UNVERIFIED: `podssh serve --listen P --host-key hk --authorized-keys ak --pty no`, then
+`ssh -tt -p P u@127.0.0.1 tty` says "PTY allocation request failed" and prints "not a tty", and `ssh -tt` with no
+command gets a shell on pipes.
 
 # T-1232: `podssh serve --login-timeout` does not close a client that sent its version line and then nothing
 

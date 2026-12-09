@@ -42,7 +42,7 @@ fn each_refusal_of_an_input_comes_before_its_scan_its_child_and_its_unit() {
         (vec!["node", "lab", "--exit", "--routes", "8.8.8.0/24"], 64, "--routes 8.8.8.0/24: a public network", scan),
         // F10: serve's own words before its reaper's child.
         (vec!["serve", "--stdio", "--reap", "--listen", "127.0.0.1:0"], 64, "--stdio and --listen: give one of them", child),
-        (vec!["serve", "--listen", "127.0.0.1:0", "--reap", "--pty", "bad"], 64, "--pty takes auto, notify, line or no", child),
+        (vec!["serve", "--listen", "127.0.0.1:0", "--reap", "--pty", "bad"], 64, "--pty takes auto, notify, line, kernel or no", child),
         (vec!["serve", "--stdio", "--reap", "--keep-lease", "1h"], 64, "--keep-lease needs NAME", child),
         (vec!["serve", "--stdio", "--reap", "--shell", "/bin/sh", "--no-shell"], 64, "--shell and --no-shell", child),
         (vec!["serve", "--stdio", "--reap", "--privsep", "yes"], 64, "--privsep takes auto, require or no", child),

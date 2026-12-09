@@ -149,7 +149,7 @@ async fn on_a_pty(tool: Option<Tool>, command: &str) -> (String, Duration, Vec<S
     let settings = Settings {
         base_env: Some(vec![("PATH".into(), path)]),
         shell: Some("/bin/sh".into()),
-        pty: PtyMode::No,
+        pty: PtyMode::Kernel,
         scope: tool,
         say: Some(say),
         ..Settings::default()

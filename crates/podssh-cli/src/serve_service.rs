@@ -120,7 +120,7 @@ fn usage(args: &ServeArgs) -> Result<(), Refusal> {
     };
     crate::serve_listen::Plan::of(&args.listen, &caps)?;
     if let Some(value) = args.pty.as_deref().filter(|v| podssh_ssh::server::PtyMode::parse(v).is_none()) {
-        return Err(Refusal::usage(format!("--pty takes auto, notify, line or no, not {value:?}")));
+        return Err(Refusal::usage(format!("--pty takes auto, notify, line, kernel or no, not {value:?}")));
     }
     crate::serve_keep::lease(args.keep_lease.as_deref(), args.name.is_some())?;
     if args.no_shell && args.shell.is_some() {

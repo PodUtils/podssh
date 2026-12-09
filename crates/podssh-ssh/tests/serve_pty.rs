@@ -6,7 +6,8 @@
 //! pty interrupts the command; stdout and stderr come as one stream; each
 //! byte comes before the end; the client's EOF does not cut the output.
 //! Where no master opens here, each test says that it did not run; the
-//! refusal is `serve_exec`'s, with a master that is missing. The same
+//! refusal is `serve_exec`'s, with a master that is missing. Each `--pty`
+//! mode against one request: `no` refuses it on any host (T-1231). The same
 //! against OpenSSH's client: `podssh-cli`'s `tests/serve_openssh.rs`.
 
 #![cfg(unix)]
@@ -17,7 +18,7 @@ use std::time::{Duration, Instant};
 use podssh_ssh::keygen::{self, KeyKind};
 use podssh_ssh::russh::keys::{PrivateKey, PrivateKeyWithHashAlg};
 use podssh_ssh::russh::{self, client, Channel, ChannelMsg, Pty};
-use podssh_ssh::server::{self, pty, Authorized, Settings};
+use podssh_ssh::server::{self, pty, Authorized, PtyMode, Settings};
 
 /// A bound on each wait.
 const LIMIT: Duration = Duration::from_secs(30);
@@ -347,4 +348,65 @@ async fn devpts_with_no_master_a_pty_of_its_own_instance_serves_the_request() {
     read_to_close(&mut channel, &mut seen).await;
     assert!(seen.lines().iter().any(|l| l == "30 100"), "the trap saw the new size: {seen:?}");
     assert_eq!(seen.status, Some(0), "{seen:?}");
+}
+
+/// Whether serve answers a child's tty calls here (`--pty notify`).
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+fn notify_here() -> bool {
+    server::notify::probe().is_ok() || server::notify::probe_trace().is_ok()
+}
+
+#[cfg(not(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64"))))]
+fn notify_here() -> bool {
+    false
+}
+
+/// Each `--pty` mode against one pty request, then a command (and, under
+/// `no`, a shell too): whether the request is granted, and whether a
+/// program refused a pty still runs on pipes. `no` refuses on any host, as
+/// sshd's `PermitTTY no` (T-1231); the others as the manual says, where
+/// this host gives what they take (`None`: not asserted here).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn each_pty_mode_answers_a_pty_request_as_the_manual_says() {
+    let (kernel, notify) = (pty::open().is_ok(), notify_here());
+    let table: [(PtyMode, Option<bool>); 5] = [
+        (PtyMode::No, Some(false)),
+        (PtyMode::Kernel, kernel.then_some(true)),
+        // Auto ends at the line discipline: granted on any Unix host.
+        (PtyMode::Auto, Some(true)),
+        (PtyMode::Line, Some(true)),
+        (PtyMode::Notify, Some(notify)),
+    ];
+    for (mode, granted) in table {
+        // A shell on a tty ends only by its input's `exit`; on pipes by EOF too.
+        let starts: &[&str] = if mode == PtyMode::No { &["exec", "shell"] } else { &["exec"] };
+        for &start in starts {
+            let handle = connect_with(|s| Settings { pty: mode, shell: Some("/bin/sh".into()), ..s }).await;
+            let mut channel = handle.channel_open_session().await.unwrap();
+            channel.request_pty(true, "vt100", 80, 24, 0, 0, &[]).await.unwrap();
+            let command = "test -t 0 && echo TTY || echo PIPES; exit 0";
+            if start == "exec" {
+                channel.exec(true, command).await.unwrap();
+            } else {
+                channel.request_shell(true).await.unwrap();
+                channel.data(format!("{command}\n").as_bytes()).await.unwrap();
+                channel.eof().await.unwrap();
+            }
+            let mut seen = Seen::default();
+            read_to_close(&mut channel, &mut seen).await;
+            let pty_reply = seen.replies.first().copied();
+            if let Some(want) = granted {
+                assert_eq!(pty_reply, Some(want), "{mode:?} {start}: the pty's answer: {seen:?}");
+            }
+            assert_eq!(seen.replies.get(1), Some(&true), "{mode:?} {start}: the program starts: {seen:?}");
+            if mode == PtyMode::No {
+                assert!(seen.lines().iter().any(|l| l == "PIPES"), "{mode:?} {start}: no tty: {seen:?}");
+                assert!(!seen.lines().iter().any(|l| l == "TTY"), "{mode:?} {start}: {seen:?}");
+                assert_eq!(seen.status, Some(0), "{mode:?} {start}: {seen:?}");
+            }
+            if mode == PtyMode::Kernel && kernel {
+                assert!(seen.lines().iter().any(|l| l == "TTY"), "{mode:?} {start}: a real pty: {seen:?}");
+            }
+        }
+    }
 }

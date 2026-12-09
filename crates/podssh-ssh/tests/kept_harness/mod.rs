@@ -24,7 +24,7 @@ pub fn server(lease: Duration, keys: &[&PrivateKey]) -> Server {
     }
     let path = std::env::var_os("PATH").unwrap_or_else(|| "/usr/bin:/bin".into());
     let base: Vec<(OsString, OsString)> = vec![("PATH".into(), path)];
-    let settings = Settings { base_env: Some(base), pty: PtyMode::No, keep_lease: lease, ..Settings::default() };
+    let settings = Settings { base_env: Some(base), pty: PtyMode::Kernel, keep_lease: lease, ..Settings::default() };
     let owner = keys[0].clone();
     Server { keys: Keys::new(authorized), control: Control::new(), settings: Arc::new(settings), owner }
 }

@@ -135,7 +135,7 @@ fn pty_names_notify_among_its_modes() {
         .output()
         .expect("serve runs");
     assert_eq!(out.status.code(), Some(64));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("auto, notify, line or no"));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("auto, notify, line, kernel or no"));
 }
 
 /// A wrapper that installs a seccomp filter which allows each call and
