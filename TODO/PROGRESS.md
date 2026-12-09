@@ -73,6 +73,8 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    T-1166 (`w-t1166`, `637f015`); T-1172 (`w-t1172`, `6be02c6`); T-1168 (`w-t1168`, `916d0fe`); the take of podcrates
    `v0.91.0` (`take-091`); T-1157 (`w-t1157`, `610bc0e`, after the take); T-1192 (`w-t1192`, `3dd68d1`). A worker drafts
    T-1158 (`w-t1158`). A second session takes none of these entries.
+   A second lead (a session started 2026-12-09 09:47 UTC) takes none of them either; it holds the third outside
+   black-box pass of T-809 (funnel, share, proxy, pipe, chat, update and keygen, on `main`), and names each entry it takes here first.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
