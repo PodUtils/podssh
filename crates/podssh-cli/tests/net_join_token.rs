@@ -109,6 +109,8 @@ fn mint(owner: &Home, key: &str, file: &str, extra: &[&str]) -> String {
     let (rc, out, err) = owner.run(&args);
     assert_eq!(rc, 0, "{err}");
     assert!(!out.contains("\"key\"") && !err.contains("\"key\""), "a line holds the token: {out}{err}");
+    // Which key of this host's client the net needs (T-1220): this home has none yet.
+    assert!(err.contains("podssh net: this host has no client key yet"), "{err}");
     let mode = std::fs::metadata(file).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600, "the token's file");
     out.split(':').next().unwrap().to_string()

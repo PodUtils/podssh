@@ -87,6 +87,12 @@ pub const NET: &[&str] = &[
      (podssh node --derp, or unasked with no pair) whose key is a member needs no podssh node --allow: the net's \
      members are then its door alone, on each of its roads, as a DERP server lets any key send; its first line says \
      so.",
+    "A member is the key of the end-to-end channel, never an SSH key. A client's is client.key in the cache, or the \
+     file of --client-key. podssh ssh makes client.key at its first run, and podssh status --keys shows it. So the \
+     owner adds a client with podssh net add NAME KEY, KEY that key or its fingerprint. add warns when KEY is an \
+     SSH key of this host, as no node's door checks one. The net opens a node's door, never its login: podssh \
+     serve logs a key in only by its authorized keys. A refusal names the key that it saw and the command that \
+     adds it. mint-token also says whether this host's client key is a member.",
     "The net's policy says who may reach what, as Tailscale's ACLs do; with none, each member reaches each other. Its \
      owner writes it as a file of JSON, {\"tags\": {\"dev\": [\"phone\"]}, \"rules\": [{\"from\": [\"laptop\", \
      \"tag:dev\"], \"to\": [\"lab/web\"], \"note\": \"...\"}]}, and signs it into the net with policy set FILE (policy \

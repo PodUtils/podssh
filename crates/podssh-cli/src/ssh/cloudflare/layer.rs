@@ -267,7 +267,8 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let fingerprint = Identity::from_seed(&[1; 32]).public().to_string();
         assert!(said.contains(&format!("{SHOWN}: the node refused this client's key {fingerprint}")), "{said}");
-        assert!(said.contains("adds the key to the file of --allow"), "{said}");
+        assert!(said.contains("adds it to the file of --allow"), "{said}");
+        assert!(said.contains(&format!("podssh net add NAME {fingerprint}")), "{said}");
         assert_eq!(dials.load(Ordering::SeqCst), 0, "no key, no TARGET");
     }
 }

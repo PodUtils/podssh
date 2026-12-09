@@ -333,6 +333,12 @@ GitHub #396):
 - With no NAME (T-1181, unverified), `up` reads the net's document held here and takes the member whose name is
   LABEL of a `node-LABEL.key` in the cache and whose key is that file's. It makes no key; none or two matches is
   one line, 64 (`crates/podssh-cli/src/up_name.rs`).
+- Which key a member is (T-1220, unverified): the client's podssh key of the end-to-end channel (`client.key`, or
+  `--client-key`), never its SSH key; the owner adds it with `podssh net add NAME KEY`. The net is the node's door
+  and never its login: a login on `podssh up`'s node still takes the client's SSH key from the user's
+  `~/.ssh/authorized_keys`, as `podssh serve` takes it. A login by the net's membership alone is a change of the
+  security model, the owner's to rule (the question of T-1220's Decision). Each refusal names the key it saw and
+  the command that adds it.
 
 ## 4. The relay as a role of podssh
 

@@ -6691,6 +6691,16 @@ podssh net
   node --allow: the net's members are then its door alone, on each of its
   roads, as a DERP server lets any key send; its first line says so.
 
+  A member is the key of the end-to-end channel, never an SSH key. A client's
+  is client.key in the cache, or the file of --client-key. podssh ssh makes
+  client.key at its first run, and podssh status --keys shows it. So the owner
+  adds a client with podssh net add NAME KEY, KEY that key or its fingerprint.
+  add warns when KEY is an SSH key of this host, as no node's door checks one.
+  The net opens a node's door, never its login: podssh serve logs a key in only
+  by its authorized keys. A refusal names the key that it saw and the command
+  that adds it. mint-token also says whether this host's client key is a
+  member.
+
   The net's policy says who may reach what, as Tailscale's ACLs do; with none,
   each member reaches each other. Its owner writes it as a file of JSON,
   {"tags": {"dev": ["phone"]}, "rules": [{"from": ["laptop", "tag:dev"], "to":
@@ -13639,10 +13649,17 @@ podssh up
   taken.
 
   The node serves the DERP road, which needs no pair, and a pair kept under
-  NAME beside it. The net's policy is its door. With --allow FILE, the keys of
-  FILE may log in too. A tag is the owner's to give in the policy, so up has no
-  flag for one. A flag that podssh serve has and up has not stays on podssh
-  serve.
+  NAME beside it. The net's policy is its door. With --allow FILE, the podssh
+  keys of FILE pass that door too. A tag is the owner's to give in the policy,
+  so up has no flag for one. A flag that podssh serve has and up has not stays
+  on podssh serve.
+
+  The door checks a client's podssh key, never its SSH key. On the client it is
+  client.key in the cache, or the file of --client-key. podssh status --keys
+  shows it, in the row client. The owner adds it with podssh net add NAME KEY.
+  A login then takes the client's SSH key, as podssh serve takes it: a line of
+  this user's ~/.ssh/authorized_keys. The net's membership alone never logs a
+  key in. Each refusal names the key that it saw, and the command that adds it.
 
   With --service, the run becomes a service of this user that starts again
   whenever it ends. It is a user unit of systemd, else a LaunchAgent, else a
@@ -13654,9 +13671,9 @@ podssh up
   USER, so that the node runs at boot and after logout. A refusal or no
   loginctl is one line, and the install still succeeds with exit 0.
 
-  Each run says on stderr its name and its roads, one line each. With
-  --service, the lines of the installer follow: where the unit is, and the
-  command that removes it.
+  Each run says on stderr its name, its roads and which key of a client the net
+  names, one line each. With --service, the lines of the installer follow:
+  where the unit is, and the command that removes it.
 
   Usage: podssh up [OPTIONS] [NAME]
 
@@ -14097,6 +14114,46 @@ THE RELAY
       layer resumes on any road. -v names the road: over QUIC. PODSSH_QUIC says
       which hosts race it: by default a host that you named and that offered
       it; no turns it off.
+  iroh relays
+      The iroh road (podssh node --iroh, podssh ssh iroh:TICKET) has relays of
+      its own: https://use1-1.relay.n0.iroh.link.,
+      https://usw1-1.relay.n0.iroh.link., https://euc1-1.relay.n0.iroh.link.,
+      https://aps1-1.relay.n0.iroh.link., or those of --iroh-relay or
+      PODSSH_IROH_RELAY, the flag first. podssh asks /ping of each, in order,
+      through the proxy, 5 s at most each, and the first that answers is the
+      home relay; a node's ticket names it. A client asks the relay of the
+      ticket first. When none answers, iroh probes them all and takes the one
+      that answers fastest.
+  iroh record
+      A node of the iroh road keeps a record of its roads, signed with its key,
+      at a server of pkarr: https://dns.iroh.link/pkarr when its relays are
+      n0's, else the one of PODSSH_IROH_PKARR, and none with
+      PODSSH_IROH_PKARR=off. The record names its home relay in iroh's own
+      _iroh names, which iroh's tools read. In podssh's _podssh names, which
+      they pass by, it names its DERP home (its ticket, with --derp) and its
+      quick tunnel. It names its Pinggy tunnel (NAME#PIN, with --pinggy) and
+      its OpenTunnel name (with --opentunnel, once its tunnel is ready) there
+      too; no address of the host. The node puts it through the proxy at its
+      start, again when a road comes or moves, and each 5 minutes. A Pinggy
+      tunnel's name changes each hour. A node of --quick-tunnel, of the DERP
+      road alone, of --pinggy or of --opentunnel keeps the record of its road
+      at https://dns.iroh.link/pkarr too. It does not where PODSSH_IROH_PKARR
+      names another server or off. A client whose ticket's relay does not reach
+      the node within 10 s asks for the record, 10 s at most. It asks at once
+      when that relay does not answer /ping. It dials the relay that the record
+      names too; podssh ssh then says the node's ticket at that relay. podssh
+      ssh node://NAME of a member of the net, whose key the net names, asks it
+      once each road with a ticket failed. It then races each road that the
+      record names and no ticket gave: the iroh road, the DERP road, the quick
+      tunnel, and the OpenTunnel road where no OpenTunnel name is given or
+      kept; and the Pinggy road, last, with the record's address where
+      --pinggy-name gave none, as the record's signature makes its pin the
+      node's word. A record that the node's key did not sign is refused; of a
+      record, a DERP ticket of another key is set aside, and so is a quick
+      tunnel that is not one name under trycloudflare.com. So is a Pinggy
+      address that is not NAME#PIN, or an OpenTunnel name that is not
+      ROUTE.ID.DOMAIN of 100 bytes at most; and the end-to-end channel checks
+      the node's key on each road either way.
 
 RETIRED VARIABLES
   A PODSSH_ variable that a release stopped reading is refused while it is set
@@ -14444,6 +14501,36 @@ ENVIRONMENT
       endpoint's own hour. podssh cp goes on in a new tunnel a twelfth of it
       before its end, 30 s at least. Another value is a configuration error
       (78).
+  PODSSH_IROH_RELAY
+      The iroh relays, as --iroh-relay: https://HOST[:PORT], separated by
+      commas, in order. The flag wins; an empty value is no value, and a bad
+      one is a configuration error (78). With neither, the iroh relays that the
+      net's relay members serve on their own hosts come first, then n0's.
+  PODSSH_IROH_UDP
+      off: the iroh road takes no direct path, and its relay carries each byte,
+      as where UDP is refused. on: UDP is used once a socket binds, with
+      nothing sent, for a relay that runs no QUIC address discovery. Else UDP
+      is used once a datagram came back: a QUIC address discovery to the home
+      relay within 6 s of the start, before anything is dialled or served; with
+      none, the relay carries each byte. -v says which answer the road took,
+      and at a session's end which path carried it; podssh doctor's line iroh
+      UDP out gives the answer.
+  PODSSH_IROH_QUIC
+      The QUIC settings of the iroh road, at each end, and for a measurement of
+      one arm against another: tuned (rtt, window and streams; the default),
+      iroh (iroh's own), or words separated by commas: rtt (an initial round
+      trip of 100 ms, for 333 ms); window (an initial window of 32 packets, for
+      10); streams (receive windows of 8 MiB a stream and 16 MiB a connection);
+      and one of cubic (iroh's own), bbr or newreno. -v, and a node's lines,
+      say an arm that is not iroh's own. A bad value is a configuration error
+      (78).
+  PODSSH_IROH_PKARR
+      The server of pkarr where a node keeps the record of its roads, and where
+      a client asks for it: https://HOST[:PORT][/PATH], or off for none. Unset
+      or empty, it is n0's when the iroh relays are n0's, and none else; a node
+      with no iroh road (--quick-tunnel, the DERP road alone) keeps its record
+      at n0's too. It does so unless this names another or off (see iroh record
+      in THE RELAY). A bad value is a configuration error (78).
   PODSSH_DERP_SERVER
       The DERP servers of the DERP road in place of Tailscale's fleets, as
       --derp-server: HOST[:PORT], separated by commas, in order; the port is

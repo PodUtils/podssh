@@ -58,6 +58,15 @@ const UNLISTED: &str = "not an authorized key";
 const UNLISTED_HINT: &str =
     " (the keys file is read at the start and when it changes, once a second at most; SIGHUP reads it again)";
 
+/// The operator's line of a key that no line lists: the hint of a reread
+/// where the keys come from a file, then the CLI's own words (T-1220). The
+/// audit log keeps [`UNLISTED`] alone.
+fn unlisted_line(who: &str, rereads: bool, extra: Option<&str>) -> String {
+    let hint = if rereads { UNLISTED_HINT } else { "" };
+    let extra = extra.map(|words| format!("; {words}")).unwrap_or_default();
+    format!("key {who} refused: {UNLISTED}{hint}{extra}")
+}
+
 /// The audit log's words for a connection that a reload or a policy ended.
 const ENDED: &str = "the connection was ended";
 
@@ -102,8 +111,9 @@ impl Served {
             // client's line names no key. russh's bound of tries per
             // connection bounds these lines.
             Admission::Unlisted => {
-                let hint = if self.authorized.rereads() { UNLISTED_HINT } else { "" };
-                self.settings.say(&format!("key {} refused: {UNLISTED}{hint}", crate::known_hosts::fingerprint(key)));
+                let who = crate::known_hosts::fingerprint(key);
+                let extra = self.settings.unlisted_hint.as_deref();
+                self.settings.say(&unlisted_line(&who, self.authorized.rereads(), extra));
                 Err(UNLISTED.to_string())
             }
             Admission::Refused(reasons) => {
@@ -279,5 +289,29 @@ impl Served {
         self.rules = Some(rules);
         self.who = who;
         self.conn.accept();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One rule for the line of a key that no line lists: the key, the
+    /// audit log's words, the reread's hint where the keys come from a file,
+    /// and the CLI's words last, in one line.
+    #[test]
+    fn the_line_of_an_unlisted_key_adds_the_reread_and_the_cli_s_words_in_turn() {
+        let node = "a node's words";
+        let table: [(bool, Option<&str>, String); 4] = [
+            (false, None, "key SHA256:k refused: not an authorized key".into()),
+            (true, None, format!("key SHA256:k refused: not an authorized key{UNLISTED_HINT}")),
+            (false, Some(node), format!("key SHA256:k refused: not an authorized key; {node}")),
+            (true, Some(node), format!("key SHA256:k refused: not an authorized key{UNLISTED_HINT}; {node}")),
+        ];
+        for (rereads, extra, want) in table {
+            let line = unlisted_line("SHA256:k", rereads, extra);
+            assert_eq!(line, want);
+            assert!(!line.contains('\n'), "one line: {line}");
+        }
     }
 }

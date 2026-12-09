@@ -311,6 +311,7 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
         approval: sources.approval(),
         host_certificate: None,
         helper,
+        unlisted_hint: crate::serve_node::unlisted_hint(args, sources.files()),
     };
     // --allow-vsock where no vsock opens: refused before any client (T-1085).
     if let Err(refusal) = crate::serve_guest::at_start(args) {

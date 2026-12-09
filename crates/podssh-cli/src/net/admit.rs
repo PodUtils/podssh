@@ -92,9 +92,7 @@ pub fn verdict(me: &PublicKey, peer: &PublicKey, asks: Asks<'_>) -> Verdict {
             doc.name, doc.serial
         ));
     }
-    let Some(member) = doc.member_of_key(peer) else {
-        return Verdict::Refused(format!("it is not a member of the net {} (serial {})", doc.name, doc.serial));
-    };
+    let Some(member) = doc.member_of_key(peer) else { return Verdict::Refused(not_member(doc, peer)) };
     let want = match asks {
         Asks::Target(route) => Want::Node { node: &mine.name, route },
         Asks::Any => Want::AnyOf(&mine.name),
@@ -125,6 +123,19 @@ pub fn admit(allow: Option<PathBuf>, me: PublicKey) -> Arc<Admit> {
         Verdict::Refused(why) if allow.is_some() => file(peer, ask).map_err(|also| format!("{why}, and {also}")),
         Verdict::Refused(why) => Err(why),
     })
+}
+
+/// The words of a peer that the net held here does not name (T-1220): the
+/// key is the peer's end-to-end key, so the owner's command names it.
+pub(super) fn not_member(doc: &super::doc::Doc, peer: &PublicKey) -> String {
+    format!(
+        "it is not a member of the net {} (serial {}): a member is a client's podssh key (client.key, or \
+         --client-key), never its SSH key; the net's owner adds this one with podssh net add NAME {}, and this node \
+         takes the newer document from that client's channel or by podssh net take",
+        doc.name,
+        doc.serial,
+        peer.fingerprint()
+    )
 }
 
 /// The words of a node that the owner gave no role `exit`.
@@ -330,3 +341,7 @@ impl Docs for Net {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "admit_tests.rs"]
+mod tests;

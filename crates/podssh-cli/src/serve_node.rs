@@ -169,6 +169,25 @@ pub(crate) fn before_key(args: &ServeArgs, name: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// The words that serve NAME adds to its line of a key that no line lists
+/// (T-1220): the node's door let the client in by its podssh key, which is
+/// no login. `files` are the keys' files (named, or the default). None for
+/// a serve with no node, a gateway (its routes are its keys), or a node of
+/// `--no-e2e`, whose door takes no key.
+pub(crate) fn unlisted_hint(args: &ServeArgs, files: &[(std::path::PathBuf, bool)]) -> Option<String> {
+    if args.name.is_none() || args.gateway.is_some() || args.node.node.no_e2e {
+        return None;
+    }
+    let lists = match files {
+        [] => "a --authorized-key of this serve".to_string(),
+        files => files.iter().map(|(path, _)| path.display().to_string()).collect::<Vec<_>>().join(" or "),
+    };
+    Some(format!(
+        "the node's door let this client in by its podssh key, as a member of the net or a key of --allow, but a \
+         login takes an SSH key that {lists} lists: add this key's public line there"
+    ))
+}
+
 /// The node's flags as the words of a unit (`--print-unit`, T-709): each
 /// file by `absolute`, as a unit does not start in this directory; each
 /// value as it is. `--ask` needs a person at a terminal, which a unit has

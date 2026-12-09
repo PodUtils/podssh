@@ -270,6 +270,9 @@ pub struct Settings {
     /// serve's helper (T-1074): each session's program starts there, with
     /// no `NoNewPrivs`. None starts each in this process.
     pub helper: Option<privsep::Helper>,
+    /// The CLI's words after the line of a key that no line lists: a node's
+    /// says that its door's key is not a login (T-1220). None adds nothing.
+    pub unlisted_hint: Option<String>,
 }
 
 /// A sink for serve's lines (its stderr, for the CLI).

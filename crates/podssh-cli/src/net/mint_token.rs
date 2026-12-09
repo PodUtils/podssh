@@ -110,6 +110,8 @@ pub(super) fn run(args: &NetArgs, out: &mut dyn Write, err: &mut dyn Write) -> R
          remove the member with podssh net rm {name} if the token leaks or is not used"
     );
     edit::warn(note, err);
+    // The owner's host is often the client too: which of its keys the net needs (T-1220).
+    let _ = writeln!(err, "podssh net: {}", super::member_key::client_line(&signed.doc));
     let _ = writeln!(out, "{name}: a token for the net {net} in {file}, until {until}");
     Ok(0)
 }

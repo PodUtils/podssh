@@ -115,7 +115,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1156 entries: 2 open, 23 partial, 24 blocked, 1107 done.
+`TODO/INDEX.md` holds 1156 entries: 1 open, 23 partial, 24 blocked, 1108 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -176,7 +176,7 @@ These entries stay open in the index. The condition in each entry tells when it 
 
 ## Questions for the operator
 
-Five are open:
+Six are open:
 
 - **T-967, the former signer of the releases.** `podssh update --version TAG` installs no release made before the
   repository moved: each was signed by the release workflow under the repository's former name, and T-683's ruling
@@ -206,6 +206,13 @@ Five are open:
   serve that a fault before the login took over: such a fault would get an exec with no NoNewPrivs (a NOPASSWD sudo
   rule, newuidmap within the account's ids). Should `auto` be the default? Recommendation: no; keep `--privsep no` the
   default, and let a unit or a user that wants sudo in its sessions ask for `auto`.
+
+- **T-1220, a login by the net's membership alone.** A member of the net is the client's podssh key: it opens a node's
+  door, never its login, which still needs the client's SSH key in `authorized_keys` (or a CA). So the bar of `podssh up`
+  (GitHub #396: a member reaches the node with no other step) needs one more step per client. Should a node of the net
+  let a member log in by the owner's signed grant alone? Recommendation: yes, but only by a rule `ssh` of the net's
+  policy (from a member or a tag, to a node, with the login users it may take), as Tailscale SSH does; with no such
+  rule, today's behaviour. Until a ruling, each refusal names the key it saw and the command that adds it.
 
 The rulings are in `docs/decisions.md`. Open entries name three settled questions:
 

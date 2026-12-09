@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1156 entries: 2 open, 23 partial, 24 blocked, 1107 done.**
+**1156 entries: 1 open, 23 partial, 24 blocked, 1108 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 6 | 152 | 162 |
-| P2 | 1 | 13 | 9 | 420 | 443 |
+| P2 | 0 | 13 | 9 | 421 | 443 |
 | P3 | 1 | 6 | 9 | 531 | 547 |
-| **All** | 2 | 23 | 24 | 1107 | 1156 |
+| **All** | 1 | 23 | 24 | 1108 | 1156 |
 
 ## Entries
 
@@ -1226,7 +1226,7 @@ repository and CI).
 | [T-1217](relay.md) | P2 | S | M10 | defect | done | A rank in which no host opened takes the place of a good one, and `--cached` says it holds |
 | [T-1218](relay.md) | P3 | S | M10 | defect | blocked | A relay host that lost the race to open is said to have failed, and is tried last |
 | [T-1219](relay.md) | P3 | S | M10 | chore | done | The smaller lines of `relay rank`, `doctor` and ECH from the fifth outside pass |
-| [T-1220](serve.md) | P2 | S | M10 | defect | open | Which key of the client a net's member is, and whether `authorized_keys` is needed beside it, differ between two runs |
+| [T-1220](serve.md) | P2 | S | M10 | defect | done | Which key of the client a net's member is, and whether `authorized_keys` is needed beside it, differ between two runs |
 | [T-1221](copy.md) | P2 | S | M10 | defect | partial | `podssh mv` of one local file named twice copies it twice and removes it after the first |
 | [T-1222](copy.md) | P2 | S | M10 | defect | partial | An `sftp` glob `get` that meets a remote name that is not UTF-8 says the file does not exist, and stops the batch |
 | [T-1223](copy.md) | P3 | M | M10 | defect | partial | `sftp`'s `put` and `get` do not take a new connection when the session breaks, as `cp` does |

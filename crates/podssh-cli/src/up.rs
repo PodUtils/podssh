@@ -145,10 +145,12 @@ pub fn run(args: &UpArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if serve.print_unit {
         return crate::node_install::print::serve(&serve, out, err);
     }
-    // One line each: the name, the roads; the unit's place is the line of
-    // the install that follows.
+    // One line each: the name, the roads, the clients; the unit's place is
+    // the line of the install that follows.
     let _ = writeln!(err, "podssh up: {name}: a node of the net");
     let _ = writeln!(err, "podssh up: {name}: roads: {}", roads(crate::pairs::stored(&name).is_ok()));
+    // Which key of a client the net names, and that a login is apart (T-1220).
+    let _ = writeln!(err, "podssh up: {name}: {}", crate::net::member_key::NODE_LINE);
     crate::serve_service::run(&serve, out, err)
 }
 
