@@ -12443,34 +12443,34 @@ podssh serve
   setgroups or chroot. At its start it gives up each capability of the process,
   before it reads a file; a capability that stays is a refusal (78).
 
-  On Linux, with --privsep auto or require, serve forks a helper at its start,
-  before it binds and before it gives up its capabilities; with no flag, or
-  --privsep no, it forks none, and each session keeps NoNewPrivs (privsep_mode
-  confined). Each session's program, a shell or a command on pipes or on a pty,
-  starts from that helper: as the account that runs serve, with each signal's
-  default action, and with no NoNewPrivs, so sudo, su, newuidmap and newgidmap
-  work in it. serve itself, which listens, exchanges keys, reads each byte
-  before a login and serves SFTP, sets NoNewPrivs and keeps no capability. The
-  helper holds no socket of the network: it closes each descriptor of serve's
-  but its own socket. It takes only a bounded request: a program, its
-  arguments, its environment, its directory and its standard files. It never
-  changes its uid. It leads a session of its own, which a hangup or a Ctrl-C of
-  serve's group misses, and ends with serve; one line says so if it ends first.
-  The start says its mode in one line, privsep_mode and then exec-helper;
+  On Linux, under --privsep auto, the default, or require, serve forks a helper
+  before it binds and before it gives up its capabilities; with --privsep no,
+  it forks none, and each session keeps NoNewPrivs (privsep_mode confined).
+  Each session's program, a shell or a command on pipes or on a pty, starts
+  from that helper: as the account that runs serve, with each signal's default
+  action, and with no NoNewPrivs, so sudo, su, newuidmap and newgidmap work in
+  it. serve itself, which listens, exchanges keys, reads each byte before a
+  login and serves SFTP, sets NoNewPrivs and keeps no capability. The helper
+  holds no socket of the network: it closes each descriptor of serve's but its
+  own socket. It takes only a bounded request: a program, its arguments, its
+  environment, its directory and its standard files. It never changes its uid.
+  It leads a session of its own, which a hangup or a Ctrl-C of serve's group
+  misses, and ends with serve; one line says so if it ends first. The start
+  says its mode in one line, privsep_mode and then exec-helper;
   confined-no-shell with --no-shell or --gateway, where no helper is forked; or
-  confined where no helper runs, with why. No helper runs with no flag, with
-  --privsep no, as root, or when serve started with NoNewPrivs, as under a unit
-  that sets it. Each session then keeps NoNewPrivs, and sudo fails in it.
-  --privsep require refuses such a start (78), and refuses an upgrade of serve
-  NAME, whose new binary keeps serve's NoNewPrivs and could fork no helper.
-  With --no-shell or --gateway no session runs a program, so --privsep require
-  needs no helper there and the start goes on, also as root
-  (confined-no-shell). A tty that serve answers (--pty notify) runs in serve,
-  with NoNewPrivs, which its filter needs. The helper cannot tell a request
-  after a login from one of a serve that a fault before the login took over:
-  such a fault gets, through it, an exec with no NoNewPrivs (a set-user-ID sudo
-  of a NOPASSWD rule, newuidmap within the account's subordinate ids). That is
-  why it is off unless asked for.
+  confined where no helper runs, with why. No helper runs with --privsep no, as
+  root, or when serve started with NoNewPrivs, as under a unit that sets it.
+  Each session then keeps NoNewPrivs, and sudo fails in it. --privsep require
+  refuses such a start (78), and refuses an upgrade of serve NAME, whose new
+  binary keeps serve's NoNewPrivs and could fork no helper. With --no-shell or
+  --gateway no session runs a program, so --privsep require needs no helper
+  there and the start goes on, also as root (confined-no-shell). A tty that
+  serve answers (--pty notify) runs in serve, with NoNewPrivs, which its filter
+  needs. The helper cannot tell a request after a login from one of a serve
+  that a fault before the login took over: such a fault gets, through it, an
+  exec with no NoNewPrivs (a set-user-ID sudo of a NOPASSWD rule, newuidmap
+  within the account's subordinate ids). That is the cost of the default:
+  --privsep no keeps NoNewPrivs on each session.
 
   podssh serve NAME is the node of the pair NAME (podssh relay pair NAME) whose
   sessions serve answers itself, in its process: no TARGET is dialled, and
@@ -13389,13 +13389,13 @@ podssh serve
         is looked for.
     --privsep MODE
         where each session's program starts (Linux): no, in serve, each session
-        with NoNewPrivs; auto, from a helper forked at the start, which holds
-        no socket of the network and keeps no NoNewPrivs; so sudo, su and
-        newuidmap work in a session, while serve itself keeps NoNewPrivs; but a
-        fault of serve before a login could ask the helper for the same; where
-        no helper can start (serve runs as root, or started with NoNewPrivs),
-        in serve, said in one line; require, a helper or no start (78), and no
-        upgrade of serve NAME (default: no).
+        with NoNewPrivs; auto, the default, from a helper forked at the start,
+        which holds no socket of the network and keeps no NoNewPrivs; so sudo,
+        su and newuidmap work in a session, while serve itself keeps
+        NoNewPrivs; but a fault of serve before a login could ask the helper
+        for the same; where no helper can start (serve runs as root, or started
+        with NoNewPrivs), in serve, said in one line; require, a helper or no
+        start (78), and no upgrade of serve NAME (default: auto).
     --pty MODE
         what a pty request meets where no pty opens: auto, a devpts instance of
         serve's own, then a tty whose calls serve answers (Linux); then serve
@@ -17219,7 +17219,7 @@ Each rule is implemented.
 - `podssh serve` (T-698) gives up each capability of its start, and sets no
   new privileges, at its start, before it reads a file; each session's
   program keeps `NoNewPrivs` too, so `sudo` fails in it. With `--privsep
-  auto` or `require` (T-1074; off by default) it first forks a helper of
+  auto` (T-1074; the default since T-1227, the owner's ruling of 2026-12-09), or `require`, it first forks a helper of
   its sessions on Linux, so that a session's `sudo`, `su` and `newuidmap`
   work: each session's program starts from the helper, with no
   `NoNewPrivs`, as the account that runs serve. The helper closes each
@@ -17231,7 +17231,8 @@ Each rule is implemented.
   serve that a fault took over: a fault that runs code in serve before a
   login gets, through it, an exec with no `NoNewPrivs`, so a set-user-ID
   `sudo` of a NOPASSWD rule, or `newuidmap` within the account's
-  subordinate ids. The account's own rights bound it. serve forks no helper
+  subordinate ids. The account's own rights bound it. That is the cost of
+  the default; `--privsep no` keeps `NoNewPrivs` on each session. serve forks no helper
   as root, nor when it started with `NoNewPrivs`, nor with `--no-shell` or
   `--gateway`; its first lines name the mode (`privsep_mode`).
 - `podssh relay serve --sshd ADDR:PORT` (T-644) publishes the sshd at

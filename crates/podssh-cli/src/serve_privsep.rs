@@ -9,15 +9,15 @@
 //!   SFTP, keeps `NoNewPrivs` and gives up its capabilities.
 //! - `confined-no-shell`: `--no-shell` or `--gateway`: no session runs a
 //!   program here, no helper is forked, and the process keeps `NoNewPrivs`.
-//! - `confined`: no helper (`--privsep no`, the default, or one that could
-//!   not start): each session keeps `NoNewPrivs`, as before T-1074.
+//! - `confined`: no helper (`--privsep no`, or one that could not start:
+//!   serve as root, or under NoNewPrivs already): each session keeps `NoNewPrivs`, as before T-1074.
 //!
-//! The helper is off unless `--privsep auto` or `require` asks for it: it
-//! cannot tell a request after a login from one of a serve that a fault
-//! before the login took over, which then gets, through it, an exec with
-//! no `NoNewPrivs` (a set-user-ID `sudo` of a NOPASSWD rule, `newuidmap`
-//! within the account's subordinate ids). On by default waits for the
-//! owner's ruling (T-1074, Decision).
+//! The helper is on by default, `--privsep auto` (the owner, 2026-12-09,
+//! T-1227): it cannot tell a request after a login from one of a serve that
+//! a fault before the login took over, which then gets, through it, an exec
+//! with no `NoNewPrivs` (a set-user-ID `sudo` of a NOPASSWD rule,
+//! `newuidmap` within the account's subordinate ids). `--privsep no` keeps
+//! each session under `NoNewPrivs`.
 //!
 //! A run with no helper where one was asked for says why in the same line
 //! and serves on (fail safe), unless `--privsep require` refuses it (78).
@@ -52,16 +52,16 @@ pub enum Ask {
     Auto,
     /// A helper, or no start (78).
     Require,
-    /// No helper: `NoNewPrivs` on each session; the default.
+    /// No helper: `NoNewPrivs` on each session.
     No,
 }
 
 impl Ask {
     pub fn of(value: Option<&str>) -> Result<Ask, Refusal> {
         match value {
-            Some("auto") => Ok(Ask::Auto),
+            None | Some("auto") => Ok(Ask::Auto),
             Some("require") => Ok(Ask::Require),
-            None | Some("no") => Ok(Ask::No),
+            Some("no") => Ok(Ask::No),
             Some(other) => Err(Refusal::usage(format!("--privsep takes auto, require or no, not {other:?}"))),
         }
     }
@@ -272,9 +272,22 @@ mod tests {
         }
     }
 
+    // The default is `auto`, whichever way the helper's start goes: no flag
+    // gives the same mode as `auto` (a helper, or confined and said).
+    #[test]
+    fn no_flag_is_auto_where_a_helper_starts_and_where_it_cannot() {
+        for starts in [true, false] {
+            let start = |_: bool| if starts { Ok::<u32, String>(7) } else { Err("serve runs as root".into()) };
+            let got = choose(Ask::of(None).unwrap(), false, true, start, |pid| *pid).unwrap();
+            let want = if starts { Mode::ExecHelper } else { Mode::Confined };
+            assert_eq!(got.mode, Some(want), "starts {starts}");
+            assert_eq!(got.line().unwrap().contains("no helper (serve runs as root)"), !starts);
+        }
+    }
+
     #[test]
     fn the_flag_takes_three_words() {
-        assert_eq!(Ask::of(None).unwrap(), Ask::No, "off unless asked for");
+        assert_eq!(Ask::of(None).unwrap(), Ask::Auto, "on unless refused (the owner, 2026-12-09)");
         assert_eq!(Ask::of(Some("auto")).unwrap(), Ask::Auto);
         assert_eq!(Ask::of(Some("require")).unwrap(), Ask::Require);
         assert_eq!(Ask::of(Some("no")).unwrap(), Ask::No);

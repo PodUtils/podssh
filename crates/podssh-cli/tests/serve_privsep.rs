@@ -7,8 +7,8 @@
 //! outlives a SIGHUP, a SIGINT and a SIGTERM and still tells the session's
 //! status, and whose descriptors are the null device, unix sockets and
 //! pidfds alone: no pipe of the client's connection, no other socket. With
-//! no flag, and with `--privsep no` and `--no-shell`, the session keeps
-//! `NoNewPrivs` and serve says its mode; a serve that started with
+//! `--privsep no` and `--no-shell`, the session keeps `NoNewPrivs` and
+//! serve says its mode; with no flag the helper runs, as with `auto`; a serve that started with
 //! `NoNewPrivs` (setpriv) under `--privsep auto` serves on, said, and
 //! `--privsep require` refuses it (78). Linux's; a host with no OpenSSH
 //! client, a test that runs with `NoNewPrivs` already or as root, says
@@ -155,7 +155,7 @@ fn a_shell_on_a_pty_runs_with_no_new_privs_off() {
 }
 
 // One table: each mode that keeps NoNewPrivs on the session says so, and
-// forks no helper; with no flag the helper is off (T-1074, Decision).
+// forks no helper; with no flag the helper runs, as `auto` (T-1227).
 #[test]
 fn each_confined_mode_keeps_no_new_privs_and_says_its_mode() {
     if !have_openssh() {
@@ -163,8 +163,7 @@ fn each_confined_mode_keeps_no_new_privs_and_says_its_mode() {
         return;
     }
     #[rustfmt::skip]
-    let cases: [(&str, Option<i32>, Option<&str>, &str); 3] = [
-        ("", Some(0), Some("1"), "podssh serve: privsep_mode confined: each session keeps NoNewPrivs"),
+    let cases: [(&str, Option<i32>, Option<&str>, &str); 2] = [
         (" --privsep no", Some(0), Some("1"), "podssh serve: privsep_mode confined: each session keeps NoNewPrivs"),
         (" --no-shell", None, None, "podssh serve: privsep_mode confined-no-shell: "),
     ];
@@ -185,6 +184,31 @@ fn each_confined_mode_keeps_no_new_privs_and_says_its_mode() {
         }
         assert_eq!(value(&out, "NoNewPrivs").as_deref(), nnp, "{flags}: {out}");
     }
+}
+
+/// With no `--privsep`, the default is `auto`: the session reads
+/// `NoNewPrivs: 0` where a helper can start, and `1` with the mode said
+/// where none can (root, or NoNewPrivs already).
+#[test]
+fn no_flag_runs_the_helper_as_auto_does() {
+    if !have_openssh() {
+        eprintln!("did not run: no OpenSSH client here");
+        return;
+    }
+    let dir = scratch("privsep-default");
+    keygen(&dir.0, &dir.0.join("id"));
+    let proxy = serve_command(&dir.0, SH);
+    let remote = "grep '^NoNewPrivs' /proc/self/status";
+    let cmd = openssh_proxy(&dir.0, &dir.0.join("id"), "accept-new", &proxy, &[], &[remote]);
+    let (code, out, err) = run(cmd, Some(Vec::new()));
+    let out = String::from_utf8_lossy(&out).into_owned();
+    assert_eq!(code, Some(0), "{out}\n{err}");
+    let (mode, nnp) = match why_not() {
+        None => ("privsep_mode exec-helper: ", "0"),
+        Some(_) => ("privsep_mode confined: no helper (", "1"),
+    };
+    assert!(err.contains(mode), "{err}");
+    assert_eq!(value(&out, "NoNewPrivs").as_deref(), Some(nnp), "{out}");
 }
 
 /// A serve that starts with NoNewPrivs (as under a unit's

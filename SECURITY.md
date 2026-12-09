@@ -506,7 +506,7 @@ Each rule is implemented.
 - `podssh serve` (T-698) gives up each capability of its start, and sets no
   new privileges, at its start, before it reads a file; each session's
   program keeps `NoNewPrivs` too, so `sudo` fails in it. With `--privsep
-  auto` or `require` (T-1074; off by default) it first forks a helper of
+  auto` (T-1074; the default since T-1227, the owner's ruling of 2026-12-09), or `require`, it first forks a helper of
   its sessions on Linux, so that a session's `sudo`, `su` and `newuidmap`
   work: each session's program starts from the helper, with no
   `NoNewPrivs`, as the account that runs serve. The helper closes each
@@ -518,7 +518,8 @@ Each rule is implemented.
   serve that a fault took over: a fault that runs code in serve before a
   login gets, through it, an exec with no `NoNewPrivs`, so a set-user-ID
   `sudo` of a NOPASSWD rule, or `newuidmap` within the account's
-  subordinate ids. The account's own rights bound it. serve forks no helper
+  subordinate ids. The account's own rights bound it. That is the cost of
+  the default; `--privsep no` keeps `NoNewPrivs` on each session. serve forks no helper
   as root, nor when it started with `NoNewPrivs`, nor with `--no-shell` or
   `--gateway`; its first lines name the mode (`privsep_mode`).
 - `podssh relay serve --sshd ADDR:PORT` (T-644) publishes the sshd at

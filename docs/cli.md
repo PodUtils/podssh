@@ -7103,10 +7103,11 @@ with OpenSSH and no port (`crates/podssh-cli/tests/serve_stdio.rs`). It runs
 as the user that started it and needs no passwd entry; at its start it
 gives up each capability of the process (T-698), before it reads a file.
 
-- **Privilege separation (T-1074, GitHub #370).** Off by default
-  (`--privsep no`, `privsep_mode confined`: each session keeps
-  `NoNewPrivs`, as before), until the owner rules (T-1074, Decision). With
-  `--privsep auto` or `require`, on Linux, serve forks a
+- **Privilege separation (T-1074, GitHub #370).** On by default
+  (`--privsep auto`, T-1227, the owner, 2026-12-09); `--privsep no`
+  (`privsep_mode confined`) keeps `NoNewPrivs` on each session, which is
+  the cost the default has: a fault of serve before a login could ask the
+  helper for an exec without it. With `auto` or `require`, on Linux, serve forks a
   helper (`crates/podssh-ssh/src/server/privsep/`) before it binds and
   before `harden::give_up_at`, and each session's program (a shell or a
   command, on pipes, on a pty, or under serve's line discipline) starts from

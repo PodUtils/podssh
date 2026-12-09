@@ -19,8 +19,8 @@ pub const SERVE: &[&str] = &[
      start it gives up each capability of the process, before it reads a file; a capability that stays is \
      a refusal (78).",
     // The helper of the sessions and the mode of the start (T-1074).
-    "On Linux, with --privsep auto or require, serve forks a helper at its start, before it binds and before it gives \
-     up its capabilities; with no flag, or --privsep no, it forks none, and each session keeps NoNewPrivs \
+    "On Linux, under --privsep auto, the default, or require, serve forks a helper before it binds and \
+     before it gives up its capabilities; with --privsep no, it forks none, and each session keeps NoNewPrivs \
      (privsep_mode confined). Each session's program, a shell or a command on pipes or on a pty, starts from that \
      helper: as the account that runs serve, with each signal's default action, and with no NoNewPrivs, so sudo, su, \
      newuidmap and newgidmap work in it. serve itself, which listens, exchanges keys, reads each byte before a login \
@@ -29,7 +29,7 @@ pub const SERVE: &[&str] = &[
      environment, its directory and its standard files. It never changes its uid. It leads a session of its own, \
      which a hangup or a Ctrl-C of serve's group misses, and ends with serve; one line says so if it ends first. The start \
      says its mode in one line, privsep_mode and then exec-helper; confined-no-shell with --no-shell or --gateway, \
-     where no helper is forked; or confined where no helper runs, with why. No helper runs with no flag, with --privsep \
+     where no helper is forked; or confined where no helper runs, with why. No helper runs with --privsep \
      no, as root, or when serve started with NoNewPrivs, as under a unit that sets it. Each session then keeps \
      NoNewPrivs, and sudo fails in it. --privsep require refuses such a start (78), and refuses an upgrade of serve NAME, whose \
      new binary keeps serve's NoNewPrivs and could fork no helper. With --no-shell or --gateway no session \
@@ -37,8 +37,8 @@ pub const SERVE: &[&str] = &[
      (confined-no-shell). A tty that serve answers (--pty notify) runs in \
      serve, with NoNewPrivs, which its filter needs. The helper cannot tell a request after a login from one of a \
      serve that a fault before the login took over: such a fault gets, through it, an exec with no NoNewPrivs (a \
-     set-user-ID sudo of a NOPASSWD rule, newuidmap within the account's subordinate ids). That is why it is off \
-     unless asked for.",
+     set-user-ID sudo of a NOPASSWD rule, newuidmap within the account's subordinate ids). That is the cost \
+     of the default: --privsep no keeps NoNewPrivs on each session.",
     "podssh serve NAME is the node of the pair NAME (podssh relay pair NAME) whose sessions serve answers itself, in \
      its process: no TARGET is dialled, and nothing listens. An operator reaches it as any node: podssh ssh \
      node://user@NAME, podssh cp or sftp to node://NAME. That goes through the relay, with the node's end-to-end \

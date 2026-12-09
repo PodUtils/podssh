@@ -9008,6 +9008,22 @@ default. Today the default is `no` (each session under NoNewPrivs).
    needs nothing of them (a unit that names `--privsep` keeps its word); the notes of the release say the change, as
    the owner's ruling "No legacy baggage before stable" asks.
 
+## Decision
+
+- No helper where none can start: `crates/podssh-ssh/src/server/privsep/fork.rs:29-42` returns `Err` as root and under
+  NoNewPrivs, and `choose` (`serve_privsep.rs`) turns that `Err` under `Ask::Auto` into `Mode::Confined` with the line
+  `privsep_mode confined: no helper (WHY): each session keeps NoNewPrivs ...`; only `require` refuses (78). Nothing to
+  fix there; a new table test pins `Ask::of(None)` on both outcomes.
+- Units: `node_install/print.rs:166-175` (`serve_words`) writes `--privsep VALUE` only when given, and
+  `node_install/serve_tests.rs:73` pins that a unit without it has none; `serve_service.rs:129` only validates the
+  word. So a unit written before this change has no `--privsep`, and after the upgrade it runs `auto`: it needs no
+  change, and a unit that names `--privsep` keeps its word. A system unit that sets `NoNewPrivileges=yes` makes serve
+  start confined, said (the case of the test of `setpriv --no-new-privs`). The upgrade of `serve NAME` under the
+  default says what it loses (`upgrade_note`), as it did under `auto`.
+- Release notes: `docs/releases/` holds `v1.1.0-beta.3.md` as the newest; no file for `v1.1.0-beta.4` exists yet, so
+  no line is added. The main session adds one ("`podssh serve` starts each session's program from a helper by default:
+  sudo, su and newuidmap work; `--privsep no` keeps NoNewPrivs") when it writes that file.
+
 ## Prove
 
 ```sh
@@ -9017,3 +9033,14 @@ cargo test -p podssh-cli --test serve_service --test serve_install --test flag_t
 
 - With no `--privsep`, a session's `sudo -n true` runs (or says the host's own refusal), and `/proc/self/status` of the
   session shows `NoNewPrivs: 0`; with `--privsep no`, `NoNewPrivs: 1`.
+
+## Done
+
+Partial, 2026-12-09, Linux x86_64 as root: `Ask::of(None)` is `Auto` (`crates/podssh-cli/src/serve_privsep.rs`); the
+flag's text, the manual (`notes_serve.rs`), `docs/cli.md` and SECURITY.md say the default and its cost. No unit needed a
+change: `node_install/print.rs` writes `--privsep` only when it was given, and `serve_tests.rs` pins it (the Decision).
+`cargo test -p podssh-cli --lib` (1680 passed), `--test serve_privsep` (5 passed; its helper tests skip as root, as this
+host runs), `serve_service` (6), `serve_install` (9), `flag_table` (9), `man_page` (12); clippy and fmt of the gate clean.
+Waits: the helper's tests as a user who is not root, `no_flag_runs_the_helper_as_auto_does` among them, in `gate (ssh)` of
+a gate on `draft/gate-*`; the live check (`sudo -n true`, `NoNewPrivs` in a session, with and without `--privsep no`) on a
+VM of the fleet.
