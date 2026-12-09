@@ -204,6 +204,11 @@ impl LastRoads {
         named || self.localtunnel.is_some() || self.bore.is_some() || self.gsr.is_some()
     }
 
+    /// Whether a secret of the GSRN road is named: the user's own road.
+    pub(crate) fn gsr(&self) -> bool {
+        self.gsr.is_some()
+    }
+
     /// Their places in the race, in their order; the onion road and the
     /// tunnel of `ssh -R` read the node's `record` at each link.
     pub(crate) fn push<'r>(

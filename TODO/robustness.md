@@ -5613,7 +5613,7 @@ build --locked` of the workspace's default members: built.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -5708,6 +5708,10 @@ The tests, merged, built and run by the main session on 2026-12-03 (Linux x86_64
 bound of 300 s, 3,251,485 bytes back. With the repair on `main`, `gate (release)` at `8b37636` (run 47273230287) passed
 `faults.jitter`: 5,000,000 bytes up and back, unchanged; interop 667 passed, 0 failed. It passed again at `f11b6a6` (run
 47302623182) and at `25d667a` (run 47343101955). It stays partial for some days of such runs.
+
+2026-12-09, done: `gate (release)` passed again at `f0a968f` (run 48025763154, 2026-12-08) and at `3d268a6` (run
+48078635652, 2026-12-08), each with `faults.jitter`: five green runs in five days with the repair, and no sighting
+since it reached `main`.
 
 # T-1126: A relay host's failure said twice with "(os error N)", `--direct`'s resolver words, a node's silent retry
 

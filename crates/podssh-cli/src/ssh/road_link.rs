@@ -278,7 +278,7 @@ impl Kind {
 
     /// Whether this is a road of the pair's secret that is a last fallback
     /// of Q78: croc's relay and the roads after it.
-    fn of_the_pair_last(self) -> bool {
+    pub(crate) fn of_the_pair_last(self) -> bool {
         use Kind::*;
         matches!(self, Croc | ZeroTier | Tox | Ygg | HyperDht | Syncthing | Onion | Smee | FileHost)
     }

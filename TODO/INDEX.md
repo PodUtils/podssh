@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1103 entries: 25 open, 19 partial, 19 blocked, 1040 done.**
+**1103 entries: 23 open, 19 partial, 19 blocked, 1042 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
-| P0 | 2 | 0 | 0 | 2 | 4 |
-| P1 | 14 | 5 | 5 | 128 | 152 |
+| P0 | 0 | 1 | 0 | 3 | 4 |
+| P1 | 14 | 4 | 5 | 129 | 152 |
 | P2 | 8 | 11 | 6 | 391 | 416 |
 | P3 | 1 | 3 | 8 | 519 | 531 |
-| **All** | 25 | 19 | 19 | 1040 | 1103 |
+| **All** | 23 | 19 | 19 | 1042 | 1103 |
 
 ## Entries
 
@@ -1124,7 +1124,7 @@ repository and CI).
 | [T-1115](ssh.md) | P2 | S | M10 | defect | done | `-W` to a target that is down is `refused` in the result file, and the refusal lines of `-W` and `-L` differ |
 | [T-1116](mesh.md) | P2 | S | M10 | defect | done | `net add` of a member that exists drops its tunnel and tickets; `--tunnel-host` takes names that are no DNS names |
 | [T-1117](serve.md) | P3 | S | M5 | defect | done | serve's documents and lines that the outside pass found untrue |
-| [T-1118](robustness.md) | P1 | S | M10 | defect | partial | interop's `faults.jitter` stalled once in CI: 3,646,435 of 5,000,000 bytes back, then nothing for 300 s |
+| [T-1118](robustness.md) | P1 | S | M10 | defect | done | interop's `faults.jitter` stalled once in CI: 3,646,435 of 5,000,000 bytes back, then nothing for 300 s |
 | [T-1119](ssh.md) | P3 | S | M10 | feature | partial | The node's road on the slow link: a key's echo beside a download, behind podcrates' outbound framing |
 | [T-1120](cli.md) | P3 | S | M10 | feature | done | podssh takes the lines of podcrates `v0.88.0`: forwarder and pair-file words, DNS causes as kinds, lower-case node names, and `Class::IoErr` |
 | [T-1121](roads.md) | P3 | S | M10 | chore | done | A workflow for T-898's harnesses: the split HTTP road through squid, and the HTTP/2 road through Apache's `H2WebSockets` |
@@ -1153,8 +1153,8 @@ repository and CI).
 | [T-1149](ts.md) | P2 | S | M10 | defect | done | `podssh ts -W` ended the whole pipe at the peer's half-close, with stdin still to send |
 | [T-1150](ts.md) | P2 | S | M10 | defect | done | `podssh ts -W` carried 0.6 to 0.7 MiB/s over DERP at 60 ms: the netstack's TCP buffers of 64 KiB |
 | [T-1151](relay.md) | P1 | S | M10 | defect | done | The relay role's DERP dropped bursts of more than 32 packets, wrote a record a packet, and moved its read buffer a frame at a time |
-| [T-1152](resume.md) | P0 | S | M10 | defect | open | A resume of a session that has a configured road stays on that road: the last-resort roads do not carry it |
-| [T-1153](resume.md) | P0 | S | M10 | defect | open | A resume attempt must not block the next one: a connect time under the retry interval, and a capped sweep of the fallbacks |
+| [T-1152](resume.md) | P0 | S | M10 | defect | done | A resume of a session that has a configured road stays on that road: the last-resort roads do not carry it |
+| [T-1153](resume.md) | P0 | S | M10 | defect | partial | A resume attempt must not block the next one: a connect time under the retry interval, and a capped sweep of the fallbacks |
 | [T-1154](reverse.md) | P1 | S | M10 | defect | open | A node that meets 409 keeps trying while its pair is valid, and says how long the relay has held the slot |
 | [T-1155](reverse.md) | P1 | M | M10 | feature | blocked | A node that presents the pair's node token takes over its own previous socket at the relay |
 | [T-1156](multi.md) | P1 | S | M10 | defect | open | `podssh mux start` takes the flags of a node: `--pair-file`, `--client-key`, `--node-key`, `--no-e2e` and `--no-resume` |

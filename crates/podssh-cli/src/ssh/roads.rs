@@ -52,12 +52,15 @@ const PIPE: usize = 256 * 1024;
 
 use super::road_link::Kind;
 pub use super::road_link::Road;
-use super::road_link::{lost_words, order, winner, Handed, Rider};
+use super::road_link::{lost_words, order, Handed, Rider};
 
 // The links of the pair's road and of the Piping Server road, and the
 // words of the race's fallbacks.
 #[path = "road_pair.rs"]
 mod pair_links;
+// A resume's race on the session's own roads (GitHub #390).
+#[path = "road_resume.rs"]
+mod resumed;
 use pair_links::pair_link;
 
 // The last fallbacks of Q78, in their order (T-549, T-570, T-565, T-568, T-569, T-740).
@@ -136,6 +139,8 @@ struct Roads<'a> {
     legs: Mutex<Option<JoinHandle<LegOutcome>>>,
     /// The pair's road ended with a close that a new leg would only get again.
     pair_final: AtomicBool,
+    /// The road that carried the session last, for a resume's race.
+    carried: Mutex<resumed::Carried>,
 }
 
 impl<'a> Roads<'a> {
@@ -203,21 +208,6 @@ impl<'a> Roads<'a> {
         }
         self.last.push(&mut list, &mut kinds, self.record.as_ref());
         super::road_only::keep(list, kinds)
-    }
-
-    async fn close(&self) {
-        if let Some((dialer, _)) = &self.derp {
-            dialer.close().await;
-        }
-        if let Some((dialer, _)) = &self.piping {
-            dialer.close().await;
-        }
-        if let Some(iroh) = &self.iroh {
-            iroh.close().await;
-        }
-        if let Some(record) = &self.record {
-            record.close().await;
-        }
     }
 }
 
@@ -367,11 +357,12 @@ where
         label,
         legs,
         pair_final,
+        carried: Mutex::default(),
     };
     let (list, kinds) = roads.race(None);
     log.verbose(&format!("connecting to {shown}: {}", order(&kinds, roads.unasked())));
     let first = match in_turn(list).await {
-        Ok((won, took)) => winner(won, took, &kinds, &shown, &log),
+        Ok((won, took)) => roads.winner(won, took, &kinds, &shown, &log),
         Err(lost) => {
             let refused = match &roads.iroh {
                 Some(iroh) if iroh.refused().await => " (the node refused this client's key on the iroh road)",
@@ -416,13 +407,13 @@ where
         Line::Verbose(text) => log.verbose(&format!("{shown}: {text}")),
     };
     let (roads_ref, shown_ref, log_ref) = (&roads, &shown, &log);
-    // Each resume races the roads again.
+    // Each resume races the session's own roads again, each attempt bounded (GitHub #390).
     let connect = |ended: &Ended| {
         let previous = if matches!(ended.end, End::Moving) { None } else { layered::lock(&roads_ref.legs).take() };
         async move {
-            let (list, kinds) = roads_ref.race(previous);
+            let (list, kinds) = roads_ref.resumed(previous, shown_ref, log_ref);
             match in_turn(list).await {
-                Ok((won, took)) => Next::Link(winner(won, took, &kinds, shown_ref, log_ref)),
+                Ok((won, took)) => Next::Link(roads_ref.winner(won, took, &kinds, shown_ref, log_ref)),
                 Err(lost) if roads_ref.ended_for_good().await => Next::Stop(lost_words(&kinds, &lost)),
                 Err(lost) => Next::Retry(lost_words(&kinds, &lost)),
             }

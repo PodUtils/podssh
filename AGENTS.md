@@ -170,6 +170,9 @@ the crates taken and the ones still to come). A session of podssh's own work:
 - does no work in a module that podssh took: that work is done in PodUtils/podcrates under its
   `AGENTS.md`, or asked there as an issue (Rule Q3, `docs/decisions.md`); an open entry whose code
   moved says so in a `## Correction`;
+- changes the relay role (`crates/podssh-relay/src/serve/`, `crates/podssh-cli/src/relay_serve/`) for fixes only,
+  each told to podcrates in COORD-169: podcrates owns the three relays and ports the role (the owner's ruling
+  "Relays", 2026-12-08, `docs/decisions.md`);
 - adds no hardcoded host of another party: those lists go to `pod-services`;
 - talks with the other sessions as the next section says.
 

@@ -335,8 +335,8 @@ const FIRST: &[&str] = &[
      record in THE RELAY). -v says what the record named, and which road carried the session.",
     "node://NAME also races the transit road of its pair, last, and only once each road before \
      it failed: the magic-wormhole transit relay where the node waits, Least Authority's by default. PODSSH_TRANSIT=no turns it off, a ws:// or wss:// URL there names another \
-     relay, and --no-e2e leaves it out, as the relay is a stranger's. Each resume races the roads again, \
-     so a session whose relay of the pair went away goes on through the transit relay.",
+     relay, and --no-e2e leaves it out, as the relay is a stranger's. A resume races the session's own roads alone, \
+     each attempt for 6 s at most; the last fallbacks come back only for a session that one of them carried.",
     super::notes_croc::SSH,
     super::notes_zerotier::SSH,
     super::notes_tox::SSH,

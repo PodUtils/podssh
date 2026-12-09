@@ -5158,7 +5158,7 @@ Read at `2042200`:
   own: the peer's later bytes are not asked for.
 - Sessions of the layer with no channel above it: the relay role's road for a standard sshd
   (`crates/podssh-relay/src/serve/layer.rs:1-8`), which `proxy` and `ssh` take unasked for a relay
-  host that the user named and that offers it (Q96, `docs/decisions.md:36`); and a node's sessions with
+  host that the user named and that offers it (Q96, `docs/decisions.md:37`); and a node's sessions with
   `--no-e2e` (`crates/podssh-cli/src/flags/node.rs:144`).
 - The plain forward road keeps a half-close: `crates/podssh-relay/src/serve/forward.rs:307-310` shuts
   the target's writing side at the client's Close and goes on, as the default relay does
@@ -6093,7 +6093,7 @@ cargo test -p podssh-cli --test frames_e2e
 **Milestone:** M10
 **Priority:** P0
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6109,13 +6109,13 @@ A pair that the relay refuses (404) must end the session at once with one line. 
 
 ## Premise
 
-- Read: each resume races the roads again (`crates/podssh-cli/src/ssh/roads.rs:423`), and `Roads::race` adds the
-  third-party roads whatever road carries the session (`crates/podssh-cli/src/ssh/roads.rs:204`). They start
+- Read at `3d268a6`: each resume raced the roads again (`crates/podssh-cli/src/ssh/roads.rs`, its `connect` of the layer), and `Roads::race` adds the
+  third-party roads whatever road carries the session (`crates/podssh-cli/src/ssh/roads.rs:209`). They start
   `Start::WhenAllFailed` (PodUtils/podcrates:crates/pod-session/src/race.rs, `in_turn`), so they begin when the pair's
-  leg has failed, after its connect time of 20 s (`crates/podssh-cli/src/ssh/roads.rs:340`).
+  leg has failed, after its connect time of 20 s (`crates/podssh-cli/src/ssh/roads.rs:330`).
 - Read: `ended_for_good` says no whenever a last road, croc, Pinggy, a tunnel or the Piping Server road is in the
-  race (`crates/podssh-cli/src/ssh/road_pair.rs:44`). The stop for a refused pair (`pair_final`, set at
-  `crates/podssh-cli/src/ssh/road_pair.rs:92` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:457`) is
+  race (`crates/podssh-cli/src/ssh/road_pair.rs`, line 44 at `3d268a6`). The stop for a refused pair (`pair_final`, set at
+  `crates/podssh-cli/src/ssh/road_pair.rs:113` from `layered::is_final`, `crates/podssh-cli/src/layered.rs:457`) is
   therefore never taken in a default run: a revoked pair is retried for the whole resume window.
 - Read: the loss line says only "resuming the session" (`crates/podssh-cli/src/layered.rs:468`).
 - The rulings Q65, Q77 and Q78 make these roads a way to reach a node that no configured road reaches
@@ -6130,7 +6130,7 @@ A pair that the relay refuses (404) must end the session at once with one line. 
    road (the pair's, a ticket the user gave, a record's road, a relay member of the net, a tunnel the user named),
    the race holds the roads of that kind and the user's other configured roads. It leaves out the transit relay,
    croc, the Piping Server road when the user did not ask for it, Pinggy and each road of
-   `crates/podssh-cli/src/ssh/road_last.rs:209`. A session that started on a last-resort road keeps them: they are
+   `crates/podssh-cli/src/ssh/road_last.rs:214`. A session that started on a last-resort road keeps them: they are
    its road.
 2. `ended_for_good` counts the roads that are in this race. When the pair's leg is final (401, 403, 404, 410, 426) and
    no other configured road is left, the session ends at once, with the one line of `crate::pairs::session_end` that
@@ -6161,6 +6161,30 @@ cargo test -p podssh-cli --test node_cut
 - UNVERIFIED: the lab's `resume.py --drop 60` (`session_survived` true) and `-N -L` across a 40 s cut (200 within 10 s
   of the restore), with `-v` showing no croc, smee or Serveo road.
 
+## Done
+
+2026-12-09: a resume races the session's own roads alone (`crates/podssh-cli/src/ssh/road_resume.rs`). The winner of
+each race is kept as the road that carries the session (`Roads::winner`); `Roads::resumed` takes the race of
+`Roads::race` and leaves out each last fallback of Q65 and Q78 (`Kind::a_last_fallback`: the transit relay, the Piping
+Server road that the user did not ask for, Pinggy, croc and each road of the pair's secret after it, Serveo, ssh-j,
+the tunnels of `ssh -R`, srv.us, localtunnel, bore, a Bare node) unless that road carried the session. The GSRN road of
+a named secret, a ticket's roads, the record's, a relay member's, frps and the net's tunnel stay: they are the user's
+own. `ended_for_good` (`crates/podssh-cli/src/ssh/road_pair.rs`) counts the last fallbacks only where one carried the
+session, so a refused pair (`pair_final`) now ends a default session with the pair's line. `-v` says once that the
+session resumes on its own roads. The manual's note of the transit road says the rule (`notes_ssh.rs`), and
+`llms-full.txt` was written again. `close` moved from `roads.rs` to `road_pair.rs` for the length of `roads.rs` (488
+lines).
+
+Run on Linux x86_64, Rust 1.99.0: `cargo test -p podssh-cli --lib` 1547 passed, 1 ignored (the table test
+`a_resume_keeps_its_own_roads_and_a_last_fallback_only_where_it_carried_the_session` and
+`an_attempt_of_a_resume_ends_at_its_bound` among them); `--test node_cut` 4, `--test verify_access` 7 passed; `--test
+m6_exit -- --ignored the_layer_survives` 3 passed (a stopped relay host, a new address, a stall of 3 minutes) and
+`--test roam_at_once -- --ignored after_a_new_address_the_session_resumes_within_10_s` passed; clippy of podssh-cli
+(`-D warnings -A clippy::collapsible_if`, all targets) and `cargo fmt -p podssh-cli -- --check` clean. Not run here: the
+owner's lab (`resume.py --drop 60`, `-N -L` across a 40 s cut) on the fix, which stays UNVERIFIED until its next run;
+the Prove's test of a 404 mid-session is the unit rule of `ended_for_good`, read, with no harness of a relay that
+refuses a pair during a session.
+
 # T-1153: A resume attempt must not block the next one: a connect time under the retry interval, and a capped sweep of the fallbacks
 
 **Source:** GitHub #390 (the owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` at `9f6a2aa` (author Azathothas)), required item 4, and its comment (cap the sweep, one line for each road, a failed road not tried again)
@@ -6168,7 +6192,7 @@ cargo test -p podssh-cli --test node_cut
 **Milestone:** M10
 **Priority:** P0
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -6181,7 +6205,7 @@ failed is tried again at the next resume.
 ## Premise
 
 - Read: the pair's leg connects within `podssh_relay::open::CONNECT_TIMEOUT`, 20 s
-  (`crates/podssh-cli/src/ssh/roads.rs:340`; PodUtils/podcrates:crates/pod-core/src/backoff.rs, `CONNECT_TIMEOUT`).
+  (`crates/podssh-cli/src/ssh/roads.rs:330`; PodUtils/podcrates:crates/pod-core/src/backoff.rs, `CONNECT_TIMEOUT`).
   The race returns only when each road has ended (`in_turn`), and the layer waits its backoff after that
   (PodUtils/podcrates:crates/pod-session/src/resume.rs, `pod_core::backoff::backoff`: 1 s doubling to 30 s, each
   with a random factor of 0.5 to 1.5). So one attempt of 20 s is followed by the next backoff, and an attempt that
@@ -6213,6 +6237,16 @@ cargo test -p podssh-cli --test node_cut
 - A test on a paused clock: a leg that never answers ends at 5 s on a resume, and the next attempt starts at its
   backoff. A sweep of roads that all fail ends at 30 s, and the second resume does not start a road that failed.
 - UNVERIFIED: the lab's 60 s cut with the fix of T-1152: recovery under 10 s after the restore.
+
+## Done
+
+Partial (2026-12-09): item 1 is done with T-1152: each attempt of a resume ends at 6 s
+(`crates/podssh-cli/src/ssh/road_resume.rs`, `RESUME_ATTEMPT`, every road of the resume's race, not the pair's leg
+alone), with the line `no answer in 6 s, the bound of one attempt of a resume; the next attempt follows`; a test on a
+paused clock (`an_attempt_of_a_resume_ends_at_its_bound`) passed. Left: item 2 (the sweep of a first connect bounded at
+30 s in all, and a road that failed in this run not started again) and item 3 (each last road's privacy line before
+its connection).
+
 
 # T-1165: Sessions that survive a reboot: a record for each session, restored by `serve` at boot, and `--attach` that replays the missed output
 

@@ -14,6 +14,22 @@ use crate::layered;
 use crate::ssh::road_link::Unasked;
 
 impl Roads<'_> {
+    /// Close each road's dialer that keeps a connection between links.
+    pub(super) async fn close(&self) {
+        if let Some((dialer, _)) = &self.derp {
+            dialer.close().await;
+        }
+        if let Some((dialer, _)) = &self.piping {
+            dialer.close().await;
+        }
+        if let Some(iroh) = &self.iroh {
+            iroh.close().await;
+        }
+        if let Some(record) = &self.record {
+            record.close().await;
+        }
+    }
+
     /// The Piping Server road's place in the race, when it has a dialer.
     pub(super) fn push_piping<'r>(&'r self, list: &mut Vec<(Start, Going<'r>)>, kinds: &mut Vec<Kind>) {
         if let Some((dialer, asked)) = &self.piping {
@@ -37,12 +53,17 @@ impl Roads<'_> {
 
     /// Whether no road can give a link again: the pair's ended for good or
     /// is not there, the iroh road's node refused this client or it is not
-    /// there, and there is no DERP road, Piping Server road or tunnel of the
-    /// net (T-1113), whose node may come back.
+    /// there, and there is no DERP road, Piping Server road that the user
+    /// asked for, tunnel of the net (T-1113) or shared secret, whose node may
+    /// come back. The last fallbacks count only where one of them carried
+    /// the session, as a resume races them only then (GitHub #390).
     pub(super) async fn ended_for_good(&self) -> bool {
         let others = self.opentunnel.is_some() || self.record.is_some() || self.member.is_some() || self.frp.is_some();
-        let last = self.pinggy.is_some() || self.last.any() || self.croc.is_some() || self.tunnel.is_some();
-        if self.derp.is_some() || others || last || self.piping_on() {
+        let others = others || self.tunnel.is_some() || self.last.gsr();
+        let last = self.pinggy.is_some() || self.last.any() || self.croc.is_some() || self.piping_on();
+        let last = last && self.carried_by_a_last_fallback();
+        let piping_asked = self.piping.as_ref().is_some_and(|(_, asked)| *asked);
+        if self.derp.is_some() || others || last || piping_asked {
             return false;
         }
         let pair_done = self.pair.is_none() || self.pair_final.load(Ordering::SeqCst);

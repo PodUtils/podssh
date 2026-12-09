@@ -1,29 +1,32 @@
 # Hand-off
 
-The facts that change from day to day, read on 2026-12-03, for a session with no memory of the last
+The facts that change from day to day, read on 2026-12-09, for a session with no memory of the last
 one. Read `AGENTS.md` first. `TODO/PROGRESS.md` holds the state, the next steps and the work order;
 each entry's `## Done` is its own record. Where this page and an entry disagree, the entry is right.
 This page keeps no history: git does.
 
 ## The state of `main`
 
-- **The gate:** at `f11b6a6` (run 47302623182) each job passed but `macos`, whose runner never came (cancelled after
-  85 minutes in the queue, no step ran). `gate (release)` passed `faults.jitter` at `8b37636` and at `f11b6a6`, with
-  T-1118's repair, and at `25d667a` (run 47343101955, each job but windows and macos passed when this was written; read
-  them). Read the gate of the newest push first.
+- **The gate:** at `3d268a6` (run 48078635652, 2026-12-08) each job of `build` passed. A push cancels the gate of the
+  push before it: on 2026-12-08 six gates were cancelled so. Read the gate of the newest push first.
 - **The record agrees** (`cargo todo check`; the counts are in `TODO/PROGRESS.md`), and `python3 scripts/check-repo.py`
-  passes.
+  passes. `record issues` holds `TODO/github.txt` to GitHub each day: map each new issue the day it comes.
 - **Releases:** the newest beta is `v1.1.0-beta.3`; the newest stable is `v1.0.1`. The next beta waits for the migration to
   PodUtils/podcrates (T-684) and a clean black-box pass (T-809).
-- **Drafts that wait:** five, #1128 to #1132, from the second outside black-box pass of 2026-12-04 (on `25d667a`).
-  Their branches are on GitHub as `draft/w-t1128` (#1128 and #1129), `draft/w-t1130`, `draft/w-t1131` and
-  `draft/w-t1132`; `TODO/PROGRESS.md` (State, item 8) gives the commits, and the section below the notes for their merge.
-  The drafts of 2026-12-04 before them (T-1085, T-1123 to T-1127) are merged; their branches stay as `wip/w-*`. A brief of
-  an outside pass sets `PODSSH_LAST_RESORT=no`, `PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no`.
-- **This host's extras** (a cloud container, gone with the session): squid-openssl 6.14, Apache 2.4.58 and iproute2
-  were installed with apt for T-898's harnesses (`scripts/interop-split-squid.sh`, `scripts/interop-h2ws-apache.sh`),
-  and Node's `hyperdht` 6.36.0 in `.work/hdht` for `PODSSH_HYPERDHT_TEST_NODE_PATH`; a new machine installs them again.
-  This kernel has no `sch_netem`: the measurements of a shaped link run on Actions (`feel-netem.yml`).
+- **The relay role is frozen** to fixes (the owner's ruling "Relays", `docs/decisions.md`): each fix of
+  `crates/podssh-relay/src/serve/` or `crates/podssh-cli/src/relay_serve/` is told to podcrates in COORD-169 (#405),
+  as a section "Fixes since" of its body, with the commit. The middleware `mw-lax-1` runs a static binary of the role.
+- **The owner's hostile-network pass** of 2026-12-07 (GitHub #390 to #402) is T-1152 to T-1177; its lab (symmetric NAT,
+  CGNAT, netem, a 50 ms monitor of process names) is the owner's, and each entry marks its lab numbers UNVERIFIED until
+  the lab runs again on the fix.
+- **Drafts that wait:** five, #1128 to #1132, from the second outside black-box pass of 2026-12-04 (on `25d667a`), in
+  merge on 2026-12-09 (`TODO/PROGRESS.md`, State item 8). A brief of an outside pass sets `PODSSH_LAST_RESORT=no`,
+  `PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no`.
+- **The watcher of runs** reads through `forge.web.pkgforge.dev` and gets a 403 now and then (2026-12-09); it retries.
+  `gh run list -R PodUtils/podssh` reads the same.
+- **This host's extras** (a cloud container, gone with the session): none beyond `scripts/cloud-setup.sh`. A host for
+  T-898's harnesses installs squid-openssl, Apache and iproute2 again; a kernel with no `sch_netem` measures a shaped
+  link on Actions (`feel-netem.yml`).
 - **What to do next** is in `TODO/PROGRESS.md` ("Next"); the work order is there too. podssh follows
   its own work order; no order between the projects of PodUtils holds (the owner, 2026-12-01).
 
@@ -74,6 +77,8 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #387 (COORD-164) | the measure of a lossy UDP path between two `pod-iroh` endpoints (a key's echo with T-303's frames), then QUIC datagrams in `pod-iroh` if the measure asks for them (T-304) |
 | #388 (COORD-165) | podcrates' record of the take of `v0.88.0` (`846f7f3`), and two asks: a chunk on `pod-e2e`'s node and operator ends (T-1119), a user's line of `pod-tpm`'s `create_signing_kept` (T-820); T-1120, T-820 and T-1119 landed at `443c891`, both asks open |
 | #389 (COORD-166) | four failure lines of podcrates found by the black-box pass of 2026-12-04: a typed cause of `pod-core`'s `check_node_name` (T-1123), `pod-dns`'s quoted placeholder, `pod-relay`'s node line with "(os error N)" and its hosts said twice (T-1126) |
+| #403 (COORD-167) | five asks of the owner's pass of 2026-12-07: `pod-dns`'s host file and one bounded DoH (T-1161), `pod-relay`'s reverse road on the pool (T-1160), `pod-session`'s durable store (T-1165), `pod-devtunnel`'s live run (T-899), the relay's takeover of a node's own slot (T-1155) |
+| #405 (COORD-169) | the answer to podcrates' COORD-175 (PodUtils/podcrates#313): the source commits of the role, the freeze accepted, what the port keeps, and each fix since; closes at the take of `pod-relay-serve` |
 
 ## The sessions of PodUtils
 

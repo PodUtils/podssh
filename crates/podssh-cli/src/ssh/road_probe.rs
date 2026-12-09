@@ -164,6 +164,7 @@ pub(crate) async fn measure(
         label,
         legs,
         pair_final,
+        carried: std::sync::Mutex::default(),
     };
     let (list, kinds) = roads.race(None);
     let order = crate::ssh::road_link::order(&kinds, roads.unasked());
