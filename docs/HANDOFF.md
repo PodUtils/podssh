@@ -7,8 +7,17 @@ This page keeps no history: git does.
 
 ## The state of `main`
 
-- **The gate:** at `3d268a6` (run 48078635652, 2026-12-08) each job of `build` passed. A push cancels the gate of the
-  push before it: on 2026-12-08 six gates were cancelled so. Read the gate of the newest push first.
+- **The gate:** two leads push often, and each push to `main` cancels the gate of the push before it; on 2026-12-09
+  no gate of `main` ran to its end. A gate that no push cancels runs on a branch of `draft/`: `git push origin
+  SHA:refs/heads/draft/gate-SHA`, then `gh workflow run build.yml -R PodUtils/podssh --ref draft/gate-SHA`. The last
+  such run of the first lead, at `d2bfaf2` (run 48342451713, dispatched 2026-12-09T15:55:29Z), was still queued at the
+  hand-off: read its `windows`, `macos` and `gate (ssh)` jobs first. At `ce57b4d` (run 48329321518) `windows-arm`,
+  `box`, `plant`, `tor-net`, `checks` and `gate (libs, gsr, tor, m6, record)` passed; `windows` failed on
+  `node_copy` (fixed in `a1d525f`, the test names the path since `d2bfaf2`) and on `keygen_cert` (the second lead's
+  T-1212, fixed in `635b0d5`); the rest had not run.
+- **COORD-184 (#423)** is open until that gate's `windows` and `gate (ssh)` jobs pass: then close it, and mark it closed
+  in `TODO/issues.md` and `TODO/github.txt` in the same push (a close by hand before the record turns issue-sync red, as
+  #417, #418 and #421 did). If `node_copy` still fails on Windows, its line now names the path that the inbox printed.
 - **The record agrees** (`cargo todo check`; the counts are in `TODO/PROGRESS.md`), and `python3 scripts/check-repo.py`
   passes. `record issues` holds `TODO/github.txt` to GitHub each day: map each new issue the day it comes.
 - **Releases:** the newest beta is `v1.1.0-beta.3`; the newest stable is `v1.0.1`. The next beta waits for the migration to
@@ -19,26 +28,29 @@ This page keeps no history: git does.
 - **The owner's hostile-network pass** of 2026-12-07 (GitHub #390 to #402) is T-1152 to T-1177; its lab (symmetric NAT,
   CGNAT, netem, a 50 ms monitor of process names) is the owner's, and each entry marks its lab numbers UNVERIFIED until
   the lab runs again on the fix.
-- **Drafts that wait:** five, #1128 to #1132, from the second outside black-box pass of 2026-12-04 (on `25d667a`), in
-  merge on 2026-12-09 (`TODO/PROGRESS.md`, State item 8). A brief of an outside pass sets `PODSSH_LAST_RESORT=no`,
-  `PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no`.
+- **`podssh up` (#396):** proven on fresh Debian 13 VMs of the fleet (T-1164, #418; T-1207 and T-1208's live checks,
+  #421): the service survives a logout and a reboot, a login takes 0.9 to 1.4 s, an offline node's DERP road ends at
+  15 s. The bar still needs T-1188 (the owner adds the node's DERP ticket by hand; PodUtils/podcrates@T-3856) and the owner's
+  answer to T-1220's question (a login by the net's membership alone).
+- **Two leads** worked on 2026-12-09: the first (this hand-off's writer) and a second (COORD-173, #411), which runs
+  T-809's outside black-box passes and names each entry it takes in State item 8 of `TODO/PROGRESS.md`. Read that item
+  before you touch an entry; write to the other lead by a COORD issue (as COORD-179, #417, and COORD-183/184 did).
+- **Test machines of the fleet:** `sh scripts/test-machine.sh request --kind vm ...` gives a VM that can reboot (a
+  container cannot). Each request is an issue: map it the day it comes, and mark it closed in the record before or in
+  the push after its release.
 - **The watcher of runs** reads through `forge.web.pkgforge.dev` and gets a 403 now and then (2026-12-09); it retries.
   `gh run list -R PodUtils/podssh` reads the same.
 - **This host's extras** (a cloud container, gone with the session): none beyond `scripts/cloud-setup.sh`. A host for
   T-898's harnesses installs squid-openssl, Apache and iproute2 again; a kernel with no `sch_netem` measures a shaped
-  link on Actions (`feel-netem.yml`).
+  link on Actions (`feel-netem.yml`). The sshd tests skip with "did not run" until `mkdir -p /run/sshd`.
 - **What to do next** is in `TODO/PROGRESS.md` ("Next"); the work order is there too. podssh follows
   its own work order; no order between the projects of PodUtils holds (the owner, 2026-12-01).
 
 ## The drafts that wait
 
-The five drafts of the second outside pass (T-1128 to T-1132) are on `main` (2026-12-09); their history is on
-`draft/merge-1128`, and their findings are T-1182 (Windows' mux start race) and T-1183 (the direct road's flag on
-`Reached`). `job_far` and `output_full_far`'s job test fail on a host whose `rm` is guarded: a fault of the place.
-
-The drafts were not lost: the lead that made them still runs (2026-12-09). T-1182, T-1177, T-1183, T-1186, T-1188 and
-T-1189 are on `main`; the drafts that wait, and the take of podcrates `v0.91.0`, are pushed as `draft/<branch>` (State
-item 8 of `TODO/PROGRESS.md`), and a second session takes none of their entries.
+None of the first lead: each of its drafts of 2026-12-09 is on `main`, its history on `draft/w-t*` (T-1158, T-1166,
+T-1168, T-1172, T-1175, T-1184, T-1201, T-1202, T-1207, T-1208, T-1220). The second lead's drafts are named in State
+item 8 of `TODO/PROGRESS.md`.
 
 ## Open COORD issues
 
@@ -68,7 +80,9 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #413 (COORD-175) | the take of `v0.91.0` (`9f2d6ef`): two breaking changes missing from podcrates' notes, and three things that looked wrong; waits for the answer |
 | #415 (COORD-177) | six asks of the merge of 2026-12-09: `pod-dns`'s cache before the system resolver, a hint in `Unresolved`, a `Tried` for the cleartext road, the quick tunnel's `http2+relay`, a shared `Dial`, a route watcher (T-1161, T-1195, T-1158, T-1184) |
 | #416 (COORD-178) | five asks of T-1173 and T-1199: a shape for `pod-relay`'s HTTP/2 road, one `existing` turn in `pod-ws`, an ECH store in `pod-tls`, `read_own`'s hint, `pod-todo`'s `remap` |
-| #418 | a test machine request (`vm`, 3 h): T-1164's proof of podssh up on a fresh Debian VM, with a reboot |
+| #419 (COORD-181) | the second lead's: `pod-relay`'s `rank::order` is not transitive, and a host that lost the race is no failure (T-1216, T-1218) |
+| #420 (COORD-182) | three asks of `pod-derp` from T-1208: one bound for `Dialer::link` across its servers, an event for each server missed, `NOT_HERE` at the home ends it; podssh keeps its bound of 15 s until a tag has them |
+| #423 (COORD-184) | the second lead's report of `gate (ssh)` and `windows` red (the session test after T-1157's title; `node_copy`'s path on Windows): fixed in `a1d525f` and `d2bfaf2`; closes when the gate on `draft/gate-d2bfaf2` passes those jobs |
 
 ## The sessions of PodUtils
 
