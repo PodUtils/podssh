@@ -12,11 +12,11 @@ use podssh_ssh::sftp::{FileAttributes, Sftp, SftpError};
 use podssh_ssh::Log;
 
 use super::commands::{self, Command};
+use super::kept::{self, Server};
 use super::listing;
 use crate::cp::bysftp;
 use crate::cp::link::{Link, Road};
 use crate::cp::pipe::Shape;
-use crate::cp::resume::Progress;
 use crate::cp::transfer::{self, Failed, Side};
 use crate::cp::tree_conn;
 use crate::exitmap::Fault;
@@ -41,6 +41,8 @@ pub struct State<'a> {
     shape: Shape,
     /// `sftp -r`: each get and put of a directory copies it (T-298).
     recursive: bool,
+    /// The server, for the record of each get and put (T-1131).
+    server: Server,
 }
 
 fn failed(fault: Fault, message: String) -> Failed {
@@ -49,14 +51,20 @@ fn failed(fault: Fault, message: String) -> Failed {
 
 impl<'a> State<'a> {
     /// A session at the login directory, and at this host's directory.
-    pub async fn new(link: &'a Link, log: &'a Arc<Log>, shape: Shape, recursive: bool) -> Result<State<'a>, Failed> {
+    pub async fn new(
+        link: &'a Link,
+        log: &'a Arc<Log>,
+        shape: Shape,
+        recursive: bool,
+        server: Server,
+    ) -> Result<State<'a>, Failed> {
         let Road::Sftp(sftp) = &link.road else {
             return Err(failed(Fault::RelayUnreachable, "the server has no SFTP subsystem".into()));
         };
         let home = sftp.realpath(".").await.map_err(|e| transfer::from_sftp(e, Side::Source))?;
         let lcwd = std::env::current_dir()
             .map_err(|e| failed(Fault::CantCreate, format!("this directory: {}", podssh_ws::text::said(&e))))?;
-        Ok(State { link, sftp, cwd: home.clone(), lcwd, home, log, shape, recursive })
+        Ok(State { link, sftp, cwd: home.clone(), lcwd, home, log, shape, recursive, server })
     }
 
     /// `path` under the directory there.
@@ -161,10 +169,13 @@ impl<'a> State<'a> {
                         tree_conn::over_session(self.link, false, &shown, source, many, self.log, shape).await?;
                         continue;
                     }
-                    let handle = self.link.handle();
-                    let mut progress = Progress::default();
-                    let meter = &self.link.meter;
-                    bysftp::down(sftp, handle, source, &shown, many, self.log, &mut progress, meter, shape).await?;
+                    // The record of cp: a run again goes on in the same part (T-1131).
+                    let mut progress = kept::for_get(sftp, &self.server, source, &shown).await;
+                    let (handle, meter) = (self.link.handle(), &self.link.meter);
+                    let done = bysftp::down(sftp, handle, source, &shown, many, self.log, &mut progress, meter, shape);
+                    let done = done.await;
+                    kept::after_get(&mut progress);
+                    done?;
                 }
             }
             Command::Put { local, remote, preserve, recursive } => {
@@ -185,9 +196,12 @@ impl<'a> State<'a> {
                     if (*recursive || self.recursive) && source.is_dir() {
                         tree_conn::over_session(self.link, true, &shown, &dest, many, self.log, shape).await?;
                     } else {
-                        let mut progress = Progress::default();
+                        let mut progress = kept::for_put(sftp, &self.server, &shown, &dest).await;
                         let (handle, meter) = (self.link.handle(), &self.link.meter);
-                        bysftp::up(sftp, handle, &shown, &dest, many, self.log, &mut progress, meter, shape).await?;
+                        let done = bysftp::up(sftp, handle, &shown, &dest, many, self.log, &mut progress, meter, shape);
+                        let done = done.await;
+                        kept::after_put(sftp, &mut progress).await;
+                        done?;
                     }
                 }
             }

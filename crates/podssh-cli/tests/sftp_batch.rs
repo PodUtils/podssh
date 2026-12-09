@@ -2,8 +2,9 @@
 //! subsystem sftp is OpenSSH's `sftp-server` in the far home (`job_harness`):
 //! a path that a command names and the server does not have is a missing
 //! input, 66, for each command (T-995); a batch file that is not text is bad
-//! data, 65 (T-997). With no `sftp-server` on this host, each test says so
-//! and passes.
+//! data, 65 (T-997). Each line is printed as written before it runs
+//! (T-1131). With no `sftp-server` on this host, each test says so and
+//! passes.
 #![cfg(unix)]
 
 mod cleanup;
@@ -59,4 +60,17 @@ fn a_batch_that_is_not_text_is_65() {
     assert!(err.contains("not text: its bytes are not UTF-8"), "{err}");
     assert!(!err.contains("stream did not contain"), "the library's words: {err}");
     assert_eq!(far.connections(), 0, "a batch that cannot be read connects nowhere");
+}
+
+/// Each line is printed first as written, its `-` kept, as OpenSSH's sftp
+/// prints it; `@` is not printed; a line with `-` that fails, or that names
+/// no command, leaves the batch going (T-1131).
+#[test]
+fn each_line_is_echoed_as_written() {
+    let Some(far) = far("sftp-batch-echo") else { return };
+    let (code, out, err) = batch(&far, b"-rm nonexist\n@pwd\n-frobnicate\npwd\n");
+    assert_eq!(code, 0, "{out}{err}");
+    let echoed: Vec<&str> = out.lines().filter(|l| l.starts_with("sftp> ")).collect();
+    assert_eq!(echoed, ["sftp> -rm nonexist", "sftp> -frobnicate", "sftp> pwd"], "{out}");
+    assert!(err.contains("nonexist") && err.contains("frobnicate"), "each failure is said: {err}");
 }

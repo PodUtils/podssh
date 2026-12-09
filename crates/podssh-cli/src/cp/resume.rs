@@ -243,6 +243,10 @@ impl Progress {
                     earlier,
                     lock,
                 };
+                // Written again at once, so that an interruption before the
+                // next step of 4 MiB names its part, as a new copy's does.
+                let mut progress = progress;
+                progress.save();
                 (progress, None)
             }
             (_, stale, _, _) => {

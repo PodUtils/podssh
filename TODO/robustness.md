@@ -993,7 +993,7 @@ Read, each claim of GitHub #34 at the lines as they are now:
   (the -1 of `railway.new`) to 255, and an exit signal to 128 plus its number
   (`docs/STATUS.md:262`, `docs/STATUS.md:268`).
 - A correction to the framing of #34: for a signal, podssh differs from
-  OpenSSH on purpose. `docs/cli.md:7899-7900` says 128 plus the signal's number,
+  OpenSSH on purpose. `docs/cli.md:7910-7911` says 128 plus the signal's number,
   and that OpenSSH gives 255. `crates/podssh-ssh/src/lib.rs:16` says that the
   codes follow OpenSSH, with 128 plus a signal. The two texts disagree, and no
   record measures the code of OpenSSH.
@@ -1010,14 +1010,14 @@ Read, each claim of GitHub #34 at the lines as they are now:
    code. Then run podssh and compare.
 3. A table of the intended differences, each with its reason. Today one row:
    a signal (OpenSSH's code, against 128 plus the number;
-   `docs/cli.md:7899-7900`). A difference that the table does not name fails,
+   `docs/cli.md:7910-7911`). A difference that the table does not name fails,
    with both codes and the command.
 4. Keep each literal as a second check with its own name, so that a change
    gives two named failures: "differs from OpenSSH" and "differs from the
    promise".
 5. Refuse a reference of 0 for a case that must fail, so that a broken
    reference cannot pass.
-6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:7899-7900` agree with
+6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:7910-7911` agree with
    the measurement, and record the codes of OpenSSH in docs/STATUS.md.
 
 Relation: T-199 (GitHub #25) scores the harness against a committed
@@ -1054,7 +1054,7 @@ for `podssh ssh`.
 (openssh-portable at its default branch, 2026-10-12; read, not run):
 `client_input_channel_req` in `clientloop.c` takes `exit-status` and no
 `exit-signal`, and `client_loop` starts its status at -1, so a signal gives
-255, as `docs/cli.md:6509-6510` says. `check_host_key` in `sshconnect.c`
+255, as `docs/cli.md:6520-6521` says. `check_host_key` in `sshconnect.c`
 goes on past a changed key under `StrictHostKeyChecking=no`: it turns off
 password and keyboard-interactive login and the forwardings, then accepts
 the key, so `ssh.hostkey.changed_refused` gives 0 with OpenSSH. In
@@ -1095,7 +1095,7 @@ has three rows.
   podssh 143), `changed_key` (OpenSSH 0, podssh 255) and
   `unreadable_known_hosts` (OpenSSH 0, podssh 255).
 - `crates/podssh-ssh/src/lib.rs:16` now agrees with
-  `docs/cli.md:6509-6510`: 128 plus the signal's number, where OpenSSH
+  `docs/cli.md:6520-6521`: 128 plus the signal's number, where OpenSSH
   gives 255. `docs/cli.md` names the two differences of the host keys
   beside their rules; `docs/development.md` (item 7 of the gate) says that
   each code is checked twice; `docs/STATUS.md` has a row for OpenSSH's
@@ -5883,7 +5883,7 @@ the command gave 0". Three findings break it, and the exit table lacks four code
 - Finding 11: EXIT STATUS names no 130 for cp, scp and mv at SIGINT, and they give 130 at SIGTERM too, where `pipe`
   gives 143; `session start` of a name that runs gives 69, whose row says "no session of that name answers", while a
   second `--detach-name` gives 75; `edit` whose editor deleted the copy here gives 66, whose row says "the file is not
-  on the host". sftp's SIGINT is its own draft's.
+  on the host". sftp's SIGINT is T-1131's.
 
 ## Premise
 
@@ -5938,7 +5938,7 @@ Read at `25d667a`:
    (`crates/podssh-cli/src/cp/mod.rs:430`, `crates/podssh-cli/src/cp/signals.rs:26`); the line says "interrupted by SIGTERM" for the second. `session start` of
    a name that runs gives 75 (`crates/podssh-cli/src/session/start.rs:50`).
 7. The manual: EXIT STATUS gains 130 and 143 (`crates/podssh-cli/src/man/data.rs:175`), with cp, mv, scp and sftp
-   (sftp's handling is its own draft's), edit and pipe; 74 names cp, mv, scp, each, mux exec, and what job and session start
+   (sftp's handling is T-1131's), edit and pipe; 74 names cp, mv, scp, each, mux exec, and what job and session start
    say (`crates/podssh-cli/src/man/data.rs:106`); 75 names session start's duplicate
    (`crates/podssh-cli/src/man/data.rs:119`); 66 names edit's link by exec and a copy that the editor removed
    (`crates/podssh-cli/src/man/data.rs:54`). The sections of cp, each, mux, job and session say the same, and cp's
@@ -5950,7 +5950,7 @@ Read at `25d667a`:
   (`crates/podssh-cli/src/man/notes_pipe.rs:109`), and a supervisor that sent TERM can tell it from a user's Ctrl-C.
   The alternative that lost, 130 for both as written, would document a code that says the wrong signal. `edit` keeps
   its documented 130 for both (`crates/podssh-cli/src/man/notes_edit.rs:20`): another entry may align it; it shares
-  `crate::cp::interrupted`, and `crate::cp::signalled` gives the code where a verb wants it. sftp's own draft should take
+  `crate::cp::interrupted`, and `crate::cp::signalled` gives the code where a verb wants it. T-1131's sftp should take
   `signalled` too, so that its SIGTERM is 143 as the table now says.
 - A duplicate `session start` gives 75, as a second `--detach-name` and a second `serve NAME` do: a name that runs
   already is a temporary refusal, and 69 is the row of a session that does not answer. The alternative that lost,

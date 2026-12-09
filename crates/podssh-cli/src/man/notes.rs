@@ -235,10 +235,10 @@ const SCP: &[&str] = &[
 
 const SFTP: &[&str] = &[
     "podssh sftp takes the command line of OpenSSH's sftp. With -b FILE, or -b - for stdin, it runs the commands of \
-     FILE in order and prints each line first; a line that starts with @ is not printed, and one that starts with - \
-     does not end the batch when it fails. Else, on a terminal, it asks at a prompt; with no terminal and no -b it \
-     refuses (exit 64). A destination with the path of a file fetches that file and ends; one with a directory \
-     starts there. The destination can be the node of a pair, node://[user@]NAME[/ROUTE][:path], or a member of the \
+     FILE in order and prints each line first, as written. A line that starts with @ is not printed. One that starts \
+     with - does not end the batch when it fails, or when podssh refuses it. Else, on a terminal, it asks at a \
+     prompt; with no terminal and no -b it refuses (exit 64). A destination with the path of a file fetches that \
+     file and ends; one with a directory starts there. The destination can be the node of a pair, node://[user@]NAME[/ROUTE][:path], or a member of the \
      net by its name alone, as for podssh cp. With --carrier ADDR it can be a node at the other end of a stream that \
      exists already; --no-resume ends the session with its link, as podssh ssh does. --timeout DURATION, or \
      PODSSH_TIMEOUT, bounds the whole run, the login and the batch included (exit 75), and is never required, as for \
@@ -251,6 +251,10 @@ const SFTP: &[&str] = &[
      cp -r does, each link as a link; an item that fails is said, the rest goes on, and the command fails at its \
      end. The exit code is that of the first command that ends the batch, as for podssh cp; a usage error is 64 \
      where OpenSSH gives 1.",
+    "A get or a put keeps its part and its record as podssh cp does, so sftp -a and reget need nothing more. The \
+     first SIGINT ends the run with 130, and SIGTERM with 143; the line names the part and its record. The same command run again \
+     goes on from that part while the source has the same size and time of change. Else the part goes, and the copy \
+     starts over.",
     "get takes * and ? in the last name of the server's path, and put in the last name of a local path: each file \
      that matches goes, in order, into the directory named. A name that starts with . matches only a pattern that \
      does. A pattern that matches nothing fails with 66. df needs statvfs@openssh.com: a server with none, as \

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1080 entries: 2 open, 19 partial, 16 blocked, 1043 done.**
+**1081 entries: 2 open, 19 partial, 16 blocked, 1044 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 2 | 2 |
 | P1 | 0 | 5 | 3 | 129 | 137 |
-| P2 | 1 | 11 | 5 | 393 | 410 |
+| P2 | 1 | 11 | 5 | 394 | 411 |
 | P3 | 1 | 3 | 8 | 519 | 531 |
-| **All** | 2 | 19 | 16 | 1043 | 1080 |
+| **All** | 2 | 19 | 16 | 1044 | 1081 |
 
 ## Entries
 
@@ -1137,6 +1137,7 @@ repository and CI).
 | [T-1128](copy.md) | P1 | M | M10 | defect | done | `host:` as a source, `--dry-run` of one file, a tree between two servers, `mv` onto a file and `-P 0` say what is not true |
 | [T-1129](copy.md) | P2 | M | M10 | defect | done | an upload into a missing directory, a far name that is not UTF-8, the order of summary and error, `--exclude-from` of no text and the lock file in the cache |
 | [T-1130](robustness.md) | P2 | S | M10 | defect | done | A full stdout exits 0 in cp, scp, mv and each; mux exec never 74; signal and duplicate codes not in EXIT STATUS |
+| [T-1131](copy.md) | P2 | S | M10 | defect | done | An interrupted get or put of `sftp` dies by the signal and starts a new part each run; `sftp -b` drops a line's `-` from its echo |
 | [T-1133](relay.md) | P1 | M | M10 | feature | done | The relay role as a deployment's middleware: Worker tokens, several ACME names, DERP's allowlist URL, STUN, QAD, `/health` roads, `/llms.txt`, `--print-unit` |
 | [T-1134](ts.md) | P2 | S | M10 | feature | done | `podssh ts` takes several relays, and tries the default relay's middlewares first |
 | [T-1135](relay.md) | P2 | M | M10 | feature | blocked | The relay client dials a preferred middleware first, and the iroh road lists the operator's relays with a minted token |
