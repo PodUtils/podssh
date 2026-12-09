@@ -8799,7 +8799,7 @@ fall to localhost.run's words. The line is not true of that name.
 
 ## Premise
 
-- UNVERIFIED: `hostc::owns` reads the zone from `pod-services` only; the client has no setting of a zone.
+- Read in the draft: `hostc::owns` takes the zone from `pod-services` only (`Service::parse` sets `zone: None`), and `ssh_http::word_of_name` falls back to localhost.run's word, whose line `client_line` words as "a tunnel's name at localhost.run". The zone of a named server is not the name less its first label (the test's server is `hostc.stand-in.test`, its zone `tunnels.test`), and the node's pair file carries the name only.
 
 ## Approach
 
@@ -8808,6 +8808,23 @@ fall to localhost.run's words. The line is not true of that name.
    a server that podssh does not know").
 2. A table test of the client's words for a name of the hosted zone, of a named server's zone, and of an unknown name.
 
+## Decision
+
+The client words a name that no known zone holds (a zone of `pod-services`) with words that name no service
+(`ssh_http::client_line_of`: "the tunnel road, a last fallback: NAME, a tunnel's name of a server that podssh does not
+know ..."). The switch stays `PODSSH_LOCALHOST_RUN`, the road that such a name takes, and the line says so. No setting.
+Lost: (a) a zone setting for the client or `PODSSH_HOSTC` read on the client: the zone is the server's own
+`TUNNEL_DOMAIN`, which the server's name does not give, so a new setting and its manual page would be needed for words
+only; (b) the name less its first label: wrong for hostc (`hostc.stand-in.test` against `tunnels.test`); (c) a zone in
+the node's pair file: a change of the wire for words. A localhost.run name (`lhr.life`) has no zone in `pod-services`
+either, so it also gets the neutral words, true of it, and no host of another party is hardcoded.
+
+## Done
+
+2026-12-09, DRAFT, UNVERIFIED: `ssh_http::known_word_of_name` and `client_line_of`; `road_ssh_http::third_party` uses the
+latter; a table test in `ssh_http/mod.rs`; `hostc_road.rs` asserts the neutral line; the manual's `PODSSH_HOSTC` entry.
+UNVERIFIED: `cargo test -p podssh-relay ssh_http`, `cargo test -p podssh-cli --test hostc_road`, the manual's tests, clippy.
+
 ## Prove
 
-`cargo test -p podssh-cli --test hostc_road`: the client's line of a named server's tunnel says the hostc road.
+`cargo test -p podssh-cli --test hostc_road`: the client's line of a named server's tunnel names no service (it says "a server that podssh does not know", not localhost.run).

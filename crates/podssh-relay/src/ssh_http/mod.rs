@@ -187,16 +187,20 @@ pub const TUNNL_GG: Word = Word {
 pub const WORDS: &[Word] = &[LOCALHOST_RUN, SANDHOLE, SRV_US, TUNNL_GG];
 
 /// The word whose service holds `name` under its tunnels' zone (the fact
-/// `tunnel-zone` of `pod-services`), else localhost.run's, whose zone
-/// moves (`lhr.life` now) and is the module's first.
-pub fn word_of_name(name: &str) -> Word {
+/// `tunnel-zone` of `pod-services`), none where no known zone holds it: the
+/// name of a server that the user named, or localhost.run's, whose zone
+/// moves and which the list does not carry.
+pub fn known_word_of_name(name: &str) -> Option<Word> {
     let name = name.trim_end_matches('.').to_ascii_lowercase();
     let zone_of = |word: &Word| pod_services::get(word.id)?.text("tunnel-zone").map(|zone| zone.to_ascii_lowercase());
-    WORDS
-        .iter()
-        .find(|word| zone_of(word).is_some_and(|zone| name.ends_with(&format!(".{zone}"))))
-        .copied()
-        .unwrap_or(LOCALHOST_RUN)
+    WORDS.iter().find(|word| zone_of(word).is_some_and(|zone| name.ends_with(&format!(".{zone}")))).copied()
+}
+
+/// The word whose switch and link take `name`: its zone's word, else
+/// localhost.run's, the module's first, the road that a name of no known
+/// zone has always taken. Its wording is [`client_line_of`]'s, not this word's.
+pub fn word_of_name(name: &str) -> Word {
+    known_word_of_name(name).unwrap_or(LOCALHOST_RUN)
 }
 
 /// A server of a word's shape: SSH on `host`, at each of `ports` in turn,
@@ -340,6 +344,21 @@ pub fn client_line(word: Word, host: &str) -> String {
     )
 }
 
+/// The client's line for `host`: its word's where a known zone holds the
+/// name, else one that names no service, since the name may be a server's
+/// that podssh does not know (a hostc server that the user names, T-1206).
+pub fn client_line_of(host: &str) -> String {
+    match known_word_of_name(host) {
+        Some(word) => client_line(word, host),
+        None => format!(
+            "the tunnel road, a last fallback: {host}, a tunnel's name of a server that podssh does not know, a \
+             third party that nobody vouches for, carries this session over HTTPS that it ends; the end-to-end \
+             channel keeps its bytes private; {}=no or {LAST_RESORT}=no turns it off",
+            LOCALHOST_RUN.env
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -399,6 +418,24 @@ mod tests {
         let sandhole = Service::hosted(SANDHOLE).expect("pod-services names Sandhole");
         assert_eq!((sandhole.host.as_str(), sandhole.ports.as_slice()), ("demo.sandhole.com.br", &[443, 22][..]));
         assert!(sandhole.host_key.as_deref().is_some_and(|key| key.starts_with("SHA256:")), "pinned");
+    }
+
+    /// The client's words for a name, by the zone that podssh knows (T-1206).
+    #[test]
+    fn the_client_s_words_name_a_service_only_where_a_known_zone_holds_the_name() {
+        let table = [
+            ("ke97cq.demo.sandhole.com.br", "Sandhole", false),
+            ("a1b2c3.lhr.life", "a server that podssh does not know", true),
+            ("abcdefghijkm.hostc.stand-in.test", "a server that podssh does not know", true),
+            ("x.example.test.", "a server that podssh does not know", true),
+        ];
+        for (name, says, neutral) in table {
+            let line = client_line_of(name);
+            assert!(line.contains(says) && line.contains(name), "{name}: {line}");
+            assert!(line.contains("nobody vouches for") && line.contains("PODSSH_LAST_RESORT=no"), "{line}");
+            assert_eq!(line.starts_with("the tunnel road"), neutral, "{name}: {line}");
+            assert_eq!(line.contains("localhost.run"), false, "{name}: {line}");
+        }
     }
 
     #[test]
