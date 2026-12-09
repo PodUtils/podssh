@@ -3635,7 +3635,7 @@ that prints `http://localhost:PORT` for a login opens it on the client and its c
   the edge on port 7844 directly or through the proxy; else, in a build with
   the feature `warp` and with a device of WARP kept in the cache, inside
   WARP's tunnel (`warp://`, above); doctor registers no device. TLS closes
-  at once, with nothing registered. A run without `--full` says so.
+  at once, with nothing registered. A run without `--full` says so. `edge relay leg` (T-1158), in the section `relay` after `burst`, says with `--full` whether the relay opens the edge's port 7844 and the edge answers TLS inside it, and in what time, as the node's relay leg does; `--quick` leaves it out, and nothing is registered.
 - **The line `nat`** (T-641, GitHub #139), in the section `egress`, after
   `edge road`: whether the NAT in front of this host keeps one mapping for a
   local port whatever the destination, which decides whether a peer can
@@ -5164,7 +5164,7 @@ commands. The rules behind them:
   with the feature `warp` (T-374), HTTP/2 inside WARP's tunnel with the
   device of `warp://` (above), as a cage whose proxy allows port 443 alone
   reaches the edge so. `--warp` puts WARP's tunnel first (70 without the
-  feature); the node exits 69 when no road reaches the edge. The
+  feature). Last comes HTTP/2 through the relay (T-1158), for a host whose egress is TCP 80 and 443 alone: a forward session to the edge's port 7844 with the relay hosts, token and failover of `ssh` (`PODSSH_RELAY`, or `RelayHost` of the settings file), whose relay must reach Cloudflare's addresses (a relay's direct road refuses them). The leg counts its bytes and its age: before the relay's caps of a session (60 MiB or 11 h 30 min on the default relay) the node makes a new connection under the other index of its pair, and ends the old one after its visitors' 90 s. The node exits 69 when no road reaches the edge. The
   API's refusal for now (429, or a 5xx) is asked again for up to 5 minutes,
   after its `Retry-After` or a growing wait (T-401); a wait past them ends
   the node with 75, and its line names the wait and its end; each text of

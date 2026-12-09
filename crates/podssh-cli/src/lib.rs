@@ -282,6 +282,9 @@ pub mod node_quick;
 // `podssh node --quick-tunnel --relay`: the relay role behind the node's
 // quick tunnel, with no listener (T-428).
 pub mod node_quick_relay;
+// The quick tunnel's relay leg: the edge's port 7844 through the relay's
+// forward road, for a host that reaches TCP 80 and 443 alone (T-1158).
+pub mod quick_leg;
 // The quick tunnel's edge inside WARP's tunnel (T-374), with the feature
 // `warp`; without it, the road says what such a build does.
 pub mod node_warp;

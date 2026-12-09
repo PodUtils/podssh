@@ -1980,7 +1980,7 @@ both from the schema alone.
   `--quick` leaves out and names no probe of `--full`.
 - `crates/podssh-cli/src/mcp/tools.rs:86` repeats the QUIC handshake. Line 79 offers `quick`.
   `crates/podssh-cli/src/mcp/tools.rs:244-253` builds `--full --quick` when both are true.
-- `crates/podssh-cli/src/doctor/sections.rs:349-354` already names the quick tunnel's edge among the
+- `crates/podssh-cli/src/doctor/sections.rs:354-360` already names the quick tunnel's edge among the
   sections that `--quick` leaves out.
 - T-511's Decision (`TODO/machine.md:1368-1373`) records that `--quick` leaves the edge out.
 

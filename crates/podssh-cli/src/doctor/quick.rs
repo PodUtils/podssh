@@ -144,6 +144,61 @@ async fn inside_warp(_found: &edge::Edge, why: String) -> String {
     format!("{why}; a build with the feature warp tries the edge inside WARP's tunnel too")
 }
 
+/// The name of the line of the relay leg (T-1158).
+const LEG: &str = "edge relay leg";
+
+/// What a run without `--full` says of the relay leg.
+const LEG_NOT_PROBED: &str = "not probed: podssh doctor --full opens a session of the relay to the quick tunnel's \
+                              edge on TCP port 7844, and TLS with the edge inside it, as the relay leg of podssh \
+                              node --quick-tunnel does";
+
+/// The words of the relay leg's answer: the time to the edge's TLS through
+/// the relay, or why there was none; each says what the node then has.
+fn leg_words(answer: &Result<Duration, String>) -> String {
+    match answer {
+        Ok(took) => format!(
+            "the relay opened TCP port 7844 of the quick tunnel's edge, and the edge answered TLS inside it, in {} \
+             ms, so podssh node --quick-tunnel has a relay leg, the last of its roads",
+            took.as_millis()
+        ),
+        Err(why) => format!(
+            "{why}, so podssh node --quick-tunnel has no relay leg through these relay hosts; PODSSH_RELAY names a \
+             relay whose road reaches Cloudflare's addresses"
+        ),
+    }
+}
+
+/// Whether the relay opens TCP port 7844 of the quick tunnel's edge and the
+/// edge answers TLS inside it, and in what time (T-1158): the node's relay
+/// leg, with the relay hosts, trust and failover of the relay's checks. The
+/// default relay's direct road refuses Cloudflare's addresses. Nothing is
+/// registered, and TLS closes at once. Each answer is `ok`, as the leg is
+/// one road of the node among others.
+pub(super) async fn relay_leg(
+    report: &mut Report<'_>,
+    relays: &podssh_relay::relay::RelayList,
+    trust: &podssh_ws::Trust,
+    failover: podssh_relay::failover::Mode,
+    full: bool,
+) {
+    if !full {
+        return report.unknown(LEG, LEG_NOT_PROBED.to_string());
+    }
+    if podssh_relay::open::offline() {
+        return report.unknown(LEG, format!("not attempted: {} is set", podssh_relay::open::OFFLINE_ENV));
+    }
+    let edge_trust = match edge::trust() {
+        Ok(edge_trust) => edge_trust,
+        Err(why) => return report.unknown(LEG, format!("the edge's roots: {why}")),
+    };
+    let found = edge::find(&ProxyChoice::FromEnvironment).await.for_connection(0);
+    let dial = crate::quick_leg::RelayDial::new(relays.clone(), failover, trust.clone());
+    let started = std::time::Instant::now();
+    let budget = podssh_relay::quick::edge_relay::Budget::of_the_process;
+    let reached = podssh_relay::quick::edge_relay::connect(&dial, &found, &edge_trust, budget).await;
+    report.ok(LEG, leg_words(&reached.map(|_| started.elapsed())));
+}
+
 /// The day that the first root ends, `end`, at `now` (seconds since the
 /// epoch).
 pub(super) fn roots_end(report: &mut Report<'_>, end: &str, now: i64) {
@@ -214,5 +269,23 @@ mod tests {
         let skipped = probe_words(&Err(why.into())).unwrap_err();
         assert!(skipped.starts_with(why) && skipped.ends_with("skips QUIC and takes HTTP/2"), "{skipped}");
         assert!(EDGE_NOT_PROBED.contains("--full") && EDGE_NOT_PROBED.contains("WARP"), "{EDGE_NOT_PROBED}");
+    }
+
+    /// The relay leg's answer, and each failure, say what the node then
+    /// has (T-1158).
+    #[test]
+    fn each_answer_of_the_relay_leg_says_what_the_node_has() {
+        let reached = leg_words(&Ok(Duration::from_millis(612)));
+        let has = reached.contains("has a relay leg, the last of its roads");
+        assert!(reached.contains("in 612 ms") && has, "{reached}");
+        let refusals = [
+            "no region of the edge answered through the relay: region1:7844: HTTP 403 not in the ALLOW list",
+            "no region of the edge answered through the relay: region1:7844: the relay opened no session in time",
+        ];
+        for why in refusals {
+            let words = leg_words(&Err(why.into()));
+            assert!(words.starts_with(why) && words.contains("has no relay leg") && words.contains("PODSSH_RELAY"));
+        }
+        assert!(LEG_NOT_PROBED.contains("--full") && LEG_NOT_PROBED.contains("7844"), "{LEG_NOT_PROBED}");
     }
 }

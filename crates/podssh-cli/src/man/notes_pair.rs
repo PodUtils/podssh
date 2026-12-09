@@ -271,32 +271,32 @@ pub(super) const NODE: &[&str] = &[
     super::notes_dialect::NODE,
     // A site that the relay role publishes by its name (T-649).
     super::notes_publish::NODE,
-    "With --quick-tunnel, the node serves TARGET at https://NAME.trycloudflare.com, a quick tunnel of \
-     Cloudflare's that podssh makes itself, with no pair, no account and no cloudflared. The name is new \
-     each run, and is the one line on stdout. The node needs port 7844 of Cloudflare's edge, and races \
-     its roads there: QUIC where no proxy is set, as cloudflared does, after a probe of UDP (one QUIC \
-     packet, whose answer it waits 300 ms for); HTTP/2 on TCP, directly or through a proxy that allows \
-     it; and HTTP/2 inside WARP's tunnel, in a build with the feature warp (see warp:// in the notes of \
-     ssh: its device, and PODSSH_WARP_ACCEPT_TERMS), as a cage whose proxy allows port 443 alone reaches \
-     the edge so; --warp puts WARP's tunnel first. Each road starts 2 s after the one before, or at once \
-     when that one failed; the first that the edge registers is kept, and the others are closed. The \
-     road that won goes first at the next connection. The node prints its name at the first \
-     registration, and not before. It exits 69 with no name when no road registers within 25 s. Its \
-     line names each road and why it failed. From a host with TCP 80 and 443 only, use --warp or a \
-     relay of your own. Its line of the registration names the road and how long the race took, after a \
-     line for each road that gave way. A client in a cage \
-     reaches the name on port 443. The name is public, so the node needs a door: --allow FILE, and only \
-     an operator whose key is a line of FILE reaches TARGET, through the end-to-end channel above the \
-     resumable layer; or, with no --allow, a key of the node's that the net held here names. Then only the net's \
-     members come in, and its first line says so. With neither, it is refused (64). The node keeps two \
-     connections to the edge, each to its own region first, so that one stays \
-     while the other is made again. On the edge's GOAWAY its visitors go on for up \
-     to 90 s while a new connection, at once, takes the new ones. A \
-     connection to the edge that is lost is made again, with the same name; at Ctrl-C the node \
-     unregisters each. --iroh, --derp, --plain, --no-e2e, --pair-file, a route and a udp: TARGET are \
-     refused with it (64). In a build with the iroh road, the node's record of pkarr names the tunnel, for a \
-     client with the node's key. The record is at n0's server unless its variable names another or off (see iroh \
-     record in THE RELAY).",
+    "With --quick-tunnel, the node serves TARGET at https://NAME.trycloudflare.com, a quick tunnel of Cloudflare's \
+     that podssh makes itself, with no pair, no account and no cloudflared. The name is new each run, and is the \
+     one line on stdout. The node needs port 7844 of Cloudflare's edge, and races its roads there: QUIC where no \
+     proxy is set, as cloudflared does, after a probe of UDP (one QUIC packet, whose answer it waits 300 ms for); \
+     HTTP/2 on TCP, directly or through a proxy that allows it; and HTTP/2 inside WARP's tunnel, in a build with \
+     the feature warp (see warp:// in the notes of ssh: its device, and PODSSH_WARP_ACCEPT_TERMS), as a cage whose \
+     proxy allows port 443 alone reaches the edge so; --warp puts WARP's tunnel first. Last comes HTTP/2 through \
+     the relay, for a host whose egress is TCP 80 and 443 alone. It opens a forward session of the relay to port \
+     7844 of the edge. Its relay hosts, token and failover are those of podssh ssh: PODSSH_RELAY, or RelayHost of \
+     the settings file. The relay must reach Cloudflare's addresses, which a relay's direct road refuses. Before \
+     the relay's caps of a session, 60 MiB or 11 h 30 min on the default relay, the node makes a new connection. \
+     The old one keeps its visitors for 90 s. Each road starts 2 s after the one before, or at once when that one \
+     failed; the first that the edge registers is kept, and the others are closed. The road that won goes first at \
+     the next connection. The node prints its name at the first registration, and not before. It exits 69 with no \
+     name when no road registers within 25 s. Its line names each road and why it failed. Its line of the \
+     registration names the road and how long the race took, after a line for each road that gave way. A client in \
+     a cage reaches the name on port 443. The name is public, so the node needs a door: --allow FILE, and only an \
+     operator whose key is a line of FILE reaches TARGET, through the end-to-end channel above the resumable \
+     layer; or, with no --allow, a key of the node's that the net held here names. Then only the net's members \
+     come in, and its first line says so. With neither, it is refused (64). The node keeps two connections to the \
+     edge, each to its own region first, so that one stays while the other is made again. On the edge's GOAWAY its \
+     visitors go on for up to 90 s while a new connection, at once, takes the new ones. A connection to the edge \
+     that is lost is made again, with the same name; at Ctrl-C the node unregisters each. --iroh, --derp, --plain, \
+     --no-e2e, --pair-file, a route and a udp: TARGET are refused with it (64). In a build with the iroh road, the \
+     node's record of pkarr names the tunnel, for a client with the node's key. The record is at n0's server \
+     unless its variable names another or off (see iroh record in THE RELAY).",
     "With --quick-tunnel --relay, the node is its owner's relay too, with no listener: behind its tunnel it \
      serves the relay's forward and reverse roads, those of podssh relay serve. Without the role, a request of \
      another path than a visitor's would get 404: /health, /v1/mint, /connect/HOST/PORT, /relays.json, \

@@ -3,13 +3,14 @@
 //! visitor HTTP 530 (error 1033).
 
 /// The line of the node's end when no road registered. `why` names each road that failed and what it said, in
-/// the order of the race; a road that joins the race (the relay's, T-1158)
-/// is named there by its own failure, so no list of roads is kept here.
+/// the order of the race, the relay's leg (T-1158) last, so no list of roads
+/// is kept here.
 pub(crate) fn unreached(why: &str) -> String {
     format!(
         "no road registered the tunnel, so no name was printed: {why}; a quick tunnel needs port 7844 of \
          Cloudflare's edge: UDP for QUIC, or TCP directly or through a proxy that allows it; from a host \
-         whose egress is TCP 80 and 443 only, use --warp (WARP's tunnel on port 443), or a relay of your own"
+         whose egress is TCP 80 and 443 only, use --warp (WARP's tunnel on port 443), or a relay of your own in \
+         PODSSH_RELAY whose road reaches Cloudflare's addresses, which the relay leg takes"
     )
 }
 
@@ -24,7 +25,12 @@ mod tests {
         let sets: [&[(&str, &str)]; 4] = [
             &[("QUIC", "no answer to its probe"), ("HTTP/2", "connection refused")],
             &[("HTTP/2", "the proxy refused CONNECT: 403")],
-            &[("QUIC", "no answer"), ("HTTP/2", "timed out"), ("WARP", "no tunnel"), ("relay", "mint refused")],
+            &[
+                ("QUIC", "no answer"),
+                ("HTTP/2", "timed out"),
+                ("WARP", "no tunnel"),
+                ("HTTP/2 through the relay", "403 not in the ALLOW list"),
+            ],
             &[],
         ];
         for set in sets {
@@ -38,7 +44,7 @@ mod tests {
             for (road, why) in set {
                 assert!(line.contains(&format!("{road}: {why}")), "{line}");
             }
-            for way in ["--warp", "a relay of your own", "port 7844"] {
+            for way in ["--warp", "a relay of your own", "port 7844", "the relay leg"] {
                 assert!(line.contains(way), "{line}");
             }
         }

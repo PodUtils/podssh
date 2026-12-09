@@ -17,10 +17,10 @@ pub(super) const DOCTOR_AT_ONCE: &str = "The sections that connect run at once b
 
 pub(super) const DOCTOR_QUICK: &str = "--quick checks this host, the egress and the relay alone, what each run of \
      podssh ssh and podssh proxy needs. It adds the section of each road that the run names (--forwarder, \
-     --shadowsocks, --via, --vless). It leaves out the quick tunnel's edge (the lines quick tunnel roots, UDP out and \
-     edge road, so that --quick --full makes no QUIC handshake). It also leaves out the line nat, and iroh and tor in \
-     a build with them. It leaves out OpenTunnel, DERP, the public carriers, the pairs and the net held; its last \
-     line, sections in the section left out, names them, as ????: checks that did not run.";
+     --shadowsocks, --via, --vless). It leaves out the quick tunnel's edge (the lines quick tunnel roots, UDP out, \
+     edge road and edge relay leg, so that --quick --full makes no QUIC handshake). It also leaves out the line nat, \
+     and iroh and tor in a build with them. It leaves out OpenTunnel, DERP, the public carriers, the pairs and the net \
+     held; its last line, sections in the section left out, names them, as ????: checks that did not run.";
 
 pub(super) const DOCTOR_BURST: &str =
     "The section burst runs after the relay's checks, and in --quick too. It opens 6 \
@@ -242,7 +242,9 @@ pub(super) const DOCTOR: &[&str] = &[
      road says, with --full, which road over TCP reaches the edge, as the node tries them: port 7844 \
      directly or through the proxy, else, in a build with the feature warp and with a device of WARP kept, \
      inside WARP's tunnel; doctor registers no device, and keeps a new key of WARP's endpoint, read from \
-     WARP's API, as a run of warp:// keeps it.",
+     WARP's API, as a run of warp:// keeps it. Its line edge relay leg, in the section relay with --full, says \
+     whether the relay opens port 7844 of the edge and the edge answers TLS inside it, and in what time. That \
+     is the node's last road, for a host whose egress is TCP 80 and 443 alone; nothing is registered.",
     "With --full, the relay section adds login: podssh logs in to github.com through the relay as git, with an Ed25519 \
      key made for the check and never written, and GitHub refuses it. That shows that the handshake, the host key (the \
      one that forward identified) and the authentication path work. No pty is asked for: GitHub refuses the key before \

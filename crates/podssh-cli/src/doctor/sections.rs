@@ -251,6 +251,11 @@ async fn checks_of(kind: Kind, report: &mut Report<'_>, checks: &Checks<'_>) {
                 // After the relay's own checks, in their part, so that no other
                 // section opens a connection to the relay beside it (T-747).
                 super::burst::check(report, relays, trust).await;
+                // The quick tunnel's relay leg, in the relay's part for the same
+                // reason; --quick leaves the edge out (T-1158).
+                if !checks.quick {
+                    super::quick::relay_leg(report, relays, trust, failover, full).await;
+                }
             }
         },
         Kind::Forwarders => match forwarders.is_empty() {
@@ -347,7 +352,8 @@ pub(crate) fn count(text: &str) -> Option<usize> {
 
 /// What `--quick` leaves out, in the order of the report.
 fn left_out() -> Vec<&'static str> {
-    let mut names = vec!["the quick tunnel's edge (its roots, UDP out, edge road)", "the NAT's mapping (nat)"];
+    let mut names =
+        vec!["the quick tunnel's edge (its roots, UDP out, edge road, edge relay leg)", "the NAT's mapping (nat)"];
     #[cfg(feature = "iroh")]
     names.push("iroh (bind UDP and its relays)");
     #[cfg(feature = "tor")]
