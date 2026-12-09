@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1121 entries: 18 open, 20 partial, 20 blocked, 1063 done.**
+**1122 entries: 19 open, 20 partial, 20 blocked, 1063 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 6 | 5 | 5 | 139 | 155 |
+| P1 | 7 | 5 | 5 | 139 | 156 |
 | P2 | 10 | 12 | 7 | 401 | 430 |
 | P3 | 2 | 3 | 8 | 519 | 532 |
-| **All** | 18 | 20 | 20 | 1063 | 1121 |
+| **All** | 19 | 20 | 20 | 1063 | 1122 |
 
 ## Entries
 
@@ -1197,3 +1197,4 @@ repository and CI).
 | [T-1188](serve.md) | P1 | S | M10 | defect | open | `podssh ssh NAME` finds no road to a node that `podssh up` started, until the owner adds its DERP ticket by hand |
 | [T-1189](serve.md) | P2 | S | M10 | defect | open | A key added to `authorized_keys` after serve started is refused with no word of SIGHUP |
 | [T-1190](multi.md) | P1 | S | M10 | defect | done | The job tests' harness ends the user's own tmux server when the suite runs inside tmux |
+| [T-1191](repo.md) | P1 | M | M10 | defect | open | The whole suite on a fresh Debian 13 host, as root in a user namespace: seven targets fail |

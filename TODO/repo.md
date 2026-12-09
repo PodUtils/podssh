@@ -8645,3 +8645,51 @@ to them, or to say which old version it needs. podssh pins zig 0.16.0, cargo-zig
 ## Prove
 
 `gh workflow run release.yml --ref main` and `gh workflow run deny.yml --ref main`: both pass with the new pins.
+
+# T-1191: The whole suite on a fresh Debian 13 host, as root in a user namespace: seven targets fail
+
+**Source:** the run of `cargo test --no-fail-fast` at `f0acfb7` on a test machine of the fleet (#407), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+The suite passes in CI and on the session's host, but on a fresh Debian 13 host (kernel 6.12, root with all
+capabilities inside a user namespace, `/run/user/0` a tmpfs owned by a mapped uid, `ulimit -n` 1024, ptrace_scope 0,
+OpenSSH, Dropbear and tmux installed) seven targets fail. Each is a real defect of podssh or a test that assumes its
+host; each is fixed or made to skip with a true line.
+
+1. `mux` `a_deep_cache_puts_the_socket_in_the_short_place` (`crates/podssh-cli/tests/mux.rs:419`): the socket went to
+   `/run/user/0/podssh/mux/...`, where the test wants another short place.
+2. `node_restart_service` `a_service_node_waits_out_a_409_past_30_s_and_a_node_in_a_terminal_ends_at_30_s`
+   (`crates/podssh-cli/tests/node_restart_service.rs:94`): the node in a terminal kept waiting out the 409 (3599 s)
+   where it should end at 30 s.
+3. `persist_forwards` `ctrl_c_ends_persist_n_as_interrupted_up_and_waiting` and
+   `w_and_l_say_a_down_target_and_a_policy_s_refusal_alike` (`crates/podssh-cli/tests/persist_forwards.rs:381`):
+   podssh did not end at SIGINT.
+4. `serve_tty` `where_a_listener_already_stands_serve_answers_the_tty_by_ptrace`
+   (`crates/podssh-cli/tests/serve_tty.rs:194`): serve closed the connection at the key exchange.
+5. `sftp_resume` `an_interrupted_put_goes_on_from_its_part_there` (`crates/podssh-cli/tests/sftp_resume.rs:154`): the
+   put continued its part at byte 0, the whole 30 MB having gone at 20 MiB/s before the interruption landed.
+6. `ssh_args` `ssh_user::binary::podssh_user_names_the_login_before_user_and_the_user_database` and
+   `with_no_variable_the_login_name_is_the_user_database_entry_of_the_uid`
+   (`crates/podssh-cli/tests/ssh_user/mod.rs:44`): an unwrap of a permission refusal.
+7. The run before stopped at `job_far`: T-1190.
+
+## Premise
+
+- Read: the logs are kept in `.work/machine/` of the session that ran them (not in git); the lines above quote them.
+
+## Approach
+
+1. For each failure: reproduce it in a user namespace on the session's host (`unshare -Ur`) or on a test machine,
+   read the code, and fix the defect, or make the test skip with a line where the host truly lacks what it needs.
+2. A test that races (5) gets a bound that does not depend on the host's speed.
+
+## Prove
+
+`cargo test -p podssh-cli --test mux --test node_restart_service --test persist_forwards --test serve_tty --test sftp_resume --test ssh_args`:
+each passes on a fresh test machine of the fleet, as root and as uid 1000, and in CI.
