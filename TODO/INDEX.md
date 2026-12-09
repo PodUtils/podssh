@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1137 entries: 13 open, 25 partial, 21 blocked, 1078 done.**
+**1137 entries: 13 open, 24 partial, 21 blocked, 1079 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 3 | 5 | 6 | 144 | 158 |
-| P2 | 5 | 15 | 7 | 408 | 435 |
+| P2 | 5 | 14 | 7 | 409 | 435 |
 | P3 | 5 | 5 | 8 | 522 | 540 |
-| **All** | 13 | 25 | 21 | 1078 | 1137 |
+| **All** | 13 | 24 | 21 | 1079 | 1137 |
 
 ## Entries
 
@@ -1182,7 +1182,7 @@ repository and CI).
 | [T-1173](ws.md) | P2 | S | M10 | feature | partial | The client's defaults for a web app's look: a browser-shaped HTTP/2 and Encrypted Client Hello where the host has a record |
 | [T-1174](ws.md) | P2 | M | M10 | feature | blocked | Padding on by default: the e2e record layer uses `pod-shape` |
 | [T-1175](serve.md) | P2 | S | M10 | feature | partial | A neutral unit name by default, and `doctor` says what a prober sees of the relay |
-| [T-1176](relay.md) | P2 | M | M10 | feature | partial | Rank the relays by client, relay and target: both legs shown, and a rank kept for each target |
+| [T-1176](relay.md) | P2 | M | M10 | feature | done | Rank the relays by client, relay and target: both legs shown, and a rank kept for each target |
 | [T-1177](ws.md) | P2 | S | M10 | docs | done | The Dev Tunnels road: failure lines that name the token form, and a document that says creating a tunnel needs a credential |
 | [T-1178](roads.md) | P2 | S | M10 | defect | done | funnel and serve NAME's tunnel name their public URL only once the edge registered the tunnel |
 | [T-1179](reverse.md) | P2 | S | M10 | defect | blocked | A node's registration on a host with no reverse road ends in one line, not a loop |

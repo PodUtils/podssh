@@ -6,6 +6,8 @@
 //! session's destination (`ping`'s rule), timed from the dial to the
 //! upgrade, the token's time left out. Rounds in a new random order each, so
 //! that a cold start or the proxy's state falls on no one host each time.
+//! Beside each, a probe that dials no target gives the relay's own time to
+//! upgrade, so that a line says how much of the time is the target's (T-1176).
 
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -16,6 +18,7 @@ use serde_json::json;
 
 use crate::exitmap::sysexits::EX_UNAVAILABLE;
 use crate::relay_cmd::RelayArgs;
+use crate::relay_rank_legs as legs;
 use crate::relay_settings::Refusal;
 
 /// The default and the largest `--rounds`.
@@ -165,6 +168,8 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     let target = (plan.target.0.as_str(), plan.target.1);
     let shown_target = podssh_ws::dial::authority(target.0, target.1);
     let mut probes: Vec<Vec<Probe>> = vec![Vec::new(); plan.hosts.len()];
+    // Each host's rounds where both sessions opened and the target spoke.
+    let mut rounds: Vec<Vec<legs::Round>> = vec![Vec::new(); plan.hosts.len()];
     let mut not_probed = 0usize;
     let work = async {
         let deadline = Instant::now() + RUN_LIMIT;
@@ -176,13 +181,26 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
                     not_probed += 1;
                     continue;
                 }
-                let leg = crate::ping::relay::leg(host, &plan.trust, target, None, plan.count as usize);
-                let probe = match tokio::time::timeout(left, leg).await {
-                    Ok(leg) => probe_of(&leg),
-                    Err(_) => Probe { why: Some("the run's 10 minutes passed".into()), ..Probe::default() },
+                // A session that the relay answers with no dial of the target
+                // (`?dial=lazy`): its upgrade is the relay's alone.
+                let lazy = podssh_relay::rank_auto::LAZY;
+                let leg = crate::ping::relay::leg_with(host, &plan.trust, target, lazy, legs::CLIENT_PINGS);
+                let none = match tokio::time::timeout(left, leg).await {
+                    Ok(leg) => upgrade_of(&leg),
+                    Err(_) => Err("the run's 10 minutes passed".into()),
                 };
-                let _ = writeln!(err, "{}", probe_line(round, plan.rounds, host, &probe));
+                tokio::time::sleep(PAUSE).await;
+                let left = deadline.saturating_duration_since(Instant::now());
+                let leg = crate::ping::relay::leg_to_first_byte(host, &plan.trust, target, plan.count as usize);
+                let (probe, up) = match tokio::time::timeout(left, leg).await {
+                    Ok(leg) => (probe_of(&leg), first_of(&leg)),
+                    Err(_) => (Probe { why: Some("the run's 10 minutes passed".into()), ..Probe::default() }, None),
+                };
+                let _ = writeln!(err, "{}", probe_line(round, plan.rounds, host, &probe, up, &none));
                 probes[i].push(probe);
+                if let (Ok(up), Some((pre, first))) = (&none, up) {
+                    rounds[i].push(legs::Round { pre, first, up: *up });
+                }
                 tokio::time::sleep(PAUSE).await;
             }
         }
@@ -196,6 +214,8 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
         .zip(&probes)
         .map(|(host, p)| rank::figures(&podssh_ws::dial::authority(&host.host, host.port), p))
         .collect();
+    let client: legs::Legs =
+        figures.iter().enumerate().filter_map(|(i, f)| Some((f.host.clone(), legs::two(&rounds[i])?))).collect();
     let old = rank::load();
     let made = Rank {
         schema: rank::SCHEMA,
@@ -204,7 +224,7 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
         target: shown_target,
         rounds: plan.rounds,
         named: plan.named,
-        hosts: rank::order(figures),
+        hosts: legs::order(figures, &client),
         // The samples of the races are kept across ranks (T-607), and when
         // the last background rank was made (T-608).
         background_ms: old.as_ref().map_or(0, |o| o.background_ms),
@@ -216,11 +236,12 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     let opened = made.first().is_some();
     if json {
         let mut doc = rank_json(&made, now_ms());
+        legs::add_to_json(&mut doc, &client);
         doc["not_probed"] = json!(not_probed);
         doc["kept"] = json!(kept.is_ok());
         let _ = writeln!(out, "{doc}");
     } else {
-        for line in rank_lines(&made) {
+        for line in rank_lines_with(&made, &client) {
             let _ = writeln!(out, "{line}");
         }
     }
@@ -243,15 +264,47 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     }
 }
 
-/// `rank 2/3 HOST: open 312 ms, ping p50 41 ms`, or why it failed.
-fn probe_line(round: u32, rounds: u32, host: &Relay, probe: &Probe) -> String {
+/// The upgrade of a leg that opened, in ms, or why it did not open.
+fn upgrade_of(leg: &crate::ping::relay::Leg) -> Result<f64, String> {
+    match (&leg.upgrade, &leg.failed) {
+        (Some(up), _) => Ok(up.as_secs_f64() * 1000.0),
+        (None, why) => Err(why.clone().unwrap_or_else(|| "no session".into())),
+    }
+}
+
+/// Of a leg whose target spoke first: its connect and TLS, and its time
+/// from the connect to the target's first byte, in ms.
+fn first_of(leg: &crate::ping::relay::Leg) -> Option<(f64, f64)> {
+    let ms = |d: &Duration| d.as_secs_f64() * 1000.0;
+    match (&leg.connect, &leg.tls, &leg.first_byte) {
+        (Some((_, c)), Some(t), Some(f)) => Some((ms(c) + ms(t), ms(f))),
+        _ => None,
+    }
+}
+
+/// `rank 2/3 HOST: open 312 ms (first byte 520 ms, upgrade with no target
+/// 40 ms), ping p50 41 ms`, or why it failed; the failure of the session
+/// with no target is said in the brackets.
+fn probe_line(
+    round: u32,
+    rounds: u32,
+    host: &Relay,
+    probe: &Probe,
+    first: Option<(f64, f64)>,
+    none: &Result<f64, String>,
+) -> String {
     let name = podssh_ws::dial::authority(&host.host, host.port);
+    let first = first.map(|(_, f)| format!("first byte {f:.0} ms, ")).unwrap_or_default();
+    let near = match none {
+        Ok(n) => format!(" ({first}upgrade with no target {n:.0} ms)"),
+        Err(why) => format!(" ({first}with no target: {why})"),
+    };
     match (probe.open_ms, &probe.why) {
         (Some(open), None) => {
             let ping = probe.ping_ms.map(|p| format!(", ping p50 {p:.0} ms")).unwrap_or_default();
-            format!("rank {round}/{rounds} {name}: open {open:.0} ms{ping}")
+            format!("rank {round}/{rounds} {name}: open {open:.0} ms{near}{ping}")
         }
-        (_, why) => format!("rank {round}/{rounds} {name}: {}", why.as_deref().unwrap_or("no session")),
+        (_, why) => format!("rank {round}/{rounds} {name}: {}{near}", why.as_deref().unwrap_or("no session")),
     }
 }
 
@@ -261,11 +314,18 @@ fn ms(value: Option<f64>) -> String {
 
 /// The lines of a rank, best first.
 pub(crate) fn rank_lines(made: &Rank) -> Vec<String> {
+    rank_lines_with(made, &legs::Legs::new())
+}
+
+/// The lines of a rank with the client leg of each host that a run measured
+/// (the cache keeps the whole session's figures alone).
+fn rank_lines_with(made: &Rank, client: &legs::Legs) -> Vec<String> {
     let mut lines = Vec::new();
     for (i, h) in made.hosts.iter().enumerate() {
         let why = h.why.as_deref().map(|w| format!("; {w}")).unwrap_or_default();
+        let two = legs::words(h, client);
         lines.push(format!(
-            "{:>2} {}: opened {} of {}, open p50 {} ms, p95 {} ms, ping p50 {} ms{why}",
+            "{:>2} {}: opened {} of {}, open p50 {} ms, p95 {} ms{two}, ping p50 {} ms{why}",
             i + 1,
             h.host,
             h.opened,
@@ -356,6 +416,7 @@ pub(crate) fn status_value() -> serde_json::Value {
         "this_egress": kept.egress == here,
         "holds": kept.holds(now, &here),
         "named": kept.named,
+        "target": kept.target,
         "source": source(&kept),
         "partial": kept.partial,
         "first": kept.first().map(|h| h.host.clone()),

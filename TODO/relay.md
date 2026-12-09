@@ -2838,7 +2838,7 @@ session on 2026-11-03.
   WebSocket road (`PodUtils/podssh:crates/podssh-relay/src/open.rs:223`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:268`).
 - `crates/podssh-cli/src/relay_ends.rs`: what a cut is (`cut_by`, `cut`), and `Told`, the relay
   stream that tells the record how its session ended once SSH lets it go, which
-  `crates/podssh-cli/src/ssh/transport.rs:239` spawns. `podssh proxy`
+  `crates/podssh-cli/src/ssh/transport.rs:243` spawns. `podssh proxy`
   (`crates/podssh-cli/src/proxy.rs:430`) and the relay's end of `podssh pipe` (`carry_opened`)
   tell it at their end (`crates/podssh-cli/src/pipe/relay.rs:235-237`).
 - `podssh status`: `relay_failures` names the road, and `relay_opened` gives the hosts that opened
@@ -3162,7 +3162,7 @@ URL written into each result, and a download target that is no test target of `A
 ## Premise
 
 - Read: `podssh ping` times the token, the dial, TLS and the upgrade of one host, then its
-  WebSocket pings (`crates/podssh-cli/src/ping/relay.rs:107-155`), one host after another
+  WebSocket pings (`crates/podssh-cli/src/ping/relay.rs:112-185`), one host after another
   (`crates/podssh-cli/src/ping/mod.rs:178-183`), with `--json`.
 - Read: `doctor`'s `forward` proves both legs by one of GitHub's published host keys
   (`crates/podssh-cli/src/doctor/relay_checks.rs:230-266`); `--quick` keeps the relay's sections and
@@ -3317,7 +3317,7 @@ working hosts, which a measurement can make.
   ranks relays by the edge that answered, and that its `score_ms` did not agree with the measured
   latency.
 - Read: `podssh ping`'s leg times the token, the dial, TLS and the upgrade of one host, and its
-  WebSocket pings (`crates/podssh-cli/src/ping/relay.rs:107-155`), and `ping` runs the legs one after
+  WebSocket pings (`crates/podssh-cli/src/ping/relay.rs:112-185`), and `ping` runs the legs one after
   another (`crates/podssh-cli/src/ping/mod.rs:178-183`); the module is private to `ping`
   (`crates/podssh-cli/src/ping/mod.rs:11`).
 - Read: the record of failures is a file of the cache, `PodUtils/podssh:crates/podssh-relay/src/failures.rs:27`
@@ -3927,7 +3927,7 @@ info` with `--relay-host` reads the order named, and `--json` has `relay_order` 
   and `--json` adds `relay_order` and `relay_list` (each `host` and `port`) beside `info`,
   `pool_order` and `signed_list`, which stay as they were.
 - The manual's note of `relay info` (`crates/podssh-cli/src/man/notes_relay.rs:111-123`) and of the
-  default list's rank (`:144-145`), `docs/cli.md` and `docs/relay.md` say the same; the interop
+  default list's rank (`:150-151`), `docs/cli.md` and `docs/relay.md` say the same; the interop
   check `relay.info` (`scripts/interop-relay.sh`) greps the line of the measures with `relay rank`
   and the line of the order named.
 - Tests: `the_text_names_relay_rank_and_the_order_that_a_run_takes` (each of `rank`, `samples`,
@@ -8606,7 +8606,7 @@ cargo test -p podssh-cli --test relay_rank
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8619,7 +8619,7 @@ and 7 ms ping took 2472 ms for the session, and a host of 397 and 184 took 2013.
 
 - Corrected against the issue: `podssh relay rank --target HOST:PORT` exists. Each probe is a session of `ping`'s
   relay leg to that target, timed from the dial to the upgrade, which the relay answers once it reached the target, so
-  one figure holds both legs (`crates/podssh-cli/src/relay_rank.rs:83`, `crates/podssh-cli/src/flags/relay.rs:46`,
+  one figure holds both legs (`crates/podssh-cli/src/relay_rank.rs:86`, `crates/podssh-cli/src/flags/relay.rs:46`,
   `crates/podssh-cli/src/ping/relay.rs:25`). The default target is `github.com:22`, which is why the issue's
   numbers, taken for another target, did not agree.
 - Read: the rank file holds one `target` and one rank for each egress (PodUtils/podcrates:crates/pod-relay/src/rank.rs,
@@ -8649,9 +8649,37 @@ cargo test -p podssh-cli --lib relay_rank
 - A stand-in relay with a client leg and a target leg that disagree in order: the rank orders by total and shows both.
   UNVERIFIED: the order matches a measured 3-sample session for at least 10 relays in two target regions.
 
+## Correction
+
+2026-12-09, measured live: the Premise's "the upgrade, which the relay answers once it reached the target" does not
+hold for each relay. Two runs of `relay rank --rounds 2` and `--rounds 3` to `test.rebex.net:22` (Prague) found relays
+far from the target whose session to it upgraded as fast as a session that dialed nothing (`tcp-us-east-1` 0 ms,
+`tcp-mx-central-1` 50 ms): those answer the upgrade before the dial ends, so a time to the upgrade does not hold the
+target leg, and a difference of upgrades said 0 for a target an ocean away. A second fault: of two connections to a host
+250 ms apart, the second opened 60 to 200 ms faster in every round (a warm path through this host's proxy and the
+relay's edge), so the whole opens of the lazy session and the session beside it do not compare either. The Approach's
+item 1 so takes the target's first byte (an SSH server speaks first) and compares only what follows each session's TLS.
+
 ## Done
 
-Partial, 2026-12-09: held by the second lead (the session started 2026-12-09 09:47 UTC, COORD-173, #411); work in progress.
+2026-12-09, Linux x86_64. `podssh relay rank` opens, beside each probe, a session with `?dial=lazy`, and times the
+target's first byte of the probe (`ping::relay::leg_to_first_byte`). Each round gives the probe's connect and TLS, its
+time to the first byte, and the lazy session's upgrade; the target leg is the median of (first byte - connect and TLS -
+lazy upgrade), the client leg the median of (connect and TLS + lazy upgrade) (`crates/podssh-cli/src/relay_rank_legs.rs`,
+`two`). The hosts go in pod-relay's order by the whole session; a tie (`rank::before` either way) goes by the client leg.
+Each line and `--json` (`client_leg_ms`, `target_leg_ms`) give both legs; a target that does not speak first gives none.
+`relay status` (`relay_rank.target`) and `doctor` ("measured to TARGET") name the rank's target, and a session to
+another target on the default list says at `-v` that the order is another target's. Item 3 held already: `relay info`
+says that the pool's rank and score are the relay's estimate from its edge, not a measure of this host
+(`crates/podssh-cli/src/relay_diag_text.rs`). Item 4: COORD-170's Ask 4 (#406), amended with the method.
+
+Measured: `cargo test -p podssh-cli --lib` (1612 passed, with the table tests of `relay_rank_legs`), `--test relay_rank`
+(6 passed: a stand-in relay slow to dial has its 600 ms in its target leg, not its client leg) and `--test ping`; clippy
+and fmt of the gate clean. Live, 38 hosts of the default pool, `relay rank --rounds 3` to two targets:
+to `test.rebex.net:22` (Prague) the European hosts' target leg was 19 to 175 ms, the American 147 to 476, most Asian 400
+to 740; to `github.com:22` the American 45 to 159, the European 256 to 407, the Asian 360 to 600. The order of the two
+ranks differs as the regions say. Not proved: three Asian hosts read under 100 ms to Prague in that run (a round's noise
+that three rounds do not outvote); the rank for each target waits for pod-relay (COORD-170, Ask 4).
 
 # T-1201: A relay failure says each host's own note once: `Failure::lines_unsaid` of podcrates v0.91.0
 

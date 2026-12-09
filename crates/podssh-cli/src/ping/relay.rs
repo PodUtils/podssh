@@ -39,6 +39,11 @@ pub struct Leg {
     pub pings: Vec<Duration>,
     /// Pings with no pong within [`PING_WAIT`].
     pub lost: usize,
+    /// The target's first byte, from the start of the connect: the whole
+    /// way to the target and back, wherever the relay answers its upgrade.
+    /// Read only by [`leg_to_first_byte`]; a target that does not speak
+    /// first gives none.
+    pub first_byte: Option<Duration>,
     pub failed: Option<String>,
 }
 
@@ -112,6 +117,29 @@ pub async fn leg(relay: &Relay, trust: &Trust, target: (&str, u16), family: Opti
 /// [`leg`] with the connect path's query given: `?dial=lazy` for a probe
 /// whose target the relay never dials, as it sends no byte (T-608).
 pub async fn leg_with(relay: &Relay, trust: &Trust, target: (&str, u16), query: &str, count: usize) -> Leg {
+    leg_inner(relay, trust, target, query, count, None).await
+}
+
+/// How long [`leg_to_first_byte`] waits for the target's first byte after
+/// its pings: an SSH server speaks first, at once.
+pub const FIRST_BYTE_WAIT: Duration = Duration::from_secs(3);
+
+/// [`leg`] to a target that speaks first (an SSH server's banner): the
+/// leg also says when its first byte came (T-1176). The time to the
+/// upgrade does not hold the relay's dial of the target where a relay
+/// answers the upgrade before the dial ends; the first byte does.
+pub async fn leg_to_first_byte(relay: &Relay, trust: &Trust, target: (&str, u16), count: usize) -> Leg {
+    leg_inner(relay, trust, target, "", count, Some(FIRST_BYTE_WAIT)).await
+}
+
+async fn leg_inner(
+    relay: &Relay,
+    trust: &Trust,
+    target: (&str, u16),
+    query: &str,
+    count: usize,
+    first: Option<Duration>,
+) -> Leg {
     let mut leg = Leg {
         host: podssh_ws::dial::authority(&relay.host, relay.port),
         target: podssh_ws::dial::authority(target.0, target.1),
@@ -137,8 +165,9 @@ pub async fn leg_with(relay: &Relay, trust: &Trust, target: (&str, u16), query: 
             }
         };
         leg.token = Some((origin(token.origin), started.elapsed()));
+        let began = Instant::now();
         match open(&mut leg, relay, trust, &path, token.secret()).await {
-            Ok(session) => break session,
+            Ok(session) => break (session, began),
             // A cached token that the relay no longer takes: once, a new one.
             Err(ConnectError::Refused { status: 403, .. }) if token.origin == Origin::Cache && !fresh => {
                 podssh_relay::cache::remove(&token::token_key(relay));
@@ -150,7 +179,8 @@ pub async fn leg_with(relay: &Relay, trust: &Trust, target: (&str, u16), query: 
             }
         }
     };
-    pings(&mut leg, Arc::new(session), count).await;
+    let (session, began) = session;
+    pings(&mut leg, Arc::new(session), count, first.map(|wait| (began, wait))).await;
     leg
 }
 
@@ -207,10 +237,25 @@ async fn open(
 
 /// `count` pings, each with its sequence and its send time (nanoseconds
 /// since the first) in its payload, matched to its pong.
-async fn pings(leg: &mut Leg, session: Arc<RelaySession>, count: usize) {
+/// With `first`, the time from its start to the target's first byte is
+/// kept, waited for at most its duration after the pings.
+async fn pings(leg: &mut Leg, session: Arc<RelaySession>, count: usize, first: Option<(Instant, Duration)>) {
     let reading = session.clone();
-    // Frames must be read for pongs to be heard; the target's bytes go.
-    let reader = tokio::spawn(async move { while reading.read_frame().await.is_ok() {} });
+    let (heard, first_rx) = tokio::sync::oneshot::channel::<Instant>();
+    // Frames must be read for pongs to be heard; the target's bytes go,
+    // the time of the first kept.
+    let reader = tokio::spawn(async move {
+        let mut heard = Some(heard);
+        while let Ok(frame) = reading.read_frame().await {
+            // 8 is a Close: no byte of the target.
+            if frame.opcode != 8 && !frame.payload.is_empty() {
+                if let Some(tx) = heard.take() {
+                    let _ = tx.send(Instant::now());
+                }
+            }
+        }
+    });
+    let mut first_rx = Some(first_rx);
     let start = Instant::now();
     for seq in 0..count as u32 {
         let sent = start.elapsed();
@@ -236,6 +281,11 @@ async fn pings(leg: &mut Leg, session: Arc<RelaySession>, count: usize) {
     if leg.pings.is_empty() && leg.failed.is_none() {
         leg.failed = Some(format!("no pong within {} s for any of the {count} pings", PING_WAIT.as_secs()));
     }
+    if let (Some((began, wait)), Some(rx)) = (first, first_rx.take()) {
+        if let Ok(Ok(at)) = tokio::time::timeout(wait, rx).await {
+            leg.first_byte = Some(at.saturating_duration_since(began));
+        }
+    }
     let _ = session.send_close(1000, "").await;
     reader.abort();
 }
@@ -257,6 +307,7 @@ mod tests {
             pings: Vec::new(),
             lost: 0,
             failed: Some("the relay token: refused".into()),
+            first_byte: None,
         };
         assert_eq!(failed.line(), "relay listed.test:1: the relay token: refused");
         let stepped = Leg { tls: Some(Duration::from_millis(12)), ..failed };

@@ -357,6 +357,7 @@ mod relay_conform_quiet;
 mod relay_conform_reverse;
 // `podssh relay rank`: each relay host measured from this host, the rank kept (T-606).
 mod relay_rank;
+mod relay_rank_legs;
 // The rank of a session's background, with RelayRank auto alone (T-608).
 mod relay_rank_auto;
 pub mod relay_serve;

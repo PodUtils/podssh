@@ -75,7 +75,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    (`w-t1172`, `6be02c6`); T-1168 (`w-t1168`, `916d0fe`); T-1201 (`w-t1201`, `4accf2e`). The first lead takes T-1205
    (a worker, `w-t1205`).
    A second lead (a session started 2026-12-09 09:47 UTC) takes none of them; it holds the third outside
-   black-box pass of T-809 (funnel, share, proxy, pipe, chat, update and keygen, on `main`), and names each entry it takes here first: T-1173, T-1176, T-1197, T-1199 and T-1204 (drafts on `draft/w-t1176`, `draft/w-t1197`, `draft/w-t1199`; T-1195, claimed first by the first lead, released by COORD-176, #414); the pass filed T-1194 to T-1199, and T-1197's draft filed T-1200.
+   black-box pass of T-809 (funnel, share, proxy, pipe, chat, update and keygen, on `main`), and names each entry it takes here first: T-1173, T-1197, T-1199 and T-1204 (drafts on `draft/w-t1197`, `draft/w-t1199`; T-1195, claimed first by the first lead, released by COORD-176, #414); the pass filed T-1194 to T-1199, and T-1197's draft filed T-1200.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -115,7 +115,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1137 entries: 13 open, 25 partial, 21 blocked, 1078 done.
+`TODO/INDEX.md` holds 1137 entries: 13 open, 24 partial, 21 blocked, 1079 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
