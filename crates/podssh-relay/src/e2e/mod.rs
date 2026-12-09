@@ -30,7 +30,8 @@ pub fn node(
     gate: Option<Arc<person::Gate>>,
 ) -> ends::Node {
     let (events, docs, holds) = (events(say), net::process(), hold::holds());
-    ends::Node { identity, admit, events, redeem, leases: Default::default(), gate, docs, holds }
+    let chunk = pod_e2e::MAX_DATA;
+    ends::Node { identity, admit, events, redeem, leases: Default::default(), gate, docs, holds, chunk }
 }
 
 /// The kind of the events of podssh's own lines through a node's sink.

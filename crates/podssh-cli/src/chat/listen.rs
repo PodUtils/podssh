@@ -97,6 +97,7 @@ pub(super) async fn run<W: AsyncWrite + Unpin>(
         gate: None,
         docs: podssh_relay::e2e::net::process(),
         holds: podssh_relay::e2e::hold::holds(),
+        chunk: podssh_relay::e2e::MAX_DATA,
     };
     let (door, mut peers) = Door::new();
     let layer = crate::layered::settings();

@@ -371,6 +371,7 @@ where
             gate: crate::node_ask::gate(),
             docs: podssh_relay::e2e::net::process(),
             holds: podssh_relay::e2e::hold::holds(),
+            chunk: podssh_relay::e2e::MAX_DATA,
         }),
         false => {
             let _ = writeln!(err, "podssh {verb}: {label}: no end-to-end channel (--no-e2e): the relay sees each byte");

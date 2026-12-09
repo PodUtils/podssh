@@ -200,7 +200,7 @@ fn ordered(name: &str, directory: Option<&str>, ca_file: Option<&str>) -> Result
 impl Other {
     /// The pair kept for the name, served at once; the words of the start.
     fn held(&self) -> String {
-        let (host, name) = (self.acme.host(), &self.acme.name);
+        let (host, name) = (self.acme.host(), self.acme.names.to_string());
         let shown = match self.acme.held(acme::order::now_secs()) {
             Ok(Some((pair, leaf))) => {
                 self.served.set(pair);
@@ -265,8 +265,8 @@ impl Certs {
     /// What picks the pair of each handshake: the one [`Served`], or each
     /// name's with several `--acme` names (T-1133).
     pub fn resolver(&self) -> Arc<dyn rustls::server::ResolvesServerCert> {
-        let first = self.acme.as_ref().map(|ca| (ca.name.clone(), self.served.clone()));
-        let named = first.into_iter().chain(self.others.iter().map(|o| (o.acme.name.clone(), o.served.clone())));
+        let first = self.acme.as_ref().map(|ca| (ca.names.to_string(), self.served.clone()));
+        let named = first.into_iter().chain(self.others.iter().map(|o| (o.acme.names.to_string(), o.served.clone())));
         match (self.others.is_empty(), podssh_ws::tls_server::ByName::new(named.collect())) {
             (false, Some(by_name)) => by_name,
             _ => self.served.clone(),
@@ -312,7 +312,7 @@ impl Certs {
                     other.served.set(pair);
                     format!("the certificate {}", acme::about(&leaf))
                 }
-                Err(e) => format!("{} for {}", podssh_ws::text::said(&e), other.acme.name),
+                Err(e) => format!("{} for {}", podssh_ws::text::said(&e), other.acme.names),
             };
             line.push_str(&format!("; and {words}"));
         }

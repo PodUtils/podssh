@@ -28,7 +28,9 @@ pub async fn open(req: &Request<'_>, notes: &mut (dyn FnMut(&str) + Send)) -> Re
     let relay = req.relays.primary().clone();
     let ctx = podssh_relay::context::process();
     if ctx.settings.offline {
-        return Err(Failure { attempts: vec![(relay.host.clone(), OpenError::Offline)] });
+        return Err(Failure {
+            attempts: vec![podssh_relay::open::Tried::unnoted(relay.host.clone(), OpenError::Offline)],
+        });
     }
     let what = match (&shape, covered) {
         (Some(_), _) => "the shape that --h2-shape chose",
@@ -39,7 +41,11 @@ pub async fn open(req: &Request<'_>, notes: &mut (dyn FnMut(&str) + Send)) -> Re
     let mint = MintContext { ctx: &ctx, relay: &relay, trust: req.trust, timeout: CONNECT_TIMEOUT };
     let token = match token::obtain(&mint, false).await {
         Ok(token) => token,
-        Err(e) => return Err(Failure { attempts: vec![(relay.host.clone(), OpenError::Token(e))] }),
+        Err(e) => {
+            return Err(Failure {
+                attempts: vec![podssh_relay::open::Tried::unnoted(relay.host.clone(), OpenError::Token(e))],
+            })
+        }
     };
     if let Some(note) = token.cache_warning.clone() {
         notes(&format!("the relay token could not be cached, so one is minted per run: {note}"));
@@ -86,8 +92,11 @@ pub async fn open(req: &Request<'_>, notes: &mut (dyn FnMut(&str) + Send)) -> Re
         // The shape did not open the session, and a second attempt without
         // it would send no shape while the user asked for one: the failure
         // is the shape's road's.
-        Err(error) => {
-            Err(Failure { attempts: vec![(relay.host.clone(), OpenError::Connect { error, origin: token.origin })] })
-        }
+        Err(error) => Err(Failure {
+            attempts: vec![podssh_relay::open::Tried::unnoted(
+                relay.host.clone(),
+                OpenError::Connect { error, origin: token.origin },
+            )],
+        }),
     }
 }

@@ -7164,7 +7164,7 @@ ask, and nothing does so.
 ## Premise
 
 - Read: the node of the iroh road serves the pair's road beside it, with one keeper for both
-  (`crates/podssh-cli/src/node_iroh.rs:399-400`), and `podssh node` sends `--iroh` there
+  (`crates/podssh-cli/src/node_iroh.rs:400-401`), and `podssh node` sends `--iroh` there
   (`crates/podssh-cli/src/node.rs:129-131`).
 - Read: `podssh ssh` resolves its destination into an enum of transports
   (`crates/podssh-cli/src/ssh/transport_kind.rs:10-74`), in a file of 488 of its 500 lines.

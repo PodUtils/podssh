@@ -208,9 +208,10 @@ fn token_state(relays: &RelayList) -> Value {
             json!({
                 "source": "cache",
                 "for": key,
-                "minted_at": p.minted_at,
+                // The key of before, kept for readers: pod-relay renamed its field.
+                "minted_at": p.minted_by,
                 "expires_ms": p.expires_ms,
-                "usable": fresh && token::usable(&key, p.minted_at.as_deref()),
+                "usable": fresh && token::usable(&key, p.minted_by.as_deref()),
             })
         }
         None => json!({ "source": "none", "for": key, "minted_at": null, "expires_ms": null, "usable": false }),

@@ -1769,8 +1769,8 @@ The command line: the targets at `crates/podssh-cli/src/node.rs:253-287`,
 `NAME/ROUTE` at `crates/podssh-cli/src/node.rs:289-300`, the dial of each
 target at `crates/podssh-cli/src/node_target.rs:18-43`, the routes at
 `crates/podssh-cli/src/node.rs:300-308`; the channel's glue at
-`crates/podssh-cli/src/channel.rs:391-400` and
-`crates/podssh-cli/src/channel.rs:438-462`; `node://NAME/ROUTE` at
+`crates/podssh-cli/src/channel.rs:392-401` and
+`crates/podssh-cli/src/channel.rs:439-463`; `node://NAME/ROUTE` at
 `crates/podssh-cli/src/ssh/node.rs:36-67`, and `iroh:TICKET/ROUTE` at
 `crates/podssh-cli/src/ssh/iroh.rs:60-81`. The manual's notes of `node`
 and `operator`, the file of `--allow`, `docs/cli.md` and
@@ -4761,7 +4761,7 @@ which `piping.yml` installs, and the second's API and edge are Cloudflare's alon
   its record of the cache (crates/podssh-relay/src/opentunnel/record.rs:47 at `b9c04657` says "pub route: String,"),
   save a tunnel that no directory took (Decision, item 6).
 - Two kinds of node cannot move whole, which the Approach did not name: an iroh session of `--no-e2e` is
-  a pipe that a task copies to TARGET (`crates/podssh-cli/src/channel.rs:426` says "let (ours, mut theirs)
+  a pipe that a task copies to TARGET (`crates/podssh-cli/src/channel.rs:427` says "let (ours, mut theirs)
   = tokio::io::duplex(PIPE);"), and a node of `--quick-tunnel --relay` holds the role's tokens, random for
   each run (`crates/podssh-cli/src/node_quick_relay.rs:103` says "let tokens =
   serve::tokens::Tokens::random().map_err(Refusal::config)?;"). See Decision, items 5 and 8.
@@ -5575,7 +5575,7 @@ seed as a public key, and mints a grant for a key that nobody holds.
    and its other words, one line out for each line in, before the crate reads it; `read`, `parse`, `admits` and
    `grants` read through it; `key_name` reads an argument (OpenSSH's line with a comment, or one word); `FORMS` names
    the forms for each refusal; `bad_lines_said` says the bad lines with the forms.
-2. Each place reads through it: the node's `--allow` (`crates/podssh-cli/src/channel.rs:395`, and the grants' door),
+2. Each place reads through it: the node's `--allow` (`crates/podssh-cli/src/channel.rs:396`, and the grants' door),
    the iroh road's door (`crates/podssh-cli/src/node_iroh_door.rs`), the relay role's list of a file or a URL, the
    code's allowlist (`crates/podssh-cli/src/relay_code.rs`), `--temporary`, `--node-key` and `net add`.
 3. `--grant-to FILE`: a file of 64 hex digits alone is refused (78) as podssh's private key file, with the
@@ -6020,7 +6020,7 @@ with `routes=`.
 ## Premise
 
 - Read: the node's admission let each key of the file in for the TARGET with no route (`allow::admits`, any line of
-  the key), and checked a route against the line's routes (`crates/podssh-cli/src/channel.rs:377`); a grant's issuer
+  the key), and checked a route against the line's routes (`crates/podssh-cli/src/channel.rs:378`); a grant's issuer
   likewise (`crates/podssh-cli/src/grants.rs:176`).
 - Read: `pod-identity` merges each line of one key into one entry (routes and `routes=*`), which keeps no mark of a
   line with no `routes=` (PodUtils/podcrates:crates/pod-identity/src/allow.rs, `parse_with`).
@@ -6571,7 +6571,7 @@ silence, and the operator whose key that line meant to let in was refused with n
 
 ## Premise
 
-- Read, at `9574133`: `channel::who_may` said `bad_lines_said` once, at the start (`crates/podssh-cli/src/channel.rs:396`);
+- Read, at `9574133`: `channel::who_may` said `bad_lines_said` once, at the start (`crates/podssh-cli/src/channel.rs:397`);
   `grant_of` read FILE again for each session by `allow::grants` (`crates/podssh-relay/src/identity/allow.rs:119`),
   which keeps the bad lines out with no line. The iroh road's `admits` (`crates/podssh-cli/src/node_iroh_door.rs`)
   read it so too.
@@ -6581,7 +6581,7 @@ silence, and the operator whose key that line meant to let in was refused with n
 1. `allow_said` (`crates/podssh-cli/src/allow_said.rs`): the set of lines that are not keys, last said for each file.
    `marked` keeps the start's set as said; `seen` gives a line, "FILE: lines [N] are not keys (...)", in
    `bad_lines_said`'s words, when a re-read finds another set that is not empty, once for that set.
-2. `grant_of` moves there (`channel` re-exports it, `crates/podssh-cli/src/channel.rs:393`) and says that line on
+2. `grant_of` moves there (`channel` re-exports it, `crates/podssh-cli/src/channel.rs:394`) and says that line on
    stderr, prefixed `podssh node:`, before the grant; the iroh road's `admits` says it on its log.
 3. The start's `who_may` of each road marks its set, so the first session does not say it again.
 4. The note of the pair names both.

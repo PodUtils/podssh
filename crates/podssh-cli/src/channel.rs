@@ -363,6 +363,7 @@ pub fn node_end(label: &str, identity: Identity, admit: Arc<ends::Admit>) -> end
         gate,
         docs: podssh_relay::e2e::net::process(),
         holds: podssh_relay::e2e::hold::holds(),
+        chunk: podssh_relay::e2e::MAX_DATA,
     }
 }
 

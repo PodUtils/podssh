@@ -189,6 +189,7 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         gate: None,
         docs: podssh_relay::e2e::net::process(),
         holds: podssh_relay::e2e::hold::holds(),
+        chunk: podssh_relay::e2e::MAX_DATA,
     };
     let settings = crate::layered::settings();
     let keeper: Arc<Keeper<DuplexStream>> =
