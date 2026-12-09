@@ -8,6 +8,7 @@
 //! passwords and passphrases of `add-password` and `add-passphrase`
 //! (T-228), which only podssh's agent keeps.
 
+mod cert_beside;
 mod credentials;
 mod keys;
 pub(crate) mod serve;

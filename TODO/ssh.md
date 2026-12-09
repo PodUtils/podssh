@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:223-229`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:107`),
-   so that only the notes change. No document changes: `docs/cli.md:8242-8302`
+   so that only the notes change. No document changes: `docs/cli.md:8244-8304`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -295,13 +295,13 @@ Read:
    terminal and no `SSH_ASKPASS`, a retry that needs a prompt stops. Keep a
    typed password in memory (zeroized) for the retry; do not ask twice.
 6. Say each retry on stderr, with the hop and the reason. Document the rule
-   in `docs/cli.md:7977-8136`, and add a row to `docs/STATUS.md`.
+   in `docs/cli.md:7979-8138`, and add a row to `docs/STATUS.md`.
 
 ## Decision
 
 Recommendation: retry inside podssh, and only before the session request.
 Only podssh knows whether the request was sent, and `podssh ssh` keeps the
-exit code 255 of OpenSSH (`docs/cli.md:7987-7990`). The alternative, a distinct
+exit code 255 of OpenSSH (`docs/cli.md:7989-7992`). The alternative, a distinct
 exit code for the caller to retry on, lost: it breaks scripts that expect
 OpenSSH's codes, and a caller that retries each 255 runs a command twice.
 
@@ -420,7 +420,7 @@ Read:
    measured code.
 4. Make the mapping from `io::End` to an exit code a pure function in
    `crates/podssh-ssh/src/session.rs`, with a test for each variant.
-5. Write the measured rule in `docs/cli.md:7977-8136`, and the measurement in
+5. Write the measured rule in `docs/cli.md:7979-8138`, and the measurement in
    `docs/STATUS.md`.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:8242-8302` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:8244-8304` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:694`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:8294-8299`). A person who types slowly must not meet a limit
+  `docs/cli.md:8296-8301`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
    `crates/podssh-cli/src/flags.rs:174-175`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:8329-8331` asks for a limit on the whole operation.
+   `docs/cli.md:8331-8333` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -6960,7 +6960,7 @@ list` against OpenSSH's agent named a certificate's identity "(ECDSA)" where `ss
 - Read: OpenSSH's PROTOCOL.agent and draft-miller-ssh-agent, section 4.2.3: a key with its certificate goes as the
   certificate's type, the certificate, then only the key's private fields (ECDSA: the scalar; Ed25519: the public
   key and the seed with it; RSA: d, iqmp, p, q), and the agent lists the certificate's blob.
-- Read: `crates/podssh-cli/src/agent/keys.rs:175` (the line of `list`) named the type of the key alone.
+- Read: `crates/podssh-cli/src/agent/keys.rs:205` (the line of `list`) named the type of the key alone.
 
 ## Approach
 
@@ -7040,7 +7040,7 @@ On a locked `podssh agent`, `podssh agent list` said "The agent has no identitie
 1. russh's patch 0016 (`vendor/russh/src/keys/agent/client.rs:291`): a FAILURE to `REQUEST_IDENTITIES` is
    `Error::AgentFailure`, and `remove_all_identities` sends one frame of the request alone.
 2. `list` says that the agent did not list its keys and may be locked (69); `remove --all` sends the one request of
-   `ssh-add -D`, and a refusal says the same (69) (`crates/podssh-cli/src/agent/keys.rs:185`).
+   `ssh-add -D`, and a refusal says the same (69) (`crates/podssh-cli/src/agent/keys.rs:215`).
 
 ## Decision
 
@@ -7088,15 +7088,15 @@ and "no password source". `agent add k_rsa` refused RSA with a line that named r
 
 - Read, at `07d7d9b`: the agent's commands returned `EX_SOFTWARE` (70) for a refused key, list or removal, and
   `EX_NOPERM` (77) for a prompt that gave nothing, two passwords that differ and a refused lock.
-- Read: `crates/podssh-cli/src/agent/keys.rs:103` (the refusal of an RSA key, now in the user's words) and
-  `crates/podssh-cli/src/agent/mod.rs:82` (the check of `--socket`).
+- Read: `crates/podssh-cli/src/agent/keys.rs:133` (the refusal of an RSA key, now in the user's words) and
+  `crates/podssh-cli/src/agent/mod.rs:83` (the check of `--socket`).
 
 ## Approach
 
 1. One code for each kind, from sysexits: 65 a key file that is no key, or lock passwords that differ; 66 a key
    file missing or unreadable, or no passphrase or password came; 69 no agent answers, or it refused a key, a
    list, a removal or a lock; 77 a wrong passphrase or lock password; 78 no terminal and no `SSH_ASKPASS` that runs
-   (`no_answer`, `crates/podssh-cli/src/agent/keys.rs:258`). `credentials.rs` takes the same rule. The EXIT STATUS
+   (`no_answer`, `crates/podssh-cli/src/agent/keys.rs:338`). `credentials.rs` takes the same rule. The EXIT STATUS
    rows name `podssh agent` in each.
 2. The RSA line: "podssh agent keeps no RSA key, as its RSA signing is not constant-time: use an Ed25519 key, or
    OpenSSH's ssh-agent"; the manual says that the agent keeps no RSA key.
@@ -8202,7 +8202,7 @@ with no agent it ends at SSH_AUTH_SOCK first. Not proved: the build image and ma
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8212,7 +8212,9 @@ u1-cert.pub` removes the certificate.
 
 ## Premise
 
-- UNVERIFIED: how `agent remove FILE` matches identities (`crates/podssh-cli/src/agent/keys.rs`).
+- Verified at `crates/podssh-cli/src/agent/keys.rs` (`remove`): it sent `REMOVE_IDENTITY` for the plain key's blob only. The
+  agent keeps a certificate under the certificate's own blob (`vendor/russh/src/keys/agent/server.rs`, `certified_keypair`), so
+  the removal left it. True.
 
 ## Approach
 
@@ -8223,6 +8225,23 @@ u1-cert.pub` removes the certificate.
 
 `cargo test -p podssh-cli --test agent`: the certificate goes with its key.
 
+## Correction
+
+`podssh agent add FILE` sends the key alone and never `FILE-cert.pub`; the tester's `ssh-add u1` was OpenSSH's, which sends
+both. The certificate in the agent comes from `ssh-add` or another client, so `remove` must handle it, but `add` itself is
+a separate gap (`ssh-add FILE` adds the certificate beside the key) that this entry does not close.
+
+## Done
+
+2026-12-09, Linux x86_64. `podssh agent remove FILE` removes the key, then the certificate `FILE-cert.pub` where it
+certifies that key, by the certificate's own blob (the agent keeps a certificate under it), and says "Identity removed"
+for each; a certificate that is absent or that the agent lacks says nothing, one of another key or one that cannot be
+read is a line and no failure (`crates/podssh-cli/src/agent/cert_beside.rs`, read with `key_text::open`, T-1194).
+`cargo test -p podssh-cli --lib` (1655 passed) and `--test agent_cert_remove` (5 passed), `--test agent_cli`,
+`agent_store`, `agent_sk`; clippy and fmt of the gate clean. Against OpenSSH's own `ssh-agent`: for an Ed25519, an RSA
+and an ECDSA key, each with a certificate of a CA, `ssh-add -l` listed the key and the certificate after `podssh agent
+add FILE`, and "The agent has no identities." after `podssh agent remove FILE`. Merged with T-1200.
+
 # T-1200: `podssh agent add FILE` adds the key alone, not the certificate `FILE-cert.pub` beside it
 
 **Source:** the draft of T-1197 (its `## Correction`), 2026-12-09
@@ -8230,7 +8249,7 @@ u1-cert.pub` removes the certificate.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8240,7 +8259,13 @@ certificate then fails with the key that the agent holds, and `podssh agent list
 
 ## Premise
 
-- UNVERIFIED: `crates/podssh-cli/src/agent/keys.rs` (`add`) sends the key's ADD_IDENTITY and reads no `FILE-cert.pub`.
+- `crates/podssh-cli/src/agent/keys.rs` (`add`) sends the key's ADD_IDENTITY through russh's `add_identity`, and reads no
+  `FILE-cert.pub`: fact, by reading. The client's `add_identity` (`vendor/russh/src/keys/agent/client.rs`) encodes
+  `key.key_data()` only and has no certificate form, so a certified key goes as a raw frame
+  (`cert_beside::add`, on `connect(..).into_inner()` as `add_tpm` does). The server (`certified_keypair` in
+  `vendor/russh/src/keys/agent/server.rs`) takes the type `*-cert-v01@openssh.com`, the blob, then the private fields
+  that the public part does not repeat (Ed25519: pk and sk; RSA: d, iqmp, p, q; ECDSA: the scalar), and keeps the key
+  under the certificate's blob. UNVERIFIED: build and the test; OpenSSH's own `ssh-agent` taking the frame.
 
 ## Approach
 
@@ -8249,6 +8274,24 @@ certificate then fails with the key that the agent holds, and `podssh agent list
 2. A certificate that is absent is no error; one of another key, or one that cannot be read, is a line and no failure.
 3. A test: `add FILE` with a certificate beside it, then `list` shows the key and the certificate.
 
+DRAFT (UNVERIFIED): `cert_remove.rs` is renamed `cert_beside.rs` (it serves `add` and `remove`); `beside` takes the
+word of what is left ("not removed", "not added"). A security key's certificate is left with a line (its frame was not
+checked). The certificate takes the key's lifetime. Tests: `add_takes_the_certificate_beside_the_key_and_remove_takes_both`
+and `add_leaves_a_certificate_of_another_key_with_one_line` in `crates/podssh-cli/tests/agent_cert_remove.rs`.
+
 ## Prove
 
 `cargo test -p podssh-cli --test agent_cert_remove` (with a case of `add`): `add FILE` adds both, `remove FILE` removes both.
+
+## Done
+
+2026-12-09, Linux x86_64. `podssh agent add FILE` adds the certificate `FILE-cert.pub` where it certifies the file's key:
+a raw ADD_IDENTITY (or ADD_ID_CONSTRAINED with `--lifetime`) of the certificate's type, its blob and the private fields
+that its public part does not repeat, as OpenSSH sends it, in a buffer wiped on drop; it says "Certificate added: PATH
+(KEY ID)". A certificate that is absent says nothing; one of another key, one that cannot be read, or one of a security
+key is a line and no failure, as the key is already added (`crates/podssh-cli/src/agent/cert_beside.rs`, `add`).
+`cargo test -p podssh-cli --test agent_cert_remove` (5 passed: `add` takes both and `remove` takes both; a certificate
+of another key is left with a line) and the unit test of the frame. Against OpenSSH's own `ssh-agent`, for Ed25519, RSA
+and ECDSA: `ssh-add -l` listed `(ED25519-CERT)`, `(RSA-CERT)` and `(ECDSA-CERT)` after `podssh agent add FILE`. Not
+proved: a certificate of a security key (left with a line), and podssh's own agent with an RSA or ECDSA certificate.
+
