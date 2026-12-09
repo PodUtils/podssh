@@ -36,8 +36,9 @@ The five drafts of the second outside pass (T-1128 to T-1132) are on `main` (202
 `draft/merge-1128`, and their findings are T-1182 (Windows' mux start race) and T-1183 (the direct road's flag on
 `Reached`). `job_far` and `output_full_far`'s job test fail on a host whose `rm` is guarded: a fault of the place.
 
-Waiting, each in a worktree under `.claude/worktrees/` (State item 8 of `TODO/PROGRESS.md`): T-1182 and T-1177 (`w-t1177`); T-1183
-(`w-t1183`); and the take of podcrates `v0.91.0` (`take-091`; it answers COORD-178's ask of podcrates).
+None waits in a worktree. The drafts of T-1188 and T-1189, T-1184 and T-1185, T-1166, T-1172 and T-1168, and the take of
+podcrates `v0.91.0`, were never pushed and were lost with the container of the last session; their entries are `open`, and
+the lead of the session makes them again (State item 8 of `TODO/PROGRESS.md`). T-1182, T-1177 and T-1183 are on `main`.
 
 ## Open COORD issues
 
@@ -62,6 +63,9 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #403 (COORD-167) | five asks of the owner's pass of 2026-12-07: `pod-dns`'s host file and one bounded DoH (T-1161), `pod-relay`'s reverse road on the pool (T-1160), `pod-session`'s durable store (T-1165), `pod-devtunnel`'s live run (T-899), the relay's takeover of a node's own slot (T-1155) |
 | #405 (COORD-169) | the answer to podcrates' COORD-175 (PodUtils/podcrates#313): the source commits of the role, the freeze accepted, what the port keeps, and each fix since; closes at the take of `pod-relay-serve` |
 | #406 (COORD-170) | four asks of the owner's pass: `pod-hostprobe`'s listening sockets (T-1168), `pod-e2e`'s shaping (T-1174), the default deployment's neutral name and cover page (T-1175), a rank for each relay and target (T-1176) |
+| #407 | a test machine of the fleet (`eph-12090642-c047`, until 2026-12-09 10:42 UTC): the whole suite and T-1164's proof; its runs filed T-1190 and T-1191 |
+| #408 (COORD-171) | two notes on `pod-devtunnel`'s lines from T-1177 (the host a 404 names, the stand-in's words for no token); neither blocks podssh |
+| #409 (COORD-172) | `pod-relay`'s wait after a 409 can pass the window (T-1191); `pod-derp`'s ticket cannot be made from a member's key (T-1188) |
 
 ## The sessions of PodUtils
 
