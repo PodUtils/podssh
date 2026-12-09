@@ -17,7 +17,8 @@ use super::doc::Doc;
 /// What `podssh up` says of the clients that reach its node.
 pub const NODE_LINE: &str = "a client reaches it once the net names the client's podssh key (on the client, \
                              podssh status --keys shows it, the row client; on the owner's host, podssh net add NAME \
-                             KEY), and logs in by an SSH key that this user's ~/.ssh/authorized_keys lists";
+                             KEY), and logs in by an SSH key that this user's ~/.ssh/authorized_keys lists, or \
+                             with no key where a rule ssh of the net's policy lets it";
 
 /// The words of this host's client key: `key` as `existing` read it, and
 /// the member that the net names by it.
@@ -116,6 +117,7 @@ mod tests {
             }
         }
         assert!(NODE_LINE.contains("podssh net add NAME KEY") && NODE_LINE.contains("authorized_keys"));
+        assert!(NODE_LINE.contains("a rule ssh of the net's policy"), "T-1228");
     }
 
     /// `add` of one of this host's SSH keys, by its line or its fingerprint,

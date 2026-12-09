@@ -7,7 +7,8 @@
 //! The diff is by the answers, not the text, so a policy that is only
 //! reordered changes nothing. A range of routes is asked by its first
 //! address alone, so a rule that splits a range is not seen there; the
-//! report says so.
+//! report says so. A login with no key (T-1228) is asked of each node as
+//! each user that a rule `ssh` of either document names, and as `*`.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -25,6 +26,8 @@ pub enum Target {
     Exit(String),
     Relay(Option<String>),
     Addr(IpAddr),
+    /// A login with no key at a node, as a user.
+    Login(String, String),
 }
 
 impl Target {
@@ -34,6 +37,7 @@ impl Target {
             Target::Exit(node) => Want::Exit(node),
             Target::Relay(node) => Want::Relay(node.as_deref()),
             Target::Addr(addr) => Want::Addr(*addr),
+            Target::Login(node, user) => Want::Login { node, user },
         }
     }
 }
@@ -75,15 +79,30 @@ pub fn questions(docs: &[&Doc]) -> Vec<(String, Target)> {
         }
     }
     let mut out = BTreeSet::new();
+    let users = login_users(docs);
     for from in &members {
         for to in &members {
             for target in targets_of(to) {
                 out.insert((from.name.clone(), target));
             }
+            for user in &users {
+                out.insert((from.name.clone(), Target::Login(to.name.clone(), user.clone())));
+            }
         }
         out.insert((from.name.clone(), Target::Relay(None)));
     }
     out.into_iter().collect()
+}
+
+/// The users of each rule `ssh` of `docs`, and `*`, which asks for a user
+/// that no rule names; none where no rule has `ssh`.
+fn login_users(docs: &[&Doc]) -> BTreeSet<String> {
+    let rules = docs.iter().filter_map(|doc| doc.policy.as_ref()).flat_map(|policy| &policy.rules);
+    let mut users: BTreeSet<String> = rules.flat_map(|rule| rule.ssh.iter().cloned()).collect();
+    if !users.is_empty() {
+        users.insert("*".to_string());
+    }
+    users
 }
 
 /// One answer that changed: from, to, and the rule that lets it now
@@ -111,7 +130,9 @@ pub fn diff(old: &Doc, new: &Doc) -> Diff {
     for (from, to) in questions(&[old, new]) {
         let member = |doc: &Doc| doc.member(&from).cloned();
         let names_new = |doc: &Doc| match &to {
-            Target::Node(node, _) | Target::Exit(node) | Target::Relay(Some(node)) => doc.member(node).is_none(),
+            Target::Node(node, _) | Target::Exit(node) | Target::Relay(Some(node)) | Target::Login(node, _) => {
+                doc.member(node).is_none()
+            }
             _ => false,
         };
         let (Some(was), Some(now)) = (member(old), member(new)) else {

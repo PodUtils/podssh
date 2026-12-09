@@ -72,7 +72,7 @@ pub struct Resolved {
 }
 
 // The environment, in its own file for the length of this one (T-379).
-pub use super::resolve_env::{account_name, local_user, Env, LocalUser, UserFrom, USER_VARIABLES};
+pub use super::resolve_env::{account_name, effective_uid, local_user, Env, LocalUser, UserFrom, USER_VARIABLES};
 pub(super) use super::resolve_env::{ca_file, tls_trust};
 
 /// Resolve `args`; `Err` is the message of a refusal.

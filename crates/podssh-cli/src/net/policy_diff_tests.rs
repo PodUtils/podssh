@@ -76,3 +76,20 @@ fn an_expectation_file_reads_its_cases_and_refuses_another_word() {
     assert!(cases(&json!({"expect": [{"from": "ci", "to": "lab", "want": "maybe"}]})).unwrap_err().contains("maybe"));
     assert!(cases(&json!({})).is_err());
 }
+
+/// A rule `ssh` (T-1228) widens the logins that it lets, each asked of
+/// each node as each user that a rule names and as `*`; root only where its
+/// word is; a policy with no `ssh` asks no login.
+#[test]
+fn a_rule_ssh_widens_the_logins_that_it_lets_and_no_other() {
+    let reach = json!([{"from": ["laptop"], "to": ["lab"]}]);
+    let before = doc_with(Some(policy_of(reach.clone())));
+    assert!(questions(&[&before]).iter().all(|(_, to)| !matches!(to, Target::Login(..))), "no ssh, no login asked");
+    let mut rules = reach.as_array().unwrap().clone();
+    rules.push(json!({"from": ["laptop"], "to": ["lab"], "ssh": ["*"]}));
+    let after = doc_with(Some(policy_of(Value::Array(rules))));
+    let changed = diff(&before, &after);
+    let widened: Vec<String> = changed.widened.iter().map(|c| format!("{} -> {}", c.from, c.to)).collect();
+    assert_eq!(widened, ["laptop -> *@lab"], "{changed:?}");
+    assert!(changed.narrowed.is_empty(), "{changed:?}");
+}
