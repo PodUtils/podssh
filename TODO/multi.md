@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8305-8420`); they cannot define a group.
+  (`docs/cli.md:8307-8422`); they cannot define a group.
 
 ## Approach
 
@@ -5115,11 +5115,11 @@ console observation; the raw timings were not kept).
   `--relay-addr`, `--direct` and the connection flags of `ssh`, and none of the node's. The rows of `pair-file`,
   `client-key`, `node-key` and `no-e2e` are in `crates/podssh-cli/src/flags/copy.rs:92`, and the rows of
   `no-resume` in `crates/podssh-cli/src/flags/node.rs:38`; `SshArgs::from_matches` reads them by id.
-- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:164`) and
-  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:248`); the master's command line is
-  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:105`), so a flag that the parser takes reaches the
+- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:163`) and
+  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:247`); the master's command line is
+  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:78`), so a flag that the parser takes reaches the
   master. A mux that runs already keeps the flags of its own start, and `runs_already` names those that a later
-  `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:264`).
+  `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:263`).
 - Not measured here: the 185 to 194 ms. UNVERIFIED.
 
 ## Approach
@@ -5402,7 +5402,7 @@ Read at `25d667a`:
 ## Approach
 
 1. Finding 6. Each `start` of a host takes a turn before it looks for a master: an exclusive lock of `KEY.lock` beside
-   the socket (`crates/podssh-cli/src/mux/turn.rs:54`), held through the master's start and the host's file
+   the socket (`crates/podssh-cli/src/mux/turn.rs:65`), held through the master's start and the host's file
    (`crates/podssh-cli/src/mux/unix.rs:24`, `crates/podssh-cli/src/mux/unix.rs:77`). The next start waits for it, then
    finds the master and says the documented line with 0. The child of `-f` takes none: its parent holds it. The open,
    the pid and the try are `node_install::lock::try_hold`'s; the holder removes the file before it lets the lock go,
@@ -5500,7 +5500,7 @@ cargo test -p podssh-cli --test man_page --test man_flag_parity
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5510,10 +5510,10 @@ own, whose `Listener::first` fails with "a pipe of that name is there already", 
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/mux/win_client.rs:36-68` (`start`): `pid_of` at `crates/podssh-cli/src/mux/win_client.rs:62`, then
-  `detach::start` at `crates/podssh-cli/src/mux/win_client.rs:68`,
+- Read: `crates/podssh-cli/src/mux/win_client.rs:36-82` (`start`): `pid_of` at `crates/podssh-cli/src/mux/win_client.rs:76`, then
+  `detach::start` at `crates/podssh-cli/src/mux/win_client.rs:82`,
   with no turn around them.
-- Read: `crates/podssh-cli/src/mux/turn.rs:54` (`take`): the turn of Unix, `KEY.lock` beside the socket for the whole start
+- Read: `crates/podssh-cli/src/mux/turn.rs:65` (`take`): the turn of Unix, `KEY.lock` beside the socket for the whole start
   (T-1132).
 
 ## Approach
@@ -5524,7 +5524,23 @@ own, whose `Listener::first` fails with "a pipe of that name is there already", 
 
 ## Prove
 
-Windows CI (`cargo test -p podssh-cli --test mux starts_at_once`): two starts at once each give 0 and one daemon runs.
+Windows CI (`cargo test -p podssh-cli --lib mux::turn` (Windows and Linux)): two starts at once each give 0 and one daemon runs.
+
+## Done
+
+2026-12-09: `cargo test -p podssh-cli --lib mux::` and `--test mux` passed on Linux x86_64, and clippy for
+`x86_64-pc-windows-gnu` (`--all-targets -p podssh-cli`) is clean; Windows CI runs the turn's tests.
+
+- `crates/podssh-cli/src/mux/turn.rs` is for both systems now (`flock(2)` on Unix, `LockFileEx` through `pod-core`
+  on Windows); `wait` moved there from `unix.rs`. On Windows the file stays: a file removed while a waiter opens it
+  could give two starts a turn; no pid is read there (the lock's byte is locked).
+- `win_client.rs::start` takes the turn on `KEY.pipe` in the first private `mux` directory of the cache before
+  `pid_of`, and holds it through `detach::start` (it waits for the child's ready). No directory: the start goes on
+  with no turn, said at `-v`.
+- Tests: `mux::turn::tests::starts_at_once_start_one_daemon_and_the_others_find_it` (both systems, so Windows CI
+  runs it), `a_second_start_waits_for_the_first_and_no_file_stays`. A process test on Windows needs the SSH
+  harness of `tests/mux.rs` (Unix only, `libc`) ported; the threads of the lib test stand for the processes.
+- The manual's note `STARTS AT ONCE` and `docs/cli.md` no longer say Unix only.
 
 # T-1186: The hook's URL of `job events` from a file or a variable, never only in argv
 

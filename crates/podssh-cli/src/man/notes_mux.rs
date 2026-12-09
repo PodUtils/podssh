@@ -17,8 +17,8 @@ pub const MUX: &[&str] = &[
      the words of podssh ssh. So podssh mux start --pair-file FILE node://NAME needs no pair in the cache. \
      On Unix, KEY.flags beside the socket keeps them, mode 0600. A key's words are not kept. check -v and exec -v \
      say them in one line on stderr. exec, check and stop refuse them.",
-    "STARTS AT ONCE: on Unix, two starts of one host take turns, by the lock KEY.lock beside the socket. The \
-     second waits while the first connects, then finds its mux and says so as above, with 0. When the first \
+    "STARTS AT ONCE: two starts of one host take turns by the lock KEY.lock, in the mux directory of the cache. \
+     The second waits while the first connects, then finds its mux and says so as above, with 0. When the first \
      failed, the second connects itself. A start that waits 120 s for another, which may wait at a prompt, gives \
      75 and names its pid. A program that is no mux and listens on the socket's place keeps start out, with its \
      line and 255.",

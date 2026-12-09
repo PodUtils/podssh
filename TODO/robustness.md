@@ -5902,7 +5902,7 @@ Read at `25d667a`:
   (`crates/podssh-cli/src/each/out.rs`, line 124 at `25d667a`), and its `--json` record with `let _ = writeln!`
   (`crates/podssh-cli/src/each/mod.rs`, line 232 at `25d667a`).
 - `mux exec` on Unix passes its descriptors 0, 1 and 2 to podssh's control master
-  (`crates/podssh-cli/src/mux/unix.rs:147`), which writes the session's output itself and ignored each write's result
+  (`crates/podssh-cli/src/mux/unix.rs:120`), which writes the session's output itself and ignored each write's result
   (`crates/podssh-ssh/src/mux/msession.rs`, `take`, at `25d667a`); the client heard only the status in EXIT_MESSAGE
   (line 155 at `25d667a`). On Windows the client writes the frames to its own stdout, through `deliver`, so 74 holds
   there already.

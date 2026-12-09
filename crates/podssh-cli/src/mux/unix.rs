@@ -40,7 +40,7 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
     let _turn = if child {
         None
     } else {
-        match wait_turn(&host, &path, args.ssh.verbose > 0, err) {
+        match turn::wait(&host, &path, args.ssh.verbose > 0, err) {
             Ok(turn) => turn,
             Err(code) => return code,
         }
@@ -69,33 +69,6 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
         let _ = writeln!(out, "{}", path.display());
     }
     code
-}
-
-/// The turn of this start of `host`, whose socket goes to `path`; `None`
-/// where no lock can be had, said at `-v`. Another start that holds it past
-/// [`turn::WAIT`] ends this one with 75 and a line: it may wait at a prompt.
-fn wait_turn(host: &str, path: &Path, verbose: bool, err: &mut dyn Write) -> Result<Option<turn::Held>, i32> {
-    let lock = turn::path_of(path);
-    match turn::take(path, turn::WAIT) {
-        turn::Turn::Held(held) => Ok(Some(held)),
-        turn::Turn::Busy(pid) => {
-            let by = pid.map_or_else(String::new, |pid| format!(" (pid {pid})"));
-            let _ = writeln!(
-                err,
-                "podssh mux: another start of {host}{by} still holds {} after {} s, and may wait at a prompt; \
-                 run podssh mux start {host} again once it ends",
-                lock.display(),
-                turn::WAIT.as_secs()
-            );
-            Err(crate::exitmap::sysexits::EX_TEMPFAIL)
-        }
-        turn::Turn::Unlocked(why) => {
-            if verbose {
-                let _ = writeln!(err, "podssh mux: {}: {why}; this start waits for no other", lock.display());
-            }
-            Ok(None)
-        }
-    }
 }
 
 /// The command line of the master: the connection flags given, and `-f -M

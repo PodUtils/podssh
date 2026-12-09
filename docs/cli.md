@@ -8081,7 +8081,9 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   and `--no-resume` (T-1156), with the words of `ssh`; on Unix it keeps
   them in `KEY.flags` beside the socket (mode 0600, a key's words left out),
   and `check -v` and `exec -v` say them in one line on stderr. Two starts of one host
-  at once take turns on Unix (T-1132, `crates/podssh-cli/src/mux/turn.rs`):
+  at once take turns, on Unix (T-1132) and on Windows (T-1182),
+  `crates/podssh-cli/src/mux/turn.rs`: on Windows the lock `KEY.lock` is in the
+  cache's `mux` directory, and the file stays there. On Unix:
   the master makes its socket before it connects, so a second `start` in
   that window found it taken and failed at its bind with 255. Each `start`
   now holds `KEY.lock` beside the socket for its whole start; the next waits

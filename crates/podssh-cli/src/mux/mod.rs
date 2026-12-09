@@ -24,7 +24,6 @@ mod took;
 #[cfg(any(windows, test))]
 mod frame;
 
-#[cfg(unix)]
 mod turn;
 #[cfg(unix)]
 mod unix;

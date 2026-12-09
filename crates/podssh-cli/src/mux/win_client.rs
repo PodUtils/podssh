@@ -18,7 +18,7 @@ use tokio::sync::mpsc;
 
 use super::frame::{self, Frames, Kind, Op};
 use super::win_pipe::{self, OwnerOnly};
-use super::{no_mux, place, runs_already, runtime, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
+use super::{no_mux, place, runs_already, runtime, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
 use crate::exitmap::sysexits::{EX_NOPERM, EX_UNAVAILABLE};
 use crate::pager::Tty;
 use crate::relay_settings::Refusal;
@@ -58,6 +58,20 @@ pub(super) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err: &mut dy
     };
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     if !crate::detach::is_child() {
+        // Two starts at once take turns (T-1182): the first holds this until
+        // its daemon says ready, so the second's `Check` finds that daemon.
+        let _turn = match turn_place(&place::key(&host)) {
+            Ok(place) => match turn::wait(&host, &place, args.ssh.verbose > 0, err) {
+                Ok(held) => held,
+                Err(code) => return code,
+            },
+            Err(why) => {
+                if args.ssh.verbose > 0 {
+                    let _ = writeln!(err, "podssh mux: {why}; this start waits for no other");
+                }
+                None
+            }
+        };
         let mut quiet = std::io::sink();
         if let Some((pid, _)) = runtime.block_on(pid_of(&pipe, &host, &mut quiet)) {
             let _ = writeln!(err, "{}", runs_already(args, pid));
@@ -80,6 +94,24 @@ pub(super) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err: &mut dy
     let code = runtime.block_on(Box::pin(super::win_daemon::serve(plan, err)));
     runtime.shutdown_background();
     code
+}
+
+/// The place that stands for the pipe of `key` in the turn's lock
+/// (`KEY.lock` beside it): the first directory of the cache's `mux` that
+/// podssh can make private; the error says why none can.
+fn turn_place(key: &str) -> Result<std::path::PathBuf, String> {
+    let mut why = Vec::new();
+    for dir in podssh_relay::cache::candidate_dirs() {
+        let dir = dir.join("mux");
+        match podssh_relay::cache::private_dir(&dir) {
+            Ok(()) => return Ok(dir.join(format!("{key}.pipe"))),
+            Err(e) => why.push(format!("{}: {}", dir.display(), podssh_ws::text::said(&e))),
+        }
+    }
+    if why.is_empty() {
+        why.push(format!("{} is none", podssh_relay::cache::DIR_ENV));
+    }
+    Err(format!("no directory takes the turn's lock: {}", why.join("; ")))
 }
 
 /// `exec`: COMMAND through the daemon; its exit status, or 255.
