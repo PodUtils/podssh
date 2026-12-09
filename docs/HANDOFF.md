@@ -92,6 +92,16 @@ Work on a crate that podssh took is done in PodUtils/podcrates (Rule Q3); podssh
 `pod-relay-serve`. Each take is a COORD issue of podssh, mapped in `TODO/issues.md`; the entries'
 `## Done` say what a tag brought.
 
+The next tag is `v0.92.0` (PodUtils/podcrates#325, COORD-180 of podcrates, 2026-12-09: its answers to COORD-170, 171,
+172, 175, 177 and 178). Done there and due at the take: the listening sockets of `pod-hostprobe`
+(PodUtils/podcrates@T-3691), the cover at `/` (PodUtils/podcrates@T-3693), the host in a refused locator's line
+(PodUtils/podcrates@T-3854), the wait after a 409 bounded by the window (PodUtils/podcrates@T-3855: drop podssh's own
+bound of T-1193), `pod_tls::server::generate_key()` for P-256 (PodUtils/podcrates@T-3862), and `remap` with a large
+middle (PodUtils/podcrates@T-3994, open). Still open there: the DERP ticket in the signed join request
+(PodUtils/podcrates@T-3856, which unblocks T-1188), the cache before the system resolver (PodUtils/podcrates@T-3980),
+the cleartext road's `Tried` (PodUtils/podcrates@T-3982), the HTTP/2 shape (PodUtils/podcrates@T-3990,
+PodUtils/podcrates@T-3991) and the ECH store (PodUtils/podcrates@T-3992).
+
 ### A take of podcrates
 
 Fetch `adoption/podssh/CRATE.patch` and `.run` at the tag, `git apply
