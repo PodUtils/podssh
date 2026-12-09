@@ -8383,7 +8383,7 @@ the run at 10 s if it waits), `-p podssh-ssh --lib known_hosts` (10 passed).
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8417,7 +8417,7 @@ the manual says neither.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8446,7 +8446,7 @@ c1-cert.pub` prints the fingerprint with `(ED25519-CERT)`. `-y` and `-e` refuse 
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
