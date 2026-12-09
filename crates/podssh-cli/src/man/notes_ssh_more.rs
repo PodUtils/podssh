@@ -21,6 +21,8 @@ pub(super) const MORE: &[&str] = &[
      Each change of a state word is one line on stderr. --no-persist ends the run with its link instead. A first \
      connection that fails is still an error. A shell, a command, -f, a shared connection and node:// are not kept \
      this way; node:// has its own layer.",
+    "A kept run reads the host's routing table while it waits to connect again. Where the default route changes, on Linux, it \
+     connects at once and says so in one line. Where the table cannot be read, the wait runs out as before.",
     "--allow-open, in a session with a pty, acts on podssh open run in the shell of the host. It forwards a localhost URL and \
      opens URLs and files here. See podssh open.",
     "Each forward has a state word. It follows the counts in ~# and in the lines of -v, and is state in \

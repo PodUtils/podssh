@@ -786,6 +786,9 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   of attempts after a loss, and says each change of a forward's state as one line (`bound`, `waiting`, `up`). A first
   connection that fails is final. A shell, a command, `-f`, a shared connection, `--upgrade`, `--attach` and `node://`
   keep the old behaviour; `--no-persist` gives it to `-N` too, and with `--persist` it is a usage error (64).
+- **A kept run connects again at once when the host's default route changes** (T-1184): while it waits, it reads
+  `/proc/net/route` and `/proc/net/ipv6_route` every 2 s (Linux; no socket), and a new default route, gateway or
+  interface ends the wait after 1 s, with one line. Where the tables cannot be read there is no watch.
 - **`--allow-open`** (T-1169) lets a pty session act on `podssh open` of the host, as `## podssh open` says.
 - **`--persist-forever` never gives up** (T-391), for a tunnel that a
   server must keep, as a reverse tunnel that is the only way into it: with

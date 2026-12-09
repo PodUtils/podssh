@@ -70,6 +70,8 @@ pub(crate) mod sshj;
 mod noted;
 pub mod options;
 pub mod persist;
+// A kept run's wait ends at once when the default route changes (T-1184).
+mod route_watch;
 pub mod picker;
 mod recording;
 pub mod resolve;

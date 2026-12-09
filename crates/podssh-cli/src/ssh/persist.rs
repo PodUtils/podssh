@@ -184,6 +184,8 @@ async fn keep(resolved: &Resolved, kept: &Kept, log: &Arc<Log>) -> i32 {
     let mut round = (Instant::now(), 0u32);
     loop {
         let began = Instant::now();
+        // The routing table as this connection began: a change by the time it is lost cuts the wait.
+        let route = super::route_watch::Watch::start().await;
         let attempt = tokio::select! {
             attempt = one(resolved, &opts, kept, !attached, &mut input, log) => attempt,
             _ = Interrupt::next(&mut interrupt) => return interrupted(log, "interrupted"),
@@ -232,7 +234,11 @@ async fn keep(resolved: &Resolved, kept: &Kept, log: &Arc<Log>) -> i32 {
             opts.forwards_again = Some(Again { within: FORWARDS_AGAIN, wait: podssh_relay::open::backoff });
         }
         tokio::select! {
-            _ = tokio::time::sleep(wait) => {}
+            cut = super::route_watch::pause(wait, route.changed()) => {
+                if cut {
+                    log.info("the host's route changed; connecting again at once");
+                }
+            }
             _ = Interrupt::next(&mut interrupt) => return interrupted(log, "interrupted while connecting again"),
             _ = input.queue() => {}
         }

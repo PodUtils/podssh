@@ -2082,6 +2082,35 @@ network (a new Wi-Fi, a VPN up or down) that a probe of the host could see at on
 
 `cargo test -p podssh-cli --lib persist`: a change of route ends the wait at once; no watcher keeps the wait.
 
+## Correction
+
+DRAFT of 2026-12-09: a drafting agent cannot open a COORD issue (a write to GitHub), so approach 1 is not done; the
+text to send is in the Decision. The watcher below is podssh's own and small, and stands until podcrates has one.
+
+## Decision
+
+- **Read the table, do not listen.** `crates/podssh-cli/src/ssh/route_watch.rs` reads `/proc/net/route` and
+  `/proc/net/ipv6_route` every 2 s while a run waits, and compares the default routes (interface, gateway, metric).
+  Lost: a netlink socket (`RTMGRP_IPV4_ROUTE`): at once, but it is a socket to open, a second path to probe, and
+  rule 2 asks for no helper; a read of a file has no such edge. Lost: `NotifyRouteChange2` and the routing socket: no
+  Windows or BSD host here to try them on; those hosts have no watch and the old wait (rule 1: probed, never assumed).
+- **The baseline is the table when the connection began**, not when it was lost, so that a change that caused the
+  loss cuts the first wait. After a failed attempt the baseline is read again, so a table that stays changed does not
+  make attempts with no wait; a change settles for 1 s first.
+- **It cuts the wait of `Kept::Tmux` too**, not only of the forwards: the loss is the same.
+- **No new flag or variable**; a wait that a route change shortens never lengthens one.
+- COORD to send, `(to podcrates)`: "a route-change watcher: a future that resolves when the default route differs
+  (netlink on Linux, the routing socket on macOS and BSD, `NotifyRouteChange2` on Windows), probed at run time and
+  pending where it cannot be read; podssh's `ssh/route_watch.rs` is the stand-in to replace".
+
+## Done
+
+DRAFT of 2026-12-09 (UNVERIFIED: no build ran). `ssh/route_watch.rs` (`fingerprint`, `snapshot`, `Watch`, `pause`),
+used in the wait of `persist::keep`; tests in the module (`the_fingerprint_follows_the_default_route_only`,
+`an_unreadable_table_gives_no_fingerprint_and_so_no_watch`, `a_change_of_route_ends_the_wait_at_once_and_no_watcher_keeps_it`);
+manual note in `notes_ssh_more.rs`; `docs/cli.md`. Waits: the build, `cargo test -p podssh-cli --lib route_watch`, the
+manual tests (`man_page`), a live check with `ip route` changed in a namespace, and the COORD issue (approach 1).
+
 # T-1185: A session test of `podssh open`: a localhost URL through OpenSSH's sshd, `BROWSER`, and tmux's passthrough
 
 **Source:** T-1169 (its draft's limits)
