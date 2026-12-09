@@ -67,15 +67,11 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    `pod-relay-serve` last. The plan (Q101): each crate may link C and declares Rust 1.97 and edition 2024; podssh takes it by a
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
-8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). The five drafts of the second
-   outside pass of 2026-12-04 (#1128 to #1132) are on `main` (2026-12-09); their history stays on `draft/merge-1128`.
-   T-1182, T-1177, T-1183, T-1187, T-1186, T-1189, T-1191 and T-1188 (its rest blocked on COORD-172) are on `main`, and
-   so are the take of podcrates `v0.91.0`, T-1192, T-1193, T-1203, T-1196, T-1198, T-1195, T-1161, T-1157, and the
-   second batch of 2026-12-09: T-1158, T-1166, T-1168, T-1172, T-1175, T-1184, T-1185, T-1201 and T-1202
-   (each draft's history stays on its `draft/<branch>`). No draft waits. T-1207, T-1208 and T-1220 (filed 2026-12-09) are on `main`. The first lead's session ended on 2026-12-09 at its hand-off (`docs/HANDOFF.md`): it holds no entry, no worktree and no worker; a new session takes up its next steps ("Next"). T-1205 is the second lead's `a03427a9`
-   (COORD-179, #417); the first lead's draft of it (`draft/w-t1205`) is dropped.
-   A second lead (a session started 2026-12-09 09:47 UTC) takes none of them; it holds the third outside
-   black-box pass of T-809 (funnel, share, proxy, pipe, chat, update and keygen, on `main`), and names each entry it takes here first: T-1226, T-1229 and T-1230 (`w-t1229`); T-1221 to T-1225 merged; its fifth (agent, keygen, relay rank, doctor, ECH; T-1209 and T-1210, its findings, merged; T-1211 to T-1217 and T-1219 merged; T-1173, T-1197, T-1199, T-1200 and T-1206 merged; T-1195, claimed first by the first lead, released by COORD-176, #414); the pass filed T-1194 to T-1199, and T-1197's draft filed T-1200.
+8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). No draft waits: each draft of
+   2026-12-09 is on `main`, and its history stays on its `draft/<branch>` on GitHub (the five of the second outside pass of
+   2026-12-04 on `draft/merge-1128`; the others on `draft/w-t*`). One lead works now. The first lead's session ended at its
+   hand-off (`docs/HANDOFF.md`); it holds no entry, no worktree and no worker. This lead holds T-1226 (`job_far`'s three
+   tests on its container), T-1229 and T-1230 (the `macos` job's two, `w-t1229`). A session names an entry here before it touches it.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -99,7 +95,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 In order: (1) read the gate on `draft/gate-d2bfaf2` (run 48342451713: `windows`, `macos`, `gate (ssh)`), then close COORD-184 (#423) with its record; a red job is the first task, and a gate that no push cancels runs on a branch of `draft/` (`docs/HANDOFF.md`); (2) T-1228 (P1: a member logs in by a rule `ssh` of the net's policy, the owner's ruling; the last step of #396's bar but T-1188) and T-1227 (`--privsep auto` by default); (3) the take of podcrates `v0.92.0` when it is tagged (PodUtils/podcrates#325: it drops podssh's own bound of T-1193, and its PodUtils/podcrates@T-3856 unblocks T-1188), and a live run of the flow of T-1220 on the next VM of the fleet;
 (3) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one (the next after `v0.91.0`
 unblocks T-1155, T-1165, T-1188 and T-1174 as it carries their asks); (4) T-858 and T-1109 wait for a second sighting;
-(5) a next outside black-box pass once the second lead's third pass lands (`agent` is not yet passed), with
+(5) a next outside black-box pass (`agent` is not yet passed; the third pass of T-809 is on `main`), with
 `PODSSH_LAST_RESORT=no`, `PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no` in its brief. **No beta until T-684 and
 T-809's black-box pass are clean**; the fleet's lane is podssh (`pipe` and serve's gateway, T-1094): a release that
 changes either is said to podcrates first. No operator question is open: the owner
