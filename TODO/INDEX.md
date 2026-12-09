@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1150 entries: 1 open, 19 partial, 24 blocked, 1106 done.**
+**1151 entries: 2 open, 19 partial, 24 blocked, 1106 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 6 | 152 | 162 |
-| P2 | 0 | 11 | 9 | 420 | 440 |
+| P2 | 1 | 11 | 9 | 420 | 441 |
 | P3 | 1 | 4 | 9 | 530 | 544 |
-| **All** | 1 | 19 | 24 | 1106 | 1150 |
+| **All** | 2 | 19 | 24 | 1106 | 1151 |
 
 ## Entries
 
@@ -1226,3 +1226,4 @@ repository and CI).
 | [T-1217](relay.md) | P2 | S | M10 | defect | done | A rank in which no host opened takes the place of a good one, and `--cached` says it holds |
 | [T-1218](relay.md) | P3 | S | M10 | defect | blocked | A relay host that lost the race to open is said to have failed, and is tried last |
 | [T-1219](relay.md) | P3 | S | M10 | chore | partial | The smaller lines of `relay rank`, `doctor` and ECH from the fifth outside pass |
+| [T-1220](serve.md) | P2 | S | M10 | defect | open | Which key of the client a net's member is, and whether `authorized_keys` is needed beside it, differ between two runs |

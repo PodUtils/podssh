@@ -8717,7 +8717,11 @@ Found at the merge: a sentence of the node/serve note had 30 words (split), and 
 (clippy). Measured 2026-12-09, Linux x86_64: `cargo test -p podssh-cli --lib` 1659 passed (the nine cases among them),
 `--test node_install` 6, `--test serve_install` 9, `--test serve_service` 6, `--test flag_table` 9, `--test man_page` 12;
 clippy `-D warnings` and `cargo fmt --check`: passed; `cargo check -p podssh-cli --target x86_64-pc-windows-gnu`: no
-warning. Waits: the live run on a VM of the fleet (`up --service`, a logout, a reboot), with the next test machine.
+warning. Live, 2026-12-09, a VM of the fleet (#421: Debian 13, systemd 257.13; a release build of `4e85d0a`): `podssh
+up worker-1 --service` as `user` said "lingering is on for user: podssh turned it on, so the service runs at boot and
+after logout" (`Linger` no before, yes after, no step by hand); with every session of the user ended, the unit stayed
+active (`State: lingering`); after the fleet's reboot it was active 6 s after the boot with no session (`NRestarts=0`),
+and `podssh ssh user@worker-1 -- 'echo ok'` took 1383, 1243 and 916 ms.
 
 # T-1208: `podssh ssh NAME` to a node that is offline waits on the DERP road with no limit and says nothing
 
@@ -8816,5 +8820,58 @@ Done 2026-12-09 (drafted, merged, built and run the same day):
   came online at `tc301a.ipn.dev`; once it stopped, `podssh ssh -i KEY u@derp:TICKET -- true` ended in 15,076 ms with
   255 and "the DERP road: the node did not answer through tc301a.ipn.dev or the servers after it in 15 s: it may be
   offline". Before, the same case waited 110 s with no line (T-1164's run).
+- Live through the net, the same VM (#421): with the node's unit stopped, `podssh ssh -v user@worker-1 -- 'echo ok'`
+  left the DERP road at 15 s with that line, tried the Serveo, ssh-j, localtunnel and bore roads in turn, and ended in
+  57.4 s with 255 and "no road reached the node: the DERP road: ...; the Serveo road: ...; ..." (each road's failure).
 - Asked of podcrates (COORD-182): a bound for `Dialer::link` across its servers, an event for each server missed, and a
   `NOT_HERE` of the ticket's own server ending the attempt there; podssh keeps its bound until a tag has them.
+
+# T-1220: Which key of the client a net's member is, and whether `authorized_keys` is needed beside it, differ between two runs
+
+**Source:** the live checks of T-1207 and T-1208 on a VM of the fleet (#421), 2026-12-09, beside T-1164's run (#418)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The bar of `podssh up` (GitHub #396) is a node that a member of the net reaches with no other step. Two runs on fresh
+VMs, with the same flow (`net init`, `net mint-token`, `net join --token-file`, `up NAME --service`, the owner's `net
+add NAME KEY --derp-ticket ...` of T-1188), gave two answers:
+
+- T-1164's run (#418): `net add laptop` of the client's key, the document moved to the node, and the login worked with
+  no line in the node's `~/.ssh/authorized_keys`.
+- The run of #421: `net add laptop` of the fingerprint of the client's SSH key was refused at the node ("not in its
+  allowlist"); the client's podssh node key (`client.key` in the cache, made at its first `podssh ssh`) had to be added
+  instead, the document moved with `net take`; then the node still refused the SSH login ("key SHA256:... refused: not
+  an authorized key") until the SSH key was in `authorized_keys`.
+
+A user cannot tell from the lines which key the net wants, nor whether a member's key opens the login or only the node's
+door.
+
+## Premise
+
+- To read: the node's door of the net's members (`podssh net` in the manual, "the net's members are then the door alone,
+  on each road of the node"), and serve's check of a login's key (`authorized_keys`, and any rule that takes a member's
+  key there).
+
+## Approach
+
+1. Find what the code does: which key a member is (the podssh identity of the end-to-end channel, the SSH key, or
+   either), and whether serve takes a member's key for the login.
+2. Make it one rule, and say it where the user meets it: the refusal at the node names the key it wanted and the command
+   that adds it (`podssh net add NAME SHA256:...` of the right key); `up`'s and `join`'s lines, and the manual, say what
+   a member adds. If a member's key should open the login too, serve takes it; else the line says that a login still
+   needs `authorized_keys`.
+3. A test of each refusal's line, and the flow of the manual's example run once more on a VM.
+
+## Prove
+
+```sh
+cargo test -p podssh-cli --lib net
+```
+
+- The two refusals of the run of #421 each name the key that would be let in and the command.
+- Live: the manual's flow on a fresh VM reaches the node with the steps that the manual names, and no other.
