@@ -1,0 +1,48 @@
+diff --git a/src/keys/agent/server.rs b/src/keys/agent/server.rs
+index 64fe997a..aaa531e6 100644
+--- a/src/keys/agent/server.rs
++++ b/src/keys/agent/server.rs
+@@ -249,6 +249,13 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static, A: Agent + Send + Sync
+ 
+     fn lock<R: Reader>(&self, r: &mut R) -> Result<(), Error> {
+         let password = Bytes::decode(r)?;
++        // An empty password locks nothing (the agent is locked while a
++        // password is stored), so it is refused, as OpenSSH's agent refuses
++        // it, where SUCCESS said "locked" of an open agent (podssh's patch,
++        // vendor/patches/russh/).
++        if password.is_empty() {
++            return Err(Error::AgentFailure);
++        }
+         let mut lock = self.lock.0.write().or(Err(Error::AgentFailure))?;
+         // Two LOCK requests can both pass `confirm_request`. The second must
+         // not append to the stored password
+@@ -754,4 +761,29 @@ mod tests {
+         assert!(connection.lock(&mut &payload[..]).is_err());
+         assert_eq!(&connection.lock.0.read().unwrap()[..], b"pw");
+     }
++
++    /// An empty password locks nothing, so it is refused, where SUCCESS
++    /// said "locked" of an open agent (podssh's patch).
++    #[test]
++    fn an_empty_lock_password_is_refused() {
++        use ssh_encoding::Encode;
++
++        let (server, _client) = tokio::io::duplex(64);
++        let connection = Connection {
++            lock: Lock(std::sync::Arc::new(std::sync::RwLock::new(
++                crate::CryptoVec::new(),
++            ))),
++            keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
++                std::collections::HashMap::new(),
++            ))),
++            agent: Some(()),
++            s: server,
++            buf: Vec::new(),
++        };
++
++        let mut payload = Vec::new();
++        b"".as_slice().encode(&mut payload).unwrap();
++        assert!(connection.lock(&mut &payload[..]).is_err());
++        assert!(connection.lock.0.read().unwrap().is_empty());
++    }
+ }

@@ -139,3 +139,39 @@ fn quiet_remove_and_hash_print_nothing() {
     assert!(!run.err.contains("updated.") && !run.err.contains("retained"), "{}", run.err);
     assert!(!std::fs::read_to_string(&kh).unwrap().contains("two.example"));
 }
+
+/// `-R` and `-H` refuse a pipe (FIFO) with no writer at once, as each other
+/// mode does since T-1194: its open waited for ever (T-1210).
+#[cfg(unix)]
+#[test]
+fn remove_and_hash_refuse_a_pipe_at_once() {
+    let dir = scratch();
+    let fifo = file(&dir, "kh-fifo");
+    let c = std::ffi::CString::new(fifo.as_str()).unwrap();
+    // SAFETY: a path in a directory of this test.
+    assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+    for args in [vec!["keygen", "-R", "x", "-f", &fifo], vec!["keygen", "-H", "-f", &fifo]] {
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_podssh"))
+            .args(&args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let status = loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                break status;
+            }
+            if std::time::Instant::now() > deadline {
+                let _ = child.kill();
+                panic!("{args:?} waited on the pipe");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        let mut err = String::new();
+        std::io::Read::read_to_string(child.stderr.as_mut().unwrap(), &mut err).unwrap();
+        assert_eq!(status.code(), Some(1), "{args:?}: {err}");
+        assert!(err.contains("not a regular file") && !err.contains("os error"), "{args:?}: {err}");
+    }
+}

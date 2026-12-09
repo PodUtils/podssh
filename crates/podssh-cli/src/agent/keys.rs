@@ -302,6 +302,12 @@ pub async fn lock(locking: bool, _out: &mut dyn Write, err: &mut dyn Write) -> i
         Ok(password) => password,
         Err(e) => return no_answer("no password", &e, err),
     };
+    // An empty password locks nothing: refused here, as OpenSSH's agent
+    // refuses it, where an agent that stored it said "locked" (T-1209).
+    if locking && password.is_empty() {
+        let _ = writeln!(err, "podssh agent: an empty password locks nothing; the agent is not locked");
+        return EX_DATAERR;
+    }
     if locking {
         match ask("Again: ".into()).await {
             Ok(again) if again.as_str() == password.as_str() => {}

@@ -260,6 +260,12 @@ pub fn rewrite<T>(
         Ok(meta) if meta.file_type().is_symlink() => std::fs::canonicalize(path)?,
         _ => path.to_path_buf(),
     };
+    // By its metadata first: the open of a pipe with no writer waits for
+    // ever, so `keygen -R` and `-H` on one hung (T-1210). The check after
+    // the open stays, for a file put in its place meanwhile.
+    if !std::fs::metadata(&path)?.is_file() {
+        return Err(std::io::Error::new(ErrorKind::InvalidInput, "it is not a regular file"));
+    }
     let file = File::open(&path)?;
     if !file.metadata()?.is_file() {
         return Err(std::io::Error::new(ErrorKind::InvalidInput, "it is not a regular file"));

@@ -2961,7 +2961,7 @@ registers none (`openssh/openssh-portable:clientloop.c`, `client_global_request_
   after the login, as the failure's decode ends it. #83's 15 bytes are a failure's too, then: a
   Go server that knows no `keepalive@openssh.com` refuses it.
 - Read: the project carries a patched crate in `vendor/` through `[patch.crates-io]`, iroh-relay's
-  (`vendor/README.md:217-236`, `Cargo.toml:262-264`), and watches its upstream (T-341); russh's
+  (`vendor/README.md:220-239`, `Cargo.toml:262-264`), and watches its upstream (T-341); russh's
   copy went with T-356, as 0.65.0 gave what its patch had added.
 
 ## Approach
@@ -6964,7 +6964,7 @@ list` against OpenSSH's agent named a certificate's identity "(ECDSA)" where `ss
 
 ## Approach
 
-1. russh's patch `vendor/patches/russh/0016-agent-certificates.patch` (`vendor/russh/src/keys/agent/server.rs:416`,
+1. russh's patch `vendor/patches/russh/0016-agent-certificates.patch` (`vendor/russh/src/keys/agent/server.rs:423`,
    `certified_keypair`): a request whose type ends `-cert-v01@openssh.com` is read as OpenSSH's agent reads it. The
    plain key is the certificate's public key with the private fields after it (Ed25519's repeat its public key, so
    its type alone goes first; RSA's private encoding has n before e). A private key that is not the certificate's
@@ -7096,7 +7096,7 @@ and "no password source". `agent add k_rsa` refused RSA with a line that named r
 1. One code for each kind, from sysexits: 65 a key file that is no key, or lock passwords that differ; 66 a key
    file missing or unreadable, or no passphrase or password came; 69 no agent answers, or it refused a key, a
    list, a removal or a lock; 77 a wrong passphrase or lock password; 78 no terminal and no `SSH_ASKPASS` that runs
-   (`no_answer`, `crates/podssh-cli/src/agent/keys.rs:338`). `credentials.rs` takes the same rule. The EXIT STATUS
+   (`no_answer`, `crates/podssh-cli/src/agent/keys.rs:344`). `credentials.rs` takes the same rule. The EXIT STATUS
    rows name `podssh agent` in each.
 2. The RSA line: "podssh agent keeps no RSA key, as its RSA signing is not constant-time: use an Ed25519 key, or
    OpenSSH's ssh-agent"; the manual says that the agent keeps no RSA key.
@@ -8303,7 +8303,7 @@ proved: a certificate of a security key (left with a line), and podssh's own age
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8329,6 +8329,17 @@ A user who reads "Agent locked." believes the keys are out of use.
 `cargo test -p podssh-cli --test agent_cli`; `podssh agent lock` with an empty password against podssh's agent and
 OpenSSH's.
 
+## Done
+
+2026-12-09, Linux x86_64. `podssh agent lock` refuses an empty password before it asks the agent: "podssh agent: an empty
+password locks nothing; the agent is not locked", exit 65 (`crates/podssh-cli/src/agent/keys.rs`). podssh's agent server
+answers FAILURE to a LOCK with an empty password (`vendor/patches/russh/0020-agent-empty-lock.patch`, the twentieth
+patch). `cargo test --manifest-path vendor/russh/Cargo.toml --target-dir .work/russh-target --lib keys::agent::server`
+(7 passed, with `an_empty_lock_password_is_refused`), `cargo test -p podssh-cli --test agent_cli` (13 passed, the empty
+password among them); clippy and fmt of the gate clean. The binary, against podssh's agent and against OpenSSH's
+`ssh-agent`: `podssh agent lock` with an empty password exits 65 and `ssh-add -x` with one says "Failed to lock agent:
+agent refused operation" from each agent alike; each agent stays open (`ssh-add -l` exits 0).
+
 # T-1210: `podssh keygen -H -f FIFO` and `keygen -R HOST -f FIFO` hang
 
 **Source:** the fifth outside black-box pass of T-809, 2026-12-09; reproduced by the second lead
@@ -8336,7 +8347,7 @@ OpenSSH's.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8356,3 +8367,11 @@ same FIFO at once since T-1194. The rewrite of a `known_hosts` file reads it by 
 ## Prove
 
 `cargo test -p podssh-cli --test keygen_known_hosts`: `-H` and `-R` on a FIFO end at once.
+
+## Done
+
+2026-12-09, Linux x86_64. `known_hosts::edit::rewrite` (`crates/podssh-ssh/src/known_hosts/edit.rs`), which `-R` and `-H`
+use, checks by the file's metadata, before its open, that the path names a regular file: a pipe with no writer is refused
+at once, "PATH is unchanged: it is not a regular file", exit 1, as a directory was. The check after the open stays.
+`cargo test -p podssh-cli --test keygen_known_hosts` (6 passed, with `remove_and_hash_refuse_a_pipe_at_once`, which kills
+the run at 10 s if it waits), `-p podssh-ssh --lib known_hosts` (10 passed).

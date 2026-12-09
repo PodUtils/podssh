@@ -361,6 +361,12 @@ fn agent_failures_of_unlock_and_remove_are_refusals() {
         cmd.env("SSH_ASKPASS", &askpass).env("SSH_ASKPASS_REQUIRE", "force").env("LOCK_PASSWORD", password);
         ran(cmd)
     };
+    // An empty password locks nothing: refused, and the agent stays open
+    // (T-1209), where it said "Agent locked.".
+    let empty = with_password(&["agent", "lock"], "");
+    let err = String::from_utf8_lossy(&empty.stderr);
+    assert_eq!(empty.status.code(), Some(65), "{err}");
+    assert!(err.contains("an empty password locks nothing") && !err.contains("Agent locked."), "{err}");
     let locked = with_password(&["agent", "lock"], "right-one");
     assert_eq!(locked.status.code(), Some(0), "{}", String::from_utf8_lossy(&locked.stderr));
     // A locked agent says so: no list of no keys, and no removal said done

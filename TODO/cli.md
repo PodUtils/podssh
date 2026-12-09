@@ -1241,7 +1241,7 @@ Plant: drop the comment lines in the rewrite; the byte test fails.
 ## Done
 
 2026-10-11. `find`, `remove`, `hash` and `rewrite` in
-`crates/podssh-ssh/src/known_hosts/edit.rs:89-288`, on the bytes of the file;
+`crates/podssh-ssh/src/known_hosts/edit.rs:89-294`, on the bytes of the file;
 `append` opens the file again when a rewrite took its place
 (`crates/podssh-ssh/src/known_hosts.rs:342-412`); the flags at
 `crates/podssh-cli/src/flags/keygen.rs:35-40`, and the command in
