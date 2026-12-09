@@ -8295,3 +8295,64 @@ of another key is left with a line) and the unit test of the frame. Against Open
 and ECDSA: `ssh-add -l` listed `(ED25519-CERT)`, `(RSA-CERT)` and `(ECDSA-CERT)` after `podssh agent add FILE`. Not
 proved: a certificate of a security key (left with a line), and podssh's own agent with an RSA or ECDSA certificate.
 
+
+# T-1209: `podssh agent lock` with an empty password says "Agent locked." and locks nothing
+
+**Source:** the fifth outside black-box pass of T-809 (a tester with a debug binary of `main` at `f065795`, the documents alone), 2026-12-09; reproduced by the second lead
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`SSH_ASKPASS` that answers nothing, then `podssh agent lock`: "Agent locked.", exit 0; `podssh agent list` and `ssh-add -l`
+still list the keys. OpenSSH's `ssh-add -x` with an empty password: "Failed to lock agent: agent refused operation", exit 1.
+A user who reads "Agent locked." believes the keys are out of use.
+
+## Premise
+
+- Read: podssh's agent server (`vendor/russh/src/keys/agent/server.rs`, `lock`) stores the password, and the agent is
+  locked while one is stored; an empty password is stored as nothing, and the server answers SUCCESS.
+- Read: the client (`crates/podssh-cli/src/agent/keys.rs`, `lock`) sends what was typed and says "Agent locked." on SUCCESS.
+
+## Approach
+
+1. The client refuses an empty password before it asks the agent, with one line and exit 65, as a mismatch is.
+2. podssh's agent server answers FAILURE to an empty password (a twentieth russh patch), for each client, `ssh-add -x`
+   among them.
+3. A test of each side.
+
+## Prove
+
+`cargo test -p podssh-cli --test agent_cli`; `podssh agent lock` with an empty password against podssh's agent and
+OpenSSH's.
+
+# T-1210: `podssh keygen -H -f FIFO` and `keygen -R HOST -f FIFO` hang
+
+**Source:** the fifth outside black-box pass of T-809, 2026-12-09; reproduced by the second lead
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`mkfifo ff; timeout 5 podssh keygen -H -f ff` and `keygen -R x -f ff`: killed at 5 s (124). Each other mode refuses the
+same FIFO at once since T-1194. The rewrite of a `known_hosts` file reads it by a path that T-1194 did not take.
+
+## Premise
+
+- UNVERIFIED: `-H` and `-R` read the file through `podssh_ssh::known_hosts` (a reader of its own), not
+  `key_text::open`.
+
+## Approach
+
+1. The reader of a `known_hosts` file that `-H` and `-R` rewrite opens it with `key_text::open`.
+2. A table test of each mode of `keygen` that reads a file, against a FIFO with no writer.
+
+## Prove
+
+`cargo test -p podssh-cli --test keygen_known_hosts`: `-H` and `-R` on a FIFO end at once.
