@@ -8274,7 +8274,7 @@ Choices that the entry did not settle are in its `## Decision`.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8304,6 +8304,22 @@ The four lines of the acceptance, with the time of each; UNVERIFIED until the ru
 ## Start condition
 
 T-1162 and T-1163 are done.
+
+## Done
+
+Partial, 2026-12-09, on the fleet's test machine of #407 (Debian 13, systemd 257, an xl container; podssh at
+`f0acfb7`, a debug build), the client this cloud session's host, both behind their own egress:
+
+1. `podssh net join --token-file` then `podssh up worker-1 --service`, as the user `user`: one user unit, enabled and
+   started, lingering on (`systemctl --user status`: active, running). The box has an sshd and a tailscaled of its
+   own (the fleet's setup); the unit uses neither.
+2. `podssh ssh user@worker-1 -- 'echo ...'` over the DERP road (Tailscale's tailcat fleet): 1233, 1333, 1383, 1407,
+   1475 and 1676 ms for the whole command, its shell answer included; five of six under 1.5 s. It needed two steps
+   that the bar does not allow: the owner's `podssh net add worker-1 KEY --derp-ticket ...` (T-1188), and a restart
+   of the unit after the key was added to `authorized_keys` (T-1189).
+3. `kill -9` of the unit's process: systemd started it again in 5 s (`NRestarts=1`), and the client came back with no
+   step in 1300 to 1358 ms.
+4. The reboot: not yet run.
 
 # T-1175: A neutral unit name by default, and `doctor` says what a prober sees of the relay
 
@@ -8387,3 +8403,68 @@ cargo test -p podssh-cli --test up
 ```
 
 - A document that names this host's key gives its name; a document that does not refuses with the key's hex.
+
+# T-1188: `podssh ssh NAME` finds no road to a node that `podssh up` started, until the owner adds its DERP ticket by hand
+
+**Source:** T-1164's run on a test machine of the fleet (#407), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podssh up worker-1 --service` serves the DERP road alone, and the client finds a member's DERP road only from a ticket
+in the net's document (`crates/podssh-cli/src/net/lookup.rs:109-113`). Neither `up` nor `net join --token-file` puts
+one there, so `podssh ssh worker-1` from another host tried the relay pair's roads and the last-resort carriers, and
+ended in 43 s with 255. It reached the node in 1.3 s once the owner ran `podssh net add worker-1 KEY --derp-ticket
+derp:...` with the ticket from the node's log. The issue's bar is one command on the node.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/ssh/derp.rs:155-163` (`Race::road`): with no ticket on the command line, the ticket is the
+  member's from the document or a kept one; with neither, no DERP road.
+- A DERP ticket is the node's key and a server; the client already has the fallback servers (`servers::for_client_in`).
+
+## Approach
+
+1. With no ticket for a member, the client makes one from the member's key (the document's) and races it on the
+   default DERP servers, as a ticket with no server would be; the e2e channel checks the key as it does for a ticket.
+2. Else, or also: `up` and `net join` print the ticket line that the owner's `podssh net add NAME KEY --derp-ticket` takes.
+3. A test: a member with no ticket in the document is reached over a stand-in DERP server.
+
+## Prove
+
+`cargo test -p podssh-cli --lib derp`: a member with no ticket gets a road on the default servers; a run on the test
+machine as T-1164 did, with no `--derp-ticket`.
+
+# T-1189: A key added to `authorized_keys` after serve started is refused with no word of SIGHUP
+
+**Source:** T-1164's run on a test machine of the fleet (#407), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+serve reads `~/.ssh/authorized_keys` at its start and again on SIGHUP (`crates/podssh-cli/src/serve_keys.rs:1-5`). A key
+added later is refused with "not an authorized key", as one never added would be; sshd reads the file for each
+connection, so a user who knows sshd adds the key and is refused with no hint.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/serve_keys.rs:108` (`read_at`): the read at the start and at a SIGHUP.
+
+## Approach
+
+1. At a refused key, read the file's modification time: when the file changed since the read, read it again once
+   (bounded: at most once a second), as sshd's reading for each connection would see it; else the refusal line says
+   that the keys were read at the start and SIGHUP reads them again.
+2. A test: a key added to the file after the start logs in.
+
+## Prove
+
+`cargo test -p podssh-cli --lib serve_keys`: a key added after the start logs in; a file that did not change is not read again.

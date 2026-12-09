@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1118 entries: 21 open, 18 partial, 20 blocked, 1059 done.**
+**1120 entries: 22 open, 19 partial, 20 blocked, 1059 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 6 | 4 | 5 | 138 | 153 |
-| P2 | 13 | 11 | 7 | 398 | 429 |
+| P1 | 6 | 5 | 5 | 138 | 154 |
+| P2 | 14 | 11 | 7 | 398 | 430 |
 | P3 | 2 | 3 | 8 | 519 | 532 |
-| **All** | 21 | 18 | 20 | 1059 | 1118 |
+| **All** | 22 | 19 | 20 | 1059 | 1120 |
 
 ## Entries
 
@@ -1170,7 +1170,7 @@ repository and CI).
 | [T-1161](ws.md) | P1 | S | M10 | defect | open | A host with no resolver: the first connect takes the pin or the cache at once, and the failure line names `--relay-addr` |
 | [T-1162](serve.md) | P1 | M | M10 | feature | done | `podssh up`: one command that makes a host a node of the net, as a service, with no sshd and no tailscaled |
 | [T-1163](mesh.md) | P1 | S | M10 | feature | done | A name that the net's document no longer has is refused in one line, and `podssh ssh NAME` needs no config file |
-| [T-1164](serve.md) | P1 | S | M10 | measurement | open | The proof of `podssh up` on a fresh Debian host: the service, the reboot and the latency |
+| [T-1164](serve.md) | P1 | S | M10 | measurement | partial | The proof of `podssh up` on a fresh Debian host: the service, the reboot and the latency |
 | [T-1165](resume.md) | P1 | L | M10 | feature | blocked | Sessions that survive a reboot: a record for each session, restored by `serve` at boot, and `--attach` that replays the missed output |
 | [T-1166](resume.md) | P1 | M | M10 | feature | open | One `SSH_AUTH_SOCK` for each session on the host, relayed to the operator's agent, and kept across a reconnect |
 | [T-1167](forwarding.md) | P1 | S | M10 | feature | done | A forward that keeps its listener through a loss by default, with one line for each state change |
@@ -1194,3 +1194,5 @@ repository and CI).
 | [T-1185](forwarding.md) | P2 | S | M10 | chore | open | A session test of `podssh open`: a localhost URL through OpenSSH's sshd, `BROWSER`, and tmux's passthrough |
 | [T-1186](multi.md) | P2 | S | M10 | defect | open | The hook's URL of `job events` from a file or a variable, never only in argv |
 | [T-1187](repo.md) | P2 | S | M10 | chore | open | Move the pins of zig, cargo-zigbuild and cargo-deny to the versions of static-pkgs |
+| [T-1188](serve.md) | P1 | S | M10 | defect | open | `podssh ssh NAME` finds no road to a node that `podssh up` started, until the owner adds its DERP ticket by hand |
+| [T-1189](serve.md) | P2 | S | M10 | defect | open | A key added to `authorized_keys` after serve started is refused with no word of SIGHUP |
