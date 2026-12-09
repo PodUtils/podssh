@@ -97,6 +97,7 @@ pub fn run_proxy(args: &ProxyArgs, err: &mut dyn Write) -> i32 {
         Ok(place) => place,
         Err(refusal) => return refusal.report("proxy", err),
     };
+    crate::stop_signal::proxy_log(log.clone(), started, start_ms);
     let code = proxy(args, err);
     let line = crate::session_log::proxy_line(start_ms, started.elapsed().as_millis() as u64, code);
     if let Some(line) = line.filter(|_| log != crate::session_log::Place::Off) {
@@ -309,8 +310,7 @@ fn proxy(args: &ProxyArgs, err: &mut dyn Write) -> i32 {
     let v6 = relay::is_ipv6_literal(&host);
     let road = Road { relays: &relays, trust: &trust, failover };
     let code = runtime.block_on(session(&road, &path, (&host, port), v6, idle, err));
-    // A read on stdin may still be blocked in a helper thread; do not wait
-    // for it, or podssh would hang after the session has ended.
+    // A stdin read may still block in a helper thread: do not wait for it.
     runtime.shutdown_background();
     code
 }

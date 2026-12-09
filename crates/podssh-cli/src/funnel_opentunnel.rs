@@ -65,7 +65,11 @@ pub(crate) async fn serve(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let say: opentunnel::Say = Arc::new(|line: String| podssh_ssh::err_line!("podssh funnel: {line}"));
+    let say: opentunnel::Say = Arc::new(|line: String| {
+        if !crate::stop_signal::is_noise(&line) {
+            podssh_ssh::err_line!("podssh funnel: {line}");
+        }
+    });
     // SSL_CERT_FILE replaces the roots, as for each name podssh checks.
     let api = Api::new(
         service.clone(),

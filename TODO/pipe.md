@@ -2710,3 +2710,72 @@ whose certificate is not trusted.
 COORD ask (to podcrates): `pod_relay::Failure` keeps the cleartext attempt's error (`Tried` with the road), so that an
 embedder takes its class from the type and not from the note's words.
 
+# T-1198: Ctrl-C and SIGTERM of `podssh proxy` and `podssh funnel`: their codes and lines, as `pipe` documents them
+
+**Source:** the third outside black-box pass of T-809 (two testers with a debug binary of `main` at `7930635`, README, `docs/` and `podssh man`, no source; this host's loopback, the default relay and OpenTunnel), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`pipe` documents 130 at SIGINT and 143 at SIGTERM. `podssh proxy` exits 0 at SIGINT with no line; `podssh funnel` exits 0
+with "podssh funnel: stopped", and once, at SIGTERM, printed "the connection closed before a whole head" after it. The
+manual says only "stop the funnel with Ctrl-C". Reproduced twice (the line after "stopped" once).
+
+## Premise
+
+- Verified by reading (draft, no build): `proxy` has no signal handler on any road: its end is the target's or
+  stdin's, so a SIGINT that a shell left ignored (a background job) and a closed stdin give 0 with no line; a
+  SIGINT that is not ignored kills the process with no line. `funnel` stops through `node_upgrade::stop_signal`, which
+  sets a watch; the road says "stopped" and returns 0; the visitors' tasks keep saying lines (the "closed before a whole
+  head" of a visitor cut by the stop) until the process exits. `pipe` gives 128 + N (`pipe/serve.rs`, `Interrupt`).
+
+## Approach
+
+1. Decide one rule with `pipe`'s (130 and 143, or 0 for a stop that the user asked, documented), apply it to `proxy` and
+   `funnel`, and write it in each command's EXIT STATUS.
+2. No line after "stopped": the tunnel's close at a stop is not a failure.
+3. A test of each command at SIGINT and SIGTERM.
+
+## Decision
+
+One rule, `pipe`'s: a stop by signal is 128 + N, 130 at SIGINT and 143 at SIGTERM, with one line that names the
+signal (`proxy`) or the funnel's "stopped" (`funnel`), and nothing after it (a line that a stop caused is dropped by the
+funnel's `say`). `crate::stop_signal` holds it: `Signals` registers both at once; `proxy` takes them in a thread that
+says its line, appends its session log line, and exits; `funnel` keeps its graceful stop and maps its 0 to the
+signal's code. Lost: 0 for a stop that was asked (a service that is stopped on purpose would be a success; systemd's
+`SuccessExitStatus=143` says it for a unit, and a shell's `$?` of 130 is what `pipe` and every Unix command give);
+one rule for the pair with `pipe` wins. Lost: reusing `pipe`'s `Interrupt`, which is private to the pipe's module and
+tied to its SIGHUP and Ctrl-Break (130 there for a program); its names stay in `pipe::children::named`.
+The signals of a stop are registered even where the shell left SIGINT ignored: a command that runs until stopped
+must stop.
+
+## Prove
+
+`cargo test -p podssh-cli --test funnel --test proxy` (the signal rows).
+
+## Blocker
+
+None.
+
+## Start condition
+
+None.
+
+## Correction
+
+None: the Premise held, read from the code; the observed 0 at SIGINT of `proxy` is the ignored SIGINT of a background
+job plus a stdin at its end, not a handler.
+
+## Done
+
+UNVERIFIED (drafted, not built). `crates/podssh-cli/src/stop_signal.rs` (new), `proxy.rs` (`run_proxy` installs the stop),
+`funnel.rs` and `funnel_opentunnel.rs` (`serve` maps the code; `say` drops lines after a stop), the manual (EXIT STATUS
+rows 130 and 143 in `man/data.rs`, the funnel's and the proxy's notes), `tests/proxy_signal.rs` (new) and
+`tests/funnel_opentunnel.rs` (a signal test on the OpenTunnel road). The quick tunnel's stop is not run by a test: it
+needs Cloudflare's edge; its code path is the same `serve`. Run: `cargo test -p podssh-cli --lib stop_signal`,
+`cargo test -p podssh-cli --test proxy_signal --test funnel_opentunnel`, and `cargo test -p podssh-cli --lib man` for the
+manual's tables and word limits.

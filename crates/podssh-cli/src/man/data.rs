@@ -178,12 +178,13 @@ pub fn exit_codes() -> Vec<(Code, String)> {
             "SIGINT (Ctrl-C) ended the run. podssh cp, mv, scp and sftp: the copy in flight stops, and each partial copy \
              stays with its record; the same command goes on from it. A second signal ends podssh at once. podssh \
              edit: SIGINT or SIGTERM came while a file moved or the editor ran; nothing was sent. podssh pipe: SIGINT \
-             ended the pipe (see podssh pipe).",
+             ended the pipe (see podssh pipe). podssh proxy and funnel: SIGINT stopped the command, and a line says so. \
+             podssh funnel says stopped, and no line follows.",
         ),
         row(
             crate::cp::EXIT_TERMINATED,
             "SIGTERM ended the run. podssh cp, mv, scp and sftp: as for 130, the partial copy stays. podssh pipe: SIGTERM \
-             ended the pipe (see podssh pipe).",
+             ended the pipe (see podssh pipe). podssh proxy and funnel: SIGTERM stopped the command, as for 130.",
         ),
         row(
             podssh_ssh::EXIT_FAILURE,

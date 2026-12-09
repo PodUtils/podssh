@@ -167,12 +167,28 @@ struct Road {
     asked: bool,
 }
 
+/// The funnel until it ends or a signal stops it: 130 or 143 then (T-1198).
 async fn serve(shown: String, target: Address, road: Road, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let (stop, stopped) = watch::channel(false);
+    let signals = crate::stop_signal::Signals::register();
     tokio::spawn(async move {
-        crate::node_upgrade::stop_signal().await;
+        match signals {
+            Some(mut signals) => drop(signals.next().await),
+            None => crate::node_upgrade::stop_signal().await,
+        }
         let _ = stop.send(true);
     });
+    crate::stop_signal::code_after(serve_road(shown, target, road, stopped, out, err).await)
+}
+
+async fn serve_road(
+    shown: String,
+    target: Address,
+    road: Road,
+    stopped: watch::Receiver<bool>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let dial = dial_of(target);
     let Road { named, warp, opentunnel, asked } = road;
     if let (true, Some(service)) = (asked, opentunnel.clone()) {
@@ -203,7 +219,11 @@ async fn quick(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<i32, Refusal> {
-    let say: Say = Arc::new(|line: String| podssh_ssh::err_line!("podssh funnel: {line}"));
+    let say: Say = Arc::new(|line: String| {
+        if !crate::stop_signal::is_noise(&line) {
+            podssh_ssh::err_line!("podssh funnel: {line}");
+        }
+    });
     let (proxy, trust) = (ProxyChoice::FromEnvironment, crate::pairs::trust(None));
     let tunnel = match named {
         Some(tunnel) => tunnel,
