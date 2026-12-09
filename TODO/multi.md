@@ -5805,7 +5805,7 @@ three tests pass in `gate (ssh)` of CI (runs 48314105142 and 48330194286 list no
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -5850,6 +5850,10 @@ the host's listeners.
 
 Partial, 2026-12-09, Linux x86_64: the form of BSD of `netstat` and its parser, with a table of rows of macOS and FreeBSD; an unread list exits 69 with what was not read, and "no process listens" is said only of a list that was read. `cargo test -p podssh-cli --lib` (1683 passed), `--test forward_open_session` (2), `job` (4), `job_queue` (3), `man_page` (12); `job_far` 10 of 13 here, its 3 of T-1226 behind the session's guard; clippy and fmt of the gate clean. Waits: the gate's `macos` job (`forward_open_session` on a real BSD `netstat`).
 
+2026-12-09, closed: the `macos` job of the gate of `main` at `0f6721b` (run 48378671539, which holds `4ab9b50`) passed
+`forward_open_session` 2 of 2, `the_list_of_a_real_host_holds_the_port_of_a_listener_here` (BSD's `netstat -an -p tcp`)
+among them; the job passed whole.
+
 # T-1230: `podssh job events` on a macOS host says a job that ended with 3 is lost
 
 **Source:** the `macos` job of the gate on `gate/5ba2419` (run 48330194286, job 148399087172), 2026-12-09
@@ -5857,7 +5861,7 @@ Partial, 2026-12-09, Linux x86_64: the form of BSD of `netstat` and its parser, 
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -5910,3 +5914,6 @@ directory held.
 ## Done
 
 Partial, 2026-12-09, Linux x86_64: `state_of` looks for `status` again after the runner was not found, which closes a race on each host (the Correction: 24 lost reads in 60 rounds before, 0 after, measured with dash); a lost job's line now says what its directory held. `cargo test -p podssh-cli --lib` (1683 passed), `--test forward_open_session` (2), `job` (4), `job_queue` (3), `man_page` (12); `job_far` 10 of 13 here, its 3 of T-1226 behind the session's guard; clippy and fmt of the gate clean. Waits: the gate's `macos` job (`job_far::events_give_the_states_in_order_and_exit_with_the_status`).
+
+2026-12-09, closed: the `macos` job of the gate of `main` at `0f6721b` (run 48378671539, which holds `4ab9b50`) passed
+`job_far` 13 of 13, `events_give_the_states_in_order_and_exit_with_the_status` among them; the job passed whole.

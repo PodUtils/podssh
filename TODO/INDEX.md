@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1170 entries: 2 open, 20 partial, 23 blocked, 1125 done.**
+**1170 entries: 2 open, 18 partial, 23 blocked, 1127 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 7 | 155 | 166 |
-| P2 | 1 | 13 | 7 | 430 | 451 |
+| P2 | 1 | 11 | 7 | 432 | 451 |
 | P3 | 1 | 3 | 9 | 536 | 549 |
-| **All** | 2 | 20 | 23 | 1125 | 1170 |
+| **All** | 2 | 18 | 23 | 1127 | 1170 |
 
 ## Entries
 
@@ -1235,8 +1235,8 @@ repository and CI).
 | [T-1226](multi.md) | P2 | S | M10 | defect | done | Three tests of `job_far` fail on the second lead's container: the stop's `rm -rf` of the job's directory fails |
 | [T-1227](serve.md) | P2 | S | M5 | feature | done | `podssh serve --privsep auto` by default, as the owner ruled |
 | [T-1228](mesh.md) | P1 | M | M10 | feature | blocked | A member of the net logs in to a node by a rule `ssh` of the net's policy |
-| [T-1229](multi.md) | P2 | S | M10 | defect | partial | `podssh forward open` to a macOS (BSD) host says that no process listens, where one does |
-| [T-1230](multi.md) | P2 | S | M10 | defect | partial | `podssh job events` on a macOS host says a job that ended with 3 is lost |
+| [T-1229](multi.md) | P2 | S | M10 | defect | done | `podssh forward open` to a macOS (BSD) host says that no process listens, where one does |
+| [T-1230](multi.md) | P2 | S | M10 | defect | done | `podssh job events` on a macOS host says a job that ended with 3 is lost |
 | [T-1231](serve.md) | P1 | S | M5 | defect | done | `podssh serve --pty no` still gives a session a real pty |
 | [T-1232](serve.md) | P1 | S | M5 | defect | done | `podssh serve --login-timeout` does not close a client that sent its version line and then nothing |
 | [T-1233](serve.md) | P2 | S | M10 | defect | done | `serve NAME` with no pair, and `up` with no node key, say what the manual does not |
