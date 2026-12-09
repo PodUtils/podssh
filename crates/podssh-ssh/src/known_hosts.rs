@@ -95,6 +95,16 @@ pub fn host_name(host: &str, port: u16) -> String {
     }
 }
 
+/// The host of a name filed with its port, `[host]:port`: OpenSSH looks a
+/// key up under it again when the port's name knows none ("checking without
+/// port identifier"), so a line for the bare host holds on each port
+/// (T-1236). `None` for a name with no port, as `HostKeyAlias` gives.
+pub fn without_port(name: &str) -> Option<&str> {
+    let (host, port) = name.strip_prefix('[')?.rsplit_once("]:")?;
+    let port_ok = !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit());
+    (!host.is_empty() && port_ok).then_some(host)
+}
+
 /// Look `key` up for `name` (see [`host_name`]) across `files`, in order.
 /// Missing files are skipped: having no `known_hosts` is normal. A file that
 /// cannot be read is skipped too; [`lookup_all`] names it.
@@ -446,6 +456,13 @@ mod tests {
         assert!(matches("*.example.org,!bad.example.org", "good.example.org"));
         assert!(matches("[h]:2222", &host_name("h", 2222)));
         assert!(!matches("h", &host_name("h", 2222)), "a port-22 entry is not a port-2222 one");
+        // A name with a port, read again with none (T-1236).
+        for (name, bare) in [("[h]:2222", Some("h")), ("[2001:db8::1]:2204", Some("2001:db8::1")), ("h", None)] {
+            assert_eq!(without_port(name), bare, "{name}");
+        }
+        for name in ["[]:22", "[h]:", "[h]:x", "[h]", "h]:22"] {
+            assert_eq!(without_port(name), None, "{name}");
+        }
         assert!(wildcard(b"*", b""));
         assert!(wildcard(b"a*b*c", b"aXXbYYc"));
         assert!(!wildcard(b"a*b*c", b"aXXbYY"));

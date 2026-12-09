@@ -8831,6 +8831,11 @@ nothing did), and why.
   (an expired one names this host's clock, which `podssh doctor` checks),
   and one from a CA that no line names is checked as its plain key. podssh
   asks for a principal where OpenSSH takes a certificate with none.
+- Off port 22 a host is filed as `[HOST]:PORT`. When no line for that
+  name knows the key, or no `@cert-authority` line for it names the CA, the
+  lines for `HOST` alone are read too, as OpenSSH reads them "without port
+  identifier" (T-1236): a key known there is accepted and not recorded, one
+  revoked there is refused. `HostKeyAlias` has no port, and no second read.
 - Under `accept-new` and `no`, a key that podssh cannot verify is refused
   (T-028): one that no readable file knows while a user `known_hosts` file
   exists and cannot be read (a directory, a FIFO, no permission), as a key

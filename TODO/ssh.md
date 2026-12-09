@@ -8637,6 +8637,67 @@ podssh 255. The match of a CA line against the host is in `crates/podssh-ssh/src
 
 `cargo test -p podssh-cli` (the interop test with `sshd`); the lead's reproduction gives 0 for both clients.
 
+## Decision
+
+1. OpenSSH's rule, as its `sshconnect.c` has it (`check_host_key`): when the name with the port, `[host]:port`, gives
+   no key of the type offered (`HOST_NEW`), no `HostKeyAlias` is set and the port is not 22, it checks again "without
+   port identifier", under the bare host, read only and quiet; a key or a CA found there is taken ("found matching key
+   w/out port"), and nothing is recorded. That holds for a plain key as for a certificate, so podssh does both: one
+   rule, `known_hosts::without_port`. Lost: the certificate alone, which would leave a plain key of the bare host
+   refused on another port where OpenSSH takes it (the same rule, half kept).
+2. The cause had two parts. `hostcert::trusted_for` looked for a CA line under `[127.0.0.1]:2204` alone, so podssh did
+   not ask the server for a certificate at all; the server gave its plain key, and the refusal was "no ED25519 host key
+   is known". And `hostcert::check` read the entries of `[host]:port` alone. Both now read the bare host's lines when
+   the port's name has none that serve (`entries_of`).
+3. The safe side where the two reads differ from OpenSSH: a key revoked under the bare host is refused (OpenSSH's
+   quiet second read fails and the key stays new for the port's name, which `accept-new` would record); a key that the
+   bare host records otherwise is not "changed" (the key stays new for `[host]:port`, as in OpenSSH's quiet read). A
+   name that the port's lines record otherwise is changed, as before. A certificate of a named CA that fails a check is
+   refused with the check, as for a name with no port (OpenSSH falls back to its plain key; T-027 chose the refusal).
+4. `HostKeyAlias` gives a name with no port, so there is no second read, as in OpenSSH; an alias written as
+   `[host]:port` is read as a port's name. Lost: a flag of the policy that says whether an alias gave the name, a
+   field more in each of the six places that build a `Policy`, for an alias that nobody writes.
+5. The order of host-key algorithms (`run_config.rs`) still reads the port's name alone: OpenSSH's
+   `order_hostkeyalgs` reads the name with the port too.
+6. Approach item 2 holds already: a CA line that names the host and a certificate that fails says the check that
+   failed (`hostcert::check`'s refusals, T-027).
+
+## Correction
+
+The match is not in the directory `crates/podssh-ssh/src/known_hosts/` (its `edit.rs` and `lock.rs` edit and lock
+the file): the lookup is `crates/podssh-ssh/src/known_hosts.rs`, the check of a certificate
+`crates/podssh-ssh/src/hostcert.rs`, the policy `crates/podssh-ssh/src/hostkey.rs`, and the ask of a certificate
+`crates/podssh-ssh/src/run_config.rs` (through `hostcert::trusted_for`).
+
+## Done
+
+Draft, UNVERIFIED (2026-12-09, a drafting worker; nothing built or run). Files: `crates/podssh-ssh/src/known_hosts.rs`
+(`without_port`, with its cases in the unit test), `crates/podssh-ssh/src/hostcert.rs` (`trusted_for`, `entries_of`),
+`crates/podssh-ssh/src/hostkey.rs` (`Policy::without_port`, at 500 lines), `crates/podssh-ssh/tests/known_hosts.rs`
+(the table test `a_line_for_the_host_with_no_port_holds_on_another_port`: the bare name, `[host]:port`, `*`, a
+principal that fails, another CA, a plain key, a key the bare host records otherwise, one the port's name records
+otherwise, one revoked for the bare host), `scripts/interop-hostkeys.sh` and `scripts/interop-baseline.txt` (the
+checks `hostkeys.unported_ca_bare`, `hostkeys.unported_ca_any` and `hostkeys.unported_key_bare`: OpenSSH's `ssh` and
+podssh with the same file under strict checking, against an `sshd` on port 2212 that serves T-027's host certificate,
+and the plain key on 2201; in the part of host keys, as `scripts/interop.sh` is at its 500 lines),
+`crates/podssh-cli/src/man/notes_ssh.rs` (the paragraph of host keys, reflowed at 500 lines), `docs/cli.md`,
+`docs/STATUS.md`. The main session runs:
+
+```sh
+cargo test -p podssh-ssh --lib known_hosts hostcert hostkey
+cargo test -p podssh-ssh --test known_hosts
+cargo test -p podssh-cli --lib man
+cargo clippy -p podssh-ssh -p podssh-cli --all-targets -- -D warnings
+cargo fmt --check
+cargo todo interop
+cargo todo remap --base HEAD~1 $(git diff --name-only HEAD~1 HEAD)
+cargo todo check --base HEAD~1 && python scripts/check-repo.py
+```
+
+and the lead's reproduction (OpenSSH 9.6's `sshd` on a random port, `@cert-authority 127.0.0.1 CA` alone, `podssh
+ssh --direct -p PORT -o StrictHostKeyChecking=yes`: 0 for both clients), and `INTEROP_ONLY=hostkeys sh
+scripts/interop.sh BIN` in the build image when T-251's checks run.
+
 # T-1237: `podssh ssh` after wrong passphrases and passwords says "Permission denied ()" and "no key was offered"; `NumberOfPasswordPrompts=0` still asks
 
 **Source:** the eighth outside black-box pass of T-809 (two testers with a debug binary of `main` at `0365748`, the documents alone; OpenSSH 9.6's `ssh` and `sshd`, `podssh relay serve`, `node` and `serve` on the loopback), 2026-12-09

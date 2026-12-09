@@ -358,18 +358,18 @@ const FIRST: &[&str] = &[
     super::notes_pair::SSH_CARRIER,
     super::notes_grant::SSH,
     super::notes_legs::SSH,
-    "Host keys are checked against the known_hosts files. On a terminal, podssh asks about an unknown \
-     key. With no terminal and no SSH_ASKPASS, it refuses the key and names the remedy: \
-     -o StrictHostKeyChecking=accept-new records a new key with no question. A changed key is always \
-     refused, and podssh shows both fingerprints. Under accept-new and no, a user known_hosts file that exists and \
-     cannot be read makes an unknown key a refusal. A key recorded there is not seen. A \
-     key that cannot be recorded (no HOME, UserKnownHostsFile none, a failed write) holds for this \
-     connection only, and podssh says so. A host that a @cert-authority line names is asked for a host certificate. \
-     The certificate is accepted with no record when that CA signed it for this host and it is valid now. Else it is \
-     refused with the check that failed. Each hop of -J checks its own key, under its own name, \
-     [HOST]:PORT off port 22; HostKeyAlias names the destination's key alone, with no port, as OpenSSH \
-     files it. The settings of host keys and authentication of -o and -i hold for each hop, where \
-     OpenSSH's command line holds for the destination only.",
+    "Host keys are checked against the known_hosts files. On a terminal, podssh asks about an unknown key. With no \
+     terminal and no SSH_ASKPASS, it refuses the key and names the remedy: -o StrictHostKeyChecking=accept-new records \
+     a new key with no question. A changed key is always refused, and podssh shows both fingerprints. Under accept-new \
+     and no, a user known_hosts file that exists and cannot be read makes an unknown key a refusal. A key recorded \
+     there is not seen. A key that cannot be recorded (no HOME, UserKnownHostsFile none, a failed write) holds for \
+     this connection only, and podssh says so. A host that a @cert-authority line names is asked for a host \
+     certificate. The certificate is accepted with no record when that CA signed it for this host and it is valid now. \
+     Else it is refused with the check that failed. Each hop of -J checks its own key, under its own name, [HOST]:PORT \
+     off port 22; HostKeyAlias names the destination's key alone, with no port, as OpenSSH files it. Where no line for \
+     [HOST]:PORT knows the key or names the CA, the lines for HOST alone hold, as in OpenSSH. The settings of host \
+     keys and authentication of -o and -i hold for each hop, where OpenSSH's command line holds for the destination \
+     only.",
     "Authentication tries the agent and the identity files, then keyboard-interactive and password. \
      Prompts go to the terminal or to SSH_ASKPASS. With -o BatchMode=yes, each prompt is an error. A missing -i \
      file is said before the connection, as OpenSSH warns (-q hides it), and the login goes on with the other keys.",
