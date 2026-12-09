@@ -118,8 +118,10 @@ pub(super) const NODE: &[&str] = &[
      hold the old connection, and answer 409: the node then connects again for the time that it keeps \
      a session (10 minutes, or --resume-deadline), with a line for each 409. A 409 at the start means that \
      another node serves the pair. It can also mean that the relay still holds the connection of the node that \
-     ran just before: the node connects again for 30 s, with a line for each 409, then exits 69. stdout stays \
-     empty; notes go to stderr.",
+     ran just before: a node in a terminal connects again for 30 s, with a line for each 409, then exits 69. \
+     A service with no terminal (--install, --detach with --restart, or a unit) connects again for an hour. \
+     The relay can hold a stopped node's connection for more than 10 minutes. Each minute it says how long the relay has held the name. \
+     A pair that is gone still ends the node at once. stdout stays empty; notes go to stderr.",
     "With --pair-file, the pair comes from FILE, in the form of the store, and the store is not used. \
      FILE must be a regular file of the user that nobody else can read.",
     "--detach sends the node into the background once it is online (a quick tunnel's, once registered; \

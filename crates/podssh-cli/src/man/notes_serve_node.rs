@@ -24,7 +24,9 @@ pub const NODE: &str = "podssh serve NAME takes the flags of podssh node that it
 pub const STATUS_ROADS: &str = "roads lists each node of this host by its label, as the node last wrote it: at_ms, \
      pid, stale (true when the node wrote nothing for 90 s, so it stopped without a word), and roads: each road, \
      pair, derp, tunnel or iroh, with its state (online; connecting, as its loop connects again; or ended), since_ms, \
-     why, the line of the road that put it in that state, or null, and via, the road's path, or null. The iroh road \
+     why, the line of the road that put it in that state, or null, and via, the road's path, or null. \
+     A road's reconnect, or null, holds 409_since_ms, when the relay first answered 409 to the pair's road, until \
+     it is online. The iroh road \
      is online while its endpoint holds a connection to a home relay. Its via names that relay, and whether direct \
      paths may take UDP. A node writes it at each change and each 30 s, \
      and removes it when it stops. The list is empty when no node runs here.";

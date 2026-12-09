@@ -73,6 +73,9 @@ struct Road {
     since_ms: i64,
     why: Option<String>,
     via: Option<String>,
+    /// When the relay first answered `409` to the road, until it is online
+    /// (T-1154): `reconnect.409_since_ms` in the file.
+    conflict_since_ms: Option<i64>,
 }
 
 /// The roads of this process's node.
@@ -135,7 +138,8 @@ fn write_each(name: &str) {
 fn body(kept: &Kept, at_ms: i64) -> Value {
     let roads = kept.roads.iter().map(|(name, road)| {
         let (state, since_ms) = (road.state.word(), road.since_ms);
-        json!({ "road": name, "state": state, "since_ms": since_ms, "why": road.why, "via": road.via })
+        let reconnect = road.conflict_since_ms.map(|ms| json!({ "409_since_ms": ms }));
+        json!({ "road": name, "state": state, "since_ms": since_ms, "why": road.why, "via": road.via, "reconnect": reconnect })
     });
     json!({ "label": kept.label, "at_ms": at_ms, "pid": std::process::id(), "roads": roads.collect::<Vec<_>>() })
 }
@@ -159,7 +163,7 @@ fn tell_via(road: &'static str, state: State, why: Option<&str>, via: Option<Str
         return;
     }
     let why = why.map(|line| line.chars().take(WHY_MOST).collect::<String>());
-    kept.roads.insert(road, Road { state, since_ms: crate::pairs::now_ms(), why, via });
+    kept.roads.insert(road, Road { state, since_ms: crate::pairs::now_ms(), why, via, conflict_since_ms: None });
     kept.changes += 1;
 }
 
@@ -180,14 +184,35 @@ pub(crate) fn forget() {
 pub(crate) fn pair_say(label: &str, say: crate::node_expiry::Say) -> crate::node_expiry::Say {
     keep(label);
     tell(PAIR, State::Connecting, None);
+    let conflict = Mutex::new(crate::node_conflict::Conflict::default());
     Arc::new(move |line: String| {
         let line = podssh_ws::text::plain(&line);
         match state_of_pair_line(&line) {
             State::Online => tell(PAIR, State::Online, None),
             other => tell(PAIR, other, Some(&line)),
         }
-        say(line)
+        // The age of the relay's hold, in the file and once a minute in a line (T-1154).
+        let noted = {
+            let mut c = conflict.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            c.note(&line, std::time::Instant::now(), crate::pairs::now_ms())
+        };
+        set_conflict(PAIR, noted.0);
+        say(line);
+        if let Some(own) = noted.1 {
+            say(own)
+        }
     })
+}
+
+/// The road's `409_since_ms`, none once it is online; a change counts for
+/// the writer.
+fn set_conflict(road: &'static str, since_ms: Option<i64>) {
+    let Some(mut guard) = kept() else { return };
+    let kept = &mut *guard;
+    if let Some(now) = kept.roads.get_mut(road).filter(|now| now.conflict_since_ms != since_ms) {
+        now.conflict_since_ms = since_ms;
+        kept.changes += 1;
+    }
 }
 
 /// The state that a line of the pair's road says.

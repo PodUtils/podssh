@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1103 entries: 23 open, 18 partial, 19 blocked, 1043 done.**
+**1105 entries: 22 open, 19 partial, 20 blocked, 1044 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 14 | 4 | 5 | 129 | 152 |
-| P2 | 8 | 11 | 6 | 391 | 416 |
+| P1 | 12 | 5 | 5 | 130 | 152 |
+| P2 | 9 | 11 | 7 | 391 | 418 |
 | P3 | 1 | 3 | 8 | 519 | 531 |
-| **All** | 23 | 18 | 19 | 1043 | 1103 |
+| **All** | 22 | 19 | 20 | 1044 | 1105 |
 
 ## Entries
 
@@ -1155,13 +1155,13 @@ repository and CI).
 | [T-1151](relay.md) | P1 | S | M10 | defect | done | The relay role's DERP dropped bursts of more than 32 packets, wrote a record a packet, and moved its read buffer a frame at a time |
 | [T-1152](resume.md) | P0 | S | M10 | defect | done | A resume of a session that has a configured road stays on that road: the last-resort roads do not carry it |
 | [T-1153](resume.md) | P0 | S | M10 | defect | done | A resume attempt must not block the next one: a connect time under the retry interval, and a capped sweep of the fallbacks |
-| [T-1154](reverse.md) | P1 | S | M10 | defect | open | A node that meets 409 keeps trying while its pair is valid, and says how long the relay has held the slot |
+| [T-1154](reverse.md) | P1 | S | M10 | defect | done | A node that meets 409 keeps trying while its pair is valid, and says how long the relay has held the slot |
 | [T-1155](reverse.md) | P1 | M | M10 | feature | blocked | A node that presents the pair's node token takes over its own previous socket at the relay |
 | [T-1156](multi.md) | P1 | S | M10 | defect | open | `podssh mux start` takes the flags of a node: `--pair-file`, `--client-key`, `--node-key`, `--no-e2e` and `--no-resume` |
 | [T-1157](multi.md) | P1 | S | M10 | feature | open | A neutral process title for the child that a detached run leaves, so that a monitor on the process name does not kill it |
 | [T-1158](roads.md) | P1 | M | M10 | feature | open | The quick tunnel's relay leg: the edge's HTTP/2 connection inside a WebSocket to the relay, for a host that reaches TCP 80 and 443 alone |
 | [T-1159](roads.md) | P1 | S | M10 | defect | open | A quick tunnel's name is printed after an edge registered it; with no edge, the node exits 69 before printing, naming the relay |
-| [T-1160](relay.md) | P1 | S | M10 | feature | open | A relay host that does not serve the reverse road is refused early, and said to be one: `relay pair`, `relay status`, `doctor` and the docs |
+| [T-1160](relay.md) | P1 | S | M10 | feature | partial | A relay host that does not serve the reverse road is refused early, and said to be one: `relay pair`, `relay status`, `doctor` and the docs |
 | [T-1161](ws.md) | P1 | S | M10 | defect | open | A host with no resolver: the first connect takes the pin or the cache at once, and the failure line names `--relay-addr` |
 | [T-1162](serve.md) | P1 | M | M10 | feature | open | `podssh up`: one command that makes a host a node of the net, as a service, with no sshd and no tailscaled |
 | [T-1163](mesh.md) | P1 | S | M10 | feature | open | A name that the net's document no longer has is refused in one line, and `podssh ssh NAME` needs no config file |
@@ -1179,3 +1179,5 @@ repository and CI).
 | [T-1175](serve.md) | P2 | S | M10 | feature | open | A neutral unit name by default, and `doctor` says what a prober sees of the relay |
 | [T-1176](relay.md) | P2 | M | M10 | feature | open | Rank the relays by client, relay and target: both legs shown, and a rank kept for each target |
 | [T-1177](ws.md) | P2 | S | M10 | docs | open | The Dev Tunnels road: failure lines that name the token form, and a document that says creating a tunnel needs a credential |
+| [T-1178](roads.md) | P2 | S | M10 | defect | open | funnel and serve NAME's tunnel name their public URL only once the edge registered the tunnel |
+| [T-1179](reverse.md) | P2 | S | M10 | defect | blocked | A node's registration on a host with no reverse road ends in one line, not a loop |

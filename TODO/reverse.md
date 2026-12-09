@@ -2679,7 +2679,7 @@ documents works; the form that a user expects is missing.
   (`crates/podssh-ws/src/names.rs:41`). The issue's prefix `podssh ssh:` is not this code's,
   which writes `podssh proxy:` (`crates/podssh-cli/src/proxy.rs:166`); not reproduced.
 - Read: `operator NAME` is "the ProxyCommand of OpenSSH for a node"
-  (`crates/podssh-cli/src/man/notes_pair.rs:359-361`), and `pipe` takes `node:NAME`
+  (`crates/podssh-cli/src/man/notes_pair.rs:361-363`), and `pipe` takes `node:NAME`
   (`crates/podssh-cli/src/pipe/address.rs:32-33`); the about of `proxy` is "ProxyCommand form: a
   byte pipe, not an SSH client" (`crates/podssh-cli/src/flags.rs:417`), with no word of a node.
 - Read: `proxy` takes other schemes of its own, each with no PORT: `cf://HOST`, and the roads of
@@ -3083,7 +3083,7 @@ to go on. A feature.
 - Read: the relay answers `/v1/status/<name>` to the connect token
   (`PodUtils/podssh:crates/podssh-relay/src/pair.rs:202-206`), which the operator's part holds.
 - Read: `relay pair` prints the label and its expiry and nothing more
-  (`crates/podssh-cli/src/relay_cmd.rs:337`); in the last 24 h of a stored pair it makes the next
+  (`crates/podssh-cli/src/relay_cmd.rs:338`); in the last 24 h of a stored pair it makes the next
   one, which the node takes at the expiry (T-395, `crates/podssh-cli/src/relay_cmd.rs:265-288`);
   the operator's part of the next pair is a new file, and the default relay renews no pair (T-395's
   Decision, item 2).
@@ -3890,8 +3890,8 @@ so the next member's author copies a neighbour, and an `is_some()` reads a `fals
 Read at `2042200`; each reader that exists is right:
 
 - A guarantee asked for: `PodUtils/podssh:crates/podssh-relay/src/pair/once.rs:47-50` takes `"once": true` alone, and
-  `crates/podssh-cli/src/relay_cmd.rs:304-305` stops the pair that a relay made with no such word
-  before it refuses (`crates/podssh-cli/src/relay_cmd.rs:302` says "A relay that does not offer --once
+  `crates/podssh-cli/src/relay_cmd.rs:305-306` stops the pair that a relay made with no such word
+  before it refuses (`crates/podssh-cli/src/relay_cmd.rs:303` says "A relay that does not offer --once
   made a pair whose token takes each").
 - A grant's markings: `PodUtils/podssh:crates/podssh-relay/src/grant/door.rs:94` says "it has no end, and a grant needs
   one", `PodUtils/podssh:crates/podssh-relay/src/grant/door.rs:118` says "it has no critical option", and
@@ -6312,9 +6312,9 @@ session.
 ## Premise
 
 - Read: the role's limits are of each connection; "each link keeps the limits of a session (180 s with no payload, 12
-  h, 64 MiB)" and the layer keeps a session whose link is lost for its deadline (`docs/relay.md:1793`).
+  h, 64 MiB)" and the layer keeps a session whose link is lost for its deadline (`docs/relay.md:1803`).
 - Read: the help of `--idle` (`crates/podssh-cli/src/flags/relay.rs:77`) and the manual's paragraph of the role's
-  limits (`crates/podssh-cli/src/man/notes_relay.rs:173`) said "a session".
+  limits (`crates/podssh-cli/src/man/notes_relay.rs:178`) said "a session".
 
 ## Approach
 
@@ -6842,7 +6842,7 @@ Merged 2026-11-26 from the worker's draft and built: `cargo test --locked -p pod
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -6861,7 +6861,7 @@ service (`podssh serve NAME --install`) then needs a human with a new pair.
 - Read: the node's end for `NameInUse` says "another node serves this pair (409), or the relay held this node's lost
   socket, or the socket of the node before it, for too long" (`crates/podssh-cli/src/node.rs:467`). T-416 chose the 30 s
   so that a second node of a pair that serves ends soon with words that say why (`## Decision` of T-416).
-- Read: a node's roads file for `podssh status` is written by `crates/podssh-cli/src/node_health.rs:180` from the
+- Read: a node's roads file for `podssh status` is written by `crates/podssh-cli/src/node_health.rs:184` from the
   pair's lines; it has the state `connecting` and the last line, and no field for the 409.
 - Not measured here (the owner's lab): the hold at 210, 360 and 600 s. UNVERIFIED.
 
@@ -6884,6 +6884,11 @@ A service waits for as long as its pair is valid; a node in a terminal waits 30 
 ever in a terminal too (a second node would hang with no word, the case of T-416); a longer fixed budget (the hold
 follows the old TCP's life and has no bound that the node can read).
 
+A service waits 1 hour at a first 409, not `rejoin` (10 minutes): the hold was still there at 10 minutes, and the
+crate takes no pair expiry in `Settings`; the service's unit restarts the node after an hour anyway. Lost: the
+literal `rejoin` (ends before the measured hold); a service known by one flag only (`--install` writes
+`--env-file`, a unit of systemd has `INVOCATION_ID`, a detached run has `--restart`, so each is read).
+
 ## Prove
 
 ```sh
@@ -6895,6 +6900,37 @@ cargo test -p podssh-cli --lib node_health
 - A service-mode node that meets 409 for longer than 30 s is still connecting, then online once the old socket ends;
   a node in a terminal exits at 30 s; a different node of the same name never takes the pair; a 404 exits at once.
 - UNVERIFIED: the lab's SIGSTOP restarts at 30, 210 and 600 s reach online (by waiting or by T-1155).
+
+## Correction
+
+The Premise holds. Two details: the settings come from `pair_settings` (`crates/podssh-cli/src/node_flags.rs`), not
+from `crates/podssh-relay/src/reverse.rs`, which only builds the base; and a node does not know that it is a
+service, so podssh reads it from the words of the run (see Done). No test named `node_restart` was read here.
+
+## Done
+
+2026-12-09.
+
+- `crates/podssh-cli/src/node_conflict.rs` (new): `RunKind::of` tells a service (`--env-file` in the run's words, as
+  `--install` writes it; `--restart`; or `INVOCATION_ID` of a unit of systemd) from a terminal. A run whose stderr
+  is a terminal is a terminal's, whatever else: a desktop's terminal and a CI runner are units whose shells inherit
+  `INVOCATION_ID` (the lead's change at the merge). `RunKind::settings`
+  leaves a terminal at the crate's 30 s, and gives a service `first_conflict` of 1 hour (or `rejoin` if longer) and
+  `lost_hold` of `rejoin`. `Conflict::note` keeps the time of the first 409 and gives one line of the age each
+  minute: "the relay has held this name for N min M s ...". A 404, 410 or 403 is the crate's and still ends at once.
+- `node_flags::pair_settings` applies the kind. `node_health::pair_say` feeds each line to `Conflict` and writes
+  `reconnect.409_since_ms` on the pair's road of `roads-LABEL.json` (null otherwise); `podssh status` passes the road
+  as it is. The manual (`notes_pair.rs`, `notes_serve_node.rs`) says both.
+- Tests: `node_conflict_tests.rs`: `a_service_waits_for_its_pair_and_a_terminal_keeps_the_crate_s_30_s` (table of
+  run words to kind, and the settings of each) and `the_age_is_said_in_words_and_once_a_minute`;
+  `node_health_tests.rs`: the file carries `reconnect`.
+- `crates/podssh-cli/tests/node_restart_service.rs` (the lead's, at the merge): against the stand-in relay, a node
+  run by hand ends at the crate's 30 s with a failure; a node with `INVOCATION_ID` and no terminal connects on, says
+  "the relay has held this name for 1 min ..." past a minute, and comes online once the first node's socket goes.
+- `cargo test -p podssh-cli --lib` 1552 passed; `--test node_restart_service --test node_restart` 2 and 2 passed
+  (89 s); clippy as the gate runs it, no warning (2026-12-09, Linux x86_64).
+- UNVERIFIED: the lab's SIGSTOP restarts at 30, 210 and 600 s (the owner's run on the next beta).
+- Open: the age in the crate's own 409 line, and the takeover, are T-1155 and COORD-167.
 
 # T-1155: A node that presents the pair's node token takes over its own previous socket at the relay
 
@@ -6913,7 +6949,7 @@ that presents the pair's node token replaces its own previous socket, and the re
 
 ## Premise
 
-- Read: the role's reverse road answers a second node of a name with `409` (`docs/relay.md:992`, the role's reverse
+- Read: the role's reverse road answers a second node of a name with `409` (`docs/relay.md:1002`, the role's reverse
   road), and `crates/podssh-relay/src/serve/` and `crates/podssh-cli/src/relay_serve/` are frozen for fixes only since
   COORD-169 (GitHub #405), as podcrates ports the role under its ruling "Relays" (PodUtils/podcrates#312).
 - The default relay's Worker and the node's client (`pod_relay::reverse::node`) are podcrates' (Rule Q3). COORD-167's
@@ -6942,3 +6978,46 @@ write it in `crates/podssh-relay/src/serve/` now (a feature in a frozen module, 
 
 PodUtils/podcrates answers COORD-167's fifth ask (GitHub #403) with a tag that has the takeover in `pod-relay` and in
 the role's port, and the Worker; podssh takes that tag. Until then T-1154 carries the wait.
+
+# T-1179: A node's registration on a host with no reverse road ends in one line, not a loop
+
+**Source:** the merge of T-1160 (the lead, 2026-12-09): its drafter found that `pod_relay::reverse::node` maps no body
+of a `503`, so a node on a host whose `POST` of a registration answers `503 reverse: unavailable` connects again with
+no end
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+T-1160 turned the `503 reverse: unavailable` of a pairing call into one line with exit 69. A node whose pair was made
+elsewhere and that registers at a host with no reverse road meets the same `503` in the crate's loop, which classes it
+as a fault to retry: the node says the crate's retry line for ever and never ends.
+
+## Premise
+
+- Read: the node's loop and its ends are the crate's (PodUtils/podcrates:crates/pod-relay/src/reverse/node.rs, `run`
+  and `Exit`); a `503` has no `Exit` of its own there. podssh took `pod-relay` (Rule Q3).
+- Read: podssh's line for the pairing call (`crates/podssh-cli/src/relay_reverse_host.rs:32`, `refusal_at`).
+
+## Approach
+
+1. Ask podcrates for a final `Exit` of the node's loop at `503` with `reverse: unavailable` in its body (COORD-167,
+   GitHub #403, a sixth ask).
+2. At the take of that tag, podssh maps the new `Exit` to `relay_reverse_host::line` and exit 69.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib relay_reverse_host
+```
+
+- A stand-in relay that answers the node's registration `503 reverse: unavailable` ends the node in one line with 69.
+
+## Blocker
+
+PodUtils/podcrates: the `Exit` in `pod_relay::reverse::node` (COORD-167, GitHub #403). podssh does not edit the taken
+crate.

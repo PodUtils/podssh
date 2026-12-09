@@ -24,6 +24,11 @@ pub const RELAY: &[&str] = &[
      so, and the exit is 69. The message gives the next pair of the last 24 hours as the way; a refused stop token \
      (403) is a pair that was stopped or ended (77). --operator-file and --relay-host are refused with it (64): \
      the operator's file is never touched, and its end is asked of the relay once the file's has passed.",
+    "Not each relay host serves the reverse road. A host that does not answers a request for a pair with 503 and \
+     reverse: unavailable. podssh relay pair, podssh node and podssh serve then say in one line that the host \
+     serves no pairs or nodes, and exit 69. Use the default relay host, or a host whose /health says \
+     reverse.enabled. podssh relay status shows it for each host: reverse road on, pairs: yes, or pairs: no. \
+     Its --json has pairs, true, false or null.",
     "podssh relay halt NAME keeps the operators of the pair stored under NAME out for a while. It works at podssh \
      relay serve, by the pair's stop token: each of its sessions ends once, with 1011 the pair's owner halted it. \
      Each operator's upgrade then hears 503 with the words of --reason TEXT and no Retry-After, until podssh relay \

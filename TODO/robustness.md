@@ -5787,7 +5787,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
 4. `--direct` says its dial's failure with `after::unsaid`, the direct road's own words after the relay: plain clauses,
    the sources' own words at `-v` (`crates/podssh-cli/src/ssh/transport.rs:323-325`).
 5. The pair's road's lines go through `podssh_ws::text::plain` in `pair_say`
-   (`crates/podssh-cli/src/node_health.rs:184`), for the node's stderr and the health file of `podssh status`.
+   (`crates/podssh-cli/src/node_health.rs:189`), for the node's stderr and the health file of `podssh status`.
 6. The manual: the node's section names the waits and says that the first connect is tried the same way while the node
    runs, and that a TARGET that cannot be reached at the start ends it with 69
    (`crates/podssh-cli/src/man/notes_pair.rs:114`); the exit table's 69 points there

@@ -934,6 +934,16 @@ are `podssh relay`, `podssh node`, `podssh operator` and
   unavailable`, while the control host carried the session. So a resumed
   session (T-153) comes back through the control host, by each of its
   addresses (pins, the resolver, DNS over HTTPS), never through the pool.
+  podssh does not ask `/health` before it asks for a pair (one connection,
+  rule 2 of `AGENTS.md`): the relay's `503 reverse: unavailable` is the
+  answer, and `relay pair`, `node` and `serve` turn it into one line, exit 69
+  (T-1160). The hosts by road:
+
+  | Host | Forward road | Reverse road (pairs, nodes) | How to know |
+  | --- | --- | --- | --- |
+  | The default host, `tcp.ssh.relay.ajam.dev` | yes | yes | its `/health` has `reverse.enabled: true` |
+  | A host of the pool | yes | no, on the hosts measured 2026-12-07 | `503 reverse: unavailable`; `podssh relay status` says `pairs: no` |
+  | A relay role of podssh | yes | yes | its `/health` has `reverse.enabled: true` |
 - One node socket for each name; a second one gets `409`.
   `POST /v1/stop/<name>` stops the node and its sessions. It was seen to
   answer `{"stopped": false}` and still destroy the credentials, so treat

@@ -3168,8 +3168,8 @@ URL written into each result, and a download target that is no test target of `A
   (`crates/podssh-cli/src/doctor/relay_checks.rs:218-254`); `--quick` keeps the relay's sections and
   `--jobs 1` runs them one at a time (`crates/podssh-cli/src/flags/relay.rs:246-251`).
 - Read: `podssh relay trace` asks the relay to dial a target and gives its own times
-  (`crates/podssh-cli/src/relay_diag.rs:184-187`); `relay info` gives the pool
-  (`crates/podssh-cli/src/relay_diag.rs:135-137`).
+  (`crates/podssh-cli/src/relay_diag.rs:191-194`); `relay info` gives the pool
+  (`crates/podssh-cli/src/relay_diag.rs:142-144`).
 - Read: the archive's harness and its defects, each at its file
   (`docs/research/relay-measurement.md`, section 3); its license, 0BSD, as podssh's (`LICENSE`).
 - Read: a session's test targets are the live relay, GitHub's SSH endpoint and the operator's
@@ -3838,7 +3838,7 @@ changes with the edge", which is not true of the role: it has no edge and gives 
   `docs/cli.md:4024-4030`.
 - Read: `relay status` and `ping` time the hosts of the run's list, the default host and three
   others at most (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:105` says "pub const MAX_ALTERNATES: usize =
-  3;"; `crates/podssh-cli/src/relay_diag.rs:88-97`, `crates/podssh-cli/src/ping/mod.rs:178-183`),
+  3;"; `crates/podssh-cli/src/relay_diag.rs:88-104`, `crates/podssh-cli/src/ping/mod.rs:178-183`),
   not the 37 hosts of the pool, which only `relay rank` measures.
 - Read: the order that a run of the default list takes, in a word, is `order_now`
   (`PodUtils/podssh:crates/podssh-relay/src/rank_list.rs:195-212`), and the list in that order `placed_now`
@@ -3923,11 +3923,11 @@ info` with `--relay-host` reads the order named, and `--json` has `relay_order` 
   not 443; a document that names no edge and scores no host above 0 reads "the relay gives no
   estimate of a round trip" (`crates/podssh-cli/src/relay_diag_text.rs:54-56`), and a document
   with an edge or a score keeps T-610's line. The text stays a function of what it is given.
-- `crates/podssh-cli/src/relay_diag.rs:169-174`: `relay info` reads the order before it prints,
+- `crates/podssh-cli/src/relay_diag.rs:176-181`: `relay info` reads the order before it prints,
   and `--json` adds `relay_order` and `relay_list` (each `host` and `port`) beside `info`,
   `pool_order` and `signed_list`, which stay as they were.
-- The manual's note of `relay info` (`crates/podssh-cli/src/man/notes_relay.rs:106-118`) and of the
-  default list's rank (`:139-140`), `docs/cli.md` and `docs/relay.md` say the same; the interop
+- The manual's note of `relay info` (`crates/podssh-cli/src/man/notes_relay.rs:111-123`) and of the
+  default list's rank (`:144-145`), `docs/cli.md` and `docs/relay.md` say the same; the interop
   check `relay.info` (`scripts/interop-relay.sh`) greps the line of the measures with `relay rank`
   and the line of the order named.
 - Tests: `the_text_names_relay_rank_and_the_order_that_a_run_takes` (each of `rank`, `samples`,
@@ -5751,7 +5751,7 @@ Plant: change one byte of a codec; the vector test fails.
   through `podssh_ws::frame`. Only the relay role's tokens are podssh's own code
   (`crates/podssh-relay/src/serve/tokens.rs`).
 - "A test vector exists for iroh's tickets only" (`docs/design.md:1604`) held at the reading of the
-  entry; since T-712, `docs/relay.md:2077` gives vectors of the liveness member too, and
+  entry; since T-712, `docs/relay.md:2087` gives vectors of the liveness member too, and
   `pod-identity`'s tests pin the key of the seed `0x11` (which `grants.json` uses, so both agree).
 - The Approach's `HELLO` is the layer's `GREETING` and `OPEN` (`Hello` in `pod-session`): the page
   names those records.
@@ -6176,7 +6176,7 @@ test fail when a new unauthenticated route appears without an entry in an allow-
   `crates/podssh-relay/src/serve/mod.rs:286-289`.
 - The probes need no token (`crates/podssh-relay/src/serve/probe.rs:11`).
 - These documents are the relay contract's, which podssh's clients read from any relay host:
-  `docs/relay.md:63-66` and the section "Diagnostics" (`docs/relay.md:954-958`); `podssh relay
+  `docs/relay.md:63-66` and the section "Diagnostics" (`docs/relay.md:964-968`); `podssh relay
   spec`, `relay status`, `relay info` and `relay trace` ask them, and `doctor --stream` asks the
   probes.
 - The role has no local control socket: no file of `crates/podssh-relay/src/serve/` binds a
@@ -8520,7 +8520,7 @@ The run through `mw-lax-1` waits for the install.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8556,6 +8556,16 @@ a connect.
 3. `doctor` names the relay hosts that serve the reverse road, and the manual and `docs/relay.md` get a table of the
    hosts of the pool with the two roads.
 
+## Decision
+
+Item 1 changes (the lead, 2026-12-09): podssh does not read `/health` before the pair request, as rule 2 of
+`AGENTS.md` allows one outbound connection. The relay's own answer to `POST /v1/pair`, `503` with `reverse:
+unavailable` (`PairError::NotIssued` of `pod-relay`), becomes the one line "HOST does not serve the reverse road (pairs
+and nodes); use a relay host whose /health says reverse.enabled (podssh relay status shows it)", exit 69. The line
+names no other host: the list of relay hosts is `pod-services`' data (`AGENTS.md`, the migration). Exit 64 before any
+connection is not possible: `/relays.json` carries no reverse flag for a host (only `/health` does), so no cached
+datum says that a host has no reverse road. Lost: a `GET /health` before the pair (a second connection).
+
 ## Prove
 
 ```sh
@@ -8564,8 +8574,28 @@ cargo test -p podssh-cli --lib relay_diag
 cargo test -p podssh-cli --test relay_rank
 ```
 
-- A stand-in relay with `reverse.enabled: false` makes `relay pair --relay-host` exit with the line at once, with no
-  `POST /v1/pair`; one with it on gets the pair.
+- A stand-in relay whose `POST /v1/pair` answers `503 reverse: unavailable` makes `relay pair --relay-host` exit 69
+  with the line; one that makes pairs gets the pair.
+
+## Done
+
+Partial (2026-12-09): items 1 and 2, and item 3's table.
+
+- `crates/podssh-cli/src/relay_reverse_host.rs` (new): `not_served`, `line`, `refusal_at(e, host)`, `status_words`.
+  `relay pair` (`relay_cmd.rs`), the temporary node (`node_temp.rs`) and the forward of `serve` (`serve_forward.rs`)
+  map the `503` with the host's name; any other pairing answer keeps `pairs::refusal`.
+- `relay status` (`relay_diag.rs`) adds "; reverse road on, pairs: yes" or "; pairs: no" to each host's line (the
+  crate's line already says "its reverse road is off"), and `--json` has `pairs` beside `reverse`.
+- The manual (`man/notes_relay.rs`) and `docs/relay.md` (the reverse path, a table of the hosts by road).
+- Tests: `relay_reverse_host_tests.rs`: `a_503_that_names_the_reverse_road_is_one_line_and_exit_69` (table of
+  answers to refusal and code; another answer keeps its code) and `status_says_whether_pairs_are_made`.
+- `cargo test -p podssh-cli --lib` 1552 passed, the two tests above and the manual's among them; clippy as the gate
+  runs it, no warning (2026-12-09, Linux x86_64). The line names no other host (the lead's change at the merge).
+- UNVERIFIED: a stand-in relay that answers the `503` end to end.
+- Left: item 3's `doctor` line naming the relay hosts that serve the reverse road (it needs a `/health` of each
+  host, a connection `doctor` makes today only for the default host); a node's registration `503` on a host with no
+  reverse road still loops in the crate with its own line, since `pod_relay::reverse::node` maps no body: an ask of
+  podcrates (a final `Exit` for `503 reverse: unavailable`).
 
 # T-1176: Rank the relays by client, relay and target: both legs shown, and a rank kept for each target
 

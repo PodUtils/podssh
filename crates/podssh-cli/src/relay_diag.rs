@@ -89,7 +89,14 @@ pub fn status(args: &RelayArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32
             let result = health::fetch(relay, &trust, &proxy, STEP).await;
             if !json {
                 let _ = match &result {
-                    Ok(answer) => writeln!(out, "{}", answer.line(&relay.host)),
+                    Ok(answer) => {
+                        writeln!(
+                            out,
+                            "{}{}",
+                            answer.line(&relay.host),
+                            crate::relay_reverse_host::status_words(answer.reverse)
+                        )
+                    }
                     Err(e) => writeln!(out, "{}: {}", relay.host, podssh_ws::text::said(&e)),
                 };
             }
@@ -108,7 +115,7 @@ pub fn status(args: &RelayArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32
             .map(|(relay, result)| match result {
                 Ok(h) => json!({
                     "host": relay.host, "port": relay.port, "ok": true, "version": h.version, "edge": h.edge,
-                    "paused": h.paused, "reverse": h.reverse, "ms": h.took.as_millis() as u64, "tls": h.tls,
+                    "paused": h.paused, "reverse": h.reverse, "pairs": h.reverse, "ms": h.took.as_millis() as u64, "tls": h.tls,
                     "opened": h.opened,
                 }),
                 Err(e) => {

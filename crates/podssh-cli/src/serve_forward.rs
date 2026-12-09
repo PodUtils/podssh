@@ -143,7 +143,10 @@ impl Forward {
         let made = match made {
             Ok(made) => made,
             Err(e) => {
-                let _ = ready.send(Err(format!("the relay made no pair: {}", crate::pairs::refusal(&e).message)));
+                let _ = ready.send(Err(format!(
+                    "the relay made no pair: {}",
+                    crate::relay_reverse_host::refusal_at(&e, &control.host).message
+                )));
                 return;
             }
         };

@@ -11309,3 +11309,44 @@ cargo test -p podssh-cli --features quick-standin --test node_quick_relay
 
 - With a stand-in edge that refuses every leg, stdout holds no `trycloudflare.com` name and the exit is 69; with one
   that registers, the name is printed after the registration line.
+
+# T-1178: funnel and serve NAME's tunnel name their public URL only once the edge registered the tunnel
+
+**Source:** the merge of T-1159 (the lead, 2026-12-09): its drafter found that the two other users of the quick
+tunnel's keeper say the name before the race, as `node --quick-tunnel` did before T-1159
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podssh funnel` prints "serving ... at https://NAME until Ctrl-C" on stderr before any road reached Cloudflare's
+edge, and `serve NAME`'s tunnel road names its tunnel in the line of its roads at the start. A host whose edge is
+unreachable reads a name that never serves, the fault that T-1159 removed from `node --quick-tunnel`. funnel's stdout
+URL already waits for the first registration.
+
+## Premise
+
+- Read: funnel's stderr line before the race (`crates/podssh-cli/src/funnel.rs:222`), and its stdout URL at the first
+  `ready` (`crates/podssh-cli/src/funnel.rs:255`).
+- Read: serve's line of its roads names the tunnel at the start (`crates/podssh-cli/src/node_serve_roads.rs:240`).
+
+## Approach
+
+1. funnel's stderr line says "serving ... until Ctrl-C" with no URL at the start, and the URL at the first `ready`,
+   beside its stdout line, as `node_quick.rs` does after T-1159.
+2. serve's tunnel road names its quick tunnel at its first registration, in a line of its own; the line of the roads
+   at the start says "Cloudflare's tunnel" with no name.
+3. A funnel that no road registered in the keeper's first bound (T-1159's 25 s) ends 69 with no name printed.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib funnel
+cargo test -p podssh-relay --features quick --test quick_unreached
+```
+
+- A funnel whose roads all fail prints no `https://` line on stdout or stderr, and exits 69.

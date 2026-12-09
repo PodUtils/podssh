@@ -145,7 +145,7 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     let ctx = crate::pairs::context(&control, &trust, &context);
     let pair = match pair::create(&ctx).await {
         Ok(pair) => pair,
-        Err(e) => return crate::pairs::refusal(&e).report("node", err),
+        Err(e) => return crate::relay_reverse_host::refusal_at(&e, &control.host).report("node", err),
     };
     // A key for this run only: the client learns it from the line.
     let key = match crate::channel::load_node_key(&file::Place::Ephemeral) {

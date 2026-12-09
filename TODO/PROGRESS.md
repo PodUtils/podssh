@@ -68,7 +68,8 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). The five drafts of the second
    outside pass of 2026-12-04 (#1128 to #1132, branches `draft/w-t1128`, `draft/w-t1130`, `draft/w-t1131` and
    `draft/w-t1132` on `25d667a`) are in merge on 2026-12-09 on a local branch `merge-1128`, one integrator, as
-   `docs/HANDOFF.md` says; their branches go once each is on `main`.
+   `docs/HANDOFF.md` says; their branches go once each is on `main`. The drafts of the owner's pass: T-1154 and T-1160
+   are on `main` (2026-12-09); T-1159 waits on the local branch `w-t1159` at `d330754`, the next to merge.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -108,7 +109,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1103 entries: 23 open, 18 partial, 19 blocked, 1043 done.
+`TODO/INDEX.md` holds 1105 entries: 22 open, 19 partial, 20 blocked, 1044 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
