@@ -5555,3 +5555,43 @@ path and an ntfy topic are secrets: whoever reads one can post to it, or read th
 ## Prove
 
 `cargo test -p podssh-cli --lib job::notify`: each source gives the URL; a file readable by others is refused.
+
+# T-1190: The job tests' harness ends the user's own tmux server when the suite runs inside tmux
+
+**Source:** the whole suite on a test machine of the fleet (#407), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The suite at `f0acfb7` ran in a tmux session on the test machine and stopped at `job_far`'s
+`two_jobs_run_and_a_stop_of_one_leaves_the_other`: tmux's server, cargo and the run's script ended at that test, with no
+result after it. The harness's `kill-server` reached the user's server, not the far host's.
+
+## Premise
+
+- Read: `crates/podssh-cli/tests/job_harness/mod.rs:96-103` (`Drop for Far`) and `has_session` ran tmux with
+  `TMUX_TMPDIR` set but `TMUX` kept from the test's environment. Inside a tmux session `TMUX` names that server's
+  socket, and tmux takes it before `TMUX_TMPDIR`; the far shell itself clears its environment
+  (`crates/podssh-cli/tests/ssh_harness/shell.rs:39`), so only the harness's own calls reached out.
+
+## Approach
+
+1. One helper, `far_tmux`, for each tmux call of the harness: `TMUX_TMPDIR` the far home, `TMUX` and `TMUX_PANE` removed.
+2. The planted defect is the old call: a tmux server of the test's own, with `TMUX` naming it, must survive `job_far`.
+
+## Prove
+
+`TMUX=<socket of a server started for the test> cargo test -p podssh-cli --test job_far`: the server still answers
+`has-session` after the run.
+
+## Done
+
+2026-12-09: `far_tmux` in `crates/podssh-cli/tests/job_harness/mod.rs` builds each tmux call of the harness with
+`TMUX_TMPDIR` the far home and `TMUX`, `TMUX_PANE` removed. With a tmux server of the test's own and `TMUX` naming
+it, `cargo test -p podssh-cli --test job_far` left that server answering `has-session`; the planted old harness
+(`HEAD~1`'s file) ended it at `two_jobs_run_and_a_stop_of_one_leaves_the_other`. The test of tmux passed; three tests
+of jobs with no tmux fail on this host alone, by its guard on `rm` ("to remove ..."), as before.

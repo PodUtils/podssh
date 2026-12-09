@@ -1533,6 +1533,8 @@ feed's rules of the ts Worker (an empty 200 is the list, 304 keeps the copy fres
 | `unreleased`: `podssh up` with no NAME takes the member of the net held here whose name and key are those of a `node-NAME.key` in the cache; none, or more than one, is one line and 64 (T-1181, 2026-12-09, Linux x86_64, `cargo test -p podssh-cli --lib up` and `--test up`: passed) | **Done.** |
 | `unreleased`: `podssh ssh WORD`, WORD a bare word that is no member of the net held and no `Host` of ssh_config, adds to its unresolved line that the net has no such member (T-1180, 2026-12-09, Linux x86_64, `cargo test -p podssh-cli --lib unknown_name` and `--test net`: passed) | **Done.** |
 | `unreleased`: `podssh doctor --probe HOST[:PORT]` makes one request for `/` with no token and reports the status, the headers, the body's first line, the ALPN and ECH, and says that nothing here is invisibility (T-1175 part, 2026-12-09, Linux x86_64, `cargo test -p podssh-cli --lib doctor::probe` and `--test doctor`: passed) | **Partial.** The neutral unit name waits. |
+| `unreleased`: the job tests' harness no longer ends the user's own tmux server when the suite runs inside tmux: its tmux calls drop `TMUX` (T-1190, 2026-12-09, Linux x86_64, `TMUX=<a server of the test> cargo test -p podssh-cli --test job_far`: the server lived; the planted old harness ended it) | **Done.** |
+| `unreleased`: the gate's fixes at 677715a: `podssh open`'s fetch says its SFTP failures through `said` (`io_error_lines`), and `cp_tree_failures`' name that is not UTF-8 skips with a line where the file system refuses one (APFS, macOS CI) (2026-12-09, Linux x86_64, `cargo test -p podssh-cli --test io_error_lines`: passed; macOS waits for CI) | **Done.** |
 
 ## The relay
 

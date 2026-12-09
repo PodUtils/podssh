@@ -116,7 +116,14 @@ fn a_far_name_that_is_not_utf8_says_so_and_delete_notes_it() {
     let (_runtime, port) = server(&home);
     let bad = std::ffi::OsStr::from_bytes(b"bad\xffname.txt");
     std::fs::create_dir_all(home.join("nu")).unwrap();
-    std::fs::write(home.join("nu").join(bad), b"x").unwrap();
+    // APFS keeps names as UTF-8 and refuses one that is not (macOS CI).
+    match std::fs::write(home.join("nu").join(bad), b"x") {
+        Err(e) if e.raw_os_error() == Some(libc::EILSEQ) => {
+            eprintln!("did not run: this file system takes no name that is not UTF-8");
+            return;
+        }
+        made => made.unwrap(),
+    }
     std::fs::write(home.join("nu/good.txt"), b"g").unwrap();
     // Down: the upload's words, 66, and the rest of the tree came.
     let (rc, _, err) = cp(&home, port, &["-r", "u@127.0.0.1:nu", "dlnu"]);

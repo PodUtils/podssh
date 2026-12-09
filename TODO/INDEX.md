@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1120 entries: 19 open, 20 partial, 20 blocked, 1061 done.**
+**1121 entries: 19 open, 20 partial, 20 blocked, 1062 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 6 | 5 | 5 | 138 | 154 |
+| P1 | 6 | 5 | 5 | 139 | 155 |
 | P2 | 11 | 12 | 7 | 400 | 430 |
 | P3 | 2 | 3 | 8 | 519 | 532 |
-| **All** | 19 | 20 | 20 | 1061 | 1120 |
+| **All** | 19 | 20 | 20 | 1062 | 1121 |
 
 ## Entries
 
@@ -1196,3 +1196,4 @@ repository and CI).
 | [T-1187](repo.md) | P2 | S | M10 | chore | open | Move the pins of zig, cargo-zigbuild and cargo-deny to the versions of static-pkgs |
 | [T-1188](serve.md) | P1 | S | M10 | defect | open | `podssh ssh NAME` finds no road to a node that `podssh up` started, until the owner adds its DERP ticket by hand |
 | [T-1189](serve.md) | P2 | S | M10 | defect | open | A key added to `authorized_keys` after serve started is refused with no word of SIGHUP |
+| [T-1190](multi.md) | P1 | S | M10 | defect | done | The job tests' harness ends the user's own tmux server when the suite runs inside tmux |
