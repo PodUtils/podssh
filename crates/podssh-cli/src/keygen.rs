@@ -20,6 +20,9 @@ use podssh_ssh::prompt;
 use zeroize::Zeroizing;
 
 use crate::exit_codes::EXIT_USAGE;
+// The warning of a key file that others can read (T-1199).
+#[path = "keygen_mode.rs"]
+mod mode;
 
 /// The exit when a key could not be made or read, as `ssh-keygen` exits.
 pub const EXIT_FAILED: i32 = 1;
@@ -432,7 +435,7 @@ pub(crate) fn ask_new_passphrase(first: &str, hint: &str) -> Result<Zeroizing<St
 fn print_public(path: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let key = match crate::keygen_convert::load_key(path, true) {
         Ok(KeyFile::Private(key)) => {
-            if let Some(line) = crate::keygen_mode::warning(path) {
+            if let Some(line) = mode::warning(path) {
                 let _ = writeln!(err, "podssh keygen: {line}");
             }
             key.public_key().clone()
