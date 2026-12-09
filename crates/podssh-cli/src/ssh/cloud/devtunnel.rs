@@ -117,6 +117,17 @@ pub fn failed(shown: &str, failure: &podssh_relay::devtunnel::Failure) -> Failed
     (format!("{shown}: {} (stage {stage})", failure.chain()), code_of(failure.class))
 }
 
+/// [`failed`] for a failure of a road whose credential has `form`: a refusal
+/// of the management API also says what to do, in the same line (T-1177).
+#[cfg(feature = "devtunnel")]
+pub fn failed_with(shown: &str, failure: &podssh_relay::devtunnel::Failure, form: &str) -> Failed {
+    let (line, code) = failed(shown, failure);
+    match podssh_relay::devtunnel::hint_of(failure, form) {
+        Some(hint) => (format!("{line}; {hint}"), code),
+        None => (line, code),
+    }
+}
+
 /// The stream to `target` through the tunnel's relay. `say` gets a
 /// reconnect, `verbose` the rest; neither ever gets a token.
 #[cfg(feature = "devtunnel")]
@@ -126,7 +137,8 @@ pub async fn open(target: &Target, trust: &Trust, say: Say, verbose: Say) -> Res
     let proxy = podssh_ws::ProxyChoice::FromEnvironment;
     let road = Road::from_env(&target.tunnel, trust.clone(), proxy).map_err(|f| failed(&shown, &f))?;
     verbose(&format!("connecting to {shown}, port {}, through the relay of Dev Tunnels", target.port));
-    let stream = road.open(target.port, lines::report(say, verbose)).await.map_err(|f| failed(&shown, &f))?;
+    let stream =
+        road.open(target.port, lines::report(say, verbose)).await.map_err(|f| failed_with(&shown, &f, road.form()))?;
     Ok(Box::new(stream))
 }
 

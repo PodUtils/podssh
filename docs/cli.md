@@ -9137,8 +9137,14 @@ before anything connects.
   `PODSSH_DEVTUNNEL_ACCESS_FILE` names a private file of a tunnel's access
   token alone (`devtunnel token TUNNEL --scopes connect`), for a tunnel that
   its owner shares; with neither set the road asks with no token, which a
-  tunnel with anonymous access takes; both set is refused (78). A refusal
-  names the form that was sent, never a token. A token is never in argv, a
+  tunnel with anonymous access takes; both set is refused (78). Creating a
+  tunnel needs a login or a token: Microsoft refuses anonymous creation
+  ("Anonymous does not have 'create' access scope"), `--allow-anonymous`
+  grants anonymous clients only, and a host with no login runs with a token
+  that an account makes (`devtunnel host -t TOKEN`, T-1177). A refusal
+  names the form that was sent, never a token, and a refusal of the
+  management API (401, 403) or a missing tunnel (404) adds a one-line hint
+  (`crates/podssh-relay/src/devtunnel/hints.rs`). A token is never in argv, a
   line, the journal or `--json`. `PODSSH_DEVTUNNEL_API` names another base of the
   management API (`http://` to the loopback alone, for a test).
 - A failure names its stage (`management`, `websocket`, `ssh`, `channel`,
@@ -9148,7 +9154,7 @@ before anything connects.
   a token file or a setting that cannot be used 78.
 - `podssh doctor --devtunnel TUNNEL[:PORT]` runs the same steps and reads
   the host key of the SSH server at the port; its line names the stage of a
-  failure.
+  failure, and the form of the credential that it sent.
 - The tests: `crates/podssh-relay/tests/devtunnel.rs` against the crate's
   stand-in (feature `devtunnel-standin`): a session of SSH to a server of
   the test behind the tunnel runs a command; a relay that goes away ends a

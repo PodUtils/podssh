@@ -745,7 +745,9 @@ podssh ssh
   opened again with a fresh connect token, a few times at most, and never after
   a refused token. -p and Port give the port; --direct, -4, -6 and HostName
   cannot go with it, and -J with it first makes the tunnel the first hop of a
-  chain.
+  chain. Dev Tunnels refuses anonymous creation, so creating a tunnel needs a
+  login or a token. Anonymous access is for clients only. A host with no login
+  runs with a token that an account makes. A refusal's line adds what to set.
 
   node://NAME with --iroh-ticket TICKET races the two roads to the node: the
   iroh road starts first, the pair's road 250 ms later, or at once when the
@@ -10262,7 +10264,8 @@ podssh doctor
   PODSSH_DEVTUNNEL_ACCESS_FILE, or none. The line also gives the host key of
   the SSH server at the port, or why it has none. A failure names its stage:
   setup (the token file or a setting), management, websocket, ssh, channel or
-  reconnect. In another build the flag is refused (70).
+  reconnect. A refusal adds a hint, and a line that reached the tunnel names
+  the form of the credential. In another build the flag is refused (70).
 
   In a build with the feature gsr, the section gsr says whether TLS with SRP
   builds on both sides (gsr tls, OpenSSL's version). It makes no connection for

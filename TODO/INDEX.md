@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1122 entries: 19 open, 20 partial, 20 blocked, 1063 done.**
+**1122 entries: 18 open, 20 partial, 20 blocked, 1064 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 7 | 5 | 5 | 139 | 156 |
-| P2 | 10 | 12 | 7 | 401 | 430 |
+| P2 | 9 | 12 | 7 | 402 | 430 |
 | P3 | 2 | 3 | 8 | 519 | 532 |
-| **All** | 19 | 20 | 20 | 1063 | 1122 |
+| **All** | 18 | 20 | 20 | 1064 | 1122 |
 
 ## Entries
 
@@ -1183,7 +1183,7 @@ repository and CI).
 | [T-1174](ws.md) | P2 | M | M10 | feature | blocked | Padding on by default: the e2e record layer uses `pod-shape` |
 | [T-1175](serve.md) | P2 | S | M10 | feature | partial | A neutral unit name by default, and `doctor` says what a prober sees of the relay |
 | [T-1176](relay.md) | P2 | M | M10 | feature | open | Rank the relays by client, relay and target: both legs shown, and a rank kept for each target |
-| [T-1177](ws.md) | P2 | S | M10 | docs | open | The Dev Tunnels road: failure lines that name the token form, and a document that says creating a tunnel needs a credential |
+| [T-1177](ws.md) | P2 | S | M10 | docs | done | The Dev Tunnels road: failure lines that name the token form, and a document that says creating a tunnel needs a credential |
 | [T-1178](roads.md) | P2 | S | M10 | defect | done | funnel and serve NAME's tunnel name their public URL only once the edge registered the tunnel |
 | [T-1179](reverse.md) | P2 | S | M10 | defect | blocked | A node's registration on a host with no reverse road ends in one line, not a loop |
 | [T-1180](mesh.md) | P2 | S | M10 | feature | done | A bare word that is no member of the net and no host says so when its connection fails |

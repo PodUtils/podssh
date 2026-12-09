@@ -73,6 +73,10 @@ async fn devtunnel_with_no_token_a_tunnel_without_anonymous_access_is_refused_by
     let refused = road(&standin, Credential::Anonymous).open(ECHO_PORT, lines::quiet()).await.unwrap_err();
     assert_eq!(refused.class, Class::Refused, "{}", refused.chain());
     assert!(refused.chain().contains("no token"), "the form is not named: {}", refused.chain());
+    // The hint says that creating needs a credential, and holds no token.
+    let hint = devtunnel::hint_of(&refused, "no token").expect("a refusal of the management API has a hint");
+    assert!(hint.contains(devtunnel::ACCESS_FILE_ENV) && hint.contains("create"), "{hint}");
+    assert!(!hint.contains(USER_TOKEN) && !hint.contains(ACCESS_TOKEN), "{hint}");
 }
 
 #[tokio::test]

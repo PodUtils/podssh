@@ -67,8 +67,8 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
 8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). The five drafts of the second
    outside pass of 2026-12-04 (#1128 to #1132) are on `main` (2026-12-09); their history stays on `draft/merge-1128`.
-   T-1182 is on `main`. Drafts that wait, each in a worktree under `.claude/worktrees/` on the branch of its name, in
-   the order of their merge: T-1177 (`w-t1177`, `d6c1535`, merging); T-1183 (`w-t1183`, `34831d0`, merging); T-1187
+   T-1182 and T-1177 are on `main`. Drafts that wait, each in a worktree under `.claude/worktrees/` on the branch of its
+   name, in the order of their merge: T-1183 (`w-t1183`, `34831d0`, merging); T-1187
    (`w-t1187`, `85ed54c`); T-1186 (`w-t1186`, `90f8fe2`); T-1188 and T-1189 (`w-t1188`, `48e3592`, `47a889d`); T-1184 and
    T-1185 (`w-t1184`, `eab931f`, `9aa06eb`); T-1166 (`w-t1166`, `637f015`); T-1172 (`w-t1172`, `6be02c6`); T-1168
    (`w-t1168`, `916d0fe`). The take of podcrates `v0.91.0` (`take-091`) is a worker's, not yet a draft.
@@ -111,7 +111,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1122 entries: 19 open, 20 partial, 20 blocked, 1063 done.
+`TODO/INDEX.md` holds 1122 entries: 18 open, 20 partial, 20 blocked, 1064 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

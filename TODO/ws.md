@@ -4409,7 +4409,7 @@ PodUtils/podcrates wires `pod-shape` into `pod-e2e` and releases it under a tag 
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -4422,7 +4422,7 @@ fast failure lines that name the token form, and documents that say so.
 
 - Read: the road is behind the feature `devtunnel`, off in the default build as a trial until its live run
   (`crates/podssh-cli/Cargo.toml:57`); the token files are `PODSSH_DEVTUNNEL_TOKEN_FILE` and
-  `PODSSH_DEVTUNNEL_ACCESS_FILE` (`crates/podssh-relay/src/devtunnel/mod.rs:36`), and the manual says that no token is
+  `PODSSH_DEVTUNNEL_ACCESS_FILE` (`crates/podssh-relay/src/devtunnel/mod.rs:38`), and the manual says that no token is
   taken by a tunnel that allows anonymous access (`crates/podssh-cli/src/man/notes_devtunnel.rs:9`). It does not say
   that creating needs a credential.
 - Read: the crate's management client classes 401 and 403 as refused and 404 as not found
@@ -4451,3 +4451,40 @@ cargo test -p podssh-relay --features devtunnel --test devtunnel
 
 - A wrong token exits with the form named and no secret in the line; a missing tunnel names the tunnel and the cluster;
   the manual's note holds the sentence about creation.
+
+## Correction
+
+2026-12-09 (the draft): the crate's lines already do most of Approach 1. `Management::connect_info` (PodUtils/podcrates,
+`pod-devtunnel`'s `management.rs`, at the tag that podssh pins) says `GET URL/TUNNEL with FORM answered HTTP N:
+WORDS`, FORM being `no token`, `a GitHub user token`, `an AAD user token`, `a bearer user token` or `a tunnel access
+token`, never a byte of a token; a 401 or 403 is `Refused` (77), a 404 `NotFound` (69). Podssh's glue added what the
+crate cannot say: `podssh_relay::devtunnel::hint_of` (`hints.rs`) appends a one-line hint to a refusal of the
+management API (by the form sent: no token, an access token, a user token) and to a 404; `ssh::cloud::devtunnel::failed_with`
+and `doctor --devtunnel` use it, and `doctor`'s success line now also gives the form.
+
+For podcrates (asked by a COORD issue; the words are the crate's):
+
+1. `management.rs`, `connect_info`: `shown` is built with `self.base.host` (the global host) for each locator, but
+   `url` sends an id and cluster to `cluster_host(cluster)`. A 404 or a 401 on `ID.CLUSTER` names the global host and
+   the tunnel, not the cluster's host that answered. The line names the cluster through the locator (`ID.CLUSTER`),
+   so it is true but not exact; ask for the host that was asked.
+2. `standin.rs`, `refused_words("none", _)`: "no token, and the tunnel has no anonymous access" is the stand-in's
+   words. The live service's problem title for a refused create is "Anonymous does not have 'create' access scope";
+   the live run (T-899) says whether a read with no token gives other words. Nothing to change before that run.
+
+## Done
+
+2026-12-09: `cargo test -p podssh-relay --features devtunnel-standin --lib devtunnel`, `--test devtunnel_credentials`
+and `--test devtunnel` passed, clippy with `podssh-cli/devtunnel` and `podssh-relay/devtunnel-standin` is clean, and
+`man_page`, `man_flag_parity` and `man_json` passed (Linux x86_64). The two notes for podcrates went by a COORD issue
+`(to podcrates)`.
+
+- `crates/podssh-relay/src/devtunnel/hints.rs` (new): `hint_for` (pure, by step, class and form) and `hint_of`; the
+  table test `devtunnel_a_refusal_hints_by_the_form_that_was_sent`.
+- `crates/podssh-cli/src/ssh/cloud/devtunnel.rs`: `failed_with`, used by `open`; `crates/podssh-cli/src/doctor/devtunnel.rs`:
+  the hint on a failure and the form on a success line.
+- `crates/podssh-relay/tests/devtunnel_credentials.rs`: the real refusal of the stand-in has the hint, with no token in it.
+- The manual (`notes_devtunnel.rs`, SSH and DOCTOR notes) and `docs/cli.md` say that creating a tunnel needs a login or a
+  token, that anonymous is client-only, and that a logged-out host runs with a token.
+- Waits: T-899 (the live run, an operator's token) and Approach 4 (the feature in the release build).
+

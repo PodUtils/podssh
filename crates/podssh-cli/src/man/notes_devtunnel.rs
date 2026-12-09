@@ -18,7 +18,9 @@ pub const SSH: &str = "devtunnel://[user@]TUNNEL[:PORT] reaches a port of the ho
      port 69; a time limit or the API's 429 75; a token file or a setting that cannot be used 78. A relay session that \
      ends is opened again with a fresh connect token, a few times at \
      most, and never after a refused token. -p and Port give the port; --direct, -4, -6 and HostName cannot \
-     go with it, and -J with it first makes the tunnel the first hop of a chain.";
+     go with it, and -J with it first makes the tunnel the first hop of a chain. Dev Tunnels refuses anonymous \
+     creation, so creating a tunnel needs a login or a token. Anonymous access is for clients only. A host with no \
+     login runs with a token that an account makes. A refusal's line adds what to set.";
 
 pub const PROXY: &str = "podssh proxy devtunnel://TUNNEL:PORT carries the pipe to a port of a Dev Tunnels host, as \
      podssh ssh does (see its notes). It needs a build with the feature devtunnel: ssh -o ProxyCommand='podssh proxy \
@@ -30,7 +32,8 @@ pub const DOCTOR: &str =
      destination with the credential that podssh ssh takes, and its time. The credential is the token of \
      PODSSH_DEVTUNNEL_TOKEN_FILE, the access token of PODSSH_DEVTUNNEL_ACCESS_FILE, or none. The line also gives the \
      host key of the SSH server at the port, or why it has none. A failure names its stage: setup (the token file or a \
-     setting), management, websocket, ssh, channel or reconnect. In another build the flag is refused (70).";
+     setting), management, websocket, ssh, channel or reconnect. A refusal adds a hint, and a line that reached the tunnel \
+     names the form of the credential. In another build the flag is refused (70).";
 
 /// The variables of the road.
 pub const VARIABLES: &[(&[&str], &str)] = &[

@@ -47,11 +47,14 @@ pub(super) async fn check(report: &mut Report<'_>, target: &Target, trust: &Trus
         Ok(stream) => stream,
         Err(failure) => {
             let stage = stage_of(&failure);
-            return report.fail("devtunnel", format!("{shown}: stage {stage}: {}", failure.chain()));
+            let hint = podssh_relay::devtunnel::hint_of(&failure, road.form());
+            let hint = hint.map_or_else(String::new, |h| format!("; {h}"));
+            return report.fail("devtunnel", format!("{shown}: stage {stage}: {}{hint}", failure.chain()));
         }
     };
     let ms = started.elapsed().as_millis();
-    let reached = format!("{shown}: the management API, the relay, its SSH and the channel in {ms} ms");
+    let reached =
+        format!("{shown}: the management API, the relay, its SSH and the channel in {ms} ms, with {}", road.form());
     match podssh_ssh::probe::host_key(stream, super::relay_checks::TIMEOUT).await {
         Ok(key) => {
             let fingerprint = podssh_ssh::known_hosts::fingerprint(&key);

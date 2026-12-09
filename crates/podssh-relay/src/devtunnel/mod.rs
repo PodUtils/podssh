@@ -13,6 +13,7 @@
 //! file's path is the only thing that the user gives, and each type of the
 //! crate hides its token in `Debug`.
 
+pub mod hints;
 pub mod lines;
 pub mod token;
 
@@ -30,6 +31,7 @@ pub use pod_devtunnel::{
 use podssh_ws::{ProxyChoice, Trust};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
+pub use hints::{hint_for, hint_of};
 pub use token::{parse_access, parse_token, read_access_file, read_token_file};
 
 /// The variable that names the private file of the user's token.
