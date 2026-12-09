@@ -32,10 +32,9 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    operator's tailnet), T-666 (item 2 waits for podcrates), T-710, T-718 (a live Cloudflare Access account), T-876 (the
    plant in pod-link waits for Q88), T-1119 (COORD-165's chunk). Chores: T-791, T-793, T-809, T-820 (the rest awaits
    podcrates).
-5. **Blocked entries** (23; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox),
+5. **Blocked entries** (22; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox),
    T-328 and T-376 (the operator's inputs), T-672 (a release of rustls), T-687 (the owner: stable first), T-899 (a
-   devtunnel token for the live run, #215, #402), T-740 (a working Bare node, podcrates T-200), T-967 and T-1021
-   (operator rulings: "Questions for the operator"), T-304 (QUIC datagrams in `pod-iroh`, COORD-164 #387), T-1080 and
+   devtunnel token for the live run, #215, #402), T-740 (a working Bare node, podcrates T-200), T-304 (QUIC datagrams in `pod-iroh`, COORD-164 #387), T-1080 and
    T-1135 (the relay role and its crates are podcrates', #312), T-1155 (a node's takeover of its own slot, COORD-167
    #403), T-1165 (`pod-session`'s durable store, COORD-167), T-1173 (the second lead's; its `## Blocker`), T-1174
    (padding in `pod-e2e`), T-1179 (`pod_relay::reverse::node`'s `Exit`, COORD-167), T-1188 (a member's DERP key,
@@ -97,14 +96,14 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 
 ## Next
 
-In order: (1) read the gate on `draft/gate-d2bfaf2` (run 48342451713: `windows`, `macos`, `gate (ssh)`), then close COORD-184 (#423) with its record; a red job is the first task, and a gate that no push cancels runs on a branch of `draft/` (`docs/HANDOFF.md`); (2) the take of podcrates `v0.92.0` when it is tagged (PodUtils/podcrates#325: it drops podssh's own bound of T-1193, and its PodUtils/podcrates@T-3856 unblocks T-1188), and a live run of the flow of T-1220 on the next VM of the fleet;
+In order: (1) read the gate on `draft/gate-d2bfaf2` (run 48342451713: `windows`, `macos`, `gate (ssh)`), then close COORD-184 (#423) with its record; a red job is the first task, and a gate that no push cancels runs on a branch of `draft/` (`docs/HANDOFF.md`); (2) T-1228 (P1: a member logs in by a rule `ssh` of the net's policy, the owner's ruling; the last step of #396's bar but T-1188) and T-1227 (`--privsep auto` by default); (3) the take of podcrates `v0.92.0` when it is tagged (PodUtils/podcrates#325: it drops podssh's own bound of T-1193, and its PodUtils/podcrates@T-3856 unblocks T-1188), and a live run of the flow of T-1220 on the next VM of the fleet;
 (3) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one (the next after `v0.91.0`
 unblocks T-1155, T-1165, T-1188 and T-1174 as it carries their asks); (4) T-858 and T-1109 wait for a second sighting;
 (5) a next outside black-box pass once the second lead's third pass lands (`agent` is not yet passed), with
 `PODSSH_LAST_RESORT=no`, `PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no` in its brief. **No beta until T-684 and
 T-809's black-box pass are clean**; the fleet's lane is podssh (`pipe` and serve's gateway, T-1094): a release that
-changes either is said to podcrates first. Operator questions that stay open: T-1074's privsep default, T-1079's token
-key, T-1095's cloud metadata, T-967, T-1021.
+changes either is said to podcrates first. No operator question is open: the owner
+settled each on 2026-12-09 (`docs/decisions.md`).
 
 ## Baseline
 
@@ -115,7 +114,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1157 entries: 1 open, 23 partial, 24 blocked, 1109 done.
+`TODO/INDEX.md` holds 1159 entries: 3 open, 23 partial, 22 blocked, 1111 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -176,43 +175,11 @@ These entries stay open in the index. The condition in each entry tells when it 
 
 ## Questions for the operator
 
-Six are open:
-
-- **T-967, the former signer of the releases.** `podssh update --version TAG` installs no release made before the
-  repository moved: each was signed by the release workflow under the repository's former name, and T-683's ruling
-  allows no second signer. Should this build accept that one former identity for the tags through `v1.1.0-beta.3`
-  only, with the files still fetched from PodUtils/podssh? Recommendation: yes; `pod-release`'s `Source::former`
-  mechanism is already in `v0.86.0` (COORD-153). Until a ruling, `update` gives a true line with the download page
-  (T-967 stays blocked on it).
-
-- **T-1021, a node at the user's own relay and the public last fallbacks.** A node whose pair is at the user's own
-  relay (`PODSSH_RELAY` or `--relay-host` naming a relay that is not the default deployment) also waits, unasked, at
-  the public last fallbacks of Q65, Q77 and Q78 (the transit relay, croc, smee.io). Should such a node keep its
-  sessions at the user's relay by default, those fallbacks off unless `PODSSH_LAST_RESORT=yes`? Recommendation: yes;
-  the user chose where the bytes go. Until a ruling, the node names each public road it waits on, with its off switch.
-
-- **T-1079, the key inside a join token.** A token of `podssh net mint-token` holds the new member's key, signed into
-  the net at the mint: a token that leaks, used or not, is a member until `podssh net rm NAME` or the document's end;
-  `--ttl` and single use bound only podssh's own `join`. Should the key be bounded? Recommendation: a claim at the
-  owner's relay role once T-1080's single-use lease exists (the token then holds the owner's signed grant alone, the
-  device makes its own key, and the role spends the id once); the fallback, a per-member end in the document, makes
-  older ends refuse new documents. Until a ruling, mint says the bound in its line and the manual.
-- **T-1095, a read of the cloud's metadata service.** May `podssh node --routes auto,cloud` make one connection to its
-  own cloud's link-local metadata service (169.254.169.254), at the start, within 1 s, as a twelfth exception of rule
-  2 of `AGENTS.md`? Recommendation: yes as drafted: opt-in by the word `cloud`, only on a VM that the DMI files name,
-  one read at the start, no proxy, the token never in a line.
-
-- **T-1074, the default of `podssh serve --privsep`.** The helper cannot tell a request after a login from one of a
-  serve that a fault before the login took over: such a fault would get an exec with no NoNewPrivs (a NOPASSWD sudo
-  rule, newuidmap within the account's ids). Should `auto` be the default? Recommendation: no; keep `--privsep no` the
-  default, and let a unit or a user that wants sudo in its sessions ask for `auto`.
-
-- **T-1220, a login by the net's membership alone.** A member of the net is the client's podssh key: it opens a node's
-  door, never its login, which still needs the client's SSH key in `authorized_keys` (or a CA). So the bar of `podssh up`
-  (GitHub #396: a member reaches the node with no other step) needs one more step per client. Should a node of the net
-  let a member log in by the owner's signed grant alone? Recommendation: yes, but only by a rule `ssh` of the net's
-  policy (from a member or a tag, to a node, with the login users it may take), as Tailscale SSH does; with no such
-  rule, today's behaviour. Until a ruling, each refusal names the key it saw and the command that adds it.
+None is open. The owner settled the six of 2026-12-09 the same day (`docs/decisions.md`): T-967 (no legacy baggage
+before stable: no former signer), T-1021 (the public last fallbacks stay on at the user's own relay), T-1079 (a claim at
+the relay role, with T-1080), T-1095 (the thirteenth exception of rule 2), T-1074 (`--privsep auto` by default: T-1227)
+and T-1220 (a member logs in by a rule `ssh` of the policy: T-1228); and two of the repository: a gate of `main` runs to
+its end (`build.yml`), and the next beta keeps its gates.
 
 The rulings are in `docs/decisions.md`. Open entries name three settled questions:
 

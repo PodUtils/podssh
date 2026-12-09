@@ -597,7 +597,7 @@ and crates/podssh-transport/examples/live_forward.rs lines 23-25 at `e8bbd4d`; `
 (`crates/podssh-cli/Cargo.toml` line 34 at `e8bbd4d`). The plan: "`podssh-transport` moves into `podssh-relay`. Its
 unused backpressure module goes." (`docs/design.md` lines 122-123 at `e8bbd4d`).
 
-Read: the comments of the crate break rule 6 of `AGENTS.md:473-474`: they carry the stop-sign marker,
+Read: the comments of the crate break rule 6 of `AGENTS.md:477-478`: they carry the stop-sign marker,
 session history and line numbers of documents, for example crates/podssh-transport/src/socket.rs lines 1-11 at `e8bbd4d`
 and crates/podssh-transport/src/control.rs lines 3-14 at `e8bbd4d`. The close rows cite lines of the pinned contract,
 and a test reads that copy to check them (crates/podssh-transport/src/closes.rs lines 45-59 at `e8bbd4d`).
@@ -608,11 +608,11 @@ and a test reads that copy to check them (crates/podssh-transport/src/closes.rs 
    and T-080 use the repaired codecs as a dependency until then.
 2. Move into crates/podssh-relay/src/reverse/: `framing.rs` and `framing/legs.rs`, `control.rs`,
    `closes.rs`, the retry parts of `error.rs`, and the name check of T-076, with their tests. Keep
-   each file at 500 lines or fewer (`AGENTS.md:471-472`).
+   each file at 500 lines or fewer (`AGENTS.md:475-476`).
 3. Delete, do not move: the backpressure module (T-074), the `Transport` trait and `backoff.rs`
    (T-077), and `RelayConfig` (`podssh-relay` has `Relay` and `RelayList`, which are
    `pod_relay::relay`'s of PodUtils/podcrates since podssh took `pod-relay` at v0.27.0).
-4. Rewrite the comments of the moved code to `AGENTS.md:473-474`: why, in few words; no markers, no
+4. Rewrite the comments of the moved code to `AGENTS.md:477-478`: why, in few words; no markers, no
    history, no line numbers. Keep the check of the close rows against the pinned copy as a test
    (T-060 decides where the copy lives).
 5. Move the examples to `podssh_relay::open`, the forward path that the commands use. Then remove
@@ -1016,9 +1016,9 @@ facade later, as an operator action (the operator's ruling of 2026-10-08).
 ## Premise
 
 Read: the box like the target sandbox has one CONNECT proxy for ports 443, 80 and 8443 as its only
-way out, refuses `bind` and UDP, and has no `/dev/ptmx` (`docs/development.md:545-605`,
+way out, refuses `bind` and UDP, and has no `/dev/ptmx` (`docs/development.md:558-618`,
 `scripts/test_in_box.sh`). It allows `connect()` to loopback, which the real sandbox refuses
-(`docs/development.md:604-605`, `docs/target-environment.md:22`).
+(`docs/development.md:617-618`, `docs/target-environment.md:22`).
 
 Read: in such a sandbox nothing can listen (`docs/target-environment.md:25`, `:99-102`), so a node
 there has no local TCP service to offer before `podssh serve` (M5). Its TARGET must be a host that
@@ -1138,7 +1138,7 @@ short code safe.
 3. A meeting point that both reach with no pair: see the Decision.
 4. The code: three words from a fixed list and a number, used once, valid for 10 min. The node shows
    it only on its terminal, never in stdout, a log or argv; the operator types it at a prompt.
-5. A pure-Rust SPAKE2 crate, built under `CC=/nonexistent` before it is chosen (`AGENTS.md:467-470`).
+5. A pure-Rust SPAKE2 crate, built under `CC=/nonexistent` before it is chosen (`AGENTS.md:471-474`).
 6. Pitfalls: limit the attempts at the meeting point; one failed exchange ends the code; check the
    received part as T-076 and T-078 check a pair.
 
@@ -1536,7 +1536,7 @@ The resumable layer of M6 runs under SSH (`docs/design.md:785-909`).
 Read in the report (GitHub #18, not verified here): warren uses `Noise_IK_25519_ChaChaPoly_BLAKE2s`
 so that the relay cannot read a stream (`willykeenan/warren:src/noise.rs`).
 
-Read: the library crates must build with no C compiler (`AGENTS.md:467-470`, `scripts/gate.sh:130`).
+Read: the library crates must build with no C compiler (`AGENTS.md:471-474`, `scripts/gate.sh:130`).
 
 ## Approach
 
@@ -1952,7 +1952,7 @@ T-107), and the relay stays a separate project (`docs/decisions.md`). The two sh
    the seam of T-088 and T-089. Spent nonces are create-new private files
    (`crates/podssh-relay/src/cache.rs:264-282`).
 3. Both shapes: an SSHSIG signature in a fixed podssh namespace, which `ssh-keygen -Y verify` can check
-   (T-020), with the keys of T-087, in pure Rust (`AGENTS.md:467-470`).
+   (T-020), with the keys of T-087, in pure Rust (`AGENTS.md:471-474`).
 4. Relations: T-078 makes the pair that a grant protects; T-086 can deliver a grant in place of the
    `connect_token`; T-087 gives the keys that a grant names.
 
@@ -6364,7 +6364,7 @@ Windows check clean; `llms.txt` and `llms-full.txt` written again.
 **Milestone:** backlog
 **Priority:** P2
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -6416,16 +6416,17 @@ cargo test -p podssh-cli --lib node_transit::
 By hand, after a ruling of yes: a node of a pair at a local `podssh relay serve` says no line of the transit relay,
 croc or smee.io, and one line that names `PODSSH_LAST_RESORT`; with `PODSSH_LAST_RESORT=yes` it names each again.
 
-## Blocker
-
-The owner: whether a node at the user's own relay keeps the public last fallbacks off by default (the question of
-`TODO/PROGRESS.md`); the default is a ruling of Q65, Q77 and Q78.
-
 ## Correction
 
 Drafted 2026-11-26 by a drafting agent; UNVERIFIED (not built, not run).
 
 - No code changed: the question waits for the owner.
+
+## Done
+
+Done 2026-12-09 by the owner's ruling on T-1021 (`docs/decisions.md`): a node at the user's own relay keeps the public
+last fallbacks on, as today. The node already names each public road that it waits on, one line each with its off
+switch (`PODSSH_LAST_RESORT=no`), right after its first line (the Decision above); no code changes.
 
 # T-1022: `operator --grant` of a missing file and `operator` with the relay down end with Rust's (os error N)
 

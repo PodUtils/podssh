@@ -520,6 +520,19 @@ In a Claude Code cloud session:
   wrong. The shared environment uses line tables and disables incremental
   compilation to save space. `cargo clean` frees the build output.
 
+## A gate of a commit before it lands
+
+A push to `main` queues its gate behind the one before it, and each runs to its end. To gate a commit before it is on
+`main` (a merge of several drafts, a fix of the gate), push it to a branch of `draft/` and dispatch `build` there:
+
+```sh
+git push origin SHA:refs/heads/draft/gate-SHA
+gh workflow run build.yml -R PodUtils/podssh --ref draft/gate-SHA
+```
+
+Read the run's jobs by `gh api repos/PodUtils/podssh/actions/runs/RUN/jobs`; remove the branch once the commit is on
+`main`.
+
 ## A test machine of the operator's fleet
 
 For work that this host cannot do (the tests as a user with no root, KVM, a build larger than the host), ask the

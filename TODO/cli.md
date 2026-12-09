@@ -2581,7 +2581,7 @@ alone measures less than they use, so it cannot answer what a user asks it.
 - Read: `AGENTS.md` lines 248-250 at `48a8744` says "closes it without listening" of doctor's bind in rule 2;
   `SECURITY.md` lines 112-113 at `48a8744`, `docs/architecture.md` lines 133-134 at `48a8744` and `docs/cli.md` lines 1346-1347 at `48a8744` say the same.
   The ruling of 2026-10-08 lets a listener open when the user asks for it and a probe at run time
-  allows the bind (`docs/decisions.md:93`). A listen of doctor's is no listener that the user asks
+  allows the bind (`docs/decisions.md:99`). A listen of doctor's is no listener that the user asks
   for, so it waits for a ruling: Q53.
 - Read: the measured cage's listening was not measured, and stands on the operator's report
   (`docs/target-environment.md:25`); sandbox A's AF_UNIX bind was doctor's bind
@@ -4494,7 +4494,7 @@ Merged 2026-11-25 from the worker's draft and built: `cargo test --locked -p pod
 **Milestone:** backlog
 **Priority:** P2
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -4542,10 +4542,6 @@ cargo test -p podssh-cli --test update
 `this_build_takes_the_leaf_of_podutils_alone`: a leaf of the old name at `v1.0.0-beta.3` is still refused, and its
 line says the release was signed under the repository's old name, with its page and no hint of Sigstore's roots.
 
-## Blocker
-
-The owner: whether this build accepts the release workflow under the repository's former name for the tags through `v1.1.0-beta.3` (the question of `TODO/PROGRESS.md`, against T-683's ruling of one signer). podcrates delivered `Source::former` and chain-only Sigstore roots hints in `v0.86.0` (PodUtils/podcrates@T-1411, COORD-153 #363), so only the owner's ruling remains.
-
 ## Correction
 
 Drafted 2026-11-25 by a drafting agent.
@@ -4558,6 +4554,12 @@ Merged 2026-11-25 from the worker's draft and built: `cargo test --locked -p pod
 
 2026-11-27: podcrates `v0.86.0` (PodUtils/podcrates@T-1411) delivered `Source::former` and limited the Sigstore roots hint to `Unverified::Chain`. `moved` (`crates/podssh-cli/src/update/mod.rs:291`) still finds `"; nothing was replaced"`, `Source::former` stays empty until the owner rules, and `crates/podssh-cli/tests/update.rs` (18 passed) verifies both `Unverified::Bundle` (no roots hint) and `Unverified::Chain` (`"download the release by hand"`).
 
+## Done
+
+Done 2026-12-09 by the owner's ruling "No legacy baggage before stable" (`docs/decisions.md`): this build accepts no
+former signer. `update --version` of a tag before the move stays refused with the line that says it was signed under
+the repository's former name, with its page and no hint of Sigstore's roots, as `this_build_takes_the_leaf_of_podutils_alone`
+pins (`cargo test -p podssh-cli --test update`). Nothing else changes.
 
 # T-968: `update` takes a stray word
 

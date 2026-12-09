@@ -60,7 +60,7 @@ pool host accepted the token of the default host: `docs/STATUS.md`, "`podssh pro
 live"), and no token goes to another deployment. The exact minting host lost: each pool host
 would mint its own token, against the brake of 120 attempts a minute (`docs/relay.md:697`).
 The decision said "one machine has one cached token"; on 2026-10-08 the operator ruled
-"one for each relay deployment" (`docs/decisions.md:120`).
+"one for each relay deployment" (`docs/decisions.md:126`).
 
 The session that did it (2026-10-08) made one call stricter than step 3: an old entry, with
 no minting host, is not used at all, also under the default key. An old list that put the
@@ -395,7 +395,7 @@ Read on `3ee70dc`, the defect holds. No source, test or example of `podssh-cli` 
 declares `libc` (`crates/podssh-probe/Cargo.toml` line 11 at `f8a94ca`), which none of its sources uses.
 `crates/podssh-probe/src/facts.rs` lines 3-6 at `f8a94ca` name a "startup assertion" that no command runs;
 `crates/podssh-probe/src/relay_facts.rs` lines 261-289 at `f8a94ca` are that unused startup part. CI runs
-`scripts/check-relay-spec.py` live, with three plants (`.github/workflows/build.yml:247-277`).
+`scripts/check-relay-spec.py` live, with three plants (`.github/workflows/build.yml:248-278`).
 The gate runs the crate's tests with no C compiler (`scripts/gate.sh:198-214`). The build image
 has no Python (`crates/podssh-probe/src/facts.rs:14-19`), so the crate is the only form of the
 check that the container gate can run.
@@ -1957,13 +1957,13 @@ Nothing watches the expiry of the relay's domain, on which each road but `--dire
   document: "Exact addresses" (`:9`), "Reverse close codes" (`:160`) and "Protocol (for other
   clients)" (`:205`).
 - Read: the job `checks` runs the live check, and fails on exit 1 (a changed fact) and on exit 2
-  (a relay that cannot be read) alike (`.github/workflows/build.yml:247-277`);
-  the gate's step `release` asks the binary and the script for one verdict, live (`:126-131`).
+  (a relay that cannot be read) alike (`.github/workflows/build.yml:248-278`);
+  the gate's step `release` asks the binary and the script for one verdict, live (`:127-132`).
 - Read: each of the eight build jobs of the release runs `podssh proxy github.com 22` through the
   live relay (`scripts/release-short.sh:137-143`, run at `.github/workflows/release.yml:153`, `:277`,
   `:376`, `:425` and `:529`; three of these run in a matrix of two). The audit counted seven
   jobs; the matrices give eight.
-- Read: a beta needs the job `all` of the gate (`docs/decisions.md:85`). Citations of an older
+- Read: a beta needs the job `all` of the gate (`docs/decisions.md:91`). Citations of an older
   document of the relay were once off by 35 (`TODO/repo.md:2336-2339`).
 - Read: no workflow checks the relay on a schedule: `relay-live.yml` runs by hand
   (`.github/workflows/relay-live.yml:14-23`), and `build.yml` on a push, a pull request or by hand
@@ -2239,8 +2239,8 @@ relay's operator has no way to move the binaries in the field to another deploym
   (`PodUtils/podssh:crates/podssh-relay/src/pair.rs:1-4`; `docs/relay.md:919-924`). The audit cited
   `docs/relay.md:911-916`; the fact is at `:919-924`.
 - Read: a release binary is uploaded or copied into its host, which cannot build it or download
-  it (Q48, `docs/decisions.md:81`); a machine keeps one token for each deployment, and podssh
-  "never sends a token to a deployment that did not mint it" (`docs/decisions.md:120`).
+  it (Q48, `docs/decisions.md:87`); a machine keeps one token for each deployment, and podssh
+  "never sends a token to a deployment that did not mint it" (`docs/decisions.md:126`).
 - Read, by the audit through web.pkgforge.dev on 2026-10-31
   (https://pubapi.registry.google/rdap/domain/ajam.dev): Cloudflare's name servers, no DNSSEC, an
   expiry on 2028-01-19.
@@ -2264,7 +2264,7 @@ podssh's side:
    still meets TLS on its own name.
 4. The default becomes a list of deployments: today's first, then those that the signed document
    names. A token is minted at each deployment and sent to no other (T-057), and the hosts are
-   tried in the ways of Q10 (`docs/decisions.md:99`).
+   tried in the ways of Q10 (`docs/decisions.md:105`).
 5. The cache keeps the signed document and its signature, so that a binary keeps the other
    deployments when the old domain is gone.
 6. `podssh relay status` and doctor name each deployment, and whether its pool was signed.
@@ -2904,7 +2904,7 @@ podssh's cache (the keys, the pins, the tokens, the logs of detached runs) goes 
 the first one's files in the second one's tree, which that user's tools take for their own; and
 where that `.cache` is missing, podssh makes it, mode 0700 and owned by the running user, so the
 home's owner can no longer use a cache of their own. A defect: the decision names "the user's
-cache directory" (`docs/decisions.md:120`), and this one is another user's.
+cache directory" (`docs/decisions.md:126`), and this one is another user's.
 
 ## Premise
 
@@ -2919,9 +2919,9 @@ cache directory" (`docs/decisions.md:120`), and this one is another user's.
   (`PodUtils/podssh:crates/podssh-relay/src/identity/file.rs` lines 97-110 at `3bb42ea`): a list without that home
   would make a new key, a new identity, for a node whose operators pinned the old one.
 - Read: the tokens' row of the decisions names "the user's cache directory, the user's runtime
-  directory, the temporary directory, the working directory" (`docs/decisions.md:120`); Q68 reads
+  directory, the temporary directory, the working directory" (`docs/decisions.md:126`); Q68 reads
   the effective uid's entry of `/etc/passwd` as a file, for the login name
-  (`docs/decisions.md:60`, T-500).
+  (`docs/decisions.md:66`, T-500).
 
 ## Approach
 
@@ -3610,15 +3610,15 @@ to hosts that the session does not use.
 
 - Read: `AGENTS.md:402-447`, rule 2: one outbound connection, and its four exceptions (a listener
   that the user asks for, the race between relay hosts, the split HTTP road of Q44, the quick
-  tunnel's second connection of Q62); `docs/decisions.md:59` adds XHTTP's second connection (Q67).
+  tunnel's second connection of Q62); `docs/decisions.md:65` adds XHTTP's second connection (Q67).
   None covers a probe of a host that the session does not use.
 - Read: the pool's refresh after a mint is a request of its own in the background
   (`PodUtils/podssh:crates/podssh-relay/src/open.rs:408-419`): one request to the host that minted, at most once in
   7 days.
 - Read: the contract's `?dial=lazy` (`docs/relay.md:780-783`): the relay dials the target on the
   client's first byte, so a probe with it and no byte reaches no target.
-- Read: Q83, the experience of a user first (`docs/decisions.md:43`), and Q73, `doctor`'s sections
-  at once (`docs/decisions.md:53`).
+- Read: Q83, the experience of a user first (`docs/decisions.md:49`), and Q73, `doctor`'s sections
+  at once (`docs/decisions.md:59`).
 - Read: T-606 ranks on demand and T-607 samples the race; neither probes a host unasked.
 
 ## Approach
@@ -3726,7 +3726,7 @@ once; the test of the overlap fails.
   10 s at most, each with `?dial=lazy`. Item 1 no longer waits on a default.
 - 2026-11-03, the draft: the Premise's lines moved before it was read. Rule 2 begins at
   `AGENTS.md:419`, and the rows of Q89 and Q90 came above the others: Q67 is at
-  `docs/decisions.md:61`, Q83 at `docs/decisions.md:45` and Q73 at `docs/decisions.md:55`. Rule 2
+  `docs/decisions.md:67`, Q83 at `docs/decisions.md:51` and Q73 at `docs/decisions.md:61`. Rule 2
   had four exceptions, and Q67's XHTTP is not among them; the draft adds Q89's as the fifth.
 - The settings file's `RelayRank` took yes or no alone (`crates/podssh-cli/src/settings.rs`, its
   `relayrank`), and the file's `no` won over the variable (`crates/podssh-relay/src/rank_list.rs`,
@@ -3975,7 +3975,7 @@ samples hold.
 
 ## Premise
 
-- Read: Q63, `docs/decisions.md:62` says "stays the default relay; a change of that deployment
+- Read: Q63, `docs/decisions.md:68` says "stays the default relay; a change of that deployment
   stays an item of"; no entry waits for one.
 - Read: `docs/relay-operator.md` has no item on `/relays.json`'s rank or `score_ms`: its sections
   "Defects on the relay's side" (`docs/relay-operator.md:34`) and "Questions about the contract"

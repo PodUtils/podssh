@@ -1180,7 +1180,7 @@ name is copied by hand.
   remote command with a pty (`crates/podssh-cli/src/ssh/resolve.rs:248-256`,
   `crates/podssh-cli/src/ssh/hop.rs:131-148`). Only the list is missing.
 - Read: podssh starts a program only when the user names it or a probe
-  finds it (`AGENTS.md:460-466`). Here the programs run on the server, for a
+  finds it (`AGENTS.md:464-470`). Here the programs run on the server, for a
   request of the user.
 
 ## Approach
@@ -1802,7 +1802,7 @@ a ticket, or a tool that asks an AI.
 ## Premise
 
 - Read: podssh starts another program only when the user names it
-  (`AGENTS.md:460-466`), as it runs `SSH_ASKPASS`: the program, no shell, and
+  (`AGENTS.md:464-470`), as it runs `SSH_ASKPASS`: the program, no shell, and
   its first line read back (`crates/podssh-ssh/src/prompt.rs:137-156`).
 - Read: credentials never go to output, logs, URLs or argv
   (`docs/architecture.md:341-343`). The token type never shows itself

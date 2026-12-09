@@ -749,7 +749,7 @@ granted on the host):
 # T-111: `podssh serve` with no `/dev/ptmx`: the line discipline, and Ctrl-C to the child's process group
 
 **Source:** `docs/ROADMAP.md:190-195`, `docs/design.md:663-667`,
-`docs/decisions.md:118`; GitHub #20 (fux line-discipline notes).
+`docs/decisions.md:124`; GitHub #20 (fux line-discipline notes).
 **Category:** feature
 **Milestone:** M5
 **Priority:** P2
@@ -1129,7 +1129,7 @@ out with matching digests.
 - Read: `vi`, `less` and `top` need a real pty (`docs/terminal.md:257-261`).
   The measured sandboxes have no `/dev/ptmx` (`docs/target-environment.md:26`,
   `docs/STATUS.md:540`). With no pty device, no podssh code can give the child
-  a tty: shims are excluded (`docs/decisions.md:117`).
+  a tty: shims are excluded (`docs/decisions.md:123`).
 - Read: one relay session carries 64 MiB, both directions together
   (`docs/relay.md:812`; measured: `docs/STATUS.md:548`). 200 MiB each way
   needs the new sessions of T-137.
@@ -1184,7 +1184,7 @@ live relay, and prints one line for each step; the box and this cloud container 
 The premise that no podssh code can give the child a tty where `/dev/ptmx` is
 missing is too strong. The operator allows two routes, each after a probe at
 run time (Q11, 2026-10-08), and T-248 studies them. The ban on `LD_PRELOAD`
-stays (`docs/decisions.md:117`).
+stays (`docs/decisions.md:123`).
 
 2026-11-03. The blocker cleared: the operator released the hold (Q92, `docs/decisions.md`);
 the entry joins the work order by its priority.
@@ -2365,7 +2365,7 @@ with no privileges needs a way that the host allows, found by a probe.
 ## Premise
 
 - Read: podssh never assumes a tool or a privilege; it starts a program only
-  when a probe found it (`AGENTS.md:417-466`).
+  when a probe found it (`AGENTS.md:417-470`).
 - Read: a credential never goes on argv or into output (`AGENTS.md:360-365`).
   The command line of a unit file is argv, so it must hold no token.
 - Read in the reports of GitHub #20 and #18, not verified here: tty7, zuko
@@ -2501,7 +2501,7 @@ own scope; serve does nothing like it.
 ## Premise
 
 - Read: podssh must not assume systemd, and starts a program only when a probe
-  found it (`AGENTS.md:417-466`, `docs/target-environment.md:116-118`).
+  found it (`AGENTS.md:417-470`, `docs/target-environment.md:116-118`).
 - Read: T-110 and T-111 start each child with `setsid`, in serve's cgroup.
 - Read in the report of GitHub #19, not verified here: ssh-obi moves its pty
   children into a transient scope when systemd is there, and works without
@@ -2579,7 +2579,7 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
 becomes a hold of the child between its fork and its exec while `busctl --user call
 org.freedesktop.systemd1 ... StartTransientUnit` moves its pid into `podssh-serve-PID-N.scope`;
 the scope keeps the child's process tree, and `setsid` and the controlling tty work as before, as
-item 2 asks. The Premise's `AGENTS.md:417-466` is section 5's rules 1 to 3 (probe at run time, one
+item 2 asks. The Premise's `AGENTS.md:417-470` is section 5's rules 1 to 3 (probe at run time, one
 connection, no helper but a program that a probe found); `busctl` is such a program.
 
 ## Done
@@ -6533,6 +6533,8 @@ model, off by default, no core):
 
 Merged and run by the main session, 2026-12-02 (Linux x86_64, Rust 1.99.0, podcrates `v0.87.0`, OpenSSH 9.6p1), with T-1083, T-1086, T-1085 and T-1074 in one build: clippy of the gate's packages with `-D warnings`, `--all-targets`, and of the slim build (`--no-default-features --features slim-serve`): clean after an explicit deref in the codec and a complex type of its test, named; rustfmt: clean; two files past 500 lines split at the merge (`serve_where.rs` from `serve.rs`, `server/drive.rs` from `server/mod.rs`); `cargo test --locked --no-fail-fast` of the default members: 4,679 passed, the failures the manual's rule of 25 words (sentences of these entries split), `llms-full.txt` (written again), `job_far`'s three of the shell's `rm` stand-in, and T-1098; `podssh-cli --lib` then 1,463 passed. run as an unprivileged user (`podtest`; as root serve forks no helper, and the tests say so): `--test serve_privsep`: 4 passed (an exec and a pty shell read NoNewPrivs 0 while serve reads 1; the confined modes keep 1 and say so; a serve started under NoNewPrivs serves on confined, and `--privsep require` refuses it); `podssh-ssh --test serve_privsep_helper`: 1 passed (the helper's child reads NoNewPrivs 0 and the helper holds nothing of its parent). An outside review's seven findings were repaired before the merge (signals reset, the helper in a session of its own and watched, the upgrade refused under require, a send that cannot freeze serve, pidfds, the wording, no core dump), and privsep is opt-in (`--privsep no` by default) until the operator rules (PROGRESS, Questions).
 
+The owner ruled on 2026-12-09 that `--privsep auto` is the default (`docs/decisions.md`); T-1227 makes it.
+
 # T-1075: `serve NAME`: the flags of `podssh node`, and two roads at once
 
 **Source:** GitHub #371 (the owner, 2026-11-28), requirements 1 and 2
@@ -8974,4 +8976,44 @@ Done 2026-12-09 (drafted in the worktree `w-t1220`, merged, built and run the sa
   `--features iroh-test --test iroh_road` 6 and `--test chat_iroh` 1, `--test flag_table` 9, `--test man_page` 12;
   clippy `-D warnings` (default and `iroh-test`), `cargo fmt --check` and `cargo check --target
   x86_64-pc-windows-gnu`: passed. Waits: a live run of the manual's flow on a fresh VM with each refusal's line read.
-- Asked of the owner (by the lead): the rule `ssh` of the Decision, for a login by the net's membership alone.
+- Settled by the owner on 2026-12-09 (`docs/decisions.md`): a login by a rule `ssh` of the net's policy; T-1228 makes it.
+
+# T-1227: `podssh serve --privsep auto` by default, as the owner ruled
+
+**Source:** the owner's ruling on T-1074 (`docs/decisions.md`, 2026-12-09)
+**Category:** feature
+**Milestone:** M5
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The owner ruled that sudo, su and newuidmap work in a session of `podssh serve` out of the box: `--privsep auto` is the
+default. Today the default is `no` (each session under NoNewPrivs).
+
+## Premise
+
+- `crates/podssh-cli/src/serve_privsep.rs:60-67`: `Ask::of` maps `None` to `Ask::No`.
+- `crates/podssh-cli/src/flags/serve.rs:129-130`: the flag's text ends "(default: no)".
+
+## Approach
+
+1. `Ask::of(None)` is `Ask::Auto`; `no` and `require` keep their meaning. Where no helper can start (serve as root, or
+   started with NoNewPrivs), `auto` already runs in serve and says so in one line.
+2. The flag's text, the manual's notes of serve (`privsep`), `docs/cli.md` and SECURITY.md say the default and its cost:
+   a fault of serve before a login could ask the helper for an exec without NoNewPrivs; `--privsep no` keeps each
+   session under NoNewPrivs.
+3. The units of `serve --install` and `up --service` and the upgrade of `serve NAME`: check that `auto` by default
+   needs nothing of them (a unit that names `--privsep` keeps its word); the notes of the release say the change, as
+   the owner's ruling "No legacy baggage before stable" asks.
+
+## Prove
+
+```sh
+cargo test -p podssh-cli --lib serve_privsep
+cargo test -p podssh-cli --test serve_service --test serve_install --test flag_table --test man_page
+```
+
+- With no `--privsep`, a session's `sudo -n true` runs (or says the host's own refusal), and `/proc/self/status` of the
+  session shows `NoNewPrivs: 0`; with `--privsep no`, `NoNewPrivs: 1`.

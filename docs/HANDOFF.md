@@ -7,9 +7,10 @@ This page keeps no history: git does.
 
 ## The state of `main`
 
-- **The gate:** two leads push often, and each push to `main` cancels the gate of the push before it; on 2026-12-09
-  no gate of `main` ran to its end. A gate that no push cancels runs on a branch of `draft/`: `git push origin
-  SHA:refs/heads/draft/gate-SHA`, then `gh workflow run build.yml -R PodUtils/podssh --ref draft/gate-SHA`. The last
+- **The gate:** from 2026-12-09 (the owner's ruling) a push to `main` queues its gate behind the one before, and each
+  gate of `main` runs to its end; off `main` a newer push still cancels. Before 2026-12-09 no gate of `main` ran to its
+  end that day. To gate a commit before it lands: `git push origin SHA:refs/heads/draft/gate-SHA`, then `gh workflow
+  run build.yml -R PodUtils/podssh --ref draft/gate-SHA` (`docs/development.md`). The last
   such run of the first lead, at `d2bfaf2` (run 48342451713, dispatched 2026-12-09T15:55:29Z), was still queued at the
   hand-off: read its `windows`, `macos` and `gate (ssh)` jobs first. At `ce57b4d` (run 48329321518) `windows-arm`,
   `box`, `plant`, `tor-net`, `checks` and `gate (libs, gsr, tor, m6, record)` passed; `windows` failed on
@@ -18,6 +19,10 @@ This page keeps no history: git does.
 - **COORD-184 (#423)** is open until that gate's `windows` and `gate (ssh)` jobs pass: then close it, and mark it closed
   in `TODO/issues.md` and `TODO/github.txt` in the same push (a close by hand before the record turns issue-sync red, as
   #417, #418 and #421 did). If `node_copy` still fails on Windows, its line now names the path that the inbox printed.
+- **The owner's rulings of 2026-12-09** (`docs/decisions.md`) settled every open question: no legacy baggage before
+  stable (T-967 closed), the public last fallbacks stay on at a user's own relay (T-1021 closed), a token's key by a
+  claim at the relay (T-1079, with T-1080), the cloud's metadata read as exception 13 of rule 2 (T-1095), `--privsep
+  auto` by default (T-1227, to make), a member's login by a rule `ssh` (T-1228, to make), the next beta keeps its gates.
 - **The record agrees** (`cargo todo check`; the counts are in `TODO/PROGRESS.md`), and `python3 scripts/check-repo.py`
   passes. `record issues` holds `TODO/github.txt` to GitHub each day: map each new issue the day it comes.
 - **Releases:** the newest beta is `v1.1.0-beta.3`; the newest stable is `v1.0.1`. The next beta waits for the migration to
@@ -30,8 +35,8 @@ This page keeps no history: git does.
   the lab runs again on the fix.
 - **`podssh up` (#396):** proven on fresh Debian 13 VMs of the fleet (T-1164, #418; T-1207 and T-1208's live checks,
   #421): the service survives a logout and a reboot, a login takes 0.9 to 1.4 s, an offline node's DERP road ends at
-  15 s. The bar still needs T-1188 (the owner adds the node's DERP ticket by hand; PodUtils/podcrates@T-3856) and the owner's
-  answer to T-1220's question (a login by the net's membership alone).
+  15 s. The bar still needs T-1188 (the owner adds the node's DERP ticket by hand; PodUtils/podcrates@T-3856) and T-1228
+  (P1: a member logs in by a rule `ssh` of the net's policy, the owner's ruling on T-1220).
 - **Two leads** worked on 2026-12-09: the first (this hand-off's writer) and a second (COORD-173, #411), which runs
   T-809's outside black-box passes and names each entry it takes in State item 8 of `TODO/PROGRESS.md`. Read that item
   before you touch an entry; write to the other lead by a COORD issue (as COORD-179, #417, and COORD-183/184 did).

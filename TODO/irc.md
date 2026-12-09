@@ -3,7 +3,7 @@ to I8 of the former defects page (`git show 3ee70dc:docs/defects.md`), and the r
 decides how `podssh chat` works (T-099). `podssh chat --irc` uses the client.
 The client is sans-IO, so its unit tests need no network. The live probe
 `crates/podssh-cli/examples/live_irc.rs` reaches real servers through the relay, with a token from
-the environment, the cache or a mint, never printed (`docs/development.md:847-854`). Each defect was read
+the environment, the cache or a mint, never printed (`docs/development.md:860-867`). Each defect was read
 again on `3ee70dc`.
 
 # T-091: I1: `CAP END` is sent only after 001
@@ -162,7 +162,7 @@ cargo test -p podssh-core --no-fail-fast
 The new file crates/podssh-core/tests/cap_list.rs holds `only_listed_capabilities_are_requested`,
 `a_value_is_never_sent_back`, `a_list_on_several_lines_gives_one_request` and
 `the_continuation_marker_is_not_a_capability`. Its input is a `CAP LS 302` reply captured from a
-real server, kept byte for byte with the server, version and date (`docs/development.md:885-886`).
+real server, kept byte for byte with the server, version and date (`docs/development.md:898-899`).
 Plant: remove the list filter; the first test must fail with `sasl=PLAIN` in the `REQ`. Then repeat
 the live runs of T-091; the probe prints the offered and enabled capabilities.
 
@@ -683,7 +683,7 @@ whole file in memory, for any total that the offer gives (`crates/podssh-core/sr
 2. `ack(target)`: name the chunk just accepted, by count, and send it to the transfer's target.
 3. In `accept`, check the index before the bytes go into the file.
 4. Limit the receiver's memory: a size limit from the caller, or a sink that the caller owns. A
-   file is taken only when the user accepts it (`docs/decisions.md:116`).
+   file is taken only when the user accepts it (`docs/decisions.md:122`).
 5. Update `docs/irc.md`, lines 31-37 at `ab7292d` and `docs/STATUS.md`, line 308 at `ab7292d` in the same commit.
 
 ## Decision
@@ -833,7 +833,7 @@ trailing; the three lines are in the fixture of the grammar.
 **Source:** `docs/ROADMAP.md:251-253`; the operator's ruling of 2026-10-08 on
 chat (`docs/decisions.md`): the roads first, after M6, and IRC as a second
 transport (T-252); the decision of 2026-10-01 that two users on constrained
-hosts chat and share files (`docs/decisions.md:119`).
+hosts chat and share files (`docs/decisions.md:125`).
 **Category:** feature
 **Milestone:** M8
 **Priority:** P2
@@ -852,7 +852,7 @@ the IRC server read, and most public networks refused the relay
 Measured on `3ee70dc`: `podssh chat --timeout 5s </dev/null`, and the same
 with `podssh irc`, exit 70 with "'chat' is not implemented yet; nothing was
 done." Read: podssh executes nothing that it receives and takes no file on
-its own (`docs/decisions.md:116`). The roads exist after M6: the reverse road
+its own (`docs/decisions.md:122`). The roads exist after M6: the reverse road
 (T-078, T-083, T-084), the iroh road (T-162), and end-to-end encryption
 between two podssh ends (T-088). No flag of `chat` names a peer or a server
 today (`crates/podssh-cli/src/flags.rs`, lines 265-277 at `7aa955a`,

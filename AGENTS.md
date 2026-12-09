@@ -420,7 +420,7 @@ These rules come from [docs/decisions.md](docs/decisions.md).
    not bind, listen, or use loopback helpers. (`podssh doctor` binds a
    socket to test the host, listens once with a backlog of 1, accepts
    nothing, and closes it at once; never with `PODSSH_LISTEN=no`, Q53.)
-   Twelve exceptions:
+   Thirteen exceptions:
    1. a listener that the user asks for, when a probe at run time allows
       the bind;
    2. a race between relay hosts, which can open a second connection for a
@@ -457,6 +457,10 @@ These rules come from [docs/decisions.md](docs/decisions.md).
       through `HTTPS_PROXY`, before the session's connection: once for each
       name and TTL in a process, within 1.5 s, none for a reserved name or
       one that `--relay-addr` pins, and none with `PODSSH_ECH=no`.
+   13. one read of the cloud's own link-local metadata service
+      (169.254.169.254) by `podssh node --routes` with the word `cloud`,
+      only on a VM whose DMI files name a cloud: at the start, within 1 s,
+      no proxy, its token never in a line (T-1095).
 3. Do not use `LD_PRELOAD` or shims in other processes. Start another
    program only when the user names it (`SSH_ASKPASS`, `PAGER`) or a probe
    found it (`less` for `podssh man` on a terminal). A tty in user space for

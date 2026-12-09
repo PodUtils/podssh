@@ -334,7 +334,7 @@ Read:
 - Stale comments, at `912acd0`: `scripts/dev.sh` lines 69-73 ("the default
   build"), lines 397-404 ("links the fork since 4b", "steps 4-5") and line
   462.
-- CI parses `PodUtils/podssh:scripts/*.sh` with dash (`.github/workflows/build.yml:200-206`);
+- CI parses `PodUtils/podssh:scripts/*.sh` with dash (`.github/workflows/build.yml:201-207`);
   `scripts/check-scripts.py:53-57` finds the scripts under `scripts/` at any
   depth.
 
@@ -458,7 +458,7 @@ Read:
 3. On a run by hand, make the list of the commits since the last tag as an
    artifact, so that it can be read before a tag.
 4. Link each "Fixes #N" of a commit to its issue in the list.
-5. docs/development.md, "Release builds" (`docs/development.md:937-1084`): the
+5. docs/development.md, "Release builds" (`docs/development.md:950-1097`): the
    body is the notes file and the generated list.
 
 No new shell script: each step is a step of the workflow.
@@ -1163,7 +1163,7 @@ Read:
 - `scripts/box/probe.sh:181-186` exits 1 when the box differs from the sandbox
   in a required property (17 properties, `docs/STATUS.md:501`).
 - The box needs a static binary; CI uploads one
-  (`.github/workflows/build.yml:133-138`).
+  (`.github/workflows/build.yml:134-139`).
 - The box uses `--disable-dns` (`scripts/test_in_box.sh:224`) and a mask on
   `/dev/pts` (`scripts/test_in_box.sh:324`). Nobody measured the Podman of a
   GitHub runner with them.
@@ -2054,7 +2054,7 @@ Read, in the tree as it is now:
   `docs/STATUS.md:969` records the measurement. Rule 4 of
   `docs/architecture.md` named `CC=/nonexistent` only; it was repaired in the
   same change as the record.
-- `.github/workflows/build.yml:148-156` runs the plant on each push.
+- `.github/workflows/build.yml:149-157` runs the plant on each push.
 
 ## Approach
 
@@ -2136,7 +2136,7 @@ Read:
 3. A plant in the same script: a mode `--plant-empty` runs the checks on an
    empty temporary directory and must exit 1. The control is the real tree,
    which must exit 0. CI runs both, as it does for the relay check
-   (`.github/workflows/build.yml:252-277`).
+   (`.github/workflows/build.yml:253-278`).
 4. With T-207: the size check also reads `scripts/`, with its own floor.
 5. The checker of `TODO/` gets its own floor in its own change; this entry
    does not plan it.
@@ -3259,7 +3259,7 @@ Read: each image is pinned to a digest in its Dockerfile
 `images/build/Dockerfile:6`), and at `b932993` each workflow gave
 the reference to `docker run`, which pulls from Docker Hub (now
 `.github/workflows/secrets.yml:75`, `.github/workflows/secrets.yml:89`,
-`.github/workflows/build.yml:120-124`, `.github/workflows/build.yml:154-157`
+`.github/workflows/build.yml:121-125`, `.github/workflows/build.yml:155-158`
 and `.github/workflows/release.yml:126-129`). Measured on 2026-10-09, each
 manifest asked for by its digest: Google's mirror of Docker Hub
 (`mirror.gcr.io`) serves both images, the GitHub registry serves the
@@ -4538,7 +4538,7 @@ Each can stop a release, or the gate, for a reason outside podssh.
   download must be checked; the pinned SHA-256 checks the exact bytes.
 - Read: the armv7 job installs Alpine's own `rust` and `cargo` (`.github/workflows/release.yml:258-266`),
   in Alpine 3.24 (`images/armv7/Dockerfile`); the CLI declares Rust 1.89
-  (`crates/podssh-cli/Cargo.toml:8`), and Q48 lets the minimum rise (`docs/decisions.md:81`).
+  (`crates/podssh-cli/Cargo.toml:8`), and Q48 lets the minimum rise (`docs/decisions.md:87`).
   Inferred: Alpine 3.24's rust is 1.89 or later, as the job built `v1.0.0-beta.2`.
 - Read: `pipx run check-jsonschema` names no version (`.github/workflows/build.yml` lines 175 and
   177 at `1a46970`).
@@ -6196,7 +6196,7 @@ compiled binary, has no check of its own beside the release's.
 - Read: `scripts/gate.sh:21` lists the steps `msrv`, `msrv_ssh`, `msrv_ts`, `msrv_iroh`,
   `msrv_warp` and `msrv_tor`, each a check of crates at a declared minimum Rust
   (`scripts/gate.sh:315` and after); CI's matrix is `sh scripts/gate.sh --list`
-  (`.github/workflows/build.yml:92`), so a step removed from the list leaves CI.
+  (`.github/workflows/build.yml:93`), so a step removed from the list leaves CI.
 - Read: `scripts/gate.sh` runs 17 commands under `env CC=/nonexistent CXX=/nonexistent`, which
   refuse a crate that builds C (`scripts/gate.sh:128` tells why).
 - Read: `Cargo.toml:55` declares `rust-version = "1.89"` and `Cargo.toml:49` edition 2021; each crate
@@ -6617,7 +6617,7 @@ test runs each operator command there (`ssh`, `each`, `run`, `job`, `session`, `
 
 ## Premise
 
-- `.github/workflows/build.yml:306` (`windows`, `windows-2025`) and `:412` (`macos`, `macos-15`): tests, the
+- `.github/workflows/build.yml:307` (`windows`, `windows-2025`) and `:413` (`macos`, `macos-15`): tests, the
   system stores, repository checks, the console checks against MSYS2's sshd. No step per command.
 - `scripts/release-short.sh`: the check of a release's binary; it runs on Linux.
 - T-383 (done): `--detach` measured on Windows and macOS. T-678 (open): a node on Windows ends its sessions
@@ -8683,7 +8683,7 @@ to them, or to say which old version it needs. podssh pins zig 0.16.0, cargo-zig
 ## Correction
 
 `.github/workflows/release.yml` pins the three tools twice (the armv7 job, `.github/workflows/release.yml:240-242`, and the
-riscv64 job, `.github/workflows/release.yml:311-313`); `docs/development.md:972` names the zig version.
+riscv64 job, `.github/workflows/release.yml:311-313`); `docs/development.md:985` names the zig version.
 
 ## Done
 

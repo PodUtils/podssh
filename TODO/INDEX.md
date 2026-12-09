@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1157 entries: 1 open, 23 partial, 24 blocked, 1109 done.**
+**1159 entries: 3 open, 23 partial, 22 blocked, 1111 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 0 | 4 | 6 | 152 | 162 |
-| P2 | 0 | 14 | 9 | 421 | 444 |
+| P1 | 1 | 4 | 6 | 152 | 163 |
+| P2 | 1 | 14 | 7 | 423 | 445 |
 | P3 | 1 | 5 | 9 | 532 | 547 |
-| **All** | 1 | 23 | 24 | 1109 | 1157 |
+| **All** | 3 | 23 | 22 | 1111 | 1159 |
 
 ## Entries
 
@@ -974,7 +974,7 @@ repository and CI).
 | [T-964](ssh.md) | P2 | S | backlog | defect | done | A locked agent lists no key and says that all keys were removed |
 | [T-965](cli.md) | P2 | S | backlog | defect | done | A write of the output that fails is passed over with exit 0 |
 | [T-966](cli.md) | P2 | S | backlog | defect | done | A key, a certificate or a signature file is read with no bound |
-| [T-967](cli.md) | P2 | S | backlog | defect | blocked | `update --version` of a release before the move fails with the hint of Sigstore's roots |
+| [T-967](cli.md) | P2 | S | backlog | defect | done | `update --version` of a release before the move fails with the hint of Sigstore's roots |
 | [T-968](cli.md) | P3 | S | backlog | defect | done | `update` takes a stray word |
 | [T-969](ssh.md) | P3 | S | backlog | defect | done | `podssh agent`'s exit codes, its refusal of RSA, and an empty `--socket` |
 | [T-970](cli.md) | P3 | S | backlog | defect | done | `keygen`'s files: an empty `-f`, a lone `FILE.pub` replaced, and `.pub` under a umask |
@@ -1028,7 +1028,7 @@ repository and CI).
 | [T-1018](pipe.md) | P2 | S | backlog | defect | done | `pipe - relay:HOST:PORT` never ends when its target waits for the end of its input |
 | [T-1019](pipe.md) | P3 | S | backlog | defect | done | `pipe - fd:N` of a closed number ends in `(os error 9)`, and `tx send a b` gives the parser's generic lines |
 | [T-1020](cli.md) | P3 | S | backlog | defect | done | `funnel` says a bad TARGET in the words of `pipe`'s kinds, and `funnel` and `update` refuse offline before their usage's faults |
-| [T-1021](reverse.md) | P2 | S | backlog | defect | blocked | A node of a pair at the user's own relay also waits at the public last fallbacks, unasked |
+| [T-1021](reverse.md) | P2 | S | backlog | defect | done | A node of a pair at the user's own relay also waits at the public last fallbacks, unasked |
 | [T-1022](reverse.md) | P3 | S | backlog | defect | done | `operator --grant` of a missing file and `operator` with the relay down end with Rust's (os error N) |
 | [T-1023](reverse.md) | P2 | S | backlog | defect | done | `operator --no-e2e` to a node that runs the channel writes the channel's preamble to stdout and exits 0 |
 | [T-1024](cli.md) | P3 | S | backlog | defect | done | `node --print-unit` prints a unit for a pair that is not stored, and for a node with no TARGET |
@@ -1233,3 +1233,5 @@ repository and CI).
 | [T-1224](copy.md) | P3 | S | M10 | chore | partial | The smaller lines and documents of `cp`, `mv`, `scp` and `edit` from the sixth outside pass |
 | [T-1225](multi.md) | P3 | S | M10 | chore | done | The lines and leftovers of `mux`, `job`, `detached` and `session` from the sixth outside pass |
 | [T-1226](multi.md) | P2 | S | M10 | defect | partial | Three tests of `job_far` fail on the second lead's container: the stop's `rm -rf` of the job's directory fails |
+| [T-1227](serve.md) | P2 | S | M5 | feature | open | `podssh serve --privsep auto` by default, as the owner ruled |
+| [T-1228](mesh.md) | P1 | M | M10 | feature | open | A member of the net logs in to a node by a rule `ssh` of the net's policy |

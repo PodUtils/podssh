@@ -16,12 +16,13 @@ on:
 permissions:
   contents: read
 
-# Moving fast while podssh is a beta (the operator, 2026-11-11): a newer push
-# cancels the gate of the older one, and a push that changes only documents
-# and the record runs the repository checks alone.
+# A newer push cancels the gate of the older one off `main` alone: on `main`
+# two leads push often, and each gate there runs to its end (the owner,
+# 2026-12-09). A push that changes only documents and the record runs the
+# repository checks alone.
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # The build image and the gate's steps, each read from the tree: the
