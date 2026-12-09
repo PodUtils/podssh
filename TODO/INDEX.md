@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1124 entries: 14 open, 21 partial, 21 blocked, 1068 done.**
+**1124 entries: 12 open, 23 partial, 21 blocked, 1068 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 7 | 5 | 6 | 140 | 158 |
-| P2 | 6 | 13 | 7 | 404 | 430 |
+| P2 | 4 | 15 | 7 | 404 | 430 |
 | P3 | 1 | 3 | 8 | 520 | 532 |
-| **All** | 14 | 21 | 21 | 1068 | 1124 |
+| **All** | 12 | 23 | 21 | 1068 | 1124 |
 
 ## Entries
 
@@ -1179,10 +1179,10 @@ repository and CI).
 | [T-1170](multi.md) | P2 | S | M10 | feature | done | `podssh job events NAME`: JSON lines of a job's states, its child's exit and its forwards |
 | [T-1171](multi.md) | P2 | S | M10 | feature | done | A notification hook when a job reports `blocked`, and OSC 7501 emitted only when asked |
 | [T-1172](copy.md) | P2 | M | M10 | feature | open | An inbox for each session: a terminal or `podssh cp` puts a file on the host and gets its path |
-| [T-1173](ws.md) | P2 | S | M10 | feature | open | The client's defaults for a web app's look: a browser-shaped HTTP/2 and Encrypted Client Hello where the host has a record |
+| [T-1173](ws.md) | P2 | S | M10 | feature | partial | The client's defaults for a web app's look: a browser-shaped HTTP/2 and Encrypted Client Hello where the host has a record |
 | [T-1174](ws.md) | P2 | M | M10 | feature | blocked | Padding on by default: the e2e record layer uses `pod-shape` |
 | [T-1175](serve.md) | P2 | S | M10 | feature | partial | A neutral unit name by default, and `doctor` says what a prober sees of the relay |
-| [T-1176](relay.md) | P2 | M | M10 | feature | open | Rank the relays by client, relay and target: both legs shown, and a rank kept for each target |
+| [T-1176](relay.md) | P2 | M | M10 | feature | partial | Rank the relays by client, relay and target: both legs shown, and a rank kept for each target |
 | [T-1177](ws.md) | P2 | S | M10 | docs | done | The Dev Tunnels road: failure lines that name the token form, and a document that says creating a tunnel needs a credential |
 | [T-1178](roads.md) | P2 | S | M10 | defect | done | funnel and serve NAME's tunnel name their public URL only once the edge registered the tunnel |
 | [T-1179](reverse.md) | P2 | S | M10 | defect | blocked | A node's registration on a host with no reverse road ends in one line, not a loop |

@@ -8606,7 +8606,7 @@ cargo test -p podssh-cli --test relay_rank
 **Milestone:** M10
 **Priority:** P2
 **Effort:** M
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8648,3 +8648,8 @@ cargo test -p podssh-cli --lib relay_rank
 
 - A stand-in relay with a client leg and a target leg that disagree in order: the rank orders by total and shows both.
   UNVERIFIED: the order matches a measured 3-sample session for at least 10 relays in two target regions.
+
+## Done
+
+Partial, 2026-12-09: held by the second lead (the session started 2026-12-09 09:47 UTC, COORD-173, #411); work in progress.
+
