@@ -72,7 +72,8 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    so are the take of podcrates `v0.91.0`, T-1192, T-1193, T-1203, T-1196, T-1198, T-1195, T-1161 and T-1157. Each draft
    that waits is pushed as `draft/<branch>`, in the order of its merge: T-1175's item 1 (`w-t1175`); T-1202 (`w-t1202b`);
    T-1158 (`w-t1158`); T-1184 and T-1185 (`w-t1184`, `eab931f`, `9aa06eb`); T-1166 (`w-t1166`, `637f015`); T-1172
-   (`w-t1172`, `6be02c6`); T-1168 (`w-t1168`, `916d0fe`).
+   (`w-t1172`, `6be02c6`); T-1168 (`w-t1168`, `916d0fe`); T-1201 (`w-t1201`, `4accf2e`). The first lead takes T-1205
+   (a worker, `w-t1205`).
    A second lead (a session started 2026-12-09 09:47 UTC) takes none of them; it holds the third outside
    black-box pass of T-809 (funnel, share, proxy, pipe, chat, update and keygen, on `main`), and names each entry it takes here first: T-1173, T-1176, T-1197, T-1199 and T-1204 (drafts on `draft/w-t1176`, `draft/w-t1197`, `draft/w-t1199`; T-1195, claimed first by the first lead, released by COORD-176, #414); the pass filed T-1194 to T-1199, and T-1197's draft filed T-1200.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
