@@ -33,26 +33,30 @@
 //! `--tunnel-token-file` (T-1075), alone or beside its other roads
 //! (`node_serve_roads`); the tunnel's health goes to `podssh status`.
 
+#[path = "node_quick_roads.rs"]
+mod edge_roads_of;
+#[path = "node_quick_gone.rs"]
+mod gone;
+pub(crate) use edge_roads_of::edge_roads;
 #[path = "node_quick_kept.rs"]
 pub(crate) mod kept_tunnel;
 
 use std::io::Write;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use podssh_relay::identity::file;
-use podssh_relay::quick::keep::{self, Gone, Keep, Made, Plan, Roads, Say};
+use podssh_relay::quick::keep::{self, Gone, Keep, Say};
 use podssh_relay::quick::origin::Visitors;
 use podssh_relay::quick::register::Connector;
-use podssh_relay::quick::roads::{self, Link, Road};
-use podssh_relay::quick::{api, edge, token};
+use podssh_relay::quick::{api, token};
 use podssh_relay::reverse::framing::SessionId;
 use podssh_relay::reverse::routes::Route;
 use podssh_relay::reverse::{self, E2e, Handler, Layered};
 use podssh_ws::ProxyChoice;
 use tokio::io::DuplexStream;
-use tokio::sync::{watch, Mutex};
+use tokio::sync::watch;
 
 use crate::exitmap::{sysexits, Fault};
 use crate::node::NodeArgs;
@@ -304,18 +308,17 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
         Door::Allow(_) => String::new(),
         Door::Net(net) => format!("; with no --allow, the members of the net {net} are its door"),
     };
-    let _ = writeln!(err, "podssh node: {label}: {serving} until Ctrl-C{by}");
+    // Said at the first registration, not before: a name that no edge holds
+    // gives a visitor HTTP 530 (T-1159).
+    let mut opening = vec![format!("{serving} until Ctrl-C{by}")];
     if let Some(relay) = &relay {
-        let _ = writeln!(err, "podssh node: {label}: {}", relay.shown(&tunnel.hostname));
+        opening.push(relay.shown(&tunnel.hostname));
     }
     // Its record names the tunnel, for as long as the node runs (T-445).
     let line = |words: String| {
         let _ = writeln!(err, "podssh node: {label}: {words}");
     };
     let (_record, tell) = crate::node_record::alone(record, &key.identity, &trust, say.clone(), line);
-    if !tunnel.hostname.is_empty() {
-        tell.quick(&tunnel.hostname);
-    }
     // As the pair's road does: the layer, the channel above it, then TARGET,
     // or an exit's routes (T-459); the edge keeps no bound of the relay's.
     let handler: Option<Arc<dyn Handler<Stream = DuplexStream>>> = match targets.is_empty() && !exit {
@@ -352,11 +355,6 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
             }
         }
     };
-    // The name is the node's answer: the one line on stdout; a named tunnel's
-    // names are its account's, which the user knows.
-    if !tunnel.hostname.is_empty() {
-        podssh_ssh::out_line!("{url}");
-    }
     let ids = Arc::new(AtomicU64::new(1));
     let visit = move |stream: DuplexStream| {
         // Each visitor's id in the form of a relay's session id: 32 hex digits.
@@ -385,10 +383,35 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
     });
     let roads = edge_roads(proxy, WarpRoad::new(warp), say.clone());
     // Said first; then a detached node goes on (T-380).
-    let ready = Box::new(|| crate::detach::ready("node"));
+    let (registered, first) = tokio::sync::oneshot::channel::<()>();
+    let ready = Box::new(move || {
+        let _ = registered.send(());
+    });
     let told = crate::node_health::tunnel_say(say.clone());
     let keep = Keep { connector, visit, roads, say: told, ready, connections: CONNECTIONS };
-    let kept = keep::keep(keep, stopped).await;
+    let keeping = keep::keep(keep, stopped);
+    tokio::pin!(keeping);
+    // The node's first lines, its record's name and the one line on stdout
+    // come with the first registration; a detached node goes on after them.
+    let (mut first, mut opening) = (Some(first), Some(opening));
+    let kept = loop {
+        tokio::select! {
+            kept = &mut keeping => break kept,
+            _ = async { first.as_mut().expect("guarded").await }, if first.is_some() => {
+                first = None;
+                for words in opening.take().into_iter().flatten() {
+                    let _ = writeln!(err, "podssh node: {label}: {words}");
+                }
+                if !tunnel.hostname.is_empty() {
+                    tell.quick(&tunnel.hostname);
+                    // The name is the node's answer; a named tunnel's names
+                    // are its account's, which the user knows.
+                    podssh_ssh::out_line!("{url}");
+                }
+                crate::detach::ready("node");
+            }
+        }
+    };
     let message = match kept {
         // An upgrade's handover ends this binary; else the stop's line.
         Ok(()) => {
@@ -410,64 +433,9 @@ async fn serve_quick(ready: Ready, err: &mut dyn Write) -> i32 {
         }
         Err(Gone::Refused(message)) => return Refusal { message, code: Fault::Auth.code() }.report("node", err),
         // A host whose egress never reaches the edge cannot publish.
-        Err(Gone::Unreached(why)) => format!(
-            "{why}; a quick tunnel needs port 7844 of Cloudflare's edge: UDP for QUIC, TCP directly or through a \
-             proxy that allows it, or TCP inside WARP's tunnel"
-        ),
+        Err(Gone::Unreached(why)) => gone::unreached(&why),
     };
     Refusal { message, code: Fault::RelayUnreachable.code() }.report("node", err)
-}
-
-/// The roads to the edge for one race, as `plan` asks: QUIC where no proxy
-/// stands in its way, as a proxy carries no UDP (T-301), HTTP/2, then HTTP/2
-/// inside WARP's tunnel, WARP's first with `--warp`; the road that won the
-/// last race first; each to the edge's regions in the order of the
-/// connection's index (T-402). The edge is asked for at each race, and its
-/// fixed names are said once a run, as `podssh node` has no -v (T-339).
-pub(crate) fn edge_roads(proxy: ProxyChoice, warp: WarpRoad, say: Say) -> Roads {
-    let over_quic = matches!(podssh_ws::dial::proxy_from_env(edge::regions()[0]), Ok(None));
-    let warp_first = warp.first;
-    // A test's stand-in of the edge is said, never taken silently (T-1075).
-    if let Some(Ok(stand_in)) = edge::for_tests() {
-        let (host, port, var) = (&stand_in.regions[0], stand_in.port, edge::TEST_EDGE_ENV);
-        say(format!("the edge is {host}:{port}, of {var} (for tests only)"));
-    }
-    let warp = Arc::new(Mutex::new(warp));
-    let said_fixed = Arc::new(AtomicBool::new(false));
-    Arc::new(move |plan: Plan| -> Made {
-        let (proxy, warp, say, said_fixed) = (proxy.clone(), warp.clone(), say.clone(), said_fixed.clone());
-        Box::pin(async move {
-            let found = edge::find(&proxy).await;
-            if let Some(why) = &found.fixed {
-                if !said_fixed.swap(true, Ordering::SeqCst) {
-                    say(format!("{why}; the two names of Cloudflare's documents, port {}", edge::port()));
-                }
-            }
-            let found = found.for_connection(plan.conn_index);
-            let mut list = Vec::new();
-            if over_quic {
-                list.push(roads::quic(found.clone()));
-            }
-            list.push(roads::http2(proxy, found.clone()));
-            let inside = warp_road(warp, found, say);
-            match warp_first {
-                true => list.insert(0, inside),
-                false => list.push(inside),
-            }
-            roads::first_of(&mut list, plan.first);
-            list
-        })
-    })
-}
-
-/// HTTP/2 inside WARP's tunnel to `found`: the tunnel opens at its first use,
-/// one road at a time, and stays for the node's later connections.
-fn warp_road(warp: Arc<Mutex<WarpRoad>>, found: edge::Edge, say: Say) -> Road {
-    let dial = async move {
-        let io = warp.lock().await.edge(&found, &*say).await?;
-        Ok::<Link, String>(Link::Http2(Box::new(io)))
-    };
-    Road { name: crate::node_warp::ROAD, dial: Box::pin(dial) }
 }
 
 #[cfg(test)]

@@ -280,9 +280,11 @@ pub(super) const NODE: &[&str] = &[
      ssh: its device, and PODSSH_WARP_ACCEPT_TERMS), as a cage whose proxy allows port 443 alone reaches \
      the edge so; --warp puts WARP's tunnel first. Each road starts 2 s after the one before, or at once \
      when that one failed; the first that the edge registers is kept, and the others are closed. The \
-     road that won goes first at the next connection, and the node exits 69 when no road reaches the \
-     edge. Its line of the registration names the road and how long the race took, after a line for \
-     each road that gave way. A client in a cage \
+     road that won goes first at the next connection. The node prints its name at the first \
+     registration, and not before. It exits 69 with no name when no road registers within 25 s. Its \
+     line names each road and why it failed. From a host with TCP 80 and 443 only, use --warp or a \
+     relay of your own. Its line of the registration names the road and how long the race took, after a \
+     line for each road that gave way. A client in a cage \
      reaches the name on port 443. The name is public, so the node needs a door: --allow FILE, and only \
      an operator whose key is a line of FILE reaches TARGET, through the end-to-end channel above the \
      resumable layer; or, with no --allow, a key of the node's that the net held here names. Then only the net's \

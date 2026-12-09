@@ -4267,7 +4267,7 @@ roots must be exactly three, and a refusal of the edge does not say which releas
 - Read: two fixed regions, port 7844 and the TLS name `h2.cftunnel.com`
   (`crates/podssh-relay/src/quick/edge.rs:22-29`); the roots must give 3 anchors and no invalid
   one (`:66-70`); the API's host is fixed (`crates/podssh-relay/src/quick/api.rs:28`). The node
-  registers as `podssh` and the package's version (`crates/podssh-cli/src/node_quick.rs:376-377`),
+  registers as `podssh` and the package's version (`crates/podssh-cli/src/node_quick.rs:374-375`),
   `1.0.0-beta.2` today (`Cargo.toml:48`).
 - Read: the three roots end on 2029-08-15, 2029-08-15 and 2029-11-01
   (`PodUtils/podssh:crates/podssh-relay/src/quick/cloudflare-roots.pem:6`, `:25`, `:51`).
@@ -11274,7 +11274,7 @@ cargo test -p podssh-relay --features quick --lib quick::roads
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11285,10 +11285,10 @@ edge for 25 s. A host that reaches no edge leg has printed a name that cannot wo
 ## Premise
 
 - Read: the line is written before the race (`crates/podssh-cli/src/node_quick.rs:307`, built at
-  `crates/podssh-cli/src/node_quick.rs:298`), and the end for a host that reaches no edge, `Gone::Unreached`, comes
+  `crates/podssh-cli/src/node_quick.rs:302`), and the end for a host that reaches no edge, `Gone::Unreached`, comes
   after it (`crates/podssh-cli/src/node_quick.rs:413`), with the words "a quick tunnel needs port 7844 of
   Cloudflare's edge". The registration's own line, "registered at Cloudflare's ...", is in
-  `crates/podssh-relay/src/quick/keep.rs:233`, and `shared.ready` runs there once.
+  `crates/podssh-relay/src/quick/keep.rs:241`, and `shared.ready` runs there once.
 
 ## Approach
 
@@ -11304,11 +11304,46 @@ edge for 25 s. A host that reaches no edge leg has printed a name that cannot wo
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --lib node_quick
-cargo test -p podssh-cli --features quick-standin --test node_quick_relay
+cargo test -p podssh-cli --test node_quick_relay
 ```
 
 - With a stand-in edge that refuses every leg, stdout holds no `trycloudflare.com` name and the exit is 69; with one
   that registers, the name is printed after the registration line.
+
+## Correction
+
+The Premise holds at the cited lines. It lacks two facts. First, the end with exit 69 and no name already
+existed for a host where no road connected (`Gone::Unreached`, `crates/podssh-relay/src/quick/keep.rs`), but
+the name had been printed before the race. Second, where a road reached the edge and was refused or cut
+(`reached`), the node retried with no bound, so no end came at all. The Approach below covers both.
+
+## Done
+
+2026-12-09.
+
+- `crates/podssh-cli/src/node_quick.rs`: the lines "serving ... until Ctrl-C", the relay's line, the node's
+  record of the name (`tell.quick`) and the one line with the name on stdout move out of the start. They come
+  at the `ready` of the first registration, in the node's own task, before a detached node says its ready. A
+  node that ends with no registration prints none of them.
+- `crates/podssh-relay/src/quick/keep.rs`: a new bound, `FIRST_BOUND` of 25 s. The first connection ends with
+  `Gone::Unreached` when no road registered in the bound, also where a road reached the edge. A node that
+  registered once keeps its name and retries after a loss, as before.
+- `crates/podssh-cli/src/node_quick_gone.rs` (new): the one line of that end, exit 69
+  (`Fault::RelayUnreachable`). It names each road with its reason, says that no name was printed, and names
+  `--warp` and a relay of the user's own. The relay leg of T-1158 is named in this line by its own failure,
+  as it joins the race in `edge_roads` (a comment marks the place, last in the order).
+- `crates/podssh-cli/src/node_quick_roads.rs` (new): `edge_roads` and `warp_road`, moved from `node_quick.rs`
+  to keep it under 500 lines; `crate::node_quick::edge_roads` stays.
+- Manual: `crates/podssh-cli/src/man/notes_pair.rs`, the `--quick-tunnel` note.
+- Tests: `node_quick_gone::tests::the_line_names_each_road_and_its_reason_and_the_ways_out` (a table of road
+  failures to the line); `quick_unreached::a_node_whose_roads_all_fail_ends_with_each_reason_and_never_says_ready`
+  and `quick_unreached::ready_is_said_after_the_line_of_the_first_registration` (`crates/podssh-relay/tests/`).
+- `cargo test -p podssh-cli --lib` 1553 passed; `cargo test -p podssh-relay --features quick --test quick_unreached
+  --test quick_resilience` 2 and 12 passed (the 25 s bound leaves `quick_resilience` whole); `--test
+  node_quick_relay` 3 passed (its feature comes with the dev-dependency, so the Prove names none); clippy as the gate
+  runs it, with and without `quick`, no warning (2026-12-09, Linux x86_64).
+- UNVERIFIED: a live run in a namespace with TCP 80 and 443 only (the owner's lab).
+- funnel and serve's tunnel road still name their URL before the race: T-1178.
 
 # T-1178: funnel and serve NAME's tunnel name their public URL only once the edge registered the tunnel
 

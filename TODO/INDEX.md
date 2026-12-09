@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1105 entries: 22 open, 19 partial, 20 blocked, 1044 done.**
+**1105 entries: 21 open, 19 partial, 20 blocked, 1045 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 12 | 5 | 5 | 130 | 152 |
+| P1 | 11 | 5 | 5 | 131 | 152 |
 | P2 | 9 | 11 | 7 | 391 | 418 |
 | P3 | 1 | 3 | 8 | 519 | 531 |
-| **All** | 22 | 19 | 20 | 1044 | 1105 |
+| **All** | 21 | 19 | 20 | 1045 | 1105 |
 
 ## Entries
 
@@ -1160,7 +1160,7 @@ repository and CI).
 | [T-1156](multi.md) | P1 | S | M10 | defect | open | `podssh mux start` takes the flags of a node: `--pair-file`, `--client-key`, `--node-key`, `--no-e2e` and `--no-resume` |
 | [T-1157](multi.md) | P1 | S | M10 | feature | open | A neutral process title for the child that a detached run leaves, so that a monitor on the process name does not kill it |
 | [T-1158](roads.md) | P1 | M | M10 | feature | open | The quick tunnel's relay leg: the edge's HTTP/2 connection inside a WebSocket to the relay, for a host that reaches TCP 80 and 443 alone |
-| [T-1159](roads.md) | P1 | S | M10 | defect | open | A quick tunnel's name is printed after an edge registered it; with no edge, the node exits 69 before printing, naming the relay |
+| [T-1159](roads.md) | P1 | S | M10 | defect | done | A quick tunnel's name is printed after an edge registered it; with no edge, the node exits 69 before printing, naming the relay |
 | [T-1160](relay.md) | P1 | S | M10 | feature | partial | A relay host that does not serve the reverse road is refused early, and said to be one: `relay pair`, `relay status`, `doctor` and the docs |
 | [T-1161](ws.md) | P1 | S | M10 | defect | open | A host with no resolver: the first connect takes the pin or the cache at once, and the failure line names `--relay-addr` |
 | [T-1162](serve.md) | P1 | M | M10 | feature | open | `podssh up`: one command that makes a host a node of the net, as a service, with no sshd and no tailscaled |

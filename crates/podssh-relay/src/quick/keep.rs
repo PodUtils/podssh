@@ -27,6 +27,10 @@ use super::serve::{Ended, Step, CLOSE_GRACE, DRAIN, UNREGISTER_WAIT};
 /// most.
 pub const RETRY_FIRST: Duration = Duration::from_secs(1);
 pub const RETRY_MOST: Duration = Duration::from_secs(30);
+/// How long the first connection's races may fail with no registration, also
+/// where a road reached the edge, before the node ends: its name would not
+/// work (T-1159).
+pub const FIRST_BOUND: Duration = Duration::from_secs(25);
 /// How long the end, or the next race of its index, waits for a connection
 /// that drains to unregister and close: the unregistration's wait, the
 /// close's grace, and a second.
@@ -64,7 +68,7 @@ pub struct Keep<V> {
 /// Why the node ends with no stop asked.
 #[derive(Debug)]
 pub enum Gone {
-    /// No road reached the edge before any registration: what each said.
+    /// No road registered: none reached the edge, or the bound passed; what each said.
     Unreached(String),
     /// The edge refused the tunnel's connection for good: its line.
     Refused(String),
@@ -178,6 +182,8 @@ where
     V: Visit + Clone + Send + 'static,
 {
     let (mut wait, mut reached, mut index) = (RETRY_FIRST, false, base);
+    // A node with no registration yet has no name to keep: the bound ends it.
+    let (mut registered, opened) = (false, Instant::now());
     // The connection that drains after a GOAWAY, while the next one serves.
     let mut draining: Option<Serving> = None;
     let kept = loop {
@@ -213,14 +219,16 @@ where
             let line = match refused.map(|refused| after(refused, &mut wait)) {
                 Some(Ok(line)) => line,
                 Some(Err(gone)) => break Err(gone),
-                None if !reached && base == 0 => break Err(Gone::Unreached(lost(&race.failed))),
+                None if base == 0 && !registered && (!reached || opened.elapsed() >= FIRST_BOUND) => {
+                    break Err(Gone::Unreached(lost(&race.failed)))
+                }
                 None => format!("{}; trying again in {} s", lost(&race.failed), wait.as_secs()),
             };
             shared.tell(index, line);
             pause(&mut wait, &mut end).await;
             continue;
         };
-        (reached, wait) = (true, RETRY_FIRST);
+        (reached, registered, wait) = (true, true, RETRY_FIRST);
         shared.won.send_replace(Some(serving.road));
         for (road, why) in &race.failed {
             shared.tell(index, format!("{road} gave way: {why}"));
