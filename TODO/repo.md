@@ -8784,7 +8784,7 @@ planted out. clippy `-D warnings` of podssh-cli and podssh-ssh and `cargo fmt --
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
