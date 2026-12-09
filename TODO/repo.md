@@ -8633,7 +8633,7 @@ them), `cargo test -p podssh-cli --lib` (1543 passed, `man::llms` among them), `
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8683,8 +8683,9 @@ exists (`scripts/`, `.github/`, `docs/`; the old versions remain only in the his
   `workspace` scope (less strict than before). No key of `deny.toml` is renamed or removed, so it is unchanged; podssh's
   commands (`cargo deny --locked check advisories licenses bans sources`) are as before. 0.22.3 (2026-12-03) exists;
   the pin follows static-pkgs' 0.22.2.
-- Waits: `gh workflow run release.yml --ref main` (both Zig jobs) and `gh workflow run deny.yml --ref main` on the
-  pushed commit, then the COORD answer `(to static-pkgs)` with it.
+- Proved 2026-12-09: the release workflow dispatched on `b01d0c2` (after the pins): each job passed, the armv7 and riscv64
+  Zig jobs included (run 48269585933; `tag` skipped, as on each dispatch); `deny` passed on the push of `9e48fc6` (run
+  48277724965). The answer `(to static-pkgs)` is COORD-174 (#412), closed with it.
 
 # T-1191: The whole suite on a fresh Debian 13 host, as root in a user namespace: seven targets fail
 

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1130 entries: 18 open, 23 partial, 21 blocked, 1068 done.**
+**1130 entries: 18 open, 22 partial, 21 blocked, 1069 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 7 | 5 | 6 | 140 | 158 |
-| P2 | 7 | 15 | 7 | 404 | 433 |
+| P2 | 7 | 14 | 7 | 405 | 433 |
 | P3 | 4 | 3 | 8 | 520 | 535 |
-| **All** | 18 | 23 | 21 | 1068 | 1130 |
+| **All** | 18 | 22 | 21 | 1069 | 1130 |
 
 ## Entries
 
@@ -1193,7 +1193,7 @@ repository and CI).
 | [T-1184](forwarding.md) | P2 | M | M10 | feature | open | A kept forward tries again at once when the host's route changes, not at its next wait |
 | [T-1185](forwarding.md) | P2 | S | M10 | chore | open | A session test of `podssh open`: a localhost URL through OpenSSH's sshd, `BROWSER`, and tmux's passthrough |
 | [T-1186](multi.md) | P2 | S | M10 | defect | done | The hook's URL of `job events` from a file or a variable, never only in argv |
-| [T-1187](repo.md) | P2 | S | M10 | chore | partial | Move the pins of zig, cargo-zigbuild and cargo-deny to the versions of static-pkgs |
+| [T-1187](repo.md) | P2 | S | M10 | chore | done | Move the pins of zig, cargo-zigbuild and cargo-deny to the versions of static-pkgs |
 | [T-1188](serve.md) | P1 | S | M10 | defect | blocked | `podssh ssh NAME` finds no road to a node that `podssh up` started, until the owner adds its DERP ticket by hand |
 | [T-1189](serve.md) | P2 | S | M10 | defect | done | A key added to `authorized_keys` after serve started is refused with no word of SIGHUP |
 | [T-1190](multi.md) | P1 | S | M10 | defect | done | The job tests' harness ends the user's own tmux server when the suite runs inside tmux |
