@@ -6050,7 +6050,7 @@ does not depend on them.
 - Read: `Transport::Direct` comes from `--direct` alone
   (`crates/podssh-cli/src/ssh/resolve.rs`, lines 340-346 at `4e2010e`), and else the relay (lines 348-371 at `4e2010e`); its other
   uses are a label (`crates/podssh-cli/src/ssh/servers.rs:92`), the dial
-  (`crates/podssh-cli/src/ssh/transport.rs:317-365`) and a check of `--upgrade`
+  (`crates/podssh-cli/src/ssh/transport.rs:317-369`) and a check of `--upgrade`
   (`crates/podssh-cli/src/ssh/upgrade.rs:59`). The issue's citation of
   the arm began two lines early; it is at `crates/podssh-cli/src/ssh/resolve.rs:309-312`.
 - Read: `docs/design.md:45` says "podssh tries the roads in this order"; for a public sshd, the
@@ -6061,7 +6061,7 @@ does not depend on them.
   and for the split HTTP road (`AGENTS.md:419-447`); a race of the forward and the direct road is
   neither.
 - Read: the direct dial goes through `HTTPS_PROXY` when it is set, with the relay's step limit of
-  20 s (`crates/podssh-cli/src/ssh/transport.rs:374-389`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:35`),
+  20 s (`crates/podssh-cli/src/ssh/transport.rs:378-393`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:35`),
   and names a proxy that takes the CONNECT and sends nothing back (T-317). doctor reads the
   server's version line on port 22, straight out or through the proxy, to say whether plain ssh
   can leave (`crates/podssh-cli/src/doctor/net.rs:196-203`, `:205-322`).
@@ -6679,7 +6679,7 @@ TCP, and podssh runs no `ProxyCommand` that could add TLS.
 - Read: a hop is `[user@]host[:port]` or `ssh://[user@]host[:port]`
   (`crates/podssh-cli/src/ssh/hop.rs:30-68`); a destination can also name a road by its scheme,
   `cf://`, `node://` or `iroh:` (`crates/podssh-cli/src/ssh/transport_kind.rs:9-74`).
-- Read: podssh runs no `ProxyCommand` (`crates/podssh-cli/src/ssh/options.rs:246-251`).
+- Read: podssh runs no `ProxyCommand` (`crates/podssh-cli/src/ssh/options.rs:252-257`).
 - Read: podssh-ws opens TCP through the proxy, then a TLS handshake checked for a name
   (`PodUtils/podssh:crates/podssh-ws/src/client.rs:207-235`), with no ALPN and no client certificate
   (`PodUtils/podssh:crates/podssh-ws/src/tls.rs:325-328`).

@@ -6,6 +6,7 @@
 //! signature, in one file that is replaced whole; the two parts apart, as
 //! `ssh-keygen` reads and writes them, are a document and `FILE.sig`.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use podssh_ssh::russh::keys::ssh_key::HashAlg;
@@ -125,8 +126,15 @@ pub fn of_bytes(path: &Path, text: &[u8]) -> Result<Signed, String> {
         return verify_signed(text).map_err(|why| format!("{shown}: {why}"));
     }
     let sig_path = PathBuf::from(format!("{}.sig", path.display()));
-    let signature = std::fs::read(&sig_path).map_err(|e| {
-        format!("{shown} holds no signature, and {}: {}", sig_path.display(), podssh_ws::text::said(&e))
+    let signature = std::fs::read(&sig_path).map_err(|e| match e.kind() {
+        // The cause in podssh's words: what a document must have, not the
+        // system's line about a path that the user never typed.
+        std::io::ErrorKind::NotFound => format!(
+            "{shown} holds no signature, and {} does not exist: sign the document with ssh-keygen -Y sign -n {NAMESPACE}, \
+             which writes it, or take a document that podssh net made",
+            sig_path.display()
+        ),
+        _ => format!("{shown} holds no signature, and {}: {}", sig_path.display(), podssh_ws::text::said(&e)),
     })?;
     verify(text, &signature).map_err(|why| format!("{shown}: {why}"))
 }
@@ -192,9 +200,28 @@ pub(crate) fn sign_bytes_in(signing: &Signing, namespace: &str, bytes: &[u8]) ->
     sshsig::armour(&signature, None)
 }
 
+/// The word of a key file that cannot be a key, in podssh's words (a path
+/// that is missing, or a directory), else the warning of one that others
+/// can read, the line of `ssh -i`: it is used anyway (T-1211).
+fn key_file_line(path: &Path) -> Result<Option<String>, String> {
+    match std::fs::metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Err(format!("the owner's key {}: no such file: name the private key with --owner-key FILE", path.display()))
+        }
+        Ok(meta) if meta.is_dir() => Err(format!(
+            "the owner's key {} is a directory: name the private key file with --owner-key FILE",
+            path.display()
+        )),
+        _ => Ok(podssh_ssh::key_text::readable_by_others(path)),
+    }
+}
+
 /// The key of a file that the user named, as `ssh-keygen -Y sign -f` takes
 /// it; never a certificate.
 fn named(path: &Path) -> Result<Signing, String> {
+    if let Some(line) = key_file_line(path)? {
+        let _ = writeln!(std::io::stderr(), "podssh net: {line}");
+    }
     match keygen_sign::signer(path, false)? {
         (_, Some(_)) => Err(format!("{}: a certificate; a net's owner signs with a plain key", path.display())),
         (signing, None) => Ok(signing),
@@ -219,4 +246,29 @@ fn found(owner: &PublicKey) -> Result<Signing, String> {
         "the owner's key {} is not in the agent nor in ~/.ssh: name it with --owner-key FILE",
         podssh_ssh::known_hosts::fingerprint(owner)
     ))
+}
+
+#[cfg(all(test, unix))]
+mod key_file_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// The owner's key file: missing and a directory are said in podssh's
+    /// words, and one that others can read gets the line of `ssh -i`.
+    #[test]
+    fn a_key_file_is_said_missing_a_directory_or_readable_by_others() {
+        let dir = std::env::temp_dir().join(format!("podssh-t1238-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let missing = key_file_line(&dir.join("nonexist")).unwrap_err();
+        assert!(missing.contains("no such file") && !missing.contains("os error"), "{missing}");
+        assert!(key_file_line(&dir).unwrap_err().contains("is a directory"));
+        let key = dir.join("key");
+        std::fs::write(&key, "x").unwrap();
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(key_file_line(&key).unwrap(), None);
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let line = key_file_line(&key).unwrap().unwrap();
+        assert!(line.contains("can be read by others (mode 0644); using it anyway"), "{line}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

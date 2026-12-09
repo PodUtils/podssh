@@ -51,7 +51,7 @@ impl std::fmt::Display for Moved {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{}: at line {} of its section {:?}, not at line {}: move the line in the facts file",
+            "{}: found at line {} of its section {:?}, where podssh's facts name line {}: it holds",
             self.fact_id, self.to, self.section, self.from
         )
     }

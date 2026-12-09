@@ -318,7 +318,7 @@ canonical pass: `CanonicalizeHostname` is accepted and ignored
 4. Keep `exec` and `localnetwork` refused by name (Decision). Refuse by name each other criterion
    of the installed ssh_config(5) that this entry does not evaluate.
 5. A value from a `Match` block follows the first-value rule
-   (`crates/podssh-cli/src/ssh/options.rs:470-474`).
+   (`crates/podssh-cli/src/ssh/options.rs:481-485`).
 6. `-G` (T-046) evaluates the same blocks and prints the result.
 7. Change `docs/cli.md`, lines 1197-1200 at `ec7f018`, and the `ssh` notes in the same commit.
 
@@ -388,11 +388,11 @@ case fails.
 at `crates/podssh-cli/src/ssh/config.rs:253-289`; the command line's part
 at `crates/podssh-cli/src/ssh/resolve.rs:149-160` and, for a hop of `-J`,
 `crates/podssh-cli/src/ssh/jump.rs:220-226`. `Tag` at
-`crates/podssh-cli/src/ssh/options.rs:252` and the `tag` line of `-G` at
+`crates/podssh-cli/src/ssh/options.rs:258` and the `tag` line of `-G` at
 `crates/podssh-cli/src/ssh/dump.rs:169-171`; a key file once at
 `crates/podssh-cli/src/ssh/options.rs:149` and
-`crates/podssh-cli/src/ssh/options.rs:417-422`, the first `SetEnv` whole at
-`crates/podssh-cli/src/ssh/options.rs:217-229`, a forward once at
+`crates/podssh-cli/src/ssh/options.rs:428-433`, the first `SetEnv` whole at
+`crates/podssh-cli/src/ssh/options.rs:223-235`, a forward once at
 `crates/podssh-cli/src/ssh/local_spec.rs:73-81` and
 `crates/podssh-cli/src/ssh/forward.rs:37-42`; the note of `-P` at
 `crates/podssh-cli/src/refuse.rs:135-151`.
@@ -885,7 +885,7 @@ Read: the hops come from `-J` or `ProxyJump` as text
 (`crates/podssh-cli/src/ssh/resolve.rs`, lines 201-205 at `b0177cf`), parsed by `jump_hop` alone
 (`crates/podssh-cli/src/ssh/hop.rs:97-99`). Each hop logs in as its own user or the destination's
 (`crates/podssh-ssh/src/run.rs:351`), with the identities of the destination
-(`crates/podssh-ssh/src/run.rs:424`).
+(`crates/podssh-ssh/src/run.rs:431`).
 
 ## Approach
 
@@ -1458,9 +1458,9 @@ other block of the file too.
 - Read: the `-o` of the command line are applied first (`crates/podssh-cli/src/ssh/resolve.rs:87-89`),
   the file is read into settings of its own (`crates/podssh-cli/src/ssh/resolve.rs:162`), and the
   two are merged, the first value obtained winning (`crates/podssh-cli/src/ssh/resolve.rs:171`,
-  `crates/podssh-cli/src/ssh/options.rs:367-373`, `crates/podssh-cli/src/ssh/options.rs:470-474`).
-- Read: `ProxyCommand none` sets nothing (`crates/podssh-cli/src/ssh/options.rs:236`), and
-  `podssh proxy %h %p` adds a note alone (`:239`); each other value is an error (`:240-251`), which
+  `crates/podssh-cli/src/ssh/options.rs:378-384`, `crates/podssh-cli/src/ssh/options.rs:481-485`).
+- Read: `ProxyCommand none` sets nothing (`crates/podssh-cli/src/ssh/options.rs:242`), and
+  `podssh proxy %h %p` adds a note alone (`:245`); each other value is an error (`:246-257`), which
   a line of a file gets with its place and the file's exit, 78
   (`crates/podssh-cli/src/ssh/config.rs:242`, `crates/podssh-cli/src/ssh/resolve.rs:162`). So no
   value of the command line stands before the file's; and in one file, a `ProxyCommand none` of an
@@ -1595,7 +1595,7 @@ user asked for is gone with no sign, and an audit finds it.
   differently, or limit algorithm lists that podssh keeps modern itself"
   (`crates/podssh-cli/src/ssh/keywords.rs:122-135`), and the manual says "Accepted and ignored,
   because they change nothing that podssh does" (`crates/podssh-cli/src/man/model.rs:126-132`).
-- Read: each one is a note (`crates/podssh-cli/src/ssh/options.rs:290`), "-o NAME has no effect in
+- Read: each one is a note (`crates/podssh-cli/src/ssh/options.rs:296`), "-o NAME has no effect in
   podssh" (`crates/podssh-cli/src/ssh/resolve.rs:367`), said at `-v` alone
   (`crates/podssh-cli/src/ssh/mod.rs:318-320`): "-o" also for the line of a file, with no file and
   no line.

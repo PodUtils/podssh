@@ -57,6 +57,18 @@ pub fn one(word: &str, groups: &Groups) -> Result<String, Refusal> {
     if !is_pattern(word) {
         return Ok(word.to_string());
     }
+    // `@HOST` that no group names is an empty user before a host (a group
+    // name may be `127.0.0.1`); say that, not a missing group alone.
+    if let Some(name) =
+        word.strip_prefix('@').filter(|n| !n.contains([',', '{', '}']) && !n.contains(char::is_whitespace))
+    {
+        if !groups.contains_key(name) {
+            return Err(Refusal::usage(format!(
+                "{word}: no user is named before the @, and no group of that name is in the settings file; \
+                 give USER@{name}, or {name} alone, or -l USER"
+            )));
+        }
+    }
     let mut hosts = expand(word, groups)?;
     match hosts.len() {
         1 => Ok(hosts.remove(0)),

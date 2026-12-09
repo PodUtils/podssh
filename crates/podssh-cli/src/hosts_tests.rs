@@ -96,6 +96,16 @@ fn a_blank_parts_the_hosts_of_a_group_and_none_of_the_command_line() {
     // podssh ssh takes a word that is no pattern as one host, for its road's
     // check of the name; a pattern with a blank is refused as each refuses it.
     assert_eq!(one("a b", &groups).unwrap(), "a b");
+    // `ssh @127.0.0.1`: an empty user, said as that; a group of the name still wins.
+    let refusal = one("@127.0.0.1", &groups).unwrap_err();
+    assert_eq!(refusal.code, 64);
+    assert!(
+        refusal.message.contains("no user is named before the @") && !refusal.message.contains("which has"),
+        "{refusal}"
+    );
+    groups.insert("127.0.0.1".into(), Value { text: "h1".into(), at: "f:3".into() });
+    assert_eq!(one("@127.0.0.1", &groups).unwrap(), "h1");
+    groups.remove("127.0.0.1");
     let refusal = one("a b,c", &groups).unwrap_err();
     assert!(refusal.message.contains("a blank parts no hosts"), "{refusal}");
 }

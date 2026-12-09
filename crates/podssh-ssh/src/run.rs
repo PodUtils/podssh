@@ -406,8 +406,15 @@ where
             // The server's own words, when it sent a disconnect, name the
             // cause better than the closed stream does.
             let said = disconnect.lock().unwrap_or_else(|e| e.into_inner()).take();
+            let other = record.other_line();
             return Err(HopError::Unreachable(match said {
                 Some(said) => format!("{label}: the server ended the connection: {said}"),
+                // Another service answered, then closed (a reset too): name
+                // its line as a server that stays open is named.
+                None if other.is_some() => format!(
+                    "{label}: no SSH version line came; the server sent {:?} and closed the connection",
+                    other.unwrap_or_default()
+                ),
                 // What happened, not the closed stream's words (T-821): a
                 // proxy on the way can take a target that it cannot reach.
                 None if record.nothing_came() && closed(&e) => format!(

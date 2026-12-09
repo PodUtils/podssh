@@ -128,7 +128,7 @@ sends with its disconnect is not shown at all.
 Read:
 
 - `describe` maps `Disconnect`, `HUP`, `RecvError`, `SendError` and an
-  unexpected EOF to one sentence (`crates/podssh-ssh/src/run.rs:456-462`).
+  unexpected EOF to one sentence (`crates/podssh-ssh/src/run.rs:463-469`).
   `run` prints it first, and the relay's reason second
   (`crates/podssh-ssh/src/run.rs` lines 38-46 at `80f20bf`,
   `crates/podssh-ssh/src/relay_stream.rs:51-67`).
@@ -260,7 +260,7 @@ Read:
   After the upgrade, a relay close ends the run
   (`crates/podssh-ssh/src/run.rs`, lines 38-47 at `981b8fc`).
 - Both reported drops printed `HOST: the connection closed unexpectedly`,
-  which only the SSH handshake prints (`crates/podssh-ssh/src/run.rs:389-417`).
+  which only the SSH handshake prints (`crates/podssh-ssh/src/run.rs:389-424`).
   At that point no request has reached the server.
 - The command starts with the exec, shell or subsystem request
   (`crates/podssh-ssh/src/session.rs:161-196`). `-W` reads stdin only after its
@@ -888,7 +888,7 @@ Read: each hop gets its own name for the check, its host and its port, as
 `crates/podssh-ssh/src/known_hosts.rs:89-96`). `HostKeyAlias` applies to the
 destination only (`crates/podssh-ssh/src/run.rs`, lines 270-273 at `e85e6d2`). The order of
 host-key algorithms comes from the keys recorded for that hop
-(`crates/podssh-ssh/src/run.rs:451-473`). The gate's check "-J through
+(`crates/podssh-ssh/src/run.rs:458-480`). The gate's check "-J through
 OpenSSH to Dropbear" (`scripts/interop.sh:355-356`) passes only when this
 holds: both hops are 127.0.0.1, both keys are Ed25519 and differ, and each
 is recorded under its own port.
@@ -997,7 +997,7 @@ and no other.
   needs an askpass program that it can run, which a noexec sandbox can
   refuse.
 - Read: OpenSSH has no keyword for this. podssh refuses
-  `KnownHostsCommand` (`crates/podssh-cli/src/ssh/options.rs:291-295`,
+  `KnownHostsCommand` (`crates/podssh-cli/src/ssh/options.rs:297-301`,
   `crates/podssh-cli/src/ssh/keywords.rs:142`).
 - Measured, offline (`PODSSH_OFFLINE=1`):
   `podssh ssh --host-key-fingerprint SHA256:abc example.invalid true` gives
@@ -1538,7 +1538,7 @@ Read:
 2. Preferred change: wrap the direct stream in a writer that fails a write
    that makes no progress for 60 s, with the constant of the relay leg
    (`crates/podssh-ws/src/client.rs:45-46`). Only
-   `crates/podssh-cli/src/ssh/transport.rs:313-362` changes, and both roads behave
+   `crates/podssh-cli/src/ssh/transport.rs:313-366` changes, and both roads behave
    the same.
 3. The other change: set `inactivity_timeout` at
    `crates/podssh-ssh/src/run_config.rs:74`. russh resets that timer only in a loop
@@ -3596,7 +3596,7 @@ as the server's are russh's.
   russh's words after (`crates/podssh-ssh/src/session.rs`, lines 62-63 at `582b1bf`), and that
   open has no limit, where the exec's and SFTP's have one (`crates/podssh-ssh/src/exec.rs:85`,
   `crates/podssh-ssh/src/sftp/mod.rs:174`). `describe` reads `Disconnect` and `SendError` as a
-  connection that closed (`crates/podssh-ssh/src/run.rs:459-461`); the session's open does not
+  connection that closed (`crates/podssh-ssh/src/run.rs:466-468`); the session's open does not
   call it. The other opens give one line for each error alike (read at `582b1bf`:
   `crates/podssh-ssh/src/exec.rs` line 84, `crates/podssh-ssh/src/mux/msession.rs` line 65,
   `crates/podssh-ssh/src/sftp/mod.rs` line 170, `crates/podssh-cli/src/ping/far.rs` line 51).
@@ -6431,12 +6431,12 @@ tested in `tpm::tests` with a transport that answers `TPM2_CreatePrimary` with `
 
 - Read: the parser of a keyword (`crates/podssh-cli/src/ssh/options.rs:132`) gave each keyword its value as written;
   only `IdentityFile`, `IdentityAgent`, `ForwardAgent`, `XAuthLocation` and `ControlPath` called `unquote`
-  (`crates/podssh-cli/src/ssh/options_values.rs:77`). OpenSSH splits each line into words (`argv_split`): double
+  (`crates/podssh-cli/src/ssh/options_values.rs:118`). OpenSSH splits each line into words (`argv_split`): double
   quotes group a word and go, for every keyword.
 
 ## Approach
 
-One place: `one_value` (`crates/podssh-cli/src/ssh/options_values.rs:66`) gives a value of one word in double quotes
+One place: `one_value` (`crates/podssh-cli/src/ssh/options_values.rs:107`) gives a value of one word in double quotes
 without them, before any keyword reads it, also before the lists of algorithms. A list, a command and a forward
 (`SPLIT_LATER`: the known_hosts files, `SendEnv`, `SetEnv`, the commands, the forwards) keep their quotes for their own
 reading, which removes them by word, as before. A value of several words stays as given.
@@ -8680,7 +8680,7 @@ by hand beside OpenSSH's `ssh`.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8713,6 +8713,65 @@ at its code by the work.
 Each item: the true line or behaviour, or the manual's sentence, with a table test where items share a rule (items 1
 and 2 with the table of `-o` values; item 6 with the reader of T-1235 where it is the same read).
 
+## Decision
+
+1. Item 1: the four noted keywords (`UpdateHostKeys`, `IPQoS`, `RekeyLimit`, `TCPKeepAlive`) are checked by OpenSSH's
+   own values (`noted_value_bad` in `options_values.rs`), at the one place that keeps a noted keyword, so a bad value is
+   `-o NAME=VALUE: expected ...` (64) wherever it is read. Lost: a check of every noted keyword (the others, `Tunnel`
+   and the rest, have values podssh cannot judge as OpenSSH does without a copy of its tables, and the entry names
+   four).
+2. Item 2: the premise is half right. `-1` is bad in OpenSSH too ("not a number of seconds" is true of it). `0` is a
+   number, and the words were false; but 0 would end each wait of podssh's handshake at once, and `--ConnectTimeout 0`
+   already says "0 would end each wait at once; give 1 second or more". `-o ConnectTimeout=0` says the same. Lost: taking
+   0 as "no limit" as OpenSSH does (its 0 is the system's own limit; podssh always bounds the handshake, so a
+   very large bound would be a second, invented rule).
+3. Item 3: `@127.0.0.1` is a group word, and `127.0.0.1` is a legal group name, so the word stays a group where the
+   settings file has one. Where none does, `hosts::one` (a command that logs in to one host) says that no user is named
+   before the `@` and no group of that name exists, and what to give. Lost: reading `@HOST` as an empty user always
+   (it would hide a group of that name; OpenSSH has no groups).
+4. Item 4: `unknown_name::said`, the one place that edits the lines of a failed first dial, says "could not connect to
+   the jump host HOST:PORT: ..." when `-J` is set. Lost: a change in the relay's own line (its words come from the
+   relay role, which podcrates owns).
+5. Item 5: `Record::other_line` (a first line of another service, with no SSH version line); `run.rs` names it when the
+   handshake ends with it, as a server that stays open is named: "no SSH version line came; the server sent
+   \"HTTP/1.1 400 ...\" and closed the connection". Where nothing came, the T-821 line stays.
+6. Item 6: the reads of `net take FILE`, `relay spec --document` and `relay serve --cert` are T-1235's bounded reader
+   (their "Is a directory" and "No such file" words come from that read); not edited here. Done here, apart from the
+   read: the missing `FILE.sig` of a document (`sign::of_bytes`) says what a signed document is and how to make the
+   signature; `--owner-key` of a missing file or a directory says so in podssh's words (`sign::key_file_line`).
+7. Item 7: `sign::named` (the one reader of an owner's key file that the user names: `net init`, `renew`, `invite`,
+   `mint-token`, `edit` and the rest) now says the line of `podssh_ssh::key_text::readable_by_others`, the function
+   behind `ssh -i`, on stderr as `podssh net: warning: the key file ... can be read by others (mode 0644); using it
+   anyway`, and goes on. No second check.
+8. Item 8: the manual's sentence, not code: the relay role is podcrates'. `pair=NAME` is `p-` and 32 hex digits for a
+   reverse pair, and a reverse session's end has no line (`reverse node gone` ends the node's link). The end line of a
+   reverse session is a gap in the role for COORD-169 to carry.
+9. Item 9: the words are the fault, not the check: the 7 notes hold, and the instruction names a file that a user does
+   not have. `Moved`'s Display now says "found at line N of its section ..., where podssh's facts name line M: it
+   holds" (`podssh-probe`, and `scripts/check-relay-spec.py`, which prints the same line), and the manual says a note
+   line follows ok for a relay of another build.
+
 ## Prove
 
 `cargo test -p podssh-cli` (the tests that the items add), `cargo todo check`, `python scripts/check-repo.py`.
+
+## Done
+
+Merged 2026-12-09, Linux x86_64. Files: `crates/podssh-cli/src/ssh/{options,options_values,options_tests,keywords,
+unknown_name,transport}.rs`, `hosts.rs` and `hosts_tests.rs`, `net/sign.rs`, `crates/podssh-ssh/src/{handshake,
+handshake_tests,run}.rs`, `crates/podssh-probe/src/relay_facts.rs`, `man/notes_relay.rs`, `scripts/check-relay-spec.py`.
+At the merge: the check of `IPQoS` took only four-letter names, so `cs1` was refused (fixed: `af11` to `af43`, `cs0` to
+`cs7`, with `af44` and `cs8` among the bad rows); `keywords.rs`'s test of the noted keywords gave each `yes`, which
+`IPQoS` and `RekeyLimit` now refuse rightly (each takes a value of its own there); and item 4's line was made where the
+direct road logs its dial, not only in `unknown_name::said` (the road returns no line of its own): one `jump_named`.
+Measured: `cargo test -p podssh-cli --lib` 1690 passed, `-p podssh-ssh --lib` 726, `--test ssh_args` 40,
+`ssh_config_file` 24, `jump_hop` 6, `each` 25, `net` 14, `relay_spec` 3 and the other targets that pin these lines
+(`direct_proxy`, `proxy`, `operator`, `ssh_result`, `scp_args`, the `serve_*_openssh` ones); clippy clean;
+`check-relay-spec.py` against the live relay 0 and with `--plant-moved-line` its notes in the new words;
+`relay-spec-agree.py` agrees. Live: `ssh --direct -J root@127.0.0.1:1` says `could not connect to the jump host
+127.0.0.1:1: Connection refused` (255; without `-J` the line is as before); a server that sends `HTTP/1.1 400` and closes
+says `no SSH version line came; the server sent "HTTP/1.1 400 Bad Request" and closed the connection`, while one that
+resets at once still says `Connection reset by peer` (the kernel drops the unread line at a reset: no read can name it);
+`net take` of a document with no `.sig` names the missing file and `ssh-keygen -Y sign -n podssh-net`; `net init` and
+`net renew --owner-key` of a key with mode 0644 say `the key file ... can be read by others (mode 0644); using it
+anyway`. Item 8 (the relay role) changed the manual only; COORD-169 is told that a reverse session's end has no line.

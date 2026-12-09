@@ -82,7 +82,9 @@ pub const RELAY: &[&str] = &[
      document against the facts that podssh was built with (see RELAY FACTS). It prints ok, with the document's \
      lines, its digest and the version that the relay serves. Else it prints a FAIL line for each fact that \
      disagrees, and exits 1: the relay changed something that podssh depends on. With --document FILE, it checks \
-     FILE and reads nothing from the network.",
+     FILE and reads nothing from the network. After ok, a note line follows for each fact that holds at \
+     another line of its section than podssh's facts name: a relay of another build writes its document \
+     with other lines, and nothing is wrong.",
     "podssh relay conform --relay-host HOST[:PORT] checks whether one relay host keeps the contract, by using it. \
      It never checks the default relay unless you name it, as it mints tokens there. Each check is one line: pass, \
      fail or skip, its id, the section of the contract, its time and its words. With --json, one object holds \
@@ -200,7 +202,8 @@ pub const RELAY: &[&str] = &[
      That 403 reads probe 403, not refused. \
      Each \
      line begins with the event's words, then client=ADDR, and target=HOST:PORT where the event has one. A \
-     line of a pair names its client and pair=NAME. Each line ends with at=TIME, in UTC. The first word names the \
+     line of a pair names its client and pair=NAME, which is p- and 32 hex digits for a reverse pair. A reverse \
+     session's end has no line of its own: reverse node gone ends the node's link. Each line ends with at=TIME, in UTC. The first word names the \
      event, so grep finds it. A client that the relay cannot name is client=-. It listens because you ask it to, \
      and PODSSH_LISTEN=no refuses it; Ctrl-C or SIGTERM stops it.",
     "--cover DIR answers the role's own TLS name as a static site from DIR while the tunnel keeps the same \

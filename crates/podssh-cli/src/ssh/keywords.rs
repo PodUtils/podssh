@@ -39,7 +39,7 @@ pub const HONOURED: &[Keyword] = &[
         as -S); it takes the tokens", "/tmp/cm-%C"),
     kw("ControlPersist", "yes|no|TIME", "how long a -N master stays with no client (default no)", "10m"),
     kw("ConnectTimeout", "SECONDS", "the limit on the SSH handshake, and on each answer of the server while \
-        podssh logs in, a question's time left out (default 60)", "30"),
+        podssh logs in, a question's time left out; 0 is refused (default 60)", "30"),
     kw("ConnectionAttempts", "1-100", "rounds over the relay hosts, or dials with --direct (default 1)", "3"),
     kw("DynamicForward", "[BIND:]PORT|PATH", "the same as -D; repeatable", "1080"),
     kw("EscapeChar", "CHAR|^X|none", "the same as -e", "~"),
@@ -186,7 +186,13 @@ mod tests {
     fn each_ignored_keyword_is_accepted_and_noted() {
         for name in IGNORED {
             let mut s = Settings::default();
-            s.apply(&format!("{name}=yes")).unwrap_or_else(|e| panic!("{name}: {e}"));
+            // A value that each takes: IPQoS and RekeyLimit have values of their own (T-1238).
+            let value = match *name {
+                "IPQoS" => "lowdelay",
+                "RekeyLimit" => "default",
+                _ => "yes",
+            };
+            s.apply(&format!("{name}={value}")).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(s.ignored.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), [*name], "{name}");
             assert!(s.noted.is_empty(), "{name}");
         }
@@ -198,7 +204,13 @@ mod tests {
     fn each_noted_keyword_is_accepted_and_kept_for_its_note() {
         for (name, why) in NOTED {
             let mut s = Settings::default();
-            s.apply(&format!("{name}=yes")).unwrap_or_else(|e| panic!("{name}: {e}"));
+            // A value that each takes: IPQoS and RekeyLimit have values of their own (T-1238).
+            let value = match *name {
+                "IPQoS" => "lowdelay",
+                "RekeyLimit" => "default",
+                _ => "yes",
+            };
+            s.apply(&format!("{name}={value}")).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(s.noted.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), [*name], "{name}");
             assert!(s.ignored.is_empty(), "{name}");
             assert!(why.starts_with("podssh "), "{name}: the reason says what podssh does: {why}");

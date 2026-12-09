@@ -103,6 +103,18 @@ fn another_service_s_first_line_is_kept() {
     assert_eq!(side.version.as_deref(), Some("SSH-2.0-OpenSSH_10.0p2"));
 }
 
+/// The line of another service is the record's `other_line` until a version line comes.
+#[test]
+fn the_record_names_another_service_s_line_only_with_no_version() {
+    let record = Record::default();
+    assert_eq!(record.other_line(), None, "nothing came");
+    record.feed(true, b"HTTP/1.1 400 Bad Request\r\n\r\n");
+    assert_eq!(record.other_line().as_deref(), Some("HTTP/1.1 400 Bad Request"));
+    let ssh = Record::default();
+    ssh.feed(true, OPENSSH);
+    assert_eq!(ssh.other_line(), None);
+}
+
 /// A length that no packet of a key exchange has stops the reading, and
 /// the bytes are still counted.
 #[test]

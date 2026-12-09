@@ -114,6 +114,13 @@ impl Record {
         self.lock().came.bytes == 0
     }
 
+    /// The first line of another service, when bytes came and no SSH version
+    /// line did: the far end spoke, and it is no SSH server.
+    pub(crate) fn other_line(&self) -> Option<String> {
+        let seen = self.lock();
+        seen.came.version.is_none().then(|| seen.came.other.clone()).flatten()
+    }
+
     /// The far end's version line, once it came, made safe for a terminal.
     pub(crate) fn version(&self) -> Option<String> {
         self.lock().came.version.clone()

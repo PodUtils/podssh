@@ -3340,10 +3340,10 @@ host runs nothing anywhere.
 ## Premise
 
 - Read: an item of a word is split at the blanks outside braces too, "as a group's line may have
-  them" (`crates/podssh-cli/src/hosts.rs:155-159`, `crates/podssh-cli/src/hosts.rs:184-187`,
-  `crates/podssh-cli/src/hosts.rs:197-217`), for the word of the command line and for a group of
+  them" (`crates/podssh-cli/src/hosts.rs:167-171`, `crates/podssh-cli/src/hosts.rs:196-199`,
+  `crates/podssh-cli/src/hosts.rs:209-229`), for the word of the command line and for a group of
   the settings file alike; `add` knows which of the two it reads
-  (`crates/podssh-cli/src/hosts.rs:109-114`).
+  (`crates/podssh-cli/src/hosts.rs:121-126`).
 - Read: the manual says "a comma list" (`crates/podssh-cli/src/man/notes_each.rs:5-13`), and gives
   a group's hosts as "a list of the same kind" (`crates/podssh-cli/src/man/notes_each.rs:14-21`):
   no part of it states the blanks.

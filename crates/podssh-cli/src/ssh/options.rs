@@ -13,8 +13,8 @@ use super::keywords;
 #[path = "options_values.rs"]
 mod values;
 pub(super) use values::words;
+use values::{noted_value_bad, parse_seconds, unknown, unquote};
 pub use values::{parse_port, yes_no};
-use values::{parse_seconds, unknown, unquote};
 
 /// What `-o` set, before defaults. For single values the first one given
 /// wins, as in OpenSSH; lists accumulate.
@@ -198,9 +198,15 @@ impl Settings {
                 set(&mut self.alive_interval, parse_seconds(value).ok_or_else(|| bad("not a number of seconds"))?)
             }
             "serveralivecountmax" => set(&mut self.alive_count, value.parse().map_err(|_| bad("not a number"))?),
+            // 0 is a number, and OpenSSH takes it; podssh always bounds the
+            // handshake, so its words say that (as --ConnectTimeout's do).
             "connecttimeout" => set(
                 &mut self.connect_timeout,
-                parse_seconds(value).filter(|s| *s > 0).ok_or_else(|| bad("not a number of seconds"))?,
+                match parse_seconds(value) {
+                    Some(0) => return Err(bad("0 would end each wait at once; give 1 second or more")),
+                    Some(seconds) => seconds,
+                    None => return Err(bad("not a number of seconds")),
+                },
             ),
             "connectionattempts" => set(
                 &mut self.connection_attempts,
@@ -297,7 +303,12 @@ impl Settings {
                 return Err(format!("-o {name}: an ssh_config block keyword, not an option"))
             }
             "ignoreunknown" => set(&mut self.ignore_unknown, value.to_string()),
-            k if keywords::noted(k).is_some() => keep_first(&mut self.noted, Given::new(name, value, place)),
+            k if keywords::noted(k).is_some() => {
+                if let Some(expected) = noted_value_bad(k, value) {
+                    return Err(bad(expected));
+                }
+                keep_first(&mut self.noted, Given::new(name, value, place))
+            }
             k if keywords::is_ignored(k) => keep_first(&mut self.ignored, Given::new(name, value, place)),
             k if self.ignores_unknown(k) => keep_first(&mut self.ignored, Given::new(name, value, place)),
             _ => return Err(unknown(name)),

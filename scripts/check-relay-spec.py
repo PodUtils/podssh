@@ -354,8 +354,8 @@ def check(facts: dict, spec_lines: list[str]) -> tuple[list[str], list[dict]]:
 def note_line(entry: dict) -> str:
     """A note as `podssh relay spec` prints it."""
     section = json.dumps(entry["section"], ensure_ascii=False)
-    return (f"note {entry['fact']}: at line {entry['to']} of its section {section}, not at line "
-            f"{entry['from']}: move the line in the facts file")
+    return (f"note {entry['fact']}: found at line {entry['to']} of its section {section}, where podssh's facts "
+            f"name line {entry['from']}: it holds")
 
 
 PLANTS = {

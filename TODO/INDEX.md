@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1169 entries: 5 open, 20 partial, 23 blocked, 1121 done.**
+**1169 entries: 4 open, 20 partial, 23 blocked, 1122 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 1 | 4 | 7 | 154 | 166 |
 | P2 | 2 | 13 | 7 | 428 | 450 |
-| P3 | 2 | 3 | 9 | 535 | 549 |
-| **All** | 5 | 20 | 23 | 1121 | 1169 |
+| P3 | 1 | 3 | 9 | 536 | 549 |
+| **All** | 4 | 20 | 23 | 1122 | 1169 |
 
 ## Entries
 
@@ -1244,4 +1244,4 @@ repository and CI).
 | [T-1235](mesh.md) | P1 | S | M10 | defect | open | `net take`, `relay spec --document` and `relay serve --cert` read a file with no bound: `/dev/zero` exhausts memory, a FIFO hangs |
 | [T-1236](ssh.md) | P2 | S | M10 | defect | open | `podssh ssh` passes over a `@cert-authority HOST` line on a port other than 22, which OpenSSH honours |
 | [T-1237](ssh.md) | P2 | S | M10 | defect | open | `podssh ssh` after wrong passphrases and passwords says "Permission denied ()" and "no key was offered"; `NumberOfPasswordPrompts=0` still asks |
-| [T-1238](ssh.md) | P3 | S | M10 | chore | open | The smaller lines of the eighth outside pass |
+| [T-1238](ssh.md) | P3 | S | M10 | chore | done | The smaller lines of the eighth outside pass |

@@ -358,7 +358,11 @@ async fn reach_road(resolved: &Resolved, skip: usize, log: &Arc<Log>) -> Result<
                         let direct_proxy = Some(DirectProxy { proxy: proxy.to_string(), heard });
                         return Ok(Reached { direct_proxy, ..Reached::plain(Box::new(watched)) });
                     }
-                    Err(e) => log.error(&crate::pipe::remote::could_not_connect(&target, podssh_ws::text::plain(&e))),
+                    // With -J the dial is the first hop's: named so, not as the destination (T-1238).
+                    Err(e) => {
+                        let line = crate::pipe::remote::could_not_connect(&target, podssh_ws::text::plain(&e));
+                        log.error(&super::unknown_name::jump_named(&opts.jump, line))
+                    }
                 }
             }
             Err(NotReached { lines: Vec::new(), code: sysexits::EX_UNAVAILABLE })

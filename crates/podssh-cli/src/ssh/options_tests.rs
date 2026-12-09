@@ -35,6 +35,50 @@ fn bad_values_and_refused_keywords_are_errors() {
     Settings::default().apply("ProxyCommand=none").unwrap();
 }
 
+/// One rule for the keywords that are noted: OpenSSH's own values pass, any
+/// other is bad (64), never "not applied"; and 0 of ConnectTimeout, a number
+/// that OpenSSH takes, is refused with words that are true of it.
+#[test]
+fn a_value_of_a_noted_keyword_is_checked_and_zero_is_not_called_not_a_number() {
+    let good = [
+        "UpdateHostKeys=ask",
+        "UpdateHostKeys=yes",
+        "TCPKeepAlive=no",
+        "IPQoS=none",
+        "IPQoS=af21 cs1",
+        "IPQoS=af43 cs7",
+        "IPQoS=lowdelay",
+        "IPQoS=0x10",
+        "IPQoS=46",
+        "RekeyLimit=default",
+        "RekeyLimit=1G",
+        "RekeyLimit=512M 1h",
+        "RekeyLimit=default none",
+    ];
+    for line in good {
+        Settings::default().apply(line).unwrap_or_else(|e| panic!("{line}: {e}"));
+    }
+    let bad = [
+        ("UpdateHostKeys=x", "expected yes, no or ask"),
+        ("IPQoS=nonsense", "expected one or two of"),
+        ("IPQoS=af21 cs1 ef", "expected one or two of"),
+        ("IPQoS=af44", "expected one or two of"),
+        ("IPQoS=cs8", "expected one or two of"),
+        ("IPQoS=300", "expected one or two of"),
+        ("RekeyLimit=bad", "expected default, none"),
+        ("RekeyLimit=1G 2 3", "expected default, none"),
+        ("TCPKeepAlive=maybe", "expected yes or no"),
+    ];
+    for (line, words) in bad {
+        let err = Settings::default().apply(line).unwrap_err();
+        assert!(err.starts_with("-o ") && err.contains(words), "{line}: {err}");
+    }
+    let err = Settings::default().apply("ConnectTimeout=0").unwrap_err();
+    assert!(err.contains("0 would end each wait at once") && !err.contains("not a number"), "{err}");
+    assert!(Settings::default().apply("ConnectTimeout=-1").unwrap_err().contains("not a number of seconds"));
+    Settings::default().apply("ConnectTimeout=1").unwrap();
+}
+
 #[test]
 fn ignored_keywords_are_accepted_and_remembered() {
     let mut s = Settings::default();

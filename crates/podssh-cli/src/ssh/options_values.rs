@@ -23,6 +23,47 @@ pub(super) fn parse_seconds(value: &str) -> Option<u64> {
     v.parse::<u64>().ok()
 }
 
+/// Whether `value` is one that OpenSSH reads for `key` (lowercase), one of
+/// the keywords that podssh accepts and does not apply: a bad value is bad
+/// here as there, and not "not applied". `None` where podssh checks none,
+/// else the words of what is expected.
+pub(super) fn noted_value_bad(key: &str, value: &str) -> Option<&'static str> {
+    let v = value.to_ascii_lowercase();
+    let size = |w: &str| {
+        let digits = w.strip_suffix(['k', 'm', 'g']).unwrap_or(w);
+        !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+    };
+    let time = |w: &str| matches!(w, "default" | "none") || crate::ssh::control::seconds(w).is_some();
+    let qos = |w: &str| {
+        let named = matches!(w, "none" | "ef" | "le" | "lowdelay" | "throughput" | "reliability")
+            || matches!(w.as_bytes(), [b'a', b'f', b'1'..=b'4', b'1'..=b'3'] | [b'c', b's', b'0'..=b'7']);
+        let number =
+            w.strip_prefix("0x").map_or_else(|| w.parse::<u8>().is_ok(), |h| u8::from_str_radix(h, 16).is_ok());
+        named || number
+    };
+    let ok = match key {
+        "updatehostkeys" => matches!(v.as_str(), "yes" | "no" | "ask"),
+        "tcpkeepalive" => yes_no(&v).is_some(),
+        "ipqos" => (1..=2).contains(&v.split_whitespace().count()) && v.split_whitespace().all(qos),
+        "rekeylimit" => {
+            let w: Vec<&str> = v.split_whitespace().collect();
+            match w.as_slice() {
+                ["default" | "none"] => true,
+                [bytes] => size(bytes),
+                [bytes, secs] => (matches!(*bytes, "default" | "none") || size(bytes)) && time(secs),
+                _ => false,
+            }
+        }
+        _ => return None,
+    };
+    (!ok).then_some(match key {
+        "updatehostkeys" => "expected yes, no or ask",
+        "tcpkeepalive" => "expected yes or no",
+        "ipqos" => "expected one or two of none, af11 to af43, cs0 to cs7, ef, le, lowdelay, throughput, reliability or a number",
+        _ => "expected default, none, or a size (as 1G) and an optional time",
+    })
+}
+
 /// Space-separated values, as OpenSSH splits them: a space inside double
 /// quotes belongs to its value, and the quotes go.
 pub fn words(value: &str) -> Vec<String> {
