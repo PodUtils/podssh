@@ -119,10 +119,14 @@ fn of_env(
     Ok(Some(Fetch { url, shown, token, file: file.into(), trust, etag: Mutex::new(None) }))
 }
 
-/// The bearer token in `path`: its first line, trimmed; never said.
-fn bearer(path: &std::path::Path) -> Result<Zeroizing<String>, String> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("--derp-keys-token: {}", podssh_ws::text::file_said(path, &e)))?;
+/// The bearer token in `path`: its first line, trimmed; never said. Read at
+/// the start and at each ask, with no wait at the open and a secret file's
+/// bound (T-1239).
+pub(super) fn bearer(path: &std::path::Path) -> Result<Zeroizing<String>, String> {
+    let bytes =
+        super::files::secret_bytes(path, crate::secret_file::MOST).map_err(|why| format!("--derp-keys-token: {why}"))?;
+    // Bytes that are no text hold no token: the check below says so.
+    let text = std::str::from_utf8(&bytes).unwrap_or_default();
     let token = Zeroizing::new(text.lines().next().unwrap_or_default().trim().to_string());
     if token.is_empty() || token.bytes().any(|b| b <= b' ' || b >= 0x7f) {
         return Err(format!(

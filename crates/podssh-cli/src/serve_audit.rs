@@ -40,12 +40,14 @@ pub fn verify(args: &ServeArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32
         let _ = writeln!(err, "podssh serve: --audit-verify checks a log and serves nothing: give it alone");
         return EXIT_USAGE;
     }
-    let opened = std::fs::File::open(file);
-    let verdict = opened.and_then(|f| chain::verify(&mut BufReader::new(f)));
+    // No wait at the open: a FIFO with no writer or a device is refused at
+    // once (T-1239); the log is read as a stream, as it grows for ever.
+    let opened = crate::secret_file::open_public(Path::new(file));
+    let verdict = opened.and_then(|(f, _)| chain::verify(&mut BufReader::new(f)));
     let verdict = match verdict {
         Ok(verdict) => verdict,
         Err(e) => {
-            let why = podssh_ws::text::file_said(Path::new(file), &e);
+            let why = crate::secret_file::public_said(Path::new(file), &e);
             let _ = writeln!(err, "podssh serve: --audit-verify {file}: {why}");
             return EX_NOINPUT;
         }

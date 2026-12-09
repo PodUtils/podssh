@@ -3,7 +3,7 @@
 //! of the setup (78), with its line named; a field that podssh does not
 //! know is refused there, never ignored.
 
-use std::io::Read;
+use std::path::Path;
 
 use podssh_ssh::policy::{parse, Policy, MAX_BYTES};
 
@@ -12,12 +12,15 @@ use crate::relay_settings::Refusal;
 /// The policy in the file `path`.
 pub fn load(path: &str) -> Result<Policy, Refusal> {
     let refused = |why: String| Refusal::config(format!("--policy {path}: {why}"));
-    // "no such file", in the words of each other file flag.
-    let opened = std::fs::File::open(path);
-    let file = opened.map_err(|e| refused(podssh_ws::text::file_said(std::path::Path::new(path), &e)))?;
-    let mut bytes = Vec::new();
-    // One byte past the bound, so that a longer file is said to be one.
-    file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(|e| refused(podssh_ws::text::said(&e)))?;
+    // No wait at the open: a FIFO with no writer, a device or a directory
+    // is refused at once, in the words of each other file flag (T-1239).
+    let bytes = crate::secret_file::read_public(Path::new(path), MAX_BYTES as u64).map_err(|e| {
+        if crate::secret_file::too_large(&e) {
+            refused(format!("more than the {MAX_BYTES} bytes that a policy file may have"))
+        } else {
+            refused(crate::secret_file::public_said(Path::new(path), &e))
+        }
+    })?;
     parse(&bytes).map_err(|e| refused(e.to_string()))
 }
 

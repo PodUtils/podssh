@@ -93,14 +93,11 @@ pub(super) fn tokens(rows: &[String], env: impl Fn(&str) -> Option<String>) -> R
 /// [`SECRET_MOST`] stop the start (78).
 fn read(flag: &str, file: &str) -> Result<Vec<u8>, Refusal> {
     let path = PathBuf::from(file);
-    let size = std::fs::metadata(&path)
-        .map_err(|e| Refusal::config(format!("{flag}: {}", podssh_ws::text::file_said(&path, &e))))?
-        .len();
-    if size > SECRET_MOST {
-        return Err(Refusal::config(format!("{flag}: {size} bytes, more than a secret's {SECRET_MOST}")));
-    }
-    let mut secret = std::fs::read(&path)
-        .map_err(|e| Refusal::config(format!("{flag}: {}", podssh_ws::text::file_said(&path, &e))))?;
+    // The size of the name was no bound: `/dev/zero` says 0 and reads for
+    // ever, and a FIFO with no writer held the start (T-1239).
+    let secret =
+        super::files::secret_bytes(&path, SECRET_MOST).map_err(|why| Refusal::config(format!("{flag}: {why}")))?;
+    let mut secret = secret.to_vec();
     if secret.ends_with(b"\n") {
         secret.pop();
         if secret.ends_with(b"\r") {

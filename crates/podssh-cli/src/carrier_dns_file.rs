@@ -211,19 +211,17 @@ fn owner_alone(_path: &std::path::Path, opened: &std::fs::File) -> Result<(), St
 /// FILE read and checked, before anything connects: each name known, the
 /// zone one that a name of the road fits under, each value in its bound.
 pub(crate) fn read(file: &str) -> Result<Spec, Refusal> {
-    use std::io::Read as _;
+    use crate::secret_file::{open_public, public_said, read_open_public, too_large};
     let path = PathBuf::from(file);
-    let opened =
-        std::fs::File::open(&path).map_err(|e| config(file, format!("the file: {}", podssh_ws::text::said(&e))))?;
+    let said = |e: std::io::Error| match too_large(&e) {
+        true => config(file, format!("the file is over {FILE_MOST} bytes")),
+        false => config(file, format!("the file: {}", public_said(&path, &e))),
+    };
+    // No wait at the open: a FIFO with no writer, a device or a directory
+    // is refused at once (T-1239); the owner is read on the open file.
+    let (opened, meta) = open_public(&path).map_err(said)?;
     owner_alone(&path, &opened).map_err(|why| config(file, why))?;
-    let mut bytes = Vec::new();
-    opened
-        .take(FILE_MOST + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| config(file, format!("the file: {}", podssh_ws::text::said(&e))))?;
-    if bytes.len() as u64 > FILE_MOST {
-        return Err(config(file, format!("the file is over {FILE_MOST} bytes")));
-    }
+    let bytes = read_open_public(&opened, &meta, FILE_MOST).map_err(said)?;
     let text = String::from_utf8(bytes).map_err(|_| config(file, "not UTF-8 text"))?;
     let found = numbered(&text).map_err(|why| config(file, why))?;
     for Line { at, name, value } in &found {

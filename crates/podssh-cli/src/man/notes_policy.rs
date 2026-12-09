@@ -29,7 +29,8 @@ pub const GRAMMAR: &str = "The file is in the grammar of ssh-audit, whose policy
      dh_modulus_sizes is JSON too, and the older lines hostkey_size_ALG, cakey_size_ALG and dh_modulus_size_KEX \
      are read. A size must be equal, or at least as large with allow_larger_keys = true. client policy = true \
      judges a client, so it finds a mismatch on a server. An unknown key, a key given twice, or a value that does \
-     not read is refused with its line (78).";
+     not read is refused with its line (78). A FILE that is no regular file, such as a FIFO, or past 1 MiB is \
+     refused at once (78).";
 
 /// What the verdict reads, and what it says.
 pub const VERDICT: &str = "A size is read on the key that came, of the type that the exchange agreed. A key of \
