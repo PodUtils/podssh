@@ -8682,6 +8682,25 @@ progress line said already can be named twice.
 
 `cargo test -p podssh-relay --lib open` and `cargo test -p podssh-cli --test io_error_lines`.
 
+## Correction
+
+The Premise's `open.rs:68` documents `words`, but the print of the end goes through `Heard::words` (T-1126), which
+already drops a line that a shown note said, by a match of words (`crates/podssh-relay/src/open.rs`, `Heard::words`;
+its callers: `crates/podssh-cli/src/ssh/transport.rs:250`, `pipe/gateway.rs:64`, `pipe/relay.rs:90`). `Tried::noted`
+says only that `pod-relay` emitted a note, and a note that the log level hides (`-o LogLevel=ERROR`) leaves its line to
+the end, so the mark alone cannot replace the sink's own knowledge of what was shown.
+
+## Done
+
+`Heard::words` takes `Failure::lines_unsaid` once a note was shown (the crate's `noted` marks name the hosts; each hint
+of the last error stays) and `Failure::lines` while none was shown; the match of words stays beside it for a note that
+the crate did not mark. The plain `words` (doctor, `words_tests`) keeps `Failure::lines`: no note preceded it. A test of
+a failure over two hosts, one noted and said: the last line names the other host alone, each hint kept, and a hidden
+note leaves both hosts. UNVERIFIED: `cargo test -p podssh-relay --lib open` and
+`cargo test -p podssh-cli --test io_error_lines` (the latter is a scan of source text; this change adds no
+`io::Error` print, so it is not touched).
+
+
 # T-1202: `--lease-file` and a relay session budget, the settings that pod-relay v0.91.0 offers
 
 **Source:** the take of podcrates `v0.91.0`, 2026-12-09 (the worker's notes)

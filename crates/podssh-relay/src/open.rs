@@ -108,11 +108,16 @@ impl Heard {
     }
 
     /// The lines of `failure` for `target`, as [`words`] gives them, less
-    /// each line that a note already said in the same words.
+    /// each host that a note already said. Once a note was shown, the marks
+    /// of `pod-relay` (`Tried::noted`) say which hosts: `Failure::lines_unsaid`,
+    /// with each hint kept. A line that a shown note said in the same words
+    /// also goes, for a note that the crate did not mark. With no note shown
+    /// (`-o LogLevel=ERROR`) the end says every host.
     pub fn words(&self, failure: &Failure, target: &str) -> Vec<String> {
         let said = self.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let unsaid = |line: &String| !said.contains(&podssh_ws::text::plain(&named(line)));
-        failure.lines(target).into_iter().filter(unsaid).map(|line| word(failure, &line)).collect()
+        let lines = if said.is_empty() { failure.lines(target) } else { failure.lines_unsaid(target) };
+        lines.into_iter().filter(unsaid).map(|line| word(failure, &line)).collect()
     }
 }
 
@@ -176,5 +181,24 @@ mod words_tests {
             assert!(lines.iter().all(|l| !l.contains("os error")), "{lines:?}");
             assert_eq!(lines, words(&failure, "host:22")[all.len() - left..], "the end keeps its order");
         }
+    }
+
+    /// T-1201: with a note shown, the end follows the crate's marks: the host
+    /// that a note said is gone, the other host stays alone, and the hints
+    /// of the last error are kept.
+    #[test]
+    fn the_end_names_the_host_that_no_note_said_with_each_hint() {
+        let mut failure = refused(&["a.example", "b.example"]);
+        failure.attempts[0].noted = true;
+        let all = failure.lines("host:22");
+        let heard = Heard::default();
+        heard.say(&all[0], true);
+        let lines = heard.words(&failure, "host:22");
+        assert!(lines[0].starts_with("b.example:"), "{lines:?}");
+        assert!(!lines.iter().any(|l| l.contains("a.example")), "{lines:?}");
+        assert_eq!(lines.len(), all.len() - 1, "each hint stays: {lines:?}");
+        let hidden = Heard::default();
+        hidden.say(&all[0], false);
+        assert_eq!(hidden.words(&failure, "host:22"), words(&failure, "host:22"), "a hidden note leaves its line");
     }
 }
