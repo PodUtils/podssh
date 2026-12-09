@@ -160,7 +160,7 @@ impl<'a> Roads<'a> {
         if let Some((dialer, asked)) = &self.derp {
             // A kept ticket is the fallback: only when each road before it failed.
             let start = if *asked { Start::After(HEAD_START) } else { Start::WhenAllFailed };
-            list.push((start, Box::pin(async move { dialer.link().await.map(Road::Derp).map_err(|e| said(&e)) })));
+            list.push((start, Box::pin(async move { super::derp::wait::first(dialer).await.map(Road::Derp) })));
             kinds.push(Kind::Derp);
         }
         if let Some((dialer, asked)) = &self.opentunnel {

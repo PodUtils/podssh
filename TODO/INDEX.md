@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1150 entries: 4 open, 21 partial, 23 blocked, 1102 done.**
+**1150 entries: 3 open, 21 partial, 23 blocked, 1103 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 1 | 4 | 6 | 151 | 162 |
+| P1 | 0 | 4 | 6 | 152 | 162 |
 | P2 | 0 | 12 | 9 | 419 | 440 |
 | P3 | 3 | 5 | 8 | 528 | 544 |
-| **All** | 4 | 21 | 23 | 1102 | 1150 |
+| **All** | 3 | 21 | 23 | 1103 | 1150 |
 
 ## Entries
 
@@ -1214,7 +1214,7 @@ repository and CI).
 | [T-1205](relay.md) | P2 | S | M10 | defect | done | `relay_serve_h2::a_refused_connect_with_a_key_is_reset_and_without_one_says_its_status` fails at random |
 | [T-1206](relay.md) | P3 | S | M10 | defect | done | A hostc server that the user names (`PODSSH_HOSTC=URL`) has its tunnel names worded as localhost.run's |
 | [T-1207](serve.md) | P1 | S | M10 | defect | done | `podssh up --service` leaves lingering off, so the node stops at the user's last logout and does not start at boot |
-| [T-1208](serve.md) | P1 | S | M10 | defect | open | `podssh ssh NAME` to a node that is offline waits on the DERP road with no limit and says nothing |
+| [T-1208](serve.md) | P1 | S | M10 | defect | done | `podssh ssh NAME` to a node that is offline waits on the DERP road with no limit and says nothing |
 | [T-1209](ssh.md) | P1 | S | M10 | defect | done | `podssh agent lock` with an empty password says "Agent locked." and locks nothing |
 | [T-1210](ssh.md) | P2 | S | M10 | defect | done | `podssh keygen -H -f FIFO` and `keygen -R HOST -f FIFO` hang |
 | [T-1211](ssh.md) | P2 | S | M10 | defect | partial | `podssh agent add` and `keygen -s` take a private key that others can read, with no word |

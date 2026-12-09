@@ -243,6 +243,16 @@ pub(super) async fn connect(
     };
     let through: Vec<String> = dialer.servers().iter().map(ToString::to_string).collect();
     log.verbose(&format!("connecting to {shown} over the DERP road, through {}", through.join(", then ")));
+    // The node's first answer, in a bound of podssh's own: an offline node
+    // never fails a link at once, so the run would wait with no line.
+    let first = match wait::first(&dialer).await {
+        Ok(link) => link,
+        Err(why) => {
+            log.error(&format!("{shown}: the DERP road: {why}"));
+            dialer.close().await;
+            return EXIT_FAILURE;
+        }
+    };
     let (ssh_end, layer_end) = tokio::io::duplex(PIPE);
     let say = |line: Line| match line {
         Line::Always(text) => log.info(&format!("{shown}: {text}")),
@@ -275,7 +285,7 @@ pub(super) async fn connect(
     // end, the layer sends `CLOSE` on the link that it has.
     let (code, carried, failed) = tokio::join!(
         Box::pin(podssh_ssh::run(ssh_end, opts, None, log.clone())),
-        Box::pin(derp::client::carry_heard(&dialer, layer_app, settings, note, hearing)),
+        Box::pin(wait::carry(&dialer, first, layer_app, settings, note, hearing)),
         session
     );
     if let Some(server) = dialer.server().await {
@@ -289,7 +299,7 @@ pub(super) async fn connect(
     }
     if code == EXIT_FAILURE {
         let why = match carried {
-            Err(why) => Some(why.to_string()),
+            Err(why) => Some(why),
             Ok(outcome) => crate::layered::why_ended(outcome),
         };
         if let Some(why) = why {
@@ -323,6 +333,14 @@ pub(crate) async fn reach(
         dialer(ticket, servers, trust, log, &shown).map_err(|why| not(why, crate::exitmap::sysexits::EX_USAGE))?;
     let through: Vec<String> = dialer.servers().iter().map(ToString::to_string).collect();
     log.verbose(&format!("connecting to {shown} over the DERP road, through {}", through.join(", then ")));
+    // As `connect`: the node's first answer in podssh's bound, before SSH.
+    let first = match wait::first(&dialer).await {
+        Ok(link) => link,
+        Err(why) => {
+            dialer.close().await;
+            return Err(not(format!("the DERP road: {why}"), crate::exitmap::sysexits::EX_UNAVAILABLE));
+        }
+    };
     let (ssh_end, layer_end) = tokio::io::duplex(PIPE);
     let pin_say = {
         let (log, shown) = (log.clone(), shown.clone());
@@ -345,12 +363,12 @@ pub(crate) async fn reach(
                 None => None,
             }
         };
-        let carry = derp::client::carry_heard(&dialer, layer_app, settings, note, Arc::new(Hearing::default()));
+        let carry = wait::carry(&dialer, first, layer_app, settings, note, Arc::new(Hearing::default()));
         let (carried, failed) = tokio::join!(Box::pin(carry), session);
         if let Some((fault, why)) = failed.as_ref().and_then(|e| crate::channel::judged(e, me.as_deref())) {
             log.error(&format!("{task_shown}: {why}"));
             crate::ssh::result::channel_failed(&fault);
-        } else if let Some(why) = carried.map_or_else(|e| Some(podssh_ws::text::said(&e)), crate::layered::why_ended) {
+        } else if let Some(why) = carried.map_or_else(Some, crate::layered::why_ended) {
             log.error(&format!("{task_shown}: {why}"));
         }
         dialer.close().await;
@@ -359,6 +377,10 @@ pub(crate) async fn reach(
     let stream: Box<dyn super::transport::Duplex> = Box::new(ssh_end);
     Ok(super::transport::Reached { stream, relay: None, direct_proxy: None, direct: false, layer: Some(done) })
 }
+
+// The bound of the node's first answer (T-1208), and the carriage after it.
+#[path = "derp_wait.rs"]
+pub(crate) mod wait;
 
 #[cfg(test)]
 mod tests {
