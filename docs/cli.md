@@ -2581,7 +2581,13 @@ them (T-197; `crates/podssh-cli/src/job/`).
   host whose first label is `ntfy`; through `HTTPS_PROXY` (the one outbound
   request the user asked for, rule 2 of `AGENTS.md`), 5 s each, once more on
   a failure, a failed hook one line with the scheme and host alone (the path
-  and the query may hold a token) while the stream goes on.
+  and the query may hold a token) while the stream goes on. argv shows
+  `--notify-url` to other users (T-1186), so the URL also comes from
+  `--notify-url-file FILE` (its first line; the file as a key's: yours,
+  closed to others, no link, read by `crate::secret_file`) and from
+  `PODSSH_NOTIFY_URL` (only with the protocol). The flag wins, then the file,
+  then the variable; the two flags together are 64, a bad file or variable
+  78, each naming the file or the variable, never the URL.
 - `wait HOST ID` reads the job's state every 5 s, each read a call of its
   own, and exits with the job's status, or 255 for a job that is lost.
   After a lost connection it connects again, 5 times in a row at most,

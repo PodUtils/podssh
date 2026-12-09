@@ -230,6 +230,15 @@ fn the_hook_and_the_protocol_are_for_events_and_go_together() {
         ("log", true, None, "--status-protocol goes with podssh job events"),
         ("wait", false, Some("https://e.org/x"), "--notify-url goes with podssh job events"),
     ];
+    let mut twice = args(&["events", "web1", "abcd1234"], false);
+    (twice.status_protocol, twice.notify_url, twice.notify_file) =
+        (true, Some("https://e.org/x".into()), Some("f".into()));
+    assert!(action(&twice).expect_err("a refusal").contains("not both"));
+    let mut file = args(&["events", "web1", "abcd1234"], false);
+    file.notify_file = Some("f".into());
+    assert!(action(&file).expect_err("a refusal").contains("--notify-url-file fires"));
+    file.subcommand = Some("wait".into());
+    assert!(action(&file).expect_err("a refusal").contains("--notify-url-file goes with"));
     for (sub, protocol, url, says) in rows {
         let mut a = args(&[sub, "web1", "abcd1234"], false);
         a.status_protocol = *protocol;

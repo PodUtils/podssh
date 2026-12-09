@@ -43,6 +43,8 @@ pub struct JobArgs {
     /// `--status-protocol` and `--notify-url URL` of `events` (T-1171).
     pub status_protocol: bool,
     pub notify_url: Option<String>,
+    /// `--notify-url-file FILE` (T-1186): the URL on its first line.
+    pub notify_file: Option<String>,
     /// The connection flags, read as `ssh` reads them: `job`'s rows share
     /// their ids. The destination is the host.
     pub ssh: SshArgs,
@@ -73,6 +75,7 @@ impl JobArgs {
             jsonl: flag("jsonl"),
             status_protocol: flag("status-protocol"),
             notify_url: one("notify-url"),
+            notify_file: one("notify-url-file"),
             ssh: SshArgs::from_matches(m),
             refused,
         }
@@ -224,6 +227,7 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
         (args.jsonl, "--jsonl", &["log --follow"][..]),
         (args.status_protocol, "--status-protocol", &["events"][..]),
         (args.notify_url.is_some(), "--notify-url", &["events"][..]),
+        (args.notify_file.is_some(), "--notify-url-file", &["events"][..]),
     ] {
         // `log --follow` is `log` with the flag.
         let fits = |one: &&str| *one == sub || (*one == "log --follow" && sub == "log" && args.follow);
@@ -248,11 +252,15 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
         ("stop", [one]) => Ok(Action::Stop(id(one)?)),
         ("wait", [one]) => Ok(Action::Wait { id: id(one)?, timeout: timeout(args)? }),
         ("events", [one]) => {
+            if args.notify_url.is_some() && args.notify_file.is_some() {
+                return Err("give --notify-url or --notify-url-file, not both".into());
+            }
             if let Some(url) = &args.notify_url {
                 super::notify::check(url)?;
-                if !args.status_protocol {
-                    return Err("--notify-url fires on a blocked job, which only --status-protocol reads".into());
-                }
+            }
+            if (args.notify_url.is_some() || args.notify_file.is_some()) && !args.status_protocol {
+                let flag = if args.notify_file.is_some() { "--notify-url-file" } else { "--notify-url" };
+                return Err(format!("{flag} fires on a blocked job, which only --status-protocol reads"));
             }
             let (osc, notify) = (args.status_protocol, args.notify_url.clone());
             Ok(Action::Events { id: id(one)?, timeout: timeout(args)?, osc, notify })

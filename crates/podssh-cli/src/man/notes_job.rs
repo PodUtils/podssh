@@ -70,9 +70,21 @@ pub const JOB: &[&str] = &[
      text for a host whose first label is ntfy. The post goes through HTTPS_PROXY, takes 5 s at most, and is \
      made once more when it failed. A failure is one line with the host alone, never the path or the query, and \
      the stream goes on. The job's own host needs no tool for it.",
+    "A webhook's path or an ntfy topic is a secret, and argv shows --notify-url to the other users of the host. \
+     Prefer --notify-url-file FILE, whose first line is the URL. The file must be yours and closed to others, as \
+     a key file is. Else set PODSSH_NOTIFY_URL, which counts only with --status-protocol. The flag wins, then the \
+     file, then the variable. Two flags at once give 64. A bad file or variable gives 78 and names itself, never the URL.",
     "The exit status is that of podssh ssh: 0; 64 for a usage error and 78 for a setting, before anything connects; \
      255 when the host cannot be reached or logged in to, has no tmux, has no such job, or gives no answer. 255 also \
      when a job of --no-tmux runs on after its stop. wait, events and log --follow give the job's status, or 75 at their \
      --timeout. fetch gives 73, as podssh cp does, when DIR or a file in it cannot be made here. It gives 255 when \
      a file of the host cannot be read.",
 ];
+
+/// The variable of the hook's URL, in ENVIRONMENT (T-1186).
+pub(super) const VARIABLES: &[(&[&str], &str)] = &[(
+    &["PODSSH_NOTIFY_URL"],
+    "The URL that podssh job events posts each blocked event to, with --status-protocol. Unset or blank: no hook. \
+      It is no argv, so other users of the host cannot see it. --notify-url and --notify-url-file win over it. \
+      A bad URL gives 78 and the line names this variable alone.",
+)];

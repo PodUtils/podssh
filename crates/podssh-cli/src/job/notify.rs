@@ -21,7 +21,13 @@ const URL_MOST: usize = 2048;
 /// A URL that `--notify-url` takes: `http` or `https`, a host, no control
 /// character or space, [`URL_MOST`] bytes at most.
 pub fn check(url: &str) -> Result<(), String> {
-    let bad = |why: &str| Err(format!("--notify-url: {why}"));
+    check_as("--notify-url", url)
+}
+
+/// [`check`] with the name of where the URL came from, which a refusal says
+/// in the place of the URL.
+fn check_as(source: &str, url: &str) -> Result<(), String> {
+    let bad = |why: &str| Err(format!("{source}: {why}"));
     if url.len() > URL_MOST || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return bad(&format!("give one URL of {URL_MOST} bytes at most, with no space or control character"));
     }
@@ -29,6 +35,36 @@ pub fn check(url: &str) -> Result<(), String> {
         Some(_) => Ok(()),
         None => bad("give an http:// or https:// URL with a host"),
     }
+}
+
+/// The variable that holds the hook's URL (T-1186): argv shows a flag's
+/// value to every user of the host, a variable's value to the user alone.
+pub const URL_ENV: &str = "PODSSH_NOTIFY_URL";
+
+/// The hook's URL from its three sources (T-1186), in this order: the flag
+/// `--notify-url` (`flag`, already checked), the first line of the secret
+/// file of `--notify-url-file` (`file`), the variable (`var`, unset when
+/// blank). The refusal is a line and an exit code (78: a file or a variable
+/// is a setting); it names the file or the variable, never the URL.
+pub fn resolve(flag: Option<&str>, file: Option<&str>, var: Option<String>) -> Result<Option<String>, (String, i32)> {
+    if let Some(url) = flag {
+        return Ok(Some(url.to_string()));
+    }
+    let config = crate::secret_file::EXIT;
+    if let Some(path) = file {
+        let source = "--notify-url-file";
+        let text = crate::secret_file::read(std::path::Path::new(path))
+            .map_err(|why| (crate::secret_file::refused(source, &why), config))?;
+        let url = text.lines().next().unwrap_or_default().trim();
+        if url.is_empty() {
+            return Err((format!("{source}: {path} holds no URL on its first line"), config));
+        }
+        check_as(source, url).map_err(|why| (format!("{why} (in {path})"), config))?;
+        return Ok(Some(url.to_string()));
+    }
+    let Some(url) = var.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) else { return Ok(None) };
+    check_as(URL_ENV, &url).map_err(|why| (why, config))?;
+    Ok(Some(url))
 }
 
 /// The scheme and the host (with its port) of `url`: what a line may show.
@@ -137,6 +173,64 @@ mod tests {
         }
         assert!(check(&format!("https://e.org/{}", "a".repeat(URL_MOST))).is_err(), "too long");
         assert!(check("https://e.org/\u{1b}[31m").is_err(), "a control character");
+    }
+
+    /// T-1186: the URL from the flag, the file, then the variable; each
+    /// refusal is 78, names the file or the variable, and never the URL.
+    #[test]
+    fn the_url_comes_from_the_flag_the_file_or_the_variable() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("podssh-notify-{}-{}", std::process::id(), line!()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let make = |name: &str, text: &str, mode: u32| {
+            let path = dir.join(name);
+            std::fs::File::create(&path).unwrap().write_all(text.as_bytes()).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            }
+            let _ = mode;
+            path.display().to_string()
+        };
+        let secret = "https://hooks.example.org/T0/secret";
+        let good = make("good", &format!("{secret}\nsecond line\n"), 0o600);
+        let empty = make("empty", "\n", 0o600);
+        let bad = make("bad", "ftp://hooks.example.org/T0/secret\n", 0o600);
+        let open = make("open", &format!("{secret}\n"), 0o644);
+        let missing = dir.join("missing").display().to_string();
+        let env = |v: &str| Some(v.to_string());
+        let (flag, other) = ("https://e.org/flag", "https://e.org/var");
+        // (flag, file, variable, the URL taken or the words of the refusal)
+        type Case<'a> = (Option<&'a str>, Option<&'a str>, Option<String>, Option<&'a str>);
+        let ok: &[Case] = &[
+            (Some(flag), Some(&good), env(other), Some(flag)),
+            (None, Some(&good), env(other), Some(secret)),
+            (None, None, env(other), Some(other)),
+            (None, None, env("  "), None),
+            (None, None, None, None),
+        ];
+        for (f, file, var, want) in ok {
+            assert_eq!(resolve(*f, *file, var.clone()), Ok(want.map(str::to_string)), "{f:?} {file:?} {var:?}");
+        }
+        let refused: &[(Option<&str>, Option<String>, &str)] = &[
+            (Some(&missing), None, "--notify-url-file"),
+            (Some(&empty), None, "no URL on its first line"),
+            (Some(&bad), None, "http:// or https://"),
+            (None, env("ftp://e.org/x"), "PODSSH_NOTIFY_URL: give an http"),
+            (None, env("https://e.org/a b"), "PODSSH_NOTIFY_URL: give one URL"),
+            #[cfg(unix)]
+            (Some(&open), None, "--notify-url-file"),
+        ];
+        for (file, var, says) in refused {
+            let (why, code) = resolve(None, *file, var.clone()).expect_err("a refusal");
+            assert_eq!(code, 78, "{why}");
+            assert!(why.contains(says), "{says}: {why}");
+            for hidden in ["secret", "T0", "e.org/a b"] {
+                assert!(!why.contains(hidden), "{hidden}: {why}");
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A webhook gets the event; ntfy gets a line of text with the job and

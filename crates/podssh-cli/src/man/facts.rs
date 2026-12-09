@@ -303,6 +303,7 @@ pub fn variables() -> impl Iterator<Item = &'static (&'static [&'static str], &'
         .chain(super::notes_serve_service::VARIABLES)
         .chain(super::notes_serve_node::VARIABLES)
         .chain(super::notes_keygen::VARIABLES)
+        .chain(super::notes_job::VARIABLES)
         .chain(net::VARIABLES)
         .chain(terminal::VARIABLES)
 }

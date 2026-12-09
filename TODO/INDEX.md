@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1122 entries: 15 open, 22 partial, 20 blocked, 1065 done.**
+**1122 entries: 14 open, 22 partial, 20 blocked, 1066 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 6 | 6 | 5 | 139 | 156 |
-| P2 | 8 | 13 | 7 | 402 | 430 |
+| P2 | 7 | 13 | 7 | 403 | 430 |
 | P3 | 1 | 3 | 8 | 520 | 532 |
-| **All** | 15 | 22 | 20 | 1065 | 1122 |
+| **All** | 14 | 22 | 20 | 1066 | 1122 |
 
 ## Entries
 
@@ -1192,7 +1192,7 @@ repository and CI).
 | [T-1183](ssh.md) | P3 | M | M10 | defect | done | The warning of a direct road after the relays can name the relay where a forwarder carried the session |
 | [T-1184](forwarding.md) | P2 | M | M10 | feature | open | A kept forward tries again at once when the host's route changes, not at its next wait |
 | [T-1185](forwarding.md) | P2 | S | M10 | chore | open | A session test of `podssh open`: a localhost URL through OpenSSH's sshd, `BROWSER`, and tmux's passthrough |
-| [T-1186](multi.md) | P2 | S | M10 | defect | open | The hook's URL of `job events` from a file or a variable, never only in argv |
+| [T-1186](multi.md) | P2 | S | M10 | defect | done | The hook's URL of `job events` from a file or a variable, never only in argv |
 | [T-1187](repo.md) | P2 | S | M10 | chore | partial | Move the pins of zig, cargo-zigbuild and cargo-deny to the versions of static-pkgs |
 | [T-1188](serve.md) | P1 | S | M10 | defect | open | `podssh ssh NAME` finds no road to a node that `podssh up` started, until the owner adds its DERP ticket by hand |
 | [T-1189](serve.md) | P2 | S | M10 | defect | open | A key added to `authorized_keys` after serve started is refused with no word of SIGHUP |

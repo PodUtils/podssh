@@ -5549,7 +5549,7 @@ Windows CI (`cargo test -p podssh-cli --lib mux::turn` (Windows and Linux)): two
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5571,6 +5571,23 @@ path and an ntfy topic are secrets: whoever reads one can post to it, or read th
 ## Prove
 
 `cargo test -p podssh-cli --lib job::notify`: each source gives the URL; a file readable by others is refused.
+
+## Done
+
+2026-12-09 (merged by the lead; drafted by a worker). `--notify-url-file FILE` (the first line is the URL; read by
+`crate::secret_file::read`, the reader of every secret file: a regular file of the user, `mode & 0o077 == 0`, no link)
+and `PODSSH_NOTIFY_URL` (counts only with `--status-protocol`, being ambient). Precedence: the flag, the file, the
+variable (`notify::resolve`, called by `run_job`); the two flags together are 64; a refused file, an empty file, a bad
+URL of the file or the variable are 78 and name the flag, the file or the variable, never the URL. The flag table, the
+manual (notes and ENVIRONMENT fact) and `docs/cli.md` say that argv shows `--notify-url`. At the merge the lead gave
+the test's table a type alias (clippy's `type_complexity`).
+
+- `cargo test -p podssh-cli --lib job::`: 40 passed, among them
+  `job::notify::tests::the_url_comes_from_the_flag_the_file_or_the_variable` and
+  `job::tests::the_hook_and_the_protocol_are_for_events_and_go_together`.
+- `--test flag_table` 9, `--test man_page` 12, `--test man_flag_parity` 7, `--test man_json` 4, `--test io_error_lines`
+  6, `--test job_queue` 3: passed. clippy `-D warnings` of the workspace's packages and `cargo fmt --check`: clean.
+- Waits for T-251: a planted defect (a file of mode 0644 taken) in the build image.
 
 # T-1190: The job tests' harness ends the user's own tmux server when the suite runs inside tmux
 

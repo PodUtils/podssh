@@ -69,10 +69,19 @@ pub(crate) fn plan(host: &str, args: &SshArgs, env: &Env) -> Result<Resolved, Re
 /// Run `podssh job`; the process exit code. The answers go to `out`: an ID,
 /// the list, a job's output; podssh's own words go to stderr.
 pub fn run_job(args: &JobArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let action = match action(args) {
+    let mut action = match action(args) {
         Ok(action) => action,
         Err(why) => return Refusal::usage(why).report("job", err),
     };
+    // The hook's URL: the flag, the file, then the variable (T-1186). The
+    // variable alone is ambient, so it counts only where the protocol is on.
+    if let Action::Events { osc, notify, .. } = &mut action {
+        let var = std::env::var(notify::URL_ENV).ok().filter(|_| *osc);
+        match notify::resolve(notify.as_deref(), args.notify_file.as_deref(), var) {
+            Ok(url) => *notify = url,
+            Err((message, code)) => return Refusal { message, code }.report("job", err),
+        }
+    }
     let word = args.host.clone().unwrap_or_default();
     if let Err(refusal) = crate::pins::apply(args.ssh.relay_addr.as_deref()) {
         return refusal.report("job", err);
