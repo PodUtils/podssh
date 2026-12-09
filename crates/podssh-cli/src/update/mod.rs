@@ -190,6 +190,10 @@ impl Options {
 /// binary of this target, checked, in place of `opts.exe`.
 pub async fn update(opts: &Options, check: bool, asked: Option<&Version>, out: &mut dyn Write) -> Result<(), Error> {
     let _ = writeln!(out, "podssh {}, {}: {}", opts.current, opts.target, replace::shown(&opts.exe));
+    // The newest release is this build's own: `--check` still checks its
+    // signature (T-1196), so that "nothing to do" is not said of a release
+    // that this build could not install.
+    let mut at_newest = false;
     let version = match asked {
         Some(version) => version.clone(),
         None => {
@@ -213,6 +217,10 @@ pub async fn update(opts: &Options, check: bool, asked: Option<&Version>, out: &
             // older release or an update; `Same` and `Available` need a pin
             // or a check, so they mean an update here.
             match pod_release::update::plan(&newest, &opts.current, false, false, false) {
+                pod_release::update::Plan::UpToDate if check => {
+                    at_newest = true;
+                    newest
+                }
                 pod_release::update::Plan::UpToDate => {
                     let _ = writeln!(out, "podssh {} is the newest release: nothing to do", opts.current);
                     return Ok(());
@@ -249,6 +257,10 @@ pub async fn update(opts: &Options, check: bool, asked: Option<&Version>, out: &
     signed.verified.sums.get(&name).map_err(|why| Error::NotFound(format!("{tag} has no {name}: {why}")))?;
     if cfg!(feature = "ts") {
         let _ = writeln!(out, "this build has the feature ts, which the release's binary has not");
+    }
+    if check && at_newest {
+        let _ = writeln!(out, "podssh {} is the newest release, signed as expected: nothing to do", opts.current);
+        return Ok(());
     }
     if check {
         let _ = writeln!(out, "podssh update would replace {} with {name} of {tag}", replace::shown(&opts.exe));

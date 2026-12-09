@@ -1584,7 +1584,10 @@ tag (T-967), so "nothing to do" hides that the newest release could not be insta
 
 ## Premise
 
-- UNVERIFIED: where `update --check` stops at the newest (read `crates/podssh-cli/src/update/`).
+- Read: `update` in `crates/podssh-cli/src/update/mod.rs`: `pod_release::update::plan` gives `UpToDate` where this build's
+  version is the newest's, and that arm printed "is the newest release: nothing to do" and returned before `steps::signed`,
+  `--check` or not. `moved` (T-967) wraps only the `signed` call, so it never ran at the newest. Confirmed by reading;
+  the reproduction is the testers' (UNVERIFIED here).
 
 ## Approach
 
@@ -1594,6 +1597,25 @@ tag (T-967), so "nothing to do" hides that the newest release could not be insta
    newest"; decide by what the manual promises (record it in `## Decision`).
 3. A test with a stand-in release index: the newest, signed and not.
 
+## Decision
+
+`--check` at the newest release checks its signature (the first of the Approach's ways), as the manual promises: with this
+build at the newest, `--check` fetches `SHA256SUMS` and its bundle, checks them as for any tag, and says "podssh V is the
+newest release, signed as expected: nothing to do"; a refusal is the line and the code of any other check (T-967's line
+for a release before the move, 65). It reads no binary and replaces nothing. A plain `update` at the newest stays "nothing
+to do" with no fetch: it promises no check, and the existing test pins that no `SHA256SUMS` is asked. Lost: the second
+way (the manual and the line say that the newest is not checked): it would keep a "nothing to do" that hides a newest
+that this build cannot install, which is what the testers found. Lost: a check when this build is newer than the newest
+(a build of `main`): it names no release to install, and a refusal there would fail a build that needs nothing.
+
 ## Prove
 
-`cargo test -p podssh-cli --test update` (or the update module's tests): both rows.
+`cargo test -p podssh-cli --test update` (or the update module's tests): both rows
+(`check_at_the_newest_release_checks_its_signature`: signed as expected; signed under the old name, refused with 65).
+
+## Done
+
+Drafted 2026-12-09 by a drafting agent (nothing built). `update` in `crates/podssh-cli/src/update/mod.rs` checks the
+signature at the newest when `--check` is given (`at_newest`); the notes of update in the manual say so; the test
+`check_at_the_newest_release_checks_its_signature` in `crates/podssh-cli/tests/update.rs`. UNVERIFIED: the test, clippy,
+the manual's tests and `llms.txt`/`llms-full.txt` made again.
