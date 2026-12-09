@@ -2831,6 +2831,30 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   version 3 carries the times in whole seconds from 1970 to 2106 and no
   inode, extended attribute or ACL: those, a far source's hard links, and
   the owner on Windows are not kept.
+- **`--inbox`** (T-1172, `crates/podssh-cli/src/cp/inbox/`) puts one file in
+  a session's inbox on the host and prints its absolute path there, alone, on
+  stdout: `podssh cp --inbox [--session NAME] SRC HOST:`, or with the bytes
+  on stdin, `podssh cp --inbox --stdin-name NAME HOST:`. A terminal that
+  pastes a file, or a process that wants one on the host, calls it and types
+  or reads the path. The inbox is `~/.podssh/inbox/SESSION/` (the session
+  `default` with no `--session`: 1 to 64 letters, digits, `-`, `_` and `.`,
+  no leading dot). Each directory of it is made with mode 0700 and checked
+  with `lstat` (a link is never followed; a mode that lets others in is set
+  back or the upload is refused), each file has mode 0600. The stored name is
+  `MILLISECONDS-NONCE-BASE`: the time, a random 32-bit part (a pid is not
+  unique across PID namespaces) and the base name with `/`, `\` and each
+  control character turned into `_` and a leading dot too, at most 120
+  bytes; `../x` stays a name inside the directory. `--inbox-max BYTES`
+  (default 64M) refuses a file before it is sent (64), and a stream as it
+  passes it; `--inbox-total BYTES` (default 1G) bounds what the session's
+  directory holds, summed from its listing (73); the host's free space is
+  read with `statvfs@openssh.com` where the server has it, and a file needs
+  1 MiB more than its size. The bytes go into `.partial-*` beside the stored
+  name, are synced, and a rename ends it; a failure removes the side file.
+  SFTP only (exit 69 on a host with none); no resume, no digest, none of the
+  other flags of `cp` (64), and `mv` has none. With `--jsonl` one object,
+  `{"event":"inbox","path":...,"bytes":...}`. Removal of an inbox with its
+  session's record waits for T-1165.
 - **`--inplace`** (T-147, `crates/podssh-cli/src/cp/in_place.rs`) writes
   into the destination itself, with no temporary name and no rename: the
   file keeps its inode, so its other hard links and each program that

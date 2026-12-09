@@ -63,6 +63,13 @@ pub fn files() -> Vec<(Vec<String>, String)> {
                 .to_string(),
         ),
         (
+            vec!["~/.podssh/inbox/SESSION/ (on the host)".to_string()],
+            "The inbox of a session on the server, which podssh cp --inbox makes and fills. Its directories have \
+             mode 0700, and each file mode 0600. A file's name holds the time, a random part and the name that \
+             it came with. Nothing removes it: delete what you no longer need."
+                .to_string(),
+        ),
+        (
             vec![cache.to_string()],
             format!(
                 "The cache: the first of these directories that podssh can use. It holds one relay token for \

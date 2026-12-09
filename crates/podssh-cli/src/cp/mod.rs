@@ -31,6 +31,8 @@ pub mod dry;
 mod finish;
 pub mod gauge;
 pub mod in_place;
+// One file into a session's inbox on the host (T-1172).
+mod inbox;
 // Where several sources go (T-935).
 mod into;
 mod lanes;
@@ -134,6 +136,13 @@ pub struct CpArgs {
     pub update: bool,
     pub backup: bool,
     pub suffix: Option<String>,
+    /// `--inbox`, `--session`, `--stdin-name`, `--inbox-max` and
+    /// `--inbox-total` (T-1172).
+    pub inbox: bool,
+    pub session: Option<String>,
+    pub stdin_name: Option<String>,
+    pub inbox_max: Option<String>,
+    pub inbox_total: Option<String>,
 }
 
 impl CpArgs {
@@ -190,6 +199,11 @@ impl CpArgs {
             update: flag("update"),
             backup: flag("backup"),
             suffix: many("suffix").pop(),
+            inbox: flag("inbox"),
+            session: many("session").pop(),
+            stdin_name: many("stdin-name").pop(),
+            inbox_max: many("inbox-max").pop(),
+            inbox_total: many("inbox-total").pop(),
         }
     }
 }
@@ -295,6 +309,12 @@ fn run_copy(
     did: &mut Did,
 ) -> i32 {
     let verb = args.verb;
+    // One file into the inbox is its own run (T-1172).
+    match inbox::Request::of(args, cfg!(windows)) {
+        Ok(Some(req)) => return inbox::run(args, &req, deadline, jsonl, out, err, scope, did),
+        Ok(None) => {}
+        Err(why) => return refuse_as(verb, why, err, did),
+    }
     let mut plan = match plan::plan(&args.paths, cfg!(windows)) {
         Ok(plan) => plan,
         Err(why) => return refuse(verb, why, err, did),
