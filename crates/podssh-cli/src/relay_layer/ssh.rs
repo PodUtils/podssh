@@ -116,9 +116,13 @@ pub(crate) async fn reach(
         return None;
     }
     match told.await {
-        Ok(Begun::Layer(stream)) => {
-            Some(Ok(Reached { stream: Box::new(stream), relay: None, direct_proxy: None, layer: Some(done) }))
-        }
+        Ok(Begun::Layer(stream)) => Some(Ok(Reached {
+            stream: Box::new(stream),
+            relay: None,
+            direct_proxy: None,
+            direct: false,
+            layer: Some(done),
+        })),
         Ok(Begun::Contract) => None,
         Ok(Begun::Failed(not)) => Some(Err(not)),
         // The thread ended before it said anything: the contract's road.

@@ -170,7 +170,9 @@ pub async fn reach(label: &str, text: &str, ask: &crate::channel::Ask, log: &Arc
         let _ = ended.send(());
     });
     match has_started.await {
-        Ok(Ok(())) => Ok(Reached { stream: Box::new(ours), relay: None, direct_proxy: None, layer: Some(done) }),
+        Ok(Ok(())) => {
+            Ok(Reached { stream: Box::new(ours), relay: None, direct_proxy: None, direct: false, layer: Some(done) })
+        }
         Ok(Err(refusal)) => Err(refused(refusal)),
         Err(_) => Err(NotReached {
             lines: vec![format!("{shown}: the leg's task ended before it started")],

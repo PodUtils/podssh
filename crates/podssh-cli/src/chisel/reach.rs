@@ -40,7 +40,13 @@ pub async fn reach(road: &Road, host: &str, port: u16, rounds: u32, log: &Arc<Lo
         match super::link::open(road, host, port, limit).await {
             Ok(stream) => {
                 log.verbose(&format!("the chisel server {shown} carries the session to {target}"));
-                return Ok(Reached { stream: Box::new(stream), relay: None, direct_proxy: None, layer: None });
+                return Ok(Reached {
+                    stream: Box::new(stream),
+                    relay: None,
+                    direct_proxy: None,
+                    direct: false,
+                    layer: None,
+                });
             }
             Err(failed) => {
                 log.error(&format!("could not connect to {target}: {}", failed.line));

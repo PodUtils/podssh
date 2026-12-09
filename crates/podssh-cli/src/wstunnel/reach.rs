@@ -39,7 +39,7 @@ pub async fn reach(road: &Road, host: &str, port: u16, rounds: u32, log: &Arc<Lo
                 let name = shown.clone();
                 let why = move || status.get().and_then(|end| ended(&name, &end));
                 let stream = Box::new(Told::new(carried.stream, why, log.clone()));
-                return Ok(Reached { stream, relay: None, direct_proxy: None, layer: None });
+                return Ok(Reached { stream, relay: None, direct_proxy: None, direct: false, layer: None });
             }
             Err(e) => {
                 log.error(&format!("could not connect to {target}: {}", e.line(&shown)));

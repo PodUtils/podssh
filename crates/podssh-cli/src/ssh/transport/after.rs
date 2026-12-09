@@ -131,7 +131,7 @@ async fn once(
         Ok(read) => {
             log.verbose(&format!("the direct road carried the session to {target}"));
             let stream = Box::new(crate::ssh::banner::Prefixed::new(read, stream));
-            Ok(Reached { stream, relay: None, direct_proxy: None, layer: None })
+            Ok(Reached { direct: true, ..Reached::plain(stream) })
         }
         // A proxy that takes the CONNECT and carries no SSH is no road (T-317).
         Err(why) => Err(failed(match &proxy {
@@ -233,6 +233,14 @@ pub(super) fn both_failed(relay_took: Duration, target: &str, direct_took: Durat
         relay_took.as_secs_f32(),
         direct_took.as_secs_f32()
     )
+}
+
+impl Reached {
+    /// A reach that no relay, proxy, layer or direct road marks; a road sets
+    /// its own fields over it (T-1183).
+    pub fn plain(stream: Box<dyn super::Duplex>) -> Self {
+        Reached { stream, relay: None, direct_proxy: None, direct: false, layer: None }
+    }
 }
 
 #[cfg(test)]

@@ -321,7 +321,9 @@ pub(crate) async fn reach_in(
         let _ = ended.send(());
     }));
     match given.await {
-        Ok(Ok(stream)) => Ok(Reached { stream: Box::new(stream), relay: None, direct_proxy: None, layer: Some(done) }),
+        Ok(Ok(stream)) => {
+            Ok(Reached { stream: Box::new(stream), relay: None, direct_proxy: None, direct: false, layer: Some(done) })
+        }
         Ok(Err(not)) => Err(not),
         Err(_) => Err(NotReached {
             lines: vec![format!("{shown}: the task of the race ended before it handed its stream")],

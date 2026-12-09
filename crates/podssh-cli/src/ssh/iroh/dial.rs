@@ -307,5 +307,5 @@ pub(super) async fn reach(
         let _ = ended.send(());
     });
     let stream: Box<dyn crate::ssh::transport::Duplex> = Box::new(ssh_end);
-    Ok(crate::ssh::transport::Reached { stream, relay: None, direct_proxy: None, layer: Some(done) })
+    Ok(crate::ssh::transport::Reached { stream, relay: None, direct_proxy: None, direct: false, layer: Some(done) })
 }

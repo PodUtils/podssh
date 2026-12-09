@@ -82,7 +82,7 @@ pub(super) async fn reach(
             let said = shown.clone();
             let why = move || status.get().and_then(|end| ended(&said, &end));
             let stream = Box::new(Told::new(stream, why, log.clone()));
-            return Ok(Reached { stream, relay: None, direct_proxy: None, layer: None });
+            return Ok(Reached { stream, relay: None, direct_proxy: None, direct: false, layer: None });
         }
         Err(e) => refusal(&shown, endpoint, &e),
     };

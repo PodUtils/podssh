@@ -5022,7 +5022,7 @@ Endpoint puts a credential in its URL.
   `docs/decisions.md:102` says "in a header or a 0600 file and never in a URL" of the relay's
   tokens. The presigned URL carries an access key id and a signature in its query.
 - Read: the `cf://` road uses podssh-ws's WebSocket client through the proxy
-  (`crates/podssh-cli/src/ssh/cloudflare.rs:256`); an RSA key signs through aws-lc-rs in the
+  (`crates/podssh-cli/src/ssh/cloudflare.rs:262`); an RSA key signs through aws-lc-rs in the
   binary (`deny.toml`, the reason of RUSTSEC-2023-0071); `podssh cp` opens a new session before
   the relay's caps (`docs/relay.md:713-723`), as an hour of EICE would need.
 - Inferred: a proxy that re-terminates TLS passes either road where it passes a WebSocket.
@@ -6050,7 +6050,7 @@ does not depend on them.
 - Read: `Transport::Direct` comes from `--direct` alone
   (`crates/podssh-cli/src/ssh/resolve.rs`, lines 340-346 at `4e2010e`), and else the relay (lines 348-371 at `4e2010e`); its other
   uses are a label (`crates/podssh-cli/src/ssh/servers.rs:92`), the dial
-  (`crates/podssh-cli/src/ssh/transport.rs:309-362`) and a check of `--upgrade`
+  (`crates/podssh-cli/src/ssh/transport.rs:313-361`) and a check of `--upgrade`
   (`crates/podssh-cli/src/ssh/upgrade.rs:59`). The issue's citation of
   the arm began two lines early; it is at `crates/podssh-cli/src/ssh/resolve.rs:309-312`.
 - Read: `docs/design.md:45` says "podssh tries the roads in this order"; for a public sshd, the
@@ -6061,13 +6061,13 @@ does not depend on them.
   and for the split HTTP road (`AGENTS.md:419-447`); a race of the forward and the direct road is
   neither.
 - Read: the direct dial goes through `HTTPS_PROXY` when it is set, with the relay's step limit of
-  20 s (`crates/podssh-cli/src/ssh/transport.rs:371-386`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:35`),
+  20 s (`crates/podssh-cli/src/ssh/transport.rs:370-385`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:35`),
   and names a proxy that takes the CONNECT and sends nothing back (T-317). doctor reads the
   server's version line on port 22, straight out or through the proxy, to say whether plain ssh
   can leave (`crates/podssh-cli/src/doctor/net.rs:196-203`, `:205-322`).
 - Read: `cp`, `each`, `job`, `health`, `containers`, `ping` and the `ssh:` address of `pipe` reach
   their server through the same function as `podssh ssh`
-  (`crates/podssh-cli/src/ssh/transport.rs:169-173`; `crates/podssh-cli/src/cp/link.rs`,
+  (`crates/podssh-cli/src/ssh/transport.rs:173-177`; `crates/podssh-cli/src/cp/link.rs`,
   `crates/podssh-cli/src/each/host.rs`).
 - Read: on the hosts that podssh is built for, the proxy refuses port 22 and a direct dial is
   dropped with no answer (`docs/target-environment.md:21-22`); a cloud container's proxy takes
@@ -8531,7 +8531,7 @@ puts the fallback in its `ok` column without a probe.
 - Read: the fallback follows each failure of the relay whose exit is 69 or 77
   (`crates/podssh-cli/src/forwarder/fallback.rs:93-113`), on by default
   (`crates/podssh-cli/src/forwarder/fallback.rs:57-69`), after the direct road
-  (`crates/podssh-cli/src/ssh/transport.rs:241-278`); the module's own words are that "a target
+  (`crates/podssh-cli/src/ssh/transport.rs:245-282`); the module's own words are that "a target
   that cannot go" ends the run as before (`crates/podssh-cli/src/forwarder/fallback.rs:10-12`).
 - Read: the relay's refusal of a target by its policy (400, a blocked address range) is 77
   (`crates/podssh-cli/src/proxy.rs:418-419`), and each other answer, the 502 of a target that the

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1122 entries: 16 open, 22 partial, 20 blocked, 1064 done.**
+**1122 entries: 15 open, 22 partial, 20 blocked, 1065 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 6 | 6 | 5 | 139 | 156 |
 | P2 | 8 | 13 | 7 | 402 | 430 |
-| P3 | 2 | 3 | 8 | 519 | 532 |
-| **All** | 16 | 22 | 20 | 1064 | 1122 |
+| P3 | 1 | 3 | 8 | 520 | 532 |
+| **All** | 15 | 22 | 20 | 1065 | 1122 |
 
 ## Entries
 
@@ -1189,7 +1189,7 @@ repository and CI).
 | [T-1180](mesh.md) | P2 | S | M10 | feature | done | A bare word that is no member of the net and no host says so when its connection fails |
 | [T-1181](serve.md) | P2 | S | M10 | feature | done | `podssh up` with no NAME takes the member whose key is this host's node key |
 | [T-1182](multi.md) | P2 | S | M10 | defect | done | Two starts of one mux at once on Windows: the second exits 69 where Unix gives 0 |
-| [T-1183](ssh.md) | P3 | M | M10 | defect | open | The warning of a direct road after the relays can name the relay where a forwarder carried the session |
+| [T-1183](ssh.md) | P3 | M | M10 | defect | done | The warning of a direct road after the relays can name the relay where a forwarder carried the session |
 | [T-1184](forwarding.md) | P2 | M | M10 | feature | open | A kept forward tries again at once when the host's route changes, not at its next wait |
 | [T-1185](forwarding.md) | P2 | S | M10 | chore | open | A session test of `podssh open`: a localhost URL through OpenSSH's sshd, `BROWSER`, and tmux's passthrough |
 | [T-1186](multi.md) | P2 | S | M10 | defect | open | The hook's URL of `job events` from a file or a variable, never only in argv |

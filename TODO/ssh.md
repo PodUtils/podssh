@@ -279,7 +279,7 @@ Read:
    that a failure reached: the handshake, the authentication, the session
    request sent, or data moved. Keep the exit codes of OpenSSH.
 2. In `connect_and_run` (`crates/podssh-cli/src/ssh/mod.rs`, lines 99-126 at `97146aa`, which
-   reaches the relay through `crates/podssh-cli/src/ssh/transport.rs:183-244`), open a
+   reaches the relay through `crates/podssh-cli/src/ssh/transport.rs:187-248`), open a
    new relay session and run again only when the failure came before the
    session request, and before `-W` read a byte of stdin.
 3. Decide by the close, with the classification of T-024. The link from the
@@ -1538,7 +1538,7 @@ Read:
 2. Preferred change: wrap the direct stream in a writer that fails a write
    that makes no progress for 60 s, with the constant of the relay leg
    (`crates/podssh-ws/src/client.rs:45-46`). Only
-   `crates/podssh-cli/src/ssh/transport.rs:305-359` changes, and both roads behave
+   `crates/podssh-cli/src/ssh/transport.rs:309-358` changes, and both roads behave
    the same.
 3. The other change: set `inactivity_timeout` at
    `crates/podssh-ssh/src/run_config.rs:74`. russh resets that timer only in a loop
@@ -3312,7 +3312,7 @@ hop's answer with no limit.
   came, and nothing of an SSH server answered on it within 60 s. A hop with no `direct-tcpip`
   refuses the open, and podssh names that at once.
 - Read: `--direct` marks the first byte that comes through a proxy, and a failure with none heard
-  names the proxy (`crates/podssh-cli/src/ssh/transport.rs:104-130`, T-317); a hop's channel has no
+  names the proxy (`crates/podssh-cli/src/ssh/transport.rs:108-134`, T-317); a hop's channel has no
   such mark.
 
 ## Approach
@@ -6551,7 +6551,7 @@ fallback after the relay dials that family alone.
 ## Approach
 
 `--direct` keeps the family: the road of `Transport::Direct` dials through `after::dial` when `-4` or `-6` is given
-(`crates/podssh-cli/src/ssh/transport.rs:325`), so one rule serves both roads. An address of the other family is
+(`crates/podssh-cli/src/ssh/transport.rs:329`), so one rule serves both roads. An address of the other family is
 refused before anything connects (64), as the relay road refuses it. The flags' help says so; "yet" goes.
 
 ## Decision
@@ -6744,7 +6744,7 @@ mode 0644 is used after a warning, where OpenSSH refuses it, and the manual did 
 
 - Read: those lines wrote an `io::Error` with `{e}` (`crates/podssh-cli/src/ssh/local_bind.rs:94`,
   `crates/podssh-cli/src/ssh/control_unix.rs:50`, `crates/podssh-cli/src/ssh/mod.rs:312`,
-  `crates/podssh-cli/src/ssh/transport.rs:358`); `run_words::describe` wrote `{kind:?}`
+  `crates/podssh-cli/src/ssh/transport.rs:357`); `run_words::describe` wrote `{kind:?}`
   (`crates/podssh-ssh/src/run_words.rs:24`); `load` warned of the mode before it knew what the path was.
 
 ## Approach
@@ -8094,7 +8094,7 @@ Merged, built and run by the main session on 2026-12-03 (Linux x86_64, Rust 1.99
 **Milestone:** M10
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8106,7 +8106,7 @@ the split HTTP road (through the relay host) or a forwarder after the relays. Th
 
 - Read: `crates/podssh-cli/src/ssh/tries.rs:69`: the direct road is inferred from `then_direct: true` and
   `reached.relay.is_none()`.
-- Read: `crates/podssh-cli/src/ssh/transport.rs:34-42` (`Reached`): no field says which road carried the stream.
+- Read: `crates/podssh-cli/src/ssh/transport.rs:34-46` (`Reached`): no field says which road carried the stream.
 
 ## Approach
 
@@ -8114,6 +8114,25 @@ the split HTTP road (through the relay host) or a forwarder after the relays. Th
    reads it in place of the inference. Each road's constructor sets it false (about 30 files, the feature-gated ones too).
 2. A table-driven test of the road's words for each kind of `Reached`.
 
+## Decision
+
+`Reached` gets `direct: bool` and a constructor `Reached::plain(stream)` (all fields off, in `transport/after.rs`
+beside the direct road). Sites that carry a relay, a proxy or a layer write `..Reached::plain(..)` or a full literal with
+`direct: false`; the direct road after the relays is the only `direct: true`. A `Default` was not possible (the stream
+has none). The forwarder and the split HTTP road now leave `direct_road` false, so a changed key's warning says "The
+relay, or anything between you and the server": true for the split HTTP road (the relay host carries it) and the
+nearest true word for a forwarder. Alternative that lost: a third words variant for forwarders (no road has asked for it).
+
 ## Prove
 
 - `cargo test -p podssh-cli --lib tries`: each kind of reach names its own road.
+
+## Done
+
+The field, the constructor and the sites (28 files: every `Reached {` of `crates/podssh-cli`, the feature-gated roads
+included; `crates/podssh-ssh` and the relay role build none). `tries.rs` reads `reached.direct` through
+`direct_road(asked, reached)`. 2026-12-09, Linux x86_64: `cargo test -p podssh-cli --lib ssh::` passed (the test
+`ssh::tries::tests::each_kind_of_reach_names_its_own_road` among them), and so did `--test direct_fallback`,
+`--test ssh_result` and `--test ssh_args`; clippy is clean with each road's feature (ts, iroh, warp, devtunnel, tox,
+yggdrasil, hyperdht, strelay, gsr). With `tor`, rustc's query depth overflowed on `containers::run` before this
+change too (gate (tor) at f638031); the crate's recursion limit on `main` answers it.

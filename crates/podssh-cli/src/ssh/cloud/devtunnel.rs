@@ -155,7 +155,7 @@ pub(super) async fn reach(target: &Target, trust: &Trust, log: &Arc<Log>) -> Res
     let say: Say = Arc::new(move |line: &str| info.info(line));
     let verbose: Say = Arc::new(move |line: &str| more.verbose(line));
     match open(target, trust, say, verbose).await {
-        Ok(stream) => Ok(Reached { stream, relay: None, direct_proxy: None, layer: None }),
+        Ok(stream) => Ok(Reached { stream, relay: None, direct_proxy: None, direct: false, layer: None }),
         Err((line, code)) => Err(NotReached { lines: vec![line], code }),
     }
 }

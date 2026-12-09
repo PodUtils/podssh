@@ -137,7 +137,7 @@ pub async fn open(target: &Target, trust: &Trust) -> Result<Box<dyn crate::ssh::
 pub(super) async fn reach(target: &Target, trust: &Trust, log: &Arc<Log>) -> Result<Reached, NotReached> {
     log.verbose(&format!("{}: a WebSocket to {}, as an upterm guest", target.shown(), upterm::PEER));
     match open(target, trust).await {
-        Ok(stream) => Ok(Reached { stream, relay: None, direct_proxy: None, layer: None }),
+        Ok(stream) => Ok(Reached { stream, relay: None, direct_proxy: None, direct: false, layer: None }),
         Err((line, code)) => Err(NotReached { lines: vec![line], code }),
     }
 }

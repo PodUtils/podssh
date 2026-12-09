@@ -1451,7 +1451,7 @@ measured, and the test fails.
 ## Correction
 
 - `podssh ping` with a node's destination was refused, not measured:
-  `crates/podssh-cli/src/ssh/transport.rs:282` says "a node:// destination is reached through
+  `crates/podssh-cli/src/ssh/transport.rs:286` says "a node:// destination is reached through
   its pair, not here", which `ping::run` reached for each destination that `podssh ssh` reads as a
   node (64). So item 2 gives `ping` a node's destination, with lines of its own, rather than a
   line among a host's measures.
@@ -8419,7 +8419,7 @@ with no listener; behind this tunnel it would give the node a road where its egr
 2026-11-10 (the drafting agent), each call with what lost:
 
 - **The client's road is a WebSocket at `/` of the tunnel's name**, as the quick tunnel of a record
-  is taken (`crates/podssh-cli/src/ssh/cloudflare.rs:254`), under the resumable layer and the
+  is taken (`crates/podssh-cli/src/ssh/cloudflare.rs:260`), under the resumable layer and the
   end-to-end channel, in place of Step 3's relay road to `https://DOMAIN`. Lost: a pair at the
   node's own relay role, as a relay of another deployment (Q49), as a client of `node://NAME` holds
   neither a pair nor a token of that role, and a node paired with itself has both ends in one

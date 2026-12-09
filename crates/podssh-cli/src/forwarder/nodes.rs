@@ -252,7 +252,7 @@ pub async fn after_stream(target: &str, trust: &Trust, (host, port): (&str, u16)
     log.info(&carries_line(&carried, &source, target));
     // A write that makes no progress fails as on the relay leg (T-227).
     let stream = podssh_ws::write_limit::WriteLimit::new(carried.stream, podssh_ws::client::WRITE_TIMEOUT);
-    Some(Reached { stream: Box::new(stream), relay: None, direct_proxy: None, layer: None })
+    Some(Reached { stream: Box::new(stream), relay: None, direct_proxy: None, direct: false, layer: None })
 }
 
 #[cfg(test)]

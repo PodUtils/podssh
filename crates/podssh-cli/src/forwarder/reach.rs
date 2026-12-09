@@ -71,7 +71,7 @@ pub async fn carry(
                 let name = forwarder.name.clone();
                 let why = move || status.get().and_then(|end| ended(&name, &end));
                 let stream = Box::new(Told::new(carried.stream, why, log.clone()));
-                return Ok(Reached { stream, relay: None, direct_proxy: None, layer: None });
+                return Ok(Reached { stream, relay: None, direct_proxy: None, direct: false, layer: None });
             }
             Err(e) => {
                 // The fallback's reasons wait for its end: one line when

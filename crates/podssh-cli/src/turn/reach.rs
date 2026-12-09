@@ -43,7 +43,13 @@ pub async fn reach(road: &Road, host: &str, port: u16, rounds: u32, log: &Arc<Lo
                 // A write that makes no progress fails as on the relay leg,
                 // never a wait for ever (T-227).
                 let stream = podssh_ws::write_limit::WriteLimit::new(opened.stream, podssh_ws::client::WRITE_TIMEOUT);
-                return Ok(Reached { stream: Box::new(stream), relay: None, direct_proxy: None, layer: None });
+                return Ok(Reached {
+                    stream: Box::new(stream),
+                    relay: None,
+                    direct_proxy: None,
+                    direct: false,
+                    layer: None,
+                });
             }
             Err(e) => {
                 log.error(&format!("could not connect to {target}: {}", e.line(&shown)));

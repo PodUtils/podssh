@@ -176,6 +176,7 @@ mod tests {
                 stream: Box::new(stream),
                 relay: has_relay.then(RelayStatus::default),
                 direct_proxy: None,
+                direct: false,
                 layer: has_layer.then_some(rx),
             };
             assert_eq!(options(&resolved, &reached).window_cap, want.cap(), "{name}: {want:?}");

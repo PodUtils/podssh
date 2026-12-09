@@ -38,6 +38,10 @@ pub struct Reached {
     pub relay: Option<RelayStatus>,
     /// The proxy of a `--direct` connection, when one carries it.
     pub direct_proxy: Option<DirectProxy>,
+    /// True only for the direct road after the relay hosts (T-363): a reach
+    /// with no relay leg can also be the split HTTP road or a forwarder, so
+    /// the road is not inferred from `relay` (T-1183).
+    pub direct: bool,
     /// The task that carries the session in the resumable layer, when the
     /// road runs one (a podssh node behind a `cf://` name, T-300): it ends
     /// once its `CLOSE` went out and its last line was said. The layer's
@@ -236,7 +240,7 @@ async fn reach_road(resolved: &Resolved, skip: usize, log: &Arc<Log>) -> Result<
                     // The relay's silence, for the notice (T-307).
                     let heard = status.clone();
                     opts.silence.attach(move || heard.silent(tokio::time::Instant::now(), SILENCE_WAIT));
-                    Ok(Reached { stream: Box::new(stream), relay: Some(status), direct_proxy: None, layer: None })
+                    Ok(Reached { relay: Some(status), ..Reached::plain(Box::new(stream)) })
                 }
                 Err(failure) => {
                     // The sources' own words of a name that did not resolve (T-1054).
@@ -256,7 +260,7 @@ async fn reach_road(resolved: &Resolved, skip: usize, log: &Arc<Log>) -> Result<
                     match crate::http_road::after_relay(&failure, relays, trust, at, *family, log).await {
                         Ok(Some(opened)) => {
                             let stream = Box::new(crate::http_road::ssh_stream(opened, target.clone(), log.clone()));
-                            return Ok(Reached { stream, relay: None, direct_proxy: None, layer: None });
+                            return Ok(Reached::plain(stream));
                         }
                         Ok(None) => {}
                         Err(why) => return Err(NotReached { lines: vec![why], code: sysexits::EX_CONFIG }),
@@ -343,17 +347,12 @@ async fn reach_road(resolved: &Resolved, skip: usize, log: &Arc<Log>) -> Result<
                         // relay leg, never a wait for ever (T-227).
                         let stream = podssh_ws::write_limit::WriteLimit::new(opened, podssh_ws::client::WRITE_TIMEOUT);
                         let Some(proxy) = podssh_ws::dial::proxy_from_env(&first.host).ok().flatten() else {
-                            return Ok(Reached {
-                                stream: Box::new(stream),
-                                relay: None,
-                                direct_proxy: None,
-                                layer: None,
-                            });
+                            return Ok(Reached::plain(Box::new(stream)));
                         };
                         let heard = Arc::new(AtomicBool::new(false));
                         let watched = Heard { inner: stream, heard: heard.clone() };
                         let direct_proxy = Some(DirectProxy { proxy: proxy.to_string(), heard });
-                        return Ok(Reached { stream: Box::new(watched), relay: None, direct_proxy, layer: None });
+                        return Ok(Reached { direct_proxy, ..Reached::plain(Box::new(watched)) });
                     }
                     Err(e) => log.error(&crate::pipe::remote::could_not_connect(&target, podssh_ws::text::plain(&e))),
                 }

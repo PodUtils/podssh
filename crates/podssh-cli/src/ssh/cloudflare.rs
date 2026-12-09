@@ -208,7 +208,13 @@ pub(super) async fn reach(
             let line = format!("{shown}: --exit names a podssh node, but the far end greets with no layer");
             return Err(NotReached { lines: vec![line], code: sysexits::EX_NOPERM });
         }
-        return Ok(Reached { stream: Box::new(greeted.rewound()), relay: None, direct_proxy: None, layer: None });
+        return Ok(Reached {
+            stream: Box::new(greeted.rewound()),
+            relay: None,
+            direct_proxy: None,
+            direct: false,
+            layer: None,
+        });
     }
     log.verbose(&format!("{shown}: the far end greets with the resumable layer: a podssh node"));
     let say_line = |line: String| log.info(&format!("{shown}: {line}"));
@@ -221,7 +227,7 @@ pub(super) async fn reach(
     let shared = layer::Shared { offer: opts.keep.offer.clone(), silence: opts.silence.clone() };
     match layer::carry(greeted, dial, channel, shared, shown.clone(), log.clone()).await {
         Ok((stream, done)) => {
-            Ok(Reached { stream: Box::new(stream), relay: None, direct_proxy: None, layer: Some(done) })
+            Ok(Reached { stream: Box::new(stream), relay: None, direct_proxy: None, direct: false, layer: Some(done) })
         }
         Err(why) => Err(NotReached { lines: vec![format!("{shown}: {why}")], code: sysexits::EX_UNAVAILABLE }),
     }

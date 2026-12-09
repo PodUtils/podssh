@@ -2838,7 +2838,7 @@ session on 2026-11-03.
   WebSocket road (`PodUtils/podssh:crates/podssh-relay/src/open.rs:223`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:268`).
 - `crates/podssh-cli/src/relay_ends.rs`: what a cut is (`cut_by`, `cut`), and `Told`, the relay
   stream that tells the record how its session ended once SSH lets it go, which
-  `crates/podssh-cli/src/ssh/transport.rs:235` spawns. `podssh proxy`
+  `crates/podssh-cli/src/ssh/transport.rs:239` spawns. `podssh proxy`
   (`crates/podssh-cli/src/proxy.rs:430`) and the relay's end of `podssh pipe` (`carry_opened`)
   tell it at their end (`crates/podssh-cli/src/pipe/relay.rs:235-237`).
 - `podssh status`: `relay_failures` names the road, and `relay_opened` gives the hosts that opened

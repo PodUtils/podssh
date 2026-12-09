@@ -146,7 +146,9 @@ pub(crate) async fn reach(
     };
     let shown = super::super::node::shown(label, None);
     Some(match plain.visit(log, &shown).await {
-        Ok(stream) => Ok(Reached { stream: Box::new(stream), relay: None, direct_proxy: None, layer: None }),
+        Ok(stream) => {
+            Ok(Reached { stream: Box::new(stream), relay: None, direct_proxy: None, direct: false, layer: None })
+        }
         Err(why) => Err(NotReached { lines: vec![why], code: EXIT_FAILURE }),
     })
 }

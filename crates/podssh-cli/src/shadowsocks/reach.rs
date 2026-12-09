@@ -53,7 +53,7 @@ pub async fn reach(
                 let status = opened.carried.status.clone();
                 let why = move || status.get().map(|end| ended(&shown, &end));
                 let stream = Box::new(Told::new(opened.carried.stream, why, log.clone()));
-                return Ok(Reached { stream, relay: None, direct_proxy: None, layer: None });
+                return Ok(Reached { stream, relay: None, direct_proxy: None, direct: false, layer: None });
             }
             Err(e) => {
                 log.error(&e.line(&shown, &target));

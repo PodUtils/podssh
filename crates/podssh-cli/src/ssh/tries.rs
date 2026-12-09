@@ -62,12 +62,9 @@ pub(super) async fn tries(resolved: &Resolved, log: &Arc<Log>) -> (i32, Option<p
         // A rank in the session's background, with RelayRank auto (T-608).
         let ranker = crate::relay_rank_auto::spawn(&resolved.transport, reached.relay.is_some());
         opts.window_cap = window::road(&resolved.transport, &reached).cap();
-        // The direct road after the relay hosts (T-363) has no relay in it
-        // (T-1132). Only a run that may take it: else a reach with no relay
-        // leg is the HTTP road or a forwarder, with a party between.
-        let fallen_back =
-            matches!(resolved.transport, Transport::Relay { then_direct: true, .. }) && reached.relay.is_none();
-        opts.direct_road = resolved.options.direct_road || fallen_back;
+        // The direct road after the relay hosts (T-363) has no relay in it (T-1132): the reach says so
+        // itself, as a reach with no relay leg can be the HTTP road or a forwarder too (T-1183).
+        opts.direct_road = direct_road(resolved.options.direct_road, &reached);
         podssh_relay::context::tell_idle(); // the relay's idle limit, for an idle cut's words (T-814)
         let mut outcome = podssh_ssh::run::run_outcome(reached.stream, &opts, reached.relay, log.clone()).await;
         for watch in [near, idle, ranker].into_iter().flatten() {
@@ -115,5 +112,34 @@ pub(super) async fn tries(resolved: &Resolved, log: &Arc<Log>) -> (i32, Option<p
         tokio::time::sleep(wait).await;
         // A person may not be there to answer a prompt again.
         opts.set_batch_mode();
+    }
+}
+
+/// Whether the warning of a changed key leaves the relay out of its words: the run asked for `--direct`, or
+/// the reach is the direct road after the relays.
+fn direct_road(asked: bool, reached: &transport::Reached) -> bool {
+    asked || reached.direct
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ssh::transport::Reached;
+
+    /// The road that the warning of a changed key names, for each kind of reach: only the direct road
+    /// after the relays leaves the relay out of its words (T-1183).
+    #[test]
+    fn each_kind_of_reach_names_its_own_road() {
+        let plain = || Reached::plain(Box::new(tokio::io::duplex(8).0));
+        let table: [(&str, Reached, bool); 4] = [
+            ("direct after the relays", Reached { direct: true, ..plain() }, true),
+            ("the relay", Reached { relay: Some(podssh_ssh::RelayStatus::default()), ..plain() }, false),
+            ("the split HTTP road", plain(), false),
+            ("a forwarder after the relays", plain(), false),
+        ];
+        for (name, reached, want) in table {
+            assert_eq!(direct_road(false, &reached), want, "{name}");
+            assert!(direct_road(true, &reached), "{name}: --direct names the direct road");
+        }
     }
 }

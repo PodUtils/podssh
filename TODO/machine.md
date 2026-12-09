@@ -530,7 +530,7 @@ Read: a session ends as `io::End` (`crates/podssh-ssh/src/io.rs:46-67`). The exi
 signal are read in `handle_msg` (`crates/podssh-ssh/src/io/msg.rs:57-75`). The output goes straight to the process's
 stdout and stderr in `write_out` (`:156-173`), so nothing counts bytes. `session::run` maps
 the end to the exit code (`crates/podssh-ssh/src/session.rs:47-57`). The relay host is known
-at `crates/podssh-cli/src/ssh/transport.rs:235`, and the relay's close reason is in `RelayStatus`
+at `crates/podssh-cli/src/ssh/transport.rs:239`, and the relay's close reason is in `RelayStatus`
 (`crates/podssh-ssh/src/relay_stream.rs:69-176`).
 
 ## Approach
@@ -626,7 +626,7 @@ failure at `crates/podssh-ssh/src/run.rs:152-163` and
 `crates/podssh-cli/src/ssh/result.rs:159-169`, the file at
 `crates/podssh-cli/src/ssh/result.rs:171-199`, written at the end of
 `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:106-154`); the relay host at
-`crates/podssh-cli/src/ssh/transport.rs:236` and its close at
+`crates/podssh-cli/src/ssh/transport.rs:240` and its close at
 `crates/podssh-cli/src/ssh/mod.rs:419`. The flag in `SSH_FLAGS`
 (`crates/podssh-cli/src/flags.rs:213`), its note at
 `crates/podssh-cli/src/man/notes_ssh_more.rs:182-200`, and `docs/cli.md`.

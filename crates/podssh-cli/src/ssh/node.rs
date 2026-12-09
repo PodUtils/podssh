@@ -463,7 +463,7 @@ pub async fn reach(
         let _ = ended.send(());
     });
     match has_started.await {
-        Ok(Ok(())) => Ok(Reached { stream: Box::new(ours), relay: None, direct_proxy: None, layer: Some(done) }),
+        Ok(Ok(())) => Ok(Reached { layer: Some(done), ..Reached::plain(Box::new(ours)) }),
         Ok(Err((refusal, cue))) => Err((refused(refusal), cue)),
         Err(_) => Err((
             NotReached {

@@ -5776,8 +5776,8 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
    `Failure::lines` in podssh's words (as `words`, `crates/podssh-relay/src/open.rs:73`), less each line that a note
    already said. The crate's lines are not changed (Rule Q3); the glue chooses what it says.
 2. Each sink keeps what it shows: `crate::send_notes::logged` for `podssh ssh`'s log, which keeps a note only where INFO
-   shows it, so `-o LogLevel=ERROR` still gets each host at the end (`crates/podssh-cli/src/ssh/transport.rs:220`,
-   `crates/podssh-cli/src/ssh/transport.rs:246`), and `crate::send_notes::say_heard` for `pipe` and the template gateway
+   shows it, so `-o LogLevel=ERROR` still gets each host at the end (`crates/podssh-cli/src/ssh/transport.rs:224`,
+   `crates/podssh-cli/src/ssh/transport.rs:250`), and `crate::send_notes::say_heard` for `pipe` and the template gateway
    (`crates/podssh-cli/src/pipe/relay.rs:84`, `crates/podssh-cli/src/pipe/gateway.rs:59`); `proxy` keeps them in its own
    sink (`crates/podssh-cli/src/proxy.rs:448`, `crates/podssh-cli/src/proxy.rs:465`). The gateway's HTTP reason stays
    the first line of the whole failure.
@@ -5785,7 +5785,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
    (`crates/podssh-cli/src/ssh/transport/after.rs:206`, `crates/podssh-cli/src/ssh/transport/after.rs:218`): the manual
    keeps its true sentence.
 4. `--direct` says its dial's failure with `after::unsaid`, the direct road's own words after the relay: plain clauses,
-   the sources' own words at `-v` (`crates/podssh-cli/src/ssh/transport.rs:328-330`).
+   the sources' own words at `-v` (`crates/podssh-cli/src/ssh/transport.rs:332-334`).
 5. The pair's road's lines go through `podssh_ws::text::plain` in `pair_say`
    (`crates/podssh-cli/src/node_health.rs:189`), for the node's stderr and the health file of `podssh status`.
 6. The manual: the node's section names the waits and says that the first connect is tried the same way while the node

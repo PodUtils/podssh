@@ -89,7 +89,7 @@ pub(super) async fn reach(target: &Target, trust: &Trust, log: &Arc<Log>) -> Res
             let (target, said) = (target.clone(), shown.clone());
             let why = move || carried.get().and_then(|end| ended(&said, &target, &end));
             let stream = Box::new(Told::new(stream, why, log.clone()));
-            Ok(Reached { stream, relay: None, direct_proxy: None, layer: None })
+            Ok(Reached { stream, relay: None, direct_proxy: None, direct: false, layer: None })
         }
         Err(not) => {
             let (line, code) = not_open(&shown, target, &not);
