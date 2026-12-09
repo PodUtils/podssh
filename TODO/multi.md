@@ -5780,3 +5780,65 @@ and `with_no_tmux_two_jobs_run_and_a_stop_of_one_leaves_the_other` fail each run
 ## Prove
 
 `cargo test -p podssh-cli --test job_far` on this host, 20 runs.
+
+# T-1229: `podssh forward open` to a macOS (BSD) host says that no process listens, where one does
+
+**Source:** the `macos` job of the gate on `gate/5ba2419` (run 48330194286, job 148399087172), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`forward_open_session::the_list_of_a_real_host_holds_the_port_of_a_listener_here` on macOS: "127.0.0.1: no process
+listens on a TCP port that this login can see", with a listener on the port. The line is not true: podssh could not read
+the host's listeners.
+
+## Premise
+
+- Read: the far probe (`crates/podssh-cli/src/forward_open/probe.rs:33`) reads `/proc/net/tcp`, then `ss -ltnp`, then
+  `netstat -ltn`; macOS has neither of the first two, and BSD's `netstat` takes no `-ltn` (its `-l` is another flag), so
+  no row is read, and `show` (`crates/podssh-cli/src/forward_open/mod.rs:313`) says that nothing listens.
+
+## Approach
+
+1. A BSD form: `netstat -an -p tcp` (macOS, FreeBSD), its rows in the state LISTEN, an address `A.B.C.D.PORT`, `*.PORT`
+   or an IPv6 one with its port after the last dot; a table test of real rows of macOS's `netstat`.
+2. The probe says which source it read; where none was read, or none gave a row it could parse, the line says that
+   podssh could read no list of listeners on HOST, and why, not that none listens.
+
+## Prove
+
+`cargo test -p podssh-cli --lib forward_open`; the gate's `macos` job passes `forward_open_session`.
+
+# T-1230: `podssh job events` on a macOS host says a job that ended with 3 is lost
+
+**Source:** the `macos` job of the gate on `gate/5ba2419` (run 48330194286, job 148399087172), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`job_far::events_give_the_states_in_order_and_exit_with_the_status` on macOS: "job ID on a@127.0.0.1:PORT is lost: no
+status, and nothing runs it", exit 255, where the job ended with 3 (the test wants 3).
+
+## Premise
+
+- UNVERIFIED: the far script (`crates/podssh-cli/src/job/far.sh`) or the runner of `events` uses a tool or a form that
+  BSD's userland lacks or reads otherwise (`stat`, `date`, `ps -o`, `kill -0` of a group, `sed -i`), so the status
+  is not written or not found, and the job reads as lost.
+
+## Approach
+
+1. Find which step: the job's directory and its `status` on macOS (the gate's logs, or a run in Actions with the
+   directory printed on failure).
+2. A POSIX form that both userlands take; a test of the far script's own parts where it can run here.
+
+## Prove
+
+The gate's `macos` job passes `job_far`.
