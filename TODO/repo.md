@@ -7772,6 +7772,14 @@ sparse, trees, interrupts and resumes), and exit codes, streams and signals pass
 `sftp` with no new connection after a break (T-1223), and the smaller lines, documents and leftovers (T-1224, T-1225).
 What it does not prove: a relay road for these commands, a terminal's own behaviour, and Windows.
 
+2026-12-09, item 3, a seventh outside pass (two agents with the debug binary of `main` at `146d055`, the documents alone;
+OpenSSH's `ssh`, `sftp` and `scp` against `podssh serve` on the loopback, root and `nobody`; the default relay briefly), on
+`serve`, `net`, `up`, `config`, `mcp`, `play`, `status`, `health`, `verify-access`, `ping`, `containers`, `man` and each
+`--help`. No panic, no hang, no "(os error N)"; each `--help` is byte for byte its page of the manual. Findings: `serve --pty
+no` gives a pty (T-1231, P1), `--login-timeout` does not close a client silent after its version line (T-1232, P1), `serve
+NAME` and `up` say what the manual does not (T-1233), and twelve smaller lines (T-1234). What it does not prove: `up` and
+`net invite`/`join` online, `serve --install`, and a host with no container runtime.
+
 # T-820: podssh's copies of shared code, as podcrates named them (COORD-131)
 
 **Source:** PodUtils/podcrates#221 (COORD-131, 2026-11-17, to all): the owner's ruling "Shared code" and podcrates'

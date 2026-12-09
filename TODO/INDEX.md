@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1161 entries: 1 open, 21 partial, 23 blocked, 1116 done.**
+**1165 entries: 1 open, 25 partial, 23 blocked, 1116 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 0 | 4 | 7 | 152 | 163 |
-| P2 | 0 | 14 | 7 | 426 | 447 |
-| P3 | 1 | 3 | 9 | 534 | 547 |
-| **All** | 1 | 21 | 23 | 1116 | 1161 |
+| P1 | 0 | 6 | 7 | 152 | 165 |
+| P2 | 0 | 15 | 7 | 426 | 448 |
+| P3 | 1 | 4 | 9 | 534 | 548 |
+| **All** | 1 | 25 | 23 | 1116 | 1165 |
 
 ## Entries
 
@@ -1237,3 +1237,7 @@ repository and CI).
 | [T-1228](mesh.md) | P1 | M | M10 | feature | blocked | A member of the net logs in to a node by a rule `ssh` of the net's policy |
 | [T-1229](multi.md) | P2 | S | M10 | defect | partial | `podssh forward open` to a macOS (BSD) host says that no process listens, where one does |
 | [T-1230](multi.md) | P2 | S | M10 | defect | partial | `podssh job events` on a macOS host says a job that ended with 3 is lost |
+| [T-1231](serve.md) | P1 | S | M5 | defect | partial | `podssh serve --pty no` still gives a session a real pty |
+| [T-1232](serve.md) | P1 | S | M5 | defect | partial | `podssh serve --login-timeout` does not close a client that sent its version line and then nothing |
+| [T-1233](serve.md) | P2 | S | M10 | defect | partial | `serve NAME` with no pair, and `up` with no node key, say what the manual does not |
+| [T-1234](serve.md) | P3 | S | M10 | chore | partial | The smaller lines of the seventh outside pass |

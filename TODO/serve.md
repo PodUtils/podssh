@@ -9044,3 +9044,134 @@ host runs), `serve_service` (6), `serve_install` (9), `flag_table` (9), `man_pag
 Waits: the helper's tests as a user who is not root, `no_flag_runs_the_helper_as_auto_does` among them, in `gate (ssh)` of
 a gate on `draft/gate-*`; the live check (`sudo -n true`, `NoNewPrivs` in a session, with and without `--privsep no`) on a
 VM of the fleet.
+
+# T-1231: `podssh serve --pty no` still gives a session a real pty
+
+**Source:** the seventh outside black-box pass of T-809 (a tester with a debug binary of `main` at `146d055`, the documents alone; OpenSSH's `ssh` against `podssh serve` on the loopback), 2026-12-09; reproduced by the lead
+**Category:** defect
+**Milestone:** M5
+**Priority:** P1
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`serve --listen P --host-key hk --authorized-keys ak --pty no`, then `ssh -tt -p P u@127.0.0.1 tty`: `/dev/pts/0`, exit 0. The
+manual: `--pty no` refuses a pty request with its answer, and OpenSSH with `-tt` ends with "PTY allocation request failed".
+`--pty line` and `--pty notify` behave as written; `no` behaves as `auto`. An operator who turns ptys off gets them.
+
+## Premise
+
+- UNVERIFIED: the pty request's handler (`crates/podssh-ssh/src/server/`) reads the mode `line` and `notify`, and treats
+  `no` as the default.
+
+## Approach
+
+1. A pty request under `--pty no` is answered with failure, and the session runs with no pty, as sshd's `PermitTTY no`.
+2. A table test of the four modes against a pty request: `no` refused; `auto`, `line`, `notify` as the manual says.
+
+## Prove
+
+`cargo test -p podssh-ssh --test serve_pty` (or the target of serve's ptys); OpenSSH `ssh -tt` gets "PTY allocation request failed".
+
+# T-1232: `podssh serve --login-timeout` does not close a client that sent its version line and then nothing
+
+**Source:** the seventh outside black-box pass of T-809 (a tester with a debug binary of `main` at `146d055`, the documents alone; OpenSSH's `ssh` against `podssh serve` on the loopback), 2026-12-09; reproduced by the lead
+**Category:** defect
+**Milestone:** M5
+**Priority:** P1
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`serve --max-connections 2 --login-timeout 3`; a client sends `SSH-2.0-test` and then nothing: the connection is still
+open after 12 s, it holds a place of `--max-connections` (a real `ssh` then gets "2 connections at once already"), and
+serve's line "no login within 3 s of the connection (--login-timeout): closed" is said, but the socket is not closed. A
+client that sends no version line is closed at 3 s. Idle clients so hold every place of a server.
+
+## Premise
+
+- UNVERIFIED: at the timeout serve sends a disconnect through the SSH session, which waits for the key exchange that the
+  client never answers, and drops the socket only after it.
+
+## Approach
+
+1. At the login timeout, the connection's socket is closed whatever the state of the key exchange (a disconnect is sent
+   only where it can go at once), and its place is freed.
+2. A test: a raw client that sends its version line and then nothing is closed within the timeout and a second; a real
+   client then gets in under `--max-connections`.
+
+## Prove
+
+`cargo test -p podssh-ssh --test serve_login_timeout` (or the target of serve's limits).
+
+# T-1233: `serve NAME` with no pair, and `up` with no node key, say what the manual does not
+
+**Source:** the seventh outside black-box pass of T-809 (a tester with a debug binary of `main` at `146d055`, the documents alone; OpenSSH's `ssh` against `podssh serve` on the loopback), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+1. `podssh serve nosuchpair`: three lines of serve's start, then "no pair is stored under ..." exit 78. The manual says
+   both "refused (64) before serve says a line of its start" and "refused (78) before a host key is made": two statements
+   that disagree, and the run matches neither fully.
+2. `podssh up` with a net and no node key: "give NAME (podssh up NAME makes the key and shows it)", where the manual says
+   "Up makes no key"; and `up lab` with no `--allow` stops at "podssh node: --derp needs --allow FILE", a line of another
+   verb, where the manual says the net's policy is the door.
+
+## Premise
+
+- UNVERIFIED: each as the tester saw it at `146d055`.
+
+## Approach
+
+1. `serve NAME` checks the pair before any line of its start; one exit code, and the manual says it once.
+2. `up`'s lines and the manual agree on who makes the node's key; `up` with a net held needs no `--allow` where the
+   policy is the door, or the manual says it does; each line names `up`.
+
+## Prove
+
+`cargo test -p podssh-cli --test serve_node --test up` (or the targets of `serve NAME` and `up`).
+
+# T-1234: The smaller lines of the seventh outside pass
+
+**Source:** the seventh outside black-box pass of T-809 (a tester with a debug binary of `main` at `146d055`, the documents alone; OpenSSH's `ssh` against `podssh serve` on the loopback), 2026-12-09
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+1. `podssh ssh` after serve's policy disconnect: "public key authentication failed: Channel send error"; OpenSSH shows the
+   server's reason ("this client's algorithms do not meet the policy ...").
+2. `podssh ssh` after a wrong one-time code: "Permission denied (publickey)"; the failing step was keyboard-interactive.
+3. `podssh ssh -R` that serve refused: "refused", with no reason, where serve sends one.
+4. `mcp -F /dev/null` (and `-F DIR`): "no such file", 78; `ssh -F /dev/null` works.
+5. `ping`'s errors begin "ssh USER@HOST:", the wrong verb.
+6. A `PAGER` that does not exist, on a terminal: no line, where `PAGER=false` gets one.
+7. `play` of a file that is not UTF-8: Rust's words and no line number; a time of `1e999` "not an event", `1e30` "too large".
+8. `config import ansible a b`: "give the format and the file" for an unknown format with an extra argument.
+9. `mcp --allow-dir ~/.ssh`: "~/.ssh is inside it", which reads backwards for the directory itself.
+10. `status >&-` (stdout closed) exits 0; EXIT STATUS gives 74 for an answer that could not be written.
+11. A failed `ssh --record FILE` leaves an empty FILE.
+12. The manual: each owner command of `net` signs for 365 days by default, so a `net renew --days 400` is undone by the
+    next `net policy set`; say it, or keep the document's end.
+
+## Premise
+
+- UNVERIFIED: each as the testers saw it at `146d055`.
+
+## Approach
+
+Each item: the true line or behaviour, or the manual's sentence; a table test where items share a rule.
+
+## Prove
+
+`cargo test -p podssh-cli` of the targets of these commands.
