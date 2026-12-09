@@ -435,7 +435,7 @@ pub fn hash_prefix(reader: &mut impl Read, hasher: &mut Sha256, n: u64) -> std::
 
 #[path = "resume_lock.rs"]
 mod side_lock;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 use side_lock::still_named;
 use side_lock::{held, SideLock};
 

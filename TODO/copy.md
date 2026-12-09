@@ -6062,6 +6062,8 @@ the summary before the first error. By hand, against OpenSSH: `cp -r src lh:/tmp
   `--lib`: 1550 passed once `llms-full.txt` was written again.
 - The by-hand runs of the Prove are the cases of `cp_tree_failures`, which ran them against `sftp-server`.
 - `cargo fmt` of `crates/podssh-cli/src/cp/resume.rs`; `cargo todo remap` of each changed file.
+- clippy for `x86_64-pc-windows-gnu` (mingw-w64 13.2) passed once a later commit took the import of `still_named` only
+  for the Unix tests that use it.
 - The planted defects wait for the release checks (Q88).
 
 # T-1131: An interrupted get or put of `sftp` dies by the signal and starts a new part each run; `sftp -b` drops a line's `-` from its echo
