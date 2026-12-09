@@ -7,8 +7,9 @@ pub const FORWARD: &[&str] = &[
      It ends when you stop the command.",
     "The list is read on one login, with the connection flags of podssh ssh: -p, -l, -i, -o, -F and -J. One \
      command runs sh there. sh reads /proc/net/tcp and /proc/net/tcp6 where they can be read, and runs ss where \
-     the PATH has it. Only a host with neither of them gets netstat. No program runs there that sh did not find. \
-     The command waits 30 s at most.",
+     the PATH has it. Only a host with neither of them gets netstat: netstat -ltn, or netstat -an -p tcp where \
+     uname names Darwin or a BSD. The BSD form also runs where -ltn listed no listener. No program runs there \
+     that sh did not find. The command waits 30 s at most.",
     "Each line gives a port, the addresses it listens on, and the process. A star is each address. A process is \
      named only where this login can read its descriptors. The sockets of other users show no name. A port that \
      listens on one address other than loopback is forwarded to that address. The list holds 1024 ports at most.",
@@ -24,7 +25,8 @@ pub const FORWARD: &[&str] = &[
     "-b BLOCK names a Host block of ssh_config in the place of the host word. Give one of them. Two that differ \
      are a usage error.",
     "The exit status of the list: 0 when it was shown or nothing was picked. It is 69 when the host has no way \
-     to read its sockets, or its command did not run to its end. It is 255 when the connection or the login \
+     to read its sockets, or its command did not run to its end. It is 69 too when no row of its tables \
+     could be read: podssh then does not say that nothing listens. It is 255 when the connection or the login \
      failed. It is 64 for a usage error, before anything connects. The forward's status is that of podssh ssh -N. \
      A password is asked once for the list and once for the forward.",
 ];

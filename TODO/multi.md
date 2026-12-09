@@ -72,7 +72,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
 ## Decision
 
 Recommendation: a new verb, because `podssh ssh` keeps the command line and
-the exit codes of OpenSSH for one host (`docs/cli.md:8008-8011`), and a list
+the exit codes of OpenSSH for one host (`docs/cli.md:8012-8015`), and a list
 of hosts changes both. The alternative, `podssh ssh --hosts LIST`, lost: one
 flag would change what the exit status means.
 
@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8392-8507`); they cannot define a group.
+  (`docs/cli.md:8396-8511`); they cannot define a group.
 
 ## Approach
 
@@ -1547,7 +1547,7 @@ of the command.
    quoted for a POSIX shell (T-187). When the copy used most of the 64 MiB
    (`docs/relay.md:691`), run the exec on a new session (T-137).
 4. The exit status: the command's, with the rules of `podssh ssh`
-   (`docs/cli.md:8008-8011`). A failed copy exits 255 and runs nothing.
+   (`docs/cli.md:8012-8015`). A failed copy exits 255 and runs nothing.
 5. In the same commit: the rows, the notes, an example, `docs/cli.md`,
    `docs/STATUS.md`. This entry depends on T-134 and T-143.
 
@@ -1814,7 +1814,7 @@ a ticket, or a tool that asks an AI.
   (`crates/podssh-ssh/src/log.rs:123-145`). The exit code leaves through
   `crates/podssh-cli/src/dispatch.rs:432-481`.
 - Read: for `podssh ssh`, an exit that is not 0 can be the remote command's
-  status (`docs/cli.md:8008-8011`), which is not a failure of podssh.
+  status (`docs/cli.md:8012-8015`), which is not a failure of podssh.
 
 ## Approach
 
@@ -5798,7 +5798,7 @@ the host's listeners.
 
 ## Premise
 
-- Read: the far probe (`crates/podssh-cli/src/forward_open/probe.rs:33`) reads `/proc/net/tcp`, then `ss -ltnp`, then
+- Read: the far probe (`crates/podssh-cli/src/forward_open/probe.rs:35`) reads `/proc/net/tcp`, then `ss -ltnp`, then
   `netstat -ltn`; macOS has neither of the first two, and BSD's `netstat` takes no `-ltn` (its `-l` is another flag), so
   no row is read, and `show` (`crates/podssh-cli/src/forward_open/mod.rs:313`) says that nothing listens.
 
@@ -5809,9 +5809,42 @@ the host's listeners.
 2. The probe says which source it read; where none was read, or none gave a row it could parse, the line says that
    podssh could read no list of listeners on HOST, and why, not that none listens.
 
+## Decision
+
+- The BSD form is chosen where `uname -s` says Darwin, `*BSD` or DragonFly, and also where `netstat -ltn` printed no
+  `LISTEN` (a host with no `uname`, or a BSD whose name is another). Lost: always running both forms (net-tools' `netstat` on Linux
+  reads `-p` otherwise, and its listeners were read already);
+  only `uname` (a host whose `uname` is missing or says something else would still read nothing).
+- A row of the BSD section in Linux's `ADDR:PORT` form is read too, so that a `netstat` that took the BSD flags and
+  wrote its own form still gives its ports.
+- `*` of a `tcp6` row is IPv6's any address (forwarded to `::1`); of `tcp4` and `tcp46` IPv4's (to `127.0.0.1`,
+  which a `tcp46` socket takes).
+- "Nothing listens" is said only where a source printed a line and no row of `LISTEN` failed to parse. Else the
+  exit is 69 with "podssh could read no list of its listening ports: WHY" (no source; the sources that printed no
+  line; or N rows that did not parse). Lost: keeping exit 0 with another line (a script could not tell a host where
+  nothing listens from one podssh could not read). The check sits with the others of the probe
+  (`probe::unread`), so that `show` keeps one meaning for an empty list.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib forward_open`; the gate's `macos` job passes `forward_open_session`.
+
+## Done
+
+Draft, 2026-12-09 (branch `w-t1229`): the probe's script has a fourth source, `netstat -an -p tcp` (`MARK bsd`),
+chosen by `uname` or by a `-ltn` with no `LISTEN`; its parser reads `A.B.C.D.PORT`, `*.PORT`, `::1.PORT` and
+`fe80::1%lo0.PORT`; `Found.lines` counts what the sources printed, and `probe::unread` gives the reason of an empty
+list that is no reading. Tests: `bsd_netstat_rows_give_their_ports_and_bad_ones_are_counted` (17 rows of macOS's and
+FreeBSD's shapes, other states, headers, bad ports and addresses),
+`an_empty_list_from_no_source_or_no_row_that_parsed_is_no_answer`,
+`the_script_chooses_bsd_netstat_by_uname_or_when_ltn_gave_no_listener`. The script passed `sh -n` and `dash -n`,
+and ran under dash with a stand-in `uname` and `netstat` on the PATH (Darwin, FreeBSD, and Linux with an empty
+`-ltn`): each printed the `bsd` section before `done`. The manual (notes of `forward`) and `docs/cli.md` ("The
+probe") say the BSD form and the 69 of an unread list.
+
+UNVERIFIED: `cargo test -p podssh-cli --lib forward_open`; `--test man_page`; the gate's `macos` job with
+`forward_open_session::the_list_of_a_real_host_holds_the_port_of_a_listener_here` (only macOS's own `netstat` proves
+the real rows).
 
 # T-1230: `podssh job events` on a macOS host says a job that ended with 3 is lost
 

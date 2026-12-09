@@ -13,7 +13,8 @@
 //!
 //! **The exit status**: 0 when the list was shown, or nothing was picked;
 //! 64 for a usage error, before anything connects; 69 when the host has no
-//! way to read its sockets here, or its script did not run to its end; 255
+//! way to read its sockets here, none of its tables gave a row that parsed,
+//! or its script did not run to its end; 255
 //! when the connection or the login failed. A forward's own status is
 //! `podssh ssh -N`'s.
 
@@ -273,11 +274,10 @@ async fn read(resolved: &Resolved, log: &Arc<Log>) -> Result<Found, i32> {
         ));
         return Err(EX_UNAVAILABLE);
     }
-    if found.sources.is_empty() {
-        log.error(&format!(
-            "{host}: its listening ports cannot be read: /proc/net/tcp is not readable, and neither ss nor netstat \
-             is on the PATH of a command"
-        ));
+    // No source, or none that gave a row it could read: that nothing
+    // listens would not be true (T-1229).
+    if let Some(why) = probe::unread(&found) {
+        log.error(&format!("{host}: podssh could read no list of its listening ports: {why}"));
         return Err(EX_UNAVAILABLE);
     }
     if found.skipped > 0 {

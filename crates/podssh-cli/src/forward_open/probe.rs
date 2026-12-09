@@ -2,7 +2,9 @@
 //! reads them and the parser of what it printed. The script probes before it
 //! reads, and never assumes: `/proc/net/tcp` and `/proc/net/tcp6` where
 //! they are readable (Linux), `ss` where `PATH` has it, and `netstat` only
-//! where neither of the others is there. The process of a socket is the one
+//! where neither of the others is there: `netstat -ltn` (Linux's net-tools),
+//! and BSD's `netstat -an -p tcp` where `uname` says Darwin or a BSD, or
+//! where `-ltn` gave no LISTEN row (T-1229). The process of a socket is the one
 //! whose `/proc/PID/fd` this user can read, so another user's sockets are
 //! listed with no name. The parser takes bytes that a hostile or broken host
 //! may write: a row that does not parse is counted and left out, a name is
@@ -37,8 +39,11 @@ pub fn script() -> String {
          echo \"$m comm\"; for c in /proc/[0-9]*/comm; do read -r n 2>/dev/null <\"$c\" || continue; \
          p=${{c#/proc/}}; echo \"${{p%/comm}} $n\"; done 2>/dev/null | head -n {FDS}; fi; \
          if command -v ss >/dev/null 2>&1; then echo \"$m ss\"; ss -ltnp 2>/dev/null | head -n {ROWS}; \
-         elif [ ! -r /proc/net/tcp ] && command -v netstat >/dev/null 2>&1; then \
-         echo \"$m netstat\"; netstat -ltn 2>/dev/null | head -n {ROWS}; fi; \
+         elif [ ! -r /proc/net/tcp ] && command -v netstat >/dev/null 2>&1; then b=; \
+         case $(uname -s 2>/dev/null) in Darwin|*BSD|DragonFly) b=1;; \
+         *) echo \"$m netstat\"; t=$(netstat -ltn 2>/dev/null | head -n {ROWS}); printf \"%s\\n\" \"$t\"; \
+         case $t in *LISTEN*) ;; *) b=1;; esac;; esac; \
+         if [ -n \"$b\" ]; then echo \"$m bsd\"; netstat -an -p tcp 2>/dev/null | head -n {ROWS}; fi; fi; \
          echo \"$m done\""
     )
 }
@@ -57,6 +62,8 @@ pub enum Source {
     Proc,
     Ss,
     Netstat,
+    /// BSD's `netstat -an -p tcp` (macOS, FreeBSD, OpenBSD).
+    NetstatBsd,
 }
 
 impl Source {
@@ -64,7 +71,8 @@ impl Source {
         match self {
             Source::Proc => "/proc/net/tcp",
             Source::Ss => "ss",
-            Source::Netstat => "netstat",
+            Source::Netstat => "netstat -ltn",
+            Source::NetstatBsd => "netstat -an -p tcp",
         }
     }
 }
@@ -100,6 +108,9 @@ pub struct Found {
     pub sources: Vec<Source>,
     /// Rows that looked like sockets and did not parse.
     pub skipped: usize,
+    /// The lines that are not blank that the sources of sockets printed,
+    /// their headers among them: none is a source that said nothing.
+    pub lines: usize,
     /// Whether the script reached its end.
     pub whole: bool,
     /// Ports left out for the bound of [`MAX_PORTS`].
@@ -173,6 +184,36 @@ fn host_port(field: &str) -> Option<(IpAddr, u16)> {
     Some((ip, port))
 }
 
+/// `ADDR.PORT` as BSD's `netstat` writes it: `127.0.0.1.8080`, `*.22`,
+/// `::1.631`, `fe80::1%lo0.631`; the port follows the last dot. `*` of a
+/// `tcp6` row is IPv6's any address, of `tcp4` and `tcp46` IPv4's, which
+/// takes a connection to 127.0.0.1.
+fn bsd_host_port(field: &str, v6: bool) -> Option<(IpAddr, u16)> {
+    let (host, port) = field.rsplit_once('.')?;
+    let port = port.parse::<u16>().ok()?;
+    let host = host.split('%').next().unwrap_or(host);
+    let ip = match host {
+        "*" if v6 => IpAddr::V6(Ipv6Addr::UNSPECIFIED),
+        "*" => IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        _ => host.parse().ok()?,
+    };
+    Some((ip, port))
+}
+
+/// A row of BSD's `netstat -an -p tcp`: `tcp4 0 0 127.0.0.1.8080 *.* LISTEN`.
+/// A row in the form of Linux (`0.0.0.0:22`) is read too, for a `netstat`
+/// that took the BSD flags and wrote its own form.
+fn bsd_row(line: &str) -> Option<Result<Socket, ()>> {
+    let fields: Vec<&str> = line.split_whitespace().collect();
+    let proto = fields.first()?;
+    if !proto.starts_with("tcp") || fields.get(5) != Some(&"LISTEN") {
+        return None;
+    }
+    let local = fields.get(3)?;
+    let parsed = bsd_host_port(local, *proto == "tcp6").or_else(|| host_port(local));
+    Some(parsed.map(|(addr, port)| Socket { addr, port, inode: None, process: None }).ok_or(()))
+}
+
 /// The name and pid in `users:(("node",pid=123,fd=19))`.
 fn ss_process(line: &str) -> Option<String> {
     let at = line.find("users:((\"")?;
@@ -220,7 +261,7 @@ pub fn parse(stdout: &[u8]) -> Found {
     for line in text.lines() {
         if let Some(word) = line.strip_prefix(&prefix) {
             section = match word.trim() {
-                w @ ("proc" | "proc6" | "fds" | "comm" | "ss" | "netstat") => w,
+                w @ ("proc" | "proc6" | "fds" | "comm" | "ss" | "netstat" | "bsd") => w,
                 "done" => {
                     found.whole = true;
                     ""
@@ -231,13 +272,18 @@ pub fn parse(stdout: &[u8]) -> Found {
                 "proc" => found.sources.push(Source::Proc),
                 "ss" => found.sources.push(Source::Ss),
                 "netstat" => found.sources.push(Source::Netstat),
+                "bsd" => found.sources.push(Source::NetstatBsd),
                 _ => {}
             }
             continue;
         }
+        if matches!(section, "proc" | "proc6" | "ss" | "netstat" | "bsd") && !line.trim().is_empty() {
+            found.lines += 1;
+        }
         let row = match section {
             "proc" | "proc6" => proc_row(line, section == "proc6"),
             "ss" | "netstat" => text_row(line, section == "ss"),
+            "bsd" => bsd_row(line),
             "fds" => {
                 if let Some(head) = line.strip_prefix("/proc/").and_then(|l| l.strip_suffix("/fd:")) {
                     pid = head.parse::<u32>().ok();
@@ -271,6 +317,25 @@ pub fn parse(stdout: &[u8]) -> Found {
     }
     found.entries = entries(sockets, &mut found.cut);
     found
+}
+
+/// Why an empty list says nothing of the host's listeners, or `None` where
+/// a source was read and its rows parsed, so that none listens is true.
+pub fn unread(found: &Found) -> Option<String> {
+    if !found.entries.is_empty() {
+        return None;
+    }
+    if found.sources.is_empty() {
+        return Some("/proc/net/tcp is not readable, and neither ss nor netstat is on the PATH of a command".into());
+    }
+    let names = found.sources.iter().map(|s| s.name()).collect::<Vec<_>>().join(" and ");
+    if found.lines == 0 {
+        Some(format!("{names} printed no line"))
+    } else if found.skipped > 0 {
+        Some(format!("{} rows of {names} in the state LISTEN did not parse", found.skipped))
+    } else {
+        None
+    }
 }
 
 /// Whether a socket of this address takes a connection to loopback.
