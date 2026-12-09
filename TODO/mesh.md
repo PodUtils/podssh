@@ -18424,3 +18424,45 @@ word, a net is held, the net has no member of that name (nor a removed one), no 
 flag_table`, `--test ssh_args`, clippy: passed. Not written: a process test against a relay stand-in that refuses a
 name (the harness of `--test net` has none).
 
+
+# T-1192: The upterm interop has failed in each run since it was added: upterm 0.41's session IDs and its certificate's name
+
+**Source:** the run of `upterm-interop.yml` at `b01d0c2` (48269558133), 2026-12-09; the same three failures at `cdb46f8` (2026-11-09) and in each run since
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`scripts/interop-upterm.sh` against upterm 0.41.0 and its own uptermd passes 2 of 5 in each run since T-495 added it,
+and the record did not know:
+
+- `upterm.hop` and `upterm.cert`: `podssh ssh -J "upterm+ws://SESSION@127.0.0.1:PORT"` exits 64 with "give it as
+  upterm://SESSION@HOST[:PORT]". The session ID that upterm 0.41 gives (the user of its `sshCommand`) holds bytes that
+  `destination` refuses: it takes only ASCII letters, digits and `-_.`.
+- `upterm.gone`: an unknown session exits 255 with "the host certificate of '[127.0.0.1]:PORT' ... names
+  uptermd.test, not 127.0.0.1", where the test wants uptermd's own refusal ("knows no session"). uptermd signs its
+  host certificate for its `--hostname`; podssh checks the principal against the host that it dialed.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/ssh/cloud/upterm.rs:62` builds the refusal, and the next lines take only
+  `[A-Za-z0-9-_.]` in the session.
+- Read: `scripts/interop-upterm.sh:151` takes the session from `sshCommand`'s user; `scripts/interop-upterm.sh:140`
+  writes `@cert-authority [uptermd.test]:2222` for the upterm host.
+
+## Approach
+
+1. Read upterm 0.41's session ID form (its `sshCommand`, its source at the tag), and take each byte that it can hold
+   in `destination` (a table test with an ID of that form), still refusing a space, `@`, `/` and control bytes.
+2. Read how OpenSSH's ProxyCommand road (`upterm.proxy`, which passes) checks uptermd's certificate, and check
+   uptermd's certificate as upterm's own client does: against the principal of the server's name, or with a
+   `HostKeyAlias` that the script gives. Fix podssh or the script, whichever is wrong.
+3. Run the workflow again: 5 of 5.
+
+## Prove
+
+`cargo test -p podssh-cli --lib ssh::cloud::upterm` and `cargo test -p podssh-cli --test upterm_hop`; then
+`gh workflow run upterm-interop.yml --ref main`: 5 passed.

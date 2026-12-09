@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1122 entries: 12 open, 22 partial, 21 blocked, 1067 done.**
+**1123 entries: 13 open, 22 partial, 21 blocked, 1067 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 5 | 6 | 6 | 139 | 156 |
+| P1 | 6 | 6 | 6 | 139 | 157 |
 | P2 | 6 | 13 | 7 | 404 | 430 |
 | P3 | 1 | 3 | 8 | 520 | 532 |
-| **All** | 12 | 22 | 21 | 1067 | 1122 |
+| **All** | 13 | 22 | 21 | 1067 | 1123 |
 
 ## Entries
 
@@ -1198,3 +1198,4 @@ repository and CI).
 | [T-1189](serve.md) | P2 | S | M10 | defect | done | A key added to `authorized_keys` after serve started is refused with no word of SIGHUP |
 | [T-1190](multi.md) | P1 | S | M10 | defect | done | The job tests' harness ends the user's own tmux server when the suite runs inside tmux |
 | [T-1191](repo.md) | P1 | M | M10 | defect | partial | The whole suite on a fresh Debian 13 host, as root in a user namespace: seven targets fail |
+| [T-1192](mesh.md) | P1 | S | M10 | defect | open | The upterm interop has failed in each run since it was added: upterm 0.41's session IDs and its certificate's name |
