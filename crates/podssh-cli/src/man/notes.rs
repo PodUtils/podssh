@@ -10,6 +10,7 @@ use super::notes_detached::DETACHED;
 use super::notes_doctor::DOCTOR;
 use super::notes_each::EACH;
 use super::notes_edit::EDIT;
+use super::notes_forward::FORWARD;
 use super::notes_health::HEALTH;
 use super::notes_job::JOB;
 use super::notes_keygen::KEYGEN;
@@ -42,6 +43,7 @@ pub fn for_verb(name: &str) -> &'static [&'static str] {
         "ssh" => SSH,
         "each" => EACH,
         "containers" => CONTAINERS,
+        "forward" => FORWARD,
         "job" => JOB,
         "run" => RUN,
         "cp" => CP,

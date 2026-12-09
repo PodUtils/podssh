@@ -417,6 +417,9 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
     if verb.name == "containers" {
         return Parsed::Containers(Box::new(crate::containers::ContainersArgs::from_matches(&matches, refused)));
     }
+    if verb.name == "forward" {
+        return Parsed::Forward(Box::new(crate::forward_open::ForwardArgs::from_matches(&matches, refused)));
+    }
     if verb.name == "mux" {
         return Parsed::Mux(Box::new(crate::mux::MuxArgs::from_matches(&matches, refused)));
     }

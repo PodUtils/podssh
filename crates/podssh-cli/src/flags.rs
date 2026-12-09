@@ -315,6 +315,7 @@ mod dns;
 mod each;
 mod edit;
 mod expect;
+mod forward;
 mod forwarder;
 mod frames;
 mod grant;
@@ -362,6 +363,7 @@ pub use copy::CP_FLAGS;
 pub use detach::DETACHED_FLAGS;
 pub use each::EACH_FLAGS;
 pub use edit::EDIT_FLAGS;
+pub use forward::FORWARD_FLAGS;
 pub use funnel::{FUNNEL_FLAGS, TUNNEL_TOKEN_FILE};
 pub use groups::GROUPS;
 pub use health::HEALTH_FLAGS;
@@ -410,6 +412,8 @@ pub const VERBS: &[Verb] = &[
         about: "one command on many hosts at once: each line with its host, and the worst status as the exit" },
     Verb { name: "containers", aliases: &["containers"], flags: CONTAINERS_FLAGS,
         about: "the containers of a host, of docker, podman or kubectl, each with the command that enters it" },
+    Verb { name: "forward", aliases: &["forward"], flags: FORWARD_FLAGS,
+        about: "open: the TCP ports that a host's processes listen on, listed, and the one that you pick forwarded here, with its URL" },
     Verb { name: "run", aliases: &["run"], flags: RUN_FLAGS,
         about: "copy a project to a host, only the files that changed, then run a command in it, with its exit status" },
     Verb { name: "job", aliases: &["job"], flags: JOB_FLAGS,

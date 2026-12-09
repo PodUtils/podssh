@@ -1957,6 +1957,69 @@ cargo test -p podssh-cli --lib forward
 - A stand-in host with a server on a port: `forward open` lists it and forwards it; a host with no `/proc` says so in
   one line. UNVERIFIED: a dev server in a remote shell reached by the printed URL.
 
+## Correction
+
+The Premise holds at its lines (`forward add|rm` is `mux`'s, `crates/podssh-cli/src/mux/mod.rs:154-209`). Two points
+that change the Approach, read on 2026-12-09:
+
+- The probe runs **on the host**, from a script of `sh`; no crate of this machine can read the host's `/proc`. What
+  `pod-hostprobe` could give (COORD-170, GitHub #406) is a parser of the tables' text, which is pure and does not
+  need a connection. It is not in the crate at the pinned tag, and the sources of the crate are not in this
+  checkout, so podssh writes the parser (`crates/podssh-cli/src/forward_open/probe.rs`) with no I/O and an
+  interface of one function, `parse(&[u8]) -> Found`.
+- Approach 2's "a request of the control channel" on a node is left out: a node has no such request, and it would
+  be a layer of podssh's own that a standard sshd lacks. `--target PORT` is the way for a node (it asks nothing).
+
+## Decision
+
+- **A verb `forward` with the subcommand `open`**, not a flag of `mux`: the issue asks `podssh forward open`, and
+  `mux forward add` stays as it is. Lost: `mux forward open` (needs a mux started, the issue names none).
+- **The list is read on one login, the forward is `ssh::run_ssh` with `-N -L` on a second.** Both on one connection
+  would need `persist::run`'s loop (T-1167, T-1184 rewrites it) beside a hand-made one, and the forward would lose the
+  persistence that the entry asks it to share. The two connections are one after the other, never at the same
+  time (rule 2); the cost is a second login (a password twice). Lost: one connection for both.
+- **The probe is a script of `sh`, one command, as `containers`'.** `/proc/net/tcp` and `tcp6` first (probed with
+  `[ -r ]`), `ss -ltnp` where `command -v` finds it, `netstat -ltn` only where neither is there; with the first two the
+  two lists are merged by port, so a sandbox with an empty `/proc/net/tcp` still gets `ss`. The process comes from the
+  `/proc/PID/fd` links of this login's own processes, one `ls -l` for all of them; no `lsof`, `fuser`, `pgrep` (none
+  is probed, and each is one more program). Lost: `ss -p` alone (it needs a privilege for other users' sockets and
+  `ss` may be missing); a read of each process's fd one by one (a fork for each).
+- **The target of the forward is loopback, or the one address of the socket** (`::1` for `::`). Lost: the address as
+  listed (a forward to `0.0.0.0` is refused by some servers); always `127.0.0.1` (a v6-only or one-address socket
+  would refuse it).
+- **The choice at a terminal is a line read with `read_line`** (the picker of T-188 does so), a port or a row, a
+  listed port first. Lost: a full-screen picker (a terminal mode that podssh has not got for a list, and a fault
+  where the terminal is a pipe).
+- **No terminal and no `--target` is the list**, not an error: a script reads it, and the stderr line names
+  `--target`. Lost: an exit 64 (a list is an answer, and `--list` says it in words).
+- **`-b BLOCK` is the name of an ssh_config `Host` block**, the destination word's place. The issue does not say
+  what BLOCK is; the other reading (a block of ports) has no meaning on a host. A wrong reading costs the
+  word; `-b` is free in this verb (`ssh`'s `-b` is a bind address, a different table).
+- **The port here is the port there, and 8000 more under 1024**, so that a user may bind it on Unix without a
+  privilege. Lost: a free port that podssh finds by a bind at port 0 (a listener that nobody asked for before the
+  forward, rule 2).
+- **The URL is `http://localhost:PORT/`**, always http: the host's scheme is not known from a port. It is printed
+  before the login, as the forward ends only with the command.
+- **What waits for podcrates:** the parser of the tables' text (`probe::parse`), to be replaced by
+  `pod-hostprobe`'s when it has one; the script stays here. The copy of `containers`'s `resolved` (about 20 lines)
+  waits for a shared one (T-820).
+
+## Done
+
+DRAFT of 2026-12-09 (UNVERIFIED: no build ran).
+
+- `crates/podssh-cli/src/forward_open/` (`mod.rs`, `probe.rs`, tests in `probe_tests.rs` and `mod_tests.rs`): the
+  verb's arguments and plan, the one login and script, the list and the question, and the forward through
+  `ssh::run_ssh`.
+- Wired: `flags/forward.rs` and `flags.rs` (the verb), `flags/groups.rs`, `positionals.rs`, `help.rs`, `parsed.rs`,
+  `tree.rs`, `dispatch.rs`, `lib.rs`; the manual in `man/notes_forward.rs`, an example, `docs/cli.md`, `docs/STATUS.md`,
+  and `tests/flag_table.rs` (the verb is dispatched).
+- Waits for the merger: a build; `cargo test -p podssh-cli --lib forward_open`; `--test flag_table`, `man_page`,
+  `man_flag_parity`, `man_json`, `help` and the notes test (a word that is no flag, a sentence over 25 words);
+  `cargo clippy`; the line counts (`flags.rs` is near 500); a test against OpenSSH (the script on its host) and
+  against a host with no `/proc` and no `ss`; a dev server in a remote shell reached by the printed URL; the
+  record of the draft in `TODO/PROGRESS.md` (State, item 8); `cargo todo set T-1168 done` and `remap`.
+
 # T-1169: `podssh open FILE` or `podssh open URL` and a `$BROWSER` shim: a remote link or file opens on the client, and an OAuth callback returns
 
 **Source:** GitHub #398 (forwards persist by default, a listening port is discoverable, and localhost links open through the client; part of `podssh up`, P1), required item 3; GitHub #399, required item 4

@@ -55,6 +55,8 @@ pub mod connect_bound;
 // `podssh containers`: the containers of a host, and --exec (T-190).
 pub mod containers;
 pub mod cp;
+// `podssh forward open`: the ports that a host listens on, and the one forwarded (T-1168).
+pub mod forward_open;
 pub mod detach;
 pub mod dispatch;
 // The resolver, the probe of UDP and the bound of the DNS road (T-875, T-877).

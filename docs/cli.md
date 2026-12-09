@@ -2303,6 +2303,43 @@ differ:
   picker (T-832's Decision): a destination given is an explicit ask, and
   this host often cannot resolve names at all (the relay dials them).
 
+## `podssh forward open`
+
+`podssh forward open [OPTIONS] [user@]host` asks a host which TCP ports its processes listen on, and
+forwards the one that the user picks (T-1168, GitHub #398, `crates/podssh-cli/src/forward_open/`). It
+is a verb with a subcommand, as `mux forward add` is, and `open` is its only one.
+
+- **Two steps, one connection at a time.** The first login, with the connection flags of `ssh` (`-p`,
+  `-l`, `-i`, `-o`, `-F`, `-J`), runs one command with no pty and ends. The forward is then `podssh ssh
+  -N -L LOCAL:HOST:PORT`, run by the code of `ssh`, so that it has the persistence of T-1167 and the
+  errors and exit codes of `-L` with no second copy of them. Lost: both steps on one connection (the
+  persistence and the route watch are in the run of `ssh`; a password is asked twice).
+- **The probe.** `sh -c 'SCRIPT'`, as `containers`: one line, ended by `podssh-forward done`, so that a cut
+  output is not believed (69). It reads `/proc/net/tcp` and `/proc/net/tcp6` where `[ -r ]` says that it
+  can (rows in the state `0A`, the process by the socket's inode in `ls -l /proc/[0-9]*/fd` and the name
+  in `/proc/PID/comm`, so only the processes of this login are named), runs `ss -ltnp` where `command -v`
+  finds it, and `netstat -ltn` only where neither of the first two is there. With none of the three:
+  69, one line that names each. It reads 5000 rows of a table and 50000 descriptors, 8 MiB in all, and
+  waits 30 s. Nothing runs there that the probe did not find (AGENTS.md, section 5, rules 1 and 3).
+- **The list.** One entry for each port, in the order of the ports: the port, the addresses (`*` for each),
+  the process as `name (pid)` or `-`; a name has letters, digits and `._+@:/-`, 32 at most, any other byte
+  is `?`. At most 1024 ports. The target of the forward is `127.0.0.1` where a socket listens on 0.0.0.0
+  or loopback, else `::1` for `::`, else the one address that the socket is bound to. A row that does
+  not parse is left out and counted (`-v` says how many). The kernel's address words are read in the
+  order of a little-endian host.
+- **The choice.** With stdin and stdout both terminals, and no `--list`, each line has a row number and
+  `read_line` asks for a port or a row; a port of the list wins over a row of the same number, an empty
+  answer or `q` ends with 0, five wrong answers end with 64, Ctrl-C with 130. Otherwise the list is
+  printed and nothing is forwarded. `--target PORT` forwards that port with no probe, for a `localhost:PORT`
+  that a terminal's integration saw; it takes a `node://`, `iroh:` or `derp:` destination, which the probe
+  does not.
+- **The ports.** The port here is the port there, and 8000 more for a port under 1024. `--local-port` gives
+  another. A port that is held fails as `-L` does (255, the system's words). The URL, `http://localhost:PORT/`,
+  is the one line of stdout of a forward, printed before the login.
+- **`-b BLOCK`** is the name of a `Host` block, in the place of the host word; two that differ are 64.
+- **Exit status.** 0 for a list, or an answer that picked nothing; 64 for usage; 69 for no way to read the
+  sockets or a cut command; 255 for the connection or the login; for a forward, that of `ssh -N`.
+
 ## `podssh containers`
 
 `podssh containers [OPTIONS] [user@]host` lists the containers of a host,

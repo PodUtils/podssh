@@ -156,6 +156,8 @@ pub enum Parsed {
     Each(Box<crate::each::EachArgs>),
     /// `podssh containers HOST` (T-190).
     Containers(Box<crate::containers::ContainersArgs>),
+    /// `podssh forward open HOST` (T-1168).
+    Forward(Box<crate::forward_open::ForwardArgs>),
     /// `podssh job SUBCOMMAND HOST ...` (T-193).
     Job(Box<crate::job::JobArgs>),
     /// `podssh run [user@]host[:DIR] -- COMMAND` (T-192).
@@ -304,6 +306,7 @@ impl Parsed {
             Parsed::Edit(args) => !args.refused.is_empty(),
             Parsed::Each(args) => !args.refused.is_empty(),
             Parsed::Containers(args) => !args.refused.is_empty(),
+            Parsed::Forward(args) => !args.refused.is_empty(),
             Parsed::Job(args) => !args.refused.is_empty(),
             Parsed::Run(args) => !args.refused.is_empty(),
             Parsed::Config(args) => !args.refused.is_empty(),
