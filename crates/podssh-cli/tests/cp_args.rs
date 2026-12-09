@@ -189,6 +189,42 @@ fn mv_refuses_as_cp_does_and_refuses_one_file_named_twice() {
     }
 }
 
+/// One local file named twice, in any spelling or by a hard link, is 64
+/// before anything connects, and the file stays (T-1221): the first move
+/// would remove what the second copies.
+#[test]
+fn mv_refuses_one_local_file_named_twice_before_it_connects() {
+    let dir = std::env::temp_dir().join(format!("podssh-cp-args-twice-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    std::fs::write(dir.join("m2"), b"m2\n").unwrap();
+    let linked = std::fs::hard_link(dir.join("m2"), dir.join("hl")).is_ok() && cfg!(unix);
+    let mut cases = vec![&["m2", "m2"][..], &["m2", "./m2"][..], &["m2", "sub/../m2"][..]];
+    if linked {
+        cases.push(&["m2", "hl"][..]);
+    }
+    for sources in cases {
+        let mut args = vec!["mv", "--timeout", "5s"];
+        args.extend_from_slice(sources);
+        args.push("host:dir/");
+        let out = Command::new(env!("CARGO_BIN_EXE_podssh"))
+            .args(&args)
+            .current_dir(&dir)
+            .env("PODSSH_OFFLINE", "1")
+            .env("PODSSH_SSH_CONFIG", "none")
+            .env_remove("PODSSH_TIMEOUT")
+            .stdin(Stdio::null())
+            .output()
+            .expect("the podssh binary runs");
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(64), "{sources:?}: {err}");
+        assert!(err.contains("name one file") && err.contains("Nothing has been attempted"), "{sources:?}: {err}");
+        assert!(!err.contains("different hosts"), "refused before the notice: {err}");
+        assert!(dir.join("m2").exists(), "{sources:?}: the file stays");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn mv_between_hosts_says_first_that_it_is_not_atomic() {
     // Offline it reaches nothing (69), and the notice came first.

@@ -6305,6 +6305,30 @@ named twice is refused (exit 64)". A remote file named twice is refused (64).
 
 `cargo test -p podssh-cli --test cp_cli` (or the target of `mv`): each is refused with 64 and nothing is copied.
 
+## Correction
+
+Read at `e2ece038`: the Premise holds in part. The one check, `moving::same_text`, compares the source and the
+destination of a move within one server, as typed; two sources were never compared, here or on the server. There is no
+target `cp_cli`: the offline test of `mv`'s refusals is `--test cp_args`.
+
+## Done
+
+Draft of 2026-12-09 (branch `w-t1221`): `moving::named_twice` refuses two sources that are one file before anything
+connects (64, "A and B name one file", "Nothing has been attempted"): here by the device and inode of the name itself
+(`symlink_metadata`, so a hard link counts and a symbolic link is a file of its own), on Windows by the canonical path;
+on the server as typed, as `same_text` reads them. A source that is not there is skipped, for its copy to say.
+`moving::refusal` chains the three refusals of a move for `run_copy`. The manual's sentence and `docs/cli.md` say the
+spellings and the hard link. Tests: the table `cp::moving::tests::one_file_named_twice_among_the_sources_is_refused`
+(`m2 m2`, `m2 DIR/./m2`, `other m2 DIR/sub/../m2`, a hard link, two files, a missing name twice, one source, the server
+as typed), and `cp_args`'s `mv_refuses_one_local_file_named_twice_before_it_connects` (`m2 m2`, `m2 ./m2`,
+`m2 sub/../m2`, a hard link, from the file's directory: 64 before the notice, the file there).
+
+- `cargo test -p podssh-cli --lib cp::moving`: UNVERIFIED.
+- `cargo test -p podssh-cli --test cp_args`: UNVERIFIED.
+- `cargo todo remap` of `crates/podssh-cli/src/cp/moving.rs`, `crates/podssh-cli/src/cp/mod.rs`,
+  `crates/podssh-cli/src/man/notes.rs` and `crates/podssh-cli/tests/cp_args.rs`, and `llms-full.txt` written again
+  (`podssh man --llms full`): UNVERIFIED.
+
 # T-1222: An `sftp` glob `get` that meets a remote name that is not UTF-8 says the file does not exist, and stops the batch
 
 **Source:** the sixth outside black-box pass of T-809 (a tester with a debug binary of `main` at `5ba2419`, the documents alone, against OpenSSH's sshd on the loopback), 2026-12-09

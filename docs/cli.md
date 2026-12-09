@@ -3139,9 +3139,9 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   A source that changed stays, and the move exits 66. A delete that fails
   exits 70 and says that the copy is complete and verified: the data is
   then in two places, never in none.
-- One file named twice is refused (64): as typed, before anything connects
-  (`host:a host:./a`), or by the server's answer (`realpath`, or `test -ef`
-  by exec).
+- One file named twice is refused (64): as typed (`host:a host:./a`), here by device and inode
+  (`m2 ./m2`, a hard link; on Windows the canonical path, T-1221), all before anything connects;
+  or by the server's answer (`realpath`, or `test -ef` by exec).
 - `--jsonl` adds `"source_removed"` to each `done` object; a rename has no
   digest (`"sha256": null`) and `"verified_by": "rename"`.
 - **A directory within one server** (`mv -r`, T-933,

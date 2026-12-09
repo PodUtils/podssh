@@ -304,8 +304,8 @@ const MV: &[&str] = &[
      removes it. The source goes last, and only while it is still the file that was copied: the same \
      size and time of change, the same file, and the same bytes where a digest command runs there.",
     "A source that changed stays (exit 66). A delete that fails exits 70 and says that the copy is \
-     complete and verified: the data is then in two places, never in none. One file named twice is \
-     refused (exit 64). With --jsonl each done object says whether the source is gone: source_removed.",
+     complete and verified: the data is then in two places, never in none. One file named twice, in any \
+     spelling or by a hard link, is refused before any copy (exit 64). With --jsonl each done object says whether the source is gone: source_removed.",
     "With -n or -u a source whose destination stays is not moved, and stays where it is; mv -r leaves it \
      with the directories that hold it. Within one server, -n moves by a hard link and the removal of \
      the source's name, so a name that came since the look stays; -b keeps the old destination as for \
