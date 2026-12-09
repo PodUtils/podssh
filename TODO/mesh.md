@@ -18540,7 +18540,7 @@ Measured: `cargo test -p podssh-ws --lib` (85), `-p podssh-cli --lib` (1615), `-
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** partial
+**Status:** blocked
 
 ## Problem
 
@@ -18578,3 +18578,9 @@ cargo test -p podssh-cli --test net --test net_policy
   of `*`, refused; with no rule, the refusal of T-1220.
 - Live: the flow of #396 on a fresh VM of the fleet reaches a shell with no step but the owner's `net add` (and T-1188's
   ticket while it is blocked).
+
+## Blocker
+
+PodUtils/podcrates: COORD-185 (#424). `pod-e2e`'s `serve_asked` gives the code that opens a node's target no key of the
+session, so `serve` cannot know which member the channel proved. The draft (`draft/w-t1228`, `b4205961`) reads the asked
+`ends::opening()`, and builds once a tag of podcrates has it.

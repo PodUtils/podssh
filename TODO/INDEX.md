@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1161 entries: 1 open, 22 partial, 22 blocked, 1116 done.**
+**1161 entries: 1 open, 21 partial, 23 blocked, 1116 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 0 | 5 | 6 | 152 | 163 |
+| P1 | 0 | 4 | 7 | 152 | 163 |
 | P2 | 0 | 14 | 7 | 426 | 447 |
 | P3 | 1 | 3 | 9 | 534 | 547 |
-| **All** | 1 | 22 | 22 | 1116 | 1161 |
+| **All** | 1 | 21 | 23 | 1116 | 1161 |
 
 ## Entries
 
@@ -1234,6 +1234,6 @@ repository and CI).
 | [T-1225](multi.md) | P3 | S | M10 | chore | done | The lines and leftovers of `mux`, `job`, `detached` and `session` from the sixth outside pass |
 | [T-1226](multi.md) | P2 | S | M10 | defect | done | Three tests of `job_far` fail on the second lead's container: the stop's `rm -rf` of the job's directory fails |
 | [T-1227](serve.md) | P2 | S | M5 | feature | partial | `podssh serve --privsep auto` by default, as the owner ruled |
-| [T-1228](mesh.md) | P1 | M | M10 | feature | partial | A member of the net logs in to a node by a rule `ssh` of the net's policy |
+| [T-1228](mesh.md) | P1 | M | M10 | feature | blocked | A member of the net logs in to a node by a rule `ssh` of the net's policy |
 | [T-1229](multi.md) | P2 | S | M10 | defect | partial | `podssh forward open` to a macOS (BSD) host says that no process listens, where one does |
 | [T-1230](multi.md) | P2 | S | M10 | defect | partial | `podssh job events` on a macOS host says a job that ended with 3 is lost |
