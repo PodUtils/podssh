@@ -6,7 +6,24 @@
 use std::fs::OpenOptions;
 use std::path::Path;
 
+use zeroize::Zeroizing;
+
 use crate::relay_settings::Refusal;
+
+/// A secret file of the role (an owner's secret, the cover's issuer key,
+/// the bearer token of DERP's list), at most `most` bytes. The open does
+/// not wait, so a FIFO with no writer, a device or a directory stops the
+/// start at once (T-1239). No rule of the mode: a container mounts a
+/// deployment's secrets 0644, and `secret_file` would refuse them. The
+/// words name the cause, never a byte of the file.
+pub(super) fn secret_bytes(path: &Path, most: u64) -> Result<Zeroizing<Vec<u8>>, String> {
+    use crate::secret_file::{public_said, read_public, too_large};
+    match read_public(path, most) {
+        Ok(bytes) => Ok(Zeroizing::new(bytes)),
+        Err(e) if too_large(&e) => Err(format!("more than the {most} bytes that a secret file holds")),
+        Err(e) => Err(public_said(path, &e)),
+    }
+}
 
 /// Whether `path`, the file of `flag`, can be made or replaced: its
 /// directory is there, is a directory, and takes a new file of a unique

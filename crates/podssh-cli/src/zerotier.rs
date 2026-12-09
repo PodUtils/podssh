@@ -133,15 +133,19 @@ pub(crate) fn dial(relay: SocketAddr) -> podssh_zerotier::road::Dial {
 
 /// The planet of [`PLANET_ENV`], when it names one.
 pub(crate) fn planet() -> Result<Option<Vec<u8>>, String> {
+    use crate::secret_file::{public_said, read_public, too_large};
     let Some(path) = std::env::var_os(PLANET_ENV).filter(|p| !p.is_empty()) else { return Ok(None) };
-    let shown = std::path::Path::new(&path).display().to_string();
-    let file =
-        std::fs::File::open(&path).map_err(|e| format!("{PLANET_ENV} {shown}: {}", podssh_ws::text::said(&e)))?;
-    let mut bytes = Vec::new();
-    std::io::Read::read_to_end(&mut std::io::Read::take(file, MOST_PLANET + 1), &mut bytes)
-        .map_err(|e| format!("{PLANET_ENV} {shown}: {}", podssh_ws::text::said(&e)))?;
-    if bytes.is_empty() || bytes.len() as u64 > MOST_PLANET {
-        return Err(format!("{PLANET_ENV} {shown}: not a planet of 1 byte to 16 KiB"));
+    let path = std::path::Path::new(&path);
+    let shown = path.display().to_string();
+    let not_a_planet = || format!("{PLANET_ENV} {shown}: not a planet of 1 byte to 16 KiB");
+    // No wait at the open: a FIFO with no writer, a device or a directory
+    // is refused at once (T-1239).
+    let bytes = read_public(path, MOST_PLANET).map_err(|e| match too_large(&e) {
+        true => not_a_planet(),
+        false => format!("{PLANET_ENV} {shown}: {}", public_said(path, &e)),
+    })?;
+    if bytes.is_empty() {
+        return Err(not_a_planet());
     }
     Ok(Some(bytes))
 }

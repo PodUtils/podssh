@@ -470,8 +470,11 @@ fn tell_resolvers(kept: &[Found], err: &mut dyn Write) {
 }
 
 /// A file's text, at most [`MAX_FILE`] bytes of it; why it cannot be read.
+/// The host's own files, named by podssh: the open does not wait, so one
+/// that is no regular file is passed over at once (T-1239).
 pub(crate) fn text_of(path: &str) -> Result<String, String> {
-    let file = std::fs::File::open(path).map_err(|e| podssh_ws::text::said(&e))?;
+    let said = |e: std::io::Error| crate::secret_file::public_said(std::path::Path::new(path), &e);
+    let (file, _) = crate::secret_file::open_public(std::path::Path::new(path)).map_err(said)?;
     let mut text = String::new();
     file.take(MAX_FILE).read_to_string(&mut text).map_err(|e| podssh_ws::text::said(&e))?;
     Ok(text)

@@ -17242,9 +17242,9 @@ for the test's table of cases) and rustfmt clean; `cargo check --tests --target 
 
 ## Approach
 
-1. The shared reader becomes `numbered` (`crates/podssh-cli/src/carrier_bucket.rs:110`), with `lines` a wrapper of
+1. The shared reader becomes `numbered` (`crates/podssh-cli/src/carrier_bucket.rs:108`), with `lines` a wrapper of
    it: it skips a BOM, refuses an empty name ("no name before ="), says "NAME is given twice (lines A and B)", and
-   keeps each line's number. `visible` (`crates/podssh-cli/src/carrier_bucket.rs:149`) shows a control or bidi
+   keeps each line's number. `visible` (`crates/podssh-cli/src/carrier_bucket.rs:147`) shows a control or bidi
    character escaped (`\u{0}`), where `one_line` dropped it. Both FILEs want each change; the S3 FILE's test of a
    name twice moves to the new words.
 2. The DNS FILE names the line of an unknown name and of a value that holds ` #`; a missing key-file says it is
@@ -17305,7 +17305,7 @@ wrong FILE to an end, or thought the setting worked, was not told.
 
 ## Approach
 
-`Spec` keeps the line of `resolver` and of `listen`. `for_side` (`crates/podssh-cli/src/carrier_dns_file.rs:298`)
+`Spec` keeps the line of `resolver` and of `listen`. `for_side` (`crates/podssh-cli/src/carrier_dns_file.rs:296`)
 refuses the other end's setting (78): "line N: listen is the node's setting, which a client's file does not take;
 remove it", and the reverse. The client calls it first (`crates/podssh-cli/src/carrier_dns.rs:95`), the node in
 `bind`, before anything is sent or bound.
@@ -18680,7 +18680,7 @@ serve --cert FIFO`, 78. The reads that have a bound but still wait on a FIFO wit
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18703,6 +18703,84 @@ From T-1235's draft (its Decision item 3), not yet read at each line; the work r
    usual case; the relay role changes for fixes only, each told to podcrates in COORD-169.
 3. One table test of the flags against a FIFO with no writer, each under a time limit.
 
+## Decision
+
+1. A read of a whole file takes `read_public` (or `read_public_text`) with its own bound and its own words past it:
+   `--policy` (1 MiB, 78), the files of `--carrier s3:` (64 KiB each, 78), `PODSSH_ZEROTIER_PLANET` (16 KiB),
+   `PODSSH_TOR_BRIDGES` and `PODSSH_TOR_NETWORK` (64 KiB, 1 MiB) and `config import` (16 MiB, 66). The cause of a
+   failure is `public_said`'s, as T-1235's flags say it.
+2. A read that streams a file with no bound of its size, `play`'s recording and `serve --audit-verify`'s log, takes
+   `open_public` (pod-core's, re-exported by `secret_file` beside `read_open_public`): no wait at the open, a file
+   that is not a regular one refused at once, then read as before. Lost: a bound of the size, which neither has
+   (a recording and an audit log grow with use); a pipe that a program writes (`podssh play <(zcat FILE)`), refused
+   now as T-1235's Decision 4 refuses it, as no such flag is documented as taking a pipe.
+3. `--carrier dns:FILE` checks the owner on the open file: `open_public`, then its owner check, then
+   `read_open_public`, so the check and the read are one file. Lost: `read_public` and a check of the name after it,
+   which a rename between the two would pass.
+4. The relay role's secret files (`--token-secret` and its variables, `--cover-issuer-key`, `--derp-keys-token`) take
+   one reader of the role, `secret_bytes` in `crates/podssh-cli/src/relay_serve/files.rs`: `read_public` with a bound
+   (4096 bytes for a token's secret, as before; 64 KiB, `secret_file::MOST`, for the two with none), the bytes in
+   `Zeroizing`, and no rule of the mode, as a container mounts them 0644. Lost: `secret_file::read_up_to`, whose mode
+   and link rules would stop a role that serves today; a copy of the reader in each file. A fix of the role, told to
+   podcrates in COORD-169.
+5. The bucket's credentials and secret files keep no rule of the mode, as before: adding one changes what works
+   today, which is no fix of a wait. Lost: `secret_file` for them.
+6. `node --routes auto` names no file of a user (Correction): its host's files take `open_public` and keep the cut at
+   their bound, as a table longer than 1 MiB is cut and what was read counts. Lost: `read_public`, which would
+   refuse a long table where the code counts its first MiB.
+7. `config import -` stays the way to read a pipe; a FILE that is a FIFO is refused at once (66).
+
 ## Prove
 
-`cargo test -p podssh-cli` (the table test), and by hand: each flag of the list with a FIFO ends at once with one line.
+`cargo test -p podssh-cli --test public_files` (its second table: `play`, `config import`, `serve --audit-verify`,
+`doctor --policy`, `operator --carrier dns:` and `s3:`, each with a FIFO with no writer and `/dev/zero`, under a time
+limit) and `cargo test -p podssh-cli --lib relay_serve::tests` (the role's three secret files with a FIFO, `/dev/zero`,
+a directory and a file past the bound, each under a time limit); by hand, `timeout 5 podssh play FIFO` and `timeout 5
+podssh doctor --hop u@127.0.0.1:9 --policy FIFO` each end at once with one line.
+
+## Correction
+
+Read at each line (2026-12-09), the reads are:
+
+- `--policy`: `crates/podssh-cli/src/policy.rs:17`, a bound of 1 MiB, opened with a wait.
+- `--carrier s3:`: `crates/podssh-cli/src/carrier_bucket.rs:87` (FILE, its credentials and its secret, at
+  `crates/podssh-cli/src/carrier_bucket.rs:180`, `crates/podssh-cli/src/carrier_bucket.rs:229` and
+  `crates/podssh-cli/src/carrier_bucket.rs:244`), 64 KiB each.
+- `--carrier dns:`: `crates/podssh-cli/src/carrier_dns_file.rs:222`, 64 KiB, its owner checked on the open file.
+- `PODSSH_ZEROTIER_PLANET`: `crates/podssh-cli/src/zerotier.rs:143`, 16 KiB.
+- `PODSSH_TOR_BRIDGES` and also `PODSSH_TOR_NETWORK`: `crates/podssh-cli/src/ssh/cloud/tor/road.rs:80`.
+- `play`: `crates/podssh-cli/src/play.rs:72`, and `serve --audit-verify`: `crates/podssh-cli/src/serve_audit.rs:45`:
+  no bound of the size, read as a stream.
+- `config import`: `crates/podssh-cli/src/config_import/mod.rs:205`, 16 MiB.
+- `node --routes auto`: `crates/podssh-cli/src/routes_auto.rs:477` reads only files of the host that podssh names
+  (`/proc/net/route`, `/proc/net/ipv6_route`, `/etc/resolv.conf`, the DMI files under `/sys`), never one of a user.
+- The role's secret files are in `crates/podssh-cli/src/relay_serve/`, not `crates/podssh-relay/src/serve/`:
+  `crates/podssh-cli/src/relay_serve/cover.rs:103`, `crates/podssh-cli/src/relay_serve/derp_keys.rs:125` and
+  `crates/podssh-cli/src/relay_serve/secrets.rs:94`. The last checked the size of the name and then read with no
+  bound, so `/dev/zero` (size 0) read for ever; the other two had no bound.
+- One more read of the class, outside this entry: `podssh_relay::cache::read_private_up_to`
+  (`crates/podssh-relay/src/cache.rs:190`, the files of `--pairs`, `--usage`, a dev tunnel's token and `mux`) opens
+  with a wait. pod-core took that module (`taken` in `PodUtils/podcrates:crates/pod-core/SOURCES`), so its fix is
+  podcrates' (Rule Q3).
+
+## Done
+
+Merged 2026-12-09, Linux x86_64. `crates/podssh-cli/src/public_file.rs` gained `open_public` and `read_open_public`
+(over pod-core's), re-exported by `secret_file.rs`; through them, each with its own bound and code: `--policy` (1 MiB,
+78), `--carrier s3:` and its credentials (64 KiB, 78, no mode rule), `--carrier dns:` (the owner checked on the open
+file, 64 KiB, 78), `PODSSH_ZEROTIER_PLANET` (16 KiB), `PODSSH_TOR_BRIDGES` and `PODSSH_TOR_NETWORK`, `play` (1) and
+`serve --audit-verify` (66) opened with no wait and read as a stream, `config import` (16 MiB, 66; `-` reads a pipe),
+`node --routes auto` (the host's own files, with no wait). The relay role (`crates/podssh-cli/src/relay_serve/`,
+told in COORD-169): `secret_bytes` in `files.rs` reads `--token-secret` (4 KiB; its old check read the size of the name,
+so `/dev/zero` read for ever), `--cover-issuer-key` and `--derp-keys-token` (64 KiB) with no wait, a bound and
+`Zeroizing`, no mode rule (78). The manual of each. At the merge, the new table's row of `play` expected
+`podssh play FILE:` where `play` writes `podssh play: FILE:` in each of its lines (fixed in the test). Measured:
+`cargo test -p podssh-cli --lib` 1692 passed (the relay role's table of its three readers among them), `--test
+public_files` 2 (the second table: `play`, `config import`, `serve --audit-verify`, `doctor --policy`, `operator
+--carrier dns:` and `s3:` against a FIFO with no writer and `/dev/zero`, each one line, its code, under 10 s),
+`policy_check` 6, `config_import` 5, `config_import_files` 8, `ssh_record` 5, `carrier_s3` 3, `carrier_dns` 6,
+`man_page` 12, `relay_serve_start` 1; `cargo check --features tor` and `--features zerotier` clean; clippy clean. One more
+read that waited at its open, `read_private_up_to` of `crates/podssh-relay/src/cache.rs` (`--pairs`, `--usage`, a dev
+tunnel's token, mux), the draft called pod-core's; it is podssh's own, and the merge opened it through
+`pod_core::files::open_public` (`a_fifo_or_a_device_is_refused_with_no_wait`; `cargo test -p podssh-relay --lib` 88,
+`--test mux` 7, `--test node` 18).

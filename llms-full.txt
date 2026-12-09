@@ -1848,7 +1848,8 @@ podssh ssh
   are read. A size must be equal, or at least as large with allow_larger_keys =
   true. client policy = true judges a client, so it finds a mismatch on a
   server. An unknown key, a key given twice, or a value that does not read is
-  refused with its line (78).
+  refused with its line (78). A FILE that is no regular file, such as a FIFO,
+  or past 1 MiB is refused at once (78).
 
   A size is read on the key that came, of the type that the exchange agreed. A
   key of another type is a mismatch, and its size counts for nothing. One
@@ -9941,7 +9942,8 @@ podssh relay
         it; an application-layer credential, not an RFC 9345 or TLS-level
         delegation; with neither this nor --cover-issuer-public, a key is made
         for this process, so a restart refuses the credentials of the one
-        before.
+        before; a FILE that is no regular file, such as a FIFO, or past 64 KiB
+        stops the start (78).
     --cover-issuer-public HEX
         serve --cover: the hexadecimal Ed25519 public key that the role pins,
         for an operator who holds the secret elsewhere: each cover credential
@@ -10015,13 +10017,14 @@ podssh relay
         is ephm1.EXPIRY.SCOPE.MAC, MAC the hexadecimal HMAC-SHA256 of
         ephm-token-v1, EXPIRY and SCOPE, one a line. This way, a token of that
         Worker works here, and one of here works there. Repeatable, once for
-        each scope. FILE is read once, and one line end after the secret is
-        cut. With no flag for a scope, the file of PODSSH_TOKEN_SECRET_FORWARD
-        or PODSSH_TOKEN_SECRET_IROH serves. With iroh, iroh's relay at /relay
-        asks each client for a live token of iroh. A client sends it as
-        Authorization: Bearer TOKEN or ?token=TOKEN. POST /v1/mint at a name
-        with the label iroh mints one. With no such flag, the secret is one of
-        this run, and iroh's relay asks for no token.
+        each scope. FILE is read once, at most 4096 bytes, and one line end
+        after the secret is cut. A FILE that is no regular file, such as a
+        FIFO, stops the start (78). With no flag for a scope, the file of
+        PODSSH_TOKEN_SECRET_FORWARD or PODSSH_TOKEN_SECRET_IROH serves. With
+        iroh, iroh's relay at /relay asks each client for a live token of iroh.
+        A client sends it as Authorization: Bearer TOKEN or ?token=TOKEN. POST
+        /v1/mint at a name with the label iroh mints one. With no such flag,
+        the secret is one of this run, and iroh's relay asks for no token.
     --derp-keys-url URL
         serve: fetch the node keys that DERP admits from the https:// URL, in
         the format of --derp-keys. It asks each 60 s, through the proxy of this
@@ -10032,7 +10035,8 @@ podssh relay
     --derp-keys-token FILE
         serve --derp-keys-url: the bearer token of the URL, the first line of
         FILE, read again for each fetch and never shown (default: the file of
-        PODSSH_DERP_KEYS_TOKEN).
+        PODSSH_DERP_KEYS_TOKEN); a FILE that is no regular file, such as a
+        FIFO, or past 64 KiB stops the start (78).
     --fallback ROAD=URL
         serve: the deployment's own host of ROAD (forward, derp or iroh), an
         https:// URL whose origin alone is kept. The documents of a name of
@@ -11779,11 +11783,12 @@ podssh play
   timing: a file of podssh ssh --record, or another asciicast v2 file. --speed
   plays it faster or slower, and --idle-limit cuts each wait to its seconds, as
   the file's idle_time_limit does when it has one. A file of another version is
-  refused (exit 1), and so is a directory. An event of another kind than output
-  is passed over. A time below 0, or one too large to wait for, is refused as a
-  bad line (exit 1). An event earlier than the one before it plays at once. A
-  --speed so small that one second would wait past any clock is a usage error
-  (64). A wait that no clock can keep is refused as a bad line (exit 1).
+  refused (exit 1), and so is a directory, a FIFO or a device. An event of
+  another kind than output is passed over. A time below 0, or one too large to
+  wait for, is refused as a bad line (exit 1). An event earlier than the one
+  before it plays at once. A --speed so small that one second would wait past
+  any clock is a usage error (64). A wait that no clock can keep is refused as
+  a bad line (exit 1).
 
   A recording holds what the session showed, its secrets too (a key that was
   printed, a password that a program echoed). It never holds what was typed.
@@ -13113,11 +13118,12 @@ podssh serve
   SHA-256 of the line before it, so two serve processes append one chain.
   podssh serve --audit-verify FILE recomputes it, and prints the last line's
   SHA-256. It exits 0 when the chain holds, 65 when a line was changed, put in
-  or removed, and 66 when FILE cannot be read. A command line in a run that
-  declined to record one also fails it. The chain finds an edit, and does not
-  stop one. A cut of the tail reads as a run with no serve.stop: keep the last
-  hash off this host to find it. A write that fails, such as on a full disk, is
-  said once on stderr, and no session stops.
+  or removed, and 66 when FILE cannot be read. A FILE that is no regular file,
+  such as a FIFO, is 66 too. A command line in a run that declined to record
+  one also fails it. The chain finds an edit, and does not stop one. A cut of
+  the tail reads as a run with no serve.stop: keep the last hash off this host
+  to find it. A write that fails, such as on a full disk, is said once on
+  stderr, and no session stops.
 
   --totp FILE asks each key that passes for a one-time code too, as sshd with
   PAM asks for one. The key gets a partial success, then keyboard-interactive
@@ -15719,7 +15725,8 @@ FILES
       none reads a public prefix unsigned. secret-file, at least 16 bytes that
       both ends hold. A relative path is read beside FILE. No key goes in FILE
       itself; a name that is no setting is refused (78), in words that never
-      hold a key.
+      hold a key. FILE and each file it names must be a regular file of at most
+      64 KiB; a FIFO is refused at once (78).
   the file of --carrier dns:FILE
       The DNS road of a carrier: NAME = VALUE lines. A line that starts with #
       is a comment; a # after a value is refused. zone, the zone whose names
@@ -15737,7 +15744,9 @@ FILES
       answer, in bytes, 512 to 4096 (1232 by default). A relative path is read
       beside FILE. On Unix, FILE must be yours or root's, and nobody else may
       change it. A name that is no setting or is given twice, and a value out
-      of its bound, are refused (78). A refusal of one line names that line.
+      of its bound, are refused (78). A refusal of one line names that line. A
+      FILE that is no regular file, such as a FIFO, or past 64 KiB is refused
+      at once (78).
   each secret file
       Each file that holds a secret and that a flag or a variable names. These
       are the token of podssh net join --token-file, which podssh net

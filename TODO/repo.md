@@ -1278,7 +1278,7 @@ Read:
   `stty`, `vi`, `less`, `top`, `seq`, `sed` and `/tmp`.
 - The code for Windows: `crates/podssh-ssh/src/terminal/windows.rs`,
   `crates/podssh-ssh/src/prompt.rs:132`, and the `cfg(not(unix))` branches of
-  `crates/podssh-relay/src/cache.rs:264-399`.
+  `crates/podssh-relay/src/cache.rs:265-400`.
 
 ## Approach
 
@@ -7440,7 +7440,7 @@ hold (`Commit::Durable`, `InstalledUnconfirmed`, `InPlace`), and changes nothing
     path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));` ... `std::fs::rename(&tmp, path)` (line 121).
   - `crates/podssh-cli/src/share/file.rs:314` `fn replace` (a node's share file): the same body, the rename at line
     315.
-  - `crates/podssh-relay/src/cache.rs:233` `fn write_private` (each file of the cache: the pool, `store_file`, the net's
+  - `crates/podssh-relay/src/cache.rs:234` `fn write_private` (each file of the cache: the pool, `store_file`, the net's
     document in the cache): `let tmp = dir.join(format!(".{name}.{}.tmp", std::process::id()));` ...
     `std::fs::rename(&tmp, &final_path)` (line 240).
   - `crates/podssh-relay/src/serve/reverse/pairs.rs:462` `pub(crate) fn write_private` (the relay role's file of pairs,

@@ -617,7 +617,7 @@ The test target `limits` of `podssh-ws` moved to `pod-ws` of PodUtils/podcrates 
   covers both reads.
 - A pool body past its bound, and a file of the cache past its bound, are dropped with no word:
   the refresh's error goes nowhere (`PodUtils/podssh:crates/podssh-relay/src/open.rs:417`), and the cache reads a
-  file that it cannot use as none (`crates/podssh-relay/src/cache.rs:229-231`). Each is made again,
+  file that it cannot use as none (`crates/podssh-relay/src/cache.rs:230-232`). Each is made again,
   so the table says so, and nothing is added.
 - `PODSSH_REPLAY_BUFFER` above 16 MiB gives 4 MiB, the default, not 16 MiB
   (`PodUtils/podssh:crates/podssh-relay/src/session/replay.rs:27-31`), as its comment says: another value is

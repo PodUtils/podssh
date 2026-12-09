@@ -65,7 +65,11 @@ fn play(path: &str, speed: f64, idle: Option<f64>, out: &mut dyn Write) -> Resul
     if std::fs::metadata(path).is_ok_and(|meta| meta.is_dir()) {
         return Err(": a directory, not a recording".into());
     }
-    let file = std::fs::File::open(path).map_err(|e| format!(": {}", podssh_ws::text::said(&e)))?;
+    // No wait at the open: a FIFO with no writer or a device is refused at
+    // once (T-1239), and the file is read as a stream, as it can be long.
+    let shown = std::path::Path::new(path);
+    let said = |e: std::io::Error| format!(": {}", crate::secret_file::public_said(shown, &e));
+    let (file, _) = crate::secret_file::open_public(shown).map_err(said)?;
     let mut lines = std::io::BufReader::new(file).lines();
     let first = lines.next().transpose().map_err(|e| read_said(&e, 1))?;
     let header: Option<Value> = first.and_then(|line| serde_json::from_str(&line).ok());

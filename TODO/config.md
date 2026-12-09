@@ -618,12 +618,12 @@ output. Planted defect: copy the password field into a comment; the secret test 
 ## Done
 
 2026-10-12. `podssh config import ansible FILE`: the verb at
-`crates/podssh-cli/src/config_import/mod.rs:72-247`, the inventory at
+`crates/podssh-cli/src/config_import/mod.rs:72-258`, the inventory at
 `crates/podssh-cli/src/config_import/ansible.rs:1-308`, the blocks at
-`crates/podssh-cli/src/config_import/mod.rs:359-403`, with the secrets at
-`crates/podssh-cli/src/config_import/mod.rs:249-253` and the options of
+`crates/podssh-cli/src/config_import/mod.rs:370-414`, with the secrets at
+`crates/podssh-cli/src/config_import/mod.rs:260-264` and the options of
 `ansible_ssh_common_args` at
-`crates/podssh-cli/src/config_import/mod.rs:255-308`; the verb in the
+`crates/podssh-cli/src/config_import/mod.rs:266-319`; the verb in the
 tables at `crates/podssh-cli/src/flags.rs:475-476`,
 `crates/podssh-cli/src/positionals.rs:294-299`,
 `crates/podssh-cli/src/tree.rs:371-377` and
@@ -1920,7 +1920,7 @@ printed no block for the valid `.remmina` profiles beside it.
 ## Approach
 
 1. Define `remmina::EXTENSION = "remmina"` (`crates/podssh-cli/src/config_import/remmina.rs:13`) and give
-   `inputs(file, only)` (`crates/podssh-cli/src/config_import/mod.rs:219-247`) an optional extension filter for
+   `inputs(file, only)` (`crates/podssh-cli/src/config_import/mod.rs:230-258`) an optional extension filter for
    directories: only files whose extension matches (ASCII case-insensitive) are opened and read (by `&Path` directly
    via `bytes_path`, so non-UTF-8 directory entries still open); other files are returned as passed over. A single
    named file (or `-`) is still read regardless of its name.

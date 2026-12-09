@@ -187,11 +187,12 @@ pub fn read_private(path: &Path) -> Result<String, String> {
 /// cache (T-677).
 pub fn read_private_up_to(path: &Path, most: u64) -> Result<String, String> {
     let shown = path.display();
-    let file = std::fs::File::open(path).map_err(|e| format!("{shown}: {}", podssh_ws::text::said(&e)))?;
-    let meta = file.metadata().map_err(|e| format!("{shown}: {}", podssh_ws::text::said(&e)))?;
-    if !meta.is_file() {
-        return Err(format!("{shown} is not a regular file"));
-    }
+    // No wait at the open: a FIFO with no writer, or a device, is refused at
+    // once, as each file that is not a regular one (T-1239).
+    let (file, meta) = pod_core::files::open_public(path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::InvalidInput => format!("{shown} is not a regular file"),
+        _ => format!("{shown}: {}", podssh_ws::text::said(&e)),
+    })?;
     if meta.len() > most {
         return Err(match most {
             MAX_FILE => format!("{shown} is larger than a file of the cache can be"),
@@ -402,4 +403,28 @@ pub fn closed(path: &Path, file: &std::fs::File, others: Others) -> Result<(), S
 fn euid() -> u32 {
     // SAFETY: geteuid has no preconditions and cannot fail.
     unsafe { libc::geteuid() }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    /// A FIFO with no writer, or a device, named where a private file of
+    /// the cache goes is refused at once, with no wait at its open (T-1239).
+    #[test]
+    fn a_fifo_or_a_device_is_refused_with_no_wait() {
+        let dir = std::env::temp_dir().join(format!("podssh-cache-fifo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fifo = dir.join("fifo");
+        let name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: a valid C string; mkfifo reads it and keeps nothing.
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0, "{}", std::io::Error::last_os_error());
+        for path in [fifo.as_path(), Path::new("/dev/zero")] {
+            let started = std::time::Instant::now();
+            let why = read_private_up_to(path, MAX_FILE).unwrap_err();
+            assert_eq!(why, format!("{} is not a regular file", path.display()));
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "{why}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

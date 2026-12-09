@@ -71,17 +71,16 @@ const MOST_BRIDGES_BYTES: u64 = 64 << 10;
 /// The text of the file that `var` names, at most `most` bytes, and that
 /// name; none when it is unset or empty.
 fn file_of(var: &str, most: u64) -> Result<Option<(String, String)>, String> {
-    use std::io::Read as _;
+    use crate::secret_file::{public_said, read_public_text, too_large};
     let Some(path) = std::env::var_os(var).filter(|v| !v.is_empty()) else { return Ok(None) };
-    let shown = PathBuf::from(&path).display().to_string();
-    let file = std::fs::File::open(&path).map_err(|e| format!("{var}={shown}: {}", podssh_ws::text::said(&e)))?;
-    let mut text = String::new();
-    file.take(most + 1)
-        .read_to_string(&mut text)
-        .map_err(|e| format!("{var}={shown}: {}", podssh_ws::text::said(&e)))?;
-    if text.len() as u64 > most {
-        return Err(format!("{var}={shown}: longer than {most} bytes"));
-    }
+    let path = PathBuf::from(path);
+    let shown = path.display().to_string();
+    // No wait at the open: a FIFO with no writer, a device or a directory
+    // is refused at once (T-1239).
+    let text = read_public_text(&path, most).map_err(|e| match too_large(&e) {
+        true => format!("{var}={shown}: longer than {most} bytes"),
+        false => format!("{var}={shown}: {}", public_said(&path, &e)),
+    })?;
     Ok(Some((text, shown)))
 }
 

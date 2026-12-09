@@ -25,6 +25,20 @@ pub fn read_public_text(path: &Path, most: u64) -> std::io::Result<String> {
     pod_core::files::read_public_text(path, most)
 }
 
+/// `path` opened with no wait, and refused at once when it is not a
+/// regular file, for a reader that streams it (a recording, an audit log)
+/// or checks its owner on the open file before [`read_open_public`]. A
+/// FIFO with no writer once held such a read for ever (T-1239).
+pub fn open_public(path: &Path) -> std::io::Result<(std::fs::File, std::fs::Metadata)> {
+    pod_core::files::open_public(path)
+}
+
+/// The bytes of a file that [`open_public`] gave with its metadata, at
+/// most `most`: `FileTooLarge` past it, also when it grows during the read.
+pub fn read_open_public(file: &std::fs::File, meta: &std::fs::Metadata, most: u64) -> std::io::Result<Vec<u8>> {
+    pod_core::files::read_up_to(file, meta, most)
+}
+
 /// Whether `e` refused a file past its bound: a caller says that as a file
 /// that is no document of its kind, not as one that cannot be read.
 pub fn too_large(e: &Error) -> bool {

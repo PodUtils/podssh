@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1171 entries: 2 open, 18 partial, 23 blocked, 1128 done.**
+**1171 entries: 1 open, 18 partial, 23 blocked, 1129 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 7 | 156 | 167 |
-| P2 | 1 | 11 | 7 | 432 | 451 |
+| P2 | 0 | 11 | 7 | 433 | 451 |
 | P3 | 1 | 3 | 9 | 536 | 549 |
-| **All** | 2 | 18 | 23 | 1128 | 1171 |
+| **All** | 1 | 18 | 23 | 1129 | 1171 |
 
 ## Entries
 
@@ -1245,5 +1245,5 @@ repository and CI).
 | [T-1236](ssh.md) | P2 | S | M10 | defect | done | `podssh ssh` passes over a `@cert-authority HOST` line on a port other than 22, which OpenSSH honours |
 | [T-1237](ssh.md) | P2 | S | M10 | defect | done | `podssh ssh` after wrong passphrases and passwords says "Permission denied ()" and "no key was offered"; `NumberOfPasswordPrompts=0` still asks |
 | [T-1238](ssh.md) | P3 | S | M10 | chore | done | The smaller lines of the eighth outside pass |
-| [T-1239](mesh.md) | P2 | S | M10 | defect | open | The reads that have a bound but still wait on a FIFO with no writer |
+| [T-1239](mesh.md) | P2 | S | M10 | defect | done | The reads that have a bound but still wait on a FIFO with no writer |
 | [T-1240](copy.md) | P1 | S | M10 | defect | done | An SFTP copy waited out its --timeout after its session ended, and a test interrupted a put before any record |

@@ -2268,7 +2268,7 @@ write the key with `OpenOptions`, as now; the test fails.
 `KeyFiles` (`crates/podssh-ssh/src/keygen.rs:118-189`), and the CLI passes podssh-relay's
 (`crates/podssh-cli/src/keygen.rs:401-408`): the private key by `create_new_private`, a missing
 directory by `private_dir`, and `FILE.pub` by the new `create_new_public`
-(`crates/podssh-relay/src/cache.rs:284-312`), on Windows with an access list of its own that lets
+(`crates/podssh-relay/src/cache.rs:285-313`), on Windows with an access list of its own that lets
 Everyone read it, as OpenSSH's `ssh-keygen` makes it. `FILE.pub` is removed and made again, so
 that it never keeps a list that lets others change it, also after `-c`.
 - `cargo test -p podssh-cli --test keygen -- private`: 2 passed. On Windows the test opened the
@@ -4628,7 +4628,7 @@ Merged 2026-11-25 from the worker's draft and built: `cargo test --locked -p pod
 
 - Read, at `07d7d9b`: `generate` checked that `path` exists, not `FILE.pub`; `write_public`
   (`crates/podssh-ssh/src/keygen.rs`) removes a `FILE.pub` before it writes one, for `-c`'s sake.
-- Read: `create_new_public` (`crates/podssh-relay/src/cache.rs:285`) opens with mode 0644, which the umask masks.
+- Read: `create_new_public` (`crates/podssh-relay/src/cache.rs:286`) opens with mode 0644, which the umask masks.
 
 ## Approach
 

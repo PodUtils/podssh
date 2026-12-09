@@ -11,7 +11,7 @@ pub const AUDIT: &str = "--audit-log FILE appends one JSON line for each event. 
      as it can hold a password. Each run's first line, serve.start, has a map of what it records. Each line's \
      fields.prev is the SHA-256 of the line before it, so two serve processes append one chain. podssh serve \
      --audit-verify FILE recomputes it, and prints the last line's SHA-256. It exits 0 when the chain holds, 65 when \
-     a line was changed, put in or removed, and 66 when FILE cannot be read. A command line in a run that declined \
-     to record one also fails it. The chain finds an edit, and does not stop one. A cut of the tail reads as a run \
-     with no serve.stop: keep the last hash off this host to find it. A write that fails, such as on a full disk, is \
-     said once on stderr, and no session stops.";
+     a line was changed, put in or removed, and 66 when FILE cannot be read. A FILE that is no regular file, such as \
+     a FIFO, is 66 too. A command line in a run that declined to record one also fails it. The chain finds an edit, \
+     and does not stop one. A cut of the tail reads as a run with no serve.stop: keep the last hash off this host to \
+     find it. A write that fails, such as on a full disk, is said once on stderr, and no session stops.";

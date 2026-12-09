@@ -197,9 +197,15 @@ fn bytes(file: &str) -> Result<Vec<u8>, String> {
     }
 }
 
-/// The bytes of a file by its path (so non-UTF-8 directory entries still open).
+/// The bytes of a file by its path (so non-UTF-8 directory entries still
+/// open). The open does not wait: a FIFO with no writer or a device is
+/// refused at once (T-1239); `-` reads a pipe.
 fn bytes_path(path: &std::path::Path) -> Result<Vec<u8>, String> {
-    read_limited(std::fs::File::open(path).map_err(|e| podssh_ws::text::said(&e))?)
+    use crate::secret_file::{public_said, read_public, too_large};
+    read_public(path, MAX_FILE).map_err(|e| match too_large(&e) {
+        true => too_long(),
+        false => public_said(path, &e),
+    })
 }
 
 fn read_limited(reader: impl std::io::Read) -> Result<Vec<u8>, String> {
@@ -207,9 +213,14 @@ fn read_limited(reader: impl std::io::Read) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     reader.take(MAX_FILE + 1).read_to_end(&mut bytes).map_err(|e| podssh_ws::text::said(&e))?;
     if bytes.len() as u64 > MAX_FILE {
-        return Err(format!("larger than {} MiB, which no host list is", MAX_FILE >> 20));
+        return Err(too_long());
     }
     Ok(bytes)
+}
+
+/// The words of a file past [`MAX_FILE`], from a path or from stdin.
+fn too_long() -> String {
+    format!("larger than {} MiB, which no host list is", MAX_FILE >> 20)
 }
 
 /// The files of FILE: itself, or each file of a directory in the order of

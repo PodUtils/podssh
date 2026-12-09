@@ -98,9 +98,11 @@ pub(super) fn issuer(key: Option<&str>, public: Option<&str>) -> Result<Issuer, 
             None => Ok(Issuer::random()),
         };
     };
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| Refusal::config(format!("--cover-issuer-key {path}: {}", podssh_ws::text::said(&e))))?;
-    let signing = podssh_ws::delegated::parse_issuer_seed(&text)
+    let refused = |why: &str| Refusal::config(format!("--cover-issuer-key {path}: {why}"));
+    // A seed's 64 hexadecimal digits fit many times in a secret file's bound.
+    let bytes = super::files::secret_bytes(Path::new(path), crate::secret_file::MOST).map_err(|why| refused(&why))?;
+    let text = std::str::from_utf8(&bytes).map_err(|_| refused("not text (UTF-8)"))?;
+    let signing = podssh_ws::delegated::parse_issuer_seed(text)
         .map_err(|why| Refusal::config(format!("--cover-issuer-key {path}: {why}")))?;
     let issuer = Issuer::from_signing(signing);
     if let Some(pinned) = pinned

@@ -35,7 +35,7 @@ use crate::exitmap::sysexits;
 // the crate's root has no room for another module.
 #[path = "public_file.rs"]
 mod public_file;
-pub use public_file::{public_said, read_public, read_public_text, too_large};
+pub use public_file::{open_public, public_said, read_open_public, read_public, read_public_text, too_large};
 
 /// The most bytes of a secret file: a token, a lease or a list of share
 /// links fits many times over.

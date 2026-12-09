@@ -22,7 +22,8 @@ pub(super) fn file() -> (Vec<String>, String) {
          (aws_access_key_id, aws_secret_access_key, aws_session_token) for both ways. Or write-credentials and \
          read-credentials, two key pairs; read-credentials none reads a public prefix unsigned. secret-file, at \
          least 16 bytes that both ends hold. A relative path is read beside FILE. No key goes in FILE itself; \
-         a name that is no setting is refused (78), in words that never hold a key."
+         a name that is no setting is refused (78), in words that never hold a key. FILE and each file it names \
+         must be a regular file of at most 64 KiB; a FIFO is refused at once (78)."
             .to_string(),
     )
 }

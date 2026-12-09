@@ -47,7 +47,8 @@ pub(super) fn file() -> (Vec<String>, String) {
          allowed. in-flight, 1 to 8. query-timeout and poll-max, in seconds, more than 0 and at most 60. answer, \
          in bytes, 512 to 4096 (1232 by default). A relative path is read beside FILE. On Unix, FILE must be \
          yours or root's, and nobody else may change it. A name that is no setting or is given twice, and a value \
-         out of its bound, are refused (78). A refusal of one line names that line."
+         out of its bound, are refused (78). A refusal of one line names that line. A FILE that is no regular \
+         file, such as a FIFO, or past 64 KiB is refused at once (78)."
             .to_string(),
     )
 }

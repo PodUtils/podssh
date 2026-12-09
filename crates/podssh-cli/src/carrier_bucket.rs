@@ -80,19 +80,17 @@ fn config(file: &str, why: impl fmt::Display) -> Refusal {
     Refusal::config(format!("--carrier s3:{file}: {why}"))
 }
 
-/// The bytes of `path`, at most [`FILE_MOST`]; `what` names it.
+/// The bytes of `path`, at most [`FILE_MOST`]; `what` names it. The open
+/// does not wait: a FIFO with no writer, a device or a directory is refused
+/// at once (T-1239). No mode rule: the AWS tools read the same credentials
+/// files with none.
 fn bytes_of(path: &Path, what: &str) -> Result<Zeroizing<Vec<u8>>, String> {
-    use std::io::Read as _;
-    let file =
-        std::fs::File::open(path).map_err(|e| format!("{what} {}: {}", path.display(), podssh_ws::text::said(&e)))?;
-    let mut bytes = Zeroizing::new(Vec::new());
-    file.take(FILE_MOST + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| format!("{what} {}: {}", path.display(), podssh_ws::text::said(&e)))?;
-    if bytes.len() as u64 > FILE_MOST {
-        return Err(format!("{what} {} is over {FILE_MOST} bytes", path.display()));
+    use crate::secret_file::{public_said, read_public, too_large};
+    match read_public(path, FILE_MOST) {
+        Ok(bytes) => Ok(Zeroizing::new(bytes)),
+        Err(e) if too_large(&e) => Err(format!("{what} {} is over {FILE_MOST} bytes", path.display())),
+        Err(e) => Err(format!("{what} {}: {}", path.display(), public_said(path, &e))),
     }
-    Ok(bytes)
 }
 
 /// A `NAME = VALUE` line of a file, and its number from 1.

@@ -4,6 +4,8 @@
 //! file each end the run at once with the flag's documented code and one
 //! line in podssh's words: `/dev/zero` once filled the memory, and a FIFO
 //! hung the run. One table; each run has a time limit, and nothing binds.
+//! The reads that had a bound of their own but opened with a wait (T-1239)
+//! are a second table, of a FIFO with no writer and a device.
 #![cfg(unix)]
 
 use std::io::Read;
@@ -97,6 +99,51 @@ fn a_device_a_fifo_a_directory_and_a_missing_file_end_each_flag_at_once() {
             assert!(err.contains(words), "{args:?}: {err}");
             assert_eq!(err.lines().count(), 1, "one line: {args:?}: {err}");
             assert!(!err.contains("os error") && !err.contains("Is a directory"), "the system's words: {err}");
+            assert!(started.elapsed() < Duration::from_secs(10), "{args:?} took {:?}", started.elapsed());
+        }
+    }
+}
+
+/// Each read that had a bound of its own but whose open waited (T-1239):
+/// `--policy`, the files of `--carrier s3:` and `dns:`, `play`'s recording,
+/// `serve --audit-verify` and `config import`. A FIFO with no writer and a
+/// device each end the run at once with the read's documented code and one
+/// line. Nothing connects: each is refused before a dial.
+#[test]
+fn a_fifo_and_a_device_end_each_bounded_read_at_once() {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
+    let home = Home(std::env::temp_dir().join(format!("podssh-bounded-reads-{}-{nanos}", std::process::id())));
+    std::fs::create_dir_all(&home.0).unwrap();
+    let fifo = home.0.join("fifo");
+    let name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+    // SAFETY: a valid C string; mkfifo reads it and keeps nothing.
+    let made_fifo = unsafe { libc::mkfifo(name.as_ptr(), 0o600) } == 0;
+    assert!(made_fifo, "a FIFO is the case of this test: {}", std::io::Error::last_os_error());
+    let paths: [(String, &str); 2] = [
+        (fifo.display().to_string(), "a pipe (FIFO), not a regular file"),
+        ("/dev/zero".to_string(), "a device, not a regular file"),
+    ];
+    // (the arguments with FILE where the path goes, the code, words of the line)
+    #[rustfmt::skip]
+    let flags: [(&[&str], i32, &str); 6] = [
+        (&["play", "FILE"], 1, "podssh play: FILE: "),
+        (&["config", "import", "ansible", "FILE"], 66, "podssh config import: FILE: "),
+        (&["serve", "--audit-verify", "FILE"], 66, "podssh serve: --audit-verify FILE: "),
+        // Port 9 of the loopback: the policy is read before any probe.
+        (&["doctor", "--hop", "u@127.0.0.1:9", "--policy", "FILE"], 78, "--policy FILE: "),
+        (&["operator", "--carrier", "dns:FILE", "box"], 78, "--carrier dns:FILE: the file: "),
+        (&["operator", "--carrier", "s3:FILE", "box"], 78, "--carrier s3:FILE: the file FILE: "),
+    ];
+    for (args, code, start) in &flags {
+        for (path, words) in &paths {
+            let args: Vec<String> = args.iter().map(|a| a.replace("FILE", path)).collect();
+            let started = Instant::now();
+            let (rc, err) = podssh(&home.0, &args);
+            assert_eq!(rc, *code, "{args:?}: {err}");
+            assert!(err.contains(&start.replace("FILE", path)), "{args:?}: {err}");
+            assert!(err.contains(words), "{args:?}: {err}");
+            assert_eq!(err.lines().count(), 1, "one line: {args:?}: {err}");
+            assert!(!err.contains("os error"), "the system's words: {err}");
             assert!(started.elapsed() < Duration::from_secs(10), "{args:?} took {:?}", started.elapsed());
         }
     }
