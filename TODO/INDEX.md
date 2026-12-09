@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1150 entries: 3 open, 18 partial, 23 blocked, 1106 done.**
+**1150 entries: 1 open, 19 partial, 24 blocked, 1106 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 6 | 152 | 162 |
 | P2 | 0 | 11 | 9 | 420 | 440 |
-| P3 | 3 | 3 | 8 | 530 | 544 |
-| **All** | 3 | 18 | 23 | 1106 | 1150 |
+| P3 | 1 | 4 | 9 | 530 | 544 |
+| **All** | 1 | 19 | 24 | 1106 | 1150 |
 
 ## Entries
 
@@ -1224,5 +1224,5 @@ repository and CI).
 | [T-1215](relay.md) | P2 | S | M10 | defect | done | `relay rank` gives a client leg larger than the time to open, and a target leg of 0 to a far target |
 | [T-1216](relay.md) | P2 | S | M10 | defect | done | The order of `relay rank` puts a host 60 ms and 25 % faster behind slower ones |
 | [T-1217](relay.md) | P2 | S | M10 | defect | done | A rank in which no host opened takes the place of a good one, and `--cached` says it holds |
-| [T-1218](relay.md) | P3 | S | M10 | defect | open | A relay host that lost the race to open is said to have failed, and is tried last |
-| [T-1219](relay.md) | P3 | S | M10 | chore | open | The smaller lines of `relay rank`, `doctor` and ECH from the fifth outside pass |
+| [T-1218](relay.md) | P3 | S | M10 | defect | blocked | A relay host that lost the race to open is said to have failed, and is tried last |
+| [T-1219](relay.md) | P3 | S | M10 | chore | partial | The smaller lines of `relay rank`, `doctor` and ECH from the fifth outside pass |

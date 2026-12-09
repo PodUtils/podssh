@@ -9046,7 +9046,7 @@ so. `cargo test -p podssh-cli --test relay_rank`: a good rank of 3 hosts, then a
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** blocked
 
 ## Problem
 
@@ -9068,6 +9068,11 @@ it at the tag.
 
 The test of pod-relay; in podssh, `cargo test -p podssh-cli --test relay` at the take.
 
+## Blocker
+
+PodUtils/podcrates: COORD-181 (#419), ask 2. The record of failures and its words are pod-relay's (`failures::SILENT`);
+podssh takes the change at the tag.
+
 # T-1219: The smaller lines of `relay rank`, `doctor` and ECH from the fifth outside pass
 
 **Source:** the fifth outside black-box pass of T-809, 2026-12-09
@@ -9075,7 +9080,7 @@ The test of pod-relay; in podssh, `cargo test -p podssh-cli --test relay` at the
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 

@@ -7749,6 +7749,20 @@ no secret shown, no wrong exit code but those filed; `keygen`'s key types and fo
 lines and documents (T-1199). What it proves: these commands' documented forms and error paths on this host. What it does
 not: `share` on a live node, the quick tunnel's road (port 7844 is closed here), IRC, the iroh road, and Windows.
 
+2026-12-09, item 3, a fifth outside pass (two agents with the debug binary of `main` at `f065795`, README, `docs/` and
+`podssh man`, no source; this host's loopback, OpenSSH 9.6p1's `ssh-agent`, `ssh-add` and `ssh-keygen`, the default
+relay, `test.rebex.net` and `github.com:22`; the same three variables at `no`; 10 and 22 minutes), on `agent` and
+`keygen` in depth, and on `relay rank`, `doctor`, ECH, the HTTP/2 shape, `ping` and `ssh` to a public server. Findings:
+`agent lock` with an empty password locked nothing (T-1209, P1), `keygen -R` and `-H` hung on a FIFO (T-1210), a key
+that others can read taken with no word (T-1211), `keygen -l` refused a certificate (T-1212), an answer of askpass that is
+neither yes nor no asked the question of a host key for ever, 700 times a second (T-1214, P1), the rank's legs passed the
+open (T-1215), its order was not transitive (T-1216), a failed rank replaced a good one (T-1217), a host that lost the
+race was called failed (T-1218, asked of podcrates), and the smaller lines (T-1213, T-1219). Each but T-1218 and T-1219 is
+done the same day. What it proves: these commands' documented forms, error paths and the interop of `agent` and
+`keygen` with OpenSSH's own tools on this host. What it does not: Windows and macOS (their gate jobs are red at
+`056a79c` from other work, COORD-183), a terminal (the testers had none), and ECH sealed end to end (the relay's path
+reset each sealed hello).
+
 # T-820: podssh's copies of shared code, as podcrates named them (COORD-131)
 
 **Source:** PodUtils/podcrates#221 (COORD-131, 2026-11-17, to all): the owner's ruling "Shared code" and podcrates'
