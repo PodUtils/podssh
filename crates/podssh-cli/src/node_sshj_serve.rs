@@ -191,6 +191,7 @@ pub(crate) async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         gate,
         docs: podssh_relay::e2e::net::process(),
         holds: podssh_relay::e2e::hold::holds(),
+        chunk: podssh_relay::e2e::MAX_DATA,
     };
     let routes = crate::node::routes_of(&targets, grant, roost, Some(public));
     let first_target = crate::node_exit::first(&targets);

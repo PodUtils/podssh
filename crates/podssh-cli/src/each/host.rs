@@ -251,6 +251,8 @@ pub(crate) async fn first_token(resolved: &Resolved, log: &Log) {
                 Origin::Environment => "PODSSH_RELAY_TOKEN",
                 Origin::Cache => "the cache",
                 Origin::Minted => "a mint, kept in the cache",
+                // podssh gives no lease yet; pod-relay's lease file.
+                Origin::Lease => "a lease",
             };
             log.verbose(&format!("one relay token for each host, from {from}"));
         }

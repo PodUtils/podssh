@@ -4659,7 +4659,7 @@ adapter under the layer and the tests against derper make it L.
   client's packets when its queue of 32 is full (tailscale/tailscale:cmd/derper/derper.go,
   tailscale/tailscale:derp/derp.go, tailscale/tailscale:derp/derpserver/derpserver.go). Who else
   may use the fleet is not stated, and Tailscale's terms were not read.
-- Read: `noq` 1.4.0, the QUIC of iroh, is in the lock (`Cargo.lock:4223-4224`).
+- Read: `noq` 1.4.0, the QUIC of iroh, is in the lock (`Cargo.lock:4225-4226`).
 
 ## Approach
 
@@ -7164,7 +7164,7 @@ ask, and nothing does so.
 ## Premise
 
 - Read: the node of the iroh road serves the pair's road beside it, with one keeper for both
-  (`crates/podssh-cli/src/node_iroh.rs:399-400`), and `podssh node` sends `--iroh` there
+  (`crates/podssh-cli/src/node_iroh.rs:400-401`), and `podssh node` sends `--iroh` there
   (`crates/podssh-cli/src/node.rs:129-131`).
 - Read: `podssh ssh` resolves its destination into an enum of transports
   (`crates/podssh-cli/src/ssh/transport_kind.rs:10-74`), in a file of 488 of its 500 lines.

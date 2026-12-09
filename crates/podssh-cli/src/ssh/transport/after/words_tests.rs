@@ -14,7 +14,9 @@ async fn unresolved(host: &str) -> Failure {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
     let failed = resolver.resolve(host, 443, deadline).await.expect_err("a name that is not there");
     let error = ConnectError::Dial(DialError::resolve(host, failed));
-    Failure { attempts: vec![(host.to_string(), OpenError::Connect { error, origin: Origin::Minted })] }
+    Failure {
+        attempts: vec![podssh_relay::open::Tried::unnoted(host, OpenError::Connect { error, origin: Origin::Minted })],
+    }
 }
 
 #[tokio::test]

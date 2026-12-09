@@ -439,7 +439,7 @@ impl Kept {
             let bytes = pairs.and_then(|b| <[u8; 32]>::try_from(b).ok());
             bytes.ok_or_else(|| format!("pair {}: a digest is not 64 hex digits", self.name))
         };
-        crate::relay::check_node_name(&self.name)?;
+        crate::relay::check_node_name(&self.name).map_err(|e| e.to_string())?;
         Ok([one(&self.node)?, one(&self.connect)?, one(&self.stop)?])
     }
 }

@@ -7,7 +7,7 @@ use podssh_ws::{ProxyChoice, RelaySession};
 
 pub use pod_relay::cleartext::*;
 
-use crate::open::OpenError;
+use crate::open::Tried;
 use crate::relay::Relay;
 
 /// The variable that turns the cleartext road off, the forwarders' `ws://`
@@ -29,7 +29,7 @@ pub fn on() -> Result<bool, String> {
 /// context takes it; `notes` hears each step.
 pub async fn last(
     hosts: &[Relay],
-    attempts: &[(String, OpenError)],
+    attempts: &[Tried],
     path: &str,
     notes: &mut (dyn FnMut(&str) + Send),
 ) -> Option<(Relay, RelaySession)> {

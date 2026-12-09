@@ -2842,7 +2842,7 @@ session on 2026-11-03.
   (`crates/podssh-cli/src/proxy.rs:430`) and the relay's end of `podssh pipe` (`carry_opened`)
   tell it at their end (`crates/podssh-cli/src/pipe/relay.rs:235-237`).
 - `podssh status`: `relay_failures` names the road, and `relay_opened` gives the hosts that opened
-  lately (`crates/podssh-cli/src/status.rs:263-273`); `podssh doctor`'s line `failed relays` says
+  lately (`crates/podssh-cli/src/status.rs:264-274`); `podssh doctor`'s line `failed relays` says
   each host tried last, and a line `opened relays` those tried first
   (`crates/podssh-cli/src/doctor/mod.rs:402-430`). THE RELAY in the manual
   (`crates/podssh-cli/src/man/facts/failed.rs:11-27`), `docs/relay.md` (step 5 of the selection) and
@@ -3165,7 +3165,7 @@ URL written into each result, and a download target that is no test target of `A
   WebSocket pings (`crates/podssh-cli/src/ping/relay.rs:107-155`), one host after another
   (`crates/podssh-cli/src/ping/mod.rs:178-183`), with `--json`.
 - Read: `doctor`'s `forward` proves both legs by one of GitHub's published host keys
-  (`crates/podssh-cli/src/doctor/relay_checks.rs:228-264`); `--quick` keeps the relay's sections and
+  (`crates/podssh-cli/src/doctor/relay_checks.rs:230-266`); `--quick` keeps the relay's sections and
   `--jobs 1` runs them one at a time (`crates/podssh-cli/src/flags/relay.rs:246-256`).
 - Read: `podssh relay trace` asks the relay to dial a target and gives its own times
   (`crates/podssh-cli/src/relay_diag.rs:191-194`); `relay info` gives the pool
@@ -8652,4 +8652,64 @@ cargo test -p podssh-cli --lib relay_rank
 ## Done
 
 Partial, 2026-12-09: held by the second lead (the session started 2026-12-09 09:47 UTC, COORD-173, #411); work in progress.
+
+# T-1201: A relay failure says each host's own note once: `Failure::lines_unsaid` of podcrates v0.91.0
+
+**Source:** the take of podcrates `v0.91.0`, 2026-12-09 (the worker's notes)
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`pod-relay` `v0.91.0` keeps each try of a failure as a `Tried` with its `noted` mark, and gives `Failure::lines_unsaid`,
+the lines of the tries whose note was not already said. podssh still prints `Failure::lines`, so a host whose failure a
+progress line said already can be named twice.
+
+## Premise
+
+- Read: `crates/podssh-relay/src/open.rs:68` documents the lines "as `Failure::lines` gives them"; the take kept
+  `lines` so that no line changed in that commit.
+
+## Approach
+
+1. Where a progress line has said a host's failure (`noted`), take `lines_unsaid`; else `lines`.
+2. A test of a failure over two hosts, one said: the last line names the other host alone, with each hint kept.
+
+## Prove
+
+`cargo test -p podssh-relay --lib open` and `cargo test -p podssh-cli --test io_error_lines`.
+
+# T-1202: `--lease-file` and a relay session budget, the settings that pod-relay v0.91.0 offers
+
+**Source:** the take of podcrates `v0.91.0`, 2026-12-09 (the worker's notes)
+**Category:** feature
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`pod_relay::Settings` has `lease` (a lease file of the relay, `Origin::Lease` of a token) and `session_budget` since
+`v0.90.0`. podssh sets both to none, so a user cannot give a lease or bound a session's time at the relay.
+
+## Premise
+
+- Read: `crates/podssh-relay/src/context.rs:93` sets `lease: None` and `crates/podssh-relay/src/context.rs:105` sets
+  `session_budget: None`.
+
+## Approach
+
+1. Read the two settings in `pod-relay` at the tag: what a lease file holds, what the budget bounds, and what the
+   relay answers at its end.
+2. Offer `--lease-file FILE` (and `PODSSH_LEASE_FILE`; the file read by `secret_file::read`, never in argv) and a
+   setting for the budget, where the relay role serves them (T-1080 asks the lease at the role).
+3. doctor and `status` name a token's origin `lease`; the manual and `docs/relay.md` say each.
+
+## Prove
+
+`cargo test -p podssh-relay --lib context` and a test of the flag's parse and refusal lines (`--test flag_table`).
 

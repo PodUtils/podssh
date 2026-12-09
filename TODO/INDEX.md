@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1131 entries: 15 open, 26 partial, 21 blocked, 1069 done.**
+**1134 entries: 18 open, 26 partial, 21 blocked, 1069 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 7 | 5 | 6 | 140 | 158 |
 | P2 | 5 | 16 | 7 | 405 | 433 |
-| P3 | 3 | 5 | 8 | 520 | 536 |
-| **All** | 15 | 26 | 21 | 1069 | 1131 |
+| P3 | 6 | 5 | 8 | 520 | 539 |
+| **All** | 18 | 26 | 21 | 1069 | 1134 |
 
 ## Entries
 
@@ -1207,3 +1207,6 @@ repository and CI).
 | [T-1198](pipe.md) | P3 | S | M10 | defect | open | Ctrl-C and SIGTERM of `podssh proxy` and `podssh funnel`: their codes and lines, as `pipe` documents them |
 | [T-1199](cli.md) | P3 | S | M10 | chore | partial | The smaller lines and documents of the third outside black-box pass |
 | [T-1200](ssh.md) | P3 | S | M10 | defect | open | `podssh agent add FILE` adds the key alone, not the certificate `FILE-cert.pub` beside it |
+| [T-1201](relay.md) | P3 | S | M10 | chore | open | A relay failure says each host's own note once: `Failure::lines_unsaid` of podcrates v0.91.0 |
+| [T-1202](relay.md) | P3 | S | M10 | feature | open | `--lease-file` and a relay session budget, the settings that pod-relay v0.91.0 offers |
+| [T-1203](ws.md) | P3 | S | M10 | chore | open | podssh's copy of the node name's causes goes: pod-core's `NameError` says the same words |

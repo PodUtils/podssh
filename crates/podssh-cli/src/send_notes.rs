@@ -107,7 +107,10 @@ mod tests {
                     .map(|h| {
                         let said = "could not connect to 127.0.0.1:1: Connection refused (os error 111)";
                         let error = podssh_ws::ConnectError::Config(said.into());
-                        (h.to_string(), podssh_relay::open::OpenError::Connect { error, origin: Origin::Minted })
+                        podssh_relay::open::Tried::unnoted(
+                            *h,
+                            podssh_relay::open::OpenError::Connect { error, origin: Origin::Minted },
+                        )
                     })
                     .collect(),
             };

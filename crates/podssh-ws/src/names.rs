@@ -91,7 +91,7 @@ const FIRST: &str = "a name begins with a lower-case letter, a digit or '_'";
 /// pod-core alone decides; a refusal whose cause this does not find keeps
 /// pod-core's words.
 pub fn node_name_refusal(name: &str, what: &str) -> Option<String> {
-    let crate_words = check_node_name(name).err()?;
+    let crate_words = check_node_name(name).err()?.to_string();
     let cause = node_name_cause(name).unwrap_or(crate_words);
     Some(format!("{} is not {what}: {cause}", shown(name)))
 }
@@ -172,22 +172,22 @@ mod tests {
             assert_eq!(check_node_name(good), Ok(()), "{good}");
         }
         for (bad, says) in [
-            ("Lab", "'L' is not allowed"),
-            ("labS", "'S' is not allowed"),
-            ("LAB-1", "'L' is not allowed"),
-            ("", "empty"),
-            ("-a", "is not a pair name"),
-            (".a", "is not a pair name"),
+            ("Lab", "'L' is upper case"),
+            ("labS", "'S' is upper case"),
+            ("LAB-1", "'L' is upper case"),
+            ("", "it is empty"),
+            ("-a", "it begins with '-'"),
+            (".a", "it begins with '.'"),
             ("a/b", "'/' is not allowed"),
             ("a b", "' ' is not allowed"),
             ("\u{fc}ber", "is not allowed"),
-            (&"a".repeat(129)[..], "longer than 128"),
+            (&"a".repeat(129)[..], "it has 129 characters, 128 at most"),
         ] {
-            let why = check_node_name(bad).expect_err(bad);
+            let why = check_node_name(bad).expect_err(bad).to_string();
             assert!(why.contains(says), "{bad:?}: {why}");
         }
-        let why = check_node_name("Lab").unwrap_err();
-        assert!(why.contains("only lower-case letters"), "the line says what the relay takes: {why}");
+        let why = check_node_name("Lab").unwrap_err().to_string();
+        assert!(why.contains("a name takes lower-case letters"), "the line says what a name takes: {why}");
         assert!(NODE_NAME_RULE.contains("128") && NODE_NAME_RULE.contains("not first '-' or '.'"));
     }
 

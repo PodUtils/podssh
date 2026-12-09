@@ -49,7 +49,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    session writes to another by a COORD issue in its own repository only, never by a direct message (the owner,
    2026-11-12). The open COORD issues and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731
    (#195), wait behind podssh's own work order, M10 included (the owner's ruling "Priority").
-7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.88.0` (`ccfca29`, taken 2026-12-03;
+7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.91.0` (`f688116`, taken 2026-12-09;
    `docs/HANDOFF.md` lists them). Taken, so worked on in PodUtils/podcrates: `pod-todo`, `pod-term`, `pod-identity`,
    `pod-core`, `pod-testkit`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-wormhole`,
    `pod-session`, `pod-e2e`, `pod-relay`, `pod-warp`, `pod-transit`, `pod-acme`, `pod-piping`, `pod-opentunnel`,
@@ -61,18 +61,21 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    `context.rs` of `podssh-relay`; `acme/mod.rs` and `node_install/` of `podssh-cli`; `tpm/` of `podssh-ssh` (the probe, the
    forms of SSH, the policy key, the agent's and serve's keys, the storage key kept at `0x81000001`, and Windows' TBS with its
    bound and cancel, which `pod-tpm`'s `tbs` lacks). No module waits in a freeze; podcrates has not recorded the take of
-   `pod-unit` in its `SOURCES` yet (#369). Next, as podcrates names them: `pod-cloudflare` and `pod-ts`; then
+   `pod-unit` in its `SOURCES` yet (#369). `pod-relay-core` comes with `pod-relay` since `v0.91.0`; serve's `tokens.rs`
+   is not on its `token` yet (podcrates' entry of it, named in the notes of `v0.91.0`). Next, as podcrates names them: `pod-cloudflare` and `pod-ts`; then
    `pod-relay-serve` last. The plan (Q101): each crate may link C and declares Rust 1.97 and edition 2024; podssh takes it by a
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
 8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). The five drafts of the second
    outside pass of 2026-12-04 (#1128 to #1132) are on `main` (2026-12-09); their history stays on `draft/merge-1128`.
    T-1182, T-1177, T-1183, T-1187, T-1186, T-1189, T-1191 and T-1188 (its rest blocked on COORD-172) are on `main`. Each
-   draft that waits is pushed as `draft/<branch>`, in the order of its merge: the take of podcrates `v0.91.0`
-   (`take-091`, in its checks); T-1192 (`w-t1192`); T-1193 (`w-t1193`); T-1161 (`w-t1161`, after the take); T-1157
-   (`w-t1157`, after the take); T-1184 and T-1185 (`w-t1184`, `eab931f`, `9aa06eb`); T-1166 (`w-t1166`, `637f015`); T-1172
-   (`w-t1172`, `6be02c6`); T-1168 (`w-t1168`, `916d0fe`); T-1158 (`w-t1158`). Workers draft T-1175's item 1, the neutral
-   unit name (`w-t1175`); T-1195 and T-1198 (`w-t1195`, after the take); T-1196 (`w-t1196`).
+   draft that waits is pushed as `draft/<branch>`, in the order of its merge (the take of podcrates `v0.91.0` is on
+   `main`): T-1192 (`w-t1192`); T-1193 (`w-t1193`); T-1203 (`w-t1202`); T-1161 (`w-t1161`); T-1157 (`w-t1157`); T-1196
+   (`w-t1196`); T-1198 (`w-t1198`); T-1175's item 1 (`w-t1175`); T-1158 (`w-t1158`); T-1184 and T-1185 (`w-t1184`,
+   `eab931f`, `9aa06eb`); T-1166 (`w-t1166`, `637f015`); T-1172 (`w-t1172`, `6be02c6`); T-1168 (`w-t1168`, `916d0fe`). A
+   worker drafts T-1202 (`w-t1202b`). T-1195 is the second lead's: both leads drafted it, and the first lead's draft
+   (`draft/w-t1195-first`) is there to read, not to merge; it asks podcrates that `pod_relay::Failure` keep the
+   cleartext road's error.
    A second lead (a session started 2026-12-09 09:47 UTC) takes none of them; it holds the third outside
    black-box pass of T-809 (funnel, share, proxy, pipe, chat, update and keygen, on `main`), and names each entry it takes here first: T-1173, T-1176, T-1194, T-1195, T-1197 and T-1199 (drafts on `draft/w-fifo`, `draft/w-t1176`, `draft/w-t1195`, `draft/w-t1197`, `draft/w-t1199`); the pass filed T-1194 to T-1199, and T-1197's draft filed T-1200.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
@@ -114,7 +117,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1131 entries: 15 open, 26 partial, 21 blocked, 1069 done.
+`TODO/INDEX.md` holds 1134 entries: 18 open, 26 partial, 21 blocked, 1069 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

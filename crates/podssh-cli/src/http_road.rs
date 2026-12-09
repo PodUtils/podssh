@@ -58,9 +58,9 @@ pub fn asked(value: Option<&str>) -> Result<Asked, String> {
 /// The first relay host of `relays` whose upgrade the way refused, by the
 /// attempts of `failure`.
 pub fn refused_at(failure: &Failure, relays: &RelayList) -> Option<Relay> {
-    failure.attempts.iter().find_map(|(host, e)| match e {
+    failure.attempts.iter().find_map(|t| match &t.error {
         OpenError::Connect { error, .. } if podssh_relay::piping::probe::upgrade_refused(error) => {
-            relays.hosts.iter().find(|relay| relay.host == *host).cloned()
+            relays.hosts.iter().find(|relay| relay.host == t.host).cloned()
         }
         _ => None,
     })
@@ -304,14 +304,22 @@ mod tests {
         };
         let failure = Failure {
             attempts: vec![
-                ("a.test".into(), refused(403, "forward: x:25 not in the ALLOW list")),
-                ("b.test".into(), refused(403, "Forbidden: WebSocket upgrades are not allowed by policy")),
+                podssh_relay::open::Tried::unnoted("a.test", refused(403, "forward: x:25 not in the ALLOW list")),
+                podssh_relay::open::Tried::unnoted(
+                    "b.test",
+                    refused(403, "Forbidden: WebSocket upgrades are not allowed by policy"),
+                ),
             ],
         };
         assert_eq!(refused_at(&failure, &relays), Some(Relay { host: "b.test".into(), port: 8443 }));
-        let own = Failure { attempts: vec![("a.test".into(), refused(403, "forward: missing or wrong token"))] };
+        let own = Failure {
+            attempts: vec![podssh_relay::open::Tried::unnoted(
+                "a.test",
+                refused(403, "forward: missing or wrong token"),
+            )],
+        };
         assert_eq!(refused_at(&own, &relays), None);
-        let silent = Failure { attempts: vec![("a.test".into(), OpenError::Deadline)] };
+        let silent = Failure { attempts: vec![podssh_relay::open::Tried::unnoted("a.test", OpenError::Deadline)] };
         assert_eq!(refused_at(&silent, &relays), None);
     }
 

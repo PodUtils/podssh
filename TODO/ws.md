@@ -1443,7 +1443,7 @@ refuses from one that was slow, nor a steady path from a lossy one.
 - The meaning of a wrong accept is podssh-ws's
   (`PodUtils/podssh:crates/podssh-ws/src/handshake.rs:231`), so `podssh ssh` says it too; the
   death after a valid 101 is doctor's
-  (`crates/podssh-cli/src/doctor/relay_checks.rs:257`), as a session of
+  (`crates/podssh-cli/src/doctor/relay_checks.rs:259`), as a session of
   `podssh ssh` already names the relay's end.
 
 ## Prove
@@ -1467,7 +1467,7 @@ failure. Against a stand-in that drops one probe in three, the loss reads
 gives an answer other than 101 its status and its text
 (`PodUtils/podssh:crates/podssh-ws/src/handshake.rs:205` says "if status != 101 {"), and a
 101 with a wrong or no `Sec-WebSocket-Accept` its own error, and the
-forward line carries each (`crates/podssh-cli/src/doctor/relay_checks.rs:203`).
+forward line carries each (`crates/podssh-cli/src/doctor/relay_checks.rs:205`).
 Measured against the stand-in relay before the change: a wrong accept read
 "Sec-WebSocket-Accept was ..., expected ...", with nothing of what it means,
 and a valid 101 that the stand-in ended 200 ms later read "the connection
@@ -1982,13 +1982,13 @@ command says what to do. Four of the eight release binaries are for Windows and 
   with the relay failed: {why}", and `crates/podssh-ws/src/client.rs` lines 202-203 at `1316e53`
   kept rustls's words. doctor adds a hint for the
   clock's errors only (`crates/podssh-cli/src/doctor/relay_checks.rs` lines 96-105 at `b9e007c`), and its test
-  asserts none for `UnknownIssuer` (`:403`).
+  asserts none for `UnknownIssuer` (`:405`).
 - Read: the release builds two binaries for macOS and two for Windows
   (`.github/workflows/release.yml:383-399`, `:436-452`).
 - Read: `windows-sys` 0.61 is already a dependency of `podssh-relay` on Windows
   (`crates/podssh-relay/Cargo.toml:297-298`), a crate with no C; `rustls-native-certs` 0.8.4,
   `schannel` and `security-framework` are in the lock through other crates
-  (`Cargo.lock:6910-6911`).
+  (`Cargo.lock:6928-6929`).
 - Read: one proxy that re-terminates TLS was measured, with its CA in `SSL_CERT_FILE` and in the
   system's store of Linux (`docs/target-environment.md:61-67`).
 - Inferred: on macOS, `/etc/ssl/cert.pem` lacks a root that an administrator added to a keychain;
@@ -2329,11 +2329,11 @@ and each other command print rustls's words alone. An error should tell what to 
 ## Premise
 
 - Read: doctor's hint (`crates/podssh-cli/src/doctor/relay_checks.rs` lines 96-105 at `b9e007c`) and its tests
-  (`:400-403`).
+  (`:402-405`).
 - Read: the other commands print the error's text: `PodUtils/podssh:crates/podssh-ws/src/client.rs:142` says "TLS
   with the relay failed: {why}"; the TLS of IRC and of the quick tunnel's edge gives the text of
   `PodUtils/podssh:crates/podssh-ws/src/tls.rs:151` (`crates/podssh-relay/src/quick/edge.rs:162-164`).
-- Read: rustls 0.23.46 (`Cargo.lock:6860-6861`) has the errors `Expired`, `ExpiredContext`,
+- Read: rustls 0.23.46 (`Cargo.lock:6878-6879`) has the errors `Expired`, `ExpiredContext`,
   `NotValidYet` and `NotValidYetContext`, and writes the two with a context as "certificate
   expired: verification time" and "certificate not valid yet: verification time" (its
   `src/error.rs`, read in cargo's registry); doctor's match of the text ("expired", "not valid
@@ -2454,7 +2454,7 @@ host has.
   `pipe tcp:` and a target of `-R`, each to an address that the user gives.
 - Read: with no proxy, `doctor` reaches addresses already: DNS over HTTPS to the resolvers'
   address literals (`crates/podssh-cli/src/doctor/net.rs:334-405`;
-  `crates/podssh-ws/src/resolve.rs:26-33`), each checked by TLS for its address
+  `crates/podssh-ws/src/resolve.rs:27-34`), each checked by TLS for its address
   (`PodUtils/podssh:crates/podssh-ws/src/resolve.rs:173-183`).
 - Read: the proxy of the measured sandbox gave `200` for public names on ports 443, 80 and 8443,
   and `403 not a public host` for private and metadata addresses
@@ -2748,7 +2748,7 @@ falls back to the edge's fixed names after a wasted attempt; other lookups of Do
 ## Premise
 
 - Read: `doh_srv` dials each resolver by its address through the proxy
-  (`crates/podssh-ws/src/resolve.rs:158`).
+  (`crates/podssh-ws/src/resolve.rs:159`).
 
 ## Approach
 
@@ -3122,14 +3122,14 @@ Read at `2042200`:
 
 - The resolver's answer is addresses: `PodUtils/podssh:crates/podssh-ws/src/resolve.rs:246-247` reads one type for each
   call, `AAAA` or `A`; an `HTTPS` record (type 65) is never asked.
-- Behind a proxy no resolver runs: `crates/podssh-ws/src/resolve.rs:11` says "With an HTTP proxy none of
+- Behind a proxy no resolver runs: `crates/podssh-ws/src/resolve.rs:12` says "With an HTTP proxy none of
   this runs for the target", and DNS over HTTPS is the fifth step, after the system's resolver
-  (`crates/podssh-ws/src/resolve.rs:10`). So the issue's "ride the query that the name already causes"
+  (`crates/podssh-ws/src/resolve.rs:11`). So the issue's "ride the query that the name already causes"
   holds for few runs: in the target host, behind its proxy, no query is made at all.
 - TLS has podssh's own provider and no other: `Cargo.toml:81` says "default-features = false and NO
   crypto provider feature."; its parts (`PodUtils/podssh:crates/podssh-ws/src/crypto/`) hold no HPKE, which rustls's ECH
   needs, and aws-lc's is C, which `podssh-ws` may not hold (rule 4 of `AGENTS.md`).
-- The resolvers are compiled in (`crates/podssh-ws/src/resolve.rs:67`), and are asked through the proxy
+- The resolvers are compiled in (`crates/podssh-ws/src/resolve.rs:68`), and are asked through the proxy
   (T-405).
 
 ## Approach
@@ -3217,7 +3217,7 @@ parameter's length past the record's end taken, and the test of a record cut sho
 added.
 
 - **What ECH hides from a proxy.** Through `HTTPS_PROXY` the CONNECT names the host
-  (`crates/podssh-ws/src/resolve.rs:11` says "With an HTTP proxy none of this runs for the target"),
+  (`crates/podssh-ws/src/resolve.rs:12` says "With an HTTP proxy none of this runs for the target"),
   and a SOCKS5 proxy gets the name too: ECH hides the name from what reads hellos beyond the proxy, never
   from the proxy itself, so an allowlist of names in the host's own proxy reads it as before. The
   manual, `docs/cli.md` and `SECURITY.md` say so.
@@ -3648,7 +3648,7 @@ two requests in two directions.
 - The split is a stream of two halves (`PodUtils/podcrates:crates/pod-egress/src/vless/split.rs`).
 - `docs/STATUS.md:324` records VLESS over XHTTP against Xray-core v26.10.21, shoes and nginx in
   front of Xray-core, in packet-up, stream-up and stream-one on HTTP/2, with HTTP/1.1 refused
-  with 78. That refusal is older than T-456: `docs/STATUS.md:1212` records packet-up and stream-up
+  with 78. That refusal is older than T-456: `docs/STATUS.md:1213` records packet-up and stream-up
   over HTTP/1.1 on two connections, and stream-one alone refused
   (`PodUtils/podcrates:crates/pod-egress/src/vless/h1_modes.rs`, its reason at
   `PodUtils/podcrates:crates/pod-egress/src/vless/h1_modes.rs`). The issue's "keep the 78 refusal" reads as:
@@ -4284,7 +4284,7 @@ again with the pin switched inside one session.
 - Read: `pod-dns` reads no host file itself (`grep -rn /etc/hosts` in its sources finds none). The system resolver is
   the C library's lookup, which on musl reads `/etc/hosts` before it asks a server. So the claim that `/etc/hosts` is
   ignored is not read from the code. UNVERIFIED: the claim, and the 5727 ms.
-- Read: podssh gives the resolver its settings in `crates/podssh-ws/src/resolve.rs:52`, with pod-dns's defaults for
+- Read: podssh gives the resolver its settings in `crates/podssh-ws/src/resolve.rs:53`, with pod-dns's defaults for
   the bound of one resolver (`each`, 5 s), the connection to one (`connect`, 3 s) and the system resolver's
   (`system`, none: the lookup's deadline), so a dead resolver costs up to the deadline of the lookup
   (PodUtils/podcrates:crates/pod-dns/src/settings.rs).
@@ -4294,7 +4294,7 @@ again with the pin switched inside one session.
 ## Approach
 
 1. Measure first, with the pin toggled inside one session, on a host with no resolver: the time of each source.
-2. podssh's settings (`crates/podssh-ws/src/resolve.rs:52`): `system` bounded at about 1 s and `each` at about 1 s
+2. podssh's settings (`crates/podssh-ws/src/resolve.rs:53`): `system` bounded at about 1 s and `each` at about 1 s
    for the relay's host names, so one bounded DoH attempt precedes the old cache. The change is in podssh's own
    settings and needs no change of the crate.
 3. The line of a session whose name did not resolve ends with the hint "pin its address with --relay-addr HOST=IP, or
@@ -4493,3 +4493,30 @@ and `--test devtunnel` passed, clippy with `podssh-cli/devtunnel` and `podssh-re
   token, that anonymous is client-only, and that a logged-out host runs with a token.
 - Waits: T-899 (the live run, an operator's token) and Approach 4 (the feature in the release build).
 
+
+# T-1203: podssh's copy of the node name's causes goes: pod-core's `NameError` says the same words
+
+**Source:** the take of podcrates `v0.91.0`, 2026-12-09 (the worker's notes)
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`pod_core::names::check_node_name` returns `NameError` since `v0.91.0`, and its words are those of podssh's
+`node_name_cause` (T-1123). Two copies of one rule can drift (T-820's class).
+
+## Premise
+
+- Read: `crates/podssh-ws/src/names.rs:107` defines `node_name_cause`.
+
+## Approach
+
+1. Call `check_node_name` and take its `NameError`'s words at each caller of `node_name_cause`; remove the copy.
+2. The test table of `names.rs` stays, now against the crate's words.
+
+## Prove
+
+`cargo test -p podssh-ws --lib names` and `cargo test -p podssh-cli --test man_page`.
