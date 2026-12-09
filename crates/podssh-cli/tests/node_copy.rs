@@ -234,7 +234,8 @@ fn inbox(session: &Session, ca: &str, want: &[u8]) {
     assert_eq!(rc, 0, "{err}");
     let path = out.trim_end_matches('\n').to_string();
     assert!(!path.contains('\n') && path.ends_with("-big.bin"), "stdout is the path alone: {out:?}");
-    assert_eq!(std::fs::read(&path).unwrap(), big, "the inbox file");
+    let stored = std::fs::read(&path).unwrap_or_else(|e| panic!("the inbox file {path:?}: {e}"));
+    assert_eq!(stored, big, "the inbox file");
     let dir = Path::new(&path).parent().unwrap().to_path_buf();
     assert!(dir.ends_with(".podssh/inbox/t1"), "{path}");
     #[cfg(unix)]
