@@ -905,7 +905,7 @@ line of `podssh ssh` at the end of `run_ssh`, from its result
 `crates/podssh-cli/src/ssh/mod.rs:304`; that of `podssh proxy` at
 `crates/podssh-cli/src/proxy.rs:94-108`, its destination at
 `crates/podssh-cli/src/proxy.rs:191` and `crates/podssh-cli/src/proxy.rs:333`,
-its session at `crates/podssh-cli/src/proxy.rs:454-461`; the bytes of the
+its session at `crates/podssh-cli/src/proxy.rs:454-463`; the bytes of the
 pump at `crates/podssh-cli/src/pipe/pump.rs:165` and
 `crates/podssh-cli/src/pipe/pump.rs:175-216`, and the relay's close at
 `crates/podssh-cli/src/pipe/relay.rs:253`. `SessionLog` at

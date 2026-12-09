@@ -2660,8 +2660,12 @@ the cause that ended the run (the rule of `AGENTS.md`, section 5: each failure g
 
 ## Premise
 
-- UNVERIFIED: the order in which `proxy` says the failures of the TLS road and of the cleartext fallback; read the
-  proxy's dial (`crates/podssh-cli/src/proxy.rs` and the relay open it calls) first.
+- Verified by reading (draft, no build): `proxy`'s `session` (`crates/podssh-cli/src/proxy.rs`) opens through
+  `h2_road::open`, which calls `pod_relay::open`. After the TLS road failed at each host, `pod_relay::cleartext::last`
+  tries the cleartext road and says each step only as a note ("HOST in cleartext: WHY"); the returned `Failure` stays
+  the TLS road's (the crate's own comment, `open.rs`). So `heard.words(&failure)` and `sysexit(failure.last())` named
+  the TLS failure, as the Problem says. `Failure` now carries `Tried` and `lines_unsaid` (v0.91.0), but nothing of the
+  cleartext road's error: its `why` is `ConnectError`'s text.
 
 ## Approach
 
@@ -2670,36 +2674,39 @@ the cause that ended the run (the rule of `AGENTS.md`, section 5: each failure g
    that says it was the first road.
 2. A table-driven test of the lines: TLS fails then cleartext gets 502, 403, 400; TLS fails and cleartext fails too.
 
+## Decision
+
+The cause is read from the note of the cleartext road: `ConnectError::Refused`'s text ("the relay refused the session:
+HTTP N: BODY") gives the status and body back, a `Refused` is rebuilt, and the crate's own `OpenError::lines` and
+podssh's `sysexit` and `answered` classify it, so no wording of a cause and no table is copied. Lost: a change of
+`pod-relay` to keep the cleartext attempt's error in `Failure` (the right fix; asked of podcrates, see Done, and this
+reader then goes), which a worker may not make; a copy of the cleartext road in podssh. A cleartext road that did not
+reach the relay (no answer, a time-out, a mint cut) leaves the TLS failure as the last line, after the note that said
+why the cleartext road failed. The first road's failure is one line before the cause, not a line at `-v`: `proxy` has
+no verbosity of its own for it. The same read serves `pipe relay:` and `ssh` later (`cleartext_end::of`).
+
 ## Prove
 
 `cargo test -p podssh-cli --test error_lines` (or the proxy's test): one true last line for each row.
 
-# T-1198: Ctrl-C and SIGTERM of `podssh proxy` and `podssh funnel`: their codes and lines, as `pipe` documents them
+## Blocker
 
-**Source:** the third outside black-box pass of T-809 (two testers with a debug binary of `main` at `7930635`, README, `docs/` and `podssh man`, no source; this host's loopback, the default relay and OpenTunnel), 2026-12-09
-**Category:** defect
-**Milestone:** M10
-**Priority:** P3
-**Effort:** S
-**Status:** open
+None.
 
-## Problem
+## Start condition
 
-`pipe` documents 130 at SIGINT and 143 at SIGTERM. `podssh proxy` exits 0 at SIGINT with no line; `podssh funnel` exits 0
-with "podssh funnel: stopped", and once, at SIGTERM, printed "the connection closed before a whole head" after it. The
-manual says only "stop the funnel with Ctrl-C". Reproduced twice (the line after "stopped" once).
+None.
 
-## Premise
+## Correction
 
-- UNVERIFIED: the signal paths of `proxy` and `funnel` (`crates/podssh-cli/src/proxy.rs`, `crates/podssh-cli/src/funnel*`).
+None: the Premise held.
 
-## Approach
+## Done
 
-1. Decide one rule with `pipe`'s (130 and 143, or 0 for a stop that the user asked, documented), apply it to `proxy` and
-   `funnel`, and write it in each command's EXIT STATUS.
-2. No line after "stopped": the tunnel's close at a stop is not a failure.
-3. A test of each command at SIGINT and SIGTERM.
+UNVERIFIED (drafted, not built). `crates/podssh-cli/src/cleartext_end.rs` (new: `of`, `settle` and a table test of 502, 403,
+400, 403 with no body, and two cleartext failures that leave the TLS line), `proxy.rs` (the failure arm calls `settle`),
+`lib.rs`. Run: `cargo test -p podssh-cli --lib cleartext_end`; then the live check by the Problem's command with a relay
+whose certificate is not trusted.
+COORD ask (to podcrates): `pod_relay::Failure` keeps the cleartext attempt's error (`Tried` with the road), so that an
+embedder takes its class from the type and not from the note's words.
 
-## Prove
-
-`cargo test -p podssh-cli --test funnel --test proxy` (the signal rows).

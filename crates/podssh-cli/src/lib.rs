@@ -114,6 +114,7 @@ pub mod health;
 // The hosts of a word: braces and groups (T-184).
 pub mod hosts;
 // The HTTP road of proxy and ssh, where the way refused the upgrade (T-319).
+pub mod cleartext_end;
 pub mod http_road;
 // What doctor --stream measured of a path, kept for the HTTP road's tuning (T-319).
 pub mod http_road_path;

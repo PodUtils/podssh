@@ -442,9 +442,11 @@ async fn session(
     let target = &podssh_ws::dial::authority(host, port);
     let request = Request { relays: road.relays, path, trust: road.trust, target, rounds: 1, failover: road.failover };
     let heard = podssh_relay::open::Heard::default();
+    let mut notes_said: Vec<String> = Vec::new();
     let opened = crate::send_notes::said(
         |notes| async move { crate::h2_road::open(&request, &mut |n: &str| crate::send_notes::send(&notes, n)).await },
         &mut |note: &str| {
+            notes_said.push(note.to_string());
             let _ = writeln!(err, "podssh: {}", heard.say(note, true));
         },
     )
@@ -462,7 +464,9 @@ async fn session(
             crate::pipe::report(pumped, "podssh", err).await
         }
         Err(failure) => {
-            for line in heard.words(&failure, target) {
+            // The cleartext road's answer about the target ends the run (T-1195).
+            let (lines, code, answered) = crate::cleartext_end::settle(&failure, &notes_said, &heard, target);
+            for line in lines {
                 let _ = writeln!(err, "podssh: {line}");
             }
             // The HTTP road at a host whose upgrade the way refused (T-319).
@@ -470,11 +474,7 @@ async fn session(
             if let Some(code) = crate::http_road::after_relay_pipe(&failure, road.relays, road.trust, to, err).await {
                 return code;
             }
-            // Each relay host failed: the forwarders that the binary names,
-            // where the relay was podssh's choice (T-370) and no relay host
-            // answered about the target (T-509).
-            let code = sysexit(failure.last());
-            let answered = crate::forwarder::fallback::answered(&failure);
+            // The forwarders, where the relay was podssh's choice (T-370), unanswered (T-509).
             crate::connect_bound::step("no forwarder answered after the relay");
             crate::forwarder::fallback::after_relay_pipe(code, answered, road.relays, to, road.trust, err).await
         }
