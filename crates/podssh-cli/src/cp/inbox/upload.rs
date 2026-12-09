@@ -164,7 +164,7 @@ pub async fn put(
         Err(e) => Err(e),
     };
     match finished {
-        Ok(bytes) => Ok(Stored { path: stored, bytes }),
+        Ok(bytes) => Ok(Stored { path: native(&stored), bytes }),
         Err(e) => {
             // Nothing stays under either name; each step may fail on a
             // broken session, and the first failure is the one to say.
@@ -175,9 +175,37 @@ pub async fn put(
     }
 }
 
+/// The path as the host's own programs take it: OpenSSH's SFTP server on
+/// Windows names `C:/x` as `/C:/x`, which no Windows program opens. Only the
+/// printed path changes; SFTP keeps the server's form.
+fn native(path: &str) -> String {
+    let b = path.as_bytes();
+    let drive = b.len() >= 3 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b':';
+    if drive && (b.len() == 3 || b[3] == b'/') {
+        path[1..].to_string()
+    } else {
+        path.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_drive_of_windows_loses_the_slash_that_sftp_puts_before_it() {
+        for (sftp, shown) in [
+            ("/C:/Users/u/.podssh/inbox/t1/a", "C:/Users/u/.podssh/inbox/t1/a"),
+            ("/d:", "d:"),
+            ("/home/u/.podssh/inbox/t1/a", "/home/u/.podssh/inbox/t1/a"),
+            ("/C:x", "/C:x"),
+            ("/1:/x", "/1:/x"),
+            ("C:/x", "C:/x"),
+            ("/", "/"),
+        ] {
+            assert_eq!(native(sftp), shown, "{sftp:?}");
+        }
+    }
 
     #[test]
     fn a_mode_that_lets_others_in_is_not_private() {

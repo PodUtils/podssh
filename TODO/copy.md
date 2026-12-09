@@ -5897,6 +5897,11 @@ Found by the gate's `windows` job (a build of `056a79c`, COORD-183, #422): Windo
 is denied"), so the inbox said that in place of "not a file". `open_source` now reads the path's kind when the open fails,
 and says "not a file" for a directory, as on Unix (`crates/podssh-cli/src/cp/inbox/mod.rs`); `cp::inbox` 8 passed here.
 
+Found by the gate's `windows` job (COORD-184, #423): OpenSSH's SFTP server on Windows names a home as `/C:/...`, so
+the inbox printed a path that no Windows program opens. The printed path now drops the slash before a drive
+(`native`, `cp/inbox/upload.rs`; the table `a_drive_of_windows_loses_the_slash_that_sftp_puts_before_it`); SFTP keeps
+the server's form. `cp::inbox` 9 and `--test node_copy` 3 passed here; Windows waits for the gate.
+
 # T-1128: `host:` as a source, `--dry-run` of one file, a tree between two servers, `mv` onto a file and `-P 0` say what is not true
 
 **Source:** the second outside black-box pass of 2026-12-04 (a debug build of `25d667a`, the documents alone), findings 1, 2, 5, 10 and 13.

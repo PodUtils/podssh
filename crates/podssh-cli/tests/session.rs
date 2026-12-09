@@ -373,24 +373,35 @@ fn start_asks_a_password_on_the_terminal_then_leaves_it() {
     assert_ne!(daemon, starter);
 }
 
-/// The pid of the podssh that serves session `name`, from the processes'
-/// command lines.
+/// The pid of the podssh that serves session `name`: the pid that its
+/// socket's lock holds (`NAME.sock.lock`, T-392), under this test's home, of a
+/// live process of this binary. Neither its command line nor its
+/// environment says it: a detached child takes a neutral title (T-1157),
+/// which rewrites both.
 #[cfg(target_os = "linux")]
 fn daemon_pid(home: &Path, name: &str) -> i32 {
-    let want = home.join("cache").display().to_string();
-    for entry in std::fs::read_dir("/proc").unwrap().flatten() {
-        let Ok(pid) = entry.file_name().to_string_lossy().parse::<i32>() else { continue };
-        let Ok(cmdline) = std::fs::read(format!("/proc/{pid}/cmdline")) else { continue };
-        let words: Vec<String> = cmdline.split(|b| *b == 0).map(|w| String::from_utf8_lossy(w).into_owned()).collect();
-        let serving = words.iter().any(|w| w == "serve") && words.iter().any(|w| w == name);
-        let ours = std::fs::read(format!("/proc/{pid}/environ"))
-            .map(|e| String::from_utf8_lossy(&e).contains(&want))
-            .unwrap_or(false);
-        if serving && ours {
+    let binary = std::fs::canonicalize(env!("CARGO_BIN_EXE_podssh")).unwrap();
+    let mut locks = Vec::new();
+    let mut dirs = vec![home.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|e| e == "lock") {
+                locks.push(path);
+            }
+        }
+    }
+    for lock in &locks {
+        let Some(pid) = std::fs::read_to_string(lock).ok().and_then(|t| t.trim().parse::<i32>().ok()) else { continue };
+        let this_binary = std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| exe == binary);
+        let ours = lock.file_name().is_some_and(|f| f.to_string_lossy() == format!("{name}.sock.lock"));
+        if this_binary && ours {
             return pid;
         }
     }
-    panic!("no daemon of {name}");
+    panic!("no daemon of {name}: the locks under {} are {locks:?}", home.display());
 }
 
 /// T-383: on Windows, `start` in a job of Win32-OpenSSH's kind (it kills its

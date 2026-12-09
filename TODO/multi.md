@@ -5248,6 +5248,11 @@ Measured: the cli lib suite (1615, `detach`'s tests among them), `--test mux`, `
 `--test node_detach`, `--test man_page`, clippy `-D warnings`: passed. Not measured: the owner's 50 ms monitor sees no
 ssh-like process, argv or port for a whole session.
 
+Found by the gate's `gate (ssh)` job (COORD-184, #423): `tests/session.rs`'s `daemon_pid` found the daemon by the
+words `serve` and its name in `/proc/PID/cmdline`, and the neutral title rewrites the command line and the environment.
+It now reads the pid that the socket's lock holds (`NAME.sock.lock`, T-392) and checks `/proc/PID/exe`; `--test session`
+8 passed here.
+
 # T-1170: `podssh job events NAME`: JSON lines of a job's states, its child's exit and its forwards
 
 **Source:** GitHub #399 (agent-facing events and an in-session upload and download primitive, part of `podssh up`, P2), required item 1
