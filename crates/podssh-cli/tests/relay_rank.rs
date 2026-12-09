@@ -151,9 +151,9 @@ fn the_rank_puts_the_fast_host_first_and_keeps_it() {
     assert!(lines[0].starts_with(&format!(" 1 {fast}: opened 3 of 3")), "{stdout}");
     assert!(lines[1].starts_with(&format!(" 2 {slow}: opened 3 of 3")), "{stdout}");
     assert!(lines[2].starts_with(&format!(" 3 {gone}: opened 0 of 3")), "{stdout}");
-    // The two legs (T-1176): the slow stand-in answers late the sessions that
-    // dial the target alone, so its 600 ms are its target leg, not its
-    // client leg, and the fast host's target leg is small.
+    // The two legs (T-1176): the slow stand-in answers late the upgrade of a
+    // session that dials the target alone, so its 600 ms are its target leg,
+    // not its client leg, and the fast host's target leg is small.
     let leg = |line: &str, name: &str| -> Option<f64> {
         line.split(&format!("{name} ")).nth(1)?.split(" ms").next()?.parse().ok()
     };
@@ -161,7 +161,11 @@ fn the_rank_puts_the_fast_host_first_and_keeps_it() {
     assert!(near.is_some_and(|c| c < 500.0) && far.is_some_and(|t| t >= 500.0), "{stdout}");
     assert!(leg(lines[0], "target leg").is_some_and(|t| t < 500.0), "{stdout}");
     assert!(!lines[2].contains("client leg"), "a host that answers nothing has no leg: {stdout}");
-    assert_eq!(stderr.matches("(client leg ").count(), 6, "both legs in each line of a host that opened: {stderr}");
+    assert_eq!(
+        stderr.matches(" ms with no target)").count(),
+        6,
+        "both upgrades in each line of a host that opened: {stderr}"
+    );
     assert_eq!(stderr.matches("rank 3/3 ").count(), 3, "a line for each probe: {stderr}");
     assert!(stderr.contains("kept in the cache; it holds 24 h for this egress"), "{stderr}");
     // The file: private, with no token.

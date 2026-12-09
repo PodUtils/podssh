@@ -6,8 +6,8 @@
 //! session's destination (`ping`'s rule), timed from the dial to the
 //! upgrade, the token's time left out. Rounds in a new random order each, so
 //! that a cold start or the proxy's state falls on no one host each time.
-//! Beside each, a probe that dials no target measures the client leg alone,
-//! so that a line says how much of the time is the target's (T-1176).
+//! Beside each, a probe that dials no target gives the relay's own time to
+//! upgrade, so that a line says how much of the time is the target's (T-1176).
 
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -168,7 +168,9 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     let target = (plan.target.0.as_str(), plan.target.1);
     let shown_target = podssh_ws::dial::authority(target.0, target.1);
     let mut probes: Vec<Vec<Probe>> = vec![Vec::new(); plan.hosts.len()];
-    let mut near: Vec<Vec<Probe>> = vec![Vec::new(); plan.hosts.len()];
+    // The upgrades of each host's sessions to the target, and with no target.
+    let mut full_up: Vec<Vec<f64>> = vec![Vec::new(); plan.hosts.len()];
+    let mut lazy_up: Vec<Vec<f64>> = vec![Vec::new(); plan.hosts.len()];
     let mut not_probed = 0usize;
     let work = async {
         let deadline = Instant::now() + RUN_LIMIT;
@@ -180,24 +182,25 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
                     not_probed += 1;
                     continue;
                 }
-                // The client leg first: a session that the relay answers
-                // with no dial of the target (`?dial=lazy`).
+                // A session that the relay answers with no dial of the target
+                // (`?dial=lazy`): its upgrade is the relay's alone.
                 let lazy = podssh_relay::rank_auto::LAZY;
                 let leg = crate::ping::relay::leg_with(host, &plan.trust, target, lazy, legs::CLIENT_PINGS);
-                let client = match tokio::time::timeout(left, leg).await {
-                    Ok(leg) => probe_of(&leg),
-                    Err(_) => Probe { why: Some("the run's 10 minutes passed".into()), ..Probe::default() },
+                let none = match tokio::time::timeout(left, leg).await {
+                    Ok(leg) => upgrade_of(&leg),
+                    Err(_) => Err("the run's 10 minutes passed".into()),
                 };
                 tokio::time::sleep(PAUSE).await;
                 let left = deadline.saturating_duration_since(Instant::now());
                 let leg = crate::ping::relay::leg(host, &plan.trust, target, None, plan.count as usize);
-                let probe = match tokio::time::timeout(left, leg).await {
-                    Ok(leg) => probe_of(&leg),
-                    Err(_) => Probe { why: Some("the run's 10 minutes passed".into()), ..Probe::default() },
+                let (probe, up) = match tokio::time::timeout(left, leg).await {
+                    Ok(leg) => (probe_of(&leg), upgrade_of(&leg).ok()),
+                    Err(_) => (Probe { why: Some("the run's 10 minutes passed".into()), ..Probe::default() }, None),
                 };
-                let _ = writeln!(err, "{}", probe_line(round, plan.rounds, host, &probe, &client));
+                let _ = writeln!(err, "{}", probe_line(round, plan.rounds, host, &probe, up, &none));
                 probes[i].push(probe);
-                near[i].push(client);
+                full_up[i].extend(up);
+                lazy_up[i].extend(none.ok());
                 tokio::time::sleep(PAUSE).await;
             }
         }
@@ -205,20 +208,16 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     if let Err(refusal) = crate::relay_cmd::block_on(work) {
         return refusal.report("relay", err);
     }
-    let client: legs::ClientLegs = plan
-        .hosts
-        .iter()
-        .zip(&near)
-        .filter_map(|(host, p)| {
-            let name = podssh_ws::dial::authority(&host.host, host.port);
-            legs::client_p50(&name, p).map(|ms| (name, ms))
-        })
-        .collect();
     let figures: Vec<Figures> = plan
         .hosts
         .iter()
         .zip(&probes)
         .map(|(host, p)| rank::figures(&podssh_ws::dial::authority(&host.host, host.port), p))
+        .collect();
+    let client: legs::Legs = figures
+        .iter()
+        .enumerate()
+        .filter_map(|(i, f)| Some((f.host.clone(), legs::two(f.open_p50_ms, &full_up[i], &lazy_up[i])?)))
         .collect();
     let old = rank::load();
     let made = Rank {
@@ -268,13 +267,30 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     }
 }
 
-/// `rank 2/3 HOST: open 312 ms (client leg 90 ms), ping p50 41 ms`, or why
-/// it failed; the client leg's own failure is said after it.
-fn probe_line(round: u32, rounds: u32, host: &Relay, probe: &Probe, client: &Probe) -> String {
+/// The upgrade of a leg that opened, in ms, or why it did not open.
+fn upgrade_of(leg: &crate::ping::relay::Leg) -> Result<f64, String> {
+    match (&leg.upgrade, &leg.failed) {
+        (Some(up), _) => Ok(up.as_secs_f64() * 1000.0),
+        (None, why) => Err(why.clone().unwrap_or_else(|| "no session".into())),
+    }
+}
+
+/// `rank 2/3 HOST: open 312 ms (upgrade 210 ms, 40 ms with no target), ping
+/// p50 41 ms`, or why it failed; the failure of the session with no target
+/// is said in the brackets.
+fn probe_line(
+    round: u32,
+    rounds: u32,
+    host: &Relay,
+    probe: &Probe,
+    up: Option<f64>,
+    none: &Result<f64, String>,
+) -> String {
     let name = podssh_ws::dial::authority(&host.host, host.port);
-    let near = match (client.open_ms, &client.why) {
-        (Some(c), None) => format!(" (client leg {c:.0} ms)"),
-        (_, why) => format!(" (client leg: {})", why.as_deref().unwrap_or("no session")),
+    let up = up.map(|u| format!("upgrade {u:.0} ms, ")).unwrap_or_default();
+    let near = match none {
+        Ok(n) => format!(" ({up}{n:.0} ms with no target)"),
+        Err(why) => format!(" ({up}with no target: {why})"),
     };
     match (probe.open_ms, &probe.why) {
         (Some(open), None) => {
@@ -291,12 +307,12 @@ fn ms(value: Option<f64>) -> String {
 
 /// The lines of a rank, best first.
 pub(crate) fn rank_lines(made: &Rank) -> Vec<String> {
-    rank_lines_with(made, &legs::ClientLegs::new())
+    rank_lines_with(made, &legs::Legs::new())
 }
 
 /// The lines of a rank with the client leg of each host that a run measured
 /// (the cache keeps the whole session's figures alone).
-fn rank_lines_with(made: &Rank, client: &legs::ClientLegs) -> Vec<String> {
+fn rank_lines_with(made: &Rank, client: &legs::Legs) -> Vec<String> {
     let mut lines = Vec::new();
     for (i, h) in made.hosts.iter().enumerate() {
         let why = h.why.as_deref().map(|w| format!("; {w}")).unwrap_or_default();

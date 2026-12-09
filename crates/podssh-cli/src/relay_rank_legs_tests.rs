@@ -12,8 +12,10 @@ fn names(hosts: &[Figures]) -> Vec<&str> {
 /// client leg breaks a tie of the totals alone.
 #[test]
 fn the_total_orders_and_the_client_leg_breaks_a_tie() {
-    let near = |pairs: &[(&str, f64)]| pairs.iter().map(|(h, v)| (h.to_string(), *v)).collect::<ClientLegs>();
-    let cases: [(&str, Vec<Figures>, ClientLegs, [&str; 3]); 4] = [
+    let near = |pairs: &[(&str, f64)]| {
+        pairs.iter().map(|(h, v)| (h.to_string(), Two { client: *v, target: 0.0 })).collect::<Legs>()
+    };
+    let cases: [(&str, Vec<Figures>, Legs, [&str; 3]); 4] = [
         (
             "totals apart: the client leg does not move them",
             vec![host("a", Some(900.0), 3), host("b", Some(300.0), 3), host("c", Some(600.0), 3)],
@@ -44,16 +46,24 @@ fn the_total_orders_and_the_client_leg_breaks_a_tie() {
     }
 }
 
+/// The target leg is the difference of the upgrades alone: a first probe's
+/// cold DNS and TLS do not make it 0 (a live run of 2026-12-09).
 #[test]
-fn the_target_leg_is_the_difference_and_never_below_zero() {
-    assert_eq!(target_leg(Some(2472.0), Some(200.0)), Some(2272.0));
-    assert_eq!(target_leg(Some(100.0), Some(120.0)), Some(0.0));
-    assert_eq!(target_leg(None, Some(120.0)), None);
-    assert_eq!(target_leg(Some(100.0), None), None);
-    let client: ClientLegs = [("a".to_string(), 90.0)].into();
-    assert_eq!(words(&host("a", Some(300.0), 3), &client), ", client leg 90 ms, target leg 210 ms");
-    assert_eq!(words(&host("a", None, 0), &client), ", client leg 90 ms");
-    assert_eq!(words(&host("b", Some(300.0), 3), &client), "");
+fn the_target_leg_is_the_difference_of_the_upgrades() {
+    assert_eq!(median(&[]), None);
+    assert_eq!(median(&[3.0, 1.0, 2.0]), Some(2.0));
+    assert_eq!(median(&[4.0, 1.0, 3.0, 2.0]), Some(2.0));
+    let t = two(Some(2472.0), &[2300.0, 2290.0, 2310.0], &[30.0, 28.0, 31.0]).unwrap();
+    assert_eq!(t, Two { client: 2472.0 - 2270.0, target: 2270.0 });
+    // Upgrades that cross: no target leg below 0, and no client leg either.
+    assert_eq!(two(Some(100.0), &[20.0], &[25.0]), Some(Two { client: 100.0, target: 0.0 }));
+    assert_eq!(two(Some(100.0), &[500.0], &[0.0]), Some(Two { client: 0.0, target: 500.0 }));
+    assert_eq!(two(None, &[20.0], &[25.0]), None);
+    assert_eq!(two(Some(100.0), &[], &[25.0]), None);
+    assert_eq!(two(Some(100.0), &[20.0], &[]), None);
+    let legs: Legs = [("a".to_string(), Two { client: 90.0, target: 210.0 })].into();
+    assert_eq!(words(&host("a", Some(300.0), 3), &legs), ", client leg 90 ms, target leg 210 ms");
+    assert_eq!(words(&host("b", Some(300.0), 3), &legs), "");
 }
 
 #[test]
@@ -62,11 +72,11 @@ fn the_json_has_both_legs_of_each_host() {
         { "host": "a", "open_p50_ms": 300.0 },
         { "host": "b", "open_p50_ms": null },
     ] });
-    let client: ClientLegs = [("a".to_string(), 90.0)].into();
-    add_to_json(&mut doc, &client);
-    assert_eq!(doc["hosts"][0]["client_p50_ms"], 90.0);
+    let legs: Legs = [("a".to_string(), Two { client: 90.0, target: 210.0 })].into();
+    add_to_json(&mut doc, &legs);
+    assert_eq!(doc["hosts"][0]["client_leg_ms"], 90.0);
     assert_eq!(doc["hosts"][0]["target_leg_ms"], 210.0);
-    assert!(doc["hosts"][1]["client_p50_ms"].is_null() && doc["hosts"][1]["target_leg_ms"].is_null());
+    assert!(doc["hosts"][1]["client_leg_ms"].is_null() && doc["hosts"][1]["target_leg_ms"].is_null());
 }
 
 /// A session to another target than the rank's is told; the same target,

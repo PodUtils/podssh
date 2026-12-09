@@ -119,11 +119,11 @@ pub const RELAY: &[&str] = &[
      --relay-host. Each round probes each host in a new random order, 250 ms apart. A probe is a session to \
      github.com:22 (--target HOST:PORT for another) that sends no byte. It times the dial, TLS and the upgrade, \
      the token's time left out, then --count pings; --rounds rounds, 3 by default, within 10 minutes. Before each \
-     probe, a session with ?dial=lazy times the client leg alone, as the relay answers it and dials no target. \
-     Each line gives the client leg, and the target leg: the time to open less the client leg. The hosts go \
+     probe, a session with ?dial=lazy is answered by the relay with no dial of the target. The target leg is the \
+     difference of the two upgrades' medians, and the client leg the rest of the time to open. The hosts go \
      in the order of the share of probes that failed, then the median time to open, then its p95; two medians \
      within 50 ms or 10 % go in the order of their client leg. A line for each probe goes to stderr, and the \
-     rank to stdout, best first, or as one object with --json. Each host of it has client_p50_ms and \
+     rank to stdout, best first, or as one object with --json. Each host of it has client_leg_ms and \
      target_leg_ms. The rank holds for its one target: podssh doctor names it, and a session to another target says so \
      at -v. The cache keeps the time to open of each host, not its client leg. The rank is a private file of the cache, \
      relay-rank.json, with no token and no name of the proxy: the egress is a digest of the proxy's host and port, \
