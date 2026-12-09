@@ -41,7 +41,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ("ForwarderFallback", "yes or no: the forwarders that podssh names after each relay host fails (default yes)"),
     ("DoctorJobs", "N: at most N sections of podssh doctor at once, 1 to 64, as --jobs (default: each at once)"),
     ("RelayKeys", "KEY[,...]: also trust these keys (SHA256:... or 64 hex digits) for a signed list of relay deployments, as PODSSH_RELAY_KEYS; each line adds to the others"),
-    ("ECH", "yes, no or strict: seal each name that publishes a list in its HTTPS record inside the TLS hello, as PODSSH_ECH (default no)"),
+    ("ECH", "auto, yes, no or strict: seal each name that publishes a list in its HTTPS record inside the TLS hello, as PODSSH_ECH (default auto: yes, and a name with no list goes plain)"),
     ("AccessHost", "HOST[,...]: hosts that get the credentials of Cloudflare Access, as --access-host; each line adds to the others"),
     ("AccessClientIdFile", "FILE: the id of a service token of Cloudflare Access, as PODSSH_CF_ACCESS_CLIENT_ID_FILE; ~ is the home"),
     ("AccessClientSecretFile", "FILE: its secret, as PODSSH_CF_ACCESS_CLIENT_SECRET_FILE; ~ is the home"),
@@ -318,7 +318,7 @@ pub fn parse(text: &str, file: &str, home: Option<&Path>) -> Result<Defaults, St
                 d.relay_keys.push(value);
             }
             "ech" => {
-                podssh_ws::ech::Mode::parse(Some(text.as_str())).map_err(|why| format!("{at}: ECH {text:?}: {why}"))?;
+                podssh_ws::ech::parse_word(Some(text.as_str())).map_err(|why| format!("{at}: ECH {text:?}: {why}"))?;
                 d.ech.get_or_insert(value);
             }
             "accesshost" => {

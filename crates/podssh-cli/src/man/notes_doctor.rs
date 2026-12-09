@@ -128,12 +128,13 @@ pub(super) const DOCTOR_HTTP2: &str = "The line http2, in the section relay, aft
 
 pub(super) const DOCTOR_ECH: &str =
     "The line ech, in the section relay, after http2, says what Encrypted Client Hello \
-     did for the same host. It reads the connection of its /health, with no connection of its own: off, as by default \
-     (PODSSH_ECH, or ECH in the settings file, asks for it); the name went sealed, and whether with the retry configs \
-     that the server sent; or why its hello named it: the name publishes no list in its HTTPS record, or the read of \
-     the record failed. Or the server refused the sealed hello, or one was refused within the last 5 minutes. The line \
-     is ok, a fact, as a plain hello reaches the host as before; ???? when no connection to the host was made; FAIL \
-     when PODSSH_ECH=strict sent no plain hello.";
+     did for the same host. It reads the connection of its /health, with no connection of its own. It starts with the \
+     mode: auto by default, or strict. Then it says that the name went sealed, and whether with the retry configs \
+     that the server sent. Or it says why the hello named the host: the name publishes no list in its HTTPS record, \
+     or the read of the record failed. Or the server refused the sealed hello, or one was refused within the last 5 \
+     minutes. With PODSSH_ECH=no, or ECH no in the settings file, the line says no and names the host in each hello. \
+     The line is ok, a fact, as a plain hello reaches the host as before; ???? when no connection to the host was \
+     made; FAIL when PODSSH_ECH=strict sent no plain hello.";
 
 pub(super) const DOCTOR_PROBE: &str = "--probe HOST[:PORT] checks this host, then what a prober sees of HOST, and \
      nothing else. It sends one request for / with no token, through HTTPS_PROXY. It prints the status, the headers \

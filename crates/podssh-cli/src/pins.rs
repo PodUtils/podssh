@@ -42,15 +42,15 @@ pub fn apply(flag: Option<&str>) -> Result<(), Refusal> {
 }
 
 /// The mode of Encrypted Client Hello: `PODSSH_ECH`, else the settings
-/// file's `ECH`, else off. A word of either that is none of its own is a
+/// file's `ECH`, else `auto` (T-1173). A word of either that is none of its own is a
 /// configuration error, before anything connects.
 fn ech_mode(file: &crate::settings::Defaults) -> Result<podssh_ws::ech::Mode, Refusal> {
     if let Some(mode) = podssh_ws::ech::mode_from_env().map_err(Refusal::config)? {
         return Ok(mode);
     }
-    let Some(value) = &file.ech else { return Ok(podssh_ws::ech::Mode::Off) };
-    podssh_ws::ech::Mode::parse(Some(value.text.as_str()))
-        .map(Option::unwrap_or_default)
+    let Some(value) = &file.ech else { return Ok(podssh_ws::ech::DEFAULT) };
+    podssh_ws::ech::parse_word(Some(value.text.as_str()))
+        .map(|mode| mode.unwrap_or(podssh_ws::ech::DEFAULT))
         .map_err(|why| Refusal::config(format!("{}: ECH {:?}: {why}", value.at, value.text)))
 }
 

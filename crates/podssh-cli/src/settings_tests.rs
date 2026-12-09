@@ -88,7 +88,7 @@ fn a_bad_value_of_the_file_names_its_line() {
         ("DoctorJobs 0\n", "f:1: DoctorJobs \"0\": a number of sections from 1 to 64"),
         ("DoctorJobs all\n", "f:1: DoctorJobs \"all\": a number of sections from 1 to 64"),
         ("RelayKeys SHA256:short\n", "f:1: RelayKeys \"SHA256:short\" is not a key"),
-        ("ECH maybe\n", "f:1: ECH \"maybe\": give yes, no or strict"),
+        ("ECH maybe\n", "f:1: ECH \"maybe\": give auto, yes, no or strict"),
         ("NetUrl http://net.example/doc\n", "f:1: NetUrl: a net's document is fetched over TLS alone"),
         ("NetOwner nobody\n", "f:1: NetOwner: --net-owner \"nobody\": not a key's fingerprint"),
     ] {

@@ -581,8 +581,9 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   `PODSSH_QUIC=yes` races it to each relay host, at its offered port or its
   own; `no` to none; another word to none. A caller's own TLS configuration
   takes no QUIC.
-- **Encrypted Client Hello, when the user asks for it** (T-642, GitHub
-  #140). With `PODSSH_ECH=yes`, or `ECH yes` in the settings file, each TLS
+- **Encrypted Client Hello, on `auto` unless the user says no** (T-642, GitHub
+  #140; the default is T-1173, GitHub #400). With `PODSSH_ECH=auto` or `yes`, or `ECH auto` or `ECH yes`
+  in the settings file, and with neither set, each TLS
   connection that podssh opens by a name (the relay hosts, the mint, the
   HTTP/2 road, and each other HTTPS request of a run) seals the name inside
   the hello where the name's `HTTPS` record (RFC 9460) publishes a list in
@@ -600,8 +601,10 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   none, a reset, no answer within 10 s) goes on with a plain hello, which
   names the host, and the name is left alone for 5 minutes. `strict` sends
   no plain hello to a name that was to be sealed: the connection fails, with
-  why. `no`, unset or empty: nothing is read and nothing sealed, the
-  default. Another word is refused (78). A proxy is still given the host's
+  why. `no`: nothing is read and nothing sealed. Unset or empty is `auto`;
+  a name with no list is never an error under `auto`. Another word is
+  refused (78). A TLS-terminating proxy still sees the name and ends the
+  edge's part, and none of this is a claim of stealth. A proxy is still given the host's
   name in its CONNECT, and the address, the times and the sizes stay as they
   were: what ECH hides is the name in the hello, from what reads hellos on
   the way. Never to an address, nor with a caller's own TLS configuration;
@@ -3585,7 +3588,8 @@ that prints `http://localhost:PORT` for a login opens it on the client and its c
 - **The line `ech`** (T-642), in the section `relay`, after `http2`: what
   Encrypted Client Hello did for the same host at the connection of its
   `/health`, read from what the run kept, with no connection of its own:
-  `off`, as by default; the name went sealed, and whether with the server's
+  the mode first (`auto`, the default, or `strict`; `no` says that each
+  hello names its host); the name went sealed, and whether with the server's
   retry configs; or why its hello named it (no list in its `HTTPS` record,
   a read that failed, a refusal, or the 5 minutes after one). It is `ok`, a
   fact; `????` when no connection to the host was made; `FAIL` when
@@ -8383,8 +8387,8 @@ the default relay hosts, T-607, and with auto a rank in a session's
 background, T-608),
 `DoctorJobs` (1 to 64, as `doctor --jobs`, T-511), `RelayKeys` (keys
 of a signed list of relay deployments, as `PODSSH_RELAY_KEYS`; each line
-adds, T-346) and `ECH` (yes, no or strict, as `PODSSH_ECH`: Encrypted
-Client Hello, T-642). It has `Keyword value` lines, `Keyword=value` too, and `#`
+adds, T-346) and `ECH` (auto, yes, no or strict, as `PODSSH_ECH`; default
+auto: Encrypted Client Hello, T-642, T-1173). It has `Keyword value` lines, `Keyword=value` too, and `#`
 comments, read as an `ssh_config` line is; the first value of a keyword
 wins. The file is the one that `PODSSH_SETTINGS` names, an absolute path
 that must exist (`none` reads none); else the first that exists of

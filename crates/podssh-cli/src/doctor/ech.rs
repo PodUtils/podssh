@@ -1,7 +1,8 @@
 //! The line `ech` (T-642), in the section relay, after `http2`: what
 //! Encrypted Client Hello did for the host that `http2` names, at the
 //! connection of its `/health` above, from what the process kept of it and
-//! with no connection of its own: off, as by default; the name went sealed,
+//! with no connection of its own: off, where the user said no; the mode that
+//! a run uses (`auto` by default, T-1173), then the name went sealed,
 //! and whether with the server's retry configs; or why its hello named it
 //! (no list, a read of its record that failed, a refusal, or the 5 minutes
 //! after one).
@@ -23,17 +24,19 @@ pub(super) fn check(report: &mut Report<'_>, host: &str) {
 pub(super) fn verdict(host: &str, mode: Mode, outcome: Option<Outcome>) -> Verdict {
     if mode == Mode::Off {
         return Verdict::Ok {
-            detail: "off: each hello names its host; PODSSH_ECH=yes, or ECH yes in the settings file, seals a name \
-                     that publishes a list in its HTTPS record"
+            detail: "no: each hello names its host; PODSSH_ECH=auto, or ECH auto in the settings file, seals a \
+                     name that publishes a list in its HTTPS record (auto is the default)"
                 .into(),
         };
     }
     match outcome {
         None => Verdict::Unknown { why: format!("not measured: no connection to {host} was made") },
         Some(outcome @ Outcome::Strict(_)) => {
-            Verdict::Failed { detail: format!("{host}: {}", outcome.words(ech::STRICT)) }
+            Verdict::Failed { detail: format!("{}: {host}: {}", ech::word_of(mode), outcome.words(ech::STRICT)) }
         }
-        Some(outcome) => Verdict::Ok { detail: format!("{host}: {}", outcome.words(ech::STRICT)) },
+        Some(outcome) => {
+            Verdict::Ok { detail: format!("{}: {host}: {}", ech::word_of(mode), outcome.words(ech::STRICT)) }
+        }
     }
 }
 
@@ -47,10 +50,10 @@ mod tests {
     fn each_outcome_is_its_verdict() {
         let off = verdict("r.test", Mode::Off, Some(Outcome::Sealed { retried: false }));
         assert!(
-            matches!(&off, Verdict::Ok { detail } if detail.starts_with("off: ") && detail.contains("PODSSH_ECH=yes"))
+            matches!(&off, Verdict::Ok { detail } if detail.starts_with("no: ") && detail.contains("PODSSH_ECH=auto"))
         );
         let sealed = verdict("r.test", Mode::On, Some(Outcome::Sealed { retried: true }));
-        assert!(matches!(&sealed, Verdict::Ok { detail } if detail.starts_with("r.test: the name went sealed")));
+        assert!(matches!(&sealed, Verdict::Ok { detail } if detail.starts_with("auto: r.test: the name went sealed")));
         let plain = verdict("r.test", Mode::On, Some(Outcome::NotPublished));
         assert!(matches!(&plain, Verdict::Ok { detail } if detail.contains("publishes no list")), "{plain:?}");
         let unmeasured = verdict("r.test", Mode::On, None);

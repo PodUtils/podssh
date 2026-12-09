@@ -478,18 +478,19 @@ pub(super) const VARIABLES: &[(&[&str], &str)] = &[
     ),
     (
         &["PODSSH_ECH"],
-        "Encrypted Client Hello. yes: the name of each host that podssh reaches over TLS by a name goes sealed inside \
-      the hello. It does so where the name's HTTPS record publishes a list (its ech parameter). The hello in the clear \
-      then names the list's public name instead. The record is read before the connection, from the resolvers of DNS \
-      over HTTPS, through HTTPS_PROXY as each road dials; it is read once for each name and its TTL (30 s at least, \
-      300 s with none); a name with no list, or whose read failed, goes plain and is asked again 30 s later. A server \
-      that refuses the sealed hello with retry configs gets one more hello with them; any other refusal goes on with a \
-      plain hello, which names the host, and the name is left alone for 5 minutes. strict: as yes, but no plain hello \
-      ever goes to a name that was to be sealed; the connection fails, with why (the cleartext road, which \
-      PODSSH_CLEARTEXT=no turns off, still names the host). no, unset or empty: nothing is sealed and no record is \
-      read, the default. Over ECH of the settings file; another word is a configuration error (78). A proxy is still \
-      given the host's name in its CONNECT, and the address stays visible; never to an address, nor with a TLS \
-      configuration that a caller of the library gave. podssh doctor's line ech says what it did.",
+        "Encrypted Client Hello. auto, the default, and yes: the name of each host that podssh reaches over TLS by a \
+      name goes sealed inside the hello. It does so where the name's HTTPS record publishes a list (its ech \
+      parameter). The hello in the clear then names the list's public name instead. The record is read before the \
+      connection, from the resolvers of DNS over HTTPS, through HTTPS_PROXY as each road dials; it is read once for \
+      each name and its TTL (30 s at least, 300 s with none); a name with no list, or whose read failed, goes plain \
+      and is asked again 30 s later. A server that refuses the sealed hello with retry configs gets one more hello \
+      with them; any other refusal goes on with a plain hello, which names the host, and the name is left alone for \
+      5 minutes. strict: as auto, but no plain hello ever goes to a name that was to be sealed; the connection \
+      fails, with why (the cleartext road still names the host). no: nothing \
+      is sealed and no record is read. Unset or empty: auto, and a name with no list is no error. Over ECH of the \
+      settings file; another word is a configuration error (78). A proxy, one that ends TLS too, is still given the \
+      host's name in its CONNECT, and the address stays visible; no claim of stealth. Never to an address, nor with \
+      a caller's TLS configuration. podssh doctor's line ech says what it did.",
     ),
     (
         &["INVOCATION_ID", "WSL_DISTRO_NAME", "TERMUX_VERSION"],

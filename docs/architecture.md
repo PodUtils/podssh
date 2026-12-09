@@ -189,9 +189,10 @@ says when the compiled-in roots are older than 12 months. A system bundle
 adds roots and removes none, so to stop trusting a root that Mozilla removed
 after the build, give `--ca-file` or `SSL_CERT_FILE` with a current bundle. A process makes one rustls configuration for each trust and keeps it (T-444, `PodUtils/podcrates:crates/pod-tls/src/kept.rs`): rustls keeps its cache of sessions there, so a second connection of a run to the same host resumes TLS, and a CA file is read again only when its time or its length changed. A session is resumed under the trust that verified it alone, as a resumed handshake checks no certificate. The tickets stay in the process's memory: rustls 0.23 gives a client no way to write one, and a ticket across runs waits for a release that does (T-672). The key exchange group that each server took outlives the run (T-664, `PodUtils/podcrates:crates/pod-tls/src/groups.rs`): a private file of the cache (`tls-groups.txt`) gives it to the next run, which offers it first, so a server that takes P-256 alone, as a proxy that re-signs TLS under FIPS rules may, costs one HelloRetryRequest and not one in each run. No early data is ever sent.
 
-Each hello names its host in the clear (SNI), unless the user asks for
-Encrypted Client Hello (T-642, `PodUtils/podcrates:crates/pod-tls/src/ech/`; `PODSSH_ECH`, or
-`ECH` in the settings file). Then each connection that `podssh-ws` opens by
+A hello names its host in the clear (SNI) where the host publishes no list or the user said `no`
+(`PODSSH_ECH=no`, or `ECH no` in the settings file). The default is `auto` (T-1173, GitHub #400): Encrypted
+Client Hello (T-642, `PodUtils/podcrates:crates/pod-tls/src/ech/`), which pod-tls calls `On`; podssh's commands
+set it, a library's caller gets pod-tls's own, off. Under `auto` each connection that `podssh-ws` opens by
 a name (`client::open_tls`, and the HTTP/2 road's) first takes the name's
 list from the `ech` parameter of its `HTTPS` record (RFC 9460;
 `PodUtils/podcrates:crates/pod-dns/src/https.rs`), read from the resolvers of DNS
@@ -202,7 +203,13 @@ the clear is the list's public name. HPKE (RFC 9180) is the provider's own
 as rustls offers HPKE only from aws-lc. A server's retry configs get one more
 hello; any other failure of a sealed hello goes on with a plain hello, on a
 new connection, and leaves the name alone for 5 minutes (`strict` sends
-none). A proxy is still given the name in its CONNECT.
+none). A proxy is still given the name in its CONNECT, and a proxy that ends TLS sees the name and the
+inside: this is no claim of stealth.
+
+The HTTP/2 a session sends is the road's own (`existing`) today, as `pod-relay`'s opener takes no shape.
+`--h2-shape browser` or `firefox` sends one, on podssh's own opener of one host (`crates/podssh-cli/src/h2_road.rs`).
+The default `browser` with one retry as `existing` (`podssh_ws::h2_road::default_shape`, `fallback`) waits for
+`pod-relay` to take a shape (T-1173, COORD ask).
 
 A library that embeds `podssh-ws` or `podssh-relay` can bring its own
 `rustls::ClientConfig` (`Trust::caller`, T-066): podvm keeps `ring` and
@@ -316,7 +323,7 @@ These rules apply to each change. The reasons are in
    then each file of one, and the host that a file's redirect names. The
    split form of the HTTP road (T-319, Q44) keeps two connections to one
    relay host, once the way refused the upgrade there. With Encrypted Client
-   Hello asked for (T-642, `PODSSH_ECH`), a connection to a name is preceded
+   Hello on, as it is unless `PODSSH_ECH=no` (T-642, T-1173), a connection to a name is preceded
    by a read of the name's `HTTPS` record from a resolver of DNS over HTTPS,
    through the proxy when one is set, 4 s at most, before the connection and
    never beside it, at most once for each name and TTL; and a sealed hello

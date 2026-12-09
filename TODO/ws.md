@@ -4321,7 +4321,7 @@ cargo test -p podssh-cli --lib doctor::names
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -4331,26 +4331,48 @@ off, so a prober that watches the first flight sees a client that no browser is.
 ## Premise
 
 - Read: the HTTP/2 shape is `existing` when `PODSSH_H2_SHAPE` is not set; `browser` and `firefox` are
-  there as data (`crates/podssh-ws/src/h2_road/mod.rs:95`, T-763).
-- Read: ECH is off unless `PODSSH_ECH` or the settings file's `ECH` say so (`crates/podssh-cli/src/pins.rs:51`).
+  there as data (`crates/podssh-ws/src/h2_road/mod.rs`, `shape_of`, T-763; the cited line 95 is now 87).
+- Read: ECH is off unless `PODSSH_ECH` or the settings file's `ECH` say so (`crates/podssh-cli/src/pins.rs`,
+  `ech_mode`, then line 47).
 - The server's side (the cover site, a neutral relay hostname, padding) is T-1174 and T-1175; the relay's name and its
   cover page belong to the deployment, which podcrates owns under its ruling "Relays".
 
 ## Approach
 
-1. The default shape becomes `browser`; `existing` stays by name, for a relay that refuses it. A relay that refuses the
-   browser shape makes the client try `existing` once, with a line at `-v`.
-2. ECH goes to `auto`: used for a host that publishes a record, never an error where there is none; `strict` and
-   `off` stay.
-3. `doctor` says which shape and which ECH mode a run will use, and whether the relay host published a record
-   (`crates/podssh-cli/src/doctor/ech.rs:26` has the line for the mode).
+1. Done here: ECH goes to `auto` (pod-tls's `On`): used for a host that publishes a record, never an error where
+   there is none; `strict` and `no` stay, and `auto` is a word of `PODSSH_ECH` and of the settings file's `ECH`.
+   `doctor`'s line `ech` names the mode and says whether the host published a record.
+2. Done here, inert until the take: `podssh_ws::h2_road::default_shape` (flag, else variable, else `browser`) and
+   `fallback` (`existing` once, for a shape that is not `existing`).
+3. Waits for podcrates (COORD, `(to podcrates)`): `pod-relay`'s opener (`crates/pod-relay/src/h2_road.rs`, which
+   calls `pod_ws::h2_road::connect` and `connect_link`) takes an optional `Shape` in its context and calls
+   `connect_link_with`; where the relay refuses the shape it opens once more with `existing` and says so as a note
+   (`-v`); and a record of the shape that a connection sent, for `doctor`. podssh then gives the context
+   `default_shape()`, makes `doctor` say the shape (a line `http2 shape` for each run, not only for a chosen one),
+   and changes the manuals' "default existing" to `browser`. A second opener of podssh's own would lose the
+   failover, the pool and the HTTP/1.1 fall of `pod-relay`, so it is not made.
 4. The docs say what this does and does not do: a TLS-terminating proxy still breaks the edge, and nothing here is
-   a claim of stealth.
+   a claim of stealth (written for ECH).
 
 ## Decision
 
 A browser shape by default with a fallback, ECH on `auto`. Lost: keep both off (the owner's request); `strict` by
 default (a host with no record could not connect).
+
+- ECH on `auto` changes the call of T-642 ("only when asked", confirmed under Q86, 2026-11-15) on the owner's
+  request of GitHub #400. It also adds, by default, one read of a name's `HTTPS` record through `HTTPS_PROXY`
+  before a session's connection (4 s at most, once for each name and TTL), a connection that rule 2 of `AGENTS.md`
+  does not list: it needs a twelfth exception, for the owner to confirm (a row in `TODO/PROGRESS.md`).
+  `PODSSH_ECH=no` and `ECH no` take it away. Lost: a read only where a proxy is not set (the proxy case is the one
+  that matters); keep `no` and tell the user (the owner asked for on).
+- The word `auto` is podssh's (`podssh_ws::ech::parse_word`), mapped to pod-tls's `On`, as pod-tls's words are
+  `yes`, `no` and `strict`. Lost: an `Auto` in pod-tls (a crate change for a word); `yes` alone (the owner's word
+  is `auto`).
+- A library's caller of `podssh-ws` still gets pod-tls's off; the commands set `auto` (`pins.rs`). Lost: `auto` in
+  `tls.rs`'s context, which would read a record in each test of a hostname.
+- The shape default is not made in podssh's own opener (`crates/podssh-cli/src/h2_road.rs`): that opener tries one
+  host and has no failover or HTTP/1.1 fall. Lost: a default through `h2_choice::on()`, which would make each run
+  that opener.
 
 ## Prove
 
@@ -4360,8 +4382,32 @@ cargo test -p podssh-ws --lib h2_road
 cargo test -p podssh-cli --lib doctor::ech
 ```
 
+```sh
+cargo test -p podssh-ws --lib ech
+cargo test -p podssh-cli --lib settings
+```
+
 - A table test of the defaults and their fallbacks; a stand-in relay that refuses the browser shape gets one
-  `existing` retry. UNVERIFIED: the live relay accepts the browser shape.
+  `existing` retry (waits for the take). UNVERIFIED: the live relay accepts the browser shape.
+
+## Correction
+
+The Premise holds, with two additions. First, a session's HTTP/2 does not run through `podssh_ws::h2_road::connect`:
+`pod-relay`'s opener calls `pod_ws::h2_road::connect` with no shape (`crates/pod-relay/src/h2_road.rs:70`), so
+changing `shape_of(None)` would change no session. Podssh's own shaped opener (`h2_road.rs`, T-763) has one host
+and no failover. Second, `pod-tls`'s `Mode::On` already is `auto`, so the ECH default needs no crate change. The
+Approach splits: ECH now, the shape at the take of a `pod-relay` that takes a `Shape`.
+
+## Done
+
+Partial. Written, UNVERIFIED (nothing built): ECH `auto` as the default (`crates/podssh-ws/src/ech.rs`,
+`crates/podssh-cli/src/pins.rs`, `settings.rs`), `doctor`'s line `ech` with the mode, the manual, `docs/cli.md`,
+`docs/architecture.md`, `SECURITY.md`; `default_shape` and `fallback` with a table test. UNVERIFIED:
+`cargo test -p podssh-ws --lib ech`; `cargo test -p podssh-ws --lib h2_road`; `cargo test -p podssh-cli --lib
+settings`; `cargo test -p podssh-cli --lib doctor::ech`; the CLI tests of the manual (`man`); that no test with a
+hostname waits on a read of a record under `auto` (`PODSSH_OFFLINE` and the stand-in relays); a live run on the
+relay with `doctor`. Waits: the COORD ask to podcrates (the shape in `pod-relay`'s opener, with the retry), then
+the take and the glue.
 
 # T-1174: Padding on by default: the e2e record layer uses `pod-shape`
 

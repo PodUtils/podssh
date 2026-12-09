@@ -102,6 +102,32 @@ pub fn shape_of(value: Option<&str>) -> Result<Shape, String> {
     }
 }
 
+/// The shape that a session carries where nothing chose one (T-1173): the
+/// command line's, else [`SHAPE_ENV`]'s, else a browser's. Where `pod-relay`'s
+/// opener takes a shape (asked by COORD), the glue gives it this one; until
+/// then the real road sends the road's own and no line may claim this.
+pub fn default_shape() -> Result<Shape, String> {
+    match chosen() {
+        Some(shape) => Ok(shape),
+        None => default_of(std::env::var(SHAPE_ENV).ok().as_deref()),
+    }
+}
+
+/// [`default_shape`] of a variable's `value`, which a test gives: none or an
+/// empty one is the default word.
+fn default_of(value: Option<&str>) -> Result<Shape, String> {
+    shape_of(Some(value.map(str::trim).filter(|v| !v.is_empty()).unwrap_or(DEFAULT_WORD)))
+}
+
+/// The word of the shape that is the default.
+pub const DEFAULT_WORD: &str = "browser";
+
+/// The shape to try once where a relay refused `shape`: the road's own, for a
+/// browser's or a Firefox's; none for the road's own, which has no other.
+pub fn fallback(shape: &Shape) -> Option<Shape> {
+    (*shape != Shape::existing()).then(Shape::existing)
+}
+
 /// What `host:port` offers the road, with nothing sent but HTTP/2's
 /// preface, its SETTINGS and a PING, all within `limit` each: TLS checked
 /// for `server_name` as each road checks it, through `proxy`.
@@ -132,5 +158,27 @@ mod tests {
         assert!(refused.starts_with("PODSSH_H2_SHAPE: existing, browser or firefox"), "{refused}");
         assert!(choose("  ").is_err(), "an empty word is not the default");
         assert!(Shape::browser().words().contains("SETTINGS"));
+    }
+
+    /// T-1173: one table for the default and its fallback. A word that is
+    /// empty is the default (a variable set to nothing is none), `existing`
+    /// stays by name, and only a shape that is not the road's own has a
+    /// second try.
+    #[test]
+    fn the_default_is_a_browser_and_falls_back_to_the_existing_shape_once() {
+        for (word, want) in [
+            (DEFAULT_WORD, Shape::browser()),
+            ("browser", Shape::browser()),
+            ("firefox", Shape::firefox()),
+            ("existing", Shape::existing()),
+        ] {
+            assert_eq!(shape_of(Some(word)), Ok(want), "{word}");
+        }
+        for (value, want) in [(None, Shape::browser()), (Some(" "), Shape::browser()), (Some("existing"), Shape::existing())] {
+            assert_eq!(default_of(value), Ok(want), "{value:?}");
+        }
+        for (shape, tried) in [(Shape::browser(), true), (Shape::firefox(), true), (Shape::existing(), false)] {
+            assert_eq!(fallback(&shape), tried.then(Shape::existing));
+        }
     }
 }
