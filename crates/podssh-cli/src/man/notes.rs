@@ -275,7 +275,8 @@ const SFTP: &[&str] = &[
      starts over.",
     "get takes * and ? in the last name of the server's path, and put in the last name of a local path: each file \
      that matches goes, in order, into the directory named. A name that starts with . matches only a pattern that \
-     does. A pattern that matches nothing fails with 66. df needs statvfs@openssh.com: a server with none, as \
+     does. A pattern that matches nothing fails with 66. A match whose name is not UTF-8 is said as podssh cp -r says \
+     it; the others go, and the command fails with 66. df needs statvfs@openssh.com: a server with none, as \
      podssh serve, fails it with 69. lcd says whether the directory is missing or is not a directory.",
     "ls lists as OpenSSH's sftp does, with its switches [-1afhlnrSt]. With neither l nor 1 the names go in columns \
      of the terminal's width, else 80; 1 puts one name a line. l gives OpenSSH's long form: the mode, ? for the link \

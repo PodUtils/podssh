@@ -117,25 +117,38 @@ impl<'a> State<'a> {
     /// directory that its last name matches, in order, as OpenSSH's sftp
     /// expands a local pattern of `put` (T-937); a name that starts with `.`
     /// only by a pattern that does.
-    fn expand_here(&self, path: &str) -> Result<Vec<PathBuf>, Failed> {
+    /// A match whose name is not UTF-8 is not copied: it is said as `cp -r`
+    /// says it, and counted in the second value (T-1222).
+    fn expand_here(&self, path: &str) -> Result<(Vec<PathBuf>, usize), Failed> {
         if !commands::is_pattern(path) {
-            return Ok(vec![self.here(path)]);
+            return Ok((vec![self.here(path)], 0));
         }
         let (dir, pattern) = transfer::split_remote(path);
         let base = self.here(if dir.is_empty() { "." } else { dir });
         let read = std::fs::read_dir(&base)
             .map_err(|e| failed(Fault::NoInput, format!("{}: {}", base.display(), crate::cp::words::said(&e))))?;
-        let mut found: Vec<PathBuf> = read
-            .flatten()
-            .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
-            .filter(|name| (!name.starts_with('.') || pattern.starts_with('.')) && commands::matches(pattern, name))
-            .map(|name| base.join(name))
-            .collect();
+        let (mut found, mut skipped) = (Vec::new(), 0);
+        for entry in read.flatten() {
+            // A name that is not UTF-8 matches as the server's do: with
+            // U+FFFD in place of its bytes.
+            let name = entry.file_name();
+            let lossy = name.to_string_lossy();
+            if (lossy.starts_with('.') && !pattern.starts_with('.')) || !commands::matches(pattern, &lossy) {
+                continue;
+            }
+            match name.to_str() {
+                Some(text) => found.push(base.join(text)),
+                None => {
+                    self.log.error(&not_utf8(&base.join(&name).display().to_string()).message);
+                    skipped += 1;
+                }
+            }
+        }
         found.sort();
-        if found.is_empty() {
+        if found.is_empty() && skipped == 0 {
             return Err(failed(Fault::NoInput, format!("{path}: no file matches")));
         }
-        Ok(found)
+        Ok((found, skipped))
     }
 
     /// Run one command.
@@ -158,7 +171,19 @@ impl<'a> State<'a> {
                     Some(l) => self.here(l),
                     None => self.lcwd.clone(),
                 };
+                let mut skipped = 0;
                 for source in &sources {
+                    // The library gives a name that is not UTF-8 with U+FFFD in
+                    // place of its bytes, so no request finds it: said as cp -r
+                    // says it, and the other matches go (T-1222).
+                    if source.contains('\u{FFFD}') && sftp.lstat(source).await.is_err() {
+                        if !many {
+                            return Err(not_utf8(source));
+                        }
+                        self.log.error(&not_utf8(source).message);
+                        skipped += 1;
+                        continue;
+                    }
                     let _ = writeln!(out, "Fetching {source} to {}", dest.display());
                     let shown = dest.display().to_string();
                     let mut shape = self.shape;
@@ -177,13 +202,14 @@ impl<'a> State<'a> {
                     kept::after_get(&mut progress);
                     done?;
                 }
+                not_all(remote, skipped, sources.len())?;
             }
             Command::Put { local, remote, preserve, recursive } => {
                 // Each command's line counts its own files (T-828).
                 crate::cp::gauge::new_run();
                 // A local pattern, as the files that it matches (T-937).
-                let sources = self.expand_here(local)?;
-                let many = sources.len() > 1;
+                let (sources, skipped) = self.expand_here(local)?;
+                let many = sources.len() + skipped > 1;
                 let dest = match remote {
                     Some(r) => self.there(r),
                     None => format!("{}/", self.cwd.trim_end_matches('/')),
@@ -204,6 +230,7 @@ impl<'a> State<'a> {
                         done?;
                     }
                 }
+                not_all(local, skipped, sources.len() + skipped)?;
             }
             Command::Rename { from, to } => {
                 let (from, to) = (self.there(from), self.there(to));
@@ -381,6 +408,20 @@ impl<'a> State<'a> {
     }
 }
 
+/// A match whose name is not UTF-8: not copied, in the words of `cp -r`.
+fn not_utf8(path: &str) -> Failed {
+    failed(Fault::NoInput, format!("{path}: not copied: {}", crate::cp::tree::NOT_UTF8))
+}
+
+/// The end of a get or a put whose pattern left `skipped` of its `total`
+/// matches: each was said, and the command fails (66), as `cp -r` does.
+fn not_all(pattern: &str, skipped: usize, total: usize) -> Result<(), Failed> {
+    match skipped {
+        0 => Ok(()),
+        n => Err(failed(Fault::NoInput, format!("{pattern}: {n} of its {total} matches not copied"))),
+    }
+}
+
 fn percent(part: u64, whole: u64) -> u64 {
     part.saturating_mul(100).checked_div(whole).unwrap_or(0)
 }
@@ -410,6 +451,29 @@ fn home_dir() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One rule for a get and a put (T-1222): a pattern with no match left
+    /// out passes; one with some is 66 and counts them; the line of each is
+    /// cp -r's.
+    #[test]
+    fn a_match_that_is_not_utf8_is_said_and_counted() {
+        for (skipped, total, ends) in [
+            (0, 3, None),
+            (1, 3, Some("in/*: 1 of its 3 matches not copied")),
+            (2, 2, Some("in/*: 2 of its 2 matches not copied")),
+        ] {
+            let got = not_all("in/*", skipped, total);
+            match ends {
+                None => assert!(got.is_ok(), "{skipped} of {total}"),
+                Some(words) => {
+                    let f = got.expect_err("a match left out fails");
+                    assert_eq!((f.fault, f.message.as_str()), (Fault::NoInput, words));
+                }
+            }
+        }
+        let line = not_utf8("/srv/in/bad\u{FFFD}name").message;
+        assert_eq!(line, format!("/srv/in/bad\u{FFFD}name: not copied: {}", crate::cp::tree::NOT_UTF8));
+    }
 
     #[test]
     fn df_s_sizes_and_shares() {

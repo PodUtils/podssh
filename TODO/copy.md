@@ -6359,6 +6359,30 @@ A remote `in/bad\xffname`; the batch line `get "/srv/in/*" gl3`: "Fetching /srv/
 
 `cargo test -p podssh-cli --test sftp_cli` (or its target): the glob fetches the others and says the one.
 
+## Correction
+
+Read at `e2ece038`: podssh makes no name text itself. The SFTP library gives a name of the listing that is not UTF-8
+with U+FFFD in place of its bytes (as `cp -r`'s walk found, T-1129), and `State::expand` keeps it, so the `stat` of the
+copy down asks for a name that is not there; that failure ends the batch. The target is `--test sftp_batch`; there is no
+`sftp_cli`. A `put` with a local pattern dropped such a name with no word (`State::expand_here`).
+
+## Done
+
+Draft of 2026-12-09 (branch `w-t1221`): a `get` match that holds U+FFFD and that `lstat` does not find is said in the
+words of `cp -r` ("PATH: not copied: " and `cp::tree::NOT_UTF8`, the one constant), and the other matches go; a local
+match of `put` whose name is not UTF-8 is said the same way. The pattern matches such a name with U+FFFD, as the
+server's are matched. A command that left one out fails at its end with 66 and "PATTERN: N of its M matches not
+copied"; a lone match that is one fails with its own line. The manual's paragraph of patterns says so. Tests: the table
+`sftp::run::tests::a_match_that_is_not_utf8_is_said_and_counted`, and `sftp_batch`'s
+`a_glob_match_that_is_not_utf8_is_said_and_the_others_go` (a get and a put of `a`, `bad\xffname` and `z` against
+OpenSSH's `sftp-server`: 66, the line, the count, `a` and `z` copied; it says it did not run on a file system that
+takes no such name).
+
+- `cargo test -p podssh-cli --lib sftp::run`: UNVERIFIED.
+- `cargo test -p podssh-cli --test sftp_batch`: UNVERIFIED.
+- `cargo todo remap` of `crates/podssh-cli/src/sftp/run.rs`, `crates/podssh-cli/src/man/notes.rs` and
+  `crates/podssh-cli/tests/sftp_batch.rs`, and `llms-full.txt` written again: UNVERIFIED.
+
 # T-1223: `sftp`'s `put` and `get` do not take a new connection when the session breaks, as `cp` does
 
 **Source:** the sixth outside black-box pass of T-809 (a tester with a debug binary of `main` at `5ba2419`, the documents alone, against OpenSSH's sshd on the loopback), 2026-12-09
