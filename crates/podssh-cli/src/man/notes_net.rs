@@ -140,6 +140,9 @@ pub const NET: &[&str] = &[
      remove NAME from ssh_config too, or to use node://NAME for a pair. A name that no document held is read as \
      before, an ssh_config alias or a DNS name. A name that the owner adds again is a member again. podssh ssh NAME \
      needs no ssh_config and no pair file: the net's document names the member, its key and its roads.",
+    "A word that is no member and no Host of ssh_config is tried as a DNS name. When that fails to resolve, the line \
+     adds that NAME is not a member of the net, and that podssh net status lists them. A Host or HostName of \
+     ssh_config for the word keeps the line as it was.",
     "An exit reaches the private networks of its host for the net, as a Tailscale subnet router does: inside the \
      ranges of its own --routes (see podssh node), for a member that the policy lets reach the address (a rule to \
      ADDR/BITS). A loopback address, or one of the exit's own host, is dialled only where a range names it alone \

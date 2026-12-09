@@ -6536,6 +6536,11 @@ podssh net
   NAME needs no ssh_config and no pair file: the net's document names the
   member, its key and its roads.
 
+  A word that is no member and no Host of ssh_config is tried as a DNS name.
+  When that fails to resolve, the line adds that NAME is not a member of the
+  net, and that podssh net status lists them. A Host or HostName of ssh_config
+  for the word keeps the line as it was.
+
   An exit reaches the private networks of its host for the net, as a Tailscale
   subnet router does: inside the ranges of its own --routes (see podssh node),
   for a member that the policy lets reach the address (a rule to ADDR/BITS). A
@@ -9948,8 +9953,9 @@ podssh doctor
   resolver (ssh, proxy and pipe, which need the relay's name). The line verdict
   counts them. The memfd and execveat route is not probed: the rung of exec is
   the path probe alone. --tier ends the run before the egress, with --hop and
-  --stream. The MCP tool doctor takes it as tier. --tier with --hop, --policy,
-  --dns-zone or --dns-server is a usage error (64), as it would pass them over.
+  --stream. The MCP tool doctor takes it as tier. --tier with --hop, --probe,
+  --policy, --dns-zone or --dns-server is a usage error (64), as it would pass
+  them over.
 
   The line TLS reference makes TLS with github.com on port 443 by its name, its
   certificate checked. It goes straight out with no proxy, else over the
@@ -10063,6 +10069,13 @@ podssh doctor
   ok, a fact, as a plain hello reaches the host as before; ???? when no
   connection to the host was made; FAIL when PODSSH_ECH=strict sent no plain
   hello.
+
+  --probe HOST[:PORT] checks this host, then what a prober sees of HOST, and
+  nothing else. It sends one request for / with no token, through HTTPS_PROXY.
+  It prints the status, the headers and the first line of the body. It prints
+  the ALPN of the handshake and what ECH did. A box that ends TLS in front of
+  the host sees what the edge sees. It is no claim of invisibility. --probe
+  with --hop, --stream or --tier is a usage error (64).
 
   --stream URL checks this host, then what the path to URL does to a stream,
   and nothing else, one connection at a time: URL is https://HOST[:PORT][/PATH]
@@ -10316,6 +10329,12 @@ podssh doctor
         check, which GitHub refuses; and, with no proxy set, make a QUIC
         handshake with the quick tunnel's edge; with --quick, which wins, the
         handshake and the stream probes do not run.
+    --probe HOST[:PORT]
+        check only this host and what a prober sees of HOST (port 443 by
+        default): one request for / with no token, through HTTPS_PROXY, and the
+        status, the headers, the first line of the body, the ALPN and what ECH
+        did; a box that ends TLS in front of the host sees what the edge sees,
+        and this is no claim of invisibility.
     --hop [USER@]HOST[:PORT]
         check only this host and a first hop of -J as --direct reaches it: the
         connection through HTTPS_PROXY with the server's banner, its host key,
@@ -13258,6 +13277,10 @@ podssh up
   nothing else runs. NAME is the node's name in the net's document, as podssh
   net add NAME KEY wrote it. A client reaches it with podssh ssh NAME.
 
+  With no NAME, up reads the net's document held here and takes the member
+  whose key this host keeps as node-NAME.key. None, or two: one line says so,
+  and the exit is 64. Up makes no key.
+
   The net comes from --net-url and --net-owner, or from NetUrl and NetOwner of
   the settings file. Else it is the document that this host holds (podssh net
   join). With none of them, one line says what is missing, and the exit is 64.
@@ -13290,7 +13313,8 @@ podssh up
   Options:
     --name NAME
         this node's name in the net, as podssh net add NAME KEY wrote it; the
-        same as the word NAME.
+        same as the word NAME (default: the member of the net held here whose
+        key is one of this host's node keys).
     --service
         make the run a service of this user, which starts it again whenever it
         ends, as serve NAME --install does; no token is written into it; with

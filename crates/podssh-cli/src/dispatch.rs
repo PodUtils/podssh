@@ -299,6 +299,7 @@ pub fn run_with(p: &Parsed, s: &mut Streams<'_>, tty: Tty) -> i32 {
             stream_idle,
             exit,
             dns,
+            probe,
             refused,
         } => {
             if refusals("doctor", refused, s.err) {
@@ -332,6 +333,7 @@ pub fn run_with(p: &Parsed, s: &mut Streams<'_>, tty: Tty) -> i32 {
                 stream_idle: stream_idle.clone(),
                 exit: exit.clone(),
                 dns: dns.clone(),
+                probe: probe.clone(),
             };
             crate::output::deliver("doctor", s.out, s.err, |out, err| crate::doctor::run_doctor(&args, out, err))
         }

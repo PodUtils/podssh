@@ -52,7 +52,7 @@ core: the handshake, a host key that does not change, and key authentication.
    compares `key_data()`; the login name selects nothing.
 5. The verb: rows in `crates/podssh-cli/src/flags.rs:400-481` and
    `crates/podssh-cli/src/positionals.rs:8-343`, an arm beside
-   `crates/podssh-cli/src/dispatch.rs:398-400`, the manual, `docs/cli.md`,
+   `crates/podssh-cli/src/dispatch.rs:400-402`, the manual, `docs/cli.md`,
    `docs/STATUS.md`. The first source is `--stdio`, as `sshd -i`: OpenSSH
    then tests serve in the gate through `ProxyCommand`, with no listener.
    `podssh serve NAME` follows on the node runner of T-079. Windows: exit 70.
@@ -8328,7 +8328,7 @@ Partial, 2026-12-09, on the fleet's test machine of #407 (Debian 13, systemd 257
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8357,6 +8357,22 @@ protocol page, so the endpoint is the bigger tell.
    page at `/` by default for the deployment.
 4. The docs say plainly that none of this is invisibility.
 
+## Decision
+
+Items 2 and 4 are done in this change; items 1 and 3 are not, and the entry stays open for them.
+
+- Item 1 (a neutral unit name by default) is a change of the key of each service, not of a string: `service_name`
+  and `launchd_label` (`crates/podssh-cli/src/node_install/text.rs`) are the name that `podssh update` and a reload
+  find a node's unit by (`crates/podssh-cli/src/node_upgrade/state.rs`), that `--uninstall` removes, that the
+  manual's FILES lists, and that about 47 lines of the tests, `.github/workflows/service-live.yml` and the manual
+  name. A default changed beside a read of the old names for an upgrade, with `--unit-name` for four verbs, cannot be
+  drafted safely with no build. Alternative taken: leave the default, and do it as its own step with a build, where
+  `--install` first removes the unit of the old name and `--uninstall` removes both. The neutral stem proposed:
+  `pod-agent-KIND-NAME`, the label `dev.pod-agent.KIND.NAME`, the description `pod-agent KIND NAME`.
+- Item 3 is a COORD issue `(to podcrates)`, opened by the lead, not by a draft: the neutral relay hostname (the
+  current name kept as an alias) and the cover page at `/` by default for the deployment, GitHub #400 and COORD-170
+  ask 3.
+
 ## Prove
 
 ```sh
@@ -8368,6 +8384,22 @@ cargo test -p podssh-cli --lib doctor
 - The unit that `--install` writes holds no `ssh` in its name, its description or its command line's title; a table
   test of the probe's report on a stand-in with a cover and one without.
 
+## Done
+
+Partial. 2026-12-09, Linux x86_64: `podssh doctor --probe HOST[:PORT]` (`crates/podssh-cli/src/doctor/
+probe.rs`): one request for `/` with no token through `HTTPS_PROXY`; the lines `probe`, `probe headers`, `probe
+body`, `probe tls` (ALPN, offered `http/1.1` alone) and `probe ech`, and `probe note` that says a TLS-terminating box
+sees what the edge sees and that nothing here is invisibility. It is a mode of its own after this host's section, as
+`--hop` is, and is 64 with `--hop`, `--stream` or `--tier`. The flag row is in `DOCTOR_FLAGS`, the manual's note is
+`DOCTOR_PROBE` (`crates/podssh-cli/src/man/notes_doctor.rs`). Tests: `doctor::probe::tests::
+a_target_is_a_host_and_a_port`, `the_report_names_the_status_the_headers_and_the_first_line` (a stand-in with a
+cover, one with the markdown page, and a non-HTTP answer), `a_long_value_is_cut_and_a_missing_head_end_gives_no_body`.
+Measured: `cargo test -p podssh-cli --lib doctor::probe` (the three tests above), `--test doctor`, `--test
+man_page`, `--test flag_table`, clippy: passed. Not run: `--probe` against the live relay. Item 2 of the Approach says the report holds
+"whether ECH was offered": the line `probe ech` reuses the verdict of `ech.rs`, which says it from what the process
+kept, so it is `off` unless `PODSSH_ECH` asks.
+Not done: item 1, the neutral unit name (see Decision), and item 3, podcrates' part, which is COORD-170's ask 3.
+
 # T-1181: `podssh up` with no NAME takes the member whose key is this host's node key
 
 **Source:** the merge of T-1162 (the lead, 2026-12-09): its drafter's finding; NAME is required today
@@ -8375,7 +8407,7 @@ cargo test -p podssh-cli --lib doctor
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8404,6 +8436,25 @@ cargo test -p podssh-cli --test up
 
 - A document that names this host's key gives its name; a document that does not refuses with the key's hex.
 
+## Correction
+
+The node's key is not one key for the host: `serve NAME` keeps it in `node-NAME.key` of the cache
+(`crates/podssh-cli/src/channel.rs:295`, `node_place`), so with no NAME there is no one file to read, and the key
+is made only at the first start. `up` therefore reads each `node-LABEL.key` of the cache, makes none, and takes the
+member whose name is LABEL and whose key is the file's (`crates/podssh-cli/src/up_name.rs`). The refusal with no
+match shows the hex of up to three keys found (64 digits each), or says that the host has no key yet and that
+`podssh up NAME` makes one.
+
+## Done
+
+2026-12-09, Linux x86_64: `podssh up` with no NAME takes the member that this host's key names.
+`up_name.rs` holds `kept_in` (the keys of the cache), `pick` (one rule, a table) and `from_net` (the document held);
+`up.rs` takes the finder as an argument so that its tests need no host. Tests: `up_name::tests::
+a_name_comes_from_the_key_kept_here`, `up_name::tests::the_keys_of_a_directory_are_read_by_their_file_names`,
+`up::tests::no_name_is_the_name_that_the_host_s_key_gives`; the line of `up` with no net held in
+`tests/up.rs`. Measured: `cargo test -p podssh-cli --lib` (the three tests above), `--test up`, `--test man_page`, `--test
+flag_table`, clippy: passed.
+
 # T-1188: `podssh ssh NAME` finds no road to a node that `podssh up` started, until the owner adds its DERP ticket by hand
 
 **Source:** T-1164's run on a test machine of the fleet (#407), 2026-12-09
@@ -8416,7 +8467,7 @@ cargo test -p podssh-cli --test up
 ## Problem
 
 `podssh up worker-1 --service` serves the DERP road alone, and the client finds a member's DERP road only from a ticket
-in the net's document (`crates/podssh-cli/src/net/lookup.rs:109-113`). Neither `up` nor `net join --token-file` puts
+in the net's document (`crates/podssh-cli/src/net/lookup.rs:127-131`). Neither `up` nor `net join --token-file` puts
 one there, so `podssh ssh worker-1` from another host tried the relay pair's roads and the last-resort carriers, and
 ended in 43 s with 255. It reached the node in 1.3 s once the owner ran `podssh net add worker-1 KEY --derp-ticket
 derp:...` with the ticket from the node's log. The issue's bar is one command on the node.

@@ -66,6 +66,9 @@ pub struct Resolved {
     pub alive_default: bool,
     /// `-f`, `--detach` or `ForkAfterAuthentication` (T-380).
     pub detach: bool,
+    /// The clause that says the destination, a bare word, is no member of
+    /// the net held, for a failure that the name did not resolve (T-1180).
+    pub not_a_member: Option<String>,
 }
 
 // The environment, in its own file for the length of this one (T-379).
@@ -157,6 +160,11 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
         },
     };
     let filed = super::config::read(&source, &ctx, settings.for_files()).map_err(Refusal::config)?;
+    // A bare word that the net does not know and no `Host` line names (T-1180).
+    let unknown_net = crate::net::lookup::unknown(&target.host).filter(|_| {
+        let listed = super::config::host_names(&source, &ctx).unwrap_or_default();
+        !listed.iter().any(|h| h.eq_ignore_ascii_case(&target.host))
+    });
     let (file_user, file_port) = (filed.user.clone(), filed.port);
     // Each hop of -J reads its own blocks, under these (T-290).
     let cli = settings.clone();
@@ -456,6 +464,10 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
         upgrade: None,
         alive_default: settings.alive_interval.is_none(),
         detach: args.detach || settings.fork_after_authentication.unwrap_or(false),
+        // A HostName of the command line or a file makes the word an alias.
+        not_a_member: unknown_net
+            .filter(|_| settings.host_name.is_none() && node.is_none())
+            .map(|net| crate::net::lookup::unknown_line(&target.host, &net)),
     };
     super::node::note_relay(env, &mut resolved);
     super::persist::check(args, &mut resolved)?;

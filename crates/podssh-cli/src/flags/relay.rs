@@ -248,6 +248,11 @@ pub const DOCTOR_FLAGS: &[FlagRow] = &[
         "also log in to github.com through the relay with a key made for the check, which GitHub refuses; and, with no \
          proxy set, make a QUIC handshake with the quick tunnel's edge; with --quick, which wins, the handshake and the stream \
          probes do not run", None),
+    // What a prober sees of a relay host (T-1175).
+    row(None, "probe", Some("HOST[:PORT]"), FlagKind::Supported,
+        "check only this host and what a prober sees of HOST (port 443 by default): one request for / with no token, \
+         through HTTPS_PROXY, and the status, the headers, the first line of the body, the ALPN and what ECH did; a \
+         box that ends TLS in front of the host sees what the edge sees, and this is no claim of invisibility", None),
     row(None, "hop", Some("[USER@]HOST[:PORT]"), FlagKind::Supported,
         "check only this host and a first hop of -J as --direct reaches it: the connection through HTTPS_PROXY with the \
          server's banner, its host key, and the methods that it offers to a key made for the check; a host that a dial \

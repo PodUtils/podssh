@@ -5,6 +5,8 @@ pub const UP: &[&str] = &[
     "podssh up NAME makes this host a node of your net, in one command: no sshd and no tailscaled. It is podssh serve \
      NAME with the defaults of a net, and nothing else runs. NAME is the node's name in the net's document, as \
      podssh net add NAME KEY wrote it. A client reaches it with podssh ssh NAME.",
+    "With no NAME, up reads the net's document held here and takes the member whose key this host keeps as \
+     node-NAME.key. None, or two: one line says so, and the exit is 64. Up makes no key.",
     "The net comes from --net-url and --net-owner, or from NetUrl and NetOwner of the settings file. Else it is the \
      document that this host holds (podssh net join). With none of them, one line says what is missing, and \
      the exit is 64. The owner's signature is the trust: a document of another owner is never taken.",

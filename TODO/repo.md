@@ -2688,7 +2688,7 @@ Measured with grep over the `src`, `tests` and `examples` of `podssh-cli`:
 
 Read: `libc` (line 44) is used only in code under `cfg(unix)`
 (`crates/podssh-cli/src/ssh/tokens.rs:235`, `crates/podssh-cli/src/ssh/tokens.rs:252`,
-`crates/podssh-cli/src/ssh/resolve.rs:124`,
+`crates/podssh-cli/src/ssh/resolve.rs:127`,
 the module of `crates/podssh-cli/src/doctor/unix.rs`). T-060 decides whether a
 command uses `podssh-probe`.
 

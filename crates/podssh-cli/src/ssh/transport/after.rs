@@ -9,8 +9,22 @@ use std::time::Duration;
 use podssh_ssh::{Hop, Log, RelayEnd, RelayStatus};
 use podssh_ws::ProxyChoice;
 
-use super::{direct, multipath_asked, NotReached, Reached, MPTCP_ENV};
+use super::{direct, NotReached, Reached};
 use crate::ssh::resolve::{Resolved, Transport};
+
+/// The variable that asks for Multipath TCP on the direct road (T-172).
+pub const MPTCP_ENV: &str = "PODSSH_MPTCP";
+
+/// `PODSSH_MPTCP`: yes asks for Multipath TCP; no, empty or unset asks for
+/// nothing; another value is a setting that cannot be used.
+pub(super) fn multipath_asked(value: Option<&str>) -> Result<bool, String> {
+    let Some(value) = value else { return Ok(false) };
+    match value.trim().to_ascii_lowercase().as_str() {
+        "" | "no" | "off" | "false" | "0" => Ok(false),
+        "yes" | "on" | "true" | "1" => Ok(true),
+        _ => Err(format!("{MPTCP_ENV}={value}: yes or no")),
+    }
+}
 
 /// How long the direct road after the relay hosts waits for the server's
 /// version line (T-363): an SSH server sends it at once, and a proxy that

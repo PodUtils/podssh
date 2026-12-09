@@ -22,8 +22,8 @@ use super::resolve::{Resolved, Transport};
 // reached no IPv6 host (T-253), apart for this file's length.
 mod after;
 use crate::exitmap::sysexits;
-use after::after_relay;
 pub(crate) use after::{after_ipv6_close, ipv6_unreached};
+use after::{after_relay, multipath_asked, MPTCP_ENV};
 
 /// A stream of either transport.
 pub trait Duplex: AsyncRead + AsyncWrite + Unpin + Send {}
@@ -173,6 +173,11 @@ pub async fn reach(resolved: &Resolved, log: &Arc<Log>) -> Result<Reached, NotRe
 /// [`reach`], with the first `skip` relay hosts tried last: a try after a
 /// drop of the link to a host goes to the next one (T-025).
 pub async fn reach_skipping(resolved: &Resolved, skip: usize, log: &Arc<Log>) -> Result<Reached, NotReached> {
+    // A bare word that is no member of the net says so, where it did not resolve (T-1180).
+    reach_road(resolved, skip, log).await.map_err(|not| super::unknown_name::said(resolved, not))
+}
+
+async fn reach_road(resolved: &Resolved, skip: usize, log: &Arc<Log>) -> Result<Reached, NotReached> {
     let opts = &resolved.options;
     let first = opts.jump.first().unwrap_or(&opts.destination);
     let target = podssh_ws::dial::authority(&first.host, first.port);
@@ -355,20 +360,6 @@ pub async fn reach_skipping(resolved: &Resolved, skip: usize, log: &Arc<Log>) ->
             }
             Err(NotReached { lines: Vec::new(), code: sysexits::EX_UNAVAILABLE })
         }
-    }
-}
-
-/// The variable that asks for Multipath TCP on the direct road (T-172).
-pub const MPTCP_ENV: &str = "PODSSH_MPTCP";
-
-/// `PODSSH_MPTCP`: yes asks for Multipath TCP; no, empty or unset asks for
-/// nothing; another value is a setting that cannot be used.
-fn multipath_asked(value: Option<&str>) -> Result<bool, String> {
-    let Some(value) = value else { return Ok(false) };
-    match value.trim().to_ascii_lowercase().as_str() {
-        "" | "no" | "off" | "false" | "0" => Ok(false),
-        "yes" | "on" | "true" | "1" => Ok(true),
-        _ => Err(format!("{MPTCP_ENV}={value}: yes or no")),
     }
 }
 

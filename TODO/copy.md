@@ -188,7 +188,7 @@ leave a short or wrong file under the destination's name.
    operands, or none remote, exit 64.
 2. Build an `SshArgs` (host, `-P` as the port, `-i`, `-o`) for
    `crate::ssh::resolve::resolve`
-   (`crates/podssh-cli/src/ssh/resolve.rs:75-477`), so `-F` follows the rule
+   (`crates/podssh-cli/src/ssh/resolve.rs:78-489`), so `-F` follows the rule
    of `ssh`. Add `-o`, `-J`, `-v`, `-q` and the relay rows of `ssh`
    (`--relay-host`, `--relay-addr`, `--ca-file`, `--direct`) to `CP_FLAGS`.
 3. Split `crates/podssh-cli/src/ssh/mod.rs` lines 73-151 at `6483366` so that the relay (with
@@ -957,8 +957,8 @@ Where podssh must replace them, OpenSSH's own `scp` and `sftp` cannot run
 ## Decision
 
 Recommendation: `scp` and `sftp` get no `--timeout` row, as in OpenSSH, so
-the gate of `crates/podssh-cli/src/dispatch.rs:398-425` skips them; T-133's
-limits keep each wait finite. Usage errors stay 64 (`docs/cli.md:7906-7909`)
+the gate of `crates/podssh-cli/src/dispatch.rs:400-427` skips them; T-133's
+limits keep each wait finite. Usage errors stay 64 (`docs/cli.md:7917-7920`)
 where OpenSSH gives 1; a script that tests for "not zero" works with both.
 `--timeout` required with no terminal, as for `cp`, lost: each script that
 runs `scp` in a pipe would exit 64 under `podssh scp`.
@@ -3819,7 +3819,7 @@ to the other two; no manual says that the split is a choice, or why.
 ## Premise
 
 - Read: the gate asks for `--timeout` with no terminal of each verb whose table has the flag
-  (`crates/podssh-cli/src/dispatch.rs:376-400`, `crates/podssh-cli/src/non_interactive.rs:191-215`);
+  (`crates/podssh-cli/src/dispatch.rs:378-402`, `crates/podssh-cli/src/non_interactive.rs:191-215`);
   `cp` and `mv` have it (`crates/podssh-cli/src/flags/copy.rs:63-64`), and `scp` and `sftp` have
   none, by T-139's Decision: as in OpenSSH, so that a script that runs `scp` in a pipe does not exit
   64, with ConnectTimeout and T-133's limits on each wait.
@@ -3829,7 +3829,7 @@ to the other two; no manual says that the split is a choice, or why.
 - Read (L-30): `PODSSH_TIMEOUT` is the default of `--timeout` "for each command that has the flag"
   (`crates/podssh-cli/src/man/facts.rs:121-124`), as the report found; met.
 - Read (L-13): the gate runs at the dispatch, before a verb reads its operands
-  (`crates/podssh-cli/src/dispatch.rs:376-400`), so with no terminal `cp DIR HOST:` with no `-r`
+  (`crates/podssh-cli/src/dispatch.rs:378-402`), so with no terminal `cp DIR HOST:` with no `-r`
   gets 64 for the missing `--timeout` first, and on a terminal 66.
 
 ## Approach
@@ -5900,7 +5900,7 @@ Each line number below reads at `25d667a`.
   `crates/podssh-cli/src/man/notes.rs`) and is `moving_dir`'s; a file's rename goes through `clobber::before_far`,
   which replaces unless `-n`, `-u` or `-b` asks otherwise, as `cp` does.
 - `-P` of the copies is the `port` of `SshArgs`, which `resolve` reads as `ssh`'s `-p`
-  (`crates/podssh-cli/src/ssh/resolve.rs:173` says "-p {p}: not a port").
+  (`crates/podssh-cli/src/ssh/resolve.rs:181` says "-p {p}: not a port").
 
 ## Approach
 

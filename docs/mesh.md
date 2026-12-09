@@ -328,6 +328,9 @@ GitHub #396):
   crontab line of `serve NAME --install`. It adds no server code
   (`crates/podssh-cli/src/up.rs`). With no net it refuses in one line (64).
   The node's tag is the owner's, in the policy, so `up` has no `--tag`.
+- With no NAME (T-1181, unverified), `up` reads the net's document held here and takes the member whose name is
+  LABEL of a `node-LABEL.key` in the cache and whose key is that file's. It makes no key; none or two matches is
+  one line, 64 (`crates/podssh-cli/src/up_name.rs`).
 
 ## 4. The relay as a role of podssh
 

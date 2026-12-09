@@ -63,6 +63,24 @@ fn removed(text: &str) -> Option<String> {
     Some(removed_line(name, &gone.net, gone.at))
 }
 
+/// The one clause that says a bare word is no member of the net `net` (T-1180).
+pub fn unknown_line(name: &str, net: &str) -> String {
+    format!("{name} is not a member of the net {net} (podssh net status lists them)")
+}
+
+/// The name of the net held, when `name` has the shape of a member's name
+/// and the net holds none by it, nor held one (T-1180): the word may still
+/// be an ssh_config alias or a DNS name, so this is a hint for a failure
+/// that the caller says, never a refusal.
+pub fn unknown(name: &str) -> Option<String> {
+    if shaped(name)?.0.is_some() || !store::on() || check_name(name).is_err() {
+        return None;
+    }
+    let held = store::held_or_none()?;
+    let doc = &held.signed.doc;
+    (doc.member(name).is_none() && super::gone::removed(name).is_none()).then(|| doc.name.clone())
+}
+
 /// [`bare`], its name checked as a pair's label: a member's name that no
 /// pair can take, from an older owner's document, is refused (64) before
 /// any road races for it (T-1123).

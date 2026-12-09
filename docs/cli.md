@@ -3422,9 +3422,18 @@ that prints `http://localhost:PORT` for a login opens it on the client and its c
   alone: no `memfd_create` and `execveat` probe, as no feature reads that rung yet.
   The serve side's tty routes (T-248) join the `terminal` rung when they exist. It
   ends the run before the egress, as `--hop` and `--stream` do. The MCP tool
-  `doctor` takes it as `tier`. With `--hop`, `--policy`, `--dns-zone` or
+  `doctor` takes it as `tier`. With `--hop`, `--probe`, `--policy`, `--dns-zone` or
   `--dns-server` it is a usage error (64), which it once passed over in
   silence (T-972).
+- **What a prober sees** (T-1175, GitHub #400). `podssh doctor --probe
+  HOST[:PORT]` checks this host, then makes one request for `/` with no token,
+  through `HTTPS_PROXY`, and prints `probe` (the status line), `probe headers`,
+  `probe body` (its first line), `probe tls` (the ALPN of the handshake) and
+  `probe ech` (what ECH did, as the line `ech` says it). The line `probe note`
+  says that a box that ends TLS in front of the host sees what the edge sees:
+  this is a measurement of one request, never a claim of invisibility. With
+  `--hop`, `--stream` or `--tier` it is 64
+  (`crates/podssh-cli/src/doctor/probe.rs`).
 - A flag of doctor that cannot be used is refused before any probe
   (T-972): a `--hop` whose host no dial takes (`bad host!:22`) is 64, as a
   bad port is; a word of `--h2-shape` is 64 and its line names the flag; a
@@ -5858,7 +5867,9 @@ that the owner's key signs, and that each end keeps.
   and `podssh ssh NAME` says "NAME is no longer in the net NET (removed by its
   owner on DATE); remove it from your ssh_config too, or use node://NAME for a
   pair" before any connection; a name that no document held is read as before
-  (`crates/podssh-cli/src/net/gone.rs`). Its key is the Ed25519 key
+  (`crates/podssh-cli/src/net/gone.rs`), and where it then fails to resolve, with no `Host` or
+  `HostName` of ssh_config for it, its line adds "; NAME is not a member of the net NET (podssh net
+  status lists them)" (T-1180, `crates/podssh-cli/src/ssh/unknown_name.rs`; not for `--direct`). Its key is the Ed25519 key
   that a node says as it starts, as 64 hex digits, iroh's base32 or its
   fingerprint `SHA256:...`; its roles are `node`, `exit`, `relay` and
   `share`; its tickets are `iroh` and `derp`, checked to name its key. A

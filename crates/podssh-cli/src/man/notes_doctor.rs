@@ -46,7 +46,7 @@ pub(super) const DOCTOR_TIER: &str = "--tier checks this host alone, with the li
      (session, podssh node --sshd); state (session, detached); and resolver (ssh, proxy and pipe, which need the \
      relay's name). The line verdict counts them. The memfd and execveat route is not probed: the rung of exec is the \
      path probe alone. --tier ends the run before the egress, with --hop and --stream. The MCP tool doctor takes it as \
-     tier. --tier with --hop, --policy, --dns-zone or --dns-server is a usage error (64), as it would pass them over.";
+     tier. --tier with --hop, --probe, --policy, --dns-zone or --dns-server is a usage error (64), as it would pass them over.";
 
 pub(super) const DOCTOR_DIAGNOSIS: &str = "The line TLS reference makes TLS with github.com on port 443 by its name, \
      its certificate checked. It goes straight out with no proxy, else over the CONNECT that the proxy took for it. It \
@@ -135,6 +135,12 @@ pub(super) const DOCTOR_ECH: &str =
      is ok, a fact, as a plain hello reaches the host as before; ???? when no connection to the host was made; FAIL \
      when PODSSH_ECH=strict sent no plain hello.";
 
+pub(super) const DOCTOR_PROBE: &str = "--probe HOST[:PORT] checks this host, then what a prober sees of HOST, and \
+     nothing else. It sends one request for / with no token, through HTTPS_PROXY. It prints the status, the headers \
+     and the first line of the body. It prints the ALPN of the handshake and what ECH did. A box that ends TLS in \
+     front of the host sees what the edge sees. It is no claim of invisibility. --probe with --hop, --stream or \
+     --tier is a usage error (64).";
+
 pub(super) const DOCTOR_STREAM: &str =
     "--stream URL checks this host, then what the path to URL does to a stream, and \
      nothing else, one connection at a time: URL is https://HOST[:PORT][/PATH] (TLS checked with doctor's trust) or \
@@ -212,6 +218,7 @@ pub(super) const DOCTOR: &[&str] = &[
     super::notes_doctor::DOCTOR_CLEARTEXT,
     super::notes_doctor::DOCTOR_HTTP2,
     super::notes_doctor::DOCTOR_ECH,
+    super::notes_doctor::DOCTOR_PROBE,
     super::notes_doctor::DOCTOR_STREAM,
     super::notes_net::DOCTOR_NET,
     super::notes_policy::DOCTOR_LINE,

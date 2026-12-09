@@ -35,6 +35,7 @@ pub(crate) mod clock;
 mod cleartext;
 mod cover;
 mod hop;
+mod probe;
 // The DERP road's servers and its home (T-379).
 mod derp;
 // The exit of --exit NAME and one session from it (T-458).
@@ -155,6 +156,7 @@ pub fn run_doctor(args: &DoctorArgs, out: &mut dyn Write, err: &mut dyn Write) -
     if args.tier {
         let others = [
             (args.hop.is_some(), "--hop"),
+            (args.probe.is_some(), "--probe"),
             (args.policy.is_some(), "--policy"),
             (args.dns.zone.is_some() || args.dns.server.is_some(), "--dns-zone and --dns-server"),
         ];
@@ -162,6 +164,12 @@ pub fn run_doctor(args: &DoctorArgs, out: &mut dyn Write, err: &mut dyn Write) -
             let why = format!("--tier gives this host's tier alone; {flag} cannot go with it");
             return crate::relay_settings::Refusal::usage(why).report("doctor", err);
         }
+    }
+    // --probe and --hop each end the run after this host's section, so one
+    // of them would pass the other over (T-1175).
+    if args.probe.is_some() && (args.hop.is_some() || args.stream.is_some()) {
+        let why = "--probe gives what a prober sees of a host alone; --hop and --stream cannot go with it";
+        return crate::relay_settings::Refusal::usage(why).report("doctor", err);
     }
     // A policy judges the hop alone, and a file that does not load is a
     // fault of the setup (78); both before any probe.
@@ -259,6 +267,9 @@ pub fn run_doctor(args: &DoctorArgs, out: &mut dyn Write, err: &mut dyn Write) -
     let facts = host::check(&mut report);
     if args.tier {
         return tier::only(report, &facts, &relays.primary().host);
+    }
+    if let Some(text) = &args.probe {
+        return probe::only(report, text, &trust);
     }
     if let Some(text) = &args.hop {
         return hop::only(report, text, &trust, policy.as_ref());

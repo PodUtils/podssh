@@ -62,6 +62,8 @@ pub struct DoctorArgs {
     pub exit: ExitFlags,
     /// `--dns-zone ZONE` and `--dns-server ADDR` (T-875).
     pub dns: super::DnsFlags,
+    /// `--probe HOST[:PORT]`: what a prober sees of a relay host (T-1175).
+    pub probe: Option<String>,
 }
 
 /// The parse of `doctor`, kept here so that `tree` stays a dispatcher of
@@ -96,6 +98,7 @@ pub fn parsed(m: &clap::ArgMatches, refused: Vec<(String, &'static str, &'static
         stream_idle: get("stream-idle"),
         exit: ExitFlags { name: get("exit"), target: get("exit-target"), client_key: get("client-key") },
         dns: super::DnsFlags { zone: get("dns-zone"), server: get("dns-server") },
+        probe: get("probe"),
         refused,
     }
 }

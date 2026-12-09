@@ -238,6 +238,8 @@ pub enum Parsed {
         exit: crate::doctor::ExitFlags,
         /// `--dns-zone ZONE` and `--dns-server ADDR` (T-875).
         dns: crate::doctor::DnsFlags,
+        /// `--probe HOST[:PORT]`: what a prober sees of a relay host (T-1175).
+        probe: Option<String>,
         refused: Vec<(String, &'static str, &'static str)>,
     },
     /// **`podssh ts`, and it is its own variant because it carries behaviour

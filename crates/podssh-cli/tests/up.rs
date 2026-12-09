@@ -36,7 +36,7 @@ fn up_refuses_what_it_lacks_in_one_line_before_it_makes_anything() {
     let home = scratch("t1162-refused");
     let url = "https://net.example/fleet.doc";
     let table: &[(&[&str], &str)] = &[
-        (&["up"], "up needs NAME"),
+        (&["up"], "up with no NAME reads this host's name from the net"),
         (&["up", "w1"], "no net: give --net-url"),
         (&["up", "w1", "--net-url", url], "--net-owner"),
         (&["up", "w1", "--net-owner", OWNER], "go with --net-url"),

@@ -8,7 +8,7 @@ use super::{row, FlagKind, FlagRow};
 
 pub const UP_FLAGS: &[FlagRow] = &[
     row(None, "name", Some("NAME"), FlagKind::Supported,
-        "this node's name in the net, as podssh net add NAME KEY wrote it; the same as the word NAME", None),
+        "this node's name in the net, as podssh net add NAME KEY wrote it; the same as the word NAME (default: the member of the net held here whose key is one of this host's node keys)", None),
     row(None, "service", None, FlagKind::Supported,
         "make the run a service of this user, which starts it again whenever it ends, as serve NAME --install does; no token is written into it; with --system, a system unit", None),
     row(None, "net-url", Some("URL"), FlagKind::Supported,

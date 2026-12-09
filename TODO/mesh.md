@@ -1451,7 +1451,7 @@ measured, and the test fails.
 ## Correction
 
 - `podssh ping` with a node's destination was refused, not measured:
-  `crates/podssh-cli/src/ssh/transport.rs:277` says "a node:// destination is reached through
+  `crates/podssh-cli/src/ssh/transport.rs:282` says "a node:// destination is reached through
   its pair, not here", which `ping::run` reached for each destination that `podssh ssh` reads as a
   node (64). So item 2 gives `ping` a node's destination, with lines of its own, rather than a
   line among a host's measures.
@@ -3626,7 +3626,7 @@ The copies do ask the net (read 2026-11-02). Each reads its operand with its own
 (`crates/podssh-cli/src/cp/operand.rs:114`), and hands the server to `ssh`'s resolution
 (`crates/podssh-cli/src/cp/mod.rs:348`, `crates/podssh-cli/src/sftp/mod.rs:229`,
 `crates/podssh-cli/src/edit/mod.rs:153`), which reads the destination's node before its host
-(`crates/podssh-cli/src/ssh/resolve.rs:91`), and a name alone there in the net
+(`crates/podssh-cli/src/ssh/resolve.rs:94`), and a name alone there in the net
 (`crates/podssh-cli/src/ssh/node.rs:44` says "crate::net::lookup::bare_checked(text)"); the copy's link then reaches `Transport::Node` through the pair
 (`crates/podssh-cli/src/cp/link.rs`, lines 161-162 at `6a62cdc`). So `podssh cp FILE lab:PATH` and `podssh sftp lab`
 already resolve to the member's node. What was missing: a test that proves it, the manual's and
@@ -18375,17 +18375,17 @@ that is neither a member nor a host) cannot be decided before ssh_config is read
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
-`podssh ssh NAME` with a net held reads NAME as a member (`crates/podssh-cli/src/net/lookup.rs:69`, `bare_checked`), as
+`podssh ssh NAME` with a net held reads NAME as a member (`crates/podssh-cli/src/net/lookup.rs:87`, `bare_checked`), as
 a removed member (one line, 64), or else as an ssh_config alias or a DNS name. A word that is none of them fails at its
 connection with the resolver's words alone, and the user who meant a member of the net reads no word of the net.
 
 ## Premise
 
-- Read: a word that no document held falls through to the alias and the DNS name (`crates/podssh-cli/src/net/lookup.rs:69`).
+- Read: a word that no document held falls through to the alias and the DNS name (`crates/podssh-cli/src/net/lookup.rs:87`).
 - The refusal cannot come before the connection: an ssh_config alias of that name is valid and must work.
 
 ## Approach
@@ -18403,3 +18403,24 @@ cargo test -p podssh-cli --test net
 
 - With a net held and no ssh_config block, `podssh ssh nosuch` fails with the resolver's words and the hint; with a
   block for it, no hint.
+
+## Correction
+
+The failure is not one line in one place: the default road asks the relay, whose refusal (`no address: the name does
+not resolve on the relay's host`) or the direct road's `could not resolve HOST` ends in `NotReached` lines
+(`crates/podssh-cli/src/ssh/transport.rs`, `reach_skipping`). The hint is therefore joined, in one place, to the last
+of those lines that says a name did not resolve (`crates/podssh-cli/src/ssh/unknown_name.rs`). `--direct` alone logs
+its line at the dial and keeps no `NotReached` line, so it has no hint; a second line there would say a thing that a
+refused connection did not ask.
+
+## Done
+
+2026-12-09, Linux x86_64: `ssh::resolve` sets `Resolved::not_a_member` when the destination is a bare
+word, a net is held, the net has no member of that name (nor a removed one), no `Host` line of ssh_config names it
+(`config::host_names`) and no `HostName` is set; `transport::reach_skipping` joins the clause to the unresolved line.
+`transport.rs` kept under 500 lines by moving `multipath_asked` and `MPTCP_ENV` to `transport/after.rs`. Tests:
+`ssh::unknown_name::tests::the_hint_joins_only_a_line_that_says_the_name_did_not_resolve`; manual sentence in
+`man/notes_net.rs`. Measured: `cargo test -p podssh-cli --lib` (the table above), `--test net`, `--test man_page`, `--test
+flag_table`, `--test ssh_args`, clippy: passed. Not written: a process test against a relay stand-in that refuses a
+name (the harness of `--test net` has none).
+

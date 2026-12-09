@@ -85,6 +85,7 @@ pub(crate) mod roads;
 pub(crate) mod servers;
 pub mod tokens;
 pub mod transport;
+mod unknown_name;
 mod upgrade;
 // The cap of a session's SSH windows by its road (T-662).
 pub mod window;

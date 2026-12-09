@@ -52,8 +52,9 @@ impl UpArgs {
     }
 }
 
-/// The node's name: the word, or `--name`, never two that differ.
-fn name_of(args: &UpArgs) -> Result<String, Refusal> {
+/// The node's name: the word, or `--name`, never two that differ; with
+/// neither, `from_key` gives the member that this host's key names (T-1181).
+fn name_of(args: &UpArgs, from_key: &dyn Fn() -> Result<String, Refusal>) -> Result<String, Refusal> {
     match (&args.label, &args.name) {
         (Some(word), Some(flag)) if word != flag => {
             Err(Refusal::usage(format!("NAME {word:?} and --name {flag:?} differ: give the node's name once")))
@@ -62,9 +63,7 @@ fn name_of(args: &UpArgs) -> Result<String, Refusal> {
             crate::pairs::check_label(name)?;
             Ok(name.clone())
         }
-        (None, None) => Err(Refusal::usage(
-            "up needs NAME, this node's name in the net, as podssh net add NAME KEY wrote it (podssh up worker-1)",
-        )),
+        (None, None) => from_key(),
     }
 }
 
@@ -110,7 +109,17 @@ fn serve_of(args: &UpArgs, name: &str) -> ServeArgs {
 
 /// The serve that `args` stands for, after its checks.
 pub(crate) fn serve_args(args: &UpArgs, file: &Defaults, held: bool) -> Result<ServeArgs, Refusal> {
-    let name = name_of(args)?;
+    serve_args_with(args, file, held, &crate::up_name::from_net)
+}
+
+/// [`serve_args`] with the finder of a name that the host's key gives.
+fn serve_args_with(
+    args: &UpArgs,
+    file: &Defaults,
+    held: bool,
+    from_key: &dyn Fn() -> Result<String, Refusal>,
+) -> Result<ServeArgs, Refusal> {
+    let name = name_of(args, from_key)?;
     unit_flags(args)?;
     net_check(args, file, held)?;
     Ok(serve_of(args, &name))
@@ -175,7 +184,7 @@ mod tests {
         let held = true;
         let none = Defaults::default();
         let table: Vec<(UpArgs, bool, &str)> = vec![
-            (up(&[]), held, "up needs NAME"),
+            (up(&[]), held, "stand-in: no NAME"),
             (up(&[("label", "a"), ("name", "b")]), held, "differ"),
             (up(&[("label", "Not A Label!")]), held, "label"),
             (up(&[("label", "w")]), !held, "no net: give --net-url"),
@@ -184,10 +193,11 @@ mod tests {
             (up(&[("label", "w"), ("net-url", "https://n.example/d")]), !held, "--net-owner"),
             (UpArgs { system: true, ..up(&[("label", "w")]) }, held, "go with --service or --print-unit"),
             (up(&[("label", "w"), ("run-as", "u")]), held, "go with --service or --print-unit"),
-            (service(up(&[])), held, "up needs NAME"),
+            (service(up(&[])), held, "stand-in: no NAME"),
         ];
         for (args, held, says) in table {
-            let refusal = serve_args(&args, &none, held).expect_err(says);
+            let no_key = || Err(Refusal::usage("stand-in: no NAME"));
+            let refusal = serve_args_with(&args, &none, held, &no_key).expect_err(says);
             assert_eq!(refusal.code, crate::exit_codes::EXIT_USAGE, "{says}");
             assert!(refusal.message.contains(says), "{says}: {}", refusal.message);
             assert!(!refusal.message.contains('\n'), "one line: {}", refusal.message);
@@ -211,7 +221,7 @@ mod tests {
             (up(&[("label", "w1"), ("allow", "k")]), Defaults::default(), true),
         ];
         for (args, file, held) in table {
-            let serve = serve_args(&args, &file, held).unwrap();
+            let serve = serve_args_with(&args, &file, held, &|| panic!("a name was given")).unwrap();
             assert_eq!(serve.name.as_deref(), Some("w1"));
             assert!(serve.node.node.derp, "a road that needs no pair");
             assert_eq!(serve.node.node.allow.as_deref(), Some("k"));
@@ -237,5 +247,19 @@ mod tests {
         let system = UpArgs { service: true, system: true, run_as: Some("u".into()), ..base };
         let serve = serve_args(&system, &Defaults::default(), false).unwrap();
         assert!(serve.system && serve.run_as.as_deref() == Some("u"));
+    }
+
+    /// With no NAME, the name is the finder's (T-1181); a name given is
+    /// never looked up, and a finder that refuses stops the run.
+    #[test]
+    fn no_name_is_the_name_that_the_host_s_key_gives() {
+        let base = up(&[("net-url", "https://n.example/d"), ("net-owner", OWNER)]);
+        let found = serve_args_with(&base, &Defaults::default(), false, &|| Ok("w9".to_string())).unwrap();
+        assert_eq!(found.name.as_deref(), Some("w9"));
+        let refused = serve_args_with(&base, &Defaults::default(), false, &|| Err(Refusal::usage("none")));
+        assert_eq!(refused.unwrap_err().message, "none");
+        let word = UpArgs { label: Some("w1".into()), ..base };
+        let given = serve_args_with(&word, &Defaults::default(), false, &|| panic!("looked up")).unwrap();
+        assert_eq!(given.name.as_deref(), Some("w1"));
     }
 }
