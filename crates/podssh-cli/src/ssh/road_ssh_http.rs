@@ -85,11 +85,12 @@ fn switched_off(name: &str) -> Result<Option<(&'static str, &'static str)>, Refu
     Ok(off(word)?.map(|by| (by, word.name)))
 }
 
-/// The line of Q78 before the first link to `name`.
+/// The line of Q78 before the first link to `name`: a service's where a
+/// known zone holds the name, else one that names none (T-1206).
 fn third_party(name: &str) -> String {
     match hostc::owns(name) {
         true => hostc::client_line(name),
-        false => ssh_http::client_line(word_of(name), name),
+        false => ssh_http::client_line_of(name),
     }
 }
 

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1137 entries: 2 open, 20 partial, 22 blocked, 1093 done.**
+**1137 entries: 2 open, 19 partial, 22 blocked, 1094 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 5 | 6 | 147 | 158 |
 | P2 | 1 | 11 | 8 | 415 | 435 |
-| P3 | 1 | 4 | 8 | 527 | 540 |
-| **All** | 2 | 20 | 22 | 1093 | 1137 |
+| P3 | 1 | 3 | 8 | 528 | 540 |
+| **All** | 2 | 19 | 22 | 1094 | 1137 |
 
 ## Entries
 
@@ -1212,4 +1212,4 @@ repository and CI).
 | [T-1203](ws.md) | P3 | S | M10 | chore | done | podssh's copy of the node name's causes goes: pod-core's `NameError` says the same words |
 | [T-1204](repo.md) | P2 | S | M10 | defect | done | `hostc interop` failed once at random: the node's tunnel was up, the client's CONNECT to its name got squid's 503 |
 | [T-1205](relay.md) | P2 | S | M10 | defect | done | `relay_serve_h2::a_refused_connect_with_a_key_is_reset_and_without_one_says_its_status` fails at random |
-| [T-1206](relay.md) | P3 | S | M10 | defect | partial | A hostc server that the user names (`PODSSH_HOSTC=URL`) has its tunnel names worded as localhost.run's |
+| [T-1206](relay.md) | P3 | S | M10 | defect | done | A hostc server that the user names (`PODSSH_HOSTC=URL`) has its tunnel names worded as localhost.run's |

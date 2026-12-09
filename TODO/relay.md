@@ -8864,7 +8864,7 @@ the 100 runs of the Prove for the whole file (50 here; the test alone passed 100
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8875,7 +8875,7 @@ fall to localhost.run's words. The line is not true of that name.
 
 ## Premise
 
-- UNVERIFIED: `hostc::owns` reads the zone from `pod-services` only; the client has no setting of a zone.
+- Read in the draft: `hostc::owns` takes the zone from `pod-services` only (`Service::parse` sets `zone: None`), and `ssh_http::word_of_name` falls back to localhost.run's word, whose line `client_line` words as "a tunnel's name at localhost.run". The zone of a named server is not the name less its first label (the test's server is `hostc.stand-in.test`, its zone `tunnels.test`), and the node's pair file carries the name only.
 
 ## Approach
 
@@ -8884,6 +8884,30 @@ fall to localhost.run's words. The line is not true of that name.
    a server that podssh does not know").
 2. A table test of the client's words for a name of the hosted zone, of a named server's zone, and of an unknown name.
 
+## Decision
+
+The client words a name that no known zone holds (a zone of `pod-services`) with words that name no service
+(`ssh_http::client_line_of`: "the tunnel road, a last fallback: NAME, a tunnel's name of a server that podssh does not
+know ..."). The switch stays `PODSSH_LOCALHOST_RUN`, the road that such a name takes, and the line says so. No setting.
+Lost: (a) a zone setting for the client or `PODSSH_HOSTC` read on the client: the zone is the server's own
+`TUNNEL_DOMAIN`, which the server's name does not give, so a new setting and its manual page would be needed for words
+only; (b) the name less its first label: wrong for hostc (`hostc.stand-in.test` against `tunnels.test`); (c) a zone in
+the node's pair file: a change of the wire for words. A localhost.run name (`lhr.life`) has no zone in `pod-services`
+either, so it also gets the neutral words, true of it, and no host of another party is hardcoded.
+
 ## Prove
 
-`cargo test -p podssh-cli --test hostc_road`: the client's line of a named server's tunnel says the hostc road.
+`cargo test -p podssh-cli --test hostc_road`: the client's line of a named server's tunnel names no service (it says "a server that podssh does not know", not localhost.run).
+
+## Done
+
+2026-12-09, Linux x86_64. A tunnel's name that no zone known to `pod-services` holds is worded with no service's name:
+"the tunnel road, a last fallback: NAME, a tunnel's name of a server that podssh does not know, a third party that nobody
+vouches for ...", and the line names `PODSSH_LOCALHOST_RUN`, the switch of the road that such a name takes
+(`crates/podssh-relay/src/ssh_http/mod.rs`, `client_line_of`; `crates/podssh-cli/src/ssh/road_ssh_http.rs`). A name of
+the hosted hostc zone keeps hostc's words (`hostc::client_line`, first). A name at localhost.run gets the same neutral
+words, as `pod-services` keeps no zone for it: true of it, and no host of another party is written here.
+`cargo test -p podssh-relay --features ssh-http --lib ssh_http` (16 passed, with the table of a Sandhole name, a name at
+localhost.run, a named server's zone and an unknown name), `cargo test -p podssh-cli --lib` (1658) and `--test hostc_road`
+(7 passed on this host, the tests of the job's server aside); clippy and fmt of the gate clean. `hostc interop` on `main`
+runs the job's own server against the new line.
