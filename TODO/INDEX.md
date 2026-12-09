@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1130 entries: 18 open, 22 partial, 21 blocked, 1069 done.**
+**1131 entries: 15 open, 26 partial, 21 blocked, 1069 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 7 | 5 | 6 | 140 | 158 |
-| P2 | 7 | 14 | 7 | 405 | 433 |
-| P3 | 4 | 3 | 8 | 520 | 535 |
-| **All** | 18 | 22 | 21 | 1069 | 1130 |
+| P2 | 5 | 16 | 7 | 405 | 433 |
+| P3 | 3 | 5 | 8 | 520 | 536 |
+| **All** | 15 | 26 | 21 | 1069 | 1131 |
 
 ## Entries
 
@@ -1200,9 +1200,10 @@ repository and CI).
 | [T-1191](repo.md) | P1 | M | M10 | defect | done | The whole suite on a fresh Debian 13 host, as root in a user namespace: seven targets fail |
 | [T-1192](mesh.md) | P1 | S | M10 | defect | open | The upterm interop has failed in each run since it was added: upterm 0.41's session IDs and its certificate's name |
 | [T-1193](reverse.md) | P1 | S | M10 | defect | open | A node in a terminal ends at the end of its 409 window, not a whole backoff after it |
-| [T-1194](ssh.md) | P2 | S | M10 | defect | open | A key, certificate or signature file that is a FIFO hangs `keygen` and `agent add` with no line |
-| [T-1195](pipe.md) | P2 | S | M10 | defect | open | `podssh proxy`'s last line blames TLS where the cleartext road reached the relay and the target refused |
+| [T-1194](ssh.md) | P2 | S | M10 | defect | partial | A key, certificate or signature file that is a FIFO hangs `keygen` and `agent add` with no line |
+| [T-1195](pipe.md) | P2 | S | M10 | defect | partial | `podssh proxy`'s last line blames TLS where the cleartext road reached the relay and the target refused |
 | [T-1196](release.md) | P2 | S | M10 | defect | open | `podssh update --check` at the newest release checks no signature, and says nothing to do where the newest could not be installed |
-| [T-1197](ssh.md) | P3 | S | M10 | defect | open | `podssh agent remove FILE` keeps the certificate that `ssh-add FILE` added beside the key |
+| [T-1197](ssh.md) | P3 | S | M10 | defect | partial | `podssh agent remove FILE` keeps the certificate that `ssh-add FILE` added beside the key |
 | [T-1198](pipe.md) | P3 | S | M10 | defect | open | Ctrl-C and SIGTERM of `podssh proxy` and `podssh funnel`: their codes and lines, as `pipe` documents them |
-| [T-1199](cli.md) | P3 | S | M10 | chore | open | The smaller lines and documents of the third outside black-box pass |
+| [T-1199](cli.md) | P3 | S | M10 | chore | partial | The smaller lines and documents of the third outside black-box pass |
+| [T-1200](ssh.md) | P3 | S | M10 | defect | open | `podssh agent add FILE` adds the key alone, not the certificate `FILE-cert.pub` beside it |

@@ -2648,7 +2648,7 @@ Merged 2026-11-26 from the worker's draft and built: `cargo test --locked -p pod
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 

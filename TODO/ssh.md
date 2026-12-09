@@ -8144,7 +8144,7 @@ change too (gate (tor) at f638031); the crate's recursion limit on `main` answer
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8178,7 +8178,7 @@ change too (gate (tor) at f638031); the crate's recursion limit on `main` answer
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** partial
 
 ## Problem
 
@@ -8198,3 +8198,33 @@ u1-cert.pub` removes the certificate.
 ## Prove
 
 `cargo test -p podssh-cli --test agent`: the certificate goes with its key.
+
+# T-1200: `podssh agent add FILE` adds the key alone, not the certificate `FILE-cert.pub` beside it
+
+**Source:** the draft of T-1197 (its `## Correction`), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+OpenSSH's `ssh-add FILE` adds the key and, where `FILE-cert.pub` is a certificate of that key, the certificate too, so
+that a server that trusts the CA takes the session. `podssh agent add FILE` adds the key alone; a login that needs the
+certificate then fails with the key that the agent holds, and `podssh agent list` shows no certificate.
+
+## Premise
+
+- UNVERIFIED: `crates/podssh-cli/src/agent/keys.rs` (`add`) sends the key's ADD_IDENTITY and reads no `FILE-cert.pub`.
+
+## Approach
+
+1. `add FILE` reads `FILE-cert.pub` where it is (with the reader of T-1197's `cert_remove`, bounded), checks that it
+   certifies the file's key, and adds it as a certified key, as `ssh-add` does; it says "Certificate added: PATH".
+2. A certificate that is absent is no error; one of another key, or one that cannot be read, is a line and no failure.
+3. A test: `add FILE` with a certificate beside it, then `list` shows the key and the certificate.
+
+## Prove
+
+`cargo test -p podssh-cli --test agent_cert_remove` (with a case of `add`): `add FILE` adds both, `remove FILE` removes both.
