@@ -147,7 +147,7 @@ pod-session --test session_codec` `cargo test -p pod-session --test session_hand
   refuses a wrong secret, a replayed `PROOF`, an unknown and a removed
   session, a reflected proof and a key of low order. The two ends carried
   1 MiB each way with equal SHA-256.
-- Live, once: `cargo test -p podssh-cli --test node_live -- --ignored
+- Live, once: `cargo test -p podssh-ssh --test serve_agent -- --ignored
   ssh_to_a_node` passed (`exit 3` through a node in front of railway.new,
   with `-v` showing "the far end offers no resumable layer"). Its first run
   failed: railway.new answered with 262 bytes on stdout and another exit
@@ -449,7 +449,7 @@ policy wait for the checks of the release (T-251).
   3 passed: a session cut twice comes back whole with one connection to
   TARGET; an unreachable TARGET and a node past its budget end the session
   with the reason.
-- Live, once (`cargo test -p podssh-cli --test node_live -- --ignored`):
+- Live, once (`cargo test -p podssh-ssh --test serve_agent -- --ignored`):
   GitHub's banner came through a node with the layer, and `podssh operator`
   carried it with exit 0; `podssh ssh node://` logged in to railway.new
   through the layer (`-v`: "the far end (a podssh node) opened resumable
@@ -668,7 +668,7 @@ Prove, native, Windows, 2026-10-09:
 - `cargo test --no-fail-fast`: 991 passed, 0 failed, 21 ignored (the live tests). `cargo test -p podssh-relay
   --all-features --no-fail-fast`: 170 passed, 0 failed, 14 ignored. `cargo clippy -p podssh-relay
   -p podssh-cli --all-targets -- -D warnings`: no warning.
-- Live, once: `cargo test -p podssh-cli --test node_live -- --ignored
+- Live, once: `cargo test -p podssh-ssh --test serve_agent -- --ignored
   node_command_serves_a_tcp_target ssh_to_a_node`: GitHub's banner came
   through a node with the new pump, and `podssh ssh node://` logged in to
   railway.new through it; railway.new then limited the anonymous visitor
@@ -893,7 +893,7 @@ so the keepalives and the warnings follow the destination. A `ServerAliveInterva
 that the user sets there stays, with one warning that it can end a session
 that the layer would carry over; `0` there is no warning, as the layer keeps
 the idle cut away. The live test needs a node and the layer's client, which
-are in podssh-cli: it is `cargo test -p podssh-cli --test node_live --
+are in podssh-cli: it is `cargo test -p podssh-ssh --test serve_agent --
 --ignored an_idle_session_through_a_node_lives_10_minutes`, with an echo
 server on the loopback as the node's TARGET, since an SSH server ends a login
 that waits 10 minutes. The paused clock needs tokio's `test-util` in the
@@ -1015,7 +1015,7 @@ the test fails. The live test sends 200 MiB each way with equal digests.
 ## Correction
 
 The live test needs a node and the layer's client, which are in
-podssh-cli: it is `cargo test -p podssh-cli --test node_live -- --ignored
+podssh-cli: it is `cargo test -p podssh-ssh --test serve_agent -- --ignored
 move_200mib`, with an echo server on the loopback as the node's TARGET.
 Step 6 needs no ticket of T-163: the operator's part of a pair keeps its
 expiry (`expires_ms`, `PodUtils/podssh:crates/podssh-relay/src/pair.rs:343`), and at the
@@ -4351,7 +4351,7 @@ tunnel of a busy protocol) crawls, and each resume costs 4 MiB again.
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-relay --features pair
 cargo test -p podssh-relay --features pair --test session_echo
-cargo test -p podssh-cli --test node_live -- --ignored --exact move_200mib_each_way_through_a_node
+cargo test -p podssh-ssh --test serve_agent -- --ignored --exact move_200mib_each_way_through_a_node
 ```
 
 The live test makes 6 moves or more and loses no link; the relay's tests pass.
@@ -4435,7 +4435,7 @@ limit that the move exists for.
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-relay --features pair
-cargo test -p podssh-cli --test node_live -- --ignored --exact move_200mib_each_way_through_a_node
+cargo test -p podssh-ssh --test serve_agent -- --ignored --exact move_200mib_each_way_through_a_node
 ```
 
 The live test makes 6 moves or more and loses no link.
@@ -4518,7 +4518,7 @@ handshake each time, here and there.
 
 ```sh
 export CARGO_BUILD_JOBS=4
-cargo test -p podssh-cli --test node_live -- --ignored --exact move_200mib_each_way_through_a_node
+cargo test -p podssh-ssh --test serve_agent -- --ignored --exact move_200mib_each_way_through_a_node
 ```
 
 From GitHub's network: `relay-live.yml` with `node_live`, 6 moves or more, no fault of the node.
@@ -6370,16 +6370,18 @@ directory, the refusal with no operator and the clean-up); `handler_agent.rs` an
 (`Open.agent`); `program.rs` binds the socket for a login shell on a pty and `pty_child.rs` sets `SSH_AUTH_SOCK` and
 serves it; `kept.rs`, `kept_run.rs` and `kept_join.rs` give the socket to the kept shell and move its operator at each
 attach and clear it at each detach and end; `Forwarded::new` of `remote_forward.rs` is `pub(super)`; the manual
-(`notes_serve.rs`); a row of `docs/STATUS.md`. Waits: every build and test; an integration case in
-`crates/podssh-ssh/tests/serve_keep.rs` (a client harness that answers `auth-agent@openssh.com`, a shell that answers
-`ssh-add -l` after a new client attaches, and fails at once with none); the reboot (T-1165); a run against OpenSSH's
+(`notes_serve.rs`); a row of `docs/STATUS.md`. Integration cases drafted in `crates/podssh-ssh/tests/serve_agent.rs`
+(`the_socket_of_a_kept_shell_is_answered_by_the_client_that_has_it`, `a_socket_with_no_agent_attached_fails_at_once`:
+a client harness that answers `auth-agent@openssh.com`, the shell's `SSH_AUTH_SOCK` read and asked by the test itself,
+a new client with -A answered at the same path, and SSH_AGENT_FAILURE at once while detached or with a client that gave
+no agent); UNVERIFIED: they did not run. Waits: every build and test; the reboot (T-1165); a run against OpenSSH's
 `ssh-add` and an `ssh-agent`.
 
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
-cargo test -p podssh-cli --test node_live
+cargo test -p podssh-ssh --test serve_agent
 ```
 
 - A stand-in `serve`: a shell started under one connection answers `ssh-add -l` after a reconnect with a new client;
