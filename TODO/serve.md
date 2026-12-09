@@ -8688,6 +8688,30 @@ cargo test -p podssh-cli --lib node_install
 - A stand-in `loginctl` on `PATH` (answers 0 and writes the linger file, answers 1, is missing): the line of each case.
 - Live, on a VM of the fleet: `up --service` as a user, then log out; the unit stays active, and survives a reboot.
 
+## Decision
+
+Only `podssh up --service` turns lingering on (`ServeArgs::up_linger`, set by `up.rs` for a user unit, never with
+`--system` or `--print-unit`); `node --install --user` and `serve --install` keep today's line. Lost: (a) all three
+verbs turn it on: lingering is a change of the host's logind state that outlives the unit and `--uninstall`, and `up`
+is the verb whose promise is one command that survives a reboot, while the other two say what they do and nothing
+more; (b) a new flag `--linger`: a second step for the one command that must have none. `up` leaves lingering on at
+`--uninstall`: other units of the user may rely on it, and `up` cannot know. `loginctl` is found by running it (a
+spawn that fails is "no loginctl", as `pod-unit` does for `systemctl`), through the `Host` of the install, so a
+test needs no `PATH`; the linger directory is a parameter of `linger::line`, so a test touches no `/var/lib`.
+
+## Done
+
+UNVERIFIED: no build ran. `crates/podssh-cli/src/node_install/linger.rs` (new) holds the line of each outcome:
+on already, off and not asked (today's line), on after `loginctl enable-linger USER` (exit 0 and the file there: "podssh
+turned it on"), answered 0 but no file, refused (the last line of its stderr, 160 characters, or "exit N"; the command
+to run as root), no `loginctl` (today's line), no `USER`/`LOGNAME` (no attempt), a name with a leading dash (no
+attempt). `ways.rs` takes `install_with(.., up_linger, ..)` (`install` keeps its signature); a refusal never changes
+the exit (0). Manual: `up` notes and the node/serve note; `docs/cli.md`, `docs/mesh.md`. Tests:
+`node_install::linger::tests::lingering_is_turned_on_only_where_asked_and_each_outcome_is_one_line` (table of nine
+cases with a stand-in `Host`); `up::tests::the_unit_flags_become_the_flags_of_serve` now pins `up_linger`.
+Waits: the build, the tests, clippy, the man-page tests (25-word sentences), a live run on a VM (`up --service`, log
+out, reboot). `cargo todo remap` for `docs/cli.md` and `docs/mesh.md`, which grew by lines.
+
 # T-1208: `podssh ssh NAME` to a node that is offline waits on the DERP road with no limit and says nothing
 
 **Source:** T-1164's run on a VM of the fleet (#418), 2026-12-09

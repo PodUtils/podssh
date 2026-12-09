@@ -4777,7 +4777,10 @@ commands. The rules behind them:
   `pair-NAME.json`, and `PODSSH_RELAY_TOKEN` and the secrets of Cloudflare
   Access are not carried (a proxy's password is, in the private file, as a
   proxy that asks for one is not reached without it). podssh says whether
-  lingering is on, and never runs `loginctl`. `--uninstall` removes the
+  lingering is on, and `node` and `serve` never run `loginctl`; `podssh up
+  --service` runs `loginctl enable-linger USER` where lingering is off
+  (T-1207; a refusal is one line and the install still ends with 0).
+  `--uninstall` removes the
   unit (stopped first), the LaunchAgent (booted out first), the lines of
   the crontab with their mark, or the task, and the files of variables, of
   the lock and of the log: what `--install` and its runs wrote, and nothing

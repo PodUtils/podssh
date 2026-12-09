@@ -147,8 +147,8 @@ pub(super) const NODE: &[&str] = &[
      places of podssh's files) go into node-NAME.env. It is a private file beside the pair, as a service has \
      none of the shell's. No token goes in it, nor on a command line: PODSSH_RELAY_TOKEN and \
      the secrets of Cloudflare Access are not carried, and the pair's tokens stay in the pair's file. A \
-     user unit runs while the user has a session unless lingering is on, which podssh says and never \
-     changes. With no way, the command to run at login is printed on stdout, and the exit is 69. With \
+     user unit runs while the user has a session unless lingering is on, which podssh says and, for node and \
+     serve, never changes (podssh up --service turns it on). With no way, the command to run at login is printed on stdout, and the exit is 69. With \
      --temporary, --ephemeral-key or --iroh-ephemeral, --install is refused (64). So is a pair that is not \
      stored with neither --iroh nor --derp, which serve with none (78). A new --install replaces \
      what an earlier one made for NAME, by any way, so that two never start the node. --uninstall removes what \

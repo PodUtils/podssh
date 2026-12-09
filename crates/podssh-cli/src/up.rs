@@ -102,6 +102,7 @@ fn serve_of(args: &UpArgs, name: &str) -> ServeArgs {
     serve.node.node.allow = args.allow.clone();
     serve.service.install = args.service && !args.print_unit;
     serve.print_unit = args.print_unit;
+    serve.up_linger = args.service && !args.system && !args.print_unit;
     serve.system = args.system;
     serve.run_as = args.run_as.clone();
     serve
@@ -236,17 +237,18 @@ mod tests {
     fn the_unit_flags_become_the_flags_of_serve() {
         let base = up(&[("label", "w1"), ("net-url", "https://n.example/d"), ("net-owner", OWNER)]);
         let table = [
-            (UpArgs { service: true, ..base.clone() }, true, false),
-            (UpArgs { print_unit: true, ..base.clone() }, false, true),
-            (UpArgs { service: true, print_unit: true, ..base.clone() }, false, true),
+            (UpArgs { service: true, ..base.clone() }, true, false, true),
+            (UpArgs { print_unit: true, ..base.clone() }, false, true, false),
+            (UpArgs { service: true, print_unit: true, ..base.clone() }, false, true, false),
         ];
-        for (args, install, print) in table {
+        // up_linger (T-1207): only an install that makes a user unit turns lingering on.
+        for (args, install, print, linger) in table {
             let serve = serve_args(&args, &Defaults::default(), false).unwrap();
-            assert_eq!((serve.service.install, serve.print_unit), (install, print), "{args:?}");
+            assert_eq!((serve.service.install, serve.print_unit, serve.up_linger), (install, print, linger), "{args:?}");
         }
         let system = UpArgs { service: true, system: true, run_as: Some("u".into()), ..base };
         let serve = serve_args(&system, &Defaults::default(), false).unwrap();
-        assert!(serve.system && serve.run_as.as_deref() == Some("u"));
+        assert!(serve.system && serve.run_as.as_deref() == Some("u") && !serve.up_linger);
     }
 
     /// With no NAME, the name is the finder's (T-1181); a name given is

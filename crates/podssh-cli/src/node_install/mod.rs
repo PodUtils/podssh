@@ -27,6 +27,8 @@ use crate::node::NodeArgs;
 use crate::relay_settings::Refusal;
 
 mod env;
+#[cfg(unix)]
+mod linger;
 pub(crate) mod lock;
 pub(crate) mod names;
 pub(crate) mod pipe;
@@ -139,7 +141,7 @@ pub(super) fn refusal_of(failure: pod_core::Failure) -> Refusal {
     Refusal { message: failure.chain(), code }
 }
 
-pub(crate) use ways::{install, uninstall};
+pub(crate) use ways::{install, install_with, uninstall};
 
 /// `podssh node`: the variables of `--env-file` and the lock of its service
 /// first, then the node, or its install or uninstall.

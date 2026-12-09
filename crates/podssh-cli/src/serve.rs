@@ -116,6 +116,9 @@ pub struct ServeArgs {
     pub node: crate::serve_node::NodeFlags,
     /// `--install`, `--detach`, `--reap` and `serve reload NAME` (T-1076).
     pub service: crate::serve_service::ServiceFlags,
+    /// Set by `podssh up --service` only (no flag of serve): a user unit of
+    /// systemd with lingering off has it turned on (T-1207).
+    pub up_linger: bool,
     pub refused: Vec<(String, &'static str, &'static str)>,
 }
 
@@ -164,6 +167,7 @@ impl ServeArgs {
             privsep: matches.get_one::<String>("privsep").cloned(),
             node: crate::serve_node::NodeFlags::of(matches),
             service: crate::serve_service::ServiceFlags::of(matches),
+            up_linger: false,
             refused,
         }
     }
