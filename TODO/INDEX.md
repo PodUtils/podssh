@@ -1196,3 +1196,4 @@ repository and CI).
 | [T-1187](repo.md) | P2 | S | M10 | chore | open | Move the pins of zig, cargo-zigbuild and cargo-deny to the versions of static-pkgs |
 | [T-1188](serve.md) | P1 | S | M10 | defect | open | `podssh ssh NAME` finds no road to a node that `podssh up` started, until the owner adds its DERP ticket by hand |
 | [T-1189](serve.md) | P2 | S | M10 | defect | open | A key added to `authorized_keys` after serve started is refused with no word of SIGHUP |
+| [T-1190](multi.md) | P1 | S | M10 | defect | open | The job tests' harness ends the user's own tmux server when the suite runs inside tmux |

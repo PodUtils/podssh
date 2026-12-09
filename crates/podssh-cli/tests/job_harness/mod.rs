@@ -41,6 +41,16 @@ pub fn tmux() -> Option<PathBuf> {
     }
 }
 
+/// `tmux` on the far host's server under `home`. `TMUX` goes: inside a
+/// session of the user's own tmux it names that server, which tmux takes
+/// before `TMUX_TMPDIR`, so `kill-server` would end the user's sessions
+/// and the run of the tests in one of them.
+fn far_tmux(tmux: &Path, home: &Path) -> Command {
+    let mut cmd = Command::new(tmux);
+    cmd.env("TMUX_TMPDIR", home).env_remove("TMUX").env_remove("TMUX_PANE");
+    cmd
+}
+
 /// PATH with the directory of `tmux` first.
 pub fn path_with(tmux: &Path) -> String {
     let mine = std::env::var("PATH").unwrap_or_default();
@@ -86,7 +96,7 @@ pub struct Far {
 impl Drop for Far {
     fn drop(&mut self) {
         if let Some(tmux) = &self.tmux {
-            let _ = Command::new(tmux).arg("kill-server").env("TMUX_TMPDIR", &self.home).stderr(Stdio::null()).status();
+            let _ = far_tmux(tmux, &self.home).arg("kill-server").stderr(Stdio::null()).status();
         }
         self.stop_plain_jobs();
     }
@@ -269,9 +279,8 @@ impl Far {
     /// Whether tmux on the far host has the session of this exact name.
     pub fn has_session(&self, name: &str) -> bool {
         let tmux = self.tmux.as_ref().expect("a far host with tmux");
-        Command::new(tmux)
+        far_tmux(tmux, &self.home)
             .args(["has-session", "-t", &format!("={name}")])
-            .env("TMUX_TMPDIR", &self.home)
             .stderr(Stdio::null())
             .status()
             .is_ok_and(|s| s.success())

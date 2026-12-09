@@ -6,6 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use podssh_ws::text::said;
 use russh::client::Handle;
 
 use crate::handler::Client;
@@ -123,7 +124,7 @@ fn private_dir() -> Result<PathBuf, String> {
         match make.create(&dir) {
             Ok(()) => return Ok(dir),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("no directory for the file: {}", podssh_ws::text::said(&e))),
+            Err(e) => return Err(format!("no directory for the file: {}", said(&e))),
         }
     }
     Err("no directory for the file: each name was taken".into())
@@ -152,7 +153,7 @@ pub async fn fetch(handle: &Handle<Client>, remote: &str, dirs: &Mutex<Vec<PathB
     }
     let sftp = Sftp::open(handle, Limits::default())
         .await
-        .map_err(|e| format!("{e}; podssh tx send FILE moves a file where the server has no SFTP"))?;
+        .map_err(|e| format!("{}; podssh tx send FILE moves a file where the server has no SFTP", said(&e)))?;
     let dir = private_dir()?;
     dirs.lock().unwrap_or_else(|e| e.into_inner()).push(dir.clone());
     let path = dir.join(&name);
@@ -168,7 +169,7 @@ pub async fn fetch(handle: &Handle<Client>, remote: &str, dirs: &Mutex<Vec<PathB
 }
 
 async fn copy(sftp: &Sftp, remote: &str, path: &Path) -> Result<(), String> {
-    let attrs = sftp.stat(remote).await.map_err(|e| e.to_string())?;
+    let attrs = sftp.stat(remote).await.map_err(|e| said(&e))?;
     if attrs.is_dir() {
         return Err("it is a directory".into());
     }
@@ -176,10 +177,10 @@ async fn copy(sftp: &Sftp, remote: &str, path: &Path) -> Result<(), String> {
     if size > MAX_FILE {
         return Err(format!("{size} bytes; podssh open fetches {MAX_FILE} at most"));
     }
-    let file = sftp.open_file(remote, OpenFlags::READ, FileAttributes::default()).await.map_err(|e| e.to_string())?;
-    let mut out = create(path).map_err(|e| format!("the copy could not be made: {}", podssh_ws::text::said(&e)))?;
+    let file = sftp.open_file(remote, OpenFlags::READ, FileAttributes::default()).await.map_err(|e| said(&e))?;
+    let mut out = create(path).map_err(|e| format!("the copy could not be made: {}", said(&e)))?;
     let mut offset = 0u64;
-    while let Some(chunk) = sftp.read(&file, offset, sftp.read_len()).await.map_err(|e| e.to_string())? {
+    while let Some(chunk) = sftp.read(&file, offset, sftp.read_len()).await.map_err(|e| said(&e))? {
         if chunk.is_empty() {
             break;
         }
@@ -188,10 +189,10 @@ async fn copy(sftp: &Sftp, remote: &str, path: &Path) -> Result<(), String> {
         if offset > MAX_FILE {
             return Err(format!("it grew past {MAX_FILE} bytes"));
         }
-        out.write_all(&chunk).map_err(|e| format!("the copy could not be written: {}", podssh_ws::text::said(&e)))?;
+        out.write_all(&chunk).map_err(|e| format!("the copy could not be written: {}", said(&e)))?;
     }
     let _ = sftp.close(&file).await;
-    out.flush().map_err(|e| e.to_string())
+    out.flush().map_err(|e| said(&e))
 }
 
 #[cfg(test)]
