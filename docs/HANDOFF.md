@@ -8,21 +8,25 @@ This page keeps no history: git does.
 ## The state of `main`
 
 - **The gate:** from 2026-12-09 (the owner's ruling) a push to `main` queues its gate behind the one before, and each
-  gate of `main` runs to its end; off `main` a newer push still cancels. Before 2026-12-09 no gate of `main` ran to its
-  end that day. To gate a commit before it lands: `git push origin SHA:refs/heads/draft/gate-SHA`, then `gh workflow
-  run build.yml -R PodUtils/podssh --ref draft/gate-SHA` (`docs/development.md`). The last
-  such run of the first lead, at `d2bfaf2` (run 48342451713, dispatched 2026-12-09T15:55:29Z), was still queued at the
-  hand-off: read its `windows`, `macos` and `gate (ssh)` jobs first. At `ce57b4d` (run 48329321518) `windows-arm`,
-  `box`, `plant`, `tor-net`, `checks` and `gate (libs, gsr, tor, m6, record)` passed; `windows` failed on
-  `node_copy` (fixed in `a1d525f`, the test names the path since `d2bfaf2`) and on `keygen_cert` (the second lead's
-  T-1212, fixed in `635b0d5`); the rest had not run.
-- **COORD-184 (#423)** is open until that gate's `windows` and `gate (ssh)` jobs pass: then close it, and mark it closed
-  in `TODO/issues.md` and `TODO/github.txt` in the same push (a close by hand before the record turns issue-sync red, as
-  #417, #418 and #421 did). If `node_copy` still fails on Windows, its line now names the path that the inbox printed.
+  gate of `main` runs to its end; off `main` a newer push still cancels. To gate a commit before it lands: `git push
+  origin SHA:refs/heads/draft/gate-SHA`, then `gh workflow run build.yml -R PodUtils/podssh --ref draft/gate-SHA`
+  (`docs/development.md`). The gate of `main` at `0365748` runs on `draft/gate-0365748` (run 48381383165). Read in the
+  evening of 2026-12-09: `plan` and `checks` passed; `tor-net` and `windows` were running; `macos`, `box`, `windows-arm`,
+  `plant` and each `gate (...)` job (`iroh`, `release`, `ts`, `record`, `libs`, `lint`, `gsr`, `tor`, `ssh`, `m6`) were
+  queued. Read its jobs again first (`gh api repos/PodUtils/podssh/actions/runs/48381383165/jobs?per_page=100`). The run
+  before it, at `4ab9b50` (run 48366707027): `gate (ssh)` passed; `windows` failed on `node_copy` (fixed in `0365748`:
+  the test reads the inbox by its name, as an MSYS server on Windows names its HOME `/tmp/...`); `macos` was cancelled
+  after 32 minutes with no runner.
+- **A test that needs a user who is not root** runs in `suite-repeat.yml` on `ubuntu-24.04` as the runner's own user
+  (`show_output=yes` prints its lines), not in the gate: the gate runs in a container as root, where serve's helper tests
+  skip. T-1227 (done, `a9e59c93`) was proven there.
+- **COORD-184 (#423)** is open until the `windows` job of that gate passes: then close it, and mark it closed in
+  `TODO/issues.md` and `TODO/github.txt` in the same push (a close by hand before the record turns issue-sync red, as
+  #417, #418 and #421 did).
 - **The owner's rulings of 2026-12-09** (`docs/decisions.md`) settled every open question: no legacy baggage before
   stable (T-967 closed), the public last fallbacks stay on at a user's own relay (T-1021 closed), a token's key by a
   claim at the relay (T-1079, with T-1080), the cloud's metadata read as exception 13 of rule 2 (T-1095), `--privsep
-  auto` by default (T-1227, to make), a member's login by a rule `ssh` (T-1228, to make), the next beta keeps its gates.
+  auto` by default (T-1227, done), a member's login by a rule `ssh` (T-1228, to make), the next beta keeps its gates.
 - **The record agrees** (`cargo todo check`; the counts are in `TODO/PROGRESS.md`), and `python3 scripts/check-repo.py`
   passes. `record issues` holds `TODO/github.txt` to GitHub each day: map each new issue the day it comes.
 - **Releases:** the newest beta is `v1.1.0-beta.3`; the newest stable is `v1.0.1`. The next beta waits for the migration to
@@ -37,9 +41,11 @@ This page keeps no history: git does.
   #421): the service survives a logout and a reboot, a login takes 0.9 to 1.4 s, an offline node's DERP road ends at
   15 s. The bar still needs T-1188 (the owner adds the node's DERP ticket by hand; PodUtils/podcrates@T-3856) and T-1228
   (P1: a member logs in by a rule `ssh` of the net's policy, the owner's ruling on T-1220).
-- **Two leads** worked on 2026-12-09: the first (this hand-off's writer) and a second (COORD-173, #411), which runs
-  T-809's outside black-box passes and names each entry it takes in State item 8 of `TODO/PROGRESS.md`. Read that item
-  before you touch an entry; write to the other lead by a COORD issue (as COORD-179, #417, and COORD-183/184 did).
+- **One lead** works now (the first lead's session ended at its hand-off). It holds T-1229 and T-1230 (partial: their
+  proof is the `macos` job of a gate on `draft/gate-*`), COORD-184 (#423: its proof is the `windows` job), T-1228
+  (blocked on COORD-185, #424; its draft on `draft/w-t1228`), and T-1235 to T-1238 (drafted by its workers on the local
+  branches `w-t1235` and `w-t1238`). State item 8 of `TODO/PROGRESS.md` names them; read it before you touch an entry,
+  and write to another session by a COORD issue.
 - **Test machines of the fleet:** `sh scripts/test-machine.sh request --kind vm ...` gives a VM that can reboot (a
   container cannot). Each request is an issue: map it the day it comes, and mark it closed in the record before or in
   the push after its release.
@@ -53,9 +59,9 @@ This page keeps no history: git does.
 
 ## The drafts that wait
 
-None of the first lead: each of its drafts of 2026-12-09 is on `main`, its history on `draft/w-t*` (T-1158, T-1166,
-T-1168, T-1172, T-1175, T-1184, T-1201, T-1202, T-1207, T-1208, T-1220). The second lead's drafts are named in State
-item 8 of `TODO/PROGRESS.md`.
+None on `main`'s side: each draft of 2026-12-09 that was merged has its history on `draft/w-t*`. Waiting: T-1228's
+draft on `draft/w-t1228` (blocked on COORD-185), and the workers' drafts of T-1235 to T-1238 on the local branches
+`w-t1235` and `w-t1238` of the lead's host, not yet on GitHub. State item 8 of `TODO/PROGRESS.md` has the record.
 
 ## Open COORD issues
 
@@ -87,7 +93,9 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #416 (COORD-178) | five asks of T-1173 and T-1199: a shape for `pod-relay`'s HTTP/2 road, one `existing` turn in `pod-ws`, an ECH store in `pod-tls`, `read_own`'s hint, `pod-todo`'s `remap` |
 | #419 (COORD-181) | the second lead's: `pod-relay`'s `rank::order` is not transitive, and a host that lost the race is no failure (T-1216, T-1218) |
 | #420 (COORD-182) | three asks of `pod-derp` from T-1208: one bound for `Dialer::link` across its servers, an event for each server missed, `NOT_HERE` at the home ends it; podssh keeps its bound of 15 s until a tag has them |
-| #423 (COORD-184) | the second lead's report of `gate (ssh)` and `windows` red (the session test after T-1157's title; `node_copy`'s path on Windows): fixed in `a1d525f` and `d2bfaf2`; closes when the gate on `draft/gate-d2bfaf2` passes those jobs |
+| #423 (COORD-184) | `(to podssh)`, the second lead's report of `gate (ssh)` and `windows` red: fixed in `a1d525f`, `d2bfaf2` and `0365748`; closes when the `windows` job of the gate on `draft/gate-0365748` passes |
+| #424 (COORD-185) | `pod-e2e`'s `ends::opening()`: the keys of the session whose target a node opens, for a login by the net's policy; blocks T-1228 |
+| #425 (COORD-186) | `pod-manual`'s `show_with` says nothing for a `PAGER` that cannot start; podssh checks the program itself until a tag has the line |
 
 ## The sessions of PodUtils
 
@@ -111,7 +119,7 @@ Work on a crate that podssh took is done in PodUtils/podcrates (Rule Q3); podssh
 `pod-relay-serve`. Each take is a COORD issue of podssh, mapped in `TODO/issues.md`; the entries'
 `## Done` say what a tag brought.
 
-The next tag is `v0.92.0` (PodUtils/podcrates#325, COORD-180 of podcrates, 2026-12-09: its answers to COORD-170, 171,
+`v0.92.0` is not tagged yet (read on 2026-12-09, evening); it is the next tag (PodUtils/podcrates#325, COORD-180 of podcrates, 2026-12-09: its answers to COORD-170, 171,
 172, 175, 177 and 178). Done there and due at the take: the listening sockets of `pod-hostprobe`
 (PodUtils/podcrates@T-3691), the cover at `/` (PodUtils/podcrates@T-3693), the host in a refused locator's line
 (PodUtils/podcrates@T-3854), the wait after a 409 bounded by the window (PodUtils/podcrates@T-3855: drop podssh's own
@@ -184,9 +192,10 @@ road). Each has a planted run that must fail. The results, with their dates, are
 - **ZeroTier's C++ core** needs Alpine's `g++` and `linux-headers` in the build image (the gate has
   them).
 - **A cloud session's proxy** passes HTTPS alone: raw SSH and other ports go through GitHub Actions.
-- **Pushes:** each push queues a gate on the runners, and a push cancels the gate of the one before
-  it: batch the record's commits and read a commit's gate before the next push. Chain a push on
-  `cargo todo check`'s exit code.
+- **Pushes:** each push to `main` queues a gate behind the one before (off `main` a newer push cancels
+  the older): batch the record's commits and read a commit's gate before the next push. Chain a push on
+  each check's exit code, read directly: `cargo todo check ... | tail -1 && git push` once pushed past a failed check
+  (the pipe's code is `tail`'s).
 - **Starting a run:** check whether the push already started the workflow for
   the commit. The right to dispatch depends on the account that started the session: probe it at
   the start (`AGENTS.md`, "At the start of a session", step 8). If the probe passed, dispatch
