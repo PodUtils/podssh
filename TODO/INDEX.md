@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1137 entries: 2 open, 24 partial, 21 blocked, 1090 done.**
+**1137 entries: 2 open, 23 partial, 22 blocked, 1090 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 5 | 6 | 147 | 158 |
-| P2 | 1 | 12 | 7 | 415 | 435 |
+| P2 | 1 | 11 | 8 | 415 | 435 |
 | P3 | 1 | 7 | 8 | 524 | 540 |
-| **All** | 2 | 24 | 21 | 1090 | 1137 |
+| **All** | 2 | 23 | 22 | 1090 | 1137 |
 
 ## Entries
 
@@ -1179,7 +1179,7 @@ repository and CI).
 | [T-1170](multi.md) | P2 | S | M10 | feature | done | `podssh job events NAME`: JSON lines of a job's states, its child's exit and its forwards |
 | [T-1171](multi.md) | P2 | S | M10 | feature | done | A notification hook when a job reports `blocked`, and OSC 7501 emitted only when asked |
 | [T-1172](copy.md) | P2 | M | M10 | feature | done | An inbox for each session: a terminal or `podssh cp` puts a file on the host and gets its path |
-| [T-1173](ws.md) | P2 | S | M10 | feature | partial | The client's defaults for a web app's look: a browser-shaped HTTP/2 and Encrypted Client Hello where the host has a record |
+| [T-1173](ws.md) | P2 | S | M10 | feature | blocked | The client's defaults for a web app's look: a browser-shaped HTTP/2 and Encrypted Client Hello where the host has a record |
 | [T-1174](ws.md) | P2 | M | M10 | feature | blocked | Padding on by default: the e2e record layer uses `pod-shape` |
 | [T-1175](serve.md) | P2 | S | M10 | feature | done | A neutral unit name by default, and `doctor` says what a prober sees of the relay |
 | [T-1176](relay.md) | P2 | M | M10 | feature | done | Rank the relays by client, relay and target: both legs shown, and a rank kept for each target |

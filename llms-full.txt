@@ -6225,8 +6225,8 @@ podssh node
         pair and the keys.
     --unit-name UNIT
         with --install, --uninstall or --print-unit: the service's name in its
-        manager (the unit of systemd, the label of launchd or the task of
-        Windows) and its description, 1 to 200 of A-Z a-z 0-9 . _ - (default:
+        manager and its description: a unit of systemd, a label of launchd or a
+        task of Windows. It is 1 to 200 of A-Z a-z 0-9 . _ - (default:
         pod-agent-VERB-NAME, dev.pod-agent.VERB.NAME); give --uninstall the
         name that --install had.
     --env-file FILE
@@ -7136,10 +7136,10 @@ podssh funnel
   which podssh does not know. So stdout stays empty, and the first line names
   the tunnel's id. The token is a credential: podssh reads it from FILE only,
   and says it in no line. The funnel reaches the edge as the quick tunnel of
-  podssh node does: QUIC on UDP port 7844 where no proxy is set, else HTTP/2 on
-  TCP port 7844, directly or through HTTPS_PROXY, then inside WARP's tunnel,
-  and last through the relay, as that node's notes say. With --warp it goes
-  inside WARP's tunnel first; it keeps two connections, and connects again
+  podssh node does, as that node's notes say. It tries QUIC on UDP port 7844
+  where no proxy is set, else HTTP/2 on TCP port 7844, directly or through
+  HTTPS_PROXY. Then it tries WARP's tunnel, and last the relay. With --warp it
+  goes inside WARP's tunnel first; it keeps two connections, and connects again
   after a loss with the same name, until Ctrl-C.
 
   --opentunnel publishes through OpenTunnel, a blind TLS tunnel with no account
@@ -7570,18 +7570,18 @@ podssh cp
   --inbox puts one file in a session's inbox on the host: podssh cp --inbox SRC
   HOST:. The inbox is ~/.podssh/inbox/SESSION, made with mode 0700 and never
   through a link. The stored name is the time, a random part and the file's own
-  name, with / and control characters turned into _. The command prints the
-  file's absolute path on the host, alone, on stdout; with --jsonl one object
-  holds path and bytes. --stdin-name NAME reads the bytes from stdin instead,
-  as in cat shot.png | podssh cp --inbox --stdin-name shot.png HOST:. --session
-  NAME picks the session, and default is the one with none. --inbox-max refuses
-  a larger file before it is sent (default 64M), and --inbox-total bounds what
-  the session's inbox holds (default 1G). The host's free space is checked
-  first where the server can say it. The bytes go into a side file that a
-  rename ends, so a broken upload leaves nothing under a stored name. The inbox
-  needs SFTP (exit 69 without). It has no resume, no digest, and none of the
-  other flags of cp. Nothing removes an inbox yet: delete its directory by
-  hand.
+  name, with / and control characters turned into an underscore. The command
+  prints the file's absolute path on the host, alone, on stdout; with --jsonl
+  one object holds path and bytes. --stdin-name NAME reads the bytes from stdin
+  instead, as in cat shot.png | podssh cp --inbox --stdin-name shot.png HOST:.
+  --session NAME picks the session, and default is the one with none.
+  --inbox-max refuses a larger file before it is sent (default 64M), and
+  --inbox-total bounds what the session's inbox holds (default 1G). The host's
+  free space is checked first where the server can say it. The bytes go into a
+  side file that a rename ends, so a broken upload leaves nothing under a
+  stored name. The inbox needs SFTP (exit 69 without). It has no resume, no
+  digest, and none of the other flags of cp. Nothing removes an inbox yet:
+  delete its directory by hand.
 
   -P here is the port, as on scp and sftp. On ssh it is a Tag.
 
@@ -10204,9 +10204,9 @@ podssh doctor
   --quick checks this host, the egress and the relay alone, what each run of
   podssh ssh and podssh proxy needs. It adds the section of each road that the
   run names (--forwarder, --shadowsocks, --via, --vless). It leaves out the
-  quick tunnel's edge (the lines quick tunnel roots, UDP out, edge road and
-  edge relay leg, so that --quick --full makes no QUIC handshake). It also
-  leaves out the line nat, and iroh and tor in a build with them. It leaves out
+  quick tunnel's edge: the lines quick tunnel roots, UDP out, edge road and
+  edge relay leg. So --quick --full makes no QUIC handshake. It also leaves out
+  the line nat, and iroh and tor in a build with them. It leaves out
   OpenTunnel, DERP, the public carriers, the pairs and the net held; its last
   line, sections in the section left out, names them, as ????: checks that did
   not run.
@@ -10334,12 +10334,12 @@ podssh doctor
   of a run share one connection to it, by PODSSH_H2 (podssh relay serve offers
   it; the default relay's edge chooses h2 and offers no extended CONNECT). The
   line is ok, a fact; ???? when the host was not reached; FAIL for a word of
-  PODSSH_H2 that is not auto, yes or no. With --h2-shape WORD (default:
-  PODSSH_H2_SHAPE, else existing), a line http2 shape names the shape's
-  SETTINGS and window, which podssh-ws's h2 road sends. It says that its
-  PRIORITY frames and padded DATA are recorded and not sent through h2 0.4. No
-  session of the run takes that road, whose default is the WebSocket upgrade. A
-  word of --h2-shape that is no shape is a usage error (64); one of
+  PODSSH_H2 that is not auto, yes or no. The line http2 shape names the shape
+  that a run sends. With --h2-shape WORD (default: PODSSH_H2_SHAPE), it names
+  the shape's SETTINGS and window, which podssh-ws's h2 road sends. It says
+  that its PRIORITY frames and padded DATA are recorded and not sent through h2
+  0.4. With no word, it says existing: the forward road sends pod-ws's own
+  SETTINGS. A word of --h2-shape that is no shape is a usage error (64); one of
   PODSSH_H2_SHAPE is a configuration error (78). With --early-data
   0rtt|1rtt|off (default: PODSSH_VLESS_EARLY_DATA), the session of each VLESS
   server offers that early data, and its line names the first write. With
@@ -10351,14 +10351,15 @@ podssh doctor
 
   The line ech, in the section relay, after http2, says what Encrypted Client
   Hello did for the same host. It reads the connection of its /health, with no
-  connection of its own: off, as by default (PODSSH_ECH, or ECH in the settings
-  file, asks for it); the name went sealed, and whether with the retry configs
-  that the server sent; or why its hello named it: the name publishes no list
-  in its HTTPS record, or the read of the record failed. Or the server refused
-  the sealed hello, or one was refused within the last 5 minutes. The line is
-  ok, a fact, as a plain hello reaches the host as before; ???? when no
-  connection to the host was made; FAIL when PODSSH_ECH=strict sent no plain
-  hello.
+  connection of its own. It names the choice of the run (PODSSH_ECH: auto by
+  default, yes, no or strict) and whether the host publishes a list in its
+  HTTPS record. Then: the name went sealed, and whether with the retry configs
+  that the server sent; or why its hello named it: no list, or a read of the
+  record that failed or that auto did not make (a reserved or a pinned name).
+  Or the server refused the sealed hello, or one was refused within the last 5
+  minutes. The line is ok, a fact, as a plain hello reaches the host as before;
+  ???? when no connection to the host was made; FAIL when PODSSH_ECH=strict
+  sent no plain hello.
 
   --probe HOST[:PORT] checks this host, then what a prober sees of HOST, and
   nothing else. It sends one request for / with no token, through HTTPS_PROXY.
@@ -10465,10 +10466,10 @@ podssh doctor
   tries them: port 7844 directly or through the proxy, else, in a build with
   the feature warp and with a device of WARP kept, inside WARP's tunnel; doctor
   registers no device, and keeps a new key of WARP's endpoint, read from WARP's
-  API, as a run of warp:// keeps it. Its line edge relay leg, in the section
-  relay with --full, says whether the relay opens port 7844 of the edge and the
-  edge answers TLS inside it, and in what time. That is the node's last road,
-  for a host whose egress is TCP 80 and 443 alone; nothing is registered.
+  API, as a run of warp:// keeps it. With --full, the section relay has the
+  line edge relay leg. It says whether the relay opens port 7844 of the edge
+  and the edge answers TLS inside it, and in what time. That is the node's last
+  road, for a host whose egress is TCP 80 and 443 alone; nothing is registered.
 
   With --full, the relay section adds login: podssh logs in to github.com
   through the relay as git, with an Ed25519 key made for the check and never
@@ -13017,8 +13018,9 @@ podssh serve
   so ssh-add -l fails and does not hang. At most 8 connections to the socket
   are served at once, each for 5 minutes at most. A channel that the client
   does not confirm in 10 s is refused. A key with no-agent-forwarding, or a
-  certificate without permit-agent-forwarding, gets no socket. serve's own
-  SSH_AUTH_SOCK never reaches a shell that has one.
+  certificate without permit-agent-forwarding, gets no socket. PODSSH_LISTEN=no
+  gives no socket either. serve's own SSH_AUTH_SOCK never reaches a shell that
+  has one.
 
   POLICY: with --policy FILE, podssh serve judges each client's algorithms,
   before authentication. The file must say client policy = true; another is
@@ -13487,8 +13489,8 @@ podssh serve
         XDG_RUNTIME_DIR, /run/user/UID by the number.
     --unit-name UNIT
         with --install, --uninstall or --print-unit: the service's name in its
-        manager (the unit of systemd, the label of launchd or the task of
-        Windows) and its description, 1 to 200 of A-Z a-z 0-9 . _ - (default:
+        manager and its description: a unit of systemd, a label of launchd or a
+        task of Windows. It is 1 to 200 of A-Z a-z 0-9 . _ - (default:
         pod-agent-VERB-NAME, dev.pod-agent.VERB.NAME); give --uninstall the
         name that --install had.
     --env-file FILE
@@ -13956,10 +13958,10 @@ THE RELAY
       than 12 months. podssh offers TLS 1.3 first, and TLS 1.2 with ECDHE and
       AES-GCM or ChaCha20-Poly1305, for a proxy that intercepts TLS and speaks
       only 1.2; a server that speaks 1.3 gets 1.3, and a fall to 1.2 cannot be
-      forced. There is no CBC suite and no RSA key exchange. Each hello names
-      its host in the clear, unless PODSSH_ECH or ECH in the settings file asks
-      for Encrypted Client Hello: then the name of a host that publishes a list
-      in its HTTPS record goes sealed, over TLS 1.3 alone (see ENVIRONMENT).
+      forced. There is no CBC suite and no RSA key exchange. By default
+      (PODSSH_ECH=auto), Encrypted Client Hello seals the name of a host whose
+      HTTPS record publishes a list. It does so over TLS 1.3 alone; another
+      hello names its host in the clear (see ENVIRONMENT).
   Idle limit
       The relay closes a session after 180 s with no traffic. podssh ssh sends
       a keepalive every 60 s. With OpenSSH, set ServerAliveInterval below 180.
@@ -14215,12 +14217,6 @@ ENVIRONMENT
       Set by xterm and by VTE: podssh ssh shows the notice of a silent node in
       the window's title of such a terminal, but inside tmux or screen. The
       title is saved first on its stack of titles.
-  PODSSH_SESSION_BUDGET
-      Lowers the bytes that podssh cp and mv carry in one relay session before
-      they open a new one, for a relay with smaller limits: a whole number of
-      bytes, 1048576 at least. It never raises the budget of THE RELAY's
-      session limits; another value is ignored. It also bounds the sessions of
-      the relay client.
   PODSSH_SHELL_ID
       Set by a far end that keeps shells in each shell that it starts: the
       shell's id there. podssh ssh --attach sends it, so that the far end
@@ -14818,8 +14814,10 @@ ENVIRONMENT
       window, the fields' order, PRIORITY and padding. existing is the road's
       own, browser is Chrome's, firefox is Firefox's; PRIORITY and padded DATA
       are recorded and not sent through h2 0.4. The road is podssh-ws's
-      h2_road; the default session road, the WebSocket upgrade, does not read
-      it.
+      h2_road, whose default is browser. The forward road of a session that
+      names no shape does not read it, and sends existing. The SETTINGS travel
+      inside TLS: a passive observer does not see them, and a box that ends TLS
+      does.
   PODSSH_VLESS_EARLY_DATA
       Early data on the VLESS road: 0rtt announces the link's ed size while its
       nonce is new, 1rtt is the fallback from the start, off (the default)
@@ -14932,25 +14930,23 @@ ENVIRONMENT
       the line asks none, and says so as ????. Unset or empty: the two by
       default. Another value is a configuration error (78), before any probe.
   PODSSH_ECH
-      Encrypted Client Hello. yes: the name of each host that podssh reaches
-      over TLS by a name goes sealed inside the hello. It does so where the
-      name's HTTPS record publishes a list (its ech parameter). The hello in
-      the clear then names the list's public name instead. The record is read
-      before the connection, from the resolvers of DNS over HTTPS, through
-      HTTPS_PROXY as each road dials; it is read once for each name and its TTL
-      (30 s at least, 300 s with none); a name with no list, or whose read
-      failed, goes plain and is asked again 30 s later. A server that refuses
-      the sealed hello with retry configs gets one more hello with them; any
-      other refusal goes on with a plain hello, which names the host, and the
-      name is left alone for 5 minutes. strict: as yes, but no plain hello ever
-      goes to a name that was to be sealed; the connection fails, with why (the
-      cleartext road, which PODSSH_CLEARTEXT=no turns off, still names the
-      host). no, unset or empty: nothing is sealed and no record is read, the
-      default. Over ECH of the settings file; another word is a configuration
-      error (78). A proxy is still given the host's name in its CONNECT, and
-      the address stays visible; never to an address, nor with a TLS
-      configuration that a caller of the library gave. podssh doctor's line ech
-      says what it did.
+      Encrypted Client Hello. auto, the default: a host name goes sealed inside
+      the TLS hello where its HTTPS record publishes a list (its ech
+      parameter). The hello in the clear then names the list's public name. The
+      record is read before the connection from the resolvers of DNS over
+      HTTPS, through HTTPS_PROXY, within 1.5 s; never for a name of a reserved
+      suffix (.test, .local and the like) or one that --relay-addr pins. No
+      list, a read that failed or took too long, and a refusal each give a
+      plain hello, which names the host, never an error. A list is kept for its
+      TTL (30 s at least), a miss for 30 s. Retry configs of a server get one
+      more sealed hello; another refusal leaves the name alone for 5 minutes.
+      yes: as auto, with a read of 4 s and no name skipped. strict: as yes, but
+      the connection fails, with why, where a plain hello would go (the
+      cleartext road still names the host). no: nothing is sealed and no record
+      is read. Over ECH of the settings file; another word is a configuration
+      error (78). A proxy still gets the name in its CONNECT, the address stays
+      visible, and a proxy that ends TLS sees each name: this is no claim of
+      stealth. podssh doctor's line ech says what it did.
   INVOCATION_ID, WSL_DISTRO_NAME, TERMUX_VERSION
       Read, never set, by --detach and -f, each to say before the run goes to
       the background what may end it there: a unit of systemd that started it,
@@ -15044,6 +15040,12 @@ ENVIRONMENT
       podssh ssh, which wins: a private file (see FILES). podssh sends the
       lease in the place of a relay token, to that host alone. A file that
       cannot be used is a configuration error (78). An empty value is no value.
+  PODSSH_SESSION_BUDGET
+      Lowers the bytes that podssh cp and mv carry in one relay session before
+      they open a new one, for a relay with smaller limits: a whole number of
+      bytes, 1048576 at least. It never raises the budget of THE RELAY's
+      session limits; another value is ignored. It bounds each relay session of
+      the run too.
   PODSSH_DEVTUNNEL_TOKEN_FILE
       The file of your token of Microsoft Dev Tunnels, for a devtunnel://
       destination and podssh doctor --devtunnel (see FILES). Unset or empty
@@ -16755,16 +16757,18 @@ node's certificate by its name, then the node's key in the channel.
 
 Each TLS hello names its host in the clear, so what reads hellos on the way
 (an inspecting middlebox, an allowlist of names) learns which relay host or
-server podssh reaches. With `PODSSH_ECH=yes`, or `ECH yes` in the settings
-file (T-642), a name whose `HTTPS` record publishes a list goes sealed inside
-the hello, under the list's key (HPKE of RFC 9180, podssh's own), and the
-hello in the clear names the list's public name. The record is read by DNS
-over HTTPS, inside TLS to the resolver, so the question does not show the
-name either. It hides the name alone: a proxy is given the name in its
-CONNECT; the address, the times and the sizes stay; a resolver that answers
-falsely, or a network that stops the read or the sealed hello, leaves the
-hello plain, which `PODSSH_ECH=strict` refuses instead. It is off by
-default, as the read is one more connection before the session's.
+server podssh reaches. By default (`PODSSH_ECH=auto`, T-1173), a name whose
+`HTTPS` record publishes a list goes sealed inside the hello (T-642), under
+the list's key (HPKE of RFC 9180, podssh's own); the hello in the clear
+names the list's public name. The record is read by DNS over HTTPS, inside
+TLS to the resolver, so the question does not show the name either. It
+hides the name alone: a proxy is given the name in its CONNECT; the
+address, the times and the sizes stay; a resolver that answers falsely, or
+a network that stops the read or the sealed hello, leaves the hello plain,
+which `PODSSH_ECH=strict` refuses instead. A proxy that ends TLS sees each
+name: this is no claim of stealth. The read is one more connection before
+the session's, 1.5 s at most under `auto`, and none for a reserved name or
+one that `--relay-addr` pins; `PODSSH_ECH=no` makes none.
 
 The host-key check makes a relay in the middle safe:
 
@@ -16942,7 +16946,7 @@ Each rule is implemented.
   public STUN servers in turn (Cloudflare's and Google's by default, or those
   of `PODSSH_STUN`), takes only their answers, and closes it within seconds;
   the request carries nothing of the host but its address, and
-  `PODSSH_STUN=no` sends none. With `PODSSH_ECH` (T-642), a connection to a
+  `PODSSH_STUN=no` sends none. Unless `PODSSH_ECH=no` (T-642, T-1173), a connection to a
   name is preceded by one read of its `HTTPS` record from a resolver of DNS
   over HTTPS, through the proxy when one is set, once for each name and
   TTL, and never beside the connection. The iroh road, in a

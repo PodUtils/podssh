@@ -2324,7 +2324,7 @@ The test target `doh_wire`, the tests `resolve` of the library and the fixtures 
 A host whose clock is wrong sees each certificate as expired, or as not valid yet. `doctor` says
 that certificates are checked against this host's clock, and gives its reading; `ssh`, `proxy`
 and each other command print rustls's words alone. An error should tell what to do
-(`docs/architecture.md:350`).
+(`docs/architecture.md:351`).
 
 ## Premise
 
@@ -4358,7 +4358,7 @@ before the system resolver, and optionally a typed hint in `Unresolved`.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** partial
+**Status:** blocked
 
 ## Problem
 
@@ -4367,20 +4367,21 @@ off, so a prober that watches the first flight sees a client that no browser is.
 
 ## Premise
 
-- Read: the HTTP/2 shape is `existing` when `PODSSH_H2_SHAPE` is not set; `browser` and `firefox` are
-  there as data (`crates/podssh-ws/src/h2_road/mod.rs:95`, T-763).
-- Read: ECH is off unless `PODSSH_ECH` or the settings file's `ECH` say so (`crates/podssh-cli/src/pins.rs:51`).
+- Read, at `a9aa03fc`: the HTTP/2 shape is `existing` when `PODSSH_H2_SHAPE` is not set; `browser` and `firefox` are
+  there as data (`crates/podssh-ws/src/h2_road/mod.rs`, line 95 at `a9aa03fc`, T-763).
+- Read, at `a9aa03fc`: ECH is off unless `PODSSH_ECH` or the settings file's `ECH` say so
+  (`crates/podssh-cli/src/pins.rs`, line 51 at `a9aa03fc`).
 - The server's side (the cover site, a neutral relay hostname, padding) is T-1174 and T-1175; the relay's name and its
   cover page belong to the deployment, which podcrates owns under its ruling "Relays".
 
 ## Approach
 
-1. The default shape becomes `browser`; `existing` stays by name, for a relay that refuses it. A relay that refuses the
-   browser shape makes the client try `existing` once, with a line at `-v`.
-2. ECH goes to `auto`: used for a host that publishes a record, never an error where there is none; `strict` and
-   `off` stay.
+1. The default shape of podssh's own HTTP/2 road becomes `browser`; `existing` stays by name. The road of a session
+   that names no shape is pod-relay's, which takes no shape: its default waits for podcrates (see the Correction).
+2. ECH goes to `auto` for the command line: used for a host that publishes a record, never an error where there is
+   none; `yes`, `strict` and `off` stay.
 3. `doctor` says which shape and which ECH mode a run will use, and whether the relay host published a record
-   (`crates/podssh-cli/src/doctor/ech.rs:26` has the line for the mode).
+   (`crates/podssh-cli/src/doctor/ech.rs:31` has the line for the mode).
 4. The docs say what this does and does not do: a TLS-terminating proxy still breaks the edge, and nothing here is
    a claim of stealth.
 
@@ -4394,16 +4395,59 @@ default (a host with no record could not connect).
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-ws --lib h2_road
+cargo test -p podssh-ws --lib ech
 cargo test -p podssh-cli --lib doctor::ech
 ```
 
-- A table test of the defaults and their fallbacks; a stand-in relay that refuses the browser shape gets one
-  `existing` retry. UNVERIFIED: the live relay accepts the browser shape.
+- A table test of the words and their modes, of the reserved names, and of the bound of a read that hangs under
+  `auto` (a paused clock); a table test of the `doctor` line for each choice and outcome; the browser shape against
+  podssh's own relay role (`relay_serve_h2`). UNVERIFIED: the live relay accepts the browser shape; a sealed hello
+  to the live relay.
+- At the take of podcrates' answer: a stand-in relay that ends the browser shape's connection gets one `existing`
+  connection before HTTP/1.1, and a session that names no shape sends `browser`.
 
-## Done
+## Blocker
 
-Partial, 2026-12-09: held by the second lead (the session started 2026-12-09 09:47 UTC, COORD-173, #411); work in progress.
+podcrates: COORD-178 (#416), asks 1 and 2. pod-relay's forward road takes no HTTP/2 shape (`Settings::h2_shape`), so a
+session that names no shape sends `existing`; and pod-ws ends a refused shape on HTTP/1.1 with no `existing` turn. podssh
+sets `browser` as the default of each session once a tag of podcrates has both.
 
+## Correction
+
+Read, 2026-12-09, at `a9aa03fc` and PodUtils/podcrates at `v0.88.0`:
+
+- The shape reaches a session only on podssh's own road (`crates/podssh-cli/src/h2_road.rs:22`), which a run takes
+  only with `--h2-shape` or `PODSSH_H2_SHAPE`, to the first relay host alone, with no failover, no resumable layer and
+  no QUIC. A run that names no shape opens its session by pod-relay's opener (`crates/podssh-relay/src/h2_road.rs:5`
+  re-exports it), whose road calls `pod_ws::h2_road::connect`, which sends `Shape::existing()`; pod-relay has no
+  setting of a shape (PodUtils/podcrates:crates/pod-relay/src/h2_road.rs). With `PODSSH_H2` unset, that road is
+  offered to a relay host that the user named; the default relay takes the upgrade of HTTP/1.1 alone. A default of
+  `browser` for each session is therefore a change of pod-relay, a taken crate: an ask of podcrates.
+- A relay that refuses a shape costs no session: pod-ws goes to HTTP/1.1 after a 4xx, a reset of the CONNECT, or
+  two connections that ended under it (PodUtils/podcrates:crates/pod-ws/src/h2_road/mod.rs, `connect_link_with`).
+  The one try of `existing` before HTTP/1.1 belongs in that loop: an ask of podcrates. A retry in podssh after the
+  session opened on HTTP/1.1 would open a second session, which dials the target twice.
+- pod-tls has no `auto`: its `On` is that behaviour (a list where one is published, a plain hello where there is
+  none, a plain hello after a refusal; PodUtils/podcrates:crates/pod-tls/src/ech/mod.rs). podssh's `auto` is `On`
+  with podssh's bounds (`crates/podssh-ws/src/ech.rs`): a read within 1.5 s, held by podssh's own timeout; no read for
+  a name of a reserved suffix or one that `--relay-addr` pins; and the VLESS road of `--early-data` keeps its own
+  hello. A library's caller still gets `no` until it sets a choice.
+- The ECH default replaces T-642's call "ECH only when asked", which the operator confirmed under Q86 on
+  2026-11-15; the owner's request in GitHub #400 is the new word. Its row in `docs/decisions.md` is the lead's.
+
+What is done (2026-12-09): 2026-12-09, merged on `main` by the second lead (COORD-173, #411). Done in
+podssh: items 2 to 4, and item 1 for podssh's own road. ECH is `auto` by default (`crates/podssh-cli/src/pins.rs`);
+`PODSSH_ECH` and the settings file's `ECH` take `auto`, `yes`, `no` and `strict`; `doctor` names the shape of a run
+(a line `http2 shape` in each run) and the ECH choice with whether the host published a list; the manual, `docs/cli.md`,
+`docs/architecture.md` and `SECURITY.md` say what it does and that it is no claim of stealth. Measured on Linux x86_64:
+`cargo test -p podssh-ws --no-fail-fast` passed (80 in the library); `cargo test -p podssh-cli --lib --no-fail-fast`
+passed (1608); the targets `doctor*`, `h2_each_cli`, `h2_shape_cli`, `settings`, `http_road_cli` and `relay` of
+podssh-cli passed; `cargo test -p podssh-relay --features serve,plain-ws --test relay_serve_h2 --test h2_fallback`
+passed, the browser shape against podssh's own relay role included. Waits: the default shape of a session that names
+no shape, and the one `existing` connection before HTTP/1.1, which wait for podcrates (the Correction). The read of the
+host's HTTPS record under `auto` is the twelfth exception of the rule of one outbound connection (`AGENTS.md`, section 5;
+the row of #400 in `docs/decisions.md`). Merged on `main` after the take of `v0.91.0`: the same checks passed again
+(fmt, clippy, `podssh-ws`, `podssh-cli --lib` 1619, the 19 targets above, `relay_serve_h2` and `h2_fallback`).
 
 # T-1174: Padding on by default: the e2e record layer uses `pod-shape`
 

@@ -550,7 +550,7 @@ that client: bytes captured from the real program (`AGENTS.md`, section 6, rule 
 ## Approach
 
 1. Add `podssh config import FORMAT FILE` (Decision). It writes `Host` blocks to stdout and a
-   summary to stderr (`docs/architecture.md:348-349`). It never writes `~/.ssh/config`; the user
+   summary to stderr (`docs/architecture.md:349-350`). It never writes `~/.ssh/config`; the user
    adds the output.
 2. First the formats that need no new crate: the Ansible INI inventory (`ansible_host`,
    `ansible_user`, `ansible_port`), Remmina `.remmina` files and MobaXterm sessions (INI), PuTTY
@@ -677,10 +677,10 @@ go through one function since T-231 (`crates/podssh-cli/src/relay_settings.rs:67
 `crates/podssh-cli/src/proxy.rs:280-283`. Trust (`--ca-file`, then `SSL_CERT_FILE`) in
 `crates/podssh-cli/src/ssh/resolve.rs`, lines 328-331 at `99743e6`, `crates/podssh-cli/src/doctor/mod.rs:238-257` and
 `crates/podssh-cli/src/proxy.rs`, lines 100-104 at `99743e6`. The pins of the flag and of the variable add up
-(`crates/podssh-cli/src/pins.rs:15-42`). The token cache uses the user's
+(`crates/podssh-cli/src/pins.rs:17-45`). The token cache uses the user's
 cache directory first, after the directory of `PODSSH_CACHE_DIR` (T-243;
 `crates/podssh-relay/src/cache/dirs.rs:145-241`). The decision named the
-configuration directory first; the operator corrected it on 2026-10-08 (`docs/decisions.md:119`, T-243).
+configuration directory first; the operator corrected it on 2026-10-08 (`docs/decisions.md:120`, T-243).
 
 ## Approach
 
@@ -753,15 +753,15 @@ the file before the variable; the precedence test fails.
 
 ## Done
 
-2026-10-12. The settings file in `crates/podssh-cli/src/settings.rs:1-384`:
+2026-10-12. The settings file in `crates/podssh-cli/src/settings.rs:1-385`:
 its places at `crates/podssh-cli/src/settings.rs:150-173`, its checks at
 `crates/podssh-cli/src/settings.rs:196-220`, its lines at
-`crates/podssh-cli/src/settings.rs:222-368`; the relay hosts and the
+`crates/podssh-cli/src/settings.rs:222-369`; the relay hosts and the
 failover below the flag and the variable at
 `crates/podssh-cli/src/relay_settings.rs:79-108` and
 `crates/podssh-cli/src/relay_settings.rs:153-163`, the pins and the refusal
-of a bad file at `crates/podssh-cli/src/pins.rs:13-42`, the CA file at
-`crates/podssh-cli/src/settings.rs:370-380` and, for `podssh ssh`,
+of a bad file at `crates/podssh-cli/src/pins.rs:15-45`, the CA file at
+`crates/podssh-cli/src/settings.rs:371-381` and, for `podssh ssh`,
 `crates/podssh-cli/src/ssh/resolve.rs:106-110`; `status` at
 `crates/podssh-cli/src/status.rs:80` and
 `crates/podssh-cli/src/status.rs:96`, `doctor` at

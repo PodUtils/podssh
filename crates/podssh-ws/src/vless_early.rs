@@ -146,10 +146,11 @@ pub async fn open(server: &Server, host: &str, port: u16, dial: &Dial) -> Result
 }
 
 /// Whether this module opens `server` for `dial`: a WebSocket over TLS, with
-/// a nonce, and a name that ECH would not seal. Another road is pod-egress's
-/// as it was.
+/// a nonce, and a name that ECH, where the user asked for it, would not
+/// seal; the default `auto` leaves this road as it was (T-1173). Another
+/// road is pod-egress's as it was.
 fn early_road(server: &Server, dial: &Dial) -> bool {
-    server.tls && server.transport == Transport::Ws && !crate::ech::wanted(&server.sni, &dial.trust)
+    server.tls && server.transport == Transport::Ws && !crate::ech::asked_for(&server.sni, &dial.trust)
 }
 
 /// pod-egress's session in this module's shape: it sends no TLS early data,

@@ -51,7 +51,7 @@ a self node with no home region (`crates/podssh-cli/src/ts.rs`, lines 288-320 at
    a later send must not panic.
 3. With no `--timeout` (a terminal), limit the first map wait by `--ts-wait-allowlist`, else by a
    named constant of 20 s, "a design constant, not a measurement", as at
-   `crates/podssh-cli/src/ts.rs`, lines 298-301 at `4c3b456`. The default stays fail-fast (`docs/decisions.md:113`).
+   `crates/podssh-cli/src/ts.rs`, lines 298-301 at `4c3b456`. The default stays fail-fast (`docs/decisions.md:114`).
 4. Apply the same limit to the address wait in `Device::tcp_connect`
    (`vendor/tailscale-rs/src/lib.rs:308-312`). Keep one message and exit 78 for "no map in time".
 5. Correct the two comments, and update `docs/STATUS.md`, line 307 at `7aa955a` in the same commit.
@@ -232,7 +232,7 @@ Read, at `c17e64f`: `probe` returns `Ok` for `Tcp` and `Relay` when `has_key` is
 (`crates/podssh-ts/src/chain.rs` lines 44-61), which `podssh ts` always sets
 (`crates/podssh-cli/src/ts.rs` line 136). The first ready mode of `tcp`, `relay` wins
 (`crates/podssh-ts/src/chain.rs` lines 63-76), and a test asserts it (`crates/podssh-ts/tests/chain.rs`
-lines 26-31). The decided chain is tun, socks, tcp, relay (`docs/decisions.md:113`), and the rule is to probe
+lines 26-31). The decided chain is tun, socks, tcp, relay (`docs/decisions.md:114`), and the rule is to probe
 before use (`docs/target-environment.md:116-118`).
 
 Read, at `c17e64f`: `ephemeral` goes into the register request (`crates/podssh-ts/src/node.rs` line
@@ -382,7 +382,7 @@ WebSocket mode with no pin (`vendor/tailscale-rs/ts_derp/src/client.rs:141-147`)
 
 Read, at `0b6f4b8`: `podssh ts` takes the proxy from `--ts-proxy` only (`crates/podssh-cli/src/ts.rs`
 lines 176-207), against the manual (`crates/podssh-cli/src/man/facts.rs:46-64`), the rule at
-`docs/target-environment.md:93-96` and `SECURITY.md:190-198`. A URL with no port means 80 in podssh
+`docs/target-environment.md:93-96` and `SECURITY.md:192-200`. A URL with no port means 80 in podssh
 (`PodUtils/podssh:crates/podssh-ws/src/proxy.rs:114`) but 8080 in the fork (`vendor/tailscale-rs/ts_http_util/src/proxy.rs`, lines
 39-41 at `0b6f4b8`).
 Not measured: whether the proxy of a sandbox allows `tcp.ts.relay.ajam.dev:443` (`docs/tailscale.md:182-183`).
@@ -543,7 +543,7 @@ checks allowed (`crates/podssh-ws/src/client.rs:42-43`, `docs/relay.md:608-610`)
 2. Wait with podssh's backoff, passed in `RuntimeOptions`; count from 1 after a link of 60 s. With
    a pin, each region dials the relay with one key (`vendor/tailscale-rs/ts_runtime/src/multiderp/uniderp.rs:333-340`):
    two sockets must not replace each other for ever (`crates/podssh-ts/src/classify.rs:3-6`).
-3. Do not retry `1008 "not authorized"`, except under `--ts-wait-allowlist` (`docs/decisions.md:113`);
+3. Do not retry `1008 "not authorized"`, except under `--ts-wait-allowlist` (`docs/decisions.md:114`);
    it goes to the state of T-105. The inactivity close of a region that is not home is no error
    (`vendor/tailscale-rs/ts_runtime/src/multiderp/uniderp.rs:404-409`).
 4. Ping every 10 s; three silent intervals mean a dead link, after the relay answered one ping.

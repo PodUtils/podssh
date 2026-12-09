@@ -22,6 +22,10 @@ pub static POOL: Pool = Pool::new();
 /// The variable that chooses the shape of the HTTP/2 that this road sends.
 pub const SHAPE_ENV: &str = "PODSSH_H2_SHAPE";
 
+/// The shape of this road where nothing names one (T-1173): Chrome's.
+/// `existing`, pod-ws's own, stays by its name.
+pub const DEFAULT_SHAPE: &str = "browser";
+
 /// The shape that the command line chose, once, before the run.
 static CHOSEN: OnceLock<Shape> = OnceLock::new();
 
@@ -83,8 +87,8 @@ pub async fn connect_on(
     pod_ws::h2_road::connect_with(pool, &config.pod(), token, shape).await
 }
 
-/// The shape that [`SHAPE_ENV`] names: `existing` (the default), `browser`
-/// or `firefox`; another word is refused with why.
+/// The shape that [`SHAPE_ENV`] names: `existing`, `browser` (the default,
+/// [`DEFAULT_SHAPE`]) or `firefox`; another word is refused with why.
 pub fn shape_from_env() -> Result<Shape, String> {
     shape_of(std::env::var(SHAPE_ENV).ok().as_deref())
 }
@@ -92,7 +96,7 @@ pub fn shape_from_env() -> Result<Shape, String> {
 /// [`shape_from_env`] of `value`, which a test gives.
 pub fn shape_of(value: Option<&str>) -> Result<Shape, String> {
     match value.map(str::trim).filter(|v| !v.is_empty()) {
-        None => Ok(Shape::existing()),
+        None => shape_of(Some(DEFAULT_SHAPE)),
         Some(word) => match word.to_ascii_lowercase().as_str() {
             "existing" => Ok(Shape::existing()),
             "browser" => Ok(Shape::browser()),
@@ -120,14 +124,22 @@ pub async fn probe(
 mod tests {
     use super::*;
 
-    /// H2-1: the shape is chosen by its name, the default is the road's own,
-    /// and another word is refused with the variable's name.
+    /// H2-1: the shape is chosen by its name, the default is Chrome's
+    /// (T-1173) with pod-ws's own kept by name, and another word is refused
+    /// with the variable's name.
     #[test]
     fn the_shape_is_chosen_by_its_name_and_another_word_is_refused() {
-        assert_eq!(shape_of(None), Ok(Shape::existing()));
-        assert_eq!(shape_of(Some(" browser ")), Ok(Shape::browser()));
-        assert_eq!(shape_of(Some("FIREFOX")), Ok(Shape::firefox()));
-        assert_eq!(shape_of(Some("existing")), Ok(Shape::existing()));
+        let table = [
+            (None, Shape::browser()),
+            (Some(" "), Shape::browser()),
+            (Some(" browser "), Shape::browser()),
+            (Some("FIREFOX"), Shape::firefox()),
+            (Some("existing"), Shape::existing()),
+        ];
+        for (word, shape) in table {
+            assert_eq!(shape_of(word), Ok(shape), "{word:?}");
+        }
+        assert_ne!(Shape::browser(), Shape::existing(), "the default is not pod-ws's own shape");
         let refused = shape_of(Some("chrome-58")).unwrap_err();
         assert!(refused.starts_with("PODSSH_H2_SHAPE: existing, browser or firefox"), "{refused}");
         assert!(choose("  ").is_err(), "an empty word is not the default");

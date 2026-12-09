@@ -420,7 +420,7 @@ These rules come from [docs/decisions.md](docs/decisions.md).
    not bind, listen, or use loopback helpers. (`podssh doctor` binds a
    socket to test the host, listens once with a backlog of 1, accepts
    nothing, and closes it at once; never with `PODSSH_LISTEN=no`, Q53.)
-   Eleven exceptions:
+   Twelve exceptions:
    1. a listener that the user asks for, when a probe at run time allows
       the bind;
    2. a race between relay hosts, which can open a second connection for a
@@ -452,6 +452,11 @@ These rules come from [docs/decisions.md](docs/decisions.md).
    11. UDP datagrams to a resolver for the DNS road, only with
       `--carrier dns:FILE` or `doctor --dns-zone ZONE`, after a probe found
       UDP out, at most 20 queries a second (Q107).
+   12. under Encrypted Client Hello `auto`, the default (GitHub #400), a
+      read of a relay host's HTTPS record from a resolver of DNS over HTTPS
+      through `HTTPS_PROXY`, before the session's connection: once for each
+      name and TTL in a process, within 1.5 s, none for a reserved name or
+      one that `--relay-addr` pins, and none with `PODSSH_ECH=no`.
 3. Do not use `LD_PRELOAD` or shims in other processes. Start another
    program only when the user names it (`SSH_ASKPASS`, `PAGER`) or a probe
    found it (`less` for `podssh man` on a terminal). A tty in user space for

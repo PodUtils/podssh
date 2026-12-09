@@ -114,9 +114,10 @@ pub(super) const DOCTOR_HTTP2: &str = "The line http2, in the section relay, aft
      extended CONNECT, with its streams at once; then whether the sessions of a run share one connection to it, by \
      PODSSH_H2 (podssh relay serve offers it; the default relay's edge chooses h2 and offers no extended CONNECT). The \
      line is ok, a fact; ???? when the host was not reached; FAIL for a word of PODSSH_H2 that is not auto, yes or no. \
-     With --h2-shape WORD (default: PODSSH_H2_SHAPE, else existing), a line http2 shape names the shape's SETTINGS \
-     and window, which podssh-ws's h2 road sends. It says that its PRIORITY frames and padded DATA are recorded \
-     and not sent through h2 0.4. No session of the run takes that road, whose default is the WebSocket upgrade. \
+     The line http2 shape names the shape that a run sends. With --h2-shape WORD (default: PODSSH_H2_SHAPE), it \
+     names the shape's SETTINGS and window, which podssh-ws's h2 road sends. It says that its PRIORITY frames and \
+     padded DATA are recorded and not sent through h2 0.4. With no word, it says existing: the forward road sends \
+     pod-ws's own SETTINGS. \
      A word of --h2-shape that is no shape is a usage error (64); one of PODSSH_H2_SHAPE is a configuration error \
      (78). \
      With --early-data 0rtt|1rtt|off (default: PODSSH_VLESS_EARLY_DATA), the \
@@ -128,10 +129,11 @@ pub(super) const DOCTOR_HTTP2: &str = "The line http2, in the section relay, aft
 
 pub(super) const DOCTOR_ECH: &str =
     "The line ech, in the section relay, after http2, says what Encrypted Client Hello \
-     did for the same host. It reads the connection of its /health, with no connection of its own: off, as by default \
-     (PODSSH_ECH, or ECH in the settings file, asks for it); the name went sealed, and whether with the retry configs \
-     that the server sent; or why its hello named it: the name publishes no list in its HTTPS record, or the read of \
-     the record failed. Or the server refused the sealed hello, or one was refused within the last 5 minutes. The line \
+     did for the same host. It reads the connection of its /health, with no connection of its own. It names the \
+     choice of the run (PODSSH_ECH: auto by default, yes, no or strict) and whether the host publishes a list in its \
+     HTTPS record. Then: the name went sealed, and whether with the retry configs that the server sent; or why its \
+     hello named it: no list, or a read of the record that failed or that auto did not make (a reserved or a pinned \
+     name). Or the server refused the sealed hello, or one was refused within the last 5 minutes. The line \
      is ok, a fact, as a plain hello reaches the host as before; ???? when no connection to the host was made; FAIL \
      when PODSSH_ECH=strict sent no plain hello.";
 

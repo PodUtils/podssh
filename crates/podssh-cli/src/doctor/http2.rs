@@ -21,12 +21,22 @@ use super::Report;
 pub(super) async fn check(report: &mut Report<'_>, relay: &Relay, explicit: bool, trust: &Trust, timeout: Duration) {
     let offered = probe(&relay.host, relay.port, trust, timeout).await;
     report.line("http2", verdict(&relay.host, offered, podssh_relay::h2_road::from_env(), explicit));
-    // H2-2: the client's shape, where the user chose one: the SETTINGS and
-    // their order, the window and the fields. The PRIORITY frames and the
-    // padding of a large DATA frame are recorded in the shape and are not
-    // sent through h2 0.4; the line says that, so it claims no more.
-    if let Some(shape) = named_shape() {
-        report.line("http2 shape", shape);
+    // H2-2: the client's shape that a run sends: where the user chose one,
+    // its SETTINGS and their order, the window and the fields. The PRIORITY
+    // frames and the padding of a large DATA frame are recorded in the shape
+    // and are not sent through h2 0.4; the line says that, so it claims no
+    // more. Where none was chosen, the line says what the forward road sends
+    // (T-1173).
+    report.line("http2 shape", named_shape().unwrap_or_else(unnamed_shape));
+}
+
+/// The line where no shape was chosen: the forward road (`pod-relay`'s)
+/// sends pod-ws's own SETTINGS, and takes no shape.
+fn unnamed_shape() -> Verdict {
+    Verdict::Ok {
+        detail: "existing: no shape was chosen, so the road of each session sends pod-ws's own SETTINGS; --h2-shape \
+                 browser sends Chrome's on podssh's own road, to the first relay host alone"
+            .into(),
     }
 }
 
@@ -157,6 +167,8 @@ mod tests {
         let firefox = named_shape_of(Some("firefox"));
         assert!(matches!(&firefox, Some(Verdict::Ok { detail }) if detail.contains("5 PRIORITY")), "{firefox:?}");
         assert!(named_shape_of(None).is_none());
+        let unnamed = unnamed_shape();
+        assert!(matches!(&unnamed, Verdict::Ok { detail } if detail.starts_with("existing: no shape was chosen")));
         let bad = named_shape_of(Some("safari"));
         assert!(matches!(&bad, Some(Verdict::Failed { detail }) if detail.starts_with("PODSSH_H2_SHAPE")), "{bad:?}");
     }
