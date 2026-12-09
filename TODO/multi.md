@@ -2848,7 +2848,7 @@ relay reaches; nothing reports the far side.
   exec (`crates/podssh-cli/src/health/mod.rs:182-232`, the login and the exec as this entry's
   change split them).
 - Read: what a preflight asks is in podssh already: the SFTP server's extensions
-  (`crates/podssh-ssh/src/sftp/mod.rs:236-239`), the request of a remote forward
+  (`crates/podssh-ssh/src/sftp/mod.rs:241-244`), the request of a remote forward
   (`crates/podssh-ssh/src/remote.rs:130-144`), a channel `direct-tcpip`
   (`crates/podssh-ssh/src/local.rs:79`), keepalives each 60 s by default
   (`crates/podssh-ssh/src/options.rs:409-410`), and the relay's cap on a session

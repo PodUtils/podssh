@@ -65,7 +65,9 @@ fn largest(dir: &Path) -> u64 {
 
 /// A run of the batch at 5 MB/s, sent SIGINT once a part in `dir` holds
 /// more than `past` bytes: what this run wrote, never a part that an earlier
-/// run left, so its handler is set.
+/// run left, so its handler is set. And once a side file records progress:
+/// a part holds writes in flight that no record names yet, and a loaded host
+/// acknowledges them late.
 fn interrupted(far: &Far, dir: &Path, past: u64, verbose: bool) -> Output {
     signalled(far, dir, past, verbose, "-INT")
 }
@@ -75,18 +77,37 @@ fn signalled(far: &Far, dir: &Path, past: u64, verbose: bool, signal: &str) -> O
     let flags: &[&str] = if verbose { &["-v", "-l", "40000"] } else { &["-l", "40000"] };
     let mut child = sftp(far, flags).spawn().unwrap();
     let start = Instant::now();
-    while largest(dir) <= past {
+    while largest(dir) <= past || !recorded(&far.local) {
         if let Some(status) = child.try_wait().unwrap() {
             let out = child.wait_with_output().unwrap();
             panic!("ended before its part passed {past} bytes: {status}: {}", String::from_utf8_lossy(&out.stderr));
         }
-        assert!(start.elapsed() < Duration::from_secs(60), "no part past {past} bytes in 60 s");
+        assert!(
+            start.elapsed() < Duration::from_secs(60),
+            "no part past {past} bytes, or no progress recorded, in 60 s"
+        );
         std::thread::sleep(Duration::from_millis(20));
     }
     let killed = Command::new("kill").args([signal, &child.id().to_string()]).status().unwrap();
     assert!(killed.success());
     // The run's own --timeout bounds this wait.
     child.wait_with_output().unwrap()
+}
+
+/// Whether a side file under `dir` (`*.resume`, the cache of its HOME)
+/// records an offset past 0.
+fn recorded(dir: &Path) -> bool {
+    let Ok(read) = std::fs::read_dir(dir) else { return false };
+    read.filter_map(Result::ok).any(|e| {
+        let path = e.path();
+        if path.is_dir() {
+            return recorded(&path);
+        }
+        let side = path.extension().is_some_and(|x| x == "resume");
+        let text = if side { std::fs::read_to_string(&path).unwrap_or_default() } else { String::new() };
+        let offset = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v["offset"].as_u64());
+        offset.is_some_and(|n| n > 0)
+    })
 }
 
 /// The record that the line of an interruption names: `(its record: PATH)`.

@@ -19,6 +19,7 @@
 //! place of each bad byte, so such a name can be listed but not named back.
 
 mod error;
+mod gone;
 pub mod long;
 mod names;
 mod pipeline;
@@ -104,6 +105,8 @@ pub struct Statvfs {
 /// An SFTP session.
 pub struct Sftp {
     raw: RawSftpSession,
+    /// The end of the session's stream, as its reader met it (T-1240).
+    gone: std::sync::Arc<gone::Gone>,
     limits: Limits,
     extensions: BTreeMap<String, String>,
     read_len: u32,
@@ -217,6 +220,8 @@ impl Sftp {
         // before theirs, so it is the longest wait of one of them.
         let backstop = limits.data.as_secs().max(1) * MAX_REQUESTS as u64;
         let config = Config { request_timeout_secs: backstop, ..Config::default() };
+        let gone = std::sync::Arc::new(gone::Gone::default());
+        let stream = gone::Watched { inner: stream, gone: gone.clone() };
         let mut raw = RawSftpSession::new_with_config(stream, config);
         let version = within(limits.metadata, "the SFTP version exchange", raw.init()).await?;
         if version.version != 3 {
@@ -234,7 +239,7 @@ impl Sftp {
             write_len = fit(named.max_write_len);
             raw.set_limits(named.into());
         }
-        Ok(Sftp { raw, limits, extensions, read_len, write_len })
+        Ok(Sftp { raw, gone, limits, extensions, read_len, write_len })
     }
 
     /// The extensions that the server named, with their versions.

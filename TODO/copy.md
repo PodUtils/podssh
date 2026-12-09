@@ -3321,9 +3321,9 @@ destination too.
   `38f424c`), and each copy
   ends with a rename over its destination (`crates/podssh-cli/src/cp/transfer.rs:258-277`), by
   `posix-rename@openssh.com` where the server has it
-  (`crates/podssh-ssh/src/sftp/mod.rs:416-425`).
+  (`crates/podssh-ssh/src/sftp/mod.rs:421-430`).
 - Read: `hardlink@openssh.com` gives a file a second name
-  (`crates/podssh-ssh/src/sftp/mod.rs:343-353`, which T-146 uses in
+  (`crates/podssh-ssh/src/sftp/mod.rs:348-358`, which T-146 uses in
   `crates/podssh-cli/src/cp/meta.rs:393-416`). A hard link is never made over a name that is there
   (POSIX `link()`; Inferred for each server), so it can put a verified file at a name that must
   not be replaced, also when that name came during the copy. Not read here: what each server does
@@ -5767,7 +5767,7 @@ has the requests for several of them.
 - Read, at `b562ec9`: `NOT_YET` of `crates/podssh-cli/src/sftp/commands.rs` named eleven commands, and `batch` of
   `crates/podssh-cli/src/sftp/mod.rs` gave each refusal of a line `Fault::Usage` (64).
 - Read: the client has `symlink` (in OpenSSH's order of the paths) and `setstat`
-  (`crates/podssh-ssh/src/sftp/mod.rs:287`); russh-sftp's `FileAttributes` carries `uid` and `gid`, which SFTP
+  (`crates/podssh-ssh/src/sftp/mod.rs:292`); russh-sftp's `FileAttributes` carries `uid` and `gid`, which SFTP
   version 3 sets together.
 
 ## Approach
@@ -6483,3 +6483,59 @@ Read at `e2ece038`, item by item:
 ## Done
 
 2026-12-09, Linux x86_64. Each of the nine items as its Decision says: a missing `DIR/` is "no such directory" (73); a copy that fails after its first byte names its part and record; an editor that removed the copy says so and the directory goes; the manual on a lone FIFO, `mv` within one server, a read-only destination, `cp H:f H:f` and the loopback through the relay; a missing local source in podssh's words. `cargo test -p podssh-cli --lib` (1679 passed), `-p podssh-ssh --lib` (723), and `--test` `cp_args` (13), `cp_delta` (7), `cp_device` (2), `cp_exec` (6), `cp_inplace` (3), `cp_meta` (7), `cp_parallel` (9), `cp_progress` (11), `cp_tree` (24), `edit_args` (8), `scp_args` (8), `sftp_batch` (4), `sftp_near_cap` (3), `sftp_resume` (5); clippy and fmt of the gate clean.
+
+# T-1240: An SFTP copy waited out its --timeout after its session ended, and a test interrupted a put before any record
+
+**Source:** the gate's `gate (ssh)` job at `3d42b12` (run 48393232381, 2026-12-09): `sftp_resume`'s `a_put_whose_session_breaks_names_its_part_and_reput_goes_on` exited 75 after the 120 s `--timeout`, where a broken session gives 70 at once
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+1. A put whose SSH session ended under it (the server's connection cut after N bytes) waited out its `--timeout`
+   (75) about once in twenty runs on a loaded host, where it says at once that the session broke (70) and keeps its
+   part. The client's TCP connection was gone (no socket of it in any state), and its writes in flight waited for
+   replies.
+2. Under load, `an_interrupted_put_goes_on_from_its_part_there` failed 7 times in 12 (four copies of the suite at
+   once): the run after the interruption went on "at byte 0".
+
+## Premise
+
+1. `crates/podssh-ssh/src/sftp/pipeline.rs` waited for each reply with `tokio::time::timeout(self.limit, ...)` alone:
+   `DATA_WAIT` is 60 s for the first, and the drain of the others waits as long again for each. russh-sftp fails only
+   the requests that it holds when its reader ends; a write sent as the channel closed has no one to answer it.
+2. `crates/podssh-cli/src/cp/resume.rs` writes the side file at each step of `SAVE_EVERY` (4 MiB) of acknowledged
+   bytes, and a put has up to 64 writes of 255 KiB in flight: the part on the server can pass 6 MiB while no step was
+   acknowledged, so the record holds 0. The test interrupted once the part passed 6 MiB, not once a record held more.
+
+## Approach
+
+1. The SFTP session's stream is watched (`crates/podssh-ssh/src/sftp/gone.rs`): its reader's EOF or error marks the
+   session gone, and each wait of the pipeline (reads and writes) ends then, after a grace of 1 s for replies already
+   read, as `SftpError::Closed` ("the SFTP session ended with no reply"), which cp takes as a broken session.
+2. The test waits, after the part passes its mark, for a side file that records progress before it interrupts.
+
+## Decision
+
+- For item 2, saving the offset reached at the interruption (the record's offset raised to the copy's latest) lost:
+  for a get, the offset reached runs ahead of the bytes flushed to the local part when the future is dropped, so the
+  next run met a record past its part and began a second one (12 of 12 failed). The record keeps only steps that are
+  true; an interruption before the first step goes on from 0, which loses time and no byte.
+
+## Prove
+
+`cargo test -p podssh-ssh --lib sftp`; `cargo test -p podssh-cli --test sftp_resume`, and the suite four and eight at
+once.
+
+## Done
+
+2026-12-09, Linux x86_64: `crates/podssh-ssh/src/sftp/gone.rs` (new: `Gone`, `Watched`, `next`; its unit test
+`a_wait_ends_at_the_stream_s_end_or_its_limit` on a paused clock: the limit with the stream open, a reply there first,
+and the end after the grace, not the limit), `sftp/mod.rs` (the stream wrapped in `over`), `sftp/pipeline.rs` (each wait
+through `gone::next`); `crates/podssh-cli/tests/sftp_resume.rs` (`recorded`). Measured: `cargo test -p podssh-ssh --lib`
+728 passed; `cargo test -p podssh-cli --test sftp_resume` 5, and the `cp_*`, `edit_args`, `scp_args`, `sftp_batch` and
+`sftp_near_cap` targets passed; clippy clean. Under load, before: the break test hung to 75 in 1 of 16 and 1 of 24 runs
+(eight at once), the put test failed 7 of 12 (the suite four at once); after: 0 of 32 and 0 of 12.

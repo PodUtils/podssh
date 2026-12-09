@@ -8757,7 +8757,7 @@ host; each is fixed or made to skip with a true line.
    podssh did not end at SIGINT.
 4. `serve_tty` `where_a_listener_already_stands_serve_answers_the_tty_by_ptrace`
    (`crates/podssh-cli/tests/serve_tty.rs:205`): serve closed the connection at the key exchange.
-5. `sftp_resume` `an_interrupted_put_goes_on_from_its_part_there` (`crates/podssh-cli/tests/sftp_resume.rs:154`): the
+5. `sftp_resume` `an_interrupted_put_goes_on_from_its_part_there` (`crates/podssh-cli/tests/sftp_resume.rs:175`): the
    put continued its part at byte 0, the whole 30 MB having gone at 20 MiB/s before the interruption landed.
 6. `ssh_args` `ssh_user::binary::podssh_user_names_the_login_before_user_and_the_user_database` and
    `with_no_variable_the_login_name_is_the_user_database_entry_of_the_uid`

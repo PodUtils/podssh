@@ -3595,7 +3595,7 @@ as the server's are russh's.
 - Read: each error of the session's open gives "the server refused to open a session", with
   russh's words after (`crates/podssh-ssh/src/session.rs`, lines 62-63 at `582b1bf`), and that
   open has no limit, where the exec's and SFTP's have one (`crates/podssh-ssh/src/exec.rs:85`,
-  `crates/podssh-ssh/src/sftp/mod.rs:174`). `describe` reads `Disconnect` and `SendError` as a
+  `crates/podssh-ssh/src/sftp/mod.rs:177`). `describe` reads `Disconnect` and `SendError` as a
   connection that closed (`crates/podssh-ssh/src/run.rs:471-473`); the session's open does not
   call it. The other opens give one line for each error alike (read at `582b1bf`:
   `crates/podssh-ssh/src/exec.rs` line 84, `crates/podssh-ssh/src/mux/msession.rs` line 65,

@@ -27,7 +27,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
 
-use futures_util::stream::{FuturesOrdered, StreamExt};
+use futures_util::stream::FuturesOrdered;
 
 use super::{read_reply, FileHandle, Sftp, SftpError};
 
@@ -204,15 +204,15 @@ impl<'a> Reads<'a> {
     /// The oldest read's reply, within the limit; `None` with none in flight.
     async fn wait(&mut self) -> Result<Option<ReadReply>, SftpError> {
         let head = self.offsets.front().copied();
-        match tokio::time::timeout(self.limit, self.inflight.next()).await {
+        match super::gone::next(&self.sftp.gone, self.limit, &mut self.inflight).await {
             Ok(reply) => {
                 self.offsets.pop_front();
                 Ok(reply)
             }
-            Err(_) => {
+            Err(ended) => {
                 self.closed = true;
                 let what = format!("read at {}", head.unwrap_or(self.next));
-                Err(SftpError::Timeout { what, limit: self.limit })
+                Err(stopped(what, ended, self.limit))
             }
         }
     }
@@ -220,7 +220,7 @@ impl<'a> Reads<'a> {
     /// Wait for each read in flight, within the limit for each, and drop
     /// what they bring.
     async fn drain(&mut self) {
-        while let Ok(Some(_)) = tokio::time::timeout(self.limit, self.inflight.next()).await {}
+        while let Ok(Some(_)) = super::gone::next(&self.sftp.gone, self.limit, &mut self.inflight).await {}
         self.offsets.clear();
     }
 }
@@ -321,17 +321,25 @@ impl<'a> Writes<'a> {
     /// The oldest write's reply, within the limit. A failure keeps the
     /// acknowledged part where it is, and waits for the others.
     async fn ack(&mut self) -> Result<(), SftpError> {
-        let failed = match tokio::time::timeout(self.limit, self.inflight.next()).await {
+        let failed = match super::gone::next(&self.sftp.gone, self.limit, &mut self.inflight).await {
             Ok(None) => return Ok(()),
             Ok(Some((end, Ok(())))) => {
                 self.acked = end;
                 return Ok(());
             }
             Ok(Some((_, Err(e)))) => e,
-            Err(_) => SftpError::Timeout { what: format!("write at {}", self.acked), limit: self.limit },
+            Err(ended) => stopped(format!("write at {}", self.acked), ended, self.limit),
         };
-        while let Ok(Some(_)) = tokio::time::timeout(self.limit, self.inflight.next()).await {}
+        while let Ok(Some(_)) = super::gone::next(&self.sftp.gone, self.limit, &mut self.inflight).await {}
         Err(failed)
+    }
+}
+
+/// A wait with no reply: its limit, or the session that ended under it.
+fn stopped(what: String, ended: super::gone::Ended, limit: Duration) -> SftpError {
+    match ended {
+        super::gone::Ended::Elapsed => SftpError::Timeout { what, limit },
+        super::gone::Ended::Gone => SftpError::Closed(format!("{what}: the SFTP session ended with no reply")),
     }
 }
 
