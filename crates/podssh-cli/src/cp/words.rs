@@ -15,6 +15,16 @@ pub(crate) fn said(e: &std::io::Error) -> String {
     podssh_ws::text::said(e)
 }
 
+/// The words of a local source that cannot be looked at: "no such file or
+/// directory" in the words of the copy by exec and of a server's, never the
+/// system's capitals; else the system's (T-1224).
+pub(crate) fn source_said(e: &std::io::Error) -> String {
+    match e.kind() {
+        std::io::ErrorKind::NotFound => "no such file or directory".into(),
+        _ => said(e),
+    }
+}
+
 /// A bound as a line names it: whole seconds as `N s`, else `N ms`, so
 /// that `--timeout 1ms` is never "0 s".
 pub(crate) fn limit(bound: Duration) -> String {
@@ -70,6 +80,23 @@ mod tests {
         }
         let e = std::io::Error::from_raw_os_error(2);
         assert!(!said(&e).contains("os error"), "{}", said(&e));
+    }
+
+    /// One rule for each local source: a missing one in podssh's words,
+    /// another failure in the system's, with no Rust suffix.
+    #[test]
+    fn a_missing_source_is_said_in_podssh_s_words() {
+        for (e, want) in [
+            (std::io::Error::from(std::io::ErrorKind::NotFound), Some("no such file or directory")),
+            (std::io::Error::from_raw_os_error(2), Some("no such file or directory")),
+            (std::io::Error::from(std::io::ErrorKind::PermissionDenied), None),
+        ] {
+            let got = source_said(&e);
+            assert!(!got.contains("os error") && !got.contains("No such"), "{got}");
+            if let Some(want) = want {
+                assert_eq!(got, want);
+            }
+        }
     }
 
     #[test]

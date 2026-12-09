@@ -16,7 +16,7 @@
 //! **The rest is the SFTP road's**: a temporary name beside the destination,
 //! the digests compared (a digest command, else a second read), then `mv -f`
 //! onto the destination, which `rename(2)` makes atomic on one file system.
-//! A failure removes the temporary file. A copy down keeps mode 0600: no
+//! A failure before its first byte removes the temporary file. A copy down keeps mode 0600: no
 //! portable command reads the far file's mode; with `-p` or `--owner`,
 //! `stat` gives it where the server has one ([`keep`], T-146).
 

@@ -17,7 +17,7 @@ use super::link::{Link, Road};
 use super::operand::{Operand, Remote};
 use super::pipe::Shape;
 use super::resume::Progress;
-use super::session::{self, attempts, Answer};
+use super::session::{self, attempts_naming, Answer};
 use super::transfer::{Cause, Done, Failed};
 use super::tree::Tree;
 use super::{lanes, tree_copy, Outcome};
@@ -89,7 +89,7 @@ impl Conn<'_> {
     pub async fn file(&mut self, from: &Operand, to: &Operand, log: &Arc<Log>, shape: Shape) -> Result<Done, Failed> {
         match self {
             Conn::Again { link, resolved } => {
-                attempts(link, resolved, from, to, false, log, shape).await.map(|(done, _)| done)
+                attempts_naming(link, resolved, from, to, false, log, shape).await.map(|(done, _)| done)
             }
             Conn::Once { link, broke } => {
                 // No side file: a copy of `sftp` does not go on in a later

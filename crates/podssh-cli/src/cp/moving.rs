@@ -47,6 +47,12 @@ pub fn notice(paths: &[String], plan: &Plan) -> Option<String> {
             return None;
         }
     }
+    // No source here is there: nothing will move, and the copy says why
+    // with no notice before it (T-1224).
+    let gone = |s: &Operand| matches!(s, Operand::Local(p) if std::fs::symlink_metadata(p).is_err());
+    if plan.sources.iter().all(gone) {
+        return None;
+    }
     let (dest, sources) = paths.split_last()?;
     let (what, each) = match sources {
         [one] => (one.clone(), "the source"),
@@ -358,10 +364,15 @@ mod tests {
 
     #[test]
     fn the_notice_names_both_hosts_and_says_it_is_not_atomic() {
-        let up = paths(&["a.txt", "h:dir/"]);
-        let text = notice(&up, &plan(&up, false).expect("a plan")).expect("between hosts");
-        assert!(text.starts_with("a.txt and h:dir/ are on different hosts"), "{text}");
+        // A source here that is there; one that is not gets no notice.
+        let file = std::env::temp_dir().join(format!("podssh-mv-notice-{:016x}", rand::random::<u64>()));
+        std::fs::write(&file, b"a").expect("written");
+        let up = vec![file.display().to_string(), "host:dir/".to_string()];
+        let text = notice(&up, &plan(&up, cfg!(windows)).expect("a plan")).expect("between hosts");
+        assert!(text.starts_with(&format!("{} and host:dir/ are on different hosts", up[0])), "{text}");
         assert!(text.contains("then a delete of the source; it is not atomic"), "{text}");
+        let _ = std::fs::remove_file(&file);
+        assert_eq!(notice(&up, &plan(&up, cfg!(windows)).expect("a plan")), None, "no source here");
         let many = paths(&["h:a", "h:b", "."]);
         let text = notice(&many, &plan(&many, false).expect("a plan")).expect("between hosts");
         assert!(text.starts_with("the 2 sources and . are"), "{text}");

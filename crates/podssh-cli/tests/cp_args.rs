@@ -227,19 +227,27 @@ fn mv_refuses_one_local_file_named_twice_before_it_connects() {
 
 #[test]
 fn mv_between_hosts_says_first_that_it_is_not_atomic() {
+    // A source here that is there: a missing one gets no notice (T-1224).
+    let file = std::env::temp_dir().join(format!("podssh-cp-args-notice-{}", std::process::id()));
+    std::fs::write(&file, b"a").unwrap();
+    let here = file.display().to_string();
     // Offline it reaches nothing (69), and the notice came first.
-    for words in [&["a", "host:b"][..], &["host:a", "."][..], &["host:a", "other:b"][..]] {
+    for words in [&[here.as_str(), "host:b"][..], &["host:a", "."][..], &["host:a", "other:b"][..]] {
         let (rc, _, err) = mv(words);
         assert_eq!(rc, 69, "{words:?}: {err}");
         let first = err.lines().next().unwrap_or_default();
         assert!(first.contains("are on different hosts") && first.ends_with("it is not atomic"), "{words:?}: {err}");
     }
+    let _ = std::fs::remove_file(&file);
+    let (rc, _, err) = mv(&["no-such-source-here", "host:b"]);
+    assert_eq!(rc, 69, "{err}");
+    assert!(!err.contains("different hosts"), "nothing here to move: {err}");
     // Within one server the server renames: no notice.
     let (rc, _, err) = mv(&["host:a", "host:b"]);
     assert_eq!(rc, 69, "{err}");
     assert!(!err.contains("different hosts"), "{err}");
     // -q: no notice either.
-    let (rc, _, err) = mv(&["-q", "a", "host:b"]);
+    let (rc, _, err) = mv(&["-q", "host:a", "."]);
     assert_eq!(rc, 69, "{err}");
     assert!(!err.contains("different hosts"), "{err}");
 }

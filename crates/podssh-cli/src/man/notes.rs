@@ -88,7 +88,9 @@ pub fn for_verb(name: &str) -> &'static [&'static str] {
 const CP: &[&str] = &[
     "podssh cp copies files between this host and a server over SFTP, or by exec when the server has no SFTP. It \
      goes through the relay (see THE RELAY) or over TCP with --direct, with the connection flags of podssh ssh: -o, \
-     -J, -i, -v and -q, and -P for the port, as scp has it. An operand names a server when a : comes before any /: \
+     -J, -i, -v and -q, and -P for the port, as scp has it. Through the relay, 127.0.0.1 or localhost names the \
+     relay's own host. A copy to this host's loopback is tried there first, then directly; --direct goes direct at \
+     once. An operand names a server when a : comes before any /: \
      [user@]host:path or [user@][IPV6]:path. ./a:b is a local file, and on Windows so is C:\\x. An empty path, \
      host:, is the login directory, as a source and as a destination. A remote source whose last name holds * or ? \
      names the files of its directory that it matches, in order, over SFTP; a name that starts with . only by a \
@@ -109,8 +111,11 @@ const CP: &[&str] = &[
     "The destination's name never holds a file that was not verified. The bytes go to \
      .NAME.podssh-RANDOM.part beside the destination, a new file of mode 0600. The SHA-256 of what was \
      sent is compared with the far side's; then the file takes the source's permission bits and is \
-     renamed onto the destination, at once where the server has posix-rename. A failure removes the \
-     temporary file and leaves the destination as it was.",
+     renamed onto the destination, at once where the server has posix-rename. A failure before the first byte \
+     removes the temporary file. A later one keeps it for the same command, and its line names it and its record. \
+     Either leaves the destination as it was. A read-only destination file is replaced too, as the rename \
+     replaces it where its directory is writable; OpenSSH's scp fails to open it. podssh cp H:f H:f, one file onto itself, rewrites it \
+     through a temporary file; podssh mv refuses that pair (exit 64).",
     "The far side's digest comes first from podssh's own SFTP request, when the server is podssh serve. Else it \
      comes from sha256sum, shasum or openssl dgst on the server, when one runs there. Else podssh reads the file \
      again over SFTP, which counts again against the relay's limits. \
@@ -129,8 +134,9 @@ const CP: &[&str] = &[
      it is refused (exit 64). -r copies a directory and what it holds, each link as a link \
      (scp -r follows links); it has no default excludes and reads no .podsshignore, where podssh run \
      leaves out target/, node_modules/, .git/ and what the project's .podsshignore names. A device, a \
-     FIFO or a socket is not copied: one line says so, with --jsonl \
-     a skipped object, and it is no failure, as OpenSSH's scp and sftp skip one. Each failure is said \
+     FIFO or a socket in a tree is not copied, and is no failure, as OpenSSH's scp and sftp skip one. One line \
+     says so; with --jsonl, a skipped object. One named as a source fails \
+     (exit 66), as OpenSSH's scp fails on one. Each failure is said \
      once, and the rest goes on. The first gives the exit code, and with a summary it comes after the summary, \
      as the last line. Each later one is said when it comes.",
     "A source DIR/. copies what DIR holds into the destination, as GNU cp -r does. A tree onto a name that is a file \
@@ -296,7 +302,8 @@ const MV: &[&str] = &[
     "podssh mv moves files, with the operands and the flags of podssh cp; with no terminal it needs \
      --timeout, as podssh cp does. Within one server the server \
      renames, with posix-rename or by exec with mv -f, and no byte moves; a rename that the server fails \
-     for a reason of its own, such as two file systems, becomes a copy and a delete, said first.",
+     for a reason of its own, such as two file systems, becomes a copy and a delete, said first. Within one \
+     server, as from one server to another, mv takes one source at a time (exit 64).",
     "With -r the server renames a directory too, into a directory that is there under its own name. A directory \
      never replaces a name that is there already: the move fails (exit 73), and with -n or -u the source stays. A \
      file replaces a file, as podssh cp does; -n, -u and -b keep it. A directory never moves into itself (exit 64), \

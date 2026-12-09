@@ -106,7 +106,7 @@ pub(super) async fn session(
             waiting.push((source.clone(), plan.destination.clone()));
             continue;
         }
-        let answer = attempts(&mut link, resolved, source, &plan.destination, many, log, plan.shape).await;
+        let answer = attempts_naming(&mut link, resolved, source, &plan.destination, many, log, plan.shape).await;
         settle(&mut outcome, link.as_ref(), source, named.as_deref(), after, answer, log).await;
         // No connection is left for the next file.
         if link.is_none() {
@@ -207,7 +207,7 @@ async fn settle(
 /// login, a host key that changed, or any other answer ends it at once.
 /// Gives the file done and its source as it was before the copy; `link` is
 /// `None` when the last connection broke. `podssh edit` fetches and sends
-/// its file with it too.
+/// its file with it too, and says its own part.
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn attempts(
     link: &mut Option<Link>,
@@ -217,6 +217,45 @@ pub(crate) async fn attempts(
     many: bool,
     log: &Arc<Log>,
     shape: Shape,
+) -> Result<(Done, Before), Failed> {
+    attempts_in(link, resolved, source, dest, many, log, shape, false).await
+}
+
+/// [`attempts`] for `cp`, `mv` and `scp`: a copy that failed for good with
+/// bytes in its part names the part and its record, as an interruption and
+/// the `--timeout` do, for the same command to go on from (T-1224).
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn attempts_naming(
+    link: &mut Option<Link>,
+    resolved: &Resolved,
+    source: &Operand,
+    dest: &Operand,
+    many: bool,
+    log: &Arc<Log>,
+    shape: Shape,
+) -> Result<(Done, Before), Failed> {
+    attempts_in(link, resolved, source, dest, many, log, shape, true).await
+}
+
+/// `failed`, with the part of `progress` named when `naming` asks it.
+pub(super) fn named(mut failed: Failed, progress: Option<&Progress>, naming: bool) -> Failed {
+    if let Some(part) = progress.filter(|_| naming).and_then(Progress::part) {
+        failed.message.push_str(&super::words::kept(&[part]));
+    }
+    failed
+}
+
+/// [`attempts`]; `naming`, as [`attempts_naming`] asks.
+#[allow(clippy::too_many_arguments)]
+async fn attempts_in(
+    link: &mut Option<Link>,
+    resolved: &Resolved,
+    source: &Operand,
+    dest: &Operand,
+    many: bool,
+    log: &Arc<Log>,
+    shape: Shape,
+    naming: bool,
 ) -> Result<(Done, Before), Failed> {
     let server = format!("{}@{}", resolved.options.user, resolved.options.destination.host);
     let side = resume::side_name(&server, resolved.options.destination.port, &shown(source), &shown(dest));
@@ -235,7 +274,7 @@ pub(crate) async fn attempts(
                     pause(source, &f.message, tries, log).await;
                     continue;
                 }
-                Err(f) => return Err(f),
+                Err(f) => return Err(named(f, progress.as_ref(), naming)),
             },
         };
         let now = match resume::before(&current, source).await {
@@ -248,7 +287,7 @@ pub(crate) async fn attempts(
             }
             Err(f) => {
                 *link = Some(current);
-                return Err(f);
+                return Err(named(f, progress.as_ref(), naming));
             }
         };
         match progress.as_mut() {
@@ -292,7 +331,7 @@ pub(crate) async fn attempts(
                 } else {
                     tries += 1;
                     if tries > TRIES {
-                        return Err(f);
+                        return Err(named(f, Some(&*p), naming));
                     }
                 }
                 continued = true;
@@ -306,7 +345,7 @@ pub(crate) async fn attempts(
                 }
                 tries += 1;
                 if tries > TRIES {
-                    return Err(f);
+                    return Err(named(f, Some(&*p), naming));
                 }
                 continued = true;
                 pause(source, &f.message, tries, log).await;
@@ -326,7 +365,7 @@ pub(crate) async fn attempts(
                     drop_temp(&current, source, dest, &temp).await;
                 }
                 *link = Some(current);
-                return Err(f);
+                return Err(named(f, Some(&*p), naming));
             }
         }
     }

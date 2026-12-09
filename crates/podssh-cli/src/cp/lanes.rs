@@ -26,7 +26,7 @@ use super::link::{self, Link, Meter, Road};
 use super::operand::Operand;
 use super::pipe::Shape;
 use super::resume::{self, Before, Progress, TRIES};
-use super::session::{attempts, shown, Answer};
+use super::session::{attempts_naming, named, shown, Answer};
 use super::transfer::{Cause, Failed};
 use crate::exitmap::Fault;
 use crate::ssh::resolve::Resolved;
@@ -159,9 +159,10 @@ pub(super) async fn files(
                     pause(waiting.len(), &f.message, tries, log).await;
                     continue;
                 }
+                // Each file that waits names its part, as one file's does.
                 Err(f) => {
                     for slot in waiting.drain(..) {
-                        answers[slot.at] = Some(Err(f.clone()));
+                        answers[slot.at] = Some(Err(named(f.clone(), slot.progress.as_ref(), true)));
                     }
                     break;
                 }
@@ -200,7 +201,7 @@ pub(super) async fn files(
         }
         if tries > TRIES {
             for slot in waiting.drain(..) {
-                answers[slot.at] = Some(Err(why.clone()));
+                answers[slot.at] = Some(Err(named(why.clone(), slot.progress.as_ref(), true)));
             }
             break;
         }
@@ -218,7 +219,7 @@ pub(super) async fn files(
             break;
         }
         let (source, dest) = &files[at];
-        answers[at] = Some(attempts(link, resolved, source, dest, many, log, shape).await);
+        answers[at] = Some(attempts_naming(link, resolved, source, dest, many, log, shape).await);
     }
     answers
 }

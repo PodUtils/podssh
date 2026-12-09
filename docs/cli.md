@@ -2743,7 +2743,7 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   side's; then the file takes the source's permission bits and is renamed
   onto the destination, at once with `posix-rename@openssh.com`. Without it,
   an existing destination is removed first, and podssh says that the
-  replace was not atomic. A failure removes the temporary file.
+  replace was not atomic. A failure before the first byte removes the temporary file; a later one keeps it, named with its record in the failure's line, for the same command (T-1224).
 - The far digest comes from podssh's own request `sha256@podssh` when the
   server lists it (`podssh serve`, T-150: no exec and no second read; its
   JSON names it as how the far side was checked); else from `sha256sum`,
@@ -2839,7 +2839,7 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   and rsync read it (T-937). A tree onto a name that is a file is refused
   once (73), with nothing of it tried (T-935). A directory goes over SFTP:
   a server with none copies no tree (69, as for a server with neither SFTP
-  nor the tools of a copy by exec, T-936). A device, a FIFO or a socket is not copied, and is no
+  nor the tools of a copy by exec, T-936). A device, a FIFO or a socket in a tree is not copied (one named as a source fails, 66, as OpenSSH's `scp` fails, T-1224), and is no
   failure (T-476), as OpenSSH's `scp` and `sftp` skip one: one line at the
   default level names its kind (`SRC: not copied: a FIFO`), `--jsonl` gives
   a `skipped` object, and the exit stays 0 when nothing else failed; the

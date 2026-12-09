@@ -8,8 +8,8 @@
 //! created anew with mode 0600; after the digests agree, the file gets the
 //! source's permission bits, and what `-p` and `--owner` keep (T-146,
 //! [`super::meta`]), and is renamed onto the destination, at once where the
-//! server has `posix-rename@openssh.com`. A failure removes the temporary
-//! file.
+//! server has `posix-rename@openssh.com`. A failure before its first byte
+//! removes the temporary file; a later one keeps it for the same command.
 
 use std::path::{Path, PathBuf};
 
@@ -384,7 +384,10 @@ pub async fn within(
 /// Where a file named `name` goes here, for the destination `dest`.
 pub(super) fn local_target(dest: &str, name: &str, many: bool) -> Result<PathBuf, Failed> {
     let path = PathBuf::from(dest);
-    if path.is_dir() {
+    // `DIR/` names a directory, there or not: a missing one is then said as
+    // missing, never the rename's "Not a directory" (T-1224).
+    let slash = dest.ends_with('/') || (cfg!(windows) && dest.ends_with('\\'));
+    if path.is_dir() || slash {
         return Ok(path.join(name));
     }
     if many {
@@ -414,6 +417,25 @@ mod tests {
         assert_eq!(split_remote("/srv/a/b.txt"), ("/srv/a/", "b.txt"));
         assert_eq!(split_remote("b.txt"), ("", "b.txt"));
         assert_eq!(split_remote("dir/"), ("dir/", ""));
+    }
+
+    /// One table (T-1224): a directory, and each name with a trailing `/`,
+    /// there or not, take the file under its name; a name without one is
+    /// the file itself.
+    #[test]
+    fn a_local_destination_with_a_slash_is_a_directory() {
+        let dir = std::env::temp_dir().join(format!("podssh-target-{:016x}", rand::random::<u64>()));
+        std::fs::create_dir_all(dir.join("there")).unwrap();
+        let at = |name: &str| format!("{}/{name}", dir.display());
+        for (dest, want) in [
+            (at("there"), dir.join("there").join("f")),
+            (at("there/"), dir.join("there/").join("f")),
+            (at("nodir/"), dir.join("nodir/").join("f")),
+            (at("nodir"), dir.join("nodir")),
+        ] {
+            assert_eq!(local_target(&dest, "f", false).expect("a target"), want, "{dest}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

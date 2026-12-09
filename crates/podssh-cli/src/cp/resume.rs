@@ -85,7 +85,8 @@ pub(crate) fn upgraded(state: &str) -> String {
 
 /// What a local source is now.
 pub fn local(path: &str) -> Result<Before, Failed> {
-    let meta = std::fs::metadata(path).map_err(|e| Failed::new(Fault::NoInput, format!("{path}: {e}")))?;
+    let said = |e: std::io::Error| Failed::new(Fault::NoInput, format!("{path}: {}", super::words::source_said(&e)));
+    let meta = std::fs::metadata(path).map_err(said)?;
     Ok(Before::Local { len: meta.len(), modified: meta.modified().ok(), id: file_id(&meta) })
 }
 

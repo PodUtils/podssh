@@ -6486,6 +6486,62 @@ file equal to its source).
 
 Each item: the true line, the behaviour of the manual, or the manual's sentence; a table test where items share a rule.
 
+## Decision
+
+- Item 4: a lone FIFO, device or socket named as a source keeps failing (66), as OpenSSH's `scp` fails on one ("not a
+  regular file"); the manual's skip is the rule of a tree, and now says so. Lost: a skip with no failure, which would
+  give 0 to a command whose one source was not copied.
+- Item 5: `mv` of several sources within one server stays refused (64), and the manual says so. Lost: a rename of each,
+  which needs `plan::plan` to know the verb, a destination that must be a directory, a dry run, a record and the
+  fallback of a copy and a delete (`across::across`) for each source: each of them takes one source today.
+- Items 7 and 8: the manual says what podssh does; the behaviour stays. A rename onto a read-only file is what the
+  temporary name gives, and `cp H:f H:f` rewrites a file through a temporary one with no loss.
+- Item 9: a sentence of the manual; the order of the roads stays, as the brief of this entry asks.
+
 ## Prove
 
 `cargo test -p podssh-cli` of the targets of `cp`, `mv`, `scp` and `edit`.
+
+## Correction
+
+Read at `e2ece038`, item by item:
+
+1. Holds: `transfer::local_target` took `nodir/` for the file itself, so the temporary file went beside it and the
+   rename onto `nodir/` failed with the system's "Not a directory".
+2. Holds: `session::attempts` keeps a part that holds bytes (T-930) and its line did not name it; the manual's "A failure
+   removes the temporary file" was true only before the first byte.
+3. Holds: `digest::of_file` of a copy that is gone gave the system's line and "DIR stays" (`crates/podssh-cli/src/edit/mod.rs`).
+4. Holds; see the Decision.
+5. Holds: `plan::plan` refuses several sources from server to server for each verb.
+6. In part: the line of a missing local source came from `resume::local`, in the system's words with a capital ("No such
+   file or directory"), for `cp` as for `mv`; the copy by exec and the servers' lines say it in lower case. The notice
+   came before it.
+7. to 9. Hold as the tester read them; each is a sentence.
+
+## Done
+
+Draft of 2026-12-09 (branch `w-t1221`):
+
+1. `local_target` takes `DIR/` (or `DIR\` on Windows) as a directory, there or not, so a missing one is said by the
+   temporary file's line ("nodir/f: no such directory: nodir", 73). Test: the table
+   `cp::transfer::tests::a_local_destination_with_a_slash_is_a_directory`.
+2. `session::attempts_naming`, which `cp`, `mv` and `scp` use (one file, the files of `lanes`, a tree's files), ends a
+   failure whose part holds bytes with `cp::words::kept` of that part and its record, as an interruption does;
+   `attempts`, of `edit` and `job fetch`, says its own part as before. `Progress::part` (T-1223) gives it. The manual,
+   `docs/cli.md` and the module's comments say that a failure after the first byte keeps the part. Test:
+   `cp::resume::tests::a_part_is_named_while_it_holds_bytes`.
+3. An editor that removed the copy: "FILE: the editor removed the copy here; nothing was sent", 66, and the directory
+   goes. Test: `edit_args`'s `an_editor_that_removes_the_copy_sends_nothing_and_its_directory_goes`.
+4. and 5. The manual's sentences; see the Decision.
+6. `cp::words::source_said` says a missing local source "no such file or directory" at its first look (`resume::local`,
+   `bysftp::up`, the copy by exec); `moving::notice` says nothing when no source here is there. Tests: the table
+   `cp::words::tests::a_missing_source_is_said_in_podssh_s_words`, `cp::moving`'s notice test, and `cp_args`'s
+   `mv_between_hosts_says_first_that_it_is_not_atomic` (a missing source: 69 with no notice).
+7. to 9. Sentences of the manual: a read-only destination is replaced by the rename; `cp H:f H:f` rewrites the file, and
+   `mv` refuses the pair; through the relay the loopback is the relay's own host, and `--direct` reaches this host at
+   once.
+
+- `cargo test -p podssh-cli --lib -- cp:: edit:: man::`: UNVERIFIED.
+- `cargo test -p podssh-cli --test cp_args --test edit_args --test cp_parallel --test cp_tree`: UNVERIFIED.
+- clippy (`Some(&*p)`, the closures `said`) and `cargo fmt --check`: UNVERIFIED.
+- `cargo todo remap` of each changed file, and `llms-full.txt` written again: UNVERIFIED.

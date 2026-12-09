@@ -271,6 +271,11 @@ fn a_part_is_named_while_it_holds_bytes() {
     let (named, side) = p.part().expect("a part with a byte");
     assert_eq!(named, temp);
     assert!(side.ends_with("part.resume") && std::path::Path::new(&side).is_file(), "{side}");
+    // cp's line of a failure names it; edit's, which says its own, does not.
+    let failed = Failed::new(Fault::NoInput, "f: gone".into());
+    let said = crate::cp::session::named(failed.clone(), Some(&p), true).message;
+    assert!(said.starts_with("f: gone; the partial copy stays at ") && said.contains("(its record: "), "{said}");
+    assert_eq!(crate::cp::session::named(failed.clone(), Some(&p), false), failed);
     p.clear();
     assert_eq!(p.part(), None, "a copy done names no part");
     let _ = std::fs::remove_dir_all(&dir);
