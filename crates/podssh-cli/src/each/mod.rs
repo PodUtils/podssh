@@ -195,7 +195,7 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
     // On the heap: the future of each host is large, and Windows gives the
     // main thread 1 MiB of stack.
     let spread = Spread { plans: &plans, ran: &ran, parallel, fail_fast: args.fail_fast, json: args.json };
-    let ends = runtime.block_on(Box::pin(fan_out(spread, files)));
+    let (ends, mut unwritten) = runtime.block_on(Box::pin(fan_out(spread, files)));
     // A read of a helper thread may still wait; the run is over.
     runtime.shutdown_background();
     if plans.iter().any(|p| p.resolved.options.log_level > LogLevel::Quiet) {
@@ -209,6 +209,12 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
         crate::error_program::not_a_failure();
     }
     let mut code = fan::exit_status(&ends);
+    // The hosts' lines that stdout did not take: 74 where each host gave 0,
+    // as `podssh ssh` gives it; a host's own status stays (T-1130).
+    let ioerr = crate::exitmap::ioerr();
+    if unwritten.is_some() && code == 0 {
+        code = ioerr;
+    }
     if args.json || args.ssh.result_file.is_some() {
         let dir = args.output_dir.as_deref().map(Path::new);
         // With --json and no --output-dir, each record has its streams, a
@@ -219,7 +225,19 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
             let files = dir.map(|dir| out::paths(dir, &plan.label));
             record::host(&plan.label, &host::destination(plan), ended, ran.as_ref(), files.as_ref(), streams)
         });
-        let object = record::object(code, hosts.collect(), &ends);
+        let mut object = record::object(code, hosts.collect(), &ends);
+        // --json's record first, so that the file of --result-file says the
+        // exit of a record that stdout refused (T-1130).
+        if args.json {
+            let wrote = writeln!(out, "{object}").and_then(|()| out.flush());
+            if let Some(e) = wrote.err().filter(crate::output::failed) {
+                if code == 0 {
+                    code = ioerr;
+                    object["exit"] = code.into();
+                }
+                unwritten.get_or_insert(e);
+            }
+        }
         // A run whose hosts each gave 0, and whose record is missing, does
         // not end 0 (T-928, T-977).
         if let Some(path) = &args.ssh.result_file
@@ -228,9 +246,9 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
         {
             code = crate::exitmap::Fault::CantCreate.code();
         }
-        if args.json {
-            let _ = writeln!(out, "{object}");
-        }
+    }
+    if let Some(e) = unwritten {
+        let _ = writeln!(err, "podssh each: the output could not be written: {}", podssh_ws::text::said(&e));
     }
     code
 }
@@ -266,8 +284,9 @@ struct Spread<'a> {
     json: bool,
 }
 
-/// The fan-out, with one writer for the lines of each host.
-async fn fan_out(spread: Spread<'_>, files: Vec<Option<out::Files>>) -> Vec<Ended> {
+/// The fan-out, with one writer for the lines of each host: the ends of
+/// the hosts, and the first failure of stdout ([`out::writer`]).
+async fn fan_out(spread: Spread<'_>, files: Vec<Option<out::Files>>) -> (Vec<Ended>, Option<std::io::Error>) {
     let Spread { plans, ran, parallel, fail_fast, json } = spread;
     if let Some(first) = plans.first() {
         host::first_token(&first.resolved, &first.log).await;
@@ -289,8 +308,8 @@ async fn fan_out(spread: Spread<'_>, files: Vec<Option<out::Files>>) -> Vec<Ende
     })
     .await;
     // Each sender is gone with the closure: the writer ends with the last line.
-    let _ = writer.await;
-    ends
+    let unwritten = writer.await.ok().flatten();
+    (ends, unwritten)
 }
 
 #[cfg(test)]

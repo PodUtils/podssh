@@ -774,7 +774,7 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
 6. Remove `node` and `relay` from `VERB_OWNER`, and add them to `DISPATCHED`
    (`crates/podssh-cli/tests/flag_table.rs:110-150`). New variables go in `VARIABLES`
    (`crates/podssh-cli/src/man/facts.rs:46`), files in FILES (`:323` there), examples in
-   `crates/podssh-cli/src/man/examples.rs:8-325`; update `docs/cli.md`, `docs/reverse.md` and
+   `crates/podssh-cli/src/man/examples.rs:8-336`; update `docs/cli.md`, `docs/reverse.md` and
    `docs/STATUS.md` (lines 48-50 at `af0a163`).
 7. Pitfalls: `podssh man relay` shows the command; the topic THE RELAY has its own key since
    T-234 (`relay-facts`, `crates/podssh-cli/src/man/facts.rs:38`), so keep the two apart. Never
@@ -903,7 +903,7 @@ Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/
 `relay_stream` closes with 1002 on a text frame (`crates/podssh-ssh/src/relay_stream.rs:284-290`); the
 operator leg receives text frames (`docs/relay.md:896-899`). A host key is recorded under the target
 host, never the relay's name (`SECURITY.md:267-277`); `HostKeyAlias` exists
-(`crates/podssh-cli/src/ssh/resolve.rs:378`). `podssh ssh` uses the exit codes of OpenSSH, and
+(`crates/podssh-cli/src/ssh/resolve.rs:380`). `podssh ssh` uses the exit codes of OpenSSH, and
 `podssh proxy` sysexits (`docs/cli.md:7879-7883`).
 
 ## Approach
@@ -5049,7 +5049,7 @@ the net's key legs in one run. The beta that has the code (`v1.1.0-beta.2`) has 
 2. Repair each defect that the test finds (rule 8). Say in `docs/mesh.md` what lasts: the renewal, the
    key legs, and what ends a node (a revoked key, a pair that the relay refuses).
 3. `status` shows the end of the pair and whether a renewal is on (`pairs` of `status --json`,
-   `crates/podssh-cli/src/status.rs:112`); add `renews` there if it does not show.
+   `crates/podssh-cli/src/status.rs:113`); add `renews` there if it does not show.
 4. The beta: betas are allowed again (the owner, 2026-11-09). Cut `v1.1.0-beta.4` when the test passes and
    the gate is green at its commit (AGENTS.md section 2, "Releases"). Its notes (`docs/releases/`) name this
    test and the ask. T-446 carries the clause.
@@ -6695,7 +6695,7 @@ cause: no pair is stored under the label. The manual's EXIT STATUS said neither 
 - Read, at `9574133`: `ssh`'s road to a node says each refusal of `pairs::operator_part` with 255
   (`crates/podssh-cli/src/ssh/node.rs:235`), as each failure of the connection; `operator` and `proxy node://NAME`
   report the refusal's own code, 78 (`crates/podssh-cli/src/pairs.rs:45`).
-- The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:175`) named the connection, the host key and the
+- The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:193`) named the connection, the host key and the
   login, not a node of no pair.
 
 ## Approach

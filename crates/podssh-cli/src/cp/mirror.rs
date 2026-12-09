@@ -1,11 +1,12 @@
 //! The end of `--delete` (T-144): what may not be a mirror's root, and the
 //! deletes that wait for the end of the run, each one only when no copy of
-//! the run failed.
+//! the run failed. A name that it cannot delete is said (T-1129).
 
 use podssh_ssh::Log;
 
 use super::link::Link;
 use super::transfer::{self, Failed, Side};
+use super::tree::{Item, NOT_UTF8};
 use super::tree_copy::{failed, sftp_of};
 use super::Outcome;
 use crate::exitmap::Fault;
@@ -25,6 +26,19 @@ pub(super) fn refused_root(root: &str, home: Option<&str>) -> Option<String> {
             Some(format!("--delete may not take {root}, the home directory"))
         }
         _ => None,
+    }
+}
+
+/// Each name of a mirror's target that `--delete` cannot name, as it is not
+/// UTF-8: it stays, and a note says so, once each (T-1129). `shown` gives
+/// its path from its place in the tree.
+pub(super) fn note_unnamed(target: &[Item], shown: impl Fn(&str) -> String, log: &Log) {
+    for item in target {
+        if let Item::Skip { rel, why } = item {
+            if why == NOT_UTF8 {
+                log.info(&format!("{}: not deleted: {NOT_UTF8}", shown(rel)));
+            }
+        }
     }
 }
 

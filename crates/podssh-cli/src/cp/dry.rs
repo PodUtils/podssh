@@ -3,8 +3,9 @@
 //! it would hold (`target`) and a skip its reason (`reason`), so that the
 //! `--jsonl` plan has one meaning for each key. The plan says only what
 //! would change: a directory or a link that is there as the copy would make
-//! it is no action. A source that is a single file under `-r --dry-run` is
-//! planned too, and nothing is written, moved or removed for it.
+//! it is no action. A source that is a single file under `--dry-run`, with
+//! or without `-r`, is planned too, and nothing is written, moved or removed
+//! for it.
 
 use std::path::Path;
 
@@ -144,7 +145,8 @@ pub fn link_plan(source: String, dest: String, names: String, there: There, clob
     }
 }
 
-/// `-r --dry-run` with a source that is one file (T-924): its plan, as a
+/// `--dry-run` with a source that is one file, with or without `-r` (T-924,
+/// T-1128): its plan, as a
 /// file of a tree's (`copy`, `skip` or `backup`), into the destination
 /// as the copy would place it, and for `mv` the delete of its source.
 /// Nothing is written, moved or removed; a
@@ -166,7 +168,7 @@ pub(super) async fn file(
         (Operand::Local(path), Operand::Remote(to)) => {
             match std::fs::metadata(path) {
                 Ok(meta) if meta.is_file() => {}
-                Ok(_) => return outcome.fail(log, path.clone(), not_a_file(path)),
+                Ok(meta) => return outcome.fail(log, path.clone(), not_a_file(path, meta.is_dir())),
                 Err(e) => {
                     return outcome.fail(
                         log,
@@ -190,7 +192,7 @@ pub(super) async fn file(
             if let Some(sftp) = sftp {
                 match sftp.stat(&from.path).await {
                     Ok(attrs) if attrs.is_regular() => {}
-                    Ok(_) => return outcome.fail(log, from.path.clone(), not_a_file(&from.path)),
+                    Ok(attrs) => return outcome.fail(log, from.path.clone(), not_a_file(&from.path, attrs.is_dir())),
                     Err(e) => return outcome.fail(log, from.path.clone(), transfer::from_sftp(e, Side::Source)),
                 }
             }
@@ -210,8 +212,12 @@ pub(super) async fn file(
     }
 }
 
-fn not_a_file(path: &str) -> Failed {
-    Failed::new(Fault::NoInput, format!("{path}: not a regular file; podssh cp copies files"))
+/// As the copy says it: a directory without `-r` (T-1128), or another kind.
+fn not_a_file(path: &str, dir: bool) -> Failed {
+    match dir {
+        true => Failed::new(Fault::NoInput, format!("{path}: a directory; -r copies it")),
+        false => Failed::new(Fault::NoInput, format!("{path}: not a regular file; podssh cp copies files")),
+    }
 }
 
 #[cfg(test)]

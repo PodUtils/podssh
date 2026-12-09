@@ -52,6 +52,7 @@ mod remote_glob;
 pub(crate) mod result;
 pub(crate) mod resume;
 pub(crate) mod session;
+mod signals;
 // A destination that is a device or a FIFO: written into, never replaced
 // (T-1038).
 pub(crate) mod special;
@@ -75,6 +76,7 @@ use clap::ArgMatches;
 use podssh_ssh::outcome::Scope;
 use podssh_ssh::Log;
 
+use crate::exitmap::sysexits::EX_DATAERR;
 use crate::exitmap::Fault;
 use crate::relay_settings::Refusal;
 use crate::ssh::args::SshArgs;
@@ -90,6 +92,8 @@ use transfer::Failed;
 
 // The tests of several files at once read the default (T-474).
 pub use pipe::FILES_AT_ONCE;
+// The signals that end a run, which `edit` and `sftp` wait for too.
+pub(crate) use signals::{interrupted, signalled, EXIT_INTERRUPTED, EXIT_TERMINATED};
 
 /// `cp`'s or `mv`'s command line as parsed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -192,19 +196,23 @@ impl CpArgs {
 
 /// What `-r` and its flags ask for (T-143); `None` without `-r`. `scp -r`
 /// follows links, as OpenSSH's does; `cp -r` copies them as links.
-fn tree_of(args: &CpArgs) -> Result<Option<tree::Tree>, String> {
+/// `--dry-run` goes with a single file too, so it is no flag of a tree alone
+/// (T-1128).
+fn tree_of(args: &CpArgs) -> Result<Option<tree::Tree>, (i32, String)> {
     if !args.recursive {
-        if args.dry_run || args.delete || !args.excludes.is_empty() || args.exclude_from.is_some() {
-            return Err("--dry-run, --delete, --exclude and --exclude-from go with -r".into());
+        if args.delete || !args.excludes.is_empty() || args.exclude_from.is_some() {
+            return Err((Fault::Usage.code(), "--delete, --exclude and --exclude-from go with -r".into()));
         }
         return Ok(None);
     }
     let mut excludes = args.excludes.clone();
     if let Some(file) = &args.exclude_from {
-        excludes.extend(
-            tree::read_excludes(std::path::Path::new(file))
-                .map_err(|e| format!("--exclude-from {file}: {}", podssh_ws::text::said(&e)))?,
-        );
+        // Bytes that are no text are 65, as each verb's file (T-1129).
+        let read = tree::read_excludes(std::path::Path::new(file)).map_err(|e| match e.kind() {
+            std::io::ErrorKind::InvalidData => (EX_DATAERR, format!("--exclude-from {file}: not UTF-8 text")),
+            _ => (Fault::Usage.code(), format!("--exclude-from {file}: {}", podssh_ws::text::said(&e))),
+        })?;
+        excludes.extend(read);
     }
     let (dry_run, follow, delete) = (args.dry_run, args.verb == "scp", args.delete);
     Ok(Some(tree::Tree { excludes, dry_run, follow, delete, ..tree::Tree::default() }))
@@ -240,7 +248,12 @@ pub fn run_cp(args: &CpArgs, deadline: Option<Duration>, jsonl: bool, out: &mut 
         return Fault::CantCreate.code();
     }
     let (started, scope, mut did) = (std::time::Instant::now(), Scope::new(), Did::default());
-    let code = run_copy(args, deadline, jsonl, out, err, &scope, &mut did);
+    // The plan of a dry run and the objects of --jsonl are the answer on
+    // stdout: a write of it that fails is said once, 74 where the copy gave
+    // 0, as for `run` (T-1130). Inside the record's code.
+    let code = crate::output::deliver(args.verb, out, err, |out, err| {
+        run_copy(args, deadline, jsonl, out, err, &scope, &mut did)
+    });
     if let Some(path) = file {
         let object = result::copy_object(args.verb, code, started.elapsed(), &scope.record(), &did);
         // A run that did its work, and whose record is missing, does not
@@ -254,9 +267,14 @@ pub fn run_cp(args: &CpArgs, deadline: Option<Duration>, jsonl: bool, out: &mut 
 
 /// A refusal before anything connects: said, kept for the record, and 64.
 fn refuse(verb: &str, why: String, err: &mut dyn Write, did: &mut Did) -> i32 {
+    refuse_as(verb, (Fault::Usage.code(), why), err, did)
+}
+
+/// [`refuse`] with the code of its cause: 65 for a file that is no text.
+fn refuse_as(verb: &str, (code, why): (i32, String), err: &mut dyn Write, did: &mut Did) -> i32 {
     let _ = writeln!(err, "podssh {verb}: {why}.\n  Nothing has been attempted.");
     did.error = Some(why);
-    Fault::Usage.code()
+    code
 }
 
 /// A refusal of the command line or the settings, kept for the record.
@@ -281,6 +299,11 @@ fn run_copy(
         Ok(plan) => plan,
         Err(why) => return refuse(verb, why, err, did),
     };
+    // -P names its own refusal, as -p is --preserve here (T-1128).
+    if let Some(why) = plan::port_refusal(args.ssh.port.as_deref()) {
+        return refuse(verb, why, err, did);
+    }
+    plan.dry_run = args.dry_run;
     let keep = meta::Keep { times: args.preserve, owner: args.owner, sparse: args.sparse };
     let shape = pipe::pipeline(None, None, &args.sftp_options).and_then(|pipe| {
         let (files, tasks) = pipe::at_once(args.parallel.as_deref())?;
@@ -299,13 +322,14 @@ fn run_copy(
     rate::set(limit);
     plan.tree = match tree_of(args) {
         Ok(tree) => tree,
-        Err(why) => return refuse(verb, why, err, did),
+        Err(why) => return refuse_as(verb, why, err, did),
     };
     if let Some(why) = args.inplace.then(|| inplace_before(&plan)).flatten() {
         return refuse(verb, why, err, did);
     }
-    // A move's verb is `mv`.
-    if let Some(why) = args.moving.then(|| moving::same_text(&plan)).flatten() {
+    // A move's verb is `mv`; the login directory never moves (T-1128).
+    let no_move = args.moving.then(|| moving::same_text(&plan).or_else(|| moving::login_dir(&plan))).flatten();
+    if let Some(why) = no_move {
         return refuse(verb, why, err, did);
     }
     if let Err(refusal) = crate::pins::apply(args.ssh.relay_addr.as_deref()) {
@@ -348,6 +372,8 @@ fn run_copy(
     // scp keeps OpenSSH's output: no plain line in a pipe, and no summary.
     let scp = verb == "scp";
     gauge::init(jsonl, resolved[0].options.log_level == podssh_ssh::LogLevel::Quiet, !scp);
+    // With a summary, the first failure is the last line (T-1129).
+    outcome::hold_first(!scp && !args.dry_run);
     // Before any byte moves, and before the first line of -v.
     if let Some(text) = args.moving.then(|| moving::notice(&args.paths, &plan)).flatten() {
         log.info(&text);
@@ -384,6 +410,9 @@ fn run_copy(
             match deadline {
                 Some(limit) => tokio::time::timeout(limit, run).await.unwrap_or_else(|_| {
                     timed_out = true;
+                    if let Some(held) = outcome::take_held() {
+                        log.error(&held);
+                    }
                     // The partial copy that it keeps, as an interruption
                     // names it (T-931).
                     let kept = words::kept(&resume::each_current());
@@ -395,24 +424,31 @@ fn run_copy(
         };
         // The first SIGINT or SIGTERM (Ctrl-C on Windows) ends the copy in
         // flight and keeps what it made; a second one ends podssh at once.
+        // Each exits 128 + its number, as a shell reads it (T-1130).
         tokio::select! {
-            outcome = run => Some(outcome),
-            () = interrupted() => {
+            outcome = run => Ok(outcome),
+            code = signalled() => {
                 tokio::spawn(async {
-                    interrupted().await;
-                    std::process::exit(130);
+                    std::process::exit(signalled().await);
                 });
-                None
+                Err(code)
             }
         }
     }));
-    let Some(outcome) = outcome else {
-        // Several files at once leave a partial copy each (T-297).
-        let kept = words::kept(&resume::each_current());
-        let _ = writeln!(err, "podssh {verb}: interrupted{kept}");
-        (did.failure, did.error) = (Some("interrupted"), Some(format!("interrupted{kept}")));
-        runtime.shutdown_background();
-        return 130;
+    let outcome = match outcome {
+        Ok(outcome) => outcome,
+        Err(code) => {
+            if let Some(held) = outcome::take_held() {
+                log.error(&held);
+            }
+            // Several files at once leave a partial copy each (T-297).
+            let kept = words::kept(&resume::each_current());
+            let by = if code == EXIT_TERMINATED { " by SIGTERM" } else { "" };
+            let _ = writeln!(err, "podssh {verb}: interrupted{by}{kept}");
+            (did.failure, did.error) = (Some("interrupted"), Some(format!("interrupted{by}{kept}")));
+            runtime.shutdown_background();
+            return code;
+        }
     };
     runtime.shutdown_background();
     // After the --timeout the run's records went with its future, so a
@@ -424,31 +460,6 @@ fn run_copy(
         (did.failure, did.error) = (Some(result::class(failed, &scope.record().facts)), Some(failed.message.clone()));
     }
     report(&outcome, jsonl, out, &log, took)
-}
-
-/// A signal that asks the run to end: SIGINT or SIGTERM, or Ctrl-C on
-/// Windows; never when none can be listened for. `podssh edit` waits for it
-/// too.
-pub(crate) async fn interrupted() {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{signal, SignalKind};
-        match (signal(SignalKind::interrupt()), signal(SignalKind::terminate())) {
-            (Ok(mut int), Ok(mut term)) => {
-                tokio::select! {
-                    _ = int.recv() => {}
-                    _ = term.recv() => {}
-                }
-            }
-            _ => std::future::pending().await,
-        }
-    }
-    #[cfg(windows)]
-    {
-        if tokio::signal::ctrl_c().await.is_err() {
-            std::future::pending::<()>().await;
-        }
-    }
 }
 
 /// Run each copy of the plan; `after` says what becomes of each source.

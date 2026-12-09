@@ -158,8 +158,9 @@ fn hold(path: &Path) -> Result<Tried, String> {
 }
 
 /// Whether `path` still names the open `file`: a lock of a file that a
-/// cleanup removed would hold no name.
-fn still_named(lock: &FileLock, path: &Path) -> bool {
+/// cleanup removed would hold no name. `podssh mux start`'s turn takes it
+/// too (T-1132).
+pub(crate) fn still_named(lock: &FileLock, path: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;

@@ -859,8 +859,8 @@ Read:
 - `scripts/interop-faults.sh:35-44` starts one stand-in for each fault; its
   checks are at lines 73-182 at `8d668b7` (`docs/STATUS.md:840-860`, 14 of 14 since T-236).
 - The time limits that latency meets today: the SSH handshake, 60 s
-  (`crates/podssh-ssh/src/options.rs:407`, enforced at
-  `crates/podssh-ssh/src/run.rs:385-388`); a reply, 30 s
+  (`crates/podssh-ssh/src/options.rs:409`, enforced at
+  `crates/podssh-ssh/src/run.rs:388-391`); a reply, 30 s
   (`crates/podssh-ssh/src/session.rs:26`); a write, 60 s, and liveness, three
   times 10 s (`crates/podssh-ws/src/client.rs:42-46`).
 - The gate's container gets no added capability
@@ -1888,7 +1888,7 @@ ssh -N -L` sees its warnings and errors at `info`.
 lines that `journal::line` writes, and `Log` writes its own to stderr. The client's log has no level
 of warnings: `crates/podssh-ssh/src/options.rs:115-124` lists the levels of `-o LogLevel`, as
 OpenSSH's, and the client's "Warning:" lines are written at INFO, as OpenSSH's `logit` writes them
-(`crates/podssh-ssh/src/hostkey.rs:266` says "Warning: Permanently added"). So:
+(`crates/podssh-ssh/src/hostkey.rs:270` says "Warning: Permanently added"). So:
 
 - The sink is a function that the binary gives podssh-ssh's log once
   (`crates/podssh-ssh/src/log.rs:204`, `copy_lines`), as it gives the hint of an error
@@ -3841,7 +3841,7 @@ all. The end's line does not say what happened: the target was taken and sent no
 
 - `scripts/pod-lab-serve-lane.sh`, rows "an unreachable target" and "a name with no answer": two lines and 31 s behind
   the two classes; one line at once on the host and behind `proxy-only`, whose proxy refuses with 403.
-- `crates/podssh-ssh/src/run.rs:453`: `describe` says "the connection closed unexpectedly" of each end of the stream.
+- `crates/podssh-ssh/src/run.rs:456`: `describe` says "the connection closed unexpectedly" of each end of the stream.
 
 ## Approach
 
@@ -5791,7 +5791,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
 6. The manual: the node's section names the waits and says that the first connect is tried the same way while the node
    runs, and that a TARGET that cannot be reached at the start ends it with 69
    (`crates/podssh-cli/src/man/notes_pair.rs:114`); the exit table's 69 points there
-   (`crates/podssh-cli/src/man/data.rs:68`); the relay's Failover says that a host said as it fails is not said again
+   (`crates/podssh-cli/src/man/data.rs:70`); the relay's Failover says that a host said as it fails is not said again
    (`crates/podssh-cli/src/man/facts.rs:365`).
 7. The asks for podcrates, in one COORD issue `(to podcrates)`, opened as COORD-166 (#389) on 2026-12-04:
    - `pod-dns`, `PodUtils/podcrates:crates/pod-dns/src/lookup.rs`, `without_address` (line 108 at `ccfca29`): an address
@@ -5865,3 +5865,151 @@ resolver". The citations that the draft moved by hand against `8b37636` were set
 merge (the cited files did not change between `8b37636` and the merge's base but `notes_pair.rs`, moved by T-1123).
 The planted defects wait for the release checks (Q88). The three asks of step 7 wait for the lead to file them as one
 COORD issue `(to podcrates)`.
+
+# T-1130: A full stdout exits 0 in cp, scp, mv and each; mux exec never 74; signal and duplicate codes not in EXIT STATUS
+
+**Source:** the second outside black-box pass of 2026-12-04 (a debug build of `25d667a`, the documents alone), findings 3, 11, 12
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The manual's 74 says: "Each command whose answer is its stdout gives it", and "podssh ssh and run give it too, where
+the command gave 0". Three findings break it, and the exit table lacks four codes that the verbs give.
+
+- Finding 3: `cp --jsonl`, `cp -r --dry-run`, `scp --jsonl`, `mv --jsonl`, `each HOST -- 'echo out'` and `each --json`
+  with `>/dev/full` exit 0 with no line; `mux exec HOST 'echo x' >/dev/full` exits with the command's status, never 74.
+- Finding 12: `job start ... >/dev/full` and `session start ... >/dev/full` exit 74 with the plain line, but the job
+  or the session started and runs: the line does not say so, and its ID or socket is lost.
+- Finding 11: EXIT STATUS names no 130 for cp, scp and mv at SIGINT, and they give 130 at SIGTERM too, where `pipe`
+  gives 143; `session start` of a name that runs gives 69, whose row says "no session of that name answers", while a
+  second `--detach-name` gives 75; `edit` whose editor deleted the copy here gives 66, whose row says "the file is not
+  on the host". sftp's SIGINT is T-1131's.
+
+## Premise
+
+Read at `25d667a`:
+
+- `cp`, `mv` and `scp` ran `run_copy` with the raw stdout (`crates/podssh-cli/src/cp/mod.rs`, line 243 at `25d667a`;
+  dispatched raw at `crates/podssh-cli/src/dispatch/command.rs:87`): each `writeln!` of `report` and of a dry run's plan
+  ignored its result, and the progress objects of `--jsonl` went to the process's stdout beside it
+  (`crates/podssh-cli/src/cp/gauge.rs`, line 274 at `25d667a`). `crate::output::deliver`, the one helper of 74
+  (T-965), was not on that path.
+- `each` wrote the hosts' lines on its own writer, which stopped writing stdout after a failure and told nobody
+  (`crates/podssh-cli/src/each/out.rs`, line 124 at `25d667a`), and its `--json` record with `let _ = writeln!`
+  (`crates/podssh-cli/src/each/mod.rs`, line 232 at `25d667a`).
+- `mux exec` on Unix passes its descriptors 0, 1 and 2 to podssh's control master
+  (`crates/podssh-cli/src/mux/unix.rs:141`), which writes the session's output itself and ignored each write's result
+  (`crates/podssh-ssh/src/mux/msession.rs`, `take`, at `25d667a`); the client heard only the status in EXIT_MESSAGE
+  (line 155 at `25d667a`). On Windows the client writes the frames to its own stdout, through `deliver`, so 74 holds
+  there already.
+- `job start` and `submit` wrote the ID with `let _ = writeln!` inside `deliver` (`crates/podssh-cli/src/job/mod.rs`,
+  lines 243 and 281 at `25d667a`), and `session start` its socket (`crates/podssh-cli/src/session/start.rs`, line 88 at
+  `25d667a`); `deliver` said its plain line, which names neither.
+- `cp`'s interruption exited 130 for SIGINT and SIGTERM alike (`crates/podssh-cli/src/cp/mod.rs`, lines 403 and 415 at
+  `25d667a`); `session start` returned `EX_UNAVAILABLE` for a name that answers (`crates/podssh-cli/src/session/start.rs`,
+  line 46 at `25d667a`); `edit` gives 66 when the copy here cannot be read after the editor
+  (`crates/podssh-cli/src/edit/mod.rs:260`). None of these is in `crates/podssh-cli/src/man/data.rs` at `25d667a`.
+
+## Approach
+
+1. `crate::output` gains two hooks (`crates/podssh-cli/src/output.rs:30`, `crates/podssh-cli/src/output.rs:42`):
+   `aside`, a failed write to stdout beside the checked writer (cp's progress objects,
+   `crates/podssh-cli/src/cp/gauge.rs:275`), which `deliver` counts as the answer's own; and `instead`, the words that
+   replace `deliver`'s plain line, for a command that did something lasting. Thread-local: each command and its
+   current-thread runtime run on `deliver`'s thread, and two tests in one process never meet. A reader that went away
+   stays no failure, wherever it was seen.
+2. `run_cp` runs its copy through `deliver`, inside the record's code, as `run` does
+   (`crates/podssh-cli/src/cp/mod.rs:254`). The record's failure of a 74 is `output`, not `connect`
+   (`crates/podssh-cli/src/cp/result.rs:159`), for cp, mv, scp, run and sftp alike.
+3. `each`'s writer returns the first failure of stdout (`crates/podssh-cli/src/each/out.rs:126`); the run says it once
+   and gives 74 where each host gave 0 (`crates/podssh-cli/src/each/mod.rs:214`); `--json` writes and flushes its record
+   before the file of `--result-file`, so the file holds the exit of a record that stdout refused
+   (`crates/podssh-cli/src/each/mod.rs:231`).
+4. The mux: a client's hello asks `unwritten@podssh` (`crates/podssh-ssh/src/mux/proto.rs:25`); podssh's master keeps
+   the first failure of the client's stdout, the flush included, and for a status of 0 sends a FAILURE with the line,
+   then EXIT_MESSAGE 74 (`crates/podssh-ssh/src/mux/msession.rs:62`). The client says the FAILURE as it says a lost
+   connection (T-1114). OpenSSH's master passes over the extension, and OpenSSH's client never asks it.
+5. `job start` and `submit` write and flush the ID, and on a failure say "podssh job: job ID runs on HOST (or is
+   queued on HOST), but stdout could not take its ID: WHY" in place of the plain line
+   (`crates/podssh-cli/src/job/mod.rs:258`); `session start` says "podssh session: NAME started and runs, at SOCKET, but
+   stdout could not take its path: WHY; podssh session stop NAME ends it" (`crates/podssh-cli/src/session/start.rs:98`).
+   Each exits 74.
+6. cp, mv and scp give 128 + the signal's number: 130 at SIGINT, 143 at SIGTERM, also at a second signal
+   (`crates/podssh-cli/src/cp/mod.rs:430`, `crates/podssh-cli/src/cp/signals.rs:26`); the line says "interrupted by SIGTERM" for the second. `session start` of
+   a name that runs gives 75 (`crates/podssh-cli/src/session/start.rs:50`).
+7. The manual: EXIT STATUS gains 130 and 143 (`crates/podssh-cli/src/man/data.rs:176`), with cp, mv, scp and sftp
+   (sftp's handling is T-1131's), edit and pipe; 74 names cp, mv, scp, each, mux exec, and what job and session start
+   say (`crates/podssh-cli/src/man/data.rs:106`); 75 names session start's duplicate
+   (`crates/podssh-cli/src/man/data.rs:119`); 66 names edit's link by exec and a copy that the editor removed
+   (`crates/podssh-cli/src/man/data.rs:54`). The sections of cp, each, mux, job and session say the same, and cp's
+   record lists `output`. `docs/cli.md` (session start) follows.
+
+## Decision
+
+- SIGTERM gives 143 in cp, mv and scp, not 130 documented: 128 + N is the shell's reading and what `pipe` gives
+  (`crates/podssh-cli/src/man/notes_pipe.rs:109`), and a supervisor that sent TERM can tell it from a user's Ctrl-C.
+  The alternative that lost, 130 for both as written, would document a code that says the wrong signal. `edit` keeps
+  its documented 130 for both (`crates/podssh-cli/src/man/notes_edit.rs:20`): another entry may align it; it shares
+  `crate::cp::interrupted`, and `crate::cp::signalled` gives the code where a verb wants it. T-1131's sftp should take
+  `signalled` too, so that its SIGTERM is 143 as the table now says.
+- A duplicate `session start` gives 75, as a second `--detach-name` and a second `serve NAME` do: a name that runs
+  already is a temporary refusal, and 69 is the row of a session that does not answer. The alternative that lost,
+  documenting 69 there, would give one code two opposite meanings in one verb.
+- `edit` keeps 66 for a copy that the editor removed: the copy here is the input of the send, and sysexits' 66 is "an
+  input file did not exist or was not readable". The row says so; no code changes.
+- `mux exec` follows `podssh ssh`'s rule (74 where the command gave 0; a failed command's status stays), as the lead
+  asked; through an OpenSSH master the status stays as OpenSSH gives it, as nothing tells the client.
+- `instead` replaces the plain line, not a second line after it: one line for one failure (`AGENTS.md`, section 5),
+  and that line must name what runs.
+
+## Prove
+
+```sh
+cargo test -p podssh-cli --lib output::
+cargo test -p podssh-cli --lib cp::result
+cargo test -p podssh-cli --lib man::
+cargo test -p podssh-ssh --lib mux::
+cargo test -p podssh-cli --test output_full
+cargo test -p podssh-cli --test output_full_far
+cargo test -p podssh-cli --test mux
+cargo test -p podssh-cli --test session
+cargo test -p podssh-cli --test cp_progress
+cargo test -p podssh-cli --test each
+cargo test -p podssh-cli --test job_far
+```
+
+Each command above ran on 2026-12-09 (`## Done`). By hand, with the test's server or a loopback sshd and
+`PODSSH_LAST_RESORT=no PODSSH_TRANSIT=no PODSSH_FORWARDER_FALLBACK=no`, the commands of findings 3 and 12 with
+`>/dev/full`: 74 and one line each, the job's ID and the session's socket in theirs; `kill -TERM` of a `cp -l 40000`
+gives 143.
+
+## Done
+
+2026-12-09, merged from the draft of 2026-12-04 (Linux x86_64, Rust 1.99.0, OpenSSH 9.6p1 for the far tests):
+
+- `cargo test -p podssh-cli --lib output::`: 2 passed; `cp::result`: 5 passed; `man::`: 80 passed; the whole `--lib`:
+  1552 passed. `cargo test -p podssh-ssh --lib mux::`: 15 passed.
+- `--test output_full`: 1 passed. `--test output_full_far`: 2 of 3 passed (cp, mv and scp into `/dev/full`; the
+  session's socket named). The third, the job's, gives 74 with the job's ID and host in one line, as asked, and then
+  fails at its own `job stop`: this host puts an `rm` stand-in first on PATH, which refuses the far side's
+  removal of the job's directory ("to remove .../jobs/..."), as `job_far`'s three known failures do. The assertion now
+  prints the stop's stderr.
+- `--test mux`: 6 passed (with the hello extension `unwritten@podssh`). `--test session`: 8 passed. `--test
+  cp_progress`: 10 passed, with `a_terminated_copy_exits_143_and_keeps_its_partial_file` (the by-hand `kill -TERM`).
+  `--test each`: 25 passed. `--test job_far`: 8 of 11, the three known failures at the far side's `rm`, not this
+  entry's.
+- Repaired at the merge: the constants of 130 and 143 are `EXIT_INTERRUPTED` and `EXIT_TERMINATED`, so that the
+  manual's check of the codes given (`man::pod_model`, which reads constants named `EXIT_*` and `EX_*`) finds them;
+  under the draft's names it failed "the fact of 130 names a code that the program does not give". The signals moved to
+  `crates/podssh-cli/src/cp/signals.rs`, as `crates/podssh-cli/src/cp/mod.rs` passed 500 lines with this merge
+  (473 now); the notes of `doctor` moved to `crates/podssh-cli/src/man/notes_doctor.rs`, as
+  `crates/podssh-cli/src/man/notes.rs` passed 500 lines (413 now). T-1129's held first failure is said before the line of an interruption here too.
+- `llms.txt` and `llms-full.txt` written again; `cargo todo remap` of each changed file.
+- The planted defects wait for the release checks (Q88).
+- clippy (`-D warnings -A clippy::collapsible_if`, all targets of `podssh-cli`, `podssh-ssh`, `podssh-relay` and
+  `podssh-ws`) passed once a later commit gave the table of `output`'s test a type of its own (`type_complexity`) and
+  put the notes of `doctor` before the module of tests (`items_after_test_module`).

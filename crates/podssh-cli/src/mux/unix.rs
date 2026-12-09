@@ -12,40 +12,51 @@ use std::path::Path;
 use podssh_ssh::mux::client::{self, MuxClient, SessionRequest, Unreached};
 use podssh_ssh::{Log, LogLevel, EXIT_FAILURE};
 
-use super::{no_mux, place, runs_already, runtime, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
+use super::{no_mux, place, runs_already, runtime, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
 use crate::pager::Tty;
 use crate::ssh::local_spec;
 
 /// `start`: 0 at once when a master of the host answers, with a line that
 /// names what it did not take; else the master, sent into the background
 /// once its connection is up (`-f`), the host kept beside its socket, and
-/// the socket's path on stdout.
+/// the socket's path on stdout. Two starts of one host take turns
+/// ([`turn`]), so the second finds the first's master (T-1132).
 pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if let Err(refusal) = crate::pipe::listen::allowed() {
         return refusal.report("mux", err);
     }
     let host = args.host().to_string();
-    // The child of -f runs this again: its parent looked already.
-    if !crate::detach::is_child() {
-        if let Some(path) = place::find(&host) {
-            if let Some(pid) = alive(&path, err) {
-                let _ = writeln!(err, "{}", runs_already(args, pid));
-                let _ = writeln!(out, "{}", path.display());
-                return 0;
-            }
-        }
-    }
-    let path = match place::new(&host) {
-        Ok(path) => path,
-        Err(refusal) => return refusal.report("mux", err),
-    };
     let persist = match args.persist() {
         Ok(persist) => persist,
         Err(why) => return crate::relay_settings::Refusal::usage(why).report("mux", err),
     };
+    let path = match place::new(&host) {
+        Ok(path) => path,
+        Err(refusal) => return refusal.report("mux", err),
+    };
+    // The child of -f runs this again: its parent holds the turn, and
+    // looked already.
+    let child = crate::detach::is_child();
+    let _turn = if child {
+        None
+    } else {
+        match wait_turn(&host, &path, args.ssh.verbose > 0, err) {
+            Ok(turn) => turn,
+            Err(code) => return code,
+        }
+    };
+    if !child {
+        if let Some(found) = place::find(&host) {
+            if let Some(pid) = alive(&found, err) {
+                let _ = writeln!(err, "{}", runs_already(args, pid));
+                let _ = writeln!(out, "{}", found.display());
+                return 0;
+            }
+        }
+    }
     let ssh = master_args(args, &path, &persist.shown());
     let code = crate::ssh::run_ssh(&ssh, tty, err);
-    if code == 0 && !crate::detach::is_child() {
+    if code == 0 && !child {
         // The master listens by now: its socket is there before this file.
         if let Err(why) = place::keep_host(&path, &host) {
             let _ = writeln!(err, "podssh mux: {why}; podssh mux list names this mux by its key");
@@ -53,6 +64,33 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
         let _ = writeln!(out, "{}", path.display());
     }
     code
+}
+
+/// The turn of this start of `host`, whose socket goes to `path`; `None`
+/// where no lock can be had, said at `-v`. Another start that holds it past
+/// [`turn::WAIT`] ends this one with 75 and a line: it may wait at a prompt.
+fn wait_turn(host: &str, path: &Path, verbose: bool, err: &mut dyn Write) -> Result<Option<turn::Held>, i32> {
+    let lock = turn::path_of(path);
+    match turn::take(path, turn::WAIT) {
+        turn::Turn::Held(held) => Ok(Some(held)),
+        turn::Turn::Busy(pid) => {
+            let by = pid.map_or_else(String::new, |pid| format!(" (pid {pid})"));
+            let _ = writeln!(
+                err,
+                "podssh mux: another start of {host}{by} still holds {} after {} s, and may wait at a prompt; \
+                 run podssh mux start {host} again once it ends",
+                lock.display(),
+                turn::WAIT.as_secs()
+            );
+            Err(crate::exitmap::sysexits::EX_TEMPFAIL)
+        }
+        turn::Turn::Unlocked(why) => {
+            if verbose {
+                let _ = writeln!(err, "podssh mux: {}: {why}; this start waits for no other", lock.display());
+            }
+            Ok(None)
+        }
+    }
 }
 
 /// The command line of the master: the connection flags given, and `-f -M

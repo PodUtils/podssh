@@ -69,6 +69,18 @@ pub fn same_text(plan: &Plan) -> Option<String> {
         .then(|| format!("{} and {} name one file on {}", a.path, b.path, a.destination()))
 }
 
+/// A move of the login directory, `host:` or `host:.`: a usage error before
+/// anything connects (T-1128). Its move would rename the home, or empty it
+/// file by file; `podssh cp -r` copies it.
+pub fn login_dir(plan: &Plan) -> Option<String> {
+    plan.sources.iter().find_map(|source| match source {
+        Operand::Remote(r) if matches!(r.path.as_str(), "" | "." | "./") => {
+            Some(format!("{}: the login directory does not move; podssh cp -r copies it", r.destination()))
+        }
+        _ => None,
+    })
+}
+
 /// Remove the source of a copy that is done, when it is still what was
 /// copied: 66 when it changed (it stays, and the copy holds it as it was
 /// read), 70 when the delete fails (the data is then in both places).
@@ -310,6 +322,29 @@ mod tests {
         for words in [&["h:a", "g:a"][..], &["h:a", "h:b"][..], &["u@h:a", "h:a"][..], &["a", "h:a"][..]] {
             let p = plan(&paths(words), false).expect("a plan");
             assert_eq!(same_text(&p), None, "{words:?}");
+        }
+    }
+
+    /// One table: the login directory never moves, in each spelling; a
+    /// path under it, the root, and a local `.` are no refusal here.
+    #[test]
+    fn the_login_directory_never_moves() {
+        for (words, refused) in [
+            (&["h:", "dl"][..], true),
+            (&["h:.", "dl"][..], true),
+            (&["u@h:./", "g:x"][..], true),
+            (&["h:", "h:x"][..], true),
+            (&["h:a", "dl"][..], false),
+            (&["h:/", "dl"][..], false),
+            (&["h:./a", "dl"][..], false),
+            (&[".", "h:x"][..], false),
+        ] {
+            let p = plan(&paths(words), false).expect("a plan");
+            let got = login_dir(&p);
+            assert_eq!(got.is_some(), refused, "{words:?}: {got:?}");
+            if let Some(why) = got {
+                assert!(why.contains("the login directory does not move; podssh cp -r copies it"), "{why}");
+            }
         }
     }
 

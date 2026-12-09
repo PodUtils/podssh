@@ -135,6 +135,7 @@ fn accept_new(user: &std::path::Path) -> Policy {
         batch_mode: true,
         pin: None,
         fingerprints: Vec::new(),
+        direct_road: false,
     }
 }
 
@@ -329,6 +330,7 @@ fn strict(user: &std::path::Path) -> Policy {
         batch_mode: true,
         pin: None,
         fingerprints: Vec::new(),
+        direct_road: false,
     }
 }
 

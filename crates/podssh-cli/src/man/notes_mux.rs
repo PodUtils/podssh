@@ -13,10 +13,16 @@ pub const MUX: &[&str] = &[
     "A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at once. That mux keeps the \
      forwards and the flags of its own start. So the line names each -L, -D, --control-persist and connection \
      flag that this start gave and the mux did not take. podssh mux forward add adds a forward to it.",
+    "STARTS AT ONCE: on Unix, two starts of one host take turns, by the lock KEY.lock beside the socket. The \
+     second waits while the first connects, then finds its mux and says so as above, with 0. When the first \
+     failed, the second connects itself. A start that waits 120 s for another, which may wait at a prompt, gives \
+     75 and names its pid. A program that is no mux and listens on the socket's place keeps start out, with its \
+     line and 255.",
     "podssh mux exec [OPTIONS] HOST COMMAND runs COMMAND on HOST through its mux: no new connection and no new \
      login. stdin, stdout and stderr are this process's; -n gives no stdin. The exit code is the command's, or 255 \
      when no mux of HOST answers or the mux ended before the command's status. A connection lost in the command \
-     says so in one line, as podssh ssh says it. -t asks for a pty, on Unix only.",
+     says so in one line, as podssh ssh says it. When stdout cannot take the output, a command that gave 0 gives \
+     74, with one line, as in podssh ssh. -t asks for a pty, on Unix only.",
     "podssh mux forward add -L SPEC HOST opens a local forward on the mux of HOST. podssh mux forward rm -L \
      SPEC HOST closes it; -D SPEC does the same for a SOCKS proxy. The other forwards and the commands that run \
      stay as they are. A forward that the mux refuses gives 255 and the reason. Each of them exits 255 when no \

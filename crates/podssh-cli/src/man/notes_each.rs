@@ -38,7 +38,8 @@ pub const EACH: &[&str] = &[
      wins over it, and RemoteCommand none is no command (exit 64).",
     "At the end a summary on stderr gives each host and its status; -q leaves it out. The exit status is \
      the largest of the hosts': 0 only when each host gave 0, and 255 when one could not connect or log \
-     in. With --fail-fast no host starts after one failed, and the hosts that run end as they end.",
+     in. When stdout cannot take the lines or the object of --json, one line says so, and a run of 0 gives 74. \
+     With --fail-fast no host starts after one failed, and the hosts that run end as they end.",
     "For a program: --result-file FILE writes one JSON object to FILE at the end, a new file for its owner alone, \
      and the lines stay as they are; - is refused (64). --json writes the same object on stdout once each host \
      ended, with each host's stdout and stderr in its record in place of the lines: 1 MiB of each at most, and \

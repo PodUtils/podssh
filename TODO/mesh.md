@@ -3624,7 +3624,7 @@ relay. Planted, the net's lookup skipped, and the test fails.
 
 The copies do ask the net (read 2026-11-02). Each reads its operand with its own parser
 (`crates/podssh-cli/src/cp/operand.rs:114`), and hands the server to `ssh`'s resolution
-(`crates/podssh-cli/src/cp/mod.rs:324`, `crates/podssh-cli/src/sftp/mod.rs:228`,
+(`crates/podssh-cli/src/cp/mod.rs:348`, `crates/podssh-cli/src/sftp/mod.rs:229`,
 `crates/podssh-cli/src/edit/mod.rs:153`), which reads the destination's node before its host
 (`crates/podssh-cli/src/ssh/resolve.rs:86`), and a name alone there in the net
 (`crates/podssh-cli/src/ssh/node.rs:44` says "crate::net::lookup::bare_checked(text)"); the copy's link then reaches `Transport::Node` through the pair
@@ -13709,7 +13709,7 @@ output that lists what is on.
 - Read: the switches now are `PODSSH_FORWARDER_FALLBACK` (`crates/podssh-cli/src/forwarder/fallback.rs:36`),
   `PODSSH_DERP`, `PODSSH_DERP_MAIN`, `PODSSH_PIPING`, `PODSSH_IROH_PKARR`, `PODSSH_IROH_RELAY`,
   `PODSSH_TRANSIT`, `PODSSH_OPENTUNNEL`, `PODSSH_OFFLINE` (all of `PodUtils/podssh:crates/*/src`); there is no common one.
-- Read: `podssh status` is JSON already (`crates/podssh-cli/src/status.rs:88-119`); it has `offline` and no
+- Read: `podssh status` is JSON already (`crates/podssh-cli/src/status.rs:89-120`); it has `offline` and no
   public set.
 - Read: the lists of other parties' hosts moved to `pod-services` (v0.7.0 is taken,
   `crates/podssh-cli/Cargo.toml:113`); no host is named in this entry or in the new code.
@@ -13972,7 +13972,7 @@ others past `--timeout`.
 The Premise holds in substance; its lines moved. One node's measure is `crates/podssh-cli/src/ping/node.rs`'s
 `run`, which calls `crate::ssh::node_roads::measure` and gives the object of `node`; `--json` is the row at
 `crates/podssh-cli/src/flags/ping.rs:50`; `status --net` reads `crate::net::state::status_value` and measures
-nothing (`crates/podssh-cli/src/status.rs:35`-`34`, `:113`). `--timeout` takes a duration (`20s`, a bare
+nothing (`crates/podssh-cli/src/status.rs:35`-`34`, `:114`). `--timeout` takes a duration (`20s`, a bare
 `20` is 20 s), as every other `--timeout` of podssh does, and `PODSSH_TIMEOUT` is its default, as the manual's
 fact of that variable says of each command with the flag.
 

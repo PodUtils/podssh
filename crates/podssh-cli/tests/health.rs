@@ -55,6 +55,8 @@ fn health_as(dir: &Path, port: u16, user: &str, args: &[&str]) -> Ran {
     cmd.arg(format!("UserKnownHostsFile={}", dir.join("known_hosts").display()));
     cmd.args(args).arg(format!("{user}@127.0.0.1"));
     cmd.env("PODSSH_SSH_CONFIG", "none").env("PODSSH_SETTINGS", "none").env("HOME", dir).env("USERPROFILE", dir);
+    // No road but --direct's, also where a run fails.
+    cmd.env("PODSSH_LAST_RESORT", "no").env("PODSSH_TRANSIT", "no").env("PODSSH_FORWARDER_FALLBACK", "no");
     for name in ["PODSSH_OFFLINE", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "SSH_AUTH_SOCK"] {
         cmd.env_remove(name);
     }
@@ -299,4 +301,26 @@ fn a_failure_is_255_and_no_host_is_64() {
     let out = Command::new(env!("CARGO_BIN_EXE_podssh")).args(["health", "--direct"]).output().unwrap();
     assert_eq!(out.status.code(), Some(64));
     assert!(String::from_utf8_lossy(&out.stderr).contains("podssh health: give the host"));
+}
+
+/// The command line before any file (T-1132): `--policy` with
+/// `--preflight` is 64 also where the file of `--policy` cannot be read,
+/// which alone is 78. Nothing connects in either.
+#[test]
+fn a_flag_conflict_comes_before_the_policy_file() {
+    let dir = scratch("conflict");
+    let missing = dir.join("no-such-policy.toml");
+    let missing = missing.to_str().unwrap();
+    for (args, code, said) in [
+        (vec!["--policy", missing, "--preflight"], 64, "--preflight"),
+        (vec!["--preflight", "--policy", missing], 64, "--preflight"),
+        (vec!["--policy", missing], 78, "no-such-policy.toml"),
+    ] {
+        // Port 1 of the loopback: nothing is dialed before the refusal.
+        let ran = health(&dir, 1, &args);
+        assert_eq!(ran.code, Some(code), "{args:?}: {}", ran.err);
+        assert!(ran.out.is_empty(), "{args:?}: {}", ran.out);
+        assert_eq!(ran.err.lines().count(), 1, "{args:?}: one line: {}", ran.err);
+        assert!(ran.err.contains(said), "{args:?}: {}", ran.err);
+    }
 }

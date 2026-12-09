@@ -342,6 +342,8 @@ pub struct Options {
     /// not finish (T-588): a node's, with what its layer carried; `None` names
     /// the server alone.
     pub road: Option<crate::handshake::Road>,
+    /// The direct road carries the connection, no relay (T-1132).
+    pub direct_road: bool,
     /// The most window that a channel may have on this connection's road
     /// (T-661): [`crate::run::WINDOW`] where the caller knows no more.
     pub window_cap: u32,
@@ -436,6 +438,7 @@ impl Options {
             local_command: None,
             expect: None,
             road: None,
+            direct_road: false,
             window_cap: crate::run::WINDOW,
             algorithm_policy: None,
         }

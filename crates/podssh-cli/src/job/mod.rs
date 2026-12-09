@@ -240,7 +240,8 @@ async fn submit(
     podssh_ssh::run::disconnect_all(&handles).await;
     match queued {
         Ok(id) => {
-            let _ = if labels.len() == 1 { writeln!(out, "{id}") } else { writeln!(out, "{host} {id}") };
+            let line = if labels.len() == 1 { id.clone() } else { format!("{host} {id}") };
+            said_id(out, &line, &format!("job {id} is queued on {host}"));
             log.verbose(&format!("job {id} is queued on {host}: {command}"));
             0
         }
@@ -248,6 +249,19 @@ async fn submit(
             log.error(&why);
             EXIT_FAILURE
         }
+    }
+}
+
+/// The ID of a job that started on stdout. A stdout that refuses it does
+/// not lose the job: the line of 74 says `what` (the job, its host) in
+/// place of the plain one (T-1130).
+fn said_id(out: &mut dyn Write, line: &str, what: &str) {
+    let wrote = writeln!(out, "{line}").and_then(|()| out.flush());
+    if let Err(e) = &wrote
+        && crate::output::failed(e)
+    {
+        let why = podssh_ws::text::said(e);
+        crate::output::instead(format!("podssh job: {what}, but stdout could not take its ID: {why}"));
     }
 }
 
@@ -278,7 +292,7 @@ async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &
             if first != format!("started {id}") {
                 return Err(unexpected(host, first));
             }
-            let _ = writeln!(out, "{id}");
+            said_id(out, &id, &format!("job {id} runs on {host}"));
             log.verbose(&format!("job {id} runs on {host}: {command}"));
             Ok(())
         }

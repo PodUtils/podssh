@@ -121,10 +121,13 @@ pub fn paths(dir: &Path, label: &str) -> [PathBuf; 3] {
 /// Write each line to stdout or stderr, in the order it came, until each
 /// sender is gone. A Windows console gets valid UTF-8 (T-294); after a
 /// write to stdout fails, as when its reader went, stdout gets no more.
-pub(crate) async fn writer(mut lines: mpsc::Receiver<Line>) {
+/// The first failure of stdout that is not a reader gone, as a full disk:
+/// the run says it once and exits 74 where the hosts gave 0 (T-1130).
+pub(crate) async fn writer(mut lines: mpsc::Receiver<Line>) -> Option<std::io::Error> {
     let consoles = [podssh_ssh::terminal::is_console(false), podssh_ssh::terminal::is_console(true)];
     let (mut stdout, mut stderr) = (tokio::io::stdout(), tokio::io::stderr());
     let mut gone = false;
+    let mut failed = None;
     while let Some((bytes, to_stderr)) = lines.recv().await {
         if gone && !to_stderr {
             continue;
@@ -135,8 +138,14 @@ pub(crate) async fn writer(mut lines: mpsc::Receiver<Line>) {
             bytes
         };
         let written = if to_stderr { write(&mut stderr, &bytes).await } else { write(&mut stdout, &bytes).await };
-        gone |= written.is_err() && !to_stderr;
+        if let (Err(e), false) = (written, to_stderr) {
+            gone = true;
+            if crate::output::failed(&e) && failed.is_none() {
+                failed = Some(e);
+            }
+        }
     }
+    failed
 }
 
 async fn write(to: &mut (impl AsyncWriteExt + Unpin), bytes: &[u8]) -> std::io::Result<()> {

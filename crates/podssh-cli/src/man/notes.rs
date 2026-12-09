@@ -7,6 +7,7 @@ use super::notes_chat::CHAT;
 use super::notes_config::CONFIG;
 use super::notes_containers::CONTAINERS;
 use super::notes_detached::DETACHED;
+use super::notes_doctor::DOCTOR;
 use super::notes_each::EACH;
 use super::notes_edit::EDIT;
 use super::notes_health::HEALTH;
@@ -85,9 +86,9 @@ const CP: &[&str] = &[
      goes through the relay (see THE RELAY) or over TCP with --direct, with the connection flags of podssh ssh: -o, \
      -J, -i, -v and -q, and -P for the port, as scp has it. An operand names a server when a : comes before any /: \
      [user@]host:path or [user@][IPV6]:path. ./a:b is a local file, and on Windows so is C:\\x. An empty path, \
-     host:, is the login directory. A remote source whose last name holds * or ? names the files of its \
-     directory that it matches, in order, over SFTP; a name that starts with . only by a pattern that does. A \
-     pattern that matches nothing exits 66.",
+     host:, is the login directory, as a source and as a destination. A remote source whose last name holds * or ? \
+     names the files of its directory that it matches, in order, over SFTP; a name that starts with . only by a \
+     pattern that does. A pattern that matches nothing exits 66.",
     "node://[user@]NAME[/ROUTE]:path is the node of the pair under the label NAME (see podssh node). It is reached \
      as podssh ssh node://NAME reaches it, on the same roads in the same order: its pair's, and those that race \
      beside it, again at each resume. Beside it race a ticket of the net, a ticket or a name kept under NAME, and \
@@ -110,7 +111,8 @@ const CP: &[&str] = &[
      comes from sha256sum, shasum or openssl dgst on the server, when one runs there. Else podssh reads the file \
      again over SFTP, which counts again against the relay's limits. \
      With --jsonl each file gives one JSON object: done, with the bytes, the SHA-256 and how the far \
-     side was checked, or error, with the exit code.",
+     side was checked, or error, with the exit code. When stdout cannot take them, or the plan of --dry-run, the \
+     copy exits 74 where it would exit 0.",
     "At its end a run of podssh cp or mv says on one line what it did: the files copied and their bytes; those that \
      the server renamed, with no byte moved; those that podssh run left as they were; those skipped; the paths that an exclude left out (each named at -v with its \
      pattern); those that failed; how long it took and its rate; also after a failure, before its error. -q silences \
@@ -119,18 +121,23 @@ const CP: &[&str] = &[
      once the run has passed 10 s, with no carriage return; PODSSH_PROGRESS=off and -q silence it.",
     "Several sources go into a directory that is there. A destination that is a file, or is missing, is said once, \
      before any source goes (exit 73). A copy from server to server goes through a temporary file on \
-     this host, one connection at a time. -r copies a directory and what it holds, each link as a link \
+     this host, one connection at a time. A directory goes up or down only: from one server to another, or within one, \
+     it is refused (exit 64). -r copies a directory and what it holds, each link as a link \
      (scp -r follows links); it has no default excludes and reads no .podsshignore, where podssh run \
      leaves out target/, node_modules/, .git/ and what the project's .podsshignore names. A device, a \
      FIFO or a socket is not copied: one line says so, with --jsonl \
      a skipped object, and it is no failure, as OpenSSH's scp and sftp skip one. Each failure is said \
-     once, when it comes; the rest goes on, and the exit code is the first failure's.",
+     once, and the rest goes on. The first gives the exit code, and with a summary it comes after the summary, \
+     as the last line. Each later one is said when it comes.",
     "A source DIR/. copies what DIR holds into the destination, as GNU cp -r does. A tree onto a name that is a file \
-     is refused once (exit 73), and nothing of it is copied. When scp -r follows links, a directory reached on two \
-     paths is copied twice, as OpenSSH's scp copies it. A link back to a directory that holds it is a loop: it is \
-     said, not followed, and the exit is 66. A directory goes over SFTP: a server with none copies no tree (exit \
-     69).",
-    "--dry-run says each action and changes nothing, for a source that is one file too. It names only what would \
+     is refused once (exit 73), and nothing of it is copied. A missing destination becomes the tree's root, up as \
+     down, with a trailing / too. A directory that cannot be made is said once (exit 73), and nothing under it is \
+     tried. A name that is not UTF-8 is not copied, from either side (exit 66); --delete leaves it, with a note. \
+     When scp -r follows links, a directory reached on two paths is copied twice, as OpenSSH's scp copies it. A \
+     link back to a directory that holds it is a loop: it is said, not followed, and the exit is 66. A directory \
+     goes over SFTP: a server with none copies no tree (exit 69).",
+    "--dry-run says each action and changes nothing, for a source that is one file too, with or without -r. It \
+     names only what would \
      change: a directory or a link that is there already is no action. With --jsonl each action is a plan object: \
      action, source and destination, with target for a link and reason for a skip. A key that does not apply is \
      null.",
@@ -186,7 +193,8 @@ const CP: &[&str] = &[
      partial copy that stays, with its record. With no terminal it is required, or PODSSH_TIMEOUT in its \
      place (exit 64 with neither): nobody may be there to stop a run that waits. podssh scp and podssh sftp take it \
      as a bound and need none, as OpenSSH's run in pipes with no such flag. ConnectTimeout bounds their login. The \
-     exit codes are the sysexits of EXIT STATUS, as for podssh proxy.",
+     exit codes are the sysexits of EXIT STATUS, as for podssh proxy. The first SIGINT or SIGTERM ends the copy in \
+     flight; its line names each partial copy that stays (exit 130 or 143). A second one ends podssh at once.",
     "A copy goes on after a broken connection: the temporary file stays, and a new connection writes on at the \
      offset below which each byte is in it. It tries 5 times in a row at most with no new byte, with a backoff \
      between them. A refused login, or a host key other than the first connection's, ends it. The same command run \
@@ -199,8 +207,8 @@ const CP: &[&str] = &[
      but could not write FILE exits 73. Its keys are those of podssh ssh \
      --result-file in their meaning, with verb and error: schema, verb, exit, failure (connect, relay, host-key or \
      auth where the connection failed; copy for a source, a destination or a step that the server refused; verify \
-     for digests that differ; session, timeout, interrupted, usage or config; or null), error (its words), \
-     duration_ms, relay (host, close_code, reason, and sessions, the relay sessions that the run opened); files \
+     for digests that differ; session, timeout, interrupted, output (stdout refused the answer), usage or config; \
+     or null), error (its words), duration_ms, relay (host, close_code, reason, and sessions, the relay sessions that the run opened); files \
      (sent, unchanged, skipped, deleted and failed) and transferred (up and down: the bytes of the files through \
      this host, with --delta the blocks that went, none for a rename or a hard link). A copy that goes on from an \
      earlier run's partial file counts only the bytes that this run moved. bytes is null, as in podssh ssh it \
@@ -211,8 +219,9 @@ const CP: &[&str] = &[
 const SCP: &[&str] = &[
     "podssh scp takes the command line of OpenSSH's scp, and copies as podssh cp does: over SFTP, or by \
      exec when the server has no SFTP; under a temporary name, verified by its digest, then renamed. -p \
-     keeps the times, as podssh cp -p does. As OpenSSH's scp, it gives no summary at its end, and no \
-     progress where stderr is no terminal.",
+     keeps the times, as podssh cp -p does. A file that is there already takes the source's permission bits, as \
+     with podssh cp. OpenSSH's scp without -p keeps that file's own mode. As OpenSSH's scp, it gives no summary at \
+     its end, and no progress where stderr is no terminal.",
     "Each letter of OpenSSH's usage parses: -B is BatchMode=yes, -3, -s and -T are accepted and change \
      nothing, and the others that podssh does not carry are refused by name. An operand can be a URI, \
      scp://[user@]host[:port][/path]: its path is under the login directory, and // makes it absolute. \
@@ -229,10 +238,10 @@ const SCP: &[&str] = &[
 
 const SFTP: &[&str] = &[
     "podssh sftp takes the command line of OpenSSH's sftp. With -b FILE, or -b - for stdin, it runs the commands of \
-     FILE in order and prints each line first; a line that starts with @ is not printed, and one that starts with - \
-     does not end the batch when it fails. Else, on a terminal, it asks at a prompt; with no terminal and no -b it \
-     refuses (exit 64). A destination with the path of a file fetches that file and ends; one with a directory \
-     starts there. The destination can be the node of a pair, node://[user@]NAME[/ROUTE][:path], or a member of the \
+     FILE in order and prints each line first, as written. A line that starts with @ is not printed. One that starts \
+     with - does not end the batch when it fails, or when podssh refuses it. Else, on a terminal, it asks at a \
+     prompt; with no terminal and no -b it refuses (exit 64). A destination with the path of a file fetches that \
+     file and ends; one with a directory starts there. The destination can be the node of a pair, node://[user@]NAME[/ROUTE][:path], or a member of the \
      net by its name alone, as for podssh cp. With --carrier ADDR it can be a node at the other end of a stream that \
      exists already; --no-resume ends the session with its link, as podssh ssh does. --timeout DURATION, or \
      PODSSH_TIMEOUT, bounds the whole run, the login and the batch included (exit 75), and is never required, as for \
@@ -245,6 +254,10 @@ const SFTP: &[&str] = &[
      cp -r does, each link as a link; an item that fails is said, the rest goes on, and the command fails at its \
      end. The exit code is that of the first command that ends the batch, as for podssh cp; a usage error is 64 \
      where OpenSSH gives 1.",
+    "A get or a put keeps its part and its record as podssh cp does, so sftp -a and reget need nothing more. The \
+     first SIGINT ends the run with 130, and SIGTERM with 143; the line names the part and its record. The same command run again \
+     goes on from that part while the source has the same size and time of change. Else the part goes, and the copy \
+     starts over.",
     "get takes * and ? in the last name of the server's path, and put in the last name of a local path: each file \
      that matches goes, in order, into the directory named. A name that starts with . matches only a pattern that \
      does. A pattern that matches nothing fails with 66. df needs statvfs@openssh.com: a server with none, as \
@@ -266,10 +279,11 @@ const MV: &[&str] = &[
      --timeout, as podssh cp does. Within one server the server \
      renames, with posix-rename or by exec with mv -f, and no byte moves; a rename that the server fails \
      for a reason of its own, such as two file systems, becomes a copy and a delete, said first.",
-    "With -r the server renames a directory too, into a directory that is there under its own name. A name that is \
-     there already is never replaced: the move fails (exit 73), and with -n or -u the source stays. A directory \
-     never moves into itself (exit 64). The summary counts each rename as renamed, with no bytes. With --dry-run \
-     nothing moves and nothing is removed.",
+    "With -r the server renames a directory too, into a directory that is there under its own name. A directory \
+     never replaces a name that is there already: the move fails (exit 73), and with -n or -u the source stays. A \
+     file replaces a file, as podssh cp does; -n, -u and -b keep it. A directory never moves into itself (exit 64), \
+     nor from one server to another. The login directory never moves (exit 64). The summary counts each rename as \
+     renamed, with no bytes. With --dry-run nothing moves and nothing is removed.",
     "Between hosts a move is not atomic, and podssh says so on stderr before any byte moves: the copy of \
      podssh cp, its digest check, then a delete of the source; between two servers a third connection \
      removes it. The source goes last, and only while it is still the file that was copied: the same \
@@ -284,97 +298,6 @@ const MV: &[&str] = &[
     "--result-file FILE writes the object of podssh cp at the end, its verb mv, with removed: the sources \
      that the move removed once their copy was verified. With -r they are each file, link and directory of the \
      tree that went.",
-];
-
-const DOCTOR: &[&str] = &[
-    "Each line is ok, FAIL or ????, the check, and what podssh found. ok: podssh can work with it; a \
-     missing pty, listener, DNS or user database entry is ok, because podssh is made for them. FAIL: \
-     something that podssh needs is broken. ????: the check could not run, and it does not fail the run.",
-    "The checks cover this host, the egress and the relay. This host: the user database entry, and where host keys and \
-     tokens can be written. They say whether PODSSH_CACHE_DIR chose the place or is none. They name each usual place \
-     of the cache passed over as another user's (see FILES). Then /proc, a pty, and a socket bind that is closed at \
-     once. Then the directories that can run programs, the terminal, and the sshd of a roost. The egress: the proxy \
-     setting, TLS and the trust store, what the proxy allows, and the system resolver. Then the addresses of the \
-     cache, and DNS over HTTPS with the form that answered; on github.com port 22 only the server's banner shows that \
-     plain ssh can leave, as a proxy can take the CONNECT and carry nothing. The relay: each relay host, with where \
-     its address came from: a pin, the system resolver, the cache or DNS over HTTPS; a token, a session to github.com \
-     port 22 that must show the published host key of GitHub, and the clock.",
-    super::notes_pair::DOCTOR_SSHD,
-    super::notes_doctor::DOCTOR_AT_ONCE,
-    super::notes_doctor::DOCTOR_QUICK,
-    super::notes_doctor::DOCTOR_BURST,
-    super::notes_doctor::DOCTOR_TIER,
-    super::notes_doctor::DOCTOR_DIAGNOSIS,
-    super::notes_doctor::DOCTOR_NAT,
-    super::notes_doctor::DOCTOR_IPV6,
-    super::notes_doctor::DOCTOR_REVERSE,
-    super::notes_doctor::DOCTOR_EXIT,
-    super::notes_doctor::DOCTOR_CLEARTEXT,
-    super::notes_doctor::DOCTOR_HTTP2,
-    super::notes_doctor::DOCTOR_ECH,
-    super::notes_doctor::DOCTOR_STREAM,
-    super::notes_net::DOCTOR_NET,
-    super::notes_policy::DOCTOR_LINE,
-    "Each CONNECT, and the direct TCP check, is tried nine times over a second or more: its line gives the best time \
-     (the path's floor), the median and the 95th percentile. It gives the jitter (the median change from one try to \
-     the next), and the loss: the tries that timed out and those that broke counted apart. A refusal is an answer, not \
-     a loss. A first try that timed out is not repeated, and no try starts that could end more than 10 s after the \
-     first began.",
-    "Through a proxy, the line IP CONNECT asks for an address, the first resolver of DNS over HTTPS. Then it asks for \
-     TLS with that address, as each other road asks for a name; the line egress takes names the case: names and \
-     addresses, names only (a road to an address, as --direct to one, cannot leave), addresses only, or neither. With \
-     no proxy, the same line comes of the direct TCP check and of DNS over HTTPS, which reaches its resolvers by their \
-     addresses.",
-    "A forward session whose upgrade fails says which of three ways. One is an answer other than 101, with its status \
-     and its text: the relay or a hop refused. One is a 101 whose Sec-WebSocket-Accept is not the one of the request's \
-     key: something between answered in the relay's place. One is a valid 101 after which the connection ends with no \
-     Close: something between drops the stream after the upgrade.",
-    "podssh doctor connects to the relay hosts and, through the relay, to github.com. The report goes to \
-     stdout; the exit codes are in EXIT STATUS. Its line UDP out says whether a node's quick tunnel takes \
-     QUIC: with a proxy set it takes HTTP/2, as no proxy carries UDP, and nothing is sent. Its line edge \
-     road says, with --full, which road over TCP reaches the edge, as the node tries them: port 7844 \
-     directly or through the proxy, else, in a build with the feature warp and with a device of WARP kept, \
-     inside WARP's tunnel; doctor registers no device, and keeps a new key of WARP's endpoint, read from \
-     WARP's API, as a run of warp:// keeps it.",
-    "With --full, the relay section adds login: podssh logs in to github.com through the relay as git, with an Ed25519 \
-     key made for the check and never written, and GitHub refuses it. That shows that the handshake, the host key (the \
-     one that forward identified) and the authentication path work. No pty is asked for: GitHub refuses the key before \
-     a channel opens. With no proxy set, --full (not with --quick, which wins) also sends the node's probe of UDP to \
-     the quick tunnel's edge, Cloudflare's. The probe is one QUIC packet that the edge answers with a Version \
-     Negotiation, waited for 300 ms; when it is answered, a QUIC handshake with the edge, as the node's QUIC makes \
-     one, closed at once with nothing registered: UDP out then says what answered, and in what time, or that the node \
-     skips QUIC and takes HTTP/2. In a build with the feature tor, --full bootstraps Tor as a tor:// destination does, \
-     and opens no stream. It goes through the proxy, its first hops on the ports of PODSSH_TOR_PORTS or the bridges of \
-     PODSSH_TOR_BRIDGES, the network of PODSSH_TOR_NETWORK. The line tor says how long it took, through which bridges' \
-     transports, or why it failed.",
-    "With --forwarder, PODSSH_FORWARDER or Forwarder of the settings file, the section forwarders gives a line for \
-     each forwarder, in order: the upgrade, then a session through it to github.com port 22. Its host key must be one \
-     that GitHub publishes, as the relay's forward line asks; a forwarder that closes before GitHub's bytes says its \
-     code and its reason. With none named, its line fallback says whether a run whose relay hosts all failed tries the \
-     forwarders that podssh names (see podssh ssh); it asks none of them, so it is ???? (unknown in --json), never ok.",
-    "With --shadowsocks FILE, the section shadowsocks gives a line for the first server of FILE. When the file starts \
-     with a subscription, that is the subscription's first (its list fetched or kept, as a run takes it): the TCP \
-     through HTTPS_PROXY when one is set, and the server's salt and first chunk with their time. Then the section \
-     opens a session through it to github.com port 22, whose host key must be one that GitHub publishes. A server that \
-     stays silent names the proxy as the likely cause when one carried the TCP, else the password or the method.",
-    "With --via URL or PODSSH_VIA, the section via gives a line for that forward proxy over TLS: the proxy of \
-     HTTPS_PROXY that carried the TCP to it, if one did. It gives the version of HTTP that it chose (HTTP/2 or \
-     HTTP/1.1) and the time of its CONNECT. Then the section opens a session through it to github.com port 22, whose \
-     host key must be one that GitHub publishes. A 407 says what the proxy asks for.",
-    super::notes_vless::DOCTOR_VLESS,
-    super::notes_hysteria::DOCTOR,
-    super::notes_tuic::DOCTOR_TUIC,
-    super::notes_turn::DOCTOR,
-    super::notes_devtunnel::DOCTOR,
-    super::notes_gsr::DOCTOR,
-    super::notes_dns::DOCTOR,
-    "With --json, the report is one JSON object on stdout when every check has run: schema (1), podssh, \
-     os, arch, checks (each with section, check, status and detail; status is ok, FAIL or unknown), \
-     counts (ok, fail, unknown) and diagnosis (each case after the counts; empty when none). A check tried \
-     several times adds samples: tries, connected, best_ms, \
-     median_ms, p95_ms and jitter_ms (null when no try connected), timed_out, broke, refused, and ms, the \
-     time of each try that connected. The details are the text's, the exit code is the same, and nothing \
-     is printed before the object.",
 ];
 
 const STATUS: &[&str] = &[
@@ -403,8 +326,10 @@ const STATUS: &[&str] = &[
     super::notes_serve_node::STATUS_ROADS,
     "It shows no token and no proxy credentials, opens no connection, asks no DNS and writes nothing. A \
      bad --relay-host or destination is a usage error (64), a bad PODSSH_RELAY a configuration error \
-     (78). The destination is read as podssh ssh reads it. Its last @ ends the user, as in OpenSSH: x@y@z is the \
-     user x@y at the host z. podssh doctor is the report that measures.",
+     (78). The destination is read as podssh ssh reads it, with its Host blocks of ssh_config. Its HostName, \
+     Port and HostKeyAlias give host's name, and UserKnownHostsFile the files read. A line of ssh_config that \
+     cannot be used is 78. Its last @ ends the user, as in OpenSSH: x@y@z is the user x@y at the \
+     host z. podssh doctor is the report that measures.",
 ];
 
 const AGENT: &[&str] = &[

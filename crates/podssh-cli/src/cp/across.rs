@@ -4,15 +4,18 @@
 //! stays there; else down to a local temporary file, then up from it, one
 //! connection at a time (`AGENTS.md`, rule 2), each copy verified; a move
 //! then removes the source in a third. `--no-clobber` and `--update` look
-//! at the second server, before any byte goes there (T-473).
+//! at the second server, before any byte goes there (T-473). A directory
+//! goes up or down only: `-r` from one server to another refuses it after a
+//! look (T-1128).
 
 use std::sync::Arc;
 
 use podssh_ssh::Log;
 
+use super::byexec::Kind;
 use super::clobber::{Clobber, Mode};
 use super::dry::Planned;
-use super::link;
+use super::link::{self, Road};
 use super::meta::Keep;
 use super::moving::{self, After};
 use super::operand::{Operand, Remote};
@@ -31,9 +34,9 @@ pub(super) async fn across(plan: &Plan, resolved: &[Resolved], log: &Arc<Log>, a
         unreachable!("a copy across has a remote source and a remote destination")
     };
     let moving = after == After::Remove;
-    // -r --dry-run: the plan of the copy or the move, and nothing changed:
-    // no rename, no copy and no delete (T-924).
-    if plan.tree.as_ref().is_some_and(|tree| tree.dry_run) {
+    // --dry-run: the plan of the copy or the move, and nothing changed:
+    // no rename, no copy and no delete (T-924, T-1128).
+    if plan.dry_run {
         let mut outcome = Outcome::default();
         let (a, b) = (from.path.clone(), to.path.clone());
         match (moving, from.same_server(to)) {
@@ -64,6 +67,13 @@ pub(super) async fn across(plan: &Plan, resolved: &[Resolved], log: &Arc<Log>, a
         }
         log.verbose("the server has no copy-data: the copy goes through this host");
     }
+    // -r: a directory goes up or down only, said before any byte goes, as
+    // within one server (T-1128).
+    if plan.tree.is_some() {
+        if let Some(outcome) = no_tree_across(from, &resolved[0], log).await {
+            return outcome;
+        }
+    }
     let name = from.path.trim_end_matches('/').rsplit('/').next().unwrap_or("").to_string();
     let dir = std::env::temp_dir().join(format!("podssh-cp-{:016x}", rand::random::<u64>()));
     if let Err(e) = std::fs::create_dir(&dir) {
@@ -83,6 +93,7 @@ pub(super) async fn across(plan: &Plan, resolved: &[Resolved], log: &Arc<Log>, a
         destination,
         shape,
         tree: None,
+        dry_run: false,
     };
     let down =
         leg(Operand::Remote(from.clone()), Operand::Local(local.display().to_string()), Direction::Down, first_shape);
@@ -112,6 +123,29 @@ pub(super) async fn across(plan: &Plan, resolved: &[Resolved], log: &Arc<Log>, a
         }
     }
     outcome
+}
+
+/// `-r` with a source that is a directory, through this host: refused with
+/// the line of a copy within one server (64), after one look at the source
+/// in a connection of its own. `None` for a source that is no directory, or
+/// a server with no road to look; the leg then says its own failure.
+async fn no_tree_across(from: &Remote, resolved: &Resolved, log: &Arc<Log>) -> Option<Outcome> {
+    let failed = |failed| Some(Outcome { failed: Some((from.path.clone(), failed)), ..Outcome::default() });
+    let link = match link::open(resolved, log, true).await {
+        Ok(Some(link)) => link,
+        Ok(None) => return None,
+        Err(e) => return failed(e),
+    };
+    let dir = match &link.road {
+        Road::Sftp(sftp) => sftp.stat(&from.path).await.is_ok_and(|a| a.is_dir()),
+        Road::Exec(far) => far.kind(link.handle(), &from.path).await.is_ok_and(|k| matches!(k, Kind::Dir)),
+    };
+    link.close().await;
+    if !dir {
+        return None;
+    }
+    let why = format!("{}: a directory goes up or down, not from one server to another", from.path);
+    failed(Failed::new(Fault::Usage, why))
 }
 
 /// A move within one server: the server renames. `None` when it could not,

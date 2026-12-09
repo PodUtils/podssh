@@ -121,12 +121,11 @@ pub const HELP: &[(&str, &str)] = &[
     ("ln, lumask, progress, copy, lchdir", "not implemented: refused with exit 70"),
 ];
 
-/// Read a line; `None` for an empty line or a comment.
-pub fn parse_line(text: &str) -> Result<Option<Line>, String> {
+/// The prefixes of a line: whether a failure leaves the batch going (`-`),
+/// whether the batch prints the line (no `@`), and the rest. A line that
+/// does not parse keeps them too, as OpenSSH's sftp reads them first.
+pub fn prefixes(text: &str) -> (bool, bool, &str) {
     let mut rest = text.trim();
-    if rest.is_empty() || rest.starts_with('#') {
-        return Ok(None);
-    }
     let (mut keep_going, mut echo) = (false, true);
     loop {
         if let Some(r) = rest.strip_prefix('-').filter(|_| !keep_going) {
@@ -139,6 +138,16 @@ pub fn parse_line(text: &str) -> Result<Option<Line>, String> {
             break;
         }
     }
+    (keep_going, echo, rest)
+}
+
+/// Read a line; `None` for an empty line or a comment.
+pub fn parse_line(text: &str) -> Result<Option<Line>, String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') {
+        return Ok(None);
+    }
+    let (keep_going, echo, rest) = prefixes(trimmed);
     let words = words(rest)?;
     let Some((name, args)) = words.split_first() else { return Ok(None) };
     Ok(Some(Line { keep_going, echo, command: command(name, args)? }))
@@ -417,6 +426,25 @@ mod tests {
             assert_eq!(refusal_code(&why), code, "{bad}: {why}");
         }
         assert!(HELP.iter().any(|(form, _)| form.contains("symlink")), "help lists each");
+    }
+
+    /// The prefixes of each line, whether it parses or not (T-1131): the
+    /// batch prints the line as written unless `@`, and `-` goes on.
+    #[test]
+    fn the_prefixes_are_read_whether_the_line_parses_or_not() {
+        for (text, keep_going, echo) in [
+            ("-rm nonexist", true, true),
+            ("@pwd", false, false),
+            ("-@pwd", true, false),
+            ("@-frobnicate", true, false),
+            ("  -lumask 022", true, true),
+            ("rm x", false, true),
+            ("--rm x", true, true),
+        ] {
+            let (k, e, _) = prefixes(text);
+            assert_eq!((k, e), (keep_going, echo), "{text:?}");
+        }
+        assert_eq!(prefixes("-rm nonexist").2, "rm nonexist");
     }
 
     #[test]

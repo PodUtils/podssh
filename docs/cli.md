@@ -2604,7 +2604,8 @@ SFTP, through the relay or with `--direct`, with the connection flags of
 - An operand names a server when a `:` comes before any `/`, as scp reads
   it: `[user@]host:path` or `[user@][IPV6]:path`. `./a:b` is a local file;
   on Windows a drive letter (`C:\x`) is local. `host:` is the login
-  directory. Two local operands, sources from both sides, or remote
+  directory, as a source (read as `host:.`) and as a destination (T-1128).
+  `-P` that is no port is refused by its own name (64). Two local operands, sources from both sides, or remote
   sources on two servers exit 64 before anything connects.
 - **A node of a pair** (T-296): `node://[user@]NAME[/ROUTE]:path` is the
   node of the pair under the label NAME, reached as `podssh ssh node://NAME`
@@ -2744,19 +2745,28 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   here on Windows a `\`, a `:`, a device's name or a trailing dot or space,
   are refused (70), so nothing is written outside the target. Into a
   directory that exists the copy goes under it, with the source's name; else
-  it is the destination. Each other item that fails (a loop, a depth past
-  64, a listing or a link that cannot be read, a name that is not UTF-8, a
-  refused name) is said once, when it comes, as is each failed file of a
-  list of sources; the rest goes on, and the exit is the first failure's,
+  it is the destination, made up as down, with a trailing `/` too
+  (T-1129). A directory that cannot be made is said once (73), with the
+  missing directory above it where that is the cause, and nothing under it
+  is tried. A name that is not UTF-8 is not copied from either side (66,
+  "the name is not UTF-8, and SFTP names are text here"): the SFTP library
+  gives a far one with U+FFFD in place of its bytes, so a name with U+FFFD
+  that no `lstat` finds is read as such; `--delete` leaves such a name in
+  its target, with a note. Each other item that fails (a loop, a depth past
+  64, a listing or a link that cannot be read, a refused name) is said once,
+  as is each failed file of a list of sources; the rest goes on, and the exit is the first failure's,
   in the order of the sources. With `--jsonl` each failure is an `error`
   object. `--exclude PATTERN` (repeatable; `*` and `?` within a name; with
   a `/`, from the root of the copy) and `--exclude-from FILE` (a pattern a
-  line; `#` starts a comment) leave paths out, and nothing else does: `cp
+  line; `#` starts a comment; a FILE that is not UTF-8 text is 65, T-1129)
+  leave paths out, and nothing else does: `cp
   -r` has no default excludes and reads no `.podsshignore`, which `podssh
   run` reads (T-475); `--dry-run` says each action
   (`mkdir`, `copy`, `link`, `hardlink`, `backup`, `delete`, `skip`) and
-  changes nothing, also for a source that is one file, and for `mv`
-  (T-924, `crates/podssh-cli/src/cp/dry.rs`). The plan names only what
+  changes nothing, also for a source that is one file, with or without
+  `-r`, and for `mv` (T-924, T-1128, `crates/podssh-cli/src/cp/dry.rs`); a
+  directory without `-r` fails as the copy would (66). `--delete`,
+  `--exclude` and `--exclude-from` go with `-r` (64). The plan names only what
   would change: a directory or a link that is there as the copy would make
   it is no action (T-934). With `--jsonl` each action is
   `{"event":"plan", "action", "source", "destination"}`, with `"target"`
@@ -2765,7 +2775,10 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   of a `skip`). `mv -r` removes the source once each item of it is
   copied, and leaves a special file and the directories that hold it, and
   says so. `--delete` goes on past a special file, and never deletes its
-  name. A directory goes up or down, over SFTP, not between two servers.
+  name. A directory goes up or down, over SFTP, not between two servers nor
+  within one: `-r` with such a source is refused (64) after one look at it
+  in a connection of its own, before any byte goes, in the words of the copy
+  within one server (T-1128).
 - **What a copy keeps** (T-146, `crates/podssh-cli/src/cp/meta.rs`): the
   source's permission bits always. `-p` keeps the access and the
   modification times too (`scp -p`, `sftp -p`, `get -p` and `put -p` as
@@ -2878,9 +2891,12 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   that `run` left as they were, skipped a device, a FIFO or a socket of a
   tree and a file that `-n` or `-u` left out (T-473), left out the paths of
   a tree's source that an exclude left out, each named at `-v` with its
-  pattern (T-475), and failed each failure, said when it came. It comes also after a
-  failure, before an error that no line said before it, so that the error
-  stays the last line. `-q` silences it; with `--jsonl` a `summary` object on
+  pattern (T-475), and failed each failure. It comes also after a
+  failure, before the run's first error, which waits for it, so that the
+  error that gives the exit code stays the last line: one rule for a
+  failure before any file, a file's, and an item of a tree's (T-1129); each
+  later failure is said when it comes. An interruption and the `--timeout`
+  say the error that waited before their own line. `-q` silences it; with `--jsonl` a `summary` object on
   stdout takes its place (`copied`, `bytes`, `renamed`, `unchanged`,
   `skipped`, `left_out`, `failed` and `seconds`). A move that the server
   renamed counts as `renamed`, with no bytes, not as copied (T-933):
@@ -2952,7 +2968,11 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   copy whose digests differ starts once more from the first byte, then
   fails. A copy that fails for good before its first byte (a destination
   that cannot be written) keeps no side file and no lock file, and its
-  temporary file, if the server made one, goes (T-930). The state of the
+  temporary file, if the server made one, goes (T-930). The lock file
+  (`podssh-cp-*.resume.lock`) goes when its copy lets it go, while the lock
+  is still held, so none stays empty in the cache (T-1129); a run that takes
+  a lock checks that its file is still the one at the name, and else opens
+  it again, so a lock file removed under it guards nothing twice. The state of the
   source in the side file has a form of its own (`local LEN NANOS DEV:INO`,
   `sftp SIZE MTIME`, `exec LINE`, `-` for what is not known), and a side
   file in the earlier form, Rust's `Debug`, is still read (T-929).
@@ -2999,11 +3019,16 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   digest (`"sha256": null`) and `"verified_by": "rename"`.
 - **A directory within one server** (`mv -r`, T-933,
   `crates/podssh-cli/src/cp/moving_dir.rs`): the server renames it, as a
-  file, into a directory that is there under its own name; a name that is
-  there already is never replaced (73; with `-n` or `-u` the source stays,
-  exit 0), and a directory never moves into itself (64). Without `-r` a
-  directory source says `mv -r moves it` (66).
-- **`-r --dry-run`** moves nothing and removes nothing (T-924): a rename
+  file, into a directory that is there under its own name; a directory
+  never replaces a name that is there already (73; with `-n` or `-u` the
+  source stays, exit 0), and a directory never moves into itself (64).
+  Without `-r` a directory source says `mv -r moves it` (66). A file
+  replaces a file that is there, as `cp` and GNU `mv` do, and `-n`, `-u`
+  and `-b` keep it (T-1128). The login directory (`host:`, `host:.`) never
+  moves (64, before anything connects): its move would rename the home or
+  empty it; `cp -r` copies it.
+- **`--dry-run`**, with or without `-r`, moves nothing and removes nothing
+  (T-924, T-1128): a rename
   within one server is planned as `rename SRC -> DST`, a move between
   servers as a `copy` and a `delete`.
 - **The record** (`--result-file`): `removed` names each source that went;
@@ -3056,10 +3081,21 @@ renamed.
   required (`crates/podssh-cli/src/flags.rs`, `FlagRow`). Usage errors are
   64 where OpenSSH gives 1.
 - **`sftp -b FILE`** (`-b -` for stdin) runs each line in order and prints
-  it first; `@` before a command keeps the line from being printed, and `-`
-  keeps its failure from ending the batch. Else, on a terminal, `sftp`
+  it first, as written (`sftp> -rm x`, as OpenSSH's `sftp` prints it,
+  T-1131); `@` before a command keeps the line from being printed, and `-`
+  keeps its failure from ending the batch, a line that podssh refuses
+  included. Else, on a terminal, `sftp`
   asks at a prompt; with no terminal and no `-b` it refuses (64). A
   destination whose path names a file fetches it and ends.
+- **A get or a put that ends early** (T-1131) keeps its part and the side
+  file of `cp`, named by the server, the port, the direction and both
+  paths (`crates/podssh-cli/src/sftp/kept.rs`). The first SIGINT or
+  SIGTERM ends the run as it ends `cp`'s: `podssh sftp: interrupted; the
+  partial copy stays at ...` with its record, and 130 (143 at SIGTERM,
+  whose line says `interrupted by SIGTERM`). The same batch run
+  again goes on in that part while the source has the same size and time
+  of change; else the part goes and the copy starts over. So `sftp -a`
+  and `reget` need nothing more.
 - The commands: `get` and `put` (`reget` and `reput` are the same: a copy
   that broke goes on by itself; `-p` keeps the times, as `sftp -p` does
   for each), `rename`, `rm` (with `*` and `?` in the
@@ -3659,7 +3695,9 @@ before anything else; `podssh doctor` is the report that measures.
   be used), `proxy` (the variable, `HOST:PORT` and the kind, `http` or
   `socks5`), `offline`, `attachment`, `stdin_tty`, `stdout_tty`,
   and `host` for a destination (its name in `known_hosts`, whether a key is
-  recorded, the key types); `exits`, each exit node of this host by its `label`, as it last wrote its file, with `at_ms` and its `callers`: each one's `key` (a fingerprint), `connects`, `refusals`, `bytes_up`, `bytes_down` and `last_ms`, an empty list with none (T-721); `session_log` (T-056) and `relay_failures`, the
+  recorded, the key types), read as `podssh ssh` reads it, its ssh_config
+  blocks included: `HostName`, `Port` and `HostKeyAlias` give the name, and
+  `UserKnownHostsFile` and `GlobalKnownHostsFile` the files (T-1132); `exits`, each exit node of this host by its `label`, as it last wrote its file, with `at_ms` and its `callers`: each one's `key` (a fingerprint), `connects`, `refusals`, `bytes_up`, `bytes_down` and `last_ms`, an empty list with none (T-721); `session_log` (T-056) and `relay_failures`, the
   relay hosts that each run tries last now, with `ago_s`, the `reason` and the `road` (T-059), and
   `relay_opened`, those that opened lately, with `ago_s` and `opens` (T-563); `relay_rank`, the rank kept, with `age_s`, `this_egress`, `holds`, `named`, `source` (`relay rank`, or `background` for a session's, T-608), `partial`, `first` and `hosts`, null with none (T-606); `relay_rank_auto`, whether a setting asks for a rank in a session's background and which (`asked`, `by`), and when the last was made (`last_ms`, `last_age_s`) and whether it is `partial` (T-608); `open_files`, the limit of open files: podssh raises its soft limit at start to the hard one, at most 65,536 (on macOS within `kern.maxfilesperproc`, then `OPEN_MAX` if the host refuses more), and gives the `soft` limit, the `hard` one (null for none), the soft one `at_start`, whether it was `raised` and the host's `refused` answer, a line at `-v` ("open file limit: 256 -> 10240") and the limit after an error of too many open files; null on Windows (T-564); `pairs`, each stored pair's `label`, `expires_ms`, whether it
   `expired`, and `next_now`, whether `relay pair LABEL` makes its next pair
@@ -3668,7 +3706,7 @@ before anything else; `podssh doctor` is the report that measures.
   (`cache::peek`). It shows no proxy credentials, opens no connection, asks
   no DNS and writes nothing; it reads the signed lists kept, and checks each
   again.
-- A bad flag or destination is 64, a bad variable 78, as for `doctor`. `--keys` (T-716, `crates/podssh-cli/src/status/keys.rs`) adds `keys`, one row for each key that podssh keeps here: `role` (`client`, `node` with its `label`, `acme` with the CA's directory as `label`, `warp`, and `net_owner` when a net is held), `path`, `type`, `public`, `fingerprint`, `iroh` (an Ed25519 key in iroh's hex) and `state` (`present`, `absent`, or `unreadable` with `error`). It reads each key with `existing`, never `load`, so it makes none; a key file is read only to derive its public half. With a destination it is refused (64); without it, `keys` is null.
+- A bad flag or destination is 64, a bad variable or a line of ssh_config that cannot be used 78, as for `doctor` and `podssh ssh`. `--keys` (T-716, `crates/podssh-cli/src/status/keys.rs`) adds `keys`, one row for each key that podssh keeps here: `role` (`client`, `node` with its `label`, `acme` with the CA's directory as `label`, `warp`, and `net_owner` when a net is held), `path`, `type`, `public`, `fingerprint`, `iroh` (an Ed25519 key in iroh's hex) and `state` (`present`, `absent`, or `unreadable` with `error`). It reads each key with `existing`, never `load`, so it makes none; a key file is read only to derive its public half. With a destination it is refused (64); without it, `keys` is null.
 
 ## `podssh ping`
 
@@ -7967,7 +8005,14 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   connection or a login that failed). That line names each `-L`, `-D`,
   `--control-persist` and connection flag that this `start` gave and the
   running mux did not take, and `podssh mux forward add` (T-1114): adding
-  them would make a second `start` fail at its bind. `-L` and `-D` of
+  them would make a second `start` fail at its bind. Two starts of one host
+  at once take turns on Unix (T-1132, `crates/podssh-cli/src/mux/turn.rs`):
+  the master makes its socket before it connects, so a second `start` in
+  that window found it taken and failed at its bind with 255. Each `start`
+  now holds `KEY.lock` beside the socket for its whole start; the next waits
+  (120 s at most, then 75), then finds the mux and says so with 0. The
+  holder removes the file before it lets go, and a waiter tries again when
+  its lock's file is no longer named, so no file stays. `-L` and `-D` of
   `start` are served by the mux. `--control-persist yes|no|TIME`: the mux
   ends after TIME with no client (a forward is no client, as for OpenSSH's
   `ControlPersist`); `yes`, the default, keeps it until `stop` or the end
@@ -8042,7 +8087,9 @@ output stops, and reads its screen, each with a call of its own.
   `start`'s: 255 for a connection or a login that failed, 77 for a bind
   that this host refuses. When the session is not ready within `--timeout`
   (60 s), it is stopped, and `start` exits 75. A name that runs already is
-  refused (69).
+  refused (75, as a second `--detach-name` is; 69 says that no session of
+  the name answers: T-1130). When stdout cannot take the path, `start`
+  exits 74, and its line names the session, which runs, and its socket.
 - Until it is ready, the session's podssh keeps `start`'s terminal and
   session (T-382): a password, a key's passphrase and a new host key are
   asked there as `podssh ssh` asks them, within `--timeout`, and Ctrl-C

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1107 entries: 20 open, 18 partial, 20 blocked, 1049 done.**
+**1112 entries: 20 open, 18 partial, 20 blocked, 1054 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 9 | 4 | 5 | 134 | 152 |
-| P2 | 10 | 11 | 7 | 392 | 420 |
+| P1 | 9 | 4 | 5 | 135 | 153 |
+| P2 | 10 | 11 | 7 | 396 | 424 |
 | P3 | 1 | 3 | 8 | 519 | 531 |
-| **All** | 20 | 18 | 20 | 1049 | 1107 |
+| **All** | 20 | 18 | 20 | 1054 | 1112 |
 
 ## Entries
 
@@ -1134,6 +1134,11 @@ repository and CI).
 | [T-1125](relay.md) | P3 | S | M10 | defect | done | The relay role's words of itself: its certificate's refusal, its own `/llms-full.txt`, its refusal lines, a name in `--listen` |
 | [T-1126](robustness.md) | P2 | S | M10 | defect | done | A relay host's failure said twice with "(os error N)", `--direct`'s resolver words, a node's silent retry |
 | [T-1127](serve.md) | P3 | S | M10 | defect | done | A refused start of serve says it listens or prints start lines; `net take DIR` is 65; a node with no pair makes `client.key` |
+| [T-1128](copy.md) | P1 | M | M10 | defect | done | `host:` as a source, `--dry-run` of one file, a tree between two servers, `mv` onto a file and `-P 0` say what is not true |
+| [T-1129](copy.md) | P2 | M | M10 | defect | done | an upload into a missing directory, a far name that is not UTF-8, the order of summary and error, `--exclude-from` of no text and the lock file in the cache |
+| [T-1130](robustness.md) | P2 | S | M10 | defect | done | A full stdout exits 0 in cp, scp, mv and each; mux exec never 74; signal and duplicate codes not in EXIT STATUS |
+| [T-1131](copy.md) | P2 | S | M10 | defect | done | An interrupted get or put of `sftp` dies by the signal and starts a new part each run; `sftp -b` drops a line's `-` from its echo |
+| [T-1132](multi.md) | P2 | S | M10 | defect | done | Starts of one mux at once give 255; `status` reads no Host block; health's flag conflict after its file; three texts |
 | [T-1133](relay.md) | P1 | M | M10 | feature | done | The relay role as a deployment's middleware: Worker tokens, several ACME names, DERP's allowlist URL, STUN, QAD, `/health` roads, `/llms.txt`, `--print-unit` |
 | [T-1134](ts.md) | P2 | S | M10 | feature | done | `podssh ts` takes several relays, and tries the default relay's middlewares first |
 | [T-1135](relay.md) | P2 | M | M10 | feature | blocked | The relay client dials a preferred middleware first, and the iroh road lists the operator's relays with a minted token |
