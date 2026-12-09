@@ -113,6 +113,83 @@ fn ss_and_netstat_rows_are_read_and_the_other_states_and_headers_are_not() {
     assert_eq!(found.sources, vec![Source::Netstat]);
 }
 
+/// Rows of BSD's `netstat -an -p tcp` as macOS and FreeBSD write them (T-1229): the port after the
+/// last dot, `*` for each address, and the other states, headers and protocols left out.
+#[test]
+fn bsd_netstat_rows_give_their_ports_and_bad_ones_are_counted() {
+    // (row, Some((port, target, bind)) for a listener, None for no row, skipped)
+    type Want = Option<(u16, &'static str, &'static str)>;
+    let cases: &[(&str, Want, usize)] = &[
+        ("tcp4  0  0  127.0.0.1.8080  *.*  LISTEN", Some((8080, "127.0.0.1", "127.0.0.1")), 0),
+        ("tcp46  0  0  *.22  *.*  LISTEN", Some((22, "127.0.0.1", "*")), 0),
+        ("tcp4  0  0  *.5000  *.*  LISTEN", Some((5000, "127.0.0.1", "*")), 0),
+        ("tcp6  0  0  ::1.631  *.*  LISTEN", Some((631, "::1", "::1")), 0),
+        ("tcp6  0  0  *.7000  *.*  LISTEN", Some((7000, "::1", "*")), 0),
+        ("tcp6  0  0  fe80::1%lo0.53  *.*  LISTEN", Some((53, "fe80::1", "fe80::1")), 0),
+        ("tcp4  0  0  10.0.0.5.443  *.*  LISTEN", Some((443, "10.0.0.5", "10.0.0.5")), 0),
+        // FreeBSD's netstat with an extra column after the state is read the same.
+        ("tcp4  0  0  127.0.0.1.25  *.*  LISTEN  0", Some((25, "127.0.0.1", "127.0.0.1")), 0),
+        // A netstat that writes Linux's form under the BSD flags.
+        ("tcp  0  0  0.0.0.0:8443  0.0.0.0:*  LISTEN", Some((8443, "127.0.0.1", "*")), 0),
+        ("tcp4  0  0  192.168.1.5.52345  17.57.144.10.5223  ESTABLISHED", None, 0),
+        ("tcp4  0  0  127.0.0.1.8080  127.0.0.1.50000  TIME_WAIT", None, 0),
+        ("udp4  0  0  *.5353  *.*", None, 0),
+        ("Active Internet connections (including servers)", None, 0),
+        ("Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)", None, 0),
+        ("tcp4  0  0  127.0.0.1.99999  *.*  LISTEN", None, 1),
+        ("tcp4  0  0  no-address  *.*  LISTEN", None, 1),
+        ("tcp4  0  0  300.1.1.1.80  *.*  LISTEN", None, 1),
+    ];
+    for (row, want, skipped) in cases {
+        let found = parse(&script_output(&[&format!("{MARK} bsd"), *row, &format!("{MARK} done")]));
+        assert_eq!(found.sources, vec![Source::NetstatBsd], "{row}");
+        assert_eq!(found.skipped, *skipped, "{row}");
+        let got = found.entries.first().map(|e| (e.port, e.target.as_str(), e.bind.as_str()));
+        assert_eq!(got, *want, "{row}");
+    }
+}
+
+/// An empty list says that nothing listens only where a source was read and its rows parsed (T-1229).
+#[test]
+fn an_empty_list_from_no_source_or_no_row_that_parsed_is_no_answer() {
+    let listen = "tcp4 0 0 127.0.0.1.8080 *.* LISTEN";
+    let header = "Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)";
+    let (bsd, netstat, proc) = (format!("{MARK} bsd"), format!("{MARK} netstat"), format!("{MARK} proc"));
+    let (bsd, netstat, proc) = (bsd.as_str(), netstat.as_str(), proc.as_str());
+    // (the lines between the marks, whether `unread` gives a reason, a part of it)
+    let cases: &[(&[&str], Option<&str>)] = &[
+        (&[], Some("neither ss nor netstat")),
+        (&[bsd], Some("netstat -an -p tcp printed no line")),
+        (&[netstat, bsd], Some("netstat -ltn and netstat -an -p tcp printed no line")),
+        (&[bsd, header, "tcp4 0 0 bad *.* LISTEN"], Some("1 rows of netstat -an -p tcp")),
+        // A table with its header and no listener: nothing listens, and that is true.
+        (&[bsd, header], None),
+        (&[proc, HEADER], None),
+        (&[bsd, header, listen], None),
+    ];
+    for (lines, want) in cases {
+        let mut all: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
+        all.push(format!("{MARK} done"));
+        let refs: Vec<&str> = all.iter().map(String::as_str).collect();
+        let got = unread(&parse(&script_output(&refs)));
+        match (got, want) {
+            (None, None) => {}
+            (Some(why), Some(part)) => assert!(why.contains(part), "{lines:?}: {why}"),
+            (got, want) => panic!("{lines:?}: {got:?} against {want:?}"),
+        }
+    }
+}
+
+#[test]
+fn the_script_chooses_bsd_netstat_by_uname_or_when_ltn_gave_no_listener() {
+    let script = script();
+    assert!(script.contains("Darwin|*BSD|DragonFly) b=1"), "{script}");
+    assert!(script.contains("case $t in *LISTEN*) ;; *) b=1;; esac"), "{script}");
+    assert!(script.contains("netstat -an -p tcp"), "{script}");
+    // ss and /proc come first, as on Linux before.
+    assert!(script.find("ss -ltnp") < script.find("netstat -ltn"));
+}
+
 #[test]
 fn the_same_port_of_two_sources_is_one_entry_and_keeps_the_name() {
     let out = script_output(&[

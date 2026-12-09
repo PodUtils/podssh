@@ -32,7 +32,8 @@ pub const JOB: &[&str] = &[
      runner). Then the exit status (a dash while there is none) and the command. podssh job log HOST ID writes the \
      job's output to stdout, also after its end. podssh job stop HOST ID ends the tmux session of that exact name, \
      never another, and removes the job's directory with its output. Its line says what the job was: stopped, \
-     ended with its status, queued and never run, or lost.",
+     ended with its status, queued and never run, or lost. For a lost job, wait, events and log --follow also \
+     name the files that its directory held.",
     "podssh job log --follow HOST ID writes the job's output as it comes, on one connection, and exits with the \
      job's status once it ended: 255 for a job that is lost, and 75 at --timeout DURATION, the job running on. Each \
      call of the far script gives the new bytes each second, from the count of the bytes that came, for 20 s at \

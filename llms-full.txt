@@ -3178,8 +3178,10 @@ podssh forward
   The list is read on one login, with the connection flags of podssh ssh: -p,
   -l, -i, -o, -F and -J. One command runs sh there. sh reads /proc/net/tcp and
   /proc/net/tcp6 where they can be read, and runs ss where the PATH has it.
-  Only a host with neither of them gets netstat. No program runs there that sh
-  did not find. The command waits 30 s at most.
+  Only a host with neither of them gets netstat, in the form of Linux. Its form
+  of BSD runs where uname names Darwin or a BSD, or where the form of Linux
+  listed no listener. No program runs there that sh did not find. The command
+  waits 30 s at most.
 
   Each line gives a port, the addresses it listens on, and the process. A star
   is each address. A process is named only where this login can read its
@@ -3208,9 +3210,11 @@ podssh forward
 
   The exit status of the list: 0 when it was shown or nothing was picked. It is
   69 when the host has no way to read its sockets, or its command did not run
-  to its end. It is 255 when the connection or the login failed. It is 64 for a
-  usage error, before anything connects. The forward's status is that of podssh
-  ssh -N. A password is asked once for the list and once for the forward.
+  to its end. It is 69 too when no row of its tables could be read: podssh then
+  does not say that nothing listens. It is 255 when the connection or the login
+  failed. It is 64 for a usage error, before anything connects. The forward's
+  status is that of podssh ssh -N. A password is asked once for the list and
+  once for the forward.
 
   Usage: podssh forward open [OPTIONS] [user@]host
 
@@ -3607,6 +3611,8 @@ podssh job
   podssh job stop HOST ID ends the tmux session of that exact name, never
   another, and removes the job's directory with its output. Its line says what
   the job was: stopped, ended with its status, queued and never run, or lost.
+  For a lost job, wait, events and log --follow also name the files that its
+  directory held.
 
   podssh job log --follow HOST ID writes the job's output as it comes, on one
   connection, and exits with the job's status once it ended: 255 for a job that

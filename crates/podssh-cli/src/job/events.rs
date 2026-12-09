@@ -237,7 +237,7 @@ async fn watch(
             return Some(match (state.as_str(), status) {
                 ("done", Some(code)) => code.clamp(0, 255),
                 _ => {
-                    log.error(&queue::lost_line(&id, &host));
+                    queue::say_lost(log, &id, &host, first);
                     EXIT_FAILURE
                 }
             });

@@ -72,7 +72,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
 ## Decision
 
 Recommendation: a new verb, because `podssh ssh` keeps the command line and
-the exit codes of OpenSSH for one host (`docs/cli.md:8009-8012`), and a list
+the exit codes of OpenSSH for one host (`docs/cli.md:8013-8016`), and a list
 of hosts changes both. The alternative, `podssh ssh --hosts LIST`, lost: one
 flag would change what the exit status means.
 
@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8393-8508`); they cannot define a group.
+  (`docs/cli.md:8397-8512`); they cannot define a group.
 
 ## Approach
 
@@ -1547,7 +1547,7 @@ of the command.
    quoted for a POSIX shell (T-187). When the copy used most of the 64 MiB
    (`docs/relay.md:691`), run the exec on a new session (T-137).
 4. The exit status: the command's, with the rules of `podssh ssh`
-   (`docs/cli.md:8009-8012`). A failed copy exits 255 and runs nothing.
+   (`docs/cli.md:8013-8016`). A failed copy exits 255 and runs nothing.
 5. In the same commit: the rows, the notes, an example, `docs/cli.md`,
    `docs/STATUS.md`. This entry depends on T-134 and T-143.
 
@@ -1814,7 +1814,7 @@ a ticket, or a tool that asks an AI.
   (`crates/podssh-ssh/src/log.rs:123-145`). The exit code leaves through
   `crates/podssh-cli/src/dispatch.rs:432-481`.
 - Read: for `podssh ssh`, an exit that is not 0 can be the remote command's
-  status (`docs/cli.md:8009-8012`), which is not a failure of podssh.
+  status (`docs/cli.md:8013-8016`), which is not a failure of podssh.
 
 ## Approach
 
@@ -3195,7 +3195,7 @@ output comes in steps.
 ## Premise
 
 - Read: the far script's `log` prints the file `out` once
-  (`crates/podssh-cli/src/job/far.sh:309-321`), and the client streams those bytes as they come
+  (`crates/podssh-cli/src/job/far.sh:330-342`), and the client streams those bytes as they come
   (`crates/podssh-cli/src/job/far.rs`, lines 121-169 at `477b47c`), in one call
   (`crates/podssh-cli/src/job/mod.rs`, lines 262-272 at `477b47c`).
 - Read: `job wait` reads the state over one connection each 5 s until the job ends, and exits with
@@ -5815,7 +5815,7 @@ the host's listeners.
 
 ## Premise
 
-- Read: the far probe (`crates/podssh-cli/src/forward_open/probe.rs:33`) reads `/proc/net/tcp`, then `ss -ltnp`, then
+- Read: the far probe (`crates/podssh-cli/src/forward_open/probe.rs:35`) reads `/proc/net/tcp`, then `ss -ltnp`, then
   `netstat -ltn`; macOS has neither of the first two, and BSD's `netstat` takes no `-ltn` (its `-l` is another flag), so
   no row is read, and `show` (`crates/podssh-cli/src/forward_open/mod.rs:313`) says that nothing listens.
 
@@ -5826,9 +5826,29 @@ the host's listeners.
 2. The probe says which source it read; where none was read, or none gave a row it could parse, the line says that
    podssh could read no list of listeners on HOST, and why, not that none listens.
 
+## Decision
+
+- The BSD form is chosen where `uname -s` says Darwin, `*BSD` or DragonFly, and also where `netstat -ltn` printed no
+  `LISTEN` (a host with no `uname`, or a BSD whose name is another). Lost: always running both forms (net-tools' `netstat` on Linux
+  reads `-p` otherwise, and its listeners were read already);
+  only `uname` (a host whose `uname` is missing or says something else would still read nothing).
+- A row of the BSD section in Linux's `ADDR:PORT` form is read too, so that a `netstat` that took the BSD flags and
+  wrote its own form still gives its ports.
+- `*` of a `tcp6` row is IPv6's any address (forwarded to `::1`); of `tcp4` and `tcp46` IPv4's (to `127.0.0.1`,
+  which a `tcp46` socket takes).
+- "Nothing listens" is said only where a source printed a line and no row of `LISTEN` failed to parse. Else the
+  exit is 69 with "podssh could read no list of its listening ports: WHY" (no source; the sources that printed no
+  line; or N rows that did not parse). Lost: keeping exit 0 with another line (a script could not tell a host where
+  nothing listens from one podssh could not read). The check sits with the others of the probe
+  (`probe::unread`), so that `show` keeps one meaning for an empty list.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib forward_open`; the gate's `macos` job passes `forward_open_session`.
+
+## Done
+
+Partial, 2026-12-09, Linux x86_64: the form of BSD of `netstat` and its parser, with a table of rows of macOS and FreeBSD; an unread list exits 69 with what was not read, and "no process listens" is said only of a list that was read. `cargo test -p podssh-cli --lib` (1683 passed), `--test forward_open_session` (2), `job` (4), `job_queue` (3), `man_page` (12); `job_far` 10 of 13 here, its 3 of T-1226 behind the session's guard; clippy and fmt of the gate clean. Waits: the gate's `macos` job (`forward_open_session` on a real BSD `netstat`).
 
 # T-1230: `podssh job events` on a macOS host says a job that ended with 3 is lost
 
@@ -5856,6 +5876,37 @@ status, and nothing runs it", exit 255, where the job ended with 3 (the test wan
    directory printed on failure).
 2. A POSIX form that both userlands take; a test of the far script's own parts where it can run here.
 
+## Decision
+
+- The fix is in the far script's `state_of`, not in each client: one place, and each reader of `state` (`wait`,
+  `events`, `log --follow`, `list`, `stop`) gets it.
+- A lost job's `state` answer carries `saw FILES state=WORD` after its three words, which each client's
+  `parse_state` already ignores; the clients print it as a second line (information) under the one error line, so
+  a lost job on a host podssh cannot reach tells why. Lost: listing with `ls` (a tool the script would have to probe;
+  the glob of sh needs none).
+- Each form of `far.sh` and `far_notmux.sh` was read against BSD's userland: no `stat -c`, `date +%N`, `sed -i`,
+  `ps -o`, `readlink -f`, `head -c`, `mktemp` or `timeout`; `tail -c +N`, `wc -c` (its blanks are read away),
+  `tr`, `kill -0`, `kill -TERM 0` and `nohup` are POSIX and BSD's take them; `setsid` and `/proc` are probed with a
+  path for their lack (`away`, `loose`, `leads`, `mine`, `hint`). So no form was changed for BSD.
+
 ## Prove
 
 The gate's `macos` job passes `job_far`.
+
+## Correction
+
+The Premise is wrong, on a reading of the code (2026-12-09): no form of the far script is one that BSD lacks (the
+Decision lists each). The log of the failed job (run 48330194286) shows the `lost` 2.4 s after the start of a job of
+`sleep 2; exit 3`, that is at the job's end, while each other test of `job_far` with no tmux (stop, follow, two jobs,
+no setsid) passed on the same macOS: the runner works there. The cause is a race in `state_of`
+(`crates/podssh-cli/src/job/far.sh:89`): it looks for `status` first, and asks whether the runner runs after; the
+runner writes `status` and ends between the two looks, so the job reads as lost. Each look forks (`cat`, `kind_of`,
+`cat pid`), and a fork on macOS is slow, so the window is wide there; it is there on Linux too. Measured here with
+dash, a stand-in runner that writes `status` and ends at 0.3 s and a reader of `state` in a tight loop: the script of
+`origin/main` read `lost` in 24 of 60 rounds, the new one in 0 of 60. That macOS's failure is this race is a
+hypothesis until its `macos` job passes; if it fails again, the line under the error now says what the job's
+directory held.
+
+## Done
+
+Partial, 2026-12-09, Linux x86_64: `state_of` looks for `status` again after the runner was not found, which closes a race on each host (the Correction: 24 lost reads in 60 rounds before, 0 after, measured with dash); a lost job's line now says what its directory held. `cargo test -p podssh-cli --lib` (1683 passed), `--test forward_open_session` (2), `job` (4), `job_queue` (3), `man_page` (12); `job_far` 10 of 13 here, its 3 of T-1226 behind the session's guard; clippy and fmt of the gate clean. Waits: the gate's `macos` job (`job_far::events_give_the_states_in_order_and_exit_with_the_status`).

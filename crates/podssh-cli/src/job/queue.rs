@@ -143,7 +143,7 @@ async fn watch(
         match (state.as_str(), status) {
             ("done", Some(code)) => return Some(code.clamp(0, 255)),
             ("lost", _) => {
-                log.error(&lost_line(id, host));
+                say_lost(log, id, host, first);
                 return Some(EXIT_FAILURE);
             }
             _ => {}
@@ -160,6 +160,23 @@ async fn watch(
 /// for both tmux and `--no-tmux` jobs, as `state` reports `lost` for either.
 pub(crate) fn lost_line(id: &str, host: &str) -> String {
     format!("job {id} on {host} is lost: it left no status, and nothing runs it")
+}
+
+/// What the far script saw of a lost job's directory, the words after `saw`
+/// of its `state` answer (T-1230): its files and its file state, so that a
+/// host where the status went missing tells why. `None` for an older script.
+pub(crate) fn saw_line(id: &str, host: &str, answer: &str) -> Option<String> {
+    let (_, saw) = answer.split_once(" saw ")?;
+    let saw = podssh_ws::text::one_line(saw.trim());
+    (!saw.is_empty()).then(|| format!("job {id} on {host}: its directory on the host held {saw}"))
+}
+
+/// [`lost_line`] as an error, then what the far script saw, as information.
+pub(crate) fn say_lost(log: &Log, id: &str, host: &str, answer: &str) {
+    log.error(&lost_line(id, host));
+    if let Some(saw) = saw_line(id, host, answer) {
+        log.info(&saw);
+    }
 }
 
 #[cfg(test)]
@@ -188,6 +205,13 @@ mod tests {
         assert_eq!(parse_state("state done 5"), Some(("done".into(), Some(5))));
         assert_eq!(parse_state("state queued -"), Some(("queued".into(), None)));
         assert_eq!(parse_state("state done x"), None);
+        // A lost job's answer has what the script saw after the three words (T-1230).
+        let lost = "state lost - saw cmd kind out pid state=running";
+        assert_eq!(parse_state(lost), Some(("lost".into(), None)));
+        let saw = saw_line("abcd1234", "web1", lost).unwrap();
+        assert_eq!(saw, "job abcd1234 on web1: its directory on the host held cmd kind out pid state=running");
+        assert_eq!(saw_line("abcd1234", "web1", "state lost -"), None);
+        assert_eq!(saw_line("abcd1234", "web1", "state lost - saw  "), None);
         assert_eq!(parse_state("no-job abcd1234"), None);
     }
 }

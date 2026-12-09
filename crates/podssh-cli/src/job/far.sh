@@ -83,7 +83,9 @@ $1
 
 # The state of the job of directory $1: done (its status is there), queued,
 # running (its session is, or with no tmux its runner), or lost (none of
-# these: the host or tmux's server stopped).
+# these: the host or tmux's server stopped). The status is looked for again
+# after runs: the runner writes it and ends while this reads, and a slow
+# fork (macOS) widens that window, so a job that just ended is not lost.
 state_of() {
     if [ -f "$1/status" ]; then
         printf done
@@ -91,9 +93,22 @@ state_of() {
         printf queued
     elif runs "$1"; then
         printf running
+    elif [ -f "$1/status" ]; then
+        printf done
     else
         printf lost
     fi
+}
+
+# What the directory $1 of a lost job holds, for the client's line: the
+# names of its files, and the word of its file state, with no tool but sh.
+seen() {
+    sn=
+    for f in "$1"/* "$1"/.[!.]*; do
+        [ -e "$f" ] && sn="$sn ${f##*/}"
+    done
+    sn="$sn state=$(cat "$1/state" 2>/dev/null)"
+    printf '%s' "${sn# }"
 }
 
 # Whether the last OSC 7501 (the Program Status Protocol) in the last 4 KiB
@@ -304,7 +319,13 @@ state)
     # With `osc`, a running job whose last status sequence says blocked is
     # blocked (T-1171).
     [ "$st" = running ] && [ "${2:-}" = osc ] && blocked_osc "$d" && st=blocked
-    say "state $st $s"
+    # A lost job says what its directory holds, after the three words that
+    # each client reads (T-1230).
+    if [ "$st" = lost ]; then
+        say "state $st $s saw $(seen "$d")"
+    else
+        say "state $st $s"
+    fi
     ;;
 log)
     d=$(dir_of "$1") || {

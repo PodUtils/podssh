@@ -2346,8 +2346,12 @@ is a verb with a subcommand, as `mux forward add` is, and `open` is its only one
   output is not believed (69). It reads `/proc/net/tcp` and `/proc/net/tcp6` where `[ -r ]` says that it
   can (rows in the state `0A`, the process by the socket's inode in `ls -l /proc/[0-9]*/fd` and the name
   in `/proc/PID/comm`, so only the processes of this login are named), runs `ss -ltnp` where `command -v`
-  finds it, and `netstat -ltn` only where neither of the first two is there. With none of the three:
-  69, one line that names each. It reads 5000 rows of a table and 50000 descriptors, 8 MiB in all, and
+  finds it, and `netstat -ltn` only where neither of the first two is there. Where `uname -s` says
+  Darwin, a BSD or DragonFly, or `-ltn` printed no `LISTEN`, it runs BSD's `netstat -an -p tcp`, whose
+  rows give the port after the last dot (`127.0.0.1.8080`, `*.22`, `::1.631`; T-1229). With none of the
+  three: 69, one line that names each. Where no source printed a line, or each row of `LISTEN` failed to
+  parse, the list is empty for want of a reading, not of a listener: 69, "podssh could read no list of
+  its listening ports", and why. It reads 5000 rows of a table and 50000 descriptors, 8 MiB in all, and
   waits 30 s. Nothing runs there that the probe did not find (AGENTS.md, section 5, rules 1 and 3).
 - **The list.** One entry for each port, in the order of the ports: the port, the addresses (`*` for each),
   the process as `name (pid)` or `-`; a name has letters, digits and `._+@:/-`, 32 at most, any other byte
