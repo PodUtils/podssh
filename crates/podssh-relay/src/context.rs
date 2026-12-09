@@ -102,6 +102,9 @@ pub fn settings() -> Settings {
         rank_auto_by_file: given.rank_auto,
         rank_pace: var(crate::rank_auto::PACE_ENV),
         h2: var(crate::h2_road::H2_ENV),
+        // The shape that `--h2-shape` or its variable chose for podssh's own
+        // HTTP/2 road, for pod-relay's too: one shape for each connection.
+        h2_shape: podssh_ws::h2_road::shape_from_env().ok(),
         quic: var(crate::quic_road::QUIC_ENV),
         cleartext: var(crate::cleartext::CLEARTEXT_ENV),
         session_budget: budget_of(var(crate::relay::SESSION_BUDGET_ENV).as_deref()),
