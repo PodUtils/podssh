@@ -379,7 +379,8 @@ const AGENT: &[&str] = &[
      its memory only, and tells it only to its own user. podssh ssh asks the agent of SSH_AUTH_SOCK before each \
      prompt for a password, a passphrase or a password of keyboard-interactive, also with BatchMode. The agent \
      forgets one that a server refuses; -v names where a secret came from, never its value. podssh doctor says how \
-     many the agent keeps, never which. A locked agent tells none.",
+     many the agent keeps, never which. A locked agent tells none. add asks a key's passphrase itself: one that \
+     add-passphrase keeps is for podssh ssh alone.",
 ];
 
 const MAN: &[&str] = &[

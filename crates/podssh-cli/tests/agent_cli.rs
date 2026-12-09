@@ -467,3 +467,21 @@ fn agent_add_says_a_key_that_others_can_read_and_adds_it() {
         assert!(err.contains("Identity added"), "{mode:o}: {err}");
     }
 }
+
+/// `list` keeps the order of addition, as OpenSSH's agent does (T-1213):
+/// four keys, which a map listed in any order.
+#[test]
+fn agent_list_keeps_the_order_of_addition() {
+    let home = scratch("order");
+    let (_running, sock) = agent(&home, &[]);
+    for name in ["k3", "k1", "k4", "k2"] {
+        let key = home.join(name).display().to_string();
+        let keygen = ["keygen", "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", &key];
+        assert!(Command::new(env!("CARGO_BIN_EXE_podssh")).args(keygen).status().unwrap().success());
+        assert_eq!(ran(podssh(&home, Some(&sock), &["agent", "add", &key])).status.code(), Some(0), "{name}");
+    }
+    let listed = ran(podssh(&home, Some(&sock), &["agent", "list"]));
+    let out = String::from_utf8_lossy(&listed.stdout);
+    let names: Vec<&str> = out.lines().filter_map(|l| l.split_whitespace().nth(2)).collect();
+    assert_eq!(names, ["k3", "k1", "k4", "k2"], "{out}");
+}

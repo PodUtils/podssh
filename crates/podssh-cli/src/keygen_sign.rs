@@ -165,9 +165,11 @@ fn sign(args: &KeygenArgs, options: &Options, out: &mut dyn Write, err: &mut dyn
         if !args.quiet {
             let _ = writeln!(err, "Signing file {file}");
         }
+        // Each failure of a file names it, a read too, as of a directory (T-1213).
         let made = podssh_ssh::key_text::open(Path::new(file))
-            .map_err(|e| format!("{file}: {}", podssh_ws::text::said(&e)))
-            .and_then(|mut f| make(&mut f));
+            .map_err(|e| podssh_ws::text::said(&e))
+            .and_then(|mut f| make(&mut f))
+            .map_err(|why| format!("{file}: {why}"));
         let written = made.and_then(|text| {
             std::fs::OpenOptions::new()
                 .write(true)

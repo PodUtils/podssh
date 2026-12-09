@@ -8533,3 +8533,41 @@ Each item: the true line (what happened), or the manual's sentence; a table test
 ## Prove
 
 `cargo test -p podssh-cli --lib man` and the tests of `agent_cli` and `keygen`.
+
+## Decision
+
+- Item 3: each failure to make the agent's socket exits 73 (EX_CANTCREAT), whatever the kind of the path, as
+  `session start` and `serve` exit for a `--socket` that cannot take a socket; EXIT STATUS names it. The alternatives
+  that lost: 69 (it reads as an agent that did not answer, which is the clients' code) and 64 (a path that exists but
+  cannot be bound is no usage error). A path past `sun_path` is said before the bind, with its length and the most.
+- Item 2: the hint of a client with no agent is gone from the server's failure; the line of the bind ends "no agent
+  serves", which is what happened.
+- Item 6: an empty principal (`-n ''`, `a,,b`) is refused, "Empty principal name" as OpenSSH 9.6 says it, as a usage
+  error (64; OpenSSH exits 255): `-n ''` asks for a list and would give none, which OpenSSH reads as any principal.
+- Item 7: `ssh-keygen -L` of a private key prints a line for each of its lines too; podssh says it once, with the file
+  that `-L` reads.
+- Item 10: "podssh keygen: note: an ED25519 key has no PEM form, so it is saved in OpenSSH's format", exit 0.
+- Item 11: the order is that of russh's agent server, so the fix is a patch of `vendor/russh`, 0021: the keys in a list
+  in their order of addition, a key added again in its place, as OpenSSH's agent keeps them.
+
+## Correction
+
+Item 14 did not reproduce on 2026-12-09: OpenSSH 9.6p1's `ssh-keygen -Y verify` (Ubuntu 24.04) took each signature
+that a debug binary of `main` made with `-Y sign -f KEY-cert.pub` against a `cert-authority` line (Ed25519, ECDSA and RSA
+keys; an Ed25519 and an RSA CA), and refused, with podssh's own words, a certificate with no principal and one of
+another principal. The manual says that OpenSSH takes such a signature; a case that differs needs the tester's files.
+
+## Done
+
+Draft, 2026-12-09, each item: 1, the range of `--lifetime` (1 to 4294967295); 2 and 3, the server's lines and 73
+(crates/podssh-cli/src/agent/serve.rs); 4, an empty server is a usage error, and a line that names the argument
+already is not prefixed with it again; 5, `add-passphrase` says a directory, another kind of file and a file that is no
+key before it asks; 6, 7, 8 (`-F ''`, `-R ''`: 64), 9 (a file to sign is named in each failure) and 10 in `keygen`; 11,
+vendor/patches/russh/0021-agent-key-order.patch with its row in vendor/README.md; 12, 13 and 14, a sentence each in the
+notes of `keygen` and `agent` and the row of `-f`. Tests: `each_smaller_fault_is_one_true_line` (tests/keygen.rs),
+`add_password_and_add_passphrase_say_what_they_refuse` (tests/agent_store.rs), `agent_list_keeps_the_order_of_addition`
+(tests/agent_cli.rs), `a_socket_path_too_long_is_said_with_its_bound` (agent/serve.rs), the table of lifetimes in
+`agent_usage_is_checked_before_anything_runs`, and russh's `keys_keep_the_order_of_their_addition`.
+UNVERIFIED: `cargo test -p podssh-cli --lib man agent`; `cargo test -p podssh-cli` with each `--test` of agent_cli,
+agent_store, keygen, keygen_cert and keygen_known_hosts; the russh test of vendor/README.md; clippy; `llms-full.txt`
+written again.

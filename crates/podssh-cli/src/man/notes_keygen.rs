@@ -9,9 +9,10 @@ pub const KEYGEN: &[&str] = &[
      can read the private key file, and use it, as podssh ssh -i does.",
     "A new key is refused when FILE or FILE.pub exists, before any question. A missing directory of -f is refused \
      too (exit 73), as ssh-keygen refuses it; ~/.ssh of the default file is made, mode 0700. FILE.pub has mode 0644 \
-     under any umask. An empty -f is a usage error (64). podssh reads a key, a certificate or a signature file of \
-     1 MiB at most; a larger file is refused. With -q, -R and -H print nothing but a failure and the warning of \
-     FILE.old.",
+     under any umask. An empty -f is a usage error (64). -y, -l, -e, -L, -p and -c need -f FILE: without it \
+     they exit 64. ~/.ssh/id_TYPE is the default of a new key alone. podssh reads a key, a certificate or a \
+     signature file of 1 MiB at most; a larger file is refused. With -q, -R and -H print nothing but a failure \
+     and the warning of FILE.old.",
     "podssh keygen -p -f FILE changes the passphrase of a key: podssh asks for the old one, then for the new \
      one two times. podssh keygen -c -f FILE changes its comment, to -C COMMENT or to one that podssh asks \
      for, in the key and in FILE.pub. The file is replaced only with the same key, read back and compared \
@@ -29,7 +30,8 @@ pub const KEYGEN: &[&str] = &[
     "podssh keygen -Y sign -f KEY-cert.pub signs with that certificate and the private key KEY (or the agent's), as \
      ssh-keygen does; -f KEY signs with the plain key even with KEY-cert.pub beside it. A cert-authority line of \
      SIGNERS allows such a signature when its key is the certificate's CA. The certificate must be a user \
-     certificate, valid at the time, that lists the principal of -I; a plain line of the key does not allow it.",
+     certificate, valid at the time, that lists the principal of -I; a plain line of the key does not allow it. \
+     OpenSSH 9.6's ssh-keygen -Y verify takes such a signature of podssh against the same line.",
     "podssh keygen -s CA -I ID [-n NAMES] [-V INTERVAL] [-z SERIAL] [-O OPTION] [-h] FILE.pub certifies each key \
      into FILE-cert.pub. This is as ssh-keygen -s does, and -U says that the CA is in the agent. podssh keygen -L -f \
      FILE prints a certificate. -V here is a validity, such as +52w or 20260101:20270101; the version is podssh -V. \

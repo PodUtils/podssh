@@ -89,10 +89,11 @@ pub(crate) fn private_text(
             return Ok(text);
         }
         if format != Format::Rfc4716 {
+            // A notice, not a failure: the key is written (T-1213).
             let _ = writeln!(
                 err,
-                "podssh keygen: an {} key has no form of -m {}: it is written in the format of OpenSSH, as \
-                 ssh-keygen writes it",
+                "podssh keygen: note: an {} key has no {} form, so it is saved in OpenSSH's format, as ssh-keygen \
+                 saves it",
                 podssh_ssh::known_hosts::key_type(key.public_key()),
                 args_format_name(format)
             );

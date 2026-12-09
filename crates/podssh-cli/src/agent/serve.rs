@@ -38,20 +38,21 @@ pub async fn serve(args: &AgentArgs, out: &mut dyn Write, err: &mut dyn Write) -
     if let Some(why) = &place.moved {
         let _ = writeln!(err, "podssh agent: {why}");
     }
+    if let Some(why) = too_long(&place.path) {
+        let _ = writeln!(err, "podssh agent: {why}");
+        return EX_CANTCREAT;
+    }
     let bound = Listener::bind(&Address::UnixListen(place.path.clone()), &mut |line: &str| {
         let _ = writeln!(err, "podssh agent: {line}");
     })
     .await;
     let listener = match bound {
         Ok(listener) => listener,
-        Err((code, line)) => {
-            let _ = writeln!(err, "podssh agent: {line}");
-            let _ = writeln!(
-                err,
-                "podssh agent: with no agent, podssh ssh takes key files with -i, and an encrypted key asks its \
-                 passphrase on the terminal or through SSH_ASKPASS"
-            );
-            return code;
+        // Each socket that cannot be made is one code, 73, whatever the
+        // kind of the path (T-1213); the line says which.
+        Err((_, line)) => {
+            let _ = writeln!(err, "podssh agent: {line}; no agent serves");
+            return EX_CANTCREAT;
         }
     };
     // As `ssh-agent -s` prints them, for a shell that sources the lines.
@@ -82,6 +83,24 @@ pub async fn serve(args: &AgentArgs, out: &mut dyn Write, err: &mut dyn Write) -
     // the directory goes with `place`.
     drop(place);
     code
+}
+
+/// Why `path` cannot name a socket: longer than the system's `sun_path`
+/// holds, with its NUL; said before the bind, whose own words name no
+/// length (T-1213). An abstract name (`@NAME`) has its own bound.
+#[cfg(unix)]
+fn too_long(path: &str) -> Option<String> {
+    // SAFETY: a sockaddr_un of zeros is a valid value; only its size is read.
+    let most = unsafe { std::mem::zeroed::<libc::sockaddr_un>() }.sun_path.len() - 1;
+    let len = path.len();
+    let long = len > most && !path.starts_with('@');
+    long.then(|| format!("{path}: a socket's path holds at most {most} bytes here, and this one has {len}"))
+}
+
+/// A named pipe of Windows has no such bound here.
+#[cfg(not(unix))]
+fn too_long(_path: &str) -> Option<String> {
+    None
 }
 
 /// Where the agent serves: the socket's path, and the directory that podssh
@@ -293,6 +312,19 @@ mod tests {
         assert_eq!(agent_dir(base(room), 4242), std::path::PathBuf::from("/tmp/podssh-agent-4242"));
         let short = std::path::PathBuf::from("/run/user/1000");
         assert_eq!(agent_dir(short, 4242), std::path::PathBuf::from("/run/user/1000/podssh-agent-4242"));
+    }
+
+    /// A path past sun_path is refused before the bind, with its length and
+    /// the most; one that fits, and an abstract name, are not (T-1213).
+    #[cfg(unix)]
+    #[test]
+    fn a_socket_path_too_long_is_said_with_its_bound() {
+        let most = unsafe { std::mem::zeroed::<libc::sockaddr_un>() }.sun_path.len() - 1;
+        let path = |len: usize| format!("/{}", "x".repeat(len - 1));
+        assert!(too_long(&path(most)).is_none());
+        let why = too_long(&path(most + 1)).expect("too long");
+        assert!(why.ends_with(&format!("at most {most} bytes here, and this one has {}", most + 1)), "{why}");
+        assert!(too_long(&format!("@{}", "x".repeat(most + 5))).is_none());
     }
 
     /// On Windows the agent serves on a named pipe of this user and process.

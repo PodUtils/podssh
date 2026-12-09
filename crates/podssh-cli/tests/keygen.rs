@@ -398,3 +398,38 @@ fn each_reader_of_a_key_that_others_can_read_says_so_and_goes_on() {
         }
     }
 }
+
+/// The smaller lines of the fifth outside pass (T-1213), one table: each
+/// says what is there in one line, with its code. An empty principal or
+/// host is a usage error; a private key under -L is said once; a file to
+/// sign that is a directory is named; -m PEM of an Ed25519 key is a note.
+#[test]
+fn each_smaller_fault_is_one_true_line() {
+    let dir = scratch();
+    let key = file(&dir, "key");
+    assert_eq!(podssh(&["keygen", "-q", "-N", "", "-f", &key]).code, 0);
+    let (public, hosts, new) = (format!("{key}.pub"), file(&dir, "known_hosts"), file(&dir, "new"));
+    std::fs::write(&hosts, "").unwrap();
+    let shown_dir = dir.display().to_string();
+    let signed_dir = format!("podssh keygen: {shown_dir}: ");
+    #[rustfmt::skip]
+    let rows: [(&[&str], i32, &str); 8] = [
+        (&["-s", &key, "-I", "x", "-n", "", &public], 64, "Empty principal name"),
+        (&["-s", &key, "-I", "x", "-n", "a,,b", &public], 64, "Empty principal name"),
+        (&["-L", "-f", &key], 1, "holds a private key, not a certificate"),
+        (&["-R", "", "-f", &hosts], 64, "-R needs a host"),
+        (&["-F", "", "-f", &hosts], 64, "-F needs a host"),
+        (&["-q", "-Y", "sign", "-n", "file", "-f", &key, &shown_dir], 1, signed_dir.as_str()),
+        (&["-q", "-t", "ed25519", "-m", "PEM", "-N", "", "-f", &new], 0, "note: an ED25519 key has no PEM form"),
+        (&["-L", "-f", &public], 1, "is not a certificate"),
+    ];
+    for (args, code, words) in rows {
+        let mut all = vec!["keygen"];
+        all.extend_from_slice(args);
+        let run = podssh(&all);
+        assert_eq!(run.code, code, "{args:?}: {}", run.err);
+        assert_eq!(run.err.lines().count(), 1, "{args:?}: {}", run.err);
+        assert!(run.err.contains(words), "{args:?}: {}", run.err);
+    }
+    assert!(!Path::new(&file(&dir, "key-cert.pub")).exists(), "an empty principal wrote a certificate");
+}
