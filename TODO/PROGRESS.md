@@ -24,21 +24,23 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    `crates/podssh-cli/src/relay_serve/` change for fixes only, each told in COORD-169 (#405), until podssh takes
    `pod-relay-core` and `pod-relay-serve`; T-1135 waits for those tags. M5's `podssh serve` is on `main` (Q92); its
    entries stay `partial` for runs in the build image or the operator's real sandbox.
-4. **Partial entries** (18; each `## Done` names its next step). #390 is done (T-1152, T-1153); its lab numbers
+4. **Partial entries** (24; each `## Done` names its next step). #390 is done (T-1152, T-1153); its lab numbers
    wait for the owner's run on the next beta. Tests that failed at random: T-858, T-1109 (`-i KEY` once offered the plain key alone; a second
    sighting). M5's server: T-110 (its harness `servepty` runs in the build
    image) and T-248 (the doctor lines in the operator's two real sandboxes). The owner's request T-1076 (OpenRC and runit,
    PodUtils/podcrates#277). The migration and the release: T-684, T-446, T-847. Roads, pace and the mesh: T-106 (the
    operator's tailnet), T-666 (item 2 waits for podcrates), T-710, T-718 (a live Cloudflare Access account), T-876 (the
    plant in pod-link waits for Q88), T-1119 (COORD-165's chunk). Chores: T-791, T-793, T-809, T-820 (the rest awaits
-   podcrates).
-5. **Blocked entries** (19; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox),
+   podcrates). `podssh up`: T-1164 (the reboot, on a VM of the fleet). The second lead's: T-1173, T-1197, T-1199, T-1200
+   and T-1206 (item 8).
+5. **Blocked entries** (21; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox),
    T-328 and T-376 (the operator's inputs), T-672 (a release of rustls), T-687 (the owner: stable first), T-899 (a
    devtunnel token for the live run, #215, #402), T-740 (a working Bare node, podcrates T-200), T-967 and T-1021
    (operator rulings: "Questions for the operator"), T-304 (QUIC datagrams in `pod-iroh`, COORD-164 #387), T-1135 (the
    relay crates' tags, #312), T-1155 (a node's takeover of its own slot, COORD-167 #403), T-1165 (`pod-session`'s
-   durable store, COORD-167), T-1174 (padding in `pod-e2e`), and cfb's T-711, T-719, T-722, T-727 and T-729. Open
-   besides the new entries of item 6: T-499 (connect-tcp once it is an RFC) and T-1080 (its start condition, T-722).
+   durable store, COORD-167), T-1174 (padding in `pod-e2e`), T-1179 (`pod_relay::reverse::node`'s `Exit`, COORD-167), T-1188 (a member's DERP key, COORD-172 #409), and
+   cfb's T-711, T-719, T-722, T-727 and T-729. Open: T-499 (connect-tcp once it is an RFC) and T-1080 (its start
+   condition, T-722).
 6. **Issues and the sessions of PodUtils.** The owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` filed
    GitHub #390 to #402, mapped to T-1152 to T-1177 (`TODO/issues.md`): #390's P0 (a resume moved a live session onto
    the last fallbacks) is T-1152 and T-1153; the P1s are a node's 409 (T-1154, T-1155), `mux` with a pair file and a
@@ -95,15 +97,14 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 
 ## Next
 
-In order: (1) read the gate of the newest push; a red job is the first task; (2) #390's P0 is done (T-1152, T-1153); (3) the merge of the five drafts of State item 8;
-(4) the P1s of the owner's pass by priority (State item 6), each part in a taken crate asked of podcrates by a COORD
-issue (COORD-167, #403, holds five); (5) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that
-answers one; (6) T-1109 waits for a second sighting; (7) a next outside black-box pass once the drafts land (funnel,
-share, proxy, pipe, chat, update, agent and keygen are not yet passed), with `PODSSH_LAST_RESORT=no`,
-`PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no` in its brief. **No beta until T-684 and T-809's black-box pass
-are clean**; the fleet's lane is podssh (`pipe` and serve's gateway, T-1094): a release that changes either is said to
-podcrates first. Operator questions that stay open: T-1074's privsep default, T-1079's token key, T-1095's cloud
-metadata, T-967, T-1021.
+In order: (1) read the gate of the newest push; a red job is the first task; (2) T-1164's reboot on a VM of the fleet;
+(3) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one (the next after `v0.91.0`
+unblocks T-1155, T-1165, T-1188 and T-1174 as it carries their asks); (4) T-858 and T-1109 wait for a second sighting;
+(5) a next outside black-box pass once the second lead's third pass lands (`agent` is not yet passed), with
+`PODSSH_LAST_RESORT=no`, `PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no` in its brief. **No beta until T-684 and
+T-809's black-box pass are clean**; the fleet's lane is podssh (`pipe` and serve's gateway, T-1094): a release that
+changes either is said to podcrates first. Operator questions that stay open: T-1074's privsep default, T-1079's token
+key, T-1095's cloud metadata, T-967, T-1021.
 
 ## Baseline
 
