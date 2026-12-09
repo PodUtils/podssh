@@ -4955,8 +4955,8 @@ done; its planted defect waits for the release checks (T-251).
 
 ## Premise
 
-- Read: the server's `config` sets `methods`, `keys`, `window_size`, the timeouts and nothing of the algorithm lists, then `..russh::server::Config::default()` (`crates/podssh-ssh/src/server/mod.rs:121-144`).
-- Read: the limits that the server states are named constants (`crates/podssh-ssh/src/server/mod.rs:111`, `DIAL_LIMIT`, `MAX_FORWARDS`, `KEEPALIVE`).
+- Read: the server's `config` sets `methods`, `keys`, `window_size`, the timeouts and nothing of the algorithm lists, then `..russh::server::Config::default()` (`crates/podssh-ssh/src/server/mod.rs:122-145`).
+- Read: the limits that the server states are named constants (`crates/podssh-ssh/src/server/mod.rs:112`, `DIAL_LIMIT`, `MAX_FORWARDS`, `KEEPALIVE`).
 - Read: the client has its own algorithm list and a table of the names it knows (`crates/podssh-ssh/src/algorithms/`).
 - T-631 is the listener's deadline and cap; this entry is about the content of the handshake, not about its time.
 
@@ -7219,7 +7219,7 @@ large bandwidth-delay product runs far below the link's rate.
 ## Premise
 
 - `crates/podssh-ssh/src/run.rs:34` says "pub(crate) const WINDOW: u32 = 512 * 1024;", and the server takes it
-  (`crates/podssh-ssh/src/server/mod.rs:166`).
+  (`crates/podssh-ssh/src/server/mod.rs:167`).
 - `crates/podssh-ssh/src/server/sftp/mod.rs` line 159 at `2b0de03` reads one packet after another in one loop.
 - Related: T-779 (a copy of 200 MiB through `podssh serve NAME` failed once, `partial`).
 
@@ -9135,9 +9135,46 @@ client that sends no version line is closed at 3 s. Idle clients so hold every p
 2. A test: a raw client that sends its version line and then nothing is closed within the timeout and a second; a real
    client then gets in under `--max-connections`.
 
+## Decision
+
+- The stream of each connection goes through a wrapper that serve can close from outside the session's task
+  (`crates/podssh-ssh/src/server/cut.rs`): the cut takes the socket out under a lock and drops it, whatever the task
+  waits for, and wakes the task, whose next read then fails, so russh's task ends too. At the login deadline
+  `drive` asks for the disconnect and waits for the session's end for 0.5 s at most (`AT_ONCE`), then cuts; each other end (a stop, a
+  revoke, the client's own) cuts last as well, so no socket outlives serve's part in it.
+- Lost: abort russh's task. `RunningSession` keeps its `JoinHandle` private and has no abort, so it needs a patch of
+  `vendor/russh`; the cut needs none, and closes the socket on the caller's own call.
+- Lost: a shorter grace in `stop::wind_down` alone. The task still holds the socket after the grace (dropping a
+  `JoinHandle` does not end its task), so the place would come back while the socket stays open.
+
 ## Prove
 
 `cargo test -p podssh-ssh --test serve_login_timeout` (or the target of serve's limits).
+
+## Correction
+
+The Premise is half right. At `origin/main` `9bc5e7fc`, the deadline's arm of `drive` called `stop::wind_down`, which
+says the disconnect on a task of its own and then waits for the session up to `GRACE`, 5 s
+(`crates/podssh-ssh/src/server/stop.rs:34`); a session held in the key exchange never ends, so the arm returned after
+5 s and only then were serve's line said and the place of `--max-connections` given back (`drop(all)`,
+`crates/podssh-ssh/src/server/mod.rs:360`). The socket did not close even then: `run_stream` runs the session on a task
+of its own (`vendor/russh/src/server/mod.rs:1237`), and dropping `RunningSession` drops its `JoinHandle`, which does
+not end that task; the task kept the socket until russh's keepalive gave up on it. The place is freed when
+`serve_admitted` returns, as the Problem supposed; the fault was that it returned late and left the socket behind.
+
+## Done
+
+Draft, 2026-12-09, not built: `crates/podssh-ssh/src/server/cut.rs` (a stream closable from outside, with a unit test:
+a cut closes the far end while a read waits, and that read fails); `crates/podssh-ssh/src/server/drive.rs` cuts at the
+deadline after at most 0.5 s for the disconnect, and last at each other end. The manual (`notes_serve_listen.rs`) and
+`docs/cli.md` say the close. A test, `a_client_silent_after_its_version_line_is_closed_and_its_place_freed` in
+`crates/podssh-ssh/tests/serve_listen.rs`: under `connections: 1`, a raw client sends `SSH-2.0-test` and then nothing;
+its socket reads EOF between the deadline and 2 s after it, serve's line names the limit, and a real client then
+logs in. UNVERIFIED: `cargo test -p podssh-ssh --lib cut` and `--test serve_listen` (with
+`the_deadline_ends_a_handshake_with_no_login_and_spares_a_login`, whose client must still read the disconnect's words);
+the tests of stops and revokes (`serve_lifecycle`, `serve_auth`); `cargo test -p podssh-cli --test man_page`; clippy.
+UNVERIFIED: `podssh serve --listen 127.0.0.1:P --max-connections 2 --login-timeout 3 ...`, a raw client
+(`(printf 'SSH-2.0-test\r\n'; sleep 30) | nc 127.0.0.1 P`) closed by 4 s, and `ssh -p P` then logs in.
 
 # T-1233: `serve NAME` with no pair, and `up` with no node key, say what the manual does not
 

@@ -7189,7 +7189,7 @@ gives up each capability of the process (T-698), before it reads a file.
   deadline wraps russh's wait for the client's version line, and then
   waits beside the session: past it the client gets `DISCONNECT`
   `BY_APPLICATION` with `podssh serve: no login within 60 s of the
-  connection (--login-timeout)`, and serve's log one line; a client that
+  connection (--login-timeout)` where it goes within 0.5 s, then the socket closes whatever the key exchange's state (T-1232), and serve's log one line; a client that
   has sent no version line is closed with none. The first accepted login
   cancels it and ends the waiter, so a quick login keeps no timer.
   `--pending-max N` (default 16) caps the connections that have not logged in; one

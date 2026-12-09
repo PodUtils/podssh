@@ -48,6 +48,7 @@ pub mod algorithms;
 pub mod audit;
 mod authorized;
 mod channel;
+mod cut;
 #[cfg(unix)]
 mod child;
 mod direct;
