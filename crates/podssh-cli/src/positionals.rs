@@ -319,6 +319,13 @@ pub fn add(cmd: Command, name: &str) -> Command {
                     .value_name("NAME")
                     .help("after reload: the label of the serve NAME that runs as this user, found by the lock that it holds in the cache"),
             ),
+        // `up NAME` is `serve NAME` with the net's defaults (T-1162); the id is
+        // `label` because `--name` is a flag of its own.
+        "up" => cmd.arg(
+            Arg::new("label")
+                .value_name("NAME")
+                .help("this node's name in the net, as podssh net add NAME KEY wrote it; the same as --name NAME"),
+        ),
         // `ts` takes its three forms: bare (status), `[user@]host` (a session)
         // and `-W` (a byte pipe).
         "ts" => cmd

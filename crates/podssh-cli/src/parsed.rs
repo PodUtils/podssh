@@ -168,6 +168,8 @@ pub enum Parsed {
     Mcp(Box<crate::mcp::McpArgs>),
     /// `podssh serve --stdio` (T-107).
     Serve(Box<crate::serve::ServeArgs>),
+    /// `podssh up [NAME]` (T-1162).
+    Up(Box<crate::up::UpArgs>),
     /// `podssh mux SUBCOMMAND [add|rm] HOST ...` (T-1082).
     Mux(Box<crate::mux::MuxArgs>),
     /// `podssh session SUBCOMMAND NAME ...` (T-186).
@@ -304,6 +306,7 @@ impl Parsed {
             Parsed::Tx(args) => !args.refused.is_empty(),
             Parsed::Mcp(args) => !args.refused.is_empty(),
             Parsed::Serve(args) => !args.refused.is_empty(),
+            Parsed::Up(args) => !args.refused.is_empty(),
             Parsed::Mux(args) => !args.refused.is_empty(),
             Parsed::Session(args) => !args.refused.is_empty(),
             Parsed::Detached(args) => !args.refused.is_empty(),

@@ -135,6 +135,7 @@ mod notes_unix_route;
 mod notes_net_url;
 // The networks that `node --routes auto` finds (T-1095).
 mod notes_routes_auto;
+mod notes_up;
 mod notes_update;
 // A node's upgrade in place (T-668).
 mod notes_upgrade;

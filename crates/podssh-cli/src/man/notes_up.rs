@@ -1,0 +1,19 @@
+//! The notes of `podssh up` (T-1162), apart from the others so that each
+//! file stays short. Each sentence is 25 words or fewer.
+
+pub const UP: &[&str] = &[
+    "podssh up NAME makes this host a node of your net, in one command: no sshd and no tailscaled. It is podssh serve \
+     NAME with the defaults of a net, and nothing else runs. NAME is the node's name in the net's document, as \
+     podssh net add NAME KEY wrote it. A client reaches it with podssh ssh NAME.",
+    "The net comes from --net-url and --net-owner, or from NetUrl and NetOwner of the settings file. Else it is the \
+     document that this host holds (podssh net join). With none of them, one line says what is missing, and \
+     the exit is 64. The owner's signature is the trust: a document of another owner is never taken.",
+    "The node serves the DERP road, which needs no pair, and a pair kept under NAME beside it. The net's policy is \
+     its door. With --allow FILE, the keys of FILE may log in too. A tag is the owner's to give in the policy, so \
+     up has no flag for one. A flag that podssh serve has and up has not stays on podssh serve.",
+    "With --service, the run becomes a service of this user that starts again whenever it ends. It is a user unit \
+     of systemd, else a LaunchAgent, else a line of the crontab. The service holds no token. --system with --run-as \
+     USER makes a system unit, and needs root. --print-unit prints the unit and writes nothing.",
+    "Each run says on stderr its name and its roads, one line each. With --service, the lines of the installer \
+     follow: where the unit is, and the command that removes it.",
+];

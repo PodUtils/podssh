@@ -317,6 +317,18 @@ signed in one place):
   route takes effect at the gateway's next look (5 s) and is never kept
   past. A document past its end lets nobody in by the gateway.
 
+What T-1162 drafted (2026-12-09, unverified; one command for a host,
+GitHub #396):
+
+- `podssh up NAME [--service]` makes the host a node of the net: it is
+  `podssh serve NAME` with the defaults of a net (the DERP road, which needs
+  no pair, beside a pair kept under NAME; `--net-url` and `--net-owner`,
+  else `NetUrl` and `NetOwner` of the settings file, else the document that
+  the host holds), and with `--service` the user unit, LaunchAgent or
+  crontab line of `serve NAME --install`. It adds no server code
+  (`crates/podssh-cli/src/up.rs`). With no net it refuses in one line (64).
+  The node's tag is the owner's, in the policy, so `up` has no `--tag`.
+
 ## 4. The relay as a role of podssh
 
 `podssh relay serve` (T-169, T-427) serves the relay's contract, version

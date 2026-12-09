@@ -348,6 +348,7 @@ mod signal;
 mod snippet;
 mod ts;
 mod tx;
+mod up;
 mod update;
 mod verify;
 mod via;
@@ -430,14 +431,12 @@ pub const VERBS: &[Verb] = &[
         about: "a local HTTP service at a public https:// name, through a quick tunnel (TLS ends at Cloudflare's edge) or OpenTunnel (TLS ends here)" },
     Verb { name: "chat", aliases: &["chat", "irc"], flags: CHAT_FLAGS,
         about: "messages and files with another podssh, end to end encrypted" },
-    Verb { name: "cp", aliases: &["cp"], flags: CP_FLAGS,
-        about: "copy files to or from a remote host" },
+    Verb { name: "cp", aliases: &["cp"], flags: CP_FLAGS, about: "copy files to or from a remote host" },
     Verb { name: "scp", aliases: &["scp"], flags: SCP_FLAGS,
         about: "copy files with the command line of OpenSSH's scp" },
     Verb { name: "sftp", aliases: &["sftp"], flags: SFTP_FLAGS,
         about: "file commands on a host, from a batch or at a prompt, as OpenSSH's sftp" },
-    Verb { name: "mv", aliases: &["mv"], flags: CP_FLAGS,
-        about: "move files; across hosts this is a copy and a delete" },
+    Verb { name: "mv", aliases: &["mv"], flags: CP_FLAGS, about: "move files; across hosts this is a copy and a delete" },
     Verb { name: "edit", aliases: &["edit"], flags: EDIT_FLAGS,
         about: "edit a file of a host in an editor here; it goes back only when the host's file did not change meanwhile" },
     Verb { name: "tx", aliases: &["tx"], flags: TX_FLAGS,
@@ -474,6 +473,7 @@ pub const VERBS: &[Verb] = &[
         about: "a session that outlives each call, for an agent: start it, send keys, wait until the output stops, read the screen" },
     Verb { name: "serve", aliases: &["serve"], flags: SERVE_FLAGS,
         about: "an SSH server here: one connection on stdin and stdout, as sshd -i, or the node of a pair through the relay; with a host key kept and authorized keys; or a gateway in front of private hosts" },
+    Verb { name: "up", aliases: &["up"], flags: up::UP_FLAGS, about: "this host as a node of your net, in one command: its name, its roads and with --service a unit that starts it again; serve NAME with the net's defaults" },
     Verb { name: "detached", aliases: &["detached"], flags: DETACHED_FLAGS,
         about: "the runs that --detach and -f sent into the background, by their names: list them, the state of one, stop one" },
     Verb { name: "update", aliases: &["update"], flags: UPDATE_FLAGS,

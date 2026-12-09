@@ -40,6 +40,8 @@ mod iroh_ticket;
 mod join;
 // A join by a token, with no person at either end (T-1079).
 mod join_token;
+// The names that the document held and holds no more (T-1163).
+pub mod gone;
 pub mod lookup;
 // `add` of a member that the net has: what it names changes (T-1116).
 mod merge;

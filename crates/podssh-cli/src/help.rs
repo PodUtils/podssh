@@ -88,6 +88,7 @@ pub fn usage_tail(verb: &Verb) -> &'static str {
         "mux" => "SUBCOMMAND [OPTIONS] [add | rm] [HOST [COMMAND...]]",
         "session" => "SUBCOMMAND [OPTIONS] [NAME] [HOST [COMMAND...] | TEXT]",
         "detached" => "SUBCOMMAND [OPTIONS] [NAME]",
+        "up" => "[OPTIONS] [NAME]",
         "net" => "[OPTIONS] SUBCOMMAND [NAME [KEY] | FILE | FROM TO]",
         _ => "[OPTIONS]",
     }

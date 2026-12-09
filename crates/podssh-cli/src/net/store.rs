@@ -116,7 +116,7 @@ fn write(place: &Place, signed: &Signed) -> Result<(PathBuf, Option<String>), St
 
 /// `path` replaced whole by `body`: a private file beside it, then a rename,
 /// then its directory synced (pod-core's replace, T-805).
-fn replace(path: &Path, body: &[u8]) -> Result<(PathBuf, Option<String>), String> {
+pub(super) fn replace(path: &Path, body: &[u8]) -> Result<(PathBuf, Option<String>), String> {
     // No write in place: a node reads the file for each session, and half
     // a document is no document; a bind-mounted one is replaced from its host.
     let commit = cache::replace_private(path, body, 0o600, false)
@@ -209,6 +209,10 @@ pub fn take_at(
         }
     };
     let (path, note) = write(place, signed).map_err(NotTaken::Bad)?;
+    // The names that this document took out (T-1163), after it is kept.
+    if let Some(old) = &held {
+        super::gone::note(place, &old.signed.doc, offered);
+    }
     Ok(Taken::Kept { path, before, note })
 }
 
@@ -218,7 +222,8 @@ pub fn take_at(
 pub fn keep_own(signed: &Signed) -> Result<(PathBuf, Option<String>), String> {
     let place = place()?;
     let _one = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(held) = held()? {
+    let before = held()?;
+    if let Some(held) = &before {
         if held.signed.owner_id() != signed.owner_id() {
             return Err(format!("{} holds the net of another owner", held.path.display()));
         }
@@ -230,7 +235,12 @@ pub fn keep_own(signed: &Signed) -> Result<(PathBuf, Option<String>), String> {
             ));
         }
     }
-    write(&place, signed)
+    let kept = write(&place, signed)?;
+    // The names that this document took out (T-1163).
+    if let Some(old) = &before {
+        super::gone::note(&place, &old.signed.doc, &signed.doc);
+    }
+    Ok(kept)
 }
 
 #[cfg(test)]

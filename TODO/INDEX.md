@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1105 entries: 20 open, 18 partial, 20 blocked, 1047 done.**
+**1107 entries: 20 open, 18 partial, 20 blocked, 1049 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 11 | 4 | 5 | 132 | 152 |
-| P2 | 8 | 11 | 7 | 392 | 418 |
+| P1 | 9 | 4 | 5 | 134 | 152 |
+| P2 | 10 | 11 | 7 | 392 | 420 |
 | P3 | 1 | 3 | 8 | 519 | 531 |
-| **All** | 20 | 18 | 20 | 1047 | 1105 |
+| **All** | 20 | 18 | 20 | 1049 | 1107 |
 
 ## Entries
 
@@ -1163,8 +1163,8 @@ repository and CI).
 | [T-1159](roads.md) | P1 | S | M10 | defect | done | A quick tunnel's name is printed after an edge registered it; with no edge, the node exits 69 before printing, naming the relay |
 | [T-1160](relay.md) | P1 | S | M10 | feature | done | A relay host that does not serve the reverse road is refused early, and said to be one: `relay pair`, `relay status`, `doctor` and the docs |
 | [T-1161](ws.md) | P1 | S | M10 | defect | open | A host with no resolver: the first connect takes the pin or the cache at once, and the failure line names `--relay-addr` |
-| [T-1162](serve.md) | P1 | M | M10 | feature | open | `podssh up`: one command that makes a host a node of the net, as a service, with no sshd and no tailscaled |
-| [T-1163](mesh.md) | P1 | S | M10 | feature | open | A name that the net's document no longer has is refused in one line, and `podssh ssh NAME` needs no config file |
+| [T-1162](serve.md) | P1 | M | M10 | feature | done | `podssh up`: one command that makes a host a node of the net, as a service, with no sshd and no tailscaled |
+| [T-1163](mesh.md) | P1 | S | M10 | feature | done | A name that the net's document no longer has is refused in one line, and `podssh ssh NAME` needs no config file |
 | [T-1164](serve.md) | P1 | S | M10 | measurement | open | The proof of `podssh up` on a fresh Debian host: the service, the reboot and the latency |
 | [T-1165](resume.md) | P1 | L | M10 | feature | blocked | Sessions that survive a reboot: a record for each session, restored by `serve` at boot, and `--attach` that replays the missed output |
 | [T-1166](resume.md) | P1 | M | M10 | feature | open | One `SSH_AUTH_SOCK` for each session on the host, relayed to the operator's agent, and kept across a reconnect |
@@ -1181,3 +1181,5 @@ repository and CI).
 | [T-1177](ws.md) | P2 | S | M10 | docs | open | The Dev Tunnels road: failure lines that name the token form, and a document that says creating a tunnel needs a credential |
 | [T-1178](roads.md) | P2 | S | M10 | defect | done | funnel and serve NAME's tunnel name their public URL only once the edge registered the tunnel |
 | [T-1179](reverse.md) | P2 | S | M10 | defect | blocked | A node's registration on a host with no reverse road ends in one line, not a loop |
+| [T-1180](mesh.md) | P2 | S | M10 | feature | open | A bare word that is no member of the net and no host says so when its connection fails |
+| [T-1181](serve.md) | P2 | S | M10 | feature | open | `podssh up` with no NAME takes the member whose key is this host's node key |

@@ -441,3 +441,27 @@ fn members_reach_a_node_by_name_and_a_removed_member_is_refused() {
     let (_, _, err) = net(&session.home, &b_doc, &["net", "ls"]);
     assert!(err.contains("serial 4"), "{err}");
 }
+
+/// A member that the owner removed is refused by its name in one line, with
+/// 64 and before any connection (T-1163): an end took the document that held
+/// it, then the one that dropped it. A name that no document held is the
+/// unit tests' (`net::gone`, `net::lookup`).
+#[test]
+fn a_member_that_the_owner_removed_is_refused_by_its_name_in_one_line() {
+    let home = private("net-gone");
+    let (owner, _) = owner_key(&home, "owner");
+    let (o, doc) = (owner.display().to_string(), home.join("owner.doc"));
+    assert_eq!(net(&home, &doc, &["net", "init", "home", "--owner-key", &o]).0, 0);
+    assert_eq!(net(&home, &doc, &["net", "add", "lab", &key_hex(0x21), "--owner-key", &o]).0, 0);
+    let with = copy_of(&doc, &home, "with-lab");
+    let (rc, _, err) = net(&home, &doc, &["net", "rm", "lab", "--owner-key", &o]);
+    assert_eq!(rc, 0, "net rm: {err}");
+    let without = copy_of(&doc, &home, "without-lab");
+    let end = home.join("end.doc");
+    assert_eq!(net(&home, &end, &["net", "take", &with]).0, 0);
+    assert_eq!(net(&home, &end, &["net", "take", &without]).0, 0);
+    let (rc, _, err) = net(&home, &end, &["ssh", "-o", "BatchMode=yes", "lab", "true"]);
+    assert_eq!(rc, 64, "{err}");
+    assert!(err.contains("lab is no longer in the net home (removed by its owner on "), "{err}");
+    assert_eq!(err.trim_end().lines().count(), 1, "one line: {err}");
+}

@@ -50,6 +50,7 @@ llms-full.txt has the manual and the documents in one file.
 - `podssh mux`: one warm connection for each host, held in the background, which each command and each forward reuses: start it, run a command through it, add or remove a forward, stop it
 - `podssh session`: a session that outlives each call, for an agent: start it, send keys, wait until the output stops, read the screen
 - `podssh serve`: an SSH server here: one connection on stdin and stdout, as sshd -i, or the node of a pair through the relay; with a host key kept and authorized keys; or a gateway in front of private hosts
+- `podssh up`: this host as a node of your net, in one command: its name, its roads and with --service a unit that starts it again; serve NAME with the net's defaults
 - `podssh detached`: the runs that --detach and -f sent into the background, by their names: list them, the state of one, stop one
 - `podssh update`: this binary from the newest release, its signature and its sum checked first; only when asked
 

@@ -134,6 +134,12 @@ pub const NET: &[&str] = &[
      once each road with a ticket failed, or at once with none. It races each road that the record names and no ticket \
      gave (see iroh record in THE RELAY); so does a copy. PODSSH_NET=no turns the net off: no name, no door and no \
      document of the channel comes from it.",
+    "A name that the net held and holds no more is refused. When each end takes a document, the names that it took out \
+     are kept with its date in net-gone.json of the cache, beside net.doc. podssh ssh NAME then ends with 64 before \
+     any connection. Its one line says that NAME is no longer in the net, and the date. It says to \
+     remove NAME from ssh_config too, or to use node://NAME for a pair. A name that no document held is read as \
+     before, an ssh_config alias or a DNS name. A name that the owner adds again is a member again. podssh ssh NAME \
+     needs no ssh_config and no pair file: the net's document names the member, its key and its roads.",
     "An exit reaches the private networks of its host for the net, as a Tailscale subnet router does: inside the \
      ranges of its own --routes (see podssh node), for a member that the policy lets reach the address (a rule to \
      ADDR/BITS). A loopback address, or one of the exit's own host, is dialled only where a range names it alone \

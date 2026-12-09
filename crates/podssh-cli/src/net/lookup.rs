@@ -4,7 +4,8 @@
 //! checks in place of the pins, and its tickets, which race beside the pair
 //! kept under NAME when the command line gives none. A name has no dot, so
 //! no DNS name is a member's; a fault of the net's file names nothing, and
-//! the destination is read as before.
+//! the destination is read as before. A name that an earlier document held
+//! and the document held lacks is refused (T-1163, `super::gone`).
 
 use podssh_relay::derp::Ticket;
 
@@ -19,26 +20,54 @@ pub fn member(name: &str) -> Option<Member> {
     store::held_or_none()?.signed.doc.member(name).cloned()
 }
 
-/// `[user@]NAME`, where NAME is a member with the role `node`: the user and
-/// the name, which the caller reads as `node://[user@]NAME`. A word with a
-/// dot, a colon, a slash or a bracket is a host, never a member.
-pub fn bare(text: &str) -> Option<(Option<String>, String)> {
+/// `[user@]NAME` as the user and the name, when it has the shape of a
+/// member's name alone: a word with a dot, a colon, a slash or a bracket is
+/// a host, never a member.
+fn shaped(text: &str) -> Option<(Option<String>, &str)> {
     let (user, name) = match text.rsplit_once('@') {
         Some((user, name)) if !user.is_empty() => (Some(user.to_string()), name),
         Some(_) => return None,
         None => (None, text),
     };
-    if name.contains(['.', ':', '/', '[', ']']) {
+    (!name.contains(['.', ':', '/', '[', ']'])).then_some((user, name))
+}
+
+/// `[user@]NAME`, where NAME is a member with the role `node`: the user and
+/// the name, which the caller reads as `node://[user@]NAME`. A word with a
+/// dot, a colon, a slash or a bracket is a host, never a member.
+pub fn bare(text: &str) -> Option<(Option<String>, String)> {
+    let (user, name) = shaped(text)?;
+    member(name).filter(|m| m.has_role("node")).map(|m| (user, m.name))
+}
+
+/// The one line that refuses a member that the owner took out of the net
+/// (T-1163): said before any connection, with the date, and what to do about
+/// an ssh_config alias of the same name.
+pub fn removed_line(name: &str, net: &str, at: i64) -> String {
+    format!(
+        "{name} is no longer in the net {net} (removed by its owner on {}); remove it from your ssh_config too, or \
+         use node://{name} for a pair",
+        crate::pairs::utc(at.saturating_mul(1000))
+    )
+}
+
+/// The refusal of `[user@]NAME` when NAME was a member of the net held and
+/// is not now; none for a name that no document held, which is read as
+/// before (an ssh_config alias or a DNS name).
+fn removed(text: &str) -> Option<String> {
+    let (_, name) = shaped(text)?;
+    if !store::on() || check_name(name).is_err() {
         return None;
     }
-    member(name).filter(|m| m.has_role("node")).map(|m| (user, m.name))
+    let gone = super::gone::removed(name)?;
+    Some(removed_line(name, &gone.net, gone.at))
 }
 
 /// [`bare`], its name checked as a pair's label: a member's name that no
 /// pair can take, from an older owner's document, is refused (64) before
 /// any road races for it (T-1123).
 pub fn bare_checked(text: &str) -> Result<Option<(Option<String>, String)>, String> {
-    let Some((user, name)) = bare(text) else { return Ok(None) };
+    let Some((user, name)) = bare(text) else { return removed(text).map_or(Ok(None), Err) };
     crate::pairs::check_label(&name).map_err(|refusal| {
         format!(
             "{text:?} is a member of the net, reached as node://{name}: {}; its owner names it again in lower case",
@@ -96,4 +125,40 @@ pub fn check_key(label: &str, key: &podssh_relay::identity::PublicKey) -> Option
             member.key
         )),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_refusal_of_a_removed_name_is_one_line_that_names_what_to_do() {
+        let line = removed_line("worker-1", "home", 1_793_577_600);
+        assert_eq!(
+            line,
+            "worker-1 is no longer in the net home (removed by its owner on 2026-11-02T00:00:00Z); remove it from \
+             your ssh_config too, or use node://worker-1 for a pair"
+        );
+        assert!(!line.contains('\n'));
+    }
+
+    /// A word that is a host, or has a user with no name, is no member's name.
+    #[test]
+    fn only_a_name_alone_has_the_shape_of_a_member() {
+        let table = [
+            ("lab", Some((None, "lab"))),
+            ("root@lab", Some((Some("root"), "lab"))),
+            ("lab.example", None),
+            ("lab:22", None),
+            ("a/b", None),
+            ("[::1]", None),
+            ("@lab", None),
+            ("u@lab.example", None),
+        ];
+        for (text, want) in table {
+            let got = shaped(text).map(|(u, n)| (u, n.to_string()));
+            let want = want.map(|(u, n)| (u.map(str::to_string), n.to_string()));
+            assert_eq!(got, want, "{text}");
+        }
+    }
 }

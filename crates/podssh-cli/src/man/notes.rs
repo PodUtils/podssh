@@ -31,6 +31,7 @@ use super::notes_tx::TX;
 use super::notes_verify::VERIFY;
 // ssh's own notes, then those of its roads to a server of the user's (T-441).
 use super::notes_roads::SSH;
+use super::notes_up::UP;
 use super::notes_update::UPDATE;
 
 /// The notes of the verb `name`, one paragraph each.
@@ -64,6 +65,7 @@ pub fn for_verb(name: &str) -> &'static [&'static str] {
         "verify-access" => VERIFY,
         "play" => PLAY,
         "update" => UPDATE,
+        "up" => UP,
         "config" => CONFIG,
         "mcp" => MCP,
         "serve" => SERVE,

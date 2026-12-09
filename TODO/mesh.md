@@ -17409,7 +17409,7 @@ of these for those commands.
 - Read: `podssh net` gives 65 (`EX_DATAERR`) for a document or a file that cannot be used, a key of another member
   (`crates/podssh-cli/src/net/doc.rs:228`), a document that `take` refuses, a false case of `policy test` and a
   widened policy of `policy diff --exit-code`; 66 (`EX_NOINPUT`) for a missing FILE of `take`
-  (`crates/podssh-cli/src/net/mod.rs:314`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:124`)
+  (`crates/podssh-cli/src/net/mod.rs:316`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:124`)
   and `gateway set` (`crates/podssh-cli/src/net/gateway_cmd.rs:139`).
 - Read: `ping --nodes` gives 0, 69 when none answered, else 1 (`crates/podssh-cli/src/ping/nodes.rs:248`).
 - Read: EXIT STATUS is one table, `exit_codes` (`crates/podssh-cli/src/man/data.rs:17`), from the constants.
@@ -18277,7 +18277,7 @@ refusal for a `node://` destination, and a bare member's name goes to the child 
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18289,7 +18289,7 @@ alias or a DNS name), so a removed member can fall through to another host of th
 
 - Read: a member's name is looked up in the net first; "a fault of the net's file names nothing, and the destination
   is read as before" (`crates/podssh-cli/src/net/lookup.rs:1`). `member` returns `None` for a name that the document
-  does not hold (`crates/podssh-cli/src/net/lookup.rs:15`), and nothing tells a removed name from one that was never
+  does not hold (`crates/podssh-cli/src/net/lookup.rs:16`), and nothing tells a removed name from one that was never
   there.
 - Read: the net's state is held with its serial and its time (`crates/podssh-cli/src/net/store.rs`), so the client can
   know that a name was in the document it held before.
@@ -18304,13 +18304,102 @@ alias or a DNS name), so a removed member can fall through to another host of th
    refusal for a name that is not a member and not a host say so.
 3. The time to a shell for a name from the document is measured on the lab profiles (the issue's bar: under 1.5 s).
 
+## Decision
+
+The store keeps the names that fell out, not the names of the last document: each document taken is compared with
+the one it replaces (`net/gone.rs`), so the file holds only what a refusal needs (a name and the time of the document
+that dropped it), and the date in the line is true. Lost: a copy of the last document's names (the date of the
+removal would be unknown, and a name that fell out two documents ago would be forgotten at the second). Lost too: a
+second path in the lookup that reads two documents (one file and one signature check each call is enough). The file
+is the cache's `net-gone.json`, or `FILE.gone` beside a document that `PODSSH_NET` names, for the owner it was made
+under; a fault of it, or a write that fails, names nothing and the name is read as before (rule "fails safe").
+
 ## Prove
 
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --lib net::lookup
-cargo test -p podssh-cli --test net_status
+cargo test -p podssh-cli --test net
 ```
 
 - A table test: a name held before and gone now is refused with the line; a name never held falls through.
 - UNVERIFIED: under 1.5 s to a shell on the lab profiles.
+
+## Correction
+
+Item 2 of the Approach holds by reading, and needs no code: `ssh::resolve` sends a member's name to
+`ssh::node::destination` before it reads any ssh_config block, and a member's destination needs no pair file (the net's
+tickets and key stand in). The lines for a name that is neither a member nor a host are not added: such a word may
+be an ssh_config alias, which `resolve` expands after the net is read, so a refusal at this point would break the
+alias. Filed for the lead: a note at the connection's failure ("NAME is not a member of the net NET") where the
+dial of a bare word fails with no ssh_config block for it.
+
+## Done
+
+2026-12-09.
+
+- `crates/podssh-cli/src/net/gone.rs` (new): `updated` (the pure rule: names that fell out are kept with the time of
+  the document that dropped them, names that came back are forgotten, the oldest go past 1000), `encode` and
+  `decode` (the file is for one owner; a fault names nothing), `note` (best effort, after a document is kept),
+  `removed_in` and `removed` (the name, when the held document lacks it and the file has it). Four table-driven
+  tests.
+- `crates/podssh-cli/src/net/store.rs`: `take_at` and `keep_own` call `gone::note` after the document is kept;
+  `replace` is `pub(super)` for the file beside a named document.
+- `crates/podssh-cli/src/net/lookup.rs`: `shaped` (the shape of a member's name alone, shared by `bare`),
+  `removed_line` (the one line), `removed`, and `bare_checked` returns the line as its `Err`, which
+  `ssh::node::destination` hands on as a usage error (64) before any road; a name that no document held is `None` as
+  before. Two tests (the line, the shape).
+- The manual (`man/notes_net.rs`, a paragraph of sentences of 25 words or fewer), `docs/cli.md` (the paragraph of a
+  member's name) and the Correction above.
+
+Run:
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib net::
+cargo test -p podssh-cli --lib man
+cargo test -p podssh-cli --test net
+cargo todo check && python scripts/check-repo.py
+```
+
+Results (2026-12-09, Linux x86_64): `cargo test -p podssh-cli --lib` 1564 passed (`net::gone` and
+`net::lookup` among them); `--test net` passed, with the lead's process test
+`a_member_that_the_owner_removed_is_refused_by_its_name_in_one_line` (an end takes the document with `lab`, then the
+one that dropped it; `podssh ssh lab` exits 64 in one line); clippy as the gate runs it. UNVERIFIED: under 1.5 s to a
+shell on the lab profiles (T-1164). A bare word that no document held and no host answers is T-1180.
+# T-1180: A bare word that is no member of the net and no host says so when its connection fails
+
+**Source:** the merge of T-1163 (the lead, 2026-12-09): its drafter found that T-1163's item 2 (a refusal for a bare word
+that is neither a member nor a host) cannot be decided before ssh_config is read, as the word may be an alias there
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podssh ssh NAME` with a net held reads NAME as a member (`crates/podssh-cli/src/net/lookup.rs:69`, `bare_checked`), as
+a removed member (one line, 64), or else as an ssh_config alias or a DNS name. A word that is none of them fails at its
+connection with the resolver's words alone, and the user who meant a member of the net reads no word of the net.
+
+## Premise
+
+- Read: a word that no document held falls through to the alias and the DNS name (`crates/podssh-cli/src/net/lookup.rs:69`).
+- The refusal cannot come before the connection: an ssh_config alias of that name is valid and must work.
+
+## Approach
+
+1. Where the dial of a bare word fails to resolve, and ssh_config had no block for it, the failure line adds "; NAME is
+   not a member of the net NET (podssh net status lists them)".
+2. A word that ssh_config names, or that resolved, keeps its line as now.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --test net
+```
+
+- With a net held and no ssh_config block, `podssh ssh nosuch` fails with the resolver's words and the hint; with a
+  block for it, no hint.

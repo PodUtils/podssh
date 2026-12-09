@@ -50,9 +50,9 @@ core: the handshake, a host key that does not change, and key authentication.
    `$HOME/.ssh/authorized_keys`. Lines with options wait for T-114. No usable
    key: exit 78. Invariant: no setting accepts each key. `auth_publickey`
    compares `key_data()`; the login name selects nothing.
-5. The verb: rows in `crates/podssh-cli/src/flags.rs:399-479` and
-   `crates/podssh-cli/src/positionals.rs:8-335`, an arm beside
-   `crates/podssh-cli/src/dispatch.rs:393-395`, the manual, `docs/cli.md`,
+5. The verb: rows in `crates/podssh-cli/src/flags.rs:400-479` and
+   `crates/podssh-cli/src/positionals.rs:8-342`, an arm beside
+   `crates/podssh-cli/src/dispatch.rs:395-397`, the manual, `docs/cli.md`,
    `docs/STATUS.md`. The first source is `--stdio`, as `sshd -i`: OpenSSH
    then tests serve in the gate through `ProxyCommand`, with no listener.
    `podssh serve NAME` follows on the node runner of T-079. Windows: exit 70.
@@ -3044,7 +3044,7 @@ no reason (`docs/target-environment.md:88-89`).
 ## Premise
 
 - Read: no source in `crates/` reads `SHELL` or selects a shell; `serve` is
-  not a verb (`crates/podssh-cli/src/flags.rs:399-479`). The line numbers in
+  not a verb (`crates/podssh-cli/src/flags.rs:400-479`). The line numbers in
   the report are older; the content is at the lines given here.
 - Read: the report says that `docs/cli.md` records why podssh does not call
   `getpwuid`. It does not; that record is `docs/target-environment.md:37-44`.
@@ -8084,7 +8084,7 @@ Read, at `8b37636d5`:
   probe of systemd (`crates/podssh-cli/src/serve.rs:334`, `crates/podssh-cli/src/serve.rs:343`); so are `--iroh` with
   a tunnel of Cloudflare's and `--revoked` with `--no-e2e`, two refusals of the words (64).
 - `net take` reads FILE with `sign::read_file`, whose every failure is 65
-  (`crates/podssh-cli/src/net/mod.rs:320`), a read that failed among them; the manual's row of 66 names "the FILE of
+  (`crates/podssh-cli/src/net/mod.rs:322`), a read that failed among them; the manual's row of 66 names "the FILE of
   take ... is missing or cannot be read" (`crates/podssh-cli/src/man/data.rs:58`).
 - `ssh`'s pair road loads or makes this client's key (`crates/podssh-cli/src/ssh/node.rs:229`) before it looks the pair
   up (`crates/podssh-cli/src/ssh/node.rs:236`). `reach`, the copies' road, already takes the pair first, and so do
@@ -8170,7 +8170,7 @@ the release checks (Q88).
 **Milestone:** M10
 **Priority:** P1
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8206,6 +8206,14 @@ and no setup scripts) and `podssh ssh NAME` on a client. Today the host's side i
 `up` is a thin verb over `serve`, so that it adds no second path to the server. Lost: a separate daemon with its own
 configuration file (a second thing to keep right beside `serve`, and the goal says one config file at most).
 
+- NAME is required. Lost: a default from the host name (it need not be a member's name, and a wrong default would
+  start a node that no document names) and a default from the member whose key is this host's (a read of the node's
+  key before the net is read, which T-1163's lookup and the key files do not give yet; a later entry may add it).
+- No `--tag`. Lost: a flag that writes a tag at the node: the tag is the owner's, given in the net's policy
+  (`net/tag.rs`), and a host that named its own tag would be a host that gives itself a door.
+- `--derp` is on by default, so that `up` needs no `podssh relay pair`. Lost: the pair's road alone (it needs a pair
+  made first, the step that `up` is to remove).
+
 ## Prove
 
 ```sh
@@ -8217,6 +8225,47 @@ cargo test -p podssh-cli --test serve_service
 - `up --service --print-unit` prints the unit of `serve` for the net's name; `up` with no net says what is missing in
   one line (exit 64); the verb is in the help, the man page and the flag tables (the checks of `cargo todo check` and
   the man-page tests pass).
+
+## Done
+
+2026-12-09.
+
+- `crates/podssh-cli/src/up.rs`: `UpArgs` and `run`. NAME (the word or `--name`, never two that differ) is checked as
+  a pair label; the net is checked with `net::remote::plan_with` (flags, then `NetUrl` and `NetOwner`) or a document
+  held; with neither, one line and exit 64. `serve_of` builds the `ServeArgs` of `serve NAME`: the net's flags,
+  `--derp` (a road that needs no pair), `--allow`, and `--service` as `service.install` (`--print-unit` is serve's own
+  flag and goes with no install there, so a run that prints installs nothing). The run says its name and its roads on
+  stderr, then goes to `serve_service::run` (or to `node_install::print::serve` for `--print-unit`): no second path to
+  the server. Unit tests in the file are table-driven (the refusals, the net from each place, the unit flags).
+- `crates/podssh-cli/src/flags/up.rs` (the rows), the `up` row of `VERBS` in `flags.rs` (two rows of `cp` and `mv`
+  joined to one line each so that the file stays at 500 lines), the group "An SSH server here" in `flags/groups.rs`,
+  the positional NAME (id `label`) in `positionals.rs`, the usage tail in `help.rs`, `Parsed::Up` in `parsed.rs`,
+  `tree.rs` and `dispatch.rs`, `pub mod up` in `lib.rs`, "up" in `DISPATCHED` of `tests/flag_table.rs`.
+- The manual: `man/notes_up.rs` (five paragraphs, each sentence 25 words or fewer), registered in `man/mod.rs` and
+  `man/notes.rs`. `docs/mesh.md` names the verb (section 3).
+- `crates/podssh-cli/tests/up.rs`: the refusals (64, one line, nothing on stdout), the printed unit (the same for the
+  word NAME and `--name`, with `--net-url`, `--net-owner` and `--derp`), and the verb in `--help`.
+
+Run:
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib up::
+cargo test -p podssh-cli --lib flags
+cargo test -p podssh-cli --lib man
+cargo test -p podssh-cli --test up
+cargo test -p podssh-cli --test flag_table
+cargo test -p podssh-cli --test serve_service
+cargo todo check && python scripts/check-repo.py
+```
+
+Results (2026-12-09, Linux x86_64): `cargo test -p podssh-cli --lib` 1564 passed (`up::` among them); `--test up
+--test flag_table --test serve_service --test man_page --test serve_install` passed; clippy as the gate runs it (the
+lead fixed two types of the draft's tests). UNVERIFIED: that the DERP road with no pair and a net's policy as the door
+serve a client from end to end, and the installer's lines on a real host (T-1164 measures both). A NAME taken from
+this host's key is T-1181.
+
+Choices that the entry did not settle are in its `## Decision`.
 
 # T-1164: The proof of `podssh up` on a fresh Debian host: the service, the reboot and the latency
 
@@ -8302,3 +8351,39 @@ cargo test -p podssh-cli --lib doctor
 
 - The unit that `--install` writes holds no `ssh` in its name, its description or its command line's title; a table
   test of the probe's report on a stand-in with a cover and one without.
+
+# T-1181: `podssh up` with no NAME takes the member whose key is this host's node key
+
+**Source:** the merge of T-1162 (the lead, 2026-12-09): its drafter's finding; NAME is required today
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podssh up` refuses a run with no NAME (`crates/podssh-cli/src/up.rs:56`, `name_of`). The owner's `podssh net add NAME
+KEY` already bound a name to this host's key, so the host could find its own name in the net's document.
+
+## Premise
+
+- Read: the refusal "up needs NAME, ..." (`crates/podssh-cli/src/up.rs:66`).
+- The node's key is read at the serve's start, after the net; `up` would read it first.
+
+## Approach
+
+1. With no NAME, `up` reads this host's node key (the key `serve` uses, never a new one), reads the net's document,
+   and takes the one member with that key. None: the line says so and names `podssh net add NAME KEY` with this key's
+   hex (64). A key named twice cannot be, as the document refuses it.
+2. NAME given keeps today's path.
+
+## Prove
+
+```sh
+export CARGO_BUILD_JOBS=4
+cargo test -p podssh-cli --lib up::
+cargo test -p podssh-cli --test up
+```
+
+- A document that names this host's key gives its name; a document that does not refuses with the key's hex.

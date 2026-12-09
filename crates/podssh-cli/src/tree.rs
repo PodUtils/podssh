@@ -388,6 +388,10 @@ pub fn parse_verb(verb: &'static Verb, rest: &[std::ffi::OsString]) -> Parsed {
         return Parsed::Serve(Box::new(crate::serve::ServeArgs::from_matches(&matches, refused)));
     }
 
+    if verb.name == "up" {
+        return Parsed::Up(Box::new(crate::up::UpArgs::from_matches(&matches, refused)));
+    }
+
     if verb.name == "play" {
         let get = |id: &str| matches.get_one::<String>(id).cloned();
         return Parsed::Play(Box::new(crate::play::PlayArgs {

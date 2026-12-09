@@ -167,7 +167,7 @@ access is by an allowlist of keys or a relay token (`docs/design.md:1726-1727`).
 Read in the reports, not verified here: iroh-ssh warns when a server's key is
 ephemeral (`rustonbsd/iroh-ssh:src/ssh.rs`); zuko hands over a ticket out of
 band (`adonm/zuko:docs/protocol.md`). Read: `podssh ts` keeps its node key in
-the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:395-396`,
+the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:396-397`,
 `crates/podssh-cli/src/ts.rs:190`). Credentials never go on argv
 (`AGENTS.md`, section 4).
 

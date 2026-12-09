@@ -5753,7 +5753,14 @@ that the owner's key signs, and that each end keeps.
   upper-case letter (64), and `join` a token that names one (65). A net's
   name and a tag take upper case too. A member that an older podssh named
   in upper case still reads; `podssh ssh NAME` refuses it (64) before any
-  road, and its owner names it again in lower case. Its key is the Ed25519 key
+  road, and its owner names it again in lower case. A name that an earlier
+  document held and the one held lacks is refused too (64, T-1163): each
+  document taken keeps the names it took out, with its date, in
+  `net-gone.json` of the cache (`PODSSH_NET`'s file: `FILE.gone` beside it),
+  and `podssh ssh NAME` says "NAME is no longer in the net NET (removed by its
+  owner on DATE); remove it from your ssh_config too, or use node://NAME for a
+  pair" before any connection; a name that no document held is read as before
+  (`crates/podssh-cli/src/net/gone.rs`). Its key is the Ed25519 key
   that a node says as it starts, as 64 hex digits, iroh's base32 or its
   fingerprint `SHA256:...`; its roles are `node`, `exit`, `relay` and
   `share`; its tickets are `iroh` and `derp`, checked to name its key. A
