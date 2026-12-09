@@ -125,8 +125,11 @@ pub fn of_bytes(path: &Path, text: &[u8]) -> Result<Signed, String> {
         return verify_signed(text).map_err(|why| format!("{shown}: {why}"));
     }
     let sig_path = PathBuf::from(format!("{}.sig", path.display()));
-    let signature = std::fs::read(&sig_path).map_err(|e| {
-        format!("{shown} holds no signature, and {}: {}", sig_path.display(), podssh_ws::text::said(&e))
+    // A signature is far smaller than the document's own bound; the read of
+    // a FIFO or a device beside the document stops at once (T-1235).
+    let signature = crate::secret_file::read_public(&sig_path, podssh_relay::cache::MAX_FILE).map_err(|e| {
+        let why = crate::secret_file::public_said(&sig_path, &e);
+        format!("{shown} holds no signature, and {}: {why}", sig_path.display())
     })?;
     verify(text, &signature).map_err(|why| format!("{shown}: {why}"))
 }

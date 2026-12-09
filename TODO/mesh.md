@@ -18623,3 +18623,66 @@ bound. The class is each read of a file that a user names and that holds nothing
 
 `cargo test -p podssh-cli` (the new table test), and by hand: `timeout 5 podssh net take /dev/zero` under `ulimit -v
 1500000` and `net take FIFO` each end at once with one line and 65 or 66.
+
+## Decision
+
+1. One reader in podssh for each such file, `crates/podssh-cli/src/public_file.rs` (`read_public`, `read_public_text`,
+   `too_large`, `public_said`), re-exported by `secret_file`, the reader of secret files, as the crate's root has no
+   room for a module. It reads with pod-core's `read_public` and says a failure in podssh's words: the kind of a path
+   that is no regular file, read from its metadata with no open ("a directory, not a file", "a pipe (FIFO), not a
+   regular file", "a device, not a regular file"), "no such file", or the bound. Lost: pod-core's one sentence for
+   each kind ("not a regular file: name one ..."), which T-1238's item 6 asks to give in podssh's words; and a word of
+   each kind in pod-core itself, which podcrates can take later (podssh's words stay a thin layer over its read).
+2. The sites, each with a bound from its format: `net take` (and the verbs of `net` that read a FILE: `policy set`,
+   `test`, `diff`, `gateway set`) through one `net::read_file`, the bound of a document (66 for a FILE that cannot be
+   read, a FIFO, a device and a directory among them; 65 past the bound); `FILE.sig` of `take`, a document's bound;
+   `relay spec --document`, its live read's 1 MiB (78); `relay serve --cert` and `--key`, 1 MiB (78, read at the start
+   and at each reload); `--exclude-from` of `cp`, `mv`, `scp` and `run`, and `run`'s ignore file, 1 MiB (65 past it);
+   `--grant-to FILE`, a secret file's 64 KiB; `XAUTHORITY` of `ssh -X`, 1 MiB, passed over as a file with no cookie;
+   `relay serve --derp-keys` (`podssh-relay`'s role, a fix only, for COORD-169), 4 MiB.
+3. Left out, as no read of this class: the secret files of `relay serve` (`--cover-issuer-key`, `--derp-keys-token`
+   and the files of `secrets.rs`): a secret has its own reader (`secret_file`, T-1081), whose check of the mode would
+   refuse the files of mode 0644 that a container mounts and that `relay serve` serves today; `sftp -b` and `chat
+   --file`, where a pipe that a program writes to is an input that OpenSSH's `sftp -b` takes; and the reads that have
+   a bound but whose open waits on a FIFO with no writer (`--policy`, `--carrier s3:` and `dns:` files,
+   `PODSSH_ZEROTIER_PLANET`, the bridges file of Tor, `play`, `serve --audit-verify`, `node --routes auto`'s file,
+   `config import`). These are a new entry for the main session to file: the same reader, or `open_public` where an
+   owner is checked on the open file.
+4. A pipe given by `<(...)` is refused by these flags now, as `--pair-file`, `--owner-key` and `PODSSH_NET` refuse
+   it: each of them is a file that is read again or kept, not a stream. Lost: `key_text::open`, which reads a pipe
+   that a program writes to, as `ssh -i <(...)` needs; none of these flags is documented as taking a pipe.
+
+## Correction
+
+The module `public` of pod-core is private at `v0.91.0`: the reader is `pod_core::files::read_public` (and
+`read_public_text`), which `files` re-exports.
+
+## Done
+
+Draft, UNVERIFIED (2026-12-09, a drafting worker; nothing built or run). Files: `crates/podssh-cli/src/public_file.rs`
+and `crates/podssh-cli/src/public_file_tests.rs` (new), `crates/podssh-cli/src/secret_file.rs`,
+`crates/podssh-cli/src/net/mod.rs`, `crates/podssh-cli/src/net/sign.rs`, `crates/podssh-cli/src/net/policy_cmd.rs`,
+`crates/podssh-cli/src/net/gateway_cmd.rs`, `crates/podssh-cli/src/relay_spec.rs`,
+`crates/podssh-cli/src/relay_serve/certs.rs`, `crates/podssh-cli/src/cp/tree.rs`, `crates/podssh-cli/src/cp/mod.rs`,
+`crates/podssh-cli/src/run_cmd/mod.rs`, `crates/podssh-cli/src/grants.rs`, `crates/podssh-cli/src/ssh/x11.rs`,
+`crates/podssh-relay/src/serve/derp.rs`, the manual (`notes_net.rs`, `notes_relay.rs`, `data.rs` of
+`crates/podssh-cli/src/man/`), `crates/podssh-cli/tests/public_files.rs` (new), `docs/STATUS.md`. The main session runs:
+
+```sh
+cargo build -p podssh-cli
+cargo test -p podssh-cli --lib secret_file
+cargo test -p podssh-cli --test public_files --test net --test relay_spec --test relay_serve_start --test cp_tree
+cargo test -p podssh-cli --lib net:: run_cmd cp::tree grants
+cargo test -p podssh-relay --lib serve::derp
+cargo clippy -p podssh-cli -p podssh-relay --all-targets -- -D warnings
+cargo fmt --check
+cargo todo remap --base HEAD~1 $(git diff --name-only HEAD~1 HEAD)
+cargo todo check --base HEAD~1 && python scripts/check-repo.py
+```
+
+and by hand: `ulimit -v 1500000; timeout 5 podssh net take /dev/zero` and `net take FIFO` (66, one line each). Then
+it tells COORD-169 of the fix of `crates/podssh-relay/src/serve/derp.rs`, and files the entry of Decision item 3.
+T-1238's draft edits the same read of `FILE.sig` in `crates/podssh-cli/src/net/sign.rs` and the paragraph of `relay
+spec` in `notes_relay.rs`: keep this read, with T-1238's words for a missing `.sig` as the arm of `NotFound` before
+`public_said`.
+

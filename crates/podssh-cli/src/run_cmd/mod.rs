@@ -36,6 +36,7 @@ use crate::cp::operand::{self, Operand, Remote};
 use crate::cp::result::{class, Copied};
 use crate::cp::{link, summary, sync, tree};
 use crate::relay_settings::Refusal;
+use crate::secret_file::public_said;
 use crate::ssh::args::SshArgs;
 use crate::ssh::resolve::{self, Env, Resolved};
 use result::Ran;
@@ -165,12 +166,14 @@ pub fn plan(args: &RunArgs) -> Result<Plan, String> {
         excludes.extend(DEFAULT_EXCLUDES.iter().map(|s| s.to_string()));
         let ignore = local.join(IGNORE_FILE);
         if ignore.is_file() {
-            let read = tree::read_excludes(&ignore).map_err(|e| format!("{}: {}", ignore.display(), said(&e)))?;
+            let shown = ignore.display();
+            let read = tree::read_excludes(&ignore).map_err(|e| format!("{shown}: {}", public_said(&ignore, &e)))?;
             excludes.extend(read);
         }
     }
     if let Some(file) = &args.exclude_from {
-        let read = tree::read_excludes(Path::new(file)).map_err(|e| format!("--exclude-from {file}: {}", said(&e)))?;
+        let path = Path::new(file);
+        let read = tree::read_excludes(path).map_err(|e| format!("--exclude-from {file}: {}", public_said(path, &e)))?;
         excludes.extend(read);
     }
     excludes.extend(args.excludes.iter().cloned());

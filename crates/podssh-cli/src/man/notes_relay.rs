@@ -82,7 +82,7 @@ pub const RELAY: &[&str] = &[
      document against the facts that podssh was built with (see RELAY FACTS). It prints ok, with the document's \
      lines, its digest and the version that the relay serves. Else it prints a FAIL line for each fact that \
      disagrees, and exits 1: the relay changed something that podssh depends on. With --document FILE, it checks \
-     FILE and reads nothing from the network.",
+     FILE and reads nothing from the network; a FILE that is no regular file, or past 1 MiB, is refused (78).",
     "podssh relay conform --relay-host HOST[:PORT] checks whether one relay host keeps the contract, by using it. \
      It never checks the default relay unless you name it, as it mints tokens there. Each check is one line: pass, \
      fail or skip, its id, the section of the contract, its time and its words. With --json, one object holds \
@@ -170,7 +170,8 @@ pub const RELAY: &[&str] = &[
      that podssh speaks (version 2026-10-03-r2), on --listen ADDR:PORT. ADDR is an address of this host, and \
      localhost means 127.0.0.1; another name is not resolved, and is refused (64). A port in use stops the start \
      (69). Its TLS is from --cert FILE and --key FILE \
-     (a P-256 key in PEM), or from --acme NAME. A missing or unreadable FILE stops the start (78). A key that \
+     (a P-256 key in PEM), or from --acme NAME. A FILE that is missing, unreadable, no regular file (a FIFO, a \
+     device) or past 1 MiB stops the start (78). A key that \
      others may read is named with its mode in the first line, and served: a secret that a container mounts is \
      often of mode 0644 and cannot be changed. So each podssh reaches it with --relay-host and the CA that signed \
      its certificate. It serves /health, /v1/mint, /connect/HOST/PORT, /relays.json, /trace and /llms-full.txt, \

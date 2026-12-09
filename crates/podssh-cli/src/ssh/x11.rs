@@ -82,6 +82,10 @@ impl Env {
     }
 }
 
+/// The most bytes of an authority file: the cookies of many displays fit
+/// many times over.
+const AUTHORITY_MOST: u64 = 1 << 20;
+
 /// The probe: the display to forward to, and its cookie.
 pub async fn probe(plan: &Plan, env: &Env) -> Result<Forward, String> {
     let text =
@@ -90,8 +94,10 @@ pub async fn probe(plan: &Plan, env: &Env) -> Result<Forward, String> {
     let host = env.host.as_deref();
     let (cookie, from) = if plan.trusted {
         let file = x11::authority_file(env.authority.as_deref(), env.home.as_deref());
-        let cookie =
-            file.as_deref().and_then(|f| std::fs::read(f).ok()).and_then(|b| x11::cookie_in(&b, &display, host));
+        // XAUTHORITY can name any path: a FIFO or a device is passed over at
+        // once, as a file with no cookie, not waited on (T-1235).
+        let read = |f: &Path| crate::secret_file::read_public(f, AUTHORITY_MOST).ok();
+        let cookie = file.as_deref().and_then(read).and_then(|b| x11::cookie_in(&b, &display, host));
         let from =
             file.map_or_else(|| "no authority file (no XAUTHORITY, no home)".to_string(), |f| f.display().to_string());
         (cookie, from)

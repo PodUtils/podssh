@@ -11,6 +11,7 @@
 //! and exits as an unreachable relay does.
 
 use std::io::Write;
+use std::path::Path;
 
 use podssh_probe::facts::Facts;
 use podssh_probe::relay_facts::{verdict_from, Moved, Observed, Verdict};
@@ -42,11 +43,13 @@ pub fn run(args: &RelayArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         }
     };
     let observed = match args.document.as_deref() {
-        Some(file) => match std::fs::read(file) {
+        // At most the bound of the live read; a FIFO or a device is refused
+        // at once, not waited on or read for ever (T-1235).
+        Some(file) => match crate::secret_file::read_public(Path::new(file), DOCUMENT_LIMIT as u64) {
             Ok(bytes) => Observed { version: None, document: Some(String::from_utf8_lossy(&bytes).into_owned()) },
             Err(e) => {
-                return Refusal::config(format!("--document {file}: {}", podssh_ws::text::said(&e)))
-                    .report("relay", err)
+                let why = crate::secret_file::public_said(Path::new(file), &e);
+                return Refusal::config(format!("--document {file}: {why}")).report("relay", err);
             }
         },
         None => match live(args, err) {
