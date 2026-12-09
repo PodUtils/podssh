@@ -16,7 +16,7 @@ mod ssh_harness;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -429,6 +429,11 @@ fn a_deep_cache_puts_the_socket_in_the_short_place() {
 /// passed it, and says so to exec.
 #[test]
 fn a_full_stdout_gives_74_where_the_command_gave_0() {
+    // macOS has no /dev/full; the other tests of a full stdout are Linux's.
+    if !Path::new("/dev/full").exists() {
+        eprintln!("did not run: this host has no /dev/full");
+        return;
+    }
     let s = setup("full");
     let out = ran(s.start());
     let err = text(&out.stderr);
