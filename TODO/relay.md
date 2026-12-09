@@ -8713,3 +8713,64 @@ progress line said already can be named twice.
 
 `cargo test -p podssh-relay --lib context` and a test of the flag's parse and refusal lines (`--test flag_table`).
 
+
+# T-1205: `relay_serve_h2::a_refused_connect_with_a_key_is_reset_and_without_one_says_its_status` fails at random
+
+**Source:** the worker of T-1173, 2026-12-09: one failure in about 15 runs of `cargo test -p podssh-relay --features serve,plain-ws --test relay_serve_h2`; twelve more passed
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The test failed once in about 15 runs on this host, with no change of the code it runs (it uses a raw h2 client against
+the relay role). The failing assertion was not kept. A test that fails at random is repaired before other work
+(`AGENTS.md`, section 6).
+
+## Premise
+
+- UNVERIFIED: the test asks a CONNECT that the role refuses, once with a key and once without, and checks a stream reset
+  in the first case and a status in the second; a race between the role's reset and its answer, or the client's read of
+  the stream before the reset, can give the other.
+
+## Approach
+
+1. Run the test in a loop (`RUST_BACKTRACE=1`, 100 runs) and keep the failing assertion.
+2. Repair the race in the role (`crates/podssh-relay/src/serve/`, a fix: tell podcrates in COORD-169) or in the test.
+
+## Prove
+
+`cargo test -p podssh-relay --features serve,plain-ws --test relay_serve_h2` passes 100 runs in a row.
+
+# T-1206: A hostc server that the user names (`PODSSH_HOSTC=URL`) has its tunnel names worded as localhost.run's
+
+**Source:** the draft of T-1204 (the log of `hostc interop` at `9f2d6ef`), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A node behind a hostc server that the user names says "the hostc road"; a client of its name says "the localhost.run road,
+a last fallback: NAME, a tunnel's name at localhost.run". `hostc::owns` (`crates/podssh-relay/src/hostc/mod.rs`) knows
+the zone of the hosted hostc alone (from `pod-services`); a server named by `PODSSH_HOSTC=URL` has no zone, so its names
+fall to localhost.run's words. The line is not true of that name.
+
+## Premise
+
+- UNVERIFIED: `hostc::owns` reads the zone from `pod-services` only; the client has no setting of a zone.
+
+## Approach
+
+1. A way to tell the client the zone of a named hostc server (the node's pair file or link already carries the name; the
+   zone is the name less its first label), or words that do not name a service where none is known ("a tunnel's name of
+   a server that podssh does not know").
+2. A table test of the client's words for a name of the hosted zone, of a named server's zone, and of an unknown name.
+
+## Prove
+
+`cargo test -p podssh-cli --test hostc_road`: the client's line of a named server's tunnel says the hostc road.
