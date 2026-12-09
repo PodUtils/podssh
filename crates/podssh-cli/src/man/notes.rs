@@ -345,8 +345,9 @@ const AGENT: &[&str] = &[
      terminal or through SSH_ASKPASS. Keys live in the agent's memory only. A key that asks for a confirmation of \
      each use is never used. list writes the size, the fingerprint and the type of each key, and exits 1 when there \
      is none.",
-    "The agent keeps a certificate that ssh-add gives with its key, and lists it apart, as ECDSA-CERT or ED25519-CERT. A \
-     locked podssh agent refuses list, add and remove: each says the agent may be locked, and exits 69. OpenSSH's \
+    "The agent keeps a certificate that ssh-add gives with its key, and lists it apart, as ECDSA-CERT or ED25519-CERT. \
+     remove FILE takes out the key and FILE-cert.pub, as ssh-add -d does. A certificate that the agent lacks is \
+     skipped. A locked podssh agent refuses list, add and remove: each says the agent may be locked, and exits 69. OpenSSH's \
      locked agent lists no key instead. remove --all sends one request, which a locked agent refuses. podssh agent \
      keeps no RSA key, as its RSA signing is not constant-time: use an Ed25519 key, or OpenSSH's ssh-agent. An \
      empty --socket is a usage error (64).",
