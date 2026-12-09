@@ -2141,3 +2141,29 @@ opener called.
 ## Prove
 
 `cargo test -p podssh-cli --test open_session`: each case passes against OpenSSH's sshd.
+
+## Correction
+
+DRAFT of 2026-12-09: the host and the client of the test are one machine, and `podssh open` forwards the same port
+here (`open_serve.rs`, `{port}:127.0.0.1:{port}`). A service of the test on that port would make the forward refuse
+(the port is held), and one that is not there leaves nothing to answer. So "the port answers through the forward"
+is read as "the client's listener on PORT accepts"; a byte across needs a host of its own (a network namespace needs
+a privilege that rule 1 does not assume). The refusal of a held port is a case of its own.
+
+## Decision
+
+- **One file, `crates/podssh-cli/tests/open_session.rs`, on `pty_harness` and `live_harness::sshd`**, not an extension of
+  `persist_forwards.rs` (470 lines, `-N` with no pty). Lost: a harness of `scripts/interop*.sh`: the cargo test runs
+  with the others and skips the same way.
+- **The two ways to ask are one table** (typed command, and `BROWSER='podssh open' sh -c '$BROWSER URL'`), each with
+  the same checks; the held port and tmux are cases of their own.
+- **The opener is a stand-in `xdg-open` first on the client's PATH**, as `open_client::CANDIDATES` finds it; no
+  browser starts. tmux is probed (3.3 or later for `allow-passthrough`) and its server is killed by its own socket in
+  the scratch directory.
+
+## Done
+
+DRAFT of 2026-12-09 (UNVERIFIED: no build ran). `crates/podssh-cli/tests/open_session.rs`: three tests, the table of
+the two ways, the held port, tmux's passthrough. Waits: the build and `cargo test -p podssh-cli --test open_session`
+on a host with sshd and tmux (the shell's `PATH`, tmux's version words and the raw-mode pty are the likely points of
+a first failure), clippy and `cargo fmt` of the test, and a run in the build image.
