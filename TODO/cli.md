@@ -6915,6 +6915,23 @@ The pass found lines that are not true or not clear, and documents that leave a 
 
 - Each item quotes the testers' runs; UNVERIFIED against the code until each is read.
 
+## Correction
+
+- Item 8: `podssh ssh -i` does not refuse a key that others can read; it says a warning and uses it
+  (`podssh-ssh/src/keys_words.rs`, `warn_if_readable_by_others`). `keygen -y` now says the same line and prints.
+- Item 1: the hint comes from `pod-core`'s `read_own` (PodUtils/podcrates), not from podssh; `share` strips it.
+
+## Draft notes (UNVERIFIED: nothing was built)
+
+1. `share/file.rs` `plain()` cuts the `<(...)` hint from the reader's refusal; a test in `share/tests.rs`.
+2. `dispatch/command.rs` gives `podssh VERB: bad --timeout` for each verb of the gate; no test yet pins chat's line.
+3. Left out: the line is in `keygen_hosts.rs`, which another worker owns.
+4. `notes_chat.rs` says that the first peer's message is not delivered without `--linger`.
+5. `man/facts.rs` says the lowercase name wins.
+6. `funnel.rs` `missing_socket` refuses a missing path at the start (69); a test in `funnel.rs`; `notes_funnel.rs`.
+7. `notes_pipe.rs` says that another fault of the bind gives 69. EXIT STATUS (`man/data.rs`) is not changed.
+8. `keygen_mode.rs` (new) and `keygen.rs`: a warning line, exit 0; manual in `notes_keygen.rs`.
+
 ## Approach
 
 1. Each item: fix the line or the manual, or record a `## Decision` where the behaviour stays.

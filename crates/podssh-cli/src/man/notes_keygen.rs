@@ -57,7 +57,7 @@ pub const KEYGEN: &[&str] = &[
      it, the key is made under the storage key that the TPM keeps (0x81000001). With no TPM \
      that podssh may reach, as in a container or a sandbox, it says why and writes nothing (exit 69). Before \
      the file is written, the new key signs once and the signature is checked. -y and -l read the public key \
-     from the file.",
+     from the file. -y says a line when others can read the private key, and prints the public key anyway.",
     "podssh asks for the passphrase two times, on the terminal or through SSH_ASKPASS. -N '' makes a key \
      with no passphrase. A passphrase given with -N is refused, because each process on the host can \
      read a command line. With no terminal and no SSH_ASKPASS, podssh stops at once and names -N ''.",

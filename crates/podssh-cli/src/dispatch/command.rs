@@ -67,7 +67,9 @@ pub(super) fn run(
     let deadline = match checked {
         Ok(deadline) => deadline,
         Err(refusal) => {
-            let _ = writeln!(s.err, "{}", refusal.message);
+            // The verb's own prefix, as each other refusal of a verb has (T-1199).
+            let line = refusal.message.replacen("podssh: bad --timeout", &format!("podssh {verb}: bad --timeout"), 1);
+            let _ = writeln!(s.err, "{line}");
             return refusal.fault.code();
         }
     };

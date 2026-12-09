@@ -8,7 +8,7 @@ pub const FUNNEL: &[&str] = &[
      TARGET is HOST:PORT or tcp:HOST:PORT, dialed from this host as podssh pipe dials one; unix-connect:PATH, a \
      service on a Unix socket; or exec:CMD, a program started for each request, its stdin the request and its stdout \
      the answer, as inetd starts one. A host whose sandbox refuses a connection to the loopback still serves a \
-     socket or a program.",
+     socket or a program. A unix-connect:PATH that is not there is refused at the start (69), as podssh pipe refuses it.",
     "Each visitor's request goes to a new connection of TARGET as HTTP/1.1, with Connection: close, so that the \
      answer ends with the connection: its status and its headers go to the edge, and its body as it comes; a body \
      in chunks is decoded as it comes, as the edge takes a body's bytes alone. A request's body goes to TARGET as \

@@ -129,6 +129,7 @@ pub mod keygen_change;
 pub mod keygen_convert;
 pub mod keygen_hosts;
 pub mod keygen_sign;
+mod keygen_mode;
 mod keygen_signer;
 pub mod keygen_sk;
 // A key sealed to a TPM (T-839).
