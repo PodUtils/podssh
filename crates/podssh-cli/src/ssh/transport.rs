@@ -211,6 +211,10 @@ async fn reach_road(resolved: &Resolved, skip: usize, log: &Arc<Log>) -> Result<
             }
             let hosts: Vec<&str> = relays.hosts.iter().map(|r| r.host.as_str()).collect();
             log.verbose(&format!("connecting to {target} through the relay ({})", hosts.join(", ")));
+            let to = podssh_ws::dial::authority(&first.host, first.port);
+            if let Some(note) = crate::relay_rank_legs::target_note(relays, &to) {
+                log.verbose(&note);
+            }
             let request = Request {
                 relays,
                 path: &path,
