@@ -62,7 +62,7 @@ impl Tls {
         let policy = Policy { private: true, ..Policy::default() };
         let role = Role::configured(Mint::Anyone, policy, Default::default()).await;
         let (cert, key, ca) = h2_certs::certificates(NAME);
-        let dir = std::env::temp_dir().join(format!("podssh-relay-serve-h2-{}-{tag}", std::process::id()));
+        let dir = h2_certs::scratch_dir("podssh-relay-serve-h2", tag);
         std::fs::create_dir_all(&dir).unwrap();
         let root = dir.join("root.pem");
         std::fs::write(&root, ca).unwrap();
@@ -469,7 +469,7 @@ async fn the_one_post_form_carries_4_mib_each_way_on_one_stream() {
 /// and words where it sent none, as a client of RFC 8441 does.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_refused_connect_with_a_key_is_reset_and_without_one_says_its_status() {
-    let tls = Tls::start(&[H2, HTTP1], "refused").await;
+    let tls = Tls::start(&[H2, HTTP1], "refused-with-a-key").await;
     let sender = h2_client(&tls).await;
     let at = |path: &str| format!("https://{NAME}:{}{path}", tls.port);
     let health = http::Request::builder().method("GET").uri(at("/health")).body(()).unwrap();

@@ -75,3 +75,18 @@ pub fn certificates(name: &str) -> (String, String, String) {
     let leaf = leaf.signed_by(&leaf_key, &issuer).unwrap();
     (pem("CERTIFICATE", leaf.der()), leaf_key.pkcs8_pem(), pem("CERTIFICATE", ca_cert.der()))
 }
+
+/// A directory for the files of one call, under the system's temporary
+/// directory: of each call, not of each tag. Two tests of `relay_serve_h2`
+/// with one tag ("refused") wrote their roots over each other's and failed
+/// at random with BadSignature (T-1205); a pid alone is not unique across
+/// PID namespaces either. The caller creates and removes it.
+// Of the two test crates that hold this module, `relay_meet_token` writes no file.
+#[allow(dead_code)]
+pub fn scratch_dir(prefix: &str, tag: &str) -> std::path::PathBuf {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    let call = CALLS.fetch_add(1, Ordering::SeqCst);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    std::env::temp_dir().join(format!("{prefix}-{}-{tag}-{call}-{nanos}", std::process::id()))
+}

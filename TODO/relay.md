@@ -8749,7 +8749,7 @@ progress line said already can be named twice.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8759,9 +8759,10 @@ the relay role). The failing assertion was not kept. A test that fails at random
 
 ## Premise
 
-- UNVERIFIED: the test asks a CONNECT that the role refuses, once with a key and once without, and checks a stream reset
-  in the first case and a status in the second; a race between the role's reset and its answer, or the client's read of
-  the stream before the reset, can give the other.
+- Verified 2026-12-09: the cause is not in the role. `Tls::start` (`crates/podssh-relay/tests/relay_serve_h2.rs`)
+  wrote the test's CA to a directory named by the pid and a tag, and two tests gave the same tag, "refused": run at once,
+  each wrote its root over the other's (and each `Drop` removed the other's directory), so a TLS connect failed with
+  `InvalidCertificate(BadSignature)`. The test alone passed 100 runs of 100; the whole file failed 6 of its first 10.
 
 ## Approach
 
@@ -8771,6 +8772,14 @@ the relay role). The failing assertion was not kept. A test that fails at random
 ## Prove
 
 `cargo test -p podssh-relay --features serve,plain-ws --test relay_serve_h2` passes 100 runs in a row.
+
+## Done
+
+2026-12-09, Linux x86_64. `Tls::start` writes each call's CA to a directory of its own (the pid, the tag, a count of the
+calls and the time in ns), and the second test's tag is "refused-with-a-key". The whole file
+(`cargo test -p podssh-relay --features serve,plain-ws --test relay_serve_h2`, its 10 tests at once) passed 50 runs of 50
+in a loop, where it failed 6 of 10 before, and 20 of 20 again once the directory moved to `h2_certs::scratch_dir` (the file had passed 500 lines). A fix of a test of the relay role, told to podcrates in COORD-169. Not run:
+the 100 runs of the Prove for the whole file (50 here; the test alone passed 100).
 
 # T-1206: A hostc server that the user names (`PODSSH_HOSTC=URL`) has its tunnel names worded as localhost.run's
 
