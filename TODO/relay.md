@@ -921,7 +921,7 @@ the module comment repeats it (`crates/podssh-relay/src/cache.rs`, lines 4-8 at 
 6. Change in the same commit: VARIABLES and FILES (`crates/podssh-cli/src/man/facts.rs:236-250`,
    `crates/podssh-cli/src/man/data_files.rs:20-28`), the test of lines 365-377 at `22c3b88`, the comment
    of `cache.rs`, and the `doctor`
-   notes (`crates/podssh-cli/src/man/notes.rs:286-374`).
+   notes (`crates/podssh-cli/src/man/notes.rs:286-375`).
 
 ## Decision
 
@@ -3165,7 +3165,7 @@ URL written into each result, and a download target that is no test target of `A
   WebSocket pings (`crates/podssh-cli/src/ping/relay.rs:107-155`), one host after another
   (`crates/podssh-cli/src/ping/mod.rs:178-183`), with `--json`.
 - Read: `doctor`'s `forward` proves both legs by one of GitHub's published host keys
-  (`crates/podssh-cli/src/doctor/relay_checks.rs:218-254`); `--quick` keeps the relay's sections and
+  (`crates/podssh-cli/src/doctor/relay_checks.rs:228-264`); `--quick` keeps the relay's sections and
   `--jobs 1` runs them one at a time (`crates/podssh-cli/src/flags/relay.rs:246-251`).
 - Read: `podssh relay trace` asks the relay to dial a target and gives its own times
   (`crates/podssh-cli/src/relay_diag.rs:191-194`); `relay info` gives the pool
@@ -8520,7 +8520,7 @@ The run through `mw-lax-1` waits for the install.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8579,7 +8579,7 @@ cargo test -p podssh-cli --test relay_rank
 
 ## Done
 
-Partial (2026-12-09): items 1 and 2, and item 3's table.
+2026-12-09.
 
 - `crates/podssh-cli/src/relay_reverse_host.rs` (new): `not_served`, `line`, `refusal_at(e, host)`, `status_words`.
   `relay pair` (`relay_cmd.rs`), the temporary node (`node_temp.rs`) and the forward of `serve` (`serve_forward.rs`)
@@ -8592,10 +8592,12 @@ Partial (2026-12-09): items 1 and 2, and item 3's table.
 - `cargo test -p podssh-cli --lib` 1552 passed, the two tests above and the manual's among them; clippy as the gate
   runs it, no warning (2026-12-09, Linux x86_64). The line names no other host (the lead's change at the merge).
 - UNVERIFIED: a stand-in relay that answers the `503` end to end.
-- Left: item 3's `doctor` line naming the relay hosts that serve the reverse road (it needs a `/health` of each
-  host, a connection `doctor` makes today only for the default host); a node's registration `503` on a host with no
-  reverse road still loops in the crate with its own line, since `pod_relay::reverse::node` maps no body: an ask of
-  podcrates (a final `Exit` for `503 reverse: unavailable`).
+- Item 3's `doctor` line, the lead's: each host's line `relay` ends with pairs: yes or pairs: no, and the line
+  `reverse road` names the hosts of the run's list whose `/health` says reverse.enabled, or says that none does
+  (`crates/podssh-cli/src/doctor/relay_checks.rs`, `relay_reverse_host::doctor_words`; the manual's `DOCTOR_REVERSE`).
+  No connection is added: doctor already reads each host's `/health`. Test:
+  `doctor_names_the_hosts_that_serve_the_reverse_road` (a table); `--test doctor --test doctor_ipv6` passed.
+- A node's registration `503` on a host with no reverse road still loops in the crate: T-1179 (COORD-167, ask 6).
 
 # T-1176: Rank the relays by client, relay and target: both legs shown, and a rank kept for each target
 

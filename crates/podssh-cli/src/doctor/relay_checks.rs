@@ -57,18 +57,26 @@ pub(super) async fn check(report: &mut Report<'_>, relays: &RelayList, trust: &T
     // Each deployment of the list, and its signed list (T-346).
     report.ok("deployments", crate::relay_deployments::doctor_line(relays));
     let mut answered: Option<(&Relay, Option<String>)> = None;
+    // Which hosts serve the reverse road, by their own /health (T-1160).
+    let mut reverse: Vec<(&str, Option<bool>)> = Vec::new();
     for relay in &relays.hosts {
         let (outcome, met) = health(relay, trust).await;
         report.handshake(Of::Relay, &relay.host, met);
         match outcome {
-            Ok((line, date)) => {
+            Ok((line, date, serves)) => {
                 report.ok("relay", line);
+                reverse.push((&relay.host, serves));
                 if answered.is_none() {
                     answered = Some((relay, date));
                 }
             }
             Err(line) => report.fail("relay", line),
         }
+    }
+    match crate::relay_reverse_host::doctor_words(&reverse) {
+        Some(Ok(words)) => report.ok("reverse road", words),
+        Some(Err(words)) => report.unknown("reverse road", words),
+        None => report.unknown("reverse road", "not attempted: no relay host answered"),
     }
     // What the first host that answered says of its way out to IPv6, beside
     // this host's own (T-253).
@@ -108,17 +116,19 @@ pub(super) async fn check(report: &mut Report<'_>, relays: &RelayList, trust: &T
 
 /// `GET /health` on one host, through the same proxy-aware, verified path
 /// as a session (`podssh_relay::health`, which `podssh relay status` reads
-/// too). Returns the report line and the relay's `Date` header; and what
-/// its TLS handshake met, for the diagnosis (T-487).
-async fn health(relay: &Relay, trust: &Trust) -> (Result<(String, Option<String>), String>, Met) {
+/// too). Returns the report line, the relay's `Date` header and whether it
+/// serves the reverse road; and what its TLS handshake met, for the
+/// diagnosis (T-487).
+async fn health(relay: &Relay, trust: &Trust) -> (Result<(String, Option<String>, Option<bool>), String>, Met) {
     let host = &relay.host;
     match podssh_relay::health::fetch(relay, trust, &ProxyChoice::FromEnvironment, TIMEOUT).await {
         Ok(found) => {
             let mut line = found.line(host);
+            line.push_str(crate::relay_reverse_host::status_words(found.reverse));
             if found.version.as_deref() != Some(measured_version()) {
                 line.push_str(&format!("; podssh was measured against {}", measured_version()));
             }
-            (Ok((line, found.date)), Met::Completed)
+            (Ok((line, found.date, found.reverse)), Met::Completed)
         }
         Err(HealthError::Connect(e)) => {
             let text = podssh_ws::text::said(&e);

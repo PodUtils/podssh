@@ -83,6 +83,11 @@ pub(super) const DOCTOR_IPV6: &str = "The line ipv6, in the section relay, says 
      this host's table of IPv6 routes where Linux gives one. The line is ok, a fact; ???? when no relay host \
      answered or its /relays.json cannot be read.";
 
+pub(super) const DOCTOR_REVERSE: &str = "The line reverse road, in the section relay, names the hosts of the run's \
+     list whose /health says reverse.enabled: they make pairs and take nodes. Each host's line relay ends with pairs: \
+     yes or pairs: no. The line is ok, a fact, also when no host serves the road; ???? when no host answered or none \
+     said.";
+
 pub(super) const DOCTOR_EXIT: &str = "--exit NAME checks the exit NAME of your net, among the roads that the run \
      names, with --quick too. It checks it as podssh proxy --exit NAME reaches it: exit net, what the net held says: \
      NAME a member with the role exit, and the rule of its policy that lets this client reach exit:NAME. This client's \

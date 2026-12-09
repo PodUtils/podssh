@@ -1443,7 +1443,7 @@ refuses from one that was slow, nor a steady path from a lossy one.
 - The meaning of a wrong accept is podssh-ws's
   (`PodUtils/podssh:crates/podssh-ws/src/handshake.rs:231`), so `podssh ssh` says it too; the
   death after a valid 101 is doctor's
-  (`crates/podssh-cli/src/doctor/relay_checks.rs:247`), as a session of
+  (`crates/podssh-cli/src/doctor/relay_checks.rs:257`), as a session of
   `podssh ssh` already names the relay's end.
 
 ## Prove
@@ -1467,7 +1467,7 @@ failure. Against a stand-in that drops one probe in three, the loss reads
 gives an answer other than 101 its status and its text
 (`PodUtils/podssh:crates/podssh-ws/src/handshake.rs:205` says "if status != 101 {"), and a
 101 with a wrong or no `Sec-WebSocket-Accept` its own error, and the
-forward line carries each (`crates/podssh-cli/src/doctor/relay_checks.rs:193`).
+forward line carries each (`crates/podssh-cli/src/doctor/relay_checks.rs:203`).
 Measured against the stand-in relay before the change: a wrong accept read
 "Sec-WebSocket-Accept was ..., expected ...", with nothing of what it means,
 and a valid 101 that the stand-in ended 200 ms later read "the connection
@@ -1982,7 +1982,7 @@ command says what to do. Four of the eight release binaries are for Windows and 
   with the relay failed: {why}", and `crates/podssh-ws/src/client.rs` lines 202-203 at `1316e53`
   kept rustls's words. doctor adds a hint for the
   clock's errors only (`crates/podssh-cli/src/doctor/relay_checks.rs` lines 96-105 at `b9e007c`), and its test
-  asserts none for `UnknownIssuer` (`:393`).
+  asserts none for `UnknownIssuer` (`:403`).
 - Read: the release builds two binaries for macOS and two for Windows
   (`.github/workflows/release.yml:383-399`, `:436-452`).
 - Read: `windows-sys` 0.61 is already a dependency of `podssh-relay` on Windows
@@ -2329,7 +2329,7 @@ and each other command print rustls's words alone. An error should tell what to 
 ## Premise
 
 - Read: doctor's hint (`crates/podssh-cli/src/doctor/relay_checks.rs` lines 96-105 at `b9e007c`) and its tests
-  (`:390-393`).
+  (`:400-403`).
 - Read: the other commands print the error's text: `PodUtils/podssh:crates/podssh-ws/src/client.rs:142` says "TLS
   with the relay failed: {why}"; the TLS of IRC and of the quick tunnel's edge gives the text of
   `PodUtils/podssh:crates/podssh-ws/src/tls.rs:151` (`crates/podssh-relay/src/quick/edge.rs:162-164`).
@@ -2857,7 +2857,7 @@ met.
 
 ## Premise
 
-- Read: each relay host gets a line of its own (`crates/podssh-cli/src/doctor/relay_checks.rs:53-72`),
+- Read: each relay host gets a line of its own (`crates/podssh-cli/src/doctor/relay_checks.rs:53-75`),
   and DNS over HTTPS one line with each resolver's error
   (`crates/podssh-cli/src/doctor/names.rs:147`); the end of the report gives the counts alone
   (`crates/podssh-cli/src/doctor/report.rs:132-154`).

@@ -215,11 +215,13 @@ async fn quick(
             }
         },
     };
+    // A quick tunnel's name is said only once the edge registered it (T-1178):
+    // a name said before would not serve on a host that reaches no edge.
     let at = match tunnel.hostname.is_empty() {
-        true => format!("the names that its account routes to the tunnel {}", token::shown_id(&tunnel.id)),
-        false => format!("https://{}", tunnel.hostname),
+        true => format!(" at the names that its account routes to the tunnel {}", token::shown_id(&tunnel.id)),
+        false => "; its URL follows once Cloudflare's edge registered the tunnel".to_string(),
     };
-    let _ = writeln!(err, "podssh funnel: serving {shown} at {at} until Ctrl-C");
+    let _ = writeln!(err, "podssh funnel: serving {shown} until Ctrl-C{at}");
     let _ = writeln!(err, "podssh funnel: {TLS_LINE}");
     let origin: Arc<dyn Origin> = Arc::new(Funnel::new(dial, say.clone()));
     // Each path is TARGET's: no visitor's WebSocket comes to this closure.
@@ -252,6 +254,7 @@ async fn quick(
             got = &mut first, if !printed => {
                 printed = true;
                 if got.is_ok() && !hostname.is_empty() {
+                    let _ = writeln!(err, "podssh funnel: serving {shown} at https://{hostname}");
                     let _ = writeln!(out, "https://{hostname}");
                     let _ = out.flush();
                 }

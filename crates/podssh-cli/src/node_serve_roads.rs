@@ -264,12 +264,16 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     };
     let (_record, tell) = crate::node_record::alone(record, &identity, &trust, say.clone(), line);
     let road = road.map(|road| road.telling(tell.clone()));
-    if !tunnel.tunnel.hostname.is_empty() {
-        tell.quick(&tunnel.tunnel.hostname);
-    }
-    // A quick tunnel's name is the node's answer: the one line on stdout.
+    // A quick tunnel's name is the node's answer, the one line on stdout, and
+    // its record's: both once the edge registered it (T-1178).
     if let Some(url) = tunnel.url() {
-        podssh_ssh::out_line!("{url}");
+        let (tell, host, say) = (tell.clone(), tunnel.tunnel.hostname.clone(), say.clone());
+        let done: Box<dyn FnOnce() + Send> = Box::new(move || {
+            tell.quick(&host);
+            say(format!("the tunnel's road: Cloudflare's edge registered it; it serves at {url}"));
+            podssh_ssh::out_line!("{url}");
+        });
+        *tunnel.first.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(done);
     }
     // The channel of T-088 on each road, with this node's key and its door.
     let allow = match door {

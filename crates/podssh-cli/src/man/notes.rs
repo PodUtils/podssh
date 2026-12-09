@@ -305,6 +305,7 @@ const DOCTOR: &[&str] = &[
     super::notes_doctor::DOCTOR_DIAGNOSIS,
     super::notes_doctor::DOCTOR_NAT,
     super::notes_doctor::DOCTOR_IPV6,
+    super::notes_doctor::DOCTOR_REVERSE,
     super::notes_doctor::DOCTOR_EXIT,
     super::notes_doctor::DOCTOR_CLEARTEXT,
     super::notes_doctor::DOCTOR_HTTP2,

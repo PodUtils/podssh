@@ -33,3 +33,24 @@ fn status_says_whether_pairs_are_made() {
     assert_eq!(status_words(Some(false)), "; pairs: no");
     assert_eq!(status_words(None), "");
 }
+
+/// One table: what the hosts said, and doctor's line `reverse road`.
+#[test]
+fn doctor_names_the_hosts_that_serve_the_reverse_road() {
+    type Case<'a> = (&'a [(&'a str, Option<bool>)], Option<Result<&'a str, ()>>);
+    let cases: [Case; 5] = [
+        (&[], None),
+        (&[("a", Some(true)), ("b", Some(false))], Some(Ok("served by a"))),
+        (&[("a", Some(true)), ("b", Some(true))], Some(Ok("served by a, b"))),
+        (&[("a", Some(false)), ("b", None)], Some(Ok("no host of this run's list serves it"))),
+        (&[("a", None)], Some(Err(()))),
+    ];
+    for (said, want) in cases {
+        let got = doctor_words(said);
+        match (&got, want) {
+            (None, None) | (Some(Err(_)), Some(Err(()))) => {}
+            (Some(Ok(words)), Some(Ok(part))) => assert!(words.contains(part), "{said:?}: {words}"),
+            _ => panic!("{said:?}: {got:?}"),
+        }
+    }
+}

@@ -15,7 +15,7 @@ pub const NODE: &str = "podssh serve NAME takes the flags of podssh node that it
      stays reachable while one road connects again. The DERP road, the iroh road and a tunnel each need a door: \
      --allow FILE, or a net that names the node's key. An operator reaches the DERP road by derp:TICKET, and the \
      iroh road by iroh:TICKET. With --quick-tunnel, the node serves at a quick tunnel whose name is the line on \
-     stdout. With --tunnel-token-file FILE, it serves at the named tunnel of the token. Neither needs cloudflared. \
+     stdout, once the edge registered it. With --tunnel-token-file FILE, it serves at the named tunnel of the token. Neither needs cloudflared. \
      FILE must be a regular file of yours that others cannot read, and no link. Else the start is refused (78) \
      before the host key is made; the token goes in no line. A tunnel of Cloudflare's goes beside the pair's road \
      and --derp, not beside --iroh (64). OpenTunnel's road and the last fallbacks dial a TARGET, which serve has not, \

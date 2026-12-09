@@ -11353,7 +11353,7 @@ tunnel's keeper say the name before the race, as `node --quick-tunnel` did befor
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -11365,7 +11365,7 @@ URL already waits for the first registration.
 ## Premise
 
 - Read: funnel's stderr line before the race (`crates/podssh-cli/src/funnel.rs:222`), and its stdout URL at the first
-  `ready` (`crates/podssh-cli/src/funnel.rs:255`).
+  `ready` (`crates/podssh-cli/src/funnel.rs:258`).
 - Read: serve's line of its roads names the tunnel at the start (`crates/podssh-cli/src/node_serve_roads.rs:240`).
 
 ## Approach
@@ -11385,3 +11385,20 @@ cargo test -p podssh-relay --features quick --test quick_unreached
 ```
 
 - A funnel whose roads all fail prints no `https://` line on stdout or stderr, and exits 69.
+
+## Done
+
+2026-12-09. funnel's first line names no quick tunnel's URL ("...until Ctrl-C; its URL follows once Cloudflare's edge
+registered the tunnel"), and at the first registration it says "serving ... at https://NAME" on stderr beside the URL on
+stdout (`crates/podssh-cli/src/funnel.rs`). serve NAME's tunnel road says "a quick tunnel of Cloudflare's, whose URL
+follows once the edge registered it" in its first line; its URL on stdout, the line "Cloudflare's edge registered it; it
+serves at URL" and the record's `quick` come from the tunnel keeper's `ready`, once across cycles, before a detached
+node's ready (`Beside::first`, `crates/podssh-cli/src/node_tunnel_road.rs`, set by
+`crates/podssh-cli/src/node_serve_roads.rs`). A named tunnel's line is as before. Item 3 holds by T-1159's bound in
+the shared keeper: a funnel with no registration in 25 s ends its quick tunnel, and falls back on OpenTunnel (Q76) or
+ends 69. The manual (`notes_serve_node.rs`) says "once the edge registered it". Tests (2026-12-09, Linux x86_64):
+`cargo test -p podssh-cli --lib` 1554 passed (`a_quick_tunnel_is_named_only_once_registered_and_a_named_one_by_its_id`
+among them); `--test node_quick_relay --test funnel_opentunnel --test serve_tunnel_roads --test cloudflare_cli --test
+cloudflare_layer_alive --test serve_node` passed; clippy as the gate runs it. UNVERIFIED: a live run on a host with
+no edge (the owner's lab).
+

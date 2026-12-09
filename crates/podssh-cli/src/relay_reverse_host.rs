@@ -47,6 +47,26 @@ pub(crate) fn status_words(reverse: Option<bool>) -> &'static str {
     }
 }
 
+/// `doctor`'s line `reverse road` from what each host of the run's list
+/// that answered said (T-1160): `Ok` names the hosts that serve it, or says
+/// that none does; `Err` when no answer said either way; none when no host
+/// answered.
+pub(crate) fn doctor_words(said: &[(&str, Option<bool>)]) -> Option<Result<String, String>> {
+    if said.is_empty() {
+        return None;
+    }
+    let serves: Vec<&str> = said.iter().filter(|(_, on)| *on == Some(true)).map(|(host, _)| *host).collect();
+    if !serves.is_empty() {
+        return Some(Ok(format!("pairs and nodes are served by {}", serves.join(", "))));
+    }
+    if said.iter().any(|(_, on)| *on == Some(false)) {
+        return Some(Ok("no host of this run's list serves it: a pair or a node needs a relay host whose /health \
+                        says reverse.enabled"
+            .to_string()));
+    }
+    Some(Err("no host's /health said whether it serves the reverse road".to_string()))
+}
+
 #[cfg(test)]
 #[path = "relay_reverse_host_tests.rs"]
 mod tests;

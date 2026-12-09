@@ -36,7 +36,15 @@ pub(crate) struct Beside {
     pub warp: bool,
     /// The binary before this one served it (T-679).
     pub from_before: bool,
+    /// What the tunnel's first registration does: a quick tunnel's name is
+    /// said, on stdout and in the node's record, only once the edge took it
+    /// (T-1178), as a name said before would not serve on a host that
+    /// reaches no edge.
+    pub first: First,
 }
+
+/// The work of the first registration, done once across cycles.
+pub(crate) type First = Arc<std::sync::Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 
 impl Beside {
     /// Where the tunnel serves, as the first line says it.
@@ -51,12 +59,12 @@ impl Beside {
     }
 }
 
-/// A quick tunnel's name, or a named tunnel's id when its token names no
-/// host.
+/// A quick tunnel with no name yet, or a named tunnel's id when its token
+/// names no host.
 fn shown_of(hostname: &str, id: &str) -> String {
     match hostname.is_empty() {
         true => format!("a named tunnel of Cloudflare's, at the names that its account routes to the tunnel {id}"),
-        false => format!("a quick tunnel of Cloudflare's at https://{hostname}"),
+        false => "a quick tunnel of Cloudflare's, whose URL follows once the edge registered it".to_string(),
     }
 }
 
@@ -86,7 +94,7 @@ pub(crate) async fn take(trust: &Trust, warp: bool, say: &Say) -> Result<Option<
     };
     // For the binary after an upgrade, which registers it again (T-679).
     kept_tunnel::keep(&tunnel);
-    Ok(Some(Beside { tunnel, warp, from_before }))
+    Ok(Some(Beside { tunnel, warp, from_before, first: First::default() }))
 }
 
 /// Keep the tunnel's connections until `stopped`, each visitor a session of
@@ -100,7 +108,7 @@ pub(crate) async fn serve(
     say: Say,
     stopped: watch::Receiver<bool>,
 ) {
-    let Beside { mut tunnel, warp, mut from_before } = beside;
+    let Beside { mut tunnel, warp, mut from_before, first } = beside;
     // A later reload says that the road ended, and cycles nothing on it.
     let _ends = crate::serve_cycle::Ends::tunnel();
     // The ids go on across cycles, so that no new visitor takes an old id.
@@ -122,7 +130,7 @@ pub(crate) async fn serve(
                 let _ = own.send(true);
             })
         };
-        let kept = keep_one(&tunnel, warp, handler.clone(), ids.clone(), say.clone(), until).await;
+        let kept = keep_one(&tunnel, warp, handler.clone(), ids.clone(), (say.clone(), first.clone()), until).await;
         watcher.abort();
         match (kept, cycled.load(Ordering::SeqCst)) {
             (Ok(()), true) => {
@@ -170,7 +178,7 @@ async fn keep_one(
     warp: bool,
     handler: Arc<dyn Handler<Stream = DuplexStream>>,
     ids: Arc<AtomicU64>,
-    say: Say,
+    (say, first): (Say, First),
     until: watch::Receiver<bool>,
 ) -> Result<(), Gone> {
     let visit = move |stream: DuplexStream| {
@@ -196,7 +204,14 @@ async fn keep_one(
     });
     let roads = crate::node_quick::edge_roads(ProxyChoice::FromEnvironment, WarpRoad::new(warp), say.clone());
     // The first road online readies a detached node (T-380), this one too.
-    let ready = Box::new(|| crate::detach::ready("node"));
+    // Its name before the ready, so that a detached node's ready follows it.
+    let ready = Box::new(move || {
+        let done = first.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
+        if let Some(done) = done {
+            done();
+        }
+        crate::detach::ready("node")
+    });
     let told = crate::node_health::tunnel_say(say);
     let keep = Keep { connector, visit, roads, say: told, ready, connections: crate::node_quick::CONNECTIONS };
     keep::keep(keep, until).await
@@ -206,12 +221,13 @@ async fn keep_one(
 mod tests {
     use super::*;
 
-    /// A quick tunnel is said by its name; a named tunnel, whose token names
-    /// no host, by its id.
+    /// A quick tunnel is not named before its registration; a named tunnel,
+    /// whose token names no host, by its id.
     #[test]
-    fn a_quick_tunnel_is_said_by_its_name_and_a_named_one_by_its_id() {
+    fn a_quick_tunnel_is_named_only_once_registered_and_a_named_one_by_its_id() {
         let quick = shown_of("three-words-here.trycloudflare.com", "ignored");
-        assert_eq!(quick, "a quick tunnel of Cloudflare's at https://three-words-here.trycloudflare.com");
+        // Its name is said only once the edge registered it (T-1178).
+        assert!(!quick.contains("trycloudflare.com"), "{quick}");
         let named = shown_of("", "1234abcd");
         assert!(named.starts_with("a named tunnel of Cloudflare's"), "{named}");
         assert!(named.ends_with("the tunnel 1234abcd"), "{named}");

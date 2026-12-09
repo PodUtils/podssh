@@ -9897,6 +9897,11 @@ podssh doctor
   this host's table of IPv6 routes where Linux gives one. The line is ok, a
   fact; ???? when no relay host answered or its /relays.json cannot be read.
 
+  The line reverse road, in the section relay, names the hosts of the run's
+  list whose /health says reverse.enabled: they make pairs and take nodes. Each
+  host's line relay ends with pairs: yes or pairs: no. The line is ok, a fact,
+  also when no host serves the road; ???? when no host answered or none said.
+
   --exit NAME checks the exit NAME of your net, among the roads that the run
   names, with --quick too. It checks it as podssh proxy --exit NAME reaches it:
   exit net, what the net held says: NAME a member with the role exit, and the
@@ -11956,13 +11961,14 @@ podssh serve
   need a door: --allow FILE, or a net that names the node's key. An operator
   reaches the DERP road by derp:TICKET, and the iroh road by iroh:TICKET. With
   --quick-tunnel, the node serves at a quick tunnel whose name is the line on
-  stdout. With --tunnel-token-file FILE, it serves at the named tunnel of the
-  token. Neither needs cloudflared. FILE must be a regular file of yours that
-  others cannot read, and no link. Else the start is refused (78) before the
-  host key is made; the token goes in no line. A tunnel of Cloudflare's goes
-  beside the pair's road and --derp, not beside --iroh (64). OpenTunnel's road
-  and the last fallbacks dial a TARGET, which serve has not, so serve takes
-  none of their flags. podssh status shows the state of each road (roads).
+  stdout, once the edge registered it. With --tunnel-token-file FILE, it serves
+  at the named tunnel of the token. Neither needs cloudflared. FILE must be a
+  regular file of yours that others cannot read, and no link. Else the start is
+  refused (78) before the host key is made; the token goes in no line. A tunnel
+  of Cloudflare's goes beside the pair's road and --derp, not beside --iroh
+  (64). OpenTunnel's road and the last fallbacks dial a TARGET, which serve has
+  not, so serve takes none of their flags. podssh status shows the state of
+  each road (roads).
 
   Only public keys and user certificates (below) log in, with a one-time code
   after the key where --totp asks for one (below). The keys are each
