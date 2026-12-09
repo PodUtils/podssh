@@ -8803,8 +8803,33 @@ rerun passed with no change. Two more things the log shows:
 
 ## Premise
 
-- UNVERIFIED: the workflow (`.github/workflows/` of hostc interop) starts dnsmasq and squid and reads no answer of
-  dnsmasq for a name of the zone before the tests; the test waits for the node's line, not for the name to resolve.
+- Fact (the workflow, `.github/workflows/hostc-interop.yml`): it started dnsmasq, caddy and squid and read no answer
+  of any of them before the tests; the test waits for the node's line, not for the name to resolve or for a CONNECT
+  to pass.
+- Fact (the failed job's log): squid restarted at 10:37:18 and the tests ran at 10:38:16, a minute later, and the six
+  other tests passed in that run (one of them through the same squid at the same second); the whole test run took 5 s.
+  So squid's start is not the cause, and the 503 came at once, not after squid's `dns_timeout` (30 s by default).
+- Fact: the second 503 of that line, for `CONNECT openbare.xyz:443`, is no information: dnsmasq forwards other names to
+  the runner's resolver and the Bare hop is no road of this test.
+- Hypothesis (UNVERIFIED, the log has no squid log): one lookup or connect of squid failed at once for that name:
+  a lost or late answer of dnsmasq to the AAAA or A query (squid's `negative_dns_ttl` default is 1 minute, so a
+  failed lookup is then kept), or caddy's refusal of one connect (ERR_CONNECT_FAIL is also a 503). The log cannot tell
+  these apart, which is why the repair prints squid's own `access.log` and `cache.log`.
+
+## Correction
+
+- The "two ids" are two tunnels, not one: wrangler's log has two `POST /api/tunnels 201` (a 426 between them, from the
+  test of version 6 that asks version 5), the first `5upgn7568xtafnyq` from the earlier test
+  (`at_hostc_s_own_server_...`, its link `GET /api/tunnels/5upgn.../connect`) and the second `mjnsh4syfz97u65t`
+  from the failed test, whose node was the one in the failure. Only the second has no request for its name.
+- The client's words are by design in this test, not a fault of the code: `hostc::owns` (`crates/podssh-relay/src/hostc/mod.rs`)
+  takes the zone of the hosted server from `pod-services` alone, and a server named by `PODSSH_HOSTC=URL` has
+  `zone: None`; the test's zone `hostc.test` is therefore no hostc name for the client, which takes the word of
+  localhost.run (`ssh_http::word_of_name`) and says so; the test says it in its comment before the client's command
+  (`hostc_road.rs`, "The test's zone is no zone that the client knows"). A real name under the hosted zone says the
+  hostc road (`road_ssh_http.rs`, `third_party`). What stays: a user's own hostc server (`PODSSH_HOSTC=https://HOST`)
+  has the same wording on the client. A repair needs a place to say the zone to the client (a setting, with its
+  manual page and its table), which is a decision for the main session; no code was drafted for it.
 
 ## Approach
 
@@ -8813,6 +8838,14 @@ rerun passed with no change. Two more things the log shows:
 2. Wait in the harness until a name of the zone resolves through dnsmasq and squid reaches caddy, before the tests.
 3. Make the client's words for a hostc name say the hostc road (the name's zone, or the kept name's road), with a test.
 4. Explain the two tunnel ids, or make them one.
+
+## Draft
+
+UNVERIFIED (a draft, no build, no run): in `.github/workflows/hostc-interop.yml`, squid takes `negative_dns_ttl 0
+seconds`, `dns_timeout 5 seconds` and `connect_retries 5`; before the tests the job loops (60 s) on a `curl` through
+squid to `https://probe.$ZONE/api/health` with the run's CA, and fails with squid's error if none answers; a step with
+`if: failure()` prints squid's `access.log` and `cache.log`, dnsmasq's journal and caddy's log. Squid 6 on ubuntu-24.04
+must accept the three directives: the first run shows it.
 
 ## Prove
 

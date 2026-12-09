@@ -110,10 +110,31 @@ jobs:
           done
           test -s "$RUNNER_TEMP/ca.pem"
           # A plain squid: CONNECT to 443 alone, the zone's names by dnsmasq.
+          # No cache of a failed lookup or connect: a 503 once (T-1204) is
+          # then not kept for the next CONNECT to the same name, and a refused
+          # connect is tried again, so one slow start of a front is no failure.
           printf '%s\n' "http_port 127.0.0.1:3128" "dns_nameservers 127.0.0.2" \
+            "negative_dns_ttl 0 seconds" "dns_timeout 5 seconds" "connect_retries 5" \
             "acl ssl_port port 443" "http_access deny CONNECT !ssl_port" "http_access allow localhost" \
             "http_access deny all" | sudo tee /etc/squid/squid.conf > /dev/null
           sudo systemctl restart squid
+          # Before the tests: a name of the zone resolves through dnsmasq, and
+          # a CONNECT through squid reaches caddy, whose certificate the run's
+          # CA signs. Any HTTP answer proves the path; 60 s at most.
+          ready=0
+          for _ in $(seq 1 60); do
+            if curl -sS -o /dev/null --max-time 3 --cacert "$RUNNER_TEMP/ca.pem" \
+              -x http://127.0.0.1:3128 "https://probe.$ZONE/api/health" 2> "$RUNNER_TEMP/probe.err"; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" != 1 ]; then
+            cat "$RUNNER_TEMP/probe.err"
+            echo "a name of $ZONE did not reach caddy through squid in 60 s"
+            exit 1
+          fi
           # OpenSSH's sshd for TARGET, with a key of the run's own.
           ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/id_ed25519"
           mkdir -p ~/.ssh && cat "$RUNNER_TEMP/id_ed25519.pub" >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys
@@ -136,6 +157,16 @@ jobs:
           # The live test is the job live's; each other test must run here.
           if grep "did not run" hostc-road.log | grep -qv "^test live_"; then echo "a test of the server did not run"; rc=1; fi
           [ "$rc" = 0 ] || { echo "the tests of the road exited $rc"; tail -50 "$RUNNER_TEMP/hostc.log"; exit 1; }
+      # Which of squid, dnsmasq or caddy refused (T-1204): their own logs.
+      - name: the logs of the squid, the names and the TLS front
+        if: failure()
+        run: |
+          for f in /var/log/squid/access.log /var/log/squid/cache.log; do
+            echo "== $f"; sudo tail -n 60 "$f" || true
+          done
+          echo "== dnsmasq"; sudo journalctl -u dnsmasq --no-pager -n 40 || true
+          echo "== caddy"; docker logs --tail 40 caddy 2>&1 || true
+          echo "== names"; getent hosts "probe.$ZONE" || true
 
   live:
     if: github.event_name == 'workflow_dispatch' && inputs.live
