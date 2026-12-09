@@ -343,7 +343,7 @@ against 27.6 for ssh (RESULTS.md, not on the paper page).
 
 | Mechanism | osewa (paper section; code) | podssh (evidence, or the entry that plans it) | Verdict |
 | --- | --- | --- | --- |
-| Way out of a restricted host | Direct TCP or UDP 7322 only (`#how` 01; `dial.rs`) | WS on 443 through `HTTPS_PROXY` (CONNECT and SOCKS5), the cleartext road, the HTTP road for an upgrade refused (T-319), HTTP/2 extended CONNECT (T-321), `--via`, VLESS, wstunnel, Wisp, Piping, WARP, Tor (`docs/architecture.md:9-254`; `docs/design.md:48-58`) | **podssh far ahead** |
+| Way out of a restricted host | Direct TCP or UDP 7322 only (`#how` 01; `dial.rs`) | WS on 443 through `HTTPS_PROXY` (CONNECT and SOCKS5), the cleartext road, the HTTP road for an upgrade refused (T-319), HTTP/2 extended CONNECT (T-321), `--via`, VLESS, wstunnel, Wisp, Piping, WARP, Tor (`docs/architecture.md:9-255`; `docs/design.md:48-58`) | **podssh far ahead** |
 | TLS-intercepting proxy | Breaks (mutual TLS, self-signed) | CA handling with `--ca-file` and the system stores, and TLS 1.2 fallback (`docs/architecture.md:160-190`), measured (`docs/STATUS.md:839-841`) | **podssh ahead** |
 | Inbound port on the far host | Required: TCP and UDP 7322, resident server | None: node and roost dial out on the reverse road (M4); quick tunnel, OpenTunnel and DERP | **podssh far ahead** |
 | NAT traversal | None; a user's tailnet | iroh hole punching after a UDP probe, iroh, DERP and pair relays, the relay role (`docs/design.md` §7; `docs/mesh.md` §4) | **podssh far ahead** |
@@ -358,10 +358,10 @@ against 27.6 for ssh (RESULTS.md, not on the paper page).
 | Time to resume after a move | 0.4 s, lab (MEASURED by osewa) | 3.0 to 3.2 s on a stand-in, `--move`, with spare links (T-305, `TODO/resume.md:3304-3313`); 17 to 40 s before T-305 (`docs/STATUS.md:889`); never measured on a real roaming client | **osewa ahead** (G5) |
 | Dead-path detection | max(3 RTT, 1 s) with input unacknowledged; 5 s ping | Spare link at a 3 s question or 20 s of quiet (T-305); forward road ping each 10 s, dead at 30 to 40 s (`docs/design.md:763`) | **osewa ahead** (G5) |
 | Far-end restart | Sessions survive a server restart or compatible update | A node's restart ends its sessions and their sshd connections (INFERRED from `crates/podssh-relay/src/session/keep.rs` being in memory; T-159 is held, Q32) | **osewa ahead** (G8) |
-| Echo under load, priority, flight control | Priority classes, credit, BDP + 40 ms while typing, `NOTSENT_LOWAT` 16 KiB, `TCP_INFO`, BBR; MEASURED | Fixed SSH window 512 KiB (`crates/podssh-ssh/src/run.rs:30-34`); russh grants the window on receipt (`vendor/russh/src/client/encrypted.rs:638-658`); the relay role's `NOTSENT_LOWAT` 128 KiB (`docs/relay.md:76-81`); the default relay buffers without bound (`docs/architecture.md:381`, 47 MiB measured); **no measurement** | **osewa far ahead** (G1, G2) |
+| Echo under load, priority, flight control | Priority classes, credit, BDP + 40 ms while typing, `NOTSENT_LOWAT` 16 KiB, `TCP_INFO`, BBR; MEASURED | Fixed SSH window 512 KiB (`crates/podssh-ssh/src/run.rs:30-34`); russh grants the window on receipt (`vendor/russh/src/client/encrypted.rs:638-658`); the relay role's `NOTSENT_LOWAT` 128 KiB (`docs/relay.md:76-81`); the default relay buffers without bound (`docs/architecture.md:382`, 47 MiB measured); **no measurement** | **osewa far ahead** (G1, G2) |
 | Cold connect plus a command | About 3 RTT; 311 ms at 100 ms (MEASURED) | About 8 to 10 RTT through proxy, relay and SSH (INFERRED); never measured; T-444 resumes TLS within a process | **osewa ahead** (G4) |
 | Bulk throughput on a long path | 27 to 40 MB/s at about 100 ms | ≤ about 5 MiB/s for each channel at 100 ms with a 512 KiB window (INFERRED); 1.8 MiB/s SFTP through a 100 ms stand-in (`docs/STATUS.md:664-665`); relay roads 1 to 2.4 MiB/s; n0 relay about 1 MiB/s; the direct WAN road not measured (`docs/STATUS.md:640-644`) | **osewa far ahead** on direct roads (G3) |
-| HoL between channels | QUIC lane per channel, with a residue in the writer | One SSH byte stream; on iroh one QUIC stream for each session; on HTTP/2 up to 16 sessions on one TCP (`docs/architecture.md:249`) | **osewa ahead** (G7) |
+| HoL between channels | QUIC lane per channel, with a residue in the writer | One SSH byte stream; on iroh one QUIC stream for each session; on HTTP/2 up to 16 sessions on one TCP (`docs/architecture.md:250`) | **osewa ahead** (G7) |
 | Forwarding kinds | `-L` style and exec only | `-L`, `-R`, `-D` (SOCKS), `-W`, `-J`, agent forwarding, SFTP, UDP in a stream (T-168), exit and routes (T-431, T-432) | **podssh far ahead** |
 | Congestion and QUIC tuning | Tuned and documented; a knob | iroh's defaults; untuned and unmeasured on a WAN | **osewa ahead** (G9) |
 | MTU | 1200 initial, then PMTUD | iroh's defaults (not checked) | **Parity, probably** |
@@ -470,7 +470,7 @@ The sizes follow `TODO/INDEX.md`: S is under a day, M a few days, L a week.
 
 - **Gap.** osewa holds bulk at about BDP + 40 ms while the user types. podssh lets 512 KiB of each
   channel sit ahead of a key. The default relay buffers without bound (47 MiB measured,
-  `docs/architecture.md:381`), so podssh's window is the only bound. russh grants window space on
+  `docs/architecture.md:382`), so podssh's window is the only bound. russh grants window space on
   receipt, against one fixed target (`vendor/russh/src/session.rs:335-380`).
 - **Parity:**
   1. **A per-channel receive window** (a patch under `vendor/patches/russh/`, as T-460's

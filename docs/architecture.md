@@ -189,9 +189,10 @@ says when the compiled-in roots are older than 12 months. A system bundle
 adds roots and removes none, so to stop trusting a root that Mozilla removed
 after the build, give `--ca-file` or `SSL_CERT_FILE` with a current bundle. A process makes one rustls configuration for each trust and keeps it (T-444, `PodUtils/podcrates:crates/pod-tls/src/kept.rs`): rustls keeps its cache of sessions there, so a second connection of a run to the same host resumes TLS, and a CA file is read again only when its time or its length changed. A session is resumed under the trust that verified it alone, as a resumed handshake checks no certificate. The tickets stay in the process's memory: rustls 0.23 gives a client no way to write one, and a ticket across runs waits for a release that does (T-672). The key exchange group that each server took outlives the run (T-664, `PodUtils/podcrates:crates/pod-tls/src/groups.rs`): a private file of the cache (`tls-groups.txt`) gives it to the next run, which offers it first, so a server that takes P-256 alone, as a proxy that re-signs TLS under FIPS rules may, costs one HelloRetryRequest and not one in each run. No early data is ever sent.
 
-Each hello names its host in the clear (SNI), unless the user asks for
-Encrypted Client Hello (T-642, `PodUtils/podcrates:crates/pod-tls/src/ech/`; `PODSSH_ECH`, or
-`ECH` in the settings file). Then each connection that `podssh-ws` opens by
+Each hello names its host in the clear (SNI), unless Encrypted Client Hello
+seals it (T-642, `PodUtils/podcrates:crates/pod-tls/src/ech/`; `PODSSH_ECH`, or
+`ECH` in the settings file: `auto` by default for the command line, T-1173,
+`crates/podssh-ws/src/ech.rs`). Then each connection that `podssh-ws` opens by
 a name (`client::open_tls`, and the HTTP/2 road's) first takes the name's
 list from the `ech` parameter of its `HTTPS` record (RFC 9460;
 `PodUtils/podcrates:crates/pod-dns/src/https.rs`), read from the resolvers of DNS
@@ -316,9 +317,9 @@ These rules apply to each change. The reasons are in
    then each file of one, and the host that a file's redirect names. The
    split form of the HTTP road (T-319, Q44) keeps two connections to one
    relay host, once the way refused the upgrade there. With Encrypted Client
-   Hello asked for (T-642, `PODSSH_ECH`), a connection to a name is preceded
+   Hello, `auto` by default (T-642, T-1173, `PODSSH_ECH`), a connection to a name is preceded
    by a read of the name's `HTTPS` record from a resolver of DNS over HTTPS,
-   through the proxy when one is set, 4 s at most, before the connection and
+   through the proxy when one is set, 4 s at most (1.5 s under `auto`), before the connection and
    never beside it, at most once for each name and TTL; and a sealed hello
    that failed is followed by a plain one, on a new connection, once the
    first closed (the call of T-642's Decision, for the operator to confirm
@@ -404,7 +405,7 @@ session whose output nobody reads.
 | Each step of reaching a relay host: the proxy and TCP, TLS, the upgrade, a mint | 20 s | `CONNECT_TIMEOUT`, `crates/podssh-relay/src/open.rs` | The next relay host |
 | One relay host, its mint included | 45 s | `HOST_DEADLINE`, `crates/podssh-relay/src/open.rs` | "the relay host did not answer within 45 s", and the next relay host |
 | The connection to one resolver of DNS over HTTPS; its answers | 3 s; 5 s | `CONNECT`, `EACH`, `PodUtils/podcrates:crates/pod-dns/src/settings.rs` | "no connection within 3 s" or "timed out", and the next resolver |
-| With `PODSSH_ECH`: the read of a name's `HTTPS` record; the answer to a sealed hello (T-642) | 4 s; 10 s, or the step's bound when it is less | `READ_WITHIN`, `SEALED_WAIT`, `PodUtils/podcrates:crates/pod-tls/src/ech/road.rs` | The hello goes plain, and the name is asked again 30 s later; the hello goes plain on a new connection, and the name is left alone for 5 minutes (`strict`: the connection fails) |
+| Unless `PODSSH_ECH=no`: the read of a name's `HTTPS` record; the answer to a sealed hello (T-642) | 4 s, 1.5 s under `auto` (T-1173); 10 s, or the step's bound when it is less | `READ_WITHIN`, `SEALED_WAIT`, `PodUtils/podcrates:crates/pod-tls/src/ech/road.rs`; `AUTO_READ`, `crates/podssh-ws/src/ech.rs` | The hello goes plain, and the name is asked again 30 s later; the hello goes plain on a new connection, and the name is left alone for 5 minutes (`strict`: the connection fails) |
 | The addresses of a source with another after it: the cache's, or those of DNS over HTTPS before an old address | 4 s | `SOURCE_WAIT`, `PodUtils/podcrates:crates/pod-core/src/dial.rs` | "no address of this source answered within 4 s", and the next source; DNS over HTTPS ends 4 s before the step's limit, for the old address |
 | The SSH handshake, the time of the host key's question left out (T-588) | `ConnectTimeout`, 60 s when none is set; a line 10 s in | `crates/podssh-ssh/src/handshake.rs` | "HOST: the SSH handshake did not finish within N s: " and what came (no byte, another service's line, or the version line and the last message each way; through a node, the bytes of its layer and its channel), exit 255 |
 | Nothing from the relay | 90 s | `DEFAULT_IDLE_TIMEOUT`, `crates/podssh-ws/src/client.rs` | "no data from the relay for 90s": the session ends |

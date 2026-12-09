@@ -581,8 +581,9 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   `PODSSH_QUIC=yes` races it to each relay host, at its offered port or its
   own; `no` to none; another word to none. A caller's own TLS configuration
   takes no QUIC.
-- **Encrypted Client Hello, when the user asks for it** (T-642, GitHub
-  #140). With `PODSSH_ECH=yes`, or `ECH yes` in the settings file, each TLS
+- **Encrypted Client Hello, `auto` by default** (T-642, GitHub #140; the
+  default since T-1173, GitHub #400). With `PODSSH_ECH` unset, `auto`, `yes`,
+  or `ECH auto` or `ECH yes` in the settings file, each TLS
   connection that podssh opens by a name (the relay hosts, the mint, the
   HTTP/2 road, and each other HTTPS request of a run) seals the name inside
   the hello where the name's `HTTPS` record (RFC 9460) publishes a list in
@@ -590,7 +591,9 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   (`cloudflare-ech.com` in Cloudflare's lists). The record is read before
   the connection, from the resolvers of DNS over HTTPS in their order, by
   their JSON API or RFC 8484's wire form, through `HTTPS_PROXY` as each
-  road dials (by the resolver's name first), 4 s at most, and kept for its
+  road dials (by the resolver's name first), 4 s at most (1.5 s under
+  `auto`, whose bound holds even where a resolver does not keep to its
+  deadline), and kept for its
   TTL (30 s at least, 300 s with none, a day at most); a name with no list,
   or whose read failed, goes plain and is asked again 30 s later; one read
   of a name goes at a time. HPKE is podssh's own (X25519 and HKDF-SHA256,
@@ -600,11 +603,20 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   none, a reset, no answer within 10 s) goes on with a plain hello, which
   names the host, and the name is left alone for 5 minutes. `strict` sends
   no plain hello to a name that was to be sealed: the connection fails, with
-  why. `no`, unset or empty: nothing is read and nothing sealed, the
-  default. Another word is refused (78). A proxy is still given the host's
+  why. Under `auto` no record is read for a name of a reserved suffix
+  (`.test`, `.example`, `.invalid`, `.localhost`, `.local`, `.internal`,
+  `.lan`, `.home.arpa`, `.onion`, `.alt`, and `example.com`, `.net`,
+  `.org`) or for a name that `--relay-addr` or `PODSSH_RELAY_ADDR` pins, and
+  the VLESS road of `--early-data` keeps its own hello, as before; `yes`
+  reads each name. No list, a read that failed or took too long, and a
+  refusal each give a plain hello under `auto` and `yes`, never an error.
+  `no`: nothing is read and nothing sealed. Another word is refused (78).
+  A library's caller (podvm's facade) gets `no` until it sets a choice. A proxy is still given the host's
   name in its CONNECT, and the address, the times and the sizes stay as they
   were: what ECH hides is the name in the hello, from what reads hellos on
-  the way. Never to an address, nor with a caller's own TLS configuration;
+  the way. A proxy or a box that ends TLS sees each name, and a sealed hello
+  to it fails over to a plain one: nothing here is a claim of stealth.
+  Never to an address, nor with a caller's own TLS configuration;
   not on a hop of `ssh+tls://`, whose TLS runs over a stream that is open
   already. `doctor`'s line `ech` says what it did.
 - **`--forwarder TEMPLATES` reaches the first hop through other products'
@@ -3570,7 +3582,8 @@ that prints `http://localhost:PORT` for a login opens it on the client and its c
   (`existing`, `browser` or `firefox`; default: `PODSSH_H2_SHAPE`, else
   `existing`) sets the shape that `podssh-ws`'s `h2_road` sends, on `ssh`,
   `proxy` and `doctor`, and a line `http2 shape` names its SETTINGS and window
-  when it is set; `PRIORITY` frames and padded `DATA` are recorded in the
+  when it is set, and says `existing` when it is not (the road of each
+  session sends `pod-ws`'s own SETTINGS); `PRIORITY` frames and padded `DATA` are recorded in the
   shape and are not sent through h2 0.4, which the line says. A word that is
   not one refuses the run (64). The default session road is the WebSocket
   upgrade of HTTP/1.1, which does not read it; the relay role's road is
@@ -3584,10 +3597,12 @@ that prints `http://localhost:PORT` for a login opens it on the client and its c
   carried its session.
 - **The line `ech`** (T-642), in the section `relay`, after `http2`: what
   Encrypted Client Hello did for the same host at the connection of its
-  `/health`, read from what the run kept, with no connection of its own:
-  `off`, as by default; the name went sealed, and whether with the server's
-  retry configs; or why its hello named it (no list in its `HTTPS` record,
-  a read that failed, a refusal, or the 5 minutes after one). It is `ok`, a
+  `/health`, read from what the run kept, with no connection of its own.
+  It names the run's choice (`auto` by default, `yes`, `no` or `strict`)
+  and whether the host publishes a list in its `HTTPS` record (T-1173);
+  then the name went sealed, and whether with the server's retry configs;
+  or why its hello named it (no list, a read that failed or that `auto` did
+  not make, a refusal, or the 5 minutes after one). It is `ok`, a
   fact; `????` when no connection to the host was made; `FAIL` when
   `PODSSH_ECH=strict` sent no plain hello.
 - **The section `burst`** (T-747, the block "satmux 7" of PodUtils/podnet#438),
@@ -8383,8 +8398,8 @@ the default relay hosts, T-607, and with auto a rank in a session's
 background, T-608),
 `DoctorJobs` (1 to 64, as `doctor --jobs`, T-511), `RelayKeys` (keys
 of a signed list of relay deployments, as `PODSSH_RELAY_KEYS`; each line
-adds, T-346) and `ECH` (yes, no or strict, as `PODSSH_ECH`: Encrypted
-Client Hello, T-642). It has `Keyword value` lines, `Keyword=value` too, and `#`
+adds, T-346) and `ECH` (auto, yes, no or strict, as `PODSSH_ECH`: Encrypted
+Client Hello, T-642; `auto` by default, T-1173). It has `Keyword value` lines, `Keyword=value` too, and `#`
 comments, read as an `ssh_config` line is; the first value of a keyword
 wins. The file is the one that `PODSSH_SETTINGS` names, an absolute path
 that must exist (`none` reads none); else the first that exists of

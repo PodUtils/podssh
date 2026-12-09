@@ -458,7 +458,7 @@ command line in `crates/podssh-cli/src/ssh/x11.rs:1-167`, the flags at
   this Xvfb takes an untrusted cookie of `xauth` at all
   (`scripts/interop-x11.sh:37-51`): env when it does not, a failure when it
   does and podssh's `-X` fails.
-- `docs/cli.md:1217-1240`, a note of the manual and the variable `XAUTHORITY`
+- `docs/cli.md:1229-1252`, a note of the manual and the variable `XAUTHORITY`
   say what the flags do, and the risk of `-Y`.
 - `cargo test -p podssh-ssh`: 155 passed; `cargo test -p podssh-cli`:
   577 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -492,7 +492,7 @@ AF_UNIX.
   (`crates/podssh-cli/src/flags.rs`, lines 215-220 at `97146aa`). Read: `-o LocalForward` and
   `-o DynamicForward` too (`crates/podssh-cli/src/ssh/options.rs`, lines 185-189 at `97146aa`).
 - Read: `AGENTS.md:419-447` (no bind, no listen),
-  `docs/target-environment.md:99-103` (rule 3), `SECURITY.md:278-313` ("Nothing
+  `docs/target-environment.md:99-103` (rule 3), `SECURITY.md:280-315` ("Nothing
   listens") and `README.md:48-57` state the rule from before the ruling.
   `docs/design.md:1483-1485` already allows a local listener for `pipe` after
   a probe.
@@ -588,7 +588,7 @@ box fails.
 (`crates/podssh-cli/src/pipe/listen.rs`), which `-L` and `-D` can share.
 The refusals of `-L` and `-D` say "podssh ssh opens no local listener yet"
 and name `podssh pipe tcp-listen:` (`crates/podssh-cli/src/flags.rs`, lines 215-220 at `97146aa`,
-`crates/podssh-cli/src/ssh/options.rs`, lines 185-189 at `97146aa`). `SECURITY.md:278-313` and
+`crates/podssh-cli/src/ssh/options.rs`, lines 185-189 at `97146aa`). `SECURITY.md:280-315` and
 `README.md:48-57` state the ruling now, as `AGENTS.md:419-447` and
 `docs/target-environment.md:99-103` did already.
 
@@ -1014,7 +1014,7 @@ and the lines of `-v` at `crates/podssh-ssh/src/run.rs:244`.
   -W` through OpenSSH's sshd to a TCP echo server, 262144 bytes each way) and
   `pty.forwards` (`scripts/interop-pty.py`, `~#` in a session with `-R
   0:127.0.0.1:2201`).
-- `docs/cli.md:982-989` and the manual's note of `-t` say what `~#` and `-v`
+- `docs/cli.md:994-1001` and the manual's note of `-t` say what `~#` and `-v`
   print.
 - `cargo test -p podssh-ssh`: 158 passed; `cargo test -p podssh-cli`:
   578 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -1640,7 +1640,7 @@ the SOCKS form gives a server whose egress is closed a way out through the clien
 
 - Read: `crates/podssh-cli/src/ssh/forward.rs` line 43 at `6f6eda2` says "a Unix socket is not
   carried yet", and its line 49 says "the server's SOCKS proxy (-R [bind_address:]port) is not
-  carried yet", for a spec of one or two fields (its lines 45-54); `docs/cli.md:1148-1149` and
+  carried yet", for a spec of one or two fields (its lines 45-54); `docs/cli.md:1160-1161` and
   `crates/podssh-cli/src/man/notes_ssh_more.rs:6-7` say so too. `TODO/forwarding.md:52-54` says
   "until a later step" of both, in T-035.
 - Read: `RemoteForward` holds a port and a `host:host_port` only
@@ -1784,7 +1784,7 @@ With `--persist -N`, a forward outlives a lost link: its listener stays bound an
 
 ## Premise
 
-- Read: `-L` and `-D` keep their listeners across a loss, and a refused `-R` is asked again for 2 minutes at most (`docs/cli.md:769-774`). T-042 and T-391 did this.
+- Read: `-L` and `-D` keep their listeners across a loss, and a refused `-R` is asked again for 2 minutes at most (`docs/cli.md:781-786`). T-042 and T-391 did this.
 - Read: `~#` lists "the forwards of the session, with what each carried" (`crates/podssh-ssh/src/escape.rs:18`); T-041 counts connections and bytes and says nothing of state.
 - Not verified: which of the existing tables holds a place for a state; the reading of `crates/podssh-cli/src/ssh/persist.rs` and `crates/podssh-ssh/src/forward.rs` settles it.
 - mole's own policy is one integer that is also the supervision switch, so `0` supervises nothing after the first dial (davrodpin/mole:tunnel/tunnel.go:344-379). Do not copy that: the state word and the retry policy stay two things.
@@ -1793,7 +1793,7 @@ With `--persist -N`, a forward outlives a lost link: its listener stays bound an
 
 1. One enum for each forward: `bound` (listener or request made, no link), `waiting` (link lost, asking again), `up`, `refused` (with the server's reason when it gave one). Keep it in the forward's own atomics beside T-041's counts; no lock on the data path.
 2. Show it in `~#` and in the end-of-run `-v` lines of T-041, and in the machine-readable result of T-054 where the forwards are listed.
-3. Each change of state of a forward of `--persist` is one line on stderr, the line that names the hop that broke (`docs/cli.md:779-780`) extended with the forward.
+3. Each change of state of a forward of `--persist` is one line on stderr, the line that names the hop that broke (`docs/cli.md:791-792`) extended with the forward.
 4. Same commit: the manual (`~#`), `docs/cli.md`.
 5. Do not add a named tunnel record or a per-forward fail action: `ssh_config` names forwards, and `ExitOnForwardFailure` is the one policy. If a tester asks for a second, it is a new entry.
 

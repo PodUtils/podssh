@@ -5,6 +5,8 @@
 //! connecting somewhere else. Each command that reaches the relay starts
 //! here, so a settings file that cannot be read is refused here (78).
 
+use podssh_ws::ech::Choice;
+
 use crate::relay_settings::Refusal;
 
 /// Environment variable with pins, `HOST=IP[,HOST=IP...]`.
@@ -27,8 +29,9 @@ pub fn apply(flag: Option<&str>) -> Result<(), Refusal> {
         pins.extend(more.map_err(|e| Refusal::config(format!("{}: RelayAddr {}: {e}", value.at, value.text)))?);
     }
     podssh_ws::resolve::set_pins(pins);
-    // Encrypted Client Hello, when the variable or the file asks for it (T-642).
-    podssh_ws::ech::set_mode(ech_mode(file)?);
+    // Encrypted Client Hello: the variable's or the file's word, else auto
+    // (T-642, T-1173).
+    podssh_ws::ech::set_choice(ech_choice(file)?);
     // The addresses that carried a session, which the dialer asks after the
     // system resolver fails (T-344), and the TLS groups that servers took.
     podssh_relay::addresses::install();
@@ -41,16 +44,17 @@ pub fn apply(flag: Option<&str>) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// The mode of Encrypted Client Hello: `PODSSH_ECH`, else the settings
-/// file's `ECH`, else off. A word of either that is none of its own is a
-/// configuration error, before anything connects.
-fn ech_mode(file: &crate::settings::Defaults) -> Result<podssh_ws::ech::Mode, Refusal> {
-    if let Some(mode) = podssh_ws::ech::mode_from_env().map_err(Refusal::config)? {
-        return Ok(mode);
+/// The choice of Encrypted Client Hello: `PODSSH_ECH`, else the settings
+/// file's `ECH`, else `auto` (T-1173): sealed where the host publishes a
+/// list, a plain hello where it has none. A word of either that is none of
+/// its own is a configuration error, before anything connects.
+fn ech_choice(file: &crate::settings::Defaults) -> Result<Choice, Refusal> {
+    if let Some(choice) = podssh_ws::ech::choice_from_env().map_err(Refusal::config)? {
+        return Ok(choice);
     }
-    let Some(value) = &file.ech else { return Ok(podssh_ws::ech::Mode::Off) };
-    podssh_ws::ech::Mode::parse(Some(value.text.as_str()))
-        .map(Option::unwrap_or_default)
+    let Some(value) = &file.ech else { return Ok(Choice::Auto) };
+    Choice::parse(Some(value.text.as_str()))
+        .map(|choice| choice.unwrap_or(Choice::Auto))
         .map_err(|why| Refusal::config(format!("{}: ECH {:?}: {why}", value.at, value.text)))
 }
 

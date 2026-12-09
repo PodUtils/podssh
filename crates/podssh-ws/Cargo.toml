@@ -90,7 +90,9 @@ pod-testkit = { git = "https://github.com/PodUtils/podcrates", tag = "v0.91.0", 
 # The doctor is async because it may be asked to perform a handshake, and
 # the plants that assert `????` rather than `ok` have to drive it as a caller
 # would. `macros` is what makes `#[tokio::test]` exist.
-tokio = { workspace = true, features = ["macros", "rt"] }
+# `test-util` gives a paused clock: the bound of ECH's read under `auto` is
+# measured with no wait (T-1173).
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 # The live handshake test drives the same `tokio-rustls` connector the
 # library uses, rather than re-deriving one, so what is proven is what ships.
 tokio-rustls = { workspace = true }

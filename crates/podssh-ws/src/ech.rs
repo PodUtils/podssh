@@ -4,16 +4,16 @@
 //! goes sealed inside the ClientHello, and the hello in the clear names the
 //! list's public name (`cloudflare-ech.com` in Cloudflare's).
 //!
-//! **Only when the user asks for it** (`PODSSH_ECH`, or the settings file's
-//! `ECH`): the record is read before the session's connection, which behind
-//! a proxy no resolver of podssh's makes otherwise (the call of T-642's
-//! Decision, for the operator to confirm under Q86). The list is read from
-//! the resolvers of DNS over HTTPS through the same proxy
-//! ([`crate::resolve::doh_https`], pod-dns's reader), once for each name
-//! and TTL. The dial is
-//! podssh's ([`crate::dial::dialer`]).
+//! **`auto` by default for the command line** (T-1173, GitHub #400): the
+//! record is read before the session's connection, through the same proxy
+//! ([`crate::resolve::doh_https`], pod-dns's reader), once for each name and
+//! TTL. `auto` is pod-tls's `On` with podssh's bounds ([`Choice::Auto`]): a
+//! read within [`AUTO_READ`], none for a reserved or a pinned name, and a
+//! plain hello wherever no list was read. A library's caller gets off until
+//! it sets a choice. The dial is podssh's ([`crate::dial::dialer`]).
 
 use std::net::SocketAddr;
+use std::sync::{PoisonError, RwLock};
 use std::time::Duration;
 
 use pod_core::{BoxFuture, Target};
@@ -31,15 +31,93 @@ pub const ECH_ENV: &str = "PODSSH_ECH";
 /// How the user asks for strict ECH, in the words of a refusal.
 pub const STRICT: &str = "PODSSH_ECH=strict";
 
-/// [`Mode::parse`] of this process's variable, its name in a refusal.
-pub fn mode_from_env() -> Result<Option<Mode>, String> {
-    Mode::parse(std::env::var(ECH_ENV).ok().as_deref()).map_err(|why| format!("{ECH_ENV}: {why}"))
+/// The bound of the read of a name's record under [`Choice::Auto`]: a
+/// resolver that does not answer costs a run this, not pod-tls's 4 s.
+pub const AUTO_READ: Duration = Duration::from_millis(1500);
+
+/// What the user chose, in podssh's words. `Auto` and `Yes` are pod-tls's
+/// [`Mode::On`]; `Auto` adds podssh's bounds, as it is the default and no
+/// one asked for it: a short read, no read for a reserved or a pinned name,
+/// and VLESS's early data keeps its road.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    /// The default of the command line: sealed where a list was read.
+    Auto,
+    /// Asked: sealed where a list was read, with pod-tls's own bounds.
+    Yes,
+    /// Each hello names its host, and no record is read.
+    No,
+    /// As `Yes`, but no plain hello goes to a name that was to be sealed.
+    Strict,
 }
 
-/// Set the process's mode: a command does, from [`ECH_ENV`], then its
-/// settings file.
+impl Choice {
+    /// The choice of a word of [`ECH_ENV`] or of the settings file's `ECH`:
+    /// `None` for none or an empty one; another word is refused, with the
+    /// words that it takes.
+    pub fn parse(value: Option<&str>) -> Result<Option<Choice>, String> {
+        let word = value.map(|v| v.trim().to_ascii_lowercase());
+        if word.as_deref() == Some("auto") {
+            return Ok(Some(Choice::Auto));
+        }
+        match Mode::parse(word.as_deref()) {
+            Ok(mode) => Ok(mode.map(Choice::of)),
+            Err(_) => Err("give auto, yes, no or strict".into()),
+        }
+    }
+
+    /// The choice that `mode` is, where nothing says `auto`.
+    pub fn of(mode: Mode) -> Choice {
+        match mode {
+            Mode::Off => Choice::No,
+            Mode::On => Choice::Yes,
+            Mode::Strict => Choice::Strict,
+        }
+    }
+
+    /// pod-tls's mode of the choice.
+    pub fn mode(self) -> Mode {
+        match self {
+            Choice::Auto | Choice::Yes => Mode::On,
+            Choice::No => Mode::Off,
+            Choice::Strict => Mode::Strict,
+        }
+    }
+
+    /// The word, as [`ECH_ENV`] takes it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Choice::Auto => "auto",
+            Choice::Yes => "yes",
+            Choice::No => "no",
+            Choice::Strict => "strict",
+        }
+    }
+}
+
+/// The choice that a command set ([`set_choice`]).
+static CHOICE: RwLock<Option<Choice>> = RwLock::new(None);
+
+/// [`Choice::parse`] of this process's variable, its name in a refusal.
+pub fn choice_from_env() -> Result<Option<Choice>, String> {
+    Choice::parse(std::env::var(ECH_ENV).ok().as_deref()).map_err(|why| format!("{ECH_ENV}: {why}"))
+}
+
+/// [`choice_from_env`] as pod-tls's mode.
+pub fn mode_from_env() -> Result<Option<Mode>, String> {
+    choice_from_env().map(|choice| choice.map(Choice::mode))
+}
+
+/// Set the process's choice: a command does, from [`ECH_ENV`], then its
+/// settings file, else [`Choice::Auto`].
+pub fn set_choice(choice: Choice) {
+    *CHOICE.write().unwrap_or_else(PoisonError::into_inner) = Some(choice);
+    tls::context().ech().set_mode(choice.mode());
+}
+
+/// Set the process's mode, as a library's caller does: `On` is `yes`.
 pub fn set_mode(mode: Mode) {
-    tls::context().ech().set_mode(mode);
+    set_choice(Choice::of(mode));
 }
 
 /// The process's mode: the one set, else the variable's, else off.
@@ -47,10 +125,57 @@ pub fn mode() -> Mode {
     tls::context().ech().mode()
 }
 
+/// The process's choice: the one set, while the context's mode is still
+/// its own; else the choice that the context's mode is.
+pub fn choice() -> Choice {
+    choice_for(mode())
+}
+
+/// The choice that the context's `mode` is: the one set when it agrees.
+pub fn choice_for(mode: Mode) -> Choice {
+    match *CHOICE.read().unwrap_or_else(PoisonError::into_inner) {
+        Some(choice) if choice.mode() == mode => choice,
+        _ => Choice::of(mode),
+    }
+}
+
+/// Why `auto` reads no record for `name`: a name of a reserved suffix
+/// (RFC 2606, RFC 6761, RFC 8375 and the like), which no public zone holds,
+/// or one whose address `--relay-addr` gave, as its DNS is not used.
+pub fn not_read(name: &str) -> Option<&'static str> {
+    if reserved(name) {
+        return Some("no read under ECH auto: the name is of a reserved suffix");
+    }
+    if !crate::resolve::pinned(name).is_empty() {
+        return Some("no read under ECH auto: --relay-addr or PODSSH_RELAY_ADDR gives its address");
+    }
+    None
+}
+
+/// The suffixes that no public zone holds a record of.
+const RESERVED: [&str; 10] =
+    ["test", "example", "invalid", "localhost", "local", "internal", "lan", "home.arpa", "onion", "alt"];
+/// The names of RFC 2606 under public suffixes.
+const EXAMPLES: [&str; 3] = ["example.com", "example.net", "example.org"];
+
+/// Whether `name` is of a suffix in [`RESERVED`] or [`EXAMPLES`].
+pub fn reserved(name: &str) -> bool {
+    let name = name.trim_end_matches('.').to_ascii_lowercase();
+    let under = |suffix: &str| name == suffix || name.ends_with(&format!(".{suffix}"));
+    RESERVED.iter().chain(EXAMPLES.iter()).any(|suffix| under(suffix))
+}
+
 /// Whether a connection to `server_name` under `trust` is to be sealed in
 /// this process.
 pub fn wanted(server_name: &str, trust: &Trust) -> bool {
     tls::context().ech().wanted(server_name, trust)
+}
+
+/// Whether a road that has a hello of its own (VLESS's early data) gives
+/// way to ECH: where the user asked for ECH, not under the default `auto`,
+/// which leaves that road as it was before ECH.
+pub fn asked_for(server_name: &str, trust: &Trust) -> bool {
+    choice() != Choice::Auto && wanted(server_name, trust)
 }
 
 /// What ECH did for `name`'s last connection in this process.
@@ -88,6 +213,35 @@ pub struct Records(pub ProxyChoice);
 
 impl pod_tls::ech::Records for Records {
     fn ech_list<'a>(&'a self, name: &'a str, deadline: Instant) -> BoxFuture<'a, Result<Option<Published>, String>> {
-        Box::pin(crate::resolve::doh_https(name, &self.0, deadline))
+        let auto = choice() == Choice::Auto;
+        Box::pin(read_within(auto, name, deadline, move |deadline| crate::resolve::doh_https(name, &self.0, deadline)))
     }
 }
+
+/// The read of `name`'s list by `read`, before `deadline`; under `auto`,
+/// none for a name of [`not_read`], and before [`AUTO_READ`] from now.
+/// The reader takes the deadline too; the bound here holds where it would
+/// not, so that no read delays a connection past it.
+async fn read_within<F, Fut>(auto: bool, name: &str, deadline: Instant, read: F) -> Result<Option<Published>, String>
+where
+    F: FnOnce(Instant) -> Fut,
+    Fut: std::future::Future<Output = Result<Option<Published>, String>>,
+{
+    let deadline = match auto {
+        true => {
+            if let Some(why) = not_read(name) {
+                return Err(why.to_string());
+            }
+            deadline.min(Instant::now() + AUTO_READ)
+        }
+        false => deadline,
+    };
+    match tokio::time::timeout_at(deadline, read(deadline)).await {
+        Ok(read) => read,
+        Err(_) => Err("no resolver answered in time".to_string()),
+    }
+}
+
+#[cfg(test)]
+#[path = "ech_tests.rs"]
+mod tests;
