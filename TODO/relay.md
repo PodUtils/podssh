@@ -8744,6 +8744,48 @@ the relay role). The failing assertion was not kept. A test that fails at random
 
 `cargo test -p podssh-relay --features serve,plain-ws --test relay_serve_h2` passes 100 runs in a row.
 
+## Correction
+
+The race is not on the wire: the role answers each case of the test one way. With a key it resets the stream before any
+header (`crates/podssh-relay/src/serve/http2/stream.rs:176-181`, `refused` at `:207-212`); with none it sends the
+status, then the words with END_STREAM (`refuse` at `:76-82`, `answer` at `:315-331`). The client sent END_STREAM with
+its CONNECT (`ask`, `send_request(request, body.is_empty())`), so no drop of a stream's handle adds a second reset, and
+the connection sends a GOAWAY only after 120 s with no stream (`http2/mod.rs`, `IDLE`). No global of the role is on this
+path; each `Tls::start` has a role of its own.
+
+The cause is in the test file at `fcc756b`. Two tests started their role under one tag, `"refused"`: the 502 test
+(`crates/podssh-relay/tests/relay_serve_h2.rs:206`, since T-1121) and this one (`:472`, added by T-1143). `Tls::start`
+wrote each role's CA, a new one each time (`tests/h2_certs/mod.rs`, `certificates`), to
+`$TMPDIR/podssh-relay-serve-h2-PID-TAG/root.pem` (`:65`), and `Drop` removed that directory (`:119`). libtest runs the
+tests of the file in name order on parallel threads, and these two names are the first two, so they start together.
+Where one test wrote its CA after the other's write and before the other's handshake, or ended and removed the
+directory first, the other read the wrong CA, or none: this test's `h2_client` panics at `config_for(...).unwrap()`
+(`:303`) or at the handshake's `unwrap()` with an unknown issuer (`:307`), which is no assertion of the test, so no
+assertion message was kept; the 502 test instead fails its wait for the line, as its connect fails on TLS before the
+role sees it. pod-tls keeps one configuration for each trust by the file's time and length (`kept.rs` of podcrates
+`v0.91.0`), so a CA written within the same tick of the clock with the same length is served from the cache under the
+other test's CA as well. The comment above `a_wrong_token_gets_the_role_s_refusal_on_the_road` named this very fault,
+and asked each test for a tag of its own; T-1143 reused one.
+
+## Decision
+
+The directory of each start is made unique by the harness, not by the choice of a tag: `cleanup::fresh`
+(`crates/podssh-relay/tests/cleanup/mod.rs`) makes `PREFIX-PID-N-TAG` with a counter of the process and `create_dir`,
+which refuses a name that exists (also one of a process of another PID namespace with the same pid), and tries the next
+`N`, 1000 times at most. This test's tag becomes `"reset"` so that its files are told apart in the temporary directory.
+Lost: a new tag alone (the class stays: the next test that reuses a tag fails at random again); a test of distinct tags
+(a check of names, where the harness can make the fault impossible); a lock between the tests (it serialises them and
+hides the cause). The test's assertions are unchanged: each case is one outcome on the wire, so none is widened.
+
+## Done
+
+`Tls::start` takes its directory from `cleanup::fresh("podssh-relay-serve-h2", tag)`; the comment that asked for a tag
+of each test's own goes, as the harness now makes the name unique; this test's tag is `"reset"`. The role is not
+changed. UNVERIFIED: `cargo test -p podssh-relay --features serve,plain-ws --test relay_serve_h2` 100 runs in a row, and
+the test alone 100 runs in a row (`-- --exact a_refused_connect_with_a_key_is_reset_and_without_one_says_its_status`),
+which never failed alone, since the other test of the tag is what it raced; clippy `-D warnings` on the tests of
+podssh-relay with `serve,plain-ws`.
+
 # T-1206: A hostc server that the user names (`PODSSH_HOSTC=URL`) has its tunnel names worded as localhost.run's
 
 **Source:** the draft of T-1204 (the log of `hostc interop` at `9f2d6ef`), 2026-12-09
