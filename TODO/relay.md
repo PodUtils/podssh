@@ -8653,3 +8653,82 @@ cargo test -p podssh-cli --lib relay_rank
 
 Partial, 2026-12-09: held by the second lead (the session started 2026-12-09 09:47 UTC, COORD-173, #411); work in progress.
 
+# T-1202: `--lease-file` and a relay session budget, the settings that pod-relay v0.91.0 offers
+
+**Source:** the take of podcrates `v0.91.0`, 2026-12-09 (the worker's notes)
+**Category:** feature
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`pod_relay::Settings` has `lease` (a lease file of the relay, `Origin::Lease` of a token) and `session_budget` since
+`v0.90.0`. podssh sets both to none, so a user cannot give a lease or bound a session's time at the relay.
+
+## Premise
+
+- Read: `crates/podssh-relay/src/context.rs:93` sets `lease: None` and `crates/podssh-relay/src/context.rs:105` sets
+  `session_budget: None`.
+
+## Approach
+
+1. Read the two settings in `pod-relay` at the tag: what a lease file holds, what the budget bounds, and what the
+   relay answers at its end.
+2. Offer `--lease-file FILE` (and `PODSSH_LEASE_FILE`; the file read by `secret_file::read`, never in argv) and a
+   setting for the budget, where the relay role serves them (T-1080 asks the lease at the role).
+3. doctor and `status` name a token's origin `lease`; the manual and `docs/relay.md` say each.
+
+## Decision
+
+- **What the settings are.** Read at `pod-relay` v0.91.0 (`settings.rs`, `lease.rs`, `token.rs`, `relay.rs`): `lease`
+  is the text of one lease file (`pod-lease/1`, then base64url: the issuer's key, `nbf`, `exp`, a nonce, the audience
+  host, the target path and an Ed25519 signature). `token.rs` puts it, in the place of each token, in
+  `X-Relay-Lease`, to the audience host alone, with `Origin::Lease`; a text that is no lease, or a lease for another
+  host, is a token error that names the setting and never a byte of it. `token_given` is true with a lease, so no pool
+  is asked for more hosts. `session_budget` is a size in bytes (1 MiB or more) that lowers, and never raises, the
+  byte budget of each session of the run; text under 1 MiB or that is no size is ignored and the relay's budget
+  stays. At its end the relay closes the session as it does at its own cap: podssh's existing words of the near cap
+  and of the cut apply, and nothing new is said.
+- **The lease: `--lease-file FILE` on `ssh`, and `PODSSH_LEASE_FILE` for each command that reaches a relay.** The
+  flag wins. The file is read by `crate::secret_file::read` (T-1081), then its form is checked with
+  `Lease::read`; each refusal is one line of `SOURCE: why`, exit 78 (`EX_CONFIG`), as each secret file's is, naming
+  the file and never a byte. The text goes to a process-wide slot of `podssh_relay::context` (`give_lease`), as the
+  settings file's keys do, and `settings()` hands it to each context. The variable is read in `relays_from`, the one
+  function that each relay road calls, unless the flag already gave a lease. Lost: a flag on each verb (about twenty
+  tables copy `--relay-failover`; a lease is one use, so `ssh` is the one verb that a user means it for, and the
+  variable serves the others); `pod_relay::lease::read_file` (it follows a link that the user gives, which
+  `secret_file` refuses since T-1081); a settings-file key (a lease is one use: a key that names a file of an
+  old lease would fail the second run); putting the lease text in the variable (argv and environment of other
+  processes).
+- **`--lease-file` goes with `--carrier`'s refusals** (a node has no relay), as `--relay-failover` does, and is passed
+  on by `podssh containers`, as the other road flags are.
+- **The session budget: no new flag.** `PODSSH_SESSION_BUDGET` exists since T-137 and podssh's `cp`, `mv` and `ssh`
+  read it; `settings()` now gives the same variable to `Settings::session_budget` through
+  `Settings::session_budget_from`, so that the relay client's own sessions agree with podssh's. Lost: podnet's
+  `--relay-budget` spelling (a second flag for one value; the variable has the same rule), and a settings-file key
+  (`SessionBudget`: the variable is the one place that a test and a script already use).
+- **doctor, ping and `status`.** doctor and ping already have the `Origin::Lease` arm (the take). `status` read only
+  the variable and the cache, so its `token.source` is now `lease` when `PODSSH_LEASE_FILE` is set (a lease goes
+  before a token in `token.rs`); it does not read the file. Lost: reading and checking the file in `status` (a
+  read of a credential by a command that must be safe to run first).
+
+## Prove
+
+`cargo test -p podssh-relay --lib context` and a test of the flag's parse and refusal lines (`--test flag_table`).
+
+- UNVERIFIED: `cargo test -p podssh-relay --lib context` (the lease and the budget reach the settings; `Debug`
+  shows none), `cargo test -p podssh-cli --lib lease_file` (the table of the flag, the variable, the refusals and the
+  order), `cargo test -p podssh-cli --test flag_table`, `--lib man::` and `--test status`.
+- UNVERIFIED: a lease minted by `pod_relay::lease::mint` for a stand-in relay role is taken once at `podssh ssh
+  --lease-file`; the second use is refused by the relay (needs T-1080's role).
+
+## Done
+
+2026-12-09, a draft, UNVERIFIED: nothing was built or run. Done in the draft: `podssh_relay::context` (`give_lease`,
+`lease_given`, `settings()` gives `lease` and `session_budget`, a unit test), `podssh_relay::lease` (a re-export),
+`crates/podssh-cli/src/lease_file.rs` and its table test, `--lease-file` of `ssh` (`flags.rs`, `ssh/args.rs`,
+`ssh/resolve.rs`, `ssh/carried.rs`, `containers/list.rs`), `PODSSH_LEASE_FILE` (`relay_settings.rs`), `status`
+(`token.source` `lease`, a case of `tests/status.rs`), the manual (the flag row, `man/facts/lease.rs`, FILES) and
+`docs/relay.md` ("Tokens"). Waits: the build, the tests of Prove, and clippy.

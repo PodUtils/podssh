@@ -195,10 +195,14 @@ fn cache_state() -> Value {
     json!({ "from": from, "dirs": dirs, "passed": passed })
 }
 
-/// Where the token would come from, never the token: the variable, the
-/// cache entry of the first relay's deployment, or none.
+/// Where the token would come from, never the token: a lease file, the
+/// variable, the cache entry of the first relay's deployment, or none. A
+/// lease goes before a token (T-1202); its file is not read here.
 fn token_state(relays: &RelayList) -> Value {
     let key = token::token_key(relays.primary());
+    if var(crate::lease_file::ENV).is_some_and(|v| !v.trim().is_empty()) {
+        return json!({ "source": "lease", "for": null, "minted_at": null, "expires_ms": null, "usable": true });
+    }
     if var("PODSSH_RELAY_TOKEN").is_some() {
         return json!({ "source": "PODSSH_RELAY_TOKEN", "for": null, "minted_at": null, "expires_ms": null, "usable": true });
     }

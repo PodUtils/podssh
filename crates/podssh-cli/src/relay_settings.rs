@@ -78,6 +78,10 @@ pub fn relays_from(flag: Option<&str>, env: Option<String>, file: &Defaults) -> 
     if flag.is_none() && env.as_deref().is_some_and(|v| v.trim().is_empty()) {
         return Err(Refusal::config(format!("{} {EMPTY}", relay::RELAY_ENV)));
     }
+    // A lease that the flag gave stays; else the variable's file (T-1202).
+    if !podssh_relay::context::lease_given() {
+        crate::lease_file::install(None, std::env::var(crate::lease_file::ENV).ok())?;
+    }
     crate::relay_deployments::install(file)?;
     let pool = ranked(podssh_relay::pool::alternates(relay::default_relay_host()), file);
     // select_relays reads the variable only when there is no flag.

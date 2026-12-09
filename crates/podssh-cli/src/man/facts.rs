@@ -188,7 +188,7 @@ pub const VARIABLES: &[(&[&str], &str)] = &[
         &["PODSSH_SESSION_BUDGET"],
         "Lowers the bytes that podssh cp and mv carry in one relay session before they open a new one, \
       for a relay with smaller limits: a whole number of bytes, 1048576 at least. It never raises the \
-      budget of THE RELAY's session limits; another value is ignored.",
+      budget of THE RELAY's session limits; another value is ignored. It also bounds the sessions of the relay client.",
     ),
     (
         &["PODSSH_SHELL_ID"],
@@ -298,6 +298,7 @@ pub fn variables() -> impl Iterator<Item = &'static (&'static [&'static str], &'
         .chain(turn::VARIABLES)
         .chain(middleware::VARIABLES)
         .chain(ts::VARIABLES)
+        .chain(lease::VARIABLES)
         .chain(super::notes_devtunnel::VARIABLES)
         .chain(super::notes_gsr::VARIABLES)
         .chain(super::notes_serve_service::VARIABLES)
@@ -492,6 +493,7 @@ mod terminal;
 #[cfg(test)]
 mod tests;
 mod trust;
+mod lease;
 mod ts;
 // The TURN road's variables (T-621), apart for the length of roads.rs.
 mod turn;

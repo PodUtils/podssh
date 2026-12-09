@@ -72,6 +72,9 @@ pub struct SshArgs {
     pub tuic: Option<String>,
     /// `--hysteria FILE`: Hysteria 2 servers in place of the relay (T-580).
     pub hysteria: Option<String>,
+    /// `--lease-file FILE`: a lease of one use, sent in the place of a relay
+    /// token (T-1202).
+    pub lease_file: Option<String>,
     /// `--wstunnel URL` and `--wstunnel-secret-file FILE`: a wstunnel server
     /// in place of the relay, and what it checks of a client (T-441).
     pub wstunnel: Option<String>,
@@ -244,6 +247,7 @@ pub const ONCE: &[(&str, &str)] = &[
     ("stdio-forward", "give one HOST:PORT"),
     ("relay-host", "give the hosts as one comma list"),
     ("relay-failover", "give one mode"),
+    ("lease-file", "give one file"),
     ("relay-addr", "give the addresses as one comma list"),
     ("ca-file", "give one file"),
     ("forwarder", "give the forwarders as one comma list"),
@@ -386,6 +390,7 @@ impl SshArgs {
             relay_host: one("relay-host"),
             access_hosts: many("access-host"),
             relay_failover: one("relay-failover"),
+            lease_file: one("lease-file"),
             relay_addr: one("relay-addr"),
             ca_file: one("ca-file"),
             direct: flag("direct"),

@@ -338,6 +338,8 @@ pub mod relay_ends;
 // `podssh proxy` in the resumable layer at podssh's relay role, where it is
 // asked for and offered (T-173).
 pub mod relay_layer;
+// A lease of one use for one relay host, from a file (T-1202).
+pub mod lease_file;
 // The one reader of a file that holds a secret: no link, closed to others (T-1081).
 pub mod secret_file;
 // The notes of an opener that wants a Send sink, said by a caller whose sink

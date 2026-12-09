@@ -1206,3 +1206,4 @@ repository and CI).
 | [T-1197](ssh.md) | P3 | S | M10 | defect | open | `podssh agent remove FILE` keeps the certificate that `ssh-add FILE` added beside the key |
 | [T-1198](pipe.md) | P3 | S | M10 | defect | open | Ctrl-C and SIGTERM of `podssh proxy` and `podssh funnel`: their codes and lines, as `pipe` documents them |
 | [T-1199](cli.md) | P3 | S | M10 | chore | open | The smaller lines and documents of the third outside black-box pass |
+| [T-1202](relay.md) | P3 | S | M10 | feature | open | `--lease-file` and a relay session budget, the settings that pod-relay v0.91.0 offers |

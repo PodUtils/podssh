@@ -41,6 +41,7 @@ pub(super) fn flags(args: &SshArgs) -> Result<(), String> {
         (args.pair_file.is_some(), "--pair-file"),
         (args.relay_host.is_some(), "--relay-host"),
         (args.relay_failover.is_some(), "--relay-failover"),
+        (args.lease_file.is_some(), "--lease-file"),
         (args.relay_addr.is_some(), "--relay-addr"),
         (args.ca_file.is_some(), "--ca-file"),
         (args.direct, "--direct"),

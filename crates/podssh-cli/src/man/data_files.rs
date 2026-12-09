@@ -280,6 +280,14 @@ pub fn files() -> Vec<(Vec<String>, String)> {
                 .to_string(),
         ),
         (
+            vec!["the file of --lease-file".to_string()],
+            "A lease of one use for one relay host, which the issuer's key signed (pod-lease/1, then its base64url \
+             text): one line. podssh sends it in the place of a relay token, to its host alone, and the relay takes \
+             it once. podssh reads it as it reads each secret file (see below). A file that cannot be \
+             read, or that holds no lease, refuses the run (78), and never by its text. podssh never writes it."
+                .to_string(),
+        ),
+        (
             vec!["the file of --wstunnel-secret-file".to_string()],
             "What the wstunnel server of --wstunnel checks of a client: path-prefix PREFIX, the prefix that it \
              restricts its clients to, as letters, digits and -._~!$&'()*+,;=:@; credentials USER[:PASSWORD], \
@@ -418,7 +426,7 @@ fn secret_files() -> (Vec<String>, String) {
          --tunnel-token-file. They are the files of Cloudflare Access (PODSSH_CF_ACCESS_TOKEN_FILE, \
          PODSSH_CF_ACCESS_CLIENT_ID_FILE and PODSSH_CF_ACCESS_CLIENT_SECRET_FILE) and the secret of \
          --gsr-secret-file. They are the files of --via-auth-file, --chisel-auth-file, --wstunnel-secret-file, \
-         --turn-auth-file and --proxy-auth-file, and of --shadowsocks, --vless, --trojan, --hysteria, --tuic and \
+         --turn-auth-file, --lease-file and --proxy-auth-file, and of --shadowsocks, --vless, --trojan, --hysteria, --tuic and \
          --frp. They are PODSSH_IAP_TOKEN_FILE, PODSSH_EICE_CREDENTIALS_FILE, PODSSH_WARP_TEAM_TOKEN_FILE and a \
          service's --env-file. podssh reads one only when it is a regular file of yours that others cannot read: \
          on Unix no bit of 0077 in its mode, so 0600 or 0400. Its last name must be no symbolic link, and on Unix \

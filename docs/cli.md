@@ -3766,7 +3766,7 @@ before anything else; `podssh doctor` is the report that measures.
   `false` for the default's pool and null for a list that you named, and
   each list kept that does not hold, with why; T-346), `settings`
   (the path of podssh's settings file, or null), `pool`,
-  `token` (its source, the relay that it is for, its expiry, whether it can
+  `token` (its source: `lease`, `PODSSH_RELAY_TOKEN`, `cache` or `none`, the relay that it is for, its expiry, whether it can
   be used), `proxy` (the variable, `HOST:PORT` and the kind, `http` or
   `socks5`), `offline`, `attachment`, `stdin_tty`, `stdout_tty`,
   and `host` for a destination (its name in `known_hosts`, whether a key is
