@@ -22,6 +22,7 @@
 mod client;
 mod daemon;
 mod list;
+mod lockfile;
 mod model;
 mod place;
 mod start;

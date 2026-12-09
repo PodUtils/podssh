@@ -5691,6 +5691,51 @@ of jobs with no tmux fail on this host alone, by its guard on `rm` ("to remove .
 
 Each item: the true line or behaviour, the manual's sentence, or the removal of what is left; a test where they share a rule.
 
+## Decision
+
+- **Item 1.** `-p` is named, with the running mux's port from `KEY.flags` (`-p` joins the node's flags in `mux/took.rs`, so
+  `start` keeps it); where the file holds none the line says "the port of its own start". The same port is not named.
+  Lost: asking the master for its port (the control protocol has no such message), and refusing the start (the entry
+  says to keep the mux that is used).
+- **Item 3.** Keep the exit 0 and say so in the manual. The supervisor of `--restart` ends by its own code on a stop,
+  and writes `ended` and `exit 0`, which is true of it; a killed run writes none. Lost: recording a "stopped" mark (a new
+  field in the record, in `list`'s state and in `--json`), and writing no `exit` for a stop (it would drop the time of the
+  end, which `status` can give).
+- **Item 6, `sessions/NAME.sock.lock`.** The daemon removes the file as it ends, on Unix, while it holds the lock; each
+  start checks after its lock that the path still names the file that it holds (device and inode), and tries again, 4
+  times, else refuses. That closes the race that T-1068 kept the file for. Windows and a killed daemon keep the file.
+  Lost: leaving the file and saying so (the tester's leftover stays).
+- **Item 6, `mux stop`.** A socket that refuses the connection (`ConnectionRefused`, so no process listens) is removed
+  with `KEY.host` and `KEY.flags`, and the line says so; the exit stays 255, as for a mux that is not there. A timeout is
+  never swept: a busy master may be alive. A path that is no socket is left.
+- **Item 6, `detached/`.** A removal exists: `log::sweep` at each start of a run in the background removes each file
+  older than 30 days whose run runs no more, and FILES says so. The manual of `detached` now says it too. No `prune`
+  verb: the files that the tester saw were young. Lost: `detached prune`, a new verb, flag rows and a manual page for
+  what a start does.
+
 ## Prove
 
 `cargo test -p podssh-cli` of the targets of `mux`, `job`, `detached` and `session`.
+
+## Correction
+
+- UNVERIFIED by a build; read in the code at `e2ece038`:
+- Item 1: the line named "the connection flags" for `-p`, as the tester says; and the mux does not know its port, so
+  the line could not say which one it runs for. Both are changed (Decision).
+- Item 2: right; `queue::lost_line` guessed "as after a restart of the host". `fetch::lost_line` already had no cause.
+- Item 3: right, as the code writes `ended` and `exit` in `lock::ended` on the supervisor's own exit after a stop.
+- Item 4: wrong in part. `PODSSH_TITLE` (`man/facts/title.rs`) and the settings already say the process name, and
+  `detached` is named there; only the notes of `detached` lacked it, and `status`'s `title` line.
+- Item 5: wrong in part. FILES and `ssh`'s notes say `VERB-PID.log`; no text says `NAME.log`. The notes of `detached` and
+  `--detach-name` named no log, so the notes of `detached` now say it.
+- Item 6: `detached/` has a prune already (`log::sweep`, 30 days, in FILES); the rest is as seen. The session lock's
+  manual and `docs/cli.md` said that podssh never removes the file; changed with the code.
+
+## Done
+
+Draft. UNVERIFIED: no build, no test ran. Written: `mux/took.rs`, `mux/mod.rs`, `mux/unix.rs`, `mux/place.rs`,
+`mux/win_client.rs` (`runs_already` takes the running mux's flags line), `job/queue.rs`, `session/lockfile.rs` (new;
+`socket_lock` moved from `session/daemon.rs`), `man/notes_detached.rs`, `man/notes_mux.rs`, `man/data_files.rs`,
+`docs/cli.md`. Tests: `mux::tests`, `mux::took`, `mux::place`, `job::tests`, `session::tests`, `detach::tests`.
+Needs: `cargo test -p podssh-cli` of those, clippy, `cargo todo remap docs/cli.md` if a line cite moved, the Windows
+build of `mux/win_client.rs`, and a run against a mux killed with -9 and a session that ends.

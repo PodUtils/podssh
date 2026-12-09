@@ -78,3 +78,21 @@ fn a_bad_title_in_the_settings_file_is_refused_with_its_line() {
     let why = crate::settings::parse("Title two words\n", "f", None).unwrap_err();
     assert!(why.starts_with("f:1: Title \"two words\""), "{why}");
 }
+
+/// T-1225: the manual of `detached` names what a person sees: the title, the
+/// log's name, the exit of a stopped `--restart` run and the removal of old
+/// files, each in a sentence of at most 25 words.
+#[test]
+fn the_manual_of_detached_names_the_title_the_log_the_stop_and_the_removal() {
+    let notes = crate::man::notes::for_verb("detached").join(" ");
+    for says in [
+        "the name that ps shows for the run: pod-agent",
+        "detached/VERB-PID.log, never NAME.log",
+        "A --restart run that stop ended wrote its own end, so status gives the time and the exit 0.",
+        "removes the files of a run that ended more than 30 days ago",
+    ] {
+        assert!(notes.contains(says), "{says}");
+        let sentence = notes.split(". ").find(|s| s.contains(says)).unwrap_or(says);
+        assert!(sentence.split_whitespace().count() <= 25, "{sentence}");
+    }
+}

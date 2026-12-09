@@ -143,6 +143,18 @@ mod unix {
         let _ = std::fs::remove_file(flags_file(socket));
     }
 
+    /// Remove a dead master's socket and the files beside it; whether the
+    /// socket is gone. A path that is no socket is left.
+    pub fn forget(socket: &Path) -> bool {
+        use std::os::unix::fs::FileTypeExt;
+        let is_socket = socket.symlink_metadata().is_ok_and(|m| m.file_type().is_socket());
+        let gone = is_socket && std::fs::remove_file(socket).is_ok();
+        if gone {
+            forget_host(socket);
+        }
+        gone
+    }
+
     /// The file beside a socket that keeps the node's flags of its start
     /// (T-1156).
     fn flags_file(socket: &Path) -> PathBuf {
@@ -296,5 +308,28 @@ mod tests {
         ] {
             assert_eq!(host_in(text, &key(of)).as_deref(), host, "{text:?}");
         }
+    }
+
+    /// A dead master's socket and the files beside it go; a file that is no
+    /// socket stays (T-1225).
+    #[cfg(unix)]
+    #[test]
+    fn a_dead_masters_files_are_forgotten_and_a_plain_file_is_not() {
+        let dir = std::env::temp_dir().join(format!("podssh-mux-forget-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("h.sock");
+        drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
+        for ext in ["host", "flags"] {
+            std::fs::write(socket.with_extension(ext), "x\n").unwrap();
+        }
+        assert!(forget(&socket));
+        for name in ["h.sock", "h.host", "h.flags"] {
+            assert!(!dir.join(name).exists(), "{name}");
+        }
+        let plain = dir.join("p.sock");
+        std::fs::write(&plain, "x").unwrap();
+        assert!(!forget(&plain));
+        assert!(plain.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -20,6 +20,7 @@ use serde_json::Map;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, watch, Notify};
 
+use super::lockfile::socket_lock;
 use super::model::Model;
 use super::wire::{self, Op, Wait};
 use super::SessionArgs;
@@ -434,30 +435,5 @@ pub(super) fn unbound_line(line: &str, code: i32, socket_given: bool) -> String 
              one call, with none"
         ),
         _ => named,
-    }
-}
-
-/// The lock of a socket's file, `PATH.lock`, which the daemon holds for its
-/// life (T-392): two starts of one name could both find the path free, and
-/// the second, whose bind failed, would remove the first's socket, so that
-/// its session answered nobody. Another daemon's lock is a refusal (69); a
-/// lock that cannot be had lets the daemon go on as before. An abstract
-/// name of Linux and a named pipe of Windows have no file: their bind
-/// alone decides. The file stays after the daemon (T-1068), and the next
-/// start of the name takes it again: a removal would let a start that had
-/// opened it lock a file with no name, beside one that made a new file.
-pub(super) fn socket_lock(path: &str) -> Result<Option<pod_core::lock::FileLock>, String> {
-    if path.starts_with('@') || path.starts_with(r"\\.\pipe\") {
-        return Ok(None);
-    }
-    let lock = std::path::PathBuf::from(format!("{path}.lock"));
-    match crate::node_install::lock::try_hold(&lock) {
-        Ok(crate::node_install::lock::Tried::Held(file)) => Ok(Some(file)),
-        Ok(crate::node_install::lock::Tried::Taken(pid)) => Err(format!(
-            "{path}: another podssh session serves it{}, as it holds {}",
-            pid.map_or_else(String::new, |pid| format!(" (pid {pid})")),
-            lock.display()
-        )),
-        Err(_) => Ok(None),
     }
 }

@@ -196,10 +196,21 @@ fn a_second_daemon_of_a_socket_is_refused_while_the_first_holds_it() {
         }
     };
     drop(again);
-    // T-1068: the lock's file stays after each holder, and the second one
-    // above took the file that the first left; no list takes it for a
-    // session.
-    assert!(dir.join("w.sock.lock").is_file(), "the lock's file stays after its holder");
+    // T-1225: on Unix the ended holder removes the file, so none stays for
+    // a session that ended (T-1068 kept it); elsewhere it stays. No list
+    // takes it for a session either way.
+    assert_eq!(dir.join("w.sock.lock").exists(), cfg!(not(unix)), "the lock's file after its holder");
+    // A file that a start made anew under the same name is not the removed
+    // one's: a holder whose file was replaced removes nothing.
+    #[cfg(unix)]
+    {
+        let held = daemon::socket_lock(&path).unwrap();
+        std::fs::remove_file(dir.join("w.sock.lock")).unwrap();
+        std::fs::write(dir.join("w.sock.lock"), "").unwrap();
+        drop(held);
+        assert!(dir.join("w.sock.lock").is_file(), "a replaced lock file is not the holder's to remove");
+        std::fs::remove_file(dir.join("w.sock.lock")).unwrap();
+    }
     let found = place::all_in(std::slice::from_ref(&dir));
     assert!(found.sessions.is_empty(), "{:?}", found.sessions);
     assert!(daemon::socket_lock("@w").unwrap().is_none());

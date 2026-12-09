@@ -134,14 +134,15 @@ fn a_start_against_a_running_mux_names_what_it_did_not_take() {
         (&["start", "-v", "user@h"], &[], false),
         (&["start", "-L", "8080:db:5432", "-D", "1080", "user@h"], &["-L 8080:db:5432", "-D 1080"], true),
         (&["start", "--control-persist", "10m", "user@h"], &["--control-persist 10m"], false),
-        (&["start", "-p", "2222", "user@h"], &["the connection flags"], false),
+        (&["start", "-p", "2222", "user@h"], &["-p 2222"], false),
+        (&["start", "-p", "2222", "-4", "user@h"], &["-p 2222", "the connection flags"], false),
         (&["start", "--direct", "-D", "1080", "user@h"], &["-D 1080", "the connection flags"], true),
         (&["start", "--pair-file", "op.json", "--no-e2e", "user@h"], &["--pair-file op.json", "--no-e2e"], false),
     ];
     for (words, named, forward) in rows {
         let mut given = args(words);
         check(&mut given).unwrap();
-        let line = runs_already(&given, 42);
+        let line = runs_already(&given, 42, None);
         assert!(line.starts_with("podssh mux: the mux of user@h runs already (pid 42)"), "{words:?}: {line}");
         assert_eq!(line.contains("took none of"), !named.is_empty(), "{words:?}: {line}");
         for name in *named {
@@ -149,5 +150,29 @@ fn a_start_against_a_running_mux_names_what_it_did_not_take() {
         }
         assert_eq!(line.contains("podssh mux forward add -L SPEC user@h"), *forward, "{words:?}: {line}");
         assert!(!line.contains('\n'), "{words:?}: one line");
+    }
+}
+
+/// A `-p` that differs from the running mux's port says which port the mux
+/// serves; the same port is no news (T-1225).
+#[test]
+fn a_start_for_another_port_says_which_port_runs() {
+    #[rustfmt::skip]
+    let rows: &[(&[&str], Option<&str>, Option<&str>, bool)] = &[
+        (&["start", "-p", "22002", "user@h"], Some("-p 22001\n"), Some("it runs for port 22001, not for port 22002"), true),
+        (&["start", "-p", "22002", "user@h"], Some("--no-e2e\n"), Some("it runs for the port of its own start, not for port 22002"), true),
+        (&["start", "-p", "22002", "user@h"], None, Some("it runs for the port of its own start, not for port 22002"), true),
+        (&["start", "-p", "22001", "user@h"], Some("-p 22001\n"), None, false),
+        (&["start", "user@h"], Some("-p 22001\n"), None, false),
+    ];
+    for (words, ran, says, named) in rows {
+        let mut given = args(words);
+        check(&mut given).unwrap();
+        let line = runs_already(&given, 42, *ran);
+        assert_eq!(line.contains("took none of -p 22002"), *named, "{words:?}: {line}");
+        match says {
+            Some(text) => assert!(line.contains(text), "{words:?}: {line}"),
+            None => assert!(!line.contains("it runs for"), "{words:?}: {line}"),
+        }
     }
 }
