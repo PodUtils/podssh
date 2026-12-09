@@ -120,7 +120,8 @@ pub const RELAY: &[&str] = &[
      github.com:22 (--target HOST:PORT for another) that sends no byte. It times the dial, TLS and the upgrade, \
      the token's time left out, then --count pings; --rounds rounds, 3 by default, within 10 minutes. Before each \
      probe, a session with ?dial=lazy is answered by the relay with no dial of the target. The target leg is the \
-     difference of the two upgrades' medians, and the client leg the rest of the time to open. The hosts go \
+     difference of the two upgrades' medians, and the client leg the rest of the time to open. A target leg within \
+     the path's own spread reads as 0 ms; more --rounds narrow the spread. The hosts go \
      in the order of the share of probes that failed, then the median time to open, then its p95; two medians \
      within 50 ms or 10 % go in the order of their client leg. A line for each probe goes to stderr, and the \
      rank to stdout, best first, or as one object with --json. Each host of it has client_leg_ms and \
