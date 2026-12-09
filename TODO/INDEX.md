@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1137 entries: 1 open, 19 partial, 23 blocked, 1094 done.**
+**1139 entries: 3 open, 18 partial, 23 blocked, 1095 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 0 | 5 | 6 | 147 | 158 |
+| P1 | 2 | 4 | 6 | 148 | 160 |
 | P2 | 0 | 11 | 9 | 415 | 435 |
 | P3 | 1 | 3 | 8 | 528 | 540 |
-| **All** | 1 | 19 | 23 | 1094 | 1137 |
+| **All** | 3 | 18 | 23 | 1095 | 1139 |
 
 ## Entries
 
@@ -1170,7 +1170,7 @@ repository and CI).
 | [T-1161](ws.md) | P1 | S | M10 | defect | done | A host with no resolver: the first connect takes the pin or the cache at once, and the failure line names `--relay-addr` |
 | [T-1162](serve.md) | P1 | M | M10 | feature | done | `podssh up`: one command that makes a host a node of the net, as a service, with no sshd and no tailscaled |
 | [T-1163](mesh.md) | P1 | S | M10 | feature | done | A name that the net's document no longer has is refused in one line, and `podssh ssh NAME` needs no config file |
-| [T-1164](serve.md) | P1 | S | M10 | measurement | partial | The proof of `podssh up` on a fresh Debian host: the service, the reboot and the latency |
+| [T-1164](serve.md) | P1 | S | M10 | measurement | done | The proof of `podssh up` on a fresh Debian host: the service, the reboot and the latency |
 | [T-1165](resume.md) | P1 | L | M10 | feature | blocked | Sessions that survive a reboot: a record for each session, restored by `serve` at boot, and `--attach` that replays the missed output |
 | [T-1166](resume.md) | P1 | M | M10 | feature | done | One `SSH_AUTH_SOCK` for each session on the host, relayed to the operator's agent, and kept across a reconnect |
 | [T-1167](forwarding.md) | P1 | S | M10 | feature | done | A forward that keeps its listener through a loss by default, with one line for each state change |
@@ -1213,3 +1213,5 @@ repository and CI).
 | [T-1204](repo.md) | P2 | S | M10 | defect | done | `hostc interop` failed once at random: the node's tunnel was up, the client's CONNECT to its name got squid's 503 |
 | [T-1205](relay.md) | P2 | S | M10 | defect | done | `relay_serve_h2::a_refused_connect_with_a_key_is_reset_and_without_one_says_its_status` fails at random |
 | [T-1206](relay.md) | P3 | S | M10 | defect | done | A hostc server that the user names (`PODSSH_HOSTC=URL`) has its tunnel names worded as localhost.run's |
+| [T-1207](serve.md) | P1 | S | M10 | defect | open | `podssh up --service` leaves lingering off, so the node stops at the user's last logout and does not start at boot |
+| [T-1208](serve.md) | P1 | S | M10 | defect | open | `podssh ssh NAME` to a node that is offline waits on the DERP road with no limit and says nothing |

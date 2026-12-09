@@ -24,23 +24,23 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    `crates/podssh-cli/src/relay_serve/` change for fixes only, each told in COORD-169 (#405), until podssh takes
    `pod-relay-core` and `pod-relay-serve`; T-1135 waits for those tags. M5's `podssh serve` is on `main` (Q92); its
    entries stay `partial` for runs in the build image or the operator's real sandbox.
-4. **Partial entries** (24; each `## Done` names its next step). #390 is done (T-1152, T-1153); its lab numbers
+4. **Partial entries** (18; each `## Done` names its next step). #390 is done (T-1152, T-1153); its lab numbers
    wait for the owner's run on the next beta. Tests that failed at random: T-858, T-1109 (`-i KEY` once offered the plain key alone; a second
    sighting). M5's server: T-110 (its harness `servepty` runs in the build
    image) and T-248 (the doctor lines in the operator's two real sandboxes). The owner's request T-1076 (OpenRC and runit,
    PodUtils/podcrates#277). The migration and the release: T-684, T-446, T-847. Roads, pace and the mesh: T-106 (the
    operator's tailnet), T-666 (item 2 waits for podcrates), T-710, T-718 (a live Cloudflare Access account), T-876 (the
    plant in pod-link waits for Q88), T-1119 (COORD-165's chunk). Chores: T-791, T-793, T-809, T-820 (the rest awaits
-   podcrates). `podssh up`: T-1164 (the reboot, on a VM of the fleet). The second lead's: T-1173, T-1197, T-1199, T-1200
-   and T-1206 (item 8).
-5. **Blocked entries** (21; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox),
+   podcrates).
+5. **Blocked entries** (23; each `## Blocker` names who must act): T-113 (M5's exit in the operator's real sandbox),
    T-328 and T-376 (the operator's inputs), T-672 (a release of rustls), T-687 (the owner: stable first), T-899 (a
    devtunnel token for the live run, #215, #402), T-740 (a working Bare node, podcrates T-200), T-967 and T-1021
-   (operator rulings: "Questions for the operator"), T-304 (QUIC datagrams in `pod-iroh`, COORD-164 #387), T-1135 (the
-   relay crates' tags, #312), T-1155 (a node's takeover of its own slot, COORD-167 #403), T-1165 (`pod-session`'s
-   durable store, COORD-167), T-1174 (padding in `pod-e2e`), T-1179 (`pod_relay::reverse::node`'s `Exit`, COORD-167), T-1188 (a member's DERP key, COORD-172 #409), and
-   cfb's T-711, T-719, T-722, T-727 and T-729. Open: T-499 (connect-tcp once it is an RFC) and T-1080 (its start
-   condition, T-722).
+   (operator rulings: "Questions for the operator"), T-304 (QUIC datagrams in `pod-iroh`, COORD-164 #387), T-1080 and
+   T-1135 (the relay role and its crates are podcrates', #312), T-1155 (a node's takeover of its own slot, COORD-167
+   #403), T-1165 (`pod-session`'s durable store, COORD-167), T-1173 (the second lead's; its `## Blocker`), T-1174
+   (padding in `pod-e2e`), T-1179 (`pod_relay::reverse::node`'s `Exit`, COORD-167), T-1188 (a member's DERP key,
+   COORD-172 #409, PodUtils/podcrates@T-3856), and cfb's T-711, T-719, T-722, T-727 and T-729. Open: T-499 (connect-tcp once it
+   is an RFC), and T-1207 and T-1208, filed by T-1164's run (2026-12-09) and taken by the first lead.
 6. **Issues and the sessions of PodUtils.** The owner's hostile-network pass of 2026-12-07 on `v1.1.0-beta.3` filed
    GitHub #390 to #402, mapped to T-1152 to T-1177 (`TODO/issues.md`): #390's P0 (a resume moved a live session onto
    the last fallbacks) is T-1152 and T-1153; the P1s are a node's 409 (T-1154, T-1155), `mux` with a pair file and a
@@ -73,7 +73,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    T-1182, T-1177, T-1183, T-1187, T-1186, T-1189, T-1191 and T-1188 (its rest blocked on COORD-172) are on `main`, and
    so are the take of podcrates `v0.91.0`, T-1192, T-1193, T-1203, T-1196, T-1198, T-1195, T-1161, T-1157, and the
    second batch of 2026-12-09: T-1158, T-1166, T-1168, T-1172, T-1175, T-1184, T-1185, T-1201 and T-1202
-   (each draft's history stays on its `draft/<branch>`). No draft waits; no worker of the first lead runs. T-1205 is the second lead's `a03427a9`
+   (each draft's history stays on its `draft/<branch>`). No draft waits. The first lead takes T-1207 and T-1208 (filed 2026-12-09). T-1205 is the second lead's `a03427a9`
    (COORD-179, #417); the first lead's draft of it (`draft/w-t1205`) is dropped.
    A second lead (a session started 2026-12-09 09:47 UTC) takes none of them; it holds the third outside
    black-box pass of T-809 (funnel, share, proxy, pipe, chat, update and keygen, on `main`), and names each entry it takes here first: T-809's fifth outside black-box pass (agent, keygen, relay rank, doctor, ECH; T-1173, T-1197, T-1199, T-1200 and T-1206 merged; T-1195, claimed first by the first lead, released by COORD-176, #414); the pass filed T-1194 to T-1199, and T-1197's draft filed T-1200.
@@ -97,7 +97,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 
 ## Next
 
-In order: (1) read the gate of the newest push; a red job is the first task; (2) T-1164's reboot on a VM of the fleet;
+In order: (1) read the gate of the newest push; a red job is the first task; (2) T-1207 and T-1208 (P1, from T-1164's run on a VM of the fleet: lingering, and an offline node's DERP road);
 (3) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one (the next after `v0.91.0`
 unblocks T-1155, T-1165, T-1188 and T-1174 as it carries their asks); (4) T-858 and T-1109 wait for a second sighting;
 (5) a next outside black-box pass once the second lead's third pass lands (`agent` is not yet passed), with
@@ -115,7 +115,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1137 entries: 1 open, 19 partial, 23 blocked, 1094 done.
+`TODO/INDEX.md` holds 1139 entries: 3 open, 18 partial, 23 blocked, 1095 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

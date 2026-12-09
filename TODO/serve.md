@@ -8274,7 +8274,7 @@ Choices that the entry did not settle are in its `## Decision`.
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -8299,7 +8299,7 @@ After T-1162 and T-1163: a run in `pod-lab` (Debian 13, systemd 257) of the issu
 sh scripts/pod-lab-serve-lane.sh
 ```
 
-The four lines of the acceptance, with the time of each; UNVERIFIED until the run.
+The four lines of the acceptance, with the time of each: measured 2026-12-09 (`## Done`).
 
 ## Start condition
 
@@ -8307,7 +8307,7 @@ T-1162 and T-1163 are done.
 
 ## Done
 
-Partial, 2026-12-09, on the fleet's test machine of #407 (Debian 13, systemd 257, an xl container; podssh at
+Done 2026-12-09. The first run, on the fleet's test machine of #407 (Debian 13, systemd 257, an xl container; podssh at
 `f0acfb7`, a debug build), the client this cloud session's host, both behind their own egress:
 
 1. `podssh net join --token-file` then `podssh up worker-1 --service`, as the user `user`: one user unit, enabled and
@@ -8319,7 +8319,25 @@ Partial, 2026-12-09, on the fleet's test machine of #407 (Debian 13, systemd 257
    of the unit after the key was added to `authorized_keys` (T-1189).
 3. `kill -9` of the unit's process: systemd started it again in 5 s (`NRestarts=1`), and the client came back with no
    step in 1300 to 1358 ms.
-4. The reboot: not yet run.
+4. The reboot: not run there (a container cannot restart).
+
+The second run, on a VM of the fleet (#418: Debian 13.8, systemd 257.13, 2 vCPU, 2.5 GB; podssh at `ea0308a`, a release
+build with glibc), the client this cloud session's host, both behind their own egress:
+
+1. The owner's `net init` and `net mint-token worker-1 --token-file` here; the token to the VM by stdin; `net join
+   --token-file` (0) and `podssh up worker-1 --service` (0): `pod-agent-serve-worker-1.service`, enabled and started.
+   Two steps that the bar does not allow: the owner's `net add worker-1 KEY --derp-ticket ...` (T-1188, blocked on
+   podcrates), and lingering, which `up` left off (T-1207, filed): the unit stopped at the user's last logout until
+   `loginctl enable-linger` (as the user, no sudo: 0). The client's key is a member of the net (`net add laptop`), so
+   no line in `authorized_keys` was needed.
+2. `podssh ssh user@worker-1 -- 'echo ok'`, the whole command: 1138, 857, 900, 1326, 874 and 1128 ms, each under 1.5 s.
+3. The reboot (the fleet's `reboot`): the box booted at 13:30:54 and the unit was active at 13:30:59, before any login
+   (`NRestarts=0`, a new pid). The client's first try after the boot, with no step: 1218 ms; then 1207, 1129, 1129,
+   1225, 1127 and 1163 ms. After a stop and a start of the unit: 1411 ms.
+4. Found: with the unit stopped, `podssh ssh worker-1` waited on the DERP road for 110 s with no line (T-1208, filed).
+
+The bar holds once T-1207 turns lingering on (its Prove repeats the logout and the reboot) and T-1188's ticket comes
+with the join.
 
 # T-1175: A neutral unit name by default, and `doctor` says what a prober sees of the relay
 
@@ -8626,3 +8644,87 @@ and removed an unused import.
 - `cargo test -p podssh-ssh --lib server::`: 209 passed. `cargo test -p podssh-ssh --test serve_options`: 12 passed
   (the refusal line's hint). clippy `-D warnings` and `cargo fmt --check`: clean.
 - Waits for T-251: a planted defect (a `Watch` that never reads) in the build image.
+
+# T-1207: `podssh up --service` leaves lingering off, so the node stops at the user's last logout and does not start at boot
+
+**Source:** T-1164's run on a VM of the fleet (#418), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The bar of `podssh up` (GitHub #396) is one command that installs a service which survives a reboot. On a fresh Debian
+13 VM, `podssh up worker-1 --service` as `user` enabled and started `pod-agent-serve-worker-1.service`, a user unit,
+and printed "lingering is off for user: ... loginctl enable-linger user, where this host allows it, keeps it running
+at boot and after logout". When the user's last SSH session ended, systemd stopped the unit (journal, 13:26:40:
+`Stopping pod-agent-serve-worker-1.service`): the node was down while nobody was logged in, and would not have started
+at boot. `loginctl enable-linger user`, run as `user` with no sudo, answered 0 and `Linger=yes`; after it, the unit came
+back at boot before any login.
+
+## Premise
+
+- `crates/podssh-cli/src/node_install/ways.rs:161-177`: `linger()` reads `/var/lib/systemd/linger/USER` and only
+  words the state; nothing turns it on.
+
+## Approach
+
+1. Where `up --service` installs a systemd user unit and lingering is off: probe for `loginctl` on `PATH` (rule 3:
+   a program that a probe found), run `loginctl enable-linger` for the current user with a time limit, read its exit
+   code, and read `/var/lib/systemd/linger/USER` again. Say what happened in one line: "lingering is on for USER (podssh
+   turned it on)", or the refusal's line with the command to run where the host allows it.
+2. A plain `node --install --user` keeps today's line, unless the Decision finds that it should do the same.
+3. A refusal (polkit, no logind, a container) is not a failure of the install: the unit stays installed and started,
+   exit 0, and the line says that the node runs only while the user has a session.
+
+## Prove
+
+```sh
+cargo test -p podssh-cli --lib node_install
+```
+
+- A stand-in `loginctl` on `PATH` (answers 0 and writes the linger file, answers 1, is missing): the line of each case.
+- Live, on a VM of the fleet: `up --service` as a user, then log out; the unit stays active, and survives a reboot.
+
+# T-1208: `podssh ssh NAME` to a node that is offline waits on the DERP road with no limit and says nothing
+
+**Source:** T-1164's run on a VM of the fleet (#418), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+With the node's unit stopped and its DERP ticket in the net's document, `podssh ssh user@worker-1 -- 'echo ok'`
+printed nothing for 110 s and was ended by `timeout` (124). With `-v` its last line was `connecting to node://worker-1:
+the DERP road first, the Serveo road when each road before it failed ...`; it never left the DERP road in 40 s. A road
+whose peer never answers never fails, so the next road is never tried, and the user gets no line (rule 4 of section 6 of
+`AGENTS.md`: a time limit on each network wait).
+
+## Premise
+
+- `crates/podssh-cli/src/ssh/derp.rs:214-300`: `connect` joins the SSH client with `derp::client::carry_heard` of
+  `pod-derp` (a taken crate) and has no bound of its own on the first word from the node.
+
+## Approach
+
+1. Bound the wait for the node's first bytes on the DERP road (podssh's side, in `derp.rs` and the order of the node's
+   roads): when the node says nothing within a limit (about 15 s, a constant with a reason), end the road with a true line
+   ("worker-1 did not answer on the DERP road through SERVER in 15 s: it may be offline") and try the next road of the
+   order, or end with the documented exit when it was the last.
+2. If the bound belongs inside `pod-derp` (a hello from the peer that the crate already waits for), ask podcrates by a
+   COORD issue and keep podssh's bound meanwhile.
+
+## Prove
+
+```sh
+cargo test -p podssh-cli --lib ssh::derp
+```
+
+- A stand-in DERP server with no peer behind the ticket: the road ends within the limit with its line, and the next road
+  is tried.
+- Live: with the node stopped, `podssh ssh NAME` ends with the line within the limit.
