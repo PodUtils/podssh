@@ -258,13 +258,13 @@ fn directory_entry(uid: u32) -> Option<String> {
 
 /// The effective uid, whose entry names the user, as OpenSSH reads it.
 #[cfg(unix)]
-fn effective_uid() -> Option<u32> {
+pub fn effective_uid() -> Option<u32> {
     // SAFETY: geteuid has no preconditions and cannot fail.
     Some(unsafe { libc::geteuid() })
 }
 
 #[cfg(not(unix))]
-fn effective_uid() -> Option<u32> {
+pub fn effective_uid() -> Option<u32> {
     None
 }
 

@@ -268,7 +268,8 @@ pub fn line(me: &PublicKey) -> Option<String> {
         None => format!("its {others} other members may come in"),
         Some(policy) => {
             let rules = policy.rules.len();
-            format!("its {others} other members may come in as the {rules} rules of its policy let")
+            let logins = super::policy_ssh::logins_here(policy, &mine.name);
+            format!("its {others} other members may come in as the {rules} rules of its policy let{logins}")
         }
     };
     Some(format!(

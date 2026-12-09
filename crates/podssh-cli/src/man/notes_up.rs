@@ -17,8 +17,9 @@ pub const UP: &[&str] = &[
     "The door checks a client's podssh key, never its SSH key. On the client it is client.key in the cache, or the \
      file of --client-key. podssh status --keys shows it, in the row client. The owner adds it with podssh net add \
      NAME KEY. A login then takes the client's SSH key, as podssh serve takes it: a line of this user's \
-     ~/.ssh/authorized_keys. The net's membership alone never logs a key in. Each refusal names the key that it \
-     saw, and the command that adds it.",
+     ~/.ssh/authorized_keys. Or a rule ssh of the net's policy lets the member in with no SSH key (see podssh net). \
+     Membership alone never logs a key in. Each refusal names the key that it saw, and the command or the rule \
+     that adds it. With a net held, the node starts with no authorized key, and the rules ssh are its only way in.",
     "With --service, the run becomes a service of this user that starts again whenever it ends. It is a user unit \
      of systemd, else a LaunchAgent, else a line of the crontab. The service holds no token. --system with --run-as \
      USER makes a system unit, and needs root. --print-unit prints the unit and writes nothing.",
