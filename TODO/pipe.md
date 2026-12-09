@@ -2640,3 +2640,66 @@ By hand: `podssh tx send a b` says "podssh tx: send takes one file: podssh tx se
 Drafted 2026-11-26 by a drafting agent;
 
 Merged 2026-11-26 from the worker's draft and built: `cargo test --locked -p podssh-relay -p podssh-ssh -p podssh-cli --no-fail-fast` passed after the merge's repairs (two manual sentences split under 25 words; two test types named for clippy; `ssh` reads `PODSSH_RELAY` unfiltered, so that its empty value reaches the refusal, and the unit tests of `settings` and `exit_road` that held "an empty variable is no variable" hold the refusal); clippy clean, also for `x86_64-pc-windows-gnu`; `llms-full.txt` made again. The planted run waits for T-251.
+
+# T-1195: `podssh proxy`'s last line blames TLS where the cleartext road reached the relay and the target refused
+
+**Source:** the third outside black-box pass of T-809 (two testers with a debug binary of `main` at `7930635`, README, `docs/` and `podssh man`, no source; this host's loopback, the default relay and OpenTunnel), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+With a relay whose certificate this host does not trust, `PODSSH_RELAY=localhost:PORT podssh proxy 127.0.0.1 1` said the
+true cause on its second line ("the relay refused the session: HTTP 502: relay: cannot reach 127.0.0.1:1: Connection
+refused"), then ended with "podssh: could not mint a relay token: TLS with the relay failed: invalid peer certificate",
+exit 69. The same for port 25 (400) and `::1`; reproduced three times. The last line names the first road's failure, not
+the cause that ended the run (the rule of `AGENTS.md`, section 5: each failure gives one line that is true).
+
+## Premise
+
+- UNVERIFIED: the order in which `proxy` says the failures of the TLS road and of the cleartext fallback; read the
+  proxy's dial (`crates/podssh-cli/src/proxy.rs` and the relay open it calls) first.
+
+## Approach
+
+1. Where a later road reached the relay and the relay answered about the target, that answer is the last line and the exit
+   code's cause (the target's class: 69 refused, 77 policy); the TLS road's failure is a line at `-v`, or one line before it
+   that says it was the first road.
+2. A table-driven test of the lines: TLS fails then cleartext gets 502, 403, 400; TLS fails and cleartext fails too.
+
+## Prove
+
+`cargo test -p podssh-cli --test error_lines` (or the proxy's test): one true last line for each row.
+
+# T-1198: Ctrl-C and SIGTERM of `podssh proxy` and `podssh funnel`: their codes and lines, as `pipe` documents them
+
+**Source:** the third outside black-box pass of T-809 (two testers with a debug binary of `main` at `7930635`, README, `docs/` and `podssh man`, no source; this host's loopback, the default relay and OpenTunnel), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`pipe` documents 130 at SIGINT and 143 at SIGTERM. `podssh proxy` exits 0 at SIGINT with no line; `podssh funnel` exits 0
+with "podssh funnel: stopped", and once, at SIGTERM, printed "the connection closed before a whole head" after it. The
+manual says only "stop the funnel with Ctrl-C". Reproduced twice (the line after "stopped" once).
+
+## Premise
+
+- UNVERIFIED: the signal paths of `proxy` and `funnel` (`crates/podssh-cli/src/proxy.rs`, `crates/podssh-cli/src/funnel*`).
+
+## Approach
+
+1. Decide one rule with `pipe`'s (130 and 143, or 0 for a stop that the user asked, documented), apply it to `proxy` and
+   `funnel`, and write it in each command's EXIT STATUS.
+2. No line after "stopped": the tunnel's close at a stop is not a failure.
+3. A test of each command at SIGINT and SIGTERM.
+
+## Prove
+
+`cargo test -p podssh-cli --test funnel --test proxy` (the signal rows).

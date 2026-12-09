@@ -6884,3 +6884,42 @@ Added at the merge, from T-1123: `ping/node.rs`'s `is_node` read the refusal of 
 a row of `bad_flags_are_refused_before_anything_connects`, and `ping Lab` and `ping node://Lab` in T-1123's
 `a_member_named_in_upper_case_is_refused_before_any_road` (`tests/names.rs`, 2 passed). The planted defects wait for
 the release checks (Q88).
+
+# T-1199: The smaller lines and documents of the third outside black-box pass
+
+**Source:** the third outside black-box pass of T-809 (two testers with a debug binary of `main` at `7930635`, README, `docs/` and `podssh man`, no source; this host's loopback, the default relay and OpenTunnel), 2026-12-09
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The pass found lines that are not true or not clear, and documents that leave a case out (each reproduced unless said):
+1. `share`'s refusals of a non-regular `--shares` suggest a process substitution, `<(...)`, which `share` then refuses as a
+   symbolic link (78).
+2. `chat --timeout abc` and `--timeout 0` say `podssh: bad --timeout`, where each other refusal of `chat` says `podssh chat:`.
+3. `keygen -R x -f FILE -q` prints "Host x not found in FILE" (0), where the manual says `-q` prints nothing but a failure.
+4. `chat --listen` with stdin at `/dev/null` leaves as its first peer comes, so that peer's message is not delivered (the
+   peer exits 75); the manual should say that `--linger` is needed to receive it. Seen once.
+5. With `https_proxy` and `HTTPS_PROXY` both set, the lowercase one wins; the manual says only "through HTTPS_PROXY".
+6. `funnel unix-connect:/nonexistent` publishes and fails at each visitor (502), where `pipe` refuses a missing socket at
+   once (69); say so, or check the socket at the start as `pipe` does. Seen once.
+7. `pipe tcp-listen:ADDRESS:0` with an address of another host gives 69, "Cannot assign requested address"; EXIT STATUS names
+   77 for a bind that the host refuses only.
+8. `keygen -y` reads a private key that others may read and prints its public key; OpenSSH refuses such a key. Decide
+   whether to say a line (a warning) or refuse, as `ssh -i` does (T-822's rule for a key file).
+
+## Premise
+
+- Each item quotes the testers' runs; UNVERIFIED against the code until each is read.
+
+## Approach
+
+1. Each item: fix the line or the manual, or record a `## Decision` where the behaviour stays.
+2. One test where a family of lines has one rule (the prefix of a command's refusals).
+
+## Prove
+
+`cargo test -p podssh-cli --lib` (the manual's rules) and the tests of each command changed.

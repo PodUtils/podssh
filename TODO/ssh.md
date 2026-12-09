@@ -8136,3 +8136,65 @@ included; `crates/podssh-ssh` and the relay role build none). `tries.rs` reads `
 `--test ssh_result` and `--test ssh_args`; clippy is clean with each road's feature (ts, iroh, warp, devtunnel, tox,
 yggdrasil, hyperdht, strelay, gsr). With `tor`, rustc's query depth overflowed on `containers::run` before this
 change too (gate (tor) at f638031); the crate's recursion limit on `main` answers it.
+
+# T-1194: A key, certificate or signature file that is a FIFO hangs `keygen` and `agent add` with no line
+
+**Source:** the third outside black-box pass of T-809 (two testers with a debug binary of `main` at `7930635`, README, `docs/` and `podssh man`, no source; this host's loopback, the default relay and OpenTunnel), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`mkfifo ff; podssh keygen -y -f ff`, `podssh keygen -l -f ff` and `podssh agent add ff` printed nothing and never ended
+(`timeout 30` killed each, 124), reproduced twice. Each other input that is not a key is a prompt line (a directory:
+"Is a directory"). A FIFO with no writer blocks in `open(2)`, before the bounded read of T-966 begins.
+
+## Premise
+
+- Read: `crates/podssh-ssh/src/key_text.rs` (`read`): `std::fs::File::open` then a read of at most 1 MiB; the open waits
+  for a writer of a FIFO.
+- Read: `crates/podssh-ssh/src/tpm/mod.rs` (`is_key_file`, `read_key_file`) opens the same path first, the same way.
+- Read: `crates/podssh-cli/src/keygen_sign.rs` (`allowed`): `-Y verify`'s allowed-signers file is read with `std::fs::read`.
+
+## Approach
+
+1. One opener of these files, `key_text::open`: on Unix it opens with `O_NONBLOCK`, refuses a FIFO at once with one line
+   ("it is a pipe (FIFO), not a file"), then clears `O_NONBLOCK` so that a device reads as before (`/dev/zero` keeps T-966's
+   bound). `read`, `is_key_file` and `read_key_file` use it.
+2. `-Y verify`'s allowed-signers file and the other readers of `keygen` go through it too.
+3. A test: a FIFO with no writer is refused within 5 s, its line with no "(os error N)".
+
+## Prove
+
+`cargo test -p podssh-ssh --lib key_text`; `podssh keygen -y -f FIFO` and `podssh agent add FIFO` end at once with their line.
+
+# T-1197: `podssh agent remove FILE` keeps the certificate that `ssh-add FILE` added beside the key
+
+**Source:** the third outside black-box pass of T-809 (two testers with a debug binary of `main` at `7930635`, README, `docs/` and `podssh man`, no source; this host's loopback, the default relay and OpenTunnel), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`ssh-add u1` added the key and `u1-cert.pub`; `podssh agent remove u1` said "Identity removed: u1" (0), and `podssh agent
+list` still showed the ED25519-CERT entry. OpenSSH's `ssh-add -d u1` removes both. Seen once; `podssh agent remove
+u1-cert.pub` removes the certificate.
+
+## Premise
+
+- UNVERIFIED: how `agent remove FILE` matches identities (`crates/podssh-cli/src/agent/keys.rs`).
+
+## Approach
+
+1. `remove FILE` removes the key and each certificate of that key, as `ssh-add -d` does, and says each one it removed.
+2. A test: a key and its certificate added, `remove FILE`, the list is empty.
+
+## Prove
+
+`cargo test -p podssh-cli --test agent`: the certificate goes with its key.

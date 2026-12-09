@@ -1565,3 +1565,35 @@ x86_64: `--version`, the manual (15,358 lines), keygen, `iroh:x` and `warp://` r
 named, and `proxy github.com 22` through the live relay; on aarch64 its checks of the slim build passed too. Sizes:
 the slim x86_64 binary 27,993,600 bytes, aarch64 20,984,744; zipped as artifacts, 12,748,457 against the full
 binary's 15,373,685. The Prove holds whole.
+
+# T-1196: `podssh update --check` at the newest release checks no signature, and says nothing to do where the newest could not be installed
+
+**Source:** the third outside black-box pass of T-809 (two testers with a debug binary of `main` at `7930635`, README, `docs/` and `podssh man`, no source; this host's loopback, the default relay and OpenTunnel), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+At the newest release, `podssh update --check` printed "is the newest release: nothing to do" and checked no signature;
+the manual says `--check` "names the release, checks its signature, and names the file that it would replace". The newest
+release, `v1.1.0-beta.3`, is signed under the repository's former name, which this build refuses (65) when asked for by
+tag (T-967), so "nothing to do" hides that the newest release could not be installed. Reproduced twice.
+
+## Premise
+
+- UNVERIFIED: where `update --check` stops at the newest (read `crates/podssh-cli/src/update/`).
+
+## Approach
+
+1. `--check` checks the signature of the release that it names, also at the newest, and says what it found: "signed as
+   expected", or the refusal's line and its code (65 under T-967's rule).
+2. Or, if a check at the newest must not fetch, the manual says so and the line says "the signature is not checked at the
+   newest"; decide by what the manual promises (record it in `## Decision`).
+3. A test with a stand-in release index: the newest, signed and not.
+
+## Prove
+
+`cargo test -p podssh-cli --test update` (or the update module's tests): both rows.

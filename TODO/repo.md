@@ -7738,6 +7738,17 @@ Learned: the pass's first runs raced the default last-resort roads and Least Aut
 the test targets of `AGENTS.md`; a brief sets `PODSSH_LAST_RESORT=no`, `PODSSH_TRANSIT=no` and
 `PODSSH_FORWARDER_FALLBACK=no` from the start.
 
+2026-12-09, item 3, a fourth outside pass (two agents with the debug binary of `main` at `7930635`, README, `docs/` and
+`podssh man`, no source; this host's loopback with `podssh relay serve`, the default relay, and OpenTunnel for `funnel`;
+`PODSSH_LAST_RESORT=no`, `PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no`; about 25 minutes each), on the
+commands that no pass had taken: `funnel`, `share`, `proxy`, `pipe`, `chat`, `update`, `keygen` and `agent`. No panic,
+no secret shown, no wrong exit code but those filed; `keygen`'s key types and forms matched OpenSSH's `ssh-keygen`, and
+`agent` matched `ssh-add`. Findings, filed as T-1194 to T-1199: a FIFO hangs `keygen` and `agent add` (T-1194),
+`proxy`'s last line blames TLS for a refused target (T-1195), `update --check` at the newest checks no signature
+(T-1196), `agent remove` keeps a certificate (T-1197), the signals of `proxy` and `funnel` (T-1198), and eight smaller
+lines and documents (T-1199). What it proves: these commands' documented forms and error paths on this host. What it does
+not: `share` on a live node, the quick tunnel's road (port 7844 is closed here), IRC, the iroh road, and Windows.
+
 # T-820: podssh's copies of shared code, as podcrates named them (COORD-131)
 
 **Source:** PodUtils/podcrates#221 (COORD-131, 2026-11-17, to all): the owner's ruling "Shared code" and podcrates'
