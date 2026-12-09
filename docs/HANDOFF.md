@@ -47,7 +47,7 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 
 | Issue | Waits for |
 | --- | --- |
-| #349 (COORD-139) | podcrates' run of the DNS carrier through unbound in its CI, and three small asks of T-875 and T-877; the findings and the DoH `Datagrams` are answered in `v0.83.0` and `v0.84.0` |
+| #349 (COORD-139) | podcrates' run of the DNS carrier through unbound in its CI, and three small asks of T-875 and T-877; findings 1 to 6 and the DoH `Datagrams` are answered (`v0.83.0` to `v0.88.0`); 7 to 9 are open |
 | #357 (COORD-147) | podcrates' record of the take of `v0.84.0` (`806e0a4`), and four asks: `pod-tpm`'s TBS with a bound and a cancel, an owner password in `SoftTpm`, the list of `pod-tpm.run`, `Mint` with an issuer that is not Ed25519 |
 | #363 (COORD-153) | ask 3 of the sixth black-box pass: failed-write class in `pod-core` (`PodUtils/podcrates@T-1413`); asks 1 and 2 (`Source::former`, failed pager) answered in `v0.86.0` |
 | #368 (COORD-155) | three asks from the ninth black-box pass: forwarder lines, a pair file's path, DNS causes as kinds (T-1049, T-1053, T-1054) |
@@ -60,12 +60,15 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #387 (COORD-164) | the measure of a lossy UDP path between two `pod-iroh` endpoints (a key's echo with T-303's frames), then QUIC datagrams in `pod-iroh` if the measure asks for them (T-304) |
 | #388 (COORD-165) | podcrates' record of the take of `v0.88.0` (`846f7f3`), and two asks: a chunk on `pod-e2e`'s node and operator ends (T-1119), a user's line of `pod-tpm`'s `create_signing_kept` (T-820); T-1120, T-820 and T-1119 landed at `443c891`, both asks open |
 | #389 (COORD-166) | four failure lines of podcrates found by the black-box pass of 2026-12-04: a typed cause of `pod-core`'s `check_node_name` (T-1123), `pod-dns`'s quoted placeholder, `pod-relay`'s node line with "(os error N)" and its hosts said twice (T-1126) |
-| #403 (COORD-167) | five asks of the owner's pass of 2026-12-07: `pod-dns`'s host file and one bounded DoH (T-1161), `pod-relay`'s reverse road on the pool (T-1160), `pod-session`'s durable store (T-1165), `pod-devtunnel`'s live run (T-899), the relay's takeover of a node's own slot (T-1155) |
+| #403 (COORD-167) | six asks of the owner's pass of 2026-12-07: `pod-dns`'s host file and one bounded DoH (T-1161), `pod-relay`'s reverse road on the pool (T-1160), `pod-session`'s durable store (T-1165), `pod-devtunnel`'s live run (T-899), the relay's takeover of a node's own slot (T-1155), a final Exit at a node's 503 (ask 6) |
 | #405 (COORD-169) | the answer to podcrates' COORD-175 (PodUtils/podcrates#313): the source commits of the role, the freeze accepted, what the port keeps, and each fix since; closes at the take of `pod-relay-serve` |
 | #406 (COORD-170) | four asks of the owner's pass: `pod-hostprobe`'s listening sockets (T-1168), `pod-e2e`'s shaping (T-1174), the default deployment's neutral name and cover page (T-1175), a rank for each relay and target (T-1176) |
-| #407 | a test machine of the fleet (`eph-12090642-c047`, until 2026-12-09 10:42 UTC): the whole suite and T-1164's proof; its runs filed T-1190 and T-1191 |
 | #408 (COORD-171) | two notes on `pod-devtunnel`'s lines from T-1177 (the host a 404 names, the stand-in's words for no token); neither blocks podssh |
 | #409 (COORD-172) | `pod-relay`'s wait after a 409 can pass the window (T-1191); `pod-derp`'s ticket cannot be made from a member's key (T-1188) |
+| #413 (COORD-175) | the take of `v0.91.0` (`9f2d6ef`): two breaking changes missing from podcrates' notes, and three things that looked wrong; waits for the answer |
+| #415 (COORD-177) | six asks of the merge of 2026-12-09: `pod-dns`'s cache before the system resolver, a hint in `Unresolved`, a `Tried` for the cleartext road, the quick tunnel's `http2+relay`, a shared `Dial`, a route watcher (T-1161, T-1195, T-1158, T-1184) |
+| #416 (COORD-178) | five asks of T-1173 and T-1199: a shape for `pod-relay`'s HTTP/2 road, one `existing` turn in `pod-ws`, an ECH store in `pod-tls`, `read_own`'s hint, `pod-todo`'s `remap` |
+| #418 | a test machine request (`vm`, 3 h): T-1164's proof of podssh up on a fresh Debian VM, with a reboot |
 
 ## The sessions of PodUtils
 
