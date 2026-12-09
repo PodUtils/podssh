@@ -1952,6 +1952,7 @@ integration can make when it sees `localhost:PORT` in the output.
 ```sh
 export CARGO_BUILD_JOBS=4
 cargo test -p podssh-cli --lib forward
+cargo test -p podssh-cli --test forward_open_session
 ```
 
 - A stand-in host with a server on a port: `forward open` lists it and forwards it; a host with no `/proc` says so in
@@ -2014,6 +2015,9 @@ DRAFT of 2026-12-09 (UNVERIFIED: no build ran).
 - Wired: `flags/forward.rs` and `flags.rs` (the verb), `flags/groups.rs`, `positionals.rs`, `help.rs`, `parsed.rs`,
   `tree.rs`, `dispatch.rs`, `lib.rs`; the manual in `man/notes_forward.rs`, an example, `docs/cli.md`, `docs/STATUS.md`,
   and `tests/flag_table.rs` (the verb is dispatched).
+- Test against OpenSSH: `crates/podssh-cli/tests/forward_open_session.rs` (`--list` against a real sshd lists a
+  listener of the test; `--target` with `--local-port` carries an echo through the forward; UNVERIFIED: no run). The
+  host with no `/proc/net/tcp`, `ss` or `netstat` has no seam in the product and stays with the parser's unit tests.
 - Waits for the merger: a build; `cargo test -p podssh-cli --lib forward_open`; `--test flag_table`, `man_page`,
   `man_flag_parity`, `man_json`, `help` and the notes test (a word that is no flag, a sentence over 25 words);
   `cargo clippy`; the line counts (`flags.rs` is near 500); a test against OpenSSH (the script on its host) and
