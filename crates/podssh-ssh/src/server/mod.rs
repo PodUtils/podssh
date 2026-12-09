@@ -43,6 +43,7 @@
 //! Where serve forked its helper, each program starts there, with no
 //! `NoNewPrivs` (T-1074, `privsep/`, `spawned.rs`).
 
+mod agent_relay;
 pub mod algorithms;
 pub mod audit;
 mod authorized;

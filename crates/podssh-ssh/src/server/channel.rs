@@ -89,6 +89,9 @@ pub(super) struct Open {
     pub(super) keeper: Option<super::kept::Keeper>,
     /// The kept shell that this channel has, and its generation then.
     pub(super) kept: Option<super::kept::Held>,
+    /// `auth-agent-req@openssh.com` was granted on this channel (T-1166): a
+    /// login shell on a pty then gets a socket that relays to this client.
+    pub(super) agent: bool,
     /// The bytes each way and the program's end, for the audit log (T-116).
     pub(super) tally: Arc<super::audit::Tally>,
     /// The audit log's mark of the session that runs here: its drop, at
@@ -131,6 +134,7 @@ impl Open {
             keep: super::kept::Asked::default(),
             keeper: None,
             kept: None,
+            agent: false,
             tally,
             mark: None,
             predict: false,

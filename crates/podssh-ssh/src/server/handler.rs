@@ -38,6 +38,8 @@ use super::share::Pass;
 use super::stop::{Control, Keys, Stage};
 use super::{env, share_ctl, share_view, Rules, Settings};
 
+#[path = "handler_agent.rs"]
+mod agent;
 #[path = "handler_forward.rs"]
 mod forward;
 #[path = "frames_ask.rs"]
@@ -412,6 +414,12 @@ impl russh::server::Handler for Served {
         } else {
             Self::refuse(channel, session)
         }
+    }
+
+    // Agent forwarding (T-1166): the shell on a pty that follows gets the
+    // socket of its own; the channel's reply is russh's, from this answer.
+    async fn agent_request(&mut self, channel: ChannelId, _session: &mut Session) -> Result<bool, Self::Error> {
+        Ok(self.agent_asked(channel))
     }
 
     async fn shell_request(&mut self, channel: ChannelId, session: &mut Session) -> Result<(), Self::Error> {

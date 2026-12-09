@@ -152,7 +152,7 @@ pub struct Forwarded {
 }
 
 impl Forwarded {
-    fn new(channel: Channel<Msg>, handle: Handle) -> Forwarded {
+    pub(super) fn new(channel: Channel<Msg>, handle: Handle) -> Forwarded {
         let window = Window::growing(handle, channel.id());
         let (read, half) = channel.split();
         let (queue, taken) = inflow::queue(inflow::MOST);

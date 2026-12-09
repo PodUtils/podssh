@@ -6345,6 +6345,36 @@ host. `ssh-add -l` then works in a shell opened before a reboot.
 The socket belongs to the session record, not to a connection. Lost: a socket for each connection (what `-A` is
 today, and what the owner reports).
 
+Draft of 2026-12-09:
+
+- The relay goes over the SSH channel that agent forwarding already is: serve opens one `auth-agent@openssh.com`
+  channel to the client that has the shell, for each connection to the socket, and the client's `agent_forward::join`
+  serves it, bound to the host key as for `-A`. Lost: a new request type of the layer's control channel (as Approach 2
+  says): it needs a change of `pod-session`, a taken crate (Rule Q3), and a second agent path in the client; the
+  channel gives the same size bound and time limit (8 connections, 10 s to open, 5 minutes each) with no new frame.
+- The socket is served by the shell (`kept.rs` holds the `Relay`); its operator is the connection of the channel that
+  has the shell and asked `-A`. A detach, a lost client and a take clear it, so a request with none gets
+  SSH_AGENT_FAILURE at once. Lost: the last operator as the standing one (a stale link would hang a request).
+- Only a login shell on a kernel pty (`Kind.pty`) gets the socket; a command, a shell on serve's line discipline and
+  `--share` seats follow sshd's `-A` for a command, which is none here. Lost: a socket for a command (no kept shell
+  to own it).
+- `no-agent-forwarding` and a certificate with no `permit-agent-forwarding` now refuse the request (they changed
+  nothing before). serve's own `SSH_AUTH_SOCK` is dropped from a child that has a socket.
+- The reboot (T-1165) is not done here: the socket is in a temp directory of the running serve.
+
+## Done
+
+DRAFT of 2026-12-09 (UNVERIFIED: no build ran). Done: `crates/podssh-ssh/src/server/agent_relay.rs` (the socket, the
+operator, the refusal, the bounds; `agent_relay_tests.rs`: the environment table, the mode of the socket and its
+directory, the refusal with no operator and the clean-up); `handler_agent.rs` and `agent_request` in `handler.rs`
+(`Open.agent`); `program.rs` binds the socket for a login shell on a pty and `pty_child.rs` sets `SSH_AUTH_SOCK` and
+serves it; `kept.rs`, `kept_run.rs` and `kept_join.rs` give the socket to the kept shell and move its operator at each
+attach and clear it at each detach and end; `Forwarded::new` of `remote_forward.rs` is `pub(super)`; the manual
+(`notes_serve.rs`); a row of `docs/STATUS.md`. Waits: every build and test; an integration case in
+`crates/podssh-ssh/tests/serve_keep.rs` (a client harness that answers `auth-agent@openssh.com`, a shell that answers
+`ssh-add -l` after a new client attaches, and fails at once with none); the reboot (T-1165); a run against OpenSSH's
+`ssh-add` and an `ssh-agent`.
+
 ## Prove
 
 ```sh
