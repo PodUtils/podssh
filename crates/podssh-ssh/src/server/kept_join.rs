@@ -44,6 +44,9 @@ pub(super) fn join(open: &mut Open, shelf: &Shelf, owner: &str, channel: Channel
     }
     // With frames, the shell's model and a new epoch of its frames for this
     // channel, whose acknowledgements go to it from now on.
+    // The agent socket of the shell answers to this client from now on, if it
+    // asked for agent forwarding (T-1166).
+    shell.agent_to(open.agent.then(|| open.handle.clone()));
     let framed = open.frames.as_ref().map(|asked| shell.frames_for(asked.version()));
     if let Some((frames, _, _)) = framed.as_ref() {
         open.frames = Some(frames.clone());

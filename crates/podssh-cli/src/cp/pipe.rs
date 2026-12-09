@@ -91,7 +91,7 @@ const MOST: u64 = 256 * 1024;
 
 /// A size: a number, with K, M or G for 1024, 1024² or 1024³, as OpenSSH's
 /// `scan_scaled` reads it.
-fn size(text: &str) -> Option<u64> {
+pub(super) fn size(text: &str) -> Option<u64> {
     let text = text.trim();
     let last = text.chars().last()?;
     let (digits, scale) = match last.to_ascii_uppercase() {

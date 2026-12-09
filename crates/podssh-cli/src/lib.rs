@@ -23,13 +23,11 @@
 // A dependency that no code uses fails the build (the tests have their own).
 #![cfg_attr(not(test), deny(unused_crate_dependencies))]
 
-// ZeroTier's road is Unix's alone: off Unix its crate is empty, yet the
-// feature names it.
+// ZeroTier's road is Unix's alone: off Unix its crate is empty, yet the feature names it.
 #[cfg(all(feature = "zerotier", not(unix)))]
 use podssh_zerotier as _;
 
-// The credentials of Cloudflare Access from files, and the hosts that the
-// user named for them (T-718).
+// The credentials of Cloudflare Access from files, and the hosts that the user named for them (T-718).
 pub mod access;
 // The ACME client of `podssh relay serve --acme NAME` (T-447).
 pub mod acme;
@@ -60,6 +58,8 @@ pub mod containers;
 pub mod cp;
 pub mod detach;
 pub mod dispatch;
+// `podssh forward open`: the ports that a host listens on, and the one forwarded (T-1168).
+pub mod forward_open;
 // The resolver, the probe of UDP and the bound of the DNS road (T-875, T-877).
 pub mod dns_road;
 pub mod doctor;
@@ -70,11 +70,10 @@ pub mod edit;
 // The report of a failure, to the program of `PODSSH_ERROR_PROGRAM` (T-195).
 pub mod error_program;
 pub mod exit_codes;
-// **The fault table of the exit codes, as code.** `exit_codes.rs` holds the two
-// candidate usage constants and names the fork; `exitmap.rs` holds the whole
-// table, the collision guard, and the tests that decide `2` versus `64`.
-// Two modules because they answer different questions: `exit_codes.rs` is
-// "what does this crate emit today", `exitmap.rs` is "what the contract says".
+// **The fault table of the exit codes, as code.** `exit_codes.rs` holds the two candidate usage constants and
+// names the fork; `exitmap.rs` holds the whole table, the collision guard, and the tests that decide `2`
+// versus `64`. Two modules because they answer different questions: `exit_codes.rs` is "what does this crate
+// emit today", `exitmap.rs` is "what the contract says".
 pub mod exitmap;
 // `podssh exit NAME --listen ADDR:PORT`, and the client's side of an exit of
 // the net: `--exit NAME` of proxy and pipe (T-431).
@@ -96,8 +95,7 @@ pub mod flushing;
 pub mod e2e_seen;
 // The channel's key or failure of the road that verify-access checks (T-1077).
 pub(crate) mod e2e_peer;
-// `--forwarder`: other products' WebSocket forwarders, in place of the
-// relay (T-369).
+// `--forwarder`: other products' WebSocket forwarders, in place of the relay (T-369).
 pub mod forwarder;
 // Grants used once (T-226): a client's --grant, a node's door and its mint.
 pub mod grants;
@@ -283,6 +281,9 @@ pub mod node_quick;
 // `podssh node --quick-tunnel --relay`: the relay role behind the node's
 // quick tunnel, with no listener (T-428).
 pub mod node_quick_relay;
+// The quick tunnel's relay leg: the edge's port 7844 through the relay's
+// forward road, for a host that reaches TCP 80 and 443 alone (T-1158).
+pub mod quick_leg;
 // The quick tunnel's edge inside WARP's tunnel (T-374), with the feature
 // `warp`; without it, the road says what such a build does.
 pub mod node_warp;
@@ -339,6 +340,8 @@ pub mod relay_ends;
 // `podssh proxy` in the resumable layer at podssh's relay role, where it is
 // asked for and offered (T-173).
 pub mod relay_layer;
+// A lease of one use for one relay host, from a file (T-1202).
+pub mod lease_file;
 // The one reader of a file that holds a secret: no link, closed to others (T-1081).
 pub mod secret_file;
 // The notes of an opener that wants a Send sink, said by a caller whose sink

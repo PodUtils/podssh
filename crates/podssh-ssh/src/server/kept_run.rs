@@ -48,6 +48,11 @@ pub(super) fn start(
         let _ = pty::set_size(fd.get_ref().as_raw_fd(), size);
     };
     let shell = Shell::new(keeper, id, Box::new(Master(master.clone())), Box::new(resize), group);
+    // The agent's socket belongs to the shell from here, not to this channel
+    // (T-1166): it stays across a detach, and an attach moves its operator.
+    if let Some(relay) = open.extras.agent.take() {
+        shell.keep_agent(relay, open.agent.then(|| open.handle.clone()));
+    }
     shell.reports_from(master.clone());
     // The size that the pty starts with, which a later attach's redraw
     // nudges and puts back (T-161); setting it again sends no signal.

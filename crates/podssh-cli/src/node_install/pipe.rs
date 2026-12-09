@@ -32,7 +32,7 @@ pub(crate) fn first(args: &PipeArgs, err: &mut dyn Write) -> Option<i32> {
     }
     if let Some(name) = &ssh.uninstall {
         return Some(match super::ssh::checked(name, "--uninstall") {
-            Ok(()) => super::uninstall(Kind::Pipe, name, err),
+            Ok(()) => super::uninstall(Kind::Pipe, name, None, err),
             Err(refusal) => refusal.report("pipe", err),
         });
     }
@@ -80,7 +80,8 @@ pub(crate) fn prepare(args: &PipeArgs, name: &str, words: &[String]) -> Result<(
         super::text::one_line(&[dir.display().to_string()])?;
         notes.push(format!("it runs in {}, for the relative paths of its words", dir.display()));
     }
-    let spec = Spec { kind: Kind::Pipe, name: name.to_string(), exe, args: words, dir, env_file };
+    // pipe takes no --unit-name (T-1175): its service has the neutral names.
+    let spec = Spec { kind: Kind::Pipe, name: name.to_string(), exe, args: words, dir, env_file, unit_name: None };
     Ok((spec, notes))
 }
 

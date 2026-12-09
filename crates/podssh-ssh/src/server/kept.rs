@@ -163,6 +163,8 @@ struct State {
     /// The model of the screen, once a channel with frames had the shell
     /// (T-303): fed with each byte of the output from then on, as the ring.
     frames: Option<Arc<super::frames::Shared>>,
+    /// The socket of its `SSH_AUTH_SOCK` (T-1166): it ends with the shell.
+    agent: Option<super::agent_relay::Relay>,
 }
 
 /// One shell that may be kept.
@@ -207,6 +209,7 @@ impl Shell {
             ended: false,
             status: None,
             frames: None,
+            agent: None,
         };
         let input = tokio::sync::Mutex::new(input);
         let (owner, shelf, cap) = (keeper.owner.clone(), keeper.shelf.clone(), keeper.cap);
@@ -256,6 +259,21 @@ impl Shell {
         // The model of the screen takes the pty's size (T-303).
         if let Some(frames) = state.frames.as_ref() {
             frames.resize(size);
+        }
+    }
+
+    /// Give the shell its agent socket, relayed to `operator` (the client
+    /// that started it, if it asked for agent forwarding).
+    pub(super) fn keep_agent(&self, relay: super::agent_relay::Relay, operator: Option<russh::server::Handle>) {
+        relay.set_operator(operator);
+        self.state().agent = Some(relay);
+    }
+
+    /// The client that attached now answers the agent socket, or none when
+    /// it did not ask for agent forwarding: the old one is let go.
+    pub(super) fn agent_to(&self, operator: Option<russh::server::Handle>) {
+        if let Some(relay) = self.state().agent.as_ref() {
+            relay.set_operator(operator);
         }
     }
 
@@ -369,6 +387,9 @@ impl Shell {
             frames.end();
         }
         let attached = state.attached.take();
+        if let Some(relay) = state.agent.take() {
+            relay.set_operator(None);
+        }
         drop(state);
         self.shelf.remove(self);
         attached
@@ -403,6 +424,10 @@ fn let_go(state: &mut State) {
     state.generation += 1;
     state.joining = false;
     state.detached_at = state.ring.end();
+    // No client: a request on the agent socket is refused at once (T-1166).
+    if let Some(relay) = state.agent.as_ref() {
+        relay.set_operator(None);
+    }
     // A channel with frames left: its task ends, and the model is fed alone.
     if let Some(frames) = state.frames.as_ref() {
         frames.release();

@@ -5114,7 +5114,7 @@ console observation; the raw timings were not kept).
 - Read: the rows of `mux` are a list of its own (`crates/podssh-cli/src/flags/mux.rs:12`): `--relay-host`,
   `--relay-addr`, `--direct` and the connection flags of `ssh`, and none of the node's. The rows of `pair-file`,
   `client-key`, `node-key` and `no-e2e` are in `crates/podssh-cli/src/flags/copy.rs:92`, and the rows of
-  `no-resume` in `crates/podssh-cli/src/flags/node.rs:38`; `SshArgs::from_matches` reads them by id.
+  `no-resume` in `crates/podssh-cli/src/flags/node.rs:43`; `SshArgs::from_matches` reads them by id.
 - Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:163`) and
   `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:247`); the master's command line is
   made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:78`), so a flag that the parser takes reaches the

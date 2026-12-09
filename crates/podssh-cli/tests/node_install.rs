@@ -47,7 +47,14 @@ fn a_printed_unit_of_a_node_is_on_stdout_and_nothing_is_written() {
     let env = cache_dir(&home).join("node-lab.env");
     assert!(out.contains(&format!("node lab 127.0.0.1:22 --env-file {}", env.display())), "{out}");
     assert!(out.contains("WantedBy=default.target"), "{out}");
+    // The neutral description (T-1175), or the name of --unit-name.
+    assert!(out.contains("\nDescription=pod-agent node lab\n"), "{out}");
     assert!(!env.exists(), "the file of the variables was written");
+    assert_eq!(files(&home), before, "a printed unit writes nothing");
+    let own = ["node", "lab", "127.0.0.1:22", "--print-unit", "--unit-name", "backup-sync"];
+    let (rc, out, err) = podssh(&home, &own, &[]);
+    assert_eq!(rc, 0, "{err}");
+    assert!(out.contains("\nDescription=backup-sync\n"), "{out}");
     assert_eq!(files(&home), before, "a printed unit writes nothing");
 }
 
@@ -62,6 +69,7 @@ fn a_printed_unit_of_a_node_is_refused_where_its_install_would_be() {
         (vec!["node", "lab", "--print-unit"], 64, "missing TARGET"),
         (vec!["node", "lab", "127.0.0.1:0x", "--print-unit"], 64, "TARGET 127.0.0.1:0x"),
         (vec!["node", "nosuch", "--print-unit"], 64, "missing TARGET"),
+        (vec!["node", "lab", "127.0.0.1:22", "--print-unit", "--unit-name", "a/b"], 64, "--unit-name \"a/b\""),
     ] {
         let (rc, out, err) = podssh(&home, &args, &[]);
         assert_eq!(rc, code, "{args:?}: {err}");

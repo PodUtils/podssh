@@ -5857,6 +5857,39 @@ cargo test -p podssh-cli --test node_copy
 - A 2 MiB file goes to the inbox of a stand-in node and the printed path holds its bytes; a name with `../` stays
   inside; a file past the bound is refused before it is sent.
 
+## Decision
+
+- **The command line is `cp --inbox SRC HOST:`**, the host alone as the destination (the entry's `SRC` alone had no
+  host). Lost: a new verb `podssh inbox` (one more verb for one flag's work; `cp` has the connection flags, the
+  resolution and the relay already); a destination path (the inbox's path is the command's answer, never an input).
+- **One upload of its own (`crates/podssh-cli/src/cp/inbox/`), not the copy's pipeline.** The pipeline is made for
+  file to file with trees, clobber rules, resume and digests; the inbox wants a directory it checks, bounds, and a
+  stdin stream of unknown size. Lost: a copy up to a computed destination (it needs a `mkdir`, the total bound and
+  stdin in a plan that has none of them). Cost: no resume and no digest; the server acknowledges each write.
+- **SFTP only.** The checks (`lstat` of each directory, `setstat` of the mode, `statvfs`) have no portable exec
+  twin; a host with none exits 69 and says so. Lost: a copy by exec with `mkdir -m 700` and `umask 077` (a later
+  entry may add it).
+- **A name is the time, a random 32-bit nonce and the cleaned base name**, not a counter: a counter needs a listing
+  and a lock between two uploads at once; the time and the nonce are unique with none (a pid is not). The listing is
+  read for the total bound anyway, but its race would still be there.
+- **The session is a name given with `--session`** (default `default`), checked as one path component; the inbox does
+  not read the session's record, which T-1165 (blocked) makes. Removal of the inbox with the record waits for it.
+
+## Done
+
+DRAFT of 2026-12-09 (UNVERIFIED: no build ran).
+
+- `crates/podssh-cli/src/cp/inbox/` (`mod.rs`: the request and its refusals, the run; `name.rs`: the session and file
+  names; `upload.rs`: the directories, the room, the write and the rename; `tests.rs`), the flags `--inbox`,
+  `--session`, `--stdin-name`, `--inbox-max` and `--inbox-total` in `flags/copy.rs`, `CpArgs` and the dispatch at the
+  top of `run_copy` in `cp/mod.rs`, `pipe::size` made `pub(super)`.
+- The manual (a paragraph of `cp` in `man/notes.rs`, a FILES entry in `man/data_files.rs`), `docs/cli.md`, a row of
+  `docs/STATUS.md`, and `node_copy.rs` (`inbox`: 2 MiB file, stdin with `../../evil.txt`, a file past
+  `--inbox-max`, `--inbox-total`).
+- Waits: the build and each test; the removal of an inbox with its session's record (T-1165); a copy by exec; the
+  upload's requests one at a time (a pipeline of writes would be faster through the relay); a `blocked` or paste
+  hook in a terminal (T-1171).
+
 # T-1128: `host:` as a source, `--dry-run` of one file, a tree between two servers, `mv` onto a file and `-P 0` say what is not true
 
 **Source:** the second outside black-box pass of 2026-12-04 (a debug build of `25d667a`, the documents alone), findings 1, 2, 5, 10 and 13.

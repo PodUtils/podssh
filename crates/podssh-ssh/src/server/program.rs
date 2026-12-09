@@ -54,13 +54,22 @@ pub(super) async fn start_program(
     let tty = open.pty.is_some() || open.line.is_some();
     let kind = start::Kind { login: matches!(program, Program::Login), tty, line, pty: open.pty.is_some() };
     let (taken, held) = (open.env.clone(), settings.clone());
+    let want_agent = open.agent && kind.login && kind.pty;
     // The parts of a start read and write files (T-119, T-120, T-122): on
     // the same blocking thread as the search, after it.
     let (found, child_env, (extras, said)) = tokio::task::spawn_blocking(move || {
         let found = shell::find(&candidates, &probe_env)?;
         let child_env = env::child_env(&base, &found.path, &taken);
-        let extras = start::extras(&held, kind, &found.path, &child_env);
-        Ok::<_, shell::NoShell>((found, child_env, extras))
+        let (mut extras, mut said) = start::extras(&held, kind, &found.path, &child_env);
+        // A login shell on a pty gets its own agent socket where its client
+        // asked for agent forwarding (T-1166); no failure stops the shell.
+        if want_agent {
+            match super::agent_relay::Relay::bind(env::lookup(&child_env, "TMPDIR")) {
+                Ok(relay) => extras.agent = Some(relay),
+                Err(why) => said.push(format!("agent forwarding: {why}: this shell has no SSH_AUTH_SOCK")),
+            }
+        }
+        Ok::<_, shell::NoShell>((found, child_env, (extras, said)))
     })
     .await
     .map_err(|e| format!("the search for a shell failed: {}", podssh_ws::text::said(&e)))?

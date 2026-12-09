@@ -312,6 +312,7 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
         Transport::Direct
     } else {
         super::exit_road::refuse_relay(args, env)?; // before a relay list is parsed
+        crate::lease_file::install(args.lease_file.as_deref(), None)?;
         let relays = crate::relay_settings::relays_from(args.relay_host.as_deref(), env.relay.clone(), &env.settings)?;
         let failover = crate::relay_settings::failover_from(
             args.relay_failover.as_deref(),

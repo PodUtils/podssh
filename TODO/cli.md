@@ -5799,16 +5799,16 @@ same words refuses the pair (78).
 
 - Read, at `9574133`: the `prepare` of `crates/podssh-cli/src/node_install/mod.rs` read the pair only for this user's
   own service that is installed (`own` was `Target::User && !print`), and checked no TARGET: `service_args`
-  (`crates/podssh-cli/src/node_install/text.rs:34`) copies the words as they are.
+  (`crates/podssh-cli/src/node_install/text.rs:35`) copies the words as they are.
 - The node's own run refuses a missing TARGET with 64 (`crates/podssh-cli/src/node.rs:260`), and a pair not stored
   with 78 (`crates/podssh-cli/src/pairs.rs:45`).
 
 ## Approach
 
 1. `prepare` checks the TARGETs of a node of the pair's road as its run does (`check_targets`,
-   `crates/podssh-cli/src/node_install/mod.rs:321`), by `node::targets_of`, before the pair: 64. An exit, the relay
+   `crates/podssh-cli/src/node_install/mod.rs:342`), by `node::targets_of`, before the pair: 64. An exit, the relay
    role, a quick tunnel and a `udp:` TARGET are left to their own checks, as each can serve with no TARGET.
-2. The pair is read for this user's unit, printed or installed (`crates/podssh-cli/src/node_install/mod.rs:294`):
+2. The pair is read for this user's unit, printed or installed (`crates/podssh-cli/src/node_install/mod.rs:314`):
    78. A system unit's pair is in USER's cache, which this run does not read, as before.
 3. The manual's note of the unit and the help of `--print-unit` say both codes.
 4. Tests: `crates/podssh-cli/tests/node_install.rs` stores the pair of its printed unit and gains a table of the refusals (a pair not
@@ -6586,7 +6586,7 @@ The gate is red on `main`, which rule 1 of the work order puts before any other 
 
 ## Premise
 
-- `crates/podssh-cli/src/node_install/system_text.rs:149` passes the quoted address family `"AF_NETLINK"` to
+- `crates/podssh-cli/src/node_install/system_text.rs:158` passes the quoted address family `"AF_NETLINK"` to
   `hardening.family(...)`; the line came with T-820's move of `node_install/` onto `pod-unit` (`ccc5a72`).
 - The reader of the test, `variables_read` in `crates/podssh-cli/src/man/facts/tests.rs`, takes each quoted word that
   holds a `_` and is upper case, digits and `_` alone as a variable's name; `AF_NETLINK` is shaped so, and the test

@@ -16,6 +16,7 @@
 //!     cargo test -p podssh-relay --features serve,plain-ws --test relay_serve_h2
 #![cfg(all(feature = "serve", feature = "plain-ws"))]
 
+mod cleanup;
 mod h2_certs;
 mod http_road_harness;
 mod role_harness;
@@ -62,8 +63,9 @@ impl Tls {
         let policy = Policy { private: true, ..Policy::default() };
         let role = Role::configured(Mint::Anyone, policy, Default::default()).await;
         let (cert, key, ca) = h2_certs::certificates(NAME);
-        let dir = std::env::temp_dir().join(format!("podssh-relay-serve-h2-{}-{tag}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        // A directory of this start's own, whatever its tag: in a shared one a
+        // test's CA is overwritten or removed by another before its handshake.
+        let dir = cleanup::fresh("podssh-relay-serve-h2", tag);
         let root = dir.join("root.pem");
         std::fs::write(&root, ca).unwrap();
         let acceptor = podssh_ws::tls_server::acceptor(cert.as_bytes(), key.as_bytes(), alpn).expect("an acceptor");
@@ -280,9 +282,6 @@ async fn openssh_s_sshd_says_its_version_line_through_a_session_on_the_road() {
 /// upgrade of HTTP/1.1 follows it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_wrong_token_gets_the_role_s_refusal_on_the_road() {
-    // A tag of its own: the CA is written to a directory named for the tag,
-    // so two tests running at once under one tag overwrite each other's
-    // root and each fails to verify the other's leaf.
     let tls = Tls::start(&[H2, HTTP1], "wrong-token").await;
     let target = echo_target(GREETING).await;
     let Err(refused) = h2_road::connect(&tls.config(target), "not-a-token-of-the-role").await else {
@@ -469,7 +468,7 @@ async fn the_one_post_form_carries_4_mib_each_way_on_one_stream() {
 /// and words where it sent none, as a client of RFC 8441 does.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_refused_connect_with_a_key_is_reset_and_without_one_says_its_status() {
-    let tls = Tls::start(&[H2, HTTP1], "refused").await;
+    let tls = Tls::start(&[H2, HTTP1], "reset").await;
     let sender = h2_client(&tls).await;
     let at = |path: &str| format!("https://{NAME}:{}{path}", tls.port);
     let health = http::Request::builder().method("GET").uri(at("/health")).body(()).unwrap();

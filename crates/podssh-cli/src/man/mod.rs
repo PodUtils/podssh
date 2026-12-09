@@ -31,6 +31,7 @@ mod notes_ask;
 mod notes_chat;
 mod notes_config;
 mod notes_containers;
+mod notes_forward;
 // croc's relay road, a last fallback of Q78 (T-694).
 mod notes_croc;
 // ZeroTier's road, a last fallback of Q78 after croc's (T-733).

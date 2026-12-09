@@ -49,6 +49,14 @@ pub fn add(cmd: Command, name: &str) -> Command {
                 .value_name("[user@]host")
                 .help("the host whose containers are listed: [user@]host, host:PORT, [user@][IPV6]:PORT or ssh://[user@]host[:PORT]"),
         ),
+        // The subcommand, then the host; `-b BLOCK` names a Host block in its place (T-1168).
+        "forward" => cmd
+            .arg(Arg::new("subcommand").value_name("SUBCOMMAND").help("open: list the ports that the host listens on, and forward one"))
+            .arg(
+                Arg::new("destination")
+                    .value_name("[user@]host")
+                    .help("the host: [user@]host, host:PORT, [user@][IPV6]:PORT or ssh://[user@]host[:PORT]"),
+            ),
         // What to do and the host, then an ID or the command. The command
         // comes after `--`, which `job` checks: a word of it that looks like
         // a flag is then never one of podssh's.

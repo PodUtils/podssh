@@ -787,6 +787,9 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   of attempts after a loss, and says each change of a forward's state as one line (`bound`, `waiting`, `up`). A first
   connection that fails is final. A shell, a command, `-f`, a shared connection, `--upgrade`, `--attach` and `node://`
   keep the old behaviour; `--no-persist` gives it to `-N` too, and with `--persist` it is a usage error (64).
+- **A kept run connects again at once when the host's default route changes** (T-1184): while it waits, it reads
+  `/proc/net/route` and `/proc/net/ipv6_route` every 2 s (Linux; no socket), and a new default route, gateway or
+  interface ends the wait after 1 s, with one line. Where the tables cannot be read there is no watch.
 - **`--allow-open`** (T-1169) lets a pty session act on `podssh open` of the host, as `## podssh open` says.
 - **`--persist-forever` never gives up** (T-391), for a tunnel that a
   server must keep, as a reverse tunnel that is the only way into it: with
@@ -2316,6 +2319,43 @@ differ:
   picker (T-832's Decision): a destination given is an explicit ask, and
   this host often cannot resolve names at all (the relay dials them).
 
+## `podssh forward open`
+
+`podssh forward open [OPTIONS] [user@]host` asks a host which TCP ports its processes listen on, and
+forwards the one that the user picks (T-1168, GitHub #398, `crates/podssh-cli/src/forward_open/`). It
+is a verb with a subcommand, as `mux forward add` is, and `open` is its only one.
+
+- **Two steps, one connection at a time.** The first login, with the connection flags of `ssh` (`-p`,
+  `-l`, `-i`, `-o`, `-F`, `-J`), runs one command with no pty and ends. The forward is then `podssh ssh
+  -N -L LOCAL:HOST:PORT`, run by the code of `ssh`, so that it has the persistence of T-1167 and the
+  errors and exit codes of `-L` with no second copy of them. Lost: both steps on one connection (the
+  persistence and the route watch are in the run of `ssh`; a password is asked twice).
+- **The probe.** `sh -c 'SCRIPT'`, as `containers`: one line, ended by `podssh-forward done`, so that a cut
+  output is not believed (69). It reads `/proc/net/tcp` and `/proc/net/tcp6` where `[ -r ]` says that it
+  can (rows in the state `0A`, the process by the socket's inode in `ls -l /proc/[0-9]*/fd` and the name
+  in `/proc/PID/comm`, so only the processes of this login are named), runs `ss -ltnp` where `command -v`
+  finds it, and `netstat -ltn` only where neither of the first two is there. With none of the three:
+  69, one line that names each. It reads 5000 rows of a table and 50000 descriptors, 8 MiB in all, and
+  waits 30 s. Nothing runs there that the probe did not find (AGENTS.md, section 5, rules 1 and 3).
+- **The list.** One entry for each port, in the order of the ports: the port, the addresses (`*` for each),
+  the process as `name (pid)` or `-`; a name has letters, digits and `._+@:/-`, 32 at most, any other byte
+  is `?`. At most 1024 ports. The target of the forward is `127.0.0.1` where a socket listens on 0.0.0.0
+  or loopback, else `::1` for `::`, else the one address that the socket is bound to. A row that does
+  not parse is left out and counted (`-v` says how many). The kernel's address words are read in the
+  order of a little-endian host.
+- **The choice.** With stdin and stdout both terminals, and no `--list`, each line has a row number and
+  `read_line` asks for a port or a row; a port of the list wins over a row of the same number, an empty
+  answer or `q` ends with 0, five wrong answers end with 64, Ctrl-C with 130. Otherwise the list is
+  printed and nothing is forwarded. `--target PORT` forwards that port with no probe, for a `localhost:PORT`
+  that a terminal's integration saw; it takes a `node://`, `iroh:` or `derp:` destination, which the probe
+  does not.
+- **The ports.** The port here is the port there, and 8000 more for a port under 1024. `--local-port` gives
+  another. A port that is held fails as `-L` does (255, the system's words). The URL, `http://localhost:PORT/`,
+  is the one line of stdout of a forward, printed before the login.
+- **`-b BLOCK`** is the name of a `Host` block, in the place of the host word; two that differ are 64.
+- **Exit status.** 0 for a list, or an answer that picked nothing; 64 for usage; 69 for no way to read the
+  sockets or a cut command; 255 for the connection or the login; for a forward, that of `ssh -N`.
+
 ## `podssh containers`
 
 `podssh containers [OPTIONS] [user@]host` lists the containers of a host,
@@ -2850,6 +2890,30 @@ SFTP, through the relay or with `--direct`, with the connection flags of
   version 3 carries the times in whole seconds from 1970 to 2106 and no
   inode, extended attribute or ACL: those, a far source's hard links, and
   the owner on Windows are not kept.
+- **`--inbox`** (T-1172, `crates/podssh-cli/src/cp/inbox/`) puts one file in
+  a session's inbox on the host and prints its absolute path there, alone, on
+  stdout: `podssh cp --inbox [--session NAME] SRC HOST:`, or with the bytes
+  on stdin, `podssh cp --inbox --stdin-name NAME HOST:`. A terminal that
+  pastes a file, or a process that wants one on the host, calls it and types
+  or reads the path. The inbox is `~/.podssh/inbox/SESSION/` (the session
+  `default` with no `--session`: 1 to 64 letters, digits, `-`, `_` and `.`,
+  no leading dot). Each directory of it is made with mode 0700 and checked
+  with `lstat` (a link is never followed; a mode that lets others in is set
+  back or the upload is refused), each file has mode 0600. The stored name is
+  `MILLISECONDS-NONCE-BASE`: the time, a random 32-bit part (a pid is not
+  unique across PID namespaces) and the base name with `/`, `\` and each
+  control character turned into `_` and a leading dot too, at most 120
+  bytes; `../x` stays a name inside the directory. `--inbox-max BYTES`
+  (default 64M) refuses a file before it is sent (64), and a stream as it
+  passes it; `--inbox-total BYTES` (default 1G) bounds what the session's
+  directory holds, summed from its listing (73); the host's free space is
+  read with `statvfs@openssh.com` where the server has it, and a file needs
+  1 MiB more than its size. The bytes go into `.partial-*` beside the stored
+  name, are synced, and a rename ends it; a failure removes the side file.
+  SFTP only (exit 69 on a host with none); no resume, no digest, none of the
+  other flags of `cp` (64), and `mv` has none. With `--jsonl` one object,
+  `{"event":"inbox","path":...,"bytes":...}`. Removal of an inbox with its
+  session's record waits for T-1165.
 - **`--inplace`** (T-147, `crates/podssh-cli/src/cp/in_place.rs`) writes
   into the destination itself, with no temporary name and no rename: the
   file keeps its inode, so its other hard links and each program that
@@ -3648,7 +3712,7 @@ that prints `http://localhost:PORT` for a login opens it on the client and its c
   the edge on port 7844 directly or through the proxy; else, in a build with
   the feature `warp` and with a device of WARP kept in the cache, inside
   WARP's tunnel (`warp://`, above); doctor registers no device. TLS closes
-  at once, with nothing registered. A run without `--full` says so.
+  at once, with nothing registered. A run without `--full` says so. `edge relay leg` (T-1158), in the section `relay` after `burst`, says with `--full` whether the relay opens the edge's port 7844 and the edge answers TLS inside it, and in what time, as the node's relay leg does; `--quick` leaves it out, and nothing is registered.
 - **The line `nat`** (T-641, GitHub #139), in the section `egress`, after
   `edge road`: whether the NAT in front of this host keeps one mapping for a
   local port whatever the destination, which decides whether a peer can
@@ -3779,7 +3843,7 @@ before anything else; `podssh doctor` is the report that measures.
   `false` for the default's pool and null for a list that you named, and
   each list kept that does not hold, with why; T-346), `settings`
   (the path of podssh's settings file, or null), `pool`,
-  `token` (its source, the relay that it is for, its expiry, whether it can
+  `token` (its source: `lease`, `PODSSH_RELAY_TOKEN`, `cache` or `none`, the relay that it is for, its expiry, whether it can
   be used), `proxy` (the variable, `HOST:PORT` and the kind, `http` or
   `socks5`), `offline`, `attachment`, `stdin_tty`, `stdout_tty`,
   and `host` for a destination (its name in `known_hosts`, whether a key is
@@ -4715,7 +4779,7 @@ commands. The rules behind them:
   installed with `--access-host` sets `RestartPreventExitStatus=64 77 78`
   instead, so bad or revoked Cloudflare Access credentials stop restarting
   instead of looping every 5 s. The
-  LaunchAgent (`~/Library/LaunchAgents/dev.podssh.node.NAME.plist`) has
+  LaunchAgent (`~/Library/LaunchAgents/dev.pod-agent.node.NAME.plist`) has
   `RunAtLoad`, `KeepAlive` and a `ThrottleInterval` of 5 s, and is loaded
   by `launchctl bootstrap gui/UID`, removed by `bootout`; its stderr goes
   to `node-NAME.log` beside the variables, as launchd keeps no journal.
@@ -4726,21 +4790,21 @@ commands. The rules behind them:
   user is logged on (a time trigger, with `IgnoreNew` for a running one),
   and a minute after a failure; after a reboot it waits for the logon, and
   its line names the task at boot that only an administrator can make.
-  A new `--install` removes what an earlier one made by another way, so
-  that two ways never start the same service.
+  A new `--install` removes what an earlier one made by another way, or under the name before T-1175 (`podssh-VERB-NAME`, `dev.podssh.VERB.NAME`), so
+  that two ways never start the same service. Each name is neutral by default (T-1175): the unit `pod-agent-VERB-NAME`, the label `dev.pod-agent.VERB.NAME`, the description `pod-agent VERB NAME` (`crates/podssh-cli/src/node_install/names.rs`); `node` and `serve` take `--unit-name UNIT`, which `--uninstall` needs again, and a name that would hide another's unit of systemd or launchd is refused (78). The mark and the command still name podssh: no disguise.
 - **A unit read before it is installed, and a system unit of a named user
   (T-709).** `node NAME ... --print-unit` prints the unit that `--install`
   would write and writes nothing, on any system; `serve NAME ...
   --print-unit` prints the one that `serve NAME --install` writes (T-1076).
   `--install --system --run-as USER` writes
-  `/etc/systemd/system/podssh-node-NAME.service` and runs `systemctl
+  `/etc/systemd/system/pod-agent-node-NAME.service` and runs `systemctl
   daemon-reload`, `enable` and `restart`. It probes first: root (77),
   `/run/systemd/system` (69), USER's line of `/etc/passwd` (78, read as a
   file: a static binary has no NSS), and USER's cache of podssh (69); USER
   root is refused (64). The unit has `User=USER` and `HOME`,
   `XDG_CACHE_HOME` and `XDG_CONFIG_HOME` of USER's home, so the node reads
   the pair and keys that USER's own runs keep; root reads none of them.
-  The file of the variables goes to `/var/lib/podssh-node-NAME/`, the
+  The file of the variables goes to `/var/lib/pod-agent-node-NAME/` (whatever `--unit-name` says, as root makes it USER's), the
   unit's `StateDirectory`: root makes the directory USER's, then writes a
   new file of mode 0600 with no link followed, gives it to USER by its
   descriptor and renames it into place, so no link of USER's leads a write
@@ -4791,7 +4855,7 @@ commands. The rules behind them:
   system unit of serve. The unit runs `serve NAME` with the flags of the
   run (`print.rs`, `serve_words`: `--privsep` only when given) and
   `--env-file`, the private file `serve-NAME.env` of the variables, in the
-  cache, or `/var/lib/podssh-serve-NAME/` for a system unit; serve applies
+  cache, or `/var/lib/pod-agent-serve-NAME/` for a system unit; serve applies
   it first and holds `FILE.lock`, as a node does. The system unit writes
   `XDG_RUNTIME_DIR=/run/user/UID` with USER's number from `/etc/passwd`: in
   a system unit `%U` is the manager's, root's. OpenRC and runit get no unit
@@ -4896,9 +4960,9 @@ commands. The rules behind them:
   no lock is said, and the run goes on without one: a service that does
   not start is worse than two.
 - **A pipe as a service (T-726).** `podssh pipe --install NAME A B` makes
-  the same service of a pipe (`podssh-pipe-NAME.service`,
-  `dev.podssh.pipe.NAME`, the crontab's lines, or the task
-  `podssh-pipe-NAME`), for a local forward (`tcp-listen:PORT` to a road) or
+  the same service of a pipe (`pod-agent-pipe-NAME.service`,
+  `dev.pod-agent.pipe.NAME`, the crontab's lines, or the task
+  `pod-agent-pipe-NAME`), for a local forward (`tcp-listen:PORT` to a road) or
   a gateway that outlives the shell. It runs the words that the user typed
   but `--install NAME`, in the directory where they were typed; after the
   verb come `-o BatchMode=yes`, `--env-file` with `pipe-NAME.env`, and
@@ -4909,9 +4973,9 @@ commands. The rules behind them:
   NAME` and `--env-file FILE` are as for `ssh`.
 - **A tunnel of `podssh ssh` as a service (T-393).** `podssh ssh --install
   NAME -N -R ... --persist DEST` makes the same service of a reverse
-  tunnel to a standard sshd (`podssh-ssh-NAME.service`,
-  `dev.podssh.ssh.NAME`, the crontab's lines, or the task
-  `podssh-ssh-NAME`). It runs the words that the user typed but
+  tunnel to a standard sshd (`pod-agent-ssh-NAME.service`,
+  `dev.pod-agent.ssh.NAME`, the crontab's lines, or the task
+  `pod-agent-ssh-NAME`). It runs the words that the user typed but
   `--install NAME`, in the directory where they were typed, so that each
   flag and each relative path means what it meant, with no second list of
   ssh's flags to keep in step; after the verb come `-o BatchMode=yes`,
@@ -5177,7 +5241,7 @@ commands. The rules behind them:
   with the feature `warp` (T-374), HTTP/2 inside WARP's tunnel with the
   device of `warp://` (above), as a cage whose proxy allows port 443 alone
   reaches the edge so. `--warp` puts WARP's tunnel first (70 without the
-  feature); the node exits 69 when no road reaches the edge. The
+  feature). Last comes HTTP/2 through the relay (T-1158), for a host whose egress is TCP 80 and 443 alone: a forward session to the edge's port 7844 with the relay hosts, token and failover of `ssh` (`PODSSH_RELAY`, or `RelayHost` of the settings file), whose relay must reach Cloudflare's addresses (a relay's direct road refuses them). The leg counts its bytes and its age: before the relay's caps of a session (60 MiB or 11 h 30 min on the default relay) the node makes a new connection under the other index of its pair, and ends the old one after its visitors' 90 s. The node exits 69 when no road reaches the edge. The
   API's refusal for now (429, or a 5xx) is asked again for up to 5 minutes,
   after its `Retry-After` or a growing wait (T-401); a wait past them ends
   the node with 75, and its line names the wait and its end; each text of

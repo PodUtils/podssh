@@ -25,6 +25,9 @@ pub(super) struct Extras {
     pub(super) marks: Option<marks::Files>,
     /// Whether serve's line discipline writes the marks itself (T-120).
     pub(super) line_marks: bool,
+    /// The socket of the shell's `SSH_AUTH_SOCK` (T-1166), for a login shell
+    /// on a pty whose client asked for agent forwarding.
+    pub(super) agent: Option<super::agent_relay::Relay>,
     /// What moves a child on a pty into a scope of its own (T-122).
     pub(super) scope: Option<scope::Tool>,
     /// Where a start that the child takes later says a line: a move into a

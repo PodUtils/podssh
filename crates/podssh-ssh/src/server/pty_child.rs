@@ -112,6 +112,12 @@ pub(super) async fn spawn(
         Some(id) => super::kept_ask::with_id(env, id),
         None => env,
     };
+    // A login shell whose client asked for agent forwarding has its own
+    // socket (T-1166).
+    let env = match open.extras.agent.as_ref() {
+        Some(relay) => super::agent_relay::with_agent(env, relay.path()),
+        None => env,
+    };
     let mut spec = spec(shell, &program, env)?;
     // The shell's start files of the marks (T-120), for a login shell.
     if let Some(files) = open.extras.marks.as_ref() {
@@ -124,6 +130,12 @@ pub(super) async fn spawn(
     drop(slave);
     let mut child = spawned?;
     let running = Running::take(open, id, &mut child)?;
+    // The socket serves from here, to the client of this channel; a kept
+    // shell moves it to each client that attaches (`kept.rs`).
+    if let Some(relay) = open.extras.agent.as_ref() {
+        relay.set_operator(Some(open.handle.clone()));
+        relay.start();
+    }
     let Some(granted) = open.pty.as_ref() else { return Err("no pty on this channel".into()) };
     let (master, size) = (granted.master.clone(), granted.size);
     let (exited_tx, exited) = watch::channel(false);
@@ -199,12 +211,12 @@ pub(super) async fn spawn(
             }
         }
     };
-    // The files of the marks go when the session does.
-    let (marks, closed) = (open.extras.marks.take(), open.closed.clone());
+    // The files of the marks and the agent's socket go when the session does.
+    let (marks, agent, closed) = (open.extras.marks.take(), open.extras.agent.take(), open.closed.clone());
     tokio::spawn(async move {
         let pumps = [Some(output), framing].into_iter().flatten().collect();
         running.finish(child, pumps, exited_tx, closed).await;
-        drop(marks);
+        drop((marks, agent));
     });
     Ok(())
 }

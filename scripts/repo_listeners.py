@@ -82,7 +82,12 @@ LISTENERS = {
     # And the stand-ins of a box's two sockets of podvm (T-1085), for the
     # tests of serve's link into a box alone, in a scratch directory; serve
     # itself only connects to podvm's sockets.
+    # And `podssh serve`'s agent socket of a login shell (T-1166), which the
+    # client asks for with -A and serve's user allows by the key's rules: a
+    # socket of mode 0600 in a directory of 0700, after PODSSH_LISTEN, the
+    # bind its probe; a refused bind starts the shell without it.
     "UnixListener": [
+        "crates/podssh-ssh/src/server/agent_relay.rs",
         "crates/podssh-cli/src/cp/special_tests.rs",
         "crates/podssh-cli/src/pipe/cover_tests.rs",
         "crates/podssh-cli/src/pipe/listen.rs",
@@ -178,8 +183,13 @@ LISTENERS = {
     # road's node and its tests (T-877), as above. And serve's listener of
     # -R (T-123, step 4), as above. And the node's call of the DNS road's
     # bind before it says that it serves (T-908), the same listener. And the
-    # stand-ins of podvm's sockets (T-1085), as above.
+    # stand-ins of podvm's sockets (T-1085), as above. And serve's agent
+    # socket (T-1166), as above, which program.rs asks for at a shell's
+    # start, and its test, in the system's temporary directory.
     "bind(": [
+        "crates/podssh-ssh/src/server/agent_relay.rs",
+        "crates/podssh-ssh/src/server/agent_relay_tests.rs",
+        "crates/podssh-ssh/src/server/program.rs",
         "crates/podssh-relay/src/serve/sockets.rs",
         "crates/podssh-cli/src/relay_serve/plain.rs",
         "crates/podssh-cli/src/relay_serve/udp.rs",

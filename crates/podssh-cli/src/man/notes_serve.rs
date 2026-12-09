@@ -89,7 +89,7 @@ pub const SERVE: &[&str] = &[
      the key in from a matching address alone: addresses with * and ?, blocks such as 10.0.0.0/8, and ! to refuse; \
      serve looks up no name, so a host name matches nothing. serve knows an address only when its stdin is a TCP \
      socket (as from inetd): on a pipe, as from a ProxyCommand or the relay, no from= matches, and the key is refused. \
-     no-agent-forwarding, no-X11-forwarding and no-user-rc change nothing (serve offers none of them). A security key \
+     no-X11-forwarding and no-user-rc change nothing (serve offers neither). no-agent-forwarding refuses agent forwarding (below). A security key \
      (sk-ssh-ed25519, sk-ecdsa-sha2-nistp256) logs in only with a signature whose flag of presence is set (the key was \
      touched), as sshd checks it: no-touch-required takes one without, and verify-required also asks for the flag that \
      the key verified the user (a PIN); restrict changes neither, and serve's stderr names the flag that was missing. \
@@ -347,6 +347,18 @@ pub const SERVE: &[&str] = &[
      which shells ended with the last run, and shells@podssh lists them as lost. Under --stdio no shell is kept: \
      serve ends with its one connection. Under --listen none is kept either. --keep-lease with either is a usage \
      error (64).",
+    // A socket of the agent for each shell (T-1166).
+    "A client that logs in with -A gets one SSH_AUTH_SOCK for its login shell on a pty. It is a socket of mode \
+     0600, in a new directory of mode 0700 under TMPDIR, else /tmp. A program that connects makes serve open an \
+     agent channel to the client that has the shell. Its podssh joins that channel to its agent. No key travels \
+     to the host. A program on the host, and root, can ask the agent to sign while a client is attached, as \
+     with OpenSSH's -A. The socket belongs to the shell, not to a connection. A kept shell keeps it after ~d or a \
+     lost client. An attach with -A makes the new client the shell's agent. With no client that gave an agent, each \
+     request gets the agent's refusal at once, so ssh-add -l fails and does not hang. At most 8 connections to \
+     the socket are served at once, each for 5 minutes at most. A channel that the client does not confirm in \
+     10 s is refused. A key with no-agent-forwarding, or a certificate without permit-agent-forwarding, gets no \
+     socket. PODSSH_LISTEN=no gives no socket either. serve's own SSH_AUTH_SOCK never reaches a shell that has \
+     one.",
     // A client policy (T-838).
     super::notes_policy::SERVE_JUDGE,
     // The audit log (T-116).
@@ -359,8 +371,9 @@ pub const SERVE: &[&str] = &[
     super::notes_serve_gateway::GATEWAY_NET,
     // Its logins decided by an approval service (T-1087).
     super::notes_serve_gateway::GATEWAY_APPROVE,
-    // A unit of systemd that runs serve NAME (T-709), and its install (T-1076).
+    // A unit of systemd that runs serve NAME (T-709), its install (T-1076), and its names (T-1175).
     super::notes_unit::SERVE,
+    super::notes_unit::NAMES,
     // In the background, as PID 1, and a reload (T-1076).
     super::notes_serve_service::DETACH,
     super::notes_serve_service::REAP,

@@ -21,6 +21,9 @@ use podssh_ws::ProxyChoice;
 
 /// What the settings file and the net gave the process: no variable holds it.
 struct Given {
+    /// The text of the lease file that the user named (a credential: never
+    /// shown, and the context's `Debug` hides it too).
+    lease: Option<String>,
     keys: Vec<(KeyName, String)>,
     members: Vec<Member>,
     rank: bool,
@@ -28,7 +31,7 @@ struct Given {
 }
 
 static GIVEN: RwLock<Given> =
-    RwLock::new(Given { keys: Vec::new(), members: Vec::new(), rank: true, rank_auto: false });
+    RwLock::new(Given { lease: None, keys: Vec::new(), members: Vec::new(), rank: true, rank_auto: false });
 
 /// The base of each context: it holds the shared state of the process.
 static BASE: OnceLock<Context> = OnceLock::new();
@@ -89,8 +92,7 @@ pub fn settings() -> Settings {
     let given = GIVEN.read().unwrap_or_else(PoisonError::into_inner);
     Settings {
         token: var(crate::token::TOKEN_ENV),
-        // podssh offers no lease file and no session budget yet.
-        lease: None,
+        lease: given.lease.clone(),
         offline: crate::open::offline(),
         keys: var(crate::pool::signed::KEYS_ENV),
         keys_by_settings: given.keys.clone(),
@@ -102,9 +104,28 @@ pub fn settings() -> Settings {
         h2: var(crate::h2_road::H2_ENV),
         quic: var(crate::quic_road::QUIC_ENV),
         cleartext: var(crate::cleartext::CLEARTEXT_ENV),
-        session_budget: None,
+        session_budget: budget_of(var(crate::relay::SESSION_BUDGET_ENV).as_deref()),
         names: Names::podssh(),
     }
+}
+
+/// The user's session budget as pod-relay reads it, from the text of
+/// `PODSSH_SESSION_BUDGET`: a size of 1 MiB or more, else none, so that a
+/// bad value leaves the relay's own budget (the variable's rule since T-137).
+fn budget_of(text: Option<&str>) -> Option<u64> {
+    text.and_then(Settings::session_budget_from)
+}
+
+/// The lease that `--lease-file` or `PODSSH_LEASE_FILE` gave, its text as
+/// the file held it, or none: the relay client then sends it in the place of
+/// each token, to its own relay host alone.
+pub fn give_lease(text: Option<String>) {
+    GIVEN.write().unwrap_or_else(PoisonError::into_inner).lease = text;
+}
+
+/// Whether a lease was given to the process.
+pub fn lease_given() -> bool {
+    GIVEN.read().unwrap_or_else(PoisonError::into_inner).lease.is_some()
 }
 
 /// The keys of the settings file and of the net's relay members.
@@ -147,5 +168,34 @@ mod tests {
         assert_eq!(direct.settings.names, Names::podssh());
         assert_eq!(direct.way.user_agent, podssh_ws::dial::user_agent());
         assert!((direct.proxy_of)("relay.example").is_none(), "a direct context names no proxy");
+    }
+
+    /// The lease and the session budget reach pod-relay's settings, and the
+    /// settings' `Debug` shows neither the lease nor its text.
+    #[test]
+    fn the_lease_and_the_session_budget_reach_the_settings() {
+        // One test holds the global, so no other test sees a lease.
+        let text = ["pod-lease/1", "-never-", "shown"].concat();
+        assert!(settings().lease.is_none() && !lease_given());
+        give_lease(Some(text.clone()));
+        assert!(lease_given());
+        let (ctx, settings) = (of(&ProxyChoice::Direct), settings());
+        assert_eq!(settings.lease.as_deref(), Some(text.as_str()));
+        assert_eq!(ctx.settings.lease.as_deref(), Some(text.as_str()), "a context takes it");
+        assert!(settings.token_given(), "a lease is for one deployment, so no pool is asked");
+        assert!(!format!("{settings:?}").contains("-never-"), "Debug hides the lease");
+        give_lease(None);
+        assert!(settings.lease.is_some() && !lease_given());
+        for (text, want) in [
+            (None, None),
+            (Some("1048576"), Some(1 << 20)),
+            (Some(" 64MiB "), Some(64 << 20)),
+            (Some("1g"), Some(1 << 30)),
+            (Some("1048575"), None),
+            (Some("lots"), None),
+            (Some(""), None),
+        ] {
+            assert_eq!(budget_of(text), want, "{text:?}");
+        }
     }
 }

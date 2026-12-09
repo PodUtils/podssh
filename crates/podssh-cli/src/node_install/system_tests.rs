@@ -9,8 +9,11 @@
 use std::path::{Path, PathBuf};
 
 use super::env::{without, HOME_BOUND, SECRET};
+use super::names::Names;
 use super::system::{account_in, check, flags, path_ok, user_name_ok, Account, Probes};
-use super::system_text::{env_path, state_dir, unit, unit_path, Needs, SERVE_KEPT, SERVE_RELAXED, UNIT_DIR};
+use super::system_text::{
+    env_path, old_state_dir, state_dir, unit, unit_path, Needs, SERVE_KEPT, SERVE_RELAXED, UNIT_DIR,
+};
 use super::text::UNIT_MARK;
 use super::{Kind, Spec};
 use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_UNAVAILABLE, EX_USAGE};
@@ -31,14 +34,15 @@ fn node(args: &[&str]) -> Spec {
     words.extend(args.iter().map(|s| s.to_string()));
     words.extend(["--env-file".to_string(), env_file.display().to_string()]);
     let exe = PathBuf::from("/usr/local/bin/podssh");
-    Spec { kind: Kind::Node, name: "lab".into(), exe, args: words, dir: None, env_file }
+    Spec { kind: Kind::Node, name: "lab".into(), exe, args: words, dir: None, env_file, unit_name: None }
 }
 
 fn serve(args: &[&str]) -> Spec {
     let mut words: Vec<String> = ["serve", "lab"].iter().map(|s| s.to_string()).collect();
     words.extend(args.iter().map(|s| s.to_string()));
     let exe = PathBuf::from("/usr/local/bin/podssh");
-    Spec { kind: Kind::Serve, name: "lab".into(), exe, args: words, dir: None, env_file: PathBuf::new() }
+    let env_file = PathBuf::new();
+    Spec { kind: Kind::Serve, name: "lab".into(), exe, args: words, dir: None, env_file, unit_name: None }
 }
 
 /// The lines of `text`'s section `name`.
@@ -80,9 +84,9 @@ fn a_system_unit_runs_as_its_user_in_its_places_with_each_line_of_the_hardening(
         "Environment=\"HOME=/home/alice\"",
         "Environment=\"XDG_CACHE_HOME=/home/alice/.cache\"",
         "Environment=\"XDG_CONFIG_HOME=/home/alice/.config\"",
-        "StateDirectory=podssh-node-lab",
+        "StateDirectory=pod-agent-node-lab",
         "StateDirectoryMode=0700",
-        "ExecStart=/usr/local/bin/podssh node lab 127.0.0.1:22 --env-file /var/lib/podssh-node-lab/node-lab.env",
+        "ExecStart=/usr/local/bin/podssh node lab 127.0.0.1:22 --env-file /var/lib/pod-agent-node-lab/node-lab.env",
         "Restart=always",
         "RestartSec=5",
         "RestartPreventExitStatus=64 78",
@@ -213,16 +217,36 @@ fn the_socket_of_a_unix_route_under_a_home_is_let_through_read_only() {
     assert!(refused.message.contains("absolute PATH"), "{}", refused.message);
 }
 
+/// The neutral places (T-1175), those of the name before, and a name of
+/// `--unit-name`, which names the unit and leaves the state directory as it
+/// is.
 #[test]
 fn the_paths_of_a_system_unit_are_root_s_places() {
     assert_eq!(Path::new(UNIT_DIR), pod_unit::SystemPlaces::default().systemd);
-    assert_eq!(unit_path(Kind::Node, "lab"), Path::new("/etc/systemd/system/podssh-node-lab.service"));
-    assert_eq!(state_dir(Kind::Node, "lab"), Path::new("/var/lib/podssh-node-lab"));
-    assert_eq!(env_path(Kind::Node, "lab"), Path::new("/var/lib/podssh-node-lab/node-lab.env"));
+    let (neutral, old) = (Names::of(Kind::Node, "lab", None), Names::old(Kind::Node, "lab"));
+    assert_eq!(unit_path(Kind::Node, "lab", &neutral), Path::new("/etc/systemd/system/pod-agent-node-lab.service"));
+    assert_eq!(unit_path(Kind::Node, "lab", &old), Path::new("/etc/systemd/system/podssh-node-lab.service"));
+    let own = Names::of(Kind::Node, "lab", Some("backup-sync"));
+    assert_eq!(unit_path(Kind::Node, "lab", &own), Path::new("/etc/systemd/system/backup-sync.service"));
+    assert_eq!(state_dir(Kind::Node, "lab"), Path::new("/var/lib/pod-agent-node-lab"));
+    assert_eq!(old_state_dir(Kind::Node, "lab"), Path::new("/var/lib/podssh-node-lab"));
+    assert_eq!(env_path(Kind::Node, "lab"), Path::new("/var/lib/pod-agent-node-lab/node-lab.env"));
+}
+
+/// A system unit's description is the neutral one, or the name of
+/// `--unit-name`, whose state directory stays the neutral one (T-1175).
+#[cfg(unix)]
+#[test]
+fn a_system_unit_of_a_name_of_one_s_own_keeps_the_neutral_state_directory() {
+    let neutral = unit(&node(&[]), &alice()).expect("a unit");
+    assert!(neutral.contains("\nDescription=pod-agent node lab, as alice\n"), "{neutral}");
+    let text = unit(&Spec { unit_name: Some("backup-sync".into()), ..node(&[]) }, &alice()).expect("a unit");
+    assert!(text.contains("\nDescription=backup-sync, as alice\n"), "{text}");
+    assert!(text.contains("\nStateDirectory=pod-agent-node-lab\n"), "{text}");
 }
 
 /// A system unit of a node of podssh's longest name (128 bytes) renders:
-/// its state directory, `podssh-node-` and the name (140 bytes), is within
+/// its state directory, `pod-agent-node-` and the name (143 bytes), is within
 /// pod-unit's `Unit::NAME_MAX`, as the name of its unit is. pod-unit took
 /// 64 bytes at most for it before `v0.88.0`, so a name past 52 was refused.
 #[cfg(unix)]
@@ -233,9 +257,9 @@ fn a_system_unit_of_a_node_of_the_longest_name_renders_with_its_state_directory(
     let mut args: Vec<String> = ["node", &name, "127.0.0.1:22"].iter().map(|s| s.to_string()).collect();
     args.extend(["--env-file".to_string(), env_file.display().to_string()]);
     let exe = PathBuf::from("/usr/local/bin/podssh");
-    let long = Spec { kind: Kind::Node, name: name.clone(), exe, args, dir: None, env_file };
+    let long = Spec { kind: Kind::Node, name: name.clone(), exe, args, dir: None, env_file, unit_name: None };
     let text = unit(&long, &alice()).unwrap_or_else(|e| panic!("{}", e.message));
-    let state = format!("podssh-node-{name}");
+    let state = format!("pod-agent-node-{name}");
     assert!(state.len() <= pod_unit::Unit::NAME_MAX && state.len() > 64, "{}", state.len());
     assert!(text.contains(&format!("\nStateDirectory={state}\n")), "{text}");
     assert_eq!(state_dir(Kind::Node, &name), Path::new("/var/lib").join(&state));

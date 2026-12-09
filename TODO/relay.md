@@ -4647,7 +4647,7 @@ Read at `2042200`:
   cut (Inferred from the code; not measured). With `--cleartext no` it meets TLS, which fails at once.
 - The node's check of a standard sshd peeks for the version line in the same way
   (`PodUtils/podssh:crates/podssh-relay/src/reverse/sshd.rs:1-5`), each 20 ms (`:32`); the word is the node's
-  (`crates/podssh-cli/src/flags/node.rs:134`).
+  (`crates/podssh-cli/src/flags/node.rs:139`).
 - The role's policy refuses a loopback target (`crates/podssh-relay/src/serve/policy.rs:172-175`), so an
   sshd of this host is no target of `/connect/`.
 - `TODO/serve.md:2389-2390` plans the same choice for `podssh serve --listen` (T-124, step 5).
@@ -8710,6 +8710,25 @@ progress line said already can be named twice.
 
 `cargo test -p podssh-relay --lib open` and `cargo test -p podssh-cli --test io_error_lines`.
 
+## Correction
+
+The Premise's `open.rs:68` documents `words`, but the print of the end goes through `Heard::words` (T-1126), which
+already drops a line that a shown note said, by a match of words (`crates/podssh-relay/src/open.rs`, `Heard::words`;
+its callers: `crates/podssh-cli/src/ssh/transport.rs:250`, `pipe/gateway.rs:64`, `pipe/relay.rs:90`). `Tried::noted`
+says only that `pod-relay` emitted a note, and a note that the log level hides (`-o LogLevel=ERROR`) leaves its line to
+the end, so the mark alone cannot replace the sink's own knowledge of what was shown.
+
+## Done
+
+`Heard::words` takes `Failure::lines_unsaid` once a note was shown (the crate's `noted` marks name the hosts; each hint
+of the last error stays) and `Failure::lines` while none was shown; the match of words stays beside it for a note that
+the crate did not mark. The plain `words` (doctor, `words_tests`) keeps `Failure::lines`: no note preceded it. A test of
+a failure over two hosts, one noted and said: the last line names the other host alone, each hint kept, and a hidden
+note leaves both hosts. UNVERIFIED: `cargo test -p podssh-relay --lib open` and
+`cargo test -p podssh-cli --test io_error_lines` (the latter is a scan of source text; this change adds no
+`io::Error` print, so it is not touched).
+
+
 # T-1202: `--lease-file` and a relay session budget, the settings that pod-relay v0.91.0 offers
 
 **Source:** the take of podcrates `v0.91.0`, 2026-12-09 (the worker's notes)
@@ -8737,10 +8756,58 @@ progress line said already can be named twice.
    setting for the budget, where the relay role serves them (T-1080 asks the lease at the role).
 3. doctor and `status` name a token's origin `lease`; the manual and `docs/relay.md` say each.
 
+## Decision
+
+- **What the settings are.** Read at `pod-relay` v0.91.0 (`settings.rs`, `lease.rs`, `token.rs`, `relay.rs`): `lease`
+  is the text of one lease file (`pod-lease/1`, then base64url: the issuer's key, `nbf`, `exp`, a nonce, the audience
+  host, the target path and an Ed25519 signature). `token.rs` puts it, in the place of each token, in
+  `X-Relay-Lease`, to the audience host alone, with `Origin::Lease`; a text that is no lease, or a lease for another
+  host, is a token error that names the setting and never a byte of it. `token_given` is true with a lease, so no pool
+  is asked for more hosts. `session_budget` is a size in bytes (1 MiB or more) that lowers, and never raises, the
+  byte budget of each session of the run; text under 1 MiB or that is no size is ignored and the relay's budget
+  stays. At its end the relay closes the session as it does at its own cap: podssh's existing words of the near cap
+  and of the cut apply, and nothing new is said.
+- **The lease: `--lease-file FILE` on `ssh`, and `PODSSH_LEASE_FILE` for each command that reaches a relay.** The
+  flag wins. The file is read by `crate::secret_file::read` (T-1081), then its form is checked with
+  `Lease::read`; each refusal is one line of `SOURCE: why`, exit 78 (`EX_CONFIG`), as each secret file's is, naming
+  the file and never a byte. The text goes to a process-wide slot of `podssh_relay::context` (`give_lease`), as the
+  settings file's keys do, and `settings()` hands it to each context. The variable is read in `relays_from`, the one
+  function that each relay road calls, unless the flag already gave a lease. Lost: a flag on each verb (about twenty
+  tables copy `--relay-failover`; a lease is one use, so `ssh` is the one verb that a user means it for, and the
+  variable serves the others); `pod_relay::lease::read_file` (it follows a link that the user gives, which
+  `secret_file` refuses since T-1081); a settings-file key (a lease is one use: a key that names a file of an
+  old lease would fail the second run); putting the lease text in the variable (argv and environment of other
+  processes).
+- **`--lease-file` goes with `--carrier`'s refusals** (a node has no relay), as `--relay-failover` does, and is passed
+  on by `podssh containers`, as the other road flags are.
+- **The session budget: no new flag.** `PODSSH_SESSION_BUDGET` exists since T-137 and podssh's `cp`, `mv` and `ssh`
+  read it; `settings()` now gives the same variable to `Settings::session_budget` through
+  `Settings::session_budget_from`, so that the relay client's own sessions agree with podssh's. Lost: podnet's
+  `--relay-budget` spelling (a second flag for one value; the variable has the same rule), and a settings-file key
+  (`SessionBudget`: the variable is the one place that a test and a script already use).
+- **doctor, ping and `status`.** doctor and ping already have the `Origin::Lease` arm (the take). `status` read only
+  the variable and the cache, so its `token.source` is now `lease` when `PODSSH_LEASE_FILE` is set (a lease goes
+  before a token in `token.rs`); it does not read the file. Lost: reading and checking the file in `status` (a
+  read of a credential by a command that must be safe to run first).
+
 ## Prove
 
 `cargo test -p podssh-relay --lib context` and a test of the flag's parse and refusal lines (`--test flag_table`).
 
+- UNVERIFIED: `cargo test -p podssh-relay --lib context` (the lease and the budget reach the settings; `Debug`
+  shows none), `cargo test -p podssh-cli --lib lease_file` (the table of the flag, the variable, the refusals and the
+  order), `cargo test -p podssh-cli --test flag_table`, `--lib man::` and `--test status`.
+- UNVERIFIED: a lease minted by `pod_relay::lease::mint` for a stand-in relay role is taken once at `podssh ssh
+  --lease-file`; the second use is refused by the relay (needs T-1080's role).
+
+## Done
+
+2026-12-09, a draft, UNVERIFIED: nothing was built or run. Done in the draft: `podssh_relay::context` (`give_lease`,
+`lease_given`, `settings()` gives `lease` and `session_budget`, a unit test), `podssh_relay::lease` (a re-export),
+`crates/podssh-cli/src/lease_file.rs` and its table test, `--lease-file` of `ssh` (`flags.rs`, `ssh/args.rs`,
+`ssh/resolve.rs`, `ssh/carried.rs`, `containers/list.rs`), `PODSSH_LEASE_FILE` (`relay_settings.rs`), `status`
+(`token.source` `lease`, a case of `tests/status.rs`), the manual (the flag row, `man/facts/lease.rs`, FILES) and
+`docs/relay.md` ("Tokens"). Waits: the build, the tests of Prove, and clippy.
 
 # T-1205: `relay_serve_h2::a_refused_connect_with_a_key_is_reset_and_without_one_says_its_status` fails at random
 
@@ -8771,6 +8838,48 @@ the relay role). The failing assertion was not kept. A test that fails at random
 ## Prove
 
 `cargo test -p podssh-relay --features serve,plain-ws --test relay_serve_h2` passes 100 runs in a row.
+
+## Correction
+
+The race is not on the wire: the role answers each case of the test one way. With a key it resets the stream before any
+header (`crates/podssh-relay/src/serve/http2/stream.rs:176-181`, `refused` at `:207-212`); with none it sends the
+status, then the words with END_STREAM (`refuse` at `:76-82`, `answer` at `:315-331`). The client sent END_STREAM with
+its CONNECT (`ask`, `send_request(request, body.is_empty())`), so no drop of a stream's handle adds a second reset, and
+the connection sends a GOAWAY only after 120 s with no stream (`http2/mod.rs`, `IDLE`). No global of the role is on this
+path; each `Tls::start` has a role of its own.
+
+The cause is in the test file at `fcc756b`. Two tests started their role under one tag, `"refused"`: the 502 test
+(`crates/podssh-relay/tests/relay_serve_h2.rs:206`, since T-1121) and this one (`:472`, added by T-1143). `Tls::start`
+wrote each role's CA, a new one each time (`tests/h2_certs/mod.rs`, `certificates`), to
+`$TMPDIR/podssh-relay-serve-h2-PID-TAG/root.pem` (`:65`), and `Drop` removed that directory (`:119`). libtest runs the
+tests of the file in name order on parallel threads, and these two names are the first two, so they start together.
+Where one test wrote its CA after the other's write and before the other's handshake, or ended and removed the
+directory first, the other read the wrong CA, or none: this test's `h2_client` panics at `config_for(...).unwrap()`
+(`:303`) or at the handshake's `unwrap()` with an unknown issuer (`:307`), which is no assertion of the test, so no
+assertion message was kept; the 502 test instead fails its wait for the line, as its connect fails on TLS before the
+role sees it. pod-tls keeps one configuration for each trust by the file's time and length (`kept.rs` of podcrates
+`v0.91.0`), so a CA written within the same tick of the clock with the same length is served from the cache under the
+other test's CA as well. The comment above `a_wrong_token_gets_the_role_s_refusal_on_the_road` named this very fault,
+and asked each test for a tag of its own; T-1143 reused one.
+
+## Decision
+
+The directory of each start is made unique by the harness, not by the choice of a tag: `cleanup::fresh`
+(`crates/podssh-relay/tests/cleanup/mod.rs`) makes `PREFIX-PID-N-TAG` with a counter of the process and `create_dir`,
+which refuses a name that exists (also one of a process of another PID namespace with the same pid), and tries the next
+`N`, 1000 times at most. This test's tag becomes `"reset"` so that its files are told apart in the temporary directory.
+Lost: a new tag alone (the class stays: the next test that reuses a tag fails at random again); a test of distinct tags
+(a check of names, where the harness can make the fault impossible); a lock between the tests (it serialises them and
+hides the cause). The test's assertions are unchanged: each case is one outcome on the wire, so none is widened.
+
+## Done
+
+`Tls::start` takes its directory from `cleanup::fresh("podssh-relay-serve-h2", tag)`; the comment that asked for a tag
+of each test's own goes, as the harness now makes the name unique; this test's tag is `"reset"`. The role is not
+changed. UNVERIFIED: `cargo test -p podssh-relay --features serve,plain-ws --test relay_serve_h2` 100 runs in a row, and
+the test alone 100 runs in a row (`-- --exact a_refused_connect_with_a_key_is_reset_and_without_one_says_its_status`),
+which never failed alone, since the other test of the tag is what it raced; clippy `-D warnings` on the tests of
+podssh-relay with `serve,plain-ws`.
 
 # T-1206: A hostc server that the user names (`PODSSH_HOSTC=URL`) has its tunnel names worded as localhost.run's
 

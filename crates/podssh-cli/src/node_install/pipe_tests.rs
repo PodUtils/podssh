@@ -64,10 +64,11 @@ fn the_unit_of_a_pipe_holds_its_words_and_no_credential() {
         args: service_words(&typed, Path::new("/e/pipe-web.env"), true),
         dir: None,
         env_file: "/e/pipe-web.env".into(),
+        unit_name: None,
     };
     let unit = super::super::text::unit(&spec).unwrap();
     assert!(unit.starts_with("# Written by podssh pipe.\n"), "{unit}");
-    assert!(unit.contains("Description=podssh pipe web"), "{unit}");
+    assert!(unit.contains("Description=pod-agent pipe web"), "{unit}");
     assert!(unit.contains("--keep-listening") && unit.contains("BatchMode=yes"), "{unit}");
     // No word of the unit may be a credential: a URL with a user and a
     // password is refused before the unit is written.

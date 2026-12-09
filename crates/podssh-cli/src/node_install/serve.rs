@@ -30,8 +30,10 @@ pub(crate) fn dispatch(args: &ServeArgs, out: &mut dyn Write, err: &mut dyn Writ
     match (installing, removing) {
         (true, true) => Refusal::usage("--install and --uninstall: give one").report("serve", err),
         (false, true) => match label(args, "--uninstall") {
-            Ok(name) if args.system => system::uninstall(Kind::Serve, &name, &Probes::host(), err),
-            Ok(name) => super::uninstall(Kind::Serve, &name, err),
+            Ok(name) if args.system => {
+                system::uninstall(Kind::Serve, &name, flags.unit_name.as_deref(), &Probes::host(), err)
+            }
+            Ok(name) => super::uninstall(Kind::Serve, &name, flags.unit_name.as_deref(), err),
             Err(refusal) => refusal.report("serve", err),
         },
         (true, false) if args.system => system::install_serve(args, err),
@@ -74,6 +76,9 @@ pub(super) fn label(args: &ServeArgs, flag: &str) -> Result<String, Refusal> {
     }
     let name = args.name.clone().ok_or_else(|| Refusal::usage(format!("{flag} needs NAME, the label of a pair")))?;
     crate::pairs::check_label(&name)?;
+    if let Some(unit) = &service.unit_name {
+        super::names::check(unit)?;
+    }
     Ok(name)
 }
 
@@ -84,7 +89,8 @@ pub(super) fn spec(args: &ServeArgs, name: &str, env_file: PathBuf) -> Result<Sp
     words.extend(["--env-file".to_string(), env_file.display().to_string()]);
     text::one_line(&words)?;
     let exe = super::this_binary()?;
-    Ok(Spec { kind: Kind::Serve, name: name.to_string(), exe, args: words, dir: None, env_file })
+    let unit_name = args.service.unit_name.clone();
+    Ok(Spec { kind: Kind::Serve, name: name.to_string(), exe, args: words, dir: None, env_file, unit_name })
 }
 
 /// This user's service: the pair is read first, as a pair that is missing

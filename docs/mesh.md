@@ -60,7 +60,7 @@ gave.
   is the server of the visitors' WebSockets on the connection that podssh
   dialed, and gives 404 to each other request
   (`crates/podssh-relay/src/quick/serve.rs:8`), but those of the relay role
-  with `--relay` (T-428).
+  with `--relay` (T-428). Where its host reaches TCP 80 and 443 alone, that connection to the edge goes through the relay's forward road, the last road of its race (T-1158).
 - The server's side of the WebSocket handshake (`crates/podssh-ws/src/server.rs`).
 - The relay's contract, executable: `scripts/fake-relay.py` and
   `scripts/fake_reverse.py` serve the forward road, `/v1/mint`, `/health`,
