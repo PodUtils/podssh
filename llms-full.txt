@@ -12012,14 +12012,16 @@ podssh mux
   A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at
   once. That mux keeps the forwards and the flags of its own start. So the line
   names each -L, -D, --control-persist and connection flag that this start gave
-  and the mux did not take. podssh mux forward add adds a forward to it.
+  and the mux did not take, -p among them. With -p, it says the port that the
+  mux runs for, where its KEY.flags keeps it. podssh mux forward add adds a
+  forward to it.
 
   A NODE: start takes the flags of a node, --pair-file, --client-key,
   --node-key, --no-e2e and --no-resume, with the words of podssh ssh. So podssh
   mux start --pair-file FILE node://NAME needs no pair in the cache. On Unix,
-  KEY.flags beside the socket keeps them, mode 0600. A key's words are not
-  kept. check -v and exec -v say them in one line on stderr. exec, check and
-  stop refuse them.
+  KEY.flags beside the socket keeps them and -p, mode 0600. A key's words are
+  not kept. check -v and exec -v say them in one line on stderr. exec, check
+  and stop refuse them.
 
   STARTS AT ONCE: two starts of one host take turns by the lock KEY.lock, in
   the mux directory of the cache. The second waits while the first connects,
@@ -13729,7 +13731,10 @@ podssh detached
   --json writes one object instead: runs (each with its name, state, pid, a
   number or null, and words; [] for none) and dir, the directory read (null
   with no directory of the cache). Each run's exit is a number, or null where
-  the run wrote none. The exit is 0.
+  the run wrote none. The exit is 0. A run's log is detached/VERB-PID.log,
+  never NAME.log, whatever --detach-name gives. Each start of a run in the
+  background removes the files of a run that ended more than 30 days ago (see
+  FILES).
 
   Each run holds the lock of its name, NAME.lock in the directory detached of
   the cache (see FILES), from before its connection to its end; with --restart
@@ -13741,19 +13746,22 @@ podssh detached
   taken. With PODSSH_CACHE_DIR set to none there is no lock: a line says so,
   and the run goes on, as a run that never starts locks its server out.
 
-  status NAME writes the run's name, state, pid, verb, words, log and start,
-  one to a line. With --restart, the pid is its supervisor's, and its run's is
-  on a line of its own. A run of --restart also has the age of its last
-  heartbeat (see podssh ssh); it exits 0 when the run runs, 69 when it does
-  not. stop NAME sends SIGTERM to the holder of the name (a supervisor passes
-  it to its run). After 10 s it sends SIGKILL to each holder still there, the
-  supervisor first; on Windows it ends each at once (TerminateProcess), the
-  supervisor first. It exits 0 once each lock of the name is free, and 69 when
-  nothing of that name runs. It exits 75 when a lock is still held after the
-  kill. A run writes its end into its record as it exits: status then gives the
-  time of the end and the exit code. A run that was killed writes neither, and
-  status shows a dash for each. A record that cannot be read is said so, with
-  its path, and the exit is 69.
+  status NAME writes the run's name, state, pid, verb, words, title, log and
+  start, one to a line. The title is the name that ps shows for the run:
+  pod-agent, unless PODSSH_TITLE or the Title setting gives another. With
+  --restart, the pid is its supervisor's, and its run's is on a line of its
+  own. A run of --restart also has the age of its last heartbeat (see podssh
+  ssh); it exits 0 when the run runs, 69 when it does not. stop NAME sends
+  SIGTERM to the holder of the name (a supervisor passes it to its run). After
+  10 s it sends SIGKILL to each holder still there, the supervisor first; on
+  Windows it ends each at once (TerminateProcess), the supervisor first. It
+  exits 0 once each lock of the name is free, and 69 when nothing of that name
+  runs. It exits 75 when a lock is still held after the kill. A run writes its
+  end into its record as it exits: status then gives the time of the end and
+  the exit code. A run that was killed writes neither, and status shows a dash
+  for each. A --restart run that stop ended wrote its own end, so status gives
+  the time and the exit 0. A record that cannot be read is said so, with its
+  path, and the exit is 69.
 
   Each reads the locks, never a pid alone: a run's record (NAME.json) stays
   after it ended, and the system gives its pid to another process, which a
@@ -14114,46 +14122,6 @@ THE RELAY
       layer resumes on any road. -v names the road: over QUIC. PODSSH_QUIC says
       which hosts race it: by default a host that you named and that offered
       it; no turns it off.
-  iroh relays
-      The iroh road (podssh node --iroh, podssh ssh iroh:TICKET) has relays of
-      its own: https://use1-1.relay.n0.iroh.link.,
-      https://usw1-1.relay.n0.iroh.link., https://euc1-1.relay.n0.iroh.link.,
-      https://aps1-1.relay.n0.iroh.link., or those of --iroh-relay or
-      PODSSH_IROH_RELAY, the flag first. podssh asks /ping of each, in order,
-      through the proxy, 5 s at most each, and the first that answers is the
-      home relay; a node's ticket names it. A client asks the relay of the
-      ticket first. When none answers, iroh probes them all and takes the one
-      that answers fastest.
-  iroh record
-      A node of the iroh road keeps a record of its roads, signed with its key,
-      at a server of pkarr: https://dns.iroh.link/pkarr when its relays are
-      n0's, else the one of PODSSH_IROH_PKARR, and none with
-      PODSSH_IROH_PKARR=off. The record names its home relay in iroh's own
-      _iroh names, which iroh's tools read. In podssh's _podssh names, which
-      they pass by, it names its DERP home (its ticket, with --derp) and its
-      quick tunnel. It names its Pinggy tunnel (NAME#PIN, with --pinggy) and
-      its OpenTunnel name (with --opentunnel, once its tunnel is ready) there
-      too; no address of the host. The node puts it through the proxy at its
-      start, again when a road comes or moves, and each 5 minutes. A Pinggy
-      tunnel's name changes each hour. A node of --quick-tunnel, of the DERP
-      road alone, of --pinggy or of --opentunnel keeps the record of its road
-      at https://dns.iroh.link/pkarr too. It does not where PODSSH_IROH_PKARR
-      names another server or off. A client whose ticket's relay does not reach
-      the node within 10 s asks for the record, 10 s at most. It asks at once
-      when that relay does not answer /ping. It dials the relay that the record
-      names too; podssh ssh then says the node's ticket at that relay. podssh
-      ssh node://NAME of a member of the net, whose key the net names, asks it
-      once each road with a ticket failed. It then races each road that the
-      record names and no ticket gave: the iroh road, the DERP road, the quick
-      tunnel, and the OpenTunnel road where no OpenTunnel name is given or
-      kept; and the Pinggy road, last, with the record's address where
-      --pinggy-name gave none, as the record's signature makes its pin the
-      node's word. A record that the node's key did not sign is refused; of a
-      record, a DERP ticket of another key is set aside, and so is a quick
-      tunnel that is not one name under trycloudflare.com. So is a Pinggy
-      address that is not NAME#PIN, or an OpenTunnel name that is not
-      ROUTE.ID.DOMAIN of 100 bytes at most; and the end-to-end channel checks
-      the node's key on each road either way.
 
 RETIRED VARIABLES
   A PODSSH_ variable that a release stopped reading is refused while it is set
@@ -14501,36 +14469,6 @@ ENVIRONMENT
       endpoint's own hour. podssh cp goes on in a new tunnel a twelfth of it
       before its end, 30 s at least. Another value is a configuration error
       (78).
-  PODSSH_IROH_RELAY
-      The iroh relays, as --iroh-relay: https://HOST[:PORT], separated by
-      commas, in order. The flag wins; an empty value is no value, and a bad
-      one is a configuration error (78). With neither, the iroh relays that the
-      net's relay members serve on their own hosts come first, then n0's.
-  PODSSH_IROH_UDP
-      off: the iroh road takes no direct path, and its relay carries each byte,
-      as where UDP is refused. on: UDP is used once a socket binds, with
-      nothing sent, for a relay that runs no QUIC address discovery. Else UDP
-      is used once a datagram came back: a QUIC address discovery to the home
-      relay within 6 s of the start, before anything is dialled or served; with
-      none, the relay carries each byte. -v says which answer the road took,
-      and at a session's end which path carried it; podssh doctor's line iroh
-      UDP out gives the answer.
-  PODSSH_IROH_QUIC
-      The QUIC settings of the iroh road, at each end, and for a measurement of
-      one arm against another: tuned (rtt, window and streams; the default),
-      iroh (iroh's own), or words separated by commas: rtt (an initial round
-      trip of 100 ms, for 333 ms); window (an initial window of 32 packets, for
-      10); streams (receive windows of 8 MiB a stream and 16 MiB a connection);
-      and one of cubic (iroh's own), bbr or newreno. -v, and a node's lines,
-      say an arm that is not iroh's own. A bad value is a configuration error
-      (78).
-  PODSSH_IROH_PKARR
-      The server of pkarr where a node keeps the record of its roads, and where
-      a client asks for it: https://HOST[:PORT][/PATH], or off for none. Unset
-      or empty, it is n0's when the iroh relays are n0's, and none else; a node
-      with no iroh road (--quick-tunnel, the DERP road alone) keeps its record
-      at n0's too. It does so unless this names another or off (see iroh record
-      in THE RELAY). A bad value is a configuration error (78).
   PODSSH_DERP_SERVER
       The DERP servers of the DERP road in place of Tailscale's fleets, as
       --derp-server: HOST[:PORT], separated by commas, in order; the port is
@@ -15634,10 +15572,10 @@ FILES
       nobody serves is replaced by the next start of its name. Beside a
       socket's file, NAME.sock.lock, which its podssh holds for its life. So a
       second one of the name is refused (69), and it never removes the first
-      one's socket. The lock's file stays after its session ends or fails to
-      start: the system's lock, not the file, holds the name. The next start of
-      NAME takes it again. podssh never removes it, as a removal could let two
-      starts hold one name.
+      one's socket. On Unix the podssh that ends removes the file while it
+      holds it. A start that opened the file before then takes the lock again
+      on a new file. Elsewhere the file stays, and the next start of NAME takes
+      it. A podssh that was killed leaves it; the next start takes it.
   mux/KEY.sock, mux/KEY.host
       The socket of the mux of each host on Unix (podssh mux), in the cache:
       the directory mux has mode 0700, and each socket mode 0600; it is the
@@ -15645,9 +15583,11 @@ FILES
       host, or a part of it and a digest (see podssh mux). A socket that nobody
       serves is replaced by the next start of its host. KEY.host, mode 0600,
       keeps the host as start named it, for podssh mux list. stop removes it,
-      and list removes one with no socket beside it. Where the path is too long
-      for a socket's address, the next directory of the cache takes both. On
-      Windows a mux has a named pipe of this user's in its place, and no file.
+      and list removes one with no socket beside it. A stop of a master that
+      does not answer, as after kill -9, removes its stale socket, KEY.host and
+      KEY.flags. Where the path is too long for a socket's address, the next
+      directory of the cache takes both. On Windows a mux has a named pipe of
+      this user's in its place, and no file.
   /etc/ssl/certs/ca-certificates.crt, /etc/pki/tls/certs/ca-bundle.crt,
   /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem, /etc/ssl/ca-bundle.pem,
   /etc/ssl/cert.pem, /usr/local/share/certs/ca-root-nss.crt

@@ -74,7 +74,7 @@ pub(super) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err: &mut dy
         };
         let mut quiet = std::io::sink();
         if let Some((pid, _)) = runtime.block_on(pid_of(&pipe, &host, &mut quiet)) {
-            let _ = writeln!(err, "{}", runs_already(args, pid));
+            let _ = writeln!(err, "{}", runs_already(args, pid, None));
             let _ = writeln!(out, "{pipe}");
             return 0;
         }

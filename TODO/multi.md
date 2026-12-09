@@ -4565,9 +4565,9 @@ path too long, 64 for a `--socket` that names a directory.
    is not there or is no directory (`no_place_for` of T-1048), or a file there that is no socket. Each is one line
    that begins with `--socket PATH`, and 73. `@NAME` and a named pipe go on to the bind.
 2. A bind that still fails (`/proc`, a file system that refuses it) is said by `unbound_line`
-   (`crates/podssh-cli/src/session/daemon.rs:425`): the path, with `--socket` when it was given, never
+   (`crates/podssh-cli/src/session/daemon.rs:426`): the path, with `--socket` when it was given, never
    `unix-listen:`, and the way with no listener in a session's words only at 77. `unbound_code`
-   (`crates/podssh-cli/src/session/daemon.rs:411`) makes it 73, but 77 for a refusal of the host and 69 for a path
+   (`crates/podssh-cli/src/session/daemon.rs:412`) makes it 73, but 77 for a refusal of the host and 69 for a path
    that a program serves.
 3. The manual (THE SOCKET, and the row of 73 in EXIT STATUS) and `docs/cli.md` say it.
 
@@ -5117,7 +5117,7 @@ console observation; the raw timings were not kept).
   `no-resume` in `crates/podssh-cli/src/flags/node.rs:43`; `SshArgs::from_matches` reads them by id.
 - Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:163`) and
   `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:247`); the master's command line is
-  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:78`), so a flag that the parser takes reaches the
+  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:79`), so a flag that the parser takes reaches the
   master. A mux that runs already keeps the flags of its own start, and `runs_already` names those that a later
   `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:263`).
 - Not measured here: the 185 to 194 ms. UNVERIFIED.
@@ -5439,7 +5439,7 @@ Read at `25d667a`:
 
 1. Finding 6. Each `start` of a host takes a turn before it looks for a master: an exclusive lock of `KEY.lock` beside
    the socket (`crates/podssh-cli/src/mux/turn.rs:65`), held through the master's start and the host's file
-   (`crates/podssh-cli/src/mux/unix.rs:24`, `crates/podssh-cli/src/mux/unix.rs:77`). The next start waits for it, then
+   (`crates/podssh-cli/src/mux/unix.rs:24`, `crates/podssh-cli/src/mux/unix.rs:78`). The next start waits for it, then
    finds the master and says the documented line with 0. The child of `-f` takes none: its parent holds it. The open,
    the pid and the try are `node_install::lock::try_hold`'s; the holder removes the file before it lets the lock go,
    and a waiter whose lock's file is no longer named tries again (`detach::lock::still_named`, now `pub(crate)`,
@@ -5672,7 +5672,7 @@ of jobs with no tmux fail on this host alone, by its guard on `rm` ("to remove .
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -5696,6 +5696,87 @@ of jobs with no tmux fail on this host alone, by its guard on `rm` ("to remove .
 
 Each item: the true line or behaviour, the manual's sentence, or the removal of what is left; a test where they share a rule.
 
+## Decision
+
+- **Item 1.** `-p` is named, with the running mux's port from `KEY.flags` (`-p` joins the node's flags in `mux/took.rs`, so
+  `start` keeps it); where the file holds none the line says "the port of its own start". The same port is not named.
+  Lost: asking the master for its port (the control protocol has no such message), and refusing the start (the entry
+  says to keep the mux that is used).
+- **Item 3.** Keep the exit 0 and say so in the manual. The supervisor of `--restart` ends by its own code on a stop,
+  and writes `ended` and `exit 0`, which is true of it; a killed run writes none. Lost: recording a "stopped" mark (a new
+  field in the record, in `list`'s state and in `--json`), and writing no `exit` for a stop (it would drop the time of the
+  end, which `status` can give).
+- **Item 6, `sessions/NAME.sock.lock`.** The daemon removes the file as it ends, on Unix, while it holds the lock; each
+  start checks after its lock that the path still names the file that it holds (device and inode), and tries again, 4
+  times, else refuses. That closes the race that T-1068 kept the file for. Windows and a killed daemon keep the file.
+  Lost: leaving the file and saying so (the tester's leftover stays).
+- **Item 6, `mux stop`.** A socket that refuses the connection (`ConnectionRefused`, so no process listens) is removed
+  with `KEY.host` and `KEY.flags`, and the line says so; the exit stays 255, as for a mux that is not there. A timeout is
+  never swept: a busy master may be alive. A path that is no socket is left.
+- **Item 6, `detached/`.** A removal exists: `log::sweep` at each start of a run in the background removes each file
+  older than 30 days whose run runs no more, and FILES says so. The manual of `detached` now says it too. No `prune`
+  verb: the files that the tester saw were young. Lost: `detached prune`, a new verb, flag rows and a manual page for
+  what a start does.
+
 ## Prove
 
 `cargo test -p podssh-cli` of the targets of `mux`, `job`, `detached` and `session`.
+
+## Correction
+
+- UNVERIFIED by a build; read in the code at `e2ece038`:
+- Item 1: the line named "the connection flags" for `-p`, as the tester says; and the mux does not know its port, so
+  the line could not say which one it runs for. Both are changed (Decision).
+- Item 2: right; `queue::lost_line` guessed "as after a restart of the host". `fetch::lost_line` already had no cause.
+- Item 3: right, as the code writes `ended` and `exit` in `lock::ended` on the supervisor's own exit after a stop.
+- Item 4: wrong in part. `PODSSH_TITLE` (`man/facts/title.rs`) and the settings already say the process name, and
+  `detached` is named there; only the notes of `detached` lacked it, and `status`'s `title` line.
+- Item 5: wrong in part. FILES and `ssh`'s notes say `VERB-PID.log`; no text says `NAME.log`. The notes of `detached` and
+  `--detach-name` named no log, so the notes of `detached` now say it.
+- Item 6: `detached/` has a prune already (`log::sweep`, 30 days, in FILES); the rest is as seen. The session lock's
+  manual and `docs/cli.md` said that podssh never removes the file; changed with the code.
+
+## Done
+
+2026-12-09, Linux x86_64. 1. `mux start` names `-p` among the flags it did not take, and says the port the running mux
+serves. 2. `job`'s lost line states no cause: "it left no status, and nothing runs it". 3. `detached stop` of a run with
+`--restart` keeps `ended, exit 0`, which is the supervisor's own end, and the manual says so (the Decision). 4 and 5. The
+manual (Corrections: the title and the log's name were said). 6. A session's `NAME.sock.lock` is removed by the daemon that
+ends while it holds it, each start checking that the path names the file it holds (device and inode); `mux stop` of a
+master that does not answer removes its stale socket, `.host` and `.flags`; the records of `detached/` already go after
+30 days. `cargo test -p podssh-cli --lib` (1667 passed), `--test mux` (7), `job` (4), `detach` (9), `job_far` (10 of 13:
+the 3 of T-1226 fail here as on `origin/main`), `session` (7 of 8: the one of COORD-184, #423, fails as on `origin/main`);
+clippy and fmt of the gate clean. Live, against OpenSSH's `sshd` on the loopback: a `mux start`, its master killed with `-9`, then `mux stop`: "the master of root@127.0.0.1 was gone; its stale files are removed", 255, and no `.sock`, `.host` or `.flags` left. Not proved: Windows (`win_client.rs`), which the next gate run tells.
+
+# T-1226: Three tests of `job_far` fail on the second lead's container: the stop's `rm -rf` of the job's directory fails
+
+**Source:** the second lead's run of `cargo test -p podssh-cli --test job_far` at `origin/main` (`e2ece03`), 2026-12-09; they pass in `gate (ssh)` of CI
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`a_pid_file_that_names_another_process_never_gets_it_signalled`, `with_no_setsid_a_stop_ends_the_command_and_the_server_lives`
+and `with_no_tmux_two_jobs_run_and_a_stop_of_one_leaves_the_other` fail each run on this host (a cloud container, as root):
+`job stop` ends 255 with "a@127.0.0.1:PORT: to remove .../far/.podssh/jobs/ID" (far.sh's "failed to remove"). They pass in
+`gate (ssh)`, so the fault is of a host where the timing or the file system differs, and a user's host can be one.
+
+## Premise
+
+- UNVERIFIED: in `crates/podssh-cli/src/job/far.sh:425` (the stop), `rm -rf "$d"` runs after `halt`, while the
+  runner that was stopped may still write its `status` or a log into `$d`, so `rm` meets a directory that is not empty.
+
+## Approach
+
+1. Find the cause on this host: run the stop by hand with `sh -x` of the far script, and list what `$d` holds when `rm`
+   fails.
+2. Wait for the runner to end (its pid) before the removal, or remove again a bounded number of times; the line says what
+   was left if it still fails.
+3. The three tests pass 20 runs in a row here.
+
+## Prove
+
+`cargo test -p podssh-cli --test job_far` on this host, 20 runs.

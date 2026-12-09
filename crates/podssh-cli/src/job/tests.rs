@@ -175,11 +175,10 @@ fn a_stop_says_what_the_job_was() {
 #[test]
 fn lost_job_wording_matches_across_subcommands_and_manual() {
     let wait_and_follow = queue::lost_line("0123abcd", "web1");
-    assert_eq!(
-        wait_and_follow,
-        "job 0123abcd on web1 is lost: no status, and nothing runs it, as after a restart of the host"
-    );
+    assert_eq!(wait_and_follow, "job 0123abcd on web1 is lost: it left no status, and nothing runs it");
     assert!(!wait_and_follow.contains("tmux") && !wait_and_follow.contains("runner"), "{wait_and_follow}");
+    // T-1225: the cause is not known from the far files, so none is named.
+    assert!(!wait_and_follow.contains("restart") && !wait_and_follow.contains("as after"), "{wait_and_follow}");
     let fetched = fetch::lost_line("0123abcd", "web1", std::path::Path::new("out"));
     assert!(fetched.contains("no status, and nothing runs it"), "{fetched}");
     let stopped = stop_said("0123abcd", "web1", "gone 0123abcd").expect("gone");

@@ -48,7 +48,8 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
     if !child {
         if let Some(found) = place::find(&host) {
             if let Some(pid) = alive(&found, err) {
-                let _ = writeln!(err, "{}", runs_already(args, pid));
+                let ran = place::flags_of(&found);
+                let _ = writeln!(err, "{}", runs_already(args, pid, ran.as_deref()));
                 let _ = writeln!(out, "{}", found.display());
                 return 0;
             }
@@ -96,7 +97,7 @@ pub(super) fn exec(args: &MuxArgs, command: &str, _out: &mut dyn Write, err: &mu
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     let log = Log::new(LogLevel::from_flags(args.ssh.verbose, args.ssh.quiet));
     let code = runtime.block_on(async {
-        let mux = match connect(&path, host, err).await {
+        let mux = match connect(&path, host, false, err).await {
             Ok(mux) => mux,
             Err(code) => return code,
         };
@@ -144,7 +145,7 @@ pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, out: &mut dyn Writ
     let Some(path) = place::find(host) else { return no_mux(host, "no socket", err) };
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     runtime.block_on(async {
-        let mut mux = match connect(&path, host, err).await {
+        let mut mux = match connect(&path, host, false, err).await {
             Ok(mux) => mux,
             Err(code) => return code,
         };
@@ -194,7 +195,7 @@ pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
     let Some(path) = place::find(host) else { return no_mux(host, "no socket", err) };
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     runtime.block_on(async {
-        let mut mux = match connect(&path, host, err).await {
+        let mut mux = match connect(&path, host, true, err).await {
             Ok(mux) => mux,
             Err(code) => return code,
         };
@@ -251,10 +252,16 @@ fn alive(path: &Path, err: &mut dyn Write) -> Option<u32> {
 }
 
 /// The master at `path`, or the exit code once the line is said.
-async fn connect(path: &Path, host: &str, err: &mut dyn Write) -> Result<MuxClient, i32> {
+/// With `sweep` (`stop`), a socket that refuses is a master that died: its
+/// files go, so that nothing stays for `list` to show (T-1225).
+async fn connect(path: &Path, host: &str, sweep: bool, err: &mut dyn Write) -> Result<MuxClient, i32> {
     match tokio::time::timeout(ASK_WAIT, client::connect(path)).await {
         Ok(Ok(mux)) => Ok(mux),
         Ok(Err(Unreached::NoMaster(e))) => {
+            if sweep && e.kind() == std::io::ErrorKind::ConnectionRefused && place::forget(path) {
+                let _ = writeln!(err, "podssh mux: the master of {host} was gone; its stale files are removed");
+                return Err(EXIT_FAILURE);
+            }
             Err(no_mux(host, &format!("{}: {}", path.display(), podssh_ws::text::said(&e)), err))
         }
         Ok(Err(Unreached::Broken(why))) => {

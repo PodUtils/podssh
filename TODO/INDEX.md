@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1156 entries: 1 open, 23 partial, 24 blocked, 1108 done.**
+**1157 entries: 1 open, 23 partial, 24 blocked, 1109 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 6 | 152 | 162 |
-| P2 | 0 | 13 | 9 | 421 | 443 |
-| P3 | 1 | 6 | 9 | 531 | 547 |
-| **All** | 1 | 23 | 24 | 1108 | 1156 |
+| P2 | 0 | 14 | 9 | 421 | 444 |
+| P3 | 1 | 5 | 9 | 532 | 547 |
+| **All** | 1 | 23 | 24 | 1109 | 1157 |
 
 ## Entries
 
@@ -1231,4 +1231,5 @@ repository and CI).
 | [T-1222](copy.md) | P2 | S | M10 | defect | partial | An `sftp` glob `get` that meets a remote name that is not UTF-8 says the file does not exist, and stops the batch |
 | [T-1223](copy.md) | P3 | M | M10 | defect | partial | `sftp`'s `put` and `get` do not take a new connection when the session breaks, as `cp` does |
 | [T-1224](copy.md) | P3 | S | M10 | chore | partial | The smaller lines and documents of `cp`, `mv`, `scp` and `edit` from the sixth outside pass |
-| [T-1225](multi.md) | P3 | S | M10 | chore | partial | The lines and leftovers of `mux`, `job`, `detached` and `session` from the sixth outside pass |
+| [T-1225](multi.md) | P3 | S | M10 | chore | done | The lines and leftovers of `mux`, `job`, `detached` and `session` from the sixth outside pass |
+| [T-1226](multi.md) | P2 | S | M10 | defect | partial | Three tests of `job_far` fail on the second lead's container: the stop's `rm -rf` of the job's directory fails |

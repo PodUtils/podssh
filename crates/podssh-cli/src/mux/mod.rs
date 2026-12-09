@@ -260,7 +260,9 @@ fn connection_flags(ssh: &SshArgs) -> bool {
 /// The line of a `start` that found its host's mux running: that mux keeps
 /// the forwards and the flags of its own start, so the line names each that
 /// this one gave and the mux did not take (T-1114), and how to add a forward.
-pub(crate) fn runs_already(args: &MuxArgs, pid: impl std::fmt::Display) -> String {
+/// `ran` is the flags line of the running mux, where it kept one: a `-p` that
+/// differs from its port says which port the mux serves (T-1225).
+pub(crate) fn runs_already(args: &MuxArgs, pid: impl std::fmt::Display, ran: Option<&str>) -> String {
     let host = args.host();
     let ssh = &args.ssh;
     let mut not_taken: Vec<String> = ssh.local_forwards.iter().map(|s| format!("-L {s}")).collect();
@@ -268,8 +270,15 @@ pub(crate) fn runs_already(args: &MuxArgs, pid: impl std::fmt::Display) -> Strin
     if let Some(persist) = &args.control_persist {
         not_taken.push(format!("--control-persist {persist}"));
     }
-    // The node's flags are named one by one; the others as a group.
-    not_taken.extend(took::words(ssh));
+    // The node's flags are named one by one; the others as a group. A port
+    // that the mux has already is no news.
+    let ran_port = ran.and_then(took::port_of);
+    let new_port = ssh.port.as_deref().filter(|port| ran_port != Some(*port));
+    let mut words = took::words(ssh);
+    if ssh.port.is_some() && new_port.is_none() {
+        words.retain(|word| !word.starts_with("-p "));
+    }
+    not_taken.extend(words);
     let mut rest = ssh.clone();
     took::clear(&mut rest);
     if connection_flags(&rest) {
@@ -281,6 +290,10 @@ pub(crate) fn runs_already(args: &MuxArgs, pid: impl std::fmt::Display) -> Strin
         line.push_str(&format!("; it keeps those of its own start and took none of {}", not_taken.join(", ")));
         if forwards {
             line.push_str(&format!(": podssh mux forward add -L SPEC {host} adds a forward to it"));
+        }
+        if let Some(port) = new_port {
+            let kept = ran_port.map_or("the port of its own start".to_string(), |p| format!("port {p}"));
+            line.push_str(&format!("; it runs for {kept}, not for port {port}"));
         }
     }
     line

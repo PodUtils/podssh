@@ -143,6 +143,18 @@ mod unix {
         let _ = std::fs::remove_file(flags_file(socket));
     }
 
+    /// Remove a dead master's socket and the files beside it; whether the
+    /// socket is gone. A path that is no socket is left.
+    pub fn forget(socket: &Path) -> bool {
+        use std::os::unix::fs::FileTypeExt;
+        let is_socket = socket.symlink_metadata().is_ok_and(|m| m.file_type().is_socket());
+        let gone = is_socket && std::fs::remove_file(socket).is_ok();
+        if gone {
+            forget_host(socket);
+        }
+        gone
+    }
+
     /// The file beside a socket that keeps the node's flags of its start
     /// (T-1156).
     fn flags_file(socket: &Path) -> PathBuf {
@@ -296,5 +308,22 @@ mod tests {
         ] {
             assert_eq!(host_in(text, &key(of)).as_deref(), host, "{text:?}");
         }
+    }
+
+    /// A file that is no socket stays, with the files beside it (T-1225).
+    /// The case of a dead master's socket is the live check of T-1225: a
+    /// test here may bind no listener (`scripts/check-repo.py`, check 6).
+    #[cfg(unix)]
+    #[test]
+    fn a_plain_file_in_a_sockets_place_is_not_forgotten() {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("podssh-mux-forget-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let plain = dir.join("p.sock");
+        std::fs::write(&plain, "x").unwrap();
+        std::fs::write(plain.with_extension("host"), "x\n").unwrap();
+        assert!(!forget(&plain));
+        assert!(plain.exists() && plain.with_extension("host").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

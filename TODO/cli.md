@@ -2474,7 +2474,7 @@ nothing.
   the control socket of `-M` (`:216-224`), `-L` and `-D` on a port or a path
   (`crates/podssh-cli/src/ssh/local_bind.rs:79-89`, `:113-130`), `podssh agent`
   (`crates/podssh-cli/src/agent/serve.rs:45-48`) and `podssh session`
-  (`crates/podssh-cli/src/session/daemon.rs:174`); on Windows, `bind` and `listen` together
+  (`crates/podssh-cli/src/session/daemon.rs:175`); on Windows, `bind` and `listen` together
   (`crates/podssh-cli/src/pipe/listen_win.rs:147`).
 - Read: a refused listener exits 77 in `pipe`, `podssh agent` and `podssh session`
   (`crates/podssh-cli/src/pipe/listen.rs:68-75`), and 255 in `-L` and `-D`, with the system's
@@ -3242,7 +3242,7 @@ or stop it, but by `kill` of a pid that may have been reused.
 - Read: T-380's files are in `detached/` of the state directory; there is no lock
   (`crates/podssh-cli/src/detach/mod.rs:84`).
 - Read: `session start` probes its socket before it binds, and two starts can pass the probe
-  (`crates/podssh-cli/src/session/daemon.rs:174`).
+  (`crates/podssh-cli/src/session/daemon.rs:175`).
 - Read in d-mon's code: a `flock` on the pid file, which `status` and `stop` test by taking it
   themselves, never trusting the pid in the file (src/ctl.rs of d-mon, read in the study).
 

@@ -8482,6 +8482,10 @@ the armour was already podssh's.
 certificate in RFC 4716, as `ssh-keygen` does; `-y` of one says that `-y` reads a private key and `-L` prints a certificate.
 `cargo test -p podssh-cli --lib` (1661 passed), `--test agent_cli` (10), `agent_store` (5), `agent_cert_remove` (5), `keygen` (15), `keygen_cert` (6), `keygen_known_hosts` (6), `keygen_sign` (8), `keygen_convert` (4); `-p podssh-ssh --lib` (722); clippy and fmt of the gate clean. The binary against OpenSSH 9.6p1: `keygen -l -f u-cert.pub` gives the same line as `ssh-keygen -l`.
 
+2026-12-09, a fix: the test compared OpenSSH's `ssh-keygen -l` on Windows, which ends its line with CR LF, byte for byte
+(`windows` of run 48330194286 at `5ba2419`); the test takes OpenSSH's lines without the CR now. Linux: 6 passed.
+
+
 # T-1213: The smaller lines and documents of `agent` and `keygen` from the fifth outside pass
 
 **Source:** the fifth outside black-box pass of T-809, 2026-12-09

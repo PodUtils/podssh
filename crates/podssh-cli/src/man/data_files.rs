@@ -366,9 +366,10 @@ pub fn files() -> Vec<(Vec<String>, String)> {
              and each socket mode 0600 (on Windows, the access list of the cache); it goes when its session's \
              podssh ends. A socket that nobody serves is replaced by the next start of its name. Beside a \
              socket's file, NAME.sock.lock, which its podssh holds for its life. So a second one of the \
-             name is refused (69), and it never removes the first one's socket. The lock's file stays after its \
-             session ends or fails to start: the system's lock, not the file, holds the name. The next start of \
-             NAME takes it again. podssh never removes it, as a removal could let two starts hold one name."
+             name is refused (69), and it never removes the first one's socket. \
+             On Unix the podssh that ends removes the file while it holds it. A start that opened the file \
+             before then takes the lock again on a new file. Elsewhere the file stays, and the next start of \
+             NAME takes it. A podssh that was killed leaves it; the next start takes it."
                 .to_string(),
         ),
         (
@@ -380,7 +381,8 @@ pub fn files() -> Vec<(Vec<String>, String)> {
              0700, and each socket mode 0600; it is the control socket of podssh ssh -M, and goes when the mux \
              ends. KEY is the host, or a part of it and a digest (see podssh mux). A socket that nobody serves is \
              replaced by the next start of its host. KEY.host, mode 0600, keeps the host as start named it, for \
-             podssh mux list. stop removes it, and list removes one with no socket beside it. Where the path is \
+             podssh mux list. stop removes it, and list removes one with no socket beside it. A stop of a master that \
+             does not answer, as after kill -9, removes its stale socket, KEY.host and KEY.flags. Where the path is \
              too long for a socket's address, the next directory of the cache takes both. On Windows a mux has a \
              named pipe of this user's in its place, and no file."
                 .to_string(),

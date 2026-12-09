@@ -202,7 +202,8 @@ fn a_certificate_is_read_by_l_and_e_as_ssh_keygen_reads_it() {
             let theirs = |args: &[&str]| {
                 let run = std::process::Command::new("ssh-keygen").args(args).output().unwrap();
                 assert!(run.status.success(), "ssh-keygen {args:?}: {}", String::from_utf8_lossy(&run.stderr));
-                String::from_utf8_lossy(&run.stdout).into_owned()
+                // OpenSSH's builds for Windows end each line with CR LF.
+                String::from_utf8_lossy(&run.stdout).replace("\r\n", "\n")
             };
             assert_eq!(line.out, theirs(&["-l", "-f", &cert]), "{kind}: ssh-keygen -l");
             // The comment names the user and host of each program: the rest is the same.

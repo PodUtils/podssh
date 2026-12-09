@@ -180,29 +180,40 @@ fn a_second_daemon_of_a_socket_is_refused_while_the_first_holds_it() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("w.sock").display().to_string();
-    let first = daemon::socket_lock(&path).unwrap();
+    let first = lockfile::socket_lock(&path).unwrap();
     assert!(first.is_some());
-    let second = daemon::socket_lock(&path).unwrap_err();
+    let second = lockfile::socket_lock(&path).unwrap_err();
     assert!(second.contains("another podssh session serves it"), "{second}");
     drop(first);
     // Free once its holder is gone; within 2 s, as one run on macOS found it
     // still held by this process just after the close (T-423).
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
     let again = loop {
-        match daemon::socket_lock(&path) {
+        match lockfile::socket_lock(&path) {
             Ok(Some(file)) => break file,
             other if std::time::Instant::now() > deadline => panic!("still held after its holder went: {other:?}"),
             _ => std::thread::sleep(std::time::Duration::from_millis(20)),
         }
     };
     drop(again);
-    // T-1068: the lock's file stays after each holder, and the second one
-    // above took the file that the first left; no list takes it for a
-    // session.
-    assert!(dir.join("w.sock.lock").is_file(), "the lock's file stays after its holder");
+    // T-1225: on Unix the ended holder removes the file, so none stays for
+    // a session that ended (T-1068 kept it); elsewhere it stays. No list
+    // takes it for a session either way.
+    assert_eq!(dir.join("w.sock.lock").exists(), cfg!(not(unix)), "the lock's file after its holder");
+    // A file that a start made anew under the same name is not the removed
+    // one's: a holder whose file was replaced removes nothing.
+    #[cfg(unix)]
+    {
+        let held = lockfile::socket_lock(&path).unwrap();
+        std::fs::remove_file(dir.join("w.sock.lock")).unwrap();
+        std::fs::write(dir.join("w.sock.lock"), "").unwrap();
+        drop(held);
+        assert!(dir.join("w.sock.lock").is_file(), "a replaced lock file is not the holder's to remove");
+        std::fs::remove_file(dir.join("w.sock.lock")).unwrap();
+    }
     let found = place::all_in(std::slice::from_ref(&dir));
     assert!(found.sessions.is_empty(), "{:?}", found.sessions);
-    assert!(daemon::socket_lock("@w").unwrap().is_none());
+    assert!(lockfile::socket_lock("@w").unwrap().is_none());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
