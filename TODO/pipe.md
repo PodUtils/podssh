@@ -1778,7 +1778,7 @@ alone, so the form of `ssh:`, with its comma before the target, is found by tria
   (`crates/podssh-cli/src/pipe/address.rs:112-116`).
 - Read: the manual's example of the proxy is `podssh pipe http-listen:3128 relay:%h:%p`
   (`crates/podssh-cli/src/man/examples.rs:248`), and its notes give the forms in words
-  (`crates/podssh-cli/src/man/notes_pipe.rs:32-35`); a test parses each example with the real
+  (`crates/podssh-cli/src/man/notes_pipe.rs:33-36`); a test parses each example with the real
   parser (`crates/podssh-cli/src/man/examples_tests.rs:85`).
 - Read: `--help` of a verb gives its options, then its notes, and the notes have nothing for `pipe`
   (`crates/podssh-cli/src/help.rs`, lines 240-263 at `1769d79`).
@@ -2194,7 +2194,7 @@ signals only for a listening side, `node:` and `serial:`.
   (`serve::Interrupt`, SIGINT and SIGTERM), and dropped the ends at once; `local::exec` starts the program with
   no kill on drop (`crates/podssh-cli/src/pipe/local.rs:99`).
 - Read: a program beside `udp:node:` already gets `CHILD_WAIT` (10 s) after the other side's end, then SIGTERM
-  (`crates/podssh-cli/src/pipe/datagram.rs:52`), and the manual says so (`crates/podssh-cli/src/man/notes_pipe.rs:118`).
+  (`crates/podssh-cli/src/pipe/datagram.rs:52`), and the manual says so (`crates/podssh-cli/src/man/notes_pipe.rs:119`).
 
 ## Approach
 
@@ -2350,7 +2350,7 @@ HTTP/1.0 with `200`. The behaviour and the manual disagree.
   400 for a line with no version (`PodUtils/podcrates:crates/pod-core/src/http1/request.rs:144-151` at
   `v0.84.0`), and its tests parse a `CONNECT ... HTTP/1.0`; `http-listen:` reads each request with it
   (`crates/podssh-cli/src/pipe/http_listen.rs`, `read_head`).
-- Read: the manual's sentence (`crates/podssh-cli/src/man/notes_pipe.rs:45`).
+- Read: the manual's sentence (`crates/podssh-cli/src/man/notes_pipe.rs:46`).
 
 ## Approach
 
@@ -2471,7 +2471,7 @@ and rustfmt clean; `cargo check --tests --target x86_64-pc-windows-gnu -p podssh
   (`crates/podssh-cli/src/pipe/node.rs:82` is the new `open_as`).
 - Read: `words` gave `a {q} that does not close` (`crates/podssh-cli/src/pipe/address.rs:336` is the new line).
 - Read: `BAUDS` is the list of 22 rates that Linux has a code for (`crates/podssh-cli/src/pipe/address.rs:100`);
-  the manual's sentence (`crates/podssh-cli/src/man/notes_pipe.rs:139`).
+  the manual's sentence (`crates/podssh-cli/src/man/notes_pipe.rs:140`).
 - Read: the lines of an end that did not open name its address (`node:x:`, `relay:HOST:PORT:`, `exec:PROG:`, and
   "could not connect to HOST:PORT", `crates/podssh-cli/src/pipe/remote.rs:266`); only the pump's line of a read
   that failed names A or B, after both opened (`crates/podssh-cli/src/pipe/pump.rs:138`).

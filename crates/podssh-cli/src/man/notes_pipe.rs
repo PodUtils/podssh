@@ -15,7 +15,8 @@ pub const PIPE: &[&str] = &[
      before anything starts, and stdio on both sides is refused.",
     "unix-listen:PATH (by the names of unix-connect:) and tcp-listen:[ADDR:]PORT (on 127.0.0.1, or on \
      ADDR, an address of this host; port 0 asks for a free one) listen, one side at most. The bind is \
-     the probe: a host that refuses it gives 77, and the line names the error. A Unix socket is made \
+     the probe: a host that refuses it gives 77, and the line names the error. Any other fault of the bind, \
+     as an ADDR that is not this host's, gives 69. A Unix socket is made \
      mode 0600 and takes only this user's programs: a client of another user is closed. A TCP port \
      takes each user of this host, and other hosts too when ADDR is not loopback; podssh says which. \
      The first client is joined to a new instance of the other side, then the listener closes and its \

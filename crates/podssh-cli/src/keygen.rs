@@ -431,7 +431,12 @@ pub(crate) fn ask_new_passphrase(first: &str, hint: &str) -> Result<Zeroizing<St
 /// it is encrypted, so the line printed is derived from the private key.
 fn print_public(path: &Path, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let key = match crate::keygen_convert::load_key(path, true) {
-        Ok(KeyFile::Private(key)) => key.public_key().clone(),
+        Ok(KeyFile::Private(key)) => {
+            if let Some(line) = crate::keygen_mode::warning(path) {
+                let _ = writeln!(err, "podssh keygen: {line}");
+            }
+            key.public_key().clone()
+        }
         // A key file of a TPM: the public area that it holds (T-839).
         Ok(KeyFile::Public(key)) if podssh_ssh::tpm::is_key_file(path) => key,
         Ok(KeyFile::Public(_)) => return EXIT_FAILED,

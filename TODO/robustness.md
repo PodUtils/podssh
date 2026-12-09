@@ -5894,7 +5894,7 @@ the command gave 0". Three findings break it, and the exit table lacks four code
 Read at `25d667a`:
 
 - `cp`, `mv` and `scp` ran `run_copy` with the raw stdout (`crates/podssh-cli/src/cp/mod.rs`, line 243 at `25d667a`;
-  dispatched raw at `crates/podssh-cli/src/dispatch/command.rs:87`): each `writeln!` of `report` and of a dry run's plan
+  dispatched raw at `crates/podssh-cli/src/dispatch/command.rs:89`): each `writeln!` of `report` and of a dry run's plan
   ignored its result, and the progress objects of `--jsonl` went to the process's stdout beside it
   (`crates/podssh-cli/src/cp/gauge.rs`, line 274 at `25d667a`). `crate::output::deliver`, the one helper of 74
   (T-965), was not on that path.
@@ -5951,7 +5951,7 @@ Read at `25d667a`:
 ## Decision
 
 - SIGTERM gives 143 in cp, mv and scp, not 130 documented: 128 + N is the shell's reading and what `pipe` gives
-  (`crates/podssh-cli/src/man/notes_pipe.rs:109`), and a supervisor that sent TERM can tell it from a user's Ctrl-C.
+  (`crates/podssh-cli/src/man/notes_pipe.rs:110`), and a supervisor that sent TERM can tell it from a user's Ctrl-C.
   The alternative that lost, 130 for both as written, would document a code that says the wrong signal. `edit` keeps
   its documented 130 for both (`crates/podssh-cli/src/man/notes_edit.rs:20`): another entry may align it; it shares
   `crate::cp::interrupted`, and `crate::cp::signalled` gives the code where a verb wants it. T-1131's sftp should take

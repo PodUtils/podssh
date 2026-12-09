@@ -1245,7 +1245,7 @@ Plant: drop the comment lines in the rewrite; the byte test fails.
 `append` opens the file again when a rewrite took its place
 (`crates/podssh-ssh/src/known_hosts.rs:342-412`); the flags at
 `crates/podssh-cli/src/flags/keygen.rs:35-40`, and the command in
-`crates/podssh-cli/src/keygen_hosts.rs:23-183`.
+`crates/podssh-cli/src/keygen_hosts.rs:23-184`.
 - `cargo test -p podssh-ssh --lib -- known_hosts`: 8 passed on Windows (9 in the build image, with
   the link): the lines found are those that `ssh-keygen -F` printed; `-R` keeps every other line
   byte for byte (a comment, a blank line, a CRLF line, spacing, a line that is not UTF-8, the
@@ -4691,7 +4691,7 @@ agent runs. `keygen -p` with no terminal and no `SSH_ASKPASS` hinted "use -N ''"
 2. `ask_new_passphrase` takes the hint of its caller: `-p`'s names `-N ''` and `-P ''`
    (`crates/podssh-cli/src/keygen.rs:408`).
 3. `-q` prints nothing but a failure for `-R` and `-H`; `-H`'s warning that `FILE.old` holds the names stays, on
-   stderr (`crates/podssh-cli/src/keygen_hosts.rs:121`).
+   stderr (`crates/podssh-cli/src/keygen_hosts.rs:122`).
 
 ## Decision
 
@@ -6202,7 +6202,7 @@ output and exited 0 with no line. T-965 gave 74 to keygen, doctor, man, status, 
 1. Dispatch hands each answer of stdout to `deliver` through one helper, `answer`
    (`crates/podssh-cli/src/dispatch.rs:410`): `health`, `ping`, `play`, `relay`, `net`, `share`, `session`,
    `detached`, `containers`, `serve --audit-verify` and `serve --totp-new`; `--help` and `--version` move to
-   `crates/podssh-cli/src/dispatch/command.rs:110`, and `sftp` goes through `deliver` there.
+   `crates/podssh-cli/src/dispatch/command.rs:112`, and `sftp` goes through `deliver` there.
 2. `job` goes through `deliver` for each call but `log --follow`, which checks its own writes and now ends 74.
 3. The pump tells a reader that left (a broken pipe, a reset, an abort, no connection;
    `crates/podssh-cli/src/pipe/pump.rs:94`) from any other failure of a write, which ends the pipe with one line,
@@ -6892,7 +6892,7 @@ the release checks (Q88).
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** partial
+**Status:** done
 
 ## Problem
 
@@ -6923,3 +6923,23 @@ The pass found lines that are not true or not clear, and documents that leave a 
 ## Prove
 
 `cargo test -p podssh-cli --lib` (the manual's rules) and the tests of each command changed.
+
+## Correction
+
+- Item 8: `podssh ssh -i` does not refuse a key that others can read; it says a warning and uses it
+  (`podssh-ssh/src/keys_words.rs`, `warn_if_readable_by_others`). `keygen -y` now says the same line and prints.
+- Item 1: the hint comes from `pod-core`'s `read_own` (PodUtils/podcrates), not from podssh; `share` strips it.
+
+## Done
+
+2026-12-09, Linux x86_64. 1. `share`'s refusal of a pipe or a link no longer offers `<(...)`, which a node that reads its
+share file for each session cannot use (`share/file.rs`, `plain`; the words are pod-core's, asked in COORD-178 item 4,
+#416). 2. A bad `--timeout` of a verb of the gate says the verb: `podssh chat: bad --timeout "abc": ...`
+(`dispatch/command.rs`). 3. `keygen -R x -f FILE -q` says nothing of a host not found (`keygen_hosts.rs`). 4. The manual
+says that a chat listener with stdin at /dev/null does not deliver the first peer's message, and that `--linger` does.
+5. The manual says that `https_proxy` wins over `HTTPS_PROXY`. 6. `funnel unix-connect:PATH` with no such socket ends at
+once, exit 69, `unix-connect:PATH: No such file or directory` (`funnel.rs`). 7. The manual says that a bind of
+`pipe tcp-listen` to an address that is not this host's is 69. 8. `keygen -y` on a key file that others can read warns once
+and goes on, as `ssh -i` does (`keygen_mode.rs`; the Correction). `cargo test -p podssh-cli --lib` (1658 passed),
+`--test keygen --test keygen_known_hosts --test share --test non_interactive` and the `chat_*` and `funnel_opentunnel`
+targets (75 passed, 0 failed); clippy and fmt of the gate clean; the binary: items 2, 6 and 8 as written.

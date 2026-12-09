@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1137 entries: 2 open, 21 partial, 22 blocked, 1092 done.**
+**1137 entries: 2 open, 20 partial, 22 blocked, 1093 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 5 | 6 | 147 | 158 |
 | P2 | 1 | 11 | 8 | 415 | 435 |
-| P3 | 1 | 5 | 8 | 526 | 540 |
-| **All** | 2 | 21 | 22 | 1092 | 1137 |
+| P3 | 1 | 4 | 8 | 527 | 540 |
+| **All** | 2 | 20 | 22 | 1093 | 1137 |
 
 ## Entries
 
@@ -1205,7 +1205,7 @@ repository and CI).
 | [T-1196](release.md) | P2 | S | M10 | defect | done | `podssh update --check` at the newest release checks no signature, and says nothing to do where the newest could not be installed |
 | [T-1197](ssh.md) | P3 | S | M10 | defect | done | `podssh agent remove FILE` keeps the certificate that `ssh-add FILE` added beside the key |
 | [T-1198](pipe.md) | P3 | S | M10 | defect | done | Ctrl-C and SIGTERM of `podssh proxy` and `podssh funnel`: their codes and lines, as `pipe` documents them |
-| [T-1199](cli.md) | P3 | S | M10 | chore | partial | The smaller lines and documents of the third outside black-box pass |
+| [T-1199](cli.md) | P3 | S | M10 | chore | done | The smaller lines and documents of the third outside black-box pass |
 | [T-1200](ssh.md) | P3 | S | M10 | defect | done | `podssh agent add FILE` adds the key alone, not the certificate `FILE-cert.pub` beside it |
 | [T-1201](relay.md) | P3 | S | M10 | chore | done | A relay failure says each host's own note once: `Failure::lines_unsaid` of podcrates v0.91.0 |
 | [T-1202](relay.md) | P3 | S | M10 | feature | done | `--lease-file` and a relay session budget, the settings that pod-relay v0.91.0 offers |

@@ -75,6 +75,9 @@ fn known_hosts_remove_keeps_the_rest_and_the_old_file() {
     let run = podssh(&["keygen", "-R", "missing.example", "-f", &kh]);
     assert_eq!((run.code, run.out.as_str()), (0, ""));
     assert_eq!(run.err, format!("Host missing.example not found in {kh}\n"));
+    // -q says nothing but a failure: a host not found is none (T-1199).
+    let run = podssh(&["keygen", "-R", "missing.example", "-f", &kh, "-q"]);
+    assert_eq!((run.code, run.out.as_str(), run.err.as_str()), (0, "", ""));
     let run = podssh(&["keygen", "-R", "x.wild.example", "-f", &kh]);
     assert_eq!(run.code, 0);
     assert!(run.err.contains(":4: kept: x.wild.example matches its pattern *.wild.example"), "{}", run.err);

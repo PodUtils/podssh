@@ -4248,7 +4248,8 @@ podssh pipe
   unix-listen:PATH (by the names of unix-connect:) and tcp-listen:[ADDR:]PORT
   (on 127.0.0.1, or on ADDR, an address of this host; port 0 asks for a free
   one) listen, one side at most. The bind is the probe: a host that refuses it
-  gives 77, and the line names the error. A Unix socket is made mode 0600 and
+  gives 77, and the line names the error. Any other fault of the bind, as an
+  ADDR that is not this host's, gives 69. A Unix socket is made mode 0600 and
   takes only this user's programs: a client of another user is closed. A TCP
   port takes each user of this host, and other hosts too when ADDR is not
   loopback; podssh says which. The first client is joined to a new instance of
@@ -7109,7 +7110,9 @@ podssh funnel
   this host as podssh pipe dials one; unix-connect:PATH, a service on a Unix
   socket; or exec:CMD, a program started for each request, its stdin the
   request and its stdout the answer, as inetd starts one. A host whose sandbox
-  refuses a connection to the loopback still serves a socket or a program.
+  refuses a connection to the loopback still serves a socket or a program. A
+  unix-connect:PATH that is not there is refused at the start (69), as podssh
+  pipe refuses it.
 
   Each visitor's request goes to a new connection of TARGET as HTTP/1.1, with
   Connection: close, so that the answer ends with the connection: its status
@@ -7235,14 +7238,15 @@ podssh chat
 
   With --listen, the end of stdin ends the listener once each line went: a
   listener that a service, an entrypoint or an agent starts with stdin at
-  /dev/null leaves as its first peer comes. It says that stdin ended (in
-  --jsonl, the end input-ended). --linger keeps it: the end of stdin ends no
-  conversation, and each conversation ends when the peer leaves. The listener
-  then waits for the next peer, until --timeout, a signal or /quit. With
-  --linger the --timeout is the run's planned end, and the exit is 0 when each
-  message was acknowledged, as at SIGTERM. The lines of stdin or of --sendfile
-  that came before go to the first peer. The listener connects out to the
-  relay, as each node does: --linger opens no socket.
+  /dev/null leaves as its first peer comes. That peer's message is not
+  delivered: --linger receives it. It says that stdin ended (in --jsonl, the
+  end input-ended). --linger keeps it: the end of stdin ends no conversation,
+  and each conversation ends when the peer leaves. The listener then waits for
+  the next peer, until --timeout, a signal or /quit. With --linger the
+  --timeout is the run's planned end, and the exit is 0 when each message was
+  acknowledged, as at SIGTERM. The lines of stdin or of --sendfile that came
+  before go to the first peer. The listener connects out to the relay, as each
+  node does: --linger opens no socket.
 
   While no peer is there, the lines wait in memory, 1000 lines or 1 MiB at
   most; podssh then reads no more until some go, and says so. Nothing goes to
@@ -10841,7 +10845,8 @@ podssh keygen
   that the TPM keeps (0x81000001). With no TPM that podssh may reach, as in a
   container or a sandbox, it says why and writes nothing (exit 69). Before the
   file is written, the new key signs once and the signature is checked. -y and
-  -l read the public key from the file.
+  -l read the public key from the file. -y says a line when others can read the
+  private key, and prints the public key anyway.
 
   podssh asks for the passphrase two times, on the terminal or through
   SSH_ASKPASS. -N '' makes a key with no passphrase. A passphrase given with -N
@@ -14098,18 +14103,19 @@ ENVIRONMENT
       --ca-file or SSL_CERT_FILE, which are the relay's. Its credentials go
       inside that TLS alone. Or a SOCKS5 proxy, as socks5:// or
       socks5h://[USER:PASSWORD@]HOST:PORT (port 1080), with the user and
-      password of RFC 1929. The first one that is set is used, in this order.
-      podssh sends host names to an HTTP or HTTPS proxy and to a socks5h://
-      proxy, so it needs no DNS; to a socks5:// proxy it sends the address that
-      it resolves, as curl does: write socks5h:// where this host has no DNS. A
-      SOCKS5 proxy that takes no names gets one more try with an address. It
-      never shows the proxy's credentials. SOCKS4 is refused. The iroh road and
-      podssh ts take an http:// or a SOCKS5 proxy, and send the host names to
-      both. An https:// proxy carries the relay and each HTTPS request,
-      --direct, ping, pipe's tcp:, chat --direct and doctor's checks of what
-      the proxy lets through. The iroh road, podssh ts and the relay role
-      refuse it with a line that says so. So does each other dial that needs a
-      TCP connection of its own; none sends it a CONNECT in clear.
+      password of RFC 1929. The first one that is set is used, in this order:
+      the lowercase name wins over the uppercase one. podssh sends host names
+      to an HTTP or HTTPS proxy and to a socks5h:// proxy, so it needs no DNS;
+      to a socks5:// proxy it sends the address that it resolves, as curl does:
+      write socks5h:// where this host has no DNS. A SOCKS5 proxy that takes no
+      names gets one more try with an address. It never shows the proxy's
+      credentials. SOCKS4 is refused. The iroh road and podssh ts take an
+      http:// or a SOCKS5 proxy, and send the host names to both. An https://
+      proxy carries the relay and each HTTPS request, --direct, ping, pipe's
+      tcp:, chat --direct and doctor's checks of what the proxy lets through.
+      The iroh road, podssh ts and the relay role refuse it with a line that
+      says so. So does each other dial that needs a TCP connection of its own;
+      none sends it a CONNECT in clear.
   http_proxy, HTTP_PROXY
       Not used: they are for http:// URLs. podssh doctor says so when one of
       them is set and no variable above is.

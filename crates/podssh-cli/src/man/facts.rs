@@ -52,7 +52,7 @@ pub const VARIABLES: &[(&[&str], &str)] = &[
       with podssh's default roots: podssh-ca.pem next to the binary, the system's, the built-in ones. It \
       is never checked with --ca-file or SSL_CERT_FILE, which are the relay's. Its credentials go inside that \
       TLS alone. Or a SOCKS5 proxy, as socks5:// or socks5h://[USER:PASSWORD@]HOST:PORT (port 1080), \
-      with the user and password of RFC 1929. The first one that is set is used, in this order. podssh \
+      with the user and password of RFC 1929. The first one that is set is used, in this order: the lowercase name wins over the uppercase one. podssh \
       sends host names to an HTTP or HTTPS proxy and to a socks5h:// proxy, so it needs no DNS; to a \
       socks5:// proxy it sends the address that it resolves, as curl does: write socks5h:// where this \
       host has no DNS. A SOCKS5 proxy that takes no names gets one more try with an address. It never \

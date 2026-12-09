@@ -112,7 +112,8 @@ fn remove(path: &Path, shown: &str, host: &str, quiet: bool, out: &mut dyn Write
         );
     }
     let Some(rewritten) = rewritten else {
-        if removed.kept.is_empty() {
+        // -q says nothing but a failure, and a host not found is none (T-1199).
+        if removed.kept.is_empty() && !quiet {
             let _ = writeln!(err, "Host {host} not found in {shown}");
             port_hint(host, err);
         }

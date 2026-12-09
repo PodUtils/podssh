@@ -103,6 +103,9 @@ pub fn run(args: &FunnelArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         let message = crate::ssh::cloud::warp::not_built("--warp");
         return Refusal { message, code: crate::exit_codes::EXIT_NOT_IMPLEMENTED }.report("funnel", err);
     }
+    if let Some(refusal) = missing_socket(&target) {
+        return refusal.report("funnel", err);
+    }
     if let Err(refusal) = crate::pairs::online() {
         return refusal.report("funnel", err);
     }
@@ -295,6 +298,25 @@ async fn quick(
     Err(Refusal { message, code: Fault::RelayUnreachable.code() })
 }
 
+/// A socket path that is not there, refused at the start as `podssh pipe`
+/// does (69), not at each visitor (502). Only a missing file: a socket
+/// that nobody serves yet may come up while the funnel runs.
+#[cfg(unix)]
+fn missing_socket(target: &Address) -> Option<Refusal> {
+    let Address::Unix(path) = target else { return None };
+    if path.starts_with('@') {
+        return None;
+    }
+    let e = std::fs::symlink_metadata(path).err().filter(|e| e.kind() == std::io::ErrorKind::NotFound)?;
+    let message = format!("unix-connect:{path}: {}", podssh_ws::text::said(&e));
+    Some(Refusal { message, code: crate::exitmap::sysexits::EX_UNAVAILABLE })
+}
+
+#[cfg(not(unix))]
+fn missing_socket(_: &Address) -> Option<Refusal> {
+    None
+}
+
 /// A new connection to `target` for each request.
 fn dial_of(target: Address) -> Dial {
     Arc::new(move || {
@@ -409,5 +431,19 @@ mod tests {
             assert_eq!(refusal.code, 64, "{flag}: {}", refusal.message);
             assert!(refusal.message.contains(flag), "{flag}: {}", refusal.message);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_socket_that_is_not_there_is_refused_at_the_start_as_pipe_refuses_it() {
+        let gone = Address::Unix("/nonexistent/podssh.sock".into());
+        let refusal = missing_socket(&gone).expect("a refusal");
+        assert_eq!(refusal.code, 69);
+        assert!(refusal.message.starts_with("unix-connect:/nonexistent/podssh.sock: "), "{}", refusal.message);
+        assert!(!refusal.message.contains("os error"), "{}", refusal.message);
+        // A file is no refusal here, nor a name of the abstract namespace, nor a TCP target.
+        assert!(missing_socket(&Address::Unix("/".into())).is_none());
+        assert!(missing_socket(&Address::Unix("@podssh".into())).is_none());
+        assert!(missing_socket(&Address::Tcp { host: "127.0.0.1".into(), port: 1 }).is_none());
     }
 }

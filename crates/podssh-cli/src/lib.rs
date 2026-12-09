@@ -127,6 +127,7 @@ pub mod keygen_cert;
 pub mod keygen_change;
 pub mod keygen_convert;
 pub mod keygen_hosts;
+mod keygen_mode;
 pub mod keygen_sign;
 mod keygen_signer;
 pub mod keygen_sk;

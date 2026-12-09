@@ -11455,8 +11455,8 @@ URL already waits for the first registration.
 
 ## Premise
 
-- Read: funnel's stderr line before the race (`crates/podssh-cli/src/funnel.rs:242`), and its stdout URL at the first
-  `ready` (`crates/podssh-cli/src/funnel.rs:278`).
+- Read: funnel's stderr line before the race (`crates/podssh-cli/src/funnel.rs:245`), and its stdout URL at the first
+  `ready` (`crates/podssh-cli/src/funnel.rs:281`).
 - Read: serve's line of its roads names the tunnel at the start (`crates/podssh-cli/src/node_serve_roads.rs:240`).
 
 ## Approach

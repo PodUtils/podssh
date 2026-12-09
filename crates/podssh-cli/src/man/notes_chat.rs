@@ -30,7 +30,7 @@ pub(super) const CHAT: &[&str] = &[
      whole; --sendfile FILE sends each line of FILE in place of stdin. The exit is 0 only when each message \
      was acknowledged; the other codes are in EXIT STATUS.",
     "With --listen, the end of stdin ends the listener once each line went: a listener that a service, an entrypoint \
-     or an agent starts with stdin at /dev/null leaves as its first peer comes. It says that stdin ended (in \
+     or an agent starts with stdin at /dev/null leaves as its first peer comes. That peer's message is not delivered: --linger receives it. It says that stdin ended (in \
      --jsonl, the end input-ended). --linger keeps it: the end of stdin ends no conversation, and each conversation \
      ends when the peer leaves. The listener then waits for the next peer, until --timeout, a signal or /quit. With \
      --linger the --timeout is the run's planned end, and the exit is 0 when each message was acknowledged, as at \
