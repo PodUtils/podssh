@@ -1888,7 +1888,7 @@ ssh -N -L` sees its warnings and errors at `info`.
 lines that `journal::line` writes, and `Log` writes its own to stderr. The client's log has no level
 of warnings: `crates/podssh-ssh/src/options.rs:115-124` lists the levels of `-o LogLevel`, as
 OpenSSH's, and the client's "Warning:" lines are written at INFO, as OpenSSH's `logit` writes them
-(`crates/podssh-ssh/src/hostkey.rs:270` says "Warning: Permanently added"). So:
+(`crates/podssh-ssh/src/hostkey.rs:283` says "Warning: Permanently added"). So:
 
 - The sink is a function that the binary gives podssh-ssh's log once
   (`crates/podssh-ssh/src/log.rs:204`, `copy_lines`), as it gives the hint of an error

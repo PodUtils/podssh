@@ -17,6 +17,10 @@ use crate::log::Log;
 use crate::options::StrictHostKeyChecking;
 use crate::prompt::{self, PromptError};
 
+/// The answers to the question of a host key that are none of yes, no and
+/// the fingerprint, before the key is refused.
+const WRONG_ANSWERS: usize = 3;
+
 /// Everything the check needs, owned, so it can run on a blocking thread.
 #[derive(Debug, Clone)]
 pub struct Policy {
@@ -225,6 +229,9 @@ impl Policy {
             question.push('\n');
         }
         question.push_str("Are you sure you want to continue connecting (yes/no/[fingerprint])? ");
+        // A program of SSH_ASKPASS answers at once: one that says neither yes
+        // nor no was asked again some 700 times a second, for ever (T-1214).
+        let mut wrong = 0;
         loop {
             // Marked on the handshake while it waits: its time is the user's (T-588).
             let answer = match crate::handshake::asking(|| prompt::ask(&question, true)) {
@@ -248,6 +255,12 @@ impl Policy {
             }
             if answer.eq_ignore_ascii_case("no") || answer.is_empty() {
                 return Verdict::Reject("host key verification failed.".into());
+            }
+            wrong += 1;
+            if wrong >= WRONG_ANSWERS {
+                return Verdict::Reject(format!(
+                    "host key verification failed: {WRONG_ANSWERS} answers were none of yes, no and the fingerprint"
+                ));
             }
             question = "Please type 'yes', 'no' or the fingerprint: ".to_string();
         }

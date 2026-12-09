@@ -532,10 +532,10 @@ Read:
   (`crates/podssh-ssh/src/handler.rs`, line 99 at `33c9a31`). The comment at
   lines 96-98 there says that OpenSSH falls back the
   same way when no CA line matches; podssh never looks for a CA line.
-- The refusal comes from the policy: `crates/podssh-ssh/src/hostkey.rs:193-197`
-  (`yes`), `crates/podssh-ssh/src/hostkey.rs:203-207` (BatchMode),
-  `crates/podssh-ssh/src/hostkey.rs:232-240` (no terminal). `accept-new`
-  records the plain key (`crates/podssh-ssh/src/hostkey.rs:202`). GitHub #29
+- The refusal comes from the policy: `crates/podssh-ssh/src/hostkey.rs:197-201`
+  (`yes`), `crates/podssh-ssh/src/hostkey.rs:207-211` (BatchMode),
+  `crates/podssh-ssh/src/hostkey.rs:239-247` (no terminal). `accept-new`
+  records the plain key (`crates/podssh-ssh/src/hostkey.rs:206`). GitHub #29
   cites line 91 at `22c3b88`, which builds the question about other key types.
 - `ssh-key` 0.7.0-rc.11 is in the tree (`Cargo.lock:7778-7779`).
   `Certificate::validate_at` checks the signature, the SHA-256 fingerprint of
@@ -682,7 +682,7 @@ Read:
   (`crates/podssh-ssh/src/known_hosts.rs`, lines 100-105 at `bc59415`). A key recorded in an
   unreadable file never makes a key "changed".
 - The lookup runs before `record`, so a changed or revoked key in a readable
-  file is still refused (`crates/podssh-ssh/src/hostkey.rs:92-165`).
+  file is still refused (`crates/podssh-ssh/src/hostkey.rs:96-169`).
 - `podssh doctor` fails when the default file cannot be written
   (`crates/podssh-cli/src/doctor/host.rs:84-111`).
 
@@ -694,7 +694,7 @@ Not measured here: each case needs a server.
    `crates/podssh-ssh/src/known_hosts.rs:149-205`), tell a
    missing file (NotFound) from a file that cannot be read (another error,
    or not a regular file). Give the unreadable files to the policy.
-2. In `Policy::check` (`crates/podssh-ssh/src/hostkey.rs:92-165`), refuse an
+2. In `Policy::check` (`crates/podssh-ssh/src/hostkey.rs:96-169`), refuse an
    unknown key under `accept-new` and `no` when a user file exists and cannot
    be read: podssh cannot verify. Name the file, the error, and the remedy
    (`-o UserKnownHostsFile=FILE`, or the fingerprint of T-031).
@@ -793,7 +793,7 @@ recorded, and later each is accepted as known.
 ## Premise
 
 Read: the check reads the files, then `record` appends; nothing between them
-sees another process (`crates/podssh-ssh/src/hostkey.rs:92-165`,
+sees another process (`crates/podssh-ssh/src/hostkey.rs:96-169`,
 `crates/podssh-ssh/src/hostkey.rs`, lines 190-202 at `b657023`). `append`
 opens the file for appending and writes one line
 (`crates/podssh-ssh/src/known_hosts.rs`, lines 281-314 at `b657023`),
@@ -813,7 +813,7 @@ measured: a race needs two processes; the test below makes it certain.
 2. Under the lock, read the file again and look the name up. The same key:
    write nothing. Another key of the same type: return a new result, and let
    `record` refuse with the changed-key message
-   (`crates/podssh-ssh/src/hostkey.rs:357-381`). Else append.
+   (`crates/podssh-ssh/src/hostkey.rs:370-394`). Else append.
 3. Hold the lock only for the read and the write, never across a prompt.
 4. When the file system refuses locks, append as today, with a verbose note
    (a fallback that says so, `AGENTS.md:475`).
@@ -992,7 +992,7 @@ and no other.
 ## Premise
 
 - Read: the host-key question accepts a typed fingerprint
-  (`crates/podssh-ssh/src/hostkey.rs:227-248`), and an `SSH_ASKPASS` program
+  (`crates/podssh-ssh/src/hostkey.rs:231-255`), and an `SSH_ASKPASS` program
   can answer it (`crates/podssh-ssh/src/prompt.rs:50-73`). A script then
   needs an askpass program that it can run, which a noexec sandbox can
   refuse.
@@ -1010,10 +1010,10 @@ and no other.
    (`crates/podssh-cli/src/ssh/args.rs:245-297`). Refuse a malformed value with
    exit 64 before anything connects.
 2. Carry it in `Options` (`crates/podssh-ssh/src/options.rs:195-349`) and
-   `Policy` (`crates/podssh-ssh/src/hostkey.rs:20-43`), for the destination
+   `Policy` (`crates/podssh-ssh/src/hostkey.rs:24-47`), for the destination
    only, as `HostKeyAlias` (`crates/podssh-ssh/src/run.rs:309-315`).
 3. In `Policy::check`, refuse a revoked key and a changed key first, as today
-   (`crates/podssh-ssh/src/hostkey.rs:151-154`). Then accept a key whose SHA-256
+   (`crates/podssh-ssh/src/hostkey.rs:155-158`). Then accept a key whose SHA-256
    fingerprint (`crates/podssh-ssh/src/known_hosts.rs:428-431`) is in the
    list, and record nothing. Refuse any other key, also under `accept-new`
    and `no`, with the fingerprint seen and the ones expected.
@@ -8482,3 +8482,43 @@ Each item: the true line (what happened), or the manual's sentence; a table test
 ## Prove
 
 `cargo test -p podssh-cli --lib man` and the tests of `agent_cli` and `keygen`.
+
+# T-1214: An answer through SSH_ASKPASS that is neither yes nor no asks the question of a host key for ever
+
+**Source:** the fifth outside black-box pass of T-809 (a tester with a debug binary of `main` at `f065795`, the documents alone), 2026-12-09; reproduced by the second lead (10377 calls of the askpass in 15 s)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+An unknown host key, `SSH_ASKPASS` that answers `maybe` (or `password`), `SSH_ASKPASS_REQUIRE=force`: `podssh ssh` asked again
+some 700 times a second and never ended (`timeout` killed it; user time near the whole run). Its line said the handshake waits
+"on the terminal" and that "with no answer within 60 s, the key is refused"; neither held.
+
+## Premise
+
+- Read: `crates/podssh-ssh/src/hostkey.rs` (`ask`) loops until yes, no, an empty answer or the fingerprint; a program
+  answers at once, so the loop spins. The limit of 60 s is of each prompt, and each prompt ends at once.
+
+## Approach
+
+1. At most three answers that are none of yes, no and the fingerprint, then the key is refused with one line.
+2. The handshake's line says that it waits for the answer, not that it waits on the terminal.
+3. A test with a counting askpass: `maybe` asks three times and refuses, `no` asks once.
+
+## Prove
+
+`cargo test -p podssh-cli --test hostkey_answers`.
+
+## Done
+
+2026-12-09, Linux x86_64. `hostkey::ask` refuses the key after three answers that are none of yes, no and the
+fingerprint: "host key verification failed: 3 answers were none of yes, no and the fingerprint", exit 255. The handshake's
+line drops "on the terminal". `cargo test -p podssh-cli --test hostkey_answers` (a counting askpass against the SSH
+harness: `maybe` asks 3 times, `no` once, each run ends at 255 within its 30 s bound), `-p podssh-ssh --lib` (721
+passed); clippy and fmt of the gate clean. Live, `test.rebex.net` with an askpass that answers `maybe`: 3 calls, exit
+255, in 4.7 s, where it ran for ever.
+

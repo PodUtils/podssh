@@ -8924,3 +8924,157 @@ words, as `pod-services` keeps no zone for it: true of it, and no host of anothe
 localhost.run, a named server's zone and an unknown name), `cargo test -p podssh-cli --lib` (1658) and `--test hostc_road`
 (7 passed on this host, the tests of the job's server aside); clippy and fmt of the gate clean. `hostc interop` on `main`
 runs the job's own server against the new line.
+
+# T-1215: `relay rank` gives a client leg larger than the time to open, and a target leg of 0 to a far target
+
+**Source:** the fifth outside black-box pass of T-809, 2026-12-09 (20 of 38 rows with legs that sum past the open by more than 60 ms); seen in the second lead's own run of T-1176 too (`tcp-asia-east1`, open 635, client leg 1271)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`relay rank --rounds 2 --target test.rebex.net:22`: `tcp-asia-east1 ... open p50 437 ms ... client leg 1269 ms, target leg
+0 ms`; `tcp-us-west-1 ... open p50 265 ms, client leg 788 ms, target leg 0 ms`. A leg of the session cannot be longer
+than the session.
+
+## Premise
+
+- Read: `relay_rank_legs::two` takes the lazy session's upgrade as the relay's answer with no dial. On some hosts that
+  upgrade is slower than the upgrade of the session that dials the target (the relay's answer to `?dial=lazy` is not
+  its quickest), so the client leg (connect and TLS + that upgrade) passes the open, and the target leg falls below 0.
+
+## Approach
+
+1. The relay's own answer is at most the faster of the two upgrades of a round: take `min(lazy upgrade, full upgrade)`
+   for it, so that the client leg is never above that round's open and the target leg keeps the dial.
+2. A table row of a round whose lazy upgrade is the slower.
+
+## Prove
+
+`cargo test -p podssh-cli --lib relay_rank`; `relay rank --rounds 3` to two targets: no client leg above its open p50.
+
+# T-1216: The order of `relay rank` puts a host 60 ms and 25 % faster behind slower ones
+
+**Source:** the fifth outside black-box pass of T-809, 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`relay rank --rounds 2` (to `github.com:22`): `tcp-kathmandu`, open p50 224 ms, came tenth, behind hosts of 287 to 294 ms;
+six more such pairs. The manual says the hosts go by the share that failed, then the median, with a tie of 50 ms or 10 %
+going by the client leg.
+
+## Premise
+
+- Read: pod-relay's `rank::order` (its `rank.rs` in PodUtils/podcrates at `v0.91.0`) inserts each host and stops at the first
+  neighbour that it is not `before`; two medians within 50 ms or 10 % are not `before` either way, and that relation is not
+  transitive, so a fast host stops behind a slow one that is "tied" with a host between. podssh's tie-break
+  (`relay_rank_legs::order`) moves a host past each tied neighbour, the same fault again.
+
+## Approach
+
+1. podssh orders its rank itself, transitively: by the share that failed, then the median; a run of hosts whose medians
+   are each within the tie of the run's fastest goes by the client leg. One table test of a chain of ties.
+2. Ask podcrates for the same in `rank::order` (a COORD issue); podssh drops its own at the take.
+
+## Prove
+
+`cargo test -p podssh-cli --lib relay_rank`: no host before another whose median is lower by more than the tie.
+
+# T-1217: A rank in which no host opened takes the place of a good one, and `--cached` says it holds
+
+**Source:** the fifth outside black-box pass of T-809, 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** partial
+
+## Problem
+
+`relay rank --relay-host nonexist.invalid --rounds 1`: exit 69, "no relay host opened a session", and "kept in the cache;
+it holds 24 h for this egress". The good rank of 38 hosts was gone; `relay rank --cached` said "rank of 1 hosts ... it
+holds", and `doctor` said that no rank holds.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/relay_rank.rs` saves the rank that a run made (`rank::save(&made)`) whatever it holds.
+
+## Approach
+
+1. A run in which no host opened keeps nothing: the rank kept stays, and the line says so.
+2. `--cached` and `doctor` say the same of a rank (one reader of whether it holds).
+3. A test with the stand-in relay: a good rank, then a run of a host that answers nothing; the good rank stays.
+
+## Prove
+
+`cargo test -p podssh-cli --test relay_rank`.
+
+# T-1218: A relay host that lost the race to open is said to have failed, and is tried last
+
+**Source:** the fifth outside black-box pass of T-809, 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+After a session whose race another host won, each next `podssh ssh` said "trying tcp.ssh.relay.ajam.dev last: it failed
+1 s ago (it said nothing while another host opened)", and `doctor` listed it among the failed relays, while the same host
+passed `doctor`, `ping` and the rank (best, 217 ms) in the same minutes. A host cancelled because another won did not fail.
+
+## Premise
+
+- Read: the words are pod-relay's (its `failures.rs`, `SILENT`, in PodUtils/podcrates at `v0.91.0`): the record of failures
+  keeps a host that was silent while another opened.
+
+## Approach
+
+Ask podcrates (a COORD issue): a host cut because another won is not a failure, or not one that puts it last; podssh takes
+it at the tag.
+
+## Prove
+
+The test of pod-relay; in podssh, `cargo test -p podssh-cli --test relay` at the take.
+
+# T-1219: The smaller lines of `relay rank`, `doctor` and ECH from the fifth outside pass
+
+**Source:** the fifth outside black-box pass of T-809, 2026-12-09
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+1. `relay rank --cached` with no rank kept exits 69; EXIT STATUS gives 69 for "no host opened or PODSSH_OFFLINE", and
+   `--cached` connects nothing (`--forget` with nothing kept exits 0).
+2. `PODSSH_ECH=strict podssh doctor`: "FAIL ech strict: HOST: HOST: its sealed hello failed ...", the host twice.
+3. `doctor`'s line of ECH on a fresh cache: "its list was not read again; its sealed hello failed within the last 5
+   minutes", where no earlier run sealed a hello; it does not say plainly that the relay's path refuses a sealed hello.
+4. `doctor`'s `http2 shape` line gives the SETTINGS of `--h2-shape existing` and not those of the default, which is the
+   same shape.
+5. `tcp-kathmandu` measures 30 ms from a host in the US and 63 ms from GitHub: its name is not its place. The relay's
+   operator's (GitHub #410).
+
+## Premise
+
+- UNVERIFIED: each as the tester saw it at `f065795`.
+
+## Approach
+
+Each item: the true line, or the manual's sentence; item 5 goes to #410 for the operator.
+
+## Prove
+
+`cargo test -p podssh-cli --lib` and the targets of `doctor` and `relay_rank`.

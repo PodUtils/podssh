@@ -274,7 +274,7 @@ impl Wait<'_> {
         if record.asking() {
             return unwatched.then(|| {
                 format!(
-                    "{}: the SSH handshake waits for the answer to the question of the host key on the terminal, \
+                    "{}: the SSH handshake waits for the answer to the question of the host key, \
                      and none of stdin, stdout and stderr is a terminal: with no answer within {} s, the key is \
                      refused; -o StrictHostKeyChecking=accept-new takes a new key",
                     self.label,

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1144 entries: 2 open, 21 partial, 23 blocked, 1098 done.**
+**1150 entries: 4 open, 24 partial, 23 blocked, 1099 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 1 | 4 | 6 | 150 | 161 |
-| P2 | 0 | 12 | 9 | 416 | 437 |
-| P3 | 1 | 5 | 8 | 528 | 542 |
-| **All** | 2 | 21 | 23 | 1098 | 1144 |
+| P1 | 1 | 4 | 6 | 151 | 162 |
+| P2 | 0 | 15 | 9 | 416 | 440 |
+| P3 | 3 | 5 | 8 | 528 | 544 |
+| **All** | 4 | 24 | 23 | 1099 | 1150 |
 
 ## Entries
 
@@ -1220,3 +1220,9 @@ repository and CI).
 | [T-1211](ssh.md) | P2 | S | M10 | defect | partial | `podssh agent add` and `keygen -s` take a private key that others can read, with no word |
 | [T-1212](ssh.md) | P3 | S | M10 | defect | partial | `podssh keygen -l`, `-y` and `-e` refuse a certificate file |
 | [T-1213](ssh.md) | P3 | S | M10 | chore | partial | The smaller lines and documents of `agent` and `keygen` from the fifth outside pass |
+| [T-1214](ssh.md) | P1 | S | M10 | defect | done | An answer through SSH_ASKPASS that is neither yes nor no asks the question of a host key for ever |
+| [T-1215](relay.md) | P2 | S | M10 | defect | partial | `relay rank` gives a client leg larger than the time to open, and a target leg of 0 to a far target |
+| [T-1216](relay.md) | P2 | S | M10 | defect | partial | The order of `relay rank` puts a host 60 ms and 25 % faster behind slower ones |
+| [T-1217](relay.md) | P2 | S | M10 | defect | partial | A rank in which no host opened takes the place of a good one, and `--cached` says it holds |
+| [T-1218](relay.md) | P3 | S | M10 | defect | open | A relay host that lost the race to open is said to have failed, and is tried last |
+| [T-1219](relay.md) | P3 | S | M10 | chore | open | The smaller lines of `relay rank`, `doctor` and ECH from the fifth outside pass |

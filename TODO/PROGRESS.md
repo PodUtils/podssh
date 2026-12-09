@@ -76,7 +76,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    (each draft's history stays on its `draft/<branch>`). No draft waits. The first lead takes T-1207 and T-1208 (filed 2026-12-09). T-1205 is the second lead's `a03427a9`
    (COORD-179, #417); the first lead's draft of it (`draft/w-t1205`) is dropped.
    A second lead (a session started 2026-12-09 09:47 UTC) takes none of them; it holds the third outside
-   black-box pass of T-809 (funnel, share, proxy, pipe, chat, update and keygen, on `main`), and names each entry it takes here first: T-809's fifth outside black-box pass (agent, keygen, relay rank, doctor, ECH; T-1209 and T-1210, its findings, merged; T-1211, T-1212 and T-1213 drafted on `w-t1211`; T-1173, T-1197, T-1199, T-1200 and T-1206 merged; T-1195, claimed first by the first lead, released by COORD-176, #414); the pass filed T-1194 to T-1199, and T-1197's draft filed T-1200.
+   black-box pass of T-809 (funnel, share, proxy, pipe, chat, update and keygen, on `main`), and names each entry it takes here first: T-809's fifth outside black-box pass (agent, keygen, relay rank, doctor, ECH; T-1209 and T-1210, its findings, merged; T-1211, T-1212 and T-1213 drafted on `w-t1211`; T-1214 merged; T-1215, T-1216 and T-1217; T-1173, T-1197, T-1199, T-1200 and T-1206 merged; T-1195, claimed first by the first lead, released by COORD-176, #414); the pass filed T-1194 to T-1199, and T-1197's draft filed T-1200.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -115,7 +115,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1144 entries: 2 open, 21 partial, 23 blocked, 1098 done.
+`TODO/INDEX.md` holds 1150 entries: 4 open, 24 partial, 23 blocked, 1099 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 

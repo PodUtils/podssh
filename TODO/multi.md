@@ -32,7 +32,7 @@ succeeded. `podssh ssh` takes one destination, as OpenSSH does.
   stderr with one `podssh: ` prefix (`crates/podssh-ssh/src/log.rs:123-145`).
   Two hosts cannot be told apart.
 - Read: a host-key prompt waits for the user
-  (`crates/podssh-ssh/src/hostkey.rs:212-254`); N prompts at once cannot
+  (`crates/podssh-ssh/src/hostkey.rs:216-267`); N prompts at once cannot
   work. `known_hosts` is appended under a lock since T-029
   (`crates/podssh-ssh/src/known_hosts.rs:335-412`).
 - Read: with no cached token, each session mints one
