@@ -192,10 +192,12 @@ impl CpArgs {
 
 /// What `-r` and its flags ask for (T-143); `None` without `-r`. `scp -r`
 /// follows links, as OpenSSH's does; `cp -r` copies them as links.
+/// `--dry-run` goes with a single file too, so it is no flag of a tree alone
+/// (T-1128).
 fn tree_of(args: &CpArgs) -> Result<Option<tree::Tree>, String> {
     if !args.recursive {
-        if args.dry_run || args.delete || !args.excludes.is_empty() || args.exclude_from.is_some() {
-            return Err("--dry-run, --delete, --exclude and --exclude-from go with -r".into());
+        if args.delete || !args.excludes.is_empty() || args.exclude_from.is_some() {
+            return Err("--delete, --exclude and --exclude-from go with -r".into());
         }
         return Ok(None);
     }
@@ -281,6 +283,11 @@ fn run_copy(
         Ok(plan) => plan,
         Err(why) => return refuse(verb, why, err, did),
     };
+    // -P names its own refusal, as -p is --preserve here (T-1128).
+    if let Some(why) = plan::port_refusal(args.ssh.port.as_deref()) {
+        return refuse(verb, why, err, did);
+    }
+    plan.dry_run = args.dry_run;
     let keep = meta::Keep { times: args.preserve, owner: args.owner, sparse: args.sparse };
     let shape = pipe::pipeline(None, None, &args.sftp_options).and_then(|pipe| {
         let (files, tasks) = pipe::at_once(args.parallel.as_deref())?;
@@ -304,8 +311,9 @@ fn run_copy(
     if let Some(why) = args.inplace.then(|| inplace_before(&plan)).flatten() {
         return refuse(verb, why, err, did);
     }
-    // A move's verb is `mv`.
-    if let Some(why) = args.moving.then(|| moving::same_text(&plan)).flatten() {
+    // A move's verb is `mv`; the login directory never moves (T-1128).
+    let no_move = args.moving.then(|| moving::same_text(&plan).or_else(|| moving::login_dir(&plan))).flatten();
+    if let Some(why) = no_move {
         return refuse(verb, why, err, did);
     }
     if let Err(refusal) = crate::pins::apply(args.ssh.relay_addr.as_deref()) {

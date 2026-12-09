@@ -83,9 +83,9 @@ const CP: &[&str] = &[
      goes through the relay (see THE RELAY) or over TCP with --direct, with the connection flags of podssh ssh: -o, \
      -J, -i, -v and -q, and -P for the port, as scp has it. An operand names a server when a : comes before any /: \
      [user@]host:path or [user@][IPV6]:path. ./a:b is a local file, and on Windows so is C:\\x. An empty path, \
-     host:, is the login directory. A remote source whose last name holds * or ? names the files of its \
-     directory that it matches, in order, over SFTP; a name that starts with . only by a pattern that does. A \
-     pattern that matches nothing exits 66.",
+     host:, is the login directory, as a source and as a destination. A remote source whose last name holds * or ? \
+     names the files of its directory that it matches, in order, over SFTP; a name that starts with . only by a \
+     pattern that does. A pattern that matches nothing exits 66.",
     "node://[user@]NAME[/ROUTE]:path is the node of the pair under the label NAME (see podssh node). It is reached \
      as podssh ssh node://NAME reaches it, on the same roads in the same order: its pair's, and those that race \
      beside it, again at each resume. Beside it race a ticket of the net, a ticket or a name kept under NAME, and \
@@ -117,7 +117,8 @@ const CP: &[&str] = &[
      once the run has passed 10 s, with no carriage return; PODSSH_PROGRESS=off and -q silence it.",
     "Several sources go into a directory that is there. A destination that is a file, or is missing, is said once, \
      before any source goes (exit 73). A copy from server to server goes through a temporary file on \
-     this host, one connection at a time. -r copies a directory and what it holds, each link as a link \
+     this host, one connection at a time. A directory goes up or down only: from one server to another, or within one, \
+     it is refused (exit 64). -r copies a directory and what it holds, each link as a link \
      (scp -r follows links); it has no default excludes and reads no .podsshignore, where podssh run \
      leaves out target/, node_modules/, .git/ and what the project's .podsshignore names. A device, a \
      FIFO or a socket is not copied: one line says so, with --jsonl \
@@ -128,7 +129,8 @@ const CP: &[&str] = &[
      paths is copied twice, as OpenSSH's scp copies it. A link back to a directory that holds it is a loop: it is \
      said, not followed, and the exit is 66. A directory goes over SFTP: a server with none copies no tree (exit \
      69).",
-    "--dry-run says each action and changes nothing, for a source that is one file too. It names only what would \
+    "--dry-run says each action and changes nothing, for a source that is one file too, with or without -r. It \
+     names only what would \
      change: a directory or a link that is there already is no action. With --jsonl each action is a plan object: \
      action, source and destination, with target for a link and reason for a skip. A key that does not apply is \
      null.",
@@ -264,10 +266,11 @@ const MV: &[&str] = &[
      --timeout, as podssh cp does. Within one server the server \
      renames, with posix-rename or by exec with mv -f, and no byte moves; a rename that the server fails \
      for a reason of its own, such as two file systems, becomes a copy and a delete, said first.",
-    "With -r the server renames a directory too, into a directory that is there under its own name. A name that is \
-     there already is never replaced: the move fails (exit 73), and with -n or -u the source stays. A directory \
-     never moves into itself (exit 64). The summary counts each rename as renamed, with no bytes. With --dry-run \
-     nothing moves and nothing is removed.",
+    "With -r the server renames a directory too, into a directory that is there under its own name. A directory \
+     never replaces a name that is there already: the move fails (exit 73), and with -n or -u the source stays. A \
+     file replaces a file, as podssh cp does; -n, -u and -b keep it. A directory never moves into itself (exit 64), \
+     nor from one server to another. The login directory never moves (exit 64). The summary counts each rename as \
+     renamed, with no bytes. With --dry-run nothing moves and nothing is removed.",
     "Between hosts a move is not atomic, and podssh says so on stderr before any byte moves: the copy of \
      podssh cp, its digest check, then a delete of the source; between two servers a third connection \
      removes it. The source goes last, and only while it is still the file that was copied: the same \
