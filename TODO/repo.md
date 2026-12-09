@@ -8678,6 +8678,14 @@ host; each is fixed or made to skip with a true line.
    `with_no_variable_the_login_name_is_the_user_database_entry_of_the_uid`
    (`crates/podssh-cli/tests/ssh_user/mod.rs:44`): an unwrap of a permission refusal.
 7. The run before stopped at `job_far`: T-1190.
+8. The second run went in the background of a shell with no job control, so SIGINT and SIGQUIT were ignored
+   (`SigIgn` 6) and each child inherited that: `persist_forwards`' two tests above, `ssh_interrupt`, `ssh_result` and
+   `frame_rate` sent a SIGINT that podssh ignored, as a program should where its parent asked; those wait for a run in a
+   terminal. But `serve_pty`, `serve_line`, `serve_keep`, `serve_lifecycle` and `attach_screen` failed too: serve
+   gave its own ignored SIGINT to each shell of a client, so Ctrl-C in a session did nothing. sshd sets each signal of
+   a session's child to its default; serve must too (a mask and dispositions reset before the child's exec).
+9. `podssh-ssh`'s lib test `server::sftp::fs::tests::the_long_name_has_the_link_count_where_the_client_line_has_a_question_mark`
+   fails there, a file system or user database fact to read.
 
 ## Premise
 
@@ -8685,9 +8693,11 @@ host; each is fixed or made to skip with a true line.
 
 ## Approach
 
-1. For each failure: reproduce it in a user namespace on the session's host (`unshare -Ur`) or on a test machine,
+1. serve resets the signal dispositions and mask of each child to the defaults before its exec (item 8), with a test
+   that starts serve with SIGINT ignored and sends Ctrl-C in a session.
+2. For each failure: reproduce it in a user namespace on the session's host (`unshare -Ur`) or on a test machine,
    read the code, and fix the defect, or make the test skip with a line where the host truly lacks what it needs.
-2. A test that races (5) gets a bound that does not depend on the host's speed.
+3. A test that races (5) gets a bound that does not depend on the host's speed.
 
 ## Prove
 

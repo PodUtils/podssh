@@ -235,10 +235,11 @@ async fn on_tty(spec: &Spec, slave: &OwnedFd, name: &str, extras: &Extras) -> Re
     // A session of its own whose controlling terminal is the slave: Ctrl-C
     // on the pty reaches the child's foreground group, and a hangup its
     // session. std puts the standard files in place before this runs.
-    // SAFETY: setsid and ioctl are async-signal-safe and touch no memory of
-    // the parent.
+    // SAFETY: signal, sigprocmask, setsid and ioctl are async-signal-safe
+    // and touch no memory of the parent.
     unsafe {
         cmd.pre_exec(|| {
+            super::child::default_signals();
             if libc::setsid() == -1 {
                 return Err(io::Error::last_os_error());
             }

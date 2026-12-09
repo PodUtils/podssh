@@ -269,18 +269,7 @@ pub const IGNORED: [libc::c_int; 6] =
 /// starts as from a login, whatever serve or the helper ignored. Safe
 /// between a fork and an exec: `signal` and `sigprocmask` alone.
 pub fn default_signals() {
-    // Linux numbers its signals 1 to 64; SIGKILL, SIGSTOP and the C
-    // library's own refuse, which changes nothing.
-    for signal in 1..=64 {
-        // SAFETY: signal with SIG_DFL is async-signal-safe.
-        unsafe { libc::signal(signal, libc::SIG_DFL) };
-    }
-    // SAFETY: an empty set of this frame; sigprocmask is async-signal-safe.
-    unsafe {
-        let mut none: libc::sigset_t = std::mem::zeroed();
-        libc::sigemptyset(&mut none);
-        libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
-    }
+    super::super::child::default_signals();
 }
 
 /// No core file of this process: a crash of the helper would write the

@@ -17,6 +17,10 @@
 //! `chat`, `cp`, `mv` and `relay` are defined so they parse and are refused
 //! correctly; those commands are not implemented yet.
 
+// The layout of the futures of a command whose roads each feature adds (`containers::run` with
+// `tor`) is deeper than rustc's default of 128 queries.
+#![recursion_limit = "256"]
+
 // A dependency that no code uses fails the build (the tests have their own).
 #![cfg_attr(not(test), deny(unused_crate_dependencies))]
 

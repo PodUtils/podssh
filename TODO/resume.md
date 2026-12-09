@@ -3386,8 +3386,8 @@ reached the far end's model.
   row that `tail` (`crates/podssh-ssh/src/frames/scroll.rs:143`) did not keep is counted all the same,
   so it is said skipped.
 - Read: serve feeds the model each byte that it reads from the pty, with no drop
-  (`crates/podssh-ssh/src/server/child.rs:341`, `crates/podssh-ssh/src/server/frames_epoch.rs:224`,
-  `crates/podssh-ssh/src/server/pty_child.rs:286`).
+  (`crates/podssh-ssh/src/server/child.rs:365`, `crates/podssh-ssh/src/server/frames_epoch.rs:224`,
+  `crates/podssh-ssh/src/server/pty_child.rs:287`).
 - Inferred: so the two rows were neighbours in the far end's model, which never had the nine lines
   between them. Where a pty loses output: at Ctrl-C with `ISIG` and no `NOFLSH`, the driver discards
   its output queue (POSIX; Linux's `n_tty` and the BSD line discipline of macOS both do), so what the

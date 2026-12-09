@@ -271,6 +271,33 @@ async fn ctrl_c_on_the_pty_interrupts_the_command() {
     assert!(interrupted, "SIGINT, or a shell's 130: {seen:?}");
 }
 
+/// serve started where SIGINT and SIGQUIT are ignored (`nohup`, a `&` of a
+/// shell with no job control) still gives each shell of a client their
+/// defaults, as sshd does, so Ctrl-C ends its command (T-1191). The test
+/// above runs again in a test process of its own that starts with both
+/// ignored: the actions of one process are shared by its threads.
+#[test]
+fn ctrl_c_ends_the_command_when_serve_started_with_sigint_ignored() {
+    use std::os::unix::process::CommandExt;
+    if !have_pty() {
+        return;
+    }
+    let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+    cmd.args(["ctrl_c_on_the_pty_interrupts_the_command", "--exact", "--nocapture", "--test-threads", "1"]);
+    // SAFETY: signal is async-signal-safe and touches no memory of the parent.
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::signal(libc::SIGINT, libc::SIG_IGN);
+            libc::signal(libc::SIGQUIT, libc::SIG_IGN);
+            Ok(())
+        });
+    }
+    let out = cmd.output().unwrap();
+    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "the run with SIGINT ignored: {said}");
+    assert!(said.contains("1 passed"), "the test ran: {said}");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_byte_comes_before_the_end_and_eof_cuts_nothing() {
     if !have_pty() {

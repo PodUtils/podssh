@@ -121,15 +121,39 @@ pub(super) async fn spawn(
 /// request reaches each process that it starts, and none of them shares
 /// serve's.
 pub(super) fn own_session(cmd: &mut Command) {
-    // SAFETY: setsid is async-signal-safe and touches no memory of the
-    // parent; it fails only for a group's leader, which a new child is not.
+    // SAFETY: signal, sigprocmask and setsid are async-signal-safe and touch
+    // no memory of the parent; setsid fails only for a group's leader, which
+    // a new child is not.
     unsafe {
         cmd.pre_exec(|| {
+            default_signals();
             if libc::setsid() == -1 {
                 return Err(std::io::Error::last_os_error());
             }
             Ok(())
         });
+    }
+}
+
+/// Each signal's action back to its default, and an empty mask: a program
+/// starts as from a login, as sshd starts it, whatever serve's own start
+/// ignored (`nohup`, a `&` of a shell with no job control leaves SIGINT
+/// and SIGQUIT ignored, and Ctrl-C would reach no shell of a client).
+/// std empties the mask but keeps an ignored action. Safe between a fork
+/// and an exec: `signal` and `sigprocmask` alone.
+pub(super) fn default_signals() {
+    // Linux numbers its signals 1 to 64, other systems fewer; SIGKILL,
+    // SIGSTOP, the C library's own and a number past the last refuse,
+    // which changes nothing.
+    for signal in 1..=64 {
+        // SAFETY: signal with SIG_DFL is async-signal-safe.
+        unsafe { libc::signal(signal, libc::SIG_DFL) };
+    }
+    // SAFETY: an empty set of this frame; sigprocmask is async-signal-safe.
+    unsafe {
+        let mut none: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut none);
+        libc::sigprocmask(libc::SIG_SETMASK, &none, std::ptr::null_mut());
     }
 }
 
