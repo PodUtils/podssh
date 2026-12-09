@@ -361,3 +361,40 @@ fn a_file_too_large_or_damaged_is_refused_in_podssh_s_words() {
     assert!(run.err.contains("-N ''") && run.err.contains("-P ''"), "{}", run.err);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Each reader of a private key file that the user names says that others
+/// can read it, and goes on, as `podssh ssh -i` does (T-1211): one row for
+/// each mode, run on a key of mode 0644 and again on one of 0600, which
+/// says nothing.
+#[cfg(unix)]
+#[test]
+fn each_reader_of_a_key_that_others_can_read_says_so_and_goes_on() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch();
+    let user = file(&dir, "user");
+    assert_eq!(podssh(&["keygen", "-q", "-N", "", "-f", &user]).code, 0);
+    let user_pub = format!("{user}.pub");
+    #[rustfmt::skip]
+    let rows: [(&str, &[&str]); 5] = [
+        ("-y", &["-y", "-f", "KEY"]),
+        ("-s", &["-s", "KEY", "-I", "id", "-n", "me", user_pub.as_str()]),
+        ("-Y sign", &["-Y", "sign", "-n", "file", "-f", "KEY"]),
+        ("-p", &["-p", "-P", "", "-N", "", "-f", "KEY"]),
+        ("-c", &["-c", "-C", "changed", "-f", "KEY"]),
+    ];
+    for (name, args) in rows {
+        for (mode, said) in [(0o644, true), (0o600, false)] {
+            let key = file(&dir, &format!("key-{}-{mode:o}", name.replace(' ', "-")));
+            let _ = std::fs::remove_file(&key);
+            let _ = std::fs::remove_file(format!("{key}.pub"));
+            assert_eq!(podssh(&["keygen", "-q", "-N", "", "-f", &key]).code, 0, "{name}");
+            std::fs::set_permissions(&key, std::fs::Permissions::from_mode(mode)).unwrap();
+            let mut all = vec!["keygen"];
+            all.extend(args.iter().map(|a| if *a == "KEY" { key.as_str() } else { *a }));
+            let run = podssh(&all);
+            assert_eq!(run.code, 0, "{name} {mode:o}: {}", run.err);
+            let line = format!("podssh keygen: warning: the key file {key} can be read by others (mode 0644)");
+            assert_eq!(run.err.contains(&line), said, "{name} {mode:o}: {}", run.err);
+        }
+    }
+}

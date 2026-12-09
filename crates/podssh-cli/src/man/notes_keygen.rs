@@ -5,7 +5,8 @@ pub const KEYGEN: &[&str] = &[
     "The keys are in the formats of OpenSSH. The private key has mode 0600, as the keys of OpenSSH have. On Windows \
      it has an access list of its own that lets in only the user, SYSTEM and the Administrators, as OpenSSH's keys \
      do; a new key never replaces a file that exists. The public key goes to FILE.pub, which others may read and not \
-     change. podssh prints the SHA-256 fingerprint.",
+     change. podssh prints the SHA-256 fingerprint. -y, -s, -Y sign, -p, -c and podssh agent add warn when others \
+     can read the private key file, and use it, as podssh ssh -i does.",
     "A new key is refused when FILE or FILE.pub exists, before any question. A missing directory of -f is refused \
      too (exit 73), as ssh-keygen refuses it; ~/.ssh of the default file is made, mode 0700. FILE.pub has mode 0644 \
      under any umask. An empty -f is a usage error (64). podssh reads a key, a certificate or a signature file of \
@@ -57,7 +58,7 @@ pub const KEYGEN: &[&str] = &[
      it, the key is made under the storage key that the TPM keeps (0x81000001). With no TPM \
      that podssh may reach, as in a container or a sandbox, it says why and writes nothing (exit 69). Before \
      the file is written, the new key signs once and the signature is checked. -y and -l read the public key \
-     from the file. -y says a line when others can read the private key, and prints the public key anyway.",
+     from the file.",
     "podssh asks for the passphrase two times, on the terminal or through SSH_ASKPASS. -N '' makes a key \
      with no passphrase. A passphrase given with -N is refused, because each process on the host can \
      read a command line. With no terminal and no SSH_ASKPASS, podssh stops at once and names -N ''.",

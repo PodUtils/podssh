@@ -26,7 +26,9 @@ use podssh_ssh::sshsig_cert;
 use crate::exit_codes::EXIT_USAGE;
 use crate::keygen::{KeygenArgs, EXIT_FAILED};
 // The key that signs, of a file or of the agent, in a file of its own.
-pub(crate) use crate::keygen_signer::{agent_has, block_on, open_private, public_key, public_line, signer, with_agent};
+pub(crate) use crate::keygen_signer::{
+    agent_has, block_on, open_private, private_of, public_key, public_line, signer, with_agent,
+};
 
 /// What `-O` set.
 struct Options {
@@ -114,7 +116,15 @@ fn sign(args: &KeygenArgs, options: &Options, out: &mut dyn Write, err: &mut dyn
     let key_path = Path::new(args.file.as_deref().unwrap_or_default());
     let namespace = args.namespace.as_deref().unwrap_or_default();
     let (signing, certificate) = match signer(key_path, args.agent_key) {
-        Ok(found) => found,
+        Ok(found) => {
+            // The private key read from a file: said when others can read it
+            // (T-1211); the key of a certificate is the file beside it.
+            if matches!(found.0, Signing::Key(_)) {
+                let file = if found.1.is_some() { private_of(key_path) } else { key_path.to_path_buf() };
+                crate::keygen::mode::warn(&file, err);
+            }
+            found
+        }
         Err(why) => {
             let _ = writeln!(err, "podssh keygen: {why}");
             return EXIT_FAILED;

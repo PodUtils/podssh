@@ -8410,6 +8410,36 @@ the manual says neither.
 
 `cargo test -p podssh-cli --test agent_cli --test keygen`: each reader of a key that others can read says so.
 
+## Decision
+
+Warn and go on, for each reader: `agent add`, `keygen -y`, `-s`, `-Y sign`, `-p` and `-c` say the line that `podssh ssh -i`
+says and use the key. `ssh -i` set this rule (its note in the manual: on some hosts `chmod` changes nothing), and one rule
+for each reader is the point of the entry. The alternative that lost, `ssh-add`'s refusal (exit 1, the key ignored): on a
+host whose file system keeps no mode (a mount of another system, a sandbox that maps each file to 0644), the user could
+not fix the mode, so the agent and the signatures of `keygen` would refuse each key there, where `ssh -i` takes it; a
+refusal would also make `agent add` disagree with `ssh -i` on the same file. The line names the file and its mode, so the
+user who can `chmod` learns that they should. `-p` and `-c` end the fault too: the file that takes the key's place is
+private (0600).
+
+## Correction
+
+`warn_if_readable_by_others` is in `crates/podssh-ssh/src/keys_words.rs`, not in podssh-cli; the line of `keygen -y` was
+a second copy in `crates/podssh-cli/src/keygen_mode.rs`. The one line is now `podssh_ssh::key_text::readable_by_others`
+(`crates/podssh-ssh/src/key_text.rs`), which `ssh -i` (through keys_words.rs), `agent add` and `keygen`
+(keygen_mode.rs, now its writer for each mode) share; the line of `keygen -y` gains "; using it anyway", as `ssh -i`
+said it.
+
+## Done
+
+Draft, 2026-12-09: the shared line `podssh_ssh::key_text::readable_by_others`, said by `agent add` ("podssh agent: ..."),
+`keygen -y`, `-s` (a CA read from its file, not `-U`), `-Y sign` (the key of `-f`, or KEY beside `-f KEY-cert.pub`,
+when no agent signs), `-p` and `-c` ("podssh keygen: ..."); one sentence in the notes of `keygen`. Tests:
+`each_reader_of_a_key_that_others_can_read_says_so_and_goes_on` (tests/keygen.rs, one row for each mode, at 0644 and
+at 0600), `agent_add_says_a_key_that_others_can_read_and_adds_it` (tests/agent_cli.rs) and
+`a_mode_that_others_can_read_is_said_and_a_private_one_is_not` (moved to key_text.rs).
+UNVERIFIED: `cargo test -p podssh-cli --test agent_cli --test keygen`, `cargo test -p podssh-ssh --lib key_text`,
+`cargo test -p podssh-cli --lib man`, clippy.
+
 # T-1212: `podssh keygen -l`, `-y` and `-e` refuse a certificate file
 
 **Source:** the fifth outside black-box pass of T-809, 2026-12-09

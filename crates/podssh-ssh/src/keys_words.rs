@@ -80,24 +80,11 @@ pub(super) fn skipped_lines(skipped: &[(PathBuf, String)]) -> Vec<String> {
 }
 
 /// OpenSSH refuses a key file others can read; podssh uses it and says so,
-/// because on the hosts it targets `chmod` may not work at all (the manual
-/// says so beside -i).
+/// in the one line that each reader of a key file says (T-1211).
 pub(super) fn warn_if_readable_by_others(path: &Path, log: &Log) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if let Ok(meta) = std::fs::metadata(path) {
-            let mode = meta.permissions().mode() & 0o777;
-            if mode & 0o077 != 0 {
-                log.info(&format!(
-                    "warning: the key file {} can be read by others (mode {mode:04o}); using it anyway",
-                    path.display()
-                ));
-            }
-        }
+    if let Some(line) = crate::key_text::readable_by_others(path) {
+        log.info(&line);
     }
-    #[cfg(not(unix))]
-    let _ = (path, log);
 }
 
 #[cfg(test)]

@@ -71,7 +71,13 @@ pub fn sign(args: &KeygenArgs, err: &mut dyn Write) -> i32 {
     };
     let ca_path = Path::new(args.signature_file.as_deref().unwrap_or_default());
     let ca = match ca(ca_path, args.agent_key) {
-        Ok(ca) => ca,
+        Ok(ca) => {
+            // A CA's private key read from its file: said when others can read it (T-1211).
+            if matches!(ca, Ca::Key(_)) {
+                crate::keygen::mode::warn(ca_path, err);
+            }
+            ca
+        }
         Err(why) => {
             let _ = writeln!(err, "podssh keygen: {why}");
             return EXIT_FAILED;
