@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1141 entries: 3 open, 18 partial, 23 blocked, 1097 done.**
+**1144 entries: 6 open, 18 partial, 23 blocked, 1097 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 2 | 4 | 6 | 149 | 161 |
-| P2 | 0 | 11 | 9 | 416 | 436 |
-| P3 | 1 | 3 | 8 | 528 | 540 |
-| **All** | 3 | 18 | 23 | 1097 | 1141 |
+| P2 | 1 | 11 | 9 | 416 | 437 |
+| P3 | 3 | 3 | 8 | 528 | 542 |
+| **All** | 6 | 18 | 23 | 1097 | 1144 |
 
 ## Entries
 
@@ -1217,3 +1217,6 @@ repository and CI).
 | [T-1208](serve.md) | P1 | S | M10 | defect | open | `podssh ssh NAME` to a node that is offline waits on the DERP road with no limit and says nothing |
 | [T-1209](ssh.md) | P1 | S | M10 | defect | done | `podssh agent lock` with an empty password says "Agent locked." and locks nothing |
 | [T-1210](ssh.md) | P2 | S | M10 | defect | done | `podssh keygen -H -f FIFO` and `keygen -R HOST -f FIFO` hang |
+| [T-1211](ssh.md) | P2 | S | M10 | defect | open | `podssh agent add` and `keygen -s` take a private key that others can read, with no word |
+| [T-1212](ssh.md) | P3 | S | M10 | defect | open | `podssh keygen -l`, `-y` and `-e` refuse a certificate file |
+| [T-1213](ssh.md) | P3 | S | M10 | chore | open | The smaller lines and documents of `agent` and `keygen` from the fifth outside pass |

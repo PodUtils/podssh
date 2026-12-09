@@ -8375,3 +8375,110 @@ use, checks by the file's metadata, before its open, that the path names a regul
 at once, "PATH is unchanged: it is not a regular file", exit 1, as a directory was. The check after the open stays.
 `cargo test -p podssh-cli --test keygen_known_hosts` (6 passed, with `remove_and_hash_refuse_a_pipe_at_once`, which kills
 the run at 10 s if it waits), `-p podssh-ssh --lib known_hosts` (10 passed).
+
+# T-1211: `podssh agent add` and `keygen -s` take a private key that others can read, with no word
+
+**Source:** the fifth outside black-box pass of T-809 (a tester with a debug binary of `main` at `f065795`, the documents alone), 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`chmod 644 k; podssh agent add k`: "Identity added", exit 0, and nothing else. OpenSSH's `ssh-add k`: "WARNING: UNPROTECTED
+PRIVATE KEY FILE! ... This private key will be ignored.", exit 1. `chmod 640 ca; podssh keygen -s ca -I x u.pub` signs
+with no word. `podssh ssh -i` and (since T-1199) `keygen -y` warn and go on; `agent add` and `keygen -s` say nothing, and
+the manual says neither.
+
+## Premise
+
+- UNVERIFIED: `podssh ssh -i` warns through `keys_words.rs` (`warn_if_readable_by_others`), and `keygen -y` through
+  `keygen_mode.rs` (T-1199); `agent add` and `keygen -s` call neither.
+
+## Approach
+
+1. One rule for each reader of a private key file that the user names: warn and go on, as `ssh -i` does (podssh's call,
+   written in the manual), or refuse as `ssh-add` does. Write the choice in `## Decision`; the default that `ssh -i`
+   set holds unless a ruling says otherwise.
+2. `agent add`, `keygen -s`, `-Y sign`, `-p` and `-c` take the same rule, with one table test of each mode against a
+   key of mode 0644.
+3. The manual says the rule once, where it names key files.
+
+## Prove
+
+`cargo test -p podssh-cli --test agent_cli --test keygen`: each reader of a key that others can read says so.
+
+# T-1212: `podssh keygen -l`, `-y` and `-e` refuse a certificate file
+
+**Source:** the fifth outside black-box pass of T-809, 2026-12-09
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podssh keygen -l -f c1-cert.pub`: "not a key that podssh reads: Could not read key", exit 1. `ssh-keygen -l -f
+c1-cert.pub` prints the fingerprint with `(ED25519-CERT)`. `-y` and `-e` refuse it the same way. The manual says `-l` reads
+"its private file or its .pub" and does not except a certificate; the line does not point to `-L`.
+
+## Premise
+
+- UNVERIFIED: `keygen -l`, `-y` and `-e` read the file with the key reader alone, which takes no certificate.
+
+## Approach
+
+1. `-l` of a certificate prints its key's fingerprint with the type `TYPE-CERT`, as `ssh-keygen -l` does.
+2. `-y` and `-e` of a certificate: what `ssh-keygen` does, or one line that names `-L`.
+3. A table test against `ssh-keygen`'s output.
+
+## Prove
+
+`cargo test -p podssh-cli --test keygen_cert`: `-l` of a certificate equals `ssh-keygen -l`.
+
+# T-1213: The smaller lines and documents of `agent` and `keygen` from the fifth outside pass
+
+**Source:** the fifth outside black-box pass of T-809, 2026-12-09
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The tester's items 6 to 19, each a line or a document:
+
+1. `agent add -t 4294967296`: "a number of seconds, 1 or more" for a number too large; the line gives no upper bound.
+2. A failure to start `podssh agent` ends with the hint of a client that finds no agent ("with no agent, podssh ssh
+   takes key files with -i ..."), which does not fit a server that did not start.
+3. `podssh agent --socket PATH` that fails to start exits 69 or 64 by the kind of PATH, and EXIT STATUS names neither for
+   it; a path too long says "path must be shorter than SUN_LEN".
+4. `agent add-password ''`: "podssh agent: : "": no host"; `me@host:99999` repeats its argument twice.
+5. `agent add-passphrase notkey` says "the passphrase does not open notkey" of a file that is no key;
+   `add-passphrase .` says "no such key file" of a directory.
+6. `keygen -s ... -n ''` prints "for  valid forever" (two spaces) and takes an empty list of principals.
+7. `keygen -L -f PRIVATE` prints seven lines of base64 errors; `-L -f KEY.pub` gives one line.
+8. `keygen -R ''` says "Host  not found"; `keygen -F ''` exits 1 with nothing; an empty host is a usage error (64).
+9. `keygen -Y sign` of a file named `.`: "podssh keygen: Is a directory", with no name.
+10. `keygen -m PEM` of a new Ed25519 key reads as an error, where it is a notice.
+11. `agent list` gives a key and its certificate in either order; OpenSSH keeps the order of their addition.
+12. The manual: `-y` and `-l` with no `-f` exit 64, and the default `~/.ssh/id_TYPE` of `-f` is for a new key alone.
+13. The manual: `agent add` does not use a passphrase that `add-passphrase` keeps (that one is for `podssh ssh`).
+14. The manual: a signature of `-Y sign -f KEY-cert.pub` verifies with podssh against a `cert-authority` line, and
+    OpenSSH 9.6's `ssh-keygen -Y verify` refuses it.
+
+## Premise
+
+- UNVERIFIED: each item as the tester saw it, with a debug binary of `main` at `f065795`.
+
+## Approach
+
+Each item: the true line (what happened), or the manual's sentence; a table test where items share a rule.
+
+## Prove
+
+`cargo test -p podssh-cli --lib man` and the tests of `agent_cli` and `keygen`.
