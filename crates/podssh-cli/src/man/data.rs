@@ -47,7 +47,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              JSON, too large, a policy or a gateway that is not valid, or a signature that fails; add of a key that another member \
              has; take of a document that the rule of the store refuses; policy test: a case is false; policy diff \
              --exit-code: the new policy widens the old. podssh agent: a key file that is no key, or lock \
-             passwords that differ. podssh sftp: the file of -b is not UTF-8 text. podssh config import: \
+             passwords that differ. podssh sftp: the file of -b is not UTF-8 text. podssh cp, mv and scp: the \
+             file of --exclude-from is not UTF-8 text. podssh config import: \
              the file is not UTF-8 text, or a line or a session of it cannot be read.",
         ),
         row(

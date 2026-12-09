@@ -77,10 +77,12 @@ pub fn files() -> Vec<(Vec<String>, String)> {
                  reverse road under its label ({}), \
                  as podssh relay pair writes it. Until a copy that broke is done, it holds its side file \
                  (podssh-cp-*.resume: the offset, the temporary file's name and the source's state, never a \
-                 byte of the file). While podssh edit runs, a directory edit-RANDOM of mode 0700 holds the \
-                 copy of the far file; it goes after the edit, and stays, named, after a failure when the copy \
-                 holds a change. Each file has mode 0600; on Windows, an access list that lets in only \
-                 you, SYSTEM and the Administrators. podssh ignores a cache file that is a symbolic link, \
+                 byte of the file). While the copy runs, an empty podssh-cp-*.resume.lock beside it keeps a \
+                 second copy to the same destination from it; it goes with the copy. While podssh edit runs, a \
+                 directory edit-RANDOM of mode 0700 holds the copy of the far file; it goes after the edit, \
+                 and stays, named, after a failure when the copy holds a change. Each file has mode 0600; on \
+                 Windows, an access list that lets in only you, SYSTEM and the Administrators. podssh ignores \
+                 a cache file that is a symbolic link, \
                  that belongs to another user, or that others can read. On Unix, $XDG_CACHE_HOME, ~/.cache \
                  and $XDG_RUNTIME_DIR count only in your own tree: each of their directories that exists, up \
                  to the home (else up to /), is yours or root's. One in another user's tree, as when root runs \

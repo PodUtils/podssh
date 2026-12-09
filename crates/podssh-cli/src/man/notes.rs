@@ -123,12 +123,15 @@ const CP: &[&str] = &[
      leaves out target/, node_modules/, .git/ and what the project's .podsshignore names. A device, a \
      FIFO or a socket is not copied: one line says so, with --jsonl \
      a skipped object, and it is no failure, as OpenSSH's scp and sftp skip one. Each failure is said \
-     once, when it comes; the rest goes on, and the exit code is the first failure's.",
+     once, and the rest goes on. The first gives the exit code, and with a summary it comes after the summary, \
+     as the last line. Each later one is said when it comes.",
     "A source DIR/. copies what DIR holds into the destination, as GNU cp -r does. A tree onto a name that is a file \
-     is refused once (exit 73), and nothing of it is copied. When scp -r follows links, a directory reached on two \
-     paths is copied twice, as OpenSSH's scp copies it. A link back to a directory that holds it is a loop: it is \
-     said, not followed, and the exit is 66. A directory goes over SFTP: a server with none copies no tree (exit \
-     69).",
+     is refused once (exit 73), and nothing of it is copied. A missing destination becomes the tree's root, up as \
+     down, with a trailing / too. A directory that cannot be made is said once (exit 73), and nothing under it is \
+     tried. A name that is not UTF-8 is not copied, from either side (exit 66); --delete leaves it, with a note. \
+     When scp -r follows links, a directory reached on two paths is copied twice, as OpenSSH's scp copies it. A \
+     link back to a directory that holds it is a loop: it is said, not followed, and the exit is 66. A directory \
+     goes over SFTP: a server with none copies no tree (exit 69).",
     "--dry-run says each action and changes nothing, for a source that is one file too, with or without -r. It \
      names only what would \
      change: a directory or a link that is there already is no action. With --jsonl each action is a plan object: \

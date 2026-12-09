@@ -7125,15 +7125,20 @@ podssh cp
   node_modules/, .git/ and what the project's .podsshignore names. A device, a
   FIFO or a socket is not copied: one line says so, with --jsonl a skipped
   object, and it is no failure, as OpenSSH's scp and sftp skip one. Each
-  failure is said once, when it comes; the rest goes on, and the exit code is
-  the first failure's.
+  failure is said once, and the rest goes on. The first gives the exit code,
+  and with a summary it comes after the summary, as the last line. Each later
+  one is said when it comes.
 
   A source DIR/. copies what DIR holds into the destination, as GNU cp -r does.
   A tree onto a name that is a file is refused once (exit 73), and nothing of
-  it is copied. When scp -r follows links, a directory reached on two paths is
-  copied twice, as OpenSSH's scp copies it. A link back to a directory that
-  holds it is a loop: it is said, not followed, and the exit is 66. A directory
-  goes over SFTP: a server with none copies no tree (exit 69).
+  it is copied. A missing destination becomes the tree's root, up as down, with
+  a trailing / too. A directory that cannot be made is said once (exit 73), and
+  nothing under it is tried. A name that is not UTF-8 is not copied, from
+  either side (exit 66); --delete leaves it, with a note. When scp -r follows
+  links, a directory reached on two paths is copied twice, as OpenSSH's scp
+  copies it. A link back to a directory that holds it is a loop: it is said,
+  not followed, and the exit is 66. A directory goes over SFTP: a server with
+  none copies no tree (exit 69).
 
   --dry-run says each action and changes nothing, for a source that is one file
   too, with or without -r. It names only what would change: a directory or a
@@ -14619,9 +14624,11 @@ FILES
       label (pair-LABEL.json), as podssh relay pair writes it. Until a copy
       that broke is done, it holds its side file (podssh-cp-*.resume: the
       offset, the temporary file's name and the source's state, never a byte of
-      the file). While podssh edit runs, a directory edit-RANDOM of mode 0700
-      holds the copy of the far file; it goes after the edit, and stays, named,
-      after a failure when the copy holds a change. Each file has mode 0600; on
+      the file). While the copy runs, an empty podssh-cp-*.resume.lock beside
+      it keeps a second copy to the same destination from it; it goes with the
+      copy. While podssh edit runs, a directory edit-RANDOM of mode 0700 holds
+      the copy of the far file; it goes after the edit, and stays, named, after
+      a failure when the copy holds a change. Each file has mode 0600; on
       Windows, an access list that lets in only you, SYSTEM and the
       Administrators. podssh ignores a cache file that is a symbolic link, that
       belongs to another user, or that others can read. On Unix,
@@ -15032,7 +15039,8 @@ EXIT STATUS
       document that the rule of the store refuses; policy test: a case is
       false; policy diff --exit-code: the new policy widens the old. podssh
       agent: a key file that is no key, or lock passwords that differ. podssh
-      sftp: the file of -b is not UTF-8 text. podssh config import: the file is
+      sftp: the file of -b is not UTF-8 text. podssh cp, mv and scp: the file
+      of --exclude-from is not UTF-8 text. podssh config import: the file is
       not UTF-8 text, or a line or a session of it cannot be read.
   66
       podssh cp and mv: a source is missing or cannot be read. podssh mv: a

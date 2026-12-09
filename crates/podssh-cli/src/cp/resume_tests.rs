@@ -218,3 +218,41 @@ fn a_copy_that_never_started_keeps_no_record() {
     assert!(dir.join("s.resume").exists(), "a record with bytes stays");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The lock file of a side file goes when the copy lets it go, whether the
+/// copy ended, failed or kept its record (T-1129); a lock taken on a file
+/// that its holder removed guards no name, and is taken again.
+#[cfg(unix)]
+#[test]
+fn no_lock_file_stays_after_its_copy() {
+    let dir = scratch();
+    std::fs::create_dir_all(&dir).unwrap();
+    let load = |side: &str| Progress::load_in(vec![dir.clone()], side.into(), "state".into()).0;
+    // Loaded, never begun: as a copy that -n skipped, or one that failed first.
+    let idle = load("i.resume");
+    assert!(dir.join("i.resume.lock").exists(), "held while the copy runs");
+    drop(idle);
+    assert!(!dir.join("i.resume.lock").exists(), "no empty lock file stays");
+    // A copy with bytes: its record stays for the next run, its lock does not.
+    let mut kept = load("k.resume");
+    kept.begin("f", &transfer::temp_name("f"));
+    kept.advance(SAVE_EVERY);
+    drop(kept);
+    assert!(dir.join("k.resume").exists() && !dir.join("k.resume.lock").exists());
+    // The next run goes on from it, and takes the lock again.
+    let again = load("k.resume");
+    assert_eq!(again.offset, SAVE_EVERY);
+    assert!(dir.join("k.resume.lock").exists());
+    drop(again);
+    // A lock of a file that is gone, or that another file took the name
+    // of, is no lock of the name.
+    let path = dir.join("g.resume.lock");
+    let gone = FileLock::try_lock(&path, Mode::Exclusive).unwrap().expect("free");
+    assert!(still_named(&gone));
+    std::fs::remove_file(&path).unwrap();
+    assert!(!still_named(&gone), "removed");
+    std::fs::write(&path, b"").unwrap();
+    assert!(!still_named(&gone), "another file at the name");
+    drop(gone);
+    let _ = std::fs::remove_dir_all(&dir);
+}
