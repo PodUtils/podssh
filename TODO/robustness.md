@@ -859,8 +859,8 @@ Read:
 - `scripts/interop-faults.sh:35-44` starts one stand-in for each fault; its
   checks are at lines 73-182 at `8d668b7` (`docs/STATUS.md:840-860`, 14 of 14 since T-236).
 - The time limits that latency meets today: the SSH handshake, 60 s
-  (`crates/podssh-ssh/src/options.rs:407`, enforced at
-  `crates/podssh-ssh/src/run.rs:385-388`); a reply, 30 s
+  (`crates/podssh-ssh/src/options.rs:409`, enforced at
+  `crates/podssh-ssh/src/run.rs:388-391`); a reply, 30 s
   (`crates/podssh-ssh/src/session.rs:26`); a write, 60 s, and liveness, three
   times 10 s (`crates/podssh-ws/src/client.rs:42-46`).
 - The gate's container gets no added capability
@@ -993,7 +993,7 @@ Read, each claim of GitHub #34 at the lines as they are now:
   (the -1 of `railway.new`) to 255, and an exit signal to 128 plus its number
   (`docs/STATUS.md:262`, `docs/STATUS.md:268`).
 - A correction to the framing of #34: for a signal, podssh differs from
-  OpenSSH on purpose. `docs/cli.md:7910-7911` says 128 plus the signal's number,
+  OpenSSH on purpose. `docs/cli.md:7912-7913` says 128 plus the signal's number,
   and that OpenSSH gives 255. `crates/podssh-ssh/src/lib.rs:16` says that the
   codes follow OpenSSH, with 128 plus a signal. The two texts disagree, and no
   record measures the code of OpenSSH.
@@ -1010,14 +1010,14 @@ Read, each claim of GitHub #34 at the lines as they are now:
    code. Then run podssh and compare.
 3. A table of the intended differences, each with its reason. Today one row:
    a signal (OpenSSH's code, against 128 plus the number;
-   `docs/cli.md:7910-7911`). A difference that the table does not name fails,
+   `docs/cli.md:7912-7913`). A difference that the table does not name fails,
    with both codes and the command.
 4. Keep each literal as a second check with its own name, so that a change
    gives two named failures: "differs from OpenSSH" and "differs from the
    promise".
 5. Refuse a reference of 0 for a case that must fail, so that a broken
    reference cannot pass.
-6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:7910-7911` agree with
+6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:7912-7913` agree with
    the measurement, and record the codes of OpenSSH in docs/STATUS.md.
 
 Relation: T-199 (GitHub #25) scores the harness against a committed
@@ -1054,7 +1054,7 @@ for `podssh ssh`.
 (openssh-portable at its default branch, 2026-10-12; read, not run):
 `client_input_channel_req` in `clientloop.c` takes `exit-status` and no
 `exit-signal`, and `client_loop` starts its status at -1, so a signal gives
-255, as `docs/cli.md:6520-6521` says. `check_host_key` in `sshconnect.c`
+255, as `docs/cli.md:6522-6523` says. `check_host_key` in `sshconnect.c`
 goes on past a changed key under `StrictHostKeyChecking=no`: it turns off
 password and keyboard-interactive login and the forwardings, then accepts
 the key, so `ssh.hostkey.changed_refused` gives 0 with OpenSSH. In
@@ -1095,7 +1095,7 @@ has three rows.
   podssh 143), `changed_key` (OpenSSH 0, podssh 255) and
   `unreadable_known_hosts` (OpenSSH 0, podssh 255).
 - `crates/podssh-ssh/src/lib.rs:16` now agrees with
-  `docs/cli.md:6520-6521`: 128 plus the signal's number, where OpenSSH
+  `docs/cli.md:6522-6523`: 128 plus the signal's number, where OpenSSH
   gives 255. `docs/cli.md` names the two differences of the host keys
   beside their rules; `docs/development.md` (item 7 of the gate) says that
   each code is checked twice; `docs/STATUS.md` has a row for OpenSSH's
@@ -1888,7 +1888,7 @@ ssh -N -L` sees its warnings and errors at `info`.
 lines that `journal::line` writes, and `Log` writes its own to stderr. The client's log has no level
 of warnings: `crates/podssh-ssh/src/options.rs:115-124` lists the levels of `-o LogLevel`, as
 OpenSSH's, and the client's "Warning:" lines are written at INFO, as OpenSSH's `logit` writes them
-(`crates/podssh-ssh/src/hostkey.rs:266` says "Warning: Permanently added"). So:
+(`crates/podssh-ssh/src/hostkey.rs:270` says "Warning: Permanently added"). So:
 
 - The sink is a function that the binary gives podssh-ssh's log once
   (`crates/podssh-ssh/src/log.rs:204`, `copy_lines`), as it gives the hint of an error
@@ -3841,7 +3841,7 @@ all. The end's line does not say what happened: the target was taken and sent no
 
 - `scripts/pod-lab-serve-lane.sh`, rows "an unreachable target" and "a name with no answer": two lines and 31 s behind
   the two classes; one line at once on the host and behind `proxy-only`, whose proxy refuses with 403.
-- `crates/podssh-ssh/src/run.rs:453`: `describe` says "the connection closed unexpectedly" of each end of the stream.
+- `crates/podssh-ssh/src/run.rs:456`: `describe` says "the connection closed unexpectedly" of each end of the stream.
 
 ## Approach
 
@@ -5898,7 +5898,7 @@ Read at `25d667a`:
   (`crates/podssh-cli/src/each/out.rs`, line 124 at `25d667a`), and its `--json` record with `let _ = writeln!`
   (`crates/podssh-cli/src/each/mod.rs`, line 232 at `25d667a`).
 - `mux exec` on Unix passes its descriptors 0, 1 and 2 to podssh's control master
-  (`crates/podssh-cli/src/mux/unix.rs:103`), which writes the session's output itself and ignored each write's result
+  (`crates/podssh-cli/src/mux/unix.rs:141`), which writes the session's output itself and ignored each write's result
   (`crates/podssh-ssh/src/mux/msession.rs`, `take`, at `25d667a`); the client heard only the status in EXIT_MESSAGE
   (line 155 at `25d667a`). On Windows the client writes the frames to its own stdout, through `deliver`, so 74 holds
   there already.
@@ -5937,7 +5937,7 @@ Read at `25d667a`:
 6. cp, mv and scp give 128 + the signal's number: 130 at SIGINT, 143 at SIGTERM, also at a second signal
    (`crates/podssh-cli/src/cp/mod.rs:430`, `crates/podssh-cli/src/cp/signals.rs:26`); the line says "interrupted by SIGTERM" for the second. `session start` of
    a name that runs gives 75 (`crates/podssh-cli/src/session/start.rs:50`).
-7. The manual: EXIT STATUS gains 130 and 143 (`crates/podssh-cli/src/man/data.rs:175`), with cp, mv, scp and sftp
+7. The manual: EXIT STATUS gains 130 and 143 (`crates/podssh-cli/src/man/data.rs:176`), with cp, mv, scp and sftp
    (sftp's handling is T-1131's), edit and pipe; 74 names cp, mv, scp, each, mux exec, and what job and session start
    say (`crates/podssh-cli/src/man/data.rs:106`); 75 names session start's duplicate
    (`crates/podssh-cli/src/man/data.rs:119`); 66 names edit's link by exec and a copy that the editor removed

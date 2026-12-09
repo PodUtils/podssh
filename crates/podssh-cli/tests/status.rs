@@ -49,6 +49,8 @@ fn command(home: &Path, verb: &str, args: &[&str], set: &[(&str, &str)]) -> Comm
         "PODSSH_RELAY_ADDR",
         "PODSSH_RELAY_TOKEN",
         "PODSSH_CACHE_DIR",
+        // ~/.ssh/config of the scratch HOME is the file read.
+        "PODSSH_SSH_CONFIG",
         "https_proxy",
         "HTTPS_PROXY",
         "all_proxy",
@@ -184,6 +186,44 @@ fn a_known_host_key_is_found_and_an_unknown_one_is_not() {
     let (rc, out, err) = status(&home, &["x@y@fixture.example"], &[]);
     assert_eq!(rc, 0, "{err}");
     assert_eq!(one_line(&out)["host"]["name"], "fixture.example");
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// The destination is read as `podssh ssh` reads it (T-1132): an alias of
+/// ssh_config is looked up under its HostName and Port, or its HostKeyAlias,
+/// and a UserKnownHostsFile of its block is read; a bad line is 78.
+#[test]
+fn a_destination_is_read_through_its_host_block() {
+    let home = scratch("config");
+    let ssh = home.join(".ssh");
+    std::fs::create_dir_all(&ssh).unwrap();
+    let key = "AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+    let known = format!("[127.0.0.1]:22222 ssh-ed25519 {key}\nfixture.example ssh-ed25519 {key}\n");
+    std::fs::write(ssh.join("known_hosts"), known).unwrap();
+    std::fs::write(home.join("other_known"), format!("other.example ssh-ed25519 {key}\n")).unwrap();
+    // ~ is HOME's, also on Windows, where a path's backslashes would be escapes.
+    let config = "Host lh\n  HostName 127.0.0.1\n  Port 22222\nHost al\n  HostName 192.0.2.1\n  HostKeyAlias \
+                  fixture.example\nHost uk\n  HostName other.example\n  UserKnownHostsFile ~/other_known\nHost cold\n  \
+                  HostName 192.0.2.2\n";
+    std::fs::write(ssh.join("config"), config).unwrap();
+    for (word, name, known) in [
+        ("lh", "[127.0.0.1]:22222", true),
+        ("user@lh", "[127.0.0.1]:22222", true),
+        ("al", "fixture.example", true),
+        ("uk", "other.example", true),
+        ("cold", "192.0.2.2", false),
+        // A port typed beats the block's, as for podssh ssh.
+        ("lh:2200", "[127.0.0.1]:2200", false),
+    ] {
+        let (rc, out, err) = status(&home, &[word], &[]);
+        assert_eq!(rc, 0, "{word}: {err}");
+        let doc = one_line(&out);
+        assert_eq!((doc["host"]["name"].as_str(), doc["host"]["known"].as_bool()), (Some(name), Some(known)), "{word}");
+    }
+    std::fs::write(ssh.join("config"), "Host lh\n  Port nonsense\n").unwrap();
+    let (rc, out, err) = status(&home, &["lh"], &[]);
+    assert_eq!(rc, 78, "a bad line of ssh_config: {out}{err}");
+    assert!(out.is_empty(), "{out}");
     let _ = std::fs::remove_dir_all(&home);
 }
 

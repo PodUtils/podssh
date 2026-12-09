@@ -681,7 +681,7 @@ not verified here: iroh-ssh checks that a local sshd answers before it accepts
 Recommendation: the client records the host key of sshd under the name that
 the user gives to `podssh ssh` (the roost's name), as OpenSSH does for a host
 with a `ProxyCommand`. `podssh ssh` names a host this way today
-(`crates/podssh-ssh/src/run.rs:350-360`). The alternative, the address of sshd
+(`crates/podssh-ssh/src/run.rs:351-361`). The alternative, the address of sshd
 behind the roost (`127.0.0.1`), lost: each roost would share one name, and one
 key would replace another.
 
@@ -4164,7 +4164,7 @@ the task (`transport::settle`); five commands do not.
   waits for it up to `CARRIAGE_WAIT`.
 - Read: `crates/podssh-cli/src/job/far.rs:64-82`,
   `crates/podssh-cli/src/pipe/ssh.rs:68-91`,
-  `crates/podssh-cli/src/health/mod.rs:181-189`,
+  `crates/podssh-cli/src/health/mod.rs:183-191`,
   `crates/podssh-cli/src/containers/mod.rs:196-207` and
   `crates/podssh-cli/src/ssh/upgrade.rs:93-108` take `reached.stream` and
   drop `reached.layer`.

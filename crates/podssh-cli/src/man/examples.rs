@@ -45,6 +45,15 @@ fn examples() -> Vec<(&'static str, String)> {
         ("log in to a host, through the relay", "podssh ssh user@example.org".into()),
         ("run one command; podssh exits with its exit status", "podssh ssh user@example.org 'uname -a'".into()),
         (
+            "copy a file up to a host's login directory, then one down to here; each is verified, then renamed",
+            "podssh cp notes.txt user@example.org: && podssh cp user@example.org:logs/app.log app.log".into(),
+        ),
+        ("a directory up, with what it holds, as cp -r copies it", "podssh cp -r site user@example.org:www".into()),
+        (
+            "a copy up by OpenSSH's scp command line; -p keeps the times",
+            "podssh scp -p notes.txt user@example.org:notes.txt".into(),
+        ),
+        (
             "keys for a menu after the login, then the session; with no match in 30 s, exit 255",
             r"podssh ssh -tt --expect 'Choice: ' --send '2\r' user@example.org".into(),
         ),
@@ -256,7 +265,8 @@ fn examples() -> Vec<(&'static str, String)> {
             "podssh ssh --pair-file lab-operator.json node://user@lab".into(),
         ),
         (
-            "copy a file to the node's SSH server with the same file; the path comes after the first : after the name",
+            "copy a file to the node's SSH server with the operator's file; the path comes after the first : after \
+             the name",
             "podssh scp --pair-file lab-operator.json notes.txt node://user@lab:notes.txt".into(),
         ),
         (
@@ -271,7 +281,8 @@ fn examples() -> Vec<(&'static str, String)> {
                 .into(),
         ),
         (
-            "or podssh itself on that channel: a copy to the node's sshd, each connection a session of the one stream",
+            "a copy to the sshd of a node on a platform's own SSH exec channel, with no relay and no pair: each \
+             connection is a session of the one stream",
             "podssh cp --carrier 'exec:ssh -T sandbox podssh node --carrier stdio box 127.0.0.1:22' notes.txt \
              node://user@box:notes.txt"
                 .into(),

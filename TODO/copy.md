@@ -188,7 +188,7 @@ leave a short or wrong file under the destination's name.
    operands, or none remote, exit 64.
 2. Build an `SshArgs` (host, `-P` as the port, `-i`, `-o`) for
    `crate::ssh::resolve::resolve`
-   (`crates/podssh-cli/src/ssh/resolve.rs:70-468`), so `-F` follows the rule
+   (`crates/podssh-cli/src/ssh/resolve.rs:70-470`), so `-F` follows the rule
    of `ssh`. Add `-o`, `-J`, `-v`, `-q` and the relay rows of `ssh`
    (`--relay-host`, `--relay-addr`, `--ca-file`, `--direct`) to `CP_FLAGS`.
 3. Split `crates/podssh-cli/src/ssh/mod.rs` lines 73-151 at `6483366` so that the relay (with
@@ -958,7 +958,7 @@ Where podssh must replace them, OpenSSH's own `scp` and `sftp` cannot run
 
 Recommendation: `scp` and `sftp` get no `--timeout` row, as in OpenSSH, so
 the gate of `crates/podssh-cli/src/dispatch.rs:393-420` skips them; T-133's
-limits keep each wait finite. Usage errors stay 64 (`docs/cli.md:7902-7905`)
+limits keep each wait finite. Usage errors stay 64 (`docs/cli.md:7904-7907`)
 where OpenSSH gives 1; a script that tests for "not zero" works with both.
 `--timeout` required with no terminal, as for `cp`, lost: each script that
 runs `scp` in a pipe would exit 64 under `podssh scp`.
@@ -3871,7 +3871,7 @@ Planted: the new field read as required: the test of `scp` with no terminal fail
 
 2026-11-03, the draft: item 4's 255 is `ssh`'s code. `podssh scp` exits with `cp`'s sysexits
 (EXIT STATUS), and a handshake that ConnectTimeout ends is a hop that could not be reached
-(`crates/podssh-ssh/src/run.rs:393` says "Err(timed_out) => return Err(HopError::Unreachable(timed_out)),"),
+(`crates/podssh-ssh/src/run.rs:396` says "Err(timed_out) => return Err(HopError::Unreachable(timed_out)),"),
 which a copy takes as a server that cannot be reached, 69
 (`crates/podssh-cli/src/cp/link.rs:252`). Read, not measured; the test asks for 69 within 10 s.
 The field of the row is `FlagRow::optional` (`crates/podssh-cli/src/flags.rs`), set by
@@ -6118,7 +6118,7 @@ Read at `25d667a`; each line cited is where the code is at the merge:
 4. `prefixes` (`crates/podssh-cli/src/sftp/commands.rs:127`) reads a line's `-` and `@` for `parse_line` and for
    `batch` (`crates/podssh-cli/src/sftp/mod.rs:367`): each line is printed as written, and a refused line with `-`
    goes on.
-5. The manual's note of `sftp` (`crates/podssh-cli/src/man/notes.rs:254`) and `docs/cli.md` ("`podssh scp` and
+5. The manual's note of `sftp` (`crates/podssh-cli/src/man/notes.rs:255`) and `docs/cli.md` ("`podssh scp` and
    `podssh sftp`") say both.
 
 ## Decision

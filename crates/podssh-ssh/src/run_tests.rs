@@ -85,6 +85,7 @@ fn the_banner_has_no_minus_sign_in_its_software_version() {
         batch_mode: true,
         pin: None,
         fingerprints: Vec::new(),
+        direct_road: false,
     };
     let config = client_config(&opts, &policy);
     let SshId::Standard(id) = &config.client_id else { panic!("not a standard identification") };

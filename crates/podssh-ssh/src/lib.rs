@@ -67,6 +67,8 @@ pub mod handler;
 pub mod handshake;
 pub mod hostcert;
 pub mod hostkey;
+// The warning of a changed host key, worded by the road (T-1132).
+mod hostkey_changed;
 // The reach of each later hop of `-J` (T-462).
 mod hop;
 pub mod io;

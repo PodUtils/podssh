@@ -172,6 +172,7 @@ async fn start(name: &str) -> Run {
         batch_mode: true,
         pin: None,
         fingerprints: Vec::new(),
+        direct_road: false,
     };
     let client = Client::new(policy, log.clone());
     let table = client.forwards();

@@ -113,6 +113,11 @@ pub fn run(args: &HealthArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if args.ssh.destination.is_none() {
         return Refusal::usage("give the host: podssh health [user@]host").report("health", err);
     }
+    // The flags first: a file of --policy that cannot be read is 78 only
+    // once the command line holds (T-1132).
+    if args.ssh.policy.is_some() && args.preflight {
+        return Refusal::usage(crate::refuse::apart("--policy", "--preflight")).report("health", err);
+    }
     if let Err(refusal) = crate::pins::apply(args.ssh.relay_addr.as_deref()) {
         return refusal.report("health", err);
     }
@@ -127,9 +132,6 @@ pub fn run(args: &HealthArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let opts = &resolved.options;
     let destination = format!("{}@{}", opts.user, opts.destination.host);
     if args.ssh.policy.is_some() {
-        if args.preflight {
-            return Refusal::usage(crate::refuse::apart("--policy", "--preflight")).report("health", err);
-        }
         return policy::probe(resolved, &destination, out, err);
     }
     let log = Arc::new(Log::new(opts.log_level));

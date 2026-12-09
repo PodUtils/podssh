@@ -217,8 +217,9 @@ const CP: &[&str] = &[
 const SCP: &[&str] = &[
     "podssh scp takes the command line of OpenSSH's scp, and copies as podssh cp does: over SFTP, or by \
      exec when the server has no SFTP; under a temporary name, verified by its digest, then renamed. -p \
-     keeps the times, as podssh cp -p does. As OpenSSH's scp, it gives no summary at its end, and no \
-     progress where stderr is no terminal.",
+     keeps the times, as podssh cp -p does. A file that is there already takes the source's permission bits, as \
+     with podssh cp. OpenSSH's scp without -p keeps that file's own mode. As OpenSSH's scp, it gives no summary at \
+     its end, and no progress where stderr is no terminal.",
     "Each letter of OpenSSH's usage parses: -B is BatchMode=yes, -3, -s and -T are accepted and change \
      nothing, and the others that podssh does not carry are refused by name. An operand can be a URI, \
      scp://[user@]host[:port][/path]: its path is under the login directory, and // makes it absolute. \
@@ -323,8 +324,10 @@ const STATUS: &[&str] = &[
     super::notes_serve_node::STATUS_ROADS,
     "It shows no token and no proxy credentials, opens no connection, asks no DNS and writes nothing. A \
      bad --relay-host or destination is a usage error (64), a bad PODSSH_RELAY a configuration error \
-     (78). The destination is read as podssh ssh reads it. Its last @ ends the user, as in OpenSSH: x@y@z is the \
-     user x@y at the host z. podssh doctor is the report that measures.",
+     (78). The destination is read as podssh ssh reads it, with its Host blocks of ssh_config. Its HostName, \
+     Port and HostKeyAlias give host's name, and UserKnownHostsFile the files read. A line of ssh_config that \
+     cannot be used is 78. Its last @ ends the user, as in OpenSSH: x@y@z is the user x@y at the \
+     host z. podssh doctor is the report that measures.",
 ];
 
 const AGENT: &[&str] = &[

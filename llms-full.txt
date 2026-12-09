@@ -7470,8 +7470,15 @@ podssh cp
         Print help for this subcommand and exit.
 
   Examples:
-    or podssh itself on that channel: a copy to the node's sshd, each
-    connection a session of the one stream
+    copy a file up to a host's login directory, then one down to here; each is
+    verified, then renamed
+        $ podssh cp notes.txt user@example.org: && podssh cp user@example.org:logs/app.log app.log
+
+    a directory up, with what it holds, as cp -r copies it
+        $ podssh cp -r site user@example.org:www
+
+    a copy to the sshd of a node on a platform's own SSH exec channel, with no
+    relay and no pair: each connection is a session of the one stream
         $ podssh cp --carrier 'exec:ssh -T sandbox podssh node --carrier stdio box 127.0.0.1:22' notes.txt node://user@box:notes.txt
 
 podssh scp
@@ -7480,8 +7487,10 @@ podssh scp
   podssh scp takes the command line of OpenSSH's scp, and copies as podssh cp
   does: over SFTP, or by exec when the server has no SFTP; under a temporary
   name, verified by its digest, then renamed. -p keeps the times, as podssh cp
-  -p does. As OpenSSH's scp, it gives no summary at its end, and no progress
-  where stderr is no terminal.
+  -p does. A file that is there already takes the source's permission bits, as
+  with podssh cp. OpenSSH's scp without -p keeps that file's own mode. As
+  OpenSSH's scp, it gives no summary at its end, and no progress where stderr
+  is no terminal.
 
   Each letter of OpenSSH's usage parses: -B is BatchMode=yes, -3, -s and -T are
   accepted and change nothing, and the others that podssh does not carry are
@@ -7700,8 +7709,11 @@ podssh scp
         Print help for this subcommand and exit.
 
   Examples:
-    copy a file to the node's SSH server with the same file; the path comes
-    after the first : after the name
+    a copy up by OpenSSH's scp command line; -p keeps the times
+        $ podssh scp -p notes.txt user@example.org:notes.txt
+
+    copy a file to the node's SSH server with the operator's file; the path
+    comes after the first : after the name
         $ podssh scp --pair-file lab-operator.json notes.txt node://user@lab:notes.txt
 
 podssh sftp
@@ -9735,8 +9747,11 @@ podssh status
   It shows no token and no proxy credentials, opens no connection, asks no DNS
   and writes nothing. A bad --relay-host or destination is a usage error (64),
   a bad PODSSH_RELAY a configuration error (78). The destination is read as
-  podssh ssh reads it. Its last @ ends the user, as in OpenSSH: x@y@z is the
-  user x@y at the host z. podssh doctor is the report that measures.
+  podssh ssh reads it, with its Host blocks of ssh_config. Its HostName, Port
+  and HostKeyAlias give host's name, and UserKnownHostsFile the files read. A
+  line of ssh_config that cannot be used is 78. Its last @ ends the user, as in
+  OpenSSH: x@y@z is the user x@y at the host z. podssh doctor is the report
+  that measures.
 
   Usage: podssh status [OPTIONS]
 
@@ -11520,6 +11535,13 @@ podssh mux
   once. That mux keeps the forwards and the flags of its own start. So the line
   names each -L, -D, --control-persist and connection flag that this start gave
   and the mux did not take. podssh mux forward add adds a forward to it.
+
+  STARTS AT ONCE: on Unix, two starts of one host take turns, by the lock
+  KEY.lock beside the socket. The second waits while the first connects, then
+  finds its mux and says so as above, with 0. When the first failed, the second
+  connects itself. A start that waits 120 s for another, which may wait at a
+  prompt, gives 75 and names its pid. A program that is no mux and listens on
+  the socket's place keeps start out, with its line and 255.
 
   podssh mux exec [OPTIONS] HOST COMMAND runs COMMAND on HOST through its mux:
   no new connection and no new login. stdin, stdout and stderr are this
@@ -15151,6 +15173,7 @@ EXIT STATUS
       said. podssh serve NAME: another serve NAME of this user runs here, and
       its pid is said. podssh detached stop: the run still holds its lock after
       it was killed. podssh verify-access: the bound of a required road passed.
+      podssh mux start: another start of the host still connected after 120 s.
   77
       podssh proxy: the relay or the proxy refused (a token, or each as a relay
       that issues none answers 503; a blocked address; a proxy's 403 or 407).
@@ -15235,7 +15258,7 @@ EXIT STATUS
       that is lost. podssh run: the copy failed, and the command did not run.
       podssh mux: no mux of the host answers, or the mux refused a forward or
       ended before the command's status. At start, also a connection or a login
-      that failed.
+      that failed, or a program that is no mux on the place of its socket.
   N
       podssh ssh: the exit status of the remote command, unchanged. When signal
       N stopped the command, 128 + N. podssh ping: the status of the remote
@@ -15286,6 +15309,16 @@ EXAMPLES
 
   run one command; podssh exits with its exit status
       $ podssh ssh user@example.org 'uname -a'
+
+  copy a file up to a host's login directory, then one down to here; each is
+  verified, then renamed
+      $ podssh cp notes.txt user@example.org: && podssh cp user@example.org:logs/app.log app.log
+
+  a directory up, with what it holds, as cp -r copies it
+      $ podssh cp -r site user@example.org:www
+
+  a copy up by OpenSSH's scp command line; -p keeps the times
+      $ podssh scp -p notes.txt user@example.org:notes.txt
 
   keys for a menu after the login, then the session; with no match in 30 s,
   exit 255
@@ -15486,8 +15519,8 @@ EXAMPLES
   from outside, log in to the node's SSH server with the operator's file
       $ podssh ssh --pair-file lab-operator.json node://user@lab
 
-  copy a file to the node's SSH server with the same file; the path comes after
-  the first : after the name
+  copy a file to the node's SSH server with the operator's file; the path comes
+  after the first : after the name
       $ podssh scp --pair-file lab-operator.json notes.txt node://user@lab:notes.txt
 
   or with OpenSSH, with podssh as its way to the node
@@ -15498,8 +15531,8 @@ EXAMPLES
   pair
       $ ssh -o ProxyCommand="podssh operator --carrier 'exec:ssh -T sandbox podssh node --carrier stdio box 127.0.0.1:22' box" user@box
 
-  or podssh itself on that channel: a copy to the node's sshd, each connection
-  a session of the one stream
+  a copy to the sshd of a node on a platform's own SSH exec channel, with no
+  relay and no pair: each connection is a session of the one stream
       $ podssh cp --carrier 'exec:ssh -T sandbox podssh node --carrier stdio box 127.0.0.1:22' notes.txt node://user@box:notes.txt
 
   or the other way: that host's programs reach the internet through this one,

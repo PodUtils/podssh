@@ -128,7 +128,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              minutes; a later run can work. --detach and -f: a run of the same --detach-name runs, and its \
              pid is said. podssh session start: a session of that name runs already; its state and socket are said. podssh serve NAME: another serve NAME of this user runs here, and its pid is said. \
              podssh detached stop: the run still holds its lock after it was killed. podssh \
-             verify-access: the bound of a required road passed.",
+             verify-access: the bound of a required road passed. podssh mux start: another start of the host \
+             still connected after 120 s.",
         ),
         row(
             sysexits::EX_NOPERM,
@@ -202,7 +203,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              could not be reached or logged in to, has no tmux, has no such job, or gave no answer; for \
              wait, also a job that is lost. podssh run: the copy failed, and the command did not run. podssh mux: \
              no mux of the host answers, or the mux refused a forward or ended before the command's status. \
-             At start, also a connection or a login that failed.",
+             At start, also a connection or a login that failed, or a program that is no mux on the place of \
+             its socket.",
         ),
         (
             Code::Remote,

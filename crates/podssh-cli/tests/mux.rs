@@ -5,7 +5,8 @@
 //! to it; with no mux, `exec` fails with 255, and `PODSSH_LISTEN=no`
 //! refuses `start` and `forward add` (78). A lost connection in a command
 //! says so with 255, `list` names a host as `start` did, and a second
-//! `start` names what it did not take (T-1114). On Unix the mux is `podssh ssh`'s control master,
+//! `start` names what it did not take (T-1114). Starts of one host at once
+//! give one master, and each gives 0 (T-1132). On Unix the mux is `podssh ssh`'s control master,
 //! so this is the front over it; Windows' named pipe has `src/mux/frame.rs`'s
 //! tests and the lead's build for Windows.
 #![cfg(unix)]
@@ -56,6 +57,8 @@ impl Drop for ShortPlace {
         let _ = std::fs::remove_file(&self.0);
         // A master that lost its connection leaves its host's file to `list`.
         let _ = std::fs::remove_file(self.0.with_extension("host"));
+        // A start that was killed in its turn leaves the turn's file.
+        let _ = std::fs::remove_file(self.0.with_extension("lock"));
         let mut dir = self.0.parent();
         while let Some(d) = dir.filter(|d| short(d)) {
             let _ = std::fs::remove_dir(d);
@@ -102,6 +105,10 @@ impl Setup {
             .env("HOME", &self.home)
             .env("PODSSH_CACHE_DIR", self.home.join("cache"))
             .env("PODSSH_SSH_CONFIG", "none")
+            // No road but the test's own, also where a start fails.
+            .env("PODSSH_LAST_RESORT", "no")
+            .env("PODSSH_TRANSIT", "no")
+            .env("PODSSH_FORWARDER_FALLBACK", "no")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -139,12 +146,17 @@ impl Setup {
 }
 
 fn ran(mut cmd: Command) -> Output {
-    let mut child = cmd.spawn().unwrap();
+    let child = cmd.spawn().unwrap();
+    waited(child, &format!("{cmd:?}"))
+}
+
+/// The output of `child`, which must end within the limit.
+fn waited(mut child: std::process::Child, what: &str) -> Output {
     let deadline = Instant::now() + LIMIT;
     while child.try_wait().unwrap().is_none() {
         if Instant::now() > deadline {
             let _ = child.kill();
-            panic!("{cmd:?} did not end within {LIMIT:?}");
+            panic!("{what} did not end within {LIMIT:?}");
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -436,4 +448,41 @@ fn a_full_stdout_gives_74_where_the_command_gave_0() {
         assert_eq!(said.len(), lines, "{command}: {err}");
         assert!(said.iter().all(|l| l.contains("No space left on device") && !l.contains("os error")), "{err}");
     }
+}
+
+/// Three starts of one host at once (T-1132): each gives 0 and the same
+/// place; one master runs on one connection, and each other start says in
+/// one line that it runs already. Before, the master's socket, made before
+/// its connection, refused the others' binds with 255.
+#[test]
+fn starts_at_once_give_one_master_and_each_gives_0() {
+    let s = setup("race");
+    let children: Vec<_> = (0..3).map(|_| s.start().spawn().unwrap()).collect();
+    let outs: Vec<Output> = children.into_iter().map(|child| waited(child, "mux start")).collect();
+    let socket = text(&outs[0].stdout).trim().to_string();
+    // Before the mux, so dropped after it.
+    let _short = ShortPlace(PathBuf::from(&socket));
+    let master = |out: &&Output| text(&out.stderr).contains("in the background, pid ");
+    let masters: Vec<&Output> = outs.iter().filter(master).collect();
+    let _mux = masters.first().map(|out| Detached(pid_of(&text(&out.stderr))));
+    for out in &outs {
+        let err = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(0), "start: {err}");
+        assert_eq!(text(&out.stdout).trim(), socket, "each start names one place: {err}");
+        assert!(!err.contains("listens on it already"), "{err}");
+    }
+    assert_eq!(masters.len(), 1, "one master: {:?}", outs.iter().map(|o| text(&o.stderr)).collect::<Vec<_>>());
+    for out in outs.iter().filter(|out| !master(out)) {
+        let err = text(&out.stderr);
+        assert_eq!(err.lines().count(), 1, "one line: {err}");
+        assert!(err.contains("runs already"), "{err}");
+    }
+    assert_eq!(s.connections.load(Ordering::SeqCst), 1, "the starts made one connection");
+    let turn = std::path::Path::new(&socket).with_extension("lock");
+    assert!(!turn.exists(), "the turn's file stayed: {}", turn.display());
+    let out = ran(s.mux(&["exec", &s.host, "greet"]));
+    assert_eq!(out.status.code(), Some(0), "exec: {}", text(&out.stderr));
+    let out = ran(s.mux(&["stop", &s.host]));
+    assert_eq!(out.status.code(), Some(0), "stop: {}", text(&out.stderr));
+    assert!(gone(&socket), "the socket stayed after stop");
 }
