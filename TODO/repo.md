@@ -8119,7 +8119,7 @@ Still waiting for podcrates: entry 941 (the lock of `known_hosts` on Windows), e
 entry 879 (`pod-detach`), the remaining rows of `pod-hostprobe` for `doctor/`, and COORD-142 (#352). A finding for
 podcrates: the line of `flow::create_signing_kept` says "the crate gives the empty one", a word of the crate in a user
 line; ask it to say "the empty password is given" (a COORD issue of the main session).
-2026-12-09: no ask needed: podcrates' `main` says "it refused the empty password" (`crates/pod-tpm/src/flow.rs`, after
+2026-12-09: no ask needed: podcrates' `main` says "it refused the empty password" (pod-tpm's `flow.rs` in PodUtils/podcrates, after
 `v0.91.0`); podssh gets the line with the next tag that it takes.
 
 
