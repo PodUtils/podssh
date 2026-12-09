@@ -2555,6 +2555,33 @@ them (T-197; `crates/podssh-cli/src/job/`).
   `--follow` alone, with no `-f`: on `ssh`, `-f` is `--detach`, and `job`
   takes the connection's options of `ssh`. The script goes with each call,
   some 19 KiB each 20 s on a quiet job.
+- **`events HOST ID`** (T-1170) gives the job's states as JSON lines until
+  it ends (`crates/podssh-cli/src/job/events.rs`): one object each with
+  `schema` (1), `event`, `job`, `host` and `time_ms`. `status` (with `state`
+  and `status`) at each change of the state, the first read too; `started`
+  once, when the job ran, before the `status` that shows it; `child_exited`
+  with `exit_code` once; `end` last, with `state` and `exit_code` (null for
+  a lost job). The state is read each second (`wait` reads each 5 s) over
+  one connection, and after a broken call a new one, 5 in a row at most; the
+  tracker outlives the connection, so no event is given twice. The exit is
+  that of `wait`, 75 at `--timeout`, 0 for a reader that went away, 74 for
+  a write that failed. No output line comes here (`log --follow --jsonl`
+  has those). A job holds no forward (the forwards of a result file are
+  `ssh`'s), so no event of one is given.
+  `--status-protocol` (T-1171): the call is `state ID osc`, and the far
+  script (`blocked_osc` of `crates/podssh-cli/src/job/far.sh`) turns ESC and
+  BEL of the last 4 KiB of the job's output into line ends and takes the
+  last line that starts `]7501;` (OSC 7501, the Program Status Protocol); a
+  running job whose last one holds `state=blocked` has the state `blocked`.
+  No other call reads the output for a sequence, and the bytes are never
+  changed. A terminal on stderr gets `ESC ] 7501 ; state=blocked BEL` when the
+  job enters `blocked` and `state=running` when it leaves it. `--notify-url
+  URL` (with the protocol; `crates/podssh-cli/src/job/notify.rs`) posts each
+  `blocked` status event after its line is written: JSON, or ntfy's text for a
+  host whose first label is `ntfy`; through `HTTPS_PROXY` (the one outbound
+  request the user asked for, rule 2 of `AGENTS.md`), 5 s each, once more on
+  a failure, a failed hook one line with the scheme and host alone (the path
+  and the query may hold a token) while the stream goes on.
 - `wait HOST ID` reads the job's state every 5 s, each read a call of its
   own, and exits with the job's status, or 255 for a job that is lost.
   After a lost connection it connects again, 5 times in a row at most,
@@ -8038,7 +8065,11 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   connection or a login that failed). That line names each `-L`, `-D`,
   `--control-persist` and connection flag that this `start` gave and the
   running mux did not take, and `podssh mux forward add` (T-1114): adding
-  them would make a second `start` fail at its bind. Two starts of one host
+  them would make a second `start` fail at its bind. `start` also takes the
+  flags of a node, `--pair-file`, `--client-key`, `--node-key`, `--no-e2e`
+  and `--no-resume` (T-1156), with the words of `ssh`; on Unix it keeps
+  them in `KEY.flags` beside the socket (mode 0600, a key's words left out),
+  and `check -v` and `exec -v` say them in one line on stderr. Two starts of one host
   at once take turns on Unix (T-1132, `crates/podssh-cli/src/mux/turn.rs`):
   the master makes its socket before it connects, so a second `start` in
   that window found it taken and failed at its bind with 255. Each `start`

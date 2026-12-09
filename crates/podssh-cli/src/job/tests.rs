@@ -187,3 +187,54 @@ fn lost_job_wording_matches_across_subcommands_and_manual() {
     let notes = crate::man::notes::for_verb("job").join("\n");
     assert!(notes.contains("when no status is there and nothing runs it"), "{notes}");
 }
+
+/// T-1170: `events` takes one ID and `--timeout`, and is refused with the
+/// flags of the other verbs or no ID.
+#[test]
+fn events_reads_an_id_and_a_timeout() {
+    let mut events = args(&["events", "web1", "ABCD1234"], false);
+    let plain = |timeout| Action::Events { id: "abcd1234".into(), timeout, osc: false, notify: None };
+    assert_eq!(action(&events), Ok(plain(None)));
+    events.timeout = Some("2s".into());
+    assert_eq!(action(&events), Ok(plain(Some(Duration::from_secs(2)))));
+    let why = action(&args(&["events", "web1"], false)).expect_err("a refusal");
+    assert!(why.contains("give one ID"), "{why}");
+    let mut jsonl = args(&["events", "web1", "abcd1234"], false);
+    jsonl.jsonl = true;
+    let why = action(&jsonl).expect_err("a refusal");
+    assert!(why.contains("--jsonl goes with"), "{why}");
+}
+
+/// T-1171: `--status-protocol` and `--notify-url` go with `events` alone, the
+/// URL needs the protocol, and a URL that is none is refused (64).
+#[test]
+fn the_hook_and_the_protocol_are_for_events_and_go_together() {
+    let mut both = args(&["events", "web1", "abcd1234"], false);
+    both.status_protocol = true;
+    both.notify_url = Some("https://hooks.example.org/T0/secret".into());
+    let want = Action::Events {
+        id: "abcd1234".into(),
+        timeout: None,
+        osc: true,
+        notify: Some("https://hooks.example.org/T0/secret".into()),
+    };
+    assert_eq!(action(&both), Ok(want));
+    let mut alone = args(&["events", "web1", "abcd1234"], false);
+    alone.status_protocol = true;
+    assert_eq!(action(&alone), Ok(Action::Events { id: "abcd1234".into(), timeout: None, osc: true, notify: None }));
+    #[rustfmt::skip]
+    let rows: &[(&str, bool, Option<&str>, &str)] = &[
+        ("events", false, Some("https://e.org/x"), "only --status-protocol reads"),
+        ("events", true, Some("ftp://e.org/x"), "http:// or https://"),
+        ("events", true, Some("https://e.org/a b"), "no space"),
+        ("log", true, None, "--status-protocol goes with podssh job events"),
+        ("wait", false, Some("https://e.org/x"), "--notify-url goes with podssh job events"),
+    ];
+    for (sub, protocol, url, says) in rows {
+        let mut a = args(&[sub, "web1", "abcd1234"], false);
+        a.status_protocol = *protocol;
+        a.notify_url = url.map(str::to_string);
+        let why = action(&a).expect_err("a refusal");
+        assert!(why.contains(says), "{sub} {protocol} {url:?}: {why}");
+    }
+}

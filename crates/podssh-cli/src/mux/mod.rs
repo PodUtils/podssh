@@ -19,6 +19,7 @@
 //! asks (T-1114): the mux's own run read it at its start, not now.
 
 mod place;
+mod took;
 
 #[cfg(any(windows, test))]
 mod frame;
@@ -268,7 +269,11 @@ pub(crate) fn runs_already(args: &MuxArgs, pid: impl std::fmt::Display) -> Strin
     if let Some(persist) = &args.control_persist {
         not_taken.push(format!("--control-persist {persist}"));
     }
-    if connection_flags(ssh) {
+    // The node's flags are named one by one; the others as a group.
+    not_taken.extend(took::words(ssh));
+    let mut rest = ssh.clone();
+    took::clear(&mut rest);
+    if connection_flags(&rest) {
         not_taken.push("the connection flags".into());
     }
     let mut line = format!("podssh mux: the mux of {host} runs already (pid {pid})");

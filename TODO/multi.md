@@ -184,7 +184,7 @@ is not a shell. A set of hosts has no name.
   (`crates/podssh-cli/src/ssh/hop.rs:30-103`,
   `crates/podssh-ws/src/names.rs:10-32`).
 - Read: the `Host` lines of ssh_config are patterns, not lists
-  (`docs/cli.md:8263-8378`); they cannot define a group.
+  (`docs/cli.md:8294-8409`); they cannot define a group.
 
 ## Approach
 
@@ -1777,7 +1777,7 @@ session built it and ran each check below.
 - The planted defect: `stop` ends each tmux session whose name starts
   with `podssh-job-`. The test
   `two_jobs_run_and_a_stop_of_one_leaves_the_other` failed with it, at
-  `crates/podssh-cli/tests/job_far.rs:94`, and passed again without it. The checks `job.openssh.stop` and
+  `crates/podssh-cli/tests/job_far.rs:112`, and passed again without it. The checks `job.openssh.stop` and
   `job.dropbear.stop` of the interop wait for T-251.
 
 # T-195: Hand an error report to a program that the user names, for triage by an AI or a script
@@ -3195,12 +3195,12 @@ output comes in steps.
 ## Premise
 
 - Read: the far script's `log` prints the file `out` once
-  (`crates/podssh-cli/src/job/far.sh:285-297`), and the client streams those bytes as they come
+  (`crates/podssh-cli/src/job/far.sh:309-321`), and the client streams those bytes as they come
   (`crates/podssh-cli/src/job/far.rs`, lines 121-169 at `477b47c`), in one call
   (`crates/podssh-cli/src/job/mod.rs`, lines 262-272 at `477b47c`).
 - Read: `job wait` reads the state over one connection each 5 s until the job ends, and exits with
   its status, or 75 once `--timeout` passed (`crates/podssh-cli/src/job/queue.rs:18`,
-  `crates/podssh-cli/src/job/mod.rs:139-154`).
+  `crates/podssh-cli/src/job/mod.rs:142-157`).
 - Read: each step of a call has 30 s, each piece of the answer too
   (`crates/podssh-cli/src/job/far.rs:33-35`), so a call that waits longer for a quiet job's next
   byte fails.
@@ -3621,7 +3621,7 @@ with no result file, no `--json`, no `--parallel` and no job record.
 
 - Read: each of the three resolves its host as `podssh ssh` does, so a net name already becomes
   `Transport::Node` (`crates/podssh-cli/src/net/lookup.rs:2`, `crates/podssh-cli/src/ssh/transport_kind.rs:23`),
-  and then refuses it (`crates/podssh-cli/src/each/host.rs:66`, `crates/podssh-cli/src/job/mod.rs:59`,
+  and then refuses it (`crates/podssh-cli/src/each/host.rs:66`, `crates/podssh-cli/src/job/mod.rs:62`,
   `crates/podssh-cli/src/run_cmd/mod.rs:253`).
 - Read: `transport::reach` cannot reach a node, an `iroh:` or a `derp:` destination
   (`crates/podssh-cli/src/ssh/transport.rs:276-286`). `ssh/node.rs:160` runs the whole session of a node
@@ -5100,7 +5100,7 @@ test now removes the socket, then `/tmp/podssh-UID/mux` and `/tmp/podssh-UID`, e
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5115,11 +5115,11 @@ console observation; the raw timings were not kept).
   `--relay-addr`, `--direct` and the connection flags of `ssh`, and none of the node's. The rows of `pair-file`,
   `client-key`, `node-key` and `no-e2e` are in `crates/podssh-cli/src/flags/copy.rs:92`, and the rows of
   `no-resume` in `crates/podssh-cli/src/flags/node.rs:38`; `SshArgs::from_matches` reads them by id.
-- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:163`) and
-  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:247`); the master's command line is
-  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:100`), so a flag that the parser takes reaches the
+- Read: `check` refuses a connection flag outside `start` (`crates/podssh-cli/src/mux/mod.rs:164`) and
+  `connection_flags` lists what counts as one (`crates/podssh-cli/src/mux/mod.rs:248`); the master's command line is
+  made from `args.ssh` (`crates/podssh-cli/src/mux/unix.rs:105`), so a flag that the parser takes reaches the
   master. A mux that runs already keeps the flags of its own start, and `runs_already` names those that a later
-  `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:263`).
+  `start` gave and the mux did not take (`crates/podssh-cli/src/mux/mod.rs:264`).
 - Not measured here: the 185 to 194 ms. UNVERIFIED.
 
 ## Approach
@@ -5139,6 +5139,16 @@ cargo test -p podssh-cli --lib mux::
 
 - `mux start --pair-file FILE node://NAME` starts a mux with no cache file; `exec` gets the command's output.
 - UNVERIFIED: `mux exec` under 250 ms at p50 on the lab path.
+
+## Done
+
+2026-12-09, Linux x86_64. The five rows are in `crates/podssh-cli/src/flags/mux.rs`; `connection_flags` compares the
+whole `SshArgs`, so `exec`, `check` and `stop` refuse them with no further code. `crates/podssh-cli/src/mux/took.rs`
+names the node's flags; on Unix `start` writes `KEY.flags` (0600) beside the socket, `stop` and `list` remove it, and
+`check -v` and `exec -v` say it. A key's words are never kept or shown. The Windows daemon keeps no record (its pipe
+has no file beside it). Measured: `cargo test -p podssh-cli --lib` (`mux::took::tests`,
+`mux::tests::the_node_flags_are_for_start_alone`), `--test mux`, `--test man_page`, `--test man_flag_parity`,
+`--test flag_table`: passed. The 185 to 194 ms of the owner's pass is not measured here.
 
 # T-1157: A neutral process title for the child that a detached run leaves, so that a monitor on the process name does not kill it
 
@@ -5214,7 +5224,7 @@ the size that `pod-enter` adds to the static binary.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5248,6 +5258,22 @@ cargo test -p podssh-cli --lib job::
 - A table test of the events of a job that starts, runs, forwards and exits with 3: the lines in order, the code 3 in
   `child_exited`, and a restart of the stream with no repeat.
 
+## Correction
+
+`podssh job` takes `HOST ID`, not a name, so the verb is `podssh job events HOST ID`. A job holds no forward: the
+forwards and their states of `crates/podssh-cli/src/ssh/result.rs:44` belong to `podssh ssh --result-file`, and the far
+script of a job has none, so the stream gives no forward event (a job that forwards is not in the code). The stream
+does not build on `follow` (that one carries the output) but reads `state` each second, as `queue::wait` does each 5 s.
+
+## Done
+
+2026-12-09, Linux x86_64. `crates/podssh-cli/src/job/events.rs`: a pure `Tracker` that gives `status`, `started`,
+`child_exited` and `end` once each, and the loop over the far script's `state` with the reconnect of `wait`; the verb
+in `job/args.rs` and `job/mod.rs`, the flag row, the help, the manual and `docs/cli.md`. Measured: `cargo test -p
+podssh-cli --lib` (`job::events::tests`, `job::tests::events_reads_an_id_and_a_timeout`) and `cargo test -p podssh-cli
+--test job_far -- events_` (`events_give_the_states_in_order_and_exit_with_the_status`, against OpenSSH's sshd):
+passed.
+
 # T-1171: A notification hook when a job reports `blocked`, and OSC 7501 emitted only when asked
 
 **Source:** GitHub #399 (agent-facing events and an in-session upload and download primitive, part of `podssh up`, P2), required items 2 and the last line of its acceptance
@@ -5255,7 +5281,7 @@ cargo test -p podssh-cli --lib job::
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5280,6 +5306,16 @@ user asks for it.
    (`--status-protocol`); the bytes are passed through unchanged, and no other sequence is read.
 3. The transport emits OSC 7501 to the client's terminal only with `--status-protocol` too.
 
+## Decision
+
+The two flags go on `podssh job events`, not on `start` and `submit`. `start` and `submit` print the ID and return, so
+no process of podssh stays to see the job block; a hook fired from the far host would need `curl` there, which no
+rule lets podssh assume (rule 1 of `AGENTS.md`). The client that watches is the one that posts. The far script reads
+OSC 7501 only at `state ID osc`, asked by `events --status-protocol`, so that a job that did not ask is never read.
+Lost: a hook on a job that nobody watches; `podssh job events --notify-url ... --status-protocol` runs under `--detach`
+or in a mux of the user's own for that. The settings file's `Notify` key is not made (a URL with a token in a
+settings file is a second place for a secret); say so before adding it.
+
 ## Prove
 
 ```sh
@@ -5289,6 +5325,24 @@ cargo test -p podssh-cli --lib job::
 
 - A stand-in webhook receives the `blocked` event in under 1 s on a loopback test; a failing hook is one line and the
   job goes on; without `--status-protocol` no byte of the output is read as a status.
+
+## Correction
+
+"The transport emits OSC 7501 to the client's terminal" has no transport of a job's output to a terminal here: `events`
+writes JSON on stdout. The draft emits the sequence to stderr when it is a terminal, only with `--status-protocol`,
+when the job enters or leaves `blocked`. A sequence passed through `podssh ssh` session bytes is not changed, and no
+flag to emit one there exists. Whether Rex's terminal wants `kind=permission`: the far script does not parse the
+kind, so the sequence has `state=blocked` alone. UNVERIFIED against that terminal.
+
+## Done
+
+2026-12-09, Linux x86_64. `crates/podssh-cli/src/job/notify.rs` (the checks of the URL, the body, the scrub of a
+failure, the POST with its second try), `blocked_osc` in `crates/podssh-cli/src/job/far.sh`, the flags
+`--status-protocol` and `--notify-url` of `events`, the loop in `job/events.rs`, the manual and `docs/cli.md`.
+Measured: `cargo test -p podssh-cli --lib` (`job::notify::tests`, `job::events::tests`) and `cargo test -p
+podssh-cli --test job_far -- blocked_` (`a_blocked_job_is_told_by_the_protocol_alone_and_posts_its_hook`, a stand-in
+webhook on loopback): passed. The time under 1 s is not asserted (the far read is each second). The URL in argv is
+T-1186.
 
 # T-1132: Starts of one mux at once give 255; `status` reads no Host block; health's flag conflict after its file; three texts
 
@@ -5349,7 +5403,7 @@ Read at `25d667a`:
 
 1. Finding 6. Each `start` of a host takes a turn before it looks for a master: an exclusive lock of `KEY.lock` beside
    the socket (`crates/podssh-cli/src/mux/turn.rs:54`), held through the master's start and the host's file
-   (`crates/podssh-cli/src/mux/unix.rs:24`, `crates/podssh-cli/src/mux/unix.rs:72`). The next start waits for it, then
+   (`crates/podssh-cli/src/mux/unix.rs:24`, `crates/podssh-cli/src/mux/unix.rs:77`). The next start waits for it, then
    finds the master and says the documented line with 0. The child of `-f` takes none: its parent holds it. The open,
    the pid and the try are `node_install::lock::try_hold`'s; the holder removes the file before it lets the lock go,
    and a waiter whose lock's file is no longer named tries again (`detach::lock::still_named`, now `pub(crate)`,
@@ -5471,3 +5525,33 @@ own, whose `Listener::first` fails with "a pipe of that name is there already", 
 ## Prove
 
 Windows CI (`cargo test -p podssh-cli --test mux starts_at_once`): two starts at once each give 0 and one daemon runs.
+
+# T-1186: The hook's URL of `job events` from a file or a variable, never only in argv
+
+**Source:** the merge of T-1171 on 2026-12-09 (the lead's review)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podssh job events --notify-url URL` takes the URL in argv, where `ps` shows it to each user of the host. A webhook's
+path and an ntfy topic are secrets: whoever reads one can post to it, or read the topic.
+
+## Premise
+
+- Read: `crates/podssh-cli/src/job/notify.rs` checks and scrubs the URL in lines, but the URL comes from argv
+  (`crates/podssh-cli/src/job/args.rs`).
+- The rule of the repository: a credential never goes in argv; podssh reads a secret from a file (`--ts-auth-key-file`).
+
+## Approach
+
+1. `--notify-url-file FILE` (the URL on the first line, the file's mode checked as a key's) and `PODSSH_NOTIFY_URL`;
+   `--notify-url` stays and the manual says that argv shows it.
+2. A table test of the three sources and their refusals.
+
+## Prove
+
+`cargo test -p podssh-cli --lib job::notify`: each source gives the URL; a file readable by others is refused.

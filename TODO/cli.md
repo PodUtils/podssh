@@ -606,7 +606,7 @@ variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
    which `each_variable_in_the_source_is_documented` requires
    (`crates/podssh-cli/src/man/facts/tests.rs:68-81`); "default: env
    PODSSH_TIMEOUT" in the help of each `--timeout` row, as `--relay-host` says
-   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8221-8223`;
+   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8252-8254`;
    `docs/STATUS.md`.
 5. Do this after T-008, so that a verb that does nothing still exits 70 first.
 
@@ -1879,7 +1879,7 @@ flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
 `crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:375`,
 `crates/podssh-ssh/src/keys.rs:307` and `crates/podssh-cli/src/keygen.rs:413`.
-Its refusals name the real remedies (`docs/cli.md:8178-8180`). Commands use
+Its refusals name the real remedies (`docs/cli.md:8209-8211`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
 `parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:400-427`,
 `crates/podssh-cli/src/ts.rs:57-66`) and `refuse_jsonl_in_proxy`
@@ -3598,8 +3598,8 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
   (`crates/podssh-cli/src/flags/copy.rs:20-64`).
 - Read (L-17): `job fetch` of a job that runs exits 75, as EXIT STATUS says
   (`crates/podssh-cli/src/man/data.rs:122-124`); the rows of `job --help` do not
-  (`crates/podssh-cli/src/flags/job.rs:12-24`).
-- Read (L-22): a job's ID is 8 hex digits (`crates/podssh-cli/src/job/args.rs:121-126`), which the
+  (`crates/podssh-cli/src/flags/job.rs:12-29`).
+- Read (L-22): a job's ID is 8 hex digits (`crates/podssh-cli/src/job/args.rs:138-143`), which the
   about of `job` does not say (`crates/podssh-cli/src/flags.rs:413-414`).
 - Read (L-25): a file that is a link is refused with "is a symbolic link, which podssh does not
   follow here" (`PodUtils/podssh:crates/podssh-relay/src/cache/own.rs`, lines 37-38 at `38f424c`);
@@ -3646,7 +3646,7 @@ Read at `38f424c` (2026-11-03): the notes of `proxy` are in `crates/podssh-cli/s
 since T-431, and the premise's line of `crates/podssh-cli/src/man/notes.rs` holds the notes of
 `mv`; the about of `job` is at `crates/podssh-cli/src/flags.rs:406-407`. The manual's notes of
 `job` already gave the 8 hex digits and the 75 of `fetch` (`crates/podssh-cli/src/man/notes_job.rs:6`,
-`:60`): the gap was `job --help` alone. `crates/podssh-cli/src/help.rs` had 496 lines, so the
+`:74`): the gap was `job --help` alone. `crates/podssh-cli/src/help.rs` had 496 lines, so the
 notes under a verb's options went to a file of their own, `crates/podssh-cli/src/help/notes.rs`.
 Inferred: where `/dev/fd/63` is no link (macOS's `/dev/fd`), the file that opens is the pipe,
 refused as no regular file; that refusal names the same way out.

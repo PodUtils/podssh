@@ -15,7 +15,11 @@
 //! then the status, on one connection; a quiet job across three calls with
 //! no byte lost or twice (the planted defect, each call from offset 0,
 //! gives a byte twice); `--from-end`, `--timeout`, `--jsonl`, and a lost
-//! job. With no tmux on this host, the test of tmux says so and passes.
+//! job. `job events` (T-1170, T-1171): the states of a job as JSON lines in
+//! order with the job's exit code; with `--status-protocol` a job that wrote
+//! OSC 7501 `state=blocked` is `blocked`, and a stand-in webhook gets the
+//! event (`--notify-url`), while without the flag no byte is read as a status.
+//! With no tmux on this host, the test of tmux says so and passes.
 #![cfg(unix)]
 
 mod cleanup;
@@ -44,6 +48,20 @@ fn follow_far(name: &str) -> Far {
     tools.extend(["tail", "wc"]);
     let bin = bin_of(&format!("{name}-bin"), &tools, &[]);
     Far::new(name, bin.display().to_string(), None)
+}
+
+/// A far host for `job events` with `--status-protocol`: the tools of the
+/// jobs with no tmux, tail, tr and wc.
+fn events_far(name: &str) -> Far {
+    let mut tools = plain_tools(true);
+    tools.extend(["tail", "tr", "wc"]);
+    let bin = bin_of(&format!("{name}-bin"), &tools, &[]);
+    Far::new(name, bin.display().to_string(), None)
+}
+
+/// Each line of `lines` as a JSON object.
+fn objects(lines: &[(Instant, String)]) -> Vec<serde_json::Value> {
+    lines.iter().map(|(_, l)| serde_json::from_str(l).unwrap_or_else(|e| panic!("{l}: {e}"))).collect()
 }
 
 /// The text of each line that a run printed.
@@ -341,4 +359,100 @@ fn log_follow_reads_once_more_after_the_job_ended() {
     assert_eq!(texts(&lines), ["A", "B"], "{err}");
     let calls = err.lines().filter(|l| l.contains(&format!("job {id} on ")) && l.contains(" bytes from ")).count();
     assert_eq!(calls, 2, "the call that read the output, then one after the status: {err}");
+}
+
+/// T-1170: the events of a job that runs 2 s and exits with 3, in order,
+/// each once, with the code in `child_exited` and `end`, and the exit of
+/// `job wait`.
+#[test]
+fn events_give_the_states_in_order_and_exit_with_the_status() {
+    let far = events_far("events");
+    let id = start_plain(&far, "sleep 2; exit 3");
+    let (code, lines, err) = far.job_lines("events", &[id.as_str()], Duration::from_secs(60));
+    assert_eq!(code, 3, "{err}");
+    let events = objects(&lines);
+    let names: Vec<&str> = events.iter().map(|e| e["event"].as_str().unwrap()).collect();
+    let status = |e: &serde_json::Value| e["state"].as_str().map(str::to_string);
+    assert!(matches!(names[0], "status" | "started"), "{names:?}");
+    assert_eq!(&names[names.len() - 2..], ["child_exited", "end"], "{names:?}");
+    assert_eq!(names.iter().filter(|n| **n == "started").count(), 1, "{names:?}");
+    let states: Vec<String> = events.iter().filter(|e| e["event"] == "status").filter_map(status).collect();
+    let mut once = states.clone();
+    once.dedup();
+    assert_eq!(states, once, "no state twice in a row: {states:?}");
+    assert_eq!(states.last().map(String::as_str), Some("done"));
+    for event in &events {
+        assert_eq!((event["schema"].as_u64(), event["job"].as_str()), (Some(1), Some(id.as_str())));
+        assert!(event["time_ms"].as_u64().is_some() && event["host"].is_string(), "{event}");
+    }
+    assert_eq!(events[events.len() - 2]["exit_code"], 3);
+    assert_eq!(events[events.len() - 1]["exit_code"], 3);
+}
+
+/// T-1171: a job that writes OSC 7501 `state=blocked` is `blocked` with
+/// `--status-protocol`; without it no byte of the output is read as a
+/// status. The stand-in webhook gets the event, and a hook that fails is a
+/// line while the stream goes on.
+#[test]
+fn a_blocked_job_is_told_by_the_protocol_alone_and_posts_its_hook() {
+    use std::io::{Read, Write};
+    let far = events_far("blocked");
+    let job = "printf '\\033]7501;state=blocked:kind=permission\\007'; sleep 4";
+    let states_of = |extra: &[&str], id: &str| {
+        let mut words = vec![id];
+        words.extend_from_slice(extra);
+        let (code, lines, err) = far.job_lines("events", &words, Duration::from_secs(60));
+        assert_eq!(code, 0, "{err}");
+        let events = objects(&lines);
+        let states: Vec<String> =
+            events.iter().filter(|e| e["event"] == "status").map(|e| e["state"].as_str().unwrap().into()).collect();
+        (states, err)
+    };
+    let plain_id = start_plain(&far, job);
+    let (states, _) = states_of(&[], &plain_id);
+    assert!(!states.iter().any(|s| s == "blocked"), "no flag, no status: {states:?}");
+
+    let hook = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = hook.local_addr().unwrap().port();
+    hook.set_nonblocking(true).unwrap();
+    let received = std::thread::spawn(move || {
+        let until = Instant::now() + Duration::from_secs(30);
+        let mut conn = loop {
+            match hook.accept() {
+                Ok((conn, _)) => break conn,
+                Err(_) if Instant::now() < until => std::thread::sleep(Duration::from_millis(20)),
+                Err(_) => return "no request came".to_string(),
+            }
+        };
+        conn.set_nonblocking(false).unwrap();
+        conn.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let mut got = Vec::new();
+        let mut buf = [0u8; 4096];
+        let whole = |got: &[u8]| String::from_utf8_lossy(got).contains("\"state\":\"blocked\"");
+        while !whole(&got) {
+            match conn.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => got.extend_from_slice(&buf[..n]),
+            }
+        }
+        let _ = conn.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        String::from_utf8_lossy(&got).into_owned()
+    });
+    let blocked_id = start_plain(&far, job);
+    let url = format!("http://127.0.0.1:{port}/hook/secret");
+    let (states, err) = states_of(&["--status-protocol", "--notify-url", url.as_str()], &blocked_id);
+    assert!(states.iter().any(|s| s == "blocked"), "{states:?}: {err}");
+    let request = received.join().unwrap();
+    assert!(request.starts_with("POST /hook/secret "), "{request}");
+    assert!(request.contains("\"event\":\"status\"") && request.contains(&blocked_id), "{request}");
+
+    // A hook that refuses is one line with the host alone; the job goes on.
+    let dead = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let dead_url = format!("http://127.0.0.1:{}/hook/secret", dead.local_addr().unwrap().port());
+    drop(dead);
+    let failing_id = start_plain(&far, job);
+    let (states, err) = states_of(&["--status-protocol", "--notify-url", dead_url.as_str()], &failing_id);
+    assert!(states.iter().any(|s| s == "blocked"), "the stream goes on: {states:?}");
+    assert!(err.contains("the notification to http://127.0.0.1:") && err.contains("failed"), "{err}");
+    assert!(!err.contains("secret"), "no path of the URL: {err}");
 }

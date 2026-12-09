@@ -13,6 +13,10 @@ pub const MUX: &[&str] = &[
     "A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at once. That mux keeps the \
      forwards and the flags of its own start. So the line names each -L, -D, --control-persist and connection \
      flag that this start gave and the mux did not take. podssh mux forward add adds a forward to it.",
+    "A NODE: start takes the flags of a node, --pair-file, --client-key, --node-key, --no-e2e and --no-resume, with \
+     the words of podssh ssh. So podssh mux start --pair-file FILE node://NAME needs no pair in the cache. \
+     On Unix, KEY.flags beside the socket keeps them, mode 0600. A key's words are not kept. check -v and exec -v \
+     say them in one line on stderr. exec, check and stop refuse them.",
     "STARTS AT ONCE: on Unix, two starts of one host take turns, by the lock KEY.lock beside the socket. The \
      second waits while the first connects, then finds its mux and says so as above, with 0. When the first \
      failed, the second connects itself. A start that waits 120 s for another, which may wait at a prompt, gives \

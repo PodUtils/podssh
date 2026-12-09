@@ -5902,7 +5902,7 @@ Read at `25d667a`:
   (`crates/podssh-cli/src/each/out.rs`, line 124 at `25d667a`), and its `--json` record with `let _ = writeln!`
   (`crates/podssh-cli/src/each/mod.rs`, line 232 at `25d667a`).
 - `mux exec` on Unix passes its descriptors 0, 1 and 2 to podssh's control master
-  (`crates/podssh-cli/src/mux/unix.rs:141`), which writes the session's output itself and ignored each write's result
+  (`crates/podssh-cli/src/mux/unix.rs:147`), which writes the session's output itself and ignored each write's result
   (`crates/podssh-ssh/src/mux/msession.rs`, `take`, at `25d667a`); the client heard only the status in EXIT_MESSAGE
   (line 155 at `25d667a`). On Windows the client writes the frames to its own stdout, through `deliver`, so 74 holds
   there already.
@@ -5935,7 +5935,7 @@ Read at `25d667a`:
    connection (T-1114). OpenSSH's master passes over the extension, and OpenSSH's client never asks it.
 5. `job start` and `submit` write and flush the ID, and on a failure say "podssh job: job ID runs on HOST (or is
    queued on HOST), but stdout could not take its ID: WHY" in place of the plain line
-   (`crates/podssh-cli/src/job/mod.rs:258`); `session start` says "podssh session: NAME started and runs, at SOCKET, but
+   (`crates/podssh-cli/src/job/mod.rs:276`); `session start` says "podssh session: NAME started and runs, at SOCKET, but
    stdout could not take its path: WHY; podssh session stop NAME ends it" (`crates/podssh-cli/src/session/start.rs:98`).
    Each exits 74.
 6. cp, mv and scp give 128 + the signal's number: 130 at SIGINT, 143 at SIGTERM, also at a second signal

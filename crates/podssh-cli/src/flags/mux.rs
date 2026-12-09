@@ -46,4 +46,15 @@ pub const MUX_FLAGS: &[FlagRow] = &[
         "start: trust only the CA certificates in FILE for the relay (default: env SSL_CERT_FILE, else system and built-in roots)", None),
     row(None, "direct", None, FlagKind::Supported,
         "start: connect without the relay: TCP, through HTTPS_PROXY when one is set", None),
+    // The flags of a node (T-1156), with the words of `ssh`'s.
+    row(None, "pair-file", Some("FILE"), FlagKind::Supported,
+        "start: node://NAME: the pair in FILE, or its operator's part, not the one stored under NAME", None),
+    row(None, "client-key", Some("FILE"), FlagKind::Supported,
+        "start: node://NAME and a node's cf://HOST: this client's key in FILE, made when missing (default: client.key in the cache)", None),
+    row(None, "node-key", Some("KEY"), FlagKind::Supported,
+        "start: node://NAME and a node's cf://HOST: the node's key, or its fingerprint SHA256:..., in place of the pins of known-nodes", None),
+    row(None, "no-e2e", None, FlagKind::Supported,
+        "start: node://NAME: no end-to-end channel, to a node that runs none either; the relay then sees each byte", None),
+    row(None, "no-resume", None, FlagKind::Supported,
+        "start: node://NAME: no resume; the mux's session ends with its link, and the node keeps nothing of it after a loss", None),
 ];

@@ -1931,7 +1931,7 @@ integration can make when it sees `localhost:PORT` in the output.
 
 ## Premise
 
-- Read: no verb `forward` exists; `forward add|rm` is a subcommand of `mux` only (`crates/podssh-cli/src/mux/mod.rs:163`),
+- Read: no verb `forward` exists; `forward add|rm` is a subcommand of `mux` only (`crates/podssh-cli/src/mux/mod.rs:164`),
   and a forward is named by `-L` (`crates/podssh-cli/src/ssh/local_spec.rs`).
 - Correction against the issue: it names `pod-hostprobe` for `/proc/net/tcp*`. At `v0.88.0` that crate has no reader of
   the host's listening sockets (`grep -rln proc/net/tcp` in PodUtils/podcrates finds `pod-testkit` and a README of

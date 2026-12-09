@@ -9,7 +9,7 @@ use clap::ArgMatches;
 use crate::ssh::args::SshArgs;
 
 /// The subcommands, in the order of the manual.
-pub const SUBCOMMANDS: &[&str] = &["start", "submit", "list", "log", "wait", "fetch", "stop"];
+pub const SUBCOMMANDS: &[&str] = &["start", "submit", "list", "log", "wait", "events", "fetch", "stop"];
 /// The hex digits of an ID.
 pub const ID_LEN: usize = 8;
 /// The most jobs of the queue that `--slots` lets run at once.
@@ -40,6 +40,9 @@ pub struct JobArgs {
     pub follow: bool,
     pub from_end: bool,
     pub jsonl: bool,
+    /// `--status-protocol` and `--notify-url URL` of `events` (T-1171).
+    pub status_protocol: bool,
+    pub notify_url: Option<String>,
     /// The connection flags, read as `ssh` reads them: `job`'s rows share
     /// their ids. The destination is the host.
     pub ssh: SshArgs,
@@ -68,6 +71,8 @@ impl JobArgs {
             follow: flag("follow"),
             from_end: flag("from-end"),
             jsonl: flag("jsonl"),
+            status_protocol: flag("status-protocol"),
+            notify_url: one("notify-url"),
             ssh: SshArgs::from_matches(m),
             refused,
         }
@@ -107,6 +112,18 @@ pub enum Action {
     Wait {
         id: String,
         timeout: Option<Duration>,
+    },
+    /// `events` (T-1170): the job's states as JSON lines until it ends,
+    /// `timeout` at most.
+    ///
+    /// `osc`, with `--status-protocol` (T-1171): the far script reads
+    /// OSC 7501 in the output, and a job that it says blocked is `blocked`;
+    /// `notify`, the URL of `--notify-url`, gets a POST for each of them.
+    Events {
+        id: String,
+        timeout: Option<Duration>,
+        osc: bool,
+        notify: Option<String>,
     },
     /// Copy the job's output, and the files of `files`, into `dir`, else
     /// `./podssh-job-ID` (T-197).
@@ -198,13 +215,15 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
     // Each flag of some subcommands is refused with another, as a typo.
     for (given, flag, only) in [
         (args.slots.is_some(), "--slots", &["submit"][..]),
-        (args.timeout.is_some(), "--timeout", &["wait", "log --follow"][..]),
+        (args.timeout.is_some(), "--timeout", &["wait", "log --follow", "events"][..]),
         (args.files.is_some(), "--files", &["fetch"][..]),
         (args.json, "--json", &["list"][..]),
         (args.no_tmux, "--no-tmux", &["start", "submit"][..]),
         (args.follow, "--follow", &["log"][..]),
         (args.from_end, "--from-end", &["log --follow"][..]),
         (args.jsonl, "--jsonl", &["log --follow"][..]),
+        (args.status_protocol, "--status-protocol", &["events"][..]),
+        (args.notify_url.is_some(), "--notify-url", &["events"][..]),
     ] {
         // `log --follow` is `log` with the flag.
         let fits = |one: &&str| *one == sub || (*one == "log --follow" && sub == "log" && args.follow);
@@ -228,6 +247,16 @@ pub fn action(args: &JobArgs) -> Result<Action, String> {
         ("log", [one]) => Ok(Action::Log(id(one)?)),
         ("stop", [one]) => Ok(Action::Stop(id(one)?)),
         ("wait", [one]) => Ok(Action::Wait { id: id(one)?, timeout: timeout(args)? }),
+        ("events", [one]) => {
+            if let Some(url) = &args.notify_url {
+                super::notify::check(url)?;
+                if !args.status_protocol {
+                    return Err("--notify-url fires on a blocked job, which only --status-protocol reads".into());
+                }
+            }
+            let (osc, notify) = (args.status_protocol, args.notify_url.clone());
+            Ok(Action::Events { id: id(one)?, timeout: timeout(args)?, osc, notify })
+        }
         ("fetch", [one, rest @ ..]) if rest.len() <= 1 => {
             let files = args.files.as_deref().map(files).transpose()?;
             Ok(Action::Fetch { id: id(one)?, dir: rest.first().cloned(), files })

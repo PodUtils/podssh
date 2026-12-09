@@ -7,7 +7,8 @@
 //! `wait` reads the state until the job ends, and exits with its status;
 //! `fetch` copies the output and named files back ([`fetch`]); `log
 //! --follow` gives the output as it comes, then exits with the job's status
-//! (T-485, [`follow`]). The host is a
+//! (T-485, [`follow`]); `events` gives the job's states as JSON lines
+//! (T-1170, [`events`]). The host is a
 //! plain POSIX host reached with SSH: nothing of podssh runs there but the
 //! far script ([`far`]), under sh, with tmux, which it probes before
 //! anything starts.
@@ -30,10 +31,12 @@
 //! passed, or when `fetch` finds the job still queued or running; else 0.
 
 mod args;
+pub mod events;
 pub mod far;
 pub mod fetch;
 pub mod follow;
 pub mod list;
+pub mod notify;
 pub mod queue;
 
 use std::io::Write;
@@ -124,7 +127,7 @@ pub fn run_job(args: &JobArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 
     // A follow checks its own writes as they go (T-603); each other answer
     // (an ID, a list, a log) is checked as each command's is (T-965).
     let code = match action {
-        Action::Follow { .. } => work(out),
+        Action::Follow { .. } | Action::Events { .. } => work(out),
         _ => crate::output::deliver("job", out, err, |out, _| work(out)),
     };
     runtime.shutdown_background();
@@ -150,6 +153,21 @@ async fn perform(action: &Action, labels: &[String], plans: &[Resolved], log: &A
                     }
                 },
                 None => waited.await,
+            }
+        }
+        Action::Events { id, timeout, osc, notify } => {
+            let asked = events::Asked { osc: *osc, notify: notify.clone() };
+            let streamed = events::events(resolved, (host, id), &asked, out, log);
+            let Some(limit) = timeout else { return streamed.await };
+            match tokio::time::timeout(*limit, Box::pin(streamed)).await {
+                Ok(code) => code,
+                Err(_) => {
+                    log.error(&format!(
+                        "the --timeout of {} passed, and job {id} on {host} has not ended",
+                        crate::cp::words::limit(*limit)
+                    ));
+                    sysexits::EX_TEMPFAIL
+                }
             }
         }
         Action::Fetch { id, dir, files } => {
@@ -323,7 +341,11 @@ async fn act(action: &Action, host: &str, handle: &Connection, log: &Log, out: &
             log.info(&stop_said(id, host, first)?);
             Ok(())
         }
-        Action::Submit { .. } | Action::Wait { .. } | Action::Fetch { .. } | Action::Follow { .. } => {
+        Action::Submit { .. }
+        | Action::Wait { .. }
+        | Action::Fetch { .. }
+        | Action::Follow { .. }
+        | Action::Events { .. } => {
             unreachable!("perform runs them with connections of their own")
         }
     }

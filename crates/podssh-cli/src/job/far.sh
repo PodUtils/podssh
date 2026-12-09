@@ -96,6 +96,27 @@ state_of() {
     fi
 }
 
+# Whether the last OSC 7501 (the Program Status Protocol) in the last 4 KiB
+# of the output of the job of directory $1 says state=blocked (T-1171). ESC
+# and BEL become line ends, so that a sequence is one line that starts with
+# ]7501; and the last such line wins. Asked by `state ID osc` alone: no other
+# call reads the output for a sequence.
+blocked_osc() {
+    [ -f "$1/out" ] || return 1
+    osc_last=
+    while IFS= read -r osc_l; do
+        case $osc_l in
+        ']7501;'*) osc_last=$osc_l ;;
+        esac
+    done <<EOF
+$(tail -c 4096 "$1/out" 2>/dev/null | tr -d '\000' | tr '\033\007' '\n\n')
+EOF
+    case $osc_last in
+    *state=blocked*) return 0 ;;
+    esac
+    return 1
+}
+
 # Start the job of directory $1 in tmux. Its command runs in sh, in the home
 # directory.
 intmux() {
@@ -280,6 +301,9 @@ state)
     s=-
     [ -f "$d/status" ] && s=$(cat "$d/status")
     [ "$st" = queued ] && runner_up "$(kind_of "$d")"
+    # With `osc`, a running job whose last status sequence says blocked is
+    # blocked (T-1171).
+    [ "$st" = running ] && [ "${2:-}" = osc ] && blocked_osc "$d" && st=blocked
     say "state $st $s"
     ;;
 log)

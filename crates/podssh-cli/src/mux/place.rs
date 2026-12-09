@@ -140,6 +140,28 @@ mod unix {
     /// Remove the host's file of a socket that its master no longer serves.
     pub fn forget_host(socket: &Path) {
         let _ = std::fs::remove_file(host_file(socket));
+        let _ = std::fs::remove_file(flags_file(socket));
+    }
+
+    /// The file beside a socket that keeps the node's flags of its start
+    /// (T-1156).
+    fn flags_file(socket: &Path) -> PathBuf {
+        socket.with_extension("flags")
+    }
+
+    /// Keep the node's flags of a start beside its socket, mode 0600; the
+    /// same way as the host, and with the same line when it cannot.
+    pub fn keep_flags(socket: &Path, line: &str) -> Result<(), String> {
+        let path = flags_file(socket);
+        podssh_relay::cache::replace_private(&path, line.as_bytes(), 0o600, false)
+            .map(|_| ())
+            .map_err(|e| format!("{}: {}", path.display(), podssh_ws::text::said(&e)))
+    }
+
+    /// The flags that the master at `socket` took, as its file keeps them;
+    /// none where it keeps none or the file is unreadable.
+    pub fn flags_of(socket: &Path) -> Option<String> {
+        podssh_relay::cache::read_private_up_to(&flags_file(socket), HOST_MOST).ok()
     }
 
     /// The host of the socket of `key`, as its file keeps it; else the key.
@@ -199,7 +221,7 @@ mod unix {
             };
             for entry in entries.flatten() {
                 let Ok(name) = entry.file_name().into_string() else { continue };
-                if let Some(key) = name.strip_suffix(".host") {
+                if let Some(key) = name.strip_suffix(".host").or_else(|| name.strip_suffix(".flags")) {
                     if file(&dir, key).symlink_metadata().is_err() {
                         let _ = std::fs::remove_file(entry.path());
                     }

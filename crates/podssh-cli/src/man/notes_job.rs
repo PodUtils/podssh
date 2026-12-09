@@ -56,9 +56,23 @@ pub const JOB: &[&str] = &[
      DIR before it connects, and takes it away again when it stays empty. A job that is queued or running is not fetched, as its output is not whole yet (75). A lost job's output is fetched as it \
      is; then a line names it lost, and the exit is 255. podssh job list HOST --json gives one \
      JSON object: the host, and each job with its id, state, status, started_ms and command.",
+    "podssh job events HOST ID writes the job's states as JSON lines, for a program that waits for it. Each line \
+     is an object with schema (1), event, job, host and time_ms. The events are status, with state and status, at \
+     each change of the state. Then started, when the job ran, and child_exited, with exit_code. Last comes end, \
+     with the state and exit_code. A job that is lost has an end with a null exit_code. It reads the state each second, \
+     and a call that broke goes on with no event twice. The exit is that of wait; 75 at --timeout.",
+    "--status-protocol of events asks the far script to read the job's output for OSC 7501, the Program Status \
+     Protocol, and nothing else. Only the last 4 KiB are read, and only at the call of events. A running job \
+     whose last sequence says state=blocked has the state blocked. The bytes of the output stay as they are. A \
+     terminal on stderr gets OSC 7501 when the job enters or leaves blocked. Without the flag no byte of the \
+     output is read as a status.",
+    "--notify-url URL, with --status-protocol, posts each blocked event to the URL: the event as JSON, or ntfy's \
+     text for a host whose first label is ntfy. The post goes through HTTPS_PROXY, takes 5 s at most, and is \
+     made once more when it failed. A failure is one line with the host alone, never the path or the query, and \
+     the stream goes on. The job's own host needs no tool for it.",
     "The exit status is that of podssh ssh: 0; 64 for a usage error and 78 for a setting, before anything connects; \
      255 when the host cannot be reached or logged in to, has no tmux, has no such job, or gives no answer. 255 also \
-     when a job of --no-tmux runs on after its stop. wait and log --follow give the job's status, or 75 at their \
+     when a job of --no-tmux runs on after its stop. wait, events and log --follow give the job's status, or 75 at their \
      --timeout. fetch gives 73, as podssh cp does, when DIR or a file in it cannot be made here. It gives 255 when \
      a file of the host cannot be read.",
 ];

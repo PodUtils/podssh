@@ -56,7 +56,7 @@ pub fn add(cmd: Command, name: &str) -> Command {
             .arg(
                 Arg::new("subcommand")
                     .value_name("SUBCOMMAND")
-                    .help("start, submit, list, log, wait, fetch or stop"),
+                    .help("start, submit, list, log, wait, events, fetch or stop"),
             )
             .arg(
                 Arg::new("host")

@@ -101,6 +101,28 @@ fn the_master_is_podssh_ssh_with_its_socket() {
     assert!(ssh.command.is_empty());
 }
 
+/// The node's flags are taken by `start` only, as the other connection flags
+/// are (T-1156): `exec`, `check` and `stop` refuse each.
+#[test]
+fn the_node_flags_are_for_start_alone() {
+    #[rustfmt::skip]
+    let flags: [&[&str]; 5] =
+        [&["--pair-file", "p"], &["--client-key", "k"], &["--node-key", "n"], &["--no-e2e"], &["--no-resume"]];
+    for flag in flags {
+        for sub in ["check", "stop"] {
+            let mut words = vec![sub];
+            words.extend_from_slice(flag);
+            words.push("user@h");
+            let refused = asked(&words).unwrap_err();
+            assert_eq!(refused, "a connection flag is for start", "{words:?}");
+        }
+        let mut words = vec!["start"];
+        words.extend_from_slice(flag);
+        words.push("user@h");
+        assert_eq!(asked(&words).map(|(ask, _)| ask), Ok(Ask::Start), "{words:?}");
+    }
+}
+
 /// A `start` that finds its mux running names each forward and flag that
 /// the mux did not take, and `forward add` where a forward was given
 /// (T-1114); with none given, the line says only that it runs.
@@ -114,6 +136,7 @@ fn a_start_against_a_running_mux_names_what_it_did_not_take() {
         (&["start", "--control-persist", "10m", "user@h"], &["--control-persist 10m"], false),
         (&["start", "-p", "2222", "user@h"], &["the connection flags"], false),
         (&["start", "--direct", "-D", "1080", "user@h"], &["-D 1080", "the connection flags"], true),
+        (&["start", "--pair-file", "op.json", "--no-e2e", "user@h"], &["--pair-file op.json", "--no-e2e"], false),
     ];
     for (words, named, forward) in rows {
         let mut given = args(words);

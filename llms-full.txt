@@ -32,8 +32,8 @@ SYNOPSIS
     run  copy a project to a host, only the files that changed, then run a
          command in it, with its exit status
     job  jobs on a host that outlive the connection, each in its tmux, and a
-         queue of them: start, submit, list, log, wait, fetch, stop; an ID is
-         the 8 hex digits that start or submit printed
+         queue of them: start, submit, list, log, wait, events, fetch, stop; an
+         ID is the 8 hex digits that start or submit printed
     mux  one warm connection for each host, held in the background, which each
          command and each forward reuses: start it, run a command through it,
          add or remove a forward, stop it
@@ -3362,8 +3362,8 @@ podssh run
 
 podssh job
   jobs on a host that outlive the connection, each in its tmux, and a queue of
-  them: start, submit, list, log, wait, fetch, stop; an ID is the 8 hex digits
-  that start or submit printed.
+  them: start, submit, list, log, wait, events, fetch, stop; an ID is the 8 hex
+  digits that start or submit printed.
 
   podssh job start HOST -- COMMAND starts the command on the host in a tmux
   session of its own, podssh-job-ID, and prints the ID on stdout: 8 hex digits.
@@ -3449,13 +3449,35 @@ podssh job
   JSON object: the host, and each job with its id, state, status, started_ms
   and command.
 
+  podssh job events HOST ID writes the job's states as JSON lines, for a
+  program that waits for it. Each line is an object with schema (1), event,
+  job, host and time_ms. The events are status, with state and status, at each
+  change of the state. Then started, when the job ran, and child_exited, with
+  exit_code. Last comes end, with the state and exit_code. A job that is lost
+  has an end with a null exit_code. It reads the state each second, and a call
+  that broke goes on with no event twice. The exit is that of wait; 75 at
+  --timeout.
+
+  --status-protocol of events asks the far script to read the job's output for
+  OSC 7501, the Program Status Protocol, and nothing else. Only the last 4 KiB
+  are read, and only at the call of events. A running job whose last sequence
+  says state=blocked has the state blocked. The bytes of the output stay as
+  they are. A terminal on stderr gets OSC 7501 when the job enters or leaves
+  blocked. Without the flag no byte of the output is read as a status.
+
+  --notify-url URL, with --status-protocol, posts each blocked event to the
+  URL: the event as JSON, or ntfy's text for a host whose first label is ntfy.
+  The post goes through HTTPS_PROXY, takes 5 s at most, and is made once more
+  when it failed. A failure is one line with the host alone, never the path or
+  the query, and the stream goes on. The job's own host needs no tool for it.
+
   The exit status is that of podssh ssh: 0; 64 for a usage error and 78 for a
   setting, before anything connects; 255 when the host cannot be reached or
   logged in to, has no tmux, has no such job, or gives no answer. 255 also when
-  a job of --no-tmux runs on after its stop. wait and log --follow give the
-  job's status, or 75 at their --timeout. fetch gives 73, as podssh cp does,
-  when DIR or a file in it cannot be made here. It gives 255 when a file of the
-  host cannot be read.
+  a job of --no-tmux runs on after its stop. wait, events and log --follow give
+  the job's status, or 75 at their --timeout. fetch gives 73, as podssh cp
+  does, when DIR or a file in it cannot be made here. It gives 255 when a file
+  of the host cannot be read.
 
   ID is the 8 hex digits that start or submit printed, as list shows it.
 
@@ -3466,7 +3488,7 @@ podssh job
 
   Arguments:
     [SUBCOMMAND]
-        start, submit, list, log, wait, fetch or stop.
+        start, submit, list, log, wait, events, fetch or stop.
     [HOST]
         the host, [user@]host[:port], as podssh ssh takes it, with its Host
         blocks of ssh_config; for submit, a list of hosts as podssh each takes
@@ -3482,8 +3504,8 @@ podssh job
         submit: the jobs of the host's queue that run at once, 1 to 64; it
         stays for the next submits (default 1).
     --timeout DURATION
-        wait, log --follow: exit 75 when the job has not ended within DURATION,
-        such as 30s, 10m or 2h.
+        wait, log --follow, events: exit 75 when the job has not ended within
+        DURATION, such as 30s, 10m or 2h.
     --follow
         log: the output as it comes, on one connection, until the job ends; its
         status is then the exit.
@@ -3492,6 +3514,14 @@ podssh job
     --jsonl
         log --follow: one JSON object for each line of the output, then one
         with the state and the status.
+    --status-protocol
+        events: the far script reads OSC 7501 (the Program Status Protocol) in
+        the job's output, and a job it says blocked has the state blocked; a
+        terminal on stderr hears each change.
+    --notify-url URL
+        events, with --status-protocol: POST each blocked event to the http(s)
+        URL, as JSON, or as ntfy's text for an ntfy host; 5 s each, once more
+        on a failure; no line shows more than the host.
     --files GLOB
         fetch: also the files of this pattern of sh in the host's home
         directory, under DIR/files.
@@ -11640,6 +11670,13 @@ podssh mux
   names each -L, -D, --control-persist and connection flag that this start gave
   and the mux did not take. podssh mux forward add adds a forward to it.
 
+  A NODE: start takes the flags of a node, --pair-file, --client-key,
+  --node-key, --no-e2e and --no-resume, with the words of podssh ssh. So podssh
+  mux start --pair-file FILE node://NAME needs no pair in the cache. On Unix,
+  KEY.flags beside the socket keeps them, mode 0600. A key's words are not
+  kept. check -v and exec -v say them in one line on stderr. exec, check and
+  stop refuse them.
+
   STARTS AT ONCE: on Unix, two starts of one host take turns, by the lock
   KEY.lock beside the socket. The second waits while the first connects, then
   finds its mux and says so as above, with 0. When the first failed, the second
@@ -11761,6 +11798,21 @@ podssh mux
     --direct
         start: connect without the relay: TCP, through HTTPS_PROXY when one is
         set.
+    --pair-file FILE
+        start: node://NAME: the pair in FILE, or its operator's part, not the
+        one stored under NAME.
+    --client-key FILE
+        start: node://NAME and a node's cf://HOST: this client's key in FILE,
+        made when missing (default: client.key in the cache).
+    --node-key KEY
+        start: node://NAME and a node's cf://HOST: the node's key, or its
+        fingerprint SHA256:..., in place of the pins of known-nodes.
+    --no-e2e
+        start: node://NAME: no end-to-end channel, to a node that runs none
+        either; the relay then sees each byte.
+    --no-resume
+        start: node://NAME: no resume; the mux's session ends with its link,
+        and the node keeps nothing of it after a loss.
     --help
         Print help for this subcommand and exit.
 

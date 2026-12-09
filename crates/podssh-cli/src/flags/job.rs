@@ -12,7 +12,7 @@ pub const JOB_FLAGS: &[FlagRow] = &[
     row(None, "slots", Some("N"), FlagKind::Supported,
         "submit: the jobs of the host's queue that run at once, 1 to 64; it stays for the next submits (default 1)", None),
     row(None, "timeout", Some("DURATION"), FlagKind::Supported,
-        "wait, log --follow: exit 75 when the job has not ended within DURATION, such as 30s, 10m or 2h", None),
+        "wait, log --follow, events: exit 75 when the job has not ended within DURATION, such as 30s, 10m or 2h", None),
     // The output as it comes, on one connection (T-485).
     row(None, "follow", None, FlagKind::Supported,
         "log: the output as it comes, on one connection, until the job ends; its status is then the exit", None),
@@ -20,6 +20,11 @@ pub const JOB_FLAGS: &[FlagRow] = &[
         "log --follow: only what the job writes from now on", None),
     row(None, "jsonl", None, FlagKind::Supported,
         "log --follow: one JSON object for each line of the output, then one with the state and the status", None),
+    // The events of a job (T-1170, T-1171).
+    row(None, "status-protocol", None, FlagKind::Supported,
+        "events: the far script reads OSC 7501 (the Program Status Protocol) in the job's output, and a job it says blocked has the state blocked; a terminal on stderr hears each change", None),
+    row(None, "notify-url", Some("URL"), FlagKind::Supported,
+        "events, with --status-protocol: POST each blocked event to the http(s) URL, as JSON, or as ntfy's text for an ntfy host; 5 s each, once more on a failure; no line shows more than the host", None),
     row(None, "files", Some("GLOB"), FlagKind::Supported,
         "fetch: also the files of this pattern of sh in the host's home directory, under DIR/files", None),
     row(None, "json", None, FlagKind::Supported,

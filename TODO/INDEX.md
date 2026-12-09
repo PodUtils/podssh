@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1116 entries: 22 open, 18 partial, 20 blocked, 1056 done.**
+**1117 entries: 20 open, 18 partial, 20 blocked, 1059 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 7 | 4 | 5 | 137 | 153 |
-| P2 | 13 | 11 | 7 | 396 | 427 |
+| P1 | 6 | 4 | 5 | 138 | 153 |
+| P2 | 12 | 11 | 7 | 398 | 428 |
 | P3 | 2 | 3 | 8 | 519 | 532 |
-| **All** | 22 | 18 | 20 | 1056 | 1116 |
+| **All** | 20 | 18 | 20 | 1059 | 1117 |
 
 ## Entries
 
@@ -1162,7 +1162,7 @@ repository and CI).
 | [T-1153](resume.md) | P0 | S | M10 | defect | done | A resume attempt must not block the next one: a connect time under the retry interval, and a capped sweep of the fallbacks |
 | [T-1154](reverse.md) | P1 | S | M10 | defect | done | A node that meets 409 keeps trying while its pair is valid, and says how long the relay has held the slot |
 | [T-1155](reverse.md) | P1 | M | M10 | feature | blocked | A node that presents the pair's node token takes over its own previous socket at the relay |
-| [T-1156](multi.md) | P1 | S | M10 | defect | open | `podssh mux start` takes the flags of a node: `--pair-file`, `--client-key`, `--node-key`, `--no-e2e` and `--no-resume` |
+| [T-1156](multi.md) | P1 | S | M10 | defect | done | `podssh mux start` takes the flags of a node: `--pair-file`, `--client-key`, `--node-key`, `--no-e2e` and `--no-resume` |
 | [T-1157](multi.md) | P1 | S | M10 | feature | open | A neutral process title for the child that a detached run leaves, so that a monitor on the process name does not kill it |
 | [T-1158](roads.md) | P1 | M | M10 | feature | open | The quick tunnel's relay leg: the edge's HTTP/2 connection inside a WebSocket to the relay, for a host that reaches TCP 80 and 443 alone |
 | [T-1159](roads.md) | P1 | S | M10 | defect | done | A quick tunnel's name is printed after an edge registered it; with no edge, the node exits 69 before printing, naming the relay |
@@ -1176,8 +1176,8 @@ repository and CI).
 | [T-1167](forwarding.md) | P1 | S | M10 | feature | done | A forward that keeps its listener through a loss by default, with one line for each state change |
 | [T-1168](forwarding.md) | P1 | M | M10 | feature | open | `podssh forward open`: ask the host which ports its processes listen on, and forward the chosen one |
 | [T-1169](forwarding.md) | P1 | M | M10 | feature | done | `podssh open FILE` or `podssh open URL` and a `$BROWSER` shim: a remote link or file opens on the client, and an OAuth callback returns |
-| [T-1170](multi.md) | P2 | S | M10 | feature | open | `podssh job events NAME`: JSON lines of a job's states, its child's exit and its forwards |
-| [T-1171](multi.md) | P2 | S | M10 | feature | open | A notification hook when a job reports `blocked`, and OSC 7501 emitted only when asked |
+| [T-1170](multi.md) | P2 | S | M10 | feature | done | `podssh job events NAME`: JSON lines of a job's states, its child's exit and its forwards |
+| [T-1171](multi.md) | P2 | S | M10 | feature | done | A notification hook when a job reports `blocked`, and OSC 7501 emitted only when asked |
 | [T-1172](copy.md) | P2 | M | M10 | feature | open | An inbox for each session: a terminal or `podssh cp` puts a file on the host and gets its path |
 | [T-1173](ws.md) | P2 | S | M10 | feature | open | The client's defaults for a web app's look: a browser-shaped HTTP/2 and Encrypted Client Hello where the host has a record |
 | [T-1174](ws.md) | P2 | M | M10 | feature | blocked | Padding on by default: the e2e record layer uses `pod-shape` |
@@ -1192,3 +1192,4 @@ repository and CI).
 | [T-1183](ssh.md) | P3 | M | M10 | defect | open | The warning of a direct road after the relays can name the relay where a forwarder carried the session |
 | [T-1184](forwarding.md) | P2 | M | M10 | feature | open | A kept forward tries again at once when the host's route changes, not at its next wait |
 | [T-1185](forwarding.md) | P2 | S | M10 | chore | open | A session test of `podssh open`: a localhost URL through OpenSSH's sshd, `BROWSER`, and tmux's passthrough |
+| [T-1186](multi.md) | P2 | S | M10 | defect | open | The hook's URL of `job events` from a file or a variable, never only in argv |

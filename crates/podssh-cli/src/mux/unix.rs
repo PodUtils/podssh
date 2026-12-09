@@ -61,6 +61,11 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
         if let Err(why) = place::keep_host(&path, &host) {
             let _ = writeln!(err, "podssh mux: {why}; podssh mux list names this mux by its key");
         }
+        if let Some(line) = super::took::record(&args.ssh) {
+            if let Err(why) = place::keep_flags(&path, &line) {
+                let _ = writeln!(err, "podssh mux: {why}; mux check -v cannot name the flags of this mux");
+            }
+        }
         let _ = writeln!(out, "{}", path.display());
     }
     code
@@ -122,6 +127,7 @@ pub(super) fn exec(args: &MuxArgs, command: &str, _out: &mut dyn Write, err: &mu
             Ok(mux) => mux,
             Err(code) => return code,
         };
+        said_flags(args, &path, host, err);
         let tty = args.ssh.tty > 0;
         let request = SessionRequest {
             tty,
@@ -191,9 +197,21 @@ pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) ->
     match alive(&path, err) {
         Some(pid) => {
             let _ = writeln!(out, "running\t{pid}\t{}", path.display());
+            said_flags(args, &path, host, err);
             0
         }
         None => no_mux(host, &format!("nothing answers on {}", path.display()), err),
+    }
+}
+
+/// At `-v`, the node's flags that the mux of `host` took at its start, as
+/// one line on stderr (T-1156); none when it took none.
+fn said_flags(args: &MuxArgs, path: &Path, host: &str, err: &mut dyn Write) {
+    if args.ssh.verbose == 0 {
+        return;
+    }
+    if let Some(words) = place::flags_of(path).as_deref().and_then(super::took::shown) {
+        let _ = writeln!(err, "podssh mux: the mux of {host} took {}", podssh_ws::text::plain(&words));
     }
 }
 
