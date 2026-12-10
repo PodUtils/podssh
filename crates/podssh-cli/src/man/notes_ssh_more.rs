@@ -69,7 +69,10 @@ pub(super) const MORE: &[&str] = &[
      relay keeps its connection to the server while this host's link is lost. A new link resumes the session where it \
      was, for as long as the relay keeps it, 10 minutes by default. The new link goes to the same relay, or to the \
      process that its /relays.json names as forward.host; one line tells of each loss and \
-     each resume. SSH's keepalives are off unless ServerAliveInterval is given, as the layer's heartbeat finds a dead \
+     each resume. -v names the road of the first link, over a WebSocket or on the HTTP road where the way refuses \
+     the upgrade, and of each later link whose road differs; it does not say which of HTTP/2, QUIC or the upgrade of \
+     HTTP/1.1 carries a link's WebSocket, as the layer's links do not tell it. SSH's keepalives are off unless \
+     ServerAliveInterval is given, as the layer's heartbeat finds a dead \
      link. -4 and -6 hold for each link. A host that offers none takes the contract's road, as podssh proxy does, with \
      one line under PODSSH_RELAY_LAYER=yes alone. So does a host that has no room for a new resumable session, with \
      one line. So does a host whose first link fails for a reason that another host may not share; so does \
