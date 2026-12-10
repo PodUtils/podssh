@@ -169,10 +169,7 @@ const PROBE_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// or its header names), so a body mentioning "token" is never taken for the
 /// relay's own refusal.
 pub fn body_names_access(body: &str) -> bool {
-    let lower = body.to_ascii_lowercase();
-    lower.contains("cloudflare access")
-        || lower.contains(podssh_ws::cloudflare::LOGIN_PATH)
-        || lower.contains("cf-access-")
+    podssh_ws::access::names_access(body)
 }
 
 /// Whether an HTTP refusal `(status, body)` from a relay host is Cloudflare

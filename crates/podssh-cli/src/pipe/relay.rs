@@ -87,12 +87,10 @@ pub async fn open(road: &Road<'_>, host: &str, port: u16, say: &mut dyn FnMut(&s
     };
     // A name that did not resolve is said by its kinds (T-1120); a host
     // that a note named is not said again (T-1126).
-    for line in heard.words(&failure, &target) {
-        say(&line);
-    }
+    let lines = heard.words(&failure, &target);
     // The HTTP road at a host whose upgrade the way refused, as `proxy`
-    // and `ssh` take it (T-319).
-    match crate::http_road::after_relay_end(&failure, road.relays, road.trust, (host, port), say).await {
+    // and `ssh` take it (T-319); the lines wait for it (T-1258).
+    match crate::http_road::after_relay_end(&failure, road.relays, road.trust, (host, port), &lines, say).await {
         Some(Ok((end, _host))) => Ok(end),
         Some(Err(code)) => Err(code),
         None => Err(crate::cleartext_end::code(&failure)),

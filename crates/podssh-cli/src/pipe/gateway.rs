@@ -77,8 +77,8 @@ async fn relay(host: &str, port: u16, settings: &Settings, say: &mut dyn FnMut(&
 /// a limit that passed is 504.
 pub(crate) fn relay_status(last: &OpenError, first: &str) -> (u16, String) {
     match last {
-        OpenError::Connect { error: ConnectError::Refused { status: 400 | 403, body }, .. }
-            if podssh_relay::open::is_policy_refusal(body) =>
+        OpenError::Connect { error: ConnectError::Refused { status, body }, .. }
+            if podssh_relay::open::way::policy(*status, body) =>
         {
             (403, body.clone())
         }

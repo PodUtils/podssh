@@ -13,7 +13,8 @@ pub(super) fn blocks() -> Vec<Block> {
         "For a proxy that ends TLS for the relay's name, refuses the WebSocket upgrade and still carries plain \
          HTTPS requests. The road is taken when each relay host failed and the way to one of them refused the \
          upgrade. That refusal is a page of the proxy's, or a 426 of a relay that got the request with its Upgrade \
-         taken off. podssh ssh, each command that reaches a server as it does, and podssh proxy then carry the \
+         taken off. podssh says a proxy's page as the way's refusal, with no HTML of it; the relay's own refusal keeps \
+         its words. The lines of that refusal are said only where the road then fails. podssh ssh, each command that reaches a server as it does, and podssh proxy then carry the \
          session over requests of HTTP/1.1 to that host. podssh relay serve serves the road, with the same token, \
          the same targets and the same limits as the WebSocket road. The split form comes first, on two \
          connections on this road alone: the bytes up in numbered batches of {batch} KiB at most, one POST after \

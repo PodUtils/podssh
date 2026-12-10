@@ -85,8 +85,9 @@ pub fn about_the_target(e: &OpenError) -> bool {
         // The relay dials the target before its upgrade: its 502 is the
         // target's, as the record of failures takes it.
         OpenError::Connect { error: ConnectError::Refused { status: 502, .. }, .. } => true,
-        OpenError::Connect { error: ConnectError::Refused { status: 400 | 403, body }, .. } => {
-            podssh_relay::open::is_policy_refusal(body)
+        // A proxy's page that says "blocked" is no word of the relay's (T-1258).
+        OpenError::Connect { error: ConnectError::Refused { status, body }, .. } => {
+            podssh_relay::open::way::policy(*status, body)
         }
         _ => false,
     }
