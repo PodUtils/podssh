@@ -52,7 +52,7 @@ pub fn held_back(
     Some(format!(
         "{}: QUIC (UDP port {port}) is not raced: its hello cannot be sealed, and {} sends no plain hello",
         relay.host,
-        ech::STRICT
+        ech::strict_words()
     ))
 }
 

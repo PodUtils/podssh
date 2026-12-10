@@ -40,7 +40,7 @@ fn verdict_of(host: &str, choice: Choice, outcome: Option<Outcome>) -> Verdict {
         None => Verdict::Unknown { why: format!("not measured: no connection to {host} was made (ECH {word})") },
         // The why of a strict failure names its host already: one prefix.
         Some(outcome @ Outcome::Strict(_)) => {
-            let words = outcome.words(ech::STRICT);
+            let words = outcome.words(&ech::strict_words());
             let named = if words.starts_with(&format!("{host}:")) { String::new() } else { format!("{host}: ") };
             Verdict::Failed { detail: format!("{word}: {named}{words}") }
         }
@@ -53,7 +53,7 @@ fn verdict_of(host: &str, choice: Choice, outcome: Option<Outcome>) -> Verdict {
         },
         Some(outcome) => {
             let record = record(&outcome);
-            Verdict::Ok { detail: format!("{word}: {host}: {record}; {}", outcome.words(ech::STRICT)) }
+            Verdict::Ok { detail: format!("{word}: {host}: {record}; {}", outcome.words(&ech::strict_words())) }
         }
     }
 }

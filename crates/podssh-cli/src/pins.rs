@@ -5,7 +5,7 @@
 //! connecting somewhere else. Each command that reaches the relay starts
 //! here, so a settings file that cannot be read is refused here (78).
 
-use podssh_ws::ech::Choice;
+use podssh_ws::ech::{Choice, Source};
 
 use crate::relay_settings::Refusal;
 
@@ -50,10 +50,11 @@ fn install(flag: Option<&str>, faults: &mut Vec<Refusal>) -> Result<(), Refusal>
     podssh_ws::resolve::set_pins(pins);
     // Encrypted Client Hello: the variable's or the file's word, else auto
     // (T-642, T-1173).
-    podssh_ws::ech::set_choice(ech_choice(file).unwrap_or_else(|refusal| {
+    let (choice, source) = ech_choice(file).unwrap_or_else(|refusal| {
         faults.push(refusal);
-        Choice::Auto
-    }));
+        (Choice::Auto, Source::Variable)
+    });
+    podssh_ws::ech::set_choice_from(choice, source);
     // The lists that it read, kept across runs in the cache (T-1266).
     podssh_ws::ech::keep_in(podssh_relay::cache::candidate_dirs());
     // The words of the roads' variables, read here and not where a road is
@@ -76,13 +77,15 @@ fn install(flag: Option<&str>, faults: &mut Vec<Refusal>) -> Result<(), Refusal>
 /// file's `ECH`, else `auto` (T-1173): sealed where the host publishes a
 /// list, a plain hello where it has none. A word of either that is none of
 /// its own is a configuration error, before anything connects.
-fn ech_choice(file: &crate::settings::Defaults) -> Result<Choice, Refusal> {
+/// The source goes beside it, so that a strict refusal names the way the
+/// user asked (T-1284).
+fn ech_choice(file: &crate::settings::Defaults) -> Result<(Choice, Source), Refusal> {
     if let Some(choice) = podssh_ws::ech::choice_from_env().map_err(Refusal::config)? {
-        return Ok(choice);
+        return Ok((choice, Source::Variable));
     }
-    let Some(value) = &file.ech else { return Ok(Choice::Auto) };
+    let Some(value) = &file.ech else { return Ok((Choice::Auto, Source::Variable)) };
     Choice::parse(Some(value.text.as_str()))
-        .map(|choice| choice.unwrap_or(Choice::Auto))
+        .map(|choice| (choice.unwrap_or(Choice::Auto), Source::File(Some(value.at.clone()))))
         .map_err(|why| Refusal::config(format!("{}: ECH {:?}: {why}", value.at, value.text)))
 }
 

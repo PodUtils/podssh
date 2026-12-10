@@ -5466,3 +5466,38 @@ FILE` for the file; one function in `ech.rs` that each user of the constant call
 ## Prove
 
 `cargo test -p podssh-ws --lib ech`: the table of the two sources and their words.
+
+## Correction
+
+2026-12-10, read at the code (a drafting agent). The Premise holds, with more users of the words: `open::strict_said`,
+`ech::quic_held_by`, `ech::stream_held_by` and `doctor/cleartext.rs`'s `OFF` (T-1275 to T-1282) say them too. The
+file's reader is `pins.rs`'s `ech_choice`; the choice is kept by `ech::set_choice`, with no record of its source. The
+manual's sentences that say `PODSSH_ECH=strict` describe the variable, and stay.
+
+## Decision
+
+2026-12-10. `ech.rs` keeps the source beside the choice: `enum Source { Variable, File(Option<String>) }` in a static
+next to `CHOICE`, set by `set_choice_from(choice, source)` (`set_choice` is `Variable`, which a library's caller
+and `set_mode` mean). `strict_words()` gives `PODSSH_ECH=strict`, or `ECH strict (FILE:LINE)` (the place that the
+settings reader keeps in `Value::at`), or `ECH strict (the settings file)` where the place is unknown. The constant
+`STRICT` is removed, so that no user keeps the old words; each calls `strict_words()`. Lost: (a) a bool "from the
+file" beside the choice (cannot carry the place); (b) the file's path alone (`Value::at` has the line, and a path
+with no line is no better); (c) keeping the constant and patching each line by a replace in `pins.rs` (a second
+copy of the words, and a line that a new fix adds says the wrong thing again); (d) the source inside `Choice` (a
+`Copy` enum that `choice_for` compares with pod-tls's mode in many places). The tests that pin `PODSSH_ECH=strict`
+run with no source set, where the variable's words are right; they stay. The table test is pure
+(`Source::strict_words`), as the process's source is a global that a parallel test must not set.
+
+## Done
+
+2026-12-10. Draft, UNVERIFIED: nothing was built or run. Files: `crates/podssh-ws/src/ech.rs` (`Source`,
+`strict_words`, `set_choice_from`; the lines of `quic_held_by` and `stream_held_by`), `ech_tests.rs` (the table),
+`tls.rs` (`Words::ech_strict`), `crates/podssh-cli/src/pins.rs` (`ech_choice` returns the source),
+`doctor/cleartext.rs` (`off()`), `doctor/ech.rs`, `crates/podssh-relay/src/open.rs`, `quic_road.rs`,
+`quick/quic.rs`. UNVERIFIED: the risk that pod-tls's `Words` is made at the context's first use, so a context made
+before `set_choice_from` keeps the variable's words in a handshake's failure; check that `pins.rs`'s setup is the
+first use of `tls::context()`, else the file's words reach only podssh's own lines. Wanted: `cargo test -p podssh-ws
+--lib ech`, `cargo test -p podssh-relay --lib`, `cargo test -p podssh-cli --lib doctor`, `cargo test -p podssh-cli
+--test rank_strict`; clippy `-D warnings`; by hand a settings file with `ECH strict`, no `PODSSH_ECH`, `podssh ssh`
+to a name that publishes no list: the line names `ECH strict (FILE:LINE)`. No manual sentence changed, so no
+regeneration of the llms files.

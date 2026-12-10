@@ -69,7 +69,7 @@ fn words() -> Words {
         app: "podssh".into(),
         replace_roots: "--ca-file FILE or SSL_CERT_FILE".into(),
         add_roots: Some(format!("{} next to the binary", crate::bundle::BUNDLE_FILE_NAME)),
-        ech_strict: crate::ech::STRICT.into(),
+        ech_strict: crate::ech::strict_words(),
     }
 }
 
