@@ -154,7 +154,8 @@ pub fn checked(n: usize, rule: &super::policy::Rule) -> Result<Vec<String>, Stri
             said.push(format!("rule {n}: the \"ssh\" word {word:?} is given twice"));
         }
         if word != "root" && word.eq_ignore_ascii_case("root") {
-            let why = "account names are case-sensitive, so it is an account of that name and not uid 0; root is the word";
+            let why =
+                "account names are case-sensitive, so it is an account of that name and not uid 0; root is the word";
             said.push(format!("rule {n}: the \"ssh\" word {word:?}: {why}"));
         }
     }

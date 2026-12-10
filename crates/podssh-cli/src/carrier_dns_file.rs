@@ -121,8 +121,7 @@ pub(super) fn settings_of(get: &dyn Fn(&str) -> Option<String>) -> Result<DnsSet
         settings.hold = settings.hold.min(settings.query_timeout / 2);
     }
     if let Some(value) = get("poll-max") {
-        settings.poll_max =
-            seconds("poll-max", &value, POLL_MOST).map_err(|e| ("poll-max", e))?.max(settings.poll_min);
+        settings.poll_max = seconds("poll-max", &value, POLL_MOST).map_err(|e| ("poll-max", e))?.max(settings.poll_min);
     }
     if let Some(value) = get("answer") {
         settings.answer = whole("answer", &value, 512, ANSWER_MOST, " bytes").map_err(|e| ("answer", e))? as u16;
@@ -261,12 +260,13 @@ pub(crate) fn read(file: &str) -> Result<Spec, Refusal> {
         },
         None => (Resolver::System, None),
     };
-    let listen = match get("listen") {
-        Some(text) => Some(text.trim().parse::<SocketAddr>().map_err(|_| {
-            fault("listen", format!("listen {}: give IP:PORT, as 0.0.0.0:53", visible(&text, SHOWN)))
-        })?),
-        None => None,
-    };
+    let listen =
+        match get("listen") {
+            Some(text) => Some(text.trim().parse::<SocketAddr>().map_err(|_| {
+                fault("listen", format!("listen {}: give IP:PORT, as 0.0.0.0:53", visible(&text, SHOWN)))
+            })?),
+            None => None,
+        };
     let near = |name: &str| -> PathBuf {
         let given = PathBuf::from(name);
         match path.parent() {

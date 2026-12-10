@@ -120,7 +120,8 @@ fn a_login_is_granted_only_by_a_rule_ssh_of_a_trusted_document_for_a_member() {
                 assert!(!why.contains('\n'), "{what}: one line");
                 // Only a member that no rule lets in is told the rule that
                 // would; the document's state is the node's word alone.
-                let by_rule = !["cannot be trusted", "lets no login", "too old", "ended"].iter().any(|s| why.contains(s));
+                let by_rule =
+                    !["cannot be trusted", "lets no login", "too old", "ended"].iter().any(|s| why.contains(s));
                 assert_eq!(told.is_some(), by_rule, "{what}: {told:?}");
                 if let Some(told) = told {
                     for part in [r#"{"from": [""#, r#"], "to": [""#, r#"], "ssh": [""#] {

@@ -57,7 +57,10 @@ fn a_policy_is_tested_diffed_and_set_only_when_its_cases_hold() {
     );
     let (rc, out, _) = says(&["net", "policy", "test", &ghost]);
     assert_eq!(rc, 65, "{out}");
-    assert!(out.starts_with("FAIL\tghost -> lab: allow, no answer: FROM ghost") && out.contains("ok\tci -> lab"), "{out}");
+    assert!(
+        out.starts_with("FAIL\tghost -> lab: allow, no answer: FROM ghost") && out.contains("ok\tci -> lab"),
+        "{out}"
+    );
     let empty = write("empty.json", r#"{"expect": []}"#);
     let (rc, _, err) = says(&["net", "policy", "test", &empty]);
     assert_eq!(rc, 65, "{err}");
