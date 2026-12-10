@@ -77,7 +77,8 @@ pub async fn reach(
 /// The exit code of a server that carried nothing, as `proxy` exits: 64
 /// for a target that TUIC cannot name, 77 for a connection that the server
 /// closed (a UUID or a password that it did not take), else 69, a probe of
-/// UDP with no answer among them.
+/// UDP with no answer among them, and `PODSSH_ECH=strict`, as a TCP road's
+/// TLS refused under it exits (T-1262).
 pub fn exit_code(e: &TuicError) -> i32 {
     match e {
         TuicError::Target(_) => EX_USAGE,
@@ -96,5 +97,6 @@ mod tests {
         assert_eq!(exit_code(&TuicError::Closed { code: 0, reason: String::new() }), EX_NOPERM);
         assert_eq!(exit_code(&TuicError::NoUdp("silent".into())), EX_UNAVAILABLE);
         assert_eq!(exit_code(&TuicError::TargetEnded), EX_UNAVAILABLE);
+        assert_eq!(exit_code(&TuicError::Strict("sealed".into())), EX_UNAVAILABLE);
     }
 }

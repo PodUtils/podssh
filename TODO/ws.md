@@ -4962,7 +4962,7 @@ reads the mode of ECH.
 
 ## Premise
 
-`crates/podssh-ws/src/hysteria/tls.rs:97` and `crates/podssh-ws/src/tuic/mod.rs:143` call `pod_quic::connect::tls`;
+`crates/podssh-ws/src/hysteria/tls.rs:97` and `crates/podssh-ws/src/tuic/mod.rs:152` call `pod_quic::connect::tls`;
 `crates/podssh-relay/src/quick/quic.rs:1` is the quick tunnel over QUIC; `crates/podssh-ws/src/ech.rs:170`
 (`wanted`) is the rule that the TCP roads follow, and no one of the three calls it.
 
@@ -4974,7 +4974,82 @@ road gives, and the manual says it. The quick tunnel's node takes its HTTP/2 roa
 does where UDP is not allowed, and says why once. A table test pins the rule of the three roads, as T-1259's table
 pins the relay's. Later, a sealed hello on QUIC, when rustls's QUIC can carry one: ask podcrates (`pod-quic`).
 
+## Decision
+
+2026-12-10, read at the code.
+
+1. **One rule, podssh-ws's:** `ech::quic_held` (`crates/podssh-ws/src/ech.rs:186`), pod-tls's `Ech::wanted` under
+   `strict` (the rule of the TCP roads, `crates/podssh-ws/src/ech.rs:170`): where it holds, a road over QUIC sends
+   nothing, as its hello cannot be sealed. Hysteria's and TUIC's `open` call it right after the target's check
+   (`crates/podssh-ws/src/hysteria/mod.rs:141`, `crates/podssh-ws/src/tuic/mod.rs:139`), before the proxy, the name
+   and the probe: no packet goes. The trust is the run's (`--ca-file` or none), for a link with `pinSHA256` too, as
+   its hello names `sni` as plainly. An address or a name of one label goes, as a TCP road's plain hello would.
+   Lost: a check in the CLI's `reach`, which `pipe` and `doctor` (they call `open` too) would pass; a refusal only
+   where no list is published, as the TCP road refuses after its read: QUIC cannot seal even where a list is, so the
+   read would cost a lookup for nothing; and a refusal of the run (78) where `strict` meets `--hysteria` or `--tuic`:
+   a server by address may go, and the next server of the file may be one.
+2. **The line and the code:** `HysteriaError::Strict` and `TuicError::Strict`, "the Hysteria 2 server
+   hysteria2://H:P is not tried: QUIC's hello cannot be sealed and would name SNI in the clear, and PODSSH_ECH=strict
+   sends no plain hello". The code is the `_` arm of each `exit_code` (`crates/podssh-cli/src/hysteria/reach.rs:83`,
+   `crates/podssh-cli/src/tuic/reach.rs:86`): 69 for `proxy` and `pipe`, 255 for `ssh`, the code of a strict refusal
+   on a TCP road (pod-tls's failure of class `Unavailable`, a `ConnectError::Tls`: the relay's 69, and Trojan's and
+   VLESS's `_` arm, `crates/podssh-cli/src/trojan/reach.rs:86`). Each server gives its line and the next is tried.
+   Lost: 78, as the same settings serve a server by address; 77, as no peer refused anything.
+3. **The quick tunnel keeps its roads** (see the Correction): no road to the edge seals its hello, HTTP/2's no more
+   than QUIC's, and the edge's trust is its own roots, outside the rule. Under `strict` the node says so once a run
+   (`quic::strict_note`, `crates/podssh-relay/src/quick/quic.rs:54`, said by `edge_roads`,
+   `crates/podssh-cli/src/node_quick_roads.rs:37`), and the table's row of a caller's trust pins the edge outside the
+   rule. Lost: HTTP/2 in place of QUIC, which would hide nothing and cost the faster road; a refusal of the node under
+   `strict`, which would end a tunnel to hide no name, where the manual already leaves a TLS of a caller's own roots
+   plain.
+4. **The table** (`strict_ech_holds_back_each_quic_hello_that_was_to_be_sealed`,
+   `crates/podssh-ws/src/ech_tests.rs:79`): each road (Hysteria, TUIC, the edge) under each mode, with a name, an
+   address, a name of one label, the run's trust, a CA file and a caller's trust, on an `Ech` of its own for each row
+   (`quic_held_by`), so that no row reads the process's mode. Beside it, each error's line (the tests of
+   `crates/podssh-ws/src/hysteria/mod.rs` and `crates/podssh-ws/src/tuic/mod.rs`), each code (of each `reach`), and
+   the edge's note
+   (`strict_ech_leaves_the_edge_s_quic_and_says_why` in `crates/podssh-relay/src/quick/quic.rs`).
+
+The ask of the main session's COORD issue `(to podcrates)`: a sealed hello on QUIC. In `pod-quic`,
+`connect::tls` takes an ECH configuration where rustls's QUIC can carry one (to be measured); in `pod-tls`, the sealed
+configuration that `ech::road` builds for TCP (`config::sealed`, private at `v0.92.0`) and the read of a name's list
+(`Cache::lookup`) offered to a caller of QUIC. Then a QUIC road seals where a list is published, `quic_held` holds back
+only a name with none (as the TCP rule refuses), and T-1259's ask of `pod-relay` takes the same.
+
 ## Prove
 
-`cargo test -p podssh-ws --lib hysteria tuic` and `cargo test -p podssh-relay --lib quick` (the table); by hand,
-`PODSSH_ECH=strict podssh ssh` over a `hysteria://` server on the loopback: the line, the code, no UDP sent.
+`cargo test -p podssh-ws --lib ech` (the table); `cargo test -p podssh-ws --features quic --lib hysteria` and
+`--lib tuic` (the lines); `cargo test -p podssh-relay --features quick --lib quick::quic` (the edge);
+`cargo test -p podssh-cli`; by hand, `PODSSH_ECH=strict podssh ssh` and `proxy` over a `hysteria2://` server on the
+loopback whose link names `sni=h.example.dev`: the line, the code (255, 69), no UDP sent; the same with `--tuic`.
+
+## Correction
+
+2026-12-10. The Premise holds for Hysteria and TUIC. For the quick tunnel, the hello is plain, but it is not one that
+`strict` was to seal: the edge's TLS takes cloudflared's roots beside podssh's on each road, HTTP/2's as a caller's
+trust (`crates/podssh-relay/src/quick/edge.rs:170`, which pod-tls's rule never seals) over `connect_over`
+(`crates/podssh-relay/src/quick/edge.rs:188`, a TLS over an open stream, plain under each mode), QUIC's with the same
+roots (`crates/podssh-relay/src/quick/quic.rs:112`). So the HTTP/2 road is no sealed road: its hello names
+`h2.cftunnel.com` as QUIC's names `quic.cftunnel.com`. The Approach's HTTP/2 in place of QUIC changes to Decision 3:
+the node keeps its roads and says why once. The Prove's commands are each one filter, with the features of the roads
+(`quic`, `quick`).
+
+## Done
+
+Draft, UNVERIFIED (2026-12-10, branch `w-t1262`). Files: `crates/podssh-ws/src/ech.rs` (`quic_held`,
+`quic_held_by`, `Ech` re-exported), `crates/podssh-ws/src/ech_tests.rs` (ECH-4, the table),
+`crates/podssh-ws/src/hysteria/mod.rs` and `crates/podssh-ws/src/tuic/mod.rs` (the check before the probe, the
+variant `Strict`, its line), `crates/podssh-cli/src/hysteria/reach.rs` and `crates/podssh-cli/src/tuic/reach.rs` (the
+code, 69), `crates/podssh-relay/src/quick/quic.rs` (`strict_note`, its test),
+`crates/podssh-cli/src/node_quick_roads.rs` (the note, once a run), the manual (`crates/podssh-cli/src/man/facts/roads.rs`, PODSSH_ECH, at 500 lines still;
+`crates/podssh-cli/src/man/notes_hysteria.rs`, `crates/podssh-cli/src/man/notes_tuic.rs`), `docs/cli.md` (ECH, the
+Hysteria and TUIC sections), `docs/STATUS.md`; citations moved by hand in `TODO/roads.md` and `docs/design.md`. The
+main session runs: `cargo test -p podssh-ws --lib ech` (UNVERIFIED); `cargo test -p podssh-ws --features quic --lib
+hysteria`, `--lib tuic` and `--test hysteria --test tuic` (UNVERIFIED; the tests set no ECH, so they go as before);
+`cargo test -p podssh-relay --features quick --lib quick::quic` (UNVERIFIED); `cargo test -p podssh-cli` (UNVERIFIED:
+`hysteria::reach`, `tuic::reach`, the manual's words of 25 and its other text rules); the gate's two clippy lines of
+`podssh-relay` (with `--features serve,plain-ws,quick,quic`) and the workspace's; `podssh man --llms index >
+llms.txt` and `podssh man --llms full > llms-full.txt`; `cargo todo remap docs/cli.md` (the ECH paragraph grew by 4
+lines, each road's section by 1; a range over the ECH paragraph is listed for review), then `cargo todo check` and
+`python scripts/check-repo.py`; by hand, the Prove's runs (UNVERIFIED), and `PODSSH_ECH=strict podssh node
+--quick-tunnel` says the note once. Then the COORD issue of the Decision.

@@ -606,7 +606,11 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   none, a reset, no answer within 10 s) goes on with a plain hello, which
   names the host, and the name is left alone for 5 minutes. `strict` sends
   no plain hello to a name that was to be sealed: the connection fails, with
-  why. Under `auto` no record is read for a name of a reserved suffix
+  why; a server of `--hysteria` or `--tuic` whose `sni` is such a name is not
+  tried, and nothing is sent (69), as QUIC's hello is never sealed (T-1262).
+  The quick tunnel's node names the edge on each road, QUIC's and HTTP/2's,
+  as its TLS takes cloudflared's own roots, and says so once under `strict`.
+  Under `auto` no record is read for a name of a reserved suffix
   (`.test`, `.example`, `.invalid`, `.localhost`, `.local`, `.internal`,
   `.lan`, `.home.arpa`, `.onion`, `.alt`, and `example.com`, `.net`,
   `.org`) or for a name that `--relay-addr` or `PODSSH_RELAY_ADDR` pins, and
@@ -1838,6 +1842,8 @@ does, and `proxy`; `doctor --hysteria FILE` checks each server.
 - QUIC on `pod-quic`'s noq with podssh's provider, TLS 1.3 with the ALPN
   `h3`, checked for `sni` with podssh's trust (`--ca-file`), or by
   `pinSHA256`: the server's own certificate alone, by the SHA-256 of its DER.
+  Under `PODSSH_ECH=strict` a server whose `sni` is a dotted name (no
+  address) is not tried, and nothing is sent (69): QUIC's hello is never sealed.
   Then HTTP/3's control stream and `POST /auth` (QPACK's static table, the
   status read in Huffman's code of digits): any status but 233 is a
   credential that the server did not take (77). Each session is its own
@@ -9183,7 +9189,9 @@ on).
   `HTTPS_PROXY`, and `-v` says so.
 - QUIC on noq (`pod_quic::connect`) with podssh's provider, TLS 1.3 checked
   for `sni` (else HOST) with podssh's trust (`--ca-file`), ALPN `h3` unless
-  the link names others. `Authenticate` on a unidirectional stream: the
+  the link names others; under `PODSSH_ECH=strict` a server whose `sni` is a
+  dotted name (no address) is not tried, and nothing is sent (69): QUIC's
+  hello is never sealed. `Authenticate` on a unidirectional stream: the
   UUID's 16 bytes and 32 bytes of TLS's keying material exporter, with the
   UUID's bytes as its label and the password as its context. `Connect` on a
   bidirectional stream, the session's bytes after it at once; a

@@ -5900,7 +5900,7 @@ code that no command of the default build uses is P2 at most".
 4. doctor: `bind UDP` says only what a bind shows. A new line, `UDP out`, gives the answer and
    its time: with the feature, the QAD round trip to the home relay; in each build where no proxy
    is set, a QUIC handshake to the quick tunnel's edge as `podssh node --quick-tunnel` makes it
-   (`crates/podssh-relay/src/quick/quic.rs:60-68`), and with a proxy set, that the quick tunnel
+   (`crates/podssh-relay/src/quick/quic.rs:77-85`), and with a proxy set, that the quick tunnel
    takes HTTP/2. Each answer is `ok`, as a road with no UDP works; a home relay that does not
    answer is already `FAIL` (`crates/podssh-cli/src/doctor/iroh.rs:93-99`).
 5. `-v` says which answer the road took. The manual's `PODSSH_IROH_UDP`, `docs/design.md`
