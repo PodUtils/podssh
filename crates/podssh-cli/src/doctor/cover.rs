@@ -5,11 +5,13 @@
 //! against another name, a lapsed window and another exporter, and each must
 //! be refused by the name that pod-cover gives it. A cover moves `/health`
 //! and the documents off the public listener, so these lines stand in for the
-//! relay check there.
+//! relay check there. The request and its check are pod-relay's `cover`, the
+//! same as `--cover-credential`'s (T-1265).
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use pod_cover::CredentialError;
+use podssh_relay::cover;
 use podssh_relay::relay::{Relay, RelayList};
 use podssh_relay::token::{self, MintContext};
 use podssh_ws::Trust;
@@ -42,17 +44,24 @@ pub(super) async fn check(report: &mut Report<'_>, name: &str, relays: &RelayLis
     let subject: [u8; 32] = rand::random();
     let now = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0))
         .unwrap_or(i64::MAX);
-    let (credential, issuer) =
-        match podssh_ws::delegated::request_and_verify(&mut tls, token.secret(), subject, name, now).await {
-            Ok(credential) => credential,
-            Err(e) => {
-                report.fail("cover credential", podssh_ws::text::said(&e));
-                return;
-            }
-        };
+    // pod-relay's request and check (T-1265), in the doctor's bound: a
+    // server that never answers the request ends the line, not the run.
+    let asked = cover::request_and_verify(&mut tls, token.secret(), subject, name, now);
+    let (credential, issuer) = match tokio::time::timeout(TIMEOUT, asked).await {
+        Ok(Ok(credential)) => credential,
+        Ok(Err(e)) => {
+            report.fail("cover credential", podssh_ws::text::said(&e));
+            return;
+        }
+        Err(_) => {
+            let secs = TIMEOUT.as_secs();
+            report.fail("cover credential", format!("{name} did not answer the delegate request in {secs} s"));
+            return;
+        }
+    };
     let exporter = {
         let (_, connection) = tls.get_ref();
-        podssh_ws::delegated::client_exporter(connection)
+        cover::exporter(connection)
     };
     let Some(exporter) = exporter else {
         report.fail("cover credential", "the connection kept no exporter to check against");
