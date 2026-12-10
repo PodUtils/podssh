@@ -1293,3 +1293,4 @@ repository and CI).
 | [T-1279](mesh.md) | P2 | S | M10 | defect | open | A member that a rule `ssh` refuses is told nothing, and the node logs nothing, when no key is offered |
 | [T-1280](serve.md) | P2 | S | M10 | defect | open | `serve` writes the node's key under `./.podssh` of the working directory, though the cache is writable |
 | [T-1281](repo.md) | P3 | S | M10 | chore | open | The smaller lines of the eleventh outside pass |
+| [T-1282](ws.md) | P3 | S | M10 | defect | open | Under `PODSSH_ECH=strict`, `chat --irc`'s TLS to the IRC server and `doctor`'s cleartext line keep their old ways |

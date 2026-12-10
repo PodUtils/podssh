@@ -5351,3 +5351,32 @@ By hand, the tester's run: a proxy that ends TLS with its own certificate, `PODS
 --relay-host relay.test:PORT`: one line "PODSSH_ECH=strict sent no plain hello to relay.test, as the read of its HTTPS
 record failed (...)", no cleartext road, 69 (`ssh` 255), and `pipe` carries nothing.
 
+
+# T-1282: Under `PODSSH_ECH=strict`, `chat --irc`'s TLS to the IRC server and `doctor`'s cleartext line keep their old ways
+
+**Source:** T-1272's and T-1275's drafting agent, read at the code beside them, 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Two places that T-1272 and T-1275 did not move: `chat --irc` over a relay session opens TLS to the IRC server with
+`podssh_ws::tls::connect_over`, which pod-tls never seals and never holds back under strict (a plain hello naming the
+IRC server, inside the relay's stream); and `doctor`'s cleartext line still says podssh takes the cleartext road
+under strict, which T-1275 turned off.
+
+## Premise
+
+`crates/podssh-cli/src/chat/irc.rs:180` (`connect_over`); `crates/podssh-cli/src/doctor/relay_checks.rs:87` (`cleartext::check`).
+
+## Approach
+
+`chat --irc` takes the sealed opener (pod-tls's `open` over the relay's stream, or a check of `ech::wanted` that refuses
+under strict with the strict line), and `doctor`'s cleartext line says the road is off under strict.
+
+## Prove
+
+`cargo test -p podssh-cli --lib chat::irc` and `--lib doctor::`: strict refuses the IRC server's plain hello, and doctor's line says the road is off.
