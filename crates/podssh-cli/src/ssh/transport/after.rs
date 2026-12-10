@@ -191,12 +191,14 @@ pub(super) async fn dial(
 
 /// The words of a failed dial as a user line, and, at -v, the words of each
 /// source of a name that did not resolve (T-1120); `--direct`'s too, whose
-/// line quoted the crate's words of each resolver (T-1126).
+/// line quoted the crate's words of each resolver (T-1126). A proxy's page
+/// of markup in its refusal of the CONNECT is said as a page (T-1286): the
+/// CONNECT here names the target, so no `said` of the relay's roads saw it.
 pub(super) fn unsaid(e: &podssh_ws::DialError, log: &Log) -> String {
     if let Some(more) = podssh_ws::unresolved::detail_of(e) {
         log.verbose(&more);
     }
-    podssh_ws::unresolved::said(e)
+    podssh_ws::text::pages_said(&podssh_ws::unresolved::said(e))
 }
 
 /// The line before the direct road's dial: through a proxy, its CONNECT

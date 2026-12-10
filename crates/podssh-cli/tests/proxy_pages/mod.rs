@@ -7,7 +7,9 @@
 //! manual gives it (`proxy` and `pipe` 77 for a proxy's 403, 69 for its
 //! 405). At the upgrade, the bench's proxy ends TLS for the relay's name
 //! and refuses the upgrade with a page of HTML: `ping` and `relay rank`
-//! say the way's line, as every other command does (T-1258).
+//! say the way's line, as every other command does (T-1258). Where the
+//! CONNECT names the target, not the relay, the same rule holds
+//! (T-1286): `ssh --direct` and `ssh --forwarder`.
 
 use crate::http_road_cli_support::{echo_target, run, Bench};
 use crate::refusing_proxy::refusing_proxy_with;
@@ -112,4 +114,35 @@ fn a_proxy_s_page_at_the_upgrade_is_the_way_s_in_ping_and_relay_rank() {
         assert!(said.contains(&way), "{name}: the way's line: {said}");
     }
     assert!(bench.seen.upgrades.load(std::sync::atomic::Ordering::SeqCst) > 0, "the proxy refused an upgrade");
+}
+
+#[test]
+fn a_proxy_s_page_where_the_connect_names_the_target_is_said_as_a_page() {
+    let s = Session::start("proxy-pages-target");
+    let page = format!("403 Forbidden ({})", podssh_ws::text::PROXY_PAGE);
+    // (row, the words after `ssh`, the line that names the road)
+    let rows: [(&str, Vec<&str>, &str); 2] = [
+        ("direct", vec!["--direct"], "127.0.0.1:22"),
+        ("forwarder", vec!["--forwarder", "wss://f.test/?host={host}&port={port}"], "the forwarder"),
+    ];
+    for (row, words, road) in rows {
+        let (proxy, seen) = refusing_proxy_with(403, "Forbidden", "text/html", PAGE);
+        let mut args: Vec<String> = vec!["ssh".into()];
+        args.extend(words.iter().map(|w| w.to_string()));
+        args.extend(["-o", "BatchMode=yes", "git@127.0.0.1", "true"].map(String::from));
+        let mut cmd = command_in(&s.home, &args);
+        for var in crate::throughput_harness::PROXY_VARS {
+            cmd.env_remove(var);
+        }
+        let url = format!("http://127.0.0.1:{proxy}");
+        cmd.env("HTTPS_PROXY", &url).env("https_proxy", &url);
+        for var in ["PODSSH_CLEARTEXT", "PODSSH_LAST_RESORT", "PODSSH_FORWARDER_FALLBACK"] {
+            cmd.env(var, "no");
+        }
+        let ran = run(cmd, Vec::new());
+        let said = format!("{}{}", String::from_utf8_lossy(&ran.out), ran.err);
+        no_page_and_no_relay_blamed(row, &said);
+        assert!(said.contains(road) && said.contains(&page), "{row}: the road's line with a page said: {said}");
+        assert!(!seen.lock().unwrap().is_empty(), "{row}: the CONNECT went to the proxy");
+    }
 }

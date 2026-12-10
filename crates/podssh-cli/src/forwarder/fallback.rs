@@ -149,9 +149,11 @@ pub fn none_carried(target: &str, what: &str, failures: &[String]) -> String {
 }
 
 /// The line of a forwarder that failed: pod-egress's own, which gives the
-/// system's words with no "(os error N)" (T-1120; T-1049 took it off here).
+/// system's words with no "(os error N)" (T-1120; T-1049 took it off here),
+/// and a proxy's page of markup said as a page (T-1286): the CONNECT to a
+/// forwarder is the proxy's refusal, as the relay's is.
 pub fn failed_line(e: &ForwarderError, name: &str) -> String {
-    e.line(name)
+    podssh_ws::text::pages_said(&e.line(name))
 }
 
 /// The stream to `host:port` through the forwarders that the binary names,
@@ -307,6 +309,21 @@ mod tests {
         let line = none_carried("127.0.0.1:22822", "pipe", &failures);
         assert!(line.starts_with("no forwarder carried the pipe to 127.0.0.1:22822: the forwarder a"), "{line}");
         assert!(!line.contains("os error") && line.matches("Connection refused").count() == 4, "{line}");
+    }
+
+    /// A proxy's page in the refusal of the CONNECT to a forwarder is said as
+    /// a page, not echoed (T-1286).
+    #[test]
+    fn a_proxy_s_page_in_a_forwarder_s_line_is_not_echoed() {
+        let refused = podssh_ws::DialError::ProxyRefused {
+            proxy: "127.0.0.1:3128".into(),
+            target: "f.test:443".into(),
+            status: 403,
+            reason: "Forbidden: <!DOCTYPE html><script>x()</script>".into(),
+        };
+        let line = failed_line(&ForwarderError::Connect(ConnectError::Dial(refused)), "wss://f.test/");
+        assert!(line.contains("403 Forbidden (a page of the proxy's)"), "{line}");
+        assert!(!line.contains('<'), "{line}");
     }
 
     /// The fallback follows a relay of podssh's own choice that failed as a
