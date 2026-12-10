@@ -25,6 +25,9 @@ use crate::tls::{self, Trust};
 // The GET over HTTPS: pod-proxy's client with podssh's settings.
 mod get;
 pub use get::{getter, getter_trusting, https_get, https_get_accepting};
+// A relay's TLS with its dial timed apart, for ping and the rank (T-1272).
+mod timed;
+pub use timed::{open_tls_timed, Timed};
 
 /// podssh's way out for `proxy`: its dial, the process's TLS, the read of a
 /// name's HTTPS record through the same proxy, and `podssh/VERSION`.

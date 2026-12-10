@@ -5072,9 +5072,65 @@ Each probe and `ping` session opens through the rule that the other commands tak
 the context's mode), or refuses with the strict line and 69; a table test over each opener of a relay session, with a
 token cached and not, pins it. Where the plain hello is pod-relay's, podssh holds it back and asks podcrates by COORD.
 
+## Decision
+
+2026-12-10, read at the code (a drafting agent).
+
+- **The cause is podssh's, not pod-relay's.** `ping`'s leg (`open` in `crates/podssh-cli/src/ping/relay.rs`, at
+  `1a5385e3`) dialed with `podssh_ws::dial::stream`, then ran `podssh_ws::tls::connect_over` over that stream: a TLS
+  over an open stream, which pod-tls seals under no mode and never holds back under strict (T-1262's Correction).
+  `relay rank`'s probes and a session's rank in its background (`crates/podssh-cli/src/relay_rank_auto.rs`) take the
+  same leg. The mint is pod-relay's (`token::obtain`, then pod-ws's `Way::open_tls`, then `pod_tls::ech::open` in the
+  process's context), so with no token the mint refused; a token of the environment, the cache or a lease skips the
+  mint, and the leg went on to its own plain TLS.
+- **The leg opens by the road of every other command:** `podssh_ws::client::open_tls_timed`
+  (`crates/podssh-ws/src/client/timed.rs`), pod-ws's `Way::open_tls` over podssh's way (its dial, the process's TLS
+  context and its mode of ECH, the reader of HTTPS records), with a dialer that keeps the time of its last dial. So
+  `connect` and `TLS` are still timed apart, a hello is sealed where a session's would be (also under `auto` and
+  `yes`), and under strict the leg fails with pod-tls's own line where a plain hello would go. The read of a name's
+  record, where ECH reads one, comes before the dial and is in neither time; after a sealed hello that failed, the
+  dial timed is the one that carried the session. Lost: (1) a check of `ech::wanted` before `connect_over`, refusing
+  under strict alone: `auto` and `yes` would still send a plain hello where `ssh` seals, so `ping` would measure
+  another road than a session takes; (2) `podssh_ws::ech::open` with the whole time as TLS: the rank's figures and
+  `ping`'s line keep the connect apart from the handshake; (3) a timed opener of pod-relay: none at `v0.93.0`, and
+  none is needed, as the dial is the caller's.
+- **The code:** a strict refusal is a `ConnectError::Tls` of class `Unavailable`; the leg fails with it, and `ping`
+  and `relay rank` already end 69 where no relay host opened. A failure of the way out keeps its old words (`DNS and
+  TCP: ...`, `CONNECT through P: ...`).
+- **Found beside it, repaired here:** `podssh_ws::tls::context_for` (the client of `podssh update --ca-file`) made a
+  TLS context of its own whose ECH started off, so its GETs sent a plain hello under strict; it now takes the
+  process's mode.
+- **The table** is a module of the `relay_rank` test target, `crates/podssh-cli/tests/rank_strict/mod.rs`: `ping`,
+  `relay rank` and `proxy`, each with the token given (`PODSSH_RELAY_TOKEN`), cached (a file of the cache, Unix only,
+  where such a file is read) and minted, through a proxy of the test that refuses each CONNECT and keeps its line:
+  69, the strict line, no token in a line, and no CONNECT that names the relay host; `ping` and `rank` name the
+  token's step only where the mint ran. No COORD: no code of podcrates sent the plain hello.
+
 ## Prove
 
 `cargo test -p podssh-cli --test relay_rank` with a test of strict and a cached token; by hand, the tester's two runs: 69 and the strict line, no `upgrade` at the relay.
+
+## Done
+
+Draft, 2026-12-10, **UNVERIFIED** (no build here). Files: `crates/podssh-ws/src/client/timed.rs` (new),
+`crates/podssh-ws/src/client.rs`, `crates/podssh-ws/src/tls.rs`, `crates/podssh-cli/src/ping/relay.rs`,
+`crates/podssh-cli/tests/relay_rank.rs`, `crates/podssh-cli/tests/rank_strict/mod.rs` (new). The main session runs:
+
+```sh
+cargo fmt -p podssh-ws -p podssh-cli -- --check
+cargo test -p podssh-ws --lib client::timed
+cargo test -p podssh-cli --test relay_rank      # rank_strict's table, and the rank against the stand-in
+cargo test -p podssh-cli --test ping            # the leg's steps against the stand-in, unchanged
+cargo test -p podssh-cli --lib ping
+cargo test -p podssh-cli --lib relay_rank
+cargo clippy -p podssh-ws -p podssh-cli --all-targets -- -D warnings
+cargo todo remap crates/podssh-ws/src/client.rs crates/podssh-ws/src/tls.rs crates/podssh-cli/src/ping/relay.rs
+```
+
+By hand, the tester's two runs against `podssh relay serve` on the loopback with a token in the cache:
+`PODSSH_ECH=strict podssh relay rank --relay-host relay.test:PORT --ca-file CA --rounds 1 --count 1 --target
+127.0.0.1:2222` and `PODSSH_ECH=strict podssh ping` the same: 69, the strict line, no `upgrade` in the relay's log;
+without strict, both measure as before (`TLS N ms` beside the connect).
 
 # T-1273: The ECH store of T-1266 is never used: each run reads the HTTPS record again, and the manual says it does not
 
