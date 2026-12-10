@@ -5939,6 +5939,22 @@ podssh keeps its own parser of the far host's `/proc/net/tcp` and `tcp6` rows; p
 
 Parse the rows with `listen::parse_with`; keep the parsers of `ss` and BSD's `netstat` (T-1229), which the crate does not read. The words of a listener and of an unread list stay.
 
+## Decision
+
+**Gated to Linux; the old reader stays elsewhere.** `PodUtils/podcrates:crates/pod-hostprobe/src/lib.rs` is `#![cfg(target_os = "linux")]`, so `pod_hostprobe::net::listen` does not exist in a Windows or macOS build of podssh, which still reads a far host's rows (`forward open` runs from any client). `crates/podssh-cli/src/forward_open/probe/proc_rows.rs` takes the crate under `cfg(target_os = "linux")` and keeps the old reader under `cfg(not(target_os = "linux"))`. Lost: an ungated use (does not build off Linux); a copy of the parser kept for every target (the second copy that the entry removes). The entry stays open until podcrates lifts the gate on `net::listen::parse` (a COORD issue `(to podcrates)`: the parser is pure text); then the `cfg(not(linux))` half and its `address` go.
+
+**Same counts and words as before.** The rows are filtered to the ones the old reader looked at (a first field that ends in `:` and the state `0A`) before `parse_with`, so a line of no table and a row of another state are still not counted, and `skipped` counts the same rows. `Order::Little` is given, not `Order::HOST`: the old reader always read the little-endian print, and the far host's CPU is not this one's. Lost: `Order::HOST` (a big-endian client would read a little-endian far host wrong). The `ROWS` bound is the crate's `bound`.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib forward_open`; `--test forward_open_session`.
+
+## Correction
+
+`PodUtils/podcrates:crates/pod-hostprobe/src/lib.rs` at `v0.92.0` is Linux only (see Decision): the premise that podssh can take `listen::parse_with` for each target is wrong; the parse of a section is now at `crates/podssh-cli/src/forward_open/probe/proc_rows.rs`, and the cited `proc_address` and `proc_row` of `crates/podssh-cli/src/forward_open/probe.rs` are gone from it (the non-Linux half is `address` there).
+
+## Done
+
+Draft, UNVERIFIED. Files: `crates/podssh-cli/src/forward_open/probe.rs` (the `proc` sections are buffered and read at the section's end by `flush`), `crates/podssh-cli/src/forward_open/probe/proc_rows.rs` (new), `crates/podssh-cli/Cargo.toml` (`pod-hostprobe` under the Linux target; the lock has it already). The tests of `probe_tests.rs` are unchanged and pin the old words and counts (`proc_rows_give_ports_with_their_processes`, `bad_rows_are_counted_and_never_a_panic`).
+
+For the main session, in order: `cargo test -p podssh-cli --lib forward_open`; `cargo test -p podssh-cli --test forward_open_session`; `cargo check -p podssh-cli --target x86_64-pc-windows-gnu` (or the build image's Windows check) for the `cfg(not(linux))` half; `cargo todo remap crates/podssh-cli/src/forward_open/probe.rs`; clippy. UNVERIFIED: that `cargo` takes the lock's `pod-hostprobe` with no new package (a Linux target dependency on a crate that is in the lock); that the three cases of `bad_rows_are_counted_and_never_a_panic` that name `proc` give the same counts (a row of `0A` with fewer than 10 fields is counted as bad by `parse_with`, as the old reader counted it). Then ask podcrates to lift the Linux gate of `net::listen`, and leave the entry open until that is done.

@@ -262,6 +262,9 @@ libc = { workspace = true }
 # line. Linux only; the crate is empty elsewhere. Its tag is the take's.
 [target.'cfg(target_os = "linux")'.dependencies]
 pod-enter = { git = "https://github.com/PodUtils/podcrates", tag = "v0.92.0" }
+# The parser of `/proc/net/tcp` rows of `forward open` (T-1241): `net::listen`;
+# Linux only, the crate is empty elsewhere. In the lock already.
+pod-hostprobe = { git = "https://github.com/PodUtils/podcrates", tag = "v0.92.0" }
 
 # AF_UNIX on Windows for `podssh pipe unix-connect:` (T-176), which the
 # standard library has not, the user of a listener's peer (T-177), and a

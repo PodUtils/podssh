@@ -13,6 +13,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+mod proc_rows;
+
 /// The first word of each line of the script's own: no row of `/proc` or of
 /// `ss` starts with it.
 pub const MARK: &str = "podssh-forward";
@@ -125,54 +127,6 @@ fn safe(text: &str) -> String {
         .collect()
 }
 
-/// The address and port of `/proc/net/tcp`'s `HEXADDR:HEXPORT`. The words of
-/// the address are the kernel's native u32 of the network bytes, which a
-/// little-endian host prints reversed; the other order is not read.
-fn proc_address(field: &str, v6: bool) -> Option<(IpAddr, u16)> {
-    let (addr, port) = field.split_once(':')?;
-    if port.len() != 4 {
-        return None;
-    }
-    let port = u16::from_str_radix(port, 16).ok()?;
-    let words = if v6 { 4 } else { 1 };
-    if addr.len() != 8 * words || !addr.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    let mut bytes = Vec::with_capacity(16);
-    for at in 0..words {
-        let word = u32::from_str_radix(&addr[8 * at..8 * at + 8], 16).ok()?;
-        bytes.extend_from_slice(&word.to_le_bytes());
-    }
-    let ip = if v6 {
-        let array: [u8; 16] = bytes.try_into().ok()?;
-        IpAddr::V6(Ipv6Addr::from(array))
-    } else {
-        let array: [u8; 4] = bytes.try_into().ok()?;
-        IpAddr::V4(Ipv4Addr::from(array))
-    };
-    Some((ip, port))
-}
-
-/// A row of `/proc/net/tcp` or `tcp6` in the state LISTEN: `None` for a row
-/// of another state, `Some(Err)` for one that does not parse.
-fn proc_row(line: &str, v6: bool) -> Option<Result<Socket, ()>> {
-    let fields: Vec<&str> = line.split_whitespace().collect();
-    // The header's first word is `sl`; a row's is `N:`.
-    if !fields.first().is_some_and(|f| f.ends_with(':')) {
-        return None;
-    }
-    // Another state, or a row too short to have one, is no listener.
-    if fields.get(3) != Some(&"0A") {
-        return None;
-    }
-    let parsed = (|| {
-        let (addr, port) = proc_address(fields.get(1)?, v6)?;
-        let inode = fields.get(9)?.parse::<u64>().ok()?;
-        Some(Socket { addr, port, inode: Some(inode), process: None })
-    })();
-    Some(parsed.ok_or(()))
-}
-
 /// `ADDR:PORT` as `ss` and `netstat` write it: `[::]:22`, `*:80`,
 /// `127.0.0.1:8080`, `fe80::1%eth0:53`.
 fn host_port(field: &str) -> Option<(IpAddr, u16)> {
@@ -258,8 +212,11 @@ pub fn parse(stdout: &[u8]) -> Found {
     let mut names: HashMap<u32, String> = HashMap::new();
     let mut pid = None;
     let prefix = format!("{MARK} ");
+    // The text of a `/proc` section, read as a whole when the section ends.
+    let mut pending = String::new();
     for line in text.lines() {
         if let Some(word) = line.strip_prefix(&prefix) {
+            flush(&mut pending, section, &mut sockets, &mut found.skipped);
             section = match word.trim() {
                 w @ ("proc" | "proc6" | "fds" | "comm" | "ss" | "netstat" | "bsd") => w,
                 "done" => {
@@ -281,7 +238,11 @@ pub fn parse(stdout: &[u8]) -> Found {
             found.lines += 1;
         }
         let row = match section {
-            "proc" | "proc6" => proc_row(line, section == "proc6"),
+            "proc" | "proc6" => {
+                pending.push_str(line);
+                pending.push('\n');
+                None
+            }
             "ss" | "netstat" => text_row(line, section == "ss"),
             "bsd" => bsd_row(line),
             "fds" => {
@@ -310,6 +271,7 @@ pub fn parse(stdout: &[u8]) -> Found {
             None => {}
         }
     }
+    flush(&mut pending, section, &mut sockets, &mut found.skipped);
     for socket in &mut sockets {
         let Some(pid) = socket.inode.and_then(|i| by_inode.get(&i)) else { continue };
         let name = names.get(pid).map_or("?", String::as_str);
@@ -317,6 +279,14 @@ pub fn parse(stdout: &[u8]) -> Found {
     }
     found.entries = entries(sockets, &mut found.cut);
     found
+}
+
+/// The sockets of a `/proc` section that ended, in the order that the rows came.
+fn flush(pending: &mut String, section: &str, sockets: &mut Vec<Socket>, skipped: &mut usize) {
+    if !pending.is_empty() {
+        sockets.extend(proc_rows::sockets(pending, section == "proc6", skipped));
+        pending.clear();
+    }
 }
 
 /// Why an empty list says nothing of the host's listeners, or `None` where
