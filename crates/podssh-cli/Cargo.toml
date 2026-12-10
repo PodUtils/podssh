@@ -187,8 +187,10 @@ rustls = { workspace = true }
 # build. `smee`: the smee.io road of `podssh node` and `podssh ssh node://`
 # (T-741), a last fallback of Q78, pure Rust over the Piping Server road's
 # HTTP/1.1, in each build. `hostc`: the hostc road of `podssh node` (T-742),
-# a last fallback of Q78 over the `ssh -R` road's HTTP visitors.
-podssh-relay = { path = "../podssh-relay", features = ["pair", "quick", "quic", "derp", "serve", "piping", "opentunnel", "pinggy", "serveo", "grant", "code", "croc", "ssh-http", "localtunnel", "hostc", "bore", "smee", "filehost", "bucket"] }
+# a last fallback of Q78 over the `ssh -R` road's HTTP visitors. `cover`:
+# the client's side of a covered relay's credential, `--cover-credential` and
+# `doctor`'s line of it (T-1265), pod-relay's, pure Rust, in each build.
+podssh-relay = { path = "../podssh-relay", features = ["pair", "quick", "quic", "derp", "serve", "piping", "opentunnel", "pinggy", "serveo", "grant", "code", "croc", "ssh-http", "localtunnel", "hostc", "bore", "smee", "filehost", "bucket", "cover"] }
 # The static cover site of `relay serve --cover` (#225, T-764): the tree,
 # its name routing and its channels, the same crate that the role serves.
 pod-cover = { git = "https://github.com/PodUtils/podcrates", tag = "v0.93.0" }

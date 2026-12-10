@@ -377,7 +377,7 @@ async fn a_role_owns_a_name_locally_and_forwards_another_on_one_certificate() {
     let (authed_leaf, authed_chain) = (authed.leaf.clone(), authed.chain.len());
     let mut authed_tls = authed.tls;
     let now = i64::try_from(tokens::now_ms() / 1000).unwrap();
-    let (credential, _) = podssh_ws::delegated::request_and_verify(&mut authed_tls, &token, [9; 32], ROLE, now)
+    let (credential, _) = pod_relay::cover::request_and_verify(&mut authed_tls, &token, [9; 32], ROLE, now)
         .await
         .expect("the credential over the same chain");
     let wire = podssh_ws::delegated::encode_wire(&credential);
