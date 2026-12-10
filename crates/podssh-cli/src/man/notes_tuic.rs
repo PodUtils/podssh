@@ -14,7 +14,9 @@ pub const SSH_TUIC: &str = "--tuic FILE reaches the first hop through TUIC serve
      version, which a server of QUIC answers at once; with no answer within 1 s the server is not tried, and \
      the line says that UDP does not pass. Then TLS 1.3 inside QUIC, checked for sni (else HOST) with podssh's \
      trust (--ca-file); the token is 32 bytes of TLS's keying material exporter, the UUID its label and the \
-     password its context, so neither crosses; and a heartbeat each 10 s while the session lives. TUIC has no \
+     password its context, so neither crosses; and a heartbeat each 10 s while the session lives. Under \
+     PODSSH_ECH=strict, a server whose sni is a dotted name is not tried, and nothing is sent (69; ssh 255): QUIC's \
+     hello cannot be sealed. TUIC has no \
      answer: the servers are tried in the order of the file, and each waits up to 10 s for the target's version \
      line. A server that closes the connection did not take the UUID or the password. Its words are said (ssh 255, as \
      for each first hop that it does not reach); one that ends the stream with no byte could not reach the target, or \

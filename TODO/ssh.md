@@ -54,7 +54,7 @@ Read:
 4. Give the note about skipped encrypted keys
    (`crates/podssh-ssh/src/keys.rs:229-235`) the same condition as step 1.
 5. Keep `PublicKeys::new` for each login (`crates/podssh-ssh/src/auth.rs:107`),
-   so that only the notes change. No document changes: `docs/cli.md:8272-8332`
+   so that only the notes change. No document changes: `docs/cli.md:8279-8339`
    already says that a refusal names the remedy.
 
 ## Prove
@@ -295,13 +295,13 @@ Read:
    terminal and no `SSH_ASKPASS`, a retry that needs a prompt stops. Keep a
    typed password in memory (zeroized) for the retry; do not ask twice.
 6. Say each retry on stderr, with the hop and the reason. Document the rule
-   in `docs/cli.md:8007-8166`, and add a row to `docs/STATUS.md`.
+   in `docs/cli.md:8014-8173`, and add a row to `docs/STATUS.md`.
 
 ## Decision
 
 Recommendation: retry inside podssh, and only before the session request.
 Only podssh knows whether the request was sent, and `podssh ssh` keeps the
-exit code 255 of OpenSSH (`docs/cli.md:8017-8020`). The alternative, a distinct
+exit code 255 of OpenSSH (`docs/cli.md:8024-8027`). The alternative, a distinct
 exit code for the caller to retry on, lost: it breaks scripts that expect
 OpenSSH's codes, and a caller that retries each 255 runs a command twice.
 
@@ -420,7 +420,7 @@ Read:
    measured code.
 4. Make the mapping from `io::End` to an exit code a pure function in
    `crates/podssh-ssh/src/session.rs`, with a test for each variant.
-5. Write the measured rule in `docs/cli.md:8007-8166`, and the measurement in
+5. Write the measured rule in `docs/cli.md:8014-8173`, and the measurement in
    `docs/STATUS.md`.
 
 ## Prove
@@ -704,7 +704,7 @@ Not measured here: each case needs a server.
    (`HOME` is not set, `UserKnownHostsFile none`, or the write error); the
    next run cannot detect a changed key.
 4. Check the file type before the open: a FIFO blocks an open for reading.
-5. Update `docs/cli.md:8272-8332` (one line) and the manual's note on host keys
+5. Update `docs/cli.md:8279-8339` (one line) and the manual's note on host keys
    (`crates/podssh-cli/src/man/notes.rs`, lines 60-66 at `33c9a31`).
 
 ## Decision
@@ -905,7 +905,7 @@ test, and a documented difference from OpenSSH.
    under `accept-new`. The file must then hold exactly `[127.0.0.1]:2201` and
    `[127.0.0.1]:2203`. Then change only the jump's line: the run must exit
    255, and the message must name `[127.0.0.1]:2201`.
-3. Write in `docs/cli.md:131-194` that podssh applies the `-o` options to each
+3. Write in `docs/cli.md:132-195` that podssh applies the `-o` options to each
    hop, because it reads no `ssh_config`. The manual of OpenSSH says that
    command-line options apply to the destination only (ssh(1), option `-J`;
    confirm with `ssh -v` in the harness). T-043 brings settings for each
@@ -963,7 +963,7 @@ filed as it is, with no port, as OpenSSH files it (the Correction).
   `alias-t030` and each reads the other's file. The gate runs them at this push;
   a run in the build image stalled on the download of the crates, and the
   checks' plant waits for T-251.
-- `docs/cli.md:163-172` and the manual's note of host keys
+- `docs/cli.md:164-173` and the manual's note of host keys
   (`crates/podssh-cli/src/man/notes_ssh.rs:361-372`) say how each hop is checked,
   and which settings hold for each hop.
 - `cargo test -p podssh-ssh`: 141 passed; `cargo test -p podssh-cli`:
@@ -1022,7 +1022,7 @@ and no other.
    `known_hosts` cannot be read (`unverifiable` in
    `crates/podssh-ssh/src/hostkey.rs`, T-028), next to
    `-o UserKnownHostsFile=FILE`.
-6. The flag's row gives the help and the manual. Update `docs/cli.md:66-1076`,
+6. The flag's row gives the help and the manual. Update `docs/cli.md:67-1081`,
    and add an example to `crates/podssh-cli/src/man/examples.rs`.
 
 ## Decision
@@ -1193,7 +1193,7 @@ asks, and holds its input until the start (`crates/podssh-ssh/src/io.rs:220-243`
   OpenSSH's sshd and Alpine's sudo in the box: `sudo.password`, `sudo.wrong`
   and `sudo.nopass`. The gate runs them at this push; their plant in the box
   waits for T-251.
-- `docs/cli.md:915-938` and a note of the manual say what the flags do.
+- `docs/cli.md:920-943` and a note of the manual say what the flags do.
 - `cargo test -p podssh-ssh`: 147 passed; `cargo test -p podssh-cli`:
   570 passed, 0 failed, 31 ignored; clippy; rustfmt.
 
@@ -1240,7 +1240,7 @@ and no player.
    hold a secret.
 4. Playback: a new verb `podssh play FILE`, with `--speed` and
    `--idle-limit`. Not `replay`: it is one edit from `relay`, and the
-   suggestion step would mix them (`docs/cli.md:2439-2448`). Add it to `VERBS`
+   suggestion step would mix them (`docs/cli.md:2446-2455`). Add it to `VERBS`
    (`crates/podssh-cli/src/flags.rs:409-488`), to
    `crates/podssh-cli/src/positionals.rs`, to dispatch, and to `DISPATCHED`
    (`crates/podssh-cli/tests/flag_table.rs:110-152`).
@@ -1308,7 +1308,7 @@ session starts with the size of its start
   place of the one of `scripts/interop.sh`. The next commit names that helper
   `ping_via` (`scripts/interop-ping.sh:10-16`), so that each later harness
   gets `podssh ssh`.
-- `docs/cli.md:939-950` and `docs/cli.md:6514-6526`, the manual's notes and an
+- `docs/cli.md:944-955` and `docs/cli.md:6521-6533`, the manual's notes and an
   example, say what the flag and the verb do, and their risks.
 - `cargo test -p podssh-ssh`: 151 passed; `cargo test -p podssh-cli`:
   574 passed, 0 failed, 31 ignored; clippy; rustfmt.
@@ -2041,7 +2041,7 @@ Read, at `9fefff2`:
   the session after 180 s with no payload (`docs/relay.md:694`). The relay's
   own keepalive frames keep the ping watcher content meanwhile.
 - A prompt has its own limit when nobody watches the terminal (60 s, T-005;
-  `docs/cli.md:8324-8329`). A person who types slowly must not meet a limit
+  `docs/cli.md:8331-8336`). A person who types slowly must not meet a limit
   of the server.
 
 Not measured: it needs a server that stalls.
@@ -2065,7 +2065,7 @@ Not measured: it needs a server that stalls.
 5. Make the comment and the manual (`crates/podssh-cli/src/ssh/keywords.rs:41-42`,
    `crates/podssh-cli/src/flags.rs:174-175`) say the same: the handshake, and
    each answer during the authentication.
-   `docs/cli.md:8359-8361` asks for a limit on the whole operation.
+   `docs/cli.md:8366-8368` asks for a limit on the whole operation.
 
 ## Decision
 
@@ -2272,7 +2272,7 @@ files, the `known_hosts` files, `IdentityAgent` and `-E` (lines 118-130,
    it.
 5. Do not expand `-E`, as OpenSSH does not.
 6. T-043 uses the same function for `ssh_config`. Name the tokens in the
-   manual's notes and in `docs/cli.md:66-1076`.
+   manual's notes and in `docs/cli.md:67-1081`.
 
 ## Prove
 
@@ -2514,7 +2514,7 @@ constraint of a key (lines 296-297), and when a request to sign names such a key
 that is always ready with `true`; it never calls the agent's `confirm` (lines 348-356).
 
 Read: podssh's `confirm` refuses (`crates/podssh-cli/src/agent/serve.rs:206-209`), and is never
-called. `docs/cli.md:6408-6409` says that the key "is never used".
+called. `docs/cli.md:6415-6416` says that the key "is never used".
 
 ## Approach
 
@@ -8915,7 +8915,7 @@ gate is the proof of the race there.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8939,3 +8939,13 @@ went missing (`git log -S`), and whether another install of T-664 was lost with 
 
 The CLI test; by hand, two runs of `podssh ping` to the default relay with a fresh cache directory: the file appears
 after the first.
+
+## Done
+
+2026-12-10, Linux x86_64. `pins.rs` calls `podssh_relay::tls_groups::install()` beside `addresses::install()`, so each
+command that reads the pins gives pod-tls the file of the cache (`tls-groups.txt`). Why the call went missing is not
+in this clone's history (`git log -S` finds no commit that had it); no other install of T-664 is missing: the
+accepted keys, the first names of KEXINIT and the offsets are each given in `pins.rs`. Measured: `cargo test -p
+podssh-cli --test relay_rank` (6 passed): after `relay rank` against the stand-ins, `tls-groups.txt` is under the
+cache at 0600 and names `relay-a.test`. Planted: with the call commented out, the same test fails ("the file of the
+TLS groups: []").

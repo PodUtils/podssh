@@ -73,7 +73,8 @@ pub async fn reach(
 /// a target that Hysteria cannot name, 78 for a proxy's variable that cannot
 /// be read, 77 for a credential that the server did not take, else 69 (a
 /// proxy set for the host, no UDP, QUIC, TLS, or a target that the server
-/// could not reach).
+/// could not reach; and `PODSSH_ECH=strict`, as a TCP road's TLS refused
+/// under it exits, T-1262).
 pub fn exit_code(e: &HysteriaError) -> i32 {
     match e {
         HysteriaError::Target(_) => EX_USAGE,
@@ -95,5 +96,6 @@ mod tests {
         assert_eq!(exit_code(&HysteriaError::Proxied("http://p.example:3128".into())), EX_UNAVAILABLE);
         assert_eq!(exit_code(&HysteriaError::ProxySetting("bad".into())), EX_CONFIG);
         assert_eq!(exit_code(&HysteriaError::Refused("no".into())), EX_UNAVAILABLE);
+        assert_eq!(exit_code(&HysteriaError::Strict("sealed".into())), EX_UNAVAILABLE);
     }
 }

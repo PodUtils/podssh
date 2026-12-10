@@ -4975,7 +4975,7 @@ of GitHub #69 to #72 corrected these; nothing finds the next.
 - Read, by `grep -w yet` over `docs/`, `README.md`, `AGENTS.md` and `SECURITY.md` on 2026-10-31,
   after the corrections: 19 lines with no date and no id on them. Most are true today, as of the
   work that the operator holds (Q32); some state nothing of podssh, as "not whole yet"
-  (`docs/cli.md:2421`) and "did not act on yet" (`docs/cli.md:1972`).
+  (`docs/cli.md:2428`) and "did not act on yet" (`docs/cli.md:1979`).
 - Read: the checker reads the ids of these documents and the citations of `TODO/` alone
   (`PodUtils/podssh:crates/podssh-todo/src/refs.rs:22-35`); it reads no sentence of a document.
 - Read: the fifth statement of GitHub #71, the comment of the facts file that the relay's frame
@@ -9340,7 +9340,7 @@ Each item: the true line or behaviour, or the manual's sentence; a table test wh
 
 ## Decision
 
-1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4560` and `docs/cli.md:6215` give the
+1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4567` and `docs/cli.md:6222` give the
    variable 78 and the flag 64; `ends_of` (`crates/podssh-cli/src/relay_code.rs:249`) makes a flag's refusal a usage
    error and a variable's a configuration error, as `pins::apply` does for every flag and variable. The test of `join`
    already pins both (`crates/podssh-cli/tests/net_invite.rs`, the table of the device). `invite` calls the same
@@ -9411,3 +9411,33 @@ form is pod-relay's to give (the same ask). 9: `doctor --stream` holds by design
 `--stream-idle`. Measured: `cargo test -p podssh-cli --lib` 1703 passed (`serve_gateway`, `cp::outcome`, `road_words`
 tables), `--test net_invite` 6, `man_page` 12; `cargo test -p podssh-ssh --lib` 729 (the gateway's `lost_tests`); clippy
 clean. Not run live: a gateway with a killed upstream, a download that loses its channel.
+
+# T-1269: The gate's macos job ran out of its 60 minutes while its tests still moved
+
+**Source:** the gate at `65f58f7` (run 48511188488 on `draft/gate-65f58f7`), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Each job of the gate at `65f58f7` passed but `macos`, which GitHub cancelled at its limit of 60 minutes in the step "the
+default tests", with `all` red for it. The job's last green run (48483015051, `2ce6778`) took 56 minutes: the build and
+the suite on a `macos-15` runner have grown to the edge of the limit.
+
+## Premise
+
+`.github/workflows/build.yml:418` was `timeout-minutes: 60`. The cancelled job's log (job of run 48511188488) has no test
+that hung: its lines move until the cut, and its longest pauses are the build's warnings (311 s, 154 s, 143 s) and tests
+of a minute (`a_stopped_node_is_restarted_by_its_heartbeat`, the 409 window).
+
+## Approach
+
+Give the job 90 minutes, with why in the workflow. A split of the suite into two jobs is the next step if it grows past
+that.
+
+## Prove
+
+The next gate's `macos` job passes within the limit.

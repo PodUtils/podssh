@@ -23,7 +23,7 @@ use crate::client::{ConnectError, RelayStream};
 use crate::dial::ProxyChoice;
 use crate::tls::{self, Trust};
 
-pub use pod_tls::ech::{Cache, Clock, Lookup, Mode, Outcome, Published, Why, READ_WITHIN, SEALED_WAIT};
+pub use pod_tls::ech::{Cache, Clock, Ech, Lookup, Mode, Outcome, Published, Why, READ_WITHIN, SEALED_WAIT};
 
 /// The variable that asks for ECH.
 pub const ECH_ENV: &str = "PODSSH_ECH";
@@ -176,6 +176,25 @@ pub fn wanted(server_name: &str, trust: &Trust) -> bool {
 /// which leaves that road as it was before ECH.
 pub fn asked_for(server_name: &str, trust: &Trust) -> bool {
     choice() != Choice::Auto && wanted(server_name, trust)
+}
+
+/// Why a road over QUIC to `server_name` under `trust` sends nothing in
+/// this process (T-1262): QUIC's TLS is pod-quic's, which seals no hello,
+/// so under strict a name that was to be sealed gets none. `None` where its
+/// plain hello may go, as a TCP road's would: an address, a name of one
+/// label, a TLS of a caller's own roots, or another choice.
+pub fn quic_held(server_name: &str, trust: &Trust) -> Option<String> {
+    quic_held_by(tls::context().ech(), server_name, trust)
+}
+
+/// [`quic_held`] under the state `ech`, which a test makes for each mode.
+pub fn quic_held_by(ech: &Ech, server_name: &str, trust: &Trust) -> Option<String> {
+    (ech.mode() == Mode::Strict && ech.wanted(server_name, trust)).then(|| {
+        format!(
+            "QUIC's hello cannot be sealed and would name {server_name} in the clear, and {STRICT} sends no \
+             plain hello"
+        )
+    })
 }
 
 /// What ECH did for `name`'s last connection in this process.

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use podssh_relay::quick::keep::{Made, Plan, Roads, Say};
 use podssh_relay::quick::roads::{self, Link, Road};
-use podssh_relay::quick::{edge, edge_relay};
+use podssh_relay::quick::{edge, edge_relay, quic};
 use podssh_ws::ProxyChoice;
 use tokio::sync::Mutex;
 
@@ -17,7 +17,8 @@ use crate::node_warp::WarpRoad;
 /// the relay (T-1158); the road that won the last race first; each to the
 /// edge's regions in the order of the connection's index (T-402). The edge
 /// is asked for at each race, and its fixed names are said once a run, as
-/// `podssh node` has no -v (T-339).
+/// `podssh node` has no -v (T-339); so is why strict ECH holds no road back
+/// (T-1262).
 pub(crate) fn edge_roads(proxy: ProxyChoice, warp: WarpRoad, say: Say) -> Roads {
     let over_quic = matches!(podssh_ws::dial::proxy_from_env(edge::regions()[0]), Ok(None));
     let warp_first = warp.first;
@@ -30,6 +31,11 @@ pub(crate) fn edge_roads(proxy: ProxyChoice, warp: WarpRoad, say: Say) -> Roads 
     if let Some(stand_in) = &stand_in {
         let (host, port, var) = (&stand_in.regions[0], stand_in.port, edge::TEST_EDGE_ENV);
         say(format!("the edge is {host}:{port}, of {var} (for tests only)"));
+    }
+    // Strict ECH would hold back a road whose hello it cannot seal; none of
+    // the edge's is sealed on any road, so the node says why it takes them.
+    if let Some(note) = quic::strict_note(podssh_ws::ech::choice()) {
+        say(note);
     }
     // The relay's settings, read once a run; one that does not read says so.
     let relay = stand_in.is_none().then(|| crate::quick_leg::dial(&*say)).flatten();

@@ -45,6 +45,24 @@ pub fn tls(roots: &TlsRoots) -> Result<Arc<rustls::ClientConfig>, String> {
     pod_quic::connect::tls(provider, Arc::new(roots.roots.clone()), &[alpn()]).map_err(|e| e.to_string())
 }
 
+/// What the node says once a run under strict ECH (T-1262): the edge's
+/// hello names it on each road, as its TLS takes cloudflared's roots, a
+/// configuration of its own that pod-tls never seals: QUIC's roots are
+/// HTTP/2's ([`edge::roots`], whose trust is [`edge::trust`]). HTTP/2's hello
+/// is as plain as QUIC's, so no road is held back. `None` under another
+/// choice.
+pub fn strict_note(choice: podssh_ws::ech::Choice) -> Option<String> {
+    (choice == podssh_ws::ech::Choice::Strict).then(|| {
+        format!(
+            "{} leaves the edge's hello as it was: it names {} over QUIC and {} over HTTP/2, as the edge's TLS \
+             takes cloudflared's own roots, which ECH never seals",
+            podssh_ws::ech::STRICT,
+            server_name(),
+            edge::server_name()
+        )
+    })
+}
+
 /// The configuration of an endpoint, with a reset key of its own.
 pub fn endpoint_config() -> Result<EndpointConfig, String> {
     pod_quic::endpoint::config().map_err(|e| e.to_string())
@@ -145,4 +163,29 @@ pub async fn handshake(found: &edge::Edge, tls: Arc<rustls::ClientConfig>) -> Re
         }
     }
     Err(format!("no region of the edge answered over QUIC: {}", failed.join("; ")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use podssh_ws::ech::{quic_held_by, Choice, Ech, Mode};
+
+    /// T-1262: under strict the edge's QUIC is not held back, as its trust
+    /// is the node's own (the table of `podssh_ws::ech`, ECH-4, holds the
+    /// rule); the node says so once, and nothing under another choice.
+    #[test]
+    fn strict_ech_leaves_the_edge_s_quic_and_says_why() {
+        // QUIC's roots are HTTP/2's, so its trust is the same.
+        let trust = edge::trust().expect("the edge's roots");
+        let ech = Ech::new();
+        ech.set_mode(Mode::Strict);
+        assert_eq!(quic_held_by(&ech, server_name(), &trust), None, "the edge's QUIC");
+        assert_eq!(quic_held_by(&ech, edge::server_name(), &trust), None, "the edge's HTTP/2");
+        let note = strict_note(Choice::Strict).expect("strict says why");
+        assert!(note.starts_with("PODSSH_ECH=strict leaves the edge's hello as it was: it names "), "{note}");
+        assert!(note.contains(server_name()) && note.contains(edge::server_name()), "{note}");
+        for choice in [Choice::Auto, Choice::Yes, Choice::No] {
+            assert_eq!(strict_note(choice), None, "{choice:?}");
+        }
+    }
 }

@@ -9396,7 +9396,7 @@ names); by hand, `podssh ssh -v NAME` to an offline node: one `MISSED` line for 
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9415,9 +9415,25 @@ Drop `exists`, `missing_words` and the check, and let `show_with` say it. The te
 "The pager X was not found. The text follows with no pager." and "The pager X did not start (CAUSE). ...". Check that
 a `PAGER` that podssh found by its probe (`less`) still pages on a terminal.
 
+## Decision
+
+`show` is now the crate's `show_with` under the old name (`pub use ... show_with as show`), so the callers in
+`man/mod.rs` stay as they are. Lost: a wrapper that calls `show_with` and does nothing else (a layer with no rule of its
+own); renaming each caller to `show_with` (a wider diff for no gain). The probe's `less` needs no code: `choose` gives
+`Program` for it, and `show_with` starts it as before. The manual (`notes.rs`, the MAN section) and `docs/cli.md` said
+nothing of a `PAGER` that cannot start; each now says it in one sentence, as the crate does.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib pager` and the CLI tests of `podssh man` with a missing `PAGER`.
+
+## Done
+
+2026-12-10, Linux x86_64. podssh's check of the `PAGER` program and its words are gone; `crate::pager::show` is
+pod-manual's `show_with`, which says one line on stderr and the text with no pager for a `PAGER` that cannot start.
+Measured: `cargo test -p podssh-cli --lib` (1,709 passed, `pager` among them, with `a_pager_found_by_the_probe_is_started`)
+and `--test man_page` (12). By hand on a terminal (`script`), `PAGER=nonexistent-pager-x podssh man doctor`: "The pager
+nonexistent-pager-x was not found. The text follows with no pager.", then the page's 600 lines, exit 0.
 
 # T-1265: The cover's credential is pod-relay's `cover`, not podssh-ws's own copy
 

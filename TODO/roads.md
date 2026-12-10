@@ -4420,7 +4420,7 @@ allows podssh as a client of Cloudflare (`docs/decisions.md:93`).
   (`crates/podssh-cli/src/ssh/hop.rs:69-71`); `jump_hop` refuses a node only (`:96-102`).
 - Read: a `cf://` destination refuses `-J`:
   `crates/podssh-cli/src/ssh/cloudflare.rs:104` says "a Cloudflare tunnel cannot be reached
-  through a -J hop yet", and `docs/cli.md:228-229` says so too.
+  through a -J hop yet", and `docs/cli.md:229-230` says so too.
 - Read: the road of a run is chosen for the first hop's host
   (`crates/podssh-cli/src/ssh/resolve.rs:279`), and each later hop runs in a `direct-tcpip`
   channel of the session before it (`crates/podssh-ssh/src/run.rs:178-190`;
@@ -5900,7 +5900,7 @@ code that no command of the default build uses is P2 at most".
 4. doctor: `bind UDP` says only what a bind shows. A new line, `UDP out`, gives the answer and
    its time: with the feature, the QAD round trip to the home relay; in each build where no proxy
    is set, a QUIC handshake to the quick tunnel's edge as `podssh node --quick-tunnel` makes it
-   (`crates/podssh-relay/src/quick/quic.rs:60-68`), and with a proxy set, that the quick tunnel
+   (`crates/podssh-relay/src/quick/quic.rs:78-86`), and with a proxy set, that the quick tunnel
    takes HTTP/2. Each answer is `ok`, as a road with no UDP works; a home relay that does not
    answer is already `FAIL` (`crates/podssh-cli/src/doctor/iroh.rs:93-99`).
 5. `-v` says which answer the road took. The manual's `PODSSH_IROH_UDP`, `docs/design.md`

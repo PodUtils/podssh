@@ -415,7 +415,9 @@ jobs:
     needs: plan
     if: needs.plan.outputs.code == 'true'
     runs-on: macos-15
-    timeout-minutes: 60
+    # The build and the tests took 56 min on 2026-12-10, and one run ran out
+    # at 60 while its tests still moved: room for the suite as it grows.
+    timeout-minutes: 90
     env:
       CARGO_BUILD_JOBS: 4
     steps:

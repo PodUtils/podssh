@@ -676,7 +676,9 @@ podssh ssh
   comment. AUTH is the server's password, or USER:PASSWORD for its userpass.
   TLS 1.3 is checked for sni (else HOST) with podssh's trust (--ca-file). With
   pinSHA256 (64 hex digits, as Hysteria prints them), the server's own
-  certificate alone passes, by the SHA-256 of its DER. obfs=salamander wraps
+  certificate alone passes, by the SHA-256 of its DER. Under PODSSH_ECH=strict,
+  a server whose sni is a dotted name is not tried, pinned or not, and nothing
+  is sent (69; ssh 255): QUIC's hello cannot be sealed. obfs=salamander wraps
   each datagram in Salamander, with its password of 4 bytes or more. insecure=1
   with no pinSHA256, several ports (port hopping), obfs=gecko, ech and a realm
   (hysteria2+realm://) are refused by their names (78). So is a line that
@@ -1716,16 +1718,18 @@ podssh ssh
   Then TLS 1.3 inside QUIC, checked for sni (else HOST) with podssh's trust
   (--ca-file); the token is 32 bytes of TLS's keying material exporter, the
   UUID its label and the password its context, so neither crosses; and a
-  heartbeat each 10 s while the session lives. TUIC has no answer: the servers
-  are tried in the order of the file, and each waits up to 10 s for the
-  target's version line. A server that closes the connection did not take the
-  UUID or the password. Its words are said (ssh 255, as for each first hop that
-  it does not reach); one that ends the stream with no byte could not reach the
-  target, or its rules refuse it. Itsusinn's tuic refuses a loopback or private
-  target unless its experimental drop_loopback and drop_private are off; each
-  gives way to the next, and -v says the address that QUIC reached. The host
-  key of SSH protects the session, as on each road: the server sees the
-  target's name and SSH's encrypted bytes. A run has one road: --relay-host,
+  heartbeat each 10 s while the session lives. Under PODSSH_ECH=strict, a
+  server whose sni is a dotted name is not tried, and nothing is sent (69; ssh
+  255): QUIC's hello cannot be sealed. TUIC has no answer: the servers are
+  tried in the order of the file, and each waits up to 10 s for the target's
+  version line. A server that closes the connection did not take the UUID or
+  the password. Its words are said (ssh 255, as for each first hop that it does
+  not reach); one that ends the stream with no byte could not reach the target,
+  or its rules refuse it. Itsusinn's tuic refuses a loopback or private target
+  unless its experimental drop_loopback and drop_private are off; each gives
+  way to the next, and -v says the address that QUIC reached. The host key of
+  SSH protects the session, as on each road: the server sees the target's name
+  and SSH's encrypted bytes. A run has one road: --relay-host,
   --relay-failover, --direct, --forwarder, --shadowsocks, --via, --vless,
   --trojan, --wstunnel, --chisel, -4 and -6 cannot go with it (64). Nor can a
   destination with a road of its own.
@@ -8865,6 +8869,9 @@ podssh man
   or --roff, or when stdin or stdout is not a terminal, the manual goes to
   stdout with no pager.
 
+  A PAGER that cannot start gets one line on stderr, and the manual follows
+  with no pager.
+
   podssh man --roff > podssh.1 makes a man page; man -l podssh.1 shows it.
 
   podssh man --json writes the tables as one JSON object, for a program: the
@@ -15081,12 +15088,15 @@ ENVIRONMENT
       more sealed hello; another refusal leaves the name alone for 5 minutes.
       yes: as auto, with a read of 4 s and no name skipped. strict: as yes, but
       the connection fails, with why, where a plain hello would go (the
-      cleartext road still names the host); no session races QUIC, whose hello
-      is never sealed. no: nothing is sealed and no record is read. Over ECH of
-      the settings file; another word is a configuration error (78). A proxy
-      still gets the name in its CONNECT, the address stays visible, and a
-      proxy that ends TLS sees each name: this is no claim of stealth. podssh
-      doctor's line ech says what it did.
+      cleartext road still names the host); no session races QUIC to the relay,
+      and a server of --hysteria or --tuic is not tried (69), as QUIC's hello
+      is never sealed. The quick tunnel's node names the edge in the clear on
+      each road, as its TLS takes cloudflared's own roots. no: nothing is
+      sealed and no record is read. Over ECH of the settings file; another word
+      is a configuration error (78). A proxy still gets the name in its
+      CONNECT, the address stays visible, and a proxy that ends TLS sees each
+      name: this is no claim of stealth. podssh doctor's line ech says what it
+      did.
   INVOCATION_ID, WSL_DISTRO_NAME, TERMUX_VERSION
       Read, never set, by --detach and -f, each to say before the run goes to
       the background what may end it there: a unit of systemd that started it,
