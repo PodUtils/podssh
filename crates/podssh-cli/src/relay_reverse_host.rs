@@ -37,7 +37,11 @@ pub(crate) fn is_crate_line(said: &str) -> bool {
 /// The words of a node's end `why` at `host`: podssh's own line for the
 /// crate's end of a host with no reverse road, else `why` as it is.
 pub(crate) fn end_words(no_road: bool, why: String, host: &str) -> String {
-    if no_road { line(host) } else { why }
+    if no_road {
+        line(host)
+    } else {
+        why
+    }
 }
 
 /// The refusal of a pairing call that failed at `host`: the line above for a

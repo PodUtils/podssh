@@ -302,7 +302,11 @@ fn make_link(target: &Path, link: &Path) -> bool {
 fn a_directory_that_may_not_be_entered_does_not_stop_the_search() {
     let denied = |path: &Path| {
         let shut = path.starts_with("/shut");
-        if shut { Err(std::io::ErrorKind::PermissionDenied.into()) } else { Ok(()) }
+        if shut {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        } else {
+            Ok(())
+        }
     };
     let dirs = [PathBuf::from("/a"), PathBuf::from("/shut/.podssh"), PathBuf::from("/shut2")];
     let place = file::node_place("lab");

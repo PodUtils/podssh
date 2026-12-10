@@ -45,9 +45,7 @@ pub mod file {
         probe: &dyn Fn(&std::path::Path) -> std::io::Result<()>,
     ) -> Vec<std::path::PathBuf> {
         let Place::Cache { name, .. } = place else { return dirs.to_vec() };
-        let shut = |dir: &std::path::PathBuf| {
-            matches!(probe(&dir.join(name)), Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied)
-        };
+        let shut = |dir: &std::path::PathBuf| matches!(probe(&dir.join(name)), Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied);
         dirs.iter().filter(|dir| !shut(dir)).cloned().collect()
     }
 }
