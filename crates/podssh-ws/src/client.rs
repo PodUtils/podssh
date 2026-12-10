@@ -30,11 +30,12 @@ mod timed;
 pub use timed::{open_tls_timed, Timed};
 
 /// podssh's way out for `proxy`: its dial, the process's TLS, the read of a
-/// name's HTTPS record through the same proxy, and `podssh/VERSION`.
+/// name's HTTPS record through the same proxy (kept in the file of lists,
+/// T-1273), and `podssh/VERSION`.
 pub fn way(proxy: &ProxyChoice) -> pod_ws::Way {
     let dial = Arc::new(dial::dialer(proxy, false));
     pod_ws::Way::new(tls::context().clone(), dial, dial::user_agent())
-        .with_records(Arc::new(crate::ech::Records(proxy.clone())))
+        .with_records(Arc::new(crate::ech::KeptRecords(proxy.clone())))
         // The credentials of Cloudflare Access, for a host that the user
         // named alone (T-718).
         .with_headers(crate::access::process_headers())

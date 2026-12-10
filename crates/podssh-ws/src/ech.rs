@@ -25,6 +25,8 @@ use crate::dial::ProxyChoice;
 use crate::tls::{self, Trust};
 
 pub use pod_tls::ech::{Cache, Clock, Ech, Lookup, Mode, Outcome, Published, Why, READ_WITHIN, SEALED_WAIT};
+use pod_tls::ech::cache::{kept_for, NO_TTL};
+use pod_tls::ech::Store;
 
 #[path = "ech_store.rs"]
 mod store;
@@ -35,7 +37,8 @@ pub use store::FILE as LISTS_FILE;
 static KEPT_IN: OnceLock<Vec<PathBuf>> = OnceLock::new();
 /// The process's lists. pod-tls's own context has no way to take a store, so
 /// the road of [`open`] holds its cache here, over the file when `keep_in`
-/// came first (T-1266).
+/// came first (T-1266); the context's cache reaches the file through
+/// [`KeptRecords`] (T-1273).
 static LISTS: OnceLock<Cache> = OnceLock::new();
 
 /// Keep the lists across runs in a private file of the first of `dirs` that
@@ -256,7 +259,9 @@ pub async fn open(
 }
 
 /// The read of a name's HTTPS record through podssh's way out: the
-/// resolvers of DNS over HTTPS, through the proxy of the road.
+/// resolvers of DNS over HTTPS, through the proxy of the road. [`open`]'s
+/// cache keeps what it reads in the file itself; the other roads take
+/// [`KeptRecords`].
 #[derive(Debug, Clone)]
 pub struct Records(pub ProxyChoice);
 
@@ -265,6 +270,55 @@ impl pod_tls::ech::Records for Records {
         let auto = choice() == Choice::Auto;
         Box::pin(read_within(auto, name, deadline, move |deadline| crate::resolve::doh_https(name, &self.0, deadline)))
     }
+}
+
+/// [`Records`] behind the file of lists (T-1273), for the roads that read
+/// the TLS context's own cache: pod-ws's (each relay road of pod-relay, the
+/// mint) and pod-proxy's GET. pod-tls's context takes no store at
+/// `v0.93.0`, so the file is read here before the resolvers, and what they
+/// said is written to it after.
+#[derive(Debug, Clone)]
+pub struct KeptRecords(pub ProxyChoice);
+
+impl pod_tls::ech::Records for KeptRecords {
+    fn ech_list<'a>(&'a self, name: &'a str, deadline: Instant) -> BoxFuture<'a, Result<Option<Published>, String>> {
+        let auto = choice() == Choice::Auto;
+        Box::pin(async move {
+            let kept = KEPT_IN.get().map(|dirs| store::FileStore::new(dirs.clone()));
+            let store = kept.as_ref().map(|s| s as &dyn Store);
+            let read = |deadline| through(store, name, move || crate::resolve::doh_https(name, &self.0, deadline));
+            read_within(auto, name, deadline, read).await
+        })
+    }
+}
+
+/// What `store` keeps for `name`, else `read`'s answer, which `store` then
+/// keeps as pod-tls's cache keeps it: a list for its TTL ([`kept_for`]), a
+/// name with no list for [`NO_TTL`] at least; a failed read not at all. No
+/// store: `read` alone.
+async fn through<F, Fut>(store: Option<&dyn Store>, name: &str, read: F) -> Result<Option<Published>, String>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<Option<Published>, String>>,
+{
+    let Some(store) = store else { return read().await };
+    // The key of the cache: lower case, with no final dot.
+    let key = name.trim_end_matches('.').to_ascii_lowercase();
+    match store.load(&key) {
+        Some((Lookup::List(list), left)) => {
+            let ttl = u32::try_from(left.as_secs()).unwrap_or(u32::MAX);
+            return Ok(Some(Published { list, ttl: Some(ttl) }));
+        }
+        Some((Lookup::None(Why::NotPublished), _)) => return Ok(None),
+        _ => {}
+    }
+    let answer = read().await;
+    match &answer {
+        Ok(Some(published)) => store.save(&key, &Lookup::List(published.list.clone()), kept_for(published.ttl)),
+        Ok(None) => store.save(&key, &Lookup::None(Why::NotPublished), NO_TTL),
+        Err(_) => {}
+    }
+    answer
 }
 
 /// The read of `name`'s list by `read`, before `deadline`; under `auto`,

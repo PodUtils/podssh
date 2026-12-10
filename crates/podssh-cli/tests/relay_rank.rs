@@ -11,6 +11,7 @@
 mod rank_background;
 // Strict ECH at each opener of a relay session, ping's and the rank's among them (T-1272).
 mod rank_strict;
+mod refusing_proxy;
 mod ssh_harness;
 mod throughput_harness;
 
