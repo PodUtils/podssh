@@ -9203,3 +9203,37 @@ class a failed open by it; `http_road::refused_at` reads the TLS road's attempts
 each command's code, `proxy`'s last line and `answered`, the gateway's status and the HTTP road's host);
 `cargo test -p podssh-relay --features serve --test relay_serve_cleartext` 3 (the cleartext road's 502 last, after the
 TLS attempt); `--test proxy` 17, `proxy_exit` 1, `doctor_cleartext` 4; clippy clean.
+
+# T-1257: The iroh Worker's 500s and `mw-lax-1`'s old contract, which podcrates' conform run found
+
+**Source:** podcrates' COORD-184 (PodUtils/podcrates#334, 2026-12-10, to podssh as the operator of the relays)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+podcrates' `podrelay conform` (run 48491715093, 2026-12-10 07:08 UTC): `iroh.relay.ajam.dev` answered 500 to
+`/llms.txt`, `/llms-full.txt`, `/relays.json` and `/v1/mint` for two minutes; `mw-lax-1` serves podssh
+1.1.0-beta.3 with the contract `2026-10-03-r2`, where the Workers give `2026-12-08-r8` (ssh, ts) and `2026-12-08-r6`
+(iroh): its `/relays.json` names the ssh relay's service for the ts and iroh names, and its documents miss close codes.
+
+## Premise
+
+As podcrates' run gives it; the Worker's logs and the middleware's host are the operator's.
+
+## Approach
+
+The operator reads the Worker's logs of 07:06 to 07:08 UTC on 2026-12-10 and fixes the fault, and runs `mw-lax-1` on
+podcrates' `podrelay` of a tag with the current contract; podcrates' next conform run is the proof.
+
+## Prove
+
+podcrates' `podrelay conform` against the three relays passes the iroh Worker's documents and `mw-lax-1`'s contract.
+
+## Blocker
+
+The operator (the owner of the relays): the two actions, asked in PodUtils/podssh#410 (known problem 9, question 3);
+told to podcrates by COORD-192 (#437).
