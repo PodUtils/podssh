@@ -5531,7 +5531,9 @@ commands. The rules behind them:
   the servers is new for each run; the node lets in the key that the
   end-to-end channel proves (`client.key`, or `--client-key`), so
   `--no-e2e` is refused (64). The host key is recorded under `derp:` and
-  the node's key in hex. A node silent for 15 s ends the run (255).
+  the node's key in hex. A node silent for 15 s ends the run (255), and so
+  does at once a `NOT_HERE` of the ticket's server (T-1263): the node is
+  offline there. `-v` names each server missed, and why.
 - **`ssh node://NAME --derp-ticket TICKET`** races the DERP road third:
   after the iroh road of `--iroh-ticket` and the pair's road, 250 ms after
   the one before it, or at once when the roads before it failed. The two
@@ -5540,7 +5542,8 @@ commands. The rules behind them:
   gives none dials it only once the roads before it failed, or alone when
   no pair is stored: the fallback of Q50, which `PODSSH_DERP=no` turns off.
   `--derp-ticket` with another destination, and `--derp-server` with a
-  destination that is no node, are usage errors (64). The road gives up at 15 s.
+  destination that is no node, are usage errors (64). The road gives up at 15 s,
+  or at once at a `NOT_HERE` of the node's home server.
 - **`node --opentunnel` serves the OpenTunnel road** (T-531, drafted
   2026-11-03), in each build: a blind TLS tunnel of `opentunnel.xyz` with
   no account, or of the service of `PODSSH_OPENTUNNEL`
