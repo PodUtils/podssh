@@ -263,7 +263,13 @@ fn rank_file(home: &Path) -> serde_json::Value {
     serde_json::from_str(&std::fs::read_to_string(&files[0]).unwrap()).unwrap()
 }
 
-/// The hosts that a rank holds, by name.
+/// The entry of the background rank in the file: that of its target,
+/// github.com:22 (pod-relay's rank of each target).
+fn entry(rank: &serde_json::Value) -> &serde_json::Value {
+    &rank["by_target"]["github.com:22"]
+}
+
+/// The hosts that an entry of a rank holds, by name.
 fn hosts_of(rank: &serde_json::Value) -> BTreeSet<String> {
     let hosts = rank["hosts"].as_array().cloned().unwrap_or_default();
     hosts.iter().filter_map(|h| h["host"].as_str().map(str::to_string)).collect()
@@ -286,8 +292,10 @@ fn background_probes_come_one_at_a_time_inside_the_session_and_once_a_day() {
     let first = probes_of(&lines);
     assert!((3..plan.len()).contains(&first), "{lines:?}");
     let kept = rank_file(&s.home);
-    assert_eq!((kept["source"].as_str(), kept["partial"].as_bool()), (Some("background"), Some(true)), "{kept}");
-    let measured = hosts_of(&kept);
+    let made = entry(&kept);
+    assert_eq!((made["source"].as_str(), made["partial"].as_bool()), (Some("background"), Some(true)), "{kept}");
+    assert_eq!(kept["by_target"].as_object().map(|m| m.len()), Some(1), "the rank of github.com:22 alone: {kept}");
+    let measured = hosts_of(made);
     // A probe that the session's end dropped is not kept.
     assert!(first == measured.len() || first == measured.len() + 1, "{first} probes: {kept}");
     assert_eq!(measured, plan[..measured.len()].iter().cloned().collect::<BTreeSet<_>>(), "the plan's first: {kept}");
@@ -318,12 +326,13 @@ fn background_probes_come_one_at_a_time_inside_the_session_and_once_a_day() {
     let lines = session_lines(&path, before);
     assert_eq!(probes_of(&lines), left, "each host once: {lines:?}");
     let kept = rank_file(&s.home);
-    assert_eq!(kept["partial"].as_bool(), Some(false), "{kept}");
-    assert_eq!(hosts_of(&kept), plan.iter().cloned().collect::<BTreeSet<_>>(), "{kept}");
-    let each = kept["hosts"].as_array().cloned().unwrap_or_default();
+    assert_eq!(entry(&kept)["partial"].as_bool(), Some(false), "{kept}");
+    assert_eq!(hosts_of(entry(&kept)), plan.iter().cloned().collect::<BTreeSet<_>>(), "{kept}");
+    let each = entry(&kept)["hosts"].as_array().cloned().unwrap_or_default();
     assert!(each.iter().all(|h| h["tries"] == 1 && h["opened"] == 1), "one probe of each, opened: {kept}");
 
-    // A whole rank that holds makes no new one: once a day.
+    // A whole rank that holds makes no new one: once a day (Q89), though its
+    // figures hold 4 h.
     let before = events(&path).len();
     let run = Run::start(&s, &ca, proxy, &with).opened();
     std::thread::sleep(Duration::from_millis((DELAY_MS + 2 * GAP_MS) as u64));
@@ -350,6 +359,6 @@ fn background_rank_makes_no_probe_unless_asked() {
     }
     // The races' samples are kept, and no rank.
     let kept = rank_file(&s.home);
-    assert!(kept["hosts"].as_array().is_none_or(|h| h.is_empty()), "{kept}");
+    assert!(kept["by_target"].as_object().is_none_or(|m| m.is_empty()), "{kept}");
     assert!(kept["samples"].as_object().is_some_and(|m| !m.is_empty()), "{kept}");
 }

@@ -25,6 +25,9 @@ where
     let opening = open(tx);
     let saying = async {
         while let Some(note) = rx.recv().await {
+            if podssh_says_it(&note) {
+                continue;
+            }
             // An opener's note can carry an I/O error's words (the mint over
             // cleartext, T-1009): said once, without Rust's suffix.
             say(&podssh_ws::text::plain(&note));
@@ -32,6 +35,14 @@ where
     };
     let (out, ()) = tokio::join!(opening, saying);
     out
+}
+
+/// Whether `note` is pod-relay's word that the order of the relay hosts is a
+/// rank of another target: podssh says it in its own words, at `-v` of `ssh`
+/// alone (`relay_rank_legs::target_note`), as a line at each run of `proxy`
+/// would be noise in each session that it carries.
+fn podssh_says_it(note: &str) -> bool {
+    note == podssh_relay::rank::Order::Other.word()
 }
 
 /// A note sent to `notes`; a closed channel loses nothing that a user asked
@@ -45,7 +56,11 @@ pub fn send(notes: &Notes, note: &str) {
 /// the failure say no relay host twice and `-o LogLevel=ERROR` loses none
 /// (T-1126).
 pub fn logged<'a>(log: &'a podssh_ssh::Log, heard: &'a Heard) -> impl FnMut(&str) + Send + 'a {
-    move |note: &str| log.info(&heard.say(note, log.level() >= podssh_ssh::LogLevel::Info))
+    move |note: &str| {
+        if !podssh_says_it(note) {
+            log.info(&heard.say(note, log.level() >= podssh_ssh::LogLevel::Info));
+        }
+    }
 }
 
 /// [`said`] with each note kept in `heard` as said, for an opener whose
@@ -75,6 +90,20 @@ mod tests {
         .await;
         assert_eq!(out, 7);
         assert_eq!(heard, ["first", "second"]);
+    }
+
+    /// pod-relay's note of a rank of another target is not a line of each
+    /// run: podssh says it in its own words at `-v` of `ssh`.
+    #[tokio::test]
+    async fn the_note_of_another_target_s_rank_is_not_said() {
+        let other = podssh_relay::rank::Order::Other.word();
+        let mut heard = Vec::new();
+        let sent = |notes: Notes| async move {
+            send(&notes, other);
+            send(&notes, "next");
+        };
+        said(sent, &mut |n: &str| heard.push(n.to_string())).await;
+        assert_eq!(heard, ["next"]);
     }
 
     /// A note that ends with Rust's `(os error N)` is said without it: the

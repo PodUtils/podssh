@@ -9,9 +9,13 @@
 //! `?dial=lazy` and three pings, so the relay dials no target, and its
 //! figure is the client's leg alone. Never before the session opened, never
 //! beside a race, never with `PODSSH_OFFLINE`; the session's end aborts it,
-//! which drops a probe in flight.
+//! which drops a probe in flight. The rank is of `github.com:22`, never of the
+//! session's own target: a probe would name that destination to each relay
+//! host of the pool. Its figures hold 4 h (pod-relay's `rank::HOLDS`), but a
+//! run is due once a day, as Q89 says ([`due`]); pod-relay's rounds of the
+//! legs (`rank_auto::legs_due`) dial the target, which Q89 does not allow.
 
-use podssh_relay::rank::{self, Rank};
+use podssh_relay::rank::{self, Entry, Order, Rank};
 use podssh_relay::rank_auto;
 use podssh_relay::relay::{default_relay_host, Relay, RelayList};
 use serde_json::json;
@@ -33,9 +37,36 @@ pub(crate) fn spawn(transport: &Transport, through_relay: bool) -> Option<tokio:
         return None;
     }
     let egress = podssh_relay::rank_list::egress_for(default_relay_host());
-    // A rank that holds for this egress: none is due today.
-    rank_auto::plan(rank::load().as_ref(), &rank_auto::hosts(), &egress, crate::pairs::now_ms())?;
+    // A rank that holds for this egress, or one made today: none is due.
+    due(rank::load().as_ref(), &egress, crate::pairs::now_ms())?;
     Some(tokio::spawn(run(trust.clone(), egress)))
+}
+
+/// The length of Q89's day.
+const DAY_MS: i64 = 24 * 3600 * 1000;
+
+/// The hosts that a background run probes now, or `None` when none is due:
+/// pod-relay's plan for [`target`], and once a day for each egress (Q89):
+/// a run goes on with a partial rank of its day, but starts no new one
+/// within a day of the last background probe of this egress.
+fn due(kept: Option<&Rank>, egress: &str, now: i64) -> Option<Vec<String>> {
+    let target = target();
+    let plan = rank_auto::plan(kept, &rank_auto::hosts(), egress, &target, now)?;
+    let goes_on = kept.and_then(|k| k.entry(&target, now, egress)).is_some_and(|e| e.background() && e.partial);
+    let last = kept.filter(|k| k.is_for(egress)).map_or(0, |k| k.background_ms);
+    // A time from the future, of a clock that moved, holds nothing back.
+    let today = last > 0 && last <= now && now - last < DAY_MS;
+    (goes_on || !today).then_some(plan)
+}
+
+/// The target of a background rank, `github.com:22`.
+fn target() -> String {
+    crate::relay_rank::reference_target()
+}
+
+/// The entry of the background rank in `kept`, if one is kept.
+fn entry_of(kept: Option<&Rank>) -> Option<&Entry> {
+    kept?.by_target.get(&target())
 }
 
 /// The run: the session's delay, then one probe at a time, each after the
@@ -43,7 +74,7 @@ pub(crate) fn spawn(transport: &Transport, through_relay: bool) -> Option<tokio:
 async fn run(trust: podssh_ws::Trust, egress: String) {
     let pace = rank_auto::pace();
     tokio::time::sleep(pace.delay).await;
-    let target = podssh_ws::dial::authority(REFERENCE.0, REFERENCE.1);
+    let target = target();
     let mut last: Option<tokio::time::Instant> = None;
     for _ in 0..rank_auto::MOST {
         if let Some(at) = last {
@@ -56,12 +87,13 @@ async fn run(trust: podssh_ws::Trust, egress: String) {
         // The file again before each probe: another run may have made a
         // rank, or gone on with this one.
         let kept = rank::load();
-        let Some(plan) = rank_auto::plan(kept.as_ref(), &rank_auto::hosts(), &egress, crate::pairs::now_ms()) else {
-            return;
-        };
+        let Some(plan) = due(kept.as_ref(), &egress, crate::pairs::now_ms()) else { return };
         let Some(host) = plan.first() else {
             // Each host of the day's plan is measured: the rank is whole.
-            if let Some(whole) = kept.map(|k| Rank { partial: false, ..k }) {
+            if let Some(mut whole) = kept {
+                if let Some(entry) = whole.by_target.get_mut(&target) {
+                    entry.partial = false;
+                }
                 let _ = rank::save(&whole);
             }
             return;
@@ -96,15 +128,15 @@ pub(crate) fn status_value() -> serde_json::Value {
         "by": rank_auto::asked_by(),
         "last_ms": made,
         "last_age_s": made.filter(|ms| *ms <= now).map(|ms| (now - ms) / 1000),
-        "partial": kept.as_ref().is_some_and(|k| k.background() && k.partial),
+        "partial": entry_of(kept.as_ref()).is_some_and(|e| e.background() && e.partial),
     })
 }
 
 /// The order that a run of a list takes now (T-607), read from the cache
 /// with no connection, for `doctor` and `relay info` (T-618).
 pub(crate) struct RunOrder {
-    /// `podssh status`'s word for it (`rank`, `samples`, `pool` or `off`),
-    /// or `named` for a list that the user named.
+    /// `podssh status`'s word for it (`rank`, `rank of another target`,
+    /// `samples`, `pool` or `off`), or `named` for a list that the user named.
     pub word: &'static str,
     /// The same in words.
     pub words: &'static str,
@@ -112,14 +144,30 @@ pub(crate) struct RunOrder {
     pub hosts: Vec<Relay>,
 }
 
-/// The order that a run of `relays` takes now, and its list.
+/// The order that a run of `relays` to `github.com:22` takes now, and its
+/// list: `doctor` and `relay info` have no target of their own.
 pub(crate) fn run_order(relays: &RelayList) -> RunOrder {
+    let target = target();
     let word = match relays.explicit {
         true => "named",
-        false => podssh_relay::rank_list::order_now(&relays.primary().host),
+        false => podssh_relay::rank_list::order_now(&relays.primary().host, &target),
     };
-    let background = word == "rank" && rank::load().as_ref().is_some_and(Rank::background);
-    RunOrder { word, words: order_words(word, background), hosts: podssh_relay::rank_list::placed_now(relays) }
+    let background = ranked_by(relays).is_some_and(|(_, background)| background);
+    let hosts = podssh_relay::rank_list::placed_now(relays, &target).0;
+    RunOrder { word, words: order_words(word, background), hosts }
+}
+
+/// The target of the rank that orders a run of `relays` to `github.com:22`,
+/// and whether a session's background made it; none where no rank does.
+fn ranked_by(relays: &RelayList) -> Option<(String, bool)> {
+    if relays.explicit || !podssh_relay::rank_list::enabled() {
+        return None;
+    }
+    let kept = rank::load()?;
+    let egress = podssh_relay::rank_list::egress_for(&relays.primary().host);
+    let (_, ranked, entry): (Order, String, &Entry) =
+        crate::relay_rank::ordering(&kept, &target(), &egress, crate::pairs::now_ms())?;
+    Some((ranked, entry.background()))
 }
 
 /// An order's word in words, whose rank it is when a rank orders the list:
@@ -129,6 +177,12 @@ pub(crate) fn order_words(word: &str, background: bool) -> &'static str {
         "named" => "the order that you named",
         "rank" if background => "the order of the rank that podssh made in a session's background for this egress",
         "rank" => "the order of the rank that podssh relay rank kept for this egress",
+        "rank of another target" if background => {
+            "the order of a rank of another target than github.com:22 that a session's background made for this egress"
+        }
+        "rank of another target" => {
+            "the order of a rank of another target than github.com:22 that podssh relay rank kept for this egress"
+        }
         "samples" => "the order that earlier runs timed, as no rank holds for this egress",
         "off" => "the relay's order, as RelayRank no or PODSSH_RELAY_RANK=no says",
         _ => "the relay's order: no rank holds for this egress, and podssh relay rank makes one",
@@ -144,8 +198,8 @@ pub(crate) fn doctor_line(relays: &RelayList) -> String {
     let kept = rank::load();
     let words = background_words(rank_auto::asked_by(), kept.as_ref(), crate::pairs::now_ms());
     // Whose target the rank measured (T-1176): its order is that target's.
-    let target = match (order.word, kept.as_ref()) {
-        ("rank", Some(k)) if !k.target.is_empty() => format!(" (measured to {})", k.target),
+    let target = match ranked_by(relays) {
+        Some((ranked, _)) if order.word.starts_with("rank") => format!(" (measured to {ranked})"),
         _ => String::new(),
     };
     format!("{}{target}: {}; {words}", order.words, hosts.join(", "))
@@ -157,7 +211,7 @@ fn background_words(by: Option<&str>, kept: Option<&Rank>, now: i64) -> String {
         return "no rank in a session's background (RelayRank auto asks for one)".into();
     };
     let made = kept.map(|k| k.background_ms).filter(|ms| *ms > 0 && *ms <= now);
-    let partial = kept.is_some_and(|k| k.background() && k.partial);
+    let partial = entry_of(kept).is_some_and(|e| e.background() && e.partial);
     match made {
         None => format!("a rank in a session's background, as {by} asks: none made yet"),
         Some(ms) => {
@@ -178,13 +232,18 @@ mod tests {
         let by = Some("RelayRank auto");
         let none = background_words(by, None, 10);
         assert_eq!(none, "a rank in a session's background, as RelayRank auto asks: none made yet");
-        let kept = Rank { source: rank::BACKGROUND.into(), partial: true, background_ms: 1_000, ..Rank::default() };
+        // The background rank is the entry of github.com:22 (pod-relay's rank of each target).
+        let with = |source: &str, partial: bool| {
+            let entry = Entry { source: source.into(), partial, ..Entry::default() };
+            Rank { background_ms: 1_000, by_target: [(target(), entry)].into(), ..Rank::default() }
+        };
+        let kept = with(rank::BACKGROUND, true);
         let said = background_words(by, Some(&kept), 7_201_000);
         assert!(said.ends_with("asks: the last made 2 h ago, of part of its hosts so far"), "{said}");
-        let whole = Rank { partial: false, ..kept.clone() };
+        let whole = with(rank::BACKGROUND, false);
         assert!(background_words(by, Some(&whole), 61_000).ends_with("the last made 60 s ago"));
         // A rank of relay rank keeps when the last background one was made.
-        let on_demand = Rank { source: rank::ON_DEMAND.into(), ..kept };
+        let on_demand = with(rank::ON_DEMAND, true);
         assert!(background_words(by, Some(&on_demand), 61_000).ends_with("the last made 60 s ago"));
         assert!(background_words(None, Some(&whole), 61_000).starts_with("no rank in a session's background"));
     }
@@ -196,6 +255,8 @@ mod tests {
         assert_eq!(order_words("named", true), "the order that you named");
         assert!(order_words("rank", false).contains("podssh relay rank kept"));
         assert!(order_words("rank", true).contains("in a session's background"));
+        assert!(order_words("rank of another target", false).contains("another target than github.com:22"));
+        assert!(order_words("rank of another target", true).contains("a session's background made"));
         assert!(order_words("samples", false).starts_with("the order that earlier runs timed"));
         assert!(order_words("off", false).contains("RelayRank no"));
         assert!(order_words("pool", false).ends_with("podssh relay rank makes one"));

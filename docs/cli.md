@@ -3872,7 +3872,7 @@ before anything else; `podssh doctor` is the report that measures.
   blocks included: `HostName`, `Port` and `HostKeyAlias` give the name, and
   `UserKnownHostsFile` and `GlobalKnownHostsFile` the files (T-1132); `exits`, each exit node of this host by its `label`, as it last wrote its file, with `at_ms` and its `callers`: each one's `key` (a fingerprint), `connects`, `refusals`, `bytes_up`, `bytes_down` and `last_ms`, an empty list with none (T-721); `session_log` (T-056) and `relay_failures`, the
   relay hosts that each run tries last now, with `ago_s`, the `reason` and the `road` (T-059), and
-  `relay_opened`, those that opened lately, with `ago_s` and `opens` (T-563); `relay_rank`, the rank kept, with `age_s`, `this_egress`, `holds`, `named`, `source` (`relay rank`, or `background` for a session's, T-608), `partial`, `first` and `hosts`, null with none (T-606); `relay_rank_auto`, whether a setting asks for a rank in a session's background and which (`asked`, `by`), and when the last was made (`last_ms`, `last_age_s`) and whether it is `partial` (T-608); `open_files`, the limit of open files: podssh raises its soft limit at start to the hard one, at most 65,536 (on macOS within `kern.maxfilesperproc`, then `OPEN_MAX` if the host refuses more), and gives the `soft` limit, the `hard` one (null for none), the soft one `at_start`, whether it was `raised` and the host's `refused` answer, a line at `-v` ("open file limit: 256 -> 10240") and the limit after an error of too many open files; null on Windows (T-564); `pairs`, each stored pair's `label`, `expires_ms`, whether it
+  `relay_opened`, those that opened lately, with `ago_s` and `opens` (T-563); `relay_rank`, the rank kept of `github.com:22`, else the newest, with `age_s`, `this_egress`, `holds`, `named`, `target`, `source` (`relay rank`, or `background` for a session's, T-608), `partial`, `first`, `hosts` and `targets` (how many targets have a rank), null with none (T-606); `relay_rank_auto`, whether a setting asks for a rank in a session's background and which (`asked`, `by`), and when the last was made (`last_ms`, `last_age_s`) and whether it is `partial` (T-608); `open_files`, the limit of open files: podssh raises its soft limit at start to the hard one, at most 65,536 (on macOS within `kern.maxfilesperproc`, then `OPEN_MAX` if the host refuses more), and gives the `soft` limit, the `hard` one (null for none), the soft one `at_start`, whether it was `raised` and the host's `refused` answer, a line at `-v` ("open file limit: 256 -> 10240") and the limit after an error of too many open files; null on Windows (T-564); `pairs`, each stored pair's `label`, `expires_ms`, whether it
   `expired`, and `next_now`, whether `relay pair LABEL` makes its next pair
   now, in its last 24 hours (T-395); and `renews`, whether its relay renews it, as its node last learned (`true` after a renewal that took, `false` after a relay that renews none or refused the stop token, null when no node learned it of the pair stored now; T-710).
 - It never holds a token: it reads the cache entry without its token field
@@ -4596,11 +4596,11 @@ commands. The rules behind them:
   (`--target HOST:PORT`) each, in a new random order, 250 ms apart, within
   10 minutes; the dial, TLS and the upgrade timed, the token's time left
   out, and `--count N` pings (5). The order: the share of failed probes,
-  then the median time to open, then the p95, a tie within 50 ms or 10 %
-  kept in the order given. The rank goes to stdout (`--json`, one object)
+  then both legs (T-1176; else the median time to open), then the p95, a tie
+  within 50 ms or 10 % kept in the order given. The rank goes to stdout (`--json`, one object)
   and into the cache, `relay-rank.json`, private, with no token and the
   egress as a digest of the proxy's host and port or `direct`; it holds
-  24 h for that egress. `--cached` prints it and `--forget` removes it,
+  4 h for that egress, a rank for each target. `--cached` prints one (`--target`) and `--forget` removes each,
   neither connecting. Exit 0 when a host opened, 69 when none did or with
   `PODSSH_OFFLINE`, 64 for a bad flag. While a rank holds for this
   egress, the default list takes it (T-607): the default host and the best
@@ -4610,7 +4610,7 @@ commands. The rules behind them:
   is set wins over the file), and `status`'s `relay_order`, `doctor`'s
   line `rank` and `relay info` say which order a run takes. With `RelayRank auto` or
   `PODSSH_RELAY_RANK=auto` alone, never by default (Q89, T-608), a session
-  of `ssh` on the default list ranks in its background when no rank holds
+  of `ssh` on the default list ranks in its background when no rank of `github.com:22` holds
   for this egress: the default host and its pool, 8 hosts in a day, one at
   a time, the first after 60 s, then one each 10 s at most, none during a
   race, none past the session's end, each a session to `github.com:22` with

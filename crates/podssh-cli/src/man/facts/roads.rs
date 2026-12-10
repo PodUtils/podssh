@@ -293,14 +293,14 @@ pub(super) const VARIABLES: &[(&[&str], &str)] = &[
     (
         &["PODSSH_RELAY_RANK"],
         "no (or off, 0): the default relay hosts go in the order of /relays.json, with no rank. Unset or \
-          another word: when a rank of podssh relay rank holds for this egress (24 h): the default list is the \
-          default host and the best three other hosts of the pool, in the rank's order; the default host is at its \
-          place among them; where none holds, the times of each run's own race, the last 8 of each host, order \
-          the pool. A list that the user named keeps its order, and a host that failed lately goes last over \
-          its rank. auto: the same; and a session of podssh ssh on the default list ranks the hosts in its \
-          background when no rank holds for this egress; once a day, 8 hosts, one probe each 10 s at most, \
-          each with ?dial=lazy; never unless asked. The settings file's RelayRank yes, no or auto \
-          says the same, below the variable: a variable that is set, and not empty, wins.",
+          another word: when a rank of podssh relay rank holds for this egress (4 h; one for each target, the \
+          session's own first, else the newest): the default list is the default host and the best three other hosts \
+          of the pool, in the rank's order; the default host is at its place among them; where none holds, the times \
+          of each run's own race, the last 8 of each host, order the pool. A list that the user named keeps its \
+          order, and a host that failed lately goes last over its rank. auto: the same; and a session of podssh ssh \
+          on the default list ranks the hosts in its background when no rank of github.com:22 holds for this egress; \
+          once a day, 8 hosts, one probe each 10 s at most, each with ?dial=lazy; never unless asked. The settings \
+          file's RelayRank yes, no or auto says the same, below the variable: a variable that is set, and not empty, wins.",
     ),
     (
         &["PODSSH_RELAY_KEYS"],
