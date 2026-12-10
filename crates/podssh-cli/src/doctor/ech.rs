@@ -12,9 +12,13 @@ use podssh_ws::Verdict;
 
 use super::Report;
 
-/// The line of the section relay, for `host`.
-pub(super) fn check(report: &mut Report<'_>, host: &str) {
-    report.line("ech", verdict(host, ech::mode(), ech::outcome(host)));
+/// The line of the section relay, for `host`. Where `connected` is false (the
+/// CONNECT was refused, the dial failed) no hello went, so the process kept
+/// no outcome of a connection: the record's read that failed beside it says
+/// nothing of a hello (T-1287).
+pub(super) fn check(report: &mut Report<'_>, host: &str, connected: bool) {
+    let outcome = if connected { ech::outcome(host) } else { None };
+    report.line("ech", verdict(host, ech::mode(), outcome));
 }
 
 /// The verdict for the process's `mode`, in the words of the choice that

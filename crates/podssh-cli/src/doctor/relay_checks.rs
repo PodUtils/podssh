@@ -13,7 +13,7 @@ use podssh_relay::token::{self, MintContext, Origin};
 use podssh_ssh::probe::Login;
 use podssh_ssh::relay_stream::RelayEnd;
 use podssh_ws::dial::{self, ProxyChoice};
-use podssh_ws::{SessionError, Trust, Verdict};
+use podssh_ws::{ConnectError, SessionError, Trust, Verdict};
 
 use super::clock::{format_http_date, parse_http_date};
 use super::diagnosis::{Met, Of};
@@ -59,8 +59,13 @@ pub(super) async fn check(report: &mut Report<'_>, relays: &RelayList, trust: &T
     let mut answered: Option<(&Relay, Option<String>)> = None;
     // Which hosts serve the reverse road, by their own /health (T-1160).
     let mut reverse: Vec<(&str, Option<bool>)> = Vec::new();
+    // The hosts that no hello went to: a refused CONNECT or a failed dial (T-1287).
+    let mut unreached: Vec<&str> = Vec::new();
     for relay in &relays.hosts {
-        let (outcome, met) = health(relay, trust).await;
+        let (outcome, met, hello) = health(relay, trust).await;
+        if !hello {
+            unreached.push(&relay.host);
+        }
         report.handshake(Of::Relay, &relay.host, met);
         match outcome {
             Ok((line, date, serves)) => {
@@ -88,7 +93,7 @@ pub(super) async fn check(report: &mut Report<'_>, relays: &RelayList, trust: &T
     // And what it offers the WebSocket over HTTP/2 (T-321), and what ECH did
     // at its /health (T-642).
     super::http2::check(report, probed, relays.explicit, trust, TIMEOUT).await;
-    super::ech::check(report, &probed.host);
+    super::ech::check(report, &probed.host, !unreached.contains(&probed.host.as_str()));
     let Some((relay, date)) = answered else {
         for name in ["token", "forward", "login", "clock"] {
             if name != "login" || full {
@@ -118,8 +123,12 @@ pub(super) async fn check(report: &mut Report<'_>, relays: &RelayList, trust: &T
 /// as a session (`podssh_relay::health`, which `podssh relay status` reads
 /// too). Returns the report line, the relay's `Date` header and whether it
 /// serves the reverse road; and what its TLS handshake met, for the
-/// diagnosis (T-487).
-async fn health(relay: &Relay, trust: &Trust) -> (Result<(String, Option<String>, Option<bool>), String>, Met) {
+/// diagnosis (T-487); and whether a TLS hello went to the host at all, which
+/// a dial that failed (a proxy's refusal of CONNECT) never sent (T-1287).
+async fn health(
+    relay: &Relay,
+    trust: &Trust,
+) -> (Result<(String, Option<String>, Option<bool>), String>, Met, bool) {
     let host = &relay.host;
     match podssh_relay::health::fetch(relay, trust, &ProxyChoice::FromEnvironment, TIMEOUT).await {
         Ok(found) => {
@@ -128,14 +137,15 @@ async fn health(relay: &Relay, trust: &Trust) -> (Result<(String, Option<String>
             if found.version.as_deref() != Some(measured_version()) {
                 line.push_str(&format!("; podssh was measured against {}", measured_version()));
             }
-            (Ok((line, found.date, found.reverse)), Met::Completed)
+            (Ok((line, found.date, found.reverse)), Met::Completed, true)
         }
         Err(HealthError::Connect(e)) => {
             let text = podssh_ws::text::said(&e);
-            (Err(format!("{host}: {text}{}", clock_hint(&text))), super::diagnosis::met(&e))
+            let hello = !matches!(e, ConnectError::Dial(_) | ConnectError::Config(_) | ConnectError::Roots(_));
+            (Err(format!("{host}: {text}{}", clock_hint(&text))), super::diagnosis::met(&e), hello)
         }
         // The connection and its TLS were made: the answer failed after them.
-        Err(e) => (Err(format!("{host}: {}", podssh_ws::text::said(&e))), Met::Completed),
+        Err(e) => (Err(format!("{host}: {}", podssh_ws::text::said(&e))), Met::Completed, true),
     }
 }
 

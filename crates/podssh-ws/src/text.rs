@@ -114,6 +114,14 @@ pub fn pages_said(line: &str) -> String {
     line.to_string()
 }
 
+/// `line` with pod-ws's two generic openings of a failed connection, which say
+/// "the relay", naming `what` the host is instead (T-1287): a list of
+/// proxy nodes, OpenTunnel's API or a DERP server is no relay of the user's.
+pub fn host_named(line: &str, what: &str) -> String {
+    line.replace("TLS with the relay failed", &format!("TLS with {what} failed"))
+        .replace("the relay refused the session: HTTP", &format!("{what} answered HTTP"))
+}
+
 /// What a user line shows of an error on a file that a flag names: "no such
 /// file", or the directory that is missing where the file's own is, or
 /// [`said`] of the rest. One set of words for each file flag.
@@ -132,6 +140,14 @@ pub fn file_said(path: &std::path::Path, e: &std::io::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_host_that_is_no_relay_is_named_by_what_it_is() {
+        let said = host_named("a.test: TLS with the relay failed: reset", "the list's host");
+        assert_eq!(said, "a.test: TLS with the list's host failed: reset");
+        assert_eq!(host_named("the relay refused the session: HTTP 403", "the API"), "the API answered HTTP 403");
+        assert_eq!(host_named("no word of it", "x"), "no word of it");
+    }
 
     #[test]
     fn plain_text_is_unchanged() {
