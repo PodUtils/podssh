@@ -51,10 +51,16 @@ fn each_refusal_is_said_by_its_source_and_no_html_is_echoed() {
         let failure = Failure { attempts: vec![refused("relay.test", status, body)] };
         let raw = failure.lines(TARGET);
         let said = words(&failure, TARGET);
+        // The leg of `ping` and `relay rank` (T-1274): the same line, and
+        // no markup where the relay's line stays.
+        let leg = upgrade(status, body);
+        assert!(!leg.contains('<'), "{row}: {leg}");
         let Some(ours) = line(want, status, body) else {
             assert_eq!(told(&failure, TARGET, raw.clone()), raw, "{row}: pod-relay's lines stay");
+            assert!(leg.starts_with("the relay refused the session: HTTP "), "{row}: {leg}");
             continue;
         };
+        assert_eq!(leg, ours, "{row}: the leg says it as each other command");
         assert_eq!(said, std::slice::from_ref(&ours), "{row}: one line, no hint of a token");
         assert!(ours.contains(&format!("(HTTP {status})")), "{row}: {ours}");
         assert!(!ours.contains('<') && !ours.contains("policy does not"), "{row}: {ours}");

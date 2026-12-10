@@ -60,7 +60,8 @@ pub const VARIABLES: &[(&[&str], &str)] = &[
       SOCKS5 proxy, and send the host names to both. An https:// proxy carries the relay and each HTTPS \
       request, --direct, ping, pipe's tcp:, chat --direct and doctor's checks of what the proxy lets \
       through. The iroh road, podssh ts and the relay role refuse it with a line that says so. So does \
-      each other dial that needs a TCP connection of its own; none sends it a CONNECT in clear.",
+      each other dial that needs a TCP connection of its own; none sends it a CONNECT in clear. A proxy's refusal \
+      of CONNECT is said with its status and its own words on one line; a page of markup, as a page of the proxy's.",
     ),
     (
         &["http_proxy", "HTTP_PROXY"],

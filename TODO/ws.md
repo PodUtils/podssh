@@ -5247,9 +5247,95 @@ One rule for a proxy's answer, at CONNECT and at the upgrade: no markup echoed (
 proxy's"), and the way's words, never the relay's. `relay rank`'s probe lines and `ping` take `open::way`. Where the
 CONNECT line is pod-proxy's, podssh rewords it and asks podcrates.
 
+## Decision
+
+2026-12-10, read at the code (a drafting agent).
+
+- **The Premise holds, at both places.** At CONNECT the line is `pod-proxy`'s, at the tag that podssh pins
+  (`v0.93.0`): `exchange` joins the status line's reason and `first_line_of_body`, the first line of the body, made
+  one line and at most 512 bytes (`PodUtils/podcrates:crates/pod-proxy/src/connect.rs`), and `DialError::ProxyRefused`
+  says `the proxy P refused CONNECT T: STATUS REASON` (`PodUtils/podcrates:crates/pod-proxy/src/error.rs`). A page on
+  one line is echoed whole, its `<script>` too; `pod-ws` says a dial's error as it came, and `pod-relay`'s
+  `OpenError::lines` takes `error.to_string()` as the line. `doctor`'s seven lines are its checks that each meet the
+  same refusal (the token, the relay, the forward, each CONNECT probe), each by `podssh_ws::text::said`. At the
+  upgrade, `ping`'s leg (`crates/podssh-cli/src/ping/relay.rs`), which `relay rank`'s probes and a session's rank in
+  its background take, said `pod-ws`'s `ConnectError::Refused` as it displays: `the relay refused the session: HTTP
+  403: BODY`; T-1258's `open::way` reads a `Failure`, which the leg has not.
+- **One rule, in `podssh_ws::text`, the module through which podssh says a peer's words** (`markup`, `PROXY_PAGE`,
+  `pages_said`, in `crates/podssh-ws/src/text.rs`). A line that holds a lead of a peer's answer as the last thing of
+  its error (` refused CONNECT `, `pod-relay`'s failed mint, `pod-ws`'s refused upgrade, `pod-relay`'s 502) and then a
+  tag of markup says the page as a page: "(a page of the proxy's)" after CONNECT, where the proxy is named; "(a page of
+  markup, not shown)" after the others, where the line cannot tell a proxy's page from another server's. What comes
+  before the page stays (the status, its reason, a proxy's words in plain text); what follows the page's last `>`
+  stays from its first `; ` (a caller's clause), and the rest of the page goes. Plain text stays on its one line.
+  `open::way` takes `markup` and the words of a page from there, so the upgrade and CONNECT say a page alike.
+- **Where it applies:** `text::said` (each error that a command says by it: `doctor`'s checks, `pipe`'s `tcp:`, the
+  token's line of `ping`); `open::words` and `Heard` (each line and note of a relay opener: `ssh`, `proxy`, `pipe`,
+  `doctor`'s forward line), whose filter of a host that a note said now compares the same shown form, a refusal of
+  strict as strict's too; `doctor`'s `Report::line`, once for each detail; the layer's lines
+  (`crates/podssh-cli/src/relay_layer.rs`); and the first road's line of `cleartext_end`. `ping`'s leg says a refused
+  upgrade by `open::way::upgrade`: by its source, as `told` says it in each other command, so a proxy's page is
+  "the way refused the WebSocket upgrade with a page of the proxy's (HTTP 403), not the relay's"; and a cached token is
+  dropped and minted again only for a 403 that is the relay's own, never for a page that no relay read.
+- **The codes do not move:** only words change. `proxy` and `pipe` still end 77 for a proxy's 403 and 69 for its 405
+  (`proxy::sysexit` reads the status of `DialError::ProxyRefused`), `ssh` 255, `doctor` 1, `ping` and `relay rank` 69.
+- **Lost:** (1) a typed rewrite alone (a new `DialError` with its reason cleaned, put in the `Failure`'s place): a note
+  of `pod-relay` reaches podssh as text, and `doctor` builds its details with `format!`, so the rule has to read a
+  line; the typed reading stays where a line is not needed (`way::source` in the leg). (2) Any `<` and `>` in any line
+  as markup: podssh's own words name placeholders (`<HOST>`), so a lead marks where a peer's words start. (3) The page's
+  title as its one word: still the proxy's words in a line of podssh's, as T-1258 ruled. (4) A cut at the end of the
+  line: a caller's clause after the error (`doctor`'s `; another relay host may be allowed`) would go with the page.
+  (5) Say the leg's refusal by its words alone (`way::note` of the line): the leg holds the status and the body typed.
+- **The limit:** a page whose first tag the 512 bytes of `pod-proxy` cut before its `>` holds no tag by the rule, and
+  is echoed as it came, as text; a proxy's first line of plain text that holds a tag later loses that tag and the rest
+  of the line.
+- **The ask of the main session's COORD issue `(to podcrates)`:** in `pod-proxy`, `DialError::ProxyRefused` keeps the
+  body apart from the reason (`reason` the status line's alone, `body: Option<String>`), and its `Display` says a body
+  of markup as "a page of the proxy's", with no word of it; in `pod-ws`, `ConnectError::Refused`'s `Display` and in
+  `pod-relay`, `TokenError::Failed` and `OpenError::lines` of a 502, the same rule for a body of markup (one predicate,
+  `pod_core::text`); and in `pod-relay`, a line of a refused upgrade that `way_refusal::upgrade_refused` reads as the
+  way's in the way's words (the ask of T-1258 in COORD-193). Then `pages_said` and `way::upgrade` can go.
+
 ## Prove
 
 `cargo test -p podssh-cli --test http_road_cli` with the proxy's answers as a table (CONNECT 403/405 with HTML and with text, an upgrade's page) against each command's line.
+
+## Done
+
+Draft, 2026-12-10, **UNVERIFIED** (no build here). Files: `crates/podssh-ws/src/text.rs` (`markup`, `PROXY_PAGE`,
+`SOME_PAGE`, `pages_said`, `said` through it, a table), `crates/podssh-relay/src/open_way.rs` (`upgrade`, the shared
+predicate and words), `crates/podssh-relay/src/open_way_tests.rs` (the leg's line in T-1258's table),
+`crates/podssh-relay/src/open.rs` (`shown`, `word`, `Heard`; the test `a_proxy_s_page_at_connect_is_said_as_a_page_once`),
+`crates/podssh-cli/src/ping/relay.rs` (`failed`, the guard of a cached token), `crates/podssh-cli/src/doctor/report.rs`,
+`crates/podssh-cli/src/relay_layer.rs`, `crates/podssh-cli/src/cleartext_end.rs`, the manual
+(`crates/podssh-cli/src/man/facts.rs`, HTTPS_PROXY, 497 lines), `docs/cli.md`, the tests
+`crates/podssh-cli/tests/proxy_pages/mod.rs` (new: the table of CONNECT's answers, 403 and 405 with HTML and with
+text, against `ssh`, `proxy`, `pipe` and `doctor` with their codes; the upgrade's page against `ping` and `relay
+rank`), `crates/podssh-cli/tests/refusing_proxy/mod.rs` (`refusing_proxy_with`, an answer of the test's own),
+`crates/podssh-cli/tests/http_road_cli_support/mod.rs` (`Bench::start_paged`), `crates/podssh-cli/tests/http_road_cli.rs`.
+The main session runs:
+
+```sh
+cargo fmt -p podssh-ws -p podssh-relay -p podssh-cli -- --check
+cargo test -p podssh-ws --lib text
+cargo test -p podssh-relay --lib open
+cargo test -p podssh-cli --test http_road_cli proxy_pages      # the table; then the whole target
+cargo test -p podssh-cli --test http_road_cli
+cargo test -p podssh-cli --test relay_rank --test ech_lists     # the shared proxy of the tests
+cargo test -p podssh-cli --lib -- doctor ping relay_layer cleartext_end
+cargo test -p podssh-cli --lib man
+cargo test -p podssh-cli --test man_page
+cargo clippy -p podssh-ws -p podssh-relay -p podssh-cli --all-targets -- -D warnings
+cargo run -q -p podssh-cli -- man --llms index > llms.txt
+cargo run -q -p podssh-cli -- man --llms full > llms-full.txt
+cargo todo remap docs/cli.md crates/podssh-ws/src/text.rs crates/podssh-relay/src/open.rs crates/podssh-relay/src/open_way.rs crates/podssh-cli/src/ping/relay.rs crates/podssh-cli/src/doctor/report.rs crates/podssh-cli/src/relay_layer.rs crates/podssh-cli/src/cleartext_end.rs crates/podssh-cli/src/man/facts.rs
+```
+
+By hand, the tester's proxies: one that answers CONNECT with 403 and with 405 and a page of HTML on one line, through
+which `podssh ssh|proxy|pipe|doctor --relay-host relay.test:PORT` say "refused CONNECT relay.test:PORT: 403 Forbidden
+(a page of the proxy's)" with no markup and their codes (255, 77 or 69, 77 or 69, 1); one that ends TLS and refuses
+the upgrade with a page, through which `podssh ping` and `podssh relay rank` say the way's line, 69. Then the ask of
+the Decision as a COORD issue `(to podcrates)`.
 
 # T-1275: Under strict, a failed read of the HTTPS record is said as the relay's TLS failing
 
