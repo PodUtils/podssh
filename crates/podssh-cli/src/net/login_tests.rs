@@ -6,7 +6,7 @@
 use podssh_relay::identity::PublicKey;
 use serde_json::{json, Value};
 
-use super::judge;
+use super::{judge, Refusal};
 use crate::net::doc::Doc;
 use crate::net::policy::{self, Want};
 use crate::net::policy_ssh::{self, Account};
@@ -115,9 +115,22 @@ fn a_login_is_granted_only_by_a_rule_ssh_of_a_trusted_document_for_a_member() {
                 assert!(granted.who.starts_with("the member laptop of the net home"), "{what}: {}", granted.who);
             }
             (Expect::Silent, Err(None)) => {}
-            (Expect::Said(words), Err(Some(why))) => {
+            (Expect::Said(words), Err(Some(Refusal { why, told }))) => {
                 assert!(why.contains(words), "{what}: {why}");
                 assert!(!why.contains('\n'), "{what}: one line");
+                // Only a member that no rule lets in is told the rule that
+                // would; the document's state is the node's word alone.
+                let by_rule = !["cannot be trusted", "lets no login", "too old", "ended"].iter().any(|s| why.contains(s));
+                assert_eq!(told.is_some(), by_rule, "{what}: {told:?}");
+                if let Some(told) = told {
+                    for part in [r#"{"from": [""#, r#"], "to": [""#, r#"], "ssh": [""#] {
+                        assert!(told.contains(part), "{what}: {told}");
+                    }
+                    for secret in ["serial", "rule 1", "rule 2", "rule 3", "rule 4", "deploys", "not as"] {
+                        assert!(!told.contains(secret), "{what}: {secret:?} in {told}");
+                    }
+                    assert!(!told.contains('\n'), "{what}: one line");
+                }
             }
             (_, got) => panic!("{what}: {got:?}"),
         }

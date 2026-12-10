@@ -209,6 +209,12 @@ impl russh::server::Handler for Served {
         Ok(self.none(user))
     }
 
+    // A member that the net refuses is told the rule that would let it in
+    // (T-1279): `handler/auth.rs`.
+    async fn authentication_banner(&mut self) -> Result<Option<String>, Self::Error> {
+        Ok(self.refusal_banner())
+    }
+
     // A key that is not listed, or that its lines refuse now (from=,
     // expiry-time=), is refused before the client signs with it; so is
     // each key of a connection that a client policy ended (T-838).

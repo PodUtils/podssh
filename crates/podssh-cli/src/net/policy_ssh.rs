@@ -46,6 +46,22 @@ impl Account {
     }
 }
 
+/// What a member that no rule lets in at `node` as `account` may be told
+/// (T-1279): the rule that would, which the net's owner sets, in one line.
+/// It holds no serial, no number or word of another rule, and not whether
+/// the policy holds a rule that names another account.
+pub fn told(net: &str, member: &str, node: &str, account: &Account) -> String {
+    let word = match (account.root, &account.name) {
+        (true, _) => "root".to_string(),
+        (false, Some(name)) => name.clone(),
+        (false, None) => "*".to_string(),
+    };
+    format!(
+        "the net {net} has no rule ssh that lets {member} log in to {node} with no key; the owner adds a rule \
+         {{\"from\": [\"{member}\"], \"to\": [\"{node}\"], \"ssh\": [\"{word}\"]}} with podssh net policy set FILE"
+    )
+}
+
 /// Whether a word of `ssh` is a user's name: 1 to 32 of letters, digits,
 /// `.`, `_` and `-`, not first a `-`, with a last `$` allowed.
 pub fn check_user(word: &str) -> Result<(), String> {
