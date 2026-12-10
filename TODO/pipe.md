@@ -2800,7 +2800,7 @@ exits 69; one table of the close codes and both commands' codes; `--help` and th
   (PodUtils/podcrates:crates/pod-session/src/pump/outbox.rs:243). A client already reads a `CLOSE` with a reason as
   the far end's abnormal end, with its line and 69 (`crates/podssh-cli/src/layer_told.rs:36`,
   `crates/podssh-cli/src/relay_layer.rs:306`); the role passes its target to the keeper as it is
-  (`crates/podssh-relay/src/serve/layer.rs:277`), so the take needs no change of podssh's.
+  (`crates/podssh-relay/src/serve/layer.rs:278`), so the take needs no change of podssh's.
   - Lost: a wrapper of the role's target that tells the failure. The `CLOSE`'s words are pod-session's alone, with no
     hook, and the relay role changes for fixes only (COORD-169).
   - Lost: the client infers a failure from a `CLOSE` that came with no `END` before it, where both sides named

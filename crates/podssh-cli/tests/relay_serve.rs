@@ -152,7 +152,8 @@ fn a_private_target_and_port_25_are_refused_by_the_policy() {
     args.extend(["140.82.112.3".into(), "25".into()]);
     let text = said(&ran(s.command(&args)));
     // The relay's cause after the target (pod-relay's line, T-843).
-    assert!(text.contains("policy does not allow 140.82.112.3:25: port 25 is refused"), "{text}");
+    // By its form, 400 on each road of the role (T-1252).
+    assert!(text.contains("policy does not allow 140.82.112.3:25:") && text.contains("port 25 is blocked"), "{text}");
 }
 
 #[test]

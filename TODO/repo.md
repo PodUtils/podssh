@@ -9109,6 +9109,17 @@ passed; `--features quick,...` `http_road_quick` 2; clippy clean. Live, a loopba
 (HTTP 400)` and through `pipe` `... port 25 is blocked (HTTP 400)`, 77 both (the `layer:` of the role's other refusals of
 the layer).
 
+2026-12-10, after the merge: two lines of it were wrong, as `podssh-cli`'s `--test relay_serve` and `--test net` (not
+run at the merge) showed. Item 2 had sent each refusal of `bad_target` (a private target too) to 400 on the layer and the
+HTTP road, where the policy's 403 says the role's cause ("this relay dials no address of it", T-843): now only a blocked
+port is refused by its form there (`Policy::blocked_port`, which `bad_target` also calls). Item 5 told a member that
+`net add` changes nothing, but a member that the node's newer document dropped holds the older one: the line now names
+both causes, a rule of the policy and a newer document without the key, with the command that adds it for the second.
+Measured: `cargo test -p podssh-cli --test relay_serve` 33 passed (1 ignored, T-1254's), `--test net` 14, `--lib` 1699
+(`a_member_s_refusal_names_the_policy_and_a_newer_document`); `cargo test -p podssh-relay --features serve,plain-ws
+--test http_road` 9, `http_road_role` 4, `http_road_layer` 4, `http_road_one` 6, `--lib policy` 10; clippy clean.
+
+
 # T-1253: `-v` names no road for a session in the resumable layer
 
 **Source:** T-1252's merge (2026-12-10): against podssh's own relay role, which offers the resumable layer, `podssh ssh

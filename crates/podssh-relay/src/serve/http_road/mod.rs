@@ -295,9 +295,9 @@ where
         let why = format!("http: {} sessions at once at most", sessions::MOST);
         return Err(write(stream, refuse(503, &why, &[("Retry-After", "5".to_string())], keep), keep).await);
     }
-    // A bad target by its form is `400` on this road as on `/connect/`, with
-    // the same words, not the policy's `403` (T-1252).
-    if let Some(why) = cfg.policy.bad_target(&asked.host, asked.port) {
+    // A blocked port is `400` on this road as on `/connect/`, with the same
+    // words; a private target keeps the policy's answer (T-1252).
+    if let Some(why) = cfg.policy.blocked_port(asked.port) {
         let of = Of::client(from).to(&shown(&asked.host, asked.port));
         let why = format!("{who}: {why}");
         cfg.say_refused(&of, 400, &why, None);

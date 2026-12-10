@@ -34,11 +34,14 @@ pub fn not_allowed(me: Option<&PublicKey>, member: bool) -> String {
     let fingerprint = me.map(PublicKey::fingerprint);
     let mine = fingerprint.as_deref().map(|key| format!(" {key}")).unwrap_or_default();
     if member {
+        // The document here names it a member, but the node may hold a newer
+        // one without it: the client cannot tell which, so it says both.
         return format!(
-            "the node refused this client's key{mine} {WHICH}: it is a member of the net that this host holds, so \
-             podssh net add changes nothing; the node's allowlist did not list it, no rule of its net's policy may \
-             let it reach that (the node's own line names the rule), or the person at a node of --ask said no, or \
-             gave no answer"
+            "the node refused this client's key{mine} {WHICH}: the net that this host holds names it a member, so \
+             either a rule of the node's net's policy keeps it from that (the node's own line names the rule), or the \
+             node holds a newer document without it, where {}; or the person at a node of --ask said no, or gave no \
+             answer",
+            adds(fingerprint.as_deref())
         );
     }
     format!(
@@ -64,15 +67,20 @@ mod tests {
     use super::*;
     use podssh_relay::identity::Identity;
 
-    /// A member is not told to add itself: the line says why it was refused
-    /// and names no command that adds the key (T-1252).
+    /// A member's refusal names both causes that it cannot tell apart: a
+    /// rule of the policy, and a newer document of the node that dropped
+    /// the key, with the command that adds it for the second (T-1252).
     #[test]
-    fn a_member_is_not_told_to_net_add_its_key() {
+    fn a_member_s_refusal_names_the_policy_and_a_newer_document() {
         let key = Identity::from_seed(&[7u8; 32]).public();
         let line = not_allowed(Some(&key), true);
         assert!(line.starts_with("the node refused this client's key"), "{line}");
-        assert!(line.contains("is a member of the net that this host holds"), "{line}");
-        assert!(!line.contains("podssh net add NAME") && !line.contains('\n'), "{line}");
+        assert!(line.contains("names it a member") && line.contains("a rule of the node's net's policy"), "{line}");
+        assert!(line.contains("a newer document without it"), "{line}");
+        assert!(
+            line.contains(&format!("podssh net add NAME {},", key.fingerprint())) && !line.contains('\n'),
+            "{line}"
+        );
     }
 
     /// One rule for each refusal of this client's key: one line that names

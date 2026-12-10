@@ -1399,7 +1399,7 @@ end is the peer of the client's TLS.
 
 | Road | TLS or QUIC ends at | Exporter at both ends | What else is there |
 | --- | --- | --- | --- |
-| Forward road to the role's layer (`/v1/layer/`), WebSocket over TLS | the role, which is the far end (`crates/podssh-relay/src/serve/layer.rs:1-6`, `:262`) | Yes, TLS 1.3 only. The role has it at accept (`listener.rs:124`) but gives it to the cover check alone: `layer::connect` takes none (`routes.rs:144`, `layer.rs:166`). The client holds a rustls stream (`RelayStream`, pod-ws `src/session.rs:40`) and can take it at connect | |
+| Forward road to the role's layer (`/v1/layer/`), WebSocket over TLS | the role, which is the far end (`crates/podssh-relay/src/serve/layer.rs:1-6`, `:263`) | Yes, TLS 1.3 only. The role has it at accept (`listener.rs:124`) but gives it to the cover check alone: `layer::connect` takes none (`routes.rs:144`, `layer.rs:166`). The client holds a rustls stream (`RelayStream`, pod-ws `src/session.rs:40`) and can take it at connect | |
 | The same over HTTP/2 | the role | Yes, but one connection carries many sessions, and each stream is handed the connection's exporter (`serve/http2/stream.rs:119-122`). The client's stream keeps no handle to it (pod-ws `src/h2_road/mod.rs:105-108`) | A per-session value in the HMAC: the client nonce of `OPEN` |
 | The same over QUIC (T-667) | the role | Possible (noq), not given: the role serves each stream as a new HTTP/1.1 connection with no exporter (`serve/quic.rs:7`, `:97`; `routes.rs:28-30`), up to 64 streams per connection (`quic.rs:26`) | As HTTP/2 |
 | Cleartext road | nothing | No (`serve/cleartext.rs:62-64`) | The far end's `GREETING` nonce |

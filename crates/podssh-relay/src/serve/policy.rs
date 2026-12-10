@@ -199,8 +199,8 @@ impl Policy {
     /// (GitHub #126). With `--allow-private`, only the port; with ranges of
     /// the owner's, no suffix.
     pub fn bad_target(&self, host: &str, port: u16) -> Option<String> {
-        if self.denied_ports.contains(&port) {
-            return Some(format!("port {port} is blocked"));
+        if let Some(why) = self.blocked_port(port) {
+            return Some(why);
         }
         if self.private {
             return None;
@@ -215,6 +215,12 @@ impl Policy {
         let internal =
             self.ranges.is_empty() && INTERNAL.iter().any(|suffix| name == suffix[1..] || name.ends_with(suffix));
         internal.then(|| format!("{host} is an internal-only name and is refused"))
+    }
+
+    /// A port that is never dialed, by its form alone: each road refuses it
+    /// with 400 and these words (T-1252).
+    pub fn blocked_port(&self, port: u16) -> Option<String> {
+        self.denied_ports.contains(&port).then(|| format!("port {port} is blocked"))
     }
 
     /// `Err` for a port that is never dialed, before any name resolves: the

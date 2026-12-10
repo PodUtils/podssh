@@ -4236,7 +4236,7 @@ Read at `2042200`:
   quick tunnel the same in `crates/podssh-cli/src/node_quick_relay.rs:114`.
 - Each road of the role goes through `Policy::plan`: `/connect/`
   (`crates/podssh-relay/src/serve/forward.rs:105`), the resumable layer
-  (`crates/podssh-relay/src/serve/layer.rs:201`), the HTTP road
+  (`crates/podssh-relay/src/serve/layer.rs:202`), the HTTP road
   (`crates/podssh-relay/src/serve/http_road/mod.rs:199`) and `/trace`
   (`crates/podssh-relay/src/serve/docs.rs:206`); one change there serves each.
 - podssh has this list already for an exit: `podssh node --exit --routes` takes ranges
@@ -4740,7 +4740,7 @@ listener given no sshd, and OpenSSH's login through the role's port fails.
 `crates/podssh-relay/src/serve/mod.rs:108` says "const HEAD_WAIT". The policy refuses the loopback
 as an address that is not public:
 `crates/podssh-relay/src/serve/policy.rs:177` says "self.unlisted(&wanted)", and
-`crates/podssh-relay/src/serve/policy.rs:257` says "ip.is_loopback()". What the Premise says of them
+`crates/podssh-relay/src/serve/policy.rs:263` says "ip.is_loopback()". What the Premise says of them
 holds. Its Approach, item 3, now follows the Decision of 2026-11-05.
 
 ## Done
