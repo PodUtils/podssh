@@ -9138,3 +9138,33 @@ link and at a change; where the crate's dialer hides it, the ask goes to podcrat
 
 `cargo test -p podssh-cli --lib relay_layer`; by hand, `podssh ssh -v` against `relay serve` with `PODSSH_H2` `auto` and
 `no`.
+
+# T-1255: Dependabot's updates of 2026-12-10: the minor and patch group, windows-sys 0.101, alpine 3.25, the tailscale image, the actions group
+
+**Source:** Dependabot's pull requests #429 to #434 of PodUtils/podssh, 2026-12-10
+**Category:** chore
+**Milestone:** none
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Six updates wait: #429 (the minor and patch group, six crates), #430 (windows-sys 0.61.2 to 0.101.0, a major version),
+#431 and #432 (alpine 3.24 to 3.25 for `images/armv7` and `images/box`), #433 (the tailscale image v1.104.7 to
+v1.106.4) and #434 (the actions group, three updates).
+
+## Premise
+
+As T-802 took the updates before them: `main` takes each on its own lock, each action's SHA checked against its upstream
+tag, each image's digest read on its registry, and Dependabot closes its pull request once `main` holds it.
+
+## Approach
+
+Take #429, #431 to #434 on `main` as T-802 did; #430 is a major version of the Windows bindings that podssh and its
+crates call: take it only where each crate of podcrates that podssh takes builds with it on Windows (else it waits for
+podcrates' own bump, and the pull request is closed with that reason).
+
+## Prove
+
+The gate on `draft/gate-*` with the updates: `windows`, `windows-arm`, `box` and the gate's jobs green.

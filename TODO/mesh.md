@@ -17407,7 +17407,7 @@ of these for those commands.
 ## Premise
 
 - Read: `podssh net` gives 65 (`EX_DATAERR`) for a document or a file that cannot be used, a key of another member
-  (`crates/podssh-cli/src/net/doc.rs:203`), a document that `take` refuses, a false case of `policy test` and a
+  (`crates/podssh-cli/src/net/doc.rs:207`), a document that `take` refuses, a false case of `policy test` and a
   widened policy of `policy diff --exit-code`; 66 (`EX_NOINPUT`) for a missing FILE of `take`
   (`crates/podssh-cli/src/net/mod.rs:318`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:123`)
   and `gateway set` (`crates/podssh-cli/src/net/gateway_cmd.rs:138`).
@@ -18800,7 +18800,7 @@ podssh's `net` has its own reader of the signed net document and its own rule of
 
 ## Premise
 
-`crates/podssh-cli/src/net/doc.rs:99` (`NAME_MOST`), `:105` (`check_name`), and its `Doc`; `net/sign.rs` and `net/policy.rs` read it.
+`crates/podssh-cli/src/net/doc.rs:99` (`NAME_MOST`), `:110` (`check_name`), and its `Doc`; `net/sign.rs` and `net/policy.rs` read it.
 
 ## Approach
 
@@ -18904,7 +18904,7 @@ podcrates: COORD-189 (#428), asks 1 to 4.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -18924,6 +18924,50 @@ One rule of a name where a name becomes a pair's label and a member's name: the 
 same in each command, with what the name may hold named rightly; a table test of the four commands on the same names
 (64 characters, a dot, upper case, a digit and `_`, non-ASCII, empty).
 
+## Decision
+
+- **Two rules, as T-1123 set them, said rightly.** A pair's label is pod-core's name of a reverse pair, a route and a
+  share: 1 to 128 lower-case letters, digits, dots, `-` and `_` (`crates/podssh-cli/src/pairs.rs:33`, the manual at
+  `crates/podssh-cli/src/man/notes_pair.rs:79`). A member's name is `pod-identity`'s, in lower case: 63 at most, no
+  dot (`crates/podssh-cli/src/net/doc.rs:111`, the manual at `crates/podssh-cli/src/man/notes_net.rs:134`). A label
+  that no member names is legitimate: the pair of a node that is in no net, a route, a share. So `relay pair`, `node`
+  and `serve NAME` keep the label's rule, and `net add` the member's; each manual page now says that the other is
+  wider or narrower, and that such a pair is no member's.
+  - Lost: the member's rule for each label. A stored pair, a route or a share with a dot or more than 63 characters
+    would stop working, for no defect; pod-core's rule is podcrates' and the relay's, not podssh's to narrow.
+  - Lost: a note at `relay pair` for a label that no member could take. Most pairs are in no net, and the manual
+    says it.
+- **One form of a fault.** The member's upper-case line was podssh's own words, and wrong: "takes lower-case letters
+  alone", where digits, `-` and `_` are taken. It now has a label's form, the cause and then the rule whole: `'U' is
+  upper case: a member's name takes lower-case letters, digits, '-' and '_' alone, and no dot` (`MEMBER_TAKES`).
+  The other causes of a member's name stay `pod-identity`'s; its rule after a character, "letters, digits, '-' and
+  '_' alone, and no dot", is true of what it checks.
+  - Lost: rewording `pod-identity`'s line of a character by a search of its words, the fragile way that T-1123's
+    Decision turned down; and a cause of podssh's beside it, the copy that T-1242 removed.
+  - For the main session's COORD issue `(to podcrates)`: `pod-identity`'s cause as a type, as pod-core's `NameError`,
+    its line of a character in pod-core's form ("a name takes letters, digits, '-' and '_' alone, and no dot"), and a
+    check of a member's name (lower case) in `pod-identity`, which podnet's members can take too. On its take,
+    `net add` says a character in the same form as a label.
+- **A name that begins with `-`.** Each of the four commands exits 64 for it, as a flag or as a cause; the rule refuses
+  it either way, so this entry changes no parser.
+
 ## Prove
 
 `cargo test -p podssh-cli` (the table of the four commands); `cargo test -p podssh-cli --test net --test node`.
+
+## Correction
+
+The Premise holds. The Approach's one rule does not: the testers read two rules as one, and the manual and T-1123's
+table keep two on purpose (`crates/podssh-cli/tests/names.rs:77`, its cases of `a.b` and of 64 and 128 characters).
+The Approach becomes: keep both, say the difference in both manual pages, and make the member's upper-case line name
+its rule whole. The Prove becomes `cargo test -p podssh-cli --lib net::name_tests`, `cargo test -p podssh-cli --lib
+net::tests`, and `cargo test -p podssh-cli --test names` (the table of the four commands on the same names).
+
+## Done
+
+Merged 2026-12-10, Linux x86_64 (the Correction: two rules on purpose, a pair's label of pod-core's and a member's name of
+pod-identity's): `net/doc.rs`'s `MEMBER_TAKES` makes a member's upper-case line name its rule whole ("a member's name
+takes lower-case letters, digits, '-' and '_' alone, and no dot"); the manual of each names the other rule.
+Measured: `cargo test -p podssh-cli --lib net::` (the table of `name_tests.rs`, with `a1_b` and `über`) and `--lib` 1699
+passed; `--test names` 3 (the four commands on 64 characters, `a.b`, `Upper`, `a1_b`, `über` and the empty name, each
+line whole), `net` 14, `node` 18, `man_page` 12; clippy clean.

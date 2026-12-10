@@ -3915,8 +3915,10 @@ podssh proxy
   keeps the session; this road is for an sshd where nothing else runs.
 
   The session ends when the target closes the connection or when stdout closes;
-  both are a success. An error is one line on stderr; the codes are in EXIT
-  STATUS. Ctrl-C or SIGTERM stops podssh proxy with one line: 130 or 143.
+  both are a success. Another end is a failure (69), with the relay's line on
+  stderr, as for podssh pipe: a target that resets, or a limit of the relay. An
+  error is one line on stderr; the codes are in EXIT STATUS. Ctrl-C or SIGTERM
+  stops podssh proxy with one line: 130 or 143.
 
   HOST can be an IPv6 address, bare (as OpenSSH gives %h) or in brackets. In
   one word, the form is [ADDRESS]:PORT. Through the relay, see the IPv6 note of
@@ -4771,21 +4773,21 @@ podssh node
   and a pair's label have 1 to 128 lower-case letters, digits, dots, hyphens
   and underscores. Such a name begins with neither a dot nor a hyphen. Any
   other name is refused (64) before any request; the line names its length, its
-  first character or the character not allowed. An operator names a route as
-  NAME/ROUTE (podssh operator NAME/ROUTE, podssh ssh node://NAME/ROUTE,
-  iroh:TICKET/ROUTE). The name goes in the end-to-end channel, so the relay
-  never sees it and --no-e2e offers none. With --allow, a key reaches a route
-  only when its line says so: KEY routes=web,db, or routes=* for each; a key
-  with no routes= reaches the TARGET with no route alone. A line of
-  routes=web,db reaches those routes alone, not the TARGET with no route;
-  routes=* reaches both. Two lines of one key give it what each gives. A route
-  that the node does not have, or that the key may not use, is refused with the
-  same words, before any dial. With no allowlist, each operator may use each
-  route. Each TARGET is dialled once at the start. A node of the channel serves
-  its shares too: routes that podssh share adds and removes while it runs. It
-  reads them again for each session from node-NAME.shares in the cache or the
-  file of --shares FILE. Each is dialled at its session alone (see podssh
-  share).
+  first character or the character not allowed. A member's name is narrower
+  (see podssh net). An operator names a route as NAME/ROUTE (podssh operator
+  NAME/ROUTE, podssh ssh node://NAME/ROUTE, iroh:TICKET/ROUTE). The name goes
+  in the end-to-end channel, so the relay never sees it and --no-e2e offers
+  none. With --allow, a key reaches a route only when its line says so: KEY
+  routes=web,db, or routes=* for each; a key with no routes= reaches the TARGET
+  with no route alone. A line of routes=web,db reaches those routes alone, not
+  the TARGET with no route; routes=* reaches both. Two lines of one key give it
+  what each gives. A route that the node does not have, or that the key may not
+  use, is refused with the same words, before any dial. With no allowlist, each
+  operator may use each route. Each TARGET is dialled once at the start. A node
+  of the channel serves its shares too: routes that podssh share adds and
+  removes while it runs. It reads them again for each session from
+  node-NAME.shares in the cache or the file of --shares FILE. Each is dialled
+  at its session alone (see podssh share).
 
   TARGET udp:HOST:PORT offers a UDP service, for a host that allows UDP: each
   session is one flow, a UDP socket from this host to HOST:PORT. Each datagram
@@ -6772,18 +6774,20 @@ podssh net
   DNS name is a member's. A member's name has 1 to 63 lower-case letters,
   digits, hyphens and underscores, and does not begin with a hyphen. It is its
   pair's label, so add, mint-token and invite refuse an upper-case letter (64).
-  net join refuses a token that names one (65). A net's name and a tag take
-  upper case too. A member that an older podssh named in upper case still
-  reads. podssh ssh NAME then refuses it (64) before any road, and its owner
-  names it again in lower case. The net names the member's key, which the
-  end-to-end channel checks in place of the pins of known-nodes. It names its
-  tickets too, which race beside the pair kept under NAME when the command line
-  names none; a copy races them as podssh ssh does. In a build with the iroh
-  road, podssh ssh asks the member's record of pkarr by that key. It asks once
-  each road with a ticket failed, or at once with none. It races each road that
-  the record names and no ticket gave (see iroh record in THE RELAY); so does a
-  copy. PODSSH_NET=no turns the net off: no name, no door and no document of
-  the channel comes from it.
+  A pair's label takes more, a dot and 128 characters (see podssh node), so a
+  pair may be no member's. The line of an upper-case letter names what a
+  member's name takes. net join refuses a token that names one (65). A net's
+  name and a tag take upper case too. A member that an older podssh named in
+  upper case still reads. podssh ssh NAME then refuses it (64) before any road,
+  and its owner names it again in lower case. The net names the member's key,
+  which the end-to-end channel checks in place of the pins of known-nodes. It
+  names its tickets too, which race beside the pair kept under NAME when the
+  command line names none; a copy races them as podssh ssh does. In a build
+  with the iroh road, podssh ssh asks the member's record of pkarr by that key.
+  It asks once each road with a ticket failed, or at once with none. It races
+  each road that the record names and no ticket gave (see iroh record in THE
+  RELAY); so does a copy. PODSSH_NET=no turns the net off: no name, no door and
+  no document of the channel comes from it.
 
   A name that the net held and holds no more is refused. When each end takes a
   document, the names that it took out are kept with its date in net-gone.json

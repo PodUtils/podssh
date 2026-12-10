@@ -9,7 +9,11 @@
 //! `podssh ssh` does the same on the road (`ssh_layer`), and a session past
 //! the role's budget goes on the contract's road with one line. Unset, the
 //! variable takes the layer where the first host offered it (`unasked`).
+//! A target's reset ends `pipe` and `proxy` with 69 on each road, and its
+//! close with 0 (`abnormal`, T-1250).
 
+#[cfg(unix)]
+mod abnormal;
 mod ssh_layer;
 mod unasked;
 

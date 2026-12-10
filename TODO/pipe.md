@@ -27,7 +27,7 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
 - Measured: `PODSSH_OFFLINE=1 podssh pipe stdio relay:example.org:80` exits
   64 with `podssh: unknown subcommand 'pipe'.` The verb table has no `pipe`
   row (`crates/podssh-cli/src/flags.rs:409-488`).
-- Read: the only pump is `crates/podssh-cli/src/pipe/relay.rs:125-273`. At the end
+- Read: the only pump is `crates/podssh-cli/src/pipe/relay.rs:125-268`. At the end
   of input it stops sending and keeps receiving
   (`crates/podssh-cli/src/proxy.rs:8-11`). T-101 is the opposite defect in
   `crates/podssh-ts/src/pipe.rs`; the new pump must not repeat it.
@@ -52,7 +52,7 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
    reads of 32 KiB; an end of input half-closes the other side (a shutdown
    of the write side, never a drop, or the reply is lost), and the other
    direction goes on; a reader that is gone ends the pipe with 0
-   (`crates/podssh-cli/src/pipe/relay.rs:271-275`). Keep
+   (`crates/podssh-cli/src/pipe/relay.rs:266-270`). Keep
    `runtime.shutdown_background()` (`crates/podssh-cli/src/proxy.rs:312-314`).
    This is the one path: T-175 moves `podssh proxy` onto it.
 4. `fd:N` (Unix): `fcntl(F_GETFD)` first. A closed N, or N below 3, exits 64.
@@ -184,7 +184,7 @@ local program to a target, and `podssh proxy` stays a second pump.
 3. Move `podssh proxy` onto the pipe: `run_proxy`
    (`crates/podssh-cli/src/proxy.rs:94-316`) runs `stdio` and `relay:`. Keep
    its exit codes and messages (`crates/podssh-cli/src/proxy.rs:483-498`,
-   `crates/podssh-cli/src/pipe/relay.rs:245-279`).
+   `crates/podssh-cli/src/pipe/relay.rs:245-274`).
 4. `ssh:[USER@]HOP[,HOP...],HOST:PORT`: the last item is the target, each
    other item a hop, read as `-J` reads it
    (`crates/podssh-cli/src/ssh/resolve.rs:184-188`,
@@ -2768,7 +2768,7 @@ quick tunnel's stop is not run by a test: it needs Cloudflare's edge, and its co
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -2788,7 +2788,97 @@ both are a success": a close by the target (1000) is a success, an abnormal clos
 `proxy` reads the close code of its session as `pipe` does: 1000 is the end, another code says the relay's line and
 exits 69; one table of the close codes and both commands' codes; `--help` and the manual say the two ends.
 
+## Decision
+
+- **Where the cause is fixed.** On the contract's road `proxy` and `pipe`'s `relay:` already share one ending (see the
+  Correction), so the reset that the testers saw came on the resumable layer, whose far end is pod-session's. Its fix
+  belongs to PodUtils/podcrates (`pod-session` is taken: Rule Q3): a COORD issue `(to podcrates)` asks that the far
+  end's `CLOSE` after its application's read failed (PodUtils/podcrates:crates/pod-session/src/pump/up.rs:114-118 at
+  `v0.92.0`), or after its write failed (`End::LocalEnd`, PodUtils/podcrates:crates/pod-session/src/pump.rs:322-326),
+  carry the cause in the contract's words, `target read failed: WORDS` and `write failed: WORDS`
+  (`crates/podssh-relay/src/serve/forward.rs:336`), where it now carries none
+  (PodUtils/podcrates:crates/pod-session/src/pump/outbox.rs:243). A client already reads a `CLOSE` with a reason as
+  the far end's abnormal end, with its line and 69 (`crates/podssh-cli/src/layer_told.rs:36`,
+  `crates/podssh-cli/src/relay_layer.rs:306`); the role passes its target to the keeper as it is
+  (`crates/podssh-relay/src/serve/layer.rs:277`), so the take needs no change of podssh's.
+  - Lost: a wrapper of the role's target that tells the failure. The `CLOSE`'s words are pod-session's alone, with no
+    hook, and the relay role changes for fixes only (COORD-169).
+  - Lost: the client infers a failure from a `CLOSE` that came with no `END` before it, where both sides named
+    `end.v1`. `Ended` does not say whether the peer's `END` came, and a role with no `END` ends each session so.
+  - Lost: `proxy` takes the contract's road by default. It drops the resume of T-173, and the cause stays for `ssh`
+    and a node's sessions in the layer.
+- **One rule of the codes.** The verdict of the relay's Close is one function of `pipe::relay`, `closed`, of both
+  commands: no code and 1000 are 0, each other code its line and 69; one table of the codes pins it
+  (`crates/podssh-cli/src/pipe/relay_tests.rs`). `layer_told`'s table pins the layer's side: a `CLOSE` with a reason
+  is said and 69, one with none a clean end.
+- **Until the take.** The row of the layer's reset is a test of its own, `#[ignore]` with the COORD named; the take
+  removes the `ignore`. The manual says the rule of both roads, as the take makes it true of the layer; until then
+  `docs/STATUS.md` says that the layer's reset still exits 0.
+
 ## Prove
 
 `cargo test -p podssh-cli --test proxy` (a stand-in relay that ends with 1011 after bytes: one line, 69; with 1000: 0);
 by hand, the tester's case.
+
+## Correction
+
+The Premise holds of the testers' run, not of its cause. On the contract's road `proxy` reads the relay's Close as
+`pipe` does: both carry their session with `carried`, `proxy` by `carry_watched`
+(`crates/podssh-cli/src/proxy.rs:455`) and `pipe` by `carry_opened` (`crates/podssh-cli/src/pipe/relay.rs:120`), and
+one ending gives each code but 1000 its line and 69 (`crates/podssh-cli/src/pipe/relay.rs:255`, the match on
+the session's end). But `proxy` first takes the resumable layer where the first relay host offers it:
+with `PODSSH_RELAY_LAYER` unset, a host that the user named has its offer read once
+(`crates/podssh-cli/src/relay_layer.rs:138`), and `podssh relay serve` offers it. `pipe` never takes the layer. In the
+layer the role's far end (pod-session) ends a session whose target's read failed with the same `CLOSE` with no reason
+as a target's clean end, so the client reads a clean end and exits 0
+(`crates/podssh-cli/src/layer_told.rs:32-50`). `PODSSH_H2` does not touch that road, as the testers found.
+
+The Prove becomes: `cargo test -p podssh-cli --lib -- pipe::relay::tests layer_told::tests`, and `cargo test -p
+podssh-cli --test relay_serve abnormal` (`pipe`, `proxy` on the contract's road and `proxy` in the layer, against
+`podssh relay serve`, a target that closes and one that resets); after the take of pod-session's fix, `cargo test -p
+podssh-cli --test relay_serve abnormal -- --include-ignored`.
+
+## Done
+
+Merged 2026-12-10, Linux x86_64, for podssh's half (the Correction: on the contract's road `proxy` already gave 69).
+The verdict of the relay's Close is one function of both commands, `pipe::relay::closed`; `layer_told` pins the layer's
+ends; the manual and `--help` say that another end than the target's close or stdout's is 69 with the relay's line.
+The cause on the resumable layer is pod-session's `CLOSE` with no reason after a failed read: asked of podcrates by
+COORD-190 (#435), and taken by T-1254, whose test waits ignored. At the merge the test table needed a type alias for
+clippy. Measured: `cargo test -p podssh-cli --lib` 1699 passed (`pipe::relay::tests`' table of the codes none, 1000,
+1001, 1008, 1011 twice, 1013 and 4000; `layer_told::tests`); `--test relay_serve` 33 passed, 1 ignored (the layer's
+reset), `abnormal` among them (`pipe`, and `proxy` on the contract's road, against a target that closes and one that
+resets); `--test proxy` 17, `man_page` 12, `man_flag_parity` 7; clippy clean.
+
+# T-1254: `proxy` in the resumable layer exits 0 after a target's reset, until pod-session says the cause
+
+**Source:** T-1250 (2026-12-10): the ninth outside pass's `proxy` exit 0 came on the resumable layer
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+Against a relay host that offers the resumable layer (podssh's own role), a target that resets ends a `proxy` session
+with exit 0 and no line, where the contract's road gives the relay's line and 69.
+
+## Premise
+
+pod-session's far end sends the same `CLOSE` with no reason after a failed read as after a clean close
+(PodUtils/podcrates:crates/pod-session/src/pump/outbox.rs, at `v0.92.0`); `crates/podssh-cli/src/layer_told.rs` reads a
+`CLOSE` with no reason as a clean end, and one with a reason as the far end's abnormal end, 69.
+
+## Approach
+
+At the take of a tag with COORD-190's answer, remove the `#[ignore]` of the layer's reset in
+`crates/podssh-cli/tests/serve_layer/abnormal.rs`; no change of podssh's code is expected.
+
+## Prove
+
+`cargo test -p podssh-cli --test relay_serve abnormal -- --include-ignored`.
+
+## Blocker
+
+podcrates: COORD-190 (#435), the cause in the far end's `CLOSE`.

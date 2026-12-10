@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1184 entries: 4 open, 18 partial, 24 blocked, 1138 done.**
+**1186 entries: 3 open, 18 partial, 25 blocked, 1140 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 7 | 156 | 167 |
-| P2 | 1 | 11 | 6 | 436 | 454 |
-| P3 | 3 | 3 | 11 | 542 | 559 |
-| **All** | 4 | 18 | 24 | 1138 | 1184 |
+| P2 | 0 | 11 | 7 | 437 | 455 |
+| P3 | 3 | 3 | 11 | 543 | 560 |
+| **All** | 3 | 18 | 25 | 1140 | 1186 |
 
 ## Entries
 
@@ -1256,7 +1256,9 @@ repository and CI).
 | [T-1247](repo.md) | P3 | S | M10 | chore | done | `share`'s `plain` takes the pipe hint off `read_own`'s words, where `read_own_with(.., Hint::None)` gives none |
 | [T-1248](ssh.md) | P2 | S | M10 | defect | done | The server's reason for a refused `-R` was kept for the process, not for its connection |
 | [T-1249](mesh.md) | P3 | M | M10 | chore | blocked | `net` reads its document with its own code until `pod_identity::net` has the owner's side |
-| [T-1250](pipe.md) | P2 | S | M10 | defect | open | `podssh proxy` exits 0 when the relay ends the session abnormally (1011) |
-| [T-1251](mesh.md) | P3 | S | M10 | defect | open | A pair, a node and `serve NAME` take names that `net add` refuses, and the words of a refusal differ |
+| [T-1250](pipe.md) | P2 | S | M10 | defect | done | `podssh proxy` exits 0 when the relay ends the session abnormally (1011) |
+| [T-1251](mesh.md) | P3 | S | M10 | defect | done | A pair, a node and `serve NAME` take names that `net add` refuses, and the words of a refusal differ |
 | [T-1252](repo.md) | P3 | S | M10 | chore | done | The smaller lines of the ninth outside pass |
 | [T-1253](repo.md) | P3 | S | M10 | defect | open | `-v` names no road for a session in the resumable layer |
+| [T-1254](pipe.md) | P2 | S | M10 | defect | blocked | `proxy` in the resumable layer exits 0 after a target's reset, until pod-session says the cause |
+| [T-1255](repo.md) | P3 | S | none | chore | open | Dependabot's updates of 2026-12-10: the minor and patch group, windows-sys 0.101, alpine 3.25, the tailscale image, the actions group |

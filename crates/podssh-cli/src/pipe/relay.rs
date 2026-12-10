@@ -253,17 +253,12 @@ impl Ending for RelayEnding {
                 crate::session_log::closed(code);
             }
             match status.get() {
-                // 1000 is a normal end (the target closed). The relay uses
-                // 1001 for its own limits, which are not.
-                Some(Ended::Closed { code: None | Some(1000), .. }) => None,
-                Some(Ended::Closed { code: Some(code), reason }) => {
-                    // The hop first; `CODE REASON` stays as the relay wrote it.
-                    let leg = podssh_ws::session::forward_close(Some(code), &reason);
-                    podssh_relay::context::tell_idle();
-                    let mut lines = vec![format!("{}: {code} {reason}", leg.what(&target, "podssh"))];
-                    lines.extend(podssh_ws::session::Remedy::remedy(leg, &reason).map(|r| r.into_owned()));
-                    lines.extend(podssh_relay::relay::ipv6_note(v6, &reason).map(str::to_string));
-                    Some((EX_UNAVAILABLE, lines))
+                Some(Ended::Closed { code, reason }) => {
+                    let verdict = closed(code, &reason, &target, v6);
+                    if verdict.is_some() {
+                        podssh_relay::context::tell_idle();
+                    }
+                    verdict
                 }
                 Some(Ended::Failed(why)) => Some((EX_UNAVAILABLE, vec![why])),
                 // The pipe ended first (its reader left, or the other side
@@ -276,6 +271,23 @@ impl Ending for RelayEnding {
             }
         })
     }
+}
+
+/// The verdict of the relay's Close of a session of `pipe`'s `relay:` and of
+/// `proxy`, one rule for both (T-1250): 1000 is a normal end (the target
+/// closed), and so is a Close with no code; each other code is not (1001,
+/// the relay's own limits; 1011, a target that failed), and its line says the
+/// hop, then `CODE REASON` as the relay wrote it (69).
+fn closed(code: Option<u16>, reason: &str, target: &str, v6: bool) -> Verdict {
+    let code = match code {
+        None | Some(1000) => return None,
+        Some(code) => code,
+    };
+    let leg = podssh_ws::session::forward_close(Some(code), reason);
+    let mut lines = vec![format!("{}: {code} {reason}", leg.what(target, "podssh"))];
+    lines.extend(podssh_ws::session::Remedy::remedy(leg, reason).map(|r| r.into_owned()));
+    lines.extend(podssh_relay::relay::ipv6_note(v6, reason).map(str::to_string));
+    Some((EX_UNAVAILABLE, lines))
 }
 
 /// [`carried`] of a session that no relay host's record follows: the road
@@ -309,3 +321,7 @@ fn cut(ended: Option<&Ended>) -> bool {
         Some(Ended::Closed { code: None, .. }) | None => false,
     }
 }
+
+#[cfg(test)]
+#[path = "relay_tests.rs"]
+mod tests;

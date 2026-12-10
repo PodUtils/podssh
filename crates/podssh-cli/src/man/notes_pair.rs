@@ -74,21 +74,21 @@ pub(super) const NODE: &[&str] = &[
      is said. A node that is a member of a net, with no allowlist, lets in the net's members alone, and says \
      so. TARGET is dialled only once the operator's key is let in. --no-e2e carries the bytes with \
      no channel, to operators run with --no-e2e too: the relay then sees them.",
-    "Routes: podssh node lab 127.0.0.1:22 web=127.0.0.1:8080 db=127.0.0.1:5432 offers each TARGET under its \
-     route, here web and db. A route is a name of the form of a pair's, with one pair and one node for all; the \
-     TARGET with no route is the one of an operator that names none. A route's name, a share's and a pair's \
-     label have 1 to 128 lower-case letters, digits, dots, hyphens and underscores. Such a name begins with \
-     neither a dot nor a hyphen. Any other name is refused (64) before any request; the line names its length, \
-     its first character or the character not allowed. An operator names a route as NAME/ROUTE \
-     (podssh operator NAME/ROUTE, podssh ssh node://NAME/ROUTE, iroh:TICKET/ROUTE). The name goes in the \
-     end-to-end channel, so the relay never sees it and --no-e2e offers none. With --allow, a key reaches a \
-     route only when its line says so: KEY routes=web,db, or routes=* for each; a key with no routes= reaches \
-     the TARGET with no route alone. A line of routes=web,db reaches those routes alone, not the TARGET with no \
-     route; routes=* reaches both. Two lines of one key give it what each gives. A route that the node does not have, or that the key may not use, is \
-     refused with the same words, before any dial. With no allowlist, each operator may use each route. Each \
-     TARGET is dialled once at the start. A node of the channel serves its shares too: routes that podssh share \
-     adds and removes while it runs. It reads them again for each session from node-NAME.shares in the cache or \
-     the file of --shares FILE. Each is dialled at its session alone (see podssh share).",
+    "Routes: podssh node lab 127.0.0.1:22 web=127.0.0.1:8080 db=127.0.0.1:5432 offers each TARGET under its route, \
+     here web and db. A route is a name of the form of a pair's, with one pair and one node for all; the TARGET with \
+     no route is the one of an operator that names none. A route's name, a share's and a pair's label have 1 to 128 \
+     lower-case letters, digits, dots, hyphens and underscores. Such a name begins with neither a dot nor a hyphen. \
+     Any other name is refused (64) before any request; the line names its length, its first character or the \
+     character not allowed. A member's name is narrower (see podssh net). An operator names a route as NAME/ROUTE \
+     (podssh operator NAME/ROUTE, podssh ssh node://NAME/ROUTE, iroh:TICKET/ROUTE). The name goes in the end-to-end \
+     channel, so the relay never sees it and --no-e2e offers none. With --allow, a key reaches a route only when its \
+     line says so: KEY routes=web,db, or routes=* for each; a key with no routes= reaches the TARGET with no route \
+     alone. A line of routes=web,db reaches those routes alone, not the TARGET with no route; routes=* reaches both. \
+     Two lines of one key give it what each gives. A route that the node does not have, or that the key may not use, \
+     is refused with the same words, before any dial. With no allowlist, each operator may use each route. Each \
+     TARGET is dialled once at the start. A node of the channel serves its shares too: routes that podssh share adds \
+     and removes while it runs. It reads them again for each session from node-NAME.shares in the cache or the file \
+     of --shares FILE. Each is dialled at its session alone (see podssh share).",
     "TARGET udp:HOST:PORT offers a UDP service, for a host that allows UDP: each session is one flow, a UDP \
      socket from this host to HOST:PORT. Each datagram goes after its length in two bytes in the session's \
      bytes, as podssh pipe udp:node:NAME carries them. The flow ends with its session, \
