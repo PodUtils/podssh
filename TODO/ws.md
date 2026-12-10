@@ -4699,3 +4699,94 @@ Merged 2026-12-10, Linux x86_64: `PIN_HINT` is gone; `crates/podssh-ws/src/unres
 words tests under `ssh/transport/after/` use `pin_hint()`; `docs/architecture.md` says so. Measured: `cargo test -p
 podssh-ws --lib unresolved` 4 passed (the table `each_set_of_hints_is_one_line_of_podssh_options`), `cargo test -p
 podssh-cli --lib` 1692; clippy clean. No test of the command line pins these words.
+
+# T-1258: A proxy's 403 page is said as the relay's policy, its HTML echoed
+
+**Source:** the tenth outside black-box pass of T-809 (two testers with the debug binary of `main` at `0d01591`; the documents alone; `relay serve` (with `--quic yes`), `serve --gateway`, OpenSSH's `sshd`, a refusing HTTP proxy of the testers' own, all on the loopback), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Behind a proxy that answers 403 to an upgrade: `podssh ssh` ends with `the relay's policy does not allow
+127.0.0.1:22221: <html><body>Blocked by corporate proxy</body></html> (HTTP 403)` (255); `doctor`'s forward line says
+the same; `podssh proxy` with `PODSSH_RELAY_LAYER=no` says it first and then succeeds on the HTTP road (0). The 403 came
+from the proxy, not the relay, and its HTML is echoed. The manual calls such a refusal "a page of the proxy's".
+
+## Premise
+
+As the tester saw it; where a 403 is read as the relay's policy is read by the work (a relay's 403 carries the role's
+words, a proxy's a page of HTML).
+
+## Approach
+
+Tell a relay's 403 from a proxy's (the relay's body is its own words, a proxy's is HTML or another server's), and say
+a proxy's page as the manual says, with no HTML; a line said before a road that then carries the session is no failure;
+one table of the refusals' sources and their lines.
+
+## Prove
+
+`cargo test -p podssh-cli` (the table); by hand, the tester's refusing proxy.
+
+# T-1259: `PODSSH_ECH=strict` lets a plain hello go on the QUIC road
+
+**Source:** the tenth outside black-box pass of T-809 (two testers with the debug binary of `main` at `0d01591`; the documents alone; `relay serve` (with `--quic yes`), `serve --gateway`, OpenSSH's `sshd`, a refusing HTTP proxy of the testers' own, all on the loopback), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`PODSSH_ECH=strict podssh ssh -v --relay-host relay.test:PORT --relay-addr relay.test=127.0.0.1 ... echo ok` against a
+`relay serve --quic yes` that publishes no HTTPS record: the layer's offer is not read ("with PODSSH_ECH=strict no
+plain hello went"), then "the relay host relay.test opened the session, over QUIC", `ok`, 0. The same with `proxy`. The
+manual: under strict "the connection fails, with why, where a plain hello would go". QUIC's TLS sent a plain hello.
+`doctor` with the same settings fails its relay and ech lines, as the manual says.
+
+## Premise
+
+As the tester saw it: the QUIC road's TLS does not take the choice of ECH that the TCP roads take.
+
+## Approach
+
+Under `strict`, the QUIC road is not raced where its hello would be plain (or carries ECH where it can): one rule of
+the roads that take `strict` (TCP and its TLS, QUIC), with a table test of each road and each mode; the manual says
+which roads `strict` holds back.
+
+## Prove
+
+`cargo test -p podssh-cli` (the table); by hand, `PODSSH_ECH=strict` against `relay serve --quic yes`: 255 with why, no
+session.
+
+# T-1260: A bad `PODSSH_HTTP_ROAD` makes `podssh ssh` try roads and exit 255, where the manual says 78
+
+**Source:** the tenth outside black-box pass of T-809 (two testers with the debug binary of `main` at `0d01591`; the documents alone; `relay serve` (with `--quic yes`), `serve --gateway`, OpenSSH's `sshd`, a refusing HTTP proxy of the testers' own, all on the loopback), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`PODSSH_HTTP_ROAD=bogus podssh ssh ... true` tries the layer's link first, then says `PODSSH_HTTP_ROAD: auto, no,
+split, serial or one` and exits 255. The manual: "Another word is a configuration error (78), which does not echo the
+value". `podssh proxy` with the same value exits 78; `PODSSH_ECH=bogus` on `ssh` exits 78.
+
+## Premise
+
+As the tester saw it: `ssh` reads the variable only where the road is taken.
+
+## Approach
+
+Each variable of a road is read before any connection, as `PODSSH_ECH`'s is: a bad word is 78 with its line, and
+nothing dials; one table of the variables of the roads and each command.
+
+## Prove
+
+`cargo test -p podssh-cli` (the table of variables, `ssh` and `proxy`).

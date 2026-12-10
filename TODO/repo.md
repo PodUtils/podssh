@@ -7811,6 +7811,15 @@ Findings: `proxy` exits 0 after an abnormal close (T-1250, P2), the rules and wo
 and the pair's commands (T-1251), and five smaller lines (T-1252). What it does not prove: `serve --gateway`, `net
 invite`/`join`, ECH on a real name, the QUIC and HTTP roads, and a run of hours.
 
+2026-12-10, item 3, a tenth outside pass (two agents with the debug binary of `main` at `0d01591`; the documents alone;
+`relay serve` with `--quic yes`, `serve --gateway`, OpenSSH's `sshd` and a refusing HTTP proxy of their own on the
+loopback; 8 and 25 minutes), on `serve --gateway`, `net invite` and `join` by a code (under `script`), `mux`, `cp` and
+`edit` over the relay road, the HTTP road in its forms, QUIC, ECH's modes, `share` and `doctor` behind the proxy. No
+panic, no hang, no secret shown (no code in argv or a log); bytes matched each way on each road. Findings: `strict`
+ECH not held on the QUIC road (T-1259, P1), a proxy's 403 said as the relay's policy (T-1258), a bad
+`PODSSH_HTTP_ROAD` that `ssh` meets late (T-1260), and nine smaller lines (T-1261). What it does not prove: `funnel`
+(its roads are public), the invite's 10 minutes, `--gateway net:` and `approve:`, a proxy that streams bodies.
+
 # T-820: podssh's copies of shared code, as podcrates named them (COORD-131)
 
 **Source:** PodUtils/podcrates#221 (COORD-131, 2026-11-17, to all): the owner's ruling "Shared code" and podcrates'
@@ -9279,3 +9288,42 @@ At the take of a tag with COORD-191's answer, `road_words::of_link` gives `road_
 ## Blocker
 
 podcrates: COORD-191 (#436), the road of each link kept and given.
+
+# T-1261: The smaller lines of the tenth outside pass
+
+**Source:** the tenth outside black-box pass of T-809 (two testers with the debug binary of `main` at `0d01591`; the documents alone; `relay serve` (with `--quic yes`), `serve --gateway`, OpenSSH's `sshd`, a refusing HTTP proxy of the testers' own, all on the loopback), 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+1. `net invite --pair-mailbox no`, `PODSSH_PAIR_MAILBOX=no ... net invite` and `net join --pair-mailbox no` exit 64; the
+   manual of `net`: "no turns the code off (78), and add and take are the way left" (`docs/cli.md` gives the variable 78,
+   the flag 64).
+2. Through `serve --gateway`, a client whose upstream connection dies gets no line (255); a plain sshd gives "the
+   connection to HOST was lost before the session ended: ...".
+3. `serve --gateway FILE` with a flag of serve's own sessions (`--shell`, `--pty`, `--motd`, `--authorized-key`) says
+   its usage error (64) after the bind and the drop of capabilities; a route with no `key` line refuses the start (78)
+   with a cause that the manual's list of 78 does not name.
+4. A copy whose channel broke says its path twice: "podssh: /tmp/x/big: /tmp/x/big: the command's channel broke: ...".
+5. `net join --key FILE` refused by the owner (77, "this host keeps nothing of the net") leaves the key file that it made.
+6. `cp` and `edit` take `-o ControlPath=SOCK` and do not use the mux; the manual says nothing of a mux for them.
+7. With UDP refused, `-v` says nothing of the QUIC road that it passed over.
+8. With the layer, `-v`'s "on the HTTP road" does not name the road's form (split, serial, one) as the contract's line
+   does.
+9. `doctor --stream` through a proxy that refuses the upgrade ran past 90 s with no output: a documented hold or a hang.
+
+## Premise
+
+As the testers saw them; each item is read at its code by the work.
+
+## Approach
+
+Each item: the true line or behaviour, or the manual's sentence; a table test where items share a rule.
+
+## Prove
+
+`cargo test -p podssh-cli` (the tests that the items add); `cargo todo check`, `python scripts/check-repo.py`.
