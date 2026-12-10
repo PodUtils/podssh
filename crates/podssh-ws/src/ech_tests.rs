@@ -111,6 +111,33 @@ fn strict_ech_holds_back_each_quic_hello_that_was_to_be_sealed() {
     }
 }
 
+/// A TLS over an open stream (`chat --irc`'s) is held back under strict
+/// exactly where a sealed hello was asked for, and nowhere else (T-1282).
+#[test]
+fn a_tls_over_a_stream_is_held_back_under_strict_alone() {
+    let file = Trust::File("/etc/own-ca.pem".into());
+    #[rustfmt::skip]
+    let rows: &[(Mode, &str, &Trust, bool)] = &[
+        (Mode::Strict, "irc.libera.chat", &Trust::Default, true),
+        (Mode::Strict, "irc.libera.chat", &file,           true),
+        (Mode::Strict, "irc.test",        &Trust::Default, true),
+        (Mode::Strict, "192.0.2.7",       &Trust::Default, false),
+        (Mode::Strict, "ircbox",          &Trust::Default, false),
+        (Mode::On,     "irc.libera.chat", &Trust::Default, false),
+        (Mode::Off,    "irc.libera.chat", &Trust::Default, false),
+    ];
+    for &(mode, name, trust, held) in rows {
+        let ech = Ech::new();
+        ech.set_mode(mode);
+        let line = stream_held_by(&ech, name, trust);
+        assert_eq!(line.is_some(), held, "{mode:?} {name}: {line:?}");
+        if let Some(line) = line {
+            assert!(line.contains(&format!("would name {name} in the clear")), "{line}");
+            assert!(line.ends_with("PODSSH_ECH=strict sends no plain hello"), "{line}");
+        }
+    }
+}
+
 /// ECH-5: the roads that read the TLS context's own cache reach the file of
 /// lists through [`through`] (T-1273): a list kept is given with no read,
 /// with the time left as its TTL, and so is a name with no list; a read's

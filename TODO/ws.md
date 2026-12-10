@@ -5470,3 +5470,89 @@ By hand, the tester's run: a proxy that ends TLS with its own certificate, `PODS
 --relay-host relay.test:PORT`: one line "PODSSH_ECH=strict sent no plain hello to relay.test, as the read of its HTTPS
 record failed (...)", no cleartext road, 69 (`ssh` 255), and `pipe` carries nothing.
 
+
+# T-1282: Under `PODSSH_ECH=strict`, `chat --irc`'s TLS to the IRC server and `doctor`'s cleartext line keep their old ways
+
+**Source:** T-1272's and T-1275's drafting agent, read at the code beside them, 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Two places that T-1272 and T-1275 did not move: `chat --irc` over a relay session opens TLS to the IRC server with
+`podssh_ws::tls::connect_over`, which pod-tls never seals and never holds back under strict (a plain hello naming the
+IRC server, inside the relay's stream); and `doctor`'s cleartext line still says podssh takes the cleartext road
+under strict, which T-1275 turned off.
+
+## Premise
+
+`crates/podssh-cli/src/chat/irc.rs:180` (`connect_over`); `crates/podssh-cli/src/doctor/relay_checks.rs:87` (`cleartext::check`).
+
+## Approach
+
+`chat --irc` takes the sealed opener (pod-tls's `open` over the relay's stream, or a check of `ech::wanted` that refuses
+under strict with the strict line), and `doctor`'s cleartext line says the road is off under strict.
+
+## Prove
+
+`cargo test -p podssh-cli --lib chat::irc` and `--lib doctor::`: strict refuses the IRC server's plain hello, and doctor's line says the road is off.
+
+## Correction
+
+2026-12-10, read at the code (a drafting agent). The Premise holds at its lines, with two additions. `chat --irc --direct`
+takes the same plain TLS (`dial::stream`, then `connect_over`), so the refusal sits before both ways. And `doctor`'s
+cleartext line is made in `crates/podssh-cli/src/doctor/cleartext.rs` (`verdict`, `forwarder_verdict`), which
+`relay_checks.rs:87` only calls; the forwarder section's line said the same of the `ws://` forms.
+
+## Decision
+
+2026-12-10, read at the code (a drafting agent).
+
+- **`chat --irc` refuses under strict; it does not seal.** pod-tls at `v0.93.0` seals a hello only where it dials
+  (`ech::open` takes a target and a dialer); `Context::connect_over` over a given stream has no ECH. So no sealed hello
+  can be sent over the relay's stream from podssh's side. Under strict, the TLS to the IRC server is refused before any
+  connection (relay or `--direct`) where `ech::wanted` holds for the server's name and trust: the function
+  `podssh_ws::ech::stream_held` (the twin of `quic_held`, T-1262), the strict line, exit 69 (`EX_UNAVAILABLE`, final).
+  An address, a name of one label, and a TLS of the caller's own roots are not held, as strict holds a TCP road for
+  those no more. Under `auto` and `yes` the hello stays plain, as before: ECH over a stream is a feature of pod-tls,
+  asked for by a COORD issue `(to podcrates)` (an `open` over a stream whose hello a list seals); until it is there a
+  sealed hello inside a relay stream is not possible, and the IRC server's name is seen by the server's network only
+  (the relay's stream is end-to-end encrypted to the server's TLS). Lost: (1) a check inside
+  `podssh_ws::tls::connect_over`: it also serves the quick tunnel's edge, the address probe of `doctor` and a test, whose
+  hellos are other roads' and are held by their own rule; (2) a refusal at the end of `Ready`'s build, before the
+  network: `connect` is each try's start, and its `Final` ends the run the same, with no reconnect loop; (3) a refusal
+  under `auto` too: it would break `chat --irc` for a name that publishes no list, where nothing is asked to be sealed.
+- **`doctor`'s line says that the road is off under strict**, as T-1275 made it (`podssh_relay::cleartext::setting`,
+  which the line takes as the road's own rule, so they cannot differ). The probes still run and their facts stay in the
+  line, as they say what the path does to a request in cleartext; only the closing clause changes, for the relay's line
+  and the forwarder's (`ws://` forms go with the road). Lost: a line that hides the probes under strict, which loses a
+  fact that the user can still use (a policy that cuts cleartext).
+- **Tests:** a table of `stream_held_by` over each mode, name and trust (`ech_tests.rs`); the doctor line's table and a
+  test that the rule is the road's (`doctor/cleartext.rs`). No test of the connection: the wiring is one call before the
+  stream, in `chat/irc.rs`.
+
+## Done
+
+Draft, 2026-12-10, **UNVERIFIED** (no build here). Files: `crates/podssh-ws/src/ech.rs` (`stream_held`,
+`stream_held_by`), `crates/podssh-ws/src/ech_tests.rs`, `crates/podssh-cli/src/chat/irc.rs`,
+`crates/podssh-cli/src/doctor/cleartext.rs`, `crates/podssh-cli/src/man/notes_chat.rs`,
+`crates/podssh-cli/src/man/notes_doctor.rs`, `docs/STATUS.md`. The main session runs:
+
+```sh
+cargo fmt -p podssh-ws -p podssh-cli -- --check
+cargo test -p podssh-ws --lib ech
+cargo test -p podssh-cli --lib doctor::cleartext
+cargo test -p podssh-cli --lib chat::irc
+cargo test -p podssh-cli --lib man
+cargo clippy -p podssh-ws -p podssh-cli --all-targets -- -D warnings
+cargo todo remap crates/podssh-ws/src/ech.rs crates/podssh-cli/src/chat/irc.rs
+# the manual changed: write the llms files again, as docs/development.md says, then
+python scripts/check-repo.py
+```
+
+By hand: `PODSSH_ECH=strict podssh chat --irc irc.libera.chat '#x'` exits 69 with the strict line and no connection
+(also with `--direct`); `--irc-plaintext` and an IP address still run; `PODSSH_ECH=strict podssh doctor` prints the
+cleartext line with "turns the cleartext road off". Open: the COORD issue `(to podcrates)` for ECH over a given stream.

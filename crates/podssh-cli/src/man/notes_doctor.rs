@@ -106,7 +106,8 @@ pub(super) const DOCTOR_CLEARTEXT: &str = "The line cleartext is in the section 
      relay's own /health named; then whether the road reaches the relay. One probe after another. The line is ok, a \
      fact, as a reset is no fault where TLS answers; ???? when the proxy setting cannot be read. With --forwarder, the \
      section of the forwarders has the same line for each one's host, at 443 and 80. It says whether a ws:// form of \
-     it can pass.";
+     it can pass. Under PODSSH_ECH=strict the line says that podssh takes no cleartext road, and no ws:// form; the \
+     probes still run.";
 
 pub(super) const DOCTOR_HTTP2: &str = "The line http2, in the section relay, after cleartext, says what the same host \
      offers the WebSocket over HTTP/2 (RFC 8441). It sends nothing but HTTP/2's preface, its SETTINGS and a PING: the \
