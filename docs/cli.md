@@ -3846,9 +3846,11 @@ that prints `http://localhost:PORT` for a login opens it on the client and its c
   sent. Then `dns edns0` and `dns no edns0`, one query each for a random name
   under ZONE (so no cache answers), with an OPT record of 1232 bytes and with
   none, 3 s each: the RCODE, the time, the size, TC, what became of the OPT
-  record, and the records of another type in the answer. NOERROR and NXDOMAIN
-  are `ok`; SERVFAIL, REFUSED, silence and an address (a portal that answers
-  each name itself) are `FAIL`. A datagram that answers another query is not
+  record, and each record of another type in the answer by its type (`A`,
+  `AAAA`, `CNAME`, else the number), with `no TXT record, and instead` where
+  no TXT came. NOERROR and NXDOMAIN are `ok`; SERVFAIL, REFUSED, silence and an
+  address (a portal that answers each name itself, or a resolver that rewrites
+  the answer) are `FAIL`. A datagram that answers another query is not
   taken, and is counted. `--dns-server` with no `--dns-zone`, a zone that
   leaves no room for the probe's label, and a resolver that is not an
   address are 64. Nothing is sent without `--dns-zone`, and offline nothing.

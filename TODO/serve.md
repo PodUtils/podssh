@@ -9516,3 +9516,38 @@ resolver that rewrites the answer).
 
 `cargo test -p podssh-cli --lib carrier_dns_file` (a table of zones against pod-link's own check), and the test of
 `doctor --dns-zone` with a stand-in resolver that answers an `A` record.
+
+## Decision
+
+- **The check stays at the file's read** (`zone_of`), and pod-link's is its second path. It names the line in the
+  file's words and exits 78 before any connection; pod-link's `Usage` refusal comes later and says no line. `zone_of`
+  already calls `Dns::address`, which runs pod-link's check (`wire::payload_mtu`, a public path that needs no
+  connection), so the room under the zone is pod-link's own and no second copy of that rule exists.
+- **One table test** (`the_zone_check_agrees_with_pod_links`, `carrier_dns_tests.rs`) runs each zone through both: a zone
+  that pod-link refuses is refused here; a zone taken here is taken there as the same name. The three places where
+  this check is stricter (a label that starts or ends with `-`, one label) are named in the test, so a change of
+  pod-link's rule in a later take fails it and is read, not missed.
+- Lost: *dropping `zone_of` for pod-link's line.* Its line has no file line and no 78, a label with `-` at an end
+  would pass to a resolver that may refuse it, and the zone is read before the key file, so the order of the file's
+  errors would change. Lost: *a copy of pod-link's letters rule only.* It is what the entry removes.
+- `doctor --dns-zone` names the types by `Answer::others()` (the type of each class IN record that pod-dns does not
+  decode), replacing the count from the header, which was 0 for a cut answer. `A`, `AAAA` and `CNAME` have names; any
+  other number reads `type N`. Lost: *a table of all IANA types.* The probe needs no more than the three that a
+  rewriting resolver gives, and a wrong name is worse than a number.
+- The line says `no TXT record, and instead` where no TXT came, and `and besides them` where one did; both stay FAIL
+  as before.
+
+## Done
+
+Draft, UNVERIFIED (not built, not run). Files: `crates/podssh-cli/src/doctor/dns_zone.rs` (`Facts::others` is
+`Vec<u16>`; `type_name`, `types_said`; the line), `doctor/dns_zone_tests.rs` (the table, `stand_in_with`, a test with a
+stand-in resolver that answers an `A` record), `carrier_dns_tests.rs` (`the_zone_check_agrees_with_pod_links`),
+`man/notes_dns.rs`, `docs/cli.md`, `llms-full.txt` (edited by hand in the same words as the manual), `docs/STATUS.md`.
+The main session runs, then fills in this entry:
+
+- `cargo test -p podssh-cli --lib carrier_dns` and `cargo test -p podssh-cli --lib dns_zone`
+- `cargo test -p podssh-cli --lib man` and `cargo test -p podssh-cli --test man_page` (the sentences at 25 words)
+- `cargo clippy -p podssh-cli --all-targets -- -D warnings`
+- `llms-full.txt`: regenerate it as the repository does (the gate's check of the manual against it) and compare with the
+  hand edit; `python scripts/check-repo.py`; `cargo todo check`.
+- Then `cargo todo set T-1267 done` and the STATUS row's result.

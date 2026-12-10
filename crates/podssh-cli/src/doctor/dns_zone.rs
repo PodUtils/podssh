@@ -130,9 +130,10 @@ pub(crate) struct Facts {
     /// The OPT record's size, or none.
     pub(crate) edns: Option<u16>,
     pub(crate) txt: usize,
-    /// The records of the answer section of another type than TXT and
-    /// CNAME: an address, where a portal answers each name itself.
-    pub(crate) others: usize,
+    /// The types of the records of the answer section that pod-dns does not
+    /// decode (not TXT, not CNAME), in order: an address, where a portal or
+    /// a resolver that rewrites answers each name itself.
+    pub(crate) others: Vec<u16>,
 }
 
 /// One TXT query for a random name under `zone` to `server`, with an OPT
@@ -192,10 +193,6 @@ pub(crate) async fn ask(server: SocketAddr, zone: &str, edns: Option<u16>, wait:
 
 /// The facts of `reply`, read as `answer`, after `took`.
 fn facts(reply: &[u8], answer: &txt::Answer, took: Duration) -> Facts {
-    let count = usize::from(u16::from_be_bytes([reply[6], reply[7]]));
-    // A cut answer ends before its count; each record that was not read is
-    // of another type only in a whole one.
-    let others = if answer.truncated { 0 } else { count.saturating_sub(answer.records.len()) };
     Facts {
         ms: took.as_millis(),
         size: reply.len(),
@@ -203,8 +200,34 @@ fn facts(reply: &[u8], answer: &txt::Answer, took: Duration) -> Facts {
         truncated: answer.truncated,
         edns: answer.edns,
         txt: answer.txt().len(),
-        others,
+        // pod-dns names the type of each record that it does not decode, also
+        // in a cut answer, so no count of the header is needed.
+        others: answer.others(),
     }
+}
+
+/// The name of a record type that a resolver may give for a TXT question
+/// (RFC 1035, RFC 3596); another number stays a number.
+fn type_name(rtype: u16) -> String {
+    match rtype {
+        1 => "A".into(),
+        5 => "CNAME".into(),
+        28 => "AAAA".into(),
+        other => format!("type {other}"),
+    }
+}
+
+/// The types of `others` with how many of each, in the order that they came:
+/// `2 A, 1 AAAA, 1 type 99`.
+fn types_said(others: &[u16]) -> String {
+    let mut seen: Vec<(u16, usize)> = Vec::new();
+    for rtype in others {
+        match seen.iter_mut().find(|(t, _)| t == rtype) {
+            Some((_, n)) => *n += 1,
+            None => seen.push((*rtype, 1)),
+        }
+    }
+    seen.iter().map(|(t, n)| format!("{n} {}", type_name(*t))).collect::<Vec<_>>().join(", ")
 }
 
 /// The name of an RCODE (RFC 1035, RFC 6891).
@@ -261,11 +284,12 @@ pub(crate) fn judge(got: &Got, edns: Option<u16>, server: SocketAddr) -> Verdict
         facts.size,
         facts.txt
     );
-    if facts.others > 0 {
+    if !facts.others.is_empty() {
+        let came = types_said(&facts.others);
+        let place = if facts.txt == 0 { "no TXT record, and instead" } else { "and besides them" };
         return fail(format!(
-            "{detail}; and {} records of another type, as a portal that answers each name itself gives: the road \
-             cannot pass here",
-            facts.others
+            "{detail}; {place} records of another type came ({came}), as a resolver that rewrites the answer, or a \
+             portal that answers each name itself, gives: the road cannot pass here"
         ));
     }
     match facts.rcode {
