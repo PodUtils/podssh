@@ -7834,6 +7834,20 @@ ECH not held on the QUIC road (T-1259, P1), a proxy's 403 said as the relay's po
 `PODSSH_HTTP_ROAD` that `ssh` meets late (T-1260), and nine smaller lines (T-1261). What it does not prove: `funnel`
 (its roads are public), the invite's 10 minutes, `--gateway net:` and `approve:`, a proxy that streams bodies.
 
+2026-12-10, item 3, an eleventh outside pass (two agents with the debug binary of `main` at `23d31a7`, after the take of
+podcrates `v0.93.0`; the documents alone; `relay serve` with `--quic yes` and `--relay-roads derp`, `serve`, `node`,
+OpenSSH's `sshd`, proxies of their own and a stand-in relay with no reverse road, on the loopback; the default relay
+briefly; 14 and 15 minutes), on the rank of each target, ECH's modes and its store, a proxy's refusals, the road
+variables, the TLS groups' file, the net's policy and its logins by a rule `ssh`, a host with no reverse road, the
+pager, the DNS road's zone and the DERP road. No panic, no hang, no secret shown. Findings: under strict, `relay rank`
+and `ping` send a plain hello with a token cached (T-1272, P1); the ECH store of T-1266 is never used (T-1273, P1); a
+proxy's CONNECT page echoed, and `rank` and `ping` blame the relay for it (T-1274); a failed read of the record said
+as the relay's TLS (T-1275); a node's end at a host with no reverse road said twice (T-1276); the DNS road's checks and
+codes (T-1277); ConnectTimeout on the DERP road and the carrier (T-1278); a member refused by the rule `ssh` told
+nothing (T-1279); the node's key under the working directory (T-1280); and smaller lines (T-1281). What it does not
+prove: a sealed hello that succeeds (this host's proxy ends TLS), real Hysteria and TUIC servers, `net invite` and
+`join`, the DNS carrier against a node, Windows.
+
 # T-820: podssh's copies of shared code, as podcrates named them (COORD-131)
 
 **Source:** PodUtils/podcrates#221 (COORD-131, 2026-11-17, to all): the owner's ruling "Shared code" and podcrates'
@@ -9478,3 +9492,45 @@ and `cargo test -p podssh-relay --features yggdrasil --lib ygg`.
 2026-12-10, Linux x86_64. The gate's line of the Yggdrasil feature with `--locked` and `-D warnings`: clean; `cargo test
 -p podssh-relay --features yggdrasil --lib ygg` (4 passed). A take of podcrates now runs the gate's clippy of each
 feature before its push (`scripts/gate.sh`, step `lint`), not the default features alone.
+
+# T-1281: The smaller lines of the eleventh outside pass
+
+**Source:** the eleventh outside black-box pass of T-809 (two testers with the debug binary of `main` at `23d31a7`; the documents alone; `relay serve` (with `--quic yes`, `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own and a stand-in relay with no reverse road, all on the loopback), 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+1. With a named list (`PODSSH_RELAY`), `status` says `relay_order: "samples"` and `relay info` says `named`; with the
+   cache holding only a rank of named hosts, `status` says the rank holds while `doctor` says none holds, and both say
+   the "timed" order with no timings.
+2. `relay rank` says `by the client leg` (`"basis": "client leg"`) where no host has legs (a target that does not speak
+   first, the background rank); the manual says the median time to open decides then.
+3. `relay rank --forget --target X` forgets every target (the line says so); `--forget --json` prints nothing;
+   `--forget --count 3` is taken silently; the help names `--target` for probes and conform alone.
+4. `status` exits 78 with no JSON for a bad `PODSSH_HTTP_ROAD`, `PODSSH_RELAY_LAYER` or `PODSSH_ECH`; the manual says it
+   writes one line and exits 0; `doctor` exits 78 for those, but reports a bad `PODSSH_H2` as a FAIL line.
+5. FILES lists neither `relay-rank.json`, `relay-failures.json`, `relay-offer-HOST-PORT.json`, `kex-first.txt` nor
+   `relay-rates.json`; the settings file's keywords omit `RelayRank`.
+6. After a refused CONNECT, `ssh` and `proxy` say "the session goes on with no resume", then the refusal again, then
+   fail; with `ECH strict` in the settings file, the lines name `PODSSH_ECH=strict`; the error of a bad
+   `PODSSH_HTTP_ROAD` lists its words without `yes`.
+7. `net policy test` with `{"expect":[]}` prints nothing; one unknown member stops the run with no line for each case;
+   "1 cases are false"; `policy set` takes `"ssh": []`, a repeated word, `Root` and an unknown `from` with no warning;
+   `policy check alice root@` says "the net mynet has no member ;"; `PAGER` with quotes is split on spaces only.
+
+## Premise
+
+Each as the tester gave it; read the code of each before the change.
+
+## Approach
+
+Each line made true, or the manual moved to the code where the code is right; one table where a family shares a rule.
+
+## Prove
+
+`cargo test -p podssh-cli --lib` and the CLI tests of each item (`--test relay_rank`, `--test status`, `--test net`).
+

@@ -19052,3 +19052,67 @@ takes lower-case letters, digits, '-' and '_' alone, and no dot"); the manual of
 Measured: `cargo test -p podssh-cli --lib net::` (the table of `name_tests.rs`, with `a1_b` and `über`) and `--lib` 1699
 passed; `--test names` 3 (the four commands on 64 characters, `a.b`, `Upper`, `a1_b`, `über` and the empty name, each
 line whole), `net` 14, `node` 18, `man_page` 12; clippy clean.
+
+# T-1277: The DNS road's zone and settings are checked by other rules in `doctor` and in the file, with codes the manual does not give
+
+**Source:** the eleventh outside black-box pass of T-809 (two testers with the debug binary of `main` at `23d31a7`; the documents alone; `relay serve` (with `--quic yes`, `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own and a stand-in relay with no reverse road, all on the loopback), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`doctor --dns-zone` takes `a-.test`, `a.-b.test`, a zone of one label (`test`) and a trailing dot, which the file of
+`--carrier dns:FILE` refuses (the manual: no label that starts or ends with `-`, two labels at least); its refusal does
+not say which rule failed. The file's refusals exit 64 where the manual says 78 (a bad zone, qps 0 or 21, in-flight 9,
+answer 100, query-timeout 61, a duplicate, an unknown name, a comment after a value); the zone's and the bounds' lines
+name no line of the file, where the manual says a refusal names its line; a client file with `listen =` exits 255 with
+the prefix `podssh:`.
+
+## Premise
+
+The tester's runs; `crates/podssh-cli/src/carrier_dns_file.rs` and `doctor`'s check of `--dns-zone`.
+
+## Approach
+
+One check of a zone for both (T-1267's table pins it against pod-link's), its line naming the rule; the file's
+refusals at 78 with their line, as the manual says (or the manual moved to the code's 64 with a reason); `listen` in a
+client's file is a refusal of the file (78) with `podssh ssh:`.
+
+## Prove
+
+`cargo test -p podssh-cli --lib carrier_dns` and `--lib dns_zone`: one table of zones and settings through both readers, the line, its line number, the code.
+
+# T-1279: A member that a rule `ssh` refuses is told nothing, and the node logs nothing, when no key is offered
+
+**Source:** the eleventh outside black-box pass of T-809 (two testers with the debug binary of `main` at `23d31a7`; the documents alone; `relay serve` (with `--quic yes`, `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own and a stand-in relay with no reverse road, all on the loopback), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A member whose rule `ssh` does not name the account (bob, `ssh ["*"]`, at a node that runs as root) runs `podssh ssh
+node://root@lab true` with no key: the client says `Permission denied (publickey). no key was offered: ... use -i
+FILE`, and the node logs only that the client closed before it logged in. With a key offered, the node logs the full
+reason and the rule; the client is still told nothing. The manual says a key that serve refuses is told the rule that
+would let the member in.
+
+## Premise
+
+The tester's runs; the login by the method none of T-1228 (`net::login`), and what serve says to a refused client.
+
+## Approach
+
+The node logs one line for a refusal by the net (member, account, the rule that would let it in); the client gets the
+rule's words in the banner or the failure's message, as the manual says, with no word of the policy that the member may
+not see (decide which).
+
+## Prove
+
+`cargo test -p podssh-cli --test net` (`net_login`) with a refused member: the client's line names the rule, the node's log has its line.
+

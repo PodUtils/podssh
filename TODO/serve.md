@@ -9690,3 +9690,65 @@ podssh refuses where pod-link takes them (a label that begins or ends with `-`, 
 `cargo test -p podssh-cli --lib` (1,707 passed; the one failure, `llms-full.txt` against the manual, gone once it was
 written again); `--test doctor_dns` (4, the portal among them), `--test carrier_dns` (6), `--test carrier_dns_faults`
 (2), `--test carrier_dns_https` (2), `--test man_page` (12); clippy of `podssh-cli` with `-D warnings` clean.
+
+# T-1278: `ConnectTimeout` does not bound the DERP road or the DNS carrier; `ssh`'s help names a `--timeout` it does not take
+
+**Source:** the eleventh outside black-box pass of T-809 (two testers with the debug binary of `main` at `23d31a7`; the documents alone; `relay serve` (with `--quic yes`, `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own and a stand-in relay with no reverse road, all on the loopback), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podssh ssh -o ConnectTimeout=1 derp:TICKET true` to a node that is not running ends in 6 s with 255 and the DERP
+road's line, the same with no option or 5; `--carrier dns:FILE` with `ConnectTimeout=3` ends after 20 s (the carrier's
+handshake), 255. The manual says ConnectTimeout bounds the time to the session's open, past which one line names the
+step and the exit is 69. The `--carrier` block of `ssh`'s help lists `--timeout` as another name of `--ConnectTimeout`;
+`ssh --timeout` is an unknown flag (64). Also: the node's line prints its ticket as `derp:...`, and a user who pastes it
+after `derp:` gets 64.
+
+## Premise
+
+The tester's runs; how `ConnectTimeout` reaches the race of the roads, and the DERP road's own 15 s bound (T-1263).
+
+## Approach
+
+ConnectTimeout bounds each road's open, the DERP road and the carriers among them, with the manual's line and 69; the
+help's block says the flags of the command it is in; `derp:derp:` is taken, or refused with a line that says to drop
+the prefix.
+
+## Prove
+
+`cargo test -p podssh-cli --test derp_road` with ConnectTimeout to a stopped node, and the DNS carrier with a silent resolver: the line, 69, within the bound.
+
+# T-1280: `serve` writes the node's key under `./.podssh` of the working directory, though the cache is writable
+
+**Source:** the eleventh outside black-box pass of T-809 (two testers with the debug binary of `main` at `23d31a7`; the documents alone; `relay serve` (with `--quic yes`, `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own and a stand-in relay with no reverse road, all on the loopback), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+As uid 65534 with `PODSSH_CACHE_DIR=/opt/pt/c` (writable: the pair and the host key went there) and the working
+directory a tree of root's, `podssh serve lab2 --authorized-key K` ended with `the node's key:
+/workspace/podssh/.work/pass11/b/.podssh/node-lab2.key: Permission denied`: it chose `./.podssh`, the last candidate of
+the cache's places, relative to the working directory. From a working directory of its own it used the cache.
+
+## Premise
+
+The tester's run; where `serve` picks the file of the node's key against the cache's candidates (`status` lists `./.podssh` last).
+
+## Approach
+
+The node's key goes where the pair and the host key went (the first writable place of the cache), never a relative
+place before an absolute one that works; a test with a cache that works and a working directory that does not.
+
+## Prove
+
+`cargo test -p podssh-cli --test serve_keys` (or the test that names the node's key) with a cache that works and a working directory that does not.
+

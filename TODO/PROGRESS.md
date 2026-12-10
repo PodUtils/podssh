@@ -71,7 +71,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). No draft waits: each draft of
    2026-12-09 is on `main`, and its history stays on its `draft/<branch>` on GitHub (the five of the second outside pass of
    2026-12-04 on `draft/merge-1128`; the others on `draft/w-t*`). One lead works now. The first lead's session ended at its
-   hand-off (`docs/HANDOFF.md`); it holds no entry, no worktree and no worker. This lead holds T-1269 and T-809's next pass; no draft waits (each draft of 2026-12-10 is on `main`, its history on its `draft/<branch>`). A session names an entry here before it touches it.
+   hand-off (`docs/HANDOFF.md`); it holds no entry, no worktree and no worker. This lead holds T-1269 and T-1272 to T-1281 (the eleventh pass's). A session names an entry here before it touches it.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -92,7 +92,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 
 ## Next
 
-In order: (1) a red job of the gate is the first task, and a gate that no push cancels runs on a branch of `draft/` (`docs/HANDOFF.md`); (2) T-1269 (the macos job's limit: the next gate proves it); T-809's next outside pass, on the binary after the take of `v0.93.0`; T-1241, T-1249, T-1254 and T-1256 wait for podcrates' next tag (COORD-188 to COORD-191); then T-1228 (P1: a member logs in by a rule `ssh` of the net's policy, blocked on COORD-185); (3) the take of podcrates `v0.92.0` when it is tagged (PodUtils/podcrates#325: it drops podssh's own bound of T-1193, and its PodUtils/podcrates@T-3856 unblocks T-1188), and a live run of the flow of T-1220 on the next VM of the fleet;
+In order: (1) a red job of the gate is the first task, and a gate that no push cancels runs on a branch of `draft/` (`docs/HANDOFF.md`); (2) the eleventh outside pass: T-1272 and T-1273 (P1, ECH under strict and its store), T-1274 to T-1280 (P2), T-1281; T-1269 (the macos job's limit: the next gate proves it); T-1241, T-1249, T-1254 and T-1256 wait for podcrates' next tag (COORD-188 to COORD-191); then T-1228 (P1: a member logs in by a rule `ssh` of the net's policy, blocked on COORD-185); (3) the take of podcrates `v0.92.0` when it is tagged (PodUtils/podcrates#325: it drops podssh's own bound of T-1193, and its PodUtils/podcrates@T-3856 unblocks T-1188), and a live run of the flow of T-1220 on the next VM of the fleet;
 (3) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one (the next after `v0.93.0`
 unblocks T-1188 and T-1241, T-1249, T-1254, T-1256 as it carries their asks); (4) T-858 and T-1109 wait for a second sighting;
 (5) a next outside black-box pass (`agent` is not yet passed; the third pass of T-809 is on `main`), with
@@ -110,7 +110,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1202 entries: 2 open, 18 partial, 24 blocked, 1158 done.
+`TODO/INDEX.md` holds 1212 entries: 12 open, 18 partial, 24 blocked, 1158 done.
 `TODO/INDEX.md` holds 1201 entries: 2 open, 18 partial, 24 blocked, 1157 done.
 
 Open includes parked work. `cargo todo check` verifies this line.

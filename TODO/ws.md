@@ -5043,3 +5043,128 @@ Hysteria 2 server hysteria2://127.0.0.1:PORT is not tried: QUIC's hello cannot b
 in the clear, and PODSSH_ECH=strict sends no plain hello" (TUIC alike); under `strace`, no `SOCK_DGRAM` socket and no
 packet to the port, where the same run without strict sent one. The ask of pod-quic and pod-tls is COORD-193 (#438),
 item 3. Not run: the quick tunnel's note against the edge, and the planted defect (T-251).
+
+# T-1272: Under `PODSSH_ECH=strict`, `relay rank` and `ping` send a plain hello when a token is cached
+
+**Source:** the eleventh outside black-box pass of T-809 (two testers with the debug binary of `main` at `23d31a7`; the documents alone; `relay serve` (with `--quic yes`, `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own and a stand-in relay with no reverse road, all on the loopback), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+With a token of the relay host in the cache, `PODSSH_ECH=strict podssh relay rank --relay-host relay.test:PORT --ca-file CA
+--rounds 1 --count 1 --target 127.0.0.1:2222` exits 0 and keeps a rank, and `PODSSH_ECH=strict podssh ping` reaches the
+relay (its 502 for the target): the relay's log has an `upgrade` of each, so a TLS handshake went with a plain hello
+naming `relay.test`, which publishes no list. With no token cached, the mint is refused as strict says and `rank` exits
+69. `ssh`, `proxy`, `relay status`, `info`, `trace`, `conform` and `doctor` refuse as they should. Reproduced twice,
+in two fresh caches.
+
+## Premise
+
+The tester's runs; read the code of `relay rank`'s probe and `ping`'s session where a cached token skips the mint.
+
+## Approach
+
+Each probe and `ping` session opens through the rule that the other commands take under strict (pod-tls's `open` with
+the context's mode), or refuses with the strict line and 69; a table test over each opener of a relay session, with a
+token cached and not, pins it. Where the plain hello is pod-relay's, podssh holds it back and asks podcrates by COORD.
+
+## Prove
+
+`cargo test -p podssh-cli --test relay_rank` with a test of strict and a cached token; by hand, the tester's two runs: 69 and the strict line, no `upgrade` at the relay.
+
+# T-1273: The ECH store of T-1266 is never used: each run reads the HTTPS record again, and the manual says it does not
+
+**Source:** the eleventh outside black-box pass of T-809 (two testers with the debug binary of `main` at `23d31a7`; the documents alone; `relay serve` (with `--quic yes`, `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own and a stand-in relay with no reverse road, all on the loopback), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+No run makes `ech-lists.txt`, and `strace` shows no access to it, even with a file planted; two runs of `relay status`
+a few seconds apart each made a `CONNECT cloudflare-dns.com:443`. The manual (PODSSH_ECH and FILES) says the lists are
+kept there so that a later run reads no record. T-1266's drafter named the risk: the relay roads open through
+pod-relay, whose TLS context keeps pod-tls's own cache, while podssh's store hangs on `podssh_ws::ech::open` alone.
+
+## Premise
+
+The tester's runs and `strace`; `crates/podssh-ws/src/ech.rs` (`keep_in`, `lists`) against the opener that the relay roads take.
+
+## Approach
+
+Give the store to the cache that each road reads: ask podcrates (COORD) for `Ech::with_store` or a setter of the
+context's cache, and meanwhile make the manual true (say that the file serves podssh's own openers, or take the sentence
+out until the tag). A test that a second run of a relay command reads no record (a stand-in resolver that counts).
+
+## Prove
+
+`cargo test -p podssh-ws --lib ech` and a CLI test with a stand-in resolver that counts its reads; by hand, two runs of `relay status` through a logging proxy: one read.
+
+# T-1274: A proxy's refusal of CONNECT echoes its HTML page, and `relay rank` and `ping` blame the relay for a proxy's page
+
+**Source:** the eleventh outside black-box pass of T-809 (two testers with the debug binary of `main` at `23d31a7`; the documents alone; `relay serve` (with `--quic yes`, `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own and a stand-in relay with no reverse road, all on the loopback), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A proxy that answers CONNECT with 403 or 405 and a page of HTML: `ssh`, `proxy`, `pipe` and `doctor` print the page's
+first line, `<script>` and all (`the proxy 127.0.0.1:PORT refused CONNECT relay.test:PORT: 403 Forbidden: <!DOCTYPE
+html>...`; `doctor` on about seven lines). Control bytes are stripped. A proxy that ends TLS and refuses the upgrade
+with a page: `relay rank` and `ping` say `the relay refused the session: HTTP 403: <!DOCTYPE html>...`, the relay
+blamed and the HTML shown, where T-1258 made the other commands say the way's line. The manual says a proxy's page is
+said as the way's, with no HTML.
+
+## Premise
+
+The tester's proxies; T-1258's `podssh_relay::open::way`, which `relay rank` and `ping` do not take, and the CONNECT refusal's line of pod-proxy.
+
+## Approach
+
+One rule for a proxy's answer, at CONNECT and at the upgrade: no markup echoed (a page of markup says "a page of the
+proxy's"), and the way's words, never the relay's. `relay rank`'s probe lines and `ping` take `open::way`. Where the
+CONNECT line is pod-proxy's, podssh rewords it and asks podcrates.
+
+## Prove
+
+`cargo test -p podssh-cli --test http_road_cli` with the proxy's answers as a table (CONNECT 403/405 with HTML and with text, an upgrade's page) against each command's line.
+
+# T-1275: Under strict, a failed read of the HTTPS record is said as the relay's TLS failing
+
+**Source:** the eleventh outside black-box pass of T-809 (two testers with the debug binary of `main` at `23d31a7`; the documents alone; `relay serve` (with `--quic yes`, `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own and a stand-in relay with no reverse road, all on the loopback), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Where the resolvers of DNS over HTTPS answer with another certificate (a proxy that ends TLS), `PODSSH_ECH=strict
+podssh ssh|proxy|pipe` says `each relay host failed, and the TLS of relay.test:PORT failed on the way (a certificate for
+default.domain, not 1.1.1.1)`, then takes the cleartext road: `pipe` carries the session and exits 0, `proxy` exits 77
+for the cleartext road's 403. The certificate is the resolver's; the relay's TLS was never tried.
+
+## Premise
+
+The tester's runs; the strict refusal's `Tried` as the cleartext road reads it.
+
+## Approach
+
+The strict refusal is its own cause: the line says that strict sent no plain hello because the record could not be
+read (and why), not that the relay's TLS failed; whether the cleartext road follows a strict refusal is a decision to
+write (the manual says it still names the host).
+
+## Prove
+
+`cargo test -p podssh-cli --test http_road_cli` with a resolver whose TLS fails under strict: the line names the record's read and strict.
+

@@ -7093,3 +7093,34 @@ of `left` and `node_conflict` among them), `--test node_restart_service` (2 pass
 clippy `-D warnings`: passed. Steps 2 and 3 (the tag of podcrates with COORD-172's ask 1, then the test's bound to the
 window and a margin) wait for that tag; T-1188 waits on the same issue, and the take that brings it removes podssh's
 guard where the crate's own wait then holds.
+
+# T-1276: A node on a host with no reverse road says its end twice, in other words than `relay pair`'s
+
+**Source:** the eleventh outside black-box pass of T-809 (two testers with the debug binary of `main` at `23d31a7`; the documents alone; `relay serve` (with `--quic yes`, `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own and a stand-in relay with no reverse road, all on the loopback), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+On a stand-in relay that answers `503 reverse: unavailable`, `podssh node` and `podssh serve NAME` exit 69 as T-1179
+made them, but say the line twice ("the relay answered 503 (reverse: unavailable): it has no reverse road; use another
+relay whose /health says reverse is on"), after a preamble of 5 (node) or 12 (serve) lines; `relay pair` on the same
+host says podssh's own line once ("relay.test does not serve the reverse road (pairs and nodes); use a relay host whose
+/health says reverse.enabled (podssh relay status shows it)"). The manual says each says it in one line.
+
+## Premise
+
+The tester's stand-in; pod-relay's node says its line through `say` and podssh says `ended`'s again (`crates/podssh-cli/src/node.rs`).
+
+## Approach
+
+One line, podssh's own words for each of the three commands (the host named), said once: drop the second, or have
+the node's `say` not repeat a final end.
+
+## Prove
+
+`cargo test -p podssh-cli --lib node_window` and a CLI test with a stand-in relay that answers the registration so: one line, 69.
+
