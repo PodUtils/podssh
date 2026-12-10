@@ -79,12 +79,20 @@ fn a_dialect_that_the_relay_does_not_read_is_final_for_a_new_leg() {
 /// exits 69, and says its own words with no relay and no HTTP.
 #[test]
 fn a_carrier_stream_that_ended_is_final_with_no_relay_words() {
-    let words = "the carrier dns:client.conf ended, and a stream that this end did not start has one life";
+    let words = "the carrier stdio ended, and a stream that this end did not start has one life";
     let ended = ConnectError::Ended(words.into());
     assert!(is_final(&ended));
     let refusal = crate::carrier::refusal_of(&ended);
     assert_eq!(refusal.code, 69);
     assert_eq!(refusal.message, words);
+    // The DNS carrier's stream is the road's own: its line says why, and
+    // the end does not say that this end did not start it (T-1290).
+    let dns = "the carrier dns:client.conf ended, and a stream that this end did not start has one life";
+    let dns = ConnectError::Ended(dns.into());
+    let said = crate::carrier::refusal_of(&dns);
+    assert_eq!(said.code, 69);
+    assert_eq!(said.message, "the carrier dns:client.conf ended; the line of the road before this one says why");
+    let refusal = crate::carrier::refusal_of(&ended);
     assert!(!refusal.message.contains("the relay") && !refusal.message.contains("HTTP 410"));
 }
 

@@ -381,7 +381,7 @@ pub(crate) fn refusal_of(e: &ConnectError) -> Refusal {
         ConnectError::Config(_) => Fault::Config.code(),
         _ => Fault::RelayUnreachable.code(),
     };
-    Refusal { message: podssh_ws::text::said(&e), code }
+    Refusal { message: crate::carrier_dns::ended_words(podssh_ws::text::said(&e)), code }
 }
 
 /// How a session over a carrier ended: the exit code and the line that says

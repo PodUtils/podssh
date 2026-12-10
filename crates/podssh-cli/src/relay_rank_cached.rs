@@ -5,6 +5,7 @@
 
 use std::io::Write;
 
+use pod_core::files::read_trusted;
 use podssh_relay::rank::{self, Entry, Rank};
 use podssh_relay::relay::Relay;
 use serde_json::json;
@@ -18,6 +19,19 @@ pub(crate) fn kept(rank: Option<Rank>) -> Option<Rank> {
     let mut rank = rank?;
     rank.by_target.retain(|_, e| !e.hosts.is_empty() && e.made_ms > 0);
     (!rank.by_target.is_empty()).then_some(rank)
+}
+
+/// The word for a rank file that the cache holds and podssh passes over: a
+/// link, another user's, or readable by others (mode 0644), as each other
+/// file of the cache is said (T-1290). `None` when no such file is there.
+pub(crate) fn passed_over() -> Option<String> {
+    let dirs = crate::context::cache().read_dirs();
+    let passed = |p: &std::path::PathBuf| std::fs::symlink_metadata(p).is_ok() && read_trusted(p).is_none();
+    let path = dirs.iter().map(|d| d.join(rank::FILE)).find(passed)?;
+    Some(format!(
+        "{} is passed over: it is a link, another user's, or readable by others; fix its mode to 0600, or remove it",
+        path.display()
+    ))
 }
 
 /// The entry shown of `kept`, with its target: that of `target`, else with
@@ -61,6 +75,9 @@ pub(super) fn cached(target: Option<&str>, json: bool, out: &mut dyn Write, err:
             None => "no rank is kept; `podssh relay rank` measures and keeps one".to_string(),
         };
         let _ = writeln!(err, "podssh relay rank: {none}");
+        if let Some(note) = passed_over() {
+            let _ = writeln!(err, "podssh relay rank: {note}");
+        }
         if json {
             let _ = writeln!(out, "null");
         }

@@ -386,3 +386,21 @@ fn connect_timeout_takes_the_handshake_when_it_is_under_the_roads_own_limit() {
     assert_eq!(tagged(None, Duration::from_secs(20), line()), line(), "no ConnectTimeout, nothing to say");
     assert_eq!(tagged(secs(3), Duration::from_secs(20), line()), line(), "the bound of 3 s was the end");
 }
+
+/// T-1290: a road's own line holds the file once, not under the refusal's
+/// `the carrier dns:FILE: ` again, and the end of a stream that the road
+/// started does not say that this end did not start it.
+#[test]
+fn a_refusal_is_said_once_and_the_end_of_the_road_is_not_puzzling() {
+    let refusal = "the carrier dns:n.conf: cannot listen on 0.0.0.0:53 (UDP): busy";
+    assert_eq!(own_words("n.conf", refusal), "cannot listen on 0.0.0.0:53 (UDP): busy");
+    assert_eq!(own_words("n.conf", "another words"), "another words");
+    let one = |text: &str| ended_words(text.to_string());
+    let tail = ", and a stream that this end did not start has one life";
+    assert_eq!(
+        one(&format!("the carrier dns:c.conf ended{tail}")),
+        "the carrier dns:c.conf ended; the line of the road before this one says why"
+    );
+    let stdio = format!("the carrier stdio ended{tail}");
+    assert_eq!(one(&stdio), stdio);
+}

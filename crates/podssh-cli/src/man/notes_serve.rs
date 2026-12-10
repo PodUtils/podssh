@@ -417,6 +417,18 @@ pub fn kept_file() -> (Vec<String>, String) {
     )
 }
 
+/// The locks of `podssh serve NAME` (T-1076), for FILES.
+pub fn run_files() -> (Vec<String>, String) {
+    (
+        vec!["serve/NAME.run".to_string(), "serve/NAME.lock".to_string()],
+        "The locks of podssh serve NAME, in the cache, in a directory of mode 0700: NAME.run, which the run holds \
+         from before its first road, so that a second serve NAME of this user ends at once (75); and NAME.lock, \
+         which it holds once it catches SIGHUP, so that podssh serve reload NAME finds it. Each holds the run's pid. \
+         They stay, empty or with a dead pid, after the run; a later start takes them again."
+            .to_string(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use podssh_ssh::server::algorithms;

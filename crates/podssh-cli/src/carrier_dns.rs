@@ -148,6 +148,28 @@ fn say() -> podssh_relay::filehost::Say {
     })
 }
 
+/// A refusal's message as a line of the road: the refusals carry the whole
+/// `the carrier dns:FILE: ` for the exit's line, and `say` adds the road's
+/// own prefix, so it is cut here, not said twice (T-1290).
+fn own_words<'a>(file: &str, message: &'a str) -> &'a str {
+    let rest = message.strip_prefix("the carrier dns:").and_then(|m| m.strip_prefix(file));
+    rest.and_then(|m| m.strip_prefix(": ")).unwrap_or(message)
+}
+
+/// The tail that the role says of a stream that ended and that this end
+/// cannot start again.
+const ONE_LIFE: &str = ", and a stream that this end did not start has one life";
+
+/// The words of an end of the DNS carrier's stream: the road started it
+/// itself and said why it failed in its own line, so "did not start" would
+/// puzzle (T-1290). Other carriers' words stay as the role says them.
+pub(crate) fn ended_words(words: String) -> String {
+    match words.strip_prefix("the carrier dns:").and_then(|rest| rest.strip_suffix(ONE_LIFE)) {
+        Some(file) => format!("the carrier dns:{file} ended; the line of the road before this one says why"),
+        None => words,
+    }
+}
+
 /// The one peer of a client: the node's key, which it pins; after a check
 /// that FILE holds no setting of the node's.
 fn client_peer(spec: &Spec) -> Result<KeyName, Refusal> {
@@ -217,7 +239,7 @@ pub(crate) fn open(spec: Arc<Spec>, side: Side) -> Result<Link, Refusal> {
                     Ok(mut link) => {
                         let _ = tokio::io::copy_bidirectional(&mut far, &mut link).await;
                     }
-                    Err(refusal) => say(refusal.message),
+                    Err(refusal) => say(format!("{}: {}", spec.file, own_words(&spec.file, &refusal.message))),
                 }
             });
         }

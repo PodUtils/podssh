@@ -5654,3 +5654,61 @@ Each line made true, or the manual moved to the code where the code is right; on
 ## Prove
 
 `cargo test -p podssh-cli --lib` and the CLI tests of each item (`--test relay_rank`, `--test carrier_dns`, `--test http_road_cli`).
+
+## Decision
+
+Draft of items 2, 6 and 7, item by item (2026-12-10). Item 1 (the HTTPS record's NXDOMAIN and the flood to the
+resolvers) moved to T-1288's worker. Items 3, 4 and 5 are not in this draft and stay open.
+
+- **Item 2, FILES.** The code is right and the manual is short. The cache row now names `ech-lists.lock` (the lock of
+  `ech-lists.txt`, `crates/podssh-ws/src/ech_store.rs`, an empty file that stays), and a new row names `serve/NAME.run`
+  and `serve/NAME.lock` (`serve_reload.rs`: `claim` and `enter`; each holds its pid, both stay after the run).
+  `detached/` is made by `detach::lock::dir()` for the first caller (the lock of a `serve NAME` among them); the
+  `detached/` row now says that it may be empty. Lost: not making the directory unless a run is detached (the code
+  has no single caller to defer to, and an empty private directory costs nothing); one row for each lock (one row
+  says the pair, as `node-NAME.env` and its lock are said).
+- **Item 6, the legs.** Not a fault. `probe_of` takes the open of the full session as connect + TLS + upgrade;
+  the client leg is the median of connect + TLS + the faster of the two upgrades (`legs::round_of`). Where the
+  session to the target upgrades no slower than the one with no dial, as on a relay that answers the upgrade before its
+  dial, the two figures are the same numbers, so equal. The manual now says so. Lost: a change of the figures
+  (the T-1215 rule, "the faster upgrade", exists for the hosts where the lazy session is the slower).
+  `--forget --relay-host X` is refused (64), as `--target`, `--rounds` and `--count` are, and so is `--relay-addr`:
+  the rank is kept for the default list, so a host named would be taken and ignored. Lost: forgetting only the
+  hosts named (the file holds a rank for each target, not for a host). A `relay-rank.json` that others can read is
+  said as passed over by `--cached` and by `--forget` (`relay_rank_cached::passed_over`, which asks
+  `pod_core::files::read_trusted` as pod-relay's `load` does): pod-relay's `forget` does not touch such a file
+  (`remove_named_from`), so the line says that `--forget` leaves it. Lost: removing it (a file of another user, or
+  readable by others, is not ours to delete, the rule of pod-core).
+- **Item 7, the DNS carrier.** The doubled prefix was the node's: the refusals of `bind` and `accept` carry the whole
+  `the carrier dns:FILE: ` for the exit's line, and `say` adds `podssh: the DNS carrier: `; `own_words` now cuts the
+  first and the line reads `podssh: the DNS carrier: FILE: why`, as each other line of the road. The second line is
+  the role's end of a stream with one life (`podssh-relay/src/serve/reverse/carrier.rs`): the DNS road's stream
+  is the road's own, so "did not start" misleads. `carrier_dns::ended_words` says, for `dns:` alone,
+  `the carrier dns:FILE ended; the line of the road before this one says why`; the other carriers keep the role's
+  words. Lost: changing the role's string (a role file of the relay: fixes only, and its test in pod-relay
+  pins the words).
+
+## Correction
+
+Premise 7 says the doubled prefix is the client's failure; the client's lines are `FILE: why` and are single. The
+doubled prefix is the node side's (a bind refused, a listener ended). Premise 6's equality is by construction (above),
+not a defect.
+
+## Done
+
+Draft, 2026-12-10. UNVERIFIED: nothing was built or run.
+
+Files: `crates/podssh-cli/src/man/data_files.rs`, `crates/podssh-cli/src/man/notes_serve.rs` (`run_files`),
+`crates/podssh-cli/src/man/notes_relay.rs`, `crates/podssh-cli/src/relay_rank.rs`,
+`crates/podssh-cli/src/relay_rank_cached.rs` (`passed_over`), `crates/podssh-cli/src/carrier_dns.rs` (`own_words`,
+`ended_words`), `crates/podssh-cli/src/carrier.rs`, `crates/podssh-cli/src/carrier_dns_tests.rs`,
+`crates/podssh-cli/src/layered_tests.rs`, `docs/STATUS.md`.
+
+UNVERIFIED, for the main session, in order: `cargo fmt -p podssh-cli -- --check` (then rustfmt the changed files
+alone), `cargo test -p podssh-cli --lib` (the table tests of the manual, FILES, sentences of 25 words, and the new
+`a_refusal_is_said_once_and_the_end_of_the_road_is_not_puzzling`), `cargo test -p podssh-cli --test relay_rank`
+(add a case: `rank --forget --relay-host H` is 64; a `relay-rank.json` of mode 0644 under `--cached` says "passed
+over" and `--forget` leaves it), `--test carrier_dns`, then `cargo run -q -p podssh-cli -- man --no-pager` and the
+regeneration of the llms files that the manual feeds (the way `docs/development.md` and `scripts/check-repo.py`
+say; the manual changed), `python scripts/check-repo.py`, `cargo todo check`. Then fill in UNVERIFIED in STATUS and
+close with `cargo todo set T-1290 done` once items 3 to 5 are done or moved.

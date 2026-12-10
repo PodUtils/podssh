@@ -52,11 +52,16 @@ pub fn run(args: &RelayArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         // would be taken and ignored (T-1281).
         for (given, flag) in [
             (args.target.is_some(), "--target"),
+            // The rank is kept for the default list, so hosts named here
+            // would be taken and ignored too (T-1290).
+            (args.relay_host.is_some(), "--relay-host"),
+            (args.relay_addr.is_some(), "--relay-addr"),
             (args.rounds.is_some(), "--rounds"),
             (args.count.is_some(), "--count"),
         ] {
             if given {
-                let why = format!("rank: {flag} names what a probe measures; --forget removes the rank of each target");
+                let why =
+                    format!("rank: {flag} names what a probe reaches or measures; --forget removes the rank of each target");
                 return Refusal::usage(why).report("relay", err);
             }
         }
@@ -69,6 +74,9 @@ pub fn run(args: &RelayArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             false => "no rank is kept; nothing is forgotten",
         };
         let _ = writeln!(err, "podssh relay rank: {said}");
+        if let Some(note) = kept_rank::passed_over() {
+            let _ = writeln!(err, "podssh relay rank: {note}; --forget leaves it");
+        }
         if args.json {
             let _ = writeln!(out, "{}", json!({ "schema": 1, "podssh": crate::help::version(), "forgotten": had }));
         }

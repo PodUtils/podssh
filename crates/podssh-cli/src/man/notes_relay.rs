@@ -124,7 +124,8 @@ pub const RELAY: &[&str] = &[
      the token's time left out, then --count pings; --rounds rounds, 3 by default, within 10 minutes. Before each \
      probe, a session with ?dial=lazy is answered by the relay with no dial of the target. The probe also times the \
      target's first byte, as an SSH server speaks first. The target leg is the median, round by round, of that time \
-     after the probe's TLS, less the faster of the two upgrades; the client leg is the rest. A target that does not \
+     after the probe's TLS, less the faster of the two upgrades; the client leg is the rest. The client leg is the connect, TLS and the faster upgrade, so it equals the median time to open where the \
+     session to the target upgraded no slower than the one with no dial. A target that does not \
      speak first gives no legs. A target leg within the path's own spread reads as 0 ms. The hosts go \
      in the order of the share of probes that failed. Then, where each host that opened has both legs, the two \
      legs together decide, else the median time to open. The p95 of the time to open comes last. Hosts within 50 ms or 10 % \
@@ -137,8 +138,9 @@ pub const RELAY: &[&str] = &[
      no token and no name of the proxy: the egress is a digest of the proxy's host and port, or direct, and a \
      rank holds 4 h for it. A run in which no host opened keeps nothing. --cached prints the rank kept of \
      --target, else of github.com:22, else the newest, with its age and whether it holds here. It names the \
-     targets of the others on stderr (targets with --json); --forget removes the rank of each target, and refuses --target, --rounds and --count (64). With --json it \
-     prints forgotten, true or false. Neither connects, and each exits 0 when no rank is kept (--cached --json \
+     targets of the others on stderr (targets with --json); --forget removes the rank of each target, and refuses --target, --relay-host, --relay-addr, --rounds and --count (64). \
+     A rank file that is a link, another user's or readable by others is passed over, as each file of the cache: \
+     --cached says so, and --forget leaves it. With --json it prints forgotten, true or false. Neither connects, and each exits 0 when no rank is kept (--cached --json \
      prints null). Exit 0 when a host opened, 69 when none did or PODSSH_OFFLINE is \
      set, 64 for a bad flag. podssh probes no host that the user did not ask it to, unless RelayRank auto asks \
      (below).",

@@ -77,7 +77,8 @@ pub fn files() -> Vec<(Vec<String>, String)> {
                  relay's list of hosts ({}). It holds the last addresses that carried a session to each relay host \
                  ({}), which a run whose resolver fails asks before DNS over HTTPS. It holds the key exchange \
                  group that each TLS server took ({}), which the next run offers first. It holds the \
-                 lists of Encrypted Client Hello that a run read ({}), so that the next run reads no record. \
+                 lists of Encrypted Client Hello that a run read ({}), so that the next run reads no record; \
+                 ech-lists.lock beside it is the lock of its changes, empty, and it stays. \
                  It holds the rank of the relay hosts (relay-rank.json), which podssh relay rank and a session's \
                  background make. It holds the relay hosts that a run tried and why they failed (relay-failures.json), \
                  and how often each host opened (relay-rates.json). For each relay host that you named, it holds \
@@ -205,7 +206,7 @@ pub fn files() -> Vec<(Vec<String>, String)> {
              renamed VERB-PID.log.1, which takes the lines written until the run writes the new one, so none is \
              lost. NAME.lock, which the run of the name NAME (or its supervisor \
              of --restart) holds for its life, with its pid in it. NAME.run.lock, which a supervisor's run \
-             holds: a second start of the name refuses while either is held, and podssh detached reads them. \
+             holds: a second start of the name refuses while either is held, and podssh detached reads them. The directory is made by the first run or lock that needs it, and may be empty. \
              NAME.json, the run's record: its pid, the pid of a supervisor's run, its words, its log and its \
              start. NAME.alive, whose time each run of --restart sets each 10 s, and which its supervisor reads \
             . Each start of --detach or -f removes each of them older than 30 days whose run runs no \
@@ -427,6 +428,7 @@ pub fn files() -> Vec<(Vec<String>, String)> {
         super::super::notes_doctor::http_road_file(),
     ]);
     rows.push(super::super::notes_serve::kept_file());
+    rows.push(super::super::notes_serve::run_files());
     rows.push(super::super::notes_gsr::file());
     rows.push(super::super::notes_bucket::file());
     rows.push(super::super::notes_dns::file());
