@@ -80,7 +80,7 @@ pub fn words(failure: &Failure, target: &str) -> Vec<String> {
 
 /// One line of `failure` in podssh's words, for [`words`].
 fn word(failure: &Failure, line: &str) -> String {
-    let line = named(line);
+    let line = strict_said(&named(line));
     let line = connects(failure).fold(line, |line, error| told(&line, error));
     // A dial's error of I/O ends in Rust's "(os error N)" inside the crate's line.
     podssh_ws::text::plain(&line)
@@ -90,6 +90,26 @@ fn word(failure: &Failure, line: &str) -> String {
 fn named(line: &str) -> String {
     line.replace(GENERIC_OFFLINE, &offline_line())
         .replace(GENERIC_TOKEN, &format!("the token in {} was rejected", crate::token::TOKEN_ENV))
+}
+
+/// pod-ws's words before a failed handshake's own.
+const TLS_FAILED: &str = "TLS with the relay failed: ";
+
+/// `line` with a refusal of `PODSSH_ECH=strict` said as what it is
+/// (T-1275): no TLS with the relay failed; strict sent no plain hello, and
+/// why (the read of the name's HTTPS record failed, the name publishes no
+/// list, its sealed hello failed). pod-tls's words of the refusal are
+/// `NAME: WHY` and its own end ([`podssh_ws::ech::Outcome::words`]). Any
+/// other line as it came.
+pub fn strict_said(line: &str) -> String {
+    let strict = podssh_ws::ech::STRICT;
+    let went = podssh_ws::ech::Outcome::Strict(String::new()).words(strict);
+    let Some(at) = line.find(&went) else { return line.to_string() };
+    let (before, after) = (&line[..at], &line[at + went.len()..]);
+    let Some(tls) = before.rfind(TLS_FAILED) else { return line.to_string() };
+    let (head, why) = (&before[..tls], &before[tls + TLS_FAILED.len()..]);
+    let Some((name, reason)) = why.split_once(": ") else { return line.to_string() };
+    format!("{head}{strict} sent no plain hello to {name}, as {reason}{after}")
 }
 
 /// The notes of one open that a user saw, so that the lines of its failure
@@ -104,7 +124,7 @@ impl Heard {
     /// It is kept only with `shown`: a note that the log level hides leaves
     /// its line to the end (`-o LogLevel=ERROR`).
     pub fn say(&self, note: &str, shown: bool) -> String {
-        let words = podssh_ws::text::plain(&named(&way::note(note)));
+        let words = podssh_ws::text::plain(&strict_said(&named(&way::note(note))));
         if shown {
             self.0.lock().unwrap_or_else(|e| e.into_inner()).push(words.clone());
         }
@@ -185,6 +205,57 @@ mod words_tests {
             assert!(lines.iter().all(|l| !l.contains("os error")), "{lines:?}");
             assert_eq!(lines, words(&failure, "host:22")[all.len() - left..], "the end keeps its order");
         }
+    }
+
+    /// T-1275: a refusal of strict ECH is said as strict's, never as a TLS
+    /// of the relay that failed: by pod-tls's own words of it and pod-ws's of
+    /// a failed handshake, in a failure's lines and in a note; any other
+    /// line stays as it came.
+    #[test]
+    fn a_refusal_of_strict_ech_is_said_as_strict_s() {
+        let strict = podssh_ws::ech::STRICT;
+        let refusal = |why: &str| {
+            let why = podssh_ws::ech::Outcome::Strict(why.to_string()).words(strict);
+            podssh_ws::ConnectError::Tls(podssh_ws::TlsFailure { why, cut: None }).to_string()
+        };
+        let read = "relay.test: the read of its HTTPS record failed (a certificate for default.domain, not 1.1.1.1)";
+        let rows: [(String, String); 5] = [
+            (
+                refusal(read),
+                format!(
+                    "{strict} sent no plain hello to relay.test, as the read of its HTTPS record failed (a \
+                     certificate for default.domain, not 1.1.1.1)"
+                ),
+            ),
+            (
+                format!("relay.test:8443: {}", refusal("relay.test: the name publishes no list")),
+                format!("relay.test:8443: {strict} sent no plain hello to relay.test, as the name publishes no list"),
+            ),
+            (
+                format!("the relay token: {}", refusal("relay.test: the sealed hello failed (reset)")),
+                format!("the relay token: {strict} sent no plain hello to relay.test, as the sealed hello failed (reset)"),
+            ),
+            (
+                "TLS with the relay failed: invalid peer certificate: UnknownIssuer".to_string(),
+                "TLS with the relay failed: invalid peer certificate: UnknownIssuer".to_string(),
+            ),
+            (format!("x; with {strict} no plain hello went"), format!("x; with {strict} no plain hello went")),
+        ];
+        for (line, want) in rows {
+            assert_eq!(strict_said(&line), want, "{line}");
+        }
+        // A failure of one host, and its note.
+        let error = podssh_ws::ConnectError::Tls(podssh_ws::TlsFailure {
+            why: podssh_ws::ech::Outcome::Strict(read.to_string()).words(strict),
+            cut: None,
+        });
+        let origin = crate::token::Origin::Cache;
+        let failure = Failure { attempts: vec![Tried::unnoted("relay.test", OpenError::Connect { error, origin })] };
+        let lines = words(&failure, "host:22");
+        assert!(lines[0].starts_with(&format!("{strict} sent no plain hello to relay.test, as the read")), "{lines:?}");
+        assert!(!lines.iter().any(|l| l.contains(TLS_FAILED)), "{lines:?}");
+        let said = Heard::default().say(&failure.lines("host:22")[0], true);
+        assert_eq!(said, lines[0], "a note says it alike");
     }
 
     /// T-1201: with a note shown, the end follows the crate's marks: the host

@@ -59,7 +59,8 @@ const ROADS: &[&str] = &[
 /// The cleartext road on the relay's port (T-326, the operator's ruling Q45).
 const CLEARTEXT: &str =
     "podssh may try the cleartext road, the relay's last, before the direct road and the forwarders. It does so when \
-     each relay host failed, and the TLS of one failed on the way. That TLS failure is a certificate that is not the \
+     each relay host failed, and the TLS of one failed on the way, never under PODSSH_ECH=strict. That TLS failure is \
+     a certificate that is not the \
      relay's, as a proxy that intercepts TLS presents its own. It can also be a reset or a close in the handshake, or \
      its bound. The road goes to a host of each deployment once, on its own port, through HTTPS_PROXY as each road \
      dials. podssh asks it with no TLS for a token of one session (POST /v1/mint?once=1, signed by this client's key \
@@ -131,7 +132,7 @@ pub fn chisel_file() -> (Vec<String>, String) {
 /// The note of `podssh proxy` on the cleartext road.
 pub const PROXY_CLEARTEXT: &str =
     "podssh proxy tries the cleartext road last too, as podssh ssh does (see its notes). It does so when each relay \
-     host failed and the TLS of one failed on the way; PODSSH_CLEARTEXT=no turns it off.";
+     host failed and the TLS of one failed on the way; PODSSH_CLEARTEXT=no and PODSSH_ECH=strict turn it off.";
 
 /// The note of `podssh proxy --wstunnel`.
 pub const PROXY_WSTUNNEL: &str =

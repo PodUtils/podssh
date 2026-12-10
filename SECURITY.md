@@ -227,7 +227,7 @@ Each rule is implemented.
   SSH inside stays end to end, its host key checked. podssh's relay role
   serves only `/health`, that mint and that upgrade in cleartext, and
   `--cleartext no` turns it off there; `PODSSH_CLEARTEXT=no` turns it off in
-  the client.
+  the client, and so does `PODSSH_ECH=strict` (T-1275).
 - **On the HTTP/2 road, the token is a field that HPACK never indexes, and
   a connection is one process's** (T-321, RFC 8441). Several sessions of one
   run share one TLS connection to a relay host that offers extended

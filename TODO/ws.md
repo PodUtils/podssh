@@ -5277,7 +5277,77 @@ The strict refusal is its own cause: the line says that strict sent no plain hel
 read (and why), not that the relay's TLS failed; whether the cleartext road follows a strict refusal is a decision to
 write (the manual says it still names the host).
 
+## Decision
+
+2026-12-10, read at the code (a drafting agent).
+
+- **The cause.** Under strict, pod-tls refuses a name with no list read as `Failure(Stage::Tls, Class::Unavailable,
+  "NAME: the read of its HTTPS record failed (WHY); with PODSSH_ECH=strict no plain hello went")`; pod-ws makes it a
+  `ConnectError::Tls`, said "TLS with the relay failed: ...". pod-relay's cleartext road takes each such failure for a
+  TLS that failed on the way (`cleartext::may_help`, `PodUtils/podcrates:crates/pod-relay/src/cleartext.rs`, at
+  `v0.93.0`), and its note gives the cause by `pod_tls::handshake_cause` of the text, which finds the resolver's
+  certificate words inside the read's failure: "the TLS of relay.test:PORT failed on the way (a certificate for
+  default.domain, not 1.1.1.1)". The relay's TLS was never tried. All three are podcrates' code (Rule Q3); podssh holds
+  the fault in its own glue.
+- **No cleartext road follows a refusal of strict; under strict, none at all.** podssh's context gives pod-relay
+  `cleartext: "no"` under strict (`podssh_relay::cleartext::setting`, beside T-1259's `quic_road::setting`), whatever
+  `PODSSH_CLEARTEXT` says, and `cleartext::on` takes the same rule, so the `ws://` forms of the forwarders go too. The
+  road's ground is a TLS that failed on the way, and a refusal of strict is the client's own: the relay was not
+  tried. And in cleartext each hop reads the host, the target and a token of one session, which is more than the
+  plain hello that strict held back. The manual's "(the cleartext road still names the host)" goes; it says that no
+  cleartext road follows. Lost: (1) the road after a refusal of strict, as the manual said: a user who asked for
+  strict would get the session in cleartext with exit 0 (the tester's `pipe`); (2) an explicit `PODSSH_CLEARTEXT=yes`
+  winning over strict: two asks that contradict, and strict is the narrower, as with QUIC; (3) holding the road only
+  after a refusal of strict, and keeping it after a real failure on the way to a host that strict lets go plain (an
+  address, a name of one label): only pod-relay sees which attempt failed how, so it is the ask below.
+- **The line names strict and the record's read:** `podssh_relay::open::strict_said` rewrites pod-ws's "TLS with the
+  relay failed: NAME: WHY; with PODSSH_ECH=strict no plain hello went" (the end is pod-tls's own
+  `Outcome::Strict(..).words`) as "PODSSH_ECH=strict sent no plain hello to NAME, as WHY", in each line of a failure
+  (`open::words`, `Heard::words`) and each note (`Heard::say`), and in `ping`'s and the rank's leg. WHY is pod-tls's:
+  "the read of its HTTPS record failed (...)", "the name publishes no list", "the sealed hello failed (...)". Any
+  other line stays as it came, so a change of either crate's words leaves a true line, and the table
+  (`a_refusal_of_strict_ech_is_said_as_strict_s`) fails on it. The code stays 69 (`ssh` 255): the cause is the TLS
+  road's, a `ConnectError::Tls`. Lost: a match on pod-tls's `outcome(name)` beside the words: a line of `ping` holds
+  no error to match, and the words are the one thing every path keeps.
+- **The ask of the main session's COORD issue `(to podcrates)`:** in `pod-tls`, a typed cause of a refusal of strict
+  (a `Failure` whose cause is `ech::Refused { name, outcome }`, or a stage of its own), so that no caller reads words;
+  in `pod-ws`, a `ConnectError` of its own for it (not `Tls`), said as strict's; in `pod-relay`, `cleartext::may_help`
+  false for it and `tls_cause` never searching its text. Then podssh's `strict_said` goes, and the cleartext road
+  under strict can follow a real failure on the way to a host that strict lets go plain.
+
 ## Prove
 
 `cargo test -p podssh-cli --test http_road_cli` with a resolver whose TLS fails under strict: the line names the record's read and strict.
+
+## Correction
+
+2026-12-10. `http_road_cli` would need a resolver whose TLS fails, and no variable names podssh's resolvers. The table
+of the lines is podssh-relay's (`cargo test -p podssh-relay --lib open`, `a_refusal_of_strict_ech_is_said_as_strict_s`),
+and T-1272's `rank_strict` (`cargo test -p podssh-cli --test relay_rank`), whose proxy refuses the resolvers, holds
+the strict line in `proxy`, `ping` and `relay rank`.
+
+## Done
+
+Draft, 2026-12-10, **UNVERIFIED** (no build here). Files: `crates/podssh-relay/src/cleartext.rs` (`setting`, `on`, a
+table), `crates/podssh-relay/src/context.rs`, `crates/podssh-relay/src/open.rs` (`strict_said`, its table),
+`crates/podssh-cli/src/ping/relay.rs`, the manual (`crates/podssh-cli/src/man/facts/roads.rs`, PODSSH_ECH and
+PODSSH_CLEARTEXT, still 500 lines; `crates/podssh-cli/src/man/notes_roads.rs`), `docs/cli.md`, `docs/relay.md`,
+`SECURITY.md`. The main session runs:
+
+```sh
+cargo fmt -p podssh-relay -p podssh-cli -- --check
+cargo test -p podssh-relay --lib cleartext
+cargo test -p podssh-relay --lib open
+cargo test -p podssh-cli --test relay_rank
+cargo test -p podssh-cli --lib man
+cargo test -p podssh-cli --test man_page
+cargo clippy -p podssh-relay -p podssh-cli --all-targets -- -D warnings
+cargo run -q -p podssh-cli -- man --llms index > llms.txt
+cargo run -q -p podssh-cli -- man --llms full > llms-full.txt
+cargo todo remap docs/cli.md crates/podssh-cli/src/man/notes_roads.rs crates/podssh-cli/src/man/facts/roads.rs crates/podssh-relay/src/open.rs crates/podssh-relay/src/cleartext.rs crates/podssh-relay/src/context.rs crates/podssh-cli/src/ping/relay.rs
+```
+
+By hand, the tester's run: a proxy that ends TLS with its own certificate, `PODSSH_ECH=strict podssh ssh|proxy|pipe
+--relay-host relay.test:PORT`: one line "PODSSH_ECH=strict sent no plain hello to relay.test, as the read of its HTTPS
+record failed (...)", no cleartext road, 69 (`ssh` 255), and `pipe` carries nothing.
 

@@ -504,6 +504,7 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   refuses it. `ssh`, `proxy`, `pipe` and each command that reaches its
   server as `ssh` does take it, a named relay too. `PODSSH_CLEARTEXT=no`
   turns it off; another word is said in a line, and the road is not tried.
+  `PODSSH_ECH=strict` turns it off too, whatever the variable says (T-1275).
 - **The HTTP road after the relay hosts** (T-319, the operator's ruling
   Q44; [relay.md](relay.md), "The relay role's HTTP road"). When no relay
   host opened a session and the way to one of them refused the WebSocket
@@ -623,6 +624,11 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   tried, and nothing is sent (69), as QUIC's hello is never sealed (T-1262).
   The quick tunnel's node names the edge on each road, QUIC's and HTTP/2's,
   as its TLS takes cloudflared's own roots, and says so once under `strict`.
+  A refusal of `strict` is said as such, never as a TLS of the relay that
+  failed: `PODSSH_ECH=strict sent no plain hello to relay.example, as the
+  read of its HTTPS record failed (WHY)`, 69 (`ssh` 255). No cleartext road
+  follows it, and `ping` and `relay rank` refuse alike, a token in hand or
+  none (T-1272, T-1275).
   Under `auto` no record is read for a name of a reserved suffix
   (`.test`, `.example`, `.invalid`, `.localhost`, `.local`, `.internal`,
   `.lan`, `.home.arpa`, `.onion`, `.alt`, and `example.com`, `.net`,
