@@ -20,6 +20,8 @@
 //! (T-1075).
 
 mod cleanup;
+// ConnectTimeout and the road's bound; `derp:derp:` (T-1278).
+mod derp_bound;
 mod derp_croc;
 mod derp_each;
 #[cfg(feature = "hyperdht")]

@@ -284,7 +284,7 @@ nothing, and a host that does not start TLS, each cost the 20 s limit before the
 4. Print one note for each moved host: "trying HOST last: it failed N s ago (REASON)".
 5. Ignore a record with a time in the future (a clock that moved).
 6. `doctor` and `status` (T-051) show the records. State the window in THE RELAY section of the
-   manual (`crates/podssh-cli/src/man/facts.rs:355-369`) and in `docs/relay.md:109-373`.
+   manual (`crates/podssh-cli/src/man/facts.rs:356-370`) and in `docs/relay.md:109-373`.
 7. This is retry policy across runs. T-220 shortens the wait inside one run; the two work
    together.
 
@@ -796,7 +796,7 @@ listener" (lines 86-88 at `22c3b88`), and the ruling on Q10 allows more than one
 7. Add the flag to `SSH_FLAGS`, `PROXY_FLAGS` and `DOCTOR_FLAGS`
    (`crates/podssh-cli/src/flags.rs:116-304`, 323-343) and to `ONCE`
    (`crates/podssh-cli/src/ssh/args.rs:245-297`); the variable to VARIABLES and the modes to THE
-   RELAY (`crates/podssh-cli/src/man/facts.rs:46-291`, 170-183); both to `docs/relay.md:109-373`.
+   RELAY (`crates/podssh-cli/src/man/facts.rs:46-292`, 170-183); both to `docs/relay.md:109-373`.
 8. T-059 orders the hosts across runs; this entry shortens the wait in one run. GitHub #25 asks
    for a circuit breaker: retry policy, not overlap.
 
@@ -918,7 +918,7 @@ the module comment repeats it (`crates/podssh-relay/src/cache.rs`, lines 4-8 at 
 5. `doctor` names the directory in use and the variable that chose it; `status` (T-051) shows
    it; the settings file of T-048 can set it. The session log (T-056) and the failure records
    (T-059) use the same chain.
-6. Change in the same commit: VARIABLES and FILES (`crates/podssh-cli/src/man/facts.rs:230-244`,
+6. Change in the same commit: VARIABLES and FILES (`crates/podssh-cli/src/man/facts.rs:231-245`,
    `crates/podssh-cli/src/man/data_files.rs:20-28`), the test of lines 365-377 at `22c3b88`, the comment
    of `cache.rs`, and the `doctor`
    notes (`crates/podssh-cli/src/man/notes.rs:313-411`).
@@ -3162,7 +3162,7 @@ URL written into each result, and a download target that is no test target of `A
 ## Premise
 
 - Read: `podssh ping` times the token, the dial, TLS and the upgrade of one host, then its
-  WebSocket pings (`crates/podssh-cli/src/ping/relay.rs:112-185`), one host after another
+  WebSocket pings (`crates/podssh-cli/src/ping/relay.rs:113-191`), one host after another
   (`crates/podssh-cli/src/ping/mod.rs:178-183`), with `--json`.
 - Read: `doctor`'s `forward` proves both legs by one of GitHub's published host keys
   (`crates/podssh-cli/src/doctor/relay_checks.rs:230-266`); `--quick` keeps the relay's sections and
@@ -3317,7 +3317,7 @@ working hosts, which a measurement can make.
   ranks relays by the edge that answered, and that its `score_ms` did not agree with the measured
   latency.
 - Read: `podssh ping`'s leg times the token, the dial, TLS and the upgrade of one host, and its
-  WebSocket pings (`crates/podssh-cli/src/ping/relay.rs:112-185`), and `ping` runs the legs one after
+  WebSocket pings (`crates/podssh-cli/src/ping/relay.rs:113-191`), and `ping` runs the legs one after
   another (`crates/podssh-cli/src/ping/mod.rs:178-183`); the module is private to `ping`
   (`crates/podssh-cli/src/ping/mod.rs:11`).
 - Read: the record of failures is a file of the cache, `PodUtils/podssh:crates/podssh-relay/src/failures.rs:27`
@@ -3835,7 +3835,7 @@ changes with the edge", which is not true of the role: it has no edge and gives 
   did not change.
 - Read: the manual's note of `relay info` names `relay status` and `ping` alone
   (`crates/podssh-cli/src/man/notes_relay.rs`, lines 72-78 at `366f511`), and so does
-  `docs/cli.md:4088-4094`.
+  `docs/cli.md:4102-4108`.
 - Read: `relay status` and `ping` time the hosts of the run's list, the default host and three
   others at most (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:105` says "pub const MAX_ALTERNATES: usize =
   3;"; `crates/podssh-cli/src/relay_diag.rs:88-104`, `crates/podssh-cli/src/ping/mod.rs:178-183`),
@@ -3899,7 +3899,7 @@ info` with `--relay-host` reads the order named, and `--json` has `relay_order` 
 
 - 2026-11-04: the Premise cites the note of `relay info` in `docs/cli.md` at lines 3241-3247 at
   `366f511`, which hold `relay join` and `relay spec`; the note was at lines 3281-3287 at
-  `366f511`, where its words were as the Premise says, and it begins at `docs/cli.md:4225`. Each
+  `366f511`, where its words were as the Premise says, and it begins at `docs/cli.md:4239`. Each
   other citation of the Premise holds. The Premise's citations of the lines that this change
   rewrote read at `366f511` now, as they no longer name those words.
 - The approach's test of the role's document (`serve::docs::relays`) needs a `Config` of the role,
@@ -8633,7 +8633,7 @@ and 7 ms ping took 2472 ms for the session, and a host of 397 and 184 took 2013.
 - Corrected against the issue: `podssh relay rank --target HOST:PORT` exists. Each probe is a session of `ping`'s
   relay leg to that target, timed from the dial to the upgrade, which the relay answers once it reached the target, so
   one figure holds both legs (`crates/podssh-cli/src/relay_rank.rs:101`, `crates/podssh-cli/src/flags/relay.rs:46`,
-  `crates/podssh-cli/src/ping/relay.rs:25`). The default target is `github.com:22`, which is why the issue's
+  `crates/podssh-cli/src/ping/relay.rs:26`). The default target is `github.com:22`, which is why the issue's
   numbers, taken for another target, did not agree.
 - Read: the rank file holds one `target` and one rank for each egress (PodUtils/podcrates:crates/pod-relay/src/rank.rs,
   `Rank`), kept 24 h; a session to another target uses the same order. Both are in a crate that podssh took.
@@ -9290,6 +9290,16 @@ DERP over WebSocket through the role stalls and dials again under load.
 - `cargo test -p podssh-relay --features iroh-serve,derp --lib serve::derp` (whole frames, the bound, the frame given
   back); a patched tailscaled over WebSocket through a local role, before and after; the bench through `mw-lax-1`
   once it serves the fix.
+
+## Correction
+
+2026-12-10, the other lead of the same day: its commit `71e93672` (T-1276 to T-1281) was made over this one by a soft
+reset onto a `main` that already held `3e351536`, so it undid this code in `serve/derp.rs`, `serve/derp_hub.rs` and
+`serve/derp_tests.rs` (the record stayed). The next commit of that lead restored the three files as `3e351536` has them,
+and wrote the check of the two bounds as `const { assert!(..) }`, which the gate's clippy of Rust 1.99.1 asks
+(`assertions_on_constants`: the lint step of run 48551624760 failed on it). Measured on the restore: `cargo test -p
+podssh-relay --features iroh-serve,derp` (298 passed in the library, each other target passed) and its clippy with
+`-D warnings`, clean.
 
 ## Done
 

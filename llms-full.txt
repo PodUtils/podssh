@@ -1552,7 +1552,11 @@ podssh ssh
   resumable layer and its end-to-end channel carried each way. 10 s in (through
   a node, 10 s after its layer opened), a handshake that has not finished says
   where it is. It says so once, and waits on; a question that nobody can see
-  says that it waits, and its remedy.
+  says that it waits, and its remedy. ConnectTimeout also bounds the wait for
+  the node on derp:TICKET, on the DERP road of node://NAME, and on a DNS
+  carrier. The road's own limit holds when it is the shorter, 15 s for the DERP
+  road and 20 s for the carrier. The line past the bound says which of the two
+  ended the wait. The exit stays 255.
 
   The version line that podssh sends is SSH-2.0-podssh_VERSION, each dash of
   the version written as an underscore, as RFC 4253 allows none there: podssh
@@ -1561,6 +1565,10 @@ podssh ssh
   OpenSSH's line: a server reads the line to choose the quirks that it expects
   of a client (OpenSSH's own server so treats its older versions). podssh is
   not OpenSSH.
+
+  A node prints its ticket whole, scheme included. Pasted after the scheme
+  again, as in derp:derp:WORDS, the repeat is taken as one, in the destination
+  and in --derp-ticket.
 
   Each later hop of -J is reached on a direct-tcpip channel of the hop before
   it, whose open has that hop's ConnectTimeout. A hop that never answers the
@@ -1895,26 +1903,26 @@ podssh ssh
 
   podssh may try the cleartext road, the relay's last, before the direct road
   and the forwarders. It does so when each relay host failed, and the TLS of
-  one failed on the way. That TLS failure is a certificate that is not the
-  relay's, as a proxy that intercepts TLS presents its own. It can also be a
-  reset or a close in the handshake, or its bound. The road goes to a host of
-  each deployment once, on its own port, through HTTPS_PROXY as each road
-  dials. podssh asks it with no TLS for a token of one session (POST
-  /v1/mint?once=1, signed by this client's key where the relay asks). Then the
-  upgrade goes with that token, with no TLS either. Each hop reads the target
-  and that token, which lives minutes and which one upgrade spends; SSH inside
-  stays end to end, its host key checked as on each road. No other token goes
-  there, a token of PODSSH_RELAY_TOKEN or of the cache among them; the token is
-  never cached, and a relay whose answer does not say "once": true, with an end
-  within 10 minutes, gets no upgrade. A line says what goes, and another which
-  host carries the session; -v says that the session runs in cleartext. podssh
-  relay serve serves the road (see podssh relay); the default relay's edge
-  serves TLS alone on its port, and refuses it. After the forwarders that
-  podssh names, the road tries their ws:// form, where a probe with no TLS of
-  their host's port 80 passed. The probes go one at a time, 5 s each: no relay
-  token goes to a forwarder. PODSSH_CLEARTEXT=no turns both off. podssh proxy,
-  podssh pipe and each command that reaches its server as podssh ssh does take
-  the road too.
+  one failed on the way, never under PODSSH_ECH=strict. That TLS failure is a
+  certificate that is not the relay's, as a proxy that intercepts TLS presents
+  its own. It can also be a reset or a close in the handshake, or its bound.
+  The road goes to a host of each deployment once, on its own port, through
+  HTTPS_PROXY as each road dials. podssh asks it with no TLS for a token of one
+  session (POST /v1/mint?once=1, signed by this client's key where the relay
+  asks). Then the upgrade goes with that token, with no TLS either. Each hop
+  reads the target and that token, which lives minutes and which one upgrade
+  spends; SSH inside stays end to end, its host key checked as on each road. No
+  other token goes there, a token of PODSSH_RELAY_TOKEN or of the cache among
+  them; the token is never cached, and a relay whose answer does not say
+  "once": true, with an end within 10 minutes, gets no upgrade. A line says
+  what goes, and another which host carries the session; -v says that the
+  session runs in cleartext. podssh relay serve serves the road (see podssh
+  relay); the default relay's edge serves TLS alone on its port, and refuses
+  it. After the forwarders that podssh names, the road tries their ws:// form,
+  where a probe with no TLS of their host's port 80 passed. The probes go one
+  at a time, 5 s each: no relay token goes to a forwarder. PODSSH_CLEARTEXT=no
+  turns both off. podssh proxy, podssh pipe and each command that reaches its
+  server as podssh ssh does take the road too.
 
   To a relay host that you named (--relay-host, PODSSH_RELAY or RelayHost), the
   sessions of one run can share one connection. They are streams of one HTTP/2
@@ -2063,8 +2071,8 @@ podssh ssh
     --LogLevel LEVEL
         quiet, fatal, error, info, verbose, debug.
     --ConnectTimeout SECONDS
-        bound on the SSH handshake and on each answer while logging in, as -o
-        ConnectTimeout.
+        bound on the SSH handshake, on each answer while logging in, and on the
+        wait for a DERP or DNS road, as -o ConnectTimeout.
     --relay-host HOSTS
         relay hosts to try in order, HOST[:PORT][,...] (default: env
         PODSSH_RELAY, else the built-in relay and its pool).
@@ -4034,7 +4042,7 @@ podssh proxy
 
   podssh proxy tries the cleartext road last too, as podssh ssh does (see its
   notes). It does so when each relay host failed and the TLS of one failed on
-  the way; PODSSH_CLEARTEXT=no turns it off.
+  the way; PODSSH_CLEARTEXT=no and PODSSH_ECH=strict turn it off.
 
   podssh proxy node://NAME[/ROUTE] is the pipe of podssh operator NAME[/ROUTE]
   (see its notes): stdin goes to the node of the pair under the label NAME, and
@@ -7332,6 +7340,9 @@ podssh chat
   is made again each 5 s, and the channel joined again; a server's ERROR before
   the channel ends the run with its words. With --direct, podssh connects to
   SERVER over TCP, through HTTPS_PROXY when it is set, not through the relay.
+  The hello of that TLS is plain, as no ECH seals a TLS inside a stream.
+  PODSSH_ECH=strict refuses it for a server's name, with the strict line and
+  exit 69.
 
   Over IRC, /file PATH offers the file to the channel; the transfer then runs
   between the two nicks alone, in chunks that each server can relay. Each line
@@ -10441,7 +10452,8 @@ podssh doctor
   as a reset is no fault where TLS answers; ???? when the proxy setting cannot
   be read. With --forwarder, the section of the forwarders has the same line
   for each one's host, at 443 and 80. It says whether a ws:// form of it can
-  pass.
+  pass. Under PODSSH_ECH=strict the line says that podssh takes no cleartext
+  road, and no ws:// form; the probes still run.
 
   The line http2, in the section relay, after cleartext, says what the same
   host offers the WebSocket over HTTP/2 (RFC 8441). It sends nothing but
@@ -14282,7 +14294,9 @@ ENVIRONMENT
       tcp:, chat --direct and doctor's checks of what the proxy lets through.
       The iroh road, podssh ts and the relay role refuse it with a line that
       says so. So does each other dial that needs a TCP connection of its own;
-      none sends it a CONNECT in clear.
+      none sends it a CONNECT in clear. A proxy's refusal of CONNECT is said
+      with its status and its own words on one line; a page of markup, as a
+      page of the proxy's.
   http_proxy, HTTP_PROXY
       Not used: they are for http:// URLs. podssh doctor says so when one of
       them is set and no variable above is.
@@ -14960,12 +14974,13 @@ ENVIRONMENT
       failed on the way: by its certificate, a reset or a close in the
       handshake, or its bound. Then podssh ssh, each command of its road,
       podssh proxy and podssh pipe end with the relay's failure. The fallback
-      to the forwarders that podssh names then tries no ws:// form of them.
-      Unset, empty or yes: the road is tried last, a host of each deployment
-      once, through HTTPS_PROXY as each road dials: a token of one session,
-      minted in cleartext (POST /v1/mint?once=1) and never cached, then the
-      upgrade with it, which each hop can read; no other token goes there.
-      Another word is said in a line, and the road is not tried.
+      to the forwarders then tries no ws:// form of them. Unset, empty or yes:
+      the road is tried last, a host of each deployment once, through
+      HTTPS_PROXY as each road dials: a token of one session, minted in
+      cleartext (POST /v1/mint?once=1) and never cached, then the upgrade with
+      it, which each hop can read; no other token goes there. Another word is
+      said in a line, and the road is not tried. PODSSH_ECH=strict turns the
+      road off, whatever this says.
   PODSSH_HTTP_ROAD
       The HTTP road (see THE RELAY): when each relay host failed and the way to
       one of them refused the WebSocket upgrade: podssh ssh, each command that
@@ -15124,16 +15139,15 @@ ENVIRONMENT
       file clears them. Retry configs of a server get one more sealed hello;
       another refusal leaves the name alone for 5 minutes. yes: as auto, with a
       read of 4 s and no name skipped. strict: as yes, but the connection
-      fails, with why, where a plain hello would go (the cleartext road still
-      names the host); no session races QUIC to the relay, and a server of
-      --hysteria or --tuic is not tried (69), as QUIC's hello is never sealed.
-      The quick tunnel's node names the edge in the clear on each road, as its
-      TLS takes cloudflared's own roots. no: nothing is sealed, no record is
-      read and no file is read or written. Over ECH of the settings file;
-      another word is a configuration error (78). A proxy still gets the name
-      in its CONNECT, the address stays visible, and a proxy that ends TLS sees
-      each name: this is no claim of stealth. podssh doctor's line ech says
-      what it did.
+      fails, with why, where a plain hello would go, and no cleartext road
+      follows; no session races QUIC to the relay, and a server of --hysteria
+      or --tuic is not tried (69), as QUIC's hello is never sealed. The quick
+      tunnel's node names the edge in the clear on each road, as its TLS takes
+      cloudflared's own roots. no: nothing is sealed, no record is read and no
+      file is read or written. Over ECH of the settings file; another word is a
+      configuration error (78). A proxy still gets the name in its CONNECT, the
+      address stays visible, and a proxy that ends TLS sees each name: this is
+      no claim of stealth. podssh doctor's line ech says what it did.
   INVOCATION_ID, WSL_DISTRO_NAME, TERMUX_VERSION
       Read, never set, by --detach and -f, each to say before the run goes to
       the background what may end it there: a unit of systemd that started it,
@@ -17072,7 +17086,7 @@ Each rule is implemented.
   SSH inside stays end to end, its host key checked. podssh's relay role
   serves only `/health`, that mint and that upgrade in cleartext, and
   `--cleartext no` turns it off there; `PODSSH_CLEARTEXT=no` turns it off in
-  the client.
+  the client, and so does `PODSSH_ECH=strict` (T-1275).
 - **On the HTTP/2 road, the token is a field that HPACK never indexes, and
   a connection is one process's** (T-321, RFC 8441). Several sessions of one
   run share one TLS connection to a relay host that offers extended

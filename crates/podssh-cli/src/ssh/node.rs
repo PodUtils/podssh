@@ -13,9 +13,7 @@ use podssh_relay::reverse::{operator, OperatorConfig, Outcome as LegOutcome, Wir
 use podssh_ssh::handshake::{Flow, Road};
 use podssh_ssh::{Log, Options, EXIT_FAILURE};
 use podssh_ws::{ProxyChoice, Trust};
-use tokio::io::DuplexStream;
-use tokio::sync::oneshot;
-use tokio::task::JoinHandle;
+use tokio::{io::DuplexStream, sync::oneshot, task::JoinHandle};
 
 use crate::exitmap::sysexits;
 use crate::layered::{carry_keeping, carry_through, Line, Shell};
@@ -78,6 +76,7 @@ pub(super) struct Ask<'a> {
     pub jumps: usize,
     pub family: Option<u8>,
     pub forward: bool,
+    pub connect_timeout: Option<u64>,
 }
 
 /// The roads of a `node://NAME` destination, each checked before anything
@@ -93,7 +92,7 @@ pub(super) fn resolved(r: &Ask<'_>, env: &Env, typed: bool) -> Result<Transport,
     }
     let race = super::iroh::race(r.args, r.label)?;
     // The DERP road of the node (T-379): one node, one key for each road.
-    let derp = super::derp::race(r.args)?;
+    let derp = super::derp::race(r.args, r.connect_timeout)?;
     // A carrier is the node's one road (T-595): a flag of another road is
     // refused in its words first, and a fault of its file keeps its code.
     super::carried::flags(r.args)

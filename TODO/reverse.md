@@ -70,7 +70,7 @@ pair (`crates/podssh-relay/src/cache.rs` lines 126-153 and 221-240 at `9811e0d`)
 8. Use the control host only (`tcp.ssh.relay.ajam.dev`, or one host that the user names). No failover
    to pool hosts until a measurement shows that they serve `/v1/*`.
 9. In the same commit: `docs/relay.md` (lines 192-214 at `3632dcb`), `docs/reverse.md` (lines 46-53 at
-   `3632dcb`), and the FILES section of the manual (`crates/podssh-cli/src/man/facts.rs:319`).
+   `3632dcb`), and the FILES section of the manual (`crates/podssh-cli/src/man/facts.rs:320`).
 
 ## Decision
 
@@ -766,14 +766,14 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
    FILE, and prints only the label and the expiry. `podssh relay revoke NAME` stops the pair and deletes the
    local copies. `podssh relay status NAME` gives presence; agree on the form with T-058, whose `relay status`
    has no NAME.
-4. Exit codes as `podssh proxy` (`docs/cli.md:8065`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
+4. Exit codes as `podssh proxy` (`docs/cli.md:8079`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
    refused pair (`403`); 78 no usable pair; 0 after a stop by a signal. Add the rows to
    `crates/podssh-cli/src/man/facts/exit.rs:8`.
 5. `doctor`: one line for each stored pair, with its expiry and its presence, as in
    `crates/podssh-cli/src/doctor/relay_checks.rs:53-115` (zuko's doctor checks its ticket and state).
 6. Remove `node` and `relay` from `VERB_OWNER`, and add them to `DISPATCHED`
    (`crates/podssh-cli/tests/flag_table.rs:110-152`). New variables go in `VARIABLES`
-   (`crates/podssh-cli/src/man/facts.rs:46`), files in FILES (`:319` there), examples in
+   (`crates/podssh-cli/src/man/facts.rs:46`), files in FILES (`:320` there), examples in
    `crates/podssh-cli/src/man/examples.rs:8-340`; update `docs/cli.md`, `docs/reverse.md` and
    `docs/STATUS.md` (lines 48-50 at `af0a163`).
 7. Pitfalls: `podssh man relay` shows the command; the topic THE RELAY has its own key since
@@ -898,13 +898,13 @@ Measured on `3ee70dc`, offline: `podssh operator mynode` gives exit 70;
 `PODSSH_OFFLINE`); `podssh ssh -T node://lab true` gives `"//lab" is not a port` and exit 64.
 
 Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/ssh/hop.rs:30-103`).
-`Transport` is `Relay` or `Direct` (`crates/podssh-cli/src/ssh/transport_kind.rs:9-74`, chosen at `crates/podssh-cli/src/ssh/resolve.rs:279-343`).
+`Transport` is `Relay` or `Direct` (`crates/podssh-cli/src/ssh/transport_kind.rs:9-74`, chosen at `crates/podssh-cli/src/ssh/resolve.rs:279-344`).
 `connect_and_run` gives `relay_stream::spawn` to russh (`crates/podssh-cli/src/ssh/mod.rs` lines 73-116 at `6483366`), and
 `relay_stream` closes with 1002 on a text frame (`crates/podssh-ssh/src/relay_stream.rs:284-290`); the
 operator leg receives text frames (`docs/relay.md:915-918`). A host key is recorded under the target
 host, never the relay's name (`SECURITY.md:286-296`); `HostKeyAlias` exists
-(`crates/podssh-cli/src/ssh/resolve.rs:394`). `podssh ssh` uses the exit codes of OpenSSH, and
-`podssh proxy` sysexits (`docs/cli.md:8061-8065`).
+(`crates/podssh-cli/src/ssh/resolve.rs:395`). `podssh ssh` uses the exit codes of OpenSSH, and
+`podssh proxy` sysexits (`docs/cli.md:8075-8079`).
 
 ## Approach
 
@@ -1771,7 +1771,7 @@ target at `crates/podssh-cli/src/node_target.rs:18-43`, the routes at
 `crates/podssh-cli/src/node.rs:300-308`; the channel's glue at
 `crates/podssh-cli/src/channel.rs:391-400` and
 `crates/podssh-cli/src/channel.rs:438-462`; `node://NAME/ROUTE` at
-`crates/podssh-cli/src/ssh/node.rs:36-67`, and `iroh:TICKET/ROUTE` at
+`crates/podssh-cli/src/ssh/node.rs:34-65`, and `iroh:TICKET/ROUTE` at
 `crates/podssh-cli/src/ssh/iroh.rs:60-81`. The manual's notes of `node`
 and `operator`, the file of `--allow`, `docs/cli.md` and
 `docs/reverse.md`.
@@ -4829,16 +4829,16 @@ dropped in the same way.
   relay". `crates/podssh-cli/src/proxy_node.rs:189-206` lists the flags (`--relay-host` at line 180,
   `--relay-failover` at line 181). The test at `crates/podssh-cli/src/proxy_node.rs:271-295` pins
   `--relay-host does not apply` with exit 64. It has no case for `--relay-failover`.
-- `crates/podssh-cli/src/ssh/node.rs:139-157` refuses `--direct`, `-J`, `-W`, a port, `-o HostName`
+- `crates/podssh-cli/src/ssh/node.rs:138-156` refuses `--direct`, `-J`, `-W`, a port, `-o HostName`
   and the family for a node. It has no clause for the relay flags.
   `crates/podssh-cli/src/ssh/carried.rs:38-69` refuses them only for `--carrier`.
-- `crates/podssh-cli/src/ssh/resolve.rs:290-291` takes a node destination first. The only read of
-  `args.relay_host` and `env.relay` (`PODSSH_RELAY`) is at `crates/podssh-cli/src/ssh/resolve.rs:316`,
+- `crates/podssh-cli/src/ssh/resolve.rs:291-292` takes a node destination first. The only read of
+  `args.relay_host` and `env.relay` (`PODSSH_RELAY`) is at `crates/podssh-cli/src/ssh/resolve.rs:317`,
   on the branch of a plain host.
 - `crates/podssh-cli/src/ssh/exit_road.rs:39-44` builds `Transport::Node` for `--exit NAME` and
   refuses only the family. `or_exit` runs after the plain-host branch, so a malformed relay list still
   fails there before the exit replaces the transport.
-- `crates/podssh-cli/src/ssh/node.rs:159-161` reads `--ca-file` for the pair road's TLS.
+- `crates/podssh-cli/src/ssh/node.rs:158-160` reads `--ca-file` for the pair road's TLS.
   `crates/podssh-cli/src/ssh/mod.rs:217` applies `--relay-addr` before the destination resolves.
   Both apply to a node and stay.
 - `proxy` refusing these flags was deliberate (T-587, `TODO/reverse.md:2710`; Q90 confirmed it).
@@ -5173,7 +5173,7 @@ relay needs to say that it wants a slower, protocol-level ping.
 
 ## Premise
 
-- Read: the client pings each 10 s and allows 3 silent checks (`crates/podssh-ws/src/client.rs:42-43`); the
+- Read: the client pings each 10 s and allows 3 silent checks (`crates/podssh-ws/src/client.rs:46-47`); the
   reverse node and operator legs read their own limits (`PodUtils/podssh:crates/podssh-relay/src/reverse/serve.rs:63-88`,
   `PodUtils/podssh:crates/podssh-relay/src/reverse/operator.rs:40-62`).
 - Read: `Hello` keeps each field that podssh does not model (`PodUtils/podssh:crates/podssh-relay/src/reverse/control.rs:65-79`),
@@ -5948,8 +5948,8 @@ Other(OtherError(CaUsedAsEndEntity))": the `Debug` text of Rust's types, not wor
 - Read: rustls 0.23.46 writes a `CertificateError` with no `Display` arm of its own as its `Debug`, and each error of
   rustls-webpki as `Other(OtherError(NAME))`; `pod-tls`'s `handshake_failure` keeps that text and adds a hint for an
   unknown issuer and a clock (PodUtils/podcrates:crates/pod-tls/src/hint.rs, `handshake_hint`, `cause`).
-- Read: podssh-ws took the text as it came, in `handshake_failure` (`crates/podssh-ws/src/tls.rs:131`) and in the
-  `why` of `ConnectError::Tls` (`crates/podssh-ws/src/tls.rs:171`), which each road and `relay status` say.
+- Read: podssh-ws took the text as it came, in `handshake_failure` (`crates/podssh-ws/src/tls.rs:135`) and in the
+  `why` of `ConnectError::Tls` (`crates/podssh-ws/src/tls.rs:175`), which each road and `relay status` say.
 
 ## Approach
 
@@ -6694,7 +6694,7 @@ cause: no pair is stored under the label. The manual's EXIT STATUS said neither 
 ## Premise
 
 - Read, at `9574133`: `ssh`'s road to a node says each refusal of `pairs::operator_part` with 255
-  (`crates/podssh-cli/src/ssh/node.rs:236`), as each failure of the connection; `operator` and `proxy node://NAME`
+  (`crates/podssh-cli/src/ssh/node.rs:235`), as each failure of the connection; `operator` and `proxy node://NAME`
   report the refusal's own code, 78 (`crates/podssh-cli/src/pairs.rs:45`).
 - The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:196`) named the connection, the host key and the
   login, not a node of no pair.

@@ -51,6 +51,8 @@ pub fn of(failure: &Failure, target: &str) -> Option<Ended> {
     let error = &answer(failure)?.error;
     let tls = failure.attempts.iter().rev().find(|t| t.road == Road::Tls);
     let first = tls.and_then(|t| t.error.lines(target).into_iter().next()).unwrap_or_default();
+    // A proxy's page that refused the first road's CONNECT, with no HTML (T-1274).
+    let first = podssh_ws::text::pages_said(&first);
     let mut lines = vec![format!("the first road, TLS, failed ({first}); the cleartext road reached the relay")];
     lines.extend(error.lines(target));
     let code = crate::proxy::sysexit(error);

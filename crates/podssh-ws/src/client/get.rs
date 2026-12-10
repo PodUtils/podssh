@@ -52,7 +52,7 @@ pub async fn https_get_accepting(
 pub fn getter(proxy: &ProxyChoice) -> pod_proxy::Client {
     pod_proxy::Client::new(tls::context().clone(), Arc::new(dial::dialer(proxy, false)))
         .with_user_agent(dial::user_agent())
-        .with_records(Arc::new(crate::ech::Records(proxy.clone())))
+        .with_records(Arc::new(crate::ech::KeptRecords(proxy.clone())))
 }
 
 /// [`getter`] whose TLS checks against `trust` on each request: the client
@@ -60,7 +60,7 @@ pub fn getter(proxy: &ProxyChoice) -> pod_proxy::Client {
 pub fn getter_trusting(proxy: &ProxyChoice, trust: &Trust) -> pod_proxy::Client {
     pod_proxy::Client::new(tls::context_for(trust), Arc::new(dial::dialer(proxy, false)))
         .with_user_agent(dial::user_agent())
-        .with_records(Arc::new(crate::ech::Records(proxy.clone())))
+        .with_records(Arc::new(crate::ech::KeptRecords(proxy.clone())))
 }
 
 /// The failure of a GET as podssh's callers read it: the dial's error as

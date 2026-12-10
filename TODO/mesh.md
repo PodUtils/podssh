@@ -3627,7 +3627,7 @@ The copies do ask the net (read 2026-11-02). Each reads its operand with its own
 (`crates/podssh-cli/src/cp/mod.rs:373`, `crates/podssh-cli/src/sftp/mod.rs:229`,
 `crates/podssh-cli/src/edit/mod.rs:153`), which reads the destination's node before its host
 (`crates/podssh-cli/src/ssh/resolve.rs:94`), and a name alone there in the net
-(`crates/podssh-cli/src/ssh/node.rs:44` says "crate::net::lookup::bare_checked(text)"); the copy's link then reaches `Transport::Node` through the pair
+(`crates/podssh-cli/src/ssh/node.rs:42` says "crate::net::lookup::bare_checked(text)"); the copy's link then reaches `Transport::Node` through the pair
 (`crates/podssh-cli/src/cp/link.rs`, lines 161-162 at `6a62cdc`). So `podssh cp FILE lab:PATH` and `podssh sftp lab`
 already resolve to the member's node. What was missing: a test that proves it, the manual's and
 the documents' words, and the copies' own test of one server, which compared the operands as
@@ -16296,7 +16296,7 @@ machine with the tag `arm64`" names one, and when it is offline the session fail
 ## Premise
 
 - The review: `crates/podssh-cli/src/net/lookup.rs:25-35` (`bare`) takes no word with `:` as a member, so
-  `tag:x` is free; `crates/podssh-cli/src/ssh/node.rs:41-44` (`destination`) classifies a destination.
+  `tag:x` is free; `crates/podssh-cli/src/ssh/node.rs:39-42` (`destination`) classifies a destination.
 - The review: `crates/podssh-cli/src/net/policy.rs:128-130` (`Policy::tagged`) maps a tag to names.
 
 ## Approach
@@ -17119,10 +17119,10 @@ does not name, while `pipe` says "The bind is the probe: a host that refuses it 
 
 ## Approach
 
-1. Split the node's side in two: `bind` (`crates/podssh-cli/src/carrier_dns.rs:266`) checks FILE for its end,
-   `PODSSH_LISTEN` (78), reads the key (78) and binds; `accept` (`crates/podssh-cli/src/carrier_dns.rs:295`) waits
+1. Split the node's side in two: `bind` (`crates/podssh-cli/src/carrier_dns.rs:318`) checks FILE for its end,
+   `PODSSH_LISTEN` (78), reads the key (78) and binds; `accept` (`crates/podssh-cli/src/carrier_dns.rs:347`) waits
    on that listener. `serve` calls `bind` before its serving line (`crates/podssh-cli/src/node_carrier.rs:179`).
-2. `bind_code` (`crates/podssh-cli/src/carrier_dns.rs:256`) maps as `pipe` does: a bind that the host refuses
+2. `bind_code` (`crates/podssh-cli/src/carrier_dns.rs:308`) maps as `pipe` does: a bind that the host refuses
    (pod-link's `Refused`, or PermissionDenied) is 77 with "this host refuses the listener"; an address in use, or
    not of this host, is 69.
 3. The manual's note of the node over the DNS road, and `docs/cli.md`, say both codes and that the node says it
@@ -17307,7 +17307,7 @@ wrong FILE to an end, or thought the setting worked, was not told.
 
 `Spec` keeps the line of `resolver` and of `listen`. `for_side` (`crates/podssh-cli/src/carrier_dns_file.rs:307`)
 refuses the other end's setting (78): "line N: listen is the node's setting, which a client's file does not take;
-remove it", and the reverse. The client calls it first (`crates/podssh-cli/src/carrier_dns.rs:102`), the node in
+remove it", and the reverse. The client calls it first (`crates/podssh-cli/src/carrier_dns.rs:154`), the node in
 `bind`, before anything is sent or bound.
 
 ## Decision

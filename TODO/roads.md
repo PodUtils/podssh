@@ -191,7 +191,7 @@ the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:401-402`,
    `podssh ssh iroh:TICKET` dials it (the address of `docs/design.md:1450`).
 6. Add the key files to FILES in the manual
    (`crates/podssh-cli/src/man/data_files.rs:13-423`), and each new variable to
-   `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-291`).
+   `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-292`).
 
 ## Decision
 
@@ -381,7 +381,7 @@ sandbox can block what iroh needs, so the fallback is necessary
 6. With `-v`, print the road that won and its time.
 7. Each resume of T-153 runs the same race.
 8. Docs: the rule of the race in `docs/design.md` section 2, and the notes of
-   `ssh` in the manual (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-221`).
+   `ssh` in the manual (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-226`).
 
 ## Decision
 
@@ -519,9 +519,9 @@ in iroh's source at the pinned version.
    not in the list.
 6. `doctor`, with the feature, reports the `/ping` of each relay and the home
    relay.
-7. Add the variable to `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-291`),
+7. Add the variable to `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-292`),
    the flag to the flag table, and the default to the relay section of the
-   manual (`crates/podssh-cli/src/man/facts.rs:325-486`). The tests compare
+   manual (`crates/podssh-cli/src/man/facts.rs:326-487`). The tests compare
    `VARIABLES` with the source in both directions
    (`crates/podssh-cli/src/man/facts.rs:44-45`), so a variable that only the
    feature reads is in the manual only with the feature.
@@ -3073,7 +3073,7 @@ proxy only, so podssh refuses the setting for the iroh road before anything bind
 2. Else carry a patch of `iroh-relay` that adds SOCKS5 to `dial_url_proxy`, as
    `vendor/tailscale-rs` is carried with its patches in `vendor/patches/`, or ask upstream
    (n0-computer/iroh) for it. Write the choice in `## Decision`.
-3. Remove the refusal; the manual's VARIABLES (`crates/podssh-cli/src/man/facts.rs:47-64`) and
+3. Remove the refusal; the manual's VARIABLES (`crates/podssh-cli/src/man/facts.rs:47-65`) and
    `docs/architecture.md` say that the iroh road takes SOCKS5 too.
 
 ## Decision
@@ -6052,7 +6052,7 @@ does not depend on them.
   uses are a label (`crates/podssh-cli/src/ssh/servers.rs:92`), the dial
   (`crates/podssh-cli/src/ssh/transport.rs:317-369`) and a check of `--upgrade`
   (`crates/podssh-cli/src/ssh/upgrade.rs:59`). The issue's citation of
-  the arm began two lines early; it is at `crates/podssh-cli/src/ssh/resolve.rs:309-312`.
+  the arm began two lines early; it is at `crates/podssh-cli/src/ssh/resolve.rs:310-313`.
 - Read: `docs/design.md:45` says "podssh tries the roads in this order"; for a public sshd, the
   forward road comes first, then the direct road (`docs/design.md:51`), which at `8554930` said
   "`--direct`, or when a probe shows it works"; the triage of GitHub #69 to #72 named this entry
@@ -6233,7 +6233,7 @@ relay's path and token.
   path is `/connect/<host>/<port>` (`:188-201`); a run has one road, of five kinds
   (`crates/podssh-cli/src/ssh/transport_kind.rs:9-74`).
 - Read: `validate` refuses a query other than the relay's knobs, and `connect` always sends a token
-  (`PodUtils/podssh:crates/podssh-ws/src/client.rs:74-113`, now `crates/podssh-ws/src/client.rs:57-86`); a token goes only to the deployment that
+  (`PodUtils/podssh:crates/podssh-ws/src/client.rs:74-113`, now `crates/podssh-ws/src/client.rs:61-90`); a token goes only to the deployment that
   minted it (`docs/decisions.md:121`).
 - Read: a SOCKS5 proxy that the user names in `ALL_PROXY` carries each road already (T-070;
   `PodUtils/podssh:crates/podssh-ws/src/socks5.rs:1-7`): podssh takes a third party's proxy that the user chooses.
@@ -6550,7 +6550,7 @@ a hop. `doctor` has no line for a hop, so a user cannot see whether one is reach
 - Read: a hop is `[user@]host[:port]` or `ssh://[user@]host[:port]`
   (`crates/podssh-cli/src/ssh/hop.rs:30-68`), and `-J` refuses a node only (`:96-102`). The road is
   chosen for the first hop's host (`crates/podssh-cli/src/ssh/resolve.rs:279`); with `--direct` it
-  is TCP through `HTTPS_PROXY` (`crates/podssh-cli/src/ssh/resolve.rs:309-312`; `crates/podssh-cli/src/ssh/transport.rs:1-2`).
+  is TCP through `HTTPS_PROXY` (`crates/podssh-cli/src/ssh/resolve.rs:310-313`; `crates/podssh-cli/src/ssh/transport.rs:1-2`).
 - Read: a prompt goes to the terminal, or to the program of `SSH_ASKPASS`, chosen as OpenSSH
   chooses it (`crates/podssh-ssh/src/prompt.rs:1-12`).
 - Read: through the agent proxy of a cloud container, a CONNECT to `ssh.github.com:443` got `200`,
@@ -8543,7 +8543,7 @@ puts the fallback in its `ok` column without a probe.
   (`PodUtils/podssh:crates/podssh-relay/src/open.rs:73-126`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:147-155`).
 - Read: `doctor`'s line of the fallback is `ok`, with "not asked here"
   (`crates/podssh-cli/src/doctor/forwarder.rs:28-45`); `doctor` has a mark for what it did not
-  measure (`crates/podssh-cli/src/doctor/report.rs:107-109`).
+  measure (`crates/podssh-cli/src/doctor/report.rs:108-110`).
 - Read: the operator's rulings Q56 and Q65 (`docs/decisions.md`) let the binary try the forwarders,
   and the Wisp demo server last, "when each relay host fails", unasked (T-370, T-438); since T-438
   there are four: mudlet, ssheasy, mudix and wisp (`crates/podssh-cli/src/man/notes_ssh.rs:250-262`).
@@ -10684,7 +10684,7 @@ with a Cloudflare account waits (the owner, 2026-11-09).
 ## Correction
 
 2026-11-17. The Premise's lines moved: `crates/podssh-ws/src/client.rs` is 160 lines, `connect` at
-`:85` and `https_with_token` at `:137`; `https_request` is `pod-ws`'s, and private (`PodUtils/podcrates:
+`:89` and `https_with_token` at `:141`; `https_request` is `pod-ws`'s, and private (`PodUtils/podcrates:
 crates/pod-ws/src/client.rs:355`, v0.67.0). `access.headers()` of `pod-egress` is private: podssh builds
 the lines from the public fields and the header names. More: the relay's road, a pair's road and
 `operator` are not podssh's code any more (`pod-relay`, taken), so the headers there are podcrates' work
@@ -10890,7 +10890,7 @@ can run. The owner wants the Access TCP client in podssh on each system it serve
 
 - `crates/podssh-cli/src/ssh/cloudflare.rs:1`-`10`, `:40`-`:41`: a token only, from a variable or file.
 - `PodUtils/podcrates:crates/pod-egress/src/cloudflare.rs`: the WebSocket client of an Access TCP rule.
-- `crates/podssh-cli/src/man/facts.rs:137`: the manual says that `cloudflared` prints the token.
+- `crates/podssh-cli/src/man/facts.rs:138`: the manual says that `cloudflared` prints the token.
 
 ## Approach
 

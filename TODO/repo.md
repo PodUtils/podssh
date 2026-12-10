@@ -4975,7 +4975,7 @@ of GitHub #69 to #72 corrected these; nothing finds the next.
 - Read, by `grep -w yet` over `docs/`, `README.md`, `AGENTS.md` and `SECURITY.md` on 2026-10-31,
   after the corrections: 19 lines with no date and no id on them. Most are true today, as of the
   work that the operator holds (Q32); some state nothing of podssh, as "not whole yet"
-  (`docs/cli.md:2435`) and "did not act on yet" (`docs/cli.md:1986`).
+  (`docs/cli.md:2449`) and "did not act on yet" (`docs/cli.md:2000`).
 - Read: the checker reads the ids of these documents and the citations of `TODO/` alone
   (`PodUtils/podssh:crates/podssh-todo/src/refs.rs:22-35`); it reads no sentence of a document.
 - Read: the fifth statement of GitHub #71, the comment of the facts file that the relay's frame
@@ -6061,7 +6061,7 @@ The probe's line of a TPM that does not answer keeps its cause. User-visible: a 
 this boot state". (3) `Class::Data` (65): the Dev Tunnels road's `code_of` gives it `EX_DATAERR`, and its test holds each
 class of pod-core to a code of the manual's EXIT STATUS; `exitmap`'s row of `EX_DATAERR` names the class. (4) T-903:
 the gateway signs with `Mint::sign_with` (its entry). (5) T-900 and T-834 are open: `v0.84.0` carries what each waited
-for. T-877's DNS road already sets `handshake_quiet` and `hold` (`crates/podssh-cli/src/carrier_dns.rs:138`,
+for. T-877's DNS road already sets `handshake_quiet` and `hold` (`crates/podssh-cli/src/carrier_dns.rs:190`,
 `crates/podssh-cli/src/carrier_dns.rs:88`). T-831's codec version 2 is left to its own entry. No script or workflow
 names a moved file.
 
@@ -9354,7 +9354,7 @@ Each item: the true line or behaviour, or the manual's sentence; a table test wh
 
 ## Decision
 
-1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4574` and `docs/cli.md:6259` give the
+1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4588` and `docs/cli.md:6273` give the
    variable 78 and the flag 64; `ends_of` (`crates/podssh-cli/src/relay_code.rs:249`) makes a flag's refusal a usage
    error and a variable's a configuration error, as `pins::apply` does for every flag and variable. The test of `join`
    already pins both (`crates/podssh-cli/tests/net_invite.rs`, the table of the device). `invite` calls the same

@@ -3074,7 +3074,7 @@ no reason (`docs/target-environment.md:88-89`).
    (`crates/podssh-cli/src/doctor/host.rs:12-28`) from the same function.
 6. T-108 runs the result. Never call `getpwuid`. Same commit: `--shell` in
    `crates/podssh-cli/src/flags.rs`, `SHELL` in
-   `crates/podssh-cli/src/man/facts.rs:46-291`, `docs/cli.md`.
+   `crates/podssh-cli/src/man/facts.rs:46-292`, `docs/cli.md`.
 
 ## Decision
 
@@ -8088,8 +8088,8 @@ Read, at `8b37636d5`:
 - `net take` reads FILE with `sign::read_file`, whose every failure is 65
   (`crates/podssh-cli/src/net/mod.rs:328`), a read that failed among them; the manual's row of 66 names "the FILE of
   take ... is missing or cannot be read" (`crates/podssh-cli/src/man/data.rs:60`).
-- `ssh`'s pair road loads or makes this client's key (`crates/podssh-cli/src/ssh/node.rs:230`) before it looks the pair
-  up (`crates/podssh-cli/src/ssh/node.rs:237`). `reach`, the copies' road, already takes the pair first, and so do
+- `ssh`'s pair road loads or makes this client's key (`crates/podssh-cli/src/ssh/node.rs:229`) before it looks the pair
+  up (`crates/podssh-cli/src/ssh/node.rs:236`). `reach`, the copies' road, already takes the pair first, and so do
   `operator` and `proxy node://NAME` (`operator::prepare`).
 
 ## Approach
@@ -8548,7 +8548,7 @@ derp:...` with the ticket from the node's log. The issue's bar is one command on
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/ssh/derp.rs:155-163` (`Race::road`): with no ticket on the command line, the ticket is the
+- Read: `crates/podssh-cli/src/ssh/derp.rs:171-179` (`Race::road`): with no ticket on the command line, the ticket is the
   member's from the document or a kept one; with neither, no DERP road.
 - A DERP ticket is the node's key and a server; the client already has the fallback servers (`servers::for_client_in`).
 
@@ -8744,7 +8744,7 @@ whose peer never answers never fails, so the next road is never tried, and the u
 
 ## Premise
 
-- `crates/podssh-cli/src/ssh/derp.rs:214-310`: `connect` joins the SSH client with `derp::client::carry_heard` of
+- `crates/podssh-cli/src/ssh/derp.rs:233-332`: `connect` joins the SSH client with `derp::client::carry_heard` of
   `pod-derp` (a taken crate) and has no bound of its own on the first word from the node.
 
 ## Approach
@@ -9374,7 +9374,7 @@ ticket's own server. podssh keeps a second copy of the bound and says no server 
 
 ## Premise
 
-`crates/podssh-cli/src/ssh/derp_wait.rs:27` (`FIRST_ANSWER`) and `crates/podssh-cli/src/ssh/derp_wait.rs:51`
+`crates/podssh-cli/src/ssh/derp_wait.rs:29` (`FIRST_ANSWER`) and `crates/podssh-cli/src/ssh/derp_wait.rs:106`
 (`first_link`, a `tokio::time::timeout` around `link`); the hand-off of `v0.93.0` names both.
 
 ## Approach
@@ -9489,7 +9489,7 @@ model, can drift.
 
 ## Premise
 
-`crates/podssh-ws/src/delegated.rs` (`request_and_verify`, which the Done removed; 211 lines in the file then), `crates/podssh-ws/src/client.rs:127`
+`crates/podssh-ws/src/delegated.rs` (`request_and_verify`, which the Done removed; 211 lines in the file then), `crates/podssh-ws/src/client.rs:131`
 (`connect_with_cover`); callers `crates/podssh-cli/src/doctor/cover.rs:46` and `crates/podssh-cli/src/h2_road.rs:74`.
 
 ## Approach
@@ -9698,7 +9698,7 @@ written again); `--test doctor_dns` (4, the portal among them), `--test carrier_
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9719,9 +9719,61 @@ ConnectTimeout bounds each road's open, the DERP road and the carriers among the
 help's block says the flags of the command it is in; `derp:derp:` is taken, or refused with a line that says to drop
 the prefix.
 
+## Decision
+
+- **Chosen: the bound is the smaller of the road's own and `ConnectTimeout`.** `wait::Bound::of(connect)` (DERP) and
+  `carrier_dns::connect_limit` (the carrier) give it; a tie is the road's own. A table pins both. The DERP road takes
+  it where podssh makes each dialer (`derp::dialer`), so `derp:TICKET`, its stream (`each`, `job`, `run`), the race of
+  `node://NAME` and `ping`'s measure all have it. The race's `ConnectTimeout` comes from the settings merged with the
+  file (`Ask.connect_timeout`, then `Race.connect`, then `Road.connect`); `derp:TICKET` and the stream take
+  `Options.connect_timeout`. The carrier's handshake is wrapped in `tokio::time::timeout` when `ConnectTimeout` is the
+  smaller; `carried::connect` and `carried::reach` hand it over (one carrier a process, as `CLIENT_END` already is).
+- **Chosen: the exit stays 255, the line says which bound ended the wait.** `ConnectTimeout` of `ssh` is OpenSSH's
+  option and its handshake bound ends with 255 (`architecture.md`); the 69 belongs to the commands that watch the whole
+  open. The line: "... in 2 s: it may be offline (ConnectTimeout)" when `ConnectTimeout` is the smaller, and "(the
+  road's own bound of 15 s; ConnectTimeout is 60 s)" when the road's is and its bound ended the wait (the class
+  `Timeout`, so a `NOT_HERE` and a server that refused say nothing of it). The carrier says "the handshake did not
+  finish within 3 s (ConnectTimeout)", and past its own 20 s "(the carrier's own limit of 20 s; ConnectTimeout is 60
+  s)". Lost: 69 for `ssh`, which would make the same bound end two ways by the command that asked, and break
+  scripts that take 255 for `ssh`'s failure to connect.
+- **Chosen: `derp:derp:TICKET` is taken as `derp:TICKET`** (`derp::parse_ticket`, for the destination and for
+  `--derp-ticket`; one repeat only). The node's line prints the ticket whole, scheme included, and a user pastes the
+  whole word; the meaning is clear, and a refusal would only ask for the same ticket again. Lost: a refusal that says
+  to drop the prefix: it costs a run and adds a rule to a document for a case with one reading.
+- **Not changed: the help of `ssh`** (see the Correction). The `--ConnectTimeout` row of `ssh` and the manual's
+  paragraph say what the flag now bounds.
+- **Not done here: the record's DERP legs** (`iroh/record.rs`, a member's record) keep the road's own bound
+  (`Bound::OWN`): the record's ask is built far from the options, and the roads of a record are the last of the race.
+  And `--exit NAME` (`exit_road.rs`) builds its `Race` with no `ConnectTimeout`.
+
 ## Prove
 
 `cargo test -p podssh-cli --test derp_road` with ConnectTimeout to a stopped node, and the DNS carrier with a silent resolver: the line, 69, within the bound.
+
+## Correction
+
+Three things of the Premise were read at the lines and are not as the tester wrote them.
+
+- The manual's bound "on the time to the session's open, past which one line names the step and the exit is 69" is that
+  of `operator`, `proxy` and `pipe` (`connect_bound.rs`, a watch on a thread), where each road reports its step. For
+  `ssh` the manual (`notes_ssh_more.rs`, "ConnectTimeout bounds the SSH handshake") and `docs/architecture.md` give the
+  handshake's bound, which starts once the stream is open, and the exit 255 of OpenSSH; no road of `ssh` read it before
+  the stream (the relay's roads keep `podssh_relay::open::CONNECT_TIMEOUT`). So the road's wait for the node had no
+  bound of the run's own, and 69 is not `ssh`'s code for a bound that passed.
+- `podssh ssh --help` does not list `--timeout`: `SSH_FLAGS` has no such row, and the `--carrier` block of `ssh` (row
+  `SSH_CARRIER`) says nothing of it. The block that holds `--carrier`, `--ConnectTimeout` and `--timeout` together is
+  that of `proxy` and `operator` (`llms-full.txt`, `podssh proxy`), where `--timeout` is taken. Nothing in the help of
+  `ssh` was wrong; a test now pins that a row that says it is another name of `--X` sits in a command that takes it.
+- The DNS carrier's own bound is pod-link's `HANDSHAKE_TIMEOUT` (20 s), a field `Dns::handshake_timeout`; the DERP
+  road's is podssh's `FIRST_ANSWER` (15 s) through pod-derp's `with_bound`, with 6 s at each server inside it.
+
+## Done
+
+2026-12-10, Linux x86_64. ConnectTimeout bounds the DERP road's wait (`derp_wait::Bound`, the smaller of it and the
+road's 15 s) and the DNS carrier's handshake (the smaller of it and 20 s), and the line says which bound ended it; the
+exit of `ssh` stays 255, ConnectTimeout's code there (the Correction); `derp:derp:TICKET` is taken as `derp:TICKET`.
+Measured: `cargo test --workspace --no-fail-fast` on the batch of T-1272 to T-1275, T-1278 and T-1282: 5,274 passed, and the 4 that failed are T-1226's; clippy of the workspace, of `podssh-relay` with `serve,plain-ws,quick,quic` and of `podssh-cli` with `iroh-test`, `-D warnings`, clean (after the merge's repairs: a `shown` hidden by a parameter in `open.rs`, one `derp::race` with the timeout in `ssh/node.rs`, `Bound::OWN` of the iroh road's record); among them `derp_wait_tests`, the bounds of `carrier_dns_tests`, `--test derp_road` with `derp_bound` (a
+stopped node with ConnectTimeout=2: 255 within 6 s, the line), and `--test carrier_dns` with a silent resolver.
 
 # T-1280: `serve` writes the node's key under `./.podssh` of the working directory, though the cache is writable
 

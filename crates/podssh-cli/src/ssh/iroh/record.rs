@@ -181,7 +181,7 @@ impl<'a> RecordRoads<'a> {
             return Err("its record names no DERP home".into());
         };
         let dialer = self.derp_dialer(&ticket, servers)?;
-        crate::ssh::derp::wait::first(&dialer).await.map(Road::Derp)
+        crate::ssh::derp::wait::first(&dialer, crate::ssh::derp::wait::Bound::OWN).await.map(Road::Derp)
     }
 
     /// The dialer of `ticket`: the one made for it, else a new one, the
@@ -193,7 +193,8 @@ impl<'a> RecordRoads<'a> {
             return Ok(dialer.clone());
         }
         let order = servers::for_client_in(&ticket.server, list);
-        let dialer = Arc::new(crate::ssh::derp::dialer(ticket, &order, self.trust, self.log, self.shown)?);
+        let bound = crate::ssh::derp::wait::Bound::OWN;
+        let dialer = Arc::new(crate::ssh::derp::dialer(ticket, &order, self.trust, self.log, self.shown, bound)?);
         made.push((ticket.clone(), dialer.clone()));
         Ok(dialer)
     }
@@ -290,7 +291,8 @@ mod tests {
     use super::*;
 
     fn race(ticket: Option<Ticket>, fallback: bool) -> crate::ssh::derp::Race {
-        crate::ssh::derp::Race { ticket, servers: vec![Server::parse("tc301a.ipn.dev").unwrap()], fallback }
+        let servers = vec![Server::parse("tc301a.ipn.dev").unwrap()];
+        crate::ssh::derp::Race { ticket, servers, fallback, connect: None }
     }
 
     fn ask(iroh: bool, derp: bool, opentunnel: bool) -> RecordAsk {

@@ -747,7 +747,7 @@ once (`PodUtils/podssh:crates/podssh-relay/src/open.rs:79`) and gives exit 78 in
 6. `doctor` names the SOCKS5 proxy, and its proxy checks
    (`crates/podssh-cli/src/doctor/net.rs:205-266`) work for both forms. The two tests above
    plant `ftp://` and `socks4://` instead; `socks4` and `socks4a` are refused by name.
-7. Change the proxy variables in VARIABLES (`crates/podssh-cli/src/man/facts.rs:47-64`),
+7. Change the proxy variables in VARIABLES (`crates/podssh-cli/src/man/facts.rs:47-65`),
    `docs/architecture.md` and `docs/cli.md` in the same commit.
 
 ## Decision
@@ -2860,7 +2860,7 @@ met.
 - Read: each relay host gets a line of its own (`crates/podssh-cli/src/doctor/relay_checks.rs:53-75`),
   and DNS over HTTPS one line with each resolver's error
   (`crates/podssh-cli/src/doctor/names.rs:147`); the end of the report gives the counts alone
-  (`crates/podssh-cli/src/doctor/report.rs:132-154`).
+  (`crates/podssh-cli/src/doctor/report.rs:133-155`).
 - Read: a failed handshake reaches `doctor` as text: `ConnectError::Tls` holds a String
   (`crates/podssh-ws/src/client.rs` line 115 at `38f424c`), and `HealthError::Connect` the
   error's text (`crates/podssh-relay/src/health.rs` line 69 at `38f424c`). The kind of the I/O
@@ -4740,7 +4740,7 @@ road; podssh's other readers of "the relay's policy" (the forwarders' fallback, 
 code of a 400) took the proxy's page as an answer about the target. Neither crate is podssh's to change (Rule Q3), so
 podssh says the lines in its own words, where it already maps `pod-relay`'s (`crates/podssh-relay/src/open.rs:77`).
 
-1. One rule of the sources, `podssh_relay::open::way` (`crates/podssh-relay/src/open_way.rs:29`): the relay's own
+1. One rule of the sources, `podssh_relay::open::way` (`crates/podssh-relay/src/open_way.rs:32`): the relay's own
    words (`upgrade_refused` false: its path's word, a token, its allow list), no page, or a 426 keep `pod-relay`'s
    line; a page that names Cloudflare Access is Access's (`podssh_ws::access::names_access`, the rule that
    `access::body_names_access` had, moved so that both crates take one copy); a line of plain text that
@@ -4754,7 +4754,7 @@ podssh says the lines in its own words, where it already maps `pod-relay`'s (`cr
    403) before the relay saw it". The same words for a request of the HTTP road ("the HTTP road's request"), and for
    a note of `pod-relay` as it comes, so that a shown note and the end agree (T-1126). Lost: an excerpt of a page of
    HTML (its title), which would still be the proxy's words in a line of podssh's.
-3. Each reader of a policy takes `way::policy` (`crates/podssh-relay/src/open_way.rs:46`): the forwarders' fallback
+3. Each reader of a policy takes `way::policy` (`crates/podssh-relay/src/open_way.rs:49`): the forwarders' fallback
    (`crates/podssh-cli/src/forwarder/fallback.rs:90`), `pipe`'s gateway status
    (`crates/podssh-cli/src/pipe/gateway.rs:81`) and `proxy`'s 77 for a 400 (`crates/podssh-cli/src/proxy.rs:490`).
    The layer's lines of a link take podssh's words too (`crates/podssh-relay/src/forward_layer.rs:10`).
@@ -4829,7 +4829,7 @@ which roads `strict` holds back.
 (`PodUtils/podcrates:crates/pod-relay/src/quic_road/mod.rs`, at `v0.92.0`), and `offered` reads `Settings::quic`, the
 proxy and the trust, never the mode of ECH (`PodUtils/podcrates:crates/pod-relay/src/quic_road/dial.rs`). QUIC's TLS
 is `pod_quic::connect::tls`, which seals no hello. The TCP roads take the mode in `pod_tls::ech::open`
-(`crates/podssh-ws/src/ech.rs:205` is the rule that VLESS's early data follows). The one lever of podssh is the
+(`crates/podssh-ws/src/ech.rs:208` is the rule that VLESS's early data follows). The one lever of podssh is the
 setting that its context gives pod-relay: `crates/podssh-relay/src/context.rs:109`.
 
 1. Under `strict`, podssh's context gives pod-relay `quic: "no"` (`quic_road::setting`,
@@ -4957,7 +4957,7 @@ reads the mode of ECH.
 ## Premise
 
 `crates/podssh-ws/src/hysteria/tls.rs:97` and `crates/podssh-ws/src/tuic/mod.rs:152` call `pod_quic::connect::tls`;
-`crates/podssh-relay/src/quick/quic.rs:1` is the quick tunnel over QUIC; `crates/podssh-ws/src/ech.rs:198`
+`crates/podssh-relay/src/quick/quic.rs:1` is the quick tunnel over QUIC; `crates/podssh-ws/src/ech.rs:201`
 (`wanted`) is the rule that the TCP roads follow, and no one of the three calls it.
 
 ## Approach
@@ -4972,8 +4972,8 @@ pins the relay's. Later, a sealed hello on QUIC, when rustls's QUIC can carry on
 
 2026-12-10, read at the code.
 
-1. **One rule, podssh-ws's:** `ech::quic_held` (`crates/podssh-ws/src/ech.rs:214`), pod-tls's `Ech::wanted` under
-   `strict` (the rule of the TCP roads, `crates/podssh-ws/src/ech.rs:198`): where it holds, a road over QUIC sends
+1. **One rule, podssh-ws's:** `ech::quic_held` (`crates/podssh-ws/src/ech.rs:217`), pod-tls's `Ech::wanted` under
+   `strict` (the rule of the TCP roads, `crates/podssh-ws/src/ech.rs:201`): where it holds, a road over QUIC sends
    nothing, as its hello cannot be sealed. Hysteria's and TUIC's `open` call it right after the target's check
    (`crates/podssh-ws/src/hysteria/mod.rs:141`, `crates/podssh-ws/src/tuic/mod.rs:139`), before the proxy, the name
    and the probe: no packet goes. The trust is the run's (`--ca-file` or none), for a link with `pinSHA256` too, as
@@ -5051,7 +5051,7 @@ item 3. Not run: the quick tunnel's note against the edge, and the planted defec
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5072,9 +5072,51 @@ Each probe and `ping` session opens through the rule that the other commands tak
 the context's mode), or refuses with the strict line and 69; a table test over each opener of a relay session, with a
 token cached and not, pins it. Where the plain hello is pod-relay's, podssh holds it back and asks podcrates by COORD.
 
+## Decision
+
+2026-12-10, read at the code (a drafting agent).
+
+- **The cause is podssh's, not pod-relay's.** `ping`'s leg (`open` in `crates/podssh-cli/src/ping/relay.rs`, at
+  `1a5385e3`) dialed with `podssh_ws::dial::stream`, then ran `podssh_ws::tls::connect_over` over that stream: a TLS
+  over an open stream, which pod-tls seals under no mode and never holds back under strict (T-1262's Correction).
+  `relay rank`'s probes and a session's rank in its background (`crates/podssh-cli/src/relay_rank_auto.rs`) take the
+  same leg. The mint is pod-relay's (`token::obtain`, then pod-ws's `Way::open_tls`, then `pod_tls::ech::open` in the
+  process's context), so with no token the mint refused; a token of the environment, the cache or a lease skips the
+  mint, and the leg went on to its own plain TLS.
+- **The leg opens by the road of every other command:** `podssh_ws::client::open_tls_timed`
+  (`crates/podssh-ws/src/client/timed.rs`), pod-ws's `Way::open_tls` over podssh's way (its dial, the process's TLS
+  context and its mode of ECH, the reader of HTTPS records), with a dialer that keeps the time of its last dial. So
+  `connect` and `TLS` are still timed apart, a hello is sealed where a session's would be (also under `auto` and
+  `yes`), and under strict the leg fails with pod-tls's own line where a plain hello would go. The read of a name's
+  record, where ECH reads one, comes before the dial and is in neither time; after a sealed hello that failed, the
+  dial timed is the one that carried the session. Lost: (1) a check of `ech::wanted` before `connect_over`, refusing
+  under strict alone: `auto` and `yes` would still send a plain hello where `ssh` seals, so `ping` would measure
+  another road than a session takes; (2) `podssh_ws::ech::open` with the whole time as TLS: the rank's figures and
+  `ping`'s line keep the connect apart from the handshake; (3) a timed opener of pod-relay: none at `v0.93.0`, and
+  none is needed, as the dial is the caller's.
+- **The code:** a strict refusal is a `ConnectError::Tls` of class `Unavailable`; the leg fails with it, and `ping`
+  and `relay rank` already end 69 where no relay host opened. A failure of the way out keeps its old words (`DNS and
+  TCP: ...`, `CONNECT through P: ...`).
+- **Found beside it, repaired here:** `podssh_ws::tls::context_for` (the client of `podssh update --ca-file`) made a
+  TLS context of its own whose ECH started off, so its GETs sent a plain hello under strict; it now takes the
+  process's mode.
+- **The table** is a module of the `relay_rank` test target, `crates/podssh-cli/tests/rank_strict/mod.rs`: `ping`,
+  `relay rank` and `proxy`, each with the token given (`PODSSH_RELAY_TOKEN`), cached (a file of the cache, Unix only,
+  where such a file is read) and minted, through a proxy of the test that refuses each CONNECT and keeps its line:
+  69, the strict line, no token in a line, and no CONNECT that names the relay host; `ping` and `rank` name the
+  token's step only where the mint ran. No COORD: no code of podcrates sent the plain hello.
+
 ## Prove
 
 `cargo test -p podssh-cli --test relay_rank` with a test of strict and a cached token; by hand, the tester's two runs: 69 and the strict line, no `upgrade` at the relay.
+
+## Done
+
+2026-12-10, Linux x86_64. The leg of `ping`, `relay rank` and the background rank opens by pod-ws's `Way::open_tls`
+over podssh's way (`podssh_ws::client::open_tls_timed`), so it seals where `ssh` does and, under strict, refuses with
+pod-tls's line and 69, a token cached or not; `tls::context_for(Trust::File)` takes the process's mode. Measured: `cargo test --workspace --no-fail-fast` on the batch of T-1272 to T-1275, T-1278 and T-1282: 5,274 passed, and the 4 that failed are T-1226's; clippy of the workspace, of `podssh-relay` with `serve,plain-ws,quick,quic` and of `podssh-cli` with `iroh-test`, `-D warnings`, clean (after the merge's repairs: a `shown` hidden by a parameter in `open.rs`, one `derp::race` with the timeout in `ssh/node.rs`, `Bound::OWN` of the iroh road's record);
+among them `--test relay_rank` with `rank_strict` (`ping`, `relay rank` and `proxy` with a token from the environment,
+the cache and the mint, through a proxy that refuses each CONNECT: 69, the strict line, no CONNECT naming the relay).
 
 # T-1273: The ECH store of T-1266 is never used: each run reads the HTTPS record again, and the manual says it does not
 
@@ -5083,7 +5125,7 @@ token cached and not, pins it. Where the plain hello is pod-relay's, podssh hold
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5102,9 +5144,53 @@ Give the store to the cache that each road reads: ask podcrates (COORD) for `Ech
 context's cache, and meanwhile make the manual true (say that the file serves podssh's own openers, or take the sentence
 out until the tag). A test that a second run of a relay command reads no record (a stand-in resolver that counts).
 
+## Decision
+
+2026-12-10, read at the code (a drafting agent).
+
+- **The Premise holds.** The store hangs on `ech::lists` alone, the cache of `podssh_ws::ech::open` (podssh's own TLS
+  road: the HTTP/2 road, VLESS's early data). Each road that pod-ws and pod-proxy open (each relay road of pod-relay,
+  the mint, `relay status`, each GET) goes through pod-ws's `Way::open_tls`, which calls `pod_tls::ech::open` with the
+  TLS context's own cache. At `v0.93.0` that cache is made by `Ech::new()` inside `Context::new`, with no store, and
+  neither `Ech` nor `Context` has a setter (`Cache::with_store` takes the cache by value).
+- **podssh reaches the file through the one part of that road that is its own: the reader of HTTPS records.**
+  `podssh_ws::ech::KeptRecords` (in `crates/podssh-ws/src/ech.rs`), given to pod-ws's way and to pod-proxy's two
+  clients in the place of `Records`, asks the file first (`through`): a list kept is given as the record's answer,
+  with the time left as its TTL, and a name kept with no list as one with none, so no resolver is asked; else the
+  resolvers, whose list is kept for `kept_for(ttl)` and whose miss for `NO_TTL`, as pod-tls's own store keeps them;
+  a failed read is not kept. The key is the cache's (lower case, no final dot). `auto`'s rule comes first: a name
+  of a reserved suffix or one that `--relay-addr` pins reads neither the file nor a resolver. `ech::open` keeps its
+  own cache with the store, and the plain `Records`, so no read is written twice. Lost: (1) the manual's claim taken
+  out until podcrates' tag: the file would serve the HTTP/2 road alone, which few runs take; (2) a second copy of
+  the context's cache in podssh: pod-ws and pod-proxy take the context, not a cache; (3) filling the context's cache
+  from the file at the start with `Cache::remember`: it takes lists alone, not a name with no list, and nothing
+  would write back what the run read.
+- **What it does not do:** pod-tls drops a list from its store when a server refuses its sealed hello
+  (`Cache::refused` calls `Store::forget`); the context's cache has no store, so on the roads of pod-ws and
+  pod-proxy a refused list stays in the file until its time ends, as a resolver's cache keeps a record for its TTL,
+  and each run tries it first (a server's retry configs then give it one more hello). podssh's own road forgets it at
+  once. `docs/cli.md` says so; the manual's sentence is true as it stands.
+- **The ask of the main session's COORD issue `(to podcrates)`:** in `pod-tls`, a store for the context's own cache,
+  `Ech::with_store(store)` or `Ech::set_store(&self, store)` (an `OnceLock` in the cache), so that `Cache::refused`
+  forgets on each road. Then `KeptRecords` and podssh's second cache (`ech::lists`) go, and `ech::open` takes
+  `pod_tls::ech::open` again.
+
 ## Prove
 
 `cargo test -p podssh-ws --lib ech` and a CLI test with a stand-in resolver that counts its reads; by hand, two runs of `relay status` through a logging proxy: one read.
+
+## Correction
+
+2026-12-10. No variable names podssh's resolvers of DNS over HTTPS, so the CLI test's stand-in resolver is a proxy of
+the test that refuses each CONNECT and counts those to the resolvers: `cargo test -p podssh-cli --test ech_lists`.
+
+## Done
+
+2026-12-10, Linux x86_64. `podssh_ws::ech::KeptRecords` reads `ech-lists.txt` before the resolvers on the roads of
+pod-ws and pod-proxy (the relay's), and keeps what they answer; a failed read is not kept. A list that a server refuses
+stays in the file until its TTL on those roads, as their cache cannot forget it (the manual says so). Measured: `cargo test --workspace --no-fail-fast` on the batch of T-1272 to T-1275, T-1278 and T-1282: 5,274 passed, and the 4 that failed are T-1226's; clippy of the workspace, of `podssh-relay` with `serve,plain-ws,quick,quic` and of `podssh-cli` with `iroh-test`, `-D warnings`, clean (after the merge's repairs: a `shown` hidden by a parameter in `open.rs`, one `derp::race` with the timeout in `ssh/node.rs`, `Bound::OWN` of the iroh road's record);
+among them ECH-5 and `--test ech_lists` (`proxy` and `ping` under `yes`, with a kept "no list" and without, counting
+the CONNECTs to the resolvers). The ask of pod-tls (`Ech::set_store` for the context's cache) is COORD-196.
 
 # T-1274: A proxy's refusal of CONNECT echoes its HTML page, and `relay rank` and `ping` blame the relay for a proxy's page
 
@@ -5113,7 +5199,7 @@ out until the tag). A test that a second run of a relay command reads no record 
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5134,9 +5220,68 @@ One rule for a proxy's answer, at CONNECT and at the upgrade: no markup echoed (
 proxy's"), and the way's words, never the relay's. `relay rank`'s probe lines and `ping` take `open::way`. Where the
 CONNECT line is pod-proxy's, podssh rewords it and asks podcrates.
 
+## Decision
+
+2026-12-10, read at the code (a drafting agent).
+
+- **The Premise holds, at both places.** At CONNECT the line is `pod-proxy`'s, at the tag that podssh pins
+  (`v0.93.0`): `exchange` joins the status line's reason and `first_line_of_body`, the first line of the body, made
+  one line and at most 512 bytes (`PodUtils/podcrates:crates/pod-proxy/src/connect.rs`), and `DialError::ProxyRefused`
+  says `the proxy P refused CONNECT T: STATUS REASON` (`PodUtils/podcrates:crates/pod-proxy/src/error.rs`). A page on
+  one line is echoed whole, its `<script>` too; `pod-ws` says a dial's error as it came, and `pod-relay`'s
+  `OpenError::lines` takes `error.to_string()` as the line. `doctor`'s seven lines are its checks that each meet the
+  same refusal (the token, the relay, the forward, each CONNECT probe), each by `podssh_ws::text::said`. At the
+  upgrade, `ping`'s leg (`crates/podssh-cli/src/ping/relay.rs`), which `relay rank`'s probes and a session's rank in
+  its background take, said `pod-ws`'s `ConnectError::Refused` as it displays: `the relay refused the session: HTTP
+  403: BODY`; T-1258's `open::way` reads a `Failure`, which the leg has not.
+- **One rule, in `podssh_ws::text`, the module through which podssh says a peer's words** (`markup`, `PROXY_PAGE`,
+  `pages_said`, in `crates/podssh-ws/src/text.rs`). A line that holds a lead of a peer's answer as the last thing of
+  its error (` refused CONNECT `, `pod-relay`'s failed mint, `pod-ws`'s refused upgrade, `pod-relay`'s 502) and then a
+  tag of markup says the page as a page: "(a page of the proxy's)" after CONNECT, where the proxy is named; "(a page of
+  markup, not shown)" after the others, where the line cannot tell a proxy's page from another server's. What comes
+  before the page stays (the status, its reason, a proxy's words in plain text); what follows the page's last `>`
+  stays from its first `; ` (a caller's clause), and the rest of the page goes. Plain text stays on its one line.
+  `open::way` takes `markup` and the words of a page from there, so the upgrade and CONNECT say a page alike.
+- **Where it applies:** `text::said` (each error that a command says by it: `doctor`'s checks, `pipe`'s `tcp:`, the
+  token's line of `ping`); `open::words` and `Heard` (each line and note of a relay opener: `ssh`, `proxy`, `pipe`,
+  `doctor`'s forward line), whose filter of a host that a note said now compares the same shown form, a refusal of
+  strict as strict's too; `doctor`'s `Report::line`, once for each detail; the layer's lines
+  (`crates/podssh-cli/src/relay_layer.rs`); and the first road's line of `cleartext_end`. `ping`'s leg says a refused
+  upgrade by `open::way::upgrade`: by its source, as `told` says it in each other command, so a proxy's page is
+  "the way refused the WebSocket upgrade with a page of the proxy's (HTTP 403), not the relay's"; and a cached token is
+  dropped and minted again only for a 403 that is the relay's own, never for a page that no relay read.
+- **The codes do not move:** only words change. `proxy` and `pipe` still end 77 for a proxy's 403 and 69 for its 405
+  (`proxy::sysexit` reads the status of `DialError::ProxyRefused`), `ssh` 255, `doctor` 1, `ping` and `relay rank` 69.
+- **Lost:** (1) a typed rewrite alone (a new `DialError` with its reason cleaned, put in the `Failure`'s place): a note
+  of `pod-relay` reaches podssh as text, and `doctor` builds its details with `format!`, so the rule has to read a
+  line; the typed reading stays where a line is not needed (`way::source` in the leg). (2) Any `<` and `>` in any line
+  as markup: podssh's own words name placeholders (`<HOST>`), so a lead marks where a peer's words start. (3) The page's
+  title as its one word: still the proxy's words in a line of podssh's, as T-1258 ruled. (4) A cut at the end of the
+  line: a caller's clause after the error (`doctor`'s `; another relay host may be allowed`) would go with the page.
+  (5) Say the leg's refusal by its words alone (`way::note` of the line): the leg holds the status and the body typed.
+- **The limit:** a page whose first tag the 512 bytes of `pod-proxy` cut before its `>` holds no tag by the rule, and
+  is echoed as it came, as text; a proxy's first line of plain text that holds a tag later loses that tag and the rest
+  of the line.
+- **The ask of the main session's COORD issue `(to podcrates)`:** in `pod-proxy`, `DialError::ProxyRefused` keeps the
+  body apart from the reason (`reason` the status line's alone, `body: Option<String>`), and its `Display` says a body
+  of markup as "a page of the proxy's", with no word of it; in `pod-ws`, `ConnectError::Refused`'s `Display` and in
+  `pod-relay`, `TokenError::Failed` and `OpenError::lines` of a 502, the same rule for a body of markup (one predicate,
+  `pod_core::text`); and in `pod-relay`, a line of a refused upgrade that `way_refusal::upgrade_refused` reads as the
+  way's in the way's words (the ask of T-1258 in COORD-193). Then `pages_said` and `way::upgrade` can go.
+
 ## Prove
 
 `cargo test -p podssh-cli --test http_road_cli` with the proxy's answers as a table (CONNECT 403/405 with HTML and with text, an upgrade's page) against each command's line.
+
+## Done
+
+2026-12-10, Linux x86_64. `podssh_ws::text::pages_said` says a proxy's page as "(a page of the proxy's)" after a refused
+CONNECT and a page of markup at the upgrade as "(a page of markup, not shown)", in each line that `said` gives, in
+doctor's, the layer's and the first road's; the leg of `ping` and `relay rank` says a refused upgrade by `way::upgrade`
+and mints again only after the relay's own 403. Exit codes do not move. Measured: `cargo test --workspace --no-fail-fast` on the batch of T-1272 to T-1275, T-1278 and T-1282: 5,274 passed, and the 4 that failed are T-1226's; clippy of the workspace, of `podssh-relay` with `serve,plain-ws,quick,quic` and of `podssh-cli` with `iroh-test`, `-D warnings`, clean (after the merge's repairs: a `shown` hidden by a parameter in `open.rs`, one `derp::race` with the timeout in `ssh/node.rs`, `Bound::OWN` of the iroh road's record); among them the table of
+`text.rs`, `a_proxy_s_page_at_connect_is_said_as_a_page_once`, and `--test http_road_cli` with `proxy_pages` (403 and
+405 with HTML and with text against `ssh`, `proxy`, `pipe` and `doctor`; an upgrade's page against `ping` and `relay
+rank`). The asks of pod-proxy, pod-ws and pod-relay are COORD-196.
 
 # T-1275: Under strict, a failed read of the HTTPS record is said as the relay's TLS failing
 
@@ -5145,7 +5290,7 @@ CONNECT line is pod-proxy's, podssh rewords it and asks podcrates.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5164,10 +5309,55 @@ The strict refusal is its own cause: the line says that strict sent no plain hel
 read (and why), not that the relay's TLS failed; whether the cleartext road follows a strict refusal is a decision to
 write (the manual says it still names the host).
 
+## Decision
+
+2026-12-10, read at the code (a drafting agent).
+
+- **The cause.** Under strict, pod-tls refuses a name with no list read as `Failure(Stage::Tls, Class::Unavailable,
+  "NAME: the read of its HTTPS record failed (WHY); with PODSSH_ECH=strict no plain hello went")`; pod-ws makes it a
+  `ConnectError::Tls`, said "TLS with the relay failed: ...". pod-relay's cleartext road takes each such failure for a
+  TLS that failed on the way (`cleartext::may_help`, `PodUtils/podcrates:crates/pod-relay/src/cleartext.rs`, at
+  `v0.93.0`), and its note gives the cause by `pod_tls::handshake_cause` of the text, which finds the resolver's
+  certificate words inside the read's failure: "the TLS of relay.test:PORT failed on the way (a certificate for
+  default.domain, not 1.1.1.1)". The relay's TLS was never tried. All three are podcrates' code (Rule Q3); podssh holds
+  the fault in its own glue.
+- **No cleartext road follows a refusal of strict; under strict, none at all.** podssh's context gives pod-relay
+  `cleartext: "no"` under strict (`podssh_relay::cleartext::setting`, beside T-1259's `quic_road::setting`), whatever
+  `PODSSH_CLEARTEXT` says, and `cleartext::on` takes the same rule, so the `ws://` forms of the forwarders go too. The
+  road's ground is a TLS that failed on the way, and a refusal of strict is the client's own: the relay was not
+  tried. And in cleartext each hop reads the host, the target and a token of one session, which is more than the
+  plain hello that strict held back. The manual's "(the cleartext road still names the host)" goes; it says that no
+  cleartext road follows. Lost: (1) the road after a refusal of strict, as the manual said: a user who asked for
+  strict would get the session in cleartext with exit 0 (the tester's `pipe`); (2) an explicit `PODSSH_CLEARTEXT=yes`
+  winning over strict: two asks that contradict, and strict is the narrower, as with QUIC; (3) holding the road only
+  after a refusal of strict, and keeping it after a real failure on the way to a host that strict lets go plain (an
+  address, a name of one label): only pod-relay sees which attempt failed how, so it is the ask below.
+- **The line names strict and the record's read:** `podssh_relay::open::strict_said` rewrites pod-ws's "TLS with the
+  relay failed: NAME: WHY; with PODSSH_ECH=strict no plain hello went" (the end is pod-tls's own
+  `Outcome::Strict(..).words`) as "PODSSH_ECH=strict sent no plain hello to NAME, as WHY", in each line of a failure
+  (`open::words`, `Heard::words`) and each note (`Heard::say`), and in `ping`'s and the rank's leg. WHY is pod-tls's:
+  "the read of its HTTPS record failed (...)", "the name publishes no list", "the sealed hello failed (...)". Any
+  other line stays as it came, so a change of either crate's words leaves a true line, and the table
+  (`a_refusal_of_strict_ech_is_said_as_strict_s`) fails on it. The code stays 69 (`ssh` 255): the cause is the TLS
+  road's, a `ConnectError::Tls`. Lost: a match on pod-tls's `outcome(name)` beside the words: a line of `ping` holds
+  no error to match, and the words are the one thing every path keeps.
+- **The ask of the main session's COORD issue `(to podcrates)`:** in `pod-tls`, a typed cause of a refusal of strict
+  (a `Failure` whose cause is `ech::Refused { name, outcome }`, or a stage of its own), so that no caller reads words;
+  in `pod-ws`, a `ConnectError` of its own for it (not `Tls`), said as strict's; in `pod-relay`, `cleartext::may_help`
+  false for it and `tls_cause` never searching its text. Then podssh's `strict_said` goes, and the cleartext road
+  under strict can follow a real failure on the way to a host that strict lets go plain.
+
 ## Prove
 
 `cargo test -p podssh-cli --test http_road_cli` with a resolver whose TLS fails under strict: the line names the record's read and strict.
 
+## Done
+
+2026-12-10, Linux x86_64. Under strict, no cleartext road at all (`podssh_relay::cleartext::setting`, the forwarders'
+`ws://` forms with it), whatever `PODSSH_CLEARTEXT` says; and `podssh_relay::open::strict_said` says a strict refusal
+as "PODSSH_ECH=strict sent no plain hello to NAME, as the read of its HTTPS record failed (...)". Measured: `cargo test --workspace --no-fail-fast` on the batch of T-1272 to T-1275, T-1278 and T-1282: 5,274 passed, and the 4 that failed are T-1226's; clippy of the workspace, of `podssh-relay` with `serve,plain-ws,quick,quic` and of `podssh-cli` with `iroh-test`, `-D warnings`, clean (after the merge's repairs: a `shown` hidden by a parameter in `open.rs`, one `derp::race` with the timeout in `ssh/node.rs`, `Bound::OWN` of the iroh road's record);
+among them the table `a_refusal_of_strict_ech_is_said_as_strict_s`. The ask of a typed cause (pod-tls, pod-ws,
+pod-relay) is COORD-196.
 
 # T-1282: Under `PODSSH_ECH=strict`, `chat --irc`'s TLS to the IRC server and `doctor`'s cleartext line keep their old ways
 
@@ -5176,7 +5366,7 @@ write (the manual says it still names the host).
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5187,7 +5377,7 @@ under strict, which T-1275 turned off.
 
 ## Premise
 
-`crates/podssh-cli/src/chat/irc.rs:180` (`connect_over`); `crates/podssh-cli/src/doctor/relay_checks.rs:87` (`cleartext::check`).
+`crates/podssh-cli/src/chat/irc.rs:187` (`connect_over`); `crates/podssh-cli/src/doctor/relay_checks.rs:87` (`cleartext::check`).
 
 ## Approach
 
@@ -5198,6 +5388,81 @@ under strict with the strict line), and `doctor`'s cleartext line says the road 
 Also T-1281's item 6(b): with `ECH strict` in the settings file and no variable, the strict lines name
 `PODSSH_ECH=strict`; they name the setting that chose it.
 
+## Decision
+
+2026-12-10, read at the code (a drafting agent).
+
+- **`chat --irc` refuses under strict; it does not seal.** pod-tls at `v0.93.0` seals a hello only where it dials
+  (`ech::open` takes a target and a dialer); `Context::connect_over` over a given stream has no ECH. So no sealed hello
+  can be sent over the relay's stream from podssh's side. Under strict, the TLS to the IRC server is refused before any
+  connection (relay or `--direct`) where `ech::wanted` holds for the server's name and trust: the function
+  `podssh_ws::ech::stream_held` (the twin of `quic_held`, T-1262), the strict line, exit 69 (`EX_UNAVAILABLE`, final).
+  An address, a name of one label, and a TLS of the caller's own roots are not held, as strict holds a TCP road for
+  those no more. Under `auto` and `yes` the hello stays plain, as before: ECH over a stream is a feature of pod-tls,
+  asked for by a COORD issue `(to podcrates)` (an `open` over a stream whose hello a list seals); until it is there a
+  sealed hello inside a relay stream is not possible, and the IRC server's name is seen by the server's network only
+  (the relay's stream is end-to-end encrypted to the server's TLS). Lost: (1) a check inside
+  `podssh_ws::tls::connect_over`: it also serves the quick tunnel's edge, the address probe of `doctor` and a test, whose
+  hellos are other roads' and are held by their own rule; (2) a refusal at the end of `Ready`'s build, before the
+  network: `connect` is each try's start, and its `Final` ends the run the same, with no reconnect loop; (3) a refusal
+  under `auto` too: it would break `chat --irc` for a name that publishes no list, where nothing is asked to be sealed.
+- **`doctor`'s line says that the road is off under strict**, as T-1275 made it (`podssh_relay::cleartext::setting`,
+  which the line takes as the road's own rule, so they cannot differ). The probes still run and their facts stay in the
+  line, as they say what the path does to a request in cleartext; only the closing clause changes, for the relay's line
+  and the forwarder's (`ws://` forms go with the road). Lost: a line that hides the probes under strict, which loses a
+  fact that the user can still use (a policy that cuts cleartext).
+- **Tests:** a table of `stream_held_by` over each mode, name and trust (`ech_tests.rs`); the doctor line's table and a
+  test that the rule is the road's (`doctor/cleartext.rs`). No test of the connection: the wiring is one call before the
+  stream, in `chat/irc.rs`.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib chat::irc` and `--lib doctor::`: strict refuses the IRC server's plain hello, and doctor's line says the road is off.
+
+## Correction
+
+2026-12-10. `http_road_cli` would need a resolver whose TLS fails, and no variable names podssh's resolvers. The table
+of the lines is podssh-relay's (`cargo test -p podssh-relay --lib open`, `a_refusal_of_strict_ech_is_said_as_strict_s`),
+and T-1272's `rank_strict` (`cargo test -p podssh-cli --test relay_rank`), whose proxy refuses the resolvers, holds
+the strict line in `proxy`, `ping` and `relay rank`.
+
+2026-12-10, read at the code (a drafting agent). The Premise holds at its lines, with two additions. `chat --irc --direct`
+takes the same plain TLS (`dial::stream`, then `connect_over`), so the refusal sits before both ways. And `doctor`'s
+cleartext line is made in `crates/podssh-cli/src/doctor/cleartext.rs` (`verdict`, `forwarder_verdict`), which
+`relay_checks.rs:87` only calls; the forwarder section's line said the same of the `ws://` forms.
+
+## Done
+
+2026-12-10, Linux x86_64. Under strict, `chat --irc` refuses a TLS server whose hello would be plain
+(`podssh_ws::ech::stream_held`, before any stream, 69), as pod-tls seals no hello over a given stream; `doctor`'s
+cleartext line says strict turns the road off. Measured: `cargo test --workspace --no-fail-fast` on the batch of T-1272 to T-1275, T-1278 and T-1282: 5,274 passed, and the 4 that failed are T-1226's; clippy of the workspace, of `podssh-relay` with `serve,plain-ws,quick,quic` and of `podssh-cli` with `iroh-test`, `-D warnings`, clean (after the merge's repairs: a `shown` hidden by a parameter in `open.rs`, one `derp::race` with the timeout in `ssh/node.rs`, `Bound::OWN` of the iroh road's record); among them the table of `stream_held` in `ech_tests` and
+`doctor::cleartext`. T-1281's item 6(b), moved here, is not done: the strict lines still name `PODSSH_ECH=strict`
+where the settings file chose strict; it is T-1284. The ask of ECH over a given stream (pod-tls) is COORD-196.
+
+# T-1284: The strict lines name `PODSSH_ECH=strict` where the settings file chose strict
+
+**Source:** the eleventh outside black-box pass of T-809 (T-1281's item 6(b), moved to T-1282 and left there), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+With `ECH strict` in the settings file and no `PODSSH_ECH`, each line of a strict refusal says `PODSSH_ECH=strict`,
+which the user did not set.
+
+## Premise
+
+The words are the constant `podssh_ws::ech::STRICT` (`crates/podssh-ws/src/ech.rs`), used by `ech.rs`, `tls.rs`,
+`podssh-relay`'s `quic_road.rs` and `quick/quic.rs`, and `doctor`'s `ech.rs`.
+
+## Approach
+
+The words come from where the choice came from: `PODSSH_ECH=strict` for the variable, `ECH strict in the settings file
+FILE` for the file; one function in `ech.rs` that each user of the constant calls, and a table test.
+
+## Prove
+
+`cargo test -p podssh-ws --lib ech`: the table of the two sources and their words.

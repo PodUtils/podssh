@@ -80,16 +80,44 @@ pub fn words(failure: &Failure, target: &str) -> Vec<String> {
 
 /// One line of `failure` in podssh's words, for [`words`].
 fn word(failure: &Failure, line: &str) -> String {
-    let line = named(line);
+    let line = strict_said(&named(line));
     let line = connects(failure).fold(line, |line, error| told(&line, error));
-    // A dial's error of I/O ends in Rust's "(os error N)" inside the crate's line.
-    podssh_ws::text::plain(&line)
+    // A dial's error of I/O ends in Rust's "(os error N)" inside the crate's
+    // line; a proxy's page of markup is no word of the line (T-1274).
+    podssh_ws::text::pages_said(&podssh_ws::text::plain(&line))
+}
+
+/// A line of `pod-relay`'s as a note says it, and as [`Heard::words`] holds
+/// it against what a note said: podssh's variables, a refusal of strict as
+/// strict's, no "(os error N)" and no page of markup (T-1274).
+fn shown(line: &str) -> String {
+    podssh_ws::text::pages_said(&podssh_ws::text::plain(&strict_said(&named(line))))
 }
 
 /// `line` with podssh's variables in the place of the crate's generic words.
 fn named(line: &str) -> String {
     line.replace(GENERIC_OFFLINE, &offline_line())
         .replace(GENERIC_TOKEN, &format!("the token in {} was rejected", crate::token::TOKEN_ENV))
+}
+
+/// pod-ws's words before a failed handshake's own.
+const TLS_FAILED: &str = "TLS with the relay failed: ";
+
+/// `line` with a refusal of `PODSSH_ECH=strict` said as what it is
+/// (T-1275): no TLS with the relay failed; strict sent no plain hello, and
+/// why (the read of the name's HTTPS record failed, the name publishes no
+/// list, its sealed hello failed). pod-tls's words of the refusal are
+/// `NAME: WHY` and its own end ([`podssh_ws::ech::Outcome::words`]). Any
+/// other line as it came.
+pub fn strict_said(line: &str) -> String {
+    let strict = podssh_ws::ech::STRICT;
+    let went = podssh_ws::ech::Outcome::Strict(String::new()).words(strict);
+    let Some(at) = line.find(&went) else { return line.to_string() };
+    let (before, after) = (&line[..at], &line[at + went.len()..]);
+    let Some(tls) = before.rfind(TLS_FAILED) else { return line.to_string() };
+    let (head, why) = (&before[..tls], &before[tls + TLS_FAILED.len()..]);
+    let Some((name, reason)) = why.split_once(": ") else { return line.to_string() };
+    format!("{head}{strict} sent no plain hello to {name}, as {reason}{after}")
 }
 
 /// The notes of one open that a user saw, so that the lines of its failure
@@ -104,7 +132,7 @@ impl Heard {
     /// It is kept only with `shown`: a note that the log level hides leaves
     /// its line to the end (`-o LogLevel=ERROR`).
     pub fn say(&self, note: &str, shown: bool) -> String {
-        let words = podssh_ws::text::plain(&named(&way::note(note)));
+        let words = self::shown(&way::note(note));
         if shown {
             self.0.lock().unwrap_or_else(|e| e.into_inner()).push(words.clone());
         }
@@ -119,7 +147,7 @@ impl Heard {
     /// (`-o LogLevel=ERROR`) the end says every host.
     pub fn words(&self, failure: &Failure, target: &str) -> Vec<String> {
         let said = self.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let unsaid = |line: &String| !said.contains(&podssh_ws::text::plain(&named(line)));
+        let unsaid = |line: &String| !said.contains(&shown(line));
         let lines = if said.is_empty() { failure.lines(target) } else { failure.lines_unsaid(target) };
         way::told(failure, target, lines).into_iter().filter(unsaid).map(|line| word(failure, &line)).collect()
     }
@@ -184,6 +212,93 @@ mod words_tests {
             assert_eq!(lines.len(), left, "shown {shown}, {notes} notes: {lines:?}");
             assert!(lines.iter().all(|l| !l.contains("os error")), "{lines:?}");
             assert_eq!(lines, words(&failure, "host:22")[all.len() - left..], "the end keeps its order");
+        }
+    }
+
+    /// T-1275: a refusal of strict ECH is said as strict's, never as a TLS
+    /// of the relay that failed: by pod-tls's own words of it and pod-ws's of
+    /// a failed handshake, in a failure's lines and in a note; any other
+    /// line stays as it came.
+    #[test]
+    fn a_refusal_of_strict_ech_is_said_as_strict_s() {
+        let strict = podssh_ws::ech::STRICT;
+        let refusal = |why: &str| {
+            let why = podssh_ws::ech::Outcome::Strict(why.to_string()).words(strict);
+            podssh_ws::ConnectError::Tls(podssh_ws::TlsFailure { why, cut: None }).to_string()
+        };
+        let read = "relay.test: the read of its HTTPS record failed (a certificate for default.domain, not 1.1.1.1)";
+        let rows: [(String, String); 5] = [
+            (
+                refusal(read),
+                format!(
+                    "{strict} sent no plain hello to relay.test, as the read of its HTTPS record failed (a \
+                     certificate for default.domain, not 1.1.1.1)"
+                ),
+            ),
+            (
+                format!("relay.test:8443: {}", refusal("relay.test: the name publishes no list")),
+                format!("relay.test:8443: {strict} sent no plain hello to relay.test, as the name publishes no list"),
+            ),
+            (
+                format!("the relay token: {}", refusal("relay.test: the sealed hello failed (reset)")),
+                format!(
+                    "the relay token: {strict} sent no plain hello to relay.test, as the sealed hello failed (reset)"
+                ),
+            ),
+            (
+                "TLS with the relay failed: invalid peer certificate: UnknownIssuer".to_string(),
+                "TLS with the relay failed: invalid peer certificate: UnknownIssuer".to_string(),
+            ),
+            (format!("x; with {strict} no plain hello went"), format!("x; with {strict} no plain hello went")),
+        ];
+        for (line, want) in rows {
+            assert_eq!(strict_said(&line), want, "{line}");
+        }
+        // A failure of one host, and its note.
+        let error = podssh_ws::ConnectError::Tls(podssh_ws::TlsFailure {
+            why: podssh_ws::ech::Outcome::Strict(read.to_string()).words(strict),
+            cut: None,
+        });
+        let origin = crate::token::Origin::Cache;
+        let failure = Failure { attempts: vec![Tried::unnoted("relay.test", OpenError::Connect { error, origin })] };
+        let lines = words(&failure, "host:22");
+        assert!(lines[0].starts_with(&format!("{strict} sent no plain hello to relay.test, as the read")), "{lines:?}");
+        assert!(!lines.iter().any(|l| l.contains(TLS_FAILED)), "{lines:?}");
+        let said = Heard::default().say(&failure.lines("host:22")[0], true);
+        assert_eq!(said, lines[0], "a note says it alike");
+    }
+
+    /// T-1274: a proxy's 403 or 405 to CONNECT with its page of HTML is said
+    /// as a page of the proxy's, in the end's lines and in a note alike, so
+    /// a note that said it leaves the end with no second line of its host;
+    /// a proxy's words in plain text stay.
+    #[test]
+    fn a_proxy_s_page_at_connect_is_said_as_a_page_once() {
+        let page = "<!DOCTYPE html><html><head><script>x()</script></head><body>Blocked</body></html>";
+        let refused = |host: &str, status: u16, reason: &str| {
+            let (proxy, target) = ("127.0.0.1:3128".to_string(), "relay.test:443".to_string());
+            let error = podssh_ws::DialError::ProxyRefused { proxy, target, status, reason: reason.to_string() };
+            let error = podssh_ws::ConnectError::Dial(error);
+            Tried::unnoted(host, OpenError::Connect { error, origin: crate::token::Origin::Environment })
+        };
+        let ours = podssh_ws::text::PROXY_PAGE;
+        let plain = "not on the egress allowlist";
+        for (status, reason, kept) in [
+            (403, format!("Forbidden: {page}"), format!("403 Forbidden ({ours})")),
+            (405, format!("Method Not Allowed: {page}"), format!("405 Method Not Allowed ({ours})")),
+            (403, format!("Forbidden: {plain}"), format!("403 Forbidden: {plain}")),
+        ] {
+            let attempts = vec![refused("a.test", status, &reason), refused("b.test", status, &reason)];
+            let failure = Failure { attempts };
+            let lines = words(&failure, "host:22");
+            assert!(lines.iter().all(|l| !l.contains('<') && !l.contains("the relay refused")), "{lines:?}");
+            assert!(lines[0].starts_with("a.test: ") && lines[0].ends_with(&kept), "{lines:?}");
+            let heard = Heard::default();
+            let said = heard.say(&failure.lines("host:22")[0], true);
+            assert_eq!(said, lines[0], "a note says it as the end does");
+            let end = heard.words(&failure, "host:22");
+            assert!(!end.iter().any(|l| l.starts_with("a.test:")), "said once: {end:?}");
+            assert!(end.iter().any(|l| l.starts_with("b.test:") && l.ends_with(&kept)), "{end:?}");
         }
     }
 

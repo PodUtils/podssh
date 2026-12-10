@@ -1596,7 +1596,7 @@ and that token.
   with that token in `X-Relay-Token`. No token of `PODSSH_RELAY_TOKEN` or
   of the cache goes there. Its lines are notes; when the road fails, the
   run's failure, its exit code and the forwarders' fallback stay the TLS
-  road's. `PODSSH_CLEARTEXT=no` turns it off.
+  road's. `PODSSH_CLEARTEXT=no` turns it off, and so does `PODSSH_ECH=strict` (T-1275).
 - **The role** (`crates/podssh-relay/src/serve/listener.rs` and
   `cleartext.rs`). `podssh relay serve` peeks at the first byte of each
   connection: `0x16`, a record of TLS's handshake, goes to TLS as before;

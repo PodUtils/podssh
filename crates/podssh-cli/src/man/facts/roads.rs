@@ -334,11 +334,11 @@ pub(super) const VARIABLES: &[(&[&str], &str)] = &[
         &["PODSSH_CLEARTEXT"],
         "no: no cleartext road: when each relay host failed, and the TLS of one failed on the way: by its \
           certificate, a reset or a close in the handshake, or its bound. Then podssh ssh, each command of its road, \
-          podssh proxy and podssh pipe end with the relay's failure. The fallback to the forwarders that \
-          podssh names then tries no ws:// form of them. Unset, empty or yes: the road is tried last, a host of each \
-          deployment once, through HTTPS_PROXY as each road dials: a token of one session, minted in cleartext \
-          (POST /v1/mint?once=1) and never cached, then the upgrade with it, which each hop can read; no other \
-          token goes there. Another word is said in a line, and the road is not tried.",
+          podssh proxy and podssh pipe end with the relay's failure. The fallback to the forwarders then tries no \
+          ws:// form of them. Unset, empty or yes: the road is tried last, a host of each deployment once, through \
+          HTTPS_PROXY as each road dials: a token of one session, minted in cleartext (POST /v1/mint?once=1) and \
+          never cached, then the upgrade with it, which each hop can read; no other token goes there. Another word \
+          is said in a line, and the road is not tried. PODSSH_ECH=strict turns the road off, whatever this says.",
     ),
     (
         &["PODSSH_HTTP_ROAD"],
@@ -486,7 +486,7 @@ pub(super) const VARIABLES: &[(&[&str], &str)] = &[
       which names the host, never an error. A list is kept for its TTL (30 s at least), a miss for 30 s. Both are kept too in ech-lists.txt of the cache, private, so that a later run reads no record; removing the file clears them. Retry configs \
       of a server get one more sealed hello; another refusal leaves the name alone for 5 minutes. yes: as auto, with \
       a read of 4 s and no name skipped. strict: as yes, but the connection fails, with why, where a plain hello would \
-      go (the cleartext road still names the host); no session races QUIC to the relay, and a server of --hysteria or --tuic is not tried (69), as QUIC's hello is never sealed. The quick tunnel's node names the edge in the clear on each road, as its TLS takes cloudflared's own roots. no: nothing is sealed, no record is read and no file is read or written. Over ECH of the \
+      go, and no cleartext road follows; no session races QUIC to the relay, and a server of --hysteria or --tuic is not tried (69), as QUIC's hello is never sealed. The quick tunnel's node names the edge in the clear on each road, as its TLS takes cloudflared's own roots. no: nothing is sealed, no record is read and no file is read or written. Over ECH of the \
       settings file; another word is a configuration error (78). A proxy still gets the name in its CONNECT, the \
       address stays visible, and a proxy that ends TLS sees each name: this is no claim of stealth. podssh doctor's \
       line ech says what it did.",

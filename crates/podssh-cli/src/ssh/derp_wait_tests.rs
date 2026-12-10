@@ -8,6 +8,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use pod_core::Class;
 use pod_derp::standin::StandIn;
 use podssh_relay::derp::client::MISSED;
 use podssh_relay::derp::link::OPEN_LIMIT;
@@ -56,7 +57,7 @@ async fn an_offline_node_at_a_stand_in_server_ends_the_derp_road_at_the_bound() 
     let (standin, dialer, heard) = offline(SHORT, false);
     let started = tokio::time::Instant::now();
     // `Link` has no `Debug`, so no `expect_err`.
-    let Err(why) = first(&dialer).await else { panic!("no node answers") };
+    let Err(why) = first(&dialer, Bound::OWN).await else { panic!("no node answers") };
     let took = started.elapsed();
     assert!(took >= SHORT && took < OPEN_LIMIT, "ended in {took:?}");
     assert!(why.contains("derp.test or the servers after it in 2 s: it may be offline"), "{why}");
@@ -66,13 +67,58 @@ async fn an_offline_node_at_a_stand_in_server_ends_the_derp_road_at_the_bound() 
     dialer.close().await;
 }
 
+/// `ConnectTimeout` of the run takes the bound of the wait when it is the
+/// smaller (T-1278), and the line says which bound ended it: one table of the
+/// limits and of the words, for the class that the bound's end has.
+#[test]
+fn connect_timeout_bounds_the_wait_when_it_is_under_the_road_s_own() {
+    let secs = |n| Some(Duration::from_secs(n));
+    // (ConnectTimeout, the limit, whether ConnectTimeout set it)
+    for (connect, limit, by_it) in [
+        (None, FIRST_ANSWER, false),
+        (secs(1), Duration::from_secs(1), true),
+        (secs(14), Duration::from_secs(14), true),
+        (secs(15), FIRST_ANSWER, false),
+        (secs(60), FIRST_ANSWER, false),
+        (secs(86_400), FIRST_ANSWER, false),
+    ] {
+        let bound = Bound::of(connect);
+        assert_eq!((bound.limit, bound.by_connect_timeout()), (limit, by_it), "{connect:?}");
+        assert!(bound.limit <= FIRST_ANSWER, "{connect:?}");
+        assert!(connect.is_none_or(|c| bound.limit <= c), "never past ConnectTimeout: {connect:?}");
+    }
+    let line = || "the node did not answer through derp.test in 1 s: it may be offline".to_string();
+    assert!(Bound::of(secs(1)).tagged(Class::Timeout, line()).ends_with(" (ConnectTimeout)"));
+    let own = Bound::of(secs(60)).tagged(Class::Timeout, line());
+    assert!(own.ends_with("(the road's own bound of 15 s; ConnectTimeout is 60 s)"), "{own}");
+    assert_eq!(Bound::of(None).tagged(Class::Timeout, line()), line(), "no ConnectTimeout, nothing to add");
+    for class in [Class::NotFound, Class::Unavailable] {
+        assert_eq!(Bound::of(secs(1)).tagged(class, line()), line(), "{class:?}: the bound did not end it");
+    }
+    assert_eq!(Bound::OWN, Bound::of(None));
+}
+
+/// A dialer made under `ConnectTimeout` of 1 s ends the road at 1 s, with
+/// pod-derp's line and the bound that ended it, though its own is 15 s.
+#[tokio::test]
+async fn an_offline_node_ends_the_derp_road_at_connect_timeout() {
+    let bound = Bound::of(Some(Duration::from_secs(1)));
+    let (_standin, dialer, _) = offline(bound.limit, false);
+    let started = tokio::time::Instant::now();
+    let Err(why) = first(&dialer, bound).await else { panic!("no node answers") };
+    let took = started.elapsed();
+    assert!(took >= bound.limit && took < SHORT, "ended in {took:?}");
+    assert!(why.contains("in 1 s: it may be offline") && why.ends_with("(ConnectTimeout)"), "{why}");
+    dialer.close().await;
+}
+
 /// A `NOT_HERE` of the ticket's own server ends the road at once, with one
 /// line that says the node is not at its home, and `-v` names the server.
 #[tokio::test]
 async fn not_here_at_the_home_server_ends_the_derp_road_at_once() {
     let (standin, dialer, heard) = offline(FIRST_ANSWER, true);
     let started = tokio::time::Instant::now();
-    let Err(why) = first(&dialer).await else { panic!("no node answers") };
+    let Err(why) = first(&dialer, Bound::OWN).await else { panic!("no node answers") };
     assert!(started.elapsed() < SHORT, "ended in {:?}", started.elapsed());
     assert!(why.contains("not connected to its DERP server derp.test") && why.contains("offline"), "{why}");
     assert_eq!(standin.logins.load(Ordering::SeqCst), 1, "no other server was tried");
@@ -103,7 +149,7 @@ async fn the_next_road_is_asked_once_the_derp_road_s_bound_ran_out() {
     let (_standin, dialer, _) = offline(SHORT, false);
     let (mut near, far) = tokio::io::duplex(64);
     near.write_all(b"\x01").await.expect("the next road's first byte");
-    let derp: Going<'_> = Box::pin(async { first(&dialer).await.map(|link| Box::new(link) as Reads) });
+    let derp: Going<'_> = Box::pin(async { first(&dialer, Bound::OWN).await.map(|link| Box::new(link) as Reads) });
     let next: Going<'_> = Box::pin(async move { Ok(Box::new(far) as Reads) });
     let started = tokio::time::Instant::now();
     let roads = vec![(Start::After(Duration::ZERO), derp), (Start::WhenAllFailed, next)];

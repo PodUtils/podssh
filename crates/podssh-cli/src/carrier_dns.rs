@@ -89,6 +89,58 @@ fn carrier(spec: &Spec, identity: Identity) -> Dns {
     dns
 }
 
+/// The run's `ConnectTimeout`, when `podssh ssh` or its kin gave one for the
+/// client's handshake (T-1278). One carrier a process, as [`CLIENT_END`].
+static CONNECT_TIMEOUT: std::sync::Mutex<Option<Duration>> = std::sync::Mutex::new(None);
+
+/// Set the run's `ConnectTimeout` before the client's carrier opens: the
+/// handshake of the road takes it when it is under its own limit.
+pub(crate) fn bound_by_connect_timeout(limit: Duration) {
+    *CONNECT_TIMEOUT.lock().unwrap_or_else(|e| e.into_inner()) = Some(limit);
+}
+
+/// pod-link's own limit of the handshake.
+const OWN_HANDSHAKE: Duration = pod_link::dns::HANDSHAKE_TIMEOUT;
+
+/// The limit of the client's handshake under `connect`, the run's
+/// `ConnectTimeout` when given: the smaller of it and the road's own, and
+/// `None` when the road's own is the one (a tie is the road's own).
+pub(crate) fn connect_limit(connect: Option<Duration>) -> Option<Duration> {
+    connect.filter(|connect| *connect < OWN_HANDSHAKE)
+}
+
+/// The line of a handshake that ended in `elapsed` for a reason that it
+/// says: with a `ConnectTimeout` that the road's own limit did not let
+/// through, whose limit it was, so that the line is not read as the user's.
+pub(crate) fn tagged(connect: Option<Duration>, elapsed: Duration, line: String) -> String {
+    match connect {
+        Some(connect) if connect_limit(Some(connect)).is_none() && elapsed >= OWN_HANDSHAKE => {
+            let (own, set) = (OWN_HANDSHAKE.as_secs(), connect.as_secs());
+            format!("{line} (the carrier's own limit of {own} s; ConnectTimeout is {set} s)")
+        }
+        _ => line,
+    }
+}
+
+/// The client's handshake with the node, in the run's `ConnectTimeout` when
+/// that is under the road's own limit; else why it did not open, in a line.
+async fn dial(dns: &Dns, spec: &Spec, peer: &KeyName) -> Result<pod_link::BoxIo, String> {
+    let connect = *CONNECT_TIMEOUT.lock().unwrap_or_else(|e| e.into_inner());
+    let started = std::time::Instant::now();
+    let work = dns.connect(&spec.zone, peer);
+    let done = match connect_limit(connect) {
+        Some(limit) => match tokio::time::timeout(limit, work).await {
+            Ok(done) => done,
+            Err(_) => {
+                let words = crate::cp::words::limit(limit);
+                return Err(format!("the handshake did not finish within {words} (ConnectTimeout)"));
+            }
+        },
+        None => work.await,
+    };
+    done.map(|(link, _)| link).map_err(|e| tagged(connect, started.elapsed(), podssh_ws::text::said(&e)))
+}
+
 /// Where the road's lines go: stderr, as each line of the carrier.
 fn say() -> podssh_relay::filehost::Say {
     Arc::new(|line: String| {
@@ -138,9 +190,9 @@ pub(crate) fn open(spec: Arc<Spec>, side: Side) -> Result<Link, Refusal> {
                     Ok(dns) => dns,
                     Err(why) => return say(format!("{}: {why}", spec.file)),
                 };
-                match dns.connect(&spec.zone, &peer).await {
-                    Ok((link, _)) => carry_until_settled(far, link).await,
-                    Err(e) => say(format!("{}: {}", spec.file, podssh_ws::text::said(&e))),
+                match dial(&dns, &spec, &peer).await {
+                    Ok(link) => carry_until_settled(far, link).await,
+                    Err(why) => say(format!("{}: {why}", spec.file)),
                 }
             });
         }
@@ -149,9 +201,9 @@ pub(crate) fn open(spec: Arc<Spec>, side: Side) -> Result<Link, Refusal> {
             let identity = key_of(&spec, &say)?;
             let dns = carrier(&spec, identity).to(server);
             tokio::spawn(async move {
-                match dns.connect(&spec.zone, &peer).await {
-                    Ok((link, _)) => carry_until_settled(far, link).await,
-                    Err(e) => say(format!("{}: {}", spec.file, podssh_ws::text::said(&e))),
+                match dial(&dns, &spec, &peer).await {
+                    Ok(link) => carry_until_settled(far, link).await,
+                    Err(why) => say(format!("{}: {why}", spec.file)),
                 }
             });
         }

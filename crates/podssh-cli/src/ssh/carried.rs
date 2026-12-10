@@ -100,6 +100,7 @@ pub(super) async fn connect(label: &str, text: &str, ask: &crate::channel::Ask, 
             return EXIT_FAILURE;
         }
     };
+    crate::carrier_dns::bound_by_connect_timeout(opts.connect_timeout);
     let client = match crate::carrier::shared(text) {
         Ok(client) => client,
         Err(refusal) => {
@@ -130,8 +131,15 @@ pub(super) async fn connect(label: &str, text: &str, ask: &crate::channel::Ask, 
 /// copy: a task carries it over a leg of the role, in the layer when the
 /// node offers it, as [`super::node::reach`] carries one over the pair's
 /// road. Each connection of the command is a leg of the one stream, which
-/// ends with the command (`crate::ssh::transport::settled`).
-pub async fn reach(label: &str, text: &str, ask: &crate::channel::Ask, log: &Arc<Log>) -> Result<Reached, NotReached> {
+/// ends with the command (`crate::ssh::transport::settled`). `connect` is the
+/// run's `ConnectTimeout`, which bounds a DNS carrier's handshake (T-1278).
+pub async fn reach(
+    label: &str,
+    text: &str,
+    ask: &crate::channel::Ask,
+    connect: std::time::Duration,
+    log: &Arc<Log>,
+) -> Result<Reached, NotReached> {
     let shown = format!("{SCHEME}{label}");
     let refused =
         |refusal: Refusal| NotReached { lines: vec![format!("{shown}: {}", refusal.message)], code: refusal.code };
@@ -139,6 +147,7 @@ pub async fn reach(label: &str, text: &str, ask: &crate::channel::Ask, log: &Arc
     let channel = ask
         .operator(crate::channel::Expect::Pinned(label.to_string()), &say_line)
         .map_err(|why| refused(Refusal::config(why)))?;
+    crate::carrier_dns::bound_by_connect_timeout(connect);
     let client = crate::carrier::shared(text).map_err(refused)?;
     log.verbose(&format!("connecting to {shown} over the carrier {text}"));
     let (ours, theirs) = tokio::io::duplex(PIPE);

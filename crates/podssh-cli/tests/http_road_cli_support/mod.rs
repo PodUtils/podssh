@@ -134,6 +134,9 @@ pub struct Seen {
     first: Mutex<Option<(String, usize)>>,
     /// The requests that the proxy answered as of a session that it lost.
     pub cuts: AtomicUsize,
+    /// With a page, the proxy refuses each upgrade with it as HTML, in the
+    /// place of [`REFUSAL`] in plain text (T-1274).
+    pub page: Option<&'static str>,
 }
 
 impl Seen {
@@ -190,6 +193,12 @@ impl Bench {
     /// link that the session carries.
     pub fn start_cutting(tag: &str, extra: &[&str], after: usize) -> Bench {
         Bench::start_with(tag, extra, None, Seen { cut_after: Some(after), ..Seen::default() })
+    }
+
+    /// [`Bench::start`] with a proxy that refuses each upgrade with `page`,
+    /// a page of HTML, as a proxy of a company does (T-1274).
+    pub fn start_paged(tag: &str, page: &'static str) -> Bench {
+        Bench::start_with(tag, &[], None, Seen { page: Some(page), ..Seen::default() })
     }
 
     fn start_with(tag: &str, extra: &[&str], cap: Option<usize>, seen: Seen) -> Bench {
@@ -279,11 +288,12 @@ async fn carry(mut client: Stream, role: u16, role_ca: &Path, seen: &Seen, cap: 
     let first = head.lines().next().unwrap_or_default().to_string();
     if header(&head, "Upgrade").is_some() {
         seen.upgrades.fetch_add(1, Ordering::SeqCst);
+        let (kind, body) = seen.page.map_or(("text/plain", REFUSAL), |page| ("text/html", page));
         let top = format!(
-            "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            REFUSAL.len()
+            "HTTP/1.1 403 Forbidden\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
         );
-        client.write_all(format!("{top}{REFUSAL}").as_bytes()).await?;
+        client.write_all(format!("{top}{body}").as_bytes()).await?;
         return client.shutdown().await;
     }
     seen.carried.lock().unwrap().push(first.clone());

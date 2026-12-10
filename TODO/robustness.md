@@ -542,7 +542,7 @@ Read, the bounds today:
   256 KiB each way, frames of 64 KiB
   (`crates/podssh-ssh/src/relay_stream.rs:36-39`). Pump buffers: 32 KiB
   (`crates/podssh-cli/src/pipe/pump.rs:26`).
-- Time: `crates/podssh-ws/src/client.rs:29-46`,
+- Time: `crates/podssh-ws/src/client.rs:32-50`,
   `PodUtils/podssh:crates/podssh-relay/src/open.rs:35-39`, `crates/podssh-ssh/src/session.rs:26`.
 - No limit: a `known_hosts` file was read whole (`crates/podssh-ssh/src/known_hosts.rs`,
   lines 186-192 at `72ca309`); the IRC buffer (T-096).
@@ -606,10 +606,10 @@ The test target `limits` of `podssh-ws` moved to `pod-ws` of PodUtils/podcrates 
 - The frame's bound refuses a 64-bit length (`PodUtils/podssh:crates/podssh-ws/src/frame.rs:221-223`). The check
   after it (`PodUtils/podssh:crates/podssh-ws/src/frame.rs:229-231`) cannot fire: a shorter length is at most 65535.
 - The upgrade that podssh sends is `client::upgrade`, whose bound was a literal; it is
-  `UPGRADE_HEAD` now (`crates/podssh-ws/src/client.rs:49`). `MAX_HANDSHAKE_RESPONSE`
+  `UPGRADE_HEAD` now (`crates/podssh-ws/src/client.rs:53`). `MAX_HANDSHAKE_RESPONSE`
   (`PodUtils/podssh:crates/podssh-ws/src/handshake.rs:144`) bounds `handshake::handshake`, which no command calls.
 - The steps of the connection wait `CONNECT_TIMEOUT` each (`PodUtils/podssh:crates/podssh-relay/src/open.rs:35`).
-  `DEFAULT_TIMEOUT` (`crates/podssh-ws/src/client.rs:29`) is a default for an embedder, which no
+  `DEFAULT_TIMEOUT` (`crates/podssh-ws/src/client.rs:32`) is a default for an embedder, which no
   command of podssh takes.
 - The IRC buffer has a bound since T-096: 8192 bytes for a line
   (`crates/podssh-core/src/irc/framing.rs:52`).
@@ -637,7 +637,7 @@ The test target `limits` of `podssh-ws` moved to `pod-ws` of PodUtils/podcrates 
 2026-10-11. `docs/architecture.md`, "Limits": each bound of memory and of time, with its value,
 its constant and file, and what podssh does past it; the relay's forward path, russh's queue of
 a channel and the replay buffers of M6 among them. The upgrade's bound has a name,
-`UPGRADE_HEAD` (`crates/podssh-ws/src/client.rs:49`); `known_hosts` has a bound of 16 MiB, in
+`UPGRADE_HEAD` (`crates/podssh-ws/src/client.rs:53`); `known_hosts` has a bound of 16 MiB, in
 both of its reads (`crates/podssh-ssh/src/known_hosts.rs:25`); the pool's request takes a stream
 (`pool::request`), so that a test can serve it. `scripts/interop-limits.sh` measures a session
 whose output nobody reads; `scripts/interop-baseline.txt` has its two ids.
@@ -862,7 +862,7 @@ Read:
   (`crates/podssh-ssh/src/options.rs:411`, enforced at
   `crates/podssh-ssh/src/run.rs:388-391`); a reply, 30 s
   (`crates/podssh-ssh/src/session.rs:26`); a write, 60 s, and liveness, three
-  times 10 s (`crates/podssh-ws/src/client.rs:42-46`).
+  times 10 s (`crates/podssh-ws/src/client.rs:46-50`).
 - The gate's container gets no added capability
   (`.github/workflows/build.yml:114-125`).
 
@@ -993,7 +993,7 @@ Read, each claim of GitHub #34 at the lines as they are now:
   (the -1 of `railway.new`) to 255, and an exit signal to 128 plus its number
   (`docs/STATUS.md:262`, `docs/STATUS.md:268`).
 - A correction to the framing of #34: for a signal, podssh differs from
-  OpenSSH on purpose. `docs/cli.md:8063-8064` says 128 plus the signal's number,
+  OpenSSH on purpose. `docs/cli.md:8077-8078` says 128 plus the signal's number,
   and that OpenSSH gives 255. `crates/podssh-ssh/src/lib.rs:16` says that the
   codes follow OpenSSH, with 128 plus a signal. The two texts disagree, and no
   record measures the code of OpenSSH.
@@ -1010,14 +1010,14 @@ Read, each claim of GitHub #34 at the lines as they are now:
    code. Then run podssh and compare.
 3. A table of the intended differences, each with its reason. Today one row:
    a signal (OpenSSH's code, against 128 plus the number;
-   `docs/cli.md:8063-8064`). A difference that the table does not name fails,
+   `docs/cli.md:8077-8078`). A difference that the table does not name fails,
    with both codes and the command.
 4. Keep each literal as a second check with its own name, so that a change
    gives two named failures: "differs from OpenSSH" and "differs from the
    promise".
 5. Refuse a reference of 0 for a case that must fail, so that a broken
    reference cannot pass.
-6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:8063-8064` agree with
+6. Make `crates/podssh-ssh/src/lib.rs:16` and `docs/cli.md:8077-8078` agree with
    the measurement, and record the codes of OpenSSH in docs/STATUS.md.
 
 Relation: T-199 (GitHub #25) scores the harness against a committed
@@ -1054,7 +1054,7 @@ for `podssh ssh`.
 (openssh-portable at its default branch, 2026-10-12; read, not run):
 `client_input_channel_req` in `clientloop.c` takes `exit-status` and no
 `exit-signal`, and `client_loop` starts its status at -1, so a signal gives
-255, as `docs/cli.md:6670-6671` says. `check_host_key` in `sshconnect.c`
+255, as `docs/cli.md:6684-6685` says. `check_host_key` in `sshconnect.c`
 goes on past a changed key under `StrictHostKeyChecking=no`: it turns off
 password and keyboard-interactive login and the forwardings, then accepts
 the key, so `ssh.hostkey.changed_refused` gives 0 with OpenSSH. In
@@ -1095,7 +1095,7 @@ has three rows.
   podssh 143), `changed_key` (OpenSSH 0, podssh 255) and
   `unreadable_known_hosts` (OpenSSH 0, podssh 255).
 - `crates/podssh-ssh/src/lib.rs:16` now agrees with
-  `docs/cli.md:6670-6671`: 128 plus the signal's number, where OpenSSH
+  `docs/cli.md:6684-6685`: 128 plus the signal's number, where OpenSSH
   gives 255. `docs/cli.md` names the two differences of the host keys
   beside their rules; `docs/development.md` (item 7 of the gate) says that
   each code is checked twice; `docs/STATUS.md` has a row for OpenSSH's
@@ -1103,7 +1103,7 @@ has three rows.
 
 A defect found and repaired: `ssh.hostkey.strict_known` gave
 `-o StrictHostKeyChecking=yes` to `p`, whose `accept-new` came first, and
-the first value of a keyword wins (`docs/cli.md:1125` says "the first value
+the first value of a keyword wins (`docs/cli.md:1139` says "the first value
 of each"), so the check ran under `accept-new`. It now names each option
 itself, through `direct_ref`, with the run's `known_hosts`, which OpenSSH
 reads too.
@@ -5771,7 +5771,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
 
 ## Approach
 
-1. One place holds what the notes said: `podssh_relay::open::Heard` (`crates/podssh-relay/src/open.rs:100`). Its `say`
+1. One place holds what the notes said: `podssh_relay::open::Heard` (`crates/podssh-relay/src/open.rs:128`). Its `say`
    gives a note in podssh's words with no "(os error N)" and keeps it where the sink shows it; its `words` gives
    `Failure::lines` in podssh's words (as `words`, `crates/podssh-relay/src/open.rs:77`), less each line that a note
    already said. The crate's lines are not changed (Rule Q3); the glue chooses what it says.
@@ -5792,7 +5792,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
    runs, and that a TARGET that cannot be reached at the start ends it with 69
    (`crates/podssh-cli/src/man/notes_pair.rs:114`); the exit table's 69 points there
    (`crates/podssh-cli/src/man/data.rs:71`); the relay's Failover says that a host said as it fails is not said again
-   (`crates/podssh-cli/src/man/facts.rs:361`).
+   (`crates/podssh-cli/src/man/facts.rs:362`).
 7. The asks for podcrates, in one COORD issue `(to podcrates)`, opened as COORD-166 (#389) on 2026-12-04:
    - `pod-dns`, `PodUtils/podcrates:crates/pod-dns/src/lookup.rs`, `without_address` (line 108 at `ccfca29`): an address
      inside a quoted name (`certificate not valid for name "1.1.1.1"`) becomes `"the address of the resolver"`, a

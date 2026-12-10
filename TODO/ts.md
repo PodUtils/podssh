@@ -31,7 +31,7 @@ the rest is read. `bound` wraps only `TsNode::start` and `tcp_connect`
 (`crates/podssh-cli/src/ts.rs`, lines 207-221 at `4c3b456`, `crates/podssh-cli/src/ts.rs`, lines 353-363 at `4c3b456`), not `node.status()`
 or `node.peer_ip()` (`crates/podssh-cli/src/ts.rs`, line 289 at `4c3b456`, `crates/podssh-cli/src/ts.rs`, line 344 at `4c3b456`). The
 module comment says that the bound caps the whole operation (`crates/podssh-cli/src/ts.rs`, lines 9-14 at `4c3b456`),
-and `docs/cli.md:8403-8405` makes that a rule.
+and `docs/cli.md:8417-8419` makes that a rule.
 
 Read: `status()` calls `Device::self_node()` (`crates/podssh-ts/src/node.rs`, lines 76-79 at `4c3b456`), whose reply
 waits in a queue until a map with the self node arrives
@@ -381,7 +381,7 @@ the pin (`vendor/tailscale-rs/ts_runtime/src/multiderp/uniderp.rs:333-340`), and
 WebSocket mode with no pin (`vendor/tailscale-rs/ts_derp/src/client.rs:141-147`).
 
 Read, at `0b6f4b8`: `podssh ts` takes the proxy from `--ts-proxy` only (`crates/podssh-cli/src/ts.rs`
-lines 176-207), against the manual (`crates/podssh-cli/src/man/facts.rs:46-64`), the rule at
+lines 176-207), against the manual (`crates/podssh-cli/src/man/facts.rs:46-65`), the rule at
 `docs/target-environment.md:93-96` and `SECURITY.md:209-217`. A URL with no port means 80 in podssh
 (`PodUtils/podssh:crates/podssh-ws/src/proxy.rs:114`) but 8080 in the fork (`vendor/tailscale-rs/ts_http_util/src/proxy.rs`, lines
 39-41 at `0b6f4b8`).
@@ -533,7 +533,7 @@ supervision (`vendor/tailscale-rs/ts_runtime/src/lib.rs` lines 161-170): five re
 most, with no wait
 (`tqwewe/kameo:src/supervision.rs`). podssh's relay client has the rules to copy: a capped backoff
 with jitter (`PodUtils/podssh:crates/podssh-relay/src/open.rs:421-435`), and a ping every 10 s with three silent
-checks allowed (`crates/podssh-ws/src/client.rs:42-43`, `docs/relay.md:608-610`).
+checks allowed (`crates/podssh-ws/src/client.rs:46-47`, `docs/relay.md:608-610`).
 
 ## Approach
 
@@ -1218,7 +1218,7 @@ is a SOCKS5 proxy, it refuses the setting, where `podssh ssh` and `podssh proxy`
    with the address type 3, RFC 1929, the reply read to its end). Or the fork takes a dialer from
    podssh, which calls `podssh_ws::dial::dial`. Write the choice in `## Decision`.
 2. Remove the refusal in `choose_proxy`; the manual's VARIABLES
-   (`crates/podssh-cli/src/man/facts.rs:47-64`) and `docs/tailscale.md` say that `podssh ts`
+   (`crates/podssh-cli/src/man/facts.rs:47-65`) and `docs/tailscale.md` say that `podssh ts`
    takes SOCKS5 too.
 
 ## Decision

@@ -504,13 +504,17 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   refuses it. `ssh`, `proxy`, `pipe` and each command that reaches its
   server as `ssh` does take it, a named relay too. `PODSSH_CLEARTEXT=no`
   turns it off; another word is said in a line, and the road is not tried.
+  `PODSSH_ECH=strict` turns it off too, whatever the variable says (T-1275).
 - **The HTTP road after the relay hosts** (T-319, the operator's ruling
   Q44; [relay.md](relay.md), "The relay role's HTTP road"). When no relay
   host opened a session and the way to one of them refused the WebSocket
   upgrade (a page of the proxy's, or a `426` of a relay that got the request
   with its `Upgrade` taken off, as the probe of the Piping Server road tells
   the way's refusal from the relay's own word; a proxy's page is said as the
-  way's, never as the relay's policy, with no HTML of it, T-1258), `ssh`, each command that
+  way's, never as the relay's policy, with no HTML of it, T-1258; `ping`
+  and `relay rank`'s probes say it alike, and a proxy's refusal of CONNECT
+  keeps its status and its words in plain text, its page of markup said as
+  a page of the proxy's, `podssh_ws::text::pages_said`, T-1274), `ssh`, each command that
   reaches its server as `ssh` does, and `proxy` carry the session to that
   host over plain HTTPS requests of HTTP/1.1, which `podssh relay serve`
   serves: the same token (minted once more when the role no longer takes a
@@ -605,7 +609,12 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   `ech-lists.lock` beside it), at most 64 names and 64 KiB, written whole
   under a random name and renamed, and not read when it is a link, another
   user's, open to others, torn or too large (the lists then stay in
-  memory). A failed read is never kept. Remove the file to clear the
+  memory). A failed read is never kept. Each road reads the file before
+  the resolvers: the relay's roads, the mint and each GET as podssh's own
+  TLS road (T-1273). A list that a server refused leaves the file at once
+  on podssh's own road; on the others it stays until its TTL ends, as a
+  resolver's cache keeps it, and each run tries it first. Remove the file
+  to clear the
   cache; `PODSSH_ECH=no` and `PODSSH_CACHE_DIR=none` read and write none.
   HPKE is podssh's own (X25519 and HKDF-SHA256,
   with AES-128-GCM or ChaCha20-Poly1305), and a sealed hello offers TLS 1.3
@@ -618,6 +627,11 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   tried, and nothing is sent (69), as QUIC's hello is never sealed (T-1262).
   The quick tunnel's node names the edge on each road, QUIC's and HTTP/2's,
   as its TLS takes cloudflared's own roots, and says so once under `strict`.
+  A refusal of `strict` is said as such, never as a TLS of the relay that
+  failed: `PODSSH_ECH=strict sent no plain hello to relay.example, as the
+  read of its HTTPS record failed (WHY)`, 69 (`ssh` 255). No cleartext road
+  follows it, and `ping` and `relay rank` refuse alike, a token in hand or
+  none (T-1272, T-1275).
   Under `auto` no record is read for a name of a reserved suffix
   (`.test`, `.example`, `.invalid`, `.localhost`, `.local`, `.internal`,
   `.lan`, `.home.arpa`, `.onion`, `.alt`, and `example.com`, `.net`,
