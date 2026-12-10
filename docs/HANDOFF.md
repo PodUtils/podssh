@@ -10,13 +10,7 @@ This page keeps no history: git does.
 - **The gate:** from 2026-12-09 (the owner's ruling) a push to `main` queues its gate behind the one before, and each
   gate of `main` runs to its end; off `main` a newer push still cancels. To gate a commit before it lands: `git push
   origin SHA:refs/heads/draft/gate-SHA`, then `gh workflow run build.yml -R PodUtils/podssh --ref draft/gate-SHA`
-  (`docs/development.md`). The gate of `main` at `0365748` runs on `draft/gate-0365748` (run 48381383165). Read in the
-  evening of 2026-12-09: `plan` and `checks` passed; `tor-net` and `windows` were running; `macos`, `box`, `windows-arm`,
-  `plant` and each `gate (...)` job (`iroh`, `release`, `ts`, `record`, `libs`, `lint`, `gsr`, `tor`, `ssh`, `m6`) were
-  queued. Read its jobs again first (`gh api repos/PodUtils/podssh/actions/runs/48381383165/jobs?per_page=100`). The run
-  before it, at `4ab9b50` (run 48366707027): `gate (ssh)` passed; `windows` failed on `node_copy` (fixed in `0365748`:
-  the test reads the inbox by its name, as an MSYS server on Windows names its HOME `/tmp/...`); `macos` was cancelled
-  after 32 minutes with no runner.
+  (`docs/development.md`). The gate at `2ce6778` (run 48483015051 on `draft/gate-2ce6778`, 2026-12-10), after the take of podcrates `v0.92.0`, passed each job.
 - **A test that needs a user who is not root** runs in `suite-repeat.yml` on `ubuntu-24.04` as the runner's own user
   (`show_output=yes` prints its lines), not in the gate: the gate runs in a container as root, where serve's helper tests
   skip. T-1227 (done, `a9e59c93`) was proven there.

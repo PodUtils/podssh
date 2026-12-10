@@ -9,9 +9,10 @@ this page keeps no history (git does).
 
 Read on 2026-12-09, during a session on a cloud container; the next session may resume on another machine.
 
-1. **The gate.** At `3d268a6` (run 48078635652, 2026-12-08) each job of `build` passed, `gate (release)`, `box`,
-   `macos` and both `windows` among them. `record issues` was red from 2026-12-08 until the map of GitHub #390 to #405
-   (`07b5590`). T-1118's repair of `faults.jitter` passed `gate (release)` five times in five days (done 2026-12-09).
+1. **The gate.** At `2ce6778` (run 48483015051 on `draft/gate-2ce6778`, 2026-12-10), after the take of podcrates
+   `v0.92.0`, each job of `build` passed, `macos`, both `windows`, `box` and each `gate (...)` among them. A push to `main`
+   queues its gate behind the one before and a newer push cancels it while it waits, so a commit is gated on a branch of
+   `draft/` (`docs/HANDOFF.md`).
 2. **Releases.** The newest beta is `v1.1.0-beta.3` (2026-11-05, at `6d30328`); the newest stable is `v1.0.1`
    (2026-11-03, at `6ece1f9`). The next beta waits for the migration to PodUtils/podcrates (T-684) and a clean black-box pass
    (T-809), under the rules of `AGENTS.md` ("Releases"); `v1.1.0` waits for the migration too (T-446). podssh stays a beta
