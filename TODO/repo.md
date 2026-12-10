@@ -9456,6 +9456,12 @@ that.
 
 The next gate's `macos` job passes within the limit.
 
+## Done
+
+2026-12-10. `macos` has 90 minutes (`.github/workflows/build.yml:420`). The next gates' `macos` passed: run 48511170432
+(the push of `65f58f7`, under the old limit) and run 48534873301 (`8d1429b`, the first under the new one, 58 minutes,
+each job green). The 58 minutes say the old limit had no room left; a split of the suite is the step after 90.
+
 # T-1270: The Yggdrasil feature did not build after the take of podcrates `v0.93.0`
 
 **Source:** the gate at `6fb9f6c` (run 48523965756, `gate (lint)`), 2026-12-10
