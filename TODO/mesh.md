@@ -18806,6 +18806,73 @@ podssh's `net` has its own reader of the signed net document and its own rule of
 
 Take the crate's reader and rule; keep `check_member_name` (lower case alone) as a wrapper over the crate's rule. Each line of a refused document or name stays podssh's words, compared before and after in a table test.
 
+## Decision
+
+The name rule alone is taken now: `net::doc` re-exports `check_name` and `NAME_MOST` of `pod_identity::name`
+(through `podssh_relay::identity`, which re-exports `pod-identity` whole), and `check_member_name` stays podssh's, a
+wrapper of it (lower case alone). The crate's rule is podssh's, word for word (the same causes in the same order, the
+same 63, the same cut of a long name), so each caller (`net::edit`, `invite`, `invitation`, `mint_token`, `token`,
+`lookup`, `gateway`, `policy`, `policy_words`, `serve_gateway_net`) keeps its call and its lines; a table pins each
+refusal as podssh said it before the take. No feature is turned on: `pod_identity::name` is in each build, and the
+feature `net` brings the reader alone, which stays podssh's (the Correction).
+
+Lost: the crate's reader (`pod_identity::net::Doc`, `net::sign`, `net::policy`) in the place of podssh's, which would
+change documented lines and lose the owner's side (the Correction); a reader of the crate wrapped by podssh, which would
+rewrite the crate's lines by their words (the parse of words that T-1246 removes) and still lack the writer; a parity
+test of both readers behind the feature `net` as a dev-dependency, which adds a dependency for a reader that podssh does
+not take, and which podcrates' own tests already run on the same files (its `testdata` is podssh's, byte for byte).
+
+What the rest needs from podcrates, for the main session's COORD `(to podcrates)`: (1) the refusals of the form and of
+`requires` in the caller's words, by a typed error or by the program's name and its update command as a parameter (the
+crate says "which this program does not read; update it" and "update it, then take the document again"; podssh says
+"which this podssh does not read; podssh update" and "podssh update, then take it again", which `crates/podssh-cli/src/net/tests.rs` pins);
+(2) the owner's side: `Doc::new`, `to_bytes`, `next`, `next_whole` and `member_value`, or `from_value` and the whole
+object public, so that podssh writes on the crate's `Doc`; (3) the refusal of a signature made with a certificate in
+`net::sign::check_owner` ("is signed with a certificate; a net's owner signs with a plain key"), where the crate's
+`SshSig::from_pem` gives ssh-key's words; (4) the policy's `Want` of a node (a node, a route, an exit, a range) beside
+`Want::Relay`, with the words of `from` and `to` (`policy_words`) and the owner's strict `checked`, or the crate's
+`Policy` and `Rule` with podssh's rule as free functions over them; (5) `Member::ranges` and `TICKETS` stay podssh's
+(the ranges are podssh's `policy_words::Range`). Then a later entry takes the reader whole.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib net::`; `--test net`; the documents of the tests read the same by both readers before the old one goes.
+
+```
+cargo test -p podssh-cli --lib net::
+cargo test -p podssh-cli --test net
+```
+
+## Correction
+
+Read at `db78017c` against PodUtils/podcrates:crates/pod-identity/src/net.rs, PodUtils/podcrates:crates/pod-identity/src/net/sign.rs,
+PodUtils/podcrates:crates/pod-identity/src/net/policy.rs and PodUtils/podcrates:crates/pod-identity/src/name.rs at `v0.92.0`.
+The Premise holds; the Approach does not, for the reader. The name rule is podssh's, word for word. The reader is the
+same form (the fields, `MAX_DOC`, `MAX_MEMBERS`, `ROLES`, the member's fields and their refusals, the same `testdata`),
+but it is an end's reader alone, and three of its lines differ: the form's and `requires`' refusals name "this program"
+and "update it", not podssh and `podssh update`; and a signature made with a certificate is not refused with podssh's
+line. It has no writer: `whole` and `from_value` are private, and `Doc::new`, `to_bytes`, `next`, `next_whole` and
+`member_value` are podssh's alone, which `net init`, `add`, `rm`, `renew`, `policy set`, `gateway set`, `invite` and
+`mint-token` sign. Its policy decides `Want::Relay` alone; podssh's decides a node, a route, an exit, a range and a
+relay, and checks an owner's policy strictly (`policy::checked`). So the take is not one for one: this entry takes the
+name rule, keeps the reader, and the Decision names what the reader needs from podcrates.
+
+## Done
+
+Draft, UNVERIFIED (2026-12-10, a drafting agent, no build). `crates/podssh-cli/src/net/doc.rs`: `check_name` and
+`NAME_MOST` are `pod-identity`'s, re-exported; podssh's copy and its `shown` go; `check_member_name` wraps the crate's
+rule. `crates/podssh-cli/src/net/name_tests.rs` (new, in `net/mod.rs`): one table of fourteen names, each refusal of
+`check_name` and of `check_member_name` in the exact words of podssh's rule before the take (an empty name, a first
+`-`, a dot, a space, a slash, 64 characters cut after 32, a long name with a first `-`, a long name beyond ASCII, upper
+case for a new member alone). The main session runs:
+
+```
+cargo todo remap crates/podssh-cli/src/net/doc.rs crates/podssh-cli/src/net/mod.rs
+cargo test -p podssh-cli --lib net::
+cargo test -p podssh-cli --test net
+cargo clippy -p podssh-cli --all-targets -- -D warnings
+python scripts/check-repo.py; cargo todo check
+```
+
+Results: UNVERIFIED. Then `cargo todo set T-1242 done`, the row of `docs/STATUS.md`, and the COORD `(to podcrates)` of
+the Decision's five items.

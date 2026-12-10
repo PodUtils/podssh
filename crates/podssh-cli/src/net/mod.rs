@@ -372,6 +372,9 @@ pub(super) fn owner_key_name(text: &str) -> Option<KeyName> {
     KeyName::parse(&podssh_ssh::known_hosts::fingerprint(&key))
 }
 
+// The rule of a name, word for word after its take (T-1242).
+#[cfg(test)]
+mod name_tests;
 #[cfg(test)]
 mod policy_tests;
 #[cfg(test)]
