@@ -86,9 +86,7 @@ never used (the owner, 2026-11-12); the watcher of `AGENTS.md` finds the answers
 | #403 (COORD-167) | six asks of the owner's pass of 2026-12-07: `pod-dns`'s host file and one bounded DoH (T-1161), `pod-relay`'s reverse road on the pool (T-1160), `pod-session`'s durable store (T-1165), `pod-devtunnel`'s live run (T-899), the relay's takeover of a node's own slot (T-1155), a final Exit at a node's 503 (ask 6) |
 | #405 (COORD-169) | the answer to podcrates' COORD-175 (PodUtils/podcrates#313): the source commits of the role, the freeze accepted, what the port keeps, and each fix since; closes at the take of `pod-relay-serve` |
 | #406 (COORD-170) | four asks of the owner's pass: `pod-hostprobe`'s listening sockets (T-1168), `pod-e2e`'s shaping (T-1174), the default deployment's neutral name and cover page (T-1175), a rank for each relay and target (T-1176) |
-| #408 (COORD-171) | two notes on `pod-devtunnel`'s lines from T-1177 (the host a 404 names, the stand-in's words for no token); neither blocks podssh |
 | #409 (COORD-172) | `pod-relay`'s wait after a 409 can pass the window (T-1191); `pod-derp`'s ticket cannot be made from a member's key (T-1188) |
-| #413 (COORD-175) | the take of `v0.91.0` (`9f2d6ef`): two breaking changes missing from podcrates' notes, and three things that looked wrong; waits for the answer |
 | #415 (COORD-177) | six asks of the merge of 2026-12-09: `pod-dns`'s cache before the system resolver, a hint in `Unresolved`, a `Tried` for the cleartext road, the quick tunnel's `http2+relay`, a shared `Dial`, a route watcher (T-1161, T-1195, T-1158, T-1184) |
 | #416 (COORD-178) | five asks of T-1173 and T-1199: a shape for `pod-relay`'s HTTP/2 road, one `existing` turn in `pod-ws`, an ECH store in `pod-tls`, `read_own`'s hint, `pod-todo`'s `remap` |
 | #419 (COORD-181) | the second lead's: `pod-relay`'s `rank::order` is not transitive, and a host that lost the race is no failure (T-1216, T-1218) |
@@ -105,7 +103,7 @@ whom to act on. An ask of another repository goes into podssh's own work order b
 
 ## Each podcrates take
 
-podssh pins each podcrates crate at `tag = "v0.91.0"` (`f688116`, taken 2026-12-09; `issue-sync.yml` stays at `ccfca29`, the commit of `v0.88.0`). The crates in `Cargo.toml` at the tag: `pod-acme`,
+podssh pins each podcrates crate at `tag = "v0.92.0"` (taken 2026-12-10, T-684; `issue-sync.yml` stays at `ccfca29`, the commit of `v0.88.0`). The crates in `Cargo.toml` at the tag: `pod-acme`,
 `pod-core`, `pod-cover`, `pod-derp`, `pod-devtunnel`, `pod-dns`, `pod-e2e`, `pod-egress`, `pod-gsr`, `pod-h2` (as the
 dependency `h2` of `podssh-ws` and `podssh-relay`; `vendor/h2` is gone), `pod-hostprobe`, `pod-identity`, `pod-iroh`, `pod-link`,
 `pod-manual`, `pod-netstack`, `pod-opentunnel`, `pod-piping`, `pod-proxy`, `pod-quic`, `pod-relay`, `pod-release`,
@@ -119,7 +117,7 @@ Work on a crate that podssh took is done in PodUtils/podcrates (Rule Q3); podssh
 `pod-relay-serve`. Each take is a COORD issue of podssh, mapped in `TODO/issues.md`; the entries'
 `## Done` say what a tag brought.
 
-`v0.92.0` is not tagged yet (read on 2026-12-09, evening); it is the next tag (PodUtils/podcrates#325, COORD-180 of podcrates, 2026-12-09: its answers to COORD-170, 171,
+`v0.92.0` was tagged on 2026-12-09 and taken on 2026-12-10; the next tag follows it (PodUtils/podcrates#325, COORD-180 of podcrates, 2026-12-09: its answers to COORD-170, 171,
 172, 175, 177 and 178). Done there and due at the take: the listening sockets of `pod-hostprobe`
 (PodUtils/podcrates@T-3691), the cover at `/` (PodUtils/podcrates@T-3693), the host in a refused locator's line
 (PodUtils/podcrates@T-3854), the wait after a 409 bounded by the window (PodUtils/podcrates@T-3855: drop podssh's own

@@ -102,6 +102,9 @@ pub fn settings() -> Settings {
         rank_auto_by_file: given.rank_auto,
         rank_pace: var(crate::rank_auto::PACE_ENV),
         h2: var(crate::h2_road::H2_ENV),
+        // The shape that `--h2-shape` or its variable chose for podssh's own
+        // HTTP/2 road, for pod-relay's too: one shape for each connection.
+        h2_shape: podssh_ws::h2_road::shape_from_env().ok(),
         quic: var(crate::quic_road::QUIC_ENV),
         cleartext: var(crate::cleartext::CLEARTEXT_ENV),
         session_budget: budget_of(var(crate::relay::SESSION_BUDGET_ENV).as_deref()),
@@ -197,5 +200,15 @@ mod tests {
         ] {
             assert_eq!(budget_of(text), want, "{text:?}");
         }
+    }
+
+    /// pod-relay's road takes podssh's shape of HTTP/2: `browser` when the
+    /// run names none, as podssh's own road (T-1173).
+    #[test]
+    fn a_run_that_names_no_shape_gives_pod_relay_the_browser_shape() {
+        if std::env::var_os(podssh_ws::h2_road::SHAPE_ENV).is_some() {
+            return;
+        }
+        assert_eq!(settings().h2_shape.map(|s| s.name()), Some("browser"));
     }
 }

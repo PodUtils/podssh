@@ -537,7 +537,7 @@ Read:
   `crates/podssh-ssh/src/hostkey.rs:259-267` (no terminal). `accept-new`
   records the plain key (`crates/podssh-ssh/src/hostkey.rs:226`). GitHub #29
   cites line 91 at `22c3b88`, which builds the question about other key types.
-- `ssh-key` 0.7.0-rc.11 is in the tree (`Cargo.lock:7778-7779`).
+- `ssh-key` 0.7.0-rc.11 is in the tree (`Cargo.lock:7781-7782`).
   `Certificate::validate_at` checks the signature, the SHA-256 fingerprint of
   the CA and the validity window. The caller must check the certificate type,
   the principals and the critical options (the crate's documentation).

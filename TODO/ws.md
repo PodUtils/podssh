@@ -1988,7 +1988,7 @@ command says what to do. Four of the eight release binaries are for Windows and 
 - Read: `windows-sys` 0.61 is already a dependency of `podssh-relay` on Windows
   (`crates/podssh-relay/Cargo.toml:297-298`), a crate with no C; `rustls-native-certs` 0.8.4,
   `schannel` and `security-framework` are in the lock through other crates
-  (`Cargo.lock:6949-6950`).
+  (`Cargo.lock:6952-6953`).
 - Read: one proxy that re-terminates TLS was measured, with its CA in `SSL_CERT_FILE` and in the
   system's store of Linux (`docs/target-environment.md:61-67`).
 - Inferred: on macOS, `/etc/ssl/cert.pem` lacks a root that an administrator added to a keychain;
@@ -2333,7 +2333,7 @@ and each other command print rustls's words alone. An error should tell what to 
 - Read: the other commands print the error's text: `PodUtils/podssh:crates/podssh-ws/src/client.rs:142` says "TLS
   with the relay failed: {why}"; the TLS of IRC and of the quick tunnel's edge gives the text of
   `PodUtils/podssh:crates/podssh-ws/src/tls.rs:151` (`crates/podssh-relay/src/quick/edge.rs:162-164`).
-- Read: rustls 0.23.46 (`Cargo.lock:6899-6900`) has the errors `Expired`, `ExpiredContext`,
+- Read: rustls 0.23.46 (`Cargo.lock:6902-6903`) has the errors `Expired`, `ExpiredContext`,
   `NotValidYet` and `NotValidYetContext`, and writes the two with a context as "certificate
   expired: verification time" and "certificate not valid yet: verification time" (its
   `src/error.rs`, read in cargo's registry); doctor's match of the text ("expired", "not valid
@@ -4358,7 +4358,7 @@ before the system resolver, and optionally a typed hint in `Unresolved`.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -4406,12 +4406,6 @@ cargo test -p podssh-cli --lib doctor::ech
 - At the take of podcrates' answer: a stand-in relay that ends the browser shape's connection gets one `existing`
   connection before HTTP/1.1, and a session that names no shape sends `browser`.
 
-## Blocker
-
-podcrates: COORD-178 (#416), asks 1 and 2. pod-relay's forward road takes no HTTP/2 shape (`Settings::h2_shape`), so a
-session that names no shape sends `existing`; and pod-ws ends a refused shape on HTTP/1.1 with no `existing` turn. podssh
-sets `browser` as the default of each session once a tag of podcrates has both.
-
 ## Correction
 
 Read, 2026-12-09, at `a9aa03fc` and PodUtils/podcrates at `v0.88.0`:
@@ -4448,6 +4442,17 @@ no shape, and the one `existing` connection before HTTP/1.1, which wait for podc
 host's HTTPS record under `auto` is the twelfth exception of the rule of one outbound connection (`AGENTS.md`, section 5;
 the row of #400 in `docs/decisions.md`). Merged on `main` after the take of `v0.91.0`: the same checks passed again
 (fmt, clippy, `podssh-ws`, `podssh-cli --lib` 1619, the 19 targets above, `relay_serve_h2` and `h2_fallback`).
+
+## Done
+
+2026-12-10, at the take of podcrates `v0.92.0` (T-684): `pod_relay::Settings::h2_shape` (PodUtils/podcrates@T-3990) is set by
+`crates/podssh-relay/src/context.rs` to the shape that `--h2-shape` or `PODSSH_H2_SHAPE` chose, `browser` when the run
+names none (`DEFAULT_SHAPE`), so each session of pod-relay's road sends the shape of podssh's own; a refused shape gets one
+`existing` connection before HTTP/1.1 in `pod-ws` (PodUtils/podcrates@T-3991, `Road::Reshaped`, its tests in podcrates). The items
+of ECH and `doctor` were done before (2026-12-09). Measured: `cargo test -p podssh-relay --lib context` 3 passed
+(`a_run_that_names_no_shape_gives_pod_relay_the_browser_shape`); `cargo test -p podssh-relay` and `-p podssh-cli` with the
+tag passed (the HTTP/2 targets `relay_serve_h2`, `h2_fallback`, `h2_shape_cli`, `h2_each_cli` among them). Not proven
+here: the live relay's answer to the browser shape (UNVERIFIED in the Prove), which the next live run reads.
 
 # T-1174: Padding on by default: the e2e record layer uses `pod-shape`
 
@@ -4608,3 +4613,53 @@ and `--test devtunnel` passed, clippy with `podssh-cli/devtunnel` and `podssh-re
 `NODE_NAME_MOST`; `node_name_refusal` is `check_named(..).err()`; `node_name_cause`, its two clauses and `shown` are gone.
 Measured: the table of `names` in `cargo test -p podssh-ws --lib` (85) and each caller's tests in `-p podssh-cli --lib`
 (1615), clippy `-D warnings`: passed.
+
+# T-1243: `delegated.rs` keeps the wire forms of a cover's credential, which `pod_cover::wire` holds
+
+**Source:** podcrates `v0.92.0` (PodUtils/podcrates#328, COORD-183 of podcrates, section "podssh"; its notes, PodUtils/podcrates:docs/releases/v0.92.0.md), at its take, 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The wire forms of the credential of a cover (its encoding, its issuer's form) are in `pod_cover::wire` since `v0.92.0`; podssh keeps a copy in `crates/podssh-ws/src/delegated.rs` (347 lines).
+
+## Premise
+
+`crates/podssh-ws/src/delegated.rs`: `encode`, `encode_wire`, `decode_wire`, `encode_with_issuer`, `decode_with_issuer`, `decode`; the client's request and its exporter stay podssh's, as the notes say.
+
+## Approach
+
+The encode and decode go to `pod_cover::wire`; `delegated_tests.rs`'s vectors run against the crate's forms first, so a difference shows before the copy goes.
+
+## Prove
+
+`cargo test -p podssh-ws --lib delegated`; `cargo test -p podssh-cli --test cover_delegated` where it exists.
+
+# T-1245: `PIN_HINT` and the hints of a name that did not resolve, which `pod_dns::Unresolved::hints()` gives
+
+**Source:** podcrates `v0.92.0` (PodUtils/podcrates#328, COORD-183 of podcrates, section "podssh"; its notes, PodUtils/podcrates:docs/releases/v0.92.0.md), at its take, 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`pod_dns::Unresolved::hints()` (PodUtils/podcrates@T-3981, PodUtils/podssh#415) gives `Hint::Pin` and `Hint::HostsFile` when no source gave an address, with words that name no option; podssh writes its own constant.
+
+## Premise
+
+`crates/podssh-ws/src/unresolved.rs:18` (`PIN_HINT`), used in that file and in `crates/podssh-cli/src/doctor/names.rs` and the words tests of `ssh/transport/after/`.
+
+## Approach
+
+Map each hint to podssh's option (`--relay-addr HOST=IP`, `relay-addresses.json`, the hosts file); drop the constant. The lines stay as they are where the hint is the same.
+
+## Prove
+
+`cargo test -p podssh-ws --lib unresolved`; `cargo test -p podssh-cli --lib doctor::names`.

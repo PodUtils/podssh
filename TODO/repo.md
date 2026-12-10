@@ -6173,6 +6173,16 @@ and `ts_probe` 9; `podssh-todo`, `podssh-core`, `podssh-probe` and `podssh-gsr`:
 through `libbz2-rs-sys` 0.2.7, whose license is bzip2's own (SPDX `bzip2-1.0.6`, permissive, the notice kept).
 `deny.toml` allows it for that crate alone, and `about.toml` accepts it for that crate, so the notices of a release
 carry its text. `cargo deny --locked check licenses bans sources` (0.22.3): bans ok, licenses ok, sources ok.
+
+2026-12-10, the take of `v0.92.0` (`7af2aed`, PodUtils/podcrates#328): each pin of the 66 moved, the lock updated. Two
+changes of podssh: `podssh-relay`'s wrappers of the cleartext road give `pod-relay`'s new types (the attempts of the road
+with its session; `OpenError` for one attempt), and `context::settings` gives `pod-relay` the shape of HTTP/2 that podssh
+chose (`h2_shape`, T-1173). Measured on Linux x86_64: the workspace builds with its tests; `cargo test` of `podssh-relay`,
+`podssh-ws` and `podssh-ssh` passed whole; of `podssh-cli`, each target but `job_far` (3) and `output_full_far` (1), which
+meet the hosted session's own `rm` guard as on `origin/main` (T-1226). The steps that the notes ask of podssh and that the
+record lacked are T-1241 to T-1247; the blocked entries that the tag does not unblock stay so (T-1155, T-1174, T-1179,
+T-1188, T-1228; T-1165 has the crate's half, `pod_session::shell`).
+
 # T-685: The checks of the retired rules: the gate's `CC=/nonexistent` and its steps at a minimum Rust, edition 2021
 
 **Source:** the operator, 2026-11-05: "we use whatever is necessary, including c, zig, modern rust,
@@ -8898,3 +8908,53 @@ address, so that a next failure names its cause. The cause of the one failure st
 failed at once and was kept, or a connect that caddy refused): the job kept no log of squid. Proved: `hostc interop` by
 dispatch on `draft/w-t1204` (`38396da`), ten runs one after another, each passed (runs 48285776426 to 48300293873).
 The client's words for a name of a server that the user names are T-1206.
+
+# T-1244: Two sweeps of a `Keeper`'s sessions, where `pod_session::keep::sweep` is the one task
+
+**Source:** podcrates `v0.92.0` (PodUtils/podcrates#328, COORD-183 of podcrates, section "podssh"; its notes, PodUtils/podcrates:docs/releases/v0.92.0.md), at its take, 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`pod_session::keep::sweep(&keeper, &started)` (PodUtils/podcrates@T-3368) forgets the sessions of a `Keeper` past their deadline; podssh keeps loops of its own for it.
+
+## Premise
+
+`crates/podssh-relay/src/pinggy/far.rs:63` (`far::sweep`, used by the smee, croc, bore and filehost roads) and `crates/podssh-cli/src/node_upgrade/mod.rs:421` (`sweep`). The relay role's (`crates/podssh-relay/src/serve/layer.rs`) goes with the take of `pod-relay-serve` (T-1135), as the role changes for fixes only.
+
+## Approach
+
+Each loop becomes the crate's call, with the same deadline; a test of a session past its deadline forgotten once.
+
+## Prove
+
+`cargo test -p podssh-relay --lib pinggy`; `cargo test -p podssh-cli --lib node_upgrade`.
+
+# T-1247: `share`'s `plain` takes the pipe hint off `read_own`'s words, where `read_own_with(.., Hint::None)` gives none
+
+**Source:** podcrates `v0.92.0` (PodUtils/podcrates#328, COORD-183 of podcrates, section "podssh"; its notes, PodUtils/podcrates:docs/releases/v0.92.0.md), at its take, 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`pod_core::files::read_own_with(path, others, Hint::None)` (PodUtils/podcrates@T-3993, PodUtils/podssh#416 ask 4) reads a file with no hint of a pipe in its words; podssh removes the hint itself.
+
+## Premise
+
+`crates/podssh-cli/src/share/file.rs:173` (`plain`) and its callers; its test in `share/tests.rs`.
+
+## Approach
+
+Call `read_own_with(.., Hint::None)` and drop `plain`; the lines stay word for word.
+
+## Prove
+
+`cargo test -p podssh-cli --lib share`.

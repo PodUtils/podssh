@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1171 entries: 1 open, 18 partial, 23 blocked, 1129 done.**
+**1178 entries: 8 open, 18 partial, 22 blocked, 1130 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 7 | 156 | 167 |
-| P2 | 0 | 11 | 7 | 433 | 451 |
-| P3 | 1 | 3 | 9 | 536 | 549 |
-| **All** | 1 | 18 | 23 | 1129 | 1171 |
+| P2 | 1 | 11 | 6 | 434 | 452 |
+| P3 | 7 | 3 | 9 | 536 | 555 |
+| **All** | 8 | 18 | 22 | 1130 | 1178 |
 
 ## Entries
 
@@ -1179,7 +1179,7 @@ repository and CI).
 | [T-1170](multi.md) | P2 | S | M10 | feature | done | `podssh job events NAME`: JSON lines of a job's states, its child's exit and its forwards |
 | [T-1171](multi.md) | P2 | S | M10 | feature | done | A notification hook when a job reports `blocked`, and OSC 7501 emitted only when asked |
 | [T-1172](copy.md) | P2 | M | M10 | feature | done | An inbox for each session: a terminal or `podssh cp` puts a file on the host and gets its path |
-| [T-1173](ws.md) | P2 | S | M10 | feature | blocked | The client's defaults for a web app's look: a browser-shaped HTTP/2 and Encrypted Client Hello where the host has a record |
+| [T-1173](ws.md) | P2 | S | M10 | feature | done | The client's defaults for a web app's look: a browser-shaped HTTP/2 and Encrypted Client Hello where the host has a record |
 | [T-1174](ws.md) | P2 | M | M10 | feature | blocked | Padding on by default: the e2e record layer uses `pod-shape` |
 | [T-1175](serve.md) | P2 | S | M10 | feature | done | A neutral unit name by default, and `doctor` says what a prober sees of the relay |
 | [T-1176](relay.md) | P2 | M | M10 | feature | done | Rank the relays by client, relay and target: both legs shown, and a rank kept for each target |
@@ -1247,3 +1247,10 @@ repository and CI).
 | [T-1238](ssh.md) | P3 | S | M10 | chore | done | The smaller lines of the eighth outside pass |
 | [T-1239](mesh.md) | P2 | S | M10 | defect | done | The reads that have a bound but still wait on a FIFO with no writer |
 | [T-1240](copy.md) | P1 | S | M10 | defect | done | An SFTP copy waited out its --timeout after its session ended, and a test interrupted a put before any record |
+| [T-1241](multi.md) | P3 | S | M10 | chore | open | `forward open` parses `/proc/net/tcp` itself, where `pod_hostprobe::net::listen` parses it |
+| [T-1242](mesh.md) | P3 | M | M10 | chore | open | `net` reads its document and checks a name with its own code, where `pod_identity::net` and `check_name` do |
+| [T-1243](ws.md) | P3 | S | M10 | chore | open | `delegated.rs` keeps the wire forms of a cover's credential, which `pod_cover::wire` holds |
+| [T-1244](repo.md) | P3 | S | M10 | chore | open | Two sweeps of a `Keeper`'s sessions, where `pod_session::keep::sweep` is the one task |
+| [T-1245](ws.md) | P3 | S | M10 | chore | open | `PIN_HINT` and the hints of a name that did not resolve, which `pod_dns::Unresolved::hints()` gives |
+| [T-1246](relay.md) | P2 | S | M10 | chore | open | `proxy`'s end after the cleartext road reads the road's note words, where `Tried` names the road |
+| [T-1247](repo.md) | P3 | S | M10 | chore | open | `share`'s `plain` takes the pipe hint off `read_own`'s words, where `read_own_with(.., Hint::None)` gives none |

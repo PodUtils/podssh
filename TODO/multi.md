@@ -5917,3 +5917,28 @@ Partial, 2026-12-09, Linux x86_64: `state_of` looks for `status` again after the
 
 2026-12-09, closed: the `macos` job of the gate of `main` at `0f6721b` (run 48378671539, which holds `4ab9b50`) passed
 `job_far` 13 of 13, `events_give_the_states_in_order_and_exit_with_the_status` among them; the job passed whole.
+
+# T-1241: `forward open` parses `/proc/net/tcp` itself, where `pod_hostprobe::net::listen` parses it
+
+**Source:** podcrates `v0.92.0` (PodUtils/podcrates#328, COORD-183 of podcrates, section "podssh"; its notes, PodUtils/podcrates:docs/releases/v0.92.0.md), at its take, 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+podssh keeps its own parser of the far host's `/proc/net/tcp` and `tcp6` rows; podcrates' `pod_hostprobe::net::listen::{parse, parse_with}` (PodUtils/podcrates@T-3691, PodUtils/podssh#406 ask 1) parses them for each project (the owner's ruling "Shared code first").
+
+## Premise
+
+`crates/podssh-cli/src/forward_open/probe.rs:131` (`proc_address`) and `:158` (`proc_row`) read the rows that the far script prints.
+
+## Approach
+
+Parse the rows with `listen::parse_with`; keep the parsers of `ss` and BSD's `netstat` (T-1229), which the crate does not read. The words of a listener and of an unread list stay.
+
+## Prove
+
+`cargo test -p podssh-cli --lib forward_open`; `--test forward_open_session`.

@@ -8758,7 +8758,7 @@ note leaves both hosts. Measured 2026-12-09 at the merge: `cargo test -p podssh-
 
 ## Premise
 
-- Read: `crates/podssh-relay/src/context.rs:93` sets `lease: None` and `crates/podssh-relay/src/context.rs:105` sets
+- Read: `crates/podssh-relay/src/context.rs:93` sets `lease: None` and `crates/podssh-relay/src/context.rs:108` sets
   `session_budget: None`.
 
 ## Approach
@@ -9127,3 +9127,28 @@ that failed says it failed earlier in this run, where it said "within the last 5
 the default gives the SETTINGS of `existing`, as the word does. 5. `tcp-kathmandu` is the operator's: GitHub #410, known
 problem 8. `cargo test -p podssh-cli --lib` (1664 passed), `--test relay_rank` (6), `--test doctor` (13) and
 `--test doctor_tls` (3); clippy and fmt of the gate clean.
+
+# T-1246: `proxy`'s end after the cleartext road reads the road's note words, where `Tried` names the road
+
+**Source:** podcrates `v0.92.0` (PodUtils/podcrates#328, COORD-183 of podcrates, section "podssh"; its notes, PodUtils/podcrates:docs/releases/v0.92.0.md), at its take, 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Since `v0.92.0`, `pod-relay`'s cleartext road gives a `Tried` with `road: Road::Cleartext` in `Failure::attempts`, its error `OpenError::Connect` or `OpenError::Mint`, and `Failure::last()` is that attempt when the road ran (PodUtils/podcrates@T-3982, PodUtils/podssh#415). podssh parses the note's words to learn the relay's answer (T-1195), and each match on the class of a failed open may now see the cleartext attempt last.
+
+## Premise
+
+`crates/podssh-cli/src/cleartext_end.rs:13` (`MARK`) and `:51` (`settle`), called by `proxy`; `failure.last()` at `crates/podssh-cli/src/ssh/transport.rs`, `proxy::sysexit`, `forwarder::fallback::answered` and `http_road`'s `after_relay`.
+
+## Approach
+
+Read the attempt of the cleartext road from `Failure::attempts` by its `road`, and drop the note's parse; check each match on `failure.last()` against a failure whose last attempt is the cleartext road's, in one table test.
+
+## Prove
+
+`cargo test -p podssh-cli --lib cleartext_end`; `--test relay_serve_cleartext`; the table of the class of a failed open.

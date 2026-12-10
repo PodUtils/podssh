@@ -18784,3 +18784,28 @@ read that waited at its open, `read_private_up_to` of `crates/podssh-relay/src/c
 tunnel's token, mux), the draft called pod-core's; it is podssh's own, and the merge opened it through
 `pod_core::files::open_public` (`a_fifo_or_a_device_is_refused_with_no_wait`; `cargo test -p podssh-relay --lib` 88,
 `--test mux` 7, `--test node` 18).
+
+# T-1242: `net` reads its document and checks a name with its own code, where `pod_identity::net` and `check_name` do
+
+**Source:** podcrates `v0.92.0` (PodUtils/podcrates#328, COORD-183 of podcrates, section "podssh"; its notes, PodUtils/podcrates:docs/releases/v0.92.0.md), at its take, 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podssh's `net` has its own reader of the signed net document and its own rule of a name; `pod_identity::net` (feature `net`) reads the document, and `pod_identity::name::check_name` is the one rule of a name (PodUtils/podcrates@T-3368 to PodUtils/podcrates@T-3630, the role's port of GitHub #312). Two copies of one format drift.
+
+## Premise
+
+`crates/podssh-cli/src/net/doc.rs:99` (`NAME_MOST`), `:105` (`check_name`), and its `Doc`; `net/sign.rs` and `net/policy.rs` read it.
+
+## Approach
+
+Take the crate's reader and rule; keep `check_member_name` (lower case alone) as a wrapper over the crate's rule. Each line of a refused document or name stays podssh's words, compared before and after in a table test.
+
+## Prove
+
+`cargo test -p podssh-cli --lib net::`; `--test net`; the documents of the tests read the same by both readers before the old one goes.
