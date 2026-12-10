@@ -59,7 +59,7 @@ pub async fn request(handle: &Handle<Client>, table: &Table, opts: &Options, log
         if !ask(handle, table, forward, log).await {
             if opts.exit_on_forward_failure && opts.forwards_again.is_none() {
                 mark(forward, State::Refused);
-                return Err(HopError::Forward(failed("Error", forward)));
+                return Err(HopError::Forward(failed("Error", table, forward)));
             }
             refused.push(forward);
         }
@@ -98,9 +98,9 @@ pub async fn request(handle: &Handle<Client>, table: &Table, opts: &Options, log
     for forward in refused {
         mark(forward, State::Refused);
         if opts.exit_on_forward_failure {
-            return Err(HopError::Forward(failed("Error", forward)));
+            return Err(HopError::Forward(failed("Error", table, forward)));
         }
-        log.warning(&failed("Warning", forward));
+        log.warning(&failed("Warning", table, forward));
     }
     Ok(())
 }
@@ -164,14 +164,14 @@ pub(crate) async fn ask(handle: &Handle<Client>, table: &Table, forward: &Remote
     // as soon as it answers, before this task reads the answer.
     let early = named(forward);
     // A reason that an earlier request left is not this one's.
-    let _ = crate::outcome::take_debugged();
+    let _ = take_debugged(table);
     if let Some(at) = &early {
         table.lock().unwrap_or_else(|e| e.into_inner()).push(Bound { at: at.clone(), forward: forward.clone() });
     }
     let Some(at) = open_on_server(handle, forward).await else {
         // The reply has no text; a server that has one sends it just before.
-        if let Some(why) = crate::outcome::take_debugged() {
-            reasons().insert(name(forward), why);
+        if let Some(why) = take_debugged(table) {
+            reasons().insert((key(table), name(forward)), why);
         }
         if let Some(at) = early {
             table.lock().unwrap_or_else(|e| e.into_inner()).retain(|b| !(b.at == at && b.forward == *forward));
@@ -211,19 +211,46 @@ fn target_words(forward: &RemoteForward) -> String {
 
 /// OpenSSH's line for a forward that the server refused, with the server's
 /// reason where it sent one (T-1234).
-pub(crate) fn failed(level: &str, forward: &RemoteForward) -> String {
+pub(crate) fn failed(level: &str, table: &Table, forward: &RemoteForward) -> String {
     let line = format!("{level}: {}", refused(forward));
-    match reasons().remove(&name(forward)) {
+    match reasons().remove(&(key(table), name(forward))) {
         Some(why) => format!("{line}: {why}"),
         None => line,
     }
 }
 
-/// The server's reason for each forward that it refused, by name, until the
-/// line of the refusal is made.
-fn reasons() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, String>> {
-    static MAP: std::sync::OnceLock<Mutex<std::collections::HashMap<String, String>>> = std::sync::OnceLock::new();
+/// The server's reason for each forward that it refused, by its connection
+/// and its name, until the line of the refusal is made.
+#[allow(clippy::type_complexity)]
+fn reasons() -> std::sync::MutexGuard<'static, std::collections::HashMap<(usize, String), String>> {
+    static MAP: std::sync::OnceLock<Mutex<std::collections::HashMap<(usize, String), String>>> =
+        std::sync::OnceLock::new();
     MAP.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The connection of `table`: the table is the connection's own, shared by
+/// its handler and its requests, so its place names the connection while it
+/// lives. Another session in the process, as `each` runs them, keeps its own
+/// reasons (T-1234, T-1248).
+fn key(table: &Table) -> usize {
+    Arc::as_ptr(table) as usize
+}
+
+/// The last debug message that the server of `table`'s connection asked to
+/// show, until a request takes it.
+fn debugs() -> std::sync::MutexGuard<'static, std::collections::HashMap<usize, String>> {
+    static MAP: std::sync::OnceLock<Mutex<std::collections::HashMap<usize, String>>> = std::sync::OnceLock::new();
+    MAP.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The server's words of a debug message to show, for the connection of
+/// `table`: where it refuses a request, this is its reason.
+pub(crate) fn debugged(table: &Table, words: String) {
+    debugs().insert(key(table), words);
+}
+
+fn take_debugged(table: &Table) -> Option<String> {
+    debugs().remove(&key(table))
 }
 
 /// OpenSSH's words for a forward that the server refused, with no level, as

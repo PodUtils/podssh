@@ -1141,7 +1141,7 @@ link: the mode at `crates/podssh-cli/src/ssh/persist.rs:38-45` and
 `crates/podssh-ssh/src/persist.rs:103-158`, which asks for the forwards,
 serves `-L` and `-D`, and tells a loss from an end
 (`crates/podssh-ssh/src/persist.rs:62-67`); a refused `-R` asked again in
-`crates/podssh-ssh/src/remote.rs:51-227`, as `Options::forwards_again` says
+`crates/podssh-ssh/src/remote.rs:51-229`, as `Options::forwards_again` says
 (`crates/podssh-ssh/src/options.rs:351-363`), which the loop sets after the
 first loss (`crates/podssh-cli/src/ssh/persist.rs:225-235`); the rule of
 `STEADY` at `crates/podssh-cli/src/ssh/persist.rs:197-203`.
@@ -1516,7 +1516,7 @@ ssh(1), ESCAPE CHARACTERS: `~C` opens a command line that takes `-L`, `-R`,
   OpenSSH. `~#` says closed when no listener of the forward is left.
   `-KR` finds the forward by the port that the server listens on (the one
   it chose for a port of 0) and, when one is given, the address sent
-  (`crates/podssh-ssh/src/remote.rs:242`).
+  (`crates/podssh-ssh/src/remote.rs:269`).
 - The forwards that `~C` adds belong to the connection, and those that it
   stops stay stopped: a new connection of `--persist` asks only for the
   forwards of the command line that `~C` did not stop

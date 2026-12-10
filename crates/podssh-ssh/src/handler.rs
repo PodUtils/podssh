@@ -230,7 +230,7 @@ impl Handler for Client {
     async fn server_debug(&mut self, always_display: bool, message: &str) -> Result<(), Self::Error> {
         if let Some(text) = always_display.then(|| crate::refusal::clean(message)).flatten() {
             self.log.verbose(&format!("the server said: {text}"));
-            self.here.debugged(text);
+            crate::remote::debugged(&self.forwards, text);
         }
         Ok(())
     }

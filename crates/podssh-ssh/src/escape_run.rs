@@ -184,11 +184,11 @@ async fn add_remote(spec: &str, handle: &Handle<Client>, table: Option<&Table>, 
         Ok(true) => log.info("Forwarding port."),
         Ok(false) => {
             crate::remote::mark(&forward, crate::tally::State::Refused);
-            log.warning(&crate::remote::failed("Warning", &forward));
+            log.warning(&crate::remote::failed("Warning", table, &forward));
         }
         Err(_) => log.warning(&format!(
             "{}: no answer of the server within {} s",
-            crate::remote::failed("Warning", &forward),
+            crate::remote::failed("Warning", table, &forward),
             ANSWER_LIMIT.as_secs()
         )),
     }

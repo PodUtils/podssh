@@ -8866,3 +8866,44 @@ resets at once still says `Connection reset by peer` (the kernel drops the unrea
 `net take` of a document with no `.sig` names the missing file and `ssh-keygen -Y sign -n podssh-net`; `net init` and
 `net renew --owner-key` of a key with mode 0644 say `the key file ... can be read by others (mode 0644); using it
 anyway`. Item 8 (the relay role) changed the manual only; COORD-169 is told that a reverse session's end has no line.
+
+# T-1248: The server's reason for a refused `-R` was kept for the process, not for its connection
+
+**Source:** the gate's `macos` job at `eeef077` (run 48425860846, 2026-12-10): `remote::tests::a_refused_forward_says_the_servers_reason` gave the refusal's line with no reason
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+T-1234 ended the line of a refused `-R` with the server's reason, which the server sends as a debug message before the
+refusal. The test of it failed once on macOS: the line came with no reason.
+
+## Premise
+
+`crates/podssh-ssh/src/handler.rs` kept the debug message in the session's outcome record, and `remote::ask` took it
+from there; with no outcome scope, as in the unit tests and in a process with one session, that record is the
+process's. A session beside it (another test, or `podssh each` where a host runs unscoped) clears or takes it first;
+the reasons kept by the forward's name alone (`remote::reasons`) mix two connections the same way.
+
+## Approach
+
+The reason is the connection's: kept by the connection's table of forwards (`remote::Table`), which its handler and its
+requests share, for the debug message and for the reasons by forward.
+
+## Prove
+
+`cargo test -p podssh-ssh --lib` three times (the tests of the lib run side by side); a live `podssh ssh -R` against
+`podssh serve --no-forwarding`.
+
+## Done
+
+2026-12-10, Linux x86_64: `crates/podssh-ssh/src/remote.rs` (`key`, `debugs`, `debugged`, `take_debugged` by the table;
+`reasons` by the table and the forward; `failed` takes the table), `handler.rs` (`server_debug` writes by its table),
+`escape_run.rs` (the table to `failed`), `outcome.rs` (its slot of debug messages gone). Measured: `cargo test -p
+podssh-ssh --lib` 728 passed three times, `escape_run` 2; `cargo test -p podssh-cli --test serve_remote_forward` 6;
+clippy clean. Live: `podssh ssh -R 0:127.0.0.1:22` against `podssh serve --no-forwarding` says `Error: remote port
+forwarding failed for listen port 0: podssh serve: -R localhost:0 refused: --no-forwarding` (255). The macOS job of the
+gate is the proof of the race there.
