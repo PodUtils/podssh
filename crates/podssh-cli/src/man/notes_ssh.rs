@@ -317,15 +317,15 @@ const FIRST: &[&str] = &[
      the servers is new for each run; the end-to-end channel runs to the node's key that the ticket names. The node \
      lets this client's key (see --client-key) in by its allowlist, so --no-e2e is refused (64). The host key is \
      recorded under derp: and the node's key, which stays when the ticket changes. -J, -W, -p, -4, -6, HostName and \
-     --direct cannot go with it. -v says each server tried, and which carried the session. A node that does not answer \
-     in 15 s on any server may be offline: ssh exits 255 with a line that says so.",
+     --direct cannot go with it. -v says each server tried or missed, and which carried the session. A node silent for \
+     15 s may be offline, and a NOT_HERE of its home server says it is: ssh exits 255 with a line that says so.",
     "node://NAME with --derp-ticket TICKET adds the DERP road to the race: the iroh road of --iroh-ticket first, the \
      pair's road 250 ms later, the DERP road 250 ms after that. Each starts at once when the roads before it failed. \
-     The DERP road stops when the node does not answer in 15 s; then the next road starts. The tickets name one node, \
-     or the run is refused (64). The ticket is kept under NAME in the cache (derp-NAME.ticket). A later podssh ssh \
-     node://NAME that gives none dials it only once the roads before it failed. It dials it as the only road, too, \
-     when no pair is stored under NAME: the fallback that podssh takes, which PODSSH_DERP=no turns off. -v says the \
-     order of the roads, and which answered first.",
+     The DERP road stops when the node does not answer in 15 s, or at once at a NOT_HERE of its home server; then the \
+     next road starts. The tickets name one node, or the run is refused (64). The ticket is kept under NAME in the \
+     cache (derp-NAME.ticket). A later podssh ssh node://NAME that gives none dials it only once the roads before it \
+     failed. It dials it as the only road, too, when no pair is stored under NAME: the fallback that podssh takes, \
+     which PODSSH_DERP=no turns off. -v says the order of the roads, and which answered first.",
     "node://NAME of a member of the net that the net names by its key races the roads of the member's record of pkarr \
      too. That needs a build with the iroh road, and comes after the roads of its tickets: once each of them failed \
      (at once, with none), the record is asked, and kept 30 s. Then comes the iroh road at its home relay, and the \

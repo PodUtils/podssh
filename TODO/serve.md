@@ -9384,10 +9384,64 @@ Call `with_bound(FIRST_ANSWER)` where podssh makes the dialer, and drop the time
 one line that says the node is not at its home server, and the code that the manual gives. The test of T-1208 still
 passes: an offline node ends within the bound with a true line.
 
+## Decision
+
+- **Chosen: the bound is the dialer's** (`wait::bounded`, called by `derp::dialer`, the one place where podssh makes a
+  dialer of the DERP road: `derp:TICKET`, its stream, the race of `node://NAME`, the road of a member's record and
+  `road_probe.rs`). `wait::first` is `Dialer::link` and pod-derp's line; podssh's `silent`, `within` and `first_link`
+  are gone. pod-derp's line of the bound is the one of T-1208 ("the node did not answer through SERVER or the servers
+  after it in 15 s: it may be offline"); with one server it now says "or the servers after it" too.
+- **A link after a loss has the bound too.** `with_bound` holds for each `link`, so `wait::carry`'s new links end in
+  15 s as well, where T-1208 left them pod-derp's 6 s at each server with no end. The layer asks again after its
+  backoff (`Next::Retry`) while its window lasts, and each attempt starts at the server of the last connection, so the
+  servers are still tried in turn across attempts. A resume of `node://NAME` had the bound already (`wait::first` in
+  each race).
+- Lost: `link_within(FIRST_ANSWER)` for the first link alone, with `link` unbounded after a loss. It keeps T-1208's
+  rule word for word, but a link after a loss could then wait 6 s at each server of both fleets (over a minute) before
+  the layer's next try or its end; the bound is the same promise for each wait.
+- Lost: keeping podssh's timer beside pod-derp's. Two copies of one bound.
+- **Each `MISSED` event at `-v`:** podssh's glue (`podssh_relay::derp::events`) passes each event of pod-derp to the
+  dialer's `say`, which is `-v` under the node's name; no filter is needed, and a test pins that the glue keeps it.
+- **`NotFound`:** pod-derp's text is the line ("the node is not connected to its DERP server SERVER (NOT_HERE): it is
+  offline, and the other servers cannot reach it"), with podssh's prefix "the DERP road: ". The exit code stays the
+  road's: 255 for `derp:TICKET` (each carriage that fails), 69 for the stream of `each`, `job` and `run`; in the race of
+  `node://NAME` the road fails and the next road starts, as the node may be reached on another road. Lost: pod-core's
+  66 for the class `NotFound`: the manual gives 255 for each end of `derp:TICKET`, and 66 is a missing input file.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib derp_wait` and the test of T-1208 (`--test derp_offline`, or the test that its Done
 names); by hand, `podssh ssh -v NAME` to an offline node: one `MISSED` line for each server, then the end.
+
+## Done
+
+Draft 2026-12-10 (`w-t1263`), UNVERIFIED: nothing was built or run.
+
+- `crates/podssh-cli/src/ssh/derp_wait.rs`: `FIRST_ANSWER` stays (15 s); `bounded` makes a dialer with
+  `with_bound`; `first` is `Dialer::link` with pod-derp's line; `silent`, `within` and `first_link` dropped; `carry` as
+  before.
+- `crates/podssh-cli/src/ssh/derp.rs`: `dialer` calls `wait::bounded(.., wait::FIRST_ANSWER)`; two comments.
+- `crates/podssh-cli/src/ssh/derp_wait_tests.rs`: `the_bound_lets_the_home_server_have_its_whole_wait`,
+  `an_offline_node_at_a_stand_in_server_ends_the_derp_road_at_the_bound` (a dialer of `bounded` with 2 s, three
+  servers: pod-derp's line, `-v` hears the server that the bound cut),
+  `not_here_at_the_home_server_ends_the_derp_road_at_once` (the stand-in's `not_here`: under 2 s, one login, the line and the `NOT_HERE` at `-v`),
+  `each_event_of_the_dialer_reaches_the_lines_of_v`, `the_next_road_is_asked_once_the_derp_road_s_bound_ran_out`:
+  UNVERIFIED.
+- The manual: `crates/podssh-cli/src/man/notes_ssh.rs`, the paragraphs of `derp:TICKET` (-v says each server tried or
+  missed; a `NOT_HERE` of the home server: 255) and of `--derp-ticket` (the road stops at once at a `NOT_HERE`), each
+  reflowed in its lines (the file stays at 500). `docs/cli.md`: the same in the two bullets of the DERP road (one line
+  more there). `docs/STATUS.md`: a row, UNVERIFIED.
+- For the main session:
+  - `cargo todo remap docs/cli.md docs/STATUS.md crates/podssh-cli/src/ssh/derp_wait.rs`
+    `crates/podssh-cli/src/man/notes_ssh.rs` (this entry's Premise cites `derp_wait.rs` at lines that moved or went:
+    `first_link` is gone, so its citation is listed for review).
+  - `cargo test -p podssh-cli --lib derp_wait`, `cargo test -p podssh-cli --lib ssh::derp`,
+    `cargo test -p podssh-cli --test derp_road`, the manual's tests (`cargo test -p podssh-cli --lib man`), clippy
+    `-D warnings` with `--all-targets`, `cargo check --target x86_64-pc-windows-gnu`.
+  - `llms-full.txt` regenerated from the manual (the two paragraphs changed).
+  - A planted defect: `bounded` without `with_bound` makes the offline test run past `OPEN_LIMIT` and fail.
+  - By hand: `podssh ssh -v -i KEY u@derp:TICKET -- true` to a node that stopped: a `DERP server ...` line for each
+    server missed, then the line of the bound at 15 s and 255.
 
 # T-1264: The manual's pager leaves the missing program to pod-manual
 
