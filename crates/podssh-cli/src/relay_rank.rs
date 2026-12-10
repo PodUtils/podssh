@@ -8,11 +8,13 @@
 //! that a cold start or the proxy's state falls on no one host each time.
 //! Beside each, a probe that dials no target gives the relay's own time to
 //! upgrade, so that a line says how much of the time is the target's (T-1176).
+//! The rank is kept for each target, beside the ranks of the others (pod-relay's
+//! `rank::Entry`), and ordered by pod-relay's `rank::order`.
 
 use std::io::Write;
 use std::time::{Duration, Instant};
 
-use podssh_relay::rank::{self, Figures, Probe, Rank};
+use podssh_relay::rank::{self, Entry, Figures, Order, Probe, Rank};
 use podssh_relay::relay::Relay;
 use serde_json::json;
 
@@ -20,6 +22,11 @@ use crate::exitmap::sysexits::EX_UNAVAILABLE;
 use crate::relay_cmd::RelayArgs;
 use crate::relay_rank_legs as legs;
 use crate::relay_settings::Refusal;
+
+// What `--cached` and `podssh status` read of the rank kept.
+#[path = "relay_rank_cached.rs"]
+mod kept_rank;
+pub(crate) use kept_rank::{kept, status_value};
 
 /// The default and the largest `--rounds`.
 const ROUNDS: u32 = 3;
@@ -45,12 +52,23 @@ pub fn run(args: &RelayArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
         // has nothing to forget.
         let had = kept(rank::load()).is_some();
         rank::forget();
-        let said = if had { "the rank kept is forgotten" } else { "no rank is kept; nothing is forgotten" };
+        let said = match had {
+            true => "the rank kept of each target is forgotten",
+            false => "no rank is kept; nothing is forgotten",
+        };
         let _ = writeln!(err, "podssh relay rank: {said}");
         return 0;
     }
     if args.cached {
-        return cached(args.json, out, err);
+        // The rank of the target named, else the default target's, else the newest.
+        let named = match &args.target {
+            Some(_) => match target_of(args) {
+                Ok((host, port)) => Some(podssh_ws::dial::authority(&host, port)),
+                Err(refusal) => return refusal.report("relay", err),
+            },
+            None => None,
+        };
+        return kept_rank::cached(named.as_deref(), args.json, out, err);
     }
     match plan(args, err) {
         Ok(plan) => measure(&plan, args.json, out, err),
@@ -83,11 +101,7 @@ fn number(value: Option<&str>, name: &str, default: u32, max: u32) -> Result<u32
 fn plan(args: &RelayArgs, err: &mut dyn Write) -> Result<Plan, Refusal> {
     let rounds = number(args.rounds.as_deref(), "--rounds", ROUNDS, MAX_ROUNDS)?;
     let count = number(args.count.as_deref(), "--count", COUNT, MAX_COUNT)?;
-    let target = match &args.target {
-        Some(t) => crate::proxy::parse_target(Some(t), None)
-            .map_err(|why| Refusal::usage(format!("rank: --target {t}: {why}")))?,
-        None => (crate::ping::relay::REFERENCE.0.to_string(), crate::ping::relay::REFERENCE.1),
-    };
+    let target = target_of(args)?;
     let (relays, trust) = crate::relay_diag::settings(args)?;
     if relays.explicit {
         return Ok(Plan { hosts: relays.hosts, named: true, trust, target, rounds, count });
@@ -121,6 +135,30 @@ fn plan(args: &RelayArgs, err: &mut dyn Write) -> Result<Plan, Refusal> {
     Ok(Plan { hosts, named: false, trust, target, rounds, count })
 }
 
+/// `--target HOST:PORT`, else `ping`'s reference, GitHub's SSH port.
+fn target_of(args: &RelayArgs) -> Result<(String, u16), Refusal> {
+    match &args.target {
+        Some(t) => crate::proxy::parse_target(Some(t), None)
+            .map_err(|why| Refusal::usage(format!("rank: --target {t}: {why}"))),
+        None => Ok((crate::ping::relay::REFERENCE.0.to_string(), crate::ping::relay::REFERENCE.1)),
+    }
+}
+
+/// The target of a rank with no `--target`, `github.com:22`: the one whose
+/// entry `status`, `doctor` and `relay info` read, as they have no target.
+pub(crate) fn reference_target() -> String {
+    podssh_ws::dial::authority(crate::ping::relay::REFERENCE.0, crate::ping::relay::REFERENCE.1)
+}
+
+/// The entry that orders a run of the default list to `target`, with whose
+/// target it is: its own, else the newest that holds (pod-relay's
+/// `Rank::for_target`), never one of hosts that the user named.
+pub(crate) fn ordering<'a>(kept: &'a Rank, target: &str, egress: &str, now: i64) -> Option<(Order, String, &'a Entry)> {
+    let (which, entry) = kept.for_target(target, now, egress).filter(|(_, e)| !e.named)?;
+    let ranked = kept.by_target.iter().find(|(_, e)| std::ptr::eq(*e, entry)).map(|(t, _)| t.clone())?;
+    Some((which, ranked, entry))
+}
+
 /// The indexes `0..n` in a random order (Fisher and Yates).
 fn shuffled(n: usize) -> Vec<usize> {
     let mut order: Vec<usize> = (0..n).collect();
@@ -143,10 +181,8 @@ pub(crate) fn probe_of(leg: &crate::ping::relay::Leg) -> Probe {
     };
     let ping = crate::ping::stats::Summary::of(&leg.pings).map(|s| s.p50);
     match open {
-        Some(open) => Probe { open_ms: Some(open), ping_ms: ping, why: None },
-        None => {
-            Probe { open_ms: None, ping_ms: None, why: Some(leg.failed.clone().unwrap_or_else(|| "no session".into())) }
-        }
+        Some(open) => Probe { open_ms: Some(open), ping_ms: ping, ..Probe::default() },
+        None => Probe { why: Some(leg.failed.clone().unwrap_or_else(|| "no session".into())), ..Probe::default() },
     }
 }
 
@@ -167,9 +203,9 @@ fn now_ms() -> i64 {
 fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let target = (plan.target.0.as_str(), plan.target.1);
     let shown_target = podssh_ws::dial::authority(target.0, target.1);
+    // Each host's probes, each with its round of the legs where both
+    // sessions opened and the target spoke.
     let mut probes: Vec<Vec<Probe>> = vec![Vec::new(); plan.hosts.len()];
-    // Each host's rounds where both sessions opened and the target spoke.
-    let mut rounds: Vec<Vec<legs::Round>> = vec![Vec::new(); plan.hosts.len()];
     let mut not_probed = 0usize;
     let work = async {
         let deadline = Instant::now() + RUN_LIMIT;
@@ -192,15 +228,15 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
                 tokio::time::sleep(PAUSE).await;
                 let left = deadline.saturating_duration_since(Instant::now());
                 let leg = crate::ping::relay::leg_to_first_byte(host, &plan.trust, target, plan.count as usize);
-                let (probe, up) = match tokio::time::timeout(left, leg).await {
+                let (mut probe, up) = match tokio::time::timeout(left, leg).await {
                     Ok(leg) => (probe_of(&leg), first_of(&leg)),
                     Err(_) => (Probe { why: Some("the run's 10 minutes passed".into()), ..Probe::default() }, None),
                 };
                 let _ = writeln!(err, "{}", probe_line(round, plan.rounds, host, &probe, up, &none));
-                probes[i].push(probe);
                 if let (Ok(lazy), Some((pre, first, full))) = (&none, up) {
-                    rounds[i].push(legs::Round::of(pre, first, *lazy, full));
+                    probe.round = Some(legs::round_of(pre, first, *lazy, full));
                 }
+                probes[i].push(probe);
                 tokio::time::sleep(PAUSE).await;
             }
         }
@@ -214,36 +250,30 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
         .zip(&probes)
         .map(|(host, p)| rank::figures(&podssh_ws::dial::authority(&host.host, host.port), p))
         .collect();
-    let client: legs::Legs =
-        figures.iter().enumerate().filter_map(|(i, f)| Some((f.host.clone(), legs::two(&rounds[i])?))).collect();
-    let old = rank::load();
-    let made = Rank {
-        schema: rank::SCHEMA,
-        made_ms: now_ms(),
-        egress: egress_of(&plan.hosts[0]),
-        target: shown_target,
+    let now = now_ms();
+    let made = Entry {
+        made_ms: now,
         rounds: plan.rounds,
         named: plan.named,
-        hosts: legs::order(figures, &client),
-        // The samples of the races are kept across ranks (T-607), and when
-        // the last background rank was made (T-608).
-        background_ms: old.as_ref().map_or(0, |o| o.background_ms),
-        samples: old.map(|o| o.samples).unwrap_or_default(),
+        hosts: rank::order(figures),
         source: rank::ON_DEMAND.to_string(),
         partial: false,
     };
+    let egress = egress_of(&plan.hosts[0]);
     let opened = made.first().is_some();
     // A run in which no host opened says nothing of the hosts that the rank
     // kept: it stays (T-1217), where this run took its place.
-    let kept = if opened { rank::save(&made).map(|_| true) } else { Ok(false) };
+    let kept = match opened {
+        true => rank::save(&with_entry(rank::load(), &egress, &shown_target, made.clone(), now)).map(|_| true),
+        false => Ok(false),
+    };
     if json {
-        let mut doc = rank_json(&made, now_ms());
-        legs::add_to_json(&mut doc, &client);
+        let mut doc = rank_json(&made, &shown_target, &egress, now);
         doc["not_probed"] = json!(not_probed);
         doc["kept"] = json!(matches!(kept, Ok(true)));
         let _ = writeln!(out, "{doc}");
     } else {
-        for line in rank_lines_with(&made, &client) {
+        for line in rank_lines(&made) {
             let _ = writeln!(out, "{line}");
         }
     }
@@ -252,7 +282,9 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
     }
     match &kept {
         Ok(true) => {
-            let _ = writeln!(err, "podssh relay rank: kept in the cache; it holds 24 h for this egress");
+            let hours = rank::HOLDS.as_secs() / 3600;
+            let said = format!("kept in the cache; it holds {hours} h for this egress, to {shown_target}");
+            let _ = writeln!(err, "podssh relay rank: {said}");
         }
         Ok(false) => {
             let _ = writeln!(err, "podssh relay rank: not kept, as no host opened; the rank kept before stays");
@@ -267,6 +299,21 @@ fn measure(plan: &Plan, json: bool, out: &mut dyn Write, err: &mut dyn Write) ->
         let _ = writeln!(err, "podssh relay rank: no relay host opened a session");
         EX_UNAVAILABLE
     }
+}
+
+/// The rank of the file with `entry` for `target`: the file's other targets
+/// stay where it is of this egress; the samples of the races (T-607) and when
+/// the last background rank was made (T-608) stay in any case.
+fn with_entry(old: Option<Rank>, egress: &str, target: &str, entry: Entry, now: i64) -> Rank {
+    let mut made = match old {
+        Some(old) if old.is_for(egress) => old,
+        old => {
+            let (samples, background_ms) = old.map(|o| (o.samples, o.background_ms)).unwrap_or_default();
+            Rank { schema: rank::SCHEMA, egress: egress.to_string(), samples, background_ms, ..Rank::default() }
+        }
+    };
+    made.put(target, entry, now);
+    made
 }
 
 /// The upgrade of a leg that opened, in ms, or why it did not open.
@@ -317,120 +364,54 @@ fn ms(value: Option<f64>) -> String {
     value.map_or_else(|| "-".into(), |v| format!("{v:.0}"))
 }
 
-/// The lines of a rank, best first.
-pub(crate) fn rank_lines(made: &Rank) -> Vec<String> {
-    rank_lines_with(made, &legs::Legs::new())
-}
-
-/// The lines of a rank with the client leg of each host that a run measured
-/// (the cache keeps the whole session's figures alone).
-fn rank_lines_with(made: &Rank, client: &legs::Legs) -> Vec<String> {
+/// The lines of a rank, best first, each with its legs where they were
+/// measured.
+pub(crate) fn rank_lines(made: &Entry) -> Vec<String> {
     let mut lines = Vec::new();
     for (i, h) in made.hosts.iter().enumerate() {
         let why = h.why.as_deref().map(|w| format!("; {w}")).unwrap_or_default();
-        let two = legs::words(h, client);
         lines.push(format!(
-            "{:>2} {}: opened {} of {}, open p50 {} ms, p95 {} ms{two}, ping p50 {} ms{why}",
+            "{:>2} {}: opened {} of {}, open p50 {} ms, p95 {} ms{}, ping p50 {} ms{why}",
             i + 1,
             h.host,
             h.opened,
             h.tries,
             ms(h.open_p50_ms),
             ms(h.open_p95_ms),
+            legs::words(h),
             ms(h.ping_p50_ms)
         ));
     }
     lines
 }
 
-/// A rank as one JSON object.
-pub(crate) fn rank_json(made: &Rank, now: i64) -> serde_json::Value {
-    json!({
+/// The rank of `target` as one JSON object; `egress` is the file's.
+pub(crate) fn rank_json(made: &Entry, target: &str, egress: &str, now: i64) -> serde_json::Value {
+    let mut doc = json!({
         "schema": 1,
         "podssh": crate::help::version(),
         "made_ms": made.made_ms,
         "age_s": made.age(now).map(|a| a.as_secs()),
-        "egress": made.egress,
-        "target": made.target,
+        "egress": egress,
+        "target": target,
         "rounds": made.rounds,
         "named": made.named,
         "source": source(made),
         "partial": made.partial,
+        "basis": made.basis().word(),
         "hosts": made.hosts,
-    })
+    });
+    legs::null_legs(&mut doc);
+    doc
 }
 
 /// Who made a rank: `relay rank`, or `background` (T-608).
-fn source(made: &Rank) -> &'static str {
+fn source(made: &Entry) -> &'static str {
     if made.background() {
         rank::BACKGROUND
     } else {
         rank::ON_DEMAND
     }
-}
-
-/// `--cached`: the rank kept, its age and whether it holds for this egress,
-/// with no connection.
-fn cached(json: bool, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let Some(kept) = kept(rank::load()) else {
-        // Nothing was asked of a host, so 69 is not its word; as `--forget` does, 0 (T-1219).
-        let _ = writeln!(err, "podssh relay rank: no rank is kept; `podssh relay rank` measures and keeps one");
-        if json {
-            let _ = writeln!(out, "null");
-        }
-        return 0;
-    };
-    let now = now_ms();
-    let here = egress_of(&Relay { host: podssh_relay::relay::default_relay_host().to_string(), port: 443 });
-    let holds = kept.holds(now, &here);
-    if json {
-        let mut doc = rank_json(&kept, now);
-        doc["this_egress"] = json!(kept.egress == here);
-        doc["holds"] = json!(holds);
-        let _ = writeln!(out, "{doc}");
-        return 0;
-    }
-    let age = kept.age(now).map_or_else(|| "later than this host's clock says it is now".into(), ago);
-    let whose = if kept.egress == here { "this egress" } else { "another egress" };
-    let state = if holds { "it holds" } else { "it no longer holds; `podssh relay rank` measures again" };
-    let by = match (kept.background(), kept.partial) {
-        (true, true) => " in a session's background, of part of its hosts so far",
-        (true, false) => " in a session's background",
-        _ => "",
-    };
-    let _ =
-        writeln!(out, "rank of {} hosts to {}, made {age}{by}, for {whose}: {state}", kept.hosts.len(), kept.target);
-    for line in rank_lines(&kept) {
-        let _ = writeln!(out, "{line}");
-    }
-    0
-}
-
-/// A rank that the file holds: one with hosts and a time it was made. A file
-/// of the samples alone, or of another form whose fields all fell to their
-/// defaults, holds none (T-1017).
-pub(crate) fn kept(rank: Option<Rank>) -> Option<Rank> {
-    rank.filter(|rank| !rank.hosts.is_empty() && rank.made_ms > 0)
-}
-
-/// The rank kept, for `podssh status` (T-606), with no connection: its age,
-/// whether it is of this egress and still holds, its first host that
-/// opened and how many it ranks; null with none.
-pub(crate) fn status_value() -> serde_json::Value {
-    let Some(kept) = kept(rank::load()) else { return serde_json::Value::Null };
-    let now = now_ms();
-    let here = egress_of(&Relay { host: podssh_relay::relay::default_relay_host().to_string(), port: 443 });
-    json!({
-        "age_s": kept.age(now).map(|a| a.as_secs()),
-        "this_egress": kept.egress == here,
-        "holds": kept.holds(now, &here),
-        "named": kept.named,
-        "target": kept.target,
-        "source": source(&kept),
-        "partial": kept.partial,
-        "first": kept.first().map(|h| h.host.clone()),
-        "hosts": kept.hosts.len(),
-    })
 }
 
 /// `12 min ago`, `3 h ago`.

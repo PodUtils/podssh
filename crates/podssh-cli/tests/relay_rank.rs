@@ -168,7 +168,8 @@ fn the_rank_puts_the_fast_host_first_and_keeps_it() {
         "the first byte and the upgrade with no target in each line of a host that opened: {stderr}"
     );
     assert_eq!(stderr.matches("rank 3/3 ").count(), 3, "a line for each probe: {stderr}");
-    assert!(stderr.contains("kept in the cache; it holds 24 h for this egress"), "{stderr}");
+    // The figures of a target hold 4 h (pod-relay's rank::HOLDS since podcrates v0.93.0; 24 h before).
+    assert!(stderr.contains(&format!("kept in the cache; it holds 4 h for this egress, to {target}")), "{stderr}");
     // The file: private, with no token.
     let files = found(&s.home, "relay-rank.json");
     assert_eq!(files.len(), 1, "{files:?}");
@@ -179,7 +180,10 @@ fn the_rank_puts_the_fast_host_first_and_keeps_it() {
         assert_eq!(std::fs::metadata(&files[0]).unwrap().permissions().mode() & 0o777, 0o600);
     }
     let doc: serde_json::Value = serde_json::from_str(&kept).unwrap();
-    assert_eq!((doc["named"].as_bool(), doc["egress"].as_str()), (Some(true), Some("direct")), "{kept}");
+    // A rank for each target (pod-relay's by_target): this run's alone.
+    let entry = &doc["by_target"][target.as_str()];
+    assert_eq!((entry["named"].as_bool(), doc["egress"].as_str()), (Some(true), Some("direct")), "{kept}");
+    assert_eq!(doc["by_target"].as_object().map(|m| m.len()), Some(1), "{kept}");
     for file in std::fs::read_dir(files[0].parent().unwrap()).unwrap().flatten() {
         let name = file.file_name().into_string().unwrap();
         if name.starts_with("relay-token-") {
@@ -201,6 +205,7 @@ fn the_rank_puts_the_fast_host_first_and_keeps_it() {
     let out = ran(relay(&s.home, &words(&["rank", "--cached", "--json"])));
     let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("one JSON object");
     assert_eq!((doc["holds"].as_bool(), doc["hosts"][0]["host"].as_str()), (Some(true), Some(fast.as_str())));
+    assert_eq!(doc["target"].as_str(), Some(target.as_str()), "{doc}");
     // podssh status names it, with no connection.
     let mut status = podssh(&s.home, &words(&["status"]));
     status.env("PODSSH_OFFLINE", "1");
@@ -321,8 +326,8 @@ fn a_race_keeps_a_sample_of_each_host_that_opened() {
     assert!(fast_ms.is_some() && slow_ms.is_some(), "a sample of each: {doc}");
     assert!(slow_ms.unwrap() - fast_ms.unwrap() >= 500.0, "the slow one's 600 ms: {doc}");
     assert_eq!(doc["samples"][&fast][0]["egress"], "direct", "{doc}");
-    // No rank was made: the file holds the samples alone, and nothing holds.
-    assert!(doc["hosts"].as_array().is_none_or(|h| h.is_empty()), "{doc}");
+    // No rank was made: the file holds the samples alone, a rank of no target.
+    assert!(doc["by_target"].as_object().is_none_or(|m| m.is_empty()), "{doc}");
     // status says which order a run of the default list takes: the samples,
     // or none with PODSSH_RELAY_RANK=no.
     let order = |off: bool| {

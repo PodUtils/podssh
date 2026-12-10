@@ -434,10 +434,10 @@ the next.
 
 `podssh relay rank` (T-606) measures each host of the default list's pool
 from this host, on demand, one at a time: rounds of a session to
-`github.com:22` each, timed from the dial to the upgrade, and kept in the
-cache as `relay-rank.json` for 24 h for the egress that measured it. The
-order is the share of failed probes, then the median time to open, then the
-p95, a tie within 50 ms or 10 % kept in the order given. It is a measure of
+`github.com:22` (`--target`) each, timed to the upgrade with both legs
+(T-1176), kept as `relay-rank.json`, a rank for each target, 4 h for its
+egress. The order (pod-relay's): failed probes, both legs (else the time to
+open), the p95; a tie within 50 ms or 10 % keeps the order given. It is a measure of
 this host's path, which `/relays.json`'s rank is not (see "Relay facts for a
 client that selects a relay"), and podssh makes no rank unasked unless
 `RelayRank auto` asks (Q89, T-608, below).
@@ -452,7 +452,7 @@ file; where no rank holds, they order the pool. They cost no connection. A
 list that the user named keeps its order. `PODSSH_RELAY_RANK=no`, or the
 settings file's `RelayRank no`, gives the pool's order of `/relays.json`, as
 before; a variable that is set, and not empty, wins over the file.
-`podssh status` gives `relay_order` (`rank`, `samples`, `pool` or `off`),
+`podssh status` gives `relay_order` (`rank`, `rank of another target`, `samples`, `pool` or `off`),
 and `podssh doctor` a line `rank` with the list in that order; so does
 `podssh relay info`, after the relay's pool, and its `--json` gives
 `relay_order` and `relay_list` beside `pool_order` (T-618).
@@ -460,7 +460,7 @@ and `podssh doctor` a line `rank` with the list in that order; so does
 A rank in a session's background (T-608) comes only when the user asks for
 it, with the settings file's `RelayRank auto` or `PODSSH_RELAY_RANK=auto`;
 never by default (Q89). Then a session of `podssh ssh` that the default list
-carries, when no rank holds for this egress, probes the default host and the
+carries, when no rank of `github.com:22` holds for this egress, probes the default host and the
 hosts of its pool in the relay's order, 8 at most in a day, in its own
 process, one at a time: the first after the session ran 60 s, then one each
 10 s at most, none while a race of relay hosts runs (`open` counts the races
@@ -474,7 +474,7 @@ after each probe with the source `background`, and the default list takes
 it as it takes one of `relay rank`; a session that ended first leaves it
 partial, and the next session of the day goes on with the hosts that it
 lacks, never one twice. A rank that holds, of either source, makes no new
-one: at most once a day for each egress. `podssh proxy`, `pipe`, `cp` and
+one, nor a day after the last background probe of the egress: at most once a day for each egress. `podssh proxy`, `pipe`, `cp` and
 the other commands make none, nor a list that the user named.
 `podssh status` gives `relay_rank_auto` (`asked`, `by`, `last_ms`,
 `last_age_s`, `partial`) and the rank's `source`; `podssh doctor`'s line

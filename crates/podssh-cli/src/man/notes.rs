@@ -336,8 +336,10 @@ const STATUS: &[&str] = &[
      variable, HOST:PORT and the kind, http or socks5), offline, attachment, stdin_tty and stdout_tty; host for a \
      destination (its name in known_hosts, whether a key is recorded, the key types); session_log, relay_failures \
      and relay_opened (the relay hosts tried last and first: road, host, ago_s, and the reason or the opens), \
-     relay_rank (the rank kept: age_s, this_egress, holds, named, target, source, relay rank or background, partial, first \
-     and hosts; null with none), relay_order (rank, samples, pool or off); relay_rank_auto (whether a setting asks \
+     relay_rank (the rank kept of github.com:22, else the newest: age_s, this_egress, holds, named, target, source, \
+     relay rank or background, partial, first, hosts, and targets, how many targets have a rank; null with none), \
+     relay_order (of a run to github.com:22: rank, rank of another target, samples, pool or off); relay_rank_auto \
+     (whether a setting asks \
      for a rank in a session's background and which one, and when the last was made: asked, by, last_ms, last_age_s, \
      partial), open_files (soft, hard, at_start, raised, refused: the limit of open files, which podssh raises at \
      start; null on Windows), and pairs: each stored pair's label, when it expires, whether it expired, and \

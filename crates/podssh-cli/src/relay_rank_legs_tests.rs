@@ -1,74 +1,101 @@
+use podssh_relay::rank;
+
 use super::*;
 
-fn host(name: &str, p50: Option<f64>, opened: u32) -> Figures {
-    Figures { host: name.into(), tries: 3, opened, open_p50_ms: p50, open_p95_ms: p50, ping_p50_ms: None, why: None }
+/// A host whose time to open is `p50` (its p95 too), with the legs `legs`.
+fn host(name: &str, p50: Option<f64>, opened: u32, legs: Option<(f64, f64)>) -> Figures {
+    Figures {
+        host: name.into(),
+        tries: 3,
+        opened,
+        open_p50_ms: p50,
+        open_p95_ms: p50,
+        client_leg_ms: legs.map(|l| l.0),
+        target_leg_ms: legs.map(|l| l.1),
+        ..Figures::default()
+    }
 }
 
 fn names(hosts: &[Figures]) -> Vec<&str> {
     hosts.iter().map(|h| h.host.as_str()).collect()
 }
 
-/// One table for the order (T-1176): the whole session decides, and the
-/// client leg breaks a tie of the totals alone.
+/// One table for the order of a rank, pod-relay's `rank::order` as `relay
+/// rank` gives it (T-1176, T-3695): the two legs together where each host
+/// that opened has them, else the time to open; a tie keeps the order that
+/// the hosts were listed in; a host that failed goes last. podssh's own tie
+/// by the client leg went with the take of podcrates v0.93.0: the legs order
+/// the hosts themselves.
 #[test]
-fn the_total_orders_and_the_client_leg_breaks_a_tie() {
-    let near = |pairs: &[(&str, f64)]| {
-        pairs.iter().map(|(h, v)| (h.to_string(), Two { client: *v, target: 0.0 })).collect::<Legs>()
-    };
-    let cases: [(&str, Vec<Figures>, Legs, [&str; 3]); 4] = [
+fn the_legs_order_where_each_host_has_them_and_a_tie_keeps_the_list() {
+    let cases: [(&str, Vec<Figures>, [&str; 3]); 5] = [
         (
-            "totals apart: the client leg does not move them",
-            vec![host("a", Some(900.0), 3), host("b", Some(300.0), 3), host("c", Some(600.0), 3)],
-            near(&[("a", 5.0), ("b", 200.0), ("c", 100.0)]),
+            "the target leg counts: the slower open is the nearer session",
+            vec![
+                host("a", Some(300.0), 3, Some((100.0, 400.0))),
+                host("b", Some(500.0), 3, Some((100.0, 50.0))),
+                host("c", Some(400.0), 3, Some((150.0, 200.0))),
+            ],
             ["b", "c", "a"],
         ),
         (
-            "a tie of the totals: the nearer host first",
-            vec![host("a", Some(500.0), 3), host("b", Some(501.0), 3), host("c", Some(900.0), 3)],
-            near(&[("a", 200.0), ("b", 7.0), ("c", 1.0)]),
-            ["b", "a", "c"],
+            "a host with no legs: the time to open orders each host",
+            vec![
+                host("a", Some(900.0), 3, Some((5.0, 5.0))),
+                host("b", Some(300.0), 3, None),
+                host("c", Some(600.0), 3, Some((1.0, 1.0))),
+            ],
+            ["b", "c", "a"],
         ),
         (
-            "a tie with no client figure: the measured one first",
-            vec![host("a", Some(500.0), 3), host("b", Some(500.0), 3), host("c", Some(900.0), 3)],
-            near(&[("b", 50.0)]),
-            ["b", "a", "c"],
+            "a tie of the legs, and of the p95 of the time to open, keeps the list's order",
+            vec![
+                host("a", Some(500.0), 3, Some((200.0, 300.0))),
+                host("b", Some(510.0), 3, Some((7.0, 494.0))),
+                host("c", Some(900.0), 3, Some((400.0, 500.0))),
+            ],
+            ["a", "b", "c"],
         ),
         (
-            "a host that failed stays last, whatever its client leg",
-            vec![host("a", None, 0), host("b", Some(500.0), 3), host("c", Some(700.0), 3)],
-            near(&[("a", 1.0), ("b", 90.0), ("c", 80.0)]),
+            "a tie of the time to open keeps the list's order",
+            vec![host("a", Some(500.0), 3, None), host("b", Some(501.0), 3, None), host("c", Some(900.0), 3, None)],
+            ["a", "b", "c"],
+        ),
+        (
+            "a host that failed stays last, whatever its figures",
+            vec![
+                host("a", None, 0, Some((1.0, 1.0))),
+                host("b", Some(500.0), 3, Some((90.0, 10.0))),
+                host("c", Some(700.0), 3, Some((80.0, 300.0))),
+            ],
             ["b", "c", "a"],
         ),
     ];
-    for (what, hosts, client, want) in cases {
-        assert_eq!(names(&order(hosts, &client)), want, "{what}");
+    for (what, hosts, want) in cases {
+        assert_eq!(names(&rank::order(hosts)), want, "{what}");
     }
 }
 
-/// A chain of ties does not carry a slow host above a fast one (T-1216):
-/// each run is measured from its fastest host. 224 and 287 are 63 ms and 28 %
-/// apart, so 287 never goes before 224, whatever its client leg; 240 is in
-/// the run of 224 and goes by its client leg.
+/// A chain of ties does not carry a slow host above a fast one (T-1216,
+/// PodUtils/podssh#419): each run is measured from its fastest host. 224 and
+/// 287 are 63 ms and 28 % apart, so 287 never goes before 224; 240 and 260
+/// are in the run of 224 and keep the list's order.
 #[test]
 fn a_chain_of_ties_moves_no_host_past_one_much_faster() {
     let hosts = vec![
-        host("slow", Some(287.0), 3),
-        host("middle", Some(260.0), 3),
-        host("near", Some(240.0), 3),
-        host("fast", Some(224.0), 3),
+        host("slow", Some(287.0), 3, None),
+        host("middle", Some(260.0), 3, None),
+        host("near", Some(240.0), 3, None),
+        host("fast", Some(224.0), 3, None),
     ];
-    let client: Legs = [("slow", 1.0), ("middle", 2.0), ("near", 3.0), ("fast", 50.0)]
-        .iter()
-        .map(|(h, v)| (h.to_string(), Two { client: *v, target: 0.0 }))
-        .collect();
-    let got = order(hosts, &client);
+    let got = rank::order(hosts);
     assert_eq!(names(&got), ["middle", "near", "fast", "slow"]);
     // No host before another whose median is lower by more than the tie.
+    let tied = |a: f64, b: f64| (a - b).abs() < rank::TIE_MS.max(rank::TIE_SHARE * a.max(b));
     for (i, a) in got.iter().enumerate() {
         for b in &got[i + 1..] {
             let (pa, pb) = (a.open_p50_ms.unwrap(), b.open_p50_ms.unwrap());
-            assert!(pa <= pb || tied(b, a), "{} ({pa}) before {} ({pb})", a.host, b.host);
+            assert!(pa <= pb || tied(pa, pb), "{} ({pa}) before {} ({pb})", a.host, b.host);
         }
     }
 }
@@ -80,46 +107,44 @@ fn a_chain_of_ties_moves_no_host_past_one_much_faster() {
 fn the_relay_s_answer_is_the_faster_upgrade() {
     // Connect and TLS 200, the first byte at 600; the lazy upgrade 900, the
     // full one 150: the open is 350.
-    let round = Round::of(200.0, 600.0, 900.0, 150.0);
-    assert_eq!(round, Round { pre: 200.0, first: 600.0, up: 150.0 });
-    let t = two(&[round]).unwrap();
-    assert!(t.client <= 350.0, "{t:?}");
-    assert_eq!(t, Two { client: 350.0, target: 250.0 });
+    let round = round_of(200.0, 600.0, 900.0, 150.0);
+    assert_eq!(round, Round { pre_ms: 200.0, first_ms: 600.0, up_ms: 150.0 });
+    let (client, target) = rank::legs(&[round]).unwrap();
+    assert!(client <= 350.0, "{client}");
+    assert_eq!((client, target), (350.0, 250.0));
 }
 
-/// The target leg is the difference of the upgrades alone: a first probe's
-/// cold DNS and TLS do not make it 0 (a live run of 2026-12-09).
+/// The target leg is what the target adds to its first byte after each
+/// session's TLS: a first probe's cold DNS and TLS do not make it 0 (a live
+/// run of 2026-12-09).
 #[test]
 fn the_target_leg_is_what_the_target_adds_to_its_first_byte() {
-    assert_eq!(median(&[]), None);
-    assert_eq!(median(&[3.0, 1.0, 2.0]), Some(2.0));
-    assert_eq!(median(&[4.0, 1.0, 3.0, 2.0]), Some(2.0));
     // Each round: connect and TLS, the first byte, the upgrade with no
     // target. The path drifts between rounds (100, then 500, then 120);
     // what follows each session's TLS does not.
-    let r = |pre, first, up| Round { pre, first, up };
+    let r = |pre, first, up| round_of(pre, first, up, f64::INFINITY);
     let rounds = [r(100.0, 350.0, 30.0), r(500.0, 760.0, 40.0), r(120.0, 370.0, 30.0)];
-    assert_eq!(two(&rounds), Some(Two { client: 150.0, target: 220.0 }));
+    assert_eq!(rank::legs(&rounds), Some((150.0, 220.0)));
     // A first byte before the upgrade with no target: no target leg below 0.
-    assert_eq!(two(&[r(100.0, 120.0, 30.0)]), Some(Two { client: 130.0, target: 0.0 }));
+    assert_eq!(rank::legs(&[r(100.0, 120.0, 30.0)]), Some((130.0, 0.0)));
     // No round (a target that does not speak first): no legs.
-    assert_eq!(two(&[]), None);
-    let legs: Legs = [("a".to_string(), Two { client: 90.0, target: 210.0 })].into();
-    assert_eq!(words(&host("a", Some(300.0), 3), &legs), ", client leg 90 ms, target leg 210 ms");
-    assert_eq!(words(&host("b", Some(300.0), 3), &legs), "");
+    assert_eq!(rank::legs(&[]), None);
+    let measured = host("a", Some(300.0), 3, Some((90.0, 210.0)));
+    assert_eq!(words(&measured), ", client leg 90 ms, target leg 210 ms");
+    assert_eq!(words(&host("b", Some(300.0), 3, None)), "");
 }
 
 #[test]
 fn the_json_has_both_legs_of_each_host() {
     let mut doc = serde_json::json!({ "hosts": [
-        { "host": "a", "open_p50_ms": 300.0 },
+        { "host": "a", "open_p50_ms": 300.0, "client_leg_ms": 90.0, "target_leg_ms": 210.0 },
         { "host": "b", "open_p50_ms": null },
     ] });
-    let legs: Legs = [("a".to_string(), Two { client: 90.0, target: 210.0 })].into();
-    add_to_json(&mut doc, &legs);
+    null_legs(&mut doc);
     assert_eq!(doc["hosts"][0]["client_leg_ms"], 90.0);
     assert_eq!(doc["hosts"][0]["target_leg_ms"], 210.0);
-    assert!(doc["hosts"][1]["client_leg_ms"].is_null() && doc["hosts"][1]["target_leg_ms"].is_null());
+    let b = doc["hosts"][1].as_object().unwrap();
+    assert!(b["client_leg_ms"].is_null() && b["target_leg_ms"].is_null(), "{doc}");
 }
 
 /// A session to another target than the rank's is told; the same target,
