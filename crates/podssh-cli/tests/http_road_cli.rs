@@ -13,11 +13,16 @@
 //! its forward check took; and what `doctor --stream` measured of a proxy
 //! that caps bodies sizes the road's batches under that cap, so that a
 //! session passes where batches of the default size would be refused.
+//! A proxy's page, at CONNECT and at the upgrade, in each command's lines
+//! (`proxy_pages`, T-1274).
 //!
 //!     cargo test -p podssh-cli --test http_road_cli
 
 mod cloud_support;
 mod http_road_cli_support;
+// A proxy's page at CONNECT and at the upgrade, against each command's line (T-1274).
+mod proxy_pages;
+mod refusing_proxy;
 mod ssh_harness;
 mod throughput_harness;
 

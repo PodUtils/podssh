@@ -7,7 +7,10 @@
 //! that names no proxy and no upgrade (the live relay's `blocked address
 //! range`). Any other page with a status of a refusal came from the way:
 //! podssh says it as the way's, as the manual calls it, and echoes no HTML.
+//! A tag of markup, and the words of a page, are `podssh_ws::text`'s, the
+//! one rule of a proxy's answer at CONNECT and at the upgrade (T-1274).
 
+use podssh_ws::text::{markup, PROXY_PAGE};
 use podssh_ws::ConnectError;
 
 use super::{is_policy_refusal, Failure, OpenError};
@@ -58,9 +61,20 @@ pub fn line(source: Source, status: u16, body: &str) -> Option<String> {
 const UPGRADE: &str = "the WebSocket upgrade";
 const REQUEST: &str = "the HTTP road's request";
 
+/// What a refused upgrade says where no `Failure` holds it: the leg of
+/// `ping` and of `relay rank`'s probes (T-1274), by its source as [`told`]
+/// says it in each other command; the relay's own refusal in `pod-ws`'s
+/// words, with no page of markup.
+pub fn upgrade(status: u16, body: &str) -> String {
+    match line(source(status, body), status, body) {
+        Some(ours) => ours,
+        None => podssh_ws::text::said(&ConnectError::Refused { status, body: body.to_string() }),
+    }
+}
+
 /// [`line`] of a refusal of `what`.
 fn said(what: &str, source: Source, status: u16, body: &str) -> Option<String> {
-    let way = format!("the way refused {what} with a page of the proxy's (HTTP {status})");
+    let way = format!("the way refused {what} with {PROXY_PAGE} (HTTP {status})");
     match source {
         Source::Relay => None,
         Source::Access => Some(format!("Cloudflare Access refused {what} (HTTP {status}) before the relay saw it")),
@@ -126,11 +140,6 @@ pub fn note(note: &str) -> String {
         }
     }
     note.to_string()
-}
-
-/// Whether `text` holds a tag of markup: no word of the relay does.
-fn markup(text: &str) -> bool {
-    text.find('<').is_some_and(|open| text[open..].contains('>'))
 }
 
 /// Whether `body` names a proxy or the upgrade, which the relay's policy

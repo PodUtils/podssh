@@ -371,9 +371,9 @@ pub(crate) fn way_refused(missed: &Missed) -> bool {
     })
 }
 
-/// One line of the opener on stderr.
+/// One line of the opener on stderr, with no page of a proxy's (T-1274).
 fn say(err: &mut dyn Write, note: &str) {
-    let _ = writeln!(err, "podssh: {note}");
+    let _ = writeln!(err, "podssh: {}", podssh_ws::text::pages_said(note));
 }
 
 /// Whether the first link could not connect at all to the one relay host
@@ -400,7 +400,8 @@ pub(crate) fn dead_alone(relays: &RelayList, missed: &Missed) -> bool {
 fn refused(relays: &RelayList, missed: &Missed, dialer: &Dialer, at: &str, err: &mut dyn Write) -> Option<i32> {
     // A proxy's page is said as the way's, with no word of it (T-1258).
     let said = podssh_relay::forward_layer::missed_lines(missed, dialer.target());
-    let lines: Vec<String> = said.iter().map(|line| podssh_ws::text::plain(line)).collect();
+    let shown = |line: &String| podssh_ws::text::pages_said(&podssh_ws::text::plain(line));
+    let lines: Vec<String> = said.iter().map(shown).collect();
     if (missed.is_final() || dead_alone(relays, missed)) && !way_refused(missed) {
         for line in &lines {
             let _ = writeln!(err, "podssh: {line}");

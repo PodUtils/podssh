@@ -82,8 +82,16 @@ pub fn words(failure: &Failure, target: &str) -> Vec<String> {
 fn word(failure: &Failure, line: &str) -> String {
     let line = strict_said(&named(line));
     let line = connects(failure).fold(line, |line, error| told(&line, error));
-    // A dial's error of I/O ends in Rust's "(os error N)" inside the crate's line.
-    podssh_ws::text::plain(&line)
+    // A dial's error of I/O ends in Rust's "(os error N)" inside the crate's
+    // line; a proxy's page of markup is no word of the line (T-1274).
+    podssh_ws::text::pages_said(&podssh_ws::text::plain(&line))
+}
+
+/// A line of `pod-relay`'s as a note says it, and as [`Heard::words`] holds
+/// it against what a note said: podssh's variables, a refusal of strict as
+/// strict's, no "(os error N)" and no page of markup (T-1274).
+fn shown(line: &str) -> String {
+    podssh_ws::text::pages_said(&podssh_ws::text::plain(&strict_said(&named(line))))
 }
 
 /// `line` with podssh's variables in the place of the crate's generic words.
@@ -124,7 +132,7 @@ impl Heard {
     /// It is kept only with `shown`: a note that the log level hides leaves
     /// its line to the end (`-o LogLevel=ERROR`).
     pub fn say(&self, note: &str, shown: bool) -> String {
-        let words = podssh_ws::text::plain(&strict_said(&named(&way::note(note))));
+        let words = shown(&way::note(note));
         if shown {
             self.0.lock().unwrap_or_else(|e| e.into_inner()).push(words.clone());
         }
@@ -139,7 +147,7 @@ impl Heard {
     /// (`-o LogLevel=ERROR`) the end says every host.
     pub fn words(&self, failure: &Failure, target: &str) -> Vec<String> {
         let said = self.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let unsaid = |line: &String| !said.contains(&podssh_ws::text::plain(&named(line)));
+        let unsaid = |line: &String| !said.contains(&shown(line));
         let lines = if said.is_empty() { failure.lines(target) } else { failure.lines_unsaid(target) };
         way::told(failure, target, lines).into_iter().filter(unsaid).map(|line| word(failure, &line)).collect()
     }
@@ -256,6 +264,40 @@ mod words_tests {
         assert!(!lines.iter().any(|l| l.contains(TLS_FAILED)), "{lines:?}");
         let said = Heard::default().say(&failure.lines("host:22")[0], true);
         assert_eq!(said, lines[0], "a note says it alike");
+    }
+
+    /// T-1274: a proxy's 403 or 405 to CONNECT with its page of HTML is said
+    /// as a page of the proxy's, in the end's lines and in a note alike, so
+    /// a note that said it leaves the end with no second line of its host;
+    /// a proxy's words in plain text stay.
+    #[test]
+    fn a_proxy_s_page_at_connect_is_said_as_a_page_once() {
+        let page = "<!DOCTYPE html><html><head><script>x()</script></head><body>Blocked</body></html>";
+        let refused = |host: &str, status: u16, reason: &str| {
+            let (proxy, target) = ("127.0.0.1:3128".to_string(), "relay.test:443".to_string());
+            let error = podssh_ws::DialError::ProxyRefused { proxy, target, status, reason: reason.to_string() };
+            let error = podssh_ws::ConnectError::Dial(error);
+            Tried::unnoted(host, OpenError::Connect { error, origin: crate::token::Origin::Environment })
+        };
+        let ours = podssh_ws::text::PROXY_PAGE;
+        let plain = "not on the egress allowlist";
+        for (status, reason, kept) in [
+            (403, format!("Forbidden: {page}"), format!("403 Forbidden ({ours})")),
+            (405, format!("Method Not Allowed: {page}"), format!("405 Method Not Allowed ({ours})")),
+            (403, format!("Forbidden: {plain}"), format!("403 Forbidden: {plain}")),
+        ] {
+            let attempts = vec![refused("a.test", status, &reason), refused("b.test", status, &reason)];
+            let failure = Failure { attempts };
+            let lines = words(&failure, "host:22");
+            assert!(lines.iter().all(|l| !l.contains('<') && !l.contains("the relay refused")), "{lines:?}");
+            assert!(lines[0].starts_with("a.test: ") && lines[0].ends_with(&kept), "{lines:?}");
+            let heard = Heard::default();
+            let said = heard.say(&failure.lines("host:22")[0], true);
+            assert_eq!(said, lines[0], "a note says it as the end does");
+            let end = heard.words(&failure, "host:22");
+            assert!(!end.iter().any(|l| l.starts_with("a.test:")), "said once: {end:?}");
+            assert!(end.iter().any(|l| l.starts_with("b.test:") && l.ends_with(&kept)), "{end:?}");
+        }
     }
 
     /// T-1201: with a note shown, the end follows the crate's marks: the host

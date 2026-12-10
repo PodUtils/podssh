@@ -10,6 +10,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use podssh_relay::open::way;
 use podssh_relay::relay::Relay;
 use podssh_relay::token::{self, MintContext, Origin};
 use podssh_ws::{ConnectError, ProxyChoice, RelaySession, Trust};
@@ -170,13 +171,16 @@ async fn leg_inner(
         let began = Instant::now();
         match open(&mut leg, relay, trust, &path, token.secret()).await {
             Ok(session) => break (session, began),
-            // A cached token that the relay no longer takes: once, a new one.
-            Err(ConnectError::Refused { status: 403, .. }) if token.origin == Origin::Cache && !fresh => {
+            // A cached token that the relay no longer takes: once, a new one;
+            // never for a page of the way, which no relay read (T-1274).
+            Err(ConnectError::Refused { status: 403, body })
+                if token.origin == Origin::Cache && !fresh && way::source(403, &body) == way::Source::Relay =>
+            {
                 podssh_relay::cache::remove(&token::token_key(relay));
                 fresh = true;
             }
             Err(e) => {
-                leg.failed = Some(podssh_relay::open::strict_said(&podssh_ws::text::said(&e)));
+                leg.failed = Some(failed(&e));
                 return leg;
             }
         }
@@ -184,6 +188,17 @@ async fn leg_inner(
     let (session, began) = session;
     pings(&mut leg, Arc::new(session), count, first.map(|wait| (began, wait))).await;
     leg
+}
+
+/// What a leg that did not open says: a refused upgrade by its source, as
+/// every other command says it (`open::way`, T-1274), so a proxy's page is
+/// the way's, with no HTML, and never the relay's; any other failure in
+/// its own words, a refusal of strict as strict's (T-1275).
+fn failed(e: &ConnectError) -> String {
+    match e {
+        ConnectError::Refused { status, body } => way::upgrade(*status, body),
+        e => podssh_relay::open::strict_said(&podssh_ws::text::said(e)),
+    }
 }
 
 fn origin(origin: Origin) -> &'static str {

@@ -48,7 +48,8 @@ impl<'a> Report<'a> {
     }
 
     /// One check. The detail is made safe for a terminal here, once, because
-    /// it often carries text from a peer or from the environment.
+    /// it often carries text from a peer or from the environment; a proxy's
+    /// page of markup that a check put in it is said as a page (T-1274).
     pub(crate) fn line(&mut self, name: &str, verdict: Verdict) {
         let label = verdict.label();
         let detail = match &verdict {
@@ -65,7 +66,7 @@ impl<'a> Report<'a> {
                 why
             }
         };
-        let detail = podssh_ws::text::one_line(detail);
+        let detail = podssh_ws::text::pages_said(&podssh_ws::text::one_line(detail));
         let status = match verdict {
             Verdict::Ok { .. } => "ok",
             Verdict::Failed { .. } => "FAIL",

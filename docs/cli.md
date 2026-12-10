@@ -511,7 +511,10 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   upgrade (a page of the proxy's, or a `426` of a relay that got the request
   with its `Upgrade` taken off, as the probe of the Piping Server road tells
   the way's refusal from the relay's own word; a proxy's page is said as the
-  way's, never as the relay's policy, with no HTML of it, T-1258), `ssh`, each command that
+  way's, never as the relay's policy, with no HTML of it, T-1258; `ping`
+  and `relay rank`'s probes say it alike, and a proxy's refusal of CONNECT
+  keeps its status and its words in plain text, its page of markup said as
+  a page of the proxy's, `podssh_ws::text::pages_said`, T-1274), `ssh`, each command that
   reaches its server as `ssh` does, and `proxy` carry the session to that
   host over plain HTTPS requests of HTTP/1.1, which `podssh relay serve`
   serves: the same token (minted once more when the role no longer takes a

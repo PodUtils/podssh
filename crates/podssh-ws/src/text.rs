@@ -61,9 +61,57 @@ fn is_bidi_control(c: char) -> bool {
 /// `io::Error` directly.
 pub use pod_core::text::{io_words, plain};
 
-/// [`plain`] of an error: what a user line shows of any `Display` error.
+/// [`plain`] of an error: what a user line shows of any `Display` error,
+/// with no page of markup that a proxy answered ([`pages_said`]).
 pub fn said(e: &dyn std::fmt::Display) -> String {
-    plain(&e.to_string())
+    pages_said(&plain(&e.to_string()))
+}
+
+/// What podssh says of a page of markup that a proxy answered (T-1258,
+/// T-1274): no word of it, as the manual says.
+pub const PROXY_PAGE: &str = "a page of the proxy's";
+/// The same of a page whose source a line cannot tell: a mint's answer, or
+/// an upgrade's whose status marks no proxy.
+pub const SOME_PAGE: &str = "a page of markup, not shown";
+
+/// The leads after which a line carries the words of a peer's answer as
+/// the last thing of its error: `pod-proxy`'s refusal of CONNECT (`... refused
+/// CONNECT T: 403 Forbidden: BODY`), `pod-relay`'s failed mint and `pod-ws`'s
+/// refused upgrade (`HTTP 403: BODY`), and `pod-relay`'s line of a 502 (`the
+/// relay could not reach T: BODY`). The first names the proxy; the others
+/// cannot tell a proxy's page from another server's.
+const LEADS: [(&str, &str); 4] = [
+    (" refused CONNECT ", PROXY_PAGE),
+    ("minting a relay token failed: HTTP ", SOME_PAGE),
+    ("the relay refused the session: HTTP ", SOME_PAGE),
+    ("the relay could not reach ", SOME_PAGE),
+];
+
+/// Whether `text` holds a tag of markup: no word of a relay or of podssh's
+/// does.
+pub fn markup(text: &str) -> bool {
+    text.find('<').is_some_and(|open| text[open..].contains('>'))
+}
+
+/// `line` with a page of markup after one of `LEADS` said as a page, with
+/// no word of it (T-1274): a proxy's 403 or 405 to CONNECT with its HTML
+/// page gave `<!DOCTYPE html>...<script>` in each line. What comes before
+/// the page stays (the status, its reason, a proxy's own words in plain
+/// text); what follows the page's last `>` stays from its first `; `, a
+/// caller's clause, and the rest of the page goes. Plain text stays as it
+/// came: [`one_line`] already made it one line.
+pub fn pages_said(line: &str) -> String {
+    for (lead, page) in LEADS {
+        let Some(at) = line.find(lead) else { continue };
+        let from = at + lead.len();
+        let Some(open) = line[from..].find('<').map(|n| from + n) else { continue };
+        let Some(close) = line.rfind('>').filter(|close| *close > open) else { continue };
+        let kept = line[..open].trim_end().trim_end_matches(':').trim_end();
+        let rest = &line[close + 1..];
+        let tail = rest.find("; ").map_or("", |n| &rest[n..]);
+        return format!("{kept} ({page}){tail}");
+    }
+    line.to_string()
 }
 
 /// What a user line shows of an error on a file that a flag names: "no such
@@ -134,6 +182,54 @@ mod tests {
             ("(os error 5)", "(os error 5)"),
         ] {
             assert_eq!(plain(given), want, "{given}");
+        }
+    }
+
+    /// T-1274: one rule for a peer's answer in a line: a page of markup
+    /// after a lead is said as a page, with no word of it, and the clauses
+    /// of the caller after it stay; plain text stays; a tag with no lead
+    /// before it, and a `<` with no `>`, stay.
+    #[test]
+    fn a_page_of_markup_is_said_as_a_page_and_plain_text_stays() {
+        let connect = "the proxy 127.0.0.1:3128 refused CONNECT relay.test:443";
+        let page = "<!DOCTYPE html><html><head><script>x()</script></head><body>Blocked</body></html>";
+        for (given, want) in [
+            (format!("{connect}: 403 Forbidden: {page}"), format!("{connect}: 403 Forbidden ({PROXY_PAGE})")),
+            (
+                format!("{connect}: 405 Method Not Allowed: {page}"),
+                format!("{connect}: 405 Method Not Allowed ({PROXY_PAGE})"),
+            ),
+            (format!("{connect}: 403 {page}"), format!("{connect}: 403 ({PROXY_PAGE})")),
+            (
+                format!("{connect}: 403 Forbidden: denied <b>here</b> now"),
+                format!("{connect}: 403 Forbidden: denied ({PROXY_PAGE})"),
+            ),
+            (
+                format!("relay.test:443: {connect}: 403 Forbidden: {page}; another relay host may be allowed"),
+                format!("relay.test:443: {connect}: 403 Forbidden ({PROXY_PAGE}); another relay host may be allowed"),
+            ),
+            (
+                format!("{connect}: 403 Forbidden: not on the egress allowlist"),
+                format!("{connect}: 403 Forbidden: not on the egress allowlist"),
+            ),
+            (format!("{connect}: 403 Forbidden: <!DOCTYPE htm"), format!("{connect}: 403 Forbidden: <!DOCTYPE htm")),
+            (
+                format!("the relay token: minting a relay token failed: HTTP 403: {page}"),
+                format!("the relay token: minting a relay token failed: HTTP 403 ({SOME_PAGE})"),
+            ),
+            (
+                format!("the relay refused the session: HTTP 502: {page}"),
+                format!("the relay refused the session: HTTP 502 ({SOME_PAGE})"),
+            ),
+            (
+                format!("the relay could not reach 127.0.0.1:22: {page}"),
+                format!("the relay could not reach 127.0.0.1:22 ({SOME_PAGE})"),
+            ),
+            ("give <HOST> as --relay-host".to_string(), "give <HOST> as --relay-host".to_string()),
+        ] {
+            let said = pages_said(&given);
+            assert_eq!(said, want, "{given}");
+            assert_eq!(pages_said(&said), said, "once is enough: {given}");
         }
     }
 
