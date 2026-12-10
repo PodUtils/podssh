@@ -203,3 +203,22 @@ async fn the_file_answers_before_the_resolvers_and_keeps_what_they_said() {
     assert_eq!(ask(None, "a.example.dev", Ok(None), &reads).await, Ok(None));
     assert_eq!(reads.load(Ordering::SeqCst), 5);
 }
+
+/// T-1284: a strict refusal says how the user asked for strict: the
+/// variable's words where it was the source, the file's where the settings
+/// file was, with its place when that is known. The table is pure; the
+/// process's own source is a global that a parallel test must not set.
+#[test]
+fn strict_is_said_as_its_source_said_it() {
+    let rows: [(Source, &str); 4] = [
+        (Source::Variable, "PODSSH_ECH=strict"),
+        (Source::default(), "PODSSH_ECH=strict"),
+        (Source::File(None), "ECH strict (the settings file)"),
+        (Source::File(Some("/home/u/.podssh/config:3".into())), "ECH strict (/home/u/.podssh/config:3)"),
+    ];
+    for (source, words) in rows {
+        assert_eq!(source.strict_words(), words, "{source:?}");
+        assert_eq!(source == Source::Variable, words.starts_with(ECH_ENV), "only the variable names it: {source:?}");
+    }
+    assert_eq!(strict_words(), "PODSSH_ECH=strict", "a process that set no source: the variable's words");
+}
