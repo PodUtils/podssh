@@ -5559,6 +5559,36 @@ test over each road (`--direct`, a forwarder, the fallbacks) with the refusing p
 
 `cargo test -p podssh-cli --test http_road_cli` (`proxy_pages`) extended to the direct road and the forwarders.
 
+## Decision
+
+2026-12-10, read at the code (a drafting agent).
+
+- **The Premise holds.** Each of these lines is pod-proxy's `DialError::ProxyRefused` shown without `said`. The direct road
+  (`crates/podssh-cli/src/ssh/transport.rs`, the `Transport::Direct` arm, and `ssh/transport/after.rs`, the default relay's
+  direct fallback and its double-failure line) said the error through `podssh_ws::unresolved::said` and `text::plain`,
+  neither of which reads a page. A forwarder's line (`forwarder/fallback.rs::failed_line`, the one of `ssh --forwarder`,
+  the fallbacks of `ssh` and `proxy`, the public Wisp servers and the `ws://` forms) was `ForwarderError::line`, as it
+  came; the four copies of the line are `reach.rs` (twice), `pipe.rs` and `none_carried`, each built from `failed_line`.
+- **One place for each family, T-1274's rule.** `after::unsaid` (the direct road's one wording of a failed dial) and
+  `failed_line` (the forwarders' one wording of a failure) take `podssh_ws::text::pages_said`, so each caller of
+  each is covered; the `--direct` arm's `plain(&e)` becomes `text::said(&e)`. A proxy's page is "(a page of the proxy's)"
+  after the status, as T-1274 ruled; the codes stay.
+- **Lost:** (1) `pages_said` at each `log.error`: eleven sites, and a new one would miss it again. (2) A change in
+  podssh-ws's `forwarder` module so that `ForwarderError::line` takes the rule: it belongs to pod-egress of podcrates.
+
+## Done
+
+Draft, UNVERIFIED (2026-12-10, a drafting agent; nothing built).
+
+Files: `crates/podssh-cli/src/ssh/transport/after.rs`, `crates/podssh-cli/src/ssh/transport.rs`,
+`crates/podssh-cli/src/forwarder/fallback.rs` (a unit test of `failed_line`),
+`crates/podssh-cli/tests/proxy_pages/mod.rs` (`a_proxy_s_page_where_the_connect_names_the_target_is_said_as_a_page`:
+`ssh --direct` and `ssh --forwarder`, the refusing proxy of T-1274's tests).
+
+The main session runs: `cargo test -p podssh-cli --lib forwarder::fallback`, `cargo test -p podssh-cli --test
+http_road_cli proxy_pages`, then fills in the UNVERIFIED. The default relay's fallbacks need the live relay and are
+covered by the same two builders; check by hand with a refusing proxy and `PODSSH_RELAY` unset if the network allows.
+
 # T-1287: A failed run ends on a line that is not its failure: a public node's list, a resume that does not go on, an ECH line with no connection
 
 **Source:** the twelfth outside black-box pass of T-809 (two testers with the debug binary of `main` at `d33169ed`; the documents alone; `relay serve` (with `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own (a chain that reads each ClientHello, refusals of CONNECT, a TLS-ending page) and a stand-in with no reverse road, on the loopback; the default relay briefly), 2026-12-10
