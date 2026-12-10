@@ -5158,9 +5158,66 @@ Give the store to the cache that each road reads: ask podcrates (COORD) for `Ech
 context's cache, and meanwhile make the manual true (say that the file serves podssh's own openers, or take the sentence
 out until the tag). A test that a second run of a relay command reads no record (a stand-in resolver that counts).
 
+## Decision
+
+2026-12-10, read at the code (a drafting agent).
+
+- **The Premise holds.** The store hangs on `ech::lists` alone, the cache of `podssh_ws::ech::open` (podssh's own TLS
+  road: the HTTP/2 road, VLESS's early data). Each road that pod-ws and pod-proxy open (each relay road of pod-relay,
+  the mint, `relay status`, each GET) goes through pod-ws's `Way::open_tls`, which calls `pod_tls::ech::open` with the
+  TLS context's own cache. At `v0.93.0` that cache is made by `Ech::new()` inside `Context::new`, with no store, and
+  neither `Ech` nor `Context` has a setter (`Cache::with_store` takes the cache by value).
+- **podssh reaches the file through the one part of that road that is its own: the reader of HTTPS records.**
+  `podssh_ws::ech::KeptRecords` (in `crates/podssh-ws/src/ech.rs`), given to pod-ws's way and to pod-proxy's two
+  clients in the place of `Records`, asks the file first (`through`): a list kept is given as the record's answer,
+  with the time left as its TTL, and a name kept with no list as one with none, so no resolver is asked; else the
+  resolvers, whose list is kept for `kept_for(ttl)` and whose miss for `NO_TTL`, as pod-tls's own store keeps them;
+  a failed read is not kept. The key is the cache's (lower case, no final dot). `auto`'s rule comes first: a name
+  of a reserved suffix or one that `--relay-addr` pins reads neither the file nor a resolver. `ech::open` keeps its
+  own cache with the store, and the plain `Records`, so no read is written twice. Lost: (1) the manual's claim taken
+  out until podcrates' tag: the file would serve the HTTP/2 road alone, which few runs take; (2) a second copy of
+  the context's cache in podssh: pod-ws and pod-proxy take the context, not a cache; (3) filling the context's cache
+  from the file at the start with `Cache::remember`: it takes lists alone, not a name with no list, and nothing
+  would write back what the run read.
+- **What it does not do:** pod-tls drops a list from its store when a server refuses its sealed hello
+  (`Cache::refused` calls `Store::forget`); the context's cache has no store, so on the roads of pod-ws and
+  pod-proxy a refused list stays in the file until its time ends, as a resolver's cache keeps a record for its TTL,
+  and each run tries it first (a server's retry configs then give it one more hello). podssh's own road forgets it at
+  once. `docs/cli.md` says so; the manual's sentence is true as it stands.
+- **The ask of the main session's COORD issue `(to podcrates)`:** in `pod-tls`, a store for the context's own cache,
+  `Ech::with_store(store)` or `Ech::set_store(&self, store)` (an `OnceLock` in the cache), so that `Cache::refused`
+  forgets on each road. Then `KeptRecords` and podssh's second cache (`ech::lists`) go, and `ech::open` takes
+  `pod_tls::ech::open` again.
+
 ## Prove
 
 `cargo test -p podssh-ws --lib ech` and a CLI test with a stand-in resolver that counts its reads; by hand, two runs of `relay status` through a logging proxy: one read.
+
+## Correction
+
+2026-12-10. No variable names podssh's resolvers of DNS over HTTPS, so the CLI test's stand-in resolver is a proxy of
+the test that refuses each CONNECT and counts those to the resolvers: `cargo test -p podssh-cli --test ech_lists`.
+
+## Done
+
+Draft, 2026-12-10, **UNVERIFIED** (no build here). Files: `crates/podssh-ws/src/ech.rs` (`KeptRecords`, `through`),
+`crates/podssh-ws/src/ech_tests.rs` (ECH-5, the table of the file's answers), `crates/podssh-ws/src/client.rs` and
+`crates/podssh-ws/src/client/get.rs` (the reader), `crates/podssh-cli/tests/ech_lists.rs` (new: `proxy` and `ping`
+with a miss planted in the file and with none, through a proxy of the test that counts each CONNECT),
+`crates/podssh-cli/tests/refusing_proxy/mod.rs` (new, the proxy, shared with T-1272's table), `docs/cli.md`. The main
+session runs:
+
+```sh
+cargo fmt -p podssh-ws -p podssh-cli -- --check
+cargo test -p podssh-ws --lib ech
+cargo test -p podssh-cli --test ech_lists
+cargo test -p podssh-cli --test relay_rank
+cargo clippy -p podssh-ws -p podssh-cli --all-targets -- -D warnings
+cargo todo remap docs/cli.md crates/podssh-ws/src/ech.rs crates/podssh-ws/src/client.rs
+```
+
+By hand, on an open network: two runs of `podssh relay status` a few seconds apart through a proxy that logs each
+CONNECT: one `CONNECT cloudflare-dns.com:443` (or the first resolver's), then none; `ech-lists.txt` holds the name.
 
 # T-1274: A proxy's refusal of CONNECT echoes its HTML page, and `relay rank` and `ping` blame the relay for a proxy's page
 

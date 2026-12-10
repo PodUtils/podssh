@@ -7,52 +7,17 @@
 //! the same proxy and is refused there, so strict has no list: each run
 //! ends 69 with the strict line, and no CONNECT names the relay host.
 
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::refusing_proxy::refusing_proxy;
 use crate::throughput_harness::{command_in, Session};
 
 /// The relay host, which publishes nothing: no list, and no address here.
 const HOST: &str = "relay-a.test";
 /// A throwaway token of the test, which no relay ever reads.
 const TOKEN: &str = "strict-ech-test-token-0123456789";
-
-/// A proxy that refuses each CONNECT with 403, and keeps its request line.
-fn refusing_proxy() -> (u16, Arc<Mutex<Vec<String>>>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let seen = Arc::new(Mutex::new(Vec::new()));
-    let kept = seen.clone();
-    std::thread::spawn(move || {
-        for stream in listener.incoming().map_while(Result::ok) {
-            let kept = kept.clone();
-            std::thread::spawn(move || refuse(stream, &kept));
-        }
-    });
-    (port, seen)
-}
-
-/// Read one request's head (8 KiB at most, 5 s at most), keep its first
-/// line, and refuse it.
-fn refuse(mut stream: TcpStream, kept: &Mutex<Vec<String>>) {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-    let mut head = Vec::new();
-    let mut byte = [0u8; 1];
-    while head.len() < 8192 && !head.ends_with(b"\r\n\r\n") {
-        match stream.read(&mut byte) {
-            Ok(1) => head.push(byte[0]),
-            _ => break,
-        }
-    }
-    let text = String::from_utf8_lossy(&head).into_owned();
-    if let Some(line) = text.lines().next() {
-        kept.lock().unwrap().push(line.to_string());
-    }
-    let _ = stream.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-}
 
 /// How a run has its token.
 #[derive(Clone, Copy, Debug, PartialEq)]

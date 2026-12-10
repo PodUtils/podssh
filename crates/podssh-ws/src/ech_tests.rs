@@ -110,3 +110,69 @@ fn strict_ech_holds_back_each_quic_hello_that_was_to_be_sealed() {
         }
     }
 }
+
+/// ECH-5: the roads that read the TLS context's own cache reach the file of
+/// lists through [`through`] (T-1273): a list kept is given with no read,
+/// with the time left as its TTL, and so is a name with no list; a read's
+/// list and its miss are kept, under the cache's key; a failed read is not
+/// kept, and is read again; with no store each lookup reads.
+#[tokio::test]
+async fn the_file_answers_before_the_resolvers_and_keeps_what_they_said() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct Memory(Mutex<Vec<(String, Lookup, Duration)>>);
+    impl Store for Memory {
+        fn load(&self, name: &str) -> Option<(Lookup, Duration)> {
+            let kept = self.0.lock().unwrap();
+            kept.iter().find(|(n, _, _)| n == name).map(|(_, found, ttl)| (found.clone(), *ttl))
+        }
+        fn save(&self, name: &str, found: &Lookup, ttl: Duration) {
+            let mut kept = self.0.lock().unwrap();
+            kept.retain(|(n, _, _)| n != name);
+            kept.push((name.to_string(), found.clone(), ttl));
+        }
+    }
+
+    /// [`through`] to resolvers that say `answer`, each read counted.
+    async fn ask(
+        store: Option<&dyn Store>,
+        name: &str,
+        answer: Result<Option<Published>, String>,
+        reads: &AtomicUsize,
+    ) -> Result<Option<Published>, String> {
+        let read = move || {
+            reads.fetch_add(1, Ordering::SeqCst);
+            async move { answer }
+        };
+        through(store, name, read).await
+    }
+
+    let memory = Memory::default();
+    let reads = AtomicUsize::new(0);
+    let list = Published { list: vec![1, 2, 3], ttl: Some(600) };
+    let store: Option<&dyn Store> = Some(&memory);
+    let gone = || Err("the resolvers are not asked".to_string());
+
+    // (name, what the resolvers say, what comes back, the reads so far)
+    type Row = (&'static str, Result<Option<Published>, String>, Result<Option<Published>, String>, usize);
+    let rows: Vec<Row> = vec![
+        ("a.example.dev", Ok(Some(list.clone())), Ok(Some(list.clone())), 1),
+        ("a.example.dev", gone(), Ok(Some(list.clone())), 1),
+        ("B.Example.DEV.", Ok(None), Ok(None), 2),
+        ("b.example.dev", gone(), Ok(None), 2),
+        ("c.example.dev", Err("no resolver answered".into()), Err("no resolver answered".into()), 3),
+        ("c.example.dev", Err("no resolver answered".into()), Err("no resolver answered".into()), 4),
+    ];
+    for (name, said, want, after) in rows {
+        assert_eq!(ask(store, name, said, &reads).await, want, "{name}");
+        assert_eq!(reads.load(Ordering::SeqCst), after, "{name}: the reads");
+    }
+    assert_eq!(memory.load("a.example.dev"), Some((Lookup::List(vec![1, 2, 3]), Duration::from_secs(600))));
+    assert_eq!(memory.load("b.example.dev"), Some((Lookup::None(Why::NotPublished), NO_TTL)), "the key, a miss");
+    assert_eq!(memory.load("c.example.dev"), None, "a failed read is not kept");
+    // No store: each lookup reads.
+    assert_eq!(ask(None, "a.example.dev", Ok(None), &reads).await, Ok(None));
+    assert_eq!(reads.load(Ordering::SeqCst), 5);
+}

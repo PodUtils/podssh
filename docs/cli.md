@@ -605,7 +605,12 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   `ech-lists.lock` beside it), at most 64 names and 64 KiB, written whole
   under a random name and renamed, and not read when it is a link, another
   user's, open to others, torn or too large (the lists then stay in
-  memory). A failed read is never kept. Remove the file to clear the
+  memory). A failed read is never kept. Each road reads the file before
+  the resolvers: the relay's roads, the mint and each GET as podssh's own
+  TLS road (T-1273). A list that a server refused leaves the file at once
+  on podssh's own road; on the others it stays until its TTL ends, as a
+  resolver's cache keeps it, and each run tries it first. Remove the file
+  to clear the
   cache; `PODSSH_ECH=no` and `PODSSH_CACHE_DIR=none` read and write none.
   HPKE is podssh's own (X25519 and HKDF-SHA256,
   with AES-128-GCM or ChaCha20-Poly1305), and a sealed hello offers TLS 1.3
