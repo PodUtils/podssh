@@ -87,9 +87,11 @@ fn rate(n: u64, took: Duration) -> u64 {
 }
 
 /// A name as a line shows it: a control character of a far name, a
-/// carriage return or an escape, is a `?`, so that the line stays one line.
+/// carriage return or an escape, is written as an escape (`\033`), so that
+/// the line stays one line and no terminal acts on it. The same function
+/// as each other line of the file commands (T-1291).
 pub fn shown(name: &str) -> String {
-    name.chars().map(|c| if c.is_control() { '?' } else { c }).collect()
+    podssh_ws::text::escaped(name)
 }
 
 /// The line of a copy: its name, the bytes done of the total, the percent,
@@ -143,11 +145,40 @@ struct Run {
     on_screen: bool,
     /// When the line, or the plain line, was written last.
     drawn: Option<Instant>,
+    /// The sources counted in `ended`: a copy that sent each byte and then
+    /// failed its check starts again, and is not done until it ends well.
+    counted: std::collections::HashSet<String>,
 }
 
 impl Run {
     fn new() -> Run {
-        Run { started: Instant::now(), files: 0, ended: 0, flying: 0, sent: 0, on_screen: false, drawn: None }
+        Run {
+            started: Instant::now(),
+            files: 0,
+            ended: 0,
+            flying: 0,
+            sent: 0,
+            on_screen: false,
+            drawn: None,
+            counted: Default::default(),
+        }
+    }
+
+    /// A copy of `name` begins: a file counted done by an earlier attempt of
+    /// it is in flight again (T-1291).
+    fn open(&mut self, name: &str) {
+        self.flying += 1;
+        if self.counted.remove(name) {
+            self.ended = self.ended.saturating_sub(1);
+        }
+    }
+
+    /// A copy of `name` ended; it counts once, and only when its bytes all went.
+    fn close(&mut self, name: &str, whole: bool) {
+        self.flying = self.flying.saturating_sub(1);
+        if whole && self.counted.insert(name.to_string()) {
+            self.ended += 1;
+        }
     }
 
     /// The files of the run, at least those that ended or are in flight.
@@ -202,7 +233,7 @@ pub struct Gauge {
 impl Gauge {
     /// The copy of `name`, `total` bytes, `from` of them already there.
     pub fn new(name: &str, total: u64, from: u64) -> Gauge {
-        with_run(|run| run.flying += 1);
+        with_run(|run| run.open(name));
         Gauge { name: name.to_string(), total, from, done: from, started: Instant::now(), drawn: None, ended: false }
     }
 
@@ -283,8 +314,7 @@ impl Gauge {
         }
         let whole = self.done >= self.total;
         let clear = with_run(|run| {
-            run.flying = run.flying.saturating_sub(1);
-            run.ended += usize::from(whole);
+            run.close(&self.name, whole);
             std::mem::take(&mut run.on_screen)
         });
         if clear == Some(true) && mode() == Mode::Line {
@@ -316,6 +346,25 @@ mod tests {
         assert_eq!(choose(true, false, true, None, true), Mode::Json);
     }
 
+    /// A file whose bytes all went and whose check failed is in flight again
+    /// at its restart, so the run's count never says it done meanwhile.
+    #[test]
+    fn a_file_that_starts_again_is_not_counted_done() {
+        let mut run = Run::new();
+        run.files = 2;
+        run.open("a");
+        run.close("a", true);
+        assert_eq!(run.ended, 1, "its bytes all went");
+        run.open("a");
+        assert_eq!((run.ended, run.count()), (0, 2), "the restart from byte 0");
+        run.close("a", true);
+        run.close("a", true);
+        assert_eq!(run.ended, 1, "counted once");
+        run.open("b");
+        run.close("b", false);
+        assert_eq!(run.ended, 1, "a copy cut short is no file done");
+    }
+
     #[test]
     fn the_lines_of_a_run_name_its_files_its_bytes_and_the_file_in_flight() {
         let took = Duration::from_secs(10);
@@ -327,7 +376,7 @@ mod tests {
         );
         assert_eq!(plain_line(2, 5, 0, Duration::ZERO, None), "2 of 5 files, 0 B in 0 s (0 B/s)");
         // A far name with a carriage return and an escape stays one line.
-        assert_eq!(shown("a\r\x1b[2Jb"), "a??[2Jb");
+        assert_eq!(shown("a\r\x1b[2Jb"), "a\\015\\033[2Jb");
         let lines = [run_line(&shown("x\ry"), 0, 2, 1, took), plain_line(0, 2, 1, took, Some((&shown("x\ny"), 0, 1)))];
         for text in lines {
             assert!(!text.contains(['\r', '\n', '\x1b']), "{text:?}");

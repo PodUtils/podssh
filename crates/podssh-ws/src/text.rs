@@ -50,6 +50,35 @@ pub fn multi_line(text: &str) -> String {
     out
 }
 
+/// A file's name, or text that holds one, for a line of podssh's own: each
+/// control character and each direction override is written as an escape,
+/// `\033` for an ASCII one (octal, as OpenSSH's sftp writes a name) and
+/// `\u{9b}` for the rest, so that the name stays readable and no terminal
+/// acts on it (T-1291). Whitespace that is no control character stays.
+pub fn escaped(text: &str) -> String {
+    escape(text, false)
+}
+
+/// [`escaped`] for a message that may span lines: a line feed, a tab, and a
+/// carriage return that ends a line (CR LF) stay as they are.
+pub fn escaped_lines(text: &str) -> String {
+    escape(text, true)
+}
+
+fn escape(text: &str, lines: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        let kept = lines && (matches!(c, '\n' | '\t') || (c == '\r' && chars.peek() == Some(&'\n')));
+        match c {
+            _ if kept || !(c.is_control() || is_bidi_control(c)) => out.push(c),
+            _ if (c as u32) < 0x80 => out.push_str(&format!("\\{:03o}", c as u32)),
+            _ => out.push_str(&format!("\\u{{{:x}}}", c as u32)),
+        }
+    }
+    out
+}
+
 /// Characters that reorder how a terminal displays the text around them
 /// (the "Trojan Source" set), plus the Arabic letter mark.
 fn is_bidi_control(c: char) -> bool {
@@ -165,6 +194,28 @@ mod tests {
         assert!(!multi_line(hostile).contains('\x1b'));
         assert!(!multi_line(hostile).contains('\x07'));
         assert!(!multi_line(hostile).contains('\u{9b}'));
+    }
+
+    /// A name keeps its letters and its spaces; each control character is
+    /// an escape that no terminal acts on, and `escaped_lines` spares the
+    /// breaks of a message.
+    #[test]
+    fn a_name_with_control_bytes_is_escaped() {
+        for (given, want) in [
+            ("plain name.txt", "plain name.txt"),
+            ("a\x1b[2Jb", "a\\033[2Jb"),
+            ("a\rb\nc\td\x7f", "a\\015b\\012c\\011d\\177"),
+            ("c1\u{9b}x", "c1\\u{9b}x"),
+            ("abc\u{202E}fed", "abc\\u{202e}fed"),
+            ("\\ stays", "\\ stays"),
+        ] {
+            assert_eq!(escaped(given), want, "{given:?}");
+        }
+        assert_eq!(escaped_lines("one\r\ntwo\tthree\nfour"), "one\r\ntwo\tthree\nfour");
+        assert_eq!(escaped_lines("a\rb\x1b"), "a\\015b\\033", "a lone CR repaints the line");
+        for text in [escaped("\x1b]0;x\x07\r\n"), escaped_lines("\x1b]0;x\x07\rz")] {
+            assert!(!text.chars().any(char::is_control), "{text:?}");
+        }
     }
 
     #[test]

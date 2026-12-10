@@ -66,6 +66,17 @@ impl<'a> Sink<'a> {
     /// The end of the follow: with `--jsonl`, the line that had no end, and
     /// the object of the end, with the state and the status as known.
     pub fn end(&mut self, state: Option<&str>, status: Option<i32>) {
+        self.close("end", state, status);
+    }
+
+    /// The follow stopped at its `--timeout` with the job not ended: the
+    /// object says "timeout", so that a reader never takes it for the job's
+    /// end (T-1291).
+    pub fn stopped(&mut self, state: Option<&str>) {
+        self.close("timeout", state, None);
+    }
+
+    fn close(&mut self, event: &str, state: Option<&str>, status: Option<i32>) {
         if !self.jsonl || self.gone {
             let _ = self.out.flush();
             return;
@@ -74,7 +85,7 @@ impl<'a> Sink<'a> {
             let line = std::mem::take(&mut self.line);
             let _ = self.event(&line_event(&line));
         }
-        let _ = self.event(&json!({ "event": "end", "state": state, "status": status }));
+        let _ = self.event(&json!({ "event": event, "state": state, "status": status }));
     }
 }
 
@@ -294,6 +305,17 @@ mod tests {
         assert_eq!(lines[2], json!({ "event": "line", "base64": "//4=" }));
         assert_eq!(lines[3], json!({ "event": "line", "text": "last" }));
         assert_eq!(lines[4], json!({ "event": "end", "state": "done", "status": 3 }));
+    }
+
+    /// At a `--timeout` the last object is no `end`: the job runs on.
+    #[test]
+    fn a_timeout_is_not_the_end_of_the_job() {
+        let mut out = Vec::new();
+        let mut sink = Sink::new(&mut out, true);
+        sink.stopped(None);
+        let text = String::from_utf8(out).unwrap();
+        let last: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
+        assert_eq!(last, json!({ "event": "timeout", "state": null, "status": null }));
     }
 
     /// A reader that went ends the follow: the sink says so, and refuses

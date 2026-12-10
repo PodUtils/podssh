@@ -193,7 +193,7 @@ async fn perform(action: &Action, labels: &[String], plans: &[Resolved], log: &A
             match ended {
                 Ok(code) => code,
                 Err(_) => {
-                    sink.end(place.state.as_deref(), None);
+                    sink.stopped(place.state.as_deref());
                     log.error(&format!(
                         "the --timeout of {} passed, and job {id} on {host} has not ended",
                         crate::cp::words::limit(*limit)

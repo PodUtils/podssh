@@ -309,6 +309,13 @@ fn log_follow_from_the_end_and_its_timeout() {
     assert_eq!(code, 75, "{err}");
     assert!(began.elapsed() < Duration::from_secs(10), "{:?}", began.elapsed());
     assert!(err.contains("the --timeout of 2 s passed"), "{err}");
+    // T-1291: with --jsonl the last object is a timeout, not the job's end.
+    let words = [long.as_str(), "--follow", "--jsonl", "--timeout", "2s"];
+    let (code, lines, err) = far.job_lines("log", &words, Duration::from_secs(30));
+    assert_eq!(code, 75, "{err}");
+    let last: serde_json::Value = serde_json::from_str(&lines.last().expect("an object").1).unwrap();
+    assert_eq!(last["event"], "timeout", "{lines:?}");
+    assert_eq!(last["status"], serde_json::Value::Null, "{lines:?}");
 }
 
 /// T-485: a job whose runner is gone is lost: `log --follow` exits 255,

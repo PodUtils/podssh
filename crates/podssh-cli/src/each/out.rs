@@ -126,7 +126,7 @@ pub fn paths(dir: &Path, label: &str) -> [PathBuf; 3] {
 pub(crate) async fn writer(mut lines: mpsc::Receiver<Line>) -> Option<std::io::Error> {
     let consoles = [podssh_ssh::terminal::is_console(false), podssh_ssh::terminal::is_console(true)];
     let (mut stdout, mut stderr) = (tokio::io::stdout(), tokio::io::stderr());
-    let mut gone = false;
+    let (mut gone, mut wrote) = (false, false);
     let mut failed = None;
     while let Some((bytes, to_stderr)) = lines.recv().await {
         if gone && !to_stderr {
@@ -137,6 +137,7 @@ pub(crate) async fn writer(mut lines: mpsc::Receiver<Line>) -> Option<std::io::E
         } else {
             bytes
         };
+        wrote |= !to_stderr;
         let written = if to_stderr { write(&mut stderr, &bytes).await } else { write(&mut stdout, &bytes).await };
         if let (Err(e), false) = (written, to_stderr) {
             gone = true;
@@ -144,6 +145,11 @@ pub(crate) async fn writer(mut lines: mpsc::Receiver<Line>) -> Option<std::io::E
                 failed = Some(e);
             }
         }
+    }
+    // A closed stdout (`>&-`) takes each write for done, as the runtime puts
+    // /dev/null there: a run that had lines says so, as `ssh` does (T-1291).
+    if failed.is_none() && wrote && crate::output::stdout_closed() {
+        failed = Some(std::io::Error::other("stdout is closed"));
     }
     failed
 }

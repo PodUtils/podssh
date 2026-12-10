@@ -34,7 +34,7 @@ pub const CP_FLAGS: &[FlagRow] = &[
     row(Some('u'), "update", None, FlagKind::Supported,
         "copy a file only when its destination is missing, older, or of the same second and another size, as rsync's -u", None),
     row(Some('b'), "backup", None, FlagKind::Supported,
-        "keep the old destination at its name with a suffix (~), an older backup there replaced; --delete never deletes such a name", None),
+        "keep the old destination at its name with a suffix (~), an older backup there replaced; with --delete, a name with the suffix stays", None),
     row(None, "suffix", Some("SUFFIX"), FlagKind::Supported,
         "with --backup, the suffix of the old file's name, in place of ~", None),
     // The inbox of a session (T-1172): one file, and its path on the host.

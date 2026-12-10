@@ -7,7 +7,8 @@ pub const PLAY: &[&str] = &[
      its seconds, as the file's idle_time_limit does when it has one. A file of another version is refused (exit 1), \
      and so is a directory, a FIFO or a device. An event of another kind than output is passed over. A time below 0, \
      or one too large to wait for, is refused as a bad line (exit 1). An event earlier than the one before it plays \
-     at once. A --speed so small that one second would wait past any clock is a usage error (64). A wait that no \
+     at once. A --speed below about 5e-20, where one second would wait past any clock, is a usage error (64). \
+     A larger one plays, and waits as long as it says; Ctrl-C ends it. A wait that no \
      clock can keep is refused as a bad line (exit 1).",
     "A recording holds what the session showed, its secrets too (a key that was printed, a password that a program \
      echoed). It never holds what was typed. Played again, its control sequences reach your terminal: play only a \
