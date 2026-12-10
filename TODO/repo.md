@@ -9128,7 +9128,7 @@ Measured: `cargo test -p podssh-cli --test relay_serve` 33 passed (1 ignored, T-
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9145,10 +9145,60 @@ host that offers it, names no road (HTTP/2 or the upgrade of HTTP/1.1) and no sh
 The layer's dialer gives the road of each link it opens (as `pod-relay`'s `Opened::road`), and `-v` says it at the first
 link and at a change; where the crate's dialer hides it, the ask goes to podcrates.
 
+## Decision
+
+- What podssh can see of a link's road, read at podcrates `v0.92.0` (the tag podssh pins): the link of a WebSocket is
+  built from the opener's `Opened` with `ws_link::Link::start_by(opened.session, ...)`
+  (PodUtils/podcrates:crates/pod-relay/src/forward_layer/client.rs, `ws_link`), and `pod_session::ws_link::Link` keeps
+  only its pipe and its failure (PodUtils/podcrates:crates/pod-session/src/ws_link.rs): the `RelaySession`'s road and
+  `Opened::cleartext` are dropped. So HTTP/2, QUIC, cleartext and the upgrade of HTTP/1.1 cannot be told apart for a
+  link. What podssh sees is whether the link rides the HTTP road: `forward_layer::Link::by_road()` for the first link,
+  and `Dialer::by_road()`, which is set once and holds for each later link, for a new one (the closures of
+  `carry`/`carry_or_road` open the later links where podssh cannot see them).
+- So `-v` names what is known: ", over a WebSocket" or ", on the HTTP road"
+  (`crates/podssh-cli/src/ssh/road_words.rs:25`), at the first link on the line of the session
+  (`crates/podssh-cli/src/relay_layer/ssh.rs:187`), and at a resume or a move whose new link's road differs from the
+  last one said, after that note's own line (`crates/podssh-cli/src/relay_layer/ssh.rs:207`). The rule is one type,
+  `road_words::Said`, with a unit test. Lost: `road_words::of` for a link, as the contract's road takes it: its rule
+  names an empty road "the upgrade of HTTP/1.1", which for a link would be false wherever HTTP/2 or QUIC carried it, as
+  against podssh's relay role with `PODSSH_H2` unset; a guess from `PODSSH_H2`/`PODSSH_QUIC` and the proxy (the opener's
+  own choice, which TLS's ALPN and the race can still overrule); and saying nothing until podcrates moves, which leaves
+  the HTTP road, which podssh does see, unnamed.
+- A resume that the window's title folds (T-302) says no road line, and `Said` keeps the last road said, so the next
+  move or unfolded resume names a change. A spare link that opened on the HTTP road and closed leaves
+  `Dialer::by_road()` set while the old WebSocket goes on, and says no line; each later new link is on the HTTP road
+  too, so the line at its resume or move names the link that carries the session.
+- The ask, for the main session's COORD issue `(to podcrates)`: "pod-relay `forward_layer`: keep the road of each link,
+  as `Opened::road()` says it (cleartext, HTTP/2 with its shape, QUIC, none for the upgrade of HTTP/1.1), on
+  `forward_layer::Link` (or `pod_session::ws_link::Link`), and let the caller hear the road of each later link that
+  `carry`/`carry_or_road` open (for example the road of the last link on `Dialer`, or in the note of a resume), so that
+  podssh's `-v` names a layer session's road as on the contract's road (podssh T-1253)." When it lands, `of_link` takes
+  that road and gives `road_words::of`'s words for a WebSocket link; `Said` and its test stay.
+- `podssh proxy` says no `-v` line of its session, so only `ssh` (and the commands that log in as it does) changed.
+
 ## Prove
 
-`cargo test -p podssh-cli --lib relay_layer`; by hand, `podssh ssh -v` against `relay serve` with `PODSSH_H2` `auto` and
-`no`.
+`cargo test -p podssh-cli --lib -- road_words relay_layer` (the new test
+`a_link_s_road_is_said_at_the_first_link_and_at_a_change`); `cargo test -p podssh-cli --test each_layer` (the new test
+`ssh_v_names_the_road_of_the_layer_s_link_once`: `podssh ssh -v` against `relay serve` with `PODSSH_H2` `auto` and `no`
+says ", over a WebSocket" once, on the line of the session); by hand, the same through a proxy that refuses the
+upgrade (as `crates/podssh-cli/tests/http_road_layer_cli.rs` sets one up), which says ", on the HTTP road".
+
+## Correction
+
+The Premise holds for the line (`found_words`, `crates/podssh-cli/src/relay_layer/ssh.rs:223`, was the whole line at
+`d087d298`), and the Approach's dialer does not give the road of a link: `pod-relay` drops it (Decision). podssh names
+the road as far as it sees it, and the rest is the ask to podcrates.
+
+## Done
+
+Merged 2026-12-10, Linux x86_64, for what podssh sees of a link of the layer (the Correction: podcrates' link keeps no
+road): `-v` ends the session's line with `, over a WebSocket` or `, on the HTTP road`, and says a new link's road where it
+differs after a resume or a move (`crates/podssh-cli/src/ssh/road_words.rs`, `of_link` and `Said`;
+`relay_layer/ssh.rs`); the manual's paragraphs of the layer and of HTTP/2 say so. Naming HTTP/2, QUIC or the upgrade of
+HTTP/1.1 for such a link is asked of podcrates by COORD-191 (#436) and taken by T-1256. Measured: `cargo test -p
+podssh-cli --lib road_words` 2 and `relay_layer` 7 passed; `--test each_layer` 3 (`ssh_v_names_the_road_of_the_layer_s_link_once`,
+against `relay serve` with `PODSSH_H2` `auto` and `no`), `http_road_layer_cli` 2, `man_page` 12; clippy clean.
 
 # T-1255: Dependabot's updates of 2026-12-10: the minor and patch group, windows-sys 0.101, alpine 3.25, the tailscale image, the actions group
 
@@ -9199,3 +9249,33 @@ Decision); their pull requests are closed with the reason. Measured, Linux x86_6
 tests; `cargo test --lib` of `podssh-ws` 85, `podssh-relay` 89, `podssh-ssh` 728, `podssh-cli` 1699 passed;
 `cargo test -p podssh-relay --features serve,plain-ws --test relay_serve_h2` 10 and `h2_fallback` 4. The images and
 the actions run in the gate's `box` job and the workflows on the push.
+
+# T-1256: `-v` names HTTP/2, QUIC or HTTP/1.1's upgrade for a link of the resumable layer
+
+**Source:** T-1253 (2026-12-10): podcrates' link of the layer keeps no road
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** blocked
+
+## Problem
+
+A session of the resumable layer says `, over a WebSocket` at `-v`, not which road carries its link, where the manual
+says that `-v` names the road of each session.
+
+## Premise
+
+T-1253's Correction: `pod_session::ws_link::Link` keeps only its pipe and its failure at podcrates `v0.92.0`.
+
+## Approach
+
+At the take of a tag with COORD-191's answer, `road_words::of_link` gives `road_words::of`'s words for a WebSocket link.
+
+## Prove
+
+`cargo test -p podssh-cli --lib road_words`; `--test each_layer` with `PODSSH_H2` `auto` (HTTP/2) and `no` (the upgrade).
+
+## Blocker
+
+podcrates: COORD-191 (#436), the road of each link kept and given.

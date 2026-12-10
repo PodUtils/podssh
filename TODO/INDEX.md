@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1186 entries: 2 open, 18 partial, 25 blocked, 1141 done.**
+**1187 entries: 1 open, 18 partial, 26 blocked, 1142 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 7 | 156 | 167 |
 | P2 | 0 | 11 | 7 | 437 | 455 |
-| P3 | 2 | 3 | 11 | 544 | 560 |
-| **All** | 2 | 18 | 25 | 1141 | 1186 |
+| P3 | 1 | 3 | 12 | 545 | 561 |
+| **All** | 1 | 18 | 26 | 1142 | 1187 |
 
 ## Entries
 
@@ -1259,6 +1259,7 @@ repository and CI).
 | [T-1250](pipe.md) | P2 | S | M10 | defect | done | `podssh proxy` exits 0 when the relay ends the session abnormally (1011) |
 | [T-1251](mesh.md) | P3 | S | M10 | defect | done | A pair, a node and `serve NAME` take names that `net add` refuses, and the words of a refusal differ |
 | [T-1252](repo.md) | P3 | S | M10 | chore | done | The smaller lines of the ninth outside pass |
-| [T-1253](repo.md) | P3 | S | M10 | defect | open | `-v` names no road for a session in the resumable layer |
+| [T-1253](repo.md) | P3 | S | M10 | defect | done | `-v` names no road for a session in the resumable layer |
 | [T-1254](pipe.md) | P2 | S | M10 | defect | blocked | `proxy` in the resumable layer exits 0 after a target's reset, until pod-session says the cause |
 | [T-1255](repo.md) | P3 | S | none | chore | done | Dependabot's updates of 2026-12-10: the minor and patch group, windows-sys 0.101, alpine 3.25, the tailscale image, the actions group |
+| [T-1256](repo.md) | P3 | S | M10 | defect | blocked | `-v` names HTTP/2, QUIC or HTTP/1.1's upgrade for a link of the resumable layer |

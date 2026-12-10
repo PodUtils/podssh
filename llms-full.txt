@@ -1435,13 +1435,17 @@ podssh ssh
   the session where it was, for as long as the relay keeps it, 10 minutes by
   default. The new link goes to the same relay, or to the process that its
   /relays.json names as forward.host; one line tells of each loss and each
-  resume. SSH's keepalives are off unless ServerAliveInterval is given, as the
-  layer's heartbeat finds a dead link. -4 and -6 hold for each link. A host
-  that offers none takes the contract's road, as podssh proxy does, with one
-  line under PODSSH_RELAY_LAYER=yes alone. So does a host that has no room for
-  a new resumable session, with one line. So does a host whose first link fails
-  for a reason that another host may not share; so does --no-resume. The
-  copies, run, each and job log in the same way.
+  resume. -v names the road of the first link, over a WebSocket or on the HTTP
+  road where the way refuses the upgrade, and of each later link whose road
+  differs; it does not say which of HTTP/2, QUIC or the upgrade of HTTP/1.1
+  carries a link's WebSocket, as the layer's links do not tell it. SSH's
+  keepalives are off unless ServerAliveInterval is given, as the layer's
+  heartbeat finds a dead link. -4 and -6 hold for each link. A host that offers
+  none takes the contract's road, as podssh proxy does, with one line under
+  PODSSH_RELAY_LAYER=yes alone. So does a host that has no room for a new
+  resumable session, with one line. So does a host whose first link fails for a
+  reason that another host may not share; so does --no-resume. The copies, run,
+  each and job log in the same way.
 
   -A forwards the agent, off by default as in OpenSSH; -a turns it off, and the
   last of the two wins, over the keyword ForwardAgent. podssh asks for it on
@@ -1912,7 +1916,8 @@ podssh ssh
   serve does: the hosts of podssh each, and each other session of the run to
   that relay host, cost no TLS handshake past the first. -v names the road of
   each session: HTTP/2, the upgrade of HTTP/1.1, QUIC or cleartext (see THE
-  RELAY, The WebSocket over HTTP/2). Where the host's TLS chooses http/1.1, the
+  RELAY, The WebSocket over HTTP/2); a session in the resumable layer, its
+  links' roads (see podssh ssh). Where the host's TLS chooses http/1.1, the
   upgrade goes as before; where its HTTP/2 offers no extended CONNECT, the
   upgrade goes on a new connection. The run then asks that host for no HTTP/2
   for 10 minutes. PODSSH_H2=no keeps each session on its own connection; yes

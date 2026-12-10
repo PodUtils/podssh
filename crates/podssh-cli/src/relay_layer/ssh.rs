@@ -7,7 +7,9 @@
 //! ssh` does takes it the same way; each other case is the contract's
 //! `/connect/`, as before, and so is a run of `--no-resume`, whose session
 //! ends with its link. Where the way refuses the upgrade of a link, the
-//! links go on the HTTP road (`super::links`), with one line.
+//! links go on the HTTP road (`super::links`), with one line. `-v` names
+//! the road of the first link, and of a later one where it differs
+//! (`crate::ssh::road_words`, T-1253).
 //!
 //! The road runs on the layer's one thread and runtime (`super::one_thread`),
 //! from the read of the offer to the session's end: the forward opener's
@@ -30,6 +32,7 @@ use tokio::sync::oneshot;
 
 use crate::exitmap::sysexits;
 use crate::layered::{self, Line};
+use crate::ssh::road_words;
 use crate::ssh::transport::{NotReached, Reached};
 
 /// Each direction of the pipe between the SSH client and the layer.
@@ -159,6 +162,9 @@ async fn carried(road: Road, tell: oneshot::Sender<Begun>) {
             return;
         }
     };
+    // The road of each link, said at the first and at a change (T-1253).
+    let mut roads = road_words::Said::default();
+    let first_road = roads.changed(road_words::of_link(first.by_road())).unwrap_or_default();
     let settings = super::paced(&relays, layered::ssh_settings().off_the_pair());
     let client = match client::start(first, Ask::New, settings, &mut OsEntropy).await {
         Ok(client) => client,
@@ -178,7 +184,7 @@ async fn carried(road: Road, tell: oneshot::Sender<Begun>) {
             return;
         }
     };
-    log.verbose(&format!("{at}: {}", found_words(client.found())));
+    log.verbose(&format!("{at}: {}{first_road}", found_words(client.found())));
     podssh_ssh::outcome::relay_host(&dialer.relay().host);
     layered::learn(client.found(), &offer);
     let client = layered::heard(client, &silence);
@@ -191,9 +197,15 @@ async fn carried(road: Road, tell: oneshot::Sender<Begun>) {
         if layered::folded(&note, Some(&silence)) {
             return;
         }
+        let new_link = matches!(note, Note::Resumed { .. } | Note::Moved { .. });
         match layered::line_of(note) {
             Line::Always(text) => log.info(&format!("{at}: {text}")),
             Line::Verbose(text) => log.verbose(&format!("{at}: {text}")),
+        }
+        // The dialer's road is the new link's: once on the HTTP road, each
+        // later link goes there too.
+        if new_link && let Some(road) = roads.changed(road_words::of_link(dialer.by_road())) {
+            log.verbose(&format!("{at}: a new link carries the session{road}"));
         }
     };
     let outcome = super::links::carry(&dialer, by_road, client, layer_end, note).await;

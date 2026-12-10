@@ -629,7 +629,7 @@ failure at `crates/podssh-ssh/src/run.rs:152-163` and
 `crates/podssh-cli/src/ssh/transport.rs:244` and its close at
 `crates/podssh-cli/src/ssh/mod.rs:427`. The flag in `SSH_FLAGS`
 (`crates/podssh-cli/src/flags.rs:216`), its note at
-`crates/podssh-cli/src/man/notes_ssh_more.rs:184-202`, and `docs/cli.md`.
+`crates/podssh-cli/src/man/notes_ssh_more.rs:187-205`, and `docs/cli.md`.
 
 The test `crates/podssh-cli/tests/ssh_result.rs`, against the test server,
 whose `exit N` and `kill NAME` are in
