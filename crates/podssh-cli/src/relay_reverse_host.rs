@@ -27,6 +27,19 @@ pub(crate) fn line(host: &str) -> String {
     )
 }
 
+/// Whether `said` is pod-relay's own end line of a node at a host with no
+/// reverse road. The node says it as it returns that end; podssh says its
+/// own line once at the end (T-1276), so this one is dropped.
+pub(crate) fn is_crate_line(said: &str) -> bool {
+    said == podssh_relay::reverse::node::no_road_line()
+}
+
+/// The words of a node's end `why` at `host`: podssh's own line for the
+/// crate's end of a host with no reverse road, else `why` as it is.
+pub(crate) fn end_words(no_road: bool, why: String, host: &str) -> String {
+    if no_road { line(host) } else { why }
+}
+
 /// The refusal of a pairing call that failed at `host`: the line above for a
 /// host with no reverse road (69), else the call's own words and code.
 pub(crate) fn refusal_at(e: &PairError, host: &str) -> Refusal {

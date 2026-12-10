@@ -444,13 +444,14 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     let exit = crate::node_window::end(exit);
     expiry.abort();
     let access_why = crate::access::node_exit_why(&exit, &config.pair, &trust, &proxy).await;
-    upgrade::or_finish(|| finish(&label, exit, access_why, err)).await
+    let host = config.pair.relay.host.clone();
+    upgrade::or_finish(|| finish(&label, &host, exit, access_why, err)).await
 }
 
 /// The exit code for each end of a node, by the table of `exitmap`, and what
 /// to do next.
-fn finish(label: &str, exit: Exit, access_why: Option<String>, err: &mut dyn Write) -> i32 {
-    let Some((fault, why)) = crate::access::ended_with(label, exit, access_why) else {
+pub(crate) fn finish(label: &str, host: &str, exit: Exit, access_why: Option<String>, err: &mut dyn Write) -> i32 {
+    let Some((fault, why)) = crate::access::ended_with(label, host, exit, access_why) else {
         let _ = writeln!(err, "podssh node: {label}: stopped");
         return 0;
     };

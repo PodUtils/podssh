@@ -62,3 +62,20 @@ fn each_end_of_the_pair_s_road_has_its_line_and_code() {
     }
     assert!(crate::node::ended("lab", Exit::Stopped).is_none());
 }
+
+/// A node at a host with no reverse road ends with 69 and says one line, the
+/// words of `relay pair` with the host named; the crate's own line, said as
+/// the node returns, is not said (T-1276).
+#[test]
+fn a_host_with_no_reverse_road_is_said_once_in_podssh_s_words() {
+    let no_road = podssh_relay::reverse::node::no_road_line();
+    assert!(crate::relay_reverse_host::is_crate_line(&no_road));
+    assert!(!crate::relay_reverse_host::is_crate_line("online"));
+    let mut err = Vec::new();
+    let code = crate::node::finish("lab", "relay.test", Exit::NoReverseRoad(no_road.clone()), None, &mut err);
+    let said = String::from_utf8_lossy(&err).into_owned();
+    assert_eq!(code, 69, "{said}");
+    assert_eq!(said.lines().count(), 1, "{said}");
+    assert!(said.contains(&crate::relay_reverse_host::line("relay.test")), "{said}");
+    assert!(!said.contains(&no_road), "{said}");
+}
