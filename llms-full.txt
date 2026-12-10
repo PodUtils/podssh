@@ -1435,8 +1435,8 @@ podssh ssh
   the session where it was, for as long as the relay keeps it, 10 minutes by
   default. The new link goes to the same relay, or to the process that its
   /relays.json names as forward.host; one line tells of each loss and each
-  resume. -v names the road of the first link, over a WebSocket or on the HTTP
-  road where the way refuses the upgrade, and of each later link whose road
+  resume. -v names the road of the first link: over a WebSocket, or on the HTTP
+  road where the way refuses the upgrade. It names each later link whose road
   differs; it does not say which of HTTP/2, QUIC or the upgrade of HTTP/1.1
   carries a link's WebSocket, as the layer's links do not tell it. SSH's
   keepalives are off unless ServerAliveInterval is given, as the layer's

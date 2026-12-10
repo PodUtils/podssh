@@ -107,7 +107,8 @@ fn each_refusal_line_reads_its_status_and_the_clients_words() {
             "refused 403 forward: 127.0.0.1:22 not in the ALLOW list: this relay dials no address of it (",
             Some("not a public address"),
         ),
-        ("140.82.112.3", "25", "refused 403 forward: 140.82.112.3:25 not in the ALLOW list: port 25 is refused", None),
+        // A blocked port by its form, 400 on each road of the role (T-1252); `proxy` takes the layer here.
+        ("140.82.112.3", "25", "refused 400 layer: port 25 is blocked", None),
     ];
     for (target, port, line, cause) in rows {
         let out = podssh(&s, &ca, &["proxy", "--relay-host", host.as_str(), "--ca-file", ca.as_str(), target, port]);
