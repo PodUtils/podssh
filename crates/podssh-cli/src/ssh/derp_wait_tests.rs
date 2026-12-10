@@ -1,12 +1,17 @@
-//! The tests of the bound of the node's first answer on the DERP road.
+//! The tests of podssh's glue over pod-derp's bound of a link: the dialer
+//! that podssh makes has the bound, each server missed reaches `-v`, and the
+//! road's lines and order. pod-derp's own tests hold the rules of the bound
+//! (`derp_bound.rs` of PodUtils/podcrates).
 
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pod_derp::standin::StandIn;
+use podssh_relay::derp::client::MISSED;
 use podssh_relay::derp::link::OPEN_LIMIT;
-use podssh_relay::derp::{Key, Server, Ticket};
+use podssh_relay::derp::Key;
 use podssh_relay::identity::PublicKey;
 use podssh_relay::session::race::{in_turn, Start};
 use tokio::io::{AsyncRead, AsyncWriteExt};
@@ -14,78 +19,77 @@ use tokio::io::{AsyncRead, AsyncWriteExt};
 use super::*;
 
 /// The limit of the tests with a stand-in: far under pod-derp's 6 s at one
-/// server, so a road that ends near it ended by podssh's bound.
+/// server, so a road that ends near it ended by the dialer's bound.
 const SHORT: Duration = Duration::from_secs(2);
 
-fn servers(names: &[&str]) -> Vec<Server> {
-    names.iter().map(|name| Server::parse(name).expect("a server")).collect()
+/// What the dialer said for `-v`, a line each.
+type Heard = Arc<Mutex<Vec<String>>>;
+
+/// A dialer of a node that is not at the stand-in DERP server, made as
+/// podssh makes each with [`bounded`], with `bound`; three servers, which
+/// pod-derp alone would try 6 s each. The stand-in drops each packet to the
+/// node as derper drops one to a key it does not know, unless `not_here`.
+fn offline(bound: Duration, not_here: bool) -> (Arc<StandIn>, Dialer, Heard) {
+    let standin = StandIn::new(0);
+    standin.not_here.store(not_here, Ordering::SeqCst);
+    let list = vec![StandIn::server(), Server::parse("derp2.test").unwrap(), Server::parse("derp3.test").unwrap()];
+    let ticket = Ticket { node: PublicKey([7; 32]), derp: Key([9; 32]), server: StandIn::server() };
+    let heard = Heard::default();
+    let sink = heard.clone();
+    let say: podssh_relay::derp::Say = Arc::new(move |line: String| sink.lock().unwrap().push(line));
+    let dialer = bounded(&ticket, &list, standin.dial(), say, bound).expect("entropy for this run's key");
+    (standin, dialer, heard)
 }
 
-/// One rule for each way a first link ends: an answer or a refusal in the
-/// limit is kept as it is; silence ends at the limit with the line of
-/// [`silent`], which names the servers as the dialer tries them.
-/// (case, when the attempt ends, what it ends with, what `within` gives)
-type Case = (&'static str, Option<u64>, Result<u8, &'static str>, Result<u8, String>);
-
-#[tokio::test(start_paused = true)]
-async fn the_first_answer_is_bounded_and_an_answer_or_a_refusal_in_time_is_kept() {
-    let limit = FIRST_ANSWER;
-    let list = servers(&["derp1.test", "derp2.test"]);
-    // (case, when the attempt ends, what it ends with, what `within` gives)
-    let table: [Case; 5] = [
-        ("answers at once", Some(0), Ok(1), Ok(1)),
-        ("answers as a live node does", Some(1), Ok(2), Ok(2)),
-        ("answers just inside the limit", Some(14), Ok(3), Ok(3)),
-        ("refused first", Some(0), Err("refused"), Err("refused".to_string())),
-        ("never answers", None, Ok(4), Err(silent(&list, limit))),
-    ];
-    for (case, after, ends, expected) in table {
-        let started = tokio::time::Instant::now();
-        let attempt = async move {
-            match after {
-                Some(secs) => tokio::time::sleep(Duration::from_secs(secs)).await,
-                None => std::future::pending::<()>().await,
-            }
-            ends.map_err(str::to_string)
-        };
-        assert_eq!(within(attempt, limit, &list).await, expected, "{case}");
-        assert!(started.elapsed() <= limit, "{case}: ended after the limit");
-    }
-    let line = silent(&list, limit);
-    assert_eq!(line, "the node did not answer through derp1.test or the servers after it in 15 s: it may be offline");
-    let one = silent(&list[..1], limit);
-    assert_eq!(one, "the node did not answer through derp1.test in 15 s: it may be offline");
-    // The home server keeps its whole wait; a live login (under 1.5 s) is far inside.
+/// The bound that each dialer of podssh has: the home server keeps its
+/// whole wait, and a live login (under 1.5 s) is far inside.
+#[test]
+fn the_bound_lets_the_home_server_have_its_whole_wait() {
     assert!(FIRST_ANSWER > OPEN_LIMIT * 2, "{FIRST_ANSWER:?} against {OPEN_LIMIT:?}");
 }
 
-/// A dialer of a node that is not at the stand-in DERP server, which
-/// drops each packet to it as derper drops one to a key it does not know;
-/// three servers, which pod-derp would try 6 s each.
-fn offline() -> (Arc<StandIn>, Dialer) {
-    let standin = StandIn::new(0);
-    let list = vec![StandIn::server(), Server::parse("derp2.test").unwrap(), Server::parse("derp3.test").unwrap()];
-    let ticket = Ticket { node: PublicKey([7; 32]), derp: Key([9; 32]), server: StandIn::server() };
-    let events = podssh_relay::derp::events(Arc::new(|_| {}));
-    let dialer = Dialer::with_servers(&ticket, list, standin.dial(), events, podssh_relay::derp::names())
-        .expect("entropy for this run's key");
-    (standin, dialer)
-}
-
-/// The road to an offline node ends at the bound, with its line, while
-/// pod-derp alone would still be at the first of its three servers.
+/// The road to an offline node ends at the bound, with pod-derp's line,
+/// while pod-derp with no bound would still be at the first of its three
+/// servers; `-v` heard the server that the bound cut.
 #[tokio::test]
 async fn an_offline_node_at_a_stand_in_server_ends_the_derp_road_at_the_bound() {
-    let (standin, dialer) = offline();
+    let (standin, dialer, heard) = offline(SHORT, false);
     let started = tokio::time::Instant::now();
     // `Link` has no `Debug`, so no `expect_err`.
-    let Err(why) = first_link(&dialer, SHORT).await else { panic!("no node answers") };
+    let Err(why) = first(&dialer).await else { panic!("no node answers") };
     let took = started.elapsed();
     assert!(took >= SHORT && took < OPEN_LIMIT, "ended in {took:?}");
-    assert_eq!(why, silent(dialer.servers(), SHORT));
     assert!(why.contains("derp.test or the servers after it in 2 s: it may be offline"), "{why}");
-    assert!(standin.logins.load(std::sync::atomic::Ordering::SeqCst) >= 1, "the server was reached");
+    assert!(standin.logins.load(Ordering::SeqCst) >= 1, "the server was reached");
+    let heard = heard.lock().unwrap().clone();
+    assert!(heard.iter().any(|line| line.contains("derp.test") && line.contains("bound")), "-v: {heard:?}");
     dialer.close().await;
+}
+
+/// A `NOT_HERE` of the ticket's own server ends the road at once, with one
+/// line that says the node is not at its home, and `-v` names the server.
+#[tokio::test]
+async fn not_here_at_the_home_server_ends_the_derp_road_at_once() {
+    let (standin, dialer, heard) = offline(FIRST_ANSWER, true);
+    let started = tokio::time::Instant::now();
+    let Err(why) = first(&dialer).await else { panic!("no node answers") };
+    assert!(started.elapsed() < SHORT, "ended in {:?}", started.elapsed());
+    assert!(why.contains("not connected to its DERP server derp.test") && why.contains("offline"), "{why}");
+    assert_eq!(standin.logins.load(Ordering::SeqCst), 1, "no other server was tried");
+    let heard = heard.lock().unwrap().clone();
+    assert!(heard.iter().any(|line| line.contains("derp.test") && line.contains("NOT_HERE")), "-v: {heard:?}");
+    dialer.close().await;
+}
+
+/// pod-derp's event of a server missed is the kind that its glue passes on:
+/// each event goes to `-v`, so no kind of it is filtered out here.
+#[test]
+fn each_event_of_the_dialer_reaches_the_lines_of_v() {
+    let heard = Heard::default();
+    let sink = heard.clone();
+    let events = podssh_relay::derp::events(Arc::new(move |line: String| sink.lock().unwrap().push(line)));
+    events.event(pod_core::Event::info(MISSED, "DERP server derp.test: no link: refused"));
+    assert_eq!(*heard.lock().unwrap(), vec!["DERP server derp.test: no link: refused".to_string()]);
 }
 
 type Reads = Box<dyn AsyncRead + Unpin + Send>;
@@ -96,10 +100,10 @@ type Going<'a> = Pin<Box<dyn std::future::Future<Output = Result<Reads, String>>
 /// and carries the session.
 #[tokio::test]
 async fn the_next_road_is_asked_once_the_derp_road_s_bound_ran_out() {
-    let (_standin, dialer) = offline();
+    let (_standin, dialer, _) = offline(SHORT, false);
     let (mut near, far) = tokio::io::duplex(64);
     near.write_all(b"\x01").await.expect("the next road's first byte");
-    let derp: Going<'_> = Box::pin(async { first_link(&dialer, SHORT).await.map(|link| Box::new(link) as Reads) });
+    let derp: Going<'_> = Box::pin(async { first(&dialer).await.map(|link| Box::new(link) as Reads) });
     let next: Going<'_> = Box::pin(async move { Ok(Box::new(far) as Reads) });
     let started = tokio::time::Instant::now();
     let roads = vec![(Start::After(Duration::ZERO), derp), (Start::WhenAllFailed, next)];
