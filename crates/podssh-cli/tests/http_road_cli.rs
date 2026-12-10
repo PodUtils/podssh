@@ -46,8 +46,16 @@ fn proxy_carries_20_mib_each_way(form: &str, seed: u64) {
     let ran = run(bench.podssh(&args, Some(form)), sent.clone());
     assert_eq!(ran.code, Some(0), "{}", ran.err);
     assert!(ran.err.contains("podssh tries its HTTP road there"), "the road was announced: {}", ran.err);
+    no_failure_before_the_road(&ran);
     same_bytes(&ran, &sent);
     bench.carried_in(form);
+}
+
+/// A refusal that the road then carried past is no failure line, and the
+/// proxy's page is never the relay's policy (T-1258).
+fn no_failure_before_the_road(ran: &Ran) {
+    let said = |words: &str| ran.err.contains(words);
+    assert!(!said("policy does not allow") && !said(http_road_cli_support::REFUSAL), "{}", ran.err);
 }
 
 /// `podssh pipe stdio relay:` through the road in `form` to an echo: 20 MiB
@@ -62,6 +70,7 @@ fn pipe_carries_20_mib_each_way(form: &str, seed: u64) {
     let ran = run(bench.podssh(&args, Some(form)), sent.clone());
     assert_eq!(ran.code, Some(0), "{}", ran.err);
     assert!(ran.err.contains("podssh tries its HTTP road there"), "the road was announced: {}", ran.err);
+    no_failure_before_the_road(&ran);
     same_bytes(&ran, &sent);
     bench.carried_in(form);
 }
@@ -159,6 +168,10 @@ fn doctor_names_the_http_road_where_the_way_refused_the_upgrade() {
     let carried = line.contains("over its HTTP road in the split form");
     let tried = line.contains("then the HTTP road at relay-a.test: the relay refused the session: HTTP ");
     assert!(carried || tried, "the HTTP road carried the check, or its answer is named: {line}");
+    // The proxy's refusal is the way's, never the relay's policy (T-1258).
+    let way = "the way refused the WebSocket upgrade with a page of the proxy's (HTTP 403)";
+    assert!(carried || line.contains(way), "{line}");
+    assert!(!line.contains("policy does not allow"), "{line}");
     assert!(bench.seen.count("/v1/http/open/github.com/22") > 0, "the open went through the proxy");
 }
 

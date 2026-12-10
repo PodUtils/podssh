@@ -52,8 +52,14 @@ where
         let mut quiet = |_: &str| {};
         match dialer.link(&mut quiet).await {
             Ok(link) => Next::Link(Link::Ws(link)),
-            Err(missed) if missed.is_final() => Next::Stop(missed.lines(dialer.target()).join("; ")),
-            Err(missed) => Next::Retry(missed.lines(dialer.target()).join("; ")),
+            Err(missed) => {
+                let why = forward_layer::missed_lines(&missed, dialer.target()).join("; ");
+                if missed.is_final() {
+                    Next::Stop(why)
+                } else {
+                    Next::Retry(why)
+                }
+            }
         }
     };
     // On the heap: the layer's future is large for a small thread's stack.

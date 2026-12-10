@@ -4727,9 +4727,78 @@ Tell a relay's 403 from a proxy's (the relay's body is its own words, a proxy's 
 a proxy's page as the manual says, with no HTML; a line said before a road that then carries the session is no failure;
 one table of the refusals' sources and their lines.
 
+## Decision
+
+2026-12-10. Read at the code, the line is `pod-relay`'s, at the tag that podssh pins (`v0.92.0`):
+`OpenError::lines` says `the relay's policy does not allow TARGET: CAUSE (HTTP 403)` for each 400 or 403 whose body
+`is_policy_refusal` takes (`PodUtils/podcrates:crates/pod-relay/src/open_lines.rs`), and CAUSE is the body less its
+leading echoes, so a page of HTML stays whole. `is_policy_refusal` takes any body that says "allow list", "not
+allowed" or "blocked" (`PodUtils/podcrates:crates/pod-ws/src/client.rs`): "Blocked by corporate proxy" is the relay's
+policy there. Yet `pod_relay::way_refusal::upgrade_refused`, the cue of the HTTP road, already reads the same answer
+as the way's (`PodUtils/podcrates:crates/pod-relay/src/way_refusal.rs`). `podssh proxy` said the lines before the HTTP
+road; podssh's other readers of "the relay's policy" (the forwarders' fallback, `pipe`'s gateway status, `proxy`'s
+code of a 400) took the proxy's page as an answer about the target. Neither crate is podssh's to change (Rule Q3), so
+podssh says the lines in its own words, where it already maps `pod-relay`'s (`crates/podssh-relay/src/open.rs:77`).
+
+1. One rule of the sources, `podssh_relay::open::way` (`crates/podssh-relay/src/open_way.rs:29`): the relay's own
+   words (`upgrade_refused` false: its path's word, a token, its allow list), no page, or a 426 keep `pod-relay`'s
+   line; a page that names Cloudflare Access is Access's (`podssh_ws::access::names_access`, the rule that
+   `access::body_names_access` had, moved so that both crates take one copy); a line of plain text that
+   `is_policy_refusal` takes and that names no proxy, no WebSocket and no upgrade is the relay's policy (the live
+   relay's `blocked address range`, which begins with no path's word); any other page is the way's. Lost: the
+   answer's headers (a role's own marks), which `ConnectError::Refused` does not keep; and where the answer came from
+   (the proxy, or through its tunnel), which a proxy that ends TLS for the relay's name hides from the client.
+2. The way's line: "the way refused the WebSocket upgrade with a page of the proxy's (HTTP 403)", then ", not the
+   relay's" for a page of markup (no word of it), or ": " and its one line of plain text, which says what the proxy
+   wrote. No hint of a rejected token follows it. Access's: "Cloudflare Access refused the WebSocket upgrade (HTTP
+   403) before the relay saw it". The same words for a request of the HTTP road ("the HTTP road's request"), and for
+   a note of `pod-relay` as it comes, so that a shown note and the end agree (T-1126). Lost: an excerpt of a page of
+   HTML (its title), which would still be the proxy's words in a line of podssh's.
+3. Each reader of a policy takes `way::policy` (`crates/podssh-relay/src/open_way.rs:46`): the forwarders' fallback
+   (`crates/podssh-cli/src/forwarder/fallback.rs:90`), `pipe`'s gateway status
+   (`crates/podssh-cli/src/pipe/gateway.rs:81`) and `proxy`'s 77 for a 400 (`crates/podssh-cli/src/proxy.rs:490`).
+   The layer's lines of a link take podssh's words too (`crates/podssh-relay/src/forward_layer.rs:10`).
+4. The lines of the WebSocket road wait for the HTTP road in `proxy` and `pipe`
+   (`crates/podssh-cli/src/http_road.rs:154`): said where the road does not apply or fails, unsaid where it carries
+   the session. `ssh` says them at its end already. `doctor`'s forward line is `open::words`, so it says the way's.
+
+The ask of the main session's COORD issue `(to podcrates)`: in `pod-ws`, `is_policy_refusal` takes the relay's own
+words alone (no markup; its path's word or its allow list, as `way_refusal` reads them, or plain text that names no
+proxy); in `pod-relay`, `OpenError::lines` says a refusal that `upgrade_refused` reads as the way's in the way's words
+with no HTML, `another_host_may_help` lets another host try after a proxy's page, and `ConnectError::Refused` keeps
+a mark of the relay's own answer (a header of the role). Then `way` can go.
+
 ## Prove
 
-`cargo test -p podssh-cli` (the table); by hand, the tester's refusing proxy.
+`cargo test -p podssh-relay --lib open::way` (the table); `cargo test -p podssh-cli` and its `--test http_road_cli`;
+by hand, the tester's refusing proxy.
+
+## Correction
+
+The table is `podssh-relay`'s (`each_refusal_is_said_by_its_source_and_no_html_is_echoed`,
+`crates/podssh-relay/src/open_way_tests.rs:23`), where podssh maps `pod-relay`'s lines for each command. Read at the
+code, `ssh` tries the HTTP road after the relay hosts (`crates/podssh-cli/src/ssh/transport.rs:264`); why the
+tester's `ssh` still ended 255 is not known from the code, and the run by hand says it.
+
+## Done
+
+Draft, UNVERIFIED (2026-12-10, branch `w-t1259`). Files: `crates/podssh-relay/src/open_way.rs` and
+`crates/podssh-relay/src/open_way_tests.rs` (new: `source`, `policy`, `line`, `told`, `refused`, `note`, the two
+tests), `crates/podssh-relay/src/open.rs`, `crates/podssh-relay/src/forward_layer.rs`, `crates/podssh-ws/src/access.rs`
+(`names_access`), `crates/podssh-cli/src/access.rs`, `crates/podssh-cli/src/http_road.rs`,
+`crates/podssh-cli/src/proxy.rs`, `crates/podssh-cli/src/pipe/relay.rs`, `crates/podssh-cli/src/pipe/gateway.rs`,
+`crates/podssh-cli/src/forwarder/fallback.rs`, `crates/podssh-cli/src/relay_layer.rs`,
+`crates/podssh-cli/src/relay_layer/ssh.rs`, `crates/podssh-cli/src/relay_layer/links.rs`, the manual
+(`crates/podssh-cli/src/man/facts/http_road.rs`), `crates/podssh-cli/tests/http_road_cli.rs` (proxy and pipe say no
+line of the refusal that the road carried past; doctor's forward line says the way's), `docs/cli.md`. The main
+session runs: `cargo test -p podssh-relay --lib open` (UNVERIFIED); `cargo test -p podssh-ws --lib access`
+(UNVERIFIED); `cargo test -p podssh-cli --lib` (UNVERIFIED: `cleartext_end_tests`, `access`, `http_road`, the
+manual's words of 25); `cargo test -p podssh-cli --test http_road_cli --test forwarder_fallback --test doctor_upgrade
+--test pipe_http --test relay_serve` (UNVERIFIED; the last four pin the relay's own words, which stay); clippy;
+`podssh man --llms full > llms-full.txt`; `cargo todo remap` on each changed file that the record cites; by hand, the
+tester's run: a proxy that answers an upgrade 403 with a page of HTML: `ssh` and `doctor` say the way's line with no
+HTML, and `proxy` with `PODSSH_RELAY_LAYER=no` says only the HTTP road's line and exits 0 (UNVERIFIED). Then the
+COORD issue of the Decision.
 
 # T-1259: `PODSSH_ECH=strict` lets a plain hello go on the QUIC road
 

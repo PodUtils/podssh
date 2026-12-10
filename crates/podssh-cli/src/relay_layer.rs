@@ -398,7 +398,9 @@ pub(crate) fn dead_alone(relays: &RelayList, missed: &Missed) -> bool {
 /// get again ends the run with its lines and code; another failure leaves
 /// the session to the contract's road, which may try another host.
 fn refused(relays: &RelayList, missed: &Missed, dialer: &Dialer, at: &str, err: &mut dyn Write) -> Option<i32> {
-    let lines: Vec<String> = missed.lines(dialer.target()).iter().map(|line| podssh_ws::text::plain(line)).collect();
+    // A proxy's page is said as the way's, with no word of it (T-1258).
+    let said = podssh_relay::forward_layer::missed_lines(missed, dialer.target());
+    let lines: Vec<String> = said.iter().map(|line| podssh_ws::text::plain(line)).collect();
     if (missed.is_final() || dead_alone(relays, missed)) && !way_refused(missed) {
         for line in &lines {
             let _ = writeln!(err, "podssh: {line}");

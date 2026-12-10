@@ -464,12 +464,10 @@ async fn session(
         Err(failure) => {
             // The cleartext road's answer about the target ends the run (T-1195).
             let (lines, code, answered) = crate::cleartext_end::settle(&failure, &heard, target);
-            for line in lines {
-                let _ = writeln!(err, "podssh: {line}");
-            }
-            // The HTTP road at a host whose upgrade the way refused (T-319).
+            // The HTTP road at a host whose upgrade the way refused (T-319); the lines wait for it (T-1258).
             let to = (host, port);
-            if let Some(code) = crate::http_road::after_relay_pipe(&failure, road.relays, road.trust, to, err).await {
+            let by_road = crate::http_road::after_relay_pipe(&failure, road.relays, road.trust, to, &lines, err).await;
+            if let Some(code) = by_road {
                 return code;
             }
             // The forwarders, where the relay was podssh's choice (T-370), unanswered (T-509).
@@ -489,7 +487,7 @@ pub fn sysexit(e: &OpenError) -> i32 {
             ConnectError::Config(_) | ConnectError::Dial(DialError::BadProxy(_)) => EX_CONFIG,
             ConnectError::Refused { status: 401 | 403, .. } => EX_NOPERM,
             // The relay answers 400 for a target in a blocked address range.
-            ConnectError::Refused { status: 400, body } if podssh_relay::open::is_policy_refusal(body) => EX_NOPERM,
+            ConnectError::Refused { status: 400, body } if podssh_relay::open::way::policy(400, body) => EX_NOPERM,
             ConnectError::Dial(DialError::ProxyRefused { status: 403 | 407, .. }) => EX_NOPERM,
             _ => EX_UNAVAILABLE,
         },

@@ -4,6 +4,16 @@
 
 pub use pod_relay::forward_layer::*;
 
+/// The lines of a link that did not open, in podssh's words: an opener's
+/// failure as [`crate::open::words`] says it, a proxy's page as the way's
+/// (T-1258); else `pod-relay`'s.
+pub fn missed_lines(missed: &Missed, target: &str) -> Vec<String> {
+    match missed.failure() {
+        Some(failure) => crate::open::words(failure, target),
+        None => missed.lines(target),
+    }
+}
+
 /// The offers of the layer that the cache keeps for each relay host.
 pub mod kept {
     pub use pod_relay::forward_layer::kept::*;

@@ -105,31 +105,34 @@ pub async fn open(relay: &Relay, trust: &Trust, target: Target<'_>, form: Option
     opened.map_err(|e| words(relay, &e))
 }
 
-/// What a failed open says: a relay with no such road is named so.
+/// What a failed open says: a relay with no such road is named so (a host
+/// whose server answers 404 or 405 to the road's path, in any words), and a
+/// proxy's other refusal as the way's, with no HTML (T-1258).
 fn words(relay: &Relay, e: &ConnectError) -> String {
     match e {
         ConnectError::Refused { status: status @ (404 | 405), .. } => {
             format!("{} serves no HTTP road (it answered {status}); podssh relay serve serves one", relay.host)
         }
-        e => podssh_ws::text::said(&e),
+        e => podssh_relay::open::way::refused(e).unwrap_or_else(|| podssh_ws::text::said(&e)),
     }
 }
 
 /// `podssh proxy`'s road after the relay hosts: the exit code of its
 /// session, when the road opened, or of a setting that cannot be read;
-/// else `None`, once its lines were said.
+/// else `None`, once its lines and the relay's `lines` were said.
 pub async fn after_relay_pipe(
     failure: &Failure,
     relays: &RelayList,
     trust: &Trust,
     to: (&str, u16),
+    lines: &[String],
     err: &mut dyn Write,
 ) -> Option<i32> {
     let opened = {
         let mut say = |line: &str| {
             let _ = writeln!(err, "podssh: {line}");
         };
-        after_relay_end(failure, relays, trust, to, &mut say).await?
+        after_relay_end(failure, relays, trust, to, lines, &mut say).await?
     };
     match opened {
         Ok((end, host)) => {
@@ -145,29 +148,41 @@ pub async fn after_relay_pipe(
 /// The road after the relay hosts as an end of a pipe, for `podssh proxy`
 /// and `relay:` of `podssh pipe`: the end and the host that carries it, or
 /// the exit code of a setting that cannot be read; `None` where the road
-/// does not apply or did not open, once `say` has its lines.
+/// does not apply or did not open, once `say` has its lines. The relay's
+/// `lines` wait for the road: where it carries the session, they were no
+/// failure, and go unsaid (T-1258).
 pub async fn after_relay_end(
     failure: &Failure,
     relays: &RelayList,
     trust: &Trust,
     (host, port): (&str, u16),
+    lines: &[String],
     say: &mut dyn FnMut(&str),
 ) -> Option<Result<(PipeEnd, String), i32>> {
+    let held = |say: &mut dyn FnMut(&str)| lines.iter().for_each(|line| say(line.as_str()));
     let form = match asked(std::env::var(ENV).ok().as_deref()) {
-        Ok(Asked::No) => return None,
+        Ok(Asked::No) => {
+            held(&mut *say);
+            return None;
+        }
         Ok(Asked::Auto) => None,
         Ok(Asked::Only(form)) => Some(form),
         Err(why) => {
+            held(&mut *say);
             say(&why);
             return Some(Err(EX_CONFIG));
         }
     };
-    let relay = refused_at(failure, relays)?;
+    let Some(relay) = refused_at(failure, relays) else {
+        held(&mut *say);
+        return None;
+    };
     say(&announce(&relay));
     let target = podssh_ws::dial::authority(host, port);
     match open(&relay, trust, Target { host, port, family: None }, form).await {
         Ok(opened) => Some(Ok((pipe_end(opened, target), relay.host))),
         Err(why) => {
+            held(&mut *say);
             say(&format!("the HTTP road at {}: {why}", relay.host));
             None
         }
