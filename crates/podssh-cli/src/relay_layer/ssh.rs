@@ -150,7 +150,7 @@ async fn carried(road: Road, tell: oneshot::Sender<Begun>) {
             let begun = if let Some(line) = super::unserved(&relays, &missed, &at) {
                 log.info(&line);
                 Begun::Contract
-            } else if (missed.is_final() || super::dead_alone(&relays, &missed)) && !super::way_refused(&missed) {
+            } else if (missed.is_final() || super::dead_alone(&relays, &missed)) && !super::http_road_follows(&missed) {
                 let code = missed.failure().map_or(sysexits::EX_UNAVAILABLE, crate::cleartext_end::code);
                 Begun::Failed(NotReached { lines, code })
             } else {

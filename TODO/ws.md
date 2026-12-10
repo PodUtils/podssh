@@ -5621,6 +5621,47 @@ layer's line is said only where the session goes on; doctor's ech line is `????`
 
 `cargo test -p podssh-cli --lib` (the end line of the race, the layer's line, doctor's ech line) and the CLI tests of `ssh` under strict.
 
+## Decision
+
+2026-12-10, read at the code (a drafting agent).
+
+- **Item 1 holds.** `forwarder/fallback.rs::after_relay_in` printed the relay's lines and the forwarders' announcement
+  first; the nodes' round (`forwarder/nodes.rs::after_stream`) announced itself at the info level, kept each failure for
+  `-v` and returned `None`, so the announcement was the last line. A new `ended_line` is the last line of a run that
+  the round ran for and that nothing carried: "the session to T was not carried: RELAY'S LAST LINE; no forwarder and no
+  public node carried it either (-v says why each failed)". It is said only where the round ran (`announcement` is
+  `Some`), so a run with the round off ends as before. The list's host is no relay: `podssh_ws::text::host_named`
+  rewrites pod-ws's two generic openings ("TLS with the relay failed", "the relay refused the session: HTTP") with what
+  the host is, and the list's fetch, doctor's OpenTunnel line and doctor's DERP lines take it. Lost: (a) changing
+  pod-ws's words (podcrates', and the relay's own commands need them); (b) a typed `Failure` for the nodes' round (the
+  round keeps lines; one line at the end is enough).
+- **Item 2: the Premise holds, on a narrower case than "the first link failed".** The line is said by `relay_layer.rs::refused`
+  and `relay_layer/ssh.rs` where a failure is not final and not `dead_alone`, or where the way (a proxy) refused the
+  upgrade (`way_refused`), as then the HTTP road may carry the session. With `PODSSH_HTTP_ROAD=no` it cannot, and the
+  contract's road meets the same refusal: the session does not go on. `http_road_follows` is `way_refused` and the
+  road on, and replaces it in both places; the words of the line stay for the cases where the session does go on.
+  Lost: a rule that any failure with a single host in the list is final: another road (QUIC, the cleartext road) may
+  carry the session after a timeout or a 5xx, and T-1281 ruled for a refusal of CONNECT or a token alone.
+- **Item 3 holds.** `ech::outcome(host)` of the process holds what a read of the host's HTTPS record gave, also when the
+  CONNECT of the `/health` was refused and no hello went. `doctor/relay_checks.rs::health` now says whether a hello
+  went (no for a `ConnectError::Dial`, `Config` or `Roots`), and `ech::check` gets `None` for a host with none: `????`,
+  "not measured: no connection to HOST was made", as the manual says. `probe.rs`'s `probe ech` line (T-1285's file) is
+  untouched. Lost: a new `Met` variant (the diagnosis reads each variant and would need a new table row).
+
+## Done
+
+Draft, UNVERIFIED (2026-12-10, a drafting agent; nothing built).
+
+Files: `crates/podssh-cli/src/forwarder/fallback.rs` (`ended_line` and its test), `crates/podssh-cli/src/forwarder/nodes.rs`,
+`crates/podssh-ws/src/text.rs` (`host_named` and its test), `crates/podssh-cli/src/doctor/{opentunnel,derp,relay_checks,ech}.rs`,
+`crates/podssh-cli/src/relay_layer.rs` (`http_road_follows`, `http_road_on` and a test) and `relay_layer/ssh.rs`.
+
+The main session runs: `cargo test -p podssh-ws --lib text`, `cargo test -p podssh-cli --lib forwarder::fallback`,
+`cargo test -p podssh-cli --lib relay_layer`, `cargo test -p podssh-cli --lib doctor`, and by hand under
+`PODSSH_ECH=strict` through a refusing proxy: `ssh git@github.com` ends on the new line, `doctor` through a refusing
+proxy gives `ech` `????`, and `PODSSH_HTTP_ROAD=no` through a TLS-ending page gives no "goes on with no resume".
+No test of `doctor`'s `ech` gate and of the strict CLI run was written: they need a bench that this draft could not run.
+
 # T-1288: Under ECH auto, each run pays a failed sealed hello again: about 3 s for each relay host where the way ends TLS
 
 **Source:** the twelfth outside black-box pass of T-809 (two testers with the debug binary of `main` at `d33169ed`; the documents alone; `relay serve` (with `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own (a chain that reads each ClientHello, refusals of CONNECT, a TLS-ending page) and a stand-in with no reverse road, on the loopback; the default relay briefly), 2026-12-10

@@ -371,6 +371,19 @@ pub(crate) fn way_refused(missed: &Missed) -> bool {
     })
 }
 
+/// Whether the HTTP road may carry the session that the layer's way
+/// refused: `PODSSH_HTTP_ROAD=no` turns it off, and then the contract's road
+/// fails as the layer did, so no "the session goes on" is said (T-1287).
+pub(crate) fn http_road_follows(missed: &Missed) -> bool {
+    way_refused(missed) && http_road_on(std::env::var(crate::http_road::ENV).ok().as_deref())
+}
+
+/// [`http_road_follows`]'s variable: a bad word is read as on, as the road's
+/// own check ends the run with its words.
+fn http_road_on(value: Option<&str>) -> bool {
+    crate::http_road::asked(value) != Ok(crate::http_road::Asked::No)
+}
+
 /// One line of the opener on stderr, with no page of a proxy's (T-1274).
 fn say(err: &mut dyn Write, note: &str) {
     let _ = writeln!(err, "podssh: {}", podssh_ws::text::pages_said(note));
@@ -405,7 +418,7 @@ fn refused(relays: &RelayList, missed: &Missed, dialer: &Dialer, at: &str, err: 
     let said = podssh_relay::forward_layer::missed_lines(missed, dialer.target());
     let shown = |line: &String| podssh_ws::text::pages_said(&podssh_ws::text::plain(line));
     let lines: Vec<String> = said.iter().map(shown).collect();
-    if (missed.is_final() || dead_alone(relays, missed)) && !way_refused(missed) {
+    if (missed.is_final() || dead_alone(relays, missed)) && !http_road_follows(missed) {
         for line in &lines {
             let _ = writeln!(err, "podssh: {line}");
         }
@@ -419,6 +432,17 @@ fn refused(relays: &RelayList, missed: &Missed, dialer: &Dialer, at: &str, err: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The HTTP road follows a refused upgrade unless it is turned off (T-1287).
+    #[test]
+    fn the_http_road_follows_unless_it_is_turned_off() {
+        for (value, on) in [(None, true), (Some("auto"), true), (Some("split"), true), (Some("bogus"), true)] {
+            assert_eq!(http_road_on(value), on, "{value:?}");
+        }
+        for value in ["no", "OFF", "0"] {
+            assert!(!http_road_on(Some(value)), "{value}");
+        }
+    }
 
     #[test]
     fn the_layer_is_asked_for_by_yes_refused_by_no_and_another_word_is_refused() {
