@@ -627,6 +627,12 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   tried, and nothing is sent (69), as QUIC's hello is never sealed (T-1262).
   The quick tunnel's node names the edge on each road, QUIC's and HTTP/2's,
   as its TLS takes cloudflared's own roots, and says so once under `strict`.
+  The roads of HTTP requests (a Piping Server, smee.io, the file hosts, a
+  bucket) open their TLS by the same opener as the relay's, so they seal and
+  refuse alike; a TLS over a stream that is open already (an `ssh+tls://`
+  hop, frp's TLS server, Pinggy's TLS, `doctor`'s TLS reference and hop
+  probes) is not tried under `strict`, as pod-tls seals no such hello, and
+  `doctor`'s reference line says so as `????` (T-1285).
   A refusal of `strict` is said as such, never as a TLS of the relay that
   failed: `PODSSH_ECH=strict sent no plain hello to relay.example, as the
   read of its HTTPS record failed (WHY)`, 69 (`ssh` 255). No cleartext road

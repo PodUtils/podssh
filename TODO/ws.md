@@ -5527,9 +5527,76 @@ Each TLS that podssh opens takes the rule of strict: the sealed opener, or a ref
 hello would be plain. A table of each TLS opener of the tree (a test that greps for `connect_over` and `tls::connect`
 outside the sealed opener, with a list of the ones that must stay and why) pins that no road is left out again.
 
+## Decision
+
+2026-12-10, read at the code (a drafting agent).
+
+- **The smee.io road, and with it the file hosts' and the bucket's, take the sealed opener.** Each dialed its own TLS:
+  `podssh_relay::smee::http::tls` took podssh-ws's TCP, then a `tokio_rustls::TlsConnector` of its own, which no mode
+  seals and strict never holds; `filehost_road.rs` and `bucket::dial_of` take the same function. It now calls
+  `podssh_relay::https_dial::tls` (a new module, `crates/podssh-relay/src/https_dial.rs`), which opens by
+  `podssh_ws::client::open_tls_offering`: pod-ws's `Way::open_tls` over podssh's way, the road of the relay's TLS. So a
+  hello is sealed where the process asks and the name publishes a list, and under strict the dial fails with strict's
+  line (`PODSSH_ECH=strict sent no plain hello to smee.io, as ...`, by `open::strict_said`), and nothing is sent. Each
+  other failure names the server, never "the relay" (pod-ws's words of a TLS failure).
+- **The Piping Server road takes it too, not doctor's lines alone.** `piping_road::http`, which doctor's Piping lines
+  and the road itself (`node`, `ssh node://`) take, used pod-piping's `dial::tls`: the way's TCP, then a TLS of its
+  own. It takes `https_dial::tls` with HTTP/2 then HTTP/1.1 by ALPN, as pod-piping offered. Under strict each public
+  server's line fails with strict's words, as the transit relay's, the mailboxes' and OpenTunnel's do.
+- **A TLS over a stream that is open already refuses under strict in `podssh_ws::tls_over` itself.** pod-tls seals a
+  hello only where it dials. The callers of `tls_over` are the doctor's TLS reference and hop probes, an `ssh+tls://`
+  hop (podssh-ssh), frp's TLS server, Pinggy's TLS leg and Pinggy's node link: none had a hold. `ech::over_held` (with
+  `held`, the rule that `quic_held` and `stream_held` share) refuses where `ech::wanted` holds under strict, as a
+  `ConnectError::Config` with the line "`PODSSH_ECH=strict` sends no plain hello to NAME, and a TLS over a stream that
+  is open already cannot be sealed": the user's own setting refused it, a new try meets the same end, and each caller
+  says the error as its line. A caller's own roots (Pinggy's pinned key), an address and a name of one label go on, as
+  strict holds a TCP road for those no more. doctor's reference checks first and says `????` ("not tried"), with no
+  dial: it is a reference, not a road, and the diagnosis then has none. Under `auto` and `yes` the reference's hello
+  stays plain over the CONNECT probe's stream, as before (github.com publishes no list, so a sealed opener would go
+  plain too).
+- **The table** is the test target `crates/podssh-cli/tests/tls_openers.rs`: it reads each source file of the crates
+  (tests, examples and test modules' files aside), finds each line that opens TLS outside the sealed road
+  (`TlsConnector`, `connect_over(`, `tls_over(`, `dial::tls(`, `ClientConnection::new`, comments aside, a name that
+  ends another, as `https_dial::tls(`, aside), and holds it to a table of each file, call, count and why it may stay.
+  A new opener, or one that went, fails it until the table says why. Lost: (1) a check of `ech::wanted` at each
+  caller of `tls_over` (six places, and a seventh forgets it); (2) the hold inside `tls::connect_over` too: it serves
+  the quick tunnel's edge, with cloudflared's roots and a line of its own (T-1262), and `chat --irc` holds before it
+  (T-1282); (3) the table in `--lib`: podssh-cli's `lib.rs` is full, and a test target reads the tree as well; (4) a
+  grep in `scripts/check-repo.py`: the rule asks a test of Rust beside the code, and the table's reasons live there.
+- **The ask of the main session's COORD issue `(to podcrates)`:** in `pod-piping`, `dial::tls` opens by
+  `Way::open_tls` with its ALPN, as `pod-derp` and `pod-opentunnel` do, so that a consumer's Piping road seals and
+  holds strict with no dial of its own; then `https_dial` serves smee.io and the file hosts alone. And the ask of
+  COORD-196 again: ECH over a given stream in pod-tls, so that `tls_over`'s hold can become a sealed hello.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib` with the table of TLS openers; by hand, the tester's chain proxy under strict: no `ech=False` hello.
+
+## Correction
+
+2026-12-10, read at the code (a drafting agent). The Premise holds, and the hole is wider: the Piping Server road
+itself (not only doctor's lines), the file hosts' road and the bucket's (they take smee.io's dial), and each TLS over
+an open stream (`podssh_ws::tls_over`: an `ssh+tls://` hop, frp's TLS server, Pinggy's TLS leg, doctor's hop probes)
+sent a plain hello under strict. The table is a test target of its own, so the Prove is `cargo test -p podssh-cli
+--test tls_openers`.
+
+## Done
+
+2026-12-10, draft, UNVERIFIED (nothing built or run). `podssh_relay::https_dial::tls` opens the TLS of the smee.io,
+file-host, bucket and Piping Server roads by `podssh_ws::client::open_tls_offering`; `podssh_ws::tls_over` refuses a
+plain hello under strict (`ech::over_held`); doctor's TLS reference is `????` under strict; the table of TLS openers
+is `crates/podssh-cli/tests/tls_openers.rs`. Files: `crates/podssh-relay/src/https_dial.rs` (new),
+`crates/podssh-relay/src/lib.rs`, `crates/podssh-relay/src/smee/http.rs`, `crates/podssh-cli/src/piping_road.rs`,
+`crates/podssh-ws/src/ech.rs`, `crates/podssh-ws/src/tls_wrap.rs`, `crates/podssh-cli/src/doctor/diagnosis.rs`,
+`crates/podssh-cli/src/man/facts/roads.rs` (PODSSH_ECH), `docs/cli.md`, `crates/podssh-cli/tests/tls_openers.rs`
+(new). The main session runs: `cargo todo remap docs/cli.md crates/podssh-ws/src/ech.rs
+crates/podssh-relay/src/smee/http.rs crates/podssh-cli/src/doctor/diagnosis.rs`; `cargo fmt` of the changed files;
+`cargo test -p podssh-relay --lib https_dial`, `cargo test -p podssh-ws --lib`, `cargo test -p podssh-cli --test
+tls_openers`, `--test smee_road`, `--test node_piping`, `--test filehost_0x0`, `cargo test -p podssh-cli --lib`
+(the manual's tables, doctor); clippy of the workspace; the manual's copies again, `cargo run -q -p podssh-cli --
+man --llms index > llms.txt` and `cargo run -q -p podssh-cli -- man --llms full > llms-full.txt`; and by hand, through a proxy that logs each ClientHello, `PODSSH_ECH=strict
+podssh node NAME TARGET`, `podssh ssh node://NAME` and `podssh doctor`: no plain hello to smee.io, ppng.io or
+github.com.
 
 # T-1286: A proxy's page is still echoed where the CONNECT names the target: `--direct`, the direct and forwarder fallbacks
 

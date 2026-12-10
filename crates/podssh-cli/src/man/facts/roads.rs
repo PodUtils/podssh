@@ -486,7 +486,7 @@ pub(super) const VARIABLES: &[(&[&str], &str)] = &[
       which names the host, never an error. A list is kept for its TTL (30 s at least), a miss for 30 s. Both are kept too in ech-lists.txt of the cache, private, so that a later run reads no record; removing the file clears them. Retry configs \
       of a server get one more sealed hello; another refusal leaves the name alone for 5 minutes. yes: as auto, with \
       a read of 4 s and no name skipped. strict: as yes, but the connection fails, with why, where a plain hello would \
-      go, and no cleartext road follows; no session races QUIC to the relay, and a server of --hysteria or --tuic is not tried (69), as QUIC's hello is never sealed. The quick tunnel's node names the edge in the clear on each road, as its TLS takes cloudflared's own roots. no: nothing is sealed, no record is read and no file is read or written. Over ECH of the \
+      go, and no cleartext road follows; no session races QUIC to the relay, and a server of --hysteria or --tuic is not tried (69), as QUIC's hello is never sealed. A TLS over an open stream (an ssh+tls:// hop, frp's TLS server, Pinggy's TLS, doctor's TLS reference) is not tried either: no such hello is sealed. The quick tunnel's node names the edge in the clear on each road, as its TLS takes cloudflared's own roots. no: nothing is sealed, no record is read and no file is read or written. Over ECH of the \
       settings file; another word is a configuration error (78). A proxy still gets the name in its CONNECT, the \
       address stays visible, and a proxy that ends TLS sees each name: this is no claim of stealth. podssh doctor's \
       line ech says what it did.",
