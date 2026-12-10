@@ -16,8 +16,8 @@
 use std::sync::{Arc, OnceLock};
 
 use podssh_relay::identity::PublicKey;
-pub use podssh_ssh::server::Granted;
 use podssh_ssh::server::ByChannel;
+pub use podssh_ssh::server::Granted;
 
 use super::doc::Doc;
 use super::policy_ssh::{self, Account};
