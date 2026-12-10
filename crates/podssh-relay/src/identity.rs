@@ -21,7 +21,7 @@ pub mod file {
 
     /// [`load`] over `places`. A key is looked for only where the path can
     /// be looked at, and made in the first of `places.dirs` that takes it.
-    pub fn load_at(places: &crate::cache::Places, place: &Place, entropy: &mut dyn Entropy) -> Result<Key, String> {
+    pub fn load_at(places: &pod_core::files::Places, place: &Place, entropy: &mut dyn Entropy) -> Result<Key, String> {
         let kept = reachable(&places.read(), place, &|path| std::fs::symlink_metadata(path).map(|_| ()));
         pod_identity::file::load_split(&kept, &places.dirs, place, entropy)
     }
