@@ -160,7 +160,9 @@ async fn leg_inner(
         let token = match token::obtain(&ctx, fresh).await {
             Ok(token) => token,
             Err(e) => {
-                leg.failed = Some(format!("the relay token: {}", podssh_ws::text::said(&e)));
+                let said = format!("the relay token: {}", podssh_ws::text::said(&e));
+                // A refusal of strict ECH, said as strict's (T-1275).
+                leg.failed = Some(podssh_relay::open::strict_said(&said));
                 return leg;
             }
         };
@@ -174,7 +176,7 @@ async fn leg_inner(
                 fresh = true;
             }
             Err(e) => {
-                leg.failed = Some(podssh_ws::text::said(&e));
+                leg.failed = Some(podssh_relay::open::strict_said(&podssh_ws::text::said(&e)));
                 return leg;
             }
         }

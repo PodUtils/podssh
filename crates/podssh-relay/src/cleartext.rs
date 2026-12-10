@@ -1,5 +1,11 @@
 //! The cleartext road on the relay's port, last (T-326): `pod-relay` of
 //! PodUtils/podcrates (T-684), over podssh's context and its variable.
+//!
+//! **`PODSSH_ECH=strict` holds the road back** (T-1275), whatever the
+//! variable says ([`setting`]): the road's ground is a TLS that failed on
+//! the way, and a refusal of strict is the client's own; and in cleartext
+//! each hop reads the host and the target, which strict keeps out of a
+//! plain hello. The `ws://` forms of the forwarders go with it ([`on`]).
 
 use std::time::Duration;
 
@@ -20,9 +26,20 @@ pub fn on_from(value: Option<&str>) -> Result<bool, String> {
     pod_relay::cleartext::on_from(value, CLEARTEXT_ENV)
 }
 
-/// [`on_from`] of this process's variable.
+/// [`on_from`] of this process's variable, after [`setting`].
 pub fn on() -> Result<bool, String> {
-    on_from(std::env::var(CLEARTEXT_ENV).ok().as_deref())
+    on_from(setting(std::env::var(CLEARTEXT_ENV).ok(), podssh_ws::ech::choice()).as_deref())
+}
+
+/// The words of `PODSSH_CLEARTEXT` that pod-relay's context takes, from the
+/// variable `var` under the process's choice of ECH `ech`: `no` under
+/// strict; else the variable as it is.
+pub fn setting(var: Option<String>, ech: podssh_ws::ech::Choice) -> Option<String> {
+    use podssh_ws::ech::Choice;
+    match ech {
+        Choice::Strict => Some("no".into()),
+        Choice::Auto | Choice::Yes | Choice::No => var,
+    }
 }
 
 /// The road after the TLS road failed with `attempts`, as the process's
@@ -56,4 +73,25 @@ pub async fn attempt(
     step: Duration,
 ) -> Result<RelaySession, pod_relay::OpenError> {
     pod_relay::cleartext::attempt(&crate::context::of(proxy), relay, path, step).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use podssh_ws::ech::Choice;
+
+    /// T-1275: strict holds the road back whatever the variable says; each
+    /// other choice leaves the variable's word, a bad one too, which the road
+    /// then says in a line.
+    #[test]
+    fn strict_ech_holds_the_cleartext_road_back() {
+        for var in [None, Some(""), Some("yes"), Some("no"), Some("maybe")] {
+            let var = var.map(str::to_string);
+            assert_eq!(setting(var.clone(), Choice::Strict).as_deref(), Some("no"), "{var:?}");
+            assert_eq!(on_from(setting(var.clone(), Choice::Strict).as_deref()), Ok(false), "{var:?}");
+            for other in [Choice::Auto, Choice::Yes, Choice::No] {
+                assert_eq!(setting(var.clone(), other), var, "{other:?} {var:?}");
+            }
+        }
+    }
 }
