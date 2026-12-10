@@ -13,7 +13,8 @@
 //! it sets a choice. The dial is podssh's ([`crate::dial::dialer`]).
 
 use std::net::SocketAddr;
-use std::sync::{PoisonError, RwLock};
+use std::path::PathBuf;
+use std::sync::{OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use pod_core::{BoxFuture, Target};
@@ -24,6 +25,33 @@ use crate::dial::ProxyChoice;
 use crate::tls::{self, Trust};
 
 pub use pod_tls::ech::{Cache, Clock, Ech, Lookup, Mode, Outcome, Published, Why, READ_WITHIN, SEALED_WAIT};
+
+#[path = "ech_store.rs"]
+mod store;
+/// The file of the cache of lists, in podssh's cache directory (T-1266).
+pub use store::FILE as LISTS_FILE;
+
+/// The directories of the file of lists, given once a run ([`keep_in`]).
+static KEPT_IN: OnceLock<Vec<PathBuf>> = OnceLock::new();
+/// The process's lists. pod-tls's own context has no way to take a store, so
+/// the road of [`open`] holds its cache here, over the file when `keep_in`
+/// came first (T-1266).
+static LISTS: OnceLock<Cache> = OnceLock::new();
+
+/// Keep the lists across runs in a private file of the first of `dirs` that
+/// takes it, once a run, before any dial; `false` when a cache of lists is
+/// made already or `dirs` is empty (`PODSSH_CACHE_DIR=none`), and the lists
+/// stay in memory.
+pub fn keep_in(dirs: Vec<PathBuf>) -> bool {
+    !dirs.is_empty() && LISTS.get().is_none() && KEPT_IN.set(dirs).is_ok()
+}
+
+fn lists() -> &'static Cache {
+    LISTS.get_or_init(|| match KEPT_IN.get() {
+        Some(dirs) => Cache::new().with_store(Box::new(store::FileStore::new(dirs.clone()))),
+        None => Cache::new(),
+    })
+}
 
 /// The variable that asks for ECH.
 pub const ECH_ENV: &str = "PODSSH_ECH";
@@ -222,7 +250,9 @@ pub async fn open(
     let records = Records(proxy.clone());
     let route =
         pod_tls::ech::Route { target: &target, server_name, trust, dial: &dial, records: &records, limit, alpn };
-    pod_tls::ech::open(tls::context(), &route).await.map_err(|e| tls::connect_error_for(e, limit, trust))
+    pod_tls::ech::open_with(tls::context(), lists(), mode(), &route)
+        .await
+        .map_err(|e| tls::connect_error_for(e, limit, trust))
 }
 
 /// The read of a name's HTTPS record through podssh's way out: the

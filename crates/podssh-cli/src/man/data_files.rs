@@ -76,7 +76,9 @@ pub fn files() -> Vec<(Vec<String>, String)> {
                  each relay deployment, with the host that minted it ({} for the default relay). It holds the \
                  relay's list of hosts ({}). It holds the last addresses that carried a session to each relay host \
                  ({}), which a run whose resolver fails asks before DNS over HTTPS. It holds the key exchange \
-                 group that each TLS server took ({}), which the next run offers first. For each host \
+                 group that each TLS server took ({}), which the next run offers first. It holds the \
+                 lists of Encrypted Client Hello that a run read ({}), so that the next run reads no record. \
+                 For each host \
                  that took a key, it holds that key's fingerprint by a hash of its host key and the user ({}): the \
                  next login sends that key's signature in its first request, with no query before it. It does so \
                  when the key is a file that opens with no question and is not RSA or a security key's. Neither \
@@ -103,6 +105,7 @@ pub fn files() -> Vec<(Vec<String>, String)> {
                 podssh_relay::pool::file_name(podssh_relay::default_relay_host()),
                 podssh_relay::addresses::FILE,
                 podssh_relay::tls_groups::FILE,
+                podssh_ws::ech::LISTS_FILE,
                 podssh_ssh::accepted::FILE,
                 // A pair's label is lower case alone, so the file of the label
                 // `label` stands for the placeholder.
