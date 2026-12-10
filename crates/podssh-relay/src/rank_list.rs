@@ -24,14 +24,15 @@ pub fn egress_for(host: &str) -> String {
     pod_relay::rank_list::egress_for(&crate::context::process(), host)
 }
 
-/// The list of a run, read from the cache.
-pub fn placed_now(list: &RelayList) -> Vec<Relay> {
-    pod_relay::rank_list::placed_now(&crate::context::process(), list)
+/// The list of a run to `target`, read from the cache, and the order's kind:
+/// `Other` where the rank was made for another target.
+pub fn placed_now(list: &RelayList, target: &str) -> (Vec<Relay>, Option<pod_relay::rank::Order>) {
+    pod_relay::rank_list::placed_now(&crate::context::process(), list, target)
 }
 
-/// Which order a run of the default list takes now, in a word.
-pub fn order_now(primary: &str) -> &'static str {
-    pod_relay::rank_list::order_now(&crate::context::process(), primary)
+/// Which order a run of the default list to `target` takes now, in a word.
+pub fn order_now(primary: &str, target: &str) -> &'static str {
+    pod_relay::rank_list::order_now(&crate::context::process(), primary, target)
 }
 
 /// Keep the samples of a run in the rank's file.
