@@ -9501,9 +9501,82 @@ their tests where pod-relay's test the same rule. Keep podssh's lines and exit c
 manual's). Compare the two checks first: a rule that podssh's copy has and pod-relay's lacks is a COORD ask, and
 podssh keeps its copy until the tag that has it.
 
+## Decision
+
+The two checks compared rule by rule (podssh-ws at `a72c5d41`, pod-relay's `cover` and `pod_cover::delegate` at
+`v0.93.0`):
+
+| Rule | podssh-ws | pod-relay `cover` |
+| --- | --- | --- |
+| The path's query holds the relay's knobs alone | `config.validate()` | the same |
+| A token with a line break is refused before any connection | yes | yes, and `delegate::request` refuses a name or a token with CR, LF or NUL |
+| The caller's headers checked before anything connects | `way.extra` | the same |
+| TLS through podssh's way out, ECH and Access's headers | `way(&config.proxy)` | `config.way`, which `WsClientConfig::pod` makes by the same `way` |
+| A leaf certificate and a TLS exporter, else no request | `NoExporter`, `NoLeaf` | the same (the leaf is checked first) |
+| The request: `POST /v1/delegate`, the token in `X-Relay-Token` alone, keep-alive | yes | the same bytes |
+| The answer: a head of 64 KiB at most, a `Content-Length`, a body of 64 KiB at most, read to its length and no further | yes | the same (`delegate::answer`) |
+| A refusal's body with the token taken out | yes (an empty token would mangle it) | yes, and an empty token is left alone |
+| The credential decoded with its issuer, checked against the name, the time and the exporter | yes | the same (`delegate::verified`) |
+| The credential names the subject key asked for | yes | `delegate::for_subject`, the same words |
+| A bound on the credential's exchange | none: a server that never answered held the run | `config.timeout` |
+| The upgrade on the same connection, the credential in its header after the caller's, in `config.timeout` | yes | the same |
+| The session's limits | `Limits::RELAY` | `config.limits`, `Limits::RELAY` from `pod()` |
+
+pod-relay's has each check of podssh's, and three more. Its words differ in one place: an answer that ends before its
+head says "the answer ended before its body" where podssh said "no end of the head". No COORD ask is needed.
+
+- **Chosen:** podssh-relay gets a feature `cover` (`pod-relay/cover`) and re-exports `pod_relay::cover`, as it does each
+  module of pod-relay (podssh-cli takes no pod-relay of its own); podssh-cli turns it on. `h2_road.rs` calls
+  `cover::connect(&config.pod(), ..)` and keeps its mapping: a refused credential is `ConnectError::Http` with "the
+  cover credential: ...", so its line and its code are as before. `doctor`'s line calls `cover::request_and_verify` and
+  `cover::exporter`, in the doctor's bound of 10 s (`relay_checks::TIMEOUT`), which it lacked too: a server that never
+  answers gives a FAIL line, "NAME did not answer the delegate request in 10 s".
+- podssh-ws drops `request_and_verify`, `read_answer`, `DelegatedError`, `MOST_ANSWER`, `CoverError` and
+  `connect_with_cover`. It keeps `verify`, `server_exporter`, `client_exporter` and the re-exports of `pod_cover::wire`:
+  the relay role and its tests use them, and the role is podcrates' to port (COORD-169). podssh-ws's tests
+  (`delegated_tests.rs`) test `verify` and the wire forms alone, so none goes; pod-cover's `delegate_tests.rs` tests the
+  rules of the request, the answer, the refusal and the subject.
+- `crates/podssh-relay/tests/relay_serve_cover.rs` asked a credential with podssh-ws's `request_and_verify`; it takes
+  pod-relay's now (a dev-dependency of pod-relay with `cover`, so the test needs no feature of its own). It is then a
+  test of pod-relay's client against podssh's role.
+- Lost: podssh-cli takes pod-relay itself with `cover`. One more direct dependency of a podcrates crate in podssh-cli,
+  where podssh-relay is the one place of pod-relay's glue.
+- Lost: podssh-ws re-exports pod-relay's `cover`. podssh-ws is under pod-relay (pod-relay builds on pod-ws, and
+  podssh-relay on podssh-ws); the re-export would turn the layers round.
+- Lost: keep `client_exporter` out and move the role's tests to `cover::exporter`. The tests are the role's, which
+  podssh changes for fixes only; the function is three lines and goes with the role's port.
+
 ## Prove
 
 `cargo test -p podssh-cli --test cover_refusal` and the tests of `doctor`'s line cover; `cargo test -p podssh-ws`.
+
+## Done
+
+Draft 2026-12-10 (`w-t1263`), UNVERIFIED: nothing was built or run.
+
+- `crates/podssh-relay/Cargo.toml`: the feature `cover = ["pod-relay/cover"]`; a dev-dependency of pod-relay with
+  `cover`. `crates/podssh-relay/src/lib.rs`: `pub use pod_relay::cover` with the feature.
+- `crates/podssh-cli/Cargo.toml`: `cover` in podssh-relay's features. `crates/podssh-cli/src/h2_road.rs`:
+  `podssh_relay::cover::connect(&config.pod(), ..)`, the same mapping of `CoverError`.
+  `crates/podssh-cli/src/doctor/cover.rs`: `cover::request_and_verify` in `TIMEOUT`, `cover::exporter`.
+- `crates/podssh-ws/src/delegated.rs` (211 lines to 69) and `crates/podssh-ws/src/client.rs` (247 to 166): the client's
+  copies dropped. `crates/podssh-relay/tests/relay_serve_cover.rs`: pod-relay's `request_and_verify`.
+- `docs/design.md`: the citation of the exporters (one line more). `docs/STATUS.md`: a row, UNVERIFIED. The manual is
+  unchanged: the lines and the codes of a refused credential are the same.
+- For the main session:
+  - `Cargo.lock`: pod-relay's entry gains `pod-cover` and `tokio-rustls` (`cargo update -w`, or a build).
+  - `cargo todo remap docs/design.md docs/STATUS.md crates/podssh-ws/src/delegated.rs crates/podssh-ws/src/client.rs`
+    (the citation of `delegated.rs` in `docs/design.md` was moved by hand here; this entry's Premise cites
+    `delegated.rs` and `client.rs` at lines that went, so they are listed for review).
+  - `cargo test -p podssh-ws`, `cargo test -p podssh-cli --test cover_credential --test doctor_cover --test
+    cover_refusal` (the entry's Prove names `cover_refusal`, the role's refusals at the start; the refused credential
+    of the client is `cover_credential`'s `a_covered_relay_refuses_a_credential_it_did_not_mint`),
+    `cargo test -p podssh-relay --features serve,plain-ws --test relay_serve_cover --test relay_serve_cover_credential`,
+    clippy `-D warnings` with `--all-targets` on podssh-ws, podssh-relay and podssh-cli, `cargo fmt --check` (the match
+    arm in `h2_road.rs` is written as rustfmt should put it), `cargo check --target x86_64-pc-windows-gnu`.
+  - `scripts/no-plain-ws.sh` (the feature adds no `plain-ws`).
+  - Not pinned by a test: the doctor's bound on a delegate request that never answers (no stand-in role answers the
+    TLS and then nothing).
 
 # T-1266: The ECH cache is kept across runs by `pod_tls::ech::Store`
 

@@ -2,7 +2,8 @@
 //! (T-763). `pod-relay`'s opener takes `pod_ws::h2_road` directly, and that
 //! road sends its own SETTINGS with no shape; a run that named one therefore
 //! opens its session here, on `podssh_ws::h2_road`, whose `connect_with_shape`
-//! is the road that sends it.
+//! is the road that sends it. A covered relay's session is pod-relay's
+//! `cover::connect` (T-1265), over podssh's way out.
 //!
 //! One shape is one road: this opener tries the first relay host alone (no
 //! failover to a host that may offer no extended CONNECT), it goes over TLS
@@ -11,8 +12,10 @@
 //! silent second attempt without the shape. A run that chose no shape calls
 //! [`podssh_relay::open`] exactly as before.
 
+use podssh_relay::cover::CoverError;
 use podssh_relay::open::{Failure, OpenError, Opened, Request, CONNECT_TIMEOUT};
 use podssh_relay::token::{self, MintContext};
+use podssh_ws::client::ConnectError;
 use podssh_ws::{Endpoint, ProxyChoice, WsClientConfig};
 
 use crate::h2_choice;
@@ -71,15 +74,16 @@ pub async fn open(req: &Request<'_>, notes: &mut (dyn FnMut(&str) + Send)) -> Re
         Some(shape) => podssh_ws::h2_road::connect_with_shape(&config, token.secret(), shape)
             .await
             .map(|(session, road)| (session, road.words())),
-        None => podssh_ws::client::connect_with_cover(&config, token.secret(), rand::random())
+        // pod-relay's covered connection over podssh's way out (T-1265); a
+        // refused credential keeps its line and its code, as an HTTP failure.
+        None => podssh_relay::cover::connect(&config.pod(), token.secret(), rand::random())
             .await
             .map(|session| (session, None))
             .map_err(|error| match error {
-                podssh_ws::client::CoverError::Connect(error) => error,
-                podssh_ws::client::CoverError::Credential(error) => podssh_ws::client::ConnectError::Http(format!(
-                    "the cover credential: {}",
-                    podssh_ws::text::said(&error)
-                )),
+                CoverError::Connect(error) => error,
+                CoverError::Credential(error) => {
+                    ConnectError::Http(format!("the cover credential: {}", podssh_ws::text::said(&error)))
+                }
             }),
     };
     match opened {

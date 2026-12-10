@@ -1388,9 +1388,10 @@ which need something else? This is the research step; no code is written.
   (`crates/podssh-ws/src/tuic/mod.rs:157`).
 - Today's use is the cover name's delegated credential: label
   `EXPORTER-podssh-cover`, 32 bytes, taken at both ends of the one
-  connection (`crates/podssh-ws/src/delegated.rs:34-50`, `:126`; the role's
-  side, `crates/podssh-relay/src/serve/listener.rs:122-132`). A bearer takes a
-  label of its own.
+  connection (`crates/podssh-ws/src/delegated.rs:30-42`; the client's request
+  is pod-relay's `cover::exporter`, `PodUtils/podcrates:crates/pod-relay/src/cover.rs`,
+  since T-1265; the role's side, `crates/podssh-relay/src/serve/listener.rs:122-132`).
+  A bearer takes a label of its own.
 
 **The rule that decides.** An exporter is the same at two ends only when
 they are the two ends of one TLS or QUIC connection. The end that checks the
