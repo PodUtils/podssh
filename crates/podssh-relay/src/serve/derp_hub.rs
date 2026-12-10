@@ -353,7 +353,37 @@ impl Hub {
 
 /// The most bytes of frames that one write carries: derper's bufio writer
 /// flushes at 4 KiB of its own, and at the end of its queue (T-1151).
-const BATCH: usize = 64 * 1024;
+pub(super) const BATCH: usize = 64 * 1024;
+/// The most bytes of whole frames in one WebSocket message (T-1282).
+/// Tailscale's WebSocket client (`derp/derphttp/websocket.go`, coder/websocket
+/// v1.8.15) reads each message with that library's default limit of 32768
+/// bytes, and ends the link with 1009 above it; a batch of 64 KiB made it dial
+/// again and again, and DERP over WebSocket ran at 1 to 2 Mbit/s.
+pub(super) const BATCH_WS: usize = 16 * 1024;
+
+/// Fill `batch` with `first` and then each frame that `next` gives, while the
+/// batch stays within `most` bytes; a frame that does not fit is given back,
+/// for the next batch. `first` goes alone when it is larger than `most`.
+/// Returns the frames in the batch and the frame given back.
+pub(super) fn fill(
+    batch: &mut Vec<u8>,
+    first: Vec<u8>,
+    most: usize,
+    mut next: impl FnMut() -> Option<Vec<u8>>,
+) -> (u64, Option<Vec<u8>>) {
+    batch.clear();
+    batch.extend_from_slice(&first);
+    let mut frames = 1u64;
+    while batch.len() < most {
+        let Some(more) = next() else { return (frames, None) };
+        if batch.len() + more.len() > most {
+            return (frames, Some(more));
+        }
+        batch.extend_from_slice(&more);
+        frames += 1;
+    }
+    (frames, None)
+}
 
 /// The frames of a client's queue to its link, and a keepalive each
 /// [`KEEPALIVE`]; ends when the queue's sender goes, or a write fails. Each
@@ -367,34 +397,36 @@ where
 {
     let mut tick = tokio::time::interval(KEEPALIVE);
     tick.tick().await;
-    let mut batch = Vec::with_capacity(BATCH);
+    let most = link.batch_most();
+    let mut batch = Vec::with_capacity(most);
+    // A frame that did not fit the last batch: the first of the next.
+    let mut carried: Option<Vec<u8>> = None;
     loop {
-        tokio::select! {
-            frame = waiting.recv() => match frame {
-                Some(frame) => {
-                    batch.clear();
-                    batch.extend_from_slice(&frame);
-                    let mut frames = 1u64;
-                    while batch.len() < BATCH {
-                        let Ok(more) = waiting.try_recv() else { break };
-                        batch.extend_from_slice(&more);
-                        frames += 1;
-                    }
-                    if !link.send(&batch).await {
-                        // A keepalive among them is no packet; the count is of the batch.
-                        add(&counts.dropped_write, frames);
+        let frame = match carried.take() {
+            Some(frame) => Some(frame),
+            None => tokio::select! {
+                frame = waiting.recv() => frame,
+                _ = tick.tick() => {
+                    if !link.send(&framed(kind::KEEP_ALIVE, &[])).await {
                         return;
                     }
-                }
-                None => {
-                    link.close(1000, "a newer connection of this node key").await;
-                    return;
+                    continue;
                 }
             },
-            _ = tick.tick() => {
-                if !link.send(&framed(kind::KEEP_ALIVE, &[])).await {
+        };
+        match frame {
+            Some(frame) => {
+                let (frames, back) = fill(&mut batch, frame, most, || waiting.try_recv().ok());
+                carried = back;
+                if !link.send(&batch).await {
+                    // A keepalive among them is no packet; the count is of the batch.
+                    add(&counts.dropped_write, frames + u64::from(carried.is_some()));
                     return;
                 }
+            }
+            None => {
+                link.close(1000, "a newer connection of this node key").await;
+                return;
             }
         }
     }

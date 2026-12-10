@@ -62,20 +62,20 @@ repository and CI).
 
 ## Counts
 
-**1212 entries: 12 open, 18 partial, 24 blocked, 1158 done.**
+**1213 entries: 13 open, 18 partial, 24 blocked, 1158 done.**
 **1201 entries: 2 open, 18 partial, 24 blocked, 1157 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 3 | 4 | 6 | 159 | 172 |
+| P1 | 4 | 4 | 6 | 159 | 173 |
 | P2 | 7 | 11 | 7 | 443 | 468 |
 | P3 | 2 | 3 | 11 | 552 | 568 |
-| **All** | 12 | 18 | 24 | 1158 | 1212 |
-| P1 | 3 | 4 | 6 | 159 | 172 |
+| **All** | 13 | 18 | 24 | 1158 | 1213 |
+| P1 | 4 | 4 | 6 | 159 | 173 |
 | P2 | 7 | 11 | 7 | 443 | 468 |
 | P3 | 2 | 3 | 11 | 552 | 568 |
-| **All** | 12 | 18 | 24 | 1158 | 1212 |
+| **All** | 13 | 18 | 24 | 1158 | 1213 |
 
 ## Entries
 
@@ -1293,3 +1293,4 @@ repository and CI).
 | [T-1279](mesh.md) | P2 | S | M10 | defect | open | A member that a rule `ssh` refuses is told nothing, and the node logs nothing, when no key is offered |
 | [T-1280](serve.md) | P2 | S | M10 | defect | open | `serve` writes the node's key under `./.podssh` of the working directory, though the cache is writable |
 | [T-1281](repo.md) | P3 | S | M10 | chore | open | The smaller lines of the eleventh outside pass |
+| [T-1282](relay.md) | P1 | S | M10 | defect | open | The relay role's DERP over WebSocket sent messages of up to 64 KiB, which Tailscale's client refuses above 32 KiB |
