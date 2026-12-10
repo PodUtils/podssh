@@ -1918,7 +1918,7 @@ before its TCP roads (`crates/podssh-relay/src/quic_road/`):
 
 The client's race (`PODSSH_QUIC`, the manual's THE RELAY): by default to a relay
 host that the user named and that offered QUIC, `yes` to each relay host,
-`no` to none; never where a proxy is set for the host, as no HTTP proxy
+`no` to none, and so does `PODSSH_ECH=strict` (T-1259); never where a proxy is set for the host, as no HTTP proxy
 carries UDP. QUIC goes first: the quick tunnel's probe of UDP (T-400), one
 packet of a reserved version to the first address of each family, which a
 server of QUIC answers with a Version Negotiation within 300 ms (Q82); then

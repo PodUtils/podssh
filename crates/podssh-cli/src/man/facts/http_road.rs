@@ -69,7 +69,8 @@ fn quic_road() -> Block {
          by that run for {kept} minutes. One whose QUIC answered is not probed again for as long. A connection \
          keeps itself alive every {keepalive} s and ends after {silence} s with no packet: a lost connection is a \
          lost link, which the resumable layer resumes on any road. -v names the road: over QUIC. PODSSH_QUIC says \
-         which hosts race it: by default a host that you named and that offered it; no turns it off.",
+         which hosts race it: by default a host that you named and that offered it; no turns it off. \
+         PODSSH_ECH=strict turns it off too, as QUIC's hello is never sealed; one line says so.",
         probe = podssh_relay::quick::probe::WAIT.as_millis(),
         head = HEAD_START.as_millis(),
         kept = REMEMBERED.as_secs() / 60,
