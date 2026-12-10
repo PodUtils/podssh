@@ -130,7 +130,9 @@ async fn a_channel_that_grants_logs_in_with_no_key_and_one_that_does_not_is_said
     // The node says the refusal with the whole reason, once (T-1279).
     let lines = said.lock().unwrap().clone();
     assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!(lines[0].starts_with("login with no key refused by the net: no rule ssh of the net home's policy (serial 2)"));
+    assert!(
+        lines[0].starts_with("login with no key refused by the net: no rule ssh of the net home's policy (serial 2)")
+    );
     let stranger = PrivateKeyWithHashAlg::new(Arc::new(key()), None);
     assert!(!handle.authenticate_publickey("anyone", stranger).await.unwrap().success());
     let lines = said.lock().unwrap().join("\n");
@@ -173,8 +175,7 @@ async fn a_member_that_the_net_refuses_is_told_only_what_the_caller_allows() {
     assert!(said.lock().unwrap().iter().any(|l| l.contains("serial 2")), "the node has the whole reason");
 
     // Nothing told, nothing sent; the node still logs the whole reason.
-    let silent: ByChannel =
-        Arc::new(|| Err(Some(Refusal { why: "the net's document ended".into(), told: None })));
+    let silent: ByChannel = Arc::new(|| Err(Some(Refusal { why: "the net's document ended".into(), told: None })));
     let said = Arc::new(Mutex::new(Vec::new()));
     let seen = Client::default();
     let (mut handle, _served) = connect_seen(keys_of(&key()), Some(silent), &said, seen.clone()).await;
