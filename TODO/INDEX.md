@@ -1277,3 +1277,4 @@ repository and CI).
 | [T-1268](ssh.md) | P3 | S | M10 | defect | done | The file of the TLS groups is never kept: nothing calls `tls_groups::install` |
 | [T-1269](repo.md) | P1 | S | M10 | defect | open | The gate's macos job ran out of its 60 minutes while its tests still moved |
 | [T-1270](repo.md) | P1 | S | M10 | defect | done | The Yggdrasil feature did not build after the take of podcrates `v0.93.0` |
+| [T-1271](roads.md) | P2 | S | M10 | defect | open | The TUIC interop found no server: upstream removed the pinned pre-release |
