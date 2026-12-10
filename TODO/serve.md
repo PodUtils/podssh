@@ -4789,7 +4789,7 @@ which of two writers' bytes reach the pty.
 
 - Read: `podssh serve` gives each session channel its own pty and child, and the login name selects
   nothing (`crates/podssh-ssh/src/server/handler/auth.rs:149-158`,
-  `crates/podssh-ssh/src/server/handler.rs:334-357`); `--listen` is T-124, still open.
+  `crates/podssh-ssh/src/server/handler.rs:340-363`); `--listen` is T-124, still open.
 - Read: the attach of T-158 refuses "a second client unless take" (`TODO/resume.md` T-158's Done); there
   is no viewer with a different right.
 - Read: per-key rules exist (`crates/podssh-ssh/src/server/rules.rs:115`, `pty_refusal`), so a right per
@@ -8088,8 +8088,8 @@ Read, at `8b37636d5`:
 - `net take` reads FILE with `sign::read_file`, whose every failure is 65
   (`crates/podssh-cli/src/net/mod.rs:328`), a read that failed among them; the manual's row of 66 names "the FILE of
   take ... is missing or cannot be read" (`crates/podssh-cli/src/man/data.rs:60`).
-- `ssh`'s pair road loads or makes this client's key (`crates/podssh-cli/src/ssh/node.rs:229`) before it looks the pair
-  up (`crates/podssh-cli/src/ssh/node.rs:236`). `reach`, the copies' road, already takes the pair first, and so do
+- `ssh`'s pair road loads or makes this client's key (`crates/podssh-cli/src/ssh/node.rs:230`) before it looks the pair
+  up (`crates/podssh-cli/src/ssh/node.rs:237`). `reach`, the copies' road, already takes the pair first, and so do
   `operator` and `proxy node://NAME` (`operator::prepare`).
 
 ## Approach
@@ -9168,7 +9168,7 @@ The Premise is half right. At `origin/main` `9bc5e7fc`, the deadline's arm of `d
 says the disconnect on a task of its own and then waits for the session up to `GRACE`, 5 s
 (`crates/podssh-ssh/src/server/stop.rs:34`); a session held in the key exchange never ends, so the arm returned after
 5 s and only then were serve's line said and the place of `--max-connections` given back (`drop(all)`,
-`crates/podssh-ssh/src/server/mod.rs:399`). The socket did not close even then: `run_stream` runs the session on a task
+`crates/podssh-ssh/src/server/mod.rs:411`). The socket did not close even then: `run_stream` runs the session on a task
 of its own (`vendor/russh/src/server/mod.rs:1237`), and dropping `RunningSession` drops its `JoinHandle`, which does
 not end that task; the task kept the socket until russh's keepalive gave up on it. The place is freed when
 `serve_admitted` returns, as the Problem supposed; the fault was that it returned late and left the socket behind.
@@ -9730,7 +9730,7 @@ the prefix.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9748,7 +9748,43 @@ The tester's run; where `serve` picks the file of the node's key against the cac
 The node's key goes where the pair and the host key went (the first writable place of the cache), never a relative
 place before an absolute one that works; a test with a cache that works and a working directory that does not.
 
+## Decision
+
+podssh does not edit pod-identity (Q3). `podssh_relay::identity::file::load` and `existing` now look for the key only
+in the directories of the places where the path can be looked at (`file::reachable`): a directory that answers
+"permission denied" for the key's name has no key that can be read, and is left out of the search; a file that is
+there and refused (mode, link, not a key) still stops it. The key is then made where it always was, in the first
+writable directory of `places.dirs`, never a relative place before an absolute one that works.
+
+Lost: skip every `PermissionDenied` of the read (a file of mode 000 would then be passed and a new identity made);
+drop `./.podssh` from the read list (a key kept there by an earlier run is lost); ask podcrates to change
+`load_split` (the fix is wanted now; a COORD issue may follow, with this as the ask: a read that cannot be looked at
+is not a refusal).
+
 ## Prove
 
 `cargo test -p podssh-cli --test serve_keys` (or the test that names the node's key) with a cache that works and a working directory that does not.
 
+## Correction
+
+The Premise is right that the file went to the working directory's place, but the cause is the read, not the choice
+of a place to write. The error is `PATH: Permission denied`, the form of a failed read (`pod_core::files::read_own`),
+not of a failed make (`no directory would take ...`). `pod_identity::file::load_split` reads each directory of
+`places.read()` first, and a refusal other than "none there" stops the search with `?`, as a file that is there and
+refused must (a new key is a new identity). The last directory, `./.podssh`, was in another user's tree: its path
+cannot be looked at (`symlink_metadata` says `EACCES` for a name in a directory that cannot be entered), so the read
+failed before the make, which would have used `PODSSH_CACHE_DIR` (`create_file_in_first`, the first writable one).
+
+
+The test is `cargo test -p podssh-relay --test identity_file`, at the function that each road calls; no target
+`serve_keys` exists.
+
+## Done
+
+2026-12-10, Linux x86_64. `podssh_relay::identity::file::load` and `existing` read only the places that the user may
+enter (`file::reachable`), so a directory that answers "permission denied" (the working directory's `.podssh` in root's
+tree) no longer stops the search, and the key is made in the first writable place of the cache. Measured: `cargo test --workspace --no-fail-fast` on the batch of T-1276, T-1277, T-1279, T-1280 and T-1281: 5,251 passed; of the 6 that failed, four are T-1226's and two were repaired before the push (a sentence of the manual, a line of `io_error_lines`' table), then `cargo test -p podssh-cli --lib` (1,722) and `--test io_error_lines` (6) passed; clippy of the workspace with `-D warnings` clean;
+`cargo test -p podssh-relay --test identity_file` (12 passed; the draft's table expected `/shut2` out, which a path's
+components keep in: repaired). As uid 65534 (`setpriv`), the test binary passed whole, its directory of mode 000 among
+them; planted (the filter taken out), that test fails as uid 65534. The cause is pod-identity's `load_split`, which
+stops at any refusal of a read: its ask is in the COORD issue of this batch.

@@ -1,7 +1,7 @@
 This file holds the work on configuration files: OpenSSH's `ssh_config` (`-F`, `Host`,
 `Include`, `Match` and `-G`), host lists from other clients, and a settings file for podssh's
 own options. The rules of OpenSSH that podssh follows were measured with `ssh -G` and are in
-`docs/cli.md:8442-8560`. Since T-043, `podssh ssh` reads `~/.ssh/config` and the file of `-F`.
+`docs/cli.md:8445-8563`. Since T-043, `podssh ssh` reads `~/.ssh/config` and the file of `-F`.
 
 # T-043: Read `ssh_config`: `~/.ssh/config`, `-F FILE`, `Host` patterns, and `Match` refused by name (GitHub #14, #22)
 
@@ -206,7 +206,7 @@ No glob code exists in podssh. `known_hosts::wildcard`
    stands, and `Match final all` applies after the last line and fills only unset values, as
    measured. Each other `Match` stays refused by name until T-045.
 6. Check each included file as T-043 checks the user file: its owner and its mode.
-7. Change `docs/cli.md:8442-8569`, FILES (`crates/podssh-cli/src/man/data_files.rs:13-418`) and the
+7. Change `docs/cli.md:8445-8572`, FILES (`crates/podssh-cli/src/man/data_files.rs:13-423`) and the
    `ssh` notes in the same commit.
 
 ## Prove
@@ -677,7 +677,7 @@ go through one function since T-231 (`crates/podssh-cli/src/relay_settings.rs:67
 `crates/podssh-cli/src/proxy.rs:280-283`. Trust (`--ca-file`, then `SSL_CERT_FILE`) in
 `crates/podssh-cli/src/ssh/resolve.rs`, lines 328-331 at `99743e6`, `crates/podssh-cli/src/doctor/mod.rs:238-257` and
 `crates/podssh-cli/src/proxy.rs`, lines 100-104 at `99743e6`. The pins of the flag and of the variable add up
-(`crates/podssh-cli/src/pins.rs:17-51`). The token cache uses the user's
+(`crates/podssh-cli/src/pins.rs:17-73`). The token cache uses the user's
 cache directory first, after the directory of `PODSSH_CACHE_DIR` (T-243;
 `crates/podssh-relay/src/cache/dirs.rs:145-241`). The decision named the
 configuration directory first; the operator corrected it on 2026-10-08 (`docs/decisions.md:126`, T-243).
@@ -760,11 +760,11 @@ its places at `crates/podssh-cli/src/settings.rs:150-173`, its checks at
 failover below the flag and the variable at
 `crates/podssh-cli/src/relay_settings.rs:79-108` and
 `crates/podssh-cli/src/relay_settings.rs:156-166`, the pins and the refusal
-of a bad file at `crates/podssh-cli/src/pins.rs:15-51`, the CA file at
+of a bad file at `crates/podssh-cli/src/pins.rs:15-73`, the CA file at
 `crates/podssh-cli/src/settings.rs:371-381` and, for `podssh ssh`,
 `crates/podssh-cli/src/ssh/resolve.rs:106-110`; `status` at
-`crates/podssh-cli/src/status.rs:80` and
-`crates/podssh-cli/src/status.rs:96`, `doctor` at
+`crates/podssh-cli/src/status.rs:83` and
+`crates/podssh-cli/src/status.rs:101`, `doctor` at
 `crates/podssh-cli/src/doctor/mod.rs:255` and
 `crates/podssh-cli/src/doctor/mod.rs:281`.
 - `cargo test -p podssh-cli --test settings`: 4 passed here, and 5 in the
@@ -946,7 +946,7 @@ try after the first reaches each hop (`crates/podssh-ssh/src/options.rs:370-378`
 - `scripts/interop.sh:323-333`: `ssh.config.jump_alias`, `-F FILE -J openssh-alias dropbear-alias`
   with podssh and with OpenSSH's `ssh`, each to exit 6 (the floor of ssh is 72). The gate runs it
   at this push.
-- `docs/cli.md:167-173` and `docs/cli.md:8487-8499`, and the manual's file `~/.ssh/config`, say what
+- `docs/cli.md:167-173` and `docs/cli.md:8490-8502`, and the manual's file `~/.ssh/config`, say what
   a hop takes.
 - `cargo test -p podssh-ssh`: 142 passed; `cargo test -p podssh-cli`: 565 passed, 0 failed,
   31 ignored; clippy; rustfmt.

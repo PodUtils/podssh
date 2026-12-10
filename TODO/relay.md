@@ -344,7 +344,7 @@ failure at `PodUtils/podssh:crates/podssh-relay/src/failures.rs:289-309`. `open`
 the hosts at `PodUtils/podssh:crates/podssh-relay/src/open.rs:221-227` and keeps the record
 after each round at `PodUtils/podssh:crates/podssh-relay/src/open.rs:266-273`; the race
 gives the silent hosts at `PodUtils/podssh:crates/podssh-relay/src/failover.rs:245-248`.
-`podssh status` at `crates/podssh-cli/src/status.rs:152-159`, `podssh
+`podssh status` at `crates/podssh-cli/src/status.rs:161-168`, `podssh
 doctor` at `crates/podssh-cli/src/doctor/mod.rs:99-109`, THE RELAY in the
 manual at `crates/podssh-cli/src/man/facts/failed.rs:11-27`, and
 `docs/relay.md` and `docs/cli.md`.
@@ -921,7 +921,7 @@ the module comment repeats it (`crates/podssh-relay/src/cache.rs`, lines 4-8 at 
 6. Change in the same commit: VARIABLES and FILES (`crates/podssh-cli/src/man/facts.rs:230-244`,
    `crates/podssh-cli/src/man/data_files.rs:20-28`), the test of lines 365-377 at `22c3b88`, the comment
    of `cache.rs`, and the `doctor`
-   notes (`crates/podssh-cli/src/man/notes.rs:313-408`).
+   notes (`crates/podssh-cli/src/man/notes.rs:313-411`).
 
 ## Decision
 
@@ -2842,7 +2842,7 @@ session on 2026-11-03.
   (`crates/podssh-cli/src/proxy.rs:430`) and the relay's end of `podssh pipe` (`carry_opened`)
   tell it at their end (`crates/podssh-cli/src/pipe/relay.rs:233-235`).
 - `podssh status`: `relay_failures` names the road, and `relay_opened` gives the hosts that opened
-  lately (`crates/podssh-cli/src/status.rs:272-282`); `podssh doctor`'s line `failed relays` says
+  lately (`crates/podssh-cli/src/status.rs:281-291`); `podssh doctor`'s line `failed relays` says
   each host tried last, and a line `opened relays` those tried first
   (`crates/podssh-cli/src/doctor/mod.rs:402-430`). THE RELAY in the manual
   (`crates/podssh-cli/src/man/facts/failed.rs:11-27`), `docs/relay.md` (step 5 of the selection) and
@@ -8632,7 +8632,7 @@ and 7 ms ping took 2472 ms for the session, and a host of 397 and 184 took 2013.
 
 - Corrected against the issue: `podssh relay rank --target HOST:PORT` exists. Each probe is a session of `ping`'s
   relay leg to that target, timed from the dial to the upgrade, which the relay answers once it reached the target, so
-  one figure holds both legs (`crates/podssh-cli/src/relay_rank.rs:86`, `crates/podssh-cli/src/flags/relay.rs:46`,
+  one figure holds both legs (`crates/podssh-cli/src/relay_rank.rs:101`, `crates/podssh-cli/src/flags/relay.rs:46`,
   `crates/podssh-cli/src/ping/relay.rs:25`). The default target is `github.com:22`, which is why the issue's
   numbers, taken for another target, did not agree.
 - Read: the rank file holds one `target` and one rank for each egress (PodUtils/podcrates:crates/pod-relay/src/rank.rs,
@@ -9243,50 +9243,3 @@ podcrates' `podrelay conform` against the three relays passes the iroh Worker's 
 
 The operator (the owner of the relays): the two actions, asked in PodUtils/podssh#410 (known problem 9, question 3);
 told to podcrates by COORD-192 (#437).
-
-# T-1282: The relay role's DERP over WebSocket sent messages of up to 64 KiB, which Tailscale's client refuses above 32 KiB
-
-**Source:** tcp.ts.relay.ajam.dev's bench of 2026-12-10 (its research note bench-2026-12-10-relays): a patched
-tailscaled 1.106.4 (WebSocket DERP compiled in) through `mw-lax-1` (`3d268a64`) carried 1 to 2 Mbit/s over WebSocket,
-against 4 to 8 over `Upgrade: DERP` on the same host, with no drop in the client's queue; the client logged
-`websocket: connected to https://mw-lax-1.ts.relay.ajam.dev/derp` 9 times in one run of a few minutes
-**Category:** defect
-**Milestone:** M10
-**Priority:** P1
-**Effort:** S
-**Status:** open
-
-## Problem
-
-DERP over WebSocket through the role stalls and dials again under load.
-
-## Premise
-
-- Tailscale's WebSocket DERP client (`derp/derphttp/websocket.go` at v1.106.4) wraps coder/websocket v1.8.15 with
-  `wsconn.NetConn` and sets no read limit; that library reads each message with a default limit of 32768 bytes and
-  closes the connection with 1009 above it (`read.go`, `SetReadLimit`: "By default, the connection has a message read
-  limit of 32768 bytes"). Upstream's PR #22293 (open) would lift it in the client.
-- T-1151's writer puts each frame that waits, up to 64 KiB, into one send; on a WebSocket link one send is one
-  message (`crates/podssh-relay/src/serve/derp.rs`, `Link::send`). Under load a batch passes 32 KiB, and the client
-  ends the link.
-- The upgrade's form is a byte stream and keeps the batch of 64 KiB.
-
-## Approach
-
-1. A bound for each form of link: 16 KiB of whole frames in one WebSocket message, 64 KiB for the upgrade's form
-   (`Link::batch_most`).
-2. `fill` takes frames while the batch stays within the bound; a frame that does not fit is kept for the next batch,
-   and a frame larger than the bound goes alone. No frame is cut, so a client that wants one frame or several in a
-   message is served alike.
-
-## Decision
-
-- 16 KiB, half the client's limit and one TLS record: a message always fits the limit with a frame of the usual size
-  (1300 B and its header). Lost: a split of each payload into messages at any byte (`with_max_message`), which would
-  cut frames across messages.
-
-## Prove
-
-- `cargo test -p podssh-relay --features iroh-serve,derp --lib serve::derp` (whole frames, the bound, the frame given
-  back); a patched tailscaled over WebSocket through a local role, before and after; the bench through `mw-lax-1`
-  once it serves the fix.

@@ -163,31 +163,3 @@ fn a_refused_key_is_said_once_in_a_while() {
     lock(&hub.said).get_mut(&a).unwrap().0 -= std::time::Duration::from_secs(601);
     assert_eq!(hub.to_say(&a), Some(2));
 }
-
-#[test]
-fn a_batch_keeps_whole_frames_within_its_bound_and_gives_back_the_one_that_does_not_fit() {
-    use super::hub::{fill, BATCH_WS};
-    // T-1282: packets of 1300 B and their headers, as a TCP stream inside WireGuard sends them.
-    let frame = framed(kind::RECV_PACKET, &[0u8; 32 + 1300]);
-    let mut queue: std::collections::VecDeque<Vec<u8>> = std::iter::repeat_n(frame.clone(), 40).collect();
-    let mut batch = Vec::new();
-    let first = queue.pop_front().unwrap();
-    let (frames, back) = fill(&mut batch, first, BATCH_WS, || queue.pop_front());
-    assert!(batch.len() <= BATCH_WS, "a WebSocket message of {} bytes", batch.len());
-    assert_eq!(batch.len(), frames as usize * frame.len(), "whole frames only");
-    assert_eq!(frames as usize, BATCH_WS / frame.len());
-    assert_eq!(back.as_deref(), Some(&frame[..]), "the frame that did not fit comes back");
-    assert_eq!(queue.len(), 40 - frames as usize - 1);
-    // A frame larger than the bound goes alone; an empty queue ends the batch.
-    let big = framed(kind::RECV_PACKET, &vec![0u8; MAX_PACKET]);
-    let mut asked = 0;
-    let (frames, back) = fill(&mut batch, big.clone(), BATCH_WS, || {
-        asked += 1;
-        Some(frame.clone())
-    });
-    assert_eq!((frames, batch.len(), back, asked), (1, big.len(), None, 0), "a full batch takes no other frame");
-    let (frames, back) = fill(&mut batch, frame.clone(), BATCH_WS, || None);
-    assert_eq!((frames, back), (1, None));
-    // The upgrade's form keeps derper's batch of 64 KiB.
-    assert!(BATCH_WS < 32768 && super::hub::BATCH == 64 * 1024);
-}

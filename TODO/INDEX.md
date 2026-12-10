@@ -62,20 +62,20 @@ repository and CI).
 
 ## Counts
 
-**1213 entries: 13 open, 18 partial, 24 blocked, 1158 done.**
+**1213 entries: 7 open, 18 partial, 24 blocked, 1164 done.**
 **1201 entries: 2 open, 18 partial, 24 blocked, 1157 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 4 | 4 | 6 | 159 | 173 |
-| P2 | 7 | 11 | 7 | 443 | 468 |
-| P3 | 2 | 3 | 11 | 552 | 568 |
-| **All** | 13 | 18 | 24 | 1158 | 1213 |
-| P1 | 4 | 4 | 6 | 159 | 173 |
-| P2 | 7 | 11 | 7 | 443 | 468 |
-| P3 | 2 | 3 | 11 | 552 | 568 |
-| **All** | 13 | 18 | 24 | 1158 | 1213 |
+| P1 | 2 | 4 | 6 | 160 | 172 |
+| P2 | 3 | 11 | 7 | 447 | 468 |
+| P3 | 2 | 3 | 11 | 553 | 569 |
+| **All** | 7 | 18 | 24 | 1164 | 1213 |
+| P1 | 2 | 4 | 6 | 160 | 172 |
+| P2 | 3 | 11 | 7 | 447 | 468 |
+| P3 | 2 | 3 | 11 | 553 | 569 |
+| **All** | 7 | 18 | 24 | 1164 | 1213 |
 
 ## Entries
 
@@ -1280,17 +1280,17 @@ repository and CI).
 | [T-1266](serve.md) | P3 | S | M10 | feature | done | The ECH cache is kept across runs by `pod_tls::ech::Store` |
 | [T-1267](serve.md) | P3 | S | M10 | chore | done | The DNS road's zone is checked by pod-link, and a TXT answer with other records says their types |
 | [T-1268](ssh.md) | P3 | S | M10 | defect | done | The file of the TLS groups is never kept: nothing calls `tls_groups::install` |
-| [T-1269](repo.md) | P1 | S | M10 | defect | open | The gate's macos job ran out of its 60 minutes while its tests still moved |
+| [T-1269](repo.md) | P1 | S | M10 | defect | done | The gate's macos job ran out of its 60 minutes while its tests still moved |
 | [T-1270](repo.md) | P1 | S | M10 | defect | done | The Yggdrasil feature did not build after the take of podcrates `v0.93.0` |
 | [T-1271](roads.md) | P2 | S | M10 | defect | done | The TUIC interop found no server: upstream removed the pinned pre-release |
 | [T-1272](ws.md) | P1 | S | M10 | defect | open | Under `PODSSH_ECH=strict`, `relay rank` and `ping` send a plain hello when a token is cached |
 | [T-1273](ws.md) | P1 | S | M10 | defect | open | The ECH store of T-1266 is never used: each run reads the HTTPS record again, and the manual says it does not |
 | [T-1274](ws.md) | P2 | S | M10 | defect | open | A proxy's refusal of CONNECT echoes its HTML page, and `relay rank` and `ping` blame the relay for a proxy's page |
 | [T-1275](ws.md) | P2 | S | M10 | defect | open | Under strict, a failed read of the HTTPS record is said as the relay's TLS failing |
-| [T-1276](reverse.md) | P2 | S | M10 | defect | open | A node on a host with no reverse road says its end twice, in other words than `relay pair`'s |
-| [T-1277](mesh.md) | P2 | S | M10 | defect | open | The DNS road's zone and settings are checked by other rules in `doctor` and in the file, with codes the manual does not give |
+| [T-1276](reverse.md) | P2 | S | M10 | defect | done | A node on a host with no reverse road says its end twice, in other words than `relay pair`'s |
+| [T-1277](mesh.md) | P2 | S | M10 | defect | done | The DNS road's zone and settings are checked by other rules in `doctor` and in the file, with codes the manual does not give |
 | [T-1278](serve.md) | P2 | S | M10 | defect | open | `ConnectTimeout` does not bound the DERP road or the DNS carrier; `ssh`'s help names a `--timeout` it does not take |
-| [T-1279](mesh.md) | P2 | S | M10 | defect | open | A member that a rule `ssh` refuses is told nothing, and the node logs nothing, when no key is offered |
-| [T-1280](serve.md) | P2 | S | M10 | defect | open | `serve` writes the node's key under `./.podssh` of the working directory, though the cache is writable |
-| [T-1281](repo.md) | P3 | S | M10 | chore | open | The smaller lines of the eleventh outside pass |
-| [T-1282](relay.md) | P1 | S | M10 | defect | open | The relay role's DERP over WebSocket sent messages of up to 64 KiB, which Tailscale's client refuses above 32 KiB |
+| [T-1279](mesh.md) | P2 | S | M10 | defect | done | A member that a rule `ssh` refuses is told nothing, and the node logs nothing, when no key is offered |
+| [T-1280](serve.md) | P2 | S | M10 | defect | done | `serve` writes the node's key under `./.podssh` of the working directory, though the cache is writable |
+| [T-1281](repo.md) | P3 | S | M10 | chore | done | The smaller lines of the eleventh outside pass |
+| [T-1282](ws.md) | P3 | S | M10 | defect | open | Under `PODSSH_ECH=strict`, `chat --irc`'s TLS to the IRC server and `doctor`'s cleartext line keep their old ways |

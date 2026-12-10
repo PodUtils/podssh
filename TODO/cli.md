@@ -189,7 +189,7 @@ measured: the debug binary has no `ts`).
 1. In the `Parsed::Command` arm, refuse a verb of `VERB_OWNER`
    (`crates/podssh-cli/src/flags.rs`, line 453 at `7aa955a`) before the gate. Keep one usage
    error first: a `--timeout` value that was given and does not parse is 64
-   (`docs/cli.md:8052-8053`).
+   (`docs/cli.md:8055-8056`).
 2. Give `require_timeout` the verb's name. The message names that verb, gives
    one true reason, and shows an example for that verb only. Replace
    `({attachment:?})` with words: "stdin or stdout is not a terminal", or
@@ -199,7 +199,7 @@ measured: the debug binary has no `ts`).
    (`crates/podssh-cli/src/dispatch.rs`, lines 424-477 at `7aa955a`,
    `crates/podssh-cli/tests/non_interactive.rs` lines 252-284 at `37ace00`). `ts` is the only verb
    that runs the gate today (`crates/podssh-cli/tests/ts_behave.rs:268-274`).
-5. Same commit: `docs/STATUS.md`. `docs/cli.md:8167` needs no change.
+5. Same commit: `docs/STATUS.md`. `docs/cli.md:8170` needs no change.
 
 ## Decision
 
@@ -606,7 +606,7 @@ variable matters when `cp`, `mv` and `relay` exist. `ssh` and `proxy` have no
    which `each_variable_in_the_source_is_documented` requires
    (`crates/podssh-cli/src/man/facts/tests.rs:68-81`); "default: env
    PODSSH_TIMEOUT" in the help of each `--timeout` row, as `--relay-host` says
-   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8400-8402`;
+   it (`crates/podssh-cli/src/flags.rs:176-177`); `docs/cli.md:8403-8405`;
    `docs/STATUS.md`.
 5. Do this after T-008, so that a verb that does nothing still exits 70 first.
 
@@ -1764,7 +1764,7 @@ file); measured here on `3ee70dc`.
 A `PODSSH_RELAY` or `PODSSH_RELAY_ADDR` that cannot be used makes
 `podssh proxy`, `podssh ssh` and `podssh doctor` exit 64, the code of a usage
 error. The command line is correct; a setting of the environment is not.
-`docs/cli.md:8052-8053` and `docs/decisions.md` ("Exit codes") give 78
+`docs/cli.md:8055-8056` and `docs/decisions.md` ("Exit codes") give 78
 (`EX_CONFIG`) for a configuration error. A script that reads 64 looks for the
 fault in its arguments.
 
@@ -1879,7 +1879,7 @@ flag (`crates/podssh-cli/tests/non_interactive.rs`, line 185 at `8c05b5e`).
 The real gate is `can_ask` (`crates/podssh-ssh/src/prompt.rs:85`), called at
 `crates/podssh-ssh/src/auth.rs:256`, `crates/podssh-ssh/src/auth.rs:382`,
 `crates/podssh-ssh/src/keys.rs:318` and `crates/podssh-cli/src/keygen.rs:420`.
-Its refusals name the real remedies (`docs/cli.md:8357-8359`). Commands use
+Its refusals name the real remedies (`docs/cli.md:8360-8362`). Commands use
 these parts of the module, which stay: `Attachment`, `resolve`, `resolve_tty`,
 `parse_timeout`, `require_timeout` (`crates/podssh-cli/src/dispatch.rs:405-432`,
 `crates/podssh-cli/src/ts.rs:57-66`) and `refuse_jsonl_in_proxy`
@@ -3593,7 +3593,7 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
   it. Inferred: a line shaped as OpenSSH's would make OpenSSH's server apply the quirks of its own
   client's versions to podssh, so the line stays podssh's. Against the report: the README says
   that podssh has "the options of OpenSSH" (`README.md:153`), not that it is OpenSSH.
-- Read (L-14): the side file of a broken copy is in FILES (`crates/podssh-cli/src/man/data_files.rs:90-91`)
+- Read (L-14): the side file of a broken copy is in FILES (`crates/podssh-cli/src/man/data_files.rs:94-95`)
   and in the notes (`crates/podssh-cli/src/man/notes.rs:214`), and in no row of `cp --help`
   (`crates/podssh-cli/src/flags/copy.rs:20-75`).
 - Read (L-17): `job fetch` of a job that runs exits 75, as EXIT STATUS says
@@ -4869,7 +4869,7 @@ host`, with two colons.
    podssh's words ("its base64 text is cut or damaged", "a length inside it is wrong: the file is cut or damaged",
    "it is not text, as a key file is"), else the text without the library's name. `keygen`'s readers of a key
    take it; a file that is not UTF-8 is refused by `key_text` itself (T-966).
-2. `status` takes `parse_hop`'s refusal as it is (`crates/podssh-cli/src/status.rs:252`).
+2. `status` takes `parse_hop`'s refusal as it is (`crates/podssh-cli/src/status.rs:261`).
 3. "SshKey: length invalid" of `agent list` was T-963's malformed blob; its line now names the lock or the error.
 
 ## Decision
@@ -5919,7 +5919,7 @@ raise of the limit by `io::Error`'s words, "(os error N)" included.
 - Measured 2026-11-26: OpenSSH 9.6p1's `ssh -G 'x@y@z'` prints `user x@y` and `hostname z`: its last @ ends the user.
 - Read, at `9574133`: `status` reads a destination by `parse_hop` (`crates/podssh-cli/src/ssh/hop.rs:56`), which
   splits at the last @, as OpenSSH; the manual's note of `status` did not say so.
-- Read, at `9574133`: `open_files` (`crates/podssh-cli/src/status.rs:290`) wrote `refused` by `to_string()` of an
+- Read, at `9574133`: `open_files` (`crates/podssh-cli/src/status.rs:299`) wrote `refused` by `to_string()` of an
   `io::Error`, which the scan of `crates/podssh-cli/tests/io_error_lines.rs` does not see (no `{e}`).
 
 ## Approach
@@ -6329,7 +6329,7 @@ refuses the variable set and empty (78, T-1008). `status` tells what a run would
 
 ## Approach
 
-1. `status` reads `PODSSH_RELAY` as it is (`crates/podssh-cli/src/status.rs:66`), so that `relays` refuses it set
+1. `status` reads `PODSSH_RELAY` as it is (`crates/podssh-cli/src/status.rs:69`), so that `relays` refuses it set
    and empty with the words of each verb, and 78; beside `--relay-host` it is not read, as for each verb.
 
 ## Decision
@@ -6537,7 +6537,7 @@ fields (`podssh man status`) left out; `docs/cli.md` names it.
 
 ## Premise
 
-- Read, at `40a83e5`: `run_status` writes `"settings": settings.path` (`crates/podssh-cli/src/status.rs:96`), the
+- Read, at `40a83e5`: `run_status` writes `"settings": settings.path` (`crates/podssh-cli/src/status.rs:101`), the
   file that `settings::locate` found, which exists, or null with none; the first note of `status`
   (`crates/podssh-cli/src/man/notes.rs`) names each other key.
 

@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 #[rustfmt::skip]
 const NOT_IO: &[(&str, &str)] = &[
     ("carrier_dns_file.rs", r#"Duration::try_from_secs_f64(secs).map_err(|e| format!("{name} {}: {e}", visible(value, SHOWN)))"#),
-    ("carrier_dns_file.rs", r#"settings.check().map_err(|e| e.to_string())?;"#),
+    ("carrier_dns_file.rs", r#"settings.check().map_err(|e| ("", e.to_string()))?;"#),
     ("channel.rs", r#"e2e::Error::Timeout(_) => (Fault::RelayUnreachable, e.to_string()),"#),
     ("channel.rs", r#"e2e::Error::NotChannel(_) => (Fault::SessionFault, format!("{e}; --no-e2e turns it off at this end")),"#),
     ("chat/irc/files.rs", r#"let sender = Sender::new(transfer_id.clone(), name, size, limits).map_err(|e| e.to_string())?;"#),

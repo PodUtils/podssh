@@ -100,33 +100,36 @@ fn seconds(name: &str, value: &str, most: f64) -> Result<Duration, String> {
 }
 
 /// The settings of FILE over pod-link's, each within the DNS road's bound
-/// (20 queries a second, 8 in flight) and its own.
-pub(super) fn settings_of(get: &dyn Fn(&str) -> Option<String>) -> Result<DnsSettings, String> {
+/// (20 queries a second, 8 in flight) and its own. A fault comes with the
+/// name of the setting that holds it, for the line of FILE ("" where no one
+/// setting does).
+pub(super) fn settings_of(get: &dyn Fn(&str) -> Option<String>) -> Result<DnsSettings, (&'static str, String)> {
     let mut settings = DnsSettings::default();
     if let Some(value) = get("queries-per-second") {
         // A fraction is a slower road, as 0.5 for one query each 2 s.
-        settings.queries_per_second = fraction("queries-per-second", &value, dns_road::MOST_RATE, "")?;
+        settings.queries_per_second =
+            fraction("queries-per-second", &value, dns_road::MOST_RATE, "").map_err(|e| ("queries-per-second", e))?;
     }
     if let Some(value) = get("in-flight") {
         let most = dns_road::MOST_IN_FLIGHT as u64;
-        settings.in_flight = whole("in-flight", &value, 1, most, "")? as usize;
+        settings.in_flight = whole("in-flight", &value, 1, most, "").map_err(|e| ("in-flight", e))? as usize;
     }
     if let Some(value) = get("query-timeout") {
-        settings.query_timeout = seconds("query-timeout", &value, TIMEOUT_MOST)?;
+        settings.query_timeout = seconds("query-timeout", &value, TIMEOUT_MOST).map_err(|e| ("query-timeout", e))?;
         // pod-link's held poll must end before a query's wait does: a short
         // timeout takes a hold of half of it, not a refusal.
         settings.hold = settings.hold.min(settings.query_timeout / 2);
     }
     if let Some(value) = get("poll-max") {
-        settings.poll_max = seconds("poll-max", &value, POLL_MOST)?.max(settings.poll_min);
+        settings.poll_max = seconds("poll-max", &value, POLL_MOST).map_err(|e| ("poll-max", e))?.max(settings.poll_min);
     }
     if let Some(value) = get("answer") {
-        settings.answer = whole("answer", &value, 512, ANSWER_MOST, " bytes")? as u16;
+        settings.answer = whole("answer", &value, 512, ANSWER_MOST, " bytes").map_err(|e| ("answer", e))? as u16;
     }
     // The road's bound holds whatever pod-link's defaults become.
     settings.queries_per_second = settings.queries_per_second.min(dns_road::MOST_RATE);
     settings.in_flight = settings.in_flight.min(dns_road::MOST_IN_FLIGHT);
-    settings.check().map_err(|e| e.to_string())?;
+    settings.check().map_err(|e| ("", e.to_string()))?;
     Ok(settings)
 }
 
@@ -150,9 +153,12 @@ fn peers_of(text: &str) -> Result<Vec<KeyName>, String> {
 /// none empty, none that starts or ends with `-`, at most 63 bytes each, at
 /// least two of them (a zone delegated to the node is under a domain), and
 /// room under it for the road's data.
-pub(super) fn zone_of(text: &str) -> Result<String, String> {
+pub(crate) fn zone_of(text: &str) -> Result<String, String> {
     let zone = text.trim().trim_end_matches('.').to_ascii_lowercase();
     let shown = visible(&zone, 64);
+    if zone.is_empty() {
+        return Err("zone: empty; give the zone delegated to the node, as t.example".into());
+    }
     let labels: Vec<&str> = zone.split('.').collect();
     for label in &labels {
         if label.is_empty() {
@@ -240,22 +246,27 @@ pub(crate) fn read(file: &str) -> Result<Spec, Refusal> {
     }
     let line_of = |name: &str| found.iter().find(|l| l.name == name);
     let get = |name: &str| line_of(name).map(|l| l.value.clone()).filter(|v| !v.is_empty());
-    let zone = zone_of(&get("zone").ok_or_else(|| config(file, "no zone"))?).map_err(|why| config(file, why))?;
+    // A fault of the value of `name` names its line, as a refusal of one
+    // line does (T-1277); a name that is missing has no line to name.
+    let fault = |name: &str, why: String| match line_of(name) {
+        Some(l) => config(file, format!("line {}: {why}", l.at)),
+        None => config(file, why),
+    };
+    let zone = zone_of(&get("zone").ok_or_else(|| config(file, "no zone"))?).map_err(|why| fault("zone", why))?;
     let (resolver, https) = match get("resolver") {
         Some(text) => match https::parse(&text) {
-            Some(url) => (Resolver::System, Some(url.map_err(|why| config(file, format!("resolver: {why}")))?)),
-            None => (Resolver::parse(&text).map_err(|why| config(file, format!("resolver: {why}")))?, None),
+            Some(url) => (Resolver::System, Some(url.map_err(|why| fault("resolver", format!("resolver: {why}")))?)),
+            None => (Resolver::parse(&text).map_err(|why| fault("resolver", format!("resolver: {why}")))?, None),
         },
         None => (Resolver::System, None),
     };
-    let listen = match get("listen") {
-        Some(text) => Some(
-            text.trim()
-                .parse::<SocketAddr>()
-                .map_err(|_| config(file, format!("listen {}: give IP:PORT, as 0.0.0.0:53", visible(&text, SHOWN))))?,
-        ),
-        None => None,
-    };
+    let listen =
+        match get("listen") {
+            Some(text) => Some(text.trim().parse::<SocketAddr>().map_err(|_| {
+                fault("listen", format!("listen {}: give IP:PORT, as 0.0.0.0:53", visible(&text, SHOWN)))
+            })?),
+            None => None,
+        };
     let near = |name: &str| -> PathBuf {
         let given = PathBuf::from(name);
         match path.parent() {
@@ -274,8 +285,8 @@ pub(crate) fn read(file: &str) -> Result<Spec, Refusal> {
     }
     let key_file = near(&key_file);
     let peers = peers_of(&get("peer").ok_or_else(|| config(file, "no peer: the other end's key"))?)
-        .map_err(|why| config(file, why))?;
-    let settings = settings_of(&get).map_err(|why| config(file, why))?;
+        .map_err(|why| fault("peer", why))?;
+    let settings = settings_of(&get).map_err(|(name, why)| fault(name, why))?;
     let resolver_at = line_of("resolver").map(|l| l.at);
     let listen_at = line_of("listen").map(|l| l.at);
     Ok(Spec {

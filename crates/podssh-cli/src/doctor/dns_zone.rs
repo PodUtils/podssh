@@ -56,8 +56,8 @@ fn probe_name(zone: &str, random: &[u8]) -> String {
     format!("{PREFIX}{hex}.{zone}")
 }
 
-/// The plan of the flags, checked before any probe: a zone that a query
-/// can name with room for the probe's label (64), an address of a resolver
+/// The plan of the flags, checked before any probe: a zone by the rule of
+/// the DNS road's file, with room for the probe's label (64), an address of a resolver
 /// (64), and `--dns-server` only with `--dns-zone` (64).
 pub(super) fn asked(flags: &Flags) -> Result<Option<Plan>, Refusal> {
     let Some(typed) = flags.zone.as_deref() else {
@@ -66,12 +66,14 @@ pub(super) fn asked(flags: &Flags) -> Result<Option<Plan>, Refusal> {
         }
         return Ok(None);
     };
-    let zone = typed.trim().trim_end_matches('.').to_ascii_lowercase();
-    let shown = podssh_ws::text::one_line(&typed.chars().take(64).collect::<String>());
-    if zone.is_empty() || txt::query(0, &probe_name(&zone, &[0; 8]), txt::TXT, Some(EDNS)).is_err() {
+    // The rule of the file of `--carrier dns:FILE` (`zone_of`), so that a
+    // zone that the road would refuse is refused here, naming the rule; the
+    // probe's own label then needs room under it (T-1277).
+    let zone = crate::carrier_dns::zone_of(typed).map_err(|why| Refusal::usage(format!("--dns-{why}")))?;
+    if txt::query(0, &probe_name(&zone, &[0; 8]), txt::TXT, Some(EDNS)).is_err() {
+        let shown = podssh_ws::text::one_line(&zone.chars().take(64).collect::<String>());
         return Err(Refusal::usage(format!(
-            "--dns-zone {shown}: give a zone of your own, as t.example.com: letters, digits, - and _ in labels of 63 \
-             or fewer, short enough for a label of 23 under it"
+            "--dns-zone {shown}: too long for a probe's label of 23 under it, in a name of at most 253 bytes"
         )));
     }
     let resolver = match flags.server.as_deref() {

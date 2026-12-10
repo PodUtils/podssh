@@ -97,11 +97,13 @@ where
                 let back = before.take().filter(|_| falls_back(&exit, since, *stopping.borrow()));
                 let Some((back, _)) = back else { return exit };
                 if let Some(say) = config.say {
+                    let no_road = matches!(exit, Exit::NoReverseRoad(_));
+                    let words =
+                        crate::relay_reverse_host::end_words(no_road, exit_words(&exit), &config.pair.relay.host);
                     say(format!(
                         "the pair's road: the new pair ended at once ({}); the road goes back to the pair before, at \
                          {}",
-                        exit_words(&exit),
-                        back.relay.host
+                        words, back.relay.host
                     ));
                 }
                 take(&mut config.pair, back);

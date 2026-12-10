@@ -10,7 +10,7 @@ This page keeps no history: git does.
 - **The gate:** from 2026-12-09 (the owner's ruling) a push to `main` queues its gate behind the one before, and each
   gate of `main` runs to its end; off `main` a newer push still cancels. To gate a commit before it lands: `git push
   origin SHA:refs/heads/draft/gate-SHA`, then `gh workflow run build.yml -R PodUtils/podssh --ref draft/gate-SHA`
-  (`docs/development.md`). The gate at `2ce6778` (run 48483015051 on `draft/gate-2ce6778`, 2026-12-10), after the take of podcrates `v0.92.0`, passed each job.
+  (`docs/development.md`). The gate at `8d1429b` (run 48534873301 on `draft/gate-8d1429b`, 2026-12-10), after the take of podcrates `v0.93.0` and T-1270, passed each job, `macos` in 58 minutes (T-1269).
 - **A test that needs a user who is not root** runs in `suite-repeat.yml` on `ubuntu-24.04` as the runner's own user
   (`show_output=yes` prints its lines), not in the gate: the gate runs in a container as root, where serve's helper tests
   skip. T-1227 (done, `a9e59c93`) was proven there.

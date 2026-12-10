@@ -6061,8 +6061,8 @@ The probe's line of a TPM that does not answer keeps its cause. User-visible: a 
 this boot state". (3) `Class::Data` (65): the Dev Tunnels road's `code_of` gives it `EX_DATAERR`, and its test holds each
 class of pod-core to a code of the manual's EXIT STATUS; `exitmap`'s row of `EX_DATAERR` names the class. (4) T-903:
 the gateway signs with `Mint::sign_with` (its entry). (5) T-900 and T-834 are open: `v0.84.0` carries what each waited
-for. T-877's DNS road already sets `handshake_quiet` and `hold` (`crates/podssh-cli/src/carrier_dns.rs:131`,
-`crates/podssh-cli/src/carrier_dns.rs:81`). T-831's codec version 2 is left to its own entry. No script or workflow
+for. T-877's DNS road already sets `handshake_quiet` and `hold` (`crates/podssh-cli/src/carrier_dns.rs:138`,
+`crates/podssh-cli/src/carrier_dns.rs:88`). T-831's codec version 2 is left to its own entry. No script or workflow
 names a moved file.
 
 Run here (Linux, Rust 1.99.1): `cargo build`; clippy (`-D warnings -A clippy::collapsible_if`, all targets) of the
@@ -9354,7 +9354,7 @@ Each item: the true line or behaviour, or the manual's sentence; a table test wh
 
 ## Decision
 
-1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4574` and `docs/cli.md:6256` give the
+1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4574` and `docs/cli.md:6259` give the
    variable 78 and the flag 64; `ends_of` (`crates/podssh-cli/src/relay_code.rs:249`) makes a flag's refusal a usage
    error and a variable's a configuration error, as `pins::apply` does for every flag and variable. The test of `join`
    already pins both (`crates/podssh-cli/tests/net_invite.rs`, the table of the device). `invite` calls the same
@@ -9433,7 +9433,7 @@ clean. Not run live: a gateway with a killed upstream, a download that loses its
 **Milestone:** M10
 **Priority:** P1
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9455,6 +9455,12 @@ that.
 ## Prove
 
 The next gate's `macos` job passes within the limit.
+
+## Done
+
+2026-12-10. `macos` has 90 minutes (`.github/workflows/build.yml:420`). The next gates' `macos` passed: run 48511170432
+(the push of `65f58f7`, under the old limit) and run 48534873301 (`8d1429b`, the first under the new one, 58 minutes,
+each job green). The 58 minutes say the old limit had no room left; a split of the suite is the step after 90.
 
 # T-1270: The Yggdrasil feature did not build after the take of podcrates `v0.93.0`
 
@@ -9500,7 +9506,7 @@ feature before its push (`scripts/gate.sh`, step `lint`), not the default featur
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9530,7 +9536,60 @@ Each as the tester gave it; read the code of each before the change.
 
 Each line made true, or the manual moved to the code where the code is right; one table where a family shares a rule.
 
+## Decision
+
+Item by item; the alternative that lost follows each.
+
+1. **`status` says `named`** for a list that the user named (`relay_order`), as `relay info` does. A rank of named
+   hosts keeps `holds` as it was (a test pins it) and gains `orders_runs` (holds and not named), which is the word that
+   `doctor` calls "none holds". Lost: *`holds` false for a named rank*, which changes a pinned key. Not done: the
+   `samples` word where no timings exist is pod-relay's `order_now`; it goes to podcrates by a COORD issue.
+2. **The manual is right** (the median time to open decides where no host has both legs); the code moves:
+   `relay_rank_legs::basis_word` says `median time to open` unless each host that opened has both legs, in `--json` and
+   in `--cached`. Lost: *a change of pod-relay's `basis()`* (a taken crate: Rule Q3), which belongs in a COORD issue too.
+3. **`--forget` refuses `--target`, `--rounds` and `--count` (64)** and prints `{"forgotten": true|false}` with
+   `--json`; the manual says so. Lost: *`--forget --target X` forgets one target*, which the manual and the help
+   ("removes each target") do not promise and which a rank file of 8 targets does not need.
+4. **`status` exits 0** with a bad `PODSSH_HTTP_ROAD`, `PODSSH_RELAY_LAYER` or `PODSSH_ECH`: `pins::apply_for_status`
+   gives each fault as a line in `faults` of the JSON (the default stays in force). **`doctor` keeps 78** for the same
+   three, as T-1260 ruled for each command that connects, and keeps its FAIL line for `PODSSH_H2` (read for each host
+   in its section, and the manual says FAIL for it). Lost: *doctor reports those three as FAIL lines too*: it would
+   make a run that `ssh` refuses look half healthy.
+5. **The manual moves to the code**: FILES lists `relay-rank.json`, `relay-failures.json`, `relay-rates.json`,
+   `relay-offer-HOST-PORT.json` and `kex-first.txt`; the settings keywords' list in FILES gains `RelayRank` and `Direct`
+   (the table `settings::KEYWORDS` had both). The meaning of `relay-failures.json` and `relay-rates.json` is read from
+   `status`'s words (`relay_failures`, `relay_opened`): UNVERIFIED, check their producers in pod-relay.
+6. (a) `dead_alone` counts a refused CONNECT of a proxy as a host that cannot be reached, so with one named host the run
+   ends with the refusal at once and says no "goes on with no resume" before it; a list of several hosts keeps the
+   line, as the next host may be allowed. (c) `PODSSH_HTTP_ROAD`'s error lists `yes`. **(b) not done here**: the
+   `PODSSH_ECH=strict` words come from the constant `ech::STRICT` (podssh-ws `ech.rs`, `tls.rs`, podssh-relay
+   `quic_road.rs`, `quick/quic.rs`, doctor `ech.rs`); the fix is a function of where the choice came from (`PODSSH_ECH`
+   or `ECH` of the settings file), in `ech.rs`, which another worker holds. The entry stays `partial` for it.
+7. `net policy test`: an empty `expect` is refused (65, "holds no case"); an unknown member is a `FAIL` line with the
+   cases after it still run (65), not a stop (it was 64); "1 case is false". `policy set` says a repeated `ssh` word and
+   `Root`. `policy check alice root@` says "no node is named". `PAGER`: the manual moves (the split at blanks is
+   pod-manual's, and no quote is read); a quoted PAGER would be a change in podcrates. Lost: *a refusal of `Root`*,
+   since an account of that name may exist.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib` and the CLI tests of each item (`--test relay_rank`, `--test status`, `--test net`).
 
+## Correction
+
+Item 7's `policy set` with an unknown `from` already warns (`rule 1 is from printer, but the net home has no member
+printer`, pinned in `net/policy_tests.rs`); a `from` that no tag or name reads is a refusal. And `"ssh": []` is the
+rule of reach alone, by design (`policy_ssh::checked`), so it takes no warning. Item 2's word is pod-relay's
+(`Entry::basis()`), not podssh's.
+
+## Done
+
+2026-12-10, Linux x86_64. Items 1 to 5, 6(a), 6(c) and 7 as the Decision gives them, item by item: `status` says
+`named` and `orders_runs`; `basis` says the median time to open where a host lacks a leg; `--forget` refuses the flags
+of a run and says `{"forgotten": ...}` with `--json`; `status` writes its JSON with a road variable's fault in `faults`;
+FILES and the settings file's keywords name each file and `RelayRank`; one refused CONNECT of one named host ends the
+run with no line of a resume; the HTTP road's error lists `yes`; `net policy test`, `set` and `check` say what the
+tester missed. Item 6(b), the strict line where the settings file chose strict, moved to T-1282 (the files of ECH).
+Measured: `cargo test --workspace --no-fail-fast` on the batch of T-1276, T-1277, T-1279, T-1280 and T-1281: 5,251 passed; of the 6 that failed, four are T-1226's and two were repaired before the push (a sentence of the manual, a line of `io_error_lines`' table), then `cargo test -p podssh-cli --lib` (1,722) and `--test io_error_lines` (6) passed; clippy of the workspace with `-D warnings` clean; among them `--test status`, `--test relay_rank`, `--test relay`, `--test net_policy_test`,
+`--test net_policy`. Asked of podcrates in this batch's COORD issue: the word `samples` of pod-relay's `order_now`
+with no timings (item 1).

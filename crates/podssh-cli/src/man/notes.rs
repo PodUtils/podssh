@@ -327,7 +327,8 @@ const MV: &[&str] = &[
 
 const STATUS: &[&str] = &[
     "podssh status writes one line of JSON on stdout and exits 0: schema, podssh, relays (each host and port) and \
-     relays_from (--relay-host, PODSSH_RELAY, or the default and its pool); deployments (each deployment of the \
+     relays_from (--relay-host, PODSSH_RELAY, or the default and its pool); faults (one line for each bad word of \
+     PODSSH_ECH, PODSSH_HTTP_ROAD or PODSSH_RELAY_LAYER, which a run refuses with 78; empty when none); deployments (each deployment of the \
      list, its hosts, and its signed list or none; see podssh relay), settings (the path of the settings file that \
      was found, or null with none; see FILES), pool (cached, when it was fetched, how many hosts), token (source: \
      PODSSH_RELAY_TOKEN, cache or none; the relay that it is for; when it expires; whether it \
@@ -336,9 +337,10 @@ const STATUS: &[&str] = &[
      variable, HOST:PORT and the kind, http or socks5), offline, attachment, stdin_tty and stdout_tty; host for a \
      destination (its name in known_hosts, whether a key is recorded, the key types); session_log, relay_failures \
      and relay_opened (the relay hosts tried last and first: road, host, ago_s, and the reason or the opens), \
-     relay_rank (the rank kept of github.com:22, else the newest: age_s, this_egress, holds, named, target, source, \
-     relay rank or background, partial, first, hosts, and targets, how many targets have a rank; null with none), \
-     relay_order (of a run to github.com:22: rank, rank of another target, samples, pool or off); relay_rank_auto \
+     relay_rank (the rank kept of github.com:22, else the newest: age_s, this_egress, holds, orders_runs, named, target, source, \
+     relay rank or background, partial, first, hosts, and targets; null with none). A rank of named hosts holds but orders \
+     no run, and targets counts the targets that have a rank. \
+     relay_order (of a run to github.com:22: named, rank, rank of another target, samples, pool or off); relay_rank_auto \
      (whether a setting asks \
      for a rank in a session's background and which one, and when the last was made: asked, by, last_ms, last_age_s, \
      partial), open_files (soft, hard, at_start, raised, refused: the limit of open files, which podssh raises at \
@@ -400,7 +402,8 @@ const MAN: &[&str] = &[
      PATH has it and TERM names a terminal (not on Windows); else through its own pager (Enter: the next \
      page, q: quit). With --no-pager or --roff, or when stdin or stdout is not a terminal, the manual \
      goes to stdout with no pager.",
-    "A PAGER that cannot start gets one line on stderr, and the manual follows with no pager.",
+    "PAGER is split at blanks into the program and its arguments. No quote is read, and no shell reads it. A PAGER \
+     that cannot start gets one line on stderr, and the manual follows with no pager.",
     "podssh man --roff > podssh.1 makes a man page; man -l podssh.1 shows it.",
     "podssh man --json writes the tables as one JSON object, for a program: the options, each command \
      (its availability, arguments and flags, each flag with its kind: supported, accepted, refused, and \

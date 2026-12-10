@@ -34,8 +34,9 @@ const OWN_STDIO: &str = "stdin and stdout are this command's own here, its sessi
 /// flags of a relay, of a pair and of each other road have nothing to apply
 /// to (64), and stdio is this command's own. Checked as the destination
 /// resolves to a node or an exit, so that its words come before those of a
-/// node's other roads.
-pub(super) fn flags(args: &SshArgs) -> Result<(), String> {
+/// node's other roads. The refusal of a carrier's own file keeps its code
+/// (78): it is no fault of the command line (T-1277).
+pub(super) fn flags(args: &SshArgs) -> Result<(), Refusal> {
     let Some(text) = args.carrier.as_deref() else { return Ok(()) };
     let refused = [
         (args.pair_file.is_some(), "--pair-file"),
@@ -64,9 +65,11 @@ pub(super) fn flags(args: &SshArgs) -> Result<(), String> {
         (args.upgrade, "--upgrade"),
     ];
     if let Some((_, flag)) = refused.into_iter().find(|(given, _)| *given) {
-        return Err(format!("{flag} does not go with --carrier: the node's one road is the stream of {text}"));
+        return Err(Refusal::usage(format!(
+            "{flag} does not go with --carrier: the node's one road is the stream of {text}"
+        )));
     }
-    crate::carrier::for_a_client(text, OWN_STDIO).map(|_| ()).map_err(|refusal| refusal.message)
+    crate::carrier::for_a_client(text, OWN_STDIO).map(|_| ())
 }
 
 /// `--carrier` beside a destination that is no node, with no `--exit`: the
@@ -204,13 +207,13 @@ mod tests {
         ];
         for (flag, args) in given {
             let why = flags(&args).unwrap_err();
-            assert!(why.starts_with(&format!("{flag} does not go with --carrier")), "{flag}: {why}");
+            assert!(why.message.starts_with(&format!("{flag} does not go with --carrier")), "{flag}: {why:?}");
         }
         // The exit at the other end of the stream takes it (T-614).
         assert!(flags(&SshArgs { exit: Some("gw".into()), ..base() }).is_ok(), "--exit goes with --carrier");
         for bad in ["stdio", "-", "tcp:127.0.0.1:22"] {
             let why = flags(&args(Some(bad))).unwrap_err();
-            assert!(why.starts_with(&format!("--carrier {bad}")), "{bad}: {why}");
+            assert!(why.message.starts_with(&format!("--carrier {bad}")), "{bad}: {why:?}");
         }
     }
 }

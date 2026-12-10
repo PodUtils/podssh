@@ -84,7 +84,7 @@ pub(super) fn cached(target: Option<&str>, json: bool, out: &mut dyn Write, err:
         (true, false) => " in a session's background",
         _ => "",
     };
-    let (n, basis) = (entry.hosts.len(), entry.basis().word());
+    let (n, basis) = (entry.hosts.len(), crate::relay_rank_legs::basis_word(entry));
     let _ = writeln!(out, "rank of {n} hosts to {ranked} by the {basis}, made {age}{by}, for {whose}: {state}");
     for line in rank_lines(entry) {
         let _ = writeln!(out, "{line}");
@@ -108,6 +108,9 @@ pub(crate) fn status_value() -> serde_json::Value {
         "age_s": entry.age(now).map(|a| a.as_secs()),
         "this_egress": kept.egress == here,
         "holds": holds(&kept, entry, &here, now),
+        // A rank of hosts that the user named orders no run of the default
+        // list, which `doctor` says as "none holds" (T-1281).
+        "orders_runs": holds(&kept, entry, &here, now) && !entry.named,
         "named": entry.named,
         "target": ranked,
         "source": source(entry),

@@ -335,3 +335,35 @@ fn the_zone_check_agrees_with_pod_links() {
         assert!(zone_of(zone).is_err() && pod_link::dns::Dns::address(&format!("{}@{zone}", "0".repeat(64))).is_ok());
     }
 }
+
+/// Each setting of FILE that is out of its bound, and a setting of the
+/// other end's, is a refusal of the file (78) that names its line, also as
+/// `podssh ssh` reads a client's file (T-1277): `podssh ssh:` and the line.
+#[test]
+fn a_refusal_of_a_setting_names_its_line_and_a_client_reads_it_as_78() {
+    let d = dir("lines");
+    let base = format!("zone = t.example\nkey-file = k\npeer = {KEY}\n");
+    let cases = [
+        ("queries-per-second = 0", "line 4: queries-per-second 0"),
+        ("queries-per-second = 21", "line 4: queries-per-second 21"),
+        ("in-flight = 9", "line 4: in-flight 9"),
+        ("answer = 100", "line 4: answer 100"),
+        ("query-timeout = 61", "line 4: query-timeout 61"),
+        ("poll-max = 61", "line 4: poll-max 61"),
+        ("listen = :53", "line 4: listen :53"),
+        ("resolver = dns.example", "line 4: resolver: dns.example"),
+        ("listen = 0.0.0.0:53", "line 4: listen is the node's setting"),
+    ];
+    for (line, says) in cases {
+        let path = file(&d, "c.conf", &format!("{base}{line}\n"));
+        let refusal = match crate::carrier::for_a_client(&format!("dns:{path}"), "x") {
+            Err(refusal) => refusal,
+            Ok(_) => panic!("{line}: taken"),
+        };
+        assert_eq!(refusal.code, crate::exitmap::sysexits::EX_CONFIG, "{line}: {}", refusal.message);
+        assert!(refusal.message.contains(says), "{line}: {}", refusal.message);
+        let mut err = Vec::new();
+        refusal.report("ssh", &mut err);
+        assert!(String::from_utf8_lossy(&err).contains("podssh ssh: --carrier dns:"), "{line}");
+    }
+}

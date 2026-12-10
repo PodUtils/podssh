@@ -51,7 +51,7 @@ pub fn asked(value: Option<&str>) -> Result<Asked, String> {
         "split" => Ok(Asked::Only(Form::Split)),
         "serial" => Ok(Asked::Only(Form::Serial)),
         "one" => Ok(Asked::Only(Form::One)),
-        _ => Err(format!("{ENV}: auto, no, split, serial or one")),
+        _ => Err(format!("{ENV}: auto, yes, no, split, serial or one")),
     }
 }
 

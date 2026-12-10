@@ -94,6 +94,10 @@ pub(super) fn resolved(r: &Ask<'_>, env: &Env, typed: bool) -> Result<Transport,
     let race = super::iroh::race(r.args, r.label)?;
     // The DERP road of the node (T-379): one node, one key for each road.
     let derp = super::derp::race(r.args)?;
+    // A carrier is the node's one road (T-595): a flag of another road is
+    // refused in its words first, and a fault of its file keeps its code.
+    super::carried::flags(r.args)
+        .map_err(|e| Refusal { message: format!("{SCHEME}{}: {}", r.label, e.message), code: e.code })?;
     crate::node_transit::check()?; // PODSSH_TRANSIT (T-436), before anything connects
     let opentunnel = super::opentunnel::race(r.args)?;
     // The Pinggy road's name (T-548), kept for the race of this run.
@@ -132,9 +136,6 @@ pub(super) fn transport(
     derp: super::derp::Race,
     opentunnel: super::opentunnel::Race,
 ) -> Result<Transport, String> {
-    // A carrier is the node's one road (T-595): a flag of another road is
-    // refused in its words first.
-    super::carried::flags(r.args).map_err(|why| format!("{SCHEME}{}: {why}", r.label))?;
     let why = if r.args.direct {
         Some("--direct cannot reach a node: only the relay can")
     } else if r.jumps > 0 {

@@ -264,15 +264,6 @@ pub(crate) enum Link<S> {
 }
 
 impl<S: AsyncRead + AsyncWrite + Send> Link<S> {
-    /// The most bytes of whole frames that one send carries (T-1282): one
-    /// WebSocket message stays under the reader's limit of Tailscale's client.
-    pub(crate) fn batch_most(&self) -> usize {
-        match self {
-            Link::Ws(_) => hub::BATCH_WS,
-            Link::Raw { .. } => hub::BATCH,
-        }
-    }
-
     /// Send one frame; `false` when the link is gone.
     pub(crate) async fn send(&self, frame: &[u8]) -> bool {
         match self {

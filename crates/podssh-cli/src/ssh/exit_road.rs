@@ -84,7 +84,8 @@ fn roads(args: &SshArgs, transport: &mut Transport) -> Result<(), Refusal> {
 /// first, and no road is read that the run would not take (a ticket kept
 /// under NAME, the transit's and DERP's variables).
 fn carried(args: &SshArgs, name: &str, text: &str) -> Result<Transport, Refusal> {
-    super::carried::flags(args).map_err(|why| Refusal::usage(format!("--exit {name}: {why}")))?;
+    super::carried::flags(args)
+        .map_err(|e| Refusal { message: format!("--exit {name}: {}", e.message), code: e.code })?;
     let channel = super::iroh::channel_ask(args).map_err(Refusal::usage)?;
     let derp = super::derp::Race { ticket: None, servers: Vec::new(), fallback: false };
     Ok(Transport::Node {

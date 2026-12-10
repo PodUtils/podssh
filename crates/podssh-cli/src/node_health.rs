@@ -200,6 +200,10 @@ pub(crate) fn pair_say(label: &str, say: crate::node_expiry::Say) -> crate::node
             noted
         };
         set_conflict(PAIR, noted.0);
+        // The end of a host with no reverse road is said once, by `finish`.
+        if crate::relay_reverse_host::is_crate_line(&line) {
+            return;
+        }
         say(line);
         if let Some(own) = noted.1 {
             say(own)

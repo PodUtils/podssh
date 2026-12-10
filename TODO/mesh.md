@@ -13709,7 +13709,7 @@ output that lists what is on.
 - Read: the switches now are `PODSSH_FORWARDER_FALLBACK` (`crates/podssh-cli/src/forwarder/fallback.rs:36`),
   `PODSSH_DERP`, `PODSSH_DERP_MAIN`, `PODSSH_PIPING`, `PODSSH_IROH_PKARR`, `PODSSH_IROH_RELAY`,
   `PODSSH_TRANSIT`, `PODSSH_OPENTUNNEL`, `PODSSH_OFFLINE` (all of `PodUtils/podssh:crates/*/src`); there is no common one.
-- Read: `podssh status` is JSON already (`crates/podssh-cli/src/status.rs:89-124`); it has `offline` and no
+- Read: `podssh status` is JSON already (`crates/podssh-cli/src/status.rs:92-133`); it has `offline` and no
   public set.
 - Read: the lists of other parties' hosts moved to `pod-services` (v0.7.0 is taken,
   `crates/podssh-cli/Cargo.toml:113`); no host is named in this entry or in the new code.
@@ -13972,7 +13972,7 @@ others past `--timeout`.
 The Premise holds in substance; its lines moved. One node's measure is `crates/podssh-cli/src/ping/node.rs`'s
 `run`, which calls `crate::ssh::node_roads::measure` and gives the object of `node`; `--json` is the row at
 `crates/podssh-cli/src/flags/ping.rs:50`; `status --net` reads `crate::net::state::status_value` and measures
-nothing (`crates/podssh-cli/src/status.rs:35`-`34`, `:118`). `--timeout` takes a duration (`20s`, a bare
+nothing (`crates/podssh-cli/src/status.rs:35`-`34`, `:127`). `--timeout` takes a duration (`20s`, a bare
 `20` is 20 s), as every other `--timeout` of podssh does, and `PODSSH_TIMEOUT` is its default, as the manual's
 fact of that variable says of each command with the flag.
 
@@ -16233,7 +16233,7 @@ policy: N rules, M tags": an owner learns what a policy changed when a member is
 ## Premise
 
 - The review: `crates/podssh-cli/src/net/policy_cmd.rs:23-32` lists the verbs `check`, `set`, `show`, `clear`;
-  `:140-161`, `set` prints no effect.
+  `:147-177`, `set` prints no effect.
 - The review: `crates/podssh-cli/src/net/policy.rs:189-203` (`check`) is the one evaluator, which a node uses
   for each session.
 
@@ -16735,7 +16735,7 @@ Step 3 goes on with each answer.
   opens a TLS handshake record of a ClientHello; a poll, a PROBE, junk and a DATA that opens no ClientHello get the
   empty NOERROR and no slot. A session silent for `Dns::handshake_quiet` (5 s,
   PodUtils/podcrates:crates/pod-link/src/dns.rs:83; podssh's node at least its poll-max and 1 s,
-  `crates/podssh-cli/src/carrier_dns.rs:81`) frees its slot (server.rs:143-155).
+  `crates/podssh-cli/src/carrier_dns.rs:88`) frees its slot (server.rs:143-155).
 - Finding 3, answered (PodUtils/podcrates@T-1166, `v0.83.0`): a held poll, `DnsSettings::hold` (server.rs:401-407),
   which T-877 sets.
 - Finding 4, answered (PodUtils/podcrates@T-1167, `v0.84.0`): `Dns::bare`, the ARQ with no TLS
@@ -16927,7 +16927,7 @@ DNS road is no road there; DNS over HTTPS (RFC 8484) is one connection through `
 ## Premise
 
 - Read: the client opens `pod_link::dns::Dns::connect`, which binds a UDP socket of the system
-  (`crates/podssh-cli/src/carrier_dns.rs:145`); `connect_over` takes any `Datagrams`, so a `Datagrams` over DoH
+  (`crates/podssh-cli/src/carrier_dns.rs:152`); `connect_over` takes any `Datagrams`, so a `Datagrams` over DoH
   plugs in with no change of the road.
 - Read: pod-link has no `Datagrams` over DoH at podcrates `v0.83.0`; `pod-dns` has a DoH client of its own
   (PodUtils/podcrates:crates/pod-dns/src/doh.rs), for lookups, not for a stream of datagrams.
@@ -17002,7 +17002,7 @@ the output.
 
 - Read at `b981f5f`: `read` of `crates/podssh-cli/src/carrier_dns.rs` took `key-file` as a path relative to FILE
   with no other check, and `key_of` made the file where it was missing and said its path.
-- Read: FILE is read now in `crates/podssh-cli/src/carrier_dns_file.rs:213`.
+- Read: FILE is read now in `crates/podssh-cli/src/carrier_dns_file.rs:219`.
 
 ## Approach
 
@@ -17061,8 +17061,8 @@ road's FILE was not.
 
 ## Approach
 
-`read` (`crates/podssh-cli/src/carrier_dns_file.rs:213`) checks the opened file with the same function on Unix
-(`owner_alone`, `crates/podssh-cli/src/carrier_dns_file.rs:190`): yours or root's, and no write bit for the group or
+`read` (`crates/podssh-cli/src/carrier_dns_file.rs:219`) checks the opened file with the same function on Unix
+(`owner_alone`, `crates/podssh-cli/src/carrier_dns_file.rs:196`): yours or root's, and no write bit for the group or
 others, else 78 with the settings file's words (`chmod go-w`). A FILE that is no regular file is refused too.
 
 ## Decision
@@ -17119,10 +17119,10 @@ does not name, while `pipe` says "The bind is the probe: a host that refuses it 
 
 ## Approach
 
-1. Split the node's side in two: `bind` (`crates/podssh-cli/src/carrier_dns.rs:259`) checks FILE for its end,
-   `PODSSH_LISTEN` (78), reads the key (78) and binds; `accept` (`crates/podssh-cli/src/carrier_dns.rs:288`) waits
+1. Split the node's side in two: `bind` (`crates/podssh-cli/src/carrier_dns.rs:266`) checks FILE for its end,
+   `PODSSH_LISTEN` (78), reads the key (78) and binds; `accept` (`crates/podssh-cli/src/carrier_dns.rs:295`) waits
    on that listener. `serve` calls `bind` before its serving line (`crates/podssh-cli/src/node_carrier.rs:179`).
-2. `bind_code` (`crates/podssh-cli/src/carrier_dns.rs:249`) maps as `pipe` does: a bind that the host refuses
+2. `bind_code` (`crates/podssh-cli/src/carrier_dns.rs:256`) maps as `pipe` does: a bind that the host refuses
    (pod-link's `Refused`, or PermissionDenied) is 77 with "this host refuses the listener"; an address in use, or
    not of this host, is 69.
 3. The manual's note of the node over the DNS road, and `docs/cli.md`, say both codes and that the node says it
@@ -17305,9 +17305,9 @@ wrong FILE to an end, or thought the setting worked, was not told.
 
 ## Approach
 
-`Spec` keeps the line of `resolver` and of `listen`. `for_side` (`crates/podssh-cli/src/carrier_dns_file.rs:296`)
+`Spec` keeps the line of `resolver` and of `listen`. `for_side` (`crates/podssh-cli/src/carrier_dns_file.rs:307`)
 refuses the other end's setting (78): "line N: listen is the node's setting, which a client's file does not take;
-remove it", and the reverse. The client calls it first (`crates/podssh-cli/src/carrier_dns.rs:95`), the node in
+remove it", and the reverse. The client calls it first (`crates/podssh-cli/src/carrier_dns.rs:102`), the node in
 `bind`, before anything is sent or bound.
 
 ## Decision
@@ -17409,7 +17409,7 @@ of these for those commands.
 - Read: `podssh net` gives 65 (`EX_DATAERR`) for a document or a file that cannot be used, a key of another member
   (`crates/podssh-cli/src/net/doc.rs:207`), a document that `take` refuses, a false case of `policy test` and a
   widened policy of `policy diff --exit-code`; 66 (`EX_NOINPUT`) for a missing FILE of `take`
-  (`crates/podssh-cli/src/net/mod.rs:322`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:123`)
+  (`crates/podssh-cli/src/net/mod.rs:322`), `policy set`, `test` and `diff` (`crates/podssh-cli/src/net/policy_cmd.rs:130`)
   and `gateway set` (`crates/podssh-cli/src/net/gateway_cmd.rs:138`).
 - Read: `ping --nodes` gives 0, 69 when none answered, else 1 (`crates/podssh-cli/src/ping/nodes.rs:248`).
 - Read: EXIT STATUS is one table, `exit_codes` (`crates/podssh-cli/src/man/data.rs:17`), from the constants.
@@ -18827,7 +18827,7 @@ Read at each line (2026-12-09), the reads are:
 - `--carrier s3:`: `crates/podssh-cli/src/carrier_bucket.rs:87` (FILE, its credentials and its secret, at
   `crates/podssh-cli/src/carrier_bucket.rs:180`, `crates/podssh-cli/src/carrier_bucket.rs:229` and
   `crates/podssh-cli/src/carrier_bucket.rs:244`), 64 KiB each.
-- `--carrier dns:`: `crates/podssh-cli/src/carrier_dns_file.rs:222`, 64 KiB, its owner checked on the open file.
+- `--carrier dns:`: `crates/podssh-cli/src/carrier_dns_file.rs:228`, 64 KiB, its owner checked on the open file.
 - `PODSSH_ZEROTIER_PLANET`: `crates/podssh-cli/src/zerotier.rs:143`, 16 KiB.
 - `PODSSH_TOR_BRIDGES` and also `PODSSH_TOR_NETWORK`: `crates/podssh-cli/src/ssh/cloud/tor/road.rs:80`.
 - `play`: `crates/podssh-cli/src/play.rs:72`, and `serve --audit-verify`: `crates/podssh-cli/src/serve_audit.rs:45`:
@@ -19010,7 +19010,7 @@ same in each command, with what the name may hold named rightly; a table test of
 - **Two rules, as T-1123 set them, said rightly.** A pair's label is pod-core's name of a reverse pair, a route and a
   share: 1 to 128 lower-case letters, digits, dots, `-` and `_` (`crates/podssh-cli/src/pairs.rs:33`, the manual at
   `crates/podssh-cli/src/man/notes_pair.rs:79`). A member's name is `pod-identity`'s, in lower case: 63 at most, no
-  dot (`crates/podssh-cli/src/net/doc.rs:111`, the manual at `crates/podssh-cli/src/man/notes_net.rs:148`). A label
+  dot (`crates/podssh-cli/src/net/doc.rs:111`, the manual at `crates/podssh-cli/src/man/notes_net.rs:149`). A label
   that no member names is legitimate: the pair of a node that is in no net, a route, a share. So `relay pair`, `node`
   and `serve NAME` keep the label's rule, and `net add` the member's; each manual page now says that the other is
   wider or narrower, and that such a pair is no member's.
@@ -19060,7 +19060,7 @@ line whole), `net` 14, `node` 18, `man_page` 12; clippy clean.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19081,9 +19081,46 @@ One check of a zone for both (T-1267's table pins it against pod-link's), its li
 refusals at 78 with their line, as the manual says (or the manual moved to the code's 64 with a reason); `listen` in a
 client's file is a refusal of the file (78) with `podssh ssh:`.
 
+## Decision
+
+- **One check of a zone**: `zone_of` of the file (`carrier_dns_file.rs`), exported as `carrier_dns::zone_of`, is the
+  rule for `doctor --dns-zone` too; doctor adds only its own bound (room for the probe's label of 23). Its words name the
+  rule. Lost: *a second check in doctor kept in step by a test*, which is the copy that drifted. The empty zone has its
+  own line, as `zone_of` had none.
+- **The codes stay as the manual says, and the code moves**: 78 for each refusal of the file, as the manual says (and
+  `exit_codes.rs` says 78 is `Config`); doctor's flag stays 64 (a flag of the command line). Lost: *moving the manual
+  to 64*, which is wrong by its own table of codes. The paths that made 64 of the file's refusal keep the carrier's
+  code now (`carried::flags` returns a `Refusal`).
+- **Each refusal of a value names its line** (`fault` in `read`: zone, resolver, listen, peer, each setting, through
+  `settings_of`, which now names the setting that failed). A name that is missing has no line to name, so `no zone`,
+  `no key-file` and `no peer` stay as they were; `key-file`'s own failure at the road's start names no line either
+  (not in this entry; the refusal exists at 78 and names FILE). Lost: *a line number in each refusal by a guess from
+  the message*.
+- **`listen` in a client's file** is refused where the command reads its flags (`carrier::for_a_client` calls
+  `carrier_dns::for_client`), so the exit is 78 with `podssh ssh:` and the line. The node's side is refused at its bind
+  as before (78). Lost: *a check in `ssh` alone*, as `cp`, `pipe` and `exit` share `for_a_client`.
+- The manual's note of `doctor --dns-zone` gets one sentence of the zone's rule.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib carrier_dns` and `--lib dns_zone`: one table of zones and settings through both readers, the line, its line number, the code.
+
+## Correction
+
+The file's refusals are 78 in the code already (`Refusal::config`; `each_fault_of_the_file_is_78_with_its_own_words`
+pins it). The 64 that the tester saw is the client's path: `ssh::carried::flags` turned the refusal of `carrier::parse`
+into a `String`, and `node::resolved` and `exit_road::carried` made a usage error (64) of it. The `listen =` of a
+client's file was checked only when the road started (`client_peer`), so it came out of the run as a failure of the
+leg (255, `podssh:`) and not as a refusal at the command's flags. The bounds' and the zone's lines named no line: only
+`line_of` was used for the names and the comment.
+
+## Done
+
+2026-12-10, Linux x86_64. One check of a zone for `doctor --dns-zone` and the file of `--carrier dns:FILE`
+(`carrier_dns::zone_of`), its line naming the rule; the file's refusals reach `ssh`, `node://` and `--exit` as 78 with
+`line N:`; `listen` in a client's file is refused at the read of the flags with `podssh ssh:` (78). Measured: `cargo test --workspace --no-fail-fast` on the batch of T-1276, T-1277, T-1279, T-1280 and T-1281: 5,251 passed; of the 6 that failed, four are T-1226's and two were repaired before the push (a sentence of the manual, a line of `io_error_lines`' table), then `cargo test -p podssh-cli --lib` (1,722) and `--test io_error_lines` (6) passed; clippy of the workspace with `-D warnings` clean;
+among them the table of 12 zones through both readers in `doctor/dns_zone_tests.rs`, the bounds' table and `listen` in
+`carrier_dns_tests.rs`, and `--test doctor_dns`, `--test carrier_dns`, `--test carrier_dns_faults`.
 
 # T-1279: A member that a rule `ssh` refuses is told nothing, and the node logs nothing, when no key is offered
 
@@ -19092,7 +19129,7 @@ client's file is a refusal of the file (78) with `podssh ssh:`.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -19112,7 +19149,27 @@ The node logs one line for a refusal by the net (member, account, the rule that 
 rule's words in the banner or the failure's message, as the manual says, with no word of the policy that the member may
 not see (decide which).
 
+## Decision
+
+- **What the client may learn.** Only a peer that the end-to-end channel proved as a member of the net gets words (a key that is no member gets none: `Err(None)`). It is told one fixed line: the net's name, its own member name, the node's name, and the rule that would let it in (`{"from": [MEMBER], "to": [NODE], "ssh": [ACCOUNT]}`, `ACCOUNT` as the node's rule is asked: `root`, the account's name, or `*` for an account with no name). This is the manual's promise. It holds no serial, no number or word of another rule (`near` of `policy_ssh::login`: which accounts another rule gives the member), no note, and no state of the document (untrusted, ended, too old, door closed: the node's log alone). So a member learns nothing of the policy beyond what it must ask the owner for, as SECURITY.md's model wants (a refused peer learns no more than it needs to ask).
+- **Naming the account.** The rule is asked for the account that runs serve, never the login name, so the line must name it or the member cannot ask for the right rule. A member that no rule lets in thus learns that account, and that it is root where it is. The alternative of leaving the word out was refused: the line would not be the rule that lets the member in, and the member could not act on it. The owner decides who is a member.
+- **How it is sent.** As the banner of the login (`Handler::authentication_banner`, which russh sends once, on the first auth request, before `none` is judged), which OpenSSH and podssh show at their default level. Lost: a debug message (`server_debug`, T-1234) needs the session handle, which `auth_none` has not; russh's `pending_banner` runs only after keyboard-interactive, and a vendor patch of russh was a heavier change than the sentence is worth; the failure's partial methods carry no text.
+- **The banner is sent before the method is known.** A member that no rule lets in, and that is listed in the keys, also gets the banner at each login, though its key logs it in. One line a login; the alternative (send only where serve has no keys) hides the cause from a listed member, so it lost.
+- **The type.** `ByChannel`'s refusal is `Option<Refusal { why, told }>` in place of `Option<String>`: `why` is the whole reason for the node's line, the audit log and the key's refusal line; `told` is the caller's words for the client, None where it is told nothing (each state of the document). A second closure and a prefix of the string lost: they let the node's words leak by a slip.
+- **The node's line.** `login with no key refused by the net: WHY` (WHY has the member, the node, the rule that is near and the rule to add) and an audit entry (`none`, refused, with the reason), for each refused `none` of a member; none for a key that is no member. A refusal of a key that no line lists keeps its line with "or by the net: WHY".
+
 ## Prove
 
 `cargo test -p podssh-cli --test net` (`net_login`) with a refused member: the client's line names the rule, the node's log has its line.
 
+## Correction
+
+The Premise holds at `crates/podssh-ssh/src/server/handler/auth.rs` (`none`: `let Ok(..) = channel() else { return Auth::reject() }`, no line, no audit entry). One thing more: the manual's "a key that serve refuses is told the rule" was never true of the client. `unlisted_words` appends the net's words to serve's own line only, and serve sends a refused client no text at all (the failure's partial methods carry none). The refusal of a key stays at the node, and the manual's sentence now says what the client is told (the banner).
+
+## Done
+
+2026-12-10, Linux x86_64. A member that the net refuses with no key offered gets one banner: the net, its own name,
+the node and the rule that would let it in, and no other word of the policy; the node logs `login with no key refused
+by the net: WHY` with an audit entry. Measured: `cargo test --workspace --no-fail-fast` on the batch of T-1276, T-1277, T-1279, T-1280 and T-1281: 5,251 passed; of the 6 that failed, four are T-1226's and two were repaired before the push (a sentence of the manual, a line of `io_error_lines`' table), then `cargo test -p podssh-cli --lib` (1,722) and `--test io_error_lines` (6) passed; clippy of the workspace with `-D warnings` clean; among them `net::login` of the library, `--test net` with
+`net_login` (a keyless login refused, its banner and the node's line) and `cargo test -p podssh-ssh --test
+serve_by_channel`.

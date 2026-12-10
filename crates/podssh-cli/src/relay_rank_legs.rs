@@ -32,6 +32,19 @@ pub(crate) fn words(host: &Figures) -> String {
     }
 }
 
+/// The figure that orders `made`, as the manual says: the two legs where each
+/// host that opened has both, else the median time to open. pod-relay's word
+/// is the legs' alone, so a rank with no legs (a target that does not speak
+/// first, the background rank) is not said to be by the client leg (T-1281).
+pub(crate) fn basis_word(made: &podssh_relay::rank::Entry) -> String {
+    let opened = || made.hosts.iter().filter(|h| h.opened > 0);
+    let both = opened().all(|h| h.client_leg_ms.is_some() && h.target_leg_ms.is_some());
+    match both && opened().next().is_some() {
+        true => made.basis().word().to_string(),
+        false => "median time to open".to_string(),
+    }
+}
+
 /// Each host of a rank's JSON object with `client_leg_ms` and
 /// `target_leg_ms`: the cache leaves out a leg that was not measured, and a
 /// reader of `--json` finds null there, as before.

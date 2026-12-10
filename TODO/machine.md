@@ -48,7 +48,7 @@ failed (lines 156-168). The sections are "this host", "egress" and "relay" (line
    keep the additions small, or split first.
 5. The JSON carries the same detail strings as the text, which hide proxy credentials and
    tokens today (`crates/podssh-cli/tests/doctor.rs:142-167`).
-6. Change the `doctor` notes (`crates/podssh-cli/src/man/notes.rs:313-408`) and
+6. Change the `doctor` notes (`crates/podssh-cli/src/man/notes.rs:313-411`) and
    `docs/cli.md` lines 1329-1347 at `48a8744` in the same commit.
 
 ## Decision
@@ -335,7 +335,7 @@ and `crates/podssh-ssh/src/keys.rs:170-202` offers a key to the server.
 5. The line joins the JSON of T-049. The script can call `doctor --full` and keep its OpenSSH
    step.
 6. Change `DOCTOR_FLAGS` (`crates/podssh-cli/src/flags/relay.rs:227-304`), the `doctor` notes
-   (`crates/podssh-cli/src/man/notes.rs:313-408`) and `docs/cli.md` lines 1329-1347 at `48a8744` in the same commit.
+   (`crates/podssh-cli/src/man/notes.rs:313-411`) and `docs/cli.md` lines 1329-1347 at `48a8744` in the same commit.
 
 ## Decision
 
@@ -674,7 +674,7 @@ stdin and stdout gives typed tools, with no shell quoting.
 
 Measured: `podssh mcp` exits 64 (unknown subcommand).
 
-Read: a prompt goes to the controlling terminal or to `SSH_ASKPASS` (`docs/cli.md:8315-8345`),
+Read: a prompt goes to the controlling terminal or to `SSH_ASKPASS` (`docs/cli.md:8318-8348`),
 and the terminal of an agent can be the user's own. The session output goes straight to the
 process's stdout (`crates/podssh-ssh/src/io/msg.rs:156-173`), which an MCP server over stdio uses for
 its protocol. podssh never listens (`docs/architecture.md:301-318`), and stdio needs no listener.
@@ -910,7 +910,7 @@ pump at `crates/podssh-cli/src/pipe/pump.rs:165` and
 `crates/podssh-cli/src/pipe/pump.rs:175-216`, and the relay's close at
 `crates/podssh-cli/src/pipe/relay.rs:251`. `SessionLog` at
 `crates/podssh-cli/src/settings.rs:287-290`, and `podssh status` at
-`crates/podssh-cli/src/status.rs:163-174`. The variable in VARIABLES, the
+`crates/podssh-cli/src/status.rs:172-183`. The variable in VARIABLES, the
 two files in FILES, and `docs/cli.md`.
 
 The test `crates/podssh-cli/tests/session_log.rs`, 4 tests, against the
@@ -2055,7 +2055,7 @@ node's, the client's, the iroh key, the net owner's) sit in the cache, and the t
 - Read: `status` is one line of JSON that opens no connection and writes nothing
   (`crates/podssh-cli/src/status.rs:1-10`); `--net` is its precedent for a flag (`status.rs:26`).
 - Read: the key files and places are in `pod-identity`, taken
-  (`crates/podssh-relay/src/identity.rs:5-29`, `Place`, `existing`, which reads and never makes a key); the
+  (`crates/podssh-relay/src/identity.rs:5-54`, `Place`, `existing`, which reads and never makes a key); the
   iroh key reuses them (`PodUtils/podcrates:crates/pod-iroh/src/keys.rs`); the net owner's key is in the net's store
   (`crates/podssh-cli/src/net/store.rs`).
 

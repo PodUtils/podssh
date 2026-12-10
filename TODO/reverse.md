@@ -766,7 +766,7 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
    FILE, and prints only the label and the expiry. `podssh relay revoke NAME` stops the pair and deletes the
    local copies. `podssh relay status NAME` gives presence; agree on the form with T-058, whose `relay status`
    has no NAME.
-4. Exit codes as `podssh proxy` (`docs/cli.md:8062`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
+4. Exit codes as `podssh proxy` (`docs/cli.md:8065`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
    refused pair (`403`); 78 no usable pair; 0 after a stop by a signal. Add the rows to
    `crates/podssh-cli/src/man/facts/exit.rs:8`.
 5. `doctor`: one line for each stored pair, with its expiry and its presence, as in
@@ -904,7 +904,7 @@ Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/
 operator leg receives text frames (`docs/relay.md:915-918`). A host key is recorded under the target
 host, never the relay's name (`SECURITY.md:286-296`); `HostKeyAlias` exists
 (`crates/podssh-cli/src/ssh/resolve.rs:394`). `podssh ssh` uses the exit codes of OpenSSH, and
-`podssh proxy` sysexits (`docs/cli.md:8058-8062`).
+`podssh proxy` sysexits (`docs/cli.md:8061-8065`).
 
 ## Approach
 
@@ -4829,7 +4829,7 @@ dropped in the same way.
   relay". `crates/podssh-cli/src/proxy_node.rs:189-206` lists the flags (`--relay-host` at line 180,
   `--relay-failover` at line 181). The test at `crates/podssh-cli/src/proxy_node.rs:271-295` pins
   `--relay-host does not apply` with exit 64. It has no case for `--relay-failover`.
-- `crates/podssh-cli/src/ssh/node.rs:138-156` refuses `--direct`, `-J`, `-W`, a port, `-o HostName`
+- `crates/podssh-cli/src/ssh/node.rs:139-157` refuses `--direct`, `-J`, `-W`, a port, `-o HostName`
   and the family for a node. It has no clause for the relay flags.
   `crates/podssh-cli/src/ssh/carried.rs:38-69` refuses them only for `--carrier`.
 - `crates/podssh-cli/src/ssh/resolve.rs:290-291` takes a node destination first. The only read of
@@ -4838,7 +4838,7 @@ dropped in the same way.
 - `crates/podssh-cli/src/ssh/exit_road.rs:39-44` builds `Transport::Node` for `--exit NAME` and
   refuses only the family. `or_exit` runs after the plain-host branch, so a malformed relay list still
   fails there before the exit replaces the transport.
-- `crates/podssh-cli/src/ssh/node.rs:158-160` reads `--ca-file` for the pair road's TLS.
+- `crates/podssh-cli/src/ssh/node.rs:159-161` reads `--ca-file` for the pair road's TLS.
   `crates/podssh-cli/src/ssh/mod.rs:217` applies `--relay-addr` before the destination resolves.
   Both apply to a node and stay.
 - `proxy` refusing these flags was deliberate (T-587, `TODO/reverse.md:2710`; Q90 confirmed it).
@@ -5049,7 +5049,7 @@ the net's key legs in one run. The beta that has the code (`v1.1.0-beta.2`) has 
 2. Repair each defect that the test finds (rule 8). Say in `docs/mesh.md` what lasts: the renewal, the
    key legs, and what ends a node (a revoked key, a pair that the relay refuses).
 3. `status` shows the end of the pair and whether a renewal is on (`pairs` of `status --json`,
-   `crates/podssh-cli/src/status.rs:117`); add `renews` there if it does not show.
+   `crates/podssh-cli/src/status.rs:126`); add `renews` there if it does not show.
 4. The beta: betas are allowed again (the owner, 2026-11-09). Cut `v1.1.0-beta.4` when the test passes and
    the gate is green at its commit (AGENTS.md section 2, "Releases"). Its notes (`docs/releases/`) name this
    test and the ask. T-446 carries the clause.
@@ -5738,7 +5738,7 @@ answered. The manual's EXIT STATUS gives 77 to a refusal of the relay, and the s
   (PodUtils/podcrates:crates/pod-relay/src/token.rs, `TokenError`).
 - Read: `sysexit` (`crates/podssh-cli/src/proxy.rs:483`) mapped `TokenError::Failed` to `EX_UNAVAILABLE` (69); a
   `401` or `403` of the upgrade was `EX_NOPERM` (77). `relay_layer.rs` already reads a mint's `401`/`403` as a refusal
-  (`crates/podssh-cli/src/relay_layer.rs:391`). `ssh`, `pipe`, `chat` and the layer take the same map.
+  (`crates/podssh-cli/src/relay_layer.rs:394`). `ssh`, `pipe`, `chat` and the layer take the same map.
 
 ## Approach
 
@@ -6635,7 +6635,7 @@ last line should say that another node serves the pair.
 ## Premise
 
 - Read, at `9574133`: the pair's road of `node.rs` ends a 409 that lasts 30 s with `Exit::NameInUse`, which `finish`
-  says as "another node serves this pair (409), ..." with 69 (`crates/podssh-cli/src/node.rs:467`); each road beside
+  says as "another node serves this pair (409), ..." with 69 (`crates/podssh-cli/src/node.rs:468`); each road beside
   it (the transit relay, croc's bridge, the last fallbacks, the members) passes the pair's road's end through.
 - Read, at `9574133`: the Piping Server road of `node_piping.rs`, which serves the pair's road beside its door, said
   the pair's road's fault as "the pair's road ended: ...; the Piping Server road goes on" and kept nothing of it; when
@@ -6694,7 +6694,7 @@ cause: no pair is stored under the label. The manual's EXIT STATUS said neither 
 ## Premise
 
 - Read, at `9574133`: `ssh`'s road to a node says each refusal of `pairs::operator_part` with 255
-  (`crates/podssh-cli/src/ssh/node.rs:235`), as each failure of the connection; `operator` and `proxy node://NAME`
+  (`crates/podssh-cli/src/ssh/node.rs:236`), as each failure of the connection; `operator` and `proxy node://NAME`
   report the refusal's own code, 78 (`crates/podssh-cli/src/pairs.rs:45`).
 - The 255 row of EXIT STATUS (`crates/podssh-cli/src/man/data.rs:196`) named the connection, the host key and the
   login, not a node of no pair.
@@ -6860,7 +6860,7 @@ service (`podssh serve NAME --install`) then needs a human with a new pair.
   node its settings in `crates/podssh-relay/src/reverse.rs:46`, which keeps the crate's default for
   `first_conflict`.
 - Read: the node's end for `NameInUse` says "another node serves this pair (409), or the relay held this node's lost
-  socket, or the socket of the node before it, for too long" (`crates/podssh-cli/src/node.rs:469`). T-416 chose the 30 s
+  socket, or the socket of the node before it, for too long" (`crates/podssh-cli/src/node.rs:470`). T-416 chose the 30 s
   so that a second node of a pair that serves ends soon with words that say why (`## Decision` of T-416).
 - Read: a node's roads file for `podssh status` is written by `crates/podssh-cli/src/node_health.rs:184` from the
   pair's lines; it has the state `connecting` and the last line, and no field for the 409.
@@ -7001,7 +7001,7 @@ as a fault to retry: the node says the crate's retry line for ever and never end
 
 - Read: the node's loop and its ends are the crate's (PodUtils/podcrates:crates/pod-relay/src/reverse/node.rs, `run`
   and `Exit`); a `503` has no `Exit` of its own there. podssh took `pod-relay` (Rule Q3).
-- Read: podssh's line for the pairing call (`crates/podssh-cli/src/relay_reverse_host.rs:32`, `refusal_at`).
+- Read: podssh's line for the pairing call (`crates/podssh-cli/src/relay_reverse_host.rs:49`, `refusal_at`).
 
 ## Approach
 
@@ -7101,7 +7101,7 @@ guard where the crate's own wait then holds.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -7120,7 +7120,31 @@ The tester's stand-in; pod-relay's node says its line through `say` and podssh s
 One line, podssh's own words for each of the three commands (the host named), said once: drop the second, or have
 the node's `say` not repeat a final end.
 
+## Decision
+
+Cause: two places said it. pod-relay's node says `no_road_line()` through its `say` as it returns
+`Exit::NoReverseRoad`, and `node::finish` says the same words again from `Exit::NoReverseRoad(why)`; serve's cycle
+(`serve_cycle_runs`) and its forwards (`serve_forward`) used the crate's words too. podssh's own line is
+`relay_reverse_host::line(host)`, which `relay pair` says.
+
+- The crate's line is dropped at each `say` that podssh gives the node (`node_health::pair_say`, which `node` and
+  `serve NAME` use, and `serve_forward`): `relay_reverse_host::is_crate_line`. The end is then said once, by `finish`
+  (through `access::ended_with`, which now takes the host) and by serve's forward and cycle, in `line(host)`
+  (`relay_reverse_host::end_words`). The exit code is 69 as before.
+- Lost: have `node::ended` (many callers: pinggy, serveo, iroh, DERP, opentunnel) take the host: a wider change for
+  roads that keep the crate's line, which is true there too; changing pod-relay (podssh does not edit it: its
+  `say` of a final end stays, and podcrates may drop it later; the filter is then a no-op).
+- The 5 or 12 lines of preamble that the entry names are not changed: the manual's "one line" is the end's line.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib node_window` and a CLI test with a stand-in relay that answers the registration so: one line, 69.
 
+## Done
+
+2026-12-10, Linux x86_64. `node`, `serve NAME` and serve's forwards say the end at a host with no reverse road once, in
+podssh's words of `relay_reverse_host::line` with the host named, exit 69: the pair's `say` drops pod-relay's own line
+(`relay_reverse_host::is_crate_line`), and `node::finish` and serve's ends say `end_words`. Measured: `cargo test --workspace --no-fail-fast` on the batch of T-1276, T-1277, T-1279, T-1280 and T-1281: 5,251 passed; of the 6 that failed, four are T-1226's and two were repaired before the push (a sentence of the manual, a line of `io_error_lines`' table), then `cargo test -p podssh-cli --lib` (1,722) and `--test io_error_lines` (6) passed; clippy of the workspace with `-D warnings` clean; among them
+the `finish` test in `node_window_tests.rs` and `end_words`' in `relay_reverse_host_tests.rs`. Not run: a stand-in
+relay that answers a node's registration so (none among the tests' helpers); the ask of pod-relay that its node not
+say a final end itself is in the COORD issue of this batch.

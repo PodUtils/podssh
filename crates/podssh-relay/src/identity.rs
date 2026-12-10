@@ -16,12 +16,37 @@ pub mod file {
 
     /// The key kept at `place` in podssh's places, made when there is none.
     pub fn load(place: &Place, entropy: &mut dyn Entropy) -> Result<Key, String> {
-        pod_identity::file::load(&crate::cache::pod_places(), place, entropy)
+        load_at(&crate::cache::pod_places(), place, entropy)
+    }
+
+    /// [`load`] over `places`. A key is looked for only where the path can
+    /// be looked at, and made in the first of `places.dirs` that takes it.
+    pub fn load_at(places: &pod_core::files::Places, place: &Place, entropy: &mut dyn Entropy) -> Result<Key, String> {
+        let kept = reachable(&places.read(), place, &|path| std::fs::symlink_metadata(path).map(|_| ()));
+        pod_identity::file::load_split(&kept, &places.dirs, place, entropy)
     }
 
     /// The key kept at `place` in podssh's places, read and never made.
     pub fn existing(place: &Place) -> Result<Option<Identity>, String> {
-        pod_identity::file::existing(&crate::cache::pod_places(), place)
+        let places = crate::cache::pod_places();
+        let kept = reachable(&places.read(), place, &|path| std::fs::symlink_metadata(path).map(|_| ()));
+        pod_identity::file::existing_in(&kept, place)
+    }
+
+    /// The directories of `dirs` where the key's file can be looked at.
+    /// A directory that the user may not enter (the working directory's
+    /// `.podssh` in another user's tree) answers "permission denied" for any
+    /// name in it; that is no key kept there, and must not stop the search
+    /// before the cache's first writable directory (T-1280). A file that is
+    /// there and refused still stops it: a new key would be a new identity.
+    pub fn reachable(
+        dirs: &[std::path::PathBuf],
+        place: &Place,
+        probe: &dyn Fn(&std::path::Path) -> std::io::Result<()>,
+    ) -> Vec<std::path::PathBuf> {
+        let Place::Cache { name, .. } = place else { return dirs.to_vec() };
+        let shut = |dir: &std::path::PathBuf| matches!(probe(&dir.join(name)), Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied);
+        dirs.iter().filter(|dir| !shut(dir)).cloned().collect()
     }
 }
 

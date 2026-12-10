@@ -293,3 +293,58 @@ fn make_link(target: &Path, link: &Path) -> bool {
         std::os::windows::fs::symlink_file(target, link).is_ok()
     }
 }
+
+/// T-1280: a directory of the places that the user may not enter says
+/// "permission denied" for the key's name. That is no key kept there: it
+/// does not stop the search, and the key is made in the cache's first
+/// writable directory, never a place of a working directory before it.
+#[test]
+fn a_directory_that_may_not_be_entered_does_not_stop_the_search() {
+    let denied = |path: &Path| {
+        let shut = path.starts_with("/shut");
+        if shut {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        } else {
+            Ok(())
+        }
+    };
+    let dirs = [PathBuf::from("/a"), PathBuf::from("/shut/.podssh"), PathBuf::from("/shut2")];
+    let place = file::node_place("lab");
+    let kept = file::reachable(&dirs, &place, &denied);
+    // `/shut2` is no part of `/shut` (a path compares by its components): kept.
+    assert_eq!(kept, [PathBuf::from("/a"), PathBuf::from("/shut2")], "the entered directories only");
+    // A file that is there and refused stays in the search: it must stop it.
+    let other = |_: &Path| Err(std::io::ErrorKind::InvalidData.into());
+    assert_eq!(file::reachable(&dirs, &place, &other).len(), 3);
+    // A named file or no file has no directory to leave out.
+    assert_eq!(file::reachable(&dirs, &Place::Ephemeral, &denied).len(), 3);
+}
+
+/// The same, with a real directory of mode 000 as the last place of the
+/// cache and a writable one first. A user that may enter any directory
+/// (root) cannot show the refusal, and the test then has nothing to prove.
+#[cfg(unix)]
+#[test]
+fn the_node_s_key_is_made_in_the_first_writable_place_past_a_shut_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = scratch("shut-last");
+    let (good, shut) = (base.join("good"), base.join("shut"));
+    std::fs::create_dir_all(&good).unwrap();
+    std::fs::create_dir_all(shut.join(".podssh")).unwrap();
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let name = file::node_file("lab");
+    let shut_by_the_system = std::fs::symlink_metadata(shut.join(".podssh").join(&name))
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied);
+    let places = pod_core_places(vec![good.clone(), shut.join(".podssh")]);
+    let found = shut_by_the_system.then(|| file::load_at(&places, &file::node_place("lab"), &mut OsEntropy));
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let Some(found) = found else { return };
+    let key = found.expect("the key is made in the writable directory");
+    assert_eq!(key.path, Some(good.join(&name)));
+    assert!(key.made);
+}
+
+/// The places of a test: `dirs` in order, read and written.
+fn pod_core_places(dirs: Vec<PathBuf>) -> pod_core::files::Places {
+    pod_core::files::Places { dirs, ..Default::default() }
+}
