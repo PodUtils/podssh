@@ -43,8 +43,8 @@ fn a_probe_s_name_is_random_under_the_zone() {
     assert_eq!(name, "podssh-ab01020304050607.t.example");
 }
 
-fn facts(rcode: u16, truncated: bool, edns: Option<u16>, others: usize) -> Facts {
-    Facts { ms: 41, size: 120, rcode, truncated, edns, txt: 1, others }
+fn facts(rcode: u16, truncated: bool, edns: Option<u16>, others: &[u16]) -> Facts {
+    Facts { ms: 41, size: 120, rcode, truncated, edns, txt: 1, others: others.to_vec() }
 }
 
 /// Each verdict from one table: the status, and words that the line holds.
@@ -52,10 +52,10 @@ fn facts(rcode: u16, truncated: bool, edns: Option<u16>, others: usize) -> Facts
 fn each_answer_and_each_silence_has_its_own_true_line() {
     let server: SocketAddr = "192.0.2.53:53".parse().unwrap();
     let silent = |ignored: usize| Got::Silent { waited: WAIT, ignored, unreadable: None };
-    let answered = |rcode, tc, edns, others| Got::Answered(facts(rcode, tc, edns, others));
+    let answered = |rcode, tc, edns, others: &[u16]| Got::Answered(facts(rcode, tc, edns, others));
     let cases: Vec<(Got, Option<u16>, &str, Vec<&str>)> = vec![
         (
-            answered(0, false, Some(1232), 0),
+            answered(0, false, Some(1232), &[]),
             Some(1232),
             "ok",
             vec![
@@ -63,15 +63,26 @@ fn each_answer_and_each_silence_has_its_own_true_line() {
                 "the OPT record kept (1232), 1 TXT records: the resolver answered it for the zone",
             ],
         ),
-        (answered(3, false, None, 0), Some(1232), "ok", vec!["NXDOMAIN", "the OPT record stripped, so answers"]),
-        (answered(0, false, None, 0), None, "ok", vec!["with no OPT record: NOERROR", "no OPT record, as asked"]),
-        (answered(0, false, Some(4096), 0), None, "ok", vec!["an OPT record of 4096 that the query had not"]),
-        (answered(0, true, Some(1232), 0), Some(1232), "ok", vec!["TC set"]),
-        (answered(0, false, None, 1), None, "FAIL", vec!["and 1 records of another type", "the road cannot pass here"]),
-        (answered(2, false, Some(1232), 0), Some(1232), "FAIL", vec!["SERVFAIL", "check its delegation"]),
-        (answered(5, false, Some(1232), 0), Some(1232), "FAIL", vec!["REFUSED", "refuses to ask for this zone"]),
-        (answered(16, false, Some(1232), 0), Some(1232), "FAIL", vec!["BADVERS in 41 ms"]),
-        (answered(9, false, Some(1232), 0), Some(1232), "FAIL", vec!["RCODE 9 in 41 ms"]),
+        (answered(3, false, None, &[]), Some(1232), "ok", vec!["NXDOMAIN", "the OPT record stripped, so answers"]),
+        (answered(0, false, None, &[]), None, "ok", vec!["with no OPT record: NOERROR", "no OPT record, as asked"]),
+        (answered(0, false, Some(4096), &[]), None, "ok", vec!["an OPT record of 4096 that the query had not"]),
+        (answered(0, true, Some(1232), &[]), Some(1232), "ok", vec!["TC set"]),
+        (
+            answered(0, false, None, &[1]),
+            None,
+            "FAIL",
+            vec!["and besides them records of another type came (1 A)", "the road cannot pass here"],
+        ),
+        (
+            Got::Answered(Facts { txt: 0, ..facts(0, false, None, &[1, 28, 1, 99]) }),
+            None,
+            "FAIL",
+            vec!["no TXT record, and instead records of another type came (2 A, 1 AAAA, 1 type 99)", "rewrites the answer"],
+        ),
+        (answered(2, false, Some(1232), &[]), Some(1232), "FAIL", vec!["SERVFAIL", "check its delegation"]),
+        (answered(5, false, Some(1232), &[]), Some(1232), "FAIL", vec!["REFUSED", "refuses to ask for this zone"]),
+        (answered(16, false, Some(1232), &[]), Some(1232), "FAIL", vec!["BADVERS in 41 ms"]),
+        (answered(9, false, Some(1232), &[]), Some(1232), "FAIL", vec!["RCODE 9 in 41 ms"]),
         (silent(0), Some(1232), "FAIL", vec!["no answer from 192.0.2.53:53 in 3 s: the path or the resolver drops it"]),
         (silent(1), None, "FAIL", vec!["in 3 s (1 datagram that answers another query was not taken)"]),
         (silent(2), None, "FAIL", vec!["(2 datagrams that answer other queries were not taken)"]),
@@ -102,6 +113,12 @@ fn each_answer_and_each_silence_has_its_own_true_line() {
 /// `first` (a datagram of another query, when given), then with its
 /// answer: the query's header and question, QR set, one TXT record.
 fn stand_in(first: Option<Vec<u8>>) -> SocketAddr {
+    stand_in_with(first, &[0xc0, 0x0c, 0, 16, 0, 1, 0, 0, 0, 0, 0, 3, 2, b'o', b'k'])
+}
+
+/// The same, with `record` (its name, type, class, TTL, length and data) as
+/// the one record of its answer.
+fn stand_in_with(first: Option<Vec<u8>>, record: &'static [u8]) -> SocketAddr {
     let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     let addr = socket.local_addr().unwrap();
     std::thread::spawn(move || {
@@ -120,7 +137,7 @@ fn stand_in(first: Option<Vec<u8>>) -> SocketAddr {
             answer[2] |= 0x80;
             answer[3] = 0x80;
             answer[6..12].copy_from_slice(&[0, 1, 0, 0, 0, 0]);
-            answer.extend_from_slice(&[0xc0, 0x0c, 0, 16, 0, 1, 0, 0, 0, 0, 0, 3, 2, b'o', b'k']);
+            answer.extend_from_slice(record);
             let _ = socket.send_to(&answer, from);
         }
     });
@@ -134,7 +151,7 @@ fn stand_in(first: Option<Vec<u8>>) -> SocketAddr {
 async fn a_query_takes_its_own_answer_and_no_other() {
     let whole = stand_in(None);
     let Got::Answered(facts) = ask(whole, "t.example", Some(EDNS), WAIT).await else { panic!("no answer") };
-    assert_eq!((facts.rcode, facts.truncated, facts.edns, facts.txt, facts.others), (0, false, None, 1, 0));
+    assert_eq!((facts.rcode, facts.truncated, facts.edns, facts.txt, facts.others), (0, false, None, 1, vec![]));
     // Another ID and another name, as a late answer of an earlier query.
     let mut other = vec![0x12, 0x34, 0x81, 0x80, 0, 1, 0, 1, 0, 0, 0, 0, 1, b'x', 0, 0, 16, 0, 1];
     other.extend_from_slice(&[0xc0, 0x0c, 0, 16, 0, 1, 0, 0, 0, 0, 0, 3, 2, b'n', b'o']);
@@ -145,4 +162,16 @@ async fn a_query_takes_its_own_answer_and_no_other() {
     let silent = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     let got = ask(silent.local_addr().unwrap(), "t.example", None, Duration::from_millis(300)).await;
     assert_eq!(got, Got::Silent { waited: Duration::from_millis(300), ignored: 0, unreadable: None });
+}
+
+/// A resolver that answers the TXT question with an A record (it rewrites
+/// each name): the line says that an A record came, and the verdict is FAIL.
+#[tokio::test]
+async fn a_resolver_that_answers_an_a_record_is_named_so() {
+    let rewrites = stand_in_with(None, &[0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 0, 0, 4, 192, 0, 2, 7]);
+    let got = ask(rewrites, "t.example", None, WAIT).await;
+    let Got::Answered(facts) = &got else { panic!("no answer: {got:?}") };
+    assert_eq!((facts.txt, facts.others.as_slice()), (0, &[1u16][..]));
+    let Verdict::Failed { detail } = judge(&got, None, rewrites) else { panic!("not a failure") };
+    assert!(detail.contains("no TXT record, and instead records of another type came (1 A)"), "{detail}");
 }

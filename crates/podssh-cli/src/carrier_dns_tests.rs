@@ -287,3 +287,51 @@ fn a_listen_in_use_is_69_at_the_bind() {
     assert_eq!(refusal.code, 69, "{}", refusal.message);
     assert!(refusal.message.contains(&format!("cannot listen on {at} (UDP)")), "{}", refusal.message);
 }
+
+/// FILE's check of the zone agrees with pod-link's own (T-1267): each zone
+/// that pod-link refuses is refused here, at the read of the file, with the
+/// file's words and 78 before any connection; each zone taken here is taken
+/// there, as the same name. This check is stricter in three places that
+/// pod-link leaves to the resolver: a label that starts or ends with `-`,
+/// and a zone of one label.
+#[test]
+fn the_zone_check_agrees_with_pod_links() {
+    let long_label = format!("{}.example", "a".repeat(64));
+    let no_room = vec!["abcdefghij"; 22].join(".");
+    let zones = [
+        "t.example",
+        "T.Example.",
+        "_dns.a-b.example",
+        "a1.b2.c3.example",
+        "t example",
+        "t..example",
+        ".t.example",
+        "t.exam\u{e9}ple",
+        "t.example\0",
+        "t_x!.example",
+        "",
+        ".",
+        long_label.as_str(),
+        no_room.as_str(),
+        "-a.example",
+        "a-.example",
+        "example",
+    ];
+    let stricter = ["-a.example", "a-.example", "example"];
+    for zone in zones {
+        let ours = zone_of(zone);
+        // pod-link gets the zone as FILE's reader hands it on: trimmed, with
+        // no final dot, in lower case.
+        let normal = zone.trim().trim_end_matches('.').to_ascii_lowercase();
+        let theirs = pod_link::dns::Dns::address(&format!("{}@{normal}", "0".repeat(64)));
+        match (&ours, &theirs) {
+            (Ok(mine), Ok((_, there))) => assert_eq!(mine, there, "{zone:?}: not the same name"),
+            (Err(_), Err(_)) => {}
+            (Err(_), Ok(_)) => assert!(stricter.contains(&zone), "{zone:?}: refused here, taken by pod-link"),
+            (Ok(_), Err(why)) => panic!("{zone:?}: taken here, refused by pod-link: {why}"),
+        }
+    }
+    for zone in stricter {
+        assert!(zone_of(zone).is_err() && pod_link::dns::Dns::address(&format!("{}@{zone}", "0".repeat(64))).is_ok());
+    }
+}
