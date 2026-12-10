@@ -270,7 +270,7 @@ pod-enter = { git = "https://github.com/PodUtils/podcrates", tag = "v0.92.0" }
 # handles of a session daemon that leaves its starter (T-186): the console's
 # feature, which podssh-ssh builds.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Networking_WinSock",
     "Win32_Security",
@@ -319,7 +319,7 @@ podssh-relay = { path = "../podssh-relay", features = ["quick-standin"] }
 # the console's functions, which podssh-ssh builds too; and the job objects of
 # `tests/detach_windows.rs` (T-383).
 [target.'cfg(windows)'.dev-dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation", "Win32_Security", "Win32_System_Console", "Win32_System_JobObjects",
     # The named event that asks a node's upgrade (T-678).
     "Win32_System_Threading",
