@@ -599,7 +599,14 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   deadline), and kept for its
   TTL (30 s at least, 300 s with none, a day at most); a name with no list,
   or whose read failed, goes plain and is asked again 30 s later; one read
-  of a name goes at a time. HPKE is podssh's own (X25519 and HKDF-SHA256,
+  of a name goes at a time. The lists and the misses are kept across runs
+  in `ech-lists.txt` of the cache (T-1266): private (0600, a lock file
+  `ech-lists.lock` beside it), at most 64 names and 64 KiB, written whole
+  under a random name and renamed, and not read when it is a link, another
+  user's, open to others, torn or too large (the lists then stay in
+  memory). A failed read is never kept. Remove the file to clear the
+  cache; `PODSSH_ECH=no` and `PODSSH_CACHE_DIR=none` read and write none.
+  HPKE is podssh's own (X25519 and HKDF-SHA256,
   with AES-128-GCM or ChaCha20-Poly1305), and a sealed hello offers TLS 1.3
   alone. A server that refuses it with retry configs gets one more hello
   with them, which then replace the list; any other failure (a refusal with

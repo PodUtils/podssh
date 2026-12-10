@@ -483,10 +483,10 @@ pub(super) const VARIABLES: &[(&[&str], &str)] = &[
       names the list's public name. The record is read before the connection from the resolvers of DNS over HTTPS, \
       through HTTPS_PROXY, within 1.5 s; never for a name of a reserved suffix (.test, .local and the like) or one \
       that --relay-addr pins. No list, a read that failed or took too long, and a refusal each give a plain hello, \
-      which names the host, never an error. A list is kept for its TTL (30 s at least), a miss for 30 s. Retry configs \
+      which names the host, never an error. A list is kept for its TTL (30 s at least), a miss for 30 s. Both are kept too in ech-lists.txt of the cache, private, so that a later run reads no record; removing the file clears them. Retry configs \
       of a server get one more sealed hello; another refusal leaves the name alone for 5 minutes. yes: as auto, with \
       a read of 4 s and no name skipped. strict: as yes, but the connection fails, with why, where a plain hello would \
-      go (the cleartext road still names the host); no session races QUIC, whose hello is never sealed. no: nothing is sealed and no record is read. Over ECH of the \
+      go (the cleartext road still names the host); no session races QUIC, whose hello is never sealed. no: nothing is sealed, no record is read and no file is read or written. Over ECH of the \
       settings file; another word is a configuration error (78). A proxy still gets the name in its CONNECT, the \
       address stays visible, and a proxy that ends TLS sees each name: this is no claim of stealth. podssh doctor's \
       line ech says what it did.",

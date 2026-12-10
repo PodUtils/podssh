@@ -32,6 +32,8 @@ pub fn apply(flag: Option<&str>) -> Result<(), Refusal> {
     // Encrypted Client Hello: the variable's or the file's word, else auto
     // (T-642, T-1173).
     podssh_ws::ech::set_choice(ech_choice(file)?);
+    // The lists that it read, kept across runs in the cache (T-1266).
+    podssh_ws::ech::keep_in(podssh_relay::cache::candidate_dirs());
     // The words of the roads' variables, read here and not where a road is
     // taken, so that a bad one is 78 before anything dials (T-1260).
     road_words()?;

@@ -9484,6 +9484,58 @@ cache.
 A table test of the store (a hit, a miss, an end in the past, a file of another user, a torn file); by hand, two runs
 of `podssh ssh` to a relay that publishes a list: the second reads no record.
 
+## Decision
+
+(2026-12-10, a drafting agent.) The store is podssh-ws's (`crates/podssh-ws/src/ech_store.rs`), a `pod_tls::ech::Store`
+over `pod_core::files` (`load_file_from`, `store_file_in_first`, `private_dir`, `MAX_FILE`): those give the 0600 mode, the
+refusal of a link, of another user's file and of one that others can read, the size limit, and a write under a random
+temporary name and a rename, which the cache's other files use already. A lock file (`ech-lists.lock`, `pod_core::lock`,
+200 ms at most) covers each read-edit-write, so that two runs at once lose no entry; a lock that is not taken loses the
+write, as the cache stays in memory.
+
+- **Where it is wired.** pod-tls v0.93.0 gives `Cache::with_store(self)` but `Ech::new()` builds the context's cache with no
+  store and has no setter, so the context's own cache cannot take one. podssh-ws holds a cache of its own (`ech::lists`)
+  and `ech::open` goes through `pod_tls::ech::open_with(context, lists(), mode(), route)`. The directories come from podssh's
+  cache (`podssh_relay::cache::candidate_dirs()`, which podssh-ws cannot call: podssh-relay depends on it), given once by
+  `podssh_ws::ech::keep_in` from `pins::apply`, as the groups' file is given (`tls_groups`). A library's caller that
+  never calls `keep_in` keeps the lists in memory, as before. The alternatives that lost: (1) a store in podssh-relay and
+  a callback into podssh-ws, a second hook for no gain; (2) moving the cache's directory choice into podssh-ws, a copy of
+  `candidate_dirs`; (3) asking podcrates for `Ech::with_store` first, which would also give the lists of each other
+  consumer of the context (pod-proxy's GET client) the file; it is the better end, and is left as a COORD ask to make if
+  the hand run below shows a second reader of the context's cache (see Done).
+- **The file.** One line for each name, `NAME TAB END TAB TEXT` (`TEXT` is `Lookup::to_text`), a header line. At most 64
+  names, and at most 64 KiB (`MAX_FILE`), the entries that end first going first. A line that does not parse, an end in
+  the past or past the ceiling (`left_until`), and a last line with no newline are dropped when read. The alternative
+  of JSON lost: one line for each name needs no parser to be bounded, and a torn tail is cut at a newline.
+- **`PODSSH_ECH=no`** (the mode off, also from the settings file) reads and writes no file: each call of the store
+  asks the context's mode. `PODSSH_CACHE_DIR=none` gives no directory, so no store.
+- **A miss** is saved by pod-tls for 300 s at least, a failed read and a cooled name are not saved (`to_text` gives
+  none), as pod-tls says.
+
+## Done
+
+**Draft, UNVERIFIED** (nothing was built or run by the drafting agent). Changed: `crates/podssh-ws/src/ech_store.rs`
+(new) and `ech_store_tests.rs` (new; one table of 14 kinds of file, a link, a file open to others, and a round trip with
+the bound), `crates/podssh-ws/src/ech.rs` (`keep_in`, `lists`, `LISTS_FILE`, `open_with`),
+`crates/podssh-cli/src/pins.rs` (one call), `crates/podssh-cli/src/man/facts/roads.rs` (PODSSH_ECH's paragraph, still 500
+lines), `crates/podssh-cli/src/man/data_files.rs` (the cache's paragraph names `ech-lists.txt`), `docs/cli.md`.
+
+The main session runs: `cargo test -p podssh-ws --lib ech`; `cargo test -p podssh-ws --no-fail-fast`;
+`cargo clippy -p podssh-ws -p podssh-cli --all-targets -- -D warnings` (a `static OnceLock<Cache>` needs `Cache: Send +
+Sync`: pod-tls's `Clock` and `Store` are `Send + Sync`, but not proved here); `cargo test -p podssh-cli --lib man`
+and `--test man_page` (the manual's sentences at 25 words, `check-man` of the gate); the regeneration of the `llms`
+text of the manual, as the repository's script does it, and `python scripts/check-repo.py`. By hand, against a host
+whose name publishes an ECH list (Cloudflare's `cloudflare-ech.com` kind): `PODSSH_CACHE_DIR=$(mktemp -d)`; run
+`podssh ssh -v` to it twice with `PODSSH_ECH=auto`: the first leaves `ech-lists.txt` (0600) in the directory, the second
+opens with no read of the record (`-v` names no read; time the connection with `PODSSH_ECH=auto` before and after);
+with `PODSSH_ECH=no` no `ech-lists.txt` appears; `chmod 644` the file, the next run ignores it and writes a new one.
+Check also whether pod-proxy's GET client (the mint, the rank) reads its record again: it takes the context's cache, not
+podssh's, so a second reader would show as one read in the second run; if it does, ask podcrates by COORD for
+`Ech::with_store` and move `keep_in` onto it.
+
+Risks that the build may show: `open_with`'s `mode` argument (`ech::mode()`, the context's), the `Cache` in a static, an
+unused import in the tests on a non-Unix target, and rustfmt's wrapping of the longer lines.
+
 # T-1267: The DNS road's zone is checked by pod-link, and a TXT answer with other records says their types
 
 **Source:** the take of podcrates `v0.93.0` (PodUtils/podcrates#335; podssh's ask COORD-139, #349, asks 7 and 9), 2026-12-10
