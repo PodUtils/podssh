@@ -9002,7 +9002,7 @@ with the words as before). Measured: `cargo test -p podssh-cli --lib` 1692 passe
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9021,12 +9021,120 @@ with the words as before). Measured: `cargo test -p podssh-cli --lib` 1692 passe
 
 ## Premise
 
-As the testers saw them; each item is read at its code by the work.
+Read at the code, 2026-12-10:
+
+1. `crates/podssh-cli/src/ssh/transport.rs:231` writes "the relay host H opened the session{road}" with `Opened::road()`
+   of `pod-relay` (`h2_road.rs:83`): cleartext, HTTP/2 and QUIC are named, and `Road::Http1(NotChosen)` (the host's TLS
+   chose http/1.1) gives `None`, so the common session names no road. Premise holds for the road; the "shape" of a
+   session is `Road::words()` of a shaped or shared HTTP/2 stream, which `-v` shows already (`h2_road.rs:84`).
+2. `crates/podssh-relay/src/serve/forward.rs:89` (`/connect/`, the road of `pipe`) answers a bad target by its form
+   with `400` ("port 25 is blocked", T-1140, as the default relay answers). `serve/http_road/mod.rs:298` (the road of
+   `proxy` and `ssh` in cleartext or over HTTP) and `serve/layer.rs:197` call `Policy::plan` only, whose
+   `port_allowed` (`policy.rs:222`) gives `403` with "not in the ALLOW list". Premise holds.
+3. The line is `pod-tls`'s hint (`podssh-ws/src/tls.rs`, `handshake_hint`, `words()`), built with no knowledge of the
+   user's trust; `tls_wrap.rs:24` and `ech.rs:206` know `trust` and called `connect_error` without it.
+4. `crates/podssh-cli/src/flags/session.rs`: no `pair-file` row, though `flags/mux.rs:50` and `ssh` have one; the
+   child of `start` gets `args.argv` whole (`session/start.rs:61`), so the parser is the only gap.
+5. `crates/podssh-cli/src/channel.rs:255` (`judged`) maps `NodeRefusal::NotAllowed`, a unit variant of `pod-e2e` that
+   carries no reason, to `channel_said::not_allowed`, which always advised `net add`. The client knows its key and the
+   net document that this process installed (`e2e::net::installed()`, `Docs::shares_with`).
 
 ## Approach
 
-Each item: the true line, the flag, or the manual's sentence; a table test where items share a rule.
+1. `ssh/road_words.rs`: an empty road is "over the upgrade of HTTP/1.1"; the manual says which roads `-v` names.
+2. A bad target by its form on the HTTP road and the layer's path: `400` with `bad_target`'s words, as `/connect/`.
+3. `connect_error_for(failure, limit, trust)`: with `Trust::File`, an unknown issuer says that no CA of that file
+   signs the certificate.
+4. One row `pair-file` in `SESSION_FLAGS`, with `mux`'s words.
+5. `not_allowed(me, member)`: a member of the held net is told why it may have been refused, not to add itself.
+
+## Decision
+
+- Item 1: name the road in podssh's line where `pod-relay` gave none, not a change of `pod-relay`. Lost: a COORD issue
+  to podcrates to make `Road::Http1(NotChosen).words()` say it. That is cleaner, and the main session may still ask
+  it (COORD `(to podcrates)`); the podssh line holds meanwhile, and `Opened::road()` gives the same text for it
+  later. The line is true only for the sessions of `podssh_relay::open`, the only caller changed. The "shape" is
+  named where the road names one (`--h2-shape`, a shared connection); no new fact was invented.
+- Item 2: a defect, not a design: both roads serve the contract's `/connect/` target, and T-1140 made its form-based
+  refusals `400` "as the default relay answers it", so the roads that skipped it answered another status and other
+  words for the same target. Fix in the role, smallest: the same `bad_target` call before `plan` on the two roads.
+  Lost: change the client to read both; it would hide that the role answers one target two ways. The `403` of a
+  policy that is not by form (a name's address, `--allow` lists) is unchanged. COORD-169 must be told: the role's
+  HTTP road (`serve/http_road/mod.rs`, `checked`) and layer (`serve/layer.rs`) now refuse a bad target by its form
+  with `400` and `bad_target`'s words ("http: port 25 is blocked"), as `/connect/`.
+- Item 3: the line is rewritten in podssh (`connect_error_for`), not in `pod-tls`, because only podssh knows that
+  `--ca-file` was given. Lost: a `pod-tls` change so that `handshake_hint` takes the trust (the better place; for the
+  main session's COORD `(to podcrates)`: "words for an unknown issuer when a CA file was given, with no raw
+  `invalid peer certificate:` prefix"). The rewrite drops the prefix only for a given file; with no file the text
+  stays as `pod-tls` says it, since doctor's tests and `unresolved.rs` pin it. `SSL_CERT_FILE` is `Trust::File` too.
+- Item 4: only `pair-file`, as the item asked; `client-key`, `node-key` and the others stay (`session` takes the
+  node's other flags in `-o`/none; a later entry may add them). Lost: all node flags at once, outside the item.
+- Item 5: the client cannot know that a refusal was by the policy: `NodeRefusal::NotAllowed` has no reason. It knows
+  its key is a member of the net it holds, so it says that, that `net add` changes nothing, and that the node's own
+  line names the rule. Where it holds no net document, or is no member, the line is as before. Lost: asking the node
+  to send the reason (a `pod-e2e` change; for a COORD `(to podcrates)`, and then the client could quote it).
 
 ## Prove
 
-`cargo test -p podssh-cli` (the tests that the items add); `cargo todo check`, `python scripts/check-repo.py`.
+`cargo test -p podssh-cli` (the new tests `start_and_serve_take_the_pair_file_as_ssh_does`,
+`a_member_is_not_told_to_net_add_its_key`, `a_session_with_no_named_road_is_the_upgrade_of_http_1_1`);
+`cargo test -p podssh-ws --lib tls` (`a_failure_of_a_road_is_podssh_s_connect_error`);
+`cargo test -p podssh-relay --features serve,plain-ws --test http_road_role` (port 25 now `400`);
+`cargo todo check`, `python scripts/check-repo.py`.
+
+## Correction
+
+Item 5's Problem says the client's line advises `net add` "for a key that is a member"; the client's line was the
+same for every refusal and never knew. It still cannot tell a policy refusal from an allowlist's (Decision, item 5).
+
+## Done
+
+Merged 2026-12-10, Linux x86_64.
+1. `-v` names the road of a session on the contract's road: `crates/podssh-cli/src/ssh/road_words.rs` gives `, over the
+   upgrade of HTTP/1.1` where `pod-relay` names none (`ssh/transport.rs`); the shape where `pod-relay` names it. A session
+   in the resumable layer (the default against podssh's own role, which offers it) still names no road: its links are
+   dialed apart, which T-1253 takes.
+2. The relay role refuses a target by its form (port 25) with 400 on each path, as `/connect/` does:
+   `crates/podssh-relay/src/serve/http_road/mod.rs` and `serve/layer.rs` call `bad_target` before the policy; told in
+   COORD-169. `tests/http_road_role.rs` and `tests/http_road.rs` pinned 403 for it there; both now pin 400 and the words.
+3. With `--ca-file`, a certificate that no CA of it signs says so (`podssh-ws`'s `connect_error_for`), with no advice to
+   give the flag and no "invalid peer certificate:".
+4. `session start` takes `--pair-file` (`flags/session.rs`).
+5. A member that the net's policy keeps out is not told to `net add` its key (`node_e2e/channel_said.rs`).
+Measured: `cargo test -p podssh-cli --lib` 1697 passed, `--test session` 8, `man_page` 12, `flag_table` 9;
+`cargo test -p podssh-ws --lib tls` 9; `cargo test -p podssh-relay --features serve,plain-ws --test http_road` 9,
+`http_road_role` 4, `http_road_layer` 4, `http_road_one` 6, each `relay_serve*` target (with `pair,quick,derp,piping`)
+passed; `--features quick,...` `http_road_quick` 2; clippy clean. Live, a loopback `relay serve` (its own CA, a leaf of
+`relay.test`): port 25 through `proxy` says `the relay's policy does not allow 127.0.0.1:25: layer: port 25 is blocked
+(HTTP 400)` and through `pipe` `... port 25 is blocked (HTTP 400)`, 77 both (the `layer:` of the role's other refusals of
+the layer).
+
+# T-1253: `-v` names no road for a session in the resumable layer
+
+**Source:** T-1252's merge (2026-12-10): against podssh's own relay role, which offers the resumable layer, `podssh ssh
+-v` says only "the relay opened resumable session ID"
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The manual says "-v names the road of each session". A session of the resumable layer, which a run takes against a relay
+host that offers it, names no road (HTTP/2 or the upgrade of HTTP/1.1) and no shape.
+
+## Premise
+
+`crates/podssh-cli/src/relay_layer/ssh.rs` writes `found_words` and no road; its links are dialed apart
+(`relay_layer/links.rs`), and the dialer does not say the road of each link.
+
+## Approach
+
+The layer's dialer gives the road of each link it opens (as `pod-relay`'s `Opened::road`), and `-v` says it at the first
+link and at a change; where the crate's dialer hides it, the ask goes to podcrates.
+
+## Prove
+
+`cargo test -p podssh-cli --lib relay_layer`; by hand, `podssh ssh -v` against `relay serve` with `PODSSH_H2` `auto` and
+`no`.

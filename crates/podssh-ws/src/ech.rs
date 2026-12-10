@@ -203,7 +203,7 @@ pub async fn open(
     let records = Records(proxy.clone());
     let route =
         pod_tls::ech::Route { target: &target, server_name, trust, dial: &dial, records: &records, limit, alpn };
-    pod_tls::ech::open(tls::context(), &route).await.map_err(|e| tls::connect_error(e, limit))
+    pod_tls::ech::open(tls::context(), &route).await.map_err(|e| tls::connect_error_for(e, limit, trust))
 }
 
 /// The read of a name's HTTPS record through podssh's way out: the

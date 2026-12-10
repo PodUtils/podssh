@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1183 entries: 4 open, 18 partial, 24 blocked, 1137 done.**
+**1184 entries: 4 open, 18 partial, 24 blocked, 1138 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 7 | 156 | 167 |
 | P2 | 1 | 11 | 6 | 436 | 454 |
-| P3 | 3 | 3 | 11 | 541 | 558 |
-| **All** | 4 | 18 | 24 | 1137 | 1183 |
+| P3 | 3 | 3 | 11 | 542 | 559 |
+| **All** | 4 | 18 | 24 | 1138 | 1184 |
 
 ## Entries
 
@@ -1258,4 +1258,5 @@ repository and CI).
 | [T-1249](mesh.md) | P3 | M | M10 | chore | blocked | `net` reads its document with its own code until `pod_identity::net` has the owner's side |
 | [T-1250](pipe.md) | P2 | S | M10 | defect | open | `podssh proxy` exits 0 when the relay ends the session abnormally (1011) |
 | [T-1251](mesh.md) | P3 | S | M10 | defect | open | A pair, a node and `serve NAME` take names that `net add` refuses, and the words of a refusal differ |
-| [T-1252](repo.md) | P3 | S | M10 | chore | open | The smaller lines of the ninth outside pass |
+| [T-1252](repo.md) | P3 | S | M10 | chore | done | The smaller lines of the ninth outside pass |
+| [T-1253](repo.md) | P3 | S | M10 | defect | open | `-v` names no road for a session in the resumable layer |

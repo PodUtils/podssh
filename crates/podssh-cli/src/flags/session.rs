@@ -52,6 +52,9 @@ pub const SESSION_FLAGS: &[FlagRow] = &[
         "trust only the CA certificates in FILE for the relay (default: env SSL_CERT_FILE, else system and built-in roots)", None),
     row(None, "direct", None, FlagKind::Supported,
         "connect without the relay: TCP, through HTTPS_PROXY when one is set", None),
+    // The pair of a node, with the words of `mux`'s (T-1252).
+    row(None, "pair-file", Some("FILE"), FlagKind::Supported,
+        "start: node://NAME: the pair in FILE, or its operator's part, not the one stored under NAME", None),
     super::forwarder::FORWARDER,
     super::shadowsocks::SHADOWSOCKS,
     super::vless::VLESS,

@@ -1911,11 +1911,12 @@ podssh ssh
   connection where the host offers RFC 8441's extended CONNECT, as podssh relay
   serve does: the hosts of podssh each, and each other session of the run to
   that relay host, cost no TLS handshake past the first. -v names the road of
-  each session (see THE RELAY, The WebSocket over HTTP/2). Where the host's TLS
-  chooses http/1.1, the upgrade goes as before; where its HTTP/2 offers no
-  extended CONNECT, the upgrade goes on a new connection. The run then asks
-  that host for no HTTP/2 for 10 minutes. PODSSH_H2=no keeps each session on
-  its own connection; yes offers the road to the default relay too.
+  each session: HTTP/2, the upgrade of HTTP/1.1, QUIC or cleartext (see THE
+  RELAY, The WebSocket over HTTP/2). Where the host's TLS chooses http/1.1, the
+  upgrade goes as before; where its HTTP/2 offers no extended CONNECT, the
+  upgrade goes on a new connection. The run then asks that host for no HTTP/2
+  for 10 minutes. PODSSH_H2=no keeps each session on its own connection; yes
+  offers the road to the default relay too.
 
   --chisel https://HOST[:PORT][/PATH] reaches the first hop in place of the
   relay. It goes through a server of jpillora/chisel that you run (chisel
@@ -12370,6 +12371,9 @@ podssh session
         SSL_CERT_FILE, else system and built-in roots).
     --direct
         connect without the relay: TCP, through HTTPS_PROXY when one is set.
+    --pair-file FILE
+        start: node://NAME: the pair in FILE, or its operator's part, not the
+        one stored under NAME.
     --forwarder TEMPLATES
         reach the first hop through other products' WebSocket forwarders, in
         order, in place of the relay: ws:// or wss:// URLs with {host} and

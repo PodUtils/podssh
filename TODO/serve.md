@@ -5953,7 +5953,7 @@ refusal names the bearer ("a bearer refused (signer)").
 - Read: `pod-e2e` sends `GRANT_REFUSED` for each proof that the node's `Redeem` refuses, a grant or a bearer
   (PodUtils/podcrates:crates/pod-e2e/src/ends.rs, `GRANT_REFUSED` and the node's verdict), and says "by a grant" for
   each proof let in (`person_of`).
-- Read: podssh's operator said the crate's words as they came (`crates/podssh-cli/src/channel.rs:262`); the bearer
+- Read: podssh's operator said the crate's words as they came (`crates/podssh-cli/src/channel.rs:267`); the bearer
   is made in `proof_of` (`crates/podssh-cli/src/bearer.rs`), so the run knows that it sent one.
 
 ## Approach
@@ -8513,7 +8513,7 @@ cargo test -p podssh-cli --test up
 ## Correction
 
 The node's key is not one key for the host: `serve NAME` keeps it in `node-NAME.key` of the cache
-(`crates/podssh-cli/src/channel.rs:289`, `node_place`), so with no NAME there is no one file to read, and the key
+(`crates/podssh-cli/src/channel.rs:294`, `node_place`), so with no NAME there is no one file to read, and the key
 is made only at the first start. `up` therefore reads each `node-LABEL.key` of the cache, makes none, and takes the
 member whose name is LABEL and whose key is the file's (`crates/podssh-cli/src/up_name.rs`). The refusal with no
 match shows the hex of up to three keys found (64 digits each), or says that the host has no key yet and that

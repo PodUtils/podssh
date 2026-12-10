@@ -1769,8 +1769,8 @@ The command line: the targets at `crates/podssh-cli/src/node.rs:253-287`,
 `NAME/ROUTE` at `crates/podssh-cli/src/node.rs:289-300`, the dial of each
 target at `crates/podssh-cli/src/node_target.rs:18-43`, the routes at
 `crates/podssh-cli/src/node.rs:300-308`; the channel's glue at
-`crates/podssh-cli/src/channel.rs:386-395` and
-`crates/podssh-cli/src/channel.rs:433-457`; `node://NAME/ROUTE` at
+`crates/podssh-cli/src/channel.rs:391-400` and
+`crates/podssh-cli/src/channel.rs:438-462`; `node://NAME/ROUTE` at
 `crates/podssh-cli/src/ssh/node.rs:36-67`, and `iroh:TICKET/ROUTE` at
 `crates/podssh-cli/src/ssh/iroh.rs:60-81`. The manual's notes of `node`
 and `operator`, the file of `--allow`, `docs/cli.md` and
@@ -4761,7 +4761,7 @@ which `piping.yml` installs, and the second's API and edge are Cloudflare's alon
   its record of the cache (crates/podssh-relay/src/opentunnel/record.rs:47 at `b9c04657` says "pub route: String,"),
   save a tunnel that no directory took (Decision, item 6).
 - Two kinds of node cannot move whole, which the Approach did not name: an iroh session of `--no-e2e` is
-  a pipe that a task copies to TARGET (`crates/podssh-cli/src/channel.rs:421` says "let (ours, mut theirs)
+  a pipe that a task copies to TARGET (`crates/podssh-cli/src/channel.rs:426` says "let (ours, mut theirs)
   = tokio::io::duplex(PIPE);"), and a node of `--quick-tunnel --relay` holds the role's tokens, random for
   each run (`crates/podssh-cli/src/node_quick_relay.rs:103` says "let tokens =
   serve::tokens::Tokens::random().map_err(Refusal::config)?;"). See Decision, items 5 and 8.
@@ -4839,7 +4839,7 @@ dropped in the same way.
   refuses only the family. `or_exit` runs after the plain-host branch, so a malformed relay list still
   fails there before the exit replaces the transport.
 - `crates/podssh-cli/src/ssh/node.rs:158-160` reads `--ca-file` for the pair road's TLS.
-  `crates/podssh-cli/src/ssh/mod.rs:216` applies `--relay-addr` before the destination resolves.
+  `crates/podssh-cli/src/ssh/mod.rs:217` applies `--relay-addr` before the destination resolves.
   Both apply to a node and stay.
 - `proxy` refusing these flags was deliberate (T-587, `TODO/reverse.md:2710`; Q90 confirmed it).
 
@@ -5575,7 +5575,7 @@ seed as a public key, and mints a grant for a key that nobody holds.
    and its other words, one line out for each line in, before the crate reads it; `read`, `parse`, `admits` and
    `grants` read through it; `key_name` reads an argument (OpenSSH's line with a comment, or one word); `FORMS` names
    the forms for each refusal; `bad_lines_said` says the bad lines with the forms.
-2. Each place reads through it: the node's `--allow` (`crates/podssh-cli/src/channel.rs:390`, and the grants' door),
+2. Each place reads through it: the node's `--allow` (`crates/podssh-cli/src/channel.rs:395`, and the grants' door),
    the iroh road's door (`crates/podssh-cli/src/node_iroh_door.rs`), the relay role's list of a file or a URL, the
    code's allowlist (`crates/podssh-cli/src/relay_code.rs`), `--temporary`, `--node-key` and `net add`.
 3. `--grant-to FILE`: a file of 64 hex digits alone is refused (78) as podssh's private key file, with the
@@ -5801,7 +5801,7 @@ node says "no client may connect over the iroh road", though the net's members m
 - Read: `admit` (`crates/podssh-cli/src/net/admit.rs`) refuses a key that is no member when the node is one and has
   no `--allow` (`Verdict::Refused` with `allow` none is `Err`); a net of `--net-url` whose copy is too old refuses each
   key (`door_closed`, `crates/podssh-cli/src/net/remote.rs:334`).
-- Read: `node` (`crates/podssh-cli/src/channel.rs:319`) said `who_may` before the net's line in each case; the iroh
+- Read: `node` (`crates/podssh-cli/src/channel.rs:324`) said `who_may` before the net's line in each case; the iroh
   node did the same (`crates/podssh-cli/src/node_iroh.rs:348`).
 
 ## Approach
@@ -5949,7 +5949,7 @@ Other(OtherError(CaUsedAsEndEntity))": the `Debug` text of Rust's types, not wor
   rustls-webpki as `Other(OtherError(NAME))`; `pod-tls`'s `handshake_failure` keeps that text and adds a hint for an
   unknown issuer and a clock (PodUtils/podcrates:crates/pod-tls/src/hint.rs, `handshake_hint`, `cause`).
 - Read: podssh-ws took the text as it came, in `handshake_failure` (`crates/podssh-ws/src/tls.rs:131`) and in the
-  `why` of `ConnectError::Tls` (`crates/podssh-ws/src/tls.rs:149`), which each road and `relay status` say.
+  `why` of `ConnectError::Tls` (`crates/podssh-ws/src/tls.rs:171`), which each road and `relay status` say.
 
 ## Approach
 
@@ -6020,7 +6020,7 @@ with `routes=`.
 ## Premise
 
 - Read: the node's admission let each key of the file in for the TARGET with no route (`allow::admits`, any line of
-  the key), and checked a route against the line's routes (`crates/podssh-cli/src/channel.rs:372`); a grant's issuer
+  the key), and checked a route against the line's routes (`crates/podssh-cli/src/channel.rs:377`); a grant's issuer
   likewise (`crates/podssh-cli/src/grants.rs:176`).
 - Read: `pod-identity` merges each line of one key into one entry (routes and `routes=*`), which keeps no mark of a
   line with no `routes=` (PodUtils/podcrates:crates/pod-identity/src/allow.rs, `parse_with`).
@@ -6510,7 +6510,7 @@ a ProxyCommand) reads bytes that are not its protocol, and the run says nothing 
   when the operator's channel is off; each end of the channel writes `MAGIC` (`podssh-e2e/1` and a newline) first
   (PodUtils/podcrates:crates/pod-e2e/src/handshake.rs, at `v0.85.0`).
 - The other way round is refused already: an operator with the channel, to a node with none, gets the crate's
-  `NotChannel` (`crates/podssh-cli/src/channel.rs:277`), said with "--no-e2e turns it off at this end" and 70.
+  `NotChannel` (`crates/podssh-cli/src/channel.rs:282`), said with "--no-e2e turns it off at this end" and 70.
 
 ## Approach
 
@@ -6572,7 +6572,7 @@ silence, and the operator whose key that line meant to let in was refused with n
 
 ## Premise
 
-- Read, at `9574133`: `channel::who_may` said `bad_lines_said` once, at the start (`crates/podssh-cli/src/channel.rs:391`);
+- Read, at `9574133`: `channel::who_may` said `bad_lines_said` once, at the start (`crates/podssh-cli/src/channel.rs:396`);
   `grant_of` read FILE again for each session by `allow::grants` (`crates/podssh-relay/src/identity/allow.rs:119`),
   which keeps the bad lines out with no line. The iroh road's `admits` (`crates/podssh-cli/src/node_iroh_door.rs`)
   read it so too.
@@ -6582,7 +6582,7 @@ silence, and the operator whose key that line meant to let in was refused with n
 1. `allow_said` (`crates/podssh-cli/src/allow_said.rs`): the set of lines that are not keys, last said for each file.
    `marked` keeps the start's set as said; `seen` gives a line, "FILE: lines [N] are not keys (...)", in
    `bad_lines_said`'s words, when a re-read finds another set that is not empty, once for that set.
-2. `grant_of` moves there (`channel` re-exports it, `crates/podssh-cli/src/channel.rs:388`) and says that line on
+2. `grant_of` moves there (`channel` re-exports it, `crates/podssh-cli/src/channel.rs:393`) and says that line on
    stderr, prefixed `podssh node:`, before the grant; the iroh road's `admits` says it on its log.
 3. The start's `who_may` of each road marks its set, so the first session does not say it again.
 4. The note of the pair names both.

@@ -54,6 +54,7 @@ mod login;
 // A line before the relay's cap ends the session (T-461).
 pub(crate) mod near_cap;
 pub mod node;
+mod road_words;
 // The roads beside a node's pair, for ssh and the copies alike (T-551).
 pub(crate) mod node_roads;
 // The OpenTunnel road of node://NAME (T-531).
