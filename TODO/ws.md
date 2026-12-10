@@ -4758,10 +4758,68 @@ Under `strict`, the QUIC road is not raced where its hello would be plain (or ca
 the roads that take `strict` (TCP and its TLS, QUIC), with a table test of each road and each mode; the manual says
 which roads `strict` holds back.
 
+## Decision
+
+2026-12-10. Read at the code: the race is `pod-relay`'s, which podssh does not change (Rule Q3). Its
+`crate::quic_road::connect` races QUIC wherever `dial::offered` gives a port
+(`PodUtils/podcrates:crates/pod-relay/src/quic_road/mod.rs`, at `v0.92.0`), and `offered` reads `Settings::quic`, the
+proxy and the trust, never the mode of ECH (`PodUtils/podcrates:crates/pod-relay/src/quic_road/dial.rs`). QUIC's TLS
+is `pod_quic::connect::tls`, which seals no hello. The TCP roads take the mode in `pod_tls::ech::open`
+(`crates/podssh-ws/src/ech.rs:177` is the rule that VLESS's early data follows). The one lever of podssh is the
+setting that its context gives pod-relay: `crates/podssh-relay/src/context.rs:109`.
+
+1. Under `strict`, podssh's context gives pod-relay `quic: "no"` (`quic_road::setting`,
+   `crates/podssh-relay/src/quic_road.rs:29`), whatever `PODSSH_QUIC` says. Each road that takes podssh's context
+   holds it: `ssh`, `proxy` and `pipe` (by `crate::h2_road::open` and `podssh_relay::open`), the layer's links (the
+   dialer of `Dialer::for_offer` takes `context::process()`), `doctor`'s forward line, and podvm's blocking facade.
+   Lost: a check in podssh's own opener before pod-relay's call, which the layer's links and the facade would not
+   pass; and a refusal of the run (78) where `PODSSH_QUIC=yes` meets `strict`, as the TCP roads still serve it.
+2. Strict alone, for the process, not by name. Lost: `yes` too, as VLESS's early data gives way under `yes`
+   (`asked_for`): under `yes` a name with no list goes plain on TCP anyway, so holding QUIC would cost each run of a
+   self-hosted role its round trip for nothing; and a rule by name (an address or a name of one label, which strict
+   sends plain on TCP), which pod-relay alone can make, as one context serves each host of a list. Under `strict` to
+   such a host QUIC is held where it need not be: slower, never weaker.
+3. Why, once for each host, where QUIC would have raced (`PODSSH_QUIC`, the host's kept offer of `forward.quic`, no
+   proxy): `held_back_once`, said as a note of the opener (INFO, which `-v` shows too) by `crate::h2_road::open`
+   and by the layer's `chosen`: "relay.test: QUIC (UDP port N) is not raced: its hello cannot be sealed, and
+   PODSSH_ECH=strict sends no plain hello". No line where QUIC would not race anyway. Lost: a `-v` line alone, which
+   `proxy` and `pipe` do not have (their notes are lines of their own).
+4. `doctor`: its relay and ech lines already fail under strict where no list is published (the tester); its
+   forward line takes the context, so it no longer opens over QUIC. No QUIC line of its own exists to change.
+
+The ask of the main session's COORD issue `(to podcrates)`: in `pod-relay`, `quic_road::dial::offered` takes the ECH
+mode of the way's TLS context: no QUIC where `Strict` and `ech.wanted(server_name, trust)`, and, where `On` and the
+cache holds a list for the name, none either (its hello would name a host that the TCP road seals); later, a sealed
+hello on QUIC where rustls's QUIC can carry one. Then podssh's `setting` can go. Found beside it, for an entry of its
+own (the main session files it): the roads of a server that the user names over QUIC (`hysteria://`, `tuic://`,
+`crates/podssh-ws/src/hysteria/quic.rs` and `crates/podssh-ws/src/tuic/mod.rs`, both by `pod_quic::connect::tls`)
+send a plain hello under strict too.
+
 ## Prove
 
-`cargo test -p podssh-cli` (the table); by hand, `PODSSH_ECH=strict` against `relay serve --quic yes`: 255 with why, no
-session.
+`cargo test -p podssh-relay --lib quic_road` (the table); `cargo test -p podssh-cli`; by hand, `PODSSH_ECH=strict`
+against `relay serve --quic yes`: 255 with why, no session.
+
+## Correction
+
+The table is `podssh-relay`'s (`strict_ech_holds_quic_back_and_says_so_where_it_would_race`,
+`crates/podssh-relay/src/quic_road.rs:111`): the rule is the setting of podssh's context, which each command takes,
+not a rule of the command line.
+
+## Done
+
+Draft, UNVERIFIED (2026-12-10, branch `w-t1259`). Files: `crates/podssh-relay/src/quic_road.rs` (`setting`,
+`held_back`, `held_back_once`, the table), `crates/podssh-relay/src/context.rs`, `crates/podssh-cli/src/h2_road.rs`,
+`crates/podssh-cli/src/relay_layer.rs`, the manual (`crates/podssh-cli/src/man/facts/roads.rs`, PODSSH_ECH and
+PODSSH_QUIC; `crates/podssh-cli/src/man/facts/http_road.rs`, QUIC to the relay role), `docs/cli.md`, `docs/relay.md`.
+The main session runs: `cargo test -p podssh-relay --lib quic_road` (UNVERIFIED); `cargo test -p podssh-relay
+--features serve,quic,plain-ws --test relay_serve_quic` (UNVERIFIED: unchanged, as the test calls `dial::session`
+itself and sets no ECH); `cargo test -p podssh-cli` (UNVERIFIED; the manual's words of 25 and the man tests); clippy;
+`podssh man --llms index > llms.txt` and `podssh man --llms full > llms-full.txt`; `cargo todo remap docs/cli.md
+docs/relay.md`; by hand, the tester's run: `PODSSH_ECH=strict podssh ssh -v --relay-host relay.test:PORT
+--relay-addr relay.test=127.0.0.1 ...` against `relay serve --quic yes`: the QUIC line, then 255 with the strict line
+and no session (UNVERIFIED); the same with `proxy`. Then the COORD issue of the Decision, and the entry for the
+roads of Hysteria and TUIC.
 
 # T-1260: A bad `PODSSH_HTTP_ROAD` makes `podssh ssh` try roads and exit 255, where the manual says 78
 

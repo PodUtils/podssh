@@ -581,7 +581,7 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   road ("the relay host H opened the session, over QUIC").
   `PODSSH_QUIC=yes` races it to each relay host, at its offered port or its
   own; `no` to none; another word to none. A caller's own TLS configuration
-  takes no QUIC.
+  takes no QUIC, nor does `PODSSH_ECH=strict`: QUIC's hello is never sealed (T-1259).
 - **Encrypted Client Hello, `auto` by default** (T-642, GitHub #140; the
   default since T-1173, GitHub #400). With `PODSSH_ECH` unset, `auto`, `yes`,
   or `ECH auto` or `ECH yes` in the settings file, each TLS

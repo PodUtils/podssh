@@ -154,6 +154,10 @@ pub(crate) async fn chosen(
     }
     let dialer =
         Dialer::for_offer(&podssh_relay::context::process(), &asked, &offered, host, port, trust.clone()).ok()?;
+    // Its links race no QUIC under strict ECH (T-1259), which the line says.
+    if let Some(line) = podssh_relay::quic_road::held_back_once(dialer.relay(), relays.explicit) {
+        say(line);
+    }
     let held_at = shown(dialer.relay());
     Some((dialer, held_at))
 }

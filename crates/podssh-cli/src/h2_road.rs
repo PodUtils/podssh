@@ -20,6 +20,12 @@ use crate::h2_choice;
 /// Open `req` on the shaped HTTP/2 road, with the delegated credential of a
 /// cover relay, or by [`podssh_relay::open`] where this run chose neither.
 pub async fn open(req: &Request<'_>, notes: &mut (dyn FnMut(&str) + Send)) -> Result<Opened, Failure> {
+    // Strict ECH races no QUIC (T-1259): said once for each host where it would.
+    for relay in &req.relays.hosts {
+        if let Some(line) = podssh_relay::quic_road::held_back_once(relay, req.relays.explicit) {
+            notes(&line);
+        }
+    }
     let shape = h2_choice::selected();
     let covered = crate::cover_choice::on();
     if shape.is_none() && !covered {
