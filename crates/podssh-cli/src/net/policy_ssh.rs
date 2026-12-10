@@ -138,20 +138,32 @@ pub fn logins_here(policy: &super::policy::Policy, node: &str) -> String {
 
 /// The strict check of a rule's `ssh` that the owner sets: each word of a
 /// form that this podssh reads, and one word or more; what to say of a
-/// rule whose `to` names no node, where its `ssh` takes nothing.
-pub fn checked(n: usize, rule: &super::policy::Rule) -> Result<Option<String>, String> {
+/// rule whose `to` names no node, where its `ssh` takes nothing, of a word
+/// given twice, and of `Root`, an account that is not uid 0 (T-1281).
+pub fn checked(n: usize, rule: &super::policy::Rule) -> Result<Vec<String>, String> {
     // No `ssh`, or `[]`, is a rule of reach alone.
     if rule.ssh.is_empty() {
-        return Ok(None);
+        return Ok(Vec::new());
     }
-    for word in &rule.ssh {
+    let mut said = Vec::new();
+    for (at, word) in rule.ssh.iter().enumerate() {
         if word != "*" && word != "root" {
             check_user(word).map_err(|why| format!("rule {n}: the \"ssh\" word {why}"))?;
+        }
+        if rule.ssh[..at].contains(word) {
+            said.push(format!("rule {n}: the \"ssh\" word {word:?} is given twice"));
+        }
+        if word != "root" && word.eq_ignore_ascii_case("root") {
+            let why = "account names are case-sensitive, so it is an account of that name and not uid 0; root is the word";
+            said.push(format!("rule {n}: the \"ssh\" word {word:?}: {why}"));
         }
     }
     let nodes = rule.to.iter().any(|word| {
         use super::policy_words::Dest;
         matches!(Dest::parse(word), Dest::All | Dest::Node(_) | Dest::Tag(_))
     });
-    Ok((!nodes).then(|| format!("rule {n}: its \"ssh\" takes nothing, as its \"to\" names no node, tag or *")))
+    if !nodes {
+        said.push(format!("rule {n}: its \"ssh\" takes nothing, as its \"to\" names no node, tag or *"));
+    }
+    Ok(said)
 }

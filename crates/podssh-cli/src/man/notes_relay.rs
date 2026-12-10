@@ -137,8 +137,8 @@ pub const RELAY: &[&str] = &[
      no token and no name of the proxy: the egress is a digest of the proxy's host and port, or direct, and a \
      rank holds 4 h for it. A run in which no host opened keeps nothing. --cached prints the rank kept of \
      --target, else of github.com:22, else the newest, with its age and whether it holds here. It names the \
-     targets of the others on stderr (targets with --json); --forget removes the rank of each target. Neither \
-     connects, and each exits 0 when no rank is kept (--cached --json \
+     targets of the others on stderr (targets with --json); --forget removes the rank of each target, and refuses --target, --rounds and --count (64). With --json it \
+     prints forgotten, true or false. Neither connects, and each exits 0 when no rank is kept (--cached --json \
      prints null). Exit 0 when a host opened, 69 when none did or PODSSH_OFFLINE is \
      set, 64 for a bad flag. podssh probes no host that the user did not ask it to, unless RelayRank auto asks \
      (below).",

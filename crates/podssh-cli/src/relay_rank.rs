@@ -48,6 +48,18 @@ pub fn run(args: &RelayArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             .report("relay", err);
     }
     if args.forget {
+        // --forget removes each rank, so a flag that picks or measures one
+        // would be taken and ignored (T-1281).
+        for (given, flag) in [
+            (args.target.is_some(), "--target"),
+            (args.rounds.is_some(), "--rounds"),
+            (args.count.is_some(), "--count"),
+        ] {
+            if given {
+                let why = format!("rank: {flag} names what a probe measures; --forget removes the rank of each target");
+                return Refusal::usage(why).report("relay", err);
+            }
+        }
         // What was there, said before it goes (T-1017): a second --forget
         // has nothing to forget.
         let had = kept(rank::load()).is_some();
@@ -57,6 +69,9 @@ pub fn run(args: &RelayArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
             false => "no rank is kept; nothing is forgotten",
         };
         let _ = writeln!(err, "podssh relay rank: {said}");
+        if args.json {
+            let _ = writeln!(out, "{}", json!({ "schema": 1, "podssh": crate::help::version(), "forgotten": had }));
+        }
         return 0;
     }
     if args.cached {
@@ -398,7 +413,7 @@ pub(crate) fn rank_json(made: &Entry, target: &str, egress: &str, now: i64) -> s
         "named": made.named,
         "source": source(made),
         "partial": made.partial,
-        "basis": made.basis().word(),
+        "basis": legs::basis_word(made),
         "hosts": made.hosts,
     });
     legs::null_legs(&mut doc);

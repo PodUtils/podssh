@@ -384,7 +384,10 @@ pub(crate) fn dead_alone(relays: &RelayList, missed: &Missed) -> bool {
     use podssh_relay::open::OpenError;
     use podssh_relay::token::TokenError;
     use podssh_ws::{ConnectError, DialError};
-    let unconnected = |e: &ConnectError| matches!(e, ConnectError::Dial(DialError::Connect { .. }));
+    // A proxy that refused the CONNECT refuses it again on the contract's
+    // road: no second line of "goes on", then the same refusal (T-1281).
+    let unconnected =
+        |e: &ConnectError| matches!(e, ConnectError::Dial(DialError::Connect { .. } | DialError::ProxyRefused { .. }));
     let one = relays.explicit && relays.hosts.len() == 1;
     let dead = match missed.failure().map(|f| f.last()) {
         Some(OpenError::Token(TokenError::Connect(e))) | Some(OpenError::Connect { error: e, .. }) => unconnected(e),

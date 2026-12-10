@@ -157,3 +157,17 @@ fn a_session_to_another_target_is_told_whose_order_it_is() {
     assert_eq!(note_for("GitHub.com:22", "github.com:22"), None);
     assert_eq!(note_for("github.com:22", ""), None);
 }
+
+/// The figure named in a rank is the one that ordered it: the legs where
+/// each host that opened has both, else the median time to open (T-1281).
+#[test]
+fn the_basis_names_the_legs_only_where_each_opened_host_has_them() {
+    let entry = |hosts: Vec<Figures>| rank::Entry { hosts, ..rank::Entry::default() };
+    let with = host("a:443", Some(10.0), 3, Some((5.0, 5.0)));
+    let none = host("b:443", Some(20.0), 3, None);
+    let failed = host("c:443", None, 0, None);
+    assert_eq!(basis_word(&entry(vec![with.clone(), failed.clone()])), "client and target legs");
+    assert_eq!(basis_word(&entry(vec![none.clone(), failed.clone()])), "median time to open");
+    assert_eq!(basis_word(&entry(vec![with, none])), "median time to open");
+    assert_eq!(basis_word(&entry(vec![failed])), "median time to open");
+}

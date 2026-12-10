@@ -423,3 +423,19 @@ fn each_key_of_the_line_is_named_in_the_manual() {
     let missing: Vec<&String> = keys.keys().filter(|key| !words.contains(key.as_str())).collect();
     assert!(missing.is_empty(), "keys of podssh status that its manual does not name: {missing:?}");
 }
+
+/// A bad word of a road's variable is a line of the JSON and the exit stays
+/// 0, as the manual says (T-1281); the default is in force meanwhile.
+#[test]
+fn a_bad_road_variable_is_said_in_the_line_and_the_exit_is_0() {
+    let home = scratch("road-words");
+    let (rc, out, err) = status(&home, &[], &[]);
+    assert_eq!((rc, one_line(&out)["faults"].as_array().map(Vec::len)), (0, Some(0)), "{err}");
+    for var in ["PODSSH_HTTP_ROAD", "PODSSH_RELAY_LAYER", "PODSSH_ECH"] {
+        let (rc, out, err) = status(&home, &[], &[(var, "bogus-word")]);
+        assert_eq!(rc, 0, "{var}: {err}");
+        let doc = one_line(&out);
+        let faults = doc["faults"].as_array().expect("faults is an array");
+        assert!(faults.len() == 1 && faults[0].as_str().is_some_and(|f| f.contains(var)), "{var}: {doc}");
+    }
+}

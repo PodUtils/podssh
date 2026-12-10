@@ -191,6 +191,10 @@ pub struct Case {
 /// The cases of an expectation file: `{"expect": [CASE, ...]}`.
 pub fn cases(value: &Value) -> Result<Vec<Case>, String> {
     let list = value.get("expect").and_then(Value::as_array).ok_or("no \"expect\": a list of cases")?;
+    // A file with no case proves nothing, and prints nothing: said, not run.
+    if list.is_empty() {
+        return Err("\"expect\" holds no case, so nothing would be tested: give a list of cases".into());
+    }
     let text = |case: &Value, n: usize, field: &str| {
         case.get(field).and_then(Value::as_str).map(str::to_string).ok_or(format!("case {n} has no {field:?} text"))
     };

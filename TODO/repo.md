@@ -9540,3 +9540,57 @@ Each line made true, or the manual moved to the code where the code is right; on
 
 `cargo test -p podssh-cli --lib` and the CLI tests of each item (`--test relay_rank`, `--test status`, `--test net`).
 
+
+## Correction
+
+Item 7's `policy set` with an unknown `from` already warns (`rule 1 is from printer, but the net home has no member
+printer`, pinned in `net/policy_tests.rs`); a `from` that no tag or name reads is a refusal. And `"ssh": []` is the
+rule of reach alone, by design (`policy_ssh::checked`), so it takes no warning. Item 2's word is pod-relay's
+(`Entry::basis()`), not podssh's.
+
+## Decision
+
+Item by item; the alternative that lost follows each.
+
+1. **`status` says `named`** for a list that the user named (`relay_order`), as `relay info` does. A rank of named
+   hosts keeps `holds` as it was (a test pins it) and gains `orders_runs` (holds and not named), which is the word that
+   `doctor` calls "none holds". Lost: *`holds` false for a named rank*, which changes a pinned key. Not done: the
+   `samples` word where no timings exist is pod-relay's `order_now`; it goes to podcrates by a COORD issue.
+2. **The manual is right** (the median time to open decides where no host has both legs); the code moves:
+   `relay_rank_legs::basis_word` says `median time to open` unless each host that opened has both legs, in `--json` and
+   in `--cached`. Lost: *a change of pod-relay's `basis()`* (a taken crate: Rule Q3), which belongs in a COORD issue too.
+3. **`--forget` refuses `--target`, `--rounds` and `--count` (64)** and prints `{"forgotten": true|false}` with
+   `--json`; the manual says so. Lost: *`--forget --target X` forgets one target*, which the manual and the help
+   ("removes each target") do not promise and which a rank file of 8 targets does not need.
+4. **`status` exits 0** with a bad `PODSSH_HTTP_ROAD`, `PODSSH_RELAY_LAYER` or `PODSSH_ECH`: `pins::apply_for_status`
+   gives each fault as a line in `faults` of the JSON (the default stays in force). **`doctor` keeps 78** for the same
+   three, as T-1260 ruled for each command that connects, and keeps its FAIL line for `PODSSH_H2` (read for each host
+   in its section, and the manual says FAIL for it). Lost: *doctor reports those three as FAIL lines too*: it would
+   make a run that `ssh` refuses look half healthy.
+5. **The manual moves to the code**: FILES lists `relay-rank.json`, `relay-failures.json`, `relay-rates.json`,
+   `relay-offer-HOST-PORT.json` and `kex-first.txt`; the settings keywords' list in FILES gains `RelayRank` and `Direct`
+   (the table `settings::KEYWORDS` had both). The meaning of `relay-failures.json` and `relay-rates.json` is read from
+   `status`'s words (`relay_failures`, `relay_opened`): UNVERIFIED, check their producers in pod-relay.
+6. (a) `dead_alone` counts a refused CONNECT of a proxy as a host that cannot be reached, so with one named host the run
+   ends with the refusal at once and says no "goes on with no resume" before it; a list of several hosts keeps the
+   line, as the next host may be allowed. (c) `PODSSH_HTTP_ROAD`'s error lists `yes`. **(b) not done here**: the
+   `PODSSH_ECH=strict` words come from the constant `ech::STRICT` (podssh-ws `ech.rs`, `tls.rs`, podssh-relay
+   `quic_road.rs`, `quick/quic.rs`, doctor `ech.rs`); the fix is a function of where the choice came from (`PODSSH_ECH`
+   or `ECH` of the settings file), in `ech.rs`, which another worker holds. The entry stays `partial` for it.
+7. `net policy test`: an empty `expect` is refused (65, "holds no case"); an unknown member is a `FAIL` line with the
+   cases after it still run (65), not a stop (it was 64); "1 case is false". `policy set` says a repeated `ssh` word and
+   `Root`. `policy check alice root@` says "no node is named". `PAGER`: the manual moves (the split at blanks is
+   pod-manual's, and no quote is read); a quoted PAGER would be a change in podcrates. Lost: *a refusal of `Root`*,
+   since an account of that name may exist.
+
+## Done
+
+Draft, 2026-12-10, UNVERIFIED (a drafting agent builds nothing). Files: `status.rs`, `pins.rs`, `relay_rank.rs`,
+`relay_rank_cached.rs`, `relay_rank_legs.rs` (+ `_tests`), `relay_layer.rs`, `http_road.rs`, `net/policy_cmd.rs`,
+`net/policy_diff.rs`, `net/policy_ssh.rs`, `net/policy_tests.rs`, `man/data_files.rs`, `man/notes.rs`,
+`man/notes_relay.rs`; tests `tests/status.rs`, `tests/net_policy_test/mod.rs`. The main session runs:
+`cargo test -p podssh-cli --lib` (`relay_rank`, `net::policy`, `man::`), `--test status`, `--test relay_rank`,
+`--test relay`, `--test net_policy_test`, `--test net_policy`; `cargo clippy -p podssh-cli -- -D warnings`;
+`podssh man --llms index` and `--llms full` (the manual changed); `python scripts/check-repo.py`;
+`cargo todo check`. Left: item 6(b) (above), and the COORD issue to podcrates for items 1 (`samples`), 2 and 7 (PAGER).
+Risks: `Figures` must be `Clone` in `relay_rank_legs_tests`; `DialError::ProxyRefused` pattern in `relay_layer.rs`.

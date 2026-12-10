@@ -53,9 +53,12 @@ fn now_ms() -> i64 {
 /// setting (64 for a flag or the destination, 78 for a variable or a line
 /// of ssh_config).
 pub fn run_status(args: &StatusArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    if let Err(refusal) = crate::pins::apply(args.relay_addr.as_deref()) {
-        return refusal.report("status", err);
-    }
+    // A bad word of a road's variable is a line of the JSON, not a refusal:
+    // status reports, and exits 0 (T-1281).
+    let faults = match crate::pins::apply_for_status(args.relay_addr.as_deref()) {
+        Ok(faults) => faults,
+        Err(refusal) => return refusal.report("status", err),
+    };
     // The keys are of this host, not of a destination's.
     if args.keys && args.destination.is_some() {
         let why = "--keys takes no destination: it lists the keys of this host".to_string();
@@ -91,6 +94,8 @@ pub fn run_status(args: &StatusArgs, tty: Tty, out: &mut dyn Write, err: &mut dy
         "podssh": crate::help::version(),
         "relays": relays.hosts.iter().map(|r| json!({ "host": r.host, "port": r.port })).collect::<Vec<_>>(),
         "relays_from": relays_from,
+        // Each bad word of PODSSH_ECH, PODSSH_HTTP_ROAD or PODSSH_RELAY_LAYER, as a run would refuse it (78).
+        "faults": faults,
         // Each deployment of the list, and whether its list was signed (T-346).
         "deployments": crate::relay_deployments::status_value(&relays),
         "settings": settings.path.as_ref().map(|p| p.display().to_string()),
@@ -108,10 +113,14 @@ pub fn run_status(args: &StatusArgs, tty: Tty, out: &mut dyn Write, err: &mut dy
         "relay_opened": relay_opened(),
         "relay_rank": crate::relay_rank::status_value(),
         // Of a run to github.com:22, the target of a rank with no --target: status has none.
-        "relay_order": podssh_relay::rank_list::order_now(
-            podssh_relay::relay::default_relay_host(),
-            &crate::relay_rank::reference_target()
-        ),
+        // A list that the user named runs in the order named, as `relay info` and `doctor` say (T-1281).
+        "relay_order": match relays.explicit {
+            true => "named",
+            false => podssh_relay::rank_list::order_now(
+                podssh_relay::relay::default_relay_host(),
+                &crate::relay_rank::reference_target()
+            ),
+        },
         "relay_rank_auto": crate::relay_rank_auto::status_value(),
         "open_files": open_files(),
         "pairs": pairs_state(),

@@ -246,3 +246,15 @@ fn a_later_podssh_s_word_or_field_lets_nobody_in_and_a_wrong_form_is_refused() {
         assert!(why.contains(says), "{why}");
     }
 }
+
+/// A word of `ssh` given twice, and `Root` (an account, not uid 0), are
+/// said by the owner's check and refused by none (T-1281).
+#[test]
+fn a_repeated_ssh_word_and_root_with_a_capital_are_said() {
+    let doc = doc_with(None);
+    let set = json!({"rules": [{"from": ["laptop"], "to": ["lab"], "ssh": ["bob", "bob", "Root", "root"]}]});
+    let (_, said) = policy::checked(&set, &doc).unwrap();
+    let has = |part: &str| said.iter().any(|line| line.starts_with("rule 1: the \"ssh\" word") && line.contains(part));
+    assert!(has("\"bob\" is given twice") && has("\"Root\": account names are case-sensitive"), "{said:?}");
+    assert_eq!(said.len(), 2, "root is the word, and each other word is once: {said:?}");
+}

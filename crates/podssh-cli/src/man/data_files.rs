@@ -78,7 +78,11 @@ pub fn files() -> Vec<(Vec<String>, String)> {
                  ({}), which a run whose resolver fails asks before DNS over HTTPS. It holds the key exchange \
                  group that each TLS server took ({}), which the next run offers first. It holds the \
                  lists of Encrypted Client Hello that a run read ({}), so that the next run reads no record. \
-                 For each host \
+                 It holds the rank of the relay hosts (relay-rank.json), which podssh relay rank and a session's \
+                 background make. It holds the relay hosts that a run tried and why they failed (relay-failures.json), \
+                 and how often each host opened (relay-rates.json). For each relay host that you named, it holds \
+                 the offer of the resumable layer (relay-offer-HOST-PORT.json). It holds the first names of each \
+                 host's last key exchange offer ({}), for a guess. For each host \
                  that took a key, it holds that key's fingerprint by a hash of its host key and the user ({}): the \
                  next login sends that key's signature in its first request, with no query before it. It does so \
                  when the key is a file that opens with no question and is not RSA or a security key's. Neither \
@@ -106,6 +110,7 @@ pub fn files() -> Vec<(Vec<String>, String)> {
                 podssh_relay::addresses::FILE,
                 podssh_relay::tls_groups::FILE,
                 podssh_ws::ech::LISTS_FILE,
+                podssh_ssh::kex_first::FILE,
                 podssh_ssh::accepted::FILE,
                 // A pair's label is lower case alone, so the file of the label
                 // `label` stands for the placeholder.
@@ -336,8 +341,8 @@ pub fn files() -> Vec<(Vec<String>, String)> {
             } else {
                 vec!["$XDG_CONFIG_HOME/podssh/settings".to_string(), crate::settings::BESIDE_BINARY.to_string()]
             },
-            "podssh's own settings: RelayHost, RelayAddr (each line adds), RelayFailover, CaFile, SessionLog, \
-             Forwarder, ForwarderFallback; DoctorJobs (the sections of podssh doctor at once), RelayKeys (the keys of \
+            "podssh's own settings: RelayHost, RelayAddr (each line adds), RelayFailover, RelayRank (as PODSSH_RELAY_RANK), CaFile, SessionLog, \
+             Direct (as PODSSH_DIRECT), Forwarder, ForwarderFallback; DoctorJobs (the sections of podssh doctor at once), RelayKeys (the keys of \
              a signed list of relay deployments; each line adds), ECH (as PODSSH_ECH), AccessHost (each line \
              adds), AccessClientIdFile and AccessClientSecretFile (see podssh pipe). Title is the name of a run in the \
              background in a list of processes, as PODSSH_TITLE. NetUrl and NetOwner are \
