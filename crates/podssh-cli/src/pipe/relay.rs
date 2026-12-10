@@ -95,7 +95,7 @@ pub async fn open(road: &Road<'_>, host: &str, port: u16, say: &mut dyn FnMut(&s
     match crate::http_road::after_relay_end(&failure, road.relays, road.trust, (host, port), say).await {
         Some(Ok((end, _host))) => Ok(end),
         Some(Err(code)) => Err(code),
-        None => Err(crate::proxy::sysexit(failure.last())),
+        None => Err(crate::cleartext_end::code(&failure)),
     }
 }
 

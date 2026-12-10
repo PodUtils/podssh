@@ -442,11 +442,9 @@ async fn session(
     let target = &podssh_ws::dial::authority(host, port);
     let request = Request { relays: road.relays, path, trust: road.trust, target, rounds: 1, failover: road.failover };
     let heard = podssh_relay::open::Heard::default();
-    let mut notes_said: Vec<String> = Vec::new();
     let opened = crate::send_notes::said(
         |notes| async move { crate::h2_road::open(&request, &mut |n: &str| crate::send_notes::send(&notes, n)).await },
         &mut |note: &str| {
-            notes_said.push(note.to_string());
             let _ = writeln!(err, "podssh: {}", heard.say(note, true));
         },
     )
@@ -465,7 +463,7 @@ async fn session(
         }
         Err(failure) => {
             // The cleartext road's answer about the target ends the run (T-1195).
-            let (lines, code, answered) = crate::cleartext_end::settle(&failure, &notes_said, &heard, target);
+            let (lines, code, answered) = crate::cleartext_end::settle(&failure, &heard, target);
             for line in lines {
                 let _ = writeln!(err, "podssh: {line}");
             }

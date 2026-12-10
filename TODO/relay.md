@@ -9149,6 +9149,74 @@ Since `v0.92.0`, `pod-relay`'s cleartext road gives a `Tried` with `road: Road::
 
 Read the attempt of the cleartext road from `Failure::attempts` by its `road`, and drop the note's parse; check each match on `failure.last()` against a failure whose last attempt is the cleartext road's, in one table test.
 
+## Decision
+
+One rule classes a failed open, `cleartext_end::cause` (`crates/podssh-cli/src/cleartext_end.rs`): the last attempt of
+`Road::Cleartext` whose error is the relay's answer to the upgrade (`OpenError::Connect` with `ConnectError::Refused`, the
+set that the note's parse read), else the TLS road's last attempt, else `Failure::last()`. `cleartext_end::code` is
+`proxy::sysexit` of it. So a run where the cleartext road reached the relay is classed by the relay's answer (T-1195's
+rule, now from the type), and a run where it reached no relay (a mint cut or silent, a bound, a proxy's refusal of its
+CONNECT) keeps the TLS road's class, as before `v0.92.0` gave that road's attempts. Each place that classed a run by
+`failure.last()` takes it: `proxy` (`settle`), `ssh`'s transport, `pipe`'s `relay:` and its gateway's status, `chat`'s IRC
+road, and the resumable layer's two ends. `http_road::refused_at` reads the TLS road's attempts alone: the HTTP road goes
+over TLS, and a refusal on the way of the cleartext road's upgrade says nothing of it. `proxy`'s `answered` after a
+relay's answer is `forwarder::fallback::about_the_target` of that answer, as T-1195 classed the rebuilt refusal.
+
+Lost: `failure.last()` as it is now at each place (the cleartext road's mint with no answer would class nothing new, but
+a proxy's 407 or 403 to its upgrade's CONNECT would give 77 where the TLS road's failure gives 69, and the gateway's 504
+of a TLS bound would become 502); the relay's answer at a later host only, by order (of two deployments, a host whose
+mint was cut after one whose relay answered would hide the answer, which the note's parse found); a `Failure` of the TLS
+attempts alone for the lines (`OpenError` is not `Clone`, `TokenError` is not, so each of six callers would have to give
+up its `Failure`). The lines of a failure stay the crate's: where the cleartext road reached no relay, `proxy`'s end
+names the TLS failure last as `HOST: LINE`, the crate's form of a failure of two attempts, since `v0.92.0`; the
+cleartext attempt is noted (`Tried::noted`), so a shown note is not said again. Where that attempt was a proxy's 407,
+its hint ("the proxy does not allow connections to the relay") ends the lines, also the crate's.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib cleartext_end`; `--test relay_serve_cleartext`; the table of the class of a failed open.
+
+```
+cargo test -p podssh-cli --lib cleartext_end
+cargo test -p podssh-relay --features serve --test relay_serve_cleartext
+```
+
+## Correction
+
+Read at `db78017c` (the take of `v0.92.0`): the take already moved two things that the Premise does not name.
+`cleartext_end::of` said the first road with `failure.last()`, which since `v0.92.0` is the cleartext road's attempt where
+that road ran: its first line named the relay's refusal twice, not the TLS failure. And `http_road::refused_at` read each
+attempt, so a refusal on the way of the cleartext road's upgrade (a proxy's page, 403 or 426) sent the HTTP road, over
+TLS, to a host whose TLS had failed. `forwarder::fallback::answered` and `pipe`'s gateway read the cleartext road's
+answer now too: the first as T-1195 wants it (no forwarder after the relay answered about the target), the second classed
+by `cause`. The Prove's `--test relay_serve_cleartext` is podssh-relay's, with its feature `serve`.
+
+## Done
+
+Draft, UNVERIFIED (2026-12-10, a drafting agent, no build). `crates/podssh-cli/src/cleartext_end.rs`: no `MARK` and no
+parse of a note; `answer` finds the cleartext road's attempt where the relay answered, `cause` and `code` class a failed
+open, `of` says the TLS road's last attempt as the first road, `settle` takes no notes. `crates/podssh-cli/src/cleartext_end_tests.rs`
+(new): one table of eleven failures (the TLS road alone, its upgrade refused on the way; the cleartext road's 502, 403 of
+the policy, 400 of port 25, 403 with no body, a mint cut, a silent mint, the host's bound, a proxy's 407, and a 502 at one
+deployment before a cut at another), each row with `proxy`'s last line, its code, `answered`, each command's code, the
+gateway's status and the HTTP road's host. `crates/podssh-cli/src/proxy.rs` (no `notes_said`),
+`crates/podssh-cli/src/ssh/transport.rs`, `crates/podssh-cli/src/pipe/relay.rs`, `crates/podssh-cli/src/pipe/gateway.rs`
+(`relay_status` is `pub(crate)`), `crates/podssh-cli/src/chat/irc.rs`, `crates/podssh-cli/src/relay_layer.rs`,
+`crates/podssh-cli/src/relay_layer/ssh.rs`: `cleartext_end::code` or `cause` in the place of `failure.last()`. `crates/podssh-cli/src/http_road.rs`:
+`refused_at` reads the TLS road alone. `crates/podssh-cli/src/forwarder/fallback.rs`: `about_the_target` is public.
+`crates/podssh-relay/tests/relay_serve_cleartext.rs`: the first test opens once more to a closed port, and the failure's
+last attempt is the cleartext road's 502, noted, after the TLS road's. The main session runs:
+
+```
+cargo todo remap crates/podssh-cli/src/cleartext_end.rs crates/podssh-cli/src/proxy.rs crates/podssh-cli/src/ssh/transport.rs crates/podssh-cli/src/pipe/relay.rs crates/podssh-cli/src/pipe/gateway.rs crates/podssh-cli/src/chat/irc.rs crates/podssh-cli/src/relay_layer.rs crates/podssh-cli/src/relay_layer/ssh.rs crates/podssh-cli/src/http_road.rs crates/podssh-cli/src/forwarder/fallback.rs crates/podssh-relay/tests/relay_serve_cleartext.rs
+cargo test -p podssh-cli --lib cleartext_end
+cargo test -p podssh-cli --lib forwarder::fallback
+cargo test -p podssh-cli --lib pipe::gateway
+cargo test -p podssh-cli --lib http_road
+cargo test -p podssh-cli --test proxy_exit
+cargo test -p podssh-relay --features serve --test relay_serve_cleartext
+cargo clippy -p podssh-cli -p podssh-relay --features podssh-relay/serve --all-targets -- -D warnings
+python scripts/check-repo.py; cargo todo check
+```
+
+Results: UNVERIFIED. Then `cargo todo set T-1246 done`, and the row of `docs/STATUS.md`.

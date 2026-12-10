@@ -252,7 +252,7 @@ async fn reach_road(resolved: &Resolved, skip: usize, log: &Arc<Log>) -> Result<
                     let not = NotReached {
                         // Each host that a note named is not said again (T-1126).
                         lines: heard.words(&failure, &target),
-                        code: crate::proxy::sysexit(failure.last()),
+                        code: crate::cleartext_end::code(&failure),
                     };
                     let answered = crate::forwarder::fallback::answered(&failure);
                     // Offline, neither the direct road nor a forwarder may connect.

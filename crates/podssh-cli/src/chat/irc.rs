@@ -161,7 +161,7 @@ async fn connect(ready: &Ready) -> Result<Box<dyn Bytes>, Unreached> {
             podssh_relay::open(&request, &mut |note: &str| podssh_ssh::err_line!("podssh chat: {target}: {note}"))
                 .await
                 .map_err(|failure| {
-                    let code = crate::proxy::sysexit(failure.last());
+                    let code = crate::cleartext_end::code(&failure);
                     let why = podssh_ws::text::plain(&failure.lines(target).join("; "));
                     if code == EX_UNAVAILABLE {
                         Unreached::Again(why)
