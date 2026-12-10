@@ -301,7 +301,8 @@ async fn long_rows(sftp: &Sftp, rows: &[&Row], flags: Flags, own: bool, out: &mu
         let (uid, gid) = (row.attrs.uid.unwrap_or(0), row.attrs.gid.unwrap_or(0));
         let user = names.as_ref().and_then(|n| n.users.get(&uid)).map(String::as_str);
         let group = names.as_ref().and_then(|n| n.groups.get(&gid)).map(String::as_str);
-        let _ = writeln!(out, "{}", long::long_line(&text::escaped(&row.shown), &row.attrs, flags.si, user, group, now));
+        let _ =
+            writeln!(out, "{}", long::long_line(&text::escaped(&row.shown), &row.attrs, flags.si, user, group, now));
     }
 }
 

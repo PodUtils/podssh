@@ -125,10 +125,7 @@ pub(super) async fn check(report: &mut Report<'_>, relays: &RelayList, trust: &T
 /// serves the reverse road; and what its TLS handshake met, for the
 /// diagnosis (T-487); and whether a TLS hello went to the host at all, which
 /// a dial that failed (a proxy's refusal of CONNECT) never sent (T-1287).
-async fn health(
-    relay: &Relay,
-    trust: &Trust,
-) -> (Result<(String, Option<String>, Option<bool>), String>, Met, bool) {
+async fn health(relay: &Relay, trust: &Trust) -> (Result<(String, Option<String>, Option<bool>), String>, Met, bool) {
     let host = &relay.host;
     match podssh_relay::health::fetch(relay, trust, &ProxyChoice::FromEnvironment, TIMEOUT).await {
         Ok(found) => {

@@ -271,7 +271,15 @@ mod tests {
     /// them; `~user` and a `~` in the middle stay as typed (T-1291).
     #[test]
     fn a_leading_tilde_is_the_login_directory() {
-        for (typed, path) in [("~", ""), ("~/", ""), ("~/x", "x"), ("~/a/b/", "a/b/"), ("~user/x", "~user/x"), ("a/~/x", "a/~/x"), ("/~/x", "/~/x")] {
+        for (typed, path) in [
+            ("~", ""),
+            ("~/", ""),
+            ("~/x", "x"),
+            ("~/a/b/", "a/b/"),
+            ("~user/x", "~user/x"),
+            ("a/~/x", "a/~/x"),
+            ("/~/x", "/~/x"),
+        ] {
             assert_eq!(parse(&format!("host:{typed}"), false), Ok(remote(None, "host", path)), "{typed}");
         }
         let uri = parse("scp://host/~/x", false).unwrap();
