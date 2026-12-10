@@ -30,10 +30,11 @@ concurrency:
 
 env:
   # Itsusinn/tuic, GPL-3.0; the server's static musl build. The digest is
-  # the one that GitHub's API gives for the asset (read 2026-11-12).
-  TUIC_RELEASE: "v2.0.0-dev10"
+  # the one that GitHub's API gives for the asset, and the one of a download
+  # (read 2026-12-10); upstream removed its dev pre-releases then.
+  TUIC_RELEASE: "v2.2.0"
   TUIC_ASSET: "tuic-server-x86_64-linux-musl"
-  TUIC_SHA256: "d2c76a3bd4fbd32b209d4f29bbf76dcb80b4c7d25ae8ef1a8b5130e0364c498a"
+  TUIC_SHA256: "5e4f3594d784e55a13b96f52c7231aa0998dcf59fb21d88bccd591fa3a7b0f1b"
 
 jobs:
   interop:
