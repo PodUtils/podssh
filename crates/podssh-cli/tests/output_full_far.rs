@@ -146,6 +146,33 @@ fn each_verb_of_a_server_says_once_that_its_output_could_not_be_written() {
     assert!(!home.join("up2").exists(), "a dry run changes nothing");
 }
 
+/// T-1291: `each` with a closed stdout (`>&-`) says so once and exits 74, with
+/// or without `--json`; a host's own status stays.
+#[test]
+fn each_with_a_closed_stdout_says_so_and_exits_74() {
+    if ssh_harness::sftp::server_path().is_none() {
+        eprintln!("did not run: no sftp-server here; PODSSH_TEST_SFTP_SERVER names one");
+        return;
+    }
+    let home = scratch("each_closed");
+    let (_runtime, port) = server(&home);
+    let host = format!("u@127.0.0.1:{port}");
+    for (extra, code) in [(vec![], 74), (vec!["--json"], 74)] {
+        let mut words = vec!["--direct"];
+        words.extend(extra);
+        words.extend([host.as_str(), "--", "greet"]);
+        let inner = podssh(&home, &["each"], &words);
+        // The shell closes stdout for the child (`>&-`).
+        let mut cmd = Command::new("sh");
+        cmd.arg("-c").arg(r#"exec "$0" "$@" >&-"#).arg(inner.get_program()).args(inner.get_args());
+        clean(&mut cmd, &home);
+        let out = cmd.stderr(Stdio::piped()).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(code), "{words:?}: {err}");
+        assert!(err.contains("podssh each: the output could not be written: stdout is closed"), "{err}");
+    }
+}
+
 #[test]
 fn a_job_that_started_is_named_when_stdout_cannot_take_its_id() {
     let far = job_harness::Far::new("full", plain_path(), None);

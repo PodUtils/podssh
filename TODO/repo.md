@@ -9643,3 +9643,91 @@ Each line made true, or the manual moved to the code where the code is right; it
 ## Prove
 
 `cargo test -p podssh-cli --lib` and the CLI tests of each item (`--test each`, `--test job`, `--test cp`, `--test sftp`, `--test run`).
+
+## Decision
+
+2026-12-10, a draft (no build): each item read at its code, then made true; where the code was right, the manual moved.
+
+1. **Code and manual.** A reader that went away (EPIPE, `| head -c0`) is no failure for any command (`output.rs`:
+   `failed`), so `each` keeps 0 and the manual says so (`man/notes_each.rs`); the help never promised 74 for it. A
+   closed stdout (`>&-`) was the real defect: the runtime puts `/dev/null` there, so the write succeeded. `each::out::writer`
+   and `--json`'s record now ask `output::stdout_closed()` and say "the output could not be written: stdout is closed",
+   74 where the hosts gave 0. Lost: *`each` exits 74 at EPIPE too*, which breaks `each ... | head` in every script and
+   the rule of `output.rs`.
+2. **Code.** At `--timeout` the last object is `{"event":"timeout","state":...,"status":null}` (`Sink::stopped`), never
+   `end`, which means that the job ended; exit 75 is unchanged. The manual says it. Lost: *`end` with `"state":"running"`*
+   (the state is unknown before the first read of `state`, so a word invented there would be false), and *a `timeout`
+   key on the `end` object* (a reader that stops at `end` would still take it for the job's).
+3. **Manual.** The code removes the temporary file on each failure that no new connection can mend (source changed 66,
+   full disk 73, unequal digests) and keeps it on a cut (a broken link, a spent session, SIGINT, SIGTERM): a part of a
+   source that changed is stale, and a full disk is not helped by keeping it. `man/notes.rs` and the comment of
+   `cp/transfer.rs` now say which; each case's line (names the part on a cut, none otherwise) stays true. Lost: *keep
+   the part on every failure*: it would pile stale files on a full disk.
+4. **Manual.** The code spares the suffix only under `-b` (`clobber::protect` returns at once with no suffix); the text
+   of `-b` and the manual now say "with --delete, `-b` spares each name with the suffix; without `-b` it is deleted like
+   any other". Lost: *protect `NAME~` without `-b`*: a mirror would then keep any stale `~` file.
+5. **Code and manual.** `operand::home_relative`: a path that starts with `~` or `~/` is the login directory (`host:~`
+   is empty, `host:~/x` is `x`), for `host:path`, `node://` and `scp://host/~/x`; `~user` stays (no server is asked to
+   look a user up). OpenSSH's scp expands it by `expand-path@openssh.com`; the relative path reaches the same file on
+   the SFTP and the exec road. The manual says it.
+6. **Code.** The gauge counted a file done when its bytes all went (`finish`), before its digest was checked, so a copy
+   that restarted from byte 0 after unequal digests showed "1 of 2 files". `Run::open` and `Run::close` now count a
+   source once and take the count back when the same source begins again.
+7. **Code (the dry run), manual.** The real run is right: a name that is not UTF-8 is not copied (66 for `cp -r`), and
+   a command must not run on a project that lacks a file, so `run` ends 255 before it. The dry run was the lie: it
+   said `skip` and exited 0. Both dry branches (`tree_copy.rs`, `tree_down.rs`) now keep the `skip` line of the plan and
+   fail as the run does; `run --dry-run` therefore gives no plan and 255 with the file's line (its own line is now "the
+   dry run failed as said above"). Lost: *the run skips the name with a note and goes on* (consistent with the dry run,
+   but it runs a command on an incomplete project, and `cp -r`'s documented 66 would then differ).
+8. **Code (the words) and manual.** `-P 2222` stays a Tag, as OpenSSH takes it (`ssh -G -P 2222` prints `tag 2222`),
+   so a script that works there works here; a refusal (64) would break it for a note's sake. The note now says the
+   port stays what `-p` or the configuration gives, 22 with neither. Lost: *refuse an all-digit tag with 64*.
+9. **Code.** One function, `podssh_ws::text::escaped` (and `escaped_lines`, which keeps LF, tab and CR LF): each control
+   character (C0, DEL, C1) and each direction override is an escape, `\033` for ASCII as OpenSSH's sftp writes it (octal),
+   `\u{9b}` for the rest; a backslash is not doubled (Windows paths). Used by `cp::gauge::shown` (it wrote `?`), the
+   plan lines of `Planned::line`, `sftp ls` (short form, long form and the server's own line) and `Log::write` for
+   podssh's own lines (`prefix` true), which covers each failure and note of `cp`, `mv`, `scp` and `run`; a banner (no
+   prefix) was made safe by its caller. Lost: *`text::one_line`* (it drops the bytes and folds spaces, so two names
+   would read alike), and *escaping in each `format!` of `cp`* (91 places).
+10. **Manual.** `--speed` below about 5e-20 (where `Duration` fails) stays the refusal (64); a larger one plays and
+    waits as long as it says (1e-12 is a wait of 30,000 years, which the user asked for, and Ctrl-C ends it). Lost: *a
+    ceiling of a day or a year for a wait*, which would refuse a slow playback that is legal.
+11. **Code.** The master answered `AliveCheck` while its connection was closed and its loop had not left: it now
+    answers `Failure` ("the master's connection is closed, and it is ending") when `handle.is_closed()`, so `mux check`
+    says no answer. The window is short, so no test pins it (a test would fail at random); UNVERIFIED by a run.
+
+## Correction
+
+Item 1's premise: EPIPE and `| head -c0` give 0 by the rule of `output.rs`, not by a fault; the closed stdout (`>&-`)
+alone was one. Item 3's premise: "a failure after the first byte keeps the part" was the manual's wrong sentence; the
+code keeps it for a cut only.
+
+## Done
+
+2026-12-10, Draft, UNVERIFIED: nothing was built or run. Commit "DRAFT T-1291" on branch `w-t1291`.
+
+Files: `crates/podssh-ws/src/text.rs` (`escaped`, `escaped_lines`, a table test), `crates/podssh-ssh/src/log.rs`
+(`write` escapes podssh's own lines), `crates/podssh-ssh/src/mux/master.rs`, `crates/podssh-cli/src/`:
+`each/out.rs`, `each/mod.rs`, `job/follow.rs` (`stopped`, a test), `job/mod.rs`, `cp/operand.rs` (`home_relative`, a
+table test), `cp/gauge.rs` (`Run::open/close`, a test), `cp/dry.rs`, `cp/transfer.rs`, `cp/tree_copy.rs`,
+`cp/tree_down.rs`, `run_cmd/dry.rs`, `sftp/listing.rs` (a test), `refuse.rs`, `flags/copy.rs`, `man/notes.rs`,
+`man/notes_each.rs`, `man/notes_job.rs`, `man/notes_play.rs`, `man/notes_run.rs`, `man/notes_ssh_more.rs`;
+`crates/podssh-cli/tests/job_far.rs`, `tests/output_full_far.rs` (`each` with `>&-`).
+
+The main session runs, then fills in each UNVERIFIED and closes the entry (`cargo todo set T-1291 done`):
+
+1. `cargo test -p podssh-ws --lib text`; `cargo test -p podssh-ssh --lib`; `cargo test -p podssh-cli --lib` (gauge,
+   operand, job::follow, sftp::listing, man tests: sentence length, flag parity of `-b`'s row, `check-repo`'s help
+   checks).
+2. `cargo test -p podssh-cli --test job_far --test output_full_far --test cp_tree --test cp_tree_failures
+   --test cp_tree_dry --test cp_exec --test binary_streams --test sftp --test run --test mux`; a dry-run test that
+   expected exit 0 with a `skip` of a name that is not UTF-8 or of a directory that was "not listed" now sees 66 (255
+   for `run`): that is the Decision's item 7, not a defect.
+3. By hand: `podssh each ... >&-` gives 74; `cp a 'host:~/x'` makes `x` in the login directory; a name with ESC in
+   `sftp ls` and in a `cp` failure line shows `\033`; `-P 2222` on `ssh` says the port stays.
+4. `podssh man --llms index` and `podssh man --llms full` (the manual changed: `llms.txt`, `llms-full.txt`), then
+   `python scripts/check-repo.py` and `cargo todo check`.
+5. Risks to compile: `Run`'s new field in `cp/gauge.rs` (`Default::default()` for the `HashSet`); `use podssh_ws::text`
+   in `sftp/listing.rs` beside local variables named `text`; `tests/output_full_far.rs`'s `for (extra, code) in
+   [(vec![], 74), (vec!["--json"], 74)]` (type of the first `vec![]`); `Message::Failure` in `mux/master.rs` as a match
+   arm with a guard before the arm without one; `Log::write` now allocates for each own line. Item 11 has no test.

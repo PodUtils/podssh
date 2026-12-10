@@ -41,7 +41,8 @@ pub const JOB: &[&str] = &[
      the output stopped, with no byte twice. A dead link is found within 30 s, as for each call. --from-end starts \
      at the size of the output then. --jsonl writes one JSON object for each line, \
      {\"event\":\"line\",\"text\":...}, or \"base64\" for bytes that are not UTF-8, then \
-     {\"event\":\"end\",\"state\":...,\"status\":...}. A reader that went (| head) ends it, with 0.",
+     {\"event\":\"end\",\"state\":...,\"status\":...}. At --timeout the last object is \
+     {\"event\":\"timeout\",\"state\":...,\"status\":null} instead, for the job has not ended. A reader that went (| head) ends it, with 0.",
     "podssh job submit HOST -- COMMAND queues the command on the host and prints its ID; a runner in the host's \
      tmux, podssh-runner, starts the oldest queued job while fewer jobs run there than the slots. --slots N sets the \
      slots, 1 to 64; they stay for the next submits, and are 1 until one sets them. The name of the runner's session \

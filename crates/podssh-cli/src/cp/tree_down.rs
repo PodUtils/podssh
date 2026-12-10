@@ -156,9 +156,11 @@ pub(super) async fn down(
             Item::Special { rel, kind } => skipped(outcome, log, remote_join(&src.path, rel), *kind, tree.dry_run),
             Item::Skip { rel, why } => {
                 let from = remote_join(&src.path, rel);
+                // A dry run says the skip in its plan, and fails as the run
+                // would: a plan that exits 0 for a run that ends 66 or 255
+                // is no plan of it (T-1291).
                 if tree.dry_run {
-                    outcome.planned.push(Planned::skip(from, why.clone()));
-                    continue;
+                    outcome.planned.push(Planned::skip(from.clone(), why.clone()));
                 }
                 clean = false;
                 let fault = if why.starts_with("refused") { Fault::SessionFault } else { Fault::NoInput };

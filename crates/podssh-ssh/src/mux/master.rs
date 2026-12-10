@@ -224,6 +224,11 @@ impl Job<'_> {
     /// what the client asked to hear ([`LOST_EXT`], [`UNWRITTEN_EXT`]).
     async fn answer(&self, request: Message, stream: &mut UnixStream, told: Told) -> bool {
         let reply = match request {
+            // A master whose connection is gone is ending, though its loop has
+            // not left yet: `check` must not say it runs (T-1291).
+            Message::AliveCheck { rid } if self.handle.is_closed() => {
+                Message::Failure { rid, reason: "the master's connection is closed, and it is ending".into() }
+            }
             Message::AliveCheck { rid } => Message::Alive { rid, pid: std::process::id() },
             Message::Terminate { rid } => {
                 if !self.confirm(&format!("Terminate shared connection to {}? ", self.host)).await {

@@ -14,6 +14,7 @@ use std::collections::BTreeSet;
 use std::io::Write;
 
 use podssh_ssh::sftp::{long, FileAttributes, Names, Sftp};
+use podssh_ws::text;
 
 use super::commands;
 use crate::cp::transfer::{self, Failed, Side};
@@ -271,7 +272,7 @@ fn columns(rows: &[&Row], m: usize, flags: Flags, width: usize, out: &mut dyn Wr
     };
     let mut c = 1;
     for row in rows {
-        let _ = write!(out, "{}", padded(&row.shown, space));
+        let _ = write!(out, "{}", padded(&text::escaped(&row.shown), space));
         if c >= columns {
             let _ = writeln!(out);
             c = 1;
@@ -294,13 +295,13 @@ async fn long_rows(sftp: &Sftp, rows: &[&Row], flags: Flags, own: bool, out: &mu
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
     for row in rows {
         if own && !row.longname.is_empty() {
-            let _ = writeln!(out, "{}", row.longname);
+            let _ = writeln!(out, "{}", text::escaped(&row.longname));
             continue;
         }
         let (uid, gid) = (row.attrs.uid.unwrap_or(0), row.attrs.gid.unwrap_or(0));
         let user = names.as_ref().and_then(|n| n.users.get(&uid)).map(String::as_str);
         let group = names.as_ref().and_then(|n| n.groups.get(&gid)).map(String::as_str);
-        let _ = writeln!(out, "{}", long::long_line(&row.shown, &row.attrs, flags.si, user, group, now));
+        let _ = writeln!(out, "{}", long::long_line(&text::escaped(&row.shown), &row.attrs, flags.si, user, group, now));
     }
 }
 
@@ -387,5 +388,16 @@ mod tests {
         let mut out = Vec::new();
         columns(&refs, 100, Flags::default(), 80, &mut out);
         assert_eq!(String::from_utf8(out).unwrap(), format!("{:<80}\n{:<80}\n{:<80}\n", "alpha", "b", "gamma"));
+    }
+
+    /// T-1291: a name with control bytes is written as escapes in each form
+    /// of a listing, as OpenSSH's sftp writes it.
+    #[test]
+    fn a_name_with_control_bytes_reaches_no_terminal() {
+        let rows = [row("a\x1b[2Jb", 0, 0)];
+        let refs: Vec<&Row> = rows.iter().collect();
+        let mut short = Vec::new();
+        columns(&refs, 8, Flags::parse("1"), 80, &mut short);
+        assert_eq!(String::from_utf8(short).unwrap(), "a\\033[2Jb\n");
     }
 }

@@ -138,9 +138,21 @@ pub fn parse(text: &str, windows: bool) -> Result<Operand, String> {
         user: user.map(str::to_string),
         host: host.to_string(),
         port: None,
-        path: path.to_string(),
+        path: home_relative(path),
         node: false,
     }))
+}
+
+/// A path that starts with `~` or `~/` names the login directory, as OpenSSH's
+/// scp expands it (T-1291): `~/x` is `x`, which the server reads from there,
+/// and `~` alone is the login directory (empty). `~user` stays as it is: no
+/// server is asked to look a user up.
+pub(super) fn home_relative(path: &str) -> String {
+    match path.strip_prefix('~') {
+        Some("") => String::new(),
+        Some(rest) if rest.starts_with('/') => rest.trim_start_matches('/').to_string(),
+        _ => path.to_string(),
+    }
 }
 
 /// `[user@]NAME[/ROUTE][:path]` after `node://` (T-296): the user ends at
@@ -163,7 +175,7 @@ fn node(text: &str, rest: &str) -> Result<Remote, String> {
         user: user.map(str::to_string),
         host: name.to_string(),
         port: None,
-        path: path.to_string(),
+        path: home_relative(path),
         node: true,
     })
 }
@@ -210,7 +222,7 @@ fn uri(text: &str, rest: &str) -> Result<Remote, String> {
     // The `/` after the host ends it; what follows is relative to the login
     // directory, and a second `/` makes it absolute.
     let path = match after.strip_prefix('/') {
-        Some(path) => decode(path)?,
+        Some(path) => decode(path).map(|p| home_relative(&p))?,
         None if after.is_empty() => String::new(),
         None => return Err(format!("{text:?} has {after:?} after its host")),
     };
@@ -253,6 +265,17 @@ mod tests {
             path: path.into(),
             node: false,
         })
+    }
+
+    /// `~` and `~/x` name the login directory, as OpenSSH's scp expands
+    /// them; `~user` and a `~` in the middle stay as typed (T-1291).
+    #[test]
+    fn a_leading_tilde_is_the_login_directory() {
+        for (typed, path) in [("~", ""), ("~/", ""), ("~/x", "x"), ("~/a/b/", "a/b/"), ("~user/x", "~user/x"), ("a/~/x", "a/~/x"), ("/~/x", "/~/x")] {
+            assert_eq!(parse(&format!("host:{typed}"), false), Ok(remote(None, "host", path)), "{typed}");
+        }
+        let uri = parse("scp://host/~/x", false).unwrap();
+        assert!(matches!(uri, Operand::Remote(r) if r.path == "x"));
     }
 
     #[test]
