@@ -167,15 +167,10 @@ pub fn without(text: &str, name: &str) -> (String, Option<Share>) {
     (out, gone)
 }
 
-/// A refusal of the shared reader without its hint at `<(...)`: a node reads
-/// its share file for each session, so a pipe or a link of a process
-/// substitution is no way out here (T-1199).
-pub(crate) fn plain(why: String) -> String {
-    const HINT: &str = "(a process substitution, <(...), gives a";
-    let Some(start) = why.find(HINT) else { return why };
-    let Some(len) = why[start + HINT.len()..].find(')') else { return why };
-    let end = start + HINT.len() + len + 1;
-    format!("{}{}", why[..start].trim_end(), &why[end..])
+/// The share file as the shared reader reads it, with no hint at `<(...)`: a node reads its share
+/// file for each session, so a pipe or a link of a process substitution is no way out here (T-1199).
+fn read_plain(path: &Path) -> Result<Option<String>, String> {
+    pod_core::files::read_own_with(path, Others::Read, pod_core::files::Hint::None)
 }
 
 /// The file of `place` now, as the node reads it for each session: its path
@@ -183,11 +178,11 @@ pub(crate) fn plain(why: String) -> String {
 /// allowlist is: it names what the node dials.
 pub fn read(place: &Place) -> Result<Option<(PathBuf, String)>, String> {
     match place {
-        Place::File(path) => Ok(cache::read_own(path, Others::Read).map_err(plain)?.map(|text| (path.clone(), text))),
+        Place::File(path) => Ok(read_plain(path)?.map(|text| (path.clone(), text))),
         Place::Cache(name) => {
             for dir in cache::candidate_dirs() {
                 let path = dir.join(name);
-                if let Some(text) = cache::read_own(&path, Others::Read).map_err(plain)? {
+                if let Some(text) = read_plain(&path)? {
                     return Ok(Some((path, text)));
                 }
             }
@@ -207,7 +202,7 @@ pub fn edit<T>(
 ) -> Result<(PathBuf, T), Refusal> {
     let path = write_path(place)?;
     let _held = hold(&path)?;
-    let text = cache::read_own(&path, Others::Read).map_err(|why| Refusal::config(plain(why)))?.unwrap_or_default();
+    let text = read_plain(&path).map_err(Refusal::config)?.unwrap_or_default();
     let (next, said) = change(&text)?;
     if let Some(next) = next {
         let note =

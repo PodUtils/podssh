@@ -8958,3 +8958,9 @@ Call `read_own_with(.., Hint::None)` and drop `plain`; the lines stay word for w
 ## Prove
 
 `cargo test -p podssh-cli --lib share`.
+
+## Done
+
+Draft, UNVERIFIED. Files: `crates/podssh-cli/src/share/file.rs` (`plain` is gone; `read_plain` calls `pod_core::files::read_own_with(path, Others::Read, Hint::None)` at the three callers), `crates/podssh-cli/src/share/tests.rs` (the table test of `plain` is now a test through the reader on a real symbolic link and a FIFO, Unix only, with the words of the old lines: "PATH is a symbolic link, which is not followed here: name a regular file" and "PATH is not a regular file: name one").
+
+For the main session: `cargo test -p podssh-cli --lib share`; `cargo todo remap crates/podssh-cli/src/share/file.rs crates/podssh-cli/src/share/tests.rs`; `cargo todo check`. UNVERIFIED: that `libc::mkfifo` is reachable in the test (libc is a Unix dependency of podssh-cli); that `podssh_relay::cache::Others` is the type `pod_core::files::Others` (it is a re-export at `crates/podssh-relay/src/cache.rs:44`).
