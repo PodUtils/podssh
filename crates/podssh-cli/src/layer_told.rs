@@ -141,6 +141,36 @@ pub(crate) fn amount(bytes: u64) -> String {
 mod tests {
     use super::*;
 
+    /// The layer's ends, as `proxy` in the layer reads them (T-1250): a
+    /// `CLOSE` with no reason is the session's own end (0), and one with a
+    /// reason is the far end's abnormal end, said in its words (69). A far
+    /// end whose target failed must give its reason: one with none reads as
+    /// a clean end, which a client cannot tell apart.
+    #[test]
+    fn a_close_with_a_reason_is_said_and_one_with_none_is_a_clean_end() {
+        use podssh_relay::session::{Ended, GaveUp, GiveUp};
+        let gave = GaveUp { cause: GiveUp::WindowEnded, reason: "no link within 10 min".into() };
+        let cases: Vec<(End, Option<&str>)> = vec![
+            (End::Closed(String::new()), None),
+            (End::LocalEnd, None),
+            (
+                End::Closed("target read failed: Connection reset by peer".into()),
+                Some("the far end ended the session: target read failed: Connection reset by peer"),
+            ),
+            (
+                End::Closed("the relay could not reach its target: refused".into()),
+                Some("the far end ended the session: the relay could not reach its target: refused"),
+            ),
+            (End::GaveUp(gave), Some("the session could not go on: no link within 10 min")),
+        ];
+        for (end, want) in cases {
+            let shown = format!("{end:?}");
+            let said = ended_words(Outcome::Layer(Ended { end, received: 0, sent: 0 }));
+            assert_eq!(said.as_deref(), want, "{shown}");
+        }
+        assert_eq!(ended_words(Outcome::Plain(None)), None);
+    }
+
     #[test]
     fn the_client_s_closed_line_goes_only_after_a_road_s_cause() {
         let closed = vec!["127.0.0.1:2299: the connection closed unexpectedly".to_string()];
