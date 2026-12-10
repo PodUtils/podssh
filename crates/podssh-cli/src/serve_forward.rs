@@ -188,6 +188,9 @@ impl Forward {
                     let _ = ready.send(Ok(()));
                 }
             }
+            if crate::relay_reverse_host::is_crate_line(&line) {
+                return;
+            }
             podssh_ssh::err_line!("podssh serve: {label}: {line}");
         };
         let mut config = NodeConfig {
@@ -202,7 +205,8 @@ impl Forward {
             say: Some(&say),
         };
         let exit = reverse::run(&mut config, handler, &mut stop).await;
-        let why = ended(&exit);
+        let (no_road, host) = (matches!(exit, Exit::NoReverseRoad(_)), config.pair.relay.host.clone());
+        let why = ended(&exit).map(|why| crate::relay_reverse_host::end_words(no_road, why, &host));
         match ready.lock().ok().and_then(|mut r| r.take()) {
             Some(ready) => {
                 let _ = ready.send(Err(why.unwrap_or_else(|| "the forward stopped".into())));

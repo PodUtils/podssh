@@ -290,15 +290,21 @@ pub(crate) async fn node_exit_why(
 }
 
 /// [`crate::node::ended`], with a diagnosed Cloudflare Access refusal in place
-/// of the generic pair refusal on [`podssh_relay::reverse::Exit::Forbidden`].
+/// of the generic pair refusal on [`podssh_relay::reverse::Exit::Forbidden`],
+/// and podssh's own line for `host` on a host with no reverse road (T-1276).
 pub(crate) fn ended_with(
     label: &str,
+    host: &str,
     exit: podssh_relay::reverse::Exit,
     access_why: Option<String>,
 ) -> Option<(crate::exitmap::Fault, String)> {
     match (exit, access_why) {
         (podssh_relay::reverse::Exit::Forbidden, Some(why)) => Some((crate::exitmap::Fault::Auth, why)),
-        (exit, _) => crate::node::ended(label, exit),
+        (exit, _) => {
+            let no_road = matches!(exit, podssh_relay::reverse::Exit::NoReverseRoad(_));
+            let said = crate::node::ended(label, exit)?;
+            Some((said.0, crate::relay_reverse_host::end_words(no_road, said.1, host)))
+        }
     }
 }
 
@@ -441,16 +447,16 @@ mod tests {
         assert!(unnamed_line.contains("HTTP 401)") && unnamed_line.contains(HOST_FLAG), "{unnamed_line}");
         assert!(unnamed_line.contains("AccessHost") && unnamed_line.contains(CLIENT_SECRET_FILE_ENV), "{unnamed_line}");
 
-        let (fault, why) = ended_with("box", Exit::Forbidden, Some(named_line.clone())).unwrap();
+        let (fault, why) = ended_with("box", "relay.test", Exit::Forbidden, Some(named_line.clone())).unwrap();
         assert_eq!((fault, fault.code(), why), (Fault::Auth, 77, named_line));
 
         // Without an Access diagnosis, Forbidden stays the pair's refusal (77).
-        let (fault, why) = ended_with("box", Exit::Forbidden, None).unwrap();
+        let (fault, why) = ended_with("box", "relay.test", Exit::Forbidden, None).unwrap();
         assert_eq!((fault, fault.code()), (Fault::Auth, 77));
         assert!(why.contains("the relay refused the pair (403)"), "{why}");
 
         // An expired pair stays PairExpired (77) and never blames Access.
-        let (fault, why) = ended_with("box", Exit::PairExpired, Some("ignored".into())).unwrap();
+        let (fault, why) = ended_with("box", "relay.test", Exit::PairExpired, Some("ignored".into())).unwrap();
         assert_eq!((fault, fault.code()), (Fault::PairExpired, 77));
         assert!(why.contains("the pair expired") && !why.contains("ignored"), "{why}");
     }

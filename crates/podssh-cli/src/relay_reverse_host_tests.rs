@@ -54,3 +54,11 @@ fn doctor_names_the_hosts_that_serve_the_reverse_road() {
         }
     }
 }
+
+/// Only the host with no reverse road gets podssh's line; each other end
+/// keeps the words that it has.
+#[test]
+fn the_end_words_are_podssh_s_for_a_host_with_no_road_only() {
+    assert_eq!(end_words(true, "the crate's".into(), "h.test"), line("h.test"));
+    assert_eq!(end_words(false, "the pair expired".into(), "h.test"), "the pair expired");
+}

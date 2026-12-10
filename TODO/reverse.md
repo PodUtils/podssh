@@ -7124,3 +7124,34 @@ the node's `say` not repeat a final end.
 
 `cargo test -p podssh-cli --lib node_window` and a CLI test with a stand-in relay that answers the registration so: one line, 69.
 
+
+## Decision
+
+Cause: two places said it. pod-relay's node says `no_road_line()` through its `say` as it returns
+`Exit::NoReverseRoad`, and `node::finish` says the same words again from `Exit::NoReverseRoad(why)`; serve's cycle
+(`serve_cycle_runs`) and its forwards (`serve_forward`) used the crate's words too. podssh's own line is
+`relay_reverse_host::line(host)`, which `relay pair` says.
+
+- The crate's line is dropped at each `say` that podssh gives the node (`node_health::pair_say`, which `node` and
+  `serve NAME` use, and `serve_forward`): `relay_reverse_host::is_crate_line`. The end is then said once, by `finish`
+  (through `access::ended_with`, which now takes the host) and by serve's forward and cycle, in `line(host)`
+  (`relay_reverse_host::end_words`). The exit code is 69 as before.
+- Lost: have `node::ended` (many callers: pinggy, serveo, iroh, DERP, opentunnel) take the host: a wider change for
+  roads that keep the crate's line, which is true there too; changing pod-relay (podssh does not edit it: its
+  `say` of a final end stays, and podcrates may drop it later; the filter is then a no-op).
+- The 5 or 12 lines of preamble that the entry names are not changed: the manual's "one line" is the end's line.
+
+## Done
+
+Draft, 2026-12-10, UNVERIFIED (nothing built or run). Files: `crates/podssh-cli/src/relay_reverse_host.rs`
+(`is_crate_line`, `end_words`), `node_health.rs`, `node.rs` (`finish` takes the host), `access.rs` (`ended_with`),
+`serve_forward.rs`, `serve_cycle_runs.rs`; tests in `node_window_tests.rs` (`a_host_with_no_reverse_road_is_said_once...`:
+`finish` gives 69 and one line with the host named, not the crate's) and `relay_reverse_host_tests.rs`. No stand-in
+relay that answers 503 `reverse: unavailable` exists among `crates/podssh-cli/tests/` (checked), so no CLI test was
+added. The main session runs it by hand: a loopback listener that answers `POST /v1/pair` with a valid pair and the
+node's WebSocket upgrade with `503` and body `reverse: unavailable`, then `podssh node ...` and `podssh serve NAME ...`
+against it; each must print one end line naming the host and exit 69. To run:
+`cargo test -p podssh-cli --lib node_window`, `cargo test -p podssh-cli --lib relay_reverse_host`,
+`cargo test -p podssh-cli --lib access`, `cargo test -p podssh-cli --lib serve_cycle`,
+`cargo clippy -p podssh-cli --all-targets -- -D warnings`. Risk: `finish` is now `pub(crate)` with a new argument;
+`node.rs` is 498 lines.
