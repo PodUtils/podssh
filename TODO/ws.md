@@ -4660,6 +4660,18 @@ The encode and decode go to `pod_cover::wire`; `delegated_tests.rs`'s vectors ru
 
 Map each hint to podssh's option (`--relay-addr HOST=IP`, `relay-addresses.json`, the hosts file); drop the constant. The lines stay as they are where the hint is the same.
 
+## Decision
+
+**Words.** `Hint::Pin` is the words that `PIN_HINT` had, so a line with that hint alone is the same word for word. `Hint::Pin` with `Hint::HostsFile` (the resolver reads no hosts file: Windows, or a Unix with none) adds " or in the hosts file" to those words; `HostsFile` alone says "put a line for its address in the hosts file". No hint from the crate (a name that cannot be pinned) ends the line after its clauses. Lost: a constant that said the pin always (it said `--relay-addr HOST=IP` for a name that cannot be one, which the crate now knows); each hint's own words from the crate (they name no option, which is the point of the mapping).
+
+**`doctor` has no `Unresolved`.** Its lines (`crates/podssh-cli/src/doctor/names.rs`) answer a probe of the names, not a dial, so they say `unresolved::pin_hint()`, `hint(&[Hint::Pin])`: one function in place of the constant. Lost: a doctor hint that follows a hosts file's absence; its relay name is always a name that can be pinned.
+
 ## Prove
 
 `cargo test -p podssh-ws --lib unresolved`; `cargo test -p podssh-cli --lib doctor::names`.
+
+## Done
+
+Draft, UNVERIFIED. Files: `crates/podssh-ws/src/unresolved.rs` (`hint`, `pin_hint`, `told` uses the hints; a table test `each_set_of_hints_is_one_line_of_podssh_options` pins the words), `crates/podssh-cli/src/doctor/names.rs`, `crates/podssh-cli/src/ssh/transport/after/words_tests.rs` (the line `contains` the hint where it `ends_with` the constant, so a hosts-file clause after it passes), `docs/architecture.md` (the name `pin_hint`).
+
+For the main session: `cargo test -p podssh-ws --lib unresolved`; `cargo test -p podssh-cli --lib doctor::names`; `cargo test -p podssh-cli --lib ssh::transport::after`; `cargo todo remap crates/podssh-ws/src/unresolved.rs docs/architecture.md`; `cargo todo check`. UNVERIFIED: that `pod_dns::Hint` is `#[non_exhaustive]` and the match on `contains` compiles as written; that `dns_safe("relay.invalid")` holds so that the unit test's `expect("a name to pin")` does not fire.
