@@ -6,7 +6,9 @@
 //! authorized key at all, lets in with no key the member that a rule `ssh`
 //! names, says it with the member and the rule's note, and refuses a member
 //! with no such rule, naming the rule that would let it in beside T-1220's
-//! remedy. As root, a rule of `*` lets nobody in.
+//! remedy. As root, a rule of `*` lets nobody in. A member that no rule lets
+//! in and that offers no key is told the rule that would let it in, in the
+//! banner, and the node logs one line with the whole reason (T-1279).
 
 #[cfg(unix)]
 use std::path::Path;
@@ -140,14 +142,18 @@ fn a_member_logs_in_to_serve_by_a_rule_ssh_with_no_key_and_another_is_told_the_r
     let ssh_key_arg = ssh_key.display().to_string();
     let mut made = s.command(&words(&["keygen", "-q", "-t", "ed25519", "-N", "", "-f", &ssh_key_arg]));
     assert_eq!(crate::ran(&mut made).0, 0, "podssh keygen");
-    let login = |seed: u8, name: &str| {
+    let login_with = |seed: u8, name: &str, keyed: bool| {
         let key = key_file(&dir, &format!("{name}.key"), seed);
-        let mut args = words(&["ssh", "--client-key", &key, "-i", &ssh_key_arg]);
+        let mut args = words(&["ssh", "--client-key", &key]);
+        if keyed {
+            args.extend(words(&["-i", &ssh_key_arg]));
+        }
         args.extend(words(&["-o", "IdentitiesOnly=yes"]));
         args.extend(s.common());
         args.extend(words(&["tester@lab", "echo SERVED-$((40+2)); exit 3"]));
         crate::ran(&mut end(&args))
     };
+    let login = |seed: u8, name: &str| login_with(seed, name, true);
     // phone, by this account's name: in with no key, said with the rule's note.
     let (rc, out, err) = login(0x41, "phone");
     assert_eq!((rc, out.as_str()), (3, "SERVED-42\n"), "{err}\nthe node:\n{}", said());
@@ -169,6 +175,18 @@ fn a_member_logs_in_to_serve_by_a_rule_ssh_with_no_key_and_another_is_told_the_r
     let line = wait_for(&lines, "not an authorized key").expect("the node names the refusal");
     assert!(line.contains("a login takes an SSH key"), "T-1220's remedy: {line}");
     assert!(line.contains("no rule ssh of the net home's policy") && line.contains("podssh net policy set"), "{line}");
+    // other with no key at all: the client is told the rule that would let
+    // it in (never the policy's serial or another rule), and the node logs
+    // the refusal with its whole reason (T-1279).
+    said();
+    let (rc, out, err) = login_with(0x51, "other", false);
+    assert!(rc == 255 && out.is_empty(), "{rc} {out} {err}\nthe node:\n{}", said());
+    assert!(err.contains("has no rule ssh that lets other log in to lab with no key"), "{err}");
+    let word = if root { "root" } else { account.as_str() };
+    assert!(err.contains(&format!(r#"{{"from": ["other"], "to": ["lab"], "ssh": ["{word}"]}}"#)), "{err}");
+    assert!(!err.contains("serial") && !err.contains("rule 1"), "the policy's own words: {err}");
+    let line = wait_for(&lines, "login with no key refused by the net").expect("the node says the refusal");
+    assert!(line.contains("no rule ssh of the net home's policy (serial "), "{line}");
     s.revoke_later("lab");
 }
 

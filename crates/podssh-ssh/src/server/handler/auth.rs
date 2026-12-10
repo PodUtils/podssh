@@ -21,7 +21,7 @@ use crate::server::audit::Verdict;
 use crate::server::authorized::Admission;
 use crate::server::rules::Context;
 use crate::server::totp::{self, Checked};
-use crate::server::{Granted, Rules};
+use crate::server::{Granted, Refusal, Rules};
 
 /// The method of a login with a key and a code, in the audit log.
 const BOTH: &str = "publickey,keyboard-interactive";
@@ -294,14 +294,24 @@ impl Served {
     /// channel proved the client's key, and lets it now; never under a
     /// shared shell's name, whose keys decide, nor on a connection that a
     /// reload or a policy ended. Under `--totp` the code comes next, as
-    /// after a key. Each other `none` is refused in silence: OpenSSH's
-    /// client asks it first of each login, and a key's refusal says why.
+    /// after a key. A refusal by the net is said at the node, for a member
+    /// that no rule lets in; each other `none` is refused in silence.
     pub(super) fn none(&mut self, user: &str) -> Auth {
         let Some(channel) = self.channel.clone() else { return Auth::reject() };
         if self.conn.ended().is_some() || self.control.live.shares.find(user).is_some() {
             return Auth::reject();
         }
-        let Ok(Granted { key, who, by }) = channel() else { return Auth::reject() };
+        let Granted { key, who, by } = match channel() {
+            Ok(granted) => granted,
+            // The net refuses a member, which a key's refusal would say
+            // only if the client offered one (T-1279).
+            Err(Some(Refusal { why, .. })) => {
+                self.settings.say(&format!("login with no key refused by the net: {why}"));
+                self.trail.auth(Verdict::Refused, user, None, NONE, Some(&why));
+                return Auth::reject();
+            }
+            Err(None) => return Auth::reject(),
+        };
         let said = format!("{who}, by {by}");
         self.settings.say(&format!("key {key}: logged in with no key, as {said}"));
         let rules = Arc::new(Rules::default());
@@ -323,13 +333,24 @@ impl Served {
         let hint = self.settings.unlisted_hint.clone();
         let net = match self.channel.as_ref().map(|channel| channel()) {
             Some(Ok(Granted { who, by, .. })) => Some(format!("{who} may log in with no key (method none): {by}")),
-            Some(Err(Some(why))) => Some(format!("or by the net: {why}")),
+            Some(Err(Some(refusal))) => Some(format!("or by the net: {}", refusal.why)),
             Some(Err(None)) | None => None,
         };
         match (hint, net) {
             (Some(hint), Some(net)) => Some(format!("{hint}; {net}")),
             (hint, None) => hint,
             (None, net) => net,
+        }
+    }
+
+    /// The banner of a refused member (T-1279): what the channel's caller
+    /// lets the client learn, the rule that would let it in. It goes before
+    /// the first login's answer, as russh sends a banner once and only
+    /// there; a login that the net lets in, and each other client, get none.
+    pub(super) fn refusal_banner(&self) -> Option<String> {
+        match self.channel.as_ref()?() {
+            Err(Some(Refusal { told: Some(told), .. })) => Some(format!("{told}\n")),
+            _ => None,
         }
     }
 

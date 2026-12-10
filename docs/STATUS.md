@@ -1899,3 +1899,4 @@ host-specific limits are in [hosted-sessions.md](hosted-sessions.md).
 - On Codex (2026-11-25), 8 of 4,252 cases of the default test run failed and each passed on a targeted rerun with an
   owned temporary directory, `umask 022` and the debian container's directory ownership. Two detach cases need a subreaper (`docker-init -sg --`) where PID 1 leaves zombies;
   the OpenSSH TOTP case says that it did not run without `oathtool`.
+| `unreleased`: a member that a rule `ssh` refuses and that offers no key is told, as the banner of its login, the rule that would let it in (its name, the node, the account; no serial, no other rule, no state of the document), and the node logs one line with the whole reason (T-1279, 2026-12-10, Linux x86_64) | UNVERIFIED: drafted with no build; `cargo test -p podssh-cli --lib net::login`, `--test net` (`net_login`), `-p podssh-ssh --test serve_by_channel` |

@@ -127,7 +127,8 @@ pub const NET: &[&str] = &[
      client's. A document that ended, is too old, or fails its check lets no login in. So does a key that is no \
      member, and a policy with no rule ssh for it. The client logs in by the method none, which podssh ssh and \
      OpenSSH try first; with podssh serve --totp the code is still asked. Each such login is one line at the node: the member, \
-     the rule and its note. A key that serve refuses is told the rule that would let the member in. policy check \
+     the rule and its note. A member that no rule lets in is told, in the login's banner, the rule that would. \
+     The node logs the whole reason. The banner holds no serial and no other rule. policy check \
      FROM USER@NODE says which rule lets FROM log in at NODE as USER. A podssh before this one does not read ssh. \
      There such a rule lets nothing in, neither the login nor the reach, so a rule of reach alone keeps an older \
      node reachable.",

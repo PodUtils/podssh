@@ -17,7 +17,7 @@ use std::sync::{Arc, OnceLock};
 
 use podssh_relay::identity::PublicKey;
 use podssh_ssh::server::ByChannel;
-pub use podssh_ssh::server::Granted;
+pub use podssh_ssh::server::{Granted, Refusal};
 
 use super::doc::Doc;
 use super::policy_ssh::{self, Account};
@@ -41,8 +41,9 @@ fn account() -> &'static Account {
 /// The net's answer to a login of `peer` at the node `me` as `account`,
 /// with the document held here now. `Err(None)`: the net says nothing (no
 /// net here, or the peer is no member), so the key's own refusal stands;
-/// `Err(Some(why))`: why no rule lets it, for serve's line.
-pub fn verdict(me: &PublicKey, peer: &PublicKey, account: &Account) -> Result<Granted, Option<String>> {
+/// `Err(Some(refusal))`: why no rule lets it, for serve's line, and for a
+/// member that no rule lets in, what it may learn (T-1279).
+pub fn verdict(me: &PublicKey, peer: &PublicKey, account: &Account) -> Result<Granted, Option<Refusal>> {
     if !store::on() {
         return Err(None);
     }
@@ -60,19 +61,19 @@ pub fn judge(
     peer: &PublicKey,
     account: &Account,
     now: i64,
-) -> Result<Granted, Option<String>> {
+) -> Result<Granted, Option<Refusal>> {
     let doc = match held {
         Ok(Some(doc)) => doc,
         Ok(None) => return Err(None),
         // A document that fails its check grants nothing, as at the door.
-        Err(why) => return Err(Some(format!("the net's document cannot be trusted, so it lets no login: {why}"))),
+        Err(why) => return Err(node_only(format!("the net's document cannot be trusted, so it lets no login: {why}"))),
     };
     let Some(mine) = doc.member_of_key(me) else { return Err(None) };
     if let Some(why) = closed {
-        return Err(Some(format!("the net lets no login: {why}")));
+        return Err(node_only(format!("the net lets no login: {why}")));
     }
     if doc.expires <= now {
-        return Err(Some(format!(
+        return Err(node_only(format!(
             "the net {}'s document (serial {}) ended, so it lets no login; its owner renews it",
             doc.name, doc.serial
         )));
@@ -83,8 +84,20 @@ pub fn judge(
             let who = format!("the member {} of the net {}", member.name, doc.name);
             Ok(Granted { key: peer.fingerprint(), who, by })
         }
-        Err(why) => Err(Some(why)),
+        // The client learns the rule that would let it in and no more: no
+        // serial, no number or word of another rule, no state of the
+        // document (T-1279, SECURITY.md).
+        Err(why) => {
+            let told = policy_ssh::told(&doc.name, &member.name, &mine.name, account);
+            Err(Some(Refusal { why, told: Some(told) }))
+        }
     }
+}
+
+/// A refusal that only the node's log hears: the state of the net's
+/// document is no word for a member that it refuses.
+fn node_only(why: String) -> Option<Refusal> {
+    Some(Refusal { why, told: None })
 }
 
 #[cfg(test)]

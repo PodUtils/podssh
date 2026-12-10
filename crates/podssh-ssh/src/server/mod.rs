@@ -282,9 +282,21 @@ pub struct Settings {
 /// A login with no key that the caller decides for one connection
 /// (T-1228), asked at each `none` request and read again each time: the
 /// caller's end-to-end channel proved the client's key, never the client's
-/// words. `Err(None)`: nothing to say; `Err(Some(why))`: words for the
-/// refusal of a key that no line lists.
-pub type ByChannel = Arc<dyn Fn() -> Result<Granted, Option<String>> + Send + Sync>;
+/// words. `Err(None)`: nothing to say; `Err(Some(refusal))`: words for the
+/// node's log and the refusal of a key that no line lists, and, where the
+/// caller allows, for the client (T-1279).
+pub type ByChannel = Arc<dyn Fn() -> Result<Granted, Option<Refusal>> + Send + Sync>;
+
+/// Why [`ByChannel`] lets no login in, in two sets of words: the node sees
+/// all of it, the client only what its caller lets it learn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refusal {
+    /// The whole reason, one line, for serve's log and the audit log.
+    pub why: String,
+    /// What the client may learn, one line, sent as the banner of the
+    /// login; None where it is told nothing.
+    pub told: Option<String>,
+}
 
 /// A login that [`ByChannel`] let in.
 #[derive(Debug, Clone, PartialEq, Eq)]

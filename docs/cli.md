@@ -6032,9 +6032,12 @@ that the owner's key signs, and that each end keeps.
   and OpenSSH try first, and `--totp` still asks the code. Each such login
   is one line at the node ("key SHA256:...: logged in with no key, as the
   member NAME of the net NET, by rule N ... (NOTE)") and an audit line
-  (method `none`, the member and rule in `reason`). A key that serve
-  refuses on a node is told the rule that would let the member in, beside
-  T-1220's remedy. `net policy check FROM USER@NODE` says which rule lets
+  (method `none`, the member and rule in `reason`). A member that no rule
+  lets in is told the rule that would, as the banner of the login (no
+  serial, no number or word of another rule, no state of the document;
+  T-1279), and the node logs the whole reason in one line ("login with no
+  key refused by the net: ..."); a key that serve refuses is also told
+  T-1220's remedy at the node. `net policy check FROM USER@NODE` says which rule lets
   FROM log in at NODE as USER (0) or why not (77); `policy diff` and `set`
   count each login that a rule `ssh` names. With a net held, `serve NAME`
   starts with no authorized key. A podssh before T-1228 reads `ssh` as an

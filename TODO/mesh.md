@@ -19116,3 +19116,31 @@ not see (decide which).
 
 `cargo test -p podssh-cli --test net` (`net_login`) with a refused member: the client's line names the rule, the node's log has its line.
 
+
+## Correction
+
+The Premise holds at `crates/podssh-ssh/src/server/handler/auth.rs` (`none`: `let Ok(..) = channel() else { return Auth::reject() }`, no line, no audit entry). One thing more: the manual's "a key that serve refuses is told the rule" was never true of the client. `unlisted_words` appends the net's words to serve's own line only, and serve sends a refused client no text at all (the failure's partial methods carry none). The refusal of a key stays at the node, and the manual's sentence now says what the client is told (the banner).
+
+## Decision
+
+- **What the client may learn.** Only a peer that the end-to-end channel proved as a member of the net gets words (a key that is no member gets none: `Err(None)`). It is told one fixed line: the net's name, its own member name, the node's name, and the rule that would let it in (`{"from": [MEMBER], "to": [NODE], "ssh": [ACCOUNT]}`, `ACCOUNT` as the node's rule is asked: `root`, the account's name, or `*` for an account with no name). This is the manual's promise. It holds no serial, no number or word of another rule (`near` of `policy_ssh::login`: which accounts another rule gives the member), no note, and no state of the document (untrusted, ended, too old, door closed: the node's log alone). So a member learns nothing of the policy beyond what it must ask the owner for, as SECURITY.md's model wants (a refused peer learns no more than it needs to ask).
+- **Naming the account.** The rule is asked for the account that runs serve, never the login name, so the line must name it or the member cannot ask for the right rule. A member that no rule lets in thus learns that account, and that it is root where it is. The alternative of leaving the word out was refused: the line would not be the rule that lets the member in, and the member could not act on it. The owner decides who is a member.
+- **How it is sent.** As the banner of the login (`Handler::authentication_banner`, which russh sends once, on the first auth request, before `none` is judged), which OpenSSH and podssh show at their default level. Lost: a debug message (`server_debug`, T-1234) needs the session handle, which `auth_none` has not; russh's `pending_banner` runs only after keyboard-interactive, and a vendor patch of russh was a heavier change than the sentence is worth; the failure's partial methods carry no text.
+- **The banner is sent before the method is known.** A member that no rule lets in, and that is listed in the keys, also gets the banner at each login, though its key logs it in. One line a login; the alternative (send only where serve has no keys) hides the cause from a listed member, so it lost.
+- **The type.** `ByChannel`'s refusal is `Option<Refusal { why, told }>` in place of `Option<String>`: `why` is the whole reason for the node's line, the audit log and the key's refusal line; `told` is the caller's words for the client, None where it is told nothing (each state of the document). A second closure and a prefix of the string lost: they let the node's words leak by a slip.
+- **The node's line.** `login with no key refused by the net: WHY` (WHY has the member, the node, the rule that is near and the rule to add) and an audit entry (`none`, refused, with the reason), for each refused `none` of a member; none for a key that is no member. A refusal of a key that no line lists keeps its line with "or by the net: WHY".
+
+## Done
+
+Draft, UNVERIFIED (no build, no test; a drafting agent).
+
+Files:
+- `crates/podssh-ssh/src/server/mod.rs`: `Refusal`; `ByChannel`'s error is `Option<Refusal>`.
+- `crates/podssh-ssh/src/server/handler/auth.rs`: `none` says and audits a refusal by the net; `refusal_banner`; `unlisted_words` reads `refusal.why`.
+- `crates/podssh-ssh/src/server/handler.rs`: `authentication_banner`.
+- `crates/podssh-cli/src/net/login.rs`, `policy_ssh.rs` (`told`), `login_tests.rs`: the verdict makes `Refusal`; `told` only for a refusal by the rules; the table asserts it holds no serial or other rule.
+- `crates/podssh-ssh/tests/serve_by_channel.rs`: a client that keeps banners; a member refused is told only `told`, the node says the whole reason once, a grant, a stranger and a `told: None` send no banner.
+- `crates/podssh-cli/tests/net_login/mod.rs`: `other` logs in with no key at all; the client's line and the node's line.
+- `crates/podssh-cli/src/man/notes_net.rs`, `docs/cli.md`, `docs/STATUS.md`.
+
+The main session runs, in order: `cargo test -p podssh-cli --lib net::`; `cargo test -p podssh-ssh --test serve_by_channel`; `cargo test -p podssh-cli --test net net_login`; `cargo clippy -p podssh-ssh -p podssh-cli --all-targets`; `cargo run -q -p podssh-cli -- man --no-pager` (the net notes), `python scripts/check-repo.py`, `cargo todo check`. Then fill the STATUS row, `cargo todo set T-1279 done`. Check the client's banner shows once at the default level in the integration test; if the integration test's client (no `-i`) finds an agent in the box, set `IdentityAgent none` there.
