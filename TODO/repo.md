@@ -9157,7 +9157,7 @@ link and at a change; where the crate's dialer hides it, the ask goes to podcrat
 **Milestone:** none
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9176,6 +9176,26 @@ Take #429, #431 to #434 on `main` as T-802 did; #430 is a major version of the W
 crates call: take it only where each crate of podcrates that podssh takes builds with it on Windows (else it waits for
 podcrates' own bump, and the pull request is closed with that reason).
 
+## Decision
+
+- #430 (windows-sys 0.101) waits: each manifest names 0.61 as the version that tokio pulls in, so that no crate is added
+  (`crates/podssh-ssh/Cargo.toml`); 0.101 would add a fifth copy of the bindings for no gain. It is taken when tokio's
+  moves. Lost: taking it now, a second copy of the Windows bindings in each Windows build.
+- #434's bump of `issue-sync.yml` (podcrates' reusable workflow, `v0.88.0` to `v0.90.0`) waits: `docs/HANDOFF.md` keeps
+  it at `ccfca29` on purpose. Its two actions are taken.
+
 ## Prove
 
 The gate on `draft/gate-*` with the updates: `windows`, `windows-arm`, `box` and the gate's jobs green.
+
+## Done
+
+2026-12-10, on `main`: #429's six crates on `main`'s own lock (cc 1.13.0, http 1.6.0, jiff 1.1.1, rcgen 0.14.12, rustls
+0.23.48, sha2 0.11.3), newer than the pull request's where the lock allowed; #431 and #432 (alpine 3.25 for
+`images/armv7` and `images/box`) and #433 (the tailscale image v1.106.4), each digest read on Docker Hub's registry
+(`sha256:69447917...` and `sha256:f35eb2bb...`); #434's taiki-e/install-action v2.90.16 (`ba5e746c`) and
+actions/setup-node v7.2.0 (`8fccf151`), each SHA read from its upstream tag. #430 and #434's `issue-sync.yml` wait (the
+Decision); their pull requests are closed with the reason. Measured, Linux x86_64: the four crates build with their
+tests; `cargo test --lib` of `podssh-ws` 85, `podssh-relay` 89, `podssh-ssh` 728, `podssh-cli` 1699 passed;
+`cargo test -p podssh-relay --features serve,plain-ws --test relay_serve_h2` 10 and `h2_fallback` 4. The images and
+the actions run in the gate's `box` job and the workflows on the push.
