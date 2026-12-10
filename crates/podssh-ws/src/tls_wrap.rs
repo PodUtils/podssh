@@ -2,6 +2,9 @@
 //! TCP connection, or an SSH channel that reaches a hop inside TLS
 //! (`ssh+tls://`, T-372). Each road takes the same configuration and the
 //! same messages of failure: `pod-tls`'s, in the process's context.
+//! pod-tls seals a hello only where it dials, so under strict ECH a name
+//! that was to be sealed gets no plain hello here (T-1285): the caller's
+//! line says strict's refusal, and nothing is sent.
 
 use std::time::Duration;
 
@@ -21,6 +24,10 @@ pub async fn tls_over<S>(
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
+    // The user's own setting refused it, and a new try meets the same end.
+    if let Some(why) = crate::ech::over_held(server_name, trust) {
+        return Err(ConnectError::Config(why));
+    }
     tls::context()
         .tls_over(stream, server_name, trust, timeout)
         .await

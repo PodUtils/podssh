@@ -95,9 +95,14 @@ pub(super) enum Through {
 
 /// The reference handshake: TLS with github.com on port 443 by its name,
 /// its certificate checked; `ok` with what it met, as the reference probes
-/// of CONNECT are.
+/// of CONNECT are. Under strict ECH it is not tried (`????`): its hello goes
+/// over the probe's stream, which pod-tls cannot seal, so it would name
+/// github.com in the clear (T-1285).
 pub(super) async fn reference(report: &mut Report<'_>, trust: &Trust, through: Through) {
     let target = dial::authority(REFERENCE, 443);
+    if let Some(why) = podssh_ws::ech::over_held(REFERENCE, trust) {
+        return report.unknown(NAME, format!("{target}: not tried: {why}"));
+    }
     let started = Instant::now();
     let (stream, shown) = match through {
         Through::Direct => match dial::dial(REFERENCE, 443, &ProxyChoice::Direct, PROBE).await {

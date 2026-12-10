@@ -244,6 +244,32 @@ pub fn asked_for(server_name: &str, trust: &Trust) -> bool {
     choice() != Choice::Auto && wanted(server_name, trust)
 }
 
+/// Whether strict holds back a hello to `server_name` under `trust` that
+/// cannot be sealed: a name that was to be sealed, under strict alone. An
+/// address, a name of one label and a caller's own roots are not held, as
+/// strict holds a TCP road for those no more.
+pub fn held(server_name: &str, trust: &Trust) -> bool {
+    held_by(tls::context().ech(), server_name, trust)
+}
+
+/// [`held`] under the state `ech`, which a test makes for each mode.
+pub fn held_by(ech: &Ech, server_name: &str, trust: &Trust) -> bool {
+    ech.mode() == Mode::Strict && ech.wanted(server_name, trust)
+}
+
+/// Why a TLS over a stream that the caller opened (`podssh_ws::tls_over`:
+/// an `ssh+tls://` hop, frp's server, Pinggy's leg, doctor's probes) sends
+/// nothing in this process (T-1285): pod-tls seals a hello only where it
+/// dials. `None` where its plain hello may go.
+pub fn over_held(server_name: &str, trust: &Trust) -> Option<String> {
+    held(server_name, trust).then(|| {
+        format!(
+            "{} sends no plain hello to {server_name}, and a TLS over a stream that is open already cannot be sealed",
+            strict_words()
+        )
+    })
+}
+
 /// Why a road over QUIC to `server_name` under `trust` sends nothing in
 /// this process (T-1262): QUIC's TLS is pod-quic's, which seals no hello,
 /// so under strict a name that was to be sealed gets none. `None` where its
@@ -255,7 +281,7 @@ pub fn quic_held(server_name: &str, trust: &Trust) -> Option<String> {
 
 /// [`quic_held`] under the state `ech`, which a test makes for each mode.
 pub fn quic_held_by(ech: &Ech, server_name: &str, trust: &Trust) -> Option<String> {
-    (ech.mode() == Mode::Strict && ech.wanted(server_name, trust)).then(|| {
+    held_by(ech, server_name, trust).then(|| {
         format!(
             "QUIC's hello cannot be sealed and would name {server_name} in the clear, and {} sends no \
              plain hello",
@@ -275,7 +301,7 @@ pub fn stream_held(server_name: &str, trust: &Trust) -> Option<String> {
 
 /// [`stream_held`] under the state `ech`, which a test makes for each mode.
 pub fn stream_held_by(ech: &Ech, server_name: &str, trust: &Trust) -> Option<String> {
-    (ech.mode() == Mode::Strict && ech.wanted(server_name, trust)).then(|| {
+    held_by(ech, server_name, trust).then(|| {
         format!(
             "a TLS inside a relay stream cannot be sealed and its hello would name {server_name} in the clear, and \
              {} sends no plain hello",

@@ -141,6 +141,9 @@ pub mod gate;
 pub mod grant;
 pub mod h2_road;
 pub mod health;
+// The sealed TLS of the roads of HTTP requests: Piping, smee.io, file hosts (T-1285).
+#[cfg(feature = "piping")]
+pub mod https_dial;
 #[cfg(feature = "hostc")]
 pub mod hostc;
 pub mod http_road;

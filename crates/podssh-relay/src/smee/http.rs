@@ -6,11 +6,10 @@
 //! ALPN: a stream of events is a body with no end, which HTTP/1.1 carries
 //! on its own connection with nothing to tune, and smee.io's Fastify answers
 //! it either way. The connection is podssh-ws's: TCP through `HTTPS_PROXY`,
-//! TLS with its provider and trust store (`crate::piping::dial`'s way), so
-//! a proxy sees the name and nothing else.
+//! TLS with its provider and trust store, sealed as the process's ECH asks
+//! (`crate::https_dial`), so a proxy sees the name and nothing else.
 
 use std::collections::VecDeque;
-use std::sync::Arc;
 use std::time::Duration;
 
 use podssh_ws::{ProxyChoice, Trust};
@@ -18,7 +17,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 
 use super::sse::{Decoder, Event};
-use crate::piping::dial::{BoxIo, Dial, Dialing, Proto, ALPN_H1, CONNECT_LIMIT};
+use crate::piping::dial::{BoxIo, Dial};
 use crate::piping::exchange::Failed;
 use crate::piping::http1::{read_head, Framing, Reader};
 use crate::piping::Server;
@@ -27,34 +26,10 @@ use crate::piping::Server;
 const ANSWER_CAP: usize = 16 * 1024;
 
 /// TLS to each server through `proxy`, verified with `trust`, offering
-/// HTTP/1.1 alone.
+/// HTTP/1.1 alone: podssh's sealed opener ([`crate::https_dial`]), so that
+/// under strict ECH no plain hello names the server (T-1285).
 pub fn tls(trust: Trust, proxy: ProxyChoice) -> Dial {
-    Arc::new(move |server: &Server| -> Dialing {
-        let (server, trust, proxy) = (server.clone(), trust.clone(), proxy.clone());
-        Box::pin(async move {
-            let shown = server.to_string();
-            let base = podssh_ws::tls::config_for(&trust).map_err(|e| format!("{shown}: {e}"))?;
-            // A caller's own configuration is used as it is (its ALPN, if any).
-            let config = if matches!(trust, Trust::Caller(_)) {
-                base
-            } else {
-                let mut config = (*base).clone();
-                config.alpn_protocols = vec![ALPN_H1.to_vec()];
-                Arc::new(config)
-            };
-            let name = rustls::pki_types::ServerName::try_from(server.host.clone())
-                .map_err(|e| format!("{shown}: {:?} is not a server name: {e}", server.host))?;
-            let tcp = podssh_ws::dial::dial(&server.host, server.port, &proxy, CONNECT_LIMIT)
-                .await
-                .map_err(|e| format!("{shown}: {e}"))?;
-            let connector = tokio_rustls::TlsConnector::from(config);
-            match tokio::time::timeout(CONNECT_LIMIT, connector.connect(name, tcp)).await {
-                Err(_) => Err(format!("{shown}: no TLS within {} s", CONNECT_LIMIT.as_secs())),
-                Ok(Err(e)) => Err(format!("{shown}: {}", podssh_ws::tls::handshake_failure(&e))),
-                Ok(Ok(tls)) => Ok((Box::new(tls) as BoxIo, Proto::H1)),
-            }
-        })
-    })
+    crate::https_dial::tls(trust, proxy, crate::https_dial::Offer::H1)
 }
 
 /// A request's head. `authority` and `path` are the road's own words

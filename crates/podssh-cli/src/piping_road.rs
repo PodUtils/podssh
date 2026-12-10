@@ -11,7 +11,8 @@
 use std::sync::Arc;
 
 use podssh_relay::pair::OperatorPart;
-use podssh_relay::piping::{dial, server, Dialer, Http, Node, Say, Secret, Server};
+use podssh_relay::https_dial::{self, Offer};
+use podssh_relay::piping::{server, Dialer, Http, Node, Say, Secret, Server};
 use podssh_ssh::Log;
 use podssh_ws::{ProxyChoice, Trust};
 
@@ -78,10 +79,11 @@ pub fn race() -> Result<Option<Race>, Refusal> {
 }
 
 /// The HTTP client of `server`, through podssh's way out for the proxy of
-/// the environment, with podssh's user agent.
+/// the environment, with podssh's user agent. Its TLS is podssh's sealed
+/// opener, not pod-piping's own, which no mode of ECH seals (T-1285).
 pub fn http(server: &Server, trust: &Trust) -> Http {
-    let way = Arc::new(podssh_ws::client::way(&ProxyChoice::FromEnvironment));
-    Http::new(server.clone(), dial::tls(way, trust.clone()), &podssh_ws::dial::user_agent())
+    let dial = https_dial::tls(trust.clone(), ProxyChoice::FromEnvironment, Offer::H2First);
+    Http::new(server.clone(), dial, &podssh_ws::dial::user_agent())
 }
 
 /// A dialer of the node of the pair of `part`, through `race`'s servers; its
