@@ -16796,7 +16796,7 @@ A host that reaches a resolver and nothing else has no road. `pod-link` has the 
   bucket is a file of `NAME = VALUE` lines read and checked before anything connects
   (`crates/podssh-cli/src/carrier_bucket.rs:1`). The DNS road is the same shape.
 - Read: `pod-link`'s `Dns` has `bind` for the responder, `dial("KEY@ZONE")` and `with_way`; podssh-relay takes
-  `pod-link` with feature `s3` only (`crates/podssh-relay/Cargo.toml:114`).
+  `pod-link` with feature `s3` only (`crates/podssh-relay/Cargo.toml:116`).
 - Read: the layer above authenticates and resumes, so the road needs only the ARQ's loss handling (T-835).
 
 ## Approach
@@ -16860,7 +16860,7 @@ out, at most 20 queries a second and 8 in flight. The entry is open again. Its b
 they change the code that this glue takes.
 
 2026-11-24 (the draft): the Premise holds at its lines (`crates/podssh-cli/src/carrier.rs:1`,
-`crates/podssh-cli/src/carrier_bucket.rs:1`, `crates/podssh-relay/Cargo.toml:114`), and pod-link's `Dns` has
+`crates/podssh-cli/src/carrier_bucket.rs:1`, `crates/podssh-relay/Cargo.toml:116`), and pod-link's `Dns` has
 `bind`, the dial of `KEY@ZONE` and `with_way` at `v0.82.1`. It also needs more than the Approach's one `key`: each
 end presents a key of its own, and the listener takes only the client keys that it is given (Decision 2). And the
 Prove's resolver that strips OPT does not end the road: pod-link answers within 512 bytes then, so the stream

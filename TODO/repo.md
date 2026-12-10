@@ -2699,7 +2699,7 @@ command uses `podssh-probe`.
 2. Move `podssh-core` and `podssh-transport` to the dev-dependencies: an
    example can use a dev-dependency, and the binary does not declare them.
 3. Move `libc` to the dependencies for Unix only, as
-   `crates/podssh-relay/Cargo.toml:290` does; else the lint of step 4 fails on
+   `crates/podssh-relay/Cargo.toml:292` does; else the lint of step 4 fails on
    Windows.
 4. The check: `#![cfg_attr(not(test), deny(unused_crate_dependencies))]` in
    `crates/podssh-cli/src/lib.rs`. rustc then refuses a dependency that the
@@ -9441,3 +9441,40 @@ that.
 ## Prove
 
 The next gate's `macos` job passes within the limit.
+
+# T-1270: The Yggdrasil feature did not build after the take of podcrates `v0.93.0`
+
+**Source:** the gate at `6fb9f6c` (run 48523965756, `gate (lint)`), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The take of `v0.93.0` moved the workspace's `ed25519-dalek` to 3, as pod-cover takes it. Ironwood, the router of the
+Yggdrasil road, takes a key of `ed25519-dalek` 2: the gate's clippy with the feature `yggdrasil` failed with "expected
+`ed25519_dalek::signing::SigningKey`, found `ed25519_dalek::SigningKey`" at `ygg/router.rs`. The native checks of the
+take did not build that feature.
+
+## Premise
+
+`crates/podssh-relay/src/ygg/router.rs:38` gave Ironwood the workspace's key; Ironwood's `Cargo.toml` (`rev c3a3aa6`)
+names `ed25519-dalek = "2"`.
+
+## Approach
+
+podssh-relay takes `ed25519-dalek` 2 under the name `ironwood-ed25519` with the feature `yggdrasil`, and gives Ironwood
+its own key type from the same 32 bytes. Ironwood pulls that version already: no new crate in the lock.
+
+## Prove
+
+The gate's line `cargo clippy --locked --all-targets -p podssh-cli -p podssh-relay --features podssh-cli/yggdrasil`,
+and `cargo test -p podssh-relay --features yggdrasil --lib ygg`.
+
+## Done
+
+2026-12-10, Linux x86_64. The gate's line of the Yggdrasil feature with `--locked` and `-D warnings`: clean; `cargo test
+-p podssh-relay --features yggdrasil --lib ygg` (4 passed). A take of podcrates now runs the gate's clippy of each
+feature before its push (`scripts/gate.sh`, step `lint`), not the default features alone.

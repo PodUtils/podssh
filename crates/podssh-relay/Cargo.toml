@@ -84,6 +84,8 @@ crypto_box = { version = "0.9", default-features = false, features = ["alloc", "
 # handshake's signature, which Ironwood's keys take.
 ironwood = { git = "https://github.com/Revertron/Yggdrasil-ng", rev = "c3a3aa6", optional = true }
 blake2 = { version = "0.10", optional = true }
+# Ironwood takes ed25519-dalek 2's key; the workspace has 3 (pod-cover's).
+ironwood-ed25519 = { package = "ed25519-dalek", version = "2", optional = true }
 # HyperDHT where UDP passes (T-736): peeroxide, a port of Hyperswarm in pure
 # Rust (MIT OR Apache-2.0), pinned to its release with peeroxide-dht and libudx.
 peeroxide = { version = "=1.8.3", optional = true }
@@ -169,7 +171,7 @@ derp = ["dep:pod-derp"]
 # Tox's TCP relays (T-734): its boxes are NaCl's. No C.
 tox = ["dep:crypto_box"]
 # Yggdrasil's road (T-735).
-yggdrasil = ["dep:ironwood", "dep:blake2"]
+yggdrasil = ["dep:ironwood", "dep:blake2", "dep:ironwood-ed25519"]
 # HyperDHT's road where UDP passes (T-736).
 hyperdht = ["dep:peeroxide"]
 # Syncthing's relays on 443 as a last road (T-571): rustls with the

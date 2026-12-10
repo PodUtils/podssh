@@ -35,7 +35,9 @@ impl Router {
         let config = Config::default()
             .with_bloom_transform(|key: [u8; 32]| subnet_key(&key))
             .with_peer_max_message_size(PEER_MESSAGE);
-        let conn = ironwood::new_encrypted_packet_conn(secret.clone(), config);
+        // The same 32 bytes as Ironwood's own key type, of ed25519-dalek 2.
+        let theirs = ironwood_ed25519::SigningKey::from_bytes(&secret.to_bytes());
+        let conn = ironwood::new_encrypted_packet_conn(theirs, config);
         Arc::new(Router { conn, secret })
     }
 
