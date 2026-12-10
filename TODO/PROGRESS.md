@@ -51,7 +51,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    session writes to another by a COORD issue in its own repository only, never by a direct message (the owner,
    2026-11-12). The open COORD issues and what each waits for are in `docs/HANDOFF.md`. cfb's asks, T-708 to T-731
    (#195), wait behind podssh's own work order, M10 included (the owner's ruling "Priority").
-7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.92.0` (taken 2026-12-10, T-684;
+7. **The move to PodUtils/podcrates** (T-684, Q101, Rule Q3). podssh pins each podcrates crate at `v0.93.0` (taken 2026-12-10, T-684;
    `docs/HANDOFF.md` lists them). Taken, so worked on in PodUtils/podcrates: `pod-todo`, `pod-term`, `pod-identity`,
    `pod-core`, `pod-testkit`, `pod-tls`, `pod-proxy`, `pod-dns`, `pod-services`, `pod-ws`, `pod-quic`, `pod-wormhole`,
    `pod-session`, `pod-e2e`, `pod-relay`, `pod-warp`, `pod-transit`, `pod-acme`, `pod-piping`, `pod-opentunnel`,
@@ -71,7 +71,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). No draft waits: each draft of
    2026-12-09 is on `main`, and its history stays on its `draft/<branch>` on GitHub (the five of the second outside pass of
    2026-12-04 on `draft/merge-1128`; the others on `draft/w-t*`). One lead works now. The first lead's session ended at its
-   hand-off (`docs/HANDOFF.md`); it holds no entry, no worktree and no worker. This lead holds T-1228 (blocked on COORD-185; its draft on `draft/w-t1228`), T-1262 (its draft `ea53f47e` on `w-t1262`, pushed as `draft/w-t1262`) and the take of podcrates `v0.93.0` (T-684; its rank port `1d9f34d8` on `take-093`, pushed as `draft/take-093`). A session names an entry here before it touches it.
+   hand-off (`docs/HANDOFF.md`); it holds no entry, no worktree and no worker. This lead holds T-1228 (blocked on COORD-185; its draft on `draft/w-t1228`), T-1262 (its draft `ea53f47e` on `w-t1262`, pushed as `draft/w-t1262`) the drafts of T-1263 and T-1265 (`w-t1263`), T-1264 (`w-t1264`), T-1266 (`w-t1266`) and T-1228 (`w-t1228b`), each pushed as `draft/<branch>`. A session names an entry here before it touches it.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
@@ -92,9 +92,9 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 
 ## Next
 
-In order: (1) a red job of the gate is the first task, and a gate that no push cancels runs on a branch of `draft/` (`docs/HANDOFF.md`); (2) the take of podcrates `v0.93.0` (PodUtils/podcrates#335: the rank of each target, COORD-185, COORD-186), then T-1262 (strict ECH on the roads of Hysteria and TUIC, drafted); T-1241, T-1249, T-1254 and T-1256 wait for podcrates' next tag (COORD-188 to COORD-191); then T-1228 (P1: a member logs in by a rule `ssh` of the net's policy, blocked on COORD-185); (3) the take of podcrates `v0.92.0` when it is tagged (PodUtils/podcrates#325: it drops podssh's own bound of T-1193, and its PodUtils/podcrates@T-3856 unblocks T-1188), and a live run of the flow of T-1220 on the next VM of the fleet;
-(3) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one (the next after `v0.92.0`
-unblocks T-1155, T-1165, T-1188 and T-1174 as it carries their asks); (4) T-858 and T-1109 wait for a second sighting;
+In order: (1) a red job of the gate is the first task, and a gate that no push cancels runs on a branch of `draft/` (`docs/HANDOFF.md`); (2) the steps of podcrates `v0.93.0` (T-1263 to T-1267, drafted), T-1228 (P1, its draft brought to `v0.93.0` on `w-t1228b`), T-1262 (strict ECH on the roads of Hysteria and TUIC, drafted), T-1268; T-1241, T-1249, T-1254 and T-1256 wait for podcrates' next tag (COORD-188 to COORD-191); then T-1228 (P1: a member logs in by a rule `ssh` of the net's policy, blocked on COORD-185); (3) the take of podcrates `v0.92.0` when it is tagged (PodUtils/podcrates#325: it drops podssh's own bound of T-1193, and its PodUtils/podcrates@T-3856 unblocks T-1188), and a live run of the flow of T-1220 on the next VM of the fleet;
+(3) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one (the next after `v0.93.0`
+unblocks T-1188 and T-1241, T-1249, T-1254, T-1256 as it carries their asks); (4) T-858 and T-1109 wait for a second sighting;
 (5) a next outside black-box pass (`agent` is not yet passed; the third pass of T-809 is on `main`), with
 `PODSSH_LAST_RESORT=no`, `PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no` in its brief. **No beta until T-684 and
 T-809's black-box pass are clean**; the fleet's lane is podssh (`pipe` and serve's gateway, T-1094): a release that

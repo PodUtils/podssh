@@ -6989,7 +6989,7 @@ no end
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** blocked
+**Status:** open
 
 ## Problem
 
@@ -7018,10 +7018,16 @@ cargo test -p podssh-cli --lib relay_reverse_host
 
 - A stand-in relay that answers the node's registration `503 reverse: unavailable` ends the node in one line with 69.
 
-## Blocker
+## Done
 
-PodUtils/podcrates: the `Exit` in `pod_relay::reverse::node` (COORD-167, GitHub #403). podssh does not edit the taken
-crate.
+2026-12-10, at the take of podcrates `v0.93.0`, Linux x86_64. `pod_relay::reverse::node::run` ends at the first `503`
+whose body holds `reverse: unavailable` with `Exit::NoReverseRoad` and the line of `node::no_road_line`; podssh maps it
+to 69 in `node` (`crate::node::ended`, `Fault::RelayUnreachable`), in `serve`'s cycle (`exit_words`) and in its
+forwards. The line is pod-relay's, as it names the host's `/health` too; podssh's own of `relay_reverse_host::line`
+stays for the pairing calls, where the host is known. Measured: the table
+`each_end_of_the_pair_s_road_has_its_line_and_code` (`crates/podssh-cli/src/node_window_tests.rs`) in `cargo test -p
+podssh-cli --lib` (1,706 passed); the workspace's suite as T-684's take of `v0.93.0` gives it. Not run: a stand-in
+relay that answers a node's registration so; pod-relay's own test pins the loop's end.
 
 # T-1193: A node in a terminal ends at the end of its 409 window, not a whole backoff after it
 

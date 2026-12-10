@@ -9046,7 +9046,7 @@ so. `cargo test -p podssh-cli --test relay_rank`: a good rank of 3 hosts, then a
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** blocked
+**Status:** open
 
 ## Problem
 
@@ -9068,10 +9068,12 @@ it at the tag.
 
 The test of pod-relay; in podssh, `cargo test -p podssh-cli --test relay` at the take.
 
-## Blocker
+## Done
 
-PodUtils/podcrates: COORD-181 (#419), ask 2. The record of failures and its words are pod-relay's (`failures::SILENT`);
-podssh takes the change at the tag.
+2026-12-10, at the take of podcrates `v0.93.0`, Linux x86_64. `open` no longer records a host that a won race cut
+(`Raced::silent`) as failed, and `failures::SILENT` is gone (PodUtils/podcrates@T-4140); podssh kept no workaround of
+its own, so no code of podssh changed. Measured: `cargo test -p podssh-cli --test relay` and the workspace's suite
+(T-684's take of `v0.93.0`) passed; pod-relay's test pins the rule.
 
 # T-1219: The smaller lines of `relay rank`, `doctor` and ECH from the fifth outside pass
 
