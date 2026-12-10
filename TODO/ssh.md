@@ -8907,3 +8907,35 @@ podssh-ssh --lib` 728 passed three times, `escape_run` 2; `cargo test -p podssh-
 clippy clean. Live: `podssh ssh -R 0:127.0.0.1:22` against `podssh serve --no-forwarding` says `Error: remote port
 forwarding failed for listen port 0: podssh serve: -R localhost:0 refused: --no-forwarding` (255). The macOS job of the
 gate is the proof of the race there.
+
+# T-1268: The file of the TLS groups is never kept: nothing calls `tls_groups::install`
+
+**Source:** T-1266's drafting agent, read at the code, 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+T-664 keeps the TLS group that each server took in a file of the cache, so that the next run's first hello offers it
+and saves a HelloRetryRequest's round trip. The manual names the file. Nothing in the tree calls
+`podssh_relay::tls_groups::install`, so no run gives pod-tls the file: each run starts with no kept group.
+
+## Premise
+
+`crates/podssh-relay/src/tls_groups.rs:19` defines `install`; `crates/podssh-cli/src/pins.rs:40` calls
+`addresses::install` alone; no other caller (`grep -rn "tls_groups::install" crates`). T-664's Done says `pins.rs` gives
+the file.
+
+## Approach
+
+Call `tls_groups::install()` beside `addresses::install()` in `pins.rs`, and pin it: a CLI test that runs a command
+with a private `PODSSH_CACHE_DIR` against a TLS stand-in and finds the file at 0600 after the run. Read why the call
+went missing (`git log -S`), and whether another install of T-664 was lost with it.
+
+## Prove
+
+The CLI test; by hand, two runs of `podssh ping` to the default relay with a fresh cache directory: the file appears
+after the first.
