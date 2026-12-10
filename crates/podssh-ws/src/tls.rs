@@ -53,7 +53,11 @@ pub fn context_for(trust: &Trust) -> Arc<Context> {
         Trust::File(path) => {
             let mut settings = context().settings().clone();
             settings.ca_file = Some(pod_tls::CaFile::new("--ca-file", path.clone()));
-            Arc::new(Context::new(context().provider().clone(), settings))
+            let own = Context::new(context().provider().clone(), settings);
+            // A new context starts with ECH off: it takes the process's mode,
+            // so that strict holds back a plain hello here too (T-1272).
+            own.ech().set_mode(context().ech().mode());
+            Arc::new(own)
         }
         _ => context().clone(),
     }

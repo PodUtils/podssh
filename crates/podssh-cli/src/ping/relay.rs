@@ -194,7 +194,10 @@ fn origin(origin: Origin) -> &'static str {
     }
 }
 
-/// TCP or CONNECT, TLS and the upgrade, each timed into `leg`.
+/// TCP or CONNECT, TLS and the upgrade, each timed into `leg`. TCP and TLS
+/// are the road of every other command (T-1272): sealed where the process's
+/// ECH asks for it, and under `PODSSH_ECH=strict` no plain hello where one
+/// was to be sealed, whether the token was minted or cached.
 async fn open(
     leg: &mut Leg,
     relay: &Relay,
@@ -208,27 +211,26 @@ async fn open(
         }
         _ => "DNS and TCP".to_string(),
     };
-    let started = Instant::now();
-    // A stream of any kind: an https:// proxy carries it inside its TLS (T-1097).
-    let opened = podssh_ws::dial::stream(&relay.host, relay.port, &ProxyChoice::FromEnvironment, STEP)
+    let proxy = ProxyChoice::FromEnvironment;
+    let opened = podssh_ws::client::open_tls_timed(&relay.host, relay.port, &relay.host, trust, &proxy, STEP)
         .await
-        .map_err(|e| ConnectError::Upgrade(format!("{how}: {}", podssh_ws::text::said(&e))))?;
-    leg.connect = Some((how, started.elapsed()));
-    let peer = opened.peer_addr();
-    let started = Instant::now();
-    let tls = podssh_ws::tls::connect_over(Box::new(opened) as podssh_ws::session::BoxedIo, &relay.host, trust, STEP)
-        .await
-        .map_err(|why| ConnectError::Tls(why.into()))?;
-    leg.tls = Some(started.elapsed());
+        .map_err(|e| match e {
+            // The way out's failure, said with the way as before.
+            ConnectError::Dial(e) => ConnectError::Upgrade(format!("{how}: {}", podssh_ws::text::said(&e))),
+            other => other,
+        })?;
+    leg.connect = opened.connect.map(|took| (how, took));
+    leg.tls = Some(opened.tls_took);
     let started = Instant::now();
     let host_header = podssh_ws::dial::authority(&relay.host, relay.port);
-    let (tls, pending) = tokio::time::timeout(STEP, podssh_ws::client::upgrade(tls, &host_header, path, token))
+    let upgrade = podssh_ws::client::upgrade(opened.tls, &host_header, path, token);
+    let (tls, pending) = tokio::time::timeout(STEP, upgrade)
         .await
         .map_err(|_| ConnectError::Timeout { step: "the WebSocket upgrade", after: STEP })??;
     leg.upgrade = Some(started.elapsed());
     Ok(RelaySession::over_tls(
         tls,
-        peer,
+        opened.peer,
         pending,
         Some(podssh_ws::DEFAULT_IDLE_TIMEOUT),
         podssh_ws::client::WRITE_TIMEOUT,
