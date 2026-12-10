@@ -311,7 +311,8 @@ fn a_directory_that_may_not_be_entered_does_not_stop_the_search() {
     let dirs = [PathBuf::from("/a"), PathBuf::from("/shut/.podssh"), PathBuf::from("/shut2")];
     let place = file::node_place("lab");
     let kept = file::reachable(&dirs, &place, &denied);
-    assert_eq!(kept, [PathBuf::from("/a")], "the entered directories only");
+    // `/shut2` is no part of `/shut` (a path compares by its components): kept.
+    assert_eq!(kept, [PathBuf::from("/a"), PathBuf::from("/shut2")], "the entered directories only");
     // A file that is there and refused stays in the search: it must stop it.
     let other = |_: &Path| Err(std::io::ErrorKind::InvalidData.into());
     assert_eq!(file::reachable(&dirs, &place, &other).len(), 3);
