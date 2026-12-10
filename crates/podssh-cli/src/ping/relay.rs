@@ -232,8 +232,9 @@ async fn open(
     let opened = podssh_ws::client::open_tls_timed(&relay.host, relay.port, &relay.host, trust, &proxy, STEP)
         .await
         .map_err(|e| match e {
-            // The way out's failure, said with the way as before.
-            ConnectError::Dial(e) => ConnectError::Upgrade(format!("{how}: {}", podssh_ws::text::said(&e))),
+            // The way out's failure, said with the way as before, and as the
+            // way's: no upgrade was tried, so none "failed" (T-1290).
+            ConnectError::Dial(e) => ConnectError::Ended(format!("{how}: {}", podssh_ws::text::said(&e))),
             other => other,
         })?;
     leg.connect = opened.connect.map(|took| (how, took));

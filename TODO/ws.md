@@ -5688,6 +5688,18 @@ resolvers) moved to T-1288's worker. Items 3, 4 and 5 are not in this draft and 
   words. Lost: changing the role's string (a role file of the relay: fixes only, and its test in pod-relay
   pins the words).
 
+- **Item 3, `pipe`'s help.** The code is right (`pipe/ws.rs::code`: 77 for a proxy's 403 or 407, else 69) and
+  EXIT STATUS says the same, so the manual moved: the sentence of `notes_pipe.rs` now says "a proxy's 403 or 407" and
+  that another refusal of a proxy, as a 405, is 69.
+- **Item 5, "the WebSocket upgrade failed: CONNECT through ...".** `ping/relay.rs::open` wrapped the failure of the
+  way out (a `ConnectError::Dial`, before any upgrade) in `ConnectError::Upgrade`, whose Display adds that prefix.
+  It is now a `ConnectError::Ended` that holds the same words (`CONNECT through PROXY: why`), so the line is the
+  way's; a real failure of the upgrade, and a refused one (`way::upgrade`, T-1272 and T-1274), keep their words.
+  `relay rank` takes the same `Leg`, so it is mended with `ping`. Lost: a new variant or helper in pod-ws (not
+  ours to edit), and a test of the proxy's refusal at CONNECT beside each command (one `Leg`, one rule).
+- **Item 4** (`chat --irc SERVER --direct` under strict) waits for the merge of the worker that holds
+  `crates/podssh-ws/src/ech.rs`, where its words are; it stays open here.
+
 ## Correction
 
 Premise 7 says the doubled prefix is the client's failure; the client's lines are `FILE: why` and are single. The
@@ -5697,6 +5709,9 @@ not a defect.
 ## Done
 
 Draft, 2026-12-10. UNVERIFIED: nothing was built or run.
+
+Items 3 and 5 (second commit): `crates/podssh-cli/src/man/notes_pipe.rs`, `crates/podssh-cli/src/ping/relay.rs`;
+run the manual's and ping's tests (`cargo test -p podssh-cli --lib`, `--test ping`) and regenerate the llms files again.
 
 Files: `crates/podssh-cli/src/man/data_files.rs`, `crates/podssh-cli/src/man/notes_serve.rs` (`run_files`),
 `crates/podssh-cli/src/man/notes_relay.rs`, `crates/podssh-cli/src/relay_rank.rs`,

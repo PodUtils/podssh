@@ -132,7 +132,7 @@ pub const PIPE: &[&str] = &[
      program has exited and its output has ended, or when a road has ended. podssh waits for each program, as a shell \
      does.",
     "A road that failed gives the exit status, as podssh proxy gives it: 69 for a road out of reach, and 77 for a \
-     refusal (of the relay, a proxy, a host key or a login). It is 78 for a setting that cannot be used. A read of a \
+     refusal (of the relay, a proxy's 403 or 407, a host key or a login). Another refusal of a proxy, as a 405, is 69. It is 78 for a setting that cannot be used. A read of a \
      side that failed (a socket that was reset) is no end of its input: one line names the side and the bytes \
      carried before it, and the status is 69. Else the \
      status is the program's (B's when both are programs), or 128 + N for a signal. It is 127 for a program that is \
