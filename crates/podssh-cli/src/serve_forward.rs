@@ -227,7 +227,7 @@ fn ended(exit: &Exit) -> Option<String> {
         Exit::PairStopped => format!("the pair was stopped on the relay; {again}"),
         Exit::PairExpired => format!("the pair expired (72 h at most); {again}"),
         Exit::Forbidden => format!("the relay refused the pair (403); {again}"),
-        Exit::Unusable(why) => why.clone(),
+        Exit::Unusable(why) | Exit::NoReverseRoad(why) => why.clone(),
     })
 }
 

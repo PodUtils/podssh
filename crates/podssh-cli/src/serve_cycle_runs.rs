@@ -30,7 +30,7 @@ pub(crate) fn exit_words(exit: &Exit) -> String {
         Exit::PairStopped => "it was stopped on its relay".to_string(),
         Exit::PairExpired => "it expired".to_string(),
         Exit::Forbidden => "its relay refused its token (403)".to_string(),
-        Exit::Unusable(why) => why.clone(),
+        Exit::Unusable(why) | Exit::NoReverseRoad(why) => why.clone(),
     }
 }
 
