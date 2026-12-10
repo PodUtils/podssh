@@ -20,12 +20,15 @@ fn the_flags_name_a_zone_and_a_resolver_or_are_refused() {
     let long = format!("{}.example", "a".repeat(64));
     let full = vec!["abcdefghij"; 22].join(".");
     for (zone, server, says) in [
-        (Some(""), None, "--dns-zone : give a zone of your own"),
-        (Some("."), None, "--dns-zone .: give a zone of your own"),
-        (Some("t example"), None, "--dns-zone t example: give a zone"),
-        (Some(long.as_str()), None, "give a zone of your own"),
-        (Some(full.as_str()), None, "short enough for a label of 23 under it"),
-        (Some("t.example\u{1b}[2J"), None, "--dns-zone t.example[2J: give"),
+        (Some(""), None, "--dns-zone: empty; give the zone delegated to the node"),
+        (Some("."), None, "--dns-zone: empty; give the zone"),
+        (Some("t example"), None, "--dns-zone t example: give letters, digits"),
+        (Some(long.as_str()), None, "a label of 64 bytes; at most 63"),
+        (Some(full.as_str()), None, "too long"),
+        (Some("t.example\u{1b}[2J"), None, "--dns-zone t.example\\u{1b}[2j: give letters"),
+        (Some("a-.test"), None, "a label starts or ends with -"),
+        (Some("a.-b.test"), None, "a label starts or ends with -"),
+        (Some("test"), None, "one label"),
         (Some("t.example"), Some("dns.example"), "--dns-server dns.example is no resolver's address"),
         (None, Some("192.0.2.53"), "--dns-server names the resolver of --dns-zone ZONE"),
     ] {
@@ -34,6 +37,58 @@ fn the_flags_name_a_zone_and_a_resolver_or_are_refused() {
         assert!(refusal.message.contains(says), "{zone:?} {server:?}: {}", refusal.message);
         assert!(!refusal.message.contains('\u{1b}'), "{:?}", refusal.message);
     }
+}
+
+/// One table of zones through both readers (T-1277): `doctor --dns-zone`
+/// (64, a flag) and the file of `--carrier dns:FILE` (78, with its line)
+/// take the same zones and refuse the same, each line naming the rule.
+#[test]
+fn doctor_and_the_carrier_file_check_a_zone_by_one_rule() {
+    let dir = std::env::temp_dir().join(format!("podssh-dns-zone-table-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let key = "3b6a27bcceb6a42d62a3a8d02a6f0d73653215771de243a63ac048a18b59da29";
+    let long = format!("{}.example", "a".repeat(64));
+    let rules = [
+        ("t.example", None),
+        ("T.Example.", None),
+        ("_dns.a-b.example", None),
+        ("a-.test", Some("a label starts or ends with -")),
+        ("a.-b.test", Some("a label starts or ends with -")),
+        ("-a.test", Some("a label starts or ends with -")),
+        ("test", Some("one label")),
+        ("test.", Some("one label")),
+        ("a..test", Some("an empty label")),
+        (".a.test", Some("an empty label")),
+        ("t example", Some("give letters, digits")),
+        (long.as_str(), Some("a label of 64 bytes; at most 63")),
+    ];
+    for (n, (zone, refused)) in rules.into_iter().enumerate() {
+        let conf = dir.join(format!("{n}.conf"));
+        std::fs::write(&conf, format!("zone = {zone}\nkey-file = k\npeer = {key}\n")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&conf, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        let in_file = crate::carrier_dns::read(&conf.display().to_string());
+        let in_doctor = asked(&flags(Some(zone), None));
+        match refused {
+            None => {
+                let (spec, plan) = (in_file.unwrap(), in_doctor.unwrap().unwrap());
+                assert_eq!(spec.zone, plan.zone, "{zone:?}: one name");
+            }
+            Some(rule) => {
+                let (file, flag) = (in_file.unwrap_err(), in_doctor.unwrap_err());
+                assert_eq!(file.code, crate::exitmap::sysexits::EX_CONFIG, "{zone:?}: {}", file.message);
+                assert!(file.message.contains("line 1: zone"), "{zone:?}: {}", file.message);
+                assert_eq!(flag.code, crate::exit_codes::EXIT_USAGE, "{zone:?}: {}", flag.message);
+                for message in [&file.message, &flag.message] {
+                    assert!(message.contains(rule), "{zone:?}: {message:?} lacks {rule:?}");
+                }
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The name of a probe: the prefix, 16 hex digits, the zone.

@@ -49,7 +49,14 @@ use crate::relay_settings::Refusal;
 mod spec_file;
 
 use spec_file::config;
-pub(crate) use spec_file::{read, Spec};
+pub(crate) use spec_file::{read, zone_of, Spec};
+
+/// A client's FILE holds no setting of the node's: a refusal of the file (78)
+/// where the command reads its flags, so that it names `podssh ssh` and its
+/// line, and not a failure of the road that the run starts later (T-1277).
+pub(crate) fn for_client(spec: &Spec) -> Result<(), Refusal> {
+    spec_file::for_side(spec, Side::Client)
+}
 
 /// The kind's word in `--carrier`.
 pub(crate) const SCHEME: &str = "dns:";

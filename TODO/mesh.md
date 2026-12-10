@@ -19085,6 +19085,46 @@ client's file is a refusal of the file (78) with `podssh ssh:`.
 
 `cargo test -p podssh-cli --lib carrier_dns` and `--lib dns_zone`: one table of zones and settings through both readers, the line, its line number, the code.
 
+## Correction
+
+The file's refusals are 78 in the code already (`Refusal::config`; `each_fault_of_the_file_is_78_with_its_own_words`
+pins it). The 64 that the tester saw is the client's path: `ssh::carried::flags` turned the refusal of `carrier::parse`
+into a `String`, and `node::resolved` and `exit_road::carried` made a usage error (64) of it. The `listen =` of a
+client's file was checked only when the road started (`client_peer`), so it came out of the run as a failure of the
+leg (255, `podssh:`) and not as a refusal at the command's flags. The bounds' and the zone's lines named no line: only
+`line_of` was used for the names and the comment.
+
+## Decision
+
+- **One check of a zone**: `zone_of` of the file (`carrier_dns_file.rs`), exported as `carrier_dns::zone_of`, is the
+  rule for `doctor --dns-zone` too; doctor adds only its own bound (room for the probe's label of 23). Its words name the
+  rule. Lost: *a second check in doctor kept in step by a test*, which is the copy that drifted. The empty zone has its
+  own line, as `zone_of` had none.
+- **The codes stay as the manual says, and the code moves**: 78 for each refusal of the file, as the manual says (and
+  `exit_codes.rs` says 78 is `Config`); doctor's flag stays 64 (a flag of the command line). Lost: *moving the manual
+  to 64*, which is wrong by its own table of codes. The paths that made 64 of the file's refusal keep the carrier's
+  code now (`carried::flags` returns a `Refusal`).
+- **Each refusal of a value names its line** (`fault` in `read`: zone, resolver, listen, peer, each setting, through
+  `settings_of`, which now names the setting that failed). A name that is missing has no line to name, so `no zone`,
+  `no key-file` and `no peer` stay as they were; `key-file`'s own failure at the road's start names no line either
+  (not in this entry; the refusal exists at 78 and names FILE). Lost: *a line number in each refusal by a guess from
+  the message*.
+- **`listen` in a client's file** is refused where the command reads its flags (`carrier::for_a_client` calls
+  `carrier_dns::for_client`), so the exit is 78 with `podssh ssh:` and the line. The node's side is refused at its bind
+  as before (78). Lost: *a check in `ssh` alone*, as `cp`, `pipe` and `exit` share `for_a_client`.
+- The manual's note of `doctor --dns-zone` gets one sentence of the zone's rule.
+
+## Done
+
+Draft, 2026-12-10, UNVERIFIED (a drafting agent builds nothing). Files: `crates/podssh-cli/src/carrier_dns_file.rs`,
+`carrier_dns.rs`, `carrier.rs`, `ssh/carried.rs`, `ssh/node.rs`, `ssh/exit_road.rs`, `doctor/dns_zone.rs`,
+`man/notes_dns.rs`; tests `carrier_dns_tests.rs` (the lines and `for_a_client`), `doctor/dns_zone_tests.rs` (the table
+through both readers), `tests/doctor_dns.rs` (the words of a bad zone). The main session runs: `cargo test -p podssh-cli
+--lib carrier_dns`, `--lib dns_zone`, `--test doctor_dns`, `--test carrier_dns`, `--test carrier_dns_faults`;
+`cargo clippy -p podssh-cli -- -D warnings`; `podssh man --llms index` and `--llms full` (the manual changed); then
+`python scripts/check-repo.py` and `cargo todo check`. Risks: `ssh/node.rs` is at 500 lines; `Refusal::report` may format
+its line through the journal.
+
 # T-1279: A member that a rule `ssh` refuses is told nothing, and the node logs nothing, when no key is offered
 
 **Source:** the eleventh outside black-box pass of T-809 (two testers with the debug binary of `main` at `23d31a7`; the documents alone; `relay serve` (with `--quic yes`, `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own and a stand-in relay with no reverse road, all on the loopback), 2026-12-10

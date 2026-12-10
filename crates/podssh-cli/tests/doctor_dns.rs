@@ -126,7 +126,7 @@ fn offline_the_section_is_one_unknown_and_nothing_is_sent() {
 fn a_bad_flag_is_64_before_any_probe() {
     for (args, says) in [
         (vec!["--dns-server", "127.0.0.1"], "--dns-server names the resolver of --dns-zone ZONE"),
-        (vec!["--dns-zone", "t example"], "--dns-zone t example: give a zone of your own"),
+        (vec!["--dns-zone", "t example"], "--dns-zone t example: give letters, digits"),
         (vec!["--dns-zone", ZONE, "--dns-server", "dns.example"], "dns.example is no resolver's address"),
     ] {
         let run = doctor(&args, &[("PODSSH_OFFLINE", "1")]);
