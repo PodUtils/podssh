@@ -9219,6 +9219,10 @@ podcrates' `podrelay conform` (run 48491715093, 2026-12-10 07:08 UTC): `iroh.rel
 `/llms.txt`, `/llms-full.txt`, `/relays.json` and `/v1/mint` for two minutes; `mw-lax-1` serves podssh
 1.1.0-beta.3 with the contract `2026-10-03-r2`, where the Workers give `2026-12-08-r8` (ssh, ts) and `2026-12-08-r6`
 (iroh): its `/relays.json` names the ssh relay's service for the ts and iroh names, and its documents miss close codes.
+The second run (48501825514, 08:10 UTC, PodUtils/podcrates#334): the same three GETs again answered 500 with the
+body `error code: 1101`, Cloudflare's code for a Worker's script that threw, at the rays `a67ac5d09e97ff03-PDX`,
+`a67ac5d0bed0ff03-PDX` and `a67ac5d0ef08ff03-PDX`; `/health`, the login and the datagrams passed; `mw-lax-1` had not
+changed.
 
 ## Premise
 
