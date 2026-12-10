@@ -349,7 +349,8 @@ pub(super) const VARIABLES: &[(&[&str], &str)] = &[
           one-POST form where the host's /relays.json names it (one connection, the bytes both ways in one request; a \
           way that holds its body takes the split form within 2 s, and for the rest of the run); then the split form, \
           then the serial form; split, serial or one: that form alone; no: no such road. Another word is a \
-          configuration error (78), which does not echo the value.",
+          configuration error (78), which does not echo the value. Every command that\
+          reaches a relay reads the word before any connection.",
     ),
     (
         &["PODSSH_H2"],
