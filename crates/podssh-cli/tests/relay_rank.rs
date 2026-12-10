@@ -170,6 +170,15 @@ fn the_rank_puts_the_fast_host_first_and_keeps_it() {
     assert_eq!(stderr.matches("rank 3/3 ").count(), 3, "a line for each probe: {stderr}");
     // The figures of a target hold 4 h (pod-relay's rank::HOLDS since podcrates v0.93.0; 24 h before).
     assert!(stderr.contains(&format!("kept in the cache; it holds 4 h for this egress, to {target}")), "{stderr}");
+    // The TLS group that the stand-in took is kept for the next run (T-664, T-1268).
+    let groups = found(&s.home, "tls-groups.txt");
+    assert_eq!(groups.len(), 1, "the file of the TLS groups: {groups:?}");
+    assert!(std::fs::read_to_string(&groups[0]).unwrap().contains("relay-a.test"), "{groups:?}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&groups[0]).unwrap().permissions().mode() & 0o777, 0o600);
+    }
     // The file: private, with no token.
     let files = found(&s.home, "relay-rank.json");
     assert_eq!(files.len(), 1, "{files:?}");

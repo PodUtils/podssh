@@ -1275,3 +1275,4 @@ repository and CI).
 | [T-1266](serve.md) | P3 | S | M10 | feature | open | The ECH cache is kept across runs by `pod_tls::ech::Store` |
 | [T-1267](serve.md) | P3 | S | M10 | chore | done | The DNS road's zone is checked by pod-link, and a TXT answer with other records says their types |
 | [T-1268](ssh.md) | P3 | S | M10 | defect | open | The file of the TLS groups is never kept: nothing calls `tls_groups::install` |
+| [T-1269](repo.md) | P1 | S | M10 | defect | open | The gate's macos job ran out of its 60 minutes while its tests still moved |

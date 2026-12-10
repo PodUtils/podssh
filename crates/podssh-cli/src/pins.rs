@@ -38,6 +38,7 @@ pub fn apply(flag: Option<&str>) -> Result<(), Refusal> {
     // The addresses that carried a session, which the dialer asks after the
     // system resolver fails (T-344), and the TLS groups that servers took.
     podssh_relay::addresses::install();
+    podssh_relay::tls_groups::install();
     // The key that each host took last, for a login with no query (T-664).
     podssh_ssh::accepted::keep_in(Box::new(AcceptedInCache));
     // The first names of each host's last KEXINIT, for a guess (T-752).
