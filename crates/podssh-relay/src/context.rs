@@ -105,7 +105,8 @@ pub fn settings() -> Settings {
         // The shape that `--h2-shape` or its variable chose for podssh's own
         // HTTP/2 road, for pod-relay's too: one shape for each connection.
         h2_shape: podssh_ws::h2_road::shape_from_env().ok(),
-        quic: var(crate::quic_road::QUIC_ENV),
+        // Strict ECH races no QUIC, whose hello cannot be sealed (T-1259).
+        quic: crate::quic_road::setting(var(crate::quic_road::QUIC_ENV), podssh_ws::ech::choice()),
         cleartext: var(crate::cleartext::CLEARTEXT_ENV),
         session_budget: budget_of(var(crate::relay::SESSION_BUDGET_ENV).as_deref()),
         names: Names::podssh(),

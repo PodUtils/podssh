@@ -27,7 +27,7 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
 - Measured: `PODSSH_OFFLINE=1 podssh pipe stdio relay:example.org:80` exits
   64 with `podssh: unknown subcommand 'pipe'.` The verb table has no `pipe`
   row (`crates/podssh-cli/src/flags.rs:409-488`).
-- Read: the only pump is `crates/podssh-cli/src/pipe/relay.rs:125-268`. At the end
+- Read: the only pump is `crates/podssh-cli/src/pipe/relay.rs:123-266`. At the end
   of input it stops sending and keeps receiving
   (`crates/podssh-cli/src/proxy.rs:8-11`). T-101 is the opposite defect in
   `crates/podssh-ts/src/pipe.rs`; the new pump must not repeat it.
@@ -47,12 +47,12 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
    An unknown kind exits 64 and lists the kinds. `-` is `stdio`; `stdio` on
    both sides exits 64. Invariant: both addresses are valid before anything
    starts.
-3. Move the pump of `crates/podssh-cli/src/pipe/relay.rs:125-232` to
+3. Move the pump of `crates/podssh-cli/src/pipe/relay.rs:123-230` to
    crates/podssh-cli/src/pipe/pump.rs, over two duplex ends, with its rules:
    reads of 32 KiB; an end of input half-closes the other side (a shutdown
    of the write side, never a drop, or the reply is lost), and the other
    direction goes on; a reader that is gone ends the pipe with 0
-   (`crates/podssh-cli/src/pipe/relay.rs:266-270`). Keep
+   (`crates/podssh-cli/src/pipe/relay.rs:264-268`). Keep
    `runtime.shutdown_background()` (`crates/podssh-cli/src/proxy.rs:312-314`).
    This is the one path: T-175 moves `podssh proxy` onto it.
 4. `fd:N` (Unix): `fcntl(F_GETFD)` first. A closed N, or N below 3, exits 64.
@@ -179,12 +179,12 @@ local program to a target, and `podssh proxy` stays a second pump.
 2. `relay:HOST:PORT`: parse as `crates/podssh-cli/src/proxy.rs:381-391` does;
    open with `PodUtils/podssh:crates/podssh-relay/src/open.rs:212-298`. Keep the rules of
    proxy: no Close at the end of input, the ping watcher
-   (`crates/podssh-cli/src/pipe/relay.rs:170-172`), empty frames dropped. IPv6
+   (`crates/podssh-cli/src/pipe/relay.rs:168-170`), empty frames dropped. IPv6
    literals follow T-007.
 3. Move `podssh proxy` onto the pipe: `run_proxy`
    (`crates/podssh-cli/src/proxy.rs:94-316`) runs `stdio` and `relay:`. Keep
-   its exit codes and messages (`crates/podssh-cli/src/proxy.rs:483-498`,
-   `crates/podssh-cli/src/pipe/relay.rs:245-274`).
+   its exit codes and messages (`crates/podssh-cli/src/proxy.rs:481-496`,
+   `crates/podssh-cli/src/pipe/relay.rs:243-272`).
 4. `ssh:[USER@]HOP[,HOP...],HOST:PORT`: the last item is the target, each
    other item a hop, read as `-J` reads it
    (`crates/podssh-cli/src/ssh/resolve.rs:184-188`,
@@ -198,7 +198,7 @@ local program to a target, and `podssh proxy` stays a second pump.
 5. `node:NAME` after T-084, and `iroh:TICKET` after T-163: one adapter and
    one test each. If T-163 makes a ticket a credential, read it from a file
    (`iroh:@FILE`), never from argv.
-6. Exit codes: sysexits, as `podssh proxy` (`docs/cli.md:8017`): 69; 77 for a
+6. Exit codes: sysexits, as `podssh proxy` (`docs/cli.md:8019`): 69; 77 for a
    refusal (the relay, the proxy, a host key, the authentication); 78. Give
    `crates/podssh-ssh/src/run.rs:320-460` a typed error, so that 77 is not
    guessed from a message.
@@ -610,7 +610,7 @@ running on the server (`docs/design.md:918-922`).
    Keys typed meanwhile wait in a queue of 64 KiB, and go after the attach.
 6. Each attempt checks the host key with the same policy, and uses the
    cached token. A prompt with no terminal ends the loop
-   (`docs/cli.md:8312-8314`). After the attach, send the window size again.
+   (`docs/cli.md:8314-8316`). After the attach, send the window size again.
 7. In the same commit: `docs/cli.md`, the notes of ssh
    (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-221`), `docs/design.md:918-922`,
    `docs/STATUS.md`, and tmux in the interop image
@@ -2799,7 +2799,7 @@ exits 69; one table of the close codes and both commands' codes; `--help` and th
   (`crates/podssh-relay/src/serve/forward.rs:336`), where it now carries none
   (PodUtils/podcrates:crates/pod-session/src/pump/outbox.rs:243). A client already reads a `CLOSE` with a reason as
   the far end's abnormal end, with its line and 69 (`crates/podssh-cli/src/layer_told.rs:36`,
-  `crates/podssh-cli/src/relay_layer.rs:306`); the role passes its target to the keeper as it is
+  `crates/podssh-cli/src/relay_layer.rs:310`); the role passes its target to the keeper as it is
   (`crates/podssh-relay/src/serve/layer.rs:278`), so the take needs no change of podssh's.
   - Lost: a wrapper of the role's target that tells the failure. The `CLOSE`'s words are pod-session's alone, with no
     hook, and the relay role changes for fixes only (COORD-169).
@@ -2824,8 +2824,8 @@ by hand, the tester's case.
 
 The Premise holds of the testers' run, not of its cause. On the contract's road `proxy` reads the relay's Close as
 `pipe` does: both carry their session with `carried`, `proxy` by `carry_watched`
-(`crates/podssh-cli/src/proxy.rs:455`) and `pipe` by `carry_opened` (`crates/podssh-cli/src/pipe/relay.rs:120`), and
-one ending gives each code but 1000 its line and 69 (`crates/podssh-cli/src/pipe/relay.rs:255`, the match on
+(`crates/podssh-cli/src/proxy.rs:455`) and `pipe` by `carry_opened` (`crates/podssh-cli/src/pipe/relay.rs:118`), and
+one ending gives each code but 1000 its line and 69 (`crates/podssh-cli/src/pipe/relay.rs:253`, the match on
 the session's end). But `proxy` first takes the resumable layer where the first relay host offers it:
 with `PODSSH_RELAY_LAYER` unset, a host that the user named has its offer read once
 (`crates/podssh-cli/src/relay_layer.rs:138`), and `podssh relay serve` offers it. `pipe` never takes the layer. In the

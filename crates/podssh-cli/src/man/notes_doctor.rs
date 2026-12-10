@@ -156,7 +156,7 @@ pub(super) const DOCTOR_STREAM: &str =
      which the server says came over 1.5 s or at once; body cap, bodies from 64 KiB, twice as big each time up to 8 \
      MiB or the server's own cap, until one does not pass. It gives the sizes between which the cap lies and the \
      status that refused it; quiet stream, a response whose second byte comes --stream-idle SECONDS after its first \
-     (130 by default, 1 to 600), and when and how it ended. Where a size or a time is the documented default of a \
+     (130 by default, 1 to 600), and when and how it ended. Each probe is bounded, and a line shows as its probe ends. A run that the path lets through takes about 3 minutes by default: the quiet stream alone holds 130 s, and --stream-idle shortens it. Where a size or a time is the documented default of a \
      product, the line says that it looks like it, never that it is. The defaults are nginx's client_max_body_size of \
      1 MiB and proxy_read_timeout of 60 s, and an AWS Application Load Balancer's 60 s. They are also Cloudflare's 125 \
      s, a Google Cloud load balancer's 30 s, and Heroku's 30 s. A path that holds a stream is ok: podssh works with \

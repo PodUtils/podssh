@@ -26,7 +26,8 @@ pub const GATEWAY: &str = "--gateway FILE makes serve a gateway in front of priv
      0600, beside FILE when its path is relative; one key TYPE BASE64 line for each key that may take the route; \
      and source-address LIST where the upstream must see the gateway's address. The first route whose pattern \
      matches decides; a key that it does not list is refused, and no later route is tried. A name that no route \
-     matches is refused: nothing maps to none. A key that is only offered never causes a dial. After the client \
+     matches is refused: nothing maps to none. A route with no upstream, host-key, principal, ca-key or key line refuses the start (78). One line names the \
+     route and the missing part. A file that cannot be read refuses it too (78). A key that is only offered never causes a dial. After the client \
      signs with a key of the route, serve makes a fresh key and a user certificate of it by the route's CA. The \
      certificate names the principal alone and is valid from 60 s before now to 30 s after. It permits a pty \
      and port forwarding, nothing else. serve logs in at the upstream with it within 20 s. Its key id is \
@@ -36,7 +37,7 @@ pub const GATEWAY: &str = "--gateway FILE makes serve a gateway in front of priv
      why. Then each session is carried to the upstream, which answers it: pty, shell, exec, subsystem, env, window \
      changes, signals and the exit status. So is each forward of -L, -D and -W. Each -R is asked of the upstream \
      with the same address and port, and its answer is the client's: the port that it bound for -R 0, or its \
-     refusal. Each connection that comes on that port at the upstream is carried back to the client. A \
+     refusal. Each connection that comes on that port at the upstream is carried back to the client. If the upstream's connection is lost before the session ends, the client gets one line on stderr that says so. A \
      connection holds 8 forwards of -R at most. --accept-env and --no-forwarding hold at the gateway first. X11 \
      and agent forwarding are refused. When the upstream's connection ends, so does \
      the client's. SIGHUP reads FILE again; a file that does not read keeps the routes before. No private key of a \

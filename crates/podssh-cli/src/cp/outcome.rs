@@ -84,7 +84,7 @@ impl Outcome {
     pub(super) fn fail(&mut self, log: &Log, name: String, mut failed: Failed) {
         // One sentence in the system's words, however the failure was made
         // (T-929).
-        failed.message = super::words::plain(&failed.message);
+        failed.message = super::words::named_once(&super::words::plain(&failed.message));
         if self.failed.is_none() {
             let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
             let wait = holds(HOLD.load(Ordering::SeqCst), held.is_some());
@@ -178,6 +178,25 @@ mod tests {
             Failed { fault: Fault::NoInput, message: "f: No such file (os error 2)".into(), cause: Default::default() };
         outcome.fail(&log, "f".into(), raw);
         assert_eq!(outcome.failed.map(|(_, f)| f.message), Some("f: No such file".to_string()));
+    }
+
+    #[test]
+    fn a_path_said_twice_at_the_start_is_said_once() {
+        for (said, want) in [
+            ("/t/big: /t/big: the command's channel broke: x", "/t/big: the command's channel broke: x"),
+            ("/t/big: /t/big: /t/big: a", "/t/big: a"),
+            ("/t/big: the command's channel broke: x", "/t/big: the command's channel broke: x"),
+            ("/t/big: /t/bigger: a", "/t/big: /t/bigger: a"),
+            ("a: b: a: c", "a: b: a: c"),
+            ("no colon", "no colon"),
+            ("", ""),
+        ] {
+            assert_eq!(crate::cp::words::named_once(said), want, "{said}");
+        }
+        let log = Log::new(podssh_ssh::LogLevel::Quiet);
+        let mut outcome = Outcome::default();
+        outcome.fail(&log, "f".into(), Failed::new(Fault::SessionFault, "f: f: the command's channel broke".into()));
+        assert_eq!(outcome.failed.map(|(_, f)| f.message), Some("f: the command's channel broke".to_string()));
     }
 
     #[test]

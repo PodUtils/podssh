@@ -508,7 +508,8 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   host opened a session and the way to one of them refused the WebSocket
   upgrade (a page of the proxy's, or a `426` of a relay that got the request
   with its `Upgrade` taken off, as the probe of the Piping Server road tells
-  the way's refusal from the relay's own word), `ssh`, each command that
+  the way's refusal from the relay's own word; a proxy's page is said as the
+  way's, never as the relay's policy, with no HTML of it, T-1258), `ssh`, each command that
   reaches its server as `ssh` does, and `proxy` carry the session to that
   host over plain HTTPS requests of HTTP/1.1, which `podssh relay serve`
   serves: the same token (minted once more when the role no longer takes a
@@ -522,7 +523,8 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   host and the road before it; `-v` names the form. It comes before the
   direct road and the forwarders, which a proxy that refuses the upgrade
   refuses too, or which send the target to another; when it fails, its line
-  says why, and they follow. A relay with no such road (the default relay's
+  says why, the lines of the refused upgrade are said too, and they follow;
+  where it carries the session, those lines are not said (T-1258). A relay with no such road (the default relay's
   deployment) is named as one. `PODSSH_HTTP_ROAD=no` turns it off, `split` or
   `serial` names one form, and another word is refused (78). A close of the
   road other than `1000` (a limit of the role, a target that failed) is said
@@ -581,7 +583,7 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   road ("the relay host H opened the session, over QUIC").
   `PODSSH_QUIC=yes` races it to each relay host, at its offered port or its
   own; `no` to none; another word to none. A caller's own TLS configuration
-  takes no QUIC.
+  takes no QUIC, nor does `PODSSH_ECH=strict`: QUIC's hello is never sealed (T-1259).
 - **Encrypted Client Hello, `auto` by default** (T-642, GitHub #140; the
   default since T-1173, GitHub #400). With `PODSSH_ECH` unset, `auto`, `yes`,
   or `ECH auto` or `ECH yes` in the settings file, each TLS

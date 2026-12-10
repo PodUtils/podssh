@@ -308,7 +308,7 @@ The relay sends no keepalives on reverse sockets (`docs/reverse.md:39-49`).
 Read: the codecs: `encode_operator_frame` and `chunk_for_bare`
 (crates/podssh-transport/src/framing/legs.rs lines 60-76 at `e8bbd4d`, lines 125-133), and `parse_operator_control`
 (crates/podssh-transport/src/control.rs lines 223-230 at `e8bbd4d`). `podssh proxy` has the pump to follow: stdin and
-stdout, liveness, the close reason (`crates/podssh-cli/src/pipe/relay.rs:125-268`).
+stdout, liveness, the close reason (`crates/podssh-cli/src/pipe/relay.rs:123-266`).
 
 Read in a local copy of podbox at `5bd8cb0`: `run_operator` waits 20 s for `ready`, queues at most
 1 MiB of input before it, sends a Close after the end of input and waits 10 s for the answer, and
@@ -766,7 +766,7 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
    FILE, and prints only the label and the expiry. `podssh relay revoke NAME` stops the pair and deletes the
    local copies. `podssh relay status NAME` gives presence; agree on the form with T-058, whose `relay status`
    has no NAME.
-4. Exit codes as `podssh proxy` (`docs/cli.md:8017`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
+4. Exit codes as `podssh proxy` (`docs/cli.md:8019`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
    refused pair (`403`); 78 no usable pair; 0 after a stop by a signal. Add the rows to
    `crates/podssh-cli/src/man/facts/exit.rs:8`.
 5. `doctor`: one line for each stored pair, with its expiry and its presence, as in
@@ -904,13 +904,13 @@ Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/
 operator leg receives text frames (`docs/relay.md:915-918`). A host key is recorded under the target
 host, never the relay's name (`SECURITY.md:269-279`); `HostKeyAlias` exists
 (`crates/podssh-cli/src/ssh/resolve.rs:394`). `podssh ssh` uses the exit codes of OpenSSH, and
-`podssh proxy` sysexits (`docs/cli.md:8013-8017`).
+`podssh proxy` sysexits (`docs/cli.md:8015-8019`).
 
 ## Approach
 
 1. `podssh operator NAME`: load the operator's part of the pair under NAME (T-078, T-083), and run
    `operator::run` (T-080) on stdin and stdout: a byte pipe as `podssh proxy`
-   (`crates/podssh-cli/src/pipe/relay.rs:125-268`). stdout carries data only; never 0 without `ready`.
+   (`crates/podssh-cli/src/pipe/relay.rs:123-266`). stdout carries data only; never 0 without `ready`.
 2. `podssh ssh node://[user@]NAME`: `parse_hop` reads `node://` as it reads `ssh://`; add
    `Transport::Node` (`crates/podssh-cli/src/ssh/transport_kind.rs:9-74`).
 3. For a node, `connect_and_run` opens the operator leg and waits for `ready` (T-080), then gives
@@ -5736,9 +5736,9 @@ answered. The manual's EXIT STATUS gives 77 to a refusal of the relay, and the s
 
 - Read: `pod-relay` gives the `403` of `/v1/mint` as `TokenError::Failed { status: 403, .. }`
   (PodUtils/podcrates:crates/pod-relay/src/token.rs, `TokenError`).
-- Read: `sysexit` (`crates/podssh-cli/src/proxy.rs:485`) mapped `TokenError::Failed` to `EX_UNAVAILABLE` (69); a
+- Read: `sysexit` (`crates/podssh-cli/src/proxy.rs:483`) mapped `TokenError::Failed` to `EX_UNAVAILABLE` (69); a
   `401` or `403` of the upgrade was `EX_NOPERM` (77). `relay_layer.rs` already reads a mint's `401`/`403` as a refusal
-  (`crates/podssh-cli/src/relay_layer.rs:387`). `ssh`, `pipe`, `chat` and the layer take the same map.
+  (`crates/podssh-cli/src/relay_layer.rs:391`). `ssh`, `pipe`, `chat` and the layer take the same map.
 
 ## Approach
 

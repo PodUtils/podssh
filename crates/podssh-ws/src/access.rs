@@ -86,6 +86,14 @@ pub fn process_headers() -> pod_ws::Headers {
     }
 }
 
+/// Whether `body`, a refusal's page, names Cloudflare Access itself (its
+/// banner, its login path, or its header names): the one rule of the client
+/// of the relay and of the pair road (T-1258).
+pub fn names_access(body: &str) -> bool {
+    let lower = body.to_ascii_lowercase();
+    lower.contains("cloudflare access") || lower.contains(crate::cloudflare::LOGIN_PATH) || lower.contains("cf-access-")
+}
+
 /// Whether this process sends Cloudflare Access credentials to `host`
 /// (`AccessHost` in the settings, or `--access-host` on the command line).
 pub fn process_names(host: &str) -> bool {

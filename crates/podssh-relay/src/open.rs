@@ -12,6 +12,10 @@ pub use pod_relay::open::*;
 use crate::failover::Mode;
 use crate::relay::RelayList;
 
+/// Who refused an upgrade: a proxy's page is said as the way's (T-1258).
+#[path = "open_way.rs"]
+pub mod way;
+
 /// Environment variable that forbids every network connection. Test suites
 /// set it for the binaries they run, so no test can reach the relay by
 /// accident; it is not meant for users.
@@ -68,10 +72,10 @@ fn connects(failure: &Failure) -> impl Iterator<Item = &podssh_ws::ConnectError>
 /// The lines of `failure` for `target`, as `Failure::lines` gives them, in
 /// podssh's words where `pod-relay`'s name no variable: `PODSSH_OFFLINE`
 /// and `PODSSH_RELAY_TOKEN`, as before the crate moved (T-684). A name that
-/// did not resolve is said in plain clauses by its kinds, and each
-/// "(os error N)" is gone.
+/// did not resolve is said in plain clauses by its kinds, a proxy's page as
+/// the way's ([`way`]), and each "(os error N)" is gone.
 pub fn words(failure: &Failure, target: &str) -> Vec<String> {
-    failure.lines(target).into_iter().map(|line| word(failure, &line)).collect()
+    way::told(failure, target, failure.lines(target)).into_iter().map(|line| word(failure, &line)).collect()
 }
 
 /// One line of `failure` in podssh's words, for [`words`].
@@ -100,7 +104,7 @@ impl Heard {
     /// It is kept only with `shown`: a note that the log level hides leaves
     /// its line to the end (`-o LogLevel=ERROR`).
     pub fn say(&self, note: &str, shown: bool) -> String {
-        let words = podssh_ws::text::plain(&named(note));
+        let words = podssh_ws::text::plain(&named(&way::note(note)));
         if shown {
             self.0.lock().unwrap_or_else(|e| e.into_inner()).push(words.clone());
         }
@@ -117,7 +121,7 @@ impl Heard {
         let said = self.0.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let unsaid = |line: &String| !said.contains(&podssh_ws::text::plain(&named(line)));
         let lines = if said.is_empty() { failure.lines(target) } else { failure.lines_unsaid(target) };
-        lines.into_iter().filter(unsaid).map(|line| word(failure, &line)).collect()
+        way::told(failure, target, lines).into_iter().filter(unsaid).map(|line| word(failure, &line)).collect()
     }
 }
 

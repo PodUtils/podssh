@@ -2840,7 +2840,7 @@ session on 2026-11-03.
   stream that tells the record how its session ended once SSH lets it go, which
   `crates/podssh-cli/src/ssh/transport.rs:243` spawns. `podssh proxy`
   (`crates/podssh-cli/src/proxy.rs:430`) and the relay's end of `podssh pipe` (`carry_opened`)
-  tell it at their end (`crates/podssh-cli/src/pipe/relay.rs:235-237`).
+  tell it at their end (`crates/podssh-cli/src/pipe/relay.rs:233-235`).
 - `podssh status`: `relay_failures` names the road, and `relay_opened` gives the hosts that opened
   lately (`crates/podssh-cli/src/status.rs:268-278`); `podssh doctor`'s line `failed relays` says
   each host tried last, and a line `opened relays` those tried first
@@ -3835,7 +3835,7 @@ changes with the edge", which is not true of the role: it has no edge and gives 
   did not change.
 - Read: the manual's note of `relay info` names `relay status` and `ping` alone
   (`crates/podssh-cli/src/man/notes_relay.rs`, lines 72-78 at `366f511`), and so does
-  `docs/cli.md:4070-4076`.
+  `docs/cli.md:4072-4078`.
 - Read: `relay status` and `ping` time the hosts of the run's list, the default host and three
   others at most (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:105` says "pub const MAX_ALTERNATES: usize =
   3;"; `crates/podssh-cli/src/relay_diag.rs:88-104`, `crates/podssh-cli/src/ping/mod.rs:178-183`),
@@ -3899,7 +3899,7 @@ info` with `--relay-host` reads the order named, and `--json` has `relay_order` 
 
 - 2026-11-04: the Premise cites the note of `relay info` in `docs/cli.md` at lines 3241-3247 at
   `366f511`, which hold `relay join` and `relay spec`; the note was at lines 3281-3287 at
-  `366f511`, where its words were as the Premise says, and it begins at `docs/cli.md:4207`. Each
+  `366f511`, where its words were as the Premise says, and it begins at `docs/cli.md:4209`. Each
   other citation of the Premise holds. The Premise's citations of the lines that this change
   rewrote read at `366f511` now, as they no longer name those words.
 - The approach's test of the role's document (`serve::docs::relays`) needs a `Config` of the role,
@@ -8711,7 +8711,7 @@ progress line said already can be named twice.
 
 ## Premise
 
-- Read: `crates/podssh-relay/src/open.rs:68` documents the lines "as `Failure::lines` gives them"; the take kept
+- Read: `crates/podssh-relay/src/open.rs:72` documents the lines "as `Failure::lines` gives them"; the take kept
   `lines` so that no line changed in that commit.
 
 ## Approach
@@ -9219,6 +9219,10 @@ podcrates' `podrelay conform` (run 48491715093, 2026-12-10 07:08 UTC): `iroh.rel
 `/llms.txt`, `/llms-full.txt`, `/relays.json` and `/v1/mint` for two minutes; `mw-lax-1` serves podssh
 1.1.0-beta.3 with the contract `2026-10-03-r2`, where the Workers give `2026-12-08-r8` (ssh, ts) and `2026-12-08-r6`
 (iroh): its `/relays.json` names the ssh relay's service for the ts and iroh names, and its documents miss close codes.
+The second run (48501825514, 08:10 UTC, PodUtils/podcrates#334): the same three GETs again answered 500 with the
+body `error code: 1101`, Cloudflare's code for a Worker's script that threw, at the rays `a67ac5d09e97ff03-PDX`,
+`a67ac5d0bed0ff03-PDX` and `a67ac5d0ef08ff03-PDX`; `/health`, the login and the datagrams passed; `mw-lax-1` had not
+changed.
 
 ## Premise
 

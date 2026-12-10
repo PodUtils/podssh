@@ -45,8 +45,8 @@ pub const NET: &[&str] = &[
      client of this host reaches the other members as NAME. The document that comes is checked: the owner's signature, \
      the owner and the net of the offer, and this key as NAME. Then it is taken by the rule of take. The mailboxes are \
      the pairing's: magic-wormhole's public one, then Least Authority's, or --pair-mailbox URLS and \
-     PODSSH_PAIR_MAILBOX, such as podssh relay serve's wss://HOST/v1/mailbox; no turns the code off (78), and add and \
-     take are the way left.",
+     PODSSH_PAIR_MAILBOX, such as podssh relay serve's wss://HOST/v1/mailbox; no turns the code off (78 from the variable, \
+     64 from the flag), and add and take are the way left.",
     "podssh net mint-token [NAME] --token-file FILE, on the owner's host, enrols a device with no person at either \
      end, for cloud-init or an image. It makes the member's key and signs the member NAME into the net, with the one \
      role of --role (node by default), as add does. NAME is ROLE-HEX by default, from the key. It writes the token to \

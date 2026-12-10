@@ -32,6 +32,9 @@ pub fn apply(flag: Option<&str>) -> Result<(), Refusal> {
     // Encrypted Client Hello: the variable's or the file's word, else auto
     // (T-642, T-1173).
     podssh_ws::ech::set_choice(ech_choice(file)?);
+    // The words of the roads' variables, read here and not where a road is
+    // taken, so that a bad one is 78 before anything dials (T-1260).
+    road_words()?;
     // The addresses that carried a session, which the dialer asks after the
     // system resolver fails (T-344), and the TLS groups that servers took.
     podssh_relay::addresses::install();
@@ -56,6 +59,15 @@ fn ech_choice(file: &crate::settings::Defaults) -> Result<Choice, Refusal> {
     Choice::parse(Some(value.text.as_str()))
         .map(|choice| choice.unwrap_or(Choice::Auto))
         .map_err(|why| Refusal::config(format!("{}: ECH {:?}: {why}", value.at, value.text)))
+}
+
+/// The variables of the roads whose words are checked before any connection:
+/// each one the manual gives a configuration error (78) for another word,
+/// and that a road would otherwise read late, after the relay hosts failed.
+fn road_words() -> Result<(), Refusal> {
+    crate::http_road::asked(std::env::var(crate::http_road::ENV).ok().as_deref()).map_err(Refusal::config)?;
+    crate::relay_layer::asked_here()?;
+    Ok(())
 }
 
 /// The record of the keys that hosts took, a private file of the cache as

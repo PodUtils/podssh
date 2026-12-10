@@ -146,7 +146,7 @@ async fn carried(road: Road, tell: oneshot::Sender<Begun>) {
     let first = match super::links::link(&dialer, by_road, &mut |note: &str| log.info(note)).await {
         Ok(link) => link,
         Err(missed) => {
-            let lines = missed.lines(dialer.target());
+            let lines = forward_layer::missed_lines(&missed, dialer.target());
             let begun = if let Some(line) = super::unserved(&relays, &missed, &at) {
                 log.info(&line);
                 Begun::Contract

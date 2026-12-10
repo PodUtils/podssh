@@ -344,12 +344,12 @@ pub(super) const VARIABLES: &[(&[&str], &str)] = &[
         &["PODSSH_HTTP_ROAD"],
         "The HTTP road (see THE RELAY): when each relay host failed and the way to one of them refused the WebSocket \
           upgrade: podssh ssh, each command that reaches a server as it does, podssh proxy and relay: of podssh pipe \
-          carry the session over \
-          plain HTTPS requests to that host. podssh relay serve serves these requests. Unset, empty, auto or yes: the \
-          one-POST form where the host's /relays.json names it (one connection, the bytes both ways in one request; a \
-          way that holds its body takes the split form within 2 s, and for the rest of the run); then the split form, \
-          then the serial form; split, serial or one: that form alone; no: no such road. Another word is a \
-          configuration error (78), which does not echo the value.",
+          carry the session over plain HTTPS requests to that host. podssh relay serve serves these requests. Unset, \
+          empty, auto or yes: the one-POST form where the host's /relays.json names it (one connection, the bytes \
+          both ways in one request; a way that holds its body takes the split form within 2 s, and for the rest of \
+          the run); then the split form, then the serial form; split, serial or one: that form alone; no: no such \
+          road. Another word is a configuration error (78), which does not echo the value. Every command that \
+          reaches a relay reads the word before any connection.",
     ),
     (
         &["PODSSH_H2"],
@@ -379,7 +379,7 @@ pub(super) const VARIABLES: &[(&[&str], &str)] = &[
           (forward.quic); that offer is kept for a day, as its offer of the resumable layer is; yes: to each relay \
           host, at the port that it offered, else at its own; no: never. In each case only where no proxy is set for \
           the host, as no HTTP proxy carries UDP; and never with a TLS configuration that a caller of the library \
-          gave. Another word races QUIC to none.",
+          gave, nor under PODSSH_ECH=strict, as QUIC's hello is never sealed. Another word races QUIC to none.",
     ),
     (
         &["PODSSH_FORWARDER"],
@@ -486,7 +486,7 @@ pub(super) const VARIABLES: &[(&[&str], &str)] = &[
       which names the host, never an error. A list is kept for its TTL (30 s at least), a miss for 30 s. Retry configs \
       of a server get one more sealed hello; another refusal leaves the name alone for 5 minutes. yes: as auto, with \
       a read of 4 s and no name skipped. strict: as yes, but the connection fails, with why, where a plain hello would \
-      go (the cleartext road still names the host). no: nothing is sealed and no record is read. Over ECH of the \
+      go (the cleartext road still names the host); no session races QUIC, whose hello is never sealed. no: nothing is sealed and no record is read. Over ECH of the \
       settings file; another word is a configuration error (78). A proxy still gets the name in its CONNECT, the \
       address stays visible, and a proxy that ends TLS sees each name: this is no claim of stealth. podssh doctor's \
       line ech says what it did.",
