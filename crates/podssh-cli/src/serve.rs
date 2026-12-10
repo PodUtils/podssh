@@ -187,7 +187,9 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
         let _ = writeln!(err, "podssh serve: not on Windows: it serves a Unix host");
         return EXIT_NOT_IMPLEMENTED;
     }
-    if let Err(refusal) = one_mode(args).and_then(|()| crate::serve_node::check(args)) {
+    // The usage errors of --gateway too come before the bind (T-1261).
+    let early = one_mode(args).and_then(|()| crate::serve_node::check(args));
+    if let Err(refusal) = early.and_then(|()| crate::serve_gateway::usage(args)) {
         return refused(err, refusal);
     }
     // A NAME with no pair and no other road, before any line of the start (T-1233).

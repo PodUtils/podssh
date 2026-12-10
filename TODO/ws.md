@@ -4770,7 +4770,7 @@ session.
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -4787,6 +4787,31 @@ As the tester saw it: `ssh` reads the variable only where the road is taken.
 Each variable of a road is read before any connection, as `PODSSH_ECH`'s is: a bad word is 78 with its line, and
 nothing dials; one table of the variables of the roads and each command.
 
+## Decision
+
+- **Where:** `pins::apply` (`crates/podssh-cli/src/pins.rs:17`), beside the choice of `PODSSH_ECH` (`ech_choice`,
+  `crates/podssh-cli/src/pins.rs:51`), where each command that reaches a relay (`ssh`, `proxy`, `each`, `ping`, `doctor`, `net`) starts and
+  where a bad `PODSSH_ECH` is already 78. A new `road_words()` reads `PODSSH_HTTP_ROAD` with `http_road::asked`
+  (`crates/podssh-cli/src/http_road.rs:46`) and `PODSSH_RELAY_LAYER` with `relay_layer::asked_here`
+  (`crates/podssh-cli/src/relay_layer.rs:95`), whose manual lines also give 78. Lost: a check at each reading
+  site (`http_road.rs:156` and `:187`, `relay_layer/links.rs:21`): that is the cause, three late reads, and a fourth
+  command would repeat it.
+- **Cause:** `after_relay` (`http_road.rs:179`) reads the variable only after every relay host failed and a way
+  refused the upgrade; `relay_layer/links.rs:25` turns the same error into "no road" with no line. `proxy` said
+  78 only because its read ends the run with the code.
+- **Other variables:** `PODSSH_DIRECT` is read in the resolution (`ssh/resolve.rs:339`), `PODSSH_RELAY_KEYS` in
+  `relay_deployments.rs:29`, `PODSSH_ECH` in `pins::apply`: early already. `PODSSH_CLEARTEXT` and `PODSSH_QUIC` are
+  lenient by design (the manual: the road is not tried; QUIC races to none), so they stay.
+- The word is not echoed: `http_road::asked` says "PODSSH_HTTP_ROAD: auto, no, split, serial or one".
+
 ## Prove
 
 `cargo test -p podssh-cli` (the table of variables, `ssh` and `proxy`).
+
+## Done
+
+Merged 2026-12-10, Linux x86_64: `crates/podssh-cli/src/pins.rs`'s door, which checks `PODSSH_ECH` before any connection,
+reads `PODSSH_HTTP_ROAD` and `PODSSH_RELAY_LAYER` too (`road_words`): a bad word is 78 with the variable's name and no
+echo of the word, and nothing dials; the manual (`man/facts/roads.rs`) says so. Measured: `cargo test -p podssh-cli
+--test road_variables` 2 passed (the three variables against `ssh`, `proxy` and `each`), `--lib` 1703, `--test proxy`
+17; clippy clean.

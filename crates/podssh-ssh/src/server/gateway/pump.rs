@@ -18,6 +18,7 @@
 //! that loop on the queue of the upstream's side, that side on the client's
 //! loop, and that loop on the queue of the client's side.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -92,7 +93,8 @@ impl Pair {
 /// forward each request.
 pub(super) fn session(down: Channel<Down>, up: Channel<client::Msg>, handle: Handle) -> Pair {
     let (replies_in, replies) = mpsc::channel(REPLIES);
-    let (up, _, _) = start(down, up, handle, Some(replies_in), Arc::default(), Early::default());
+    let early = Early { session: true, ..Early::default() };
+    let (up, _, _) = start(down, up, handle, Some(replies_in), Arc::default(), early);
     Pair { up, replies }
 }
 
@@ -106,13 +108,16 @@ pub(super) fn session_after(
     handle: Handle,
     early: Vec<ChannelMsg>,
 ) {
-    let early = Early { msgs: early, requests: true };
+    let early = Early { session: true, msgs: early, requests: true };
     let _ = start_split(down, up, handle, None, Arc::default(), early);
 }
 
 /// What the client's side carries beyond data, EOF and close.
 #[derive(Default)]
 struct Early {
+    /// A session channel, which ends with an exit status where the upstream
+    /// lived to give one (T-1261).
+    session: bool,
     /// Messages read before the pump began.
     msgs: Vec<ChannelMsg>,
     /// Window changes and signals, where no handler forwards them.
@@ -152,8 +157,13 @@ fn start_split(
     let up_write = Arc::new(up_write);
     let window = Window::growing(handle.clone(), down_write.id());
     let down_read = Metered { read: down_read, window: window.clone() };
-    let from_client = tokio::spawn(from_client(down_read, up_write.clone(), window, tally.clone(), early));
-    let from_upstream = tokio::spawn(from_upstream(up_read, down_write, handle, replies, tally));
+    // Set when the client's side ended the channel, so that the upstream's
+    // close after it is no loss (T-1261).
+    let over = Arc::new(AtomicBool::new(false));
+    let session = early.session;
+    let from_client =
+        tokio::spawn(from_client(down_read, up_write.clone(), window, tally.clone(), early, over.clone()));
+    let from_upstream = tokio::spawn(from_upstream(up_read, down_write, handle, replies, tally, (session, over)));
     (up_write, from_client, from_upstream)
 }
 
@@ -192,7 +202,10 @@ async fn from_client(
     window: Window,
     tally: Arc<Tally>,
     early: Early,
+    over: Arc<AtomicBool>,
 ) {
+    // Whether the upstream's side failed us: only then is the client's end a loss to say.
+    let mut upstream_failed = false;
     // What came before the pump counts as it is carried: its arrival was
     // not seen.
     for message in &early.msgs {
@@ -207,6 +220,7 @@ async fn from_client(
                 let n = data.len();
                 tally.took(n);
                 if beside(up.data_bytes(data), &mut read, &mut aside, &|| {}).await.is_err() {
+                    upstream_failed = true;
                     break;
                 }
                 window.grant(n);
@@ -216,23 +230,29 @@ async fn from_client(
             ChannelMsg::ExtendedData { data, .. } => window.grant(data.len()),
             ChannelMsg::Eof => {
                 if beside(up.eof(), &mut read, &mut aside, &|| {}).await.is_err() {
+                    upstream_failed = true;
                     break;
                 }
             }
             ChannelMsg::WindowChange { col_width, row_height, pix_width, pix_height } if early.requests => {
                 let change = up.window_change(col_width, row_height, pix_width, pix_height);
                 if beside(change, &mut read, &mut aside, &|| {}).await.is_err() {
+                    upstream_failed = true;
                     break;
                 }
             }
             ChannelMsg::Signal { signal } if early.requests => {
                 if beside(up.signal(signal), &mut read, &mut aside, &|| {}).await.is_err() {
+                    upstream_failed = true;
                     break;
                 }
             }
             ChannelMsg::Close => break,
             _ => {}
         }
+    }
+    if !upstream_failed {
+        over.store(true, Ordering::SeqCst);
     }
     let _ = beside(up.close(), &mut read, &mut aside, &|| {}).await;
 }
@@ -246,8 +266,10 @@ async fn from_upstream(
     handle: Handle,
     replies: Option<mpsc::Sender<bool>>,
     tally: Arc<Tally>,
+    (session, over): (bool, Arc<AtomicBool>),
 ) {
     let id = down.id();
+    let mut ended = false;
     let mut aside = Backlog::with_most(ASIDE);
     while let Some(message) = beside::next(&mut read, &mut aside).await {
         let carried = match message {
@@ -262,9 +284,11 @@ async fn from_upstream(
             }
             ChannelMsg::Eof => beside(down.eof(), &mut read, &mut aside, &|| {}).await.is_ok(),
             ChannelMsg::ExitStatus { exit_status } => {
+                ended = true;
                 beside(down.exit_status(exit_status), &mut read, &mut aside, &|| {}).await.is_ok()
             }
             ChannelMsg::ExitSignal { signal_name, core_dumped, error_message, lang_tag } => {
+                ended = true;
                 let signal = handle.exit_signal_request(id, signal_name, core_dumped, error_message, lang_tag);
                 beside(signal, &mut read, &mut aside, &|| {}).await.is_ok()
             }
@@ -277,7 +301,20 @@ async fn from_upstream(
             break;
         }
     }
+    // The upstream went with no exit status and the client did not end it: the
+    // client's own words would be none, and its exit 255 with no line.
+    if let Some(line) = lost_line(session, ended, over.load(Ordering::SeqCst)) {
+        let _ = beside(down.extended_data_bytes(1, line), &mut read, &mut aside, &|| {}).await;
+    }
     let _ = beside(down.close(), &mut read, &mut aside, &|| {}).await;
+}
+
+/// What the client is told when the upstream's channel ended with no exit
+/// status of a session, and the client did not end it (T-1261): the line
+/// that a plain sshd's client gets when its connection is lost.
+fn lost_line(session: bool, status_seen: bool, client_over: bool) -> Option<&'static str> {
+    (session && !status_seen && !client_over)
+        .then_some("podssh: the gateway's connection to the upstream was lost before the session ended\r\n")
 }
 
 /// A reply of the upstream to the handler's queue, where there is one. A
@@ -287,4 +324,22 @@ fn answered(replies: Option<&mpsc::Sender<bool>>, yes: bool) -> bool {
         let _ = replies.try_send(yes);
     }
     true
+}
+
+#[cfg(test)]
+mod lost_tests {
+    use super::lost_line;
+
+    #[test]
+    fn the_client_is_told_of_a_loss_and_of_nothing_else() {
+        for (session, status, client_over, told) in [
+            (true, false, false, true),
+            (true, true, false, false),
+            (true, false, true, false),
+            (false, false, false, false),
+        ] {
+            assert_eq!(lost_line(session, status, client_over).is_some(), told, "{session} {status} {client_over}");
+        }
+        assert!(lost_line(true, false, false).unwrap().ends_with("\r\n"));
+    }
 }

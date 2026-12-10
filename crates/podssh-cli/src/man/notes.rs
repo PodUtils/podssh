@@ -88,7 +88,7 @@ pub fn for_verb(name: &str) -> &'static [&'static str] {
 const CP: &[&str] = &[
     "podssh cp copies files between this host and a server over SFTP, or by exec when the server has no SFTP. It \
      goes through the relay (see THE RELAY) or over TCP with --direct, with the connection flags of podssh ssh: -o, \
-     -J, -i, -v and -q, and -P for the port, as scp has it. Through the relay, 127.0.0.1 or localhost names the \
+     -J, -i, -v and -q, and -P for the port, as scp has it. -o ControlPath is read and has no effect: cp never goes through a mux, and each run connects alone. Through the relay, 127.0.0.1 or localhost names the \
      relay's own host. A copy to this host's loopback is tried there first, then directly; --direct goes direct at \
      once. An operand names a server when a : comes before any /: \
      [user@]host:path or [user@][IPV6]:path. ./a:b is a local file, and on Windows so is C:\\x. An empty path, \

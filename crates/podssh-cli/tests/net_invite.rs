@@ -310,6 +310,15 @@ fn a_member_s_name_goes_to_its_own_key_alone() {
     assert_eq!(giver.wait(LIMIT), Some(77), "podssh net invite: {}", giver.text());
     assert_eq!((owner_home.serial(), device.serial()), (Some(2), None));
     assert_eq!(owner_home.members(), listed, "the member keeps its key");
+    // The same refusal for a key file that this run makes: it is taken away again (T-1261).
+    let unmade = device.dir.join("unmade.key");
+    let (giver, code) = invite(&owner_home, &role, &key);
+    let (rc, _, err) = join(&device, &role, &code, &["--owner", &public, "--key", &unmade.display().to_string()]);
+    assert_eq!(rc, 77, "a refused join with a new key: {err}");
+    assert!(err.contains("this host keeps nothing of the net"), "{err}");
+    assert_eq!(giver.wait(LIMIT), Some(77), "podssh net invite: {}", giver.text());
+    assert!(!unmade.exists(), "a refused join left the key that it made");
+    assert!(std::path::Path::new(&other_key).exists(), "a key that was there is not taken away");
     // The member's own key gets the document held, with no new serial: the
     // way back after a last word lost.
     let (giver, code) = invite(&owner_home, &role, &key);
@@ -340,6 +349,14 @@ fn each_refusal_before_the_network_says_why() {
     ] {
         let (rc, out, err) = offline(&owner_home, &args, &[], "");
         assert!(rc == code && err.contains(says) && out.is_empty(), "{args:?}: {rc} {err}");
+    }
+    // The code off, as the manual of `net` says: 78 from the variable, 64 from the flag (T-1261).
+    for (args, set, code_of) in [
+        (vec!["net", "invite", "lab"], vec![("PODSSH_PAIR_MAILBOX", "no")], 78),
+        (vec!["net", "invite", "lab", "--pair-mailbox", "no"], vec![], 64),
+    ] {
+        let (rc, _, err) = offline(&owner_home, &args, &set, "");
+        assert!(rc == code_of && err.contains("turns pairing by code off"), "{args:?}: {rc} {err}");
     }
     init(&owner_home, &key);
     let (rc, _, err) = offline(&owner_home, &["net", "invite", "lab", "--owner-key", &key], &[], "");

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1192 entries: 5 open, 18 partial, 27 blocked, 1142 done.**
+**1192 entries: 3 open, 18 partial, 27 blocked, 1144 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 1 | 4 | 7 | 156 | 168 |
-| P2 | 2 | 11 | 8 | 437 | 458 |
-| P3 | 2 | 3 | 12 | 545 | 562 |
-| **All** | 5 | 18 | 27 | 1142 | 1192 |
+| P2 | 1 | 11 | 8 | 438 | 458 |
+| P3 | 1 | 3 | 12 | 546 | 562 |
+| **All** | 3 | 18 | 27 | 1144 | 1192 |
 
 ## Entries
 
@@ -1266,5 +1266,5 @@ repository and CI).
 | [T-1257](relay.md) | P2 | S | M10 | defect | blocked | The iroh Worker's 500s and `mw-lax-1`'s old contract, which podcrates' conform run found |
 | [T-1258](ws.md) | P2 | S | M10 | defect | open | A proxy's 403 page is said as the relay's policy, its HTML echoed |
 | [T-1259](ws.md) | P1 | S | M10 | defect | open | `PODSSH_ECH=strict` lets a plain hello go on the QUIC road |
-| [T-1260](ws.md) | P2 | S | M10 | defect | open | A bad `PODSSH_HTTP_ROAD` makes `podssh ssh` try roads and exit 255, where the manual says 78 |
-| [T-1261](repo.md) | P3 | S | M10 | chore | open | The smaller lines of the tenth outside pass |
+| [T-1260](ws.md) | P2 | S | M10 | defect | done | A bad `PODSSH_HTTP_ROAD` makes `podssh ssh` try roads and exit 255, where the manual says 78 |
+| [T-1261](repo.md) | P3 | S | M10 | chore | done | The smaller lines of the tenth outside pass |

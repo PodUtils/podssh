@@ -5018,8 +5018,8 @@ SIGTERM name it). `--timeout 1ms` said "the --timeout of 0 s passed".
 
 ## Approach
 
-`words::kept` (`crates/podssh-cli/src/cp/words.rs:41`) gives the partial copies and their records, for the interruption and for the
-bound alike; `words::limit` (`:30`) names a bound in whole seconds as `N s`, else as `N ms` (at least 1). `cp`, `mv`, `scp`, `sftp`
+`words::kept` (`crates/podssh-cli/src/cp/words.rs:55`) gives the partial copies and their records, for the interruption and for the
+bound alike; `words::limit` (`:44`) names a bound in whole seconds as `N s`, else as `N ms` (at least 1). `cp`, `mv`, `scp`, `sftp`
 and `edit` use it.
 
 ## Decision
@@ -6185,7 +6185,7 @@ Read at `25d667a`; each line cited is where the code is at the merge:
   it by `Progress::load` (`crates/podssh-cli/src/cp/resume.rs:201`).
 - `sftp_run` of `crates/podssh-cli/src/sftp/mod.rs` ran the session in `block_on` with no handler of a signal, so
   SIGINT ended the process by its default action. `cp` selects its run against `interrupted`
-  (`crates/podssh-cli/src/cp/mod.rs:455`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:41`)
+  (`crates/podssh-cli/src/cp/mod.rs:455`), says its line with `words::kept` (`crates/podssh-cli/src/cp/words.rs:55`)
   and returns 130 (`crates/podssh-cli/src/cp/mod.rs:475`).
 - `batch` of `crates/podssh-cli/src/sftp/mod.rs` printed `text.trim().trim_start_matches(['-', '@'])`, and a line
   that did not parse ended the batch also with `-`, where the manual says that `-` keeps a failure from ending it.

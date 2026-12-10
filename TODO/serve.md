@@ -6373,7 +6373,7 @@ relaxes `NoNewPrivileges` because "sudo in a session needs it", which the proces
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:245` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
+- `crates/podssh-cli/src/serve.rs:247` calls `crate::harden::give_up_at(&[], moment)` with nothing kept, whatever
   the mode of serve.
 - `crates/podssh-cli/src/harden.rs:130-147`: the plan's first step is `Step::NoNewPrivs`, then the bounding set and
   the sets are cleared.
@@ -6554,7 +6554,7 @@ time, so a road that rotates or stalls drops the node until it reconnects.
 
 ## Premise
 
-- `crates/podssh-cli/src/serve.rs:388` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
+- `crates/podssh-cli/src/serve.rs:390` builds the node as `NodeArgs { name: Some(name.clone()), ..Default::default() }`.
 
 ## Approach
 
@@ -6822,7 +6822,7 @@ keys that keeps the live sessions.
 
 - `node_install/` writes units through `pod-unit` for `podssh node` (T-820, `partial`), including serve's relaxed
   hardening (`crates/podssh-cli/src/node_install/system_text.rs:66-72`); `serve NAME` does not reach it
-  (`crates/podssh-cli/src/serve.rs:388`).
+  (`crates/podssh-cli/src/serve.rs:390`).
 
 ## Approach
 
@@ -8076,14 +8076,14 @@ UNVERIFIED above holds by these runs.
 
 Read, at `8b37636d5`:
 
-- serve forks its helper and says its mode (`crates/podssh-cli/src/serve.rs:228`), binds each listener
-  (`crates/podssh-cli/src/serve.rs:234`), and `bind` says the line that it listens at once
+- serve forks its helper and says its mode (`crates/podssh-cli/src/serve.rs:230`), binds each listener
+  (`crates/podssh-cli/src/serve.rs:236`), and `bind` says the line that it listens at once
   (`crates/podssh-cli/src/serve_listen.rs:188`). The capabilities' line comes at the drop
-  (`crates/podssh-cli/src/serve.rs:244`); the keys are read after it (`crates/podssh-cli/src/serve.rs:257`), and their
+  (`crates/podssh-cli/src/serve.rs:246`); the keys are read after it (`crates/podssh-cli/src/serve.rs:259`), and their
   refusal is 78 after the line that keys guard each login.
 - `serve_node::check` (`crates/podssh-cli/src/serve_node.rs:91`) checks only that a node's flag has NAME. NAME itself
   is checked by `node_serve::no_road` from `before_key` (`crates/podssh-cli/src/serve_node.rs:122`), called after the
-  probe of systemd (`crates/podssh-cli/src/serve.rs:339`, `crates/podssh-cli/src/serve.rs:348`); so are `--iroh` with
+  probe of systemd (`crates/podssh-cli/src/serve.rs:341`, `crates/podssh-cli/src/serve.rs:350`); so are `--iroh` with
   a tunnel of Cloudflare's and `--revoked` with `--no-e2e`, two refusals of the words (64).
 - `net take` reads FILE with `sign::read_file`, whose every failure is 65
   (`crates/podssh-cli/src/net/mod.rs:324`), a read that failed among them; the manual's row of 66 names "the FILE of

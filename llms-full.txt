@@ -6645,7 +6645,8 @@ podssh net
   is taken by the rule of take. The mailboxes are the pairing's:
   magic-wormhole's public one, then Least Authority's, or --pair-mailbox URLS
   and PODSSH_PAIR_MAILBOX, such as podssh relay serve's wss://HOST/v1/mailbox;
-  no turns the code off (78), and add and take are the way left.
+  no turns the code off (78 from the variable, 64 from the flag), and add and
+  take are the way left.
 
   podssh net mint-token [NAME] --token-file FILE, on the owner's host, enrols a
   device with no person at either end, for cloud-init or an image. It makes the
@@ -7411,11 +7412,12 @@ podssh cp
   podssh cp copies files between this host and a server over SFTP, or by exec
   when the server has no SFTP. It goes through the relay (see THE RELAY) or
   over TCP with --direct, with the connection flags of podssh ssh: -o, -J, -i,
-  -v and -q, and -P for the port, as scp has it. Through the relay, 127.0.0.1
-  or localhost names the relay's own host. A copy to this host's loopback is
-  tried there first, then directly; --direct goes direct at once. An operand
-  names a server when a : comes before any /: [user@]host:path or
-  [user@][IPV6]:path. ./a:b is a local file, and on Windows so is C:\x. An
+  -v and -q, and -P for the port, as scp has it. -o ControlPath is read and has
+  no effect: cp never goes through a mux, and each run connects alone. Through
+  the relay, 127.0.0.1 or localhost names the relay's own host. A copy to this
+  host's loopback is tried there first, then directly; --direct goes direct at
+  once. An operand names a server when a : comes before any /: [user@]host:path
+  or [user@][IPV6]:path. ./a:b is a local file, and on Windows so is C:\x. An
   empty path, host:, is the login directory, as a source and as a destination.
   A remote source whose last name holds * or ? names the files of its directory
   that it matches, in order, over SFTP; a name that starts with . only by a
@@ -8632,7 +8634,8 @@ podssh edit
   podssh edit [user@]host:path fetches one file of a server as podssh cp copies
   one down: over SFTP, or by exec when the server has no SFTP, through the
   relay or with --direct. It takes the connection flags of podssh ssh, and -P
-  for the port. The copy goes into a new directory of mode 0700 in the cache
+  for the port; as for podssh cp, ControlPath has no effect, and the run
+  connects alone. The copy goes into a new directory of mode 0700 in the cache
   (see FILES). It is a file of mode 0600 with the far file's name, so that the
   editor knows its kind. Then the connection closes, and the editor runs here,
   with no time limit: no relay session waits while a person edits.
@@ -10449,27 +10452,29 @@ podssh doctor
   the server's own cap, until one does not pass. It gives the sizes between
   which the cap lies and the status that refused it; quiet stream, a response
   whose second byte comes --stream-idle SECONDS after its first (130 by
-  default, 1 to 600), and when and how it ended. Where a size or a time is the
-  documented default of a product, the line says that it looks like it, never
-  that it is. The defaults are nginx's client_max_body_size of 1 MiB and
-  proxy_read_timeout of 60 s, and an AWS Application Load Balancer's 60 s. They
-  are also Cloudflare's 125 s, a Google Cloud load balancer's 30 s, and
-  Heroku's 30 s. A path that holds a stream is ok: podssh works with it; a
-  server that cannot be reached is FAIL, and a probe that it does not serve
-  ????. With --full, the same section runs among the others at the relay that
-  you named (--relay-host, PODSSH_RELAY or RelayHost). It does not run with
-  --quick, which wins: --quick --full runs the login to github.com and no
-  stream probe. At the default relay, which serves no probe, it holds a socket
-  of its reverse road alone. The socket is for a pair made for the check and
-  stopped after it, and is held quiet after the relay's hello; an end before
-  the hold is the path's, or the relay's own drop of a node's socket. With
-  --json, each probe's line has its numbers in samples: the times in ms, the
-  sizes in bytes, the status. For a server over TLS, the body cap and the quiet
-  stream are kept in the cache for the HTTP road to that host (HOST:PORT): its
-  batches up are then half the first body that did not pass. Its wait down is
-  two thirds of the quiet end that the path made, never more than the road's
-  own; a quiet end at the server's own limit is not the path's, and is not
-  kept.
+  default, 1 to 600), and when and how it ended. Each probe is bounded, and a
+  line shows as its probe ends. A run that the path lets through takes about 3
+  minutes by default: the quiet stream alone holds 130 s, and --stream-idle
+  shortens it. Where a size or a time is the documented default of a product,
+  the line says that it looks like it, never that it is. The defaults are
+  nginx's client_max_body_size of 1 MiB and proxy_read_timeout of 60 s, and an
+  AWS Application Load Balancer's 60 s. They are also Cloudflare's 125 s, a
+  Google Cloud load balancer's 30 s, and Heroku's 30 s. A path that holds a
+  stream is ok: podssh works with it; a server that cannot be reached is FAIL,
+  and a probe that it does not serve ????. With --full, the same section runs
+  among the others at the relay that you named (--relay-host, PODSSH_RELAY or
+  RelayHost). It does not run with --quick, which wins: --quick --full runs the
+  login to github.com and no stream probe. At the default relay, which serves
+  no probe, it holds a socket of its reverse road alone. The socket is for a
+  pair made for the check and stopped after it, and is held quiet after the
+  relay's hello; an end before the hold is the path's, or the relay's own drop
+  of a node's socket. With --json, each probe's line has its numbers in
+  samples: the times in ms, the sizes in bytes, the status. For a server over
+  TLS, the body cap and the quiet stream are kept in the cache for the HTTP
+  road to that host (HOST:PORT): its batches up are then half the first body
+  that did not pass. Its wait down is two thirds of the quiet end that the path
+  made, never more than the road's own; a quiet end at the server's own limit
+  is not the path's, and is not kept.
 
   The section carriers asks each public carrier that the roads of a node try
   unasked. It makes one connection through the proxy each, one after another,
@@ -13169,33 +13174,37 @@ podssh serve
   source-address LIST where the upstream must see the gateway's address. The
   first route whose pattern matches decides; a key that it does not list is
   refused, and no later route is tried. A name that no route matches is
-  refused: nothing maps to none. A key that is only offered never causes a
-  dial. After the client signs with a key of the route, serve makes a fresh key
-  and a user certificate of it by the route's CA. The certificate names the
-  principal alone and is valid from 60 s before now to 30 s after. It permits a
-  pty and port forwarding, nothing else. serve logs in at the upstream with it
-  within 20 s. Its key id is podssh-gateway route=PATTERN user=NAME
-  key=SHA256:..., which the upstream's log names. The upstream must trust the
-  CA: TrustedUserCAKeys of a stock sshd, with the principal allowed for that
-  user. An upstream whose host key is not the pinned one, or that refuses the
-  certificate, refuses the login, and serve's stderr says why. Then each
-  session is carried to the upstream, which answers it: pty, shell, exec,
-  subsystem, env, window changes, signals and the exit status. So is each
-  forward of -L, -D and -W. Each -R is asked of the upstream with the same
-  address and port, and its answer is the client's: the port that it bound for
-  -R 0, or its refusal. Each connection that comes on that port at the upstream
-  is carried back to the client. A connection holds 8 forwards of -R at most.
-  --accept-env and --no-forwarding hold at the gateway first. X11 and agent
-  forwarding are refused. When the upstream's connection ends, so does the
-  client's. SIGHUP reads FILE again; a file that does not read keeps the routes
-  before. No private key of a user reaches the gateway; a copy of a route's CA
-  key mints logins for that route's principal until the upstream stops trusting
-  it. These refuse the start (78), with the file and its line: a FILE that
-  others may write, that does not read, or that holds no route, and a ca-key
-  that others may read. --gateway with a flag of serve's own sessions is a
-  usage error (64). Those flags: --authorized-key, --authorized-keys, --shell,
-  --pty, --motd, --shell-integration, --share, --keep-lease, --totp,
-  --publish-remote, --remote-listen, --revoke-ends-sessions, --allow-vsock.
+  refused: nothing maps to none. A route with no upstream, host-key, principal,
+  ca-key or key line refuses the start (78). One line names the route and the
+  missing part. A file that cannot be read refuses it too (78). A key that is
+  only offered never causes a dial. After the client signs with a key of the
+  route, serve makes a fresh key and a user certificate of it by the route's
+  CA. The certificate names the principal alone and is valid from 60 s before
+  now to 30 s after. It permits a pty and port forwarding, nothing else. serve
+  logs in at the upstream with it within 20 s. Its key id is podssh-gateway
+  route=PATTERN user=NAME key=SHA256:..., which the upstream's log names. The
+  upstream must trust the CA: TrustedUserCAKeys of a stock sshd, with the
+  principal allowed for that user. An upstream whose host key is not the pinned
+  one, or that refuses the certificate, refuses the login, and serve's stderr
+  says why. Then each session is carried to the upstream, which answers it:
+  pty, shell, exec, subsystem, env, window changes, signals and the exit
+  status. So is each forward of -L, -D and -W. Each -R is asked of the upstream
+  with the same address and port, and its answer is the client's: the port that
+  it bound for -R 0, or its refusal. Each connection that comes on that port at
+  the upstream is carried back to the client. If the upstream's connection is
+  lost before the session ends, the client gets one line on stderr that says
+  so. A connection holds 8 forwards of -R at most. --accept-env and
+  --no-forwarding hold at the gateway first. X11 and agent forwarding are
+  refused. When the upstream's connection ends, so does the client's. SIGHUP
+  reads FILE again; a file that does not read keeps the routes before. No
+  private key of a user reaches the gateway; a copy of a route's CA key mints
+  logins for that route's principal until the upstream stops trusting it. These
+  refuse the start (78), with the file and its line: a FILE that others may
+  write, that does not read, or that holds no route, and a ca-key that others
+  may read. --gateway with a flag of serve's own sessions is a usage error
+  (64). Those flags: --authorized-key, --authorized-keys, --shell, --pty,
+  --motd, --shell-integration, --share, --keep-lease, --totp, --publish-remote,
+  --remote-listen, --revoke-ends-sessions, --allow-vsock.
 
   --gateway net:NAME takes the routes of the gateway NAME from the net's signed
   document that this host holds (see podssh net). Its owner signs them with
@@ -14905,7 +14914,8 @@ ENVIRONMENT
       one request; a way that holds its body takes the split form within 2 s,
       and for the rest of the run); then the split form, then the serial form;
       split, serial or one: that form alone; no: no such road. Another word is
-      a configuration error (78), which does not echo the value.
+      a configuration error (78), which does not echo the value. Every command
+      thatreaches a relay reads the word before any connection.
   PODSSH_H2
       The WebSocket over HTTP/2's extended CONNECT (see THE RELAY), for podssh
       ssh, each command that reaches a server as it does, and podssh proxy: the
