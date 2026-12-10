@@ -11,7 +11,7 @@ publish.workspace = true
 # their order (T-103).
 podssh-ws = { path = "../podssh-ws" }
 # The services of other parties: the default relay of Tailscale's road.
-pod-services = { git = "https://github.com/PodUtils/podcrates", tag = "v0.92.0" }
+pod-services = { git = "https://github.com/PodUtils/podcrates", tag = "v0.93.0" }
 tokio.workspace = true
 # The fork's tracing on stderr under PODSSH_TS_TRACE (T-1146); the lock holds
 # it already, for the fork's own tools.
