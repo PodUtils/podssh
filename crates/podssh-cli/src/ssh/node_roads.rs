@@ -350,7 +350,7 @@ pub(crate) async fn reach_any_in(
 ) -> Result<Reached, NotReached> {
     match &resolved.transport {
         Transport::Node { label, channel, carrier: Some(text), .. } => {
-            super::carried::reach(label, text, channel, log).await
+            super::carried::reach(label, text, channel, resolved.options.connect_timeout, log).await
         }
         Transport::Node { .. } => reach_in(&resolved.transport, lane, log).await,
         // The two roads of a ticket, each in a task of its own (T-782).
@@ -358,7 +358,8 @@ pub(crate) async fn reach_any_in(
             super::iroh::reach(ticket, key.as_deref(), relays, trust, channel, log).await
         }
         Transport::Derp { ticket, servers, trust, channel } => {
-            super::derp::reach(ticket, servers, trust, channel, log).await
+            let connect = resolved.options.connect_timeout;
+            super::derp::reach(ticket, servers, trust, channel, connect, log).await
         }
         _ => super::transport::reach(resolved, log).await,
     }
@@ -415,7 +416,7 @@ mod tests {
     #[test]
     fn a_tunnel_that_the_net_names_makes_a_race_and_none_leaves_the_pair_s_road_alone() {
         let (trust, channel) = (Trust::Default, crate::channel::Ask::default());
-        let derp = crate::ssh::derp::Race { ticket: None, servers: Vec::new(), fallback: false };
+        let derp = crate::ssh::derp::Race { ticket: None, servers: Vec::new(), fallback: false, connect: None };
         let opentunnel = crate::ssh::opentunnel::Race { name: None, fallback: false };
         let (derp, opentunnel, channel) = (&derp, &opentunnel, &channel);
         let dest = Dest { label: "lab", pair_file: None, trust: &trust, race: None, derp, opentunnel, channel };

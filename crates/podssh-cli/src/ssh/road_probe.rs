@@ -97,9 +97,10 @@ pub(crate) async fn measure(
     };
     let iroh = raced.iroh.map(|race| crate::ssh::iroh::IrohRoad::new(race, trust, &log)).transpose();
     let iroh = iroh.map_err(|why| not_reached(&why, sysexits::EX_USAGE))?;
+    let derp_bound = crate::ssh::derp::wait::Bound::of(raced.derp.as_ref().and_then(|road| road.connect));
     let derp = match &raced.derp {
         Some(road) => {
-            let dialer = crate::ssh::derp::dialer(&road.ticket, &road.servers, trust, &log, &shown);
+            let dialer = crate::ssh::derp::dialer(&road.ticket, &road.servers, trust, &log, &shown, derp_bound);
             Some((dialer.map_err(|why| not_reached(&why, sysexits::EX_CONFIG))?, road.asked))
         }
         None => None,
@@ -147,6 +148,7 @@ pub(crate) async fn measure(
         iroh,
         pair,
         derp,
+        derp_bound,
         opentunnel,
         transit,
         piping,

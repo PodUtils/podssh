@@ -53,7 +53,7 @@ pub(super) fn or_exit(args: &SshArgs, env: &Env, relay: Transport) -> Result<Tra
     let trust = super::resolve::ca_file(args, env).map_or(Trust::Default, |file| Trust::File(file.into()));
     let channel = super::iroh::channel_ask(args).map_err(Refusal::usage)?;
     let (label, pair_file) = (name.to_string(), args.pair_file.clone());
-    let derp = super::derp::Race { ticket: None, servers: Vec::new(), fallback: false };
+    let derp = super::derp::Race { ticket: None, servers: Vec::new(), fallback: false, connect: None };
     let opentunnel = Box::default();
     let mut transport =
         Transport::Node { label, pair_file, trust, race: None, derp, opentunnel, channel, carrier: None };
@@ -70,7 +70,7 @@ pub(super) fn or_exit(args: &SshArgs, env: &Env, relay: Transport) -> Result<Tra
 fn roads(args: &SshArgs, transport: &mut Transport) -> Result<(), Refusal> {
     let Transport::Node { label, race, derp, .. } = transport else { return Ok(()) };
     let found = super::iroh::race(args, label)?;
-    let servers = super::derp::race(args)?;
+    let servers = super::derp::race(args, None)?;
     crate::node_transit::check()?; // PODSSH_TRANSIT (T-436), before anything connects
     if let (Some(iroh), Some(ticket)) = (&found, &servers.ticket) {
         super::iroh::same_node(&iroh.ticket, ticket)?;
@@ -86,7 +86,7 @@ fn roads(args: &SshArgs, transport: &mut Transport) -> Result<(), Refusal> {
 fn carried(args: &SshArgs, name: &str, text: &str) -> Result<Transport, Refusal> {
     super::carried::flags(args).map_err(|why| Refusal::usage(format!("--exit {name}: {why}")))?;
     let channel = super::iroh::channel_ask(args).map_err(Refusal::usage)?;
-    let derp = super::derp::Race { ticket: None, servers: Vec::new(), fallback: false };
+    let derp = super::derp::Race { ticket: None, servers: Vec::new(), fallback: false, connect: None };
     Ok(Transport::Node {
         label: name.to_string(),
         pair_file: None,
