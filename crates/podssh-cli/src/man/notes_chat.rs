@@ -51,7 +51,8 @@ pub(super) const CHAT: &[&str] = &[
      channel read the messages: IRC has no end-to-end channel. A lost connection is made again each \
      5 s, and the channel joined again; a server's ERROR before the channel ends the run with its \
      words. With --direct, podssh connects to SERVER over TCP, through HTTPS_PROXY when it is set, \
-     not through the relay.",
+     not through the relay. The hello of that TLS is plain, as no ECH seals a TLS inside a stream. \
+     PODSSH_ECH=strict refuses it for a server's name, with the strict line and exit 69.",
     "Over IRC, /file PATH offers the file to the channel; the transfer then runs between the two nicks alone, in \
      chunks that each server can relay. Each line goes in its turn, so that a server's rate limit does not close the \
      link. The SHA-256 of the file comes at the end. One file goes at a time: another accept meanwhile is told that \

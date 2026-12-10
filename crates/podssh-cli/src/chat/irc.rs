@@ -140,6 +140,13 @@ enum Unreached {
 /// unless plain text was asked for.
 async fn connect(ready: &Ready) -> Result<Box<dyn Bytes>, Unreached> {
     let target = &ready.label;
+    // Before any connection: pod-tls seals no hello over a stream, so strict
+    // refuses the server's plain one, whatever the way to it (T-1282).
+    if ready.plan.tls {
+        if let Some(why) = podssh_ws::ech::stream_held(&ready.plan.server, &ready.irc_trust) {
+            return Err(Unreached::Final(EX_UNAVAILABLE, why));
+        }
+    }
     let stream: Box<dyn Bytes> = if ready.plan.direct {
         let proxy = podssh_ws::ProxyChoice::FromEnvironment;
         // A stream of any kind: an https:// proxy carries it inside its TLS (T-1097).

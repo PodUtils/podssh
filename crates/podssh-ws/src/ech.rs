@@ -228,6 +228,25 @@ pub fn quic_held_by(ech: &Ech, server_name: &str, trust: &Trust) -> Option<Strin
     })
 }
 
+/// Why a TLS over a stream that is open already (`chat --irc`'s, inside a
+/// relay session) sends nothing in this process (T-1282): pod-tls seals a
+/// hello only where it dials, so under strict a name that was to be sealed
+/// gets none. `None` elsewhere, where the plain hello goes as it always
+/// did, as pod-tls has no sealed open over a stream.
+pub fn stream_held(server_name: &str, trust: &Trust) -> Option<String> {
+    stream_held_by(tls::context().ech(), server_name, trust)
+}
+
+/// [`stream_held`] under the state `ech`, which a test makes for each mode.
+pub fn stream_held_by(ech: &Ech, server_name: &str, trust: &Trust) -> Option<String> {
+    (ech.mode() == Mode::Strict && ech.wanted(server_name, trust)).then(|| {
+        format!(
+            "a TLS inside a relay stream cannot be sealed and its hello would name {server_name} in the clear, and \
+             {STRICT} sends no plain hello"
+        )
+    })
+}
+
 /// What ECH did for `name`'s last connection in this process.
 pub fn outcome(name: &str) -> Option<Outcome> {
     tls::context().ech().outcome(name)

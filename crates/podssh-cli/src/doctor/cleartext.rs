@@ -23,14 +23,24 @@ use super::Report;
 /// `/health` over TLS when one did (`tls`), else the first host of the list.
 pub(super) async fn check(report: &mut Report<'_>, relay: &Relay, tls: bool, timeout: Duration) {
     let heard = probes(&relay.host, relay.port, timeout).await;
-    report.line("cleartext", verdict(&relay.host, &heard, tls));
+    report.line("cleartext", verdict(&relay.host, &heard, tls, strict()));
 }
 
 /// The line of a forwarder whose host is `host:port`.
 pub(super) async fn forwarder(report: &mut Report<'_>, host: &str, port: u16, timeout: Duration) {
     let heard = probes(host, port, timeout).await;
-    report.line("cleartext", forwarder_verdict(host, &heard));
+    report.line("cleartext", forwarder_verdict(host, &heard, strict()));
 }
+
+/// Whether this process holds the cleartext road back as strict ECH asks
+/// (T-1275): the same rule that the road's own switch takes.
+fn strict() -> bool {
+    podssh_relay::cleartext::setting(None, podssh_ws::ech::choice()).is_some()
+}
+
+/// What the probes cannot say: under strict, podssh takes no cleartext road,
+/// whatever the path meets.
+const OFF: &str = "PODSSH_ECH=strict turns the cleartext road off, so podssh takes none";
 
 /// The ports that a host is probed at: its own, and 80 beside 443, as #56
 /// asks.
@@ -87,12 +97,15 @@ fn said(host: &str, heard: &[(u16, Heard)]) -> String {
 /// The verdict of the probes of a relay host, the first at the port that
 /// the cleartext road takes: a fact, `ok`, and `????` when no probe could
 /// run. A reset is no fault where TLS answered.
-pub(super) fn verdict(host: &str, heard: &[(u16, Heard)], tls: bool) -> Verdict {
+pub(super) fn verdict(host: &str, heard: &[(u16, Heard)], tls: bool, strict: bool) -> Verdict {
     let said = said(host, heard);
     if unmeasured(heard) {
         return Verdict::Unknown { why: format!("not measured: {said}") };
     }
     let reached = heard.first().is_some_and(|(_, h)| relay_of(h).is_some());
+    if strict {
+        return Verdict::Ok { detail: format!("in cleartext, {said}; {OFF}") };
+    }
     let road = match (reached, tls) {
         (true, false) => {
             "the cleartext road reaches this relay, and podssh takes it last, as its TLS failed, with a token of \
@@ -107,10 +120,13 @@ pub(super) fn verdict(host: &str, heard: &[(u16, Heard)], tls: bool) -> Verdict 
 
 /// The verdict of the probes of a forwarder's host: a fact too, with
 /// whether a `ws://` form of it can pass on this path.
-pub(super) fn forwarder_verdict(host: &str, heard: &[(u16, Heard)]) -> Verdict {
+pub(super) fn forwarder_verdict(host: &str, heard: &[(u16, Heard)], strict: bool) -> Verdict {
     let said = said(host, heard);
     if unmeasured(heard) {
         return Verdict::Unknown { why: format!("not measured: {said}") };
+    }
+    if strict {
+        return Verdict::Ok { detail: format!("in cleartext, {said}; {OFF}, and no ws:// form") };
     }
     let road = match heard.iter().find(|(_, h)| h.passed()) {
         Some((port, _)) => format!("a ws:// form of it can pass on this path, at port {port}"),
@@ -133,21 +149,46 @@ mod tests {
     /// answered; one that carries it to the relay names the road.
     #[test]
     fn a_reset_and_the_relay_s_answer_are_named() {
-        let reset = verdict("relay-a.test", &[(443, Heard::Cut(Cut::Reset)), (80, Heard::Cut(Cut::Reset))], true);
+        let cut = [(443, Heard::Cut(Cut::Reset)), (80, Heard::Cut(Cut::Reset))];
+        let reset = verdict("relay-a.test", &cut, true, false);
         let Verdict::Ok { detail } = &reset else { panic!("{reset:?}") };
         assert!(detail.starts_with("in cleartext, relay-a.test:443: reset, with no answer"), "{detail}");
         assert!(detail.ends_with("the TLS road answered, and podssh needs no cleartext road here"), "{detail}");
-        let reached = verdict("relay-a.test", &[(8443, health())], false);
+        let reached = verdict("relay-a.test", &[(8443, health())], false, false);
         let Verdict::Ok { detail } = &reached else { panic!("{reached:?}") };
         let said = "in cleartext, relay-a.test:8443: an answer: the relay's /health, tcp-ssh-relay podssh 1.1.0";
         assert!(detail.starts_with(said), "{detail}");
         assert!(detail.contains("podssh takes it last, as its TLS failed"), "{detail}");
-        let neither = verdict("relay-a.test", &[(443, Heard::Tls)], false);
+        let neither = verdict("relay-a.test", &[(443, Heard::Tls)], false, false);
         assert!(matches!(&neither, Verdict::Ok { detail } if detail.ends_with("does not reach this relay either")));
         let bad = Heard::Unreached(DialError::BadProxy("HTTPS_PROXY: no host".into()));
-        assert!(matches!(verdict("r", &[(443, bad)], false), Verdict::Unknown { .. }), "nothing measured");
+        assert!(matches!(verdict("r", &[(443, bad)], false, false), Verdict::Unknown { .. }), "nothing measured");
         assert_eq!(ports(443), [443, 80]);
         assert_eq!(ports(8443), [8443]);
+    }
+
+    /// Under strict the line says the road is off, for a relay and for a
+    /// forwarder, whatever the probes found (T-1275, T-1282).
+    #[test]
+    fn strict_says_the_road_is_off() {
+        for tls in [false, true] {
+            let said = verdict("relay-a.test", &[(8443, health())], tls, true);
+            let Verdict::Ok { detail } = &said else { panic!("{said:?}") };
+            assert!(detail.ends_with(OFF), "{detail}");
+            assert!(!detail.contains("takes it"), "{detail}");
+        }
+        let forwarder = forwarder_verdict("w.example", &[(80, Heard::Tls)], true);
+        let Verdict::Ok { detail } = &forwarder else { panic!("{forwarder:?}") };
+        assert!(detail.ends_with("so podssh takes none, and no ws:// form"), "{detail}");
+        assert!(strict_matches(), "the process's own rule");
+    }
+
+    /// The rule is the road's: strict alone holds it back.
+    fn strict_matches() -> bool {
+        use podssh_ws::ech::Choice;
+        [Choice::Strict, Choice::Auto, Choice::Yes, Choice::No]
+            .into_iter()
+            .all(|c| podssh_relay::cleartext::setting(None, c).is_some() == (c == Choice::Strict))
     }
 
     /// A forwarder's host: the port that passed is named.
@@ -155,9 +196,9 @@ mod tests {
     fn a_forwarder_s_host_says_where_a_ws_form_passes() {
         let refusal = Heard::Answered { status: 426, reason: "Upgrade Required".into(), location: None, body: vec![] };
         let heard = [(443, Heard::Cut(Cut::Reset)), (80, refusal)];
-        let passed = forwarder_verdict("w.example", &heard);
+        let passed = forwarder_verdict("w.example", &heard, false);
         assert!(matches!(&passed, Verdict::Ok { detail } if detail.ends_with("can pass on this path, at port 80")));
-        let none = forwarder_verdict("w.example", &[(443, Heard::Tls), (80, Heard::Cut(Cut::Closed))]);
+        let none = forwarder_verdict("w.example", &[(443, Heard::Tls), (80, Heard::Cut(Cut::Closed))], false);
         let Verdict::Ok { detail } = &none else { panic!("{none:?}") };
         assert!(detail.ends_with("no ws:// form of it passes on this path"), "{detail}");
     }
