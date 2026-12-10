@@ -14105,43 +14105,46 @@ THE RELAY
       upgrade and still carries plain HTTPS requests. The road is taken when
       each relay host failed and the way to one of them refused the upgrade.
       That refusal is a page of the proxy's, or a 426 of a relay that got the
-      request with its Upgrade taken off. podssh ssh, each command that reaches
-      a server as it does, and podssh proxy then carry the session over
-      requests of HTTP/1.1 to that host. podssh relay serve serves the road,
-      with the same token, the same targets and the same limits as the
-      WebSocket road. The split form comes first, on two connections on this
-      road alone: the bytes up in numbered batches of 256 KiB at most, one POST
-      after another. The bytes down come from their offset in a request that
-      waits up to 25 s; the role holds 8 batches and 2 MiB down that the client
-      has not acknowledged. An answer down ends a moment after nothing more
-      came, or at 1 MiB. So a hop that holds an answer to its end holds a short
-      one. Each request goes again, as it was, until an answer comes, for 60 s
-      at most: a batch's number and an offset make it one that may come twice.
-      The role names the batch that each answer stores, and the reason of each
-      refusal (full, unknown session, not allowed); the last batch carries the
-      count of the bytes up, and the target's end the count of the bytes down.
-      A count that differs fails the session. When the second connection does
-      not answer within 20 s, the serial form follows on the first: one POST
-      after another, each with a batch up when one waits and the bytes down in
-      its answer. A session's id goes in its paths, and its key in a header
-      alone. A close of the road other than 1000 is said by podssh ssh as by
-      podssh proxy: the leg that ended it, with its code and reason, before
-      SSH's own line. The batches and the wait are the road's own, or smaller.
-      They are smaller where podssh doctor --stream measured a cap on bodies or
-      a quiet end on the path to that host (see FILES). The role's /relays.json
-      names these limits in limits.http, which a client that does not know it
-      ignores. podssh doctor's line forward names the road that carried its
-      check: over a WebSocket, or over the HTTP road and its form, one, split
-      or serial, with the road in its --json samples. PODSSH_HTTP_ROAD turns
-      the road off, or names one form. Where the host's /relays.json names a
-      third form, one (podssh relay serve's, over HTTP/1.1 or HTTP/2), it comes
-      first: one POST whose body is the way up and whose answer, after a mark
-      that comes at once, is the way down. It runs on one connection, for a way
-      whose hops pass a body as it comes; a mark that does not come within 2 s
-      means that a hop holds the body. The split form then follows, at once for
-      the rest of the run. The resumable layer takes this road too. Where the
-      way refuses the upgrade of a layer's link, that link and each later one
-      go on the road. Each is a new session of the road, at
+      request with its Upgrade taken off. podssh says a proxy's page as the
+      way's refusal, with no HTML of it; the relay's own refusal keeps its
+      words. The lines of that refusal are said only where the road then fails.
+      podssh ssh, each command that reaches a server as it does, and podssh
+      proxy then carry the session over requests of HTTP/1.1 to that host.
+      podssh relay serve serves the road, with the same token, the same targets
+      and the same limits as the WebSocket road. The split form comes first, on
+      two connections on this road alone: the bytes up in numbered batches of
+      256 KiB at most, one POST after another. The bytes down come from their
+      offset in a request that waits up to 25 s; the role holds 8 batches and 2
+      MiB down that the client has not acknowledged. An answer down ends a
+      moment after nothing more came, or at 1 MiB. So a hop that holds an
+      answer to its end holds a short one. Each request goes again, as it was,
+      until an answer comes, for 60 s at most: a batch's number and an offset
+      make it one that may come twice. The role names the batch that each
+      answer stores, and the reason of each refusal (full, unknown session, not
+      allowed); the last batch carries the count of the bytes up, and the
+      target's end the count of the bytes down. A count that differs fails the
+      session. When the second connection does not answer within 20 s, the
+      serial form follows on the first: one POST after another, each with a
+      batch up when one waits and the bytes down in its answer. A session's id
+      goes in its paths, and its key in a header alone. A close of the road
+      other than 1000 is said by podssh ssh as by podssh proxy: the leg that
+      ended it, with its code and reason, before SSH's own line. The batches
+      and the wait are the road's own, or smaller. They are smaller where
+      podssh doctor --stream measured a cap on bodies or a quiet end on the
+      path to that host (see FILES). The role's /relays.json names these limits
+      in limits.http, which a client that does not know it ignores. podssh
+      doctor's line forward names the road that carried its check: over a
+      WebSocket, or over the HTTP road and its form, one, split or serial, with
+      the road in its --json samples. PODSSH_HTTP_ROAD turns the road off, or
+      names one form. Where the host's /relays.json names a third form, one
+      (podssh relay serve's, over HTTP/1.1 or HTTP/2), it comes first: one POST
+      whose body is the way up and whose answer, after a mark that comes at
+      once, is the way down. It runs on one connection, for a way whose hops
+      pass a body as it comes; a mark that does not come within 2 s means that
+      a hop holds the body. The split form then follows, at once for the rest
+      of the run. The resumable layer takes this road too. Where the way
+      refuses the upgrade of a layer's link, that link and each later one go on
+      the road. Each is a new session of the road, at
       /v1/http/open-layer/HOST/PORT, or /v1/http/one-layer/HOST/PORT in the one
       form. The relay gives its bytes to the layer as one link, so a cut
       session resumes on a new one. podssh says so in one line.
@@ -14186,7 +14189,8 @@ THE RELAY
       s with no packet: a lost connection is a lost link, which the resumable
       layer resumes on any road. -v names the road: over QUIC. PODSSH_QUIC says
       which hosts race it: by default a host that you named and that offered
-      it; no turns it off.
+      it; no turns it off. PODSSH_ECH=strict turns it off too, as QUIC's hello
+      is never sealed; one line says so.
 
 RETIRED VARIABLES
   A PODSSH_ variable that a release stopped reading is refused while it is set
@@ -14915,7 +14919,7 @@ ENVIRONMENT
       and for the rest of the run); then the split form, then the serial form;
       split, serial or one: that form alone; no: no such road. Another word is
       a configuration error (78), which does not echo the value. Every command
-      thatreaches a relay reads the word before any connection.
+      that reaches a relay reads the word before any connection.
   PODSSH_H2
       The WebSocket over HTTP/2's extended CONNECT (see THE RELAY), for podssh
       ssh, each command that reaches a server as it does, and podssh proxy: the
@@ -14950,8 +14954,9 @@ ENVIRONMENT
       as its offer of the resumable layer is; yes: to each relay host, at the
       port that it offered, else at its own; no: never. In each case only where
       no proxy is set for the host, as no HTTP proxy carries UDP; and never
-      with a TLS configuration that a caller of the library gave. Another word
-      races QUIC to none.
+      with a TLS configuration that a caller of the library gave, nor under
+      PODSSH_ECH=strict, as QUIC's hello is never sealed. Another word races
+      QUIC to none.
   PODSSH_FORWARDER
       The forwarders of podssh ssh, of each command that reaches its server as
       podssh ssh does, and of podssh proxy, as --forwarder: other products'
@@ -15060,11 +15065,12 @@ ENVIRONMENT
       more sealed hello; another refusal leaves the name alone for 5 minutes.
       yes: as auto, with a read of 4 s and no name skipped. strict: as yes, but
       the connection fails, with why, where a plain hello would go (the
-      cleartext road still names the host). no: nothing is sealed and no record
-      is read. Over ECH of the settings file; another word is a configuration
-      error (78). A proxy still gets the name in its CONNECT, the address stays
-      visible, and a proxy that ends TLS sees each name: this is no claim of
-      stealth. podssh doctor's line ech says what it did.
+      cleartext road still names the host); no session races QUIC, whose hello
+      is never sealed. no: nothing is sealed and no record is read. Over ECH of
+      the settings file; another word is a configuration error (78). A proxy
+      still gets the name in its CONNECT, the address stays visible, and a
+      proxy that ends TLS sees each name: this is no claim of stealth. podssh
+      doctor's line ech says what it did.
   INVOCATION_ID, WSL_DISTRO_NAME, TERMUX_VERSION
       Read, never set, by --detach and -f, each to say before the run goes to
       the background what may end it there: a unit of systemd that started it,

@@ -55,7 +55,7 @@ fn each_refusal_is_said_by_its_source_and_no_html_is_echoed() {
             assert_eq!(told(&failure, TARGET, raw.clone()), raw, "{row}: pod-relay's lines stay");
             continue;
         };
-        assert_eq!(said, [ours.clone()], "{row}: one line, no hint of a token");
+        assert_eq!(said, std::slice::from_ref(&ours), "{row}: one line, no hint of a token");
         assert!(ours.contains(&format!("(HTTP {status})")), "{row}: {ours}");
         assert!(!ours.contains('<') && !ours.contains("policy does not"), "{row}: {ours}");
         assert!(!ours.contains("corporate") && !ours.contains("DOCTYPE"), "{row}: {ours}");

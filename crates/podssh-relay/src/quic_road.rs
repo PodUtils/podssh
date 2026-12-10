@@ -111,8 +111,9 @@ mod tests {
     fn strict_ech_holds_quic_back_and_says_so_where_it_would_race() {
         let relay = Relay { host: "relay.test".into(), port: 8443 };
         // (ech, PODSSH_QUIC, explicit, offered, direct, the context's word, a line)
+        type Row<'a> = (Ech, Option<&'a str>, bool, Option<u16>, bool, Option<&'a str>, bool);
         #[rustfmt::skip]
-        let rows: &[(Ech, Option<&str>, bool, Option<u16>, bool, Option<&str>, bool)] = &[
+        let rows: &[Row] = &[
             (Ech::Strict, None,        true,  Some(8443), true,  Some("no"),  true),
             (Ech::Strict, Some("yes"), false, None,       true,  Some("no"),  true),
             (Ech::Strict, Some("no"),  true,  Some(8443), true,  Some("no"),  false),
