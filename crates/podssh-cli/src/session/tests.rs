@@ -23,6 +23,16 @@ fn asked(words: &[&str]) -> Result<Ask, String> {
     })
 }
 
+/// The node's flag that `ssh` and `mux start` take, `start` and `serve` take
+/// too, and the child that `start` runs gets it in its argv (T-1252).
+#[test]
+fn start_and_serve_take_the_pair_file_as_ssh_does() {
+    for verb in ["start", "serve"] {
+        let got = args(&[verb, "--pair-file", "op.json", "w", "node://lab"]);
+        assert_eq!(got.ssh.pair_file.as_deref(), Some("op.json"), "{verb}");
+    }
+}
+
 #[test]
 fn the_command_line_says_what_it_asks_for() {
     assert_eq!(asked(&["start", "w", "user@host"]), Ok(Ask::Start));

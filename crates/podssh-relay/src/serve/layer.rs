@@ -193,6 +193,10 @@ where
         return answer(&mut stream, request::refusal(400, &why, &[])).await;
     };
     let of = client.to(&shown(&asked.host, asked.port));
+    // A bad target by its form is `400`, as on `/connect/` (T-1252).
+    if let Some(why) = cfg.policy.bad_target(&asked.host, asked.port) {
+        return answer(&mut stream, cfg.refused(&of, 400, &format!("layer: {why}"), None)).await;
+    }
     // A resume's path is checked too: the policy holds for each link.
     let plan = match cfg.policy.plan(&asked.host, asked.port, asked.family, &cfg.egress).await {
         Ok(plan) => plan,

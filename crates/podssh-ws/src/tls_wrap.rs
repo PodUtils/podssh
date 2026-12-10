@@ -21,5 +21,5 @@ pub async fn tls_over<S>(
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
-    tls::context().tls_over(stream, server_name, trust, timeout).await.map_err(|e| tls::connect_error(e, timeout))
+    tls::context().tls_over(stream, server_name, trust, timeout).await.map_err(|e| tls::connect_error_for(e, timeout, trust))
 }

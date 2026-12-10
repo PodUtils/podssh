@@ -26,10 +26,21 @@ pub fn adds(key: Option<&str>) -> String {
 }
 
 /// The channel's refusal of this client's key `me` (`None`: not known
-/// here): its fingerprint, which key it is, and what lets it in.
-pub fn not_allowed(me: Option<&PublicKey>) -> String {
+/// here): its fingerprint, which key it is, and what lets it in. A `member`
+/// of the net that this host holds needs no `net add`: the refusal is the
+/// node's allowlist or its policy, whose rule the node's own line names
+/// (T-1252); the client is told no more than it knows.
+pub fn not_allowed(me: Option<&PublicKey>, member: bool) -> String {
     let fingerprint = me.map(PublicKey::fingerprint);
     let mine = fingerprint.as_deref().map(|key| format!(" {key}")).unwrap_or_default();
+    if member {
+        return format!(
+            "the node refused this client's key{mine} {WHICH}: it is a member of the net that this host holds, so \
+             podssh net add changes nothing; the node's allowlist did not list it, no rule of its net's policy may \
+             let it reach that (the node's own line names the rule), or the person at a node of --ask said no, or \
+             gave no answer"
+        );
+    }
     format!(
         "the node refused this client's key{mine} {WHICH}: it is not in the node's allowlist for that (a line of \
          routes= alone reaches those routes, as NAME/ROUTE), nor a member that its net's policy lets reach that; {}, \
@@ -53,6 +64,17 @@ mod tests {
     use super::*;
     use podssh_relay::identity::Identity;
 
+    /// A member is not told to add itself: the line says why it was refused
+    /// and names no command that adds the key (T-1252).
+    #[test]
+    fn a_member_is_not_told_to_net_add_its_key() {
+        let key = Identity::from_seed(&[7u8; 32]).public();
+        let line = not_allowed(Some(&key), true);
+        assert!(line.starts_with("the node refused this client's key"), "{line}");
+        assert!(line.contains("is a member of the net that this host holds"), "{line}");
+        assert!(!line.contains("podssh net add NAME") && !line.contains('\n'), "{line}");
+    }
+
     /// One rule for each refusal of this client's key: one line that names
     /// the key it saw, says that it is the podssh key and not the SSH key,
     /// and names the command that adds that very key; with no key known,
@@ -62,9 +84,9 @@ mod tests {
         let key = Identity::from_seed(&[7u8; 32]).public();
         let shown = key.fingerprint();
         let table: Vec<(String, Option<&str>)> = vec![
-            (not_allowed(Some(&key)), Some(shown.as_str())),
+            (not_allowed(Some(&key), false), Some(shown.as_str())),
             (not_allowed_at_door(&shown), Some(shown.as_str())),
-            (not_allowed(None), None),
+            (not_allowed(None, false), None),
         ];
         for (line, key) in table {
             assert!(!line.contains('\n'), "one line: {line}");

@@ -295,6 +295,14 @@ where
         let why = format!("http: {} sessions at once at most", sessions::MOST);
         return Err(write(stream, refuse(503, &why, &[("Retry-After", "5".to_string())], keep), keep).await);
     }
+    // A bad target by its form is `400` on this road as on `/connect/`, with
+    // the same words, not the policy's `403` (T-1252).
+    if let Some(why) = cfg.policy.bad_target(&asked.host, asked.port) {
+        let of = Of::client(from).to(&shown(&asked.host, asked.port));
+        let why = format!("{who}: {why}");
+        cfg.say_refused(&of, 400, &why, None);
+        return Err(write(stream, refuse(400, &why, &[], keep), keep).await);
+    }
     let plan = match cfg.policy.plan(&asked.host, asked.port, asked.family, &cfg.egress).await {
         Ok(plan) => plan,
         Err(refused) => {

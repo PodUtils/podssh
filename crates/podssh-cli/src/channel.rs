@@ -253,7 +253,12 @@ pub fn judged(e: &e2e::Error, me: Option<&Identity>) -> Option<(Fault, String)> 
         e2e::Error::NodeKey(why) => (Fault::Auth, format!("refused the node: {why}")),
         // The key, which key it is, and what adds it (T-1220).
         e2e::Error::Refused(NodeRefusal::NotAllowed) => {
-            (Fault::Auth, crate::channel::said::not_allowed(me.map(|identity| identity.public()).as_ref()))
+            let key = me.map(|identity| identity.public());
+            // Whether the net this host holds names the key (T-1252).
+            let member = key.as_ref().is_some_and(|key| {
+                podssh_relay::e2e::net::installed().is_some_and(|docs| docs.shares_with(key))
+            });
+            (Fault::Auth, crate::channel::said::not_allowed(key.as_ref(), member))
         }
         e2e::Error::Refused(NodeRefusal::NoTarget(why)) => {
             (Fault::SessionFault, format!("the node could not reach its target: {why}"))

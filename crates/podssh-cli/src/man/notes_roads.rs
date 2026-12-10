@@ -80,7 +80,8 @@ const H2: &str =
     "To a relay host that you named (--relay-host, PODSSH_RELAY or RelayHost), the sessions of one run can share one \
      connection. They are streams of one HTTP/2 connection where the host offers RFC 8441's extended CONNECT, as \
      podssh relay serve does: the hosts of podssh each, and each other session of the run to that relay host, cost no \
-     TLS handshake past the first. -v names the road of each session (see THE RELAY, The WebSocket over HTTP/2). Where \
+     TLS handshake past the first. -v names the road of each session: HTTP/2, the upgrade of HTTP/1.1, QUIC or cleartext (see THE RELAY, The WebSocket \
+     over HTTP/2). Where \
      the host's \
      TLS chooses http/1.1, the upgrade goes as before; where its HTTP/2 offers no extended CONNECT, the upgrade goes \
      on a new connection. The run then asks that host for no HTTP/2 for 10 minutes. PODSSH_H2=no keeps each \

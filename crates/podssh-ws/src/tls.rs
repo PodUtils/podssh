@@ -130,6 +130,28 @@ pub fn handshake_failure(error: &std::io::Error) -> String {
     pod_tls::handshake_failure(error, context().words())
 }
 
+/// The marker of `pod-tls`'s hint for an issuer that no root signs: it tells
+/// a user to give a CA file, so it is wrong once one was given.
+const GIVE_CA: &str = "a proxy that re-signs TLS needs its CA, in ";
+
+/// [`connect_error`] for a road that has `trust`. With a CA file given, an
+/// unknown issuer says that no CA of that file signs the certificate, in
+/// podssh's words, not the crate's raw prefix and not the advice to give
+/// `--ca-file` (T-1252).
+pub(crate) fn connect_error_for(failure: Failure, limit: Duration, trust: &Trust) -> ConnectError {
+    match (connect_error(failure, limit), trust) {
+        (ConnectError::Tls(mut said), Trust::File(file)) if said.why.contains(GIVE_CA) => {
+            said.why = format!(
+                "no CA in {}, the file that replaces podssh's roots, signs the certificate; a proxy that re-signs \
+                 TLS needs its CA there",
+                file.display()
+            );
+            ConnectError::Tls(said)
+        }
+        (other, _) => other,
+    }
+}
+
 /// The failure of a TLS road of `pod-tls` as podssh's roads say it: the
 /// dial's error as it was, a configuration or a name that cannot be used, the
 /// bound of the handshake, or the handshake's words with the cut of its
@@ -203,8 +225,22 @@ mod tests {
             std::io::ErrorKind::InvalidData,
             Error::InvalidCertificate(CertificateError::UnknownIssuer),
         );
+        let failed = || pod_tls::handshake_error(
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                Error::InvalidCertificate(CertificateError::UnknownIssuer),
+            ),
+            context().words(),
+        );
         let refused = connect_error(pod_tls::handshake_error(refused, context().words()), limit);
         assert!(matches!(&refused, ConnectError::Tls(TlsFailure { cut: None, why }) if why.contains("--ca-file")));
+        // A CA file that the user gave is not asked for again (T-1252).
+        let given = connect_error_for(failed(), limit, &Trust::File("/etc/own-ca.pem".into()));
+        let ConnectError::Tls(TlsFailure { why, .. }) = given else { panic!("{given:?}") };
+        assert!(why.contains("no CA in /etc/own-ca.pem"), "{why}");
+        assert!(!why.contains("--ca-file") && !why.contains("invalid peer certificate"), "{why}");
+        let default = connect_error_for(failed(), limit, &Trust::Default);
+        assert!(matches!(&default, ConnectError::Tls(TlsFailure { why, .. }) if why.contains("--ca-file")));
         let slow = Failure::new(pod_core::Stage::Tls, Class::Timeout, "the TLS handshake timed out after 3s");
         assert_eq!(connect_error(slow, limit), ConnectError::Timeout { step: "the TLS handshake", after: limit });
         let dial = DialError::InvalidTarget("a name".into());

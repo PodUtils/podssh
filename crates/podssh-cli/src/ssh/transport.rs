@@ -228,7 +228,7 @@ async fn reach_road(resolved: &Resolved, skip: usize, log: &Arc<Log>) -> Result<
             match crate::h2_road::open(&request, &mut crate::send_notes::logged(log, &heard)).await {
                 Ok(opened) => {
                     // In cleartext (T-326), or over HTTP/2 (T-321), named.
-                    let road = opened.road();
+                    let road = super::road_words::of(opened.road());
                     log.verbose(&format!("the relay host {} opened the session{road}", opened.relay.host));
                     // A cache of TLS groups that did not read, once (T-664).
                     if let Some(note) = podssh_ws::tls::groups::take_note() {
