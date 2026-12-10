@@ -400,6 +400,7 @@ const MAN: &[&str] = &[
      PATH has it and TERM names a terminal (not on Windows); else through its own pager (Enter: the next \
      page, q: quit). With --no-pager or --roff, or when stdin or stdout is not a terminal, the manual \
      goes to stdout with no pager.",
+    "A PAGER that cannot start gets one line on stderr, and the manual follows with no pager.",
     "podssh man --roff > podssh.1 makes a man page; man -l podssh.1 shows it.",
     "podssh man --json writes the tables as one JSON object, for a program: the options, each command \
      (its availability, arguments and flags, each flag with its kind: supported, accepted, refused, and \
