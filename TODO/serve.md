@@ -9419,6 +9419,28 @@ a `PAGER` that podssh found by its probe (`less`) still pages on a terminal.
 
 `cargo test -p podssh-cli --lib pager` and the CLI tests of `podssh man` with a missing `PAGER`.
 
+## Decision
+
+`show` is now the crate's `show_with` under the old name (`pub use ... show_with as show`), so the callers in
+`man/mod.rs` stay as they are. Lost: a wrapper that calls `show_with` and does nothing else (a layer with no rule of its
+own); renaming each caller to `show_with` (a wider diff for no gain). The probe's `less` needs no code: `choose` gives
+`Program` for it, and `show_with` starts it as before. The manual (`notes.rs`, the MAN section) and `docs/cli.md` said
+nothing of a `PAGER` that cannot start; each now says it in one sentence, as the crate does.
+
+## Done
+
+Draft, UNVERIFIED (drafting agent, 2026-12-10; nothing was built or run). Changed: `crates/podssh-cli/src/pager.rs`
+(`exists`, `missing_words` and the check are gone; `not_started_words` is re-exported; its test takes pod-manual's words,
+and a new test holds the probed `less`), `crates/podssh-cli/src/man/notes.rs` and `docs/cli.md` (one sentence each).
+No other test names the old words (`man/mod.rs`'s test of `PAGER=false` pins "exit 1" and "no pager", which are the
+crate's too).
+The main session runs: `cargo test -p podssh-cli --lib pager`, `cargo test -p podssh-cli --lib man`, `cargo test -p
+podssh-cli --test man_page`, `cargo clippy -p podssh-cli --all-targets -- -D warnings`; because the manual changed,
+`podssh man --llms index > llms.txt` and `podssh man --llms full > llms-full.txt`; by hand on a terminal (`script`),
+`PAGER=nonexistent-pager-x podssh man doctor` says pod-manual's line and shows the text, and with no `PAGER` and
+`less` on `PATH` it pages.
+
+
 # T-1265: The cover's credential is pod-relay's `cover`, not podssh-ws's own copy
 
 **Source:** the take of podcrates `v0.93.0` (PodUtils/podcrates#335; PodUtils/podcrates@T-3368 and PodUtils/podcrates@T-3674), 2026-12-10

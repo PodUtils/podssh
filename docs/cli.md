@@ -29,6 +29,7 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
 - **Text first.** `podssh man` writes plain text, so it needs no `man`,
   groff or pager. On a terminal it pages: `PAGER`, else `less` when `PATH`
   has it and `TERM` names a terminal (not on Windows), else its own pager.
+  A `PAGER` that cannot start gets one line on stderr, and the text follows with no pager.
   `--no-pager` writes to stdout; with no terminal there is no pager. The
   page is SYNOPSIS (with the commands by purpose and the options before a
   command), DESCRIPTION, COMMANDS (a section `podssh COMMAND` each), the
