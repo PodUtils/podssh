@@ -5779,7 +5779,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
    shows it, so `-o LogLevel=ERROR` still gets each host at the end (`crates/podssh-cli/src/ssh/transport.rs:228`,
    `crates/podssh-cli/src/ssh/transport.rs:254`), and `crate::send_notes::say_heard` for `pipe` and the template gateway
    (`crates/podssh-cli/src/pipe/relay.rs:84`, `crates/podssh-cli/src/pipe/gateway.rs:59`); `proxy` keeps them in its own
-   sink (`crates/podssh-cli/src/proxy.rs:450`, `crates/podssh-cli/src/proxy.rs:465`). The gateway's HTTP reason stays
+   sink (`crates/podssh-cli/src/proxy.rs:448`, `crates/podssh-cli/src/proxy.rs:463`). The gateway's HTTP reason stays
    the first line of the whole failure.
 3. The lines before the direct road say no "-v gives the relay's lines"
    (`crates/podssh-cli/src/ssh/transport/after.rs:206`, `crates/podssh-cli/src/ssh/transport/after.rs:218`): the manual

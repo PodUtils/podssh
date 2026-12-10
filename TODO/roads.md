@@ -8529,7 +8529,7 @@ puts the fallback in its `ok` column without a probe.
 ## Premise
 
 - Read: the fallback follows each failure of the relay whose exit is 69 or 77
-  (`crates/podssh-cli/src/forwarder/fallback.rs:93-113`), on by default
+  (`crates/podssh-cli/src/forwarder/fallback.rs:95-115`), on by default
   (`crates/podssh-cli/src/forwarder/fallback.rs:57-69`), after the direct road
   (`crates/podssh-cli/src/ssh/transport.rs:249-286`); the module's own words are that "a target
   that cannot go" ends the run as before (`crates/podssh-cli/src/forwarder/fallback.rs:10-12`).
@@ -11094,14 +11094,14 @@ forwarder mudlet (...): could not reach the proxy 127.0.0.1:1: Connection refuse
 
 ## Premise
 
-- Read, at `b562ec9`: `none_carried` (`crates/podssh-cli/src/forwarder/fallback.rs:144`) joins each forwarder's
+- Read, at `b562ec9`: `none_carried` (`crates/podssh-cli/src/forwarder/fallback.rs:146`) joins each forwarder's
   line as it came; each is `ForwarderError::line` of pod-egress (PodUtils/podcrates), whose words hold the
   `io::Error`'s own, "(os error N)" included. `crates/podssh-cli/src/forwarder/pipe.rs` and
   `crates/podssh-cli/src/forwarder/reach.rs` show them so, one at a time too.
 
 ## Approach
 
-1. podssh plains each line where it shows it: `failed_line` (`crates/podssh-cli/src/forwarder/fallback.rs:150`) for
+1. podssh plains each line where it shows it: `failed_line` (`crates/podssh-cli/src/forwarder/fallback.rs:152`) for
    one forwarder, and `none_carried` for the joined line, by `podssh_ws::text::plain`.
 2. Asked of podcrates (a COORD issue for the lead): pod-egress's `ForwarderError::line` says an `io::Error` by its
    kind's words, with no "(os error N)", so that each user of the crate gets the plain line.

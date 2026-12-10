@@ -183,7 +183,7 @@ local program to a target, and `podssh proxy` stays a second pump.
    literals follow T-007.
 3. Move `podssh proxy` onto the pipe: `run_proxy`
    (`crates/podssh-cli/src/proxy.rs:94-316`) runs `stdio` and `relay:`. Keep
-   its exit codes and messages (`crates/podssh-cli/src/proxy.rs:485-500`,
+   its exit codes and messages (`crates/podssh-cli/src/proxy.rs:483-498`,
    `crates/podssh-cli/src/pipe/relay.rs:245-279`).
 4. `ssh:[USER@]HOP[,HOP...],HOST:PORT`: the last item is the target, each
    other item a hop, read as `-J` reads it
@@ -2286,7 +2286,7 @@ The line was `podssh pipe: the server could not open a connection to 127.0.0.1:1
   (`crates/podssh-cli/src/chisel/link.rs`), and the legs of Pinggy, Serveo, sshj and the SSH HTTP services
   (`crates/podssh-cli/src/pinggy_leg.rs`, `serveo_leg.rs`, `sshj/client.rs`, `ssh_http_leg.rs`).
 - Read: the status of `http-listen:` for an `ssh:` road read russh's name `AdministrativelyProhibited` in the
-  line (`crates/podssh-cli/src/pipe/gateway.rs:142`).
+  line (`crates/podssh-cli/src/pipe/gateway.rs:144`).
 
 ## Approach
 

@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use podssh_relay::failover::Mode;
-use podssh_relay::open::Request;
+use podssh_relay::open::{OpenError, Request, Road};
 use podssh_relay::relay::{Relay, RelayList};
 use podssh_relay::serve::listener::{connection, Door};
 use podssh_relay::serve::policy::Policy;
@@ -246,6 +246,23 @@ async fn after_the_tls_road_failed_the_session_opens_in_cleartext() {
     let fields = (serve::said::field(&upgrade, "client"), serve::said::field(&upgrade, "target"));
     assert_eq!(fields, (Some("127.0.0.1"), Some(&*shown)), "{upgrade}");
     assert!(notes.iter().any(|n| n.contains("carries the session in cleartext")), "{notes:?}");
+    drop(opened);
+    // A target that refuses (T-1246): the relay's 502 on the cleartext road
+    // is the failure's last attempt, typed and of that road, after the TLS
+    // road's; `podssh proxy` reads it by its road, not by a note's words.
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let path = podssh_relay::relay::forward_path("127.0.0.1", closed).unwrap();
+    let shown = format!("127.0.0.1:{closed}");
+    let request =
+        Request { relays: &relays, path: &path, trust: &trust, target: &shown, rounds: 1, failover: Mode::Staggered };
+    let mut notes: Vec<String> = Vec::new();
+    let opened = podssh_relay::open(&request, &mut |note: &str| notes.push(note.to_string())).await;
+    let Err(failure) = opened else { panic!("a closed port opened; notes {notes:?}") };
+    let last = failure.attempts.last().expect("an attempt");
+    assert_eq!((last.road, last.noted), (Road::Cleartext, true), "{:?}", failure.lines(&shown));
+    let refused = matches!(&last.error, OpenError::Connect { error: ConnectError::Refused { status: 502, .. }, .. });
+    assert!(refused, "{:?}; notes {notes:?}", last.error);
+    assert_eq!(failure.attempts[0].road, Road::Tls, "the TLS road first");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

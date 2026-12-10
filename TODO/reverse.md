@@ -5736,7 +5736,7 @@ answered. The manual's EXIT STATUS gives 77 to a refusal of the relay, and the s
 
 - Read: `pod-relay` gives the `403` of `/v1/mint` as `TokenError::Failed { status: 403, .. }`
   (PodUtils/podcrates:crates/pod-relay/src/token.rs, `TokenError`).
-- Read: `sysexit` (`crates/podssh-cli/src/proxy.rs:487`) mapped `TokenError::Failed` to `EX_UNAVAILABLE` (69); a
+- Read: `sysexit` (`crates/podssh-cli/src/proxy.rs:485`) mapped `TokenError::Failed` to `EX_UNAVAILABLE` (69); a
   `401` or `403` of the upgrade was `EX_NOPERM` (77). `relay_layer.rs` already reads a mint's `401`/`403` as a refusal
   (`crates/podssh-cli/src/relay_layer.rs:387`). `ssh`, `pipe`, `chat` and the layer take the same map.
 

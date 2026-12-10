@@ -65,15 +65,17 @@ async fn relay(host: &str, port: u16, settings: &Settings, say: &mut dyn FnMut(&
             say(&line);
         }
         let lines = podssh_relay::open::words(&failure, &target);
-        let (status, reason) = relay_status(failure.last(), lines.first().map_or("", String::as_str));
-        Unreached { code: crate::proxy::sysexit(failure.last()), status, reason }
+        // The class of the run, after the cleartext road too (T-1246).
+        let first = lines.first().map_or("", String::as_str);
+        let (status, reason) = relay_status(crate::cleartext_end::cause(&failure), first);
+        Unreached { code: crate::cleartext_end::code(&failure), status, reason }
     })
 }
 
 /// The status of the relay's failure: its policy's refusal is 403, with its
 /// words; its 502, a target that it could not reach, is 502 with its words;
 /// a limit that passed is 504.
-fn relay_status(last: &OpenError, first: &str) -> (u16, String) {
+pub(crate) fn relay_status(last: &OpenError, first: &str) -> (u16, String) {
     match last {
         OpenError::Connect { error: ConnectError::Refused { status: 400 | 403, body }, .. }
             if podssh_relay::open::is_policy_refusal(body) =>

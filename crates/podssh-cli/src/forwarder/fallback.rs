@@ -78,7 +78,9 @@ pub fn answered(failure: &Failure) -> bool {
     failure.attempts.iter().any(|t| about_the_target(&t.error))
 }
 
-fn about_the_target(e: &OpenError) -> bool {
+/// Whether `e` is a relay's answer about the target, as [`answered`] reads
+/// each attempt.
+pub fn about_the_target(e: &OpenError) -> bool {
     match e {
         // The relay dials the target before its upgrade: its 502 is the
         // target's, as the record of failures takes it.

@@ -56,9 +56,11 @@ pub fn asked(value: Option<&str>) -> Result<Asked, String> {
 }
 
 /// The first relay host of `relays` whose upgrade the way refused, by the
-/// attempts of `failure`.
+/// attempts of `failure` on the TLS road: the HTTP road goes over TLS, and a
+/// refusal of the cleartext road's upgrade says nothing of it (T-1246).
 pub fn refused_at(failure: &Failure, relays: &RelayList) -> Option<Relay> {
-    failure.attempts.iter().find_map(|t| match &t.error {
+    let mut tls = failure.attempts.iter().filter(|t| t.road == podssh_relay::open::Road::Tls);
+    tls.find_map(|t| match &t.error {
         OpenError::Connect { error, .. } if podssh_relay::piping::probe::upgrade_refused(error) => {
             relays.hosts.iter().find(|relay| relay.host == t.host).cloned()
         }

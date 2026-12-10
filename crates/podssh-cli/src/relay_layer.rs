@@ -399,7 +399,7 @@ fn refused(relays: &RelayList, missed: &Missed, dialer: &Dialer, at: &str, err: 
         for line in &lines {
             let _ = writeln!(err, "podssh: {line}");
         }
-        return Some(missed.failure().map_or(EX_UNAVAILABLE, |failure| crate::proxy::sysexit(failure.last())));
+        return Some(missed.failure().map_or(EX_UNAVAILABLE, crate::cleartext_end::code));
     }
     let why = lines.first().cloned().unwrap_or_default();
     let _ = writeln!(err, "podssh: {at}: the resumable layer's first link failed ({why}): {WITHOUT}");
