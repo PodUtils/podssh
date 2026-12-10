@@ -337,8 +337,9 @@ const STATUS: &[&str] = &[
      variable, HOST:PORT and the kind, http or socks5), offline, attachment, stdin_tty and stdout_tty; host for a \
      destination (its name in known_hosts, whether a key is recorded, the key types); session_log, relay_failures \
      and relay_opened (the relay hosts tried last and first: road, host, ago_s, and the reason or the opens), \
-     relay_rank (the rank kept of github.com:22, else the newest: age_s, this_egress, holds, orders_runs (a rank of named hosts holds but orders no run), named, target, source, \
-     relay rank or background, partial, first, hosts, and targets, how many targets have a rank; null with none), \
+     relay_rank (the rank kept of github.com:22, else the newest: age_s, this_egress, holds, orders_runs, named, target, source, \
+     relay rank or background, partial, first, hosts, and targets; null with none). A rank of named hosts holds but orders \
+     no run, and targets counts the targets that have a rank. \
      relay_order (of a run to github.com:22: named, rank, rank of another target, samples, pool or off); relay_rank_auto \
      (whether a setting asks \
      for a rank in a session's background and which one, and when the last was made: asked, by, last_ms, last_age_s, \
