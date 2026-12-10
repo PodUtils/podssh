@@ -71,6 +71,9 @@ pub enum TuicError {
     Target(String),
     /// The server's name has no address.
     Resolve(String),
+    /// `PODSSH_ECH=strict` holds the road back, as QUIC's hello cannot be
+    /// sealed: why ([`crate::ech::quic_held`]).
+    Strict(String),
     /// UDP got no answer from the server's port: the probe's words.
     NoUdp(String),
     /// QUIC or its TLS failed: what failed.
@@ -92,6 +95,7 @@ impl TuicError {
         match self {
             TuicError::Target(why) => format!("{target} cannot go to the TUIC server {shown}: {why}"),
             TuicError::Resolve(why) => format!("the TUIC server {shown}: {why}"),
+            TuicError::Strict(why) => format!("the TUIC server {shown} is not tried: {why}"),
             TuicError::NoUdp(why) => format!(
                 "the TUIC server {shown}: UDP does not pass to it from here ({why}); TUIC is QUIC, which no HTTP \
                  proxy carries"
@@ -130,6 +134,11 @@ pub struct Opened {
 /// A session to `host:port` through `server`.
 pub async fn open(server: &Server, host: &str, port: u16, dial: &Dial<'_>) -> Result<Opened, TuicError> {
     let connect = command::connect(host, port).map_err(TuicError::Target)?;
+    // Strict ECH and a hello that would be plain: refused before the probe,
+    // so that no packet goes at all (T-1262).
+    if let Some(why) = crate::ech::quic_held(&server.sni, dial.trust) {
+        return Err(TuicError::Strict(why));
+    }
     let deadline = tokio::time::Instant::now() + dial.timeout;
     let addrs = crate::resolve::resolve(&server.host, server.port, deadline).await.map_err(TuicError::Resolve)?;
     // UDP first: a network that drops it answers nothing, and QUIC's own
@@ -240,5 +249,7 @@ mod tests {
         let udp = TuicError::NoUdp("x said nothing within 1000 ms".into()).line(shown, "h:22");
         assert!(udp.contains("UDP does not pass") && udp.contains("no HTTP proxy carries"), "{udp}");
         assert!(TuicError::Silent(ANSWER_WAIT).line(shown, "h:22").contains("within 10 s"));
+        let strict = TuicError::Strict("QUIC's hello cannot be sealed".into()).line(shown, "h:22");
+        assert_eq!(strict, "the TUIC server tuic://t.example:8443 is not tried: QUIC's hello cannot be sealed");
     }
 }

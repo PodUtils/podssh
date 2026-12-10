@@ -41,6 +41,9 @@ pub enum HysteriaError {
     Target(String),
     /// The server's name did not resolve.
     Resolve(String),
+    /// `PODSSH_ECH=strict` holds the road back, as QUIC's hello cannot be
+    /// sealed: why ([`crate::ech::quic_held`]).
+    Strict(String),
     /// A proxy is set for the server's host, which carries no UDP: the proxy.
     Proxied(String),
     /// The proxy's variable cannot be read: why.
@@ -72,6 +75,7 @@ impl HysteriaError {
         match self {
             HysteriaError::Target(why) => format!("{target} cannot go to the Hysteria 2 server {shown}: {why}"),
             HysteriaError::Resolve(why) => format!("the Hysteria 2 server {shown}: {why}"),
+            HysteriaError::Strict(why) => format!("the Hysteria 2 server {shown} is not tried: {why}"),
             HysteriaError::Proxied(proxy) => format!(
                 "the Hysteria 2 server {shown} is not tried: the proxy {proxy} is set for its host, and no HTTP \
                  proxy carries UDP; NO_PROXY with its host lets UDP go straight to it"
@@ -132,6 +136,11 @@ pub async fn open(server: &Server, host: &str, port: u16, dial: &Dial<'_>) -> Re
     if target.len() > quic::MOST_ADDRESS {
         return Err(HysteriaError::Target(format!("its address has more than {} bytes", quic::MOST_ADDRESS)));
     }
+    // Strict ECH and a hello that would be plain: refused before the probe,
+    // so that no packet goes at all (T-1262).
+    if let Some(why) = crate::ech::quic_held(&server.sni, dial.trust) {
+        return Err(HysteriaError::Strict(why));
+    }
     // No HTTP proxy carries UDP: one set for the server's host is a way out
     // that the road would pass, so it is not tried (rule 2, as the quick
     // tunnel's QUIC).
@@ -182,6 +191,11 @@ mod tests {
         assert!(pin.contains("SHA-256 is ab, not the pinSHA256 cd"), "{pin}");
         let proxied = HysteriaError::Proxied("http://proxy.example:3128".into()).line(shown, "h:22");
         assert!(proxied.contains("not tried") && proxied.contains("NO_PROXY"), "{proxied}");
+        let strict = HysteriaError::Strict("QUIC's hello cannot be sealed".into()).line(shown, "h:22");
+        assert_eq!(
+            strict,
+            "the Hysteria 2 server hysteria2://h.example:443 is not tried: QUIC's hello cannot be sealed"
+        );
     }
 
     #[test]

@@ -9,7 +9,9 @@ pub const SSH: &str = "--hysteria FILE reaches the first hop through Hysteria 2 
      (443 when no port). Then come ?sni=, pinSHA256=, insecure=, obfs=salamander and obfs-password=, joined by &, and \
      #NAME; # starts a comment. AUTH is the server's password, or USER:PASSWORD for its userpass. \
      TLS 1.3 is checked for sni (else HOST) with podssh's trust (--ca-file). With pinSHA256 (64 hex digits, as \
-     Hysteria prints them), the server's own certificate alone passes, by the SHA-256 of its DER. \
+     Hysteria prints them), the server's own certificate alone passes, by the SHA-256 of its DER. Under \
+     PODSSH_ECH=strict, a server whose sni is a dotted name is not tried, pinned or not, and nothing is sent (69; \
+     ssh 255): QUIC's hello cannot be sealed. \
      obfs=salamander wraps each datagram in Salamander, with its password of 4 bytes or more. insecure=1 with no \
      pinSHA256, several ports (port hopping), obfs=gecko, ech and a realm (hysteria2+realm://) are refused by their \
      names (78). So is a line that cannot be read, by its number and never its text. No HTTP \
