@@ -1,6 +1,6 @@
 # Hand-off
 
-The facts that change from day to day, read on 2026-12-09, for a session with no memory of the last
+The facts that change from day to day, read on 2026-12-10, for a session with no memory of the last
 one. Read `AGENTS.md` first. `TODO/PROGRESS.md` holds the state, the next steps and the work order;
 each entry's `## Done` is its own record. Where this page and an entry disagree, the entry is right.
 This page keeps no history: git does.
@@ -53,9 +53,21 @@ This page keeps no history: git does.
 
 ## The drafts that wait
 
-None on `main`'s side: each draft of 2026-12-09 that was merged has its history on `draft/w-t*`. Waiting: T-1228's
-draft on `draft/w-t1228` (blocked on COORD-185), and the workers' drafts of T-1235 to T-1238 on the local branches
-`w-t1235` and `w-t1238` of the lead's host, not yet on GitHub. State item 8 of `TODO/PROGRESS.md` has the record.
+Backed up on GitHub on 2026-12-10, none on `main` yet; each built nothing until the lead's merge, so each is unverified
+until its tests pass. Merge them in this order: cherry-pick the `DRAFT` commits (not the `WIP` ones) onto `main` after
+`git fetch` and a rebase. Before a squash, check that HEAD descends from `origin/main`
+(`git merge-base --is-ancestor origin/main HEAD`): a soft reset onto a newer `main` undid another session's code once
+(`71e93672` over `3e351536`, T-1283's Correction).
+
+- **Batch A** on `draft/merge-t1286` (`6af6b25b`): T-1286, T-1287 and T-1291 picked onto `main` at `c5018a7e`, with
+  clippy clean; its workspace suite was running when the session stopped. Run it again (`cargo test --workspace
+  --no-fail-fast`; the four failures of T-1226 are known), then write each Done, close the three, squash and push.
+- **T-1290** on `draft/w-t1290` (`fba16fd0` for items 2, 6 and 7; `f3f3c5cf` for items 3 and 5): item 4 waits for the
+  merge of T-1285's branch, which holds `crates/podssh-ws/src/ech.rs`; item 1 moved to T-1288.
+- **T-1285 and T-1288** on `draft/w-t1285` (`e7616ba2`: T-1285's draft and the Opus worker's state when the
+  session stopped): read its state first; T-1288 also has T-1290's item 1 (an NXDOMAIN of the HTTPS record kept as a
+  miss; the reads of the resolvers bounded in a run). Finish it, or start a worker on that branch.
+- **T-1289** (the DERP road's 6 s against the manual's 15; the role's "not here") has no draft yet.
 
 ## Open COORD issues
 

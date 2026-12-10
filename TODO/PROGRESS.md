@@ -71,7 +71,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). No draft waits: each draft of
    2026-12-09 is on `main`, and its history stays on its `draft/<branch>` on GitHub (the five of the second outside pass of
    2026-12-04 on `draft/merge-1128`; the others on `draft/w-t*`). One lead works now. The first lead's session ended at its
-   hand-off (`docs/HANDOFF.md`); it holds no entry, no worktree and no worker. This lead holds T-1285 to T-1291 (the twelfth pass's). A session names an entry here before it touches it.
+   hand-off (`docs/HANDOFF.md`); it holds no entry, no worktree and no worker. This lead held T-1285 to T-1291 when it stopped on 2026-12-10; its drafts are on `draft/merge-t1286` (batch A: T-1286, T-1287, T-1291), `draft/w-t1290` and `draft/w-t1285` (`docs/HANDOFF.md`, "The drafts that wait"). A session names an entry here before it touches it.
 9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
