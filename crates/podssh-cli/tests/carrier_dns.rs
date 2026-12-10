@@ -337,7 +337,15 @@ fn connect_timeout_bounds_the_handshake_of_the_carrier_for_ssh() {
     let node_pub = Identity::from_seed(&NODE_SEED).public().hex();
     let (_, client_file) = files(&home, listen, silent.local_addr().unwrap(), &node_pub, "");
     let args: Vec<&str> = vec![
-        "ssh", "--carrier", &client_file, "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "node://tester@box", "true",
+        "ssh",
+        "--carrier",
+        &client_file,
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=3",
+        "node://tester@box",
+        "true",
     ];
     let started = Instant::now();
     let (code, _, err) = run_with(live_harness::command(&home, &args), Vec::new(), LIMIT);

@@ -8,13 +8,13 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use pod_core::Class;
 use pod_derp::standin::StandIn;
 use podssh_relay::derp::client::MISSED;
 use podssh_relay::derp::link::OPEN_LIMIT;
 use podssh_relay::derp::Key;
 use podssh_relay::identity::PublicKey;
 use podssh_relay::session::race::{in_turn, Start};
-use pod_core::Class;
 use tokio::io::{AsyncRead, AsyncWriteExt};
 
 use super::*;

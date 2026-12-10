@@ -55,6 +55,8 @@ pub(crate) struct Bound {
 
 impl Bound {
     /// The road's own bound, for a road that no `ConnectTimeout` reaches.
+    // The record's DERP legs take it, in a build with the iroh road alone.
+    #[cfg_attr(not(feature = "iroh"), allow(dead_code))]
     pub(crate) const OWN: Bound = Bound { limit: FIRST_ANSWER, connect: None };
 
     /// The bound under `connect`, the run's `ConnectTimeout` when given. A

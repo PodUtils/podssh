@@ -24,9 +24,9 @@ use crate::client::{ConnectError, RelayStream};
 use crate::dial::ProxyChoice;
 use crate::tls::{self, Trust};
 
-pub use pod_tls::ech::{Cache, Clock, Ech, Lookup, Mode, Outcome, Published, Why, READ_WITHIN, SEALED_WAIT};
 use pod_tls::ech::cache::{kept_for, NO_TTL};
 use pod_tls::ech::Store;
+pub use pod_tls::ech::{Cache, Clock, Ech, Lookup, Mode, Outcome, Published, Why, READ_WITHIN, SEALED_WAIT};
 
 #[path = "ech_store.rs"]
 mod store;

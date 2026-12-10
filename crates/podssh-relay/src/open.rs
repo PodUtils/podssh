@@ -132,7 +132,7 @@ impl Heard {
     /// It is kept only with `shown`: a note that the log level hides leaves
     /// its line to the end (`-o LogLevel=ERROR`).
     pub fn say(&self, note: &str, shown: bool) -> String {
-        let words = shown(&way::note(note));
+        let words = self::shown(&way::note(note));
         if shown {
             self.0.lock().unwrap_or_else(|e| e.into_inner()).push(words.clone());
         }
@@ -241,7 +241,9 @@ mod words_tests {
             ),
             (
                 format!("the relay token: {}", refusal("relay.test: the sealed hello failed (reset)")),
-                format!("the relay token: {strict} sent no plain hello to relay.test, as the sealed hello failed (reset)"),
+                format!(
+                    "the relay token: {strict} sent no plain hello to relay.test, as the sealed hello failed (reset)"
+                ),
             ),
             (
                 "TLS with the relay failed: invalid peer certificate: UnknownIssuer".to_string(),

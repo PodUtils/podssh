@@ -13,9 +13,7 @@ use podssh_relay::reverse::{operator, OperatorConfig, Outcome as LegOutcome, Wir
 use podssh_ssh::handshake::{Flow, Road};
 use podssh_ssh::{Log, Options, EXIT_FAILURE};
 use podssh_ws::{ProxyChoice, Trust};
-use tokio::io::DuplexStream;
-use tokio::sync::oneshot;
-use tokio::task::JoinHandle;
+use tokio::{io::DuplexStream, sync::oneshot, task::JoinHandle};
 
 use crate::exitmap::sysexits;
 use crate::layered::{carry_keeping, carry_through, Line, Shell};
@@ -94,12 +92,11 @@ pub(super) fn resolved(r: &Ask<'_>, env: &Env, typed: bool) -> Result<Transport,
     }
     let race = super::iroh::race(r.args, r.label)?;
     // The DERP road of the node (T-379): one node, one key for each road.
-    let derp = super::derp::race(r.args)?;
+    let derp = super::derp::race(r.args, r.connect_timeout)?;
     // A carrier is the node's one road (T-595): a flag of another road is
     // refused in its words first, and a fault of its file keeps its code.
     super::carried::flags(r.args)
         .map_err(|e| Refusal { message: format!("{SCHEME}{}: {}", r.label, e.message), code: e.code })?;
-    let derp = super::derp::race(r.args, r.connect_timeout)?;
     crate::node_transit::check()?; // PODSSH_TRANSIT (T-436), before anything connects
     let opentunnel = super::opentunnel::race(r.args)?;
     // The Pinggy road's name (T-548), kept for the race of this run.
