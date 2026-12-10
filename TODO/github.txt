@@ -424,14 +424,14 @@
 416 issue open
 417 issue closed
 418 issue closed
-419 issue open
-420 issue open
+419 issue closed
+420 issue closed
 421 issue closed
 422 issue closed
 423 issue closed
-424 issue open
-425 issue open
-426 issue open
+424 issue closed
+425 issue closed
+426 issue closed
 427 issue open
 428 issue open
 429 pull closed
@@ -444,3 +444,4 @@
 436 issue open
 437 issue open
 438 issue open
+439 issue open
