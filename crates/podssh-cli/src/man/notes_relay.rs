@@ -111,10 +111,10 @@ pub const RELAY: &[&str] = &[
      that names no edge and scores no host above 0, as podssh relay serve, is said to give no estimate. The next \
      line says which order a run from this host takes, with the list in that order, read from the cache with no \
      connection: of a run to github.com:22, as neither has a target. It uses the words of podssh doctor's line \
-     rank: the rank kept for this egress, a rank of another target, the times of earlier races, the relay's order, \
-     RelayRank no, or the order that you named. With --json, the relay's fields are unchanged, and pool_order says \
-     whose order the pool is in and from which edge. relay_order gives the order of a run in podssh status's word \
-     (rank, rank of another target, samples, pool or off), or named for a list that you named. \
+     rank: the rank kept for this egress, or a rank of another target. Else the times of earlier races, the relay's \
+     order, RelayRank no, or the order that you named. With --json, the relay's fields are unchanged, and pool_order says \
+     whose order the pool is in and from which edge. relay_order gives the order of a run in podssh status's word: \
+     rank, rank of another target, samples, pool or off. The word named marks a list that you named. \
      relay_list gives its hosts (host, port), in that order. With HOST PORT, also the URL that the relay chooses \
      for that target.",
     "podssh relay rank measures each relay host from this host, one at a time, and keeps the rank: the \
@@ -126,8 +126,8 @@ pub const RELAY: &[&str] = &[
      target's first byte, as an SSH server speaks first. The target leg is the median, round by round, of that time \
      after the probe's TLS, less the faster of the two upgrades; the client leg is the rest. A target that does not \
      speak first gives no legs. A target leg within the path's own spread reads as 0 ms. The hosts go \
-     in the order of the share of probes that failed, then, when each host that opened has both legs, the two \
-     legs together, else the median time to open, then the p95 of the time to open. Hosts within 50 ms or 10 % \
+     in the order of the share of probes that failed. Then, where each host that opened has both legs, the two \
+     legs together decide, else the median time to open. The p95 of the time to open comes last. Hosts within 50 ms or 10 % \
      of the fastest of their run keep the order in which they were listed. A line for each probe goes to stderr, \
      and the rank to stdout, best first, or as one object with --json. Each host of it has client_leg_ms and \
      target_leg_ms, null where they were not measured, and basis names the figure of the order. A rank is kept \
@@ -136,7 +136,7 @@ pub const RELAY: &[&str] = &[
      so at -v; podssh doctor names the rank's target. The rank is a private file of the cache, relay-rank.json, with \
      no token and no name of the proxy: the egress is a digest of the proxy's host and port, or direct, and a \
      rank holds 4 h for it. A run in which no host opened keeps nothing. --cached prints the rank kept of \
-     --target, else of github.com:22, else the newest, with its age and whether it holds here, and names the \
+     --target, else of github.com:22, else the newest, with its age and whether it holds here. It names the \
      targets of the others on stderr (targets with --json); --forget removes the rank of each target. Neither \
      connects, and each exits 0 when no rank is kept (--cached --json \
      prints null). Exit 0 when a host opened, 69 when none did or PODSSH_OFFLINE is \
@@ -144,8 +144,8 @@ pub const RELAY: &[&str] = &[
      (below).",
     "The default list of relay hosts takes the rank: while a rank of podssh relay rank holds for this egress, the \
      default list takes it, that of the session's target first. The list is then the default host and the best \
-     three other hosts of the pool, in the rank's order (the hosts by the rank of github.com:22, else the newest, \
-     as the list is made before its target is known). A run tries the default host at its place among them; the \
+     three other hosts of the pool, in the rank's order. That rank is of github.com:22, else the newest, \
+     as the list is made before its target is known. A run tries the default host at its place among them; the \
      record of failures still moves a host \
      that failed lately to the end. Each run also keeps the time to open of each host that opened in its race, the \
      last 8 of each. It makes no connection of its own for them; where no rank holds, those times order the pool. \
@@ -162,7 +162,7 @@ pub const RELAY: &[&str] = &[
      It is the rank of github.com:22, never of the session's own target, which the probes would name to each \
      host. The rank is kept after each probe, source background, and the default list takes it as it takes one of \
      podssh relay rank; a session that ended first leaves it partial, and the next session of the day goes on \
-     with the hosts that it lacks. A rank of github.com:22 that holds, of either source, makes no new one, and no \
+     with the hosts that it lacks. A rank of github.com:22 that holds, of either source, makes no new one. No \
      new one starts within 24 h of the last background probe of this egress. podssh proxy, pipe, cp \
      and the other commands make none. podssh status gives relay_rank_auto (asked, by, last_ms, last_age_s, \
      partial), and podssh doctor's line rank names the setting and when the last background rank was made.",
