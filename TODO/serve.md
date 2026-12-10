@@ -9752,3 +9752,36 @@ place before an absolute one that works; a test with a cache that works and a wo
 
 `cargo test -p podssh-cli --test serve_keys` (or the test that names the node's key) with a cache that works and a working directory that does not.
 
+
+## Correction
+
+The Premise is right that the file went to the working directory's place, but the cause is the read, not the choice
+of a place to write. The error is `PATH: Permission denied`, the form of a failed read (`pod_core::files::read_own`),
+not of a failed make (`no directory would take ...`). `pod_identity::file::load_split` reads each directory of
+`places.read()` first, and a refusal other than "none there" stops the search with `?`, as a file that is there and
+refused must (a new key is a new identity). The last directory, `./.podssh`, was in another user's tree: its path
+cannot be looked at (`symlink_metadata` says `EACCES` for a name in a directory that cannot be entered), so the read
+failed before the make, which would have used `PODSSH_CACHE_DIR` (`create_file_in_first`, the first writable one).
+
+## Decision
+
+podssh does not edit pod-identity (Q3). `podssh_relay::identity::file::load` and `existing` now look for the key only
+in the directories of the places where the path can be looked at (`file::reachable`): a directory that answers
+"permission denied" for the key's name has no key that can be read, and is left out of the search; a file that is
+there and refused (mode, link, not a key) still stops it. The key is then made where it always was, in the first
+writable directory of `places.dirs`, never a relative place before an absolute one that works.
+
+Lost: skip every `PermissionDenied` of the read (a file of mode 000 would then be passed and a new identity made);
+drop `./.podssh` from the read list (a key kept there by an earlier run is lost); ask podcrates to change
+`load_split` (the fix is wanted now; a COORD issue may follow, with this as the ask: a read that cannot be looked at
+is not a refusal).
+
+## Done
+
+Draft, 2026-12-10, UNVERIFIED (nothing built or run). Files: `crates/podssh-relay/src/identity.rs` (`load`, `load_at`,
+`existing`, `reachable`), tests in `crates/podssh-relay/tests/identity_file.rs` (a table of `reachable` with a probe,
+and a real directory of mode 000 that does nothing as root). To run: `cargo test -p podssh-relay --test identity_file`,
+`cargo clippy -p podssh-relay --all-targets -- -D warnings`; by hand as uid 65534 with a writable `PODSSH_CACHE_DIR`
+and a working directory of root's tree (`podssh serve lab2 --authorized-key K`): the key goes to the cache. The Prove's
+`--test serve_keys` was not used: the cause is below `serve`, so the test is at the one function that all roads call.
+Risk: `load_at` takes `&podssh_relay::cache::Places`; the test builds one with `..Default::default()`.
