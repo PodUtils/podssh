@@ -56,7 +56,7 @@ pub fn strict_note(choice: podssh_ws::ech::Choice) -> Option<String> {
         format!(
             "{} leaves the edge's hello as it was: it names {} over QUIC and {} over HTTP/2, as the edge's TLS \
              takes cloudflared's own roots, which ECH never seals",
-            podssh_ws::ech::STRICT,
+            podssh_ws::ech::strict_words(),
             server_name(),
             edge::server_name()
         )

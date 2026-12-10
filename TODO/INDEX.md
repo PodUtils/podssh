@@ -62,7 +62,7 @@ repository and CI).
 
 ## Counts
 
-**1215 entries: 2 open, 18 partial, 24 blocked, 1171 done.**
+**1215 entries: 1 open, 18 partial, 24 blocked, 1172 done.**
 **1214 entries: 2 open, 18 partial, 24 blocked, 1170 done.**
 **1201 entries: 2 open, 18 partial, 24 blocked, 1157 done.**
 
@@ -71,20 +71,20 @@ repository and CI).
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 6 | 163 | 173 |
 | P2 | 0 | 11 | 7 | 450 | 468 |
-| P3 | 2 | 3 | 11 | 554 | 570 |
-| **All** | 2 | 18 | 24 | 1171 | 1215 |
+| P3 | 1 | 3 | 11 | 555 | 570 |
+| **All** | 1 | 18 | 24 | 1172 | 1215 |
 | P1 | 0 | 4 | 6 | 163 | 173 |
 | P2 | 0 | 11 | 7 | 450 | 468 |
-| P3 | 2 | 3 | 11 | 554 | 570 |
-| **All** | 2 | 18 | 24 | 1171 | 1215 |
+| P3 | 1 | 3 | 11 | 555 | 570 |
+| **All** | 1 | 18 | 24 | 1172 | 1215 |
 | P1 | 0 | 4 | 6 | 163 | 173 |
 | P2 | 0 | 11 | 7 | 450 | 468 |
-| P3 | 2 | 3 | 11 | 554 | 570 |
-| **All** | 2 | 18 | 24 | 1171 | 1215 |
+| P3 | 1 | 3 | 11 | 555 | 570 |
+| **All** | 1 | 18 | 24 | 1172 | 1215 |
 | P1 | 0 | 4 | 6 | 163 | 173 |
 | P2 | 0 | 11 | 7 | 450 | 468 |
-| P3 | 2 | 3 | 11 | 554 | 570 |
-| **All** | 2 | 18 | 24 | 1171 | 1215 |
+| P3 | 1 | 3 | 11 | 555 | 570 |
+| **All** | 1 | 18 | 24 | 1172 | 1215 |
 
 ## Entries
 
@@ -1304,4 +1304,4 @@ repository and CI).
 | [T-1281](repo.md) | P3 | S | M10 | chore | done | The smaller lines of the eleventh outside pass |
 | [T-1282](ws.md) | P3 | S | M10 | defect | done | Under `PODSSH_ECH=strict`, `chat --irc`'s TLS to the IRC server and `doctor`'s cleartext line keep their old ways |
 | [T-1283](relay.md) | P1 | S | M10 | defect | done | The relay role's DERP over WebSocket sent messages of up to 64 KiB, which Tailscale's client refuses above 32 KiB |
-| [T-1284](ws.md) | P3 | S | M10 | defect | open | The strict lines name `PODSSH_ECH=strict` where the settings file chose strict |
+| [T-1284](ws.md) | P3 | S | M10 | defect | done | The strict lines name `PODSSH_ECH=strict` where the settings file chose strict |

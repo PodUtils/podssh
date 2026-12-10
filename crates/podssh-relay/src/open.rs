@@ -110,8 +110,8 @@ const TLS_FAILED: &str = "TLS with the relay failed: ";
 /// `NAME: WHY` and its own end ([`podssh_ws::ech::Outcome::words`]). Any
 /// other line as it came.
 pub fn strict_said(line: &str) -> String {
-    let strict = podssh_ws::ech::STRICT;
-    let went = podssh_ws::ech::Outcome::Strict(String::new()).words(strict);
+    let strict = podssh_ws::ech::strict_words();
+    let went = podssh_ws::ech::Outcome::Strict(String::new()).words(&strict);
     let Some(at) = line.find(&went) else { return line.to_string() };
     let (before, after) = (&line[..at], &line[at + went.len()..]);
     let Some(tls) = before.rfind(TLS_FAILED) else { return line.to_string() };
@@ -221,7 +221,8 @@ mod words_tests {
     /// line stays as it came.
     #[test]
     fn a_refusal_of_strict_ech_is_said_as_strict_s() {
-        let strict = podssh_ws::ech::STRICT;
+        let strict = podssh_ws::ech::strict_words();
+        let strict = strict.as_str();
         let refusal = |why: &str| {
             let why = podssh_ws::ech::Outcome::Strict(why.to_string()).words(strict);
             podssh_ws::ConnectError::Tls(podssh_ws::TlsFailure { why, cut: None }).to_string()

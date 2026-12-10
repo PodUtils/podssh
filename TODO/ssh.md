@@ -8925,7 +8925,7 @@ and saves a HelloRetryRequest's round trip. The manual names the file. Nothing i
 
 ## Premise
 
-`crates/podssh-relay/src/tls_groups.rs:19` defines `install`; `crates/podssh-cli/src/pins.rs:64` calls
+`crates/podssh-relay/src/tls_groups.rs:19` defines `install`; `crates/podssh-cli/src/pins.rs:65` calls
 `addresses::install` alone; no other caller (`grep -rn "tls_groups::install" crates`). T-664's Done says `pins.rs` gives
 the file.
 

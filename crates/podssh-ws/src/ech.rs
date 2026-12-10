@@ -59,8 +59,37 @@ fn lists() -> &'static Cache {
 /// The variable that asks for ECH.
 pub const ECH_ENV: &str = "PODSSH_ECH";
 
-/// How the user asks for strict ECH, in the words of a refusal.
-pub const STRICT: &str = "PODSSH_ECH=strict";
+/// Where the process's choice of ECH came from (T-1284): a line of a strict
+/// refusal says how the user asked for strict, never a way they did not use.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Source {
+    /// [`ECH_ENV`], or a library's caller that set the choice itself.
+    #[default]
+    Variable,
+    /// The settings file's `ECH`, at `FILE:LINE` where the file is known.
+    File(Option<String>),
+}
+
+impl Source {
+    /// How the user asked for strict, in the words of a refusal.
+    pub fn strict_words(&self) -> String {
+        match self {
+            Source::Variable => format!("{ECH_ENV}=strict"),
+            Source::File(Some(at)) => format!("ECH strict ({at})"),
+            Source::File(None) => "ECH strict (the settings file)".into(),
+        }
+    }
+}
+
+/// Where the choice that [`CHOICE`] holds came from.
+static SOURCE: RwLock<Source> = RwLock::new(Source::Variable);
+
+/// How the user asked for strict ECH in this process, in the words of a
+/// refusal: `PODSSH_ECH=strict`, or `ECH strict (FILE:LINE)` where the
+/// settings file chose it. Each line of a strict refusal takes it from here.
+pub fn strict_words() -> String {
+    SOURCE.read().unwrap_or_else(PoisonError::into_inner).strict_words()
+}
 
 /// The bound of the read of a name's record under [`Choice::Auto`]: a
 /// resolver that does not answer costs a run this, not pod-tls's 4 s.
@@ -142,6 +171,12 @@ pub fn mode_from_env() -> Result<Option<Mode>, String> {
 /// Set the process's choice: a command does, from [`ECH_ENV`], then its
 /// settings file, else [`Choice::Auto`].
 pub fn set_choice(choice: Choice) {
+    set_choice_from(choice, Source::Variable);
+}
+
+/// [`set_choice`], with where the choice came from, which a refusal says.
+pub fn set_choice_from(choice: Choice, source: Source) {
+    *SOURCE.write().unwrap_or_else(PoisonError::into_inner) = source;
     *CHOICE.write().unwrap_or_else(PoisonError::into_inner) = Some(choice);
     tls::context().ech().set_mode(choice.mode());
 }
@@ -222,8 +257,9 @@ pub fn quic_held(server_name: &str, trust: &Trust) -> Option<String> {
 pub fn quic_held_by(ech: &Ech, server_name: &str, trust: &Trust) -> Option<String> {
     (ech.mode() == Mode::Strict && ech.wanted(server_name, trust)).then(|| {
         format!(
-            "QUIC's hello cannot be sealed and would name {server_name} in the clear, and {STRICT} sends no \
-             plain hello"
+            "QUIC's hello cannot be sealed and would name {server_name} in the clear, and {} sends no \
+             plain hello",
+            strict_words()
         )
     })
 }
@@ -242,7 +278,8 @@ pub fn stream_held_by(ech: &Ech, server_name: &str, trust: &Trust) -> Option<Str
     (ech.mode() == Mode::Strict && ech.wanted(server_name, trust)).then(|| {
         format!(
             "a TLS inside a relay stream cannot be sealed and its hello would name {server_name} in the clear, and \
-             {STRICT} sends no plain hello"
+             {} sends no plain hello",
+            strict_words()
         )
     })
 }

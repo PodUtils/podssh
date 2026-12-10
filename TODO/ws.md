@@ -4829,7 +4829,7 @@ which roads `strict` holds back.
 (`PodUtils/podcrates:crates/pod-relay/src/quic_road/mod.rs`, at `v0.92.0`), and `offered` reads `Settings::quic`, the
 proxy and the trust, never the mode of ECH (`PodUtils/podcrates:crates/pod-relay/src/quic_road/dial.rs`). QUIC's TLS
 is `pod_quic::connect::tls`, which seals no hello. The TCP roads take the mode in `pod_tls::ech::open`
-(`crates/podssh-ws/src/ech.rs:208` is the rule that VLESS's early data follows). The one lever of podssh is the
+(`crates/podssh-ws/src/ech.rs:243` is the rule that VLESS's early data follows). The one lever of podssh is the
 setting that its context gives pod-relay: `crates/podssh-relay/src/context.rs:109`.
 
 1. Under `strict`, podssh's context gives pod-relay `quic: "no"` (`quic_road::setting`,
@@ -4911,7 +4911,7 @@ nothing dials; one table of the variables of the roads and each command.
 ## Decision
 
 - **Where:** `pins::apply` (`crates/podssh-cli/src/pins.rs:17`), beside the choice of `PODSSH_ECH` (`ech_choice`,
-  `crates/podssh-cli/src/pins.rs:76`), where each command that reaches a relay (`ssh`, `proxy`, `each`, `ping`, `doctor`, `net`) starts and
+  `crates/podssh-cli/src/pins.rs:77`), where each command that reaches a relay (`ssh`, `proxy`, `each`, `ping`, `doctor`, `net`) starts and
   where a bad `PODSSH_ECH` is already 78. A new `road_words()` reads `PODSSH_HTTP_ROAD` with `http_road::asked`
   (`crates/podssh-cli/src/http_road.rs:46`) and `PODSSH_RELAY_LAYER` with `relay_layer::asked_here`
   (`crates/podssh-cli/src/relay_layer.rs:95`), whose manual lines also give 78. Lost: a check at each reading
@@ -4957,7 +4957,7 @@ reads the mode of ECH.
 ## Premise
 
 `crates/podssh-ws/src/hysteria/tls.rs:97` and `crates/podssh-ws/src/tuic/mod.rs:152` call `pod_quic::connect::tls`;
-`crates/podssh-relay/src/quick/quic.rs:1` is the quick tunnel over QUIC; `crates/podssh-ws/src/ech.rs:201`
+`crates/podssh-relay/src/quick/quic.rs:1` is the quick tunnel over QUIC; `crates/podssh-ws/src/ech.rs:236`
 (`wanted`) is the rule that the TCP roads follow, and no one of the three calls it.
 
 ## Approach
@@ -4972,8 +4972,8 @@ pins the relay's. Later, a sealed hello on QUIC, when rustls's QUIC can carry on
 
 2026-12-10, read at the code.
 
-1. **One rule, podssh-ws's:** `ech::quic_held` (`crates/podssh-ws/src/ech.rs:217`), pod-tls's `Ech::wanted` under
-   `strict` (the rule of the TCP roads, `crates/podssh-ws/src/ech.rs:201`): where it holds, a road over QUIC sends
+1. **One rule, podssh-ws's:** `ech::quic_held` (`crates/podssh-ws/src/ech.rs:252`), pod-tls's `Ech::wanted` under
+   `strict` (the rule of the TCP roads, `crates/podssh-ws/src/ech.rs:236`): where it holds, a road over QUIC sends
    nothing, as its hello cannot be sealed. Hysteria's and TUIC's `open` call it right after the target's check
    (`crates/podssh-ws/src/hysteria/mod.rs:141`, `crates/podssh-ws/src/tuic/mod.rs:139`), before the proxy, the name
    and the probe: no packet goes. The trust is the run's (`--ca-file` or none), for a link with `pinSHA256` too, as
@@ -5446,7 +5446,7 @@ where the settings file chose strict; it is T-1284. The ask of ECH over a given 
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -5463,6 +5463,39 @@ The words are the constant `podssh_ws::ech::STRICT` (`crates/podssh-ws/src/ech.r
 The words come from where the choice came from: `PODSSH_ECH=strict` for the variable, `ECH strict in the settings file
 FILE` for the file; one function in `ech.rs` that each user of the constant calls, and a table test.
 
+## Decision
+
+2026-12-10. `ech.rs` keeps the source beside the choice: `enum Source { Variable, File(Option<String>) }` in a static
+next to `CHOICE`, set by `set_choice_from(choice, source)` (`set_choice` is `Variable`, which a library's caller
+and `set_mode` mean). `strict_words()` gives `PODSSH_ECH=strict`, or `ECH strict (FILE:LINE)` (the place that the
+settings reader keeps in `Value::at`), or `ECH strict (the settings file)` where the place is unknown. The constant
+`STRICT` is removed, so that no user keeps the old words; each calls `strict_words()`. Lost: (a) a bool "from the
+file" beside the choice (cannot carry the place); (b) the file's path alone (`Value::at` has the line, and a path
+with no line is no better); (c) keeping the constant and patching each line by a replace in `pins.rs` (a second
+copy of the words, and a line that a new fix adds says the wrong thing again); (d) the source inside `Choice` (a
+`Copy` enum that `choice_for` compares with pod-tls's mode in many places). The tests that pin `PODSSH_ECH=strict`
+run with no source set, where the variable's words are right; they stay. The table test is pure
+(`Source::strict_words`), as the process's source is a global that a parallel test must not set.
+
 ## Prove
 
 `cargo test -p podssh-ws --lib ech`: the table of the two sources and their words.
+
+## Correction
+
+2026-12-10, read at the code (a drafting agent). The Premise holds, with more users of the words: `open::strict_said`,
+`ech::quic_held_by`, `ech::stream_held_by` and `doctor/cleartext.rs`'s `OFF` (T-1275 to T-1282) say them too. The
+file's reader is `pins.rs`'s `ech_choice`; the choice is kept by `ech::set_choice`, with no record of its source. The
+manual's sentences that say `PODSSH_ECH=strict` describe the variable, and stay.
+
+## Done
+
+2026-12-10, Linux x86_64. `podssh_ws::ech::Source` keeps where the choice came from beside it, and `strict_words()`
+gives `PODSSH_ECH=strict` for the variable and `ECH strict (FILE:LINE)` for the settings file; each strict line takes
+it (pod-tls's words, `quic_held`, `stream_held`, `open::strict_said`, QUIC's and the quick tunnel's notes, doctor's).
+Measured: `cargo test -p podssh-ws --lib` (95, the table of the two sources), `-p podssh-relay --lib` (95), `-p
+podssh-cli --lib` (1,728), `--test relay_rank` (7, `rank_strict` among them); clippy of the workspace and of the relay
+role's features, `-D warnings`, clean. By hand, with `ECH strict` in a settings file and no variable: `proxy
+--hysteria` to a named server says "ECH strict (FILE:1) sends no plain hello" (69), the same run with
+`PODSSH_ECH=strict` says the variable's words; `ping` to a relay host whose record could not be read says "ECH strict
+(FILE:1) sent no plain hello to relay.example.com" (pod-tls's words, fixed when the context is made, take the file's).
