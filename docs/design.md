@@ -1388,7 +1388,7 @@ which need something else? This is the research step; no code is written.
   (`crates/podssh-ws/src/tuic/mod.rs:157`).
 - Today's use is the cover name's delegated credential: label
   `EXPORTER-podssh-cover`, 32 bytes, taken at both ends of the one
-  connection (`crates/podssh-ws/src/delegated.rs:34-50`, `:252`; the role's
+  connection (`crates/podssh-ws/src/delegated.rs:34-50`, `:126`; the role's
   side, `crates/podssh-relay/src/serve/listener.rs:122-132`). A bearer takes a
   label of its own.
 
@@ -1405,7 +1405,7 @@ end is the peer of the client's TLS.
 | Cleartext road | nothing | No (`serve/cleartext.rs:62-64`) | The far end's `GREETING` nonce |
 | Reverse road (`podssh node`, `podssh serve NAME`) through a relay | the relay, once for the node's one socket and once for each operator's (`serve/reverse/node.rs:1-5`, `operator.rs:1-5`) | No: the two TLS legs have two exporters, and the node's carries every session | The end-to-end channel (below) |
 | iroh road | none of a relay: QUIC runs between the two ends | Probably: iroh rests on noq (`Cargo.lock`, package `iroh`). `pod-iroh` never calls it (`src/stream.rs`, `src/client.rs`), and iroh 1.4.1's own `Connection` was not read: its source is not on this machine | The end-to-end channel |
-| A node's own TLS behind a third party's TCP tunnel (Pinggy's TLS tunnel: `crates/podssh-relay/src/pinggy/far.rs:106-108`) | the node | Yes at the node; the client's side is the same TLS peer only where the tunnel passes TLS through | The same tunnel with no TLS (`far.rs:114-116`) has none: the nonce |
+| A node's own TLS behind a third party's TCP tunnel (Pinggy's TLS tunnel: `crates/podssh-relay/src/pinggy/far.rs:98-100`) | the node | Yes at the node; the client's side is the same TLS peer only where the tunnel passes TLS through | The same tunnel with no TLS (`far.rs:114-116`) has none: the nonce |
 | TUIC, Hysteria and the other roads to a server that the user names | that server | Not the far end's: TUIC's own token binds the hop to its server (`tuic/mod.rs:157`) | The end-to-end channel, where the far end is a node |
 | `podssh serve` on stdin and stdout (no NAME) | no TLS and no layer (`crates/podssh-cli/src/serve.rs:260`) | No | SSH's session identifier, which a publickey signature already covers (vendor/russh `src/server/encrypted.rs:1226-1229`) |
 

@@ -22,9 +22,6 @@ use crate::session::keep::Keeper;
 use crate::session::record::Role;
 use crate::session::Settings;
 
-/// How often the sessions whose links are lost are checked for their
-/// deadline.
-const SWEEP_EVERY: Duration = Duration::from_secs(10);
 /// The pause after a door that failed in a way that a poll does not tell:
 /// the carrier's own polls keep their pace within each wait.
 const AGAIN: Duration = Duration::from_secs(5);
@@ -51,16 +48,7 @@ pub async fn serve_kept<A, O, F>(
     F: Future<Output = Result<A, String>> + Send + 'static,
 {
     // The sweep ends with the keeper, when the node and its sessions end.
-    {
-        let keeper = Arc::downgrade(&keeper);
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(SWEEP_EVERY).await;
-                let Some(keeper) = keeper.upgrade() else { return };
-                keeper.expire().await;
-            }
-        });
-    }
+    crate::session::keep::sweep(&keeper, &std::sync::atomic::AtomicBool::new(false));
     loop {
         // A door with no hello within its wait is asked again at once: the
         // carrier paces its polls itself.

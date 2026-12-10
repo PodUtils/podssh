@@ -8916,7 +8916,7 @@ The client's words for a name of a server that the user names are T-1206.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -8924,15 +8924,34 @@ The client's words for a name of a server that the user names are T-1206.
 
 ## Premise
 
-`crates/podssh-relay/src/pinggy/far.rs:63` (`far::sweep`, used by the smee, croc, bore and filehost roads) and `crates/podssh-cli/src/node_upgrade/mod.rs:421` (`sweep`). The relay role's (`crates/podssh-relay/src/serve/layer.rs`) goes with the take of `pod-relay-serve` (T-1135), as the role changes for fixes only.
+`crates/podssh-relay/src/pinggy/far.rs:62` (`far::sweep`, used by the smee, croc, bore and filehost roads) and `crates/podssh-cli/src/node_upgrade/mod.rs:421` (`sweep`). The relay role's (`crates/podssh-relay/src/serve/layer.rs`) goes with the take of `pod-relay-serve` (T-1135), as the role changes for fixes only.
 
 ## Approach
 
 Each loop becomes the crate's call, with the same deadline; a test of a session past its deadline forgotten once.
 
+## Decision
+
+`pod_session::keep::sweep` takes a `started` flag so that a keeper that two roads share is swept once. podssh's loops never deduplicated, so each call site passes a fresh `AtomicBool` and the behaviour (one task for each call, every 10 s, ends with the keeper) stays. `pinggy::far::sweep` stays as the one wrapper of its 16 callers (no change to their files). The alternative, one flag for each keeper held in the caller, changes the signature of every road and waits for a later entry.
+
 ## Prove
 
 `cargo test -p podssh-relay --lib pinggy`; `cargo test -p podssh-cli --lib node_upgrade`.
+
+## Correction
+
+The Premise names two loops; there are five more inline copies, which this entry also replaces: `crates/podssh-relay/src/smee/far.rs` (`serve_kept`), `crates/podssh-relay/src/croc/far.rs` (`serve_kept`) and `crates/podssh-relay/src/filehost/road.rs` (`serve_kept`), each with its own `SWEEP_EVERY` of 10 s; they call the crate's sweep directly, because their features differ from `pinggy`'s. The deadline is the same in each: 10 s between sweeps, `Keeper::expire` as before. `podssh_relay::session::keep` is `pod_session::keep` re-exported, so no dependency was added.
+
+## Done
+
+Merged 2026-12-10, Linux x86_64: each sweep of a `Keeper` is `pod_session::keep::sweep` (through
+`podssh_relay::session::keep`), with its 10 s: `crates/podssh-relay/src/pinggy/far.rs` (`far::sweep` stays a thin wrapper
+for its callers), and, beyond the Premise (the Correction), the loops of `smee/far.rs`, `croc/far.rs` and
+`filehost/road.rs`, and `crates/podssh-cli/src/node_upgrade/mod.rs`. Each call gives a flag of its own, as each loop
+started one task for each call before. The relay role's (`serve/layer.rs`) waits for the take of `pod-relay-serve`
+(T-1135). No test of podssh's own: the crate's `session_deadline` tests the sweep. Measured: `cargo test -p podssh-relay
+--features pinggy,smee,croc,filehost,serve,pair,quick,derp,piping --lib` 408 passed; `cargo test -p podssh-cli --lib
+node_upgrade` 8; `--test pinggy_road` 7, `smee_road` 5, `bore_road` 4; clippy with those features clean.
 
 # T-1247: `share`'s `plain` takes the pipe hint off `read_own`'s words, where `read_own_with(.., Hint::None)` gives none
 

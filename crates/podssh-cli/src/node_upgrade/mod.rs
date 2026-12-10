@@ -410,26 +410,12 @@ where
         for line in keeper.take_over(handed, restore) {
             say(line);
         }
-        sweep(&keeper);
+        // The sessions that wait with no link are forgotten at their
+        // deadline, also when no new link comes to start the node's own sweep.
+        podssh_relay::session::keep::sweep(&keeper, &AtomicBool::new(false));
     }
     *lock(&KEEPER) = Some(keeper.clone());
     keeper
-}
-
-/// The sessions that wait with no link are forgotten at their deadline,
-/// also when no new link comes to start the node's own sweep.
-fn sweep<A>(keeper: &Arc<Keeper<A>>)
-where
-    A: AsyncRead + AsyncWrite + Unpin + Send + Movable,
-{
-    let keeper = Arc::downgrade(keeper);
-    tokio::spawn(async move {
-        loop {
-            tokio::time::sleep(Duration::from_secs(10)).await;
-            let Some(keeper) = keeper.upgrade() else { return };
-            keeper.expire().await;
-        }
-    });
 }
 
 /// The connection of a target, back in this binary's runtime.

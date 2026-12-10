@@ -30,9 +30,6 @@ use crate::session::record::Role;
 use crate::session::{far, OsEntropy, Settings};
 use crate::transit::{Link, Part};
 
-/// How often the sessions whose links are lost are checked for their
-/// deadline.
-const SWEEP_EVERY: Duration = Duration::from_secs(10);
 /// A wait that the relay ended after this long, with no meeting, is the
 /// relay's own end of a waiting room: the next one starts at once.
 const LONG_WAIT: Duration = Duration::from_secs(60);
@@ -92,16 +89,7 @@ where
     F: Future<Output = Result<A, String>> + Send + 'static,
 {
     // The sweep ends with the keeper, when the node and its sessions end.
-    {
-        let keeper = Arc::downgrade(&keeper);
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(SWEEP_EVERY).await;
-                let Some(keeper) = keeper.upgrade() else { return };
-                keeper.expire().await;
-            }
-        });
-    }
+    crate::session::keep::sweep(&keeper, &std::sync::atomic::AtomicBool::new(false));
     let held = Held::default();
     let (mut retry, mut waiting, mut taken) = (0u32, None::<usize>, [false; SLOTS]);
     loop {

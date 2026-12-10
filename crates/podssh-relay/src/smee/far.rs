@@ -33,9 +33,6 @@ use crate::session::keep::Keeper;
 use crate::session::record::Role;
 use crate::session::Settings;
 
-/// How often the sessions whose links are lost are checked for their
-/// deadline.
-const SWEEP_EVERY: Duration = Duration::from_secs(10);
 /// How long the door's stream is read before it is opened again.
 pub const DOOR_REFRESH: Duration = Duration::from_secs(240);
 /// A stream of the door that ended after this long met a proxy's bound of a
@@ -72,16 +69,7 @@ where
     F: Future<Output = Result<A, String>> + Send + 'static,
 {
     // The sweep ends with the keeper, when the node and its sessions end.
-    {
-        let keeper = Arc::downgrade(&keeper);
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(SWEEP_EVERY).await;
-                let Some(keeper) = keeper.upgrade() else { return };
-                keeper.expire().await;
-            }
-        });
-    }
+    crate::session::keep::sweep(&keeper, &std::sync::atomic::AtomicBool::new(false));
     (node.say)(format!("waiting for clients at smee.io's server {}", node.http.server()));
     let size = Arc::new(AtomicUsize::new(FRAME_MAX));
     let one_link = Arc::new(Semaphore::new(1));

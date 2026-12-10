@@ -4621,7 +4621,7 @@ Measured: the table of `names` in `cargo test -p podssh-ws --lib` (85) and each 
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -4635,9 +4635,30 @@ The wire forms of the credential of a cover (its encoding, its issuer's form) ar
 
 The encode and decode go to `pod_cover::wire`; `delegated_tests.rs`'s vectors run against the crate's forms first, so a difference shows before the copy goes.
 
+## Decision
+
+`delegated.rs` re-exports the crate's items (`pub use pod_cover::wire::...`) and keeps `verify`, the exporters, `issuer_verifying_key` and the client's request. The alternative, to change each caller to `pod_cover::wire::`, touches the relay role and nine test files for no gain; it waits for the take of the role. The signing key, the seed and the public key parsers go to the crate with the rest.
+
 ## Prove
 
 `cargo test -p podssh-ws --lib delegated`; `cargo test -p podssh-cli --test cover_delegated` where it exists.
+
+## Correction
+
+- The test target: the Prove's `cover_delegated` does not exist; the credential's tests are `relay_serve_cover` and
+  `relay_serve_cover_credential` of `podssh-relay` (features `serve,plain-ws`), and `podssh-cli`'s `--lib cover`.
+
+None to the Premise. Compared before removing the copy: `encode`, `encode_wire`, `decode_wire`, `encode_with_issuer`, `decode_with_issuer`, `decode`, `subject_key`, `parse_issuer_seed` and `parse_verifying_key` of podssh and of `PodUtils/podcrates:crates/pod-cover/src/wire.rs` at `v0.92.0` give the same bytes and the same refusal words (the crate's `wire_tests.rs` holds the vectors of `delegated_tests.rs` and more). The one difference: the crate's `decode` returns zeros where podssh's `expect`ed, after a length check that makes both unreachable.
+
+## Done
+
+Merged 2026-12-10, Linux x86_64: `crates/podssh-ws/src/delegated.rs` (347 lines to 211) takes the wire forms of a cover's
+credential from `pod_cover::wire` (re-exported, so no caller changed): `encode`, `encode_wire`, `decode_wire`,
+`encode_with_issuer`, `decode_with_issuer`, `decode`, and the subject's body; the client's request, the exporters and the
+issuer's key stay podssh's. Both forms agreed on each vector of `delegated_tests.rs` before the copy went, and a new test
+pins the bytes that podssh wrote before the take. Measured: `cargo test -p podssh-ws --lib delegated` 4 passed;
+`cargo test -p podssh-relay --features serve,plain-ws --test relay_serve_cover` 8 and `--test
+relay_serve_cover_credential` 5; `cargo test -p podssh-cli --lib cover` 10; clippy clean.
 
 # T-1245: `PIN_HINT` and the hints of a name that did not resolve, which `pod_dns::Unresolved::hints()` gives
 

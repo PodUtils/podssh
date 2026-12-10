@@ -99,3 +99,28 @@ fn a_credential_survives_its_json() {
     let short_key = with_key.replace(&hex::encode(key().verifying_key().as_bytes()), "00");
     assert!(decode_with_issuer(&short_key).is_err(), "a key that is not 32 bytes");
 }
+
+/// T-1243: the forms are pod-cover's now; these bytes are what podssh wrote
+/// before the take, so a change of the crate's wire shows here.
+#[test]
+fn the_wire_bytes_are_the_ones_podssh_wrote_before_the_take() {
+    let credential = Credential {
+        issuer: "a.example".into(),
+        name: "a.example".into(),
+        not_before: 1,
+        not_after: 2,
+        subject_key: [1; 32],
+        exporter: None,
+        signature: [2; 64],
+    };
+    let json = format!(
+        "{{\"exporter\":null,\"issuer\":\"a.example\",\"name\":\"a.example\",\"not_after\":2,\"not_before\":1,\
+         \"signature\":\"{}\",\"subject_key\":\"{}\"}}",
+        "02".repeat(64),
+        "01".repeat(32)
+    );
+    assert_eq!(encode(&credential), json);
+    assert_eq!(encode_wire(&credential), hex::encode(&json));
+    assert_eq!(decode_wire(&hex::encode(&json)).unwrap(), credential);
+    assert_eq!(subject_key(&format!("{{\"subject_key\":\"{}\"}}", "09".repeat(32))), Ok([9; 32]));
+}

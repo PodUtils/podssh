@@ -23,9 +23,6 @@ use crate::session::keep::Keeper;
 use crate::session::record::Role;
 use crate::session::{far, Settings};
 
-/// How often the sessions whose links are lost are checked for their
-/// deadline.
-const SWEEP_EVERY: Duration = Duration::from_secs(10);
 /// The bound of a visitor's TLS handshake.
 pub const TLS_LIMIT: Duration = Duration::from_secs(20);
 
@@ -59,19 +56,14 @@ async fn tick(counts: Arc<Counts>, peer: String, say: Say) {
     }
 }
 
-/// Start the sweep of `keeper`'s lost sessions; it ends with the keeper.
+/// Start the sweep of `keeper`'s lost sessions; it ends with the keeper. A
+/// keeper that two roads share is swept by each road's call: the crate's
+/// flag is of the call, as the loop was.
 pub fn sweep<A>(keeper: &Arc<Keeper<A>>)
 where
     A: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let keeper = Arc::downgrade(keeper);
-    tokio::spawn(async move {
-        loop {
-            tokio::time::sleep(SWEEP_EVERY).await;
-            let Some(keeper) = keeper.upgrade() else { return };
-            keeper.expire().await;
-        }
-    });
+    crate::session::keep::sweep(keeper, &std::sync::atomic::AtomicBool::new(false));
 }
 
 /// Serve each visitor of `visitors` until its sender ends (the tunnel's SSH
