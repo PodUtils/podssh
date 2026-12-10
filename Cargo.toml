@@ -151,7 +151,7 @@ aes = { version = "0.9", default-features = false, features = ["zeroize"] }
 # `zeroize` makes `StaticSecret` wipe its scalar when it is dropped; without
 # it, a TLS key exchange and a session's X25519 key outlive their use.
 x25519-dalek = { version = "3", default-features = false, features = ["static_secrets", "zeroize"] }
-ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+ed25519-dalek = { version = "3", default-features = false, features = ["alloc"] }
 # `ecdh` is on because the TLS key exchange needs P-256 ECDH, and it is
 # MEASURED 2026-10-02 in rust:1-alpine to build under `CC=/nonexistent` with
 # it: `p256` and `elliptic-curve` are pure Rust, and `arithmetic` alone does
@@ -260,7 +260,7 @@ opt-level = 3
 # cargo says so: podcrates carries the fork to that version first.
 [patch.crates-io]
 russh = { path = "vendor/russh" }
-iroh-relay = { git = "https://github.com/PodUtils/podcrates", tag = "v0.92.0" }
+iroh-relay = { git = "https://github.com/PodUtils/podcrates", tag = "v0.93.0" }
 # ssh-key, whose release refuses an ECDSA key of OpenSSH whose scalar has a
 # leading zero byte (T-609).
 ssh-key = { path = "vendor/ssh-key" }

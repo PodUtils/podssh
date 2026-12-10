@@ -344,7 +344,7 @@ failure at `PodUtils/podssh:crates/podssh-relay/src/failures.rs:289-309`. `open`
 the hosts at `PodUtils/podssh:crates/podssh-relay/src/open.rs:221-227` and keeps the record
 after each round at `PodUtils/podssh:crates/podssh-relay/src/open.rs:266-273`; the race
 gives the silent hosts at `PodUtils/podssh:crates/podssh-relay/src/failover.rs:245-248`.
-`podssh status` at `crates/podssh-cli/src/status.rs:148-155`, `podssh
+`podssh status` at `crates/podssh-cli/src/status.rs:152-159`, `podssh
 doctor` at `crates/podssh-cli/src/doctor/mod.rs:99-109`, THE RELAY in the
 manual at `crates/podssh-cli/src/man/facts/failed.rs:11-27`, and
 `docs/relay.md` and `docs/cli.md`.
@@ -921,7 +921,7 @@ the module comment repeats it (`crates/podssh-relay/src/cache.rs`, lines 4-8 at 
 6. Change in the same commit: VARIABLES and FILES (`crates/podssh-cli/src/man/facts.rs:230-244`,
    `crates/podssh-cli/src/man/data_files.rs:20-28`), the test of lines 365-377 at `22c3b88`, the comment
    of `cache.rs`, and the `doctor`
-   notes (`crates/podssh-cli/src/man/notes.rs:313-405`).
+   notes (`crates/podssh-cli/src/man/notes.rs:313-407`).
 
 ## Decision
 
@@ -2842,7 +2842,7 @@ session on 2026-11-03.
   (`crates/podssh-cli/src/proxy.rs:430`) and the relay's end of `podssh pipe` (`carry_opened`)
   tell it at their end (`crates/podssh-cli/src/pipe/relay.rs:233-235`).
 - `podssh status`: `relay_failures` names the road, and `relay_opened` gives the hosts that opened
-  lately (`crates/podssh-cli/src/status.rs:268-278`); `podssh doctor`'s line `failed relays` says
+  lately (`crates/podssh-cli/src/status.rs:272-282`); `podssh doctor`'s line `failed relays` says
   each host tried last, and a line `opened relays` those tried first
   (`crates/podssh-cli/src/doctor/mod.rs:402-430`). THE RELAY in the manual
   (`crates/podssh-cli/src/man/facts/failed.rs:11-27`), `docs/relay.md` (step 5 of the selection) and
@@ -3835,7 +3835,7 @@ changes with the edge", which is not true of the role: it has no edge and gives 
   did not change.
 - Read: the manual's note of `relay info` names `relay status` and `ping` alone
   (`crates/podssh-cli/src/man/notes_relay.rs`, lines 72-78 at `366f511`), and so does
-  `docs/cli.md:4072-4078`.
+  `docs/cli.md:4074-4080`.
 - Read: `relay status` and `ping` time the hosts of the run's list, the default host and three
   others at most (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:105` says "pub const MAX_ALTERNATES: usize =
   3;"; `crates/podssh-cli/src/relay_diag.rs:88-104`, `crates/podssh-cli/src/ping/mod.rs:178-183`),
@@ -3899,7 +3899,7 @@ info` with `--relay-host` reads the order named, and `--json` has `relay_order` 
 
 - 2026-11-04: the Premise cites the note of `relay info` in `docs/cli.md` at lines 3241-3247 at
   `366f511`, which hold `relay join` and `relay spec`; the note was at lines 3281-3287 at
-  `366f511`, where its words were as the Premise says, and it begins at `docs/cli.md:4209`. Each
+  `366f511`, where its words were as the Premise says, and it begins at `docs/cli.md:4211`. Each
   other citation of the Premise holds. The Premise's citations of the lines that this change
   rewrote read at `366f511` now, as they no longer name those words.
 - The approach's test of the role's document (`serve::docs::relays`) needs a `Config` of the role,
@@ -3910,7 +3910,7 @@ info` with `--relay-host` reads the order named, and `--json` has `relay_order` 
 
 2026-11-04, drafted, then merged; the results below were measured at the merge:
 
-- `crates/podssh-cli/src/relay_rank_auto.rs:105-136`: `RunOrder` (the word of `podssh status`, or
+- `crates/podssh-cli/src/relay_rank_auto.rs:137-190`: `RunOrder` (the word of `podssh status`, or
   `named` for a list that the user named; its words; the list in that order) and `run_order`, read
   from the cache by `order_now` and `placed_now` with no connection, and `order_words`, the words
   that `doctor/relay_checks.rs` had, with the background rank's; `doctor_line` takes the list alone
@@ -9046,7 +9046,7 @@ so. `cargo test -p podssh-cli --test relay_rank`: a good rank of 3 hosts, then a
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -9068,10 +9068,12 @@ it at the tag.
 
 The test of pod-relay; in podssh, `cargo test -p podssh-cli --test relay` at the take.
 
-## Blocker
+## Done
 
-PodUtils/podcrates: COORD-181 (#419), ask 2. The record of failures and its words are pod-relay's (`failures::SILENT`);
-podssh takes the change at the tag.
+2026-12-10, at the take of podcrates `v0.93.0`, Linux x86_64. `open` no longer records a host that a won race cut
+(`Raced::silent`) as failed, and `failures::SILENT` is gone (PodUtils/podcrates@T-4140); podssh kept no workaround of
+its own, so no code of podssh changed. Measured: `cargo test -p podssh-cli --test relay` and the workspace's suite
+(T-684's take of `v0.93.0`) passed; pod-relay's test pins the rule.
 
 # T-1219: The smaller lines of `relay rank`, `doctor` and ECH from the fifth outside pass
 

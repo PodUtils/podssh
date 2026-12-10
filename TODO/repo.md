@@ -6183,6 +6183,20 @@ meet the hosted session's own `rm` guard as on `origin/main` (T-1226). The steps
 record lacked are T-1241 to T-1247; the blocked entries that the tag does not unblock stay so (T-1155, T-1174, T-1179,
 T-1188, T-1228; T-1165 has the crate's half, `pod_session::shell`).
 
+2026-12-10, the take of `v0.93.0` (PodUtils/podcrates#335, COORD-185 of podcrates): each pin of the 66 moved, the lock
+updated, and `ed25519-dalek` 3 with `alloc` in the workspace (pod-cover's version; 3 has no `std`). The changes of
+podssh: the rank of the relay hosts on pod-relay's rank of each target (`by_target`, the legs of `rank::Figures`,
+`rank::order`; `relay_rank_cached.rs`; a background rank stays the rank of `github.com:22`, once a day as Q89 says,
+and runs none of pod-relay's rounds of the legs, which dial the target); the note of a rank of another target said at
+`-v` of `ssh` alone; `Exit::NoReverseRoad` mapped to 69 in `node`, `serve`'s cycle and its forwards (T-1179); and
+`doctor --dns-zone` reads `Answer::others()`, as `answer.records` now holds the records that pod-dns does not decode
+(T-1267). Measured on Linux x86_64: the workspace builds with its tests; `cargo test --workspace --no-fail-fast`,
+5,222 passed and 5 failed: the four of T-1226 and `doctor_dns`'s stand-in of a portal, which T-1267 repaired. The
+steps of the notes that are not done in the take are T-1263 to T-1267 (the DERP bound, the pager, the cover, the ECH
+store, the DNS zone); T-1228 is unblocked (`pod_e2e::ends::opening`). The relay role's copies that the tag now has
+(`serve/meet_iroh.rs`'s `admits` and `Door`, `serve/reverse/carrier.rs`) stay: the role is podcrates' to port
+(T-1135, COORD-169).
+
 # T-685: The checks of the retired rules: the gate's `CC=/nonexistent` and its steps at a minimum Rust, edition 2021
 
 **Source:** the operator, 2026-11-05: "we use whatever is necessary, including c, zig, modern rust,
@@ -9326,7 +9340,7 @@ Each item: the true line or behaviour, or the manual's sentence; a table test wh
 
 ## Decision
 
-1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4558` and `docs/cli.md:6213` give the
+1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md:4560` and `docs/cli.md:6215` give the
    variable 78 and the flag 64; `ends_of` (`crates/podssh-cli/src/relay_code.rs:249`) makes a flag's refusal a usage
    error and a variable's a configuration error, as `pins::apply` does for every flag and variable. The test of `join`
    already pins both (`crates/podssh-cli/tests/net_invite.rs`, the table of the device). `invite` calls the same

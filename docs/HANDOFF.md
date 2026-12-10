@@ -97,7 +97,7 @@ whom to act on. An ask of another repository goes into podssh's own work order b
 
 ## Each podcrates take
 
-podssh pins each podcrates crate at `tag = "v0.92.0"` (taken 2026-12-10, T-684; `issue-sync.yml` stays at `ccfca29`, the commit of `v0.88.0`). The crates in `Cargo.toml` at the tag: `pod-acme`,
+podssh pins each podcrates crate at `tag = "v0.93.0"` (taken 2026-12-10, T-684; `issue-sync.yml` stays at `ccfca29`, the commit of `v0.88.0`). The crates in `Cargo.toml` at the tag: `pod-acme`,
 `pod-core`, `pod-cover`, `pod-derp`, `pod-devtunnel`, `pod-dns`, `pod-e2e`, `pod-egress`, `pod-gsr`, `pod-h2` (as the
 dependency `h2` of `podssh-ws` and `podssh-relay`; `vendor/h2` is gone), `pod-hostprobe`, `pod-identity`, `pod-iroh`, `pod-link`,
 `pod-manual`, `pod-netstack`, `pod-opentunnel`, `pod-piping`, `pod-proxy`, `pod-quic`, `pod-relay`, `pod-release`,
@@ -111,15 +111,11 @@ Work on a crate that podssh took is done in PodUtils/podcrates (Rule Q3); podssh
 `pod-relay-serve`. Each take is a COORD issue of podssh, mapped in `TODO/issues.md`; the entries'
 `## Done` say what a tag brought.
 
-`v0.92.0` was tagged on 2026-12-09 and taken on 2026-12-10; the next tag follows it (PodUtils/podcrates#325, COORD-180 of podcrates, 2026-12-09: its answers to COORD-170, 171,
-172, 175, 177 and 178). Done there and due at the take: the listening sockets of `pod-hostprobe`
-(PodUtils/podcrates@T-3691), the cover at `/` (PodUtils/podcrates@T-3693), the host in a refused locator's line
-(PodUtils/podcrates@T-3854), the wait after a 409 bounded by the window (PodUtils/podcrates@T-3855: drop podssh's own
-bound of T-1193), `pod_tls::server::generate_key()` for P-256 (PodUtils/podcrates@T-3862), and `remap` with a large
-middle (PodUtils/podcrates@T-3994, open). Still open there: the DERP ticket in the signed join request
-(PodUtils/podcrates@T-3856, which unblocks T-1188), the cache before the system resolver (PodUtils/podcrates@T-3980),
-the cleartext road's `Tried` (PodUtils/podcrates@T-3982), the HTTP/2 shape (PodUtils/podcrates@T-3990,
-PodUtils/podcrates@T-3991) and the ECH store (PodUtils/podcrates@T-3992).
+`v0.93.0` was tagged on 2026-12-10 and taken the same day (PodUtils/podcrates#335, COORD-185 of podcrates); its steps that the
+take left are T-1263 to T-1267. The next tag holds podcrates' `main` after it (the same issue): the daemon `podrelay` in
+the release, `podrelay conform`, the DERP key of a member (PodUtils/podcrates@T-3856, which unblocks T-1188), and the
+asks of COORD-188 to COORD-191 (#427, #428, #435, #436: T-1241, T-1249, T-1254, T-1256). Asked and still open there:
+COORD-193 (#438: strict ECH on QUIC, a proxy's 403 page, a sealed hello on QUIC).
 
 ### A take of podcrates
 

@@ -766,7 +766,7 @@ So a local TCP TARGET exists only where the host allows it; `podssh serve` (M5) 
    FILE, and prints only the label and the expiry. `podssh relay revoke NAME` stops the pair and deletes the
    local copies. `podssh relay status NAME` gives presence; agree on the form with T-058, whose `relay status`
    has no NAME.
-4. Exit codes as `podssh proxy` (`docs/cli.md:8019`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
+4. Exit codes as `podssh proxy` (`docs/cli.md:8021`): 64 usage; 69 the relay or TARGET cannot be reached; 77 a
    refused pair (`403`); 78 no usable pair; 0 after a stop by a signal. Add the rows to
    `crates/podssh-cli/src/man/facts/exit.rs:8`.
 5. `doctor`: one line for each stored pair, with its expiry and its presence, as in
@@ -904,7 +904,7 @@ Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/
 operator leg receives text frames (`docs/relay.md:915-918`). A host key is recorded under the target
 host, never the relay's name (`SECURITY.md:269-279`); `HostKeyAlias` exists
 (`crates/podssh-cli/src/ssh/resolve.rs:394`). `podssh ssh` uses the exit codes of OpenSSH, and
-`podssh proxy` sysexits (`docs/cli.md:8015-8019`).
+`podssh proxy` sysexits (`docs/cli.md:8017-8021`).
 
 ## Approach
 
@@ -5049,7 +5049,7 @@ the net's key legs in one run. The beta that has the code (`v1.1.0-beta.2`) has 
 2. Repair each defect that the test finds (rule 8). Say in `docs/mesh.md` what lasts: the renewal, the
    key legs, and what ends a node (a revoked key, a pair that the relay refuses).
 3. `status` shows the end of the pair and whether a renewal is on (`pairs` of `status --json`,
-   `crates/podssh-cli/src/status.rs:113`); add `renews` there if it does not show.
+   `crates/podssh-cli/src/status.rs:117`); add `renews` there if it does not show.
 4. The beta: betas are allowed again (the owner, 2026-11-09). Cut `v1.1.0-beta.4` when the test passes and
    the gate is green at its commit (AGENTS.md section 2, "Releases"). Its notes (`docs/releases/`) name this
    test and the ask. T-446 carries the clause.
@@ -6314,7 +6314,7 @@ session.
 - Read: the role's limits are of each connection; "each link keeps the limits of a session (180 s with no payload, 12
   h, 64 MiB)" and the layer keeps a session whose link is lost for its deadline (`docs/relay.md:1822`).
 - Read: the help of `--idle` (`crates/podssh-cli/src/flags/relay.rs:77`) and the manual's paragraph of the role's
-  limits (`crates/podssh-cli/src/man/notes_relay.rs:190`) said "a session".
+  limits (`crates/podssh-cli/src/man/notes_relay.rs:198`) said "a session".
 
 ## Approach
 
@@ -6989,7 +6989,7 @@ no end
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** blocked
+**Status:** done
 
 ## Problem
 
@@ -7018,10 +7018,16 @@ cargo test -p podssh-cli --lib relay_reverse_host
 
 - A stand-in relay that answers the node's registration `503 reverse: unavailable` ends the node in one line with 69.
 
-## Blocker
+## Done
 
-PodUtils/podcrates: the `Exit` in `pod_relay::reverse::node` (COORD-167, GitHub #403). podssh does not edit the taken
-crate.
+2026-12-10, at the take of podcrates `v0.93.0`, Linux x86_64. `pod_relay::reverse::node::run` ends at the first `503`
+whose body holds `reverse: unavailable` with `Exit::NoReverseRoad` and the line of `node::no_road_line`; podssh maps it
+to 69 in `node` (`crate::node::ended`, `Fault::RelayUnreachable`), in `serve`'s cycle (`exit_words`) and in its
+forwards. The line is pod-relay's, as it names the host's `/health` too; podssh's own of `relay_reverse_host::line`
+stays for the pairing calls, where the host is known. Measured: the table
+`each_end_of_the_pair_s_road_has_its_line_and_code` (`crates/podssh-cli/src/node_window_tests.rs`) in `cargo test -p
+podssh-cli --lib` (1,706 passed); the workspace's suite as T-684's take of `v0.93.0` gives it. Not run: a stand-in
+relay that answers a node's registration so; pod-relay's own test pins the loop's end.
 
 # T-1193: A node in a terminal ends at the end of its 409 window, not a whole backoff after it
 

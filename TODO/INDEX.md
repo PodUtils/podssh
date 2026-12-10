@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1193 entries: 2 open, 18 partial, 27 blocked, 1146 done.**
+**1199 entries: 7 open, 18 partial, 25 blocked, 1149 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 7 | 157 | 168 |
-| P2 | 1 | 11 | 8 | 439 | 459 |
-| P3 | 1 | 3 | 12 | 546 | 562 |
-| **All** | 2 | 18 | 27 | 1146 | 1193 |
+| P2 | 2 | 11 | 7 | 440 | 460 |
+| P3 | 5 | 3 | 11 | 548 | 567 |
+| **All** | 7 | 18 | 25 | 1149 | 1199 |
 
 ## Entries
 
@@ -1185,7 +1185,7 @@ repository and CI).
 | [T-1176](relay.md) | P2 | M | M10 | feature | done | Rank the relays by client, relay and target: both legs shown, and a rank kept for each target |
 | [T-1177](ws.md) | P2 | S | M10 | docs | done | The Dev Tunnels road: failure lines that name the token form, and a document that says creating a tunnel needs a credential |
 | [T-1178](roads.md) | P2 | S | M10 | defect | done | funnel and serve NAME's tunnel name their public URL only once the edge registered the tunnel |
-| [T-1179](reverse.md) | P2 | S | M10 | defect | blocked | A node's registration on a host with no reverse road ends in one line, not a loop |
+| [T-1179](reverse.md) | P2 | S | M10 | defect | done | A node's registration on a host with no reverse road ends in one line, not a loop |
 | [T-1180](mesh.md) | P2 | S | M10 | feature | done | A bare word that is no member of the net and no host says so when its connection fails |
 | [T-1181](serve.md) | P2 | S | M10 | feature | done | `podssh up` with no NAME takes the member whose key is this host's node key |
 | [T-1182](multi.md) | P2 | S | M10 | defect | done | Two starts of one mux at once on Windows: the second exits 69 where Unix gives 0 |
@@ -1224,7 +1224,7 @@ repository and CI).
 | [T-1215](relay.md) | P2 | S | M10 | defect | done | `relay rank` gives a client leg larger than the time to open, and a target leg of 0 to a far target |
 | [T-1216](relay.md) | P2 | S | M10 | defect | done | The order of `relay rank` puts a host 60 ms and 25 % faster behind slower ones |
 | [T-1217](relay.md) | P2 | S | M10 | defect | done | A rank in which no host opened takes the place of a good one, and `--cached` says it holds |
-| [T-1218](relay.md) | P3 | S | M10 | defect | blocked | A relay host that lost the race to open is said to have failed, and is tried last |
+| [T-1218](relay.md) | P3 | S | M10 | defect | done | A relay host that lost the race to open is said to have failed, and is tried last |
 | [T-1219](relay.md) | P3 | S | M10 | chore | done | The smaller lines of `relay rank`, `doctor` and ECH from the fifth outside pass |
 | [T-1220](serve.md) | P2 | S | M10 | defect | done | Which key of the client a net's member is, and whether `authorized_keys` is needed beside it, differ between two runs |
 | [T-1221](copy.md) | P2 | S | M10 | defect | done | `podssh mv` of one local file named twice copies it twice and removes it after the first |
@@ -1269,3 +1269,9 @@ repository and CI).
 | [T-1260](ws.md) | P2 | S | M10 | defect | done | A bad `PODSSH_HTTP_ROAD` makes `podssh ssh` try roads and exit 255, where the manual says 78 |
 | [T-1261](repo.md) | P3 | S | M10 | chore | done | The smaller lines of the tenth outside pass |
 | [T-1262](ws.md) | P2 | S | M10 | defect | open | `PODSSH_ECH=strict` sends a plain hello on the roads of Hysteria, TUIC and the quick tunnel's QUIC |
+| [T-1263](serve.md) | P2 | S | M10 | chore | open | The DERP road's first link takes pod-derp's own bound, and `-v` names each server missed |
+| [T-1264](serve.md) | P3 | S | M10 | chore | open | The manual's pager leaves the missing program to pod-manual |
+| [T-1265](serve.md) | P3 | M | M10 | chore | open | The cover's credential is pod-relay's `cover`, not podssh-ws's own copy |
+| [T-1266](serve.md) | P3 | S | M10 | feature | open | The ECH cache is kept across runs by `pod_tls::ech::Store` |
+| [T-1267](serve.md) | P3 | S | M10 | chore | done | The DNS road's zone is checked by pod-link, and a TXT answer with other records says their types |
+| [T-1268](ssh.md) | P3 | S | M10 | defect | open | The file of the TLS groups is never kept: nothing calls `tls_groups::install` |

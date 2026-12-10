@@ -476,6 +476,8 @@ pub(crate) fn ended(label: &str, exit: Exit) -> Option<(Fault, String)> {
             (Fault::Auth, format!("the relay refused the pair (403): it was stopped, or its token is wrong; {remedy}"))
         }
         Exit::Unusable(why) => (Fault::Config, why),
+        // pod-relay's line: the relay host serves no reverse road (69).
+        Exit::NoReverseRoad(why) => (Fault::RelayUnreachable, why),
     };
     Some((fault, why))
 }

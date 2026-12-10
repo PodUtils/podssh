@@ -107,7 +107,11 @@ pub fn run_status(args: &StatusArgs, tty: Tty, out: &mut dyn Write, err: &mut dy
         "relay_failures": relay_failures(),
         "relay_opened": relay_opened(),
         "relay_rank": crate::relay_rank::status_value(),
-        "relay_order": podssh_relay::rank_list::order_now(podssh_relay::relay::default_relay_host()),
+        // Of a run to github.com:22, the target of a rank with no --target: status has none.
+        "relay_order": podssh_relay::rank_list::order_now(
+            podssh_relay::relay::default_relay_host(),
+            &crate::relay_rank::reference_target()
+        ),
         "relay_rank_auto": crate::relay_rank_auto::status_value(),
         "open_files": open_files(),
         "pairs": pairs_state(),

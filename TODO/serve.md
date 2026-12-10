@@ -9355,3 +9355,196 @@ shows a debug message at `-v` alone); `PAGER=nonexistent-pager-x podssh man doct
 `podssh status: the output could not be written: stdout is closed` and exits 74, while `>/dev/null` and `| head -c0`
 stay 0. Items 1 and 2 (a policy disconnect, a wrong one-time code) were read at their code and not run live. The line
 for a pager that cannot start belongs in `pod-manual`'s `show_with`: asked of podcrates by COORD-186.
+
+# T-1263: The DERP road's first link takes pod-derp's own bound, and `-v` names each server missed
+
+**Source:** the take of podcrates `v0.93.0` (PodUtils/podcrates#335; podssh's ask COORD-182, #420, from T-1208), 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+T-1208 bounded the first link of the DERP road with podssh's own timer, `FIRST_ANSWER` (15 s), because pod-derp's
+`Dialer::link` had no bound across its servers. `v0.93.0` gives `Dialer::with_bound` and `Dialer::link_within`, an
+event `pod_derp::client::MISSED` for each server that did not answer, and the class `NotFound` for a `NOT_HERE` of the
+ticket's own server. podssh keeps a second copy of the bound and says no server missed.
+
+## Premise
+
+`crates/podssh-cli/src/ssh/derp_wait.rs:25` (`FIRST_ANSWER`) and `crates/podssh-cli/src/ssh/derp_wait.rs:51`
+(`first_link`, a `tokio::time::timeout` around `link`); the hand-off of `v0.93.0` names both.
+
+## Approach
+
+Call `with_bound(FIRST_ANSWER)` where podssh makes the dialer, and drop the timer of `derp_wait.rs` and its own line
+(`silent`) where pod-derp's failure says the same. Show each `MISSED` event at `-v`. A `NotFound` ends the road with
+one line that says the node is not at its home server, and the code that the manual gives. The test of T-1208 still
+passes: an offline node ends within the bound with a true line.
+
+## Prove
+
+`cargo test -p podssh-cli --lib derp_wait` and the test of T-1208 (`--test derp_offline`, or the test that its Done
+names); by hand, `podssh ssh -v NAME` to an offline node: one `MISSED` line for each server, then the end.
+
+# T-1264: The manual's pager leaves the missing program to pod-manual
+
+**Source:** the take of podcrates `v0.93.0` (PodUtils/podcrates#335; podssh's ask COORD-186, #425, from T-1234), 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+T-1234 added a check in podssh's wrapper that the program of `PAGER` exists, with its own line, because
+`pod_manual::pager::show_with` fell back to the built-in pager without a word. `v0.93.0` says one line on stderr and
+shows the text with no pager for a `PAGER` that cannot start, whether it is missing or fails. Two copies of one rule.
+
+## Premise
+
+`crates/podssh-cli/src/pager.rs:19` (the check), `crates/podssh-cli/src/pager.rs:31` (`missing_words`) and
+`crates/podssh-cli/src/pager.rs:38` (`exists`).
+
+## Approach
+
+Drop `exists`, `missing_words` and the check, and let `show_with` say it. The tests of T-1234 take pod-manual's words:
+"The pager X was not found. The text follows with no pager." and "The pager X did not start (CAUSE). ...". Check that
+a `PAGER` that podssh found by its probe (`less`) still pages on a terminal.
+
+## Prove
+
+`cargo test -p podssh-cli --lib pager` and the CLI tests of `podssh man` with a missing `PAGER`.
+
+# T-1265: The cover's credential is pod-relay's `cover`, not podssh-ws's own copy
+
+**Source:** the take of podcrates `v0.93.0` (PodUtils/podcrates#335; PodUtils/podcrates@T-3368 and PodUtils/podcrates@T-3674), 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** M
+**Status:** open
+
+## Problem
+
+podssh-ws holds the client's side of a cover relay's credential: `delegated::request_and_verify` and
+`client::connect_with_cover`. `v0.93.0` gives the same in `pod_cover::delegate` and `pod_relay::cover` (feature
+`cover`: `request_and_verify`, `exporter`, `connect`). Two copies of one check of a credential, a part of the security
+model, can drift.
+
+## Premise
+
+`crates/podssh-ws/src/delegated.rs:114` (`request_and_verify`, 211 lines in the file), `crates/podssh-ws/src/client.rs:127`
+(`connect_with_cover`); callers `crates/podssh-cli/src/doctor/cover.rs:46` and `crates/podssh-cli/src/h2_road.rs:74`.
+
+## Approach
+
+Take `pod_relay::cover` (turn on its feature `cover`), call it from the two callers, and drop podssh-ws's copies, with
+their tests where pod-relay's test the same rule. Keep podssh's lines and exit codes of a refused credential (the
+manual's). Compare the two checks first: a rule that podssh's copy has and pod-relay's lacks is a COORD ask, and
+podssh keeps its copy until the tag that has it.
+
+## Prove
+
+`cargo test -p podssh-cli --test cover_refusal` and the tests of `doctor`'s line cover; `cargo test -p podssh-ws`.
+
+# T-1266: The ECH cache is kept across runs by `pod_tls::ech::Store`
+
+**Source:** the take of podcrates `v0.93.0` (PodUtils/podcrates#335; podssh's ask COORD-178, #416, ask 3, from T-1173), 2026-12-10
+**Category:** feature
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Each run of podssh reads a relay host's HTTPS record again before its first connection (up to 1.5 s), as the ECH
+cache lives in the process. `v0.93.0` gives `pod_tls::ech::Store` (`load`, `save`, `forget`) and
+`Cache::with_store`: the caller writes `Lookup::to_text()` and its wall-clock end to a private file, and reads them
+back with `Lookup::from_text` and `left_until`, which refuses an end in the past or past the ceiling.
+
+## Premise
+
+The cache is pod-tls's, made in podssh's context (`crates/podssh-ws/src/tls.rs:33`, `context`); no file of podssh
+keeps it.
+
+## Approach
+
+A `Store` of podssh's: one private file (0600, a unique temporary name and a rename, a lock) in podssh's cache
+directory beside `relay-rank.json`, read at the context's start and written after a lookup. A failed read is not kept;
+a miss is kept for 300 s at least, as pod-tls says. `PODSSH_ECH=no` reads and writes no file. The manual says where the file is, and that removing it clears the
+cache.
+
+## Prove
+
+A table test of the store (a hit, a miss, an end in the past, a file of another user, a torn file); by hand, two runs
+of `podssh ssh` to a relay that publishes a list: the second reads no record.
+
+# T-1267: The DNS road's zone is checked by pod-link, and a TXT answer with other records says their types
+
+**Source:** the take of podcrates `v0.93.0` (PodUtils/podcrates#335; podssh's ask COORD-139, #349, asks 7 and 9), 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** done
+
+## Problem
+
+podssh checks the zone of `--carrier dns:FILE` itself (letters, digits, `-` and `_`, no empty label), as pod-link did
+not. `v0.93.0` refuses such a zone in `pod-link` (kind `Usage`, naming the byte and its label), and `pod_dns::txt`
+gives `Answer::others()`, the types of the records that it does not decode: a TXT question answered with an `A`
+record (a resolver that rewrites) can now be said as such.
+
+## Premise
+
+`crates/podssh-cli/src/carrier_dns_file.rs:153` (`zone_of`) holds podssh's check; `podssh doctor --dns-zone` reads a
+TXT answer (T-875).
+
+## Approach
+
+Keep the check at the file's read (it gives the line of the file's words before any connection, and 78), and have it
+agree with pod-link's rule by one test over pod-link's refusals; or drop it where pod-link's line is as good. Where
+`doctor --dns-zone` gets no TXT and `others()` is not empty, its line says the record types that came instead (a
+resolver that rewrites the answer).
+
+## Decision
+
+- **The check stays at the file's read** (`zone_of`), and pod-link's is its second path. It names the line in the
+  file's words and exits 78 before any connection; pod-link's `Usage` refusal comes later and says no line. `zone_of`
+  already calls `Dns::address`, which runs pod-link's check (`wire::payload_mtu`, a public path that needs no
+  connection), so the room under the zone is pod-link's own and no second copy of that rule exists.
+- **One table test** (`the_zone_check_agrees_with_pod_links`, `carrier_dns_tests.rs`) runs each zone through both: a zone
+  that pod-link refuses is refused here; a zone taken here is taken there as the same name. The three places where
+  this check is stricter (a label that starts or ends with `-`, one label) are named in the test, so a change of
+  pod-link's rule in a later take fails it and is read, not missed.
+- Lost: *dropping `zone_of` for pod-link's line.* Its line has no file line and no 78, a label with `-` at an end
+  would pass to a resolver that may refuse it, and the zone is read before the key file, so the order of the file's
+  errors would change. Lost: *a copy of pod-link's letters rule only.* It is what the entry removes.
+- `doctor --dns-zone` names the types by `Answer::others()` (the type of each class IN record that pod-dns does not
+  decode), replacing the count from the header, which was 0 for a cut answer. `A`, `AAAA` and `CNAME` have names; any
+  other number reads `type N`. Lost: *a table of all IANA types.* The probe needs no more than the three that a
+  rewriting resolver gives, and a wrong name is worse than a number.
+- The line says `no TXT record, and instead` where no TXT came, and `and besides them` where one did; both stay FAIL
+  as before.
+
+## Prove
+
+`cargo test -p podssh-cli --lib carrier_dns_file` (a table of zones against pod-link's own check), and the test of
+`doctor --dns-zone` with a stand-in resolver that answers an `A` record.
+
+## Done
+
+2026-12-10, Linux x86_64, merged with the take of podcrates `v0.93.0`, which it repairs: at that tag `answer.records`
+holds the records that pod-dns does not decode (`Record::Other`), so podssh's count of the others from the header gave
+0 and `doctor_dns`'s stand-in of a portal failed. `Facts::others` is now `Answer::others()`, and the line names the
+types that came (`1 A`; `2 A, 1 AAAA, 1 type 99`). The zone's check stays at the read of the file (its line and 78
+before any connection), pinned against pod-link's own by the table `the_zone_check_agrees_with_pod_links`; three zones
+podssh refuses where pod-link takes them (a label that begins or ends with `-`, a zone of one label). Measured:
+`cargo test -p podssh-cli --lib` (1,707 passed; the one failure, `llms-full.txt` against the manual, gone once it was
+written again); `--test doctor_dns` (4, the portal among them), `--test carrier_dns` (6), `--test carrier_dns_faults`
+(2), `--test carrier_dns_https` (2), `--test man_page` (12); clippy of `podssh-cli` with `-D warnings` clean.

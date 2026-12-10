@@ -119,7 +119,9 @@ pub const EMPTY: &str = "is set and empty: unset it for the default relays, or n
 /// `relay rank` when one holds for this egress, else by the times of the
 /// races; as `/relays.json` gave it with `RelayRank no` or
 /// `PODSSH_RELAY_RANK=no`, which `open` reads too. `RelayRank auto` asks
-/// for a rank in a session's background too (T-608).
+/// for a rank in a session's background too (T-608). The list is made before
+/// a session's target is known: the rank of `github.com:22`, else the newest
+/// that holds, picks its hosts, and `open` places them by the session's own.
 fn ranked(pool: Vec<String>, file: &Defaults) -> Vec<String> {
     podssh_relay::rank_list::set_by_settings(rank_on(file));
     podssh_relay::rank_auto::set_by_settings(rank_auto(file));
@@ -128,7 +130,8 @@ fn ranked(pool: Vec<String>, file: &Defaults) -> Vec<String> {
     }
     let egress = podssh_relay::rank_list::egress_for(relay::default_relay_host());
     let kept = podssh_relay::rank::load();
-    podssh_relay::rank_list::alternates(pool, kept.as_ref(), &egress, crate::pairs::now_ms())
+    let target = crate::relay_rank::reference_target();
+    podssh_relay::rank_list::alternates(pool, kept.as_ref(), &target, &egress, crate::pairs::now_ms())
 }
 
 /// Whether the settings file leaves the rank on: all but `RelayRank no`.

@@ -40,3 +40,25 @@ fn the_window_s_end_is_name_in_use_and_no_other_exit_changes() {
     assert!(matches!(end(Exit::PairExpired), Exit::PairExpired));
     EXPIRED.store(false, Ordering::SeqCst);
 }
+
+/// One table: each end of a pair's road that nobody asked for gives one
+/// line and its code; a host with no reverse road ends the node with 69,
+/// not a loop (T-1179).
+#[test]
+fn each_end_of_the_pair_s_road_has_its_line_and_code() {
+    let no_road = podssh_relay::reverse::node::no_road_line();
+    let cases = [
+        (Exit::NoReverseRoad(no_road.clone()), 69, "no reverse road"),
+        (Exit::PairExpired, 77, "the pair expired"),
+        (Exit::PairStopped, 69, "the pair was stopped"),
+        (Exit::Forbidden, 77, "refused the pair (403)"),
+        (Exit::NameInUse, 69, "another node serves this pair"),
+        (Exit::Unusable("a bad pair".into()), 78, "a bad pair"),
+    ];
+    for (exit, code, words) in cases {
+        let (fault, why) = crate::node::ended("lab", exit).expect("an end that nobody asked for");
+        assert_eq!(fault.code(), code, "{why}");
+        assert!(why.contains(words), "{why}");
+    }
+    assert!(crate::node::ended("lab", Exit::Stopped).is_none());
+}
