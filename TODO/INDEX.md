@@ -62,20 +62,20 @@ repository and CI).
 
 ## Counts
 
-**1213 entries: 7 open, 18 partial, 24 blocked, 1164 done.**
+**1214 entries: 7 open, 18 partial, 24 blocked, 1165 done.**
 **1201 entries: 2 open, 18 partial, 24 blocked, 1157 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 2 | 4 | 6 | 160 | 172 |
+| P1 | 2 | 4 | 6 | 161 | 173 |
 | P2 | 3 | 11 | 7 | 447 | 468 |
 | P3 | 2 | 3 | 11 | 553 | 569 |
-| **All** | 7 | 18 | 24 | 1164 | 1213 |
-| P1 | 2 | 4 | 6 | 160 | 172 |
+| **All** | 7 | 18 | 24 | 1165 | 1214 |
+| P1 | 2 | 4 | 6 | 161 | 173 |
 | P2 | 3 | 11 | 7 | 447 | 468 |
 | P3 | 2 | 3 | 11 | 553 | 569 |
-| **All** | 7 | 18 | 24 | 1164 | 1213 |
+| **All** | 7 | 18 | 24 | 1165 | 1214 |
 
 ## Entries
 
@@ -1294,3 +1294,4 @@ repository and CI).
 | [T-1280](serve.md) | P2 | S | M10 | defect | done | `serve` writes the node's key under `./.podssh` of the working directory, though the cache is writable |
 | [T-1281](repo.md) | P3 | S | M10 | chore | done | The smaller lines of the eleventh outside pass |
 | [T-1282](ws.md) | P3 | S | M10 | defect | open | Under `PODSSH_ECH=strict`, `chat --irc`'s TLS to the IRC server and `doctor`'s cleartext line keep their old ways |
+| [T-1283](relay.md) | P1 | S | M10 | defect | done | The relay role's DERP over WebSocket sent messages of up to 64 KiB, which Tailscale's client refuses above 32 KiB |

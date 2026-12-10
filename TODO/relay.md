@@ -9243,3 +9243,64 @@ podcrates' `podrelay conform` against the three relays passes the iroh Worker's 
 
 The operator (the owner of the relays): the two actions, asked in PodUtils/podssh#410 (known problem 9, question 3);
 told to podcrates by COORD-192 (#437).
+
+# T-1283: The relay role's DERP over WebSocket sent messages of up to 64 KiB, which Tailscale's client refuses above 32 KiB
+
+**Source:** tcp.ts.relay.ajam.dev's bench of 2026-12-10 (its research note bench-2026-12-10-relays): a patched
+tailscaled 1.106.4 (WebSocket DERP compiled in) through `mw-lax-1` (`3d268a64`) carried 1 to 2 Mbit/s over WebSocket,
+against 4 to 8 over `Upgrade: DERP` on the same host, with no drop in the client's queue; the client logged
+`websocket: connected to https://mw-lax-1.ts.relay.ajam.dev/derp` 9 times in one run of a few minutes
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** done
+
+## Problem
+
+DERP over WebSocket through the role stalls and dials again under load.
+
+## Premise
+
+- Tailscale's WebSocket DERP client (`derp/derphttp/websocket.go` at v1.106.4) wraps coder/websocket v1.8.15 with
+  `wsconn.NetConn` and sets no read limit; that library reads each message with a default limit of 32768 bytes and
+  closes the connection with 1009 above it (`read.go`, `SetReadLimit`: "By default, the connection has a message read
+  limit of 32768 bytes"). Upstream's PR #22293 (open) would lift it in the client.
+- T-1151's writer puts each frame that waits, up to 64 KiB, into one send; on a WebSocket link one send is one
+  message (`crates/podssh-relay/src/serve/derp.rs`, `Link::send`). Under load a batch passes 32 KiB, and the client
+  ends the link.
+- The upgrade's form is a byte stream and keeps the batch of 64 KiB.
+
+## Approach
+
+1. A bound for each form of link: 16 KiB of whole frames in one WebSocket message, 64 KiB for the upgrade's form
+   (`Link::batch_most`).
+2. `fill` takes frames while the batch stays within the bound; a frame that does not fit is kept for the next batch,
+   and a frame larger than the bound goes alone. No frame is cut, so a client that wants one frame or several in a
+   message is served alike.
+
+## Decision
+
+- 16 KiB, half the client's limit and one TLS record: a message always fits the limit with a frame of the usual size
+  (1300 B and its header). Lost: a split of each payload into messages at any byte (`with_max_message`), which would
+  cut frames across messages.
+
+## Prove
+
+- `cargo test -p podssh-relay --features iroh-serve,derp --lib serve::derp` (whole frames, the bound, the frame given
+  back); a patched tailscaled over WebSocket through a local role, before and after; the bench through `mw-lax-1`
+  once it serves the fix.
+
+## Done
+
+Numbered T-1282 when drafted, and so named in the code commit `3e35153`; a parallel session gave T-1282 to an
+entry of ECH in the same hour (`71e93672`), so this entry is T-1283.
+
+2026-12-10, done in podssh. `cargo test -p podssh-relay --features iroh-serve,derp --lib serve::` 192 passed (rust
+1.99 beta, Windows). Built static (release.yml's image and features) and installed on `mw-lax-1` at 13:43 UTC
+(`vps-setup/relays/install-middleware.sh`, sha256 `25257eda…`). The bench of tcp.ts.relay.ajam.dev, before and after,
+a patched tailscaled 1.106.4 over WebSocket through `mw-lax-1` from a VM 71 ms away: the client dialled 2 to 6 times a
+run before, once after; one stream, up / down Mbit/s: clean 1.71 / 2.15 → 2.37 / 2.51; an emulated 300 ms path 1.26 /
+0.38 → 15.0 / 5.3; with 0.5 % loss 0.53 / 0.84 → 1.08 / 2.14. Left: the role's queues still drop (`/health`
+`queue_full` 931 in 15 min of bench) and the upgrade's form stays at 1 to 7 Mbit/s on that path; the cause is not
+yet known (the role's CPU was 8 %).
