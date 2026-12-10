@@ -23,10 +23,21 @@ pub(super) fn of(road: String) -> String {
 /// HTTP/1.1 are not told apart here; [`of`]'s rule would name an unknown
 /// road the upgrade of HTTP/1.1, which is not true of a link.
 pub(crate) fn of_link(by_road: bool) -> String {
-    if by_road {
-        ", on the HTTP road".to_string()
-    } else {
-        ", over a WebSocket".to_string()
+    let asked = crate::http_road::asked(std::env::var(crate::http_road::ENV).ok().as_deref());
+    of_link_in(by_road, asked.ok())
+}
+
+/// [`of_link`] for `asked`, what `PODSSH_HTTP_ROAD` asked. A link names its
+/// form where the variable chose one, as the contract's road does (T-1261);
+/// where it left the choice to podssh, `pod-relay` tells the caller of a link
+/// no form, so the line names the road alone.
+fn of_link_in(by_road: bool, asked: Option<crate::http_road::Asked>) -> String {
+    match (by_road, asked) {
+        (true, Some(crate::http_road::Asked::Only(form))) => {
+            format!(", on the HTTP road, in its {} form", form.name())
+        }
+        (true, _) => ", on the HTTP road".to_string(),
+        (false, _) => ", over a WebSocket".to_string(),
     }
 }
 
@@ -50,7 +61,7 @@ impl Said {
 
 #[cfg(test)]
 mod tests {
-    use super::{of, of_link, Said};
+    use super::{of, of_link, of_link_in, Said};
 
     /// One rule: a road that `pod-relay` named stays as it said it; none is
     /// the upgrade of HTTP/1.1.
@@ -82,5 +93,22 @@ mod tests {
         }
         let mut first = Said::default();
         assert_eq!(first.changed(of_link(true)).as_deref(), Some(", on the HTTP road"), "a first link on the road");
+    }
+
+    /// One rule for the form: only a form that the variable chose is named.
+    #[test]
+    fn a_link_on_the_http_road_names_the_form_that_the_variable_chose() {
+        use crate::http_road::Asked;
+        use podssh_relay::http_road::Form;
+        for (by_road, asked, said) in [
+            (true, Some(Asked::Only(Form::Split)), ", on the HTTP road, in its split form"),
+            (true, Some(Asked::Only(Form::Serial)), ", on the HTTP road, in its serial form"),
+            (true, Some(Asked::Only(Form::One)), ", on the HTTP road, in its one form"),
+            (true, Some(Asked::Auto), ", on the HTTP road"),
+            (true, None, ", on the HTTP road"),
+            (false, Some(Asked::Only(Form::Split)), ", over a WebSocket"),
+        ] {
+            assert_eq!(of_link_in(by_road, asked), said, "{by_road} {asked:?}");
+        }
     }
 }

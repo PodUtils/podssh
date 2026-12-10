@@ -13,6 +13,7 @@
 //! stranger's net, and a node of it would let the stranger's members in.
 
 use std::io::{BufRead, IsTerminal, Read, Write};
+use std::path::{Path, PathBuf};
 
 use podssh_relay::code::exchange::NET_INVITE;
 use podssh_relay::code::run::{self, Reply, Waits};
@@ -48,6 +49,7 @@ pub(super) fn run(args: &NetArgs, out: &mut dyn Write, err: &mut dyn Write) -> R
     ends.config.way = podssh_ws::client::way(&podssh_ws::ProxyChoice::FromEnvironment);
     crate::pairs::online()?;
     let mut joining = None;
+    let mut made: Option<PathBuf> = None;
     let mut reply = |bytes: &[u8]| -> Result<Reply, Failed> {
         let offer = Offer::from_bytes(bytes).map_err(Failed::Peer)?;
         let roles = offer.roles.join(",");
@@ -63,11 +65,12 @@ pub(super) fn run(args: &NetArgs, out: &mut dyn Write, err: &mut dyn Write) -> R
         if let Err((here, there)) = owner_checked(&offer, named.as_ref(), held.as_ref(), asks) {
             return Ok(refusal(here, there));
         }
-        let key = match device_key(args.key.as_deref(), &offer.member) {
-            Ok(key) => key,
+        let (key, made_here) = match device_key(args.key.as_deref(), &offer.member) {
+            Ok(made) => made,
             Err(why) => return Ok(refusal(why, "the device could not read or make its key".into())),
         };
         let answer = Answer::Key(key.identity.public()).to_bytes();
+        made = made_here;
         joining = Some((offer, key));
         Ok(Reply::Answer(answer))
     };
@@ -76,7 +79,12 @@ pub(super) fn run(args: &NetArgs, out: &mut dyn Write, err: &mut dyn Write) -> R
     let waits = Waits::default();
     let got = block_on(run::take_with(&ends, &waits, NET_INVITE, &code, &mut reply, &mut last))?;
     drop(code);
-    let (got, _) = got.map_err(|failed| invitation::refused(failed, "ask the owner's host for a new code"))?;
+    let got = got.map_err(|failed| invitation::refused(failed, "ask the owner's host for a new code"));
+    // Only a device that the owner's host signed keeps the key that this run made.
+    if !matches!(got, Ok((Got::Signed { .. }, _))) {
+        unmake(made.as_deref());
+    }
+    let (got, _) = got?;
     let Some((offer, key)) = joining else { return Err(Refusal::config("the exchange ended with no offer")) };
     let said = match got {
         Got::NotAdmitted(said) => {
@@ -160,13 +168,27 @@ fn ask(offer: &Offer) -> Result<(), (String, String)> {
 }
 
 /// This device's key for the member `name`: `--key FILE`, else the key of
-/// `podssh node NAME` in the cache, made when missing.
-fn device_key(named: Option<&str>, name: &str) -> Result<file::Key, String> {
+/// `podssh node NAME` in the cache, made when missing; and the path of the
+/// file when this run made it, so that a join that is refused takes it away
+/// again (T-1261).
+fn device_key(named: Option<&str>, name: &str) -> Result<(file::Key, Option<PathBuf>), String> {
     let place = match named {
         Some(path) => file::Place::File(path.into()),
         None => file::node_place(name),
     };
-    file::load(&place, &mut OsEntropy).map_err(|why| format!("this device's key: {why}"))
+    // A key that cannot be read is the load's to say; only a missing one is made here.
+    let existed = matches!(file::existing(&place), Ok(Some(_)) | Err(_));
+    let key = file::load(&place, &mut OsEntropy).map_err(|why| format!("this device's key: {why}"))?;
+    let made = if existed { None } else { key.path.clone() };
+    Ok((key, made))
+}
+
+/// Take away the key that this run made, when the join did not come: the
+/// line "this host keeps nothing of the net" holds for the key too.
+fn unmake(made: Option<&Path>) {
+    if let Some(path) = made {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 /// The signed document, checked against the offer and this device's key,

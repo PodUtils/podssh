@@ -10,6 +10,20 @@ pub(crate) fn plain(text: &str) -> String {
     podssh_ws::text::plain(text)
 }
 
+/// `text` with a leading name that it says twice said once: a failure that
+/// two layers each began with the path ("/p: /p: the command's channel
+/// broke") reads as one (T-1261). A path with ": " in it is left whole.
+pub(crate) fn named_once(text: &str) -> String {
+    let mut text = text;
+    while let Some((name, tail)) = text.split_once(": ") {
+        if name.is_empty() || !tail.starts_with(name) || !tail[name.len()..].starts_with(": ") {
+            break;
+        }
+        text = tail;
+    }
+    text.to_string()
+}
+
 /// [`plain`] of an `io::Error`.
 pub(crate) fn said(e: &std::io::Error) -> String {
     podssh_ws::text::said(e)

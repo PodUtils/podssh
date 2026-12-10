@@ -9324,6 +9324,76 @@ As the testers saw them; each item is read at its code by the work.
 
 Each item: the true line or behaviour, or the manual's sentence; a table test where items share a rule.
 
+## Decision
+
+1. **Mailbox `no` (item 1): the code is right, the manual was loose.** `docs/cli.md` (line 4558 and 6213) gives the
+   variable 78 and the flag 64; `ends_of` (`crates/podssh-cli/src/relay_code.rs:249`) makes a flag's refusal a usage
+   error and a variable's a configuration error, as `pins::apply` does for every flag and variable. The test of `join`
+   already pins both (`crates/podssh-cli/tests/net_invite.rs`, the table of the device). `invite` calls the same
+   `invitation::ends` before it asks for a terminal (`net/invite.rs:51`), so the code gives 78 for its variable; the
+   tester's 64 on the variable I could not reproduce by reading (a usage error before the mailbox, `--roles` or a name,
+   would give it): UNVERIFIED, the first run of the new test settles it. The manual now says "78 from the variable, 64
+   from the flag". Lost: making the flag 78 too (a flag's bad word is the user's typing, 64 everywhere else) and making
+   the variable 64.
+2. **Gateway loss (item 2):** the pump (`crates/podssh-ssh/src/server/gateway/pump.rs`) closed the client's channel with
+   no word when the upstream's channel ended with no exit status. Now a session channel whose upstream went with no
+   status, and that the client did not end, gets one stderr line ("podssh: the gateway's connection to the upstream was
+   lost before the session ended") before the close. The shared flag `over` tells the client's own end from a loss.
+   Lost: an exit status of 255 sent to the client (a status the upstream never gave is a lie that a script reads), and
+   the host's name in the line (the pump knows none; the handler's line on serve's own stderr already names it).
+3. **Gateway usage before the bind (item 3):** a new `serve_gateway::usage` holds the usage checks that read no file;
+   `serve` asks it with `one_mode` and `node::check`, before the helper, the bind and the drop; `sources` asks it
+   again, so the callers and the tests of `sources` keep their rule. Lost: moving `sources` itself before the bind (it
+   opens the route file and the CA keys, which need the capabilities that the drop takes in some set-ups). The manual of
+   `--gateway` now names the 78 of a route with no `upstream`, `host-key`, `principal`, `ca-key` or `key` line
+   (`crates/podssh-ssh/src/server/gateway/routes.rs:262`) and of a file that cannot be read.
+4. **Path twice (item 4):** the second prefix was not found by reading (`step_failed` in `cp/byexec.rs:65` gives one
+   "path: " and no caller that I read gives another); the run that made the line is the main session's to repeat. The
+   fix holds at the one door that every failure passes, `Outcome::fail` (`cp/outcome.rs:84`): `words::named_once`
+   drops a leading name that the line says twice. Lost: a fix at a site that I could not name; the door is the whole
+   class (a name said twice by two layers), and the test is one table.
+5. **Key of a refused join (item 5):** `net join` loaded `--key FILE` (and `node-NAME.key` in the cache) before the
+   owner's answer, so the load made the file. `device_key` now says whether this run made it
+   (`file::existing` before `file::load`), and a join that does not end in a signed document takes that file away.
+   A key that was there is never touched; a key made for a join whose document `keep` then refuses stays, as the owner
+   has signed it already. Lost: changing the line to "keeps nothing but a key" (the key is a secret that nothing
+   needs), and making the key in memory until the answer (`pod-identity`'s `load` has no such form: a podcrates ask
+   if the removal proves too weak).
+6. **Mux for `cp` and `edit` (item 6): a sentence.** `control::start` runs in `ssh/mod.rs:379` only; `cp` and `edit`
+   open their own `Connection` (`cp/link.rs`), and the mux protocol answers a command or a forward, not a connection
+   that SFTP and the temporary files need. The manual of `cp` and `edit` says that ControlPath has no effect. Lost:
+   making them use it (a new client of the mux's protocol: a separate entry if wanted).
+7. **QUIC passed over (item 7): not done here.** Which roads the race tries, and what it learned of a host's UDP, is
+   `pod_relay::quic_road` (`crates/podssh-relay/src/quic_road.rs` re-exports it), which is not podssh's to change
+   (Rule Q3), and the QUIC road is T-1259's. The ask for the main session's COORD issue `(to podcrates)`: `-v` says in
+   one line, once for each host, that QUIC was passed over and why (UDP refused, learned a Failed, `PODSSH_QUIC=no`).
+8. **Form of the HTTP road in the layer (item 8):** `road_words::of_link` names the form ("on the HTTP road, in its
+   split form") where `PODSSH_HTTP_ROAD` chose one. `pod-relay`'s `Link` gives `by_road()` and no form
+   (`pod-relay/src/forward_layer/link.rs:27`), so under `auto` the line names the road alone. The ask to podcrates for
+   the same COORD issue: `Link::form()` and `Dialer::form()`. Lost: guessing the form from the host's limits (it
+   would say a form that the first request may not have used).
+9. **`doctor --stream` (item 9): a documented hold, not a hang.** Each probe has a bound (`CONNECT_WAIT` 10 s, a
+   probe's time plus `MARGIN` 10 s, `doctor/stream/mod.rs:44`), and a path that lets the probes through takes the quiet
+   stream's 130 s (`HOLD`, line 33) after the other three. Lines flush as each ends (`doctor/report.rs:77`) but the
+   section's title does not, so a run read through a pipe shows nothing for the first probe. The manual says how long
+   (about 3 minutes, `--stream-idle` shortens it). Lost: a progress line before the hold (it would break `--json` and
+   the one-line-for-each-check shape); the 90 s run of the tester is below the 130 s hold, so it was no hang.
+
 ## Prove
 
 `cargo test -p podssh-cli` (the tests that the items add); `cargo todo check`, `python scripts/check-repo.py`.
+
+## Done
+
+Draft, UNVERIFIED. Files: `crates/podssh-cli/src/man/notes_net.rs` (item 1), `crates/podssh-ssh/src/server/gateway/pump.rs`
+and `crates/podssh-cli/src/man/notes_serve_gateway.rs` (items 2 and 3), `crates/podssh-cli/src/serve_gateway.rs`
+(`usage`, a test) and `crates/podssh-cli/src/serve.rs` (item 3), `crates/podssh-cli/src/cp/words.rs` and
+`crates/podssh-cli/src/cp/outcome.rs` (item 4, a table test), `crates/podssh-cli/src/net/join.rs` (item 5),
+`crates/podssh-cli/src/man/notes.rs` and `crates/podssh-cli/src/man/notes_edit.rs` (item 6),
+`crates/podssh-cli/src/ssh/road_words.rs` (item 8, a table test), `crates/podssh-cli/src/man/notes_doctor.rs` (item 9),
+`crates/podssh-cli/tests/net_invite.rs` (items 1 and 5). Item 7 waits for the COORD ask to podcrates (item 8's `form`
+too). Existing tests that may pin an old line: the manual's golden or length checks over `notes*.rs`. To run:
+`cargo test -p podssh-cli net_invite`, `cargo test -p podssh-cli --lib serve_gateway cp::outcome road_words`,
+`cargo test -p podssh-ssh --lib gateway`, `cargo test -p podssh-cli` (the manual's checks), `cargo todo check`,
+`python scripts/check-repo.py`; the gateway's loss line wants a run of `serve --gateway` with an upstream that is
+killed in a session, and a download by `cp` that loses its channel (item 4's second prefix). Result: UNVERIFIED.

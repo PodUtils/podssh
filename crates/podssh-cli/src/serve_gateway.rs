@@ -18,9 +18,10 @@ use crate::relay_settings::Refusal;
 use crate::serve::ServeArgs;
 use crate::serve_keys::Sources;
 
-/// Where the keys come from: the route table of `--gateway`, else the
-/// authorized keys as before.
-pub fn sources(args: &ServeArgs, default: Option<PathBuf>) -> Result<Sources, Refusal> {
+/// The usage errors of `--gateway` and its kin (64), which read no file and
+/// need no bind: `serve` asks for them before it binds and drops its
+/// capabilities (T-1261), and [`sources`] asks again where a caller skips it.
+pub fn usage(args: &ServeArgs) -> Result<(), Refusal> {
     let Some(path) = args.gateway.as_deref() else {
         // With NAME, --net-url and its kin name the net of the node's door
         // too (T-1075); a CA's key is a gateway's alone.
@@ -31,29 +32,44 @@ pub fn sources(args: &ServeArgs, default: Option<PathBuf>) -> Result<Sources, Re
         if let Some(flag) = args.approve.given() {
             return Err(Refusal::usage(format!("{flag} goes with --gateway approve:URL, an approval gateway")));
         }
-        let certs = crate::serve_cert_files::CertFiles::of(args)?;
-        return Sources::of(&args.authorized_key, &args.authorized_keys, default).map(|s| s.with_certificates(certs));
+        return Ok(());
     };
     if let Some(flag) = refused_with(args) {
         return Err(Refusal::usage(format!(
             "--gateway and {flag}: a gateway runs nothing on this host and lets in the keys of its routes alone"
         )));
     }
-    // An approval service in place of routes (T-1087).
-    if let Some(url) = crate::serve_gateway_approve::url_of(path) {
-        return crate::serve_gateway_approve::open(url, args).map(Sources::approval_of);
+    if crate::serve_gateway_approve::url_of(path).is_some() {
+        return Ok(());
     }
     if let Some(flag) = args.approve.given() {
         return Err(Refusal::usage(format!("{flag} goes with --gateway approve:URL, an approval gateway")));
     }
-    // The routes of the net's signed document (T-902).
-    if let Some(name) = crate::serve_gateway_net::name_of(path) {
-        return crate::serve_gateway_net::open(name, args).map(Sources::gateway);
-    }
-    if let Some(flag) = args.net.given() {
+    if crate::serve_gateway_net::name_of(path).is_none()
+        && let Some(flag) = args.net.given()
+    {
         return Err(Refusal::usage(format!(
             "--gateway FILE and {flag}: a route file names its own ca-key FILE; {flag} goes with --gateway net:NAME"
         )));
+    }
+    Ok(())
+}
+
+/// Where the keys come from: the route table of `--gateway`, else the
+/// authorized keys as before.
+pub fn sources(args: &ServeArgs, default: Option<PathBuf>) -> Result<Sources, Refusal> {
+    usage(args)?;
+    let Some(path) = args.gateway.as_deref() else {
+        let certs = crate::serve_cert_files::CertFiles::of(args)?;
+        return Sources::of(&args.authorized_key, &args.authorized_keys, default).map(|s| s.with_certificates(certs));
+    };
+    // An approval service in place of routes (T-1087).
+    if let Some(url) = crate::serve_gateway_approve::url_of(path) {
+        return crate::serve_gateway_approve::open(url, args).map(Sources::approval_of);
+    }
+    // The routes of the net's signed document (T-902).
+    if let Some(name) = crate::serve_gateway_net::name_of(path) {
+        return crate::serve_gateway_net::open(name, args).map(Sources::gateway);
     }
     let table = Table::open(Path::new(path)).map_err(|why| Refusal::config(format!("--gateway {why}")))?;
     Ok(Sources::gateway(Arc::new(table)))
@@ -185,6 +201,25 @@ mod tests {
         assert_eq!(sources.table().map(|t| t.now().len()), Some(1));
         let mut said = Vec::new();
         assert!(sources.read(&mut said).expect("no key file is read").is_empty());
+    }
+
+    /// The usage errors need no file: serve asks for them before the bind (T-1261), with a table
+    /// that is not there.
+    #[test]
+    fn the_usage_errors_come_before_any_file_is_read() {
+        let missing = Path::new("/nonexistent/routes");
+        for flag in ["--shell", "--pty", "--motd", "--authorized-key"] {
+            let args = args(missing, |a| match flag {
+                "--shell" => a.shell = Some("/bin/sh".into()),
+                "--pty" => a.pty = Some("no".into()),
+                "--motd" => a.motd = Some("/etc/motd".into()),
+                _ => a.authorized_key = vec![key_line()],
+            });
+            let refused = usage(&args).expect_err(flag);
+            assert_eq!(refused.code, EX_USAGE, "{flag}");
+            assert!(refused.message.contains(flag), "{flag}: {}", refused.message);
+        }
+        assert!(usage(&args(missing, |_| ())).is_ok(), "a table that is not there is the open's to refuse (78)");
     }
 
     fn args(table: &Path, change: impl FnOnce(&mut ServeArgs)) -> ServeArgs {
