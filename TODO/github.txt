@@ -434,11 +434,11 @@
 426 issue open
 427 issue open
 428 issue open
-429 pull open
+429 pull closed
 430 pull closed
-431 pull open
-432 pull open
-433 pull open
+431 pull closed
+432 pull closed
+433 pull closed
 434 pull closed
 435 issue open
 436 issue open
