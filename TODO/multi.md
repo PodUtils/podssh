@@ -5925,7 +5925,7 @@ Partial, 2026-12-09, Linux x86_64: `state_of` looks for `status` again after the
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** blocked
 
 ## Problem
 
@@ -5942,3 +5942,9 @@ Parse the rows with `listen::parse_with`; keep the parsers of `ss` and BSD's `ne
 ## Prove
 
 `cargo test -p podssh-cli --lib forward_open`; `--test forward_open_session`.
+
+## Blocker
+
+podcrates: COORD-188 (#427). `pod-hostprobe` builds on Linux alone at `v0.92.0`, and `forward open` reads a far host's
+rows on a client of any OS: the crate's parser in a Linux build only would leave two copies of one format. A draft that
+takes it on Linux (`draft/w-t1241`, `4dc07064`) waits for the parser on each OS.

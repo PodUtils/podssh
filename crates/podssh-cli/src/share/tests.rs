@@ -191,13 +191,22 @@ fn a_lock_held_past_the_wait_fails_the_change_with_75() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The reader's refusal of a link or a pipe says the cause alone, with no hint at `<(...)`.
+#[cfg(unix)]
 #[test]
-fn a_refusal_of_the_reader_loses_its_hint_at_a_process_substitution() {
-    for (given, want) in [
-        ("/x is a symbolic link, which is not followed here: name a regular file (a process substitution, <(...), gives a link)", "/x is a symbolic link, which is not followed here: name a regular file"),
-        ("/x: not a regular file: name one (a process substitution, <(...), gives a pipe)", "/x: not a regular file: name one"),
-        ("/x is larger than it can be", "/x is larger than it can be"),
+fn a_refusal_of_the_reader_has_no_hint_at_a_process_substitution() {
+    let dir = scratch("hint");
+    let link = dir.join("link");
+    std::os::unix::fs::symlink("/dev/null", &link).expect("a link");
+    let fifo = dir.join("fifo");
+    let c = std::ffi::CString::new(fifo.to_str().expect("a path")).expect("no nul");
+    // SAFETY: `c` is a NUL-terminated path that lives through the call.
+    assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0, "a FIFO");
+    for (path, want) in [
+        (&link, format!("{} is a symbolic link, which is not followed here: name a regular file", link.display())),
+        (&fifo, format!("{} is not a regular file: name one", fifo.display())),
     ] {
-        assert_eq!(file::plain(given.into()), want);
+        assert_eq!(file::read(&Place::File(path.clone())), Err(want));
     }
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -4667,7 +4667,7 @@ relay_serve_cover_credential` 5; `cargo test -p podssh-cli --lib cover` 10; clip
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -4681,6 +4681,21 @@ relay_serve_cover_credential` 5; `cargo test -p podssh-cli --lib cover` 10; clip
 
 Map each hint to podssh's option (`--relay-addr HOST=IP`, `relay-addresses.json`, the hosts file); drop the constant. The lines stay as they are where the hint is the same.
 
+## Decision
+
+**Words.** `Hint::Pin` is the words that `PIN_HINT` had, so a line with that hint alone is the same word for word. `Hint::Pin` with `Hint::HostsFile` (the resolver reads no hosts file: Windows, or a Unix with none) adds " or in the hosts file" to those words; `HostsFile` alone says "put a line for its address in the hosts file". No hint from the crate (a name that cannot be pinned) ends the line after its clauses. Lost: a constant that said the pin always (it said `--relay-addr HOST=IP` for a name that cannot be one, which the crate now knows); each hint's own words from the crate (they name no option, which is the point of the mapping).
+
+**`doctor` has no `Unresolved`.** Its lines (`crates/podssh-cli/src/doctor/names.rs`) answer a probe of the names, not a dial, so they say `unresolved::pin_hint()`, `hint(&[Hint::Pin])`: one function in place of the constant. Lost: a doctor hint that follows a hosts file's absence; its relay name is always a name that can be pinned.
+
 ## Prove
 
 `cargo test -p podssh-ws --lib unresolved`; `cargo test -p podssh-cli --lib doctor::names`.
+
+## Done
+
+Merged 2026-12-10, Linux x86_64: `PIN_HINT` is gone; `crates/podssh-ws/src/unresolved.rs` maps
+`pod_dns::Unresolved::hints()` to podssh's options (`hint`, and `pin_hint` for `doctor`'s lines, which hold no
+`Unresolved`): `Hint::Pin` alone gives the old words, `Hint::HostsFile` adds the hosts file. `doctor/names.rs` and the
+words tests under `ssh/transport/after/` use `pin_hint()`; `docs/architecture.md` says so. Measured: `cargo test -p
+podssh-ws --lib unresolved` 4 passed (the table `each_set_of_hints_is_one_line_of_podssh_options`), `cargo test -p
+podssh-cli --lib` 1692; clippy clean. No test of the command line pins these words.

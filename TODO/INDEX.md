@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1179 entries: 6 open, 18 partial, 22 blocked, 1133 done.**
+**1179 entries: 3 open, 18 partial, 23 blocked, 1135 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 7 | 156 | 167 |
 | P2 | 1 | 11 | 6 | 435 | 453 |
-| P3 | 5 | 3 | 9 | 538 | 555 |
-| **All** | 6 | 18 | 22 | 1133 | 1179 |
+| P3 | 2 | 3 | 10 | 540 | 555 |
+| **All** | 3 | 18 | 23 | 1135 | 1179 |
 
 ## Entries
 
@@ -1247,11 +1247,11 @@ repository and CI).
 | [T-1238](ssh.md) | P3 | S | M10 | chore | done | The smaller lines of the eighth outside pass |
 | [T-1239](mesh.md) | P2 | S | M10 | defect | done | The reads that have a bound but still wait on a FIFO with no writer |
 | [T-1240](copy.md) | P1 | S | M10 | defect | done | An SFTP copy waited out its --timeout after its session ended, and a test interrupted a put before any record |
-| [T-1241](multi.md) | P3 | S | M10 | chore | open | `forward open` parses `/proc/net/tcp` itself, where `pod_hostprobe::net::listen` parses it |
+| [T-1241](multi.md) | P3 | S | M10 | chore | blocked | `forward open` parses `/proc/net/tcp` itself, where `pod_hostprobe::net::listen` parses it |
 | [T-1242](mesh.md) | P3 | M | M10 | chore | open | `net` reads its document and checks a name with its own code, where `pod_identity::net` and `check_name` do |
 | [T-1243](ws.md) | P3 | S | M10 | chore | done | `delegated.rs` keeps the wire forms of a cover's credential, which `pod_cover::wire` holds |
 | [T-1244](repo.md) | P3 | S | M10 | chore | done | Two sweeps of a `Keeper`'s sessions, where `pod_session::keep::sweep` is the one task |
-| [T-1245](ws.md) | P3 | S | M10 | chore | open | `PIN_HINT` and the hints of a name that did not resolve, which `pod_dns::Unresolved::hints()` gives |
+| [T-1245](ws.md) | P3 | S | M10 | chore | done | `PIN_HINT` and the hints of a name that did not resolve, which `pod_dns::Unresolved::hints()` gives |
 | [T-1246](relay.md) | P2 | S | M10 | chore | open | `proxy`'s end after the cleartext road reads the road's note words, where `Tried` names the road |
-| [T-1247](repo.md) | P3 | S | M10 | chore | open | `share`'s `plain` takes the pipe hint off `read_own`'s words, where `read_own_with(.., Hint::None)` gives none |
+| [T-1247](repo.md) | P3 | S | M10 | chore | done | `share`'s `plain` takes the pipe hint off `read_own`'s words, where `read_own_with(.., Hint::None)` gives none |
 | [T-1248](ssh.md) | P2 | S | M10 | defect | done | The server's reason for a refused `-R` was kept for the process, not for its connection |

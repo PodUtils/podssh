@@ -160,7 +160,7 @@ the user gives. For each host, `podssh-ws` connects with the dial of
    refuses the name, the upgrade breaks, another server answers) is
    forgotten. `podssh doctor` names the source of each address that it
    reached. A name that no source resolves ends its line with the hint to
-   pin its address with `--relay-addr HOST=IP` (`PIN_HINT`,
+   pin its address with `--relay-addr HOST=IP` (`pin_hint`,
    `crates/podssh-ws/src/unresolved.rs`; the doctor says the same words).
 3. TLS with a verified certificate for the relay's name, then the
    WebSocket upgrade. One ClientHello offers TLS 1.3 first, and TLS 1.2

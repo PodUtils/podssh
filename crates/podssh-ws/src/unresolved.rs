@@ -9,13 +9,33 @@
 
 use std::error::Error;
 
-use pod_dns::{Cause, Kind, Source, Unresolved};
+use pod_dns::{Cause, Hint, Kind, Source, Unresolved};
 
 use crate::text::plain;
 
-/// What a user does when no source gave an address: the one hint, which
-/// `podssh doctor` says too. `HOST` is the name that did not resolve.
-pub const PIN_HINT: &str = "pin its address with --relay-addr HOST=IP, or keep one in relay-addresses.json";
+/// What a user does when no source gave an address, in podssh's own options, from the hints that
+/// `pod-dns` gives (`Unresolved::hints`, T-1245): the pin of an address, which `podssh doctor` says
+/// too, and a line in the hosts file where the resolver reads none. `None` where the crate gives no
+/// hint (a name that cannot be pinned).
+pub fn hint(hints: &[Hint]) -> Option<String> {
+    let pin = hints.contains(&Hint::Pin);
+    // A hint that a later version of the crate adds has no option of podssh's: it is left out.
+    let hosts = hints.contains(&Hint::HostsFile);
+    match (pin, hosts) {
+        (true, false) => Some("pin its address with --relay-addr HOST=IP, or keep one in relay-addresses.json".into()),
+        (true, true) => Some(
+            "pin its address with --relay-addr HOST=IP, or keep one in relay-addresses.json or in the hosts file"
+                .into(),
+        ),
+        (false, true) => Some("put a line for its address in the hosts file".into()),
+        (false, false) => None,
+    }
+}
+
+/// The hint of a name that can be pinned, for a line that holds no `Unresolved` (`podssh doctor`).
+pub fn pin_hint() -> String {
+    hint(&[Hint::Pin]).unwrap_or_default()
+}
 
 /// The source as a user line names it.
 fn who(source: Source) -> &'static str {
@@ -73,13 +93,18 @@ pub fn details(causes: &[Cause]) -> Option<String> {
 /// clauses. `text` is the words of an error that holds `unresolved`
 /// (`could not resolve HOST: LINE`); a text with no such line, and an
 /// `Unresolved` with no source, stay as they are. The line ends with
-/// [`PIN_HINT`] (T-1161).
+/// [`hint`] of the hints that the crate gives (T-1161).
 pub fn told(text: &str, unresolved: &Unresolved) -> String {
     let line = unresolved.line();
     if unresolved.causes.is_empty() || line.is_empty() {
         return text.to_string();
     }
-    text.replacen(line, &format!("{}; {PIN_HINT}", clauses(&unresolved.causes)), 1)
+    let clauses = clauses(&unresolved.causes);
+    let told = match hint(unresolved.hints()) {
+        Some(hint) => format!("{clauses}; {hint}"),
+        None => clauses,
+    };
+    text.replacen(line, &told, 1)
 }
 
 /// The words of `error` as a user line: the system's own, with no
@@ -196,14 +221,32 @@ mod tests {
         assert!(!shown.contains("system resolver:") && !shown.contains("DNS over HTTPS: "), "{shown}");
         assert!(shown.contains("the system's resolver "), "{shown}");
         assert!(shown.contains("DNS over HTTPS was not asked"), "a resolver with no DNS over HTTPS: {shown}");
-        let told = format!("{}; {PIN_HINT}", clauses(&unresolved.causes));
+        let told = format!("{}; {}", clauses(&unresolved.causes), hint(unresolved.hints()).expect("a name to pin"));
         assert_eq!(shown, plain(&words.replacen(unresolved.line(), &told, 1)));
-        assert!(shown.ends_with("--relay-addr HOST=IP, or keep one in relay-addresses.json"), "{shown}");
+        assert!(shown.contains("--relay-addr HOST=IP, or keep one in relay-addresses.json"), "{shown}");
         assert_eq!(shown.matches("--relay-addr").count(), 1, "one hint: {shown}");
         assert!(detail_of(&failure).is_some_and(|d| d.contains("DNS over HTTPS: not asked for this name")));
         // An error with no kinds is its words, as `text::said` gives them.
         let other = std::io::Error::from_raw_os_error(111);
         assert_eq!(said(&other), crate::text::said(&other));
         assert_eq!(detail_of(&other), None);
+    }
+
+    /// One rule for the hints: the words of each set that the crate gives, as the lines said them
+    /// before the crate gave the hints (T-1161), and none where it gives none.
+    #[test]
+    fn each_set_of_hints_is_one_line_of_podssh_options() {
+        let pin = "pin its address with --relay-addr HOST=IP, or keep one in relay-addresses.json";
+        let cases: [(&[Hint], Option<String>); 5] = [
+            (&[Hint::Pin], Some(pin.to_string())),
+            (&[Hint::Pin, Hint::HostsFile], Some(format!("{pin} or in the hosts file"))),
+            (&[Hint::HostsFile], Some("put a line for its address in the hosts file".to_string())),
+            (&[], None),
+            (&[Hint::Pin, Hint::Pin], Some(pin.to_string())),
+        ];
+        for (hints, want) in cases {
+            assert_eq!(hint(hints), want, "{hints:?}");
+        }
+        assert_eq!(pin_hint(), pin);
     }
 }

@@ -25,8 +25,8 @@ async fn a_relay_host_that_does_not_resolve_is_said_in_plain_clauses() {
     let lines = podssh_relay::open::words(&failure, "host:22");
     let first = &lines[0];
     assert!(first.starts_with("could not resolve relay.invalid: the system's resolver "), "{first}");
-    let hint = format!("; DNS over HTTPS was not asked; {}", podssh_ws::unresolved::PIN_HINT);
-    assert!(first.ends_with(&hint), "the line ends with the hint that names --relay-addr: {first}");
+    let hint = format!("; DNS over HTTPS was not asked; {}", podssh_ws::unresolved::pin_hint());
+    assert!(first.contains(&hint), "the line has the hint that names --relay-addr: {first}");
     for raw in ["system resolver:", "DNS over HTTPS: ", "(os error"] {
         assert!(!first.contains(raw), "{raw:?} in {first}");
     }
@@ -60,5 +60,5 @@ async fn the_direct_road_says_a_name_that_did_not_resolve_in_plain_clauses() {
     for raw in ["system resolver:", "DNS over HTTPS: ", "the address of the resolver", "(os error"] {
         assert!(!line.contains(raw), "{raw:?} in {line}");
     }
-    assert!(line.ends_with(podssh_ws::unresolved::PIN_HINT), "{line}");
+    assert!(line.contains(&podssh_ws::unresolved::pin_hint()), "{line}");
 }
