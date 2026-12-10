@@ -1627,6 +1627,7 @@ feed's rules of the ts Worker (an empty 200 is the list, 304 keeps the copy fres
 | `unreleased`: `PODSSH_ECH=strict` tries no server of `--hysteria` or `--tuic` whose `sni` is a dotted name, and sends it nothing: one line names the server and strict, 69 (`ssh` 255), as a TCP road's strict refusal; the quick tunnel's node names the edge in the clear on each road (its own roots, outside strict's rule) and says so once (T-1262, 2026-12-10, Linux x86_64, `cargo test -p podssh-ws --features quic --lib`, `--test hysteria`, `--test tuic`; by hand, strict against a link to the loopback: the line, 255 and 69, no UDP under `strace`) | **Pass** |
 | `unreleased`: the TLS group that each server took is kept in the cache again (`tls-groups.txt`), as nothing gave pod-tls the file (T-1268, 2026-12-10, Linux x86_64, `cargo test -p podssh-cli --test relay_rank`; planted, it fails) | **Pass** |
 | `unreleased`: the Yggdrasil feature builds again: Ironwood gets its own `ed25519-dalek` 2 key from the same bytes (T-1270, 2026-12-10, Linux x86_64, the gate's clippy of `yggdrasil` with `--locked`, `cargo test -p podssh-relay --features yggdrasil --lib ygg`) | **Pass** |
+| `unreleased`: the TUIC interop runs against `tuic-server` v2.2.0, as upstream removed the pre-release that it pinned (T-1271, 2026-12-10, `tuic-interop.yml` run 48535048164) | **Pass** |
 
 ## The relay
 

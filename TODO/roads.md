@@ -11493,3 +11493,38 @@ among them); `--test node_quick_relay --test funnel_opentunnel --test serve_tunn
 cloudflare_layer_alive --test serve_node` passed; clippy as the gate runs it. UNVERIFIED: a live run on a host with
 no edge (the owner's lab).
 
+
+# T-1271: The TUIC interop found no server: upstream removed the pinned pre-release
+
+**Source:** the run of `tuic-interop.yml` at `8d0ed8b` (run 48533371670), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** done
+
+## Problem
+
+The interop of the TUIC road failed before any test: its step "tuic-server of the pinned release" got 404 for
+`Itsusinn/tuic`'s asset at `v2.0.0-dev10`. Upstream removed its `dev` pre-releases; its releases are now `v2.0.0`,
+`v2.1.0` and `v2.2.0`.
+
+## Premise
+
+`.github/workflows/tuic-interop.yml:34` pinned `v2.0.0-dev10` and its digest; the release list of `Itsusinn/tuic`
+(read through `forge.web.pkgforge.dev`, 2026-12-10) has no such tag.
+
+## Approach
+
+Pin the newest release, `v2.2.0`, by the digest that GitHub's API gives for its asset and that a download gives, and run
+the interop against it.
+
+## Prove
+
+`tuic-interop.yml` passes on the pin.
+
+## Done
+
+2026-12-10. `tuic-interop.yml` pins `v2.2.0` (`5e4f3594...`: the API's digest, and `sha256sum` of a download, whose
+`--version` says `tuic-server 2.2.0`). The interop passed against it (run 48535048164 on `draft/tuic-pin`, at
+`bbf6fa8`).
