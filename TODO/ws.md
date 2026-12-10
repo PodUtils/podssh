@@ -5499,3 +5499,158 @@ role's features, `-D warnings`, clean. By hand, with `ECH strict` in a settings 
 --hysteria` to a named server says "ECH strict (FILE:1) sends no plain hello" (69), the same run with
 `PODSSH_ECH=strict` says the variable's words; `ping` to a relay host whose record could not be read says "ECH strict
 (FILE:1) sent no plain hello to relay.example.com" (pod-tls's words, fixed when the context is made, take the file's).
+
+# T-1285: Under `PODSSH_ECH=strict`, the smee.io road and `doctor`'s TLS reference and Piping Server lines send a plain hello
+
+**Source:** the twelfth outside black-box pass of T-809 (two testers with the debug binary of `main` at `d33169ed`; the documents alone; `relay serve` (with `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own (a chain that reads each ClientHello, refusals of CONNECT, a TLS-ending page) and a stand-in with no reverse road, on the loopback; the default relay briefly), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Through a proxy that reads each ClientHello: `PODSSH_ECH=strict podssh node NAME TARGET` and a client's `podssh ssh
+node://NAME` sent `sni=smee.io` with no ECH (four from the node, two from the client), and the node said it waits at
+smee.io; `PODSSH_ECH=strict podssh doctor` sent plain hellos to `github.com` (its TLS reference line), `ppng.io`,
+`piping.onrender.com` and `p.kokoro.serv00.net` (its Piping Server lines), and said `ok` for them. Each other road and
+line refused as strict says (the transit relay, croc, the DERP servers, the mailboxes, OpenTunnel).
+
+## Premise
+
+The tester's runs; the TLS of the smee.io road and of doctor's TLS reference and Piping checks, which do not take the sealed opener.
+
+## Approach
+
+Each TLS that podssh opens takes the rule of strict: the sealed opener, or a refusal with the strict line where its
+hello would be plain. A table of each TLS opener of the tree (a test that greps for `connect_over` and `tls::connect`
+outside the sealed opener, with a list of the ones that must stay and why) pins that no road is left out again.
+
+## Prove
+
+`cargo test -p podssh-cli --lib` with the table of TLS openers; by hand, the tester's chain proxy under strict: no `ech=False` hello.
+
+# T-1286: A proxy's page is still echoed where the CONNECT names the target: `--direct`, the direct and forwarder fallbacks
+
+**Source:** the twelfth outside black-box pass of T-809 (two testers with the debug binary of `main` at `d33169ed`; the documents alone; `relay serve` (with `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own (a chain that reads each ClientHello, refusals of CONNECT, a TLS-ending page) and a stand-in with no reverse road, on the loopback; the default relay briefly), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Through a proxy that refuses CONNECT with an HTML 403 or 405: `podssh ssh --direct`, the default relay's direct and
+forwarder fallbacks of `ssh` and of `proxy`, and `ssh --forwarder` say `the proxy P refused CONNECT github.com:22: 403
+Forbidden: <!DOCTYPE html>...` (the forwarder line four times). T-1274's rule holds on the relay's road and in `pipe`.
+
+## Premise
+
+The tester's runs; the lines of these roads do not pass through `podssh_ws::text::said` or `pages_said`.
+
+## Approach
+
+The same rule on each road's line of a proxy's refusal: the CONNECT to a target, to a forwarder, to a fallback; and a
+test over each road (`--direct`, a forwarder, the fallbacks) with the refusing proxy of T-1274's tests.
+
+## Prove
+
+`cargo test -p podssh-cli --test http_road_cli` (`proxy_pages`) extended to the direct road and the forwarders.
+
+# T-1287: A failed run ends on a line that is not its failure: a public node's list, a resume that does not go on, an ECH line with no connection
+
+**Source:** the twelfth outside black-box pass of T-809 (two testers with the debug binary of `main` at `d33169ed`; the documents alone; `relay serve` (with `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own (a chain that reads each ClientHello, refusals of CONNECT, a TLS-ending page) and a stand-in with no reverse road, on the loopback; the default relay briefly), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+1. `PODSSH_ECH=strict podssh ssh git@github.com` (and the run through a refusing proxy) ends on `podssh sends
+github.com:22 to a public VLESS or Trojan node from the public lists ... at raw.githubusercontent.com`, though nothing
+was sent; only `-v` gives why, and calls the list's host "the relay" (doctor does so for OpenTunnel and the DERP
+servers). 2. Under strict and through a TLS-ending page with `PODSSH_HTTP_ROAD=no`, `ssh` and `proxy` say "the
+resumable layer's first link failed (...): the session goes on with no resume", then fail (255, 77). 3. `doctor`'s ech
+line says `ok ... the read of its HTTPS record failed ... so a plain hello named it` where the CONNECT was refused and
+no hello went; the manual says `????` when no connection was made.
+
+## Premise
+
+The tester's runs; the last line of `ssh`'s race of fallbacks, the layer's first-link line (T-1281 item 6(a) holds only for one named host), and doctor's ech line.
+
+## Approach
+
+The end of a run names its failure, not the last road tried; a host that is not a relay is named by what it is; the
+layer's line is said only where the session goes on; doctor's ech line is `????` with no connection.
+
+## Prove
+
+`cargo test -p podssh-cli --lib` (the end line of the race, the layer's line, doctor's ech line) and the CLI tests of `ssh` under strict.
+
+# T-1288: Under ECH auto, each run pays a failed sealed hello again: about 3 s for each relay host where the way ends TLS
+
+**Source:** the twelfth outside black-box pass of T-809 (two testers with the debug binary of `main` at `d33169ed`; the documents alone; `relay serve` (with `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own (a chain that reads each ClientHello, refusals of CONNECT, a TLS-ending page) and a stand-in with no reverse road, on the loopback; the default relay briefly), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Through this host's proxy (which ends TLS), each sealed hello to a default relay host fails after about 3 s and a
+plain hello follows: `podssh ssh git@github.com` takes 4.1 to 4.6 s under auto and 0.92 s with `PODSSH_ECH=no`; `ping`
+4.08 s against 0.98 s. The memory of a failed sealed hello is kept for the run only, and the list is cached, so the
+cost comes back on every run; `ping`'s line says `TLS 83 ms` and nothing of ECH, even at `-v`.
+
+## Premise
+
+The tester's timings; pod-tls keeps a refusal for 5 minutes in the process, and T-1273's file keeps lists, not refusals.
+
+## Approach
+
+Keep a failed sealed hello of a name for a time in the file of ECH (as a miss is kept), so the next runs go plain at
+once; `ping` and `-v` say that the sealed hello failed and what it cost. Where the store is pod-tls's, ask podcrates.
+
+## Prove
+
+`cargo test -p podssh-ws --lib ech` (a failure kept and read back); by hand, two runs through a TLS-ending proxy: the second has no 3 s.
+
+# T-1290: The smaller lines of the twelfth outside pass on the relay's roads
+
+**Source:** the twelfth outside black-box pass of T-809 (two testers with the debug binary of `main` at `d33169ed`; the documents alone; `relay serve` (with `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own (a chain that reads each ClientHello, refusals of CONNECT, a TLS-ending page) and a stand-in with no reverse road, on the loopback; the default relay briefly), 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+1. Under strict, an NXDOMAIN of the HTTPS record is read again each run and not kept in `ech-lists.txt` (the manual
+says a miss is kept), and the line says the read "failed"; through a refusing proxy one `ssh` run made 99 CONNECTs to
+the 11 resolvers in 0.16 s.
+2. FILES omits `ech-lists.lock`, `serve/NAME.run`, `serve/NAME.lock`; `serve NAME` makes an empty `detached/`.
+3. `pipe`'s help says 77 for a proxy's refusal, where a 405 gives 69 (EXIT STATUS says a proxy's 403 or 407).
+4. `chat --irc SERVER --direct` under strict says "a TLS inside a relay stream cannot be sealed" with no relay stream.
+5. `ping` and `relay rank` say "the WebSocket upgrade failed: CONNECT through ..." where the CONNECT was refused.
+6. `relay rank`'s `client_leg_ms` equals `open_p50_ms` exactly; `--forget --relay-host X` forgets each target's rank
+   silently; a `relay-rank.json` of mode 0644 is said as "no rank is kept" and stays.
+7. The DNS carrier's failure says "the DNS carrier: FILE: the dns carrier: ..." and a second line "a stream that this
+   end did not start has one life".
+
+## Premise
+
+Each as the tester gave it; read the code of each before the change.
+
+## Approach
+
+Each line made true, or the manual moved to the code where the code is right; one table where a family shares a rule.
+
+## Prove
+
+`cargo test -p podssh-cli --lib` and the CLI tests of each item (`--test relay_rank`, `--test carrier_dns`, `--test http_road_cli`).

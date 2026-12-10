@@ -7848,6 +7848,17 @@ nothing (T-1279); the node's key under the working directory (T-1280); and small
 prove: a sealed hello that succeeds (this host's proxy ends TLS), real Hysteria and TUIC servers, `net invite` and
 `join`, the DNS carrier against a node, Windows.
 
+2026-12-10, item 3, a twelfth outside pass (two agents with the debug binary of `main` at `d33169ed`, after the fixes of
+the eleventh; the documents alone; the loopback, proxies of their own, the default relay briefly; 20 and 9 minutes):
+the fixes of the eleventh pass held where it looked (each relay opener under strict, the ECH file's second run, a
+proxy's page on the relay's road, a node at a host with no reverse road, ConnectTimeout, `status` with a bad word),
+and files and sessions (`cp`, `mv`, `scp`, `sftp`, `edit`, `session`, `--detach`, `job`, `run`, `each`, `mux`,
+`play`) matched the manual with no byte lost. No panic, no hang, no secret shown. Findings: the smee.io road and
+doctor's TLS reference and Piping lines send a plain hello under strict (T-1285, P1); a proxy's page where the CONNECT
+names the target (T-1286); a run that ends on a line not its failure (T-1287); a failed sealed hello paid again each
+run (T-1288); the DERP road's 6 s against the manual's 15 (T-1289); smaller lines (T-1290, T-1291). What it does not
+prove: the pairing fallbacks under strict (third parties), QUIC under strict, a 407, Windows.
+
 # T-820: podssh's copies of shared code, as podcrates named them (COORD-131)
 
 **Source:** PodUtils/podcrates#221 (COORD-131, 2026-11-17, to all): the owner's ruling "Shared code" and podcrates'
@@ -9593,3 +9604,42 @@ tester missed. Item 6(b), the strict line where the settings file chose strict, 
 Measured: `cargo test --workspace --no-fail-fast` on the batch of T-1276, T-1277, T-1279, T-1280 and T-1281: 5,251 passed; of the 6 that failed, four are T-1226's and two were repaired before the push (a sentence of the manual, a line of `io_error_lines`' table), then `cargo test -p podssh-cli --lib` (1,722) and `--test io_error_lines` (6) passed; clippy of the workspace with `-D warnings` clean; among them `--test status`, `--test relay_rank`, `--test relay`, `--test net_policy_test`,
 `--test net_policy`. Asked of podcrates in this batch's COORD issue: the word `samples` of pod-relay's `order_now`
 with no timings (item 1).
+
+# T-1291: The smaller lines of the twelfth outside pass on files and sessions
+
+**Source:** the twelfth outside black-box pass of T-809 (two testers with the debug binary of `main` at `d33169ed`; the documents alone; `relay serve` (with `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own (a chain that reads each ClientHello, refusals of CONNECT, a TLS-ending page) and a stand-in with no reverse road, on the loopback; the default relay briefly), 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+1. `podssh each` with a closed stdout (EPIPE, `| head -c0`, `>&-`) exits 0 and says nothing; its help says one line and
+74 (`> /dev/full` gives them).
+2. `job log --follow --jsonl --timeout 4s` on a running job prints `{"event":"end","state":null,"status":null}` before
+75, though the job has not ended.
+3. A copy that fails after its first byte keeps no temporary file and names none when the source changed while read
+(66) or the disk filled (73); the manual says it keeps it and names it with its record (SIGINT and SIGKILL do).
+4. `cp -r --delete` deletes a stale `NAME~` without `-b`; `-b`'s text says "--delete never deletes such a name".
+5. `cp a 'host:~/x'` says "~/x: no such directory: ~/" (73); OpenSSH expands `~`; the manual says nothing of it.
+6. The progress line of one file said "1 of 2 files" during a restart from byte 0.
+7. `podssh run` with a file of a name that is not UTF-8 in the project ends 255 before the command, where `--dry-run`
+says `skip ... not UTF-8` and 0.
+8. `podssh ssh -P 2222` says "-P 2222 is a Tag ... For a port use -p." and goes on to port 22.
+9. A file's name with control bytes reaches the terminal raw in `cp`'s lines and `sftp ls` (OpenSSH's sftp escapes it).
+10. `podssh play --speed 1e-12` waits with no word (1e-30 gives 64).
+11. `mux check` right after the server was killed said `running` once for a mux that was ending.
+
+## Premise
+
+Each as the tester gave it; read the code of each before the change.
+
+## Approach
+
+Each line made true, or the manual moved to the code where the code is right; item 9 escapes control bytes in names as `ssh` escapes a server's text; item 8 refuses `-P` where a port is meant (64), or says the port it takes.
+
+## Prove
+
+`cargo test -p podssh-cli --lib` and the CLI tests of each item (`--test each`, `--test job`, `--test cp`, `--test sftp`, `--test run`).

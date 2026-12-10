@@ -9840,3 +9840,32 @@ tree) no longer stops the search, and the key is made in the first writable plac
 components keep in: repaired). As uid 65534 (`setpriv`), the test binary passed whole, its directory of mode 000 among
 them; planted (the filter taken out), that test fails as uid 65534. The cause is pod-identity's `load_split`, which
 stops at any refusal of a read: its ask is in the COORD issue of this batch.
+
+# T-1289: The DERP road waits 6 s for a stopped node, where the manual says 15 s, and no answer of "not here" comes
+
+**Source:** the twelfth outside black-box pass of T-809 (two testers with the debug binary of `main` at `d33169ed`; the documents alone; `relay serve` (with `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own (a chain that reads each ClientHello, refusals of CONNECT, a TLS-ending page) and a stand-in with no reverse road, on the loopback; the default relay briefly), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`podssh ssh --derp-server relay.test:PORT root@derp:TICKET` to a stopped node ends in 6 s, with `ConnectTimeout=30`
+too, where the manual says the road waits 15 s; the DERP server knew the node was down (`derp: the node key ... is
+down`), but no "not there" answer came, so the client waited.
+
+## Premise
+
+The tester's run; pod-derp's limit of 6 s for each server beside T-1263's bound of 15 s, and the relay role's DERP server's answer to a packet for a node that is down.
+
+## Approach
+
+The manual says what the code does (6 s for each server, 15 s across them), or the code takes the 15 s; the relay
+role's DERP server answers "not here" for a node it knows is down, so the client ends at once (a fix of the role, told
+to COORD-169).
+
+## Prove
+
+`cargo test -p podssh-cli --test derp_road` (`derp_bound`): a stopped node with one server, the time and the line.

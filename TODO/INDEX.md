@@ -62,29 +62,29 @@ repository and CI).
 
 ## Counts
 
-**1215 entries: 1 open, 18 partial, 24 blocked, 1172 done.**
+**1222 entries: 8 open, 18 partial, 24 blocked, 1172 done.**
 **1214 entries: 2 open, 18 partial, 24 blocked, 1170 done.**
 **1201 entries: 2 open, 18 partial, 24 blocked, 1157 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 0 | 4 | 6 | 163 | 173 |
-| P2 | 0 | 11 | 7 | 450 | 468 |
-| P3 | 1 | 3 | 11 | 555 | 570 |
-| **All** | 1 | 18 | 24 | 1172 | 1215 |
-| P1 | 0 | 4 | 6 | 163 | 173 |
-| P2 | 0 | 11 | 7 | 450 | 468 |
-| P3 | 1 | 3 | 11 | 555 | 570 |
-| **All** | 1 | 18 | 24 | 1172 | 1215 |
-| P1 | 0 | 4 | 6 | 163 | 173 |
-| P2 | 0 | 11 | 7 | 450 | 468 |
-| P3 | 1 | 3 | 11 | 555 | 570 |
-| **All** | 1 | 18 | 24 | 1172 | 1215 |
-| P1 | 0 | 4 | 6 | 163 | 173 |
-| P2 | 0 | 11 | 7 | 450 | 468 |
-| P3 | 1 | 3 | 11 | 555 | 570 |
-| **All** | 1 | 18 | 24 | 1172 | 1215 |
+| P1 | 1 | 4 | 6 | 163 | 174 |
+| P2 | 4 | 11 | 7 | 450 | 472 |
+| P3 | 3 | 3 | 11 | 555 | 572 |
+| **All** | 8 | 18 | 24 | 1172 | 1222 |
+| P1 | 1 | 4 | 6 | 163 | 174 |
+| P2 | 4 | 11 | 7 | 450 | 472 |
+| P3 | 3 | 3 | 11 | 555 | 572 |
+| **All** | 8 | 18 | 24 | 1172 | 1222 |
+| P1 | 1 | 4 | 6 | 163 | 174 |
+| P2 | 4 | 11 | 7 | 450 | 472 |
+| P3 | 3 | 3 | 11 | 555 | 572 |
+| **All** | 8 | 18 | 24 | 1172 | 1222 |
+| P1 | 1 | 4 | 6 | 163 | 174 |
+| P2 | 4 | 11 | 7 | 450 | 472 |
+| P3 | 3 | 3 | 11 | 555 | 572 |
+| **All** | 8 | 18 | 24 | 1172 | 1222 |
 
 ## Entries
 
@@ -1305,3 +1305,10 @@ repository and CI).
 | [T-1282](ws.md) | P3 | S | M10 | defect | done | Under `PODSSH_ECH=strict`, `chat --irc`'s TLS to the IRC server and `doctor`'s cleartext line keep their old ways |
 | [T-1283](relay.md) | P1 | S | M10 | defect | done | The relay role's DERP over WebSocket sent messages of up to 64 KiB, which Tailscale's client refuses above 32 KiB |
 | [T-1284](ws.md) | P3 | S | M10 | defect | done | The strict lines name `PODSSH_ECH=strict` where the settings file chose strict |
+| [T-1285](ws.md) | P1 | S | M10 | defect | open | Under `PODSSH_ECH=strict`, the smee.io road and `doctor`'s TLS reference and Piping Server lines send a plain hello |
+| [T-1286](ws.md) | P2 | S | M10 | defect | open | A proxy's page is still echoed where the CONNECT names the target: `--direct`, the direct and forwarder fallbacks |
+| [T-1287](ws.md) | P2 | S | M10 | defect | open | A failed run ends on a line that is not its failure: a public node's list, a resume that does not go on, an ECH line with no connection |
+| [T-1288](ws.md) | P2 | S | M10 | defect | open | Under ECH auto, each run pays a failed sealed hello again: about 3 s for each relay host where the way ends TLS |
+| [T-1289](serve.md) | P2 | S | M10 | defect | open | The DERP road waits 6 s for a stopped node, where the manual says 15 s, and no answer of "not here" comes |
+| [T-1290](ws.md) | P3 | S | M10 | chore | open | The smaller lines of the twelfth outside pass on the relay's roads |
+| [T-1291](repo.md) | P3 | S | M10 | chore | open | The smaller lines of the twelfth outside pass on files and sessions |
