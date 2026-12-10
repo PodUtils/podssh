@@ -324,6 +324,30 @@ fn a_cut_answer_and_a_wrong_key_each_end_in_one_line_and_69() {
     }
 }
 
+/// `ConnectTimeout` of `ssh` bounds the carrier's handshake (T-1278): a
+/// resolver that reads each query and never answers held the road for its own
+/// 20 s; with `-o ConnectTimeout=3` the line says 3 s and which bound it was,
+/// and the exit is 255, as `ssh` ends a bound of its own.
+#[test]
+fn connect_timeout_bounds_the_handshake_of_the_carrier_for_ssh() {
+    let home = scratch("dns-bound");
+    let _scratch = Scratch(home.clone());
+    let silent = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let listen: SocketAddr = format!("127.0.0.1:{}", free_port()).parse().unwrap();
+    let node_pub = Identity::from_seed(&NODE_SEED).public().hex();
+    let (_, client_file) = files(&home, listen, silent.local_addr().unwrap(), &node_pub, "");
+    let args: Vec<&str> = vec![
+        "ssh", "--carrier", &client_file, "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "node://tester@box", "true",
+    ];
+    let started = Instant::now();
+    let (code, _, err) = run_with(live_harness::command(&home, &args), Vec::new(), LIMIT);
+    assert_eq!(code, Some(255), "{err}");
+    let want = "the handshake did not finish within 3 s (ConnectTimeout)";
+    assert!(err.lines().any(|l| l.starts_with("podssh: the DNS carrier: ") && l.contains(want)), "{err}");
+    assert!(started.elapsed() < Duration::from_secs(15), "the bound, not the road's 20 s, ended it: {err}");
+    drop(silent);
+}
+
 /// Q107's bound: a file that asks more than 20 queries a second, or more
 /// than 8 in flight, is 78 at either end, before anything is sent or bound.
 #[test]

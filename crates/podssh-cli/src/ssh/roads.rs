@@ -111,6 +111,8 @@ struct Roads<'a> {
     pair: Option<&'a OperatorConfig<'a>>,
     /// The DERP road's dialer, and whether the user gave its ticket.
     derp: Option<(Dialer, bool)>,
+    /// The bound of its wait, which ConnectTimeout may set (T-1278).
+    derp_bound: super::derp::wait::Bound,
     /// The OpenTunnel road's dialer, and whether the user gave its name.
     opentunnel: Option<(podssh_relay::opentunnel::Dialer, bool)>,
     /// The transit relay's dialer, under the pair's token (T-436).
@@ -160,7 +162,8 @@ impl<'a> Roads<'a> {
         if let Some((dialer, asked)) = &self.derp {
             // A kept ticket is the fallback: only when each road before it failed.
             let start = if *asked { Start::After(HEAD_START) } else { Start::WhenAllFailed };
-            list.push((start, Box::pin(async move { super::derp::wait::first(dialer).await.map(Road::Derp) })));
+            let bound = self.derp_bound;
+            list.push((start, Box::pin(async move { super::derp::wait::first(dialer, bound).await.map(Road::Derp) })));
             kinds.push(Kind::Derp);
         }
         if let Some((dialer, asked)) = &self.opentunnel {
@@ -291,8 +294,9 @@ where
     // handshake that does not finish (T-588).
     let channel_runs = channel.is_some();
     let member = member.map(|member| member.proving(channel.as_ref().map(|c| c.identity.clone())));
+    let derp_bound = super::derp::wait::Bound::of(raced.derp.as_ref().and_then(|road| road.connect));
     let derp = match &raced.derp {
-        Some(road) => match super::derp::dialer(&road.ticket, &road.servers, trust, &log, &shown) {
+        Some(road) => match super::derp::dialer(&road.ticket, &road.servers, trust, &log, &shown, derp_bound) {
             Ok(dialer) => Some((dialer, road.asked)),
             Err(why) => return hand(not_reached(&why, sysexits::EX_CONFIG)).await,
         },
@@ -343,6 +347,7 @@ where
         iroh,
         pair,
         derp,
+        derp_bound,
         opentunnel,
         transit,
         piping,

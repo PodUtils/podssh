@@ -78,6 +78,7 @@ pub(super) struct Ask<'a> {
     pub jumps: usize,
     pub family: Option<u8>,
     pub forward: bool,
+    pub connect_timeout: Option<u64>,
 }
 
 /// The roads of a `node://NAME` destination, each checked before anything
@@ -98,6 +99,7 @@ pub(super) fn resolved(r: &Ask<'_>, env: &Env, typed: bool) -> Result<Transport,
     // refused in its words first, and a fault of its file keeps its code.
     super::carried::flags(r.args)
         .map_err(|e| Refusal { message: format!("{SCHEME}{}: {}", r.label, e.message), code: e.code })?;
+    let derp = super::derp::race(r.args, r.connect_timeout)?;
     crate::node_transit::check()?; // PODSSH_TRANSIT (T-436), before anything connects
     let opentunnel = super::opentunnel::race(r.args)?;
     // The Pinggy road's name (T-548), kept for the race of this run.

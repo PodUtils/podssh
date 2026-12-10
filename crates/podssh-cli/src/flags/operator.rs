@@ -67,3 +67,26 @@ pub const TIMEOUT: FlagRow = optional(row(None, "timeout", Some("DURATION"), Fla
 /// `--timeout` of `pipe` (T-613).
 pub const PIPE_TIMEOUT: FlagRow = optional(row(None, "timeout", Some("DURATION"), FlagKind::Supported,
     "node:, relay: and ssh:: another name of --ConnectTimeout, as a duration (30s, 2m, 1h) rounded up to whole seconds, a day at most; --ConnectTimeout wins when both are given; never required (default: env PODSSH_TIMEOUT, for a node: or relay: side of a pipe that does not listen)", None));
+
+#[cfg(test)]
+mod tests {
+    use super::super::VERBS;
+
+    /// A row that says it is another name of `--X` sits in a command that
+    /// takes `--X` (T-1278: `ssh`'s help named a `--timeout` that `ssh` does
+    /// not take); `ssh` takes `--ConnectTimeout` and no `--timeout`.
+    #[test]
+    fn a_help_names_only_the_flags_of_its_own_command() {
+        for verb in VERBS {
+            let takes = |name: &str| verb.flags.iter().any(|row| row.long == name);
+            for row in verb.flags {
+                let Some(rest) = row.help.split("another name of --").nth(1) else { continue };
+                let named = rest.split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or_default();
+                assert!(takes(named), "{} --{}: names --{named}, which it does not take", verb.name, row.long);
+            }
+        }
+        let ssh = VERBS.iter().find(|verb| verb.name == "ssh").expect("the ssh verb");
+        assert!(ssh.flags.iter().any(|row| row.long == "ConnectTimeout"));
+        assert!(!ssh.flags.iter().any(|row| row.long == "timeout"), "ssh takes no --timeout");
+    }
+}

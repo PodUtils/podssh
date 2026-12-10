@@ -39,6 +39,17 @@ pub fn is_derp(destination: &str) -> bool {
     host.strip_prefix(SCHEME).is_some_and(|rest| !rest.is_empty() && !rest.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// A ticket as the node's line prints it, `derp:...`, or pasted after
+/// `derp:` again (T-1278): the repeated scheme is taken as the one. A user
+/// copies the whole word, and its meaning is clear, so no refusal.
+pub(crate) fn parse_ticket(word: &str) -> Result<Ticket, String> {
+    let once = match word.strip_prefix(SCHEME) {
+        Some(rest) if rest.starts_with(SCHEME) => rest,
+        _ => word,
+    };
+    Ticket::parse(once)
+}
+
 /// A DERP destination: the user, the ticket, the name of the node in the
 /// messages and the known hosts, and the route of the node (T-089).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,7 +78,7 @@ pub fn destination(text: &str) -> Result<Option<Destination>, String> {
         }
         None => (named, None),
     };
-    let ticket = Ticket::parse(word)?;
+    let ticket = parse_ticket(word)?;
     let node = shown(&ticket);
     let shown = route.as_ref().map_or_else(|| node.clone(), |r| format!("{node}/{r}"));
     Ok(Some(Destination { user, ticket, shown, route }))
@@ -137,6 +148,9 @@ pub struct Race {
     pub ticket: Option<Ticket>,
     pub servers: Vec<Server>,
     pub fallback: bool,
+    /// The run's `ConnectTimeout`, when one was given: it bounds the road's
+    /// wait when it is under the road's own (T-1278).
+    pub connect: Option<std::time::Duration>,
 }
 
 /// The DERP road of one run to a node: its ticket, the servers in the
@@ -146,6 +160,8 @@ pub struct Road {
     pub ticket: Ticket,
     pub servers: Vec<Server>,
     pub asked: bool,
+    /// The race's `ConnectTimeout`, for the bound of the wait.
+    pub connect: Option<std::time::Duration>,
 }
 
 impl Race {
@@ -159,20 +175,21 @@ impl Race {
             None => return None,
         };
         let servers = servers::for_client_in(&ticket.server, &self.servers);
-        Some(Road { ticket, servers, asked })
+        Some(Road { ticket, servers, asked, connect: self.connect })
     }
 }
 
 /// `--derp-ticket` and `--derp-server` of a `node://NAME` destination, and
 /// `PODSSH_DERP`, checked before anything connects.
-pub(super) fn race(args: &SshArgs) -> Result<Race, Refusal> {
+pub(super) fn race(args: &SshArgs, connect: Option<u64>) -> Result<Race, Refusal> {
     let ticket = match &args.derp_ticket {
-        Some(text) => Some(Ticket::parse(text).map_err(|why| Refusal::usage(format!("--derp-ticket: {why}")))?),
+        Some(text) => Some(parse_ticket(text).map_err(|why| Refusal::usage(format!("--derp-ticket: {why}")))?),
         None => None,
     };
     let servers = servers(args.derp_server.as_deref())?;
     let fallback = crate::node_derp::fallback_on()?;
-    Ok(Race { ticket, servers, fallback })
+    let connect = connect.map(std::time::Duration::from_secs);
+    Ok(Race { ticket, servers, fallback, connect })
 }
 
 /// The file of the ticket kept under `label`, in the cache.
@@ -193,7 +210,8 @@ pub(crate) fn kept(label: &str) -> Option<Ticket> {
 }
 
 /// A dialer of the node of `ticket` over `servers`, through the proxy of the
-/// environment, each link in pod-derp's bound of [`wait::FIRST_ANSWER`]; its
+/// environment, each link in pod-derp's bound of `bound` (the road's own
+/// [`wait::FIRST_ANSWER`], or `ConnectTimeout` when it is the smaller); its
 /// lines, each server missed among them, go to `-v` under `shown`.
 pub(crate) fn dialer(
     ticket: &Ticket,
@@ -201,13 +219,14 @@ pub(crate) fn dialer(
     trust: &Trust,
     log: &Arc<Log>,
     shown: &str,
+    bound: wait::Bound,
 ) -> Result<Dialer, String> {
     let say: derp::Say = {
         let (log, shown) = (log.clone(), shown.to_string());
         Arc::new(move |line: String| log.verbose(&format!("{shown}: {line}")))
     };
     let dial = dial::tls(trust.clone(), ProxyChoice::FromEnvironment);
-    wait::bounded(ticket, servers, dial, say, wait::FIRST_ANSWER)
+    wait::bounded(ticket, servers, dial, say, bound.limit)
 }
 
 /// SSH over the DERP road to the node of `ticket`, trying `servers` in turn.
@@ -234,7 +253,10 @@ pub(super) async fn connect(
         }
     };
     let me = channel.as_ref().map(|c| c.identity.clone());
-    let dialer = match dialer(ticket, servers, trust, &log, &shown) {
+    // ConnectTimeout is always set here (60 s by default), so the line says
+    // so when the road's own bound is the shorter.
+    let bound = wait::Bound::of(Some(opts.connect_timeout));
+    let dialer = match dialer(ticket, servers, trust, &log, &shown, bound) {
         Ok(dialer) => dialer,
         Err(why) => {
             log.error(&format!("{shown}: {why}"));
@@ -245,7 +267,7 @@ pub(super) async fn connect(
     log.verbose(&format!("connecting to {shown} over the DERP road, through {}", through.join(", then ")));
     // The node's first answer, in the dialer's bound: an offline node never
     // fails a link at once, so the run would wait with no line.
-    let first = match wait::first(&dialer).await {
+    let first = match wait::first(&dialer, bound).await {
         Ok(link) => link,
         Err(why) => {
             log.error(&format!("{shown}: the DERP road: {why}"));
@@ -313,12 +335,15 @@ pub(super) async fn connect(
 /// The stream to the node of `ticket` over the DERP road, for a command
 /// whose SSH runs on a stream (`each`, `job`, `run`, T-782): a task carries
 /// the session in the layer, as [`connect`] does, and says why when the
-/// carriage fails; SSH then sees its stream end.
+/// carriage fails; SSH then sees its stream end. `connect` is the run's
+/// `ConnectTimeout`, which bounds the wait for the node when it is the
+/// smaller.
 pub(crate) async fn reach(
     ticket: &Ticket,
     servers: &[Server],
     trust: &Trust,
     ask: &crate::channel::Ask,
+    connect: std::time::Duration,
     log: &Arc<Log>,
 ) -> Result<super::transport::Reached, super::transport::NotReached> {
     let shown = shown(ticket);
@@ -329,12 +354,13 @@ pub(crate) async fn reach(
         .operator(crate::channel::Expect::Ticket(ticket.node), &say_line)
         .map_err(|why| not(why, crate::exitmap::sysexits::EX_CONFIG))?;
     let me = channel.as_ref().map(|c| c.identity.clone());
-    let dialer =
-        dialer(ticket, servers, trust, log, &shown).map_err(|why| not(why, crate::exitmap::sysexits::EX_USAGE))?;
+    let bound = wait::Bound::of(Some(connect));
+    let dialer = dialer(ticket, servers, trust, log, &shown, bound)
+        .map_err(|why| not(why, crate::exitmap::sysexits::EX_USAGE))?;
     let through: Vec<String> = dialer.servers().iter().map(ToString::to_string).collect();
     log.verbose(&format!("connecting to {shown} over the DERP road, through {}", through.join(", then ")));
     // As `connect`: the node's first answer in the dialer's bound, before SSH.
-    let first = match wait::first(&dialer).await {
+    let first = match wait::first(&dialer, bound).await {
         Ok(link) => link,
         Err(why) => {
             dialer.close().await;
@@ -404,5 +430,20 @@ mod tests {
         assert_eq!(destination("example.org").unwrap(), None);
         assert!(destination("derp:notaticket").is_err());
         assert!(destination(&format!("@{text}")).is_err(), "an empty user");
+    }
+
+    /// The node's line prints `derp:...`, and a user pastes it after `derp:`
+    /// again (T-1278): the repeated scheme reads as one, in the destination
+    /// and in `--derp-ticket`; a third is no ticket.
+    #[test]
+    fn a_ticket_pasted_after_the_scheme_again_reads_as_the_ticket() {
+        let text = ticket().to_string();
+        assert_eq!(parse_ticket(&text).unwrap(), ticket());
+        assert_eq!(parse_ticket(&format!("derp:{text}")).unwrap(), ticket());
+        assert!(parse_ticket(&format!("derp:derp:{text}")).is_err(), "only one repeat is taken");
+        let once = destination(&format!("tester@{text}")).unwrap().unwrap();
+        let twice = destination(&format!("tester@derp:{text}/web")).unwrap().unwrap();
+        assert_eq!(twice.ticket, once.ticket);
+        assert_eq!(twice.shown, format!("{}/web", once.shown));
     }
 }

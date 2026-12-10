@@ -367,3 +367,22 @@ fn a_refusal_of_a_setting_names_its_line_and_a_client_reads_it_as_78() {
         assert!(String::from_utf8_lossy(&err).contains("podssh ssh: --carrier dns:"), "{line}");
     }
 }
+
+/// `ConnectTimeout` of `ssh` and its kin bounds the client's handshake when
+/// it is under the road's own 20 s (T-1278), and a line past the road's own
+/// limit says that ConnectTimeout was no shorter: one table of the limits and
+/// of the words.
+#[test]
+fn connect_timeout_takes_the_handshake_when_it_is_under_the_roads_own_limit() {
+    let secs = |n| Some(Duration::from_secs(n));
+    let table = [(None, None), (secs(1), secs(1)), (secs(19), secs(19)), (secs(20), None), (secs(60), None)];
+    for (connect, limit) in table {
+        assert_eq!(connect_limit(connect), limit, "{connect:?}");
+    }
+    let line = || "handshake: no answer".to_string();
+    let own = tagged(secs(60), Duration::from_secs(20), line());
+    assert!(own.ends_with("(the carrier's own limit of 20 s; ConnectTimeout is 60 s)"), "{own}");
+    assert_eq!(tagged(secs(60), Duration::from_secs(2), line()), line(), "a failure before the limit is its own");
+    assert_eq!(tagged(None, Duration::from_secs(20), line()), line(), "no ConnectTimeout, nothing to say");
+    assert_eq!(tagged(secs(3), Duration::from_secs(20), line()), line(), "the bound of 3 s was the end");
+}

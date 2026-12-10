@@ -286,6 +286,7 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
         jumps: jump.len(),
         family,
         forward: matches!(request, Request::StdioForward(_)),
+        connect_timeout: settings.connect_timeout,
     };
     let transport = if let Some((_, label, route)) = &node {
         super::node::resolved(&ask(label, route.as_deref()), env, destination.starts_with(super::node::SCHEME))?
