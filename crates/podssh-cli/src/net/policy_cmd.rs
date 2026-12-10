@@ -11,8 +11,8 @@ use serde_json::{json, Map, Value};
 
 use super::doc::{Doc, Member, MAX_DOC};
 use super::policy::{self, Want};
-use super::{policy_diff, policy_ssh};
 use super::{held, summary, NetArgs};
+use super::{policy_diff, policy_ssh};
 use crate::exitmap::sysexits;
 use crate::relay_settings::Refusal;
 
