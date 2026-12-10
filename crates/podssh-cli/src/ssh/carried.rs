@@ -207,13 +207,13 @@ mod tests {
         ];
         for (flag, args) in given {
             let why = flags(&args).unwrap_err();
-            assert!(why.starts_with(&format!("{flag} does not go with --carrier")), "{flag}: {why}");
+            assert!(why.message.starts_with(&format!("{flag} does not go with --carrier")), "{flag}: {why:?}");
         }
         // The exit at the other end of the stream takes it (T-614).
         assert!(flags(&SshArgs { exit: Some("gw".into()), ..base() }).is_ok(), "--exit goes with --carrier");
         for bad in ["stdio", "-", "tcp:127.0.0.1:22"] {
             let why = flags(&args(Some(bad))).unwrap_err();
-            assert!(why.starts_with(&format!("--carrier {bad}")), "{bad}: {why}");
+            assert!(why.message.starts_with(&format!("--carrier {bad}")), "{bad}: {why:?}");
         }
     }
 }
