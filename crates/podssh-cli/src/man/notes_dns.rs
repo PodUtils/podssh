@@ -4,7 +4,8 @@
 
 /// The note of `podssh doctor --dns-zone ZONE`.
 pub(super) const DOCTOR: &str = "With --dns-zone ZONE, the section dns asks whether a resolver passes a TXT query \
-     for a zone of your own, as the DNS road needs. The resolver is --dns-server ADDR, else the first nameserver of \
+     for a zone of your own, as the DNS road needs. ZONE follows the file's rule: two labels at least, none that \
+     starts or ends with -. The resolver is --dns-server ADDR, else the first nameserver of \
      /etc/resolv.conf. First a UDP socket is opened toward it, which sends nothing. Where the host refuses UDP, the \
      line dns resolver says so, and nothing is sent. Then two queries go, each for a random name under ZONE, so \
      that no cache answers. The first has an OPT record of EDNS0 of 1232 bytes, the second none; each waits 3 s. \

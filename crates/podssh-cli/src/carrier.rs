@@ -77,6 +77,9 @@ pub(crate) fn for_a_client(text: &str, why: &str) -> Result<Found, Refusal> {
     if found == Found::Stream(Address::Stdio) {
         return Err(Refusal::usage(format!("--carrier {text}: {why}; name fd:N or exec:CMD")));
     }
+    if let Found::Dns(spec) = &found {
+        crate::carrier_dns::for_client(spec)?;
+    }
     Ok(found)
 }
 
