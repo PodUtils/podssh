@@ -49,6 +49,20 @@ fn a_policy_is_tested_diffed_and_set_only_when_its_cases_hold() {
         "{out}"
     );
 
+    // test: an unknown member is a false case with its line, the cases after
+    // it still run, and a file with no case is refused (T-1281).
+    let ghost = write(
+        "ghost.json",
+        r#"{"expect": [{"from": "ghost", "to": "lab", "want": "allow"}, {"from": "ci", "to": "lab", "want": "allow"}]}"#,
+    );
+    let (rc, out, _) = says(&["net", "policy", "test", &ghost]);
+    assert_eq!(rc, 65, "{out}");
+    assert!(out.starts_with("FAIL\tghost -> lab: allow, no answer: FROM ghost") && out.contains("ok\tci -> lab"), "{out}");
+    let empty = write("empty.json", r#"{"expect": []}"#);
+    let (rc, _, err) = says(&["net", "policy", "test", &empty]);
+    assert_eq!(rc, 65, "{err}");
+    assert!(err.contains("holds no case"), "{err}");
+
     // diff: against itself, nothing; with the tag's line deleted, ci -> lab narrowed.
     let (rc, out, _) = says(&["net", "policy", "diff", &policy]);
     assert!(rc == 0 && out.starts_with("0 widened, 0 narrowed"), "{out}");

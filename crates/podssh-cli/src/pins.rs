@@ -15,6 +15,25 @@ pub const PINS_ENV: &str = "PODSSH_RELAY_ADDR";
 /// Parse the flag and the environment and install the pins for this process.
 /// A bad flag is a usage error, a bad variable a configuration error.
 pub fn apply(flag: Option<&str>) -> Result<(), Refusal> {
+    let mut faults = Vec::new();
+    install(flag, &mut faults)?;
+    faults.into_iter().next().map_or(Ok(()), Err)
+}
+
+/// [`apply`] for `podssh status`, which reports and does not refuse: a bad
+/// word of a road's variable (`PODSSH_ECH`, `PODSSH_HTTP_ROAD`,
+/// `PODSSH_RELAY_LAYER`) comes back as a line, with the default in its
+/// place, and the status goes on (T-1281). A fault of the flag or of the
+/// settings file is still a refusal.
+pub fn apply_for_status(flag: Option<&str>) -> Result<Vec<String>, Refusal> {
+    let mut faults = Vec::new();
+    install(flag, &mut faults)?;
+    Ok(faults.into_iter().map(|refusal| refusal.message).collect())
+}
+
+/// What `apply` does; the faults of the words of the roads' variables are
+/// collected, each with its default in force, so that the caller picks.
+fn install(flag: Option<&str>, faults: &mut Vec<Refusal>) -> Result<(), Refusal> {
     let file = crate::settings::here();
     file.check()?;
     let mut pins = match flag {
@@ -31,12 +50,15 @@ pub fn apply(flag: Option<&str>) -> Result<(), Refusal> {
     podssh_ws::resolve::set_pins(pins);
     // Encrypted Client Hello: the variable's or the file's word, else auto
     // (T-642, T-1173).
-    podssh_ws::ech::set_choice(ech_choice(file)?);
+    podssh_ws::ech::set_choice(ech_choice(file).unwrap_or_else(|refusal| {
+        faults.push(refusal);
+        Choice::Auto
+    }));
     // The lists that it read, kept across runs in the cache (T-1266).
     podssh_ws::ech::keep_in(podssh_relay::cache::candidate_dirs());
     // The words of the roads' variables, read here and not where a road is
     // taken, so that a bad one is 78 before anything dials (T-1260).
-    road_words()?;
+    faults.extend(road_words());
     // The addresses that carried a session, which the dialer asks after the
     // system resolver fails (T-344), and the TLS groups that servers took.
     podssh_relay::addresses::install();
@@ -67,10 +89,9 @@ fn ech_choice(file: &crate::settings::Defaults) -> Result<Choice, Refusal> {
 /// The variables of the roads whose words are checked before any connection:
 /// each one the manual gives a configuration error (78) for another word,
 /// and that a road would otherwise read late, after the relay hosts failed.
-fn road_words() -> Result<(), Refusal> {
-    crate::http_road::asked(std::env::var(crate::http_road::ENV).ok().as_deref()).map_err(Refusal::config)?;
-    crate::relay_layer::asked_here()?;
-    Ok(())
+fn road_words() -> Vec<Refusal> {
+    let road = crate::http_road::asked(std::env::var(crate::http_road::ENV).ok().as_deref()).map_err(Refusal::config);
+    [road.err(), crate::relay_layer::asked_here().err()].into_iter().flatten().collect()
 }
 
 /// The record of the keys that hosts took, a private file of the cache as

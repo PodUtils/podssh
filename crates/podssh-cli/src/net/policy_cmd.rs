@@ -102,19 +102,26 @@ fn expectations(doc: &Doc, value: &Value, file: &str, out: &mut dyn Write) -> Re
     let cases = policy_diff::cases(value).map_err(|why| data(format!("{file}: {why}")))?;
     let mut failed = 0;
     for case in &cases {
-        let (member, want) = (member_named(doc, &case.from)?, wanted(doc, &case.to)?);
-        let answer = policy::check(doc, member, want);
-        let (word, why) = match &answer {
-            Ok(why) => ("allow", why),
-            Err(why) => ("refuse", why),
-        };
-        let ok = answer.is_ok() == case.allow;
-        failed += usize::from(!ok);
         let expected = if case.allow { "allow" } else { "refuse" };
         let note = case.note.as_deref().map(|n| format!(" ({n})")).unwrap_or_default();
+        // A name that is no member makes its case false with its line, as
+        // the cases after it still run (T-1281): one typing error hides none.
+        let answer = member_named(doc, &case.from)
+            .and_then(|member| Ok((member, wanted(doc, &case.to)?)))
+            .map(|(member, want)| policy::check(doc, member, want));
+        let (ok, line) = match &answer {
+            Ok(answer) => {
+                let (word, why) = match answer {
+                    Ok(why) => ("allow", why),
+                    Err(why) => ("refuse", why),
+                };
+                (answer.is_ok() == case.allow, format!("{expected}{note}, the policy says {word}: {why}"))
+            }
+            Err(refusal) => (false, format!("{expected}{note}, no answer: {}", refusal.message)),
+        };
+        failed += usize::from(!ok);
         let status = if ok { "ok" } else { "FAIL" };
-        let _ =
-            writeln!(out, "{status}\t{} -> {}: {expected}{note}, the policy says {word}: {why}", case.from, case.to);
+        let _ = writeln!(out, "{status}\t{} -> {}: {line}", case.from, case.to);
     }
     Ok(failed)
 }
@@ -150,6 +157,15 @@ fn member_named<'a>(doc: &'a Doc, word: &str) -> Result<&'a Member, Refusal> {
     by_key.ok_or_else(|| Refusal::usage(format!("FROM {word}: the net {} has no member of that name or key", doc.name)))
 }
 
+/// The refusal of a TO whose node is none: an empty name (`root@`, `exit:`)
+/// is said so, and is not "no member ;" (T-1281).
+fn no_member(doc: &Doc, word: &str, node: &str, forms: &str) -> Refusal {
+    if node.is_empty() {
+        return Refusal::usage(format!("TO {word}: no node is named; TO is {forms}"));
+    }
+    Refusal::usage(format!("TO {word}: the net {} has no member {node}; TO is {forms}", doc.name))
+}
+
 /// TO: `NODE` (its target with no route), `NODE/ROUTE`, `exit:NODE`,
 /// `relay:NODE` (the mint of its relay role, T-455), `relay:*` (a relay
 /// role that is no member, as `podssh relay serve`'s), an address of a
@@ -165,7 +181,7 @@ fn wanted<'a>(doc: &Doc, word: &'a str) -> Result<Want<'a>, Refusal> {
             policy_ssh::check_user(user).map_err(|why| Refusal::usage(format!("TO {word}: {why}")))?;
         }
         if doc.member(node).is_none() {
-            return Err(Refusal::usage(format!("TO {word}: the net {} has no member {node}; TO is {forms}", doc.name)));
+            return Err(no_member(doc, word, node, forms));
         }
         return Ok(Want::Login { node, user });
     }
@@ -173,8 +189,7 @@ fn wanted<'a>(doc: &Doc, word: &'a str) -> Result<Want<'a>, Refusal> {
         Some("*") => return Ok(Want::Relay(None)),
         Some(node) if doc.member(node).is_some() => return Ok(Want::Relay(Some(node))),
         Some(node) => {
-            let why = format!("TO {word}: the net {} has no member {node}; TO is {forms}", doc.name);
-            return Err(Refusal::usage(why));
+            return Err(no_member(doc, word, node, forms));
         }
         None => {}
     }
@@ -189,7 +204,7 @@ fn wanted<'a>(doc: &Doc, word: &'a str) -> Result<Want<'a>, Refusal> {
         podssh_ws::names::check_named(route, "a route").map_err(|why| Refusal::usage(format!("TO {word}: {why}")))?;
     }
     if doc.member(node).is_none() {
-        return Err(Refusal::usage(format!("TO {word}: the net {} has no member {node}; TO is {forms}", doc.name)));
+        return Err(no_member(doc, word, node, forms));
     }
     Ok(if exit { Want::Exit(node) } else { Want::Node { node, route } })
 }
@@ -236,7 +251,8 @@ fn set(before: &Doc, args: &NetArgs, issued: i64, expires: i64, err: &mut dyn Wr
         let failed = expectations(&next, &read_json(expect)?, expect, &mut lines)?;
         let _ = err.write_all(&lines);
         if failed > 0 {
-            return Err(data(format!("{expect}: {failed} cases are false under {file}: nothing is signed")));
+            let (cases, are) = if failed == 1 { ("case", "is") } else { ("cases", "are") };
+            return Err(data(format!("{expect}: {failed} {cases} {are} false under {file}: nothing is signed")));
         }
     }
     let (rules, tags) = (read.rules.len(), read.tags.len());
