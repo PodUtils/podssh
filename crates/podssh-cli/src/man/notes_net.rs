@@ -112,8 +112,8 @@ pub const NET: &[&str] = &[
      or the reason, and 0 or 77. policy test FILE runs the cases of FILE, {\"expect\": [{\"from\": \"ci\", \"to\": \
      \"lab/db\", \"want\": \"allow\", \"note\": \"...\"}]} (want allow or refuse), through the same check: a line \
      each, ok or FAIL with the rule or the reason, and 65 when one is false. policy diff POLICY asks each question of \
-     the net under the policy held and under POLICY. The questions are each member to each node, route of a share, \
-     exit, relay role, the first address of each range, relay:*, and each login that a rule ssh names. \
+     the net under the policy held and under POLICY. The questions are each member to each node, and each route of a share, exit and \
+     relay role. Then the first address of each range, relay:*, and each login that a rule ssh names. \
      It prints each answer that changes, + widened and \
      - narrowed, then the counts; by the answers, so a reordered policy changes nothing; --exit-code makes a widened \
      pair 65. policy set FILE prints the same before it signs; --expect FILE signs nothing (65) when a case is false \
@@ -126,7 +126,7 @@ pub const NET: &[&str] = &[
      newest document that it holds. The member is the key that the end-to-end channel proved, never a word of the \
      client's. A document that ended, is too old, or fails its check lets no login in. So does a key that is no \
      member, and a policy with no rule ssh for it. The client logs in by the method none, which podssh ssh and \
-     OpenSSH try first; with --totp the code is still asked. Each such login is one line at the node: the member, \
+     OpenSSH try first; with podssh serve --totp the code is still asked. Each such login is one line at the node: the member, \
      the rule and its note. A key that serve refuses is told the rule that would let the member in. policy check \
      FROM USER@NODE says which rule lets FROM log in at NODE as USER. A podssh before this one does not read ssh. \
      There such a rule lets nothing in, neither the login nor the reach, so a rule of reach alone keeps an older \
