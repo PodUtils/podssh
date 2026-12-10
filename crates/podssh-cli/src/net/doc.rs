@@ -102,19 +102,23 @@ pub struct Doc {
 /// `pod-identity`'s, one for each program of PodUtils (T-1242).
 pub use podssh_relay::identity::name::{check_name, NAME_MOST};
 
+/// What a new member's name takes, after its upper-case letter: the rule
+/// whole, as a pair's label names its own (T-1251). A label takes more (a
+/// dot, 128 characters), so a pair may be no member's.
+pub const MEMBER_TAKES: &str = "a member's name takes lower-case letters, digits, '-' and '_' alone, and no dot";
+
 /// Whether `name` can name a new member: [`check_name`], in lower case
 /// alone. A member's name is the label of its pair (`node://NAME`, `podssh
 /// node NAME`), which takes no upper-case letter, and names its key file,
 /// which a host may fold to one case (T-1123). A document read keeps
 /// [`check_name`], so that a net whose older member has an upper-case
 /// letter still reads; reaching that member is refused by the label's rule.
+/// An upper-case letter is said in the form of a label's refusal, `'U' is
+/// upper case: RULE` (T-1251); each other cause is `pod-identity`'s.
 pub fn check_member_name(name: &str) -> Result<(), String> {
     check_name(name)?;
     match name.chars().find(char::is_ascii_uppercase) {
-        Some(upper) => Err(format!(
-            "{name:?} is not a name: {upper:?} is upper case, and a member's name is the label of its pair, which \
-             takes lower-case letters alone"
-        )),
+        Some(upper) => Err(format!("{name:?} is not a name: {upper:?} is upper case: {MEMBER_TAKES}")),
         None => Ok(()),
     }
 }

@@ -132,7 +132,9 @@ pub const NET: &[&str] = &[
      the role node, as MagicDNS names a host of its tailnet; so is [user@]NAME:path of podssh cp, mv, scp and edit, \
      and NAME of podssh sftp, each read as podssh ssh reads it. A name has no dot, so no DNS name is a member's. \
      A member's name has 1 to 63 lower-case letters, digits, hyphens and underscores, and does not begin with \
-     a hyphen. It is its pair's label, so add, mint-token and invite refuse an upper-case letter (64). net join \
+     a hyphen. It is its pair's label, so add, mint-token and invite refuse an upper-case letter (64). A pair's \
+     label takes more, a dot and 128 characters (see podssh node), so a pair may be no member's. The line of \
+     an upper-case letter names what a member's name takes. net join \
      refuses a token that names one (65). A net's name and a tag take upper case too. A member that an older podssh \
      named in upper case still reads. podssh ssh NAME then refuses it (64) before any road, and its owner names \
      it again in lower case. The \

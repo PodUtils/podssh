@@ -6,7 +6,10 @@
 //! takes is not refused for its name. A member that an older owner named in
 //! upper case is refused (64) by `podssh ssh NAME` before any road. Each run
 //! is offline, and the roads of other parties are off, as a bad name must
-//! never reach one.
+//! never reach one. The four commands that make a name (`relay pair`,
+//! `node`, `serve NAME`, `net add`) say each fault in one form, with the rule
+//! of their name named whole (T-1251): a label takes a dot and 128
+//! characters, a member's name neither, so a pair may be no member's.
 
 mod pair_harness;
 
@@ -169,6 +172,69 @@ fn a_member_named_in_upper_case_is_refused_before_any_road() {
         assert!(err.contains(line) && out.is_empty(), "ping {destination}: {err}");
         assert_eq!(err.lines().count(), 1, "ping {destination}: one line: {err}");
     }
+}
+
+/// What a pair's label takes, after each cause of a character.
+const LABEL_TAKES: &str = "a name takes lower-case letters, digits, '.', '-' and '_' alone";
+/// What a member's name takes, after its upper-case letter.
+const MEMBER_TAKES: &str = "a member's name takes lower-case letters, digits, '-' and '_' alone, and no dot";
+/// What a name of the net takes, after a character that none takes
+/// (`pod-identity`'s words, which a member's name says too).
+const NET_TAKES: &str = "letters, digits, '-' and '_' alone, and no dot";
+
+/// The four commands that make a name, on the same names: the line of a
+/// refusal, whole, of a pair's label (`relay pair`, `node`, `serve NAME`)
+/// and of a member's name (`net add`); `None` when the rule takes it. One
+/// fault has one cause in each, then the rule of that name.
+#[test]
+fn the_four_commands_that_make_a_name_say_each_fault_in_one_form() {
+    let home = scratch("names-four");
+    let doc = home.join("net.doc").display().to_string();
+    let owner = a_net(&home, &doc);
+    let mut env: Vec<(&str, &str)> = NO_ROADS.to_vec();
+    env.push(("PODSSH_NET", doc.as_str()));
+    let long = "a".repeat(64);
+    let cut = format!("{:?}...", "a".repeat(32));
+    #[rustfmt::skip]
+    let rows: Vec<(&str, Option<String>, Option<String>)> = vec![
+        (long.as_str(), None, Some(format!("the member's name {cut} is not a name: it has 64 characters, 63 at most"))),
+        ("a.b", None, Some(format!("the member's name \"a.b\" is not a name: '.' is not allowed: {NET_TAKES}"))),
+        ("a1_b", None, None),
+        (
+            "Upper",
+            Some(format!("the label \"Upper\" is not a pair name: 'U' is upper case: {LABEL_TAKES}")),
+            Some(format!("the member's name \"Upper\" is not a name: 'U' is upper case: {MEMBER_TAKES}")),
+        ),
+        (
+            "\u{fc}ber",
+            Some(format!("the label \"\u{fc}ber\" is not a pair name: '\u{fc}' is not allowed: {LABEL_TAKES}")),
+            Some(format!("the member's name \"\u{fc}ber\" is not a name: '\u{fc}' is not allowed: {NET_TAKES}")),
+        ),
+        (
+            "",
+            Some("the label \"\" is not a pair name: it is empty".to_string()),
+            Some("the member's name \"\" is not a name: it is empty".to_string()),
+        ),
+    ];
+    for (i, (n, label, member)) in rows.iter().enumerate() {
+        let n: &str = n;
+        let member_key = podssh_relay::identity::Identity::from_seed(&[i as u8 + 0x41; 32]).public().hex();
+        let labels = [
+            words(&["relay", "pair", n]),
+            words(&["node", n, "127.0.0.1:1"]),
+            words(&["serve", n]),
+        ];
+        for args in &labels {
+            let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            judged(args, label.as_deref(), podssh(&home, &refs, &env));
+        }
+        let args = words(&["net", "add", n, &member_key, "--owner-key", &owner]);
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        judged(&args, member.as_deref(), podssh(&home, &refs, &env));
+    }
+    // No rule says "lower-case letters alone", which leaves out the digits,
+    // '-' and '_' that each takes.
+    assert!([LABEL_TAKES, MEMBER_TAKES, NET_TAKES].iter().all(|rule| !rule.contains("letters alone")));
 }
 
 /// Whether the name `n` is a word of its own that begins with '-', which
