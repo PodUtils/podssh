@@ -18896,3 +18896,34 @@ and rule over it, and keep `Member::ranges` and `TICKETS`.
 ## Blocker
 
 podcrates: COORD-189 (#428), asks 1 to 4.
+
+# T-1251: A pair, a node and `serve NAME` take names that `net add` refuses, and the words of a refusal differ
+
+**Source:** the ninth outside black-box pass of T-809 (two testers with the debug binary of `main` at `faf8250`, after the take of podcrates `v0.92.0`; the documents alone; `podssh relay serve`, `node`, `serve` and OpenSSH's `sshd` on the loopback, the default relay briefly), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`relay pair`, `node` and `serve NAME` take a name of 64 characters and one with a dot (`a.b`), which `net add` refuses
+(64): "A member's name has 1 to 63 lower-case letters, digits, hyphens and underscores ... no dot. It is its pair's label"
+(`man net`). A pair that is no member's name can be made. For `Upper`, `net add` says "takes lower-case letters alone"
+(digits and `_` are allowed too) where the three others say "a name takes lower-case letters, digits, '.', '-' and '_'
+alone". A name with a leading dash reads as a flag (64) in each; `--` before it works in `node`.
+
+## Premise
+
+As the testers saw them; the rule of a member's name is `pod_identity::name::check_name` since T-1242.
+
+## Approach
+
+One rule of a name where a name becomes a pair's label and a member's name: the member's (63, no dot), its words the
+same in each command, with what the name may hold named rightly; a table test of the four commands on the same names
+(64 characters, a dot, upper case, a digit and `_`, non-ASCII, empty).
+
+## Prove
+
+`cargo test -p podssh-cli` (the table of the four commands); `cargo test -p podssh-cli --test net --test node`.

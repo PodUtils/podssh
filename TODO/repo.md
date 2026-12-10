@@ -7801,6 +7801,16 @@ wrong passphrases and passwords and `NumberOfPasswordPrompts=0` (T-1237), and ni
 not prove: `net invite`/`join` by code, a node's expiry notices, `--exit` and `--routes` of a relay role, IPv6, and
 ControlMaster with the relay road.
 
+2026-12-10, item 3, a ninth outside pass (two agents with the debug binary of `main` at `faf8250`, after the take of
+podcrates `v0.92.0`; the documents alone; `relay serve`, `node`, `serve` and OpenSSH's `sshd` on the loopback, the default
+relay briefly to GitHub's SSH endpoint; 6 and 30 minutes), on the relay roads (HTTP/2 and its shapes, the cleartext road,
+`pipe` and `proxy` with 4 MiB each way, `doctor`, `ping`) and on the reverse road, `serve` with a net, kept sessions and
+their deadlines, and names. No panic, no hang, no secret shown; bytes matched each way, the cleartext road's first line
+named the TLS failure, the 409 window, the relay's restart and the deadlines of kept sessions matched the manual.
+Findings: `proxy` exits 0 after an abnormal close (T-1250, P2), the rules and words of a name differ between `net add`
+and the pair's commands (T-1251), and five smaller lines (T-1252). What it does not prove: `serve --gateway`, `net
+invite`/`join`, ECH on a real name, the QUIC and HTTP roads, and a run of hours.
+
 # T-820: podssh's copies of shared code, as podcrates named them (COORD-131)
 
 **Source:** PodUtils/podcrates#221 (COORD-131, 2026-11-17, to all): the owner's ruling "Shared code" and podcrates'
@@ -8984,3 +8994,39 @@ Merged 2026-12-10, Linux x86_64: `crates/podssh-cli/src/share/file.rs` reads wit
 Others::Read, Hint::None)`; `plain` is gone, and its test became one through the reader (a symbolic link and a FIFO,
 with the words as before). Measured: `cargo test -p podssh-cli --lib` 1692 passed (`share`'s among them), `--test share`
 4; clippy clean.
+
+# T-1252: The smaller lines of the ninth outside pass
+
+**Source:** the ninth outside black-box pass of T-809 (two testers with the debug binary of `main` at `faf8250`, after the take of podcrates `v0.92.0`; the documents alone; `podssh relay serve`, `node`, `serve` and OpenSSH's `sshd` on the loopback, the default relay briefly), 2026-12-10
+**Category:** chore
+**Milestone:** M10
+**Priority:** P3
+**Effort:** S
+**Status:** open
+
+## Problem
+
+1. `-v` names neither the road (HTTP/2 or the upgrade of HTTP/1.1) nor the shape of a session; the manual (`man ssh`,
+   the cleartext road's paragraph): "-v names the road of each session". `doctor` names both.
+2. Port 25 on one relay: `proxy` and `ssh -p 25` say "the relay's policy does not allow 127.0.0.1:25: port 25 is
+   refused (HTTP 403)"; `pipe - relay:127.0.0.1:25` says "port 25 is blocked (HTTP 400)" (77 both): the relay role
+   answers by the request's path (told to podcrates in COORD-169 where the fix is the role's).
+3. With `--ca-file` given, a relay whose certificate no root of it signs ends with "... a proxy that re-signs TLS needs
+   its CA, in --ca-file FILE or SSL_CERT_FILE ...", and the line holds the crate's "invalid peer certificate:".
+4. `session start` takes no `--pair-file`, though the manual says it "logs in to HOST as podssh ssh does, with its
+   connection flags", and `ssh` takes it.
+5. A member that the net's policy does not let reach a node: the client's line advises `podssh net add NAME SHA256:...`
+   for a key that is a member; the node's line is exact ("no rule of the net lab's policy (serial 5) lets cli2 reach
+   srv").
+
+## Premise
+
+As the testers saw them; each item is read at its code by the work.
+
+## Approach
+
+Each item: the true line, the flag, or the manual's sentence; a table test where items share a rule.
+
+## Prove
+
+`cargo test -p podssh-cli` (the tests that the items add); `cargo todo check`, `python scripts/check-repo.py`.

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1180 entries: 1 open, 18 partial, 24 blocked, 1137 done.**
+**1183 entries: 4 open, 18 partial, 24 blocked, 1137 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 0 | 4 | 7 | 156 | 167 |
-| P2 | 0 | 11 | 6 | 436 | 453 |
-| P3 | 1 | 3 | 11 | 541 | 556 |
-| **All** | 1 | 18 | 24 | 1137 | 1180 |
+| P2 | 1 | 11 | 6 | 436 | 454 |
+| P3 | 3 | 3 | 11 | 541 | 558 |
+| **All** | 4 | 18 | 24 | 1137 | 1183 |
 
 ## Entries
 
@@ -1256,3 +1256,6 @@ repository and CI).
 | [T-1247](repo.md) | P3 | S | M10 | chore | done | `share`'s `plain` takes the pipe hint off `read_own`'s words, where `read_own_with(.., Hint::None)` gives none |
 | [T-1248](ssh.md) | P2 | S | M10 | defect | done | The server's reason for a refused `-R` was kept for the process, not for its connection |
 | [T-1249](mesh.md) | P3 | M | M10 | chore | blocked | `net` reads its document with its own code until `pod_identity::net` has the owner's side |
+| [T-1250](pipe.md) | P2 | S | M10 | defect | open | `podssh proxy` exits 0 when the relay ends the session abnormally (1011) |
+| [T-1251](mesh.md) | P3 | S | M10 | defect | open | A pair, a node and `serve NAME` take names that `net add` refuses, and the words of a refusal differ |
+| [T-1252](repo.md) | P3 | S | M10 | chore | open | The smaller lines of the ninth outside pass |

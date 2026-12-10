@@ -2760,3 +2760,35 @@ and its `say` drops each line after the stop but "stopped". The manual: EXIT STA
 `funnel` and of `proxy`. Measured: the cli lib suite (1615, `stop_signal`'s test among them), `--test proxy_signal`,
 `--test funnel_opentunnel` (its signal test on the OpenTunnel road), `--test man_page`, clippy `-D warnings`: passed. The
 quick tunnel's stop is not run by a test: it needs Cloudflare's edge, and its code path is the same `serve`.
+
+# T-1250: `podssh proxy` exits 0 when the relay ends the session abnormally (1011)
+
+**Source:** the ninth outside black-box pass of T-809 (two testers with the debug binary of `main` at `faf8250`, after the take of podcrates `v0.92.0`; the documents alone; `podssh relay serve`, `node`, `serve` and OpenSSH's `sshd` on the loopback, the default relay briefly), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A target that sends `hello` and then resets its connection: the relay ends the session with `1011 target read failed:
+Connection reset by peer`; `podssh proxy --relay-host H --ca-file CA 127.0.0.1 PORT` prints `hello` and exits 0 with no
+line (with `PODSSH_H2` `auto` and `no` alike), where `podssh pipe - relay:127.0.0.1:PORT` says `the relay closed the
+session: 1011 target read failed: Connection reset by peer` and exits 69. EXIT STATUS: "69 podssh proxy: no relay host
+could be reached, or the relay ended the session abnormally". A cut transfer reads as a success.
+
+## Premise
+
+As the tester saw it; `proxy --help` says "The session ends when the target closes the connection or when stdout closes;
+both are a success": a close by the target (1000) is a success, an abnormal close (1011 and the other codes) is not.
+
+## Approach
+
+`proxy` reads the close code of its session as `pipe` does: 1000 is the end, another code says the relay's line and
+exits 69; one table of the close codes and both commands' codes; `--help` and the manual say the two ends.
+
+## Prove
+
+`cargo test -p podssh-cli --test proxy` (a stand-in relay that ends with 1011 after bytes: one line, 69; with 1000: 0);
+by hand, the tester's case.
