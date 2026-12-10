@@ -51,7 +51,8 @@ fn the_store_answers_each_kind_of_file() {
     let big = format!("{HEADER}\n{}", line("pad.example", NOW + 60, &format!("list {}", "A".repeat(70_000))));
     // A good line of another name, then this name's line cut short.
     let torn = |cut: &str| format!("{}{NAME}\t{}\t{cut}", line("x.example", NOW + 60, LIST), NOW + 600);
-    let table: Vec<(&str, String, Option<(Lookup, Duration)>)> = vec![
+    type Row<'a> = (&'a str, String, Option<(Lookup, Duration)>);
+    let table: Vec<Row> = vec![
         ("a hit", line(NAME, NOW + 600, LIST), Some((list.clone(), secs(600)))),
         ("a miss", line(NAME, NOW + 300, "none"), Some((miss, secs(300)))),
         ("another name", line("other.example", NOW + 600, LIST), None),
