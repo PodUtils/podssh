@@ -4942,3 +4942,39 @@ reads `PODSSH_HTTP_ROAD` and `PODSSH_RELAY_LAYER` too (`road_words`): a bad word
 echo of the word, and nothing dials; the manual (`man/facts/roads.rs`) says so. Measured: `cargo test -p podssh-cli
 --test road_variables` 2 passed (the three variables against `ssh`, `proxy` and `each`), `--lib` 1703, `--test proxy`
 17; clippy clean.
+
+# T-1262: `PODSSH_ECH=strict` sends a plain hello on the roads of Hysteria, TUIC and the quick tunnel's QUIC
+
+**Source:** found beside T-1259 by its drafting agent (the tenth outside pass of T-809), 2026-12-10
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Under `PODSSH_ECH=strict` the manual promises no plain hello where ECH is wanted. T-1259 holds that on the
+relay's QUIC road. Three QUIC roads remain where podssh sends a plain hello under strict: the server that the user
+names over Hysteria (`hysteria://`) and over TUIC (`tuic://`), and the quick tunnel's node, which reaches
+Cloudflare's edge over QUIC. Each builds its TLS with `pod_quic::connect::tls`, which seals no hello, and none of them
+reads the mode of ECH.
+
+## Premise
+
+`crates/podssh-ws/src/hysteria/tls.rs:97` and `crates/podssh-ws/src/tuic/mod.rs:143` call `pod_quic::connect::tls`;
+`crates/podssh-relay/src/quick/quic.rs:1` is the quick tunnel over QUIC; `crates/podssh-ws/src/ech.rs:170`
+(`wanted`) is the rule that the TCP roads follow, and no one of the three calls it.
+
+## Approach
+
+Under strict, where `ech::wanted(sni, trust)` holds, the roads of Hysteria and TUIC refuse before any packet, with
+one true line that names `PODSSH_ECH=strict` and the road. The exit code is the one that a strict refusal of a TCP
+road gives, and the manual says it. The quick tunnel's node takes its HTTP/2 road to the edge in place of QUIC, as it
+does where UDP is not allowed, and says why once. A table test pins the rule of the three roads, as T-1259's table
+pins the relay's. Later, a sealed hello on QUIC, when rustls's QUIC can carry one: ask podcrates (`pod-quic`).
+
+## Prove
+
+`cargo test -p podssh-ws --lib hysteria tuic` and `cargo test -p podssh-relay --lib quick` (the table); by hand,
+`PODSSH_ECH=strict podssh ssh` over a `hysteria://` server on the loopback: the line, the code, no UDP sent.

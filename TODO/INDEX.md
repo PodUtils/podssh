@@ -1268,3 +1268,4 @@ repository and CI).
 | [T-1259](ws.md) | P1 | S | M10 | defect | open | `PODSSH_ECH=strict` lets a plain hello go on the QUIC road |
 | [T-1260](ws.md) | P2 | S | M10 | defect | done | A bad `PODSSH_HTTP_ROAD` makes `podssh ssh` try roads and exit 255, where the manual says 78 |
 | [T-1261](repo.md) | P3 | S | M10 | chore | done | The smaller lines of the tenth outside pass |
+| [T-1262](ws.md) | P2 | S | M10 | defect | open | `PODSSH_ECH=strict` sends a plain hello on the roads of Hysteria, TUIC and the quick tunnel's QUIC |
