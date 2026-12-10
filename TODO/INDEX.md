@@ -1269,3 +1269,8 @@ repository and CI).
 | [T-1260](ws.md) | P2 | S | M10 | defect | done | A bad `PODSSH_HTTP_ROAD` makes `podssh ssh` try roads and exit 255, where the manual says 78 |
 | [T-1261](repo.md) | P3 | S | M10 | chore | done | The smaller lines of the tenth outside pass |
 | [T-1262](ws.md) | P2 | S | M10 | defect | open | `PODSSH_ECH=strict` sends a plain hello on the roads of Hysteria, TUIC and the quick tunnel's QUIC |
+| [T-1263](serve.md) | P2 | S | M10 | chore | open | The DERP road's first link takes pod-derp's own bound, and `-v` names each server missed |
+| [T-1264](serve.md) | P3 | S | M10 | chore | open | The manual's pager leaves the missing program to pod-manual |
+| [T-1265](serve.md) | P3 | M | M10 | chore | open | The cover's credential is pod-relay's `cover`, not podssh-ws's own copy |
+| [T-1266](serve.md) | P3 | S | M10 | feature | open | The ECH cache is kept across runs by `pod_tls::ech::Store` |
+| [T-1267](serve.md) | P3 | S | M10 | chore | open | The DNS road's zone is checked by pod-link, and a TXT answer with other records says their types |
