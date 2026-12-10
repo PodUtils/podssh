@@ -62,15 +62,20 @@ repository and CI).
 
 ## Counts
 
-**1202 entries: 5 open, 18 partial, 25 blocked, 1154 done.**
+**1202 entries: 2 open, 18 partial, 24 blocked, 1158 done.**
+**1201 entries: 2 open, 18 partial, 24 blocked, 1157 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 1 | 4 | 7 | 158 | 170 |
-| P2 | 1 | 11 | 7 | 442 | 461 |
-| P3 | 3 | 3 | 11 | 550 | 567 |
-| **All** | 5 | 18 | 25 | 1154 | 1202 |
+| P1 | 1 | 4 | 6 | 159 | 170 |
+| P2 | 0 | 11 | 7 | 443 | 461 |
+| P3 | 1 | 3 | 11 | 552 | 567 |
+| **All** | 2 | 18 | 24 | 1158 | 1202 |
+| P1 | 1 | 4 | 6 | 159 | 170 |
+| P2 | 0 | 11 | 7 | 443 | 461 |
+| P3 | 1 | 3 | 11 | 552 | 567 |
+| **All** | 2 | 18 | 24 | 1158 | 1202 |
 
 ## Entries
 
@@ -1234,7 +1239,7 @@ repository and CI).
 | [T-1225](multi.md) | P3 | S | M10 | chore | done | The lines and leftovers of `mux`, `job`, `detached` and `session` from the sixth outside pass |
 | [T-1226](multi.md) | P2 | S | M10 | defect | done | Three tests of `job_far` fail on the second lead's container: the stop's `rm -rf` of the job's directory fails |
 | [T-1227](serve.md) | P2 | S | M5 | feature | done | `podssh serve --privsep auto` by default, as the owner ruled |
-| [T-1228](mesh.md) | P1 | M | M10 | feature | blocked | A member of the net logs in to a node by a rule `ssh` of the net's policy |
+| [T-1228](mesh.md) | P1 | M | M10 | feature | done | A member of the net logs in to a node by a rule `ssh` of the net's policy |
 | [T-1229](multi.md) | P2 | S | M10 | defect | done | `podssh forward open` to a macOS (BSD) host says that no process listens, where one does |
 | [T-1230](multi.md) | P2 | S | M10 | defect | done | `podssh job events` on a macOS host says a job that ended with 3 is lost |
 | [T-1231](serve.md) | P1 | S | M5 | defect | done | `podssh serve --pty no` still gives a session a real pty |
@@ -1269,10 +1274,10 @@ repository and CI).
 | [T-1260](ws.md) | P2 | S | M10 | defect | done | A bad `PODSSH_HTTP_ROAD` makes `podssh ssh` try roads and exit 255, where the manual says 78 |
 | [T-1261](repo.md) | P3 | S | M10 | chore | done | The smaller lines of the tenth outside pass |
 | [T-1262](ws.md) | P2 | S | M10 | defect | done | `PODSSH_ECH=strict` sends a plain hello on the roads of Hysteria, TUIC and the quick tunnel's QUIC |
-| [T-1263](serve.md) | P2 | S | M10 | chore | open | The DERP road's first link takes pod-derp's own bound, and `-v` names each server missed |
+| [T-1263](serve.md) | P2 | S | M10 | chore | done | The DERP road's first link takes pod-derp's own bound, and `-v` names each server missed |
 | [T-1264](serve.md) | P3 | S | M10 | chore | done | The manual's pager leaves the missing program to pod-manual |
-| [T-1265](serve.md) | P3 | M | M10 | chore | open | The cover's credential is pod-relay's `cover`, not podssh-ws's own copy |
-| [T-1266](serve.md) | P3 | S | M10 | feature | open | The ECH cache is kept across runs by `pod_tls::ech::Store` |
+| [T-1265](serve.md) | P3 | M | M10 | chore | done | The cover's credential is pod-relay's `cover`, not podssh-ws's own copy |
+| [T-1266](serve.md) | P3 | S | M10 | feature | done | The ECH cache is kept across runs by `pod_tls::ech::Store` |
 | [T-1267](serve.md) | P3 | S | M10 | chore | done | The DNS road's zone is checked by pod-link, and a TXT answer with other records says their types |
 | [T-1268](ssh.md) | P3 | S | M10 | defect | done | The file of the TLS groups is never kept: nothing calls `tls_groups::install` |
 | [T-1269](repo.md) | P1 | S | M10 | defect | open | The gate's macos job ran out of its 60 minutes while its tests still moved |

@@ -118,6 +118,9 @@ pub mod clock;
 pub mod code;
 // podssh's context of the relay client of pod-relay (T-684).
 pub mod context;
+// The client's side of a covered relay's credential (T-1265): pod-relay's.
+#[cfg(feature = "cover")]
+pub use pod_relay::cover;
 #[cfg(feature = "croc")]
 pub mod croc;
 #[cfg(feature = "derp")]

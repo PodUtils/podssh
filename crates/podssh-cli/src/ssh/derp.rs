@@ -193,7 +193,8 @@ pub(crate) fn kept(label: &str) -> Option<Ticket> {
 }
 
 /// A dialer of the node of `ticket` over `servers`, through the proxy of the
-/// environment; its lines go to `-v` under `shown`.
+/// environment, each link in pod-derp's bound of [`wait::FIRST_ANSWER`]; its
+/// lines, each server missed among them, go to `-v` under `shown`.
 pub(crate) fn dialer(
     ticket: &Ticket,
     servers: &[Server],
@@ -206,8 +207,7 @@ pub(crate) fn dialer(
         Arc::new(move |line: String| log.verbose(&format!("{shown}: {line}")))
     };
     let dial = dial::tls(trust.clone(), ProxyChoice::FromEnvironment);
-    Dialer::with_servers(ticket, servers.to_vec(), dial, derp::events(say), derp::names())
-        .map_err(|e| podssh_ws::text::said(&e))
+    wait::bounded(ticket, servers, dial, say, wait::FIRST_ANSWER)
 }
 
 /// SSH over the DERP road to the node of `ticket`, trying `servers` in turn.
@@ -243,8 +243,8 @@ pub(super) async fn connect(
     };
     let through: Vec<String> = dialer.servers().iter().map(ToString::to_string).collect();
     log.verbose(&format!("connecting to {shown} over the DERP road, through {}", through.join(", then ")));
-    // The node's first answer, in a bound of podssh's own: an offline node
-    // never fails a link at once, so the run would wait with no line.
+    // The node's first answer, in the dialer's bound: an offline node never
+    // fails a link at once, so the run would wait with no line.
     let first = match wait::first(&dialer).await {
         Ok(link) => link,
         Err(why) => {
@@ -333,7 +333,7 @@ pub(crate) async fn reach(
         dialer(ticket, servers, trust, log, &shown).map_err(|why| not(why, crate::exitmap::sysexits::EX_USAGE))?;
     let through: Vec<String> = dialer.servers().iter().map(ToString::to_string).collect();
     log.verbose(&format!("connecting to {shown} over the DERP road, through {}", through.join(", then ")));
-    // As `connect`: the node's first answer in podssh's bound, before SSH.
+    // As `connect`: the node's first answer in the dialer's bound, before SSH.
     let first = match wait::first(&dialer).await {
         Ok(link) => link,
         Err(why) => {
@@ -378,7 +378,7 @@ pub(crate) async fn reach(
     Ok(super::transport::Reached { stream, relay: None, direct_proxy: None, direct: false, layer: Some(done) })
 }
 
-// The bound of the node's first answer (T-1208), and the carriage after it.
+// The bound of the node's answer (T-1208, T-1263), and the carriage after it.
 #[path = "derp_wait.rs"]
 pub(crate) mod wait;
 

@@ -769,20 +769,22 @@ podssh ssh
   names. The node lets this client's key (see --client-key) in by its
   allowlist, so --no-e2e is refused (64). The host key is recorded under derp:
   and the node's key, which stays when the ticket changes. -J, -W, -p, -4, -6,
-  HostName and --direct cannot go with it. -v says each server tried, and which
-  carried the session. A node that does not answer in 15 s on any server may be
-  offline: ssh exits 255 with a line that says so.
+  HostName and --direct cannot go with it. -v says each server tried or missed,
+  and which carried the session. A node silent for 15 s may be offline, and its
+  home server's answer that it is not there says it is: ssh exits 255 with a
+  line that says so.
 
   node://NAME with --derp-ticket TICKET adds the DERP road to the race: the
   iroh road of --iroh-ticket first, the pair's road 250 ms later, the DERP road
   250 ms after that. Each starts at once when the roads before it failed. The
-  DERP road stops when the node does not answer in 15 s; then the next road
-  starts. The tickets name one node, or the run is refused (64). The ticket is
-  kept under NAME in the cache (derp-NAME.ticket). A later podssh ssh
-  node://NAME that gives none dials it only once the roads before it failed. It
-  dials it as the only road, too, when no pair is stored under NAME: the
-  fallback that podssh takes, which PODSSH_DERP=no turns off. -v says the order
-  of the roads, and which answered first.
+  DERP road stops when the node does not answer in 15 s, or at once when its
+  home server says it is not there; then the next road starts. The tickets name
+  one node, or the run is refused (64). The ticket is kept under NAME in the
+  cache (derp-NAME.ticket). A later podssh ssh node://NAME that gives none
+  dials it only once the roads before it failed. It dials it as the only road,
+  too, when no pair is stored under NAME: the fallback that podssh takes, which
+  PODSSH_DERP=no turns off. -v says the order of the roads, and which answered
+  first.
 
   node://NAME of a member of the net that the net names by its key races the
   roads of the member's record of pkarr too. That needs a build with the iroh
@@ -6722,10 +6724,10 @@ podssh net
   client.key at its first run, and podssh status --keys shows it. So the owner
   adds a client with podssh net add NAME KEY, KEY that key or its fingerprint.
   add warns when KEY is an SSH key of this host, as no node's door checks one.
-  The net opens a node's door, never its login: podssh serve logs a key in only
-  by its authorized keys. A refusal names the key that it saw and the command
-  that adds it. mint-token also says whether this host's client key is a
-  member.
+  The net opens a node's door. podssh serve logs a key in by its authorized
+  keys, or a member by a rule ssh of the policy (below). A refusal names the
+  key that it saw and the command that adds it. mint-token also says whether
+  this host's client key is a member.
 
   The net's policy says who may reach what, as Tailscale's ACLs do; with none,
   each member reaches each other. Its owner writes it as a file of JSON,
@@ -6744,21 +6746,39 @@ podssh net
   holds. It refuses the rest with the policy's words on its own lines; the keys
   of podssh node --allow are not narrowed by it. policy check FROM TO says what
   the policy lets, with no connection: FROM a member's name or key, TO NODE,
-  NODE/ROUTE, exit:NODE, relay:NODE, relay:* (a relay that is no member) or an
-  address; on stdout allowed or refused, a tab and the rule or the reason, and
-  0 or 77. policy test FILE runs the cases of FILE, {"expect": [{"from": "ci",
-  "to": "lab/db", "want": "allow", "note": "..."}]} (want allow or refuse),
-  through the same check: a line each, ok or FAIL with the rule or the reason,
-  and 65 when one is false. policy diff POLICY asks each question of the net
-  under the policy held and under POLICY. The questions are each member to each
-  node, route of a share, exit, relay role, the first address of each range,
-  and relay:*. It prints each answer that changes, + widened and - narrowed,
-  then the counts; by the answers, so a reordered policy changes nothing;
-  --exit-code makes a widened pair 65. policy set FILE prints the same before
-  it signs; --expect FILE signs nothing (65) when a case is false under the new
-  policy, and --dry-run signs nothing at all. A document with a policy requires
-  it, so a podssh that cannot read the rules refuses the document and keeps the
-  one before.
+  NODE/ROUTE, exit:NODE, relay:NODE, relay:* (a relay that is no member),
+  USER@NODE (a login, below) or an address; on stdout allowed or refused, a tab
+  and the rule or the reason, and 0 or 77. policy test FILE runs the cases of
+  FILE, {"expect": [{"from": "ci", "to": "lab/db", "want": "allow", "note":
+  "..."}]} (want allow or refuse), through the same check: a line each, ok or
+  FAIL with the rule or the reason, and 65 when one is false. policy diff
+  POLICY asks each question of the net under the policy held and under POLICY.
+  The questions are each member to each node, and each route of a share, exit
+  and relay role. Then the first address of each range, relay:*, and each login
+  that a rule ssh names. It prints each answer that changes, + widened and -
+  narrowed, then the counts; by the answers, so a reordered policy changes
+  nothing; --exit-code makes a widened pair 65. policy set FILE prints the same
+  before it signs; --expect FILE signs nothing (65) when a case is false under
+  the new policy, and --dry-run signs nothing at all. A document with a policy
+  requires it, so a podssh that cannot read the rules refuses the document and
+  keeps the one before.
+
+  A rule may hold ssh, the login users that its members may take at its nodes
+  with no SSH key: "ssh": ["deploy"]. This is as Tailscale SSH's rules do. A
+  word of ssh is * (each user but root), root, or a user's name. root is taken
+  only by its own word, never by *. podssh serve runs each session as the
+  account that runs it. So the rule is asked for that account, never for the
+  login name. The node asks it at each login, with the newest document that it
+  holds. The member is the key that the end-to-end channel proved, never a word
+  of the client's. A document that ended, is too old, or fails its check lets
+  no login in. So does a key that is no member, and a policy with no rule ssh
+  for it. The client logs in by the method none, which podssh ssh and OpenSSH
+  try first; with podssh serve --totp the code is still asked. Each such login
+  is one line at the node: the member, the rule and its note. A key that serve
+  refuses is told the rule that would let the member in. policy check FROM
+  USER@NODE says which rule lets FROM log in at NODE as USER. A podssh before
+  this one does not read ssh. There such a rule lets nothing in, neither the
+  login nor the reach, so a rule of reach alone keeps an older node reachable.
 
   The document also holds the routes of a gateway, which podssh serve --gateway
   net:NAME reads. podssh net gateway set NAME FILE signs them in: FILE is a
@@ -12577,7 +12597,11 @@ podssh serve
   of Cloudflare's goes beside the pair's road and --derp, not beside --iroh
   (64). OpenTunnel's road and the last fallbacks dial a TARGET, which serve has
   not, so serve takes none of their flags. podssh status shows the state of
-  each road (roads).
+  each road (roads). A member of the net may log in with no SSH key, by a rule
+  ssh of the net's policy (see podssh net). Its key is the one that the
+  end-to-end channel proved, so --no-e2e turns that login off. With a net held,
+  serve NAME starts with no authorized key: the rules ssh are then its only way
+  in.
 
   Only public keys and user certificates (below) log in, with a one-time code
   after the key where --totp asks for one (below). The keys are each
@@ -13748,8 +13772,11 @@ podssh up
   client.key in the cache, or the file of --client-key. podssh status --keys
   shows it, in the row client. The owner adds it with podssh net add NAME KEY.
   A login then takes the client's SSH key, as podssh serve takes it: a line of
-  this user's ~/.ssh/authorized_keys. The net's membership alone never logs a
-  key in. Each refusal names the key that it saw, and the command that adds it.
+  this user's ~/.ssh/authorized_keys. Or a rule ssh of the net's policy lets
+  the member in with no SSH key (see podssh net). Membership alone never logs a
+  key in. Each refusal names the key that it saw, and the command or the rule
+  that adds it. With a net held, the node starts with no authorized key, and
+  the rules ssh are its only way in.
 
   With --service, the run becomes a service of this user that starts again
   whenever it ends. It is a user unit of systemd, else a LaunchAgent, else a
@@ -15084,19 +15111,21 @@ ENVIRONMENT
       suffix (.test, .local and the like) or one that --relay-addr pins. No
       list, a read that failed or took too long, and a refusal each give a
       plain hello, which names the host, never an error. A list is kept for its
-      TTL (30 s at least), a miss for 30 s. Retry configs of a server get one
-      more sealed hello; another refusal leaves the name alone for 5 minutes.
-      yes: as auto, with a read of 4 s and no name skipped. strict: as yes, but
-      the connection fails, with why, where a plain hello would go (the
-      cleartext road still names the host); no session races QUIC to the relay,
-      and a server of --hysteria or --tuic is not tried (69), as QUIC's hello
-      is never sealed. The quick tunnel's node names the edge in the clear on
-      each road, as its TLS takes cloudflared's own roots. no: nothing is
-      sealed and no record is read. Over ECH of the settings file; another word
-      is a configuration error (78). A proxy still gets the name in its
-      CONNECT, the address stays visible, and a proxy that ends TLS sees each
-      name: this is no claim of stealth. podssh doctor's line ech says what it
-      did.
+      TTL (30 s at least), a miss for 30 s. Both are kept too in ech-lists.txt
+      of the cache, private, so that a later run reads no record; removing the
+      file clears them. Retry configs of a server get one more sealed hello;
+      another refusal leaves the name alone for 5 minutes. yes: as auto, with a
+      read of 4 s and no name skipped. strict: as yes, but the connection
+      fails, with why, where a plain hello would go (the cleartext road still
+      names the host); no session races QUIC to the relay, and a server of
+      --hysteria or --tuic is not tried (69), as QUIC's hello is never sealed.
+      The quick tunnel's node names the edge in the clear on each road, as its
+      TLS takes cloudflared's own roots. no: nothing is sealed, no record is
+      read and no file is read or written. Over ECH of the settings file;
+      another word is a configuration error (78). A proxy still gets the name
+      in its CONNECT, the address stays visible, and a proxy that ends TLS sees
+      each name: this is no claim of stealth. podssh doctor's line ech says
+      what it did.
   INVOCATION_ID, WSL_DISTRO_NAME, TERMUX_VERSION
       Read, never set, by --detach and -f, each to say before the run goes to
       the background what may end it there: a unit of systemd that started it,
@@ -15416,33 +15445,35 @@ FILES
       holds the last addresses that carried a session to each relay host
       (relay-addresses.json), which a run whose resolver fails asks before DNS
       over HTTPS. It holds the key exchange group that each TLS server took
-      (tls-groups.txt), which the next run offers first. For each host that
-      took a key, it holds that key's fingerprint by a hash of its host key and
-      the user (accepted-keys.txt): the next login sends that key's signature
-      in its first request, with no query before it. It does so when the key is
-      a file that opens with no question and is not RSA or a security key's.
-      Neither holds a secret. It holds each pair of the reverse road under its
-      label (pair-LABEL.json), as podssh relay pair writes it. Until a copy
-      that broke is done, it holds its side file (podssh-cp-*.resume: the
-      offset, the temporary file's name and the source's state, never a byte of
-      the file). While the copy runs, an empty podssh-cp-*.resume.lock beside
-      it keeps a second copy to the same destination from it; it goes with the
-      copy. While podssh edit runs, a directory edit-RANDOM of mode 0700 holds
-      the copy of the far file; it goes after the edit, and stays, named, after
-      a failure when the copy holds a change. Each file has mode 0600; on
-      Windows, an access list that lets in only you, SYSTEM and the
-      Administrators. podssh ignores a cache file that is a symbolic link, that
-      belongs to another user, or that others can read. On Unix,
-      $XDG_CACHE_HOME, ~/.cache and $XDG_RUNTIME_DIR count only in your own
-      tree: each of their directories that exists, up to the home (else up to
-      /), is yours or root's. One in another user's tree, as when root runs
-      with the HOME of another account, is passed over: podssh writes nothing
-      more there, and makes no directory there, so a missing .cache stays its
-      owner's to make. It still reads a key, the pins, a pair or a token that
-      an earlier run kept there, after your own places; it says once of a key
-      where to move it; it moves nothing. podssh status and podssh doctor name
-      each place passed over, and why. Above the cache's own directory, podssh
-      makes a missing one only in a directory of yours or of root.
+      (tls-groups.txt), which the next run offers first. It holds the lists of
+      Encrypted Client Hello that a run read (ech-lists.txt), so that the next
+      run reads no record. For each host that took a key, it holds that key's
+      fingerprint by a hash of its host key and the user (accepted-keys.txt):
+      the next login sends that key's signature in its first request, with no
+      query before it. It does so when the key is a file that opens with no
+      question and is not RSA or a security key's. Neither holds a secret. It
+      holds each pair of the reverse road under its label (pair-LABEL.json), as
+      podssh relay pair writes it. Until a copy that broke is done, it holds
+      its side file (podssh-cp-*.resume: the offset, the temporary file's name
+      and the source's state, never a byte of the file). While the copy runs,
+      an empty podssh-cp-*.resume.lock beside it keeps a second copy to the
+      same destination from it; it goes with the copy. While podssh edit runs,
+      a directory edit-RANDOM of mode 0700 holds the copy of the far file; it
+      goes after the edit, and stays, named, after a failure when the copy
+      holds a change. Each file has mode 0600; on Windows, an access list that
+      lets in only you, SYSTEM and the Administrators. podssh ignores a cache
+      file that is a symbolic link, that belongs to another user, or that
+      others can read. On Unix, $XDG_CACHE_HOME, ~/.cache and $XDG_RUNTIME_DIR
+      count only in your own tree: each of their directories that exists, up to
+      the home (else up to /), is yours or root's. One in another user's tree,
+      as when root runs with the HOME of another account, is passed over:
+      podssh writes nothing more there, and makes no directory there, so a
+      missing .cache stays its owner's to make. It still reads a key, the pins,
+      a pair or a token that an earlier run kept there, after your own places;
+      it says once of a key where to move it; it moves nothing. podssh status
+      and podssh doctor name each place passed over, and why. Above the cache's
+      own directory, podssh makes a missing one only in a directory of yours or
+      of root.
   operator-NAME.json
       The operator's part of a pair that podssh relay join NAME took by a code,
       in the cache: the relay, the pair's name, its connect token and its
@@ -16876,6 +16907,23 @@ in each member that the document held names: whoever holds the owner's
 private key decides who reaches the user's nodes, so that key is kept as a
 login key is; a removed member is refused by each node that holds the newer
 document, and a document that ended lets nobody in by the net.
+
+The net's membership opens a node's door, never its login, but one grant
+(T-1228, the owner's ruling on T-1220): a rule `ssh` of the net's policy
+lets its members log in at its nodes with no SSH key, as the users that it
+names. So whoever holds the owner's private key may also give a shell on
+each `podssh serve NAME` node, as the account that runs it; with privilege
+separation that account's `sudo` goes with it. The grant holds only for the
+key that the end-to-end channel proved in its handshake (never a word of
+the client's, a login name or an SSH key), and only while that key is a
+member of a document that the node holds, whose owner's signature it
+checked, in force and not closed as too old (`--net-url`). It is read again
+at each login. `*` never takes root (uid 0): only a rule that names `root`
+does. A connection with no channel (`--no-e2e`, `--stdio`, `--listen`)
+never logs in by the net. Each such login is said at the node with the
+member, the rule and its note, and in the audit log. A podssh before
+T-1228 reads the field as unread and grants nothing by it. With no rule
+`ssh`, a login takes an authorized key or a CA, as before.
 
 An exit node (`podssh node --exit`, T-431) lends its host's egress: it dials,
 from its own host, a target that a member of its net names inside the

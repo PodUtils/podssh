@@ -1986,9 +1986,9 @@ command says what to do. Four of the eight release binaries are for Windows and 
 - Read: the release builds two binaries for macOS and two for Windows
   (`.github/workflows/release.yml:383-399`, `:436-452`).
 - Read: `windows-sys` 0.61 is already a dependency of `podssh-relay` on Windows
-  (`crates/podssh-relay/Cargo.toml:299-300`), a crate with no C; `rustls-native-certs` 0.8.4,
+  (`crates/podssh-relay/Cargo.toml:304-305`), a crate with no C; `rustls-native-certs` 0.8.4,
   `schannel` and `security-framework` are in the lock through other crates
-  (`Cargo.lock:6953-6954`).
+  (`Cargo.lock:6955-6956`).
 - Read: one proxy that re-terminates TLS was measured, with its CA in `SSL_CERT_FILE` and in the
   system's store of Linux (`docs/target-environment.md:61-67`).
 - Inferred: on macOS, `/etc/ssl/cert.pem` lacks a root that an administrator added to a keychain;
@@ -2333,7 +2333,7 @@ and each other command print rustls's words alone. An error should tell what to 
 - Read: the other commands print the error's text: `PodUtils/podssh:crates/podssh-ws/src/client.rs:142` says "TLS
   with the relay failed: {why}"; the TLS of IRC and of the quick tunnel's edge gives the text of
   `PodUtils/podssh:crates/podssh-ws/src/tls.rs:151` (`crates/podssh-relay/src/quick/edge.rs:162-164`).
-- Read: rustls 0.23.46 (`Cargo.lock:6903-6904`) has the errors `Expired`, `ExpiredContext`,
+- Read: rustls 0.23.46 (`Cargo.lock:6905-6906`) has the errors `Expired`, `ExpiredContext`,
   `NotValidYet` and `NotValidYetContext`, and writes the two with a context as "certificate
   expired: verification time" and "certificate not valid yet: verification time" (its
   `src/error.rs`, read in cargo's registry); doctor's match of the text ("expired", "not valid
@@ -4410,7 +4410,7 @@ cargo test -p podssh-cli --lib doctor::ech
 
 Read, 2026-12-09, at `a9aa03fc` and PodUtils/podcrates at `v0.88.0`:
 
-- The shape reaches a session only on podssh's own road (`crates/podssh-cli/src/h2_road.rs:22`), which a run takes
+- The shape reaches a session only on podssh's own road (`crates/podssh-cli/src/h2_road.rs:25`), which a run takes
   only with `--h2-shape` or `PODSSH_H2_SHAPE`, to the first relay host alone, with no failover, no resumable layer and
   no QUIC. A run that names no shape opens its session by pod-relay's opener (`crates/podssh-relay/src/h2_road.rs:5`
   re-exports it), whose road calls `pod_ws::h2_road::connect`, which sends `Shape::existing()`; pod-relay has no
@@ -4829,7 +4829,7 @@ which roads `strict` holds back.
 (`PodUtils/podcrates:crates/pod-relay/src/quic_road/mod.rs`, at `v0.92.0`), and `offered` reads `Settings::quic`, the
 proxy and the trust, never the mode of ECH (`PodUtils/podcrates:crates/pod-relay/src/quic_road/dial.rs`). QUIC's TLS
 is `pod_quic::connect::tls`, which seals no hello. The TCP roads take the mode in `pod_tls::ech::open`
-(`crates/podssh-ws/src/ech.rs:177` is the rule that VLESS's early data follows). The one lever of podssh is the
+(`crates/podssh-ws/src/ech.rs:205` is the rule that VLESS's early data follows). The one lever of podssh is the
 setting that its context gives pod-relay: `crates/podssh-relay/src/context.rs:109`.
 
 1. Under `strict`, podssh's context gives pod-relay `quic: "no"` (`quic_road::setting`,
@@ -4911,7 +4911,7 @@ nothing dials; one table of the variables of the roads and each command.
 ## Decision
 
 - **Where:** `pins::apply` (`crates/podssh-cli/src/pins.rs:17`), beside the choice of `PODSSH_ECH` (`ech_choice`,
-  `crates/podssh-cli/src/pins.rs:52`), where each command that reaches a relay (`ssh`, `proxy`, `each`, `ping`, `doctor`, `net`) starts and
+  `crates/podssh-cli/src/pins.rs:54`), where each command that reaches a relay (`ssh`, `proxy`, `each`, `ping`, `doctor`, `net`) starts and
   where a bad `PODSSH_ECH` is already 78. A new `road_words()` reads `PODSSH_HTTP_ROAD` with `http_road::asked`
   (`crates/podssh-cli/src/http_road.rs:46`) and `PODSSH_RELAY_LAYER` with `relay_layer::asked_here`
   (`crates/podssh-cli/src/relay_layer.rs:95`), whose manual lines also give 78. Lost: a check at each reading
@@ -4957,7 +4957,7 @@ reads the mode of ECH.
 ## Premise
 
 `crates/podssh-ws/src/hysteria/tls.rs:97` and `crates/podssh-ws/src/tuic/mod.rs:152` call `pod_quic::connect::tls`;
-`crates/podssh-relay/src/quick/quic.rs:1` is the quick tunnel over QUIC; `crates/podssh-ws/src/ech.rs:170`
+`crates/podssh-relay/src/quick/quic.rs:1` is the quick tunnel over QUIC; `crates/podssh-ws/src/ech.rs:198`
 (`wanted`) is the rule that the TCP roads follow, and no one of the three calls it.
 
 ## Approach
@@ -4972,8 +4972,8 @@ pins the relay's. Later, a sealed hello on QUIC, when rustls's QUIC can carry on
 
 2026-12-10, read at the code.
 
-1. **One rule, podssh-ws's:** `ech::quic_held` (`crates/podssh-ws/src/ech.rs:186`), pod-tls's `Ech::wanted` under
-   `strict` (the rule of the TCP roads, `crates/podssh-ws/src/ech.rs:170`): where it holds, a road over QUIC sends
+1. **One rule, podssh-ws's:** `ech::quic_held` (`crates/podssh-ws/src/ech.rs:214`), pod-tls's `Ech::wanted` under
+   `strict` (the rule of the TCP roads, `crates/podssh-ws/src/ech.rs:198`): where it holds, a road over QUIC sends
    nothing, as its hello cannot be sealed. Hysteria's and TUIC's `open` call it right after the target's check
    (`crates/podssh-ws/src/hysteria/mod.rs:141`, `crates/podssh-ws/src/tuic/mod.rs:139`), before the proxy, the name
    and the probe: no packet goes. The trust is the run's (`--ca-file` or none), for a link with `pinSHA256` too, as

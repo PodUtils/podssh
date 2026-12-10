@@ -19,7 +19,10 @@ pub const NODE: &str = "podssh serve NAME takes the flags of podssh node that it
      FILE must be a regular file of yours that others cannot read, and no link. Else the start is refused (78) \
      before the host key is made; the token goes in no line. A tunnel of Cloudflare's goes beside the pair's road \
      and --derp, not beside --iroh (64). OpenTunnel's road and the last fallbacks dial a TARGET, which serve has not, \
-     so serve takes none of their flags. podssh status shows the state of each road (roads).";
+     so serve takes none of their flags. podssh status shows the state of each road (roads). A member of the net may \
+     log in with no SSH key, by a rule ssh of the net's policy (see podssh net). Its key is the one that the \
+     end-to-end channel proved, so --no-e2e turns that login off. With a net held, serve NAME \
+     starts with no authorized key: the rules ssh are then its only way in.";
 
 pub const STATUS_ROADS: &str = "roads lists each node of this host by its label, as the node last wrote it: at_ms, \
      pid, stale (true when the node wrote nothing for 90 s, so it stopped without a word), and roads: each road, \

@@ -7,7 +7,7 @@ HTTP and of HTTP/2 to the relay.
 
 # T-162: The iroh road behind the cargo feature `iroh`
 
-**Source:** ROADMAP M6 (the iroh road); `docs/design.md:1491-1769`;
+**Source:** ROADMAP M6 (the iroh road); `docs/design.md:1492-1770`;
 `docs/decisions.md` (2026-10-08: iroh is a road that the user must select);
 GitHub #18 (Nemo-010, 2026-10-08: the iroh-ssh, zuko, GPU-Share and quic-ssh
 reports).
@@ -25,13 +25,13 @@ and it keeps a connection across address changes. podssh has no iroh code.
 
 ## Premise
 
-Read, not measured (`docs/design.md:1498-1521`): iroh 1.1 or later (advisories
+Read, not measured (`docs/design.md:1499-1522`): iroh 1.1 or later (advisories
 up to 1.0.3), MIT or Apache-2.0, MSRV 1.91, the aws-lc-rs backend, about 190
 to 245 crates. In the target sandbox it runs only with no UDP transport (or a
 UDP bind after a probe), podssh's proxy in `proxy_url(...)`, the `Minimal`
 preset with no pkarr or DNS, peers dialled by ticket, and a home relay whose
 `/ping` passes the proxy. The operator accepted netlink sockets and extra
-connections for this road (`docs/design.md:1758-1761`). The sandbox refuses UDP
+connections for this road (`docs/design.md:1759-1762`). The sandbox refuses UDP
 (`docs/target-environment.md:23`). Measured on `3ee70dc`: `--iroh` is an
 unknown flag (exit 64), and `Cargo.lock` has no iroh crate.
 
@@ -46,7 +46,7 @@ unknown flag (exit 64), and `Cargo.lock` has no iroh crate.
    relays of T-165. `proxy_url(...)` gets what `proxy_from_env` selects
    (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:98-123`), so `ALL_PROXY` and `NO_PROXY` act
    as on the other roads; iroh's own selection ignores both
-   (`docs/design.md:1519`).
+   (`docs/design.md:1520`).
 3. UDP: `clear_ip_transports()` by default. Add the UDP transport only after a
    probe that binds a UDP socket to port 0 and closes it, as `bind_inet`
    probes TCP (`crates/podssh-cli/src/doctor/unix.rs` lines 137-166 at `48a8744`).
@@ -60,7 +60,7 @@ unknown flag (exit 64), and `Cargo.lock` has no iroh crate.
    iroh destination refuses before it connects and names `--features iroh`,
    as `crates/podssh-cli/tests/ts_not_built.rs:1-4` shows for `ts`.
 7. Docs: the "Outbound only" item of `README.md`, "Nothing listens" in
-   `SECURITY.md:280-315`, `docs/architecture.md` (rule 3, the crates),
+   `SECURITY.md:297-332`, `docs/architecture.md` (rule 3, the crates),
    `docs/design.md` section 7, and `AGENTS.md` (sections 3 and 7).
 
 ## Decision
@@ -145,8 +145,8 @@ that uses iroh's own proxy selection fails with `ALL_PROXY` set.
 
 # T-163: iroh tickets and node keys
 
-**Source:** ROADMAP M6 (dialled by ticket); `docs/design.md:1520` and
-`docs/design.md:1726-1727`; GitHub #18 (Nemo-010, 2026-10-08: zuko's ticket
+**Source:** ROADMAP M6 (dialled by ticket); `docs/design.md:1521` and
+`docs/design.md:1727-1728`; GitHub #18 (Nemo-010, 2026-10-08: zuko's ticket
 handoff; iroh-ssh's persistent and ephemeral keys).
 **Category:** feature
 **Milestone:** M6
@@ -162,8 +162,8 @@ no form for a ticket, no place for the keys, and no rule for who may connect.
 ## Premise
 
 Read: with the `Minimal` preset nothing is discovered, so a ticket gives the
-key and the relay URL (`docs/design.md:1520`). The key is the identity, and
-access is by an allowlist of keys or a relay token (`docs/design.md:1726-1727`).
+key and the relay URL (`docs/design.md:1521`). The key is the identity, and
+access is by an allowlist of keys or a relay token (`docs/design.md:1727-1728`).
 Read in the reports, not verified here: iroh-ssh warns when a server's key is
 ephemeral (`rustonbsd/iroh-ssh:src/ssh.rs`); zuko hands over a ticket out of
 band (`adonm/zuko:docs/protocol.md`). Read: `podssh ts` keeps its node key in
@@ -188,9 +188,9 @@ the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:401-402`,
    its allowlist file (one key on each line), and logs a refused key by its
    fingerprint. T-087 extends this.
 5. The node prints its ticket and its fingerprint on stderr when it starts.
-   `podssh ssh iroh:TICKET` dials it (the address of `docs/design.md:1449`).
+   `podssh ssh iroh:TICKET` dials it (the address of `docs/design.md:1450`).
 6. Add the key files to FILES in the manual
-   (`crates/podssh-cli/src/man/data_files.rs:13-415`), and each new variable to
+   (`crates/podssh-cli/src/man/data_files.rs:13-418`), and each new variable to
    `VARIABLES` (`crates/podssh-cli/src/man/facts.rs:46-291`).
 
 ## Decision
@@ -198,7 +198,7 @@ the file that `--ts-state` names (`crates/podssh-cli/src/flags.rs:401-402`,
 Recommendation: a ticket is an address, and the node's allowlist of client
 keys gives access. A ticket can then go on a command line or into
 `ssh_config` with no risk. The alternative, a bearer ticket (tailcat's address
-is one: `docs/design.md:1425-1426`), lost: each process on the host can read a
+is one: `docs/design.md:1426-1427`), lost: each process on the host can read a
 command line, and the rules forbid credentials there.
 
 2026-10-10, the shape of the command line and the files:
@@ -357,7 +357,7 @@ limit of iroh to each connection.
 Read: for a podssh node, the iroh road is first and the reverse road with the
 resumable layer is second, raced (`docs/design.md:48-53`). The first real
 sandbox can block what iroh needs, so the fallback is necessary
-(`docs/design.md:1763-1769`). The user must select iroh (`docs/decisions.md`,
+(`docs/design.md:1764-1770`). The user must select iroh (`docs/decisions.md`,
 2026-10-08). Each road has one attempt for each host, with a time limit
 (`docs/design.md:76-83`). The relay opener tries one host at a time
 (`PodUtils/podssh:crates/podssh-relay/src/open.rs:212-298`), and no code races two roads.
@@ -497,9 +497,9 @@ forward road has one default relay name in library code
 (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:12-13`) and a seed pool
 (`PodUtils/podssh:crates/podssh-relay/src/pool.rs:25-34`); the same shape fits the iroh
 relays. n0's free relays are for development, with a rate limit that is not
-published (`docs/design.md:1743-1745`). At least three projects run the iroh
+published (`docs/design.md:1744-1746`). At least three projects run the iroh
 relay protocol on Workers and Durable Objects (read, not verified:
-`docs/design.md:1749-1751`). The URLs of n0's relays for iroh 1.x must be read
+`docs/design.md:1750-1752`). The URLs of n0's relays for iroh 1.x must be read
 in iroh's source at the pinned version.
 
 ## Approach
@@ -636,7 +636,7 @@ other build.
 # T-166: A roost: a podssh next to a standard sshd
 
 **Source:** `docs/design.md:52` (a standard sshd behind a podssh `roost`) and
-`docs/design.md:911-914`; the `roost` of pigeons (`docs/design.md:1753-1756`);
+`docs/design.md:911-914`; the `roost` of pigeons (`docs/design.md:1754-1757`);
 GitHub #18 (Nemo-010, 2026-10-08: iroh-ssh reaches sshd by node id, and
 refuses early when no sshd answers).
 **Category:** feature
@@ -2571,7 +2571,7 @@ The test target `mptcp` of `podssh-ws` moved to `pod-proxy` of PodUtils/podcrate
 # T-173: Resumption in the relay for a standard sshd
 
 **Source:** ROADMAP M8 (not now; look at it again after M6);
-`docs/design.md:915-932` (layer 3) and `docs/design.md:1885-1888` (question 1 of
+`docs/design.md:915-932` (layer 3) and `docs/design.md:1886-1889` (question 1 of
 section 8).
 **Category:** feature
 **Milestone:** M10
@@ -2594,7 +2594,7 @@ a resume token in the `101` response, and offset framing as a protocol
 version that the client selects. It is a project of the relay's operator, and
 it costs Durable Object time for the whole session (`docs/design.md:928-932`).
 The recommendation is "not now; look at it again after M6"
-(`docs/design.md:1885-1888`). The relay is in another repository.
+(`docs/design.md:1886-1889`). The relay is in another repository.
 
 ## Approach
 
@@ -4545,7 +4545,7 @@ that says why.
   is 1.91 or later was not read (T-343 checks it in the job). The notices of the licenses are
   made for the default features (`.github/workflows/release.yml:556`); `cargo deny` checks the
   licenses and the sources with each feature (`.github/workflows/deny.yml:49-51`).
-- Read: `docs/design.md:1545-1546` says "about 190 to 245 crates, and several megabytes" of iroh.
+- Read: `docs/design.md:1546-1547` says "about 190 to 245 crates, and several megabytes" of iroh.
 
 ## Approach
 
@@ -4826,7 +4826,7 @@ podssh's own, which makes it M.
 
 - Read: the endpoint has no address lookup: a peer is dialled by its key and its relay
   (`PodUtils/podcrates:crates/pod-iroh/src/endpoint.rs`, `:338-339`), as the design chose for a host with no
-  DNS (`docs/design.md:1520`, `:1530`).
+  DNS (`docs/design.md:1521`, `:1531`).
 - Read: the node's key is Ed25519 and stays across its pairs, and the operator pins it by label
   (`docs/reverse.md:611-615`).
 - Read in the study (https://docs.iroh.computer/connecting/dns-address-lookup): an endpoint
@@ -10684,7 +10684,7 @@ with a Cloudflare account waits (the owner, 2026-11-09).
 ## Correction
 
 2026-11-17. The Premise's lines moved: `crates/podssh-ws/src/client.rs` is 160 lines, `connect` at
-`:85` and `https_with_token` at `:218`; `https_request` is `pod-ws`'s, and private (`PodUtils/podcrates:
+`:85` and `https_with_token` at `:137`; `https_request` is `pod-ws`'s, and private (`PodUtils/podcrates:
 crates/pod-ws/src/client.rs:355`, v0.67.0). `access.headers()` of `pod-egress` is private: podssh builds
 the lines from the public fields and the header names. More: the relay's road, a pair's road and
 `operator` are not podssh's code any more (`pod-relay`, taken), so the headers there are podcrates' work

@@ -13,7 +13,9 @@
 //! read allows nothing here: an end never lets in more than the owner wrote.
 //! A later podssh whose part narrows a rule names that part in the
 //! document's `requires`, so that this one refuses the document instead of
-//! skipping the part.
+//! skipping the part. A rule's `ssh` (T-1228) names the login users that it
+//! lets its members take at its nodes (`super::policy_ssh`); a podssh before
+//! it reads the field as unread, so that rule lets nothing in there.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -30,7 +32,7 @@ pub const PART: &str = "policy";
 /// The fields of the policy that this podssh reads.
 const POLICY_FIELDS: &[&str] = &["rules", "tags"];
 /// The fields of a rule that this podssh reads.
-const RULE_FIELDS: &[&str] = &["from", "to", "note"];
+const RULE_FIELDS: &[&str] = &["from", "to", "note", "ssh"];
 /// The forms of a word of `from` and of `to`, as a refusal names them.
 const FROM_FORMS: &str = "*, a member's name or tag:TAG";
 const TO_FORMS: &str = "*, NODE, NODE/ROUTE, tag:TAG, exit:NODE, exit:*, relay:NODE, relay:* or a range ADDR/BITS";
@@ -43,6 +45,9 @@ pub struct Rule {
     pub to: Vec<String>,
     /// The owner's words for the rule, which a check shows.
     pub note: Option<String>,
+    /// The login users that a member may take at a node of `to` with no
+    /// key (T-1228): `*` each but root, `root` by name alone, or a name.
+    pub ssh: Vec<String>,
     /// The fields that this podssh does not read: a rule with one allows
     /// nothing here, as the field may narrow it.
     pub unread: Vec<String>,
@@ -75,6 +80,9 @@ pub enum Want<'a> {
     /// a role that is no member, as `podssh relay serve`'s, which only
     /// `relay:*` names.
     Relay(Option<&'a str>),
+    /// A login with no key at the node as `user` (T-1228), by a rule `ssh`
+    /// alone: `podssh net policy check FROM USER@NODE`.
+    Login { node: &'a str, user: &'a str },
 }
 
 impl fmt::Display for Want<'_> {
@@ -88,6 +96,7 @@ impl fmt::Display for Want<'_> {
             Want::Addr(addr) => write!(f, "{addr}"),
             Want::Relay(Some(node)) => write!(f, "relay:{node}"),
             Want::Relay(None) => f.write_str("relay:*"),
+            Want::Login { node, user } => write!(f, "{user}@{node}"),
         }
     }
 }
@@ -139,13 +148,23 @@ fn rule_of(n: usize, value: &Value) -> Result<Rule, String> {
         None => None,
         Some(text) => Some(text.as_str().ok_or(format!("the \"note\" of rule {n} is not text"))?.to_string()),
     };
-    let unread = object.keys().filter(|k| !RULE_FIELDS.contains(&k.as_str())).cloned().collect();
-    Ok(Rule { from: words("from")?, to: words("to")?, note, unread })
+    let mut unread: Vec<String> = object.keys().filter(|k| !RULE_FIELDS.contains(&k.as_str())).cloned().collect();
+    // An `ssh` of another form (a later podssh's) is unread: the rule then
+    // lets nothing in, never a login that this podssh cannot read.
+    let ssh = match object.get("ssh").map(|list| texts(list, "ssh")) {
+        None => Vec::new(),
+        Some(Ok(users)) => users,
+        Some(Err(_)) => {
+            unread.push("ssh".to_string());
+            Vec::new()
+        }
+    };
+    Ok(Rule { from: words("from")?, to: words("to")?, note, ssh, unread })
 }
 
 impl Rule {
     /// Whether this rule lets the member `from` reach `want`.
-    fn lets(&self, policy: &Policy, from: &str, want: Want<'_>) -> bool {
+    pub(super) fn lets(&self, policy: &Policy, from: &str, want: Want<'_>) -> bool {
         self.unread.is_empty()
             && self.from.iter().any(|w| Src::parse(w).holds(policy, from))
             && self.to.iter().any(|w| Dest::parse(w).reaches(policy, want))
@@ -155,6 +174,9 @@ impl Rule {
 impl fmt::Display for Rule {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "from {} to {}", self.from.join(", "), self.to.join(", "))?;
+        if !self.ssh.is_empty() {
+            write!(f, ", ssh as {}", self.ssh.join(", "))?;
+        }
         match &self.note {
             Some(note) => write!(f, " ({note})"),
             None => Ok(()),
@@ -165,6 +187,11 @@ impl fmt::Display for Rule {
 /// Whether `doc` lets its member `from` reach `want`: `Ok` names the rule
 /// that lets it, `Err` says why not, in the policy's words.
 pub fn check(doc: &Doc, from: &Member, want: Want<'_>) -> Result<String, String> {
+    // A login is a rule `ssh`'s alone: no policy, or a rule with none, lets
+    // no login, as the net's door is no login (T-1220).
+    if let Want::Login { node, user } = want {
+        return super::policy_ssh::login(doc, from, node, &super::policy_ssh::Account::named(user));
+    }
     let Some(policy) = &doc.policy else {
         return Ok(format!("the net {} has no policy, so each member reaches each", doc.name));
     };
@@ -205,9 +232,13 @@ pub fn checked(value: &Value, doc: &Doc) -> Result<(Policy, Vec<String>), String
     for (i, rule) in policy.rules.iter().enumerate() {
         let n = i + 1;
         let undefined = |tag: &str| format!("rule {n}: the tag {tag} is not in the policy's \"tags\"");
-        if let Some(field) = rule.unread.first() {
-            return Err(format!("rule {n}: the field {field:?} is not one that podssh reads: from, to and note"));
+        if rule.unread.iter().any(|field| field == "ssh") {
+            return Err(format!("rule {n}: \"ssh\" is a list of login users: {}", super::policy_ssh::FORMS));
         }
+        if let Some(field) = rule.unread.first() {
+            return Err(format!("rule {n}: the field {field:?} is not one that podssh reads: from, to, note and ssh"));
+        }
+        said.extend(super::policy_ssh::checked(n, rule)?);
         if rule.from.is_empty() || rule.to.is_empty() {
             return Err(format!("rule {n} needs a \"from\" and a \"to\", each a list of one word or more"));
         }

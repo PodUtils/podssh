@@ -600,7 +600,14 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   deadline), and kept for its
   TTL (30 s at least, 300 s with none, a day at most); a name with no list,
   or whose read failed, goes plain and is asked again 30 s later; one read
-  of a name goes at a time. HPKE is podssh's own (X25519 and HKDF-SHA256,
+  of a name goes at a time. The lists and the misses are kept across runs
+  in `ech-lists.txt` of the cache (T-1266): private (0600, a lock file
+  `ech-lists.lock` beside it), at most 64 names and 64 KiB, written whole
+  under a random name and renamed, and not read when it is a link, another
+  user's, open to others, torn or too large (the lists then stay in
+  memory). A failed read is never kept. Remove the file to clear the
+  cache; `PODSSH_ECH=no` and `PODSSH_CACHE_DIR=none` read and write none.
+  HPKE is podssh's own (X25519 and HKDF-SHA256,
   with AES-128-GCM or ChaCha20-Poly1305), and a sealed hello offers TLS 1.3
   alone. A server that refuses it with retry configs gets one more hello
   with them, which then replace the list; any other failure (a refusal with
@@ -5531,7 +5538,9 @@ commands. The rules behind them:
   the servers is new for each run; the node lets in the key that the
   end-to-end channel proves (`client.key`, or `--client-key`), so
   `--no-e2e` is refused (64). The host key is recorded under `derp:` and
-  the node's key in hex. A node silent for 15 s ends the run (255).
+  the node's key in hex. A node silent for 15 s ends the run (255), and so
+  does at once a `NOT_HERE` of the ticket's server (T-1263): the node is
+  offline there. `-v` names each server missed, and why.
 - **`ssh node://NAME --derp-ticket TICKET`** races the DERP road third:
   after the iroh road of `--iroh-ticket` and the pair's road, 250 ms after
   the one before it, or at once when the roads before it failed. The two
@@ -5540,7 +5549,8 @@ commands. The rules behind them:
   gives none dials it only once the roads before it failed, or alone when
   no pair is stored: the fallback of Q50, which `PODSSH_DERP=no` turns off.
   `--derp-ticket` with another destination, and `--derp-server` with a
-  destination that is no node, are usage errors (64). The road gives up at 15 s.
+  destination that is no node, are usage errors (64). The road gives up at 15 s,
+  or at once at a `NOT_HERE` of the node's home server.
 - **`node --opentunnel` serves the OpenTunnel road** (T-531, drafted
   2026-11-03), in each build: a blind TLS tunnel of `opentunnel.xyz` with
   no account, or of the service of `PODSSH_OPENTUNNEL`
@@ -6008,6 +6018,30 @@ that the owner's key signs, and that each end keeps.
   and `net mint-token` says whether this host's client key is a member
   (`crates/podssh-cli/src/net/member_key.rs`,
   `crates/podssh-cli/src/channel_said.rs`).
+- **A login by a rule `ssh`** (T-1228, unverified; the owner's ruling on
+  T-1220): a rule of the policy may hold `"ssh": ["USER", ...]`, the login
+  users that its members may take at its nodes with no SSH key, as
+  Tailscale SSH's rules do. A word is `*` (each user but root), `root`
+  (root alone, never by `*`), or a user's name. `podssh serve` runs each
+  session as the account that runs it, so the rule is asked for that
+  account (root by uid 0), never for the login name, as a certificate's
+  principal (T-1078). The node asks it at each login of a session whose
+  end-to-end channel proved the client's key, with the newest document
+  held (its signature checked, in force, not closed by `--net-url`'s
+  staleness); the client logs in by the method `none`, which `podssh ssh`
+  and OpenSSH try first, and `--totp` still asks the code. Each such login
+  is one line at the node ("key SHA256:...: logged in with no key, as the
+  member NAME of the net NET, by rule N ... (NOTE)") and an audit line
+  (method `none`, the member and rule in `reason`). A key that serve
+  refuses on a node is told the rule that would let the member in, beside
+  T-1220's remedy. `net policy check FROM USER@NODE` says which rule lets
+  FROM log in at NODE as USER (0) or why not (77); `policy diff` and `set`
+  count each login that a rule `ssh` names. With a net held, `serve NAME`
+  starts with no authorized key. A podssh before T-1228 reads `ssh` as an
+  unread field, so that rule lets nothing in there, neither the login nor
+  the reach (`crates/podssh-cli/src/net/policy_ssh.rs`,
+  `crates/podssh-cli/src/net/login.rs`,
+  `crates/podssh-ssh/src/server/handler/auth.rs`).
 - **The signature** is OpenSSH's SSHSIG over the document's bytes, in the
   namespace `podssh-net`, with SHA-512: `ssh-keygen -Y verify -f ALLOWED -I
   owner -n podssh-net -s FILE.sig < FILE` checks it, and a document that

@@ -426,7 +426,7 @@ against 27.6 for ssh (RESULTS.md, not on the paper page).
    exceed about 5 MiB/s in one channel (INFERRED).
 4. **"podssh gets out of a cage better than each sibling project"** (`docs/design.md:18`) is
    ASSERTED. No side-by-side measurement backs it.
-5. **The iroh road in the target sandbox** "is not measured" (`docs/design.md:1511-1514`). The
+5. **The iroh road in the target sandbox** "is not measured" (`docs/design.md:1512-1515`). The
    Windows row of 34.6 MiB/s was a direct path on one host (T-335).
 6. **MPTCP** (T-172) is opt-in and not measured (`docs/design.md:768`).
 7. **The Mosh table** (`docs/design.md:973-1002`) puts podssh's entries beside Mosh's functions.

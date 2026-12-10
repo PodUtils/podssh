@@ -11,8 +11,8 @@ use serde_json::{json, Map, Value};
 
 use super::doc::{Doc, Member, MAX_DOC};
 use super::policy::{self, Want};
-use super::policy_diff;
 use super::{held, summary, NetArgs};
+use super::{policy_diff, policy_ssh};
 use crate::exitmap::sysexits;
 use crate::relay_settings::Refusal;
 
@@ -152,13 +152,23 @@ fn member_named<'a>(doc: &'a Doc, word: &str) -> Result<&'a Member, Refusal> {
 
 /// TO: `NODE` (its target with no route), `NODE/ROUTE`, `exit:NODE`,
 /// `relay:NODE` (the mint of its relay role, T-455), `relay:*` (a relay
-/// role that is no member, as `podssh relay serve`'s), or an address of a
-/// range of routes.
+/// role that is no member, as `podssh relay serve`'s), an address of a
+/// range of routes, or `USER@NODE`, a login with no key by a rule `ssh`
+/// (T-1228).
 fn wanted<'a>(doc: &Doc, word: &'a str) -> Result<Want<'a>, Refusal> {
     if let Ok(addr) = word.parse::<IpAddr>() {
         return Ok(Want::Addr(addr));
     }
-    let forms = "NODE, NODE/ROUTE, exit:NODE, relay:NODE, relay:* or an address";
+    let forms = "NODE, NODE/ROUTE, exit:NODE, relay:NODE, relay:*, USER@NODE or an address";
+    if let Some((user, node)) = word.split_once('@') {
+        if user != "root" {
+            policy_ssh::check_user(user).map_err(|why| Refusal::usage(format!("TO {word}: {why}")))?;
+        }
+        if doc.member(node).is_none() {
+            return Err(Refusal::usage(format!("TO {word}: the net {} has no member {node}; TO is {forms}", doc.name)));
+        }
+        return Ok(Want::Login { node, user });
+    }
     match word.strip_prefix("relay:") {
         Some("*") => return Ok(Want::Relay(None)),
         Some(node) if doc.member(node).is_some() => return Ok(Want::Relay(Some(node))),

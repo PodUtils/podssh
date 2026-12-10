@@ -2627,7 +2627,7 @@ default of russh refuses each `tcpip-forward` with no reason.
 - Read: the cage refuses `bind` (`docs/target-environment.md:25`; the box:
   `scripts/box/probe.sh:109-117`). The operator's ruling on Q1 (2026-10-08)
   allows a listener only when the user asks and a probe allows the bind.
-- Read: `docs/design.md:1483-1485` allows a listener on the far side. The relay
+- Read: `docs/design.md:1484-1486` allows a listener on the far side. The relay
   is a listener that podssh does not run: a node name takes operator
   sessions (`docs/relay.md:890-914`).
 - Read in the report of GitHub #18, not verified here: sandhole publishes
@@ -4549,8 +4549,8 @@ a pair, and no gateway that routes a stock `ssh` client by its user name.
 ## Premise
 
 - Read: `podssh serve` ignores the login name: "the login name selects nothing: the key alone decides"
-  (`crates/podssh-ssh/src/server/handler/auth.rs:139-148`). It refuses a key before a signature
-  (`crates/podssh-ssh/src/server/handler/auth.rs:112-136`), which is the check that sshpiper lacks.
+  (`crates/podssh-ssh/src/server/handler/auth.rs:149-158`). It refuses a key before a signature
+  (`crates/podssh-ssh/src/server/handler/auth.rs:122-146`), which is the check that sshpiper lacks.
 - Read: who may reach which node is the net's policy (T-430), signed by its owner; a gateway's table
   would be a second table.
 - Read in the report, not verified here: sshpiper stops the downstream handshake after the service
@@ -4788,8 +4788,8 @@ which of two writers' bytes reach the pty.
 ## Premise
 
 - Read: `podssh serve` gives each session channel its own pty and child, and the login name selects
-  nothing (`crates/podssh-ssh/src/server/handler/auth.rs:139-148`,
-  `crates/podssh-ssh/src/server/handler.rs:317-340`); `--listen` is T-124, still open.
+  nothing (`crates/podssh-ssh/src/server/handler/auth.rs:149-158`,
+  `crates/podssh-ssh/src/server/handler.rs:334-357`); `--listen` is T-124, still open.
 - Read: the attach of T-158 refuses "a second client unless take" (`TODO/resume.md` T-158's Done); there
   is no viewer with a different right.
 - Read: per-key rules exist (`crates/podssh-ssh/src/server/rules.rs:115`, `pty_refusal`), so a right per
@@ -4955,8 +4955,8 @@ done; its planted defect waits for the release checks (T-251).
 
 ## Premise
 
-- Read: the server's `config` sets `methods`, `keys`, `window_size`, the timeouts and nothing of the algorithm lists, then `..russh::server::Config::default()` (`crates/podssh-ssh/src/server/mod.rs:122-145`).
-- Read: the limits that the server states are named constants (`crates/podssh-ssh/src/server/mod.rs:112`, `DIAL_LIMIT`, `MAX_FORWARDS`, `KEEPALIVE`).
+- Read: the server's `config` sets `methods`, `keys`, `window_size`, the timeouts and nothing of the algorithm lists, then `..russh::server::Config::default()` (`crates/podssh-ssh/src/server/mod.rs:125-148`).
+- Read: the limits that the server states are named constants (`crates/podssh-ssh/src/server/mod.rs:115`, `DIAL_LIMIT`, `MAX_FORWARDS`, `KEEPALIVE`).
 - Read: the client has its own algorithm list and a table of the names it knows (`crates/podssh-ssh/src/algorithms/`).
 - T-631 is the listener's deadline and cap; this entry is about the content of the handshake, not about its time.
 
@@ -7219,7 +7219,7 @@ large bandwidth-delay product runs far below the link's rate.
 ## Premise
 
 - `crates/podssh-ssh/src/run.rs:34` says "pub(crate) const WINDOW: u32 = 512 * 1024;", and the server takes it
-  (`crates/podssh-ssh/src/server/mod.rs:167`).
+  (`crates/podssh-ssh/src/server/mod.rs:170`).
 - `crates/podssh-ssh/src/server/sftp/mod.rs` line 159 at `2b0de03` reads one packet after another in one loop.
 - Related: T-779 (a copy of 200 MiB through `podssh serve NAME` failed once, `partial`).
 
@@ -8086,7 +8086,7 @@ Read, at `8b37636d5`:
   probe of systemd (`crates/podssh-cli/src/serve.rs:341`, `crates/podssh-cli/src/serve.rs:350`); so are `--iroh` with
   a tunnel of Cloudflare's and `--revoked` with `--no-e2e`, two refusals of the words (64).
 - `net take` reads FILE with `sign::read_file`, whose every failure is 65
-  (`crates/podssh-cli/src/net/mod.rs:324`), a read that failed among them; the manual's row of 66 names "the FILE of
+  (`crates/podssh-cli/src/net/mod.rs:328`), a read that failed among them; the manual's row of 66 names "the FILE of
   take ... is missing or cannot be read" (`crates/podssh-cli/src/man/data.rs:60`).
 - `ssh`'s pair road loads or makes this client's key (`crates/podssh-cli/src/ssh/node.rs:229`) before it looks the pair
   up (`crates/podssh-cli/src/ssh/node.rs:236`). `reach`, the copies' road, already takes the pair first, and so do
@@ -8614,7 +8614,7 @@ connection, so a user who knows sshd adds the key and is refused with no hint.
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/serve_keys.rs:108` (`read_at`): the read at the start and at a SIGHUP.
+- Read: `crates/podssh-cli/src/serve_keys.rs:115` (`read_at`): the read at the start and at a SIGHUP.
 
 ## Approach
 
@@ -9168,7 +9168,7 @@ The Premise is half right. At `origin/main` `9bc5e7fc`, the deadline's arm of `d
 says the disconnect on a task of its own and then waits for the session up to `GRACE`, 5 s
 (`crates/podssh-ssh/src/server/stop.rs:34`); a session held in the key exchange never ends, so the arm returned after
 5 s and only then were serve's line said and the place of `--max-connections` given back (`drop(all)`,
-`crates/podssh-ssh/src/server/mod.rs:360`). The socket did not close even then: `run_stream` runs the session on a task
+`crates/podssh-ssh/src/server/mod.rs:399`). The socket did not close even then: `run_stream` runs the session on a task
 of its own (`vendor/russh/src/server/mod.rs:1237`), and dropping `RunningSession` drops its `JoinHandle`, which does
 not end that task; the task kept the socket until russh's keepalive gave up on it. The place is freed when
 `serve_admitted` returns, as the Problem supposed; the fault was that it returned late and left the socket behind.
@@ -9363,7 +9363,7 @@ for a pager that cannot start belongs in `pod-manual`'s `show_with`: asked of po
 **Milestone:** M10
 **Priority:** P2
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9374,7 +9374,7 @@ ticket's own server. podssh keeps a second copy of the bound and says no server 
 
 ## Premise
 
-`crates/podssh-cli/src/ssh/derp_wait.rs:25` (`FIRST_ANSWER`) and `crates/podssh-cli/src/ssh/derp_wait.rs:51`
+`crates/podssh-cli/src/ssh/derp_wait.rs:27` (`FIRST_ANSWER`) and `crates/podssh-cli/src/ssh/derp_wait.rs:51`
 (`first_link`, a `tokio::time::timeout` around `link`); the hand-off of `v0.93.0` names both.
 
 ## Approach
@@ -9384,10 +9384,46 @@ Call `with_bound(FIRST_ANSWER)` where podssh makes the dialer, and drop the time
 one line that says the node is not at its home server, and the code that the manual gives. The test of T-1208 still
 passes: an offline node ends within the bound with a true line.
 
+## Decision
+
+- **Chosen: the bound is the dialer's** (`wait::bounded`, called by `derp::dialer`, the one place where podssh makes a
+  dialer of the DERP road: `derp:TICKET`, its stream, the race of `node://NAME`, the road of a member's record and
+  `road_probe.rs`). `wait::first` is `Dialer::link` and pod-derp's line; podssh's `silent`, `within` and `first_link`
+  are gone. pod-derp's line of the bound is the one of T-1208 ("the node did not answer through SERVER or the servers
+  after it in 15 s: it may be offline"); with one server it now says "or the servers after it" too.
+- **A link after a loss has the bound too.** `with_bound` holds for each `link`, so `wait::carry`'s new links end in
+  15 s as well, where T-1208 left them pod-derp's 6 s at each server with no end. The layer asks again after its
+  backoff (`Next::Retry`) while its window lasts, and each attempt starts at the server of the last connection, so the
+  servers are still tried in turn across attempts. A resume of `node://NAME` had the bound already (`wait::first` in
+  each race).
+- Lost: `link_within(FIRST_ANSWER)` for the first link alone, with `link` unbounded after a loss. It keeps T-1208's
+  rule word for word, but a link after a loss could then wait 6 s at each server of both fleets (over a minute) before
+  the layer's next try or its end; the bound is the same promise for each wait.
+- Lost: keeping podssh's timer beside pod-derp's. Two copies of one bound.
+- **Each `MISSED` event at `-v`:** podssh's glue (`podssh_relay::derp::events`) passes each event of pod-derp to the
+  dialer's `say`, which is `-v` under the node's name; no filter is needed, and a test pins that the glue keeps it.
+- **`NotFound`:** pod-derp's text is the line ("the node is not connected to its DERP server SERVER (NOT_HERE): it is
+  offline, and the other servers cannot reach it"), with podssh's prefix "the DERP road: ". The exit code stays the
+  road's: 255 for `derp:TICKET` (each carriage that fails), 69 for the stream of `each`, `job` and `run`; in the race of
+  `node://NAME` the road fails and the next road starts, as the node may be reached on another road. Lost: pod-core's
+  66 for the class `NotFound`: the manual gives 255 for each end of `derp:TICKET`, and 66 is a missing input file.
+
 ## Prove
 
 `cargo test -p podssh-cli --lib derp_wait` and the test of T-1208 (`--test derp_offline`, or the test that its Done
 names); by hand, `podssh ssh -v NAME` to an offline node: one `MISSED` line for each server, then the end.
+
+## Correction
+
+The test of T-1208's offline node is `--test derp_road` and `derp_wait_tests`; no target `derp_offline` exists.
+
+## Done
+
+2026-12-10, Linux x86_64. `derp::dialer` makes each DERP dialer with pod-derp's `with_bound(FIRST_ANSWER)`; podssh's
+own timer and its line are gone; each `MISSED` event reaches `-v`; a `NOT_HERE` of the ticket's home server ends the
+road at once with pod-derp's words. Measured: `cargo test --workspace --no-fail-fast` on the batch of T-1263, T-1265, T-1266 and T-1228: 5,241 passed; of the 6 that failed, four are T-1226's and two were the manual's rules, repaired before the push (`cargo test -p podssh-cli --lib`, 1,716 passed); among them `derp_wait_tests` (the bound, an offline stand-in at 2 s
+with `-v` hearing the server cut, a `NOT_HERE` at home ending at once, the next road after the bound) and
+`--test derp_road`. Not run: `podssh ssh -v` to a stopped node of a live DERP server, and the planted defect (T-251).
 
 # T-1264: The manual's pager leaves the missing program to pod-manual
 
@@ -9442,7 +9478,7 @@ nonexistent-pager-x was not found. The text follows with no pager.", then the pa
 **Milestone:** M10
 **Priority:** P3
 **Effort:** M
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9453,7 +9489,7 @@ model, can drift.
 
 ## Premise
 
-`crates/podssh-ws/src/delegated.rs:114` (`request_and_verify`, 211 lines in the file), `crates/podssh-ws/src/client.rs:127`
+`crates/podssh-ws/src/delegated.rs` (`request_and_verify`, which the Done removed; 211 lines in the file then), `crates/podssh-ws/src/client.rs:127`
 (`connect_with_cover`); callers `crates/podssh-cli/src/doctor/cover.rs:46` and `crates/podssh-cli/src/h2_road.rs:74`.
 
 ## Approach
@@ -9463,9 +9499,62 @@ their tests where pod-relay's test the same rule. Keep podssh's lines and exit c
 manual's). Compare the two checks first: a rule that podssh's copy has and pod-relay's lacks is a COORD ask, and
 podssh keeps its copy until the tag that has it.
 
+## Decision
+
+The two checks compared rule by rule (podssh-ws at `a72c5d41`, pod-relay's `cover` and `pod_cover::delegate` at
+`v0.93.0`):
+
+| Rule | podssh-ws | pod-relay `cover` |
+| --- | --- | --- |
+| The path's query holds the relay's knobs alone | `config.validate()` | the same |
+| A token with a line break is refused before any connection | yes | yes, and `delegate::request` refuses a name or a token with CR, LF or NUL |
+| The caller's headers checked before anything connects | `way.extra` | the same |
+| TLS through podssh's way out, ECH and Access's headers | `way(&config.proxy)` | `config.way`, which `WsClientConfig::pod` makes by the same `way` |
+| A leaf certificate and a TLS exporter, else no request | `NoExporter`, `NoLeaf` | the same (the leaf is checked first) |
+| The request: `POST /v1/delegate`, the token in `X-Relay-Token` alone, keep-alive | yes | the same bytes |
+| The answer: a head of 64 KiB at most, a `Content-Length`, a body of 64 KiB at most, read to its length and no further | yes | the same (`delegate::answer`) |
+| A refusal's body with the token taken out | yes (an empty token would mangle it) | yes, and an empty token is left alone |
+| The credential decoded with its issuer, checked against the name, the time and the exporter | yes | the same (`delegate::verified`) |
+| The credential names the subject key asked for | yes | `delegate::for_subject`, the same words |
+| A bound on the credential's exchange | none: a server that never answered held the run | `config.timeout` |
+| The upgrade on the same connection, the credential in its header after the caller's, in `config.timeout` | yes | the same |
+| The session's limits | `Limits::RELAY` | `config.limits`, `Limits::RELAY` from `pod()` |
+
+pod-relay's has each check of podssh's, and three more. Its words differ in one place: an answer that ends before its
+head says "the answer ended before its body" where podssh said "no end of the head". No COORD ask is needed.
+
+- **Chosen:** podssh-relay gets a feature `cover` (`pod-relay/cover`) and re-exports `pod_relay::cover`, as it does each
+  module of pod-relay (podssh-cli takes no pod-relay of its own); podssh-cli turns it on. `h2_road.rs` calls
+  `cover::connect(&config.pod(), ..)` and keeps its mapping: a refused credential is `ConnectError::Http` with "the
+  cover credential: ...", so its line and its code are as before. `doctor`'s line calls `cover::request_and_verify` and
+  `cover::exporter`, in the doctor's bound of 10 s (`relay_checks::TIMEOUT`), which it lacked too: a server that never
+  answers gives a FAIL line, "NAME did not answer the delegate request in 10 s".
+- podssh-ws drops `request_and_verify`, `read_answer`, `DelegatedError`, `MOST_ANSWER`, `CoverError` and
+  `connect_with_cover`. It keeps `verify`, `server_exporter`, `client_exporter` and the re-exports of `pod_cover::wire`:
+  the relay role and its tests use them, and the role is podcrates' to port (COORD-169). podssh-ws's tests
+  (`delegated_tests.rs`) test `verify` and the wire forms alone, so none goes; pod-cover's `delegate_tests.rs` tests the
+  rules of the request, the answer, the refusal and the subject.
+- `crates/podssh-relay/tests/relay_serve_cover.rs` asked a credential with podssh-ws's `request_and_verify`; it takes
+  pod-relay's now (a dev-dependency of pod-relay with `cover`, so the test needs no feature of its own). It is then a
+  test of pod-relay's client against podssh's role.
+- Lost: podssh-cli takes pod-relay itself with `cover`. One more direct dependency of a podcrates crate in podssh-cli,
+  where podssh-relay is the one place of pod-relay's glue.
+- Lost: podssh-ws re-exports pod-relay's `cover`. podssh-ws is under pod-relay (pod-relay builds on pod-ws, and
+  podssh-relay on podssh-ws); the re-export would turn the layers round.
+- Lost: keep `client_exporter` out and move the role's tests to `cover::exporter`. The tests are the role's, which
+  podssh changes for fixes only; the function is three lines and goes with the role's port.
+
 ## Prove
 
 `cargo test -p podssh-cli --test cover_refusal` and the tests of `doctor`'s line cover; `cargo test -p podssh-ws`.
+
+## Done
+
+2026-12-10, Linux x86_64. podssh-relay re-exports pod-relay's `cover` (feature `cover`), which `h2_road.rs` and
+`doctor/cover.rs` call; podssh-ws's `request_and_verify`, `DelegatedError`, `CoverError` and `connect_with_cover` are
+gone. pod-relay's has each check that podssh's had, and three more (the Decision's table), so no COORD ask. Measured:
+`cargo test --workspace --no-fail-fast` on the batch of T-1263, T-1265, T-1266 and T-1228: 5,241 passed; of the 6 that failed, four are T-1226's and two were the manual's rules, repaired before the push (`cargo test -p podssh-cli --lib`, 1,716 passed); among them `--test cover_credential`, `--test doctor_cover`, `--test cover_refusal`, and `cargo test -p podssh-relay
+--features serve,plain-ws --test relay_serve_cover` (8 passed) and `--test relay_serve_cover_credential` (5).
 
 # T-1266: The ECH cache is kept across runs by `pod_tls::ech::Store`
 
@@ -9474,7 +9563,7 @@ podssh keeps its copy until the tag that has it.
 **Milestone:** M10
 **Priority:** P3
 **Effort:** S
-**Status:** open
+**Status:** done
 
 ## Problem
 
@@ -9495,10 +9584,47 @@ directory beside `relay-rank.json`, read at the context's start and written afte
 a miss is kept for 300 s at least, as pod-tls says. `PODSSH_ECH=no` reads and writes no file. The manual says where the file is, and that removing it clears the
 cache.
 
+## Decision
+
+(2026-12-10, a drafting agent.) The store is podssh-ws's (`crates/podssh-ws/src/ech_store.rs`), a `pod_tls::ech::Store`
+over `pod_core::files` (`load_file_from`, `store_file_in_first`, `private_dir`, `MAX_FILE`): those give the 0600 mode, the
+refusal of a link, of another user's file and of one that others can read, the size limit, and a write under a random
+temporary name and a rename, which the cache's other files use already. A lock file (`ech-lists.lock`, `pod_core::lock`,
+200 ms at most) covers each read-edit-write, so that two runs at once lose no entry; a lock that is not taken loses the
+write, as the cache stays in memory.
+
+- **Where it is wired.** pod-tls v0.93.0 gives `Cache::with_store(self)` but `Ech::new()` builds the context's cache with no
+  store and has no setter, so the context's own cache cannot take one. podssh-ws holds a cache of its own (`ech::lists`)
+  and `ech::open` goes through `pod_tls::ech::open_with(context, lists(), mode(), route)`. The directories come from podssh's
+  cache (`podssh_relay::cache::candidate_dirs()`, which podssh-ws cannot call: podssh-relay depends on it), given once by
+  `podssh_ws::ech::keep_in` from `pins::apply`, as the groups' file is given (`tls_groups`). A library's caller that
+  never calls `keep_in` keeps the lists in memory, as before. The alternatives that lost: (1) a store in podssh-relay and
+  a callback into podssh-ws, a second hook for no gain; (2) moving the cache's directory choice into podssh-ws, a copy of
+  `candidate_dirs`; (3) asking podcrates for `Ech::with_store` first, which would also give the lists of each other
+  consumer of the context (pod-proxy's GET client) the file; it is the better end, and is left as a COORD ask to make if
+  the hand run below shows a second reader of the context's cache (see Done).
+- **The file.** One line for each name, `NAME TAB END TAB TEXT` (`TEXT` is `Lookup::to_text`), a header line. At most 64
+  names, and at most 64 KiB (`MAX_FILE`), the entries that end first going first. A line that does not parse, an end in
+  the past or past the ceiling (`left_until`), and a last line with no newline are dropped when read. The alternative
+  of JSON lost: one line for each name needs no parser to be bounded, and a torn tail is cut at a newline.
+- **`PODSSH_ECH=no`** (the mode off, also from the settings file) reads and writes no file: each call of the store
+  asks the context's mode. `PODSSH_CACHE_DIR=none` gives no directory, so no store.
+- **A miss** is saved by pod-tls for 300 s at least, a failed read and a cooled name are not saved (`to_text` gives
+  none), as pod-tls says.
+
 ## Prove
 
 A table test of the store (a hit, a miss, an end in the past, a file of another user, a torn file); by hand, two runs
 of `podssh ssh` to a relay that publishes a list: the second reads no record.
+
+## Done
+
+2026-12-10, Linux x86_64. `podssh_ws::ech_store::FileStore` keeps pod-tls's ECH lookups in `ech-lists.txt` of the
+cache (0600, a unique name and a rename, a lock; another user's file, a link, a torn line or one over 64 KiB is passed
+over), read through `open_with` with podssh's own cache; nothing is read or written under `PODSSH_ECH=no`. Measured:
+`cargo test --workspace --no-fail-fast` on the batch of T-1263, T-1265, T-1266 and T-1228: 5,241 passed; of the 6 that failed, four are T-1226's and two were the manual's rules, repaired before the push (`cargo test -p podssh-cli --lib`, 1,716 passed); among them the table of `ech_store_tests` (14 kinds of file), the link, a file open to others, and the round trip
+with its bound. Not run here: two runs to a host that publishes a list, as this host's proxy answers the resolvers of
+DNS over HTTPS with its own certificate, so no record is read; the next outside pass on an open network runs it.
 
 # T-1267: The DNS road's zone is checked by pod-link, and a TXT answer with other records says their types
 

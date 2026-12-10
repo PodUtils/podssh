@@ -258,7 +258,7 @@ pub fn run(args: &ServeArgs, err: &mut dyn Write) -> i32 {
         Err(refusal) => return refused(err, refusal),
     }
     let sources = match crate::serve_gateway::sources(args, default_file()) {
-        Ok(sources) => sources,
+        Ok(sources) => crate::serve_node::with_net_login(args, sources),
         Err(refusal) => return refused(err, refusal),
     };
     let keys = match sources.read(err) {

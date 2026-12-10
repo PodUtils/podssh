@@ -46,6 +46,8 @@ pub struct Sources {
     /// `--trusted-user-ca-keys` and `--revoked-keys` (T-1078), read with
     /// the keys.
     certs: CertFiles,
+    /// serve NAME in a net: no key is no refusal, as a rule `ssh` may let a member in (T-1228).
+    net_login: bool,
 }
 
 impl Sources {
@@ -67,13 +69,18 @@ impl Sources {
         if keys.is_empty() && named.is_empty() {
             named.extend(default.map(|f| (f, false)));
         }
-        Ok(Sources { given, files: named, gateway: None, approval: None, certs: CertFiles::default() })
+        Ok(Sources { given, files: named, ..Sources::default() })
     }
 
     /// The sources with the CA and revoked files of the command line
     /// (T-1078).
     pub fn with_certificates(self, certs: CertFiles) -> Sources {
         Sources { certs, ..self }
+    }
+
+    /// The sources of serve NAME, whose net's policy may let a member in.
+    pub fn net_login(self) -> Sources {
+        Sources { net_login: true, ..self }
     }
 
     /// The sources of a gateway: its route table alone (T-836).
@@ -133,7 +140,7 @@ impl Sources {
             passed += read.bad.len();
         }
         self.certs.read_into(&mut authorized, err, again)?;
-        if authorized.is_empty() {
+        if authorized.is_empty() && !self.net_login {
             let tried: Vec<String> = self.files.iter().map(|(f, _)| f.display().to_string()).collect();
             let lines = if passed > 0 { format!(" ({passed} lines passed over, said above)") } else { String::new() };
             return Err(Refusal::config(format!(

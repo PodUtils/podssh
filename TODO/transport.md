@@ -497,7 +497,7 @@ lines 53-76 at `4b6e917`, and the test at line 300 at `4b6e917`).
 4. Update crates/podssh-transport/tests/closes.rs at `e8bbd4d` (lines 129-149) and the texts of
    crates/podssh-transport/src/error.rs at `e8bbd4d` (lines 170-184). Close this entry in place.
 5. Pitfall: the body comes from the network. Keep it out of format strings and remove control
-   characters before it reaches a terminal (`SECURITY.md:265-268`).
+   characters before it reaches a terminal (`SECURITY.md:282-285`).
 
 ## Decision
 
@@ -585,7 +585,7 @@ Read: `LegTarget::path` formats `/connect/{host}/{port}`, `/v1/node/{name}` and
 `github.com` and `podssh` (crates/podssh-transport/tests/endpoints.rs at `e8bbd4d` lines 70-85).
 
 Read: `WsClientConfig::validate` refuses whitespace and a query string that is not a connect knob,
-but not `#`, `/` or `..` in a segment (`crates/podssh-ws/src/client.rs:82-185`).
+but not `#`, `/` or `..` in a segment (`crates/podssh-ws/src/client.rs:82-104`).
 
 Read: the commands already check the forward path. `podssh_relay::relay::forward_path` calls
 `check_host`: letters, digits, `.`, `-` and `_`, no leading `-` or `.`, at most 253 characters

@@ -92,9 +92,9 @@ pub const NET: &[&str] = &[
     "A member is the key of the end-to-end channel, never an SSH key. A client's is client.key in the cache, or the \
      file of --client-key. podssh ssh makes client.key at its first run, and podssh status --keys shows it. So the \
      owner adds a client with podssh net add NAME KEY, KEY that key or its fingerprint. add warns when KEY is an \
-     SSH key of this host, as no node's door checks one. The net opens a node's door, never its login: podssh \
-     serve logs a key in only by its authorized keys. A refusal names the key that it saw and the command that \
-     adds it. mint-token also says whether this host's client key is a member.",
+     SSH key of this host, as no node's door checks one. The net opens a node's door. podssh serve logs a key in \
+     by its authorized keys, or a member by a rule ssh of the policy (below). A refusal names the key that it saw \
+     and the command that adds it. mint-token also says whether this host's client key is a member.",
     "The net's policy says who may reach what, as Tailscale's ACLs do; with none, each member reaches each other. Its \
      owner writes it as a file of JSON, {\"tags\": {\"dev\": [\"phone\"]}, \"rules\": [{\"from\": [\"laptop\", \
      \"tag:dev\"], \"to\": [\"lab/web\"], \"note\": \"...\"}]}, and signs it into the net with policy set FILE (policy \
@@ -107,16 +107,30 @@ pub const NET: &[&str] = &[
      reached checks it, for each session, against the newest document that it holds. It refuses the rest with the \
      policy's words on its own lines; the keys of podssh node --allow are not narrowed by it. policy check FROM TO \
      says what the policy lets, with no connection: FROM a member's name or key, TO NODE, NODE/ROUTE, exit:NODE, \
-     relay:NODE, relay:* (a relay that is no member) or an address; on stdout allowed or refused, a tab and the rule \
+     relay:NODE, relay:* (a relay that is no member), USER@NODE (a login, below) or an address; \
+     on stdout allowed or refused, a tab and the rule \
      or the reason, and 0 or 77. policy test FILE runs the cases of FILE, {\"expect\": [{\"from\": \"ci\", \"to\": \
      \"lab/db\", \"want\": \"allow\", \"note\": \"...\"}]} (want allow or refuse), through the same check: a line \
      each, ok or FAIL with the rule or the reason, and 65 when one is false. policy diff POLICY asks each question of \
-     the net under the policy held and under POLICY. The questions are each member to each node, route of a share, \
-     exit, relay role, the first address of each range, and relay:*. It prints each answer that changes, + widened and \
+     the net under the policy held and under POLICY. The questions are each member to each node, and each route of a share, exit and \
+     relay role. Then the first address of each range, relay:*, and each login that a rule ssh names. \
+     It prints each answer that changes, + widened and \
      - narrowed, then the counts; by the answers, so a reordered policy changes nothing; --exit-code makes a widened \
      pair 65. policy set FILE prints the same before it signs; --expect FILE signs nothing (65) when a case is false \
      under the new policy, and --dry-run signs nothing at all. A document with a policy requires it, so a podssh that \
      cannot read the rules refuses the document and keeps the one before.",
+    "A rule may hold ssh, the login users that its members may take at its nodes with no SSH key: \"ssh\": \
+     [\"deploy\"]. This is as Tailscale SSH's rules do. A word of ssh is * (each user but root), root, or a user's \
+     name. root is taken only by its own word, never by *. podssh serve runs each session as the account that runs \
+     it. So the rule is asked for that account, never for the login name. The node asks it at each login, with the \
+     newest document that it holds. The member is the key that the end-to-end channel proved, never a word of the \
+     client's. A document that ended, is too old, or fails its check lets no login in. So does a key that is no \
+     member, and a policy with no rule ssh for it. The client logs in by the method none, which podssh ssh and \
+     OpenSSH try first; with podssh serve --totp the code is still asked. Each such login is one line at the node: the member, \
+     the rule and its note. A key that serve refuses is told the rule that would let the member in. policy check \
+     FROM USER@NODE says which rule lets FROM log in at NODE as USER. A podssh before this one does not read ssh. \
+     There such a rule lets nothing in, neither the login nor the reach, so a rule of reach alone keeps an older \
+     node reachable.",
     "The document also holds the routes of a gateway, which podssh serve --gateway net:NAME reads. podssh net \
      gateway set NAME FILE signs them in: FILE is a route file of podssh serve --gateway FILE. Each ca-key in it is the \
      CA's public key, TYPE BASE64, as the private key stays on the gateway's host. set refuses FILE (65) as the \

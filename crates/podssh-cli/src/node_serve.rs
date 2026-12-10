@@ -150,7 +150,9 @@ pub(crate) async fn pipe() -> Result<DuplexStream, String> {
 }
 
 /// One end of a new pipe, whose other end serve answers on a task of the
-/// runtime that this is called in.
+/// runtime that this is called in. Called while the end-to-end channel
+/// opens the session's target, so that the key it proved may log in by a
+/// rule `ssh` of the net's policy (T-1228); with no channel, keys alone.
 fn served_pipe() -> Result<DuplexStream, String> {
     let Some(served) = SERVED.get() else {
         return Err("podssh serve: no server in this process".to_string());
@@ -158,8 +160,15 @@ fn served_pipe() -> Result<DuplexStream, String> {
     let (near, far) = tokio::io::duplex(PIPE);
     let (key, keys) = (served.key.clone(), served.keys.clone());
     let (settings, control) = (served.settings.clone(), served.control.clone());
+    // Read here: the channel's keys are a task-local of this open, which
+    // serve's spawned task would not see.
+    let by_net = crate::net::login::by_channel();
     tokio::spawn(async move {
-        if let Err(why) = podssh_ssh::server::serve_under(far, key, keys, settings, control).await {
+        let ended = match by_net {
+            Some(net) => podssh_ssh::server::serve_by_channel(far, key, keys, settings, control, net).await,
+            None => podssh_ssh::server::serve_under(far, key, keys, settings, control).await,
+        };
+        if let Err(why) = ended {
             podssh_ssh::err_line!("podssh serve: a session ended: {why}");
         }
     });

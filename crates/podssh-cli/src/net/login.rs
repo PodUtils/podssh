@@ -1,0 +1,92 @@
+//! A login at this node by the net (T-1228): `podssh serve NAME` asks it
+//! for each SSH connection whose end-to-end channel proved the client's
+//! key. The key is the channel's peer, never a word of the client's; the
+//! document is the one held here, whose signature the store checked
+//! against the net's owner, read again at each login. A document that is
+//! missing, untrusted, ended, or too old (`--net-url`, T-715) lets no login
+//! in; so does a node or a peer that it does not name, and a policy with no
+//! rule `ssh` for them (`super::policy_ssh`).
+//!
+//! Which key the channel proved, and this node's own, come from the
+//! channel itself, set while it opens the session's target
+//! (`ends::opening`, as `ends::granted` is): a session that no channel
+//! opened (`--no-e2e`, `--stdio`, `--listen`) has none, and no login by
+//! the net.
+
+use std::sync::{Arc, OnceLock};
+
+use podssh_relay::identity::PublicKey;
+use podssh_ssh::server::ByChannel;
+pub use podssh_ssh::server::Granted;
+
+use super::doc::Doc;
+use super::policy_ssh::{self, Account};
+use super::store;
+
+/// The login of the session whose target the channel opens now, for
+/// `podssh serve NAME`: None where no channel proved a key. The keys are a
+/// task-local of pod-e2e's open, so call it before any spawn.
+pub fn by_channel() -> Option<ByChannel> {
+    let opening = podssh_relay::e2e::ends::opening()?;
+    let (me, peer) = (opening.node, opening.peer);
+    Some(Arc::new(move || verdict(&me, &peer, account())))
+}
+
+/// The account that runs serve, which each session runs as: read once.
+fn account() -> &'static Account {
+    static ACCOUNT: OnceLock<Account> = OnceLock::new();
+    ACCOUNT.get_or_init(Account::running)
+}
+
+/// The net's answer to a login of `peer` at the node `me` as `account`,
+/// with the document held here now. `Err(None)`: the net says nothing (no
+/// net here, or the peer is no member), so the key's own refusal stands;
+/// `Err(Some(why))`: why no rule lets it, for serve's line.
+pub fn verdict(me: &PublicKey, peer: &PublicKey, account: &Account) -> Result<Granted, Option<String>> {
+    if !store::on() {
+        return Err(None);
+    }
+    let closed = super::remote::door_closed();
+    let held = store::held().map(|held| held.map(|held| held.signed.doc));
+    judge(held, closed, me, peer, account, super::now())
+}
+
+/// [`verdict`] on what was read: the held document (`Err` when it failed
+/// its check), the closed door of a copy too old, and the time now.
+pub fn judge(
+    held: Result<Option<Doc>, String>,
+    closed: Option<String>,
+    me: &PublicKey,
+    peer: &PublicKey,
+    account: &Account,
+    now: i64,
+) -> Result<Granted, Option<String>> {
+    let doc = match held {
+        Ok(Some(doc)) => doc,
+        Ok(None) => return Err(None),
+        // A document that fails its check grants nothing, as at the door.
+        Err(why) => return Err(Some(format!("the net's document cannot be trusted, so it lets no login: {why}"))),
+    };
+    let Some(mine) = doc.member_of_key(me) else { return Err(None) };
+    if let Some(why) = closed {
+        return Err(Some(format!("the net lets no login: {why}")));
+    }
+    if doc.expires <= now {
+        return Err(Some(format!(
+            "the net {}'s document (serial {}) ended, so it lets no login; its owner renews it",
+            doc.name, doc.serial
+        )));
+    }
+    let Some(member) = doc.member_of_key(peer) else { return Err(None) };
+    match policy_ssh::login(&doc, member, &mine.name, account) {
+        Ok(by) => {
+            let who = format!("the member {} of the net {}", member.name, doc.name);
+            Ok(Granted { key: peer.fingerprint(), who, by })
+        }
+        Err(why) => Err(Some(why)),
+    }
+}
+
+#[cfg(test)]
+#[path = "login_tests.rs"]
+mod tests;
