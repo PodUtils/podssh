@@ -179,12 +179,20 @@ pub fn printable(text: &str, most: usize) -> String {
     out
 }
 
-/// Whether `name` is a machine's name: `eph-` and 1 to 40 of `a-z`, `0-9`
-/// and `-`. The direct lane's login name names a machine only then.
+/// The prefixes of a machine's name, one per class of the approval service
+/// (vps-setup's eph-ssh): temp (`eph-`), kept (`keep-`), shared (`shared-`)
+/// and shared kept (`shared-keep-`) machines.
+pub const MACHINE_PREFIXES: [&str; 4] = ["eph-", "keep-", "shared-", "shared-keep-"];
+
+/// Whether `name` is a machine's name: one of [`MACHINE_PREFIXES`] and 1 to
+/// 40 of `a-z`, `0-9` and `-`. The direct lane's login name names a machine
+/// only then.
 pub fn machine_name(name: &str) -> bool {
-    name.strip_prefix("eph-").is_some_and(|rest| {
-        (1..=40).contains(&rest.len())
-            && rest.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    MACHINE_PREFIXES.iter().any(|prefix| {
+        name.strip_prefix(prefix).is_some_and(|rest| {
+            (1..=40).contains(&rest.len())
+                && rest.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
     })
 }
 
@@ -232,6 +240,34 @@ mod tests {
         for bad in
             ["root", "eph-", "EPH-a", "eph-A", "eph-a_b", "eph-a.b", &format!("eph-{}", "a".repeat(41)), "xeph-a"]
         {
+            assert!(!machine_name(bad), "{bad}");
+        }
+    }
+
+    /// The other classes' names: kept, shared and shared kept machines. As in the
+    /// service's NAME_RE, `shared-keep-` alone is a shared machine named `keep-`.
+    #[test]
+    fn a_machine_name_may_be_of_each_class() {
+        for good in [
+            "keep-ab12cd",
+            "shared-12111530-ab12",
+            "shared-keep-ab12cd",
+            "shared-keep-",
+            &format!("keep-{}", "a".repeat(40)),
+            &format!("shared-keep-{}", "a".repeat(40)),
+        ] {
+            assert!(machine_name(good), "{good}");
+        }
+        for bad in [
+            "keep-",
+            "shared-",
+            "keepx-a",
+            "sharedkeep-a",
+            "KEEP-a",
+            "keep-a.b",
+            &format!("keep-{}", "a".repeat(41)),
+            &format!("shared-keep-{}", "a".repeat(41)),
+        ] {
             assert!(!machine_name(bad), "{bad}");
         }
     }

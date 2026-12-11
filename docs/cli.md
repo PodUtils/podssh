@@ -8194,7 +8194,7 @@ gives up each capability of the process (T-698), before it reads a file.
   address) for each login, with the bearer token of `--gateway-token FILE`
   (this user's, 0600, trimmed, never printed). After a key signs, `POST
   URL/login` sends the target (the login name when it reads
-  `eph-[a-z0-9-]{1,40}`, else null), the user, the lane, the key and the
+  `(eph|keep|shared|shared-keep)-[a-z0-9-]{1,40}`, else null), the user, the lane, the key and the
   client. `granted` names an upstream `IP:PORT`, which must be in a network
   of `--gateway-upstream-net` (repeatable, `100.64.0.0/10` by default), its
   host key and its principal; serve logs in there by a certificate of the
