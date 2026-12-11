@@ -53,8 +53,8 @@ pub const GATEWAY_APPROVE: &str =
      or http:// to a loopback address. Each call sends the token of --gateway-token FILE as Authorization: \
      Bearer. FILE is this user's, mode 0600, and its text is trimmed; the token is never printed. After the \
      client signs with a key, serve sends POST URL/login. It names the target, the login name, the lane, the key, \
-     and the client's address and version. The target is the login name when it reads eph-NAME (a-z, 0-9 and -, 1 \
-     to 40 after eph-), else null. granted names the machine: its upstream IP:PORT, its pinned host key and the \
+     and the client's address and version. The target is the login name when it reads eph-NAME, keep-NAME, \
+     shared-NAME or shared-keep-NAME (a-z, 0-9 and -, 1 to 40 after the prefix), else null. granted names the machine: its upstream IP:PORT, its pinned host key and the \
      principal. The upstream must be in a network of --gateway-upstream-net NET (repeated; 100.64.0.0/10 with \
      none). serve logs in there by a certificate of the one --gateway-ca FILE, as a route does. pending lets the \
      client in with no upstream. Its first shell, exec or subsystem is told on stderr where the operator \
