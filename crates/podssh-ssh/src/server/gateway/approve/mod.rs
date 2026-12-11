@@ -244,13 +244,15 @@ mod tests {
         }
     }
 
-    /// The other classes' names: kept, shared and shared kept machines.
+    /// The other classes' names: kept, shared and shared kept machines. As in the
+    /// service's NAME_RE, `shared-keep-` alone is a shared machine named `keep-`.
     #[test]
     fn a_machine_name_may_be_of_each_class() {
         for good in [
             "keep-ab12cd",
             "shared-12111530-ab12",
             "shared-keep-ab12cd",
+            "shared-keep-",
             &format!("keep-{}", "a".repeat(40)),
             &format!("shared-keep-{}", "a".repeat(40)),
         ] {
@@ -259,7 +261,6 @@ mod tests {
         for bad in [
             "keep-",
             "shared-",
-            "shared-keep-",
             "keepx-a",
             "sharedkeep-a",
             "KEEP-a",
