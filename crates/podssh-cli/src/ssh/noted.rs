@@ -15,7 +15,11 @@ pub(super) fn of(settings: &Settings) -> Vec<String> {
     let mut notes = Vec::new();
     // `none` runs nothing; podssh's own proxy names the road that podssh
     // ssh takes anyway.
-    if let Some(given) = settings.proxy_command.as_ref().filter(|g| !g.value.eq_ignore_ascii_case("none")) {
+    if let Some(given) = settings
+        .proxy_command
+        .as_ref()
+        .filter(|g| !g.value.eq_ignore_ascii_case("none") && !g.value.starts_with("exec:"))
+    {
         notes.push(format!(
             "ProxyCommand {} ({}) is not run: podssh ssh carries the session itself",
             given.value,

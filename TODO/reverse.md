@@ -898,12 +898,12 @@ Measured on `3ee70dc`, offline: `podssh operator mynode` gives exit 70;
 `PODSSH_OFFLINE`); `podssh ssh -T node://lab true` gives `"//lab" is not a port` and exit 64.
 
 Read: `parse_hop` strips `ssh://` and reads `host:PORT` (`crates/podssh-cli/src/ssh/hop.rs:30-103`).
-`Transport` is `Relay` or `Direct` (`crates/podssh-cli/src/ssh/transport_kind.rs:9-74`, chosen at `crates/podssh-cli/src/ssh/resolve.rs:279-344`).
+`Transport` is `Relay` or `Direct` (`crates/podssh-cli/src/ssh/transport_kind.rs:9-76`, chosen at `crates/podssh-cli/src/ssh/resolve.rs:279-348`).
 `connect_and_run` gives `relay_stream::spawn` to russh (`crates/podssh-cli/src/ssh/mod.rs` lines 73-116 at `6483366`), and
 `relay_stream` closes with 1002 on a text frame (`crates/podssh-ssh/src/relay_stream.rs:284-290`); the
 operator leg receives text frames (`docs/relay.md:915-918`). A host key is recorded under the target
 host, never the relay's name (`SECURITY.md:286-296`); `HostKeyAlias` exists
-(`crates/podssh-cli/src/ssh/resolve.rs:395`). `podssh ssh` uses the exit codes of OpenSSH, and
+(`crates/podssh-cli/src/ssh/resolve.rs:399`). `podssh ssh` uses the exit codes of OpenSSH, and
 `podssh proxy` sysexits (`docs/cli.md:8075-8079`).
 
 ## Approach
@@ -912,7 +912,7 @@ host, never the relay's name (`SECURITY.md:286-296`); `HostKeyAlias` exists
    `operator::run` (T-080) on stdin and stdout: a byte pipe as `podssh proxy`
    (`crates/podssh-cli/src/pipe/relay.rs:123-266`). stdout carries data only; never 0 without `ready`.
 2. `podssh ssh node://[user@]NAME`: `parse_hop` reads `node://` as it reads `ssh://`; add
-   `Transport::Node` (`crates/podssh-cli/src/ssh/transport_kind.rs:9-74`).
+   `Transport::Node` (`crates/podssh-cli/src/ssh/transport_kind.rs:9-76`).
 3. For a node, `connect_and_run` opens the operator leg and waits for `ready` (T-080), then gives
    russh the raw stream. Do not give the leg to `relay_stream::spawn` as it is: reuse its pump after
    `ready`, with text frames read as control.
@@ -3858,7 +3858,7 @@ that it stays within 500 lines; the share is `crates/podssh-relay/src/serve/reve
 2026-11-04, merged from its draft (`49ee0c1`).
 
 - The relay role's table of pairs keeps a reserve for each key that may mint, half of the room over
-  the keys (`room/(2·keys)`); the other half goes to whoever asks first, and a key alone takes the
+  the keys (`room/(2Â·keys)`); the other half goes to whoever asks first, and a key alone takes the
   whole table. The role records which key made each pair, and a `429` names the asking key's count
   and its share alone (`crates/podssh-relay/src/serve/reverse/share.rs`, `draw.rs`, `pairs.rs`);
   `podssh relay pair` says the relay's words of a `429`.
@@ -4832,14 +4832,14 @@ dropped in the same way.
 - `crates/podssh-cli/src/ssh/node.rs:138-156` refuses `--direct`, `-J`, `-W`, a port, `-o HostName`
   and the family for a node. It has no clause for the relay flags.
   `crates/podssh-cli/src/ssh/carried.rs:38-69` refuses them only for `--carrier`.
-- `crates/podssh-cli/src/ssh/resolve.rs:291-292` takes a node destination first. The only read of
-  `args.relay_host` and `env.relay` (`PODSSH_RELAY`) is at `crates/podssh-cli/src/ssh/resolve.rs:317`,
+- `crates/podssh-cli/src/ssh/resolve.rs:295-296` takes a node destination before a plain host. The only read of
+  `args.relay_host` and `env.relay` (`PODSSH_RELAY`) is at `crates/podssh-cli/src/ssh/resolve.rs:321`,
   on the branch of a plain host.
 - `crates/podssh-cli/src/ssh/exit_road.rs:39-44` builds `Transport::Node` for `--exit NAME` and
   refuses only the family. `or_exit` runs after the plain-host branch, so a malformed relay list still
   fails there before the exit replaces the transport.
 - `crates/podssh-cli/src/ssh/node.rs:158-160` reads `--ca-file` for the pair road's TLS.
-  `crates/podssh-cli/src/ssh/mod.rs:217` applies `--relay-addr` before the destination resolves.
+  `crates/podssh-cli/src/ssh/mod.rs:218` applies `--relay-addr` before the destination resolves.
   Both apply to a node and stay.
 - `proxy` refusing these flags was deliberate (T-587, `TODO/reverse.md:2710`; Q90 confirmed it).
 

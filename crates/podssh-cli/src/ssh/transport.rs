@@ -186,6 +186,7 @@ async fn reach_road(resolved: &Resolved, skip: usize, log: &Arc<Log>) -> Result<
     let first = opts.jump.first().unwrap_or(&opts.destination);
     let target = podssh_ws::dial::authority(&first.host, first.port);
     match &resolved.transport {
+        Transport::Exec(words) => super::exec_proxy::reach(words),
         Transport::Relay { relays, trust, family, failover, then_direct } => {
             let turned;
             let relays = if skip == 0 {

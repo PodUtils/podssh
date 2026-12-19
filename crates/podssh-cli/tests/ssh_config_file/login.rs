@@ -50,6 +50,12 @@ pub fn direct(home: &Path, words: &[&str]) -> (i32, String, String) {
     cmd.arg(format!("UserKnownHostsFile={}", known.display()));
     cmd.args(["-o", "IdentityAgent=none"]);
     cmd.args(words);
+    run(home, cmd)
+}
+
+/// Run a client with isolated settings and a bounded process wait.
+pub fn run(home: &Path, mut cmd: Command) -> (i32, String, String) {
+    cmd.env("PODSSH_CACHE_DIR", home.join("cache"));
     cmd.env("HOME", home).env("USERPROFILE", home).env_remove("PODSSH_SSH_CONFIG");
     for name in ["PODSSH_OFFLINE", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "SSH_AUTH_SOCK"] {
         cmd.env_remove(name);
@@ -63,7 +69,13 @@ pub fn direct(home: &Path, words: &[&str]) -> (i32, String, String) {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    let out = child.wait_with_output().unwrap();
+    // A background grandchild holding stdout or stderr can outlive the
+    // child. Bound that wait too, so a descriptor leak fails the gate.
+    let (send, recv) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = send.send(child.wait_with_output());
+    });
+    let out = recv.recv_timeout(LIMIT).expect("the command released its output pipes").unwrap();
     let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
     (out.status.code().unwrap_or(-1), text(&out.stdout), text(&out.stderr))
 }

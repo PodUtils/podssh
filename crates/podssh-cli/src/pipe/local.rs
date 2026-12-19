@@ -71,8 +71,22 @@ pub fn stdio() -> End {
 /// Start `words` with a socketpair from `pair`, or with two pipes when it
 /// gives none.
 pub fn exec(words: &[String], pair: &dyn Fn() -> io::Result<Pair>) -> Result<End, Unopened> {
+    exec_with(words, pair, false)
+}
+
+pub(crate) fn proxy(words: &[String]) -> Result<End, Unopened> {
+    // Windows also passes inheritable handles outside the three configured
+    // streams. Keep the caller's ready pipe and output in this process.
+    crate::detach::keep_own_handles();
+    exec_with(words, &socketpair, true)
+}
+
+fn exec_with(words: &[String], pair: &dyn Fn() -> io::Result<Pair>, kill_on_drop: bool) -> Result<End, Unopened> {
     let mut cmd = Command::new(&words[0]);
-    cmd.args(&words[1..]).stderr(Stdio::inherit());
+    cmd.kill_on_drop(kill_on_drop);
+    // A mux or session releases its caller's stderr at ready. A proxy
+    // that inherited that handle would keep the caller waiting for EOF.
+    cmd.args(&words[1..]).stderr(if kill_on_drop { Stdio::piped() } else { Stdio::inherit() });
     match pair() {
         #[cfg(unix)]
         Ok((ours, theirs)) => with_socketpair(cmd, words, ours, theirs),
@@ -114,7 +128,12 @@ fn with_pipes(mut cmd: Command, words: &[String]) -> Result<End, Unopened> {
     Ok(child_end(Box::new(stdout), Box::new(stdin), child))
 }
 
-fn child_end(read: super::pump::Reader, write: super::pump::Writer, child: tokio::process::Child) -> End {
+fn child_end(read: super::pump::Reader, write: super::pump::Writer, mut child: tokio::process::Child) -> End {
+    if let Some(mut errors) = child.stderr.take() {
+        tokio::spawn(async move {
+            let _ = tokio::io::copy(&mut errors, &mut tokio::io::stderr()).await;
+        });
+    }
     End { read, write, child: Some(child), last_word: false, ending: None }
 }
 

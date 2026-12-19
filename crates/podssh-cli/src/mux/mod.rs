@@ -84,6 +84,8 @@ pub struct MuxArgs {
     pub ssh: SshArgs,
     /// `--control-persist yes|TIME`.
     pub control_persist: Option<String>,
+    /// The caller-resolved name of the mux, shared by aliases of one destination.
+    pub mux_key: Option<String>,
     pub refused: Vec<(String, &'static str, &'static str)>,
 }
 
@@ -101,13 +103,14 @@ impl MuxArgs {
             rest: m.get_many::<String>("remote-command").map(|v| v.cloned().collect()).unwrap_or_default(),
             ssh,
             control_persist: one("control-persist"),
+            mux_key: one("mux-key"),
             refused,
         }
     }
 
     /// The host, once [`check`] passed.
     fn host(&self) -> &str {
-        self.ssh.destination.as_deref().unwrap_or_default()
+        self.mux_key.as_deref().or(self.ssh.destination.as_deref()).unwrap_or_default()
     }
 
     /// `--control-persist`, or none given: until `stop`.
@@ -164,6 +167,11 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     let sub = args.subcommand.clone().ok_or_else(|| format!("give a subcommand: {SUBCOMMANDS}"))?;
     if !matches!(sub.as_str(), "start" | "exec" | "forward" | "check" | "stop" | "list") {
         return Err(format!("no subcommand {sub:?}: {SUBCOMMANDS}").into());
+    }
+    if let Some(key) = &args.mux_key {
+        if sub == "list" || key.is_empty() || place::key(key) != *key {
+            return Err("--mux-key takes a plain host name or handle and a subcommand for one host".into());
+        }
     }
     let ssh = &args.ssh;
     let forwards = !ssh.local_forwards.is_empty() || !ssh.dynamic_forwards.is_empty();

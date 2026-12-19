@@ -265,7 +265,11 @@ impl Settings {
             "proxycommand" if self.proxy_command.is_some() => {}
             // `none`, and the ssh_config of OpenSSH users that names podssh
             // itself: podssh ssh takes that road anyway, so neither stops it.
-            "proxycommand" if value.eq_ignore_ascii_case("none") || runs_podssh_proxy(value) == Some(true) => {
+            "proxycommand"
+                if value.eq_ignore_ascii_case("none")
+                    || runs_podssh_proxy(value) == Some(true)
+                    || (matches!(place, Place::CommandLine) && value.starts_with("exec:")) =>
+            {
                 self.proxy_command = Some(Given::new(name, value, place))
             }
             "proxycommand" => return Err(proxy_refused(name, value, runs_podssh_proxy(value).is_some(), place)),

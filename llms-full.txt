@@ -12211,6 +12211,8 @@ podssh mux
         exec: more words of the command, joined with spaces.
 
   Options:
+    --mux-key NAME
+        name this mux by a stable handle shared by aliases of the host.
     --control-persist yes|no|TIME
         start: how long the mux stays with no client, as ControlPersist: a time
         such as 600, 10m or 1h30m; yes (the default) keeps it until stop or the
@@ -15446,7 +15448,12 @@ FILES
       goes past a Host * that names a jump host for OpenSSH, and keeps the
       file's other settings. A later ProxyJump is not read, as OpenSSH does not
       read it then; a command with no value before it is refused with its file
-      and line (exit 78).
+      and line (exit 78). On the command line, -o ProxyCommand='exec:PROGRAM
+      ARG...' runs the named program with its stdin and stdout carrying SSH.
+      Quotes group words. %n, %h and %p each take a whole argument. It requires
+      StrictHostKeyChecking=yes, one UserKnownHostsFile and
+      GlobalKnownHostsFile=none. Use HostKeyAlias for the name in the pin file.
+      KnownHostsCommand and commands from files retain their refusals.
   /etc/ssh/ssh_config
       The system's ssh_config, read after the user's, and not when -F or
       PODSSH_SSH_CONFIG names a file. A relative Include in it starts from its

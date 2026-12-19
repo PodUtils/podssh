@@ -288,7 +288,11 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
         forward: matches!(request, Request::StdioForward(_)),
         connect_timeout: settings.connect_timeout,
     };
-    let transport = if let Some((_, label, route)) = &node {
+    let exec = settings.proxy_command.as_ref().and_then(|g| g.value.strip_prefix("exec:"));
+    let transport = if let Some(cmd) = exec {
+        let other = ends.contains(&true) || cloud.is_some() || !jump.is_empty() || family.is_some();
+        super::exec_proxy::road(cmd, args, &settings, &tokens, other, &control)?
+    } else if let Some((_, label, route)) = &node {
         super::node::resolved(&ask(label, route.as_deref()), env, destination.starts_with(super::node::SCHEME))?
     } else if let Some(dest) = &iroh {
         let trust = ca_file(args, env).map_or(Trust::Default, |file| Trust::File(file.into()));

@@ -13,6 +13,8 @@ pub enum Transport {
     /// `then_direct`, the direct road once each host failed or one reached no
     /// IPv6 host (T-363, T-253): no relay was named, nor `PODSSH_DIRECT=no`.
     Relay { relays: RelayList, trust: Trust, family: Option<u8>, failover: Mode, then_direct: bool },
+    /// An explicitly requested program carries SSH over stdin and stdout.
+    Exec(Vec<String>),
     /// A TCP connection, through `HTTPS_PROXY` when one is set (`--direct`).
     Direct,
     /// The node of a pair, through the operator's leg of the reverse road

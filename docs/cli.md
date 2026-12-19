@@ -9409,3 +9409,42 @@ host and facts are the data file `hackerschoice-gsr` of `pod-services`.
 - The tests: `crates/podssh-gsr/tests/stand_in.rs`, a stand-in of the relay
   on the loopback: two ends of one secret move bytes both ways; two ends of
   different secrets, which the stand-in pairs anyway, get no connection.
+
+## SSH through an operator-named command
+
+Use the command-line form below with a known_hosts file supplied by the
+lease owner. The example uses a separate SSH configuration for this road.
+Give the same connection options to `mux start`, `run`, or `session start`.
+
+```sh
+podssh ssh -F none -i "$CLIENT_KEY" -o BatchMode=yes \
+  -o 'ProxyCommand=exec:dot_bridge compute proxy %n' \
+  -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=none \
+  -o "UserKnownHostsFile=\"$PIN_FILE\"" -o "HostKeyAlias=$HANDLE" agent@guest.dbr
+```
+
+The pin file must authorize the server under the host key alias. A missing
+entry, a changed key, a revoked key, or an unreadable sole source fails
+the login. The road requires exactly one user file, strict checking and
+disabled global files. A separate fingerprint override is refused.
+
+The program name is literal. Single or double quotes group arguments.
+The whole arguments `%n`, `%h` and `%p` expand to the requested host,
+resolved host and port. Other percent expressions are refused. The helper
+owns the byte stream and uses stderr for diagnostics. A failed helper ends
+this connection. The caller may try another authorized route separately.
+
+Commands from ssh_config, unrestricted shell-style ProxyCommand values and
+KnownHostsCommand retain their refusals. The exec road takes one plain
+destination. It refuses jumps, a second explicit road, an address family
+and a ControlPath that would attach to a preexisting connection.
+
+For a managed lease, the caller resolves both the handle and the guest
+alias to the current lease before each operation. Give `mux start`
+`--mux-key HANDLE` with the SSH options and the destination. Then
+`podssh mux exec HANDLE COMMAND` and
+`podssh mux exec --mux-key HANDLE NAME.dbr COMMAND` select the same master.
+The key is an explicit selection by the caller. Use a unique handle for
+each lease, validate admission before using it, and stop that mux when the
+lease ends or the pin changes. A warm channel uses the authentication of
+its existing connection.

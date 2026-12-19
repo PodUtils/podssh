@@ -4777,7 +4777,7 @@ by hand, the tester's refusing proxy.
 
 The table is `podssh-relay`'s (`each_refusal_is_said_by_its_source_and_no_html_is_echoed`,
 `crates/podssh-relay/src/open_way_tests.rs:23`), where podssh maps `pod-relay`'s lines for each command. Read at the
-code, `ssh` tries the HTTP road after the relay hosts (`crates/podssh-cli/src/ssh/transport.rs:264`); why the
+code, `ssh` tries the HTTP road after the relay hosts (`crates/podssh-cli/src/ssh/transport.rs:265`); why the
 tester's `ssh` still ended 255 is not known from the code, and the run by hand says it.
 
 ## Done

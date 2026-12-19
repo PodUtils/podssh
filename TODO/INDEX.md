@@ -62,7 +62,7 @@ repository and CI).
 
 ## Counts
 
-**1222 entries: 8 open, 18 partial, 24 blocked, 1172 done.**
+**1223 entries: 8 open, 18 partial, 24 blocked, 1173 done.**
 **1214 entries: 2 open, 18 partial, 24 blocked, 1170 done.**
 **1201 entries: 2 open, 18 partial, 24 blocked, 1157 done.**
 
@@ -70,21 +70,21 @@ repository and CI).
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 1 | 4 | 6 | 163 | 174 |
-| P2 | 4 | 11 | 7 | 450 | 472 |
+| P2 | 4 | 11 | 7 | 451 | 473 |
 | P3 | 3 | 3 | 11 | 555 | 572 |
-| **All** | 8 | 18 | 24 | 1172 | 1222 |
+| **All** | 8 | 18 | 24 | 1173 | 1223 |
 | P1 | 1 | 4 | 6 | 163 | 174 |
-| P2 | 4 | 11 | 7 | 450 | 472 |
+| P2 | 4 | 11 | 7 | 451 | 473 |
 | P3 | 3 | 3 | 11 | 555 | 572 |
-| **All** | 8 | 18 | 24 | 1172 | 1222 |
+| **All** | 8 | 18 | 24 | 1173 | 1223 |
 | P1 | 1 | 4 | 6 | 163 | 174 |
-| P2 | 4 | 11 | 7 | 450 | 472 |
+| P2 | 4 | 11 | 7 | 451 | 473 |
 | P3 | 3 | 3 | 11 | 555 | 572 |
-| **All** | 8 | 18 | 24 | 1172 | 1222 |
+| **All** | 8 | 18 | 24 | 1173 | 1223 |
 | P1 | 1 | 4 | 6 | 163 | 174 |
-| P2 | 4 | 11 | 7 | 450 | 472 |
+| P2 | 4 | 11 | 7 | 451 | 473 |
 | P3 | 3 | 3 | 11 | 555 | 572 |
-| **All** | 8 | 18 | 24 | 1172 | 1222 |
+| **All** | 8 | 18 | 24 | 1173 | 1223 |
 
 ## Entries
 
@@ -1312,3 +1312,4 @@ repository and CI).
 | [T-1289](serve.md) | P2 | S | M10 | defect | open | The DERP road waits 6 s for a stopped node, where the manual says 15 s, and no answer of "not here" comes |
 | [T-1290](ws.md) | P3 | S | M10 | chore | open | The smaller lines of the twelfth outside pass on the relay's roads |
 | [T-1291](repo.md) | P3 | S | M10 | chore | open | The smaller lines of the twelfth outside pass on files and sessions |
+| [T-1292](ssh.md) | P2 | M | M10 | feature | done | A pinned SSH connection over a program named on the command line |

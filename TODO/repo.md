@@ -9071,7 +9071,7 @@ with the words as before). Measured: `cargo test -p podssh-cli --lib` 1692 passe
 
 Read at the code, 2026-12-10:
 
-1. `crates/podssh-cli/src/ssh/transport.rs:231` writes "the relay host H opened the session{road}" with `Opened::road()`
+1. `crates/podssh-cli/src/ssh/transport.rs:232` writes "the relay host H opened the session{road}" with `Opened::road()`
    of `pod-relay` (`h2_road.rs:83`): cleartext, HTTP/2 and QUIC are named, and `Road::Http1(NotChosen)` (the host's TLS
    chose http/1.1) gives `None`, so the common session names no road. Premise holds for the road; the "shape" of a
    session is `Road::words()` of a shaped or shared HTTP/2 stream, which `-v` shows already (`h2_road.rs:84`).

@@ -279,7 +279,7 @@ Read:
    that a failure reached: the handshake, the authentication, the session
    request sent, or data moved. Keep the exit codes of OpenSSH.
 2. In `connect_and_run` (`crates/podssh-cli/src/ssh/mod.rs`, lines 99-126 at `97146aa`, which
-   reaches the relay through `crates/podssh-cli/src/ssh/transport.rs:187-252`), open a
+   reaches the relay through `crates/podssh-cli/src/ssh/transport.rs:187-253`), open a
    new relay session and run again only when the failure came before the
    session request, and before `-W` read a byte of stdin.
 3. Decide by the close, with the classification of T-024. The link from the
@@ -289,7 +289,7 @@ Read:
    `1001`, `1009` or `1013`.
 4. Wait with the jittered backoff that exists
    (`PodUtils/podssh:crates/podssh-relay/src/open.rs:421-435`). Bound the whole by the rounds
-   of `ConnectionAttempts` (`crates/podssh-cli/src/ssh/resolve.rs:452`) and
+   of `ConnectionAttempts` (`crates/podssh-cli/src/ssh/resolve.rs:456`) and
    the deadline of each host.
 5. Never prompt again without a person: under `BatchMode`, or with no
    terminal and no `SSH_ASKPASS`, a retry that needs a prompt stops. Keep a
@@ -997,7 +997,7 @@ and no other.
   needs an askpass program that it can run, which a noexec sandbox can
   refuse.
 - Read: OpenSSH has no keyword for this. podssh refuses
-  `KnownHostsCommand` (`crates/podssh-cli/src/ssh/options.rs:297-301`,
+  `KnownHostsCommand` (`crates/podssh-cli/src/ssh/options.rs:301-305`,
   `crates/podssh-cli/src/ssh/keywords.rs:143`).
 - Measured, offline (`PODSSH_OFFLINE=1`):
   `podssh ssh --host-key-fingerprint SHA256:abc example.invalid true` gives
@@ -1538,7 +1538,7 @@ Read:
 2. Preferred change: wrap the direct stream in a writer that fails a write
    that makes no progress for 60 s, with the constant of the relay leg
    (`crates/podssh-ws/src/client.rs:49-50`). Only
-   `crates/podssh-cli/src/ssh/transport.rs:313-366` changes, and both roads behave
+   `crates/podssh-cli/src/ssh/transport.rs:314-367` changes, and both roads behave
    the same.
 3. The other change: set `inactivity_timeout` at
    `crates/podssh-ssh/src/run_config.rs:74`. russh resets that timer only in a loop
@@ -2946,7 +2946,7 @@ registers none (`openssh/openssh-portable:clientloop.c`, `client_global_request_
 - Read: keepalives are on by default, each 60 s (`crates/podssh-ssh/src/options.rs:409`), as
   russh's own (`crates/podssh-ssh/src/run_config.rs:72-73`), so that the relay's idle cut never
   meets a quiet session; `-o ServerAliveInterval=0` turns them off, with the warning of the cut
-  (`crates/podssh-cli/src/ssh/resolve.rs:373-376`) that #83's comment reads. T-332's question on
+  (`crates/podssh-cli/src/ssh/resolve.rs:377-380`) that #83's comment reads. T-332's question on
   `--direct` sends russh's ping (`crates/podssh-ssh/src/io.rs:304`), which the same reply ends.
 - Read: the handler keeps russh's error in podssh's words, and a lost session names it
   (`crates/podssh-ssh/src/handler.rs:241`, `crates/podssh-ssh/src/session.rs:34-37`); a decode
@@ -3418,7 +3418,7 @@ first word is the cut's. A warning 30 s before would let the user press a key, o
 ## Premise
 
 - Read: the warning at the connect, on the relay's road when ServerAliveInterval is off or at least
-  the cut (`crates/podssh-cli/src/ssh/resolve.rs:373-376`); after the cut, the relay's close with
+  the cut (`crates/podssh-cli/src/ssh/resolve.rs:377-380`); after the cut, the relay's close with
   its remedy (`PodUtils/podssh:crates/podssh-ws/src/close.rs:88-90`). The cut is the relay's, from its limits
   (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:97-100`), counted on payload alone (`docs/relay.md:694`).
 - Read: the relay stream counts the payload both ways
@@ -4042,7 +4042,7 @@ road gives 64 before anything connects.
 ## Premise
 
 - Read, against the report: the check of the relay road is podssh's own, before anything connects
-  (`crates/podssh-cli/src/ssh/resolve.rs:323`, with `crates/podssh-ws/src/names.rs:10-32` and
+  (`crates/podssh-cli/src/ssh/resolve.rs:327`, with `crates/podssh-ws/src/names.rs:10-32` and
   `crates/podssh-ws/src/names.rs:37-45`: letters, digits, `.`, `-` and `_`, or an IPv6 literal),
   not the relay's.
 - Read: on the direct road, the destination is checked for an empty name and a first `-` alone
@@ -4052,12 +4052,12 @@ road gives 64 before anything connects.
   report's `a/b` with `--direct` is that refusal, which its table counts as a dial; `a$b` and `a!b`
   reach the proxy.
 - Read: OpenSSH 10.0p2 refuses a destination that holds one of the characters of its
-  `valid_hostname` (quotes, a backquote, `$`, `\`, `;`, `&`, `<`, `>`, `|`, parentheses, braces and
+  `valid_hostname` (quotes, a backquote, `$`, ``, `;`, `&`, `<`, `>`, `|`, parentheses, braces and
   a comma), a blank or a control character, with 255 before it connects
   (`openssh/openssh-portable:ssh.c`, at its tag `V_10_0_P2`); it takes `!`, `/` and each byte above
   127.
 - Read: the relay road's check reads the host that is dialed, after `HostName`
-  (`crates/podssh-cli/src/ssh/resolve.rs:323`).
+  (`crates/podssh-cli/src/ssh/resolve.rs:327`).
 
 ## Approach
 
@@ -4173,9 +4173,9 @@ would still say why the pause comes.
 
 ## Premise
 
-- `crates/podssh-cli/src/ssh/mod.rs:401-409` says "if let Some(kept) = resolved.persist.clone() {",
+- `crates/podssh-cli/src/ssh/mod.rs:402-410` says "if let Some(kept) = resolved.persist.clone() {",
   and returns from `persist::run` before the watch of the relay's road starts.
-- `crates/podssh-cli/src/ssh/mod.rs:413-414` says "if let Some(upgrade) = resolved.upgrade.clone() {",
+- `crates/podssh-cli/src/ssh/mod.rs:414-415` says "if let Some(upgrade) = resolved.upgrade.clone() {",
   and so does `upgrade::run`.
 - Read at `7e457b4`: `docs/cli.md` said "with `--persist`, which attaches again after the cut, and
   `--upgrade`, not before T-583" (this entry changed that line).
@@ -5172,7 +5172,7 @@ a slow link pays that much of the download.
    bytes per atomic Noise AEAD frame, 524 ms at 1 Mbit/s), `pod-session` (`pump.rs:59`, `CHUNK = 32 KiB` per atomic
    `DATA` record, 262 ms), and `pod-relay` (`legs.rs:46`, `CHUNK_BYTES = 65,504` per WebSocket frame, 524 ms), while
    on `role` `crates/podssh-relay/src/serve/forward.rs:331` read 64 KiB per WebSocket frame. Coalescing multiple
-   8 KiB SSH messages into one 32–64 KiB atomic outer frame both blocks a key's echo behind up to 524 ms of
+   8 KiB SSH messages into one 32Ã¢â‚¬â€œ64 KiB atomic outer frame both blocks a key's echo behind up to 524 ms of
    undeliverable ciphertext and inflates `pace`'s `min_rtt` (`sample.behind` sees only the first 8 KiB message of a
    batch arriving at one instant), inflating `target` from 27.6 KB (`direct`) to 70.5 KB (`node`). `forward.rs:320`
    now reads 16 KiB (one TLS 1.3 record); the three crates in `PodUtils/podcrates` (`v0.86.0`) stay there per Rule Q3
@@ -6443,7 +6443,7 @@ reading, which removes them by word, as before. A value of several words stays a
 
 ## Decision
 
-- **Double quotes only.** OpenSSH 8.x and later also groups words in single quotes and reads `\` escapes; podssh's
+- **Double quotes only.** OpenSSH 8.x and later also groups words in single quotes and reads `` escapes; podssh's
   `words` reads double quotes alone, and a path with an apostrophe would change meaning if podssh took single quotes
   now. A later entry can take both, with OpenSSH's escapes, in `words` itself.
 - **A value of several words is not refused.** OpenSSH refuses "garbage at end of line" for a keyword of one value;
@@ -6551,7 +6551,7 @@ fallback after the relay dials that family alone.
 ## Approach
 
 `--direct` keeps the family: the road of `Transport::Direct` dials through `after::dial` when `-4` or `-6` is given
-(`crates/podssh-cli/src/ssh/transport.rs:333`), so one rule serves both roads. An address of the other family is
+(`crates/podssh-cli/src/ssh/transport.rs:334`), so one rule serves both roads. An address of the other family is
 refused before anything connects (64), as the relay road refuses it. The flags' help says so; "yet" goes.
 
 ## Decision
@@ -6743,8 +6743,8 @@ mode 0644 is used after a warning, where OpenSSH refuses it, and the manual did 
 ## Premise
 
 - Read: those lines wrote an `io::Error` with `{e}` (`crates/podssh-cli/src/ssh/local_bind.rs:94`,
-  `crates/podssh-cli/src/ssh/control_unix.rs:50`, `crates/podssh-cli/src/ssh/mod.rs:315`,
-  `crates/podssh-cli/src/ssh/transport.rs:361`); `run_words::describe` wrote `{kind:?}`
+  `crates/podssh-cli/src/ssh/control_unix.rs:50`, `crates/podssh-cli/src/ssh/mod.rs:316`,
+  `crates/podssh-cli/src/ssh/transport.rs:362`); `run_words::describe` wrote `{kind:?}`
   (`crates/podssh-ssh/src/run_words.rs:24`); `load` warned of the mode before it knew what the path was.
 
 ## Approach
@@ -6855,7 +6855,7 @@ exited 0. The file commands refuse such a file before they connect (T-928).
 
 ## Premise
 
-- Read: `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:133`) checked `-` alone; `result::no_place`
+- Read: `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:134`) checked `-` alone; `result::no_place`
   (`crates/podssh-cli/src/ssh/result.rs:174`) was used by the file commands only.
 
 ## Approach
@@ -8949,3 +8949,57 @@ accepted keys, the first names of KEXINIT and the offsets are each given in `pin
 podssh-cli --test relay_rank` (6 passed): after `relay rank` against the stand-ins, `tls-groups.txt` is under the
 cache at 0600 and names `relay-a.test`. Planted: with the call commented out, the same test fails ("the file of the
 TLS groups: []").
+
+# T-1292: A pinned SSH connection over a program named on the command line
+
+**Source:** Operator, 2026-12-19
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** done
+
+## Problem
+
+A lease has a local program that opens its SSH byte stream and a host key
+that its owner already pinned. Commands should share one login to that lease.
+
+## Premise
+
+The first ProxyCommand wins in the SSH settings. Q70 refuses commands in
+configuration files. The mux chooses its local socket or pipe from the name
+on the command line. The caller knows which lease a guest alias names.
+
+## Approach
+
+Use the command's standard streams as the transport, check the destination
+against its owner's pin file, and give the mux the caller's stable lease handle.
+
+## Decision
+
+Use an explicit command-line ProxyCommand with the exec: prefix. Q22
+already permits an operator-named program. Reuse the word parser and child
+I/O of the pipe command. A command from ssh_config would change Q70.
+Use the existing strict known_hosts reader and a single source for the
+lease's keys. A key lookup subprocess would add another executable trust
+boundary. The caller resolves the alias to a handle before each mux call.
+
+## Prove
+
+```sh
+cargo test -p podssh-cli --test ssh_config_file exec_proxy
+python3 scripts/interop-exec-proxy.py target/x86_64-unknown-linux-musl/release/podssh
+```
+
+## Done
+
+2026-12-19, Windows and Linux x86_64. The SSH-config integration suite
+passed all 26 tests on both hosts, including the exec road's refusal
+table, SSH login, mismatch and warm mux. A proxy's diagnostics follow
+the parent's stderr when it detaches. On Windows the child also closes
+the inheritance path for the caller's standard handles.
+
+On Linux the static default-feature release passed the Prove against
+OpenSSH. It copied and ran a project and read a detached session after
+start returned. One proxy served 12 warm commands. The median was
+45.504 ms warm and 132.768 ms fresh in the same loop.
