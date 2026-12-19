@@ -5172,7 +5172,7 @@ a slow link pays that much of the download.
    bytes per atomic Noise AEAD frame, 524 ms at 1 Mbit/s), `pod-session` (`pump.rs:59`, `CHUNK = 32 KiB` per atomic
    `DATA` record, 262 ms), and `pod-relay` (`legs.rs:46`, `CHUNK_BYTES = 65,504` per WebSocket frame, 524 ms), while
    on `role` `crates/podssh-relay/src/serve/forward.rs:331` read 64 KiB per WebSocket frame. Coalescing multiple
-   8 KiB SSH messages into one 32Ã¢â‚¬â€œ64 KiB atomic outer frame both blocks a key's echo behind up to 524 ms of
+   8 KiB SSH messages into one 32–64 KiB atomic outer frame both blocks a key's echo behind up to 524 ms of
    undeliverable ciphertext and inflates `pace`'s `min_rtt` (`sample.behind` sees only the first 8 KiB message of a
    batch arriving at one instant), inflating `target` from 27.6 KB (`direct`) to 70.5 KB (`node`). `forward.rs:320`
    now reads 16 KiB (one TLS 1.3 record); the three crates in `PodUtils/podcrates` (`v0.86.0`) stay there per Rule Q3
@@ -9003,3 +9003,8 @@ On Linux the static default-feature release passed the Prove against
 OpenSSH. It copied and ran a project and read a detached session after
 start returned. One proxy served 12 warm commands. The median was
 45.504 ms warm and 132.768 ms fresh in the same loop.
+
+The release gate runs the OpenSSH loop as its unprivileged test account.
+The interop registry lists its Python driver as a support file. On the
+gate's Alpine image, two fresh commands and two warm commands passed with
+a single mux proxy start.

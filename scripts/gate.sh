@@ -425,6 +425,11 @@ step_release() {
         run "interop: each id against its baseline" cargo run --locked -q -p podssh-todo -- \
             interop --logs /tmp/gate-interop/interop.log /tmp/gate-interop/man.log
         grep -E '^score ' /tmp/podssh-step.out
+        # The exec proxy uses nc's TCP half-close. Run the loop as the
+        # unprivileged account that the OpenSSH harness prepared.
+        run "netcat for the local SSH byte relay" retry3 apk add --no-cache netcat-openbsd
+        run "the pinned exec road and warm mux against OpenSSH" su -s /bin/sh podtest -c \
+            "cd /home/podtest && python3 /work/scripts/interop-exec-proxy.py '/work/$B' --samples 2"
     fi
 }
 

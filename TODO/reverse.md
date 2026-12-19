@@ -3858,7 +3858,7 @@ that it stays within 500 lines; the share is `crates/podssh-relay/src/serve/reve
 2026-11-04, merged from its draft (`49ee0c1`).
 
 - The relay role's table of pairs keeps a reserve for each key that may mint, half of the room over
-  the keys (`room/(2Â·keys)`); the other half goes to whoever asks first, and a key alone takes the
+  the keys (`room/(2·keys)`); the other half goes to whoever asks first, and a key alone takes the
   whole table. The role records which key made each pair, and a `429` names the asking key's count
   and its share alone (`crates/podssh-relay/src/serve/reverse/share.rs`, `draw.rs`, `pairs.rs`);
   `podssh relay pair` says the relay's words of a `429`.
