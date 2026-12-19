@@ -182,7 +182,16 @@ where
 
 pub(super) fn control(scratch: &Scratch, persist: Persist, binder: Option<Binder>) -> Control {
     let listener = UnixListener::bind(scratch.socket()).expect("the control socket binds");
-    Control { listener, path: scratch.socket(), persist, binder, ask: false, agent: false, host: "mux.test".into() }
+    Control {
+        binding: None,
+        listener,
+        path: scratch.socket(),
+        persist,
+        binder,
+        ask: false,
+        agent: false,
+        host: "mux.test".into(),
+    }
 }
 
 pub(super) async fn bounded<F: std::future::Future>(test: F) -> F::Output {

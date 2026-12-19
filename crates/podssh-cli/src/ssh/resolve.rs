@@ -288,8 +288,7 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
         forward: matches!(request, Request::StdioForward(_)),
         connect_timeout: settings.connect_timeout,
     };
-    let exec = settings.proxy_command.as_ref().and_then(|g| g.value.strip_prefix("exec:"));
-    let transport = if let Some(cmd) = exec {
+    let transport = if let Some(super::options::ProxyCommand::Exec(cmd)) = &settings.proxy_command {
         let other = ends.contains(&true) || cloud.is_some() || !jump.is_empty() || family.is_some();
         super::exec_proxy::road(cmd, args, &settings, &tokens, other, &control)?
     } else if let Some((_, label, route)) = &node {

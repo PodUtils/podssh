@@ -2,7 +2,7 @@ This file holds the work that makes podssh usable by programs and agents: JSON f
 `man` and the result of `ssh`, `podssh status`, the end-to-end check in the binary, `podssh
 ping`, an MCP server, and a log of sessions. stdout carries the answer and nothing else
 (`docs/architecture.md:349-350`). `serde` and `serde_json` are already dependencies of the binary
-(`crates/podssh-cli/Cargo.toml:207`), so no entry here needs a new crate for JSON.
+(`crates/podssh-cli/Cargo.toml:208`), so no entry here needs a new crate for JSON.
 
 # T-049: `podssh doctor --json` (GitHub #9)
 
@@ -619,9 +619,9 @@ failure at `crates/podssh-ssh/src/run.rs:152-163` and
 `crates/podssh-ssh/src/run.rs:207`, a new connection at
 `crates/podssh-ssh/src/run.rs:173`, the relay's close first at
 `crates/podssh-ssh/src/run.rs:77-84`; a control master at
-`crates/podssh-ssh/src/mux/client.rs:185`,
-`crates/podssh-ssh/src/mux/client.rs:221` and
-`crates/podssh-ssh/src/mux/client.rs:287-294`. The object in
+`crates/podssh-ssh/src/mux/client.rs:189`,
+`crates/podssh-ssh/src/mux/client.rs:225` and
+`crates/podssh-ssh/src/mux/client.rs:291-298`. The object in
 `crates/podssh-cli/src/ssh/result.rs:18-72`, the channel's verdict at
 `crates/podssh-cli/src/ssh/result.rs:159-169`, the file at
 `crates/podssh-cli/src/ssh/result.rs:171-199`, written at the end of

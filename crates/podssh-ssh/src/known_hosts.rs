@@ -191,7 +191,7 @@ fn parse_entries(path: &Path, raw: &[u8], name: &str) -> Vec<Entry> {
 /// The bytes of one file: `None` when it is missing, which is normal, and
 /// the error when it exists and cannot be read. The type is read before the
 /// open: an open of a FIFO for reading blocks, and a device can be endless.
-fn read_file(path: &Path) -> Result<Option<Vec<u8>>, String> {
+pub fn read_file(path: &Path) -> Result<Option<Vec<u8>>, String> {
     if is_null_device(path) {
         // `UserKnownHostsFile /dev/null` is a common way to keep nothing.
         return Ok(Some(Vec::new()));

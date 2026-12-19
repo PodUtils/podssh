@@ -899,7 +899,7 @@ as a TCP host again, and the gate's check fails with the server's error.
 2026-10-11. The target of `-W` is `StdioTarget`, TCP or a socket
 (`crates/podssh-ssh/src/options.rs:164-181`), opened by `open_target`
 (`crates/podssh-ssh/src/forward.rs:25-51`); through a control master
-(`crates/podssh-ssh/src/mux/client.rs:196-211`,
+(`crates/podssh-ssh/src/mux/client.rs:200-215`,
 `crates/podssh-ssh/src/mux/msession.rs:432-439`). The command line reads a
 path at `crates/podssh-cli/src/ssh/hop.rs:120-123`, and the row of `-W` says so
 (`crates/podssh-cli/src/flags.rs:143-144`).
@@ -1931,7 +1931,7 @@ integration can make when it sees `localhost:PORT` in the output.
 
 ## Premise
 
-- Read: no verb `forward` exists; `forward add|rm` is a subcommand of `mux` only (`crates/podssh-cli/src/mux/mod.rs:166`),
+- Read: no verb `forward` exists; `forward add|rm` is a subcommand of `mux` only (`crates/podssh-cli/src/mux/mod.rs:167`),
   and a forward is named by `-L` (`crates/podssh-cli/src/ssh/local_spec.rs`).
 - Correction against the issue: it names `pod-hostprobe` for `/proc/net/tcp*`. At `v0.88.0` that crate has no reader of
   the host's listening sockets (`grep -rln proc/net/tcp` in PodUtils/podcrates finds `pod-testkit` and a README of
@@ -1994,7 +1994,7 @@ cargo test -p podssh-cli --test forward_open_session
 
 ## Correction
 
-The Premise holds at its lines (`forward add|rm` is `mux`'s, `crates/podssh-cli/src/mux/mod.rs:157-217`). Two points
+The Premise holds at its lines (`forward add|rm` is `mux`'s, `crates/podssh-cli/src/mux/mod.rs:158-218`). Two points
 that change the Approach, read on 2026-12-09:
 
 - The probe runs **on the host**, from a script of `sh`; no crate of this machine can read the host's `/proc`. What

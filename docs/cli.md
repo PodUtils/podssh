@@ -9418,9 +9418,9 @@ Give the same connection options to `mux start`, `run`, or `session start`.
 
 ```sh
 podssh ssh -F none -i "$CLIENT_KEY" -o BatchMode=yes \
-  -o 'ProxyCommand=exec:dot_bridge compute proxy %n' \
+  -o 'ProxyCommand=exec:transport-helper connect %n' \
   -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=none \
-  -o "UserKnownHostsFile=\"$PIN_FILE\"" -o "HostKeyAlias=$HANDLE" agent@guest.dbr
+  -o "UserKnownHostsFile=\"$PIN_FILE\"" -o "HostKeyAlias=$HANDLE" agent@build.example
 ```
 
 The pin file must authorize the server under the host key alias. A missing
@@ -9428,7 +9428,11 @@ entry, a changed key, a revoked key, or an unreadable sole source fails
 the login. The road requires exactly one user file, strict checking and
 disabled global files. A separate fingerprint override is refused.
 
-The program name is literal. Single or double quotes group arguments.
+Name a nonempty program literally so a host or port cannot choose what runs.
+On Windows the name and resolved target must identify a native `.exe` or
+`.com` file. A name without an extension selects an `.exe`. Batch files
+(`.cmd` and `.bat`) pass through `cmd.exe`, which can interpret argument
+text as commands. Single or double quotes group arguments.
 The whole arguments `%n`, `%h` and `%p` expand to the requested host,
 resolved host and port. Other percent expressions are refused. The helper
 owns the byte stream and uses stderr for diagnostics. A failed helper ends
@@ -9443,8 +9447,12 @@ For a managed lease, the caller resolves both the handle and the guest
 alias to the current lease before each operation. Give `mux start`
 `--mux-key HANDLE` with the SSH options and the destination. Then
 `podssh mux exec HANDLE COMMAND` and
-`podssh mux exec --mux-key HANDLE NAME.dbr COMMAND` select the same master.
-The key is an explicit selection by the caller. Use a unique handle for
+`podssh mux exec --mux-key HANDLE build.example COMMAND` select the same master.
+When you supply both a handle and a destination, spell the startup alias or
+resolved host exactly. An omitted login or port inherits the master's value.
+A conflicting destination fails with 255, including on `stop` and `forward`.
+Repeating a keyed start also checks the host key alias, pin file contents
+and helper arguments before reporting success. Use a unique handle for
 each lease, validate admission before using it, and stop that mux when the
 lease ends or the pin changes. A warm channel uses the authentication of
 its existing connection.

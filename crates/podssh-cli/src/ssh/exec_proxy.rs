@@ -42,6 +42,11 @@ pub(super) fn road(
     if words.first().is_none_or(|program| program.is_empty() || program.contains('%')) {
         return Err("ProxyCommand exec: name the executable literally".into());
     }
+    #[cfg(windows)]
+    {
+        // Pass the checked absolute path to spawn. A second lookup could select a different file.
+        words[0] = crate::pipe::local::native_program(&words[0])?;
+    }
     for word in &mut words[1..] {
         *word = match word.as_str() {
             "%n" => tokens.original.clone(),

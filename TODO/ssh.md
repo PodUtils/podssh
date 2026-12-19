@@ -289,7 +289,7 @@ Read:
    `1001`, `1009` or `1013`.
 4. Wait with the jittered backoff that exists
    (`PodUtils/podssh:crates/podssh-relay/src/open.rs:421-435`). Bound the whole by the rounds
-   of `ConnectionAttempts` (`crates/podssh-cli/src/ssh/resolve.rs:456`) and
+   of `ConnectionAttempts` (`crates/podssh-cli/src/ssh/resolve.rs:455`) and
    the deadline of each host.
 5. Never prompt again without a person: under `BatchMode`, or with no
    terminal and no `SSH_ASKPASS`, a retry that needs a prompt stops. Keep a
@@ -537,7 +537,7 @@ Read:
   `crates/podssh-ssh/src/hostkey.rs:259-267` (no terminal). `accept-new`
   records the plain key (`crates/podssh-ssh/src/hostkey.rs:226`). GitHub #29
   cites line 91 at `22c3b88`, which builds the question about other key types.
-- `ssh-key` 0.7.0-rc.11 is in the tree (`Cargo.lock:7784-7785`).
+- `ssh-key` 0.7.0-rc.11 is in the tree (`Cargo.lock:7785-7786`).
   `Certificate::validate_at` checks the signature, the SHA-256 fingerprint of
   the CA and the validity window. The caller must check the certificate type,
   the principals and the critical options (the crate's documentation).
@@ -997,7 +997,7 @@ and no other.
   needs an askpass program that it can run, which a noexec sandbox can
   refuse.
 - Read: OpenSSH has no keyword for this. podssh refuses
-  `KnownHostsCommand` (`crates/podssh-cli/src/ssh/options.rs:301-305`,
+  `KnownHostsCommand` (`crates/podssh-cli/src/ssh/options.rs:298-302`,
   `crates/podssh-cli/src/ssh/keywords.rs:143`).
 - Measured, offline (`PODSSH_OFFLINE=1`):
   `podssh ssh --host-key-fingerprint SHA256:abc example.invalid true` gives
@@ -1007,7 +1007,7 @@ and no other.
 
 1. Add the long flag `--host-key-fingerprint SHA256:B64[,SHA256:B64...]` to
    `SSH_FLAGS` (`crates/podssh-cli/src/flags.rs:116-304`), and to `ONCE`
-   (`crates/podssh-cli/src/ssh/args.rs:245-297`). Refuse a malformed value with
+   (`crates/podssh-cli/src/ssh/args.rs:247-299`). Refuse a malformed value with
    exit 64 before anything connects.
 2. Carry it in `Options` (`crates/podssh-ssh/src/options.rs:195-349`) and
    `Policy` (`crates/podssh-ssh/src/hostkey.rs:24-47`), for the destination
@@ -2946,7 +2946,7 @@ registers none (`openssh/openssh-portable:clientloop.c`, `client_global_request_
 - Read: keepalives are on by default, each 60 s (`crates/podssh-ssh/src/options.rs:409`), as
   russh's own (`crates/podssh-ssh/src/run_config.rs:72-73`), so that the relay's idle cut never
   meets a quiet session; `-o ServerAliveInterval=0` turns them off, with the warning of the cut
-  (`crates/podssh-cli/src/ssh/resolve.rs:377-380`) that #83's comment reads. T-332's question on
+  (`crates/podssh-cli/src/ssh/resolve.rs:376-379`) that #83's comment reads. T-332's question on
   `--direct` sends russh's ping (`crates/podssh-ssh/src/io.rs:304`), which the same reply ends.
 - Read: the handler keeps russh's error in podssh's words, and a lost session names it
   (`crates/podssh-ssh/src/handler.rs:241`, `crates/podssh-ssh/src/session.rs:34-37`); a decode
@@ -3418,7 +3418,7 @@ first word is the cut's. A warning 30 s before would let the user press a key, o
 ## Premise
 
 - Read: the warning at the connect, on the relay's road when ServerAliveInterval is off or at least
-  the cut (`crates/podssh-cli/src/ssh/resolve.rs:377-380`); after the cut, the relay's close with
+  the cut (`crates/podssh-cli/src/ssh/resolve.rs:376-379`); after the cut, the relay's close with
   its remedy (`PodUtils/podssh:crates/podssh-ws/src/close.rs:88-90`). The cut is the relay's, from its limits
   (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:97-100`), counted on payload alone (`docs/relay.md:694`).
 - Read: the relay stream counts the payload both ways
@@ -4042,7 +4042,7 @@ road gives 64 before anything connects.
 ## Premise
 
 - Read, against the report: the check of the relay road is podssh's own, before anything connects
-  (`crates/podssh-cli/src/ssh/resolve.rs:327`, with `crates/podssh-ws/src/names.rs:10-32` and
+  (`crates/podssh-cli/src/ssh/resolve.rs:326`, with `crates/podssh-ws/src/names.rs:10-32` and
   `crates/podssh-ws/src/names.rs:37-45`: letters, digits, `.`, `-` and `_`, or an IPv6 literal),
   not the relay's.
 - Read: on the direct road, the destination is checked for an empty name and a first `-` alone
@@ -4057,7 +4057,7 @@ road gives 64 before anything connects.
   (`openssh/openssh-portable:ssh.c`, at its tag `V_10_0_P2`); it takes `!`, `/` and each byte above
   127.
 - Read: the relay road's check reads the host that is dialed, after `HostName`
-  (`crates/podssh-cli/src/ssh/resolve.rs:327`).
+  (`crates/podssh-cli/src/ssh/resolve.rs:326`).
 
 ## Approach
 
@@ -6429,7 +6429,7 @@ tested in `tpm::tests` with a transport that answers `TPM2_CreatePrimary` with `
 
 ## Premise
 
-- Read: the parser of a keyword (`crates/podssh-cli/src/ssh/options.rs:132`) gave each keyword its value as written;
+- Read: the parser of a keyword (`crates/podssh-cli/src/ssh/options.rs:136`) gave each keyword its value as written;
   only `IdentityFile`, `IdentityAgent`, `ForwardAgent`, `XAuthLocation` and `ControlPath` called `unquote`
   (`crates/podssh-cli/src/ssh/options_values.rs:118`). OpenSSH splits each line into words (`argv_split`): double
   quotes group a word and go, for every keyword.
@@ -8977,12 +8977,26 @@ against its owner's pin file, and give the mux the caller's stable lease handle.
 
 ## Decision
 
+<a id="t-1292-decision"></a>
+
 Use an explicit command-line ProxyCommand with the exec: prefix. Q22
 already permits an operator-named program. Reuse the word parser and child
 I/O of the pipe command. A command from ssh_config would change Q70.
 Use the existing strict known_hosts reader and a single source for the
 lease's keys. A key lookup subprocess would add another executable trust
 boundary. The caller resolves the alias to a handle before each mux call.
+
+Keep the option's origin in the choice of proxy. A second interpretation
+of its text after configuration merging could turn a built-in proxy into a
+process. On Windows, resolve and check a native executable before spawning
+it because batch files give the arguments to a command interpreter.
+
+Use the handle to find the master. Compare a supplied destination with the
+master on the same connection that carries the request. The alias is case
+sensitive, as it is in a Host block. A new start must agree on the resolved
+host, alias, login, port and trust settings, including the strict pin file
+contents and exec arguments. A bare handle still uses the existing login.
+A side file alone could outlive a master or describe a different connection.
 
 ## Prove
 
@@ -9008,3 +9022,16 @@ The release gate runs the OpenSSH loop as its unprivileged test account.
 The interop registry lists its Python driver as a support file. On the
 gate's Alpine image, two fresh commands and two warm commands passed with
 a single mux proxy start.
+
+2026-12-19 UTC, review fixes. The SSH-config suite passed 29 tests on
+Windows and 28 on Linux x86_64. On the earlier code the new tests caught
+a file selecting exec by basename, a Windows batch program accepted by
+the resolver and a stale handle executing on the wrong server. The tests
+check a helper's start marker and exit status, missing and revoked pins,
+two servers and two handles, an alias and its resolved name, conflicting
+requests and repeated starts with changed trust settings.
+
+The static musl release passed the OpenSSH loop with 12 commands per mode.
+The median was 46.139 ms warm and 143.526 ms fresh. One proxy served the
+mux. The same binary passed the release checks in a disposable guest with
+the build image's userspace, including the loop as the unprivileged user.

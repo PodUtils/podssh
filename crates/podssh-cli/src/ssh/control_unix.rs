@@ -100,6 +100,14 @@ fn be_master(resolved: &mut Resolved, plan: &Plan, path: &Path, log: &Arc<Log>) 
     if let Err(refusal) = crate::pipe::listen::allowed() {
         return Err((refusal.code, format!("ControlMaster: {}", refusal.message)));
     }
+    let binding = plan
+        .mux_key
+        .as_deref()
+        .map(|key| {
+            let value = crate::mux::binding::Binding::new(key, resolved).map_err(|e| (e.code, e.message))?;
+            serde_json::to_string(&value).map_err(|_| (EXIT_FAILURE, "cannot encode the mux destination".to_string()))
+        })
+        .transpose()?;
     let shown = path.display().to_string();
     let listener = crate::pipe::listen::control_socket(&shown)
         .map_err(|(_, line)| (EXIT_FAILURE, format!("ControlMaster: {line}")))?;
@@ -116,6 +124,7 @@ fn be_master(resolved: &mut Resolved, plan: &Plan, path: &Path, log: &Arc<Log>) 
         );
     }
     let control = Control {
+        binding,
         listener,
         path: path.to_path_buf(),
         persist,

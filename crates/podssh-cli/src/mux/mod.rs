@@ -18,6 +18,7 @@
 //! asks the mux for a listener, so it reads `PODSSH_LISTEN` too, before it
 //! asks (T-1114): the mux's own run read it at its start, not now.
 
+pub(crate) mod binding;
 mod place;
 mod took;
 

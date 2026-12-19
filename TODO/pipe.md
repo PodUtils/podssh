@@ -192,7 +192,7 @@ local program to a target, and `podssh proxy` stays a second pump.
    `crates/podssh-ssh/src/run.rs:174-191` a public `connect_chain` that `-W`
    and the pipe both use; keep each handle alive until the pipe ends. The
    options: `-i`, `-o NAME=VALUE` through
-   `crates/podssh-cli/src/ssh/options.rs:114-308` (a keyword of a session,
+   `crates/podssh-cli/src/ssh/options.rs:118-305` (a keyword of a session,
    such as `RequestTTY` or `RemoteCommand`, exits 64), `--direct`,
    `--relay-host`, `--relay-addr` and `--ca-file`.
 5. `node:NAME` after T-084, and `iroh:TICKET` after T-163: one adapter and
@@ -2192,7 +2192,7 @@ signals only for a listening side, `node:` and `serial:`.
   either way.
 - Read (at `b981f5f`): `run` of `crates/podssh-cli/src/pipe/mod.rs` took signals for a `serial:` side alone
   (`serve::Interrupt`, SIGINT and SIGTERM), and dropped the ends at once; `local::exec` starts the program with
-  no kill on drop (`crates/podssh-cli/src/pipe/local.rs:113`).
+  no kill on drop (`crates/podssh-cli/src/pipe/local.rs:154`).
 - Read: a program beside `udp:node:` already gets `CHILD_WAIT` (10 s) after the other side's end, then SIGTERM
   (`crates/podssh-cli/src/pipe/datagram.rs:52`), and the manual says so (`crates/podssh-cli/src/man/notes_pipe.rs:119`).
 

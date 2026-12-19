@@ -56,7 +56,7 @@ os.execlp('nc', 'nc', '-N', 'localhost', sys.argv[2])
                "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=none",
                "-o", f'UserKnownHostsFile="{pin}"', "-o", "HostKeyAlias=lease",
                "-o", f'ProxyCommand=exec:"{sys.executable}" "{proxy}" %n {port}']
-    host = user + "@guest.dbr"
+    host = user + "@build.example"
     def count():
         return len(proxy.with_suffix(".count").read_text().splitlines())
     def timed(*words):
@@ -83,8 +83,8 @@ os.execlp('nc', 'nc', '-N', 'localhost', sys.argv[2])
         before = count()
         client("mux", "start", "--mux-key", "lease", *options, host)
         try:
-            warm = [timed("mux", "exec", "-n", "--mux-key", "lease", alias, "echo ready")
-                    for alias in (["lease", "guest.dbr"] * samples)[:samples]]
+            names = [("lease",), ("--mux-key", "lease", "build.example")]
+            warm = [timed("mux", "exec", "-n", *names[i % 2], "echo ready") for i in range(samples)]
             assert count() == before + 1
         finally:
             client("mux", "stop", "lease")

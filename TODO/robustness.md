@@ -5902,7 +5902,7 @@ Read at `25d667a`:
   (`crates/podssh-cli/src/each/out.rs`, line 124 at `25d667a`), and its `--json` record with `let _ = writeln!`
   (`crates/podssh-cli/src/each/mod.rs`, line 232 at `25d667a`).
 - `mux exec` on Unix passes its descriptors 0, 1 and 2 to podssh's control master
-  (`crates/podssh-cli/src/mux/unix.rs:121`), which writes the session's output itself and ignored each write's result
+  (`crates/podssh-cli/src/mux/unix.rs:138`), which writes the session's output itself and ignored each write's result
   (`crates/podssh-ssh/src/mux/msession.rs`, `take`, at `25d667a`); the client heard only the status in EXIT_MESSAGE
   (line 155 at `25d667a`). On Windows the client writes the frames to its own stdout, through `deliver`, so 74 holds
   there already.
@@ -5929,7 +5929,7 @@ Read at `25d667a`:
    and gives 74 where each host gave 0 (`crates/podssh-cli/src/each/mod.rs:214`); `--json` writes and flushes its record
    before the file of `--result-file`, so the file holds the exit of a record that stdout refused
    (`crates/podssh-cli/src/each/mod.rs:231`).
-4. The mux: a client's hello asks `unwritten@podssh` (`crates/podssh-ssh/src/mux/proto.rs:25`); podssh's master keeps
+4. The mux: a client's hello asks `unwritten@podssh` (`crates/podssh-ssh/src/mux/proto.rs:28`); podssh's master keeps
    the first failure of the client's stdout, the flush included, and for a status of 0 sends a FAILURE with the line,
    then EXIT_MESSAGE 74 (`crates/podssh-ssh/src/mux/msession.rs:62`). The client says the FAILURE as it says a lost
    connection (T-1114). OpenSSH's master passes over the extension, and OpenSSH's client never asks it.
