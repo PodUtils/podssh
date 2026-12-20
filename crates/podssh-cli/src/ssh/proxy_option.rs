@@ -37,7 +37,7 @@ fn proxy_refused(name: &str, value: &str, podssh: bool, place: &Place) -> String
              `podssh proxy %h %p` alone here, so give podssh ssh the other flags"
         )
     } else {
-        format!("-o {name}: podssh ssh reaches the host through the relay itself and runs no ProxyCommand")
+        format!("-o {name}: use none or `podssh proxy %h %p`. Only the command line accepts `exec:PROGRAM` with a strict host key file")
     };
     match place {
         Place::CommandLine if podssh => why,

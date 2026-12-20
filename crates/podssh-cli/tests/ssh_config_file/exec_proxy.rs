@@ -24,6 +24,7 @@ fn config_never_selects_an_exec_road() {
         ];
         let err = resolve_or_refuse(&ssh(&args), &home.env()).err().unwrap_or_else(|| panic!("accepted {value}"));
         assert_eq!(err.code, 78, "{value}: {}", err.message);
+        assert!(err.message.contains("exec:") && err.message.contains("command line"), "{}", err.message);
     }
 }
 
@@ -267,4 +268,160 @@ fn two_pinned_servers_keep_their_own_mux_handles() {
     }
     assert_eq!(other_stop.0, 0, "{}", other_stop.2);
     assert_eq!(stop.0, 0, "{}", stop.2);
+}
+
+/// A real mux with its own server and an optional switch of the pin file
+/// between the creation of the binding and the first SSH packet.
+struct Lease {
+    home: Home,
+    _server: tokio::runtime::Runtime,
+    client: String,
+    proxy: String,
+    pin: String,
+}
+
+impl Lease {
+    fn new(name: &str, rotate: bool) -> Self {
+        let home = Home::new(name);
+        let client = user_key(&home.0, "ed25519");
+        let server_home = home.0.join("server");
+        std::fs::create_dir(&server_home).unwrap();
+        let host = user_key(&server_home, "ed25519");
+        let entry = |key: &str| format!("lease {}", std::fs::read_to_string(format!("{key}.pub")).unwrap());
+        let genuine = entry(&host);
+        let initial = if rotate { entry(&client) } else { genuine.clone() };
+        let path = home.file("pin", &initial);
+        let pin = format!(r#"UserKnownHostsFile="{path}""#);
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        let port = runtime.block_on(ssh_harness::start_on_accept(std::path::Path::new(&host), move || {
+            if rotate {
+                std::fs::write(path, genuine).unwrap();
+            }
+        }));
+        let bin = env!("CARGO_BIN_EXE_podssh");
+        let proxy = format!("ProxyCommand=exec:\"{bin}\" pipe stdio tcp:localhost:{port}");
+        Self { home, _server: runtime, client, proxy, pin }
+    }
+
+    fn call(&self, args: &[&str]) -> (i32, String, String) {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_podssh"));
+        command.args(args);
+        run(&self.home.0, command)
+    }
+
+    fn start(&self, handle: &str) -> (i32, String, String) {
+        self.call(&[
+            "mux",
+            "start",
+            "--control-persist",
+            "60s",
+            "--mux-key",
+            handle,
+            "-F",
+            "none",
+            "-i",
+            &self.client,
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "StrictHostKeyChecking=yes",
+            "-o",
+            "GlobalKnownHostsFile=none",
+            "-o",
+            &self.pin,
+            "-o",
+            "HostKeyAlias=lease",
+            "-o",
+            &self.proxy,
+            "tester@build.example",
+        ])
+    }
+}
+
+#[test]
+fn the_pin_of_a_keyed_start_is_the_one_that_checked_the_host() {
+    let lease = Lease::new("switch", true);
+    let key = format!("switch-{}", std::process::id());
+    let before = std::fs::read(lease.home.0.join("pin")).unwrap();
+    let first = lease.start(&key);
+    let after = std::fs::read(lease.home.0.join("pin")).unwrap();
+    assert_ne!(before, after, "the server must have switched the file before key exchange");
+    // The switched-in pin is valid. A repeat with the old contents must
+    // never confirm a live master, even if that first start succeeded.
+    let genuine = lease.start(&key);
+    std::fs::write(lease.home.0.join("pin"), before).unwrap();
+    let old = lease.start(&key);
+    let stop = lease.call(&["mux", "stop", &key]);
+    assert_eq!((first.0, genuine.0, old.0, stop.0), (255, 0, 255, 0), "{first:?} {genuine:?} {old:?} {stop:?}");
+    assert!(first.1.is_empty() && old.1.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn ordinary_ssh_cannot_use_a_keyed_control_socket() {
+    let lease = Lease::new("attach", false);
+    let key = format!("attach-{}", std::process::id());
+    let (rc, path, err) = lease.start(&key);
+    assert_eq!(rc, 0, "{err}");
+    let path = path.trim();
+    let config = lease.home.file("config", &format!(
+        "Host other\n ControlPath \"{path}\"\n HostName other.example\n User other\n Port 2222\n StrictHostKeyChecking yes\n"
+    ));
+    let requests = [
+        lease.call(&["ssh", "-F", "none", "-S", path, "other@other.example", "greet"]),
+        lease.call(&["ssh", "-F", &config, "other", "greet"]),
+        lease.call(&["ssh", "-F", "none", "-S", path, "-O", "check", "other"]),
+        lease.call(&["ssh", "-F", &config, "-O", "check", "other"]),
+        lease.call(&["ssh", "-F", &config, "-O", "forward", "-D", "1080", "other"]),
+        lease.call(&["ssh", "-F", &config, "-O", "exit", "other"]),
+    ];
+    let warm = lease.call(&["mux", "exec", "-n", &key, "greet"]);
+    let stop = lease.call(&["mux", "stop", &key]);
+    for (code, out, err) in &requests {
+        assert_eq!((*code, out.as_str()), (255, ""), "{requests:?}");
+        assert!(err.contains("podssh mux"), "{err}");
+    }
+    assert_eq!((warm.0, warm.1.as_str(), stop.0), (0, ssh_harness::GREETING, 0));
+}
+
+#[cfg(windows)]
+#[test]
+fn bare_handles_that_differ_in_case_have_distinct_pipes() {
+    let a = Lease::new("lower", false);
+    let b = Lease::new("upper", true);
+    let lower = format!("case-{}", std::process::id());
+    let upper = lower.to_ascii_uppercase();
+    let (rc, pipe, err) = a.start(&lower);
+    assert_eq!(rc, 0, "{err}");
+    // B's first start has the wrong pin. Its handle must still be unused.
+    let wrong = [
+        b.start(&upper),
+        a.call(&["mux", "check", &upper]),
+        a.call(&["mux", "exec", "-n", &upper, "greet"]),
+        a.call(&["mux", "forward", "add", "-D", "1080", &upper]),
+        a.call(&["mux", "stop", &upper]),
+    ];
+    let second = b.start(&upper);
+    let conflict = a.start(&upper);
+    let listing = b.call(&["mux", "list"]);
+    let check = a.call(&["mux", "check", &lower]);
+    let first = a.call(&["mux", "exec", "-n", &lower, "greet"]);
+    let stop = a.call(&["mux", "stop", &lower]);
+    drop(a);
+    let still = b.call(&["mux", "check", &upper]);
+    let gone = b.call(&["mux", "exec", "-n", &lower, "greet"]);
+    let other = b.call(&["mux", "exec", "-n", &upper, "greet"]);
+    let end = b.call(&["mux", "stop", &upper]);
+    for (code, out, err) in wrong.into_iter().chain([conflict, gone]) {
+        assert_eq!((code, out.as_str()), (255, ""), "{err}");
+    }
+    assert_eq!(second.0, 0, "{}", second.2);
+    assert!(!pipe.eq_ignore_ascii_case(&second.1));
+    for handle in [&lower, &upper] {
+        assert!(listing.1.contains(&format!("{handle}\trunning\t")), "{listing:?}");
+    }
+    assert_eq!((check.0, stop.0, still.0, end.0), (0, 0, 0, 0));
+    for (rc, out, err) in [first, other] {
+        assert_eq!((rc, out.as_str()), (0, ssh_harness::GREETING), "{err}");
+    }
 }

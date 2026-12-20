@@ -16,8 +16,8 @@ pub(crate) struct Binding {
 }
 
 impl Binding {
-    pub(crate) fn new(key: &str, resolved: &Resolved) -> Result<Self, Refusal> {
-        let opts = &resolved.options;
+    pub(crate) fn new(key: &str, resolved: &mut Resolved) -> Result<Self, Refusal> {
+        let opts = &mut resolved.options;
         let exec = match &resolved.transport {
             Transport::Exec(argv) => Some(argv),
             _ => None,
@@ -38,17 +38,7 @@ impl Binding {
         );
         hash.update(serde_json::to_vec(&policy).map_err(|_| Refusal::config("cannot encode the mux trust settings"))?);
         if strict {
-            for pin in opts.user_known_hosts.iter().chain(&opts.global_known_hosts) {
-                // Use the SSH reader's device, file type and size checks here too.
-                match podssh_ssh::known_hosts::read_file(pin) {
-                    Ok(Some(contents)) => {
-                        hash.update([1]);
-                        hash.update(Sha256::digest(contents));
-                    }
-                    Ok(None) => hash.update([0]),
-                    Err(why) => return Err(Refusal::config(format!("{}: {why}", pin.display()))),
-                }
-            }
+            hash.update(podssh_ssh::hostkey::Pin::snapshot(opts).map_err(Refusal::config)?);
         }
         Ok(Self {
             key: key.to_owned(),
@@ -63,10 +53,11 @@ impl Binding {
     /// A bare alias inherits the login and port of this particular master.
     /// An explicit login or port must agree. Only the alias admitted at
     /// startup and its resolved host are names for the destination.
-    pub(super) fn admits(&self, key: &str, destination: &str) -> bool {
+    pub(super) fn admits(&self, key: &str, destination: Option<&str>) -> bool {
         if key != self.key {
             return false;
         }
+        let Some(destination) = destination else { return true };
         let (user, address) = destination.rsplit_once('@').map_or((None, destination), |(u, h)| (Some(u), h));
         if user.is_some_and(|u| u != self.user) {
             return false;

@@ -524,7 +524,7 @@ ends up with pinned keys where the CA was the intent.
 Read:
 
 - `known_hosts` parses the marker (`crates/podssh-ssh/src/known_hosts.rs:34-40`,
-  `crates/podssh-ssh/src/known_hosts.rs:268`), and the lookup uses only lines
+  `crates/podssh-ssh/src/known_hosts.rs:272`), and the lookup uses only lines
   with no marker, besides `@revoked`
   (`judge`, `crates/podssh-ssh/src/known_hosts.rs:122-139`). `CertAuthority` has two
   hits in `crates/` and `docs/`: the definition and the parse.
@@ -532,10 +532,10 @@ Read:
   (`crates/podssh-ssh/src/handler.rs`, line 99 at `33c9a31`). The comment at
   lines 96-98 there says that OpenSSH falls back the
   same way when no CA line matches; podssh never looks for a CA line.
-- The refusal comes from the policy: `crates/podssh-ssh/src/hostkey.rs:217-221`
-  (`yes`), `crates/podssh-ssh/src/hostkey.rs:227-231` (BatchMode),
-  `crates/podssh-ssh/src/hostkey.rs:259-267` (no terminal). `accept-new`
-  records the plain key (`crates/podssh-ssh/src/hostkey.rs:226`). GitHub #29
+- The refusal comes from the policy: `crates/podssh-ssh/src/hostkey.rs:190-194`
+  (`yes`), `crates/podssh-ssh/src/hostkey.rs:200-204` (BatchMode),
+  `crates/podssh-ssh/src/hostkey.rs:232-240` (no terminal). `accept-new`
+  records the plain key (`crates/podssh-ssh/src/hostkey.rs:199`). GitHub #29
   cites line 91 at `22c3b88`, which builds the question about other key types.
 - `ssh-key` 0.7.0-rc.11 is in the tree (`Cargo.lock:7785-7786`).
   `Certificate::validate_at` checks the signature, the SHA-256 fingerprint of
@@ -549,13 +549,13 @@ back to the plain key only when no CA line matches.
 
 1. Ask for certificates: when a `@cert-authority` line matches the name of a
    hop, set `host_key_certificates` in `client_config`
-   (`crates/podssh-ssh/src/run_config.rs:17-84`) to the algorithms of
+   (`crates/podssh-ssh/src/run_config.rs:17-83`) to the algorithms of
    `preferred.key`. A host with no CA line keeps today's negotiation.
 2. Add a lookup of CA keys in `crates/podssh-ssh/src/known_hosts.rs`, beside
    the `@revoked` arm (`crates/podssh-ssh/src/known_hosts.rs:123-125`). Match CA
    lines with the name `host` or `[host]:port`
    (`crates/podssh-ssh/src/known_hosts.rs:89-96`).
-3. In `check_server_key` (`crates/podssh-ssh/src/handler.rs:166-210`), branch on
+3. In `check_server_key` (`crates/podssh-ssh/src/handler.rs:166-209`), branch on
    `PublicKeyOrCertificate`. For a certificate: `validate_at` with the clock
    and the fingerprints of the matching CA keys; the type must be `host`; a
    principal must equal the host name or `HostKeyAlias`, with no port;
@@ -600,7 +600,7 @@ Planted defect: accept each certificate, and the wrong-principal test fails.
 GitHub #29 says that podssh drops a certificate that russh gives. In fact no
 certificate comes: russh 0.64.1 offers certificate algorithms only from
 `Preferred::host_key_certificates`, which is empty by default, and
-`client_config` does not set it (`crates/podssh-ssh/src/run_config.rs:17-84`). So
+`client_config` does not set it (`crates/podssh-ssh/src/run_config.rs:17-83`). So
 a server always presents its plain key. The words "checked as plain keys"
 in `docs/STATUS.md` and `SECURITY.md` were not exact either: podssh never
 asks for a certificate. They were corrected in the change that wrote this
@@ -682,7 +682,7 @@ Read:
   (`crates/podssh-ssh/src/known_hosts.rs`, lines 100-105 at `bc59415`). A key recorded in an
   unreadable file never makes a key "changed".
 - The lookup runs before `record`, so a changed or revoked key in a readable
-  file is still refused (`crates/podssh-ssh/src/hostkey.rs:96-174`).
+  file is still refused (`crates/podssh-ssh/src/hostkey.rs:69-147`).
 - `podssh doctor` fails when the default file cannot be written
   (`crates/podssh-cli/src/doctor/host.rs:84-111`).
 
@@ -691,10 +691,10 @@ Not measured here: each case needs a server.
 ## Approach
 
 1. In `entries_for` (now `scan` and `read_file`,
-   `crates/podssh-ssh/src/known_hosts.rs:159-215`), tell a
+   `crates/podssh-ssh/src/known_hosts.rs:163-219`), tell a
    missing file (NotFound) from a file that cannot be read (another error,
    or not a regular file). Give the unreadable files to the policy.
-2. In `Policy::check` (`crates/podssh-ssh/src/hostkey.rs:96-174`), refuse an
+2. In `Policy::check` (`crates/podssh-ssh/src/hostkey.rs:69-147`), refuse an
    unknown key under `accept-new` and `no` when a user file exists and cannot
    be read: podssh cannot verify. Name the file, the error, and the remedy
    (`-o UserKnownHostsFile=FILE`, or the fingerprint of T-031).
@@ -793,7 +793,7 @@ recorded, and later each is accepted as known.
 ## Premise
 
 Read: the check reads the files, then `record` appends; nothing between them
-sees another process (`crates/podssh-ssh/src/hostkey.rs:96-174`,
+sees another process (`crates/podssh-ssh/src/hostkey.rs:69-147`,
 `crates/podssh-ssh/src/hostkey.rs`, lines 190-202 at `b657023`). `append`
 opens the file for appending and writes one line
 (`crates/podssh-ssh/src/known_hosts.rs`, lines 281-314 at `b657023`),
@@ -805,7 +805,7 @@ measured: a race needs two processes; the test below makes it certain.
 
 ## Approach
 
-1. In `append` (`crates/podssh-ssh/src/known_hosts.rs:345-422`), lock the open
+1. In `append` (`crates/podssh-ssh/src/known_hosts.rs:349-426`), lock the open
    file with `std::fs::File::try_lock`. It is stable since Rust 1.89, the
    minimum that `crates/podssh-ssh/Cargo.toml:8` declares, and it needs no new
    dependency (`flock` on Unix, `LockFileEx` on Windows). Try again for 5 s at
@@ -813,7 +813,7 @@ measured: a race needs two processes; the test below makes it certain.
 2. Under the lock, read the file again and look the name up. The same key:
    write nothing. Another key of the same type: return a new result, and let
    `record` refuse with the changed-key message
-   (`crates/podssh-ssh/src/hostkey.rs:390-414`). Else append.
+   (`crates/podssh-ssh/src/hostkey.rs:363-387`). Else append.
 3. Hold the lock only for the read and the write, never across a prompt.
 4. When the file system refuses locks, append as today, with a verbose note
    (a fallback that says so, `AGENTS.md:479`).
@@ -992,7 +992,7 @@ and no other.
 ## Premise
 
 - Read: the host-key question accepts a typed fingerprint
-  (`crates/podssh-ssh/src/hostkey.rs:251-275`), and an `SSH_ASKPASS` program
+  (`crates/podssh-ssh/src/hostkey.rs:224-248`), and an `SSH_ASKPASS` program
   can answer it (`crates/podssh-ssh/src/prompt.rs:50-73`). A script then
   needs an askpass program that it can run, which a noexec sandbox can
   refuse.
@@ -1010,11 +1010,11 @@ and no other.
    (`crates/podssh-cli/src/ssh/args.rs:247-299`). Refuse a malformed value with
    exit 64 before anything connects.
 2. Carry it in `Options` (`crates/podssh-ssh/src/options.rs:195-349`) and
-   `Policy` (`crates/podssh-ssh/src/hostkey.rs:24-47`), for the destination
+   `Policy` (`crates/podssh-ssh/src/hostkey.rs:23-46`), for the destination
    only, as `HostKeyAlias` (`crates/podssh-ssh/src/run.rs:309-315`).
 3. In `Policy::check`, refuse a revoked key and a changed key first, as today
-   (`crates/podssh-ssh/src/hostkey.rs:160-163`). Then accept a key whose SHA-256
-   fingerprint (`crates/podssh-ssh/src/known_hosts.rs:438-441`) is in the
+   (`crates/podssh-ssh/src/hostkey.rs:133-136`). Then accept a key whose SHA-256
+   fingerprint (`crates/podssh-ssh/src/known_hosts.rs:442-445`) is in the
    list, and record nothing. Refuse any other key, also under `accept-new`
    and `no`, with the fingerprint seen and the ones expected.
 4. Jump hops keep the normal policy; say so in the help.
@@ -1503,7 +1503,7 @@ after 60 s" and names no road.
 Read:
 
 - `client_config` sets `inactivity_timeout: None`
-  (`crates/podssh-ssh/src/run_config.rs:74`). russh 0.64.1 races each write against
+  (`crates/podssh-ssh/src/run_config.rs:73`). russh 0.64.1 races each write against
   that timer in `flush_or_timeout`; with `None`, the timer never fires, so
   only the write can end the wait.
 - The relay leg limits each write: `WRITE_TIMEOUT` is 60 s
@@ -1541,7 +1541,7 @@ Read:
    `crates/podssh-cli/src/ssh/transport.rs:314-367` changes, and both roads behave
    the same.
 3. The other change: set `inactivity_timeout` at
-   `crates/podssh-ssh/src/run_config.rs:74`. russh resets that timer only in a loop
+   `crates/podssh-ssh/src/run_config.rs:73`. russh resets that timer only in a loop
    round that sent no keepalive, podssh's keepalive interval is also 60 s
    (`crates/podssh-ssh/src/options.rs:409`), and the timer also ends a
    session that is only idle. Measure an idle session with
@@ -1773,7 +1773,7 @@ with the key file of one, and has no agent to hold one.
   exit 64, and writes nothing.
 - Read: the default key files leave out the types of security keys
   (`crates/podssh-ssh/src/options.rs`, lines 392-399 at `c7c5aa6`). `known_hosts::key_type` names
-  them (`crates/podssh-ssh/src/known_hosts.rs:428-429`), and `ssh-key`
+  them (`crates/podssh-ssh/src/known_hosts.rs:432-433`), and `ssh-key`
   0.7.0-rc.11 has their algorithms.
 - Read: podssh offers each key that an agent lists
   (`crates/podssh-ssh/src/keys.rs:242-321`), so an `sk-` key in OpenSSH's
@@ -2944,12 +2944,12 @@ registers none (`openssh/openssh-portable:clientloop.c`, `client_global_request_
 `server_alive_check`).
 
 - Read: keepalives are on by default, each 60 s (`crates/podssh-ssh/src/options.rs:409`), as
-  russh's own (`crates/podssh-ssh/src/run_config.rs:72-73`), so that the relay's idle cut never
+  russh's own (`crates/podssh-ssh/src/run_config.rs:71-72`), so that the relay's idle cut never
   meets a quiet session; `-o ServerAliveInterval=0` turns them off, with the warning of the cut
   (`crates/podssh-cli/src/ssh/resolve.rs:376-379`) that #83's comment reads. T-332's question on
   `--direct` sends russh's ping (`crates/podssh-ssh/src/io.rs:304`), which the same reply ends.
 - Read: the handler keeps russh's error in podssh's words, and a lost session names it
-  (`crates/podssh-ssh/src/handler.rs:241`, `crates/podssh-ssh/src/session.rs:34-37`); a decode
+  (`crates/podssh-ssh/src/handler.rs:240`, `crates/podssh-ssh/src/session.rs:34-37`); a decode
   error has no words of podssh's (`crates/podssh-ssh/src/run_words.rs:35`), so #83 read russh's.
 - Read: a forward that the server refuses is a warning, and the run goes on
   (`crates/podssh-ssh/src/remote.rs:98-104`); a refusal with the connection gone ends the run as
@@ -3601,7 +3601,7 @@ as the server's are russh's.
   `crates/podssh-ssh/src/exec.rs` line 84, `crates/podssh-ssh/src/mux/msession.rs` line 65,
   `crates/podssh-ssh/src/sftp/mod.rs` line 170, `crates/podssh-cli/src/ping/far.rs` line 51).
 - Read: the handler keeps the server's DISCONNECT in words, and russh's error
-  (`crates/podssh-ssh/src/handler.rs:226`, `crates/podssh-ssh/src/handler.rs:241`); the open reads
+  (`crates/podssh-ssh/src/handler.rs:225`, `crates/podssh-ssh/src/handler.rs:240`); the open reads
   neither. The relay's close with 1000 comes as a line after the message
   (`crates/podssh-ssh/src/run.rs:103-106`).
 - Read: the lost connection of `-R`'s requests names no cause
@@ -4293,7 +4293,7 @@ first may be on its way; the line of item 4 is the shorter first bound that it a
 
 The calls of the draft (2026-11-03), after the cause that the Correction names:
 
-- The question of a new host key runs inside the handshake (`crates/podssh-ssh/src/handler.rs:200`),
+- The question of a new host key runs inside the handshake (`crates/podssh-ssh/src/handler.rs:199`),
   and its time does not count against ConnectTimeout, as a prompt of the login, the agent's
   signing and a security key's touch do not (`docs/cli.md`, the note of `ConnectTimeout`). The
   question keeps its own bound: 60 s when none of stdin, stdout and stderr is a terminal
@@ -4344,7 +4344,7 @@ Read on 2026-11-03 by the drafting agent, at `e176606` (the tree of `3bb42ea` wi
 
 - The Premise's list of the client's differences misses the one that reading finds to be the
   cause. `podssh ssh` checks the node's host key against its own known_hosts under `node://NAME`,
-  inside the handshake (`crates/podssh-ssh/src/handler.rs:200`, the check that russh awaits within
+  inside the handshake (`crates/podssh-ssh/src/handler.rs:199`, the check that russh awaits within
   `connect_stream`), so the question of a new key runs within ConnectTimeout. On Windows the
   question went to `CONOUT$`, not to stderr, and read `CONIN$` with no bound
   (`crates/podssh-ssh/src/terminal/windows.rs`, lines 158-199 at `3bb42ea`), where Unix bounds it to
@@ -4637,7 +4637,7 @@ SSH, so it works against any sshd and through any relay, with nothing installed 
    one target for the whole session, and set once an adjust went out, a window late (4 s at
    1 Mbit/s and 512 KiB); a grant as podssh reads the data rather than as russh receives it (the
    paper's form): it touches russh's read halves and its queue of 100 messages, and podssh reads
-   each channel at once anyway (`crates/podssh-ssh/src/handler.rs:269` says "Asked for: joined at
+   each channel at once anyway (`crates/podssh-ssh/src/handler.rs:268` says "Asked for: joined at
    once, as a channel kept unread stops the"); a lane of its own for the session's data in russh's
    writer: a deeper patch, where podssh's senders can hold instead (Approach item 3).
 2. **The round trip from the window's adjusts, not from keepalives.** russh sends its
@@ -8998,6 +8998,17 @@ host, alias, login, port and trust settings, including the strict pin file
 contents and exec arguments. A bare handle still uses the existing login.
 A side file alone could outlive a master or describe a different connection.
 
+An ordinary SSH client has no handle to compare, so it must decline a
+keyed master's hello before sending a session, forward or control request.
+Unkeyed masters keep their OpenSSH protocol. On Windows, include the
+digest of the exact spelling in the pipe and lock names. Folding case
+would make two different handles name the same login. Check the handle
+again in each request, even when the client omits the destination.
+
+For a strict keyed start, parse the host records from the same bounded
+bytes that identify the pin file in the binding. Reading the path again
+during key exchange could authenticate a different key after a rotation.
+
 ## Prove
 
 ```sh
@@ -9035,3 +9046,9 @@ The static musl release passed the OpenSSH loop with 12 commands per mode.
 The median was 46.139 ms warm and 143.526 ms fresh. One proxy served the
 mux. The same binary passed the release checks in a disposable guest with
 the build image's userspace, including the loop as the unprivileged user.
+
+2026-12-20, second review. The SSH-config suite passed 31 tests on
+Windows and 30 on Linux x86_64. The new cases caught an ordinary SSH
+client using a keyed Unix socket, a Windows bare handle selecting a
+different spelling and a changed pin accepted during key exchange.
+The refusal text and serve help describe the command-line exec form.

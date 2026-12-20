@@ -166,7 +166,10 @@ fn a_proxy_command_that_holds_goes_before_a_later_proxy_jump() {
 fn a_proxy_command_that_runs_a_program_is_refused_with_the_way_out() {
     let file = Place::line("/etc/f", 2, false);
     let err = Settings::default().apply_at("ProxyCommand=ssh -W %h:%p b", &file).unwrap_err();
-    assert!(err.contains("runs no ProxyCommand") && err.contains("-o ProxyCommand=none"), "{err}");
+    assert!(
+        err.contains("command line") && err.contains("exec:PROGRAM") && err.contains("-o ProxyCommand=none"),
+        "{err}"
+    );
     let err = Settings::default().apply_at("ProxyCommand=podssh proxy --relay-host r %h %p", &file).unwrap_err();
     assert!(err.contains("podssh proxy %h %p") && err.contains("-o ProxyCommand=none"), "{err}");
     let err = Settings::default().apply("ProxyCommand=nc %h %p").unwrap_err();

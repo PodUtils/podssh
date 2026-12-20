@@ -119,7 +119,7 @@ pub fn lookup_all(files: &[PathBuf], name: &str, key: &PublicKey) -> (Lookup, Ve
 }
 
 /// What the entries of a host say about `key`.
-fn judge(entries: &[Entry], key: &PublicKey) -> Lookup {
+pub(crate) fn judge(entries: &[Entry], key: &PublicKey) -> Lookup {
     if let Some(e) = entries.iter().find(|e| e.marker == Some(Marker::Revoked) && e.key.key_data() == key.key_data()) {
         return Lookup::Revoked { path: e.path.clone(), line: e.line };
     }
@@ -142,8 +142,12 @@ fn judge(entries: &[Entry], key: &PublicKey) -> Lookup {
 /// host-key algorithms offered to the server (as OpenSSH does, so a host
 /// with a recorded RSA key is not asked for an unknown Ed25519 one).
 pub fn recorded_algorithms(files: &[PathBuf], name: &str) -> Vec<russh::keys::Algorithm> {
+    algorithms(entries_for(files, name))
+}
+
+pub(crate) fn algorithms(entries: Vec<Entry>) -> Vec<russh::keys::Algorithm> {
     let mut out = Vec::new();
-    for e in entries_for(files, name) {
+    for e in entries {
         if e.marker.is_none() && !out.contains(&e.key.algorithm()) {
             out.push(e.key.algorithm());
         }
@@ -175,7 +179,7 @@ pub fn scan(files: &[PathBuf], name: &str) -> (Vec<Entry>, Vec<Unreadable>) {
 }
 
 /// The parsable entries of one file's bytes whose patterns match `name`.
-fn parse_entries(path: &Path, raw: &[u8], name: &str) -> Vec<Entry> {
+pub(crate) fn parse_entries(path: &Path, raw: &[u8], name: &str) -> Vec<Entry> {
     let mut out = Vec::new();
     let text = String::from_utf8_lossy(raw);
     for (index, line) in text.lines().enumerate() {

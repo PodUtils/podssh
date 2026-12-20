@@ -189,19 +189,30 @@ async fn client(
         _ => return,
     };
     let (host, binding) = master;
-    let guarded = serde_json::from_slice::<serde_json::Value>(&body).ok();
-    let op = if let Some(request) = guarded.filter(|v| v["schema"] == 2) {
-        let admitted = binding.is_some_and(|b| {
-            request["key"].as_str().zip(request["destination"].as_str()).is_some_and(|(k, d)| b.admits(k, d))
-        });
-        if !admitted {
-            let answer = frame::failed(EXIT_FAILURE, super::binding::MISMATCH);
-            let _ = frame::write(&mut wr, Kind::Reply, &answer).await;
-            return;
+    let request = serde_json::from_slice::<serde_json::Value>(&body).ok();
+    let guarded = request.as_ref().filter(|v| v["schema"] == 2);
+    let admitted = match guarded {
+        Some(req) => {
+            let key = req["key"].as_str();
+            let dest = req.get("destination");
+            key == Some(host)
+                && dest.is_some_and(|d| match (binding, d) {
+                    (Some(b), serde_json::Value::String(name)) => b.admits(host, Some(name)),
+                    (Some(b), serde_json::Value::Null) => b.admits(host, None),
+                    (None, serde_json::Value::Null) => true,
+                    _ => false,
+                })
         }
-        frame::parse_request(request["request"].to_string().as_bytes())
-    } else {
-        frame::parse_request(&body)
+        None => binding.is_none(),
+    };
+    if !admitted {
+        let answer = frame::failed(EXIT_FAILURE, super::binding::MISMATCH);
+        let _ = frame::write(&mut wr, Kind::Reply, &answer).await;
+        return;
+    }
+    let op = match guarded {
+        Some(req) => frame::parse_request(req["request"].to_string().as_bytes()),
+        None => frame::parse_request(&body),
     };
     let answer = match op {
         Err(why) => frame::failed(EX_USAGE, &why),

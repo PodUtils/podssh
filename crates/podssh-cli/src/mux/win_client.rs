@@ -48,23 +48,23 @@ pub(super) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err: &mut dy
     }
     let mut ssh = args.ssh.clone();
     ssh.no_command = true;
-    let resolved = match resolve::resolve_or_refuse(&ssh, &Env::from_process()) {
+    let mut resolved = match resolve::resolve_or_refuse(&ssh, &Env::from_process()) {
         Ok(resolved) => resolved,
         Err(refusal) => return refusal.report("mux", err),
     };
-    let binding = match args.mux_key.as_deref().map(|k| super::binding::Binding::new(k, &resolved)).transpose() {
+    let binding = match args.mux_key.as_deref().map(|k| super::binding::Binding::new(k, &mut resolved)).transpose() {
         Ok(binding) => binding,
         Err(e) => return e.report("mux", err),
     };
     let pipe = match OwnerOnly::new() {
-        Ok(owner) => win_pipe::name(&owner, &place::key(&host)),
+        Ok(owner) => win_pipe::name(&owner, &win_pipe::key(&host)),
         Err(e) => return no_user(&e, err),
     };
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     if !crate::detach::is_child() {
         // Two starts at once take turns (T-1182): the first holds this until
         // its daemon says ready, so the second's `Check` finds that daemon.
-        let _turn = match turn_place(&place::key(&host)) {
+        let _turn = match turn_place(&win_pipe::key(&host)) {
             Ok(place) => match turn::wait(&host, &place, args.ssh.verbose > 0, err) {
                 Ok(held) => held,
                 Err(code) => return code,
@@ -272,9 +272,14 @@ pub(super) fn list(out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     for (key, pipe) in found {
         let mut quiet = std::io::sink();
-        let answer = runtime.block_on(pid_of(&pipe, &key, &mut quiet));
+        let short = key.split_once('~').map_or(key.as_str(), |(name, _)| name);
+        let answer = runtime.block_on(pid_of(&pipe, short, &mut quiet));
         // The daemon's host, when it is one line whose key is the pipe's.
-        let host = answer.as_ref().and_then(|(_, host, _)| host.as_deref()).and_then(|h| place::host_in(h, &key));
+        let host = answer
+            .as_ref()
+            .and_then(|(_, host, _)| host.as_deref())
+            .and_then(|h| place::host_in(h, short))
+            .filter(|h| win_pipe::key(h) == key || place::key(h) == key);
         let state = answer.map_or_else(|| "no-answer\t-".into(), |(pid, _, _)| format!("running\t{pid}"));
         let _ = writeln!(out, "{}\t{state}\t{pipe}", host.unwrap_or(key));
     }
@@ -313,7 +318,7 @@ struct Asked {
 async fn ask(args: &MuxArgs, op: &Op, err: &mut dyn Write) -> Result<Asked, i32> {
     let host = args.host();
     let pipe = match OwnerOnly::new() {
-        Ok(owner) => win_pipe::name(&owner, &place::key(host)),
+        Ok(owner) => win_pipe::name(&owner, &win_pipe::key(host)),
         Err(e) => return Err(no_user(&e, err)),
     };
     ask_on(&pipe, host, op, args.mux_key.as_ref().and(args.ssh.destination.as_deref()), err).await
@@ -335,13 +340,15 @@ async fn ask_on(pipe: &str, host: &str, op: &Op, destination: Option<&str>, err:
         Err(_) => return Err(no_mux(host, &format!("{pipe} gave no answer within {} s", ASK_WAIT.as_secs()), err)),
     };
     let (mut rd, mut wr) = tokio::io::split(client);
-    let request = match destination {
-        None => frame::request(op),
-        Some(dest) => serde_json::json!({
-            "schema": 2, "key": host, "destination": dest, "request": frame::request_value(op),
+    // A shortened host (also used by list) is never a valid mux handle.
+    let request = if destination.is_none() && place::key(host) != host {
+        frame::request(op)
+    } else {
+        serde_json::json!({
+            "schema": 2, "key": host, "destination": destination, "request": frame::request_value(op),
         })
         .to_string()
-        .into_bytes(),
+        .into_bytes()
     };
     if let Err(e) = frame::write(&mut wr, Kind::Request, &request).await {
         return Err(no_mux(host, &format!("{pipe}: {}", podssh_ws::text::said(&e)), err));

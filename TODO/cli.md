@@ -1173,8 +1173,8 @@ on a scratch file that holds one public host key (offline):
   keeps `FILE.old`, and warns that `FILE.old` holds the names.
 
 Read: podssh matches hashed lines with HMAC-SHA1
-(`crates/podssh-ssh/src/known_hosts.rs:284-318`), finds the lines of a host
-with their numbers (`scan`, `crates/podssh-ssh/src/known_hosts.rs:159-189`), and
+(`crates/podssh-ssh/src/known_hosts.rs:288-322`), finds the lines of a host
+with their numbers (`scan`, `crates/podssh-ssh/src/known_hosts.rs:163-193`), and
 appends without a rewrite (`crates/podssh-ssh/src/known_hosts.rs`, lines 323-372 at `f6b7676`).
 The default files are the ones of `podssh ssh`
 (`crates/podssh-cli/src/man/data_files.rs:31`).
@@ -1243,7 +1243,7 @@ Plant: drop the comment lines in the rewrite; the byte test fails.
 2026-10-11. `find`, `remove`, `hash` and `rewrite` in
 `crates/podssh-ssh/src/known_hosts/edit.rs:89-294`, on the bytes of the file;
 `append` opens the file again when a rewrite took its place
-(`crates/podssh-ssh/src/known_hosts.rs:352-422`); the flags at
+(`crates/podssh-ssh/src/known_hosts.rs:356-426`); the flags at
 `crates/podssh-cli/src/flags/keygen.rs:35-40`, and the command in
 `crates/podssh-cli/src/keygen_hosts.rs:23-191`.
 - `cargo test -p podssh-ssh --lib -- known_hosts`: 8 passed on Windows (9 in the build image, with
@@ -1313,7 +1313,7 @@ that crate as `russh::keys::ssh_key` (`crates/podssh-ssh/src/keygen.rs:11-13`).
 3. `verify`, `check-novalidate`, `find-principals`, `match-principals`: parse
    the allowed-signers format of ssh-keygen(1) (principals, `namespaces=`,
    `valid-after=`, `valid-before=`, `cert-authority`), with the pattern
-   matcher of `known_hosts` (`crates/podssh-ssh/src/known_hosts.rs:321-343`).
+   matcher of `known_hosts` (`crates/podssh-ssh/src/known_hosts.rs:325-347`).
    Print the lines and the exit codes of OpenSSH.
 4. Refuse `-r` (a key revocation list) by name until podssh reads one.
 5. Same commit: `docs/cli.md:3759-3953`, the notes of `keygen`, `docs/STATUS.md`.
@@ -3589,7 +3589,7 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
 ## Premise
 
 - Read (L-10): the client's version line is `SSH-2.0-podssh_VERSION`
-  (`crates/podssh-ssh/src/run_config.rs:70-71`), as RFC 4253 allows, and no part of the manual says
+  (`crates/podssh-ssh/src/run_config.rs:69-70`), as RFC 4253 allows, and no part of the manual says
   it. Inferred: a line shaped as OpenSSH's would make OpenSSH's server apply the quirks of its own
   client's versions to podssh, so the line stays podssh's. Against the report: the README says
   that podssh has "the options of OpenSSH" (`README.md:153`), not that it is OpenSSH.

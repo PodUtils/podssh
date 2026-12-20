@@ -42,7 +42,7 @@ them too, which is wrong. An unknown `%` token stays as text (`crates/podssh-cli
    `USERPROFILE` (`crates/podssh-cli/src/ssh/resolve.rs`, lines 71-83 at `c0cdd2b`). Only a missing `-F` file is an
    error (`docs/cli.md`, lines 599-600 at `c0cdd2b`).
 4. `Host` patterns through `known_hosts::wildcard`
-   (`crates/podssh-ssh/src/known_hosts.rs:321-343`); not `matches`, which accepts `|1|` hashes.
+   (`crates/podssh-ssh/src/known_hosts.rs:325-347`); not `matches`, which accepts `|1|` hashes.
 5. Refuse `Match`, and `Include` until T-044, by name with FILE:LINE (`docs/cli.md`, lines 596-598 at `c0cdd2b`).
    In a block that applies, refuse each option that `-o` refuses
    (`crates/podssh-cli/src/ssh/keywords.rs`, lines 84-89 at `c0cdd2b`), but accept a `ProxyCommand` that runs
@@ -188,7 +188,7 @@ Measured here with `ssh -G -F FILE x` (OpenSSH_10.3p1 of Git for Windows, no net
   of `Host x`.
 
 No glob code exists in podssh. `known_hosts::wildcard`
-(`crates/podssh-ssh/src/known_hosts.rs:321-343`) matches `*` and `?`.
+(`crates/podssh-ssh/src/known_hosts.rs:325-347`) matches `*` and `?`.
 
 ## Approach
 
@@ -309,7 +309,7 @@ canonical pass: `CanonicalizeHostname` is accepted and ignored
 
 1. Evaluate the criteria `all`, `host`, `originalhost`, `user`, `localuser`, `tagged`,
    `canonical` and `final`, each with `!` negation and with comma lists of patterns, through
-   `known_hosts::wildcard` (`crates/podssh-ssh/src/known_hosts.rs:321-343`).
+   `known_hosts::wildcard` (`crates/podssh-ssh/src/known_hosts.rs:325-347`).
 2. `originalhost` matches the name as typed. `host` matches the name after a `HostName` of an
    earlier block. Measure each order with `ssh -G`, and keep the case of sshping PR #212 (a
    `Match` that sets `HostName`) as a test.
@@ -1604,7 +1604,7 @@ user asked for is gone with no sign, and an audit finds it.
   reads after `~/.ssh/config`; they are not OpenSSH's defaults.
 - Read: russh's lists of algorithms are podssh's to set (`crates/podssh-ssh/src/run_config.rs:18`),
   and podssh orders the host key algorithms by `known_hosts` already
-  (`crates/podssh-ssh/src/run_config.rs:21-47`); no keyword reaches the lists.
+  (`crates/podssh-ssh/src/run_config.rs:21-46`); no keyword reaches the lists.
 - Read: Fedora's system file includes the crypto policy's file (T-044's Correction). Inferred, not
   read here: that file sets `Ciphers`, `MACs`, `KexAlgorithms`, `HostKeyAlgorithms`,
   `PubkeyAcceptedAlgorithms`, `CASignatureAlgorithms` and `RequiredRSASize` for each host, so a

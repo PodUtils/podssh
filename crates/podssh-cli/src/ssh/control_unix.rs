@@ -138,8 +138,22 @@ fn be_master(resolved: &mut Resolved, plan: &Plan, path: &Path, log: &Arc<Log>) 
     Ok(())
 }
 
+/// Ordinary ssh has no lease handle. Check this connection's hello before
+/// sending even a forward or a control operation. An unkeyed master speaks
+/// the usual OpenSSH protocol.
+fn keyed(mux: &MuxClient, log: &Log) -> bool {
+    if mux.binding().is_none() {
+        return false;
+    }
+    log.error("this control socket belongs to a keyed master. Use podssh mux with its exact handle");
+    true
+}
+
 /// The run through a master: its forwards first, then its request.
 async fn through(mut mux: MuxClient, resolved: &Resolved, log: &Arc<Log>) -> i32 {
+    if keyed(&mux, log) {
+        return EXIT_FAILURE;
+    }
     let opts = &resolved.options;
     let host = opts.destination.host.clone();
     log.verbose("a control master answers: the run goes through it");
@@ -218,6 +232,9 @@ async fn command_run(resolved: &Resolved, plan: &Plan, command: Command, log: &A
             return EXIT_FAILURE;
         }
     };
+    if keyed(&mux, log) {
+        return EXIT_FAILURE;
+    }
     let said = match command {
         Command::Check => mux.alive().await.map(|pid| format!("Master running (pid={pid})")),
         Command::Exit => mux.terminate().await.map(|()| "Exit request sent.".to_string()),

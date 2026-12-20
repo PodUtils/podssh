@@ -52,7 +52,7 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
                     use crate::ssh::resolve::{resolve_or_refuse, Env};
                     let ssh = master_args(args, &path, &persist.shown());
                     match resolve_or_refuse(&ssh, &Env::from_process())
-                        .and_then(|r| super::binding::Binding::new(key, &r))
+                        .and_then(|mut r| super::binding::Binding::new(key, &mut r))
                     {
                         Ok(value) => Some(value),
                         Err(e) => return e.report("mux", err),
@@ -273,10 +273,9 @@ fn alive(path: &Path, err: &mut dyn Write) -> Option<(u32, Option<String>)> {
 }
 
 fn admits(args: &MuxArgs, encoded: Option<&str>) -> bool {
-    let Some(key) = args.mux_key.as_deref() else { return true };
-    encoded
-        .and_then(|s| serde_json::from_str::<super::binding::Binding>(s).ok())
-        .is_some_and(|b| b.admits(key, args.ssh.destination.as_deref().unwrap_or_default()))
+    let Some(encoded) = encoded else { return args.mux_key.is_none() };
+    serde_json::from_str::<super::binding::Binding>(encoded)
+        .is_ok_and(|b| b.admits(args.host(), args.mux_key.as_ref().and(args.ssh.destination.as_deref())))
 }
 
 /// The master at `path`, or the exit code once the line is said.

@@ -8310,7 +8310,7 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   master's own check). `KEY.host` beside it (0600, a new file and a
   rename) keeps the host as `start` named it, for `list`; a file whose
   host has another KEY is not taken (T-1114). On Windows it is the pipe
-  `\\.\pipe\podssh-mux-USER-KEY`,
+  `\\.\pipe\podssh-mux-USER-KEY~DIGEST`, DIGEST the SHA-256 of the exact name,
   USER a digest of this user's SID: its security descriptor has one entry,
   this user's, its first instance is made with
   `FILE_FLAG_FIRST_PIPE_INSTANCE` and refuses remote clients, the daemon
@@ -9438,10 +9438,12 @@ resolved host and port. Other percent expressions are refused. The helper
 owns the byte stream and uses stderr for diagnostics. A failed helper ends
 this connection. The caller may try another authorized route separately.
 
-Commands from ssh_config, unrestricted shell-style ProxyCommand values and
-KnownHostsCommand retain their refusals. The exec road takes one plain
-destination. It refuses jumps, a second explicit road, an address family
-and a ControlPath that would attach to a preexisting connection.
+The first ProxyCommand wins. An effective exec: command in ssh_config
+fails with 78. An earlier value such as `-o ProxyCommand=none` skips it.
+Unrestricted shell commands and KnownHostsCommand remain refused. The
+exec road takes one plain destination. It refuses jumps, a second explicit
+road, an address family and a ControlPath that would attach to a preexisting
+connection.
 
 For a managed lease, the caller resolves both the handle and the guest
 alias to the current lease before each operation. Give `mux start`
@@ -9451,8 +9453,15 @@ alias to the current lease before each operation. Give `mux start`
 When you supply both a handle and a destination, spell the startup alias or
 resolved host exactly. An omitted login or port inherits the master's value.
 A conflicting destination fails with 255, including on `stop` and `forward`.
+Handles are case sensitive on both platforms. On Unix, `podssh ssh` refuses
+a keyed master through `-S` or ControlPath, including `-O` operations (255).
+Use `podssh mux` with the exact handle. The socket is still private to this
+OS account. A client that speaks the OpenSSH protocol can still address
+the socket directly. Only give socket access to programs you trust.
+
 Repeating a keyed start also checks the host key alias, pin file contents
-and helper arguments before reporting success. Use a unique handle for
+and helper arguments before reporting success. The master hashes the same
+bounded file contents it uses to check the host key. Use a unique handle for
 each lease, validate admission before using it, and stop that mux when the
 lease ends or the pin changes. A warm channel uses the authentication of
 its existing connection.

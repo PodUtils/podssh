@@ -429,7 +429,7 @@ it (`SECURITY.md`, "Design rules").
 swap of the cookie in `crates/podssh-ssh/src/x11.rs:1-345`; the session asks
 (`crates/podssh-ssh/src/session.rs:132-134`) and the handler joins an `x11`
 channel when the destination's run asked
-(`crates/podssh-ssh/src/handler.rs:337-350`). The plan and the probe of the
+(`crates/podssh-ssh/src/handler.rs:336-349`). The plan and the probe of the
 command line in `crates/podssh-cli/src/ssh/x11.rs:1-173`, the flags at
 `crates/podssh-cli/src/flags.rs:298-301`, and the keywords, honoured now, at
 `crates/podssh-cli/src/ssh/keywords.rs:51-53` and
@@ -1650,8 +1650,8 @@ the SOCKS form gives a server whose egress is closed a way out through the clien
   (`crates/podssh-cli/src/ssh/dump.rs:178-190`), and `~C -R` reads it with the same parser
   (`crates/podssh-cli/src/ssh/local_bind.rs:296-298`).
 - Read: the handler joins a `forwarded-tcpip` channel that podssh asked for
-  (`crates/podssh-ssh/src/handler.rs:247-267`), and refuses each
-  `forwarded-streamlocal@openssh.com` channel as one that podssh did not ask for (`:269-286`,
+  (`crates/podssh-ssh/src/handler.rs:246-266`), and refuses each
+  `forwarded-streamlocal@openssh.com` channel as one that podssh did not ask for (`:268-285`,
   through `unasked`, `:145-160`). The target of a `-R` is dialed from this host, through
   `HTTPS_PROXY` when it is set (`crates/podssh-ssh/src/remote.rs` lines 170-190 at `6f6eda2`).
 - Read: `-L` and `-D` read a socket path on either side with OpenSSH's field reader
