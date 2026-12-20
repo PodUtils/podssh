@@ -34,6 +34,8 @@ pub struct Shown {
     pub remote_command: Option<String>,
     /// `-J` or `ProxyJump`, as given.
     pub proxy_jump: Option<String>,
+    /// The selected exec helper, with its original quoting and tokens.
+    pub exec_proxy: Option<String>,
     /// HOME: a path under it is printed with `~`, as OpenSSH prints its
     /// default identity files.
     pub home: Option<PathBuf>,
@@ -93,7 +95,8 @@ pub const NOTED_PLACES: &[(&str, &str, Option<&str>)] = &[
 #[rustfmt::skip]
 pub const WHEN_GIVEN: &[&str] = &[
     "certificatefile", "challengeresponseauthentication", "controlpath", "dynamicforward", "hostkeyalias",
-    "identityagent", "identityfile", "ignoreunknown", "localcommand", "localforward", "preferredauthentications", "proxyjump",
+    "identityagent", "identityfile", "ignoreunknown", "localcommand", "localforward", "preferredauthentications",
+    "proxycommand", "proxyjump",
     "pubkeyacceptedkeytypes", "remotecommand", "remoteforward", "sendenv", "setenv", "tag",
 ];
 
@@ -207,6 +210,10 @@ pub fn lines(resolved: &Resolved) -> Vec<String> {
     out.push(format!("controlpersist {}", resolved.control.persist.shown()));
     out.push(format!("escapechar {}", escape_char(o.escape_char)));
     out.extend(noted_after("escapechar", &s.noted));
+    if let Some(command) = &s.exec_proxy {
+        // A quoted argument can contain a line break. Keep it on the proxy's line.
+        out.push(format!("proxycommand exec:{}", command.replace('\r', "\\r").replace('\n', "\\n")));
+    }
     if let Some(jump) = &s.proxy_jump {
         out.push(format!("proxyjump {jump}"));
     }

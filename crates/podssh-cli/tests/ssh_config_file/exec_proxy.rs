@@ -310,7 +310,11 @@ impl Lease {
     }
 
     fn start(&self, handle: &str) -> (i32, String, String) {
-        self.call(&[
+        self.start_with(handle, &[])
+    }
+
+    fn start_with(&self, handle: &str, extra: &[&str]) -> (i32, String, String) {
+        let mut args = vec![
             "mux",
             "start",
             "--control-persist",
@@ -333,8 +337,76 @@ impl Lease {
             "HostKeyAlias=lease",
             "-o",
             &self.proxy,
+        ];
+        args.extend_from_slice(extra);
+        args.push("tester@build.example");
+        self.call(&args)
+    }
+}
+
+#[test]
+fn a_keyed_start_compares_the_effective_host_authentication_policy() {
+    let lease = Lease::new("policy", false);
+    let key = format!("policy-{}", std::process::id());
+    let rsa = "HostKeyAlgorithms=rsa-sha2-512";
+    let first = lease.start(&key);
+    let changes = [rsa, "HostKeyAlgorithms=ssh-ed25519", "CASignatureAlgorithms=ssh-ed25519", "RequiredRSASize=4096"];
+    let repeats = changes.map(|setting| lease.start_with(&key, &["-o", setting]));
+    // Adding an existing name and asking for less than the RSA floor change nothing.
+    let same = lease.start_with(
+        &key,
+        &[
+            "-o",
+            "HostKeyAlgorithms=+ssh-ed25519",
+            "-o",
+            "CASignatureAlgorithms=+ssh-ed25519",
+            "-o",
+            "RequiredRSASize=512",
+        ],
+    );
+    let warm = lease.call(&["mux", "exec", "-n", &key, "greet"]);
+    let stop = lease.call(&["mux", "stop", &key]);
+    // With no master, the RSA-only policy cannot authenticate this Ed25519 host.
+    let fresh = lease.start_with(&key, &["-o", rsa]);
+    assert_eq!((first.0, same.0, stop.0, fresh.0), (0, 0, 0, 255), "{first:?} {same:?} {stop:?} {fresh:?}");
+    assert_eq!((warm.0, warm.1.as_str()), (0, ssh_harness::GREETING), "{}", warm.2);
+    for (setting, (code, out, err)) in changes.into_iter().zip(repeats) {
+        assert_eq!((code, out.as_str()), (255, ""), "{setting}: {err}");
+        assert!(err.contains("do not match"), "{setting}: {err}");
+    }
+}
+
+#[test]
+fn dump_shows_only_the_selected_exec_proxy_without_running_it() {
+    let home = Home::new("proxy-dump");
+    let marker = home.0.join("started");
+    let probe = std::env::current_exe().unwrap();
+    let helper = format!(r#"exec:"{}" --exact exec_proxy::record_helper_start"#, probe.display());
+    for (first, expected) in [("none", None), (&helper, Some(format!("proxycommand {helper}")))] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_podssh"));
+        cmd.args([
+            "ssh",
+            "-G",
+            "-F",
+            "none",
+            "-o",
+            &format!("ProxyCommand={first}"),
+            "-o",
+            &format!("ProxyCommand={helper}"),
+            "-o",
+            "StrictHostKeyChecking=yes",
+            "-o",
+            "UserKnownHostsFile=pin",
+            "-o",
+            "GlobalKnownHostsFile=none",
             "tester@build.example",
         ])
+        .env("PODSSH_TEST_HELPER_MARKER", &marker);
+        let (code, out, err) = run(&home.0, cmd);
+        assert_eq!(code, 0, "{err}");
+        assert!(!marker.exists());
+        let lines: Vec<_> = out.lines().filter(|line| line.starts_with("proxycommand ")).collect();
+        assert_eq!(lines, expected.as_deref().into_iter().collect::<Vec<_>>());
     }
 }
 

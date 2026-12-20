@@ -1,4 +1,5 @@
 //! A live keyed master identifies its authenticated destination to each client.
+use podssh_ssh::algorithms::Kind;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -32,6 +33,10 @@ impl Binding {
             opts.direct_road,
             &exec,
             &opts.host_key_alias,
+            // Compare what the handshake permits, including defaults and the RSA floor.
+            opts.algorithms.list(Kind::HostKey),
+            opts.algorithms.list(Kind::CaSignature),
+            opts.algorithms.rsa_floor(),
             &opts.host_key_fingerprints,
             &opts.user_known_hosts,
             &opts.global_known_hosts,

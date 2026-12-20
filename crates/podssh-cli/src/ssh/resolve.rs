@@ -438,6 +438,10 @@ pub fn resolve_or_refuse(args: &SshArgs, env: &Env) -> Result<Resolved, Refusal>
         preferred: settings.preferred_auth.as_ref().map(|m| m.iter().map(|m| m.name()).collect::<Vec<_>>().join(",")),
         remote_command,
         proxy_jump: proxy_jump.filter(|j| *j != "none").map(str::to_string),
+        exec_proxy: match &settings.proxy_command {
+            Some(super::options::ProxyCommand::Exec(cmd)) => Some(cmd.clone()),
+            _ => None,
+        },
         home: env.home.clone(),
         identity_agent: agents.shown_identity,
         forward_agent: agents.shown_forward,

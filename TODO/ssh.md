@@ -289,7 +289,7 @@ Read:
    `1001`, `1009` or `1013`.
 4. Wait with the jittered backoff that exists
    (`PodUtils/podssh:crates/podssh-relay/src/open.rs:421-435`). Bound the whole by the rounds
-   of `ConnectionAttempts` (`crates/podssh-cli/src/ssh/resolve.rs:455`) and
+   of `ConnectionAttempts` (`crates/podssh-cli/src/ssh/resolve.rs:459`) and
    the deadline of each host.
 5. Never prompt again without a person: under `BatchMode`, or with no
    terminal and no `SSH_ASKPASS`, a retry that needs a prompt stops. Keep a
@@ -6485,7 +6485,7 @@ defaults, were absent. The manual says `-G` prints each keyword podssh applies.
 
 ## Premise
 
-- Read: `lines` (`crates/podssh-cli/src/ssh/dump.rs:101`) wrote a fixed list with no X11 keyword, no fork and none of
+- Read: `lines` (`crates/podssh-cli/src/ssh/dump.rs:104`) wrote a fixed list with no X11 keyword, no fork and none of
   the keywords that podssh accepts with a note (`keywords::NOTED`). Measured with OpenSSH 9.6p1 (`ssh -G -F none`,
   2026-11-25): `forwardx11` and `forwardx11trusted` after `exitonforwardfailure`, `forkafterauthentication` after
   `stdinnull`, `tcpkeepalive`, `tunnel` and `verifyhostkeydns` after `stricthostkeychecking`, `forwardx11timeout 1200`
@@ -6495,7 +6495,7 @@ defaults, were absent. The manual says `-G` prints each keyword podssh applies.
 ## Approach
 
 - The X11 lines and the fork from what `-X`, `-Y`, `-f` and the keywords ask (`x11::shown`), whatever the request.
-- `NOTED_PLACES` (`crates/podssh-cli/src/ssh/dump.rs:76`): each keyword of `keywords::NOTED`, the line it follows in
+- `NOTED_PLACES` (`crates/podssh-cli/src/ssh/dump.rs:78`): each keyword of `keywords::NOTED`, the line it follows in
   OpenSSH's order, and OpenSSH's default where OpenSSH prints one; the value given goes in its place, one with no default
   prints when given. `WHEN_GIVEN` lists the keywords that podssh applies and `-G` prints only when given.
 - A test holds the two tables to `keywords::HONOURED` and `keywords::NOTED`.
@@ -8995,7 +8995,9 @@ Use the handle to find the master. Compare a supplied destination with the
 master on the same connection that carries the request. The alias is case
 sensitive, as it is in a Host block. A new start must agree on the resolved
 host, alias, login, port and trust settings, including the strict pin file
-contents and exec arguments. A bare handle still uses the existing login.
+contents and exec arguments. Compare the assembled host key and CA signature
+lists and the effective RSA minimum. Comparing option text would reject
+equivalent settings. A bare handle still uses the existing login.
 A side file alone could outlive a master or describe a different connection.
 
 An ordinary SSH client has no handle to compare, so it must decline a
@@ -9052,3 +9054,9 @@ Windows and 30 on Linux x86_64. The new cases caught an ordinary SSH
 client using a keyed Unix socket, a Windows bare handle selecting a
 different spelling and a changed pin accepted during key exchange.
 The refusal text and serve help describe the command-line exec form.
+
+2026-12-20, third review. The SSH-config suite passed 33 tests on Windows
+and 32 on Linux x86_64. Both caught a repeated RSA-only start succeeding
+on an Ed25519 master before the fix. Changes to each host restriction
+now fail with 255. An equivalent policy still succeeds. `ssh -G` shows
+the selected exec command without starting it.

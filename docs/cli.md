@@ -1132,9 +1132,9 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   the others of T-505) has its line too, in OpenSSH's place: the value
   given, else OpenSSH's default, else none. podssh tries the `_sk` identity files too,
   as OpenSSH does: a key of a security key signs in its device (T-229).
-  podssh's own settings (relay hosts, `--ca-file`)
-  print no line, as OpenSSH knows no such keyword; `podssh status` shows
-  them.
+  For an exec proxy, `proxycommand exec:PROGRAM ...` shows the command
+  as given, including arguments and unexpanded tokens, without running it.
+  Use `podssh status` for podssh's own settings (relay hosts, `--ca-file`).
 - **A repeated value follows OpenSSH** (measured with `ssh -G`): the first
   `-p` and `-l`, the last `-e`, `-E` and `-F`, and the first value of each
   `-o` keyword. A second `-J` or `-W` is an error, as in OpenSSH. podssh's
@@ -9459,8 +9459,9 @@ Use `podssh mux` with the exact handle. The socket is still private to this
 OS account. A client that speaks the OpenSSH protocol can still address
 the socket directly. Only give socket access to programs you trust.
 
-Repeating a keyed start also checks the host key alias, pin file contents
-and helper arguments before reporting success. The master hashes the same
+A repeated keyed start checks the host key alias, pin file contents, helper
+arguments and effective `HostKeyAlgorithms`, `CASignatureAlgorithms` and
+`RequiredRSASize`. A difference returns 255. The master hashes the same
 bounded file contents it uses to check the host key. Use a unique handle for
 each lease, validate admission before using it, and stop that mux when the
 lease ends or the pin changes. A warm channel uses the authentication of

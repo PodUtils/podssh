@@ -389,7 +389,7 @@ at `crates/podssh-cli/src/ssh/config.rs:253-289`; the command line's part
 at `crates/podssh-cli/src/ssh/resolve.rs:149-160` and, for a hop of `-J`,
 `crates/podssh-cli/src/ssh/jump.rs:220-226`. `Tag` at
 `crates/podssh-cli/src/ssh/options.rs:262` and the `tag` line of `-G` at
-`crates/podssh-cli/src/ssh/dump.rs:169-171`; a key file once at
+`crates/podssh-cli/src/ssh/dump.rs:172-174`; a key file once at
 `crates/podssh-cli/src/ssh/options.rs:153` and
 `crates/podssh-cli/src/ssh/options.rs:389-394`, the first `SetEnv` whole at
 `crates/podssh-cli/src/ssh/options.rs:227-239`, a forward once at
@@ -447,7 +447,7 @@ refused. ... podssh reads no ssh_config, so it has no configuration to print."
 lines of `keyword value`, the keyword in lower case: `port 2222`, `user alice`,
 `pubkeyauthentication true`, `batchmode no`, `connecttimeout none`, `serveraliveinterval 30`,
 `identityfile ~/.ssh/id_rsa` (with `~`), and others. Read: `resolve::resolve`
-(`crates/podssh-cli/src/ssh/resolve.rs:78-494`) decides each setting before any connection; its
+(`crates/podssh-cli/src/ssh/resolve.rs:78-498`) decides each setting before any connection; its
 result, `Resolved` (lines 27-41 at `22c3b88`), holds the settings in effect, the defaults included.
 
 ## Approach
