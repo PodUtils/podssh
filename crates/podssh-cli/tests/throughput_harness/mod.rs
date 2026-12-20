@@ -86,7 +86,7 @@ pub struct Session {
 
 impl Session {
     pub fn start(tag: &str) -> Session {
-        let home = scratch(tag);
+        let home = scratch_path(tag);
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
         let key = home.join("host_key");
         let out = Command::new(env!("CARGO_BIN_EXE_podssh"))
@@ -195,8 +195,21 @@ fn unknown_ids(home: &std::path::Path) -> Vec<String> {
     text.lines().filter(unknown).map(str::to_string).collect()
 }
 
+/// A standalone fixture directory, removed even when a test unwinds.
+pub struct Scratch(pub PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+pub fn scratch(tag: &str) -> Scratch {
+    Scratch(scratch_path(tag))
+}
+
 /// A fresh, empty scratch directory unique to one test.
-pub fn scratch(tag: &str) -> PathBuf {
+fn scratch_path(tag: &str) -> PathBuf {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
     let dir = std::env::temp_dir().join(format!("podssh-throughput-{tag}-{}-{nanos}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

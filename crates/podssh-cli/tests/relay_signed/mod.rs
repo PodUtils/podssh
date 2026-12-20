@@ -141,15 +141,14 @@ fn a_role_s_signed_list_names_a_deployment_outside_the_domain() {
     let minted = events.lines().any(|l| words_of(l) == "mint");
     assert!(minted && events.lines().any(|l| words_of(l) == "upgrade"), "backup minted and upgraded: {events}");
     // Untrusted, on another host: the list is not used, nor kept.
-    let elsewhere = throughput_harness::scratch("relay-signed-untrusted");
-    let out = info(&elsewhere, None);
+    let elsewhere = &throughput_harness::scratch("relay-signed-untrusted").0;
+    let out = info(elsewhere, None);
     let stdout = text(&out.stdout);
     assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
     // The refusal is pod-relay's, in its words (PodUtils/podcrates, T-684).
     let refused = format!("signed list: not used: signed by {print}, a key that this client does not trust");
     assert!(stdout.contains(&refused), "{stdout}");
-    assert!(!listed(&elsewhere, None, "relay-b.test", port_b), "an untrusted list adds no host");
-    let _ = std::fs::remove_dir_all(&elsewhere);
+    assert!(!listed(elsewhere, None, "relay-b.test", port_b), "an untrusted list adds no host");
 }
 
 /// A list that OpenSSL signed, software that podssh did not write, with an
@@ -161,7 +160,7 @@ fn a_list_that_openssl_signed_is_taken() {
         eprintln!("did not run: no openssl here");
         return;
     }
-    let dir = throughput_harness::scratch("relay-signed-openssl");
+    let dir = &throughput_harness::scratch("relay-signed-openssl").0;
     let at = |name: &str| shown(&dir.join(name));
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
     let deployments = vec![signed::parse_deployment("backup=relay.example.org").unwrap()];
@@ -179,7 +178,6 @@ fn a_list_that_openssl_signed_is_taken() {
         .and_then(|()| openssl(&["pkeyutl", "-sign", "-rawin", "-inkey", &pem, "-in", &message, "-out", &sig_file]));
     if let Err(why) = made {
         eprintln!("did not run: {why}");
-        let _ = std::fs::remove_dir_all(&dir);
         return;
     }
     openssl(&["pkey", "-in", &pem, "-pubout", "-outform", "DER", "-out", &at("public.der")]).unwrap();
@@ -194,5 +192,4 @@ fn a_list_that_openssl_signed_is_taken() {
     assert_eq!(checked.doc, doc);
     let changed = signed::Signed { text: body.replace("relay.example.org", "relay.example.orh"), ..list };
     assert_eq!(signed::check(&changed, &keys, now), Err(signed::Refused::Signature(key)));
-    let _ = std::fs::remove_dir_all(&dir);
 }
