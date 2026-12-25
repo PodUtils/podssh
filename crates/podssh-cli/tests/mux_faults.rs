@@ -190,6 +190,17 @@ fn a_result_file_is_never_an_old_one() {
     }
 }
 
+/// A mux that stands still goes on when this goes, so that a test that fails
+/// leaves none behind.
+struct Stopped(i32);
+
+impl Drop for Stopped {
+    fn drop(&mut self) {
+        // SAFETY: a signal to this test's own mux.
+        unsafe { libc::kill(self.0, libc::SIGCONT) };
+    }
+}
+
 /// A mux whose process stands still is waited for and named as such: 75,
 /// never "not running", and no second one. What was asked meanwhile never
 /// runs.
@@ -199,6 +210,7 @@ fn a_mux_that_stands_still_is_not_taken_for_none() {
     k.started(&[]);
     let (pid, mark, file) = (k.pid(), k.dir.join("ran"), k.dir.join("r.json"));
     signal(pid, libc::SIGSTOP);
+    let stopped = Stopped(pid);
     let command = format!("touch {}", mark.display());
     let words = k.start_words(&["--wait", "5"]);
     let start: Vec<&str> = words.iter().map(String::as_str).collect();
@@ -223,7 +235,7 @@ fn a_mux_that_stands_still_is_not_taken_for_none() {
         (&got["reason_code"], &got["sent"], &got["kind"]),
         (&"no_answer".into(), &false.into(), &"retry".into())
     );
-    signal(pid, libc::SIGCONT);
+    drop(stopped);
     // The stop was heard, or its client had gone: either is the user's wish.
     let _ = asked(&k, &["check", &k.host]);
     std::thread::sleep(Duration::from_millis(500));

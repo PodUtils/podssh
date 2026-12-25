@@ -42,6 +42,10 @@ fn examples() -> Vec<(&'static str, String)> {
             "a forward added to that connection, and removed, while the others stay",
             "podssh mux forward add -L 8080:localhost:80 user@example.org".into(),
         ),
+        (
+            "a port of the host that leads to a program here, and comes back by itself after each break",
+            "podssh mux start --home ~/mux user@example.org && podssh mux forward add --home ~/mux -R 8022:localhost:22 user@example.org".into(),
+        ),
         ("log in to a host, through the relay", "podssh ssh user@example.org".into()),
         ("run one command; podssh exits with its exit status", "podssh ssh user@example.org 'uname -a'".into()),
         (

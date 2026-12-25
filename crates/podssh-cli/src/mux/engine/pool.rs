@@ -12,13 +12,15 @@
 use std::convert::Infallible;
 use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use podssh_ssh::russh;
 use podssh_ssh::russh::client::Msg;
+use podssh_ssh::russh::Channel;
 use podssh_ssh::warm::hang_up::{hang_up, Runs};
+use podssh_ssh::warm::listeners::At;
 use podssh_ssh::warm::sessions::{self, NotOpened, Open, Russh, Sessions};
 use podssh_ssh::warm::upstream::{self, Kind, Lease, Listening, Refused, Say, Sink, Upstream};
 use podssh_ssh::{Connection, Log};
@@ -27,6 +29,8 @@ use tokio::time::Instant;
 use super::inner::{Far, Inners, Used};
 use super::link::ssh::{SshConn, SshDialer, Work};
 use super::link::{self, Conn, DialFailed, Dialer, Link, Took};
+use super::tunnels::side::Side;
+use super::tunnels::Tunnels;
 
 /// How often a client that waits at the server's limit hears why.
 const SAY_EVERY: Duration = Duration::from_secs(5);
@@ -61,6 +65,14 @@ pub(super) struct WarmConn {
     worked: AtomicBool,
     /// More sessions of the same server, over connections inside this one.
     pub(super) inners: Inners,
+    pub(super) side: Side,
+}
+
+impl WarmConn {
+    /// Count one stream.
+    pub(super) fn work(&self) -> Work {
+        self.ssh.0.work()
+    }
 }
 
 impl Conn for WarmConn {
@@ -84,6 +96,10 @@ impl Conn for WarmConn {
 
     fn worked(&self) -> bool {
         self.worked.load(Ordering::SeqCst)
+    }
+
+    fn awaited(&self) -> bool {
+        self.busy() > 0 || self.side.listens()
     }
 
     fn end(&self) {
@@ -117,7 +133,8 @@ impl Dialer for Warmer {
             let (sessions, opener) = Sessions::new(Russh(ssh.clone()), self.ahead);
             tokio::spawn(opener);
             let inners = Inners::new(self.far.clone(), self.ahead);
-            Ok(WarmConn { ssh, sessions, worked: AtomicBool::new(false), inners })
+            let side = Side::new(ssh.clone(), ssh.0.scope().listeners());
+            Ok(WarmConn { ssh, sessions, worked: AtomicBool::new(false), inners, side })
         })
     }
 
@@ -133,6 +150,8 @@ pub(super) struct Pool {
     waiting: AtomicUsize,
     host: String,
     log: Arc<Log>,
+    /// The far listeners of the clients are kept with the standing tunnels.
+    tunnels: OnceLock<Weak<Tunnels>>,
 }
 
 /// One more in a count until it drops.
@@ -153,7 +172,17 @@ impl Drop for Counted<'_> {
 
 impl Pool {
     pub(super) fn new(link: Link<Warmer>, host: &str, log: &Arc<Log>) -> Pool {
-        Pool { link, known: Known::default(), waiting: AtomicUsize::new(0), host: host.to_string(), log: log.clone() }
+        let (known, waiting, tunnels) = (Known::default(), AtomicUsize::new(0), OnceLock::new());
+        Pool { link, known, waiting, host: host.to_string(), log: log.clone(), tunnels }
+    }
+
+    /// The machine's name.
+    pub(super) fn host(&self) -> &str {
+        &self.host
+    }
+
+    pub(super) fn listens_with(&self, tunnels: &Arc<Tunnels>) {
+        let _ = self.tunnels.set(Arc::downgrade(tunnels));
     }
 
     /// The sessions in use on each connection, and the clients that wait.
@@ -185,7 +214,7 @@ impl Pool {
     }
 
     /// The connection for new work.
-    async fn current(&self, deadline: Option<Instant>, say: Say) -> Result<Arc<WarmConn>, Refused> {
+    pub(super) async fn current(&self, deadline: Option<Instant>, say: Say) -> Result<Arc<WarmConn>, Refused> {
         let conn = self.link.current(deadline, say).await.map_err(refusal)?;
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         if !known.iter().any(|k| k.as_ptr() == Arc::as_ptr(&conn)) {
@@ -323,65 +352,105 @@ pub(super) fn word(kind: Kind) -> &'static str {
     }
 }
 
-/// The connections of `-L` and `-D` go over whichever connection serves when
-/// they come.
-impl podssh_ssh::local::Road for Pool {
-    type On = Ssh;
-
-    async fn on(&self) -> Option<(Ssh, Box<dyn Send>)> {
-        let conn = self.current(None, Arc::new(|_| {})).await.ok()?;
-        Some((conn.ssh.clone(), Box::new((conn.ssh.0.work(), conn))))
-    }
-
-    async fn again(&self, broke: &Ssh) -> bool {
-        let conn = self.live().into_iter().find(|conn| Arc::ptr_eq(&conn.ssh.0, &broke.0));
-        match conn {
-            Some(conn) => self.left(&conn, String::new()).await.is_ok(),
-            None => true,
-        }
-    }
-}
-
 impl Upstream for Pool {
     fn session(&self, say: Say) -> BoxFuture<'_, Result<Lease, Refused>> {
         Box::pin(self.lease(None, say))
     }
 
     fn direct(&self, to: (String, u32), from: (String, u32)) -> BoxFuture<'_, Result<Lease, Refused>> {
+        let shown = podssh_ws::dial::authority(&to.0, to.1 as u16);
         Box::pin(async move {
-            let shown = podssh_ws::dial::authority(&to.0, to.1 as u16);
-            loop {
-                let conn = self.current(None, Arc::new(|_| {})).await?;
-                let place = Stream { _work: conn.ssh.0.work(), conn: conn.clone() };
-                let opening = conn.ssh.channel_open_direct_tcpip(to.0.as_str(), to.1, from.0.as_str(), from.1);
-                let opened = tokio::time::timeout(DIRECT_LIMIT, podssh_ssh::refusal::open(opening)).await;
-                let (e, said) = match opened {
-                    Ok((Ok(channel), _)) => return Ok(Lease { channel, place: Box::new(place) }),
-                    Ok((Err(e), said)) => (e, said),
-                    Err(_) => {
-                        let text = format!("{shown}: no answer from the server within {} s", DIRECT_LIMIT.as_secs());
-                        return Err(Refused::new("forward_target_down", Kind::Retry, text));
-                    }
-                };
-                let text = format!("{shown}: {}", podssh_ssh::refusal::describe(&e, said.as_deref()));
-                let russh::Error::ChannelOpenFailure(reason) = e else {
-                    self.left(&conn, text).await?;
-                    continue;
-                };
-                let (code, kind) = match reason {
-                    russh::ChannelOpenFailure::AdministrativelyProhibited => ("forward_refused", Kind::Refused),
-                    _ => ("forward_target_down", Kind::Retry),
-                };
-                return Err(Refused { open: Some(reason), ..Refused::new(code, kind, text) });
+            let opened = self
+                .stream(shown.clone(), |ssh| {
+                    let (to, from) = (to.clone(), from.clone());
+                    Box::pin(async move { ssh.channel_open_direct_tcpip(to.0, to.1, from.0, from.1).await })
+                })
+                .await;
+            let here = to.0 == "localhost" || to.0 == "::1" || to.0.starts_with("127.");
+            match (opened, self.tunnels.get().and_then(Weak::upgrade)) {
+                (Err(refused), Some(tunnels)) if refused.code == "forward_refused" && here => {
+                    self.by_helper(&tunnels, shown, to, from).await
+                }
+                (opened, _) => opened,
             }
         })
     }
 
-    fn listen(&self, address: String, port: u32, _sink: Sink) -> BoxFuture<'_, Result<Listening, Refused>> {
-        let shown = podssh_ws::dial::authority(&address, port as u16);
-        self.log.verbose(&format!("mux: a client asked the far side to listen on {shown}"));
-        let text = format!("{shown}: this mux opens no far listener yet");
-        Box::pin(async move { Err(Refused::new("forward_refused", Kind::Refused, text)) })
+    fn direct_path(&self, path: String) -> BoxFuture<'_, Result<Lease, Refused>> {
+        let shown = podssh_ws::text::one_line(&path);
+        Box::pin(self.stream(shown, move |ssh| {
+            let path = path.clone();
+            Box::pin(async move { ssh.channel_open_direct_streamlocal(path).await })
+        }))
+    }
+
+    fn listen(&self, address: String, port: u32, sink: Sink) -> BoxFuture<'_, Result<Listening, Refused>> {
+        Box::pin(self.lent(At::Port(address, port), sink))
+    }
+
+    fn listen_path(&self, path: String, sink: Sink) -> BoxFuture<'_, Result<Listening, Refused>> {
+        Box::pin(self.lent(At::Path(path), sink))
+    }
+}
+
+type Opening = BoxFuture<'static, Result<Channel<Msg>, russh::Error>>;
+
+impl Pool {
+    async fn lent(&self, at: At, sink: Sink) -> Result<Listening, Refused> {
+        self.log.verbose(&format!("mux: a client asked the far side to listen on {at}"));
+        match self.tunnels.get().and_then(Weak::upgrade) {
+            Some(tunnels) => tunnels.lend(at, sink).await,
+            None => Err(Refused::new("not_running", Kind::Retry, "the mux is ending")),
+        }
+    }
+
+    /// A stream to the machine's own loopback through the helper, where the
+    /// server forbids each.
+    async fn by_helper(
+        &self,
+        tunnels: &Tunnels,
+        shown: String,
+        to: (String, u32),
+        from: (String, u32),
+    ) -> Result<Lease, Refused> {
+        let conn = self.current(None, Arc::new(|_| {})).await?;
+        let place = Stream { _work: conn.work(), conn: conn.clone() };
+        let helper = conn.side.helper(tunnels.marks()).await?;
+        let opening = helper.handle().channel_open_direct_tcpip(to.0.as_str(), to.1, from.0.as_str(), from.1);
+        let (opened, said) = podssh_ssh::refusal::open(opening).await;
+        opened.map(|channel| Lease { channel, place: Box::new(place) }).map_err(|e| {
+            let text = format!("{shown}: {}", podssh_ssh::refusal::describe(&e, said.as_deref()));
+            let open = if let russh::Error::ChannelOpenFailure(reason) = e { Some(reason) } else { None };
+            Refused { open, ..Refused::new("forward_target_down", Kind::Retry, text) }
+        })
+    }
+
+    /// A stream to `shown`, which `open` opens on the connection that serves:
+    /// on the next one where that broke before the server answered.
+    async fn stream(&self, shown: String, open: impl Fn(Ssh) -> Opening + Send + Sync) -> Result<Lease, Refused> {
+        loop {
+            let conn = self.current(None, Arc::new(|_| {})).await?;
+            let place = Stream { _work: conn.work(), conn: conn.clone() };
+            let opened = tokio::time::timeout(DIRECT_LIMIT, podssh_ssh::refusal::open(open(conn.ssh.clone()))).await;
+            let (e, said) = match opened {
+                Ok((Ok(channel), _)) => return Ok(Lease { channel, place: Box::new(place) }),
+                Ok((Err(e), said)) => (e, said),
+                Err(_) => {
+                    let text = format!("{shown}: no answer from the server within {} s", DIRECT_LIMIT.as_secs());
+                    return Err(Refused::new("forward_target_down", Kind::Retry, text));
+                }
+            };
+            let text = format!("{shown}: {}", podssh_ssh::refusal::describe(&e, said.as_deref()));
+            let russh::Error::ChannelOpenFailure(reason) = e else {
+                self.left(&conn, text).await?;
+                continue;
+            };
+            let (code, kind) = match reason {
+                russh::ChannelOpenFailure::AdministrativelyProhibited => ("forward_refused", Kind::Refused),
+                _ => ("forward_target_down", Kind::Retry),
+            };
+            return Err(Refused { open: Some(reason), ..Refused::new(code, kind, text) });
+        }
     }
 }
 

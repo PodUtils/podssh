@@ -1,5 +1,5 @@
 //! A machine that is kept warm: its connection, which connects again by
-//! itself, the sessions that wait open on it, and its `-L` and `-D`. It has
+//! itself, the sessions that wait open on it, and its tunnels. It has
 //! no listener of its own, no name and no end: a mux (`mod.rs`) or the
 //! process of a home puts these around it, and gives it the streams of the
 //! clients.
@@ -14,11 +14,11 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::watch;
 use tokio::task::AbortHandle;
 
-use super::forwards::{Bind, Bound, Forwards};
 use super::link::ssh::SshDialer;
 use super::link::{BoxFuture, Link, Phase, Settings, Slots, State, Ticket};
 use super::pool::{Pool, Warmer};
 use super::replayed::Replayed;
+use super::tunnels::{answer, Bind, Tunnels};
 use super::{exec, status, up};
 use crate::exitmap::sysexits::EX_USAGE;
 use crate::mux::frame::{self, Frames, Kind, Op};
@@ -36,7 +36,7 @@ impl Slots for Alone {
 pub(in crate::mux) struct Warm {
     name: String,
     pool: Arc<Pool>,
-    forwards: Forwards,
+    tunnels: Arc<Tunnels>,
     ahead: usize,
     log: Arc<Log>,
     /// The limits in force, and the pinned host key, for the status.
@@ -123,25 +123,27 @@ impl Warm {
         slots: Arc<dyn Slots>,
         log: Arc<Log>,
     ) -> Arc<Warm> {
-        let bind = ways.first().map_or(Bind { gateway_ports: false, unlink: false }, bind_of);
+        let bind = ways.first().map_or_else(Bind::default, bind_of);
         let set = Mutex::new((settings.clone(), pin(&ways)));
         let name = settings.name.clone();
         let ssh = SshDialer::new(within(ways, &settings));
         let link = Link::start(Warmer { ssh, ahead, far: Arc::default() }, settings, slots);
         let pool = Arc::new(Pool::new(link, &name, &log));
         let told = tokio::spawn(tell(pool.link.watch(), log.clone())).abort_handle();
-        let forwards = Forwards::new(&pool, bind, &log);
-        Arc::new(Warm { name, pool, forwards, ahead, log, set, told, ssh_key: OnceLock::new() })
+        let tunnels = Tunnels::new(&pool, bind, &log);
+        pool.listens_with(&tunnels);
+        Arc::new(Warm { name, pool, tunnels, ahead, log, set, told, ssh_key: OnceLock::new() })
     }
 
-    /// Serve forwards that are bound.
-    pub(super) fn serve(&self, bound: Bound) {
-        self.forwards.serve(bound);
+    /// The standing `-R`, `-L` and `-D`, and the far listeners of the
+    /// clients.
+    pub(in crate::mux) fn tunnels(&self) -> &Arc<Tunnels> {
+        &self.tunnels
     }
 
     /// One client: `frames` holds what was read of `stream` so far. `body` is
     /// its request, where the caller read one that it leaves to the machine
-    /// (`exec`, `forward`, `up`); with none its first byte is `S`, and it speaks
+    /// (`exec`, `forward`, the tunnels, `up`); with none its first byte is `S`, and it speaks
     /// SSH.
     pub(in crate::mux) async fn client<S>(self: Arc<Self>, stream: S, frames: Frames, body: Option<Vec<u8>>)
     where
@@ -152,7 +154,9 @@ impl Warm {
         let answer = match frame::parse_request(&body) {
             Ok(Op::Exec(ask)) => return exec::run(&self.pool, &self.name, ask, rd, frames, &mut wr).await,
             Ok(Op::Up { within }) => return up::run(&self.pool, within, rd, frames, &mut wr).await,
-            Ok(Op::Forward { add, spec }) => self.forwards.ask(add, &spec).await,
+            Ok(Op::Forward { add, spec }) => answer::forward(&self.tunnels, add, &spec).await,
+            Ok(Op::Tunnel { add, spec }) => answer::tunnel(&self.tunnels, add, &spec).await,
+            Ok(Op::Tunnels) => answer::rows(&self.tunnels),
             Ok(_) => frame::failed(EX_USAGE, "a request that this end does not take"),
             Err(why) => frame::failed(EX_USAGE, &why),
         };
@@ -238,7 +242,7 @@ impl Warm {
 
     /// End each connection, and the listeners.
     pub(in crate::mux) async fn end(&self) {
-        self.forwards.close();
+        self.tunnels.close();
         self.pool.link.end().await;
     }
 }

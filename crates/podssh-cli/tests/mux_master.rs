@@ -10,7 +10,8 @@ mod cleanup;
 mod kit;
 mod live_harness;
 
-use std::io::Write;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -56,6 +57,34 @@ fn stock_ssh() -> bool {
     Command::new("ssh").arg("-V").stderr(Stdio::null()).status().is_ok()
 }
 
+/// A `-R` added to a master that runs, and removed again: the server, which
+/// is on this host, listens for it and carries, then the port is free.
+#[test]
+fn a_far_port_comes_and_goes_while_the_master_runs() {
+    let Some(k) = kit("m-remote", "") else { return };
+    let _m = master(&k, &[]);
+    let service = TcpListener::bind("127.0.0.1:0").unwrap();
+    let to = service.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        while let Ok((mut tcp, _)) = service.accept() {
+            let _ = tcp.write_all(b"near");
+        }
+    });
+    let far = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    for (word, code) in [("add", 0), ("rm", 0), ("rm", 255), ("add", 0)] {
+        let out = ran(k.master(&["forward", word, "-R", &format!("{far}:127.0.0.1:{to}"), &k.host]), b"");
+        assert_eq!(out.status.code(), Some(code), "forward {word} -R: {}", text(&out.stderr));
+        let mut got = Vec::new();
+        match (word, TcpStream::connect(("127.0.0.1", far))) {
+            ("add", Ok(mut tcp)) => {
+                tcp.read_to_end(&mut got).unwrap();
+                assert_eq!(got, b"near");
+            }
+            (word, tcp) => assert!(word == "rm" && tcp.is_err(), "forward {word} -R: {tcp:?}"),
+        }
+    }
+}
+
 /// Bytes both ways at once, and a program that writes all its input before
 /// it reads any output: with podssh's client and with OpenSSH's. The second
 /// stopped for ever while the master wrote to the client's stdout.
@@ -71,8 +100,11 @@ fn input_goes_on_while_nobody_reads_the_output() {
         let out = ran(m.run(stock, "cat"), &data);
         assert!(out.stdout == data, "stock {stock}: {}", text(&out.stderr));
         let data = noise(1_000_000);
-        let mut child = m.run(stock, "cat").stdin(Stdio::piped()).spawn().unwrap();
+        let much = "head -c 2000000 /dev/zero; cat";
+        let mut child = m.run(stock, much).stdin(Stdio::piped()).spawn().unwrap();
         let mut stdin = child.stdin.take().unwrap();
+        // By now the output fills each buffer on its way, and stands.
+        std::thread::sleep(Duration::from_secs(1));
         let (done, wrote) = std::sync::mpsc::channel();
         let sent = data.clone();
         std::thread::spawn(move || {
@@ -83,7 +115,11 @@ fn input_goes_on_while_nobody_reads_the_output() {
         let all = wrote.recv_timeout(Duration::from_secs(20));
         let out = waited(child, "cat");
         assert!(all.is_ok(), "stock {stock}: the input stopped with the output");
-        assert!(out.stdout == data, "stock {stock}: {}", text(&out.stderr));
+        assert!(
+            out.stdout.len() == 3_000_000 && out.stdout[2_000_000..] == data,
+            "stock {stock}: {}",
+            text(&out.stderr)
+        );
     }
 }
 

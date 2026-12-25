@@ -167,19 +167,6 @@ impl Kit {
         text(&out.stdout).split('\t').nth(1).unwrap().parse().unwrap()
     }
 
-    /// The machine's row, as `status` gives it on the local stream.
-    pub fn status(&self) -> serde_json::Value {
-        let mut stream = std::os::unix::net::UnixStream::connect(self.socket()).unwrap();
-        let body = br#"{"schema":1,"op":"status"}"#;
-        let mut frame = vec![1];
-        frame.extend_from_slice(&(body.len() as u32).to_be_bytes());
-        frame.extend_from_slice(body);
-        stream.write_all(&frame).unwrap();
-        let mut reply = Vec::new();
-        stream.read_to_end(&mut reply).unwrap();
-        serde_json::from_slice(&reply[5..]).unwrap()
-    }
-
     pub fn socket(&self) -> PathBuf {
         std::fs::canonicalize(self.home()).unwrap().join("run").join(format!("{}.sock", self.host))
     }

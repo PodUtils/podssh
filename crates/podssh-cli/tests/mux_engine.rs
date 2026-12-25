@@ -13,7 +13,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-use kit::{endless, endless_pid, gone_within, group_gone_within, kit, noise, object, ran, read_in_a_second, silent, text, unharmed, until, waited};
+use kit::{
+    endless, endless_pid, gone_within, group_gone_within, kit, noise, object, ran, read_in_a_second, silent, text,
+    unharmed, until, waited,
+};
 
 /// Bytes both ways at once, more than each buffer between the ends holds
 /// together, and a command that writes much before it reads: equal bytes,
@@ -43,8 +46,11 @@ fn input_goes_on_while_nobody_reads_the_output() {
     let Some(k) = kit("late", "") else { return };
     k.started(&[]);
     let data = noise(1_000_000);
-    let mut child = k.mux(&["exec", &k.host, "cat"]).stdin(Stdio::piped()).spawn().unwrap();
+    let much = "head -c 2000000 /dev/zero; cat";
+    let mut child = k.mux(&["exec", &k.host, much]).stdin(Stdio::piped()).spawn().unwrap();
     let mut stdin = child.stdin.take().unwrap();
+    // By now the output fills each buffer on its way, and stands.
+    std::thread::sleep(Duration::from_secs(1));
     let (done, wrote) = std::sync::mpsc::channel();
     let sent = data.clone();
     std::thread::spawn(move || {
@@ -55,7 +61,7 @@ fn input_goes_on_while_nobody_reads_the_output() {
     let all = wrote.recv_timeout(Duration::from_secs(20));
     let out = waited(child, "exec cat");
     assert!(all.is_ok(), "the input stopped with the output");
-    assert!(out.stdout == data, "{}", text(&out.stderr));
+    assert!(out.stdout.len() == 3_000_000 && out.stdout[2_000_000..] == data, "{}", text(&out.stderr));
 }
 
 /// stdin is not read by the command, stdout and stderr stay apart, and the
@@ -350,11 +356,11 @@ fn a_command_that_heeds_no_signal_keeps_no_place() {
         let deaf = format!("trap '' HUP TERM; echo $$ >{}; exec sleep 30", file.display());
         let mut child = k.mux(&["exec", "-n", &k.host, &deaf]).spawn().unwrap();
         let far = endless_pid(&file);
-        assert_eq!(k.status()["sessions_open"], 1);
+        assert_eq!(k.row()["sessions_open"], 1);
         child.kill().unwrap();
         child.wait().unwrap();
         let begun = Instant::now();
-        until("no session is open", || k.status()["sessions_open"] == 0);
+        until("no session is open", || k.row()["sessions_open"] == 0);
         assert!(begun.elapsed() < Duration::from_secs(10), "{:?}", begun.elapsed());
         // SAFETY: a signal to the command that this test left behind.
         unsafe { libc::kill(far, libc::SIGKILL) };
@@ -379,4 +385,6 @@ fn an_idle_mux_answers_the_probe_of_its_server() {
         assert_eq!(text(&out.stdout), format!("{n}\n"), "{}", text(&out.stderr));
     }
     assert_eq!(k.pid(), pid);
+    // A connection that was cut and made again would pass all of the above.
+    assert_eq!(k.row()["drops"], 0, "{}", k.row());
 }

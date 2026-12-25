@@ -20,6 +20,10 @@ fn each_request_goes_and_comes_back_whole() {
         }),
         Op::Forward { add: true, spec: Spec::Local("8080:db:5432".into()) },
         Op::Forward { add: false, spec: Spec::Dynamic("1080".into()) },
+        Op::Forward { add: true, spec: Spec::Remote("8022:localhost:22".into()) },
+        Op::Tunnel { add: true, spec: Spec::Remote("8022:localhost:22".into()) },
+        Op::Tunnel { add: false, spec: Spec::Local("8080:db:5432".into()) },
+        Op::Tunnels,
     ] {
         assert_eq!(parse_request(&request(&op)), Ok(op.clone()), "{op:?}");
     }
@@ -35,7 +39,7 @@ fn a_request_that_is_not_one_is_refused_by_name() {
         (br#"{"schema":1}"#, "no op"),
         (br#"{"schema":1,"op":"exec"}"#, "no command"),
         (br#"{"schema":1,"op":"exec","command":""}"#, "no command"),
-        (br#"{"schema":1,"op":"forward-add","flag":"R","spec":"80:x:80"}"#, "neither -L nor -D"),
+        (br#"{"schema":1,"op":"forward-add","flag":"X","spec":"80:x:80"}"#, "neither -R, -L nor -D"),
         (br#"{"schema":1,"op":"forward-rm","flag":"L"}"#, "no spec"),
         (br#"{"schema":1,"op":"shell"}"#, "no op \"shell\""),
     ];

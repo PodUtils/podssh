@@ -191,8 +191,8 @@ const FIRST: &[&str] = &[
      is refused (64). A command then reads no stdin (-n), and its output goes to the log. podssh does it \
      itself, with no other program: it starts this program again (as podssh --detach-child ..., a form that podssh \
      alone writes). Its prompts (a password, a passphrase, a host key) use this terminal until it is ready; then it \
-     leaves this terminal and its session (setsid, SIGHUP ignored; on Windows its console, and the caller's job where \
-     the job allows it). It keeps no descriptor that it inherited, so that a caller that reads its pipes to their end \
+     leaves this terminal and its session (setsid, SIGHUP ignored; on Windows its console, and the caller's job: \
+     where the job lets no process leave, Windows' WMI service starts the run, and a line says so). It keeps no descriptor that it inherited, so that a caller that reads its pipes to their end \
      ends with the parent. The parent prints the child's pid \
      and its log (detached/ssh-PID.log in the cache; see FILES) and exits 0; a failure before then is its \
      code, its lines on stderr. On Linux, from a login session's scope, the run then asks the user's systemd for a \

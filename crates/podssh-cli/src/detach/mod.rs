@@ -14,7 +14,7 @@
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
@@ -27,6 +27,8 @@ mod dbus;
 mod hazards;
 pub mod lock;
 mod log;
+#[cfg(windows)]
+pub mod outside;
 #[cfg(target_os = "linux")]
 pub mod scope;
 pub mod starter;
@@ -74,6 +76,24 @@ pub fn take_child_flag(args: Vec<OsString>) -> Vec<OsString> {
     CHILD.store(child, Ordering::SeqCst);
     SUPERVISOR.store(supervisor, Ordering::SeqCst);
     let _ = ARGS.set(args.clone());
+    args
+}
+
+/// The words of the program after it took what its starter gave it (Windows,
+/// [`outside`]): before any thread.
+pub fn given(args: Vec<OsString>) -> Vec<OsString> {
+    #[cfg(windows)]
+    let args = outside::take(args);
+    args
+}
+
+/// `args` of this process, as it gives them to one that it starts: without
+/// the words of its own start, which hold for this process alone.
+#[cfg(windows)]
+pub(crate) fn own_words(mut args: Vec<OsString>) -> Vec<OsString> {
+    if args.first().is_some_and(|word| word == outside::GIVEN_FLAG) {
+        args.drain(..args.len().min(2));
+    }
     args
 }
 
@@ -178,7 +198,6 @@ pub fn start(verb: &str, restart: bool, name: Option<&str>, err: &mut dyn Write)
         let mut cmd = Command::new(&program);
         child::name_it(&mut cmd);
         cmd.arg(if restart { supervise::SUPERVISE_FLAG } else { CHILD_FLAG }).args(args);
-        cmd.stdin(Stdio::inherit()).stdout(Stdio::piped()).stderr(Stdio::inherit());
         // The run's name, and nothing of a run that started this one: a
         // supervisor's variables would make the child take itself for one
         // of its runs.
@@ -189,10 +208,10 @@ pub fn start(verb: &str, restart: bool, name: Option<&str>, err: &mut dyn Write)
         cmd.env_remove(lock::SUPERVISOR_VARIABLE).env_remove(supervise::LOG_VARIABLE);
         cmd.envs(TOLD.get().map(|(name, value)| (name, value)));
         keep_own_handles();
-        match child::spawn(&mut cmd, &mut |line| {
+        match child::start(&mut cmd, &mut |line| {
             let _ = writeln!(err, "podssh {verb}: --detach: note: {line}");
         }) {
-            Ok(started) => return wait_ready(started, verb, err),
+            Ok((out, end)) => return wait_ready(out, end, verb, err),
             Err(e) => tried.push(format!("{}: {}", program.display(), podssh_ws::text::said(&e))),
         }
     }
@@ -205,22 +224,20 @@ pub fn start(verb: &str, restart: bool, name: Option<&str>, err: &mut dyn Write)
 
 /// The parent's wait: the child's line of ready, or its end. A line before
 /// it goes to this process's stdout, as the child wrote it.
-fn wait_ready(mut started: std::process::Child, verb: &str, err: &mut dyn Write) -> i32 {
-    if let Some(stdout) = started.stdout.take() {
-        let mut out = std::io::stdout();
-        for line in BufReader::new(stdout).lines() {
-            let Ok(line) = line else { break };
-            if let Some(rest) = line.strip_prefix(READY) {
-                let _ = writeln!(err, "podssh {verb}: in the background,{rest}");
-                return 0;
-            }
-            if line == starter::WAITS {
-                continue;
-            }
-            let _ = writeln!(out, "{line}");
+fn wait_ready(from: std::io::PipeReader, end: child::End, verb: &str, err: &mut dyn Write) -> i32 {
+    let mut out = std::io::stdout();
+    for line in BufReader::new(from).lines() {
+        let Ok(line) = line else { break };
+        if let Some(rest) = line.strip_prefix(READY) {
+            let _ = writeln!(err, "podssh {verb}: in the background,{rest}");
+            return 0;
         }
+        if line == starter::WAITS {
+            continue;
+        }
+        let _ = writeln!(out, "{line}");
     }
-    match started.wait() {
+    match end() {
         Ok(status) => code_of(status),
         Err(e) => {
             let _ = writeln!(err, "podssh {verb}: --detach: the background run: {}", podssh_ws::text::said(&e));

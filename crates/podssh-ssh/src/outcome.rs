@@ -93,6 +93,8 @@ pub struct Recorder {
     /// The forwards of `-R` of the session's destination
     /// ([`crate::remote::destination`]).
     pub(crate) destination: Mutex<Option<crate::remote::Table>>,
+    /// The listeners of a warm connection, made at their first use.
+    listeners: Mutex<Option<Arc<crate::warm::listeners::Listeners>>>,
 }
 
 impl Recorder {
@@ -108,6 +110,7 @@ impl Recorder {
             road: Mutex::new((false, None)),
             unwritten: Mutex::new(None),
             destination: Mutex::new(None),
+            listeners: Mutex::new(None),
         }
     }
 
@@ -151,6 +154,12 @@ impl Here {
             Some(scope) => f(scope),
             None => f(&PROCESS),
         }
+    }
+
+    /// The far listeners of the destination's connection, which its handler
+    /// and those who ask for one share.
+    pub fn listeners(&self) -> Arc<crate::warm::listeners::Listeners> {
+        self.with(|r| lock(&r.listeners).get_or_insert_default().clone())
     }
 
     /// The server's words of a disconnect, for the session that ends.
@@ -203,6 +212,11 @@ impl Scope {
     /// record, and to no other.
     pub fn run<F: Future>(&self, work: F) -> tokio::task::futures::TaskLocalFuture<Arc<Recorder>, F> {
         SCOPE.scope(self.0.clone(), work)
+    }
+
+    /// The far listeners of this record's connection ([`Here::listeners`]).
+    pub fn listeners(&self) -> Arc<crate::warm::listeners::Listeners> {
+        Here(Some(self.0.clone())).listeners()
     }
 
     /// What the work did so far.

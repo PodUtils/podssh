@@ -36,7 +36,7 @@ start` (T-186) as it was before T-380.
 | GitLab's shell executor | Unix: a cancel kills the process group; Windows: `taskkill /T`, or a job with `BREAKAWAY_OK` [src] `gitlab-runner:helpers/process` | yes | `setsid()`; breakaway | Unix only |
 | SSH into Windows (Win32-OpenSSH) | Each session's job has `KILL_ON_JOB_CLOSE` and `BREAKAWAY_OK` [src] `PowerShell/openssh-portable:contrib/win32/win32compat/w32-doexec.c` | yes | breakaway from the job | no |
 | A Windows console closes | `CTRL_CLOSE_EVENT`, then the end after 5 s [doc] | yes | `FreeConsole()` at ready | yes |
-| A Windows job that kills on close and allows no breakaway | Breakaway is refused with `ERROR_ACCESS_DENIED` | no | a retry without it, and a line | no |
+| A Windows job that kills on close and allows no breakaway | Breakaway is refused with `ERROR_ACCESS_DENIED` | no | WMI makes the process, outside of the job, and a line says so; where WMI does not, a retry without breakaway, and another line | no |
 | macOS: a Terminal closes; a launchd job ends | SIGHUP; launchd kills the job's group unless `AbandonProcessGroup` [doc] `launchd.plist(5)` | yes | `setsid()` | yes |
 | Termux on Android 12 and later | The phantom process limit, 32 for all apps [doc] | no | a line before the detach | same |
 | WSL 2 | `instanceIdleTimeout` (whether a background process counts is UNVERIFIED) [doc] | no | a line before the detach | same |
@@ -61,8 +61,16 @@ start` (T-186) as it was before T-380.
    it and sets INT, TERM and QUIT to their defaults.
 5. **A channel of ready, and the parent watched.** daemon(7)'s steps 14 and
    15, OpenSSH's fork after the login or after the forwards.
-6. **Windows: breakaway from a job, retried without.** `CREATE_BREAKAWAY_FROM_JOB`
-   needs the job's `BREAKAWAY_OK`; a refusal is `ERROR_ACCESS_DENIED`.
+6. **Windows: breakaway from a job, else WMI.** `CREATE_BREAKAWAY_FROM_JOB`
+   needs the job's `BREAKAWAY_OK`; a refusal is `ERROR_ACCESS_DENIED`. WMI's
+   `Win32_Process.Create`, called by COM with no PowerShell, then makes the
+   process: a child of WMI's service, with this user's rights and session,
+   in no job of the caller's (15 to 50 ms, measured on 2026-12-25). The
+   child inherits no handle, by either way: it asks for its environment, its
+   directory and its three streams on a named pipe of this user alone. So a
+   shell's own output, which the shell gave to podssh beside the redirected
+   one, is never held (`cmd /c "podssh ... >nul 2>&1"` under a program that
+   reads cmd's output).
 7. **Linux: leaving the session's scope** through the user's systemd, natively
    over D-Bus, as tmux does (T-381, Q61).
 8. **Not done:** a transient service (it loses the prompts and the channel of
@@ -103,7 +111,7 @@ service manager (UNVERIFIED).
 - The log: `detached/VERB-PID.log` in the cache (mode 0600), cut back to its
   last part past 1 MiB; none with `PODSSH_CACHE_DIR=none`.
 - Windows: the child out of the caller's job when the job allows it, else
-  in it, with a line; the caller's console shared until ready, so that
+  outside of it by WMI, else in it, each of these two with a line; the caller's console shared until ready, so that
   Ctrl-C before ready reaches it too, and freed before the line of ready;
   with no console window, `CREATE_NO_WINDOW` for each console program that
   it starts, as Windows would open a window for it (T-383).
@@ -178,5 +186,5 @@ Each fails on the defect planted against it:
   exits 0 at the start);
 - PID 1 refuses with 69;
 - on Windows, in a job with `KILL_ON_JOB_CLOSE` and `BREAKAWAY_OK`, the
-  child outlives the job (no breakaway), and in one without, the retry and
-  its line.
+  child outlives the job (no breakaway), and in one without, WMI's child
+  too, with its line.

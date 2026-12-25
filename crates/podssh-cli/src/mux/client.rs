@@ -96,10 +96,15 @@ pub(super) fn code_of(args: &MuxArgs, why: &Why, code: i32) -> i32 {
     }
 }
 
+/// The place is another user's: no try helps until that one leaves it.
+fn foreign(line: String) -> Failed {
+    Failed { code: EX_NOPERM, why: Why::new(line.clone(), "busy_elsewhere", "refused"), line }
+}
+
 /// Why the stream at `at` did not open.
 pub(super) fn unreached(at: &str, host: &str, e: &std::io::Error) -> Failed {
     match e.kind() {
-        std::io::ErrorKind::PermissionDenied => Failed::of(podssh_ws::text::said(e), EX_NOPERM),
+        std::io::ErrorKind::PermissionDenied => foreign(podssh_ws::text::said(e)),
         _ => Failed::none(host, &format!("{at}: {}", podssh_ws::text::said(e))),
     }
 }
@@ -141,6 +146,23 @@ fn done(args: &MuxArgs, op: &Op, err: &mut dyn Write) -> i32 {
 /// `forward add` and `rm`.
 pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, err: &mut dyn Write) -> i32 {
     done(args, &Op::Forward { add, spec: spec.clone() }, err)
+}
+
+/// `forward list`: a line for each: `-R SPEC`, where it stands, its open and
+/// all its connections, and what went wrong last; a tab between.
+pub(super) fn forwards(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let reply = match asked(args, &Op::Tunnels, err) {
+        Ok((_, reply)) => reply,
+        Err(failed) => return failed.say(args, err),
+    };
+    for row in reply.get("tunnels").and_then(Value::as_array).into_iter().flatten() {
+        let text = |name: &str| podssh_ws::text::one_line(row[name].as_str().unwrap_or("-"));
+        let count = |name: &str| row[name].as_u64().unwrap_or_default();
+        let (open, total) = (count("connections_open"), count("connections_total"));
+        let (kind, spec, state, error) = (text("kind"), text("spec"), text("state"), text("last_error"));
+        let _ = writeln!(out, "-{kind} {spec}\t{state}\t{open}\t{total}\t{error}");
+    }
+    0
 }
 
 /// What the mux says of its connection in the reply to `check`.
@@ -191,6 +213,14 @@ pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A place of another user is refused in each word that a program reads:
+    /// the code, the kind and the reason.
+    #[test]
+    fn a_place_of_another_user_is_refused_and_not_tried_again() {
+        let failed = unreached("/run/x", "box1", &std::io::ErrorKind::PermissionDenied.into());
+        assert_eq!((failed.code, &*failed.why.kind, &*failed.why.code), (77, "refused", "busy_elsewhere"));
+    }
 
     #[test]
     fn check_is_0_only_where_a_command_goes_out_now() {

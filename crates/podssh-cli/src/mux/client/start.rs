@@ -11,7 +11,8 @@ use serde_json::{Map, Value};
 use super::super::binding::{self, Binding};
 use super::super::frame::Op;
 use super::super::local::{self, Home, Site};
-use super::super::{engine, local_key, runs_already, runtime, turn, MuxArgs, NO_RUNTIME};
+use super::super::took::runs_already;
+use super::super::{engine, local_key, runtime, turn, MuxArgs, NO_RUNTIME};
 use super::reach::ask;
 use super::{no_place, Failed, Reported};
 use crate::detach::starter;
@@ -197,7 +198,7 @@ fn connected(
             Ok(reply) => reply,
             Err(failed) => match &*failed.why.code {
                 "not_running" => return Ok(None),
-                "no_answer" => return Err(failed),
+                "no_answer" | "busy_elsewhere" => return Err(failed),
                 // It ends at this moment; or it is no mux, and the bind says so.
                 _ if strange.get_or_insert_with(Instant::now).elapsed() < ENDS => {
                     std::thread::sleep(STEP);

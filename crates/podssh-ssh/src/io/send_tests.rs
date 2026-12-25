@@ -53,7 +53,7 @@ async fn poll_spent<F: Future + Unpin>(fut: &mut F) -> Poll<F::Output> {
         // none is pending, and the budget is spent. A bound, should the
         // runtime keep no budget.
         for _ in 0..10_000 {
-            let mut spend = Box::pin(tokio::task::coop::consume_budget());
+            let mut spend = std::pin::pin!(tokio::task::coop::consume_budget());
             if spend.as_mut().poll(cx).is_pending() {
                 break;
             }

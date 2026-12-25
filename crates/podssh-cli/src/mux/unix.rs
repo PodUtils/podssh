@@ -13,7 +13,8 @@ use podssh_ssh::mux::client::{self, MuxClient, SessionRequest, Unreached};
 use podssh_ssh::{Log, LogLevel, EXIT_FAILURE};
 
 use super::frame::{self, Ended, Why};
-use super::{place, runs_already, runtime, say_no_mux, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
+use super::took::runs_already;
+use super::{place, runtime, say_no_mux, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
 use crate::pager::Tty;
 use crate::ssh::local_spec;
 
@@ -179,16 +180,19 @@ fn through(args: &MuxArgs, command: &str, err: &mut dyn Write) -> i32 {
     code
 }
 
-/// `forward add` and `rm`: `-O forward` and `-O cancel` of one `-L` or
-/// `-D`, which the master serves on its own connection.
+/// `forward add` and `rm`: `-O forward` and `-O cancel` of one `-L`,
+/// `-D` or `-R`, which the master serves on its own connection.
 pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let host = args.host();
     let read = match spec {
-        Spec::Local(s) => local_spec::local(s),
-        Spec::Dynamic(s) => local_spec::dynamic(s),
+        Spec::Local(s) => local_spec::local(s).map(|spec| crate::ssh::control::fwd_of(&spec)),
+        Spec::Dynamic(s) => local_spec::dynamic(s).map(|spec| crate::ssh::control::fwd_of(&spec)),
+        Spec::Remote(s) => {
+            crate::ssh::forward::parse_remote(s).map(|forward| crate::ssh::control::remote_fwd(&forward))
+        }
     };
     let fwd = match read {
-        Ok(spec) => crate::ssh::control::fwd_of(&spec),
+        Ok(fwd) => fwd,
         Err(why) => return crate::relay_settings::Refusal::usage(why).report("mux", err),
     };
     let Some(path) = place::find(host) else { return say_no_mux(host, "no socket", err) };

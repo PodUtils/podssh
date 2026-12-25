@@ -72,9 +72,9 @@ pub async fn command_line<'a>(
     log: &'a Arc<Log>,
 ) {
     let Some(line) = read_line(input, first).await else { return };
-    // The destination's forwards of -R: a process runs one chain of
-    // connections, as a control master's `-O forward` finds them too.
-    let table = crate::remote::destination();
+    // This connection's forwards of -R, as a control master's `-O forward`
+    // finds them too.
+    let table = crate::remote::of(handle);
     match escape_command::parse(&line) {
         Ok(order) => run(order, handle, table.as_ref(), commands.as_ref(), added, log).await,
         Err(why) => log.info(&why),

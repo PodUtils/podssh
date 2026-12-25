@@ -6,13 +6,13 @@
 #![cfg(unix)]
 
 mod cleanup;
-#[allow(dead_code)]
 #[path = "mux_engine/kit.rs"]
 mod kit;
 mod live_harness;
 
-use std::io::{Read, Write};
-use std::process::{Command, Output, Stdio};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -201,6 +201,93 @@ fn a_silent_command_ends_with_its_stock_client() {
     }
     until("what the command left goes on", || after.exists());
     assert!(!file.exists(), "a signal reached a command whose client was there");
+}
+
+/// A service on the loopback that answers each connection with `tag` and what
+/// it was sent, once its sender ended.
+fn echo(tag: &'static str) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        while let Ok((mut tcp, _)) = listener.accept() {
+            std::thread::spawn(move || {
+                let mut got = Vec::new();
+                let _ = tcp.read_to_end(&mut got);
+                let _ = tcp.write_all(&[tag.as_bytes(), &got].concat());
+            });
+        }
+    });
+    port
+}
+
+fn asked(port: u16, words: &[u8]) -> Vec<u8> {
+    let mut tcp = TcpStream::connect(("127.0.0.1", port)).expect("the far port listens");
+    tcp.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    tcp.write_all(words).unwrap();
+    tcp.shutdown(std::net::Shutdown::Write).unwrap();
+    let mut got = Vec::new();
+    tcp.read_to_end(&mut got).unwrap();
+    got
+}
+
+/// Ends its ssh with the test.
+struct Stays(Child);
+
+impl Drop for Stays {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// ssh that stays with its forwards, once `sign` is in its `-v` lines; the
+/// line that has it.
+fn stays(k: &Kit, words: &[&str], sign: &str) -> (Stays, String) {
+    let mut child = Stays(stock(k, "ssh", &[&["-v", "-N"], words, &["box"]].concat()).spawn().unwrap());
+    let lines = BufReader::new(child.0.stderr.take().unwrap()).lines();
+    let (tell, told) = std::sync::mpsc::channel();
+    let wanted = sign.to_string();
+    // Its later lines are read too, so that it never waits on them.
+    std::thread::spawn(move || {
+        lines.map_while(Result::ok).filter(|line| line.contains(&wanted)).for_each(|line| drop(tell.send(line)))
+    });
+    let line = told.recv_timeout(Duration::from_secs(30)).unwrap_or_else(|_| panic!("{words:?}: never {sign:?}"));
+    (child, line)
+}
+
+/// `-R` of a stock ssh goes through the mux: to its own client alone, a taken
+/// port is refused before the command runs, and it is free once the client
+/// went.
+#[test]
+fn a_far_port_belongs_to_its_stock_client() {
+    let Some(k) = ready("remote", &[]) else { return };
+    let (one, two) = (echo("one:"), echo("two:"));
+    let far = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let (first, _) = stays(&k, &["-R", &format!("{far}:127.0.0.1:{one}")], "remote forward success");
+    let (_second, line) = stays(&k, &["-R", &format!("0:127.0.0.1:{two}")], "Allocated port");
+    let chosen = line.split("Allocated port ").nth(1).and_then(|s| s.split(' ').next()).unwrap().parse().unwrap();
+    let bytes = noise(1 << 20);
+    assert!(asked(far, &bytes) == [b"one:", &bytes[..]].concat(), "-R with a port");
+    assert_eq!(asked(chosen, b"x"), b"two:x");
+
+    let ran_file = k.dir.join("ran");
+    let (taken, touch) = (format!("{far}:127.0.0.1:{two}"), format!("touch '{}'", ran_file.display()));
+    let out = run(&k, "ssh", &["-o", "ExitOnForwardFailure=yes", "-R", &taken, "box", &touch]);
+    assert!(!out.status.success() && !ran_file.exists(), "{}", text(&out.stderr));
+    assert_eq!(asked(far, b"y"), b"one:y", "the first one has it still");
+
+    let socket = k.dir.join("far.sock");
+    let by_path = format!("RemoteForward=\"{}\" 127.0.0.1:{two}", socket.display());
+    let (_path, _) = stays(&k, &["-o", &by_path], "remote forward success");
+    let mut unix = std::os::unix::net::UnixStream::connect(&socket).unwrap();
+    unix.shutdown(std::net::Shutdown::Write).unwrap();
+    let mut got = Vec::new();
+    unix.read_to_end(&mut got).unwrap();
+    assert_eq!(got, b"two:");
+
+    drop(first);
+    until("the port is free after its client", || TcpListener::bind(("127.0.0.1", far)).is_ok());
+    assert_eq!(asked(chosen, b"z"), b"two:z", "the other client's stays");
 }
 
 #[test]

@@ -6,6 +6,8 @@
 use std::ffi::OsString;
 use std::io::Write;
 use std::process::Command;
+#[cfg(not(windows))]
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::log::log_file;
@@ -141,7 +143,34 @@ pub fn keep_own_handles() {
 #[cfg(not(windows))]
 pub fn keep_own_handles() {}
 
-/// Start the child. On Windows out of the caller's job where the job allows
+/// The end of a child, waited for.
+pub type End = Box<dyn FnOnce() -> std::io::Result<std::process::ExitStatus>>;
+
+/// Start the child with this process's stdin and stderr: what it writes on
+/// stdout, and its end. On Windows out of the caller's job in any way that
+/// there is ([`super::outside`]), else as [`spawn`].
+pub fn start(cmd: &mut Command, note: &mut dyn FnMut(&str)) -> std::io::Result<(std::io::PipeReader, End)> {
+    let (read, write) = std::io::pipe()?;
+    #[cfg(windows)]
+    let end: End = {
+        use super::outside::{self, Stream};
+        let flags = podssh_ssh::terminal::child_console_flags();
+        let away = outside::start(cmd, [Stream::Own, Stream::Given(write.into()), Stream::Own], flags, note)?;
+        Box::new(move || away.wait())
+    };
+    #[cfg(not(windows))]
+    let end: End = {
+        cmd.stdin(Stdio::inherit()).stdout(write).stderr(Stdio::inherit());
+        let mut child = spawn(cmd, note)?;
+        // The command holds the pipe's writing end, whose end the reader waits for.
+        cmd.stdout(Stdio::null());
+        Box::new(move || child.wait())
+    };
+    Ok((read, end))
+}
+
+/// Start the run of a supervisor, which is out of the caller's job itself
+/// where it can be. On Windows out of the job where the job allows
 /// it; where it does not, again in the job, said by `note`, as the run then
 /// ends with the job. It shares the caller's console until ready, so that
 /// Ctrl-C before ready reaches it too, and a prompt it asks gets an answer;

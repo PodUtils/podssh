@@ -22,7 +22,7 @@ impl Home {
 
     fn file(&self, name: &str, text: &str) -> PathBuf {
         let path = self.0.join(name);
-        crate::private_test_file::write(&path, text);
+        crate::ssh::private_test_file::write(&path, text);
         path
     }
 
