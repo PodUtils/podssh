@@ -83,6 +83,13 @@ pub const MUX: &[&str] = &[
      that limit a command takes one of the open ones, or waits for a session to end. exec then says each 5 s why \
      it waits. A server that opens no session at all is said at once (255). On Unix with no home a command at the \
      limit gets the server's refusal (255), as from OpenSSH's master.",
+    "MORE COMMANDS THAN THE SERVER TAKES: before the sessions run out, a mux of a home and each mux on Windows \
+     opens more SSH connections to the same server inside the first, 4 at most, each with the same key and the \
+     same host key. So with sshd's own limit of 10, 40 commands and more run beside each other. No second \
+     connection goes through the relay or the proxy. The mux reads the server's address once, with echo \
+     $SSH_CONNECTION in a session. A server that forwards nothing gets one session for each that copies the bytes, \
+     with socat, python3, nc or bash of the host. After a busy time up to 8 sessions stay open on each. All of \
+     this ends after 2 quiet minutes.",
     "THE RESULT OF EXEC: --result FILE writes one JSON object to FILE at the end, under another name first. sent says whether the command was sent: false is that surely nothing ran. exit_code or \
      signal are the command's. lost is true when the connection was lost after it was sent: it may still run. \
      error, reason_code and kind (retry, refused or usage) say why podssh failed. A field with no value is null. \

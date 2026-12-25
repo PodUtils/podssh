@@ -8277,6 +8277,19 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   the start for `mux start` and `podssh ssh -M -N`, else from its first client
   on; at the limit it gives the server's refusal, as OpenSSH's client then
   connects alone.
+- **More commands than sessions** (#457,
+  `crates/podssh-cli/src/mux/engine/inner.rs`): once fewer than 5 sessions
+  are free (half of a smaller limit), the engine opens a further SSH
+  connection inside the first, several at once for a burst, 4 at most: a
+  `direct-tcpip` channel to the server's own address, and a login over it
+  with the options of the first, so the same key and the same pinned host
+  key. The address comes from `echo $SSH_CONNECTION`, asked once for each
+  machine when two commands first meet. Where the server refuses the forward,
+  one session carries the bytes, by socat, python3, nc or bash there, and the
+  burst leaves it room. A failure is one line, and the next try waits 60 s.
+  After a burst each connection keeps up to 8 sessions open. An inner
+  connection that does not answer gets no new command. After 2 min with no
+  more than the usual demand the unused ones end.
 - **Both ways at once** (#455): each end of the local stream reads on while
   it writes, so a command that writes and reads much at once does not stop
   the stream. So does the control master (`crates/podssh-ssh/src/mux/mpump.rs`).

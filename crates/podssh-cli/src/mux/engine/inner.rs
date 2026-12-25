@@ -9,7 +9,7 @@
 //! sessions stay open ahead as well. Two quiet minutes end all of this.
 
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -20,10 +20,10 @@ use podssh_ssh::Log;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
+use super::inner_way::{copy_command, server_address};
 use super::link::ssh::SshConn;
 use super::link::Conn;
 use super::pool::{Ssh, WarmConn};
-use crate::cp::byexec;
 
 /// Connections inside one at the most.
 const MOST: usize = 4;
@@ -37,27 +37,24 @@ const QUIET: Duration = Duration::from_secs(120);
 /// failed.
 const LOGIN_LIMIT: Duration = Duration::from_secs(60);
 const PAUSE: Duration = Duration::from_secs(60);
+/// How often a client looks again whose session waits for a login.
+const LOOK: Duration = Duration::from_millis(100);
 /// How often an inner connection is asked, and how long it may take: the
 /// server's process of one can stand still alone.
 const ASK_EVERY: Duration = Duration::from_secs(10);
 const ASK_LIMIT: Duration = Duration::from_secs(5);
 
-/// What the session that copies bytes runs: the host, the port, the host as
-/// socat writes it, and the program of python.
-const COPY: &str = "if command -v socat >/dev/null 2>&1; then exec socat - \"TCP:$3:$2\"; fi; \
-                    if command -v python3 >/dev/null 2>&1; then exec python3 -c \"$4\" \"$1\" \"$2\"; fi; \
-                    if command -v nc >/dev/null 2>&1; then exec nc \"$1\" \"$2\"; fi; \
-                    exec bash -c \"exec 3<>/dev/tcp/$1/$2; cat <&3 & exec cat >&3\"";
-/// In one line, as a login shell may take no line break in a word.
-const PYTHON: &str = r#"exec("import socket,sys,os,threading\ns=socket.create_connection((sys.argv[1],int(sys.argv[2])))\ndef up():\n while 1:\n  d=os.read(0,65536)\n  if not d: break\n  s.sendall(d)\n s.shutdown(1)\nthreading.Thread(target=up,daemon=True).start()\nwhile 1:\n d=s.recv(65536)\n if not d: break\n sys.stdout.buffer.write(d)\n sys.stdout.buffer.flush()\n")"#;
+/// [`Far::forwards`], 0 until the first try.
+const YES: u8 = 1;
+const NO: u8 = 2;
 
 /// What was learned of a machine, for each of its connections.
 #[derive(Default)]
 pub(super) struct Far {
     /// The server's own address. Who asks for it holds the lock meanwhile.
     address: tokio::sync::Mutex<Option<(IpAddr, u16)>>,
-    /// The server forwards nothing: a session copies the bytes.
-    copies: AtomicBool,
+    /// Whether the server forwards: with [`NO`] a session copies the bytes.
+    forwards: AtomicU8,
     /// The failure that the log said last.
     said: Mutex<String>,
 }
@@ -151,6 +148,19 @@ impl Inners {
         up.iter().for_each(|inner| inner.sessions.end("the connection ended"));
     }
 
+    /// The sessions of the outer connection, of `most`, that wait for the
+    /// logins under way: where the server forwards nothing each needs one, or
+    /// a burst of long commands would leave none.
+    fn kept(&self, most: usize) -> usize {
+        let growing = self.lock().growing;
+        let kept = match self.far.forwards.load(Ordering::SeqCst) {
+            YES => 0,
+            NO => growing,
+            _ => growing.min(1),
+        };
+        kept.min(most.saturating_sub(1))
+    }
+
     /// No new work for `inner`; it ends with the last of what it has.
     fn leave(&self, inner: &Ssh) {
         self.lock().up.retain(|i| !Arc::ptr_eq(&i.ssh.0, &inner.0));
@@ -180,15 +190,24 @@ impl WarmConn {
         loop {
             let mut grown = self.inners.grown.subscribe();
             let inners = self.inners.up();
-            if let Some((channel, place)) = self.sessions.spare() {
-                return Ok((channel, place, None));
+            if self.has_room() {
+                if let Some((channel, place)) = self.sessions.spare() {
+                    return Ok((channel, place, None));
+                }
             }
             for inner in &inners {
                 if let Some((channel, place)) = inner.sessions.spare() {
                     return Ok((channel, place, Some(self.inners.of(inner.clone()))));
                 }
             }
-            let asked = std::iter::once((&self.sessions, None)).chain(inners.iter().map(|i| (&i.sessions, Some(i))));
+            let outer = self.has_room().then_some((&self.sessions, None));
+            if outer.is_none() && inners.is_empty() {
+                // Each end of a login tells it, and so does the first answer
+                // about the forwards.
+                let _ = tokio::time::timeout(LOOK, grown.changed()).await;
+                continue;
+            }
+            let asked = outer.into_iter().chain(inners.iter().map(|i| (&i.sessions, Some(i))));
             let asked = asked.map(|(sessions, inner)| Box::pin(async move { (sessions.get().await, inner) }));
             tokio::select! {
                 biased;
@@ -202,6 +221,14 @@ impl WarmConn {
                 _ = grown.changed() => {}
             }
         }
+    }
+
+    /// Whether a client may take one more session of the outer connection.
+    fn has_room(&self) -> bool {
+        let counts = self.sessions.counts();
+        let most = counts.most.unwrap_or(PER_CONNECTION);
+        let kept = self.inners.kept(most);
+        kept == 0 || counts.held + counts.waiting < most - kept
     }
 
     /// `waiting` clients want a session now: start what they need.
@@ -260,7 +287,7 @@ impl WarmConn {
         if let Some(address) = *known {
             return Ok(address);
         }
-        let (mut channel, _place) = self.sessions.get().await.map_err(|e| format!("no session: {e:?}"))?;
+        let (mut channel, _place) = self.sessions.get_first().await.map_err(|e| format!("no session: {e:?}"))?;
         channel.exec(true, "echo $SSH_CONNECTION").await.map_err(|e| podssh_ssh::run::describe(&e))?;
         let mut said = Vec::new();
         while let Some(message) = channel.wait().await {
@@ -270,7 +297,8 @@ impl WarmConn {
                 _ => {}
             }
         }
-        let address = server_address(&String::from_utf8_lossy(&said)).ok_or("the server names no address of its own")?;
+        let address =
+            server_address(&String::from_utf8_lossy(&said)).ok_or("the server names no address of its own")?;
         *known = Some(address);
         Ok(address)
     }
@@ -280,18 +308,22 @@ impl WarmConn {
         let far = &self.inners.far;
         let (ip, port) = self.address().await?;
         let mut carrier = None;
-        if !far.copies.load(Ordering::SeqCst) {
+        if far.forwards.load(Ordering::SeqCst) != NO {
             let opening = self.ssh.channel_open_direct_tcpip(ip.to_string(), u32::from(port), "127.0.0.1", 0);
             match opening.await {
-                Ok(channel) => carrier = Some((channel, None)),
-                Err(russh::Error::ChannelOpenFailure(_)) => far.copies.store(true, Ordering::SeqCst),
+                Ok(channel) => {
+                    far.forwards.store(YES, Ordering::SeqCst);
+                    carrier = Some((channel, None));
+                }
+                Err(russh::Error::ChannelOpenFailure(_)) => far.forwards.store(NO, Ordering::SeqCst),
                 Err(e) => return Err(podssh_ssh::run::describe(&e)),
             }
+            self.inners.grown.send_replace(());
         }
         let (channel, held) = match carrier {
             Some(opened) => opened,
             None => {
-                let (channel, place) = self.sessions.get().await.map_err(|e| format!("no session: {e:?}"))?;
+                let (channel, place) = self.sessions.get_first().await.map_err(|e| format!("no session: {e:?}"))?;
                 self.inners.carriers.fetch_add(1, Ordering::SeqCst);
                 let held = Carrier { _place: place, count: self.inners.carriers.clone() };
                 channel.exec(true, copy_command(ip, port)?).await.map_err(|e| podssh_ssh::run::describe(&e))?;
@@ -313,25 +345,19 @@ impl WarmConn {
     }
 }
 
-/// The third and fourth word of `$SSH_CONNECTION`, in the last line that has
-/// them: a login script may print more.
-fn server_address(said: &str) -> Option<(IpAddr, u16)> {
-    said.lines().rev().find_map(|line| {
-        let words: Vec<&str> = line.split_whitespace().collect();
-        let [_, _, ip, port] = words[..] else { return None };
-        Some((ip.split('%').next()?.parse().ok()?, port.parse().ok()?))
-    })
-}
+/// Tells those that wait that a login ended, when it drops.
+struct Told<'a>(&'a watch::Sender<()>);
 
-fn copy_command(ip: IpAddr, port: u16) -> Result<String, String> {
-    let (host, port) = (ip.to_string(), port.to_string());
-    let bracketed = if ip.is_ipv6() { format!("[{host}]") } else { host.clone() };
-    byexec::command(COPY, &[&host, &port, &bracketed, PYTHON])
+impl Drop for Told<'_> {
+    fn drop(&mut self) {
+        self.0.send_replace(());
+    }
 }
 
 /// Make one more connection inside `conn`, and watch it.
 async fn grow(conn: Arc<WarmConn>, log: Arc<Log>) {
     let made = tokio::time::timeout(LOGIN_LIMIT, conn.inside()).await;
+    let told = Told(&conn.inners.grown);
     let made = made.unwrap_or_else(|_| Err(format!("it took longer than {} s", LOGIN_LIMIT.as_secs())));
     let ssh = {
         let mut list = conn.inners.lock();
@@ -354,8 +380,8 @@ async fn grow(conn: Arc<WarmConn>, log: Arc<Log>) {
             }
         }
     };
-    conn.inners.grown.send_replace(());
     let outer = Arc::downgrade(&conn);
+    drop(told);
     drop(conn);
     let gone = Arc::downgrade(&ssh.0);
     drop(ssh);
@@ -436,21 +462,5 @@ mod tests {
         for (demand, most, want) in rows {
             assert_eq!(wanted(demand, most), want, "{demand} sessions, {most} on each");
         }
-    }
-
-    #[test]
-    fn the_address_is_read_from_the_last_line_that_has_one() {
-        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
-        assert_eq!(server_address("10.0.0.9 5022 10.0.0.1 22\n"), Some((ip("10.0.0.1"), 22)));
-        assert_eq!(server_address("Welcome to this host now\nfe80::2%eth0 50 fe80::1%eth0 2222\r\n"), Some((ip("fe80::1"), 2222)));
-        for none in ["", "\n", "This account is closed", "10.0.0.9 5022 10.0.0.1", "a b c d"] {
-            assert_eq!(server_address(none), None, "{none:?}");
-        }
-    }
-
-    #[test]
-    fn the_command_that_copies_has_no_line_break_and_names_both_forms() {
-        let command = copy_command("::1".parse().unwrap(), 2222).unwrap();
-        assert!(!command.contains('\n') && command.contains("'::1' '2222' '[::1]'"), "{command}");
     }
 }

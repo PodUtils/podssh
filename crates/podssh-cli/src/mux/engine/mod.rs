@@ -10,13 +10,15 @@
 //! client, at a signal, and as [`Judge`] says.
 //!
 //! Its parts: `link/` (the connection), `pool.rs` (its sessions, some open
-//! before they are asked for), `exec.rs` (one command), `forwards.rs` (`-L`
+//! before they are asked for), `inner.rs` (more of them, over connections
+//! inside the first), `exec.rs` (one command), `forwards.rs` (`-L`
 //! and `-D`), `status.rs` (what `status` answers). All that they know is in
 //! [`Warm`], and in no variable of the process.
 
 mod exec;
 mod forwards;
 mod inner;
+mod inner_way;
 #[allow(dead_code)] // The process of a home uses the rest.
 pub(in crate::mux) mod link;
 mod pool;
