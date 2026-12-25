@@ -41,6 +41,12 @@ impl Line {
         Line { port, lost, made }
     }
 
+    /// From now on each packet is dropped, of new connections too, until
+    /// [`Line::lose`] lets new ones through.
+    pub fn close(&self) {
+        self.lost.store(u64::MAX, Ordering::SeqCst);
+    }
+
     /// From now on each packet of the connections that exist is dropped.
     pub fn lose(&self) {
         self.lost.store(self.made.load(Ordering::SeqCst), Ordering::SeqCst);
@@ -124,6 +130,13 @@ pub fn says(port: u16, text: &str) -> std::io::Result<String> {
     let mut got = String::new();
     stream.read_to_string(&mut got)?;
     Ok(got)
+}
+
+/// Whether something on this host listens on `port` of the loopback, read
+/// and not tried: a try can be in the way of who binds it next.
+pub fn listens(port: u16) -> bool {
+    let table = std::fs::read_to_string("/proc/net/tcp").unwrap();
+    table.contains(&format!(" 0100007F:{port:04X} 00000000:0000 0A"))
 }
 
 pub fn bound(port: u16) -> bool {

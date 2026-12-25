@@ -2,7 +2,7 @@
 //! answer. It keeps the counts that each test and the random run check.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
@@ -155,6 +155,8 @@ pub(super) struct Wire {
     heard: Mutex<Instant>,
     work: AtomicUsize,
     pub probes: AtomicUsize,
+    /// The far side listens for somebody on it.
+    pub listens: AtomicBool,
 }
 
 impl Wire {
@@ -167,6 +169,7 @@ impl Wire {
             heard: Mutex::new(Instant::now()),
             work: AtomicUsize::new(0),
             probes: AtomicUsize::new(0),
+            listens: AtomicBool::new(false),
         }
     }
 
@@ -235,6 +238,10 @@ impl Conn for Wired {
 
     fn busy(&self) -> usize {
         self.0.work()
+    }
+
+    fn awaited(&self) -> bool {
+        self.busy() > 0 || self.0.listens.load(SeqCst)
     }
 
     fn end(&self) {

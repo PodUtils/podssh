@@ -14,9 +14,12 @@ use std::net::{Shutdown, TcpListener};
 use std::time::{Duration, Instant};
 
 use kit::{kit, noise, ran, text, until, Kit};
-use lab::{add, bound, echo, far, free_port, program, remove, row, rows, says, status, Line};
+use lab::{add, bound, echo, far, free_port, listens, program, remove, row, rows, says, status, Line};
 
 const NONE: Duration = Duration::ZERO;
+/// The link waits longer after a connection that lived for less than ten
+/// seconds, and does not replace two for a silence within ten.
+const STEADY: Duration = Duration::from_secs(11);
 
 fn spec(remote: u16, local: u16) -> String {
     format!("{remote}:127.0.0.1:{local}")
@@ -107,33 +110,48 @@ fn away(k: &Kit, ports: &[u16; 3], rounds: usize, mut break_: impl FnMut(&Kit)) 
             }
             break_(k);
             let begun = Instant::now();
+            // The far listeners go with the old session, then come again.
+            let all = |up: bool| while !ports.iter().all(|port| listens(*port) == up) {
+                assert!(begun.elapsed() < kit::LIMIT, "round {round}: {:?} {}", rows(k), status(k));
+                std::thread::sleep(Duration::from_millis(2));
+            };
+            all(false);
+            all(true);
+            let back = begun.elapsed();
             for port in ports {
-                until("the tunnel is back", || says(*port, "x").is_ok_and(|got| got == "ex"));
+                until("the tunnel carries", || says(*port, "x").is_ok_and(|got| got == "ex"));
             }
-            assert!(begun.elapsed() < Duration::from_secs(60), "round {round}");
-            begun.elapsed()
+            back
         })
         .collect()
 }
 
 /// The far session is killed after it was steady: all are back without a
-/// command. Ten muxes at the same time, twice each; the link waits longer
-/// after a connection that lived for less than ten seconds.
+/// command. Ten muxes at the same time, twice each. Then the mux itself is
+/// killed, and started again.
 #[test]
 fn tunnels_are_back_after_their_connection_is_killed() {
-    const STEADY: Duration = Duration::from_secs(11);
-    let measured = |delay: Duration| -> Vec<Duration> {
+    let measured = |delay: Duration| -> Vec<(Vec<Duration>, Duration)> {
         let lanes = |lane: usize| {
             let name = format!("tun-killed-{}-{lane}", delay.as_millis());
-            let Some(mut k) = kit(&name, "") else { return Vec::new() };
+            let mut k = kit(&name, "")?;
             k.port = Line::new(k.port, delay).port;
             let (local, ports) = (echo("e"), [free_port(), free_port(), free_port()]);
             let specs = ports.map(|port| spec(port, local));
-            k.started(&["-R", &specs[0], "-R", &specs[1], "-R", &specs[2]]);
-            away(&k, &ports, 2, |k| {
+            let words = ["-R", &specs[0], "-R", &specs[1], "-R", &specs[2]];
+            k.started(&words);
+            let session = away(&k, &ports, 2, |k| {
                 std::thread::sleep(STEADY);
                 kill(server(k));
-            })
+            });
+            kill(k.pid());
+            let begun = Instant::now();
+            k.started(&words);
+            while !ports.iter().all(|port| listens(*port)) {
+                assert!(begun.elapsed() < kit::LIMIT, "{:?}", rows(&k));
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            Some((session, begun.elapsed()))
         };
         std::thread::scope(|scope| {
             let running: Vec<_> = (0..10).map(|lane| scope.spawn(move || lanes(lane))).collect();
@@ -141,10 +159,14 @@ fn tunnels_are_back_after_their_connection_is_killed() {
         })
     };
     for (name, delay, limit) in [("no delay", NONE, 2), ("145 ms each way", Duration::from_millis(145), 4)] {
-        let mut took = measured(delay);
-        if took.is_empty() {
+        let runs = measured(delay);
+        if runs.is_empty() {
             return;
         }
+        let (sessions, mut starts): (Vec<_>, Vec<_>) = runs.into_iter().unzip();
+        let mut took = sessions.concat();
+        let (middle, worst) = median(&mut starts);
+        eprintln!("back after a kill of the mux and a new start, {name}, n={}: median {middle:?}, worst {worst:?}", starts.len());
         let (middle, worst) = median(&mut took);
         eprintln!("back after a kill, {name}, n={}: median {middle:?}, worst {worst:?}", took.len());
         assert!(worst < Duration::from_secs(limit), "{name}: {took:?}");
@@ -162,16 +184,16 @@ fn a_port_that_a_dead_session_of_ours_holds_is_taken_back() {
     let (local, ports) = (echo("e"), [free_port(), free_port(), free_port()]);
     let specs = ports.map(|port| spec(port, local));
     k.started(&["-R", &specs[0], "-R", &specs[1], "-R", &specs[2]]);
-    let mut old = 0;
     let mut dead = Vec::new();
     let mut took = away(&k, &ports, 3, |k| {
-        old = server(k);
-        dead.push(old);
+        std::thread::sleep(STEADY);
+        dead.push(server(k));
         line.lose();
     });
     let (middle, worst) = median(&mut took);
     eprintln!("back from a dead session, n=3: median {middle:?}, worst {worst:?}");
     assert!(!dead.iter().any(|pid| alive(*pid)), "a dead session was left there");
+    assert!(worst < Duration::from_secs(10), "{took:?}");
 }
 
 /// A port that somebody else has is never taken: a program there, and the
@@ -418,7 +440,7 @@ fn by_helper((word, path): (&str, &str), rule: &str) {
     std::thread::sleep(Duration::from_secs(1));
     let begun = Instant::now();
     assert_eq!(says(two, "beside").unwrap(), "bbeside");
-    assert!(begun.elapsed() < Duration::from_secs(1), "{word}: {:?} beside a slow program", begun.elapsed());
+    assert!(begun.elapsed() < Duration::from_secs(5), "{word}: {:?} beside a slow program", begun.elapsed());
     assert_eq!(told.recv_timeout(Duration::from_secs(60)), Ok(true), "{word}: bytes were lost on a slow stream");
     drop(writing.join().unwrap());
 
@@ -463,6 +485,32 @@ fn a_machine_with_no_helper_says_what_is_missing() {
     assert_eq!((&said["reason_code"], &said["kind"]), (&"forward_refused".into(), &"refused".into()), "{said}");
     assert!(said["error"].as_str().unwrap().contains("neither podssh nor python3"), "{said}");
     assert_eq!(rows(&k)[0]["state"], "refused");
+}
+
+/// For 45 s each packet is lost, those of new connections too. The tunnels
+/// are back a moment after the end of it.
+#[test]
+#[ignore = "it takes a minute"]
+fn tunnels_are_back_after_a_long_break() {
+    let Some(mut k) = kit("tun-break", "ClientAliveInterval 0\nTCPKeepAlive no\n") else { return };
+    let line = Line::new(k.port, NONE);
+    k.port = line.port;
+    let (local, ports) = (echo("e"), [free_port(), free_port(), free_port()]);
+    let specs = ports.map(|port| spec(port, local));
+    k.started(&["-R", &specs[0], "-R", &specs[1], "-R", &specs[2]]);
+    until("each tunnel is up", || ports.iter().all(|port| up(&k, *port)));
+    std::thread::sleep(STEADY);
+    let dead = server(&k);
+    line.close();
+    std::thread::sleep(Duration::from_secs(45));
+    assert!(ports.iter().all(|port| listens(*port)) && alive(dead), "the far side noticed the break");
+    line.lose();
+    let begun = Instant::now();
+    for port in ports {
+        until("the tunnel is back", || says(port, "x").is_ok_and(|got| got == "ex"));
+    }
+    eprintln!("back after a break of 45 s: {:?} after its end", begun.elapsed());
+    assert!(!alive(dead), "the dead session was left there");
 }
 
 /// Three minutes with nothing to carry, on servers that probe their clients

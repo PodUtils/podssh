@@ -115,16 +115,20 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) {
                 };
                 let lost = Refused::new("connection_lost", Kind::Retry, text);
                 tunnel.stands(Word::Waiting, Some(lost.into()), &hub.log);
+                if !left(&hub, &conn, &mut stop).await {
+                    break;
+                }
                 continue;
             }
             Err(trouble) => trouble,
         };
         if trouble.code == "connection_lost" {
-            tunnel.stands(Word::Waiting, Some(trouble), &hub.log);
-            tokio::select! {
-                () = hub.pool.link.moved(&conn) => {}
-                () = tokio::time::sleep(pace(0)) => {}
-                () = stopped(&mut stop) => break,
+            // What it said of the loss before says more.
+            if !tunnel.is_lost() {
+                tunnel.stands(Word::Waiting, Some(trouble), &hub.log);
+            }
+            if !left(&hub, &conn, &mut stop).await {
+                break;
             }
             continue;
         }
@@ -153,6 +157,16 @@ pub(super) async fn keep(hub: Arc<Hub>, tunnel: Arc<Tunnel>, mut at: At) {
         && let Ok(Ok(conn)) = tokio::time::timeout(DIAL_LIMIT, hub.pool.current(None, Arc::new(|_| {}))).await
     {
         side::look(&hub.marks, &conn, port).await;
+    }
+}
+
+/// Until the link gives `conn` to nobody any more, which it does a moment
+/// after the end of it; false once the tunnel is stopped.
+async fn left(hub: &Hub, conn: &Arc<WarmConn>, stop: &mut watch::Receiver<bool>) -> bool {
+    tokio::select! {
+        () = hub.pool.link.moved(conn) => true,
+        () = tokio::time::sleep(pace(0)) => true,
+        () = stopped(stop) => false,
     }
 }
 

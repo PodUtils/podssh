@@ -22,7 +22,7 @@ use podssh_ssh::russh::Channel;
 use podssh_ssh::warm::sessions::{self, NotOpened, Open, Russh, Sessions};
 use podssh_ssh::warm::upstream::{self, Kind, Lease, Listening, Refused, Say, Sink, Upstream};
 use podssh_ssh::warm::listeners::At;
-use podssh_ssh::Connection;
+use podssh_ssh::{Connection, Log};
 use tokio::time::Instant;
 
 use super::link::ssh::{SshConn, SshDialer, Work};
@@ -86,6 +86,10 @@ impl Conn for WarmConn {
         self.sessions.counts().held + self.ssh.0.busy()
     }
 
+    fn awaited(&self) -> bool {
+        self.busy() > 0 || self.side.listens()
+    }
+
     fn end(&self) {
         self.sessions.end("the connection ended");
         self.ssh.0.end();
@@ -129,6 +133,7 @@ pub(super) struct Pool {
     /// Clients that wait for a session.
     waiting: AtomicUsize,
     host: String,
+    log: Arc<Log>,
     /// The far listeners of the clients are kept with the standing tunnels.
     tunnels: OnceLock<Weak<Tunnels>>,
 }
@@ -150,9 +155,9 @@ impl Drop for Counted<'_> {
 }
 
 impl Pool {
-    pub(super) fn new(link: Link<Warmer>, host: &str) -> Pool {
+    pub(super) fn new(link: Link<Warmer>, host: &str, log: &Arc<Log>) -> Pool {
         let (known, waiting, tunnels) = (Known::default(), AtomicUsize::new(0), OnceLock::new());
-        Pool { link, known, waiting, host: host.to_string(), tunnels }
+        Pool { link, known, waiting, host: host.to_string(), log: log.clone(), tunnels }
     }
 
     /// The machine's name.
@@ -344,6 +349,7 @@ type Opening = BoxFuture<'static, Result<Channel<Msg>, russh::Error>>;
 
 impl Pool {
     async fn lent(&self, at: At, sink: Sink) -> Result<Listening, Refused> {
+        self.log.verbose(&format!("mux: a client asked the far side to listen on {at}"));
         match self.tunnels.get().and_then(Weak::upgrade) {
             Some(tunnels) => tunnels.lend(at, sink).await,
             None => Err(Refused::new("not_running", Kind::Retry, "the mux is ending")),

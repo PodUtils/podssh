@@ -104,6 +104,12 @@ pub(crate) trait Conn: Send + Sync + 'static {
     /// The commands and streams that run on it or that are being opened, not
     /// the channels that are only held ready.
     fn busy(&self) -> usize;
+    /// Whether somebody waits for what comes on it, so that its silence must
+    /// be seen soon. A listener on the far side is that and no work: with
+    /// nothing else on it a silent connection may end.
+    fn awaited(&self) -> bool {
+        self.busy() > 0
+    }
     /// End it now, whether or not the far side answers.
     fn end(&self);
     fn took(&self) -> Took {

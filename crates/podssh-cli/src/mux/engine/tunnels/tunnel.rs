@@ -83,6 +83,11 @@ impl Tunnel {
         matches!(self.live.borrow().aim, Aim::Give(_))
     }
 
+    /// Whether it waits for a connection, and says so.
+    pub(super) fn is_lost(&self) -> bool {
+        self.live.borrow().trouble.as_ref().is_some_and(|t| t.code == "connection_lost")
+    }
+
     pub(super) fn counted(self: &Arc<Self>) -> Counted {
         self.open.fetch_add(1, Ordering::SeqCst);
         self.total.fetch_add(1, Ordering::SeqCst);

@@ -66,7 +66,7 @@ impl Warm {
         let set = Mutex::new((settings.clone(), pin(&ways)));
         let name = settings.name.clone();
         let link = Link::start(Warmer { ssh: SshDialer::new(ways), ahead }, settings, slots);
-        let pool = Arc::new(Pool::new(link, &name));
+        let pool = Arc::new(Pool::new(link, &name, &log));
         let watched = pool.clone();
         let routes = tokio::spawn(async move { follow_routes(&watched.link).await }).abort_handle();
         let tunnels = Tunnels::new(&pool, bind, &log);

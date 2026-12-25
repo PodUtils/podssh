@@ -51,6 +51,11 @@ impl Side {
         }
     }
 
+    /// Whether the far side listens for somebody on this connection.
+    pub(in crate::mux::engine) fn listens(&self) -> bool {
+        self.listeners.count() > 0
+    }
+
     pub(super) async fn listen(&self, at: &At, owner: String, sink: Sink) -> Result<Listener, Refused> {
         self.listeners.listen(self.far.clone(), at.clone(), owner, sink).await
     }
