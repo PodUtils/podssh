@@ -8332,7 +8332,7 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   connection is up, with the place of the mux on stdout, and the line of
   `-f` (its pid and its log) on stderr; 0 at once, with a line, when a mux
   of HOST answers already; else the connection's code (255 for a
-  connection or a login that failed). That line names each `-L`, `-D`,
+  connection or a login that failed). That line names each `-R`, `-L`, `-D`,
   `--control-persist` and connection flag that this `start` gave and the
   running mux did not take, and `podssh mux forward add` (T-1114): adding
   them would make a second `start` fail at its bind. `start` also takes the
@@ -8362,7 +8362,7 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   master then sends a FAILURE with that line after SESSION_OPENED
   (T-1114); OpenSSH's client asks none, so it reads none.
   `-t` asks for a pty, on Unix only (64 on Windows).
-- `podssh mux forward add|rm -L SPEC HOST` (or `-D SPEC`): one forward
+- `podssh mux forward add|rm -L SPEC HOST` (or `-D SPEC`, `-R SPEC`): one forward
   opened or closed live on the mux; the other forwards and the commands
   that run stay. A refusal (a port in use, a forward that is not there) is
   255 with the reason. `forward add` reads `PODSSH_LISTEN` before it asks
@@ -8382,6 +8382,45 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   over the mux's connection; agent and X11 forwarding are refused. Its
   Ed25519 key is `ssh_host_key` in the directory of the locks (0600, made
   once), and `known_hosts` beside it pins it for the block.
+- **Standing tunnels** (GitHub #460; a mux of a home, and Windows): `-R` of
+  `start` and `forward add`, and `-L` and `-D`, live until `rm`, not until
+  the end of a connection (`crates/podssh-cli/src/mux/engine/tunnels.rs`).
+  After a break each `-R` is asked for again at once, all in one flight. A
+  refused one is asked again each second, after ten tries slower, up to
+  15 s, until `rm`. `forward add -R` waits up to 8 s and gives 75 where the
+  tunnel is not up yet; it is kept. The same one again is no error, and the
+  same place with another target moves it: open streams stay. `rm` returns
+  once the server said that the port is free. With no bind address the
+  server is asked for `127.0.0.1`, not for `localhost` as `podssh ssh -R`
+  asks: an sshd says yes for `localhost` where it got `::1` alone, and
+  another program can then have `127.0.0.1`. A `-R` of an SSH client that
+  goes through the mux is kept in the same table, so a port that a tunnel
+  has is refused to a client, and the other way round, with who has it.
+  `forward list HOST` writes the forward, `up`, `waiting` or `refused`, the
+  open and all its connections, and the last failure, with a tab between.
+  The requests on the local stream are `tunnel-add`, `tunnel-remove` and
+  `tunnels`, with the rows of the JSON contract.
+- **A port that a dead session holds**: an sshd that does not see the break
+  (`ClientAliveInterval 0`) keeps the session and its port. Each connection
+  therefore asks once, in a session of its own, which process the parent of
+  its shell is: pid, start time and boot id, which no later process shares.
+  It is noted only for an `sshd` or `sshd-session` of this user that is no
+  listener. When a port is refused, a script (`tunnels/held.sh`: plain sh,
+  no root) reads who listens from `/proc/net/tcp` and `tcp6`. Where that is
+  this user, it ends (TERM, after 2 s KILL) each noted process whose
+  connection has ended here and that may have had the port, after it read
+  the three values again. No other process is ever signalled: for a program,
+  another mux or another user the row says `held_by` `foreign` and the name
+  where it can be read. With no `/proc`, a forced command, or a server that
+  is no sshd nothing is noted, and the port waits for its server.
+- **An sshd that forbids forwards** (`DisableForwarding yes`,
+  `AllowTcpForwarding no`): one helper in one session carries the `-R`, and
+  the `-L` and `-D` to the machine's loopback
+  (`crates/podssh-ssh/src/warm/helper/`). It is `podssh mux helper` where a
+  podssh there answers `podssh mux helper probe`, else `python3` with
+  `program.py`; with neither the tunnel is `refused` and names both. Each
+  stream has a window of its own (2 MiB), so a slow program holds its own
+  stream, and no byte is dropped. It listens and connects on loopback only.
 - `podssh mux check HOST` writes `running`, the pid and the place, with a
   tab between them; `podssh mux stop HOST` ends the mux and its connection;
   `podssh mux list` writes four fields for each mux of this user: its host

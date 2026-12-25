@@ -4,19 +4,18 @@
 //! name; the listeners of `-L` and `-D`; the machine that is kept warm
 //! ([`warm`]), on the roads and the SSH client of `podssh ssh`; the line of
 //! ready, once it is connected; and from the start on each client: `check`,
-//! `status`, `stop`, `forward add` and `rm`, and `exec`, each command on a
+//! `status`, `stop`, `forward`, and `exec`, each command on a
 //! session of the machine's connection. A lost connection is made again
 //! ([`link`], #458). It ends at `stop`, after `--control-persist` with no
 //! client, at a signal, and as [`Judge`] says.
 //!
 //! Its parts: `link/` (the connection), `pool.rs` (its sessions, some open
 //! before they are asked for), `inner.rs` (more of them, over connections
-//! inside the first), `exec.rs` (one command), `forwards.rs` (`-L`
-//! and `-D`), `status.rs` (what `status` answers). All that they know is in
+//! inside the first), `exec.rs` (one command), `tunnels.rs` (`-R`, `-L` and
+//! `-D`), `status.rs` (what `status` answers). All that they know is in
 //! [`Warm`], and in no variable of the process.
 
 mod exec;
-mod forwards;
 pub(in crate::mux) mod host_watch;
 mod inner;
 mod inner_way;
@@ -25,6 +24,7 @@ pub(in crate::mux) mod link;
 mod pool;
 mod replayed;
 mod status;
+mod tunnels;
 pub(in crate::mux) mod warm;
 
 use std::io::Write;
@@ -72,7 +72,7 @@ pub(super) struct Plan {
 
 /// Serve the mux of `plan`; the exit code.
 pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
-    let Plan { resolved, log, place, host, binding, idle, ahead, once, home, ssh_key } = plan;
+    let Plan { mut resolved, log, place, host, binding, idle, ahead, once, home, ssh_key } = plan;
     let mut listener = match Listener::first(&place, &host) {
         Ok(listener) => listener,
         Err((code, why)) => {
@@ -80,13 +80,20 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
             return code;
         }
     };
-    let bound = match forwards::listen_on(&resolved.local, warm::bind_of(&resolved), &log).await {
-        Ok(bound) => bound,
+    let (gateway_ports, unlink) = (resolved.gateway_ports, resolved.stream_local_unlink);
+    let listening = match resolved.local.is_empty() {
+        true => Ok(Vec::new()),
+        false => crate::ssh::local_bind::listeners(&resolved.local, gateway_ports, unlink, &log).await,
+    };
+    let bound = match listening {
+        Ok(listening) => resolved.local.iter().cloned().zip(listening).collect(),
         Err((code, line)) => {
             log.error(&line);
             return code;
         }
     };
+    // The tunnels ask for these, on each connection, and not the login.
+    let remote = std::mem::take(&mut resolved.options.remote_forwards);
     log.verbose(&format!("mux: listening on {place}, for this user's programs only"));
     let mut settings = Settings::new(&host);
     if once {
@@ -100,7 +107,7 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
     if let Some(key) = ssh_key {
         warm.serve_ssh(key);
     }
-    warm.serve(bound);
+    warm.tunnels().serve(bound, remote);
     let binding = Arc::new(binding);
     let code = tokio::select! {
         code = turn(&warm, &binding, &mut listener, judge, idle, &log) => code,
@@ -270,7 +277,7 @@ where
             let _ = stop.send(()).await;
             return;
         }
-        Ok(op @ (Op::Exec(_) | Op::Forward { .. })) => {
+        Ok(op @ (Op::Exec(_) | Op::Forward { .. } | Op::Tunnel { .. } | Op::Tunnels)) => {
             return warm.client(stream, frames, Some(frame::request(&op))).await;
         }
     };

@@ -6,16 +6,19 @@ use super::*;
 
 const UP: Plan = Plan::Up(millis(100));
 
-/// A connection is asked after 10 s, one with work after 3 s, and the
-/// machine is silent 2 s later, counted from the question.
+/// A connection is asked after 10 s, one with work or a far listener after
+/// 3 s, and the machine is silent 2 s later, counted from the question. A
+/// listener is no work: the silent connection with nothing else ends once
+/// another one serves.
 #[tokio::test(start_paused = true)]
 async fn silence_begins_with_the_first_late_answer() {
-    for (work, asked) in [(0, 10), (1, 3)] {
+    for (work, listens, asked) in [(0, false, 10), (1, false, 3), (0, true, 3)] {
         let rig = Rig::new(Machine::new(vec![Plan::Hangs]));
         rig.machine.then([UP]);
         let started = Instant::now();
         let wire = rig.current().await;
         (0..work).for_each(|_| wire.begin());
+        wire.listens.store(listens, std::sync::atomic::Ordering::SeqCst);
         wire.answer(false);
         let up = millis(100);
         // A tick after the work came can be what sees it.
@@ -29,6 +32,16 @@ async fn silence_begins_with_the_first_late_answer() {
         tokio::time::sleep(millis(1)).await;
         assert_eq!(rig.machine.dials(), 2, "one replacement is dialed at once");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_silent_connection_with_only_a_far_listener_ends_once_another_serves() {
+    let rig = Rig::new(Machine::new(vec![UP]));
+    let wire = rig.current().await;
+    wire.listens.store(true, std::sync::atomic::Ordering::SeqCst);
+    wire.answer(false);
+    rig.until("the old one ended", |s| s.generation == 2 && s.connections == 1).await;
+    assert!(wire.ended().is_some());
 }
 
 #[tokio::test(start_paused = true)]

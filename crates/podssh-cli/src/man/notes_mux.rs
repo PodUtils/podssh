@@ -22,8 +22,8 @@ pub const MUX: &[&str] = &[
      once the connection is up, with the place of the mux on stdout. Its exit code is the connection's when it \
      fails first: 255 for a connection or a login that failed. The mux ends at podssh mux stop HOST, or after \
      --control-persist TIME with no client. yes (the default) sets no time; no is the same, as a mux has no \
-     session of its own. On Unix with no --home it ends with its connection too. -L and -D of start are served by \
-     the mux on its connection.",
+     session of its own. On Unix with no --home it ends with its connection too. -R, -L and -D of start are \
+     served by the mux on its connection.",
     "A KEYED MUX: start --mux-key HANDLE HOST assigns a case-sensitive handle. Use that exact handle in place \
      of HOST or give --mux-key HANDLE with the startup alias or resolved host. A conflicting login, port or \
      host fails with 255, and with 78 in a home. A repeated keyed start checks the original destination, trust settings and strict \
@@ -34,13 +34,13 @@ pub const MUX: &[&str] = &[
      5 s. A command that was sent ends with 255 and a line that it may still run there. It is never sent again. A \
      host that gives no answer for 2 s has not lost its connection: its commands stay, and a second connection \
      takes the new ones. The silent connection ends after 10 min with no \
-     answer, or once the second one answers for 30 s and it does not. After a long break that time is longer. -L and -D serve on through all \
+     answer, or once the second one answers for 30 s and it does not. After a long break that time is longer. -R, -L and -D serve on through all \
      this. With no --home, a login that is refused later ends the mux, as it may need a person. A mux of a home \
      stays, tries each 5 min, and gives 77 to each command. Its start waits for a host that is away. It gives 77 \
      for a login or a host key that is refused, and 78 for a bad setting. start --no-reconnect ends the mux with its \
      first connection (255).",
     "A MUX THAT RUNS ALREADY: for an unkeyed mux, start says so in one line on stderr and returns 0 at once. That mux keeps the \
-     forwards and the flags of its own start. So the line names each -L, -D, --control-persist and connection \
+     forwards and the flags of its own start. So the line names each -R, -L, -D, --control-persist and connection \
      flag that this start gave and the mux did not take, -p among them. With -p, it says the port that the mux \
      runs for, where its KEY.flags keeps it. podssh mux forward add adds a forward to it.",
     "A NODE: start takes the flags of a node, --pair-file, --client-key, --node-key, --no-e2e and --no-resume, with \
@@ -60,9 +60,27 @@ pub const MUX: &[&str] = &[
      ConnectTimeout=SECONDS says how long the command may wait to be sent. Past it exec gives 75, and nothing ran. \
      With no such option it waits as long as it takes.",
     "podssh mux forward add -L SPEC HOST opens a local forward on the mux of HOST. podssh mux forward rm -L \
-     SPEC HOST closes it; -D SPEC does the same for a SOCKS proxy. The other forwards and the commands that run \
+     SPEC HOST closes it; -D SPEC does the same for a SOCKS proxy, and -R SPEC for a remote forward. The other forwards and the commands that run \
      stay as they are. A forward that the mux refuses gives 255 and the reason. Each of them exits 255 when no \
      mux of HOST answers.",
+    "A TUNNEL THAT STANDS: a -R of a mux of a home, and of each mux on Windows, lives until it is removed. After a \
+     break the mux asks for each of them again at once, with no command. A port that is held is asked for each second at \
+     first and then slower, up to 15 s, until rm. So forward add -R waits up to 8 s for the result, and gives 75 when \
+     the tunnel is not up yet: it is kept. The same -R again is no error. The same port with another target moves it: \
+     the open streams stay, and each new one goes to the new target. rm returns once the port is free. With no \
+     bind address the server listens on 127.0.0.1 alone. A target that is down closes the connection there at once.",
+    "podssh mux forward list HOST, for the same muxes, writes a line of five fields for each -R, -L and -D, with a tab \
+     between them: the forward, up, waiting or refused, its open connections, all its connections, and what went \
+     wrong last, or -.",
+    "A PORT THAT IS HELD: after a break an sshd can keep the dead session, and its port, for minutes or for ever. The mux \
+     then ends that session, and no other. Each connection notes the process of its own sshd session: its pid, when it \
+     started, and the boot of the machine. Only a process that has all three, of a connection that has ended here, \
+     is ended, and only while your user has the port. It needs a plain sh and /proc there, and no root. A program, \
+     another mux or another user's session is never ended: the tunnel says who has the port, and waits.",
+    "A SERVER THAT FORBIDS FORWARDS (DisableForwarding yes, or AllowTcpForwarding no): the mux runs one small helper in one \
+     session, which carries each -R, and each -L and -D to the loopback of the machine. It is podssh there, else \
+     python3. With neither, the tunnel is refused and says so. The helper listens on 127.0.0.1 only, and ends with \
+     its connection.",
     "CHECK AND LIST: podssh mux check HOST writes three fields on stdout, with a tab between them: running, the \
      pid of the mux and its place. podssh mux list writes a line of four fields for each mux of this user: its \
      host as start named it, running and the pid, and its place. A mux that does not answer has no-answer and - \

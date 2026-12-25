@@ -77,13 +77,13 @@ impl Ports {
         reply: ChannelOpenHandle,
     ) {
         let sink = self.on_port(address, port);
-        give(sink, Arrival { channel, reply, port, from: (from.0.to_string(), from.1) }).await;
+        give(sink, Arrival { channel, reply, port, from: (from.0.to_string(), from.1), work: Box::new(()) }).await;
     }
 
     /// A `forwarded-streamlocal@openssh.com` channel, as [`Ports::arrived`].
     pub async fn arrived_path(&self, channel: Channel<Msg>, path: &str, reply: ChannelOpenHandle) {
         let sink = self.at().get(&At::Path(path.to_string())).filter(|l| !l.leaving).map(|l| l.sink.clone());
-        give(sink, Arrival { channel, reply, port: 0, from: Default::default() }).await;
+        give(sink, Arrival { channel, reply, port: 0, from: Default::default(), work: Box::new(()) }).await;
     }
 
     /// The listener of `port`: the port decides, as a server can name the

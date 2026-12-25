@@ -210,7 +210,7 @@ impl Endpoint {
         Arc::new(move |arrival: Arrival| {
             let (handle, back) = (handle.clone(), back.clone());
             tokio::spawn(async move {
-                let Arrival { channel: up, reply, port, from } = arrival;
+                let Arrival { channel: up, reply, port, from, work } = arrival;
                 let open = async {
                     match back {
                         Back::Port(address) => handle.channel_open_forwarded_tcpip(address, port, from.0, from.1).await,
@@ -224,6 +224,7 @@ impl Endpoint {
                     }
                     _ => reply.reject(ChannelOpenFailure::ConnectFailed).await,
                 }
+                drop(work);
             });
         })
     }

@@ -350,11 +350,11 @@ fn a_command_that_heeds_no_signal_keeps_no_place() {
         let deaf = format!("trap '' HUP TERM; echo $$ >{}; exec sleep 30", file.display());
         let mut child = k.mux(&["exec", "-n", &k.host, &deaf]).spawn().unwrap();
         let far = endless_pid(&file);
-        assert_eq!(k.status()["sessions_open"], 1);
+        assert_eq!(k.row()["sessions_open"], 1);
         child.kill().unwrap();
         child.wait().unwrap();
         let begun = Instant::now();
-        until("no session is open", || k.status()["sessions_open"] == 0);
+        until("no session is open", || k.row()["sessions_open"] == 0);
         assert!(begun.elapsed() < Duration::from_secs(10), "{:?}", begun.elapsed());
         // SAFETY: a signal to the command that this test left behind.
         unsafe { libc::kill(far, libc::SIGKILL) };

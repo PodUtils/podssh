@@ -14,7 +14,7 @@ use super::{Conn, Took};
 /// since: a far side that asks by itself sends some each time, and the round
 /// trip would never be measured.
 const ASK_EVERY: Duration = Duration::from_secs(10);
-/// The same while work runs on it.
+/// The same while somebody waits for it: work that runs, or a far listener.
 const ASK_EVERY_BUSY: Duration = Duration::from_secs(3);
 /// An answer that takes longer is late: the connection is silent.
 pub(super) const LATE: Duration = Duration::from_secs(2);
@@ -214,7 +214,7 @@ impl<C: Conn> Held<C> {
     }
 
     fn ask_at(&self) -> Instant {
-        self.asked + if self.conn.busy() > 0 { ASK_EVERY_BUSY } else { ASK_EVERY }
+        self.asked + if self.conn.awaited() { ASK_EVERY_BUSY } else { ASK_EVERY }
     }
 
     /// Since when an answer is missing. Each byte counts as one: the reply

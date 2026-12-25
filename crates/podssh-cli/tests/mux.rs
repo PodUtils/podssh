@@ -308,6 +308,11 @@ fn one_connection_carries_each_exec_and_each_forward_until_stop() {
     assert_eq!(out.status.code(), Some(0), "forward rm: {}", text(&out.stderr));
     assert!(closed(one), "the forward that was removed still listens");
     assert!(echoes(two), "the other forward stopped with it");
+    // A remote one: the master asks its server, which is on this host.
+    for (word, carries) in [("add", true), ("rm", false)] {
+        let out = ran(s.mux(&["forward", word, "-R", &spec(three), &s.host]));
+        assert_eq!((out.status.code(), echoes(three)), (Some(0), carries), "forward {word} -R: {}", text(&out.stderr));
+    }
     let out = ran(s.mux(&["forward", "rm", "-L", &spec(one), &s.host]));
     assert_eq!(out.status.code(), Some(255), "a forward that is gone: {}", text(&out.stderr));
     assert_eq!(s.connections.load(Ordering::SeqCst), 1, "the forwards went over the same connection");
