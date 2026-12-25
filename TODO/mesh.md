@@ -19472,6 +19472,14 @@ nothing was installed.
 In a container with no `systemctl --user`, no `launchctl` and no `crontab`, the exit code is 69 and the last line says
 that no service was made.
 
+## Correction
+
+2026-12-25: the exit code is right. podnet ran it again on a plain container with `v1.1.0-beta.3` and read the code by
+itself: 69, the line on stderr, the command to run at login on stdout. The 0 of the trial was the exit code of `cut`
+behind a pipe. What stays is a wish: in a container with no service manager nothing starts the node again after a
+restart of the container. The Approach is now to offer a way there, or to say plainly that there is none; the Prove
+keeps the 69 and adds a node that is back after a restart of such a container, where a way exists.
+
 # T-1327: After `net join`, `podssh ssh` to a member uses `client.key`, not the member's key
 
 **Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
