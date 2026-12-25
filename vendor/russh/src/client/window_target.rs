@@ -249,3 +249,70 @@ async fn stderr_is_adjusted_under_the_same_room() {
     session.process_packet(&mut handler, &extended(id, 2 * KIB)).await.unwrap();
     assert_eq!(adjusts(&mut session), vec![(40 + id.0, 6 * KIB)]);
 }
+
+/// A marked channel of `window` bytes, its queue and its reader.
+fn read_on(session: &mut Session, window: u32) -> (ChannelId, crate::WindowReader, tokio::sync::mpsc::Receiver<crate::ChannelMsg>) {
+    let id = open(session, window);
+    let (queue, queued) = tokio::sync::mpsc::channel(100);
+    let channel = crate::channels::ChannelRef::new(queue);
+    let reader = crate::WindowReader::mark(channel.window_size().read().clone());
+    session.channels.insert(id, channel);
+    (id, reader, queued)
+}
+
+/// The channels that woke the loop, counted again as the loop does it.
+fn woken(session: &mut Session, handler: &mut Targets) -> Vec<ChannelId> {
+    let mut ids = Vec::new();
+    while let Ok(id) = session.window_wake.1.try_recv() {
+        session.count_data(handler, id, &[]).unwrap();
+        ids.push(id);
+    }
+    ids
+}
+
+#[tokio::test]
+async fn a_reader_that_stops_gets_no_window_until_it_reads() {
+    let (mut session, _, _ends) = with_channel(64 * KIB);
+    let (id, reader, _queued) = read_on(&mut session, 64 * KIB);
+    let mut handler = Targets::default();
+    handler.of.insert(id, 64 * KIB);
+    for _ in 0..4 {
+        session.process_packet(&mut handler, &data(id, 8 * KIB)).await.unwrap();
+        session.process_packet(&mut handler, &extended(id, 8 * KIB)).await.unwrap();
+    }
+    assert_eq!(adjusts(&mut session), vec![], "a whole window came, and none of it was read");
+    // Half of it read leaves the room at half the target: not under it yet.
+    reader.took(32 * KIB as usize);
+    assert_eq!(woken(&mut session, &mut handler), vec![]);
+    reader.took(8 * KIB as usize);
+    assert_eq!(woken(&mut session, &mut handler), vec![id]);
+    // 24 KiB wait still, and stay in the count of the window.
+    assert_eq!(adjusts(&mut session), vec![(40 + id.0, 40 * KIB)]);
+    reader.took(24 * KIB as usize);
+    assert_eq!(woken(&mut session, &mut handler), vec![], "one adjust wakes the loop once");
+    assert_eq!(handler.heard, 1);
+}
+
+#[tokio::test]
+async fn a_reader_that_keeps_up_has_the_window_of_one_that_is_not_marked() {
+    let (mut session, plain, _ends) = with_channel(64 * KIB);
+    let (id, reader, _queued) = read_on(&mut session, 64 * KIB);
+    let mut handler = Targets::default();
+    for channel in [plain, id] {
+        handler.of.insert(channel, 64 * KIB);
+        handler.low.insert(channel, 48 * KIB);
+    }
+    let mut seen = [Vec::new(), Vec::new()];
+    for _ in 0..40 {
+        for (at, channel) in [plain, id].into_iter().enumerate() {
+            session.process_packet(&mut handler, &data(channel, 4 * KIB)).await.unwrap();
+            if channel == id {
+                reader.took(4 * KIB as usize);
+                woken(&mut session, &mut handler);
+            }
+            seen[at].push(adjusts(&mut session).into_iter().map(|(_, bytes)| bytes).collect::<Vec<_>>());
+        }
+    }
+    assert_eq!(seen[0], seen[1]);
+    assert!(seen[0].iter().filter(|a| !a.is_empty()).count() >= 7, "{seen:?}");
+}
