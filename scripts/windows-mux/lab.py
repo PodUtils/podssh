@@ -98,7 +98,7 @@ class Lab:
         with open(d + "/sshd.conf", "w", newline="\n") as f:
             f.write("Port %d\nListenAddress 127.0.0.1\nHostKey %s/host\nAuthorizedKeysFile %s/auth\nPidFile %s/sshd.pid\n"
                     "StrictModes no\nPasswordAuthentication no\nMaxSessions %d\nMaxStartups 100\nLogLevel INFO\n"
-                    "UseDNS no\nPerSourcePenalties no\n" % (self.port, d, d, d, max_sessions))
+                    "UseDNS no\nPerSourcePenalties no\nSubsystem sftp internal-sftp\n" % (self.port, d, d, d, max_sessions))
         # Its log goes nowhere: one that nobody reads in time makes this sshd stand still, and one of -E is closed to us.
         self.sshd = subprocess.Popen([self.sshd_exe, "-D", "-e", "-f", d + "/sshd.conf"],
                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -115,6 +115,11 @@ class Lab:
             except OSError:
                 time.sleep(0.05)
         raise SystemExit("the test's sshd did not start in %s" % d)
+
+    def again(self, max_sessions):
+        """Another server in the place of the one whose job was closed."""
+        self.job = win32.Job(win32.KILL_ON_CLOSE | win32.BREAKAWAY_OK)
+        self.serve(max_sessions)
 
     def mode(self, word):
         with open(self.mode_file, "w") as f:
