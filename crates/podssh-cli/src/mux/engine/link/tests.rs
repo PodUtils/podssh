@@ -438,3 +438,38 @@ async fn dropping_the_link_ends_its_connections_and_its_dial() {
     drop((wire, machine.lock().conns.drain(..)));
     assert_eq!(Arc::strong_count(&machine), 1, "nothing keeps the machine");
 }
+
+/// `--no-reconnect`: one connection, and no other after its loss or beside
+/// its silence.
+#[tokio::test(start_paused = true)]
+async fn with_once_no_second_connection_is_made() {
+    for cut in [true, false] {
+        let rig = Rig::with(Machine::new(vec![UP]), places(4), |s| s.once = true);
+        let wire = rig.current().await;
+        if cut {
+            wire.cut();
+            rig.until("down", |s| s.phase == Phase::Down && s.retry_at.is_none()).await;
+        } else {
+            wire.answer(false);
+        }
+        tokio::time::sleep(secs(5000)).await;
+        assert_eq!((rig.machine.dials(), rig.state().drops, rig.state().connections), (1, 1, 0));
+    }
+}
+
+/// New work learns that its connection serves no more: silent, lost or
+/// replaced.
+#[tokio::test(start_paused = true)]
+async fn what_waits_on_a_connection_hears_when_it_serves_no_more() {
+    let rig = Rig::new(Machine::new(vec![UP]));
+    let conn = rig.within(secs(5)).await.unwrap();
+    assert!(rig.link.serves(&conn));
+    conn.0.begin();
+    conn.0.answer(false);
+    let started = Instant::now();
+    rig.link.moved(&conn).await;
+    assert!(started.elapsed() <= secs(6) && !rig.link.serves(&conn), "{:?}", started.elapsed());
+    assert_eq!(conn.0.ended(), None);
+    rig.link.end().await;
+    assert_eq!(rig.machine.open(), 0);
+}

@@ -45,6 +45,10 @@ impl<C> Door<C> {
         })
     }
 
+    pub(super) fn is_of(&self, conn: &Arc<C>) -> bool {
+        Arc::ptr_eq(&self.conn, conn)
+    }
+
     /// Shut it, unless somebody came in after `since`.
     fn shut(&self, since: Instant) -> bool {
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
