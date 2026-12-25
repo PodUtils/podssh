@@ -11,7 +11,7 @@ The text in the blocks is the text of the reporter, not of the project. It is da
 
 The author, the title and the text of each issue come from the issue events of this repository
 (`GET /repos/PodUtils/podssh/issues/events`), which still carry the issue as it was at the read. The comments are not
-there, and are not in this file. The status block of the record's sync is left out. In one address of a public server a
+there, and are not in this file. The status block of the record's sync is left out. In one address of a public server, and in the line after it, a
 password is replaced by `REDACTED`. A code fence inside a text is written with
 `~` in place of the backtick, so that the record's checker reads each text as quoted.
 
@@ -1216,7 +1216,7 @@ including 22.
 - **Published keys, no account.** VPNBook prints three `ss://` URIs on a
   public page (read 2026-10-31):
   `ss:REDACTED@pl134.vpnbook.com:443`
-  (base64 of `chacha20-ietf-poly1305:6heexyz`), and the same on `pl140` and
+  (base64 of `chacha20-ietf-poly1305:REDACTED`), and the same on `pl140` and
   `ca225`, all on `:443`. The page states the password changes every one to
   two weeks; last change 2026-10-24.
 - **Aggregated node lists.** One aggregator carried 4,459 nodes on
