@@ -62,29 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1223 entries: 8 open, 18 partial, 24 blocked, 1173 done.**
-**1214 entries: 2 open, 18 partial, 24 blocked, 1170 done.**
-**1201 entries: 2 open, 18 partial, 24 blocked, 1157 done.**
+**1249 entries: 34 open, 18 partial, 24 blocked, 1173 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 1 | 4 | 6 | 163 | 174 |
-| P2 | 4 | 11 | 7 | 451 | 473 |
+| P1 | 13 | 4 | 6 | 163 | 186 |
+| P2 | 18 | 11 | 7 | 451 | 487 |
 | P3 | 3 | 3 | 11 | 555 | 572 |
-| **All** | 8 | 18 | 24 | 1173 | 1223 |
-| P1 | 1 | 4 | 6 | 163 | 174 |
-| P2 | 4 | 11 | 7 | 451 | 473 |
-| P3 | 3 | 3 | 11 | 555 | 572 |
-| **All** | 8 | 18 | 24 | 1173 | 1223 |
-| P1 | 1 | 4 | 6 | 163 | 174 |
-| P2 | 4 | 11 | 7 | 451 | 473 |
-| P3 | 3 | 3 | 11 | 555 | 572 |
-| **All** | 8 | 18 | 24 | 1173 | 1223 |
-| P1 | 1 | 4 | 6 | 163 | 174 |
-| P2 | 4 | 11 | 7 | 451 | 473 |
-| P3 | 3 | 3 | 11 | 555 | 572 |
-| **All** | 8 | 18 | 24 | 1173 | 1223 |
+| **All** | 34 | 18 | 24 | 1173 | 1249 |
 
 ## Entries
 
@@ -1313,3 +1299,29 @@ repository and CI).
 | [T-1290](ws.md) | P3 | S | M10 | chore | open | The smaller lines of the twelfth outside pass on the relay's roads |
 | [T-1291](repo.md) | P3 | S | M10 | chore | open | The smaller lines of the twelfth outside pass on files and sessions |
 | [T-1292](ssh.md) | P2 | M | M10 | feature | done | A pinned SSH connection over a program named on the command line |
+| [T-1293](multi.md) | P1 | S | M10 | defect | open | `mux exec` on Windows hangs when a command reads and writes much at once |
+| [T-1294](multi.md) | P1 | S | M10 | defect | open | `mux exec` takes two round trips for each command: session channels are not opened ahead |
+| [T-1295](multi.md) | P2 | M | M10 | feature | open | `mux exec` refuses the eleventh command at once: more commands than `MaxSessions` are not served |
+| [T-1296](multi.md) | P1 | L | M10 | feature | open | The mux ends with its connection: it does not connect again by itself |
+| [T-1297](multi.md) | P1 | L | M10 | feature | open | On Windows only `mux exec` can use a mux: a local SSH endpoint gives it to stock `ssh`, `scp`, `sftp` and `git` |
+| [T-1298](multi.md) | P1 | M | M10 | feature | open | `mux forward` has no `-R`: no standing reverse tunnels on the one connection |
+| [T-1299](terminal.md) | P2 | M | M10 | feature | open | `--predict` does nothing against a stock sshd, and without `-v` says nothing |
+| [T-1300](ssh.md) | P1 | M | M10 | feature | open | Merge the `exec:` proxy road, and let an ssh_config file use it after consent |
+| [T-1301](multi.md) | P1 | L | M10 | feature | open | The mux does not live as long as the user is signed in: no start at sign-in, no hand-over to a new version |
+| [T-1302](multi.md) | P2 | M | M10 | feature | open | The state of the mux is not readable by a program: no `--json` for status and tunnels |
+| [T-1303](multi.md) | P2 | M | M10 | feature | open | The mux has no second way to a machine when the first one fails |
+| [T-1304](multi.md) | P2 | S | M10 | feature | open | A new machine under an old name keeps the old connection and pin of the mux |
+| [T-1305](multi.md) | P1 | L | M10 | feature | open | A command does not survive a broken connection: no id, no attach, no result later |
+| [T-1306](multi.md) | P2 | M | M10 | feature | open | Long jobs cannot all be started, listed, read and stopped in a form a program reads |
+| [T-1307](ssh.md) | P2 | M | M10 | feature | open | A script or input does not reach the machine unchanged from each shell, with limits and one JSON result |
+| [T-1308](multi.md) | P2 | S | M10 | feature | open | `each` has no time limit for a host or for the whole run, and no input |
+| [T-1309](copy.md) | P2 | M | M10 | measurement | open | Copies use one stream unless `--parallel` is given, and no measurement compares them |
+| [T-1310](multi.md) | P2 | M | M10 | feature | open | No events for a program: a lost or restarted machine and its tunnels are said nowhere |
+| [T-1311](multi.md) | P2 | L | M10 | feature | open | Only `mux` uses the warm connection: `job`, `each`, `run`, `cp`, `sftp` and MCP log in each time |
+| [T-1312](ssh.md) | P2 | M | M10 | defect | open | A reader that stops on one channel stalls the whole connection (russh client) |
+| [T-1313](serve.md) | P1 | L | M10 | feature | open | `podssh console`: a browser terminal over the tailnet, behind `tailscale serve` |
+| [T-1314](serve.md) | P1 | L | M10 | feature | open | `podssh console /rdp`: browser RDP through RDCleanPath to the machine's own RDP server |
+| [T-1315](relay.md) | P2 | M | M10 | defect | open | The relay role's DERP road drops packets (`queue_full`) and a reader waits behind its writer |
+| [T-1316](repo.md) | P2 | S | M10 | chore | open | Native development setup does not say which profile it made, nor fail when `--dev-tools` cannot install |
+| [T-1317](relay.md) | P1 | S | M10 | defect | open | The public middleware runs a commit that is in no branch: the Split-HTTP road cannot be built again |
+| [T-1318](ssh.md) | P1 | M | M10 | defect | open | russh 0.65.4 is behind eleven advisories: move to 0.67.1 with ssh-key 0.7.1 |

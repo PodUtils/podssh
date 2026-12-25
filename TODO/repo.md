@@ -9643,3 +9643,32 @@ Each line made true, or the manual moved to the code where the code is right; it
 ## Prove
 
 `cargo test -p podssh-cli --lib` and the CLI tests of each item (`--test each`, `--test job`, `--test cp`, `--test sftp`, `--test run`).
+
+# T-1316: Native development setup does not say which profile it made, nor fail when `--dev-tools` cannot install
+
+**Source:** GitHub #445 (2026-12-11)
+**Category:** chore
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+Session start runs the native setup without `--dev-tools`. With it, a missing APT right can skip packages with no
+clear failure, and the script still says the toolchain is ready.
+
+## Premise
+
+- Session start calls `cloud-setup.sh --native` (`scripts/session-start.sh:169`).
+- The dev-tools step collects missing packages (`scripts/cloud-native.sh:78`).
+
+## Approach
+
+Report the chosen profile and what was verified. After `--dev-tools`, check the musl target, the compiler and the
+tools, and fail with a line that says what to do. Name the optional prerequisites.
+
+## Prove
+
+A run with no APT or sudo and `--dev-tools` fails with the missing names; a run that installed all reports each
+verified tool; the static smoke build has no PT_INTERP and no DT_NEEDED.
