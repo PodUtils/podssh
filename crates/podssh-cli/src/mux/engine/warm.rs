@@ -22,7 +22,7 @@ use super::replayed::Replayed;
 use super::{exec, status};
 use crate::exitmap::sysexits::EX_USAGE;
 use crate::mux::frame::{self, Frames, Kind, Op};
-use crate::ssh::resolve::Resolved;
+use crate::ssh::resolve::{Resolved, Transport};
 
 /// No other machine to share the dials with: a mux with no home.
 pub(in crate::mux) struct Alone;
@@ -56,6 +56,17 @@ fn pin(ways: &[Resolved]) -> Option<String> {
     ways.first().and_then(|way| way.options.host_key_fingerprints.first().cloned())
 }
 
+/// The program of a way ends a little before the limit of the whole dial, so
+/// that its last line is in the reason.
+fn within(mut ways: Vec<Resolved>, settings: &Settings) -> Vec<Resolved> {
+    for way in &mut ways {
+        if let (Transport::Exec(program), false) = (&mut way.transport, settings.dial_limit.is_zero()) {
+            program.limit = program.limit.min(settings.dial_limit.mul_f64(0.98));
+        }
+    }
+    ways
+}
+
 impl Warm {
     /// Start to connect to the machine `name` over `ways`, the first one
     /// first, on the runtime of the caller; it returns at once.
@@ -69,7 +80,7 @@ impl Warm {
         let bind = ways.first().map_or(Bind { gateway_ports: false, unlink: false }, bind_of);
         let set = Mutex::new((settings.clone(), pin(&ways)));
         let name = settings.name.clone();
-        let link = Link::start(Warmer { ssh: SshDialer::new(ways), ahead }, settings, slots);
+        let link = Link::start(Warmer { ssh: SshDialer::new(within(ways, &settings)), ahead }, settings, slots);
         let pool = Arc::new(Pool::new(link, &name, &log));
         let watched = pool.clone();
         let routes = tokio::spawn(async move { follow_routes(&watched.link).await }).abort_handle();
@@ -122,6 +133,10 @@ impl Warm {
         }
     }
 
+    pub(in crate::mux) fn name(&self) -> &str {
+        &self.name
+    }
+
     pub(in crate::mux) fn watch(&self) -> watch::Receiver<State> {
         self.pool.link.watch()
     }
@@ -154,6 +169,7 @@ impl Warm {
     #[allow(dead_code)] // The process of a home does it.
     pub(in crate::mux) fn change(&self, ways: Vec<Resolved>, settings: Settings, drop_now: bool) {
         *self.set.lock().unwrap_or_else(PoisonError::into_inner) = (settings.clone(), pin(&ways));
+        let ways = within(ways, &settings);
         self.pool.link.set(settings);
         self.pool.link.change(Warmer { ssh: SshDialer::new(ways), ahead: self.ahead }, drop_now);
     }

@@ -30,7 +30,7 @@ core: the handshake, a host key that does not change, and key authentication.
   `crates/podssh-ssh/Cargo.toml:15` has it. `run_stream` serves one
   connection over any stream, as `crates/podssh-ssh/src/run.rs:36-41` does.
   To reuse: `crates/podssh-ssh/src/keygen.rs:78-174` (a key, mode 0600, never
-  over a file), `crates/podssh-ssh/src/known_hosts.rs:276-281` (a key line),
+  over a file), `crates/podssh-ssh/src/known_hosts.rs:280-285` (a key line),
   `crates/podssh-relay/src/cache/dirs.rs:136-241` (the directories).
 
 ## Approach
@@ -250,7 +250,7 @@ and stderr apart, and an environment that a cage can give.
    `pre_exec`); the working directory `HOME` when it exists, else `/`.
 4. Environment: see Decision. `env` requests: only names that match
    `--accept-env PATTERN` (default `LANG`, `LC_*`), with the wildcard of
-   `crates/podssh-ssh/src/known_hosts.rs:320-343`. Never `LD_*`, `PATH`,
+   `crates/podssh-ssh/src/known_hosts.rs:324-347`. Never `LD_*`, `PATH`,
    `HOME`, `SHELL`, `ENV`, `BASH_ENV` or `IFS`, whatever the pattern.
 5. Output: stdout as data and stderr as extended data 1, through each
    channel's writer (T-118). After the child exits, read its pipes to their
@@ -1240,7 +1240,7 @@ so a key with limits cannot be used at all.
   OpenSSH's `authorized_keys` options are the format that users know
   (sshd(8), section "AUTHORIZED_KEYS FILE FORMAT").
 - Read: the patterns of `from=` are those of `known_hosts`, which
-  `crates/podssh-ssh/src/known_hosts.rs:284-307` matches (negation included).
+  `crates/podssh-ssh/src/known_hosts.rs:288-311` matches (negation included).
 - Read: on the reverse road, serve does not know the client's address: the
   stream comes from the relay (`docs/relay.md:890-914`).
 - Read in the reports of GitHub #21 and #18, not verified here: agent-ssh-cli
@@ -1348,7 +1348,7 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
   (crates/podssh-ssh/src/server/), so the draft starts on it.
 - Premise item 1 holds: `crates/podssh-ssh/src/server/authorized.rs` counted each line with options
   and used none of them ("T-114 reads them").
-- Premise item 2 holds at `crates/podssh-ssh/src/known_hosts.rs:284-307`, but `from=` does not reuse
+- Premise item 2 holds at `crates/podssh-ssh/src/known_hosts.rs:288-311`, but `from=` does not reuse
   `matches`: that function matches host names with no CIDR block (a `from=` pattern may be one) and
   reads hashed names (a `from=` list has none). The draft matches with the same `wildcard` and a
   block of its own (`crates/podssh-ssh/src/server/rules.rs`).
@@ -2124,7 +2124,7 @@ example, a notice that the host is a sandbox that expires.
 - Read: a cage may have no `/etc/motd` and no `/var`
   (`docs/target-environment.md:16-29`); serve reads only what exists.
 - Read: podssh already makes server text safe for a terminal:
-  `crates/podssh-ssh/src/handler.rs:212-215` uses `podssh_ws::text::multi_line`.
+  `crates/podssh-ssh/src/handler.rs:211-214` uses `podssh_ws::text::multi_line`.
 - Read in the report of GitHub #19, not verified here: ssh-obi prints the
   MOTD before the login shell and honours `~/.hushlogin`.
 
@@ -2187,8 +2187,8 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
 `docs/decisions.md`) released the holds, and T-107 to T-112 go by their priority
 (`TODO/PROGRESS.md`, "The holds are released"). The Start condition is the list of entries alone.
 
-2026-11-24 (draft). The Premise's citation of `crates/podssh-ssh/src/handler.rs:212-215` has moved:
-`podssh_ws::text::multi_line` is at `crates/podssh-ssh/src/handler.rs:224` (`auth_banner`). The
+2026-11-24 (draft). The Premise's citation of `crates/podssh-ssh/src/handler.rs:211-214` has moved:
+`podssh_ws::text::multi_line` is at `crates/podssh-ssh/src/handler.rs:223` (`auth_banner`). The
 Approach's "the line discipline of T-111" is one of three ttys of serve now: the tty that serve
 answers (T-776, T-777) takes the text too (Decision). The flag's row is in
 `crates/podssh-cli/src/flags/serve.rs`, which `flags.rs` includes.
@@ -2365,8 +2365,8 @@ with no privileges needs a way that the host allows, found by a probe.
 ## Premise
 
 - Read: podssh never assumes a tool or a privilege; it starts a program only
-  when a probe found it (`AGENTS.md:417-470`).
-- Read: a credential never goes on argv or into output (`AGENTS.md:360-365`).
+  when a probe found it (`AGENTS.md:416-469`).
+- Read: a credential never goes on argv or into output (`AGENTS.md:359-364`).
   The command line of a unit file is argv, so it must hold no token.
 - Read in the reports of GitHub #20 and #18, not verified here: tty7, zuko
   and iroh-ssh install services, and iroh-ssh adds a firewall rule (which
@@ -2501,7 +2501,7 @@ own scope; serve does nothing like it.
 ## Premise
 
 - Read: podssh must not assume systemd, and starts a program only when a probe
-  found it (`AGENTS.md:417-470`, `docs/target-environment.md:116-118`).
+  found it (`AGENTS.md:416-469`, `docs/target-environment.md:116-118`).
 - Read: T-110 and T-111 start each child with `setsid`, in serve's cgroup.
 - Read in the report of GitHub #19, not verified here: ssh-obi moves its pty
   children into a transient scope when systemd is there, and works without
@@ -2579,7 +2579,7 @@ request. The operator holds them (Q32, `docs/decisions.md`), so this entry waits
 becomes a hold of the child between its fork and its exec while `busctl --user call
 org.freedesktop.systemd1 ... StartTransientUnit` moves its pid into `podssh-serve-PID-N.scope`;
 the scope keeps the child's process tree, and `setsid` and the controlling tty work as before, as
-item 2 asks. The Premise's `AGENTS.md:417-470` is section 5's rules 1 to 3 (probe at run time, one
+item 2 asks. The Premise's `AGENTS.md:416-469` is section 5's rules 1 to 3 (probe at run time, one
 connection, no helper but a program that a probe found); `busctl` is such a program.
 
 ## Done
@@ -2888,7 +2888,7 @@ a VM with no sshd, or on a network that lets only port 443 in. Without
   when the user asks for it and a probe at run time allows the bind. The
   default is loopback and AF_UNIX; the user can set the address and can turn
   listening off. The rules still say that podssh never listens
-  (`AGENTS.md:419-447`, `docs/architecture.md:301-318`).
+  (`AGENTS.md:418-446`, `docs/architecture.md:301-318`).
 - Read: russh has the listener: `Server::run_on_socket` and `run_on_address`
   (`Eugeny/russh:russh/src/server/mod.rs`, lines 900-1010 at `22c3b88`). doctor binds a
   TCP and an AF_UNIX socket to test the host, listens once on each, and closes them at once
@@ -2914,7 +2914,7 @@ a VM with no sshd, or on a network that lets only port 443 in. Without
 5. Later step: SSH and TLS on one port. Read the first bytes: `SSH-2.0-` goes
    to SSH; a TLS ClientHello (0x16) is refused.
 6. Same commit: the flags, the manual, `docs/cli.md`, and the rules in
-   `AGENTS.md:419-447` and `docs/architecture.md:301-318`, which then name this
+   `AGENTS.md:418-446` and `docs/architecture.md:301-318`, which then name this
    exception and the ruling.
 
 ## Decision
@@ -9869,3 +9869,64 @@ to COORD-169).
 ## Prove
 
 `cargo test -p podssh-cli --test derp_road` (`derp_bound`): a stopped node with one server, the time and the line.
+
+# T-1313: `podssh console`: a browser terminal over the tailnet, behind `tailscale serve`
+
+**Source:** GitHub #442 (2026-12-10)
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** L
+**Status:** open
+
+## Problem
+
+Nothing in podssh serves a terminal to a browser. The owner asks for SSH in a browser over the tailnet, with no
+client install, sessions that survive a browser crash, and no public listener or TLS code of podssh's own.
+
+## Premise
+
+- `pipe ws-listen:` refuses each request with an `Origin` (`crates/podssh-cli/src/man/notes_pipe.rs:72`); that stays right for it.
+- `--cover` refuses a file over 1 MiB (`crates/podssh-cli/src/pipe/cover.rs:22`).
+
+## Approach
+
+As the issue gives it: a listener on a Unix socket or loopback behind `tailscale serve`; identity from its headers
+checked by `whois`; an exact `Origin` check; single-use tickets; a `/term` WebSocket to tmux, ConPTY or a kept session
+of `podssh serve`, resumed by byte count; static files with pinned hashes and no 1 MiB cap. The shared wire pieces are
+asked of podcrates (PodUtils/podcrates#337). The issue lists the edge cases and the docs.
+
+## Prove
+
+As the issue's acceptance: a forged identity header, a replayed ticket, a foreign `Origin` and a tagged source are
+refused; after a killed browser the tmux screen is back within 2 s; a live run against real `tailscale serve`.
+
+# T-1314: `podssh console /rdp`: browser RDP through RDCleanPath to the machine's own RDP server
+
+**Source:** GitHub #443 (2026-12-10)
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** L
+**Status:** open
+
+## Problem
+
+The browser console has no RDP. The owner asks for RDP in the browser to the machine's own RDP server over the
+tailnet, with nothing typed.
+
+## Premise
+
+- No crate or command of podssh speaks RDCleanPath.
+- The console that it extends is not built (T-1313).
+
+## Approach
+
+As the issue gives it: `/rdp` of the console reads the RDCleanPath request, ignores the client's destination, dials
+only the local port, terminates TLS with a pinned certificate, and splices. A one-time credential for each attach. The
+codec crate is asked of podcrates (PodUtils/podcrates#336). Frame pacing is optional and measured before a default.
+
+## Prove
+
+As the issue's acceptance, after T-1313: a request with a foreign destination dials the local port only; a changed
+server certificate is refused; a live run against Windows Server and xrdp. Run with `cargo test -p podssh-cli`.

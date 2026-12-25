@@ -9,6 +9,8 @@ use clap::ArgMatches;
 pub struct SshArgs {
     /// `[user@]host`, `host:port` or `ssh://[user@]host[:port]`.
     pub destination: Option<String>,
+    /// Internal to a keyed mux master on Unix.
+    pub mux_key: Option<String>,
     /// The remote command, one word per argument (joined with spaces, as
     /// OpenSSH does).
     pub command: Vec<String>,
@@ -367,6 +369,7 @@ impl SshArgs {
         expect.sort_by_key(|(i, ..)| *i);
         SshArgs {
             destination: one("destination"),
+            mux_key: None,
             command: many("remote-command"),
             port: one("port"),
             login: one("login-name"),

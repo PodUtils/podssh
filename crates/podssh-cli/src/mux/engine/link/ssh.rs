@@ -22,8 +22,9 @@ use tokio::time::Instant;
 
 use self::wire::{Cut, Wire};
 use super::{BoxFuture, Conn, DialFailed, Dialer, Link, Took};
-use crate::ssh::resolve::Resolved;
-use crate::ssh::transport::DirectProxy;
+use crate::ssh::dial_program::{self, Said};
+use crate::ssh::resolve::{Resolved, Transport};
+use crate::ssh::transport::{DirectProxy, Reached};
 use crate::ssh::{node_roads, route_watch, transport, window};
 
 /// How long the goodbye to the server may take before the transport is cut.
@@ -63,6 +64,9 @@ pub(crate) struct SshDialer {
     ways: Vec<Resolved>,
     /// A login worked: from then on nobody may be there to answer a question.
     known: AtomicBool,
+    /// A dial began: what the program of a later one says is shown only where
+    /// it is news.
+    tried: AtomicBool,
     /// The last failure that the log said, so that a machine that is away for
     /// a day is one line.
     said: Mutex<String>,
@@ -81,7 +85,7 @@ impl SshDialer {
                 hop.keepalive_interval = None;
             }
         }
-        SshDialer { ways, known: AtomicBool::new(false), said: Mutex::default() }
+        SshDialer { ways, known: AtomicBool::new(false), tried: AtomicBool::new(false), said: Mutex::default() }
     }
 }
 
@@ -123,13 +127,16 @@ impl Dialer for SshDialer {
 impl SshDialer {
     async fn try_(&self, way: usize, scope: Scope) -> Result<SshConn, DialFailed> {
         let mut resolved = self.ways[way].clone();
-        if self.known.load(Ordering::SeqCst) {
+        let known = self.known.load(Ordering::SeqCst);
+        if known {
             resolved.options.set_batch_mode();
         }
         let lines = Lines::default();
         let log = log_of(&resolved, &lines);
-        match dial(&resolved, scope, &log, lines).await {
+        let program = Said::new(!self.tried.swap(true, Ordering::SeqCst));
+        match dial(&resolved, scope, &log, lines, (&program, known)).await {
             Ok(conn) => {
+                program.show();
                 self.known.store(true, Ordering::SeqCst);
                 self.said.lock().unwrap_or_else(PoisonError::into_inner).clear();
                 Ok(conn)
@@ -137,6 +144,7 @@ impl SshDialer {
             Err((failed, unsaid)) => {
                 let mut said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
                 if *said != failed.text {
+                    program.show();
                     unsaid.iter().for_each(|line| log.error(line));
                     said.clone_from(&failed.text);
                 }
@@ -151,18 +159,30 @@ type Failed = (DialFailed, Vec<String>);
 
 /// The road, then the login of each hop, as `job::far::connect` makes them,
 /// with the kind of each failure kept.
-async fn dial(resolved: &Resolved, scope: Scope, log: &Arc<Log>, lines: Lines) -> Result<SshConn, Failed> {
+async fn dial(
+    resolved: &Resolved,
+    scope: Scope,
+    log: &Arc<Log>,
+    lines: Lines,
+    (said, known): (&Said, bool),
+) -> Result<SshConn, Failed> {
     let started = Instant::now();
-    let reached = node_roads::reach_any(resolved, log).await.map_err(|not| {
-        let unsaid = not.lines.clone();
-        (failed::road(not, lines.take()), unsaid)
-    })?;
+    let reached = match &resolved.transport {
+        Transport::Exec(program) => dial_program::dial(program, said.clone())
+            .await
+            .map(|dialed| Reached::plain(dialed.stream))
+            .map_err(|failed| (failed::program(&failed, known), vec![failed.line()]))?,
+        _ => node_roads::reach_any(resolved, log).await.map_err(|not| {
+            let unsaid = not.lines.clone();
+            (failed::road(not, lines.take()), unsaid)
+        })?,
+    };
     let dialed = started.elapsed();
     let mut options = window::on(&resolved.options, window::road(&resolved.transport, &reached));
     options.direct_road |= reached.direct;
     let first = options.jump.first().unwrap_or(&options.destination);
     let target = podssh_ws::dial::authority(&first.host, first.port);
-    let ends = Ends { relay: reached.relay, proxy: reached.direct_proxy, target };
+    let ends = Ends { relay: reached.relay, proxy: reached.direct_proxy, program: said.clone(), target };
     transport::keep(reached.layer);
     let wire = Wire::new();
     // A login that is given up leaves nothing behind that waits for a
@@ -190,6 +210,8 @@ async fn dial(resolved: &Resolved, scope: Scope, log: &Arc<Log>, lines: Lines) -
 struct Ends {
     relay: Option<RelayStatus>,
     proxy: Option<DirectProxy>,
+    /// What the program of the way says; nothing on another road.
+    program: Said,
     target: String,
 }
 

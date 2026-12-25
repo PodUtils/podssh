@@ -183,12 +183,12 @@ leave a short or wrong file under the destination's name.
 ## Approach
 
 1. `CpArgs` in a new module crates/podssh-cli/src/cp/, read as `SshArgs` is
-   (`crates/podssh-cli/src/ssh/args.rs:316-478`). An operand is remote when a
+   (`crates/podssh-cli/src/ssh/args.rs:318-481`). An operand is remote when a
    `:` comes before any `/`; on Windows, `C:\x` is local. Fewer than two
    operands, or none remote, exit 64.
 2. Build an `SshArgs` (host, `-P` as the port, `-i`, `-o`) for
    `crate::ssh::resolve::resolve`
-   (`crates/podssh-cli/src/ssh/resolve.rs:78-491`), so `-F` follows the rule
+   (`crates/podssh-cli/src/ssh/resolve.rs:78-498`), so `-F` follows the rule
    of `ssh`. Add `-o`, `-J`, `-v`, `-q` and the relay rows of `ssh`
    (`--relay-host`, `--relay-addr`, `--ca-file`, `--direct`) to `CP_FLAGS`.
 3. Split `crates/podssh-cli/src/ssh/mod.rs` lines 73-151 at `6483366` so that the relay (with
@@ -503,7 +503,7 @@ GitHub #17 measured one drop (`1011`) in 180 short sessions from one edge
 2. Within a run: after a relay close, a lost connection or a failed
    request, open a new session (T-137's path) and continue at the offset.
    Check first that the host key is the one of the first session (pin it in
-   memory, `crates/podssh-ssh/src/handler.rs:166-210`), and that the source's
+   memory, `crates/podssh-ssh/src/handler.rs:166-209`), and that the source's
    size and mtime are the same; else start over and say so.
 3. Invariant: the attempts are bounded. At most 5 in a row with no new
    acknowledged byte, with `podssh_relay::open::backoff`
@@ -6539,3 +6539,32 @@ through `gone::next`); `crates/podssh-cli/tests/sftp_resume.rs` (`recorded`). Me
 728 passed; `cargo test -p podssh-cli --test sftp_resume` 5, and the `cp_*`, `edit_args`, `scp_args`, `sftp_batch` and
 `sftp_near_cap` targets passed; clippy clean. Under load, before: the break test hung to 75 in 1 of 16 and 1 of 24 runs
 (eight at once), the put test failed 7 of 12 (the suite four at once); after: 0 of 32 and 0 of 12.
+
+# T-1309: Copies use one stream unless `--parallel` is given, and no measurement compares them
+
+**Source:** dot-bridge's needs, 2026-12-25 (S17), no issue
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A large file goes in one stream unless `--parallel` is given. Five tries with no new byte end a copy, so a break of
+minutes can end it. Nothing measures several streams against one.
+
+## Premise
+
+- `--parallel K` takes 1 to 16 (`crates/podssh-cli/src/cp/resume.rs:74`), and with none a large file is one stream
+  (`crates/podssh-cli/src/cp/resume.rs:79`).
+- `TRIES` is 5 (`crates/podssh-cli/src/cp/resume.rs:36`, `crates/podssh-cli/src/cp/session.rs:282`).
+
+## Approach
+
+Measure one stream against several through a delayed path. Choose the default from the numbers, and let the retry
+limit be a time that is a setting.
+
+## Prove
+
+A measurement in `docs/STATUS.md`: several streams beside one, up and down. A copy goes on after a break of 45 s.

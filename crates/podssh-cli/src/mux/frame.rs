@@ -210,7 +210,11 @@ pub enum Op {
 
 /// The request's line.
 pub fn request(op: &Op) -> Vec<u8> {
-    let value = match op {
+    request_value(op).to_string().into_bytes()
+}
+
+pub fn request_value(op: &Op) -> Value {
+    match op {
         Op::Check => json!({"schema": SCHEMA, "op": "check"}),
         Op::Status => json!({"schema": SCHEMA, "op": "status"}),
         Op::Stop => json!({"schema": SCHEMA, "op": "stop"}),
@@ -235,8 +239,7 @@ pub fn request(op: &Op) -> Vec<u8> {
             let op = if *add { "forward-add" } else { "forward-rm" };
             json!({"schema": SCHEMA, "op": op, "flag": flag, "spec": given})
         }
-    };
-    value.to_string().into_bytes()
+    }
 }
 
 /// A request as the daemon reads it, or why it cannot.

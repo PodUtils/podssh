@@ -77,6 +77,10 @@ pub async fn connect(path: &Path) -> Result<MuxClient, Unreached> {
 }
 
 impl MuxClient {
+    pub fn binding(&self) -> Option<&str> {
+        self.extensions.iter().find(|(k, _)| k == super::proto::BINDING_EXT).map(|(_, v)| v.as_str())
+    }
+
     /// Whether the master offers frames (T-303): a podssh master of this
     /// release or later; OpenSSH's offers none.
     pub fn offers_frames(&self) -> bool {

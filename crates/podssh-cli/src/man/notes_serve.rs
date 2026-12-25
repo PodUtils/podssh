@@ -13,7 +13,8 @@
 pub const SERVE: &[&str] = &[
     "podssh serve --stdio is an SSH server for one connection on stdin and stdout, as sshd -i, and nothing \
      listens. OpenSSH's ssh reaches it through its ProxyCommand, on this host or at the other end of any pipe. \
-     podssh ssh runs no ProxyCommand. It reaches a serve on this host through serve --listen (below), as \
+     podssh ssh can start a program with -o ProxyCommand=exec:PROGRAM on the command line and a strict host key file. \
+     It can also reach a local server through serve --listen (below), as \
      podssh ssh --direct -p 2222 user@127.0.0.1, or through serve NAME as node://NAME. \
      It runs as the user that started it, with no passwd entry, setgroups or chroot. At its \
      start it gives up each capability of the process, before it reads a file; a capability that stays is \
@@ -420,6 +421,12 @@ pub fn kept_file() -> (Vec<String>, String) {
 #[cfg(test)]
 mod tests {
     use podssh_ssh::server::algorithms;
+
+    #[test]
+    fn stdio_explains_the_command_line_proxy() {
+        let note = super::SERVE.iter().find(|n| n.starts_with("podssh serve --stdio")).expect("the note");
+        assert!(note.contains("-o ProxyCommand=exec:PROGRAM") && note.contains("command line"), "{note}");
+    }
 
     /// The note of -R names the server's cap on forwards (T-123), so that
     /// the two cannot part.

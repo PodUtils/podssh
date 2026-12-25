@@ -18,7 +18,7 @@ mod throughput_harness;
 
 use std::io::Write;
 use std::net::{IpAddr, TcpListener, UdpSocket};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -117,18 +117,9 @@ fn sixteen(addr: IpAddr) -> Option<String> {
     Some(format!("{a}.{b}.0.0/16"))
 }
 
-/// A scratch directory that goes when the test ends.
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 #[test]
 fn the_owner_lists_routes_of_an_exit_alone_and_auto_is_no_member_s_name() {
-    let scratch = Scratch(throughput_harness::scratch("exit-routes-refusals"));
+    let scratch = throughput_harness::scratch("exit-routes-refusals");
     let home = &scratch.0;
     let doc = home.join("net.doc");
     let owner = home.join("owner");

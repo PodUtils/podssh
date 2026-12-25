@@ -127,6 +127,7 @@ pub fn check(args: &SshArgs, resolved: &Resolved) -> Result<(), Refusal> {
     }
     let other = match &resolved.transport {
         Transport::Shadowsocks { .. } => return Ok(()),
+        Transport::Exec(_) => "ProxyCommand exec:",
         Transport::Direct => "--direct",
         Transport::Relay { .. } => "the relay",
         Transport::Forwarder { .. } => "the forwarders",

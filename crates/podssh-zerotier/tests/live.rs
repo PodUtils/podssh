@@ -7,6 +7,7 @@
 //! ad-hoc network of one port, and a TCP connection between them carries
 //! 64 KiB each way. With `PODSSH_ZT_LIVE_PLANT=other`, the second member
 //! joins another network, and the run must fail.
+#![cfg(unix)]
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};

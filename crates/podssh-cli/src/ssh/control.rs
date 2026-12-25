@@ -135,6 +135,7 @@ impl Command {
 /// The connection sharing of a run.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Plan {
+    pub mux_key: Option<String>,
     pub mode: Mode,
     /// The socket, its tokens expanded; `None` for none or `none`.
     pub path: Option<PathBuf>,
@@ -180,7 +181,14 @@ pub fn plan(args: &SshArgs, settings: &Settings, expand: Expand) -> Result<Plan,
                     each run is one connection there"
             .into());
     }
-    Ok(Plan { mode, path, persist: settings.control_persist.unwrap_or_default(), command, ahead: args.sessions_ahead })
+    Ok(Plan {
+        mux_key: args.mux_key.clone(),
+        mode,
+        path,
+        persist: settings.control_persist.unwrap_or_default(),
+        command,
+        ahead: args.sessions_ahead,
+    })
 }
 
 #[cfg(unix)]

@@ -59,15 +59,6 @@ fn service(word: &'static str) -> (u16, Arc<AtomicUsize>) {
     (port, count)
 }
 
-/// Removes a scratch directory, with its keys, however the test ends.
-struct Gone(PathBuf);
-
-impl Drop for Gone {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 /// The file that a line of `add` names, between its parentheses.
 fn named_file(line: &str) -> PathBuf {
     let inside = line.split_once(" (").and_then(|(_, rest)| rest.split_once(')')).map(|(path, _)| path);
@@ -76,9 +67,8 @@ fn named_file(line: &str) -> PathBuf {
 
 #[test]
 fn share_changes_the_node_s_file_and_refuses_as_the_manual_says() {
-    let home = throughput_harness::scratch("share-cli");
-    let _gone = Gone(home.clone());
-    let podssh = |args: &[&str]| ran(&mut podssh_in(&home, args));
+    let home = &throughput_harness::scratch("share-cli").0;
+    let podssh = |args: &[&str]| ran(&mut podssh_in(home, args));
     // Usage errors, 64, before anything is read.
     for (args, says) in [
         (&["share"][..], "missing SUBCOMMAND"),
@@ -137,25 +127,24 @@ fn share_changes_the_node_s_file_and_refuses_as_the_manual_says() {
     assert_eq!((rc, out.as_str()), (0, "ssh\t127.0.0.1:22\n"), "{err}");
     // A cache that keeps no file holds no share: the file of --shares does.
     let (rc, _, err) =
-        ran(podssh_in(&home, &["share", "add", "web=127.0.0.1:1", "--node", "lab"]).env("PODSSH_CACHE_DIR", "none"));
+        ran(podssh_in(home, &["share", "add", "web=127.0.0.1:1", "--node", "lab"]).env("PODSSH_CACHE_DIR", "none"));
     assert!(rc == 78 && err.contains("--shares FILE"), "{rc} {err}");
 }
 
 #[test]
 fn the_net_lists_each_member_s_shares_as_its_owner_wrote_them() {
-    let home = throughput_harness::scratch("share-net");
-    let _gone = Gone(home.clone());
+    let home = &throughput_harness::scratch("share-net").0;
     let dir = home.join("private");
     podssh_relay::cache::private_dir(&dir).unwrap();
     let owner = dir.join("owner");
     let keygen = ["keygen", "-q", "-t", "ed25519", "-N", "", "-f", owner.to_str().unwrap()];
-    let (rc, _, err) = ran(&mut podssh_in(&home, &keygen));
+    let (rc, _, err) = ran(&mut podssh_in(home, &keygen));
     assert_eq!(rc, 0, "podssh keygen: {err}");
     let doc = dir.join("net.doc");
     let net = |args: &[&str]| {
         let mut words = args.to_vec();
         words.extend(["--owner-key", owner.to_str().unwrap()]);
-        ran(podssh_in(&home, &words).env("PODSSH_NET", &doc))
+        ran(podssh_in(home, &words).env("PODSSH_NET", &doc))
     };
     let key = |seed: u8| Identity::from_seed(&[seed; 32]).public().hex();
     let (lab, box_key) = (key(0x22), key(0x23));
@@ -167,7 +156,7 @@ fn the_net_lists_each_member_s_shares_as_its_owner_wrote_them() {
     let (rc, _, err) = net(&["net", "add", "lab", &lab, "--roles", "node,share", "--shares", "web, db,web"]);
     assert_eq!(rc, 0, "{err}");
     assert_eq!(net(&["net", "add", "box", &box_key]).0, 0);
-    let ls = || ran(podssh_in(&home, &["share", "ls", "--net"]).env("PODSSH_NET", &doc));
+    let ls = || ran(podssh_in(home, &["share", "ls", "--net"]).env("PODSSH_NET", &doc));
     let (rc, out, err) = ls();
     assert_eq!((rc, out.as_str()), (0, "lab\tweb\tnode://lab/web\nlab\tdb\tnode://lab/db\n"), "{err}");
     assert!(err.contains("the net home, serial 3"), "{err}");
@@ -181,7 +170,7 @@ fn the_net_lists_each_member_s_shares_as_its_owner_wrote_them() {
     let (rc, out, err) = ls();
     assert!(rc == 0 && out.is_empty() && err.contains("the net lists no share"), "{rc} {out} {err}");
     // No net held: the remedy, 78.
-    let (rc, _, err) = ran(podssh_in(&home, &["share", "ls", "--net"]).env("PODSSH_NET", dir.join("none.doc")));
+    let (rc, _, err) = ran(podssh_in(home, &["share", "ls", "--net"]).env("PODSSH_NET", dir.join("none.doc")));
     assert!(rc == 78 && err.contains("holds no net"), "{rc} {err}");
 }
 

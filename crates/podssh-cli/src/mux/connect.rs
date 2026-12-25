@@ -49,6 +49,9 @@ pub(super) fn run(args: &MuxArgs, err: &mut dyn Write) -> i32 {
         Ok(at) => at,
         Err(failed) => return failed.say(args, err),
     };
+    if let Err(failed) = client::admitted(args, &at) {
+        return failed.say(args, err);
+    }
     match join(&at, args.host()) {
         Ok(Ok(_)) => 0,
         Ok(Err(e)) => {

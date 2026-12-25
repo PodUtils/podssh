@@ -25,11 +25,13 @@ pub mod datagram;
 pub mod gateway;
 pub mod http_listen;
 pub mod iroh;
+pub(crate) mod joined;
 pub mod listen;
 #[cfg(windows)]
 pub mod listen_win;
 pub mod local;
 pub mod node;
+mod own_stdout;
 pub mod pump;
 pub mod relay;
 pub mod remote;

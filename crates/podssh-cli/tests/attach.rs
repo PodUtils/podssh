@@ -470,7 +470,7 @@ fn a_lost_link_then_attach_gives_back_the_bytes_after_the_loss() {
 /// connects: no relay, and no pair, is needed to tell.
 #[test]
 fn attach_refuses_what_it_cannot_serve_before_anything_connects() {
-    let home = throughput_harness::scratch("attach-args");
+    let home = &throughput_harness::scratch("attach-args").0;
     for (args, says) in [
         (vec!["--attach", "work", "--direct", "host"], "--attach is for a node://NAME destination"),
         (vec!["--attach", "work", "node://lab", "ls"], "cannot be combined with a remote command"),
@@ -483,7 +483,7 @@ fn attach_refuses_what_it_cannot_serve_before_anything_connects() {
     ] {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_podssh"));
         cmd.arg("ssh").args(&args).env("PODSSH_SSH_CONFIG", "none");
-        cmd.env("HOME", &home).env("USERPROFILE", &home);
+        cmd.env("HOME", home).env("USERPROFILE", home);
         cmd.env("XDG_CACHE_HOME", home.join("cache")).env("LOCALAPPDATA", home.join("cache"));
         let out = cmd.stdin(Stdio::null()).output().unwrap();
         let err = String::from_utf8_lossy(&out.stderr);
@@ -491,5 +491,4 @@ fn attach_refuses_what_it_cannot_serve_before_anything_connects() {
         assert!(err.contains(says), "{args:?}: {err}");
         assert!(out.stdout.is_empty(), "{args:?}");
     }
-    let _ = std::fs::remove_dir_all(&home);
 }

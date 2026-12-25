@@ -12,7 +12,6 @@ use podssh_ssh::warm::host_block::known_hosts_line;
 use podssh_ws::text::said;
 
 use super::local::{self, Site};
-use super::place;
 
 /// The name of the key in the known_hosts file.
 pub(super) const ALIAS: &str = "podssh-mux";
@@ -22,7 +21,7 @@ const KNOWN: &str = "known_hosts";
 /// Where the key of the muxes of `site` is: beside the locks. `host` is any
 /// one of them.
 pub(super) fn directory(site: &Site, host: &str) -> Result<PathBuf, String> {
-    let lock = local::turn_place(site, &place::key(host))?;
+    let lock = local::turn_place(site, &local::key(host))?;
     lock.parent().map(PathBuf::from).ok_or_else(|| format!("{} is in no directory", lock.display()))
 }
 

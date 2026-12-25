@@ -11,10 +11,9 @@ use podssh_ssh::EXIT_FAILURE;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{mpsc, Notify};
 
-use super::client::{find, no_protocol, no_reply, reach, said_no, Failed, REPLY_WAIT};
+use super::client::{code_of, find, no_protocol, no_reply, reach, request, said_no, Failed, REPLY_WAIT};
 use super::frame::{self, Ended, Exec, Frames, Kind, Op, Why};
 use super::{outcome, runtime, MuxArgs, NO_RUNTIME};
-use crate::exitmap::sysexits::EX_UNAVAILABLE;
 
 /// How long the command may still take to end once nobody reads its output
 /// (`| head`): then this client goes, and its command with it.
@@ -38,7 +37,6 @@ struct End {
     line: Option<String>,
     /// The command was sent: it may have run.
     sent: bool,
-    none: bool,
 }
 
 /// `exec`: COMMAND through the engine; its exit status, or 255.
@@ -53,8 +51,8 @@ pub(super) fn exec(args: &MuxArgs, command: &str, out: &mut dyn Write, err: &mut
     if let Some(line) = &end.line {
         let _ = writeln!(err, "podssh mux: {line}");
     }
-    if end.none && args.home().is_some() {
-        end.ended.code = EX_UNAVAILABLE;
+    if let (Some(why), false) = (&end.ended.why, end.sent) {
+        end.ended.code = code_of(args, why, end.ended.code);
     }
     if let Some(file) = &args.result {
         outcome::write(file, &end.ended, end.sent, err);
@@ -64,9 +62,8 @@ pub(super) fn exec(args: &MuxArgs, command: &str, out: &mut dyn Write, err: &mut
 
 impl End {
     fn failed(failed: Failed, sent: bool) -> End {
-        let none = failed.why.code == "not_running";
         let ended = Ended { code: failed.code, signal: None, lost: false, why: Some(failed.why) };
-        End { ended, line: Some(failed.line), sent, none }
+        End { ended, line: Some(failed.line), sent }
     }
 }
 
@@ -76,6 +73,7 @@ fn through(args: &MuxArgs, at: String, command: &str, out: &mut dyn Write, err: 
     let Some(runtime) = runtime(err) else { return Err(NO_RUNTIME) };
     let (host, stdin) = (args.host().to_string(), !args.ssh.stdin_null);
     let ask = Exec { command: command.to_string(), told: true, pty: None, within: args.within };
+    let ask = request(args, &Op::Exec(ask));
     let (tell, mut events) = mpsc::channel::<Event>(16);
     let unread = Arc::new(Notify::new());
     let nobody_reads = unread.clone();
@@ -131,13 +129,13 @@ async fn unread_for(gone: &Notify, wait: Duration) -> End {
 
 /// The stream's side of `exec`: the request and stdin one way, the frames
 /// the other, side by side: neither waits for the other.
-async fn carry(at: &str, host: &str, ask: Exec, stdin: bool, tell: &mpsc::Sender<Event>) -> End {
+async fn carry(at: &str, host: &str, ask: Vec<u8>, stdin: bool, tell: &mpsc::Sender<Event>) -> End {
     let stream = match reach(at, host).await {
         Ok(stream) => stream,
         Err(failed) => return End::failed(failed, false),
     };
     let (mut rd, mut wr) = tokio::io::split(stream);
-    let mut first = frame::encode(Kind::Request, &frame::request(&Op::Exec(ask)));
+    let mut first = frame::encode(Kind::Request, &ask);
     let mut input = if stdin { stdin_reader() } else { None };
     if input.is_none() {
         first.extend(frame::encode(Kind::StdinEof, &[]));
@@ -191,7 +189,7 @@ async fn carry(at: &str, host: &str, ask: Exec, stdin: bool, tell: &mpsc::Sender
                     let line = said.map(|why| why.text.clone());
                     // A server that refused the command ran nothing.
                     let sent = ended.why.as_ref().is_none_or(|why| why.code != "command_refused");
-                    return End { ended, line, sent, none: false };
+                    return End { ended, line, sent };
                 }
                 None => return End::failed(Failed::of(no_protocol(host, at), EXIT_FAILURE), sent),
             },

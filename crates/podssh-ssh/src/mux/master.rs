@@ -38,6 +38,7 @@ pub type Binder = Arc<dyn Fn(Fwd) -> Pin<Box<dyn Future<Output = Result<LocalFor
 
 /// A control socket that the caller bound, and how to serve it.
 pub struct Control {
+    pub binding: Option<String>,
     pub listener: UnixListener,
     /// The socket's file, removed when the master stops listening.
     pub path: PathBuf,
@@ -86,7 +87,7 @@ pub async fn serve(
     mut draining: watch::Receiver<bool>,
     log: &Arc<Log>,
 ) -> Served {
-    let Control { listener, path, persist, binder, ask, agent, host, ahead, ahead_at_once } = control;
+    let Control { listener, path, persist, binder, ask, agent, host, binding, ahead, ahead_at_once } = control;
     let (sessions, opener) = Sessions::new(Russh(handle), if ahead_at_once { ahead } else { 0 });
     let sessions: &msession::Shared<'_> = &sessions;
     tokio::pin!(opener);
@@ -120,7 +121,7 @@ pub async fn serve(
                 Ok(stream) => match stream.peer_cred() {
                     Ok(cred) if cred.uid() == uid || cred.uid() == 0 => {
                         sid += 1;
-                        let job = Job { handle, ops: ops.clone(), winch: winch.clone(), log, ask, agent, host: &host, binder: binder.clone(), sid, sessions, ahead };
+                        let job = Job { handle, ops: ops.clone(), winch: winch.clone(), log, ask, agent, host: &host, binding: binding.as_deref(), binder: binder.clone(), sid, sessions, ahead };
                         clients.push(job.run(stream));
                     }
                     Ok(cred) => log.info(&format!("control socket: closed a client of uid {}: this master is uid {uid}'s", cred.uid())),
@@ -198,6 +199,7 @@ pub(super) struct Job<'a, 'h> {
     ask: bool,
     agent: bool,
     host: &'a str,
+    binding: Option<&'a str>,
     binder: Option<Binder>,
     sid: u32,
     sessions: &'a msession::Shared<'h>,
@@ -209,7 +211,11 @@ impl Job<'_, '_> {
     /// a stdio forward takes the rest of the connection.
     async fn run(self, mut stream: UnixStream) {
         // The offer of frames (T-303), which OpenSSH's client passes over.
-        let hello = Message::Hello { version: VERSION, extensions: vec![super::mframes::offer()] };
+        let mut extensions = vec![super::mframes::offer()];
+        if let Some(binding) = self.binding {
+            extensions.push((super::proto::BINDING_EXT.into(), binding.into()));
+        }
+        let hello = Message::Hello { version: VERSION, extensions };
         if wire::write(&mut stream, &hello).await.is_err() {
             return;
         }

@@ -183,6 +183,7 @@ where
 pub(super) fn control(scratch: &Scratch, persist: Persist, binder: Option<Binder>) -> Control {
     let listener = UnixListener::bind(scratch.socket()).expect("the control socket binds");
     Control {
+        binding: None,
         listener,
         path: scratch.socket(),
         persist,

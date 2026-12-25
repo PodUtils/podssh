@@ -36,9 +36,10 @@ use tokio::task::JoinSet;
 
 use self::link::{Phase, Settings, State};
 use self::warm::{Alone, Warm};
+use super::binding::{self, Binding};
 use super::frame::{self, Frames, Kind, Op};
 use super::local::Listener;
-use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_USAGE};
+use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM};
 use crate::ssh::resolve::Resolved;
 
 /// How long the clients have to hear that the connection ended.
@@ -51,6 +52,8 @@ pub(super) struct Plan {
     /// Where it listens: a socket or a pipe.
     pub place: String,
     pub host: String,
+    /// `--mux-key`: the login that the handle, which is `host`, stands for.
+    pub binding: Option<Binding>,
     /// `--control-persist TIME`: the end after that long with no client.
     pub idle: Option<Duration>,
     /// How many sessions wait open for the next commands.
@@ -65,7 +68,7 @@ pub(super) struct Plan {
 
 /// Serve the mux of `plan`; the exit code.
 pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
-    let Plan { resolved, log, place, host, idle, ahead, once, home, ssh_key } = plan;
+    let Plan { resolved, log, place, host, binding, idle, ahead, once, home, ssh_key } = plan;
     let mut listener = match Listener::first(&place, &host) {
         Ok(listener) => listener,
         Err((code, why)) => {
@@ -94,7 +97,7 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
         warm.serve_ssh(key);
     }
     warm.serve(bound);
-    let code = turn(&warm, &mut listener, judge, idle, &log).await;
+    let code = turn(&warm, &Arc::new(binding), &mut listener, judge, idle, &log).await;
     warm.end().await;
     code
 }
@@ -166,6 +169,7 @@ impl Judge {
 /// `idle_for` with no client, or a signal.
 async fn turn(
     warm: &Arc<Warm>,
+    binding: &Arc<Option<Binding>>,
     listener: &mut Listener,
     mut judge: Judge,
     idle_for: Option<Duration>,
@@ -182,7 +186,7 @@ async fn turn(
         tokio::select! {
             accepted = listener.accept(&mut say) => match accepted {
                 Ok(stream) => {
-                    clients.spawn(client(stream, warm.clone(), stop.clone()));
+                    clients.spawn(client(stream, warm.clone(), binding.clone(), stop.clone()));
                 }
                 Err(e) => {
                     log.info(&format!("mux: the local listener: {}", podssh_ws::text::said(&e)));
@@ -228,7 +232,7 @@ async fn turn(
 
 /// One client: its request, answered here where it is of the mux; the
 /// machine takes each other.
-async fn client<S>(mut stream: S, warm: Arc<Warm>, stop: mpsc::Sender<()>)
+async fn client<S>(mut stream: S, warm: Arc<Warm>, binding: Arc<Option<Binding>>, stop: mpsc::Sender<()>)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -242,11 +246,15 @@ where
         Ok(Ok(Some((Kind::Request, body)))) => body,
         _ => return,
     };
-    let answer = match frame::parse_request(&body) {
-        Err(why) => frame::failed(EX_USAGE, &why),
+    let host = warm.name();
+    let answer = match binding::opened(&body, host, binding.as_ref().as_ref()) {
+        Err((code, why)) => frame::refused(code, &why),
         Ok(Op::Check | Op::Status) => {
             let mut fields = warm.row();
-            fields.insert("host".into(), json!(fields.get("name")));
+            fields.insert("host".into(), json!(host));
+            if let Some(binding) = binding.as_ref() {
+                fields.insert("binding".into(), json!(binding));
+            }
             frame::ok(fields)
         }
         Ok(Op::Stop) => {
@@ -254,7 +262,9 @@ where
             let _ = stop.send(()).await;
             return;
         }
-        Ok(Op::Exec(_) | Op::Forward { .. }) => return warm.client(stream, frames, Some(body)).await,
+        Ok(op @ (Op::Exec(_) | Op::Forward { .. })) => {
+            return warm.client(stream, frames, Some(frame::request(&op))).await;
+        }
     };
     let _ = frame::write(&mut stream, Kind::Reply, &answer).await;
 }

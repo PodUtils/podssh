@@ -80,7 +80,7 @@ mod x11;
 // Each test binary uses a part of it.
 use far::Far;
 #[allow(unused_imports)]
-pub use serve::{start, start_counting, start_podssh, start_shell, start_with};
+pub use serve::{start, start_counting, start_on_accept, start_podssh, start_shell, start_with};
 #[allow(unused_imports)]
 pub use shell::Shell;
 use sudo::{elevation, Elevated};

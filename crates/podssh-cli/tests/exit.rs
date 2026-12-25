@@ -145,19 +145,9 @@ fn fetch(mut s: TcpStream) -> String {
     body
 }
 
-/// A scratch directory that goes when the test ends, pass or fail: the
-/// gate fails on a test that leaves one in the temporary directory.
-struct Scratch(PathBuf);
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 #[test]
 fn the_commands_of_an_exit_are_refused_as_the_manual_says_with_no_connection() {
-    let scratch = Scratch(throughput_harness::scratch("exit-refusals"));
+    let scratch = throughput_harness::scratch("exit-refusals");
     let home = scratch.0.as_path();
     let words = |list: &[&str]| list.iter().map(|w| w.to_string()).collect::<Vec<_>>();
     for (args, code, says) in [
@@ -350,7 +340,7 @@ fn port_of(line: &str) -> u16 {
 /// ends the proxy, which had one life.
 #[test]
 fn an_exit_over_a_carrier_lends_its_egress() {
-    let scratch = Scratch(throughput_harness::scratch("exit-carrier"));
+    let scratch = throughput_harness::scratch("exit-carrier");
     let home = scratch.0.as_path();
     let dir = home.join("private");
     podssh_relay::cache::private_dir(&dir).unwrap();

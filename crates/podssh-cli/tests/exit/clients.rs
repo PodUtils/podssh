@@ -20,7 +20,7 @@ const RUN_LIMIT: Duration = Duration::from_secs(90);
 /// role exit; a, whom a rule lets out and lets reach the loopback's range;
 /// and c, a member whom no rule names. Each end takes the owner's document.
 struct Exit {
-    scratch: Scratch,
+    scratch: throughput_harness::Scratch,
     doc: PathBuf,
     gw_key: String,
     a_key: String,
@@ -29,7 +29,7 @@ struct Exit {
 
 impl Exit {
     fn new(tag: &str) -> Exit {
-        let scratch = Scratch(throughput_harness::scratch(tag));
+        let scratch = throughput_harness::scratch(tag);
         let home = scratch.0.clone();
         let dir = home.join("private");
         podssh_relay::cache::private_dir(&dir).unwrap();

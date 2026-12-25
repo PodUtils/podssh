@@ -33,6 +33,12 @@ fn home(site: &Site) -> io::Result<&Home> {
     }
 }
 
+/// The key of `host` in a socket's name. Where a file system folds case, the
+/// second of two names finds the first one's socket, whose engine refuses it.
+pub(super) fn key(host: &str) -> String {
+    super::place::key(host)
+}
+
 /// The socket of the mux of `key`.
 pub(super) fn place(site: &Site, key: &str) -> io::Result<String> {
     let home = home(site)?;

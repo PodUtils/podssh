@@ -1,12 +1,19 @@
 //! The notes of `podssh mux` (T-1082), apart from the others so that each
 //! file stays short.
 
-/// The variable of a home, for ENVIRONMENT.
-pub const VARIABLES: &[(&[&str], &str)] = &[(
-    &["PODSSH_MUX_HOME"],
-    "The directory of an installation of podssh mux, as --home DIR: its muxes are apart from those of each other \
-     directory, and from this user's own (see podssh mux). --home wins; empty is as not set.",
-)];
+/// The variables of a home and of the program of a way, for ENVIRONMENT.
+pub const VARIABLES: &[(&[&str], &str)] = &[
+    (
+        &["PODSSH_MUX_HOME"],
+        "The directory of an installation of podssh mux, as --home DIR: its muxes are apart from those of each other \
+         directory, and from this user's own (see podssh mux). --home wins; empty is as not set.",
+    ),
+    (
+        &["PODSSH_MUX_MACHINE"],
+        "Set by podssh for the program that is the way of a mux (-o ProxyCommand=exec:PROGRAM): the name of that mux. \
+         podssh does not read it.",
+    ),
+];
 
 pub const MUX: &[&str] = &[
     "podssh mux start [OPTIONS] HOST opens one connection to HOST and holds it in the background, as OpenSSH's \
@@ -17,7 +24,12 @@ pub const MUX: &[&str] = &[
      connection ends, or after --control-persist TIME with no client. With yes (the default) only the first two \
      end it; no is the same, as a mux has no session of its own. -L and -D of start are served by the mux on its \
      connection.",
-    "A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at once. That mux keeps the \
+    "A KEYED MUX: start --mux-key HANDLE HOST assigns a case-sensitive handle. Use that exact handle in place \
+     of HOST or give --mux-key HANDLE with the startup alias or resolved host. A conflicting login, port or \
+     host fails with 255, and with 78 in a home. A repeated keyed start checks the original destination, trust settings and strict \
+     pin file contents. Stop the mux when a pin changes. On Unix podssh ssh refuses a keyed socket, including \
+     -O requests. Use podssh mux for these connections.",
+    "A MUX THAT RUNS ALREADY: for an unkeyed mux, start says so in one line on stderr and returns 0 at once. That mux keeps the \
      forwards and the flags of its own start. So the line names each -L, -D, --control-persist and connection \
      flag that this start gave and the mux did not take, -p among them. With -p, it says the port that the mux \
      runs for, where its KEY.flags keeps it. podssh mux forward add adds a forward to it.",
@@ -56,7 +68,8 @@ pub const MUX: &[&str] = &[
      says its pid and its log as podssh ssh -f says them.",
     "ON WINDOWS a process cannot pass its stdin, stdout and stderr to another, as a control master needs. So \
      podssh ssh refuses -M, -S and -O there. The mux is then start itself, in the background as -f sends a run \
-     there, on a named pipe of this user: \\\\.\\pipe\\podssh-mux-USER-KEY. Its access list lets this user \
+     there, on a named pipe of this user: \\\\.\\pipe\\podssh-mux-USER-KEY~DIGEST. The digest keeps different spellings \
+     separate even when Windows ignores case. Its access list lets this user \
      alone open it, and no client of another host is taken; the mux closes a client of another user, and a \
      client gives no command to a pipe of another user (77). exec carries the bytes of the command over the pipe, \
      with no pty.",
@@ -85,6 +98,13 @@ pub const MUX: &[&str] = &[
      signal are the command's. lost is true when the connection was lost after it was sent: it may still run. \
      error, reason_code and kind (retry, refused or usage) say why podssh failed. A field with no value is null. \
      With no FILE at the end, exec itself was killed. A directory that is missing gives 73 before anything runs.",
+    "A PROGRAM AS THE WAY: with -o ProxyCommand=exec:PROGRAM the program has the name of its mux in \
+     PODSSH_MUX_MACHINE. The way is there once the first byte of the SSH server came through it. ConnectTimeout \
+     bounds that wait, else 240 s. Its stderr is shown, and its last line is the reason of a failure. Its exit code \
+     75 says to try again; 77 (not allowed) and 78 (a wrong setting) say that something must change first. It ends \
+     with its connection and with the mux, also with one that is killed (on Linux and Windows; elsewhere it reads \
+     the end of its stdin). The program of a mux has no terminal, and on Windows no window: one that \
+     needs a person ends with 77 or 78 and says so in its last line.",
     "A LISTENER THAT YOU ASK FOR: start makes the socket or the pipe, and forward add asks the mux for a \
      listener. PODSSH_LISTEN set to no refuses both before anything connects or is asked (78), and the bind is \
      the probe. PODSSH_CACHE_DIR set to none leaves a mux on Unix no place (78). THE RISK: each program that runs \

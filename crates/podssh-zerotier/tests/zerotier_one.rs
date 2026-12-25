@@ -8,6 +8,7 @@
 //! and it connects to the echo that the runner keeps at the 6plane address
 //! of `zerotier-one`'s node, `PODSSH_ZT_ONE_NODE`. NDP is the cores' own
 //! emulation of 6plane, at each end.
+#![cfg(unix)]
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
