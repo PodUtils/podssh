@@ -1,6 +1,14 @@
 """How long the mux and its dial program live: past the starter, its ssh session and its job;
-and nothing of them stays after stop, after the mux was killed, and after a dial that failed."""
+and nothing of them stays after stop, after the mux was killed, and after a dial that failed.
+
+With --jobs only the jobs are tested: it needs no sshd of its own (PODSSH_TEST_FAR, see
+t3_windows.py), so that it can run on a desktop too. WMI lets a user without administrator rights
+in where he is logged on at the desktop, not over the network (an ssh session with a key)."""
+import ctypes
+import ctypes.wintypes
+import os
 import subprocess
+import sys
 import time
 
 import win32
@@ -36,9 +44,21 @@ def in_job(lab, limits, times):
         alive, times, sorted(set(codes)), slowest, ", said %s" % sorted(notes) if notes else "")
 
 
+def over_the_network():
+    """Whether this logon came over the network (S-1-5-2 in the token)."""
+    sid, member = ctypes.create_string_buffer(68), ctypes.wintypes.BOOL()
+    adv, size = ctypes.WinDLL("advapi32"), ctypes.wintypes.DWORD(68)
+    adv.CreateWellKnownSid(12, None, sid, ctypes.byref(size))
+    adv.CheckTokenMembership(None, sid, ctypes.byref(member))
+    return bool(member.value)
+
+
 def limited(lab, times):
     """The same job, started by a process of this user that has no administrator rights."""
     alive, codes, rights = 0, set(), set()
+    # What an administrator makes can be the administrators' alone; here it is the user's own too.
+    subprocess.run(["icacls", lab.dir.replace("/", "\\"), "/grant", os.environ["USERNAME"] + ":(OI)(CI)F", "/T", "/Q"],
+                   check=True, capture_output=True, creationflags=NO_WINDOW)
     for _ in range(times):
         job = win32.Job(win32.KILL_ON_CLOSE)
         p = win32.Limited(lab.start_args(lab.host()), lab.env, lab.dir)
@@ -81,12 +101,20 @@ def gone(lab, report, what, act):
 
 
 def body(lab, report):
+    if lab.host() not in lab.hosts:
+        lab.hosts.append(lab.host())
     ok, detail = in_job(lab, win32.KILL_ON_CLOSE | win32.BREAKAWAY_OK, 5)
     report.check(ok, "a job that lets processes leave", detail)
     ok, detail = in_job(lab, win32.KILL_ON_CLOSE, 20)
     report.check(ok, "a job that lets no process leave", detail)
-    ok, detail = limited(lab, 5)
-    report.check(ok, "the same with no administrator rights", detail)
+    ok, detail = limited(lab, 20 if "--jobs" in sys.argv else 5)
+    if over_the_network() and not ok:
+        report.note("the same with no administrator rights, over the network, where WMI lets only an administrator in: "
+                    + detail)
+    else:
+        report.check(ok, "the same with no administrator rights", detail)
+    if "--jobs" in sys.argv:
+        return
 
     # From a session of a stock sshd, which ends. A file holds the words, as three shells would read
     # their quotes; the key of the server is known before, as this ssh.exe can hang once it added one.
@@ -94,11 +122,12 @@ def body(lab, report):
     with open(lab.dir + "/start.sh", "w", newline="\n") as f:
         f.write("export PODSSH_CACHE_DIR=%s/cache\n%s\n" % (
             lab.dir, " ".join("'%s'" % word for word in lab.start_args(lab.host()))))
+    # Its output goes to files: into pipes this ssh.exe stands still after a few pieces, whoever wrote them.
+    said = open(lab.dir + "/ssh.out", "wb")
     remote = lab.run([ssh, "-F", "none", "-i", lab.dir + "/key", "-p", str(lab.port), "-o", "StrictHostKeyChecking=yes",
                       "-o", "HostKeyAlias=lab", "-o", "UserKnownHostsFile=%s/pins" % lab.dir,
-                      "%s@127.0.0.1" % lab.user, "sh %s/start.sh" % lab.dir], limit=30)
-    if lab.host() not in lab.hosts:
-        lab.hosts.append(lab.host())
+                      "%s@127.0.0.1" % lab.user, "sh %s/start.sh" % lab.dir], limit=30, stdout=said, stderr=said)
+    said.close()
     time.sleep(1)
     run = lab.exec("echo alive", limit=20)
     report.check(remote.rc == 0 and run.out.strip() == b"alive", "the ssh session that started it ended, the mux lives",
