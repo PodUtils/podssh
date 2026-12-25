@@ -340,6 +340,12 @@ async fn from_client(
                     break;
                 }
             }
+            ChannelMsg::Break { length } if early.requests => {
+                if beside(up.send_break(length), &mut read, &mut aside, &|| {}).await.is_err() {
+                    upstream_failed = true;
+                    break;
+                }
+            }
             ChannelMsg::Close => {
                 closed = true;
                 break;

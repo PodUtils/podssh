@@ -257,7 +257,7 @@ impl Early {
                 self.bytes += data.len();
                 self.msgs.push(ChannelMsg::Data { data });
             }
-            Some(msg @ (ChannelMsg::Eof | ChannelMsg::Signal { .. })) => self.msgs.push(msg),
+            Some(msg @ (ChannelMsg::Eof | ChannelMsg::Signal { .. } | ChannelMsg::Break { .. })) => self.msgs.push(msg),
             Some(ChannelMsg::WindowChange { col_width, row_height, pix_width, pix_height }) => {
                 if let Some(pty) = self.pty.as_mut() {
                     pty.size = (col_width, row_height, pix_width, pix_height);

@@ -921,6 +921,20 @@ pub trait Handler: Sized {
         async { Ok(()) }
     }
 
+    /// The client asks for a break of the terminal's line, of `length`
+    /// milliseconds, 0 for a length of the server's (RFC 4335; podssh's
+    /// patch, vendor/patches/russh/). Whether one was sent; the default
+    /// sends none, as russh refused the request before.
+    #[allow(unused_variables)]
+    fn break_request(
+        &mut self,
+        channel: ChannelId,
+        length: u32,
+        session: &mut Session,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send {
+        async { Ok(false) }
+    }
+
     /// Used for reverse-forwarding ports, see
     /// [RFC4254](https://tools.ietf.org/html/rfc4254#section-7).
     /// If `port` is 0, you should set it to the allocated port number.

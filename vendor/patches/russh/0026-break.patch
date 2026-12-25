@@ -1,0 +1,130 @@
+diff --git a/src/channels/mod.rs b/src/channels/mod.rs
+index a7326889f..3fc55014e 100644
+--- a/src/channels/mod.rs
++++ b/src/channels/mod.rs
+@@ -60,6 +60,11 @@ pub enum ChannelMsg {
+     Signal {
+         signal: Sig,
+     },
++    /// (client only) A break of the terminal's line, of `length`
++    /// milliseconds (RFC 4335; podssh's patch, vendor/patches/russh/).
++    Break {
++        length: u32,
++    },
+     /// (client only)
+     RequestSubsystem {
+         want_reply: bool,
+@@ -266,6 +271,12 @@ impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> ChannelWriteHalf<
+         self.send_msg(ChannelMsg::Signal { signal }).await
+     }
+ 
++    /// Ask for a break of the terminal's line, of `length` milliseconds; 0
++    /// leaves the length to the server (RFC 4335). No reply is asked for.
++    pub async fn send_break(&self, length: u32) -> Result<(), Error> {
++        self.send_msg(ChannelMsg::Break { length }).await
++    }
++
+     /// Request the start of a subsystem with the given name.
+     pub async fn request_subsystem<A: Into<String>>(
+         &self,
+@@ -579,6 +590,11 @@ impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> Channel<S> {
+         self.write_half.signal(signal).await
+     }
+ 
++    /// As [`ChannelWriteHalf::send_break`].
++    pub async fn send_break(&self, length: u32) -> Result<(), Error> {
++        self.write_half.send_break(length).await
++    }
++
+     /// Request the start of a subsystem with the given name.
+     pub async fn request_subsystem<A: Into<String>>(
+         &self,
+diff --git a/src/client/mod.rs b/src/client/mod.rs
+index 81e668867..ce8dd3f93 100644
+--- a/src/client/mod.rs
++++ b/src/client/mod.rs
+@@ -1960,6 +1960,7 @@ impl Session {
+                 },
+             ) => self.exec(id, want_reply, &command)?,
+             Msg::Channel(id, ChannelMsg::Signal { signal }) => self.signal(id, signal)?,
++            Msg::Channel(id, ChannelMsg::Break { length }) => self.send_break(id, length)?,
+             Msg::Channel(id, ChannelMsg::RequestSubsystem { want_reply, name }) => {
+                 self.request_subsystem(want_reply, id, &name)?
+             }
+diff --git a/src/client/session.rs b/src/client/session.rs
+index 14acd5a82..cf6adaccb 100644
+--- a/src/client/session.rs
++++ b/src/client/session.rs
+@@ -268,6 +268,22 @@ impl Session {
+         Ok(())
+     }
+ 
++    /// A break of the terminal's line (RFC 4335; podssh's patch).
++    pub fn send_break(&mut self, channel: ChannelId, length: u32) -> Result<(), crate::Error> {
++        if let Some(ref mut enc) = self.common.encrypted
++            && let Some(channel) = enc.channels.get(&channel)
++        {
++            push_packet!(enc.write, {
++                msg::CHANNEL_REQUEST.encode(&mut enc.write)?;
++                channel.recipient_channel.encode(&mut enc.write)?;
++                "break".encode(&mut enc.write)?;
++                0u8.encode(&mut enc.write)?;
++                length.encode(&mut enc.write)?;
++            });
++        }
++        Ok(())
++    }
++
+     pub fn request_subsystem(
+         &mut self,
+         want_reply: bool,
+diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
+index 633bc707d..d26f03e6a 100644
+--- a/src/server/encrypted.rs
++++ b/src/server/encrypted.rs
+@@ -1986,6 +1986,20 @@ impl Session {
+                         debug!("handler.signal {channel_num:?} {signal:?}");
+                         handler.signal(channel_num, signal, self).await
+                     }
++                    "break" => {
++                        let length = map_err!(u32::decode(r))?;
++                        map_err!(ensure_end(r))?;
++                        if let Some(chan) = self.channels.get(&channel_num) {
++                            let _ = chan.send(ChannelMsg::Break { length }).await;
++                        }
++                        debug!("handler.break_request {channel_num:?} {length}");
++                        if handler.break_request(channel_num, length, self).await? {
++                            self.channel_success(channel_num)?;
++                        } else {
++                            self.channel_failure(channel_num)?;
++                        }
++                        Ok(())
++                    }
+                     x => {
+                         warn!("unknown channel request {x}");
+                         self.channel_failure(channel_num)?;
+diff --git a/src/server/mod.rs b/src/server/mod.rs
+index 1723cbf61..59850f9b9 100644
+--- a/src/server/mod.rs
++++ b/src/server/mod.rs
+@@ -921,6 +921,20 @@ pub trait Handler: Sized {
+         async { Ok(()) }
+     }
+ 
++    /// The client asks for a break of the terminal's line, of `length`
++    /// milliseconds, 0 for a length of the server's (RFC 4335; podssh's
++    /// patch, vendor/patches/russh/). Whether one was sent; the default
++    /// sends none, as russh refused the request before.
++    #[allow(unused_variables)]
++    fn break_request(
++        &mut self,
++        channel: ChannelId,
++        length: u32,
++        session: &mut Session,
++    ) -> impl Future<Output = Result<bool, Self::Error>> + Send {
++        async { Ok(false) }
++    }
++
+     /// Used for reverse-forwarding ports, see
+     /// [RFC4254](https://tools.ietf.org/html/rfc4254#section-7).
+     /// If `port` is 0, you should set it to the allocated port number.

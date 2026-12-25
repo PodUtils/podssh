@@ -53,6 +53,14 @@ async fn a_command_has_its_output_its_status_its_environment_and_a_terminal() {
     // A signal's end: ssh has no status for it.
     let out = lab.run("ssh", &["box1", "kill -TERM $$"]).await;
     assert_eq!(out.status.code(), Some(255), "{out:?}");
+    // A break of the terminal's line reaches the far side's sshd.
+    let mut ssh = lab.command("ssh", &["-tt", "box1", "echo on; cat"]);
+    let mut ssh = ssh.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    ssh.stdout.as_mut().unwrap().read_exact(&mut [0; 2]).await.unwrap();
+    ssh.stdin.as_mut().unwrap().write_all(b"\n~B").await.unwrap();
+    let log = lab.sshd.dir.0.join("log");
+    until("sshd hears of the break", || std::fs::read_to_string(&log).unwrap().contains("request break")).await;
+    ssh.kill().await.unwrap();
     // What the far side refuses fails, with a line.
     let out = lab.run("ssh", &["-s", "box1", "nosuch"]).await;
     assert_eq!(out.status.code(), Some(255), "{out:?}");

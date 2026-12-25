@@ -350,6 +350,11 @@ impl russh::server::Handler for Endpoint {
         self.start(channel, session)
     }
 
+    // `~B` of ssh: it goes to the far side from the channel itself.
+    async fn break_request(&mut self, _: ChannelId, _: u32, _: &mut Session) -> Result<bool, Self::Error> {
+        Ok(true)
+    }
+
     // ssh warns of it and goes on. Agent forwarding is refused by default.
     async fn x11_request(
         &mut self,

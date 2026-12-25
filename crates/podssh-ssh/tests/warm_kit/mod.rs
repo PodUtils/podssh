@@ -95,7 +95,7 @@ impl Sshd {
         let mut text = format!(
             "ListenAddress 127.0.0.1\nPort {port}\nHostKey {}\nAuthorizedKeysFile {}\nStrictModes no\nUsePAM no\n\
              PasswordAuthentication no\nKbdInteractiveAuthentication no\nPidFile none\nAcceptEnv WARM_*\n\
-             Subsystem sftp internal-sftp\nMaxStartups 200\n{more}",
+             Subsystem sftp internal-sftp\nMaxStartups 200\nLogLevel DEBUG1\n{more}",
             at("host_key").display(),
             at("authorized").display()
         );
