@@ -251,7 +251,7 @@ impl Machines {
                 served.warm = Ok(warm.clone());
             }
         };
-        tokio::spawn(watching).abort_handle()
+        crate::fault::needed(tokio::spawn(watching))
     }
 
     /// The machine that `name` or an alias of it names.

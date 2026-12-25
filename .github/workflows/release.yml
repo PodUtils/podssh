@@ -196,12 +196,12 @@ jobs:
           image=$(sh scripts/pull-image.sh "$BUILD_IMAGE")
           docker run --rm -v "$PWD:/work" -w /work \
             -e CARGO_BUILD_JOBS=4 -e RUSTFLAGS=-Ctarget-feature=+crt-static -e PODSSH_BUILD_COMMIT \
-            "$image" sh -c "cargo build --locked --release --target ${{ matrix.target }} --target-dir target/slim \
+            "$image" sh -c "cargo build --locked --profile slim --target ${{ matrix.target }} --target-dir target/slim \
               -p podssh-cli --no-default-features --features slim-serve"
       - name: the binary is static
         run: |
           set -eu
-          B=target/slim/${{ matrix.target }}/release/podssh
+          B=target/slim/${{ matrix.target }}/slim/podssh
           sh scripts/check-static.sh "$B"
           file "$B"
           got=$("$B" --version)
@@ -211,12 +211,12 @@ jobs:
       # The short check of the release, with --slim: the iroh and WARP roads
       # must be refused with 70, and the refusal must name the full binary.
       - name: the binary runs
-        run: sh scripts/release-short.sh target/slim/${{ matrix.target }}/release/podssh --net --slim
+        run: sh scripts/release-short.sh target/slim/${{ matrix.target }}/slim/podssh --net --slim
       - name: package
         run: |
           set -eu
           mkdir -p dist
-          cp target/slim/${{ matrix.target }}/release/podssh dist/podssh-slim-${{ matrix.target }}
+          cp target/slim/${{ matrix.target }}/slim/podssh dist/podssh-slim-${{ matrix.target }}
           echo "podssh-slim-${{ matrix.target }}: $(wc -c < dist/podssh-slim-${{ matrix.target }}) bytes"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

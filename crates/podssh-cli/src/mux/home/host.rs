@@ -285,8 +285,8 @@ async fn start(home: Home, only: Option<&str>, take_over: bool, log: &Log) -> Do
 async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, address: &std::path::Path) -> i32 {
     let mut look = tokio::time::interval(LOOK);
     look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let guard = tokio::spawn(keep_guard(host.clone()));
-    let rest = tokio::spawn(super::rest::keep_small(host.clone()));
+    let guard = crate::fault::needed(tokio::spawn(keep_guard(host.clone())));
+    let rest = crate::fault::needed(tokio::spawn(super::rest::keep_small(host.clone())));
     let mut signals = crate::agent::serve::Stop::new();
     loop {
         tokio::select! {
