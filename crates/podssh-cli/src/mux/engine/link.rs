@@ -104,6 +104,11 @@ pub(crate) trait Conn: Send + Sync + 'static {
     /// The commands and streams that run on it or that are being opened, not
     /// the channels that are only held ready.
     fn busy(&self) -> usize;
+    /// Whether work ran on it: then its login was good, and its loss is no
+    /// refusal.
+    fn worked(&self) -> bool {
+        self.busy() > 0
+    }
     /// End it now, whether or not the far side answers.
     fn end(&self);
     fn took(&self) -> Took {

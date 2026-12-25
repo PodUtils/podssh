@@ -63,6 +63,8 @@ pub(crate) struct SshDialer {
     ways: Vec<Resolved>,
     /// A login worked: from then on nobody may be there to answer a question.
     known: AtomicBool,
+    /// The first try was made.
+    tried: AtomicBool,
     /// The last failure that the log said, so that a machine that is away for
     /// a day is one line.
     said: Mutex<String>,
@@ -81,7 +83,7 @@ impl SshDialer {
                 hop.keepalive_interval = None;
             }
         }
-        SshDialer { ways, known: AtomicBool::new(false), said: Mutex::default() }
+        SshDialer { ways, known: AtomicBool::new(false), tried: AtomicBool::new(false), said: Mutex::default() }
     }
 }
 
@@ -95,16 +97,36 @@ pub(crate) async fn follow_routes<D: Dialer>(link: &Link<D>) {
     }
 }
 
-/// The log of a dial and of its connection, which `lines` hears too.
-fn log_of(resolved: &Resolved, lines: &Lines) -> Arc<Log> {
+/// The log that the options of `resolved` name.
+fn log_of(resolved: &Resolved) -> Log {
     let level = resolved.options.log_level;
-    let log = match &resolved.log_file {
+    match &resolved.log_file {
         // The caller checked the file; if it went since, stderr takes the lines.
         Some(path) => Log::to_file(level, path).unwrap_or_else(|_| Log::new(level)),
         None => Log::new(level),
-    };
-    let lines = lines.clone();
-    Arc::new(log.heard_by(move |level, line| lines.hear(level, line)))
+    }
+}
+
+/// The log of a try and of its connection, which `lines` hears too. The
+/// first try speaks at once, as a person may wait for it. A later one says
+/// nothing before `open`: the same failure again is no news.
+fn log_for(resolved: &Resolved, first: bool, lines: &Lines, open: &Arc<AtomicBool>) -> Arc<Log> {
+    let (lines, open, inner) = (lines.clone(), open.clone(), log_of(resolved));
+    if first {
+        return Arc::new(inner.heard_by(move |level, line| lines.hear(level, line)));
+    }
+    Arc::new(Log::new(LogLevel::Quiet).heard_by(move |level, line| {
+        lines.hear(level, line);
+        if !open.load(Ordering::SeqCst) {
+            return;
+        }
+        match level {
+            LogLevel::Quiet | LogLevel::Fatal | LogLevel::Error => inner.error(line),
+            LogLevel::Info => inner.info(line),
+            LogLevel::Verbose => inner.verbose(line),
+            _ => inner.debug(line),
+        }
+    }))
 }
 
 impl Dialer for SshDialer {
@@ -127,19 +149,24 @@ impl SshDialer {
             resolved.options.set_batch_mode();
         }
         let lines = Lines::default();
-        let log = log_of(&resolved, &lines);
+        let first = !self.tried.swap(true, Ordering::SeqCst);
+        let open = Arc::new(AtomicBool::new(false));
+        let log = log_for(&resolved, first, &lines, &open);
         match dial(&resolved, scope, &log, lines).await {
             Ok(conn) => {
                 self.known.store(true, Ordering::SeqCst);
+                open.store(true, Ordering::SeqCst);
                 self.said.lock().unwrap_or_else(PoisonError::into_inner).clear();
                 Ok(conn)
             }
             Err((failed, unsaid)) => {
                 let mut said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
-                if *said != failed.text {
+                if first {
                     unsaid.iter().for_each(|line| log.error(line));
-                    said.clone_from(&failed.text);
+                } else if *said != failed.text {
+                    log_of(&resolved).error(&failed.text);
                 }
+                said.clone_from(&failed.text);
                 Err(failed)
             }
         }

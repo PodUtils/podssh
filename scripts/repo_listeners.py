@@ -43,7 +43,10 @@ LISTENERS = {
     # crate.
     # And the unit test of the role's socket options (T-1138), a listener on the
     # loopback that a test module of src/ binds.
+    # And the tests of the link of a warm mux (#458): a server and a way in
+    # front of it, on the loopback.
     "TcpListener": [
+        "crates/podssh-cli/src/mux/engine/link/ssh/tests.rs",
         "crates/podssh-relay/src/serve/sockets.rs",
         "crates/podssh-cli/src/relay_serve/plain.rs",
         "crates/podssh-cli/src/serve_listen_forward.rs",
@@ -189,7 +192,9 @@ LISTENERS = {
     # stand-ins of podvm's sockets (T-1085), as above. And serve's agent
     # socket (T-1166), as above, which program.rs asks for at a shell's
     # start, and its test, in the system's temporary directory.
+    # And the link's tests, as above.
     "bind(": [
+        "crates/podssh-cli/src/mux/engine/link/ssh/tests.rs",
         "crates/podssh-ssh/src/server/agent_relay.rs",
         "crates/podssh-ssh/src/server/agent_relay_tests.rs",
         "crates/podssh-ssh/src/server/program.rs",
