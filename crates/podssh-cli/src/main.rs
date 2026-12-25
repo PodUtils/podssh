@@ -35,6 +35,7 @@ static NOTE_STDOUT: extern "C" fn() = podssh_cli::output::note_stdout_at_start;
 const STACK: usize = 16 << 20;
 
 fn main() {
+    podssh_cli::fault::install();
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     // A detached child releases what it inherited before any thread runs.
     podssh_cli::detach::prepare_process(&args);

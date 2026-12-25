@@ -426,9 +426,8 @@ pub async fn stop_all(home: &Home, units: &[Option<String>], mut reap: impl FnMu
     let request = wire::request("stop", Value::Null);
     let who = |unit: &'_ Unit| -> bool { home.held(Who::of(unit.as_deref())) };
     let held = units.iter().filter(|unit| who(unit));
-    let mut left: Vec<(Unit, Value)> = held
-        .map(|unit| (unit.clone(), home.read_record(Who::of(unit.as_deref())).unwrap_or(Value::Null)))
-        .collect();
+    let mut left: Vec<(Unit, Value)> =
+        held.map(|unit| (unit.clone(), home.read_record(Who::of(unit.as_deref())).unwrap_or(Value::Null))).collect();
     let asks = left.iter().map(|(unit, _)| wire::ask(home, Who::of(unit.as_deref()), &request, Duration::from_secs(2)));
     let _ = futures_util::future::join_all(asks).await;
     let (until, mut forced) = (Instant::now() + STOPS, false);

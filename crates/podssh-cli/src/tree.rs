@@ -85,7 +85,9 @@ fn add_flag(cmd: Command, row: &'static FlagRow, keep_each: bool) -> Command {
     arg = match row.arg {
         // `ssh` keeps each value of a repeated flag, and `ssh::args` picks one
         // the way OpenSSH does, or refuses the repeat.
-        Some(a) if keep_each || appended(row.long) => arg.value_name(a).num_args(1).action(ArgAction::Append),
+        Some(a) if keep_each || appended(row.long) => {
+            arg.value_name(a).num_args(1).action(ArgAction::Append).allow_hyphen_values(row.long == "fallback")
+        }
         Some(a) if takes_hyphen_value(row.long) => {
             arg.value_name(a).num_args(1).action(ArgAction::Set).allow_hyphen_values(true)
         }

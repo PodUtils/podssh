@@ -1,7 +1,8 @@
 //! The log of a home: one file for the guard and each machine, a line for
 //! each event, at most 2 MiB and one older file of that size. Each line is
-//! one write of its own, so the processes may share the file. No argument
-//! of a machine is written, as an argument can hold a secret.
+//! one write of its own, so the processes may share the file. No option of
+//! a machine is written, as it can hold a secret; the reason of a failure can
+//! name a host.
 
 use std::fs::{File, OpenOptions};
 use std::io::Write;

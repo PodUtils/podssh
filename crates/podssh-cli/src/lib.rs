@@ -81,6 +81,8 @@ pub mod exit;
 // The first thread, which runs on itself what the command's thread asks: the
 // capabilities that `relay serve` drops after its bind (T-629).
 pub mod first_thread;
+// What a panic ends, in a build that unwinds.
+pub mod fault;
 // Tables, one flag to a row: rustfmt would spread each row over many lines.
 #[rustfmt::skip]
 pub mod flags;

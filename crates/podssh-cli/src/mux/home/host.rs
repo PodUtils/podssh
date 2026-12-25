@@ -196,6 +196,8 @@ fn named(host: &Host, name: Option<&str>) -> Done<Arc<crate::mux::engine::warm::
 /// Run the machines of `home`, or `only` one; the exit code.
 pub async fn run(home: Home, only: Option<&str>, take_over: bool) -> i32 {
     let log = Log::of(&home, only.unwrap_or("mux"));
+    let said = log.clone();
+    crate::fault::goes_on(move |line| said.say(line));
     match start(home, only, take_over, &log).await {
         Ok(code) => code,
         Err(fail) => {

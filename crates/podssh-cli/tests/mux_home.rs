@@ -9,7 +9,7 @@ use std::io::Read;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-use mux_home_kit::{alive, exec, runtime, signal, wait, zombies, Lab, KEY};
+use mux_home_kit::{exec, runtime, signal, wait, zombies, Lab, KEY};
 use podssh_cli::mux::home::place::Who;
 use serde_json::Value;
 
@@ -28,7 +28,7 @@ fn the_commands_answer_as_the_contract_says() {
         (&["add", "x", "--host-key", KEY], 64, "usage", "usage"),
         (&["add", "x", "--host-key", KEY, "u@h", "uptime"], 64, "usage", "usage"),
         (&["add", "x", "--host-key", KEY, "-p", "22", "u@h"], 64, "usage", "usage"),
-        (&["change", "nobody", "--spares", "1"], 78, "no_such_machine", "refused"),
+        (&["change", "nobody", "--ahead", "1"], 78, "no_such_machine", "refused"),
         (&["change", "m1"], 64, "usage", "usage"),
         (&["change", "m1", "--dial-limit", "soon"], 64, "usage", "usage"),
         (&["remove", "nobody"], 78, "no_such_machine", "refused"),
@@ -99,9 +99,8 @@ fn a_change_of_one_machine_does_not_touch_the_others() {
     assert_eq!((&changed["silent_limit_s"], &changed["since"]), (&120.into(), &since));
     let old_key = changed["host_key"].clone();
     lab.good(&["change", "m2", "--host-key", KEY]);
-    let refused = wait("the other key is refused", SOON, || {
-        Some(lab.machine("m2")).filter(|m| m["state"] == "refused")
-    });
+    let refused =
+        wait("the other key is refused", SOON, || Some(lab.machine("m2")).filter(|m| m["state"] == "refused"));
     assert_ne!(refused["host_key"], old_key);
     assert_eq!((&refused["reason_code"], &refused["connected"]), (&"host_key_changed".into(), &false.into()));
     lab.add("M \u{f6} 4", &["--alias", "four"]);
@@ -335,11 +334,11 @@ fn a_status_comes_within_a_second_also_when_processes_hang() {
     }
 }
 
-/// No argument of a machine is in the log, as it can hold a secret.
+/// No option of a machine is in the log, as it can hold a secret.
 #[test]
-fn the_log_shows_no_argument_of_a_machine() {
+fn the_log_shows_no_option_of_a_machine() {
     let lab = Lab::new(1);
-    lab.good(&["add", "s", "--host-key", KEY, "--", "-o", "SetEnv=TOKEN=hush-hush", "u@secret-host.invalid"]);
+    lab.good(&["add", "s", "--host-key", KEY, "--", "-o", "SetEnv=TOKEN=hush-hush", "u@away.invalid"]);
     lab.good(&["start", "--all"]);
     wait("the machine is away", SOON, || (lab.machine("s")["failed_tries"] != 0).then_some(()));
     lab.good(&["restart"]);
@@ -347,5 +346,5 @@ fn the_log_shows_no_argument_of_a_machine() {
     wait("the machine is away", SOON, || lab.home.held(Who::All).then_some(()));
     let log = lab.log();
     assert!(log.contains(" s: "), "{log}");
-    assert!(!log.contains("hush") && !log.contains("secret-host"), "{log}");
+    assert!(!log.contains("hush") && !log.contains("TOKEN"), "{log}");
 }

@@ -323,7 +323,8 @@ impl Machines {
     /// End each machine, all at once.
     pub async fn end(&self) {
         let all = std::mem::take(&mut *self.all());
-        let ends = all.values().filter_map(|s| s.warm.as_ref().ok().cloned()).map(|warm| async move { warm.end().await });
+        let ends =
+            all.values().filter_map(|s| s.warm.as_ref().ok().cloned()).map(|warm| async move { warm.end().await });
         futures_util::future::join_all(ends).await;
     }
 }

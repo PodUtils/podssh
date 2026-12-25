@@ -47,6 +47,6 @@ const HOME: &[&str] = &[
     "FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok; when ok is false also error, \
      reason_code and kind: retry, refused or usage. The exit codes of a home: 0 done; 64 usage; 69 nothing runs, \
      also from status and tunnel list, whose document is whole then; 75 try again; 78 a configuration, such as a \
-     missing host key. DIR/mux.log has the events of each process, 2 MiB at most with one older file. It shows no \
-     word of a machine's command line. podssh mux exec --home DIR NAME COMMAND runs a command on a machine by its name.",
+     missing host key. DIR/mux.log has the events of each process, 2 MiB at most with one older file. It has \
+     the reasons of failures, which can name a host, and no option of a machine. podssh mux exec --home DIR NAME COMMAND runs a command on a machine by its name.",
 ];

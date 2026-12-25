@@ -115,39 +115,41 @@ fn no_place(e: &std::io::Error, err: &mut dyn Write) -> i32 {
     EX_UNAVAILABLE
 }
 
-/// Where a mux listens, and what a client sends before its request: for a
-/// machine of a home its name, as one process serves them all.
+/// Where a mux is found.
 #[derive(Clone)]
-struct Found {
-    at: String,
-    first: Vec<u8>,
+enum Found {
+    /// The place of a mux of one host.
+    At(String),
+    /// A machine of a home. Its process may start or change just now, so a
+    /// client waits for one that takes it.
+    Machine(super::home::place::Home, String),
 }
 
 impl From<&str> for Found {
     fn from(at: &str) -> Found {
-        Found { at: at.to_string(), first: Vec::new() }
+        Found::At(at.to_string())
     }
 }
 
 impl std::fmt::Display for Found {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.at)
+        match self {
+            Found::At(at) => f.write_str(at),
+            Found::Machine(home, _) => write!(f, "{}", home.dir.display()),
+        }
     }
 }
+
+/// A local stream to a mux.
+type Stream = Box<dyn super::home::wire::Duplex>;
 
 /// Where the mux of `args` listens, for a client; the end of the run, said,
 /// where there is no such place.
 fn find(args: &MuxArgs) -> Result<Found, Failed> {
     let host = args.host();
-    // A machine of the home by its name; its process may just start or
-    // change, so this waits for one that takes a client.
-    if let Some(found) = args.home().and_then(|dir| super::home::client::address(&dir, host, ASK_WAIT * 6)) {
-        let found = found.map(|(at, first)| Found { at, first });
-        return found.map_err(|fail| Failed {
-            code: fail.exit,
-            line: fail.text.clone(),
-            why: Why::new(fail.text, fail.code, fail.kind.word()),
-        });
+    // A machine of the home by its name.
+    if let Some((home, name)) = args.home().and_then(|dir| super::home::client::machine_of(&dir, host)) {
+        return Ok(Found::Machine(home, name));
     }
     let site = match args.home() {
         None => Site::Own,
@@ -199,15 +201,21 @@ impl Failed {
     }
 }
 
-/// The local stream at `at`, whose server must run as this user.
-async fn reach(at: &Found, host: &str) -> Result<local::ClientStream, Failed> {
-    let connected = async {
-        let mut stream = local::connect(&at.at).await?;
-        stream.write_all(&at.first).await?;
-        Ok::<_, std::io::Error>(stream)
+/// The local stream to `found`, whose server must run as this user.
+async fn reach(found: &Found, host: &str) -> Result<Stream, Failed> {
+    let at = match found {
+        Found::At(at) => at,
+        Found::Machine(home, name) => {
+            let reached = super::home::client::reach(home, name, REPLY_WAIT).await;
+            return reached.map(|talk| talk.stream).map_err(|fail| Failed {
+                code: fail.exit,
+                line: fail.text.clone(),
+                why: Why::new(fail.text, fail.code, fail.kind.word()),
+            });
+        }
     };
-    match tokio::time::timeout(ASK_WAIT, connected).await {
-        Ok(Ok(stream)) => Ok(stream),
+    match tokio::time::timeout(ASK_WAIT, local::connect(at)).await {
+        Ok(Ok(stream)) => Ok(Box::new(stream)),
         Ok(Err(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => {
             Err(Failed::of(podssh_ws::text::said(&e), EX_NOPERM))
         }
@@ -251,7 +259,7 @@ fn asked(args: &MuxArgs, op: &Op, err: &mut dyn Write, yes: impl FnOnce(&str, &M
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     let done = find(args).and_then(|at| runtime.block_on(ask(&at, args.host(), op)).map(|reply| (at, reply)));
     match done {
-        Ok((at, reply)) => yes(&at.at, &reply),
+        Ok((at, reply)) => yes(&at.to_string(), &reply),
         Err(failed) => failed.say(args, err),
     }
 }
@@ -413,28 +421,69 @@ fn through(args: &MuxArgs, at: Found, command: &str, out: &mut dyn Write, err: &
 
 /// The stream's side of `exec`: the request and stdin one way, the frames
 /// the other, side by side: neither waits for the other.
+///
+/// A process of a home may end or change under a command that was not sent
+/// yet: nothing ran, so the command is asked again, with the input that the
+/// first one had. A command that was sent is never asked again.
 async fn carry(at: &Found, host: &str, ask: Exec, stdin: bool, tell: &mpsc::Sender<Event>) -> End {
+    let mut input = if stdin { stdin_reader() } else { None };
+    let mut kept = Some(frame::encode(Kind::Request, &frame::request(&Op::Exec(ask))));
+    if let (None, Some(kept)) = (&input, &mut kept) {
+        kept.extend(frame::encode(Kind::StdinEof, &[]));
+    }
+    let until = tokio::time::Instant::now() + REPLY_WAIT;
+    loop {
+        let end = attempt(at, host, &mut input, &mut kept, tell).await;
+        let again = matches!(at, Found::Machine(..)) && kept.is_some() && tokio::time::Instant::now() < until;
+        match end {
+            Ok(end) => return end,
+            Err(_) if again => tokio::time::sleep(Duration::from_millis(50)).await,
+            Err(end) => return end,
+        }
+    }
+}
+
+/// How much of the input is kept for a second try.
+const KEEP: usize = 4 << 20;
+
+/// One try of [`carry`]: an error is an end of the stream before the command
+/// was sent. `kept` holds what went so far, and nothing once a second try
+/// could not be the same.
+async fn attempt(
+    at: &Found,
+    host: &str,
+    input: &mut Option<mpsc::Receiver<Vec<u8>>>,
+    kept: &mut Option<Vec<u8>>,
+    tell: &mpsc::Sender<Event>,
+) -> Result<End, End> {
     let stream = match reach(at, host).await {
         Ok(stream) => stream,
-        Err(failed) => return End::failed(failed, false),
+        Err(failed) => return Ok(End::failed(failed, false)),
     };
     let (mut rd, mut wr) = tokio::io::split(stream);
-    let mut first = frame::encode(Kind::Request, &frame::request(&Op::Exec(ask)));
-    let mut input = if stdin { stdin_reader() } else { None };
-    if input.is_none() {
-        first.extend(frame::encode(Kind::StdinEof, &[]));
+    if let Err(e) = wr.write_all(kept.as_deref().unwrap_or_default()).await {
+        return Err(End::failed(Failed::none(host, &format!("{at}: {}", podssh_ws::text::said(&e))), false));
     }
-    if let Err(e) = wr.write_all(&first).await {
-        return End::failed(Failed::none(host, &format!("{at}: {}", podssh_ws::text::said(&e))), false);
-    }
+    let kept = std::cell::RefCell::new(kept);
     let up = async {
-        if let Some(pieces) = &mut input {
-            while let Some(data) = pieces.recv().await {
-                if frame::write(&mut wr, Kind::Stdin, &data).await.is_err() {
+        if let Some(pieces) = input.as_mut() {
+            loop {
+                let data = pieces.recv().await;
+                let frame = match &data {
+                    Some(data) => frame::encode(Kind::Stdin, data),
+                    None => frame::encode(Kind::StdinEof, &[]),
+                };
+                // Kept before it goes: a write that fails loses nothing.
+                let mut kept = kept.borrow_mut();
+                match kept.as_mut() {
+                    Some(all) if all.len() + frame.len() <= KEEP => all.extend(&frame),
+                    _ => **kept = None,
+                }
+                drop(kept);
+                if wr.write_all(&frame).await.is_err() || data.is_none() {
                     break;
                 }
             }
-            let _ = frame::write(&mut wr, Kind::StdinEof, &[]).await;
         }
         std::future::pending::<()>().await
     };
@@ -449,7 +498,7 @@ async fn carry(at: &Found, host: &str, ask: Exec, stdin: bool, tell: &mpsc::Send
             got = tokio::time::timeout(limit, frames.next(&mut rd)) => got,
         };
         let event = match got {
-            Err(_) => return End::failed(Failed::of(no_reply(host), EXIT_FAILURE), sent),
+            Err(_) => return Ok(End::failed(Failed::of(no_reply(host), EXIT_FAILURE), sent)),
             Ok(Ok(Some((Kind::Stdout, data)))) => Event::Stdout(data),
             Ok(Ok(Some((Kind::Stderr, data)))) => Event::Stderr(data),
             Ok(Ok(Some((Kind::Message, data)))) => {
@@ -457,32 +506,36 @@ async fn carry(at: &Found, host: &str, ask: Exec, stdin: bool, tell: &mpsc::Send
             }
             Ok(Ok(Some((Kind::Sent, _)))) => {
                 sent = true;
+                **kept.borrow_mut() = None;
                 continue;
             }
             Ok(Ok(Some((Kind::Reply, body)))) if !replied => match frame::parse_reply(&body) {
                 Ok(_) => {
                     (sent, replied) = (true, true);
+                    **kept.borrow_mut() = None;
                     continue;
                 }
                 // A refusal: nothing went.
-                Err((code, why)) => return End::failed(said_no(&body, host, code, &why), false),
+                Err((code, why)) => return Ok(End::failed(said_no(&body, host, code, &why), false)),
             },
             Ok(Ok(Some((Kind::Exit, data)))) if replied => match Ended::parse(&data) {
                 Some(ended) => {
                     let line = ended.why.as_ref().map(|why| why.text.clone());
                     // A server that refused the command ran nothing.
                     let sent = ended.why.as_ref().is_none_or(|why| why.code != "command_refused");
-                    return End { ended, line, sent, none: false };
+                    return Ok(End { ended, line, sent, none: false });
                 }
-                None => return End::failed(Failed::of(no_protocol(host, at), EXIT_FAILURE), sent),
+                None => return Ok(End::failed(Failed::of(no_protocol(host, at), EXIT_FAILURE), sent)),
             },
-            Ok(_) if !replied && !sent => return End::failed(Failed::of(no_protocol(host, at), EXIT_FAILURE), false),
+            Ok(_) if !replied && !sent => {
+                return Err(End::failed(Failed::of(no_protocol(host, at), EXIT_FAILURE), false));
+            }
             Ok(_) => {
                 let line = format!("the mux of {host} ended before the command's status");
                 let why = Why::new(line.clone(), "connection_lost", "retry");
                 let mut end = End::failed(Failed { code: EXIT_FAILURE, line, why }, true);
                 end.ended.lost = true;
-                return end;
+                return Ok(end);
             }
         };
         // stdin goes on while the reader of stdout takes its time.

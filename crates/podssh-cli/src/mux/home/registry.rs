@@ -106,7 +106,13 @@ pub struct Registry {
 
 impl Default for Registry {
     fn default() -> Registry {
-        Registry { schema: SCHEMA, processes: Processes::One, machines: Vec::new(), tunnels: Vec::new(), other: Other::new() }
+        Registry {
+            schema: SCHEMA,
+            processes: Processes::One,
+            machines: Vec::new(),
+            tunnels: Vec::new(),
+            other: Other::new(),
+        }
     }
 }
 

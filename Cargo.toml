@@ -197,7 +197,9 @@ opt-level = 2
 opt-level = "z"
 lto = true
 codegen-units = 1
-panic = "abort"
+# A home of `podssh mux` loses the task of one machine and keeps the others;
+# each other command still ends with the first panic (podssh-cli/src/fault.rs).
+panic = "unwind"
 strip = true
 
 # TLS's record layer at full speed (T-1142). At "z" the pure provider's

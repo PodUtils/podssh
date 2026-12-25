@@ -92,7 +92,14 @@ fn host_key(given: &str) -> Done<String> {
     }
 }
 
-pub async fn add(home: &Home, flags: &HomeFlags, ahead: Option<u32>, name: &str, words: Vec<String>, said: &mut Said<'_>) -> Done<i32> {
+pub async fn add(
+    home: &Home,
+    flags: &HomeFlags,
+    ahead: Option<u32>,
+    name: &str,
+    words: Vec<String>,
+    said: &mut Said<'_>,
+) -> Done<i32> {
     if words.is_empty() {
         return Err(Fail::usage("give the host: podssh mux add NAME --host-key KEY [--] [OPTIONS] [USER@]HOST"));
     }
@@ -128,7 +135,14 @@ fn changed(name: &str, what: &str, applied: bool) -> String {
     format!("{name} is {what}{when}")
 }
 
-pub async fn change(home: &Home, flags: &HomeFlags, ahead: Option<u32>, name: &str, words: Vec<String>, said: &mut Said<'_>) -> Done<i32> {
+pub async fn change(
+    home: &Home,
+    flags: &HomeFlags,
+    ahead: Option<u32>,
+    name: &str,
+    words: Vec<String>,
+    said: &mut Said<'_>,
+) -> Done<i32> {
     if !words.is_empty() {
         check_way(&words)?;
     }

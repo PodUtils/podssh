@@ -8404,7 +8404,8 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
 - **Life beyond the starter.** On Unix each process has its own session, no terminal and no descriptor of the
   starter. On Windows it has no console, and it leaves the starter's job; where a job lets nothing leave, WMI
   starts it, which is in no job. Where that fails too, `mux.log` says that the guard ends with that job.
-- `DIR/mux.log`: the events of each process, at most 2 MiB and one older file, without the words of a machine.
+- `DIR/mux.log`: the events of each process, at most 2 MiB and one older file. A reason of a failure can name a host; no
+  option of a machine is written.
 - `--json`: one document, `schema` 1, with `ok`, and on a failure `error`, `reason_code` and `kind` (`retry`,
   `refused`, `usage`). `mux exec --home DIR NAME COMMAND` runs a command on a machine by its name.
 

@@ -33,10 +33,25 @@ pub struct Ran {
     pub out: String,
 }
 
-/// Run `command` on the machine `name` as a client does: asked once, so an
-/// end with no status is an error.
+/// Run `command` on the machine `name` as the client of `mux exec` does: once
+/// more where the process ended before the command was sent, and never after
+/// it, so that an end with no status is an error.
 pub async fn exec(home: &Home, name: &str, command: &str) -> Result<Ran, String> {
-    let mut talk = client::reach(home, name, Duration::from_secs(30)).await.map_err(|fail| fail.text)?;
+    let until = Instant::now() + Duration::from_secs(30);
+    loop {
+        let mut sent = false;
+        match try_exec(home, name, command, &mut sent).await {
+            Err(_) if !sent && Instant::now() < until => tokio::time::sleep(Duration::from_millis(20)).await,
+            done => return done,
+        }
+    }
+}
+
+async fn try_exec(home: &Home, name: &str, command: &str, sent: &mut bool) -> Result<Ran, String> {
+    let mut talk = client::reach(home, name, Duration::from_secs(30)).await.map_err(|fail| {
+        *sent = true;
+        fail.text
+    })?;
     let said = |e: std::io::Error| e.to_string();
     let request = wire::request("exec", serde_json::json!({"command": command, "told": true}));
     talk.send(Kind::Request, &request).await.map_err(said)?;
@@ -50,7 +65,10 @@ pub async fn exec(home: &Home, name: &str, command: &str) -> Result<Ran, String>
                 let out = String::from_utf8_lossy(&out).trim_end().to_string();
                 return ended.why.map_or(Ok(Ran { code: ended.code, out }), |why| Err(why.text));
             }
+            (Kind::Sent, _) => *sent = true,
             (Kind::Reply, data) => {
+                // A refusal is an answer: nobody asks again.
+                *sent = true;
                 frame::parse_reply(&data).map_err(|(code, why)| format!("{code}: {why}"))?;
             }
             _ => {}
@@ -82,17 +100,12 @@ impl Lab {
         let dir = std::env::temp_dir().join(format!("pmh-{:08x}", rand::random::<u32>()));
         std::fs::create_dir_all(&dir).unwrap();
         let (crash, panic) = (dir.join("crash"), dir.join("panic"));
-        let mut lab = Lab {
-            home: Home::open(&dir.join("home"), true).unwrap(),
-            crash,
-            panic,
-            env: Vec::new(),
-            sshd: None,
-            dir,
-        };
+        let mut lab =
+            Lab { home: Home::open(&dir.join("home"), true).unwrap(), crash, panic, env: Vec::new(), sshd: None, dir };
         if count > 0 {
-            let made = Command::new(PROGRAM).args(["keygen", "-q", "-t", "ed25519", "-N", "", "-f"]).arg(lab.dir.join("id"));
-            assert!(made.status().unwrap().success());
+            let mut keygen = Command::new(PROGRAM);
+            keygen.args(["keygen", "-q", "-t", "ed25519", "-N", "", "-f"]).arg(lab.dir.join("id"));
+            assert!(keygen.status().unwrap().success());
             let more = "MaxStartups 200\nLogLevel ERROR\n";
             lab.sshd = Some(sshd::start_with(&lab.dir, &lab.dir.join("id.pub"), more).expect("a stock sshd"));
         }

@@ -12,7 +12,7 @@ use super::log::Log;
 use super::place::{self, Home, Who};
 use super::registry::Registry;
 use super::wire::{self, Talk};
-use crate::mux::frame::{self, Kind};
+use crate::mux::frame::Kind;
 
 /// How long a process has to read the registry again.
 const ASK: Duration = Duration::from_secs(10);
@@ -82,21 +82,11 @@ fn machine(name: &str) -> Value {
     wire::request("machine", json!({"name": name}))
 }
 
-/// Where the machine `name` of the home at `dir` is served, once its process
-/// takes a client, and the bytes that a client sends first; none where the
-/// home has no such machine.
-pub fn address(dir: &std::path::Path, name: &str, bound: Duration) -> Option<Done<(String, Vec<u8>)>> {
+/// The machine that `name` names in the home at `dir`, where there is one.
+pub fn machine_of(dir: &std::path::Path, name: &str) -> Option<(Home, String)> {
     let home = Home::open(dir, false).ok()?;
-    let registry = Registry::load(&home).ok()?;
-    let name = registry.find(name)?.name.clone();
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
-    let runtime = match runtime {
-        Ok(runtime) => runtime,
-        Err(e) => return Some(Err(Fail::internal(place::said(&e)))),
-    };
-    let reached = runtime.block_on(reach(&home, &name, bound));
-    let first = frame::encode(Kind::Request, machine(&name).to_string().as_bytes());
-    Some(reached.map(|_| (home.address(registry.who(&name)).to_string_lossy().into_owned(), first)))
+    let name = Registry::load(&home).ok()?.find(name)?.name.clone();
+    Some((home, name))
 }
 
 /// One request that may be asked twice, such as a question: asked again

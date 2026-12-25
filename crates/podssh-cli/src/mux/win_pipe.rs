@@ -28,9 +28,6 @@ use super::local::{not_ours, Site};
 use crate::exitmap::sysexits::EX_UNAVAILABLE;
 use crate::pipe::listen_win::{pipe_pid, same_user, token_user};
 
-/// The stream of a client.
-pub(super) type ClientStream = NamedPipeClient;
-
 /// `SECURITY_DESCRIPTOR_REVISION` of winnt.h.
 const SD_REVISION: u32 = 1;
 
