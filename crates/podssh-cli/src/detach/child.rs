@@ -40,6 +40,8 @@ pub fn ready(verb: &str) {
     if !super::is_child() || SENT.swap(true, Ordering::SeqCst) {
         return;
     }
+    // The pipe to the starter is this step's alone from here on.
+    let _pipe = super::starter::is_ready();
     let log = log_file(verb);
     let path = log.as_ref().map(|(path, _)| path.clone());
     let shown = path.as_ref().map_or_else(|| "none".to_string(), |p| p.display().to_string());

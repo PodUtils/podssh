@@ -1,0 +1,301 @@
+//! A mux of a home when something around it fails: a sign-in that ended, a
+//! `start` that is given up, a result file that is old or cannot be written, a
+//! mux that stands still, a way that moves no byte any more. Processes against
+//! OpenSSH's sshd; where a host has none each test says so and passes.
+#![cfg(unix)]
+
+mod cleanup;
+#[allow(dead_code)]
+#[path = "mux_engine/kit.rs"]
+mod kit;
+mod live_harness;
+#[allow(dead_code)]
+#[path = "mux_engine/way.rs"]
+mod way;
+
+use std::process::{Child, Output};
+use std::time::{Duration, Instant};
+
+use kit::{kit, object, ran, text, until, waited, Kit};
+use way::{lives, pids, row, start, start_words, way};
+
+fn signal(pid: i32, signal: i32) {
+    // SAFETY: a signal to a process that this test's own mux started.
+    assert_eq!(unsafe { libc::kill(pid, signal) }, 0);
+}
+
+fn begun(k: &Kit, way: &str, more: &[&str]) -> Child {
+    let words = start_words(k, way, &[&["--mux-key", &k.host][..], more].concat());
+    k.mux(&words.iter().map(String::as_str).collect::<Vec<_>>()).spawn().unwrap()
+}
+
+fn asked(k: &Kit, words: &[&str]) -> Output {
+    ran(k.mux(words), b"")
+}
+
+/// The process of the mux, before its start has returned too.
+fn mux(k: &Kit) -> i32 {
+    until("the mux listens", || row(k)["pid"].is_u64());
+    row(k)["pid"].as_u64().unwrap() as i32
+}
+
+/// The dial program ends with 77 or 78 while the mux runs: each command and
+/// `check` give that code. Once it works again, a command or a `start` that
+/// comes over 5 s after the last dial is enough, with no `stop`.
+#[test]
+fn a_new_sign_in_is_enough_for_a_mux_that_was_refused() {
+    let Some(k) = kit("signin", "MaxStartups 100\n") else { return };
+    let code = k.dir.join("code");
+    let way = way(&k, &format!("[ -e {0} ] && {{ echo 'sign in again' >&2; exit $(cat {0}); }}", code.display()));
+    assert_eq!(start(&k, &way, &[]).status.code(), Some(0));
+    let pid = k.pid();
+    for (gives, by) in [(77, "exec"), (78, "start")] {
+        std::fs::write(&code, gives.to_string()).unwrap();
+        signal(*pids(&k).last().unwrap(), libc::SIGKILL);
+        until("the refusal", || row(&k)["state"] == "refused");
+        let dials = pids(&k).len();
+        // It comes at once: no dial for it.
+        let out = k.exec(&["-n", &k.host, "true"], b"");
+        assert_eq!(out.status.code(), Some(gives), "{}", text(&out.stderr));
+        assert_eq!(pids(&k).len(), dials);
+        let out = asked(&k, &["check", &k.host]);
+        assert_eq!(out.status.code(), Some(gives), "{}", text(&out.stderr));
+        assert!(text(&out.stdout).starts_with(&format!("refused\t{pid}\t")), "{}", text(&out.stdout));
+        assert!(text(&out.stderr).contains("sign in again"), "{}", text(&out.stderr));
+        // `start` has a dial of its own, whose end it gives.
+        let out = start(&k, &way, &[]);
+        assert_eq!((out.status.code(), text(&out.stdout)), (Some(gives), String::new()), "{}", text(&out.stderr));
+        assert_eq!(pids(&k).len(), dials + 1);
+
+        std::fs::remove_file(&code).unwrap();
+        if by == "exec" {
+            std::thread::sleep(Duration::from_millis(5200));
+            let out = k.exec(&["-n", &k.host, "echo back"], b"");
+            assert_eq!(text(&out.stdout), "back\n", "{}", text(&out.stderr));
+        } else {
+            let out = start(&k, &way, &[]);
+            assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+            assert!(text(&out.stderr).contains("runs already"), "{}", text(&out.stderr));
+        }
+        assert_eq!((k.pid(), pids(&k).len()), (pid, dials + 2));
+    }
+}
+
+/// A `start` that is killed before its mux is ready leaves no mux and no
+/// program, whether the machine answers or not; the one that waited behind it
+/// makes a mux of its own and gives 0 only for one that stays.
+#[test]
+fn a_start_that_is_given_up_leaves_nothing() {
+    let Some(k) = kit("givenup", "MaxStartups 100\n") else { return };
+    for (before, second) in [("echo later >&2; exit 75", false), ("sleep 600", false), ("sleep 2", true)] {
+        let way = way(&k, before);
+        let _ = std::fs::remove_file(k.dir.join("pids"));
+        let mut first = begun(&k, &way, &[]);
+        until("it dials", || !pids(&k).is_empty());
+        let given_up = mux(&k);
+        let next = second.then(|| begun(&k, &way, &[]));
+        first.kill().unwrap();
+        first.wait().unwrap();
+        let killed = Instant::now();
+        until("its mux is gone", || !lives(given_up));
+        assert!(killed.elapsed() < Duration::from_secs(3), "{before}: {:?}", killed.elapsed());
+        let Some(next) = next else {
+            until("no program is left", || pids(&k).iter().all(|pid| !lives(*pid)));
+            assert_eq!(asked(&k, &["check", &k.host]).status.code(), Some(69), "{before}");
+            continue;
+        };
+        let out = waited(next, "the second start");
+        assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+        std::thread::sleep(Duration::from_secs(2));
+        let out = k.exec(&["-n", &k.host, "echo here"], b"");
+        assert_eq!(text(&out.stdout), "here\n", "{}", text(&out.stderr));
+        assert_ne!(k.pid(), given_up);
+        let alive = pids(&k).iter().filter(|pid| lives(**pid)).count();
+        assert_eq!(alive, 1, "the program of the first is gone");
+    }
+}
+
+/// `start --wait` ends with 75 and the reason and leaves nothing; on a mux
+/// that runs and has lost its machine it ends too, and leaves that one.
+#[test]
+fn a_start_has_a_limit_of_its_own() {
+    let Some(k) = kit("wait", "MaxStartups 100\n") else { return };
+    let shut = k.dir.join("shut");
+    let way = way(&k, &format!("echo 'still dialing' >&2; [ -e {} ] && exec sleep 600", shut.display()));
+    std::fs::write(&shut, "").unwrap();
+    let begin = Instant::now();
+    let out = start(&k, &way, &["--wait", "2"]);
+    let (took, said) = (begin.elapsed(), text(&out.stderr));
+    assert_eq!((out.status.code(), text(&out.stdout)), (Some(75), String::new()), "{said}");
+    assert!(took >= Duration::from_secs(2) && took < Duration::from_secs(5), "{took:?}");
+    assert!(said.contains("within 2 s") && !said.contains("waits\n"), "{said}");
+    until("no program is left", || pids(&k).iter().all(|pid| !lives(*pid)));
+    assert_eq!(asked(&k, &["check", &k.host]).status.code(), Some(69));
+
+    std::fs::remove_file(&shut).unwrap();
+    assert_eq!(start(&k, &way, &["--wait", "30"]).status.code(), Some(0));
+    let pid = k.pid();
+    std::fs::write(&shut, "").unwrap();
+    signal(*pids(&k).last().unwrap(), libc::SIGKILL);
+    until("the loss is seen", || row(&k)["connected"] == false);
+    let out = start(&k, &way, &["--wait", "2"]);
+    assert_eq!((out.status.code(), text(&out.stdout)), (Some(75), String::new()), "{}", text(&out.stderr));
+    let out = asked(&k, &["check", &k.host]);
+    assert_eq!(out.status.code(), Some(75), "{}", text(&out.stderr));
+    assert!(text(&out.stdout).starts_with(&format!("connecting\t{pid}\t")), "{}", text(&out.stdout));
+}
+
+/// The old object goes before anything is sent, a run that is refused writes
+/// one, and a place that takes none ends the run before the send.
+#[test]
+fn a_result_file_is_never_an_old_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(k) = kit("oldfile", "") else { return };
+    k.started(&[]);
+    let (file, mark) = (k.dir.join("r.json"), k.dir.join("ran"));
+    let path = file.to_str().unwrap();
+    assert_eq!(k.exec(&["-n", "--result", path, &k.host, "true"], b"").status.code(), Some(0));
+    assert_eq!(object(&file)["ok"], true);
+    let slow = format!("touch {}; sleep 30", mark.display());
+    let mut killed = k.mux(&["exec", "-n", "--result", path, &k.host, &slow]).spawn().unwrap();
+    until("the command runs", || mark.exists());
+    assert!(!file.exists(), "the old object, while the new command runs");
+    killed.kill().unwrap();
+    killed.wait().unwrap();
+    assert!(!file.exists());
+
+    // Refused by podssh mux, by the parser, and by the reading of a flag.
+    for words in [&["-t", &k.host, "true"][..], &["--no-such", &k.host, "true"], &["--wait", "x", &k.host, "true"], &[]]
+    {
+        std::fs::write(&file, "old").unwrap();
+        let out = k.exec(&[&["--result", path][..], words].concat(), b"");
+        assert_eq!(out.status.code(), Some(64), "{words:?}: {}", text(&out.stderr));
+        let got = object(&file);
+        assert_eq!((&got["sent"], &got["kind"], &got["ok"]), (&false.into(), &"usage".into(), &false.into()), "{got}");
+        assert!(got["error"].as_str().is_some_and(|why| !why.is_empty()), "{got}");
+    }
+
+    let shut = k.dir.join("shut");
+    std::fs::create_dir_all(&shut).unwrap();
+    std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o500)).unwrap();
+    std::fs::remove_file(&mark).unwrap();
+    // Root writes there all the same.
+    // SAFETY: geteuid cannot fail.
+    if unsafe { libc::geteuid() } != 0 {
+        let inside = shut.join("r.json");
+        let command = format!("touch {}", mark.display());
+        let out = k.exec(&["-n", "--result", inside.to_str().unwrap(), &k.host, &command], b"");
+        assert_eq!(out.status.code(), Some(73), "{}", text(&out.stderr));
+        assert!(!mark.exists(), "nothing was sent");
+    }
+}
+
+/// A mux whose process stands still is waited for and named as such: 75,
+/// never "not running", and no second one. What was asked meanwhile never
+/// runs.
+#[test]
+fn a_mux_that_stands_still_is_not_taken_for_none() {
+    let Some(k) = kit("frozen", "") else { return };
+    k.started(&[]);
+    let (pid, mark, file) = (k.pid(), k.dir.join("ran"), k.dir.join("r.json"));
+    signal(pid, libc::SIGSTOP);
+    let command = format!("touch {}", mark.display());
+    let words = k.start_words(&["--wait", "5"]);
+    let start: Vec<&str> = words.iter().map(String::as_str).collect();
+    let runs = [
+        &["exec", "-n", "--wait", "5", "--result", file.to_str().unwrap(), &k.host, &command][..],
+        &["check", "--wait", "5", &k.host],
+        &["stop", "--wait", "5", &k.host],
+        &start,
+    ];
+    let begin = Instant::now();
+    let children: Vec<Child> = runs.iter().map(|words| k.mux(words).spawn().unwrap()).collect();
+    for (words, child) in runs.iter().zip(children) {
+        let out = waited(child, words[0]);
+        let said = text(&out.stderr);
+        assert_eq!(out.status.code(), Some(75), "{words:?}: {said}");
+        assert!(said.contains("gives no answer for") && said.contains("stopped"), "{words:?}: {said}");
+        assert!(!said.contains("mux start"), "{words:?}: {said}");
+    }
+    assert!(begin.elapsed() < Duration::from_secs(12), "{:?}", begin.elapsed());
+    let got = object(&file);
+    assert_eq!(
+        (&got["reason_code"], &got["sent"], &got["kind"]),
+        (&"no_answer".into(), &false.into(), &"retry".into())
+    );
+    signal(pid, libc::SIGCONT);
+    // The stop was heard, or its client had gone: either is the user's wish.
+    let _ = asked(&k, &["check", &k.host]);
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!mark.exists(), "a command whose client gave up ran");
+}
+
+/// The way moves no byte any more and does not end, and a new one works: the
+/// command on it ends with 255 and `lost`, by the rule for a gone connection,
+/// or sooner by ServerAliveInterval and ServerAliveCountMax.
+#[test]
+fn a_command_on_a_dead_way_ends() {
+    std::thread::scope(|scope| {
+        for (name, more, least, most) in [
+            ("dead", &[][..], 25, 55),
+            ("deadsoon", &["-o", "ServerAliveInterval=3", "-o", "ServerAliveCountMax=2"], 5, 15),
+        ] {
+            scope.spawn(move || {
+                let Some(k) = kit(name, "MaxStartups 100\n") else { return };
+                let way = way(&k, "");
+                assert_eq!(start(&k, &way, more).status.code(), Some(0));
+                let (mark, file) = (k.dir.join("ran"), k.dir.join("r.json"));
+                let command = format!("touch {}; sleep 3; echo done", mark.display());
+                let words = ["exec", "-n", "--result", file.to_str().unwrap(), &k.host, &command];
+                let lost = k.mux(&words).spawn().unwrap();
+                until("the command runs", || mark.exists());
+                let old = pids(&k)[0];
+                signal(old, libc::SIGSTOP);
+                let begin = Instant::now();
+                // One that goes out before the silence is seen is lost too.
+                until("a second connection", || row(&k)["connections"] == 2 && row(&k)["state"] == "up");
+                let out = k.exec(&["-n", &k.host, "echo beside"], b"");
+                assert_eq!(text(&out.stdout), "beside\n", "{name}: {}", text(&out.stderr));
+                let out = waited(lost, "the lost command");
+                let took = begin.elapsed().as_secs();
+                eprintln!("{name}: the lost command ended after {took} s");
+                assert_eq!(out.status.code(), Some(255), "{name}: {}", text(&out.stderr));
+                assert!((least..most).contains(&took), "{name}: {took} s");
+                let got = object(&file);
+                let want = (&true.into(), &true.into(), &"unknown".into(), &"connection_lost".into());
+                assert_eq!((&got["lost"], &got["sent"], &got["kind"], &got["reason_code"]), want, "{name}: {got}");
+                until("the dead program is ended", || !lives(old));
+            });
+        }
+    });
+}
+
+/// What a mux keeps is in its home, and the shared cache has none of it; a
+/// second start for the port that the mux has says nothing of the port.
+#[test]
+fn a_home_holds_what_its_muxes_keep() {
+    let Some(k) = kit("inhome", "") else { return };
+    let port = k.port.to_string();
+    k.started(&["-p", &port]);
+    let names = |dir: &str| -> Vec<String> {
+        let entries = std::fs::read_dir(k.home().join(dir)).unwrap().flatten();
+        entries.map(|entry| entry.file_name().into_string().unwrap()).collect()
+    };
+    until("the login is kept", || k.home().join("cache").exists() && names("cache").len() == 2);
+    let mut kept = names("cache");
+    kept.sort();
+    assert_eq!(kept, ["accepted-keys.txt", "kex-first.txt"]);
+    assert_eq!(names("log"), [format!("mux-{}.log", k.pid())]);
+    let shared = k.dir.join("cache");
+    for name in ["accepted-keys.txt", "kex-first.txt"] {
+        assert!(!shared.join(name).exists(), "{name} is in the shared cache too");
+    }
+    let logs = std::fs::read_dir(shared.join("detached")).map_or(0, |entries| entries.count());
+    assert_eq!(logs, 0, "a log in the shared cache");
+
+    let out = k.start(&["-p", &port]);
+    assert_eq!(out.status.code(), Some(0));
+    assert!(text(&out.stderr).contains("runs already") && !text(&out.stderr).contains("port"), "{}", text(&out.stderr));
+    let out = k.start(&["-p", "9"]);
+    assert!(text(&out.stderr).contains(&format!("it runs for port {port}, not for port 9")), "{}", text(&out.stderr));
+}

@@ -25,9 +25,11 @@ pub(in crate::mux) mod link;
 mod pool;
 mod replayed;
 mod status;
+mod up;
 pub(in crate::mux) mod warm;
 
 use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -35,7 +37,7 @@ use podssh_ssh::russh::keys::PrivateKey;
 use podssh_ssh::{Log, EXIT_FAILURE};
 use serde_json::{json, Map};
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 
 use self::link::{Phase, Settings, State};
@@ -43,7 +45,8 @@ use self::warm::{Alone, Warm};
 use super::binding::{self, Binding};
 use super::frame::{self, Frames, Kind, Op};
 use super::local::Listener;
-use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM};
+use crate::detach::starter;
+use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_TEMPFAIL};
 use crate::ssh::resolve::Resolved;
 
 /// How long the clients have to hear that the connection ended.
@@ -68,11 +71,15 @@ pub(super) struct Plan {
     pub home: bool,
     /// The key of its SSH server, for stock `ssh`; none closes such a client.
     pub ssh_key: Option<PrivateKey>,
+    /// `--wait`: it ends where it has no connection by then.
+    pub wait: Option<Duration>,
+    /// True once the `start` that waits for it is gone.
+    pub starter: watch::Receiver<bool>,
 }
 
 /// Serve the mux of `plan`; the exit code.
 pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
-    let Plan { resolved, log, place, host, binding, idle, ahead, once, home, ssh_key } = plan;
+    let Plan { resolved, log, place, host, binding, idle, ahead, once, home, ssh_key, wait, starter } = plan;
     let mut listener = match Listener::first(&place, &host) {
         Ok(listener) => listener,
         Err((code, why)) => {
@@ -89,25 +96,43 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
     };
     log.verbose(&format!("mux: listening on {place}, for this user's programs only"));
     let mut settings = Settings::new(&host);
-    if once {
-        // As long as `podssh ssh` keeps a connection that does not answer.
+    settings.once = once;
+    // As long as `podssh ssh` keeps a connection that does not answer, where
+    // the user said how long, or where no other connection follows.
+    if once || !resolved.alive_default {
         let every = resolved.options.keepalive_interval.unwrap_or_default();
         settings.silent_limit = every * u32::try_from(resolved.options.keepalive_max).unwrap_or(0);
-        settings.once = true;
     }
+    let port = resolved.options.destination.port;
     let judge = Judge { once, home, ready: false, away: false };
     let warm = Warm::start(vec![resolved], settings, ahead, Arc::new(Alone), log.clone());
     if let Some(key) = ssh_key {
         warm.serve_ssh(key);
     }
     warm.serve(bound);
-    let binding = Arc::new(binding);
+    let about = Arc::new(About { binding, port, ready: AtomicBool::new(false) });
+    let first = First { wait, starter };
     let code = tokio::select! {
-        code = turn(&warm, &binding, &mut listener, judge, idle, &log) => code,
+        code = turn(&warm, &about, &mut listener, judge, first, idle, &log) => code,
         never = host_watch::follow(|| warm.woke()) => match never {},
     };
     warm.end().await;
     code
+}
+
+/// What a client hears of the mux itself.
+struct About {
+    binding: Option<Binding>,
+    /// The port of its start, for the line of the next one.
+    port: u16,
+    /// Its `start` has returned: until then it can end with that one.
+    ready: AtomicBool,
+}
+
+/// What ends a mux before its first connection.
+struct First {
+    wait: Option<Duration>,
+    starter: watch::Receiver<bool>,
 }
 
 /// What a change of the connection means for the mux around it.
@@ -177,9 +202,10 @@ impl Judge {
 /// `idle_for` with no client, or a signal.
 async fn turn(
     warm: &Arc<Warm>,
-    binding: &Arc<Option<Binding>>,
+    about: &Arc<About>,
     listener: &mut Listener,
     mut judge: Judge,
+    mut first: First,
     idle_for: Option<Duration>,
     log: &Arc<Log>,
 ) -> i32 {
@@ -187,6 +213,8 @@ async fn turn(
     let mut clients = JoinSet::new();
     let idle = tokio::time::sleep(idle_for.unwrap_or(Duration::MAX / 4));
     tokio::pin!(idle);
+    let late = tokio::time::sleep(first.wait.unwrap_or(Duration::MAX / 4));
+    tokio::pin!(late);
     let mut signals = crate::agent::serve::Stop::new();
     let mut say = |line: &str| log.info(&format!("mux: {line}"));
     let mut state = warm.watch();
@@ -194,7 +222,7 @@ async fn turn(
         tokio::select! {
             accepted = listener.accept(&mut say) => match accepted {
                 Ok(stream) => {
-                    clients.spawn(client(stream, warm.clone(), binding.clone(), stop.clone()));
+                    clients.spawn(client(stream, warm.clone(), about.clone(), stop.clone()));
                 }
                 Err(e) => {
                     log.info(&format!("mux: the local listener: {}", podssh_ws::text::said(&e)));
@@ -213,6 +241,7 @@ async fn turn(
                     Verdict::Nothing => {}
                     Verdict::Ready => {
                         crate::detach::ready("mux");
+                        about.ready.store(true, Ordering::SeqCst);
                         if let Some(d) = idle_for {
                             idle.as_mut().reset(tokio::time::Instant::now() + d);
                         }
@@ -233,6 +262,16 @@ async fn turn(
                 log.verbose("mux: no client for the time of --control-persist; the mux ends");
                 return 0;
             }
+            () = &mut late, if !judge.ready && first.wait.is_some() => {
+                let seconds = first.wait.unwrap_or_default().as_secs_f64().round();
+                let (host, why) = (warm.name(), warm.state().why(std::time::SystemTime::now()));
+                log.error(&format!("mux: no connection to {host} within {seconds} s, and none is tried any more: {why}"));
+                return EX_TEMPFAIL;
+            }
+            () = starter::gone(&mut first.starter), if !judge.ready => {
+                log.info("mux: the start that waited for this connection is gone, and the mux with it");
+                return EX_TEMPFAIL;
+            }
             code = signals.next() => return code,
         }
     }
@@ -240,7 +279,7 @@ async fn turn(
 
 /// One client: its request, answered here where it is of the mux; the
 /// machine takes each other.
-async fn client<S>(mut stream: S, warm: Arc<Warm>, binding: Arc<Option<Binding>>, stop: mpsc::Sender<()>)
+async fn client<S>(mut stream: S, warm: Arc<Warm>, about: Arc<About>, stop: mpsc::Sender<()>)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -255,12 +294,14 @@ where
         _ => return,
     };
     let host = warm.name();
-    let answer = match binding::opened(&body, host, binding.as_ref().as_ref()) {
+    let answer = match binding::opened(&body, host, about.binding.as_ref()) {
         Err((code, why)) => frame::refused(code, &why),
         Ok(Op::Check | Op::Status) => {
             let mut fields = warm.row();
             fields.insert("host".into(), json!(host));
-            if let Some(binding) = binding.as_ref() {
+            fields.insert("port".into(), json!(about.port));
+            fields.insert("ready".into(), json!(about.ready.load(Ordering::SeqCst)));
+            if let Some(binding) = &about.binding {
                 fields.insert("binding".into(), json!(binding));
             }
             frame::ok(fields)
@@ -270,7 +311,7 @@ where
             let _ = stop.send(()).await;
             return;
         }
-        Ok(op @ (Op::Exec(_) | Op::Forward { .. })) => {
+        Ok(op @ (Op::Exec(_) | Op::Forward { .. } | Op::Up { .. })) => {
             return warm.client(stream, frames, Some(frame::request(&op))).await;
         }
     };

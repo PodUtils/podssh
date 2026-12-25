@@ -202,6 +202,9 @@ pub enum Op {
     Status,
     /// The daemon ends, and its connection.
     Stop,
+    /// Its connection is made, a machine that refused asked again; how many
+    /// seconds that may take.
+    Up { within: Option<u64> },
     /// A command on the host, through the daemon's connection.
     Exec(Exec),
     /// A forward of `-L` or `-D` opened (`add`) or closed.
@@ -218,6 +221,7 @@ pub fn request_value(op: &Op) -> Value {
         Op::Check => json!({"schema": SCHEMA, "op": "check"}),
         Op::Status => json!({"schema": SCHEMA, "op": "status"}),
         Op::Stop => json!({"schema": SCHEMA, "op": "stop"}),
+        Op::Up { within } => json!({"schema": SCHEMA, "op": "up", "within": within}),
         Op::Exec(exec) => {
             let mut value = json!({"schema": SCHEMA, "op": "exec", "command": exec.command});
             if exec.told {
@@ -254,6 +258,7 @@ pub fn parse_request(bytes: &[u8]) -> Result<Op, String> {
         "check" => Ok(Op::Check),
         "status" => Ok(Op::Status),
         "stop" => Ok(Op::Stop),
+        "up" => Ok(Op::Up { within: value.get("within").and_then(Value::as_u64) }),
         "exec" => match text("command") {
             Some(command) if !command.is_empty() => {
                 let told = value.get("told").and_then(Value::as_bool).unwrap_or(false);

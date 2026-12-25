@@ -28,7 +28,7 @@ use podssh_ssh::io::beside::{self, beside, Backlog};
 use podssh_ssh::pace::road::DIRECT_CAP;
 use podssh_ssh::russh::{ChannelMsg, ChannelReadHalf, Pty as Mode, Sig, WindowReader};
 use podssh_ssh::warm::hang_up::Runs;
-use podssh_ssh::warm::upstream::{Kind as Of, Lease, Place, Refused, Say};
+use podssh_ssh::warm::upstream::{Kind as Of, Place, Refused, Say};
 use podssh_ssh::EXIT_FAILURE;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
@@ -46,11 +46,11 @@ const KEEP: usize = 256 * 1024;
 const SILENT_EVERY: Duration = Duration::from_secs(5);
 
 /// The client went, or spoke out of turn.
-struct Gone;
+pub(super) struct Gone;
 
 /// The frames of one client, read on while something else is waited for, so
 /// that a client that went is noticed.
-struct Inbox<R> {
+pub(super) struct Inbox<R> {
     rd: R,
     frames: Frames,
     kept: VecDeque<(Kind, Vec<u8>)>,
@@ -58,6 +58,10 @@ struct Inbox<R> {
 }
 
 impl<R: AsyncRead + Unpin> Inbox<R> {
+    pub(super) fn new(rd: R, frames: Frames) -> Inbox<R> {
+        Inbox { rd, frames, kept: VecDeque::new(), bytes: 0 }
+    }
+
     async fn read(&mut self) -> Result<(Kind, Vec<u8>), Gone> {
         self.frames.next(&mut self.rd).await.ok().flatten().ok_or(Gone)
     }
@@ -73,7 +77,7 @@ impl<R: AsyncRead + Unpin> Inbox<R> {
     }
 
     /// `work`, with the client's frames kept meanwhile.
-    async fn beside<T>(&mut self, work: impl Future<Output = T>) -> Result<T, Gone> {
+    pub(super) async fn beside<T>(&mut self, work: impl Future<Output = T>) -> Result<T, Gone> {
         tokio::pin!(work);
         loop {
             let room = self.bytes < KEEP && self.kept.len() < 1024;
@@ -98,10 +102,11 @@ where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
 {
-    let mut inbox = Inbox { rd, frames, kept: VecDeque::new(), bytes: 0 };
+    let mut inbox = Inbox::new(rd, frames);
     let deadline = ask.within.map(|seconds| Instant::now() + Duration::from_secs(seconds));
     let (reader, writer, taken, place) = loop {
-        let session = waited(pool, deadline, ask.told, wr);
+        let (say, lines) = lines();
+        let session = saying(pool.lease(deadline, say), lines, ask.told, wr);
         let lease = match inbox.beside(session).await {
             Err(Gone) => return,
             Ok(Ok(lease)) => lease,
@@ -189,7 +194,7 @@ where
 
 /// The exit code of a command that was not sent. A server that opens no
 /// session gives 255, as `ssh` does.
-fn code_of(why: &Refused) -> i32 {
+pub(super) fn code_of(why: &Refused) -> i32 {
     match (why.kind, why.code) {
         (Of::Retry, _) => EX_TEMPFAIL,
         (_, "session_refused" | "not_running") => EXIT_FAILURE,
@@ -198,21 +203,26 @@ fn code_of(why: &Refused) -> i32 {
     }
 }
 
-/// A session of the pool, with the lines of a long wait sent to the client.
-async fn waited<W>(pool: &Pool, deadline: Option<Instant>, told: bool, wr: &mut W) -> Result<Lease, Refused>
-where
-    W: AsyncWrite + Unpin,
-{
-    let (tell, mut lines) = mpsc::unbounded_channel::<String>();
-    let say: Say = Arc::new(move |line: &str| {
-        let _ = tell.send(line.to_string());
-    });
-    let session = pool.lease(deadline, say);
-    tokio::pin!(session);
+/// The lines of a long wait: who says them, and where they come out.
+pub(super) fn lines() -> (Say, mpsc::UnboundedReceiver<String>) {
+    let (tell, lines) = mpsc::unbounded_channel::<String>();
+    let say = move |line: &str| drop(tell.send(line.to_string()));
+    (Arc::new(say), lines)
+}
+
+/// `work` to its end, with its `lines` sent to the client, where it takes
+/// them (`told`).
+pub(super) async fn saying<T, W: AsyncWrite + Unpin>(
+    work: impl Future<Output = T>,
+    mut lines: mpsc::UnboundedReceiver<String>,
+    told: bool,
+    wr: &mut W,
+) -> T {
+    tokio::pin!(work);
     loop {
         tokio::select! {
             biased;
-            got = &mut session => return got,
+            got = &mut work => return got,
             Some(line) = lines.recv() => {
                 if told {
                     let _ = frame::write(wr, Kind::Message, line.as_bytes()).await;

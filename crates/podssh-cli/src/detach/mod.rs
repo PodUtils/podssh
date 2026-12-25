@@ -29,11 +29,13 @@ pub mod lock;
 mod log;
 #[cfg(target_os = "linux")]
 pub mod scope;
+pub mod starter;
 pub mod supervise;
 pub mod title;
 
 pub use child::{keep_own_handles, prepare_process, ready};
 pub use cwd::stay_here;
+pub(crate) use log::log_in;
 
 /// The first word of a detached child's command line, which podssh alone
 /// writes: the child is the run that the user typed, after it.
@@ -44,6 +46,14 @@ const READY: &str = "podssh-detached ready";
 static CHILD: AtomicBool = AtomicBool::new(false);
 static SUPERVISOR: AtomicBool = AtomicBool::new(false);
 static ARGS: OnceLock<Vec<OsString>> = OnceLock::new();
+/// A variable for the child alone.
+static TOLD: OnceLock<(&'static str, String)> = OnceLock::new();
+
+/// The child that [`start`] starts has the variable `name`, which says what
+/// this process learned before.
+pub(crate) fn tell_child(name: &'static str, value: String) {
+    let _ = TOLD.set((name, value));
+}
 
 /// Whether this process is a detached child, before its ready or after it.
 pub fn is_child() -> bool {
@@ -177,6 +187,7 @@ pub fn start(verb: &str, restart: bool, name: Option<&str>, err: &mut dyn Write)
             None => cmd.env_remove(lock::NAME_VARIABLE),
         };
         cmd.env_remove(lock::SUPERVISOR_VARIABLE).env_remove(supervise::LOG_VARIABLE);
+        cmd.envs(TOLD.get().map(|(name, value)| (name, value)));
         keep_own_handles();
         match child::spawn(&mut cmd, &mut |line| {
             let _ = writeln!(err, "podssh {verb}: --detach: note: {line}");
@@ -202,6 +213,9 @@ fn wait_ready(mut started: std::process::Child, verb: &str, err: &mut dyn Write)
             if let Some(rest) = line.strip_prefix(READY) {
                 let _ = writeln!(err, "podssh {verb}: in the background,{rest}");
                 return 0;
+            }
+            if line == starter::WAITS {
+                continue;
             }
             let _ = writeln!(out, "{line}");
         }

@@ -49,7 +49,7 @@ pub(super) fn run(args: &MuxArgs, err: &mut dyn Write) -> i32 {
         Ok(at) => at,
         Err(failed) => return failed.say(args, err),
     };
-    if let Err(failed) = client::admitted(args, &at) {
+    if let Err(failed) = client::admitted(args) {
         return failed.say(args, err);
     }
     match join(&at, args.host()) {
@@ -75,7 +75,8 @@ fn join(at: &str, host: &str) -> Result<std::io::Result<connect::End>, Failed> {
         return Ok(Err(std::io::Error::other("no runtime")));
     };
     let done = runtime.block_on(async {
-        let stream = client::reach(at, host).await?;
+        let mut say = |line: String| eprintln!("podssh mux: {line}");
+        let stream = client::reach(at, host, &mut client::Patience::new(host, None), &mut say).await?;
         Ok(connect::stdio(stream).await)
     });
     // The thread of stdin may wait in its read still.

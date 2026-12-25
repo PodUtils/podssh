@@ -41,7 +41,7 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
     let _turn = if child {
         None
     } else {
-        match turn::wait(&host, &path, args.ssh.verbose > 0, err) {
+        match turn::wait(&host, &path, turn::WAIT, args.ssh.verbose > 0, err) {
             Ok(turn) => turn,
             Err(code) => return code,
         }

@@ -19,7 +19,7 @@ use super::link::ssh::SshDialer;
 use super::link::{BoxFuture, Link, Phase, Settings, Slots, State, Ticket};
 use super::pool::{Pool, Warmer};
 use super::replayed::Replayed;
-use super::{exec, status};
+use super::{exec, status, up};
 use crate::exitmap::sysexits::EX_USAGE;
 use crate::mux::frame::{self, Frames, Kind, Op};
 use crate::ssh::resolve::{Resolved, Transport};
@@ -76,6 +76,8 @@ async fn tell(mut state: watch::Receiver<State>, log: Arc<Log>) {
                 Phase::Silent => Seen::Silent,
                 Phase::Refused => Seen::Refused,
                 Phase::Connecting | Phase::Down if last == Seen::Start => Seen::Start,
+                // It is asked again each minute.
+                Phase::Connecting if last == Seen::Refused => Seen::Refused,
                 Phase::Connecting | Phase::Down => Seen::Away,
             };
             (now, state.waiting_reason.clone().unwrap_or_default())
@@ -139,7 +141,7 @@ impl Warm {
 
     /// One client: `frames` holds what was read of `stream` so far. `body` is
     /// its request, where the caller read one that it leaves to the machine
-    /// (`exec`, `forward`); with none its first byte is `S`, and it speaks
+    /// (`exec`, `forward`, `up`); with none its first byte is `S`, and it speaks
     /// SSH.
     pub(in crate::mux) async fn client<S>(self: Arc<Self>, stream: S, frames: Frames, body: Option<Vec<u8>>)
     where
@@ -149,6 +151,7 @@ impl Warm {
         let (rd, mut wr) = tokio::io::split(stream);
         let answer = match frame::parse_request(&body) {
             Ok(Op::Exec(ask)) => return exec::run(&self.pool, &self.name, ask, rd, frames, &mut wr).await,
+            Ok(Op::Up { within }) => return up::run(&self.pool, within, rd, frames, &mut wr).await,
             Ok(Op::Forward { add, spec }) => self.forwards.ask(add, &spec).await,
             Ok(_) => frame::failed(EX_USAGE, "a request that this end does not take"),
             Err(why) => frame::failed(EX_USAGE, &why),

@@ -22,6 +22,9 @@ use super::place::digest;
 pub(super) const HOME_ENV: &str = "PODSSH_MUX_HOME";
 /// The directory of a home that holds what runs: sockets and locks.
 const RUN: &str = "run";
+/// Those of what its logins keep, and of the logs of its muxes.
+const CACHE: &str = "cache";
+const LOG: &str = "log";
 
 /// Which muxes a command speaks of.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +69,14 @@ impl Home {
     /// The directory of the sockets and the locks.
     pub(super) fn run(&self) -> PathBuf {
         self.dir.join(RUN)
+    }
+
+    pub(super) fn cache(&self) -> PathBuf {
+        self.dir.join(CACHE)
+    }
+
+    pub(super) fn log(&self) -> PathBuf {
+        self.dir.join(LOG)
     }
 
     /// 16 hex digits that stand for this home in a name.
