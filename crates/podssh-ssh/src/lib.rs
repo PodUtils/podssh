@@ -140,6 +140,7 @@ pub mod unopened;
 pub mod upgrade;
 // A stream to a guest's vsock, for serve's `--allow-vsock` (T-1085).
 pub mod vsock;
+// What a warm connection gives to those who share it: open sessions first.
 pub mod warm;
 pub mod x11;
 pub mod zmodem;

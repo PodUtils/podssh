@@ -12191,6 +12191,33 @@ podssh mux
   client of another user, and a client gives no command to a pipe of another
   user (77). exec carries the bytes of the command over the pipe, with no pty.
 
+  A HOME: with --home DIR, or PODSSH_MUX_HOME, each subcommand speaks of the
+  muxes of the installation at DIR, and of no others. start makes DIR when it
+  is missing. The name of the socket or the pipe comes from DIR and the host,
+  so two homes never meet. On Unix the mux is then no control master: it runs
+  as on Windows, carries the bytes of exec itself, and listens on
+  DIR/run/KEY.sock, mode 0600 in a directory of mode 0700. Where that path is
+  too long, it is a name of two digests in /tmp/podssh-UID/mux-homes. OpenSSH's
+  ssh -S does not work with it, and -t of exec is refused. With no mux of HOST
+  there, the exit code is 69 in place of 255.
+
+  MORE THAN ONE AT ONCE: a mux of a home, and each mux on Windows, keeps 3
+  sessions open for the next commands. So a command goes out in one round trip
+  in place of two. --ahead N of start sets how many, from 0 to 8. No process
+  starts on the host for a session with no command. An open session counts for
+  the server's limit, MaxSessions of sshd. At that limit a command takes one of
+  the open ones, or waits for a session to end. exec then says each 5 s why it
+  waits. A server that opens no session at all is said at once (255).
+
+  THE RESULT OF EXEC: --result FILE writes one JSON object to FILE at the end,
+  under another name first, for a mux of a home and on Windows. sent says
+  whether the command was sent: false is that surely nothing ran. exit_code or
+  signal are the command's. lost is true when the connection was lost after it
+  was sent: it may still run. error, reason_code and kind (retry, refused or
+  usage) say why podssh failed. A field with no value is null. With no FILE at
+  the end, exec itself was killed. A directory that is missing gives 73 before
+  anything runs.
+
   A LISTENER THAT YOU ASK FOR: start makes the socket or the pipe, and forward
   add asks the mux for a listener. PODSSH_LISTEN set to no refuses both before
   anything connects or is asked (78), and the bind is the probe.
@@ -12215,6 +12242,17 @@ podssh mux
         start: how long the mux stays with no client, as ControlPersist: a time
         such as 600, 10m or 1h30m; yes (the default) keeps it until stop or the
         end of its connection, and no is the same.
+    --home DIR
+        the muxes of the installation at DIR, in place of this user's own:
+        start makes the directory, and no two installations meet; also env
+        PODSSH_MUX_HOME.
+    --ahead N
+        start: how many sessions the mux keeps open for the next commands, from
+        0 to 8 (default 3): a command that finds one open takes one round trip
+        in place of two.
+    --result FILE
+        exec: write one JSON object to FILE at the end: whether the command was
+        sent, its status or its signal, and why podssh failed.
     -L, --forward-local SPEC
         start, forward add and rm: a local forward,
         [bind_address:]port:host:hostport, as podssh ssh -L; the mux serves it
@@ -15270,6 +15308,10 @@ ENVIRONMENT
       races the road last with it; and podssh doctor asks the relay at its
       shard (see FILES). Unset or empty: no secret. A build with the feature
       gsr; another build passes it over.
+  PODSSH_MUX_HOME
+      The directory of an installation of podssh mux, as --home DIR: its muxes
+      are apart from those of each other directory, and from this user's own
+      (see podssh mux). --home wins; empty is as not set.
   PODSSH_SERVE_REAPER
       podssh's own, for the run of serve that its reaper starts (--reap, or PID
       1): the reaper's pid, so that the run does not reap again. A run whose
@@ -15745,7 +15787,8 @@ FILES
       does not answer, as after kill -9, removes its stale socket, KEY.host and
       KEY.flags. Where the path is too long for a socket's address, the next
       directory of the cache takes both. On Windows a mux has a named pipe of
-      this user's in its place, and no file.
+      this user's in its place, and no file. A mux of a home has run/KEY.sock
+      in that home.
   /etc/ssl/certs/ca-certificates.crt, /etc/pki/tls/certs/ca-bundle.crt,
   /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem, /etc/ssl/ca-bundle.pem,
   /etc/ssl/cert.pem, /usr/local/share/certs/ca-root-nss.crt
@@ -15939,32 +15982,32 @@ EXIT STATUS
       podssh agent: a key file is missing or cannot be read, or no passphrase
       or password came. podssh run: the directory of --from is not there.
   69
-      podssh proxy: no relay host could be reached, or the relay ended the
-      session abnormally. podssh node, operator and relay: the relay or TARGET
-      could not be reached, the node did not take the session, the pair was
-      stopped, or another node serves it; with --sshd, a TARGET that sent no
-      line within 10 s, or closed first; with --publish-tls and --acme, the
-      first order of the certificate failed. A node tries its relay again until
-      it is stopped (see podssh node). podssh cp and mv: no connection to the
-      server, or it has neither SFTP nor the sh and the tools of a copy by
-      exec. podssh chat: the same of the relay and the pair, or a message went
-      with no acknowledgement; each is said. podssh ping: no relay host
-      answered, the relay refused its default target, or PODSSH_OFFLINE is set.
-      podssh relay status: no relay host answered; podssh relay trace: the
-      relay would not dial the target. podssh agent: no agent answers at
-      SSH_AUTH_SOCK, or it keeps no passwords. podssh agent: the agent refused
-      a key, a list, a removal or a lock; a locked agent refuses each. podssh
-      containers: the host has none of docker, podman and kubectl, one of them
-      failed, or --exec names no container that a list has. podssh session: no
-      session of that name answers, or its session ended (and the status that
-      it ended with is said). podssh detached status and stop: no run of that
-      name runs. podssh relay serve: the port of --listen is in use. podssh
-      keygen -t ecdsa-tpm: no TPM that podssh may reach. podssh verify-access:
-      a required road was not reached, or true was refused there or did not
-      give 0, or PODSSH_OFFLINE is set. podssh ssh and health with --policy: a
-      KEXINIT that does not read gives no verdict. podssh health --policy also
-      gives none with no connection, or with a size that one exchange cannot
-      measure.
+      podssh mux with --home: no mux of the host answers there. podssh proxy:
+      no relay host could be reached, or the relay ended the session
+      abnormally. podssh node, operator and relay: the relay or TARGET could
+      not be reached, the node did not take the session, the pair was stopped,
+      or another node serves it; with --sshd, a TARGET that sent no line within
+      10 s, or closed first; with --publish-tls and --acme, the first order of
+      the certificate failed. A node tries its relay again until it is stopped
+      (see podssh node). podssh cp and mv: no connection to the server, or it
+      has neither SFTP nor the sh and the tools of a copy by exec. podssh chat:
+      the same of the relay and the pair, or a message went with no
+      acknowledgement; each is said. podssh ping: no relay host answered, the
+      relay refused its default target, or PODSSH_OFFLINE is set. podssh relay
+      status: no relay host answered; podssh relay trace: the relay would not
+      dial the target. podssh agent: no agent answers at SSH_AUTH_SOCK, or it
+      keeps no passwords. podssh agent: the agent refused a key, a list, a
+      removal or a lock; a locked agent refuses each. podssh containers: the
+      host has none of docker, podman and kubectl, one of them failed, or
+      --exec names no container that a list has. podssh session: no session of
+      that name answers, or its session ended (and the status that it ended
+      with is said). podssh detached status and stop: no run of that name runs.
+      podssh relay serve: the port of --listen is in use. podssh keygen -t
+      ecdsa-tpm: no TPM that podssh may reach. podssh verify-access: a required
+      road was not reached, or true was refused there or did not give 0, or
+      PODSSH_OFFLINE is set. podssh ssh and health with --policy: a KEXINIT
+      that does not read gives no verdict. podssh health --policy also gives
+      none with no connection, or with a size that one exchange cannot measure.
   70
       The command is not implemented yet, or podssh failed inside. podssh node
       and operator: the relay closed the node or the session for a fault (1003,
@@ -15976,11 +16019,12 @@ EXIT STATUS
       failed, or the file of --file arrived with another SHA-256. podssh
       verify-access: the end-to-end channel of a required road failed.
   73
-      podssh cp and mv: the destination cannot be written. podssh edit: the far
-      file changed since it was fetched, so nothing was sent and the copy here
-      stays, or no cache directory takes the copy. podssh chat: the path of
-      --accept-dir is not there, or is no directory. podssh each: a file of
-      --output-dir cannot be made; no host has run. podssh keygen: the
+      podssh mux exec: the directory of --result is not there, or is no
+      directory. podssh cp and mv: the destination cannot be written. podssh
+      edit: the far file changed since it was fetched, so nothing was sent and
+      the copy here stays, or no cache directory takes the copy. podssh chat:
+      the path of --accept-dir is not there, or is no directory. podssh each: a
+      file of --output-dir cannot be made; no host has run. podssh keygen: the
       directory of -f is not there, or is no directory. podssh ssh: the
       directory of --result-file, -E or --record is not there, so nothing ran;
       or the file of -E or --record cannot be made. podssh job fetch: its DIR,

@@ -1,0 +1,369 @@
+//! What the clients of a warm machine get: sessions, some open before they
+//! are asked for ([`podssh_ssh::warm::sessions`]), and channels to other
+//! hosts. The commands of `exec` and the SSH server on the local stream both
+//! ask here ([`Upstream`]).
+//!
+//! The sessions belong to one connection ([`WarmConn`]). New work takes those
+//! of the connection that the link gives, and waits where it gives none; what
+//! got a session keeps its connection. Whoever waits for a session of a
+//! connection that stopped to serve asks again at the next one, as nothing
+//! was sent yet.
+
+use std::convert::Infallible;
+use std::ops::Deref;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::Duration;
+
+use futures_util::future::BoxFuture;
+use podssh_ssh::russh::client::Msg;
+use podssh_ssh::russh::{self, ChannelId};
+use podssh_ssh::warm::sessions::{self, NotOpened, Open, Russh, Sessions};
+use podssh_ssh::warm::upstream::{self, Kind, Lease, Listening, Refused, Say, Sink, Upstream};
+use podssh_ssh::{Connection, Log};
+use tokio::time::Instant;
+
+use super::link::ssh::{SshConn, SshDialer, Work};
+use super::link::{self, Conn, DialFailed, Dialer, Link, Took};
+
+/// How often a client that waits at the server's limit hears why.
+const SAY_EVERY: Duration = Duration::from_secs(5);
+/// How long the server may take to open a channel to another host.
+const DIRECT_LIMIT: Duration = Duration::from_secs(60);
+/// How long the link may take to see that a connection ended whose session
+/// broke.
+const MOVE_LIMIT: Duration = Duration::from_secs(2);
+/// A connection with work is asked every 3 s: with no byte for this long it
+/// does not answer.
+const SILENT: Duration = Duration::from_secs(5);
+
+/// The destination's connection, for those that need no more than that.
+#[derive(Clone)]
+pub(super) struct Ssh(Arc<SshConn>);
+
+impl Deref for Ssh {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        self.0.handle()
+    }
+}
+
+/// A connection of the link with the sessions of its own.
+pub(super) struct WarmConn {
+    ssh: Ssh,
+    sessions: Sessions<Russh<Ssh>>,
+}
+
+impl Conn for WarmConn {
+    fn closed(&self) -> BoxFuture<'_, String> {
+        self.ssh.0.closed()
+    }
+
+    fn probe(&self) -> BoxFuture<'_, Result<Duration, ()>> {
+        self.ssh.0.probe()
+    }
+
+    fn last_heard(&self) -> Instant {
+        self.ssh.0.last_heard()
+    }
+
+    /// The sessions given out and the streams; one that only waits open is
+    /// no work.
+    fn busy(&self) -> usize {
+        self.sessions.counts().held + self.ssh.0.busy()
+    }
+
+    fn end(&self) {
+        self.sessions.end("the connection ended");
+        self.ssh.0.end();
+    }
+
+    fn took(&self) -> Took {
+        self.ssh.0.took()
+    }
+}
+
+/// The connections that live, for the counts of the status.
+type Known = Arc<Mutex<Vec<Weak<WarmConn>>>>;
+
+/// Dials with SSH, and opens sessions ahead on what it made.
+pub(super) struct Warmer {
+    pub ssh: SshDialer,
+    pub ahead: usize,
+}
+
+impl Dialer for Warmer {
+    type Conn = WarmConn;
+
+    fn dial(&self, way: usize) -> BoxFuture<'_, Result<WarmConn, DialFailed>> {
+        Box::pin(async move {
+            let ssh = Ssh(Arc::new(self.ssh.dial(way).await?));
+            let (sessions, opener) = Sessions::new(Russh(ssh.clone()), self.ahead);
+            tokio::spawn(opener);
+            Ok(WarmConn { ssh, sessions })
+        })
+    }
+
+    fn ways(&self) -> usize {
+        self.ssh.ways()
+    }
+}
+
+pub(super) struct Pool {
+    pub link: Link<Warmer>,
+    known: Known,
+    /// Clients that wait for a session.
+    waiting: AtomicUsize,
+    host: String,
+    log: Arc<Log>,
+}
+
+/// One more in a count until it drops.
+struct Counted<'a>(&'a AtomicUsize);
+
+impl<'a> Counted<'a> {
+    fn in_(count: &'a AtomicUsize) -> Counted<'a> {
+        count.fetch_add(1, Ordering::SeqCst);
+        Counted(count)
+    }
+}
+
+impl Drop for Counted<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl Pool {
+    pub(super) fn new(link: Link<Warmer>, host: &str, log: &Arc<Log>) -> Pool {
+        Pool { link, known: Known::default(), waiting: AtomicUsize::new(0), host: host.to_string(), log: log.clone() }
+    }
+
+    /// The sessions in use on each connection, and the clients that wait.
+    pub(super) fn counts(&self) -> (usize, usize) {
+        let open = self.live().iter().map(|conn| conn.sessions.counts().held).sum();
+        (open, self.waiting.load(Ordering::SeqCst))
+    }
+
+    /// Commands and streams on each connection, and the clients that wait.
+    pub(super) fn busy(&self) -> usize {
+        self.live().iter().map(|conn| conn.busy()).sum::<usize>() + self.waiting.load(Ordering::SeqCst)
+    }
+
+    fn live(&self) -> Vec<Arc<WarmConn>> {
+        let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        known.retain(|conn| conn.strong_count() > 0);
+        known.iter().filter_map(Weak::upgrade).collect()
+    }
+
+    /// The connection for new work.
+    async fn current(&self, deadline: Option<Instant>, say: Say) -> Result<Arc<WarmConn>, Refused> {
+        let conn = self.link.current(deadline, say).await.map_err(|r| {
+            let kind = match r.kind {
+                link::Kind::Retry => Kind::Retry,
+                link::Kind::Refused => Kind::Refused,
+            };
+            Refused::new(r.code, kind, r.text)
+        })?;
+        let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        if !known.iter().any(|k| k.as_ptr() == Arc::as_ptr(&conn)) {
+            known.retain(|k| k.strong_count() > 0);
+            known.push(Arc::downgrade(&conn));
+        }
+        drop(known);
+        Ok(conn)
+    }
+
+    /// A session for a command that is not sent yet, waited for until
+    /// `deadline`; `say` hears why it waits.
+    pub(super) async fn lease(&self, deadline: Option<Instant>, say: Say) -> Result<Lease, Refused> {
+        let _waits = Counted::in_(&self.waiting);
+        let asked = Instant::now();
+        loop {
+            let conn = self.current(deadline, say.clone()).await?;
+            let got = tokio::select! {
+                biased;
+                got = conn.sessions.get() => got,
+                () = self.link.moved(&conn) => continue,
+                never = self.say_why(&conn, asked, &say) => match never {},
+                () = until(deadline) => {
+                    let text = format!("no session within {} s: {}", asked.elapsed().as_secs(), self.why_waiting(&conn));
+                    return Err(Refused::new("sessions_full", Kind::Retry, text));
+                }
+            };
+            match got {
+                Ok((channel, place)) if self.link.serves(&conn) => {
+                    return Ok(Lease { channel, place: Box::new(Held { _place: place, conn }) });
+                }
+                Ok((channel, _place)) => Russh::<Ssh>::close(channel),
+                Err(NotOpened::Refused(why)) => {
+                    let text = format!("the server opened no session: open failed: {why}");
+                    return Err(Refused::new("session_refused", Kind::Refused, text));
+                }
+                // It broke, and the link sees it in a moment.
+                Err(NotOpened::Ended(why)) => self.left(&conn, why).await?,
+            }
+        }
+    }
+
+    /// Until the link gives `conn` to nobody any more; `why` where it still
+    /// does after its time.
+    async fn left(&self, conn: &Arc<WarmConn>, why: String) -> Result<(), Refused> {
+        let moved = tokio::time::timeout(MOVE_LIMIT, self.link.moved(conn)).await;
+        moved.map_err(|_| Refused::new("connection_lost", Kind::Retry, why))
+    }
+
+    /// Says every few seconds why the server gives no session; never ends.
+    async fn say_why(&self, conn: &WarmConn, asked: Instant, say: &Say) -> Infallible {
+        loop {
+            tokio::time::sleep(SAY_EVERY).await;
+            say(&format!("waiting for {}, {} s: {}", self.host, asked.elapsed().as_secs(), self.why_waiting(conn)));
+        }
+    }
+
+    /// The client took `bytes` of `channel`'s output. This is the one place
+    /// that gives the server its window back, so a client that stops reading
+    /// stops its own command and no other.
+    pub(super) fn took(&self, _channel: ChannelId, _bytes: usize) {}
+
+    fn why_waiting(&self, conn: &WarmConn) -> String {
+        match conn.sessions.counts().most {
+            Some(most) => format!("the server takes {most} sessions at once, and each is in use"),
+            None => "the server has not opened the session yet".into(),
+        }
+    }
+}
+
+async fn until(at: Option<Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
+    }
+}
+
+/// How long `conn` answers nothing, with work on it.
+fn silence(conn: &WarmConn) -> Option<Duration> {
+    Some(conn.last_heard().elapsed()).filter(|quiet| *quiet > SILENT)
+}
+
+/// The place of a session, as its client holds it, and its connection.
+struct Held {
+    _place: sessions::Place<Russh<Ssh>>,
+    conn: Arc<WarmConn>,
+}
+
+impl upstream::Place for Held {
+    fn silence(&self) -> Option<Duration> {
+        silence(&self.conn)
+    }
+}
+
+/// The place of a stream, which the connection counts as work.
+struct Stream {
+    _work: Work,
+    conn: Arc<WarmConn>,
+}
+
+impl upstream::Place for Stream {
+    fn silence(&self) -> Option<Duration> {
+        silence(&self.conn)
+    }
+}
+
+/// The word of the JSON contract for `kind`.
+pub(super) fn word(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Retry => "retry",
+        Kind::Refused => "refused",
+        Kind::Usage => "usage",
+    }
+}
+
+/// The connections of `-L` and `-D` go over whichever connection serves when
+/// they come.
+impl podssh_ssh::local::Road for Pool {
+    type On = Ssh;
+
+    async fn on(&self) -> Option<(Ssh, Box<dyn Send>)> {
+        let conn = self.current(None, Arc::new(|_| {})).await.ok()?;
+        Some((conn.ssh.clone(), Box::new((conn.ssh.0.work(), conn))))
+    }
+
+    async fn again(&self, broke: &Ssh) -> bool {
+        let conn = self.live().into_iter().find(|conn| Arc::ptr_eq(&conn.ssh.0, &broke.0));
+        match conn {
+            Some(conn) => self.left(&conn, String::new()).await.is_ok(),
+            None => true,
+        }
+    }
+}
+
+impl Upstream for Pool {
+    fn session(&self, say: Say) -> BoxFuture<'_, Result<Lease, Refused>> {
+        Box::pin(self.lease(None, say))
+    }
+
+    fn direct(&self, to: (String, u32), from: (String, u32)) -> BoxFuture<'_, Result<Lease, Refused>> {
+        Box::pin(async move {
+            let shown = podssh_ws::dial::authority(&to.0, to.1 as u16);
+            loop {
+                let conn = self.current(None, Arc::new(|_| {})).await?;
+                let place = Stream { _work: conn.ssh.0.work(), conn: conn.clone() };
+                let opening = conn.ssh.channel_open_direct_tcpip(to.0.as_str(), to.1, from.0.as_str(), from.1);
+                let opened = tokio::time::timeout(DIRECT_LIMIT, podssh_ssh::refusal::open(opening)).await;
+                let (e, said) = match opened {
+                    Ok((Ok(channel), _)) => return Ok(Lease { channel, place: Box::new(place) }),
+                    Ok((Err(e), said)) => (e, said),
+                    Err(_) => {
+                        let text = format!("{shown}: no answer from the server within {} s", DIRECT_LIMIT.as_secs());
+                        return Err(Refused::new("forward_target_down", Kind::Retry, text));
+                    }
+                };
+                let text = format!("{shown}: {}", podssh_ssh::refusal::describe(&e, said.as_deref()));
+                let russh::Error::ChannelOpenFailure(reason) = e else {
+                    self.left(&conn, text).await?;
+                    continue;
+                };
+                let (code, kind) = match reason {
+                    russh::ChannelOpenFailure::AdministrativelyProhibited => ("forward_refused", Kind::Refused),
+                    _ => ("forward_target_down", Kind::Retry),
+                };
+                return Err(Refused { open: Some(reason), ..Refused::new(code, kind, text) });
+            }
+        })
+    }
+
+    fn listen(&self, address: String, port: u32, _sink: Sink) -> BoxFuture<'_, Result<Listening, Refused>> {
+        let shown = podssh_ws::dial::authority(&address, port as u16);
+        self.log.verbose(&format!("mux: a client asked the far side to listen on {shown}"));
+        let text = format!("{shown}: this mux opens no far listener yet");
+        Box::pin(async move { Err(Refused::new("forward_refused", Kind::Refused, text)) })
+    }
+}
+
+/// Give up `lease` whose client went: its command ends as it does when the
+/// ssh that held it goes. The place counts at the server until the server
+/// closed the channel, so the place waits for that.
+pub(super) fn leave(
+    writer: russh::ChannelWriteHalf<Msg>,
+    mut reader: russh::ChannelReadHalf,
+    place: Box<dyn upstream::Place>,
+) {
+    tokio::spawn(async move {
+        let close = writer.close();
+        tokio::pin!(close);
+        let mut asked = false;
+        loop {
+            tokio::select! {
+                _ = &mut close, if !asked => asked = true,
+                msg = reader.wait() => {
+                    if matches!(msg, None | Some(russh::ChannelMsg::Close)) {
+                        break;
+                    }
+                }
+            }
+        }
+        drop(place);
+    });
+}

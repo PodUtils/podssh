@@ -90,6 +90,9 @@ pub struct Recorder {
     /// Why the session's output could not be written here, when a write of
     /// it failed for another cause than its reader's leaving (T-1047).
     unwritten: Mutex<Option<String>>,
+    /// The forwards of `-R` of the session's destination
+    /// ([`crate::remote::destination`]).
+    pub(crate) destination: Mutex<Option<crate::remote::Table>>,
 }
 
 impl Recorder {
@@ -104,6 +107,7 @@ impl Recorder {
             broke: Mutex::new(None),
             road: Mutex::new((false, None)),
             unwritten: Mutex::new(None),
+            destination: Mutex::new(None),
         }
     }
 

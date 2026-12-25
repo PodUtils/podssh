@@ -69,10 +69,16 @@ pub fn start_with(dir: &Path, authorized: &Path, more: &str) -> Result<Sshd, Str
         text.push_str("PerSourcePenalties no\n");
         std::fs::write(&config, &text).map_err(|e| e.to_string())?;
     }
+    again(dir, port)
+}
+
+/// The server of `dir`, that [`start_with`] made, once more on its `port`.
+pub fn again(dir: &Path, port: u16) -> Result<Sshd, String> {
+    let sshd = program().ok_or("no sshd here")?;
     let log = dir.join("sshd.log");
     let child = Command::new(&sshd)
         .args(["-D", "-e", "-f"])
-        .arg(&config)
+        .arg(dir.join("sshd_config"))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(std::fs::File::create(&log).map_err(|e| e.to_string())?)

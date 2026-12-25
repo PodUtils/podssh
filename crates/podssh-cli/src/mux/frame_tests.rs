@@ -1,6 +1,6 @@
-//! The frames of a mux on a named pipe (T-1082), on each system: the
-//! protocol is plain bytes, so its rules hold the same on Unix, where the
-//! tests run in the gate, as on Windows, where the daemon speaks it.
+//! The frames of a mux of the engine, on each system: the protocol is plain
+//! bytes, so its rules hold the same on a Unix socket, where the tests run in
+//! the gate, as on a named pipe of Windows.
 
 use super::*;
 
@@ -9,8 +9,15 @@ use super::*;
 fn each_request_goes_and_comes_back_whole() {
     for op in [
         Op::Check,
+        Op::Status,
         Op::Stop,
-        Op::Exec { command: "uname -a; echo 'é'".into() },
+        Op::Exec(Exec { command: "uname -a; echo 'é'".into(), ..Exec::default() }),
+        Op::Exec(Exec {
+            command: "top".into(),
+            told: true,
+            pty: Some(Pty { term: "xterm".into(), size: [80, 24, 0, 0], modes: vec![(1, 3), (128, 38400)] }),
+            within: Some(5),
+        }),
         Op::Forward { add: true, spec: Spec::Local("8080:db:5432".into()) },
         Op::Forward { add: false, spec: Spec::Dynamic("1080".into()) },
     ] {
@@ -77,9 +84,7 @@ fn frames_are_taken_whole_from_any_pieces() {
         let want = vec![(Kind::Stdout, b"hello".to_vec()), (Kind::StdinEof, vec![]), (Kind::Exit, exit)];
         assert_eq!(got, want, "cut at {cut}");
     }
-    assert_eq!(status(&3i32.to_be_bytes()), Some(3));
-    assert_eq!(status(&[0, 0, 1]), None);
-    let mut unknown = vec![9, 0, 0, 0, 0];
+    let mut unknown = vec![b'S', 0, 0, 0, 0];
     assert!(take(&mut unknown).is_err());
     let mut huge = vec![Kind::Stdin as u8];
     huge.extend_from_slice(&((MAX + 1) as u32).to_be_bytes());
@@ -115,4 +120,56 @@ async fn a_large_payload_goes_in_pieces_and_an_end_inside_a_frame_is_an_error() 
     let mut reader = &cut[..cut.len() - 2];
     let e = frames.next(&mut reader).await.expect_err("an end inside a frame");
     assert_eq!(e.kind(), io::ErrorKind::UnexpectedEof);
+}
+
+/// The end of a command as each client reads it: the status alone for one
+/// of an older podssh, which reads four bytes, and the rest for one that is
+/// told.
+#[test]
+fn the_end_of_a_command_says_what_the_client_can_read() {
+    let lost = Why::new("the connection was lost", "connection_lost", "retry");
+    let rows = [
+        Ended { code: 3, ..Ended::default() },
+        Ended { code: 143, signal: Some("TERM".into()), ..Ended::default() },
+        Ended { code: 255, lost: true, why: Some(lost), ..Ended::default() },
+    ];
+    for ended in rows {
+        assert_eq!(Ended::parse(&ended.encode(true)), Some(ended.clone()));
+        assert_eq!(ended.encode(false), ended.code.to_be_bytes());
+        assert_eq!(Ended::parse(&ended.encode(false)), Some(Ended { code: ended.code, ..Ended::default() }));
+    }
+    assert_eq!(Ended::parse(&[0, 0, 1]), None);
+    assert_eq!(Ended::parse(&[0, 0, 0, 1, b'{']), None);
+}
+
+/// A refusal says why in the words of the contract; one of an older daemon
+/// has none. Both are a reply that says no.
+#[test]
+fn a_refusal_keeps_the_words_of_the_contract() {
+    let why = Why::new("no session", "session_refused", "refused");
+    assert_eq!(refusal(&refused(255, &why)), Some(why));
+    assert_eq!(parse_reply(&refused(255, &Why::new("no", "x", "retry"))), Err((255, "no".to_string())));
+    assert_eq!(refusal(&failed(255, "no")), None);
+}
+
+/// A window's size goes and comes back; another length is none.
+#[test]
+fn a_window_goes_and_comes_back_whole() {
+    assert_eq!(parse_winch(&winch([132, 43, 1056, 688])), Some([132, 43, 1056, 688]));
+    assert_eq!(parse_winch(&[0; 15]), None);
+}
+
+/// The first byte says who speaks, and is lost to nobody.
+#[tokio::test]
+async fn the_first_byte_is_read_and_kept() {
+    let mut frames = Frames::default();
+    let mut reader = &b"SSH-2.0-OpenSSH_9.6\r\n"[..];
+    assert_eq!(frames.first(&mut reader).await.unwrap(), Some(b'S'));
+    assert_eq!(frames.into_rest(), b"SSH-2.0-OpenSSH_9.6\r\n");
+    let mut frames = Frames::default();
+    assert_eq!(frames.first(&mut &b""[..]).await.unwrap(), None);
+    let wire = encode(Kind::StdinEof, b"");
+    let mut reader = &wire[..];
+    assert_eq!(frames.first(&mut reader).await.unwrap(), Some(Kind::StdinEof as u8));
+    assert_eq!(frames.next(&mut reader).await.unwrap(), Some((Kind::StdinEof, vec![])));
 }

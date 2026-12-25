@@ -12,7 +12,7 @@ use std::path::Path;
 use podssh_ssh::mux::client::{self, MuxClient, SessionRequest, Unreached};
 use podssh_ssh::{Log, LogLevel, EXIT_FAILURE};
 
-use super::{no_mux, place, runs_already, runtime, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
+use super::{place, runs_already, runtime, say_no_mux, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
 use crate::pager::Tty;
 use crate::ssh::local_spec;
 
@@ -93,7 +93,7 @@ pub(super) fn master_args(args: &MuxArgs, path: &Path, persist: &str) -> crate::
 /// and stderr (`-n`: no stdin); its exit status, or 255.
 pub(super) fn exec(args: &MuxArgs, command: &str, _out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let host = args.host();
-    let Some(path) = place::find(host) else { return no_mux(host, "no socket", err) };
+    let Some(path) = place::find(host) else { return say_no_mux(host, "no socket", err) };
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     let log = Log::new(LogLevel::from_flags(args.ssh.verbose, args.ssh.quiet));
     let code = runtime.block_on(async {
@@ -142,7 +142,7 @@ pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, out: &mut dyn Writ
         Ok(spec) => crate::ssh::control::fwd_of(&spec),
         Err(why) => return crate::relay_settings::Refusal::usage(why).report("mux", err),
     };
-    let Some(path) = place::find(host) else { return no_mux(host, "no socket", err) };
+    let Some(path) = place::find(host) else { return say_no_mux(host, "no socket", err) };
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     runtime.block_on(async {
         let mut mux = match connect(&path, host, false, err).await {
@@ -167,14 +167,14 @@ pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, out: &mut dyn Writ
 /// `check`: `running`, the master's pid and its socket on stdout.
 pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let host = args.host();
-    let Some(path) = place::find(host) else { return no_mux(host, "no socket", err) };
+    let Some(path) = place::find(host) else { return say_no_mux(host, "no socket", err) };
     match alive(&path, err) {
         Some(pid) => {
             let _ = writeln!(out, "running\t{pid}\t{}", path.display());
             said_flags(args, &path, host, err);
             0
         }
-        None => no_mux(host, &format!("nothing answers on {}", path.display()), err),
+        None => say_no_mux(host, &format!("nothing answers on {}", path.display()), err),
     }
 }
 
@@ -192,7 +192,7 @@ fn said_flags(args: &MuxArgs, path: &Path, host: &str, err: &mut dyn Write) {
 /// `stop`: `-O exit`; the master ends, and its connection.
 pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
     let host = args.host();
-    let Some(path) = place::find(host) else { return no_mux(host, "no socket", err) };
+    let Some(path) = place::find(host) else { return say_no_mux(host, "no socket", err) };
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     runtime.block_on(async {
         let mut mux = match connect(&path, host, true, err).await {
@@ -262,12 +262,14 @@ async fn connect(path: &Path, host: &str, sweep: bool, err: &mut dyn Write) -> R
                 let _ = writeln!(err, "podssh mux: the master of {host} was gone; its stale files are removed");
                 return Err(EXIT_FAILURE);
             }
-            Err(no_mux(host, &format!("{}: {}", path.display(), podssh_ws::text::said(&e)), err))
+            Err(say_no_mux(host, &format!("{}: {}", path.display(), podssh_ws::text::said(&e)), err))
         }
         Ok(Err(Unreached::Broken(why))) => {
             let _ = writeln!(err, "podssh mux: {}: {}", path.display(), podssh_ws::text::plain(&why));
             Err(EXIT_FAILURE)
         }
-        Err(_) => Err(no_mux(host, &format!("{} gave no hello within {} s", path.display(), ASK_WAIT.as_secs()), err)),
+        Err(_) => {
+            Err(say_no_mux(host, &format!("{} gave no hello within {} s", path.display(), ASK_WAIT.as_secs()), err))
+        }
     }
 }

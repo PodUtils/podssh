@@ -119,3 +119,16 @@ fn a_hint_is_copied_after_its_error() {
         vec![(3, "podssh: t674-e: Too many open files".to_string()), (3, "podssh: t674-e: the remedy".to_string())];
     assert_eq!(copies("t674-e"), want);
 }
+
+/// A listener gets each line, also one that the level hides.
+#[test]
+fn a_listener_hears_each_line_whatever_the_level_shows() {
+    let heard = std::sync::Arc::new(Mutex::new(Vec::new()));
+    let into = heard.clone();
+    let log =
+        Log::new(LogLevel::Quiet).heard_by(move |level, line| into.lock().unwrap().push((level, line.to_string())));
+    log.error("the cause");
+    log.verbose("a step");
+    let want = [(LogLevel::Error, "the cause".to_string()), (LogLevel::Verbose, "a step".to_string())];
+    assert_eq!(*heard.lock().unwrap(), want);
+}
