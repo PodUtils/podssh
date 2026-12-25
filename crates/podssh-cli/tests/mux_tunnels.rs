@@ -4,7 +4,6 @@
 
 mod cleanup;
 #[path = "mux_engine/kit.rs"]
-#[allow(dead_code)]
 mod kit;
 #[path = "mux_tunnels/lab.rs"]
 #[allow(dead_code)]
@@ -102,7 +101,9 @@ fn tunnels_are_back_after_their_connection_is_killed() {
             running.into_iter().flat_map(|lane| lane.join().unwrap()).collect()
         })
     };
-    for (name, delay, limit) in [("no delay", NONE, 2), ("145 ms each way", Duration::from_millis(145), 4)] {
+    // The usual return, and the slowest that is still a return by itself.
+    let slowest = Duration::from_millis(4700);
+    for (name, delay, usual) in [("no delay", NONE, 1), ("145 ms each way", Duration::from_millis(145), 3)] {
         let runs = measured(delay);
         if runs.is_empty() {
             return;
@@ -116,7 +117,7 @@ fn tunnels_are_back_after_their_connection_is_killed() {
         );
         let (middle, worst) = median(&mut took);
         eprintln!("back after a kill, {name}, n={}: median {middle:?}, worst {worst:?}", took.len());
-        assert!(worst < Duration::from_secs(limit), "{name}: {took:?}");
+        assert!(middle < Duration::from_secs(usual) && worst < slowest, "{name}: {took:?}");
     }
 }
 

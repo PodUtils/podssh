@@ -6,7 +6,6 @@
 
 mod cleanup;
 #[path = "mux_engine/kit.rs"]
-#[allow(dead_code)]
 mod kit;
 #[path = "mux_tunnels/lab.rs"]
 #[allow(dead_code)]
@@ -20,7 +19,7 @@ use std::time::{Duration, Instant};
 use kit::{kit, noise, text, until, Kit};
 use lab::{
     add, alive, away, bound, echo, far, free_port, kill, listens, median, program, remove, row, rows, says, server,
-    spec, started, status, up, Line, NONE, STEADY,
+    spec, started, up, Line, NONE, STEADY,
 };
 
 /// Every packet of the connection is lost, and neither end is told. The far
