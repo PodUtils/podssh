@@ -2,9 +2,8 @@
 # patch's (vendor/patches/russh/0001-reply-data.patch taken out of
 # vendor/russh, its other patches kept): a failure with 15 bytes after the
 # default keepalive ends the connection again, so the quiet session against
-# the stand-in of x/crypto/ssh must fail. Since T-664 podssh calls a method of
-# a later patch (0003), so the published crate in the copy's place no longer
-# builds; the patch 0001 taken out is the published reading. On the runner,
+# the stand-in of x/crypto/ssh must fail. podssh calls methods of later
+# patches, so the published crate in the copy's place does not build; the patch 0001 taken out is the published reading. On the runner,
 # not in the build image: the harness starts containers of its own (Go's
 # image, Alpine's).
 ENTRY=T-460

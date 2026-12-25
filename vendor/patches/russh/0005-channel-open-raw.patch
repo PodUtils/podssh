@@ -1,8 +1,8 @@
 diff --git a/src/client/mod.rs b/src/client/mod.rs
-index ffa547d..ab57407 100644
+index 7a41a50..5f5dcec 100644
 --- a/src/client/mod.rs
 +++ b/src/client/mod.rs
-@@ -200,6 +200,11 @@ pub enum Msg {
+@@ -213,6 +213,11 @@ pub enum Msg {
          socket_path: String,
          channel_ref: ChannelRef,
      },
@@ -14,7 +14,7 @@ index ffa547d..ab57407 100644
      TcpIpForward {
          /// Provide a channel for the reply result to request a reply from the server
          reply_channel: Option<oneshot::Sender<Option<u32>>>,
-@@ -955,6 +960,31 @@ impl<H: Handler> Handle<H> {
+@@ -998,6 +1003,31 @@ impl<H: Handler> Handle<H> {
              .await
      }
  
@@ -27,7 +27,7 @@ index ffa547d..ab57407 100644
 +        kind: K,
 +        extra: &[u8],
 +    ) -> Result<Channel<Msg>, crate::Error> {
-+        let (sender, receiver) = channel(self.channel_buffer_size);
++        let (sender, receiver) = crate::channels::queue(self.channel_buffer_size);
 +        let channel_ref = ChannelRef::new(sender);
 +        let window_size_ref = channel_ref.window_size().clone();
 +
@@ -46,7 +46,7 @@ index ffa547d..ab57407 100644
      /// Requests the server to open a TCP/IP forward channel
      ///
      /// If port == 0 the server will choose a port that will be returned, returns 0 otherwise
-@@ -1704,6 +1734,14 @@ impl Session {
+@@ -1769,6 +1799,14 @@ impl Session {
                  let id = self.channel_open_direct_streamlocal(&socket_path)?;
                  self.channels.insert(id, channel_ref);
              }
@@ -62,7 +62,7 @@ index ffa547d..ab57407 100644
                  reply_channel,
                  address,
 diff --git a/src/client/session.rs b/src/client/session.rs
-index b18c052..14acd5a 100644
+index 18e62e3..8e313ac 100644
 --- a/src/client/session.rs
 +++ b/src/client/session.rs
 @@ -99,6 +99,17 @@ impl Session {

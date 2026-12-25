@@ -1,8 +1,8 @@
 diff --git a/src/auth.rs b/src/auth.rs
-index 46a4825..2aa6e52 100644
+index 0ed9700..68ef05f 100644
 --- a/src/auth.rs
 +++ b/src/auth.rs
-@@ -371,6 +371,10 @@ pub struct AuthRequest {
+@@ -366,6 +366,10 @@ pub struct AuthRequest {
      #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
      pub rejection_count: usize,
      pub(crate) banner_sent: bool,
@@ -13,7 +13,7 @@ index 46a4825..2aa6e52 100644
  }
  
  #[doc(hidden)]
-@@ -408,6 +412,7 @@ impl AuthRequest {
+@@ -429,6 +433,7 @@ impl AuthRequest {
              principal: None,
              rejection_count: 0,
              banner_sent: false,
@@ -21,7 +21,7 @@ index 46a4825..2aa6e52 100644
          }
      }
  
-@@ -429,6 +434,7 @@ impl AuthRequest {
+@@ -452,6 +457,7 @@ impl AuthRequest {
              principal: None,
              rejection_count: 0,
              banner_sent: false,
@@ -30,16 +30,17 @@ index 46a4825..2aa6e52 100644
      }
  
 diff --git a/src/client/encrypted.rs b/src/client/encrypted.rs
-index c8f444c..10184d3 100644
+index ed8bf9f..9b5f93a 100644
 --- a/src/client/encrypted.rs
 +++ b/src/client/encrypted.rs
-@@ -449,6 +449,16 @@ impl Session {
-                         Some((&msg::EXT_INFO, mut r)) => {
+@@ -463,6 +463,17 @@ impl Session {
+                             let mut r = map_err!(Decoder::new(r))?;
                              return self.handle_ext_info(&mut r).map_err(Into::into);
                          }
 +                        // The answer to the service request that this auth
 +                        // request followed with no wait; it comes once, first.
-+                        Some((&msg::SERVICE_ACCEPT, mut r)) if auth_request.service_accept_due => {
++                        Some((&msg::SERVICE_ACCEPT, r)) if auth_request.service_accept_due => {
++                            let mut r = map_err!(Decoder::new(r))?;
 +                            if map_err!(Bytes::decode(&mut r))?.as_ref() != b"ssh-userauth" {
 +                                return Err(crate::Error::Inconsistent.into());
 +                            }
@@ -50,7 +51,7 @@ index c8f444c..10184d3 100644
                          other => {
                              debug!("unknown message: {other:?}");
                              return Err(crate::Error::Inconsistent.into());
-@@ -1128,9 +1138,14 @@ impl Session {
+@@ -1158,9 +1169,14 @@ impl Session {
          meth: auth::Method,
      ) -> Result<bool, crate::Error> {
          let mut is_waiting = false;
@@ -66,7 +67,7 @@ index c8f444c..10184d3 100644
                  EncryptedState::WaitingAuthServiceRequest {
                      accepted,
                      ref mut sent,
-@@ -1144,7 +1159,12 @@ impl Session {
+@@ -1174,7 +1190,12 @@ impl Session {
                          })?;
                          *sent = true
                      }
@@ -80,7 +81,7 @@ index c8f444c..10184d3 100644
                  }
                  EncryptedState::InitCompression | EncryptedState::Authenticated => false,
              };
-@@ -1152,7 +1172,8 @@ impl Session {
+@@ -1182,7 +1203,8 @@ impl Session {
              if is_waiting {
                  enc.write_auth_request(user, &meth)?;
                  self.pending_auth_requests += 1;

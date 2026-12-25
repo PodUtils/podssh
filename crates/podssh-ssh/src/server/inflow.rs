@@ -2,11 +2,10 @@
 //! queue of serve's own, bounded in bytes, between russh's channel and the
 //! target.
 //!
-//! russh puts each message of a channel into a queue of 100, and its
-//! connection's loop waits, inline, while that queue is full (T-118). A
-//! window that grows past what 100 messages hold would make that loop wait
-//! behind a slow target, and stop each other channel of the connection. So
-//! a task reads the channel at all times ([`take`]) and puts the bytes
+//! russh puts the messages of a channel into a queue, data behind data as one
+//! message, and its connection's loop waits, inline, while 100 stand there
+//! (T-118): a client could make it wait behind a slow target, and stop each
+//! other channel of the connection. So a task reads the channel at all times ([`take`]) and puts the bytes
 //! here; the target's side takes them from here, and the window opens only
 //! as the target takes them (T-118's rule), with the growth that the path
 //! asks for (T-1083, `super::window`).

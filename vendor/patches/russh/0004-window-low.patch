@@ -1,87 +1,90 @@
-diff --git a/src/client/encrypted.rs b/src/client/encrypted.rs
-index 46036ee..c8f444c 100644
---- a/src/client/encrypted.rs
-+++ b/src/client/encrypted.rs
-@@ -630,9 +630,11 @@ impl Session {
-                 // The handler's target of this channel's window, asked at
-                 // each message (podssh's patch, vendor/patches/russh/).
-                 let target = window_target(client, channel_num, self.common.config.window_size);
-+                // And the room left under which it goes back to the target.
-+                let low = window_low(client, channel_num, target);
-                 #[allow(clippy::collapsible_if)]
-                 if let Some(ref mut enc) = self.common.encrypted {
--                    if enc.adjust_window_size(channel_num, &data, target)? {
-+                    if enc.adjust_window_size_below(channel_num, &data, target, low)? {
-                         let next_window =
-                             client.adjust_window(channel_num, self.target_window_size);
-                         if next_window > 0 {
-@@ -657,9 +659,10 @@ impl Session {
-                     return Ok(());
-                 }
-                 let target = window_target(client, channel_num, self.common.config.window_size);
-+                let low = window_low(client, channel_num, target);
-                 #[allow(clippy::collapsible_if)]
-                 if let Some(ref mut enc) = self.common.encrypted {
--                    if enc.adjust_window_size(channel_num, &data, target)? {
-+                    if enc.adjust_window_size_below(channel_num, &data, target, low)? {
-                         let next_window =
-                             client.adjust_window(channel_num, self.target_window_size);
-                         if next_window > 0 {
-@@ -1775,3 +1778,15 @@ fn window_target<H: Handler>(client: &mut H, channel: ChannelId, configured: u32
-         target => target,
-     }
- }
-+
-+/// The room left in `channel`'s window under which russh adjusts it to
-+/// `target`, as the handler gives it now (podssh's patch,
-+/// vendor/patches/russh/); 0 keeps russh's own, half the target. At half, a
-+/// window that bounds the flow lets about half of itself through each round
-+/// trip, as the adjust waits for half to come first.
-+fn window_low<H: Handler>(client: &mut H, channel: ChannelId, target: u32) -> u32 {
-+    match client.window_low(channel, target) {
-+        0 => target / 2,
-+        low => low,
-+    }
-+}
 diff --git a/src/client/mod.rs b/src/client/mod.rs
-index b7f3de2..ffa547d 100644
+index a004cab..7a41a50 100644
 --- a/src/client/mod.rs
 +++ b/src/client/mod.rs
-@@ -3247,6 +3247,18 @@ pub trait Handler: Sized + Send {
-         window
-     }
+@@ -3993,6 +3993,20 @@ pub trait Handler: Sized + Send {
+     #[allow(unused_variables)]
+     fn window_granted(&mut self, channel: ChannelId, bytes: u32) {}
  
-+    /// The room left in `channel`'s window under which russh adjusts it to
-+    /// `target`, asked after `window_target` at each of its data messages
-+    /// (podssh's patch, vendor/patches/russh/). The default, half the
-+    /// target, is russh's own rule, as 0 is; a room over the target is the
-+    /// target. A higher room adjusts sooner: a window that bounds the flow
-+    /// then lets more of itself through each round trip, as less of it waits
-+    /// to come before the next adjust.
++    /// The room under which russh adjusts `channel`'s window to `target`,
++    /// asked after `window_target` each time (podssh's patch,
++    /// vendor/patches/russh/): what the server may still send, and what waits
++    /// unread. The default, 0, is russh's own rule: a sixteenth less than the
++    /// target of a channel that is read, half the target of one that nobody
++    /// reads. A room over the target is the target. A higher room adjusts
++    /// sooner: a window that bounds the flow then lets more of itself through
++    /// each round trip, as less of it waits to come before the next adjust; a
++    /// lower one sends fewer adjusts.
 +    #[allow(unused_variables)]
 +    fn window_low(&mut self, channel: ChannelId, target: u32) -> u32 {
-+        target / 2
++        0
 +    }
 +
      /// Called when the server announces its host keys
      /// (`hostkeys-00@openssh.com`, sent by OpenSSH after authentication).
      ///
+diff --git a/src/client/window.rs b/src/client/window.rs
+index fe51e62..ef6c86f 100644
+--- a/src/client/window.rs
++++ b/src/client/window.rs
+@@ -1,7 +1,7 @@
+ //! What the client does with a channel's receive window (podssh's patch,
+ //! vendor/patches/russh/): the handler gives each channel's target, asked
+-//! each time that the window may be adjusted, and hears each adjust with its
+-//! bytes. russh used the configured window alone.
++//! each time that the window may be adjusted, with the room left under which it
++//! is, and hears each adjust with its bytes. russh used the configured window alone.
+ //!
+ //! The window of a channel that is read opens as its reader takes the data,
+ //! and what waits unread counts against the target, as in russh itself; that
+@@ -40,14 +40,17 @@ impl Session {
+         if read {
+             // Adjusted once it is read: see `window_read`.
+             return Ok(!matches!(
+-                enc.data_received(channel, data, configured, true)?,
++                enc.data_received(channel, data, configured, 0, true)?,
+                 DataReceived::Dropped
+             ));
+         }
+         let before = enc.sender_window_size(channel);
+         let left = before.checked_sub(data.len()).unwrap_or(before);
+         let target = target(handler, channel, configured);
+-        if let DataReceived::WindowAdjusted = enc.data_received(channel, data, target, false)? {
++        let low = handler.window_low(channel, target);
++        if let DataReceived::WindowAdjusted =
++            enc.data_received(channel, data, target, low, false)?
++        {
+             let granted = enc.sender_window_size(channel).saturating_sub(left);
+             self.window_opened(handler, channel, granted as u32);
+         }
+@@ -71,7 +74,8 @@ impl Session {
+         }
+         let before = enc.sender_window_size(channel);
+         let target = target(handler, channel, configured);
+-        if enc.data_read(channel, bytes, target)? {
++        let low = handler.window_low(channel, target);
++        if enc.data_read(channel, bytes, target, low)? {
+             let granted = enc.sender_window_size(channel).saturating_sub(before);
+             self.window_opened(handler, channel, granted as u32);
+         }
 diff --git a/src/client/window_target.rs b/src/client/window_target.rs
-index 96baaa8..4949653 100644
+index 5e67abd..9a03cde 100644
 --- a/src/client/window_target.rs
 +++ b/src/client/window_target.rs
-@@ -2,7 +2,9 @@
+@@ -2,8 +2,10 @@
  //! message (podssh's patch): a smaller target withholds the adjusts at once,
  //! a larger one is granted at the next message, each channel keeps its own,
  //! and a handler that gives none keeps the configured window, as before.
--//! russh 0.65.0 adjusted each channel to the configured window alone.
-+//! russh 0.65.0 adjusted each channel to the configured window alone. And
-+//! the room left under which a window goes back to its target, which the
-+//! handler gives too (a later patch): russh's own is half the target.
+-//! russh adjusted each channel to the configured window alone. The channels
+-//! of most tests here have no reader, so their windows open as data arrives.
++//! russh adjusted each channel to the configured window alone. And the room
++//! left under which a window goes back to its target, which the handler gives
++//! too (a later patch): russh's own is half the target. The channels of most
++//! tests here have no reader, so their windows open as data arrives.
  #![allow(clippy::unwrap_used, clippy::indexing_slicing)] // as in the test suite
  
  use std::collections::HashMap;
-@@ -17,11 +19,12 @@ use crate::{ChannelId, msg};
+@@ -18,11 +20,12 @@ use crate::{ChannelId, msg};
  
  const KIB: u32 = 1024;
  
@@ -94,24 +97,23 @@ index 96baaa8..4949653 100644
      of: HashMap<ChannelId, u32>,
 +    low: HashMap<ChannelId, u32>,
      heard: u32,
- }
- 
-@@ -36,6 +39,10 @@ impl Handler for Targets {
-         self.of.get(&channel).copied().unwrap_or(window)
+     /// The bytes of the adjusts, as `window_granted` hears them.
+     granted: u32,
+@@ -43,6 +46,10 @@ impl Handler for Targets {
+         self.granted += bytes;
      }
  
-+    fn window_low(&mut self, channel: ChannelId, target: u32) -> u32 {
-+        self.low.get(&channel).copied().unwrap_or(target / 2)
++    fn window_low(&mut self, channel: ChannelId, _target: u32) -> u32 {
++        self.low.get(&channel).copied().unwrap_or(0)
 +    }
 +
      fn adjust_window(&mut self, _channel: ChannelId, window: u32) -> u32 {
          self.heard += 1;
          window
-@@ -169,3 +176,76 @@ async fn a_handler_that_gives_no_target_keeps_the_configured_window() {
-     session.process_packet(&mut handler, &data(id, 8 * KIB)).await.unwrap();
+@@ -178,6 +185,79 @@ async fn a_handler_that_gives_no_target_keeps_the_configured_window() {
      assert_eq!(adjusts(&mut session), vec![(40 + id.0, 2048 * KIB - 56 * KIB)]);
  }
-+
+ 
 +/// The handler's room: with a quarter of a target of 64 KiB used, the window
 +/// goes back to the target once less than 48 KiB is left; with russh's own,
 +/// half, once less than 32 KiB is.
@@ -184,33 +186,79 @@ index 96baaa8..4949653 100644
 +    session.process_packet(&mut handler, &extended(id, 2 * KIB)).await.unwrap();
 +    assert_eq!(adjusts(&mut session), vec![(40 + id.0, 6 * KIB)]);
 +}
++
+ /// A reader of `id`, as an application holds one: the channel's data waits
+ /// in its queue until it is read.
+ fn reader(session: &mut Session, id: ChannelId) -> crate::channels::ChannelReadHalf {
+@@ -226,3 +306,23 @@ async fn a_channel_that_is_read_opens_to_its_target_as_it_is_read() {
+     assert_eq!(adjusts(&mut session), vec![(40 + id.0, 8 * KIB)]);
+     assert_eq!((handler.granted, handler.heard), (72 * KIB, 2));
+ }
++
++/// The room counts what waits unread too, and 0 is russh's own rule for a
++/// channel that is read, a sixteenth of the target.
++#[tokio::test]
++async fn a_channel_that_is_read_opens_under_its_room() {
++    for (low, first) in [(48 * KIB, 3), (32 * KIB, 5), (0, 1)] {
++        let (mut session, id, _ends) = with_channel(64 * KIB);
++        let mut half = reader(&mut session, id);
++        let mut handler = Targets::default();
++        handler.of.insert(id, 64 * KIB);
++        handler.low.insert(id, low);
++        let mut read = 0;
++        while adjusts(&mut session).is_empty() {
++            session.process_packet(&mut handler, &data(id, 8 * KIB)).await.unwrap();
++            read_one(&mut session, &mut handler, &mut half).await;
++            read += 1;
++        }
++        assert_eq!((read, handler.granted), (first, first * 8 * KIB), "a room of {low}");
++    }
++}
+diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
+index ad8543b..936fa0f 100644
+--- a/src/server/encrypted.rs
++++ b/src/server/encrypted.rs
+@@ -1630,7 +1630,7 @@ impl Session {
+                     .is_some_and(|chan| !chan.is_closed());
+ 
+                 if let Some(ref mut enc) = self.common.encrypted {
+-                    match enc.data_received(channel_num, &data, target, read)? {
++                    match enc.data_received(channel_num, &data, target, 0, read)? {
+                         DataReceived::Dropped => return Ok(()),
+                         DataReceived::Accepted => {}
+                         DataReceived::WindowAdjusted => {
+diff --git a/src/server/session.rs b/src/server/session.rs
+index bcb5c84..84fef4f 100644
+--- a/src/server/session.rs
++++ b/src/server/session.rs
+@@ -794,7 +794,7 @@ impl Session {
+                 Some((channel, bytes)) = self.reads_receiver.recv(), if !self.kex.active() => {
+                     let target = self.target_window_size;
+                     if let Some(ref mut enc) = self.common.encrypted
+-                        && enc.data_read(channel, bytes, target)?
++                        && enc.data_read(channel, bytes, target, 0)?
+                     {
+                         let window = handler.adjust_window(channel, self.target_window_size);
+                         if window > 0 {
 diff --git a/src/session.rs b/src/session.rs
-index 882bb36..2b91c5f 100644
+index 20d368a..2c5bab7 100644
 --- a/src/session.rs
 +++ b/src/session.rs
-@@ -324,6 +324,21 @@ impl Encrypted {
+@@ -343,7 +343,13 @@ impl Encrypted {
+         channel: ChannelId,
          data: &[u8],
          target: u32,
-     ) -> Result<bool, crate::Error> {
-+        self.adjust_window_size_below(channel, data, target, target / 2)
-+    }
-+
-+    /// As `adjust_window_size`, with the room left under which the window
-+    /// goes back to `target` given by the caller (podssh's patch,
-+    /// vendor/patches/russh/); russh's own is half the target. A room over
-+    /// the target is the target, so an adjust never takes a window back.
-+    pub fn adjust_window_size_below(
-+        &mut self,
-+        channel: ChannelId,
-+        data: &[u8],
-+        target: u32,
 +        low: u32,
-+    ) -> Result<bool, crate::Error> {
-+        let low = low.min(target);
+     ) -> Result<bool, crate::Error> {
++        // The room left under which the window goes back to `target`
++        // (podssh's patch, vendor/patches/russh/); 0 is russh's own, half of
++        // it. A room over the target is the target, so that an adjust never
++        // takes a window back.
++        let low = if low == 0 { target / 2 } else { low.min(target) };
          if let Some(channel) = self.channels.get_mut(&channel) {
              trace!(
                  "adjust_window_size, channel = {}, size = {},",
-@@ -334,7 +349,7 @@ impl Encrypted {
+@@ -354,7 +360,7 @@ impl Encrypted {
              if data.len() as u32 <= channel.sender_window_size {
                  channel.sender_window_size -= data.len() as u32;
              }
@@ -219,3 +267,72 @@ index 882bb36..2b91c5f 100644
                  debug!(
                      "sender_window_size {:?}, target {:?}",
                      channel.sender_window_size, target
+@@ -392,10 +398,11 @@ impl Encrypted {
+         channel: ChannelId,
+         data: &[u8],
+         target: u32,
++        low: u32,
+         read: bool,
+     ) -> Result<DataReceived, crate::Error> {
+         if !read {
+-            return Ok(if self.adjust_window_size(channel, data, target)? {
++            return Ok(if self.adjust_window_size(channel, data, target, low)? {
+                 DataReceived::WindowAdjusted
+             } else {
+                 DataReceived::Accepted
+@@ -433,17 +440,24 @@ impl Encrypted {
+     /// reads the channel any more. Refills the window up to `target - unread`.
+     /// Queued data counts against the target. Waiting for half of the target
+     /// like [`Self::adjust_window_size`] would leave the peer with no window
+-    /// while the reader catches up. The refill steps are smaller
++    /// while the reader catches up. The refill steps are smaller. `low` is the
++    /// room under which it refills, 0 for that step (podssh's patch,
++    /// vendor/patches/russh/)
+     pub(crate) fn data_read(
+         &mut self,
+         channel: ChannelId,
+         bytes: Option<u32>,
+         target: u32,
++        low: u32,
+     ) -> Result<bool, crate::Error> {
++        let low = match low {
++            0 => target - (target / READ_REFILL_STEP).max(1).min(target),
++            low => low.min(target),
++        };
+         if let Some(channel) = self.channels.get_mut(&channel) {
+             channel.unread = bytes.map_or(0, |bytes| channel.unread.saturating_sub(bytes));
+             let held = channel.sender_window_size.saturating_add(channel.unread);
+-            if target.saturating_sub(held) > (target / READ_REFILL_STEP).max(1) {
++            if held < low {
+                 push_packet!(self.write, {
+                     self.write.push(msg::CHANNEL_WINDOW_ADJUST);
+                     channel.recipient_channel.encode(&mut self.write)?;
+@@ -1118,23 +1132,23 @@ mod tests {
+         assert_eq!(window(&enc), (0, 1024));
+ 
+         // Too little has been read to be worth an adjust
+-        assert!(!enc.data_read(id, Some(64), 1024).unwrap());
++        assert!(!enc.data_read(id, Some(64), 1024, 0).unwrap());
+         assert_eq!(window(&enc), (0, 960));
+-        assert!(enc.data_read(id, Some(1), 1024).unwrap());
++        assert!(enc.data_read(id, Some(1), 1024, 0).unwrap());
+         assert_eq!(window(&enc), (65, 959));
+         assert_eq!(packet_types(&enc.write), vec![msg::CHANNEL_WINDOW_ADJUST]);
+ 
+         // A stale or duplicate report can not grant more than the target
+-        assert!(enc.data_read(id, Some(u32::MAX), 1024).unwrap());
++        assert!(enc.data_read(id, Some(u32::MAX), 1024, 0).unwrap());
+         assert_eq!(window(&enc), (1024, 0));
+ 
+         // The reader is gone: everything still queued counts as read
+         assert!(enc.data_queued(id, 513));
+-        assert!(enc.data_read(id, None, 1024).unwrap());
++        assert!(enc.data_read(id, None, 1024, 0).unwrap());
+         assert_eq!(window(&enc), (1024, 0));
+ 
+         // Closed channels are ignored
+-        assert!(!enc.data_read(ChannelId(11), Some(1), 1024).unwrap());
++        assert!(!enc.data_read(ChannelId(11), Some(1), 1024, 0).unwrap());
+     }
+ 
+     // flush_pending (single-channel path)

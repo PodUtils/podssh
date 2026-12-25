@@ -1,6 +1,6 @@
 --- a/vendor/russh/src/client/encrypted.rs
 +++ b/vendor/russh/src/client/encrypted.rs
-@@ -68,20 +68,6 @@ fn verify_hostkeys_proof(
+@@ -67,20 +67,6 @@ fn verify_hostkeys_proof(
      Ok(())
  }
  
@@ -9,7 +9,7 @@
 -/// a server of Go's x/crypto/ssh puts data in a failure too
 -/// (`Request.Reply(false, payload)`). OpenSSH's client reads none of it and
 -/// keeps the connection, so the rest is dropped here, never an error.
--fn drop_reply_data(reply: &str, r: &impl Reader) {
+-fn drop_reply_data(reply: &str, r: &Decoder<impl Reader>) {
 -    if !r.is_finished() {
 -        debug!(
 -            "{reply}: {} bytes after the reply's type, dropped",
@@ -21,7 +21,7 @@
  impl Session {
      pub(crate) async fn client_read_encrypted<H: Handler>(
          &mut self,
-@@ -1022,15 +1008,15 @@ impl Session {
+@@ -1058,15 +1044,15 @@ impl Session {
                  trace!("Global Request Success");
                  match self.open_global_requests.pop_front() {
                      Some(GlobalRequestResponse::Keepalive) => {
@@ -40,7 +40,7 @@
                          debug!("no-more-sessions@openssh.com requests success");
                      }
                      Some(GlobalRequestResponse::TcpIpForward(return_channel)) => {
-@@ -1040,8 +1026,14 @@ impl Session {
+@@ -1076,8 +1062,14 @@ impl Session {
                          } else {
                              match u32::decode(&mut r) {
                                  Ok(port) => {
@@ -57,7 +57,7 @@
                                  }
                                  Err(e) => {
                                      error!("Error parsing port for TcpIpForward request: {e:?}");
-@@ -1052,15 +1044,15 @@ impl Session {
+@@ -1088,15 +1080,15 @@ impl Session {
                          let _ = return_channel.send(result);
                      }
                      Some(GlobalRequestResponse::CancelTcpIpForward(return_channel)) => {
@@ -76,9 +76,9 @@
                          let _ = return_channel.send(true);
                      }
                      Some(GlobalRequestResponse::HostKeysProve {
-@@ -1092,9 +1084,7 @@ impl Session {
-             }
+@@ -1129,9 +1121,7 @@ impl Session {
              Some((&msg::REQUEST_FAILURE, r)) => {
+                 let r = map_err!(Decoder::new(r))?;
                  trace!("global request failure");
 -                // A failure answers each kind of request: its data, Go's
 -                // words of the refusal, is no answer of any.
@@ -89,7 +89,7 @@
                          // ignore keepalives
 --- a/vendor/russh/src/client/mod.rs
 +++ b/vendor/russh/src/client/mod.rs
-@@ -80,11 +80,6 @@ mod session;
+@@ -86,11 +86,6 @@ pub use open_failure_text::with_open_failure_text;
  #[cfg(test)]
  mod test;
  
@@ -101,3 +101,21 @@
  #[cfg(test)]
  mod unimplemented;
  
+@@ -2427,7 +2422,7 @@ mod tests {
+     use crate::sshbuffer::{PacketWriter, SSHBuffer};
+     use crate::{CryptoVec, cipher, mac};
+ 
+-    pub(super) struct TestHandler;
++    struct TestHandler;
+ 
+     impl Handler for TestHandler {
+         type Error = crate::Error;
+@@ -2440,7 +2435,7 @@ mod tests {
+         }
+     }
+ 
+-    pub(super) fn keyboard_interactive_session() -> (
++    fn keyboard_interactive_session() -> (
+         Session,
+         tokio::sync::mpsc::Sender<Msg>,
+         tokio::sync::mpsc::UnboundedReceiver<Reply>,

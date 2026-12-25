@@ -1,9 +1,9 @@
 --- a/crates/podssh-ssh/src/run_config.rs
 +++ b/crates/podssh-ssh/src/run_config.rs
-@@ -73,9 +73,6 @@
-         keepalive_max: opts.keepalive_max,
+@@ -74,9 +74,6 @@
          inactivity_timeout: None,
          window_size: WINDOW,
+         max_channels: MAX_CHANNELS,
 -        // The server's messages to podssh are no larger (T-670), so a window
 -        // held to a slow path's round trip carries a few of them.
 -        maximum_packet_size: crate::pace::PACKET,

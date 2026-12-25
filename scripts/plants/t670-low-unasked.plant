@@ -1,5 +1,5 @@
-# T-670: vendor/russh adjusts a channel's data window at its own half of the
-# target again, whatever room podssh's handler gives, as russh 0.65.0 did;
+# T-670: vendor/russh adjusts a channel's window at its own room of the
+# target again, whatever room podssh's handler gives, as the release does;
 # the test of russh's own, a room of 48 KiB of a target of 64 that must
 # adjust once less than that is left, must fail.
 ENTRY=T-670

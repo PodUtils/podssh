@@ -158,7 +158,8 @@ impl Client {
     /// and drop its data with no end. -R, -A and -X (T-035, T-036, T-037)
     /// accept their own channels before this, only for their own requests.
     /// Each reads an accepted channel at once or closes it: a channel kept
-    /// unread stops the whole session.
+    /// unread stops its own data, and the whole session once 100 messages that
+    /// are no data wait in it.
     async fn unasked(&self, kind: &str, reply: ChannelOpenHandle) {
         match kind {
             "auth-agent@openssh.com" => {
@@ -266,8 +267,7 @@ impl Handler for Client {
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
         match crate::remote::find(&self.forwards, connected_address, connected_port) {
-            // Asked for: joined at once, as a channel kept unread stops the
-            // whole session.
+            // Asked for: joined at once, as a channel is read or closed.
             Some(forward) => {
                 reply.accept().await;
                 tokio::spawn(crate::remote::join(channel, forward, self.log.clone()));
@@ -360,10 +360,10 @@ impl Handler for Client {
         Ok(())
     }
 
-    // The window of each channel (T-661): russh asks for its target at each
-    // data message, and for the room left under which it adjusts (podssh's
-    // patches of russh, T-670), tells of each adjust that went out, then
-    // hands over the bytes.
+    // The window of each channel (T-661): russh hands over the bytes as they
+    // come, and as they are read it asks for the target and for the room left
+    // under which it adjusts, then tells of the adjust that went out
+    // (podssh's patches of russh, T-670).
 
     /// The host's first names, for the next login's guess (T-752).
     async fn kex_done(
@@ -385,9 +385,8 @@ impl Handler for Client {
         self.pace.low(target, std::time::Instant::now())
     }
 
-    fn adjust_window(&mut self, channel: ChannelId, window: u32) -> u32 {
-        self.pace.adjusted(u32::from(channel), std::time::Instant::now());
-        window
+    fn window_granted(&mut self, channel: ChannelId, bytes: u32) {
+        self.pace.granted(u32::from(channel), bytes, std::time::Instant::now());
     }
 
     async fn data(&mut self, channel: ChannelId, data: &[u8], _session: &mut Session) -> Result<(), Self::Error> {

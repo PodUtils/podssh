@@ -6,7 +6,7 @@ use byteorder::{BigEndian, ByteOrder};
 use bytes::Bytes;
 use futures::future::Future;
 use futures::stream::{Stream, StreamExt};
-use ssh_encoding::{Decode, Encode, Reader};
+use ssh_encoding::{Decode, Decoder, Encode, Reader};
 use ssh_key::{HashAlg, PrivateKey};
 use subtle::ConstantTimeEq;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -94,8 +94,10 @@ impl<V> Keys<V> {
     }
 }
 
-#[derive(Clone)]
-struct Lock(Arc<RwLock<CryptoVec>>);
+/// The lock password (empty when unlocked), and the number of consecutive
+/// failed unlock attempts
+#[derive(Clone, Default)]
+struct Lock(Arc<RwLock<CryptoVec>>, Arc<tokio::sync::Mutex<u32>>);
 
 #[allow(missing_docs)]
 #[derive(Debug)]
@@ -134,7 +136,7 @@ where
     A: Agent + Send + Sync + 'static,
 {
     let keys = KeyStore(Arc::new(RwLock::new(Keys::new())));
-    let lock = Lock(Arc::new(RwLock::new(CryptoVec::new())));
+    let lock = Lock::default();
     while let Some(Ok(stream)) = listener.next().await {
         russh_util::runtime::spawn(
             (Connection {
@@ -224,9 +226,8 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static, A: Agent + Send + Sync 
                     msg::FAILURE.encode(writebuf)?
                 }
             }
-            Some((&13, mut r))
-                if !is_locked && agentref.confirm_request(MessageType::Sign).await =>
-            {
+            Some((&13, r)) if !is_locked && agentref.confirm_request(MessageType::Sign).await => {
+                let mut r = Decoder::new(r)?;
                 // sign request
                 let agent = self.agent.take().ok_or(Error::AgentFailure)?;
                 let (agent, signed) = self.try_sign(agent, &mut r, writebuf).await?;
@@ -238,18 +239,20 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static, A: Agent + Send + Sync 
                     writebuf.push(msg::FAILURE)
                 }
             }
-            Some((&17, mut r))
+            Some((&17, r))
                 if !is_locked && agentref.confirm_request(MessageType::AddKeys).await =>
             {
+                let mut r = Decoder::new(r)?;
                 // add identity
                 if let Ok(true) = self.add_key(&mut r, false, writebuf).await {
                 } else {
                     writebuf.push(msg::FAILURE)
                 }
             }
-            Some((&18, mut r))
+            Some((&18, r))
                 if !is_locked && agentref.confirm_request(MessageType::RemoveKeys).await =>
             {
+                let mut r = Decoder::new(r)?;
                 // remove identity
                 if let Ok(true) = self.remove_identity(&mut r) {
                     writebuf.push(msg::SUCCESS)
@@ -268,9 +271,8 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static, A: Agent + Send + Sync 
                     writebuf.push(msg::FAILURE)
                 }
             }
-            Some((&22, mut r))
-                if !is_locked && agentref.confirm_request(MessageType::Lock).await =>
-            {
+            Some((&22, r)) if !is_locked && agentref.confirm_request(MessageType::Lock).await => {
+                let mut r = Decoder::new(r)?;
                 // lock
                 if let Ok(()) = self.lock(&mut r) {
                     writebuf.push(msg::SUCCESS)
@@ -278,19 +280,25 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static, A: Agent + Send + Sync 
                     writebuf.push(msg::FAILURE)
                 }
             }
-            Some((&23, mut r))
-                if is_locked && agentref.confirm_request(MessageType::Unlock).await =>
-            {
+            Some((&23, r)) if is_locked && agentref.confirm_request(MessageType::Unlock).await => {
+                let mut r = Decoder::new(r)?;
                 // unlock
+                // Held across the delay, so that attempts are throttled
+                // across all connections and not per connection
+                let mut failures = self.lock.1.lock().await;
                 if let Ok(true) = self.unlock(&mut r) {
+                    *failures = 0;
                     writebuf.push(msg::SUCCESS)
                 } else {
+                    *failures = (*failures + 1).min(100);
+                    tokio::time::sleep(Duration::from_millis(100) * *failures).await;
                     writebuf.push(msg::FAILURE)
                 }
             }
-            Some((&25, mut r))
+            Some((&25, r))
                 if !is_locked && agentref.confirm_request(MessageType::AddKeys).await =>
             {
+                let mut r = Decoder::new(r)?;
                 // add identity constrained
                 if let Ok(true) = self.add_key(&mut r, true, writebuf).await {
                 } else {
@@ -307,29 +315,25 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static, A: Agent + Send + Sync 
         Ok(())
     }
 
-    fn lock<R: Reader>(&self, r: &mut R) -> Result<(), Error> {
+    fn lock<R: Reader>(&self, r: &mut Decoder<R>) -> Result<(), Error> {
         let password = Bytes::decode(r)?;
-        // An empty password locks nothing (the agent is locked while a
-        // password is stored), so it is refused, as OpenSSH's agent refuses
-        // it, where SUCCESS said "locked" of an open agent (podssh's patch,
-        // vendor/patches/russh/).
-        if password.is_empty() {
-            return Err(Error::AgentFailure);
-        }
         let mut lock = self.lock.0.write().or(Err(Error::AgentFailure))?;
         // Two LOCK requests can both pass `confirm_request`. The second must
         // not append to the stored password
-        if !lock.is_empty() {
+        // An empty password would leave the agent unlocked
+        if !lock.is_empty() || password.is_empty() {
             return Err(Error::AgentFailure);
         }
         lock.extend(&password);
         Ok(())
     }
 
-    fn unlock<R: Reader>(&self, r: &mut R) -> Result<bool, Error> {
+    fn unlock<R: Reader>(&self, r: &mut Decoder<R>) -> Result<bool, Error> {
         let password = Bytes::decode(r)?;
         let mut lock = self.lock.0.write().or(Err(Error::AgentFailure))?;
-        if bool::from(lock[..].ct_eq(&password)) {
+        // Another connection may have unlocked the agent while this attempt
+        // was waiting its turn
+        if !lock.is_empty() && bool::from(lock[..].ct_eq(&password)) {
             lock.clear();
             Ok(true)
         } else {
@@ -337,7 +341,7 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static, A: Agent + Send + Sync 
         }
     }
 
-    fn remove_identity<R: Reader>(&self, r: &mut R) -> Result<bool, Error> {
+    fn remove_identity<R: Reader>(&self, r: &mut Decoder<R>) -> Result<bool, Error> {
         if let Ok(mut keys) = self.keys.0.write() {
             if keys.remove(&Bytes::decode(r)?.to_vec()).is_some() {
                 Ok(true)
@@ -351,7 +355,7 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static, A: Agent + Send + Sync 
 
     async fn add_key(
         &self,
-        r: &mut &[u8],
+        r: &mut Decoder<&[u8]>,
         constrained: bool,
         writebuf: &mut Vec<u8>,
     ) -> Result<bool, Error> {
@@ -408,7 +412,7 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static, A: Agent + Send + Sync 
     async fn try_sign<R: Reader>(
         &self,
         agent: A,
-        r: &mut R,
+        r: &mut Decoder<R>,
         writebuf: &mut Vec<u8>,
     ) -> Result<(A, bool), Error> {
         let mut needs_confirm = false;
@@ -481,11 +485,11 @@ const CERT_SUFFIX: &str = "-cert-v01@openssh.com";
 /// the certificate wrapped in a second string, and each listing that held it
 /// failed (podssh's patch, T-963).
 fn certified_keypair(
-    r: &mut &[u8],
+    r: &mut Decoder<&[u8]>,
 ) -> Result<Option<(ssh_key::private::KeypairData, Vec<u8>)>, Error> {
     use ssh_key::public::KeyData;
 
-    let mut rest = *r;
+    let mut rest = r.clone();
     let kind = String::decode(&mut rest)?;
     if !kind.ends_with(CERT_SUFFIX) {
         return Ok(None);
@@ -510,8 +514,10 @@ fn certified_keypair(
         _ => public.encode(&mut plain)?,
     }
     let before = plain.len();
-    plain.extend_from_slice(rest);
-    let mut reader = &plain[..];
+    plain.resize(before + rest.remaining_len(), 0);
+    #[allow(clippy::indexing_slicing)] // `plain` was `before` long
+    rest.clone().read(&mut plain[before..])?;
+    let mut reader = Decoder::new(&plain[..])?;
     let data = ssh_key::private::KeypairData::decode(&mut reader)?;
     if KeyData::try_from(&data)? != *public {
         // A private key of another key than the certificate's.
@@ -519,10 +525,11 @@ fn certified_keypair(
     }
     // The bytes of `rest` that the private fields took; a decode that took
     // less than the public part is refused, never an underflow.
-    let used = (plain.len() - reader.len())
+    let used = (plain.len() - reader.remaining_len())
         .checked_sub(before)
         .ok_or(Error::AgentProtocolError)?;
-    *r = rest.get(used..).ok_or(Error::AgentProtocolError)?;
+    rest.read(&mut vec![0; used])?;
+    *r = rest;
     Ok(Some((data, blob)))
 }
 
@@ -543,9 +550,7 @@ mod tests {
         runtime.block_on(async {
             let (server, mut client) = tokio::io::duplex(64);
             let connection = Connection {
-                lock: Lock(std::sync::Arc::new(std::sync::RwLock::new(
-                    crate::CryptoVec::new(),
-                ))),
+                lock: Lock::default(),
                 keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
                     super::Keys::new(),
                 ))),
@@ -570,13 +575,11 @@ mod tests {
 
     #[tokio::test]
     async fn duplicate_confirm_constraints_are_stored_once() {
-        use ssh_encoding::Encode;
+        use ssh_encoding::{Decoder, Encode};
 
         let (server, _client) = tokio::io::duplex(64);
         let connection = Connection {
-            lock: Lock(std::sync::Arc::new(std::sync::RwLock::new(
-                crate::CryptoVec::new(),
-            ))),
+            lock: Lock::default(),
             keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
                 super::Keys::new(),
             ))),
@@ -594,7 +597,7 @@ mod tests {
         payload.resize(payload.len() + 10_000, super::msg::CONSTRAIN_CONFIRM);
 
         let mut writebuf = Vec::new();
-        let mut r = &payload[..];
+        let mut r = Decoder::new(&payload[..]).unwrap();
         assert!(connection.add_key(&mut r, true, &mut writebuf).await.unwrap());
 
         let keys = connection.keys.0.read().unwrap();
@@ -604,13 +607,11 @@ mod tests {
 
     #[tokio::test]
     async fn lifetime_constraint_expires_key_without_a_timer_task() {
-        use ssh_encoding::Encode;
+        use ssh_encoding::{Decoder, Encode};
 
         let (server, _client) = tokio::io::duplex(64);
         let mut connection = Connection {
-            lock: Lock(std::sync::Arc::new(std::sync::RwLock::new(
-                crate::CryptoVec::new(),
-            ))),
+            lock: Lock::default(),
             keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
                 super::Keys::new(),
             ))),
@@ -636,7 +637,11 @@ mod tests {
         let payload = add(3600);
         assert!(
             connection
-                .add_key(&mut &payload[..], true, &mut Vec::new())
+                .add_key(
+                    &mut Decoder::new(&payload[..]).unwrap(),
+                    true,
+                    &mut Vec::new()
+                )
                 .await
                 .unwrap()
         );
@@ -647,7 +652,11 @@ mod tests {
         let payload = add(0);
         assert!(
             connection
-                .add_key(&mut &payload[..], true, &mut Vec::new())
+                .add_key(
+                    &mut Decoder::new(&payload[..]).unwrap(),
+                    true,
+                    &mut Vec::new()
+                )
                 .await
                 .unwrap()
         );
@@ -664,7 +673,7 @@ mod tests {
         use std::future::Future;
         use std::sync::Arc;
 
-        use ssh_encoding::Encode;
+        use ssh_encoding::{Decoder, Encode};
         use tokio::sync::Notify;
 
         use super::{Agent, Constraint};
@@ -687,9 +696,7 @@ mod tests {
 
         let entered = Arc::new(Notify::new());
         let release = Arc::new(Notify::new());
-        let lock = Lock(std::sync::Arc::new(std::sync::RwLock::new(
-            crate::CryptoVec::new(),
-        )));
+        let lock = Lock::default();
         let (server, _client) = tokio::io::duplex(64);
         let connection = Connection {
             lock: lock.clone(),
@@ -718,7 +725,11 @@ mod tests {
             let mut writebuf = Vec::new();
             let agent = connection.agent.clone().unwrap();
             connection
-                .try_sign(agent, &mut &payload[..], &mut writebuf)
+                .try_sign(
+                    agent,
+                    &mut Decoder::new(&payload[..]).unwrap(),
+                    &mut writebuf,
+                )
                 .await
                 .unwrap()
                 .1
@@ -757,9 +768,7 @@ mod tests {
 
         let entered = Arc::new(Notify::new());
         let release = Arc::new(Notify::new());
-        let lock = Lock(std::sync::Arc::new(std::sync::RwLock::new(
-            crate::CryptoVec::new(),
-        )));
+        let lock = Lock::default();
         let (server, _client) = tokio::io::duplex(64);
         let mut connection = Connection {
             lock: lock.clone(),
@@ -800,13 +809,11 @@ mod tests {
 
     #[test]
     fn lock_does_not_append_to_an_existing_password() {
-        use ssh_encoding::Encode;
+        use ssh_encoding::{Decoder, Encode};
 
         let (server, _client) = tokio::io::duplex(64);
         let connection = Connection {
-            lock: Lock(std::sync::Arc::new(std::sync::RwLock::new(
-                crate::CryptoVec::new(),
-            ))),
+            lock: Lock::default(),
             keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
                 super::Keys::new(),
             ))),
@@ -817,22 +824,26 @@ mod tests {
 
         let mut payload = Vec::new();
         b"pw".as_slice().encode(&mut payload).unwrap();
-        connection.lock(&mut &payload[..]).unwrap();
-        assert!(connection.lock(&mut &payload[..]).is_err());
+        connection
+            .lock(&mut Decoder::new(&payload[..]).unwrap())
+            .unwrap();
+        assert!(
+            connection
+                .lock(&mut Decoder::new(&payload[..]).unwrap())
+                .is_err()
+        );
         assert_eq!(&connection.lock.0.read().unwrap()[..], b"pw");
     }
 
-    /// An empty password locks nothing, so it is refused, where SUCCESS
-    /// said "locked" of an open agent (podssh's patch).
-    #[test]
-    fn an_empty_lock_password_is_refused() {
+    #[tokio::test]
+    async fn empty_lock_password_is_rejected_and_failed_unlocks_are_delayed() {
         use ssh_encoding::Encode;
 
+        use super::msg;
+
         let (server, _client) = tokio::io::duplex(64);
-        let connection = Connection {
-            lock: Lock(std::sync::Arc::new(std::sync::RwLock::new(
-                crate::CryptoVec::new(),
-            ))),
+        let mut connection = Connection {
+            lock: Lock::default(),
             keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
                 super::Keys::new(),
             ))),
@@ -840,11 +851,30 @@ mod tests {
             s: server,
             buf: Vec::new(),
         };
+        let mut request = async |kind: u8, password: &[u8]| {
+            connection.buf = vec![kind];
+            password.encode(&mut connection.buf).unwrap();
+            let mut writebuf = Vec::new();
+            let start = std::time::Instant::now();
+            connection.respond(&mut writebuf).await.unwrap();
+            (writebuf[4], start.elapsed())
+        };
+        let delay = std::time::Duration::from_millis(100);
 
-        let mut payload = Vec::new();
-        b"".as_slice().encode(&mut payload).unwrap();
-        assert!(connection.lock(&mut &payload[..]).is_err());
-        assert!(connection.lock.0.read().unwrap().is_empty());
+        assert_eq!(request(22, b"").await.0, msg::FAILURE);
+        assert_eq!(request(11, b"").await.0, msg::IDENTITIES_ANSWER);
+
+        assert_eq!(request(22, b"pw").await.0, msg::SUCCESS);
+        let (reply, elapsed) = request(23, b"no").await;
+        assert_eq!(reply, msg::FAILURE);
+        assert!(elapsed >= delay);
+        let (reply, elapsed) = request(23, b"no").await;
+        assert_eq!(reply, msg::FAILURE);
+        assert!(elapsed >= delay * 2);
+        let (reply, elapsed) = request(23, b"pw").await;
+        assert_eq!(reply, msg::SUCCESS);
+        assert!(elapsed < delay);
+        assert_eq!(request(11, b"").await.0, msg::IDENTITIES_ANSWER);
     }
 
     /// The keys are listed in the order of their addition, as OpenSSH's

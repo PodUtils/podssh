@@ -34,7 +34,11 @@ where
 {
     let slot = Arc::new(Mutex::new(None));
     let handler = Recorder(slot.clone());
-    let config = Arc::new(Config { inactivity_timeout: Some(within), ..Config::default() });
+    let config = Arc::new(Config {
+        inactivity_timeout: Some(within),
+        preferred: crate::algorithms::preferred(),
+        ..Config::default()
+    });
     let outcome = tokio::time::timeout(within, russh::client::connect_stream(config, stream, handler)).await;
     if let Some(key) = slot.lock().unwrap_or_else(|e| e.into_inner()).take() {
         return Ok(key);
@@ -85,7 +89,11 @@ where
 {
     let seen = Arc::new(Mutex::new(None));
     let handler = Gate { accepted: accepted.to_vec(), seen: seen.clone() };
-    let config = Arc::new(Config { inactivity_timeout: Some(within), ..Config::default() });
+    let config = Arc::new(Config {
+        inactivity_timeout: Some(within),
+        preferred: crate::algorithms::preferred(),
+        ..Config::default()
+    });
     let key = keygen::generate(KeyKind::Ed25519, "podssh doctor --full")?;
     let attempt = async {
         let connected = russh::client::connect_stream(config, stream, handler).await;
@@ -142,7 +150,11 @@ where
     let record = crate::handshake::Record::default();
     let judge = crate::policy::Judge::new(policy.clone(), true);
     let handler = Judging { record: record.clone(), judge: judge.clone() };
-    let config = Arc::new(Config { inactivity_timeout: Some(within), ..Config::default() });
+    let config = Arc::new(Config {
+        inactivity_timeout: Some(within),
+        preferred: crate::algorithms::preferred(),
+        ..Config::default()
+    });
     let outcome =
         tokio::time::timeout(within, russh::client::connect_stream(config, record.watch(stream), handler)).await;
     match judge.reading() {

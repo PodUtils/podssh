@@ -9,13 +9,13 @@ use russh::client::Config;
 use russh::keys::{Algorithm, HashAlg};
 use russh::{Preferred, SshId};
 
-use super::WINDOW;
+use super::{MAX_CHANNELS, WINDOW};
 use crate::hostkey::Policy;
 use crate::known_hosts;
 use crate::options::Options;
 
 pub(super) fn client_config(opts: &Options, policy: &Policy) -> Config {
-    let mut preferred = Preferred::default();
+    let mut preferred = crate::algorithms::preferred();
     // The lists that the keywords gave, in place of russh's (T-505).
     crate::algorithms::restrict(&mut preferred, &opts.algorithms);
     // Host-key algorithms already recorded for this host go first, as in
@@ -73,6 +73,7 @@ pub(super) fn client_config(opts: &Options, policy: &Policy) -> Config {
         keepalive_max: opts.keepalive_max,
         inactivity_timeout: None,
         window_size: WINDOW,
+        max_channels: MAX_CHANNELS,
         // The server's messages to podssh are no larger (T-670), so a window
         // held to a slow path's round trip carries a few of them.
         maximum_packet_size: crate::pace::PACKET,

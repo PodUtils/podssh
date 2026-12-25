@@ -9,7 +9,7 @@
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use russh::keys::ssh_encoding::Decode;
+use russh::keys::ssh_encoding::{Decode, Decoder};
 use russh::keys::ssh_key::private::KeypairData;
 use russh::keys::ssh_key::public::KeyData;
 use russh::keys::PublicKey;
@@ -168,8 +168,9 @@ fn added(body: &[u8], constrained: bool) -> Option<Option<Entry>> {
 }
 
 fn entry(body: &[u8], constrained: bool) -> Option<Entry> {
-    let mut rest = body;
-    let keypair = KeypairData::decode(&mut rest).ok()?;
+    let mut reader = Decoder::from_bytes(body).ok()?;
+    let keypair = KeypairData::decode(&mut reader).ok()?;
+    let mut rest = &body[body.len() - reader.remaining_len()..];
     let key = SkKey::of(&keypair)?;
     let public = PublicKey::from(KeyData::try_from(&keypair).ok()?);
     let blob = public.to_bytes().ok()?;

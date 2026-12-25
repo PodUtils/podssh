@@ -9,7 +9,6 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use russh::client::Handle;
@@ -272,7 +271,8 @@ impl PublicKeys {
         } else {
             let kind = crate::known_hosts::key_type(&public);
             self.log.debug(&format!("offering the certificate {from} of the {kind} key {}", path.display()));
-            let call = handle.authenticate_openssh_cert(user, Arc::new(key.clone()), cert);
+            let Ok(signer) = crate::rsa_key::russh_key(key.clone(), None) else { return Ok(None) };
+            let call = handle.authenticate_openssh_cert(user, signer, cert);
             within(self.limit, &self.host, "the publickey request", call).await?.map_err(|e| failed(&e))?
         };
         self.last_cert = Some(self.offered.len());

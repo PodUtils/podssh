@@ -1,8 +1,8 @@
 diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
-index f825b59..82b63ac 100644
+index abc8005..7888896 100644
 --- a/src/server/encrypted.rs
 +++ b/src/server/encrypted.rs
-@@ -1155,6 +1155,19 @@ thread_local! {
+@@ -1209,6 +1209,19 @@ thread_local! {
      static SIGNATURE_BUFFER: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
  }
  
@@ -22,7 +22,7 @@ index f825b59..82b63ac 100644
  impl Encrypted {
      async fn server_read_auth_request_pk<H: Handler + Send>(
          &mut self,
-@@ -1298,6 +1311,7 @@ impl Encrypted {
+@@ -1357,6 +1370,7 @@ impl Encrypted {
                                      let key = VerifiedPublicKey {
                                          public_key: key,
                                          algorithm: &algorithm,
@@ -31,10 +31,10 @@ index f825b59..82b63ac 100644
                                      handler.auth_publickey(user, key).await?
                                  }
 diff --git a/src/server/mod.rs b/src/server/mod.rs
-index 9990db9..fbfbd18 100644
+index 4edd19f..3348773 100644
 --- a/src/server/mod.rs
 +++ b/src/server/mod.rs
-@@ -239,6 +239,14 @@ pub struct VerifiedPublicKey<'a> {
+@@ -247,6 +247,14 @@ pub struct VerifiedPublicKey<'a> {
      /// algorithm named in the request (`ssh-rsa`, `rsa-sha2-256`,
      /// `ssh-ed25519`, ...).
      pub algorithm: &'a ssh_key::Algorithm,

@@ -13,6 +13,7 @@ mod apply;
 mod names;
 
 pub(crate) use apply::{certificates, restrict, HostLimits, UserKeys};
+pub use names::preferred;
 
 /// The least RSA key that OpenSSH takes, whatever `RequiredRSASize` says
 /// (`SSH_RSA_MINIMUM_MODULUS_SIZE` of its `sshkey.h`), and the default.

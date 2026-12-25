@@ -246,6 +246,10 @@ fn pkcs8_integers(der: &[u8]) -> Result<[Mpint; 8], String> {
     let mut parts = Vec::with_capacity(8);
     for _ in 0..8 {
         let (value, rest) = take(fields, INTEGER)?;
+        // An mpint of ssh-key holds the number alone, with no sign.
+        if value.first().is_some_and(|b| *b >= 0x80) {
+            return Err("a negative integer".into());
+        }
         parts.push(Mpint::from_bytes(value).map_err(|e| e.to_string())?);
         fields = rest;
     }
@@ -256,21 +260,18 @@ const INTEGER: u8 = 0x02;
 const OCTET_STRING: u8 = 0x04;
 const SEQUENCE: u8 = 0x30;
 
-/// PKCS#1's RSAPrivateKey of `key` (RFC 8017, appendix A.1.2), in DER. An
-/// mpint of SSH is the contents of a DER INTEGER: the same minimal two's
-/// complement.
+/// PKCS#1's RSAPrivateKey of `key` (RFC 8017, appendix A.1.2), in DER.
 pub(crate) fn pkcs1(key: &RsaKeypair) -> Result<Zeroizing<Vec<u8>>, String> {
     let (public, private) = (key.public(), key.private());
     let dp = crt_exponent(private.d(), private.p())?;
     let dq = crt_exponent(private.d(), private.q())?;
-    let version = Mpint::from_positive_bytes(&[]);
+    let version = Mpint::from_bytes(&[]).map_err(|e| e.to_string())?;
     let parts = [&version, public.n(), public.e(), private.d(), private.p(), private.q(), &dp, &dq, private.iqmp()];
     // Sized once, so that no copy of the key is left in a freed buffer.
-    let size: usize = parts.iter().map(|m| m.as_bytes().len() + 6).sum();
+    let size: usize = parts.iter().map(|m| m.as_bytes().len() + 7).sum();
     let mut body = Zeroizing::new(Vec::with_capacity(size));
     for part in parts {
-        let bytes = part.as_bytes();
-        put_der(&mut body, INTEGER, if bytes.is_empty() { &[0] } else { bytes });
+        put_integer(&mut body, part.as_bytes());
     }
     let mut der = Zeroizing::new(Vec::with_capacity(body.len() + 6));
     put_der(&mut der, SEQUENCE, &body);
@@ -279,9 +280,7 @@ pub(crate) fn pkcs1(key: &RsaKeypair) -> Result<Zeroizing<Vec<u8>>, String> {
 
 /// `d mod (prime - 1)`, in constant time.
 fn crt_exponent(d: &Mpint, prime: &Mpint) -> Result<Mpint, String> {
-    let bad = || "the RSA key has a negative part".to_string();
-    let d = d.as_positive_bytes().ok_or_else(bad)?;
-    let prime = prime.as_positive_bytes().ok_or_else(bad)?;
+    let (d, prime) = (d.as_bytes(), prime.as_bytes());
     let bits = (d.len().max(prime.len()) * 8) as u32;
     let wide = |bytes: &[u8]| BoxedUint::from_be_slice(bytes, bits).map(Zeroizing::new);
     let d = wide(d).map_err(|e| format!("the RSA key could not be read: {e}"))?;
@@ -290,13 +289,30 @@ fn crt_exponent(d: &Mpint, prime: &Mpint) -> Result<Mpint, String> {
     let modulus = NonZero::new(less).into_option().ok_or("the RSA key has a prime of 1")?;
     let exponent = Zeroizing::new(d.rem(&modulus));
     let bytes = Zeroizing::new(exponent.to_be_bytes());
-    Ok(Mpint::from_positive_bytes(&bytes))
+    Mpint::from_bytes(&bytes).map_err(|e| e.to_string())
+}
+
+/// A DER INTEGER of `number`, big endian with no leading zero (none at all
+/// is 0): a zero byte goes before one whose first bit is set, which would
+/// be read as negative.
+fn put_integer(out: &mut Vec<u8>, number: &[u8]) {
+    let pad = number.first().is_none_or(|b| *b >= 0x80);
+    put_head(out, INTEGER, number.len() + usize::from(pad));
+    if pad {
+        out.push(0);
+    }
+    out.extend_from_slice(number);
 }
 
 /// A DER element: its tag, its length and its contents.
 fn put_der(out: &mut Vec<u8>, tag: u8, contents: &[u8]) {
+    put_head(out, tag, contents.len());
+    out.extend_from_slice(contents);
+}
+
+/// The tag and the length of a DER element.
+fn put_head(out: &mut Vec<u8>, tag: u8, len: usize) {
     out.push(tag);
-    let len = contents.len();
     if len < 0x80 {
         out.push(len as u8);
     } else {
@@ -305,7 +321,6 @@ fn put_der(out: &mut Vec<u8>, tag: u8, contents: &[u8]) {
         out.push(0x80 | (bytes.len() - skip) as u8);
         out.extend_from_slice(&bytes[skip..]);
     }
-    out.extend_from_slice(contents);
 }
 
 /// The contents of the DER element at the start of `input`, which must have

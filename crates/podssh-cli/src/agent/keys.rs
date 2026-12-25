@@ -422,7 +422,7 @@ fn bits(key: &PublicKey) -> usize {
             "nistp521" => 521,
             _ => 256,
         },
-        KeyData::Rsa(rsa) => rsa.n().as_positive_bytes().map_or(0, |n| n.len() * 8),
+        KeyData::Rsa(rsa) => rsa.n().as_bytes().len() * 8,
         _ => 0,
     }
 }

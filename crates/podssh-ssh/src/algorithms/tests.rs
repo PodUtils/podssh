@@ -4,7 +4,6 @@
 use russh::keys::ssh_key::certificate::Builder;
 use russh::keys::ssh_key::public::{Ed25519PublicKey, KeyData, SkEd25519};
 use russh::keys::{Algorithm, EcdsaCurve, HashAlg, PrivateKey};
-use russh::Preferred;
 
 use super::*;
 
@@ -69,7 +68,7 @@ fn the_lists_of_keys_name_certificates_and_the_extensions_stay() {
     chosen.set(Kind::Kex, vec!["curve25519-sha256".into()]);
     chosen.set(Kind::Ciphers, vec!["aes128-ctr".into()]);
     chosen.set(Kind::HostKey, vec!["rsa-sha2-512".into(), "ssh-ed25519-cert-v01@openssh.com".into()]);
-    let mut preferred = Preferred::default();
+    let mut preferred = preferred();
     restrict(&mut preferred, &chosen);
     let kex: Vec<&str> = preferred.kex.iter().map(|k| k.as_ref()).collect();
     assert_eq!(kex[0], "curve25519-sha256");

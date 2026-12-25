@@ -1,8 +1,8 @@
 diff --git a/src/client/mod.rs b/src/client/mod.rs
-index c33287b1..416d919c 100644
+index 48eeae8..5ce8eae 100644
 --- a/src/client/mod.rs
 +++ b/src/client/mod.rs
-@@ -2141,7 +2141,16 @@ async fn reply<H: Handler>(
+@@ -2217,7 +2217,17 @@ async fn reply<H: Handler>(
              validate_server_msg_strict_kex(*message_type, seqno as usize)?;
          }
  
@@ -10,8 +10,9 @@ index c33287b1..416d919c 100644
 +        // A debug message that the server asks to show is its words for a
 +        // refusal that has no text on the wire (podssh's patch, T-1234).
 +        if *message_type == msg::DEBUG {
-+            let mut r: &[u8] = &pkt.buffer[1..];
-+            if let (Ok(always), Ok(text)) = (u8::decode(&mut r), String::decode(&mut r)) {
++            let said = Decoder::new(&pkt.buffer[1..])
++                .and_then(|mut r| Ok((u8::decode(&mut r)?, String::decode(&mut r)?)));
++            if let Ok((always, text)) = said {
 +                handler.server_debug(always != 0, &text).await?;
 +            }
 +            return Ok(());
@@ -20,7 +21,7 @@ index c33287b1..416d919c 100644
              return Ok(());
          }
      }
-@@ -3020,6 +3029,17 @@ pub trait Handler: Sized + Send {
+@@ -3724,6 +3734,17 @@ pub trait Handler: Sized + Send {
          async { Ok(()) }
      }
  

@@ -12,7 +12,7 @@
 //! signature section is read past with a line: sshd does not check one, and
 //! trusts the file by its owner and its mode, as serve does.
 
-use russh::keys::ssh_encoding::{Decode, Encode};
+use russh::keys::ssh_encoding::{Decode, Decoder, Encode};
 use russh::keys::ssh_key::public::KeyData;
 
 use super::{Revoked, KRL_MAGIC};
@@ -227,10 +227,11 @@ fn certificates(body: &[u8], revoked: &mut Revoked, section: usize) -> Result<()
 /// The blob of a section's CA as sshd compares it: the key read, then
 /// written again. A key that does not read refuses the section.
 fn ca_key(blob: &[u8]) -> Result<Vec<u8>, String> {
-    let mut rest = blob;
-    let key = KeyData::decode(&mut rest).map_err(|e| format!("names a CA key that does not read: {e}"))?;
-    if !rest.is_empty() {
-        return Err(format!("names a CA key with {} bytes after it", rest.len()));
+    let unread = |e: &dyn std::fmt::Display| format!("names a CA key that does not read: {e}");
+    let mut rest = Decoder::from_bytes(blob).map_err(|e| unread(&e))?;
+    let key = KeyData::decode(&mut rest).map_err(|e| unread(&e))?;
+    if !rest.is_finished() {
+        return Err(format!("names a CA key with {} bytes after it", rest.remaining_len()));
     }
     key.encode_vec().map_err(|e| format!("names a CA key that cannot be encoded: {e}"))
 }

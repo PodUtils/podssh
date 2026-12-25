@@ -304,10 +304,6 @@ pub(super) struct Chan {
     /// The bytes that the windows granted so far allow, counted from the
     /// channel's first: the server sends none past it.
     granted: u64,
-    /// The target that russh was last given for this channel.
-    pub(super) target: u32,
-    /// An adjust went out for the message whose bytes are counted next.
-    pub(super) adjusted: Option<Instant>,
     /// Each adjust's time, and the first byte that only it allowed, in the
     /// order of the bytes: that byte comes a round trip after it, or later
     /// when the server had window left or a queue held it.
@@ -324,8 +320,6 @@ impl Chan {
         Chan {
             received: 0,
             granted: u64::from(initial),
-            target: initial,
-            adjusted: None,
             probes: VecDeque::new(),
             fresh: 0,
             busy: false,
@@ -359,18 +353,19 @@ impl Chan {
             self.probes.pop_front();
             rtt = Some(Sample { sent, took: now.saturating_duration_since(sent), behind: self.received - first });
         }
-        if let Some(sent) = self.adjusted.take() {
-            // russh set the window to the target after these bytes.
-            let allowed = self.granted;
-            self.granted = self.received + u64::from(self.target);
-            if allowed >= self.received {
-                if self.probes.len() == PROBES {
-                    self.probes.pop_front();
-                }
-                self.probes.push_back((sent, allowed));
-            }
-        }
         rtt
+    }
+
+    /// An adjust that opens the window by `bytes` went out at `sent`: the
+    /// first byte that only it allows is the next past the windows before it.
+    pub(super) fn opened(&mut self, sent: Instant, bytes: u64) {
+        if self.granted >= self.received {
+            if self.probes.len() == PROBES {
+                self.probes.pop_front();
+            }
+            self.probes.push_back((sent, self.granted));
+        }
+        self.granted = self.granted.max(self.received) + bytes;
     }
 }
 

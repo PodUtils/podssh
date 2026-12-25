@@ -33,6 +33,13 @@ pub fn describe(e: &russh::Error) -> String {
         }
         // russh's words alone named no side (GitHub #83).
         Error::SshEncoding(inner) => format!("podssh could not read a message of the server: {inner}"),
+        // After the login this is a rekey alone, whose host key russh holds to
+        // the one that the login took.
+        Error::UnknownKey => {
+            "the server showed another host key in a rekey than at the login: the connection was taken over, or the \
+             server is broken"
+                .into()
+        }
         // russh's own words name its enum's variant (`ConnectFailed`): the
         // server's reason as OpenSSH says it, for each channel.
         Error::ChannelOpenFailure(reason) => format!("open failed: {}", crate::unopened::reason_text(reason)),

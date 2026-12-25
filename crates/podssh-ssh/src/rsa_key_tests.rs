@@ -46,8 +46,8 @@ async fn rsa_key_made_here_reads_back_and_signs_with_sha2() {
     assert_eq!(rsa_of(&read).key_size(), 2048);
     let public = rsa_of(&read).public();
     let components = RsaPublicKeyComponents {
-        n: public.n().as_positive_bytes().unwrap(),
-        e: public.e().as_positive_bytes().unwrap(),
+        n: public.n().as_bytes(),
+        e: public.e().as_bytes(),
     };
     let mut signer = RsaSigner::of(&read).unwrap();
     let data = b"a session identifier and a request to log in".to_vec();

@@ -26,7 +26,6 @@ podssh-cli = { path = "../crates/podssh-cli" }
 # T-664): the targets build the client that podssh ships.
 [patch.crates-io]
 russh = { path = "../vendor/russh" }
-ssh-key = { path = "../vendor/ssh-key" }
 
 # A crash names its line.
 [profile.release]

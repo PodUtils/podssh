@@ -106,8 +106,12 @@ fn run(paced: bool, end: u64, seed: u64, keys: &'static Keys) -> u64 {
             };
             let mut adjust = 0;
             for n in chunk {
-                // In the order of the patched russh: the target and the
-                // room, the adjust, then the bytes to the handler.
+                // In the order of the patched russh: the bytes to the
+                // handler, then, as they are read, the target, the room and
+                // the adjust.
+                if let Some(pace) = pace.as_mut() {
+                    pace.received(BULK, n as usize, at);
+                }
                 let (target, low) = match pace.as_mut() {
                     Some(pace) => {
                         let target = pace.target(BULK, at);
@@ -119,14 +123,12 @@ fn run(paced: bool, end: u64, seed: u64, keys: &'static Keys) -> u64 {
                     remaining -= n;
                 }
                 if remaining < low.min(target) {
-                    adjust += target - remaining;
+                    let opened = target - remaining;
+                    adjust += opened;
                     remaining = target;
                     if let Some(pace) = pace.as_mut() {
-                        pace.adjusted(BULK, at);
+                        pace.granted(BULK, opened as u32, at);
                     }
-                }
-                if let Some(pace) = pace.as_mut() {
-                    pace.received(BULK, n as usize, at);
                 }
                 delivered += n;
             }

@@ -2,9 +2,10 @@
 //! message (podssh's patch): a smaller target withholds the adjusts at once,
 //! a larger one is granted at the next message, each channel keeps its own,
 //! and a handler that gives none keeps the configured window, as before.
-//! russh 0.65.0 adjusted each channel to the configured window alone. And
-//! the room left under which a window goes back to its target, which the
-//! handler gives too (a later patch): russh's own is half the target.
+//! russh adjusted each channel to the configured window alone. And the room
+//! left under which a window goes back to its target, which the handler gives
+//! too (a later patch): russh's own is half the target. The channels of most
+//! tests here have no reader, so their windows open as data arrives.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)] // as in the test suite
 
 use std::collections::HashMap;
@@ -26,6 +27,8 @@ struct Targets {
     of: HashMap<ChannelId, u32>,
     low: HashMap<ChannelId, u32>,
     heard: u32,
+    /// The bytes of the adjusts, as `window_granted` hears them.
+    granted: u32,
 }
 
 impl Handler for Targets {
@@ -39,8 +42,12 @@ impl Handler for Targets {
         self.of.get(&channel).copied().unwrap_or(window)
     }
 
-    fn window_low(&mut self, channel: ChannelId, target: u32) -> u32 {
-        self.low.get(&channel).copied().unwrap_or(target / 2)
+    fn window_granted(&mut self, _channel: ChannelId, bytes: u32) {
+        self.granted += bytes;
+    }
+
+    fn window_low(&mut self, channel: ChannelId, _target: u32) -> u32 {
+        self.low.get(&channel).copied().unwrap_or(0)
     }
 
     fn adjust_window(&mut self, _channel: ChannelId, window: u32) -> u32 {
@@ -121,6 +128,7 @@ async fn a_smaller_target_withholds_the_adjust_until_half_of_it_is_left() {
     session.process_packet(&mut handler, &data(id, 8 * KIB)).await.unwrap();
     assert_eq!(adjusts(&mut session), vec![(40 + id.0, 16 * KIB)]);
     assert_eq!(handler.heard, 1, "adjust_window hears each adjust that went out");
+    assert_eq!(handler.granted, 16 * KIB);
     // From now on each adjust tops the window up to 16 KiB again.
     session.process_packet(&mut handler, &data(id, 12 * KIB)).await.unwrap();
     assert_eq!(adjusts(&mut session), vec![(40 + id.0, 12 * KIB)]);
@@ -248,4 +256,73 @@ async fn stderr_is_adjusted_under_the_same_room() {
     assert_eq!(adjusts(&mut session), vec![], "12 KiB left is not under 12 KiB");
     session.process_packet(&mut handler, &extended(id, 2 * KIB)).await.unwrap();
     assert_eq!(adjusts(&mut session), vec![(40 + id.0, 6 * KIB)]);
+}
+
+/// A reader of `id`, as an application holds one: the channel's data waits
+/// in its queue until it is read.
+fn reader(session: &mut Session, id: ChannelId) -> crate::channels::ChannelReadHalf {
+    let (sender, receiver) = crate::channels::queue(100);
+    session.channels.insert(id, crate::channels::ChannelRef::new(sender));
+    crate::channels::ChannelReadHalf { receiver, id, reads: session.reads_sender.clone(), unreported: 0 }
+}
+
+/// Read one message, and let the session hear of it, as its loop does.
+async fn read_one(session: &mut Session, handler: &mut Targets, half: &mut crate::channels::ChannelReadHalf) -> usize {
+    let Some(crate::ChannelMsg::Data { data }) = half.wait().await else { panic!("no data") };
+    while let Ok((channel, bytes)) = session.reads_receiver.try_recv() {
+        session.window_read(handler, channel, bytes).unwrap();
+    }
+    data.len()
+}
+
+/// The window of a channel that is read opens up to the handler's target as
+/// its reader takes the data, less what waits unread; `window_granted` hears
+/// the bytes of each adjust.
+#[tokio::test]
+async fn a_channel_that_is_read_opens_to_its_target_as_it_is_read() {
+    let (mut session, id, _ends) = with_channel(64 * KIB);
+    let mut half = reader(&mut session, id);
+    let mut handler = Targets::default();
+    handler.of.insert(id, 64 * KIB);
+    for _ in 0..8 {
+        session.process_packet(&mut handler, &data(id, 8 * KIB)).await.unwrap();
+    }
+    assert_eq!(adjusts(&mut session), vec![], "nothing was read");
+    // Past the window: dropped, as the queue has no bound of its own.
+    session.process_packet(&mut handler, &data(id, 1)).await.unwrap();
+    // The first message was alone in the queue, the seven behind it are one.
+    assert_eq!(read_one(&mut session, &mut handler, &mut half).await, 64 * KIB as usize);
+    assert_eq!(adjusts(&mut session), vec![(40 + id.0, 64 * KIB)]);
+    assert_eq!(handler.granted, 64 * KIB);
+    // A target under what the server may still send grants nothing.
+    handler.of.insert(id, 16 * KIB);
+    for _ in 0..6 {
+        session.process_packet(&mut handler, &data(id, 8 * KIB)).await.unwrap();
+        read_one(&mut session, &mut handler, &mut half).await;
+    }
+    assert_eq!(adjusts(&mut session), vec![], "16 KiB are left, the target");
+    session.process_packet(&mut handler, &data(id, 8 * KIB)).await.unwrap();
+    read_one(&mut session, &mut handler, &mut half).await;
+    assert_eq!(adjusts(&mut session), vec![(40 + id.0, 8 * KIB)]);
+    assert_eq!((handler.granted, handler.heard), (72 * KIB, 2));
+}
+
+/// The room counts what waits unread too, and 0 is russh's own rule for a
+/// channel that is read, a sixteenth of the target.
+#[tokio::test]
+async fn a_channel_that_is_read_opens_under_its_room() {
+    for (low, first) in [(48 * KIB, 3), (32 * KIB, 5), (0, 1)] {
+        let (mut session, id, _ends) = with_channel(64 * KIB);
+        let mut half = reader(&mut session, id);
+        let mut handler = Targets::default();
+        handler.of.insert(id, 64 * KIB);
+        handler.low.insert(id, low);
+        let mut read = 0;
+        while adjusts(&mut session).is_empty() {
+            session.process_packet(&mut handler, &data(id, 8 * KIB)).await.unwrap();
+            read_one(&mut session, &mut handler, &mut half).await;
+            read += 1;
+        }
+        assert_eq!((read, handler.granted), (first, first * 8 * KIB), "a room of {low}");
+    }
 }

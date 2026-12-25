@@ -1,6 +1,6 @@
 --- a/vendor/russh/src/client/encrypted.rs
 +++ b/vendor/russh/src/client/encrypted.rs
-@@ -1050,7 +1050,7 @@
+@@ -1131,7 +1131,7 @@ impl Session {
                  trace!("global request failure");
                  // A failure answers each kind of request: its data, Go's
                  // words of the refusal, is no answer of any.

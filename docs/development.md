@@ -937,7 +937,7 @@ as the author, and each commit of this repository is the operator's
 
 Dependabot moves no path package, so the crates of `vendor/` have two
 watches of their own (T-341). `.github/workflows/upstream.yml` reads each
-week crates.io's newest release of russh and of ssh-key, and the latest
+week crates.io's newest release of russh, and the latest
 release of tailscale-rs on GitHub, against each copy and the line
 "Upstream read" of its section of `vendor/README.md`
 (`scripts/check-vendored.py`). And cargo-deny passes over a path package (an

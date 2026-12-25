@@ -20,7 +20,7 @@ use russh::keys::ssh_encoding::Encode;
 use russh::keys::ssh_key::certificate::Certificate;
 use russh::keys::ssh_key::public::KeyData;
 use russh::keys::{Algorithm, HashAlg, PublicKey, PublicKeyOrCertificate};
-use russh::{Preferred, SshId};
+use russh::SshId;
 use tokio::sync::watch;
 
 use super::remote::{Arrived, Back};
@@ -152,8 +152,9 @@ async fn log_in_now(route: &Route, user: &str, who: &str) -> Result<Upstream, St
         }
     };
     let principal = route.principal.clone();
+    let signer = crate::rsa_key::russh_key(fresh, None).map_err(|_| "the login's own key came back as RSA")?;
     let answer = handle
-        .authenticate_openssh_cert(principal.as_str(), Arc::new(fresh), certificate)
+        .authenticate_openssh_cert(principal.as_str(), signer, certificate)
         .await
         .map_err(|e| format!("the login failed: {}", podssh_ws::text::said(&e)))?;
     if !answer.success() {
@@ -170,7 +171,7 @@ async fn log_in_now(route: &Route, user: &str, who: &str) -> Result<Upstream, St
 /// algorithm alone, so that the upstream shows that key; no cut of an idle
 /// session; serve's keepalive; podssh's window.
 fn config(pin: &PublicKey) -> client::Config {
-    let mut preferred = Preferred::default();
+    let mut preferred = crate::algorithms::preferred();
     let wanted = match pin.algorithm() {
         Algorithm::Rsa { .. } => {
             vec![Algorithm::Rsa { hash: Some(HashAlg::Sha512) }, Algorithm::Rsa { hash: Some(HashAlg::Sha256) }]
@@ -183,6 +184,7 @@ fn config(pin: &PublicKey) -> client::Config {
         inactivity_timeout: None,
         keepalive_interval: Some(super::super::KEEPALIVE),
         window_size: crate::run::WINDOW,
+        max_channels: crate::run::MAX_CHANNELS,
         nodelay: true,
         preferred,
         ..client::Config::default()

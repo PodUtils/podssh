@@ -33,6 +33,11 @@ pub const EXIT_FAILURE: i32 = 255;
 /// path asks, and each road's cap, are [`crate::pace`]'s (T-661, T-662).
 pub(crate) const WINDOW: u32 = 512 * 1024;
 
+/// The most channels of one connection of podssh's client: OpenSSH's own
+/// bound (`CHANNELS_MAX_CHANNELS`), where russh's 1024 would refuse a user's
+/// busy forward. An open channel costs a few KiB.
+pub(crate) const MAX_CHANNELS: usize = 16 * 1024;
+
 /// Run `opts` over `stream`, which reaches the first `-J` hop or, without one,
 /// the destination. `relay` is the relay leg's status, when there is one, so a
 /// failure can say what the relay reported.
@@ -400,7 +405,9 @@ where
                 let why = why.unwrap_or_else(|| "the policy ended the connection".into());
                 return Err(HopError::Policy(format!("{label}: {why}")));
             }
-            return Err(HopError::HostKey(why.unwrap_or_else(|| "host key verification failed.".into())));
+            // russh refuses this one itself, before podssh's check.
+            let not_a_host = "host key verification failed: the server showed a user certificate as its host key";
+            return Err(HopError::HostKey(why.unwrap_or_else(|| not_a_host.into())));
         }
         Ok(Err(e)) => {
             // The server's own words, when it sent a disconnect, name the

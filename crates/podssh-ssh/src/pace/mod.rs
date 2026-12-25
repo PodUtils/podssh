@@ -21,10 +21,10 @@
 //! windows drain for a moment when the user starts to type, and each
 //! [`DRAIN_EVERY`] of bulk ([`Drain`]), as BBR probes its least round trip.
 //!
-//! russh asks the handler for each channel's target at each data message
-//! (`window_target`, vendor/patches/russh/); a window already granted is
-//! never taken back, so a smaller target withholds the next adjusts. It asks
-//! too for the room left under which it tops a window up ([`target::low`],
+//! russh asks the handler for each channel's target as its data is read
+//! (`window_target`, vendor/patches/russh/), and what waits unread counts
+//! against it; a window already granted is never taken back, so a smaller
+//! target withholds the next adjusts. It asks too for the room left under which it tops a window up ([`target::low`],
 //! `window_low`, T-670), and each channel takes messages of [`PACKET`] at
 //! most. podssh's own senders hold their writes while a key waits for its
 //! echo ([`keys::turn`]), and the direct road's socket keeps 16 KiB unsent at
@@ -132,8 +132,8 @@ impl Pace {
         Pace { keys, ..self }
     }
 
-    /// The target of channel `channel`'s window now: russh asks at each of
-    /// its data messages, before it decides whether to adjust the window.
+    /// The target of channel `channel`'s window now: russh asks as its data
+    /// is read, before it decides whether to adjust the window.
     pub fn target(&mut self, channel: u32, now: Instant) -> u32 {
         let typing = !self.carrier && self.keys.typing(now);
         // The first key after a pause, while bulk flows: the queue in front
@@ -152,24 +152,24 @@ impl Pace {
             sharing: self.path.sharing(),
             cap: self.cap,
         };
-        let target = target::of(&inputs);
-        self.chan(channel).target = target;
-        target
+        // Each channel asked for is known, so that a close forgets it.
+        self.chan(channel);
+        target::of(&inputs)
     }
 
     /// The room left under which russh tops a window up to `target`, asked
-    /// after [`Self::target`] at each data message (T-670).
+    /// after [`Self::target`] each time (T-670).
     pub fn low(&self, target: u32, now: Instant) -> u32 {
         let measured = self.path.rate(now).is_some() && self.path.rtt().is_some();
         target::low(target, measured)
     }
 
-    /// An adjust of `channel`'s window went out now, to the last target.
-    pub fn adjusted(&mut self, channel: u32, now: Instant) {
-        self.chan(channel).adjusted = Some(now);
+    /// An adjust that opens `channel`'s window by `bytes` went out now.
+    pub fn granted(&mut self, channel: u32, bytes: u32, now: Instant) {
+        self.chan(channel).opened(now, u64::from(bytes));
     }
 
-    /// `n` bytes came on `channel` now, after russh's adjust of them.
+    /// `n` bytes came on `channel` now.
     pub fn received(&mut self, channel: u32, n: usize, now: Instant) {
         if let Some(sample) = self.chan(channel).received(n as u64, now) {
             // The message is whole once its last byte came: the bytes behind

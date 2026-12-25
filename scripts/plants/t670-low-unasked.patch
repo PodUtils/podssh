@@ -1,11 +1,20 @@
---- a/vendor/russh/src/client/encrypted.rs
-+++ b/vendor/russh/src/client/encrypted.rs
-@@ -613,7 +613,7 @@
-                 // each message (podssh's patch, vendor/patches/russh/).
-                 let target = window_target(client, channel_num, self.common.config.window_size);
-                 // And the room left under which it goes back to the target.
--                let low = window_low(client, channel_num, target);
-+                let low = target / 2;
-                 #[allow(clippy::collapsible_if)]
-                 if let Some(ref mut enc) = self.common.encrypted {
-                     if enc.adjust_window_size_below(channel_num, &data, target, low)? {
+--- a/vendor/russh/src/client/window.rs
++++ b/vendor/russh/src/client/window.rs
+@@ -47,7 +47,7 @@ impl Session {
+         let before = enc.sender_window_size(channel);
+         let left = before.checked_sub(data.len()).unwrap_or(before);
+         let target = target(handler, channel, configured);
+-        let low = handler.window_low(channel, target);
++        let low = handler.window_low(channel, target) & 0;
+         if let DataReceived::WindowAdjusted =
+             enc.data_received(channel, data, target, low, false)?
+         {
+@@ -74,7 +74,7 @@ impl Session {
+         }
+         let before = enc.sender_window_size(channel);
+         let target = target(handler, channel, configured);
+-        let low = handler.window_low(channel, target);
++        let low = handler.window_low(channel, target) & 0;
+         if enc.data_read(channel, bytes, target, low)? {
+             let granted = enc.sender_window_size(channel).saturating_sub(before);
+             self.window_opened(handler, channel, granted as u32);
