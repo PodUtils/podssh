@@ -9689,8 +9689,8 @@ plant of a moved line.
 
 ## Premise
 
-- Read: the plant adds one line at the top (`scripts/relay_sections.py:58-61`), then asks that each fact moved to its
-  pinned `line` plus 1 (`scripts/check-relay-spec.py:447-453`). A fact that the relay moved by N lines already is at
+- Read: the plant adds one line at the top (`scripts/relay_sections.py:73-76`), then asks that each fact moved to its
+  pinned `line` plus 1 (`scripts/check-relay-spec.py:448-454`). A fact that the relay moved by N lines already is at
   hint plus N plus 1, so it counts as unmoved and the plant fails.
 - Read: the workflow runs the plant against the live document (`.github/workflows/build.yml:280`); the facts' lines were
   moved by hand at `16042e2e7`.
