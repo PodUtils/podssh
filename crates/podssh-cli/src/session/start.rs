@@ -12,11 +12,9 @@
 //! `--timeout`, it is stopped, and `start` exits 75.
 
 use std::io::Write;
-use std::process::Stdio;
 use std::time::Duration;
 
-use tokio::io::{AsyncBufReadExt, BufReader, Lines};
-use tokio::process::ChildStderr;
+use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader, Lines};
 
 use super::{place, wire, SessionArgs};
 use crate::exitmap::sysexits::{EX_SOFTWARE, EX_TEMPFAIL};
@@ -54,15 +52,12 @@ async fn start(args: &SessionArgs, timeout: Duration, out: &mut dyn Write, err: 
     let mut tried = Vec::new();
     let mut started = None;
     for binary in crate::detach::binaries() {
-        let mut cmd = tokio::process::Command::new(&binary);
+        let mut cmd = std::process::Command::new(&binary);
         // The child's first word (T-380): it releases each descriptor that it
         // inherited, as a caller's pipe that it kept would never end. The
         // words after start's own: the subcommand came first (`check`).
         cmd.arg(crate::detach::CHILD_FLAG).args(["session", "serve", "--detach"]).args(args.argv.iter().skip(1));
-        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        detach_child(&mut cmd);
-        crate::detach::keep_own_handles();
-        match spawn(&mut cmd, err) {
+        match Daemon::start(cmd, err) {
             Ok(child) => {
                 started = Some(child);
                 break;
@@ -75,7 +70,7 @@ async fn start(args: &SessionArgs, timeout: Duration, out: &mut dyn Write, err: 
         return EX_SOFTWARE;
     };
     let (Some(stdout), Some(stderr)) = (child.stdout.take(), child.stderr.take()) else {
-        let _ = child.start_kill();
+        child.kill();
         return EX_SOFTWARE;
     };
     let mut lines = BufReader::new(stdout).lines();
@@ -119,7 +114,7 @@ async fn start(args: &SessionArgs, timeout: Duration, out: &mut dyn Write, err: 
                 _ => said_open = false,
             },
             () = tokio::time::sleep_until(deadline) => {
-                let _ = child.start_kill();
+                child.kill();
                 let _ = writeln!(
                     err,
                     "podssh session: the session was not ready within {} s, and is stopped",
@@ -135,7 +130,7 @@ async fn start(args: &SessionArgs, timeout: Duration, out: &mut dyn Write, err: 
 const ASK_WAIT: Duration = Duration::from_secs(5);
 
 /// Copy the child's lines to `err`, until its stderr ends or `limit`.
-async fn pass_on(said: &mut Lines<BufReader<ChildStderr>>, err: &mut dyn Write, limit: Duration) {
+async fn pass_on(said: &mut Lines<BufReader<Output>>, err: &mut dyn Write, limit: Duration) {
     let copy = async {
         while let Ok(Some(line)) = said.next_line().await {
             let _ = writeln!(err, "{line}");
@@ -144,46 +139,72 @@ async fn pass_on(said: &mut Lines<BufReader<ChildStderr>>, err: &mut dyn Write, 
     let _ = tokio::time::timeout(limit, copy).await;
 }
 
-/// The child stays in this process's session until it is ready (T-382):
-/// a password, a passphrase or a host key is asked on this terminal, as
-/// `podssh ssh` asks them, and Ctrl-C before ready reaches it too. It leaves
-/// the session at ready ([`leave_terminal`]), so the terminal's hangup and
-/// its signals then reach it no more.
-#[cfg(unix)]
-fn detach_child(_: &mut tokio::process::Command) {}
+/// What the child writes on one of its streams.
+type Output = Box<dyn AsyncRead + Unpin + Send>;
 
-/// The same on Windows (T-383): the child shares this console until it is
-/// ready, and frees it then. It leaves the caller's job, as a job of
-/// Win32-OpenSSH's session that ends would end it; with no console window
-/// here, it gets none either, as Windows would open one.
-#[cfg(windows)]
-fn detach_child(cmd: &mut tokio::process::Command) {
-    use windows_sys::Win32::System::Threading::CREATE_BREAKAWAY_FROM_JOB;
-    cmd.creation_flags(CREATE_BREAKAWAY_FROM_JOB | podssh_ssh::terminal::child_console_flags());
+/// The session's podssh, from its start to its line of ready.
+///
+/// It stays in this process's session until it is ready (T-382): a password,
+/// a passphrase or a host key is asked on this terminal, as `podssh ssh` asks
+/// them, and Ctrl-C before ready reaches it too. It leaves the session at
+/// ready ([`leave_terminal`]), so the terminal's hangup and its signals then
+/// reach it no more. On Windows (T-383) it shares this console until then,
+/// gets no window where there is none here, is in no job of the caller's, as a
+/// job of Win32-OpenSSH's session that ends would end it, and holds no handle
+/// but its own ([`crate::detach::outside`]).
+struct Daemon {
+    stdout: Option<Output>,
+    stderr: Option<Output>,
+    #[cfg(windows)]
+    child: std::sync::Arc<crate::detach::outside::Away>,
+    #[cfg(not(windows))]
+    child: tokio::process::Child,
 }
 
-#[cfg(not(any(unix, windows)))]
-fn detach_child(_: &mut tokio::process::Command) {}
+#[cfg(not(windows))]
+impl Daemon {
+    fn start(cmd: std::process::Command, _: &mut dyn Write) -> std::io::Result<Daemon> {
+        use std::process::Stdio;
+        let mut cmd = tokio::process::Command::from(cmd);
+        let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+        let stdout = child.stdout.take().map(|out| Box::new(out) as Output);
+        let stderr = child.stderr.take().map(|out| Box::new(out) as Output);
+        Ok(Daemon { stdout, stderr, child })
+    }
 
-/// Start the child. A job of Windows that allows no breakaway refuses it
-/// with `ERROR_ACCESS_DENIED`: the child starts again in the job, and the
-/// user is told that the session ends with that job.
-fn spawn(cmd: &mut tokio::process::Command, err: &mut dyn Write) -> std::io::Result<tokio::process::Child> {
-    #[cfg(not(windows))]
-    let _ = err;
-    match cmd.spawn() {
-        #[cfg(windows)]
-        Err(e) if e.raw_os_error() == Some(5) => {
-            cmd.creation_flags(podssh_ssh::terminal::child_console_flags());
-            let child = cmd.spawn()?;
-            let _ = writeln!(
-                err,
-                "podssh session: the caller's job of Windows allows no process to leave it: the session ends with \
-                 that job"
-            );
-            Ok(child)
-        }
-        other => other,
+    async fn wait(&mut self) -> std::io::Result<std::process::ExitStatus> {
+        self.child.wait().await
+    }
+
+    fn kill(&mut self) {
+        let _ = self.child.start_kill();
+    }
+}
+
+#[cfg(windows)]
+impl Daemon {
+    fn start(mut cmd: std::process::Command, err: &mut dyn Write) -> std::io::Result<Daemon> {
+        use crate::detach::outside::{self, Stream};
+        use std::os::windows::io::OwnedHandle;
+        let ((stdout, out), (stderr, said)) = (std::io::pipe()?, std::io::pipe()?);
+        let streams = [Stream::Null, Stream::Given(out.into()), Stream::Given(said.into())];
+        let flags = podssh_ssh::terminal::child_console_flags();
+        let child = outside::start(&mut cmd, streams, flags, &mut |line| {
+            let _ = writeln!(err, "podssh session: note: {line}");
+        })?;
+        let read = |from: std::io::PipeReader| {
+            Some(Box::new(tokio::fs::File::from_std(OwnedHandle::from(from).into())) as Output)
+        };
+        Ok(Daemon { stdout: read(stdout), stderr: read(stderr), child: child.into() })
+    }
+
+    async fn wait(&mut self) -> std::io::Result<std::process::ExitStatus> {
+        let child = self.child.clone();
+        tokio::task::spawn_blocking(move || child.wait()).await.map_err(std::io::Error::other)?
+    }
+
+    fn kill(&mut self) {
+        let _ = self.child.kill();
     }
 }
 
