@@ -140,7 +140,7 @@ corrects a claim that the code does not support.
 
 ## Requests after the triage (#51 on)
 
-#37 to #50, #52, #53, #57, #58, #64 to #68, #77, #78 to #82, #119, #120, #122, #123, #149, #150, #197 to #202, #290 to #293, #301, #321, #323, #324, #331, #336, #338, #339, #344, #345, #348, #364 to #366, #374, #383 to #386 and #429 to #434 are pull requests;
+#37 to #50, #52, #53, #57, #58, #64 to #68, #77, #78 to #82, #119, #120, #122, #123, #149, #150, #197 to #202, #290 to #293, #301, #321, #323, #324, #331, #336, #338, #339, #344, #345, #348, #364 to #366, #374, #383 to #386, #429 to #434, #446 to #449 and #452 to #454 are pull requests;
 Dependabot's #44 to #47, updates of a major version, are T-330, but #47 (aes-gcm 0.11), which is
 T-333 (done on 2026-10-31, after the ruling of Q48); Dependabot's #57 and #64
 to #68 are T-355, and so is #77 (pageant 0.2.5 in `fuzz/Cargo.lock`, as in the
@@ -487,6 +487,21 @@ the four once `main` held them, and opened #301 for webpki-roots 1.0.12 alone, a
 | #439 | COORD-194: podssh took podcrates v0.93.0 at 6fb9f6c8: the rank of each target, NoReverseRoad, others() of a TXT answer; the tag's other steps are T-1263 to T-1266 and T-1228 (to podcrates) | open 2026-12-10: the report of the take; closed when podcrates has read it | T-684, T-1263, T-1264, T-1265, T-1266, T-1228 |
 | #440 | COORD-195: pod-identity's load_split stops at a place that may not be entered; pod-relay's node says its end itself; order_now's samples with no timing (to podcrates) | open 2026-12-10: three asks of the eleventh pass; podssh works around each | T-1280, T-1276, T-1281 |
 | #441 | COORD-196: pod-tls's context cache with no store, a strict refusal with no type, a proxy's page echoed, no sealed hello over a stream (to podcrates) | open 2026-12-10: four asks of the eleventh pass; podssh works around each | T-1273, T-1275, T-1274, T-1282 |
+| #442 | podssh console: a browser terminal over the tailnet | open 2026-12-25: filed | T-1313 |
+| #443 | podssh console /rdp: browser RDP through RDCleanPath | open 2026-12-25: filed | T-1314 |
+| #444 | Relay role, DERP road: queue_full drops and a reader that waits behind its writer | open 2026-12-25: filed | T-1315 |
+| #445 | Native development setup: explicit profiles, verified tools | open 2026-12-25: filed | T-1316 |
+| #450 | The commit that the public middleware runs is in no branch | open 2026-12-25: filed | T-1317 |
+| #451 | russh 0.65.4 is behind eleven advisories | open 2026-12-25: filed | T-1318 |
+| #455 | `mux exec` on Windows hangs when a command reads and writes much at once | open 2026-12-25: filed | T-1293 |
+| #456 | `mux exec` takes two round trips for each command | open 2026-12-25: filed | T-1294 |
+| #457 | `mux exec` refuses the eleventh command | open 2026-12-25: filed | T-1295 |
+| #458 | The mux ends with its connection | open 2026-12-25: filed | T-1296 |
+| #459 | On Windows only `mux exec` can use a mux | open 2026-12-25: filed | T-1297 |
+| #460 | `mux forward` has no `-R` | open 2026-12-25: filed | T-1298 |
+| #461 | `--predict` does nothing against a stock sshd | open 2026-12-25: filed | T-1299 |
+| #462 | Merge the `exec:` proxy road, and let an ssh_config use it after consent | open 2026-12-25: filed | T-1300 |
+| #463 | Overview: warm SSH for hundreds of short commands from Windows | open 2026-12-25: filed | T-1293 to T-1300 |
 | #267 | COORD-080: what podssh's help and manual need of the shared crate (to all) | closed 2026-11-17: T-790 and T-730 done; podnet closed its COORD-090 (PodUtils/podnet#584) | T-730, T-790 |
 | #268 | COORD-081: podssh's host classes and lane for pod-lab, and its manual for pod-manual (to podcrates) | closed 2026-11-23: by the operator: podcrates closed COORD-107 and COORD-108 (PodUtils/podcrates#180, #181) on 2026-11-18 and did T-701; T-790 done, T-791 goes on | T-790, T-791 |
 | #269 | COORD-082: podssh's map of issues to entries, and its install (to podcrates) | closed 2026-11-23: by the operator: podcrates closed COORD-110 and COORD-109 (PodUtils/podcrates#183, #182) on 2026-11-18; T-792 done, T-793's installer in place | T-792, T-793 |

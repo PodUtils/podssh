@@ -6539,3 +6539,32 @@ through `gone::next`); `crates/podssh-cli/tests/sftp_resume.rs` (`recorded`). Me
 728 passed; `cargo test -p podssh-cli --test sftp_resume` 5, and the `cp_*`, `edit_args`, `scp_args`, `sftp_batch` and
 `sftp_near_cap` targets passed; clippy clean. Under load, before: the break test hung to 75 in 1 of 16 and 1 of 24 runs
 (eight at once), the put test failed 7 of 12 (the suite four at once); after: 0 of 32 and 0 of 12.
+
+# T-1309: Copies use one stream unless `--parallel` is given, and no measurement compares them
+
+**Source:** dot-bridge's needs, 2026-12-25 (S17), no issue
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A large file goes in one stream unless `--parallel` is given. Five tries with no new byte end a copy, so a break of
+minutes can end it. Nothing measures several streams against one.
+
+## Premise
+
+- `--parallel K` takes 1 to 16 (`crates/podssh-cli/src/cp/resume.rs:74`), and with none a large file is one stream
+  (`crates/podssh-cli/src/cp/resume.rs:79`).
+- `TRIES` is 5 (`crates/podssh-cli/src/cp/resume.rs:36`, `crates/podssh-cli/src/cp/session.rs:282`).
+
+## Approach
+
+Measure one stream against several through a delayed path. Choose the default from the numbers, and let the retry
+limit be a time that is a setting.
+
+## Prove
+
+A measurement in `docs/STATUS.md`: several streams beside one, up and down. A copy goes on after a break of 45 s.

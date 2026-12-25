@@ -1249,3 +1249,34 @@ cargo test -p podssh-ssh --test serve_line
 `Session::without_prompt`, and a login shell keeps its prompt. `serve_line.rs` now checks that a command's output has
 no `$ `: `cargo test -p podssh-ssh --test serve_line`, 3 runs in 3; `cargo test --workspace --no-fail-fast`, 383
 suites, 0 failed.
+
+# T-1299: `--predict` does nothing against a stock sshd, and without `-v` says nothing
+
+**Source:** GitHub #461 (2026-12-24), need S11
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`--predict` shows no local echo against a stock sshd, the case where most users have a slow link, and only
+`-v` says so.
+
+## Premise
+
+- When the server refuses the env request of the reports, there is no guess for the session
+  (`crates/podssh-ssh/src/predict/mod.rs:260`).
+
+## Approach
+
+A second mode for a server with no reports: guess printable characters only after the far end echoed one on this
+line; every other key ends the guessing until an echo is seen; no guess on the alternate screen, at the right edge or
+over a cell that is not blank; take the guesses off before the far end's bytes are written. One line without `-v`
+when `--predict` has no effect.
+
+## Prove
+
+Pseudo-console tests against OpenSSH's sshd: a command line shows a typed character before the echo, `read -s`
+shows nothing, `vi`, a wrong guess and the right edge. It works without podssh on the far side.

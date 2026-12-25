@@ -92,7 +92,7 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 
 ## Next
 
-In order: (1) a red job of the gate is the first task, and a gate that no push cancels runs on a branch of `draft/` (`docs/HANDOFF.md`); (2) the twelfth outside pass: T-1285 (P1, the roads that strict ECH left out), T-1286 to T-1289 (P2), T-1290 and T-1291; T-1241, T-1249, T-1254 and T-1256 wait for podcrates' next tag (COORD-188 to COORD-191); then T-1228 (P1: a member logs in by a rule `ssh` of the net's policy, blocked on COORD-185); (3) the take of podcrates `v0.92.0` when it is tagged (PodUtils/podcrates#325: it drops podssh's own bound of T-1193, and its PodUtils/podcrates@T-3856 unblocks T-1188), and a live run of the flow of T-1220 on the next VM of the fleet;
+In order: (1) a red job of the gate is the first task, and a gate that no push cancels runs on a branch of `draft/` (`docs/HANDOFF.md`); then the warm SSH list at the top of the work order; (2) the twelfth outside pass: T-1285 (P1, the roads that strict ECH left out), T-1286 to T-1289 (P2), T-1290 and T-1291; T-1241, T-1249, T-1254 and T-1256 wait for podcrates' next tag (COORD-188 to COORD-191); then T-1228 (P1: a member logs in by a rule `ssh` of the net's policy, blocked on COORD-185); (3) the take of podcrates `v0.92.0` when it is tagged (PodUtils/podcrates#325: it drops podssh's own bound of T-1193, and its PodUtils/podcrates@T-3856 unblocks T-1188), and a live run of the flow of T-1220 on the next VM of the fleet;
 (3) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one (the next after `v0.93.0`
 unblocks T-1188 and T-1241, T-1249, T-1254, T-1256 as it carries their asks); (4) T-858 and T-1109 wait for a second sighting;
 (5) a next outside black-box pass (`agent` is not yet passed; the third pass of T-809 is on `main`), with
@@ -110,9 +110,7 @@ The suites of the crates, clippy (`-D warnings -A clippy::collapsible_if`), `car
 
 ## Counts
 
-`TODO/INDEX.md` holds 1222 entries: 8 open, 18 partial, 24 blocked, 1172 done.
-`TODO/INDEX.md` holds 1214 entries: 2 open, 18 partial, 24 blocked, 1170 done.
-`TODO/INDEX.md` holds 1201 entries: 2 open, 18 partial, 24 blocked, 1157 done.
+`TODO/INDEX.md` holds 1248 entries: 34 open, 18 partial, 24 blocked, 1172 done.
 
 Open includes parked work. `cargo todo check` verifies this line.
 
@@ -121,6 +119,12 @@ Open includes parked work. `cargo todo check` verifies this line.
 Finish each entry, close it in place, update this page in the same commit, then take the next
 one. Each session runs unattended until the goal of `AGENTS.md` (section 2) is reached or the
 operator interrupts it.
+
+**The warm SSH of dot-bridge goes first** (GitHub #455 to #463, and dot-bridge's needs of 2026-12-25), after a red
+gate and a test that fails at random, in this order: T-1293 (S1), T-1294 (S3), T-1296 (S2), T-1301 (S8), T-1297 (S4),
+T-1298 (S5), T-1300 (S7), T-1305 (S13), T-1302 (S9), T-1295 (S6), T-1304 (S12), T-1303 (S10), T-1299 (S11), T-1306
+(S14), T-1307 (S15), T-1308 (S16), T-1309 (S17), T-1310 (S18). Then T-1311 (each command uses the warm connection) and
+T-1312 (a stopped reader stalls a connection).
 
 **The rules of the order**, first to last:
 

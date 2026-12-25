@@ -8949,3 +8949,127 @@ accepted keys, the first names of KEXINIT and the offsets are each given in `pin
 podssh-cli --test relay_rank` (6 passed): after `relay rank` against the stand-ins, `tls-groups.txt` is under the
 cache at 0600 and names `relay-a.test`. Planted: with the call commented out, the same test fails ("the file of the
 TLS groups: []").
+
+# T-1300: Merge the `exec:` proxy road, and let an ssh_config file use it after consent
+
+**Source:** GitHub #462 (2026-12-24), need S7
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+Some hosts are reached only through a program that carries the SSH bytes. `main` refuses `ProxyCommand`. The branch
+`dbr-exec-road` carries the road for the command line; a `ProxyCommand` in an ssh_config file stays refused.
+
+## Premise
+
+- `main` runs no `ProxyCommand` (`crates/podssh-cli/src/ssh/options.rs:348`).
+- The branch `dbr-exec-road` holds the road for the command line and its own entry, which comes with its merge.
+
+## Approach
+
+1. Merge the branch. Its own entry arrives with it; this entry does not repeat it.
+2. `podssh ssh --allow-proxy-command HOST` shows the program and its arguments and records their digest for HOST. A
+   later run with the same words goes through; a changed command is refused with 78 and names the difference; with no
+   terminal and no record it is refused as today.
+3. Say the time of the program's part in the line of the connection.
+
+## Prove
+
+The exec proxy of the bridge works for `ssh` and for `mux`. For a file: no record gives 78; with a record it
+works; one changed argument gives 78.
+
+# T-1307: A script or input does not reach the machine unchanged from each shell, with limits and one JSON result
+
+**Source:** dot-bridge's needs, 2026-12-25 (S15), no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A script from PowerShell, Git Bash or cmd can change on its way (CR LF, path rewriting). `ssh` has no time or
+output limit and no one JSON result with the outputs.
+
+## Premise
+
+- `--result-file` holds no output (`crates/podssh-cli/src/ssh/result.rs:1`).
+- `ssh` has no `--script FILE`; the MCP tool `ssh_exec` has the limits and the outputs (`crates/podssh-cli/src/mcp/tools.rs:22`).
+
+## Approach
+
+`--script FILE` and `--stdin` send the bytes as they are; a warning for CR LF and `--lf` to change it;
+`--timeout` and a limit of output; one JSON object with exit, signal, outputs and `truncated`.
+
+## Prove
+
+The same script gives the same bytes on the far side from PowerShell, Git Bash and cmd. A CR LF script warns, and
+`--lf` changes it. A command over its time or output limit ends with a reason in the JSON.
+
+# T-1312: A reader that stops on one channel stalls the whole connection (russh client)
+
+**Source:** dot-bridge's needs, 2026-12-25 (found while the warm mux was read, 2026-12-25), no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+When the program that reads one channel stops, the client's session loop waits for that channel's queue, so no other
+channel, no window change and no keepalive moves. One stalled command of a mux stops all of them.
+
+## Premise
+
+- The session loop awaits the send into the channel's queue for data and for extended data
+  (`vendor/russh/src/client/encrypted.rs:665`, `vendor/russh/src/client/encrypted.rs:694`).
+- The queue holds 100 messages (`vendor/russh/src/client/mod.rs:2995`), and the window opens again as data arrives, read
+  or not. The server has a patch that opens a window as its reader takes the data
+  (`vendor/patches/russh/0009-server-window-on-read.patch`); the client has none.
+- Read on 2026-12-25; not reproduced.
+
+## Approach
+
+Reproduce it first. Then the client's counterpart of the server patch: the window of a channel opens as its reader
+takes the data, so the queue never fills past the window, and the loop never waits for one reader.
+
+## Prove
+
+A test with two channels on one connection: one reader stops, the other goes on with more than the window of
+bytes and the keepalive is answered. It fails without the change. Run with `cargo test -p podssh-ssh`.
+
+# T-1318: russh 0.65.4 is behind eleven advisories: move to 0.67.1 with ssh-key 0.7.1
+
+**Source:** GitHub #451 (2026-12-23)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+Upstream published eleven advisories that `vendor/russh` 0.65.4 has, two of them high. `cargo deny` does not read a
+vendored path copy. By the issue, 15 of the 22 patches do not apply on 0.67.1 as they are.
+
+## Premise
+
+- The copy is at 0.65.4 (`vendor/README.md:101`), and `scripts/check-vendored-advisories.py` stands in for deny.
+- The patch counts and the advisory table are as #451 gives them; not checked one by one against podssh's handlers.
+
+## Approach
+
+Move `vendor/russh` and `vendor/ssh-key` in one step, with the patches still needed (`vendor/patches/russh/`).
+Until then judge the four server rows against `podssh serve`, and note each advisory in `vendor/README.md` as covered,
+not reachable, or fixed by the move.
+
+## Prove
+
+The vendored copies are at 0.67.1 and ssh-key 0.7.1 or newer, the patch tests and the interop pass, and each
+advisory has its line in `vendor/README.md`.

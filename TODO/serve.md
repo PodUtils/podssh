@@ -9869,3 +9869,64 @@ to COORD-169).
 ## Prove
 
 `cargo test -p podssh-cli --test derp_road` (`derp_bound`): a stopped node with one server, the time and the line.
+
+# T-1313: `podssh console`: a browser terminal over the tailnet, behind `tailscale serve`
+
+**Source:** GitHub #442 (2026-12-10)
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** L
+**Status:** open
+
+## Problem
+
+Nothing in podssh serves a terminal to a browser. The owner asks for SSH in a browser over the tailnet, with no
+client install, sessions that survive a browser crash, and no public listener or TLS code of podssh's own.
+
+## Premise
+
+- `pipe ws-listen:` refuses each request with an `Origin` (`crates/podssh-cli/src/man/notes_pipe.rs:72`); that stays right for it.
+- `--cover` refuses a file over 1 MiB (`crates/podssh-cli/src/pipe/cover.rs:22`).
+
+## Approach
+
+As the issue gives it: a listener on a Unix socket or loopback behind `tailscale serve`; identity from its headers
+checked by `whois`; an exact `Origin` check; single-use tickets; a `/term` WebSocket to tmux, ConPTY or a kept session
+of `podssh serve`, resumed by byte count; static files with pinned hashes and no 1 MiB cap. The shared wire pieces are
+asked of podcrates (PodUtils/podcrates#337). The issue lists the edge cases and the docs.
+
+## Prove
+
+As the issue's acceptance: a forged identity header, a replayed ticket, a foreign `Origin` and a tagged source are
+refused; after a killed browser the tmux screen is back within 2 s; a live run against real `tailscale serve`.
+
+# T-1314: `podssh console /rdp`: browser RDP through RDCleanPath to the machine's own RDP server
+
+**Source:** GitHub #443 (2026-12-10)
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** L
+**Status:** open
+
+## Problem
+
+The browser console has no RDP. The owner asks for RDP in the browser to the machine's own RDP server over the
+tailnet, with nothing typed.
+
+## Premise
+
+- No crate or command of podssh speaks RDCleanPath.
+- The console that it extends is not built (T-1313).
+
+## Approach
+
+As the issue gives it: `/rdp` of the console reads the RDCleanPath request, ignores the client's destination, dials
+only the local port, terminates TLS with a pinned certificate, and splices. A one-time credential for each attach. The
+codec crate is asked of podcrates (PodUtils/podcrates#336). Frame pacing is optional and measured before a default.
+
+## Prove
+
+As the issue's acceptance, after T-1313: a request with a foreign destination dials the local port only; a changed
+server certificate is refused; a live run against Windows Server and xrdp. Run with `cargo test -p podssh-cli`.
