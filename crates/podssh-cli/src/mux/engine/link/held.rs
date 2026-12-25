@@ -1,0 +1,241 @@
+//! One connection as the link holds it: its probes, its silence, and the
+//! door through which new work gets it.
+
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, SystemTime};
+
+use tokio::sync::mpsc::UnboundedSender;
+use tokio::task::JoinHandle;
+use tokio::time::Instant;
+
+use super::{Conn, Took};
+
+/// A connection is asked this long after its last answer, whatever bytes came
+/// since: a far side that asks by itself sends some each time, and the round
+/// trip would never be measured.
+const ASK_EVERY: Duration = Duration::from_secs(10);
+/// The same while work runs on it.
+const ASK_EVERY_BUSY: Duration = Duration::from_secs(3);
+/// An answer that takes longer is late: the connection is silent.
+pub(super) const LATE: Duration = Duration::from_secs(2);
+/// A connection handed out is not ended as idle for this long, so that the
+/// caller has time to count its work.
+pub(crate) const HANDED: Duration = Duration::from_secs(2);
+
+/// What the tasks of a connection tell the link.
+pub(super) enum Event {
+    Closed { generation: u64, why: String },
+    Probed { generation: u64, answer: Result<Duration, ()> },
+}
+
+/// Where new work gets a connection. Once shut, nothing gets it: so no
+/// caller holds a connection that ends as idle in the same moment.
+pub(super) struct Door<C> {
+    conn: Arc<C>,
+    /// When it was handed out last; `None` once shut.
+    open: Mutex<Option<Instant>>,
+}
+
+impl<C> Door<C> {
+    pub(super) fn enter(&self) -> Option<Arc<C>> {
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        open.as_mut().map(|last| {
+            *last = Instant::now();
+            self.conn.clone()
+        })
+    }
+
+    pub(super) fn is_of(&self, conn: &Arc<C>) -> bool {
+        Arc::ptr_eq(&self.conn, conn)
+    }
+
+    /// Shut it, unless somebody came in after `since`.
+    fn shut(&self, since: Instant) -> bool {
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        if open.is_some_and(|last| last > since) {
+            return false;
+        }
+        *open = None;
+        true
+    }
+}
+
+/// Silence: since when the answer is missing, and from when the limit counts
+/// (the PC's own sleep is no silence of the machine).
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Silence {
+    pub since: Instant,
+    pub counted: Instant,
+}
+
+/// A task that ends with its owner.
+struct Task(JoinHandle<()>);
+
+impl Drop for Task {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+pub(super) struct Held<C: Conn> {
+    pub conn: Arc<C>,
+    pub door: Arc<Door<C>>,
+    pub generation: u64,
+    pub way: usize,
+    pub since: SystemTime,
+    pub opened: Instant,
+    /// Made with settings that a change replaced: no new work gets it.
+    pub stale: bool,
+    pub silence: Option<Silence>,
+    pub silent_since: Option<SystemTime>,
+    pub round_trip: Option<Duration>,
+    pub took: Took,
+    /// The question that waits for its answer, and since when.
+    probing: Option<(Instant, Task)>,
+    /// Ask at the next step, however short ago the last answer is.
+    ask_now: bool,
+    /// After a sleep: no new work before a byte came after this moment.
+    doubt: Option<Instant>,
+    /// When the last question ended, with an answer or not; at first the
+    /// login.
+    asked: Instant,
+    events: UnboundedSender<Event>,
+    _closed: Task,
+}
+
+impl<C: Conn> Held<C> {
+    pub(super) fn new(
+        conn: C,
+        generation: u64,
+        way: usize,
+        took: Took,
+        since: SystemTime,
+        events: UnboundedSender<Event>,
+    ) -> Held<C> {
+        let conn = Arc::new(conn);
+        let (watched, out) = (conn.clone(), events.clone());
+        let closed = tokio::spawn(async move {
+            let why = watched.closed().await;
+            let _ = out.send(Event::Closed { generation, why });
+        });
+        let now = Instant::now();
+        Held {
+            door: Arc::new(Door { conn: conn.clone(), open: Mutex::new(Some(now)) }),
+            conn,
+            generation,
+            way,
+            since,
+            opened: now,
+            stale: false,
+            silence: None,
+            silent_since: None,
+            round_trip: None,
+            took,
+            probing: None,
+            ask_now: false,
+            doubt: None,
+            asked: now,
+            events,
+            _closed: Task(closed),
+        }
+    }
+
+    /// Whether new work may go on it as far as its answers tell.
+    pub(super) fn answers(&self) -> bool {
+        self.silence.is_none() && self.doubt.is_none()
+    }
+
+    pub(super) fn steady(&self, now: Instant) -> bool {
+        now - self.opened >= super::pace::STEADY
+    }
+
+    pub(super) fn probed(&mut self, answer: Result<Duration, ()>, now: Instant) {
+        self.probing = None;
+        self.asked = now;
+        if let Ok(round_trip) = answer {
+            self.round_trip = Some(round_trip);
+            self.silence = None;
+            self.doubt = None;
+        }
+    }
+
+    /// The PC slept, or its network changed: ask now, and count nothing that
+    /// passed before.
+    pub(super) fn woke(&mut self, now: Instant) {
+        self.doubt = Some(now);
+        self.ask_now = true;
+        if let Some((started, _)) = &mut self.probing {
+            *started = now;
+        }
+        if let Some(silence) = &mut self.silence {
+            silence.counted = now;
+        }
+    }
+
+    /// Read the silence again, and ask where it is time; true when the
+    /// silence begins with this step.
+    pub(super) fn look(&mut self, now: Instant) -> bool {
+        let heard = self.conn.last_heard();
+        if self.silence.is_some_and(|s| heard > s.since) {
+            self.silence = None;
+        }
+        if self.doubt.is_some_and(|since| heard > since) {
+            self.doubt = None;
+        }
+        if self.probing.is_none() && (self.ask_now || now >= self.ask_at()) {
+            self.ask_now = false;
+            self.ask(now);
+        }
+        let owed = self.owed(heard);
+        if self.silence.is_none() && owed.is_some_and(|since| now >= since + LATE) {
+            self.silence = owed.map(|since| Silence { since, counted: since });
+            return true;
+        }
+        false
+    }
+
+    fn ask_at(&self) -> Instant {
+        self.asked + if self.conn.busy() > 0 { ASK_EVERY_BUSY } else { ASK_EVERY }
+    }
+
+    /// Since when an answer is missing. Each byte counts as one: the reply
+    /// can stand behind much output.
+    fn owed(&self, heard: Instant) -> Option<Instant> {
+        self.probing.as_ref().map(|(started, _)| (*started).max(heard))
+    }
+
+    fn ask(&mut self, now: Instant) {
+        let (conn, out, generation) = (self.conn.clone(), self.events.clone(), self.generation);
+        let task = tokio::spawn(async move {
+            let answer = conn.probe().await;
+            let _ = out.send(Event::Probed { generation, answer });
+        });
+        self.probing = Some((now, Task(task)));
+    }
+
+    /// When [`Held::look`] has something to do next, apart from the ticks.
+    pub(super) fn next_look(&self, limit: Duration) -> Instant {
+        let heard = self.conn.last_heard();
+        match (self.silence, self.owed(heard)) {
+            (Some(silence), _) if !limit.is_zero() => silence.counted + limit,
+            (Some(_), _) => heard + Duration::from_secs(86_400),
+            (None, Some(since)) => since + LATE,
+            (None, None) => self.ask_at(),
+        }
+    }
+
+    pub(super) fn over_limit(&self, limit: Duration, now: Instant) -> bool {
+        !limit.is_zero() && self.silence.is_some_and(|s| now >= s.counted + limit)
+    }
+
+    /// Whether no work is on it and none can come: the door is shut then.
+    pub(super) fn leaves(&self, now: Instant) -> bool {
+        self.conn.busy() == 0 && now.checked_sub(HANDED).is_some_and(|since| self.door.shut(since))
+    }
+
+    /// Shut the door, whatever is behind it, and end the connection.
+    pub(super) fn end(self) {
+        self.door.shut(Instant::now());
+        self.conn.end();
+    }
+}

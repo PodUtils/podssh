@@ -100,30 +100,40 @@ fn more_commands_than_sessions_all_run() {
     }
 }
 
-/// Far away: a warm command takes one round trip, not two, and a copy down
-/// is not held to one window of the start for each round trip.
+/// Far away: a warm command takes one round trip, where one with no session
+/// open ahead takes two, whatever the start of the client costs here; and a
+/// copy down is not held to the window of the start for each round trip.
 #[test]
 fn far_away_a_command_takes_one_round_trip_and_a_copy_fills_the_path() {
     let Some(k) = kit("far", "") else { return };
-    let k = k.far(Duration::from_millis(100));
-    k.started(&[]);
-    std::thread::sleep(Duration::from_millis(500));
-    let mut times: Vec<_> = (0..11)
-        .map(|_| {
-            let begun = Instant::now();
-            assert_eq!(k.exec(&["-n", &k.host, "true"], b"").status.code(), Some(0));
-            begun.elapsed()
-        })
-        .collect();
-    times.sort();
-    eprintln!("warm true at a round trip of 200 ms: {:?}", times[5]);
-    assert!(times[5] >= Duration::from_millis(200) && times[5] < Duration::from_millis(330), "{times:?}");
+    let round_trip = Duration::from_millis(400);
+    let k = k.far(round_trip / 2);
+    let warm = |ahead: &str| {
+        k.started(&["--ahead", ahead]);
+        std::thread::sleep(round_trip * 3);
+        let mut times: Vec<_> = (0..11)
+            .map(|_| {
+                let begun = Instant::now();
+                assert_eq!(k.exec(&["-n", &k.host, "true"], b"").status.code(), Some(0));
+                begun.elapsed()
+            })
+            .collect();
+        times.sort();
+        times[5]
+    };
+    let two = warm("0");
+    assert_eq!(ran(k.mux(&["stop", &k.host]), b"").status.code(), Some(0));
+    let one = warm("3");
+    eprintln!("a warm true at a round trip of {round_trip:?}: {one:?}, with none open ahead {two:?}");
+    assert!(one >= round_trip && two >= round_trip * 2, "{one:?}, {two:?}");
+    assert!(one + round_trip * 3 / 4 < two, "{one:?}, {two:?}");
     let begun = Instant::now();
     let out = k.exec(&["-n", &k.host, "head -c 24000000 /dev/zero"], b"");
-    eprintln!("24 MB down at a round trip of 200 ms: {:?}", begun.elapsed());
+    let took = begun.elapsed();
     assert_eq!(out.stdout.len(), 24_000_000);
-    // 512 KiB for each round trip would take 9 s.
-    assert!(begun.elapsed() < Duration::from_millis(6500), "{:?}", begun.elapsed());
+    let fixed = round_trip.mul_f64(24_000_000.0 / 524_288.0);
+    eprintln!("24 MB down at that round trip: {took:?}; with the window of the start it would be {fixed:?}");
+    assert!(took < fixed.mul_f64(0.7), "{took:?} of {fixed:?}");
 }
 
 /// A server that allows no session at all says so at once.

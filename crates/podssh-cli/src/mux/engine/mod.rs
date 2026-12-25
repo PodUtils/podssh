@@ -1,41 +1,43 @@
 //! The engine of a mux: `podssh mux start` itself, sent into the background
 //! as `-f` sends `podssh ssh` (T-380, T-383), the same on each system. In
 //! order: the local listener, whose bind is the probe and the lock of the
-//! name; the connection, on the roads and the SSH client of `podssh ssh`,
-//! logged in as it logs in; the `-L` and `-D` of `start`; the line of ready;
-//! then each client: `check`, `stop`, `forward add` and `rm`, and `exec`,
-//! each command on a session of the one connection. It ends at `stop`, when
-//! its connection ends (255), after `--control-persist` with no client, or at
-//! a signal.
+//! name; the listeners of `-L` and `-D`; the machine that is kept warm
+//! ([`warm`]), on the roads and the SSH client of `podssh ssh`; the line of
+//! ready, once it is connected; and from the start on each client: `check`,
+//! `status`, `stop`, `forward add` and `rm`, and `exec`, each command on a
+//! session of the machine's connection. A lost connection is made again
+//! ([`link`], #458). It ends at `stop`, after `--control-persist` with no
+//! client, at a signal, and as [`Judge`] says.
 //!
-//! Its parts: `conn.rs` (the connection), `pool.rs` (its sessions, some open
+//! Its parts: `link/` (the connection), `pool.rs` (its sessions, some open
 //! before they are asked for), `exec.rs` (one command), `forwards.rs` (`-L`
-//! and `-D`). All that they know is in [`Engine`], and in no variable of the
-//! process.
+//! and `-D`), `status.rs` (what `status` answers). All that they know is in
+//! [`Warm`], and in no variable of the process.
 
-mod conn;
 mod exec;
 mod forwards;
+#[allow(dead_code)] // The process of a home uses the rest.
+pub(in crate::mux) mod link;
 mod pool;
+mod replayed;
+mod status;
+pub(in crate::mux) mod warm;
 
 use std::io::Write;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
 use std::time::Duration;
 
 use podssh_ssh::{Log, EXIT_FAILURE};
 use serde_json::{json, Map};
-use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 
-use self::conn::Conn;
-use self::forwards::{Bind, Ctl, Forwards};
-use self::pool::Pool;
+use self::link::{Phase, Settings, State};
+use self::warm::{Alone, Warm};
 use super::frame::{self, Frames, Kind, Op};
 use super::local::Listener;
-use crate::exitmap::sysexits::EX_USAGE;
+use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_USAGE};
 use crate::ssh::resolve::Resolved;
 
 /// How long the clients have to hear that the connection ended.
@@ -52,20 +54,15 @@ pub(super) struct Plan {
     pub idle: Option<Duration>,
     /// How many sessions wait open for the next commands.
     pub ahead: usize,
-}
-
-/// What each client of one engine shares.
-struct Engine {
-    pool: Arc<Pool>,
-    host: String,
-    ctl: mpsc::Sender<Ctl>,
-    bind: Bind,
-    log: Arc<Log>,
+    /// `--no-reconnect`: it ends with its connection.
+    pub once: bool,
+    /// It is a mux of a home, which waits for a machine that is away.
+    pub home: bool,
 }
 
 /// Serve the mux of `plan`; the exit code.
 pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
-    let Plan { resolved, log, place, host, idle, ahead } = plan;
+    let Plan { resolved, log, place, host, idle, ahead, once, home } = plan;
     let mut listener = match Listener::first(&place, &host) {
         Ok(listener) => listener,
         Err((code, why)) => {
@@ -73,49 +70,113 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
             return code;
         }
     };
-    // Each failure is said on the log, which is still the caller's stderr.
-    let Some(conn) = Conn::open(&resolved, &log).await else { return EXIT_FAILURE };
-    let bind = Bind { gateway_ports: resolved.gateway_ports, unlink: resolved.stream_local_unlink };
-    let forwards = match Forwards::start(&resolved.local, bind, &conn, &log).await {
-        Ok(forwards) => forwards,
+    let bound = match forwards::bind(&resolved.local, warm::bind_of(&resolved), &log).await {
+        Ok(bound) => bound,
         Err((code, line)) => {
             log.error(&line);
-            conn.end().await;
             return code;
         }
     };
     log.verbose(&format!("mux: listening on {place}, for this user's programs only"));
-    let pool = Pool::start(conn.clone(), &host, ahead, &log);
-    crate::detach::ready("mux");
-    let (ctl, asked) = mpsc::channel::<Ctl>(8);
-    let engine = Arc::new(Engine { pool, host, ctl, bind, log });
-    let code = turn(&engine, &mut listener, forwards, asked, idle).await;
-    conn.end().await;
+    let mut settings = Settings::new(&host);
+    if once {
+        // As long as `podssh ssh` keeps a connection that does not answer.
+        let every = resolved.options.keepalive_interval.unwrap_or_default();
+        settings.silent_limit = every * u32::try_from(resolved.options.keepalive_max).unwrap_or(0);
+        settings.once = true;
+    }
+    let judge = Judge { once, home, ready: false, away: false };
+    let warm = Warm::start(vec![resolved], settings, ahead, Arc::new(Alone), log.clone());
+    warm.serve(bound);
+    let code = turn(&warm, &mut listener, judge, idle, &log).await;
+    warm.end().await;
     code
 }
 
-/// The loop of the engine: until `stop`, the end of the connection,
+/// What a change of the connection means for the mux around it.
+struct Judge {
+    once: bool,
+    home: bool,
+    /// The first connection was made, and `start` has returned.
+    ready: bool,
+    /// The line of a machine that is away was said.
+    away: bool,
+}
+
+/// What [`Judge`] says.
+#[derive(Debug, PartialEq, Eq)]
+enum Verdict {
+    Nothing,
+    Ready,
+    /// A mux of a home goes on trying: a line for the one who waits.
+    Away,
+    /// The end: its code, and its line where the log has none yet.
+    End(i32, Option<String>),
+}
+
+impl Judge {
+    /// - Before the first connection, `start` ends with the reason once the
+    ///   machine refused for good. A machine that is away ends it too, but
+    ///   not in a home: that one waits for it.
+    /// - After it, a loss ends only a mux of `--no-reconnect`. A refusal ends
+    ///   a mux with no home, whose login may need a person: the next `start`
+    ///   asks. In a home the machine stays, and says why it is refused.
+    fn judge(&mut self, state: &State) -> Verdict {
+        let reason = || state.waiting_reason.clone().unwrap_or_default();
+        let refused = state.phase == Phase::Refused;
+        if !self.ready {
+            if state.connected() {
+                self.ready = true;
+                return Verdict::Ready;
+            }
+            let code = match state.reason_code {
+                _ if !self.home => EXIT_FAILURE,
+                Some("config_bad") => EX_CONFIG,
+                _ => EX_NOPERM,
+            };
+            if refused || !self.home && state.failed_tries > 0 {
+                return Verdict::End(code, None);
+            }
+            if state.failed_tries > 0 && !std::mem::replace(&mut self.away, true) {
+                return Verdict::Away;
+            }
+            return Verdict::Nothing;
+        }
+        if self.once && !state.connected() {
+            return Verdict::End(
+                EXIT_FAILURE,
+                Some(format!("the connection ended: {}; the mux ends with it", reason())),
+            );
+        }
+        if refused && !self.home {
+            let line = format!("the connection was lost, and a new one is refused: {}; the mux ends", reason());
+            return Verdict::End(EXIT_FAILURE, Some(line));
+        }
+        Verdict::Nothing
+    }
+}
+
+/// The loop of the engine: until `stop`, what [`Judge`] ends it for,
 /// `idle_for` with no client, or a signal.
 async fn turn(
-    engine: &Arc<Engine>,
+    warm: &Arc<Warm>,
     listener: &mut Listener,
-    mut forwards: Forwards,
-    mut asked: mpsc::Receiver<Ctl>,
+    mut judge: Judge,
     idle_for: Option<Duration>,
+    log: &Arc<Log>,
 ) -> i32 {
-    let log = &engine.log;
+    let (stop, mut stopped) = mpsc::channel::<()>(1);
     let mut clients = JoinSet::new();
     let idle = tokio::time::sleep(idle_for.unwrap_or(Duration::MAX / 4));
     tokio::pin!(idle);
     let mut signals = crate::agent::serve::Stop::new();
     let mut say = |line: &str| log.info(&format!("mux: {line}"));
-    let closed = engine.pool.closed();
-    tokio::pin!(closed);
+    let mut state = warm.watch();
     loop {
         tokio::select! {
             accepted = listener.accept(&mut say) => match accepted {
                 Ok(stream) => {
-                    clients.spawn(client(stream, engine.clone()));
+                    clients.spawn(client(stream, warm.clone(), stop.clone()));
                 }
                 Err(e) => {
                     log.info(&format!("mux: the local listener: {}", podssh_ws::text::said(&e)));
@@ -127,17 +188,30 @@ async fn turn(
                     idle.as_mut().reset(tokio::time::Instant::now() + d);
                 }
             }
-            Some(op) = asked.recv() => match op {
-                Ctl::Stop => return 0,
-                op => forwards.act(op),
-            },
-            () = &mut closed => {
-                log.error("mux: the connection ended; the mux ends with it");
-                engine.pool.end("the connection ended");
-                let _ = tokio::time::timeout(LAST_WORDS, async { while clients.join_next().await.is_some() {} }).await;
-                return EXIT_FAILURE;
+            Some(()) = stopped.recv() => return 0,
+            Ok(()) = state.changed() => {
+                let now = state.borrow_and_update().clone();
+                match judge.judge(&now) {
+                    Verdict::Nothing => {}
+                    Verdict::Ready => {
+                        crate::detach::ready("mux");
+                        if let Some(d) = idle_for {
+                            idle.as_mut().reset(tokio::time::Instant::now() + d);
+                        }
+                    }
+                    Verdict::Away => log.info("mux: the machine is away; this start tries again until it answers"),
+                    Verdict::End(code, line) => {
+                        if let Some(line) = line {
+                            log.error(&format!("mux: {line}"));
+                        }
+                        warm.end().await;
+                        let last = async { while clients.join_next().await.is_some() {} };
+                        let _ = tokio::time::timeout(LAST_WORDS, last).await;
+                        return code;
+                    }
+                }
             }
-            () = &mut idle, if idle_for.is_some() && clients.is_empty() => {
+            () = &mut idle, if judge.ready && idle_for.is_some() && clients.is_empty() => {
                 log.verbose("mux: no client for the time of --control-persist; the mux ends");
                 return 0;
             }
@@ -146,109 +220,82 @@ async fn turn(
     }
 }
 
-/// One client: its request, answered; a command takes the rest of its
-/// stream.
-async fn client<S>(mut stream: S, engine: Arc<Engine>)
+/// One client: its request, answered here where it is of the mux; the
+/// machine takes each other.
+async fn client<S>(mut stream: S, warm: Arc<Warm>, stop: mpsc::Sender<()>)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let mut frames = Frames::default();
     match tokio::time::timeout(super::ASK_WAIT, frames.first(&mut stream)).await {
-        Ok(Ok(Some(b'S'))) => return speaks_ssh(Replayed::new(frames.into_rest(), stream), engine).await,
+        Ok(Ok(Some(b'S'))) => return warm.client(stream, frames, None).await,
         Ok(Ok(Some(_))) => {}
         _ => return,
     }
-    let (mut rd, mut wr) = tokio::io::split(stream);
-    let body = match tokio::time::timeout(super::ASK_WAIT, frames.next(&mut rd)).await {
+    let body = match tokio::time::timeout(super::ASK_WAIT, frames.next(&mut stream)).await {
         Ok(Ok(Some((Kind::Request, body)))) => body,
         _ => return,
     };
     let answer = match frame::parse_request(&body) {
         Err(why) => frame::failed(EX_USAGE, &why),
-        Ok(Op::Check) => {
-            let mut fields = Map::new();
-            fields.insert("pid".into(), json!(std::process::id()));
-            fields.insert("host".into(), json!(engine.host));
+        Ok(Op::Check | Op::Status) => {
+            let mut fields = warm.row();
+            fields.insert("host".into(), json!(fields.get("name")));
             frame::ok(fields)
         }
         Ok(Op::Stop) => {
-            let _ = frame::write(&mut wr, Kind::Reply, &frame::ok(Map::new())).await;
-            let _ = engine.ctl.send(Ctl::Stop).await;
+            let _ = frame::write(&mut stream, Kind::Reply, &frame::ok(Map::new())).await;
+            let _ = stop.send(()).await;
             return;
         }
-        Ok(Op::Forward { add, spec }) => forwards::ask(add, &spec, &engine.ctl, engine.bind, &engine.log).await,
-        Ok(Op::Exec(ask)) => {
-            return exec::run(&engine.pool, &engine.host, ask, rd, frames, &mut wr).await;
-        }
+        Ok(Op::Exec(_) | Op::Forward { .. }) => return warm.client(stream, frames, Some(body)).await,
     };
-    let _ = frame::write(&mut wr, Kind::Reply, &answer).await;
-}
-
-/// A client whose first byte is `S`: it speaks SSH, as stock `ssh`, `scp` and
-/// `git` do. The SSH server of this stream takes it from here, with the pool
-/// as its [`podssh_ssh::warm::upstream::Upstream`]: `engine.pool.clone()`.
-async fn speaks_ssh<S>(stream: Replayed<S>, engine: Arc<Engine>)
-where
-    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
-{
-    engine.log.info("mux: closed a client that speaks SSH: this mux does not serve it yet");
-    drop(stream);
-}
-
-/// A stream whose first bytes were read already, and are read again.
-struct Replayed<S> {
-    head: Vec<u8>,
-    at: usize,
-    inner: S,
-}
-
-impl<S> Replayed<S> {
-    fn new(head: Vec<u8>, inner: S) -> Self {
-        Replayed { head, at: 0, inner }
-    }
-}
-
-impl<S: AsyncRead + Unpin> AsyncRead for Replayed<S> {
-    fn poll_read(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<std::io::Result<()>> {
-        let left = &self.head[self.at..];
-        if left.is_empty() {
-            return Pin::new(&mut self.inner).poll_read(cx, buf);
-        }
-        let n = left.len().min(buf.remaining());
-        buf.put_slice(&left[..n]);
-        self.at += n;
-        Poll::Ready(Ok(()))
-    }
-}
-
-impl<S: AsyncWrite + Unpin> AsyncWrite for Replayed<S> {
-    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, data: &[u8]) -> Poll<std::io::Result<usize>> {
-        Pin::new(&mut self.inner).poll_write(cx, data)
-    }
-
-    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.inner).poll_flush(cx)
-    }
-
-    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.inner).poll_shutdown(cx)
-    }
+    let _ = frame::write(&mut stream, Kind::Reply, &answer).await;
 }
 
 #[cfg(test)]
 mod tests {
-    use tokio::io::AsyncReadExt;
-
     use super::*;
 
-    /// The bytes that told who speaks come first again, then the stream's.
-    #[tokio::test]
-    async fn a_replayed_stream_gives_each_byte_once() {
-        for head in ["", "S", "SSH-2.0-x\r\n"] {
-            let mut stream = Replayed::new(head.as_bytes().to_vec(), std::io::Cursor::new(b"rest".to_vec()));
-            let mut got = String::new();
-            stream.read_to_string(&mut got).await.unwrap();
-            assert_eq!(got, format!("{head}rest"));
+    /// When a mux is ready, waits on, or ends, by the state of its
+    /// connection.
+    #[test]
+    fn a_mux_ends_with_its_connection_only_where_it_was_asked_to() {
+        let up = State { phase: Phase::Up, generation: 1, ..State::default() };
+        let down = State { phase: Phase::Down, failed_tries: 1, drops: 1, ..State::default() };
+        let refused =
+            |code| State { phase: Phase::Refused, failed_tries: 1, reason_code: Some(code), ..State::default() };
+        let silent = State { phase: Phase::Silent, ..up.clone() };
+        let ends = |code| Some(code);
+        // Whether it was ready before, --no-reconnect, a home, the state, and
+        // the code of the end.
+        #[rustfmt::skip]
+        let rows = [
+            (false, false, false, &down, ends(EXIT_FAILURE)),
+            (false, false, true, &down, None),
+            (false, false, false, &refused("login_refused"), ends(EXIT_FAILURE)),
+            (false, false, true, &refused("login_refused"), ends(EX_NOPERM)),
+            (false, false, true, &refused("host_key_changed"), ends(EX_NOPERM)),
+            (false, false, true, &refused("config_bad"), ends(EX_CONFIG)),
+            (true, false, false, &down, None),
+            (true, false, true, &down, None),
+            (true, false, false, &silent, None),
+            (true, true, false, &silent, None),
+            (true, true, false, &down, ends(EXIT_FAILURE)),
+            (true, true, true, &down, ends(EXIT_FAILURE)),
+            (true, false, false, &refused("login_refused"), ends(EXIT_FAILURE)),
+            (true, false, true, &refused("login_refused"), None),
+        ];
+        for (ready, once, home, state, want) in rows {
+            let mut judge = Judge { once, home, ready, away: false };
+            let got = match judge.judge(state) {
+                Verdict::End(code, _) => Some(code),
+                _ => None,
+            };
+            assert_eq!(got, want, "ready {ready}, once {once}, home {home}: {state:?}");
         }
+        let mut judge = Judge { once: false, home: true, ready: false, away: false };
+        let said: Vec<Verdict> = [&down, &down, &up, &up].map(|state| judge.judge(state)).into();
+        assert_eq!(said, [Verdict::Away, Verdict::Nothing, Verdict::Ready, Verdict::Nothing]);
     }
 }

@@ -23,6 +23,7 @@ use crate::ssh::resolve::{self, Env};
 /// How long a client waits for a reply, or for the next line that says why
 /// it waits.
 pub(super) const REPLY_WAIT: Duration = Duration::from_secs(60);
+
 /// `start`: 0 at once when the host's mux answers; else the engine, in the
 /// background once its connection is up, and its place on stdout.
 pub(super) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -92,7 +93,8 @@ pub(super) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err: &mut dy
     }
     let log = Arc::new(Log::new(resolved.options.log_level));
     let ahead = args.ahead.unwrap_or(podssh_ssh::warm::sessions::AHEAD);
-    let plan = super::engine::Plan { resolved, log, place: at, host, idle, ahead };
+    let (once, home) = (args.no_reconnect, args.home().is_some());
+    let plan = super::engine::Plan { resolved, log, place: at, host, idle, ahead, once, home };
     // On the heap: the future of a road is large.
     let code = runtime.block_on(Box::pin(super::engine::serve(plan, err)));
     runtime.shutdown_background();

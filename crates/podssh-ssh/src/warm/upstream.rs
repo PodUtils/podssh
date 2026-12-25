@@ -20,8 +20,9 @@ pub trait Place: Send + Sync {
 /// A place that nothing counts.
 impl Place for () {}
 
-/// A session channel of a warm connection, nothing asked on it yet, and its
-/// place. Who takes it closes the channel, then drops the place.
+/// A channel of a warm connection, nothing asked on it yet, and its place: a
+/// session, or a stream to another host. Who takes it closes the channel,
+/// then drops the place; until then the connection has work and stays.
 pub struct Lease {
     pub channel: Channel<Msg>,
     pub place: Box<dyn Place>,
@@ -90,13 +91,13 @@ pub trait Upstream: Send + Sync + 'static {
 
     /// A `direct-tcpip` channel to `to`, for a connection that came from
     /// `from`.
-    fn direct(&self, to: (String, u32), from: (String, u32)) -> BoxFuture<'_, Result<Channel<Msg>, Refused>>;
+    fn direct(&self, to: (String, u32), from: (String, u32)) -> BoxFuture<'_, Result<Lease, Refused>>;
 
     /// Listen on the far side; port 0 lets the far side choose.
     fn listen(&self, address: String, port: u32, sink: Sink) -> BoxFuture<'_, Result<Listening, Refused>>;
 
     /// A channel to the Unix socket at `path` on the far side.
-    fn direct_path(&self, _path: String) -> BoxFuture<'_, Result<Channel<Msg>, Refused>> {
+    fn direct_path(&self, _path: String) -> BoxFuture<'_, Result<Lease, Refused>> {
         Box::pin(async { Err(no_paths()) })
     }
 

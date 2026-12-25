@@ -16,8 +16,8 @@ pub const LIMIT: Duration = Duration::from_secs(60);
 
 pub struct Kit {
     pub dir: PathBuf,
-    /// Runs until the kit goes.
-    _sshd: Sshd,
+    /// Runs until the kit goes, or a test stops it.
+    sshd: Option<Sshd>,
     /// A port in front of sshd's, where a test has one.
     pub port: u16,
     pub host: String,
@@ -51,7 +51,7 @@ pub fn kit(name: &str, more: &str) -> Option<Kit> {
         }
     };
     let port = sshd.port;
-    Some(Kit { dir, _sshd: sshd, port, host: "box".into() })
+    Some(Kit { dir, sshd: Some(sshd), port, host: "box".into() })
 }
 
 impl Kit {
@@ -64,6 +64,17 @@ impl Kit {
 
     pub fn home(&self) -> PathBuf {
         self.dir.join("home")
+    }
+
+    /// No new connection comes to the server; those that it has live on.
+    #[allow(dead_code)]
+    pub fn stop_server(&mut self) {
+        self.sshd = None;
+    }
+
+    #[allow(dead_code)]
+    pub fn start_server(&mut self) {
+        self.sshd = Some(sshd::again(&self.dir, self.port).unwrap());
     }
 
     /// `podssh mux WORDS` in this kit's home, with no terminal.

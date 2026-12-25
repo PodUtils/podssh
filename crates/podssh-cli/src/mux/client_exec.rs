@@ -75,7 +75,7 @@ impl End {
 fn through(args: &MuxArgs, at: String, command: &str, out: &mut dyn Write, err: &mut dyn Write) -> Result<End, i32> {
     let Some(runtime) = runtime(err) else { return Err(NO_RUNTIME) };
     let (host, stdin) = (args.host().to_string(), !args.ssh.stdin_null);
-    let ask = Exec { command: command.to_string(), told: true, pty: None };
+    let ask = Exec { command: command.to_string(), told: true, pty: None, within: args.within };
     let (tell, mut events) = mpsc::channel::<Event>(16);
     let unread = Arc::new(Notify::new());
     let nobody_reads = unread.clone();

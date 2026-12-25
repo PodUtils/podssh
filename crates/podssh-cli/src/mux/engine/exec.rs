@@ -14,24 +14,34 @@
 //!
 //! **What was sent.** [`Kind::Sent`] goes to the client before the request
 //! goes to the server: a client that did not hear it knows that nothing ran.
+//! A command that was not sent waits for a connection as long as its client
+//! lets it, and goes to the next one where this one broke. One that was sent
+//! is never sent again: a connection that is lost then ends it with 255 and a
+//! line that it may still run.
 
 use std::collections::VecDeque;
 use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
 
 use podssh_ssh::io::beside::{self, beside, Backlog};
 use podssh_ssh::pace::road::DIRECT_CAP;
 use podssh_ssh::russh::{ChannelMsg, ChannelReadHalf, Pty as Mode, Sig, WindowReader};
-use podssh_ssh::warm::upstream::{Say, Upstream};
+use podssh_ssh::warm::upstream::{Kind as Of, Lease, Place, Refused, Say};
 use podssh_ssh::EXIT_FAILURE;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc;
+use tokio::time::Instant;
 
 use super::pool::{self, Pool};
+use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_TEMPFAIL};
 use crate::mux::frame::{self, Ended, Exec, Frames, Kind, Why};
 
 /// How much of a client's input is kept while its command waits.
 const KEEP: usize = 256 * 1024;
+
+/// How often a client hears that its command's machine does not answer.
+const SILENT_EVERY: Duration = Duration::from_secs(5);
 
 /// The client went, or spoke out of turn.
 struct Gone;
@@ -87,37 +97,40 @@ where
     W: AsyncWrite + Unpin,
 {
     let mut inbox = Inbox { rd, frames, kept: VecDeque::new(), bytes: 0 };
-    let session = waited(pool, ask.told, wr);
-    let lease = match inbox.beside(session).await {
-        Err(Gone) => return,
-        Ok(Ok(lease)) => lease,
-        Ok(Err(why)) => {
-            let _ = frame::write(wr, Kind::Reply, &frame::refused(EXIT_FAILURE, &why)).await;
-            return;
+    let deadline = ask.within.map(|seconds| Instant::now() + Duration::from_secs(seconds));
+    let (reader, writer, taken, place) = loop {
+        let session = waited(pool, deadline, ask.told, wr);
+        let lease = match inbox.beside(session).await {
+            Err(Gone) => return,
+            Ok(Ok(lease)) => lease,
+            Ok(Err(why)) => {
+                let (code, why) = (code_of(&why), Why::new(why.text, why.code, pool::word(why.kind)));
+                let _ = frame::write(wr, Kind::Reply, &frame::refused(code, &why)).await;
+                return;
+            }
+        };
+        let taken = lease.channel.window_on_read();
+        let (reader, writer) = lease.channel.split();
+        if ask.told && frame::write(wr, Kind::Sent, &[]).await.is_err() {
+            return pool::leave(writer, reader, lease.place);
+        }
+        let mut sent = Ok(());
+        if let Some(pty) = &ask.pty {
+            let modes: Vec<(Mode, u32)> =
+                pty.modes.iter().filter_map(|(op, v)| Some((Mode::from_u8(*op)?, *v))).collect();
+            let [cols, rows, width, height] = pty.size;
+            sent = writer.request_pty(true, &pty.term, cols, rows, width, height, &modes).await;
+        }
+        if sent.is_ok() {
+            sent = writer.exec(true, ask.command.clone().into_bytes()).await;
+        }
+        // The connection took no request any more, so none went: the next.
+        if sent.is_ok() {
+            break (reader, writer, taken, lease.place);
         }
     };
-    let taken = lease.channel.window_on_read();
-    let (reader, writer) = lease.channel.split();
-    if ask.told && frame::write(wr, Kind::Sent, &[]).await.is_err() {
-        return pool::leave(writer, reader, lease.place);
-    }
-    let mut sent = Ok(());
-    if let Some(pty) = &ask.pty {
-        let modes: Vec<(Mode, u32)> = pty.modes.iter().filter_map(|(op, v)| Some((Mode::from_u8(*op)?, *v))).collect();
-        let [cols, rows, width, height] = pty.size;
-        sent = writer.request_pty(true, &pty.term, cols, rows, width, height, &modes).await;
-    }
-    if sent.is_ok() {
-        sent = writer.exec(true, ask.command.into_bytes()).await;
-    }
-    if let Err(e) = sent {
-        let text = format!("the command did not go: {}", podssh_ssh::run::describe(&e));
-        let why = Why::new(text, "connection_lost", "retry");
-        let _ = frame::write(wr, Kind::Reply, &frame::refused(EXIT_FAILURE, &why)).await;
-        return;
-    }
     if frame::write(wr, Kind::Reply, &frame::ok(serde_json::Map::new())).await.is_err() {
-        return pool::leave(writer, reader, lease.place);
+        return pool::leave(writer, reader, place);
     }
 
     let up = async {
@@ -148,7 +161,7 @@ where
     };
     // The window bounds what waits here.
     let aside = Backlog::with_most(DIRECT_CAP as usize);
-    let mut down = Down { taken, reader, aside, pty: ask.pty.is_some() };
+    let mut down = Down { taken, reader, aside, pty: ask.pty.is_some(), place: &*place };
     let ended = tokio::select! {
         _ = up => None,
         ended = down.copy(host, ask.told, wr) => ended,
@@ -160,14 +173,29 @@ where
             if ended.why.is_none() {
                 return;
             }
-            pool::leave(writer, down.reader, lease.place);
+            let reader = down.reader;
+            pool::leave(writer, reader, place);
         }
-        None => pool::leave(writer, down.reader, lease.place),
+        None => {
+            let reader = down.reader;
+            pool::leave(writer, reader, place);
+        }
+    }
+}
+
+/// The exit code of a command that was not sent. A server that opens no
+/// session gives 255, as `ssh` does.
+fn code_of(why: &Refused) -> i32 {
+    match (why.kind, why.code) {
+        (Of::Retry, _) => EX_TEMPFAIL,
+        (_, "session_refused") => EXIT_FAILURE,
+        (_, "config_bad") => EX_CONFIG,
+        _ => EX_NOPERM,
     }
 }
 
 /// A session of the pool, with the lines of a long wait sent to the client.
-async fn waited<W>(pool: &Arc<Pool>, told: bool, wr: &mut W) -> Result<podssh_ssh::warm::upstream::Lease, Why>
+async fn waited<W>(pool: &Pool, deadline: Option<Instant>, told: bool, wr: &mut W) -> Result<Lease, Refused>
 where
     W: AsyncWrite + Unpin,
 {
@@ -175,12 +203,12 @@ where
     let say: Say = Arc::new(move |line: &str| {
         let _ = tell.send(line.to_string());
     });
-    let session = pool.session(say);
+    let session = pool.lease(deadline, say);
     tokio::pin!(session);
     loop {
         tokio::select! {
             biased;
-            got = &mut session => return got.map_err(|r| Why::new(r.text, r.code, pool::word(r.kind))),
+            got = &mut session => return got,
             Some(line) = lines.recv() => {
                 if told {
                     let _ = frame::write(wr, Kind::Message, line.as_bytes()).await;
@@ -191,23 +219,37 @@ where
 }
 
 /// The direction from the command to its client.
-struct Down {
+struct Down<'a> {
     taken: WindowReader,
     reader: ChannelReadHalf,
     aside: Backlog<ChannelMsg>,
     /// The answer to the pty comes first.
     pty: bool,
+    place: &'a dyn Place,
 }
 
-impl Down {
+impl Down<'_> {
     /// Copy until the channel ends: how it did, or `None` once the client
     /// takes no more.
     async fn copy<W: AsyncWrite + Unpin>(&mut self, host: &str, told: bool, wr: &mut W) -> Option<Ended> {
         let mut status: Option<i32> = None;
         let mut signal = None;
         let mut eof = false;
+        let mut tell = Instant::now() + SILENT_EVERY;
         loop {
-            let (kind, data) = match beside::next(&mut self.reader, &mut self.aside).await {
+            let message = tokio::select! {
+                biased;
+                message = beside::next(&mut self.reader, &mut self.aside) => message,
+                () = tokio::time::sleep_until(tell) => {
+                    tell = Instant::now() + SILENT_EVERY;
+                    if let (true, Some(quiet)) = (told, self.place.silence()) {
+                        let line = format!("no answer from {host} for {} s, still waiting", quiet.as_secs());
+                        self.give(wr, Kind::Message, line.as_bytes()).await?;
+                    }
+                    continue;
+                }
+            };
+            let (kind, data) = match message {
                 Some(ChannelMsg::Data { data }) => (Kind::Stdout, data),
                 Some(ChannelMsg::ExtendedData { data, .. }) => (Kind::Stderr, data),
                 Some(ChannelMsg::ExitStatus { exit_status }) => {
@@ -243,7 +285,9 @@ impl Down {
                 None => {
                     let text = match status {
                         Some(status) => podssh_ssh::session::cut(host, status),
-                        None => format!("the connection to {host} was lost before the session ended"),
+                        None => format!(
+                            "the connection to {host} was lost before the session ended; the command may still run there"
+                        ),
                     };
                     let why = Why::new(text, "connection_lost", "retry");
                     return self.failed(why, true, told, wr).await;

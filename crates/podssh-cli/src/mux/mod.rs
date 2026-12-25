@@ -87,6 +87,11 @@ pub struct MuxArgs {
     pub control_persist: Option<String>,
     /// `--home DIR`: the installation, and with it the engine.
     pub home: Option<String>,
+    /// `--no-reconnect`: the mux ends with its connection.
+    pub no_reconnect: bool,
+    /// `-o ConnectTimeout=SECONDS` of `exec`: how long the command may wait
+    /// to be sent; [`check`] reads it.
+    pub within: Option<u64>,
     /// `--ahead N`: the sessions that wait open.
     pub ahead: Option<usize>,
     /// `--ahead`'s value where it is no number in its range.
@@ -113,6 +118,8 @@ impl MuxArgs {
             ssh,
             control_persist: one("control-persist"),
             home: one("home"),
+            no_reconnect: m.get_flag("no-reconnect"),
+            within: None,
             bad_ahead: ahead.clone().filter(|text| number(text).is_none()),
             ahead: ahead.as_ref().and_then(number),
             result: one("result"),
@@ -226,12 +233,16 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     if !matches!(sub.as_str(), "start" | "exec" | "forward" | "check" | "stop" | "list") {
         return Err(format!("no subcommand {sub:?}: {SUBCOMMANDS}").into());
     }
+    if sub == "exec" && args.engine() {
+        args.within = connect_timeout(&mut args.ssh)?;
+    }
     let ssh = &args.ssh;
     let forwards = !ssh.local_forwards.is_empty() || !ssh.dynamic_forwards.is_empty();
     for (given, flag, takes) in [
         (args.control_persist.is_some(), "--control-persist", &["start"][..]),
         (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", &["start"][..]),
         (args.result.is_some(), "--result", &["exec"][..]),
+        (args.no_reconnect, "--no-reconnect", &["start"][..]),
         (forwards, "-L and -D", &["start", "forward"][..]),
         (ssh.tty > 0, "-t", &["exec"][..]),
         (ssh.stdin_null, "-n", &["exec"][..]),
@@ -245,6 +256,9 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
         return Err("-t: a mux on Windows carries the bytes of a command, with no pty; podssh ssh -t HOST runs one"
             .to_string()
             .into());
+    }
+    if !args.engine() && args.no_reconnect {
+        return Err("--no-reconnect is for a mux of a home on this system: give --home DIR".into());
     }
     if cfg!(unix) && args.engine() && args.ssh.tty > 0 {
         return Err(
@@ -312,6 +326,23 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     }
     args.ssh.destination = Some(host);
     Ok(ask)
+}
+
+/// The `ConnectTimeout` of `exec`, taken out of its `-o`: the one keyword of
+/// a connection that a command of the engine has a use for.
+fn connect_timeout(ssh: &mut SshArgs) -> Result<Option<u64>, String> {
+    let mut settings = crate::ssh::options::Settings::default();
+    let is_it = |raw: &str| {
+        let name = raw.trim_start().split(|c: char| c == '=' || c.is_whitespace()).next();
+        name.is_some_and(|name| name.eq_ignore_ascii_case("ConnectTimeout"))
+    };
+    for list in [&mut ssh.options, &mut ssh.long_options] {
+        for raw in list.iter().filter(|raw| is_it(raw)) {
+            settings.apply(raw)?;
+        }
+        list.retain(|raw| !is_it(raw));
+    }
+    Ok(settings.connect_timeout)
 }
 
 /// Whether a flag of the connection was given: each field of `SshArgs` but
