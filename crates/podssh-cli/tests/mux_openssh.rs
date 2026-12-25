@@ -1,0 +1,195 @@
+//! Stock OpenSSH through a mux of a home (#459), as a user has it: `podssh
+//! mux start`, the block of `podssh mux ssh-config` in a file, and `ssh`,
+//! `scp`, `sftp` and `git` with nothing more. The far end is OpenSSH's sshd.
+//! The endpoint's own tests are podssh-ssh's `warm_openssh.rs`. Where a host
+//! has no sshd each test says so and passes.
+#![cfg(unix)]
+
+mod cleanup;
+#[allow(dead_code)]
+#[path = "mux_engine/kit.rs"]
+mod kit;
+mod live_harness;
+
+use std::io::{Read, Write};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+use kit::{kit, noise, ran, text, until, waited, Kit};
+
+/// `program` with the block of the kit's mux.
+fn stock(k: &Kit, program: &str, words: &[&str]) -> Command {
+    let config = k.dir.join("ssh_config");
+    let mut cmd = Command::new(program);
+    match program {
+        "git" => cmd.env("GIT_SSH_COMMAND", format!("ssh -F '{}'", config.display())),
+        _ => cmd.arg("-F").arg(&config),
+    };
+    cmd.args(words).env("HOME", &k.dir).current_dir(&k.dir);
+    // The block names all that `connect` needs.
+    cmd.env_remove("PODSSH_MUX_HOME").env_remove("SSH_AUTH_SOCK");
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd
+}
+
+fn run(k: &Kit, program: &str, words: &[&str]) -> Output {
+    ran(stock(k, program, words), b"")
+}
+
+/// The kit with its mux and its block.
+fn ready(name: &str, more: &[&str]) -> Option<Kit> {
+    let k = kit(name, "Subsystem sftp internal-sftp\n")?;
+    k.started(more);
+    let out = ran(k.mux(&["ssh-config", &k.host]), b"");
+    assert_eq!(out.status.code(), Some(0), "ssh-config: {}", text(&out.stderr));
+    std::fs::write(k.dir.join("ssh_config"), &out.stdout).unwrap();
+    Some(k)
+}
+
+#[test]
+fn ssh_scp_sftp_and_git_use_the_mux_with_the_block_alone() {
+    let Some(k) = ready("stock", &[]) else { return };
+    for code in [0, 7, 255] {
+        let out = run(&k, "ssh", &["box", &format!("echo out; echo err >&2; exit {code}")]);
+        assert_eq!((out.status.code(), text(&out.stdout)), (Some(code), "out\n".into()), "{}", text(&out.stderr));
+        assert_eq!(text(&out.stderr), "err\n");
+    }
+    let out = run(&k, "ssh", &["-tt", "box", "tty"]);
+    assert!(text(&out.stdout).starts_with("/dev/"), "{out:?}");
+    for _ in 0..20 {
+        let out = run(&k, "ssh", &["-n", "box", "cat"]);
+        assert_eq!((out.status.code(), out.stdout.len()), (Some(0), 0), "{}", text(&out.stderr));
+    }
+    let data = noise(3_000_000);
+    std::fs::write(k.dir.join("near"), &data).unwrap();
+    let there = |name: &str| format!("box:{}", k.dir.join(name).display());
+    let same = |name: &str| assert!(std::fs::read(k.dir.join(name)).unwrap() == data, "{name}");
+    for (name, words) in [("one", vec!["near"]), ("two", vec!["-O", "near"])] {
+        let to = there(name);
+        let up = run(&k, "scp", &[&words[..], &[&to]].concat());
+        assert!(up.status.success(), "{}", text(&up.stderr));
+        same(name);
+    }
+    let down = run(&k, "scp", &[&there("one"), "back"]);
+    assert!(down.status.success(), "{}", text(&down.stderr));
+    same("back");
+    let batch = format!("get {} got\n", k.dir.join("one").display());
+    std::fs::write(k.dir.join("batch"), batch).unwrap();
+    let out = run(&k, "sftp", &["-b", "batch", "box"]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    same("got");
+    if Command::new("git").arg("--version").output().is_ok() {
+        let git = |words: &[&str]| {
+            let out = run(&k, "git", words);
+            assert!(out.status.success(), "git {words:?}: {}", text(&out.stderr));
+            text(&out.stdout)
+        };
+        git(&["init", "-q", "--bare", "far.git"]);
+        git(&["init", "-q", "-b", "main", "work"]);
+        std::fs::write(k.dir.join("work/file"), &data).unwrap();
+        git(&["-C", "work", "add", "file"]);
+        git(&["-C", "work", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]);
+        git(&["-C", "work", "push", "-q", &format!("ssh://box{}", k.dir.join("far.git").display()), "main"]);
+        assert_eq!(git(&["--git-dir", "far.git", "cat-file", "-s", "main:file"]).trim(), "3000000");
+    }
+    // One login served all of it.
+    let log = std::fs::read_to_string(k.dir.join("sshd.log")).unwrap_or_default();
+    assert_eq!(log.matches("Accepted publickey").count(), 1, "{log}");
+}
+
+#[test]
+fn a_local_forward_goes_over_the_mux_and_a_lost_server_is_told() {
+    let Some(mut k) = ready("fwd", &[]) else { return };
+    let service = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let to = service.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        while let Ok((mut tcp, _)) = service.accept() {
+            let _ = tcp.write_all(b"far");
+        }
+    });
+    let mut cmd = stock(&k, "ssh", &["-W", &format!("127.0.0.1:{to}"), "box"]);
+    let mut child = cmd.stdin(Stdio::piped()).spawn().unwrap();
+    let mut got = [0; 3];
+    child.stdout.as_mut().unwrap().read_exact(&mut got).unwrap();
+    assert_eq!(&got, b"far");
+    drop(child.stdin.take());
+    waited(child, "ssh -W");
+    // The server goes in the middle of a command, and the next one waits for
+    // its return, with a line; the first is not started again.
+    let ran_once = k.dir.join("ran");
+    let command = format!("echo x >>'{}'; echo on; sleep 100", ran_once.display());
+    let mut child = stock(&k, "ssh", &["box", &command]).spawn().unwrap();
+    let mut on = [0; 3];
+    child.stdout.as_mut().unwrap().read_exact(&mut on).unwrap();
+    let session = std::fs::read_to_string(k.dir.join("sshd.log")).unwrap_or_default();
+    let login = session.lines().find(|line| line.contains("Accepted publickey")).expect("the mux logged in");
+    let port = login.split(" port ").nth(1).and_then(|s| s.split(' ').next()).expect("the client's port").to_string();
+    k.stop_server();
+    // The listener is gone; the child of this server that holds the mux's
+    // connection goes too, found by that connection.
+    let killed = Command::new("sh")
+        .args([
+            "-c",
+            &format!("ss -tnpH 'dport = :{port}' | grep -o 'pid=[0-9]*' | sort -u | cut -d= -f2 | xargs -r kill"),
+        ])
+        .status();
+    assert!(killed.is_ok_and(|status| status.success()));
+    let out = waited(child, "the command that was lost");
+    assert_eq!(out.status.code(), Some(255));
+    assert!(text(&out.stderr).contains("was lost"), "{}", text(&out.stderr));
+    let waits = stock(&k, "ssh", &["box", "echo back"]).spawn().unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    k.start_server();
+    let out = waited(waits, "the command that waited");
+    assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), "back\n".into()), "{}", text(&out.stderr));
+    assert_eq!(std::fs::read_to_string(&ran_once).unwrap(), "x\n", "the lost command ran once");
+}
+
+#[test]
+fn with_no_mux_ssh_says_so_and_the_wrong_words_are_refused() {
+    let Some(k) = ready("none", &[]) else { return };
+    assert_eq!(ran(k.mux(&["stop", &k.host]), b"").status.code(), Some(0));
+    until("the mux is gone", || !k.socket().exists());
+    let out = run(&k, "ssh", &["box", "true"]);
+    assert_eq!(out.status.code(), Some(255));
+    assert!(text(&out.stderr).contains("podssh mux: "), "{}", text(&out.stderr));
+    for (words, code) in [
+        (&["connect", "box"][..], 69),
+        (&["connect"], 64),
+        (&["connect", "box", "more"], 64),
+        (&["connect", "-L", "1:a:1", "box"], 64),
+        (&["ssh-config", "box", "a b"], 64),
+        (&["ssh-config", "box", "name", "more"], 64),
+    ] {
+        let out = ran(k.mux(words), b"");
+        assert_eq!(out.status.code(), Some(code), "{words:?}: {}", text(&out.stderr));
+        assert!(out.stdout.is_empty() && !out.stderr.is_empty(), "{words:?}: {out:?}");
+    }
+    let out = ran(k.mux(&["ssh-config", "me@box"]), b"");
+    assert!(text(&out.stdout).starts_with("Host box\n"), "{}", text(&out.stdout));
+    // With no home a mux of this system is a control master.
+    let mut bare = k.mux(&["connect", "box"]);
+    bare.env_remove("PODSSH_MUX_HOME");
+    let out = ran(bare, b"");
+    assert_eq!(out.status.code(), Some(64), "{}", text(&out.stderr));
+}
+
+/// `true` by stock ssh and by `exec`, 60 times each, in turns.
+#[test]
+#[ignore = "a measurement"]
+fn measure_the_cost_of_stock_ssh() {
+    let Some(k) = ready("cost", &[]) else { return };
+    let mut times = [Vec::new(), Vec::new()];
+    for _ in 0..60 {
+        let began = Instant::now();
+        assert!(run(&k, "ssh", &["box", "true"]).status.success());
+        times[0].push(began.elapsed());
+        let began = Instant::now();
+        assert!(k.exec(&[&k.host, "true"], b"").status.success());
+        times[1].push(began.elapsed());
+    }
+    for (what, times) in ["ssh", "podssh mux exec"].iter().zip(&mut times) {
+        times.sort();
+        eprintln!("{what:16} p50 {:>9.2?}  p95 {:>9.2?}", times[30], times[57]);
+    }
+}

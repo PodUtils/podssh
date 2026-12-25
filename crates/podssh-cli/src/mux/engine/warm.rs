@@ -4,8 +4,10 @@
 //! process of a home puts these around it, and gives it the streams of the
 //! clients.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
+use podssh_ssh::russh::keys::PrivateKey;
+use podssh_ssh::warm::endpoint;
 use podssh_ssh::Log;
 use serde_json::{Map, Value};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -40,6 +42,8 @@ pub(in crate::mux) struct Warm {
     /// The limits in force, and the pinned host key, for the status.
     set: Mutex<(Settings, Option<String>)>,
     routes: AbortHandle,
+    /// The key of the SSH server on the local stream, once it has one.
+    ssh_key: OnceLock<PrivateKey>,
 }
 
 impl Drop for Warm {
@@ -70,7 +74,7 @@ impl Warm {
         let watched = pool.clone();
         let routes = tokio::spawn(async move { follow_routes(&watched.link).await }).abort_handle();
         let forwards = Forwards::new(&pool, bind, &log);
-        Arc::new(Warm { name, pool, forwards, ahead, log, set, routes })
+        Arc::new(Warm { name, pool, forwards, ahead, log, set, routes, ssh_key: OnceLock::new() })
     }
 
     /// Serve forwards that are bound.
@@ -97,16 +101,25 @@ impl Warm {
         let _ = frame::write(&mut wr, Kind::Reply, &answer).await;
     }
 
+    /// Serve the clients that speak SSH too, with `key` as the host key.
+    pub(in crate::mux) fn serve_ssh(&self, key: PrivateKey) {
+        let _ = self.ssh_key.set(key);
+    }
+
     /// A client whose first byte is `S`: it speaks SSH, as stock `ssh`, `scp`
-    /// and `git` do. The SSH server of this stream takes it from here, with
-    /// the pool as its [`podssh_ssh::warm::upstream::Upstream`]:
-    /// `self.pool.clone()`.
+    /// and `git` do (#459).
     async fn speaks_ssh<S>(&self, stream: Replayed<S>)
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        self.log.info("mux: closed a client that speaks SSH: this mux does not serve it yet");
-        drop(stream);
+        let Some(key) = self.ssh_key.get() else {
+            self.log.info("mux: closed a client that speaks SSH: this mux has no key for it");
+            return;
+        };
+        let settings = endpoint::Settings::new(&self.name);
+        if let Err(e) = endpoint::serve(stream, self.pool.clone(), key, settings).await {
+            self.log.verbose(&format!("mux: a client that speaks SSH ended: {}", podssh_ws::text::said(&e)));
+        }
     }
 
     pub(in crate::mux) fn watch(&self) -> watch::Receiver<State> {

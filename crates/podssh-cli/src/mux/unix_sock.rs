@@ -84,6 +84,42 @@ pub(super) async fn connect(place: &str) -> io::Result<ClientStream> {
     Ok(stream)
 }
 
+/// [`connect`] with no runtime, for a client that copies with threads.
+pub(super) fn connect_now(place: &str) -> io::Result<std::os::unix::net::UnixStream> {
+    let stream = std::os::unix::net::UnixStream::connect(place)?;
+    let uid = peer_uid(&stream)?;
+    if uid != euid() {
+        return Err(not_ours(place, &format!("uid {uid}")));
+    }
+    Ok(stream)
+}
+
+/// The user of the program at the other end, as the kernel knows it.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn peer_uid(stream: &std::os::unix::net::UnixStream) -> io::Result<u32> {
+    use std::os::fd::AsRawFd;
+    // SAFETY: a ucred of zeros is a value of its type.
+    let mut cred: libc::ucred = unsafe { std::mem::zeroed() };
+    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    let into = (&mut cred as *mut libc::ucred).cast();
+    // SAFETY: the descriptor is open, and `into` holds `len` bytes.
+    match unsafe { libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, into, &mut len) } {
+        0 => Ok(cred.uid),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn peer_uid(stream: &std::os::unix::net::UnixStream) -> io::Result<u32> {
+    use std::os::fd::AsRawFd;
+    let (mut uid, mut gid) = (0, 0);
+    // SAFETY: the descriptor is open, and the two values are this frame's.
+    match unsafe { libc::getpeereid(stream.as_raw_fd(), &mut uid, &mut gid) } {
+        0 => Ok(uid),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
 /// The socket of a daemon. Its file goes with it, while it is still its own:
 /// a daemon that took the name over has put another there.
 pub(super) struct Listener {

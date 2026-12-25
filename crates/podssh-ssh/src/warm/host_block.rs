@@ -40,7 +40,7 @@ pub struct Block<'a> {
 /// configuration cannot hold.
 pub fn host_block(block: &Block, system: System) -> Result<String, String> {
     for (what, name) in [("machine's name", block.host), ("alias", block.alias)] {
-        let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '@' | ':');
+        let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-');
         if name.is_empty() || name.starts_with('-') || !name.chars().all(plain) {
             return Err(format!("the {what} {name:?} cannot stand in ssh's configuration: use letters, digits, . _ -"));
         }
@@ -167,6 +167,8 @@ mod tests {
             Block { host: "box *", ..good.clone() },
             Block { host: "", ..good.clone() },
             Block { host: "-oX", ..good.clone() },
+            // ssh takes the part before @ as the login name, so no block matches.
+            Block { host: "me@box1", ..good.clone() },
             Block { host: "a\nHost *", ..good.clone() },
             Block { connect: &[], ..good.clone() },
             Block { connect: &["podssh\nHost *"], ..good.clone() },

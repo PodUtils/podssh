@@ -128,8 +128,9 @@ async fn measure_the_cost_of_a_command_through_the_endpoint() {
     }
 }
 
-/// scp of 48 MB each way at 145 ms each way and 100 Mbit/s, on podssh's own
-/// client with the window of the direct road, as the mux's engine has it.
+/// 48 MB each way at 145 ms each way and 100 Mbit/s: through the endpoint on
+/// podssh's own client with the window of the direct road, as the mux's engine
+/// has it, and by stock OpenSSH with a login of its own on the same path.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "a measurement"]
 async fn measure_a_copy_over_a_long_path() {
@@ -138,20 +139,47 @@ async fn measure_a_copy_over_a_long_path() {
     let conn = far.connect_over(link).await;
     let upstream: Arc<dyn Upstream> = Arc::new(Over::new(Arc::new(conn), Arc::new(Ports::default()), 9, "box1"));
     let lab = Near::new("long", upstream);
+    // The same path in front of the server, for stock ssh.
+    let front = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (port, to) = (front.local_addr().unwrap().port(), far.port);
+    tokio::spawn(async move {
+        while let Ok((mut near, _)) = front.accept().await {
+            let server = tokio::net::TcpStream::connect(("127.0.0.1", to)).await.unwrap();
+            tokio::spawn(async move { tokio::io::copy_bidirectional(&mut near, &mut link.carry(server)).await });
+        }
+    });
+    let own = format!(
+        "Host own\n HostName 127.0.0.1\n Port {port}\n User {}\n IdentityFile {}\n StrictHostKeyChecking no\n \
+         UserKnownHostsFile /dev/null\n LogLevel ERROR\n",
+        far.user,
+        far.dir.0.join("id").display()
+    );
+    std::fs::write(lab.path("own"), own).unwrap();
     std::fs::write(lab.path("in"), pattern(48 << 20)).unwrap();
-    let (near, there) = (lab.path("in").display().to_string(), format!("box1:{}", lab.path("there").display()));
-    let quoted = there.replace(' ', "\\ ");
-    let back = lab.path("back").display().to_string();
-    for (what, words) in [
-        ("up", vec![&*near, &*there]),
-        ("down", vec![&*there, &*back]),
-        ("up -O", vec!["-O", &*near, &*quoted]),
-        ("down -O", vec!["-O", &*quoted, &*back]),
-    ] {
-        let began = Instant::now();
-        lab.ok("scp", &words).await;
-        eprintln!("scp {what:8} of 48 MB at 290 ms and 100 Mbit/s: {:.1?}", began.elapsed());
-        let copied = lab.path(if what.starts_with("up") { "there" } else { "back" });
-        assert!(std::fs::read(lab.path("in")).unwrap() == std::fs::read(copied).unwrap(), "{what}");
+    let at = |name: &str| lab.path(name).display().to_string();
+    let (own, near, back) = (at("own"), at("in"), at("back"));
+    for host in ["box1", "own"] {
+        let there = format!("{host}:{}", at("there"));
+        let quoted = there.replace(' ', "\\ ");
+        let config: &[&str] = if host == "own" { &["-F", &own] } else { &[] };
+        let cat = format!("cat '{}'", at("in"));
+        for (what, program, words) in [
+            ("scp up", "scp", vec![&*near, &*there]),
+            ("scp down", "scp", vec![&*there, &*back]),
+            ("scp -O up", "scp", vec!["-O", &*near, &*quoted]),
+            ("scp -O down", "scp", vec!["-O", &*quoted, &*back]),
+            ("ssh cat", "ssh", vec![host, &*cat]),
+        ] {
+            let mut command = match host {
+                "own" => tokio::process::Command::new(program),
+                _ => lab.command(program, &[]),
+            };
+            command.args(config).args(&words).stdin(Stdio::null());
+            let began = Instant::now();
+            let out = lab::finished(command, what).await;
+            eprintln!("{host:5} {what:12} {:>5.1} s", began.elapsed().as_secs_f64());
+            assert!(out.status.success(), "{what}: {}", lab::text(&out.stderr));
+        }
+        assert!(std::fs::read(lab.path("in")).unwrap() == std::fs::read(lab.path("back")).unwrap());
     }
 }

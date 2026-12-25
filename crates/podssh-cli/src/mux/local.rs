@@ -59,6 +59,10 @@ impl Home {
         Ok(home)
     }
 
+    pub(super) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     /// The directory of the sockets and the locks.
     pub(super) fn run(&self) -> PathBuf {
         self.dir.join(RUN)

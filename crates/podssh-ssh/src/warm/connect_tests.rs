@@ -114,3 +114,52 @@ async fn an_output_that_takes_nothing_stops_no_input() {
     assert_eq!(ended(copy).await, End::Client);
     flood.abort();
 }
+
+/// The two threads, with each side's end first.
+#[cfg(unix)]
+mod threads {
+    use std::os::unix::net::UnixStream;
+    use std::thread::spawn;
+
+    use super::*;
+
+    #[test]
+    fn the_streams_end_comes_after_each_byte_while_stdin_waits() {
+        let (near, mut far) = UnixStream::pair().unwrap();
+        let (_stdin, input) = fed();
+        let out = Kept::default();
+        let kept = out.clone();
+        let copy = spawn(move || join(near, input, kept).unwrap());
+        let bytes: Vec<u8> = (0..3 << 20).map(|n: u32| (n % 251) as u8).collect();
+        far.write_all(&bytes).unwrap();
+        drop(far);
+        assert_eq!(copy.join().unwrap(), End::Stream);
+        assert!(*out.0.lock().unwrap() == bytes, "each byte came, in order");
+    }
+
+    #[test]
+    fn the_end_of_stdin_reaches_the_stream_and_its_last_words_come_back() {
+        let (near, mut far) = UnixStream::pair().unwrap();
+        let (stdin, input) = fed();
+        let out = Kept::default();
+        let kept = out.clone();
+        let copy = spawn(move || join(near, input, kept).unwrap());
+        stdin.send(b"asked".to_vec()).unwrap();
+        drop(stdin);
+        let mut got = Vec::new();
+        far.read_to_end(&mut got).unwrap();
+        assert_eq!(got, b"asked");
+        far.write_all(b"answered").unwrap();
+        drop(far);
+        assert_eq!(copy.join().unwrap(), End::Client);
+        assert_eq!(*out.0.lock().unwrap(), b"answered");
+    }
+
+    #[test]
+    fn a_stream_that_never_ends_holds_no_copy_whose_stdin_ended() {
+        let (near, _far) = UnixStream::pair().unwrap();
+        let (stdin, input) = fed();
+        drop(stdin);
+        assert_eq!(join(near, input, Kept::default()).unwrap(), End::Client);
+    }
+}

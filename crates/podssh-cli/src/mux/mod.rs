@@ -30,9 +30,13 @@ mod turn;
 #[cfg(any(unix, windows))]
 mod client;
 #[cfg(any(unix, windows))]
+pub mod connect;
+#[cfg(any(unix, windows))]
 mod engine;
 #[cfg(any(unix, windows))]
 mod local;
+#[cfg(any(unix, windows))]
+mod local_key;
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]
@@ -54,7 +58,7 @@ use crate::relay_settings::Refusal;
 use crate::ssh::args::SshArgs;
 use crate::ssh::control::Persist;
 
-const SUBCOMMANDS: &str = "start, exec, forward, check, stop or list";
+const SUBCOMMANDS: &str = "start, exec, forward, connect, ssh-config, check, stop or list";
 /// How long a client waits for a mux's answer to a short request.
 pub const ASK_WAIT: Duration = Duration::from_secs(5);
 
@@ -161,7 +165,13 @@ impl MuxArgs {
 pub(crate) enum Ask {
     Start,
     Exec(String),
-    Forward { add: bool, spec: Spec },
+    Forward {
+        add: bool,
+        spec: Spec,
+    },
+    /// `ssh-config`, and the name that `ssh` gets.
+    SshConfig(Option<String>),
+    Connect,
     Check,
     Stop,
     List,
@@ -202,6 +212,9 @@ fn act(args: &MuxArgs, ask: Ask, tty: Tty, out: &mut dyn Write, err: &mut dyn Wr
             Ask::Start => unix::start(args, tty, out, err),
             Ask::Exec(command) => unix::exec(args, &command, out, err),
             Ask::Forward { add, spec } => unix::forward(args, add, &spec, out, err),
+            // `check` refused them: the socket of a control master takes
+            // `ssh -S`.
+            Ask::Connect | Ask::SshConfig(_) => crate::exitmap::sysexits::EX_USAGE,
             Ask::Check => unix::check(args, out, err),
             Ask::Stop => unix::stop(args, err),
             Ask::List => unix::list(out, err),
@@ -211,6 +224,8 @@ fn act(args: &MuxArgs, ask: Ask, tty: Tty, out: &mut dyn Write, err: &mut dyn Wr
         Ask::Start => client::start(args, tty, out, err),
         Ask::Exec(command) => client::exec(args, &command, out, err),
         Ask::Forward { add, spec } => client::forward(args, add, &spec, err),
+        Ask::Connect => connect::run(args, err),
+        Ask::SshConfig(name) => connect::ssh_config(args, name.as_deref(), out, err),
         Ask::Check => client::check(args, out, err),
         Ask::Stop => client::stop(args, err),
         Ask::List => client::list(args, out, err),
@@ -228,7 +243,7 @@ fn act(_: &MuxArgs, _: Ask, _: Tty, _: &mut dyn Write, err: &mut dyn Write) -> i
 /// into the connection flags.
 pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     let sub = args.subcommand.clone().ok_or_else(|| format!("give a subcommand: {SUBCOMMANDS}"))?;
-    if !matches!(sub.as_str(), "start" | "exec" | "forward" | "check" | "stop" | "list") {
+    if !matches!(sub.as_str(), "start" | "exec" | "forward" | "connect" | "ssh-config" | "check" | "stop" | "list") {
         return Err(format!("no subcommand {sub:?}: {SUBCOMMANDS}").into());
     }
     if sub == "exec" && args.engine() {
@@ -265,6 +280,9 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
             if given {
                 return Err(format!("{flag} is for a mux of a home on this system: give --home DIR").into());
             }
+        }
+        if matches!(sub.as_str(), "connect" | "ssh-config") {
+            return Err(format!("{sub} is for a mux of a home on this system: give --home DIR").into());
         }
     } else if cfg!(unix) && args.ssh.tty > 0 {
         return Err(
@@ -314,6 +332,13 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
             let command = std::iter::once(first).chain(rest).collect::<Vec<_>>().join(" ");
             (host, Ask::Exec(command))
         }
+        "ssh-config" => {
+            let host = word.ok_or_else(|| usage("HOST [NAME]"))?;
+            if !rest.is_empty() {
+                return Err("ssh-config takes the host and the name that ssh gets, and nothing after".into());
+            }
+            (host, Ask::SshConfig(second))
+        }
         _ => {
             let host = word.ok_or_else(|| usage("HOST"))?;
             if second.is_some() || !rest.is_empty() {
@@ -322,6 +347,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
             let ask = match sub.as_str() {
                 "start" => Ask::Start,
                 "check" => Ask::Check,
+                "connect" => Ask::Connect,
                 _ => Ask::Stop,
             };
             (host, ask)

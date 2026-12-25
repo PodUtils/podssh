@@ -8327,6 +8327,21 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   that run stay. A refusal (a port in use, a forward that is not there) is
   255 with the reason. `forward add` reads `PODSSH_LISTEN` before it asks
   the mux (78 with `no`): the mux read it at its own start.
+- `podssh mux ssh-config HOST [NAME]` (#459; a mux of a home, and each mux on
+  Windows; 64 for a control master, whose socket takes `ssh -S`) writes the
+  `Host NAME` block that leads stock `ssh`, `scp`, `sftp`, `rsync`, `git` and
+  editors to the mux of HOST: put it above each `Host *`. NAME is HOST with
+  no login name where none is given; a name that a `Host` line cannot hold
+  is 64. Its `ProxyCommand` is `podssh mux connect HOST`, which joins stdin
+  and stdout to the local stream: 0 at the end, 69 with a home (255 with
+  none) when no mux of HOST answers, 74 for a stream that broke, 77 for a
+  mux of another user. The mux tells SSH from a request by the first byte
+  and is an SSH server for it (`crates/podssh-ssh/src/warm/endpoint.rs`): no
+  key is asked, as the stream lets this user alone in; `env` and `pty-req`
+  are answered here and go out with the command; `-L`, `-D` and `-W` go
+  over the mux's connection; agent and X11 forwarding are refused. Its
+  Ed25519 key is `ssh_host_key` in the directory of the locks (0600, made
+  once), and `known_hosts` beside it pins it for the block.
 - `podssh mux check HOST` writes `running`, the pid and the place, with a
   tab between them; `podssh mux stop HOST` ends the mux and its connection;
   `podssh mux list` writes four fields for each mux of this user: its host

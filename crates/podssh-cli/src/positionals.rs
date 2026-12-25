@@ -165,7 +165,7 @@ pub fn add(cmd: Command, name: &str) -> Command {
             .arg(
                 Arg::new("subcommand")
                     .value_name("SUBCOMMAND")
-                    .help("start, exec, forward, check, stop or list"),
+                    .help("start, exec, forward, connect, ssh-config, check, stop or list"),
             )
             .arg(
                 Arg::new("word")
@@ -175,7 +175,7 @@ pub fn add(cmd: Command, name: &str) -> Command {
             .arg(
                 Arg::new("second")
                     .value_name("COMMAND")
-                    .help("exec: the command to run on the host; forward: the host"),
+                    .help("exec: the command to run on the host; forward: the host; ssh-config: the name that ssh gets"),
             )
             .arg(
                 Arg::new("remote-command")

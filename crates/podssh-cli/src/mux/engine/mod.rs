@@ -27,6 +27,7 @@ use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
+use podssh_ssh::russh::keys::PrivateKey;
 use podssh_ssh::{Log, EXIT_FAILURE};
 use serde_json::{json, Map};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -58,11 +59,13 @@ pub(super) struct Plan {
     pub once: bool,
     /// It is a mux of a home, which waits for a machine that is away.
     pub home: bool,
+    /// The key of its SSH server, for stock `ssh`; none closes such a client.
+    pub ssh_key: Option<PrivateKey>,
 }
 
 /// Serve the mux of `plan`; the exit code.
 pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
-    let Plan { resolved, log, place, host, idle, ahead, once, home } = plan;
+    let Plan { resolved, log, place, host, idle, ahead, once, home, ssh_key } = plan;
     let mut listener = match Listener::first(&place, &host) {
         Ok(listener) => listener,
         Err((code, why)) => {
@@ -87,6 +90,9 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
     }
     let judge = Judge { once, home, ready: false, away: false };
     let warm = Warm::start(vec![resolved], settings, ahead, Arc::new(Alone), log.clone());
+    if let Some(key) = ssh_key {
+        warm.serve_ssh(key);
+    }
     warm.serve(bound);
     let code = turn(&warm, &mut listener, judge, idle, &log).await;
     warm.end().await;
