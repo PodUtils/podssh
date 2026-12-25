@@ -18,6 +18,8 @@ const ASK_EVERY: Duration = Duration::from_secs(10);
 const ASK_EVERY_BUSY: Duration = Duration::from_secs(3);
 /// An answer that takes longer is late: the connection is silent.
 pub(super) const LATE: Duration = Duration::from_secs(2);
+/// TCP's longest pause between two tries, and a little more.
+const RETRY_MOST: Duration = Duration::from_secs(130);
 /// A connection handed out is not ended as idle for this long, so that the
 /// caller has time to count its work.
 pub(crate) const HANDED: Duration = Duration::from_secs(2);
@@ -26,12 +28,16 @@ pub(crate) const HANDED: Duration = Duration::from_secs(2);
 pub(super) enum Event {
     Closed { generation: u64, why: String },
     Probed { generation: u64, answer: Result<Duration, ()> },
+    Entered,
 }
 
 /// Where new work gets a connection. Once shut, nothing gets it: so no
 /// caller holds a connection that ends as idle in the same moment.
 pub(super) struct Door<C> {
     conn: Arc<C>,
+    /// Tells the link that somebody came in: work begins, and is looked at
+    /// more often.
+    came: UnboundedSender<Event>,
     /// When it was handed out last; `None` once shut.
     open: Mutex<Option<Instant>>,
 }
@@ -41,8 +47,15 @@ impl<C> Door<C> {
         let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
         open.as_mut().map(|last| {
             *last = Instant::now();
+            let _ = self.came.send(Event::Entered);
             self.conn.clone()
         })
+    }
+
+    /// Whether somebody came in within `time`.
+    fn entered(&self, time: Duration, now: Instant) -> bool {
+        let open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        open.is_some_and(|last| now < last + time)
     }
 
     pub(super) fn is_of(&self, conn: &Arc<C>) -> bool {
@@ -96,6 +109,8 @@ pub(super) struct Held<C: Conn> {
     ask_now: bool,
     /// After a sleep: no new work before a byte came after this moment.
     doubt: Option<Instant>,
+    /// Since when it answers, where it does.
+    well: Instant,
     /// When the last question ended, with an answer or not; at first the
     /// login.
     asked: Instant,
@@ -120,7 +135,7 @@ impl<C: Conn> Held<C> {
         });
         let now = Instant::now();
         Held {
-            door: Arc::new(Door { conn: conn.clone(), open: Mutex::new(Some(now)) }),
+            door: Arc::new(Door { conn: conn.clone(), came: events.clone(), open: Mutex::new(Some(now)) }),
             conn,
             generation,
             way,
@@ -134,6 +149,7 @@ impl<C: Conn> Held<C> {
             probing: None,
             ask_now: false,
             doubt: None,
+            well: now,
             asked: now,
             events,
             _closed: Task(closed),
@@ -176,6 +192,9 @@ impl<C: Conn> Held<C> {
     /// silence begins with this step.
     pub(super) fn look(&mut self, now: Instant) -> bool {
         let heard = self.conn.last_heard();
+        if !self.answers() {
+            self.well = now;
+        }
         if self.silence.is_some_and(|s| heard > s.since) {
             self.silence = None;
         }
@@ -222,6 +241,29 @@ impl<C: Conn> Held<C> {
             (None, Some(since)) => since + LATE,
             (None, None) => self.ask_at(),
         }
+    }
+
+    /// Whether its work may begin at any moment: then it is looked at more
+    /// often than its questions need.
+    pub(super) fn begins(&self, now: Instant) -> bool {
+        self.door.entered(HANDED + Duration::from_secs(1), now)
+    }
+
+    /// Since when it answers without a pause.
+    pub(super) fn answers_since(&self) -> Option<Instant> {
+        self.answers().then_some(self.well)
+    }
+
+    /// Whether it is gone, while the machine lives: `other`, made after its
+    /// silence began, answers without a pause for `after`, and this one
+    /// answers nothing. After a break of the network a connection that lives
+    /// needs up to as long again for its next try (TCP doubles its pauses, up
+    /// to two minutes), so `other` must answer for as long as the silence was
+    /// before it.
+    pub(super) fn is_gone(&self, other: &Held<C>, after: Duration, now: Instant) -> bool {
+        let (Some(silence), Some(well)) = (self.silence, other.answers_since()) else { return false };
+        let before = other.opened.saturating_duration_since(silence.since).min(RETRY_MOST);
+        !after.is_zero() && now >= well.max(silence.counted) + after.max(before)
     }
 
     pub(super) fn over_limit(&self, limit: Duration, now: Instant) -> bool {

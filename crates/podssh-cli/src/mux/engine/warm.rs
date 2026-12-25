@@ -15,7 +15,7 @@ use tokio::sync::watch;
 use tokio::task::AbortHandle;
 
 use super::forwards::{Bind, Bound, Forwards};
-use super::link::ssh::{follow_routes, SshDialer};
+use super::link::ssh::SshDialer;
 use super::link::{BoxFuture, Link, Phase, Settings, Slots, State, Ticket};
 use super::pool::{Pool, Warmer};
 use super::replayed::Replayed;
@@ -41,15 +41,15 @@ pub(in crate::mux) struct Warm {
     log: Arc<Log>,
     /// The limits in force, and the pinned host key, for the status.
     set: Mutex<(Settings, Option<String>)>,
-    /// What follows the routes of this host, and what says each event.
-    tasks: [AbortHandle; 2],
+    /// What says each event.
+    told: AbortHandle,
     /// The key of the SSH server on the local stream, once it has one.
     ssh_key: OnceLock<PrivateKey>,
 }
 
 impl Drop for Warm {
     fn drop(&mut self) {
-        self.tasks.iter().for_each(AbortHandle::abort);
+        self.told.abort();
     }
 }
 
@@ -124,13 +124,12 @@ impl Warm {
         let bind = ways.first().map_or(Bind { gateway_ports: false, unlink: false }, bind_of);
         let set = Mutex::new((settings.clone(), pin(&ways)));
         let name = settings.name.clone();
-        let link = Link::start(Warmer { ssh: SshDialer::new(within(ways, &settings)), ahead }, settings, slots);
+        let ssh = SshDialer::new(within(ways, &settings));
+        let link = Link::start(Warmer { ssh, ahead, far: Arc::default() }, settings, slots);
         let pool = Arc::new(Pool::new(link, &name, &log));
-        let watched = pool.clone();
-        let routes = tokio::spawn(async move { follow_routes(&watched.link).await }).abort_handle();
         let told = tokio::spawn(tell(pool.link.watch(), log.clone())).abort_handle();
         let forwards = Forwards::new(&pool, bind, &log);
-        Arc::new(Warm { name, pool, forwards, ahead, log, set, tasks: [routes, told], ssh_key: OnceLock::new() })
+        Arc::new(Warm { name, pool, forwards, ahead, log, set, told, ssh_key: OnceLock::new() })
     }
 
     /// Serve forwards that are bound.
@@ -207,7 +206,9 @@ impl Warm {
     pub(in crate::mux) fn row(&self) -> Map<String, Value> {
         let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
         let (settings, host_key) = (&set.0, set.1.as_deref());
-        status::row(&self.state(), &status::Facts { name: &self.name, settings, host_key, counts: self.pool.counts() })
+        let mut state = self.state();
+        state.connections += self.pool.inner_connections();
+        status::row(&state, &status::Facts { name: &self.name, settings, host_key, counts: self.pool.counts() })
     }
 
     /// Other settings from now on ([`Link::change`]).
@@ -216,7 +217,14 @@ impl Warm {
         *self.set.lock().unwrap_or_else(PoisonError::into_inner) = (settings.clone(), pin(&ways));
         let ways = within(ways, &settings);
         self.pool.link.set(settings);
-        self.pool.link.change(Warmer { ssh: SshDialer::new(ways), ahead: self.ahead }, drop_now);
+        let warmer = Warmer { ssh: SshDialer::new(ways), ahead: self.ahead, far: Arc::default() };
+        self.pool.link.change(warmer, drop_now);
+    }
+
+    /// This host's network changed, or it slept ([`Link::woke`]): one
+    /// [`super::host_watch`] of the process tells it to each machine.
+    pub(in crate::mux) fn woke(&self) {
+        self.pool.link.woke();
     }
 
     /// Make no new connection ([`Link::retire`]).

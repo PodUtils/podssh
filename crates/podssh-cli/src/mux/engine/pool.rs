@@ -24,11 +24,14 @@ use podssh_ssh::warm::upstream::{self, Kind, Lease, Listening, Refused, Say, Sin
 use podssh_ssh::{Connection, Log};
 use tokio::time::Instant;
 
+use super::inner::{Far, Inners, Used};
 use super::link::ssh::{SshConn, SshDialer, Work};
 use super::link::{self, Conn, DialFailed, Dialer, Link, Took};
 
 /// How often a client that waits at the server's limit hears why.
 const SAY_EVERY: Duration = Duration::from_secs(5);
+/// How often the sessions are counted again while a client waits.
+const GROW_EVERY: Duration = Duration::from_millis(250);
 /// How long the server may take to open a channel to another host.
 const DIRECT_LIMIT: Duration = Duration::from_secs(60);
 /// How long the link may take to see that a connection ended whose session
@@ -40,7 +43,7 @@ const SILENT: Duration = Duration::from_secs(5);
 
 /// The destination's connection, for those that need no more than that.
 #[derive(Clone)]
-pub(super) struct Ssh(Arc<SshConn>);
+pub(super) struct Ssh(pub Arc<SshConn>);
 
 impl Deref for Ssh {
     type Target = Connection;
@@ -52,10 +55,12 @@ impl Deref for Ssh {
 
 /// A connection of the link with the sessions of its own.
 pub(super) struct WarmConn {
-    ssh: Ssh,
-    sessions: Sessions<Russh<Ssh>>,
+    pub(super) ssh: Ssh,
+    pub(super) sessions: Sessions<Russh<Ssh>>,
     /// A session of it was given out.
     worked: AtomicBool,
+    /// More sessions of the same server, over connections inside this one.
+    pub(super) inners: Inners,
 }
 
 impl Conn for WarmConn {
@@ -74,7 +79,7 @@ impl Conn for WarmConn {
     /// The sessions given out and the streams; one that only waits open is
     /// no work.
     fn busy(&self) -> usize {
-        self.sessions.counts().held + self.ssh.0.busy()
+        self.inners.count(self.sessions.counts().held) + self.ssh.0.busy()
     }
 
     fn worked(&self) -> bool {
@@ -82,6 +87,7 @@ impl Conn for WarmConn {
     }
 
     fn end(&self) {
+        self.inners.end();
         self.sessions.end("the connection ended");
         self.ssh.0.end();
     }
@@ -98,6 +104,8 @@ type Known = Arc<Mutex<Vec<Weak<WarmConn>>>>;
 pub(super) struct Warmer {
     pub ssh: SshDialer,
     pub ahead: usize,
+    /// What was learned of the server's own address.
+    pub far: Arc<Far>,
 }
 
 impl Dialer for Warmer {
@@ -108,7 +116,8 @@ impl Dialer for Warmer {
             let ssh = Ssh(Arc::new(self.ssh.dial(way).await?));
             let (sessions, opener) = Sessions::new(Russh(ssh.clone()), self.ahead);
             tokio::spawn(opener);
-            Ok(WarmConn { ssh, sessions, worked: AtomicBool::new(false) })
+            let inners = Inners::new(self.far.clone(), self.ahead);
+            Ok(WarmConn { ssh, sessions, worked: AtomicBool::new(false), inners })
         })
     }
 
@@ -149,8 +158,13 @@ impl Pool {
 
     /// The sessions in use on each connection, and the clients that wait.
     pub(super) fn counts(&self) -> (usize, usize) {
-        let open = self.live().iter().map(|conn| conn.sessions.counts().held).sum();
+        let open = self.live().iter().map(|conn| conn.inners.count(conn.sessions.counts().held)).sum();
         (open, self.waiting.load(Ordering::SeqCst))
+    }
+
+    /// The connections inside those of the link.
+    pub(super) fn inner_connections(&self) -> usize {
+        self.live().iter().map(|conn| conn.inners.up().len()).sum()
     }
 
     /// Commands and streams on each connection, and the clients that wait.
@@ -189,22 +203,26 @@ impl Pool {
         let asked = Instant::now();
         loop {
             let conn = self.current(deadline, say.clone()).await?;
+            // Before it takes one: a client that finds a session open is
+            // demand as well.
+            conn.demand(self.waiting.load(Ordering::SeqCst), &self.log);
             let got = tokio::select! {
                 biased;
-                got = conn.sessions.get() => got,
+                got = conn.session() => got,
                 () = self.link.moved(&conn) => continue,
                 never = self.say_why(&conn, asked, &say) => match never {},
+                never = self.grow(&conn) => match never {},
                 () = until(deadline) => {
                     let text = format!("no session within {} s: {}", asked.elapsed().as_secs(), self.why_waiting(&conn));
                     return Err(Refused::new("sessions_full", Kind::Retry, text));
                 }
             };
             match got {
-                Ok((channel, place)) if self.link.serves(&conn) => {
+                Ok((channel, place, inner)) if self.link.serves(&conn) => {
                     conn.worked.store(true, Ordering::SeqCst);
-                    return Ok(Lease { channel, place: Box::new(Held { _place: place, conn }) });
+                    return Ok(Lease { channel, place: Box::new(Held { _place: place, _inner: inner, conn }) });
                 }
-                Ok((channel, _place)) => Russh::<Ssh>::close(channel),
+                Ok((channel, ..)) => Russh::<Ssh>::close(channel),
                 Err(NotOpened::Refused(why)) => {
                     let text = format!("the server opened no session: open failed: {why}");
                     return Err(Refused::new("session_refused", Kind::Refused, text));
@@ -222,6 +240,15 @@ impl Pool {
         moved.map_err(|_| Refused::new("connection_lost", Kind::Retry, why))
     }
 
+    /// Sees that `conn` has sessions enough for the clients that wait, now
+    /// and as they wait: the server's limit shows itself late. Never ends.
+    async fn grow(&self, conn: &Arc<WarmConn>) -> Infallible {
+        loop {
+            conn.demand(self.waiting.load(Ordering::SeqCst), &self.log);
+            tokio::time::sleep(GROW_EVERY).await;
+        }
+    }
+
     /// Says every few seconds why the server gives no session; never ends.
     async fn say_why(&self, conn: &WarmConn, asked: Instant, say: &Say) -> Infallible {
         loop {
@@ -232,7 +259,10 @@ impl Pool {
 
     fn why_waiting(&self, conn: &WarmConn) -> String {
         match conn.sessions.counts().most {
-            Some(most) => format!("the server takes {most} sessions at once, and each is in use"),
+            Some(most) => {
+                let all = conn.inners.count(conn.sessions.counts().held);
+                format!("all {all} sessions of the server are in use (MaxSessions {most})")
+            }
             None => "the server has not opened the session yet".into(),
         }
     }
@@ -253,6 +283,7 @@ fn silence(conn: &WarmConn) -> Option<Duration> {
 /// The place of a session, as its client holds it, and its connection.
 struct Held {
     _place: sessions::Place<Russh<Ssh>>,
+    _inner: Option<Used>,
     conn: Arc<WarmConn>,
 }
 

@@ -155,6 +155,8 @@ pub(super) struct Wire {
     heard: Mutex<Instant>,
     work: AtomicUsize,
     pub probes: AtomicUsize,
+    /// How often the link read the time of the last byte.
+    pub looks: AtomicUsize,
 }
 
 impl Wire {
@@ -167,6 +169,7 @@ impl Wire {
             heard: Mutex::new(Instant::now()),
             work: AtomicUsize::new(0),
             probes: AtomicUsize::new(0),
+            looks: AtomicUsize::new(0),
         }
     }
 
@@ -230,6 +233,7 @@ impl Conn for Wired {
     }
 
     fn last_heard(&self) -> Instant {
+        self.0.looks.fetch_add(1, SeqCst);
         *self.0.heard.lock().unwrap()
     }
 

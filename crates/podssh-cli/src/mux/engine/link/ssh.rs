@@ -17,15 +17,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use podssh_ssh::outcome::Scope;
-use podssh_ssh::{Connection, Log, LogLevel, RelayStatus};
+use podssh_ssh::{Connection, Log, LogLevel, Options, RelayStatus};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time::Instant;
 
 use self::wire::{Cut, Wire};
-use super::{BoxFuture, Conn, DialFailed, Dialer, Link, Took};
+use super::{BoxFuture, Conn, DialFailed, Dialer, Took};
 use crate::ssh::dial_program::{self, Said};
 use crate::ssh::resolve::{Resolved, Transport};
 use crate::ssh::transport::{DirectProxy, Reached};
-use crate::ssh::{node_roads, route_watch, transport, window};
+use crate::ssh::{node_roads, transport, window};
 
 /// How long the goodbye to the server may take before the transport is cut.
 const GOODBYE: Duration = Duration::from_millis(500);
@@ -86,16 +87,6 @@ impl SshDialer {
             }
         }
         SshDialer { ways, known: AtomicBool::new(false), tried: AtomicBool::new(false), said: Mutex::default() }
-    }
-}
-
-/// Tell `link` of each change of this host's default route, for as long as
-/// this runs. Where the routes cannot be read (Windows, macOS) it does
-/// nothing, and the next question of the link finds a dead connection.
-pub(crate) async fn follow_routes<D: Dialer>(link: &Link<D>) {
-    loop {
-        route_watch::Watch::start().await.changed().await;
-        link.woke();
     }
 }
 
@@ -220,6 +211,7 @@ async fn dial(
         (failed::login(e, &ends, lines.take()), unsaid)
     })?;
     lines.take();
+    let inside = inside_options(&options);
     let took = Took { dial: Some(dialed), login: Some(started.elapsed() - dialed) };
     Ok(SshConn {
         hops: Arc::new(hops),
@@ -230,7 +222,23 @@ async fn dial(
         ends,
         took,
         work: Arc::default(),
+        inside,
     })
+}
+
+/// The options of a login to the same server over a channel of this
+/// connection: the same user, keys and pinned host key, and nothing that was
+/// asked for this connection alone.
+fn inside_options(options: &Options) -> Options {
+    let mut inside = options.clone();
+    inside.jump.clear();
+    inside.jump_options.clear();
+    inside.remote_forwards.clear();
+    inside.local_forwards.clear();
+    inside.destination.tls = false;
+    inside.road = None;
+    inside.set_batch_mode();
+    inside
 }
 
 /// What a road says of its end beside the SSH client's words.
@@ -255,6 +263,7 @@ pub(crate) struct SshConn {
     ends: Ends,
     took: Took,
     work: Arc<AtomicUsize>,
+    inside: Options,
 }
 
 /// Work that runs on a connection, until it is dropped.
@@ -277,6 +286,35 @@ impl SshConn {
     /// connection.
     pub(crate) fn scope(&self) -> &Scope {
         &self.scope
+    }
+
+    /// Log in to the same server once more over `stream`, a way to it through
+    /// this connection. No log says a failure.
+    pub(crate) async fn inside<S>(&self, stream: S) -> Result<SshConn, DialFailed>
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        let scope = Scope::new();
+        let (lines, options) = (Lines::default(), &self.inside);
+        let heard = lines.clone();
+        let log = Arc::new(Log::new(LogLevel::Quiet).heard_by(move |level, line| heard.hear(level, line)));
+        let (program, target) = (Said::new(false), self.ends.target.clone());
+        let ends = Ends { relay: None, proxy: None, program, target };
+        let wire = Wire::new();
+        let cut = Cut(wire.clone());
+        let hops = scope.run(podssh_ssh::run::connect_hops(wire.watch(stream), options, &log)).await;
+        let hops = hops.map_err(|e| failed::login(e, &ends, lines.take()))?;
+        Ok(SshConn {
+            hops: Arc::new(hops),
+            cut: Mutex::new(Some(cut)),
+            wire,
+            scope,
+            lines,
+            ends,
+            took: Took::default(),
+            work: Arc::default(),
+            inside: options.clone(),
+        })
     }
 
     /// Count one command or stream, from before its channel is opened.
@@ -306,6 +344,9 @@ impl SshConn {
 impl Conn for SshConn {
     fn closed(&self) -> BoxFuture<'_, String> {
         Box::pin(async {
+            if self.hops.len() == 1 {
+                self.wire.ended().await;
+            }
             // A hop's connection stays when the destination's ends alone.
             while !self.handle().is_closed() {
                 let _ = tokio::time::timeout(LOOK, self.wire.ended()).await;

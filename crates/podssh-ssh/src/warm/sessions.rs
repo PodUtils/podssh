@@ -216,22 +216,22 @@ impl<O: Open> Sessions<O> {
     /// A session: an open one at once, else the next that opens. Dropping
     /// the future gives up, and what was on its way goes to the next.
     pub async fn get(&self) -> Result<(O::Channel, Place<O>), NotOpened> {
-        self.ask(false).await
+        self.ask(false, false).await
+    }
+
+    /// A session as [`Sessions::get`] gives it, before all that wait: one
+    /// that makes room for them.
+    pub async fn get_first(&self) -> Result<(O::Channel, Place<O>), NotOpened> {
+        self.ask(false, true).await
     }
 
     /// A session as [`Sessions::get`] gives it, or the server's refusal at its
     /// limit too, for a client that does something else then.
     pub async fn get_or_refusal(&self) -> Result<(O::Channel, Place<O>), NotOpened> {
-        self.ask(true).await
+        self.ask(true, false).await
     }
 
-    /// Keep `ahead` sessions open from now on.
-    pub fn set_ahead(&self, ahead: usize) {
-        self.shared.ahead.store(ahead.min(AHEAD_MOST), Ordering::Relaxed);
-        self.shared.look.notify_one();
-    }
-
-    async fn ask(&self, now: bool) -> Result<(O::Channel, Place<O>), NotOpened> {
+    async fn ask(&self, now: bool, first: bool) -> Result<(O::Channel, Place<O>), NotOpened> {
         let waits = {
             let mut state = self.shared.lock();
             if let Some(why) = &state.over {
@@ -247,7 +247,11 @@ impl<O: Open> Sessions<O> {
                 }
                 None => {
                     let (give, take) = oneshot::channel();
-                    state.waiters.push_back(Waiter { give, now });
+                    let waiter = Waiter { give, now };
+                    match first {
+                        true => state.waiters.push_front(waiter),
+                        false => state.waiters.push_back(waiter),
+                    }
                     take
                 }
             }
@@ -465,6 +469,9 @@ fn refused<O: Open>(shared: &Arc<Shared<O>>, why: String, opening: usize) {
         let _ = waiter.give.send(Err(NotOpened::Refused(why)));
     }
 }
+
+#[path = "sessions_burst.rs"]
+mod burst;
 
 #[cfg(test)]
 #[path = "sessions_tests.rs"]

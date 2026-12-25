@@ -10,12 +10,16 @@
 //! client, at a signal, and as [`Judge`] says.
 //!
 //! Its parts: `link/` (the connection), `pool.rs` (its sessions, some open
-//! before they are asked for), `exec.rs` (one command), `forwards.rs` (`-L`
+//! before they are asked for), `inner.rs` (more of them, over connections
+//! inside the first), `exec.rs` (one command), `forwards.rs` (`-L`
 //! and `-D`), `status.rs` (what `status` answers). All that they know is in
 //! [`Warm`], and in no variable of the process.
 
 mod exec;
 mod forwards;
+pub(in crate::mux) mod host_watch;
+mod inner;
+mod inner_way;
 #[allow(dead_code)] // The process of a home uses the rest.
 pub(in crate::mux) mod link;
 mod pool;
@@ -76,7 +80,7 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
             return code;
         }
     };
-    let bound = match forwards::bound(&resolved.local, warm::bind_of(&resolved), &log).await {
+    let bound = match forwards::listen_on(&resolved.local, warm::bind_of(&resolved), &log).await {
         Ok(bound) => bound,
         Err((code, line)) => {
             log.error(&line);
@@ -97,7 +101,10 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
         warm.serve_ssh(key);
     }
     warm.serve(bound);
-    let code = turn(&warm, &Arc::new(binding), &mut listener, judge, idle, &log).await;
+    let code = tokio::select! {
+        code = turn(&warm, &Arc::new(binding), &mut listener, judge, idle, &log) => code,
+        never = host_watch::follow(|| warm.woke()) => match never {},
+    };
     warm.end().await;
     code
 }

@@ -11,6 +11,7 @@ use super::script::{millis, places, secs, End, Machine, Plan, Rig, Wire};
 use super::*;
 
 const LIMIT: Duration = Duration::from_secs(90);
+const GONE: Duration = Duration::from_secs(30);
 const STEPS: usize = 4000;
 
 /// A command of the run: the connection that it was given, for ever.
@@ -31,7 +32,8 @@ fn plan(rng: &mut StdRng) -> Plan {
 }
 
 /// What must hold now; the work on a connection is never ended by the link
-/// but for the silence limit and a change that drops it.
+/// but for the silence limit, a change that drops it, and a proof that it is
+/// gone.
 fn check(rig: &Rig, jobs: &[Job], at: &str) {
     let machine = &rig.machine;
     assert!(machine.dialing_most.load(SeqCst) <= 1, "{at}: two dials at once");
@@ -44,7 +46,7 @@ fn check(rig: &Rig, jobs: &[Job], at: &str) {
     for job in jobs {
         match job.wire.ended() {
             Some(End::Link { quiet, .. }) if !job.dropped => {
-                assert!(quiet >= LIMIT && !job.wire.answering(), "{at}: work was ended after {quiet:?} of silence");
+                assert!(quiet >= GONE && !job.wire.answering(), "{at}: work was ended after {quiet:?} of silence");
             }
             _ => {}
         }

@@ -73,6 +73,20 @@ impl Kit {
         self.dir.join("home")
     }
 
+    /// The machine's row, as `status` gives it on the local stream.
+    #[allow(dead_code)]
+    pub fn row(&self) -> serde_json::Value {
+        let mut stream = std::os::unix::net::UnixStream::connect(self.socket()).unwrap();
+        let body = br#"{"schema":1,"op":"status"}"#;
+        let mut frame = vec![1];
+        frame.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        frame.extend_from_slice(body);
+        stream.write_all(&frame).unwrap();
+        let mut reply = Vec::new();
+        stream.read_to_end(&mut reply).unwrap();
+        serde_json::from_slice(&reply[5..]).unwrap()
+    }
+
     /// No new connection comes to the server; those that it has live on.
     #[allow(dead_code)]
     pub fn stop_server(&mut self) {
