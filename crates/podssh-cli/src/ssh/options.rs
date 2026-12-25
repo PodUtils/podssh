@@ -16,6 +16,10 @@ pub(super) use values::words;
 use values::{noted_value_bad, parse_seconds, unknown, unquote};
 pub use values::{parse_port, yes_no};
 
+#[path = "proxy_option.rs"]
+mod proxy_option;
+pub use proxy_option::ProxyCommand;
+
 /// What `-o` set, before defaults. For single values the first one given
 /// wins, as in OpenSSH; lists accumulate.
 #[derive(Debug, Default, Clone)]
@@ -65,10 +69,10 @@ pub struct Settings {
     pub local_command: Option<String>,
     pub permit_local_command: Option<bool>,
     pub proxy_jump: Option<String>,
-    /// `ProxyCommand` (T-502): the first value given, `none` or podssh's own
-    /// proxy, which podssh takes as its own road; a later one is not read,
-    /// nor a later `ProxyJump`, as in OpenSSH.
-    pub proxy_command: Option<Given>,
+    /// The first `ProxyCommand` holds, including `none` and the built-in
+    /// proxy. Only the command line can select exec. A later value and a
+    /// later `ProxyJump` are ignored, as in OpenSSH (T-502).
+    pub proxy_command: Option<ProxyCommand>,
     /// 4 or 6 from `AddressFamily`; `Some(0)` for `any`.
     pub address_family: Option<u8>,
     pub stdin_null: Option<bool>,
@@ -263,12 +267,9 @@ impl Settings {
             // The first ProxyCommand holds, as OpenSSH reads the first alone:
             // a later one, as of a `Host *` block, is not read (T-502).
             "proxycommand" if self.proxy_command.is_some() => {}
-            // `none`, and the ssh_config of OpenSSH users that names podssh
-            // itself: podssh ssh takes that road anyway, so neither stops it.
-            "proxycommand" if value.eq_ignore_ascii_case("none") || runs_podssh_proxy(value) == Some(true) => {
-                self.proxy_command = Some(Given::new(name, value, place))
+            "proxycommand" => {
+                self.proxy_command = Some(ProxyCommand::parse(name, value, place)?);
             }
-            "proxycommand" => return Err(proxy_refused(name, value, runs_podssh_proxy(value).is_some(), place)),
             "localforward" => self.local_forwards.push(super::local_spec::local_keyword(value)?),
             "dynamicforward" => self.local_forwards.push(super::local_spec::dynamic_keyword(value)?),
             "gatewayports" => set(&mut self.gateway_ports, yes_no(value).ok_or_else(|| bad("expected yes or no"))?),
@@ -333,46 +334,6 @@ impl Settings {
         }
         matched
     }
-}
-
-/// The refusal of a `ProxyCommand` that runs another program, or podssh's
-/// proxy with flags that podssh ssh would not see (T-043). A file's names
-/// the flag that goes past it and keeps the file's other settings (Q70).
-fn proxy_refused(name: &str, value: &str, podssh: bool, place: &Place) -> String {
-    let why = if podssh {
-        format!(
-            "-o {name}={value}: podssh ssh reaches the host through the relay itself; it accepts \
-             `podssh proxy %h %p` alone here, so give podssh ssh the other flags"
-        )
-    } else {
-        format!("-o {name}: podssh ssh reaches the host through the relay itself and runs no ProxyCommand")
-    };
-    match place {
-        Place::CommandLine if podssh => why,
-        Place::CommandLine => {
-            format!("{why}; to use OpenSSH with a relay, give ssh `-o ProxyCommand='podssh proxy %h %p'`")
-        }
-        Place::Line { .. } => format!(
-            "{why}; -o ProxyCommand=none makes podssh ssh take its own road for this run, with the file's other \
-             settings"
-        ),
-    }
-}
-
-/// Whether a `ProxyCommand` runs podssh's own proxy: `Some(true)` for
-/// `[exec] podssh proxy %h %p`, with podssh by any path; `Some(false)` for
-/// podssh's proxy with other words, whose flags podssh ssh would not see;
-/// `None` for another program.
-fn runs_podssh_proxy(value: &str) -> Option<bool> {
-    let mut words: Vec<String> = words(value);
-    if words.first().is_some_and(|w| w == "exec") {
-        words.remove(0);
-    }
-    let program = words.first()?.rsplit(['/', '\\']).next()?.to_ascii_lowercase();
-    if !matches!(program.as_str(), "podssh" | "podssh.exe") || words.get(1).map(String::as_str) != Some("proxy") {
-        return None;
-    }
-    Some(words[2..] == ["%h", "%p"])
 }
 
 impl Settings {

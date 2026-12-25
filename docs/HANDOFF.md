@@ -23,8 +23,8 @@ This page keeps no history: git does.
   auto` by default (T-1227, done), a member's login by a rule `ssh` (T-1228, to make), the next beta keeps its gates.
 - **The record agrees** (`cargo todo check`; the counts are in `TODO/PROGRESS.md`), and `python3 scripts/check-repo.py`
   passes. `record issues` holds `TODO/github.txt` to GitHub each day: map each new issue the day it comes.
-- **Releases:** the newest beta is `v1.1.0-beta.3`; the newest stable is `v1.0.1`. The next beta waits for the migration to
-  PodUtils/podcrates (T-684) and a clean black-box pass (T-809).
+- **Releases:** the newest beta is `v1.1.0-beta.3`; the newest stable is `v1.0.1`. A beta goes out whenever it is
+  needed (the owner, 2026-12-25), after a black-box pass on the candidate (T-809).
 - **The relay role is frozen** to fixes (the owner's ruling "Relays", `docs/decisions.md`): each fix of
   `crates/podssh-relay/src/serve/` or `crates/podssh-cli/src/relay_serve/` is told to podcrates in COORD-169 (#405),
   as a section "Fixes since" of its body, with the commit. The middleware `mw-lax-1` runs a static binary of the role.

@@ -50,7 +50,7 @@ fn net(home: &Path, doc: &Path, args: &[&str]) -> (i32, String, String) {
 /// fails on a test that leaves one in the temporary directory.
 struct Private {
     dir: PathBuf,
-    root: PathBuf,
+    _root: throughput_harness::Scratch,
 }
 
 impl std::ops::Deref for Private {
@@ -60,17 +60,11 @@ impl std::ops::Deref for Private {
     }
 }
 
-impl Drop for Private {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
-    }
-}
-
 fn private(tag: &str) -> Private {
     let root = scratch(tag);
-    let dir = root.join("private");
+    let dir = root.0.join("private");
     podssh_relay::cache::private_dir(&dir).unwrap();
-    Private { dir, root }
+    Private { dir, _root: root }
 }
 
 /// An owner's key, made by podssh keygen: its file, and its public line.

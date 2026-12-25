@@ -66,9 +66,9 @@ fn a_node_s_host_gives_its_pair_by_a_code_through_the_role_s_mailbox() {
     let code = after.split(['\r', '\n']).next().unwrap_or_default().trim().to_string();
     assert_eq!(code.split('-').count(), 4, "a nameplate and three words: {code:?}");
 
-    let operator_home = throughput_harness::scratch("code-operator");
+    let operator_home = &throughput_harness::scratch("code-operator").0;
     let joining = strings(&["relay", "join", "lab", "--pair-mailbox", mailbox.as_str()]);
-    let mut taker = without_proxy(command_in(&operator_home, &joining));
+    let mut taker = without_proxy(command_in(operator_home, &joining));
     taker.envs(role_env(&ca)).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut taker = taker.spawn().expect("podssh relay join runs");
     writeln!(taker.stdin.take().expect("its stdin"), "{code}").expect("the code on its stdin");
@@ -96,7 +96,7 @@ fn a_node_s_host_gives_its_pair_by_a_code_through_the_role_s_mailbox() {
 
     let pins = std::fs::read_to_string(operator_home.join("cache").join("podssh").join("known-nodes")).unwrap();
     assert!(pins.starts_with("lab SHA256:"), "the node's key is pinned under the label: {pins}");
-    let status = without_proxy(command_in(&operator_home, &strings(&["relay", "status", "lab"])))
+    let status = without_proxy(command_in(operator_home, &strings(&["relay", "status", "lab"])))
         .envs(role_env(&ca))
         .stdin(Stdio::null())
         .output()

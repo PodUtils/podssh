@@ -53,6 +53,20 @@ const USUAL: &[&str] = &[
     r"C:\Program Files\Git\usr\lib\ssh\sftp-server.exe",
 ];
 
+/// The `PATH` that `program` starts with: its `bin` first when it is an MSYS2
+/// program, as Git for Windows' `usr\lib\ssh\sftp-server.exe` is. Its DLLs
+/// (`msys-2.0.dll`, `msys-gcc_s-seh-1.dll` and others) are in `usr\bin`, not
+/// beside it, and with no `usr\bin` in `PATH` Windows shows a dialog of a
+/// missing DLL in place of starting it. None elsewhere: the `PATH` as it is.
+fn msys_path(program: &Path) -> Option<std::ffi::OsString> {
+    let bin = program.parent()?.parent()?.parent()?.join("bin");
+    if !bin.join("msys-2.0.dll").is_file() {
+        return None;
+    }
+    let rest = std::env::var_os("PATH").unwrap_or_default();
+    std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&rest))).ok()
+}
+
 /// The `sftp-server` of this machine, if one is found.
 pub fn server_path() -> Option<PathBuf> {
     match std::env::var_os("PODSSH_TEST_SFTP_SERVER") {
@@ -71,14 +85,20 @@ pub(super) fn start(
     session: &mut Session,
 ) -> Result<Option<tokio::process::ChildStdin>, russh::Error> {
     let child = match (name, root, server_path()) {
-        ("sftp", Some(root), Some(program)) => tokio::process::Command::new(program)
-            .current_dir(root)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .spawn()
-            .ok(),
+        ("sftp", Some(root), Some(program)) => {
+            let mut command = tokio::process::Command::new(&program);
+            if let Some(path) = msys_path(&program) {
+                command.env("PATH", path);
+            }
+            command
+                .current_dir(root)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .kill_on_drop(true)
+                .spawn()
+                .ok()
+        }
         _ => None,
     };
     let Some(mut child) = child else {

@@ -26,6 +26,20 @@ const USUAL: &[&str] = &[
     r"C:\Program Files\Git\usr\lib\ssh\sftp-server.exe",
 ];
 
+/// The `PATH` that `program` starts with: its `bin` first when it is an MSYS2
+/// program, as Git for Windows' `usr\lib\ssh\sftp-server.exe` is. Its DLLs
+/// (`msys-2.0.dll`, `msys-gcc_s-seh-1.dll` and others) are in `usr\bin`, not
+/// beside it, and with no `usr\bin` in `PATH` Windows shows a dialog of a
+/// missing DLL in place of starting it. None elsewhere: the `PATH` as it is.
+fn msys_path(program: &Path) -> Option<std::ffi::OsString> {
+    let bin = program.parent()?.parent()?.parent()?.join("bin");
+    if !bin.join("msys-2.0.dll").is_file() {
+        return None;
+    }
+    let rest = std::env::var_os("PATH").unwrap_or_default();
+    std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&rest))).ok()
+}
+
 /// The limit of each test call.
 const OUTER: Duration = Duration::from_secs(30);
 
@@ -155,7 +169,11 @@ fn halved(p: &[u8]) -> Vec<u8> {
 
 /// The server in `dir`, a session through the double, and what it saw.
 async fn start(server: &Path, dir: &Path, plan: Plan) -> (Sftp, Child, Arc<Mutex<Seen>>) {
-    let mut child = Command::new(server)
+    let mut command = Command::new(server);
+    if let Some(path) = msys_path(server) {
+        command.env("PATH", path);
+    }
+    let mut child = command
         .current_dir(dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

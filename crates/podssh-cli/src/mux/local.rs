@@ -2,8 +2,8 @@
 //! programs of one user of this host. On Unix a socket, mode 0600 in a
 //! directory of mode 0700 (`unix_sock.rs`); on Windows a named pipe whose
 //! access list holds this user alone (`win_pipe.rs`). Each system gives the
-//! same names: a [`Listener`], [`connect`], [`all`] and [`turn_place`]. Each
-//! end checks that the other runs as this user.
+//! same names: a [`Listener`], [`connect`], [`all`], [`key`] and
+//! [`turn_place`]. Each end checks that the other runs as this user.
 //!
 //! **A home** ([`Home`]) is one installation: a directory, whose name goes
 //! into the name of each socket and pipe, so that two homes never meet.
@@ -12,9 +12,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 #[cfg(unix)]
-pub(super) use super::unix_sock::{all, connect, place, turn_place, ClientStream, Listener};
+pub(super) use super::unix_sock::{all, connect, key, place, turn_place, ClientStream, Listener};
 #[cfg(windows)]
-pub(super) use super::win_pipe::{all, connect, place, turn_place, ClientStream, Listener};
+pub(super) use super::win_pipe::{all, connect, key, place, turn_place, ClientStream, Listener};
 
 use super::place::digest;
 

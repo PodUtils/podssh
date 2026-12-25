@@ -20,6 +20,7 @@
 //! asks the mux for a listener, so it reads `PODSSH_LISTEN` too, before it
 //! asks (T-1114): the mux's own run read it at its start, not now.
 
+pub(crate) mod binding;
 mod place;
 mod took;
 
@@ -91,6 +92,8 @@ pub struct MuxArgs {
     pub bad_ahead: Option<String>,
     /// `--result FILE` of `exec`.
     pub result: Option<String>,
+    /// The caller-resolved name of the mux, shared by aliases of one destination.
+    pub mux_key: Option<String>,
     pub refused: Vec<(String, &'static str, &'static str)>,
 }
 
@@ -114,13 +117,14 @@ impl MuxArgs {
             bad_ahead: ahead.clone().filter(|text| number(text).is_none()),
             ahead: ahead.as_ref().and_then(number),
             result: one("result"),
+            mux_key: one("mux-key"),
             refused,
         }
     }
 
     /// The host, once [`check`] passed.
     fn host(&self) -> &str {
-        self.ssh.destination.as_deref().unwrap_or_default()
+        self.mux_key.as_deref().or(self.ssh.destination.as_deref()).unwrap_or_default()
     }
 
     /// `--home`, else `PODSSH_MUX_HOME`: the installation that is asked for.
@@ -223,6 +227,11 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     let sub = args.subcommand.clone().ok_or_else(|| format!("give a subcommand: {SUBCOMMANDS}"))?;
     if !matches!(sub.as_str(), "start" | "exec" | "forward" | "check" | "stop" | "list") {
         return Err(format!("no subcommand {sub:?}: {SUBCOMMANDS}").into());
+    }
+    if let Some(key) = &args.mux_key {
+        if sub == "list" || key.is_empty() || place::key(key) != *key {
+            return Err("--mux-key takes a plain host name or handle and a subcommand for one host".into());
+        }
     }
     let ssh = &args.ssh;
     let forwards = !ssh.local_forwards.is_empty() || !ssh.dynamic_forwards.is_empty();

@@ -6,7 +6,6 @@
 //! only when the policy or the user says so, and is then recorded.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 
 use russh::keys::ssh_key::{Certificate, PublicKey};
 
@@ -46,30 +45,8 @@ pub struct Policy {
     pub direct_road: bool,
 }
 
-/// The destination's host key for one run of podssh, so that each new
-/// connection of the run (a copy that continues after a drop) meets the key
-/// of the first or fails: `known_hosts` alone takes any key that it lists.
-#[derive(Debug, Clone, Default)]
-pub struct Pin(Arc<Mutex<Option<String>>>);
-
-impl Pin {
-    /// Keep `fingerprint` when nothing is kept yet; else it must be the kept
-    /// one.
-    pub fn admit(&self, fingerprint: &str) -> Result<(), String> {
-        let mut kept = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        match kept.as_deref() {
-            None => {
-                *kept = Some(fingerprint.to_string());
-                Ok(())
-            }
-            Some(first) if first == fingerprint => Ok(()),
-            Some(first) => Err(format!(
-                "the host key changed during this run: {first} at the first connection, {fingerprint} now. \
-                 Refusing to connect."
-            )),
-        }
-    }
-}
+mod pin;
+pub use pin::Pin;
 
 /// What a server offered as its host key: a plain key, or a certificate
 /// (T-027).
@@ -87,10 +64,6 @@ pub enum Verdict {
 }
 
 impl Policy {
-    fn files(&self) -> Vec<PathBuf> {
-        self.user_files.iter().chain(&self.global_files).cloned().collect()
-    }
-
     /// Check `key`; may prompt (blocking), may append to the first user file.
     /// A key that passes must also meet the run's pin.
     pub fn check(&self, key: &PublicKey, log: &Log) -> Verdict {
@@ -113,7 +86,7 @@ impl Policy {
             return self.check(&plain, log);
         }
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        match crate::hostcert::check(cert, &self.files(), &self.name, now) {
+        match crate::hostcert::check_with(cert, |name| self.entries(name), &self.name, now) {
             CertCheck::Valid => {
                 log.verbose(&format!("the host certificate of '{}' is valid, from a CA of known_hosts", self.name));
                 self.pinned(Verdict::Accept, &plain)
@@ -143,7 +116,7 @@ impl Policy {
     fn check_known(&self, key: &PublicKey, log: &Log) -> Verdict {
         let kind = known_hosts::key_type(key);
         let fp = known_hosts::fingerprint(key);
-        let (lookup, unreadable) = known_hosts::lookup_all(&self.files(), &self.name, key);
+        let (lookup, unreadable) = self.lookup(&self.name, key);
         for file in &unreadable {
             log.verbose(&format!("{} cannot be read: {}", file.path.display(), file.error));
         }
@@ -178,7 +151,7 @@ impl Policy {
     /// and not recorded; revoked there, refused; else new for `[host]:port`.
     fn without_port(&self, key: &PublicKey, fp: &str, log: &Log) -> Option<Lookup> {
         let bare = known_hosts::without_port(&self.name)?;
-        match known_hosts::lookup(&self.files(), bare, key) {
+        match self.lookup(bare, key).0 {
             found @ Lookup::Known { .. } => {
                 log.verbose(&format!("the host key {fp} of '{}' is known for '{bare}', with no port", self.name));
                 Some(found)

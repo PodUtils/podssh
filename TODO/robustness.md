@@ -36,7 +36,7 @@ reasons (`crates/podssh-ws/src/close.rs:48`); PEM bundles
 (`PodUtils/podssh:crates/podssh-ws/src/bundle.rs:72`); relay lists and the pool document
 (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:173`, `PodUtils/podssh:crates/podssh-relay/src/pool.rs:153`);
 `known_hosts` lines, in a private function
-(`crates/podssh-ssh/src/known_hosts.rs:260`); the escape filter
+(`crates/podssh-ssh/src/known_hosts.rs:264`); the escape filter
 (`crates/podssh-ssh/src/escape.rs:94`); IRC lines and frames
 (`crates/podssh-core/src/irc/encode.rs:88`,
 `crates/podssh-core/src/irc/framing.rs:110`); the command line
@@ -591,7 +591,7 @@ sh scripts/dev.sh check                    # interop: the slow reader stays unde
 
 Each command exits 0. Planted defect: set `WINDOW`
 (`crates/podssh-ssh/src/run.rs:34`) to 64 MiB, and russh's queue of a
-channel (`channel_buffer_size`, `crates/podssh-ssh/src/run_config.rs:69-83`) to
+channel (`channel_buffer_size`, `crates/podssh-ssh/src/run_config.rs:68-82`) to
 2^20 messages; the slow-reader check must fail. The window alone is not
 enough: the queue is a second bound (Correction). A second plant: remove the
 check at `PodUtils/podssh:crates/podssh-ws/src/session.rs:476-478`; the fragment test must
@@ -624,7 +624,7 @@ The test target `limits` of `podssh-ws` moved to `pod-ws` of PodUtils/podcrates 
   ignored. The table says so.
 - The window is not the only bound of a reader that takes nothing: russh queues at most 100
   messages of a channel (`channel_buffer_size`, its default, which
-  `crates/podssh-ssh/src/run_config.rs:69-83` leaves), each of 32 KiB at most, and its task then reads
+  `crates/podssh-ssh/src/run_config.rs:68-82` leaves), each of 32 KiB at most, and its task then reads
   no more from the server. Measured in the build image on 2026-10-11, with the Prove's plant: the
   window at 64 MiB gave a peak of 8948 KiB, held by the queue; the queue at 2^20 messages as well
   gave 62708 KiB, and even a reader that took each byte held 62084 KiB, as the server outran the
@@ -691,7 +691,7 @@ Read: the candidates, each a pure function or a state machine with no I/O.
   private, but `RelaySession::new` (`PodUtils/podssh:crates/podssh-ws/src/session.rs:114`) takes
   any stream, so a test can drive it.
 - Relay lists and paths (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:173-266`, `crates/podssh-ws/src/names.rs:8-100`).
-- `known_hosts` patterns (`crates/podssh-ssh/src/known_hosts.rs:287-343`).
+- `known_hosts` patterns (`crates/podssh-ssh/src/known_hosts.rs:291-347`).
 - The escape filter, which keeps its state from one read to the next
   (`crates/podssh-ssh/src/escape.rs:94-138`).
 - The sanitizer (`crates/podssh-ws/src/text.rs:12-57`).
@@ -1888,7 +1888,7 @@ ssh -N -L` sees its warnings and errors at `info`.
 lines that `journal::line` writes, and `Log` writes its own to stderr. The client's log has no level
 of warnings: `crates/podssh-ssh/src/options.rs:115-124` lists the levels of `-o LogLevel`, as
 OpenSSH's, and the client's "Warning:" lines are written at INFO, as OpenSSH's `logit` writes them
-(`crates/podssh-ssh/src/hostkey.rs:303` says "Warning: Permanently added"). So:
+(`crates/podssh-ssh/src/hostkey.rs:276` says "Warning: Permanently added"). So:
 
 - The sink is a function that the binary gives podssh-ssh's log once
   (`crates/podssh-ssh/src/log.rs:204`, `copy_lines`), as it gives the hint of an error
@@ -5776,8 +5776,8 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
    `Failure::lines` in podssh's words (as `words`, `crates/podssh-relay/src/open.rs:77`), less each line that a note
    already said. The crate's lines are not changed (Rule Q3); the glue chooses what it says.
 2. Each sink keeps what it shows: `crate::send_notes::logged` for `podssh ssh`'s log, which keeps a note only where INFO
-   shows it, so `-o LogLevel=ERROR` still gets each host at the end (`crates/podssh-cli/src/ssh/transport.rs:228`,
-   `crates/podssh-cli/src/ssh/transport.rs:254`), and `crate::send_notes::say_heard` for `pipe` and the template gateway
+   shows it, so `-o LogLevel=ERROR` still gets each host at the end (`crates/podssh-cli/src/ssh/transport.rs:229`,
+   `crates/podssh-cli/src/ssh/transport.rs:255`), and `crate::send_notes::say_heard` for `pipe` and the template gateway
    (`crates/podssh-cli/src/pipe/relay.rs:84`, `crates/podssh-cli/src/pipe/gateway.rs:59`); `proxy` keeps them in its own
    sink (`crates/podssh-cli/src/proxy.rs:448`, `crates/podssh-cli/src/proxy.rs:463`). The gateway's HTTP reason stays
    the first line of the whole failure.
@@ -5785,7 +5785,7 @@ Read at `8b37636` (podcrates `v0.88.0`, `ccfca29`):
    (`crates/podssh-cli/src/ssh/transport/after.rs:206`, `crates/podssh-cli/src/ssh/transport/after.rs:218`): the manual
    keeps its true sentence.
 4. `--direct` says its dial's failure with `after::unsaid`, the direct road's own words after the relay: plain clauses,
-   the sources' own words at `-v` (`crates/podssh-cli/src/ssh/transport.rs:336-338`).
+   the sources' own words at `-v` (`crates/podssh-cli/src/ssh/transport.rs:337-339`).
 5. The pair's road's lines go through `podssh_ws::text::plain` in `pair_say`
    (`crates/podssh-cli/src/node_health.rs:189`), for the node's stderr and the health file of `podssh status`.
 6. The manual: the node's section names the waits and says that the first connect is tried the same way while the node
@@ -5902,7 +5902,7 @@ Read at `25d667a`:
   (`crates/podssh-cli/src/each/out.rs`, line 124 at `25d667a`), and its `--json` record with `let _ = writeln!`
   (`crates/podssh-cli/src/each/mod.rs`, line 232 at `25d667a`).
 - `mux exec` on Unix passes its descriptors 0, 1 and 2 to podssh's control master
-  (`crates/podssh-cli/src/mux/unix.rs:121`), which writes the session's output itself and ignored each write's result
+  (`crates/podssh-cli/src/mux/unix.rs:138`), which writes the session's output itself and ignored each write's result
   (`crates/podssh-ssh/src/mux/msession.rs`, `take`, at `25d667a`); the client heard only the status in EXIT_MESSAGE
   (line 155 at `25d667a`). On Windows the client writes the frames to its own stdout, through `deliver`, so 74 holds
   there already.
@@ -5929,7 +5929,7 @@ Read at `25d667a`:
    and gives 74 where each host gave 0 (`crates/podssh-cli/src/each/mod.rs:214`); `--json` writes and flushes its record
    before the file of `--result-file`, so the file holds the exit of a record that stdout refused
    (`crates/podssh-cli/src/each/mod.rs:231`).
-4. The mux: a client's hello asks `unwritten@podssh` (`crates/podssh-ssh/src/mux/proto.rs:25`); podssh's master keeps
+4. The mux: a client's hello asks `unwritten@podssh` (`crates/podssh-ssh/src/mux/proto.rs:28`); podssh's master keeps
    the first failure of the client's stdout, the flush included, and for a status of 0 sends a FAILURE with the line,
    then EXIT_MESSAGE 74 (`crates/podssh-ssh/src/mux/msession.rs:62`). The client says the FAILURE as it says a lost
    connection (T-1114). OpenSSH's master passes over the extension, and OpenSSH's client never asks it.

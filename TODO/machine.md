@@ -2,7 +2,7 @@ This file holds the work that makes podssh usable by programs and agents: JSON f
 `man` and the result of `ssh`, `podssh status`, the end-to-end check in the binary, `podssh
 ping`, an MCP server, and a log of sessions. stdout carries the answer and nothing else
 (`docs/architecture.md:349-350`). `serde` and `serde_json` are already dependencies of the binary
-(`crates/podssh-cli/Cargo.toml:207`), so no entry here needs a new crate for JSON.
+(`crates/podssh-cli/Cargo.toml:208`), so no entry here needs a new crate for JSON.
 
 # T-049: `podssh doctor --json` (GitHub #9)
 
@@ -530,7 +530,7 @@ Read: a session ends as `io::End` (`crates/podssh-ssh/src/io.rs:46-67`). The exi
 signal are read in `handle_msg` (`crates/podssh-ssh/src/io/msg.rs:57-75`). The output goes straight to the process's
 stdout and stderr in `write_out` (`:156-173`), so nothing counts bytes. `session::run` maps
 the end to the exit code (`crates/podssh-ssh/src/session.rs:47-57`). The relay host is known
-at `crates/podssh-cli/src/ssh/transport.rs:243`, and the relay's close reason is in `RelayStatus`
+at `crates/podssh-cli/src/ssh/transport.rs:244`, and the relay's close reason is in `RelayStatus`
 (`crates/podssh-ssh/src/relay_stream.rs:69-176`).
 
 ## Approach
@@ -545,7 +545,7 @@ at `crates/podssh-cli/src/ssh/transport.rs:243`, and the relay's close reason is
    (`crates/podssh-ssh/src/io.rs:213-223`, and `write_out` at `crates/podssh-ssh/src/io/msg.rs:156-173`). T-055 needs the same change.
 3. stdout and stderr stay byte for byte as now; the command's output never goes into the JSON.
 4. Write the file on each path, also after a failure before the session: at the end of
-   `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:338-342`). Mode 0600. Refuse `-`: stdout is data.
+   `run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:339-343`). Mode 0600. Refuse `-`: stdout is data.
 5. Add the row to `SSH_FLAGS` (`crates/podssh-cli/src/flags.rs:116-304`; the set of short flags
    does not change), and change the `ssh` notes and `docs/cli.md` in the same commit.
 
@@ -619,15 +619,15 @@ failure at `crates/podssh-ssh/src/run.rs:152-163` and
 `crates/podssh-ssh/src/run.rs:207`, a new connection at
 `crates/podssh-ssh/src/run.rs:173`, the relay's close first at
 `crates/podssh-ssh/src/run.rs:77-84`; a control master at
-`crates/podssh-ssh/src/mux/client.rs:185`,
-`crates/podssh-ssh/src/mux/client.rs:221` and
-`crates/podssh-ssh/src/mux/client.rs:287-294`. The object in
+`crates/podssh-ssh/src/mux/client.rs:189`,
+`crates/podssh-ssh/src/mux/client.rs:225` and
+`crates/podssh-ssh/src/mux/client.rs:291-298`. The object in
 `crates/podssh-cli/src/ssh/result.rs:18-72`, the channel's verdict at
 `crates/podssh-cli/src/ssh/result.rs:159-169`, the file at
 `crates/podssh-cli/src/ssh/result.rs:171-199`, written at the end of
-`run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:109-157`); the relay host at
-`crates/podssh-cli/src/ssh/transport.rs:244` and its close at
-`crates/podssh-cli/src/ssh/mod.rs:427`. The flag in `SSH_FLAGS`
+`run_ssh` (`crates/podssh-cli/src/ssh/mod.rs:110-158`); the relay host at
+`crates/podssh-cli/src/ssh/transport.rs:245` and its close at
+`crates/podssh-cli/src/ssh/mod.rs:428`. The flag in `SSH_FLAGS`
 (`crates/podssh-cli/src/flags.rs:216`), its note at
 `crates/podssh-cli/src/man/notes_ssh_more.rs:192-210`, and `docs/cli.md`.
 
@@ -901,8 +901,8 @@ at `crates/podssh-cli/src/session_log.rs:97-121`, the lines of `ssh` and
 checks and its move aside at `crates/podssh-cli/src/session_log.rs:174-243`,
 and its last line at `crates/podssh-cli/src/session_log.rs:246-263`. The
 line of `podssh ssh` at the end of `run_ssh`, from its result
-(`crates/podssh-cli/src/ssh/mod.rs:114-157`), and its destination at
-`crates/podssh-cli/src/ssh/mod.rs:307`; that of `podssh proxy` at
+(`crates/podssh-cli/src/ssh/mod.rs:115-158`), and its destination at
+`crates/podssh-cli/src/ssh/mod.rs:308`; that of `podssh proxy` at
 `crates/podssh-cli/src/proxy.rs:94-109`, its destination at
 `crates/podssh-cli/src/proxy.rs:192` and `crates/podssh-cli/src/proxy.rs:333`,
 its session at `crates/podssh-cli/src/proxy.rs:454-461`; the bytes of the

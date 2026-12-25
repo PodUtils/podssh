@@ -100,6 +100,7 @@ fn of_one(transport: &Transport) -> Vec<Listed> {
             }
             return list;
         }
+        Transport::Exec(_) => ("exec", "the configured command"),
         Transport::Direct => ("direct", "the direct road"),
         Transport::Node { .. } => ("carrier", "the node's carrier"),
         Transport::Iroh { .. } => ("iroh", "the iroh road of the ticket"),

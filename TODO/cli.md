@@ -37,7 +37,7 @@ OpenSSH 10.3p1 (`ssh -G -F none`, offline) gives `hostname 2001:db8::1` for
 Read: `parse_hop` already removes the brackets
 (`crates/podssh-cli/src/ssh/hop.rs:30-103`). The refusal is `check_host`
 (`crates/podssh-ws/src/names.rs:8-32`, re-exported by `podssh_relay::relay`), called at
-`crates/podssh-cli/src/ssh/resolve.rs:325`, `crates/podssh-cli/src/proxy.rs:389`
+`crates/podssh-cli/src/ssh/resolve.rs:328`, `crates/podssh-cli/src/proxy.rs:389`
 and in `forward_path` (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:205-218`); since this
 entry, each calls `check_target` there. Tests assert the refusal:
 `PodUtils/podssh:crates/podssh-relay/src/relay.rs:351`, and `crates/podssh-cli/tests/proxy.rs`
@@ -62,14 +62,14 @@ GitHub #2, not verified here: the relay's `/trace` dials `[V6]:8079`.
    relay hosts, which are TLS names (`PodUtils/podssh:crates/podssh-relay/src/relay.rs:190-203`,
    `PodUtils/podssh:crates/podssh-relay/src/pool.rs:148`).
 3. `forward_path` writes the literal in the measured form. `podssh ssh` uses
-   the new check at `crates/podssh-cli/src/ssh/resolve.rs:325`, and refuses
+   the new check at `crates/podssh-cli/src/ssh/resolve.rs:328`, and refuses
    `-4` with an IPv6 literal (64).
 4. `podssh proxy` (`crates/podssh-cli/src/proxy.rs:381-391`): `HOST PORT` takes
    a bare literal (the `%h %p` form) or `[V6]`. One word takes `[V6]:PORT` and
    refuses `V6:PORT`: `2001:db8::1:22` is itself an address. Reuse the rule of
    `split_host_port` (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:356-375`).
 5. Messages use `podssh_ws::dial::authority` (`PodUtils/podssh:crates/podssh-ws/src/dial.rs:336-343`),
-   not `host:port` (`crates/podssh-cli/src/ssh/transport.rs:189`,
+   not `host:port` (`crates/podssh-cli/src/ssh/transport.rs:190`,
    `crates/podssh-cli/src/proxy.rs:311`, where it is used since this entry). `known_hosts` keeps the literal as
    typed: `host_name` writes `[V6]:PORT` as OpenSSH does
    (`crates/podssh-ssh/src/known_hosts.rs:89-96`).
@@ -986,10 +986,10 @@ Read then: each value flag but `-i` and `-o` was `ArgAction::Set`.
    `crates/podssh-cli/src/tree.rs:79-89`).
 2. `SshArgs::from_matches` picks the value as OpenSSH does: the first `-p` and
    `-l`, the last `-e`, `-E` and `-F`, and the first value of each `-o`
-   keyword (`crates/podssh-cli/src/ssh/args.rs:316-478`).
+   keyword (`crates/podssh-cli/src/ssh/args.rs:318-481`).
 3. `ONCE` and `repeated` refuse a second `-J`, `-W`, `--relay-host`,
    `--relay-addr` or `--ca-file` with exit 64 before anything connects
-   (`crates/podssh-cli/src/ssh/args.rs:241-311`, called at
+   (`crates/podssh-cli/src/ssh/args.rs:243-313`, called at
    `crates/podssh-cli/src/tree.rs:487-491`).
 4. `docs/cli.md:1092-1097` and a note of the manual
    (`crates/podssh-cli/src/man/notes_ssh_more.rs:126-128`) state the rule.
@@ -1173,8 +1173,8 @@ on a scratch file that holds one public host key (offline):
   keeps `FILE.old`, and warns that `FILE.old` holds the names.
 
 Read: podssh matches hashed lines with HMAC-SHA1
-(`crates/podssh-ssh/src/known_hosts.rs:284-318`), finds the lines of a host
-with their numbers (`scan`, `crates/podssh-ssh/src/known_hosts.rs:159-189`), and
+(`crates/podssh-ssh/src/known_hosts.rs:288-322`), finds the lines of a host
+with their numbers (`scan`, `crates/podssh-ssh/src/known_hosts.rs:163-193`), and
 appends without a rewrite (`crates/podssh-ssh/src/known_hosts.rs`, lines 323-372 at `f6b7676`).
 The default files are the ones of `podssh ssh`
 (`crates/podssh-cli/src/man/data_files.rs:31`).
@@ -1243,7 +1243,7 @@ Plant: drop the comment lines in the rewrite; the byte test fails.
 2026-10-11. `find`, `remove`, `hash` and `rewrite` in
 `crates/podssh-ssh/src/known_hosts/edit.rs:89-294`, on the bytes of the file;
 `append` opens the file again when a rewrite took its place
-(`crates/podssh-ssh/src/known_hosts.rs:352-422`); the flags at
+(`crates/podssh-ssh/src/known_hosts.rs:356-426`); the flags at
 `crates/podssh-cli/src/flags/keygen.rs:35-40`, and the command in
 `crates/podssh-cli/src/keygen_hosts.rs:23-191`.
 - `cargo test -p podssh-ssh --lib -- known_hosts`: 8 passed on Windows (9 in the build image, with
@@ -1313,7 +1313,7 @@ that crate as `russh::keys::ssh_key` (`crates/podssh-ssh/src/keygen.rs:11-13`).
 3. `verify`, `check-novalidate`, `find-principals`, `match-principals`: parse
    the allowed-signers format of ssh-keygen(1) (principals, `namespaces=`,
    `valid-after=`, `valid-before=`, `cert-authority`), with the pattern
-   matcher of `known_hosts` (`crates/podssh-ssh/src/known_hosts.rs:321-343`).
+   matcher of `known_hosts` (`crates/podssh-ssh/src/known_hosts.rs:325-347`).
    Print the lines and the exit codes of OpenSSH.
 4. Refuse `-r` (a key revocation list) by name until podssh reads one.
 5. Same commit: `docs/cli.md:3759-3953`, the notes of `keygen`, `docs/STATUS.md`.
@@ -3589,11 +3589,11 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
 ## Premise
 
 - Read (L-10): the client's version line is `SSH-2.0-podssh_VERSION`
-  (`crates/podssh-ssh/src/run_config.rs:70-71`), as RFC 4253 allows, and no part of the manual says
+  (`crates/podssh-ssh/src/run_config.rs:69-70`), as RFC 4253 allows, and no part of the manual says
   it. Inferred: a line shaped as OpenSSH's would make OpenSSH's server apply the quirks of its own
   client's versions to podssh, so the line stays podssh's. Against the report: the README says
   that podssh has "the options of OpenSSH" (`README.md:153`), not that it is OpenSSH.
-- Read (L-14): the side file of a broken copy is in FILES (`crates/podssh-cli/src/man/data_files.rs:94-95`)
+- Read (L-14): the side file of a broken copy is in FILES (`crates/podssh-cli/src/man/data_files.rs:98-99`)
   and in the notes (`crates/podssh-cli/src/man/notes.rs:214`), and in no row of `cp --help`
   (`crates/podssh-cli/src/flags/copy.rs:20-75`).
 - Read (L-17): `job fetch` of a job that runs exits 75, as EXIT STATUS says
@@ -4759,7 +4759,7 @@ a variable. `doctor --hop 'bad host!:22'` ran nine tries and failed, where a bad
 
 Refused, not documented: a flag that changes nothing is the kind of silent drop that the exit codes forbid (a usage
 error is 64, `docs/cli.md`, "Exit codes"). The same fault of `--early-data` (its line names
-`PODSSH_VLESS_EARLY_DATA`, `crates/podssh-cli/src/vless/mod.rs:163`) is of the VLESS road, another area; it is left
+`PODSSH_VLESS_EARLY_DATA`, `crates/podssh-cli/src/vless/mod.rs:164`) is of the VLESS road, another area; it is left
 for that area's next entry and named here so that nobody finds it again.
 
 ## Prove

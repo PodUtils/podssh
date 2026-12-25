@@ -167,16 +167,7 @@ fn a_unix_route_gets_the_line_of_each_key_that_the_door_let_in() {
 
 #[test]
 fn a_node_refuses_a_unix_route_that_it_cannot_serve() {
-    let home = throughput_harness::scratch("unix-route-refused");
-    // The scratch home goes at the end, also when an assertion fails: the
-    // gate fails on a test that leaves its directory.
-    struct Gone(std::path::PathBuf);
-    impl Drop for Gone {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-    let _gone = Gone(home.clone());
+    let home = &throughput_harness::scratch("unix-route-refused").0;
     for (extra, says) in [
         (vec!["--sshd"], "--sshd"),
         (vec!["--exit"], "--exit"),
@@ -185,12 +176,12 @@ fn a_node_refuses_a_unix_route_that_it_cannot_serve() {
     ] {
         let mut args = vec!["node".to_string(), "lab".into(), "api=unix-connect:/tmp/pt714.sock".into()];
         args.extend(extra.iter().map(|w| w.to_string()));
-        let (rc, _, err) = ran(&mut throughput_harness::command_in(&home, &args));
+        let (rc, _, err) = ran(&mut throughput_harness::command_in(home, &args));
         assert_eq!(rc, 64, "{extra:?}: {err}");
         assert!(err.contains(says), "{extra:?}: {err}");
     }
     let args = ["node", "lab", "unix-connect:/tmp/pt714.sock"].map(String::from);
-    let (rc, _, err) = ran(&mut throughput_harness::command_in(&home, &args));
+    let (rc, _, err) = ran(&mut throughput_harness::command_in(home, &args));
     assert_eq!(rc, 64, "{err}");
     assert!(err.contains("has a route"), "{err}");
 }

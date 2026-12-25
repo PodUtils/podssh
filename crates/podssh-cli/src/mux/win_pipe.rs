@@ -8,8 +8,9 @@
 //! (`listen_win.rs`), and a client refuses a server of another user, so a
 //! pipe that another user made first never gets a command.
 //!
-//! The name is `\\.\pipe\podssh-mux-USER-KEY`, or, for a mux of a home,
-//! `\\.\pipe\podssh-muxhome-USER-HOME-KEY`, USER and HOME each a digest.
+//! The name is `\\.\pipe\podssh-mux-USER-KEY~DIGEST`, or, for a mux of a home,
+//! `\\.\pipe\podssh-muxhome-USER-HOME-KEY~DIGEST`, USER and HOME each a
+//! digest, and DIGEST that of the exact name ([`key`]).
 
 use std::io;
 use std::os::windows::io::AsRawHandle;
@@ -109,6 +110,14 @@ impl OwnerOnly {
         // through this value.
         unsafe { options.create_with_security_attributes_raw(name, raw) }
     }
+}
+
+/// The key of `host` in a pipe's name. Windows folds case in the namespace of
+/// pipes and in the name of the start's lock, so the exact spelling goes in as
+/// a digest behind the readable key; a '~' occurs in no key of `place::key`.
+pub(super) fn key(host: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{}~{}", super::place::key(host), crate::net::token::hex(&Sha256::digest(host.as_bytes())))
 }
 
 /// The start of the name of each pipe of a mux of `site`.

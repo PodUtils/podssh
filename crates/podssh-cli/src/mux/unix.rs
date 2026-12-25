@@ -47,7 +47,23 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
     };
     if !child {
         if let Some(found) = place::find(&host) {
-            if let Some(pid) = alive(&found, err) {
+            if let Some((pid, binding)) = alive(&found, err) {
+                let expected = if let Some(key) = &args.mux_key {
+                    use crate::ssh::resolve::{resolve_or_refuse, Env};
+                    let ssh = master_args(args, &path, &persist.shown());
+                    match resolve_or_refuse(&ssh, &Env::from_process())
+                        .and_then(|mut r| super::binding::Binding::new(key, &mut r))
+                    {
+                        Ok(value) => Some(value),
+                        Err(e) => return e.report("mux", err),
+                    }
+                } else {
+                    None
+                };
+                let actual = binding.as_deref().map(serde_json::from_str).transpose();
+                if !actual.is_ok_and(|b| expected == b) {
+                    return super::binding::refusal(err);
+                }
                 let ran = place::flags_of(&found);
                 let _ = writeln!(err, "{}", runs_already(args, pid, ran.as_deref()));
                 let _ = writeln!(out, "{}", found.display());
@@ -78,6 +94,7 @@ pub(super) fn start(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn
 /// flags.
 pub(super) fn master_args(args: &MuxArgs, path: &Path, persist: &str) -> crate::ssh::args::SshArgs {
     let mut ssh = args.ssh.clone();
+    ssh.mux_key.clone_from(&args.mux_key);
     ssh.control_master = 1;
     // A `%` of the path is no token of ControlPath.
     ssh.control_path = Some(path.display().to_string().replace('%', "%%"));
@@ -97,7 +114,7 @@ pub(super) fn exec(args: &MuxArgs, command: &str, _out: &mut dyn Write, err: &mu
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     let log = Log::new(LogLevel::from_flags(args.ssh.verbose, args.ssh.quiet));
     let code = runtime.block_on(async {
-        let mux = match connect(&path, host, false, err).await {
+        let mux = match connect(&path, args, false, err).await {
             Ok(mux) => mux,
             Err(code) => return code,
         };
@@ -145,7 +162,7 @@ pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, out: &mut dyn Writ
     let Some(path) = place::find(host) else { return say_no_mux(host, "no socket", err) };
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     runtime.block_on(async {
-        let mut mux = match connect(&path, host, false, err).await {
+        let mut mux = match connect(&path, args, false, err).await {
             Ok(mux) => mux,
             Err(code) => return code,
         };
@@ -169,7 +186,10 @@ pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) ->
     let host = args.host();
     let Some(path) = place::find(host) else { return say_no_mux(host, "no socket", err) };
     match alive(&path, err) {
-        Some(pid) => {
+        Some((pid, binding)) => {
+            if !admits(args, binding.as_deref()) {
+                return super::binding::refusal(err);
+            }
             let _ = writeln!(out, "running\t{pid}\t{}", path.display());
             said_flags(args, &path, host, err);
             0
@@ -195,7 +215,7 @@ pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
     let Some(path) = place::find(host) else { return say_no_mux(host, "no socket", err) };
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     runtime.block_on(async {
-        let mut mux = match connect(&path, host, true, err).await {
+        let mut mux = match connect(&path, args, true, err).await {
             Ok(mux) => mux,
             Err(code) => return code,
         };
@@ -231,19 +251,20 @@ pub(super) fn list(out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     }
     for (host, path) in found {
         let mut quiet = std::io::sink();
-        let state = alive(&path, &mut quiet).map_or_else(|| "no-answer\t-".into(), |pid| format!("running\t{pid}"));
+        let state =
+            alive(&path, &mut quiet).map_or_else(|| "no-answer\t-".into(), |(pid, _)| format!("running\t{pid}"));
         let _ = writeln!(out, "{host}\t{state}\t{}", path.display());
     }
     0
 }
 
 /// The master's pid, within [`ASK_WAIT`]; `None` when nothing answers.
-fn alive(path: &Path, err: &mut dyn Write) -> Option<u32> {
+fn alive(path: &Path, err: &mut dyn Write) -> Option<(u32, Option<String>)> {
     let runtime = runtime(err)?;
     let pid = runtime.block_on(async {
         let asked = async {
             let mut mux = client::connect(path).await.ok()?;
-            mux.alive().await.ok()
+            Some((mux.alive().await.ok()?, mux.binding().map(str::to_owned)))
         };
         tokio::time::timeout(ASK_WAIT, asked).await.ok().flatten()
     });
@@ -251,12 +272,20 @@ fn alive(path: &Path, err: &mut dyn Write) -> Option<u32> {
     pid
 }
 
+fn admits(args: &MuxArgs, encoded: Option<&str>) -> bool {
+    let Some(encoded) = encoded else { return args.mux_key.is_none() };
+    serde_json::from_str::<super::binding::Binding>(encoded)
+        .is_ok_and(|b| b.admits(args.host(), args.mux_key.as_ref().and(args.ssh.destination.as_deref())))
+}
+
 /// The master at `path`, or the exit code once the line is said.
 /// With `sweep` (`stop`), a socket that refuses is a master that died: its
 /// files go, so that nothing stays for `list` to show (T-1225).
-async fn connect(path: &Path, host: &str, sweep: bool, err: &mut dyn Write) -> Result<MuxClient, i32> {
+async fn connect(path: &Path, args: &MuxArgs, sweep: bool, err: &mut dyn Write) -> Result<MuxClient, i32> {
+    let host = args.host();
     match tokio::time::timeout(ASK_WAIT, client::connect(path)).await {
-        Ok(Ok(mux)) => Ok(mux),
+        Ok(Ok(mux)) if admits(args, mux.binding()) => Ok(mux),
+        Ok(Ok(_)) => Err(super::binding::refusal(err)),
         Ok(Err(Unreached::NoMaster(e))) => {
             if sweep && e.kind() == std::io::ErrorKind::ConnectionRefused && place::forget(path) {
                 let _ = writeln!(err, "podssh mux: the master of {host} was gone; its stale files are removed");

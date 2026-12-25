@@ -36,9 +36,9 @@ use tokio::task::JoinSet;
 use self::conn::Conn;
 use self::forwards::{Bind, Ctl, Forwards};
 use self::pool::Pool;
+use super::binding::{self, Binding};
 use super::frame::{self, Frames, Kind, Op};
 use super::local::Listener;
-use crate::exitmap::sysexits::EX_USAGE;
 use crate::ssh::resolve::Resolved;
 
 /// How long the clients have to hear that the connection ended.
@@ -51,6 +51,8 @@ pub(super) struct Plan {
     /// Where it listens: a socket or a pipe.
     pub place: String,
     pub host: String,
+    /// `--mux-key`: the login that the handle, which is `host`, stands for.
+    pub binding: Option<Binding>,
     /// `--control-persist TIME`: the end after that long with no client.
     pub idle: Option<Duration>,
     /// How many sessions wait open for the next commands.
@@ -61,6 +63,7 @@ pub(super) struct Plan {
 struct Engine {
     pool: Arc<Pool>,
     host: String,
+    binding: Option<Binding>,
     ctl: mpsc::Sender<Ctl>,
     bind: Bind,
     log: Arc<Log>,
@@ -68,7 +71,7 @@ struct Engine {
 
 /// Serve the mux of `plan`; the exit code.
 pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
-    let Plan { resolved, log, place, host, idle, ahead } = plan;
+    let Plan { resolved, log, place, host, binding, idle, ahead } = plan;
     let mut listener = match Listener::first(&place, &host) {
         Ok(listener) => listener,
         Err((code, why)) => {
@@ -91,7 +94,7 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
     let pool = Pool::start(conn.clone(), &host, ahead, &log);
     crate::detach::ready("mux");
     let (ctl, asked) = mpsc::channel::<Ctl>(8);
-    let engine = Arc::new(Engine { pool, host, ctl, bind, log });
+    let engine = Arc::new(Engine { pool, host, binding, ctl, bind, log });
     let code = turn(&engine, &mut listener, forwards, asked, idle).await;
     conn.end().await;
     code
@@ -166,12 +169,15 @@ where
         Ok(Ok(Some((Kind::Request, body)))) => body,
         _ => return,
     };
-    let answer = match frame::parse_request(&body) {
-        Err(why) => frame::failed(EX_USAGE, &why),
+    let answer = match binding::opened(&body, &engine.host, engine.binding.as_ref()) {
+        Err((code, why)) => frame::refused(code, &why),
         Ok(Op::Check) => {
             let mut fields = Map::new();
             fields.insert("pid".into(), json!(std::process::id()));
             fields.insert("host".into(), json!(engine.host));
+            if let Some(binding) = &engine.binding {
+                fields.insert("binding".into(), json!(binding));
+            }
             frame::ok(fields)
         }
         Ok(Op::Stop) => {

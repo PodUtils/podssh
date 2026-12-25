@@ -72,12 +72,12 @@ the verb, the address grammar, the copy loop, and the local addresses `-`,
    (`crates/podssh-cli/src/man/examples.rs:8-359`; its test at
    `crates/podssh-cli/src/man/examples_tests.rs:101-130` learns the new variant),
    `docs/design.md:1441-1450`, `docs/STATUS.md`. Each file stays under 500
-   lines (`AGENTS.md:475-476`).
+   lines (`AGENTS.md:474-475`).
 
 ## Decision
 
 Recommendation: `exec:` splits the words itself and starts no shell, because
-podssh must not assume a shell (`AGENTS.md:417-418`), and the user can name one
+podssh must not assume a shell (`AGENTS.md:416-417`), and the user can name one
 (`exec:sh -c 'CMD'`). The alternative, a `system:` address through
 `/bin/sh -c` as in socat, lost: Windows and some images have no `/bin/sh`.
 
@@ -192,7 +192,7 @@ local program to a target, and `podssh proxy` stays a second pump.
    `crates/podssh-ssh/src/run.rs:174-191` a public `connect_chain` that `-W`
    and the pipe both use; keep each handle alive until the pipe ends. The
    options: `-i`, `-o NAME=VALUE` through
-   `crates/podssh-cli/src/ssh/options.rs:114-304` (a keyword of a session,
+   `crates/podssh-cli/src/ssh/options.rs:118-305` (a keyword of a session,
    such as `RequestTTY` or `RemoteCommand`, exits 64), `--direct`,
    `--relay-host`, `--relay-addr` and `--ca-file`.
 5. `node:NAME` after T-084, and `iroh:TICKET` after T-163: one adapter and
@@ -412,7 +412,7 @@ shows that an AF_UNIX or loopback bind works (`docs/design.md:1484-1486`).
   allows the bind. The default is loopback and AF_UNIX; the user can
   configure the address and can turn listening off.
 - Read: five documents still say that podssh never listens:
-  `AGENTS.md:419-447`, `docs/architecture.md:301-318`,
+  `AGENTS.md:418-446`, `docs/architecture.md:301-318`,
   `docs/target-environment.md:99-103`, `SECURITY.md:297-332`, `README.md:48-57`.
 - Read: sandbox A refuses an AF_INET bind and allows an AF_UNIX bind
   (`docs/STATUS.md:539`). The box refuses each `bind`, AF_UNIX too
@@ -500,7 +500,7 @@ Plant: bind with no umask; the check of the mode must fail.
 ## Correction
 
 2026-10-10: three of the five documents already say what the ruling
-allows: `AGENTS.md:419-447`, `docs/architecture.md:301-318` and
+allows: `AGENTS.md:418-446`, `docs/architecture.md:301-318` and
 `docs/target-environment.md:99-103` name a listener that the user asks for,
 after a probe. `SECURITY.md` and `README.md` still said that nothing
 listens, and change here. Step 4's umask 077 makes a socket's file mode
@@ -1223,7 +1223,7 @@ and with which limits.
 - Read: through the relay, a session ends at 64 MiB (`docs/relay.md:696`);
   the traffic of a USB disk reaches that in seconds.
 - Read: podssh cannot load a module or attach a device, and never assumes a
-  privilege (`AGENTS.md:417-418`). The recipe uses the user's own `usbip` and
+  privilege (`AGENTS.md:416-417`). The recipe uses the user's own `usbip` and
   its privileges.
 
 ## Approach
@@ -1924,7 +1924,7 @@ Read at `2042200`:
 - The check reads no path (`PodUtils/podssh:crates/podssh-ws/src/server.rs:52-107`), so a page is for a request that is
   no upgrade, whatever its path, as the issue corrects itself.
 - The flag's neighbours: `crates/podssh-cli/src/flags/pipe.rs:40` (`keep-listening`), refused with no
-  listening side in `crates/podssh-cli/src/pipe/mod.rs:84`; `crates/podssh-cli/src/pipe/serve.rs:34`.
+  listening side in `crates/podssh-cli/src/pipe/mod.rs:85`; `crates/podssh-cli/src/pipe/serve.rs:34`.
 
 ## Approach
 
@@ -2192,7 +2192,7 @@ signals only for a listening side, `node:` and `serial:`.
   either way.
 - Read (at `b981f5f`): `run` of `crates/podssh-cli/src/pipe/mod.rs` took signals for a `serial:` side alone
   (`serve::Interrupt`, SIGINT and SIGTERM), and dropped the ends at once; `local::exec` starts the program with
-  no kill on drop (`crates/podssh-cli/src/pipe/local.rs:99`).
+  no kill on drop (`crates/podssh-cli/src/pipe/local.rs:154`).
 - Read: a program beside `udp:node:` already gets `CHILD_WAIT` (10 s) after the other side's end, then SIGTERM
   (`crates/podssh-cli/src/pipe/datagram.rs:52`), and the manual says so (`crates/podssh-cli/src/man/notes_pipe.rs:119`).
 
@@ -2203,7 +2203,7 @@ signals only for a listening side, `node:` and `serial:`.
 2. The pids of the pipe's programs are kept from their start until podssh waits for them
    (`crates/podssh-cli/src/pipe/children.rs`); a pid is forgotten before its wait, so that no signal reaches a pid
    that the system gave again.
-3. At a signal (`crates/podssh-cli/src/pipe/mod.rs:217`): each program gets the same signal; the pipe goes on
+3. At a signal (`crates/podssh-cli/src/pipe/mod.rs:218`): each program gets the same signal; the pipe goes on
    until its ends close, `CHILD_WAIT` at most; then SIGKILL, and 2 s more for the waits. One line says which;
    the exit is 128 + N (130, 143, 129), as `serial:` gives.
 4. The manual's paragraph of `exec:` and `docs/cli.md` say it.

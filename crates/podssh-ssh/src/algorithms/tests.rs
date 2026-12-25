@@ -109,11 +109,11 @@ fn an_rsa_key_under_required_rsa_size_is_refused() {
     let why = UserKeys::of(&chosen).refuses(&public).expect("refused");
     assert!(why.contains("2048 bits") && why.contains("RequiredRSASize 4096"), "{why}");
     let offered = russh::keys::PublicKeyOrCertificate::from(public.clone());
-    let why = HostLimits::of(&chosen).refuses(&offered, &[], "[127.0.0.1]:2222").expect("refused");
+    let why = HostLimits::of(&chosen).refuses(&offered, Vec::new, "[127.0.0.1]:2222").expect("refused");
     assert!(why.contains("'[127.0.0.1]:2222'") && why.contains("2048 bits"), "{why}");
     chosen.required_rsa_size = Some(2048);
     assert_eq!(UserKeys::of(&chosen).refuses(&public), None);
-    assert_eq!(HostLimits::of(&chosen).refuses(&offered, &[], "h"), None);
+    assert_eq!(HostLimits::of(&chosen).refuses(&offered, Vec::new, "h"), None);
     // A list with no signature of RSA leaves an RSA key out.
     chosen.set(Kind::Pubkey, vec!["ssh-ed25519".into()]);
     assert!(UserKeys::of(&chosen).refuses(&public).is_some());

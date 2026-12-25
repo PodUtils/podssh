@@ -795,7 +795,7 @@ listener" (lines 86-88 at `22c3b88`), and the ruling on Q10 allows more than one
    name the host that was kept. tokio's `select!` and `JoinSet` need no new crate and no C.
 7. Add the flag to `SSH_FLAGS`, `PROXY_FLAGS` and `DOCTOR_FLAGS`
    (`crates/podssh-cli/src/flags.rs:116-304`, 323-343) and to `ONCE`
-   (`crates/podssh-cli/src/ssh/args.rs:245-297`); the variable to VARIABLES and the modes to THE
+   (`crates/podssh-cli/src/ssh/args.rs:247-299`); the variable to VARIABLES and the modes to THE
    RELAY (`crates/podssh-cli/src/man/facts.rs:46-292`, 170-183); both to `docs/relay.md:109-373`.
 8. T-059 orders the hosts across runs; this entry shortens the wait in one run. GitHub #25 asks
    for a circuit breaker: retry policy, not overlap.
@@ -2838,7 +2838,7 @@ session on 2026-11-03.
   WebSocket road (`PodUtils/podssh:crates/podssh-relay/src/open.rs:223`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:268`).
 - `crates/podssh-cli/src/relay_ends.rs`: what a cut is (`cut_by`, `cut`), and `Told`, the relay
   stream that tells the record how its session ended once SSH lets it go, which
-  `crates/podssh-cli/src/ssh/transport.rs:243` spawns. `podssh proxy`
+  `crates/podssh-cli/src/ssh/transport.rs:244` spawns. `podssh proxy`
   (`crates/podssh-cli/src/proxy.rs:430`) and the relay's end of `podssh pipe` (`carry_opened`)
   tell it at their end (`crates/podssh-cli/src/pipe/relay.rs:233-235`).
 - `podssh status`: `relay_failures` names the road, and `relay_opened` gives the hosts that opened
@@ -3608,7 +3608,7 @@ to hosts that the session does not use.
 
 ## Premise
 
-- Read: `AGENTS.md:402-447`, rule 2: one outbound connection, and its four exceptions (a listener
+- Read: `AGENTS.md:401-446`, rule 2: one outbound connection, and its four exceptions (a listener
   that the user asks for, the race between relay hosts, the split HTTP road of Q44, the quick
   tunnel's second connection of Q62); `docs/decisions.md:65` adds XHTTP's second connection (Q67).
   None covers a probe of a host that the session does not use.
@@ -3725,7 +3725,7 @@ once; the test of the overlap fails.
   unasked only with `RelayRank auto`, at most once a day for each egress, 8 hosts, one probe each
   10 s at most, each with `?dial=lazy`. Item 1 no longer waits on a default.
 - 2026-11-03, the draft: the Premise's lines moved before it was read. Rule 2 begins at
-  `AGENTS.md:419`, and the rows of Q89 and Q90 came above the others: Q67 is at
+  `AGENTS.md:418`, and the rows of Q89 and Q90 came above the others: Q67 is at
   `docs/decisions.md:67`, Q83 at `docs/decisions.md:51` and Q73 at `docs/decisions.md:61`. Rule 2
   had four exceptions, and Q67's XHTTP is not among them; the draft adds Q89's as the fifth.
 - The settings file's `RelayRank` took yes or no alone (`crates/podssh-cli/src/settings.rs`, its
@@ -4098,7 +4098,7 @@ Read at `2042200`:
   (`crates/podssh-relay/src/serve/reverse/pairs.rs:296`), and ACME's cache at each renewal. A root
   that dropped `CAP_DAC_OVERRIDE` reads a file of another owner only as its mode lets uid 0
   (Inferred from capabilities(7); not measured here).
-- `crates/podssh-cli/Cargo.toml:260` says "[target.'cfg(unix)'.dependencies]" above the binary's
+- `crates/podssh-cli/Cargo.toml:261` says "[target.'cfg(unix)'.dependencies]" above the binary's
   `libc` row, so the calls need no new crate and no C of a library crate (rule 4 of `AGENTS.md`).
 - `crates/podssh-cli/src/exitmap.rs:178` says "Fault::Capability => own(sysexits::EX_CONFIG, Some(Class::Unsupported))":
   78 is this host not set up for the mode.
@@ -8727,7 +8727,7 @@ progress line said already can be named twice.
 
 The Premise's `open.rs:68` documents `words`, but the print of the end goes through `Heard::words` (T-1126), which
 already drops a line that a shown note said, by a match of words (`crates/podssh-relay/src/open.rs`, `Heard::words`;
-its callers: `crates/podssh-cli/src/ssh/transport.rs:250`, `pipe/gateway.rs:64`, `pipe/relay.rs:90`). `Tried::noted`
+its callers: `crates/podssh-cli/src/ssh/transport.rs:251`, `pipe/gateway.rs:64`, `pipe/relay.rs:90`). `Tried::noted`
 says only that `pod-relay` emitted a note, and a note that the log level hides (`-o LogLevel=ERROR`) leaves its line to
 the end, so the mark alone cannot replace the sink's own knowledge of what was shown.
 
@@ -9314,3 +9314,65 @@ run before, once after; one stream, up / down Mbit/s: clean 1.71 / 2.15 → 2.37
 0.38 → 15.0 / 5.3; with 0.5 % loss 0.53 / 0.84 → 1.08 / 2.14. Left: the role's queues still drop (`/health`
 `queue_full` 931 in 15 min of bench) and the upgrade's form stays at 1 to 7 Mbit/s on that path; the cause is not
 yet known (the role's CPU was 8 %).
+
+# T-1315: The relay role's DERP road drops packets (`queue_full`) and a reader waits behind its writer
+
+**Source:** GitHub #444 (2026-12-10)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A bench of the live role saw 931 `queue_full` drops in 15 minutes, and a client that reads slowly can delay its own
+pongs and sends.
+
+## Premise
+
+- A client's queue holds 512 frames and 256 KiB, and a full queue drops the newest packet
+  (`crates/podssh-relay/src/serve/derp_hub.rs:24`, `crates/podssh-relay/src/serve/derp_hub.rs:257`).
+- The reader sends the pong itself on the same link as the data
+  (`crates/podssh-relay/src/serve/derp_hub.rs:335`); that this delays it is read in code, not measured.
+
+## Approach
+
+Measure first: per-client counters and a trace. Then as the issue asks: a pong that never waits behind data, and a
+drop policy that fits a long round trip. `serve/` changes for fixes only (COORD-169, #405), so each fix is told there and
+podcrates ports it (PodUtils/podcrates#338).
+
+## Prove
+
+A client that reads slowly still gets its pong within its round trip plus 50 ms, and the reader keeps reading its
+sends; under the issue's netem profile `queue_full` falls by ten times.
+
+# T-1317: The public middleware runs a commit that is in no branch: the Split-HTTP road cannot be built again
+
+**Source:** GitHub #450 (2026-12-23)
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** S
+**Status:** open
+
+## Problem
+
+The middleware of the three relays runs a build of commit `3a22fd39`, which is not in this repository. The next
+build of `main` would drop the Split-HTTP road that it serves.
+
+## Premise
+
+- As #450 gives it: the commit is on no branch of GitHub. Not checked whether it is on the machine that built it.
+- The role of this repository has no such road in `crates/podssh-relay/src/serve/`.
+
+## Approach
+
+Push the commit from the machine that built it. If it is lost, serve the road from `pod-relay-serve` of a newer
+podcrates tag (the ruling "Relays"). Say the source of each binary that a public relay runs in #410, and mark a build of
+a tree that is not pushed.
+
+## Prove
+
+The commit of the running middleware is on a branch or tag of this repository, or a build of a pushed commit serves
+`/s/<sid>` with `"transports": ["ws", "split"]` in `/relays.json`.

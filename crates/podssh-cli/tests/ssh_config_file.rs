@@ -9,6 +9,8 @@ mod ssh_harness;
 #[path = "ssh_config_file/login.rs"]
 mod login;
 // The first ProxyCommand (T-502), apart for the length of this file.
+#[path = "ssh_config_file/exec_proxy.rs"]
+mod exec_proxy;
 #[path = "ssh_config_file/proxy_command.rs"]
 mod proxy_command;
 // The keywords of a restriction (T-505).
