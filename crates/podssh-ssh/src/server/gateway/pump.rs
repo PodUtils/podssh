@@ -85,7 +85,8 @@ pub(super) fn session_after(
     handle: Handle,
     early: Vec<ChannelMsg>,
 ) {
-    let early = Early { lost: Some(Box::new(|_| GATEWAY_LOST.into())), msgs: early, requests: true, ..Early::default() };
+    let early =
+        Early { lost: Some(Box::new(|_| GATEWAY_LOST.into())), msgs: early, requests: true, ..Early::default() };
     let _ = start_split((down.0, Arc::new(down.1)), up, handle, Replies::Nobody, Arc::default(), early);
 }
 

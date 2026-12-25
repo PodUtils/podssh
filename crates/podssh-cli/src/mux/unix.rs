@@ -13,7 +13,8 @@ use podssh_ssh::mux::client::{self, MuxClient, SessionRequest, Unreached};
 use podssh_ssh::{Log, LogLevel, EXIT_FAILURE};
 
 use super::frame::{self, Ended, Why};
-use super::{place, runs_already, runtime, say_no_mux, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
+use super::took::runs_already;
+use super::{place, runtime, say_no_mux, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
 use crate::pager::Tty;
 use crate::ssh::local_spec;
 

@@ -10,7 +10,8 @@ mod cleanup;
 mod kit;
 mod live_harness;
 
-use std::io::Write;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -54,6 +55,34 @@ impl Master<'_> {
 
 fn stock_ssh() -> bool {
     Command::new("ssh").arg("-V").stderr(Stdio::null()).status().is_ok()
+}
+
+/// A `-R` added to a master that runs, and removed again: the server, which
+/// is on this host, listens for it and carries, then the port is free.
+#[test]
+fn a_far_port_comes_and_goes_while_the_master_runs() {
+    let Some(k) = kit("m-remote", "") else { return };
+    let _m = master(&k, &[]);
+    let service = TcpListener::bind("127.0.0.1:0").unwrap();
+    let to = service.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        while let Ok((mut tcp, _)) = service.accept() {
+            let _ = tcp.write_all(b"near");
+        }
+    });
+    let far = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    for (word, code) in [("add", 0), ("rm", 0), ("rm", 255), ("add", 0)] {
+        let out = ran(k.master(&["forward", word, "-R", &format!("{far}:127.0.0.1:{to}"), &k.host]), b"");
+        assert_eq!(out.status.code(), Some(code), "forward {word} -R: {}", text(&out.stderr));
+        let mut got = Vec::new();
+        match (word, TcpStream::connect(("127.0.0.1", far))) {
+            ("add", Ok(mut tcp)) => {
+                tcp.read_to_end(&mut got).unwrap();
+                assert_eq!(got, b"near");
+            }
+            (word, tcp) => assert!(word == "rm" && tcp.is_err(), "forward {word} -R: {tcp:?}"),
+        }
+    }
 }
 
 /// Bytes both ways at once, and a program that writes all its input before

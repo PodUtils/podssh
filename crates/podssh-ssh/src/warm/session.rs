@@ -239,7 +239,8 @@ async fn carry(
     let flight = Flight { waits, name: name.clone(), end };
     let begun = Instant::now();
     let lost = Box::new(move |closed: bool| lost(&name, closed, begun.elapsed(), end));
-    let tasks = pump::session_warm((read, write.clone()), up, handle, msgs, Box::new(flight), lost, ask.runs(pty.is_some()));
+    let tasks =
+        pump::session_warm((read, write.clone()), up, handle, msgs, Box::new(flight), lost, ask.runs(pty.is_some()));
     let ended = async { tokio::join!(tasks.0, tasks.1) };
     tokio::pin!(ended);
     let mut look = tokio::time::interval_at(begun + LOOK_EVERY, LOOK_EVERY);

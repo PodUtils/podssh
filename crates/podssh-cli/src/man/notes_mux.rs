@@ -69,8 +69,8 @@ pub const MUX: &[&str] = &[
      the tunnel is not up yet: it is kept. The same -R again is no error. The same port with another target moves it: \
      the open streams stay, and each new one goes to the new target. rm returns once the port is free. With no \
      bind address the server listens on 127.0.0.1 alone. A target that is down closes the connection there at once.",
-    "podssh mux forward list HOST, for the same muxes, writes a line of five fields for each -R, -L and -D, with a tab \
-     between them: the forward, up, waiting or refused, its open connections, all its connections, and what went \
+    "podssh mux forward list HOST, for the same muxes, writes a line for each -R, -L and -D. It has five fields with a \
+     tab between them: the forward, up, waiting or refused, its open connections, all its connections, and what went \
      wrong last, or -.",
     "A PORT THAT IS HELD: after a break an sshd can keep the dead session, and its port, for minutes or for ever. The mux \
      then ends that session, and no other. Each connection notes the process of its own sshd session: its pid, when it \

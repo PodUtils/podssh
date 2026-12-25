@@ -63,6 +63,8 @@ pub(crate) mod node_roads;
 pub mod opentunnel;
 // The Pinggy road of node://NAME, a last fallback of Q78 (T-548).
 pub(crate) mod pinggy;
+#[cfg(test)]
+pub(crate) mod private_test_file;
 // `podssh ssh tag:NAME`, each member of the tag in turn (T-750).
 pub(crate) mod tag_run;
 // The Serveo road of node://NAME, a last fallback of Q78 after Pinggy's (T-549).

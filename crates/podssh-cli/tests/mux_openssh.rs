@@ -6,7 +6,6 @@
 #![cfg(unix)]
 
 mod cleanup;
-#[allow(dead_code)]
 #[path = "mux_engine/kit.rs"]
 mod kit;
 mod live_harness;

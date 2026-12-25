@@ -13,7 +13,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-use kit::{endless, endless_pid, gone_within, group_gone_within, kit, noise, object, ran, read_in_a_second, silent, text, unharmed, until, waited};
+use kit::{
+    endless, endless_pid, gone_within, group_gone_within, kit, noise, object, ran, read_in_a_second, silent, text,
+    unharmed, until, waited,
+};
 
 /// Bytes both ways at once, more than each buffer between the ends holds
 /// together, and a command that writes much before it reads: equal bytes,

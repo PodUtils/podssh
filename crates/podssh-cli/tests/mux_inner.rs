@@ -80,7 +80,7 @@ fn many_killed_callers_give_their_places_back_at_once() {
         until("each command runs", || far().len() == 20);
         callers.iter_mut().for_each(|caller| caller.kill().unwrap());
         let begun = Instant::now();
-        callers.iter_mut().for_each(|caller| drop(caller.wait().unwrap()));
+        callers.iter_mut().for_each(|caller| assert!(!caller.wait().unwrap().success()));
         until("each place is free", || k.row()["sessions_open"] == 0);
         let free = begun.elapsed();
         assert!(far().into_iter().all(|pid| gone_within(pid, Duration::from_secs(5))), "sleep {time} runs on");

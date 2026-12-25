@@ -189,7 +189,9 @@ fn a_break_of_45_s_loses_no_command() {
     let slow = waited(slow, "the slow command");
     assert_eq!(text(&slow.stdout), "1\n2\n3\n4\n5\n6\nend\n", "{}", text(&slow.stderr));
     assert_eq!((slow.status.code(), &k.row()["drops"]), (Some(0), &0.into()));
-    eprintln!("silent after {seen:?}; the waiting command ran {back:?} after the end of the break; before it: {before}");
+    eprintln!(
+        "silent after {seen:?}; the waiting command ran {back:?} after the end of the break; before it: {before}"
+    );
 }
 
 /// `-L` of `start` and of `forward add` serve over the next connection, a

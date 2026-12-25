@@ -48,7 +48,13 @@ LISTENERS = {
     # loopback that a test module of src/ binds.
     # And the tests of the link of a warm mux (#458): a server and a way in
     # front of it, on the loopback.
+    # And `podssh mux helper` (#460), which a mux starts on its machine for a
+    # `-R` that its user asked for, where the sshd there forbids forwards: it
+    # binds the loopback alone, the bind its probe, and ends with its session.
+    # And the test of who holds a port, on the loopback.
     "TcpListener": [
+        "crates/podssh-ssh/src/warm/helper/far.rs",
+        "crates/podssh-cli/src/mux/engine/tunnels/held_tests.rs",
         "crates/podssh-cli/src/mux/engine/link/ssh/tests.rs",
         "crates/podssh-relay/src/serve/sockets.rs",
         "crates/podssh-cli/src/relay_serve/plain.rs",
@@ -199,6 +205,11 @@ LISTENERS = {
     # start, and its test, in the system's temporary directory.
     # And the link's tests, as above.
     "bind(": [
+        "crates/podssh-ssh/src/warm/helper/far.rs",
+        "crates/podssh-cli/src/mux/engine/tunnels/held_tests.rs",
+        # The -L and -D that a mux keeps (#460), through ssh/local_bind.rs.
+        "crates/podssh-cli/src/mux/engine/tunnels.rs",
+        "crates/podssh-cli/src/mux/engine/tunnels/local.rs",
         "crates/podssh-cli/src/mux/engine/link/ssh/tests.rs",
         "crates/podssh-ssh/src/server/agent_relay.rs",
         "crates/podssh-ssh/src/server/agent_relay_tests.rs",
@@ -267,6 +278,12 @@ LISTENERS = {
     # request to the far side (tcpip-forward), which listens; nothing binds
     # here (warm/upstream.rs, and the mux's answer to it in mux/engine/).
     "listen(": [
+        "crates/podssh-ssh/src/warm/endpoint.rs",
+        "crates/podssh-ssh/src/warm/listeners.rs",
+        "crates/podssh-ssh/src/warm/listeners_tests.rs",
+        "crates/podssh-ssh/src/warm/over.rs",
+        "crates/podssh-cli/src/mux/engine/tunnels/remote.rs",
+        "crates/podssh-cli/src/mux/engine/tunnels/side.rs",
         "crates/podssh-ssh/src/warm/upstream.rs",
         "crates/podssh-cli/src/mux/engine/pool.rs",
         "crates/podssh-ts/src/echo.rs",
