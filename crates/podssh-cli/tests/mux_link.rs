@@ -74,6 +74,9 @@ fn a_connection_that_stands_still_keeps_its_command() {
     let slow = running(&k, "slow", "for i in 1 2 3 4 5; do echo $i; sleep 4; done; echo end");
     signal(sshd, libc::SIGSTOP);
     let stopped = Instant::now();
+    // One that goes out before the silence is seen waits on that connection.
+    let early = k.mux(&["exec", "-n", &k.host, "echo early"]).spawn().unwrap();
+    until("the silence is seen", || row(&k)["connections"] == 2 && row(&k)["state"] == "up");
     let mut beside = 0;
     while stopped.elapsed() < Duration::from_secs(20) {
         let out = k.exec(&["-n", &k.host, "echo beside"], b"");
@@ -86,6 +89,9 @@ fn a_connection_that_stands_still_keeps_its_command() {
     assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), "1\n2\n3\n4\n5\nend\n".into()));
     assert!(text(&out.stderr).contains("no answer from box for"), "{}", text(&out.stderr));
     assert!(beside > 10, "{beside} commands beside it");
+    assert_eq!(text(&waited(early, "the early command").stdout), "early\n");
+    until("one connection is left", || row(&k)["connections"] == 1);
+    assert_eq!(row(&k)["drops"], 0);
 }
 
 /// A command waits for a machine that is away as long as it takes, or for

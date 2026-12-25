@@ -14,7 +14,7 @@ use tokio::task::AbortHandle;
 
 use super::forwards::{Bind, Bound, Forwards};
 use super::link::ssh::{follow_routes, SshDialer};
-use super::link::{BoxFuture, Link, Settings, Slots, State, Ticket};
+use super::link::{BoxFuture, Link, Phase, Settings, Slots, State, Ticket};
 use super::pool::{Pool, Warmer};
 use super::replayed::Replayed;
 use super::{exec, status};
@@ -39,12 +39,56 @@ pub(in crate::mux) struct Warm {
     log: Arc<Log>,
     /// The limits in force, and the pinned host key, for the status.
     set: Mutex<(Settings, Option<String>)>,
-    routes: AbortHandle,
+    /// What follows the routes of this host, and what says each event.
+    tasks: [AbortHandle; 2],
 }
 
 impl Drop for Warm {
     fn drop(&mut self) {
-        self.routes.abort();
+        self.tasks.iter().for_each(AbortHandle::abort);
+    }
+}
+
+/// The states that a log tells apart: a try that fails and the next one are
+/// no two events.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Seen {
+    Start,
+    Up(u64),
+    Silent,
+    Away,
+    Refused,
+}
+
+/// One line for each change of the connection after the first, never the
+/// same again.
+async fn tell(mut state: watch::Receiver<State>, log: Arc<Log>) {
+    let mut last = Seen::Start;
+    loop {
+        let (now, reason) = {
+            let state = state.borrow_and_update();
+            let now = match state.phase {
+                Phase::Up => Seen::Up(state.generation),
+                Phase::Silent => Seen::Silent,
+                Phase::Refused => Seen::Refused,
+                Phase::Connecting | Phase::Down if last == Seen::Start => Seen::Start,
+                Phase::Connecting | Phase::Down => Seen::Away,
+            };
+            (now, state.waiting_reason.clone().unwrap_or_default())
+        };
+        if now != last {
+            match (last, now) {
+                (Seen::Start, Seen::Up(_)) | (_, Seen::Start) => {}
+                (_, Seen::Up(generation)) => log.info(&format!("mux: connected again (connection {generation})")),
+                (_, Seen::Silent) => log.info("mux: the machine does not answer; its commands stay"),
+                (_, Seen::Away) => log.info(&format!("mux: the connection was lost: {reason}")),
+                (_, Seen::Refused) => log.info(&format!("mux: the machine refuses: {reason}")),
+            }
+            last = now;
+        }
+        if state.changed().await.is_err() {
+            return;
+        }
     }
 }
 
@@ -69,8 +113,9 @@ impl Warm {
         let pool = Arc::new(Pool::new(link, &name, &log));
         let watched = pool.clone();
         let routes = tokio::spawn(async move { follow_routes(&watched.link).await }).abort_handle();
+        let told = tokio::spawn(tell(pool.link.watch(), log.clone())).abort_handle();
         let forwards = Forwards::new(&pool, bind, &log);
-        Arc::new(Warm { name, pool, forwards, ahead, log, set, routes })
+        Arc::new(Warm { name, pool, forwards, ahead, log, set, tasks: [routes, told] })
     }
 
     /// Serve forwards that are bound.

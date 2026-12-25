@@ -11,7 +11,7 @@
 
 use std::convert::Infallible;
 use std::ops::Deref;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
@@ -53,6 +53,8 @@ impl Deref for Ssh {
 pub(super) struct WarmConn {
     ssh: Ssh,
     sessions: Sessions<Russh<Ssh>>,
+    /// A session of it was given out.
+    worked: AtomicBool,
 }
 
 impl Conn for WarmConn {
@@ -72,6 +74,10 @@ impl Conn for WarmConn {
     /// no work.
     fn busy(&self) -> usize {
         self.sessions.counts().held + self.ssh.0.busy()
+    }
+
+    fn worked(&self) -> bool {
+        self.worked.load(Ordering::SeqCst)
     }
 
     fn end(&self) {
@@ -101,7 +107,7 @@ impl Dialer for Warmer {
             let ssh = Ssh(Arc::new(self.ssh.dial(way).await?));
             let (sessions, opener) = Sessions::new(Russh(ssh.clone()), self.ahead);
             tokio::spawn(opener);
-            Ok(WarmConn { ssh, sessions })
+            Ok(WarmConn { ssh, sessions, worked: AtomicBool::new(false) })
         })
     }
 
@@ -194,6 +200,7 @@ impl Pool {
             };
             match got {
                 Ok((channel, place)) if self.link.serves(&conn) => {
+                    conn.worked.store(true, Ordering::SeqCst);
                     return Ok(Lease { channel, place: Box::new(Held { _place: place, conn }) });
                 }
                 Ok((channel, _place)) => Russh::<Ssh>::close(channel),

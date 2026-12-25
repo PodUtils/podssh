@@ -191,6 +191,7 @@ pub fn until(what: &str, mut done: impl FnMut() -> bool) {
 }
 
 /// `n` bytes with no pattern that a mistake could hide in.
+#[allow(dead_code)]
 pub fn noise(n: usize) -> Vec<u8> {
     let mut x = 0x9e37_79b9_7f4a_7c15u64;
     let mut out = Vec::with_capacity(n + 8);

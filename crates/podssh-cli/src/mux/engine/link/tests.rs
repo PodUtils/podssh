@@ -62,6 +62,20 @@ async fn a_server_that_ends_each_connection_is_not_dialed_without_a_pause() {
     assert!(near(pauses[1], millis(500)) && near(pauses[10], secs(2)), "{pauses:?}");
 }
 
+/// A connection that carried work was a good login, however soon it is
+/// killed: the next dial waits for nothing.
+#[tokio::test(start_paused = true)]
+async fn a_connection_with_work_that_is_killed_is_dialed_again_at_once() {
+    let rig = Rig::new(Machine::new(vec![Plan::Up(Duration::ZERO)]));
+    for n in 1..=30 {
+        rig.until("up again", |s| s.generation == n).await;
+        let wire = rig.current().await;
+        wire.begin();
+        wire.cut();
+    }
+    assert!(pauses(&rig.machine, 0).iter().all(Duration::is_zero));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_kick_tries_now_and_a_refusal_waits_five_minutes() {
     let rig = Rig::new(Machine::new(vec![REFUSED]));
