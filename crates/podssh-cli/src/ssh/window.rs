@@ -16,6 +16,7 @@ enum Kind {
     Relay,
     Iroh,
     Node,
+    Program,
     Other,
 }
 
@@ -26,6 +27,7 @@ pub fn road(transport: &Transport, reached: &Reached) -> Road {
         Transport::Relay { .. } => Kind::Relay,
         Transport::Iroh { .. } => Kind::Iroh,
         Transport::Node { .. } => Kind::Node,
+        Transport::Exec(_) => Kind::Program,
         _ => Kind::Other,
     };
     of(kind, reached.relay.is_some(), reached.layer.is_some())
@@ -44,6 +46,7 @@ fn of(kind: Kind, relay: bool, layer: bool) -> Road {
         Kind::Relay => Road::Direct,
         Kind::Iroh => Road::Iroh,
         Kind::Node => Road::Pair,
+        Kind::Program => Road::Program,
         Kind::Other => Road::Other,
     }
 }
@@ -67,6 +70,7 @@ mod tests {
         assert_eq!(of(Kind::Relay, false, false), Road::Direct, "the direct road after the relay hosts");
         assert_eq!(of(Kind::Iroh, false, true), Road::Iroh);
         assert_eq!(of(Kind::Node, false, true), Road::Pair);
+        assert_eq!(of(Kind::Program, false, false), Road::Program);
         assert_eq!(of(Kind::Other, false, false), Road::Other);
         assert_eq!(of(Kind::Other, true, false), Road::Other);
     }
