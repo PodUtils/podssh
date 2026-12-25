@@ -381,6 +381,7 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
         let say_pair = |line: String| channel_say(line);
         let proxy = ProxyChoice::FromEnvironment;
         let (repair, expiry) = crate::node_expiry::watch(&label, &pair, stored, channel_say.clone(), &trust);
+        crate::pair_offer::read(&pair.relay, &trust).await;
         let mut config = NodeConfig {
             pair,
             label: stored.then(|| label.clone()),

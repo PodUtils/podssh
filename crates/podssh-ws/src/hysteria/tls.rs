@@ -94,7 +94,8 @@ pub fn config(check: &Check, trust: &Trust) -> Result<(Arc<ClientConfig>, Option
     match check {
         Check::Roots => {
             let roots = crate::tls::roots_for(trust).map_err(|e| format!("the trust of the server's TLS: {e}"))?;
-            let tls = pod_quic::connect::tls(provider, Arc::new(roots.roots), &[ALPN], None).map_err(|e| e.to_string())?;
+            let tls =
+                pod_quic::connect::tls(provider, Arc::new(roots.roots), &[ALPN], None).map_err(|e| e.to_string())?;
             Ok((tls, None))
         }
         Check::Pin(pin) => {

@@ -260,6 +260,7 @@ pub(super) async fn connect(
     // SSH <-> the resumable layer <-> the operator's leg, a new leg after
     // each lost one when the node offers the layer (T-153).
     let (link_end, leg_end) = tokio::io::duplex(PIPE);
+    crate::pair_offer::read(&part.relay, trust).await;
     let began = tokio::time::Instant::now();
     let leg = match operator::start(&config, leg_end).await {
         Ok(leg) => {
@@ -430,6 +431,7 @@ pub async fn reach(
             wire: Wire::Tls,
         };
         let (link, leg_end) = tokio::io::duplex(PIPE);
+        crate::pair_offer::read(&part.relay, &task_trust).await;
         let began = tokio::time::Instant::now();
         let leg = match operator::start(&config, leg_end).await {
             Ok(leg) => {

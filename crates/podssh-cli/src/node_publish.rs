@@ -174,6 +174,7 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     // Its expiry said before it comes, and its renewal at podssh's relay
     // role, which keeps the pair's name that --publish names (T-395, T-592).
     let (repair, expiry) = crate::node_expiry::watch(&label, &pair, stored, say.clone(), &trust);
+    crate::pair_offer::read(&pair.relay, &trust).await;
     let proxy = ProxyChoice::FromEnvironment;
     let mut config = NodeConfig {
         pair,

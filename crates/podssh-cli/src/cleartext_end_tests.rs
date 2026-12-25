@@ -24,7 +24,10 @@ fn tls_failed() -> OpenError {
 const TLS_LINE: &str = "the TLS handshake timed out after 10s";
 
 fn refused(status: u16, body: &str) -> OpenError {
-    OpenError::Connect { error: ConnectError::Refused { status, body: body.into(), relay: false }, origin: Origin::Minted }
+    OpenError::Connect {
+        error: ConnectError::Refused { status, body: body.into(), relay: false },
+        origin: Origin::Minted,
+    }
 }
 
 /// The TLS road at `localhost`, then the cleartext road at each host.

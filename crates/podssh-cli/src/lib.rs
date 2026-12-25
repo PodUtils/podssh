@@ -305,6 +305,7 @@ pub mod operator;
 // A command's stdout, each write checked: 74 when it fails (T-965).
 pub mod output;
 pub mod pager;
+mod pair_offer;
 mod pairs;
 pub mod parsed;
 pub mod ping;

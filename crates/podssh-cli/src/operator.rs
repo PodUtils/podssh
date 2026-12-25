@@ -180,6 +180,7 @@ pub(crate) fn to_node(args: &OperatorArgs, verb: &'static str, err: &mut dyn Wri
     // stdin and stdout <-> the resumable layer <-> the operator's leg, a new
     // leg after each lost one when the node offers the layer (T-153).
     let ran = runtime.block_on(async {
+        crate::pair_offer::read(&part.relay, &trust).await;
         let (link, leg_end) = tokio::io::duplex(PIPE);
         let first = operator::start(&config, leg_end).await?;
         crate::connect_bound::step("the node did not answer ready");

@@ -43,8 +43,13 @@ pub const CHUNK: usize = crate::session::SLOW_CHUNK;
 /// runner these, so that its upgrade, its rotations and its lines are the
 /// process's, and its frames are of [`CHUNK`] at most. A binary that takes
 /// the node's place at a handover takes these again.
+///
+/// The crate's renewal of the pair is off: `podssh node` renews its own, with
+/// its lines, its store and the rotation of its stop token (`node_expiry`),
+/// and a temporary node must end with its pair. A runner with neither turns
+/// it on.
 pub fn settings() -> Settings {
-    Settings { node: node_state(), chunk: CHUNK, ..Settings::default() }
+    Settings { node: node_state(), chunk: CHUNK, renew: false, ..Settings::default() }
 }
 
 /// The limits of an operator's session to a node: the crate's, with frames

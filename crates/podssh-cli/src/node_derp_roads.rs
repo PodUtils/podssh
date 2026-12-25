@@ -163,6 +163,7 @@ where
         let road_say = crate::node_health::pair_say(&label, channel_say.clone());
         let proxy = ProxyChoice::FromEnvironment;
         let (repair, expiry) = crate::node_expiry::watch(&label, &pair, stored, channel_say.clone(), &trust);
+        crate::pair_offer::read(&pair.relay, &trust).await;
         let mut config = NodeConfig {
             pair,
             label: stored.then(|| label.clone()),

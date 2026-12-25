@@ -90,7 +90,9 @@ fn said(what: &str, source: Source, status: u16, body: &str) -> Option<String> {
 pub fn told(failure: &Failure, target: &str, mut lines: Vec<String>) -> Vec<String> {
     let last = failure.attempts.len().saturating_sub(1);
     for (i, tried) in failure.attempts.iter().enumerate() {
-        let OpenError::Connect { error: ConnectError::Refused { status, body, .. }, .. } = &tried.error else { continue };
+        let OpenError::Connect { error: ConnectError::Refused { status, body, .. }, .. } = &tried.error else {
+            continue;
+        };
         let Some(ours) = line(source(*status, body), *status, body) else { continue };
         let theirs = tried.error.lines(target);
         let Some(first) = theirs.first().filter(|first| !first.is_empty()) else { continue };

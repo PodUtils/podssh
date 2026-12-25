@@ -242,6 +242,7 @@ async fn by_legs<A: crate::channel::Bytes + 'static>(
     let context = podssh_relay::context::process();
     let (config, expires_ms) = match road {
         Road::Pair { part, trust } => {
+            crate::pair_offer::read(&part.relay, trust).await;
             let config = OperatorConfig {
                 relay: &part.relay,
                 name: &part.name,

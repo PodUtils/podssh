@@ -263,7 +263,9 @@ pub(crate) fn connect_refusal_for(e: &ConnectError, label: &str, host: Option<&s
         // The way's refusal of the upgrade, not the relay's (T-821, found
         // behind pod-lab's ws-upgrade-refused): said as it is.
         // A 426 is the relay's own of a dialect (T-643), never the way's here.
-        ConnectError::Refused { status, body, .. } if *status != 426 && podssh_relay::piping::probe::upgrade_refused(e) => {
+        ConnectError::Refused { status, body, .. }
+            if *status != 426 && podssh_relay::piping::probe::upgrade_refused(e) =>
+        {
             format!(
                 "the way to the relay refused the WebSocket upgrade (HTTP {status}: {}), before the relay saw the pair",
                 podssh_ws::text::one_line(body)

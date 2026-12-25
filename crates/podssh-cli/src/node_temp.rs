@@ -209,6 +209,7 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
             say(line);
         }
     };
+    crate::pair_offer::read(&pair.relay, &trust).await;
     let mut config = NodeConfig {
         pair,
         label: None,

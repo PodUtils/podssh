@@ -455,6 +455,7 @@ where
         let proxy = ProxyChoice::FromEnvironment;
         let said: crate::node_expiry::Say = Arc::new(say.clone());
         let (repair, expiry) = crate::node_expiry::watch(&label_text, &pair, stored, said, &trust_pair);
+        crate::pair_offer::read(&pair.relay, &trust_pair).await;
         let mut config = NodeConfig {
             pair,
             label: stored.then(|| label_text.clone()),

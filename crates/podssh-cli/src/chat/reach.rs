@@ -80,6 +80,7 @@ pub(super) async fn run<W: AsyncWrite + Unpin>(
         limits: podssh_relay::reverse::limits(),
         wire: Wire::Tls,
     };
+    crate::pair_offer::read(&part.relay, &trust).await;
     // Whether "tries again" was said since the last peer.
     let mut said = false;
     loop {

@@ -369,6 +369,7 @@ async fn serve(ready: Ready, err: &mut dyn Write) -> i32 {
     // Its expiry said before it comes, and the next pair taken at it (T-395);
     // the road's health from its own lines, for `podssh status` (T-1075).
     let (repair, expiry) = crate::node_expiry::watch(&label, &pair, stored, say.clone(), &trust);
+    crate::pair_offer::read(&pair.relay, &trust).await;
     let road_say = crate::node_health::pair_say(&label, say.clone());
     let mut config = NodeConfig {
         pair,

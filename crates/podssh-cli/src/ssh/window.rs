@@ -54,8 +54,16 @@ fn of(kind: Kind, relay: bool, layer: bool) -> Road {
 /// `opts` with the cap of `road`.
 pub fn on(opts: &Options, road: Road) -> Options {
     let mut opts = opts.clone();
-    opts.window_cap = road.cap();
+    opts.window_cap = cap(road);
     opts
+}
+
+/// The most SSH window on `road`: on the pair's, what its relay published.
+pub fn cap(road: Road) -> u32 {
+    match road {
+        Road::Pair => crate::pair_offer::ssh_cap(),
+        road => road.cap(),
+    }
 }
 
 #[cfg(test)]

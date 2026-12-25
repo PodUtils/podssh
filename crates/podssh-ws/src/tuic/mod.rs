@@ -148,8 +148,8 @@ pub async fn open(server: &Server, host: &str, port: u16, dial: &Dial<'_>) -> Re
     let roots = crate::tls::roots_for(dial.trust).map_err(|e| TuicError::Quic(format!("QUIC's TLS: {e}")))?;
     let alpn: Vec<&[u8]> = server.alpn.iter().map(|a| a.as_bytes()).collect();
     let provider = Arc::new(crate::crypto::provider());
-    let tls =
-        pod_quic::connect::tls(provider, Arc::new(roots.roots), &alpn, None).map_err(|f| TuicError::Quic(f.to_string()))?;
+    let tls = pod_quic::connect::tls(provider, Arc::new(roots.roots), &alpn, None)
+        .map_err(|f| TuicError::Quic(f.to_string()))?;
     let endpoint = pod_quic::endpoint::system(addr.is_ipv6()).map_err(|f| TuicError::Quic(f.chain()))?;
     // QUIC's keepalive beside TUIC's heartbeat: a server that takes no
     // datagram still sees the connection alive.
