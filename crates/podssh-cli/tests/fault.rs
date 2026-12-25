@@ -28,7 +28,7 @@ fn a_fault_in_a_thread_ends_each_command() {
     let port = silent.local_addr().unwrap().port().to_string();
     for words in [
         &["ssh", "--direct", "-F", "none", "-p", &port, "nobody@127.0.0.1", "true"][..],
-        &["cp", "--direct", "-P", &port, "/etc/hostname", "nobody@127.0.0.1:x"],
+        &["cp", "--timeout", "60s", "--direct", "-P", &port, "/etc/hostname", "nobody@127.0.0.1:x"],
         &["mux", "exec", "--home", &home, "m1", "sleep 60"],
     ] {
         let mut cmd = Command::new(PROGRAM);

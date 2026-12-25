@@ -148,13 +148,20 @@ async fn carry(at: &Found, host: &str, ask: Exec, stdin: bool, tell: &mpsc::Send
         match end {
             Ok(end) => return end,
             Err(_) if again => tokio::time::sleep(Duration::from_millis(50)).await,
-            Err(end) => return end,
+            Err(end) => return *end,
         }
     }
 }
 
 /// How much of the input is kept for a second try.
 const KEEP: usize = 4 << 20;
+
+fn keep(kept: &mut Option<Vec<u8>>, frame: &[u8]) {
+    match kept {
+        Some(all) if all.len() + frame.len() <= KEEP => all.extend(frame),
+        _ => *kept = None,
+    }
+}
 
 /// One try of [`carry`]: an error is an end of the stream before the command
 /// was sent. `kept` holds what went so far, and nothing once a second try
@@ -165,34 +172,30 @@ async fn attempt(
     input: &mut Option<mpsc::Receiver<Vec<u8>>>,
     kept: &mut Option<Vec<u8>>,
     tell: &mpsc::Sender<Event>,
-) -> Result<End, End> {
+) -> Result<End, Box<End>> {
     let stream = match reach(at, host).await {
         Ok(stream) => stream,
         Err(failed) => return Ok(End::failed(failed, false)),
     };
     let (mut rd, mut wr) = tokio::io::split(stream);
     if let Err(e) = wr.write_all(kept.as_deref().unwrap_or_default()).await {
-        return Err(End::failed(Failed::none(host, &format!("{at}: {}", podssh_ws::text::said(&e))), false));
+        return Err(Box::new(End::failed(Failed::none(host, &format!("{at}: {}", podssh_ws::text::said(&e))), false)));
     }
     let kept = std::cell::RefCell::new(kept);
     let up = async {
-        if let Some(pieces) = input.as_mut() {
-            loop {
-                let data = pieces.recv().await;
-                let frame = match &data {
-                    Some(data) => frame::encode(Kind::Stdin, data),
-                    None => frame::encode(Kind::StdinEof, &[]),
-                };
-                // Kept before it goes: a write that fails loses nothing.
-                let mut kept = kept.borrow_mut();
-                match kept.as_mut() {
-                    Some(all) if all.len() + frame.len() <= KEEP => all.extend(&frame),
-                    _ => **kept = None,
-                }
-                drop(kept);
-                if wr.write_all(&frame).await.is_err() || data.is_none() {
-                    break;
-                }
+        while let Some(pieces) = input.as_mut() {
+            let data = pieces.recv().await;
+            let frame = match &data {
+                Some(data) => frame::encode(Kind::Stdin, data),
+                None => frame::encode(Kind::StdinEof, &[]),
+            };
+            // Kept before it goes: a write that fails loses nothing.
+            keep(&mut kept.borrow_mut(), &frame);
+            if data.is_none() {
+                *input = None;
+            }
+            if wr.write_all(&frame).await.is_err() {
+                break;
             }
         }
         std::future::pending::<()>().await
@@ -239,7 +242,7 @@ async fn attempt(
                 None => return Ok(End::failed(Failed::of(no_protocol(host, at), EXIT_FAILURE), sent)),
             },
             Ok(_) if !replied && !sent => {
-                return Err(End::failed(Failed::of(no_protocol(host, at), EXIT_FAILURE), false));
+                return Err(Box::new(End::failed(Failed::of(no_protocol(host, at), EXIT_FAILURE), false)));
             }
             Ok(_) => {
                 let line = format!("the mux of {host} ended before the command's status");

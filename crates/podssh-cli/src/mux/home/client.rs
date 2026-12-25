@@ -214,13 +214,11 @@ async fn renew_guard(home: &Home) -> Done<()> {
     loop {
         match wire::ask(home, Who::Guard, &request, Duration::from_secs(5)).await {
             Ok(answer) if wire::yes(&answer) && answer["ends"] == false => return Ok(()),
-            Ok(answer) if wire::yes(&answer) || wire::unknown(&answer) => {
-                if wire::unknown(&answer) {
-                    // An older one that knows no change of its program: the
-                    // machines live without it.
-                    if let Some(record) = home.read_record(Who::Guard) {
-                        super::process::end_recorded(&record);
-                    }
+            // An older one that knows no change of its program: the machines
+            // live without it.
+            Ok(answer) if wire::unknown(&answer) => {
+                if let Some(record) = home.read_record(Who::Guard) {
+                    super::process::end_recorded(&record);
                 }
             }
             _ => {}

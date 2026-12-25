@@ -192,7 +192,8 @@ impl Machines {
                 }
             }
         }
-        for warm in ended.iter().filter_map(|served| served.warm.as_ref().ok()).cloned() {
+        for warm in ended.iter().filter_map(|served| served.warm.as_ref().ok()) {
+            let warm = warm.clone();
             tokio::spawn(async move { warm.end().await });
         }
     }
