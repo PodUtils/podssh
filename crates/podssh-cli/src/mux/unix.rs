@@ -12,6 +12,7 @@ use std::path::Path;
 use podssh_ssh::mux::client::{self, MuxClient, SessionRequest, Unreached};
 use podssh_ssh::{Log, LogLevel, EXIT_FAILURE};
 
+use super::frame::{self, Ended, Why};
 use super::{place, runs_already, runtime, say_no_mux, turn, MuxArgs, Spec, ASK_WAIT, NO_RUNTIME};
 use crate::pager::Tty;
 use crate::ssh::local_spec;
@@ -101,14 +102,44 @@ pub(super) fn master_args(args: &MuxArgs, path: &Path, persist: &str) -> crate::
     ssh.control_command = None;
     ssh.no_command = true;
     ssh.detach = true;
+    ssh.sessions_ahead = args.ahead;
     ssh.command.clear();
     ssh.options.insert(0, format!("ControlPersist={persist}"));
     ssh
 }
 
 /// `exec`: COMMAND through the master, with this process's stdin, stdout
-/// and stderr (`-n`: no stdin); its exit status, or 255.
-pub(super) fn exec(args: &MuxArgs, command: &str, _out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+/// and stderr (`-n`: no stdin); its exit status, or 255. With `--result`,
+/// how it ended goes to the file.
+pub(super) fn exec(args: &MuxArgs, command: &str, err: &mut dyn Write) -> i32 {
+    let code = through(args, command, err);
+    if let Some(file) = &args.result {
+        let (ended, sent) = ended(code, args.host());
+        super::outcome::write(file, &ended, sent, err);
+    }
+    code
+}
+
+/// How the client of the master ended, in the words of the engine's client:
+/// the end that it recorded, and whether the command was sent. The master
+/// gives a signal as 128 and its number alone.
+fn ended(code: i32, host: &str) -> (Ended, bool) {
+    let why = |text: String, word: &str| Some(Why::new(text, word, "retry"));
+    let ended = |lost, why| Ended { code, signal: None, lost, why };
+    match podssh_ssh::outcome::record().facts.end {
+        Some("shared") => (ended(false, None), true),
+        Some("no-status") => (ended(false, why("the session ended with no status".into(), frame::NO_STATUS)), true),
+        Some("terminated") => (ended(true, why("a signal ended podssh mux exec".into(), "interrupted")), true),
+        Some(_) => (ended(true, why(format!("the connection to {host} was lost"), "connection_lost")), true),
+        None => {
+            let running = place::find(host).is_some();
+            let word = if running { "internal" } else { "not_running" };
+            (ended(false, why(format!("the mux of {host} did not run the command"), word)), false)
+        }
+    }
+}
+
+fn through(args: &MuxArgs, command: &str, err: &mut dyn Write) -> i32 {
     let host = args.host();
     let Some(path) = place::find(host) else { return say_no_mux(host, "no socket", err) };
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };

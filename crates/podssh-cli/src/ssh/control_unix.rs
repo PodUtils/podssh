@@ -132,6 +132,8 @@ fn be_master(resolved: &mut Resolved, plan: &Plan, path: &Path, log: &Arc<Log>) 
         ask: matches!(plan.mode, Mode::Ask | Mode::AutoAsk),
         agent: opts.forward_agent != Agent::Off,
         host: opts.destination.host.clone(),
+        ahead: plan.ahead.unwrap_or(podssh_ssh::warm::sessions::AHEAD),
+        ahead_at_once: matches!(opts.request, Request::Nothing),
     };
     log.verbose(&format!("ControlMaster: listening on {shown}, mode 0600, for this user's programs only"));
     resolved.options.control = Some(ControlSlot::new(control));

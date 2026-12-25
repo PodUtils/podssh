@@ -12210,22 +12210,22 @@ podssh mux
   ssh -S does not work with it, and -t of exec is refused. With no mux of HOST
   there, the exit code is 69 in place of 255.
 
-  MORE THAN ONE AT ONCE: a mux of a home, and each mux on Windows, keeps 3
-  sessions open for the next commands. So a command goes out in one round trip
-  in place of two. --ahead N of start sets how many, from 0 to 8. No process
-  starts on the host for a session with no command. An open session counts for
-  the server's limit, MaxSessions of sshd. At that limit a command takes one of
-  the open ones, or waits for a session to end. exec then says each 5 s why it
-  waits. A server that opens no session at all is said at once (255).
+  MORE THAN ONE AT ONCE: a mux keeps 3 sessions open for the next commands. So
+  a command goes out in one round trip in place of two. --ahead N of start sets
+  how many, from 0 to 8. No process starts on the host for a session with no
+  command. An open session counts for the server's limit, MaxSessions of sshd.
+  At that limit a command takes one of the open ones, or waits for a session to
+  end. exec then says each 5 s why it waits. A server that opens no session at
+  all is said at once (255). On Unix with no home a command at the limit gets
+  the server's refusal (255), as from OpenSSH's master.
 
   THE RESULT OF EXEC: --result FILE writes one JSON object to FILE at the end,
-  under another name first, for a mux of a home and on Windows. sent says
-  whether the command was sent: false is that surely nothing ran. exit_code or
-  signal are the command's. lost is true when the connection was lost after it
-  was sent: it may still run. error, reason_code and kind (retry, refused or
-  usage) say why podssh failed. A field with no value is null. With no FILE at
-  the end, exec itself was killed. A directory that is missing gives 73 before
-  anything runs.
+  under another name first. sent says whether the command was sent: false is
+  that surely nothing ran. exit_code or signal are the command's. lost is true
+  when the connection was lost after it was sent: it may still run. error,
+  reason_code and kind (retry, refused or usage) say why podssh failed. A field
+  with no value is null. With no FILE at the end, exec itself was killed. A
+  directory that is missing gives 73 before anything runs.
 
   A PROGRAM AS THE WAY: with -o ProxyCommand=exec:PROGRAM the program has the
   name of its mux in PODSSH_MUX_MACHINE. The way is there once the first byte
@@ -12261,8 +12261,11 @@ podssh mux
         name this mux by a stable handle shared by aliases of the host.
     --control-persist yes|no|TIME
         start: how long the mux stays with no client, as ControlPersist: a time
-        such as 600, 10m or 1h30m; yes (the default) keeps it until stop or the
-        end of its connection, and no is the same.
+        such as 600, 10m or 1h30m; yes (the default) keeps it until stop, and
+        on Unix with no --home until the end of its connection; no is the same.
+    --no-reconnect
+        start: the mux ends with its connection; without it a mux of a home,
+        and each on Windows, makes a lost connection again.
     --home DIR
         the muxes of the installation at DIR, in place of this user's own:
         start makes the directory, and no two installations meet; also env

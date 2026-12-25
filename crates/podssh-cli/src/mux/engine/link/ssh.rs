@@ -12,7 +12,7 @@ mod wire;
 #[cfg(all(test, unix))]
 mod tests;
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -31,7 +31,7 @@ const GOODBYE: Duration = Duration::from_millis(500);
 /// How often a connection whose last hop can end alone is looked at.
 const LOOK: Duration = Duration::from_secs(1);
 /// How long the end's own words may come after the stream's end.
-const WORDS: Duration = Duration::from_millis(250);
+const WORDS: Duration = Duration::from_millis(50);
 /// russh's loop that waits this long for a reader here reads nothing of its
 /// stream: that is this side's silence, not the machine's.
 const HELD: Duration = Duration::from_millis(500);
@@ -61,22 +61,27 @@ impl Lines {
 /// Dials one machine: each way is a command line of `ssh`, resolved.
 pub(crate) struct SshDialer {
     ways: Vec<Resolved>,
+    /// A login worked: from then on nobody may be there to answer a question.
+    known: AtomicBool,
+    /// The last failure that the log said, so that a machine that is away for
+    /// a day is one line.
+    said: Mutex<String>,
 }
 
 impl SshDialer {
-    /// `ways`, the first one first; there is one at least. No question is
-    /// asked, as nobody is there to answer.
+    /// `ways`, the first one first; there is one at least. The questions of a
+    /// login (a password, a new host key) are asked until one worked, where
+    /// the options of the way allow it; what was answered is remembered.
     pub(crate) fn new(mut ways: Vec<Resolved>) -> SshDialer {
         for way in &mut ways {
             let options = &mut way.options;
-            options.set_batch_mode();
             options.remembered.get_or_insert_with(Default::default);
             options.keepalive_interval = None;
             for hop in &mut options.jump_options {
                 hop.keepalive_interval = None;
             }
         }
-        SshDialer { ways }
+        SshDialer { ways, known: AtomicBool::new(false), said: Mutex::default() }
     }
 }
 
@@ -107,7 +112,7 @@ impl Dialer for SshDialer {
 
     fn dial(&self, way: usize) -> BoxFuture<'_, Result<SshConn, DialFailed>> {
         let scope = Scope::new();
-        Box::pin(scope.clone().run(dial(&self.ways[way], scope)))
+        Box::pin(scope.clone().run(self.try_(way, scope)))
     }
 
     fn ways(&self) -> usize {
@@ -115,13 +120,43 @@ impl Dialer for SshDialer {
     }
 }
 
+impl SshDialer {
+    async fn try_(&self, way: usize, scope: Scope) -> Result<SshConn, DialFailed> {
+        let mut resolved = self.ways[way].clone();
+        if self.known.load(Ordering::SeqCst) {
+            resolved.options.set_batch_mode();
+        }
+        let lines = Lines::default();
+        let log = log_of(&resolved, &lines);
+        match dial(&resolved, scope, &log, lines).await {
+            Ok(conn) => {
+                self.known.store(true, Ordering::SeqCst);
+                self.said.lock().unwrap_or_else(PoisonError::into_inner).clear();
+                Ok(conn)
+            }
+            Err((failed, unsaid)) => {
+                let mut said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
+                if *said != failed.text {
+                    unsaid.iter().for_each(|line| log.error(line));
+                    said.clone_from(&failed.text);
+                }
+                Err(failed)
+            }
+        }
+    }
+}
+
+/// A failure, and its lines that no log has said yet, whole.
+type Failed = (DialFailed, Vec<String>);
+
 /// The road, then the login of each hop, as `job::far::connect` makes them,
 /// with the kind of each failure kept.
-async fn dial(resolved: &Resolved, scope: Scope) -> Result<SshConn, DialFailed> {
-    let lines = Lines::default();
-    let log = log_of(resolved, &lines);
+async fn dial(resolved: &Resolved, scope: Scope, log: &Arc<Log>, lines: Lines) -> Result<SshConn, Failed> {
     let started = Instant::now();
-    let reached = node_roads::reach_any(resolved, &log).await.map_err(|not| failed::road(not, lines.take()))?;
+    let reached = node_roads::reach_any(resolved, log).await.map_err(|not| {
+        let unsaid = not.lines.clone();
+        (failed::road(not, lines.take()), unsaid)
+    })?;
     let dialed = started.elapsed();
     let mut options = window::on(&resolved.options, window::road(&resolved.transport, &reached));
     options.direct_road |= reached.direct;
@@ -133,9 +168,10 @@ async fn dial(resolved: &Resolved, scope: Scope) -> Result<SshConn, DialFailed> 
     // A login that is given up leaves nothing behind that waits for a
     // silent server.
     let cut = Cut(wire.clone());
-    let hops = podssh_ssh::run::connect_hops(wire.watch(reached.stream), &options, &log)
-        .await
-        .map_err(|e| failed::login(e, &ends, lines.take()))?;
+    let hops = podssh_ssh::run::connect_hops(wire.watch(reached.stream), &options, log).await.map_err(|e| {
+        let unsaid = vec![podssh_ws::text::said(&e)];
+        (failed::login(e, &ends, lines.take()), unsaid)
+    })?;
     lines.take();
     let took = Took { dial: Some(dialed), login: Some(started.elapsed() - dialed) };
     Ok(SshConn {

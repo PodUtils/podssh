@@ -71,6 +71,10 @@ impl Open for Opener {
     fn close(session: Session) {
         drop(session);
     }
+
+    fn ended(&self) -> bool {
+        self.0.gone.load(SeqCst)
+    }
 }
 
 fn pool(limit: usize, ahead: usize) -> (Arc<Sessions<Opener>>, Arc<Server>) {
@@ -173,6 +177,33 @@ async fn a_refusal_with_none_open_is_said_at_once() {
     assert_eq!(sessions.counts().spares, 3, "ahead again after the quiet time");
 }
 
+/// A client that takes a refusal for its answer: an open session at once,
+/// the last one too, and at the limit the server's own words, in one flight.
+/// Those open ahead make no refusal that would not have been.
+#[tokio::test(start_paused = true)]
+async fn a_client_may_take_the_refusal_at_the_limit() {
+    for ahead in [0, 3] {
+        let (sessions, _server) = pool(5, ahead);
+        tokio::time::sleep(FLIGHT * 2).await;
+        let asks: Vec<_> = (0..7)
+            .map(|_| {
+                let sessions = sessions.clone();
+                tokio::spawn(async move {
+                    let asked = Instant::now();
+                    (sessions.get_or_refusal().await, asked.elapsed())
+                })
+            })
+            .collect();
+        let mut held = Vec::new();
+        for ask in asks {
+            let (got, took) = ask.await.unwrap();
+            assert!(took <= FLIGHT * 2, "{ahead} ahead: {took:?}");
+            held.push(got);
+        }
+        assert_eq!(held.iter().filter(|got| got.is_ok()).count(), 5, "{ahead} ahead");
+    }
+}
+
 /// A client that gives up leaves its place, and a session that was on its
 /// way to it serves the next.
 #[tokio::test(start_paused = true)]
@@ -200,6 +231,21 @@ async fn a_session_that_the_server_closed_is_not_given_out() {
         spare.closed.store(true, SeqCst);
     }
     assert_eq!(client(&sessions, FLIGHT).await.unwrap(), Ok(FLIGHT), "a new one was opened for it");
+}
+
+/// The end of the connection is heard through a session that waits open, with
+/// nobody asking for one.
+#[tokio::test(start_paused = true)]
+async fn an_open_session_hears_the_end_of_the_connection() {
+    let (sessions, server) = pool(10, 1);
+    tokio::time::sleep(FLIGHT * 2).await;
+    server.gone.store(true, SeqCst);
+    for spare in &sessions.shared.lock().spares {
+        spare.closed.store(true, SeqCst);
+    }
+    // The stand-in wakes nobody: a look does.
+    sessions.shared.look.notify_one();
+    tokio::time::timeout(FLIGHT, sessions.ended()).await.expect("the end was not heard");
 }
 
 /// The end of the connection: each client that waits hears it, and so does

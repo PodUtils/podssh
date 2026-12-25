@@ -121,6 +121,9 @@ pub struct Session {
     /// The step of the session's loop that awaits, and since when (podssh's
     /// patch, T-780).
     pub(crate) step: Step,
+    /// The channels whose reader took what held an adjust of the window back
+    /// (podssh's patch, vendor/patches/russh/).
+    pub(crate) window_wake: (UnboundedSender<ChannelId>, UnboundedReceiver<ChannelId>),
 }
 
 /// The step that the session's loop awaits in, and since when; none while it
@@ -1491,6 +1494,7 @@ impl Session {
             ext_info_count: 0,
             pending_auth_requests: 0,
             step: Step::default(),
+            window_wake: unbounded_channel(),
         }
     }
 
@@ -1681,6 +1685,11 @@ impl Session {
                             Ok(next) => self.handle_msg(next)?,
                             Err(_) => break
                         }
+                    }
+                }
+                Some(id) = self.window_wake.1.recv(), if !self.kex.active() => {
+                    if self.channels.contains_key(&id) {
+                        self.count_data(handler, id, &[])?;
                     }
                 }
                 msg = self.priority_receiver.recv(), if !self.kex.active() => {

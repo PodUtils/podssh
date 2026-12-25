@@ -1,0 +1,382 @@
+diff --git a/src/channels/mod.rs b/src/channels/mod.rs
+index 3c8a6259c..a7326889f 100644
+--- a/src/channels/mod.rs
++++ b/src/channels/mod.rs
+@@ -15,6 +15,10 @@ pub use channel_ref::ChannelRef;
+ mod channel_stream;
+ pub use channel_stream::ChannelStream;
+ 
++mod read_window;
++pub(crate) use read_window::ReadWindow;
++pub use read_window::WindowReader;
++
+ #[derive(Debug)]
+ #[non_exhaustive]
+ /// Possible messages that [Channel::wait] can receive.
+@@ -124,6 +128,9 @@ pub enum ChannelMsg {
+ pub(crate) struct WindowSizeRef {
+     value: Arc<Mutex<u32>>,
+     notifier: Arc<Notify>,
++    /// The other way's window, where the reader opens it (podssh's patch,
++    /// vendor/patches/russh/).
++    read: Arc<ReadWindow>,
+ }
+ 
+ impl WindowSizeRef {
+@@ -132,6 +139,7 @@ impl WindowSizeRef {
+         Self {
+             value: Arc::new(Mutex::new(initial)),
+             notifier,
++            read: Arc::default(),
+         }
+     }
+ 
+@@ -142,6 +150,10 @@ impl WindowSizeRef {
+         self.notifier.notify_one();
+     }
+ 
++    pub(crate) fn read(&self) -> &Arc<ReadWindow> {
++        &self.read
++    }
++
+     pub(crate) fn subscribe(&self) -> Arc<Notify> {
+         Arc::clone(&self.notifier)
+     }
+@@ -467,6 +479,18 @@ impl<T: From<(ChannelId, ChannelMsg)>> std::fmt::Debug for Channel<T> {
+     }
+ }
+ 
++impl Channel<crate::client::Msg> {
++    /// Open this channel's window as its reader takes the data, not as the
++    /// data arrives, from now to the channel's end (podssh's patch,
++    /// vendor/patches/russh/): a reader that stops then holds this channel
++    /// alone. Called before the first message is read; the reader then tells
++    /// [`WindowReader::took`] of each byte. The reader must still empty the
++    /// channel's queue, into a buffer of its own that holds a window.
++    pub fn window_on_read(&self) -> WindowReader {
++        WindowReader::mark(self.write_half.window_size.read().clone())
++    }
++}
++
+ impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> Channel<S> {
+     pub(crate) fn new(
+         id: ChannelId,
+diff --git a/src/channels/read_window.rs b/src/channels/read_window.rs
+new file mode 100644
+index 000000000..cdd5a60b2
+--- /dev/null
++++ b/src/channels/read_window.rs
+@@ -0,0 +1,85 @@
++//! A client channel whose window opens as its reader takes the data, not as
++//! the data arrives (podssh's patch, vendor/patches/russh/). russh's client
++//! adjusts a window at each data message, read or not: a reader that stops
++//! is held only by the channel's queue, and past it the session's loop
++//! waits, and with it each other channel of the connection.
++//!
++//! The bytes that wait for the reader count as still in the window: the
++//! handler's `window_target` and `window_low` rule as before, and a reader
++//! that keeps up sees the window of before. An adjust that such bytes held
++//! back goes out once the reader took enough of them: it wakes the loop for
++//! that, once for each adjust.
++
++use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
++use std::sync::{Arc, OnceLock};
++
++use tokio::sync::mpsc::UnboundedSender;
++
++use crate::ChannelId;
++
++/// The count of one channel, shared by its reader and the session's loop.
++#[derive(Debug, Default)]
++pub(crate) struct ReadWindow {
++    on_read: AtomicBool,
++    /// Every byte that came, counted from the channel's open, so that a
++    /// channel can be marked while its first bytes come.
++    arrived: AtomicU64,
++    taken: AtomicU64,
++    /// The loop held an adjust back until fewer bytes than this wait; 0
++    /// while none is held.
++    wake_at: AtomicU64,
++    /// Where the reader says so.
++    wake: OnceLock<(UnboundedSender<ChannelId>, ChannelId)>,
++}
++
++impl ReadWindow {
++    /// `bytes` came on the channel.
++    pub(crate) fn arrived(&self, bytes: usize) {
++        self.arrived.fetch_add(bytes as u64, SeqCst);
++    }
++
++    /// The bytes that wait for the reader; 0 for a channel not marked.
++    pub(crate) fn unread(&self) -> u32 {
++        if !self.on_read.load(SeqCst) {
++            return 0;
++        }
++        let taken = self.taken.load(SeqCst);
++        let unread = self.arrived.load(SeqCst).saturating_sub(taken);
++        u32::try_from(unread).unwrap_or(u32::MAX)
++    }
++
++    /// Ask the reader to wake the loop once fewer than `below` bytes wait.
++    /// True when that is so already, and the loop goes on itself.
++    pub(crate) fn hold(&self, below: u32, id: ChannelId, wake: &UnboundedSender<ChannelId>) -> bool {
++        self.wake.get_or_init(|| (wake.clone(), id));
++        self.wake_at.store(u64::from(below), SeqCst);
++        self.unread() < below && self.wake_at.swap(0, SeqCst) != 0
++    }
++}
++
++/// The reader's side of a channel whose window opens as the reader takes the
++/// data ([`Channel::window_on_read`](super::Channel::window_on_read)).
++#[derive(Clone, Debug)]
++pub struct WindowReader(pub(super) Arc<ReadWindow>);
++
++impl WindowReader {
++    pub(crate) fn mark(window: Arc<ReadWindow>) -> Self {
++        window.on_read.store(true, SeqCst);
++        WindowReader(window)
++    }
++
++    /// The reader is done with `bytes` of the channel's data or extended
++    /// data. Each byte must be counted once: one that never is keeps its
++    /// place in the window.
++    pub fn took(&self, bytes: usize) {
++        self.0.taken.fetch_add(bytes as u64, SeqCst);
++        let below = self.0.wake_at.load(SeqCst);
++        if below != 0
++            && u64::from(self.0.unread()) < below
++            && self.0.wake_at.swap(0, SeqCst) != 0
++            && let Some((wake, id)) = self.0.wake.get()
++        {
++            let _ = wake.send(*id);
++        }
++    }
++}
+diff --git a/src/client/encrypted.rs b/src/client/encrypted.rs
+index dd59a8ed0..2a517daa5 100644
+--- a/src/client/encrypted.rs
++++ b/src/client/encrypted.rs
+@@ -643,21 +643,7 @@ impl Session {
+                 if !self.common.is_established_channel(channel_num) {
+                     return Ok(());
+                 }
+-                // The handler's target of this channel's window, asked at
+-                // each message (podssh's patch, vendor/patches/russh/).
+-                let target = window_target(client, channel_num, self.common.config.window_size);
+-                // And the room left under which it goes back to the target.
+-                let low = window_low(client, channel_num, target);
+-                #[allow(clippy::collapsible_if)]
+-                if let Some(ref mut enc) = self.common.encrypted {
+-                    if enc.adjust_window_size_below(channel_num, &data, target, low)? {
+-                        let next_window =
+-                            client.adjust_window(channel_num, self.target_window_size);
+-                        if next_window > 0 {
+-                            self.target_window_size = next_window
+-                        }
+-                    }
+-                }
++                self.count_data(client, channel_num, &data)?;
+ 
+                 // Which wait holds the loop, if one does (podssh's patch, T-780).
+                 if let Some(chan) = self.channels.get(&channel_num) {
+@@ -677,18 +663,7 @@ impl Session {
+                 if !self.common.is_established_channel(channel_num) {
+                     return Ok(());
+                 }
+-                let target = window_target(client, channel_num, self.common.config.window_size);
+-                let low = window_low(client, channel_num, target);
+-                #[allow(clippy::collapsible_if)]
+-                if let Some(ref mut enc) = self.common.encrypted {
+-                    if enc.adjust_window_size_below(channel_num, &data, target, low)? {
+-                        let next_window =
+-                            client.adjust_window(channel_num, self.target_window_size);
+-                        if next_window > 0 {
+-                            self.target_window_size = next_window
+-                        }
+-                    }
+-                }
++                self.count_data(client, channel_num, &data)?;
+ 
+                 if let Some(chan) = self.channels.get(&channel_num) {
+                     self.step.at_channel("the queue of a channel, with its CHANNEL_EXTENDED_DATA", channel_num);
+@@ -1812,6 +1787,58 @@ impl Encrypted {
+     }
+ }
+ 
++impl Session {
++    /// Count `data` against `channel`'s window, and adjust the window where
++    /// it is due; no data where the reader took what held an adjust back.
++    pub(crate) fn count_data<H: Handler>(
++        &mut self,
++        client: &mut H,
++        channel: ChannelId,
++        data: &[u8],
++    ) -> Result<(), crate::Error> {
++        // The handler's target of this channel's window, asked at
++        // each message (podssh's patch, vendor/patches/russh/).
++        let target = window_target(client, channel, self.common.config.window_size);
++        // And the room left under which it goes back to the target.
++        let low = window_low(client, channel, target);
++        let Some(ref mut enc) = self.common.encrypted else {
++            return Ok(());
++        };
++        // What waits for the reader counts as still in the window, where the
++        // reader opens it (a later patch); 0 for each other channel.
++        let read = self.channels.get(&channel).map(|c| c.window_size().read().clone());
++        let unread = read.as_ref().map_or(0, |read| {
++            read.arrived(data.len());
++            read.unread()
++        });
++        let mut adjusted = enc.adjust_window_size_below(
++            channel,
++            data,
++            target.saturating_sub(unread),
++            low.saturating_sub(unread),
++        )?;
++        if let Some(read) = read.filter(|_| !adjusted && unread > 0) {
++            let left = enc.sender_window_size(channel) as u32;
++            if left < low && read.hold(low - left, channel, &self.window_wake.0) {
++                let unread = read.unread();
++                adjusted = enc.adjust_window_size_below(
++                    channel,
++                    &[],
++                    target.saturating_sub(unread),
++                    low.saturating_sub(unread),
++                )?;
++            }
++        }
++        if adjusted {
++            let next_window = client.adjust_window(channel, self.target_window_size);
++            if next_window > 0 {
++                self.target_window_size = next_window
++            }
++        }
++        Ok(())
++    }
++}
++
+ /// The target of `channel`'s window, as the handler gives it now (podssh's
+ /// patch, vendor/patches/russh/); 0 keeps the configured one. russh used the
+ /// configured window alone, and the target that `adjust_window` returns was
+diff --git a/src/client/mod.rs b/src/client/mod.rs
+index 416d919c2..f93779149 100644
+--- a/src/client/mod.rs
++++ b/src/client/mod.rs
+@@ -121,6 +121,9 @@ pub struct Session {
+     /// The step of the session's loop that awaits, and since when (podssh's
+     /// patch, T-780).
+     pub(crate) step: Step,
++    /// The channels whose reader took what held an adjust of the window back
++    /// (podssh's patch, vendor/patches/russh/).
++    pub(crate) window_wake: (UnboundedSender<ChannelId>, UnboundedReceiver<ChannelId>),
+ }
+ 
+ /// The step that the session's loop awaits in, and since when; none while it
+@@ -1491,6 +1494,7 @@ impl Session {
+             ext_info_count: 0,
+             pending_auth_requests: 0,
+             step: Step::default(),
++            window_wake: unbounded_channel(),
+         }
+     }
+ 
+@@ -1683,6 +1687,11 @@ impl Session {
+                         }
+                     }
+                 }
++                Some(id) = self.window_wake.1.recv(), if !self.kex.active() => {
++                    if self.channels.contains_key(&id) {
++                        self.count_data(handler, id, &[])?;
++                    }
++                }
+                 msg = self.priority_receiver.recv(), if !self.kex.active() => {
+                     match msg {
+                         Some(msg) => self.handle_msg(msg)?,
+diff --git a/src/client/window_target.rs b/src/client/window_target.rs
+index 4949653eb..b34c90dbd 100644
+--- a/src/client/window_target.rs
++++ b/src/client/window_target.rs
+@@ -249,3 +249,70 @@ async fn stderr_is_adjusted_under_the_same_room() {
+     session.process_packet(&mut handler, &extended(id, 2 * KIB)).await.unwrap();
+     assert_eq!(adjusts(&mut session), vec![(40 + id.0, 6 * KIB)]);
+ }
++
++/// A marked channel of `window` bytes, its queue and its reader.
++fn read_on(session: &mut Session, window: u32) -> (ChannelId, crate::WindowReader, tokio::sync::mpsc::Receiver<crate::ChannelMsg>) {
++    let id = open(session, window);
++    let (queue, queued) = tokio::sync::mpsc::channel(100);
++    let channel = crate::channels::ChannelRef::new(queue);
++    let reader = crate::WindowReader::mark(channel.window_size().read().clone());
++    session.channels.insert(id, channel);
++    (id, reader, queued)
++}
++
++/// The channels that woke the loop, counted again as the loop does it.
++fn woken(session: &mut Session, handler: &mut Targets) -> Vec<ChannelId> {
++    let mut ids = Vec::new();
++    while let Ok(id) = session.window_wake.1.try_recv() {
++        session.count_data(handler, id, &[]).unwrap();
++        ids.push(id);
++    }
++    ids
++}
++
++#[tokio::test]
++async fn a_reader_that_stops_gets_no_window_until_it_reads() {
++    let (mut session, _, _ends) = with_channel(64 * KIB);
++    let (id, reader, _queued) = read_on(&mut session, 64 * KIB);
++    let mut handler = Targets::default();
++    handler.of.insert(id, 64 * KIB);
++    for _ in 0..4 {
++        session.process_packet(&mut handler, &data(id, 8 * KIB)).await.unwrap();
++        session.process_packet(&mut handler, &extended(id, 8 * KIB)).await.unwrap();
++    }
++    assert_eq!(adjusts(&mut session), vec![], "a whole window came, and none of it was read");
++    // Half of it read leaves the room at half the target: not under it yet.
++    reader.took(32 * KIB as usize);
++    assert_eq!(woken(&mut session, &mut handler), vec![]);
++    reader.took(8 * KIB as usize);
++    assert_eq!(woken(&mut session, &mut handler), vec![id]);
++    // 24 KiB wait still, and stay in the count of the window.
++    assert_eq!(adjusts(&mut session), vec![(40 + id.0, 40 * KIB)]);
++    reader.took(24 * KIB as usize);
++    assert_eq!(woken(&mut session, &mut handler), vec![], "one adjust wakes the loop once");
++    assert_eq!(handler.heard, 1);
++}
++
++#[tokio::test]
++async fn a_reader_that_keeps_up_has_the_window_of_one_that_is_not_marked() {
++    let (mut session, plain, _ends) = with_channel(64 * KIB);
++    let (id, reader, _queued) = read_on(&mut session, 64 * KIB);
++    let mut handler = Targets::default();
++    for channel in [plain, id] {
++        handler.of.insert(channel, 64 * KIB);
++        handler.low.insert(channel, 48 * KIB);
++    }
++    let mut seen = [Vec::new(), Vec::new()];
++    for _ in 0..40 {
++        for (at, channel) in [plain, id].into_iter().enumerate() {
++            session.process_packet(&mut handler, &data(channel, 4 * KIB)).await.unwrap();
++            if channel == id {
++                reader.took(4 * KIB as usize);
++                woken(&mut session, &mut handler);
++            }
++            seen[at].push(adjusts(&mut session).into_iter().map(|(_, bytes)| bytes).collect::<Vec<_>>());
++        }
++    }
++    assert_eq!(seen[0], seen[1]);
++    assert!(seen[0].iter().filter(|a| !a.is_empty()).count() >= 7, "{seen:?}");
++}
+diff --git a/src/lib_inner.rs b/src/lib_inner.rs
+index e94a45d2f..1316fee5a 100644
+--- a/src/lib_inner.rs
++++ b/src/lib_inner.rs
+@@ -58,7 +58,7 @@ macro_rules! push_packet {
+ }
+ 
+ mod channels;
+-pub use channels::{Channel, ChannelMsg, ChannelReadHalf, ChannelStream, ChannelWriteHalf};
++pub use channels::{Channel, ChannelMsg, ChannelReadHalf, ChannelStream, ChannelWriteHalf, WindowReader};
+ 
+ mod parsing;
+ mod session;

@@ -15,6 +15,10 @@ pub use channel_ref::ChannelRef;
 mod channel_stream;
 pub use channel_stream::ChannelStream;
 
+mod read_window;
+pub(crate) use read_window::ReadWindow;
+pub use read_window::WindowReader;
+
 #[derive(Debug)]
 #[non_exhaustive]
 /// Possible messages that [Channel::wait] can receive.
@@ -124,6 +128,9 @@ pub enum ChannelMsg {
 pub(crate) struct WindowSizeRef {
     value: Arc<Mutex<u32>>,
     notifier: Arc<Notify>,
+    /// The other way's window, where the reader opens it (podssh's patch,
+    /// vendor/patches/russh/).
+    read: Arc<ReadWindow>,
 }
 
 impl WindowSizeRef {
@@ -132,6 +139,7 @@ impl WindowSizeRef {
         Self {
             value: Arc::new(Mutex::new(initial)),
             notifier,
+            read: Arc::default(),
         }
     }
 
@@ -140,6 +148,10 @@ impl WindowSizeRef {
         *value = value.saturating_add(amount);
         drop(value);
         self.notifier.notify_one();
+    }
+
+    pub(crate) fn read(&self) -> &Arc<ReadWindow> {
+        &self.read
     }
 
     pub(crate) fn subscribe(&self) -> Arc<Notify> {
@@ -464,6 +476,18 @@ impl<T: From<(ChannelId, ChannelMsg)>> std::fmt::Debug for Channel<T> {
         f.debug_struct("Channel")
             .field("id", &self.write_half.id)
             .finish()
+    }
+}
+
+impl Channel<crate::client::Msg> {
+    /// Open this channel's window as its reader takes the data, not as the
+    /// data arrives, from now to the channel's end (podssh's patch,
+    /// vendor/patches/russh/): a reader that stops then holds this channel
+    /// alone. Called before the first message is read; the reader then tells
+    /// [`WindowReader::took`] of each byte. The reader must still empty the
+    /// channel's queue, into a buffer of its own that holds a window.
+    pub fn window_on_read(&self) -> WindowReader {
+        WindowReader::mark(self.write_half.window_size.read().clone())
     }
 }
 

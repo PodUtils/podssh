@@ -110,7 +110,7 @@ pub(super) fn opened(body: &[u8], host: &str, binding: Option<&Binding>) -> Resu
     };
     let op = frame::parse_request(guarded["request"].to_string().as_bytes());
     let admitted = match (guarded.get("key"), guarded.get("destination"), binding) {
-        (Some(Value::Null), Some(Value::Null), _) => matches!(op, Ok(Op::Check)),
+        (Some(Value::Null), Some(Value::Null), _) => matches!(op, Ok(Op::Check | Op::Status)),
         (Some(Value::String(key)), Some(Value::Null), None) => key == host,
         (Some(Value::String(key)), Some(Value::Null), Some(b)) => key == host && b.admits(key, None),
         (Some(Value::String(key)), Some(Value::String(to)), Some(b)) => key == host && b.admits(key, Some(to)),

@@ -188,6 +188,9 @@ pub struct Exec {
     /// The client knows the kinds past [`Kind::Exit`].
     pub told: bool,
     pub pty: Option<Pty>,
+    /// How many seconds it may wait to be sent; with none, as long as it
+    /// takes.
+    pub within: Option<u64>,
 }
 
 /// What a client asks of the daemon.
@@ -195,6 +198,8 @@ pub struct Exec {
 pub enum Op {
     /// Whether it runs: its pid.
     Check,
+    /// The machine's row of the JSON contract.
+    Status,
     /// The daemon ends, and its connection.
     Stop,
     /// A command on the host, through the daemon's connection.
@@ -203,8 +208,7 @@ pub enum Op {
     Forward { add: bool, spec: Spec },
 }
 
-/// The request's line, as version 1 sends it.
-#[cfg(test)]
+/// The request's line.
 pub fn request(op: &Op) -> Vec<u8> {
     request_value(op).to_string().into_bytes()
 }
@@ -212,6 +216,7 @@ pub fn request(op: &Op) -> Vec<u8> {
 pub fn request_value(op: &Op) -> Value {
     match op {
         Op::Check => json!({"schema": SCHEMA, "op": "check"}),
+        Op::Status => json!({"schema": SCHEMA, "op": "status"}),
         Op::Stop => json!({"schema": SCHEMA, "op": "stop"}),
         Op::Exec(exec) => {
             let mut value = json!({"schema": SCHEMA, "op": "exec", "command": exec.command});
@@ -220,6 +225,9 @@ pub fn request_value(op: &Op) -> Value {
             }
             if let Some(pty) = &exec.pty {
                 value["pty"] = json!({"term": pty.term, "size": pty.size, "modes": pty.modes});
+            }
+            if let Some(within) = exec.within {
+                value["within"] = within.into();
             }
             value
         }
@@ -244,12 +252,14 @@ pub fn parse_request(bytes: &[u8]) -> Result<Op, String> {
     let op = text("op").ok_or("a request with no op")?;
     match op.as_str() {
         "check" => Ok(Op::Check),
+        "status" => Ok(Op::Status),
         "stop" => Ok(Op::Stop),
         "exec" => match text("command") {
             Some(command) if !command.is_empty() => {
                 let told = value.get("told").and_then(Value::as_bool).unwrap_or(false);
                 let pty = value.get("pty").map(parse_pty).transpose()?;
-                Ok(Op::Exec(Exec { command, told, pty }))
+                let within = value.get("within").and_then(Value::as_u64);
+                Ok(Op::Exec(Exec { command, told, pty, within }))
             }
             _ => Err("exec with no command".into()),
         },
@@ -296,6 +306,10 @@ pub struct Why {
     /// `retry`, `refused` or `usage`.
     pub kind: String,
 }
+
+/// The word of a session that the server closed with no status. It has no
+/// line on stderr, as ssh says none.
+pub const NO_STATUS: &str = "no_status";
 
 impl Why {
     pub fn new(text: impl Into<String>, code: &str, kind: &str) -> Why {

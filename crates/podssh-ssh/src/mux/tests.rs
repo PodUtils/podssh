@@ -191,6 +191,8 @@ pub(super) fn control(scratch: &Scratch, persist: Persist, binder: Option<Binder
         ask: false,
         agent: false,
         host: "mux.test".into(),
+        ahead: 3,
+        ahead_at_once: false,
     }
 }
 

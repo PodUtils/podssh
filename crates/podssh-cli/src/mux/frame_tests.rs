@@ -9,12 +9,14 @@ use super::*;
 fn each_request_goes_and_comes_back_whole() {
     for op in [
         Op::Check,
+        Op::Status,
         Op::Stop,
         Op::Exec(Exec { command: "uname -a; echo 'é'".into(), ..Exec::default() }),
         Op::Exec(Exec {
             command: "top".into(),
             told: true,
             pty: Some(Pty { term: "xterm".into(), size: [80, 24, 0, 0], modes: vec![(1, 3), (128, 38400)] }),
+            within: Some(5),
         }),
         Op::Forward { add: true, spec: Spec::Local("8080:db:5432".into()) },
         Op::Forward { add: false, spec: Spec::Dynamic("1080".into()) },
