@@ -63,7 +63,7 @@ fn a_killed_connection_ends_its_command_and_the_next_one_runs() {
         let back = k.exec(&["-n", &k.host, "echo back"], b"");
         took.push(begun.elapsed());
         if begun.elapsed() > Duration::from_secs(1) {
-            eprintln!("round {n} took {:?}: {:?}, {}", begun.elapsed(), text(&back.stderr), row(&k));
+            eprintln!("round {n} took {:?}: {:?}, {}", begun.elapsed(), text(&back.stderr), k.row());
         }
         assert_eq!(text(&back.stdout), "back\n", "round {n}: {}", text(&back.stderr));
         let lost = waited(lost, "the lost command");
@@ -93,7 +93,7 @@ fn a_connection_that_stands_still_keeps_its_command() {
     // A session waits open there, so this one goes out at once, and is never
     // sent a second time.
     let early = k.mux(&["exec", "-n", &k.host, "echo early"]).spawn().unwrap();
-    until("new commands have a connection", || row(&k)["connections"] == 2 && row(&k)["state"] == "up");
+    until("new commands have a connection", || k.row()["connections"] == 2 && k.row()["state"] == "up");
     eprintln!("new commands had a connection after {:?}", stopped.elapsed());
     assert!(stopped.elapsed() < Duration::from_secs(8), "{:?}", stopped.elapsed());
     let mut beside = 0;
@@ -110,8 +110,8 @@ fn a_connection_that_stands_still_keeps_its_command() {
     assert!(beside > 10, "{beside} commands beside it");
     let early = waited(early, "the early command");
     assert_eq!((early.status.code(), text(&early.stdout)), (Some(0), "early\n".into()), "{}", text(&early.stderr));
-    until("one connection is left", || row(&k)["connections"] == 1);
-    assert_eq!(row(&k)["drops"], 0);
+    until("one connection is left", || k.row()["connections"] == 1);
+    assert_eq!(k.row()["drops"], 0);
 }
 
 /// A command waits for a machine that is away as long as it takes, or for
@@ -123,7 +123,7 @@ fn a_command_waits_for_a_machine_that_is_away() {
     let sshd = server(&k);
     k.stop_server();
     signal(sshd, libc::SIGKILL);
-    until("the loss is seen", || row(&k)["state"] != "up");
+    until("the loss is seen", || k.row()["state"] != "up");
     let result = k.dir.join("late.json");
     let words = ["-n", "-o", "ConnectTimeout=3", "--result", result.to_str().unwrap(), &k.host, "true"];
     let begun = Instant::now();
@@ -139,7 +139,7 @@ fn a_command_waits_for_a_machine_that_is_away() {
     k.start_server();
     let out = waited(waits, "the command that waits");
     assert_eq!(text(&out.stdout), "here\n", "{}", text(&out.stderr));
-    let row = row(&k);
+    let row = k.row();
     assert_eq!((&row["state"], &row["drops"]), (&"up".into(), &1.into()), "{row}");
 }
 
@@ -178,11 +178,11 @@ fn a_break_of_45_s_loses_no_command() {
     let slow = running(&k, "slow", "for i in 1 2 3 4 5 6; do echo $i; sleep 10; done; echo end");
     let broken = Break::begin(k.port);
     let begun = Instant::now();
-    until("the silence is seen", || row(&k)["state"] == "silent");
+    until("the silence is seen", || k.row()["state"] == "silent");
     let seen = begun.elapsed();
     let waits = k.mux(&["exec", "-n", &k.host, "echo meanwhile"]).spawn().unwrap();
     std::thread::sleep(Duration::from_secs(45).saturating_sub(begun.elapsed()));
-    let before = row(&k);
+    let before = k.row();
     drop(broken);
     let back = Instant::now();
     let out = waited(waits, "the command that waits");
@@ -191,22 +191,8 @@ fn a_break_of_45_s_loses_no_command() {
     assert!(text(&out.stderr).contains("waiting for box"), "{}", text(&out.stderr));
     let slow = waited(slow, "the slow command");
     assert_eq!(text(&slow.stdout), "1\n2\n3\n4\n5\n6\nend\n", "{}", text(&slow.stderr));
-    assert_eq!((slow.status.code(), &row(&k)["drops"]), (Some(0), &0.into()));
+    assert_eq!((slow.status.code(), &k.row()["drops"]), (Some(0), &0.into()));
     eprintln!("silent after {seen:?}; the waiting command ran {back:?} after the end of the break; before it: {before}");
-}
-
-/// The machine's row, as `status` gives it on the local stream.
-fn row(k: &Kit) -> serde_json::Value {
-    use std::io::{Read, Write};
-    let mut stream = std::os::unix::net::UnixStream::connect(k.socket()).unwrap();
-    let body = br#"{"schema":1,"op":"status"}"#;
-    let mut frame = vec![1];
-    frame.extend_from_slice(&(body.len() as u32).to_be_bytes());
-    frame.extend_from_slice(body);
-    stream.write_all(&frame).unwrap();
-    let mut reply = Vec::new();
-    stream.read_to_end(&mut reply).unwrap();
-    serde_json::from_slice(&reply[5..]).unwrap()
 }
 
 /// `-L` of `start` and of `forward add` serve over the next connection, a

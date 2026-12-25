@@ -109,7 +109,7 @@ impl Warm {
         let bind = ways.first().map_or(Bind { gateway_ports: false, unlink: false }, bind_of);
         let set = Mutex::new((settings.clone(), pin(&ways)));
         let name = settings.name.clone();
-        let link = Link::start(Warmer { ssh: SshDialer::new(ways), ahead }, settings, slots);
+        let link = Link::start(Warmer { ssh: SshDialer::new(ways), ahead, far: Arc::default() }, settings, slots);
         let pool = Arc::new(Pool::new(link, &name, &log));
         let watched = pool.clone();
         let routes = tokio::spawn(async move { follow_routes(&watched.link).await }).abort_handle();
@@ -179,7 +179,9 @@ impl Warm {
     pub(in crate::mux) fn row(&self) -> Map<String, Value> {
         let set = self.set.lock().unwrap_or_else(PoisonError::into_inner);
         let (settings, host_key) = (&set.0, set.1.as_deref());
-        status::row(&self.state(), &status::Facts { name: &self.name, settings, host_key, counts: self.pool.counts() })
+        let mut state = self.state();
+        state.connections += self.pool.inner_connections();
+        status::row(&state, &status::Facts { name: &self.name, settings, host_key, counts: self.pool.counts() })
     }
 
     /// Other settings from now on ([`Link::change`]).
@@ -187,7 +189,8 @@ impl Warm {
     pub(in crate::mux) fn change(&self, ways: Vec<Resolved>, settings: Settings, drop_now: bool) {
         *self.set.lock().unwrap_or_else(PoisonError::into_inner) = (settings.clone(), pin(&ways));
         self.pool.link.set(settings);
-        self.pool.link.change(Warmer { ssh: SshDialer::new(ways), ahead: self.ahead }, drop_now);
+        let warmer = Warmer { ssh: SshDialer::new(ways), ahead: self.ahead, far: Arc::default() };
+        self.pool.link.change(warmer, drop_now);
     }
 
     /// Make no new connection ([`Link::retire`]).

@@ -17,7 +17,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use podssh_ssh::outcome::Scope;
-use podssh_ssh::{Connection, Log, LogLevel, RelayStatus};
+use podssh_ssh::{Connection, Log, LogLevel, Options, RelayStatus};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time::Instant;
 
 use self::wire::{Cut, Wire};
@@ -200,6 +201,7 @@ async fn dial(resolved: &Resolved, scope: Scope, log: &Arc<Log>, lines: Lines) -
         (failed::login(e, &ends, lines.take()), unsaid)
     })?;
     lines.take();
+    let inside = inside_options(&options);
     let took = Took { dial: Some(dialed), login: Some(started.elapsed() - dialed) };
     Ok(SshConn {
         hops: Arc::new(hops),
@@ -210,7 +212,23 @@ async fn dial(resolved: &Resolved, scope: Scope, log: &Arc<Log>, lines: Lines) -
         ends,
         took,
         work: Arc::default(),
+        inside,
     })
+}
+
+/// The options of a login to the same server over a channel of this
+/// connection: the same user, keys and pinned host key, and nothing that was
+/// asked for this connection alone.
+fn inside_options(options: &Options) -> Options {
+    let mut inside = options.clone();
+    inside.jump.clear();
+    inside.jump_options.clear();
+    inside.remote_forwards.clear();
+    inside.local_forwards.clear();
+    inside.destination.tls = false;
+    inside.road = None;
+    inside.set_batch_mode();
+    inside
 }
 
 /// What a road says of its end beside the SSH client's words.
@@ -233,6 +251,7 @@ pub(crate) struct SshConn {
     ends: Ends,
     took: Took,
     work: Arc<AtomicUsize>,
+    inside: Options,
 }
 
 /// Work that runs on a connection, until it is dropped.
@@ -255,6 +274,34 @@ impl SshConn {
     /// connection.
     pub(crate) fn scope(&self) -> &Scope {
         &self.scope
+    }
+
+    /// Log in to the same server once more over `stream`, a way to it through
+    /// this connection. No log says a failure.
+    pub(crate) async fn inside<S>(&self, stream: S) -> Result<SshConn, DialFailed>
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        let scope = Scope::new();
+        let (lines, options) = (Lines::default(), &self.inside);
+        let heard = lines.clone();
+        let log = Arc::new(Log::new(LogLevel::Quiet).heard_by(move |level, line| heard.hear(level, line)));
+        let ends = Ends { relay: None, proxy: None, target: self.ends.target.clone() };
+        let wire = Wire::new();
+        let cut = Cut(wire.clone());
+        let hops = scope.run(podssh_ssh::run::connect_hops(wire.watch(stream), options, &log)).await;
+        let hops = hops.map_err(|e| failed::login(e, &ends, lines.take()))?;
+        Ok(SshConn {
+            hops: Arc::new(hops),
+            cut: Mutex::new(Some(cut)),
+            wire,
+            scope,
+            lines,
+            ends,
+            took: Took::default(),
+            work: Arc::default(),
+            inside: options.clone(),
+        })
     }
 
     /// Count one command or stream, from before its channel is opened.

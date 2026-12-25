@@ -16,6 +16,7 @@
 
 mod exec;
 mod forwards;
+mod inner;
 #[allow(dead_code)] // The process of a home uses the rest.
 pub(in crate::mux) mod link;
 mod pool;
