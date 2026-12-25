@@ -263,7 +263,7 @@ async fn stderr_is_adjusted_under_the_same_room() {
 fn reader(session: &mut Session, id: ChannelId) -> crate::channels::ChannelReadHalf {
     let (sender, receiver) = crate::channels::queue(100);
     session.channels.insert(id, crate::channels::ChannelRef::new(sender));
-    crate::channels::ChannelReadHalf { receiver, id, reads: session.reads_sender.clone(), unreported: 0 }
+    crate::channels::ChannelReadHalf { receiver, id, reads: session.reads_sender.clone(), unreported: 0, by_reader: Default::default() }
 }
 
 /// Read one message, and let the session hear of it, as its loop does.
@@ -325,4 +325,88 @@ async fn a_channel_that_is_read_opens_under_its_room() {
         }
         assert_eq!((read, handler.granted), (first, first * 8 * KIB), "a room of {low}");
     }
+}
+
+/// A reader of `id` that says itself what it is done with, as
+/// `Channel::window_on_read` makes one, and its read half.
+fn marked(session: &mut Session, id: ChannelId) -> (crate::channels::ChannelReadHalf, crate::WindowReader) {
+    let half = reader(session, id);
+    // Only for its write half: the read half that goes tells no loop.
+    let (sender, _) = tokio::sync::mpsc::channel(1);
+    let elsewhere = tokio::sync::mpsc::unbounded_channel().0;
+    let (_, write_half) = crate::Channel::<super::Msg>::new(id, sender, 0, 0, 1, elsewhere).0.split();
+    let channel = crate::Channel { read_half: half, write_half };
+    let taken = channel.window_on_read();
+    (channel.split().0, taken)
+}
+
+/// What the loop does with the reads that it was told of.
+fn told(session: &mut Session, handler: &mut Targets) -> usize {
+    let mut n = 0;
+    while let Ok((channel, bytes)) = session.reads_receiver.try_recv() {
+        session.window_read(handler, channel, bytes).unwrap();
+        n += 1;
+    }
+    n
+}
+
+#[tokio::test]
+async fn a_reader_that_stops_gets_no_window_until_it_reads() {
+    let (mut session, id, _ends) = with_channel(64 * KIB);
+    let (mut half, taken) = marked(&mut session, id);
+    let mut handler = Targets::default();
+    handler.of.insert(id, 64 * KIB);
+    handler.low.insert(id, 32 * KIB);
+    let mut kept = 0;
+    for _ in 0..4 {
+        session.process_packet(&mut handler, &data(id, 8 * KIB)).await.unwrap();
+        session.process_packet(&mut handler, &extended(id, 8 * KIB)).await.unwrap();
+        for _ in 0..2 {
+            match half.wait().await {
+                Some(crate::ChannelMsg::Data { data } | crate::ChannelMsg::ExtendedData { data, .. }) => kept += data.len(),
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+    assert_eq!(kept, 64 * KIB as usize);
+    assert_eq!(told(&mut session, &mut handler), 0, "taken out of the channel, and only kept");
+    // Half of it done leaves the room at half the target: not under it yet.
+    taken.took(32 * KIB as usize);
+    assert_eq!((told(&mut session, &mut handler), adjusts(&mut session)), (1, vec![]));
+    taken.took(8 * KIB as usize);
+    told(&mut session, &mut handler);
+    // 24 KiB wait still, and stay in the count of the window.
+    assert_eq!(adjusts(&mut session), vec![(40 + id.0, 40 * KIB)]);
+    taken.took(24 * KIB as usize);
+    told(&mut session, &mut handler);
+    assert_eq!((adjusts(&mut session), handler.heard), (vec![], 1));
+}
+
+#[tokio::test]
+async fn a_reader_that_keeps_up_has_the_window_of_one_that_is_not_marked() {
+    let (mut session, plain, _ends) = with_channel(64 * KIB);
+    let id = open(&mut session, 64 * KIB);
+    let mut unmarked = reader(&mut session, plain);
+    let (mut half, taken) = marked(&mut session, id);
+    let mut handler = Targets::default();
+    for channel in [plain, id] {
+        handler.of.insert(channel, 64 * KIB);
+        handler.low.insert(channel, 48 * KIB);
+    }
+    let mut seen = [Vec::new(), Vec::new()];
+    for _ in 0..40 {
+        for (at, channel) in [plain, id].into_iter().enumerate() {
+            session.process_packet(&mut handler, &data(channel, 4 * KIB)).await.unwrap();
+            if channel == id {
+                read_one(&mut session, &mut handler, &mut half).await;
+                taken.took(4 * KIB as usize);
+                told(&mut session, &mut handler);
+            } else {
+                read_one(&mut session, &mut handler, &mut unmarked).await;
+            }
+            seen[at].push(adjusts(&mut session).into_iter().map(|(_, bytes)| bytes).collect::<Vec<_>>());
+        }
+    }
+    assert_eq!(seen[0], seen[1]);
+    assert!(seen[0].iter().filter(|a| !a.is_empty()).count() >= 7, "{seen:?}");
 }

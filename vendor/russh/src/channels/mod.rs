@@ -19,6 +19,9 @@ pub(crate) use queue::{QueueReceiver, queue};
 mod channel_stream;
 pub use channel_stream::ChannelStream;
 
+mod read_window;
+pub use read_window::WindowReader;
+
 #[derive(Debug)]
 #[non_exhaustive]
 /// Possible messages that [Channel::wait] can receive.
@@ -160,6 +163,9 @@ pub struct ChannelReadHalf {
     pub(crate) reads: UnboundedSender<ReadEvent>,
     /// Bytes read and not reported to the session yet
     pub(crate) unreported: u32,
+    /// A [`WindowReader`] reports them, not this half (podssh's patch,
+    /// vendor/patches/russh/)
+    pub(crate) by_reader: std::sync::atomic::AtomicBool,
 }
 
 /// Reads are reported to the session in batches of this size, or sooner when
@@ -192,7 +198,9 @@ impl ChannelReadHalf {
 
     pub(crate) fn poll_recv(&mut self, cx: &mut Context<'_>) -> Poll<Option<ChannelMsg>> {
         let msg = ready!(self.receiver.poll_recv(cx));
-        if let Some(ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. }) = &msg {
+        if let Some(ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. }) = &msg
+            && !*self.by_reader.get_mut()
+        {
             self.unreported = self.unreported.saturating_add(data.len() as u32);
         }
         if self.unreported > 0
@@ -505,6 +513,23 @@ impl<T: From<(ChannelId, ChannelMsg)>> std::fmt::Debug for Channel<T> {
     }
 }
 
+impl Channel<crate::client::Msg> {
+    /// Open this channel's window as its reader is done with the data, from
+    /// now to the channel's end (podssh's patch, vendor/patches/russh/): a
+    /// reader that keeps what it cannot pass on then gets no more than a
+    /// window of it. Called before the first message is read; the reader then
+    /// tells [`WindowReader::took`] of each byte.
+    pub fn window_on_read(&self) -> WindowReader {
+        self.read_half
+            .by_reader
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        WindowReader {
+            id: self.read_half.id,
+            reads: self.read_half.reads.clone(),
+        }
+    }
+}
+
 impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> Channel<S> {
     pub(crate) fn new(
         id: ChannelId,
@@ -521,6 +546,7 @@ impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> Channel<S> {
             id,
             reads,
             unreported: 0,
+            by_reader: Default::default(),
         };
         let write_half = ChannelWriteHalf {
             id,

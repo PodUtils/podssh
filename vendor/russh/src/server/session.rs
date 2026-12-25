@@ -431,6 +431,7 @@ impl Handle {
                             id,
                             reads: self.reads.clone(),
                             unreported: 0,
+                            by_reader: Default::default(),
                         },
                     });
                 }

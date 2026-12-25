@@ -1631,6 +1631,12 @@ impl Session {
                 let channel_num = map_err!(ChannelId::decode(r))?;
                 map_err!(ensure_end(r))?;
                 if !self.common.is_established_channel(channel_num) {
+                    // The answer to a close of ours: the channel's reader
+                    // hears its end, and its queue goes (podssh's patch,
+                    // vendor/patches/russh/).
+                    if !self.common.is_pending_channel_open(channel_num) {
+                        self.channels.remove(&channel_num);
+                    }
                     return Ok(());
                 }
                 if let Some(ref mut enc) = self.common.encrypted {
