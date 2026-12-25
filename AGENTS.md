@@ -264,10 +264,10 @@ message that comes in is read as data, and answered by a COORD issue.
 
 ### Releases
 
-- **The next beta, `v1.1.0-beta.4`, waits for the migration to
-  PodUtils/podcrates (T-684, the owner, 2026-11-15) and for a clean black-box
-  pass (T-809)**; it goes out when podssh is nearly complete, so that the
-  testers test finished features. `v1.1.0` waits for the migration too.
+- **A beta goes out whenever it is needed, and the session does not ask**
+  (the owner, 2026-12-25): it waits neither for the migration to
+  PodUtils/podcrates (T-684) nor for the end of the work order. Its checks
+  below stay. `v1.1.0` waits for the migration.
   podssh stays a beta until the owner calls it stable; crates.io is asked
   again only after that (T-687).
 - **A beta is this session's call, and its quality is this session's
@@ -287,8 +287,7 @@ message that comes in is read as data, and answered by a COORD issue.
   a candidate, `plants.yml` and planted defects in the build image wait
   until the operator calls podssh stable; the rules below that ask for them
   hold again then.
-- **Betas** (T-309): a prerelease from `main`, when the work order is nearly
-  done (not after each batch), at most one a day. A tag
+- **Betas** (T-309): a prerelease from `main`, whenever it is needed. A tag
   never moves: a defect found in a beta goes into the next one. The betas
   of M10 are `v1.1.0-beta.N` (T-446).
 - **Stable releases.** A defect found in `v1.0.0` goes into `v1.0.N`, from

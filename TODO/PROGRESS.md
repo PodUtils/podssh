@@ -144,8 +144,8 @@ operator interrupts it.
    behind them ("Parked open work") starts as its condition says. T-328 (a real export of FinalShell and of Termius) and
    T-376 (the operator's throwaway cloud accounts for the live run of the roads of `iap://` and `eice://`) wait for inputs
    that only the operator has. T-672 (TLS tickets kept across runs) waits for a release of rustls that lets a client write one.
-8. The next beta goes out when podssh is nearly complete and the migration is done (T-446, T-684; the operator, 2026-11-11 and
-   2026-11-15). It waits for T-809 too (after podnet's QA round, PodUtils/podnet#649): error-path rows in the lane and a
+8. A beta goes out whenever it is needed (the owner, 2026-12-25), and waits for no migration. It waits for T-809
+   (after podnet's QA round, PodUtils/podnet#649): error-path rows in the lane and a
    black-box pass with the documents alone, before any beta is called ready for testers. The findings of the first black-box
    pass are each fixed before the beta.
 
@@ -158,7 +158,7 @@ operator interrupts it.
 3. Exit, routes, share and funnel: done.
 4. The public carriers of Q65 to Q78 and what their research filed: done but for T-740 (Bare servers as a hop, blocked) and T-499 (parked). The DNS carrier (Q107) and its form over DNS over HTTPS
    are done.
-5. T-446: the next beta `v1.1.0-beta.N` when podssh is nearly complete, and `v1.1.0` at the end, once the migration is
+5. T-446: a beta `v1.1.0-beta.N` whenever it is needed, and `v1.1.0` at the end, once the migration is
    done.
 
 ## Parked open work
