@@ -75,7 +75,7 @@ fn join(at: &str, host: &str) -> Result<std::io::Result<connect::End>, Failed> {
         return Ok(Err(std::io::Error::other("no runtime")));
     };
     let done = runtime.block_on(async {
-        let mut say = |line: String| eprintln!("podssh mux: {line}");
+        let mut say = |line: String| podssh_ssh::err_line!("podssh mux: {line}");
         let stream = client::reach(at, host, &mut client::Patience::new(host, None), &mut say).await?;
         Ok(connect::stdio(stream).await)
     });

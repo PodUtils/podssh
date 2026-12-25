@@ -105,7 +105,9 @@ mod tests {
         assert_eq!(Home::find(&one).unwrap_err().kind(), io::ErrorKind::NotFound);
         let made = Home::make(&one).unwrap();
         assert!(made.run().is_dir());
-        assert_eq!(Home::find(&base.join("two/../one")).ok(), None, "a name through a directory that is missing");
+        // Windows takes the `..` out of a name before it looks.
+        let through = Home::find(&base.join("two/../one")).ok();
+        assert_eq!(through.is_none(), cfg!(unix), "a name through a directory that is missing");
         let other = Home::make(&two).unwrap();
         assert_eq!(Home::find(&two.join("..").join("one")).unwrap(), made);
         let site = |home: &Home| place(&Site::Home(home.clone()), "example.org").unwrap();
