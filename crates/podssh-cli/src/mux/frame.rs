@@ -204,8 +204,14 @@ pub enum Op {
     Stop,
     /// A command on the host, through the daemon's connection.
     Exec(Exec),
-    /// A forward of `-L` or `-D` opened (`add`) or closed.
+    /// A forward opened (`add`) or closed. A `-L` or `-D` that cannot listen
+    /// is refused and forgotten.
     Forward { add: bool, spec: Spec },
+    /// A standing tunnel added or removed: one that cannot listen yet is kept
+    /// and asked for again.
+    Tunnel { add: bool, spec: Spec },
+    /// The row of each tunnel.
+    Tunnels,
 }
 
 /// The request's line.
@@ -227,12 +233,19 @@ pub fn request(op: &Op) -> Vec<u8> {
             }
             value
         }
-        Op::Forward { add, spec } => {
+        Op::Tunnels => json!({"schema": SCHEMA, "op": "tunnels"}),
+        Op::Forward { add, spec } | Op::Tunnel { add, spec } => {
             let (flag, given) = match spec {
                 Spec::Local(s) => ("L", s),
                 Spec::Dynamic(s) => ("D", s),
+                Spec::Remote(s) => ("R", s),
             };
-            let op = if *add { "forward-add" } else { "forward-rm" };
+            let op = match (op, *add) {
+                (Op::Tunnel { .. }, true) => "tunnel-add",
+                (Op::Tunnel { .. }, false) => "tunnel-remove",
+                (_, true) => "forward-add",
+                (_, false) => "forward-rm",
+            };
             json!({"schema": SCHEMA, "op": op, "flag": flag, "spec": given})
         }
     };
@@ -260,14 +273,19 @@ pub fn parse_request(bytes: &[u8]) -> Result<Op, String> {
             }
             _ => Err("exec with no command".into()),
         },
-        "forward-add" | "forward-rm" => {
+        "tunnels" => Ok(Op::Tunnels),
+        "forward-add" | "forward-rm" | "tunnel-add" | "tunnel-remove" => {
             let spec = text("spec").ok_or("a forward with no spec")?;
             let spec = match text("flag").as_deref() {
                 Some("L") => Spec::Local(spec),
                 Some("D") => Spec::Dynamic(spec),
-                _ => return Err("a forward that is neither -L nor -D".into()),
+                Some("R") => Spec::Remote(spec),
+                _ => return Err("a forward that is neither -R, -L nor -D".into()),
             };
-            Ok(Op::Forward { add: op == "forward-add", spec })
+            Ok(match op.as_str() {
+                "tunnel-add" | "tunnel-remove" => Op::Tunnel { add: op == "tunnel-add", spec },
+                _ => Op::Forward { add: op == "forward-add", spec },
+            })
         }
         other => Err(format!("no op {other:?}")),
     }

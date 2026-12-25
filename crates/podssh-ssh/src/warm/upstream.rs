@@ -69,6 +69,8 @@ pub struct Arrival {
     pub port: u32,
     /// Where it came from; empty for a socket path.
     pub from: (String, u32),
+    /// Held to the end of the stream: the connection has work until then.
+    pub work: Box<dyn Send>,
 }
 
 /// Takes each connection of a listener. It is called inside the loop of the

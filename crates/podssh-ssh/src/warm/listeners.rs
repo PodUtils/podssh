@@ -42,7 +42,7 @@ impl At {
     /// Whether no other listener can be at `other` while one is here. Two
     /// addresses of one port can differ and still both be bound; the server
     /// says so where they are in each other's way.
-    fn meets(&self, other: &At) -> bool {
+    pub fn meets(&self, other: &At) -> bool {
         match (self, other) {
             (At::Port(a, p), At::Port(b, q)) => {
                 *p != 0 && p == q && (a == b || each(a) || each(b) || (loopback(a) && loopback(b)))
@@ -270,7 +270,7 @@ impl Listeners {
         from: (&str, u32),
         reply: ChannelOpenHandle,
     ) -> Option<ChannelOpenHandle> {
-        let arrival = Arrival { channel, reply, port, from: (from.0.to_string(), from.1) };
+        let arrival = Arrival { channel, reply, port, from: (from.0.to_string(), from.1), work: Box::new(()) };
         let sink = {
             let mut state = self.state();
             match on_port(&state.held, address, port) {
@@ -299,7 +299,7 @@ impl Listeners {
             held.map(|h| h.sink.clone())
         };
         let Some(sink) = sink else { return Some(reply) };
-        sink(Arrival { channel, reply, port: 0, from: Default::default() });
+        sink(Arrival { channel, reply, port: 0, from: Default::default(), work: Box::new(()) });
         None
     }
 

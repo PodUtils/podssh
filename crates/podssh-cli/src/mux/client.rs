@@ -226,6 +226,21 @@ pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, err: &mut dyn Writ
     asked(args, &Op::Forward { add, spec: spec.clone() }, err, |_, _| 0)
 }
 
+/// `forward list`: a line for each: `-R SPEC`, where it stands, its open and
+/// all its connections, and what went wrong last; a tab between.
+pub(super) fn forwards(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    asked(args, &Op::Tunnels, err, |_, reply| {
+        for row in reply.get("tunnels").and_then(Value::as_array).into_iter().flatten() {
+            let text = |name: &str| podssh_ws::text::one_line(row[name].as_str().unwrap_or("-"));
+            let count = |name: &str| row[name].as_u64().unwrap_or_default();
+            let (open, total) = (count("connections_open"), count("connections_total"));
+            let (kind, spec, state, error) = (text("kind"), text("spec"), text("state"), text("last_error"));
+            let _ = writeln!(out, "-{kind} {spec}\t{state}\t{open}\t{total}\t{error}");
+        }
+        0
+    })
+}
+
 /// `check`: `running`, the engine's pid and its place on stdout.
 pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     asked(args, &Op::Check, err, |at, reply| {

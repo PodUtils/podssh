@@ -65,6 +65,8 @@ pub enum Spec {
     Local(String),
     /// `-D SPEC`.
     Dynamic(String),
+    /// `-R SPEC`.
+    Remote(String),
 }
 
 /// `mux`'s command line as parsed.
@@ -162,6 +164,8 @@ pub(crate) enum Ask {
     Start,
     Exec(String),
     Forward { add: bool, spec: Spec },
+    /// `forward list`.
+    Forwards,
     Check,
     Stop,
     List,
@@ -169,6 +173,9 @@ pub(crate) enum Ask {
 
 /// Run `podssh mux`; the process exit code.
 pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    if args.subcommand.as_deref() == Some("helper") {
+        return helper(args.word.as_deref(), out, err);
+    }
     let mut args = args.clone();
     let ask = match check(&mut args) {
         Ok(ask) => ask,
@@ -179,7 +186,7 @@ pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -
     // -q to the master, which says what it says itself.
     let mut sink = std::io::sink();
     let err: &mut dyn Write = if args.ssh.quiet > 0 && ask != Ask::Start { &mut sink } else { err };
-    if matches!(ask, Ask::Forward { add: true, .. }) {
+    if matches!(ask, Ask::Forward { add: true, spec: Spec::Local(_) | Spec::Dynamic(_) }) {
         if let Err(refusal) = crate::pipe::listen::allowed() {
             return refusal.report("mux", err);
         }
@@ -193,6 +200,20 @@ pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -
     act(&args, ask, tty, out, err)
 }
 
+/// `mux helper`, which a mux runs on its machine where the sshd there forbids
+/// forwards: they go over the stdin and stdout of this run. No command for a
+/// person, so the help does not name it.
+fn helper(word: Option<&str>, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    if word == Some("probe") {
+        let _ = writeln!(out, "{}", podssh_ssh::warm::helper::far::probe());
+        return 0;
+    }
+    let Some(runtime) = runtime(err) else { return NO_RUNTIME };
+    runtime.block_on(podssh_ssh::warm::helper::far::serve(tokio::io::stdin(), tokio::io::stdout()));
+    runtime.shutdown_background();
+    0
+}
+
 /// Through the engine: each mux of Windows, and each mux of a home.
 #[cfg(any(unix, windows))]
 fn act(args: &MuxArgs, ask: Ask, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
@@ -202,6 +223,8 @@ fn act(args: &MuxArgs, ask: Ask, tty: Tty, out: &mut dyn Write, err: &mut dyn Wr
             Ask::Start => unix::start(args, tty, out, err),
             Ask::Exec(command) => unix::exec(args, &command, out, err),
             Ask::Forward { add, spec } => unix::forward(args, add, &spec, out, err),
+            // `check` refused it: the control master keeps no such list.
+            Ask::Forwards => crate::exitmap::sysexits::EX_USAGE,
             Ask::Check => unix::check(args, out, err),
             Ask::Stop => unix::stop(args, err),
             Ask::List => unix::list(out, err),
@@ -211,6 +234,7 @@ fn act(args: &MuxArgs, ask: Ask, tty: Tty, out: &mut dyn Write, err: &mut dyn Wr
         Ask::Start => client::start(args, tty, out, err),
         Ask::Exec(command) => client::exec(args, &command, out, err),
         Ask::Forward { add, spec } => client::forward(args, add, &spec, err),
+        Ask::Forwards => client::forwards(args, out, err),
         Ask::Check => client::check(args, out, err),
         Ask::Stop => client::stop(args, err),
         Ask::List => client::list(args, out, err),
@@ -235,13 +259,14 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
         args.within = connect_timeout(&mut args.ssh)?;
     }
     let ssh = &args.ssh;
-    let forwards = !ssh.local_forwards.is_empty() || !ssh.dynamic_forwards.is_empty();
+    let forwards =
+        ![&ssh.local_forwards, &ssh.dynamic_forwards, &ssh.remote_forwards].iter().all(|specs| specs.is_empty());
     for (given, flag, takes) in [
         (args.control_persist.is_some(), "--control-persist", &["start"][..]),
         (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", &["start"][..]),
         (args.result.is_some(), "--result", &["exec"][..]),
         (args.no_reconnect, "--no-reconnect", &["start"][..]),
-        (forwards, "-L and -D", &["start", "forward"][..]),
+        (forwards, "-R, -L and -D", &["start", "forward"][..]),
         (ssh.tty > 0, "-t", &["exec"][..]),
         (ssh.stdin_null, "-n", &["exec"][..]),
         (connection_flags(ssh), "a connection flag", &["start"][..]),
@@ -289,22 +314,33 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
             let add = match word.as_deref() {
                 Some("add") => true,
                 Some("rm") => false,
-                _ => return Err("forward takes add or rm: podssh mux forward add|rm -L SPEC HOST".into()),
+                Some("list") => {
+                    let host = second.filter(|_| rest.is_empty() && !forwards);
+                    args.ssh.destination = Some(host.ok_or("give the host alone: podssh mux forward list HOST")?);
+                    return match args.engine() {
+                        true => Ok(Ask::Forwards),
+                        false => Err("forward list is for a mux of a home on this system: give --home DIR".into()),
+                    };
+                }
+                _ => return Err("forward takes add, rm or list: podssh mux forward add|rm -R SPEC HOST".into()),
             };
-            let host = second.ok_or_else(|| usage("add|rm -L SPEC HOST"))?;
+            let host = second.ok_or_else(|| usage("add|rm -R SPEC HOST"))?;
             if !rest.is_empty() {
                 return Err("forward takes add or rm, the forward and the host, and nothing after".into());
             }
-            let spec = match (ssh.local_forwards.as_slice(), ssh.dynamic_forwards.as_slice()) {
-                ([one], []) => Spec::Local(one.clone()),
-                ([], [one]) => Spec::Dynamic(one.clone()),
-                _ => return Err("forward takes one forward: -L SPEC or -D SPEC".into()),
+            let given = (ssh.local_forwards.as_slice(), ssh.dynamic_forwards.as_slice(), ssh.remote_forwards.as_slice());
+            let spec = match given {
+                ([one], [], []) => Spec::Local(one.clone()),
+                ([], [one], []) => Spec::Dynamic(one.clone()),
+                ([], [], [one]) => Spec::Remote(one.clone()),
+                _ => return Err("forward takes one forward: -R SPEC, -L SPEC or -D SPEC".into()),
             };
             // The spec is read here, so a bad one is refused before any
-            // connection, with the words of -L and -D.
+            // connection, with the words of -R, -L and -D.
             match &spec {
-                Spec::Local(s) => crate::ssh::local_spec::local(s)?,
-                Spec::Dynamic(s) => crate::ssh::local_spec::dynamic(s)?,
+                Spec::Local(s) => drop(crate::ssh::local_spec::local(s)?),
+                Spec::Dynamic(s) => drop(crate::ssh::local_spec::dynamic(s)?),
+                Spec::Remote(s) => drop(crate::ssh::forward::parse_remote(s)?),
             };
             (host, Ask::Forward { add, spec })
         }
@@ -361,6 +397,7 @@ fn connection_flags(ssh: &SshArgs) -> bool {
     given.quiet = 0;
     given.local_forwards.clear();
     given.dynamic_forwards.clear();
+    given.remote_forwards.clear();
     given.tty = 0;
     given.stdin_null = false;
     given != SshArgs::default()
@@ -376,6 +413,7 @@ pub(crate) fn runs_already(args: &MuxArgs, pid: impl std::fmt::Display, ran: Opt
     let ssh = &args.ssh;
     let mut not_taken: Vec<String> = ssh.local_forwards.iter().map(|s| format!("-L {s}")).collect();
     not_taken.extend(ssh.dynamic_forwards.iter().map(|s| format!("-D {s}")));
+    not_taken.extend(ssh.remote_forwards.iter().map(|s| format!("-R {s}")));
     if let Some(persist) = &args.control_persist {
         not_taken.push(format!("--control-persist {persist}"));
     }
@@ -395,10 +433,12 @@ pub(crate) fn runs_already(args: &MuxArgs, pid: impl std::fmt::Display, ran: Opt
     }
     let mut line = format!("podssh mux: the mux of {host} runs already (pid {pid})");
     if !not_taken.is_empty() {
-        let forwards = !ssh.local_forwards.is_empty() || !ssh.dynamic_forwards.is_empty();
+        let flag = [(&ssh.local_forwards, "-L"), (&ssh.dynamic_forwards, "-D"), (&ssh.remote_forwards, "-R")]
+            .into_iter()
+            .find_map(|(specs, flag)| (!specs.is_empty()).then_some(flag));
         line.push_str(&format!("; it keeps those of its own start and took none of {}", not_taken.join(", ")));
-        if forwards {
-            line.push_str(&format!(": podssh mux forward add -L SPEC {host} adds a forward to it"));
+        if let Some(flag) = flag {
+            line.push_str(&format!(": podssh mux forward add {flag} SPEC {host} adds a forward to it"));
         }
         if let Some(port) = new_port {
             let kept = ran_port.map_or("the port of its own start".to_string(), |p| format!("port {p}"));

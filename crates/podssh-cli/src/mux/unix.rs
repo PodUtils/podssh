@@ -130,16 +130,17 @@ pub(super) fn exec(args: &MuxArgs, command: &str, _out: &mut dyn Write, err: &mu
     code
 }
 
-/// `forward add` and `rm`: `-O forward` and `-O cancel` of one `-L` or
-/// `-D`, which the master serves on its own connection.
+/// `forward add` and `rm`: `-O forward` and `-O cancel` of one `-L`,
+/// `-D` or `-R`, which the master serves on its own connection.
 pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let host = args.host();
     let read = match spec {
-        Spec::Local(s) => local_spec::local(s),
-        Spec::Dynamic(s) => local_spec::dynamic(s),
+        Spec::Local(s) => local_spec::local(s).map(|spec| crate::ssh::control::fwd_of(&spec)),
+        Spec::Dynamic(s) => local_spec::dynamic(s).map(|spec| crate::ssh::control::fwd_of(&spec)),
+        Spec::Remote(s) => crate::ssh::forward::parse_remote(s).map(|forward| crate::ssh::control::remote_fwd(&forward)),
     };
     let fwd = match read {
-        Ok(spec) => crate::ssh::control::fwd_of(&spec),
+        Ok(fwd) => fwd,
         Err(why) => return crate::relay_settings::Refusal::usage(why).report("mux", err),
     };
     let Some(path) = place::find(host) else { return say_no_mux(host, "no socket", err) };

@@ -24,6 +24,8 @@ pub const MUX_FLAGS: &[FlagRow] = &[
         "start, forward add and rm: a local forward, [bind_address:]port:host:hostport, as podssh ssh -L; the mux serves it on its connection", None),
     row(Some('D'), "dynamic-forward", Some("SPEC"), FlagKind::Supported,
         "start, forward add and rm: a SOCKS proxy on [bind_address:]port, as podssh ssh -D", None),
+    row(Some('R'), "forward-remote", Some("SPEC"), FlagKind::Supported,
+        "start, forward add and rm: a remote forward, [bind_address:]port:host:hostport, as podssh ssh -R; a mux of a home asks for it again after each break, and until its port is free", None),
     row(Some('t'), "force-tty", None, FlagKind::Supported,
         "exec: ask for a pty for the command (on Unix; a mux on Windows carries no pty)", None),
     row(Some('n'), "stdin-null", None, FlagKind::Supported,

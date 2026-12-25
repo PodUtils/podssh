@@ -260,7 +260,7 @@ pub fn fwd_of(spec: &LocalSpec) -> Fwd {
 /// A forward of `-R` as OpenSSH's client sends it to a master: a path on
 /// either side is the port `PORT_STREAMLOCAL`, and SOCKS has no host and
 /// the port 0 (T-365).
-fn remote_fwd(forward: &RemoteForward) -> Fwd {
+pub fn remote_fwd(forward: &RemoteForward) -> Fwd {
     let (listen_host, listen_port) = match &forward.listen {
         podssh_ssh::RemoteListen::Port { bind, port } => (bind.clone().unwrap_or_default(), u32::from(*port)),
         podssh_ssh::RemoteListen::Path(path) => (path.clone(), PORT_STREAMLOCAL),
