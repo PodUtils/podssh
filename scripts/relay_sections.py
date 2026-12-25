@@ -7,6 +7,7 @@ scripts/relay-spec-agree.py asks both for one verdict.
 
 from __future__ import annotations
 
+import copy
 import re
 from typing import Callable
 
@@ -53,6 +54,20 @@ def locate(lines: list[str], hint: int, section: str, holds: Callable[[str], boo
         if holds(lines[number - 1]):
             return number
     raise ValueError(f"no line of its section {section!r} (lines {first}-{last}) carries {what}; {reads}")
+
+
+def hints_moved(facts: dict, moved: list[dict]) -> dict:
+    """`facts` with each hint at the line where `moved` found its fact, so that
+    the plant of a moved line holds after the relay added lines of its own."""
+    facts = copy.deepcopy(facts)
+    for entry in moved:
+        named = [f for f in facts["facts"] if f["id"] == entry["fact"]]
+        for relation in (r for r in facts["relations"] if r["id"] == entry["fact"]):
+            named += [relation["src"], relation["dst"]]
+        for hint in named:
+            if int(hint["line"]) == entry["from"]:
+                hint["line"] = entry["to"]
+    return facts
 
 
 def plant_moved_line(lines: list[str]) -> list[str]:
