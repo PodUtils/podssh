@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PINNED = ROOT / "crates" / "podssh-probe" / "tests" / "spec" / "relay-spec-2026-10-03-r2.txt"
+PINNED = ROOT / "crates" / "podssh-probe" / "tests" / "spec" / "relay-spec-2026-12-25-r1.txt"
 SCRIPT = ROOT / "scripts" / "check-relay-spec.py"
 # The plant of crates/podssh-probe/tests/relay_facts.rs, and the fact that it breaks.
 PLANT = ("/v1/node/<name>", "/v1/drop/<name>", "reverse-node-path")

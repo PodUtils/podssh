@@ -6,10 +6,10 @@ relay hosts. [carriers.md](carriers.md) studies the carriers that need no such r
 
 - The live contract: <https://tcp.ssh.relay.ajam.dev/llms-full.txt>
 - The pinned copy that the tests use:
-  [`crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt`](../crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt)
-- The version checked: `2026-10-03-r2` (`/health`, 2026-10-08). The live
-  document was the same, byte for byte, as the pinned copy (SHA-256
-  `88eb1b0b...a5a8`).
+  [`crates/podssh-probe/tests/spec/relay-spec-2026-12-25-r1.txt`](../crates/podssh-probe/tests/spec/relay-spec-2026-12-25-r1.txt)
+- The version checked: `2026-12-25-r1` (read 2026-12-25). podssh's relay role
+  serves [`2026-10-03-r2`](../crates/podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt);
+  the last section of this page says what changed since.
 
 The relay publishes a version, and the version changes. When `/health`
 gives a different version, the live document is correct. Read it again, then
@@ -745,7 +745,7 @@ What podssh does about it (T-253):
 | --- | --- |
 | Idle cut | 180 000 ms with no **payload**; the relay's keepalives do not reset it |
 | Session length | 720 min (12 h) |
-| Session volume | 64 MiB, both directions together |
+| Session volume | None since `2026-12-25-r1` on either road (64 MiB, both directions together, before; podssh keeps its budget of 60 MiB) |
 | Attempts with no token | 120 per minute per address (mint, pair, upgrades with no token) |
 | Targets | Public TCP only. The relay refuses RFC 1918, CGNAT, link-local, unique-local, multicast and documentation ranges, internal suffixes, and names that resolve to private addresses. podssh's relay role refuses the clouds' metadata addresses too (Azure's `168.63.129.16` beside the link-local `169.254.169.254`, T-721), and a node's exit applies the same check. It refuses Cloudflare ranges on the direct road, and port 25 (the contract says "on the direct road"; `/relays.json` says "on every road", 2026-10-08). podssh's relay role dials the private ranges of its `--routes` too, or each address with `--allow-private` (T-635). |
 
@@ -2300,3 +2300,27 @@ The tests: the unit tests of `liveness.rs`, the forward road's
 relay that offered 60 s once in a minute, and else six times, with no frame
 else), and `crates/podssh-relay/tests/liveness_offer.rs` for an idle node
 and an idle operator's leg, whose tests of an offer wait for the port.
+
+## The relay since `2026-10-03-r2`
+
+Read on 2026-12-25 from the documents of the relay at `2026-12-25-r1`; no
+session was made, so each limit here is what the relay says, not a measure.
+
+- **No cap of a session's bytes.** `/relays.json` gives 9007199254740991
+  (2^53 - 1) as `max_session_bytes`, and as `max_reverse_session_bytes`, which
+  is new. podssh keeps its own budget of 60 MiB at the default relay until a
+  session past 64 MiB is measured there.
+- **Larger queues.** The reverse road closes the slowest operator's session
+  past `reverse_queue_bytes` (8 MiB), not the node, where the limit was 1 MiB.
+  The forward road stops its reads of the target above 4 MiB queued for the
+  client.
+- **Frames of a session that closed** within the last 30 s are dropped, where
+  each closed the node with `1003 unknown session id`.
+- **Relay middlewares.** A VPS that runs podssh's relay role stands in the
+  pool: before the Worker's hosts when it is near, after them when it is slow.
+  One secret signs the tokens of both.
+- **Refusals before the upgrade.** An IPv6 target gets `502`, where the relay
+  took it and stayed silent. Port 25 is refused on every road. `/v1/pair` can
+  answer `409` for a name that is taken: ask again.
+- The document holds the last probe of each middleware, so two reads of one
+  version differ in that line. The pin's SHA-256 is that of the copy.

@@ -8,7 +8,7 @@ mod pair_harness;
 use pair_harness::*;
 
 /// The pinned copy of the relay's document, which the facts were measured on.
-const PINNED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../podssh-probe/tests/spec/relay-spec-2026-10-03-r2.txt");
+const PINNED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../podssh-probe/tests/spec/relay-spec-2026-12-25-r1.txt");
 
 #[test]
 fn the_pinned_copy_agrees_with_the_facts() {
@@ -16,7 +16,7 @@ fn the_pinned_copy_agrees_with_the_facts() {
     let (rc, out, err) = podssh(&home, &["relay", "spec", "--document", PINNED], &[]);
     assert_eq!(rc, 0, "{err}");
     assert!(out.starts_with("ok   the relay's document agrees with the "), "{out}");
-    assert!(out.contains("246 lines") && out.contains("pinned 2026-10-03-r2"), "{out}");
+    assert!(out.contains("340 lines") && out.contains("pinned 2026-12-25-r1"), "{out}");
     assert_eq!(out.lines().count(), 1, "one line: {out}");
 }
 
