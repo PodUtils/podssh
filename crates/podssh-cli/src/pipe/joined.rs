@@ -10,27 +10,17 @@ use super::pump::End;
 pub(crate) struct Joined {
     io: tokio::io::Join<crate::pipe::pump::Reader, crate::pipe::pump::Writer>,
     child: Option<tokio::process::Child>,
-    stop_child: bool,
 }
 
 impl Joined {
     pub(crate) fn of(end: End) -> Joined {
-        Joined { io: tokio::io::join(end.read, end.write), child: end.child, stop_child: false }
-    }
-
-    pub(crate) fn proxy(end: End) -> Joined {
-        let mut joined = Self::of(end);
-        joined.stop_child = true;
-        joined
+        Joined { io: tokio::io::join(end.read, end.write), child: end.child }
     }
 }
 
 impl Drop for Joined {
     fn drop(&mut self) {
         if let Some(mut child) = self.child.take() {
-            if self.stop_child {
-                let _ = child.start_kill();
-            }
             if let Ok(handle) = tokio::runtime::Handle::try_current() {
                 handle.spawn(async move {
                     let _ = child.wait().await;

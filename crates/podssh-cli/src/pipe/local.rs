@@ -71,14 +71,21 @@ pub fn stdio() -> End {
 /// Start `words` with a socketpair from `pair`, or with two pipes when it
 /// gives none.
 pub fn exec(words: &[String], pair: &dyn Fn() -> io::Result<Pair>) -> Result<End, Unopened> {
-    exec_with(words, pair, false)
+    exec_with(words, pair, |_| {})
 }
 
-pub(crate) fn proxy(words: &[String]) -> Result<End, Unopened> {
+/// The program that is the way to a host. `prepare` has the last word on how
+/// it starts; its stderr is a pipe, still in the child of the end.
+pub(crate) fn proxy(words: &[String], prepare: impl FnOnce(&mut Command)) -> Result<End, Unopened> {
     // Windows also passes inheritable handles outside the three configured
     // streams. Keep the caller's ready pipe and output in this process.
     crate::detach::keep_own_handles();
-    exec_with(words, &socketpair, true)
+    exec_with(words, &socketpair, |cmd| {
+        // A mux or session releases its caller's stderr at ready. A program
+        // that inherited that handle would keep the caller waiting for EOF.
+        cmd.kill_on_drop(true).stderr(Stdio::piped());
+        prepare(cmd);
+    })
 }
 
 /// Batch files use cmd.exe's command grammar, even with a literal argv.
@@ -122,12 +129,14 @@ pub(crate) fn native_program(program: &str) -> Result<String, String> {
     resolved.into_os_string().into_string().map_err(|_| "the executable path is not Unicode".into())
 }
 
-fn exec_with(words: &[String], pair: &dyn Fn() -> io::Result<Pair>, kill_on_drop: bool) -> Result<End, Unopened> {
+fn exec_with(
+    words: &[String],
+    pair: &dyn Fn() -> io::Result<Pair>,
+    prepare: impl FnOnce(&mut Command),
+) -> Result<End, Unopened> {
     let mut cmd = Command::new(&words[0]);
-    cmd.kill_on_drop(kill_on_drop);
-    // A mux or session releases its caller's stderr at ready. A proxy
-    // that inherited that handle would keep the caller waiting for EOF.
-    cmd.args(&words[1..]).stderr(if kill_on_drop { Stdio::piped() } else { Stdio::inherit() });
+    cmd.args(&words[1..]).stderr(Stdio::inherit());
+    prepare(&mut cmd);
     match pair() {
         #[cfg(unix)]
         Ok((ours, theirs)) => with_socketpair(cmd, words, ours, theirs),
@@ -169,12 +178,7 @@ fn with_pipes(mut cmd: Command, words: &[String]) -> Result<End, Unopened> {
     Ok(child_end(Box::new(stdout), Box::new(stdin), child))
 }
 
-fn child_end(read: super::pump::Reader, write: super::pump::Writer, mut child: tokio::process::Child) -> End {
-    if let Some(mut errors) = child.stderr.take() {
-        tokio::spawn(async move {
-            let _ = tokio::io::copy(&mut errors, &mut tokio::io::stderr()).await;
-        });
-    }
+fn child_end(read: super::pump::Reader, write: super::pump::Writer, child: tokio::process::Child) -> End {
     End { read, write, child: Some(child), last_word: false, ending: None }
 }
 

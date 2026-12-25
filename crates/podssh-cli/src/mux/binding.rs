@@ -23,7 +23,7 @@ impl Binding {
     pub(crate) fn new(key: &str, resolved: &mut Resolved) -> Result<Self, Refusal> {
         let opts = &mut resolved.options;
         let exec = match &resolved.transport {
-            Transport::Exec(argv) => Some(argv),
+            Transport::Exec(program) => Some(&program.words),
             _ => None,
         };
         // Hash the admitted trust sources and the chosen road. Expose neither

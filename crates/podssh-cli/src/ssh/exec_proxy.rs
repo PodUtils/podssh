@@ -2,10 +2,11 @@
 //! cannot introduce a new argument. The executable itself is always literal.
 use super::args::SshArgs;
 use super::control::{Mode, Plan};
+use super::dial_program::LIMIT;
 use super::options::Settings;
 use super::resolve::Transport;
 use super::tokens::Tokens;
-use super::transport::{NotReached, Reached};
+use super::transport_kind::Program;
 use crate::relay_settings::Refusal;
 
 pub(super) fn road(
@@ -56,10 +57,8 @@ pub(super) fn road(
             _ => continue,
         };
     }
-    Ok(Transport::Exec(words))
-}
-
-pub(super) fn reach(words: &[String]) -> Result<Reached, NotReached> {
-    let end = crate::pipe::local::proxy(words).map_err(|err| NotReached { lines: vec![err.why], code: err.code })?;
-    Ok(Reached::plain(Box::new(crate::pipe::joined::Joined::proxy(end))))
+    let limit = settings.connect_timeout.map_or(LIMIT, std::time::Duration::from_secs);
+    // The name that the program of a mux reads; `podssh mux` sets it for its
+    // engine, whose name is not on this command line.
+    Ok(Transport::Exec(Program { words, machine: args.mux_key.clone(), limit }))
 }

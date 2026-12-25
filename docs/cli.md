@@ -9472,6 +9472,25 @@ resolved host and port. Other percent expressions are refused. The helper
 owns the byte stream and uses stderr for diagnostics. A failed helper ends
 this connection. The caller may try another authorized route separately.
 
+**The end of the helper.** The road is there once the first byte of the SSH
+server came through the helper. `ConnectTimeout` bounds that wait, else 240 s.
+A helper that ends before it fails the connection with one line: its name, its
+exit code and the last line of its stderr, which is also shown as it comes.
+A mux of a home takes its codes 75 (try again), 77 (not allowed) and 78 (a
+wrong setting) as its own. `podssh cp` does so with 77 and 78, and each other
+code is its 69; `podssh ssh` ends with 255.
+The helper ends with its connection and with podssh:
+
+| | podssh ends | podssh is killed | What the helper started |
+| --- | --- | --- | --- |
+| Linux | killed | killed by the kernel | killed with it, but not after a kill of podssh, nor at a terminal: there it reads the end of its stdin |
+| macOS, BSD | killed | reads the end of its stdin | as on Linux |
+| Windows | killed | killed (a job) | killed with it |
+
+At a terminal the helper of `podssh ssh` can ask for a password there. The
+helper of a mux has no terminal, and on Windows no helper has a console window.
+The helper of a mux reads the mux's name in `PODSSH_MUX_MACHINE`.
+
 The first ProxyCommand wins. An effective exec: command in ssh_config
 fails with 78. An earlier value such as `-o ProxyCommand=none` skips it.
 Unrestricted shell commands and KnownHostsCommand remain refused. The
@@ -9486,7 +9505,8 @@ alias to the current lease before each operation. Give `mux start`
 `podssh mux exec --mux-key HANDLE build.example COMMAND` select the same master.
 When you supply both a handle and a destination, spell the startup alias or
 resolved host exactly. An omitted login or port inherits the master's value.
-A conflicting destination fails with 255, including on `stop` and `forward`.
+A conflicting destination fails with 255, including on `stop` and `forward`,
+and with 78 for a mux of a home, where 255 says that a command may have run.
 Handles are case sensitive on both platforms. On Unix, `podssh ssh` refuses
 a keyed master through `-S` or ControlPath, including `-O` operations (255).
 Use `podssh mux` with the exact handle. The socket is still private to this

@@ -28,7 +28,7 @@ use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_UNAVAILABLE};
 use crate::pager::Tty;
 use crate::relay_settings::Refusal;
 use crate::ssh::control::Persist;
-use crate::ssh::resolve::{self, Env};
+use crate::ssh::resolve::{self, Env, Transport};
 
 /// How long a client waits for a reply, or for the next line that says why
 /// it waits.
@@ -61,6 +61,9 @@ pub(super) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err: &mut dy
         Ok(binding) => binding,
         Err(refusal) => return refusal.report("mux", err),
     };
+    if let Transport::Exec(program) = &mut resolved.transport {
+        program.machine = Some(host.clone());
+    }
     let site = match args.home() {
         None => Site::Own,
         Some(dir) => match Home::make(&dir) {

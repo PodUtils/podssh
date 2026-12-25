@@ -203,7 +203,8 @@ pub enum Op {
     Forward { add: bool, spec: Spec },
 }
 
-/// The request's line.
+/// The request's line, as version 1 sends it.
+#[cfg(test)]
 pub fn request(op: &Op) -> Vec<u8> {
     request_value(op).to_string().into_bytes()
 }
