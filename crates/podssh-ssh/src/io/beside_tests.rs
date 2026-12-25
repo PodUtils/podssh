@@ -81,6 +81,29 @@ async fn the_end_of_the_channel_is_kept_behind_its_messages() {
     assert_eq!(next(&mut chan, &mut backlog).await, None);
 }
 
+/// A write that never goes ends a while after its channel did, and not
+/// before: where nothing bounds it, it waits on.
+#[tokio::test(start_paused = true)]
+async fn a_write_outlives_its_channel_by_its_grace_alone() {
+    let grace = Duration::from_secs(1);
+    for (grace, ends) in [(Some(grace), true), (None, false)] {
+        let (chan_tx, mut chan) = mpsc::channel::<Vec<u8>>(1);
+        let mut backlog = Backlog::default();
+        let begun = tokio::time::Instant::now();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(20)).await;
+            drop(chan_tx);
+        });
+        let write = beside_within(std::future::pending::<()>(), &mut chan, &mut backlog, grace);
+        let out = tokio::time::timeout(LIMIT, write).await;
+        assert_eq!(out.is_ok(), ends, "{grace:?}");
+        let took = begun.elapsed().as_secs();
+        assert_eq!(took, if ends { 21 } else { 60 }, "{grace:?}");
+        let gone = beside_within(async { 7 }, &mut chan, &mut backlog, grace).await;
+        assert_eq!(gone, Some(7), "one that goes at once goes also then");
+    }
+}
+
 /// The lines of the body of the item that starts with `start`: up to the
 /// line that closes it, at the indent of the line where it starts.
 fn body<'a>(file: &str, text: &'a str, start: &str) -> impl Iterator<Item = &'a str> {
@@ -111,7 +134,7 @@ const PUMPS: &[Pump] = &[
     ("exec.rs", include_str!("../exec.rs"), "pub async fn receive(", &["writer"], &["end_input(&writer"]),
     ("exec.rs", include_str!("../exec.rs"), "pub async fn send(", &["writer"], &["write(writer", "end_input(&writer"]),
     ("exec.rs", include_str!("../exec.rs"), "async fn end_input(", &["writer"], &["write(writer"]),
-    ("server/gateway/pump.rs", include_str!("../server/gateway/pump.rs"), "async fn from_client(", &["up"], &[]),
+    ("server/gateway/pump.rs", include_str!("../server/gateway/pump.rs"), "async fn from_client(", &["up"], &["beside_within("]),
     ("server/gateway/pump.rs", include_str!("../server/gateway/pump.rs"), "async fn from_upstream(", &["down", "handle"], &[]),
     ("ping/far.rs", include_str!("../../../podssh-cli/src/ping/far.rs"), "pub async fn echo(", &["writer"], &[]),
     ("ping/far.rs", include_str!("../../../podssh-cli/src/ping/far.rs"), "pub async fn up(", &["writer"], &[]),
