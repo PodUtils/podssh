@@ -57,6 +57,9 @@ impl Home {
     fn file(&self, name: &str, text: &str) -> String {
         let path = self.0.join(name);
         std::fs::write(&path, text).expect("a config file");
+        // Whatever the umask is: a file that the group may write is refused.
+        #[cfg(unix)]
+        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600)).expect("its mode");
         path.display().to_string()
     }
 }
