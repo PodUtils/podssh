@@ -8362,6 +8362,15 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   master then sends a FAILURE with that line after SESSION_OPENED
   (T-1114); OpenSSH's client asks none, so it reads none.
   `-t` asks for a pty, on Unix only (64 on Windows).
+  A client that is killed ends its command, also one that writes nothing,
+  which an sshd leaves running when only its channel closes
+  (`crates/podssh-ssh/src/warm/hang_up.rs`): the command's process group gets
+  HUP, then TERM a second later where the channel has not closed, then the
+  close. A command that heeds neither runs on, and keeps no session of the
+  mux. A client whose reader of stdout went (`| head`) waits 2 s for the
+  status first. A normal end and the end of stdin send no signal. The same
+  holds for a killed stock `ssh` that goes through the mux (`server/gateway/pump.rs`);
+  its subsystem (`sftp`) gets no signal, and ends with its input.
 - `podssh mux forward add|rm -L SPEC HOST` (or `-D SPEC`, `-R SPEC`): one forward
   opened or closed live on the mux; the other forwards and the commands
   that run stay. A refusal (a port in use, a forward that is not there) is
