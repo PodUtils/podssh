@@ -37,6 +37,7 @@ use tokio::time::Instant;
 use super::pool::{self, Pool};
 use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_TEMPFAIL};
 use crate::mux::frame::{self, Ended, Exec, Frames, Kind, Why};
+use crate::mux::outcome::UNKNOWN;
 
 /// How much of a client's input is kept while its command waits.
 const KEEP: usize = 256 * 1024;
@@ -191,7 +192,7 @@ where
 fn code_of(why: &Refused) -> i32 {
     match (why.kind, why.code) {
         (Of::Retry, _) => EX_TEMPFAIL,
-        (_, "session_refused") => EXIT_FAILURE,
+        (_, "session_refused" | "not_running") => EXIT_FAILURE,
         (_, "config_bad") => EX_CONFIG,
         _ => EX_NOPERM,
     }
@@ -292,7 +293,7 @@ impl Down<'_> {
                             "the connection to {host} was lost before the session ended; the command may still run there"
                         ),
                     };
-                    let why = Why::new(text, "connection_lost", "retry");
+                    let why = Why::new(text, "connection_lost", UNKNOWN);
                     return self.failed(why, true, told, wr).await;
                 }
                 Some(_) => continue,
@@ -302,7 +303,7 @@ impl Down<'_> {
         }
         // A server that closed the session with no status: ssh gives 255 and
         // says nothing; a program reads why in `--result`.
-        let why = status.is_none().then(|| Why::new("the session ended with no status", frame::NO_STATUS, "retry"));
+        let why = status.is_none().then(|| Why::new("the session ended with no status", frame::NO_STATUS, UNKNOWN));
         Some(Ended { code: status.unwrap_or(EXIT_FAILURE), signal, lost: false, why })
     }
 

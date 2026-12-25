@@ -163,7 +163,7 @@ impl Failed {
     /// Nothing serves the mux of `host`.
     pub(super) fn none(host: &str, why: &str) -> Failed {
         let line = no_mux(host, why);
-        Failed { code: EXIT_FAILURE, why: Why::new(line.clone(), "not_running", "retry"), line }
+        Failed { code: EXIT_FAILURE, why: Why::new(line.clone(), "not_running", "refused"), line }
     }
 
     pub(super) fn of(line: String, code: i32) -> Failed {

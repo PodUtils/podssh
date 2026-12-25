@@ -303,7 +303,7 @@ pub struct Why {
     pub text: String,
     /// `reason_code`, a word for programs.
     pub code: String,
-    /// `retry`, `refused` or `usage`.
+    /// `retry`, `refused`, `unknown` or `usage`.
     pub kind: String,
 }
 

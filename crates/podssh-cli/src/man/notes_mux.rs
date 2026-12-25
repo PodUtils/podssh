@@ -113,10 +113,14 @@ pub const MUX: &[&str] = &[
      $SSH_CONNECTION in a session. A server that forwards nothing gets one session for each that copies the bytes, \
      with socat, python3, nc or bash of the host. After a busy time up to 8 sessions stay open on each. All of \
      this ends after 2 quiet minutes.",
-    "THE RESULT OF EXEC: --result FILE writes one JSON object to FILE at the end, under another name first. sent says whether the command was sent: false is that surely nothing ran. exit_code or \
+    "THE RESULT OF EXEC: --result FILE removes an old FILE before anything is sent, and writes one JSON object to it \
+     at the end, under another name first. Each end writes it, a usage error (64) too. A FILE that cannot be written \
+     gives 73, and nothing was sent. sent says whether the command was sent: false is that surely nothing ran. exit_code or \
      signal are the command's. lost is true when the connection was lost after it was sent: it may still run. \
-     error, reason_code and kind (retry, refused or usage) say why podssh failed. A field with no value is null. \
-     With no FILE at the end, exec itself was killed. A directory that is missing gives 73 before anything runs.",
+     error, reason_code and kind say why podssh failed. kind is retry (nothing ran, try again), refused (nothing ran, \
+     and it will not until something changes), unknown (it was sent and may have run: do not send it again by \
+     yourself) or usage. A field with no value is null. With no FILE at the end, exec itself was killed, and the \
+     command may have run.",
     "A PROGRAM AS THE WAY: with -o ProxyCommand=exec:PROGRAM the program has the name of its mux in \
      PODSSH_MUX_MACHINE. The way is there once the first byte of the SSH server came through it. ConnectTimeout \
      bounds that wait, else 240 s. Its stderr is shown, and its last line is the reason of a failure. Its exit code \

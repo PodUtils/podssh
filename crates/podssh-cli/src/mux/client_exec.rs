@@ -123,7 +123,7 @@ async fn unread_for(gone: &Notify, wait: Duration) -> End {
     gone.notified().await;
     tokio::time::sleep(wait).await;
     let line = format!("stdout was closed, and no exit status came within {} s", wait.as_secs());
-    let why = Why::new(line.clone(), "output_closed", "retry");
+    let why = Why::new(line.clone(), "output_closed", outcome::UNKNOWN);
     End::failed(Failed { code: EXIT_FAILURE, line, why }, true)
 }
 
@@ -196,7 +196,7 @@ async fn carry(at: &str, host: &str, ask: Vec<u8>, stdin: bool, tell: &mpsc::Sen
             Ok(_) if !replied && !sent => return End::failed(Failed::of(no_protocol(host, at), EXIT_FAILURE), false),
             Ok(_) => {
                 let line = format!("the mux of {host} ended before the command's status");
-                let why = Why::new(line.clone(), "connection_lost", "retry");
+                let why = Why::new(line.clone(), "connection_lost", outcome::UNKNOWN);
                 let mut end = End::failed(Failed { code: EXIT_FAILURE, line, why }, true);
                 end.ended.lost = true;
                 return end;

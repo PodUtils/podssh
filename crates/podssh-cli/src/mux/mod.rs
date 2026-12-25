@@ -55,6 +55,8 @@ use std::time::Duration;
 
 use clap::ArgMatches;
 
+pub(crate) use outcome::Before;
+
 use crate::exitmap::sysexits::EX_SOFTWARE;
 use crate::pager::Tty;
 use crate::relay_settings::Refusal;
@@ -186,9 +188,22 @@ pub(crate) enum Ask {
 /// Run `podssh mux`; the process exit code.
 pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let mut args = args.clone();
+    outcome::taken();
+    // An old file goes before anything else, and a place that takes none ends
+    // the run here: nothing was sent yet.
+    let result = args.result.clone().filter(|_| args.subcommand.as_deref() == Some("exec"));
+    if let Some(why) = result.as_deref().and_then(|file| outcome::prepare(file).err()) {
+        let _ = writeln!(err, "podssh mux: {why}");
+        return crate::exitmap::sysexits::EX_CANTCREAT;
+    }
     let ask = match check(&mut args) {
         Ok(ask) => ask,
-        Err(refusal) => return refusal.report("mux", err),
+        Err(refusal) => {
+            if let Some(file) = &result {
+                outcome::refused(file, refusal.code, &refusal.message, err);
+            }
+            return refusal.report("mux", err);
+        }
     };
     // -q: no line of podssh's own once the command line passed, errors
     // included, as for `podssh session`; the exit code stays. `start` gives
@@ -198,12 +213,6 @@ pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -
     if matches!(ask, Ask::Forward { add: true, .. }) {
         if let Err(refusal) = crate::pipe::listen::allowed() {
             return refusal.report("mux", err);
-        }
-    }
-    if let Some(file) = &args.result {
-        if let Some(why) = crate::ssh::result::no_place_for(outcome::FLAG, file) {
-            let _ = writeln!(err, "podssh mux: {why}");
-            return crate::exitmap::sysexits::EX_CANTCREAT;
         }
     }
     act(&args, ask, tty, out, err)

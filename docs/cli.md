@@ -8321,10 +8321,12 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   the end, under another name and then renamed: `schema` (1), `ok`, `sent`
   (false: surely nothing ran), `exit_code` or `signal` of the command,
   `lost` (true: the connection was lost after the command was sent), and
-  `error`, `reason_code` and `kind` where podssh failed. A field with no
-  value is `null`. The engine tells the client that the command goes out
-  before it does, so `sent` is never false for a command that ran. A missing
-  directory is 73.
+  `error`, `reason_code` and `kind` where podssh failed. `kind` is `retry`
+  and `refused` only where nothing ran; after the send it is `unknown`. A
+  field with no value is `null`. A usage error writes one too, also one that
+  the parser finds (`crates/podssh-cli/src/mux/outcome/before.rs`). The engine tells the client that the command goes out
+  before it does, so `sent` is never false for a command that ran. A FILE
+  that cannot be written is 73 before anything is sent.
 - `podssh mux start [OPTIONS] HOST`: the connection flags of `podssh ssh`
   (`-p`, `-l`, `-i`, `-o`, `-F`, `-J`, the relay's flags, `--direct`) and
   the `Host` blocks of ssh_config. A password, a passphrase or a new host
