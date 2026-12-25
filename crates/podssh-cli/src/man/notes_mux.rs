@@ -34,7 +34,8 @@ pub const MUX: &[&str] = &[
      pin file contents. Stop the mux when a pin changes. On Unix podssh ssh refuses a keyed socket, including \
      -O requests. Use podssh mux for these connections.",
     "A LOST CONNECTION: a mux of a home, and each mux on Windows, connects again by itself. It tries at once, then \
-     after pauses that grow from half a second to a minute, a tenth of the time that the host is away. A start or a \
+     after pauses that grow from half a second to a minute. A pause is a tenth of the time \
+     that the host is away. A start or a \
      command that comes is a try at once, where the last one is over 5 s ago. A command that was not sent yet waits, and says why each \
      5 s. A command that was sent ends with 255 and a line that it may still run there. It is never sent again. A \
      host that gives no answer for 2 s has not lost its connection: its commands stay, and a second connection \
@@ -44,7 +45,7 @@ pub const MUX: &[&str] = &[
      interval of 0 is no limit. -R, -L and -D serve on through all \
      this. With no --home, a login that is refused later ends the mux, as it may need a person. A mux of a home \
      stays, tries each minute, and gives 77 to each command, or 78 for a bad setting. A command or a start that comes \
-     over 5 s after the last try is a try of its own, so a new sign-in is enough and no stop is needed. The first start waits \
+     over 5 s after the last try is a try of its own. So a new sign-in is enough, and no stop is needed. The first start waits \
      for a host that is away, for --wait SECONDS where that is given: then it gives 75 and the reason. It gives 77 \
      for a login or a host key that is refused, and 78 for a bad setting. A start that fails, or that is killed before \
      the connection is up, leaves no mux and no program. start --no-reconnect ends the mux with its \
