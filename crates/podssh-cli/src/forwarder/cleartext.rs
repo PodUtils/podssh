@@ -42,7 +42,7 @@ fn host_of(text: &str) -> Option<(String, u16)> {
 /// The `ws://` forms whose hosts passed the probe, in the order of the
 /// fallback; none when `PODSSH_CLEARTEXT` turns the road off. Each probe's
 /// words go to `say`.
-pub async fn passed(say: &mut dyn FnMut(&str)) -> Vec<Forwarder> {
+pub async fn passed(say: &mut (dyn FnMut(&str) + Send)) -> Vec<Forwarder> {
     match podssh_relay::cleartext::on() {
         Ok(true) => {}
         Ok(false) => return Vec::new(),

@@ -64,3 +64,16 @@ async fn a_scope_keeps_what_dropped_work_did() {
     assert!(ended.is_err(), "the work never ends");
     assert_eq!(scope.record().facts.status, Some(7));
 }
+
+/// Two connections to one destination in a process: each finds the forwards
+/// of its own, and neither is the process's.
+#[tokio::test]
+async fn each_session_finds_the_forwards_of_its_own_destination() {
+    let (one, two) = (crate::outcome::Scope::new(), crate::outcome::Scope::new());
+    let (first, second) = (crate::remote::Table::default(), crate::remote::Table::default());
+    one.run(async { crate::remote::set_destination(first.clone()) }).await;
+    two.run(async { crate::remote::set_destination(second.clone()) }).await;
+    let found =
+        |scope: crate::outcome::Scope| async move { scope.run(async { crate::remote::destination() }).await.unwrap() };
+    assert!(Arc::ptr_eq(&found(one).await, &first) && Arc::ptr_eq(&found(two).await, &second));
+}

@@ -17,6 +17,7 @@
 mod actor;
 mod held;
 mod pace;
+pub(crate) mod ssh;
 mod state;
 
 #[cfg(test)]

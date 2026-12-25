@@ -29,12 +29,18 @@ pub fn priority(level: LogLevel) -> u8 {
 /// shows one, and filed above the other lines of INFO (T-674).
 pub const WARNING: u8 = 4;
 
+/// What hears each line of a log.
+type Heard = Box<dyn Fn(LogLevel, &str) + Send + Sync>;
+
 pub struct Log {
     level: LogLevel,
     file: Option<Mutex<File>>,
     /// Put after `podssh: `, and before a banner, on each line: the host
     /// that a line is about, when one process runs several (T-183).
     prefix: Option<String>,
+    /// Each line too, whatever the level shows: a program that keeps the
+    /// cause of a failure ([`Log::heard_by`]).
+    heard: Option<Heard>,
 }
 
 impl std::fmt::Debug for Log {
@@ -46,7 +52,7 @@ impl std::fmt::Debug for Log {
 impl Log {
     /// Messages at `level` and above go to stderr.
     pub fn new(level: LogLevel) -> Self {
-        Log { level, file: None, prefix: None }
+        Log { level, file: None, prefix: None, heard: None }
     }
 
     /// The same log with `prefix` on each line, such as `web1: `.
@@ -55,10 +61,17 @@ impl Log {
         self
     }
 
+    /// The same log, which gives each line of podssh's own to `heard` too, at
+    /// any level: some roads say why they failed here alone.
+    pub fn heard_by(mut self, heard: impl Fn(LogLevel, &str) + Send + Sync + 'static) -> Self {
+        self.heard = Some(Box::new(heard));
+        self
+    }
+
     /// Messages at `level` and above are appended to `path` instead (`-E`).
     pub fn to_file(level: LogLevel, path: &Path) -> std::io::Result<Self> {
         let file = OpenOptions::new().create(true).append(true).open(path)?;
-        Ok(Log { level, file: Some(Mutex::new(file)), prefix: None })
+        Ok(Log { level, file: Some(Mutex::new(file)), prefix: None, heard: None })
     }
 
     pub fn level(&self) -> LogLevel {
@@ -103,6 +116,9 @@ impl Log {
 
     /// `message`, shown at `level` and copied at `priority`.
     fn said(&self, level: LogLevel, priority: u8, message: &str) {
+        if let Some(heard) = &self.heard {
+            heard(level, message);
+        }
         if self.level >= level {
             // A fact of the process, said once before the first line at -v
             // (T-564): a notice of the default level keeps its place first.
