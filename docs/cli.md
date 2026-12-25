@@ -8297,9 +8297,13 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   window opens as the client takes the bytes (russh patch 23).
 - **A lost connection** (#458): the engine makes it again by itself
   (`crates/podssh-cli/src/mux/engine/link/`): at once, then after 0.5, 1,
-  1.5 and 2 s, after a minute every 5 s, after five every 15 s, each a
-  little longer at random. A login or a host key that is refused is tried
-  every 5 min. A command that was not sent waits, says why after 1.5 s and
+  1.5 and 2 s, then after a tenth of the time that the host is away, up to a
+  minute, each a little longer at random. A login or a host key that is
+  refused, and a program of the way that ends with 77 or 78, is tried every
+  minute. Whoever wants a connection shortens the pause: a command or a
+  `start` is a try at once where the last one ended over 5 s ago. For a
+  refused host a command that comes sooner gets the refusal at once, and a
+  `start` waits for its own try. A command that was not sent waits, says why after 1.5 s and
   then every 5 s, and goes to the next connection; `exec -o
   ConnectTimeout=SECONDS` ends that wait (75, `sent` false), and a refusal
   ends it at once (77; 78 for a bad setting). A command that was sent ends

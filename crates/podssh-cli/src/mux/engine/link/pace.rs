@@ -11,8 +11,14 @@ use tokio::time::Instant;
 /// of the quick pauses, so such a server meets no more dials than one that
 /// takes none.
 pub(super) const STEADY: Duration = Duration::from_secs(2);
-/// A way that refused is not tried again before this time.
-pub(super) const REFUSED: Duration = Duration::from_secs(300);
+/// The longest pause; with its jitter it is a minute.
+pub(super) const LONGEST: Duration = Duration::from_secs(50);
+/// A way that refused is tried again after this time: somebody may have
+/// signed in again.
+pub(super) const REFUSED: Duration = LONGEST;
+/// Somebody who wants a connection waits for no planned time, but the last
+/// dial ended this long ago.
+pub(super) const AGAIN: Duration = Duration::from_secs(5);
 /// After this many failures of a way the next one is tried.
 const TURN: u32 = 3;
 /// On a fallback, the first way is tried again after this time ...
@@ -21,15 +27,10 @@ const BACK_FIRST: Duration = Duration::from_secs(120);
 const BACK_MOST: Duration = Duration::from_secs(1800);
 
 /// The pause after failure `fails` (from 1) of a trouble that lasts for
-/// `lasts`: quick at first, as the machine can be back at any moment.
+/// `lasts`: quick at first, as the machine can be back at any moment, then a
+/// tenth of the time that it is away.
 pub(super) fn pause(fails: u32, lasts: Duration) -> Duration {
-    if lasts > Duration::from_secs(300) {
-        Duration::from_secs(15)
-    } else if lasts > Duration::from_secs(60) {
-        Duration::from_secs(5)
-    } else {
-        Duration::from_millis(500) * fails.min(4)
-    }
+    (Duration::from_millis(500) * fails.min(4)).max(lasts / 10).min(LONGEST)
 }
 
 /// A fifth of a wait at most, added so that the machines of a home do not
@@ -55,6 +56,10 @@ pub(super) struct Pace {
     trouble: Option<Instant>,
     /// The next try of a connection for new work.
     next: Instant,
+    /// When the last dial ended.
+    ended: Option<Instant>,
+    /// No try before this, whoever wants one.
+    floor: Instant,
     jitter: Jitter,
     ways: Vec<Way>,
     /// The way of the next try.
@@ -76,6 +81,8 @@ impl Pace {
             fails: 0,
             trouble: None,
             next: now,
+            ended: None,
+            floor: now,
             jitter: Jitter(seed),
             ways: vec![Way::default(); ways.max(1)],
             way: 0,
@@ -108,6 +115,19 @@ impl Pace {
         }
     }
 
+    /// Somebody wants a connection: at once where the last dial is over
+    /// [`AGAIN`] ago, else then. A machine that refused is asked again so
+    /// soon only for one who is `sure`, as `start` is.
+    pub(super) fn wanted(&mut self, sure: bool, now: Instant) {
+        let at = self.ended.map_or(now, |ended| ended + AGAIN).max(self.floor).max(now);
+        if !self.refused(now) {
+            self.next = self.next.min(at);
+        } else if sure || at <= now {
+            self.ways.iter_mut().for_each(|way| way.refused_until = None);
+            self.next = at;
+        }
+    }
+
     /// The network came back or changed: no reason to wait, but a refusal
     /// stays one.
     pub(super) fn hurry(&mut self, now: Instant) {
@@ -135,6 +155,7 @@ impl Pace {
     /// No try before `at`, where one is planned sooner.
     pub(super) fn not_before(&mut self, at: Instant) {
         self.next = self.next.max(at);
+        self.floor = at;
     }
 
     fn failed(&mut self, now: Instant) {
@@ -146,6 +167,7 @@ impl Pace {
     /// The dial for new work failed over the present way.
     pub(super) fn dial_failed(&mut self, refused: bool, now: Instant) {
         self.failed(now);
+        self.ended = Some(now);
         let until = refused.then(|| now + self.jitter.on(REFUSED));
         let way = &mut self.ways[self.way];
         way.fails += 1;
@@ -174,6 +196,7 @@ impl Pace {
     /// A dial over `way` came up.
     pub(super) fn connected(&mut self, way: usize, now: Instant) {
         self.way = way;
+        self.ended = Some(now);
         self.ways[way] = Way::default();
         if way == 0 {
             self.back = None;
@@ -203,19 +226,54 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_pause_is_quick_for_a_minute_then_five_seconds_then_fifteen() {
+    fn a_pause_is_quick_at_first_then_a_tenth_of_the_time_up_to_a_minute() {
         for (fails, lasts, ms) in [
             (1, 0, 500),
             (2, 1, 1000),
             (3, 2, 1500),
             (4, 4, 2000),
-            (30, 60, 2000),
-            (30, 61, 5000),
-            (90, 300, 5000),
-            (90, 301, 15000),
-            (9000, 90_000, 15000),
+            (30, 20, 2000),
+            (30, 60, 6000),
+            (90, 180, 18_000),
+            (90, 499, 49_900),
+            (90, 501, 50_000),
+            (9000, 90_000, 50_000),
         ] {
             assert_eq!(pause(fails, Duration::from_secs(lasts)), Duration::from_millis(ms), "{fails} after {lasts} s");
+        }
+    }
+
+    /// The longest wait of all, with its jitter, is a minute.
+    #[test]
+    fn no_wait_is_longer_than_a_minute() {
+        let mut jitter = Jitter(7);
+        assert!((0..2000).all(|_| jitter.on(LONGEST.max(REFUSED)) <= Duration::from_secs(60)));
+    }
+
+    /// When a wish is heard: the seconds since the last dial, whether that one
+    /// refused, whether the one who asks is sure, and when the next dial is
+    /// due, in seconds from now.
+    #[test]
+    fn a_wish_dials_at_once_but_not_twice_within_five_seconds() {
+        for (since, refused, sure, due) in [
+            (6, false, false, Some(0)),
+            (6, true, false, Some(0)),
+            (6, true, true, Some(0)),
+            (2, false, false, Some(3)),
+            (2, true, true, Some(3)),
+            (2, true, false, None),
+        ] {
+            let start = Instant::now();
+            let mut pace = Pace::new(1, 1, start);
+            // A trouble of an hour, so that the pause is long.
+            pace.dial_failed(false, start);
+            let last = start + Duration::from_secs(3600);
+            pace.dial_failed(refused, last);
+            let now = last + Duration::from_secs(since);
+            pace.wanted(sure, now);
+            assert_eq!(pace.refused(now), due.is_none(), "{since} s, refused {refused}, sure {sure}");
+            let wait = (pace.next() - now).as_secs();
+            assert!(due.map_or(wait >= 40, |due| wait == due), "{since} s, refused {refused}, sure {sure}: {wait}");
         }
     }
 

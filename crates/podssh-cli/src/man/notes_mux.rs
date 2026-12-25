@@ -30,7 +30,8 @@ pub const MUX: &[&str] = &[
      pin file contents. Stop the mux when a pin changes. On Unix podssh ssh refuses a keyed socket, including \
      -O requests. Use podssh mux for these connections.",
     "A LOST CONNECTION: a mux of a home, and each mux on Windows, connects again by itself. It tries at once, then \
-     after pauses that grow from half a second to 15 s. A command that was not sent yet waits, and says why each \
+     after pauses that grow from half a second to a minute, a tenth of the time that the host is away. A start or a \
+     command that comes is a try at once, where the last one is over 5 s ago. A command that was not sent yet waits, and says why each \
      5 s. A command that was sent ends with 255 and a line that it may still run there. It is never sent again. A \
      host that gives no answer for 2 s has not lost its connection: its commands stay, and a second connection \
      takes the new ones. The silent connection ends after 10 min with no \

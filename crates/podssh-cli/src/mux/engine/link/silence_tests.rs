@@ -152,9 +152,9 @@ async fn a_machine_that_stands_still_meets_no_storm_of_dials() {
     old.answer(false);
     rig.until("silent", |s| s.phase == Phase::Silent).await;
     tokio::time::sleep(secs(600)).await;
-    // 0, 0.5, 1, 1.5, then 2 s for a minute, 5 s to five, 15 s after.
+    // 0, 0.5, 1, 1.5, then 2 s for 20 s, then a tenth of the time.
     let dials = rig.machine.dials() - 1;
-    assert!((70..=105).contains(&dials), "{dials} dials in ten minutes");
+    assert!((35..=60).contains(&dials), "{dials} dials in ten minutes");
     let state = rig.state();
     assert_eq!((state.phase, state.connections), (Phase::Silent, 1));
     assert!(state.waiting_reason.unwrap().contains("a second connection failed: dial_failed"));
