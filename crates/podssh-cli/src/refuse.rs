@@ -134,7 +134,10 @@ pub fn missing_value(verb: &str, row: &FlagRow) -> String {
 
 /// The note for `-P` on `ssh`, whose value is a Tag, which `Match tagged`
 /// reads (T-045), not a port: a tag that is a number was most likely meant
-/// as one, so podssh says so before it connects; another tag needs no note.
+/// as one, so podssh says so before it connects, and names the port that the
+/// connection takes. It is no refusal (T-1291): OpenSSH takes `-P 2222` as a
+/// tag too, and a script that works there must work here; another tag needs
+/// no note.
 ///
 /// MEASURED 2026-10-02, this machine, OpenSSH_10.3p1: `ssh -G -P mytag
 /// example.org` prints `tag mytag`, and without `-P` there is no `tag`
@@ -145,8 +148,8 @@ pub fn tag_notice(tag: &str) -> Option<String> {
         return None;
     }
     Some(format!(
-        "podssh ssh: -P {tag} is a Tag, which Match tagged reads, not a port.\n  \
-         For a port use -p. On scp and sftp, -P is the port."
+        "podssh ssh: -P {tag} is a Tag, which Match tagged reads, not a port; the port stays what -p or \
+         the configuration gives, 22 with neither.\n  For a port use -p. On scp and sftp, -P is the port."
     ))
 }
 

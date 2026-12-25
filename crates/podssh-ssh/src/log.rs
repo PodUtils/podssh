@@ -121,6 +121,16 @@ impl Log {
     }
 
     fn write(&self, message: &str, prefix: bool) {
+        // podssh's own line names files and hosts that a peer chose: no
+        // control character of such a name reaches the terminal (T-1291). A
+        // banner (`prefix` false) was made safe by its caller.
+        let cleaned;
+        let message = if prefix {
+            cleaned = podssh_ws::text::escaped_lines(message);
+            cleaned.as_str()
+        } else {
+            message
+        };
         // podssh's own words go into the report of a failure (T-195); a
         // server's banner does not.
         if prefix && crate::said::on() {

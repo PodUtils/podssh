@@ -119,9 +119,11 @@ pub fn target(text: &str) -> Result<Remote, String> {
             Operand::Local(_) => return Err(format!("{text} names no host: give [user@]host[:DIR]")),
         },
     };
+    // The operand gives `~` as an empty path, the login directory; none at
+    // all is the default place, so a `~` that was typed is told apart here.
     let path = match remote.path.as_str() {
-        "~" => ".".to_string(),
-        path => path.strip_prefix("~/").unwrap_or(path).to_string(),
+        "" if text.trim_end_matches('/').ends_with('~') => ".".to_string(),
+        path => path.to_string(),
     };
     Ok(Remote { path, ..remote })
 }

@@ -351,9 +351,11 @@ async fn up(
             }
             Item::Skip { rel, why } => {
                 let from = local_join(Path::new(src), rel).display().to_string();
+                // A dry run says the skip in its plan, and fails as the run
+                // would: a plan that exits 0 for a run that ends 66 or 255
+                // is no plan of it (T-1291).
                 if tree.dry_run {
-                    outcome.planned.push(Planned::skip(from, why.clone()));
-                    continue;
+                    outcome.planned.push(Planned::skip(from.clone(), why.clone()));
                 }
                 clean = false;
                 failed(outcome, log, from.clone(), Failed::new(Fault::NoInput, format!("{from}: not copied: {why}")));

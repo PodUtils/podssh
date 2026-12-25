@@ -23,7 +23,8 @@ pub const RUN: &[&str] = &[
      copy would take, as podssh cp -r --dry-run says it, but only for what changed: a mkdir for each directory that \
      is not there; a copy for each file whose size or time differs; a link for each link that is not there as it is \
      here; then the line run cd DIR && COMMAND. Nothing changes on either side and nothing runs; stderr counts the \
-     paths that the excludes left out. It exits 0, or 255 when the far side cannot be read, with no plan.",
+     paths that the excludes left out. It exits 0, or 255 when the far side cannot be read, with no plan. It fails too where the run would: \
+     a name that is not UTF-8 is a failure of the run (255), as of podssh cp -r (66), so the plan says it.",
     "The command runs as cd DIR && COMMAND in the login shell, with stdin, as podssh ssh runs one. When \
      the copy used most of what the relay carries in one session, the command runs on a new session. A \
      copy that failed exits 255 and runs nothing; else the exit status is the command's, with the rules \
