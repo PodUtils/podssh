@@ -573,7 +573,15 @@ impl Session {
                 let channel_num = map_err!(ChannelId::decode(&mut r))?;
                 map_err!(ensure_end(&r))?;
                 if !self.common.is_established_channel(channel_num) {
-                    return Ok(());
+                    // The answer to a close of ours: the channel's reader
+                    // hears its end, its queue goes, and the handler hears
+                    // of it (podssh's patch, vendor/patches/russh/).
+                    if self.common.is_pending_channel_open(channel_num)
+                        || self.channels.remove(&channel_num).is_none()
+                    {
+                        return Ok(());
+                    }
+                    return client.channel_close(channel_num, self).await;
                 }
                 if let Some(ref mut enc) = self.common.encrypted {
                     // The CHANNEL_CLOSE message must be sent to the server at this point or the session
