@@ -1,7 +1,7 @@
 //! The one SSH connection of a mux, as the engine holds it: the hops to the
 //! host, logged in on any road of `podssh ssh`. Today the engine ends when
 //! it does; a link that connects again takes the place of this file's
-//! [`Conn::open`] and [`Conn::closed`], and gives the pool a new one.
+//! [`Conn::open`], and gives the pool a new one.
 
 use std::ops::Deref;
 use std::sync::Arc;
@@ -31,11 +31,6 @@ impl Conn {
         let hops = crate::job::far::connect(resolved, log).await?;
         let last = hops.len().checked_sub(1)?;
         Some(Conn { hops: Arc::new(hops), last })
-    }
-
-    /// Until the connection has ended.
-    pub(super) async fn closed(&self) {
-        podssh_ssh::local::closed(self).await;
     }
 
     /// Say goodbye on each hop.

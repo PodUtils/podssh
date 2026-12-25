@@ -109,7 +109,7 @@ async fn turn(
     tokio::pin!(idle);
     let mut signals = crate::agent::serve::Stop::new();
     let mut say = |line: &str| log.info(&format!("mux: {line}"));
-    let closed = engine.pool.conn().closed();
+    let closed = engine.pool.closed();
     tokio::pin!(closed);
     loop {
         tokio::select! {

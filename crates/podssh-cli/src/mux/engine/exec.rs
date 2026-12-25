@@ -8,6 +8,10 @@
 //! waits for no answer: the pty's, the command's and the client's input
 //! follow one another on the channel in this order.
 //!
+//! **A client that is slow** holds its own command and no other: the
+//! channel's window opens again only for the bytes that the client took
+//! (`Channel::window_on_read`), and what comes until then is kept here.
+//!
 //! **What was sent.** [`Kind::Sent`] goes to the client before the request
 //! goes to the server: a client that did not hear it knows that nothing ran.
 
@@ -16,7 +20,8 @@ use std::future::Future;
 use std::sync::Arc;
 
 use podssh_ssh::io::beside::{self, beside, Backlog};
-use podssh_ssh::russh::{ChannelMsg, ChannelReadHalf, Pty as Mode, Sig};
+use podssh_ssh::pace::road::DIRECT_CAP;
+use podssh_ssh::russh::{ChannelMsg, ChannelReadHalf, Pty as Mode, Sig, WindowReader};
 use podssh_ssh::warm::upstream::{Say, Upstream};
 use podssh_ssh::EXIT_FAILURE;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -91,6 +96,7 @@ where
             return;
         }
     };
+    let taken = lease.channel.window_on_read();
     let (reader, writer) = lease.channel.split();
     if ask.told && frame::write(wr, Kind::Sent, &[]).await.is_err() {
         return pool::leave(writer, reader, lease.place);
@@ -140,7 +146,9 @@ where
         #[allow(unreachable_code)]
         Ok::<(), Gone>(())
     };
-    let mut down = Down { pool, id: writer.id(), reader, aside: Backlog::default(), pty: ask.pty.is_some() };
+    // The window bounds what waits here.
+    let aside = Backlog::with_most(DIRECT_CAP as usize);
+    let mut down = Down { taken, reader, aside, pty: ask.pty.is_some() };
     let ended = tokio::select! {
         _ = up => None,
         ended = down.copy(host, ask.told, wr) => ended,
@@ -183,16 +191,15 @@ where
 }
 
 /// The direction from the command to its client.
-struct Down<'a> {
-    pool: &'a Arc<Pool>,
-    id: podssh_ssh::russh::ChannelId,
+struct Down {
+    taken: WindowReader,
     reader: ChannelReadHalf,
     aside: Backlog<ChannelMsg>,
     /// The answer to the pty comes first.
     pty: bool,
 }
 
-impl Down<'_> {
+impl Down {
     /// Copy until the channel ends: how it did, or `None` once the client
     /// takes no more.
     async fn copy<W: AsyncWrite + Unpin>(&mut self, host: &str, told: bool, wr: &mut W) -> Option<Ended> {
@@ -244,9 +251,12 @@ impl Down<'_> {
                 Some(_) => continue,
             };
             self.give(wr, kind, &data).await?;
-            self.pool.took(self.id, data.len());
+            self.taken.took(data.len());
         }
-        Some(Ended { code: status.unwrap_or(EXIT_FAILURE), signal, ..Ended::default() })
+        // A server that closed the session with no status: ssh gives 255 and
+        // says nothing; a program reads why in `--result`.
+        let why = status.is_none().then(|| Why::new("the session ended with no status", frame::NO_STATUS, "retry"));
+        Some(Ended { code: status.unwrap_or(EXIT_FAILURE), signal, lost: false, why })
     }
 
     /// An end that is podssh's to say: in the last frame, or on the stderr of

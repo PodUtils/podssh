@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use podssh_ssh::russh::client::Msg;
-use podssh_ssh::russh::{self, Channel, ChannelId};
+use podssh_ssh::russh::{self, Channel};
 use podssh_ssh::warm::sessions::{self, Counts, NotOpened, Russh, Sessions};
 use podssh_ssh::warm::upstream::{self, Kind, Lease, Listening, Refused, Say, Sink, Upstream};
 use podssh_ssh::Log;
@@ -19,6 +19,8 @@ use super::conn::Conn;
 
 /// How often a client that waits hears why.
 const SAY_EVERY: Duration = Duration::from_secs(5);
+/// How often a connection is looked at with no session open on it.
+const LOOK: Duration = Duration::from_secs(5);
 /// How long the server may take to open a channel to another host.
 const DIRECT_LIMIT: Duration = Duration::from_secs(60);
 
@@ -38,25 +40,27 @@ impl Pool {
         Arc::new(Pool { conn, sessions, host: host.to_string(), log: log.clone() })
     }
 
-    pub(super) fn conn(&self) -> &Conn {
-        &self.conn
-    }
-
     /// The numbers of now, for the status.
     #[allow(dead_code)]
     pub(super) fn counts(&self) -> Counts {
         self.sessions.counts()
     }
 
+    /// Until the connection has ended: a session that waits open hears it. The
+    /// look now and then is for a pool that has none.
+    pub(super) async fn closed(&self) {
+        while !self.conn.is_closed() {
+            tokio::select! {
+                () = self.sessions.ended() => return,
+                () = tokio::time::sleep(LOOK) => {}
+            }
+        }
+    }
+
     /// The connection ended: no client waits for it any more.
     pub(super) fn end(&self, why: &str) {
         self.sessions.end(why);
     }
-
-    /// The client took `bytes` of `channel`'s output. This is the one place
-    /// that gives the server its window back, so a client that stops reading
-    /// stops its own command and no other.
-    pub(super) fn took(&self, _channel: ChannelId, _bytes: usize) {}
 
     /// Why a client waits, in words.
     fn why_waiting(&self) -> String {
