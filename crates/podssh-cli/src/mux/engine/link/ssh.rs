@@ -17,14 +17,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use podssh_ssh::outcome::Scope;
-use podssh_ssh::{Connection, Log, LogLevel, RelayStatus};
+use podssh_ssh::{Connection, Log, LogLevel, Options, RelayStatus};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time::Instant;
 
 use self::wire::{Cut, Wire};
-use super::{BoxFuture, Conn, DialFailed, Dialer, Link, Took};
-use crate::ssh::resolve::Resolved;
-use crate::ssh::transport::DirectProxy;
-use crate::ssh::{node_roads, route_watch, transport, window};
+use super::{BoxFuture, Conn, DialFailed, Dialer, Took};
+use crate::ssh::dial_program::{self, Said};
+use crate::ssh::resolve::{Resolved, Transport};
+use crate::ssh::transport::{DirectProxy, Reached};
+use crate::ssh::{node_roads, transport, window};
 
 /// How long the goodbye to the server may take before the transport is cut.
 const GOODBYE: Duration = Duration::from_millis(500);
@@ -63,6 +65,9 @@ pub(crate) struct SshDialer {
     ways: Vec<Resolved>,
     /// A login worked: from then on nobody may be there to answer a question.
     known: AtomicBool,
+    /// The first try was made: what a later one says, and its program, is
+    /// shown only where it is news.
+    tried: AtomicBool,
     /// The last failure that the log said, so that a machine that is away for
     /// a day is one line.
     said: Mutex<String>,
@@ -81,30 +86,40 @@ impl SshDialer {
                 hop.keepalive_interval = None;
             }
         }
-        SshDialer { ways, known: AtomicBool::new(false), said: Mutex::default() }
+        SshDialer { ways, known: AtomicBool::new(false), tried: AtomicBool::new(false), said: Mutex::default() }
     }
 }
 
-/// Tell `link` of each change of this host's default route, for as long as
-/// this runs. Where the routes cannot be read (Windows, macOS) it does
-/// nothing, and the next question of the link finds a dead connection.
-pub(crate) async fn follow_routes<D: Dialer>(link: &Link<D>) {
-    loop {
-        route_watch::Watch::start().await.changed().await;
-        link.woke();
-    }
-}
-
-/// The log of a dial and of its connection, which `lines` hears too.
-fn log_of(resolved: &Resolved, lines: &Lines) -> Arc<Log> {
+/// The log that the options of `resolved` name.
+fn log_of(resolved: &Resolved) -> Log {
     let level = resolved.options.log_level;
-    let log = match &resolved.log_file {
+    match &resolved.log_file {
         // The caller checked the file; if it went since, stderr takes the lines.
         Some(path) => Log::to_file(level, path).unwrap_or_else(|_| Log::new(level)),
         None => Log::new(level),
-    };
-    let lines = lines.clone();
-    Arc::new(log.heard_by(move |level, line| lines.hear(level, line)))
+    }
+}
+
+/// The log of a try and of its connection, which `lines` hears too. The
+/// first try speaks at once, as a person may wait for it. A later one says
+/// nothing before `open`: the same failure again is no news.
+fn log_for(resolved: &Resolved, first: bool, lines: &Lines, open: &Arc<AtomicBool>) -> Arc<Log> {
+    let (lines, open, inner) = (lines.clone(), open.clone(), log_of(resolved));
+    if first {
+        return Arc::new(inner.heard_by(move |level, line| lines.hear(level, line)));
+    }
+    Arc::new(Log::new(LogLevel::Quiet).heard_by(move |level, line| {
+        lines.hear(level, line);
+        if !open.load(Ordering::SeqCst) {
+            return;
+        }
+        match level {
+            LogLevel::Quiet | LogLevel::Fatal | LogLevel::Error => inner.error(line),
+            LogLevel::Info => inner.info(line),
+            LogLevel::Verbose => inner.verbose(line),
+            _ => inner.debug(line),
+        }
+    }))
 }
 
 impl Dialer for SshDialer {
@@ -123,23 +138,34 @@ impl Dialer for SshDialer {
 impl SshDialer {
     async fn try_(&self, way: usize, scope: Scope) -> Result<SshConn, DialFailed> {
         let mut resolved = self.ways[way].clone();
-        if self.known.load(Ordering::SeqCst) {
+        let known = self.known.load(Ordering::SeqCst);
+        if known {
             resolved.options.set_batch_mode();
         }
         let lines = Lines::default();
-        let log = log_of(&resolved, &lines);
-        match dial(&resolved, scope, &log, lines).await {
+        let first = !self.tried.swap(true, Ordering::SeqCst);
+        let open = Arc::new(AtomicBool::new(false));
+        let log = log_for(&resolved, first, &lines, &open);
+        let program = Said::new(first);
+        match dial(&resolved, scope, &log, lines, (&program, known)).await {
             Ok(conn) => {
+                program.show();
                 self.known.store(true, Ordering::SeqCst);
+                open.store(true, Ordering::SeqCst);
                 self.said.lock().unwrap_or_else(PoisonError::into_inner).clear();
                 Ok(conn)
             }
             Err((failed, unsaid)) => {
                 let mut said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
                 if *said != failed.text {
-                    unsaid.iter().for_each(|line| log.error(line));
-                    said.clone_from(&failed.text);
+                    program.show();
                 }
+                if first {
+                    unsaid.iter().for_each(|line| log.error(line));
+                } else if *said != failed.text {
+                    log_of(&resolved).error(&failed.text);
+                }
+                said.clone_from(&failed.text);
                 Err(failed)
             }
         }
@@ -151,18 +177,30 @@ type Failed = (DialFailed, Vec<String>);
 
 /// The road, then the login of each hop, as `job::far::connect` makes them,
 /// with the kind of each failure kept.
-async fn dial(resolved: &Resolved, scope: Scope, log: &Arc<Log>, lines: Lines) -> Result<SshConn, Failed> {
+async fn dial(
+    resolved: &Resolved,
+    scope: Scope,
+    log: &Arc<Log>,
+    lines: Lines,
+    (said, known): (&Said, bool),
+) -> Result<SshConn, Failed> {
     let started = Instant::now();
-    let reached = node_roads::reach_any(resolved, log).await.map_err(|not| {
-        let unsaid = not.lines.clone();
-        (failed::road(not, lines.take()), unsaid)
-    })?;
+    let reached = match &resolved.transport {
+        Transport::Exec(program) => dial_program::dial(program, said.clone())
+            .await
+            .map(|dialed| Reached::plain(dialed.stream))
+            .map_err(|failed| (failed::program(&failed, known), vec![failed.line()]))?,
+        _ => node_roads::reach_any(resolved, log).await.map_err(|not| {
+            let unsaid = not.lines.clone();
+            (failed::road(not, lines.take()), unsaid)
+        })?,
+    };
     let dialed = started.elapsed();
     let mut options = window::on(&resolved.options, window::road(&resolved.transport, &reached));
     options.direct_road |= reached.direct;
     let first = options.jump.first().unwrap_or(&options.destination);
     let target = podssh_ws::dial::authority(&first.host, first.port);
-    let ends = Ends { relay: reached.relay, proxy: reached.direct_proxy, target };
+    let ends = Ends { relay: reached.relay, proxy: reached.direct_proxy, program: said.clone(), target };
     transport::keep(reached.layer);
     let wire = Wire::new();
     // A login that is given up leaves nothing behind that waits for a
@@ -173,6 +211,7 @@ async fn dial(resolved: &Resolved, scope: Scope, log: &Arc<Log>, lines: Lines) -
         (failed::login(e, &ends, lines.take()), unsaid)
     })?;
     lines.take();
+    let inside = inside_options(&options);
     let took = Took { dial: Some(dialed), login: Some(started.elapsed() - dialed) };
     Ok(SshConn {
         hops: Arc::new(hops),
@@ -183,13 +222,31 @@ async fn dial(resolved: &Resolved, scope: Scope, log: &Arc<Log>, lines: Lines) -
         ends,
         took,
         work: Arc::default(),
+        inside,
     })
+}
+
+/// The options of a login to the same server over a channel of this
+/// connection: the same user, keys and pinned host key, and nothing that was
+/// asked for this connection alone.
+fn inside_options(options: &Options) -> Options {
+    let mut inside = options.clone();
+    inside.jump.clear();
+    inside.jump_options.clear();
+    inside.remote_forwards.clear();
+    inside.local_forwards.clear();
+    inside.destination.tls = false;
+    inside.road = None;
+    inside.set_batch_mode();
+    inside
 }
 
 /// What a road says of its end beside the SSH client's words.
 struct Ends {
     relay: Option<RelayStatus>,
     proxy: Option<DirectProxy>,
+    /// What the program of the way says; nothing on another road.
+    program: Said,
     target: String,
 }
 
@@ -206,6 +263,7 @@ pub(crate) struct SshConn {
     ends: Ends,
     took: Took,
     work: Arc<AtomicUsize>,
+    inside: Options,
 }
 
 /// Work that runs on a connection, until it is dropped.
@@ -228,6 +286,35 @@ impl SshConn {
     /// connection.
     pub(crate) fn scope(&self) -> &Scope {
         &self.scope
+    }
+
+    /// Log in to the same server once more over `stream`, a way to it through
+    /// this connection. No log says a failure.
+    pub(crate) async fn inside<S>(&self, stream: S) -> Result<SshConn, DialFailed>
+    where
+        S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    {
+        let scope = Scope::new();
+        let (lines, options) = (Lines::default(), &self.inside);
+        let heard = lines.clone();
+        let log = Arc::new(Log::new(LogLevel::Quiet).heard_by(move |level, line| heard.hear(level, line)));
+        let (program, target) = (Said::new(false), self.ends.target.clone());
+        let ends = Ends { relay: None, proxy: None, program, target };
+        let wire = Wire::new();
+        let cut = Cut(wire.clone());
+        let hops = scope.run(podssh_ssh::run::connect_hops(wire.watch(stream), options, &log)).await;
+        let hops = hops.map_err(|e| failed::login(e, &ends, lines.take()))?;
+        Ok(SshConn {
+            hops: Arc::new(hops),
+            cut: Mutex::new(Some(cut)),
+            wire,
+            scope,
+            lines,
+            ends,
+            took: Took::default(),
+            work: Arc::default(),
+            inside: options.clone(),
+        })
     }
 
     /// Count one command or stream, from before its channel is opened.
@@ -257,6 +344,9 @@ impl SshConn {
 impl Conn for SshConn {
     fn closed(&self) -> BoxFuture<'_, String> {
         Box::pin(async {
+            if self.hops.len() == 1 {
+                self.wire.ended().await;
+            }
             // A hop's connection stays when the destination's ends alone.
             while !self.handle().is_closed() {
                 let _ = tokio::time::timeout(LOOK, self.wire.ended()).await;

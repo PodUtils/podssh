@@ -7,7 +7,10 @@
 //! channel alone. That window grows with the path (T-1102, T-1083's meter):
 //! the bytes that wait for the upstream's window wait in the client's
 //! side's backlog, which holds a window's cap, so russh's loop does not wait
-//! on the channel. The upstream's replies to the requests that the handler
+//! on the channel. The upstream's channel opens its window as the client
+//! takes its bytes too (`Channel::window_on_read`): a client that stops
+//! reading holds its own channel, and no other of the upstream's connection.
+//! The upstream's replies to the requests that the handler
 //! forwards come back in their order, as RFC 4254 sends them, through a
 //! queue that the handler reads.
 //!
@@ -17,29 +20,40 @@
 //! closes a cycle of four waits: the client's side on the upstream's loop,
 //! that loop on the queue of the upstream's side, that side on the client's
 //! loop, and that loop on the queue of the client's side.
+//!
+//! The end of one side ends the other's wait: bytes that wait for the window
+//! of a channel that is closed would wait for as long as the connection. One
+//! end is none yet: OpenSSH's client of a shared connection closes a session
+//! once each side sent its EOF, and its exit status can come after that. So a
+//! client's close after the upstream's EOF leaves the upstream's channel
+//! open for the status, which goes to a client whose close is not answered
+//! yet (`Handler::answers_close`, the warm connection's endpoint).
+//!
+//! A command of that endpoint whose client went is told so before the close
+//! (`warm/hang_up.rs`): one that writes nothing would run on for nobody.
+
+mod pair;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use russh::server::{Handle, Msg as Down};
-use russh::{client, Channel, ChannelMsg, ChannelReadHalf, ChannelWriteHalf};
-use tokio::sync::mpsc;
+use russh::{client, Channel, ChannelMsg, ChannelReadHalf, ChannelWriteHalf, WindowReader};
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
-use crate::io::beside::{self, beside, Backlog, Source};
+pub(super) use self::pair::{Pair, Reply, REPLY_LIMIT};
+use crate::io::beside::{self, beside, beside_within, Backlog, Source};
 use crate::server::audit::Tally;
 use crate::server::channel::Window;
 use crate::server::window::CAP;
+use crate::warm::hang_up::{signals, Runs, STEP};
 
-/// How long the handler waits for the upstream's reply to a request: the
-/// client's connection waits with it.
-pub(super) const REPLY_LIMIT: Duration = Duration::from_secs(20);
-
-/// The most bytes that the upstream's side keeps beside a write, before it
-/// holds the upstream back, as the channel's queue did. Either side alone
-/// breaks the cycle.
-const ASIDE: usize = 2 << 20;
+/// The most bytes that the upstream's side keeps beside a write: a window's
+/// cap, as the bytes that wait here count against the window that the
+/// upstream was given, so russh's loop never waits on the channel.
+const ASIDE: usize = crate::pace::road::DIRECT_CAP as usize;
 
 /// The most bytes that the client's side keeps beside a write: a window's
 /// cap (T-1102). It holds no more data than the window that the gateway
@@ -51,50 +65,13 @@ const CLIENT_ASIDE: usize = CAP as usize;
 /// second one is a fault of the upstream, and is dropped.
 const REPLIES: usize = 4;
 
-/// One session channel of the client and its channel at the upstream.
-pub(super) struct Pair {
-    /// Where the handler sends each request of the client.
-    pub(super) up: Arc<ChannelWriteHalf<client::Msg>>,
-    replies: mpsc::Receiver<bool>,
-}
-
-/// What the upstream said to a request.
-pub(super) enum Reply {
-    Yes,
-    No,
-    /// No reply within [`REPLY_LIMIT`], or the channel is gone: the order of
-    /// the replies is lost, so the pair must close.
-    Lost(String),
-}
-
-impl Pair {
-    /// Each reply that came with no request is a fault of the upstream:
-    /// passed over before a request, so that it answers no later one.
-    pub(super) fn forget_stray(&mut self) {
-        while self.replies.try_recv().is_ok() {}
-    }
-
-    /// The reply to the request whose sending gave `sent`.
-    pub(super) async fn reply(&mut self, sent: Result<(), russh::Error>) -> Reply {
-        if let Err(e) = sent {
-            return Reply::Lost(format!("the upstream's channel is gone ({})", podssh_ws::text::said(&e)));
-        }
-        match tokio::time::timeout(REPLY_LIMIT, self.replies.recv()).await {
-            Ok(Some(true)) => Reply::Yes,
-            Ok(Some(false)) => Reply::No,
-            Ok(None) => Reply::Lost("the upstream's channel closed".into()),
-            Err(_) => Reply::Lost(format!("the upstream did not answer within {} s", REPLY_LIMIT.as_secs())),
-        }
-    }
-}
-
 /// Carry the session channel `down` of the client and `up` of the upstream
 /// both ways, from now until either closes; the handler gets the pair, to
 /// forward each request.
 pub(super) fn session(down: Channel<Down>, up: Channel<client::Msg>, handle: Handle) -> Pair {
     let (replies_in, replies) = mpsc::channel(REPLIES);
-    let early = Early { session: true, ..Early::default() };
-    let (up, _, _) = start(down, up, handle, Some(replies_in), Arc::default(), early);
+    let early = Early { lost: Some(Box::new(|_| GATEWAY_LOST.into())), ..Early::default() };
+    let (up, _, _) = start(down, up, handle, Replies::Handler(replies_in), Arc::default(), early);
     Pair { up, replies }
 }
 
@@ -108,26 +85,90 @@ pub(super) fn session_after(
     handle: Handle,
     early: Vec<ChannelMsg>,
 ) {
-    let early = Early { session: true, msgs: early, requests: true };
-    let _ = start_split(down, up, handle, None, Arc::default(), early);
+    let early =
+        Early { lost: Some(Box::new(|_| GATEWAY_LOST.into())), msgs: early, requests: true, ..Early::default() };
+    let _ = start_split((down.0, Arc::new(down.1)), up, handle, Replies::Nobody, Arc::default(), early);
+}
+
+/// Carry a session channel of a warm connection's endpoint (#459), whose
+/// requests went to `up` in one flight: `answers` hears each reply to them,
+/// `lost` gives the line of a session that ended with no status, `runs` is
+/// what they started. The two tasks end once both sides did.
+pub(crate) fn session_warm(
+    down: (ChannelReadHalf, Arc<ChannelWriteHalf<Down>>),
+    up: Channel<client::Msg>,
+    handle: Handle,
+    early: Vec<ChannelMsg>,
+    answers: Box<dyn Answers>,
+    lost: Lost,
+    runs: Runs,
+) -> (JoinHandle<()>, JoinHandle<()>) {
+    let early = Early { lost: Some(lost), msgs: early, requests: true, runs, grace: Some(STEP) };
+    let (_, from_client, from_upstream) =
+        start_split(down, up, handle, Replies::Client(answers), Arc::default(), early);
+    (from_client, from_upstream)
+}
+
+/// The line for a session that ended with no exit status: given whether the
+/// upstream closed the channel itself; else its connection ended.
+pub(crate) type Lost = Box<dyn Fn(bool) -> String + Send>;
+
+/// What the client hears of a reply of the upstream.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Heard {
+    /// A line on its stderr.
+    pub(crate) line: Option<String>,
+    /// The end of its own request: true where its program runs, false where
+    /// it was refused, which ends the channel.
+    pub(crate) started: Option<bool>,
+}
+
+/// Matches the upstream's replies to the requests that went in one flight.
+pub(crate) trait Answers: Send {
+    fn answer(&mut self, yes: bool) -> Heard;
+}
+
+/// Who hears the upstream's replies.
+enum Replies {
+    Nobody,
+    /// The handler, which forwards one request at a time.
+    Handler(mpsc::Sender<bool>),
+    Client(Box<dyn Answers>),
 }
 
 /// What the client's side carries beyond data, EOF and close.
 #[derive(Default)]
 struct Early {
-    /// A session channel, which ends with an exit status where the upstream
-    /// lived to give one (T-1261).
-    session: bool,
+    /// The line of a session channel that ends with no exit status (T-1261);
+    /// None for a forward, which has none.
+    lost: Option<Lost>,
     /// Messages read before the pump began.
     msgs: Vec<ChannelMsg>,
     /// Window changes and signals, where no handler forwards them.
     requests: bool,
+    /// What a client that goes leaves behind and must be told.
+    runs: Runs,
+    /// How long what a client that went had sent may still wait for the
+    /// upstream's window; None for as long as it takes.
+    grace: Option<Duration>,
+}
+
+/// What the two ways of a pair tell each other.
+#[derive(Default)]
+struct Marks {
+    /// The client's side ended the channel, so that the upstream's close
+    /// after it is no loss (T-1261).
+    over: AtomicBool,
+    /// The EOF of an upstream's session went to the client.
+    eof: AtomicBool,
+    /// What ran on the upstream's channel ended.
+    ended: AtomicBool,
 }
 
 /// Carry a `direct-tcpip` channel of the client and its channel at the
 /// upstream both ways, until both sides ended; `tally` counts the bytes.
-pub(super) async fn forward(down: Channel<Down>, up: Channel<client::Msg>, handle: Handle, tally: Arc<Tally>) {
-    let (_, from_client, from_upstream) = start(down, up, handle, None, tally, Early::default());
+pub(crate) async fn forward(down: Channel<Down>, up: Channel<client::Msg>, handle: Handle, tally: Arc<Tally>) {
+    let (_, from_client, from_upstream) = start(down, up, handle, Replies::Nobody, tally, Early::default());
     let _ = from_client.await;
     let _ = from_upstream.await;
 }
@@ -138,32 +179,62 @@ fn start(
     down: Channel<Down>,
     up: Channel<client::Msg>,
     handle: Handle,
-    replies: Option<mpsc::Sender<bool>>,
+    replies: Replies,
     tally: Arc<Tally>,
     early: Early,
 ) -> Ends {
-    start_split(down.split(), up, handle, replies, tally, early)
+    let (read, write) = down.split();
+    start_split((read, Arc::new(write)), up, handle, replies, tally, early)
 }
 
 fn start_split(
-    (down_read, down_write): (ChannelReadHalf, ChannelWriteHalf<Down>),
+    (down_read, down_write): (ChannelReadHalf, Arc<ChannelWriteHalf<Down>>),
     up: Channel<client::Msg>,
     handle: Handle,
-    replies: Option<mpsc::Sender<bool>>,
+    replies: Replies,
     tally: Arc<Tally>,
-    early: Early,
+    mut early: Early,
 ) -> Ends {
+    let taken = up.window_on_read();
     let (up_read, up_write) = up.split();
     let up_write = Arc::new(up_write);
     let window = Window::growing(handle.clone(), down_write.id());
     let down_read = Metered { read: down_read, window: window.clone() };
-    // Set when the client's side ended the channel, so that the upstream's
-    // close after it is no loss (T-1261).
-    let over = Arc::new(AtomicBool::new(false));
-    let session = early.session;
-    let from_client =
-        tokio::spawn(from_client(down_read, up_write.clone(), window, tally.clone(), early, over.clone()));
-    let from_upstream = tokio::spawn(from_upstream(up_read, down_write, handle, replies, tally, (session, over)));
+    let marks = Arc::new(Marks::default());
+    let lost = early.lost.take();
+    let (client_ended, client_end) = oneshot::channel();
+    let (upstream_ended, upstream_end) = oneshot::channel::<()>();
+    let from_client = {
+        let up = up_write.clone();
+        let carry = from_client(down_read, up.clone(), window, tally.clone(), early, marks.clone());
+        tokio::spawn(async move {
+            tokio::select! {
+                biased;
+                client_left = carry => if client_left {
+                    let _ = client_ended.send(());
+                },
+                _ = upstream_end => {
+                    let _ = up.close().await;
+                }
+            }
+        })
+    };
+    let from_upstream = {
+        let down = down_write.clone();
+        let carry = from_upstream((up_read, taken), down_write, handle, replies, tally, (lost, marks));
+        tokio::spawn(async move {
+            let _ended = upstream_ended;
+            tokio::select! {
+                biased;
+                () = carry => {}
+                // An upstream that failed is no end of the client's: what it
+                // sent before still goes, and the line of the loss.
+                Ok(()) = client_end => {
+                    let _ = down.close().await;
+                }
+            }
+        })
+    };
     (up_write, from_client, from_upstream)
 }
 
@@ -195,15 +266,18 @@ impl Source for Metered {
 
 /// The client's side: its data to the upstream, each chunk given back to
 /// the client's window once the upstream's window took it; its EOF; its
-/// close, which closes the upstream's channel too.
+/// close, which closes the upstream's channel too. True when the client
+/// ended it, false when the upstream took no more, or has a session's exit
+/// status still to give.
 async fn from_client(
     mut read: Metered,
     up: Arc<ChannelWriteHalf<client::Msg>>,
     window: Window,
     tally: Arc<Tally>,
     early: Early,
-    over: Arc<AtomicBool>,
-) {
+    marks: Arc<Marks>,
+) -> bool {
+    let mut closed = false;
     // Whether the upstream's side failed us: only then is the client's end a loss to say.
     let mut upstream_failed = false;
     // What came before the pump counts as it is carried: its arrival was
@@ -219,11 +293,16 @@ async fn from_client(
             ChannelMsg::Data { data } => {
                 let n = data.len();
                 tally.took(n);
-                if beside(up.data_bytes(data), &mut read, &mut aside, &|| {}).await.is_err() {
-                    upstream_failed = true;
-                    break;
+                // What a client that went had sent waits no longer for a
+                // command that reads nothing.
+                match beside_within(up.data_bytes(data), &mut read, &mut aside, early.grace).await {
+                    Some(Ok(())) => window.grant(n),
+                    Some(Err(_)) => {
+                        upstream_failed = true;
+                        break;
+                    }
+                    None => break,
                 }
-                window.grant(n);
             }
             // A client's extended data has no meaning in a session (RFC
             // 4254, section 5.2): given back, and carried nowhere.
@@ -234,45 +313,70 @@ async fn from_client(
                     break;
                 }
             }
-            ChannelMsg::WindowChange { col_width, row_height, pix_width, pix_height } if early.requests => {
-                let change = up.window_change(col_width, row_height, pix_width, pix_height);
-                if beside(change, &mut read, &mut aside, &|| {}).await.is_err() {
+            request @ (ChannelMsg::WindowChange { .. } | ChannelMsg::Signal { .. } | ChannelMsg::Break { .. })
+                if early.requests =>
+            {
+                if beside(passed_on(&up, request), &mut read, &mut aside, &|| {}).await.is_err() {
                     upstream_failed = true;
                     break;
                 }
             }
-            ChannelMsg::Signal { signal } if early.requests => {
-                if beside(up.signal(signal), &mut read, &mut aside, &|| {}).await.is_err() {
-                    upstream_failed = true;
-                    break;
-                }
+            ChannelMsg::Close => {
+                closed = true;
+                break;
             }
-            ChannelMsg::Close => break,
             _ => {}
         }
     }
     if !upstream_failed {
-        over.store(true, Ordering::SeqCst);
+        marks.over.store(true, Ordering::SeqCst);
+        if closed && marks.eof.load(Ordering::SeqCst) {
+            return false;
+        }
+        // The other way takes what still comes, and its end ends this wait.
+        if early.runs == Runs::Command && !marks.ended.load(Ordering::SeqCst) {
+            beside(signals(&up), &mut read, &mut aside, &|| {}).await;
+        }
     }
     let _ = beside(up.close(), &mut read, &mut aside, &|| {}).await;
+    !upstream_failed
+}
+
+/// A request of the client on its running session, as it came.
+async fn passed_on(up: &ChannelWriteHalf<client::Msg>, request: ChannelMsg) -> Result<(), russh::Error> {
+    match request {
+        ChannelMsg::WindowChange { col_width, row_height, pix_width, pix_height } => {
+            up.window_change(col_width, row_height, pix_width, pix_height).await
+        }
+        ChannelMsg::Signal { signal } => up.signal(signal).await,
+        ChannelMsg::Break { length } => up.send_break(length).await,
+        _ => Ok(()),
+    }
 }
 
 /// The upstream's side: its data, its stderr, its EOF, its exit status or
 /// signal and its close to the client, in the order they came; its replies
 /// to the handler's queue.
 async fn from_upstream(
-    mut read: ChannelReadHalf,
-    down: ChannelWriteHalf<Down>,
+    (mut read, taken): (ChannelReadHalf, WindowReader),
+    down: Arc<ChannelWriteHalf<Down>>,
     handle: Handle,
-    replies: Option<mpsc::Sender<bool>>,
+    mut replies: Replies,
     tally: Arc<Tally>,
-    (session, over): (bool, Arc<AtomicBool>),
+    (lost, marks): (Option<Lost>, Arc<Marks>),
 ) {
     let id = down.id();
-    let mut ended = false;
+    let mut closed = false;
     let mut aside = Backlog::with_most(ASIDE);
     while let Some(message) = beside::next(&mut read, &mut aside).await {
+        let size = <ChannelReadHalf as Source>::size(&message);
         let carried = match message {
+            // The client closed its side, and hears its exit status alone.
+            ChannelMsg::Data { .. } | ChannelMsg::ExtendedData { .. } | ChannelMsg::Eof
+                if marks.over.load(Ordering::SeqCst) =>
+            {
+                true
+            }
             ChannelMsg::Data { data } => {
                 tally.gave(data.len());
                 beside(down.data_bytes(data), &mut read, &mut aside, &|| {}).await.is_ok()
@@ -282,53 +386,97 @@ async fn from_upstream(
                 tally.gave(data.len());
                 beside(down.extended_data_bytes(1, data), &mut read, &mut aside, &|| {}).await.is_ok()
             }
-            ChannelMsg::Eof => beside(down.eof(), &mut read, &mut aside, &|| {}).await.is_ok(),
+            ChannelMsg::Eof => {
+                marks.eof.store(lost.is_some(), Ordering::SeqCst);
+                beside(down.eof(), &mut read, &mut aside, &|| {}).await.is_ok()
+            }
             ChannelMsg::ExitStatus { exit_status } => {
-                ended = true;
+                marks.ended.store(true, Ordering::SeqCst);
                 beside(down.exit_status(exit_status), &mut read, &mut aside, &|| {}).await.is_ok()
             }
             ChannelMsg::ExitSignal { signal_name, core_dumped, error_message, lang_tag } => {
-                ended = true;
+                marks.ended.store(true, Ordering::SeqCst);
                 let signal = handle.exit_signal_request(id, signal_name, core_dumped, error_message, lang_tag);
                 beside(signal, &mut read, &mut aside, &|| {}).await.is_ok()
             }
-            ChannelMsg::Success => answered(replies.as_ref(), true),
-            ChannelMsg::Failure => answered(replies.as_ref(), false),
-            ChannelMsg::Close => break,
+            ChannelMsg::Success | ChannelMsg::Failure => {
+                let yes = matches!(message, ChannelMsg::Success);
+                match &mut replies {
+                    Replies::Nobody => true,
+                    // A full queue is an upstream that answered unasked: the
+                    // reply is dropped.
+                    Replies::Handler(queue) => {
+                        let _ = queue.try_send(yes);
+                        true
+                    }
+                    Replies::Client(answers) => {
+                        let heard = answers.answer(yes);
+                        marks.ended.fetch_or(heard.started == Some(false), Ordering::SeqCst);
+                        beside(tell(&down, &handle, heard), &mut read, &mut aside, &|| {}).await
+                    }
+                }
+            }
+            ChannelMsg::Close => {
+                closed = true;
+                break;
+            }
             _ => true,
         };
         if !carried {
             break;
         }
+        taken.took(size);
     }
     // The upstream went with no exit status and the client did not end it: the
     // client's own words would be none, and its exit 255 with no line.
-    if let Some(line) = lost_line(session, ended, over.load(Ordering::SeqCst)) {
+    let lost = lost.map(|line| move || line(closed));
+    if let Some(line) = lost_line(lost, marks.ended.load(Ordering::SeqCst), marks.over.load(Ordering::SeqCst)) {
         let _ = beside(down.extended_data_bytes(1, line), &mut read, &mut aside, &|| {}).await;
     }
     let _ = beside(down.close(), &mut read, &mut aside, &|| {}).await;
 }
 
-/// What the client is told when the upstream's channel ended with no exit
-/// status of a session, and the client did not end it (T-1261): the line
-/// that a plain sshd's client gets when its connection is lost.
-fn lost_line(session: bool, status_seen: bool, client_over: bool) -> Option<&'static str> {
-    (session && !status_seen && !client_over)
-        .then_some("podssh: the gateway's connection to the upstream was lost before the session ended\r\n")
+/// Pass `heard` to the client; false once the channel is over: the client
+/// went, or its request was refused.
+async fn tell(down: &ChannelWriteHalf<Down>, handle: &Handle, heard: Heard) -> bool {
+    if let Some(line) = heard.line {
+        if down.extended_data_bytes(1, line).await.is_err() {
+            return false;
+        }
+    }
+    match heard.started {
+        None => true,
+        Some(true) => handle.channel_success(down.id()).await.is_ok(),
+        Some(false) => {
+            refused(down, handle).await;
+            false
+        }
+    }
 }
 
-/// A reply of the upstream to the handler's queue, where there is one. A
-/// full queue is an upstream that answered unasked: the reply is dropped.
-fn answered(replies: Option<&mpsc::Sender<bool>>, yes: bool) -> bool {
-    if let Some(replies) = replies {
-        let _ = replies.try_send(yes);
-    }
-    true
+/// End the client's request with exit status 255, after a line that said
+/// why. Not with a failure: `ssh` ends at a failure at once, before it
+/// prints what came on stderr.
+pub(crate) async fn refused(down: &ChannelWriteHalf<Down>, handle: &Handle) {
+    let _ = handle.channel_success(down.id()).await;
+    let _ = down.exit_status(255).await;
+    let _ = down.eof().await;
+}
+
+/// A gateway's line for a session that ended with no exit status: the one
+/// that a plain sshd's client gets when its connection is lost.
+const GATEWAY_LOST: &str = "podssh: the gateway's connection to the upstream was lost before the session ended\r\n";
+
+/// What the client is told when the upstream's channel ended with no exit
+/// status of a session, and the client did not end it (T-1261): `line`,
+/// which a forward has not.
+fn lost_line(line: Option<impl Fn() -> String>, status_seen: bool, client_over: bool) -> Option<String> {
+    line.filter(|_| !status_seen && !client_over).map(|line| line())
 }
 
 #[cfg(test)]
 mod lost_tests {
-    use super::lost_line;
+    use super::{lost_line, GATEWAY_LOST};
 
     #[test]
     fn the_client_is_told_of_a_loss_and_of_nothing_else() {
@@ -338,8 +486,9 @@ mod lost_tests {
             (true, false, true, false),
             (false, false, false, false),
         ] {
-            assert_eq!(lost_line(session, status, client_over).is_some(), told, "{session} {status} {client_over}");
+            let line = session.then_some(|| GATEWAY_LOST.to_string());
+            assert_eq!(lost_line(line, status, client_over).is_some(), told, "{session} {status} {client_over}");
         }
-        assert!(lost_line(true, false, false).unwrap().ends_with("\r\n"));
+        assert!(GATEWAY_LOST.ends_with("\r\n"));
     }
 }

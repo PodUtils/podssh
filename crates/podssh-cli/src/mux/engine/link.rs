@@ -9,7 +9,9 @@
 //!   nothing is repeated.
 //! - Silence is not the end. A connection that does not answer keeps its work
 //!   until its transport ends or [`Settings::silent_limit`] is over; one
-//!   replacement beside it takes the new work.
+//!   replacement beside it takes the new work. Where the replacement answers
+//!   for [`Settings::gone_after`] and it does not, the machine lives and the
+//!   connection is gone.
 //! - One dial at a time, and two connections at most.
 //! - A dial that runs is thrown away only by [`Link::change`] and
 //!   [`Link::retire`], never for another wish: it can take 15 s and more.
@@ -24,6 +26,8 @@ mod state;
 mod random_tests;
 #[cfg(test)]
 mod script;
+#[cfg(test)]
+mod silence_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -104,6 +108,17 @@ pub(crate) trait Conn: Send + Sync + 'static {
     /// The commands and streams that run on it or that are being opened, not
     /// the channels that are only held ready.
     fn busy(&self) -> usize;
+    /// Whether work ran on it: then its login was good, and its loss is no
+    /// refusal.
+    fn worked(&self) -> bool {
+        self.busy() > 0
+    }
+    /// Whether somebody waits for what comes on it, so that its silence must
+    /// be seen soon. A listener on the far side is that and no work: with
+    /// nothing else on it a silent connection may end.
+    fn awaited(&self) -> bool {
+        self.busy() > 0
+    }
     /// End it now, whether or not the far side answers.
     fn end(&self);
     fn took(&self) -> Took {
@@ -127,6 +142,9 @@ pub(crate) struct Settings {
     pub dial_limit: Duration,
     /// How long a connection may give no answer before it is ended.
     pub silent_limit: Duration,
+    /// How long another connection must answer before a silent one counts as
+    /// gone; it is longer after a long silence.
+    pub gone_after: Duration,
     /// One connection, and no other after it.
     pub once: bool,
     /// Where the jitter of this machine starts.
@@ -141,6 +159,7 @@ impl Settings {
             name: name.into(),
             dial_limit: Duration::from_secs(240),
             silent_limit: Duration::from_secs(600),
+            gone_after: Duration::from_secs(30),
             once: false,
             seed: rand::random(),
             wall: Arc::new(SystemTime::now),

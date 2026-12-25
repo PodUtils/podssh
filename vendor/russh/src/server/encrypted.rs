@@ -1571,11 +1571,21 @@ impl Session {
                 let channel_num = map_err!(ChannelId::decode(r))?;
                 map_err!(ensure_end(r))?;
                 if !self.common.is_established_channel(channel_num) {
+                    // The answer to a close of ours: the channel's reader
+                    // hears its end, and its queue goes (podssh's patch,
+                    // vendor/patches/russh/).
+                    if !self.common.is_pending_channel_open(channel_num) {
+                        self.channels.remove(&channel_num);
+                    }
                     return Ok(());
                 }
                 if let Some(ref mut enc) = self.common.encrypted {
                     // Reply with CHANNEL_CLOSE per RFC 4254 Section 5.3.
-                    enc.close_from_peer(channel_num)?;
+                    if handler.answers_close(channel_num) {
+                        enc.peer_closed(channel_num)?;
+                    } else {
+                        enc.close_from_peer(channel_num)?;
+                    }
                 }
                 // Forward the close to the channel before removing it, so that
                 // consumers waiting on `Channel::wait()` receive an explicit
@@ -1975,6 +1985,20 @@ impl Session {
                         }
                         debug!("handler.signal {channel_num:?} {signal:?}");
                         handler.signal(channel_num, signal, self).await
+                    }
+                    "break" => {
+                        let length = map_err!(u32::decode(r))?;
+                        map_err!(ensure_end(r))?;
+                        if let Some(chan) = self.channels.get(&channel_num) {
+                            let _ = chan.send(ChannelMsg::Break { length }).await;
+                        }
+                        debug!("handler.break_request {channel_num:?} {length}");
+                        if handler.break_request(channel_num, length, self).await? {
+                            self.channel_success(channel_num)?;
+                        } else {
+                            self.channel_failure(channel_num)?;
+                        }
+                        Ok(())
                     }
                     x => {
                         warn!("unknown channel request {x}");

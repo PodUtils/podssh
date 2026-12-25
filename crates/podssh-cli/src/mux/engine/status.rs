@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 use super::link::{Settings, State};
 
 /// A time in RFC 3339, UTC, or `null`.
-fn time(at: Option<SystemTime>) -> Value {
+pub(super) fn time(at: Option<SystemTime>) -> Value {
     let seconds = at.and_then(|at| i64::try_from(at.duration_since(UNIX_EPOCH).ok()?.as_secs()).ok());
     json!(seconds.map(crate::doctor::clock::format_utc))
 }
@@ -48,6 +48,8 @@ pub(super) fn row(state: &State, facts: &Facts<'_>) -> Map<String, Value> {
         "host_key": facts.host_key,
         "version": env!("CARGO_PKG_VERSION"),
         "pid": std::process::id(),
+        "dial_ms": state.dial_ms,
+        "login_ms": state.login_ms,
         "retiring": state.retiring,
         "taking_over": false,
     });
@@ -73,7 +75,7 @@ mod tests {
             "name", "state", "connected", "since", "silent_since", "round_trip_ms", "drops", "failed_tries",
             "waiting_reason", "reason_code", "dial_exit_code", "retry_at", "way", "way_name", "sessions_open",
             "sessions_waiting", "connections", "silent_limit_s", "dial_limit_s", "host_key", "version", "pid",
-            "retiring", "taking_over",
+            "dial_ms", "login_ms", "retiring", "taking_over",
         ];
         for field in fields {
             assert!(empty.contains_key(field), "{field}");

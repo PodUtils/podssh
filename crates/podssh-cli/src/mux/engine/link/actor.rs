@@ -1,6 +1,9 @@
 //! The task that owns the connections of a link, and each decision about
 //! them.
 
+#[path = "publish.rs"]
+mod publish;
+
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -9,15 +12,16 @@ use tokio::time::Instant;
 
 use super::held::{Event, Held};
 use super::pace::Pace;
-use super::state::{Phase, State};
-use super::{Ask, BoxFuture, Conn, DialFailed, Dialer, Kind, Offer, Offered, Refused, Settings, Slots, Ticket, Took};
+use super::state::State;
+use super::{Ask, BoxFuture, Conn, DialFailed, Dialer, Kind, Offered, Settings, Slots, Ticket, Took};
 
 /// Two connections at most: the one for new work, and one that finishes.
 const MOST: usize = 2;
-/// How often the work of the connections is looked at ...
+/// How often the work of a connection is looked at that leaves, or that
+/// somebody just got. At rest only the questions and the tries wake the task.
 const TICK: Duration = Duration::from_secs(1);
-/// ... and the clock, with no connection.
-const TICK_DOWN: Duration = Duration::from_secs(5);
+/// The longest wait with nothing planned.
+const LONGEST: Duration = Duration::from_secs(3600);
 /// A step of the clock that is this much longer than the wait was: the PC
 /// slept.
 const JUMP: Duration = Duration::from_secs(5);
@@ -202,6 +206,8 @@ impl<D: Dialer> Actor<D> {
     fn happened(&mut self, event: Event) {
         let now = Instant::now();
         match event {
+            // The next step looks at it.
+            Event::Entered => {}
             Event::Probed { generation, answer } => {
                 if let Some(held) = self.held.iter_mut().find(|h| h.generation == generation) {
                     held.probed(answer, now);
@@ -289,6 +295,7 @@ impl<D: Dialer> Actor<D> {
     fn step(&mut self, now: Instant) {
         self.look(now);
         self.chosen = self.choose();
+        self.bury(now);
         self.let_go(now);
         if let Some(chosen) = self.serving() {
             if chosen.steady(now) {
@@ -328,6 +335,18 @@ impl<D: Dialer> Actor<D> {
         let limit = self.settings.silent_limit;
         while let Some(at) = self.held.iter().position(|h| h.over_limit(limit, now)) {
             self.lost(at, format!("no answer for {} s", limit.as_secs()), now);
+        }
+    }
+
+    /// End each silent connection that is gone while the machine lives, as the
+    /// one for new work proves.
+    fn bury(&mut self, now: Instant) {
+        let after = self.settings.gone_after;
+        while let Some(at) =
+            self.serving().and_then(|other| self.held.iter().position(|h| h.is_gone(other, after, now)))
+        {
+            let why = "the machine answers on another connection, and not on this one";
+            self.lost(at, why.to_string(), now);
         }
     }
 
@@ -396,109 +415,12 @@ impl<D: Dialer> Actor<D> {
 
     /// When the next step is due.
     fn next(&self, now: Instant) -> Instant {
-        let tick = now + if self.held.is_empty() { TICK_DOWN } else { TICK };
+        // A connection that is not the one for new work leaves once idle.
+        let moves = self.retiring && !self.held.is_empty() || self.held.len() > 1;
+        let looks = moves || self.held.iter().any(|h| h.stale || h.begins(now));
+        let tick = now + if looks { TICK } else { LONGEST };
         let looks = self.held.iter().map(|h| h.next_look(self.settings.silent_limit));
         let times = looks.chain([self.pace.next()]).chain(self.pace.back());
         times.filter(|at| *at > now).min().map_or(tick, |at| at.min(tick))
-    }
-
-    fn publish(&mut self, now: Instant) {
-        let state = self.state(now);
-        let refused = (state.phase == Phase::Refused).then(|| Refused {
-            code: state.reason_code.unwrap_or("internal"),
-            kind: Kind::Refused,
-            text: state.waiting_reason.clone().unwrap_or_default(),
-        });
-        self.state_out.send_if_modified(|old| {
-            let changed = *old != state;
-            *old = state;
-            changed
-        });
-        let ready = self.serving().map(|h| (h.generation, h.door.clone()));
-        let offered = ready.as_ref().map(|(generation, _)| *generation);
-        let offer = match (ready, refused) {
-            (Some((_, door)), _) => Offer::Ready(door),
-            (None, Some(refused)) => Offer::No(refused),
-            (None, None) if self.retiring => Offer::No(Refused {
-                code: "busy_elsewhere",
-                kind: Kind::Retry,
-                text: format!("another process takes over the connection to {}", self.settings.name),
-            }),
-            (None, None) => Offer::Wait,
-        };
-        let same = |old: &Offered<D::Conn>| match (&old.offer, &offer) {
-            _ if old.changes != self.changes => false,
-            (Offer::Ready(_), Offer::Ready(_)) => self.offered == offered,
-            (Offer::Wait, Offer::Wait) => true,
-            (Offer::No(a), Offer::No(b)) => a == b,
-            _ => false,
-        };
-        let same = same(&self.offer_out.borrow());
-        if !same {
-            self.offered = offered;
-            self.offer_out.send_replace(Offered { offer, changes: self.changes });
-        }
-    }
-
-    fn state(&mut self, now: Instant) -> State {
-        let chosen = self.held.iter().find(|h| Some(h.generation) == self.chosen);
-        let queued = self.dial.as_ref().is_some_and(|d| matches!(d.step, Step::Queued(_)));
-        let phase = match chosen {
-            Some(held) if held.silence.is_some() => Phase::Silent,
-            Some(_) => Phase::Up,
-            None if self.dial.is_some() => Phase::Connecting,
-            None if self.pace.refused(now) => Phase::Refused,
-            None => Phase::Down,
-        };
-        let failure = self.failure.as_ref();
-        let (code, reason) = match phase {
-            Phase::Up => (None, None),
-            Phase::Silent => {
-                let tried = failure.map(|f| format!("; a second connection failed: {}", f.text)).unwrap_or_default();
-                (Some("machine_silent"), Some(format!("the machine does not answer{tried}")))
-            }
-            _ if queued => (Some("dial_queued"), Some("other machines of this home connect now".to_string())),
-            Phase::Down if self.held.len() >= MOST => {
-                let text = "both connections with the old settings still have work";
-                (Some("sessions_full"), Some(text.to_string()))
-            }
-            _ => (failure.map(|f| f.code), failure.map(|f| f.text.clone())),
-        };
-        let waits = !self.retiring && !self.over() && self.dial.is_none() && !matches!(phase, Phase::Up);
-        let ms = |d: Duration| u64::try_from(d.as_millis()).unwrap_or(u64::MAX);
-        let (took, retry_at) = (chosen.map(|h| h.took).unwrap_or_default(), waits.then(|| self.pace.next()));
-        let state = State {
-            phase,
-            since: chosen.map(|h| h.since),
-            silent_since: chosen.and_then(|h| h.silent_since),
-            round_trip_ms: chosen.and_then(|h| h.round_trip).map(ms),
-            drops: self.drops,
-            failed_tries: self.failed_tries,
-            waiting_reason: reason,
-            reason_code: code,
-            dial_exit_code: failure.and_then(|f| f.exit_code).filter(|_| phase != Phase::Up),
-            retry_at: None,
-            way: chosen.map_or(self.dial.as_ref().map_or(self.pace.way(), |d| d.way), |h| h.way),
-            dial_ms: took.dial.map(ms),
-            login_ms: took.login.map(ms),
-            generation: self.chosen.unwrap_or(0),
-            connections: self.held.len(),
-            retiring: self.retiring,
-        };
-        State { retry_at: self.at(retry_at, now), ..state }
-    }
-
-    /// `next` on the wall clock, read once for each time that is planned, so
-    /// that a state that stays the same wakes nobody.
-    fn at(&mut self, next: Option<Instant>, now: Instant) -> Option<SystemTime> {
-        let next = next?;
-        match self.retry_at {
-            Some((of, at)) if of == next => Some(at),
-            _ => {
-                let at = (self.settings.wall)() + next.saturating_duration_since(now);
-                self.retry_at = Some((next, at));
-                Some(at)
-            }
-        }
     }
 }

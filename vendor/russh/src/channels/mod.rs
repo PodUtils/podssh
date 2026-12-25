@@ -60,6 +60,11 @@ pub enum ChannelMsg {
     Signal {
         signal: Sig,
     },
+    /// (client only) A break of the terminal's line, of `length`
+    /// milliseconds (RFC 4335; podssh's patch, vendor/patches/russh/).
+    Break {
+        length: u32,
+    },
     /// (client only)
     RequestSubsystem {
         want_reply: bool,
@@ -264,6 +269,12 @@ impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> ChannelWriteHalf<
     /// Signal a remote process.
     pub async fn signal(&self, signal: Sig) -> Result<(), Error> {
         self.send_msg(ChannelMsg::Signal { signal }).await
+    }
+
+    /// Ask for a break of the terminal's line, of `length` milliseconds; 0
+    /// leaves the length to the server (RFC 4335). No reply is asked for.
+    pub async fn send_break(&self, length: u32) -> Result<(), Error> {
+        self.send_msg(ChannelMsg::Break { length }).await
     }
 
     /// Request the start of a subsystem with the given name.
@@ -577,6 +588,11 @@ impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> Channel<S> {
     /// Signal a remote process.
     pub async fn signal(&self, signal: Sig) -> Result<(), Error> {
         self.write_half.signal(signal).await
+    }
+
+    /// As [`ChannelWriteHalf::send_break`].
+    pub async fn send_break(&self, length: u32) -> Result<(), Error> {
+        self.write_half.send_break(length).await
     }
 
     /// Request the start of a subsystem with the given name.

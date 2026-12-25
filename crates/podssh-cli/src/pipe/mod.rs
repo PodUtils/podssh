@@ -31,6 +31,7 @@ pub mod listen;
 pub mod listen_win;
 pub mod local;
 pub mod node;
+mod own_stdout;
 pub mod pump;
 pub mod relay;
 pub mod remote;

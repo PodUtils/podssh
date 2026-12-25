@@ -5,9 +5,12 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 /// A connection that answered this long after its login ends the trouble
-/// before it. One that fell sooner counts as a failed try, so that a server
-/// that ends each login is not dialed without a pause.
-pub(super) const STEADY: Duration = Duration::from_secs(10);
+/// before it, and so does one that carried work. One that fell sooner with
+/// none counts as a failed try, so that a server that ends each login is not
+/// dialed without a pause: this is the longest
+/// of the quick pauses, so such a server meets no more dials than one that
+/// takes none.
+pub(super) const STEADY: Duration = Duration::from_secs(2);
 /// A way that refused is not tried again before this time.
 pub(super) const REFUSED: Duration = Duration::from_secs(300);
 /// After this many failures of a way the next one is tried.

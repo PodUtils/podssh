@@ -16,6 +16,7 @@
 
 use std::collections::VecDeque;
 use std::future::Future;
+use std::time::Duration;
 
 use russh::{ChannelMsg, ChannelReadHalf};
 
@@ -119,6 +120,35 @@ pub async fn next<S: Source>(source: &mut S, backlog: &mut Backlog<S::Msg>) -> O
         return None;
     }
     source.wait().await
+}
+
+/// [`beside`], but once the source ended `op` has `grace` more, where one is
+/// given: None where it was not done by then.
+pub async fn beside_within<F: Future, S: Source>(
+    op: F,
+    source: &mut S,
+    backlog: &mut Backlog<S::Msg>,
+    grace: Option<Duration>,
+) -> Option<F::Output> {
+    tokio::pin!(op);
+    while !backlog.ended {
+        let room = backlog.room();
+        tokio::select! {
+            biased;
+            out = &mut op => return Some(out),
+            msg = source.wait(), if room => match msg {
+                Some(msg) => {
+                    let size = S::size(&msg);
+                    backlog.push(msg, size);
+                }
+                None => backlog.ended = true,
+            },
+        }
+    }
+    match grace {
+        Some(grace) => tokio::time::timeout(grace, op).await.ok(),
+        None => Some(op.await),
+    }
 }
 
 /// `op`, a wait on russh's session, while the source's messages go into

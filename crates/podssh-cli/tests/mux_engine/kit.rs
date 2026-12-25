@@ -58,12 +58,33 @@ impl Kit {
     /// Put `delay` between this kit's runs and its sshd, each way, with no
     /// limit of the rate.
     pub fn far(mut self, delay: Duration) -> Kit {
-        self.port = late(self.port, delay);
+        self.port = late(self.port, delay, None);
+        self
+    }
+
+    /// [`far`](Self::far), and `rate` bytes a second each way at most.
+    #[allow(dead_code)]
+    pub fn far_and_slow(mut self, delay: Duration, rate: u32) -> Kit {
+        self.port = late(self.port, delay, Some(rate));
         self
     }
 
     pub fn home(&self) -> PathBuf {
         self.dir.join("home")
+    }
+
+    /// The machine's row, as `status` gives it on the local stream.
+    #[allow(dead_code)]
+    pub fn row(&self) -> serde_json::Value {
+        let mut stream = std::os::unix::net::UnixStream::connect(self.socket()).unwrap();
+        let body = br#"{"schema":1,"op":"status"}"#;
+        let mut frame = vec![1];
+        frame.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        frame.extend_from_slice(body);
+        stream.write_all(&frame).unwrap();
+        let mut reply = Vec::new();
+        stream.read_to_end(&mut reply).unwrap();
+        serde_json::from_slice(&reply[5..]).unwrap()
     }
 
     /// No new connection comes to the server; those that it has live on.
@@ -212,6 +233,7 @@ pub fn until(what: &str, mut done: impl FnMut() -> bool) {
 }
 
 /// `n` bytes with no pattern that a mistake could hide in.
+#[allow(dead_code)]
 pub fn noise(n: usize) -> Vec<u8> {
     let mut x = 0x9e37_79b9_7f4a_7c15u64;
     let mut out = Vec::with_capacity(n + 8);
@@ -254,6 +276,39 @@ pub fn gone_within(pid: i32, limit: Duration) -> bool {
     true
 }
 
+/// Commands that write nothing, each with the most that it may take to end
+/// once its client was killed. Each leaves its pid, the number of its process
+/// group, in the file.
+pub fn silent(file: &Path) -> [(String, Duration); 5] {
+    // Wide bars, for a machine with much to do: each sleeps for 777 s.
+    let (mark, f) = (Duration::from_secs(5), file.display());
+    let slow = Duration::from_secs(8);
+    [
+        (format!("echo $$ >{f}; exec sleep 777"), mark),
+        (format!("echo $$ >{f}; sleep 777 | cat"), mark),
+        (format!("echo $$ >{f}; sleep 777 & wait"), mark),
+        // One that heeds no HUP hears TERM, a second later.
+        (format!("trap '' HUP; echo $$ >{f}; exec sleep 777"), slow),
+        (format!("trap '' HUP; echo $$ >{f}; sleep 777 | cat"), slow),
+    ]
+}
+
+/// Commands that no signal may reach: one whose stdin ends while it runs, and
+/// one that ended and left a process behind. Each makes `file` if one does,
+/// and the second makes `after` 2 s later.
+pub fn unharmed(file: &Path, after: &Path) -> [String; 2] {
+    let (f, a) = (file.display(), after.display());
+    [
+        format!("trap 'touch {f}' HUP TERM; cat >/dev/null; sleep 1.5; echo done"),
+        format!("(trap 'touch {f}' HUP TERM; sleep 2; touch {a}) >/dev/null 2>&1 </dev/null & echo done"),
+    ]
+}
+
+/// Within `limit`, no process of the group `group` is left.
+pub fn group_gone_within(group: i32, limit: Duration) -> bool {
+    gone_within(-group, limit)
+}
+
 /// How many bytes the process `pid` read in the last second.
 #[cfg(target_os = "linux")]
 pub fn read_in_a_second(pid: i32) -> u64 {
@@ -270,8 +325,9 @@ pub fn read_in_a_second(_: i32) -> u64 {
     0
 }
 
-/// A port whose connections go to `port`, each byte `delay` late each way.
-fn late(port: u16, delay: Duration) -> u16 {
+/// A port whose connections go to `port`, each byte `delay` late each way, and
+/// `rate` bytes a second.
+fn late(port: u16, delay: Duration, rate: Option<u32>) -> u16 {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let at = listener.local_addr().unwrap().port();
     std::thread::spawn(move || {
@@ -280,19 +336,23 @@ fn late(port: u16, delay: Duration) -> u16 {
             for stream in [&near, &far] {
                 stream.set_nodelay(true).unwrap();
             }
-            one_way(near.try_clone().unwrap(), far.try_clone().unwrap(), delay);
-            one_way(far, near, delay);
+            one_way(near.try_clone().unwrap(), far.try_clone().unwrap(), delay, rate);
+            one_way(far, near, delay, rate);
         }
     });
     at
 }
 
-fn one_way(mut from: std::net::TcpStream, mut to: std::net::TcpStream, delay: Duration) {
+fn one_way(mut from: std::net::TcpStream, mut to: std::net::TcpStream, delay: Duration, rate: Option<u32>) {
     let (queue, queued) = std::sync::mpsc::channel::<(Instant, Vec<u8>)>();
     std::thread::spawn(move || {
         let mut buf = vec![0u8; 64 * 1024];
+        // When the last byte before left the narrowest place of the path.
+        let mut left = Instant::now();
         while let Ok(n @ 1..) = from.read(&mut buf) {
-            if queue.send((Instant::now() + delay, buf[..n].to_vec())).is_err() {
+            left = left.max(Instant::now());
+            left += rate.map_or(Duration::ZERO, |rate| Duration::from_secs_f64(n as f64 / f64::from(rate)));
+            if queue.send((left + delay, buf[..n].to_vec())).is_err() {
                 return;
             }
         }

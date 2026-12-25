@@ -158,24 +158,24 @@ pub fn add(cmd: Command, name: &str) -> Command {
                     .allow_hyphen_values(true)
                     .help("start and serve: the command to run on the host with a pty, in place of the login shell; send: more words of the text, joined with spaces"),
             ),
-        // `mux SUBCOMMAND HOST [COMMAND...]`, or `mux forward add|rm HOST`:
+        // `mux SUBCOMMAND HOST [COMMAND...]`, or `mux forward add|rm|list HOST`:
         // the second word holds no hyphen, so a flag after the host or after
         // add is a flag; the command takes each word after its first.
         "mux" => cmd
             .arg(
                 Arg::new("subcommand")
                     .value_name("SUBCOMMAND")
-                    .help("start, exec, forward, check, stop or list"),
+                    .help("start, exec, forward, connect, ssh-config, check, stop or list"),
             )
             .arg(
                 Arg::new("word")
                     .value_name("HOST")
-                    .help("the host, as podssh ssh takes it; forward: add or rm, then the host"),
+                    .help("the host, as podssh ssh takes it; forward: add, rm or list, then the host"),
             )
             .arg(
                 Arg::new("second")
                     .value_name("COMMAND")
-                    .help("exec: the command to run on the host; forward: the host"),
+                    .help("exec: the command to run on the host; forward: the host; ssh-config: the name that ssh gets"),
             )
             .arg(
                 Arg::new("remote-command")

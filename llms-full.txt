@@ -12118,10 +12118,10 @@ podssh mux
   ssh_config. It asks a password, a passphrase or a new host key on this
   terminal. It returns 0 once the connection is up, with the place of the mux
   on stdout. Its exit code is the connection's when it fails first: 255 for a
-  connection or a login that failed. The mux ends at podssh mux stop HOST, when
-  its connection ends, or after --control-persist TIME with no client. With yes
-  (the default) only the first two end it; no is the same, as a mux has no
-  session of its own. -L and -D of start are served by the mux on its
+  connection or a login that failed. The mux ends at podssh mux stop HOST, or
+  after --control-persist TIME with no client. yes (the default) sets no time;
+  no is the same, as a mux has no session of its own. On Unix with no --home it
+  ends with its connection too. -L and -D of start are served by the mux on its
   connection.
 
   A KEYED MUX: start --mux-key HANDLE HOST assigns a case-sensitive handle. Use
@@ -12138,6 +12138,26 @@ podssh mux
   connection flag that this start gave and the mux did not take, -p among them.
   With -p, it says the port that the mux runs for, where its KEY.flags keeps
   it. podssh mux forward add adds a forward to it.
+  A LOST CONNECTION: a mux of a home, and each mux on Windows, connects again
+  by itself. It tries at once, then after pauses that grow from half a second
+  to 15 s. A command that was not sent yet waits, and says why each 5 s. A
+  command that was sent ends with 255 and a line that it may still run there.
+  It is never sent again. A host that gives no answer for 2 s has not lost its
+  connection: its commands stay, and a second connection takes the new ones.
+  The silent connection ends after 10 min with no answer, or once the second
+  one answers for 30 s and it does not. After a long break that time is longer.
+  -L and -D serve on through all this. With no --home, a login that is refused
+  later ends the mux, as it may need a person. A mux of a home stays, tries
+  each 5 min, and gives 77 to each command. Its start waits for a host that is
+  away. It gives 77 for a login or a host key that is refused, and 78 for a bad
+  setting. start --no-reconnect ends the mux with its first connection (255).
+
+  A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at
+  once. That mux keeps the forwards and the flags of its own start. So the line
+  names each -L, -D, --control-persist and connection flag that this start gave
+  and the mux did not take, -p among them. With -p, it says the port that the
+  mux runs for, where its KEY.flags keeps it. podssh mux forward add adds a
+  forward to it.
 
   A NODE: start takes the flags of a node, --pair-file, --client-key,
   --node-key, --no-e2e and --no-resume, with the words of podssh ssh. So podssh
@@ -12159,7 +12179,10 @@ podssh mux
   mux of HOST answers or the mux ended before the command's status. A
   connection lost in the command says so in one line, as podssh ssh says it.
   When stdout cannot take the output, a command that gave 0 gives 74, with one
-  line, as in podssh ssh. -t asks for a pty, on Unix only.
+  line, as in podssh ssh. -t asks for a pty, on Unix only. With a mux of a home
+  and on Windows, -o ConnectTimeout=SECONDS says how long the command may wait
+  to be sent. Past it exec gives 75, and nothing ran. With no such option it
+  waits as long as it takes.
 
   podssh mux forward add -L SPEC HOST opens a local forward on the mux of HOST.
   podssh mux forward rm -L SPEC HOST closes it; -D SPEC does the same for a
@@ -12210,6 +12233,20 @@ podssh mux
   ssh -S does not work with it, and -t of exec is refused. With no mux of HOST
   there, the exit code is 69 in place of 255.
 
+  STOCK SSH: podssh mux ssh-config HOST [NAME] writes a Host block of
+  ssh_config on stdout. It is for a mux of a home, and for each mux on Windows.
+  Put the block above each Host * of ~/.ssh/config, as ssh takes the first
+  value that it reads. Then ssh NAME uses the connection of the mux, with a
+  terminal and with no login at HOST. So do scp, sftp, rsync, git and an editor
+  that calls ssh. -L, -D and -W work too. NAME is HOST with no login name where
+  none is given. The mux must run. With none, ssh says so and gives 255.
+
+  The ProxyCommand of that block is podssh mux connect HOST. It joins its stdin
+  and stdout to the mux, which is an SSH server there. No key is asked, as the
+  socket or the pipe lets this user alone in. The key of that server is
+  ssh_host_key beside the locks, made once. The file known_hosts beside it pins
+  that key for the block. Agent and X11 forwarding are refused.
+
   MORE THAN ONE AT ONCE: a mux keeps 3 sessions open for the next commands. So
   a command goes out in one round trip in place of two. --ahead N of start sets
   how many, from 0 to 8. No process starts on the host for a session with no
@@ -12218,6 +12255,17 @@ podssh mux
   end. exec then says each 5 s why it waits. A server that opens no session at
   all is said at once (255). On Unix with no home a command at the limit gets
   the server's refusal (255), as from OpenSSH's master.
+
+  MORE COMMANDS THAN THE SERVER TAKES: a mux of a home, and each mux on
+  Windows, opens more SSH connections to the server inside the first. It does
+  so a little before the sessions run out, 4 times at most. Each logs in with
+  the same key and the same host key. So with sshd's own limit of 10, 40
+  commands and more run beside each other. No second connection goes through
+  the relay or the proxy. The mux reads the server's address once, with echo
+  $SSH_CONNECTION in a session. A server that forwards nothing gets one session
+  for each that copies the bytes, with socat, python3, nc or bash of the host.
+  After a busy time up to 8 sessions stay open on each. All of this ends after
+  2 quiet minutes.
 
   THE RESULT OF EXEC: --result FILE writes one JSON object to FILE at the end,
   under another name first. sent says whether the command was sent: false is
@@ -12248,11 +12296,12 @@ podssh mux
 
   Arguments:
     [SUBCOMMAND]
-        start, exec, forward, check, stop or list.
+        start, exec, forward, connect, ssh-config, check, stop or list.
     [HOST]
         the host, as podssh ssh takes it; forward: add or rm, then the host.
     [COMMAND]
-        exec: the command to run on the host; forward: the host.
+        exec: the command to run on the host; forward: the host; ssh-config:
+        the name that ssh gets.
     [ARG]...
         exec: more words of the command, joined with spaces.
 

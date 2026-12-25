@@ -17,13 +17,14 @@ use tokio::sync::watch;
 
 use super::afd::Passed;
 use super::mframes::{self, Framed};
-use super::mpump::{keep_unwritten, pump, Term};
+use super::mpump::{keep_unwritten, pump, Far, Term};
 use super::proto::{Message, NewSession, NO_ESCAPE, UNWRITTEN_STATUS};
 use super::wire;
 use crate::escape::Escapes;
 use crate::handler::Client;
 use crate::log::Log;
 use crate::terminal;
+use crate::warm::hang_up::Runs;
 use crate::warm::sessions::{NotOpened, Russh, Sessions};
 
 /// The sessions of the master's connection, some open before a client asks.
@@ -163,10 +164,17 @@ pub(super) async fn session(
         _ => None,
     };
     let winch = pty.then_some(winch);
+    let runs = match (asked.subsystem, pty) {
+        // sshd signals no subsystem; its server ends with its channel.
+        (true, _) => Runs::Nothing,
+        (_, true) => Runs::Terminal,
+        (_, false) => Runs::Command,
+    };
     // What the last frame leaves on the client's terminal, for the end.
     let leave = framed.as_ref().map(Framed::leave);
     let mut term = Term { out: &mut out, err: &mut err, framed, unwritten: None, unread: None };
-    let (seen, whole) = pump(channel, taken, early, &mut input, &mut term, escapes, winch, left(stream)).await;
+    let (seen, whole) =
+        pump(Far { channel, taken, early, runs }, &mut input, &mut term, escapes, winch, left(stream)).await;
     let mut unwritten = term.unwritten.take();
     let status = seen.filter(|_| whole);
     // The modes of the keys that the last frame set go back, and the

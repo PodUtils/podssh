@@ -50,6 +50,66 @@ fn the_child_s_output_comes_through_and_its_status_is_the_pipe_s() {
     assert_eq!(code, 64, "{err}");
 }
 
+/// The other side's end is the end of podssh's stdout, though its stdin is
+/// still open, and what comes on stdin after it still goes: with two pipes,
+/// and with the one socket that a mux or OpenSSH gives.
+#[test]
+fn an_end_of_the_other_side_is_the_end_of_stdout() {
+    use std::io::{Read, Write};
+    for one_socket in [false, cfg!(unix)] {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.write_all(b"last words").unwrap();
+            stream.shutdown(std::net::Shutdown::Write).unwrap();
+            let mut late = String::new();
+            stream.read_to_string(&mut late).unwrap();
+            late
+        });
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_podssh"));
+        cmd.args(["pipe", "stdio", &format!("tcp:127.0.0.1:{port}")]);
+        for name in ["PODSSH_OFFLINE", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"] {
+            cmd.env_remove(name);
+        }
+        #[cfg(unix)]
+        let ours = one_socket.then(|| {
+            let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+            cmd.stdin(std::os::fd::OwnedFd::from(theirs.try_clone().unwrap()))
+                .stdout(std::os::fd::OwnedFd::from(theirs));
+            ours
+        });
+        #[cfg(not(unix))]
+        let ours: Option<std::net::TcpStream> = None;
+        if !one_socket {
+            cmd.stdin(Stdio::piped()).stdout(Stdio::piped());
+        }
+        let mut child = cmd.spawn().unwrap();
+        // The child alone holds its ends from here on.
+        drop(cmd);
+        let (mut input, mut output): (Box<dyn Write>, Box<dyn Read + Send>) = match ours {
+            Some(ours) => (Box::new(ours.try_clone().unwrap()), Box::new(ours)),
+            None => (Box::new(child.stdin.take().unwrap()), Box::new(child.stdout.take().unwrap())),
+        };
+        let (tell, heard) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut got = String::new();
+            output.read_to_string(&mut got).unwrap();
+            tell.send(got).unwrap();
+        });
+        let got = heard.recv_timeout(std::time::Duration::from_secs(20));
+        if got.is_err() {
+            let _ = child.kill();
+        }
+        assert_eq!(got.as_deref(), Ok("last words"), "one socket: {one_socket}");
+        assert!(child.try_wait().unwrap().is_none(), "it goes on while its input does");
+        input.write_all(b"late").unwrap();
+        drop(input);
+        assert_eq!(child.wait().unwrap().code(), Some(0));
+        assert_eq!(server.join().unwrap(), "late");
+    }
+}
+
 #[test]
 fn a_program_that_is_not_found_gives_127_as_a_shell_gives() {
     let (code, out, err) = pipe(&["stdio", "exec:podssh-no-such-program --x"]);

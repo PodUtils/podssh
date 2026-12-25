@@ -1,11 +1,14 @@
 //! The words of the contract for each failure of a dial or a connection,
 //! with the cause that the road or the server named.
 
+use std::time::Duration;
+
 use podssh_ssh::run::{failure_lines, HopError};
 
 use super::super::{DialFailed, Kind};
 use super::Ends;
 use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_USAGE};
+use crate::ssh::dial_program::{self, How};
 use crate::ssh::transport::NotReached;
 
 fn failed(code: &'static str, kind: Kind, text: String) -> DialFailed {
@@ -27,6 +30,23 @@ fn cause(lines: &[String], heard: &[String]) -> String {
         .map(joined)
         .find(|text| !text.is_empty())
         .unwrap_or_else(|| "the machine was not reached, and the road gave no reason".into())
+}
+
+/// How old the last line of a program may be to be the reason of an end.
+const LATELY: Duration = Duration::from_secs(2);
+
+/// The program that is the way failed: its exit code says what helps, and its
+/// last line is the reason. One that does not start is a wrong setting, but
+/// where it worked before (`known`) it may be replaced at this moment.
+pub(super) fn program(not: &dial_program::Failed, known: bool) -> DialFailed {
+    let (code, kind) = match not.how {
+        How::Ended(Some(EX_NOPERM)) => ("dial_refused", Kind::Refused),
+        How::Ended(Some(EX_CONFIG)) => ("config_bad", Kind::Refused),
+        How::NotStarted if !known => ("config_bad", Kind::Refused),
+        How::Ended(_) | How::NotStarted => ("dial_failed", Kind::Retry),
+        How::Silent => ("dial_timeout", Kind::Retry),
+    };
+    DialFailed { exit_code: not.exit(), ..failed(code, kind, not.reason()) }
 }
 
 /// The road to the first hop failed; `heard` are the error lines of its try.
@@ -53,7 +73,7 @@ pub(super) fn login(error: HopError, ends: &Ends, heard: Vec<String>) -> DialFai
         // The port may still be held for a connection that is gone.
         HopError::Forward(text) => failed("forward_refused", Kind::Retry, joined(&[text])),
         HopError::Unreachable(text) => {
-            let mut lines = heard;
+            let mut lines: Vec<String> = ends.program.lately(LATELY).into_iter().chain(heard).collect();
             lines.extend(failure_lines(&text, ends.relay.as_ref().and_then(|r| r.get()).as_ref(), &ends.target));
             lines.extend(ends.proxy.as_ref().and_then(|proxy| proxy.cause(&ends.target)));
             lines.dedup();
@@ -70,7 +90,7 @@ pub(super) fn ended(said: Option<String>, broke: Option<String>, ends: &Ends, he
         (None, None) => "the connection was closed".into(),
     };
     let end = ends.relay.as_ref().and_then(|r| r.get());
-    let mut lines = heard;
+    let mut lines: Vec<String> = ends.program.lately(LATELY).into_iter().chain(heard).collect();
     lines.extend(failure_lines(&why, end.as_ref(), &ends.target));
     joined(&lines)
 }
@@ -79,7 +99,9 @@ pub(super) fn ended(said: Option<String>, broke: Option<String>, ends: &Ends, he
 mod tests {
     use super::*;
 
-    const NONE: Ends = Ends { relay: None, proxy: None, target: String::new() };
+    fn none() -> Ends {
+        Ends { relay: None, proxy: None, program: dial_program::Said::new(false), target: String::new() }
+    }
 
     #[test]
     fn each_failure_has_its_word_and_its_kind() {
@@ -102,7 +124,7 @@ mod tests {
             (HopError::HostKey("the host key for 'a' has changed.\n@@@".into()), "host_key_changed", Kind::Refused),
             (HopError::HostKey("no x host key is known for 'a' and".into()), "host_key_missing", Kind::Refused),
         ] {
-            let got = login(error, &NONE, Vec::new());
+            let got = login(error, &none(), Vec::new());
             assert_eq!((got.code, got.kind), (code, kind));
             assert!(!got.text.contains('@') && !got.text.is_empty(), "{}", got.text);
         }
@@ -111,7 +133,7 @@ mod tests {
     #[test]
     fn the_words_of_the_server_come_first_at_an_end() {
         let words = |said: Option<&str>, broke: Option<&str>| {
-            ended(said.map(str::to_string), broke.map(str::to_string), &NONE, Vec::new())
+            ended(said.map(str::to_string), broke.map(str::to_string), &none(), Vec::new())
         };
         assert_eq!(words(Some("bye"), Some("reset")), "the server ended the connection: bye");
         assert_eq!(words(None, Some("reset")), "reset");

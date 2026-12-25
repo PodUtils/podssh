@@ -110,7 +110,7 @@ pub(super) fn prohibited(words: &str) -> ChannelOpenFailure {
 }
 
 /// `words` cut at [`MOST_WORDS`] bytes, on a character's edge.
-fn bounded(words: &str) -> String {
+pub(crate) fn bounded(words: &str) -> String {
     if words.len() <= MOST_WORDS {
         return words.to_string();
     }
