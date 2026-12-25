@@ -216,6 +216,26 @@ fn a_program_that_says_later_is_tried_again() {
     until("a dial that is given up leaves nothing", || alive().is_empty());
 }
 
+/// The server ends the connection behind the program, which itself lives on
+/// while its input is open: the end reaches the mux, and the next command
+/// runs over another program.
+#[test]
+fn an_end_behind_the_program_is_seen() {
+    let Some(k) = kit("behind", "MaxStartups 100\n") else { return };
+    let way = way(&k, "");
+    let out = start(&k, &way, &[]);
+    assert_eq!(out.status.code(), Some(0), "start: {}", text(&out.stderr));
+    for round in 1..=3 {
+        let sshd: i32 = text(&k.exec(&["-n", &k.host, "echo $PPID"], b"").stdout).trim().parse().unwrap();
+        // SAFETY: a signal to a process of this test's own sshd.
+        assert_eq!(unsafe { libc::kill(sshd, libc::SIGKILL) }, 0);
+        until("the loss is seen", || row(&k)["drops"] == round);
+        let out = k.exec(&["-n", &k.host, "echo back"], b"");
+        assert_eq!(text(&out.stdout), "back\n", "round {round}: {}", text(&out.stderr));
+    }
+    until("one program is left", || pids(&k).iter().filter(|pid| lives(**pid)).count() == 1);
+}
+
 /// A program that never answers ends at the limit of a dial, and is tried
 /// again: its last words are the reason.
 #[test]
