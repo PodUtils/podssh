@@ -112,22 +112,39 @@ fn away(k: &Kit, ports: &[u16; 3], rounds: usize, mut break_: impl FnMut(&Kit)) 
         .collect()
 }
 
-/// The far session is killed: all are back without a command.
+/// The far session is killed after it was steady: all are back without a
+/// command. Ten muxes at the same time, twice each; the link waits longer
+/// after a connection that lived for less than ten seconds.
 #[test]
 fn tunnels_are_back_after_their_connection_is_killed() {
-    let mut runs = Vec::new();
-    for (name, delay) in [("no delay", NONE), ("145 ms each way", Duration::from_millis(145))] {
-        let Some(mut k) = kit("tun-killed", "MaxStartups 100\n") else { return };
-        k.port = Line::new(k.port, delay).port;
-        let (local, ports) = (echo("e"), [free_port(), free_port(), free_port()]);
-        let specs = ports.map(|port| spec(port, local));
-        k.started(&["-R", &specs[0], "-R", &specs[1], "-R", &specs[2]]);
-        let mut took = away(&k, &ports, 20, |k| kill(server(k)));
+    const STEADY: Duration = Duration::from_secs(11);
+    let measured = |delay: Duration| -> Vec<Duration> {
+        let lanes = |lane: usize| {
+            let name = format!("tun-killed-{}-{lane}", delay.as_millis());
+            let Some(mut k) = kit(&name, "") else { return Vec::new() };
+            k.port = Line::new(k.port, delay).port;
+            let (local, ports) = (echo("e"), [free_port(), free_port(), free_port()]);
+            let specs = ports.map(|port| spec(port, local));
+            k.started(&["-R", &specs[0], "-R", &specs[1], "-R", &specs[2]]);
+            away(&k, &ports, 2, |k| {
+                std::thread::sleep(STEADY);
+                kill(server(k));
+            })
+        };
+        std::thread::scope(|scope| {
+            let running: Vec<_> = (0..10).map(|lane| scope.spawn(move || lanes(lane))).collect();
+            running.into_iter().flat_map(|lane| lane.join().unwrap()).collect()
+        })
+    };
+    for (name, delay, limit) in [("no delay", NONE, 2), ("145 ms each way", Duration::from_millis(145), 4)] {
+        let mut took = measured(delay);
+        if took.is_empty() {
+            return;
+        }
         let (middle, worst) = median(&mut took);
-        eprintln!("back after a kill, {name}, n=20: median {middle:?}, worst {worst:?}");
-        runs.push(worst);
+        eprintln!("back after a kill, {name}, n={}: median {middle:?}, worst {worst:?}", took.len());
+        assert!(worst < Duration::from_secs(limit), "{name}: {took:?}");
     }
-    assert!(runs[0] < Duration::from_secs(3) && runs[1] < Duration::from_secs(5), "{runs:?}");
 }
 
 /// Every packet of the connection is lost, and neither end is told. The far

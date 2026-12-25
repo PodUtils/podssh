@@ -312,8 +312,9 @@ impl Upstream for Pool {
         let shown = podssh_ws::dial::authority(&to.0, to.1 as u16);
         Box::pin(async move {
             let opened = self
-                .stream(shown.clone(), async |ssh: &Ssh| {
-                    ssh.channel_open_direct_tcpip(to.0.as_str(), to.1, from.0.as_str(), from.1).await
+                .stream(shown.clone(), |ssh| {
+                    let (to, from) = (to.clone(), from.clone());
+                    Box::pin(async move { ssh.channel_open_direct_tcpip(to.0, to.1, from.0, from.1).await })
                 })
                 .await;
             let here = to.0 == "localhost" || to.0 == "::1" || to.0.starts_with("127.");
@@ -328,7 +329,10 @@ impl Upstream for Pool {
 
     fn direct_path(&self, path: String) -> BoxFuture<'_, Result<Lease, Refused>> {
         let shown = podssh_ws::text::one_line(&path);
-        Box::pin(self.stream(shown, async move |ssh: &Ssh| ssh.channel_open_direct_streamlocal(path.as_str()).await))
+        Box::pin(self.stream(shown, move |ssh| {
+            let path = path.clone();
+            Box::pin(async move { ssh.channel_open_direct_streamlocal(path).await })
+        }))
     }
 
     fn listen(&self, address: String, port: u32, sink: Sink) -> BoxFuture<'_, Result<Listening, Refused>> {
@@ -339,6 +343,8 @@ impl Upstream for Pool {
         Box::pin(self.lent(At::Path(path), sink))
     }
 }
+
+type Opening = BoxFuture<'static, Result<Channel<Msg>, russh::Error>>;
 
 impl Pool {
     async fn lent(&self, at: At, sink: Sink) -> Result<Listening, Refused> {
@@ -374,12 +380,12 @@ impl Pool {
     async fn stream(
         &self,
         shown: String,
-        open: impl AsyncFn(&Ssh) -> Result<Channel<Msg>, russh::Error> + Send + Sync,
+        open: impl Fn(Ssh) -> Opening + Send + Sync,
     ) -> Result<Lease, Refused> {
         loop {
             let conn = self.current(None, Arc::new(|_| {})).await?;
             let place = Stream { _work: conn.work(), conn: conn.clone() };
-            let opened = tokio::time::timeout(DIRECT_LIMIT, podssh_ssh::refusal::open(open(&conn.ssh))).await;
+            let opened = tokio::time::timeout(DIRECT_LIMIT, podssh_ssh::refusal::open(open(conn.ssh.clone()))).await;
             let (e, said) = match opened {
                 Ok((Ok(channel), _)) => return Ok(Lease { channel, place: Box::new(place) }),
                 Ok((Err(e), said)) => (e, said),

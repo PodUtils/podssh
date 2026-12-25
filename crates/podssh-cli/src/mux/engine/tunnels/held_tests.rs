@@ -1,6 +1,6 @@
 use super::*;
 
-const BOOT: &str = "1b80a3de-fbc8-4470-9010-4db739e0c4c9";
+const BOOT: &str = "0a1b2c3d-0000-4000-8000-000000000000";
 
 fn mark(pid: u32, start: u64) -> Mark {
     Mark::read(&format!("{pid}:{start}:{BOOT}")).unwrap()

@@ -15,10 +15,10 @@ pub const MUX: &[&str] = &[
      once the connection is up, with the place of the mux on stdout. Its exit code is the connection's when it \
      fails first: 255 for a connection or a login that failed. The mux ends at podssh mux stop HOST, when its \
      connection ends, or after --control-persist TIME with no client. With yes (the default) only the first two \
-     end it; no is the same, as a mux has no session of its own. -L and -D of start are served by the mux on its \
+     end it; no is the same, as a mux has no session of its own. -R, -L and -D of start are served by the mux on its \
      connection.",
     "A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at once. That mux keeps the \
-     forwards and the flags of its own start. So the line names each -L, -D, --control-persist and connection \
+     forwards and the flags of its own start. So the line names each -R, -L, -D, --control-persist and connection \
      flag that this start gave and the mux did not take, -p among them. With -p, it says the port that the mux \
      runs for, where its KEY.flags keeps it. podssh mux forward add adds a forward to it.",
     "A NODE: start takes the flags of a node, --pair-file, --client-key, --node-key, --no-e2e and --no-resume, with \
@@ -36,9 +36,27 @@ pub const MUX: &[&str] = &[
      says so in one line, as podssh ssh says it. When stdout cannot take the output, a command that gave 0 gives \
      74, with one line, as in podssh ssh. -t asks for a pty, on Unix only.",
     "podssh mux forward add -L SPEC HOST opens a local forward on the mux of HOST. podssh mux forward rm -L \
-     SPEC HOST closes it; -D SPEC does the same for a SOCKS proxy. The other forwards and the commands that run \
+     SPEC HOST closes it; -D SPEC does the same for a SOCKS proxy, and -R SPEC for a remote forward. The other forwards and the commands that run \
      stay as they are. A forward that the mux refuses gives 255 and the reason. Each of them exits 255 when no \
      mux of HOST answers.",
+    "A TUNNEL THAT STANDS: a -R of a mux of a home, and of each mux on Windows, lives until it is removed. After a \
+     break the mux asks for each of them again at once, with no command. A port that is held is asked for each second at \
+     first and then slower, up to 15 s, until rm. So forward add -R waits up to 8 s for the result, and gives 75 when \
+     the tunnel is not up yet: it is kept. The same -R again is no error. The same port with another target moves it: \
+     the open streams stay, and each new one goes to the new target. rm returns once the port is free. With no \
+     bind address the server listens on 127.0.0.1 alone. A target that is down closes the connection there at once.",
+    "podssh mux forward list HOST, for the same muxes, writes a line of five fields for each -R, -L and -D, with a tab \
+     between them: the forward, up, waiting or refused, its open connections, all its connections, and what went \
+     wrong last, or -.",
+    "A PORT THAT IS HELD: after a break an sshd can keep the dead session, and its port, for minutes or for ever. The mux \
+     then ends that session, and no other. Each connection notes the process of its own sshd session: its pid, when it \
+     started, and the boot of the machine. Only a process that has all three, of a connection that has ended here, \
+     is ended, and only while your user has the port. It needs a plain sh and /proc there, and no root. A program, \
+     another mux or another user's session is never ended: the tunnel says who has the port, and waits.",
+    "A SERVER THAT FORBIDS FORWARDS (DisableForwarding yes, or AllowTcpForwarding no): the mux runs one small helper in one \
+     session, which carries each -R, and each -L and -D to the loopback of the machine. It is podssh there, else \
+     python3. With neither, the tunnel is refused and says so. The helper listens on 127.0.0.1 only, and ends with \
+     its connection.",
     "CHECK AND LIST: podssh mux check HOST writes three fields on stdout, with a tab between them: running, the \
      pid of the mux and its place. podssh mux list writes a line of four fields for each mux of this user: its \
      host as start named it, running and the pid, and its place. A mux that does not answer has no-answer and - \

@@ -322,7 +322,7 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
                         false => Err("forward list is for a mux of a home on this system: give --home DIR".into()),
                     };
                 }
-                _ => return Err("forward takes add, rm or list: podssh mux forward add|rm -R SPEC HOST".into()),
+                _ => return Err("forward takes add or rm, and list for a mux of a home: podssh mux forward add|rm -R SPEC HOST".into()),
             };
             let host = second.ok_or_else(|| usage("add|rm -R SPEC HOST"))?;
             if !rest.is_empty() {
@@ -433,9 +433,8 @@ pub(crate) fn runs_already(args: &MuxArgs, pid: impl std::fmt::Display, ran: Opt
     }
     let mut line = format!("podssh mux: the mux of {host} runs already (pid {pid})");
     if !not_taken.is_empty() {
-        let flag = [(&ssh.local_forwards, "-L"), (&ssh.dynamic_forwards, "-D"), (&ssh.remote_forwards, "-R")]
-            .into_iter()
-            .find_map(|(specs, flag)| (!specs.is_empty()).then_some(flag));
+        let local = !ssh.local_forwards.is_empty() || !ssh.dynamic_forwards.is_empty();
+        let flag = if local { Some("-L") } else { (!ssh.remote_forwards.is_empty()).then_some("-R") };
         line.push_str(&format!("; it keeps those of its own start and took none of {}", not_taken.join(", ")));
         if let Some(flag) = flag {
             line.push_str(&format!(": podssh mux forward add {flag} SPEC {host} adds a forward to it"));

@@ -29,6 +29,8 @@ class Stream:
     def __init__(self, number, sock):
         self.number, self.sock = number, sock
         self.credit, self.halves, self.over = WINDOW, 0, False
+        # The end of the input came: what waits before it still goes out.
+        self.whole = False
         self.turn, self.queue = threading.Condition(), queue.Queue()
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         streams[number] = self
@@ -184,10 +186,11 @@ def main():
         elif kind == b"D":
             stream.queue.put(data)
         elif kind == b"E":
+            stream.whole = True
             stream.queue.put(None)
         elif kind == b"W":
             stream.took(*struct.unpack(">I", data))
-        elif kind == b"X":
+        elif kind == b"X" and not stream.whole:
             stream.end()
 
 

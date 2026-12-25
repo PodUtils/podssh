@@ -69,7 +69,7 @@ impl Side {
     }
 
     /// The helper of this connection, started where none runs.
-    pub(super) async fn helper(&self, marks: &Marks) -> Result<Arc<Helper>, Refused> {
+    pub(in crate::mux::engine) async fn helper(&self, marks: &Marks) -> Result<Arc<Helper>, Refused> {
         let mut running = self.helper.lock().await;
         if let Some(helper) = running.as_ref().filter(|helper| !helper.is_closed()) {
             return Ok(helper.clone());
