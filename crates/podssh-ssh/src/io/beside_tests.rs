@@ -106,7 +106,7 @@ type Pump = (&'static str, &'static str, &'static str, &'static [&'static str], 
 #[rustfmt::skip]
 const PUMPS: &[Pump] = &[
     ("io.rs", include_str!("../io.rs"), "pub async fn pump(", SESSION, &["send(&writer"]),
-    ("mux/msession.rs", include_str!("../mux/msession.rs"), "async fn pump(", SESSION, &["send(&writer"]),
+    ("mux/mpump.rs", include_str!("../mux/mpump.rs"), "async fn close(", SESSION, &[]),
     ("io/send.rs", include_str!("send.rs"), "pub(super) async fn send(", SESSION, &["send(&writer"]),
     ("exec.rs", include_str!("../exec.rs"), "pub async fn receive(", &["writer"], &["end_input(&writer"]),
     ("exec.rs", include_str!("../exec.rs"), "pub async fn send(", &["writer"], &["write(writer", "end_input(&writer"]),
@@ -117,6 +117,43 @@ const PUMPS: &[Pump] = &[
     ("ping/far.rs", include_str!("../../../podssh-cli/src/ping/far.rs"), "pub async fn up(", &["writer"], &[]),
     ("ping/load.rs", include_str!("../../../podssh-cli/src/ping/load.rs"), "pub async fn measure(", &["writer", "load_writer"], &["keys::typed(&writer"]),
 ];
+
+/// A pump of two sides: its file, its text, the start of its body, the arm of
+/// its `select!` that writes to the session, the arm that drains the channel,
+/// the start of that side's body, and the calls through which it waits.
+type Sides =
+    (&'static str, &'static str, &'static str, &'static str, &'static str, &'static str, &'static [&'static str]);
+
+/// The control master's (#455) and the engine's of `podssh mux`: what one
+/// side waits for on the session, the other drains the channel beside.
+#[rustfmt::skip]
+const TWO_SIDED: &[Sides] = &[
+    ("mux/mpump.rs", include_str!("../mux/mpump.rs"), "async fn pump(", "() = up.copy() =>", "whole = down.copy() =>",
+        "async fn copy(&mut self)", &["beside(", "self.end()", "self.close()"]),
+    ("mux/engine/exec.rs", include_str!("../../../podssh-cli/src/mux/engine/exec.rs"), "async fn run<", "_ = up =>",
+        "ended = down.copy(", "async fn copy<", &["self.give(", "self.failed("]),
+    ("mux/engine/exec.rs", include_str!("../../../podssh-cli/src/mux/engine/exec.rs"), "async fn run<", "_ = up =>",
+        "ended = down.copy(", "async fn give<", &["beside("]),
+];
+
+/// The side that writes to the session is polled in one `select!` with the
+/// side that drains the channel, and that one never waits without draining.
+#[test]
+fn a_pump_of_two_sides_drains_the_channel_beside_each_write() {
+    for (file, text, start, writes, drains, side, calls) in TWO_SIDED {
+        let pump: Vec<&str> = body(file, text, start).map(str::trim).collect();
+        let from = |arm: &str| pump.iter().position(|line| line.starts_with(arm));
+        let (Some(up), Some(down)) = (from(writes), from(drains)) else { panic!("{file}: {writes} and {drains}") };
+        let between = &pump[up.min(down)..up.max(down)];
+        assert!(!between.iter().any(|line| line.contains("select!") || *line == "};"), "{file}: two selects");
+        let mut waits = 0;
+        for line in body(file, text, side).filter(|line| line.contains(".await")) {
+            waits += 1;
+            assert!(calls.iter().any(|call| line.contains(call)), "{file}, {side}: {}", line.trim());
+        }
+        assert!(waits > 0, "{file}, {side}: its waits were found");
+    }
+}
 
 /// Each wait of a pump on the session goes beside its channel: in the body
 /// of each pump of [`PUMPS`], a line that awaits and names one of its

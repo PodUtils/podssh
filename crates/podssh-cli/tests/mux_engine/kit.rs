@@ -153,6 +153,19 @@ impl Kit {
         text(&out.stdout).split('\t').nth(1).unwrap().parse().unwrap()
     }
 
+    /// The machine's row, as `status` gives it on the local stream.
+    pub fn status(&self) -> serde_json::Value {
+        let mut stream = std::os::unix::net::UnixStream::connect(self.socket()).unwrap();
+        let body = br#"{"schema":1,"op":"status"}"#;
+        let mut frame = vec![1];
+        frame.extend_from_slice(&(body.len() as u32).to_be_bytes());
+        frame.extend_from_slice(body);
+        stream.write_all(&frame).unwrap();
+        let mut reply = Vec::new();
+        stream.read_to_end(&mut reply).unwrap();
+        serde_json::from_slice(&reply[5..]).unwrap()
+    }
+
     pub fn socket(&self) -> PathBuf {
         std::fs::canonicalize(self.home()).unwrap().join("run").join(format!("{}.sock", self.host))
     }
@@ -219,6 +232,7 @@ pub fn until(what: &str, mut done: impl FnMut() -> bool) {
 }
 
 /// `n` bytes with no pattern that a mistake could hide in.
+#[allow(dead_code)]
 pub fn noise(n: usize) -> Vec<u8> {
     let mut x = 0x9e37_79b9_7f4a_7c15u64;
     let mut out = Vec::with_capacity(n + 8);
@@ -259,6 +273,39 @@ pub fn gone_within(pid: i32, limit: Duration) -> bool {
         std::thread::sleep(Duration::from_millis(20));
     }
     true
+}
+
+/// Commands that write nothing, each with the most that it may take to end
+/// once its client was killed. Each leaves its pid, the number of its process
+/// group, in the file.
+pub fn silent(file: &Path) -> [(String, Duration); 5] {
+    // Wide bars, for a machine with much to do: each sleeps for 777 s.
+    let (mark, f) = (Duration::from_secs(5), file.display());
+    let slow = Duration::from_secs(8);
+    [
+        (format!("echo $$ >{f}; exec sleep 777"), mark),
+        (format!("echo $$ >{f}; sleep 777 | cat"), mark),
+        (format!("echo $$ >{f}; sleep 777 & wait"), mark),
+        // One that heeds no HUP hears TERM, a second later.
+        (format!("trap '' HUP; echo $$ >{f}; exec sleep 777"), slow),
+        (format!("trap '' HUP; echo $$ >{f}; sleep 777 | cat"), slow),
+    ]
+}
+
+/// Commands that no signal may reach: one whose stdin ends while it runs, and
+/// one that ended and left a process behind. Each makes `file` if one does,
+/// and the second makes `after` 2 s later.
+pub fn unharmed(file: &Path, after: &Path) -> [String; 2] {
+    let (f, a) = (file.display(), after.display());
+    [
+        format!("trap 'touch {f}' HUP TERM; cat >/dev/null; sleep 1.5; echo done"),
+        format!("(trap 'touch {f}' HUP TERM; sleep 2; touch {a}) >/dev/null 2>&1 </dev/null & echo done"),
+    ]
+}
+
+/// Within `limit`, no process of the group `group` is left.
+pub fn group_gone_within(group: i32, limit: Duration) -> bool {
+    gone_within(-group, limit)
 }
 
 /// How many bytes the process `pid` read in the last second.

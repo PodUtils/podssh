@@ -14,7 +14,10 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use kit::{endless, endless_pid, gone_within, kit, noise, object, ran, read_in_a_second, text, until, waited, Kit};
+use kit::{
+    endless, endless_pid, gone_within, group_gone_within, kit, noise, object, ran, read_in_a_second, silent, text,
+    unharmed, until, waited, Kit,
+};
 
 /// A master that ends with its test.
 struct Master<'a> {
@@ -90,18 +93,27 @@ fn input_goes_on_while_nobody_reads_the_output() {
 fn a_client_that_stops_or_goes_holds_no_other() {
     let Some(k) = kit("m-stop", "MaxSessions 2\n") else { return };
     let m = master(&k, &["--ahead", "0"]);
-    for _ in 0..3 {
-        let mut stopped = m.run(false, "yes").spawn().unwrap();
-        std::thread::sleep(Duration::from_secs(1));
+    let ten = || {
         let begun = Instant::now();
         for _ in 0..10 {
             let out = ran(m.run(false, "echo beside"), b"");
             assert_eq!(text(&out.stdout), "beside\n", "{}", text(&out.stderr));
         }
-        assert!(begun.elapsed() < Duration::from_secs(5), "{:?}", begun.elapsed());
+        begun.elapsed()
+    };
+    // Alone and beside it by turns, so that the load of the machine is in both.
+    let (mut alone, mut beside) = (Vec::new(), Vec::new());
+    for _ in 0..3 {
+        alone.push(ten());
+        let mut stopped = m.run(false, "yes").spawn().unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        beside.push(ten());
         stopped.kill().unwrap();
         stopped.wait().unwrap();
     }
+    eprintln!("ten commands: {alone:?} alone, {beside:?} beside a client that stopped");
+    let (alone, beside) = (alone.iter().min().unwrap(), beside.iter().min().unwrap());
+    assert!(*beside < *alone * 2 + Duration::from_millis(500), "{alone:?} alone, {beside:?} beside it");
     // Both places are free again.
     until("two at once", || {
         let two = [m.run(false, "sleep 1; echo a"), m.run(false, "sleep 1; echo b")].map(|mut c| c.spawn().unwrap());
@@ -135,6 +147,35 @@ fn a_command_that_nobody_reads_ends() {
         assert!(gone_within(far, Duration::from_secs(2)), "stock {stock}, killed {killed}: the far command goes on");
         assert!(read_in_a_second(pid) < 100_000, "stock {stock}, killed {killed}: the connection still carries it");
     }
+}
+
+/// A command that writes nothing ends with its client too: alone, in a
+/// pipeline, with a child in the background, and where it heeds no HUP. Its
+/// session's place comes back. No signal reaches a command whose stdin ended,
+/// or what a command left behind.
+#[test]
+fn a_silent_command_ends_with_its_client() {
+    let Some(k) = kit("m-silent", "MaxSessions 1\n") else { return };
+    let m = master(&k, &["--ahead", "0"]);
+    let (file, after) = (k.dir.join("pid"), k.dir.join("after"));
+    for (command, limit) in silent(&file) {
+        let _ = std::fs::remove_file(&file);
+        let mut child = m.run(false, &command).spawn().unwrap();
+        let group = endless_pid(&file);
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let begun = Instant::now();
+        assert!(group_gone_within(group, limit), "{command}: it outlived its client by {limit:?}");
+        eprintln!("gone after {:?}: {command}", begun.elapsed());
+        until("its place is free", || ran(m.run(false, "true"), b"").status.success());
+    }
+    let _ = std::fs::remove_file(&file);
+    for command in unharmed(&file, &after) {
+        let out = ran(m.run(false, &command), b"in");
+        assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), "done\n".into()), "{command}");
+    }
+    until("what the command left goes on", || after.exists());
+    assert!(!file.exists(), "a signal reached a command whose client was there");
 }
 
 /// The sessions that wait open make no refusal: as many clients at once as

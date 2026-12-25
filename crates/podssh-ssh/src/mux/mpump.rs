@@ -22,6 +22,7 @@ use crate::escape::{Command, Escapes};
 use crate::io::beside::{self, beside, Backlog};
 use crate::pace::road::DIRECT_CAP;
 use crate::terminal;
+use crate::warm::hang_up::{hang_up, Runs};
 
 /// The size of each read of the client's input.
 const CHUNK: usize = 32 * 1024;
@@ -44,6 +45,16 @@ enum Ask {
     Disturbed,
 }
 
+/// The far side of a session: its channel, what opens the channel's window,
+/// and the messages that came before the copy began.
+pub(super) struct Far {
+    pub channel: Channel<Msg>,
+    pub taken: WindowReader,
+    pub early: Vec<ChannelMsg>,
+    /// What ends when the client goes.
+    pub runs: Runs,
+}
+
 /// Copy until the channel closes: the status that came, if one did, and
 /// whether the end was whole. A link lost after the status and before the
 /// output's end (its EOF) is not: the output after the cut is lost, and the
@@ -52,22 +63,21 @@ enum Ask {
 /// is ready the client went: the channel closes, as OpenSSH's master closes
 /// it, and the command does not run on for nobody.
 pub(super) async fn pump(
-    channel: Channel<Msg>,
-    taken: WindowReader,
-    early: Vec<ChannelMsg>,
+    far: Far,
     input: &mut Passed,
     term: &mut Term<'_>,
     escapes: Option<Escapes>,
     winch: Option<watch::Receiver<u64>>,
     left: impl Future<Output = ()>,
 ) -> (Option<i32>, bool) {
+    let Far { channel, taken, early, runs } = far;
     let (reader, writer) = channel.split();
     let aside = Backlog::early::<ChannelReadHalf>(DIRECT_CAP as usize, early);
     let (ask, asked) = mpsc::unbounded_channel();
     // A client's keys on a pty hold the master's bulk until their echo (T-661).
     let pty = winch.is_some();
     let up = Up { writer: &writer, input, escapes, winch, pty, ask };
-    let mut down = Down { writer: &writer, reader, aside, taken, term, pty, status: None, asked };
+    let mut down = Down { writer: &writer, reader, aside, taken, term, pty, runs, status: None, asked };
     let ended = tokio::select! {
         () = up.copy() => None,
         () = left => None,
@@ -76,7 +86,7 @@ pub(super) async fn pump(
     match ended {
         Some(whole) => (down.status, whole),
         None => {
-            down.close().await;
+            down.end().await;
             (down.status, true)
         }
     }
@@ -168,6 +178,7 @@ struct Down<'a, 't> {
     taken: WindowReader,
     term: &'a mut Term<'t>,
     pty: bool,
+    runs: Runs,
     status: Option<i32>,
     asked: mpsc::UnboundedReceiver<Ask>,
 }
@@ -175,6 +186,11 @@ struct Down<'a, 't> {
 impl Down<'_, '_> {
     async fn close(&mut self) {
         let _ = beside(self.writer.close(), &mut self.reader, &mut self.aside, &|| {}).await;
+    }
+
+    /// Nobody is there for what runs: it ends, then its channel.
+    async fn end(&mut self) {
+        hang_up(self.writer, &mut self.reader, self.runs).await;
     }
 
     /// Until the channel ends: whether the end was whole.
@@ -199,7 +215,7 @@ impl Down<'_, '_> {
                     continue;
                 }
                 () = until(self.term.unread.map(|since| since + UNREAD_WAIT)) => {
-                    self.close().await;
+                    self.end().await;
                     return true;
                 }
                 msg = beside::next(&mut self.reader, &mut self.aside) => msg,

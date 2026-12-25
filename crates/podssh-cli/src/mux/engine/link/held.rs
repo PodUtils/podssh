@@ -146,7 +146,7 @@ impl<C: Conn> Held<C> {
     }
 
     pub(super) fn steady(&self, now: Instant) -> bool {
-        now - self.opened >= super::pace::STEADY
+        now - self.opened >= super::pace::STEADY || self.conn.worked()
     }
 
     pub(super) fn probed(&mut self, answer: Result<Duration, ()>, now: Instant) {

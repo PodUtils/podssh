@@ -18,6 +18,7 @@ use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior};
 
 use super::endpoint::Settings;
+use super::hang_up::{hang_up, Runs};
 use super::upstream::{Lease, Place, Say, Upstream};
 use crate::server::gateway::approve::{beside, Begin, Early, PtyAsk};
 use crate::server::gateway::pump::{self, Answers, Heard};
@@ -96,6 +97,18 @@ fn end_of(pty: bool) -> &'static str {
 struct Ask {
     env: Vec<(String, String)>,
     begin: Begin,
+}
+
+impl Ask {
+    /// What a client that goes leaves behind. A subsystem ends with its
+    /// input, once it took what was sent to it.
+    fn runs(&self, pty: bool) -> Runs {
+        match self.begin {
+            Begin::Subsystem(_) => Runs::Nothing,
+            _ if pty => Runs::Terminal,
+            _ => Runs::Command,
+        }
+    }
 }
 
 /// The client's requests until its command; None once it closed the channel.
@@ -193,7 +206,8 @@ async fn serve(upstream: Arc<dyn Upstream>, settings: Arc<Settings>, mut waiting
             // The connection ended before the command went on it.
             Some(Err(_)) => {}
             None => {
-                let _ = up.close().await;
+                let (mut reader, writer) = up.split();
+                hang_up(&writer, &mut reader, ask.runs(pty.is_some())).await;
                 return;
             }
         }
@@ -225,7 +239,7 @@ async fn carry(
     let flight = Flight { waits, name: name.clone(), end };
     let begun = Instant::now();
     let lost = Box::new(move |closed: bool| lost(&name, closed, begun.elapsed(), end));
-    let tasks = pump::session_warm((read, write.clone()), up, handle, msgs, Box::new(flight), lost);
+    let tasks = pump::session_warm((read, write.clone()), up, handle, msgs, Box::new(flight), lost, ask.runs(pty.is_some()));
     let ended = async { tokio::join!(tasks.0, tasks.1) };
     tokio::pin!(ended);
     let mut look = tokio::time::interval_at(begun + LOOK_EVERY, LOOK_EVERY);

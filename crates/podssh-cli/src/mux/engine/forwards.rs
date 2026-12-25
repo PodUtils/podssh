@@ -32,12 +32,12 @@ pub(super) type Bound = Vec<(Key, LocalForward)>;
 
 /// Bind each of `specs`; the exit code and the line of the first that could
 /// not be.
-pub(super) async fn bind(specs: &[LocalSpec], bind: Bind, log: &Arc<Log>) -> Result<Bound, (i32, String)> {
+pub(super) async fn bound(specs: &[LocalSpec], bind: Bind, log: &Arc<Log>) -> Result<Bound, (i32, String)> {
     if specs.is_empty() {
         return Ok(Vec::new());
     }
-    let bound = listeners(specs, bind.gateway_ports, bind.unlink, log).await?;
-    Ok(specs.iter().map(|spec| (spec.listen.clone(), spec.target.clone())).zip(bound).collect())
+    let made = listeners(specs, bind.gateway_ports, bind.unlink, log).await?;
+    Ok(specs.iter().map(|spec| (spec.listen.clone(), spec.target.clone())).zip(made).collect())
 }
 
 /// The forwards that are open; they close when this drops.
@@ -88,7 +88,7 @@ impl Forwards {
             Err(why) => return frame::failed(EX_USAGE, &why),
         };
         if add {
-            return match bind(std::slice::from_ref(&spec), self.bind, &self.log).await {
+            return match bound(std::slice::from_ref(&spec), self.bind, &self.log).await {
                 Ok(bound) => {
                     self.serve(bound);
                     frame::ok(Map::new())

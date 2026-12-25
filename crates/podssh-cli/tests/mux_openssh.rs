@@ -13,9 +13,11 @@ mod live_harness;
 
 use std::io::{Read, Write};
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use kit::{kit, noise, ran, text, until, waited, Kit};
+use kit::{endless_pid, group_gone_within, kit, noise, ran, silent, text, unharmed, until, waited, Kit};
 
 /// `program` with the block of the kit's mux.
 fn stock(k: &Kit, program: &str, words: &[&str]) -> Command {
@@ -146,6 +148,59 @@ fn a_local_forward_goes_over_the_mux_and_a_lost_server_is_told() {
     let out = waited(waits, "the command that waited");
     assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), "back\n".into()), "{}", text(&out.stderr));
     assert_eq!(std::fs::read_to_string(&ran_once).unwrap(), "x\n", "the lost command ran once");
+}
+
+/// A stock client that is killed ends its far command, also one that writes
+/// nothing, and one that its client had sent more than it reads; its place is
+/// free then. No signal reaches a command whose client is there.
+#[test]
+fn a_silent_command_ends_with_its_stock_client() {
+    let Some(k) = kit("hang-up", "MaxSessions 1\n") else { return };
+    let k = prepared(k, &[]);
+    let (file, after) = (k.dir.join("pid"), k.dir.join("after"));
+    let rows = silent(&file);
+    let full = rows[0].clone();
+    for (n, (command, limit)) in rows.into_iter().chain([full]).enumerate() {
+        let _ = std::fs::remove_file(&file);
+        let mut cmd = stock(&k, "ssh", &["box", &command]);
+        let mut child = cmd.stdin(Stdio::piped()).spawn().unwrap();
+        let group = endless_pid(&file);
+        // The last one's stdin is full on the whole way.
+        let mut stdin = child.stdin.take().unwrap();
+        let writer = (n == 5).then(|| {
+            let went = Arc::new(AtomicUsize::new(0));
+            let count = went.clone();
+            let writer = std::thread::spawn(move || {
+                let chunk = noise(1 << 16);
+                while stdin.write_all(&chunk).is_ok() {
+                    count.fetch_add(1, Ordering::SeqCst);
+                }
+            });
+            let (mut last, mut since) = (0, Instant::now());
+            until("the way is full", || {
+                let now = went.load(Ordering::SeqCst);
+                if now != last {
+                    (last, since) = (now, Instant::now());
+                }
+                now > 0 && since.elapsed() > Duration::from_millis(500)
+            });
+            writer
+        });
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(group_gone_within(group, limit), "{command}: it outlived its client by {limit:?} (row {n})");
+        if let Some(writer) = writer {
+            writer.join().unwrap();
+        }
+        until("its place is free", || run(&k, "ssh", &["box", "true"]).status.success());
+    }
+    let _ = std::fs::remove_file(&file);
+    for command in unharmed(&file, &after) {
+        let out = ran(stock(&k, "ssh", &["box", &command]), b"in");
+        assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), "done\n".into()), "{command}");
+    }
+    until("what the command left goes on", || after.exists());
+    assert!(!file.exists(), "a signal reached a command whose client was there");
 }
 
 #[test]

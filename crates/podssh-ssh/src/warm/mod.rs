@@ -12,10 +12,12 @@
 //!   listeners of `-R` that any upstream keeps.
 //! - [`connect`]: the copy of stdin and stdout to the local stream, for
 //!   `ProxyCommand`.
+//! - [`hang_up`]: the end of a command whose client went.
 //! - [`host_block`]: the lines of `~/.ssh/config` that lead stock OpenSSH here.
 
 pub mod connect;
 pub mod endpoint;
+pub mod hang_up;
 pub mod host_block;
 pub mod over;
 mod russh_open;
