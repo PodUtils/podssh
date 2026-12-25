@@ -293,6 +293,7 @@ pub fn variables() -> impl Iterator<Item = &'static (&'static [&'static str], &'
         .chain(turn::VARIABLES)
         .chain(middleware::VARIABLES)
         .chain(title::VARIABLES)
+        .chain(super::notes_mux_home::VARIABLES)
         .chain(ts::VARIABLES)
         .chain(lease::VARIABLES)
         .chain(super::notes_devtunnel::VARIABLES)

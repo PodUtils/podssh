@@ -18,11 +18,14 @@
 //! asks the mux for a listener, so it reads `PODSSH_LISTEN` too, before it
 //! asks (T-1114): the mux's own run read it at its start, not now.
 
+pub mod home;
 mod place;
 mod took;
 
-#[cfg(any(windows, test))]
-mod frame;
+// On Unix the one mux of a host is the control master; a home uses the
+// frames everywhere.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub mod frame;
 
 mod turn;
 #[cfg(unix)]
@@ -84,6 +87,8 @@ pub struct MuxArgs {
     pub ssh: SshArgs,
     /// `--control-persist yes|TIME`.
     pub control_persist: Option<String>,
+    /// The flags of a home of machines ([`home`]).
+    pub home: home::HomeFlags,
     pub refused: Vec<(String, &'static str, &'static str)>,
 }
 
@@ -101,6 +106,7 @@ impl MuxArgs {
             rest: m.get_many::<String>("remote-command").map(|v| v.cloned().collect()).unwrap_or_default(),
             ssh,
             control_persist: one("control-persist"),
+            home: home::HomeFlags::from_matches(m),
             refused,
         }
     }
@@ -133,6 +139,9 @@ pub(crate) enum Ask {
 
 /// Run `podssh mux`; the process exit code.
 pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    if let Some(code) = home::front(args, out, err) {
+        return code;
+    }
     let mut args = args.clone();
     let ask = match check(&mut args) {
         Ok(ask) => ask,

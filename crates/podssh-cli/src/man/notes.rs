@@ -22,7 +22,7 @@ use super::notes_pipe::PIPE;
 use super::notes_play::PLAY;
 // proxy's own, apart for the length of this file (T-431).
 use super::notes_funnel::FUNNEL;
-use super::notes_mux::MUX;
+use super::notes_mux_home::ALL as MUX;
 use super::notes_open::OPEN;
 use super::notes_proxy::PROXY;
 use super::notes_relay::RELAY;

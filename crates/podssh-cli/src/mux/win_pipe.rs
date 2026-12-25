@@ -128,6 +128,28 @@ impl Listener {
         Ok(Listener { name: name.to_string(), owner, next: Some(next) })
     }
 
+    /// One more instance of `name`: the pipe of a process that is being
+    /// replaced may be there still, and is this user's own.
+    pub(super) fn beside(name: &str) -> io::Result<Listener> {
+        let mut owner = OwnerOnly::new()?;
+        let next = match owner.instance(name, true) {
+            Ok(first) => first,
+            Err(_) => {
+                let next = owner.instance(name, false)?;
+                match other_server(name)? {
+                    Some(pid) if !same_user(owner.user(), pid)? => {
+                        return Err(io::Error::new(
+                            io::ErrorKind::PermissionDenied,
+                            format!("{name} is served by process {pid} of another user"),
+                        ));
+                    }
+                    _ => next,
+                }
+            }
+        };
+        Ok(Listener { name: name.to_string(), owner, next: Some(next) })
+    }
+
     /// The next client of this user; another user's is closed, and `say`
     /// has the line.
     pub(super) async fn accept(&mut self, say: &mut dyn FnMut(&str)) -> io::Result<NamedPipeServer> {
@@ -154,10 +176,39 @@ impl Listener {
     }
 }
 
+/// The digest of this user in the names of its pipes.
+pub(super) fn user_tag() -> io::Result<String> {
+    Ok(OwnerOnly::new()?.tag())
+}
+
+/// The process that serves the instance of `name` which waits longest.
+fn other_server(name: &str) -> io::Result<Option<u32>> {
+    let client = match tokio::net::windows::named_pipe::ClientOptions::new().open(name) {
+        Ok(client) => client,
+        Err(_) => return Ok(None),
+    };
+    let mut pid: u32 = 0;
+    // SAFETY: the handle is the client's, open while it is borrowed.
+    let read = unsafe { GetNamedPipeServerProcessId(client.as_raw_handle() as HANDLE, &mut pid) };
+    Ok((read != 0).then_some(pid))
+}
+
 /// The pipe `name` as a client, once its server is known to run as this
 /// user. A pipe whose instances are all busy is asked again for 5 s.
 pub(super) async fn open(owner: &OwnerOnly, name: &str) -> io::Result<NamedPipeClient> {
     let client = crate::pipe::unix::named_pipe(name).await?;
+    checked(owner, name, client)
+}
+
+/// As [`open`], for a task that may move between threads: this user is read
+/// once the pipe is open.
+pub(super) async fn open_own(name: &str) -> io::Result<NamedPipeClient> {
+    let client = crate::pipe::unix::named_pipe(name).await?;
+    checked(&OwnerOnly::new()?, name, client)
+}
+
+/// `client`, once its server is known to run as this user.
+fn checked(owner: &OwnerOnly, name: &str, client: NamedPipeClient) -> io::Result<NamedPipeClient> {
     let mut pid: u32 = 0;
     // SAFETY: the handle is the client's, open while it is borrowed.
     if unsafe { GetNamedPipeServerProcessId(client.as_raw_handle() as HANDLE, &mut pid) } == 0 {

@@ -110,6 +110,8 @@ mod notes_roads;
 mod notes_run;
 // `podssh mux` (T-1082).
 mod notes_mux;
+// Its homes of machines.
+mod notes_mux_home;
 mod notes_session;
 // The far end of the 7-bit envelope (T-831).
 mod notes_open;

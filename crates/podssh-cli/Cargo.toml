@@ -205,6 +205,9 @@ aws-lc-rs = "1.16.2"
 # `signal`: `podssh node` stops on Ctrl-C and SIGTERM.
 tokio = { workspace = true, features = ["signal", "process", "fs"] }
 serde_json = { workspace = true }
+# The types of the JSON contract of a home of podssh mux (src/mux/home/); the
+# version that serde_json builds.
+serde = { workspace = true }
 # The protocol of `podssh chat` between two podssh ends (T-099), with no I/O.
 podssh-core = { path = "../podssh-core" }
 # %C of the ssh_config tokens is SHA-1, as OpenSSH computes it; the version
@@ -282,6 +285,8 @@ windows-sys = { version = "0.61", features = [
     # The job that ends a node's next binary with the one before it (T-678).
     "Win32_System_JobObjects",
     "Win32_System_Pipes",
+    # The entry of the sign-in of `podssh mux autostart`.
+    "Win32_System_Registry",
     "Win32_System_Threading",
 ] }
 

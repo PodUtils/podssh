@@ -32,6 +32,7 @@ pub mod scope;
 pub mod supervise;
 pub mod title;
 
+pub(crate) use child::name_it;
 pub use child::{keep_own_handles, prepare_process, ready};
 pub use cwd::stay_here;
 

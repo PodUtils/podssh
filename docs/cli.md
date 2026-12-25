@@ -8330,6 +8330,50 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   command, or a connection or a login that failed at `start`; else
   the command's status for `exec`.
 
+### A home of machines
+
+`--home DIR`, or `PODSSH_MUX_HOME`, names one installation of `podssh mux` for a program that keeps many
+machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of one host, above, stays as it is.
+
+- **Processes.** Each machine has a process of its own (`mux run`), and a guard (`mux guard`) starts each one
+  again when it ended, after a pause of 0.2 s that grows to 30 s; a run of 10 s makes it short again. Both are
+  internal words. The lock of a name says who runs, never a number in a file. The guard holds no connection: when
+  it is killed, the machines go on, and one of them starts a new guard within about 10 s, as does the next call.
+  A guard's lock makes it the only one of its home.
+- `mux add NAME --host-key KEY [--alias NAME] [--silent-limit TIME] [--dial-limit TIME] [--spares N] [--fallback
+  WORDS] [--] [OPTIONS] [USER@]HOST`: the words after `--` are those of `podssh ssh`. Without a key it gives 78.
+  `mux change NAME` takes the same flags and changes what is given; `mux remove NAME` ends the process and drops
+  the tunnels. Only that machine's process hears of it. The entries are in `DIR/registry.json` (mode 0600),
+  changed under a lock and replaced whole. A damaged file is named and never written over; fields that a newer
+  podssh wrote stay.
+- `mux tunnel add|remove NAME -R|-L|-D SPEC` and `mux tunnel list [NAME]`: the standing tunnels. `remove` takes the
+  port alone too, and returns once the port is free. Two that would listen at one place are refused (78,
+  `port_held`).
+- `mux start --all`, `mux stop --all`, or `NAME` for one machine. A stop holds until the next start.
+- `mux status [NAME]` starts nothing, asks each process at once with a limit of 0.6 s, and says `no_answer` for
+  one that hangs. When nothing runs, `status` and `tunnel list` give their whole document and 69.
+- `mux autostart on|off|status`: the only command that changes the user's system, one entry for each home. On
+  Windows it is a value of the user's `Run` key: a scheduled task at the logon can need a right that the user does
+  not have. The entry goes through `conhost.exe --headless`, as a console program would open a window. Windows
+  runs at most 260 characters from that key; a longer line is refused. On Linux it is a user unit of systemd.
+  Elsewhere nothing is changed, and the line says what to put where (78).
+- **A new version**: put the new program in the place of the old one and run `podssh mux restart` with it. On
+  Windows a program that runs can be renamed, not replaced: `ren podssh.exe podssh-old.exe`, put the new one
+  there, `podssh mux restart --home DIR`, and delete the old one later. On Unix the guard becomes the new program
+  in its own process, so that its children stay its own and leave no zombie. For each machine by itself: the new
+  process connects; it asks the old one to `retire`; the old one frees the ports of its tunnels and the lock of the
+  name and still serves clients; the new one takes the lock, publishes its own stream over the old address and
+  says `taken`; the old one ends what runs there, then itself. A new process that dies before it has the lock
+  leaves it to the old one; an old one that dies frees it for the new one. The dial places keep it to four new
+  connections at a time in a home. Two calls at once are one change. A process with another version of these
+  messages is stopped and started, and the answer says that its commands ended.
+- **Life beyond the starter.** On Unix each process has its own session, no terminal and no descriptor of the
+  starter. On Windows it has no console, and it leaves the starter's job; where a job lets nothing leave, WMI
+  starts it, which is in no job. Where that fails too, `mux.log` says that the guard ends with that job.
+- `DIR/mux.log`: the events of each process, at most 2 MiB and one older file, without the words of a machine.
+- `--json`: one document, `schema` 1, with `ok`, and on a failure `error`, `reason_code` and `kind` (`retry`,
+  `refused`, `usage`). In this build `exec`, `forward`, `check` and `list` do not take `--home`.
+
 ## `podssh session`
 
 `podssh session` (T-186) keeps one SSH session with a pty between the calls
@@ -8760,6 +8804,8 @@ nothing did), and why.
   host gave 0, and 255 for a host with no session; 64 and 78 come before
   anything connects, and 73 when a file of `--output-dir` cannot be made,
   or the directory of `--result-file` is not there (T-977).
+- `podssh mux` with a home (`--home`) uses sysexits: 69 nothing runs, 75 try again, 78 a configuration
+  ("A home of machines").
 - `podssh mux` gives 255 when no mux of HOST answers, for a refused
   forward, and at `start` for a connection or a login that failed, as
   OpenSSH's `-O` and `-f` do; `exec` gives its command's status; 77 a pipe
