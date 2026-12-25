@@ -34,7 +34,9 @@ pub const MUX: &[&str] = &[
      login. stdin, stdout and stderr are this process's; -n gives no stdin. The exit code is the command's, or 255 \
      when no mux of HOST answers or the mux ended before the command's status. A connection lost in the command \
      says so in one line, as podssh ssh says it. When stdout cannot take the output, a command that gave 0 gives \
-     74, with one line, as in podssh ssh. -t asks for a pty, on Unix only.",
+     74, with one line, as in podssh ssh. -t asks for a pty, on Unix only. When podssh mux exec is killed, its \
+     command ends too: it gets HUP, and TERM a second later if it still runs. When the reader of its output goes, \
+     as head does, the command has 2 s to end first.",
     "podssh mux forward add -L SPEC HOST opens a local forward on the mux of HOST. podssh mux forward rm -L \
      SPEC HOST closes it; -D SPEC does the same for a SOCKS proxy. The other forwards and the commands that run \
      stay as they are. A forward that the mux refuses gives 255 and the reason. Each of them exits 255 when no \

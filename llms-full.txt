@@ -12151,7 +12151,10 @@ podssh mux
   mux of HOST answers or the mux ended before the command's status. A
   connection lost in the command says so in one line, as podssh ssh says it.
   When stdout cannot take the output, a command that gave 0 gives 74, with one
-  line, as in podssh ssh. -t asks for a pty, on Unix only.
+  line, as in podssh ssh. -t asks for a pty, on Unix only. When podssh mux exec
+  is killed, its command ends too: it gets HUP, and TERM a second later if it
+  still runs. When the reader of its output goes, as head does, the command has
+  2 s to end first.
 
   podssh mux forward add -L SPEC HOST opens a local forward on the mux of HOST.
   podssh mux forward rm -L SPEC HOST closes it; -D SPEC does the same for a
