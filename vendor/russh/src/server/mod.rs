@@ -466,6 +466,19 @@ pub trait Handler: Sized {
         async { Ok(None) }
     }
 
+    /// Whether this handler answers the client's close of `channel` itself,
+    /// by a close of its own (podssh's patch, vendor/patches/russh/). The
+    /// default, false, answers at once, and what is sent after it is lost.
+    /// A client can close a session before the exit status came: OpenSSH's
+    /// does so for a shared connection once each side sent its EOF, and its
+    /// server sends the status then, and the close last. A handler that says
+    /// true must close each such channel, and send no data on it after the
+    /// client's close.
+    #[allow(unused_variables)]
+    fn answers_close(&mut self, channel: ChannelId) -> bool {
+        false
+    }
+
     /// Called when the client closes a channel.
     #[allow(unused_variables)]
     fn channel_close(
