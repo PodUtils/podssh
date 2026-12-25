@@ -66,14 +66,15 @@ pub const MUX: &[&str] = &[
      the bytes of exec itself, and listens on DIR/run/KEY.sock, mode 0600 in a directory of mode 0700. Where that \
      path is too long, it is a name of two digests in /tmp/podssh-UID/mux-homes. OpenSSH's ssh -S does not work \
      with it, and -t of exec is refused. With no mux of HOST there, the exit code is 69 in place of 255.",
-    "STOCK SSH: podssh mux ssh-config HOST [NAME] writes a Host block of ssh_config on stdout, for a mux of a home \
-     and for each mux on Windows. Put it above each Host * of ~/.ssh/config, as ssh takes the first value that it \
-     reads. Then ssh NAME, and scp, sftp, rsync, git and an editor that call ssh, use the connection of the mux, \
-     with a terminal, with -L, -D and -W, and with no login at HOST. NAME is HOST with no login name where none is \
-     given. The mux must run: with none, ssh says so and gives 255. The block's ProxyCommand is podssh mux connect \
-     HOST, which joins its stdin and stdout to the mux. The mux is an SSH server there that asks for no key, as \
-     the socket or the pipe lets this user alone in. Its own key is ssh_host_key beside the locks, made once, and \
-     known_hosts beside it pins that key. Agent and X11 forwarding are refused.",
+    "STOCK SSH: podssh mux ssh-config HOST [NAME] writes a Host block of ssh_config on stdout. It is for a mux of \
+     a home, and for each mux on Windows. Put the block above each Host * of ~/.ssh/config, as ssh takes the \
+     first value that it reads. Then ssh NAME uses the connection of the mux, with a terminal and with no login at \
+     HOST. So do scp, sftp, rsync, git and an editor that calls ssh. -L, -D and -W work too. NAME is HOST with no \
+     login name where none is given. The mux must run. With none, ssh says so and gives 255.",
+    "The ProxyCommand of that block is podssh mux connect HOST. It joins its stdin and stdout to the mux, which is \
+     an SSH server there. No key is asked, as the socket or the pipe lets this user alone in. The key of that \
+     server is ssh_host_key beside the locks, made once. The file known_hosts beside it pins that key for the \
+     block. Agent and X11 forwarding are refused.",
     "MORE THAN ONE AT ONCE: a mux of a home, and each mux on Windows, keeps 3 sessions open for the next commands. \
      So a command goes out in one round trip in place of two. --ahead N of start sets how many, from 0 to 8. No process starts on the \
      host for a session with no command. An open session counts for the server's limit, MaxSessions of sshd. At \

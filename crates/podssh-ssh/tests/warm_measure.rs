@@ -166,6 +166,9 @@ async fn measure_a_copy_over_a_long_path() {
         for (what, program, words) in [
             ("scp up", "scp", vec![&*near, &*there]),
             ("scp down", "scp", vec![&*there, &*back]),
+            // By default scp has 64 requests of 32 KiB on their way at most.
+            ("scp -X down", "scp", vec!["-X", "nrequests=512", &*there, &*back]),
+            ("scp -X up", "scp", vec!["-X", "nrequests=512", &*near, &*there]),
             ("scp -O up", "scp", vec!["-O", &*near, &*quoted]),
             ("scp -O down", "scp", vec!["-O", &*quoted, &*back]),
             ("ssh cat", "ssh", vec![host, &*cat]),

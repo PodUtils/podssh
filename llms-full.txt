@@ -12201,6 +12201,20 @@ podssh mux
   ssh -S does not work with it, and -t of exec is refused. With no mux of HOST
   there, the exit code is 69 in place of 255.
 
+  STOCK SSH: podssh mux ssh-config HOST [NAME] writes a Host block of
+  ssh_config on stdout. It is for a mux of a home, and for each mux on Windows.
+  Put the block above each Host * of ~/.ssh/config, as ssh takes the first
+  value that it reads. Then ssh NAME uses the connection of the mux, with a
+  terminal and with no login at HOST. So do scp, sftp, rsync, git and an editor
+  that calls ssh. -L, -D and -W work too. NAME is HOST with no login name where
+  none is given. The mux must run. With none, ssh says so and gives 255.
+
+  The ProxyCommand of that block is podssh mux connect HOST. It joins its stdin
+  and stdout to the mux, which is an SSH server there. No key is asked, as the
+  socket or the pipe lets this user alone in. The key of that server is
+  ssh_host_key beside the locks, made once. The file known_hosts beside it pins
+  that key for the block. Agent and X11 forwarding are refused.
+
   MORE THAN ONE AT ONCE: a mux of a home, and each mux on Windows, keeps 3
   sessions open for the next commands. So a command goes out in one round trip
   in place of two. --ahead N of start sets how many, from 0 to 8. No process
@@ -12229,19 +12243,23 @@ podssh mux
 
   Arguments:
     [SUBCOMMAND]
-        start, exec, forward, check, stop or list.
+        start, exec, forward, connect, ssh-config, check, stop or list.
     [HOST]
         the host, as podssh ssh takes it; forward: add or rm, then the host.
     [COMMAND]
-        exec: the command to run on the host; forward: the host.
+        exec: the command to run on the host; forward: the host; ssh-config:
+        the name that ssh gets.
     [ARG]...
         exec: more words of the command, joined with spaces.
 
   Options:
     --control-persist yes|no|TIME
         start: how long the mux stays with no client, as ControlPersist: a time
-        such as 600, 10m or 1h30m; yes (the default) keeps it until stop or the
-        end of its connection, and no is the same.
+        such as 600, 10m or 1h30m; yes (the default) keeps it until stop, and
+        on Unix with no --home until the end of its connection; no is the same.
+    --no-reconnect
+        start: the mux ends with its connection; without it a mux of a home,
+        and each on Windows, makes a lost connection again.
     --home DIR
         the muxes of the installation at DIR, in place of this user's own:
         start makes the directory, and no two installations meet; also env
