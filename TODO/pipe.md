@@ -192,7 +192,7 @@ local program to a target, and `podssh proxy` stays a second pump.
    `crates/podssh-ssh/src/run.rs:174-191` a public `connect_chain` that `-W`
    and the pipe both use; keep each handle alive until the pipe ends. The
    options: `-i`, `-o NAME=VALUE` through
-   `crates/podssh-cli/src/ssh/options.rs:114-304` (a keyword of a session,
+   `crates/podssh-cli/src/ssh/options.rs:118-305` (a keyword of a session,
    such as `RequestTTY` or `RemoteCommand`, exits 64), `--direct`,
    `--relay-host`, `--relay-addr` and `--ca-file`.
 5. `node:NAME` after T-084, and `iroh:TICKET` after T-163: one adapter and
@@ -1924,7 +1924,7 @@ Read at `2042200`:
 - The check reads no path (`PodUtils/podssh:crates/podssh-ws/src/server.rs:52-107`), so a page is for a request that is
   no upgrade, whatever its path, as the issue corrects itself.
 - The flag's neighbours: `crates/podssh-cli/src/flags/pipe.rs:40` (`keep-listening`), refused with no
-  listening side in `crates/podssh-cli/src/pipe/mod.rs:84`; `crates/podssh-cli/src/pipe/serve.rs:34`.
+  listening side in `crates/podssh-cli/src/pipe/mod.rs:85`; `crates/podssh-cli/src/pipe/serve.rs:34`.
 
 ## Approach
 
@@ -2192,7 +2192,7 @@ signals only for a listening side, `node:` and `serial:`.
   either way.
 - Read (at `b981f5f`): `run` of `crates/podssh-cli/src/pipe/mod.rs` took signals for a `serial:` side alone
   (`serve::Interrupt`, SIGINT and SIGTERM), and dropped the ends at once; `local::exec` starts the program with
-  no kill on drop (`crates/podssh-cli/src/pipe/local.rs:99`).
+  no kill on drop (`crates/podssh-cli/src/pipe/local.rs:154`).
 - Read: a program beside `udp:node:` already gets `CHILD_WAIT` (10 s) after the other side's end, then SIGTERM
   (`crates/podssh-cli/src/pipe/datagram.rs:52`), and the manual says so (`crates/podssh-cli/src/man/notes_pipe.rs:119`).
 
@@ -2203,7 +2203,7 @@ signals only for a listening side, `node:` and `serial:`.
 2. The pids of the pipe's programs are kept from their start until podssh waits for them
    (`crates/podssh-cli/src/pipe/children.rs`); a pid is forgotten before its wait, so that no signal reaches a pid
    that the system gave again.
-3. At a signal (`crates/podssh-cli/src/pipe/mod.rs:217`): each program gets the same signal; the pipe goes on
+3. At a signal (`crates/podssh-cli/src/pipe/mod.rs:218`): each program gets the same signal; the pipe goes on
    until its ends close, `CHILD_WAIT` at most; then SIGKILL, and 2 s more for the waits. One line says which;
    the exit is 128 + N (130, 143, 129), as `serial:` gives.
 4. The manual's paragraph of `exec:` and `docs/cli.md` say it.

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1248 entries: 34 open, 18 partial, 24 blocked, 1172 done.**
+**1249 entries: 34 open, 18 partial, 24 blocked, 1173 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
 | P1 | 13 | 4 | 6 | 163 | 186 |
-| P2 | 18 | 11 | 7 | 450 | 486 |
+| P2 | 18 | 11 | 7 | 451 | 487 |
 | P3 | 3 | 3 | 11 | 555 | 572 |
-| **All** | 34 | 18 | 24 | 1172 | 1248 |
+| **All** | 34 | 18 | 24 | 1173 | 1249 |
 
 ## Entries
 
@@ -1298,6 +1298,7 @@ repository and CI).
 | [T-1289](serve.md) | P2 | S | M10 | defect | open | The DERP road waits 6 s for a stopped node, where the manual says 15 s, and no answer of "not here" comes |
 | [T-1290](ws.md) | P3 | S | M10 | chore | open | The smaller lines of the twelfth outside pass on the relay's roads |
 | [T-1291](repo.md) | P3 | S | M10 | chore | open | The smaller lines of the twelfth outside pass on files and sessions |
+| [T-1292](ssh.md) | P2 | M | M10 | feature | done | A pinned SSH connection over a program named on the command line |
 | [T-1293](multi.md) | P1 | S | M10 | defect | open | `mux exec` on Windows hangs when a command reads and writes much at once |
 | [T-1294](multi.md) | P1 | S | M10 | defect | open | `mux exec` takes two round trips for each command: session channels are not opened ahead |
 | [T-1295](multi.md) | P2 | M | M10 | feature | open | `mux exec` refuses the eleventh command at once: more commands than `MaxSessions` are not served |

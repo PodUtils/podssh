@@ -59,7 +59,7 @@ server listens, and the client connects out for each connection.
 3. In the handler, accept a `forwarded-tcpip` channel only for an address and
    a port that podssh asked for, and reject the rest. Dial the spec's target
    with `podssh_ws::dial::dial` and `ProxyChoice::FromEnvironment`, as
-   `--direct` does (`crates/podssh-cli/src/ssh/transport.rs:373-379`), with the
+   `--direct` does (`crates/podssh-cli/src/ssh/transport.rs:374-380`), with the
    limit of 20 s (`PodUtils/podssh:crates/podssh-relay/src/open.rs:33-35`).
 4. Copy both ways. Pass EOF on in each direction, and close both ends on an
    error. The SSH window is the flow control.
@@ -429,7 +429,7 @@ it (`SECURITY.md`, "Design rules").
 swap of the cookie in `crates/podssh-ssh/src/x11.rs:1-345`; the session asks
 (`crates/podssh-ssh/src/session.rs:132-134`) and the handler joins an `x11`
 channel when the destination's run asked
-(`crates/podssh-ssh/src/handler.rs:337-350`). The plan and the probe of the
+(`crates/podssh-ssh/src/handler.rs:336-349`). The plan and the probe of the
 command line in `crates/podssh-cli/src/ssh/x11.rs:1-173`, the flags at
 `crates/podssh-cli/src/flags.rs:298-301`, and the keywords, honoured now, at
 `crates/podssh-cli/src/ssh/keywords.rs:51-53` and
@@ -899,7 +899,7 @@ as a TCP host again, and the gate's check fails with the server's error.
 2026-10-11. The target of `-W` is `StdioTarget`, TCP or a socket
 (`crates/podssh-ssh/src/options.rs:164-181`), opened by `open_target`
 (`crates/podssh-ssh/src/forward.rs:25-51`); through a control master
-(`crates/podssh-ssh/src/mux/client.rs:196-211`,
+(`crates/podssh-ssh/src/mux/client.rs:200-215`,
 `crates/podssh-ssh/src/mux/msession.rs:432-439`). The command line reads a
 path at `crates/podssh-cli/src/ssh/hop.rs:120-123`, and the row of `-W` says so
 (`crates/podssh-cli/src/flags.rs:143-144`).
@@ -1584,7 +1584,7 @@ a session with a pty:
 - `crates/podssh-cli/src/ssh/local_bind.rs`: the TCP listener and the
   socket of `-L` and `-D` can be closed (`crates/podssh-cli/src/ssh/local_bind.rs:167`
   and `crates/podssh-cli/src/ssh/local_bind.rs:214`), and the `Forwarder`
-  of `podssh ssh`, which `crates/podssh-cli/src/ssh/mod.rs:397` gives to
+  of `podssh ssh`, which `crates/podssh-cli/src/ssh/mod.rs:398` gives to
   each session.
 - The manual: the note of the terminal names `~C`, and a note of its own
   (`crates/podssh-cli/src/man/notes_ssh_more.rs:13`); `docs/cli.md` ("`~C`
@@ -1647,11 +1647,11 @@ the SOCKS form gives a server whose egress is closed a way out through the clien
   (`crates/podssh-ssh/src/options.rs` lines 328-339 at `6f6eda2`). podssh asks for it with `tcpip_forward`
   (`crates/podssh-ssh/src/remote.rs:159-194`), and so does a control master for `-O forward -R`
   (`crates/podssh-ssh/src/mux/fwd.rs` line 52 at `6f6eda2`); `-G` prints it from those fields
-  (`crates/podssh-cli/src/ssh/dump.rs:178-190`), and `~C -R` reads it with the same parser
+  (`crates/podssh-cli/src/ssh/dump.rs:181-193`), and `~C -R` reads it with the same parser
   (`crates/podssh-cli/src/ssh/local_bind.rs:296-298`).
 - Read: the handler joins a `forwarded-tcpip` channel that podssh asked for
-  (`crates/podssh-ssh/src/handler.rs:247-267`), and refuses each
-  `forwarded-streamlocal@openssh.com` channel as one that podssh did not ask for (`:269-286`,
+  (`crates/podssh-ssh/src/handler.rs:246-266`), and refuses each
+  `forwarded-streamlocal@openssh.com` channel as one that podssh did not ask for (`:268-285`,
   through `unasked`, `:145-160`). The target of a `-R` is dialed from this host, through
   `HTTPS_PROXY` when it is set (`crates/podssh-ssh/src/remote.rs` lines 170-190 at `6f6eda2`).
 - Read: `-L` and `-D` read a socket path on either side with OpenSSH's field reader
@@ -1931,7 +1931,7 @@ integration can make when it sees `localhost:PORT` in the output.
 
 ## Premise
 
-- Read: no verb `forward` exists; `forward add|rm` is a subcommand of `mux` only (`crates/podssh-cli/src/mux/mod.rs:163`),
+- Read: no verb `forward` exists; `forward add|rm` is a subcommand of `mux` only (`crates/podssh-cli/src/mux/mod.rs:167`),
   and a forward is named by `-L` (`crates/podssh-cli/src/ssh/local_spec.rs`).
 - Correction against the issue: it names `pod-hostprobe` for `/proc/net/tcp*`. At `v0.88.0` that crate has no reader of
   the host's listening sockets (`grep -rln proc/net/tcp` in PodUtils/podcrates finds `pod-testkit` and a README of
@@ -1994,7 +1994,7 @@ cargo test -p podssh-cli --test forward_open_session
 
 ## Correction
 
-The Premise holds at its lines (`forward add|rm` is `mux`'s, `crates/podssh-cli/src/mux/mod.rs:154-209`). Two points
+The Premise holds at its lines (`forward add|rm` is `mux`'s, `crates/podssh-cli/src/mux/mod.rs:158-218`). Two points
 that change the Approach, read on 2026-12-09:
 
 - The probe runs **on the host**, from a script of `sh`; no crate of this machine can read the host's `/proc`. What

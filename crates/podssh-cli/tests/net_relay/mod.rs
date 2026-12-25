@@ -129,13 +129,13 @@ fn a_member_relays_between_two_members_that_share_no_road() {
     wait_for(&lines, "online").expect("the node is online");
 
     // The client: a home of its own, with no pair of lab.
-    let client_home = scratch("net-relay-client");
+    let client_home = &scratch("net-relay-client").0;
     let mut args = vec!["ssh".to_string(), "-v".into()];
     args.extend(s.common());
     args.extend(words(&["--client-key", &a_key, "node://tester@lab", "echo"]));
     // Its words go to a file, for the message of a line that did not come.
     let said = s.home.join("client.err");
-    let mut ssh = end(&client_home, &a_doc, &args)
+    let mut ssh = end(client_home, &a_doc, &args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(std::fs::File::create(&said).unwrap())
@@ -161,5 +161,4 @@ fn a_member_relays_between_two_members_that_share_no_road() {
     assert!(err.contains("a member's relay role answered first"), "{err}");
     let _ = hub3.kill();
     let _ = hub3.wait();
-    let _ = std::fs::remove_dir_all(&client_home);
 }

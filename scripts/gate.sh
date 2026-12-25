@@ -307,7 +307,7 @@ step_ssh() {
     run "OpenSSH's sftp-server, for the SFTP client's tests" retry3 apk add --no-cache openssh-sftp-server
     # stunnel in front of the test's SSH server, for ssh+tls:// (T-372), and
     # openssl for its certificates; named, so that a missing one fails.
-    run "stunnel and openssl, for the tests of ssh+tls://" retry3 apk add --no-cache stunnel openssl
+    run "stunnel, openssl and Python, for the TLS and relay fixtures" retry3 apk add --no-cache stunnel openssl python3
     # ssserver and sslocal of shadowsocks-rust, Alpine's community packages,
     # for the tests of --shadowsocks (T-373); named, so that a missing one
     # fails.
@@ -317,6 +317,7 @@ step_ssh() {
         env PODSSH_TEST_SFTP_SERVER=/usr/lib/ssh/sftp-server PODSSH_TEST_STUNNEL=/usr/bin/stunnel \
         PODSSH_TEST_SSSERVER=/usr/bin/ssserver PODSSH_TEST_SSLOCAL=/usr/bin/sslocal \
         cargo test --locked --no-fail-fast -p podssh-ssh -p podssh-cli
+    run "relay pairing leaves its private TMPDIR empty" python3 crates/podssh-cli/tests/relay_code_role_cleanup.py
 }
 
 # The Tailscale adapter (feature `ts`) links the vendored tailscale-rs fork,
@@ -425,6 +426,11 @@ step_release() {
         run "interop: each id against its baseline" cargo run --locked -q -p podssh-todo -- \
             interop --logs /tmp/gate-interop/interop.log /tmp/gate-interop/man.log
         grep -E '^score ' /tmp/podssh-step.out
+        # The exec proxy uses nc's TCP half-close. Run the loop as the
+        # unprivileged account that the OpenSSH harness prepared.
+        run "netcat for the local SSH byte relay" retry3 apk add --no-cache netcat-openbsd
+        run "the pinned exec road and warm mux against OpenSSH" su -s /bin/sh podtest -c \
+            "cd /home/podtest && python3 /work/scripts/interop-exec-proxy.py '/work/$B' --samples 2"
     fi
 }
 

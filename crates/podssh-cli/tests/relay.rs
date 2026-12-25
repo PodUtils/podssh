@@ -366,13 +366,13 @@ fn relay_status_of_an_operator_s_file_names_the_expiry() {
     let out = ran(relay(&s, &args));
     assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
     // The operator's host: another HOME, with nothing in its store.
-    let elsewhere = throughput_harness::scratch("relay-status-operator");
+    let elsewhere = &throughput_harness::scratch("relay-status-operator").0;
     let status = |extra: &[&str]| {
         let mut args = words(&["status", "--pair-file"]);
         args.push(file.display().to_string());
         args.extend(words(extra));
         args.extend(flags.iter().cloned());
-        ran(relay_at(&elsewhere, &args))
+        ran(relay_at(elsewhere, &args))
     };
     let out = status(&[]);
     let stdout = text(&out.stdout);
@@ -394,9 +394,8 @@ fn relay_status_of_an_operator_s_file_names_the_expiry() {
     assert!(doc["expires"].as_str().is_some_and(|at| at.starts_with("20") && at.ends_with('Z')), "{doc}");
     let mut args = words(&["status", "lab"]);
     args.extend(flags.iter().cloned());
-    let out = ran(relay_at(&elsewhere, &args));
+    let out = ran(relay_at(elsewhere, &args));
     assert_eq!(out.status.code(), Some(78), "no pair is stored there: {}", text(&out.stderr));
-    let _ = std::fs::remove_dir_all(&elsewhere);
 }
 
 /// T-591: `relay pair` keeps its one line on stdout, which scripts read, and

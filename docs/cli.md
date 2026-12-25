@@ -1132,9 +1132,9 @@ scripts. The facts about OpenSSH on this page were measured with OpenSSH
   the others of T-505) has its line too, in OpenSSH's place: the value
   given, else OpenSSH's default, else none. podssh tries the `_sk` identity files too,
   as OpenSSH does: a key of a security key signs in its device (T-229).
-  podssh's own settings (relay hosts, `--ca-file`)
-  print no line, as OpenSSH knows no such keyword; `podssh status` shows
-  them.
+  For an exec proxy, `proxycommand exec:PROGRAM ...` shows the command
+  as given, including arguments and unexpanded tokens, without running it.
+  Use `podssh status` for podssh's own settings (relay hosts, `--ca-file`).
 - **A repeated value follows OpenSSH** (measured with `ssh -G`): the first
   `-p` and `-l`, the last `-e`, `-E` and `-F`, and the first value of each
   `-o` keyword. A second `-J` or `-W` is an error, as in OpenSSH. podssh's
@@ -8310,7 +8310,7 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   master's own check). `KEY.host` beside it (0600, a new file and a
   rename) keeps the host as `start` named it, for `list`; a file whose
   host has another KEY is not taken (T-1114). On Windows it is the pipe
-  `\\.\pipe\podssh-mux-USER-KEY`,
+  `\\.\pipe\podssh-mux-USER-KEY~DIGEST`, DIGEST the SHA-256 of the exact name,
   USER a digest of this user's SID: its security descriptor has one entry,
   this user's, its first instance is made with
   `FILE_FLAG_FIRST_PIPE_INSTANCE` and refuses remote clients, the daemon
@@ -9409,3 +9409,60 @@ host and facts are the data file `hackerschoice-gsr` of `pod-services`.
 - The tests: `crates/podssh-gsr/tests/stand_in.rs`, a stand-in of the relay
   on the loopback: two ends of one secret move bytes both ways; two ends of
   different secrets, which the stand-in pairs anyway, get no connection.
+
+## SSH through an operator-named command
+
+Use the command-line form below with a known_hosts file supplied by the
+lease owner. The example uses a separate SSH configuration for this road.
+Give the same connection options to `mux start`, `run`, or `session start`.
+
+```sh
+podssh ssh -F none -i "$CLIENT_KEY" -o BatchMode=yes \
+  -o 'ProxyCommand=exec:transport-helper connect %n' \
+  -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=none \
+  -o "UserKnownHostsFile=\"$PIN_FILE\"" -o "HostKeyAlias=$HANDLE" agent@build.example
+```
+
+The pin file must authorize the server under the host key alias. A missing
+entry, a changed key, a revoked key, or an unreadable sole source fails
+the login. The road requires exactly one user file, strict checking and
+disabled global files. A separate fingerprint override is refused.
+
+Name a nonempty program literally so a host or port cannot choose what runs.
+On Windows the name and resolved target must identify a native `.exe` or
+`.com` file. A name without an extension selects an `.exe`. Batch files
+(`.cmd` and `.bat`) pass through `cmd.exe`, which can interpret argument
+text as commands. Single or double quotes group arguments.
+The whole arguments `%n`, `%h` and `%p` expand to the requested host,
+resolved host and port. Other percent expressions are refused. The helper
+owns the byte stream and uses stderr for diagnostics. A failed helper ends
+this connection. The caller may try another authorized route separately.
+
+The first ProxyCommand wins. An effective exec: command in ssh_config
+fails with 78. An earlier value such as `-o ProxyCommand=none` skips it.
+Unrestricted shell commands and KnownHostsCommand remain refused. The
+exec road takes one plain destination. It refuses jumps, a second explicit
+road, an address family and a ControlPath that would attach to a preexisting
+connection.
+
+For a managed lease, the caller resolves both the handle and the guest
+alias to the current lease before each operation. Give `mux start`
+`--mux-key HANDLE` with the SSH options and the destination. Then
+`podssh mux exec HANDLE COMMAND` and
+`podssh mux exec --mux-key HANDLE build.example COMMAND` select the same master.
+When you supply both a handle and a destination, spell the startup alias or
+resolved host exactly. An omitted login or port inherits the master's value.
+A conflicting destination fails with 255, including on `stop` and `forward`.
+Handles are case sensitive on both platforms. On Unix, `podssh ssh` refuses
+a keyed master through `-S` or ControlPath, including `-O` operations (255).
+Use `podssh mux` with the exact handle. The socket is still private to this
+OS account. A client that speaks the OpenSSH protocol can still address
+the socket directly. Only give socket access to programs you trust.
+
+A repeated keyed start checks the host key alias, pin file contents, helper
+arguments and effective `HostKeyAlgorithms`, `CASignatureAlgorithms` and
+`RequiredRSASize`. A difference returns 255. The master hashes the same
+bounded file contents it uses to check the host key. Use a unique handle for
+each lease, validate admission before using it, and stop that mux when the
+lease ends or the pin changes. A warm channel uses the authentication of
+its existing connection.

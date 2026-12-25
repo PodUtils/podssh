@@ -795,7 +795,7 @@ listener" (lines 86-88 at `22c3b88`), and the ruling on Q10 allows more than one
    name the host that was kept. tokio's `select!` and `JoinSet` need no new crate and no C.
 7. Add the flag to `SSH_FLAGS`, `PROXY_FLAGS` and `DOCTOR_FLAGS`
    (`crates/podssh-cli/src/flags.rs:116-304`, 323-343) and to `ONCE`
-   (`crates/podssh-cli/src/ssh/args.rs:245-297`); the variable to VARIABLES and the modes to THE
+   (`crates/podssh-cli/src/ssh/args.rs:247-299`); the variable to VARIABLES and the modes to THE
    RELAY (`crates/podssh-cli/src/man/facts.rs:46-292`, 170-183); both to `docs/relay.md:109-373`.
 8. T-059 orders the hosts across runs; this entry shortens the wait in one run. GitHub #25 asks
    for a circuit breaker: retry policy, not overlap.
@@ -2838,7 +2838,7 @@ session on 2026-11-03.
   WebSocket road (`PodUtils/podssh:crates/podssh-relay/src/open.rs:223`, `PodUtils/podssh:crates/podssh-relay/src/open.rs:268`).
 - `crates/podssh-cli/src/relay_ends.rs`: what a cut is (`cut_by`, `cut`), and `Told`, the relay
   stream that tells the record how its session ended once SSH lets it go, which
-  `crates/podssh-cli/src/ssh/transport.rs:243` spawns. `podssh proxy`
+  `crates/podssh-cli/src/ssh/transport.rs:244` spawns. `podssh proxy`
   (`crates/podssh-cli/src/proxy.rs:430`) and the relay's end of `podssh pipe` (`carry_opened`)
   tell it at their end (`crates/podssh-cli/src/pipe/relay.rs:233-235`).
 - `podssh status`: `relay_failures` names the road, and `relay_opened` gives the hosts that opened
@@ -4098,7 +4098,7 @@ Read at `2042200`:
   (`crates/podssh-relay/src/serve/reverse/pairs.rs:296`), and ACME's cache at each renewal. A root
   that dropped `CAP_DAC_OVERRIDE` reads a file of another owner only as its mode lets uid 0
   (Inferred from capabilities(7); not measured here).
-- `crates/podssh-cli/Cargo.toml:260` says "[target.'cfg(unix)'.dependencies]" above the binary's
+- `crates/podssh-cli/Cargo.toml:261` says "[target.'cfg(unix)'.dependencies]" above the binary's
   `libc` row, so the calls need no new crate and no C of a library crate (rule 4 of `AGENTS.md`).
 - `crates/podssh-cli/src/exitmap.rs:178` says "Fault::Capability => own(sysexits::EX_CONFIG, Some(Class::Unsupported))":
   78 is this host not set up for the mode.
@@ -8727,7 +8727,7 @@ progress line said already can be named twice.
 
 The Premise's `open.rs:68` documents `words`, but the print of the end goes through `Heard::words` (T-1126), which
 already drops a line that a shown note said, by a match of words (`crates/podssh-relay/src/open.rs`, `Heard::words`;
-its callers: `crates/podssh-cli/src/ssh/transport.rs:250`, `pipe/gateway.rs:64`, `pipe/relay.rs:90`). `Tried::noted`
+its callers: `crates/podssh-cli/src/ssh/transport.rs:251`, `pipe/gateway.rs:64`, `pipe/relay.rs:90`). `Tried::noted`
 says only that `pod-relay` emitted a note, and a note that the log level hides (`-o LogLevel=ERROR`) leaves its line to
 the end, so the mark alone cannot replace the sink's own knowledge of what was shown.
 

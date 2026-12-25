@@ -100,6 +100,14 @@ fn be_master(resolved: &mut Resolved, plan: &Plan, path: &Path, log: &Arc<Log>) 
     if let Err(refusal) = crate::pipe::listen::allowed() {
         return Err((refusal.code, format!("ControlMaster: {}", refusal.message)));
     }
+    let binding = plan
+        .mux_key
+        .as_deref()
+        .map(|key| {
+            let value = crate::mux::binding::Binding::new(key, resolved).map_err(|e| (e.code, e.message))?;
+            serde_json::to_string(&value).map_err(|_| (EXIT_FAILURE, "cannot encode the mux destination".to_string()))
+        })
+        .transpose()?;
     let shown = path.display().to_string();
     let listener = crate::pipe::listen::control_socket(&shown)
         .map_err(|(_, line)| (EXIT_FAILURE, format!("ControlMaster: {line}")))?;
@@ -116,6 +124,7 @@ fn be_master(resolved: &mut Resolved, plan: &Plan, path: &Path, log: &Arc<Log>) 
         );
     }
     let control = Control {
+        binding,
         listener,
         path: path.to_path_buf(),
         persist,
@@ -129,8 +138,22 @@ fn be_master(resolved: &mut Resolved, plan: &Plan, path: &Path, log: &Arc<Log>) 
     Ok(())
 }
 
+/// Ordinary ssh has no lease handle. Check this connection's hello before
+/// sending even a forward or a control operation. An unkeyed master speaks
+/// the usual OpenSSH protocol.
+fn keyed(mux: &MuxClient, log: &Log) -> bool {
+    if mux.binding().is_none() {
+        return false;
+    }
+    log.error("this control socket belongs to a keyed master. Use podssh mux with its exact handle");
+    true
+}
+
 /// The run through a master: its forwards first, then its request.
 async fn through(mut mux: MuxClient, resolved: &Resolved, log: &Arc<Log>) -> i32 {
+    if keyed(&mux, log) {
+        return EXIT_FAILURE;
+    }
     let opts = &resolved.options;
     let host = opts.destination.host.clone();
     log.verbose("a control master answers: the run goes through it");
@@ -209,6 +232,9 @@ async fn command_run(resolved: &Resolved, plan: &Plan, command: Command, log: &A
             return EXIT_FAILURE;
         }
     };
+    if keyed(&mux, log) {
+        return EXIT_FAILURE;
+    }
     let said = match command {
         Command::Check => mux.alive().await.map(|pid| format!("Master running (pid={pid})")),
         Command::Exit => mux.terminate().await.map(|()| "Exit request sent.".to_string()),

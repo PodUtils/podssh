@@ -2606,11 +2606,11 @@ podssh ssh
     podssh will offer it.
 
     ProxyCommand
-        refused: podssh ssh reaches the host through the relay itself: none,
-        and podssh proxy %h %p, are accepted, and the first value holds, as in
-        OpenSSH, so -o ProxyCommand=none goes past a file's; a command of a
-        file is refused (exit 78), and its line names that flag; to use
-        OpenSSH, give it ProxyCommand='podssh proxy %h %p'
+        refused: arbitrary commands. Use none or podssh proxy %h %p. Only the
+        command line accepts exec:PROGRAM with StrictHostKeyChecking=yes, one
+        UserKnownHostsFile and GlobalKnownHostsFile=none. The first value
+        holds. A file command that would run a program is refused (exit 78).
+        Use -o ProxyCommand=none to keep the file's other settings
     RevokedHostKeys
         refused: mark the keys @revoked in a known_hosts file
     KnownHostsCommand
@@ -12124,12 +12124,20 @@ podssh mux
   session of its own. -L and -D of start are served by the mux on its
   connection.
 
-  A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at
-  once. That mux keeps the forwards and the flags of its own start. So the line
-  names each -L, -D, --control-persist and connection flag that this start gave
-  and the mux did not take, -p among them. With -p, it says the port that the
-  mux runs for, where its KEY.flags keeps it. podssh mux forward add adds a
-  forward to it.
+  A KEYED MUX: start --mux-key HANDLE HOST assigns a case-sensitive handle. Use
+  that exact handle in place of HOST or give --mux-key HANDLE with the startup
+  alias or resolved host. A conflicting login, port or host fails with 255. A
+  repeated keyed start checks the original destination, trust settings and
+  strict pin file contents. Stop the mux when a pin changes. On Unix podssh ssh
+  refuses a keyed socket, including -O requests. Use podssh mux for these
+  connections.
+
+  A MUX THAT RUNS ALREADY: for an unkeyed mux, start says so in one line on
+  stderr and returns 0 at once. That mux keeps the forwards and the flags of
+  its own start. So the line names each -L, -D, --control-persist and
+  connection flag that this start gave and the mux did not take, -p among them.
+  With -p, it says the port that the mux runs for, where its KEY.flags keeps
+  it. podssh mux forward add adds a forward to it.
 
   A NODE: start takes the flags of a node, --pair-file, --client-key,
   --node-key, --no-e2e and --no-resume, with the words of podssh ssh. So podssh
@@ -12186,8 +12194,9 @@ podssh mux
   ON WINDOWS a process cannot pass its stdin, stdout and stderr to another, as
   a control master needs. So podssh ssh refuses -M, -S and -O there. The mux is
   then start itself, in the background as -f sends a run there, on a named pipe
-  of this user: \\.\pipe\podssh-mux-USER-KEY. Its access list lets this user
-  alone open it, and no client of another host is taken; the mux closes a
+  of this user: \\.\pipe\podssh-mux-USER-KEY~DIGEST. The digest keeps different
+  spellings separate even when Windows ignores case. Its access list lets this
+  user alone open it, and no client of another host is taken; the mux closes a
   client of another user, and a client gives no command to a pipe of another
   user (77). exec carries the bytes of the command over the pipe, with no pty.
 
@@ -12211,6 +12220,8 @@ podssh mux
         exec: more words of the command, joined with spaces.
 
   Options:
+    --mux-key NAME
+        name this mux by a stable handle shared by aliases of the host.
     --control-persist yes|no|TIME
         start: how long the mux stays with no client, as ControlPersist: a time
         such as 600, 10m or 1h30m; yes (the default) keeps it until stop or the
@@ -12539,8 +12550,9 @@ podssh serve
 
   podssh serve --stdio is an SSH server for one connection on stdin and stdout,
   as sshd -i, and nothing listens. OpenSSH's ssh reaches it through its
-  ProxyCommand, on this host or at the other end of any pipe. podssh ssh runs
-  no ProxyCommand. It reaches a serve on this host through serve --listen
+  ProxyCommand, on this host or at the other end of any pipe. podssh ssh can
+  start a program with -o ProxyCommand=exec:PROGRAM on the command line and a
+  strict host key file. It can also reach a local server through serve --listen
   (below), as podssh ssh --direct -p 2222 user@127.0.0.1, or through serve NAME
   as node://NAME. It runs as the user that started it, with no passwd entry,
   setgroups or chroot. At its start it gives up each capability of the process,
@@ -15446,7 +15458,12 @@ FILES
       goes past a Host * that names a jump host for OpenSSH, and keeps the
       file's other settings. A later ProxyJump is not read, as OpenSSH does not
       read it then; a command with no value before it is refused with its file
-      and line (exit 78).
+      and line (exit 78). On the command line, -o ProxyCommand='exec:PROGRAM
+      ARG...' runs the named program with its stdin and stdout carrying SSH.
+      Quotes group words. %n, %h and %p each take a whole argument. It requires
+      StrictHostKeyChecking=yes, one UserKnownHostsFile and
+      GlobalKnownHostsFile=none. Use HostKeyAlias for the name in the pin file.
+      KnownHostsCommand and commands from files retain their refusals.
   /etc/ssh/ssh_config
       The system's ssh_config, read after the user's, and not when -F or
       PODSSH_SSH_CONFIG names a file. A relative Include in it starts from its

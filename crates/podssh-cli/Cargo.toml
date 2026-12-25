@@ -204,6 +204,7 @@ podssh-ssh = { path = "../podssh-ssh" }
 aws-lc-rs = "1.16.2"
 # `signal`: `podssh node` stops on Ctrl-C and SIGTERM.
 tokio = { workspace = true, features = ["signal", "process", "fs"] }
+serde = { workspace = true }
 serde_json = { workspace = true }
 # The protocol of `podssh chat` between two podssh ends (T-099), with no I/O.
 podssh-core = { path = "../podssh-core" }

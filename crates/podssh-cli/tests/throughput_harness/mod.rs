@@ -82,11 +82,15 @@ pub struct Session {
     claimed: AtomicBool,
     #[cfg(feature = "iroh-test")]
     pub relays: Mutex<Vec<pod_iroh::test_relay::TestRelay>>,
+    /// Owns `home` from its allocation on, so that a start that fails leaves
+    /// nothing; the last field, so that the server stops first.
+    _scratch: Scratch,
 }
 
 impl Session {
     pub fn start(tag: &str) -> Session {
-        let home = scratch(tag);
+        let scratch = scratch(tag);
+        let home = scratch.0.clone();
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
         let key = home.join("host_key");
         let out = Command::new(env!("CARGO_BIN_EXE_podssh"))
@@ -108,6 +112,7 @@ impl Session {
             claimed: AtomicBool::new(false),
             #[cfg(feature = "iroh-test")]
             relays: Mutex::new(Vec::new()),
+            _scratch: scratch,
         }
     }
 
@@ -174,7 +179,6 @@ impl Drop for Session {
             let _ = self.command(&args).stdin(Stdio::null()).output();
         }
         let faults = unknown_ids(&self.home);
-        let _ = std::fs::remove_dir_all(&self.home);
         // A frame of the node for an id that the relay forgot ends the
         // node's socket on the live relay; a test whose node sent one hides
         // a race that only the live relay would show (T-412).
@@ -195,8 +199,21 @@ fn unknown_ids(home: &std::path::Path) -> Vec<String> {
     text.lines().filter(unknown).map(str::to_string).collect()
 }
 
+/// A standalone fixture directory, removed even when a test unwinds.
+pub struct Scratch(pub PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+pub fn scratch(tag: &str) -> Scratch {
+    Scratch(scratch_path(tag))
+}
+
 /// A fresh, empty scratch directory unique to one test.
-pub fn scratch(tag: &str) -> PathBuf {
+fn scratch_path(tag: &str) -> PathBuf {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().subsec_nanos();
     let dir = std::env::temp_dir().join(format!("podssh-throughput-{tag}-{}-{nanos}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

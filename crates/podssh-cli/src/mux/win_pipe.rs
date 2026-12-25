@@ -102,6 +102,14 @@ impl OwnerOnly {
     }
 }
 
+/// Windows folds case in both the pipe namespace and the start lock.
+/// Keep the readable key for list, and digest the exact spelling. A '~'
+/// cannot occur in a key, including one shortened by place::key.
+pub(super) fn key(host: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{}~{}", super::place::key(host), crate::net::token::hex(&Sha256::digest(host.as_bytes())))
+}
+
 /// The name of the pipe of the mux of `key`, for this user.
 pub(super) fn name(owner: &OwnerOnly, key: &str) -> String {
     format!(r"{}{key}", prefix(owner))

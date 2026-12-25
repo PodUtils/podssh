@@ -191,8 +191,7 @@ impl Handler for Client {
         }
         // RequiredRSASize and CASignatureAlgorithms end the connection
         // before any question, as in OpenSSH (T-505).
-        let files: Vec<_> = self.policy.user_files.iter().chain(&self.policy.global_files).cloned().collect();
-        if let Some(why) = self.limits.refuses(key, &files, &self.policy.name) {
+        if let Some(why) = self.limits.refuses(key, || self.policy.entries(&self.policy.name), &self.policy.name) {
             *self.refusal.lock().unwrap_or_else(|e| e.into_inner()) = Some(why);
             return Ok(false);
         }

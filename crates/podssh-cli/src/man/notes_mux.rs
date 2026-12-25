@@ -10,7 +10,12 @@ pub const MUX: &[&str] = &[
      connection ends, or after --control-persist TIME with no client. With yes (the default) only the first two \
      end it; no is the same, as a mux has no session of its own. -L and -D of start are served by the mux on its \
      connection.",
-    "A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at once. That mux keeps the \
+    "A KEYED MUX: start --mux-key HANDLE HOST assigns a case-sensitive handle. Use that exact handle in place \
+     of HOST or give --mux-key HANDLE with the startup alias or resolved host. A conflicting login, port or \
+     host fails with 255. A repeated keyed start checks the original destination, trust settings and strict \
+     pin file contents. Stop the mux when a pin changes. On Unix podssh ssh refuses a keyed socket, including \
+     -O requests. Use podssh mux for these connections.",
+    "A MUX THAT RUNS ALREADY: for an unkeyed mux, start says so in one line on stderr and returns 0 at once. That mux keeps the \
      forwards and the flags of its own start. So the line names each -L, -D, --control-persist and connection \
      flag that this start gave and the mux did not take, -p among them. With -p, it says the port that the mux \
      runs for, where its KEY.flags keeps it. podssh mux forward add adds a forward to it.",
@@ -49,7 +54,8 @@ pub const MUX: &[&str] = &[
      says its pid and its log as podssh ssh -f says them.",
     "ON WINDOWS a process cannot pass its stdin, stdout and stderr to another, as a control master needs. So \
      podssh ssh refuses -M, -S and -O there. The mux is then start itself, in the background as -f sends a run \
-     there, on a named pipe of this user: \\\\.\\pipe\\podssh-mux-USER-KEY. Its access list lets this user \
+     there, on a named pipe of this user: \\\\.\\pipe\\podssh-mux-USER-KEY~DIGEST. The digest keeps different spellings \
+     separate even when Windows ignores case. Its access list lets this user \
      alone open it, and no client of another host is taken; the mux closes a client of another user, and a \
      client gives no command to a pipe of another user (77). exec carries the bytes of the command over the pipe, \
      with no pty.",

@@ -5,6 +5,9 @@
 //! forward is a `uint32`, not the string that the document says. Each
 //! message is a packet: a `uint32` length, then its body.
 
+/// A keyed master advertises its destination on this control connection.
+pub const BINDING_EXT: &str = "destination@podssh";
+
 /// The version of the protocol that both sides speak.
 pub const VERSION: u32 = 4;
 /// The largest packet taken: OpenSSH's own limit.

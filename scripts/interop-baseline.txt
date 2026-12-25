@@ -9,6 +9,7 @@
 #   ID pass                        the check must print ok
 #   ID env-allowed REASON          ok, or env when the host lacks REASON
 support scripts/interop-lib.sh
+support scripts/interop-exec-proxy.py
 support scripts/interop-conpty-msys2.py
 support scripts/interop-faults-certs.sh
 support scripts/interop-ptyrun.sh

@@ -48,19 +48,23 @@ pub(super) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err: &mut dy
     }
     let mut ssh = args.ssh.clone();
     ssh.no_command = true;
-    let resolved = match resolve::resolve_or_refuse(&ssh, &Env::from_process()) {
+    let mut resolved = match resolve::resolve_or_refuse(&ssh, &Env::from_process()) {
         Ok(resolved) => resolved,
         Err(refusal) => return refusal.report("mux", err),
     };
+    let binding = match args.mux_key.as_deref().map(|k| super::binding::Binding::new(k, &mut resolved)).transpose() {
+        Ok(binding) => binding,
+        Err(e) => return e.report("mux", err),
+    };
     let pipe = match OwnerOnly::new() {
-        Ok(owner) => win_pipe::name(&owner, &place::key(&host)),
+        Ok(owner) => win_pipe::name(&owner, &win_pipe::key(&host)),
         Err(e) => return no_user(&e, err),
     };
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     if !crate::detach::is_child() {
         // Two starts at once take turns (T-1182): the first holds this until
         // its daemon says ready, so the second's `Check` finds that daemon.
-        let _turn = match turn_place(&place::key(&host)) {
+        let _turn = match turn_place(&win_pipe::key(&host)) {
             Ok(place) => match turn::wait(&host, &place, args.ssh.verbose > 0, err) {
                 Ok(held) => held,
                 Err(code) => return code,
@@ -73,7 +77,10 @@ pub(super) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err: &mut dy
             }
         };
         let mut quiet = std::io::sink();
-        if let Some((pid, _)) = runtime.block_on(pid_of(&pipe, &host, &mut quiet)) {
+        if let Some((pid, _, live)) = runtime.block_on(pid_of(&pipe, &host, &mut quiet)) {
+            if live != binding {
+                return super::binding::refusal(err);
+            }
             let _ = writeln!(err, "{}", runs_already(args, pid, None));
             let _ = writeln!(out, "{pipe}");
             return 0;
@@ -89,7 +96,7 @@ pub(super) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err: &mut dy
         let _ = writeln!(err, "podssh mux: {note}");
     }
     let log = Arc::new(Log::new(resolved.options.log_level));
-    let plan = super::win_daemon::Plan { resolved, log, pipe, host, idle };
+    let plan = super::win_daemon::Plan { resolved, log, pipe, host, idle, binding };
     // On the heap: the future of a road is large.
     let code = runtime.block_on(Box::pin(super::win_daemon::serve(plan, err)));
     runtime.shutdown_background();
@@ -120,7 +127,7 @@ pub(super) fn exec(args: &MuxArgs, command: &str, out: &mut dyn Write, err: &mut
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     let op = Op::Exec { command: command.to_string() };
     let code = runtime.block_on(async {
-        let mut asked = match ask(host, &op, err).await {
+        let mut asked = match ask(args, &op, err).await {
             Ok(asked) => asked,
             Err(code) => return code,
         };
@@ -199,11 +206,10 @@ fn stdin_reader() -> Option<mpsc::Receiver<Vec<u8>>> {
 
 /// `forward add` and `rm`.
 pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, _out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let host = args.host();
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     let op = Op::Forward { add, spec: spec.clone() };
     runtime.block_on(async {
-        match ask(host, &op, err).await {
+        match ask(args, &op, err).await {
             Ok(_) => 0,
             Err(code) => code,
         }
@@ -212,10 +218,9 @@ pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, _out: &mut dyn Wri
 
 /// `check`: `running`, the daemon's pid and its pipe on stdout.
 pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let host = args.host();
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     runtime.block_on(async {
-        let asked = match ask(host, &Op::Check, err).await {
+        let asked = match ask(args, &Op::Check, err).await {
             Ok(asked) => asked,
             Err(code) => return code,
         };
@@ -227,10 +232,9 @@ pub(super) fn check(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) ->
 
 /// `stop`: the daemon ends, and its connection.
 pub(super) fn stop(args: &MuxArgs, err: &mut dyn Write) -> i32 {
-    let host = args.host();
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     runtime.block_on(async {
-        match ask(host, &Op::Stop, err).await {
+        match ask(args, &Op::Stop, err).await {
             Ok(_) => 0,
             Err(code) => code,
         }
@@ -268,10 +272,15 @@ pub(super) fn list(out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     for (key, pipe) in found {
         let mut quiet = std::io::sink();
-        let answer = runtime.block_on(pid_of(&pipe, &key, &mut quiet));
+        let short = key.split_once('~').map_or(key.as_str(), |(name, _)| name);
+        let answer = runtime.block_on(pid_of(&pipe, short, &mut quiet));
         // The daemon's host, when it is one line whose key is the pipe's.
-        let host = answer.as_ref().and_then(|(_, host)| host.as_deref()).and_then(|h| place::host_in(h, &key));
-        let state = answer.map_or_else(|| "no-answer\t-".into(), |(pid, _)| format!("running\t{pid}"));
+        let host = answer
+            .as_ref()
+            .and_then(|(_, host, _)| host.as_deref())
+            .and_then(|h| place::host_in(h, short))
+            .filter(|h| win_pipe::key(h) == key || place::key(h) == key);
+        let state = answer.map_or_else(|| "no-answer\t-".into(), |(pid, _, _)| format!("running\t{pid}"));
         let _ = writeln!(out, "{}\t{state}\t{pipe}", host.unwrap_or(key));
     }
     0
@@ -279,10 +288,15 @@ pub(super) fn list(out: &mut dyn Write, err: &mut dyn Write) -> i32 {
 
 /// The pid of the daemon on `pipe`, within [`ASK_WAIT`], and the host that
 /// its `start` named, when it says one.
-async fn pid_of(pipe: &str, host: &str, err: &mut dyn Write) -> Option<(u64, Option<String>)> {
-    let asked = tokio::time::timeout(ASK_WAIT, ask_on(pipe, host, &Op::Check, err)).await.ok()?.ok()?;
+async fn pid_of(
+    pipe: &str,
+    host: &str,
+    err: &mut dyn Write,
+) -> Option<(u64, Option<String>, Option<super::binding::Binding>)> {
+    let asked = tokio::time::timeout(ASK_WAIT, ask_on(pipe, host, &Op::Check, None, err)).await.ok()?.ok()?;
     let pid = asked.reply.get("pid").and_then(Value::as_u64)?;
-    Some((pid, asked.reply.get("host").and_then(Value::as_str).map(str::to_string)))
+    let binding = asked.reply.get("binding").cloned().map(serde_json::from_value).transpose().ok()?;
+    Some((pid, asked.reply.get("host").and_then(Value::as_str).map(str::to_string), binding))
 }
 
 /// The line of a user that cannot be read, and its code.
@@ -301,16 +315,17 @@ struct Asked {
 }
 
 /// `op` of the mux of `host`, or the exit code once the line is said.
-async fn ask(host: &str, op: &Op, err: &mut dyn Write) -> Result<Asked, i32> {
+async fn ask(args: &MuxArgs, op: &Op, err: &mut dyn Write) -> Result<Asked, i32> {
+    let host = args.host();
     let pipe = match OwnerOnly::new() {
-        Ok(owner) => win_pipe::name(&owner, &place::key(host)),
+        Ok(owner) => win_pipe::name(&owner, &win_pipe::key(host)),
         Err(e) => return Err(no_user(&e, err)),
     };
-    ask_on(&pipe, host, op, err).await
+    ask_on(&pipe, host, op, args.mux_key.as_ref().and(args.ssh.destination.as_deref()), err).await
 }
 
 /// `op` on `pipe`, whose server must run as this user.
-async fn ask_on(pipe: &str, host: &str, op: &Op, err: &mut dyn Write) -> Result<Asked, i32> {
+async fn ask_on(pipe: &str, host: &str, op: &Op, destination: Option<&str>, err: &mut dyn Write) -> Result<Asked, i32> {
     let owner = match OwnerOnly::new() {
         Ok(owner) => owner,
         Err(e) => return Err(no_user(&e, err)),
@@ -325,7 +340,17 @@ async fn ask_on(pipe: &str, host: &str, op: &Op, err: &mut dyn Write) -> Result<
         Err(_) => return Err(no_mux(host, &format!("{pipe} gave no answer within {} s", ASK_WAIT.as_secs()), err)),
     };
     let (mut rd, mut wr) = tokio::io::split(client);
-    if let Err(e) = frame::write(&mut wr, Kind::Request, &frame::request(op)).await {
+    // A shortened host (also used by list) is never a valid mux handle.
+    let request = if destination.is_none() && place::key(host) != host {
+        frame::request(op)
+    } else {
+        serde_json::json!({
+            "schema": 2, "key": host, "destination": destination, "request": frame::request_value(op),
+        })
+        .to_string()
+        .into_bytes()
+    };
+    if let Err(e) = frame::write(&mut wr, Kind::Request, &request).await {
         return Err(no_mux(host, &format!("{pipe}: {}", podssh_ws::text::said(&e)), err));
     }
     let mut frames = Frames::default();

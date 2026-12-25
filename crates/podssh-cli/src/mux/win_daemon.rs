@@ -46,6 +46,7 @@ struct Bind {
 /// What the daemon needs.
 pub(super) struct Plan {
     pub resolved: Resolved,
+    pub binding: Option<super::binding::Binding>,
     pub log: Arc<Log>,
     pub pipe: String,
     pub host: String,
@@ -55,7 +56,7 @@ pub(super) struct Plan {
 
 /// Serve the mux of `plan`; the exit code.
 pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
-    let Plan { resolved, log, pipe, host, idle } = plan;
+    let Plan { resolved, log, pipe, host, idle, binding } = plan;
     let mut listener = match Listener::first(&pipe) {
         Ok(listener) => listener,
         Err(e) => {
@@ -88,7 +89,7 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
     log.verbose(&format!("mux: listening on {pipe}, for this user's programs only"));
     crate::detach::ready("mux");
     let started = keys.into_iter().zip(started).collect();
-    let code = serve_on(handle, &host, &mut listener, started, bind, idle, &log).await;
+    let code = serve_on(handle, (&host, binding.as_ref()), &mut listener, started, bind, idle, &log).await;
     podssh_ssh::run::disconnect_all(&handles).await;
     code
 }
@@ -98,7 +99,7 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
 /// `start` named it, which `check` gives `list` (T-1114).
 async fn serve_on(
     handle: &Connection,
-    host: &str,
+    master: (&str, Option<&super::binding::Binding>),
     listener: &mut Listener,
     started: Vec<(Key, LocalForward)>,
     bind: Bind,
@@ -121,7 +122,7 @@ async fn serve_on(
     loop {
         tokio::select! {
             accepted = listener.accept(&mut say) => match accepted {
-                Ok(stream) => clients.push(client(stream, handle, host, ctl.clone(), bind, log)),
+                Ok(stream) => clients.push(client(stream, handle, master, ctl.clone(), bind, log)),
                 Err(e) => {
                     log.info(&format!("mux: the pipe: {}", podssh_ws::text::said(&e)));
                     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -176,7 +177,7 @@ async fn forwarded(handle: &Connection, forward: LocalForward, cancelled: onesho
 async fn client(
     stream: NamedPipeServer,
     handle: &Connection,
-    host: &str,
+    master: (&str, Option<&super::binding::Binding>),
     ctl: mpsc::Sender<Ctl>,
     bind: Bind,
     log: &Arc<Log>,
@@ -187,10 +188,39 @@ async fn client(
         Ok(Ok(Some((Kind::Request, body)))) => body,
         _ => return,
     };
-    let answer = match frame::parse_request(&body) {
+    let (host, binding) = master;
+    let request = serde_json::from_slice::<serde_json::Value>(&body).ok();
+    let guarded = request.as_ref().filter(|v| v["schema"] == 2);
+    let admitted = match guarded {
+        Some(req) => {
+            let key = req["key"].as_str();
+            let dest = req.get("destination");
+            key == Some(host)
+                && dest.is_some_and(|d| match (binding, d) {
+                    (Some(b), serde_json::Value::String(name)) => b.admits(host, Some(name)),
+                    (Some(b), serde_json::Value::Null) => b.admits(host, None),
+                    (None, serde_json::Value::Null) => true,
+                    _ => false,
+                })
+        }
+        None => binding.is_none(),
+    };
+    if !admitted {
+        let answer = frame::failed(EXIT_FAILURE, super::binding::MISMATCH);
+        let _ = frame::write(&mut wr, Kind::Reply, &answer).await;
+        return;
+    }
+    let op = match guarded {
+        Some(req) => frame::parse_request(req["request"].to_string().as_bytes()),
+        None => frame::parse_request(&body),
+    };
+    let answer = match op {
         Err(why) => frame::failed(EX_USAGE, &why),
         Ok(Op::Check) => {
             let mut fields = Map::new();
+            if let Some(binding) = binding {
+                fields.insert("binding".into(), json!(binding));
+            }
             fields.insert("pid".into(), json!(std::process::id()));
             fields.insert("host".into(), json!(host));
             frame::ok(fields)
