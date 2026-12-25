@@ -1,0 +1,157 @@
+//! What the endpoint of a warm connection costs (#459), with stock OpenSSH on
+//! both sides: a command with no delay to the far side, step by step, and a
+//! copy over a long path. Measurements, so they run when they are asked for,
+//! on an optimized build:
+//! `cargo test --release --test warm_measure -- --ignored --nocapture`.
+
+#![cfg(unix)]
+
+#[path = "warm_kit/far.rs"]
+mod far;
+#[path = "warm_kit/lab.rs"]
+mod lab;
+mod warm_kit;
+
+use std::process::Stdio;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use lab::{pattern, Lab, Near};
+use podssh_ssh::warm::over::{Over, Ports};
+use podssh_ssh::warm::upstream::Upstream;
+
+/// Not a test: the `ProxyCommand` of the others.
+#[test]
+fn connect_child() {
+    lab::connect_child();
+}
+
+/// `true` 60 times by each way, in turns, with no delay to the far side.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "a measurement"]
+async fn measure_the_cost_of_a_command_through_the_endpoint() {
+    let Some(lab) = Lab::new("measure", 9, None).await else { return };
+    let me = std::env::current_exe().unwrap().display().to_string();
+    let port = lab.sshd.port.to_string();
+    let id = lab.sshd.dir.0.join("id").display().to_string();
+    let known = format!("UserKnownHostsFile={}", lab.path("other hosts").display().to_string().replace(' ', "\\ "));
+    let login =
+        ["-F", "none", "-p", &port, "-i", &id, "-o", "StrictHostKeyChecking=no", "-o", &known, "127.0.0.1", "true"];
+    let ways =
+        ["a warm channel", "ssh through the endpoint", "ssh with a login of its own", "ssh -V", "the copy's start"];
+    let mut times = vec![Vec::new(); ways.len()];
+    for _ in 0..60 {
+        for (way, times) in times.iter_mut().enumerate() {
+            let began = Instant::now();
+            match way {
+                0 => {
+                    let mut lease = lab.warm.over.session(Arc::new(|_| {})).await.unwrap();
+                    lease.channel.exec(true, "true").await.unwrap();
+                    while lease.channel.wait().await.is_some() {}
+                }
+                1 => drop(lab.ok("ssh", &["box1", "true"]).await),
+                2 => {
+                    let mut ssh = tokio::process::Command::new("ssh");
+                    ssh.args(login);
+                    assert!(lab::finished(ssh, "a login").await.status.success());
+                }
+                3 => {
+                    let mut ssh = tokio::process::Command::new("ssh");
+                    ssh.arg("-V");
+                    lab::finished(ssh, "ssh -V").await;
+                }
+                _ => {
+                    let mut start = tokio::process::Command::new(&me);
+                    start.args(["--exact", "connect_child", "--nocapture", "-q"]);
+                    lab::finished(start, "the copy").await;
+                }
+            }
+            times.push(began.elapsed());
+        }
+    }
+    for (way, times) in ways.iter().zip(&mut times) {
+        times.sort();
+        eprintln!("{way:30} p50 {:>10.2?}  p95 {:>10.2?}", times[30], times[57]);
+    }
+    // 256 MB one way at a time, by the same two ways.
+    std::fs::write(lab.path("in"), pattern(256 << 20)).unwrap();
+    let own = &login[..login.len() - 1];
+    for (what, far) in [("down", "head -c 268435456 /dev/zero"), ("up", "cat >/dev/null")] {
+        let mut rates = Vec::new();
+        for endpoint in [true, false] {
+            let mut ssh = match endpoint {
+                true => lab.command("ssh", &["box1", far]),
+                false => {
+                    let mut ssh = tokio::process::Command::new("ssh");
+                    ssh.args(own).arg(far);
+                    ssh
+                }
+            };
+            ssh.stdin(std::fs::File::open(lab.path("in")).unwrap()).stdout(Stdio::null());
+            let began = Instant::now();
+            assert!(ssh.status().await.unwrap().success());
+            rates.push(256.0 / began.elapsed().as_secs_f64());
+        }
+        eprintln!("{what:5} {:>6.0} MB/s through the endpoint, {:>6.0} with a login of its own", rates[0], rates[1]);
+    }
+    // Where the time goes: the middle time of each line of ssh's own trace.
+    let mut steps: Vec<(String, Vec<Duration>)> = Vec::new();
+    for _ in 0..30 {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        let began = Instant::now();
+        let mut ssh = lab.command("ssh", &["-vvv", "box1", "true"]).stderr(Stdio::piped()).spawn().unwrap();
+        let mut lines = BufReader::new(ssh.stderr.take().unwrap()).lines();
+        let mut at = 0;
+        while let Ok(Some(line)) = lines.next_line().await {
+            let words: String = line.chars().take(70).collect();
+            match steps[at..].iter().position(|(seen, _)| *seen == words) {
+                Some(more) => at += more,
+                None if steps.len() == at => steps.push((words, Vec::new())),
+                None => continue,
+            }
+            steps[at].1.push(began.elapsed());
+            at += 1;
+        }
+        ssh.wait().await.unwrap();
+    }
+    let mut before = Duration::ZERO;
+    for (line, times) in &mut steps {
+        let now = warm_kit::middle(times);
+        // A line that not each run said alike has no middle to compare.
+        if times.len() < 25 {
+            continue;
+        }
+        if now > before + Duration::from_micros(300) {
+            eprintln!("{:>9.2?} +{:>8.2?}  {line}", now, now - before);
+        }
+        before = now;
+    }
+}
+
+/// scp of 48 MB each way at 145 ms each way and 100 Mbit/s, on podssh's own
+/// client with the window of the direct road, as the mux's engine has it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a measurement"]
+async fn measure_a_copy_over_a_long_path() {
+    let Some(far) = warm_kit::Sshd::start("long-far", "") else { return };
+    let link = warm_kit::Link { delay: Duration::from_millis(145), rate: Some(12_500_000) };
+    let conn = far.connect_over(link).await;
+    let upstream: Arc<dyn Upstream> = Arc::new(Over::new(Arc::new(conn), Arc::new(Ports::default()), 9, "box1"));
+    let lab = Near::new("long", upstream);
+    std::fs::write(lab.path("in"), pattern(48 << 20)).unwrap();
+    let (near, there) = (lab.path("in").display().to_string(), format!("box1:{}", lab.path("there").display()));
+    let quoted = there.replace(' ', "\\ ");
+    let back = lab.path("back").display().to_string();
+    for (what, words) in [
+        ("up", vec![&*near, &*there]),
+        ("down", vec![&*there, &*back]),
+        ("up -O", vec!["-O", &*near, &*quoted]),
+        ("down -O", vec!["-O", &*quoted, &*back]),
+    ] {
+        let began = Instant::now();
+        lab.ok("scp", &words).await;
+        eprintln!("scp {what:8} of 48 MB at 290 ms and 100 Mbit/s: {:.1?}", began.elapsed());
+        let copied = lab.path(if what.starts_with("up") { "there" } else { "back" });
+        assert!(std::fs::read(lab.path("in")).unwrap() == std::fs::read(copied).unwrap(), "{what}");
+    }
+}

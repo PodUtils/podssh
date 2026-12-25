@@ -56,7 +56,7 @@ pub enum Begin {
 }
 
 impl Begin {
-    fn word(&self) -> &'static str {
+    pub(crate) fn word(&self) -> &'static str {
         match self {
             Begin::Shell => "shell",
             Begin::Exec(_) => "exec",
@@ -234,26 +234,30 @@ pub struct Start {
 }
 
 /// The client's messages read while the channel waits.
-struct Early {
-    msgs: Vec<ChannelMsg>,
+pub(crate) struct Early {
+    pub(crate) msgs: Vec<ChannelMsg>,
     bytes: usize,
-    pty: Option<PtyAsk>,
+    pub(crate) pty: Option<PtyAsk>,
 }
 
 impl Early {
+    pub(crate) fn new(pty: Option<PtyAsk>) -> Early {
+        Early { msgs: Vec::new(), bytes: 0, pty }
+    }
+
     fn room(&self) -> bool {
         self.bytes < EARLY_MOST
     }
 
     /// Keep `msg`; false once the client closed the channel.
-    fn take(&mut self, msg: Option<ChannelMsg>) -> bool {
+    pub(crate) fn take(&mut self, msg: Option<ChannelMsg>) -> bool {
         match msg {
             None | Some(ChannelMsg::Close) => return false,
             Some(ChannelMsg::Data { data }) => {
                 self.bytes += data.len();
                 self.msgs.push(ChannelMsg::Data { data });
             }
-            Some(ChannelMsg::Eof) => self.msgs.push(ChannelMsg::Eof),
+            Some(msg @ (ChannelMsg::Eof | ChannelMsg::Signal { .. })) => self.msgs.push(msg),
             Some(ChannelMsg::WindowChange { col_width, row_height, pix_width, pix_height }) => {
                 if let Some(pty) = self.pty.as_mut() {
                     pty.size = (col_width, row_height, pix_width, pix_height);
@@ -267,7 +271,11 @@ impl Early {
 
 /// `op`, a write to the client's channel, while its messages are read into
 /// `early`; None once the client closed it.
-async fn beside<F: std::future::Future>(op: F, read: &mut ChannelReadHalf, early: &mut Early) -> Option<F::Output> {
+pub(crate) async fn beside<F: std::future::Future>(
+    op: F,
+    read: &mut ChannelReadHalf,
+    early: &mut Early,
+) -> Option<F::Output> {
     tokio::pin!(op);
     loop {
         tokio::select! {
@@ -317,7 +325,7 @@ pub async fn run(start: Start) {
     let Start { down, handle, pty, env, begin, hold, message, label, mut phase } = start;
     let end = if pty.is_some() { "\r\n" } else { "\n" };
     let (read, write) = down.split();
-    let mut down = Down { read, write, early: Early { msgs: Vec::new(), bytes: 0, pty }, end };
+    let mut down = Down { read, write, early: Early::new(pty), end };
     if !message.is_empty() {
         let text: String = message.iter().map(|line| format!("{line}{end}")).collect();
         if down.say(text).await.is_none() {

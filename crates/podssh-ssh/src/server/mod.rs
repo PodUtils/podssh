@@ -55,6 +55,7 @@ mod channel;
 mod child;
 mod cut;
 mod direct;
+pub(crate) use direct::bounded;
 // direct-tcpip to a guest's vsock, with --allow-vsock, or to a box of podvm (T-1085).
 mod direct_guest;
 // A connection's run until its end: the client, a stop, a reload or a deadline.

@@ -140,6 +140,7 @@ pub mod unopened;
 pub mod upgrade;
 // A stream to a guest's vsock, for serve's `--allow-vsock` (T-1085).
 pub mod vsock;
+pub mod warm;
 pub mod x11;
 pub mod zmodem;
 

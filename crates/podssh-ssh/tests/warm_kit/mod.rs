@@ -130,6 +130,11 @@ impl Sshd {
     /// podssh's client logged in to this server, each byte `delay` late each
     /// way where one is given.
     pub async fn connect(&self, delay: Option<Duration>) -> Connection {
+        self.connect_over(Link { delay: delay.unwrap_or_default(), rate: None }).await
+    }
+
+    /// The same over `link`.
+    pub async fn connect_over(&self, link: Link) -> Connection {
         let tcp = tokio::net::TcpStream::connect(("127.0.0.1", self.port)).await.expect("sshd is there");
         tcp.set_nodelay(true).expect("no delay");
         let hop = Hop { user: Some(self.user.clone()), host: "warm.test".into(), port: self.port, tls: false };
@@ -142,49 +147,64 @@ impl Sshd {
         opts.batch_mode = true;
         opts.window_cap = podssh_ssh::pace::road::DIRECT_CAP;
         let log = Arc::new(Log::to_file(LogLevel::Info, &self.dir.0.join("client.log")).expect("a log"));
-        let logged_in = match delay {
-            None => podssh_ssh::run::connect_hops(tcp, &opts, &log).await,
-            Some(delay) => podssh_ssh::run::connect_hops(late(tcp, delay), &opts, &log).await,
+        let logged_in = match link.delay.is_zero() {
+            true => podssh_ssh::run::connect_hops(tcp, &opts, &log).await,
+            false => podssh_ssh::run::connect_hops(link.carry(tcp), &opts, &log).await,
         };
         let mut handles = logged_in.unwrap_or_else(|e| panic!("the login failed: {e}"));
         handles.pop().expect("a connection")
     }
 }
 
-/// `stream` through a link on which each byte is `delay` late each way, in
-/// order and with no limit of rate.
-pub fn late<S>(stream: S, delay: Duration) -> tokio::io::DuplexStream
-where
-    S: AsyncRead + AsyncWrite + Send + 'static,
-{
-    let (near, link) = tokio::io::duplex(1 << 16);
-    let (near_read, near_write) = tokio::io::split(link);
-    let (far_read, far_write) = tokio::io::split(stream);
-    tokio::spawn(one_way(near_read, far_write, delay));
-    tokio::spawn(one_way(far_read, near_write, delay));
-    near
+/// A path on which each byte is `delay` late each way, in order, and `rate`
+/// bytes a second pass each way, or any number.
+#[derive(Debug, Clone, Copy)]
+pub struct Link {
+    pub delay: Duration,
+    pub rate: Option<u32>,
 }
 
-async fn one_way(mut from: impl AsyncRead + Unpin, mut to: impl AsyncWrite + Unpin, delay: Duration) {
-    let (queue, mut queued) = tokio::sync::mpsc::unbounded_channel::<(tokio::time::Instant, Vec<u8>)>();
-    let take = async move {
-        let mut buf = vec![0u8; 64 * 1024];
-        while let Ok(n @ 1..) = from.read(&mut buf).await {
-            if queue.send((tokio::time::Instant::now() + delay, buf[..n].to_vec())).is_err() {
-                return;
+impl Link {
+    /// The near end of `stream` behind this path.
+    pub fn carry<S>(self, stream: S) -> tokio::io::DuplexStream
+    where
+        S: AsyncRead + AsyncWrite + Send + 'static,
+    {
+        let (near, link) = tokio::io::duplex(1 << 16);
+        let (near_read, near_write) = tokio::io::split(link);
+        let (far_read, far_write) = tokio::io::split(stream);
+        tokio::spawn(self.one_way(near_read, far_write));
+        tokio::spawn(self.one_way(far_read, near_write));
+        near
+    }
+
+    async fn one_way(self, mut from: impl AsyncRead + Unpin, mut to: impl AsyncWrite + Unpin) {
+        let (queue, mut queued) = tokio::sync::mpsc::unbounded_channel::<(tokio::time::Instant, Vec<u8>)>();
+        let take = async move {
+            let mut buf = vec![0u8; 64 * 1024];
+            // When the last byte before left the narrowest place of the path.
+            let mut left = tokio::time::Instant::now();
+            while let Ok(n @ 1..) = from.read(&mut buf).await {
+                left = left.max(tokio::time::Instant::now());
+                if let Some(rate) = self.rate {
+                    left += Duration::from_secs_f64(n as f64 / f64::from(rate));
+                }
+                if queue.send((left + self.delay, buf[..n].to_vec())).is_err() {
+                    return;
+                }
             }
-        }
-    };
-    let give = async move {
-        while let Some((at, bytes)) = queued.recv().await {
-            tokio::time::sleep_until(at).await;
-            if to.write_all(&bytes).await.is_err() {
-                return;
+        };
+        let give = async move {
+            while let Some((at, bytes)) = queued.recv().await {
+                tokio::time::sleep_until(at).await;
+                if to.write_all(&bytes).await.is_err() {
+                    return;
+                }
             }
-        }
-        let _ = to.shutdown().await;
-    };
-    tokio::join!(take, give);
+            let _ = to.shutdown().await;
+        };
+        tokio::join!(take, give);
+    }
 }
 
 /// The middle of `times`.

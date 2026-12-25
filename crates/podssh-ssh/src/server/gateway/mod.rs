@@ -27,7 +27,7 @@
 
 pub mod approve;
 mod handler;
-mod pump;
+pub(crate) mod pump;
 mod remote;
 pub mod routes;
 pub mod upstream;
