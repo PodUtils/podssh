@@ -101,8 +101,9 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
         warm.serve_ssh(key);
     }
     warm.serve(bound);
+    let binding = Arc::new(binding);
     let code = tokio::select! {
-        code = turn(&warm, &Arc::new(binding), &mut listener, judge, idle, &log) => code,
+        code = turn(&warm, &binding, &mut listener, judge, idle, &log) => code,
         never = host_watch::follow(|| warm.woke()) => match never {},
     };
     warm.end().await;
