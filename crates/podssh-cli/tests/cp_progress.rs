@@ -230,6 +230,15 @@ fn the_files_of_a_tree_at_once_draw_one_line_for_the_run() {
     assert!(drawn.iter().all(|text| text.contains(" of 8 files ")), "one line for the run: {drawn:?}");
 }
 
+/// The offset that the one side file of a copy in `cache` holds; 0 for none.
+#[cfg(unix)]
+fn recorded(cache: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(cache) else { return 0 };
+    let side = entries.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "resume"));
+    let text = side.and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v["offset"].as_u64()).unwrap_or(0)
+}
+
 /// SIGINT in the middle: exit 130, the temporary file and the side file
 /// named and kept, and the same command goes on from them.
 #[cfg(unix)]
@@ -238,13 +247,21 @@ fn an_interrupted_copy_keeps_and_names_its_partial_file() {
     need_server!();
     let home = scratch("interrupt");
     let (_runtime, port) = server(&home);
-    // Past the side file's step of 4 MiB before the interruption, so that the
-    // next run goes on from a byte past 0.
     let data: Vec<u8> = (0..30_000_000u32).map(|i| (i % 253) as u8).collect();
     std::fs::write(home.join("f.bin"), &data).unwrap();
+    let cache = home.join("cache");
     // 40000 Kbit/s: 5 MB/s, 6 s in all.
-    let child = cp(&home, port, &["-l", "40000", "f.bin", "u@127.0.0.1:up.bin"], None).spawn().unwrap();
-    std::thread::sleep(Duration::from_millis(2500));
+    let mut first = cp(&home, port, &["-l", "40000", "f.bin", "u@127.0.0.1:up.bin"], None);
+    let mut child = first.env("PODSSH_CACHE_DIR", &cache).spawn().unwrap();
+    // The interruption comes once the side file holds an offset past 0 (its
+    // step is 4 MiB), so that the next run goes on from there, however slow
+    // this host is.
+    let began = Instant::now();
+    while recorded(&cache) == 0 {
+        assert!(child.try_wait().unwrap().is_none(), "the copy ended before its side file held an offset");
+        assert!(began.elapsed() < Duration::from_secs(60), "no offset in the side file within 60 s");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let killed = Command::new("kill").args(["-INT", &child.id().to_string()]).status().unwrap();
     assert!(killed.success());
     let out = child.wait_with_output().unwrap();
@@ -256,8 +273,8 @@ fn an_interrupted_copy_keeps_and_names_its_partial_file() {
         .filter_map(Result::ok)
         .any(|e| e.file_name().to_string_lossy().contains(".podssh-"));
     assert!(partial, "the temporary file stays");
-    let out =
-        cp(&home, port, &["-v", "--result-file", "r.json", "f.bin", "u@127.0.0.1:up.bin"], None).output().unwrap();
+    let mut second = cp(&home, port, &["-v", "--result-file", "r.json", "f.bin", "u@127.0.0.1:up.bin"], None);
+    let out = second.env("PODSSH_CACHE_DIR", &cache).output().unwrap();
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "{err}");
     assert!(err.contains("continuing"), "the second run goes on: {err}");
