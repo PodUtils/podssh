@@ -4052,7 +4052,7 @@ road gives 64 before anything connects.
   report's `a/b` with `--direct` is that refusal, which its table counts as a dial; `a$b` and `a!b`
   reach the proxy.
 - Read: OpenSSH 10.0p2 refuses a destination that holds one of the characters of its
-  `valid_hostname` (quotes, a backquote, `$`, ``, `;`, `&`, `<`, `>`, `|`, parentheses, braces and
+  `valid_hostname` (quotes, a backquote, `$`, `\`, `;`, `&`, `<`, `>`, `|`, parentheses, braces and
   a comma), a blank or a control character, with 255 before it connects
   (`openssh/openssh-portable:ssh.c`, at its tag `V_10_0_P2`); it takes `!`, `/` and each byte above
   127.
@@ -6443,7 +6443,7 @@ reading, which removes them by word, as before. A value of several words stays a
 
 ## Decision
 
-- **Double quotes only.** OpenSSH 8.x and later also groups words in single quotes and reads `` escapes; podssh's
+- **Double quotes only.** OpenSSH 8.x and later also groups words in single quotes and reads `\` escapes; podssh's
   `words` reads double quotes alone, and a path with an apostrophe would change meaning if podssh took single quotes
   now. A later entry can take both, with OpenSSH's escapes, in `words` itself.
 - **A value of several words is not refused.** OpenSSH refuses "garbage at end of line" for a keyword of one value;
