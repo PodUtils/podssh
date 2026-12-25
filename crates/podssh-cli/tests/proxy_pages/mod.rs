@@ -147,3 +147,35 @@ fn a_proxy_s_page_where_the_connect_names_the_target_is_said_as_a_page() {
         assert!(!seen.lock().unwrap().is_empty(), "{row}: the CONNECT went to the proxy");
     }
 }
+
+/// T-1287: through a proxy that refuses each CONNECT, a run of the default
+/// relay that no road carried ends on its failure, not on the announcement of
+/// the last road tried; and `doctor` says of ECH that nothing was measured, as
+/// no hello went. The proxy lets nothing out.
+#[test]
+fn a_run_that_nothing_carried_ends_on_its_failure_and_doctor_measured_no_ech() {
+    let s = Session::start("proxy-pages-end");
+    let (proxy, seen) = refusing_proxy_with(403, "Forbidden", "text/html", PAGE);
+    let url = format!("http://127.0.0.1:{proxy}");
+    let ran = |words: &[&str]| {
+        let args: Vec<String> = words.iter().map(|w| w.to_string()).collect();
+        let mut cmd = command_in(&s.home, &args);
+        for var in crate::throughput_harness::PROXY_VARS {
+            cmd.env_remove(var);
+        }
+        for var in ["PODSSH_LAST_RESORT", "PODSSH_ECH", "PODSSH_RELAY", "PODSSH_SETTINGS"] {
+            cmd.env_remove(var);
+        }
+        cmd.env("HTTPS_PROXY", &url).env("https_proxy", &url);
+        run(cmd, Vec::new())
+    };
+    let ssh = ran(&["ssh", "-o", "BatchMode=yes", "git@target.test", "true"]);
+    let last = ssh.err.lines().rfind(|l| !l.trim().is_empty()).unwrap_or_default();
+    assert!(last.contains("the session to target.test:22 was not carried: "), "the last line: {last}\n{}", ssh.err);
+    assert!(ssh.err.contains("public VLESS or Trojan node"), "the round of the nodes ran: {}", ssh.err);
+    let doctor = ran(&["doctor", "--quick"]);
+    let said = String::from_utf8_lossy(&doctor.out).into_owned();
+    let ech = said.lines().find(|l| l.contains("not measured: no connection to"));
+    assert!(ech.is_some_and(|l| l.contains("????") && l.contains("ech")), "{said}");
+    assert!(!seen.lock().unwrap().is_empty(), "the CONNECTs went to the proxy");
+}

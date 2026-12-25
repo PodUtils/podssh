@@ -209,9 +209,30 @@ pub async fn after_relay_in(
         }
     }
     // The public proxy nodes of the lists, last of all (T-574, Q78).
+    let ran = super::nodes::announcement(&target).is_some();
     match super::nodes::after_stream(&target, trust, (host, port), log).await {
         Some(reached) => Ok(reached),
-        None => Err(NotReached { lines: Vec::new(), code }),
+        None => {
+            // The round's reasons are for -v: the run ends on its failure,
+            // not on the announcement of the last road tried (T-1287).
+            if ran {
+                log.error(&ended_line(&target, failed.lines.last().map(String::as_str)));
+            }
+            Err(NotReached { lines: Vec::new(), code })
+        }
+    }
+}
+
+/// The last line of a run that no road carried: what failed first, the
+/// relay's own line, and that the roads after it carried nothing either.
+pub fn ended_line(target: &str, relay: Option<&str>) -> String {
+    let after = "no forwarder and no public node carried it either (-v says why each failed)";
+    match relay {
+        Some(line) => format!(
+            "the session to {target} was not carried: {}; {after}",
+            podssh_ws::text::pages_said(line.trim_end_matches('.'))
+        ),
+        None => format!("the session to {target} was not carried: {after}"),
     }
 }
 
@@ -324,6 +345,17 @@ mod tests {
         let line = failed_line(&ForwarderError::Connect(ConnectError::Dial(refused)), "wss://f.test/");
         assert!(line.contains("403 Forbidden (a page of the proxy's)"), "{line}");
         assert!(!line.contains('<'), "{line}");
+    }
+
+    /// The end of a run that no road carried names the relay's failure and
+    /// is no announcement (T-1287).
+    #[test]
+    fn the_end_of_a_run_that_nothing_carried_names_its_failure() {
+        let said = ended_line("github.com:22", Some("relay-a.test: ECH strict sent no plain hello."));
+        assert!(said.starts_with("the session to github.com:22 was not carried: relay-a.test: ECH strict"), "{said}");
+        assert!(said.contains("no forwarder and no public node carried it either"), "{said}");
+        assert!(!said.contains("sends"), "{said}");
+        assert!(ended_line("h:22", None).starts_with("the session to h:22 was not carried: no forwarder"));
     }
 
     /// The fallback follows a relay of podssh's own choice that failed as a
