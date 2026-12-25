@@ -210,6 +210,8 @@ pub struct SshArgs {
     pub gateway_ports: bool,
     /// `-M` (`-MM` asks), `-S PATH` and `-O CMD` (T-039).
     pub control_master: u8,
+    /// `podssh mux start --ahead N`: the sessions that a master keeps open.
+    pub sessions_ahead: Option<usize>,
     pub control_path: Option<String>,
     pub control_command: Option<String>,
     /// The last of `-A` and `-a`: whether the server may use the agent
@@ -462,6 +464,7 @@ impl SshArgs {
             dynamic_forwards: many("dynamic-forward"),
             gateway_ports: flag("gateway-ports"),
             control_master: count("control-master"),
+            sessions_ahead: None,
             control_path: last("control-path"),
             control_command: one("control-command"),
             forward_agent,

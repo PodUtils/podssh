@@ -20,19 +20,17 @@
 
 use std::collections::VecDeque;
 use std::future::Future;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use futures_util::stream::{FuturesUnordered, StreamExt};
-use russh::client::{Handle, Msg};
-use russh::{Channel, ChannelMsg};
 use tokio::sync::{oneshot, Notify};
 use tokio::time::Instant;
 
-use crate::handler::Client;
-use crate::unopened::Unopened;
+pub use super::russh_open::Russh;
 
 /// How many sessions wait open when nothing else is said.
 pub const AHEAD: usize = 3;
@@ -50,6 +48,11 @@ pub const SETTLE: Duration = Duration::from_secs(2);
 /// next one doubles, up to the most.
 const AGAIN: Duration = Duration::from_millis(5);
 const AGAIN_MOST: Duration = Duration::from_millis(160);
+
+/// How often, and how far apart, the connection is asked whether it ended
+/// once a channel that nobody used closed.
+const ENDED_ASKS: u32 = 10;
+const ENDED_STEP: Duration = Duration::from_millis(10);
 
 /// Why the server gave no session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,15 +72,23 @@ pub trait Open: Send + Sync {
     fn poll_closed(channel: &mut Self::Channel, cx: &mut Context<'_>) -> Poll<()>;
     /// Give up a channel that nobody uses.
     fn close(channel: Self::Channel);
+    /// Whether the connection itself has ended.
+    fn ended(&self) -> bool;
 }
 
 type Answer<O> = Result<Given<O>, NotOpened>;
+
+struct Waiter<O: Open> {
+    give: oneshot::Sender<Answer<O>>,
+    /// It does not wait at the limit: the server's refusal is its answer.
+    now: bool,
+}
 
 struct State<O: Open> {
     /// Open, and nobody's.
     spares: VecDeque<O::Channel>,
     /// The clients that wait, the first first.
-    waiters: VecDeque<oneshot::Sender<Answer<O>>>,
+    waiters: VecDeque<Waiter<O>>,
     /// Given out, their guards alive.
     held: usize,
     /// When a session of ours ended last.
@@ -97,7 +108,9 @@ struct Shared<O: Open> {
     state: Mutex<State<O>>,
     /// The opener has something to look at.
     look: Notify,
-    ahead: usize,
+    /// No session comes any more.
+    done: Notify,
+    ahead: AtomicUsize,
 }
 
 impl<O: Open> Shared<O> {
@@ -191,13 +204,34 @@ impl<O: Open> Sessions<O> {
             quiet: None,
             over: None,
         };
-        let shared = Arc::new(Shared { state: Mutex::new(state), look: Notify::new(), ahead: ahead.min(AHEAD_MOST) });
+        let shared = Arc::new(Shared {
+            state: Mutex::new(state),
+            look: Notify::new(),
+            done: Notify::new(),
+            ahead: AtomicUsize::new(ahead.min(AHEAD_MOST)),
+        });
         (Sessions { shared: shared.clone() }, run(opener, shared))
     }
 
     /// A session: an open one at once, else the next that opens. Dropping
     /// the future gives up, and what was on its way goes to the next.
     pub async fn get(&self) -> Result<(O::Channel, Place<O>), NotOpened> {
+        self.ask(false).await
+    }
+
+    /// A session as [`Sessions::get`] gives it, or the server's refusal at its
+    /// limit too, for a client that does something else then.
+    pub async fn get_or_refusal(&self) -> Result<(O::Channel, Place<O>), NotOpened> {
+        self.ask(true).await
+    }
+
+    /// Keep `ahead` sessions open from now on.
+    pub fn set_ahead(&self, ahead: usize) {
+        self.shared.ahead.store(ahead.min(AHEAD_MOST), Ordering::Relaxed);
+        self.shared.look.notify_one();
+    }
+
+    async fn ask(&self, now: bool) -> Result<(O::Channel, Place<O>), NotOpened> {
         let waits = {
             let mut state = self.shared.lock();
             if let Some(why) = &state.over {
@@ -213,7 +247,7 @@ impl<O: Open> Sessions<O> {
                 }
                 None => {
                     let (give, take) = oneshot::channel();
-                    state.waiters.push_back(give);
+                    state.waiters.push_back(Waiter { give, now });
                     take
                 }
             }
@@ -223,6 +257,20 @@ impl<O: Open> Sessions<O> {
         waits.await.map_err(|_| ended())??.take().ok_or_else(ended)
     }
 
+    /// Until no session comes any more, as the connection ended: an open
+    /// session that waits hears it at once.
+    pub async fn ended(&self) {
+        loop {
+            let done = self.shared.done.notified();
+            tokio::pin!(done);
+            done.as_mut().enable();
+            if self.shared.lock().over.is_some() {
+                return;
+            }
+            done.await;
+        }
+    }
+
     /// No session comes any more: each client that waits hears `why`.
     pub fn end(&self, why: &str) {
         end(&self.shared, why);
@@ -230,7 +278,7 @@ impl<O: Open> Sessions<O> {
 
     pub fn counts(&self) -> Counts {
         let state = self.shared.lock();
-        let waiting = state.waiters.iter().filter(|w| !w.is_closed()).count();
+        let waiting = state.waiters.iter().filter(|w| !w.give.is_closed()).count();
         Counts { held: state.held, waiting, spares: state.spares.len(), most: state.most }
     }
 }
@@ -254,8 +302,9 @@ fn end<O: Open>(shared: &Shared<O>, why: &str) {
         state.over.get_or_insert_with(|| why.to_string());
         (std::mem::take(&mut state.waiters), std::mem::take(&mut state.spares))
     };
+    shared.done.notify_waiters();
     for waiter in waiters {
-        let _ = waiter.send(Err(NotOpened::Ended(why.to_string())));
+        let _ = waiter.give.send(Err(NotOpened::Ended(why.to_string())));
     }
     drop(spares);
 }
@@ -265,11 +314,21 @@ fn end<O: Open>(shared: &Shared<O>, why: &str) {
 async fn run<O: Open>(opener: O, shared: Arc<Shared<O>>) {
     let mut opening = FuturesUnordered::new();
     let mut probed = Instant::now();
+    // A channel that closed can be the connection's end, which russh says a
+    // moment later: it is asked a few times then, and at no other time.
+    let mut asks = 0;
     loop {
         // One that came back from a client that gave up.
         hand_out(&shared);
         let now = Instant::now();
         let mut wake = None;
+        if asks > 0 {
+            if opener.ended() {
+                return end(&shared, "the connection ended");
+            }
+            asks -= 1;
+            wake = Some(now + ENDED_STEP);
+        }
         let start = {
             let state = shared.lock();
             if state.over.is_some() {
@@ -277,21 +336,25 @@ async fn run<O: Open>(opener: O, shared: Arc<Shared<O>>) {
             }
             let ahead = match state.quiet {
                 Some(until) if now < until => {
-                    wake = Some(until);
+                    wake = Some(wake.map_or(until, |wake: Instant| wake.min(until)));
                     0
                 }
-                _ => shared.ahead,
+                _ => shared.ahead.load(Ordering::Relaxed),
             };
             let wanted = (state.waiters.len() + ahead).saturating_sub(state.spares.len() + opening.len());
             let open = state.held + state.spares.len() + opening.len();
             let mut room = state.most.map_or(usize::MAX, |most| most.saturating_sub(open));
+            // One that takes a refusal for its answer gets the server's own.
+            let now_or_never = state.waiters.iter().filter(|w| w.now).count();
+            room = room.max(now_or_never.saturating_sub(opening.len()));
             // At the limit with somebody waiting: one try above it now and
             // then.
             if room == 0 && !state.waiters.is_empty() && opening.is_empty() {
                 if now >= probed + PROBE {
                     room = 1;
                 } else {
-                    wake = Some(probed + PROBE);
+                    let at = probed + PROBE;
+                    wake = Some(wake.map_or(at, |wake: Instant| wake.min(at)));
                 }
             }
             match state.again {
@@ -311,12 +374,14 @@ async fn run<O: Open>(opener: O, shared: Arc<Shared<O>>) {
                 Err(NotOpened::Ended(why)) => return end(&shared, &why),
                 Err(NotOpened::Refused(why)) => {
                     probed = Instant::now();
-                    refused(&shared, why);
+                    refused(&shared, why, opening.len());
                 }
             },
             () = shared.look.notified() => {}
             () = until(wake) => {}
-            () = one_closed(&shared) => {}
+            () = one_closed(&shared) => {
+                asks = ENDED_ASKS;
+            }
         }
     }
 }
@@ -360,7 +425,7 @@ fn hand_out<O: Open>(shared: &Arc<Shared<O>>) {
     loop {
         let (waiter, channel) = {
             let mut state = shared.lock();
-            state.waiters.retain(|w| !w.is_closed());
+            state.waiters.retain(|w| !w.give.is_closed());
             if state.waiters.is_empty() {
                 return;
             }
@@ -370,12 +435,12 @@ fn hand_out<O: Open>(shared: &Arc<Shared<O>>) {
             (waiter, channel)
         };
         // A client that went at this moment: `Given` puts the channel back.
-        let _ = waiter.send(Ok(Given { channel: Some(channel), shared: shared.clone() }));
+        let _ = waiter.give.send(Ok(Given { channel: Some(channel), shared: shared.clone() }));
     }
 }
 
-/// The server refused an open.
-fn refused<O: Open>(shared: &Arc<Shared<O>>, why: String) {
+/// The server refused an open; `opening` more are under way.
+fn refused<O: Open>(shared: &Arc<Shared<O>>, why: String, opening: usize) {
     let waiter = {
         let mut state = shared.lock();
         let now = Instant::now();
@@ -387,56 +452,17 @@ fn refused<O: Open>(shared: &Arc<Shared<O>>, why: String) {
         let open = state.held + state.spares.len();
         if open > 0 {
             state.most = Some(open);
-            return;
+            // The opens that are still under way may serve the others.
+            let now_or_never = state.waiters.iter().filter(|w| w.now).count();
+            let last = state.waiters.iter().rposition(|w| w.now).filter(|_| now_or_never > opening);
+            last.and_then(|at| state.waiters.remove(at))
+        } else {
+            state.quiet = Some(now + QUIET);
+            state.waiters.pop_front()
         }
-        state.quiet = Some(now + QUIET);
-        state.waiters.pop_front()
     };
     if let Some(waiter) = waiter {
-        let _ = waiter.send(Err(NotOpened::Refused(why)));
-    }
-}
-
-/// A connection of russh as the opener.
-pub struct Russh<H>(pub H);
-
-impl<H> Open for Russh<H>
-where
-    H: std::ops::Deref<Target = Handle<Client>> + Send + Sync,
-{
-    type Channel = Channel<Msg>;
-
-    fn open(&self) -> BoxFuture<'_, Result<Channel<Msg>, NotOpened>> {
-        Box::pin(async {
-            let (opened, said) = crate::refusal::open(self.0.channel_open_session()).await;
-            let e = match opened {
-                Ok(channel) => return Ok(channel),
-                Err(e) => e,
-            };
-            Err(match crate::unopened::read(&e, &self.0).await {
-                Unopened::Refused(reason) => NotOpened::Refused(crate::refusal::join(&reason, said.as_deref())),
-                other => NotOpened::Ended(other.words("a session", false)),
-            })
-        })
-    }
-
-    fn poll_closed(channel: &mut Channel<Msg>, cx: &mut Context<'_>) -> Poll<()> {
-        loop {
-            let message = std::pin::pin!(channel.wait()).poll(cx);
-            match std::task::ready!(message) {
-                None | Some(ChannelMsg::Close | ChannelMsg::Eof) => return Poll::Ready(()),
-                // Nothing else of a channel with no request is news.
-                Some(_) => {}
-            }
-        }
-    }
-
-    fn close(channel: Channel<Msg>) {
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move {
-                let _ = channel.close().await;
-            });
-        }
+        let _ = waiter.give.send(Err(NotOpened::Refused(why)));
     }
 }
 

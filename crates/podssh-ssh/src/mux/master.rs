@@ -21,6 +21,7 @@ use super::{msession, wire};
 use crate::handler::Client;
 use crate::local::LocalForward;
 use crate::log::Log;
+use crate::warm::sessions::{Russh, Sessions};
 
 /// How long the master stays with no client: `ControlPersist`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +50,12 @@ pub struct Control {
     pub agent: bool,
     /// The destination, for the confirmations.
     pub host: String,
+    /// How many sessions wait open for the next clients.
+    pub ahead: usize,
+    /// Whether they do from the start, as where the run has no session of its
+    /// own; else from the first client on, so that a master that nobody uses
+    /// opens nothing.
+    pub ahead_at_once: bool,
 }
 
 /// How serving ended.
@@ -79,7 +86,11 @@ pub async fn serve(
     mut draining: watch::Receiver<bool>,
     log: &Arc<Log>,
 ) -> Served {
-    let Control { listener, path, persist, binder, ask, agent, host } = control;
+    let Control { listener, path, persist, binder, ask, agent, host, ahead, ahead_at_once } = control;
+    let (sessions, opener) = Sessions::new(Russh(handle), if ahead_at_once { ahead } else { 0 });
+    let sessions: &msession::Shared<'_> = &sessions;
+    tokio::pin!(opener);
+    let mut opens = true;
     let mut listener = Some(listener);
     // SAFETY: geteuid has no preconditions.
     let uid = unsafe { libc::geteuid() };
@@ -109,7 +120,7 @@ pub async fn serve(
                 Ok(stream) => match stream.peer_cred() {
                     Ok(cred) if cred.uid() == uid || cred.uid() == 0 => {
                         sid += 1;
-                        let job = Job { handle, ops: ops.clone(), winch: winch.clone(), log, ask, agent, host: &host, binder: binder.clone(), sid };
+                        let job = Job { handle, ops: ops.clone(), winch: winch.clone(), log, ask, agent, host: &host, binder: binder.clone(), sid, sessions, ahead };
                         clients.push(job.run(stream));
                     }
                     Ok(cred) => log.info(&format!("control socket: closed a client of uid {}: this master is uid {uid}'s", cred.uid())),
@@ -154,6 +165,7 @@ pub async fn serve(
                 Op::Terminate => break Served::Terminated,
             },
             Some(()) = serving.next() => {}
+            () = &mut opener, if opens => opens = false,
             Some(()) = signal(&mut window) => winch_tx.send_modify(|n| *n += 1),
             () = &mut idle, if idle_for.is_some() && clients.is_empty() => break Served::Idle,
             Ok(()) = draining.changed() => {}
@@ -178,7 +190,7 @@ async fn signal(window: &mut Option<tokio::signal::unix::Signal>) -> Option<()> 
 }
 
 /// One client's connection, and what it may use.
-pub(super) struct Job<'a> {
+pub(super) struct Job<'a, 'h> {
     handle: &'a Handle<Client>,
     ops: mpsc::Sender<Op>,
     winch: watch::Receiver<u64>,
@@ -188,9 +200,11 @@ pub(super) struct Job<'a> {
     host: &'a str,
     binder: Option<Binder>,
     sid: u32,
+    sessions: &'a msession::Shared<'h>,
+    ahead: usize,
 }
 
-impl Job<'_> {
+impl Job<'_, '_> {
     /// The hellos, then each request until the client leaves; a session or
     /// a stdio forward takes the rest of the connection.
     async fn run(self, mut stream: UnixStream) {
@@ -253,7 +267,10 @@ impl Job<'_> {
                 }
                 let (handle, agent, winch, log) = (self.handle, self.agent, self.winch.clone(), self.log);
                 let host = self.host;
-                msession::session(handle, asked, fds, self.sid, stream, agent, winch, (told, host), log).await;
+                // From here on more clients are likely.
+                self.sessions.set_ahead(self.ahead);
+                msession::session(handle, self.sessions, asked, fds, self.sid, stream, agent, winch, (told, host), log)
+                    .await;
                 return false;
             }
             Message::NewStdioFwd { rid, host, port } => {
@@ -317,7 +334,7 @@ async fn denied(stream: &mut UnixStream, rid: u32) -> bool {
 }
 
 /// The parts of a job that the forwards use.
-impl Job<'_> {
+impl Job<'_, '_> {
     pub(super) fn handle(&self) -> &Handle<Client> {
         self.handle
     }

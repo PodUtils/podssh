@@ -77,13 +77,13 @@ pub const MUX: &[&str] = &[
      the bytes of exec itself, and listens on DIR/run/KEY.sock, mode 0600 in a directory of mode 0700. Where that \
      path is too long, it is a name of two digests in /tmp/podssh-UID/mux-homes. OpenSSH's ssh -S does not work \
      with it, and -t of exec is refused. With no mux of HOST there, the exit code is 69 in place of 255.",
-    "MORE THAN ONE AT ONCE: a mux of a home, and each mux on Windows, keeps 3 sessions open for the next commands. \
+    "MORE THAN ONE AT ONCE: a mux keeps 3 sessions open for the next commands. \
      So a command goes out in one round trip in place of two. --ahead N of start sets how many, from 0 to 8. No process starts on the \
      host for a session with no command. An open session counts for the server's limit, MaxSessions of sshd. At \
      that limit a command takes one of the open ones, or waits for a session to end. exec then says each 5 s why \
-     it waits. A server that opens no session at all is said at once (255).",
-    "THE RESULT OF EXEC: --result FILE writes one JSON object to FILE at the end, under another name first, for a mux of a home \
-     and on Windows. sent says whether the command was sent: false is that surely nothing ran. exit_code or \
+     it waits. A server that opens no session at all is said at once (255). On Unix with no home a command at the \
+     limit gets the server's refusal (255), as from OpenSSH's master.",
+    "THE RESULT OF EXEC: --result FILE writes one JSON object to FILE at the end, under another name first. sent says whether the command was sent: false is that surely nothing ran. exit_code or \
      signal are the command's. lost is true when the connection was lost after it was sent: it may still run. \
      error, reason_code and kind (retry, refused or usage) say why podssh failed. A field with no value is null. \
      With no FILE at the end, exec itself was killed. A directory that is missing gives 73 before anything runs.",

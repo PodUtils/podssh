@@ -2,5 +2,6 @@
 //! open before anybody asks ([`sessions`]), and the one shape in which a mux
 //! hands sessions, forwards and streams to its clients ([`upstream`]).
 
+mod russh_open;
 pub mod sessions;
 pub mod upstream;
