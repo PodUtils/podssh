@@ -32,6 +32,43 @@ fn a_list_replaces_adds_takes_away_and_goes_first_as_in_openssh() {
     assert_eq!(first[1..].iter().collect::<Vec<&String>>(), rest, "{first:?}");
 }
 
+/// Each list by name: what podssh offers, then what a list may add to it.
+/// The groups of algorithms are features of russh, and its own list changes
+/// with its releases: a server or a key that podssh reached stays in reach.
+#[test]
+fn each_name_that_podssh_offered_or_spoke_is_still_there() {
+    #[rustfmt::skip]
+    let table: &[(Kind, &[&str], &[&str])] = &[
+        (Kind::Ciphers,
+            &["chacha20-poly1305@openssh.com", "aes256-gcm@openssh.com", "aes256-ctr", "aes192-ctr", "aes128-ctr"],
+            &["aes128-gcm@openssh.com", "aes128-cbc", "aes192-cbc", "aes256-cbc"]),
+        (Kind::Macs,
+            &["hmac-sha2-512-etm@openssh.com", "hmac-sha2-256-etm@openssh.com", "hmac-sha2-512", "hmac-sha2-256"],
+            &["hmac-sha1", "hmac-sha1-etm@openssh.com"]),
+        (Kind::Kex,
+            &["mlkem768x25519-sha256", "curve25519-sha256", "curve25519-sha256@libssh.org",
+              "diffie-hellman-group-exchange-sha256", "diffie-hellman-group18-sha512",
+              "diffie-hellman-group17-sha512", "diffie-hellman-group16-sha512", "diffie-hellman-group15-sha512",
+              "diffie-hellman-group14-sha256"],
+            &["diffie-hellman-group-exchange-sha1", "diffie-hellman-group1-sha1", "diffie-hellman-group14-sha1",
+              "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521"]),
+        (Kind::HostKey,
+            &["ssh-ed25519-cert-v01@openssh.com", "ecdsa-sha2-nistp256-cert-v01@openssh.com",
+              "ecdsa-sha2-nistp384-cert-v01@openssh.com", "ecdsa-sha2-nistp521-cert-v01@openssh.com",
+              "rsa-sha2-512-cert-v01@openssh.com", "rsa-sha2-256-cert-v01@openssh.com", "ssh-ed25519",
+              "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "rsa-sha2-512",
+              "rsa-sha2-256", "ssh-rsa"],
+            &[]),
+    ];
+    for (kind, offered, more) in table {
+        assert_eq!(own(*kind), *offered, "{}", kind.keyword());
+        let speaks = super::names::spoken(*kind);
+        for name in offered.iter().chain(*more) {
+            assert!(speaks.iter().any(|n| n == name), "{}: {name} is spoken no more: {speaks:?}", kind.keyword());
+        }
+    }
+}
+
 #[test]
 fn a_name_that_podssh_does_not_speak_is_left_out_and_a_list_of_none_is_refused() {
     let a = assemble(Kind::Ciphers, "3des-cbc,aes128-ctr").unwrap();
