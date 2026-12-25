@@ -8818,7 +8818,7 @@ host; each is fixed or made to skip with a true line.
 1. `mux` `a_deep_cache_puts_the_socket_in_the_short_place` (`crates/podssh-cli/tests/mux.rs:421`): the socket went to
    `/run/user/0/podssh/mux/...`, where the test wants another short place.
 2. `node_restart_service` `a_service_node_waits_out_a_409_past_30_s_and_a_node_in_a_terminal_ends_at_30_s`
-   (`crates/podssh-cli/tests/node_restart_service.rs:98`): the node in a terminal kept waiting out the 409 (3599 s)
+   (`crates/podssh-cli/tests/node_restart_service.rs:101`): the node in a terminal kept waiting out the 409 (3599 s)
    where it should end at 30 s.
 3. `persist_forwards` `ctrl_c_ends_persist_n_as_interrupted_up_and_waiting` and
    `w_and_l_say_a_down_target_and_a_policy_s_refusal_alike` (`crates/podssh-cli/tests/persist_forwards.rs:381`):

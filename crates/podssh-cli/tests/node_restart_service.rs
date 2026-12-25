@@ -83,6 +83,7 @@ fn a_service_node_waits_out_a_409_past_30_s_and_a_node_in_a_terminal_ends_at_30_
     let (mut by_hand, by_hand_lines) = start(false);
     let (mut service, service_lines) = start(true);
     assert!(wait_for(&service_lines, "(409)", Duration::from_secs(15)), "{}", service_lines.lock().unwrap());
+    let held = Instant::now();
 
     // The node run by hand ends at its 30 s window (the crate's wait, with podssh's guard of T-1193 at
     // the deadline, not a backoff of up to 45 s after it); 45 s is the window and a margin for the
@@ -93,8 +94,10 @@ fn a_service_node_waits_out_a_409_past_30_s_and_a_node_in_a_terminal_ends_at_30_
 
     // Past a minute, the service says how long the relay has held the name:
     // at its first 409 past the minute, which the crate's backoff (up to 45 s,
-    // jittered) can put that much after it.
-    let aged = wait_for(&service_lines, "the relay has held this name for 1 min", Duration::from_secs(70));
+    // jittered) can put that much after it. The limit counts from the first
+    // 409, as the age does, with 15 s for the try itself.
+    let limit = Duration::from_secs(60 + 45 + 15).saturating_sub(held.elapsed());
+    let aged = wait_for(&service_lines, "the relay has held this name for 1 min", limit);
     assert!(aged, "{}", service_lines.lock().unwrap());
     assert!(!service_lines.lock().unwrap().contains("online"), "{}", service_lines.lock().unwrap());
 
