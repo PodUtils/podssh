@@ -1273,6 +1273,7 @@ impl Encrypted {
                     PublicKeyOrCertificate::Certificate(ref cert) => {
                         if !cert.cert_type().is_user() {
                             warn!("Certificate is not a user certificate");
+                            handler.not_a_user_certificate(user, cert);
                             reject_auth_request(until, &mut self.write, auth_request).await?;
                             return Ok(());
                         }

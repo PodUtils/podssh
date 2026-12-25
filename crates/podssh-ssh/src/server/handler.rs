@@ -237,6 +237,11 @@ impl russh::server::Handler for Served {
         true
     }
 
+    // russh refuses it; the line and the audit log say it as any refusal.
+    fn not_a_user_certificate(&mut self, user: &str, cert: &russh::keys::Certificate) {
+        let _ = self.offered_certificate(user, cert);
+    }
+
     // The one-time code after a key, with --totp (T-115); none else.
     async fn auth_keyboard_interactive<'a>(
         &'a mut self,

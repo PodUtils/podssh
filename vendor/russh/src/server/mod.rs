@@ -465,6 +465,12 @@ pub trait Handler: Sized {
         false
     }
 
+    /// `user` offered a certificate that is no user's, which russh refuses
+    /// whatever the handler does: for a handler that logs each refusal
+    /// (podssh's patch, vendor/patches/russh/, T-1318).
+    #[allow(unused_variables)]
+    fn not_a_user_certificate(&mut self, user: &str, certificate: &Certificate) {}
+
     /// Check authentication using the "keyboard-interactive"
     /// method.
     ///

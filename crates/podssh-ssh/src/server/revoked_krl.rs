@@ -227,9 +227,8 @@ fn certificates(body: &[u8], revoked: &mut Revoked, section: usize) -> Result<()
 /// The blob of a section's CA as sshd compares it: the key read, then
 /// written again. A key that does not read refuses the section.
 fn ca_key(blob: &[u8]) -> Result<Vec<u8>, String> {
-    let unread = |e: &dyn std::fmt::Display| format!("names a CA key that does not read: {e}");
-    let mut rest = Decoder::from_bytes(blob).map_err(|e| unread(&e))?;
-    let key = KeyData::decode(&mut rest).map_err(|e| unread(&e))?;
+    let mut rest = Decoder::from_bytes(blob).map_err(|e| format!("names a CA key that does not read: {e}"))?;
+    let key = KeyData::decode(&mut rest).map_err(|e| format!("names a CA key that does not read: {e}"))?;
     if !rest.is_finished() {
         return Err(format!("names a CA key with {} bytes after it", rest.remaining_len()));
     }

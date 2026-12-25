@@ -1,8 +1,15 @@
 diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
-index 2e15d31..678b46b 100644
+index 2e15d31..466a9c7 100644
 --- a/src/server/encrypted.rs
 +++ b/src/server/encrypted.rs
-@@ -1272,13 +1272,16 @@ impl Encrypted {
+@@ -1266,19 +1266,23 @@ impl Encrypted {
+                     PublicKeyOrCertificate::Certificate(ref cert) => {
+                         if !cert.cert_type().is_user() {
+                             warn!("Certificate is not a user certificate");
++                            handler.not_a_user_certificate(user, cert);
+                             reject_auth_request(until, &mut self.write, auth_request).await?;
+                             return Ok(());
+                         }
  
                          // Validate certificate expiration. The bounds are None
                          // for OpenSSH's "always valid" sentinels (PROTOCOL.certkeys),
@@ -25,7 +32,7 @@ index 2e15d31..678b46b 100644
                          {
                              warn!("Certificate is expired or not yet valid");
                              reject_auth_request(until, &mut self.write, auth_request).await?;
-@@ -1359,6 +1362,7 @@ impl Encrypted {
+@@ -1359,6 +1363,7 @@ impl Encrypted {
                          let offer = PublicKeyOffer {
                              public_key: &pubkey,
                              algorithm: &algorithm,
@@ -33,7 +40,7 @@ index 2e15d31..678b46b 100644
                          };
                          let auth = handler.auth_publickey_offered(user, offer).await?;
                          auth == Auth::Accept
-@@ -1386,7 +1390,12 @@ impl Encrypted {
+@@ -1386,7 +1391,12 @@ impl Encrypted {
                                      handler.auth_publickey(user, key).await?
                                  }
                                  PublicKeyOrCertificate::Certificate(ref cert) => {
@@ -47,7 +54,7 @@ index 2e15d31..678b46b 100644
                                  }
                              };
  
-@@ -1431,6 +1440,7 @@ impl Encrypted {
+@@ -1431,6 +1441,7 @@ impl Encrypted {
                      let offer = PublicKeyOffer {
                          public_key: &pubkey,
                          algorithm: &algorithm,
@@ -56,7 +63,7 @@ index 2e15d31..678b46b 100644
                      let auth = handler.auth_publickey_offered(user, offer).await?;
                      match auth {
 diff --git a/src/server/mod.rs b/src/server/mod.rs
-index 3b8321f..2c53522 100644
+index 3b8321f..2fe29dc 100644
 --- a/src/server/mod.rs
 +++ b/src/server/mod.rs
 @@ -258,6 +258,12 @@ pub struct PublicKeyOffer<'a> {
@@ -98,7 +105,7 @@ index 3b8321f..2c53522 100644
  /// Server handler. Each client will have their own handler.
  ///
  /// Note: this is an async trait. The trait functions return `impl Future`,
-@@ -414,6 +439,31 @@ pub trait Handler: Sized {
+@@ -414,6 +439,37 @@ pub trait Handler: Sized {
          async { Ok(Auth::reject()) }
      }
  
@@ -126,6 +133,12 @@ index 3b8321f..2c53522 100644
 +    fn checks_certificate_times(&self) -> bool {
 +        false
 +    }
++
++    /// `user` offered a certificate that is no user's, which russh refuses
++    /// whatever the handler does: for a handler that logs each refusal
++    /// (podssh's patch, vendor/patches/russh/, T-1318).
++    #[allow(unused_variables)]
++    fn not_a_user_certificate(&mut self, user: &str, certificate: &Certificate) {}
 +
      /// Check authentication using the "keyboard-interactive"
      /// method.

@@ -1,5 +1,5 @@
 diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
-index 678b46b..1d7e636 100644
+index 466a9c7..6fb5dba 100644
 --- a/src/server/encrypted.rs
 +++ b/src/server/encrypted.rs
 @@ -1194,6 +1194,13 @@ impl Encrypted {
@@ -16,7 +16,7 @@ index 678b46b..1d7e636 100644
                  if reply_userauth_info_response(until, auth_request, &mut self.write, auth).await? {
                      self.state = EncryptedState::InitCompression
                  }
-@@ -1548,6 +1555,13 @@ async fn read_userauth_info_response<H: Handler + Send, R: Reader>(
+@@ -1549,6 +1556,13 @@ async fn read_userauth_info_response<H: Handler + Send, R: Reader>(
          let auth = handler
              .auth_keyboard_interactive(user, submethods, Some(Response(&mut responses.into_iter())))
              .await?;
@@ -31,10 +31,10 @@ index 678b46b..1d7e636 100644
              .await
              .map_err(H::Error::from)?;
 diff --git a/src/server/mod.rs b/src/server/mod.rs
-index 2c53522..3ac0095 100644
+index 2fe29dc..2c5cfc4 100644
 --- a/src/server/mod.rs
 +++ b/src/server/mod.rs
-@@ -497,6 +497,14 @@ pub trait Handler: Sized {
+@@ -503,6 +503,14 @@ pub trait Handler: Sized {
          async { Ok(None) }
      }
  
