@@ -19,9 +19,9 @@ use futures_util::future::BoxFuture;
 use podssh_ssh::russh;
 use podssh_ssh::russh::client::Msg;
 use podssh_ssh::russh::Channel;
+use podssh_ssh::warm::listeners::At;
 use podssh_ssh::warm::sessions::{self, NotOpened, Open, Russh, Sessions};
 use podssh_ssh::warm::upstream::{self, Kind, Lease, Listening, Refused, Say, Sink, Upstream};
-use podssh_ssh::warm::listeners::At;
 use podssh_ssh::{Connection, Log};
 use tokio::time::Instant;
 
@@ -379,11 +379,7 @@ impl Pool {
 
     /// A stream to `shown`, which `open` opens on the connection that serves:
     /// on the next one where that broke before the server answered.
-    async fn stream(
-        &self,
-        shown: String,
-        open: impl Fn(Ssh) -> Opening + Send + Sync,
-    ) -> Result<Lease, Refused> {
+    async fn stream(&self, shown: String, open: impl Fn(Ssh) -> Opening + Send + Sync) -> Result<Lease, Refused> {
         loop {
             let conn = self.current(None, Arc::new(|_| {})).await?;
             let place = Stream { _work: conn.work(), conn: conn.clone() };

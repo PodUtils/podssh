@@ -165,7 +165,10 @@ impl MuxArgs {
 pub(crate) enum Ask {
     Start,
     Exec(String),
-    Forward { add: bool, spec: Spec },
+    Forward {
+        add: bool,
+        spec: Spec,
+    },
     /// `forward list`.
     Forwards,
     Check,
@@ -305,24 +308,29 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     let usage = |form: &str| format!("give the host: podssh mux {sub} [OPTIONS] {form}");
     let (host, ask) = match sub.as_str() {
         "forward" => {
-            let add = match word.as_deref() {
-                Some("add") => true,
-                Some("rm") => false,
-                Some("list") => {
-                    let host = second.filter(|_| rest.is_empty() && !forwards);
-                    args.ssh.destination = Some(host.ok_or("give the host alone: podssh mux forward list HOST")?);
-                    return match args.engine() {
-                        true => Ok(Ask::Forwards),
-                        false => Err("forward list is for a mux of a home on this system: give --home DIR".into()),
-                    };
-                }
-                _ => return Err("forward takes add or rm, and list for a mux of a home: podssh mux forward add|rm -R SPEC HOST".into()),
-            };
+            let add =
+                match word.as_deref() {
+                    Some("add") => true,
+                    Some("rm") => false,
+                    Some("list") => {
+                        let host = second.filter(|_| rest.is_empty() && !forwards);
+                        args.ssh.destination = Some(host.ok_or("give the host alone: podssh mux forward list HOST")?);
+                        return match args.engine() {
+                            true => Ok(Ask::Forwards),
+                            false => Err("forward list is for a mux of a home on this system: give --home DIR".into()),
+                        };
+                    }
+                    _ => return Err(
+                        "forward takes add or rm, and list for a mux of a home: podssh mux forward add|rm -R SPEC HOST"
+                            .into(),
+                    ),
+                };
             let host = second.ok_or_else(|| usage("add|rm -R SPEC HOST"))?;
             if !rest.is_empty() {
                 return Err("forward takes add or rm, the forward and the host, and nothing after".into());
             }
-            let given = (ssh.local_forwards.as_slice(), ssh.dynamic_forwards.as_slice(), ssh.remote_forwards.as_slice());
+            let given =
+                (ssh.local_forwards.as_slice(), ssh.dynamic_forwards.as_slice(), ssh.remote_forwards.as_slice());
             let spec = match given {
                 ([one], [], []) => Spec::Local(one.clone()),
                 ([], [one], []) => Spec::Dynamic(one.clone()),

@@ -80,7 +80,9 @@ async fn serve(hub: &Arc<Hub>, tunnel: &Arc<Tunnel>, forward: &LocalForward) {
                 accepting.push(next(listener));
                 tokio::spawn(client(hub.clone(), tunnel.clone(), conn));
             }
-            Err(e) => hub.log.info(&format!("mux: {}: a listener failed: {}", tunnel.name(), podssh_ws::text::said(&e))),
+            Err(e) => {
+                hub.log.info(&format!("mux: {}: a listener failed: {}", tunnel.name(), podssh_ws::text::said(&e)))
+            }
         }
     }
 }

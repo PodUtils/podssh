@@ -136,7 +136,10 @@ impl Marks {
 pub(super) enum Port {
     Free,
     /// Somebody listens: a program, where its name can be read.
-    Held { ours: bool, name: Option<String> },
+    Held {
+        ours: bool,
+        name: Option<String>,
+    },
     /// This machine does not tell.
     Unknown,
 }

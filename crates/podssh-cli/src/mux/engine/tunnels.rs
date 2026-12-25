@@ -200,7 +200,8 @@ impl Tunnels {
         let mut live = tunnel.live.subscribe();
         // A port that is held can be free in a moment, a policy cannot.
         let first = live.wait_for(|live| {
-            live.word == Word::Up || live.trouble.as_ref().is_some_and(|t| t.held_by == Some("foreign") || t.kind == Kind::Refused)
+            live.word == Word::Up
+                || live.trouble.as_ref().is_some_and(|t| t.held_by == Some("foreign") || t.kind == Kind::Refused)
         });
         let _ = tokio::time::timeout(RESULT_LIMIT, first).await;
         Ok(tunnel.row(self.hub.pool.host()))
@@ -226,9 +227,9 @@ impl Tunnels {
         let asked = Asked::read(spec)?;
         let found = {
             let mut list = self.list();
-            let at = list.iter().position(|t| {
-                t.kind == asked.kind && t.place == asked.place && t.live.borrow().aim == asked.aim
-            });
+            let at = list
+                .iter()
+                .position(|t| t.kind == asked.kind && t.place == asked.place && t.live.borrow().aim == asked.aim);
             at.map(|at| list.swap_remove(at))
         };
         let tunnel = found.ok_or_else(|| "no such forward".to_string())?;
@@ -251,7 +252,7 @@ impl Tunnels {
         for one in wanted {
             self.keep(one, None);
         }
-        futures_util::future::join_all(gone.iter().map(|t| ended(t))).await;
+        futures_util::future::join_all(gone.iter().map(ended)).await;
     }
 
     /// The `-R` of a client of this mux: it comes back after a break as each
@@ -265,7 +266,9 @@ impl Tunnels {
         let tunnel = self.keep(asked, None);
         let guard = Lent { tunnels: self, tunnel: tunnel.clone() };
         let mut live = tunnel.live.subscribe();
-        let first = live.wait_for(|live| live.word == Word::Up || live.trouble.as_ref().is_some_and(|t| t.code != "connection_lost"));
+        let first = live.wait_for(|live| {
+            live.word == Word::Up || live.trouble.as_ref().is_some_and(|t| t.code != "connection_lost")
+        });
         let (word, port, trouble) = match first.await {
             Ok(live) => (live.word, live.port, live.trouble.clone()),
             Err(_) => return Err(Refused::new("not_running", Kind::Retry, "the mux is ending")),
@@ -303,7 +306,7 @@ impl Tunnels {
     #[allow(dead_code)] // The process of a home asks it.
     pub(in crate::mux) async fn hold(&self) {
         let all = std::mem::take(&mut *self.list());
-        futures_util::future::join_all(all.iter().map(|t| ended(t))).await;
+        futures_util::future::join_all(all.iter().map(ended)).await;
     }
 }
 

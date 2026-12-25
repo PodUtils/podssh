@@ -168,7 +168,9 @@ pub(super) fn forward(args: &MuxArgs, add: bool, spec: &Spec, out: &mut dyn Writ
     let read = match spec {
         Spec::Local(s) => local_spec::local(s).map(|spec| crate::ssh::control::fwd_of(&spec)),
         Spec::Dynamic(s) => local_spec::dynamic(s).map(|spec| crate::ssh::control::fwd_of(&spec)),
-        Spec::Remote(s) => crate::ssh::forward::parse_remote(s).map(|forward| crate::ssh::control::remote_fwd(&forward)),
+        Spec::Remote(s) => {
+            crate::ssh::forward::parse_remote(s).map(|forward| crate::ssh::control::remote_fwd(&forward))
+        }
     };
     let fwd = match read {
         Ok(fwd) => fwd,

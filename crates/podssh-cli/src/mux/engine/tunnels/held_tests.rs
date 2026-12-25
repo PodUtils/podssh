@@ -110,11 +110,9 @@ mod script {
             let mut victim = Command::new("sleep").arg("60").spawn().unwrap();
             let (pid, start, boot) = mark_of(&victim);
             // Another start, another boot, and a process of another user.
-            for other in [
-                format!("{pid}:{}:{boot}", start + 1),
-                format!("{pid}:{start}:{}", BOOT),
-                format!("2:{start}:{boot}"),
-            ] {
+            for other in
+                [format!("{pid}:{}:{boot}", start + 1), format!("{pid}:{start}:{}", BOOT), format!("2:{start}:{boot}")]
+            {
                 let said = said(shell, &format!("look {port} {other}"));
                 assert!(said.contains(&format!("gone {other}")), "{shell:?}: {said}");
                 assert!(said.contains(&format!("port {port} held")), "{shell:?}: {said}");

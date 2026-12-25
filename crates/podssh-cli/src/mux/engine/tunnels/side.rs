@@ -82,7 +82,11 @@ impl Side {
         // Not one of the pool: it is no work that keeps a connection.
         let channel = self.ssh.channel_open_session().await.map_err(|e| {
             let why = podssh_ssh::run::describe(&e);
-            Refused::new("sessions_full", Kind::Retry, format!("no session for the helper that carries forwards: {why}"))
+            Refused::new(
+                "sessions_full",
+                Kind::Retry,
+                format!("no session for the helper that carries forwards: {why}"),
+            )
         })?;
         let helper = Arc::new(Helper::start(channel, self.listeners.clone()).await?);
         if let Some(mark) = held::Mark::read(&helper.mark) {

@@ -119,10 +119,11 @@ where
 
     fn cancel<'a>(&'a self, at: &'a At) -> BoxFuture<'a, Result<(), No>> {
         Box::pin(async move {
-            Ok(match at {
+            match at {
                 At::Port(address, port) => self.0.cancel_tcpip_forward(address.as_str(), *port).await?,
                 At::Path(path) => self.0.cancel_streamlocal_forward(path.as_str()).await?,
-            })
+            }
+            Ok(())
         })
     }
 }

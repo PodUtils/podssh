@@ -111,9 +111,11 @@ fn away(k: &Kit, ports: &[u16; 3], rounds: usize, mut break_: impl FnMut(&Kit)) 
             break_(k);
             let begun = Instant::now();
             // The far listeners go with the old session, then come again.
-            let all = |up: bool| while !ports.iter().all(|port| listens(*port) == up) {
-                assert!(begun.elapsed() < kit::LIMIT, "round {round}: {:?} {}", rows(k), status(k));
-                std::thread::sleep(Duration::from_millis(2));
+            let all = |up: bool| {
+                while !ports.iter().all(|port| listens(*port) == up) {
+                    assert!(begun.elapsed() < kit::LIMIT, "round {round}: {:?} {}", rows(k), status(k));
+                    std::thread::sleep(Duration::from_millis(2));
+                }
             };
             all(false);
             all(true);
@@ -166,7 +168,10 @@ fn tunnels_are_back_after_their_connection_is_killed() {
         let (sessions, mut starts): (Vec<_>, Vec<_>) = runs.into_iter().unzip();
         let mut took = sessions.concat();
         let (middle, worst) = median(&mut starts);
-        eprintln!("back after a kill of the mux and a new start, {name}, n={}: median {middle:?}, worst {worst:?}", starts.len());
+        eprintln!(
+            "back after a kill of the mux and a new start, {name}, n={}: median {middle:?}, worst {worst:?}",
+            starts.len()
+        );
         let (middle, worst) = median(&mut took);
         eprintln!("back after a kill, {name}, n={}: median {middle:?}, worst {worst:?}", took.len());
         assert!(worst < Duration::from_secs(limit), "{name}: {took:?}");
@@ -219,7 +224,11 @@ fn a_port_of_somebody_else_is_waited_for() {
         let name = row["held_by_name"].as_str().unwrap();
         // A session of an sshd of root does not show its files.
         let program = format!("(pid {}, ", std::process::id());
-        let named = if port == taken { name.contains(&program) } else { name.contains("sshd") || name.contains("another session") };
+        let named = if port == taken {
+            name.contains(&program)
+        } else {
+            name.contains("sshd") || name.contains("another session")
+        };
         assert!(named, "{name}");
     }
     std::thread::sleep(Duration::from_secs(3));
@@ -417,7 +426,9 @@ fn by_helper((word, path): (&str, &str), rule: &str) {
     // waited before it dropped bytes; then each byte is still there.
     std::thread::scope(|scope| {
         for lane in 0..10 {
-            scope.spawn(move || (0..10).for_each(|n| assert_eq!(says(two, &format!("{lane}/{n}")).unwrap(), format!("b{lane}/{n}"))));
+            scope.spawn(move || {
+                (0..10).for_each(|n| assert_eq!(says(two, &format!("{lane}/{n}")).unwrap(), format!("b{lane}/{n}")))
+            });
         }
     });
     let whole = data[..24 << 20].to_vec();

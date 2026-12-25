@@ -255,7 +255,9 @@ where
             let _ = stop.send(()).await;
             return;
         }
-        Ok(Op::Exec(_) | Op::Forward { .. } | Op::Tunnel { .. } | Op::Tunnels) => return warm.client(stream, frames, Some(body)).await,
+        Ok(Op::Exec(_) | Op::Forward { .. } | Op::Tunnel { .. } | Op::Tunnels) => {
+            return warm.client(stream, frames, Some(body)).await
+        }
     };
     let _ = frame::write(&mut stream, Kind::Reply, &answer).await;
 }

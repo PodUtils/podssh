@@ -51,7 +51,8 @@ pub fn destination() -> Option<Table> {
 
 /// The table of each connection that lives, by the connection's session
 /// identifier (RFC 4253, section 7.2), which no two connections share.
-static TABLES: Mutex<Vec<(Vec<u8>, Weak<Mutex<Vec<Bound>>>)>> = Mutex::new(Vec::new());
+static TABLES: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
+type Kept = (Vec<u8>, Weak<Mutex<Vec<Bound>>>);
 
 fn session_id(handle: &Handle<Client>) -> Option<&[u8]> {
     handle.agent_session_binding().map(|binding| binding.session_id().as_ref())

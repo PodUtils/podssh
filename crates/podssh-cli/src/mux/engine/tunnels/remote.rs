@@ -229,7 +229,8 @@ async fn ask(hub: &Arc<Hub>, tunnel: &Arc<Tunnel>, conn: &Arc<WarmConn>, at: &At
                 trouble(Some("own_dead_session"), None, text)
             }
             Port::Held { .. } if hub.marks.lives(conn.side.number, port) => {
-                let text = format!("port {port} is still held by our connection before this one, which is not over yet");
+                let text =
+                    format!("port {port} is still held by our connection before this one, which is not over yet");
                 trouble(None, None, text)
             }
             Port::Held { name, .. } => {
