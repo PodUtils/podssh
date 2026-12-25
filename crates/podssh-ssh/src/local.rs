@@ -10,6 +10,7 @@ use std::fmt;
 use std::future::Future;
 use std::io;
 use std::net::SocketAddr;
+use std::ops::Deref;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -140,6 +141,33 @@ pub async fn closed(handle: &Handle<Client>) {
     }
 }
 
+/// What carries the channels of the forwards: one connection, or whichever
+/// of a mux serves when a client comes.
+pub trait Road: Sync {
+    type On: Deref<Target = Handle<Client>> + Send + Sync;
+
+    /// The connection for one more channel, and what its stream holds to its
+    /// end; `None` when none comes any more.
+    fn on(&self) -> impl Future<Output = Option<(Self::On, Box<dyn Send>)>> + Send;
+
+    /// Whether an open that broke with the connection `broke` goes to the
+    /// next one.
+    fn again(&self, _broke: &Self::On) -> impl Future<Output = bool> + Send {
+        std::future::ready(false)
+    }
+}
+
+/// The road of a run with one connection.
+struct One<'a>(&'a Handle<Client>);
+
+impl<'a> Road for One<'a> {
+    type On = &'a Handle<Client>;
+
+    fn on(&self) -> impl Future<Output = Option<(Self::On, Box<dyn Send>)>> + Send {
+        std::future::ready(Some((self.0, Box::new(()) as Box<dyn Send>)))
+    }
+}
+
 type Next<'a> =
     Pin<Box<dyn Future<Output = (&'a LocalForward, &'a Arc<dyn Listen>, io::Result<Accepted>)> + Send + 'a>>;
 
@@ -150,6 +178,11 @@ fn next<'a>(forward: &'a LocalForward, listener: &'a Arc<dyn Listen>) -> Next<'a
 /// Each listener's connections, until no listener is left: a listener whose
 /// accept fails is closed with a line. Channels open at the same time.
 pub async fn serve(handle: &Handle<Client>, forwards: &[LocalForward], log: &Arc<Log>) {
+    serve_on(&One(handle), forwards, log).await;
+}
+
+/// [`serve`] over `road`, which can be another connection for each client.
+pub async fn serve_on<R: Road>(road: &R, forwards: &[LocalForward], log: &Arc<Log>) {
     // In the list of ~# from now on (T-041), and open again if ~C had
     // closed a forward of that name; one whose listeners ~C closed stays
     // closed on the next connection of `--persist` (T-291).
@@ -170,7 +203,7 @@ pub async fn serve(handle: &Handle<Client>, forwards: &[LocalForward], log: &Arc
             Some((forward, listener, accepted)) = accepting.next() => match accepted {
                 Ok(conn) => {
                     accepting.push(next(forward, listener));
-                    opening.push(carry(handle, forward, conn, log));
+                    opening.push(carry(road, forward, conn, log));
                 }
                 Err(_) if listener.closed() => log.verbose(&format!("{}: a listener is closed", forward.shown)),
                 Err(e) => log.info(&format!("{}: a listener failed and is closed: {}", forward.shown, podssh_ws::text::said(&e))),
@@ -232,7 +265,7 @@ pub fn close(dynamic: bool, at: impl Fn(&Listening) -> bool) -> Vec<(String, boo
 
 /// One connection: its channel opened, then its bytes copied both ways in a
 /// task of its own, so that a slow one holds no other.
-async fn carry(handle: &Handle<Client>, forward: &LocalForward, conn: Accepted, log: &Arc<Log>) {
+async fn carry<R: Road>(road: &R, forward: &LocalForward, conn: Accepted, log: &Arc<Log>) {
     let Accepted { mut read, mut write, from } = conn;
     let (target, socks) = match &forward.target {
         Target::Socks => match tokio::time::timeout(SOCKS_LIMIT, socks::read_request(&mut read, &mut write)).await {
@@ -253,8 +286,16 @@ async fn carry(handle: &Handle<Client>, forward: &LocalForward, conn: Accepted, 
         other => (other.clone(), None),
     };
     let counts = crate::tally::of(&forward.shown);
-    let opening = crate::refusal::open(open(handle, &target, from));
-    let channel = match tokio::time::timeout(OPEN_LIMIT, opening).await {
+    let (opened, held) = loop {
+        let Some((handle, held)) = road.on().await else { return };
+        let opening = crate::refusal::open(open(&handle, &target, from));
+        let opened = tokio::time::timeout(OPEN_LIMIT, opening).await;
+        match &opened {
+            Ok((Err(e), _)) if !matches!(e, russh::Error::ChannelOpenFailure(_)) && road.again(&handle).await => {}
+            _ => break (opened, held),
+        }
+    };
+    let channel = match opened {
         Ok((Ok(channel), _)) => channel,
         failed => {
             counts.failed();
@@ -293,6 +334,7 @@ async fn carry(handle: &Handle<Client>, forward: &LocalForward, conn: Accepted, 
     tokio::spawn(async move {
         let local = tokio::io::join(read, write);
         let _ = crate::tally::copy(local, channel.into_stream(), &counts).await;
+        drop(held);
     });
 }
 

@@ -100,7 +100,8 @@ pub(super) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err: &mut dy
     }
     let log = Arc::new(Log::new(resolved.options.log_level));
     let ahead = args.ahead.unwrap_or(podssh_ssh::warm::sessions::AHEAD);
-    let plan = super::engine::Plan { resolved, log, place: at, host, idle, ahead };
+    let (once, home) = (args.no_reconnect, args.home().is_some());
+    let plan = super::engine::Plan { resolved, log, place: at, host, idle, ahead, once, home };
     // On the heap: the future of a road is large.
     let code = runtime.block_on(Box::pin(super::engine::serve(plan, err)));
     runtime.shutdown_background();
@@ -341,7 +342,7 @@ impl End {
 fn through(args: &MuxArgs, at: String, command: &str, out: &mut dyn Write, err: &mut dyn Write) -> Result<End, i32> {
     let Some(runtime) = runtime(err) else { return Err(NO_RUNTIME) };
     let (host, stdin) = (args.host().to_string(), !args.ssh.stdin_null);
-    let ask = Exec { command: command.to_string(), told: true, pty: None };
+    let ask = Exec { command: command.to_string(), told: true, pty: None, within: args.within };
     let (tell, mut events) = mpsc::channel::<Event>(16);
     let carrying = move || {
         let end = runtime.block_on(carry(&at, &host, ask, stdin, &tell));
