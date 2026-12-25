@@ -147,6 +147,10 @@ async fn client(host: Arc<Host>, mut talk: Talk) {
             Some("status") => host.status(),
             Some("tunnels") => json!({"ok": true, "tunnels": host.machines.tunnels()}),
             Some("reload") => host.reload().await,
+            #[cfg(debug_assertions)]
+            Some("memory") => {
+                json!({"ok": true, "live": crate::live_bytes::live(), "large": crate::live_bytes::large()})
+            }
             Some("watch") => {
                 // The guard: it hears of the end by the end of this stream.
                 drop(counted);
@@ -198,6 +202,8 @@ pub async fn run(home: Home, only: Option<&str>, take_over: bool) -> i32 {
     let log = Log::of(&home, only.unwrap_or("mux"));
     let said = log.clone();
     crate::fault::goes_on(move |line| said.say(line));
+    #[cfg(debug_assertions)]
+    crate::live_bytes::start();
     match start(home, only, take_over, &log).await {
         Ok(code) => code,
         Err(fail) => {

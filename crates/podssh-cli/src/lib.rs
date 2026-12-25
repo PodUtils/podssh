@@ -83,6 +83,9 @@ pub mod exit;
 pub mod first_thread;
 // What a panic ends, in a build that unwinds.
 pub mod fault;
+// What this process holds, for the tests of a resting mux.
+#[cfg(debug_assertions)]
+pub mod live_bytes;
 // Tables, one flag to a row: rustfmt would spread each row over many lines.
 #[rustfmt::skip]
 pub mod flags;

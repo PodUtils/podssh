@@ -800,7 +800,9 @@ impl Encrypted {
         if self.write_cursor >= self.write.len() {
             // If all packets have been written, clear.
             self.write_cursor = 0;
-            self.write.clear();
+            if !self.write.is_empty() {
+                writer.staged_emptied(&mut self.write);
+            }
         }
 
         if self.kex.skip_exchange() {
