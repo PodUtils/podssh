@@ -20,6 +20,8 @@ pub mod master;
 #[cfg(unix)]
 pub mod mframes;
 #[cfg(unix)]
+mod mpump;
+#[cfg(unix)]
 mod msession;
 #[cfg(unix)]
 pub mod wire;

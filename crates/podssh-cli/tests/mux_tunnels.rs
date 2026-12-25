@@ -100,7 +100,11 @@ fn tunnels_come_and_go_beside_a_stream() {
 fn away(k: &Kit, ports: &[u16; 3], rounds: usize, mut break_: impl FnMut(&Kit)) -> Vec<Duration> {
     (0..rounds)
         .map(|round| {
-            until("each tunnel is up", || ports.iter().all(|port| up(k, *port)));
+            let begun = Instant::now();
+            while !ports.iter().all(|port| up(k, *port)) {
+                assert!(begun.elapsed() < kit::LIMIT, "round {round}: {:?} {}", rows(k), status(k));
+                std::thread::sleep(Duration::from_millis(20));
+            }
             break_(k);
             let begun = Instant::now();
             for port in ports {

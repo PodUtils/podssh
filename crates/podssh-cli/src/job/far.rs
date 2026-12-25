@@ -71,9 +71,13 @@ pub(crate) async fn connect(resolved: &Resolved, log: &Arc<Log>) -> Option<Vec<C
             return None;
         }
     };
+    // Each channel's window may grow as its road allows, as in podssh ssh: at
+    // the size of before, a copy over a far path is as slow as that window.
+    let road = crate::ssh::window::road(&resolved.transport, &reached);
+    let options = crate::ssh::window::on(&resolved.options, road);
     // The layer's task, if the road runs one, waits for the run's end.
     crate::ssh::transport::keep(reached.layer);
-    match podssh_ssh::run::connect_hops(reached.stream, &resolved.options, log).await {
+    match podssh_ssh::run::connect_hops(reached.stream, &options, log).await {
         Ok(handles) => Some(handles),
         Err(e) => {
             log.error(&podssh_ws::text::said(&e));

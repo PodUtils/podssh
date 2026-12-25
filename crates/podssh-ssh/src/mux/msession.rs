@@ -10,24 +10,25 @@ use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::time::Duration;
 
-use russh::client::{Handle, Msg};
-use russh::{Channel, ChannelMsg};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use russh::client::Handle;
+use tokio::io::AsyncWriteExt;
 use tokio::net::UnixStream;
 use tokio::sync::watch;
 
 use super::afd::Passed;
 use super::mframes::{self, Framed};
+use super::mpump::{keep_unwritten, pump, Term};
 use super::proto::{Message, NewSession, NO_ESCAPE, UNWRITTEN_STATUS};
 use super::wire;
-use crate::escape::{Command, Escapes};
+use crate::escape::Escapes;
 use crate::handler::Client;
-use crate::io::beside::{self, beside, Backlog};
 use crate::log::Log;
 use crate::terminal;
+use crate::warm::sessions::{NotOpened, Russh, Sessions};
 
-/// The size of each read of the client's input.
-const CHUNK: usize = 32 * 1024;
+/// The sessions of the master's connection, some open before a client asks.
+pub(super) type Shared<'a> = Sessions<Russh<&'a Handle<Client>>>;
+
 /// How long the server may take to open a stdio forward's channel.
 const OPEN_LIMIT: Duration = Duration::from_secs(60);
 /// How often, and how far apart, the end of a session with no status asks
@@ -36,11 +37,6 @@ const LOST_TRIES: u32 = 25;
 const LOST_STEP: Duration = Duration::from_millis(20);
 /// How long one side of a stdio forward may still talk once the other ended.
 const GRACE: Duration = Duration::from_secs(2);
-const HELP: &[u8] = b"\r\nSupported escape sequences:\r\n ~.   - terminate this session\r\n \
-~#   - list forwarded connections\r\n ~?   - this message\r\n \
-~~   - send the escape character by typing it twice\r\n(Note that escapes are only recognized immediately after newline.)\r\n";
-/// The answer to `~Z` in a session through a master (T-148).
-const ZMODEM_NOTE: &[u8] = b"\r\npodssh: ZMODEM works in a session of its own, not through a control master\r\n";
 
 async fn failure(stream: &mut UnixStream, rid: u32, reason: String) {
     let _ = wire::write(stream, &Message::Failure { rid, reason }).await;
@@ -75,8 +71,9 @@ pub fn told_status(status: i32, unwritten: Option<&str>, told: Told) -> (u32, Op
 /// connection to `host` was lost before the session's status (T-1114), or
 /// that its output could not be written (T-1130).
 #[allow(clippy::too_many_arguments)]
-pub async fn session(
+pub(super) async fn session(
     handle: &Handle<Client>,
+    sessions: &Shared<'_>,
     mut asked: NewSession,
     fds: [OwnedFd; 3],
     sid: u32,
@@ -96,18 +93,22 @@ pub async fn session(
         (Ok(input), Ok(out), Ok(err)) => (input, out, err),
         _ => return failure(stream, rid, "the master could not use the client's descriptors".into()).await,
     };
-    let mut channel = match handle.channel_open_session().await {
-        Ok(channel) => channel,
+    // One that waits open saves a round trip. The place is free again once the
+    // session ended.
+    let (mut channel, _place) = match sessions.get_or_refusal().await {
+        Ok(session) => session,
         // OpenSSH's master's words for a refusal; a connection that ended is
         // none (T-464).
         Err(e) => {
-            let why = match crate::unopened::read(&e, handle).await {
-                crate::unopened::Unopened::Refused(reason) => format!("Session open refused by peer: {reason}"),
-                other => other.words("a session", false),
+            let why = match e {
+                NotOpened::Refused(reason) => format!("Session open refused by peer: {reason}"),
+                NotOpened::Ended(why) => why,
             };
             return failure(stream, rid, why).await;
         }
     };
+    // Each byte of its output opens the window again once the client has it.
+    let taken = channel.window_on_read();
     for entry in &asked.env {
         if let Some((name, value)) = entry.split_once('=') {
             // No reply asked for: servers refuse unlisted variables silently.
@@ -164,8 +165,8 @@ pub async fn session(
     let winch = pty.then_some(winch);
     // What the last frame leaves on the client's terminal, for the end.
     let leave = framed.as_ref().map(Framed::leave);
-    let mut term = Term { out: &mut out, err: &mut err, framed, unwritten: None };
-    let (seen, whole) = pump(channel, early, &mut input, &mut term, escapes, winch).await;
+    let mut term = Term { out: &mut out, err: &mut err, framed, unwritten: None, unread: None };
+    let (seen, whole) = pump(channel, taken, early, &mut input, &mut term, escapes, winch, left(stream)).await;
     let mut unwritten = term.unwritten.take();
     let status = seen.filter(|_| whole);
     // The modes of the keys that the last frame set go back, and the
@@ -200,6 +201,12 @@ pub async fn session(
     log.verbose(&format!("a shared session ended ({})", status.map_or("no status".into(), |c| format!("status {c}"))));
 }
 
+/// Until the client of a session left: it says nothing while the session
+/// runs.
+async fn left(stream: &mut UnixStream) {
+    while let Ok(Some(_)) = wire::read(stream).await {}
+}
+
 /// Whether the master's connection ended: a channel that a lost link
 /// closed can end a moment before the handle says so, so it is asked a few
 /// times. A server that closed the channel with no status leaves it open.
@@ -211,209 +218,6 @@ async fn link_lost(handle: &Handle<Client>) -> bool {
         tokio::time::sleep(LOST_STEP).await;
     }
     handle.is_closed()
-}
-
-/// Copy until the channel closes: the status that came, if one did, and
-/// whether the end was whole. A link lost after the status and before the
-/// output's end (its EOF) is not: the output after the cut is lost, and the
-/// client's run is no success (T-461).
-async fn pump(
-    channel: Channel<Msg>,
-    early: Vec<ChannelMsg>,
-    input: &mut Passed,
-    term: &mut Term<'_>,
-    mut escapes: Option<Escapes>,
-    mut winch: Option<watch::Receiver<u64>>,
-) -> (Option<i32>, bool) {
-    let (mut reader, writer) = channel.split();
-    let (mut status, mut eof) = (None, false);
-    // Each write waits for russh's loop, which can wait for this copy to
-    // take the channel's next message: the channel drains beside the write
-    // (T-780), and what it took goes out first.
-    let mut aside = Backlog::default();
-    let no_watch = || {};
-    for msg in early {
-        match take(msg, &mut status, &mut eof, term).await {
-            Some(Stop::Closed) => return (status, true),
-            Some(Stop::Unframed) => {
-                let _ = beside(writer.close(), &mut reader, &mut aside, &no_watch).await;
-                return (None, true);
-            }
-            None => {}
-        }
-    }
-    // A client's keys on a pty hold the master's bulk until their echo (T-661).
-    let pty = winch.is_some();
-    let mut buf = vec![0u8; CHUNK];
-    let mut reading = true;
-    let mut last = terminal::size_of_fd(input.raw());
-    loop {
-        // The frames that came are acknowledged, once for each pass, with
-        // no reply asked, as a client of its own does (T-303).
-        if let Some(value) = term.framed.as_mut().and_then(Framed::take_ack) {
-            let ack = writer.set_env(false, crate::frames::ACK, value);
-            let _ = beside(ack, &mut reader, &mut aside, &no_watch).await;
-        }
-        tokio::select! {
-            read = input.read(&mut buf), if reading => match read {
-                Ok(0) | Err(_) => {
-                    reading = false;
-                    let _ = beside(writer.eof(), &mut reader, &mut aside, &no_watch).await;
-                }
-                Ok(n) => {
-                    let (data, commands) = match escapes.as_mut() {
-                        Some(e) => e.feed(&buf[..n]),
-                        None => (buf[..n].to_vec(), Vec::new()),
-                    };
-                    if pty && !data.is_empty() {
-                        crate::pace::key();
-                    }
-                    if !data.is_empty() {
-                        let sent = beside(writer.data_bytes(data), &mut reader, &mut aside, &no_watch);
-                        if sent.await.is_err() {
-                            reading = false;
-                        }
-                    }
-                    for command in commands {
-                        match command {
-                            Command::Disconnect => {
-                                let _ = beside(writer.close(), &mut reader, &mut aside, &no_watch).await;
-                                return (status, true);
-                            }
-                            Command::Help => term.note(HELP).await,
-                            // The forwards are the master's, as OpenSSH's
-                            // ~# lists the master's connections (T-041).
-                            Command::List => {
-                                let listing = crate::tally::listing().replace('\n', "\r\n");
-                                term.note(listing.as_bytes()).await;
-                            }
-                            // A re-key is the whole connection's: the master's.
-                            // A shared session learns no offer of kept shells,
-                            // so its escapes never detach (T-158); and it has
-                            // no ~C, as a client of OpenSSH's master has none
-                            // (T-291).
-                            Command::Rekey | Command::Detach | Command::CommandLine => {}
-                            // ZMODEM is watched in a session of podssh's own
-                            // terminal, not in one that a master carries.
-                            Command::Zmodem => term.note(ZMODEM_NOTE).await,
-                        }
-                    }
-                }
-            },
-            msg = beside::next(&mut reader, &mut aside) => match msg {
-                Some(msg) => {
-                    // A frame of the screen is a key's echo too (T-303).
-                    let frame = matches!(msg, ChannelMsg::ExtendedData { ext: crate::frames::EXT, .. });
-                    if pty && (frame || matches!(msg, ChannelMsg::Data { .. })) {
-                        crate::pace::echo();
-                    }
-                    match take(msg, &mut status, &mut eof, term).await {
-                        Some(Stop::Closed) => return (status, true),
-                        Some(Stop::Unframed) => {
-                            let _ = beside(writer.close(), &mut reader, &mut aside, &no_watch).await;
-                            return (None, true);
-                        }
-                        None => {}
-                    }
-                }
-                // The channel ended with no Close: whole only with its
-                // status and its EOF.
-                None => return (status, eof && status.is_some()),
-            },
-            changed = changed(&mut winch) => match changed {
-                true => {
-                    let size = terminal::size_of_fd(input.raw());
-                    if let (Some(s), true) = (size, size != last) {
-                        // The terminal moved its rows: the next frame draws each.
-                        if let Some(framed) = term.framed.as_mut() {
-                            framed.disturbed();
-                        }
-                        let change = writer.window_change(s.cols, s.rows, s.px_width, s.px_height);
-                        let _ = beside(change, &mut reader, &mut aside, &no_watch).await;
-                        last = size;
-                    }
-                }
-                false => winch = None,
-            },
-        }
-    }
-}
-
-/// The client's terminal: its output and its stderr, and the frames drawn
-/// on its output where the client asked for them (T-303); why its output
-/// could not be written, the first time (T-1130).
-struct Term<'a> {
-    out: &'a mut Passed,
-    err: &'a mut Passed,
-    framed: Option<Framed>,
-    unwritten: Option<String>,
-}
-
-/// Keep the first failure of the client's stdout; a reader that went away
-/// (`| head`) is none, as for `podssh ssh`.
-fn keep_unwritten(unwritten: &mut Option<String>, e: &std::io::Error) {
-    if e.kind() != std::io::ErrorKind::BrokenPipe && unwritten.is_none() {
-        *unwritten = Some(podssh_ws::text::said(e));
-    }
-}
-
-impl Term<'_> {
-    /// Words of the master's on the client's stderr: they move the cursor
-    /// under the frames, so the next one draws the whole screen.
-    async fn note(&mut self, bytes: &[u8]) {
-        let _ = self.err.write_all(bytes).await;
-        if let Some(framed) = self.framed.as_mut() {
-            framed.disturbed();
-        }
-    }
-}
-
-/// Why the copy stops.
-enum Stop {
-    /// The channel closed.
-    Closed,
-    /// The far end sent bytes that are no frame: nothing after them can be
-    /// shown, so the master closes the channel, and the session has no
-    /// status (T-303).
-    Unframed,
-}
-
-/// The next change of the window, or pending with none to watch.
-async fn changed(winch: &mut Option<watch::Receiver<u64>>) -> bool {
-    match winch {
-        Some(w) => w.changed().await.is_ok(),
-        None => std::future::pending().await,
-    }
-}
-
-/// One message of the channel: `Some` once the copy stops. `eof`: the
-/// output ended.
-async fn take(msg: ChannelMsg, status: &mut Option<i32>, eof: &mut bool, term: &mut Term<'_>) -> Option<Stop> {
-    match msg {
-        ChannelMsg::Data { data } => {
-            if let Err(e) = term.out.write_all(&data).await {
-                keep_unwritten(&mut term.unwritten, &e);
-            }
-        }
-        // A frame of the far end's screen, in place of its bytes (T-303).
-        ChannelMsg::ExtendedData { data, ext } if ext == crate::frames::EXT && term.framed.is_some() => {
-            let Term { out, err, framed, .. } = term;
-            if let Some(framed) = framed.as_mut() {
-                if !framed.draw(&data, out, err).await {
-                    return Some(Stop::Unframed);
-                }
-            }
-        }
-        ChannelMsg::ExtendedData { data, .. } => term.note(&data).await,
-        ChannelMsg::ExitStatus { exit_status } => *status = Some(crate::io::status_code(exit_status)),
-        ChannelMsg::ExitSignal { signal_name, .. } => {
-            *status = Some(crate::signals::number(&signal_name).map_or(255, |n| 128 + n));
-        }
-        ChannelMsg::Close => return Some(Stop::Closed),
-        ChannelMsg::Eof => *eof = true,
-        _ => {}
-    }
-    None
 }
 
 /// `-W HOST:PORT` through the master: a direct-tcpip channel and the

@@ -6,5 +6,6 @@
 
 pub mod helper;
 pub mod listeners;
+mod russh_open;
 pub mod sessions;
 pub mod upstream;

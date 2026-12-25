@@ -140,6 +140,8 @@ pub struct Plan {
     pub path: Option<PathBuf>,
     pub persist: Persist,
     pub command: Option<Command>,
+    /// How many sessions a master keeps open, where the run says it.
+    pub ahead: Option<usize>,
 }
 
 /// The `%`, `${NAME}` and `~` expansion of a path.
@@ -178,7 +180,7 @@ pub fn plan(args: &SshArgs, settings: &Settings, expand: Expand) -> Result<Plan,
                     each run is one connection there"
             .into());
     }
-    Ok(Plan { mode, path, persist: settings.control_persist.unwrap_or_default(), command })
+    Ok(Plan { mode, path, persist: settings.control_persist.unwrap_or_default(), command, ahead: args.sessions_ahead })
 }
 
 #[cfg(unix)]

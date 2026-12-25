@@ -16,8 +16,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
+use podssh_ssh::russh;
 use podssh_ssh::russh::client::Msg;
-use podssh_ssh::russh::{self, Channel, ChannelId};
+use podssh_ssh::russh::Channel;
 use podssh_ssh::warm::sessions::{self, NotOpened, Open, Russh, Sessions};
 use podssh_ssh::warm::upstream::{self, Kind, Lease, Listening, Refused, Say, Sink, Upstream};
 use podssh_ssh::warm::listeners::At;
@@ -244,11 +245,6 @@ impl Pool {
             say(&format!("waiting for {}, {} s: {}", self.host, asked.elapsed().as_secs(), self.why_waiting(conn)));
         }
     }
-
-    /// The client took `bytes` of `channel`'s output. This is the one place
-    /// that gives the server its window back, so a client that stops reading
-    /// stops its own command and no other.
-    pub(super) fn took(&self, _channel: ChannelId, _bytes: usize) {}
 
     fn why_waiting(&self, conn: &WarmConn) -> String {
         match conn.sessions.counts().most {
