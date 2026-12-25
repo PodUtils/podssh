@@ -13,7 +13,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-use kit::{endless, endless_pid, gone_within, kit, noise, object, ran, read_in_a_second, text, until, waited};
+use kit::{endless, endless_pid, gone_within, group_gone_within, kit, noise, object, ran, read_in_a_second, silent, text, unharmed, until, waited};
 
 /// Bytes both ways at once, more than each buffer between the ends holds
 /// together, and a command that writes much before it reads: equal bytes,
@@ -64,7 +64,9 @@ fn input_goes_on_while_nobody_reads_the_output() {
 fn a_command_keeps_its_streams_and_its_status() {
     let Some(k) = kit("status", "") else { return };
     k.started(&[]);
-    let rows: &[(&[&str], &str, &[u8], i32, &str, &str)] = &[
+    // The flags, the command, its input; its status, stdout and stderr.
+    type Row<'a> = (&'a [&'a str], &'a str, &'a [u8], i32, &'a str, &'a str);
+    let rows: &[Row] = &[
         (&[], "echo out; echo err >&2; exit 3", b"", 3, "out\n", "err\n"),
         (&[], "cat", b"in", 0, "in", ""),
         (&["-n"], "cat; echo end", b"never read", 0, "end\n", ""),
@@ -305,6 +307,58 @@ fn a_command_that_nobody_reads_ends() {
     let mut child = k.mux(&["exec", "-n", &k.host, "seq 100000; exit 4"]).spawn().unwrap();
     drop(child.stdout.take());
     assert_eq!(waited(child, "seq").status.code(), Some(4));
+}
+
+/// A command that writes nothing ends with its client too: alone, in a
+/// pipeline, with a child in the background, and where it heeds no HUP. Its
+/// session's place comes back. No signal reaches a command whose stdin ended,
+/// or what a command left behind.
+#[test]
+fn a_silent_command_ends_with_its_client() {
+    let Some(k) = kit("silent", "MaxSessions 1\n") else { return };
+    k.started(&[]);
+    let (file, after) = (k.dir.join("pid"), k.dir.join("after"));
+    for (command, limit) in silent(&file) {
+        let _ = std::fs::remove_file(&file);
+        let mut child = k.mux(&["exec", "-n", &k.host, &command]).spawn().unwrap();
+        let group = endless_pid(&file);
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let begun = Instant::now();
+        assert!(group_gone_within(group, limit), "{command}: it outlived its client by {limit:?}");
+        eprintln!("gone after {:?}: {command}", begun.elapsed());
+        until("its place is free", || ran(k.mux(&["exec", "-n", &k.host, "true"]), b"").status.success());
+    }
+    let _ = std::fs::remove_file(&file);
+    for command in unharmed(&file, &after) {
+        let out = ran(k.mux(&["exec", &k.host, &command]), b"in");
+        assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), "done\n".into()), "{command}");
+    }
+    until("what the command left goes on", || after.exists());
+    assert!(!file.exists(), "a signal reached a command whose client was there");
+}
+
+/// A command that heeds no signal at all is let go: its session counts as
+/// open no longer than the signals take, however long it runs.
+#[test]
+fn a_command_that_heeds_no_signal_keeps_no_place() {
+    let Some(k) = kit("deaf", "") else { return };
+    k.started(&[]);
+    let file = k.dir.join("pid");
+    for _ in 0..3 {
+        let _ = std::fs::remove_file(&file);
+        let deaf = format!("trap '' HUP TERM; echo $$ >{}; exec sleep 30", file.display());
+        let mut child = k.mux(&["exec", "-n", &k.host, &deaf]).spawn().unwrap();
+        let far = endless_pid(&file);
+        assert_eq!(k.status()["sessions_open"], 1);
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let begun = Instant::now();
+        until("no session is open", || k.status()["sessions_open"] == 0);
+        assert!(begun.elapsed() < Duration::from_secs(10), "{:?}", begun.elapsed());
+        // SAFETY: a signal to the command that this test left behind.
+        unsafe { libc::kill(far, libc::SIGKILL) };
+    }
 }
 
 /// sshd's own probe of an idle client (`ClientAliveInterval`) goes out on an

@@ -27,6 +27,7 @@ use std::time::Duration;
 use podssh_ssh::io::beside::{self, beside, Backlog};
 use podssh_ssh::pace::road::DIRECT_CAP;
 use podssh_ssh::russh::{ChannelMsg, ChannelReadHalf, Pty as Mode, Sig, WindowReader};
+use podssh_ssh::warm::hang_up::Runs;
 use podssh_ssh::warm::upstream::{Kind as Of, Lease, Place, Refused, Say};
 use podssh_ssh::EXIT_FAILURE;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -112,7 +113,7 @@ where
         let taken = lease.channel.window_on_read();
         let (reader, writer) = lease.channel.split();
         if ask.told && frame::write(wr, Kind::Sent, &[]).await.is_err() {
-            return pool::leave(writer, reader, lease.place);
+            return pool::leave(writer, reader, lease.place, Runs::Nothing);
         }
         let mut sent = Ok(());
         if let Some(pty) = &ask.pty {
@@ -129,8 +130,10 @@ where
             break (reader, writer, taken, lease.place);
         }
     };
+    // Its client may go from here on.
+    let runs = if ask.pty.is_some() { Runs::Terminal } else { Runs::Command };
     if frame::write(wr, Kind::Reply, &frame::ok(serde_json::Map::new())).await.is_err() {
-        return pool::leave(writer, reader, place);
+        return pool::leave(writer, reader, place, runs);
     }
 
     let up = async {
@@ -174,11 +177,11 @@ where
                 return;
             }
             let reader = down.reader;
-            pool::leave(writer, reader, place);
+            pool::leave(writer, reader, place, Runs::Nothing);
         }
         None => {
             let reader = down.reader;
-            pool::leave(writer, reader, place);
+            pool::leave(writer, reader, place, runs);
         }
     }
 }

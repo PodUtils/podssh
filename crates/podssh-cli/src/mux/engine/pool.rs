@@ -18,6 +18,7 @@ use std::time::Duration;
 use futures_util::future::BoxFuture;
 use podssh_ssh::russh;
 use podssh_ssh::russh::client::Msg;
+use podssh_ssh::warm::hang_up::{hang_up, Runs};
 use podssh_ssh::warm::sessions::{self, NotOpened, Open, Russh, Sessions};
 use podssh_ssh::warm::upstream::{self, Kind, Lease, Listening, Refused, Say, Sink, Upstream};
 use podssh_ssh::{Connection, Log};
@@ -344,28 +345,17 @@ impl Upstream for Pool {
     }
 }
 
-/// Give up `lease` whose client went: its command ends as it does when the
-/// ssh that held it goes. The place counts at the server until the server
-/// closed the channel, so the place waits for that.
+/// Give up a session whose client went: what `runs` on it ends, then its
+/// place is free. A command that heeds no signal still counts at the server,
+/// which refuses the next one then: that one is asked again.
 pub(super) fn leave(
     writer: russh::ChannelWriteHalf<Msg>,
     mut reader: russh::ChannelReadHalf,
     place: Box<dyn upstream::Place>,
+    runs: Runs,
 ) {
     tokio::spawn(async move {
-        let close = writer.close();
-        tokio::pin!(close);
-        let mut asked = false;
-        loop {
-            tokio::select! {
-                _ = &mut close, if !asked => asked = true,
-                msg = reader.wait() => {
-                    if matches!(msg, None | Some(russh::ChannelMsg::Close)) {
-                        break;
-                    }
-                }
-            }
-        }
+        hang_up(&writer, &mut reader, runs).await;
         drop(place);
     });
 }
