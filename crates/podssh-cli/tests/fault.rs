@@ -16,8 +16,9 @@ use podssh_cli::mux::home::place::Who;
 
 const PLANTED: &str = "PODSSH_TEST_FAULT";
 
-/// Commands that would wait for ever: a session, a server and a client of a
-/// mux, each with a fault in a thread beside it.
+/// Commands that would wait for ever, as the server says nothing or the far
+/// command takes its time: a session, a copy and a client of a mux, each with
+/// a fault in a thread beside it.
 #[test]
 fn a_fault_in_a_thread_ends_each_command() {
     let lab = Lab::new(1);
@@ -27,7 +28,7 @@ fn a_fault_in_a_thread_ends_each_command() {
     let port = silent.local_addr().unwrap().port().to_string();
     for words in [
         &["ssh", "--direct", "-F", "none", "-p", &port, "nobody@127.0.0.1", "true"][..],
-        &["proxy", "--direct", "127.0.0.1", &port],
+        &["cp", "--direct", "-P", &port, "/etc/hostname", "nobody@127.0.0.1:x"],
         &["mux", "exec", "--home", &home, "m1", "sleep 60"],
     ] {
         let mut cmd = Command::new(PROGRAM);

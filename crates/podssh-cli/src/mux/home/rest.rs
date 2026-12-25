@@ -85,7 +85,9 @@ mod tests {
     #[test]
     fn only_the_clean_pages_of_the_program_go() {
         let of = |range: &str, rights: &str, file: &str, own: u32| {
-            format!("{range} {rights} 00000000 00:1f 77 {file}\nSize: 8 kB\nRss: 4 kB\nAnonymous: {own} kB\nVmFlags: rd\n")
+            format!(
+                "{range} {rights} 00000000 00:1f 77 {file}\nSize: 8 kB\nRss: 4 kB\nAnonymous: {own} kB\nVmFlags: rd\n"
+            )
         };
         let smaps = [
             of("1000-3000", "r--p", "/opt/podssh", 0),
