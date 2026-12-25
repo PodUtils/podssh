@@ -55,6 +55,13 @@ pub fn kit(name: &str, more: &str) -> Option<Kit> {
 }
 
 impl Kit {
+    /// Put `delay` between this kit's runs and its sshd, each way, with no
+    /// limit of the rate.
+    pub fn far(mut self, delay: Duration) -> Kit {
+        self.port = late(self.port, delay);
+        self
+    }
+
     pub fn home(&self) -> PathBuf {
         self.dir.join("home")
     }
@@ -250,4 +257,42 @@ pub fn read_in_a_second(pid: i32) -> u64 {
 #[cfg(not(target_os = "linux"))]
 pub fn read_in_a_second(_: i32) -> u64 {
     0
+}
+
+/// A port whose connections go to `port`, each byte `delay` late each way.
+fn late(port: u16, delay: Duration) -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for near in listener.incoming().flatten() {
+            let Ok(far) = std::net::TcpStream::connect(("127.0.0.1", port)) else { continue };
+            for stream in [&near, &far] {
+                stream.set_nodelay(true).unwrap();
+            }
+            one_way(near.try_clone().unwrap(), far.try_clone().unwrap(), delay);
+            one_way(far, near, delay);
+        }
+    });
+    at
+}
+
+fn one_way(mut from: std::net::TcpStream, mut to: std::net::TcpStream, delay: Duration) {
+    let (queue, queued) = std::sync::mpsc::channel::<(Instant, Vec<u8>)>();
+    std::thread::spawn(move || {
+        let mut buf = vec![0u8; 64 * 1024];
+        while let Ok(n @ 1..) = from.read(&mut buf) {
+            if queue.send((Instant::now() + delay, buf[..n].to_vec())).is_err() {
+                return;
+            }
+        }
+    });
+    std::thread::spawn(move || {
+        for (at, bytes) in queued {
+            std::thread::sleep(at.saturating_duration_since(Instant::now()));
+            if to.write_all(&bytes).is_err() {
+                return;
+            }
+        }
+        let _ = to.shutdown(std::net::Shutdown::Write);
+    });
 }

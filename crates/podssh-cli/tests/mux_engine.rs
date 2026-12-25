@@ -100,6 +100,32 @@ fn more_commands_than_sessions_all_run() {
     }
 }
 
+/// Far away: a warm command takes one round trip, not two, and a copy down
+/// is not held to one window of the start for each round trip.
+#[test]
+fn far_away_a_command_takes_one_round_trip_and_a_copy_fills_the_path() {
+    let Some(k) = kit("far", "") else { return };
+    let k = k.far(Duration::from_millis(100));
+    k.started(&[]);
+    std::thread::sleep(Duration::from_millis(500));
+    let mut times: Vec<_> = (0..11)
+        .map(|_| {
+            let begun = Instant::now();
+            assert_eq!(k.exec(&["-n", &k.host, "true"], b"").status.code(), Some(0));
+            begun.elapsed()
+        })
+        .collect();
+    times.sort();
+    eprintln!("warm true at a round trip of 200 ms: {:?}", times[5]);
+    assert!(times[5] >= Duration::from_millis(200) && times[5] < Duration::from_millis(330), "{times:?}");
+    let begun = Instant::now();
+    let out = k.exec(&["-n", &k.host, "head -c 24000000 /dev/zero"], b"");
+    eprintln!("24 MB down at a round trip of 200 ms: {:?}", begun.elapsed());
+    assert_eq!(out.stdout.len(), 24_000_000);
+    // 512 KiB for each round trip would take 9 s.
+    assert!(begun.elapsed() < Duration::from_millis(6500), "{:?}", begun.elapsed());
+}
+
 /// A server that allows no session at all says so at once.
 #[test]
 fn a_server_that_opens_no_session_is_said_at_once() {
