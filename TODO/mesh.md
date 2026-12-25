@@ -19173,3 +19173,436 @@ the node and the rule that would let it in, and no other word of the policy; the
 by the net: WHY` with an audit entry. Measured: `cargo test --workspace --no-fail-fast` on the batch of T-1276, T-1277, T-1279, T-1280 and T-1281: 5,251 passed; of the 6 that failed, four are T-1226's and two were repaired before the push (a sentence of the manual, a line of `io_error_lines`' table), then `cargo test -p podssh-cli --lib` (1,722) and `--test io_error_lines` (6) passed; clippy of the workspace with `-D warnings` clean; among them `net::login` of the library, `--test net` with
 `net_login` (a keyless login refused, its banner and the node's line) and `cargo test -p podssh-ssh --test
 serve_by_channel`.
+
+# T-1319: A member that the owner removed keeps its open sessions, and resumes them
+
+**Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P1
+**Effort:** M
+**Status:** open
+
+## Problem
+
+`podssh net rm NAME` does not end what the removed member holds. Its open sessions go on, and it can resume one on a
+new link. A member that has not seen the new list also still lets it in (T-1322 carries the list to it).
+
+## Premise
+
+- Measured by podnet, 2026-12-25: after `net rm` at the owner's host, the removed member's session at that host still
+  gave output 10 minutes later (b3), and on main more than 3 h after the node took the new list. A removed member's
+  session resumed on a new link while a new login of it was refused (1 of 1). A member that had not seen the new list
+  let it in.
+- Read: the door is asked at the open of a session only (`crates/podssh-cli/src/net/admit.rs:117-126`), and the file
+  says so (`crates/podssh-cli/src/net/admit.rs:3-6`).
+- Read: a newer list from a peer is stored and said, and nothing else follows
+  (`crates/podssh-cli/src/net/admit.rs:314-343`).
+- Read: the manual promises a refusal "at its next session" only (`crates/podssh-cli/src/man/notes_net.rs:86`).
+
+## Approach
+
+A node keeps each live session with the key that its channel proved. Each time it takes a newer list (from a channel,
+`--net-url`, `net take`, or a change of the file by another process), it asks the door again for each of them, and ends
+those that the list lacks, with one line each. An ended session is dropped from what the resumable layer keeps, so that
+no resume finds it. A member's leg at a relay member ends the same way. Where `pod-e2e` or `pod-session` has to offer
+the end of a session, ask PodUtils/podcrates by a COORD issue.
+
+## Prove
+
+`cargo test -p podssh-cli --test net`: a session is open, the owner removes its key and the node takes the list; the
+session ends within 5 s, a resume of it is refused, and another member's session goes on. The test fails without the
+change.
+
+# T-1320: Stock `ssh`, `scp`, `rsync` and `git` reach no member by its name without a stored pair
+
+**Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P1
+**Effort:** L
+**Status:** open
+
+## Problem
+
+With the net alone, stock `ssh` cannot reach `box2`. Each direction needs a pair and a code.
+
+## Premise
+
+- Measured by podnet, 2026-12-25 (b3 and main, each time): `ssh -o ProxyCommand='podssh proxy node://%h' box2` with no
+  pair stored ends with `podssh proxy: no pair is stored under "box2"; ...`, while `podssh ssh box2 hostname` works over
+  the DERP road. With a pair, one block `Host box*` served `ssh`, `scp`, `rsync` both ways, `git` and `-L`, and a name of
+  63 characters worked.
+- Read: `proxy node://` is the operator's road (`crates/podssh-cli/src/proxy_node.rs:141`,
+  `crates/podssh-cli/src/operator.rs:261`), which takes a pair's part alone (`crates/podssh-cli/src/pairs.rs:153`), while
+  `podssh ssh` races the roads of a member (`crates/podssh-cli/src/ssh/road_member.rs:65-74`).
+- Read: a name of a member takes 63 characters (`NAME_MOST` of `pod-identity`, used by
+  `crates/podssh-cli/src/net/doc.rs:103`), and no dot (`crates/podssh-cli/src/net/lookup.rs:26-33`).
+
+## Approach
+
+`podssh proxy node://NAME` to a member of the net runs the same race of roads as `podssh ssh node://NAME`, with no pair.
+One `Host *.NET` block, NET the net's name, then serves each member: `proxy` takes the net's suffix off the name, and
+refuses another suffix. It uses the local SSH endpoint of T-1297 where a warm connection is wanted. `podssh net` prints
+the block, and T-1323 writes it.
+
+## Decision
+
+The suffix is the net's name. Lost: a block `Host *`, which takes each host that the user reaches.
+
+## Prove
+
+With OpenSSH's `ssh`, `scp`, `rsync` and `git` and one `Host *.NET` block, a member with a name of 63 characters is
+reached over a road with no stored pair, from a host that has the net alone. Run with `cargo test -p podssh-cli`.
+
+# T-1321: A pair ends after 72 h, and the default relay renews none
+
+**Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** blocked
+
+## Problem
+
+A machine that needs a pair for stock tools needs a new pair and a new code each 72 h, by hand.
+
+## Premise
+
+- Measured by podnet, 2026-12-25: `podssh relay pair box1 --renew` was answered 400, the node said the same and tried
+  again in an hour. A new pair already stored was not taken by the running node, and the client needed a new code. The
+  end itself at 72 h was not seen (the pair was stopped in its place).
+- Read: podssh's relay role renews by the stop token; the default relay has no such request
+  (`crates/podssh-cli/src/relay_renew.rs:2-7`, `docs/relay.md:803`).
+- Read: a pair at a relay member is not taken again at its expiry (`crates/podssh-cli/src/node_members.rs:92-94`).
+
+## Approach
+
+The default relay (PodUtils/podcrates, its Worker) takes `POST /v1/renew/<name>` by the stop token, as podssh's relay
+role does. podssh then renews by itself before the end, on the node and for each pair that the net made, with no new code.
+
+## Prove
+
+A live run: a pair renewed at the default relay keeps its tokens and its node past the first end. Unit: the node renews
+before the end with a stand-in relay (`cargo test -p podssh-cli`).
+
+## Blocker
+
+PodUtils/podcrates, which owns the relays: the default relay must renew a pair by its stop token.
+
+# T-1322: A new list does not reach an idle member while the owner's host is off
+
+**Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** L
+**Status:** blocked
+
+## Problem
+
+A list spreads by a meeting of two ends or by `--net-url`, which needs an HTTPS server that is always on. An idle member
+keeps the old list, and lets a removed member in.
+
+## Premise
+
+- Measured by podnet, 2026-12-25 (b3): an idle member kept the old list for the 252 s watched; a member that was offline
+  during a removal started with the old serial and let the removed one in. On main, `--net-url` with `--net-ttl 60`
+  refused the removed member 28 s after the list was at the URL.
+- Read: a list comes from the peer of a channel (`crates/podssh-cli/src/net/admit.rs:303-343`) or from the URL of
+  `--net-url` (`crates/podssh-cli/src/net/remote.rs:1-16`).
+
+## Approach
+
+The relay keeps a signed index in clear (owner, serial, expiry, member keys, digest of the body, in a namespace of its
+own) and an opaque body. The contract comes from PodUtils/podcrates. The owner's host puts each new list there. A member
+reads the index, compares its serial with the one held, takes a newer body through the owner's signature check, and says
+in one line when its list is older than the relay's or past the age that it allows.
+
+## Prove
+
+With a stand-in relay: an idle node takes a newer list within its interval with the owner's host off, then refuses the
+removed member; a serial lower than the one held is refused (`cargo test -p podssh-cli --test net`).
+
+## Blocker
+
+PodUtils/podcrates: the contract of the relay's signed index and body (asked 2026-12-25).
+
+# T-1323: The net prepares nothing for SSH: no host key, no ssh_config and no authorized_keys
+
+**Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
+**Category:** feature
+**Milestone:** M10
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+The first contact with each member fails on an unknown host key, and the user writes `ssh_config` and `authorized_keys`
+by hand on each machine.
+
+## Premise
+
+- Measured by podnet, 2026-12-25 (b3): `host key verification failed: 'node://box2' is not a known host and BatchMode
+  forbids asking`; stock `ssh`: `Host key verification failed.`
+- Read: a member of the document holds no SSH host key and no user key (`crates/podssh-cli/src/net/doc.rs:40-67`).
+- Read: a rule `ssh` lets a member log in with no key at `podssh serve` only (`crates/podssh-cli/src/net/login.rs:1-16`);
+  a stock sshd needs `authorized_keys`.
+
+## Approach
+
+A member may carry its SSH host keys and the user keys that may log in to it, in the signed list. Each end then
+verifies a member's host key from the list, with no prompt, and writes, on request only, a `Host *.NET` block (T-1320),
+a known_hosts file of its own and the lines of `authorized_keys` between two markers, never changing another line. A
+change of the list moves them. A node offers its host key with its ticket, and the owner signs it.
+
+## Prove
+
+Two members with stock sshd and one `net add` each: the first stock `ssh` in each direction succeeds with no prompt and
+no hand edit; a changed host key of a member fails as a changed key (`cargo test -p podssh-cli`, OpenSSH's client).
+
+# T-1324: The net's list is not a crate of podcrates, and `net add` drops a member's unknown field
+
+**Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** L
+**Status:** open
+
+## Problem
+
+podnet must read the same list as podssh, and only through one crate. An earlier podssh that signs a member again loses
+the fields that a later one wrote into that member.
+
+## Premise
+
+- Read: a field of the whole document that podssh does not know stays when the owner signs
+  (`crates/podssh-cli/src/net/doc.rs:9-14`, `crates/podssh-cli/src/net/doc.rs:241-247`), and a document whose `requires`
+  names an unknown part is refused, so that the held one stays (`crates/podssh-cli/src/net/doc.rs:172-182`).
+- Read: a member is rebuilt from the known fields alone when `net add` or `net invite` names it
+  (`crates/podssh-cli/src/net/merge.rs:114`, `crates/podssh-cli/src/net/doc.rs:272-297`): an unknown field inside a
+  member is lost.
+
+## Approach
+
+Ask PodUtils/podcrates for a crate of the list (by a COORD issue): the form, the signature, the take rule and the
+policy. Its rules: an unknown field, also inside a member or a rule, stays when the owner signs again; `requires` names
+what a reader must understand, else it refuses the new list and keeps the old one. podssh takes it by a tag; podnet
+reads the list only through it. Until then, keep a member's unknown fields in podssh's own merge.
+
+## Prove
+
+A list with an unknown field in a member keeps it through `net add` of that member and `net renew`; a list with an unknown
+`requires` is refused and the held one stays (`cargo test -p podssh-cli --lib net::`).
+
+# T-1325: A rule that lets only SSH in does not limit the ports that the SSH login reaches
+
+**Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** M
+**Status:** open
+
+## Problem
+
+A policy `{"from":["*"],"to":["box2/ssh"]}` reads as "only SSH", but through that SSH a member reaches any port that the
+target's SSH server reaches, on loopback too.
+
+## Premise
+
+- Measured by podnet, 2026-12-25 (b3): `node://box2/web` and `node://box2` were refused, but `ssh -W 127.0.0.1:8099 box2`
+  and `ssh -W '[::1]:8099' box2` gave `HTTP/1.0 200 OK`.
+- Read: with a stock sshd as the TARGET, the node copies the bytes of the stream and the forward is inside SSH, between
+  the client and sshd: the door cannot see it or stop it. It is sshd's own forwarding, limited by `PermitOpen`,
+  `AllowTcpForwarding` or `restrict` there.
+- Read: where `podssh serve` is the SSH server, a login with no key by a rule `ssh` takes the default rules, which allow
+  each forward (`crates/podssh-ssh/src/server/handler/auth.rs:317`,
+  `crates/podssh-ssh/src/server/handler_forward.rs:27-45`).
+- Read: the manual says that a rule only allows, with no word of the forwards inside SSH
+  (`crates/podssh-cli/src/man/notes_net.rs:106`).
+
+## Approach
+
+The manual, `docs/mesh.md` and `net policy check` of a route say that a rule limits podssh's door only, and name the
+settings of sshd. For `podssh serve`'s own logins by the net, a rule `ssh` may bound what the login forwards (no forward
+by default, or the targets that the rule names), with a part in `requires`, so that an older node refuses the list.
+
+## Decision
+
+The door does not read SSH. Lost: a proxy of SSH at the node, which would end the encryption between the two ends.
+
+## Prove
+
+At `podssh serve`, a member let in by a rule with no forward is refused `-W` and `-L` with one line; the manual's text
+holds the limit for a stock sshd (`cargo test -p podssh-cli --test net`).
+
+# T-1326: `--install` on a host with no service manager: the trial saw exit 0 where the code says 69
+
+**Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+In a container, `podssh node NAME TARGET --install` makes no service and prints a command to run at login. A script that
+reads exit 0 takes the node as installed.
+
+## Premise
+
+- Measured by podnet, 2026-12-25 (b3): `no service of this user can be made here (systemctl --user does not answer ...;
+  no crontab on PATH); run this at login: ...`, with exit code 0.
+- Read: that path returns 69 (`crates/podssh-cli/src/node_install/ways.rs:302`, and the same line's path at
+  `v1.1.0-beta.3`), and a test asserts 69 (`crates/podssh-cli/tests/serve_install.rs:242`). The two disagree.
+
+## Approach
+
+First run it in a container with no service manager and read the exit code by itself, not through a pipe. Where it is 0,
+find the path that returns it and return 69. Where it is 69, write a `## Correction` and make the line say that
+nothing was installed.
+
+## Prove
+
+In a container with no `systemctl --user`, no `launchctl` and no `crontab`, the exit code is 69 and the last line says
+that no service was made.
+
+# T-1327: After `net join`, `podssh ssh` to a member uses `client.key`, not the member's key
+
+**Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A device joins the net with a key of its own, and each later command needs `--client-key FILE`, or the node refuses it.
+
+## Premise
+
+- Measured by podnet, 2026-12-25 (b3): `podssh ssh box2` after `net join`: `the node refused this client's key ...: not
+  in its allowlist, nor a member`. `join` says `--client-key` in one long line.
+- Read: the member's key is kept apart from `client.key` and named in that line alone
+  (`crates/podssh-cli/src/net/join.rs:101-108`); `ssh` takes `--client-key`, else `client.key`
+  (`crates/podssh-cli/src/channel.rs:56-58`, `crates/podssh-cli/src/net/member_key.rs:1-8`).
+
+## Approach
+
+A client with no `--client-key`, to a member of the net held, proves the key of this host's own member (the one that the
+join kept), else `client.key` as before. `status --keys` says which.
+
+## Prove
+
+After `join` on a host with no `client.key` of the net, `podssh ssh NAME` reaches a member with no flag
+(`cargo test -p podssh-cli --test net`).
+
+# T-1328: A member added by the fingerprint that `net ls` shows cannot be reached
+
+**Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+`net add NAME SHA256:...` is allowed, and `net ls` shows only fingerprints. A member added so cannot be reached without a
+pair, and one removed and added again from `ls` falls into this.
+
+## Premise
+
+- Measured by podnet, 2026-12-25: b3 says `no pair is stored under "box2"`; main waits 46 s, tries serveo.net, ssh-j.com,
+  localtunnel.me and bore.pub, then `no road reached the node`. With the key's 64 hex digits it works in 4.7 s.
+- Read: `net add` takes a key or a fingerprint (`crates/podssh-cli/src/net/edit.rs:145-150`); `net ls` prints the
+  fingerprint (`crates/podssh-cli/src/net/mod.rs:305`); the road through a relay member and the node's record ask by the
+  full key alone (`crates/podssh-cli/src/ssh/road_member.rs:67`, `crates/podssh-cli/src/ssh/iroh/record.rs:75`).
+
+## Approach
+
+`net ls` shows the full key (keep the fingerprint beside it). `net add` of a fingerprint warns that no road can ask by
+it. A client that reaches no road for a member held by fingerprint says so in one line, before it tries a public
+rendezvous.
+
+## Prove
+
+The line of `ls` added again with `net add` gives the same member, which is reached; a fingerprint member gives the one
+line (`cargo test -p podssh-cli --test net`).
+
+# T-1329: A name that the net does not hold goes to the public relay and to DNS
+
+**Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A member name that an end does not know (a new member, on an old list) is read as a host name. The name of a machine of
+the owner then goes to the public relay and to public resolvers.
+
+## Premise
+
+- Measured by podnet, 2026-12-25 (b3): `podssh ssh box3` on a member with the old list: `relay: refused: box3... does not
+  resolve`, then DNS (2 of 2).
+- Read: an unknown bare word is a host, with a hint joined to the failure only
+  (`crates/podssh-cli/src/net/lookup.rs:71-82`, `crates/podssh-cli/src/ssh/resolve.rs:163-167`,
+  `crates/podssh-cli/src/ssh/unknown_name.rs:1-5`).
+
+## Approach
+
+Where this host holds a net and the word has no dot and no `Host` block of `ssh_config`, podssh asks the system's
+resolver on this host first and sends the word to no relay and no public resolver: with no local answer it fails with
+the hint. A setting keeps the old way. A host name that the local resolver knows works as before. The manual says that a
+name of a machine leaks otherwise.
+
+## Decision
+
+The local resolver is asked, as a name of the user's network (an intranet host) must still work. Lost: a refusal of each
+unknown word, which breaks such hosts.
+
+## Prove
+
+With a net held, an unknown word that does not resolve makes no request to a stand-in relay or resolver; a word that
+resolves locally still connects (`cargo test -p podssh-cli --test net`).
+
+# T-1330: Size and memory of the binary for about 30 guests, full and slim
+
+**Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
+**Category:** measurement
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+A net of about 30 small guests pays for the binary and for one node's memory on each. No figure compares the full and the
+slim binary of one build.
+
+## Premise
+
+- Measured by podnet, 2026-12-25: the full b3 binary 20,761,504 bytes; a slim build of main made on the trial's host
+  29,583,568 (another target and profile, so the two do not compare). The idle node took 17 MB (2.5 MB private) on one
+  machine; 2.2 to 7.7 MB on others, which the trial did not trust.
+- Read: the release profile is `opt-level = "z"` with LTO and strip (`Cargo.toml:196-201`), and the slim binary is
+  `--no-default-features --features slim-serve` (`docs/development.md:1179-1190`).
+
+## Approach
+
+Build both from one commit as `release.yml` does, on Linux x86_64 and aarch64. Record the file size, and the private and
+resident memory of an idle node and of a node in a copy (from `/proc/PID/smaps_rollup`), then of 30 nodes on one host.
+Say what each feature costs, and file what can be cut.
+
+## Prove
+
+The figures with their commands and date are in `docs/STATUS.md`.

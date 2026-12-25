@@ -6166,6 +6166,17 @@ keeps its running commands and ends after the last. `--home DIR` or `PODSSH_MUX_
 An update under load cuts no command and no stream. A crash of the old version in the middle of the hand-over does
 not take the machines with it. The mux starts at sign-in with no window, and survives the program that started it. Run with `cargo test -p podssh-cli`.
 
+## Correction
+
+2026-12-25, the lead's decision: one process for all machines of a home is the default, and one process for each machine
+is a setting. Measured by a worker the same day with 40 machines: 40 processes 60 MiB private, one process 24, fastssh
+10.3. So the registry and the guard keep one process by default: each machine is a task of its own with its own state, a
+panic is caught at the edge of that task (it needs `panic = "unwind"` in the release profile; check size, speed and code
+that relies on abort), that machine starts again and the others go on, with bounds of memory and queues for each. Nothing
+in the engine is a global of the process. The hand-over to a new version takes the machines of one process as a whole or
+one by one. The Prove also holds one machine frozen beside 39 that answer, a panic planted in one machine, and a
+`kill -9` of the whole process with 40 sessions, saying what is lost.
+
 # T-1302: The state of the mux is not readable by a program: no `--json` for status and tunnels
 
 **Source:** dot-bridge's needs, 2026-12-25 (S9), no issue
@@ -6196,6 +6207,13 @@ others. Exit codes separate "try again" (75) from "will not work" (77, 78).
 
 Tests hold the fields of `status --json` and `tunnel list --json` as a contract, documented. A host is added,
 changed and removed while the mux runs, and a command on another host goes on.
+
+## Correction
+
+2026-12-25, the lead's decision (T-1301): one process serves all machines of a home by default. `status --json` and
+`tunnel list --json` report each machine on its own within that process, and answer also while one machine's task hangs
+or has just started again after a panic; the number of its restarts is a field. Under the setting of one process for each
+machine, the same fields come from each process.
 
 # T-1303: The mux has no second way to a machine when the first one fails
 

@@ -62,15 +62,15 @@ repository and CI).
 
 ## Counts
 
-**1248 entries: 34 open, 18 partial, 24 blocked, 1172 done.**
+**1261 entries: 45 open, 18 partial, 26 blocked, 1172 done.**
 
 | Priority | open | partial | blocked | done | total |
 | --- | --- | --- | --- | --- | --- |
 | P0 | 0 | 0 | 0 | 4 | 4 |
-| P1 | 13 | 4 | 6 | 163 | 186 |
-| P2 | 18 | 11 | 7 | 450 | 486 |
+| P1 | 15 | 4 | 6 | 163 | 188 |
+| P2 | 27 | 11 | 9 | 450 | 497 |
 | P3 | 3 | 3 | 11 | 555 | 572 |
-| **All** | 34 | 18 | 24 | 1172 | 1248 |
+| **All** | 45 | 18 | 26 | 1172 | 1261 |
 
 ## Entries
 
@@ -1324,3 +1324,16 @@ repository and CI).
 | [T-1316](repo.md) | P2 | S | M10 | chore | open | Native development setup does not say which profile it made, nor fail when `--dev-tools` cannot install |
 | [T-1317](relay.md) | P1 | S | M10 | defect | open | The public middleware runs a commit that is in no branch: the Split-HTTP road cannot be built again |
 | [T-1318](ssh.md) | P1 | M | M10 | defect | open | russh 0.65.4 is behind eleven advisories: move to 0.67.1 with ssh-key 0.7.1 |
+| [T-1319](mesh.md) | P1 | M | M10 | defect | open | A member that the owner removed keeps its open sessions, and resumes them |
+| [T-1320](mesh.md) | P1 | L | M10 | feature | open | Stock `ssh`, `scp`, `rsync` and `git` reach no member by its name without a stored pair |
+| [T-1321](mesh.md) | P2 | M | M10 | feature | blocked | A pair ends after 72 h, and the default relay renews none |
+| [T-1322](mesh.md) | P2 | L | M10 | feature | blocked | A new list does not reach an idle member while the owner's host is off |
+| [T-1323](mesh.md) | P2 | L | M10 | feature | open | The net prepares nothing for SSH: no host key, no ssh_config and no authorized_keys |
+| [T-1324](mesh.md) | P2 | L | M10 | defect | open | The net's list is not a crate of podcrates, and `net add` drops a member's unknown field |
+| [T-1325](mesh.md) | P2 | M | M10 | defect | open | A rule that lets only SSH in does not limit the ports that the SSH login reaches |
+| [T-1326](mesh.md) | P2 | S | M10 | defect | open | `--install` on a host with no service manager: the trial saw exit 0 where the code says 69 |
+| [T-1327](mesh.md) | P2 | S | M10 | defect | open | After `net join`, `podssh ssh` to a member uses `client.key`, not the member's key |
+| [T-1328](mesh.md) | P2 | S | M10 | defect | open | A member added by the fingerprint that `net ls` shows cannot be reached |
+| [T-1329](mesh.md) | P2 | S | M10 | defect | open | A name that the net does not hold goes to the public relay and to DNS |
+| [T-1330](mesh.md) | P2 | S | M10 | measurement | open | Size and memory of the binary for about 30 guests, full and slim |
+| [T-1331](repo.md) | P2 | S | M10 | defect | open | The plant `--plant-moved-line` fails when the relay adds a line |

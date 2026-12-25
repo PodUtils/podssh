@@ -9672,3 +9672,35 @@ tools, and fail with a line that says what to do. Name the optional prerequisite
 
 A run with no APT or sudo and `--dev-tools` fails with the missing names; a run that installed all reports each
 verified tool; the static smoke build has no PT_INTERP and no DT_NEEDED.
+
+# T-1331: The plant `--plant-moved-line` fails when the relay adds a line
+
+**Source:** dot-bridge's need N4 (machines of one owner reach each other by name with the PC off, on `podssh net`), the trial of 2026-12-25, no issue
+**Category:** defect
+**Milestone:** M10
+**Priority:** P2
+**Effort:** S
+**Status:** open
+
+## Problem
+
+When the relay's document adds a line, the live facts still hold, with a note, but the job `checks` turns red at the
+plant of a moved line.
+
+## Premise
+
+- Read: the plant adds one line at the top (`scripts/relay_sections.py:58-61`), then asks that each fact moved to its
+  pinned `line` plus 1 (`scripts/check-relay-spec.py:447-453`). A fact that the relay moved by N lines already is at
+  hint plus N plus 1, so it counts as unmoved and the plant fails.
+- Read: the workflow runs the plant against the live document (`.github/workflows/build.yml:280`); the facts' lines were
+  moved by hand at `16042e2e7`.
+
+## Approach
+
+The plant compares each fact with the line where the unplanted document has it (locate, then plant, then expect that line
+plus 1), not with the pinned hint.
+
+## Prove
+
+`python scripts/check-relay-spec.py --plant-moved-line --offline FILE` exits 0 on a copy of the document with lines added
+above the facts, and still fails on `--plant-moved-section`.
