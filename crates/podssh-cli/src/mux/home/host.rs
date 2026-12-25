@@ -66,6 +66,8 @@ pub(super) struct Host {
     pub before_ends: AtomicBool,
     /// Clients whose request is not answered yet.
     pub clients: AtomicUsize,
+    /// A client came, for what is done at rest.
+    pub worked: Notify,
     /// This process left its name: whoever watches it looks for the new one.
     pub left: Notify,
     /// The stream to the new process, open until this one ends, so that the
@@ -84,6 +86,11 @@ impl Host {
 
     pub fn has_name(&self) -> bool {
         self.lock.lock().unwrap_or_else(PoisonError::into_inner).is_some()
+    }
+
+    /// The commands, the streams and the clients that run here.
+    pub fn runs(&self) -> usize {
+        self.machines.busy().max(self.clients.load(Ordering::SeqCst))
     }
 
     fn status(&self) -> Value {
@@ -174,6 +181,7 @@ async fn client(host: Arc<Host>, mut talk: Talk) {
             }
             _ => match named(&host, machine.as_deref()) {
                 Ok(warm) => {
+                    host.worked.notify_one();
                     let body = request.map(|r| r.to_string().into_bytes());
                     return warm.client(talk.stream, talk.frames, body).await;
                 }
@@ -261,6 +269,7 @@ async fn start(home: Home, only: Option<&str>, take_over: bool, log: &Log) -> Do
         retiring: AtomicBool::new(false),
         before_ends: AtomicBool::new(false),
         clients: AtomicUsize::new(0),
+        worked: Notify::new(),
         left: Notify::new(),
         to_new: Mutex::new(None),
     });
@@ -277,6 +286,7 @@ async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, 
     let mut look = tokio::time::interval(LOOK);
     look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let guard = tokio::spawn(keep_guard(host.clone()));
+    let rest = tokio::spawn(super::rest::keep_small(host.clone()));
     let mut signals = crate::agent::serve::Stop::new();
     loop {
         tokio::select! {
@@ -295,6 +305,7 @@ async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, 
                 }
                 Ctl::Leave => {
                     guard.abort();
+                    rest.abort();
                     leave(&host, door).await;
                     return 0;
                 }
@@ -308,6 +319,7 @@ async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, 
         }
     }
     guard.abort();
+    rest.abort();
     host.log.say("stops");
     host.machines.hold_tunnels().await;
     host.machines.end().await;
@@ -336,10 +348,9 @@ async fn leave(host: &Arc<Host>, mut door: Door) {
         tokio::spawn(client(host.clone(), Talk::new(stream)));
     }
     drop(door);
-    let runs = || host.machines.busy().max(host.clients.load(Ordering::SeqCst));
-    host.log.say(&format!("left its name; {} commands and streams go on here", runs()));
+    host.log.say(&format!("left its name; {} commands and streams go on here", host.runs()));
     super::takeover::crash_at("old:draining");
-    while runs() > 0 {
+    while host.runs() > 0 {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     host.machines.retire();
