@@ -9,7 +9,7 @@ use super::proto::{Fwd, FwdKind, Message, PORT_STREAMLOCAL};
 use crate::options::{RemoteForward, RemoteListen, RemoteTarget};
 use crate::remote::{Bound, Listening};
 
-pub(super) async fn open(job: &Job<'_>, rid: u32, fwd: Fwd) -> Message {
+pub(super) async fn open(job: &Job<'_, '_>, rid: u32, fwd: Fwd) -> Message {
     let result = match fwd.kind {
         FwdKind::Remote => return remote_open(job, rid, &fwd).await,
         FwdKind::Local | FwdKind::Dynamic => match job.binder() {
@@ -52,7 +52,7 @@ fn remote_forward(fwd: &Fwd) -> Result<RemoteForward, String> {
     Ok(RemoteForward { listen, target })
 }
 
-async fn remote_open(job: &Job<'_>, rid: u32, fwd: &Fwd) -> Message {
+async fn remote_open(job: &Job<'_, '_>, rid: u32, fwd: &Fwd) -> Message {
     let forward = match remote_forward(fwd) {
         Ok(forward) => forward,
         Err(reason) => return Message::Failure { rid, reason },
@@ -72,7 +72,7 @@ async fn remote_open(job: &Job<'_>, rid: u32, fwd: &Fwd) -> Message {
     }
 }
 
-pub(super) async fn close(job: &Job<'_>, rid: u32, fwd: Fwd) -> Message {
+pub(super) async fn close(job: &Job<'_, '_>, rid: u32, fwd: Fwd) -> Message {
     let result = match fwd.kind {
         FwdKind::Remote => remote_close(job, &fwd).await,
         FwdKind::Local | FwdKind::Dynamic => job.close_local(fwd).await,
@@ -83,7 +83,7 @@ pub(super) async fn close(job: &Job<'_>, rid: u32, fwd: Fwd) -> Message {
     }
 }
 
-async fn remote_close(job: &Job<'_>, fwd: &Fwd) -> Result<(), String> {
+async fn remote_close(job: &Job<'_, '_>, fwd: &Fwd) -> Result<(), String> {
     let wanted = remote_forward(fwd)?;
     let table = crate::remote::destination().ok_or("the master has no connection")?;
     // The same listening side and target; a port of 0 is the one that the

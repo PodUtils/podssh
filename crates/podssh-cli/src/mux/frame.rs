@@ -304,6 +304,10 @@ pub struct Why {
     pub kind: String,
 }
 
+/// The word of a session that the server closed with no status. It has no
+/// line on stderr, as ssh says none.
+pub const NO_STATUS: &str = "no_status";
+
 impl Why {
     pub fn new(text: impl Into<String>, code: &str, kind: &str) -> Why {
         Why { text: text.into(), code: code.into(), kind: kind.into() }

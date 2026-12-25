@@ -31,6 +31,8 @@ mod turn;
 #[cfg(any(unix, windows))]
 mod client;
 #[cfg(any(unix, windows))]
+mod client_exec;
+#[cfg(any(unix, windows))]
 mod engine;
 #[cfg(any(unix, windows))]
 mod local;
@@ -207,7 +209,7 @@ fn act(args: &MuxArgs, ask: Ask, tty: Tty, out: &mut dyn Write, err: &mut dyn Wr
     if !args.engine() {
         return match ask {
             Ask::Start => unix::start(args, tty, out, err),
-            Ask::Exec(command) => unix::exec(args, &command, out, err),
+            Ask::Exec(command) => unix::exec(args, &command, err),
             Ask::Forward { add, spec } => unix::forward(args, add, &spec, out, err),
             Ask::Check => unix::check(args, out, err),
             Ask::Stop => unix::stop(args, err),
@@ -216,7 +218,7 @@ fn act(args: &MuxArgs, ask: Ask, tty: Tty, out: &mut dyn Write, err: &mut dyn Wr
     }
     match ask {
         Ask::Start => client::start(args, tty, out, err),
-        Ask::Exec(command) => client::exec(args, &command, out, err),
+        Ask::Exec(command) => client_exec::exec(args, &command, out, err),
         Ask::Forward { add, spec } => client::forward(args, add, &spec, err),
         Ask::Check => client::check(args, out, err),
         Ask::Stop => client::stop(args, err),
@@ -262,18 +264,10 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
             .to_string()
             .into());
     }
-    if !args.engine() {
-        let own = [
-            (args.ahead.is_some(), "--ahead"),
-            (args.result.is_some(), "--result"),
-            (args.no_reconnect, "--no-reconnect"),
-        ];
-        for (given, flag) in own {
-            if given {
-                return Err(format!("{flag} is for a mux of a home on this system: give --home DIR").into());
-            }
-        }
-    } else if cfg!(unix) && args.ssh.tty > 0 {
+    if !args.engine() && args.no_reconnect {
+        return Err("--no-reconnect is for a mux of a home on this system: give --home DIR".into());
+    }
+    if cfg!(unix) && args.engine() && args.ssh.tty > 0 {
         return Err(
             "-t: a mux of a home carries the bytes of a command, with no pty; podssh ssh -t HOST runs one".into()
         );

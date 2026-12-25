@@ -643,21 +643,7 @@ impl Session {
                 if !self.common.is_established_channel(channel_num) {
                     return Ok(());
                 }
-                // The handler's target of this channel's window, asked at
-                // each message (podssh's patch, vendor/patches/russh/).
-                let target = window_target(client, channel_num, self.common.config.window_size);
-                // And the room left under which it goes back to the target.
-                let low = window_low(client, channel_num, target);
-                #[allow(clippy::collapsible_if)]
-                if let Some(ref mut enc) = self.common.encrypted {
-                    if enc.adjust_window_size_below(channel_num, &data, target, low)? {
-                        let next_window =
-                            client.adjust_window(channel_num, self.target_window_size);
-                        if next_window > 0 {
-                            self.target_window_size = next_window
-                        }
-                    }
-                }
+                self.count_data(client, channel_num, &data)?;
 
                 // Which wait holds the loop, if one does (podssh's patch, T-780).
                 if let Some(chan) = self.channels.get(&channel_num) {
@@ -677,18 +663,7 @@ impl Session {
                 if !self.common.is_established_channel(channel_num) {
                     return Ok(());
                 }
-                let target = window_target(client, channel_num, self.common.config.window_size);
-                let low = window_low(client, channel_num, target);
-                #[allow(clippy::collapsible_if)]
-                if let Some(ref mut enc) = self.common.encrypted {
-                    if enc.adjust_window_size_below(channel_num, &data, target, low)? {
-                        let next_window =
-                            client.adjust_window(channel_num, self.target_window_size);
-                        if next_window > 0 {
-                            self.target_window_size = next_window
-                        }
-                    }
-                }
+                self.count_data(client, channel_num, &data)?;
 
                 if let Some(chan) = self.channels.get(&channel_num) {
                     self.step.at_channel("the queue of a channel, with its CHANNEL_EXTENDED_DATA", channel_num);
@@ -1808,6 +1783,58 @@ impl Encrypted {
                 r.encode(&mut self.write)?; // write the reponses
             }
         });
+        Ok(())
+    }
+}
+
+impl Session {
+    /// Count `data` against `channel`'s window, and adjust the window where
+    /// it is due; no data where the reader took what held an adjust back.
+    pub(crate) fn count_data<H: Handler>(
+        &mut self,
+        client: &mut H,
+        channel: ChannelId,
+        data: &[u8],
+    ) -> Result<(), crate::Error> {
+        // The handler's target of this channel's window, asked at
+        // each message (podssh's patch, vendor/patches/russh/).
+        let target = window_target(client, channel, self.common.config.window_size);
+        // And the room left under which it goes back to the target.
+        let low = window_low(client, channel, target);
+        let Some(ref mut enc) = self.common.encrypted else {
+            return Ok(());
+        };
+        // What waits for the reader counts as still in the window, where the
+        // reader opens it (a later patch); 0 for each other channel.
+        let read = self.channels.get(&channel).map(|c| c.window_size().read().clone());
+        let unread = read.as_ref().map_or(0, |read| {
+            read.arrived(data.len());
+            read.unread()
+        });
+        let mut adjusted = enc.adjust_window_size_below(
+            channel,
+            data,
+            target.saturating_sub(unread),
+            low.saturating_sub(unread),
+        )?;
+        if let Some(read) = read.filter(|_| !adjusted && unread > 0) {
+            let left = enc.sender_window_size(channel) as u32;
+            if left < low && read.hold(low - left, channel, &self.window_wake.0) {
+                let unread = read.unread();
+                adjusted = enc.adjust_window_size_below(
+                    channel,
+                    &[],
+                    target.saturating_sub(unread),
+                    low.saturating_sub(unread),
+                )?;
+            }
+        }
+        if adjusted {
+            let next_window = client.adjust_window(channel, self.target_window_size);
+            if next_window > 0 {
+                self.target_window_size = next_window
+            }
+        }
         Ok(())
     }
 }
