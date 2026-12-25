@@ -41,6 +41,8 @@ fn main() {
     if let Some(code) = podssh_cli::mux::connect::at_once(&args) {
         std::process::exit(code);
     }
+    // A run in the background takes its starter's streams and environment first (Windows).
+    let args = podssh_cli::detach::given(args);
     // A detached child releases what it inherited before any thread runs.
     podssh_cli::detach::prepare_process(&args);
     // Each verb's descriptors within the hard limit, not the shell's soft one (T-564).

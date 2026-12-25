@@ -45,7 +45,7 @@ mod unix;
 #[cfg(unix)]
 mod unix_sock;
 #[cfg(windows)]
-mod win_pipe;
+pub(crate) mod win_pipe;
 
 #[cfg(test)]
 mod tests;

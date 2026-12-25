@@ -386,5 +386,5 @@ fn an_idle_mux_answers_the_probe_of_its_server() {
     }
     assert_eq!(k.pid(), pid);
     // A connection that was cut and made again would pass all of the above.
-    assert_eq!(k.status()["drops"], 0, "{}", k.status());
+    assert_eq!(k.row()["drops"], 0, "{}", k.row());
 }

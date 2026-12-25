@@ -278,6 +278,8 @@ windows-sys = { version = "0.61", features = [
     "Win32_Networking_WinSock",
     "Win32_Security",
     "Win32_Storage_FileSystem",
+    # WMI, which starts a run outside of a job that lets none leave.
+    "Win32_System_Com",
     "Win32_System_Console",
     "Win32_System_IO",
     # The job that ends a node's next binary with the one before it (T-678).

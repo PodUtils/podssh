@@ -1,8 +1,8 @@
 //! `--detach` on Windows (T-383), in a job of the test's own that kills its
 //! processes when it closes, as Win32-OpenSSH's job of a session does:
 //! where the job allows breakaway, the detached child leaves it and
-//! outlives its close; where it does not, the parent says so, and the child
-//! ends with the job. In a pseudo console, as a terminal's window runs it:
+//! outlives its close; where it does not, WMI starts the child outside of the
+//! job, the parent says so, and the child outlives it too. In a pseudo console, as a terminal's window runs it:
 //! the child frees the console at ready, and outlives its close.
 #![cfg(windows)]
 
@@ -164,20 +164,22 @@ fn a_console_closed_after_ready_leaves_the_child() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
-/// A job that allows no breakaway: the parent says so, and the child ends
-/// with the job.
+/// A job that allows no breakaway: the parent says that WMI started the
+/// child, which has the starter's environment and serves after the job closed.
 #[test]
-fn a_job_that_allows_no_breakaway_is_said_and_ends_the_child() {
+fn a_job_that_allows_no_breakaway_is_said_and_left_by_wmi() {
     let home = scratch("kept");
     let (to, listen) = (target(), free_port());
     let job = Job::new(false);
     let (code, err) = detached_in(&job, &home, listen, to);
     let _stopped = Stopped::of(&err);
     assert_eq!(code, Some(0), "{err}");
-    assert!(err.contains("allows no process to leave it"), "{err}");
+    assert!(err.contains("WMI started this run, outside of that job"), "{err}");
+    // Its log is where the starter's PODSSH_CACHE_DIR says.
+    assert!(home.join("cache").join("detached").is_dir(), "the child has another environment: {err}");
     drop(job);
     std::thread::sleep(Duration::from_millis(500));
-    assert_eq!(greeting(listen), None, "the child outlived a job that allows no breakaway: {err}");
+    assert_eq!(greeting(listen).as_deref(), Some("target says hi\n"), "the child ended with the job: {err}");
     let _ = std::fs::remove_dir_all(&home);
 }
 
