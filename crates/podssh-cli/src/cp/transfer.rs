@@ -9,7 +9,9 @@
 //! source's permission bits, and what `-p` and `--owner` keep (T-146,
 //! [`super::meta`]), and is renamed onto the destination, at once where the
 //! server has `posix-rename@openssh.com`. A failure before its first byte
-//! removes the temporary file; a later one keeps it for the same command.
+//! removes the temporary file; a later one that cut the copy (a broken link, a
+//! spent session, a signal) keeps it for the same command, and another (a
+//! source that changed, a full disk, unequal digests) removes it (T-1291).
 
 use std::path::{Path, PathBuf};
 

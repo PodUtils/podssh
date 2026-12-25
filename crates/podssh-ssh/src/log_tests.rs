@@ -119,3 +119,19 @@ fn a_hint_is_copied_after_its_error() {
         vec![(3, "podssh: t674-e: Too many open files".to_string()), (3, "podssh: t674-e: the remedy".to_string())];
     assert_eq!(copies("t674-e"), want);
 }
+
+/// T-1291: podssh's own line escapes the control bytes of a name that a peer
+/// chose, and keeps its own line ends; a banner is its caller's to clean.
+#[test]
+fn an_own_line_holds_no_control_byte_of_a_name() {
+    let path = std::env::temp_dir().join(format!("podssh-log-escaped-{}", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let log = Log::to_file(LogLevel::Info, &path).unwrap();
+    log.error("a\x1b[2Jb: not copied\n  a second line");
+    log.banner("as it came\x07");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert!(text.contains("a\\033[2Jb: not copied"), "{text:?}");
+    assert!(text.contains("\n  a second line") && !text.contains('\x1b'), "{text:?}");
+    assert!(text.contains("as it came\x07"), "{text:?}");
+}

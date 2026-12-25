@@ -395,6 +395,10 @@ fn special_files_are_skipped_once_each_with_exit_0() {
         let (rc, _, err) = cp(&home, port, &["-r", "pipes", "u@127.0.0.1:up4"]);
         assert_eq!(rc, 66, "{err}");
         assert_eq!(err.matches("not UTF-8").count(), 1, "said once: {err}");
+        // The dry run says the skip in its plan and fails as the copy does (T-1291).
+        let (rc, out, err) = cp(&home, port, &["-r", "--dry-run", "pipes", "u@127.0.0.1:up5"]);
+        assert_eq!(rc, 66, "{out}{err}");
+        assert!(out.contains("skip") && err.contains("not UTF-8"), "{out}{err}");
     }
     // Two missing sources of one command line: each said once, 66.
     let (rc, _, err) = cp(&home, port, &["gone1", "gone2", "u@127.0.0.1:up"]);

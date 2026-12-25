@@ -48,7 +48,7 @@ failed (lines 156-168). The sections are "this host", "egress" and "relay" (line
    keep the additions small, or split first.
 5. The JSON carries the same detail strings as the text, which hide proxy credentials and
    tokens today (`crates/podssh-cli/tests/doctor.rs:142-167`).
-6. Change the `doctor` notes (`crates/podssh-cli/src/man/notes.rs:313-411`) and
+6. Change the `doctor` notes (`crates/podssh-cli/src/man/notes.rs:317-415`) and
    `docs/cli.md` lines 1329-1347 at `48a8744` in the same commit.
 
 ## Decision
@@ -321,7 +321,7 @@ and `crates/podssh-ssh/src/keys.rs:170-202` offers a key to the server.
 ## Approach
 
 1. `--full` adds the check `login` after `forward`: a new forward session (as
-   `crates/podssh-cli/src/doctor/relay_checks.rs:194-215`), an SSH handshake that accepts only a
+   `crates/podssh-cli/src/doctor/relay_checks.rs:201-222`), an SSH handshake that accepts only a
    key of `GITHUB_KEYS` (equality; the probe `crates/podssh-ssh/src/probe.rs:18-28` records a
    key the same way), then public-key authentication as `git` with a throwaway Ed25519 key from
    `keygen::generate`. The key stays in memory and is never written.
@@ -335,7 +335,7 @@ and `crates/podssh-ssh/src/keys.rs:170-202` offers a key to the server.
 5. The line joins the JSON of T-049. The script can call `doctor --full` and keep its OpenSSH
    step.
 6. Change `DOCTOR_FLAGS` (`crates/podssh-cli/src/flags/relay.rs:227-304`), the `doctor` notes
-   (`crates/podssh-cli/src/man/notes.rs:313-411`) and `docs/cli.md` lines 1329-1347 at `48a8744` in the same commit.
+   (`crates/podssh-cli/src/man/notes.rs:317-415`) and `docs/cli.md` lines 1329-1347 at `48a8744` in the same commit.
 
 ## Decision
 
@@ -355,7 +355,7 @@ sh scripts/test_in_box.sh path/to/static/podssh            # the Podman box: log
 ```
 
 Offline, `--full` adds one `????` line and no `FAIL`. A unit test of the verdict, as
-`crates/podssh-cli/src/doctor/relay_checks.rs:408-424` tests the keys: a refused key gives `ok`,
+`crates/podssh-cli/src/doctor/relay_checks.rs:415-431` tests the keys: a refused key gives `ok`,
 another host key gives `FAIL`. Planted defect: a handshake that accepts any host key; the
 wrong-key test fails.
 
@@ -1052,7 +1052,7 @@ fails.
 
 - The Prove's `cp -r` of a tree with one file changed and `files.unchanged` 2: `cp -r` sends each
   file of a tree; only `podssh run` leaves a file that it finds as it is
-  (`crates/podssh-cli/src/run_cmd/mod.rs:164`, `changed_only`), and the outcome counts it as
+  (`crates/podssh-cli/src/run_cmd/mod.rs:166`, `changed_only`), and the outcome counts it as
   unchanged for `run` alone (`crates/podssh-cli/src/cp/outcome.rs:44`). A copy that leaves the
   unchanged files is `cp -r -u` (`crates/podssh-cli/src/flags/copy.rs:35`), which counts them as
   skipped (T-473). The test measures both: `cp -r -u` with one file newer gives `files.sent` 1 and

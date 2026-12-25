@@ -229,7 +229,14 @@ pub fn run_each(args: &EachArgs, out: &mut dyn Write, err: &mut dyn Write) -> i3
         // --json's record first, so that the file of --result-file says the
         // exit of a record that stdout refused (T-1130).
         if args.json {
-            let wrote = writeln!(out, "{object}").and_then(|()| out.flush());
+            let wrote = writeln!(out, "{object}").and_then(|()| out.flush()).and_then(|()| {
+                // The runtime's /dev/null in place of a closed stdout takes the
+                // record for written (T-1291).
+                match crate::output::stdout_closed() {
+                    true => Err(std::io::Error::other("stdout is closed")),
+                    false => Ok(()),
+                }
+            });
             if let Some(e) = wrote.err().filter(crate::output::failed) {
                 if code == 0 {
                     code = ioerr;

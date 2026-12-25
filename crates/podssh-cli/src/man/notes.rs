@@ -92,7 +92,8 @@ const CP: &[&str] = &[
      relay's own host. A copy to this host's loopback is tried there first, then directly; --direct goes direct at \
      once. An operand names a server when a : comes before any /: \
      [user@]host:path or [user@][IPV6]:path. ./a:b is a local file, and on Windows so is C:\\x. An empty path, \
-     host:, is the login directory, as a source and as a destination. A remote source whose last name holds * or ? \
+     host:, is the login directory, as a source and as a destination. So is a ~ that starts the path: host:~/x is x \
+     there, as in OpenSSH's scp; ~user is not expanded. A remote source whose last name holds * or ? \
      names the files of its directory that it matches, in order, over SFTP; a name that starts with . only by a \
      pattern that does. A pattern that matches nothing exits 66.",
     "node://[user@]NAME[/ROUTE]:path is the node of the pair under the label NAME (see podssh node). It is reached \
@@ -112,8 +113,9 @@ const CP: &[&str] = &[
      .NAME.podssh-RANDOM.part beside the destination, a new file of mode 0600. The SHA-256 of what was \
      sent is compared with the far side's; then the file takes the source's permission bits and is \
      renamed onto the destination, at once where the server has posix-rename. A failure before the first byte \
-     removes the temporary file. A later one keeps it for the same command, and its line names it and its record. \
-     Either leaves the destination as it was. A read-only destination file is replaced too, as the rename \
+     removes the temporary file. A cut later (a broken link, a spent session, SIGINT, SIGTERM) keeps it for the same \
+     command; its line names it and its record. Another failure later, as a source that changed, a full disk or \
+     unequal digests, removes it. Each leaves the destination as it was. A read-only destination file is replaced too, as the rename \
      replaces it where its directory is writable; OpenSSH's scp fails to open it. podssh cp H:f H:f, one file onto itself, rewrites it \
      through a temporary file; podssh mv refuses that pair (exit 64).",
     "The far side's digest comes first from podssh's own SFTP request, when the server is podssh serve. Else it \
@@ -143,6 +145,8 @@ const CP: &[&str] = &[
      is refused once (exit 73), and nothing of it is copied. A missing destination becomes the tree's root, up as \
      down, with a trailing / too. A directory that cannot be made is said once (exit 73), and nothing under it is \
      tried. A name that is not UTF-8 is not copied, from either side (exit 66); --delete leaves it, with a note. \
+     A control byte in a name, as ESC, is written as an escape (\\033). \
+     The lines of the file commands and the listing of sftp ls do so, as OpenSSH's sftp does. \
      When scp -r follows links, a directory reached on two paths is copied twice, as OpenSSH's scp copies it. A \
      link back to a directory that holds it is a loop: it is said, not followed, and the exit is 66. A directory \
      goes over SFTP: a server with none copies no tree (exit 69).",
@@ -150,7 +154,7 @@ const CP: &[&str] = &[
      names only what would \
      change: a directory or a link that is there already is no action. With --jsonl each action is a plan object: \
      action, source and destination, with target for a link and reason for a skip. A key that does not apply is \
-     null.",
+     null. With -r it fails as the copy would, for a name that is not UTF-8 (exit 66), and says so.",
     "Several files go at once, each over an SFTP session of its own in the one connection. So do the files of a tree \
      with -r: as many as the row of --parallel says, or K with --parallel K, and one at a time with --parallel 1. \
      Through the relay each small file waits for its own round trips, so one at a time takes their sum. A file of \
@@ -187,7 +191,7 @@ const CP: &[&str] = &[
      its destination is missing, older, or of the same second and another size, as rsync's -u does; a file that \
      stays is said at -v. -b (--backup) keeps the old destination at its name with the suffix ~, or that of \
      --suffix. It does so by a hard link before the rename, so that the name is never missing. Else it renames \
-     first, which -v says; an older backup there is replaced, and --delete never deletes a name with the suffix. -n \
+     first, which -v says; an older backup there is replaced, and with --delete, -b spares each name with the suffix; without -b such a name is deleted like any other. -n \
      with -b, and -b with --inplace, are refused (exit 64). With --jsonl a file left out is a skipped object, its \
      why exists or not newer, and a done object holds backup; --dry-run says skip and backup.",
     "A server with no SFTP subsystem gets a copy by exec, and podssh says so. Each step is one command with no pty, \

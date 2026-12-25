@@ -360,7 +360,7 @@ async fn reach_road(resolved: &Resolved, skip: usize, log: &Arc<Log>) -> Result<
                     }
                     // With -J the dial is the first hop's: named so, not as the destination (T-1238).
                     Err(e) => {
-                        let line = crate::pipe::remote::could_not_connect(&target, podssh_ws::text::plain(&e));
+                        let line = crate::pipe::remote::could_not_connect(&target, podssh_ws::text::said(&e));
                         log.error(&super::unknown_name::jump_named(&opts.jump, line))
                     }
                 }

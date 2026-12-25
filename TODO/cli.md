@@ -493,7 +493,7 @@ Read, at `61e55d1`: no option made podssh start a program: `ProxyCommand` is ref
    `[OPTIONS] [--] [user@]host [COMMAND...]` for `ssh` and
    `[OPTIONS] [--] HOST PORT` for `proxy`; `--help` and the synopsis of the
    manual (`PodUtils/podssh:crates/podssh-cli/src/man/model.rs:186-190`) read it.
-2. A note for `ssh` and `proxy` (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-226` and `crates/podssh-cli/src/man/notes.rs:88-299`)
+2. A note for `ssh` and `proxy` (`crates/podssh-cli/src/man/notes_ssh.rs:4-500` and `crates/podssh-cli/src/man/notes_ssh_more.rs:4-226` and `crates/podssh-cli/src/man/notes.rs:88-303`)
    and an example (`crates/podssh-cli/src/man/examples.rs:8-359`). Pitfall: the
    notes test reads a bare `--` as a flag that does not exist
    (`crates/podssh-cli/src/man/notes_tests.rs:56-72`); teach `flag_exists`
@@ -693,8 +693,8 @@ Read, at `3a78cff`: one table, `VERBS` (`crates/podssh-cli/src/flags.rs:405-488`
 group. Four places render it: `top_level_help`
 (`crates/podssh-cli/src/help.rs`, lines 132-146), the start of the manual
 (`crates/podssh-cli/src/man/model.rs`, lines 120-126), `unknown_verb`
-(`crates/podssh-cli/src/refuse.rs:172-176`) and `no_arguments`
-(`crates/podssh-cli/src/refuse.rs:199-210`).
+(`crates/podssh-cli/src/refuse.rs:175-179`) and `no_arguments`
+(`crates/podssh-cli/src/refuse.rs:202-213`).
 
 ## Approach
 
@@ -707,7 +707,7 @@ group. Four places render it: `top_level_help`
    the availability note of each line (`crates/podssh-cli/src/help.rs:208-215`).
 3. Keep the two refusal lists flat, or raise their limit with a reason:
    `a_refusal_is_a_line_not_a_usage_dump` allows 18 lines
-   (`crates/podssh-cli/src/refuse.rs:329-330`), and the list for
+   (`crates/podssh-cli/src/refuse.rs:332-333`), and the list for
    `example.org` has 17.
 4. Update `scripts/interop-man.sh` (lines 35-36 at `3a78cff`) in the same commit. It reads the
    `SUBCOMMANDS:` block up to the first blank line, and takes the first word
@@ -3089,7 +3089,7 @@ node at its next line, often "online again" after a reconnect. A server then has
 - Read: after ready a detached child's stderr is its log (`crates/podssh-cli/src/detach/child.rs:251`).
 - Read in Rust's documentation: `eprintln!` "panics if writing to io::stderr fails"; only EBADF is
   ignored.
-- Read: `crates/podssh-ssh/src/log.rs:135` already writes its lines and ignores a failure.
+- Read: `crates/podssh-ssh/src/log.rs:145` already writes its lines and ignores a failure.
 
 ## Approach
 
@@ -3594,7 +3594,7 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
   client's versions to podssh, so the line stays podssh's. Against the report: the README says
   that podssh has "the options of OpenSSH" (`README.md:153`), not that it is OpenSSH.
 - Read (L-14): the side file of a broken copy is in FILES (`crates/podssh-cli/src/man/data_files.rs:94-95`)
-  and in the notes (`crates/podssh-cli/src/man/notes.rs:214`), and in no row of `cp --help`
+  and in the notes (`crates/podssh-cli/src/man/notes.rs:218`), and in no row of `cp --help`
   (`crates/podssh-cli/src/flags/copy.rs:20-75`).
 - Read (L-17): `job fetch` of a job that runs exits 75, as EXIT STATUS says
   (`crates/podssh-cli/src/man/data.rs:124-126`); the rows of `job --help` do not
@@ -3607,7 +3607,7 @@ of `job fetch`; why a file given by process substitution is refused; the direct 
   file works.
 - Read (L-27): `podssh proxy` has no direct road (`crates/podssh-cli/src/man/notes_ssh.rs:256`);
   `podssh pipe - tcp:%h:%p` is that road as a `ProxyCommand` (`crates/podssh-cli/src/man/notes_pipe.rs:5-15`),
-  and the notes of `proxy` do not name it (`crates/podssh-cli/src/man/notes.rs:307`).
+  and the notes of `proxy` do not name it (`crates/podssh-cli/src/man/notes.rs:311`).
 - Read (L-29): a bad line of the settings file or of an `ssh_config` file is 78, and the same
   keyword with `-o` is 64, by the decision of 2026-10-05; the row of 78 names the settings of the
   environment and the flag's 64 (`crates/podssh-cli/src/man/data.rs:153-177`), not the files.
@@ -3646,7 +3646,7 @@ Read at `38f424c` (2026-11-03): the notes of `proxy` are in `crates/podssh-cli/s
 since T-431, and the premise's line of `crates/podssh-cli/src/man/notes.rs` holds the notes of
 `mv`; the about of `job` is at `crates/podssh-cli/src/flags.rs:411-412`. The manual's notes of
 `job` already gave the 8 hex digits and the 75 of `fetch` (`crates/podssh-cli/src/man/notes_job.rs:6`,
-`:75`): the gap was `job --help` alone. `crates/podssh-cli/src/help.rs` had 496 lines, so the
+`:76`): the gap was `job --help` alone. `crates/podssh-cli/src/help.rs` had 496 lines, so the
 notes under a verb's options went to a file of their own, `crates/podssh-cli/src/help/notes.rs`.
 Inferred: where `/dev/fd/63` is no link (macOS's `/dev/fd`), the file that opens is the pipe,
 refused as no regular file; that refusal names the same way out.
@@ -6274,7 +6274,7 @@ missing; `share` said its count the same way.
 
 1. `pair_file_said` (`crates/podssh-cli/src/pairs.rs:69`) names the file once: the reader's leading path is taken
    off, and "(os error N)" too.
-2. `crate::refuse::word_count` (`crates/podssh-cli/src/refuse.rs:273`), one wording for `net` and `share`: "needs
+2. `crate::refuse::word_count` (`crates/podssh-cli/src/refuse.rs:276`), one wording for `net` and `share`: "needs
    NAME and KEY" by the names of the form that are missing, or "1 word too many".
 3. Asked of podcrates (a COORD issue for the lead): pod-relay's readers of a pair file say the system's words alone,
    so that each caller names the file once in its own words.

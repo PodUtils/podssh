@@ -62,7 +62,9 @@ impl Planned {
 
     /// The line of `cp -r --dry-run` and of `podssh run --dry-run` (T-475).
     pub fn line(&self) -> String {
-        let at = |text: &Option<String>| text.clone().unwrap_or_default();
+        // A name of the far side may hold control bytes: escaped, as each
+        // other line of the file commands (T-1291).
+        let at = |text: &Option<String>| podssh_ws::text::escaped(text.as_deref().unwrap_or_default());
         let (from, to, target, why) = (at(&self.source), at(&self.destination), at(&self.target), at(&self.reason));
         match self.action {
             "mkdir" => format!("mkdir {to}"),
