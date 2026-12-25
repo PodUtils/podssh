@@ -251,7 +251,7 @@ pub fn hand_to_child(
         Err(why) => return Err((handed, why)),
     };
     let nonce: u64 = rand::random();
-    let mut words = std::env::args_os().skip(1);
+    let mut words = crate::detach::own_words(std::env::args_os().skip(1).collect()).into_iter();
     let mut cmd = std::process::Command::new(binary);
     cmd.args(&mut words)
         .env(super::VARIABLE, value_of(read.as_raw_handle(), nonce))
