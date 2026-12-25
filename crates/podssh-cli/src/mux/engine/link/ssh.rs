@@ -22,10 +22,10 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time::Instant;
 
 use self::wire::{Cut, Wire};
-use super::{BoxFuture, Conn, DialFailed, Dialer, Link, Took};
+use super::{BoxFuture, Conn, DialFailed, Dialer, Took};
 use crate::ssh::resolve::Resolved;
 use crate::ssh::transport::DirectProxy;
-use crate::ssh::{node_roads, route_watch, transport, window};
+use crate::ssh::{node_roads, transport, window};
 
 /// How long the goodbye to the server may take before the transport is cut.
 const GOODBYE: Duration = Duration::from_millis(500);
@@ -85,16 +85,6 @@ impl SshDialer {
             }
         }
         SshDialer { ways, known: AtomicBool::new(false), tried: AtomicBool::new(false), said: Mutex::default() }
-    }
-}
-
-/// Tell `link` of each change of this host's default route, for as long as
-/// this runs. Where the routes cannot be read (Windows, macOS) it does
-/// nothing, and the next question of the link finds a dead connection.
-pub(crate) async fn follow_routes<D: Dialer>(link: &Link<D>) {
-    loop {
-        route_watch::Watch::start().await.changed().await;
-        link.woke();
     }
 }
 
@@ -331,6 +321,9 @@ impl SshConn {
 impl Conn for SshConn {
     fn closed(&self) -> BoxFuture<'_, String> {
         Box::pin(async {
+            if self.hops.len() == 1 {
+                self.wire.ended().await;
+            }
             // A hop's connection stays when the destination's ends alone.
             while !self.handle().is_closed() {
                 let _ = tokio::time::timeout(LOOK, self.wire.ended()).await;

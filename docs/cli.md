@@ -8307,7 +8307,9 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   sent again. Each connection is asked every 10 s (3 s with work on it). An
   answer that takes over 2 s makes it silent, not lost: its commands stay,
   with a line each 5 s, one second connection takes the new ones, and the
-  silent one ends once idle or after 10 min with no answer. After a sleep of
+  silent one ends once idle, after 10 min with no answer, or once the second
+  one has answered for 30 s (after a long break for as long as the silence
+  was before it, 130 s at most, as TCP doubles its pauses). After a sleep of
   this host, or a change of its default route (Linux), each connection is
   asked at once. `-L` and `-D` serve on over the next connection. A mux with
   no home (Windows) ends when a later login is refused, as it may need a

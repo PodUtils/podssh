@@ -1,0 +1,179 @@
+//! The rules of a connection that gives no answer: when it is silent, what
+//! goes on beside it, and what ends it.
+
+use super::script::{millis, places, secs, End, Machine, Plan, Rig, WALL};
+use super::*;
+
+const UP: Plan = Plan::Up(millis(100));
+
+/// A connection is asked after 10 s, one with work after 3 s, and the
+/// machine is silent 2 s later, counted from the question.
+#[tokio::test(start_paused = true)]
+async fn silence_begins_with_the_first_late_answer() {
+    for (work, asked) in [(0, 10), (1, 3)] {
+        let rig = Rig::new(Machine::new(vec![Plan::Hangs]));
+        rig.machine.then([UP]);
+        let started = Instant::now();
+        let wire = rig.current().await;
+        (0..work).for_each(|_| wire.begin());
+        wire.answer(false);
+        let up = millis(100);
+        // A tick after the work came can be what sees it.
+        let took = rig.until("silent", |s| s.phase == Phase::Silent).await;
+        assert!((secs(asked + 2)..=secs(asked + 3)).contains(&took), "{work}: {took:?}");
+        let state = rig.state();
+        let since = state.silent_since.unwrap().duration_since(WALL).unwrap();
+        assert_eq!(since + secs(2), started.elapsed());
+        assert_eq!((state.since, state.reason_code), (Some(WALL + up), Some("machine_silent")));
+        assert!(state.connected() && wire.ended().is_none());
+        tokio::time::sleep(millis(1)).await;
+        assert_eq!(rig.machine.dials(), 2, "one replacement is dialed at once");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn output_that_comes_is_an_answer_and_a_slow_reply_is_none_of_silence() {
+    let rig = Rig::new(Machine::new(vec![UP]));
+    let wire = rig.current().await;
+    wire.begin();
+    wire.answer(false);
+    for _ in 0..100 {
+        wire.hear();
+        tokio::time::sleep(millis(1500)).await;
+        assert_eq!(rig.state().phase, Phase::Up);
+    }
+    assert_eq!(rig.machine.dials(), 1);
+}
+
+/// The old connection keeps its work through a silence, and the replacement
+/// takes the new work; who stays when both answer depends on the work.
+#[tokio::test(start_paused = true)]
+async fn after_a_silence_no_work_moves_and_the_idle_connection_leaves() {
+    for (new_work, answers_again) in [(false, true), (true, true), (true, false)] {
+        let rig = Rig::new(Machine::new(vec![UP]));
+        let old = rig.current().await;
+        old.begin();
+        old.answer(false);
+        rig.until("replaced", |s| s.generation == 2).await;
+        assert_eq!((rig.state().phase, rig.state().silent_since), (Phase::Up, None));
+        assert_eq!(rig.state().connections, 2);
+        let new = rig.current().await;
+        assert!(!Arc::ptr_eq(&old, &new) && old.ended().is_none());
+        if new_work {
+            new.begin();
+        }
+        tokio::time::sleep(secs(8)).await;
+        assert_eq!((old.ended(), new.ended(), rig.machine.dials()), (None, None, 2));
+        old.answer(answers_again);
+        tokio::time::sleep(secs(20)).await;
+        let stays = if new_work { &new } else { &old };
+        assert!(Arc::ptr_eq(&rig.current().await, stays));
+        assert_eq!(rig.state().connections, if new_work { 2 } else { 1 });
+        assert_eq!(new.ended().is_some(), !new_work);
+        old.finish();
+        tokio::time::sleep(secs(5)).await;
+        assert_eq!(old.ended().is_some(), new_work, "the old one leaves when its work ended");
+        assert_eq!((rig.machine.open(), rig.state().drops), (1, 0));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_silent_connection_ends_at_its_limit_and_never_with_none() {
+    for (limit, ends) in [(600, true), (30, true), (0, false)] {
+        let rig = Rig::with(Machine::new(vec![UP]), places(4), |s| {
+            (s.silent_limit, s.gone_after) = (secs(limit), Duration::ZERO);
+        });
+        let old = rig.current().await;
+        old.begin();
+        old.answer(false);
+        rig.until("replaced", |s| s.generation == 2).await;
+        tokio::time::sleep(secs(limit.max(10) - 10)).await;
+        assert_eq!(old.ended(), None, "{limit}");
+        tokio::time::sleep(if ends { secs(15) } else { secs(100_000) }).await;
+        match old.ended() {
+            Some(End::Link { work: 1, quiet }) if ends => assert!(quiet >= secs(limit), "{quiet:?}"),
+            None if !ends => {}
+            other => panic!("{limit}: {other:?}"),
+        }
+        assert_eq!(rig.state().drops, u64::from(ends));
+    }
+}
+
+/// A replacement that answers while the old connection does not proves that
+/// the old one is gone, after 30 s, or after as long as the silence was before
+/// the replacement: TCP can need that long to find its way back.
+#[tokio::test(start_paused = true)]
+async fn a_replacement_that_answers_proves_that_the_silent_one_is_gone() {
+    // How long the dials take, and how long after the replacement came up the
+    // old connection ends or answers again.
+    for (dial, ends) in [(1, 30), (20, 30), (45, 45), (100, 100), (200, 130)] {
+        for answers_in_time in [false, true] {
+            let rig = Rig::new(Machine::new(vec![Plan::Up(secs(dial))]));
+            rig.machine.then([UP]);
+            let old = rig.current().await;
+            old.begin();
+            old.answer(false);
+            rig.until("replaced", |s| s.generation == 2).await;
+            tokio::time::sleep(secs(ends - 2)).await;
+            assert_eq!(old.ended(), None, "{dial}: too soon");
+            old.answer(answers_in_time);
+            tokio::time::sleep(secs(6)).await;
+            let ended = matches!(old.ended(), Some(End::Link { work: 1, .. }));
+            assert_eq!((ended, rig.state().drops), (!answers_in_time, u64::from(!answers_in_time)), "{dial}");
+        }
+    }
+    // The replacement stands still as well, or for a moment: no proof.
+    let rig = Rig::new(Machine::new(vec![UP]));
+    let old = rig.current().await;
+    old.begin();
+    old.answer(false);
+    rig.until("replaced", |s| s.generation == 2).await;
+    let new = rig.current().await;
+    new.begin();
+    for _ in 0..20 {
+        tokio::time::sleep(secs(15)).await;
+        new.answer(false);
+        tokio::time::sleep(secs(8)).await;
+        new.answer(true);
+    }
+    assert_eq!((old.ended(), new.ended()), (None, None));
+}
+
+/// The whole machine stands still: the replacement fails, or logs in and is
+/// silent too. The pauses grow, and two connections are the most.
+#[tokio::test(start_paused = true)]
+async fn a_machine_that_stands_still_meets_no_storm_of_dials() {
+    let rig = Rig::with(Machine::new(vec![Plan::Fails(Duration::ZERO, Kind::Retry, "dial_failed")]), places(4), |s| {
+        s.silent_limit = Duration::ZERO;
+    });
+    rig.machine.then([UP]);
+    let old = rig.current().await;
+    old.begin();
+    old.answer(false);
+    rig.until("silent", |s| s.phase == Phase::Silent).await;
+    tokio::time::sleep(secs(600)).await;
+    // 0, 0.5, 1, 1.5, then 2 s for a minute, 5 s to five, 15 s after.
+    let dials = rig.machine.dials() - 1;
+    assert!((70..=105).contains(&dials), "{dials} dials in ten minutes");
+    let state = rig.state();
+    assert_eq!((state.phase, state.connections), (Phase::Silent, 1));
+    assert!(state.waiting_reason.unwrap().contains("a second connection failed: dial_failed"));
+
+    let rig = Rig::with(Machine::new(vec![UP]), places(4), |s| s.silent_limit = Duration::ZERO);
+    rig.current().await.begin();
+    let started = Instant::now();
+    while started.elapsed() < secs(600) {
+        for wire in &rig.machine.lock().conns {
+            wire.answer(false);
+        }
+        assert!(rig.machine.open() <= 2);
+        tokio::time::sleep(millis(50)).await;
+    }
+    let dials = rig.machine.dials();
+    assert!((5..=55).contains(&dials), "{dials} dials in ten minutes");
+    assert_eq!(rig.machine.wire(0).ended(), None, "the one with work stays");
+    // It goes on when the machine does.
+    rig.machine.wire(0).answer(true);
+    tokio::time::sleep(secs(5)).await;
+    assert!(Arc::ptr_eq(&rig.current().await, &rig.machine.wire(0)));
+}

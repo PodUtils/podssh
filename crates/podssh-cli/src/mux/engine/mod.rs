@@ -17,6 +17,7 @@
 
 mod exec;
 mod forwards;
+pub(in crate::mux) mod host_watch;
 mod inner;
 mod inner_way;
 #[allow(dead_code)] // The process of a home uses the rest.
@@ -91,7 +92,10 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
     let judge = Judge { once, home, ready: false, away: false };
     let warm = Warm::start(vec![resolved], settings, ahead, Arc::new(Alone), log.clone());
     warm.serve(bound);
-    let code = turn(&warm, &mut listener, judge, idle, &log).await;
+    let code = tokio::select! {
+        code = turn(&warm, &mut listener, judge, idle, &log) => code,
+        never = host_watch::follow(|| warm.woke()) => match never {},
+    };
     warm.end().await;
     code
 }

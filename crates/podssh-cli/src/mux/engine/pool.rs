@@ -202,6 +202,9 @@ impl Pool {
         let asked = Instant::now();
         loop {
             let conn = self.current(deadline, say.clone()).await?;
+            // Before it takes one: a client that finds a session open is
+            // demand as well.
+            conn.demand(self.waiting.load(Ordering::SeqCst), &self.log);
             let got = tokio::select! {
                 biased;
                 got = conn.session() => got,

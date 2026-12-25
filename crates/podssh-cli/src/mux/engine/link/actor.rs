@@ -17,10 +17,11 @@ use super::{Ask, BoxFuture, Conn, DialFailed, Dialer, Kind, Offered, Settings, S
 
 /// Two connections at most: the one for new work, and one that finishes.
 const MOST: usize = 2;
-/// How often the work of the connections is looked at ...
+/// How often the work of a connection is looked at that leaves, or that
+/// somebody just got. At rest only the questions and the tries wake the task.
 const TICK: Duration = Duration::from_secs(1);
-/// ... and the clock, with no connection.
-const TICK_DOWN: Duration = Duration::from_secs(5);
+/// The longest wait with nothing planned.
+const LONGEST: Duration = Duration::from_secs(3600);
 /// A step of the clock that is this much longer than the wait was: the PC
 /// slept.
 const JUMP: Duration = Duration::from_secs(5);
@@ -205,6 +206,8 @@ impl<D: Dialer> Actor<D> {
     fn happened(&mut self, event: Event) {
         let now = Instant::now();
         match event {
+            // The next step looks at it.
+            Event::Entered => {}
             Event::Probed { generation, answer } => {
                 if let Some(held) = self.held.iter_mut().find(|h| h.generation == generation) {
                     held.probed(answer, now);
@@ -292,6 +295,7 @@ impl<D: Dialer> Actor<D> {
     fn step(&mut self, now: Instant) {
         self.look(now);
         self.chosen = self.choose();
+        self.bury(now);
         self.let_go(now);
         if let Some(chosen) = self.serving() {
             if chosen.steady(now) {
@@ -331,6 +335,18 @@ impl<D: Dialer> Actor<D> {
         let limit = self.settings.silent_limit;
         while let Some(at) = self.held.iter().position(|h| h.over_limit(limit, now)) {
             self.lost(at, format!("no answer for {} s", limit.as_secs()), now);
+        }
+    }
+
+    /// End each silent connection that is gone while the machine lives, as the
+    /// one for new work proves.
+    fn bury(&mut self, now: Instant) {
+        let after = self.settings.gone_after;
+        while let Some(at) =
+            self.serving().and_then(|other| self.held.iter().position(|h| h.is_gone(other, after, now)))
+        {
+            let why = "the machine answers on another connection, and not on this one";
+            self.lost(at, why.to_string(), now);
         }
     }
 
@@ -399,7 +415,10 @@ impl<D: Dialer> Actor<D> {
 
     /// When the next step is due.
     fn next(&self, now: Instant) -> Instant {
-        let tick = now + if self.held.is_empty() { TICK_DOWN } else { TICK };
+        // A connection that is not the one for new work leaves once idle.
+        let moves = self.retiring && !self.held.is_empty() || self.held.len() > 1;
+        let looks = moves || self.held.iter().any(|h| h.stale || h.begins(now));
+        let tick = now + if looks { TICK } else { LONGEST };
         let looks = self.held.iter().map(|h| h.next_look(self.settings.silent_limit));
         let times = looks.chain([self.pace.next()]).chain(self.pace.back());
         times.filter(|at| *at > now).min().map_or(tick, |at| at.min(tick))

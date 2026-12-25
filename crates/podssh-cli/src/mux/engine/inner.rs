@@ -9,7 +9,7 @@
 //! sessions stay open ahead as well. Two quiet minutes end all of this.
 
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -53,6 +53,8 @@ const NO: u8 = 2;
 pub(super) struct Far {
     /// The server's own address. Who asks for it holds the lock meanwhile.
     address: tokio::sync::Mutex<Option<(IpAddr, u16)>>,
+    /// The question for it had an answer, or none that helps.
+    asked: AtomicBool,
     /// Whether the server forwards: with [`NO`] a session copies the bytes.
     forwards: AtomicU8,
     /// The failure that the log said last.
@@ -67,16 +69,19 @@ pub(super) struct Inner {
     _carrier: Option<Carrier>,
 }
 
-/// The session of the outer connection that copies bytes: no work of a
-/// client.
+/// The session that copies bytes: no work of a client. An inner connection
+/// that it is of lives as long as it.
 struct Carrier {
     _place: Place<Russh<Ssh>>,
-    count: Arc<AtomicUsize>,
+    _inner: Option<Arc<Inner>>,
+    count: Option<Arc<AtomicUsize>>,
 }
 
 impl Drop for Carrier {
     fn drop(&mut self) {
-        self.count.fetch_sub(1, Ordering::SeqCst);
+        if let Some(count) = &self.count {
+            count.fetch_sub(1, Ordering::SeqCst);
+        }
     }
 }
 
@@ -148,15 +153,16 @@ impl Inners {
         up.iter().for_each(|inner| inner.sessions.end("the connection ended"));
     }
 
-    /// The sessions of the outer connection, of `most`, that wait for the
-    /// logins under way: where the server forwards nothing each needs one, or
-    /// a burst of long commands would leave none.
+    /// The sessions of the outer connection, of `most`, that no client gets:
+    /// one for the question of the address, and one for each login under way
+    /// where the server forwards nothing. A burst of long commands would
+    /// leave none, and all others would wait for their end.
     fn kept(&self, most: usize) -> usize {
         let growing = self.lock().growing;
         let kept = match self.far.forwards.load(Ordering::SeqCst) {
-            YES => 0,
             NO => growing,
-            _ => growing.min(1),
+            YES if self.far.asked.load(Ordering::SeqCst) => 0,
+            _ => usize::from(growing > 0 || !self.far.asked.load(Ordering::SeqCst)),
         };
         kept.min(most.saturating_sub(1))
     }
@@ -287,6 +293,15 @@ impl WarmConn {
         if let Some(address) = *known {
             return Ok(address);
         }
+        let asked = self.ask_address().await;
+        self.inners.far.asked.store(true, Ordering::SeqCst);
+        self.inners.grown.send_replace(());
+        let address = asked?;
+        *known = Some(address);
+        Ok(address)
+    }
+
+    async fn ask_address(&self) -> Result<(IpAddr, u16), String> {
         let (mut channel, _place) = self.sessions.get_first().await.map_err(|e| format!("no session: {e:?}"))?;
         channel.exec(true, "echo $SSH_CONNECTION").await.map_err(|e| podssh_ssh::run::describe(&e))?;
         let mut said = Vec::new();
@@ -297,10 +312,31 @@ impl WarmConn {
                 _ => {}
             }
         }
-        let address =
-            server_address(&String::from_utf8_lossy(&said)).ok_or("the server names no address of its own")?;
-        *known = Some(address);
-        Ok(address)
+        server_address(&String::from_utf8_lossy(&said)).ok_or_else(|| "the server names no address of its own".into())
+    }
+
+    /// A session that carries a connection, before each client that waits: of
+    /// the outer connection, or of an inner one where that is sooner.
+    async fn carrier(&self) -> Result<(Channel<Msg>, Carrier), String> {
+        let (got, inner) = loop {
+            // One more inner connection is one more place to ask.
+            let mut grown = self.inners.grown.subscribe();
+            let inners = self.inners.up();
+            let asked = std::iter::once((&self.sessions, None)).chain(inners.iter().map(|i| (&i.sessions, Some(i))));
+            let asked = asked.map(|(sessions, inner)| Box::pin(async move { (sessions.get_first().await, inner) }));
+            tokio::select! {
+                biased;
+                ((got, inner), ..) = futures_util::future::select_all(asked) => break (got, inner.cloned()),
+                _ = grown.changed() => {}
+            }
+        };
+        let (channel, place) = got.map_err(|e| format!("no session: {e:?}"))?;
+        // One of the outer connection is no client's, and not counted as one.
+        let count = inner.is_none().then(|| self.inners.carriers.clone());
+        if let Some(count) = &count {
+            count.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok((channel, Carrier { _place: place, _inner: inner, count }))
     }
 
     /// One more connection to the server, over this one.
@@ -323,9 +359,7 @@ impl WarmConn {
         let (channel, held) = match carrier {
             Some(opened) => opened,
             None => {
-                let (channel, place) = self.sessions.get_first().await.map_err(|e| format!("no session: {e:?}"))?;
-                self.inners.carriers.fetch_add(1, Ordering::SeqCst);
-                let held = Carrier { _place: place, count: self.inners.carriers.clone() };
+                let (channel, held) = self.carrier().await?;
                 channel.exec(true, copy_command(ip, port)?).await.map_err(|e| podssh_ssh::run::describe(&e))?;
                 (channel, Some(held))
             }

@@ -22,6 +22,9 @@ fn at_once(k: &Kit, n: usize, seconds: f64) -> Duration {
     for (i, command) in commands.into_iter().enumerate() {
         let out = waited(command, "exec");
         assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), format!("{i}\n")), "{}", text(&out.stderr));
+        if !out.stderr.is_empty() {
+            eprintln!("command {i}: {}", text(&out.stderr));
+        }
     }
     begun.elapsed()
 }
@@ -39,7 +42,7 @@ fn connections(k: &Kit) -> u64 {
 fn more_commands_than_sessions_run_beside_each_other() {
     #[rustfmt::skip]
     let rows = [
-        ("few", "MaxSessions 3\n", 8, 2.0, 6.0),
+        ("few", "MaxSessions 3\n", 8, 2.0, 5.0),
         ("default", "", 40, 5.0, 9.5),
         ("copied", "AllowTcpForwarding no\n", 20, 3.0, 5.9),
     ];

@@ -12118,11 +12118,25 @@ podssh mux
   ssh_config. It asks a password, a passphrase or a new host key on this
   terminal. It returns 0 once the connection is up, with the place of the mux
   on stdout. Its exit code is the connection's when it fails first: 255 for a
-  connection or a login that failed. The mux ends at podssh mux stop HOST, when
-  its connection ends, or after --control-persist TIME with no client. With yes
-  (the default) only the first two end it; no is the same, as a mux has no
-  session of its own. -L and -D of start are served by the mux on its
+  connection or a login that failed. The mux ends at podssh mux stop HOST, or
+  after --control-persist TIME with no client. yes (the default) sets no time;
+  no is the same, as a mux has no session of its own. On Unix with no --home it
+  ends with its connection too. -L and -D of start are served by the mux on its
   connection.
+
+  A LOST CONNECTION: a mux of a home, and each mux on Windows, connects again
+  by itself. It tries at once, then after pauses that grow from half a second
+  to 15 s. A command that was not sent yet waits, and says why each 5 s. A
+  command that was sent ends with 255 and a line that it may still run there.
+  It is never sent again. A host that gives no answer for 2 s has not lost its
+  connection: its commands stay, and a second connection takes the new ones.
+  The silent connection ends after 10 min with no answer, or once the second
+  one answers for 30 s and it does not. After a long break that time is longer.
+  -L and -D serve on through all this. With no --home, a login that is refused
+  later ends the mux, as it may need a person. A mux of a home stays, tries
+  each 5 min, and gives 77 to each command. Its start waits for a host that is
+  away. It gives 77 for a login or a host key that is refused, and 78 for a bad
+  setting. start --no-reconnect ends the mux with its first connection (255).
 
   A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at
   once. That mux keeps the forwards and the flags of its own start. So the line
@@ -12151,7 +12165,10 @@ podssh mux
   mux of HOST answers or the mux ended before the command's status. A
   connection lost in the command says so in one line, as podssh ssh says it.
   When stdout cannot take the output, a command that gave 0 gives 74, with one
-  line, as in podssh ssh. -t asks for a pty, on Unix only.
+  line, as in podssh ssh. -t asks for a pty, on Unix only. With a mux of a home
+  and on Windows, -o ConnectTimeout=SECONDS says how long the command may wait
+  to be sent. Past it exec gives 75, and nothing ran. With no such option it
+  waits as long as it takes.
 
   podssh mux forward add -L SPEC HOST opens a local forward on the mux of HOST.
   podssh mux forward rm -L SPEC HOST closes it; -D SPEC does the same for a
@@ -12209,6 +12226,17 @@ podssh mux
   end. exec then says each 5 s why it waits. A server that opens no session at
   all is said at once (255). On Unix with no home a command at the limit gets
   the server's refusal (255), as from OpenSSH's master.
+
+  MORE COMMANDS THAN THE SERVER TAKES: a mux of a home, and each mux on
+  Windows, opens more SSH connections to the server inside the first. It does
+  so a little before the sessions run out, 4 times at most. Each logs in with
+  the same key and the same host key. So with sshd's own limit of 10, 40
+  commands and more run beside each other. No second connection goes through
+  the relay or the proxy. The mux reads the server's address once, with echo
+  $SSH_CONNECTION in a session. A server that forwards nothing gets one session
+  for each that copies the bytes, with socat, python3, nc or bash of the host.
+  After a busy time up to 8 sessions stay open on each. All of this ends after
+  2 quiet minutes.
 
   THE RESULT OF EXEC: --result FILE writes one JSON object to FILE at the end,
   under another name first. sent says whether the command was sent: false is

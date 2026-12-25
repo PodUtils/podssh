@@ -21,10 +21,11 @@ pub const MUX: &[&str] = &[
      after pauses that grow from half a second to 15 s. A command that was not sent yet waits, and says why each \
      5 s. A command that was sent ends with 255 and a line that it may still run there. It is never sent again. A \
      host that gives no answer for 2 s has not lost its connection: its commands stay, and a second connection \
-     takes the new ones. The silent connection ends after 10 min with no answer. -L and -D serve on through all \
+     takes the new ones. The silent connection ends after 10 min with no \
+     answer, or once the second one answers for 30 s and it does not. After a long break that time is longer. -L and -D serve on through all \
      this. With no --home, a login that is refused later ends the mux, as it may need a person. A mux of a home \
-     stays, tries each 5 min, and gives 77 to each command. Its start waits for a host that is away, and gives 77 \
-     for a login or a host key that is refused, 78 for a bad setting. start --no-reconnect ends the mux with its \
+     stays, tries each 5 min, and gives 77 to each command. Its start waits for a host that is away. It gives 77 \
+     for a login or a host key that is refused, and 78 for a bad setting. start --no-reconnect ends the mux with its \
      first connection (255).",
     "A MUX THAT RUNS ALREADY: start says so in one line on stderr and returns 0 at once. That mux keeps the \
      forwards and the flags of its own start. So the line names each -L, -D, --control-persist and connection \
@@ -83,9 +84,9 @@ pub const MUX: &[&str] = &[
      that limit a command takes one of the open ones, or waits for a session to end. exec then says each 5 s why \
      it waits. A server that opens no session at all is said at once (255). On Unix with no home a command at the \
      limit gets the server's refusal (255), as from OpenSSH's master.",
-    "MORE COMMANDS THAN THE SERVER TAKES: before the sessions run out, a mux of a home and each mux on Windows \
-     opens more SSH connections to the same server inside the first, 4 at most, each with the same key and the \
-     same host key. So with sshd's own limit of 10, 40 commands and more run beside each other. No second \
+    "MORE COMMANDS THAN THE SERVER TAKES: a mux of a home, and each mux on Windows, opens more SSH connections to \
+     the server inside the first. It does so a little before the sessions run out, 4 times at most. Each logs in \
+     with the same key and the same host key. So with sshd's own limit of 10, 40 commands and more run beside each other. No second \
      connection goes through the relay or the proxy. The mux reads the server's address once, with echo \
      $SSH_CONNECTION in a session. A server that forwards nothing gets one session for each that copies the bytes, \
      with socat, python3, nc or bash of the host. After a busy time up to 8 sessions stay open on each. All of \
