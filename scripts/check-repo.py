@@ -384,6 +384,12 @@ def check_patches_used() -> list[str]:
             problems.append(f"the scan of the patches is vacuous: it passed the lock {planted!r}")
     if patch_misses(patch, path)[1]:
         problems.append("the scan of the patches fails a lock that builds the copy")
+    # A second version of a crate, under a key of its own.
+    second = patch + 'russh-0-65 = { package = "russh", path = "vendor/russh-0.65" }\n'
+    if patch_misses(second, path + path.replace("0.65.0", "0.65.99"))[1]:
+        problems.append("the scan of the patches fails a lock that builds both copies of a crate")
+    if not patch_misses(second, path + release)[1]:
+        problems.append("the scan of the patches passed a release beside a copy")
     # A fork of podcrates by its git tag: the lock takes it from that
     # repository; the release of crates.io is still a miss.
     fork = '[patch.crates-io]\niroh-relay = { git = "https://github.com/PodUtils/podcrates", tag = "v1.0.0" }\n'

@@ -116,11 +116,14 @@ def patch_misses(manifest: str, lock: str) -> tuple[int, list[str]]:
     locked = tomllib.loads(lock)
     misses = [f"[[patch.unused]] names {u.get('name')} {u.get('version')}"
               for u in (locked.get("patch") or {}).get("unused", [])]
-    for name in sorted(patched):
+    for key in sorted(patched):
+        spec = patched[key] if isinstance(patched[key], dict) else {}
+        # Two versions of one crate are two keys, the second with its `package`.
+        name = spec.get("package", key)
         found = [p for p in locked.get("package", []) if p.get("name") == name]
         if not found:
             misses.append(f"{name} is patched, and no package of the lock has that name")
-        git = patched[name].get("git") if isinstance(patched[name], dict) else None
+        git = spec.get("git")
         ours = f"git+{git}?" if git else None
         misses.extend(f"{name} {p.get('version')} comes from {p['source']}" for p in found
                       if "source" in p and not (ours and p["source"].startswith(ours)))

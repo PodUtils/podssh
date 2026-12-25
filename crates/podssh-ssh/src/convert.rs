@@ -177,8 +177,7 @@ fn pem_public(text: &str) -> Result<PublicKey, String> {
             })
             .map_err(|e| format!("not an RSA public key: {e}"))?;
         let number = |bytes: &[u8]| Mpint::from_bytes(bytes).map_err(|e| format!("not an RSA public key: {e}"));
-        let key =
-            RsaPublicKey::new(number(&e)?, number(&n)?).map_err(|e| format!("not an RSA public key: {e}"))?;
+        let key = RsaPublicKey::new(number(&e)?, number(&n)?).map_err(|e| format!("not an RSA public key: {e}"))?;
         Ok(PublicKey::new(KeyData::Rsa(key), ""))
     };
     match label {

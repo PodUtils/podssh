@@ -317,13 +317,7 @@ pub(super) struct Chan {
 impl Chan {
     /// A channel whose window starts at `initial`.
     pub(super) fn new(initial: u32) -> Self {
-        Chan {
-            received: 0,
-            granted: u64::from(initial),
-            probes: VecDeque::new(),
-            fresh: 0,
-            busy: false,
-        }
+        Chan { received: 0, granted: u64::from(initial), probes: VecDeque::new(), fresh: 0, busy: false }
     }
 
     /// The bytes that the windows allow and that have not come: in flight,
