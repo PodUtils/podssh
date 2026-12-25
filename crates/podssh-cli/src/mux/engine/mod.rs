@@ -16,6 +16,9 @@
 mod conn;
 mod exec;
 mod forwards;
+// The loop below does not use it yet.
+#[allow(dead_code)]
+pub(crate) mod link;
 mod pool;
 
 use std::io::Write;
