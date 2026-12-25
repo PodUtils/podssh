@@ -24,6 +24,10 @@ mod took;
 #[cfg(any(windows, test))]
 mod frame;
 
+// No command starts it yet: the engine's loop is another part of #458.
+#[allow(dead_code)]
+mod engine;
+
 mod turn;
 #[cfg(unix)]
 mod unix;
