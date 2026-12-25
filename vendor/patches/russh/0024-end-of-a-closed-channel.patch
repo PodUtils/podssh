@@ -1,0 +1,135 @@
+diff --git a/src/client/closed.rs b/src/client/closed.rs
+new file mode 100644
+index 000000000..ac7a9327a
+--- /dev/null
++++ b/src/client/closed.rs
+@@ -0,0 +1,76 @@
++//! A channel that this side closed: its reader hears the end once the peer
++//! answered the close, at the client and at the server. Before podssh's
++//! patch (vendor/patches/russh/) the answer was passed over, as the channel
++//! was gone from the count already; its queue stayed for as long as the
++//! connection, and a reader waited on it for as long.
++#![allow(clippy::unwrap_used, clippy::expect_used)] // as in the test suite
++
++use std::sync::Arc;
++use std::time::Duration;
++
++use tokio::sync::mpsc;
++
++use crate::cert::PublicKeyOrCertificate;
++use crate::keys::{Algorithm, PrivateKey};
++use crate::{Channel, client, server};
++
++struct Near;
++
++impl client::Handler for Near {
++    type Error = crate::Error;
++
++    async fn check_server_key(&mut self, _: &PublicKeyOrCertificate) -> Result<bool, Self::Error> {
++        Ok(true)
++    }
++}
++
++/// Lets anyone in, and gives each session channel to the test.
++struct Far(mpsc::UnboundedSender<Channel<server::Msg>>);
++
++impl server::Handler for Far {
++    type Error = crate::Error;
++
++    async fn auth_none(&mut self, _user: &str) -> Result<server::Auth, Self::Error> {
++        Ok(server::Auth::Accept)
++    }
++
++    async fn channel_open_session(
++        &mut self,
++        channel: Channel<server::Msg>,
++        reply: server::ChannelOpenHandle,
++        _session: &mut server::Session,
++    ) -> Result<(), Self::Error> {
++        reply.accept().await;
++        let _ = self.0.send(channel);
++        Ok(())
++    }
++}
++
++/// Whether the reader of `channel` hears the end of it within 3 s.
++async fn ends<S>(mut channel: Channel<S>) -> bool
++where
++    S: From<(crate::ChannelId, crate::ChannelMsg)> + Send + Sync + 'static,
++{
++    channel.close().await.unwrap();
++    let read = async { while channel.wait().await.is_some() {} };
++    tokio::time::timeout(Duration::from_secs(3), read).await.is_ok()
++}
++
++#[tokio::test]
++async fn the_reader_of_a_channel_that_this_side_closed_hears_its_end() {
++    let (near, far) = tokio::io::duplex(1 << 16);
++    let (give, mut given) = mpsc::unbounded_channel();
++    let config = server::Config {
++        keys: vec![PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap()],
++        ..Default::default()
++    };
++    tokio::spawn(async move { server::run_stream(Arc::new(config), far, Far(give)).await.unwrap().await });
++    let mut handle = client::connect_stream(Arc::default(), near, Near).await.unwrap();
++    assert!(handle.authenticate_none("anyone").await.unwrap().success());
++
++    let near = handle.channel_open_session().await.unwrap();
++    let _far = given.recv().await.unwrap();
++    assert!(ends(near).await, "the client closed it");
++    let _near = handle.channel_open_session().await.unwrap();
++    assert!(ends(given.recv().await.unwrap()).await, "the server closed it");
++}
+diff --git a/src/client/encrypted.rs b/src/client/encrypted.rs
+index 2a517daa5..d06978677 100644
+--- a/src/client/encrypted.rs
++++ b/src/client/encrypted.rs
+@@ -573,7 +573,15 @@ impl Session {
+                 let channel_num = map_err!(ChannelId::decode(&mut r))?;
+                 map_err!(ensure_end(&r))?;
+                 if !self.common.is_established_channel(channel_num) {
+-                    return Ok(());
++                    // The answer to a close of ours: the channel's reader
++                    // hears its end, its queue goes, and the handler hears
++                    // of it (podssh's patch, vendor/patches/russh/).
++                    if self.common.is_pending_channel_open(channel_num)
++                        || self.channels.remove(&channel_num).is_none()
++                    {
++                        return Ok(());
++                    }
++                    return client.channel_close(channel_num, self).await;
+                 }
+                 if let Some(ref mut enc) = self.common.encrypted {
+                     // The CHANNEL_CLOSE message must be sent to the server at this point or the session
+diff --git a/src/client/mod.rs b/src/client/mod.rs
+index f93779149..81e668867 100644
+--- a/src/client/mod.rs
++++ b/src/client/mod.rs
+@@ -93,6 +93,10 @@ mod reply_data;
+ #[cfg(test)]
+ mod unimplemented;
+ 
++// podssh's patch (vendor/patches/russh/): the end of a closed channel.
++#[cfg(test)]
++mod closed;
++
+ /// Actual client session's state.
+ ///
+ /// It is in charge of multiplexing and keeping track of various channels
+diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
+index b51cce9d7..e921a21f4 100644
+--- a/src/server/encrypted.rs
++++ b/src/server/encrypted.rs
+@@ -1571,6 +1571,12 @@ impl Session {
+                 let channel_num = map_err!(ChannelId::decode(r))?;
+                 map_err!(ensure_end(r))?;
+                 if !self.common.is_established_channel(channel_num) {
++                    // The answer to a close of ours: the channel's reader
++                    // hears its end, and its queue goes (podssh's patch,
++                    // vendor/patches/russh/).
++                    if !self.common.is_pending_channel_open(channel_num) {
++                        self.channels.remove(&channel_num);
++                    }
+                     return Ok(());
+                 }
+                 if let Some(ref mut enc) = self.common.encrypted {

@@ -93,6 +93,10 @@ mod reply_data;
 #[cfg(test)]
 mod unimplemented;
 
+// podssh's patch (vendor/patches/russh/): the end of a closed channel.
+#[cfg(test)]
+mod closed;
+
 /// Actual client session's state.
 ///
 /// It is in charge of multiplexing and keeping track of various channels
