@@ -41,6 +41,9 @@ LISTENERS = {
     # (relay_serve/udp.rs, served by serve/stun.rs, whose test binds the
     # loopback); `--iroh-qad` is iroh-relay's own server, which binds in the
     # crate.
+    # And the tests of the link of a warm mux (#458), a test module of src/
+    # that finds a free port for a stock sshd and plays a server that says
+    # nothing, on the loopback.
     # And the unit test of the role's socket options (T-1138), a listener on the
     # loopback that a test module of src/ binds.
     "TcpListener": [
@@ -53,6 +56,7 @@ LISTENERS = {
         "crates/podssh-cli/src/relay_serve.rs",
         "crates/podssh-cli/src/relay_serve/quic.rs",
         "crates/podssh-cli/src/pipe/listen.rs",
+        "crates/podssh-cli/src/mux/engine/link/ssh/tests.rs",
         "crates/podssh-ssh/src/remote_tests.rs",
         "crates/podssh-cli/src/ssh/local_bind.rs",
         "crates/podssh-zerotier/src/stand_in.rs",
@@ -96,6 +100,7 @@ LISTENERS = {
         "crates/podssh-relay/src/serve/control.rs",
         "crates/podssh-cli/src/ssh/local_bind.rs",
         "crates/podssh-ssh/src/agent_forward_tests.rs",
+        "crates/podssh-cli/src/mux/engine/link/ssh/tests.rs",
         "crates/podssh-ssh/src/remote_tests.rs",
         "crates/podssh-ssh/src/mux/master.rs",
         "crates/podssh-ssh/src/mux/tests.rs",
@@ -233,6 +238,7 @@ LISTENERS = {
         "crates/podssh-cli/src/node_iroh.rs",
         "crates/podssh-cli/src/ssh/iroh/dial.rs",
         "crates/podssh-cli/src/ssh/iroh/race.rs",
+        "crates/podssh-cli/src/mux/engine/link/ssh/tests.rs",
         "crates/podssh-ssh/src/remote_tests.rs",
         "crates/podssh-ssh/src/agent_forward_tests.rs",
         "crates/podssh-cli/src/ssh/local_bind.rs",

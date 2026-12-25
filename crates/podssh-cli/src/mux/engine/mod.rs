@@ -70,7 +70,7 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
             return code;
         }
     };
-    let bound = match forwards::bind(&resolved.local, warm::bind_of(&resolved), &log).await {
+    let bound = match forwards::listen_on(&resolved.local, warm::bind_of(&resolved), &log).await {
         Ok(bound) => bound,
         Err((code, line)) => {
             log.error(&line);

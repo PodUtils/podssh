@@ -8277,6 +8277,26 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
 - **Both ways at once** (#455): each end of the local stream reads on while
   it writes, so a command that writes and reads much at once does not stop
   the stream.
+- **A lost connection** (#458): the engine makes it again by itself
+  (`crates/podssh-cli/src/mux/engine/link/`): at once, then after 0.5, 1,
+  1.5 and 2 s, after a minute every 5 s, after five every 15 s, each a
+  little longer at random. A login or a host key that is refused is tried
+  every 5 min. A command that was not sent waits, says why after 1.5 s and
+  then every 5 s, and goes to the next connection; `exec -o
+  ConnectTimeout=SECONDS` ends that wait (75, `sent` false), and a refusal
+  ends it at once (77; 78 for a bad setting). A command that was sent ends
+  with 255, `lost` true and a line that it may still run there: it is never
+  sent again. Each connection is asked every 10 s (3 s with work on it). An
+  answer that takes over 2 s makes it silent, not lost: its commands stay,
+  with a line each 5 s, one second connection takes the new ones, and the
+  silent one ends once idle or after 10 min with no answer. After a sleep of
+  this host, or a change of its default route (Linux), each connection is
+  asked at once. `-L` and `-D` serve on over the next connection. A mux with
+  no home (Windows) ends when a later login is refused, as it may need a
+  person. In a home the mux stays, and its `start` waits for a host that is
+  away. `start --no-reconnect` ends the mux with its first connection (255).
+  The local request `status` gives the machine's state as JSON, and so does
+  `check`.
 - `exec --result FILE` (a mux of a home, and Windows): one JSON object at
   the end, under another name and then renamed: `schema` (1), `ok`, `sent`
   (false: surely nothing ran), `exit_code` or `signal` of the command,
@@ -8311,9 +8331,9 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   its lock's file is no longer named, so no file stays. `-L` and `-D` of
   `start` are served by the mux. `--control-persist yes|no|TIME`: the mux
   ends after TIME with no client (a forward is no client, as for OpenSSH's
-  `ControlPersist`); `yes`, the default, keeps it until `stop` or the end
-  of its connection, and `no` is the same (a mux has no session of its
-  own).
+  `ControlPersist`); `yes`, the default, keeps it until `stop`, and on Unix
+  with no home until the end of its connection; `no` is the same (a mux has
+  no session of its own).
 - `podssh mux exec [-n] [-t] HOST COMMAND`: COMMAND through the mux, with
   this process's stdin, stdout and stderr; the exit code is the command's,
   or 255 when no mux of HOST answers or the mux ended before the status.
@@ -8358,9 +8378,11 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   mux, as it can with your keys. No key, password or token crosses the
   socket or the pipe.
 - Exit codes: 0; 64 a usage error; 69 no mux of HOST in the home; 73 no
-  directory for `--result`; 77 a pipe or a socket of another user; 78
-  `PODSSH_LISTEN=no` (at `start` or `forward add`), or no place for the
-  socket; 255 no mux of HOST, a refused forward, a connection lost in a
+  directory for `--result`; 75 a command that waited for its
+  `ConnectTimeout` and was not sent; 77 a pipe or a socket of another user,
+  or a login or a host key that is refused (`exec` of the engine, `start` in
+  a home); 78 `PODSSH_LISTEN=no` (at `start` or `forward add`), or no place
+  for the socket; 255 no mux of HOST, a refused forward, a connection lost in a
   command, or a connection or a login that failed at `start`; else
   the command's status for `exec`.
 

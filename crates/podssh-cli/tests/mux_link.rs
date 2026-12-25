@@ -23,6 +23,14 @@ fn server(k: &Kit) -> i32 {
     text(&k.exec(&["-n", &k.host, "echo $PPID"], b"").stdout).trim().parse().unwrap()
 }
 
+/// Whether `pid` ended: gone, or waiting for its parent to read its status.
+fn ended(pid: i32) -> bool {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    // SAFETY: signal 0 asks only whether the process is there.
+    let gone = unsafe { libc::kill(pid, 0) } != 0;
+    gone || stat.rsplit(')').next().is_some_and(|rest| rest.trim_start().starts_with('Z'))
+}
+
 /// `command` in the background, once it runs: it says so by a file.
 fn running(k: &Kit, name: &str, command: &str) -> Child {
     let mark = k.dir.join(name);
@@ -48,9 +56,15 @@ fn a_killed_connection_ends_its_command_and_the_next_one_runs() {
         let sshd = server(&k);
         let lost = running(&k, &name, "sleep 30");
         signal(sshd, libc::SIGKILL);
+        // Until the process let its socket go, a command goes out on it, and
+        // nobody can tell that it is lost.
+        until("the server's process ended", || ended(sshd));
         let begun = Instant::now();
         let back = k.exec(&["-n", &k.host, "echo back"], b"");
         took.push(begun.elapsed());
+        if begun.elapsed() > Duration::from_secs(1) {
+            eprintln!("round {n} took {:?}: {:?}, {}", begun.elapsed(), text(&back.stderr), row(&k));
+        }
         assert_eq!(text(&back.stdout), "back\n", "round {n}: {}", text(&back.stderr));
         let lost = waited(lost, "the lost command");
         assert_eq!(lost.status.code(), Some(255), "{}", text(&lost.stderr));
@@ -121,6 +135,58 @@ fn a_command_waits_for_a_machine_that_is_away() {
     assert_eq!(text(&out.stdout), "here\n", "{}", text(&out.stderr));
     let row = row(&k);
     assert_eq!((&row["state"], &row["drops"]), (&"up".into(), &1.into()), "{row}");
+}
+
+/// Each packet of the server's port is dropped while it lives.
+struct Break(String);
+
+impl Break {
+    fn begin(port: u16) -> Break {
+        let broken = Break(port.to_string());
+        broken.rule("-I");
+        broken
+    }
+
+    fn rule(&self, act: &str) {
+        for side in ["--dport", "--sport"] {
+            let words = ["-n", "iptables", "-w", act, "INPUT", "-i", "lo", "-p", "tcp", side, &self.0, "-j", "DROP"];
+            assert!(std::process::Command::new("sudo").args(words).status().unwrap().success());
+        }
+    }
+}
+
+impl Drop for Break {
+    fn drop(&mut self) {
+        self.rule("-D");
+    }
+}
+
+/// The network is away for 45 s: the command that runs gives all its output,
+/// and one that is given meanwhile waits, says why, and runs. By hand, where
+/// sudo asks for no password: `-- --ignored break_of_45_s`.
+#[test]
+#[ignore = "needs sudo and iptables"]
+fn a_break_of_45_s_loses_no_command() {
+    let Some(k) = kit("break", "MaxStartups 100\n") else { return };
+    k.started(&[]);
+    let slow = running(&k, "slow", "for i in 1 2 3 4 5 6; do echo $i; sleep 10; done; echo end");
+    let broken = Break::begin(k.port);
+    let begun = Instant::now();
+    until("the silence is seen", || row(&k)["state"] == "silent");
+    let seen = begun.elapsed();
+    let waits = k.mux(&["exec", "-n", &k.host, "echo meanwhile"]).spawn().unwrap();
+    std::thread::sleep(Duration::from_secs(45).saturating_sub(begun.elapsed()));
+    let before = row(&k);
+    drop(broken);
+    let back = Instant::now();
+    let out = waited(waits, "the command that waits");
+    let back = back.elapsed();
+    assert_eq!(text(&out.stdout), "meanwhile\n", "{}", text(&out.stderr));
+    assert!(text(&out.stderr).contains("waiting for box"), "{}", text(&out.stderr));
+    let slow = waited(slow, "the slow command");
+    assert_eq!(text(&slow.stdout), "1\n2\n3\n4\n5\n6\nend\n", "{}", text(&slow.stderr));
+    assert_eq!((slow.status.code(), &row(&k)["drops"]), (Some(0), &0.into()));
+    eprintln!("silent after {seen:?}; the waiting command ran {back:?} after the end of the break; before it: {before}");
 }
 
 /// The machine's row, as `status` gives it on the local stream.
