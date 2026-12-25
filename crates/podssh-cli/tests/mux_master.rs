@@ -90,18 +90,27 @@ fn input_goes_on_while_nobody_reads_the_output() {
 fn a_client_that_stops_or_goes_holds_no_other() {
     let Some(k) = kit("m-stop", "MaxSessions 2\n") else { return };
     let m = master(&k, &["--ahead", "0"]);
-    for _ in 0..3 {
-        let mut stopped = m.run(false, "yes").spawn().unwrap();
-        std::thread::sleep(Duration::from_secs(1));
+    let ten = || {
         let begun = Instant::now();
         for _ in 0..10 {
             let out = ran(m.run(false, "echo beside"), b"");
             assert_eq!(text(&out.stdout), "beside\n", "{}", text(&out.stderr));
         }
-        assert!(begun.elapsed() < Duration::from_secs(5), "{:?}", begun.elapsed());
+        begun.elapsed()
+    };
+    // Alone and beside it by turns, so that the load of the machine is in both.
+    let (mut alone, mut beside) = (Vec::new(), Vec::new());
+    for _ in 0..3 {
+        alone.push(ten());
+        let mut stopped = m.run(false, "yes").spawn().unwrap();
+        std::thread::sleep(Duration::from_secs(1));
+        beside.push(ten());
         stopped.kill().unwrap();
         stopped.wait().unwrap();
     }
+    eprintln!("ten commands: {alone:?} alone, {beside:?} beside a client that stopped");
+    let (alone, beside) = (alone.iter().min().unwrap(), beside.iter().min().unwrap());
+    assert!(*beside < *alone * 2 + Duration::from_millis(500), "{alone:?} alone, {beside:?} beside it");
     // Both places are free again.
     until("two at once", || {
         let two = [m.run(false, "sleep 1; echo a"), m.run(false, "sleep 1; echo b")].map(|mut c| c.spawn().unwrap());
