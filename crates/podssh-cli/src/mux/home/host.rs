@@ -156,7 +156,7 @@ async fn client(host: Arc<Host>, mut talk: Talk) {
             Some("reload") => host.reload().await,
             #[cfg(debug_assertions)]
             Some("memory") => {
-                json!({"ok": true, "live": crate::live_bytes::live(), "large": crate::live_bytes::large()})
+                json!({"ok": true, "live": super::live_bytes::live(), "large": super::live_bytes::large()})
             }
             Some("watch") => {
                 // The guard: it hears of the end by the end of this stream.
@@ -211,7 +211,7 @@ pub async fn run(home: Home, only: Option<&str>, take_over: bool) -> i32 {
     let said = log.clone();
     crate::fault::goes_on(move |line| said.say(line));
     #[cfg(debug_assertions)]
-    crate::live_bytes::start();
+    super::live_bytes::start();
     match start(home, only, take_over, &log).await {
         Ok(code) => code,
         Err(fail) => {

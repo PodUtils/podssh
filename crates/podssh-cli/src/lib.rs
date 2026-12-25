@@ -75,17 +75,12 @@ pub mod exit_codes;
 // versus `64`. Two modules because they answer different questions: `exit_codes.rs` is "what does this crate
 // emit today", `exitmap.rs` is "what the contract says".
 pub mod exitmap;
-// `podssh exit NAME --listen ADDR:PORT`, and the client's side of an exit of
-// the net: `--exit NAME` of proxy and pipe (T-431).
+// `podssh exit NAME --listen ADDR:PORT`, and `--exit NAME` of proxy and pipe, its client's side (T-431).
 pub mod exit;
+pub mod fault;
 // The first thread, which runs on itself what the command's thread asks: the
 // capabilities that `relay serve` drops after its bind (T-629).
 pub mod first_thread;
-// What a panic ends, in a build that unwinds.
-pub mod fault;
-// What this process holds, for the tests of a resting mux.
-#[cfg(debug_assertions)]
-pub mod live_bytes;
 // Tables, one flag to a row: rustfmt would spread each row over many lines.
 #[rustfmt::skip]
 pub mod flags;

@@ -13,6 +13,8 @@ mod guard;
 mod host;
 mod kids;
 pub mod listen;
+#[cfg(debug_assertions)]
+mod live_bytes;
 pub mod log;
 mod machines;
 pub mod place;

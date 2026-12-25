@@ -17,15 +17,16 @@ const fn joined() -> [&'static str; MUX.len() + HOME.len()] {
 
 const HOME: &[&str] = &[
     "A HOME, for a program that keeps many machines: --home DIR, or PODSSH_MUX_HOME, names one installation, with \
-     its machines, its tunnels and its processes. Two homes never meet. Each machine has a process of its own, so \
-     one that fails takes no other with it. A guard starts each of them again when it ended, after a pause that \
-     grows from 0.2 s to 30 s. When the guard itself is killed, the machines go on, and one of them, or the next \
-     call, starts a new one.",
+     its machines, its tunnels and its processes. Two homes never meet. One process holds all machines; a \
+     fault of the program in one of them ends no other. With podssh mux start --all --processes each every machine \
+     has a process of its own, which takes more memory; one is the way back, and the home keeps the choice. A guard \
+     starts a process again when it ended, after a pause that grows from 0.2 s to 30 s. When the guard itself is \
+     killed, the machines go on, and their process, or the next call, starts a new one.",
     "podssh mux add NAME --host-key KEY [SETTINGS] [--] [OPTIONS] [USER@]HOST keeps a machine: the words after -- \
      are those of podssh ssh. NAME is free text of at most 64 characters; on Windows its case does not count. KEY \
      is the line of the machine's public host key, or a file that holds it. Without it add gives 78: no key is \
      taken that nobody checked. A relative path in the words is read from DIR. podssh mux change NAME takes the \
-     same flags and changes what is given; podssh mux remove NAME ends the machine's process and drops its \
+     same flags and changes what is given; podssh mux remove NAME ends its connection and drops its \
      tunnels. None of them touches another machine. The machines are in DIR/registry.json, which is replaced \
      whole; a file that is damaged is named and left as it is (78).",
     "podssh mux tunnel add NAME -R SPEC keeps a standing remote forward, and -L and -D the local ones. It is there \
@@ -39,10 +40,10 @@ const HOME: &[&str] = &[
      user unit of systemd. Where there is neither, it changes nothing and says which line to put where (78).",
     "A NEW VERSION: put the new program in the place of the old one, then run podssh mux restart with it. On \
      Windows a program that runs can be renamed, not replaced: rename podssh.exe to another name, put the new one \
-     in its place, run restart, and delete the old one later. For each machine by itself, a new process connects \
+     in its place, run restart, and delete the old one later. A new process connects each machine \
      first and then takes the name and the tunnels. The old one ends its running commands and streams and then \
      itself. No moment is without a process that answers. When the new process fails first, the old one goes on, \
-     and restart gives 75 and names the machine. A process whose version of the take-over is not known is stopped \
+     and restart gives 75 and says why. A process whose version of the take-over is not known is stopped \
      instead, and a line says that its commands ended.",
     "FOR PROGRAMS: --json gives one document on stdout, with schema 1 and ok; when ok is false also error, \
      reason_code and kind: retry, refused or usage. The exit codes of a home: 0 done; 64 usage; 69 nothing runs, \

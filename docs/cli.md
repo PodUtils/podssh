@@ -8374,15 +8374,19 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
 `--home DIR`, or `PODSSH_MUX_HOME`, names one installation of `podssh mux` for a program that keeps many
 machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of one host, above, stays as it is.
 
-- **Processes.** Each machine has a process of its own (`mux run`), and a guard (`mux guard`) starts each one
-  again when it ended, after a pause of 0.2 s that grows to 30 s; a run of 10 s makes it short again. Both are
-  internal words. The lock of a name says who runs, never a number in a file. The guard holds no connection: when
-  it is killed, the machines go on, and one of them starts a new guard within about 10 s, as does the next call.
-  A guard's lock makes it the only one of its home.
+- **Processes.** One process (`mux run`) holds all machines, each as a set of tasks of its own: a fault of the
+  program in one starts that one again, and the others go on. `mux start --all --processes each` gives each
+  machine a process of its own instead, which costs about 1.5 MiB more for each; `one` is the way back, and the
+  home keeps the choice. A guard (`mux guard`) starts a process again when it ended, after a pause of 0.2 s that
+  grows to 30 s; a run of 10 s makes it short again. `run` and `guard` are internal words. The lock of a name says
+  who runs, never a number in a file. The guard holds no connection: when it is killed, the machines go on, and
+  their process starts a new guard about a second later, as does the next call. A guard's lock makes it the only
+  one of its home. A kill of the process of the machines loses the commands that run on them; each client says so
+  (255), none is run twice, and the machines connect again.
 - `mux add NAME --host-key KEY [--alias NAME] [--silent-limit TIME] [--dial-limit TIME] [--ahead N] [--fallback
   WORDS] [--] [OPTIONS] [USER@]HOST`: the words after `--` are those of `podssh ssh`. Without a key it gives 78.
-  `mux change NAME` takes the same flags and changes what is given; `mux remove NAME` ends the process and drops
-  the tunnels. Only that machine's process hears of it. The entries are in `DIR/registry.json` (mode 0600),
+  `mux change NAME` takes the same flags and changes what is given; `mux remove NAME` ends its connection and
+  drops the tunnels. No other machine is touched. The entries are in `DIR/registry.json` (mode 0600),
   changed under a lock and replaced whole. A damaged file is named and never written over; fields that a newer
   podssh wrote stay.
 - `mux tunnel add|remove NAME -R|-L|-D SPEC` and `mux tunnel list [NAME]`: the standing tunnels. `remove` takes the
@@ -8399,10 +8403,11 @@ machines (`crates/podssh-cli/src/mux/home/`). Two homes never meet. The mux of o
 - **A new version**: put the new program in the place of the old one and run `podssh mux restart` with it. On
   Windows a program that runs can be renamed, not replaced: `ren podssh.exe podssh-old.exe`, put the new one
   there, `podssh mux restart --home DIR`, and delete the old one later. On Unix the guard becomes the new program
-  in its own process, so that its children stay its own and leave no zombie. For each machine by itself: the new
-  process connects; it asks the old one to `retire`; the old one frees the ports of its tunnels and the lock of the
+  in its own process, so that its children stay its own and leave no zombie. The new process connects each
+  machine that the old one serves; it asks the old one to `retire`; the old one frees the ports of its tunnels and the lock of the
   name and still serves clients; the new one takes the lock, publishes its own stream over the old address and
-  says `taken`; the old one ends what runs there, then itself. A new process that dies before it has the lock
+  says `taken`; the old one ends what runs there, then itself. A machine that the old one has no answer from holds nobody up;
+  one that only the old one can reach leaves everything as it was, with 75 and its name. A new process that dies before it has the lock
   leaves it to the old one; an old one that dies frees it for the new one. The dial places keep it to four new
   connections at a time in a home. Two calls at once are one change. A process with another version of these
   messages is stopped and started, and the answer says that its commands ended.
