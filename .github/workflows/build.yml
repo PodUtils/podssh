@@ -348,6 +348,12 @@ jobs:
             Write-Output "FAIL doctor named no store"
             exit 1
           }
+      # A program that a linker gave a 32-bit relocation crashes at each
+      # start here, and nowhere else.
+      - name: the program's base relocations
+        run: |
+          python scripts/check-pe-relocs.py --self-test
+          python scripts/check-pe-relocs.py target/debug/podssh.exe
       - name: repository checks
         run: python scripts/check-repo.py
       # podssh in a real pseudo console (interop-conpty.py), against the

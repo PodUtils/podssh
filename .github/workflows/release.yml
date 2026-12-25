@@ -500,6 +500,9 @@ jobs:
             Write-Error "the binary links a C runtime DLL"
             exit 1
           }
+      - name: the binary's base relocations
+        shell: bash
+        run: python scripts/check-pe-relocs.py dist/podssh-${{ matrix.target }}.exe
       - name: the binary runs
         shell: bash
         run: sh scripts/release-short.sh dist/podssh-${{ matrix.target }}.exe --net
