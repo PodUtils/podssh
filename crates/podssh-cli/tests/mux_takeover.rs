@@ -190,7 +190,7 @@ fn an_unknown_version_is_stopped_and_started_with_a_line() {
     let old = lab.pid(Who::Machine("m1"));
     // The guard gives its environment on, so the new version comes with a
     // guard of its own.
-    lab.env.clear();
+    lab.env.retain(|(name, _)| name != "PODSSH_MUX_TEST_TAKEOVER");
     let guard = lab.pid(Who::Guard);
     lab.kill(guard);
     wait("the guard ended", SOON, || (!alive(guard)).then_some(()));

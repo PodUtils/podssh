@@ -1,6 +1,7 @@
-//! A stand-in for the engine while it is written: no connection, but each
-//! answer of the life, so that the whole life of the processes is tested.
-//! It "connects" after `PODSSH_MUX_STUB_DIAL_MS`, holding a dial place; its
+//! A stand-in for the engine, in a test build alone and with
+//! `PODSSH_MUX_TEST_STUB`: no connection, but each answer of the life, so
+//! that the whole life of the processes is tested with no server. It
+//! "connects" after `PODSSH_MUX_STUB_DIAL_MS`, holding a dial place; its
 //! tunnels hold a lock file each, as the far port is held; `work` answers
 //! after some time, and `stream` writes a line each 20 ms until its end.
 

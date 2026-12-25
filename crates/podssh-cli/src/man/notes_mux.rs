@@ -1,6 +1,13 @@
 //! The notes of `podssh mux` (T-1082), apart from the others so that each
 //! file stays short.
 
+/// The variable of a home, for ENVIRONMENT.
+pub const VARIABLES: &[(&[&str], &str)] = &[(
+    &["PODSSH_MUX_HOME"],
+    "The directory of an installation of podssh mux, as --home DIR: its muxes are apart from those of each other \
+     directory, and from this user's own (see podssh mux). --home wins; empty is as not set. The commands of its machines, such as mux add and mux status, need the one or the other.",
+)];
+
 pub const MUX: &[&str] = &[
     "podssh mux start [OPTIONS] HOST opens one connection to HOST and holds it in the background, as OpenSSH's \
      ControlMaster does; Win32-OpenSSH has none. It logs in as podssh ssh does, with its connection flags and the \
@@ -53,6 +60,22 @@ pub const MUX: &[&str] = &[
      alone open it, and no client of another host is taken; the mux closes a client of another user, and a \
      client gives no command to a pipe of another user (77). exec carries the bytes of the command over the pipe, \
      with no pty.",
+    "A HOME: with --home DIR, or PODSSH_MUX_HOME, each subcommand speaks of the muxes of the installation at DIR, \
+     and of no others. start makes DIR when it is missing. The name of the socket or the pipe comes from DIR and \
+     the host, so two homes never meet. On Unix the mux is then no control master: it runs as on Windows, carries \
+     the bytes of exec itself, and listens on DIR/run/KEY.sock, mode 0600 in a directory of mode 0700. Where that \
+     path is too long, it is a name of two digests in /tmp/podssh-UID/mux-homes. OpenSSH's ssh -S does not work \
+     with it, and -t of exec is refused. With no mux of HOST there, the exit code is 69 in place of 255.",
+    "MORE THAN ONE AT ONCE: a mux of a home, and each mux on Windows, keeps 3 sessions open for the next commands. \
+     So a command goes out in one round trip in place of two. --ahead N of start sets how many, from 0 to 8. No process starts on the \
+     host for a session with no command. An open session counts for the server's limit, MaxSessions of sshd. At \
+     that limit a command takes one of the open ones, or waits for a session to end. exec then says each 5 s why \
+     it waits. A server that opens no session at all is said at once (255).",
+    "THE RESULT OF EXEC: --result FILE writes one JSON object to FILE at the end, under another name first, for a mux of a home \
+     and on Windows. sent says whether the command was sent: false is that surely nothing ran. exit_code or \
+     signal are the command's. lost is true when the connection was lost after it was sent: it may still run. \
+     error, reason_code and kind (retry, refused or usage) say why podssh failed. A field with no value is null. \
+     With no FILE at the end, exec itself was killed. A directory that is missing gives 73 before anything runs.",
     "A LISTENER THAT YOU ASK FOR: start makes the socket or the pipe, and forward add asks the mux for a \
      listener. PODSSH_LISTEN set to no refuses both before anything connects or is asked (78), and the bind is \
      the probe. PODSSH_CACHE_DIR set to none leaves a mux on Unix no place (78). THE RISK: each program that runs \

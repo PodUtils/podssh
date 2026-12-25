@@ -392,7 +392,7 @@ pub fn files() -> Vec<(Vec<String>, String)> {
              podssh mux list. stop removes it, and list removes one with no socket beside it. A stop of a master that \
              does not answer, as after kill -9, removes its stale socket, KEY.host and KEY.flags. Where the path is \
              too long for a socket's address, the next directory of the cache takes both. On Windows a mux has a \
-             named pipe of this user's in its place, and no file."
+             named pipe of this user's in its place, and no file. A mux of a home has run/KEY.sock in that home."
                 .to_string(),
         ),
         (

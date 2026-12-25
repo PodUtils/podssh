@@ -25,17 +25,14 @@ fn time(flag: &str, text: &str) -> Done<u64> {
 }
 
 /// The settings of the command line over `settings`.
-fn settings(flags: &HomeFlags, mut settings: Settings) -> Done<Settings> {
+fn settings(flags: &HomeFlags, ahead: Option<u32>, mut settings: Settings) -> Done<Settings> {
     if let Some(text) = &flags.silent_limit {
         settings.silent_limit_s = time("--silent-limit", text)?;
     }
     if let Some(text) = &flags.dial_limit {
         settings.dial_limit_s = time("--dial-limit", text)?;
     }
-    if let Some(text) = &flags.spares {
-        let read = text.parse().ok().filter(|n| *n <= 8);
-        settings.spares = read.ok_or_else(|| Fail::usage(format!("--spares {text}: a number from 0 to 8")))?;
-    }
+    settings.spares = ahead.unwrap_or(settings.spares);
     Ok(settings)
 }
 
@@ -95,7 +92,7 @@ fn host_key(given: &str) -> Done<String> {
     }
 }
 
-pub async fn add(home: &Home, flags: &HomeFlags, name: &str, words: Vec<String>, said: &mut Said<'_>) -> Done<i32> {
+pub async fn add(home: &Home, flags: &HomeFlags, ahead: Option<u32>, name: &str, words: Vec<String>, said: &mut Said<'_>) -> Done<i32> {
     if words.is_empty() {
         return Err(Fail::usage("give the host: podssh mux add NAME --host-key KEY [--] [OPTIONS] [USER@]HOST"));
     }
@@ -109,7 +106,7 @@ pub async fn add(home: &Home, flags: &HomeFlags, name: &str, words: Vec<String>,
         args: words,
         fallbacks: fallbacks(&flags.fallbacks)?,
         host_key: host_key(given)?,
-        settings: settings(flags, Settings::default())?,
+        settings: settings(flags, ahead, Settings::default())?,
         other: Map::new(),
     };
     let names = Registry::change(home, |registry| {
@@ -135,13 +132,13 @@ fn changed(name: &str, what: &str, applied: bool) -> String {
     format!("{name} is {what}{when}")
 }
 
-pub async fn change(home: &Home, flags: &HomeFlags, name: &str, words: Vec<String>, said: &mut Said<'_>) -> Done<i32> {
+pub async fn change(home: &Home, flags: &HomeFlags, ahead: Option<u32>, name: &str, words: Vec<String>, said: &mut Said<'_>) -> Done<i32> {
     if !words.is_empty() {
         check_way(&words)?;
     }
     let key = flags.host_key.as_deref().map(host_key).transpose()?;
     let ways = if flags.fallbacks.is_empty() { None } else { Some(fallbacks(&flags.fallbacks)?) };
-    let nothing = flags.silent_limit.is_none() && flags.dial_limit.is_none() && flags.spares.is_none();
+    let nothing = flags.silent_limit.is_none() && flags.dial_limit.is_none() && ahead.is_none();
     if words.is_empty() && key.is_none() && ways.is_none() && flags.aliases.is_empty() && nothing {
         return Err(Fail::usage("give what changes: --host-key, a setting, or the words of podssh ssh"));
     }
@@ -154,7 +151,7 @@ pub async fn change(home: &Home, flags: &HomeFlags, name: &str, words: Vec<Strin
             registry.machines[at].aliases = new;
         }
         let machine = &mut registry.machines[at];
-        machine.settings = settings(flags, machine.settings.clone())?;
+        machine.settings = settings(flags, ahead, machine.settings.clone())?;
         if !words.is_empty() {
             machine.args = words;
         }

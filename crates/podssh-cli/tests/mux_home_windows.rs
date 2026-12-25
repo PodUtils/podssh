@@ -30,7 +30,7 @@ impl Lab {
 
     fn command(&self, words: &[&str]) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_podssh"));
-        cmd.args(["mux", "--json", "--home"]).arg(&self.0).args(words).env_remove("PODSSH_LISTEN");
+        cmd.args(["mux", "--json", "--home"]).arg(&self.0).args(words).env_remove("PODSSH_LISTEN").env("PODSSH_MUX_TEST_STUB", "1");
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         cmd
     }
@@ -120,7 +120,7 @@ fn a_home_outlives_the_job_of_its_starter() {
         std::fs::write(&script, format!("@\"{}\" mux start --all --home \"{}\"\r\n", start[0], start[1])).unwrap();
         let line = format!("call {}", script.display());
         let mut shell = Command::new("cmd");
-        shell.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        shell.env("PODSSH_MUX_TEST_STUB", "1").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         let mut child = job.run(shell, &line);
         let ended = child.wait().unwrap();
         let _ = std::fs::remove_file(&script);

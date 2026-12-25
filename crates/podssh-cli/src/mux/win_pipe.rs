@@ -7,9 +7,13 @@
 //! client whose process runs as another user, as `podssh pipe` does
 //! (`listen_win.rs`), and a client refuses a server of another user, so a
 //! pipe that another user made first never gets a command.
+//!
+//! The name is `\\.\pipe\podssh-mux-USER-KEY`, or, for a mux of a home,
+//! `\\.\pipe\podssh-muxhome-USER-HOME-KEY`, USER and HOME each a digest.
 
 use std::io;
 use std::os::windows::io::AsRawHandle;
+use std::path::PathBuf;
 
 use tokio::net::windows::named_pipe::{NamedPipeClient, NamedPipeServer, ServerOptions};
 use windows_sys::Win32::Foundation::{GENERIC_ALL, HANDLE};
@@ -20,7 +24,12 @@ use windows_sys::Win32::Security::{
 use windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId;
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
+use super::local::{not_ours, Site};
+use crate::exitmap::sysexits::EX_UNAVAILABLE;
 use crate::pipe::listen_win::{pipe_pid, same_user, token_user};
+
+/// The stream of a client.
+pub(super) type ClientStream = NamedPipeClient;
 
 /// `SECURITY_DESCRIPTOR_REVISION` of winnt.h.
 const SD_REVISION: u32 = 1;
@@ -28,7 +37,7 @@ const SD_REVISION: u32 = 1;
 /// This process's user, and a security descriptor that lets that user
 /// alone open the pipe. The descriptor points into the access list, which
 /// lives as long as it.
-pub(super) struct OwnerOnly {
+struct OwnerOnly {
     /// This process's `TOKEN_USER`, in words for its alignment.
     ours: Vec<u64>,
     /// The access list, in words for its alignment.
@@ -37,7 +46,7 @@ pub(super) struct OwnerOnly {
 }
 
 impl OwnerOnly {
-    pub(super) fn new() -> io::Result<OwnerOnly> {
+    fn new() -> io::Result<OwnerOnly> {
         // SAFETY: the pseudo-handle of this process needs no closing.
         let ours = token_user(unsafe { GetCurrentProcess() })?;
         // SAFETY: the buffer holds a TOKEN_USER that GetTokenInformation
@@ -73,12 +82,12 @@ impl OwnerOnly {
     }
 
     /// This process's `TOKEN_USER`, to compare with a peer's.
-    pub(super) fn user(&self) -> &[u64] {
+    fn user(&self) -> &[u64] {
         &self.ours
     }
 
     /// A short name of this user: a digest of its SID, for the pipe's name.
-    pub(super) fn tag(&self) -> String {
+    fn tag(&self) -> String {
         // SAFETY: as in `new`.
         let sid = unsafe { (*(self.ours.as_ptr() as *const TOKEN_USER)).User.Sid };
         // SAFETY: the SID is valid for its length, inside `ours`.
@@ -102,14 +111,59 @@ impl OwnerOnly {
     }
 }
 
-/// The name of the pipe of the mux of `key`, for this user.
-pub(super) fn name(owner: &OwnerOnly, key: &str) -> String {
-    format!(r"{}{key}", prefix(owner))
+/// The start of the name of each pipe of a mux of `site`.
+fn prefix(owner: &OwnerOnly, site: &Site) -> String {
+    match site {
+        Site::Own => format!(r"\\.\pipe\podssh-mux-{}-", owner.tag()),
+        Site::Home(home) => format!(r"\\.\pipe\podssh-muxhome-{}-{}-", owner.tag(), home.tag()),
+    }
 }
 
-/// The start of the name of each pipe of a mux of this user's.
-pub(super) fn prefix(owner: &OwnerOnly) -> String {
-    format!(r"\\.\pipe\podssh-mux-{}-", owner.tag())
+/// The pipe of the mux of `key`, for this user.
+pub(super) fn place(site: &Site, key: &str) -> io::Result<String> {
+    Ok(format!("{}{key}", prefix(&owner()?, site)))
+}
+
+fn owner() -> io::Result<OwnerOnly> {
+    OwnerOnly::new().map_err(|e| {
+        io::Error::new(e.kind(), format!("this process's user cannot be read: {}", podssh_ws::text::said(&e)))
+    })
+}
+
+/// The path that the turn's lock of `key` stands beside: in the home, else in
+/// the first directory of the cache's `mux` that podssh can make private; the
+/// error says why none can.
+pub(super) fn turn_place(site: &Site, key: &str) -> Result<PathBuf, String> {
+    let name = format!("{key}.pipe");
+    if let Site::Home(home) = site {
+        return Ok(home.run().join(name));
+    }
+    let mut why = Vec::new();
+    for dir in podssh_relay::cache::candidate_dirs() {
+        let dir = dir.join("mux");
+        match podssh_relay::cache::private_dir(&dir) {
+            Ok(()) => return Ok(dir.join(name)),
+            Err(e) => why.push(format!("{}: {}", dir.display(), podssh_ws::text::said(&e))),
+        }
+    }
+    if why.is_empty() {
+        why.push(format!("{} is none", podssh_relay::cache::DIR_ENV));
+    }
+    Err(format!("no directory takes the turn's lock: {}", why.join("; ")))
+}
+
+/// Each pipe of a mux of `site`: the key and the name.
+pub(super) fn all(site: &Site) -> io::Result<Vec<(String, String)>> {
+    let prefix = prefix(&owner()?, site);
+    let mut found: Vec<(String, String)> = std::fs::read_dir(r"\\.\pipe\")?
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .map(|name| format!(r"\\.\pipe\{name}"))
+        .filter_map(|pipe| pipe.strip_prefix(&prefix).map(|key| (key.to_string(), pipe.clone())))
+        .collect();
+    found.sort();
+    found.dedup();
+    Ok(found)
 }
 
 /// The pipe of a daemon: the instance that waits for the next client.
@@ -120,39 +174,43 @@ pub(super) struct Listener {
 }
 
 impl Listener {
-    /// The first instance of `name`: an error when a pipe of that name is
-    /// there already, a mux that runs, or another program's pipe.
-    pub(super) fn first(name: &str) -> io::Result<Listener> {
-        let mut owner = OwnerOnly::new()?;
-        let next = owner.instance(name, true)?;
-        Ok(Listener { name: name.to_string(), owner, next: Some(next) })
+    /// The first instance of `name`, for the mux of `host`: the exit code and
+    /// the line when a pipe of that name is there already, a mux that runs,
+    /// or another program's pipe.
+    pub(super) fn first(name: &str, host: &str) -> Result<Listener, (i32, String)> {
+        let made = OwnerOnly::new().and_then(|mut owner| {
+            let next = owner.instance(name, true)?;
+            Ok(Listener { name: name.to_string(), owner, next: Some(next) })
+        });
+        made.map_err(|e| {
+            let why = format!(
+                "{name}: a pipe of that name is there already (a mux of {host}, or another program's), or this user \
+                 may not make it: {}",
+                podssh_ws::text::said(&e)
+            );
+            (EX_UNAVAILABLE, why)
+        })
     }
 
-    /// One more instance of `name`: the pipe of a process that is being
-    /// replaced may be there still, and is this user's own.
+    /// One more instance of `name`, beside those of the process that is being
+    /// replaced, once that is known to run as this user.
     pub(super) fn beside(name: &str) -> io::Result<Listener> {
-        let mut owner = OwnerOnly::new()?;
+        let mut owner = owner()?;
+        if let Some(pid) = other_server(name)? {
+            if !same_user(owner.user(), pid)? {
+                return Err(not_ours(name, &format!("process {pid}")));
+            }
+        }
         let next = match owner.instance(name, true) {
             Ok(first) => first,
-            Err(_) => {
-                let next = owner.instance(name, false)?;
-                match other_server(name)? {
-                    Some(pid) if !same_user(owner.user(), pid)? => {
-                        return Err(io::Error::new(
-                            io::ErrorKind::PermissionDenied,
-                            format!("{name} is served by process {pid} of another user"),
-                        ));
-                    }
-                    _ => next,
-                }
-            }
+            Err(_) => owner.instance(name, false)?,
         };
         Ok(Listener { name: name.to_string(), owner, next: Some(next) })
     }
 
     /// The next client of this user; another user's is closed, and `say`
     /// has the line.
-    pub(super) async fn accept(&mut self, say: &mut dyn FnMut(&str)) -> io::Result<NamedPipeServer> {
+    pub(super) async fn accept(&mut self, say: &mut (dyn FnMut(&str) + Send)) -> io::Result<NamedPipeServer> {
         loop {
             if self.next.is_none() {
                 // The last one could not be made: try again.
@@ -161,7 +219,12 @@ impl Listener {
             // The instance stays while the wait goes on: a wait that is
             // given up loses no client.
             if let Some(waiting) = self.next.as_ref() {
-                waiting.connect().await?;
+                if let Err(e) = waiting.connect().await {
+                    // A client that came and went leaves an instance that
+                    // takes no other one.
+                    self.next = self.owner.instance(&self.name, false).ok();
+                    return Err(e);
+                }
             }
             let Some(server) = self.next.take() else { continue };
             // The next instance at once: a client that comes meanwhile
@@ -178,7 +241,7 @@ impl Listener {
 
 /// The digest of this user in the names of its pipes.
 pub(super) fn user_tag() -> io::Result<String> {
-    Ok(OwnerOnly::new()?.tag())
+    Ok(owner()?.tag())
 }
 
 /// The process that serves the instance of `name` which waits longest.
@@ -195,30 +258,18 @@ fn other_server(name: &str) -> io::Result<Option<u32>> {
 
 /// The pipe `name` as a client, once its server is known to run as this
 /// user. A pipe whose instances are all busy is asked again for 5 s.
-pub(super) async fn open(owner: &OwnerOnly, name: &str) -> io::Result<NamedPipeClient> {
+pub(super) async fn connect(name: &str) -> io::Result<NamedPipeClient> {
     let client = crate::pipe::unix::named_pipe(name).await?;
-    checked(owner, name, client)
-}
-
-/// As [`open`], for a task that may move between threads: this user is read
-/// once the pipe is open.
-pub(super) async fn open_own(name: &str) -> io::Result<NamedPipeClient> {
-    let client = crate::pipe::unix::named_pipe(name).await?;
-    checked(&OwnerOnly::new()?, name, client)
-}
-
-/// `client`, once its server is known to run as this user.
-fn checked(owner: &OwnerOnly, name: &str, client: NamedPipeClient) -> io::Result<NamedPipeClient> {
+    // Read once the pipe is open: a task that waits here may move between
+    // threads, and this value may not.
+    let owner = owner()?;
     let mut pid: u32 = 0;
     // SAFETY: the handle is the client's, open while it is borrowed.
     if unsafe { GetNamedPipeServerProcessId(client.as_raw_handle() as HANDLE, &mut pid) } == 0 {
         return Err(io::Error::last_os_error());
     }
     if !same_user(owner.user(), pid)? {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("{name} is served by process {pid} of another user, which gets no command"),
-        ));
+        return Err(not_ours(name, &format!("process {pid}")));
     }
     Ok(client)
 }

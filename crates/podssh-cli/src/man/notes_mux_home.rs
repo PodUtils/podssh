@@ -15,14 +15,6 @@ const fn joined() -> [&'static str; MUX.len() + HOME.len()] {
     all
 }
 
-/// ENVIRONMENT of a home.
-pub(super) const VARIABLES: &[(&[&str], &str)] = &[(
-    &["PODSSH_MUX_HOME"],
-    "The home of podssh mux where --home is not given: the directory of one installation with its machines, its \
-      tunnels and its processes. The commands that only a home has read it, and so do mux start and mux stop, \
-      which then are for the home and no longer for the mux of one host. The other commands do not read it.",
-)];
-
 const HOME: &[&str] = &[
     "A HOME, for a program that keeps many machines: --home DIR, or PODSSH_MUX_HOME, names one installation, with \
      its machines, its tunnels and its processes. Two homes never meet. Each machine has a process of its own, so \
@@ -56,5 +48,5 @@ const HOME: &[&str] = &[
      reason_code and kind: retry, refused or usage. The exit codes of a home: 0 done; 64 usage; 69 nothing runs, \
      also from status and tunnel list, whose document is whole then; 75 try again; 78 a configuration, such as a \
      missing host key. DIR/mux.log has the events of each process, 2 MiB at most with one older file. It shows no \
-     word of a machine's command line. In this build exec, forward, check and list do not take --home.",
+     word of a machine's command line. podssh mux exec --home DIR NAME COMMAND runs a command on a machine by its name.",
 ];

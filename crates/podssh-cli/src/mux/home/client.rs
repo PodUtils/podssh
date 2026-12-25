@@ -69,6 +69,20 @@ pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
     }
 }
 
+/// The address of the machine `name` of the home at `dir`, once its process
+/// takes a client; none where the home has no such machine.
+pub fn address(dir: &std::path::Path, name: &str, bound: Duration) -> Option<Done<String>> {
+    let home = Home::open(dir, false).ok()?;
+    let machine = Registry::load(&home).ok()?.find(name)?.name.clone();
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+    let runtime = match runtime {
+        Ok(runtime) => runtime,
+        Err(e) => return Some(Err(Fail::internal(place::said(&e)))),
+    };
+    let reached = runtime.block_on(reach(&home, &machine, bound));
+    Some(reached.map(|_| home.address(Who::Machine(&machine)).to_string_lossy().into_owned()))
+}
+
 /// One request that may be asked twice, such as a question: asked again
 /// where the process ended before its answer.
 pub async fn request(home: &Home, name: &str, request: &Value, bound: Duration) -> Done<Value> {

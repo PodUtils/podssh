@@ -12,6 +12,7 @@ mod autostart;
 pub mod client;
 mod cmd;
 pub mod engine;
+#[cfg(debug_assertions)]
 mod engine_stub;
 mod guard;
 mod kids;
@@ -32,13 +33,13 @@ pub mod wire;
 mod tests;
 
 use std::io::Write;
-use std::path::PathBuf;
 
 use clap::ArgMatches;
 use serde_json::Value;
 
 use answer::{Done, Fail, Said};
 use place::Home;
+use registry::Registry;
 
 use super::MuxArgs;
 
@@ -54,13 +55,11 @@ pub fn version() -> String {
 /// The flags of `mux` that belong to a home.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HomeFlags {
-    pub home: Option<String>,
     pub json: bool,
     pub all: bool,
     pub host_key: Option<String>,
     pub silent_limit: Option<String>,
     pub dial_limit: Option<String>,
-    pub spares: Option<String>,
     pub fallbacks: Vec<String>,
     pub aliases: Vec<String>,
 }
@@ -70,13 +69,11 @@ impl HomeFlags {
         let one = |id: &str| m.get_one::<String>(id).cloned();
         let many = |id: &str| m.get_many::<String>(id).map(|v| v.cloned().collect()).unwrap_or_default();
         HomeFlags {
-            home: one("home"),
             json: m.get_flag("json"),
             all: m.get_flag("all"),
             host_key: one("host-key"),
             silent_limit: one("silent-limit"),
             dial_limit: one("dial-limit"),
-            spares: one("spares"),
             fallbacks: many("fallback"),
             aliases: many("alias"),
         }
@@ -91,21 +88,24 @@ const OWN: &[&str] = &["add", "change", "remove", "status", "tunnel", "restart",
 pub fn front(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> Option<i32> {
     let sub = args.subcommand.as_deref()?;
     let own = OWN.contains(&sub);
-    let flags = &args.home;
-    let dir = flags.home.clone().map(PathBuf::from).or_else(|| {
-        let given = std::env::var_os(place::HOME_ENV).filter(|v| !v.is_empty()).map(PathBuf::from);
-        given.filter(|_| own || matches!(sub, "start" | "stop"))
-    });
+    let flags = &args.machines;
+    let shared = matches!(sub, "start" | "stop");
+    let dir = args.home();
+    // `start` and `stop` of a host that is no machine of the home are those
+    // of its engine alone; so are `exec`, `forward`, `check` and `list`.
+    if !own && !(shared && dir.as_deref().is_some_and(|dir| for_machines(args, dir))) {
+        let odd = *flags != HomeFlags::default() || !args.ssh.remote_forwards.is_empty();
+        if !odd {
+            return None;
+        }
+    }
     let mut sink = std::io::sink();
     let err: &mut dyn Write = if args.ssh.quiet > 0 { &mut sink } else { err };
     let mut said = Said { json: flags.json, out, err };
     let asked = match &dir {
-        // Each flag of a home on the mux of one host would be a silent no-op.
-        None if !own && *flags == HomeFlags::default() && args.ssh.remote_forwards.is_empty() => return None,
         None => Err(Fail::usage(format!("give the home of {sub}: --home DIR, or {}", place::HOME_ENV))),
-        Some(_) if !own && !matches!(sub, "start" | "stop") => {
-            let text = format!("{sub} does not take --home in this build: the engine of a home is not in it");
-            Err(Fail { kind: answer::Kind::Refused, ..Fail::internal(text) })
+        Some(_) if !own && !shared => {
+            Err(Fail::usage(format!("{sub} takes no --json, no -R and no flag of the machines of a home")))
         }
         Some(dir) => check(args, sub).map(|()| dir.clone()),
     };
@@ -116,9 +116,25 @@ pub fn front(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> Option
     Some(done.unwrap_or_else(|fail| said.failed(&fail, Value::Null)))
 }
 
+/// Whether `start` or `stop` is for the machines of the home at `dir`: with
+/// `--all`, with the name of one, or with no name, which is refused.
+fn for_machines(args: &MuxArgs, dir: &std::path::Path) -> bool {
+    let Some(name) = args.word.as_deref() else { return true };
+    let known = || Registry::load(&Home::open(dir, false).ok()?).ok()?.find(name).map(|_| ());
+    args.machines.all || known().is_some()
+}
+
+/// `--ahead`, once it is a number in its range.
+fn ahead(args: &MuxArgs) -> Done<Option<u32>> {
+    match &args.bad_ahead {
+        Some(text) => Err(Fail::usage(format!("--ahead {text}: a number of sessions from 0 to 8"))),
+        None => Ok(args.ahead.and_then(|n| u32::try_from(n).ok())),
+    }
+}
+
 /// Each flag that the subcommand would not read is refused.
 fn check(args: &MuxArgs, sub: &str) -> Done<()> {
-    let (flags, ssh) = (&args.home, &args.ssh);
+    let (flags, ssh) = (&args.machines, &args.ssh);
     let entry: &[&str] = &["add", "change"];
     let forwards = [&ssh.remote_forwards, &ssh.local_forwards, &ssh.dynamic_forwards];
     let mut other = ssh.clone();
@@ -127,7 +143,8 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
         (flags.host_key.is_some(), "--host-key", entry),
         (flags.silent_limit.is_some(), "--silent-limit", entry),
         (flags.dial_limit.is_some(), "--dial-limit", entry),
-        (flags.spares.is_some(), "--spares", entry),
+        (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", entry),
+        (args.result.is_some(), "--result", &["exec"]),
         (!flags.fallbacks.is_empty(), "--fallback", entry),
         (!flags.aliases.is_empty(), "--alias", entry),
         (flags.all, "--all", &["start", "stop", "restart"]),
@@ -148,7 +165,8 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
 }
 
 async fn run(args: &MuxArgs, sub: &str, dir: &std::path::Path, said: &mut Said<'_>) -> Done<i32> {
-    let flags = &args.home;
+    let flags = &args.machines;
+    let ahead = ahead(args)?;
     let words: Vec<String> = args.second.iter().chain(&args.rest).cloned().collect();
     // A question about a home that is not there makes none.
     let home = Home::open(dir, matches!(sub, "add" | "start" | "run" | "guard"))?;
@@ -162,8 +180,8 @@ async fn run(args: &MuxArgs, sub: &str, dir: &std::path::Path, said: &mut Said<'
         alone()?;
     }
     match sub {
-        "add" => cmd::add(&home, flags, need()?, words, said).await,
-        "change" => cmd::change(&home, flags, need()?, words, said).await,
+        "add" => cmd::add(&home, flags, ahead, need()?, words, said).await,
+        "change" => cmd::change(&home, flags, ahead, need()?, words, said).await,
         "remove" => cmd::remove(&home, need()?, said).await,
         "status" => cmd::status(&home, name, said).await,
         "start" | "stop" => {
@@ -182,7 +200,11 @@ async fn run(args: &MuxArgs, sub: &str, dir: &std::path::Path, said: &mut Said<'
         "guard" => Ok(guard::run(home).await),
         _ => {
             let take_over = std::env::var_os(spawn::TAKE_OVER).is_some();
-            Ok(life::run::<engine_stub::Stub>(home, need()?, take_over).await)
+            #[cfg(debug_assertions)]
+            if std::env::var_os("PODSSH_MUX_TEST_STUB").is_some() {
+                return Ok(life::run::<engine_stub::Stub>(home, need()?, take_over).await);
+            }
+            Ok(life::run::<super::engine::warm::Warm>(home, need()?, take_over).await)
         }
     }
 }

@@ -79,6 +79,8 @@ LISTENERS = {
     # on Windows a named pipe of this user's (mux/win_pipe.rs), after
     # PODSSH_LISTEN, its first instance the probe. No pattern of this scan
     # names a named pipe; the file is named here so that a reader finds it.
+    # With --home on Unix, `mux start` serves a socket of mode 0600 that
+    # pipe/listen.rs makes for it (mux/unix_sock.rs), after PODSSH_LISTEN too.
     # And the stand-ins of a box's two sockets of podvm (T-1085), for the
     # tests of serve's link into a box alone, in a scratch directory; serve
     # itself only connects to podvm's sockets.
@@ -102,6 +104,7 @@ LISTENERS = {
         "crates/podssh-ssh/src/remote_tests.rs",
         "crates/podssh-ssh/src/mux/master.rs",
         "crates/podssh-ssh/src/mux/tests.rs",
+        "crates/podssh-cli/src/mux/unix_sock.rs",
         "crates/podssh-ssh/src/server/podvm_link_tests.rs",
     ],
     # A node's UDP TARGET (T-168), which the user names (`podssh node NAME
@@ -254,7 +257,12 @@ LISTENERS = {
     # smoltcp on the node's own tailnet stack, in the process, no socket of
     # the system; nothing outside the tailnet reaches it, and no command of
     # the binary starts it.
+    # And what a warm connection is asked for (#459): `listen` there is a
+    # request to the far side (tcpip-forward), which listens; nothing binds
+    # here (warm/upstream.rs, and the mux's answer to it in mux/engine/).
     "listen(": [
+        "crates/podssh-ssh/src/warm/upstream.rs",
+        "crates/podssh-cli/src/mux/engine/pool.rs",
         "crates/podssh-ts/src/echo.rs",
         "crates/podssh-cli/src/pipe/listen_win.rs",
         "crates/podssh-cli/src/doctor/unix.rs",

@@ -37,15 +37,16 @@ pub struct Bound {
 pub type Table = Arc<Mutex<Vec<Bound>>>;
 
 /// The destination's table, where a control master adds the forwards of
-/// `-O forward -R` (T-039): a process runs one chain of connections.
-static DESTINATION: Mutex<Option<Table>> = Mutex::new(None);
-
+/// `-O forward -R` (T-039). It is kept in the record of the session
+/// ([`crate::outcome`]): the process's, which runs one chain of connections,
+/// or a session's own, as two connections of a warm mux to one destination
+/// live side by side.
 pub fn set_destination(table: Table) {
-    *DESTINATION.lock().unwrap_or_else(|e| e.into_inner()) = Some(table);
+    crate::outcome::here().with(|r| *r.destination.lock().unwrap_or_else(|e| e.into_inner()) = Some(table));
 }
 
 pub fn destination() -> Option<Table> {
-    DESTINATION.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    crate::outcome::here().with(|r| r.destination.lock().unwrap_or_else(|e| e.into_inner()).clone())
 }
 
 /// Ask the server for each forward of `opts`, after the login. A refused one

@@ -34,11 +34,14 @@ impl Lab {
     pub fn new(count: usize) -> Lab {
         // The client of this process starts the program, not the test.
         // SAFETY: each test sets the one same value.
-        unsafe { std::env::set_var("PODSSH_MUX_TEST_PROGRAM", PROGRAM) };
+        unsafe {
+            std::env::set_var("PODSSH_MUX_TEST_PROGRAM", PROGRAM);
+            std::env::set_var("PODSSH_MUX_TEST_STUB", "1");
+        }
         let dir = std::env::temp_dir().join(format!("pmh-{:08x}", rand::random::<u32>()));
         std::fs::create_dir_all(&dir).unwrap();
         let crash = dir.join("crash");
-        let lab = Lab { home: Home::open(&dir.join("home"), true).unwrap(), dir, crash, env: Vec::new() };
+        let lab = Lab { home: Home::open(&dir.join("home"), true).unwrap(), dir, crash, env: vec![("PODSSH_MUX_TEST_STUB".into(), "1".into())] };
         for n in 1..=count {
             lab.good(&["add", &format!("m{n}"), "--host-key", KEY, &format!("user@m{n}.invalid")]);
         }

@@ -152,7 +152,7 @@ mod win {
     }
 
     pub async fn connect(address: &Path) -> io::Result<Box<dyn Duplex>> {
-        Ok(Box::new(win_pipe::open_own(&address.to_string_lossy()).await?))
+        Ok(Box::new(win_pipe::connect(&address.to_string_lossy()).await?))
     }
 }
 

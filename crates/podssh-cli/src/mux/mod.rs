@@ -2,15 +2,17 @@
 //! background, which each command and each forward of the host reuses, as
 //! OpenSSH's `ControlMaster` does; Win32-OpenSSH has none.
 //!
-//! **One multiplexer.** On Unix `mux` is a front over the control master of
+//! **Two multiplexers.** On Unix `mux` with no home is a front over the control master of
 //! `podssh ssh` (T-039): `start` runs `podssh ssh -f -M -N -S SOCKET -o
 //! ControlPersist=...` (this binary again, `--detach`, T-380); `exec`,
 //! `forward`, `check` and `stop` are its client (`-S`, `-O forward`, `-O
 //! cancel`, `-O check`, `-O exit`). The socket's place comes from the host,
 //! so no `-S PATH` is typed. Windows passes no descriptor between processes,
-//! which that protocol needs: there the daemon is `start` itself, sent into
-//! the background the same way, and the bytes of a command go over a named
-//! pipe of this user's in frames ([`frame`]).
+//! which that protocol needs: there the mux is the [`engine`], which is
+//! `start` itself, sent into the background the same way, and the bytes of a
+//! command go over a local stream of this user's in frames ([`frame`]). With
+//! `--home DIR` (or `PODSSH_MUX_HOME`) each system uses the engine, and the
+//! names of its sockets and pipes come from the home ([`local`]).
 //!
 //! **A listener that the user asks for** (AGENTS.md, rule 2): the socket or
 //! the pipe is made only by `start`, after `PODSSH_LISTEN` is read (78), and
@@ -22,27 +24,22 @@ pub mod home;
 mod place;
 mod took;
 
-// On Unix the one mux of a host is the control master; a home uses the
-// frames everywhere.
-#[cfg_attr(not(windows), allow(dead_code))]
 pub mod frame;
-
+mod outcome;
 mod turn;
+
+#[cfg(any(unix, windows))]
+mod client;
+#[cfg(any(unix, windows))]
+mod engine;
+#[cfg(any(unix, windows))]
+mod local;
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]
-use unix as backend;
-
-#[cfg(windows)]
-mod win_client;
-#[cfg(windows)]
-mod win_daemon;
-#[cfg(windows)]
-mod win_exec;
+mod unix_sock;
 #[cfg(windows)]
 mod win_pipe;
-#[cfg(windows)]
-use win_client as backend;
 
 #[cfg(test)]
 mod tests;
@@ -87,8 +84,16 @@ pub struct MuxArgs {
     pub ssh: SshArgs,
     /// `--control-persist yes|TIME`.
     pub control_persist: Option<String>,
-    /// The flags of a home of machines ([`home`]).
-    pub home: home::HomeFlags,
+    /// The flags of the machines of a home ([`home`]).
+    pub machines: home::HomeFlags,
+    /// `--home DIR`: the installation, and with it the engine.
+    pub home: Option<String>,
+    /// `--ahead N`: the sessions that wait open.
+    pub ahead: Option<usize>,
+    /// `--ahead`'s value where it is no number in its range.
+    pub bad_ahead: Option<String>,
+    /// `--result FILE` of `exec`.
+    pub result: Option<String>,
     pub refused: Vec<(String, &'static str, &'static str)>,
 }
 
@@ -99,6 +104,8 @@ impl MuxArgs {
         // The positionals are mux's own: the host is set once it is known.
         ssh.destination = None;
         ssh.command.clear();
+        let ahead = one("ahead");
+        let number = |text: &String| text.parse().ok().filter(|n| *n <= podssh_ssh::warm::sessions::AHEAD_MOST);
         MuxArgs {
             subcommand: one("subcommand"),
             word: one("word"),
@@ -106,7 +113,11 @@ impl MuxArgs {
             rest: m.get_many::<String>("remote-command").map(|v| v.cloned().collect()).unwrap_or_default(),
             ssh,
             control_persist: one("control-persist"),
-            home: home::HomeFlags::from_matches(m),
+            machines: home::HomeFlags::from_matches(m),
+            home: one("home"),
+            bad_ahead: ahead.clone().filter(|text| number(text).is_none()),
+            ahead: ahead.as_ref().and_then(number),
+            result: one("result"),
             refused,
         }
     }
@@ -114,6 +125,22 @@ impl MuxArgs {
     /// The host, once [`check`] passed.
     fn host(&self) -> &str {
         self.ssh.destination.as_deref().unwrap_or_default()
+    }
+
+    /// `--home`, else `PODSSH_MUX_HOME`: the installation that is asked for.
+    #[cfg(any(unix, windows))]
+    fn home(&self) -> Option<std::path::PathBuf> {
+        let given = self.home.clone().map(std::ffi::OsString::from);
+        given.or_else(|| std::env::var_os(local::HOME_ENV)).filter(|dir| !dir.is_empty()).map(Into::into)
+    }
+
+    /// Whether the engine serves this mux: each on Windows, one of a home on
+    /// Unix.
+    fn engine(&self) -> bool {
+        #[cfg(any(unix, windows))]
+        return cfg!(windows) || self.home().is_some();
+        #[cfg(not(any(unix, windows)))]
+        false
     }
 
     /// `--control-persist`, or none given: until `stop`.
@@ -157,14 +184,44 @@ pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -
             return refusal.report("mux", err);
         }
     }
-    match ask {
-        Ask::Start => backend::start(&args, tty, out, err),
-        Ask::Exec(command) => backend::exec(&args, &command, out, err),
-        Ask::Forward { add, spec } => backend::forward(&args, add, &spec, out, err),
-        Ask::Check => backend::check(&args, out, err),
-        Ask::Stop => backend::stop(&args, err),
-        Ask::List => backend::list(out, err),
+    if let Some(file) = &args.result {
+        if let Some(why) = crate::ssh::result::no_place_for(outcome::FLAG, file) {
+            let _ = writeln!(err, "podssh mux: {why}");
+            return crate::exitmap::sysexits::EX_CANTCREAT;
+        }
     }
+    act(&args, ask, tty, out, err)
+}
+
+/// Through the engine: each mux of Windows, and each mux of a home.
+#[cfg(any(unix, windows))]
+fn act(args: &MuxArgs, ask: Ask, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    #[cfg(unix)]
+    if !args.engine() {
+        return match ask {
+            Ask::Start => unix::start(args, tty, out, err),
+            Ask::Exec(command) => unix::exec(args, &command, out, err),
+            Ask::Forward { add, spec } => unix::forward(args, add, &spec, out, err),
+            Ask::Check => unix::check(args, out, err),
+            Ask::Stop => unix::stop(args, err),
+            Ask::List => unix::list(out, err),
+        };
+    }
+    match ask {
+        Ask::Start => client::start(args, tty, out, err),
+        Ask::Exec(command) => client::exec(args, &command, out, err),
+        Ask::Forward { add, spec } => client::forward(args, add, &spec, err),
+        Ask::Check => client::check(args, out, err),
+        Ask::Stop => client::stop(args, err),
+        Ask::List => client::list(args, out, err),
+    }
+}
+
+/// The other systems: neither a Unix socket nor a named pipe.
+#[cfg(not(any(unix, windows)))]
+fn act(_: &MuxArgs, _: Ask, _: Tty, _: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let _ = writeln!(err, "podssh mux: this system has neither a Unix socket nor a named pipe for a mux");
+    crate::exit_codes::EXIT_NOT_IMPLEMENTED
 }
 
 /// The usage errors of `podssh mux`, before anything runs; the host goes
@@ -178,6 +235,8 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
     let forwards = !ssh.local_forwards.is_empty() || !ssh.dynamic_forwards.is_empty();
     for (given, flag, takes) in [
         (args.control_persist.is_some(), "--control-persist", &["start"][..]),
+        (args.ahead.is_some() || args.bad_ahead.is_some(), "--ahead", &["start"][..]),
+        (args.result.is_some(), "--result", &["exec"][..]),
         (forwards, "-L and -D", &["start", "forward"][..]),
         (ssh.tty > 0, "-t", &["exec"][..]),
         (ssh.stdin_null, "-n", &["exec"][..]),
@@ -191,6 +250,21 @@ pub(crate) fn check(args: &mut MuxArgs) -> Result<Ask, Refusal> {
         return Err("-t: a mux on Windows carries the bytes of a command, with no pty; podssh ssh -t HOST runs one"
             .to_string()
             .into());
+    }
+    if !args.engine() {
+        for (given, flag) in [(args.ahead.is_some(), "--ahead"), (args.result.is_some(), "--result")] {
+            if given {
+                return Err(format!("{flag} is for a mux of a home on this system: give --home DIR").into());
+            }
+        }
+    } else if cfg!(unix) && args.ssh.tty > 0 {
+        return Err(
+            "-t: a mux of a home carries the bytes of a command, with no pty; podssh ssh -t HOST runs one".into()
+        );
+    }
+    if let Some(text) = &args.bad_ahead {
+        let most = podssh_ssh::warm::sessions::AHEAD_MOST;
+        return Err(format!("--ahead {text}: a number of sessions from 0 to {most}").into());
     }
     args.persist()?;
     let (word, second, rest) = (args.word.clone(), args.second.clone(), args.rest.clone());
@@ -322,41 +396,14 @@ pub(crate) fn runtime(err: &mut dyn Write) -> Option<tokio::runtime::Runtime> {
 /// The exit code of a run that could not start its runtime.
 pub(crate) const NO_RUNTIME: i32 = EX_SOFTWARE;
 
-/// The line of a host with no mux: 255, as OpenSSH's `-O` gives with no
-/// master.
-pub(crate) fn no_mux(host: &str, why: &str, err: &mut dyn Write) -> i32 {
-    let _ = writeln!(err, "podssh mux: no mux of {host} answers ({why}); start one with podssh mux start {host}");
-    podssh_ssh::EXIT_FAILURE
+/// Why nothing was asked of the mux of `host`: none answers.
+fn no_mux(host: &str, why: &str) -> String {
+    format!("no mux of {host} answers ({why}); start one with podssh mux start {host}")
 }
 
-/// The other systems: neither a Unix socket nor a named pipe.
-#[cfg(not(any(unix, windows)))]
-mod backend {
-    use std::io::Write;
-
-    use super::{MuxArgs, Spec};
-    use crate::exit_codes::EXIT_NOT_IMPLEMENTED;
-
-    fn none(err: &mut dyn Write) -> i32 {
-        let _ = writeln!(err, "podssh mux: this system has neither a Unix socket nor a named pipe for a mux");
-        EXIT_NOT_IMPLEMENTED
-    }
-    pub(super) fn start(_: &MuxArgs, _: crate::pager::Tty, _: &mut dyn Write, err: &mut dyn Write) -> i32 {
-        none(err)
-    }
-    pub(super) fn exec(_: &MuxArgs, _: &str, _: &mut dyn Write, err: &mut dyn Write) -> i32 {
-        none(err)
-    }
-    pub(super) fn forward(_: &MuxArgs, _: bool, _: &Spec, _: &mut dyn Write, err: &mut dyn Write) -> i32 {
-        none(err)
-    }
-    pub(super) fn check(_: &MuxArgs, _: &mut dyn Write, err: &mut dyn Write) -> i32 {
-        none(err)
-    }
-    pub(super) fn stop(_: &MuxArgs, err: &mut dyn Write) -> i32 {
-        none(err)
-    }
-    pub(super) fn list(_: &mut dyn Write, err: &mut dyn Write) -> i32 {
-        none(err)
-    }
+/// That line, and its code: 255, as OpenSSH's `-O` gives with no master.
+#[cfg(unix)]
+fn say_no_mux(host: &str, why: &str, err: &mut dyn Write) -> i32 {
+    let _ = writeln!(err, "podssh mux: {}", no_mux(host, why));
+    podssh_ssh::EXIT_FAILURE
 }

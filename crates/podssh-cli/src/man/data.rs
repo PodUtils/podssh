@@ -64,7 +64,7 @@ pub fn exit_codes() -> Vec<(Code, String)> {
         ),
         row(
             sysexits::EX_UNAVAILABLE,
-            "podssh proxy: no relay host could be reached, or the relay ended the session abnormally. \
+            "podssh mux with --home: no mux of the host answers there. podssh proxy: no relay host could be reached, or the relay ended the session abnormally. \
              podssh node, operator and relay: the relay or TARGET could not be reached, the node did not take \
              the session, the pair was stopped, or another node serves it; with --sshd, a TARGET that sent \
              no line within 10 s, or closed first; with --publish-tls and --acme, the first order of the \
@@ -95,7 +95,7 @@ pub fn exit_codes() -> Vec<(Code, String)> {
         ),
         row(
             sysexits::EX_CANTCREAT,
-            "podssh cp and mv: the destination cannot be written. podssh edit: the far file changed since \
+            "podssh mux exec: the directory of --result is not there, or is no directory. podssh cp and mv: the destination cannot be written. podssh edit: the far file changed since \
              it was fetched, so nothing was sent and the copy here stays, or no cache directory takes the copy. \
              podssh chat: the path of --accept-dir is not there, or is no directory. podssh each: a file of --output-dir \
              cannot be made; no host has run. podssh keygen: the directory of -f is not there, or is no directory. \
