@@ -38,12 +38,15 @@ fn run(k: &Kit, program: &str, words: &[&str]) -> Output {
 
 /// The kit with its mux and its block.
 fn ready(name: &str, more: &[&str]) -> Option<Kit> {
-    let k = kit(name, "Subsystem sftp internal-sftp\n")?;
+    Some(prepared(kit(name, "Subsystem sftp internal-sftp\n")?, more))
+}
+
+fn prepared(k: Kit, more: &[&str]) -> Kit {
     k.started(more);
     let out = ran(k.mux(&["ssh-config", &k.host]), b"");
     assert_eq!(out.status.code(), Some(0), "ssh-config: {}", text(&out.stderr));
     std::fs::write(k.dir.join("ssh_config"), &out.stdout).unwrap();
-    Some(k)
+    k
 }
 
 #[test]
@@ -174,22 +177,43 @@ fn with_no_mux_ssh_says_so_and_the_wrong_words_are_refused() {
     assert_eq!(out.status.code(), Some(64), "{}", text(&out.stderr));
 }
 
-/// `true` by stock ssh and by `exec`, 60 times each, in turns.
+/// `true` by stock ssh and by `exec`, in turns, beside the server and 290 ms
+/// away; and 48 MB each way at 290 ms and 100 Mbit/s.
 #[test]
 #[ignore = "a measurement"]
 fn measure_the_cost_of_stock_ssh() {
-    let Some(k) = ready("cost", &[]) else { return };
-    let mut times = [Vec::new(), Vec::new()];
-    for _ in 0..60 {
-        let began = Instant::now();
-        assert!(run(&k, "ssh", &["box", "true"]).status.success());
-        times[0].push(began.elapsed());
-        let began = Instant::now();
-        assert!(k.exec(&[&k.host, "true"], b"").status.success());
-        times[1].push(began.elapsed());
+    let trip = Duration::from_millis(145);
+    for (at, delay) in [("0 ms", Duration::ZERO), ("290 ms", trip)] {
+        let Some(k) = kit(&at.replace(' ', ""), "") else { return };
+        let k = prepared(k.far(delay), &[]);
+        let mut times = [Vec::new(), Vec::new()];
+        for _ in 0..60 {
+            let began = Instant::now();
+            assert!(run(&k, "ssh", &["box", "true"]).status.success());
+            times[0].push(began.elapsed());
+            let began = Instant::now();
+            assert!(k.exec(&[&k.host, "true"], b"").status.success());
+            times[1].push(began.elapsed());
+        }
+        for (what, times) in ["ssh", "podssh mux exec"].iter().zip(&mut times) {
+            times.sort();
+            eprintln!("{at:7} {what:16} p50 {:>9.2?}  p95 {:>9.2?}", times[30], times[57]);
+        }
     }
-    for (what, times) in ["ssh", "podssh mux exec"].iter().zip(&mut times) {
-        times.sort();
-        eprintln!("{what:16} p50 {:>9.2?}  p95 {:>9.2?}", times[30], times[57]);
+    let Some(k) = kit("bulk", "Subsystem sftp internal-sftp\n") else { return };
+    let k = prepared(k.far_and_slow(trip, 12_500_000), &[]);
+    std::fs::write(k.dir.join("in"), noise(48 << 20)).unwrap();
+    let there = format!("box:{}", k.dir.join("in").display());
+    let up = format!("box:{}", k.dir.join("up").display());
+    let cat = format!("cat {}", k.dir.join("in").display());
+    for (what, program, words) in [
+        ("ssh cat", "ssh", vec!["box", &*cat]),
+        ("scp -O down", "scp", vec!["-O", &*there, "back"]),
+        ("scp down", "scp", vec![&*there, "back"]),
+        ("scp up", "scp", vec!["in", &*up]),
+    ] {
+        let began = Instant::now();
+        assert!(run(&k, program, &words).status.success());
+        eprintln!("{what:12} 48 MB, 290 ms, 100 Mbit/s: {:.1?}", began.elapsed());
     }
 }
