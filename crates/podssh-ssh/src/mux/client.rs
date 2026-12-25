@@ -254,6 +254,8 @@ impl MuxClient {
             }
             other => {
                 log.error(&format!("control master: an unexpected answer to the session request: {other:?}"));
+                // A master that went after it had the request may have sent it.
+                crate::outcome::shared_ended("lost");
                 None
             }
         }

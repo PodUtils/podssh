@@ -8,6 +8,10 @@
 //! waits for no answer: the pty's, the command's and the client's input
 //! follow one another on the channel in this order.
 //!
+//! **A client that is slow** holds its own command and no other: the
+//! channel's window opens again only for the bytes that the client took
+//! (`Channel::window_on_read`), and what comes until then is kept here.
+//!
 //! **What was sent.** [`Kind::Sent`] goes to the client before the request
 //! goes to the server: a client that did not hear it knows that nothing ran.
 //! A command that was not sent waits for a connection as long as its client
@@ -21,7 +25,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use podssh_ssh::io::beside::{self, beside, Backlog};
-use podssh_ssh::russh::{ChannelMsg, ChannelReadHalf, Pty as Mode, Sig};
+use podssh_ssh::pace::road::DIRECT_CAP;
+use podssh_ssh::russh::{ChannelMsg, ChannelReadHalf, Pty as Mode, Sig, WindowReader};
 use podssh_ssh::warm::upstream::{Kind as Of, Lease, Place, Refused, Say};
 use podssh_ssh::EXIT_FAILURE;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -93,7 +98,7 @@ where
 {
     let mut inbox = Inbox { rd, frames, kept: VecDeque::new(), bytes: 0 };
     let deadline = ask.within.map(|seconds| Instant::now() + Duration::from_secs(seconds));
-    let (reader, writer, place) = loop {
+    let (reader, writer, taken, place) = loop {
         let session = waited(pool, deadline, ask.told, wr);
         let lease = match inbox.beside(session).await {
             Err(Gone) => return,
@@ -104,6 +109,7 @@ where
                 return;
             }
         };
+        let taken = lease.channel.window_on_read();
         let (reader, writer) = lease.channel.split();
         if ask.told && frame::write(wr, Kind::Sent, &[]).await.is_err() {
             return pool::leave(writer, reader, lease.place);
@@ -120,7 +126,7 @@ where
         }
         // The connection took no request any more, so none went: the next.
         if sent.is_ok() {
-            break (reader, writer, lease.place);
+            break (reader, writer, taken, lease.place);
         }
     };
     if frame::write(wr, Kind::Reply, &frame::ok(serde_json::Map::new())).await.is_err() {
@@ -153,8 +159,9 @@ where
         #[allow(unreachable_code)]
         Ok::<(), Gone>(())
     };
-    let (id, pty) = (writer.id(), ask.pty.is_some());
-    let mut down = Down { pool, id, reader, aside: Backlog::default(), pty, place: &*place };
+    // The window bounds what waits here.
+    let aside = Backlog::with_most(DIRECT_CAP as usize);
+    let mut down = Down { taken, reader, aside, pty: ask.pty.is_some(), place: &*place };
     let ended = tokio::select! {
         _ = up => None,
         ended = down.copy(host, ask.told, wr) => ended,
@@ -213,8 +220,7 @@ where
 
 /// The direction from the command to its client.
 struct Down<'a> {
-    pool: &'a Arc<Pool>,
-    id: podssh_ssh::russh::ChannelId,
+    taken: WindowReader,
     reader: ChannelReadHalf,
     aside: Backlog<ChannelMsg>,
     /// The answer to the pty comes first.
@@ -289,9 +295,12 @@ impl Down<'_> {
                 Some(_) => continue,
             };
             self.give(wr, kind, &data).await?;
-            self.pool.took(self.id, data.len());
+            self.taken.took(data.len());
         }
-        Some(Ended { code: status.unwrap_or(EXIT_FAILURE), signal, ..Ended::default() })
+        // A server that closed the session with no status: ssh gives 255 and
+        // says nothing; a program reads why in `--result`.
+        let why = status.is_none().then(|| Why::new("the session ended with no status", frame::NO_STATUS, "retry"));
+        Some(Ended { code: status.unwrap_or(EXIT_FAILURE), signal, lost: false, why })
     }
 
     /// An end that is podssh's to say: in the last frame, or on the stderr of

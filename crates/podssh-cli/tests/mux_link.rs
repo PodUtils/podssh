@@ -64,8 +64,10 @@ fn a_killed_connection_ends_its_command_and_the_next_one_runs() {
     assert_eq!(k.pid(), pid, "the mux itself lived on");
 }
 
-/// The server's process stands still for 20 s: new commands run beside it,
-/// and the command on it says that it waits, then gives all its output.
+/// The server's process stands still for 20 s: the command on it says that it
+/// waits, then gives all its output, and so does one that was sent before
+/// anybody could see the silence; a command given once it is seen runs beside
+/// them, on another connection.
 #[test]
 fn a_connection_that_stands_still_keeps_its_command() {
     let Some(k) = kit("still", "") else { return };
@@ -74,6 +76,12 @@ fn a_connection_that_stands_still_keeps_its_command() {
     let slow = running(&k, "slow", "for i in 1 2 3 4 5; do echo $i; sleep 4; done; echo end");
     signal(sshd, libc::SIGSTOP);
     let stopped = Instant::now();
+    // A session waits open there, so this one goes out at once, and is never
+    // sent a second time.
+    let early = k.mux(&["exec", "-n", &k.host, "echo early"]).spawn().unwrap();
+    until("the silence is seen", || row(&k)["silent_since"].is_string() || row(&k)["connections"] == 2);
+    eprintln!("the silence was seen after {:?}", stopped.elapsed());
+    assert!(stopped.elapsed() < Duration::from_secs(8), "{:?}", stopped.elapsed());
     let mut beside = 0;
     while stopped.elapsed() < Duration::from_secs(20) {
         let out = k.exec(&["-n", &k.host, "echo beside"], b"");
@@ -86,6 +94,8 @@ fn a_connection_that_stands_still_keeps_its_command() {
     assert_eq!((out.status.code(), text(&out.stdout)), (Some(0), "1\n2\n3\n4\n5\nend\n".into()));
     assert!(text(&out.stderr).contains("no answer from box for"), "{}", text(&out.stderr));
     assert!(beside > 10, "{beside} commands beside it");
+    let early = waited(early, "the early command");
+    assert_eq!((early.status.code(), text(&early.stdout)), (Some(0), "early\n".into()), "{}", text(&early.stderr));
 }
 
 /// A command waits for a machine that is away as long as it takes, or for

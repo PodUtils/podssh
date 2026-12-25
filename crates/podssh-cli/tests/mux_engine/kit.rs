@@ -2,6 +2,9 @@
 //! scratch directory with a home, a key and the server's files, and the runs
 //! of `podssh mux` in it, each with a time limit.
 
+// Each test binary uses a part of it.
+#![allow(dead_code)]
+
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -52,6 +55,20 @@ pub fn kit(name: &str, more: &str) -> Option<Kit> {
 }
 
 impl Kit {
+    /// Put `delay` between this kit's runs and its sshd, each way, with no
+    /// limit of the rate.
+    pub fn far(mut self, delay: Duration) -> Kit {
+        self.port = late(self.port, delay, None);
+        self
+    }
+
+    /// [`far`](Self::far), and `rate` bytes a second each way at most.
+    #[allow(dead_code)]
+    pub fn far_and_slow(mut self, delay: Duration, rate: u32) -> Kit {
+        self.port = late(self.port, delay, Some(rate));
+        self
+    }
+
     pub fn home(&self) -> PathBuf {
         self.dir.join("home")
     }
@@ -88,7 +105,20 @@ impl Kit {
         cmd
     }
 
+    /// `podssh mux WORDS` with no home: the control master of this system.
+    pub fn master(&self, words: &[&str]) -> Command {
+        let mut cmd = self.mux(words);
+        cmd.env_remove("PODSSH_MUX_HOME");
+        cmd
+    }
+
     pub fn start(&self, more: &[&str]) -> Output {
+        let words = self.start_words(more);
+        ran(self.mux(&words.iter().map(String::as_str).collect::<Vec<_>>()), b"")
+    }
+
+    /// The words of a `start`, with the host's block in a file of the kit.
+    pub fn start_words(&self, more: &[&str]) -> Vec<String> {
         let user = crate::live_harness::this_user();
         let config = format!(
             "Host {}\n HostName 127.0.0.1\n Port {}\n User {user}\n IdentityFile {}\n IdentitiesOnly yes\n \
@@ -100,10 +130,8 @@ impl Kit {
         );
         std::fs::write(self.dir.join("config"), config).unwrap();
         let config = self.dir.join("config").display().to_string();
-        let mut words = vec!["start", "--direct", "-F", config.as_str()];
-        words.extend_from_slice(more);
-        words.push(&self.host);
-        ran(self.mux(&words), b"")
+        let words = ["start", "--direct", "-F", config.as_str()];
+        words.iter().chain(more).map(|w| w.to_string()).chain([self.host.clone()]).collect()
     }
 
     /// [`start`](Self::start), which must work.
@@ -207,4 +235,87 @@ pub fn noise(n: usize) -> Vec<u8> {
 /// The JSON object at `path`.
 pub fn object(path: &Path) -> serde_json::Value {
     serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}
+
+/// A command that writes for ever, and leaves its pid in `file`.
+pub fn endless(file: &Path) -> String {
+    format!("echo $$ >{}; exec yes", file.display())
+}
+
+/// The process that [`endless`] became.
+pub fn endless_pid(file: &Path) -> i32 {
+    until("the command runs", || std::fs::read_to_string(file).is_ok_and(|text| text.ends_with('\n')));
+    std::fs::read_to_string(file).unwrap().trim().parse().unwrap()
+}
+
+/// Within `limit`, the process `pid` is gone.
+pub fn gone_within(pid: i32, limit: Duration) -> bool {
+    let deadline = Instant::now() + limit;
+    // SAFETY: signal 0 asks only whether the process is there.
+    while unsafe { libc::kill(pid, 0) } == 0 {
+        if Instant::now() > deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    true
+}
+
+/// How many bytes the process `pid` read in the last second.
+#[cfg(target_os = "linux")]
+pub fn read_in_a_second(pid: i32) -> u64 {
+    let read = || {
+        let io = std::fs::read_to_string(format!("/proc/{pid}/io")).unwrap();
+        io.lines().find_map(|l| l.strip_prefix("rchar: ")).unwrap().parse::<u64>().unwrap()
+    };
+    let before = read();
+    std::thread::sleep(Duration::from_secs(1));
+    read() - before
+}
+#[cfg(not(target_os = "linux"))]
+pub fn read_in_a_second(_: i32) -> u64 {
+    0
+}
+
+/// A port whose connections go to `port`, each byte `delay` late each way, and
+/// `rate` bytes a second.
+fn late(port: u16, delay: Duration, rate: Option<u32>) -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for near in listener.incoming().flatten() {
+            let Ok(far) = std::net::TcpStream::connect(("127.0.0.1", port)) else { continue };
+            for stream in [&near, &far] {
+                stream.set_nodelay(true).unwrap();
+            }
+            one_way(near.try_clone().unwrap(), far.try_clone().unwrap(), delay, rate);
+            one_way(far, near, delay, rate);
+        }
+    });
+    at
+}
+
+fn one_way(mut from: std::net::TcpStream, mut to: std::net::TcpStream, delay: Duration, rate: Option<u32>) {
+    let (queue, queued) = std::sync::mpsc::channel::<(Instant, Vec<u8>)>();
+    std::thread::spawn(move || {
+        let mut buf = vec![0u8; 64 * 1024];
+        // When the last byte before left the narrowest place of the path.
+        let mut left = Instant::now();
+        while let Ok(n @ 1..) = from.read(&mut buf) {
+            left = left.max(Instant::now());
+            left += rate.map_or(Duration::ZERO, |rate| Duration::from_secs_f64(n as f64 / f64::from(rate)));
+            if queue.send((left + delay, buf[..n].to_vec())).is_err() {
+                return;
+            }
+        }
+    });
+    std::thread::spawn(move || {
+        for (at, bytes) in queued {
+            std::thread::sleep(at.saturating_duration_since(Instant::now()));
+            if to.write_all(&bytes).is_err() {
+                return;
+            }
+        }
+        let _ = to.shutdown(std::net::Shutdown::Write);
+    });
 }

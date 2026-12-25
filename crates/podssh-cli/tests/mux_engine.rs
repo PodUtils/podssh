@@ -13,7 +13,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-use kit::{kit, noise, object, ran, text, until, waited};
+use kit::{endless, endless_pid, gone_within, kit, noise, object, ran, read_in_a_second, text, until, waited};
 
 /// Bytes both ways at once, more than each buffer between the ends holds
 /// together, and a command that writes much before it reads: equal bytes,
@@ -88,16 +88,52 @@ fn a_command_keeps_its_streams_and_its_status() {
 fn more_commands_than_sessions_all_run() {
     let Some(k) = kit("many", "MaxSessions 10\nMaxStartups 100\n") else { return };
     k.started(&[]);
-    for round in 0..2 {
-        let children: Vec<_> = (0..28)
+    for round in [28, 40] {
+        let children: Vec<_> = (0..round)
             .map(|n| k.mux(&["exec", "-n", &k.host, &format!("sleep 0.3; echo {n}")]).spawn().unwrap())
             .collect();
         for (n, child) in children.into_iter().enumerate() {
             let out = waited(child, "exec");
-            assert_eq!(text(&out.stdout), format!("{n}\n"), "round {round}: {}", text(&out.stderr));
+            assert_eq!(text(&out.stdout), format!("{n}\n"), "{round} at once: {}", text(&out.stderr));
             assert_eq!((out.status.code(), text(&out.stderr)), (Some(0), String::new()));
         }
     }
+}
+
+/// Far away: a warm command takes one round trip, where one with no session
+/// open ahead takes two, whatever the start of the client costs here; and a
+/// copy down is not held to the window of the start for each round trip.
+#[test]
+fn far_away_a_command_takes_one_round_trip_and_a_copy_fills_the_path() {
+    let Some(k) = kit("far", "") else { return };
+    let round_trip = Duration::from_millis(400);
+    let k = k.far(round_trip / 2);
+    let warm = |ahead: &str| {
+        k.started(&["--ahead", ahead]);
+        std::thread::sleep(round_trip * 3);
+        let mut times: Vec<_> = (0..11)
+            .map(|_| {
+                let begun = Instant::now();
+                assert_eq!(k.exec(&["-n", &k.host, "true"], b"").status.code(), Some(0));
+                begun.elapsed()
+            })
+            .collect();
+        times.sort();
+        times[5]
+    };
+    let two = warm("0");
+    assert_eq!(ran(k.mux(&["stop", &k.host]), b"").status.code(), Some(0));
+    let one = warm("3");
+    eprintln!("a warm true at a round trip of {round_trip:?}: {one:?}, with none open ahead {two:?}");
+    assert!(one >= round_trip && two >= round_trip * 2, "{one:?}, {two:?}");
+    assert!(one + round_trip * 3 / 4 < two, "{one:?}, {two:?}");
+    let begun = Instant::now();
+    let out = k.exec(&["-n", &k.host, "head -c 24000000 /dev/zero"], b"");
+    let took = begun.elapsed();
+    assert_eq!(out.stdout.len(), 24_000_000);
+    let fixed = round_trip.mul_f64(24_000_000.0 / 524_288.0);
+    eprintln!("24 MB down at that round trip: {took:?}; with the window of the start it would be {fixed:?}");
+    assert!(took < fixed.mul_f64(0.7), "{took:?} of {fixed:?}");
 }
 
 /// A server that allows no session at all says so at once.
@@ -193,6 +229,37 @@ fn the_result_says_what_happened() {
     assert_eq!(missing.status.code(), Some(73), "{}", text(&missing.stderr));
 }
 
+/// A reader of `yes` that stops holds its own command and no other: 60 runs
+/// of `true` beside it take what they take alone. Before, its bytes filled
+/// the queue of the one connection and each command stopped with it.
+#[test]
+fn a_reader_that_stops_slows_no_other_command() {
+    let Some(k) = kit("stopped", "") else { return };
+    k.started(&[]);
+    let sixty = || {
+        let mut times: Vec<_> = (0..60)
+            .map(|_| {
+                let begun = Instant::now();
+                let out = k.exec(&["-n", &k.host, "true"], b"");
+                assert_eq!(out.status.code(), Some(0), "{}", text(&out.stderr));
+                begun.elapsed()
+            })
+            .collect();
+        times.sort();
+        times[30]
+    };
+    let alone = sixty();
+    // Nobody reads its stdout.
+    let mut stopped = k.mux(&["exec", "-n", &k.host, "yes"]).spawn().unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    let beside = sixty();
+    let still = stopped.try_wait().unwrap().is_none();
+    stopped.kill().unwrap();
+    stopped.wait().unwrap();
+    assert!(still, "yes ended");
+    assert!(beside < alone * 2 + Duration::from_millis(20), "{alone:?} alone, {beside:?} beside it");
+}
+
 /// A client that is killed takes its command with it, and its session's
 /// place comes back, also after the end of its input.
 #[test]
@@ -210,6 +277,34 @@ fn a_client_that_goes_gives_its_session_back() {
         let out = k.exec(&["-n", &k.host, "echo next"], b"");
         assert_eq!(text(&out.stdout), "next\n", "{}", text(&out.stderr));
     }
+}
+
+/// A client that is killed, and one whose reader of stdout went as `head`
+/// goes: the far command ends within 2 s, or once its time to end is over,
+/// and the connection is quiet.
+#[test]
+fn a_command_that_nobody_reads_ends() {
+    let Some(k) = kit("unread", "") else { return };
+    k.started(&[]);
+    let file = k.dir.join("pid");
+    let mut child = k.mux(&["exec", "-n", &k.host, &endless(&file)]).spawn().unwrap();
+    let far = endless_pid(&file);
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(gone_within(far, Duration::from_secs(2)), "the far command outlived its client");
+    assert!(read_in_a_second(k.pid()) < 100_000, "the connection still carries it");
+    std::fs::remove_file(&file).unwrap();
+    let mut child = k.mux(&["exec", "-n", &k.host, &endless(&file)]).spawn().unwrap();
+    let far = endless_pid(&file);
+    drop(child.stdout.take());
+    let out = waited(child, "exec with no reader");
+    assert!(text(&out.stderr).contains("stdout was closed"), "{}", text(&out.stderr));
+    assert!(gone_within(far, Duration::from_secs(2)), "the far command outlived its reader");
+    assert!(read_in_a_second(k.pid()) < 100_000, "the connection still carries it");
+    // One that ends by itself keeps its status.
+    let mut child = k.mux(&["exec", "-n", &k.host, "seq 100000; exit 4"]).spawn().unwrap();
+    drop(child.stdout.take());
+    assert_eq!(waited(child, "seq").status.code(), Some(4));
 }
 
 /// sshd's own probe of an idle client (`ClientAliveInterval`) goes out on an

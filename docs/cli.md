@@ -8273,11 +8273,16 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   mux are open is read as the limit; another one is said at once (255), and
   nothing is opened ahead for 60 s. The request waits for no answer: the
   pty's request, the command and stdin follow one another, and the end of
-  stdin comes after them.
+  stdin comes after them. The control master of Unix keeps as many open, from
+  the start for `mux start` and `podssh ssh -M -N`, else from its first client
+  on; at the limit it gives the server's refusal, as OpenSSH's client then
+  connects alone.
 - **Both ways at once** (#455): each end of the local stream reads on while
   it writes, so a command that writes and reads much at once does not stop
-  the stream.
-- `exec --result FILE` (a mux of a home, and Windows): one JSON object at
+  the stream. So does the control master (`crates/podssh-ssh/src/mux/mpump.rs`).
+  A client that stops reading stops its own command alone: the channel's
+  window opens as the client takes the bytes (russh patch 23).
+- `exec --result FILE`: one JSON object at
   the end, under another name and then renamed: `schema` (1), `ok`, `sent`
   (false: surely nothing ran), `exit_code` or `signal` of the command,
   `lost` (true: the connection was lost after the command was sent), and

@@ -18,6 +18,7 @@ pub mod connect;
 pub mod endpoint;
 pub mod host_block;
 pub mod over;
+mod russh_open;
 mod session;
 pub mod sessions;
 pub mod upstream;
