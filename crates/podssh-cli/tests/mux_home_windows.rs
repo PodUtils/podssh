@@ -1,5 +1,5 @@
-//! A home of `podssh mux` on Windows with real processes, on the stand-in
-//! engine: named pipes, `LockFileEx`, a pipe that two processes serve in a
+//! A home of `podssh mux` on Windows with real processes, whose machines are
+//! away, as a host of CI has no server for them: named pipes, `LockFileEx`, a pipe that two processes serve in a
 //! take-over, the entry of the sign-in, and a job that ends as a whole. The
 //! same life is tested in full on Linux (`mux_home.rs`, `mux_takeover.rs`).
 #![cfg(windows)]
@@ -33,8 +33,7 @@ impl Lab {
         cmd.args(["mux", "--json", "--home"])
             .arg(&self.0)
             .args(words)
-            .env_remove("PODSSH_LISTEN")
-            .env("PODSSH_MUX_TEST_STUB", "1");
+            .env_remove("PODSSH_LISTEN");
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         cmd
     }
@@ -53,11 +52,13 @@ impl Lab {
         value
     }
 
-    fn all_up(&self) -> Value {
+    /// Once the process of the machines answers for each.
+    fn all_served(&self) -> Value {
         let until = Instant::now() + SOON;
         loop {
             let (_, state) = self.ask(&["status"]);
-            if state["machines"].as_array().unwrap().iter().all(|m| m["state"] == "up") {
+            let served = |m: &Value| m["reason_code"] != "not_running" && m["state"] != "no_answer";
+            if state["machines"].as_array().unwrap().iter().all(served) {
                 return state;
             }
             assert!(Instant::now() < until, "{state}\n{}", self.log());
@@ -69,8 +70,8 @@ impl Lab {
         std::fs::read_to_string(self.0.join("mux.log")).unwrap_or_default()
     }
 
-    fn pid(&self, name: &str) -> u64 {
-        self.home().read_record(Who::Machine(name)).unwrap()["pid"].as_u64().unwrap()
+    fn pid(&self) -> u64 {
+        self.home().read_record(Who::All).unwrap()["pid"].as_u64().unwrap()
     }
 }
 
@@ -86,26 +87,28 @@ impl Drop for Lab {
 #[test]
 fn a_home_lives_and_is_taken_over() {
     let lab = Lab::new("life");
-    lab.good(&["add", "Box One", "--host-key", KEY, "u@h.invalid"]);
-    lab.good(&["add", "two", "--host-key", KEY, "u@h.invalid"]);
+    lab.good(&["add", "Box One", "--host-key", KEY, "--", "--direct", "-F", "none", "-p", "9", "u@127.0.0.1"]);
+    lab.good(&["add", "two", "--host-key", KEY, "--", "--direct", "-F", "none", "-p", "9", "u@127.0.0.1"]);
     assert_eq!(lab.ask(&["add", "BOX ONE", "--host-key", KEY, "u@other"]).0, 78);
     lab.good(&["start", "--all"]);
-    lab.all_up();
-    let (one, two) = (lab.pid("box one"), lab.pid("two"));
+    lab.all_served();
+    let one = lab.pid();
     let ended = Command::new("taskkill").args(["/F", "/PID", &one.to_string()]).output().unwrap();
     assert!(ended.status.success(), "{}", String::from_utf8_lossy(&ended.stdout));
     let until = Instant::now() + SOON;
-    while lab.pid("Box One") == one {
+    while lab.pid() == one {
         assert!(Instant::now() < until, "{}", lab.log());
         std::thread::sleep(Duration::from_millis(100));
     }
-    lab.all_up();
-    assert_eq!(lab.pid("two"), two);
+    lab.all_served();
     lab.good(&["tunnel", "add", "two", "-R", "8022:localhost:22"]);
-    lab.good(&["restart"]);
-    assert_ne!(lab.pid("two"), two);
-    lab.all_up();
-    assert_eq!(lab.good(&["tunnel", "list"])["tunnels"][0]["up"], true, "{}", lab.log());
+    for _ in 0..5 {
+        let old = lab.pid();
+        lab.good(&["restart"]);
+        assert_ne!(lab.pid(), old);
+        lab.all_served();
+    }
+    assert_eq!(lab.good(&["tunnel", "list"])["tunnels"].as_array().unwrap().len(), 1);
     assert_eq!(lab.good(&["stop", "--all"])["was_running"], true);
     assert_eq!(lab.ask(&["status"]).0, 69);
 }
@@ -116,7 +119,7 @@ fn a_home_lives_and_is_taken_over() {
 fn a_home_outlives_the_job_of_its_starter() {
     for breakaway in [true, false] {
         let lab = Lab::new(if breakaway { "leaves" } else { "held" });
-        lab.good(&["add", "one", "--host-key", KEY, "u@h.invalid"]);
+        lab.good(&["add", "one", "--host-key", KEY, "--", "--direct", "-F", "none", "-p", "9", "u@127.0.0.1"]);
         let job = win_job::Job::new(breakaway);
         // In a file of its own: each `cmd` reads its quotes.
         let script = std::env::temp_dir().join(format!("pmh-{:08x}.cmd", rand::random::<u32>()));
@@ -124,13 +127,13 @@ fn a_home_outlives_the_job_of_its_starter() {
         std::fs::write(&script, format!("@\"{}\" mux start --all --home \"{}\"\r\n", start[0], start[1])).unwrap();
         let line = format!("call {}", script.display());
         let mut shell = Command::new("cmd");
-        shell.env("PODSSH_MUX_TEST_STUB", "1").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        shell.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         let mut child = job.run(shell, &line);
         let ended = child.wait().unwrap();
         let _ = std::fs::remove_file(&script);
         assert!(ended.success(), "breakaway {breakaway}: {ended} {}", lab.log());
-        lab.all_up();
-        let pid = lab.pid("one");
+        lab.all_served();
+        let pid = lab.pid();
         // Wine has no WMI: there the home ends with the job, and says so.
         if !breakaway && std::env::var_os("PODSSH_TEST_NO_WMI").is_some() {
             assert!(lab.log().contains("the guard ends with that job"), "{}", lab.log());
@@ -138,8 +141,8 @@ fn a_home_outlives_the_job_of_its_starter() {
         }
         drop(job);
         std::thread::sleep(Duration::from_secs(1));
-        lab.all_up();
-        assert_eq!(lab.pid("one"), pid, "breakaway {breakaway}: {}", lab.log());
+        lab.all_served();
+        assert_eq!(lab.pid(), pid, "breakaway {breakaway}: {}", lab.log());
     }
 }
 
