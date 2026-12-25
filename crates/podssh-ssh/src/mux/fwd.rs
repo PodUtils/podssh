@@ -57,17 +57,14 @@ async fn remote_open(job: &Job<'_>, rid: u32, fwd: &Fwd) -> Message {
         Ok(forward) => forward,
         Err(reason) => return Message::Failure { rid, reason },
     };
-    let Some(table) = crate::remote::destination() else {
+    let Some(table) = crate::remote::of(job.handle()) else {
         return Message::Failure { rid, reason: "the master has no connection to forward on".into() };
     };
-    match crate::remote::open_on_server(job.handle(), &forward).await {
-        Some(at) => {
-            table.lock().unwrap_or_else(|e| e.into_inner()).push(Bound { at: at.clone(), forward: forward.clone() });
-            match (forward.port(), at) {
-                (Some(0), Listening::Port(port)) => Message::RemotePort { rid, port },
-                _ => Message::Ok { rid },
-            }
-        }
+    match crate::remote::take(job.handle(), &table, &forward).await {
+        Some(at) => match (forward.port(), at) {
+            (Some(0), Listening::Port(port)) => Message::RemotePort { rid, port },
+            _ => Message::Ok { rid },
+        },
         None => Message::Failure { rid, reason: crate::remote::refused(&forward) },
     }
 }
@@ -85,7 +82,7 @@ pub(super) async fn close(job: &Job<'_>, rid: u32, fwd: Fwd) -> Message {
 
 async fn remote_close(job: &Job<'_>, fwd: &Fwd) -> Result<(), String> {
     let wanted = remote_forward(fwd)?;
-    let table = crate::remote::destination().ok_or("the master has no connection")?;
+    let table = crate::remote::of(job.handle()).ok_or("the master has no connection")?;
     // The same listening side and target; a port of 0 is the one that the
     // server chose.
     let same = |b: &Bound| match (&b.forward.listen, &wanted.listen) {

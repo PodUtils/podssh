@@ -431,6 +431,7 @@ where
     if let Some(binding) = handle.agent_session_binding() {
         agent.set_binding(binding);
     }
+    crate::remote::keep(&handle, &forwards);
     retry::reached(Phase::Auth);
     let method = auth::authenticate(&mut handle, &user, &hop.host, hop.port, opts, log).await.map_err(|e| match e {
         // A server that ended the connection after too many failures says

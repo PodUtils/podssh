@@ -296,6 +296,33 @@ async fn mux_master_takes_forwards_and_stops_listening() {
     .await;
 }
 
+/// Another connection of the process, made while a forward stands, takes
+/// nothing from the master of the first: its forward is still found.
+#[tokio::test]
+async fn mux_master_finds_its_forward_beside_a_later_connection() {
+    bounded(async {
+        let scratch = Scratch::new("beside");
+        let (client, log) = login().await;
+        let path = scratch.socket();
+        let work = async {
+            let mut c = client::connect(&path).await.expect("a master");
+            let remote = Fwd {
+                kind: FwdKind::Remote,
+                listen_host: String::new(),
+                listen_port: 0,
+                connect_host: "127.0.0.1".into(),
+                connect_port: 22,
+            };
+            assert_eq!(c.forward(remote.clone(), false).await, Ok(Some(CHOSEN)));
+            let _later = login().await;
+            assert_eq!(c.forward(remote, true).await, Ok(None), "cancelled");
+        };
+        let ended = alongside(&client, Some(control(&scratch, Persist::No, None)), &log, work).await;
+        assert!(matches!(ended, Mastered::Done(())));
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn mux_master_ends_at_exit_and_when_idle() {
     bounded(async {
