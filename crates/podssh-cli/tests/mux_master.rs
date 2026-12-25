@@ -71,8 +71,11 @@ fn input_goes_on_while_nobody_reads_the_output() {
         let out = ran(m.run(stock, "cat"), &data);
         assert!(out.stdout == data, "stock {stock}: {}", text(&out.stderr));
         let data = noise(1_000_000);
-        let mut child = m.run(stock, "cat").stdin(Stdio::piped()).spawn().unwrap();
+        let much = "head -c 2000000 /dev/zero; cat";
+        let mut child = m.run(stock, much).stdin(Stdio::piped()).spawn().unwrap();
         let mut stdin = child.stdin.take().unwrap();
+        // By now the output fills each buffer on its way, and stands.
+        std::thread::sleep(Duration::from_secs(1));
         let (done, wrote) = std::sync::mpsc::channel();
         let sent = data.clone();
         std::thread::spawn(move || {
@@ -83,7 +86,11 @@ fn input_goes_on_while_nobody_reads_the_output() {
         let all = wrote.recv_timeout(Duration::from_secs(20));
         let out = waited(child, "cat");
         assert!(all.is_ok(), "stock {stock}: the input stopped with the output");
-        assert!(out.stdout == data, "stock {stock}: {}", text(&out.stderr));
+        assert!(
+            out.stdout.len() == 3_000_000 && out.stdout[2_000_000..] == data,
+            "stock {stock}: {}",
+            text(&out.stderr)
+        );
     }
 }
 
