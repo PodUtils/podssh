@@ -1641,7 +1641,11 @@ impl Session {
                 }
                 if let Some(ref mut enc) = self.common.encrypted {
                     // Reply with CHANNEL_CLOSE per RFC 4254 Section 5.3.
-                    enc.close_from_peer(channel_num)?;
+                    if handler.answers_close(channel_num) {
+                        enc.peer_closed(channel_num)?;
+                    } else {
+                        enc.close_from_peer(channel_num)?;
+                    }
                 }
                 // Forward the close to the channel before removing it, so that
                 // consumers waiting on `Channel::wait()` receive an explicit
@@ -2059,6 +2063,20 @@ impl Session {
                         debug!("handler.signal {channel_num:?} {signal:?}");
                         handler.signal(channel_num, signal, self).await
                     }
+                    "break" => {
+                        let length = map_err!(u32::decode(r))?;
+                        map_err!(ensure_end(r))?;
+                        if let Some(chan) = self.channels.get(&channel_num) {
+                            let _ = chan.send(ChannelMsg::Break { length }).await;
+                        }
+                        debug!("handler.break_request {channel_num:?} {length}");
+                        if handler.break_request(channel_num, length, self).await? {
+                            self.channel_success(channel_num)?;
+                        } else {
+                            self.channel_failure(channel_num)?;
+                        }
+                        Ok(())
+                    }
                     x => {
                         warn!("unknown channel request {x}");
                         self.channel_failure(channel_num)?;
@@ -2306,6 +2324,13 @@ impl Session {
             self.common.config.channel_buffer_size,
             self.sender.reads.clone(),
         );
+        // A window that `Handle::grant_window` opens needs no report of each
+        // read, which would wake the loop for nothing (podssh's patch,
+        // vendor/patches/russh/).
+        channel
+            .read_half
+            .by_reader
+            .store(handler.window_on_read(sender_channel), std::sync::atomic::Ordering::SeqCst);
 
         let pending = PendingChannelOpen {
             recipient_channel: msg.recipient_channel,

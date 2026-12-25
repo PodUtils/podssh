@@ -1,0 +1,123 @@
+diff --git a/src/session.rs b/src/session.rs
+index 3daa838..7f7e085 100644
+--- a/src/session.rs
++++ b/src/session.rs
+@@ -922,7 +922,9 @@ impl Encrypted {
+         if self.write_cursor >= self.write.len() {
+             // If all packets have been written, clear.
+             self.write_cursor = 0;
+-            self.write.clear();
++            if !self.write.is_empty() {
++                writer.staged_emptied(&mut self.write);
++            }
+         }
+ 
+         if self.kex.skip_exchange() {
+diff --git a/src/sshbuffer.rs b/src/sshbuffer.rs
+index 349049f..b8cff30 100644
+--- a/src/sshbuffer.rs
++++ b/src/sshbuffer.rs
+@@ -53,6 +53,54 @@ impl SshId {
+     }
+ }
+ 
++/// When the room of an output buffer was last of use (podssh's patch): a
++/// busy connection keeps its room, so that no packet asks the allocator, and
++/// a resting one gives it back with its next small packet, such as a
++/// keepalive. A client that holds many connections has a buffer of a whole
++/// window for each else.
++#[derive(Debug, Default)]
++struct Slack(Option<russh_util::time::Instant>);
++
++impl Slack {
++    /// The room that is always kept.
++    const KEEP: usize = 64 * 1024;
++    /// How long a larger room stays unused before it is given back.
++    const AFTER: std::time::Duration = std::time::Duration::from_secs(1);
++
++    /// Each byte of `buffer` went out.
++    fn emptied(&mut self, buffer: &mut Vec<u8>) {
++        let used = buffer.len();
++        buffer.clear();
++        if buffer.capacity() <= Self::KEEP {
++            return;
++        }
++        let now = russh_util::time::Instant::now();
++        match self.0 {
++            Some(last) if used <= Self::KEEP => {
++                if now.duration_since(last) >= Self::AFTER {
++                    *buffer = Vec::new();
++                    self.0 = None;
++                }
++            }
++            _ => self.0 = Some(now),
++        }
++    }
++}
++
++#[test]
++fn a_large_output_buffer_is_given_back_once_it_is_not_used() {
++    let mut slack = Slack::default();
++    let mut buffer = vec![1u8; 4 << 20];
++    slack.emptied(&mut buffer);
++    buffer.extend_from_slice(b"small");
++    slack.emptied(&mut buffer);
++    assert!(buffer.is_empty() && buffer.capacity() >= 4 << 20, "it may be used again soon");
++    slack.0 = slack.0.map(|at| at - Slack::AFTER);
++    buffer.extend_from_slice(b"small");
++    slack.emptied(&mut buffer);
++    assert_eq!(buffer.capacity(), 0);
++}
++
+ #[test]
+ fn test_ssh_id() {
+     let mut buffer = Vec::new();
+@@ -400,6 +448,9 @@ pub(crate) struct PacketWriter {
+     /// The bytes at the front of the buffer that a write took already, so
+     /// that a loop can read while the rest waits (podssh's patch).
+     sent: usize,
++    slack: Slack,
++    /// Of the packets that a session stages before they are sealed.
++    staged: Slack,
+     /// False after a write, until the stream's flush completed.
+     flushed: bool,
+ }
+@@ -440,6 +491,8 @@ impl PacketWriter {
+             packet_buffer: Vec::new(),
+             write_buffer: SSHBuffer::new(),
+             sent: 0,
++            slack: Slack::default(),
++            staged: Slack::default(),
+             flushed: true,
+         }
+     }
+@@ -631,7 +684,7 @@ impl PacketWriter {
+     pub async fn flush_into<W: AsyncWrite + Unpin>(&mut self, w: &mut W) -> std::io::Result<()> {
+         if self.unwritten() > 0 {
+             w.write_all(&self.write_buffer.buffer[self.sent..]).await?;
+-            self.write_buffer.buffer.clear();
++            self.slack.emptied(&mut self.write_buffer.buffer);
+             self.sent = 0;
+             self.flushed = false;
+         }
+@@ -642,6 +695,11 @@ impl PacketWriter {
+         Ok(())
+     }
+ 
++    /// The staged packets of a session went out (podssh's patch).
++    pub(crate) fn staged_emptied(&mut self, staged: &mut Vec<u8>) {
++        self.staged.emptied(staged);
++    }
++
+     /// The bytes that wait for the stream (podssh's patch).
+     pub fn unwritten(&self) -> usize {
+         self.write_buffer.buffer.len() - self.sent
+@@ -657,7 +715,7 @@ impl PacketWriter {
+         self.sent += n;
+         self.flushed = false;
+         if self.sent >= self.write_buffer.buffer.len() {
+-            self.write_buffer.buffer.clear();
++            self.slack.emptied(&mut self.write_buffer.buffer);
+             self.sent = 0;
+         }
+     }

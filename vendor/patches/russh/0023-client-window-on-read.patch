@@ -228,6 +228,24 @@ index 22d79d7..0beb8bd 100644
  
  mod parsing;
  mod session;
+diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
+index 6fb5dba..fc54e2c 100644
+--- a/src/server/encrypted.rs
++++ b/src/server/encrypted.rs
+@@ -2300,6 +2300,13 @@ impl Session {
+             self.common.config.channel_buffer_size,
+             self.sender.reads.clone(),
+         );
++        // A window that `Handle::grant_window` opens needs no report of each
++        // read, which would wake the loop for nothing (podssh's patch,
++        // vendor/patches/russh/).
++        channel
++            .read_half
++            .by_reader
++            .store(handler.window_on_read(sender_channel), std::sync::atomic::Ordering::SeqCst);
+ 
+         let pending = PendingChannelOpen {
+             recipient_channel: msg.recipient_channel,
 diff --git a/src/server/session.rs b/src/server/session.rs
 index 42a3afb..d863706 100644
 --- a/src/server/session.rs

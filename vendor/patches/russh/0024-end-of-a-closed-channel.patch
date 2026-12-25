@@ -1,9 +1,9 @@
 diff --git a/src/client/closed.rs b/src/client/closed.rs
 new file mode 100644
-index 0000000..ac7a932
+index 0000000..4e36836
 --- /dev/null
 +++ b/src/client/closed.rs
-@@ -0,0 +1,76 @@
+@@ -0,0 +1,100 @@
 +//! A channel that this side closed: its reader hears the end once the peer
 +//! answered the close, at the client and at the server. Before podssh's
 +//! patch (vendor/patches/russh/) the answer was passed over, as the channel
@@ -80,6 +80,30 @@ index 0000000..ac7a932
 +    let _near = handle.channel_open_session().await.unwrap();
 +    assert!(ends(given.recv().await.unwrap()).await, "the server closed it");
 +}
++
++/// A connection that stays and closes thousands of channels first keeps
++/// nothing of them, neither in the count nor in the table of queues.
++#[tokio::test]
++async fn nothing_stays_of_ten_thousand_channels_that_this_side_closed_first() {
++    use super::tests::{TestHandler, keyboard_interactive_session};
++
++    let (mut session, _sender, _replies) = keyboard_interactive_session();
++    session.common.encrypted.as_mut().unwrap().state = crate::session::EncryptedState::Authenticated;
++    for _ in 0..10_000 {
++        let enc = session.common.encrypted.as_mut().unwrap();
++        let id = enc.new_channel(1024, 1024);
++        enc.channels.get_mut(&id).unwrap().confirmed = true;
++        let (queue, _reader) = crate::channels::queue(1);
++        session.channels.insert(id, crate::channels::ChannelRef::new(queue));
++        session.close(id).unwrap();
++        let mut answer = vec![crate::msg::CHANNEL_CLOSE];
++        answer.extend_from_slice(&u32::from(id).to_be_bytes());
++        session.process_packet(&mut TestHandler, &answer).await.unwrap();
++        session.common.encrypted.as_mut().unwrap().write.clear();
++    }
++    let counted = session.common.encrypted.as_ref().unwrap().channels.len();
++    assert_eq!((counted, session.channels.len()), (0, 0));
++}
 diff --git a/src/client/encrypted.rs b/src/client/encrypted.rs
 index 232e29c..be4c4e2 100644
 --- a/src/client/encrypted.rs
@@ -117,7 +141,7 @@ index 92a6714..7186b92 100644
  ///
  /// It is in charge of multiplexing and keeping track of various channels
 diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
-index 6fb5dba..f5214fe 100644
+index fc54e2c..844154d 100644
 --- a/src/server/encrypted.rs
 +++ b/src/server/encrypted.rs
 @@ -1631,6 +1631,12 @@ impl Session {

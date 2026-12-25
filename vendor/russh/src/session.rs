@@ -338,6 +338,20 @@ impl Encrypted {
         Ok(())
     }
 
+    /// The peer closed `channel`, and the answer is the handler's (podssh's
+    /// patch, vendor/patches/russh/). Data that waits for the peer's window
+    /// goes to nobody; a close of ours that waited behind it goes now.
+    pub(crate) fn peer_closed(&mut self, channel: ChannelId) -> Result<(), crate::Error> {
+        let Some(params) = self.channels.get_mut(&channel) else {
+            return Ok(());
+        };
+        params.pending_data.clear();
+        if params.pending_close {
+            return self.close_from_peer(channel);
+        }
+        Ok(())
+    }
+
     pub(crate) fn close_from_peer(&mut self, channel: ChannelId) -> Result<(), crate::Error> {
         self.byte(channel, msg::CHANNEL_CLOSE)?;
         self.channels.remove(&channel);
@@ -908,7 +922,9 @@ impl Encrypted {
         if self.write_cursor >= self.write.len() {
             // If all packets have been written, clear.
             self.write_cursor = 0;
-            self.write.clear();
+            if !self.write.is_empty() {
+                writer.staged_emptied(&mut self.write);
+            }
         }
 
         if self.kex.skip_exchange() {

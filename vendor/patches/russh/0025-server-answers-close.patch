@@ -1,0 +1,141 @@
+diff --git a/src/client/closed.rs b/src/client/closed.rs
+index 4e36836..0cc37f1 100644
+--- a/src/client/closed.rs
++++ b/src/client/closed.rs
+@@ -24,12 +24,17 @@ impl client::Handler for Near {
+     }
+ }
+ 
+-/// Lets anyone in, and gives each session channel to the test.
+-struct Far(mpsc::UnboundedSender<Channel<server::Msg>>);
++/// Lets anyone in, and gives each session channel to the test; whether it
++/// answers a close itself.
++struct Far(mpsc::UnboundedSender<Channel<server::Msg>>, bool);
+ 
+ impl server::Handler for Far {
+     type Error = crate::Error;
+ 
++    fn answers_close(&mut self, _channel: crate::ChannelId) -> bool {
++        self.1
++    }
++
+     async fn auth_none(&mut self, _user: &str) -> Result<server::Auth, Self::Error> {
+         Ok(server::Auth::Accept)
+     }
+@@ -56,23 +61,41 @@ where
+     tokio::time::timeout(Duration::from_secs(3), read).await.is_ok()
+ }
+ 
+-#[tokio::test]
+-async fn the_reader_of_a_channel_that_this_side_closed_hears_its_end() {
++type Given = mpsc::UnboundedReceiver<Channel<server::Msg>>;
++
++/// A client logged in to a server that answers a close itself or not, and
++/// the channels that the server is given.
++async fn both(answers: bool) -> (client::Handle<Near>, Given) {
+     let (near, far) = tokio::io::duplex(1 << 16);
+-    let (give, mut given) = mpsc::unbounded_channel();
++    let (give, given) = mpsc::unbounded_channel();
+     let config = server::Config {
+         keys: vec![PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap()],
+         ..Default::default()
+     };
+-    tokio::spawn(async move { server::run_stream(Arc::new(config), far, Far(give)).await.unwrap().await });
++    tokio::spawn(async move { server::run_stream(Arc::new(config), far, Far(give, answers)).await.unwrap().await });
+     let mut handle = client::connect_stream(Arc::default(), near, Near).await.unwrap();
+     assert!(handle.authenticate_none("anyone").await.unwrap().success());
++    (handle, given)
++}
+ 
+-    let near = handle.channel_open_session().await.unwrap();
+-    let _far = given.recv().await.unwrap();
+-    assert!(ends(near).await, "the client closed it");
+-    let _near = handle.channel_open_session().await.unwrap();
+-    assert!(ends(given.recv().await.unwrap()).await, "the server closed it");
++#[tokio::test]
++async fn the_reader_of_a_channel_that_this_side_closed_hears_its_end() {
++    for answers in [false, true] {
++        let (handle, mut given) = both(answers).await;
++        let near = handle.channel_open_session().await.unwrap();
++        let mut far = given.recv().await.unwrap();
++        // A server that answers itself closes once its reader heard of it.
++        tokio::spawn(async move {
++            while let Some(message) = far.wait().await {
++                if matches!(message, crate::ChannelMsg::Close) {
++                    let _ = far.close().await;
++                }
++            }
++        });
++        assert!(ends(near).await, "the client closed it, {answers}");
++        let _near = handle.channel_open_session().await.unwrap();
++        assert!(ends(given.recv().await.unwrap()).await, "the server closed it, {answers}");
++    }
+ }
+ 
+ /// A connection that stays and closes thousands of channels first keeps
+diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
+index 844154d..ae49fd4 100644
+--- a/src/server/encrypted.rs
++++ b/src/server/encrypted.rs
+@@ -1641,7 +1641,11 @@ impl Session {
+                 }
+                 if let Some(ref mut enc) = self.common.encrypted {
+                     // Reply with CHANNEL_CLOSE per RFC 4254 Section 5.3.
+-                    enc.close_from_peer(channel_num)?;
++                    if handler.answers_close(channel_num) {
++                        enc.peer_closed(channel_num)?;
++                    } else {
++                        enc.close_from_peer(channel_num)?;
++                    }
+                 }
+                 // Forward the close to the channel before removing it, so that
+                 // consumers waiting on `Channel::wait()` receive an explicit
+diff --git a/src/server/mod.rs b/src/server/mod.rs
+index 2c5cfc4..c63ab33 100644
+--- a/src/server/mod.rs
++++ b/src/server/mod.rs
+@@ -511,6 +511,19 @@ pub trait Handler: Sized {
+         async { Ok(None) }
+     }
+ 
++    /// Whether this handler answers the client's close of `channel` itself,
++    /// by a close of its own (podssh's patch, vendor/patches/russh/). The
++    /// default, false, answers at once, and what is sent after it is lost.
++    /// A client can close a session before the exit status came: OpenSSH's
++    /// does so for a shared connection once each side sent its EOF, and its
++    /// server sends the status then, and the close last. A handler that says
++    /// true must close each such channel, and send no data on it after the
++    /// client's close.
++    #[allow(unused_variables)]
++    fn answers_close(&mut self, channel: ChannelId) -> bool {
++        false
++    }
++
+     /// Called when the client closes a channel.
+     #[allow(unused_variables)]
+     fn channel_close(
+diff --git a/src/session.rs b/src/session.rs
+index 6a2e3a5..3daa838 100644
+--- a/src/session.rs
++++ b/src/session.rs
+@@ -338,6 +338,20 @@ impl Encrypted {
+         Ok(())
+     }
+ 
++    /// The peer closed `channel`, and the answer is the handler's (podssh's
++    /// patch, vendor/patches/russh/). Data that waits for the peer's window
++    /// goes to nobody; a close of ours that waited behind it goes now.
++    pub(crate) fn peer_closed(&mut self, channel: ChannelId) -> Result<(), crate::Error> {
++        let Some(params) = self.channels.get_mut(&channel) else {
++            return Ok(());
++        };
++        params.pending_data.clear();
++        if params.pending_close {
++            return self.close_from_peer(channel);
++        }
++        Ok(())
++    }
++
+     pub(crate) fn close_from_peer(&mut self, channel: ChannelId) -> Result<(), crate::Error> {
+         self.byte(channel, msg::CHANNEL_CLOSE)?;
+         self.channels.remove(&channel);
