@@ -127,6 +127,8 @@ pub(crate) struct Settings {
     pub dial_limit: Duration,
     /// How long a connection may give no answer before it is ended.
     pub silent_limit: Duration,
+    /// One connection, and no other after it.
+    pub once: bool,
     /// Where the jitter of this machine starts.
     pub seed: u64,
     /// The clock of the state's times, which also tells that the PC slept.
@@ -139,6 +141,7 @@ impl Settings {
             name: name.into(),
             dial_limit: Duration::from_secs(240),
             silent_limit: Duration::from_secs(600),
+            once: false,
             seed: rand::random(),
             wall: Arc::new(SystemTime::now),
         }
@@ -153,9 +156,11 @@ const SAY_EVERY: Duration = Duration::from_secs(5);
 /// What the task that owns the connections is asked.
 enum Ask<D> {
     Change { dialer: D, drop_now: bool },
+    Set(Settings),
     Kick,
     Woke,
     Retire,
+    End,
 }
 
 /// What new work finds, and how many changes were done by then.
@@ -233,6 +238,19 @@ impl<D: Dialer> Link<D> {
         }
     }
 
+    /// Whether new work gets `conn` now.
+    pub(crate) fn serves(&self, conn: &Arc<D::Conn>) -> bool {
+        let now = self.offer.borrow();
+        let current = now.changes == self.changes.load(Ordering::SeqCst);
+        current && matches!(&now.offer, Offer::Ready(door) if door.is_of(conn))
+    }
+
+    /// Until new work does not get `conn` any more.
+    pub(crate) async fn moved(&self, conn: &Arc<D::Conn>) {
+        let mut offer = self.offer.clone();
+        while self.serves(conn) && offer.changed().await.is_ok() {}
+    }
+
     fn waits(&self, started: Instant) -> String {
         format!("waiting for {}, {} s: {}", self.name, started.elapsed().as_secs(), self.why())
     }
@@ -262,6 +280,11 @@ impl<D: Dialer> Link<D> {
         self.ask(Ask::Change { dialer, drop_now });
     }
 
+    /// Other limits from now on, for the connections that exist too.
+    pub(crate) fn set(&self, settings: Settings) {
+        self.ask(Ask::Set(settings));
+    }
+
     /// Try now what waits for its time.
     pub(crate) fn kick(&self) {
         self.ask(Ask::Kick);
@@ -278,7 +301,14 @@ impl<D: Dialer> Link<D> {
         self.ask(Ask::Retire);
     }
 
-    /// The task ends only after this handle is gone, so nothing is lost here.
+    /// End each connection, with a moment for the goodbye.
+    pub(crate) async fn end(&self) {
+        self.ask(Ask::End);
+        let mut state = self.state.clone();
+        while state.changed().await.is_ok() {}
+    }
+
+    /// After [`Link::end`] nobody hears it, and nothing is left to do.
     fn ask(&self, ask: Ask<D>) {
         let _ = self.asks.send(ask);
     }

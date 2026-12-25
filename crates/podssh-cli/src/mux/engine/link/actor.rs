@@ -25,6 +25,9 @@ const JUMP: Duration = Duration::from_secs(5);
 /// a connection that is slow again and again makes no storm of logins.
 const APART: Duration = Duration::from_secs(10);
 
+/// How long the end of the link waits for the ends of its connections.
+const GOODBYES: Duration = Duration::from_secs(1);
+
 /// What a dial is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Wish {
@@ -123,8 +126,8 @@ impl<D: Dialer> Actor<D> {
             tokio::select! {
                 biased;
                 ask = asked.recv() => match ask {
+                    Some(Ask::End) | None => break,
                     Some(ask) => self.asked(ask),
-                    None => break,
                 },
                 Some(event) = self.happened.recv() => self.happened(event),
                 stepped = Self::dialing(&mut self.dial) => self.stepped(stepped),
@@ -138,9 +141,14 @@ impl<D: Dialer> Actor<D> {
             }
         }
         self.dial = None;
-        for held in self.held.drain(..) {
-            held.end();
-        }
+        // The state stays open until each has said goodbye.
+        let ending: Vec<_> = self.held.drain(..).map(|held| (held.conn.clone(), held.end()).0).collect();
+        let goodbyes = async {
+            for conn in &ending {
+                conn.closed().await;
+            }
+        };
+        let _ = tokio::time::timeout(GOODBYES, goodbyes).await;
     }
 
     /// The next step of the dial; never, with none.
@@ -173,12 +181,15 @@ impl<D: Dialer> Actor<D> {
                     self.held.drain(..).for_each(Held::end);
                 }
             }
+            Ask::Set(settings) => self.settings = settings,
             Ask::Kick => self.pace.now(now),
             Ask::Woke => self.woke(),
             Ask::Retire => {
                 self.retiring = true;
                 self.dial = None;
             }
+            // The loop takes it.
+            Ask::End => {}
         }
     }
 
@@ -360,7 +371,7 @@ impl<D: Dialer> Actor<D> {
 
     /// What a dial is needed for now, whether or not one runs.
     fn wish(&self, now: Instant) -> Option<Wish> {
-        if self.retiring || self.held.len() >= MOST {
+        if self.retiring || self.over() || self.held.len() >= MOST {
             return None;
         }
         match self.serving() {
@@ -369,6 +380,11 @@ impl<D: Dialer> Actor<D> {
             None if self.held.iter().any(|h| !h.stale && h.silence.is_none()) => None,
             None => (self.pace.next() <= now).then_some(Wish::Serve),
         }
+    }
+
+    /// The one connection of [`Settings::once`] was made.
+    fn over(&self) -> bool {
+        self.settings.once && self.generation > 0
     }
 
     fn start(&mut self, wish: Wish) {
@@ -448,7 +464,7 @@ impl<D: Dialer> Actor<D> {
             }
             _ => (failure.map(|f| f.code), failure.map(|f| f.text.clone())),
         };
-        let waits = !self.retiring && self.dial.is_none() && !matches!(phase, Phase::Up);
+        let waits = !self.retiring && !self.over() && self.dial.is_none() && !matches!(phase, Phase::Up);
         let ms = |d: Duration| u64::try_from(d.as_millis()).unwrap_or(u64::MAX);
         let (took, retry_at) = (chosen.map(|h| h.took).unwrap_or_default(), waits.then(|| self.pace.next()));
         let state = State {
