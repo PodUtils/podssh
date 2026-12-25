@@ -123,8 +123,6 @@ def far(exe):
 
 
 if __name__ == "__main__":
-    if "--out" in sys.argv:
-        sys.stdout = sys.stderr = open(sys.argv[sys.argv.index("--out") + 1], "w")
     if "--far" in sys.argv:
         far(sys.argv[1])
     else:

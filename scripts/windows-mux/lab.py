@@ -49,8 +49,13 @@ class Run:
 class Lab:
     def __init__(self, exe, name="t"):
         self.dir = tempfile.mkdtemp(prefix="podssh-lab-%s-" % name, dir=os.environ.get("PODSSH_TEST_DIR")).replace("\\", "/")
+        free, least = shutil.disk_usage(self.dir).free / 1e9, float(os.environ.get("PODSSH_TEST_FREE_GB", "10"))
+        if free < least:  # a full disk gives short files and strange ends
+            os.rmdir(self.dir)
+            raise SystemExit("only %.0f GB are free, less than %.0f (PODSSH_TEST_FREE_GB)" % (free, least))
         self.exe = "%s/podssh-%s.exe" % (self.dir, os.path.basename(self.dir)[-8:])
         shutil.copyfile(exe, self.exe)
+        shutil.copyfile(HERE + "/dial.py", self.dir + "/dial.py")
         self.home = self.dir + "/home"
         self.dials, self.mode_file = self.dir + "/dials.log", self.dir + "/mode"
         self.user = os.environ.get("USERNAME", "agent")
@@ -120,7 +125,7 @@ class Lab:
 
     def start_args(self, host, extra=()):
         proxy = 'ProxyCommand=exec:"%s" -I -S "%s/dial.py" 127.0.0.1 %d "%s" "%s"' % (
-            sys.executable.replace("\\", "/"), HERE.replace("\\", "/"), self.port, self.dials, self.mode_file)
+            sys.executable.replace("\\", "/"), self.dir, self.port, self.dials, self.mode_file)
         return [self.exe, "mux", "start", "--home", self.home, "-F", "none", "-i", self.dir + "/key",
                 "-o", "BatchMode=yes", "-o", proxy, "-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=none",
                 "-o", 'UserKnownHostsFile="%s/pins"' % self.dir, "-o", "HostKeyAlias=lab", *extra, host]
@@ -268,7 +273,9 @@ class Report:
 def main(name, body, limit):
     """Run `body(lab, report)` within `limit` seconds: `python NAME.py PODSSH.EXE [--keep]`."""
     if len(sys.argv) < 2:
-        raise SystemExit("usage: python %s.py PODSSH.EXE [--keep]" % name)
+        raise SystemExit("usage: python %s.py PODSSH.EXE [--keep] [--out FILE]" % name)
+    if "--out" in sys.argv:  # pythonw has no output
+        sys.stdout = sys.stderr = open(sys.argv[sys.argv.index("--out") + 1], "w")
     report = Report(name)
     lab = Lab(sys.argv[1], name)
 
