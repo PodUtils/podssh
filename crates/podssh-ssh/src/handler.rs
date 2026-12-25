@@ -53,6 +53,8 @@ pub struct Client {
     /// The forwards of `-R` that the server took: a `forwarded-tcpip`
     /// channel is accepted for these only.
     forwards: crate::remote::Table,
+    /// The listeners of a warm connection: the destination's alone.
+    listeners: Option<Arc<crate::warm::listeners::Listeners>>,
     /// The agent that this server may use (`-A`): an agent channel is
     /// accepted only when it is on, which it is for the destination alone.
     agent: Forward,
@@ -83,6 +85,7 @@ impl Client {
             refusal: Arc::new(Mutex::new(None)),
             disconnect: Arc::new(Mutex::new(None)),
             forwards: Arc::new(Mutex::new(Vec::new())),
+            listeners: None,
             agent: Forward::new(Agent::Off),
             x11: None,
             limits: crate::algorithms::HostLimits::default(),
@@ -135,6 +138,12 @@ impl Client {
     /// with `-X` or `-Y`.
     pub fn forwarding_x11(mut self, x11: Option<crate::x11::Forward>) -> Self {
         self.x11 = x11;
+        self
+    }
+
+    /// Give the connections that `listeners` asked the server for to them.
+    pub fn listening(mut self, listeners: Option<Arc<crate::warm::listeners::Listeners>>) -> Self {
+        self.listeners = listeners;
         self
     }
 
@@ -228,6 +237,9 @@ impl Handler for Client {
     // A refused request carries no reason on the wire; a server that has
     // one (podssh serve) sends it as a debug message to show (T-1234).
     async fn server_debug(&mut self, always_display: bool, message: &str) -> Result<(), Self::Error> {
+        if let Some(listeners) = &self.listeners {
+            listeners.server_said(message);
+        }
         if let Some(text) = always_display.then(|| crate::refusal::clean(message)).flatten() {
             self.log.verbose(&format!("the server said: {text}"));
             crate::remote::debugged(&self.forwards, text);
@@ -260,8 +272,8 @@ impl Handler for Client {
         channel: Channel<Msg>,
         connected_address: &str,
         connected_port: u32,
-        _originator_address: &str,
-        _originator_port: u32,
+        originator_address: &str,
+        originator_port: u32,
         reply: ChannelOpenHandle,
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
@@ -272,7 +284,16 @@ impl Handler for Client {
                 reply.accept().await;
                 tokio::spawn(crate::remote::join(channel, forward, self.log.clone()));
             }
-            None => self.unasked("forwarded-tcpip", reply).await,
+            None => {
+                let (at, from) = ((connected_address, connected_port), (originator_address, originator_port));
+                let left = match &self.listeners {
+                    Some(listeners) => listeners.arrived(channel, at, from, reply),
+                    None => Some(reply),
+                };
+                if let Some(reply) = left {
+                    self.unasked("forwarded-tcpip", reply).await;
+                }
+            }
         }
         Ok(())
     }
@@ -291,7 +312,15 @@ impl Handler for Client {
                 reply.accept().await;
                 tokio::spawn(crate::remote::join(channel, forward, self.log.clone()));
             }
-            None => self.unasked("forwarded-streamlocal@openssh.com", reply).await,
+            None => {
+                let left = match &self.listeners {
+                    Some(listeners) => listeners.arrived_path(channel, socket_path, reply),
+                    None => Some(reply),
+                };
+                if let Some(reply) = left {
+                    self.unasked("forwarded-streamlocal@openssh.com", reply).await;
+                }
+            }
         }
         Ok(())
     }

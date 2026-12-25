@@ -375,6 +375,7 @@ where
     // The policy judges the destination alone, as -A and -X serve it alone.
     let judge = if is_destination { opts.algorithm_policy.clone() } else { None };
     let client = client.judging(judge.clone());
+    let client = client.listening(is_destination.then(|| crate::outcome::here().listeners()));
     // What the handshake sees, for its line when it does not finish (T-588).
     let record = Record::default();
     let client = client.recording(record.clone());
