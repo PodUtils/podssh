@@ -6,9 +6,9 @@ use serde_json::{json, Map};
 use super::answer::{Done, Fail, Said};
 use super::client;
 use super::place::{self, Home, Who};
-use super::registry::{check_key, same, Machine, Registry, Settings};
+use super::registry::{check_key, same, Machine, Processes, Registry, Settings};
 use super::status::{self, MachineStatus};
-use super::{tunnel, HomeFlags};
+use super::HomeFlags;
 use crate::exitmap::sysexits::EX_UNAVAILABLE;
 use crate::ssh::control::Persist;
 
@@ -109,22 +109,18 @@ pub async fn add(home: &Home, flags: &HomeFlags, ahead: Option<u32>, name: &str,
         settings: settings(flags, ahead, Settings::default())?,
         other: Map::new(),
     };
-    let names = Registry::change(home, |registry| {
+    let registry = Registry::change(home, |registry| {
         // The same call again is no fault.
         if !registry.machines.contains(&machine) {
             let own: Vec<&str> = std::iter::once(name).chain(machine.aliases.iter().map(String::as_str)).collect();
             registry.check_free(&own, None)?;
             registry.machines.push(machine);
         }
-        Ok(names(registry))
+        Ok(registry.clone())
     })?;
     place::remove(&home.off(name));
-    let applied = client::tell_guard(home, &names).await?;
+    let applied = client::tell(home, &registry).await?;
     Ok(said.done(json!({"applied": applied}), &changed(name, "added", applied)))
-}
-
-fn names(registry: &Registry) -> Vec<String> {
-    registry.machines.iter().map(|m| m.name.clone()).collect()
 }
 
 fn changed(name: &str, what: &str, applied: bool) -> String {
@@ -163,32 +159,29 @@ pub async fn change(home: &Home, flags: &HomeFlags, ahead: Option<u32>, name: &s
         }
         Ok(machine.name.clone())
     })?;
-    // Its own process alone: the others do not even hear of it.
-    let applied = tunnel::tell(home, &name).await?;
+    // The process sees which entry differs, and touches no other machine.
+    let applied = client::tell(home, &Registry::load(home)?).await?;
     Ok(said.done(json!({"applied": applied}), &changed(&name, "changed", applied)))
 }
 
 pub async fn remove(home: &Home, name: &str, said: &mut Said<'_>) -> Done<i32> {
-    let name = Registry::change(home, |registry| {
+    let (name, registry) = Registry::change(home, |registry| {
         let at = registry.at(name)?;
         let machine = registry.machines.remove(at);
         registry.tunnels.retain(|t| !same(&t.machine, &machine.name));
-        Ok(machine.name)
+        Ok((machine.name, registry.clone()))
     })?;
-    let ran = home.held(Who::Machine(&name));
-    if ran {
-        // The guard first: it must not start again what is stopped here.
-        let _ = client::tell_guard(home, std::slice::from_ref(&name)).await?;
-        stop_named(home, &name).await?;
-    }
-    for file in [home.record(Who::Machine(&name)), home.off(&name), home.why(&name)] {
+    let ran = client::tell(home, &registry).await?;
+    stop_own(home, &name).await?;
+    for file in [home.record(Who::Machine(&name)), home.off(&name), home.why(Who::Machine(&name))] {
         place::remove(&file);
     }
     Ok(said.done(json!({"applied": ran}), &format!("{name} is removed")))
 }
 
-async fn stop_named(home: &Home, name: &str) -> Done<()> {
-    let left = super::guard::stop_all(home, &[name.to_string()], || 0).await;
+/// Wait for the end of the machine's own process, where it has one.
+async fn stop_own(home: &Home, name: &str) -> Done<()> {
+    let left = super::guard::stop_all(home, &[Some(name.to_string())], || 0).await;
     if left.is_empty() {
         Ok(())
     } else {
@@ -196,16 +189,26 @@ async fn stop_named(home: &Home, name: &str) -> Done<()> {
     }
 }
 
-/// `start --all`, or `start NAME`.
-pub async fn start(home: &Home, name: Option<&str>, said: &mut Said<'_>) -> Done<i32> {
-    let registry = Registry::load(home)?;
+/// `start --all [--processes one|each]`, or `start NAME`.
+pub async fn start(home: &Home, flags: &HomeFlags, name: Option<&str>, said: &mut Said<'_>) -> Done<i32> {
+    let registry = Registry::change(home, |registry| {
+        registry.processes = match flags.processes.as_deref() {
+            None => registry.processes,
+            Some("one") => Processes::One,
+            Some("each") => Processes::Each,
+            Some(other) => return Err(Fail::usage(format!("--processes {other}: one or each"))),
+        };
+        Ok(registry.clone())
+    })?;
     match name {
         Some(name) => place::remove(&home.off(&registry.find(name).ok_or_else(|| Fail::no_machine(name))?.name)),
         None => registry.machines.iter().for_each(|m| place::remove(&home.off(&m.name))),
     }
     place::remove(&home.stopped());
     let new = client::ensure_guard(home).await?;
-    let _ = client::tell_guard(home, &names(&registry)).await?;
+    if !new {
+        client::tell(home, &registry).await?;
+    }
     let line = if new { "started" } else { "runs already" };
     Ok(said.done(json!({"running": true}), &format!("{line}: {}", home.dir.display())))
 }
@@ -215,36 +218,38 @@ pub async fn stop(home: &Home, name: Option<&str>, said: &mut Said<'_>) -> Done<
     // A damaged registry must not keep a home running.
     let registry = Registry::load(home);
     let Some(name) = name else {
-        let ran = client::stop(home, &registry.map(|r| names(&r)).unwrap_or_default()).await?;
+        let ran = client::stop(home, &registry.map(|r| r.names()).unwrap_or_default()).await?;
         let line = if ran { "stopped" } else { "nothing ran" };
         return Ok(said.done(json!({"was_running": ran}), line));
     };
     let registry = registry?;
     let name = registry.find(name).ok_or_else(|| Fail::no_machine(name))?.name.clone();
-    let ran = home.held(Who::Machine(&name));
+    let ran = !home.off(&name).exists() && home.held(registry.who(&name));
     place::replace(&home.off(&name), b"podssh mux start removes this\n")
         .map_err(|e| Fail::config(format!("{}: {}", home.off(&name).display(), place::said(&e))))?;
-    stop_named(home, &name).await?;
+    client::tell(home, &registry).await?;
+    stop_own(home, &name).await?;
     let line = if ran { format!("{name} is stopped") } else { format!("{name} did not run") };
     Ok(said.done(json!({"was_running": ran}), &line))
 }
 
 /// `restart`: this program in the place of the one that runs.
-pub async fn restart(home: &Home, said: &mut Said<'_>) -> Done<i32> {
+pub async fn restart(home: &Home, flags: &HomeFlags, said: &mut Said<'_>) -> Done<i32> {
     let registry = Registry::load(home)?;
-    if home.stopped().exists() || !home.runs(registry.machines.iter().map(|m| m.name.as_str())) {
-        return start(home, None, said).await;
+    if home.stopped().exists() || !home.runs(registry.names().iter().map(String::as_str)) {
+        return start(home, flags, None, said).await;
     }
     let took = client::restart(home, &registry).await?;
+    let of = |t: &client::Took| t.name.as_ref().map_or_else(String::new, |name| format!("{name}: "));
     let rows: Vec<_> = took.iter().map(|t| json!({"name": t.name, "ok": t.ok, "text": t.text})).collect();
-    let failed: Vec<String> = took.iter().filter(|t| !t.ok).map(|t| format!("{}: {}", t.name, t.text)).collect();
+    let failed: Vec<String> = took.iter().filter(|t| !t.ok).map(|t| format!("{}{}", of(t), t.text)).collect();
     let json = said.json;
     for note in took.iter().filter(|t| t.ok && !t.text.is_empty() && !json) {
-        said.note(&format!("{}: {}", note.name, note.text));
+        said.note(&format!("{}{}", of(note), note.text));
     }
-    let also = json!({"running": true, "machines": rows});
+    let also = json!({"running": true, "processes": rows});
     if failed.is_empty() {
-        let line = format!("podssh {} serves {} machines", super::version(), took.len());
+        let line = format!("podssh {} serves {} machines", super::version(), registry.machines.len());
         return Ok(said.done(also, &line));
     }
     let fail = Fail::busy(format!("not taken over, the process before goes on: {}", failed.join("; ")));

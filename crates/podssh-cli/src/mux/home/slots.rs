@@ -13,6 +13,14 @@ use super::place::Home;
 pub const MOST: usize = 4;
 const STEP: Duration = Duration::from_millis(60);
 
+/// The longest pause before something that ended is started again.
+pub const PAUSE_MOST: Duration = Duration::from_secs(30);
+
+/// The pause before the next start after `failures` short runs.
+pub fn pause(failures: u32) -> Duration {
+    (Duration::from_millis(200) * failures.saturating_mul(failures)).min(PAUSE_MOST)
+}
+
 /// The places of a home.
 #[derive(Debug, Clone)]
 pub struct Slots {

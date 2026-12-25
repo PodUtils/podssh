@@ -38,7 +38,17 @@ pub struct Home {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Who<'a> {
     Guard,
+    /// The process of all machines.
+    All,
+    /// The process of one machine, where each has its own.
     Machine(&'a str),
+}
+
+impl<'a> Who<'a> {
+    /// The process of `only`, or that of all.
+    pub fn of(only: Option<&'a str>) -> Who<'a> {
+        only.map_or(Who::All, Who::Machine)
+    }
 }
 
 impl Home {
@@ -85,6 +95,7 @@ impl Home {
     fn base(&self, who: Who) -> PathBuf {
         match who {
             Who::Guard => self.dir.join("guard"),
+            Who::All => self.dir.join("m").join("all"),
             Who::Machine(name) => self.dir.join("m").join(format!("m-{}", key(name))),
         }
     }
@@ -93,9 +104,9 @@ impl Home {
         with(&self.base(who), ".lock")
     }
 
-    /// Held by the new process of a machine while it takes over.
-    pub fn take_lock(&self, name: &str) -> PathBuf {
-        with(&self.base(Who::Machine(name)), ".take")
+    /// Held by a new process while it takes over.
+    pub fn take_lock(&self, who: Who) -> PathBuf {
+        with(&self.base(who), ".take")
     }
 
     pub fn record(&self, who: Who) -> PathBuf {
@@ -107,9 +118,9 @@ impl Home {
         with(&self.base(Who::Machine(name)), ".off")
     }
 
-    /// Why the last take-over of the machine was given up.
-    pub fn why(&self, name: &str) -> PathBuf {
-        with(&self.base(Who::Machine(name)), ".why")
+    /// Why the last take-over was given up.
+    pub fn why(&self, who: Who) -> PathBuf {
+        with(&self.base(who), ".why")
     }
 
     /// The address of the stream of `who`.
@@ -121,6 +132,7 @@ impl Home {
         }
         let name = match who {
             Who::Guard => "guard".to_string(),
+            Who::All => "all".to_string(),
             Who::Machine(name) => format!("{:016x}", digest(key(name).as_bytes())),
         };
         self.short().join(format!("{name}.sock"))
@@ -138,6 +150,7 @@ impl Home {
     pub fn address(&self, who: Who) -> PathBuf {
         let name = match who {
             Who::Guard => "guard".to_string(),
+            Who::All => "all".to_string(),
             Who::Machine(name) => format!("m-{}", key(name)),
         };
         let user = crate::mux::win_pipe::user_tag().unwrap_or_default();
@@ -156,13 +169,13 @@ impl Home {
 
     /// Whether anything of this home runs: the guard, or one of `names`.
     pub fn runs<'a>(&self, names: impl IntoIterator<Item = &'a str>) -> bool {
-        self.held(Who::Guard) || names.into_iter().any(|name| self.held(Who::Machine(name)))
+        self.held(Who::Guard) || self.held(Who::All) || names.into_iter().any(|name| self.held(Who::Machine(name)))
     }
 
     /// Write who holds the name now: this process, which took it at `taken`.
     pub fn write_record(&self, who: Who, taken: u64) -> std::io::Result<()> {
         let name = match who {
-            Who::Guard => None,
+            Who::Guard | Who::All => None,
             Who::Machine(name) => Some(name),
         };
         let pid = std::process::id();

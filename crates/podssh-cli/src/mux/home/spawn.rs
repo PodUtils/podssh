@@ -96,10 +96,11 @@ fn own_session(cmd: &mut Command) -> io::Result<Child> {
     cmd.spawn()
 }
 
-/// The process of the machine `name`, started by the guard.
-pub fn machine(home: &Home, name: &str, take_over: bool) -> io::Result<Child> {
+/// The process of the machines, or of `only` one, started by the guard.
+pub fn machines(home: &Home, only: Option<&str>, take_over: bool) -> io::Result<Child> {
     let words = ["mux", "run", "--home"].map(Into::into).into_iter();
-    let words: Vec<_> = words.chain([home.dir.clone().into(), "--".into(), name.into()]).collect();
+    let only = only.into_iter().flat_map(|name| ["--".into(), name.into()]);
+    let words: Vec<_> = words.chain([home.dir.clone().into()]).chain(only).collect();
     start(home, &words, take_over)
 }
 

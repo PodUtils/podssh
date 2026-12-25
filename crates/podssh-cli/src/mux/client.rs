@@ -115,13 +115,34 @@ fn no_place(e: &std::io::Error, err: &mut dyn Write) -> i32 {
     EX_UNAVAILABLE
 }
 
+/// Where a mux listens, and what a client sends before its request: for a
+/// machine of a home its name, as one process serves them all.
+#[derive(Clone)]
+struct Found {
+    at: String,
+    first: Vec<u8>,
+}
+
+impl From<&str> for Found {
+    fn from(at: &str) -> Found {
+        Found { at: at.to_string(), first: Vec::new() }
+    }
+}
+
+impl std::fmt::Display for Found {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.at)
+    }
+}
+
 /// Where the mux of `args` listens, for a client; the end of the run, said,
 /// where there is no such place.
-fn find(args: &MuxArgs) -> Result<String, Failed> {
+fn find(args: &MuxArgs) -> Result<Found, Failed> {
     let host = args.host();
     // A machine of the home by its name; its process may just start or
     // change, so this waits for one that takes a client.
     if let Some(found) = args.home().and_then(|dir| super::home::client::address(&dir, host, ASK_WAIT * 6)) {
+        let found = found.map(|(at, first)| Found { at, first });
         return found.map_err(|fail| Failed {
             code: fail.exit,
             line: fail.text.clone(),
@@ -138,7 +159,7 @@ fn find(args: &MuxArgs) -> Result<String, Failed> {
             }
         },
     };
-    local::place(&site, &place::key(host)).map_err(|e| Failed {
+    local::place(&site, &place::key(host)).map(|at| Found::from(at.as_str())).map_err(|e| Failed {
         code: EX_UNAVAILABLE,
         line: podssh_ws::text::said(&e),
         why: Why::new(podssh_ws::text::said(&e), "internal", "retry"),
@@ -179,8 +200,13 @@ impl Failed {
 }
 
 /// The local stream at `at`, whose server must run as this user.
-async fn reach(at: &str, host: &str) -> Result<local::ClientStream, Failed> {
-    match tokio::time::timeout(ASK_WAIT, local::connect(at)).await {
+async fn reach(at: &Found, host: &str) -> Result<local::ClientStream, Failed> {
+    let connected = async {
+        let mut stream = local::connect(&at.at).await?;
+        stream.write_all(&at.first).await?;
+        Ok::<_, std::io::Error>(stream)
+    };
+    match tokio::time::timeout(ASK_WAIT, connected).await {
         Ok(Ok(stream)) => Ok(stream),
         Ok(Err(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => {
             Err(Failed::of(podssh_ws::text::said(&e), EX_NOPERM))
@@ -198,7 +224,7 @@ fn said_no(body: &[u8], host: &str, code: i32, text: &str) -> Failed {
 }
 
 /// A short request and its reply.
-async fn ask(at: &str, host: &str, op: &Op) -> Result<Map<String, Value>, Failed> {
+async fn ask(at: &Found, host: &str, op: &Op) -> Result<Map<String, Value>, Failed> {
     let mut stream = reach(at, host).await?;
     if let Err(e) = frame::write(&mut stream, Kind::Request, &frame::request(op)).await {
         return Err(Failed::none(host, &format!("{at}: {}", podssh_ws::text::said(&e))));
@@ -212,7 +238,7 @@ async fn ask(at: &str, host: &str, op: &Op) -> Result<Map<String, Value>, Failed
     }
 }
 
-fn no_protocol(host: &str, at: &str) -> String {
+fn no_protocol(host: &str, at: &Found) -> String {
     format!("the mux of {host} on {at} gave no reply of this protocol")
 }
 
@@ -225,7 +251,7 @@ fn asked(args: &MuxArgs, op: &Op, err: &mut dyn Write, yes: impl FnOnce(&str, &M
     let Some(runtime) = runtime(err) else { return NO_RUNTIME };
     let done = find(args).and_then(|at| runtime.block_on(ask(&at, args.host(), op)).map(|reply| (at, reply)));
     match done {
-        Ok((at, reply)) => yes(&at, &reply),
+        Ok((at, reply)) => yes(&at.at, &reply),
         Err(failed) => failed.say(args, err),
     }
 }
@@ -293,7 +319,7 @@ pub(super) fn list(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> 
 /// The pid of the engine at `at`, within [`ASK_WAIT`], and the host that its
 /// `start` named, when it says one.
 async fn pid_of(at: &str, host: &str) -> Option<(u64, Option<String>)> {
-    let reply = tokio::time::timeout(ASK_WAIT, ask(at, host, &Op::Check)).await.ok()?.ok()?;
+    let reply = tokio::time::timeout(ASK_WAIT, ask(&Found::from(at), host, &Op::Check)).await.ok()?.ok()?;
     let pid = reply.get("pid").and_then(Value::as_u64)?;
     Some((pid, reply.get("host").and_then(Value::as_str).map(str::to_string)))
 }
@@ -348,7 +374,7 @@ impl End {
 
 /// `command` through the engine at `at`, with this process's streams; the
 /// exit code where this process could start no thread.
-fn through(args: &MuxArgs, at: String, command: &str, out: &mut dyn Write, err: &mut dyn Write) -> Result<End, i32> {
+fn through(args: &MuxArgs, at: Found, command: &str, out: &mut dyn Write, err: &mut dyn Write) -> Result<End, i32> {
     let Some(runtime) = runtime(err) else { return Err(NO_RUNTIME) };
     let (host, stdin) = (args.host().to_string(), !args.ssh.stdin_null);
     let ask = Exec { command: command.to_string(), told: true, pty: None, within: args.within };
@@ -387,7 +413,7 @@ fn through(args: &MuxArgs, at: String, command: &str, out: &mut dyn Write, err: 
 
 /// The stream's side of `exec`: the request and stdin one way, the frames
 /// the other, side by side: neither waits for the other.
-async fn carry(at: &str, host: &str, ask: Exec, stdin: bool, tell: &mpsc::Sender<Event>) -> End {
+async fn carry(at: &Found, host: &str, ask: Exec, stdin: bool, tell: &mpsc::Sender<Event>) -> End {
     let stream = match reach(at, host).await {
         Ok(stream) => stream,
         Err(failed) => return End::failed(failed, false),

@@ -1,11 +1,17 @@
-//! A home of the test with real processes, and what a test sees of them.
+//! A home of the test with real processes, its machines on a stock sshd of
+//! this user, and what a test sees of them.
 #![allow(dead_code)]
+
+#[path = "../live_harness/sshd.rs"]
+mod sshd;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
+use podssh_cli::mux::frame::{self, Kind};
 use podssh_cli::mux::home::place::{Home, Who};
+use podssh_cli::mux::home::{client, wire};
 use serde_json::Value;
 
 pub const KEY: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJdD7y3aLq454yWBdwLWbieU1ebz9/cu7/QEXn9OIeZJ";
@@ -15,7 +21,45 @@ pub struct Lab {
     pub home: Home,
     pub dir: PathBuf,
     pub crash: PathBuf,
+    pub panic: PathBuf,
     pub env: Vec<(String, String)>,
+    sshd: Option<sshd::Sshd>,
+}
+
+/// How one command of a machine went.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Ran {
+    pub code: i32,
+    pub out: String,
+}
+
+/// Run `command` on the machine `name` as a client does: asked once, so an
+/// end with no status is an error.
+pub async fn exec(home: &Home, name: &str, command: &str) -> Result<Ran, String> {
+    let mut talk = client::reach(home, name, Duration::from_secs(30)).await.map_err(|fail| fail.text)?;
+    let said = |e: std::io::Error| e.to_string();
+    let request = wire::request("exec", serde_json::json!({"command": command, "told": true}));
+    talk.send(Kind::Request, &request).await.map_err(said)?;
+    frame::write(&mut talk.stream, Kind::StdinEof, &[]).await.map_err(said)?;
+    let mut out = Vec::new();
+    loop {
+        match talk.frames.next(&mut talk.stream).await.map_err(said)?.ok_or("the stream was cut")? {
+            (Kind::Stdout, data) => out.extend(data),
+            (Kind::Exit, data) => {
+                let ended = frame::Ended::parse(&data).ok_or("no status")?;
+                let out = String::from_utf8_lossy(&out).trim_end().to_string();
+                return ended.why.map_or(Ok(Ran { code: ended.code, out }), |why| Err(why.text));
+            }
+            (Kind::Reply, data) => {
+                frame::parse_reply(&data).map_err(|(code, why)| format!("{code}: {why}"))?;
+            }
+            _ => {}
+        }
+    }
+}
+
+pub fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap()
 }
 
 pub fn wait<T>(what: &str, limit: Duration, mut look: impl FnMut() -> Option<T>) -> T {
@@ -34,24 +78,54 @@ impl Lab {
     pub fn new(count: usize) -> Lab {
         // The client of this process starts the program, not the test.
         // SAFETY: each test sets the one same value.
-        unsafe {
-            std::env::set_var("PODSSH_MUX_TEST_PROGRAM", PROGRAM);
-            std::env::set_var("PODSSH_MUX_TEST_STUB", "1");
-        }
+        unsafe { std::env::set_var("PODSSH_MUX_TEST_PROGRAM", PROGRAM) };
         let dir = std::env::temp_dir().join(format!("pmh-{:08x}", rand::random::<u32>()));
         std::fs::create_dir_all(&dir).unwrap();
-        let crash = dir.join("crash");
-        let lab = Lab { home: Home::open(&dir.join("home"), true).unwrap(), dir, crash, env: vec![("PODSSH_MUX_TEST_STUB".into(), "1".into())] };
+        let (crash, panic) = (dir.join("crash"), dir.join("panic"));
+        let mut lab = Lab {
+            home: Home::open(&dir.join("home"), true).unwrap(),
+            crash,
+            panic,
+            env: Vec::new(),
+            sshd: None,
+            dir,
+        };
+        if count > 0 {
+            let made = Command::new(PROGRAM).args(["keygen", "-q", "-t", "ed25519", "-N", "", "-f"]).arg(lab.dir.join("id"));
+            assert!(made.status().unwrap().success());
+            let more = "MaxStartups 200\nLogLevel ERROR\n";
+            lab.sshd = Some(sshd::start_with(&lab.dir, &lab.dir.join("id.pub"), more).expect("a stock sshd"));
+        }
         for n in 1..=count {
-            lab.good(&["add", &format!("m{n}"), "--host-key", KEY, &format!("user@m{n}.invalid")]);
+            lab.add(&format!("m{n}"), &[]);
         }
         lab
+    }
+
+    /// Keep the machine `name` on the test's sshd.
+    pub fn add(&self, name: &str, flags: &[&str]) {
+        let key = std::fs::read_to_string(self.dir.join("sshd_host_key.pub")).unwrap();
+        let key = key.split_whitespace().take(2).collect::<Vec<_>>().join(" ");
+        let port = self.sshd.as_ref().unwrap().port.to_string();
+        let id = self.dir.join("id").display().to_string();
+        let user = Command::new("id").arg("-un").output().unwrap();
+        let host = format!("{}@127.0.0.1", String::from_utf8_lossy(&user.stdout).trim());
+        let mut words = vec!["add", name, "--host-key", &key];
+        words.extend(flags);
+        words.extend(["--", "--direct", "-F", "none", "-i", &id, "-p", &port, &host]);
+        self.good(&words);
+    }
+
+    /// The sessions of the test's sshd that serve a login.
+    pub fn logins(&self) -> Vec<i32> {
+        let parent = self.sshd.as_ref().unwrap().pid();
+        children(parent)
     }
 
     pub fn command(&self, words: &[&str]) -> Command {
         let mut cmd = Command::new(PROGRAM);
         cmd.arg("mux").args(["--json", "--home"]).arg(&self.home.dir).args(words);
-        cmd.env("PODSSH_MUX_TEST_CRASH", &self.crash).env("HOME", &self.dir);
+        cmd.env("PODSSH_MUX_TEST_CRASH", &self.crash).env("PODSSH_MUX_TEST_PANIC", &self.panic).env("HOME", &self.dir);
         cmd.env_remove("PODSSH_LISTEN").env_remove("PODSSH_MUX_TEST_PROGRAM");
         cmd.envs(self.env.iter().map(|(k, v)| (k, v)));
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -144,11 +218,23 @@ pub fn signal(pid: i32, signal: i32) {
     unsafe { libc::kill(pid, signal) };
 }
 
+fn stats() -> impl Iterator<Item = String> {
+    let all = std::fs::read_dir("/proc").unwrap().flatten();
+    all.filter_map(|e| std::fs::read_to_string(e.path().join("stat")).ok())
+}
+
+pub fn children(parent: i32) -> Vec<i32> {
+    let of = |stat: String| {
+        let (pid, rest) = (stat.split(' ').next()?.parse().ok()?, stat.rsplit_once(") ")?.1);
+        (rest.split(' ').nth(1)?.parse() == Ok(parent)).then_some(pid)
+    };
+    stats().filter_map(of).collect()
+}
+
 /// The zombies whose parent is `parent`.
 pub fn zombies(parent: i32) -> usize {
-    let stats = std::fs::read_dir("/proc").unwrap().flatten();
-    let stats = stats.filter_map(|e| std::fs::read_to_string(e.path().join("stat")).ok());
-    stats.filter(|s| s.rsplit_once(") ").is_some_and(|(_, r)| r.starts_with(&format!("Z {parent} ")))).count()
+    let of = |s: &String| s.rsplit_once(") ").is_some_and(|(_, r)| r.starts_with(&format!("Z {parent} ")));
+    stats().filter(of).count()
 }
 
 pub fn alive(pid: i32) -> bool {

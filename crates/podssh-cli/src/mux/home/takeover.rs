@@ -1,9 +1,10 @@
-//! A new process takes the place of an old one, for one machine. In order:
-//! the new one connects; it asks the old one to retire; the old one frees
-//! its tunnels' ports and lets go of the lock of the name, and still serves
-//! each client; the new one takes the lock, publishes its own stream over
-//! the old address and says `taken`; the old one takes no more clients,
-//! ends its running commands and streams, and ends.
+//! A new process takes the place of an old one, with all its machines at
+//! once. In order: the new one connects each machine; it asks the old one to
+//! retire; the old one frees its tunnels' ports and lets go of the lock of
+//! the name, and still serves each client; the new one takes the lock,
+//! publishes its own stream over the old address and says `taken`; the old
+//! one takes no more clients, ends its running commands and streams, and
+//! ends.
 //!
 //! The lock decides, at each step: a new process that dies before it has
 //! the lock leaves it to the old one, which takes it back; an old one that
@@ -19,11 +20,12 @@ use serde_json::{json, Value};
 use tokio::time::{timeout, Instant};
 
 use super::answer::{Done, Fail};
-use super::engine::Engine;
-use super::life::{Ctl, Life};
+use super::host::{Ctl, Host};
 use super::listen::Door;
 use super::log::Log;
+use super::machines::{Machines, Reach};
 use super::place::{self, Home, Who};
+use super::registry::Registry;
 use super::wire::{self, Talk};
 use crate::mux::frame::Kind;
 
@@ -63,29 +65,24 @@ pub fn crash_at(step: &str) {
     let _ = step;
 }
 
-/// The new process of the machine `name`.
+/// The new process.
 pub struct New<'a> {
     pub home: &'a Home,
-    pub name: &'a str,
+    pub who: Who<'a>,
     pub log: &'a Log,
-    pub dial_limit_s: u64,
+    pub registry: &'a Registry,
+    pub machines: &'a Machines,
 }
 
 impl New<'_> {
     fn try_lock(&self) -> Option<FileLock> {
-        FileLock::try_lock(&self.home.lock(Who::Machine(self.name)), Mode::Exclusive).ok().flatten()
+        FileLock::try_lock(&self.home.lock(self.who), Mode::Exclusive).ok().flatten()
     }
 
     /// The name's lock, with the address published and the record written;
-    /// and the stream to the old process where it still lives.
-    pub async fn take_name(
-        &self,
-        engine: &dyn Engine,
-        door: &mut Door,
-        address: &Path,
-    ) -> Done<(FileLock, Option<Talk>, u64)> {
-        let who = Who::Machine(self.name);
-        let (lock, before) = match self.ready(engine).await? {
+    /// the stream to the old process where it still lives; and when.
+    pub async fn take_name(&self, door: &mut Door, address: &Path) -> Done<(FileLock, Option<Talk>, u64)> {
+        let (lock, mut before) = match self.ready().await? {
             Some(lock) => (lock, None),
             None => self.ask_old(address).await?,
         };
@@ -93,9 +90,8 @@ impl New<'_> {
         door.publish(address).map_err(|e| Fail::config(format!("no local stream: {}", place::said(&e))))?;
         crash_at("new:published");
         let taken = place::now_ms();
-        let _ = self.home.write_record(who, taken);
+        let _ = self.home.write_record(self.who, taken);
         crash_at("new:recorded");
-        let mut before = before;
         if let Some(old) = &mut before {
             let _ = old.send(Kind::Request, &wire::request("taken", Value::Null)).await;
         }
@@ -104,51 +100,54 @@ impl New<'_> {
         Ok((lock, before, taken))
     }
 
-    /// Wait for the new connection. An old process that died gives its lock
-    /// at once; one that has no connection itself has nothing to lose.
-    async fn ready(&self, engine: &dyn Engine) -> Done<Option<FileLock>> {
-        // The dial, and the wait for a dial place behind the other machines.
-        let limit = if self.dial_limit_s == 0 { 240 } else { self.dial_limit_s };
-        let until = Instant::now() + Duration::from_secs(limit.saturating_mul(3).max(60));
-        let connected = engine.connected();
-        tokio::pin!(connected);
-        let mut look = Instant::now();
+    /// Wait until each machine that the old process serves is connected here
+    /// too. One that is away from the old one has nothing to lose, and holds
+    /// nobody up. An old process that died gives its lock at once.
+    async fn ready(&self) -> Done<Option<FileLock>> {
+        let longest = self.registry.machines.iter().map(|m| m.settings.dial_limit_s).max().unwrap_or(0);
+        // The dials, four at a time.
+        let turns = 1 + self.registry.machines.len() as u64 / super::slots::MOST as u64;
+        let limit = if longest == 0 { 240 } else { longest };
+        let until = Instant::now() + Duration::from_secs(limit.saturating_mul(turns).clamp(60, 1800));
+        let mut old = self.old_serves().await;
+        let mut asked = Instant::now();
         loop {
-            match timeout(STEP, &mut connected).await {
-                Ok(Ok(())) => break,
-                Ok(Err(why)) if self.old_is_connected().await => {
-                    return Err(Fail::busy(format!(
-                        "the new process was refused ({why}), and the old one is connected: the old one goes on"
-                    )));
-                }
-                Ok(Err(_)) => break,
-                Err(_) => {}
-            }
             if let Some(lock) = self.try_lock() {
                 self.log.say("the old process is gone; the new one takes the name");
                 return Ok(Some(lock));
             }
-            if look.elapsed() > Duration::from_secs(1) {
-                look = Instant::now();
-                if !self.old_is_connected().await {
-                    break;
-                }
+            let mine = self.machines.reach();
+            let missing = |state: Reach| -> Vec<&str> {
+                old.iter().filter(|name| mine.get(*name) == Some(&state)).map(String::as_str).collect()
+            };
+            let (refused, away) = (missing(Reach::Refused), missing(Reach::Away));
+            if refused.is_empty() && away.is_empty() {
+                crash_at("new:connected");
+                return Ok(None);
             }
-            if Instant::now() > until {
-                return Err(Fail::busy(
-                    "the new process got no connection in time, and the old one is connected: the old one goes on",
-                ));
+            // The state of the old one may have changed since it was asked.
+            if asked.elapsed() > Duration::from_secs(1) {
+                asked = Instant::now();
+                old = self.old_serves().await;
+                continue;
             }
+            if !refused.is_empty() || Instant::now() > until {
+                let which = if refused.is_empty() { away } else { refused }.join(", ");
+                return Err(Fail::busy(format!(
+                    "the new process got no connection to {which}, and the old one has one: the old one goes on"
+                )));
+            }
+            tokio::time::sleep(STEP).await;
         }
-        crash_at("new:connected");
-        Ok(None)
     }
 
-    async fn old_is_connected(&self) -> bool {
-        let who = Who::Machine(self.name);
-        let asked = wire::ask(self.home, who, &wire::request("status", Value::Null), Duration::from_secs(2)).await;
-        // No answer is no proof that it holds nothing.
-        asked.map_or(true, |a| a["status"]["connected"].as_bool().unwrap_or(true))
+    /// The machines that the old process has a connection to that answers.
+    async fn old_serves(&self) -> Vec<String> {
+        let ask = wire::request("status", Value::Null);
+        let Ok(answer) = wire::ask(self.home, self.who, &ask, Duration::from_secs(3)).await else { return Vec::new() };
+        let rows = answer["rows"].as_array().cloned().unwrap_or_default();
+        let up = rows.iter().filter(|row| row["state"] == "up");
+        up.filter_map(|row| row["name"].as_str().map(String::from)).collect()
     }
 
     /// Ask the old process for the name.
@@ -191,7 +190,7 @@ impl New<'_> {
     }
 
     async fn wait_lock(&self, bound: Duration) -> Option<FileLock> {
-        place::take(&self.home.lock(Who::Machine(self.name)), bound).await.ok().flatten()
+        place::take(&self.home.lock(self.who), bound).await.ok().flatten()
     }
 
     /// The old process speaks another version of these messages: it is
@@ -199,9 +198,8 @@ impl New<'_> {
     async fn stop_old(&self) -> Done<FileLock> {
         let line = "the running process has another version of the take-over: it was stopped, and what ran on it ended";
         self.log.say(line);
-        let _ = place::replace(&self.home.why(self.name), line.as_bytes());
-        let who = Who::Machine(self.name);
-        let _ = wire::ask(self.home, who, &wire::request("stop", Value::Null), Duration::from_secs(5)).await;
+        let _ = place::replace(&self.home.why(self.who), line.as_bytes());
+        let _ = wire::ask(self.home, self.who, &wire::request("stop", Value::Null), Duration::from_secs(5)).await;
         self.wait_lock(Duration::from_secs(15))
             .await
             .ok_or_else(|| Fail::busy("the running process has another version and did not stop"))
@@ -209,31 +207,31 @@ impl New<'_> {
 }
 
 /// In the new process: the old one is there until its stream ends.
-pub(super) fn watch_before(life: Arc<Life>, mut before: Talk) {
-    life.before_ends.store(true, Ordering::SeqCst);
+pub(super) fn watch_before(host: Arc<Host>, mut before: Talk) {
+    host.before_ends.store(true, Ordering::SeqCst);
     tokio::spawn(async move {
         while let Ok(Some(_)) = before.next(Kind::Request).await {}
-        life.before_ends.store(false, Ordering::SeqCst);
+        host.before_ends.store(false, Ordering::SeqCst);
     });
 }
 
 /// In the old process: the request of a new one for the name.
-pub(super) async fn retire(life: Arc<Life>, mut talk: Talk, first: &Value) {
+pub(super) async fn retire(host: Arc<Host>, mut talk: Talk, first: &Value) {
     if wire::number(first, "takeover") != version() {
         let text = format!("this process has the version {} of the take-over", version());
         talk.reply(&wire::no("unknown_version", &text)).await;
         return;
     }
-    if !life.has_name() || life.retiring.swap(true, Ordering::SeqCst) {
+    if !host.has_name() || host.retiring.swap(true, Ordering::SeqCst) {
         talk.reply(&wire::no("busy_elsewhere", "it retires already")).await;
         return;
     }
     let new = first["version"].as_str().unwrap_or("?").to_string();
-    life.log.say(&format!("retires for a process of podssh {new}"));
+    host.log.say(&format!("retires for a process of podssh {new}"));
     crash_at("old:asked");
-    let _ = timeout(PORTS, life.engine.hold_tunnels()).await;
+    let _ = timeout(PORTS, host.machines.hold_tunnels()).await;
     crash_at("old:held");
-    life.set_lock(None);
+    host.set_lock(None);
     crash_at("old:released");
     talk.reply(&json!({"ok": true, "pid": std::process::id()})).await;
     crash_at("old:answered");
@@ -242,33 +240,33 @@ pub(super) async fn retire(life: Arc<Life>, mut talk: Talk, first: &Value) {
     if !taken {
         // A new process that is only slow finds this stream ended.
         drop(talk);
-        if take_back(&life).await {
+        if take_back(&host).await {
             return;
         }
     } else {
-        *life.to_new.lock().unwrap_or_else(|e| e.into_inner()) = Some(talk);
+        *host.to_new.lock().unwrap_or_else(|e| e.into_inner()) = Some(talk);
     }
     crash_at("old:taken");
-    let _ = life.ctl.send(Ctl::Leave).await;
+    let _ = host.ctl.send(Ctl::Leave).await;
 }
 
 /// The new process is gone: take the name back and go on. False when
 /// another process has the name and answers.
-async fn take_back(life: &Life) -> bool {
-    let who = Who::Machine(&life.name);
+async fn take_back(host: &Host) -> bool {
+    let who = host.who();
     loop {
-        if let Ok(Some(lock)) = place::take(&life.home.lock(who), Duration::from_millis(100)).await {
-            life.set_lock(Some(lock));
+        if let Ok(Some(lock)) = place::take(&host.home.lock(who), Duration::from_millis(100)).await {
+            host.set_lock(Some(lock));
             let (reply, done) = tokio::sync::oneshot::channel();
-            let _ = life.ctl.send(Ctl::Publish(reply)).await;
+            let _ = host.ctl.send(Ctl::Publish(reply)).await;
             let _ = done.await;
-            let _ = life.home.write_record(who, life.taken);
-            life.engine.serve_tunnels();
-            life.retiring.store(false, Ordering::SeqCst);
-            life.log.say("the new process did not take the name; this one goes on");
+            let _ = host.home.write_record(who, host.taken);
+            host.machines.serve_tunnels();
+            host.retiring.store(false, Ordering::SeqCst);
+            host.log.say("the new process did not take the name; this one goes on");
             return true;
         }
-        let asked = wire::ask(&life.home, who, &wire::request("status", Value::Null), Duration::from_secs(1)).await;
+        let asked = wire::ask(&host.home, who, &wire::request("status", Value::Null), Duration::from_secs(1)).await;
         if asked.is_ok_and(|a| wire::number(&a, "pid") != u64::from(std::process::id())) {
             return false;
         }

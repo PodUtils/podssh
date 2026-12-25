@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::answer::{Done, Fail, SCHEMA};
-use super::place::{read, replace, said, Home};
+use super::place::{read, replace, said, Home, Who};
 
 /// The longest name of a machine, in characters.
 pub const NAME_MOST: usize = 64;
@@ -79,10 +79,23 @@ pub struct Tunnel {
     pub other: Other,
 }
 
+/// How the machines share processes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Processes {
+    /// One for all: little memory, and a fault that ends it ends all.
+    #[default]
+    One,
+    Each,
+}
+
 /// The whole file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Registry {
     pub schema: u64,
+    /// `one` process for all machines, or `each` one of its own.
+    #[serde(default)]
+    pub processes: Processes,
     #[serde(default)]
     pub machines: Vec<Machine>,
     #[serde(default)]
@@ -93,7 +106,7 @@ pub struct Registry {
 
 impl Default for Registry {
     fn default() -> Registry {
-        Registry { schema: SCHEMA, machines: Vec::new(), tunnels: Vec::new(), other: Other::new() }
+        Registry { schema: SCHEMA, processes: Processes::One, machines: Vec::new(), tunnels: Vec::new(), other: Other::new() }
     }
 }
 
@@ -205,6 +218,29 @@ impl Registry {
             }
         }
         Ok(())
+    }
+
+    /// The process that serves the machine `name`.
+    pub fn who<'a>(&self, name: &'a str) -> Who<'a> {
+        match self.processes {
+            Processes::One => Who::All,
+            Processes::Each => Who::Machine(name),
+        }
+    }
+
+    /// The processes that this home should have: none of a name is that of
+    /// all machines.
+    pub fn units(&self, home: &Home) -> Vec<Option<String>> {
+        let names = self.machines.iter().filter(|m| !home.off(&m.name).exists()).map(|m| m.name.clone());
+        match self.processes {
+            Processes::One if self.machines.is_empty() => Vec::new(),
+            Processes::One => vec![None],
+            Processes::Each => names.map(Some).collect(),
+        }
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        self.machines.iter().map(|m| m.name.clone()).collect()
     }
 
     /// The tunnels of one machine.

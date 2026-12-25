@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use podssh_ssh::local::Target;
 use podssh_ssh::remote_spec::{RemoteListen, RemoteTarget};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Map};
 use tokio::time::Instant;
 
 use super::answer::{Done, Fail, Kind, Said};
@@ -14,14 +14,12 @@ use super::client;
 use super::place::Home;
 use super::registry::{same, Registry, Tunnel};
 use super::status::{self, TunnelStatus};
-use super::wire;
 use crate::exitmap::sysexits::EX_UNAVAILABLE;
 use crate::ssh::forward::parse_remote;
 use crate::ssh::local_spec::{self, Listen};
 
 /// How long `add` waits for the first result of the tunnel.
 const RESULT: Duration = Duration::from_secs(4);
-const ASK: Duration = Duration::from_secs(5);
 
 /// A tunnel of the command line: `R`, `L` or `D`, and its words.
 pub type Asked = (&'static str, String);
@@ -116,7 +114,7 @@ pub async fn add(home: &Home, name: &str, (kind, spec): &Asked, said: &mut Said<
         registry.tunnels.push(new);
         Ok(machine)
     })?;
-    let applied = tell(home, &machine).await?;
+    let applied = client::tell(home, &Registry::load(home)?).await?;
     let row = if applied { first_result(home, &machine, kind, spec).await } else { None };
     let state = row.as_ref().map(|r| r.state.clone());
     let line = match &row {
@@ -155,21 +153,8 @@ pub async fn remove(home: &Home, name: &str, (kind, spec): &Asked, said: &mut Sa
         Ok((machine, gone))
     })?;
     // The answer of the process comes once the port is free.
-    let applied = tell(home, &machine).await?;
+    let applied = client::tell(home, &Registry::load(home)?).await?;
     Ok(said.done(json!({"applied": applied}), &format!("{machine}: -{kind} {} is removed", gone.spec)))
-}
-
-/// Tell the machine's process that its entry changed; whether it runs.
-pub async fn tell(home: &Home, name: &str) -> Done<bool> {
-    if !home.held(super::place::Who::Machine(name)) {
-        return Ok(false);
-    }
-    let answer = client::request(home, name, &wire::request("reload", Value::Null), ASK).await?;
-    if wire::yes(&answer) {
-        return Ok(true);
-    }
-    let why = answer["error"].as_str().unwrap_or("no reason given");
-    Err(Fail::internal(format!("{name}: the change is kept, and its process did not take it: {why}")))
 }
 
 pub async fn list(home: &Home, name: Option<&str>, said: &mut Said<'_>) -> Done<i32> {

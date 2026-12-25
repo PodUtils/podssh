@@ -1,5 +1,4 @@
-//! The life of a home of `podssh mux` with real processes, on the stand-in
-//! engine: what a guard, a machine's process and both survive, what outlives
+//! The life of a home of `podssh mux` with real processes and a stock sshd: what a guard, the process of the machines and both survive, what outlives
 //! the starter, and what the commands answer. The change of a running
 //! program is in `mux_takeover.rs`.
 #![cfg(target_os = "linux")]
@@ -10,7 +9,7 @@ use std::io::Read;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-use mux_home_kit::{alive, signal, wait, zombies, Lab, KEY};
+use mux_home_kit::{alive, exec, runtime, signal, wait, zombies, Lab, KEY};
 use podssh_cli::mux::home::place::Who;
 use serde_json::Value;
 
@@ -20,7 +19,8 @@ const SOON: Duration = Duration::from_secs(20);
 /// also where it is refused; and a question starts nothing.
 #[test]
 fn the_commands_answer_as_the_contract_says() {
-    let lab = Lab::new(1);
+    let lab = Lab::new(0);
+    lab.good(&["add", "m1", "--host-key", KEY, "u@h.invalid"]);
     for (words, code, reason, kind) in [
         (&["add", "x", "u@h"][..], 78, "host_key_missing", "refused"),
         (&["add", "x", "--host-key", "ssh-ed25519 AAAA", "u@h"], 78, "config_bad", "refused"),
@@ -88,75 +88,133 @@ fn a_change_of_one_machine_does_not_touch_the_others() {
             .collect()
     };
     let before = lab.all_up();
-    let old_key = lab.machine("m2")["host_key"].clone();
-    let new_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILM+rvN+ot98qgEN796jTiQfZfG1KaT0PtFDJ/XFSqti";
-    assert_eq!(lab.good(&["change", "m2", "--host-key", new_key, "--silent-limit", "2m"])["applied"], true);
-    let changed = lab.machine("m2");
-    assert_ne!(changed["host_key"], old_key);
-    assert_eq!(changed["silent_limit_s"], 120);
-    assert_eq!(
-        lab.good(&["add", "M \u{f6} 4", "--host-key", KEY, "--alias", "four", "--", "-p", "2", "u@h"])["applied"],
-        true
-    );
-    lab.all_up();
+    let runtime = runtime();
+    let home = lab.home.clone();
+    let long = runtime.spawn(async move { exec(&home, "m1", "sleep 3; echo whole").await });
+    // A setting: the same connection. Another key: the old one ends, and the
+    // machine is refused, never taken with the key that it has.
+    let since = lab.machine("m2")["since"].clone();
+    assert_eq!(lab.good(&["change", "m2", "--silent-limit", "2m", "--alias", "two"])["applied"], true);
+    let changed = lab.machine("two");
+    assert_eq!((&changed["silent_limit_s"], &changed["since"]), (&120.into(), &since));
+    let old_key = changed["host_key"].clone();
+    lab.good(&["change", "m2", "--host-key", KEY]);
+    let refused = wait("the other key is refused", SOON, || {
+        Some(lab.machine("m2")).filter(|m| m["state"] == "refused")
+    });
+    assert_ne!(refused["host_key"], old_key);
+    assert_eq!((&refused["reason_code"], &refused["connected"]), (&"host_key_changed".into(), &false.into()));
+    lab.add("M \u{f6} 4", &["--alias", "four"]);
+    wait("the new one is up", SOON, || (lab.machine("four")["state"] == "up").then_some(()));
     assert_eq!(lab.machine("four")["name"], "M \u{f6} 4");
-    let gone = lab.pid(Who::Machine("m2"));
     lab.good(&["tunnel", "add", "m2", "-R", "9:localhost:9"]);
     lab.good(&["remove", "m2"]);
-    assert!(!alive(gone));
     let after = lab.all_up();
     assert_eq!(after["machines"].as_array().unwrap().len(), 3);
     assert_eq!(others(&before), others(&after));
+    assert_eq!(runtime.block_on(long).unwrap().unwrap().out, "whole");
     assert_eq!(lab.good(&["tunnel", "list"])["tunnels"].as_array().unwrap().len(), 0);
 }
 
-/// A tunnel is up once it is added, and its place is free once `remove`
-/// returned; the same place twice is refused.
+/// A tunnel is kept once, by its place; one that would listen where another
+/// does is refused.
 #[test]
 fn a_tunnel_is_added_and_removed_while_the_home_runs() {
     let lab = Lab::new(1);
     lab.start();
     let added = lab.good(&["tunnel", "add", "m1", "-R", "8022:localhost:22"]);
-    assert_eq!((&added["applied"], &added["state"]), (&true.into(), &"up".into()), "{added}");
+    assert_eq!(added["applied"], true, "{added}");
     lab.good(&["tunnel", "add", "m1", "-R", "8022:localhost:22"]);
     let (code, twice) = lab.ask(&["tunnel", "add", "m1", "-R", "8022:localhost:23"]);
     assert_eq!((code, &twice["reason_code"]), (78, &"port_held".into()), "{twice}");
     assert_eq!(lab.good(&["tunnel", "list", "m1"])["tunnels"].as_array().unwrap().len(), 1);
     lab.good(&["tunnel", "remove", "m1", "-R", "8022"]);
-    assert_eq!(lab.good(&["tunnel", "add", "m1", "-R", "8022:localhost:23"])["state"], "up");
+    assert_eq!(lab.good(&["tunnel", "list", "m1"])["tunnels"].as_array().unwrap().len(), 0);
 }
 
-/// Kill -9 of the guard, of a machine's process, and of both at once.
+/// Kill -9 of the guard, of the process of the machines, and of both at
+/// once; with one process for all, and with one for each.
 #[test]
 fn whoever_is_killed_comes_back_and_the_others_live_on() {
-    let lab = Lab::new(2);
+    for (each, count) in [("one", 2), ("each", 3)] {
+        let lab = Lab::new(2);
+        lab.good(&["start", "--all", "--processes", each]);
+        lab.all_up();
+        let who = |name: &'static str| if each == "one" { Who::All } else { Who::Machine(name) };
+        let again = |what: Who<'static>, old: i32| {
+            wait("it runs again", SOON, || lab.home.held(what).then(|| lab.pid(what)).filter(|p| *p != old))
+        };
+        let (guard, one) = (lab.pid(Who::Guard), lab.pid(who("m1")));
+        lab.kill(one);
+        let new_one = again(who("m1"), one);
+        lab.all_up();
+        assert_eq!(lab.pid(Who::Guard), guard);
+        assert_eq!(zombies(guard), 0, "the guard left a zombie");
+
+        let since = lab.machine("m1")["since"].clone();
+        lab.kill(guard);
+        let new_guard = again(Who::Guard, guard);
+        assert_eq!((lab.pid(who("m1")), &lab.machine("m1")["since"]), (new_one, &since), "a machine was touched");
+        // The new guard has adopted it: it starts again what ends now.
+        let two = lab.pid(who("m2"));
+        lab.kill(two);
+        let new_two = again(who("m2"), two);
+        lab.all_up();
+
+        lab.kill(new_guard);
+        lab.kill(new_two);
+        if each == "one" {
+            // Nobody is left who could look: the next call does.
+            runtime().block_on(exec(&lab.home, "m1", "true")).unwrap();
+        }
+        let last = again(Who::Guard, new_guard);
+        again(who("m2"), new_two);
+        lab.all_up();
+        assert_eq!(lab.processes().len(), count, "{each}: {:?}\n{}", lab.processes(), lab.log());
+        assert_eq!(zombies(last), 0);
+    }
+}
+
+/// The home changes its shape while it runs, both ways.
+#[test]
+fn a_home_changes_between_one_process_and_one_for_each() {
+    let lab = Lab::new(3);
     lab.start();
-    let (guard, one, two) = (lab.pid(Who::Guard), lab.pid(Who::Machine("m1")), lab.pid(Who::Machine("m2")));
+    for (each, count) in [("each", 4), ("one", 2)] {
+        lab.good(&["start", "--all", "--processes", each]);
+        wait("the processes of the new shape", SOON, || (lab.processes().len() == count).then_some(()));
+        lab.all_up();
+        assert_eq!(runtime().block_on(exec(&lab.home, "m2", "echo here")).unwrap().out, "here");
+    }
+}
 
-    lab.kill(one);
-    let new_one = wait("m1 runs again", SOON, || Some(lab.pid(Who::Machine("m1"))).filter(|p| *p != one));
-    assert_eq!((lab.pid(Who::Guard), lab.pid(Who::Machine("m2"))), (guard, two));
-    assert_eq!(zombies(guard), 0, "the guard left a zombie");
-
-    lab.kill(guard);
-    let new_guard = wait("a guard runs again", SOON, || {
-        lab.home.held(Who::Guard).then(|| lab.pid(Who::Guard)).filter(|p| *p != guard)
-    });
-    assert_eq!((lab.pid(Who::Machine("m1")), lab.pid(Who::Machine("m2"))), (new_one, two), "a machine was touched");
-    // The new guard has adopted them: it starts again what ends now.
-    lab.kill(two);
-    let new_two = wait("m2 runs again", SOON, || Some(lab.pid(Who::Machine("m2"))).filter(|p| *p != two));
-
-    lab.kill(new_guard);
-    lab.kill(new_two);
-    let last = wait("both run again", SOON, || {
-        let guard = lab.home.held(Who::Guard).then(|| lab.pid(Who::Guard)).filter(|p| *p != new_guard)?;
-        lab.home.held(Who::Machine("m2")).then(|| lab.pid(Who::Machine("m2"))).filter(|p| *p != new_two)?;
-        Some(guard)
-    });
-    assert_eq!(lab.pid(Who::Machine("m1")), new_one);
-    assert_eq!(lab.processes().len(), 3, "one guard and two machines: {:?}", lab.processes());
-    assert_eq!(zombies(last), 0);
+/// A fault of the program in the task of one machine: that one starts again
+/// by itself, and the commands of the others are not cut.
+#[test]
+fn a_fault_in_one_machine_ends_no_other() {
+    let lab = Lab::new(3);
+    lab.start();
+    let (process, runtime) = (lab.pid(Who::All), runtime());
+    let long: Vec<_> = ["m1", "m3"]
+        .into_iter()
+        .map(|name| {
+            let home = lab.home.clone();
+            runtime.spawn(async move { exec(&home, name, "sleep 4; echo whole").await })
+        })
+        .collect();
+    let since = lab.machine("m1")["since"].clone();
+    std::fs::write(&lab.panic, "m2").unwrap();
+    // Another way of the machine makes it dial, which is where it breaks.
+    let port = lab.machine("m2")["pid"].clone();
+    assert_eq!(port, process);
+    lab.good(&["change", "m2", "--fallback", "--direct -F none -p 1 nobody@127.0.0.1"]);
+    wait("the fault", SOON, || lab.log().contains("m2: a fault of the program").then_some(()));
+    lab.all_up();
+    assert_eq!(runtime.block_on(exec(&lab.home, "m2", "echo back")).unwrap().out, "back");
+    for task in long {
+        assert_eq!(runtime.block_on(task).unwrap().unwrap().out, "whole");
+    }
+    assert_eq!((lab.pid(Who::All), &lab.machine("m1")["since"]), (process, &since));
 }
 
 /// Each of them is killed: any call that needs the home brings it back, a
@@ -171,10 +229,7 @@ fn a_home_that_was_killed_as_a_whole_is_started_by_a_call() {
     wait("all are gone", SOON, || lab.processes().is_empty().then_some(()));
     assert_eq!(lab.ask(&["status"]).0, 69);
     assert!(lab.processes().is_empty());
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let request = podssh_cli::mux::home::wire::request("work", serde_json::json!({"ms": 1}));
-    let answer = runtime.block_on(podssh_cli::mux::home::client::request(&lab.home, "m1", &request, SOON)).unwrap();
-    assert_eq!(answer["ok"], true);
+    assert_eq!(runtime().block_on(exec(&lab.home, "m1", "exit 7")).unwrap().code, 7);
     lab.all_up();
 }
 
@@ -193,11 +248,14 @@ fn starts_at_once_make_one_guard_and_a_stop_holds() {
         "{}",
         lab.log()
     );
-    assert_eq!(lab.processes().len(), 3);
+    assert_eq!(lab.processes().len(), 2);
     let held = lab.good(&["stop", "m1"]);
     assert_eq!(held["was_running"], true);
     std::thread::sleep(Duration::from_millis(1500));
-    assert_eq!(lab.processes().len(), 2, "a machine that was stopped came back");
+    let stopped = lab.machine("m1");
+    assert_eq!((&stopped["state"], &stopped["reason_code"]), (&"down".into(), &"not_running".into()));
+    assert!(runtime().block_on(exec(&lab.home, "m1", "true")).unwrap_err().contains("was stopped"));
+    assert_eq!(lab.machine("m2")["state"], "up");
     lab.good(&["start", "m1"]);
     lab.all_up();
     assert_eq!(lab.good(&["stop", "--all"])["was_running"], true);
@@ -237,7 +295,7 @@ fn the_processes_outlive_the_starter_and_hold_nothing_of_it() {
     assert!(text.ends_with("done\n"), "{text:?}");
     let _ = shell.wait();
     let pids = lab.processes();
-    assert_eq!(pids.len(), 3, "{}", lab.log());
+    assert_eq!(pids.len(), 2, "{}", lab.log());
     for pid in pids {
         let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
         let fields: Vec<&str> = stat.rsplit_once(") ").unwrap().1.split(' ').collect();
@@ -245,40 +303,49 @@ fn the_processes_outlive_the_starter_and_hold_nothing_of_it() {
     }
 }
 
-/// Ten of forty processes hang; the state of all comes within a second, and
-/// says which ones do not answer.
+/// Ten of forty processes hang, where each machine has one, or the one that
+/// has them all: the state comes within a second, and says which do not
+/// answer.
 #[test]
 fn a_status_comes_within_a_second_also_when_processes_hang() {
-    let lab = Lab::new(40);
-    lab.start();
-    lab.good(&["tunnel", "add", "m1", "-R", "8022:localhost:22"]);
-    let hung: Vec<i32> = (1..=10).map(|n| lab.pid(Who::Machine(&format!("m{n}")))).collect();
-    hung.iter().for_each(|pid| signal(*pid, libc::SIGSTOP));
-    for words in [&["status"][..], &["tunnel", "list"]] {
-        let began = Instant::now();
-        let (code, value) = lab.ask(words);
-        let took = began.elapsed();
-        assert_eq!((code, &value["running"]), (0, &true.into()));
-        assert!(took < Duration::from_secs(1), "{words:?} took {took:?}");
+    for (each, hangs) in [("each", 10), ("one", 40)] {
+        let lab = Lab::new(40);
+        lab.good(&["start", "--all", "--processes", each]);
+        lab.all_up();
+        lab.good(&["tunnel", "add", "m1", "-R", "8022:localhost:22"]);
+        let names: Vec<String> = (1..=10).map(|n| format!("m{n}")).collect();
+        let hung: Vec<i32> = match each {
+            "one" => vec![lab.pid(Who::All)],
+            _ => names.iter().map(|name| lab.pid(Who::Machine(name))).collect(),
+        };
+        hung.iter().for_each(|pid| signal(*pid, libc::SIGSTOP));
+        for words in [&["status"][..], &["tunnel", "list"]] {
+            let began = Instant::now();
+            let (code, value) = lab.ask(words);
+            let took = began.elapsed();
+            assert_eq!((code, &value["running"]), (0, &true.into()));
+            assert!(took < Duration::from_secs(1), "{each} {words:?} took {took:?}");
+        }
+        let state = lab.ask(&["status"]).1;
+        let of = |is: &str| state["machines"].as_array().unwrap().iter().filter(|m| m["state"] == is).count();
+        assert_eq!((of("no_answer"), of("up")), (hangs, 40 - hangs), "{state}");
+        assert_eq!(state["machines"][0]["pid"], hung[0]);
+        hung.iter().for_each(|pid| signal(*pid, libc::SIGCONT));
+        lab.all_up();
     }
-    let state = lab.ask(&["status"]).1;
-    let of = |state_: &str| state["machines"].as_array().unwrap().iter().filter(|m| m["state"] == state_).count();
-    assert_eq!((of("no_answer"), of("up")), (10, 30), "{state}");
-    assert_eq!(state["machines"][0]["pid"], hung[0]);
-    hung.iter().for_each(|pid| signal(*pid, libc::SIGCONT));
-    lab.all_up();
 }
 
 /// No argument of a machine is in the log, as it can hold a secret.
 #[test]
 fn the_log_shows_no_argument_of_a_machine() {
     let lab = Lab::new(1);
-    lab.good(&["add", "s", "--host-key", KEY, "--", "-o", "SetEnv=TOKEN=hush-hush", "u@secret-host"]);
-    lab.start();
+    lab.good(&["add", "s", "--host-key", KEY, "--", "-o", "SetEnv=TOKEN=hush-hush", "u@secret-host.invalid"]);
+    lab.good(&["start", "--all"]);
+    wait("the machine is away", SOON, || (lab.machine("s")["failed_tries"] != 0).then_some(()));
     lab.good(&["restart"]);
-    lab.kill(lab.pid(Who::Machine("s")));
-    lab.all_up();
+    lab.kill(lab.pid(Who::All));
+    wait("the machine is away", SOON, || lab.home.held(Who::All).then_some(()));
     let log = lab.log();
-    assert!(log.contains(" s ["), "{log}");
+    assert!(log.contains(" s: "), "{log}");
     assert!(!log.contains("hush") && !log.contains("secret-host"), "{log}");
 }

@@ -145,6 +145,12 @@ impl Warm {
         self.pool.link.change(Warmer { ssh: SshDialer::new(ways), ahead: self.ahead }, drop_now);
     }
 
+    /// Other limits, and the same connection.
+    pub(in crate::mux) fn set(&self, settings: Settings) {
+        self.set.lock().unwrap_or_else(PoisonError::into_inner).0 = settings.clone();
+        self.pool.link.set(settings);
+    }
+
     /// Make no new connection ([`Link::retire`]).
     #[allow(dead_code)] // The process of a home does it.
     pub(in crate::mux) fn retire(&self) {

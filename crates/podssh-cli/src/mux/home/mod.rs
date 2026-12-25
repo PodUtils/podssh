@@ -1,24 +1,20 @@
 //! A home of `podssh mux` (`--home DIR`, or `PODSSH_MUX_HOME`): one
-//! installation, with its machines, its tunnels and its processes. Each
-//! machine has a process of its own (`life`), so one that fails takes no
-//! other with it; a guard over them (`guard`) starts each one again; a new
-//! version takes over machine by machine (`takeover`).
-//!
-//! The engine of a machine's process, which holds the connection, is behind
-//! the trait `engine::Engine`.
+//! installation, with its machines, its tunnels and its processes. One
+//! process holds all machines (`host`), each a set of tasks of its own
+//! (`machines`), or each machine has one, where the home says so; a guard
+//! starts what ended (`guard`); a new version takes over from the one that
+//! runs (`takeover`).
 
 pub mod answer;
 mod autostart;
 pub mod client;
 mod cmd;
-pub mod engine;
-#[cfg(debug_assertions)]
-mod engine_stub;
 mod guard;
+mod host;
 mod kids;
-mod life;
 pub mod listen;
 pub mod log;
+mod machines;
 pub mod place;
 mod process;
 pub mod registry;
@@ -62,6 +58,7 @@ pub struct HomeFlags {
     pub dial_limit: Option<String>,
     pub fallbacks: Vec<String>,
     pub aliases: Vec<String>,
+    pub processes: Option<String>,
 }
 
 impl HomeFlags {
@@ -76,6 +73,7 @@ impl HomeFlags {
             dial_limit: one("dial-limit"),
             fallbacks: many("fallback"),
             aliases: many("alias"),
+            processes: one("processes"),
         }
     }
 }
@@ -148,6 +146,7 @@ fn check(args: &MuxArgs, sub: &str) -> Done<()> {
         (!flags.fallbacks.is_empty(), "--fallback", entry),
         (!flags.aliases.is_empty(), "--alias", entry),
         (flags.all, "--all", &["start", "stop", "restart"]),
+        (flags.processes.is_some(), "--processes", &["start"]),
         (forwards.iter().any(|f| !f.is_empty()), "-R, -L and -D", &["tunnel"]),
         (args.control_persist.is_some(), "--control-persist", &[]),
     ] {
@@ -189,22 +188,18 @@ async fn run(args: &MuxArgs, sub: &str, dir: &std::path::Path, said: &mut Said<'
                 return Err(Fail::usage(format!("{sub} takes --all, or the name of one machine")));
             }
             match sub {
-                "start" => cmd::start(&home, name, said).await,
+                "start" => cmd::start(&home, flags, name, said).await,
                 _ => cmd::stop(&home, name, said).await,
             }
         }
         "restart" if name.is_some() => Err(Fail::usage("restart is for the whole home, and takes no name")),
-        "restart" => cmd::restart(&home, said).await,
+        "restart" => cmd::restart(&home, flags, said).await,
         "autostart" => autostart::run(&home, name, said),
         "tunnel" => tunnels(&home, args, said).await,
         "guard" => Ok(guard::run(home).await),
         _ => {
             let take_over = std::env::var_os(spawn::TAKE_OVER).is_some();
-            #[cfg(debug_assertions)]
-            if std::env::var_os("PODSSH_MUX_TEST_STUB").is_some() {
-                return Ok(life::run::<engine_stub::Stub>(home, need()?, take_over).await);
-            }
-            Ok(life::run::<super::engine::warm::Warm>(home, need()?, take_over).await)
+            Ok(host::run(home, name, take_over).await)
         }
     }
 }

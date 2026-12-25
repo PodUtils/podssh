@@ -12,7 +12,10 @@ use super::log::Log;
 use super::place::{self, Home, Who};
 use super::registry::Registry;
 use super::wire::{self, Talk};
+use crate::mux::frame::{self, Kind};
 
+/// How long a process has to read the registry again.
+const ASK: Duration = Duration::from_secs(10);
 /// How long a guard has for its start.
 const GUARD_STARTS: Duration = Duration::from_secs(30);
 const STEP: Duration = Duration::from_millis(25);
@@ -41,21 +44,26 @@ pub async fn ensure_guard(home: &Home) -> Done<bool> {
     }
 }
 
-/// A stream to the process of the machine `name`, waiting while that process
-/// starts or changes, at most `bound`. A home where nobody watches gets its
-/// guard back; one that was stopped stays so.
+/// A stream for the machine `name`, on which each request is now for it,
+/// waiting while its process starts or changes, at most `bound`. A process
+/// that is only slow is waited for: whoever holds the lock is the one, and
+/// nobody starts a second. A home where nobody watches gets its guard back;
+/// one that was stopped stays so.
 pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
     let registry = Registry::load(home)?;
     let name = registry.find(name).ok_or_else(|| Fail::no_machine(name))?.name.clone();
-    let who = Who::Machine(&name);
-    let (address, until) = (home.address(who), Instant::now() + bound);
+    let (address, until) = (home.address(registry.who(&name)), Instant::now() + bound);
     let mut looked = false;
     loop {
-        if let Ok(Ok(talk)) = tokio::time::timeout_at(until, Talk::connect(&address)).await {
-            // The machine may live on with no guard: it is started beside.
-            return Ok(talk);
+        let off = home.off(&name).exists();
+        if !off {
+            if let Ok(Ok(mut talk)) = tokio::time::timeout_at(until, Talk::connect(&address)).await {
+                if talk.send(Kind::Request, &machine(&name)).await.is_ok() {
+                    return Ok(talk);
+                }
+            }
         }
-        if home.stopped().exists() || home.off(&name).exists() {
+        if off || home.stopped().exists() {
             return Err(Fail::not_running(format!("{name} was stopped; podssh mux start starts it")));
         }
         if !looked {
@@ -69,18 +77,26 @@ pub async fn reach(home: &Home, name: &str, bound: Duration) -> Done<Talk> {
     }
 }
 
-/// The address of the machine `name` of the home at `dir`, once its process
-/// takes a client; none where the home has no such machine.
-pub fn address(dir: &std::path::Path, name: &str, bound: Duration) -> Option<Done<String>> {
+/// The first message of a stream: which machine the next ones are for.
+fn machine(name: &str) -> Value {
+    wire::request("machine", json!({"name": name}))
+}
+
+/// Where the machine `name` of the home at `dir` is served, once its process
+/// takes a client, and the bytes that a client sends first; none where the
+/// home has no such machine.
+pub fn address(dir: &std::path::Path, name: &str, bound: Duration) -> Option<Done<(String, Vec<u8>)>> {
     let home = Home::open(dir, false).ok()?;
-    let machine = Registry::load(&home).ok()?.find(name)?.name.clone();
+    let registry = Registry::load(&home).ok()?;
+    let name = registry.find(name)?.name.clone();
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
     let runtime = match runtime {
         Ok(runtime) => runtime,
         Err(e) => return Some(Err(Fail::internal(place::said(&e)))),
     };
-    let reached = runtime.block_on(reach(&home, &machine, bound));
-    Some(reached.map(|_| home.address(Who::Machine(&machine)).to_string_lossy().into_owned()))
+    let reached = runtime.block_on(reach(&home, &name, bound));
+    let first = frame::encode(Kind::Request, machine(&name).to_string().as_bytes());
+    Some(reached.map(|_| (home.address(registry.who(&name)).to_string_lossy().into_owned(), first)))
 }
 
 /// One request that may be asked twice, such as a question: asked again
@@ -98,20 +114,33 @@ pub async fn request(home: &Home, name: &str, request: &Value, bound: Duration) 
     }
 }
 
-/// Tell the guard that the registry changed; whether it runs. Where it died
-/// and the machines live on, it is started again.
-pub async fn tell_guard(home: &Home, names: &[String]) -> Done<bool> {
-    if !home.runs(names.iter().map(String::as_str)) {
+/// Tell the home that the registry changed; whether anything of it runs.
+/// Where the guard died and the machines live on, it is started again.
+pub async fn tell(home: &Home, registry: &Registry) -> Done<bool> {
+    if !home.runs(registry.names().iter().map(String::as_str)) {
         return Ok(false);
     }
     if !home.stopped().exists() {
         ensure_guard(home).await?;
     }
-    let asked = wire::ask(home, Who::Guard, &wire::request("reload", Value::Null), Duration::from_secs(5)).await;
-    Ok(asked.is_ok_and(|a| wire::yes(&a)))
+    let reload = wire::request("reload", Value::Null);
+    let guard = wire::ask(home, Who::Guard, &reload, ASK).await.is_ok_and(|a| wire::yes(&a));
+    let units = registry.units(home);
+    let running = units.iter().map(|unit| Who::of(unit.as_deref())).filter(|who| home.held(*who));
+    let asks = futures_util::future::join_all(running.map(|who| wire::ask(home, who, &reload, ASK))).await;
+    let told = asks.iter().all(|a| a.as_ref().is_ok_and(wire::yes));
+    if !told {
+        return Err(Fail::busy("the change is kept, and a process of the home did not take it yet"));
+    }
+    Ok(guard || !asks.is_empty())
 }
 
-/// Stop the guard and each machine; whether anything ran.
+/// Each process that this home can have: that of all, and those of `names`.
+fn each(names: &[String]) -> Vec<Option<String>> {
+    std::iter::once(None).chain(names.iter().cloned().map(Some)).collect()
+}
+
+/// Stop the guard and each process; whether anything ran.
 pub async fn stop(home: &Home, names: &[String]) -> Done<bool> {
     // The mark first, so that nobody starts a guard in the middle.
     place::replace(&home.stopped(), b"podssh mux start removes this\n")
@@ -122,7 +151,7 @@ pub async fn stop(home: &Home, names: &[String]) -> Done<bool> {
         // It reaps what it started, so it is the one that stops it.
         let _ = wire::ask(home, Who::Guard, &wire::request("stop", Value::Null), Duration::from_secs(25)).await;
     }
-    let mut left = stop_all(home, names, || 0).await;
+    let mut left = stop_all(home, &each(names), || 0).await;
     let until = Instant::now() + Duration::from_secs(3);
     let ends = || !home.held(Who::Guard) && !guard.as_ref().is_some_and(super::process::lives);
     while !ends() && Instant::now() < until {
@@ -142,29 +171,28 @@ pub async fn stop(home: &Home, names: &[String]) -> Done<bool> {
     }
 }
 
-/// How the take-over of one machine went.
+/// How the take-over from one process went.
 pub struct Took {
-    pub name: String,
+    /// The machine, where it has a process of its own.
+    pub name: Option<String>,
     pub ok: bool,
     pub text: String,
 }
 
-/// Replace the guard and each machine's process by this program. The
-/// machines take over beside each other; the dial places of the home keep
-/// it to four connections at a time.
+/// Replace the guard and each process of the machines by this program; the
+/// dial places of the home keep it to four new connections at a time.
 pub async fn restart(home: &Home, registry: &Registry) -> Done<Vec<Took>> {
     let asked_ms = place::now_ms();
     renew_guard(home).await?;
-    let longest = registry.machines.iter().map(|m| m.settings.dial_limit_s).max().unwrap_or(0).max(240);
-    let bound = Duration::from_secs(longest.saturating_mul(4));
-    let all = registry.machines.iter().map(|m| take_over(home, &m.name, asked_ms, bound));
+    let all = registry.units(home).into_iter().map(|unit| take_over(home, unit, asked_ms));
     Ok(futures_util::future::join_all(all).await)
 }
 
-async fn take_over(home: &Home, name: &str, asked_ms: u64, bound: Duration) -> Took {
-    let request = wire::request("take_over", json!({"name": name, "asked_ms": asked_ms}));
-    let until = Instant::now() + bound;
-    let took = |ok: bool, text: &str| Took { name: name.to_string(), ok, text: text.to_string() };
+async fn take_over(home: &Home, unit: Option<String>, asked_ms: u64) -> Took {
+    let request = wire::request("take_over", json!({"name": unit, "asked_ms": asked_ms}));
+    // The new process has its own limit, which is shorter.
+    let until = Instant::now() + Duration::from_secs(2400);
+    let took = |ok: bool, text: &str| Took { name: unit.clone(), ok, text: text.to_string() };
     loop {
         // The guard itself may be replaced by a second call just now.
         if let Ok(answer) = wire::ask(home, Who::Guard, &request, Duration::from_secs(5)).await {

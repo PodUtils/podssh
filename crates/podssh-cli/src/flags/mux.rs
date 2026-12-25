@@ -70,6 +70,8 @@ pub const MUX_FLAGS: &[FlagRow] = &[
         "with --home: one JSON document on stdout, of the contract's version 1", None),
     row(None, "all", None, FlagKind::Supported,
         "start and stop with --home: each machine of the home, and the guard over them", None),
+    row(None, "processes", Some("one|each"), FlagKind::Supported,
+        "start --all: one process for all machines of the home (the default, with little memory), or each machine in one of its own; the home keeps it", None),
     row(None, "host-key", Some("KEY"), FlagKind::Supported,
         "add and change: the one host key that is taken from the machine: a public key's line, or a file that holds it", None),
     row(None, "silent-limit", Some("TIME"), FlagKind::Supported,

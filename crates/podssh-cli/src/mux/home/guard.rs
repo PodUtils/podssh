@@ -1,9 +1,10 @@
-//! The guard of a home, `podssh mux guard --home DIR`: it starts each
-//! machine's process, and starts it again when it ended. It holds no
-//! connection, so nothing is lost when it dies: the machines go on, and
-//! whoever finds no guard starts one. A new guard finds what runs by the
-//! locks of the names, never by a number that a record names. The guard's
-//! own lock makes it the only one.
+//! The guard of a home, `podssh mux guard --home DIR`: it starts the process
+//! that holds the machines, or one for each machine where the home says so,
+//! and starts it again when it ended. It holds no connection, so nothing is
+//! lost when it dies: the machines go on, and whoever finds no guard starts
+//! one. A new guard finds what runs by the locks of the names, never by a
+//! number that a record names, and hears of its end by the end of a stream.
+//! The guard's own lock makes it the only one. At rest it does nothing.
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant, SystemTime};
@@ -18,30 +19,36 @@ use super::listen::{self, Door};
 use super::log::Log;
 use super::place::{self, Home, Who, PATIENCE};
 use super::registry::Registry;
+use super::slots::pause;
 use super::wire::{self, number, Talk};
 use crate::mux::frame::Kind;
 
-/// How often each name is looked at; the end of a child wakes at once.
-const LOOK: Duration = Duration::from_secs(1);
+/// The next look while a process starts or is waited for ...
+const SOON: Duration = Duration::from_millis(500);
+/// ... and at rest, for what no event told.
+const REST: Duration = Duration::from_secs(60);
 /// A run that lasted this long was a good one: the next pause is short again.
 const GOOD: Duration = Duration::from_secs(10);
-/// The longest pause before a process is started again.
-const PAUSE_MOST: Duration = Duration::from_secs(30);
 /// How long a new process may take until it has its name, and a take-over
 /// whose old process is gone.
 const STARTS: Duration = Duration::from_secs(10);
 /// How long the processes have for their own end at a stop.
 const STOPS: Duration = Duration::from_secs(8);
 
-/// One machine as the guard sees it.
+/// The process of one machine by its name, or that of all.
+type Unit = Option<String>;
+
+/// One process as the guard sees it.
 #[derive(Default)]
-struct Machine {
+struct Watched {
     /// The process that the guard started last, and when.
     own: Option<(u32, Instant)>,
     failures: u32,
     not_before: Option<Instant>,
     /// Since when nobody has the name.
     free_since: Option<Instant>,
+    /// A stream to it is held, whose end tells of its end.
+    stream: bool,
     round: Option<Round>,
 }
 
@@ -57,17 +64,16 @@ struct Guard {
     log: Log,
     lock: Option<FileLock>,
     registry: Registry,
-    /// The registry's file as it was read last.
-    seen: Option<(SystemTime, u64)>,
-    machines: BTreeMap<String, Machine>,
+    units: BTreeMap<Unit, Watched>,
     kids: Kids,
+    /// The unit whose stream ended.
+    ends: mpsc::Sender<Unit>,
     since: String,
     identity: String,
 }
 
-/// The pause before the next start after `failures` short runs.
-fn pause(failures: u32) -> Duration {
-    (Duration::from_millis(200) * failures.saturating_mul(failures)).min(PAUSE_MOST)
+fn shown(unit: &Unit) -> String {
+    unit.as_ref().map_or_else(|| "the process of the machines".to_string(), |name| format!("the process of {name}"))
 }
 
 type Asked = (Value, oneshot::Sender<Value>);
@@ -86,13 +92,14 @@ pub async fn run(home: Home) -> i32 {
 
 async fn start(home: Home, log: &Log) -> Done<i32> {
     let lock = place::take(&home.lock(Who::Guard), PATIENCE).await?;
+    let (ends, ended) = mpsc::channel(8);
     let mut guard = Guard {
         log: log.clone(),
         lock,
         registry: Registry::default(),
-        seen: None,
-        machines: BTreeMap::new(),
+        units: BTreeMap::new(),
         kids: Kids::default(),
+        ends,
         since: pod_core::clock::rfc3339(SystemTime::now()),
         identity: super::spawn::identity(),
         home,
@@ -109,12 +116,17 @@ async fn start(home: Home, log: &Log) -> Done<i32> {
     let door = made.map_err(|e| Fail::config(format!("no local stream: {}", place::said(&e))))?;
     let _ = guard.home.write_record(Who::Guard, place::now_ms());
     log.say(&format!("starts, podssh {}", super::version()));
-    Ok(guard.serve(door, &address).await)
+    guard.read_registry();
+    Ok(guard.serve(door, &address, ended).await)
 }
 
-/// One client of the guard: each of its requests, until it leaves.
+/// One client of the guard: each of its requests, until it leaves. The
+/// process of the machines only holds its stream (`watch`).
 async fn client(mut talk: Talk, asks: mpsc::Sender<Asked>) {
     while let Ok(Some(request)) = talk.next(Kind::Request).await {
+        if request["op"] == "watch" {
+            continue;
+        }
         let (reply, answer) = oneshot::channel();
         if asks.send((request, reply)).await.is_err() {
             return;
@@ -125,30 +137,32 @@ async fn client(mut talk: Talk, asks: mpsc::Sender<Asked>) {
 }
 
 impl Guard {
-    async fn serve(mut self, mut door: Door, address: &std::path::Path) -> i32 {
+    async fn serve(mut self, mut door: Door, address: &std::path::Path, mut ended: mpsc::Receiver<Unit>) -> i32 {
         let (asks, mut asked) = mpsc::channel::<Asked>(8);
-        let mut look = tokio::time::interval(LOOK);
-        look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut signals = crate::agent::serve::Stop::new();
         let mut child_ends = ChildEnds::new();
+        let mut next = self.look();
         loop {
             tokio::select! {
-                got = door.accept() => if let Ok(stream) = got {
-                    tokio::spawn(client(Talk::new(stream), asks.clone()));
-                } else {
-                    tokio::time::sleep(Duration::from_millis(100)).await;
-                },
-                _ = look.tick() => {
-                    self.look();
-                    if !door.intact() {
-                        if let Ok(mut new) = Door::make(address) {
-                            if new.publish(address).is_ok() {
-                                door = new;
-                            }
+                got = door.accept() => {
+                    if let Ok(stream) = got {
+                        tokio::spawn(client(Talk::new(stream), asks.clone()));
+                    } else {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
+                    continue;
+                }
+                () = tokio::time::sleep(next) => if !door.intact() {
+                    if let Ok(mut new) = Door::make(address) {
+                        if new.publish(address).is_ok() {
+                            door = new;
                         }
                     }
-                }
-                () = child_ends.next() => self.look(),
+                },
+                () = child_ends.next() => {}
+                Some(unit) = ended.recv() => if let Some(watched) = self.units.get_mut(&unit) {
+                    watched.stream = false;
+                },
                 Some((request, reply)) = asked.recv() => {
                     let op = request["op"].as_str().unwrap_or_default().to_string();
                     let answer = match op.as_str() {
@@ -169,6 +183,7 @@ impl Guard {
                     return 0;
                 }
             }
+            next = self.look();
         }
     }
 
@@ -191,7 +206,7 @@ impl Guard {
             "status" => json!({"ok": true, "pid": std::process::id(), "version": super::version(),
                 "since": self.since, "identity": self.identity}),
             "reload" => {
-                self.look();
+                self.read_registry();
                 json!({"ok": true})
             }
             "renew" if number(request, "takeover") != wire::TAKEOVER => {
@@ -207,29 +222,23 @@ impl Guard {
         }
     }
 
-    /// Ask for a new process of a machine, or how that goes. `asked_ms`: a
-    /// process that got the name after it is what was asked for, also when
-    /// another caller asked first.
+    /// Ask for a new process in the place of one, or how that goes.
+    /// `asked_ms`: a process that got the name after it is what was asked
+    /// for, also when another caller asked first.
     fn take_over(&mut self, request: &Value) -> Value {
-        let name = request["name"].as_str().unwrap_or_default().to_string();
+        let unit: Unit = request["name"].as_str().map(String::from);
         let asked = number(request, "asked_ms");
         let state = |state: &str, text: &str| json!({"ok": true, "state": state, "text": text});
         self.look();
-        let Some(machine) = self.registry.find(&name).map(|m| m.name.clone()) else {
-            return wire::no("no_such_machine", "no such machine");
-        };
-        let who = Who::Machine(&machine);
+        let who = Who::of(unit.as_deref());
         let held = self.home.held(who);
         let record = self.home.read_record(who).unwrap_or(Value::Null);
         if held && number(&record, "taken_ms") > asked {
-            let why = place::read(&self.home.why(&machine)).ok().flatten().unwrap_or_default();
+            let why = place::read(&self.home.why(who)).ok().flatten().unwrap_or_default();
             return state("done", &why);
         }
-        if self.home.off(&machine).exists() {
-            return state("done", "it is stopped by itself");
-        }
         let kids = &self.kids;
-        let entry = self.machines.entry(machine.clone()).or_default();
+        let Some(entry) = self.units.get_mut(&unit) else { return state("done", "it is not wanted any more") };
         if let Some(Round { pid, ended, .. }) = &entry.round {
             match ended {
                 Some((at, text)) if *at > asked => return state("failed", text),
@@ -237,11 +246,11 @@ impl Guard {
                 _ => {}
             }
         }
-        // Another take-over, or the first start of the machine.
-        if !held || place::is_held(&self.home.take_lock(&machine)) {
+        // Another take-over, or a first start.
+        if !held || place::is_held(&self.home.take_lock(who)) {
             return state("running", "");
         }
-        match super::spawn::machine(&self.home, &machine, true) {
+        match super::spawn::machines(&self.home, unit.as_deref(), true) {
             Ok(child) => {
                 let pid = self.kids.add(child);
                 entry.round = Some(Round { pid, at: Instant::now(), ended: None });
@@ -251,26 +260,24 @@ impl Guard {
         }
     }
 
-    /// Read the registry again where its file is another one. A damaged one
-    /// is said once, and what was read last stays in force.
+    /// Read the registry: which processes this home should have. One that
+    /// runs and is not wanted, as the home changed its shape or lost a
+    /// machine, is stopped. With a damaged file nothing changes.
     fn read_registry(&mut self) {
-        let meta = std::fs::metadata(self.home.registry()).ok();
-        let now = meta.and_then(|m| Some((m.modified().ok()?, m.len())));
-        if now == self.seen && now.is_some() {
-            return;
-        }
-        let first = self.seen.is_none();
-        self.seen = now;
         match Registry::load(&self.home) {
             Ok(registry) => {
-                let gone = |name: &str| !registry.machines.iter().any(|m| m.name == name);
-                let mut old: Vec<String> = self.machines.keys().filter(|name| gone(name)).cloned().collect();
-                if first {
-                    old.extend(self.recorded().into_iter().filter(|name| gone(name)));
+                let wanted = registry.units(&self.home);
+                for unit in self.running().into_iter().filter(|unit| !wanted.contains(unit)) {
+                    self.log.say(&format!("{} is not wanted any more; it is stopped", shown(&unit)));
+                    let home = self.home.clone();
+                    tokio::spawn(async move {
+                        let stop = wire::request("stop", Value::Null);
+                        let _ = wire::ask(&home, Who::of(unit.as_deref()), &stop, STOPS).await;
+                    });
                 }
-                for name in old {
-                    self.machines.remove(&name);
-                    self.stop_removed(name);
+                self.units.retain(|unit, _| wanted.contains(unit));
+                for unit in wanted {
+                    self.units.entry(unit).or_default();
                 }
                 self.registry = registry;
             }
@@ -278,111 +285,103 @@ impl Guard {
         }
     }
 
-    /// The names of the records of machines that run: a machine may have
-    /// been removed while no guard ran.
-    fn recorded(&self) -> Vec<String> {
+    /// Each process of this home that runs, by the locks beside the records.
+    fn running(&self) -> Vec<Unit> {
         let entries = std::fs::read_dir(self.home.file("m")).into_iter().flatten().flatten();
         let records = entries.filter(|e| e.path().extension().is_some_and(|x| x == "json"));
-        let names = records.filter_map(|e| {
+        let units = records.filter_map(|e| {
             let record: Value = serde_json::from_str(&place::read(&e.path()).ok()??).ok()?;
-            record["name"].as_str().map(String::from)
+            Some(record["name"].as_str().map(String::from))
         });
-        names.filter(|name| self.home.held(Who::Machine(name))).collect()
+        units.filter(|unit| self.home.held(Who::of(unit.as_deref()))).collect()
     }
 
-    fn stop_removed(&self, name: String) {
-        let home = self.home.clone();
-        if home.held(Who::Machine(&name)) {
-            self.log.say(&format!("{name} was removed; its process is stopped"));
-            tokio::spawn(async move {
-                let _ = wire::ask(&home, Who::Machine(&name), &wire::request("stop", Value::Null), STOPS).await;
-            });
-        }
-    }
-
-    /// One look at each machine: what ended, what must be started.
-    fn look(&mut self) {
-        self.read_registry();
+    /// One look at each process: what ended, what must be started; and when
+    /// to look again.
+    fn look(&mut self) -> Duration {
         for (pid, how) in self.kids.reap() {
             self.ended(pid, &how);
         }
-        let names: Vec<String> = self.registry.machines.iter().map(|m| m.name.clone()).collect();
-        for name in names {
-            if !self.home.off(&name).exists() && !self.home.stopped().exists() {
-                self.look_at(&name);
-            }
+        if self.home.stopped().exists() {
+            return REST;
         }
+        let units: Vec<Unit> = self.units.keys().cloned().collect();
+        units.iter().map(|unit| self.look_at(unit)).min().unwrap_or(REST)
     }
 
     fn ended(&mut self, pid: u32, how: &str) {
         let (home, log) = (&self.home, &self.log);
-        for (name, machine) in &mut self.machines {
-            let taken = home.read_record(Who::Machine(name)).is_some_and(|r| number(&r, "pid") == u64::from(pid));
-            // A new process that got the name is from then on the machine's.
-            if let Some(round) = machine.round.as_ref().filter(|r| r.pid == pid && r.ended.is_none() && taken) {
-                machine.own = Some((pid, round.at));
+        for (unit, watched) in &mut self.units {
+            let who = Who::of(unit.as_deref());
+            let taken = home.read_record(who).is_some_and(|r| number(&r, "pid") == u64::from(pid));
+            // A new process that got the name is from then on the one.
+            if let Some(round) = watched.round.as_ref().filter(|r| r.pid == pid && r.ended.is_none() && taken) {
+                watched.own = Some((pid, round.at));
             }
-            if let Some(round) = machine.round.as_mut().filter(|r| r.pid == pid && r.ended.is_none()) {
-                let why = place::read(&home.why(name)).ok().flatten();
+            if let Some(round) = watched.round.as_mut().filter(|r| r.pid == pid && r.ended.is_none()) {
+                let why = place::read(&home.why(who)).ok().flatten();
                 let text = why.unwrap_or_else(|| format!("the new process ended with {how}"));
                 if !taken {
-                    log.say(&format!("{name}: the take-over failed: {text}"));
+                    log.say(&format!("{}: the take-over failed: {text}", shown(unit)));
                 }
                 round.ended = Some((place::now_ms(), text));
             }
-            if let Some((_, at)) = machine.own.take_if(|(own, _)| *own == pid) {
-                if !home.held(Who::Machine(name)) {
-                    log.say(&format!("{name}: its process {pid} ended with {how}"));
-                    machine.failures = if at.elapsed() > GOOD { 1 } else { machine.failures + 1 };
-                    machine.not_before = Some(Instant::now() + pause(machine.failures));
+            if let Some((_, at)) = watched.own.take_if(|(own, _)| *own == pid) {
+                if !home.held(who) {
+                    log.say(&format!("{} ({pid}) ended with {how}", shown(unit)));
+                    watched.failures = if at.elapsed() > GOOD { 1 } else { watched.failures + 1 };
+                    watched.not_before = Some(Instant::now() + pause(watched.failures));
                 }
             }
         }
     }
 
-    fn look_at(&mut self, name: &str) {
-        let machine = self.machines.entry(name.to_string()).or_default();
-        if self.home.held(Who::Machine(name)) {
-            machine.free_since = None;
-            // A take-over that is done: the new process is the machine's, and
-            // the next one asked for is another.
-            if machine.round.as_ref().is_some_and(|r| r.ended.is_none()) {
-                let has = self.home.read_record(Who::Machine(name)).map_or(0, |r| number(&r, "pid"));
-                if let Some(round) = machine.round.take_if(|r| u64::from(r.pid) == has) {
-                    machine.own = Some((round.pid, round.at));
+    fn look_at(&mut self, unit: &Unit) -> Duration {
+        let who = Who::of(unit.as_deref());
+        let Some(watched) = self.units.get_mut(unit) else { return REST };
+        if self.home.held(who) {
+            watched.free_since = None;
+            if !std::mem::replace(&mut watched.stream, true) {
+                tokio::spawn(until_end(self.home.clone(), unit.clone(), self.ends.clone()));
+            }
+            if watched.round.as_ref().is_some_and(|r| r.ended.is_none()) {
+                // A take-over that is done: the new process is the one, and
+                // the next one asked for is another.
+                let has = self.home.read_record(who).map_or(0, |r| number(&r, "pid"));
+                if let Some(round) = watched.round.take_if(|r| u64::from(r.pid) == has) {
+                    watched.own = Some((round.pid, round.at));
                 }
             }
-            return;
+            return REST;
         }
-        let free = machine.free_since.get_or_insert_with(Instant::now).elapsed();
+        let free = watched.free_since.get_or_insert_with(Instant::now).elapsed();
         // One that was just started, or that takes over from a dead one,
         // has the name soon.
-        let starting = machine.own.is_some_and(|(pid, at)| self.kids.has(pid) && at.elapsed() < STARTS);
-        let taking = place::is_held(&self.home.take_lock(name)) && free < STARTS;
-        if starting || taking || machine.not_before.is_some_and(|at| Instant::now() < at) {
-            return;
+        let starting = watched.own.is_some_and(|(pid, at)| self.kids.has(pid) && at.elapsed() < STARTS);
+        let taking = place::is_held(&self.home.take_lock(who)) && free < STARTS;
+        if starting || taking {
+            return SOON;
         }
-        match super::spawn::machine(&self.home, name, false) {
-            Ok(child) => machine.own = Some((self.kids.add(child), Instant::now())),
+        if let Some(left) = watched.not_before.and_then(|at| at.checked_duration_since(Instant::now())) {
+            return left + Duration::from_millis(1);
+        }
+        match super::spawn::machines(&self.home, unit.as_deref(), false) {
+            Ok(child) => watched.own = Some((self.kids.add(child), Instant::now())),
             Err(e) => {
-                machine.failures += 1;
-                machine.not_before = Some(Instant::now() + pause(machine.failures));
-                self.log.say(&format!("{name}: no process could be started: {}", place::said(&e)));
+                watched.failures += 1;
+                watched.not_before = Some(Instant::now() + pause(watched.failures));
+                self.log.say(&format!("{} could not be started: {}", shown(unit), place::said(&e)));
             }
         }
+        SOON
     }
 
-    /// Stop each machine, then this guard. A process that does not end by
-    /// itself is ended, where it is surely the one that has the name.
+    /// Stop each process, then this guard. One that does not end by itself is
+    /// ended, where it is surely the one that has the name.
     async fn stop(&mut self) -> Value {
-        self.log.say("stops, with each machine");
-        self.read_registry();
-        let mut names = self.recorded();
-        names.extend(self.registry.machines.iter().map(|m| m.name.clone()));
-        names.sort();
-        names.dedup();
-        let left = stop_all(&self.home, &names, || self.kids.reap().len()).await;
-        for (pid, _) in self.machines.values_mut().filter_map(|m| m.own.take()) {
+        self.log.say("stops, with the machines");
+        let left = stop_all(&self.home, &self.running(), || self.kids.reap().len()).await;
+        for (pid, _) in self.units.values_mut().filter_map(|w| w.own.take()) {
             self.kids.kill(pid);
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -401,26 +400,43 @@ impl Guard {
             if unsafe { libc::waitpid(-1, std::ptr::null_mut(), libc::WNOHANG) } < 0 {
                 return;
             }
-            tokio::time::sleep(LOOK).await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
         }
     }
 }
 
-/// Ask each of `names` to stop, all at once, and wait until each process has
-/// ended, not only let go of its name; the names that are left. `reap` is called while it waits.
-pub async fn stop_all(home: &Home, names: &[String], mut reap: impl FnMut() -> usize) -> Vec<String> {
+/// Hold a stream to the process of `unit` until it ends, then tell `ends`.
+async fn until_end(home: Home, unit: Unit, ends: mpsc::Sender<Unit>) {
+    let who = Who::of(unit.as_deref());
+    if let Ok(mut talk) = Talk::connect(&home.address(who)).await {
+        if talk.send(Kind::Request, &wire::request("watch", Value::Null)).await.is_ok() {
+            let _ = talk.next(Kind::Reply).await;
+        }
+    }
+    // One that has its lock and no address yet is asked again a little later;
+    // one that ended has let go of its lock by then.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let _ = ends.send(unit).await;
+}
+
+/// Ask each of `units` to stop, all at once, and wait until each process has
+/// ended, not only let go of its name; the ones that are left. `reap` is
+/// called while it waits.
+pub async fn stop_all(home: &Home, units: &[Option<String>], mut reap: impl FnMut() -> usize) -> Vec<String> {
     let request = wire::request("stop", Value::Null);
-    let held = names.iter().filter(|name| home.held(Who::Machine(name)));
-    let mut left: Vec<(String, Value)> =
-        held.map(|name| (name.clone(), home.read_record(Who::Machine(name)).unwrap_or(Value::Null))).collect();
-    let asks = left.iter().map(|(name, _)| wire::ask(home, Who::Machine(name), &request, Duration::from_secs(2)));
+    let who = |unit: &'_ Unit| -> bool { home.held(Who::of(unit.as_deref())) };
+    let held = units.iter().filter(|unit| who(unit));
+    let mut left: Vec<(Unit, Value)> = held
+        .map(|unit| (unit.clone(), home.read_record(Who::of(unit.as_deref())).unwrap_or(Value::Null)))
+        .collect();
+    let asks = left.iter().map(|(unit, _)| wire::ask(home, Who::of(unit.as_deref()), &request, Duration::from_secs(2)));
     let _ = futures_util::future::join_all(asks).await;
     let (until, mut forced) = (Instant::now() + STOPS, false);
     loop {
         reap();
-        left.retain(|(name, record)| home.held(Who::Machine(name)) || super::process::lives(record));
+        left.retain(|(unit, record)| who(unit) || super::process::lives(record));
         if left.is_empty() || (forced && Instant::now() > until + Duration::from_secs(2)) {
-            return left.into_iter().map(|(name, _)| name).collect();
+            return left.iter().map(|(unit, _)| shown(unit)).collect();
         }
         if !forced && Instant::now() > until {
             forced = true;
