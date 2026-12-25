@@ -173,7 +173,7 @@ async fn leg_inner(
             Ok(session) => break (session, began),
             // A cached token that the relay no longer takes: once, a new one;
             // never for a page of the way, which no relay read (T-1274).
-            Err(ConnectError::Refused { status: 403, body })
+            Err(ConnectError::Refused { status: 403, body, .. })
                 if token.origin == Origin::Cache && !fresh && way::source(403, &body) == way::Source::Relay =>
             {
                 podssh_relay::cache::remove(&token::token_key(relay));
@@ -196,7 +196,7 @@ async fn leg_inner(
 /// its own words, a refusal of strict as strict's (T-1275).
 fn failed(e: &ConnectError) -> String {
     match e {
-        ConnectError::Refused { status, body } => way::upgrade(*status, body),
+        ConnectError::Refused { status, body, .. } => way::upgrade(*status, body),
         e => podssh_relay::open::strict_said(&podssh_ws::text::said(e)),
     }
 }

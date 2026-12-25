@@ -164,7 +164,7 @@ async fn carried(road: Road, tell: oneshot::Sender<Begun>) {
     };
     // The road of each link, said at the first and at a change (T-1253).
     let mut roads = road_words::Said::default();
-    let first_road = roads.changed(road_words::of_link(first.by_road())).unwrap_or_default();
+    let first_road = roads.changed(road_words::of(first.road())).unwrap_or_default();
     let settings = super::paced(&relays, layered::ssh_settings().off_the_pair());
     let client = match client::start(first, Ask::New, settings, &mut OsEntropy).await {
         Ok(client) => client,
@@ -202,9 +202,8 @@ async fn carried(road: Road, tell: oneshot::Sender<Begun>) {
             Line::Always(text) => log.info(&format!("{at}: {text}")),
             Line::Verbose(text) => log.verbose(&format!("{at}: {text}")),
         }
-        // The dialer's road is the new link's: once on the HTTP road, each
-        // later link goes there too.
-        if new_link && let Some(road) = roads.changed(road_words::of_link(dialer.by_road())) {
+        // The last link that the dialer opened is the new one.
+        if new_link && let Some(road) = roads.changed(road_words::of(dialer.last_road().unwrap_or_default())) {
             log.verbose(&format!("{at}: a new link carries the session{road}"));
         }
     };

@@ -13,7 +13,7 @@ use podssh_ws::client::ConnectError;
 fn a_refusal_of_the_relay_is_77_at_the_mint_and_at_the_upgrade() {
     let failed = |status: u16| OpenError::Token(TokenError::Failed { status, detail: String::new() });
     let refused = |status: u16| {
-        OpenError::Token(TokenError::Connect(ConnectError::Refused { status, body: "reverse: forbidden".into() }))
+        OpenError::Token(TokenError::Connect(ConnectError::Refused { status, body: "reverse: forbidden".into(), relay: false }))
     };
     let rows: Vec<(OpenError, i32, &str)> = vec![
         (failed(403), 77, "a mint of a list of keys refuses this key"),

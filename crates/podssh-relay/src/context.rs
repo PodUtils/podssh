@@ -111,6 +111,7 @@ pub fn settings() -> Settings {
         cleartext: crate::cleartext::setting(var(crate::cleartext::CLEARTEXT_ENV), podssh_ws::ech::choice()),
         session_budget: budget_of(var(crate::relay::SESSION_BUDGET_ENV).as_deref()),
         names: Names::podssh(),
+        ..Settings::default()
     }
 }
 

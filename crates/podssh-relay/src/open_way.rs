@@ -30,7 +30,7 @@ pub enum Source {
 
 /// The source of a refusal with `status` and `body`.
 pub fn source(status: u16, body: &str) -> Source {
-    let refused = ConnectError::Refused { status, body: body.to_string() };
+    let refused = ConnectError::Refused { status, body: body.to_string(), relay: false };
     if status == 426 || body.trim().is_empty() || !pod_relay::way_refusal::upgrade_refused(&refused) {
         return Source::Relay;
     }
@@ -68,7 +68,7 @@ const REQUEST: &str = "the HTTP road's request";
 pub fn upgrade(status: u16, body: &str) -> String {
     match line(source(status, body), status, body) {
         Some(ours) => ours,
-        None => podssh_ws::text::said(&ConnectError::Refused { status, body: body.to_string() }),
+        None => podssh_ws::text::said(&ConnectError::Refused { status, body: body.to_string(), relay: false }),
     }
 }
 
@@ -90,7 +90,7 @@ fn said(what: &str, source: Source, status: u16, body: &str) -> Option<String> {
 pub fn told(failure: &Failure, target: &str, mut lines: Vec<String>) -> Vec<String> {
     let last = failure.attempts.len().saturating_sub(1);
     for (i, tried) in failure.attempts.iter().enumerate() {
-        let OpenError::Connect { error: ConnectError::Refused { status, body }, .. } = &tried.error else { continue };
+        let OpenError::Connect { error: ConnectError::Refused { status, body, .. }, .. } = &tried.error else { continue };
         let Some(ours) = line(source(*status, body), *status, body) else { continue };
         let theirs = tried.error.lines(target);
         let Some(first) = theirs.first().filter(|first| !first.is_empty()) else { continue };
@@ -108,7 +108,7 @@ pub fn told(failure: &Failure, target: &str, mut lines: Vec<String>) -> Vec<Stri
 /// `pod-ws`'s own words: the same sources as the upgrade's.
 pub fn refused(e: &ConnectError) -> Option<String> {
     match e {
-        ConnectError::Refused { status, body } => said(REQUEST, source(*status, body), *status, body),
+        ConnectError::Refused { status, body, .. } => said(REQUEST, source(*status, body), *status, body),
         _ => None,
     }
 }

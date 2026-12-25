@@ -174,7 +174,7 @@ async fn leg<W: AsyncWrite + Unpin>(
 
 /// The relay's word that no node serves the pair now: a later try can work.
 fn offline(e: &ConnectError) -> bool {
-    matches!(e, ConnectError::Refused { status: 503, body } if body.to_ascii_lowercase().contains("offline"))
+    matches!(e, ConnectError::Refused { status: 503, body, .. } if body.to_ascii_lowercase().contains("offline"))
 }
 
 /// The conversation and the session under it, until both ended; once the
@@ -212,7 +212,7 @@ mod tests {
 
     #[test]
     fn only_the_relays_word_of_no_node_is_tried_again() {
-        let refused = |status, body: &str| ConnectError::Refused { status, body: body.into() };
+        let refused = |status, body: &str| ConnectError::Refused { status, body: body.into(), relay: false };
         assert!(offline(&refused(503, "reverse: node offline")));
         assert!(!offline(&refused(503, "reverse: unavailable")));
         assert!(!offline(&refused(403, "reverse: forbidden")));

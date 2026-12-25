@@ -42,7 +42,7 @@ pub fn alpn() -> &'static [u8] {
 /// ALPN.
 pub fn tls(roots: &TlsRoots) -> Result<Arc<rustls::ClientConfig>, String> {
     let provider = Arc::new(podssh_ws::crypto::provider());
-    pod_quic::connect::tls(provider, Arc::new(roots.roots.clone()), &[alpn()]).map_err(|e| e.to_string())
+    pod_quic::connect::tls(provider, Arc::new(roots.roots.clone()), &[alpn()], None).map_err(|e| e.to_string())
 }
 
 /// What the node says once a run under strict ECH (T-1262): the edge's

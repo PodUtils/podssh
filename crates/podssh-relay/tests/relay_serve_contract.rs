@@ -62,7 +62,7 @@ async fn the_paths_answer_with_the_contracts_statuses() {
     let (pair, node) = joined(&role).await;
     let name = pair.name.clone();
     let refused = |r: Result<_, ConnectError>| match r {
-        Err(ConnectError::Refused { status, body }) => (status, body),
+        Err(ConnectError::Refused { status, body, .. }) => (status, body),
         Err(other) => panic!("{other}"),
         Ok(_) => panic!("the upgrade was taken"),
     };
@@ -284,7 +284,7 @@ async fn through(status: &'static str, private: bool, userinfo: &str) -> (Role, 
 /// The answer of a refused upgrade: its status and body.
 fn refusal(r: Result<podssh_ws::session::RelaySession<tokio::net::TcpStream>, ConnectError>) -> (u16, String) {
     match r {
-        Err(ConnectError::Refused { status, body }) => (status, body),
+        Err(ConnectError::Refused { status, body, .. }) => (status, body),
         Err(other) => panic!("{other}"),
         Ok(_) => panic!("the upgrade was taken"),
     }

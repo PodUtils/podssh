@@ -94,7 +94,7 @@ pub async fn open(relay: &Relay, trust: &Trust, target: Target<'_>, form: Option
     let mut opened = client::open(&road, &target, token.secret(), form, tuning).await;
     // A cached token that the role no longer takes: minted once more, as
     // the WebSocket road does; never for a refusal by policy.
-    let stale = matches!(&opened, Err(ConnectError::Refused { status: 403, body })
+    let stale = matches!(&opened, Err(ConnectError::Refused { status: 403, body, .. })
         if !podssh_relay::open::is_policy_refusal(body));
     if stale && token.origin == Origin::Cache {
         podssh_relay::cache::remove(&token::token_key(relay));
@@ -316,7 +316,7 @@ mod tests {
             explicit: true,
         };
         let refused = |status: u16, body: &str| OpenError::Connect {
-            error: ConnectError::Refused { status, body: body.into() },
+            error: ConnectError::Refused { status, body: body.into(), relay: false },
             origin: Origin::Minted,
         };
         let failure = Failure {
@@ -351,7 +351,7 @@ mod tests {
         let failed = verdict(Some(End::Failed("no answer".into())), "h:22");
         assert_eq!(failed, Some((EX_UNAVAILABLE, vec!["no answer".to_string()])));
         let relay = Relay { host: "relay.test".into(), port: 443 };
-        let none = words(&relay, &ConnectError::Refused { status: 404, body: "not found".into() });
+        let none = words(&relay, &ConnectError::Refused { status: 404, body: "not found".into(), relay: false });
         assert!(none.contains("serves no HTTP road") && none.contains("404"), "{none}");
     }
 

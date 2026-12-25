@@ -247,7 +247,7 @@ pub async fn connect(service: &Service, tunnel: &Tunnel, dial: &Dial) -> Result<
         let key = handshake::generate_key().map_err(|e| Failed::ForNow(format!("{service}: {e}")))?;
         match client::upgrade_with(io, &connect_request(tunnel, &key), &key).await {
             Ok(opened) => Ok(opened),
-            Err(ConnectError::Refused { status, body }) => Err(failed(service, status, body.as_bytes())),
+            Err(ConnectError::Refused { status, body, .. }) => Err(failed(service, status, body.as_bytes())),
             Err(e) => Err(Failed::ForNow(format!("{service}: the tunnel's socket: {}", podssh_ws::text::said(&e)))),
         }
     };

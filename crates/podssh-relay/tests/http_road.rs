@@ -202,7 +202,7 @@ async fn the_proxy_s_refusal_of_the_upgrade_is_the_way_s() {
     assert!(
         matches!(
             &refused,
-            podssh_ws::ConnectError::Refused { status: 403, body } if body.contains(http_road_harness::REFUSAL)
+            podssh_ws::ConnectError::Refused { status: 403, body, .. } if body.contains(http_road_harness::REFUSAL)
         ),
         "{refused}"
     );

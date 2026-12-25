@@ -299,7 +299,7 @@ async fn a_wrong_token_gets_the_role_s_refusal_over_quic() {
         panic!("a refusal")
     };
     let words = "forward: missing or wrong token";
-    assert!(matches!(&refused, ConnectError::Refused { status: 403, body } if body == words), "{refused:?}");
+    assert!(matches!(&refused, ConnectError::Refused { status: 403, body, .. } if body == words), "{refused:?}");
     assert!(decisive(&refused), "the relay's answer ends the race");
     assert_eq!((both.said("quic"), both.said("upgrade")), (1, 0));
 }

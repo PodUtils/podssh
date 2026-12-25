@@ -109,7 +109,7 @@ fn connect_code(e: &ConnectError) -> i32 {
         ConnectError::Refused { status: 426, .. } => Fault::Config.code(),
         ConnectError::Refused { status: 401 | 403, .. }
         | ConnectError::Dial(DialError::ProxyRefused { status: 403 | 407, .. }) => Fault::Auth.code(),
-        ConnectError::Refused { status, body }
+        ConnectError::Refused { status, body, .. }
             if (300..400).contains(status) && body.contains(podssh_ws::cloudflare::LOGIN_PATH) =>
         {
             Fault::Auth.code()
@@ -257,20 +257,20 @@ pub(crate) fn connect_refusal_for(e: &ConnectError, label: &str, host: Option<&s
     let named = host.is_some_and(podssh_ws::access::process_names);
     let message = match e {
         // Cloudflare Access refused the connection before the relay saw the pair (T-718).
-        ConnectError::Refused { status, body } if crate::access::is_access_refusal(*status, body, named) => {
+        ConnectError::Refused { status, body, .. } if crate::access::is_access_refusal(*status, body, named) => {
             crate::access::refusal_line(host.unwrap_or("the relay"), *status, body, named)
         }
         // The way's refusal of the upgrade, not the relay's (T-821, found
         // behind pod-lab's ws-upgrade-refused): said as it is.
         // A 426 is the relay's own of a dialect (T-643), never the way's here.
-        ConnectError::Refused { status, body } if *status != 426 && podssh_relay::piping::probe::upgrade_refused(e) => {
+        ConnectError::Refused { status, body, .. } if *status != 426 && podssh_relay::piping::probe::upgrade_refused(e) => {
             format!(
                 "the way to the relay refused the WebSocket upgrade (HTTP {status}: {}), before the relay saw the pair",
                 podssh_ws::text::one_line(body)
             )
         }
         // The relay's own words, when it gave more than the contract's.
-        ConnectError::Refused { status: 403, body } => {
+        ConnectError::Refused { status: 403, body, .. } => {
             let said = podssh_ws::text::one_line(body);
             let said = if said.is_empty() { String::new() } else { format!(": {said}") };
             format!(
@@ -294,10 +294,10 @@ mod tests {
     #[test]
     fn a_way_s_refusal_of_the_upgrade_is_not_the_pair_s() {
         use podssh_ws::ConnectError;
-        let way = ConnectError::Refused { status: 403, body: "Forbidden".into() };
+        let way = ConnectError::Refused { status: 403, body: "Forbidden".into(), relay: false };
         let said = super::connect_refusal(&way, "lab").message;
         assert!(said.contains("the way to the relay refused the WebSocket upgrade"), "{said}");
-        let relay = ConnectError::Refused { status: 403, body: "reverse: forbidden".into() };
+        let relay = ConnectError::Refused { status: 403, body: "reverse: forbidden".into(), relay: false };
         let said = super::connect_refusal(&relay, "lab").message;
         assert!(said.starts_with("the relay refused the pair (403: reverse: forbidden)"), "{said}");
         assert!(said.contains("its connect token took its one upgrade"), "a spent token of --once is named: {said}");
@@ -422,7 +422,7 @@ mod tests {
     fn a_dialect_that_the_relay_does_not_read_is_78_with_its_words() {
         let words = "reverse: the operator speaks the reverse road's dialect 2, and the relay reads dialect 1 alone: \
                      update the relay";
-        let refused = podssh_ws::ConnectError::Refused { status: 426, body: words.into() };
+        let refused = podssh_ws::ConnectError::Refused { status: 426, body: words.into(), relay: false };
         let refusal = super::connect_refusal(&refused, "lab");
         assert_eq!(refusal.code, 78);
         assert!(refusal.message.ends_with("update the relay"), "{}", refusal.message);
@@ -436,6 +436,7 @@ mod tests {
         let gate = ConnectError::Refused {
             status: 403,
             body: "Forbidden: this application is behind Cloudflare Access".into(),
+            relay: false,
         };
         let refusal = super::connect_refusal_for(&gate, "lab", Some("relay-a.test"));
         assert_eq!(refusal.code, 77);
@@ -449,6 +450,7 @@ mod tests {
         let redirect = ConnectError::Refused {
             status: 302,
             body: "a redirect to https://team.cloudflareaccess.com/cdn-cgi/access/login/relay-a.test".into(),
+            relay: false,
         };
         let refusal = super::connect_refusal_for(&redirect, "lab", Some("relay-a.test"));
         assert_eq!(refusal.code, 77);

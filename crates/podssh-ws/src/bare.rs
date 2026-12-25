@@ -153,7 +153,7 @@ pub async fn dial(
         // A node of the header form refuses an upgrade that names no far URL.
         Err(ConnectError::Refused { status: 400, .. }) => {
             return dial_headers(node, far, trust, proxy, timeout, idle).await.map_err(|e| match e {
-                ConnectError::Refused { status, body } => {
+                ConnectError::Refused { status, body, .. } => {
                     refused(format!("the header form: HTTP {status}: {}", crate::text::one_line(&body)))
                 }
                 other => other,
