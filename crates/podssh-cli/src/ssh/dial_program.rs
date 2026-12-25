@@ -96,7 +96,6 @@ impl Failed {
 /// The way through a program that answered.
 pub(crate) struct Dialed {
     pub(crate) stream: Box<dyn Duplex>,
-    pub(crate) said: Said,
 }
 
 pub(super) async fn reach(program: &Program) -> Result<Reached, NotReached> {
@@ -147,7 +146,7 @@ pub(crate) async fn dial(program: &Program, said: Said) -> Result<Dialed, Failed
             // A program that stopped takes no byte: such a write fails, as on
             // the direct road, and never waits for ever.
             let stream = WriteLimit::new(Prefixed::new(first, carried), podssh_ws::client::WRITE_TIMEOUT);
-            return Ok(Dialed { stream: Box::new(stream), said });
+            return Ok(Dialed { stream: Box::new(stream) });
         }
         Ok(None) => match life.exited(LAST).await {
             Some(status) => {

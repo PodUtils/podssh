@@ -94,7 +94,8 @@ pub const MUX: &[&str] = &[
      bounds that wait, else 240 s. Its stderr is shown, and its last line is the reason of a failure. Its exit code \
      75 says to try again; 77 (not allowed) and 78 (a wrong setting) say that something must change first. It ends \
      with its connection and with the mux, also with one that is killed (on Linux and Windows; elsewhere it reads \
-     the end of its stdin). The program of a mux has no terminal, and on Windows no window.",
+     the end of its stdin). The program of a mux has no terminal, and on Windows no window: one that \
+     needs a person ends with 77 or 78 and says so in its last line.",
     "A LISTENER THAT YOU ASK FOR: start makes the socket or the pipe, and forward add asks the mux for a \
      listener. PODSSH_LISTEN set to no refuses both before anything connects or is asked (78), and the bind is \
      the probe. PODSSH_CACHE_DIR set to none leaves a mux on Unix no place (78). THE RISK: each program that runs \

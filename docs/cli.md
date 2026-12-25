@@ -9493,7 +9493,9 @@ The helper ends with its connection and with podssh:
 | Windows | killed | killed (a job) | killed with it |
 
 At a terminal the helper of `podssh ssh` can ask for a password there. The
-helper of a mux has no terminal, and on Windows no helper has a console window.
+helper of a mux has no terminal, as the mux starts it again at any time: one
+that needs a person ends with 77 or 78 and says so in its last line. On Windows
+no helper has a console window.
 The helper of a mux reads the mux's name in `PODSSH_MUX_MACHINE`.
 
 The first ProxyCommand wins. An effective exec: command in ssh_config
