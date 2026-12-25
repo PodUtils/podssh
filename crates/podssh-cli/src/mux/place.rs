@@ -46,6 +46,7 @@ pub fn is_key(word: &str) -> bool {
 
 /// The host that a file beside a socket of `key` names, when it is one
 /// line whose key is `key`; else none, and the key stands for it.
+#[cfg_attr(not(unix), allow(dead_code))]
 pub fn host_in(text: &str, key_of: &str) -> Option<String> {
     let host = text.strip_suffix('\n').unwrap_or(text);
     let fits = !host.is_empty() && !host.chars().any(char::is_control) && key(host) == key_of;
@@ -88,18 +89,18 @@ mod unix {
         // long for a socket's address (macOS's TMPDIR, a deep home), the
         // address still fits. `private_dir` refuses it unless it is this
         // user's own, mode 0700. Only where the cache's places are on.
-        let short = short_dir();
+        let short = short_dir(DIR);
         if !dirs.is_empty() && !dirs.contains(&short) {
             dirs.push(short);
         }
         dirs
     }
 
-    /// `/tmp/podssh-UID/mux`: a socket's directory whose path stays short.
-    fn short_dir() -> PathBuf {
+    /// `/tmp/podssh-UID/NAME`: a socket's directory whose path stays short.
+    pub fn short_dir(name: &str) -> PathBuf {
         // SAFETY: geteuid reads the process's own id and cannot fail.
         let uid = unsafe { libc::geteuid() };
-        PathBuf::from(format!("/tmp/podssh-{uid}")).join(DIR)
+        PathBuf::from(format!("/tmp/podssh-{uid}")).join(name)
     }
 
     /// The most that a file of a host may hold: a host is a line.

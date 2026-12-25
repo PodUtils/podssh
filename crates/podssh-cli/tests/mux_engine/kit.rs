@@ -1,0 +1,199 @@
+//! A mux of a home against OpenSSH's sshd on the loopback, as processes: a
+//! scratch directory with a home, a key and the server's files, and the runs
+//! of `podssh mux` in it, each with a time limit.
+
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+use crate::live_harness::sshd::{self, Sshd};
+
+pub const LIMIT: Duration = Duration::from_secs(60);
+
+pub struct Kit {
+    pub dir: PathBuf,
+    /// Runs until the kit goes.
+    _sshd: Sshd,
+    /// A port in front of sshd's, where a test has one.
+    pub port: u16,
+    pub host: String,
+}
+
+impl Drop for Kit {
+    fn drop(&mut self) {
+        let _ = self.mux(&["stop", &self.host]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
+}
+
+/// A kit whose sshd has the lines `more`; `None`, said, where this host has
+/// no sshd that runs.
+pub fn kit(name: &str, more: &str) -> Option<Kit> {
+    let dir = std::env::temp_dir().join(format!("podssh-me-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    crate::cleanup::at_test_end(&dir);
+    let key = dir.join("key");
+    let made = Command::new(env!("CARGO_BIN_EXE_podssh"))
+        .args(["keygen", "-q", "-t", "ed25519", "-N", "", "-f"])
+        .arg(&key)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let sshd = match sshd::start_with(&dir, &key.with_extension("pub"), more) {
+        Ok(sshd) => sshd,
+        Err(why) => {
+            eprintln!("did not run: {why}");
+            return None;
+        }
+    };
+    let port = sshd.port;
+    Some(Kit { dir, _sshd: sshd, port, host: "box".into() })
+}
+
+impl Kit {
+    pub fn home(&self) -> PathBuf {
+        self.dir.join("home")
+    }
+
+    /// `podssh mux WORDS` in this kit's home, with no terminal.
+    pub fn mux(&self, words: &[&str]) -> Command {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_podssh"));
+        cmd.arg("mux")
+            .args(words)
+            .current_dir(&self.dir)
+            .env("HOME", &self.dir)
+            .env("PODSSH_CACHE_DIR", self.dir.join("cache"))
+            .env("PODSSH_MUX_HOME", self.home())
+            .env("PODSSH_SSH_CONFIG", self.dir.join("config"))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for name in
+            ["PODSSH_OFFLINE", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "SSH_AUTH_SOCK", "PODSSH_LISTEN"]
+        {
+            cmd.env_remove(name);
+        }
+        cmd
+    }
+
+    pub fn start(&self, more: &[&str]) -> Output {
+        let user = crate::live_harness::this_user();
+        let config = format!(
+            "Host {}\n HostName 127.0.0.1\n Port {}\n User {user}\n IdentityFile {}\n IdentitiesOnly yes\n \
+             BatchMode yes\n StrictHostKeyChecking accept-new\n UserKnownHostsFile {}\n",
+            self.host,
+            self.port,
+            self.dir.join("key").display(),
+            self.dir.join("known_hosts").display()
+        );
+        std::fs::write(self.dir.join("config"), config).unwrap();
+        let config = self.dir.join("config").display().to_string();
+        let mut words = vec!["start", "--direct", "-F", config.as_str()];
+        words.extend_from_slice(more);
+        words.push(&self.host);
+        ran(self.mux(&words), b"")
+    }
+
+    /// [`start`](Self::start), which must work.
+    pub fn started(&self, more: &[&str]) {
+        let out = self.start(more);
+        assert_eq!(out.status.code(), Some(0), "start: {}", text(&out.stderr));
+    }
+
+    pub fn exec(&self, words: &[&str], input: &[u8]) -> Output {
+        let mut all = vec!["exec"];
+        all.extend_from_slice(words);
+        ran(self.mux(&all), input)
+    }
+
+    /// The pid that `check` gives.
+    pub fn pid(&self) -> i32 {
+        let out = ran(self.mux(&["check", &self.host]), b"");
+        assert_eq!(out.status.code(), Some(0), "check: {}", text(&out.stderr));
+        text(&out.stdout).split('\t').nth(1).unwrap().parse().unwrap()
+    }
+
+    pub fn socket(&self) -> PathBuf {
+        std::fs::canonicalize(self.home()).unwrap().join("run").join(format!("{}.sock", self.host))
+    }
+}
+
+pub fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// `cmd` with `input` on its stdin, ended within [`LIMIT`]; its output.
+pub fn ran(mut cmd: Command, input: &[u8]) -> Output {
+    let what = format!("{cmd:?}");
+    if !input.is_empty() {
+        cmd.stdin(Stdio::piped());
+    }
+    let mut child = cmd.spawn().unwrap();
+    let writer = child.stdin.take().map(|mut stdin| {
+        let input = input.to_vec();
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(&input);
+        })
+    });
+    let out = waited(child, &what);
+    if let Some(writer) = writer {
+        let _ = writer.join();
+    }
+    out
+}
+
+/// The output of `child`, read while it runs.
+pub fn waited(mut child: Child, what: &str) -> Output {
+    let (stdout, stderr) = (reader(child.stdout.take()), reader(child.stderr.take()));
+    let deadline = Instant::now() + LIMIT;
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break status;
+        }
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("{what} did not end within {LIMIT:?}; stderr: {}", text(&stderr.join().unwrap()));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    Output { status, stdout: stdout.join().unwrap(), stderr: stderr.join().unwrap() }
+}
+
+fn reader(from: Option<impl Read + Send + 'static>) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut got = Vec::new();
+        if let Some(mut from) = from {
+            let _ = from.read_to_end(&mut got);
+        }
+        got
+    })
+}
+
+/// Within [`LIMIT`], `done` holds.
+pub fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + LIMIT;
+    while !done() {
+        assert!(Instant::now() < deadline, "not within {LIMIT:?}: {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// `n` bytes with no pattern that a mistake could hide in.
+pub fn noise(n: usize) -> Vec<u8> {
+    let mut x = 0x9e37_79b9_7f4a_7c15u64;
+    let mut out = Vec::with_capacity(n + 8);
+    while out.len() < n {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        out.extend_from_slice(&x.to_le_bytes());
+    }
+    out.truncate(n);
+    out
+}
+
+/// The JSON object at `path`.
+pub fn object(path: &Path) -> serde_json::Value {
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+}

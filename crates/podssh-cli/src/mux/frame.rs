@@ -1,15 +1,21 @@
-//! The words of a mux on a named pipe (T-1082), where Windows passes no
-//! descriptor between processes: OpenSSH's control protocol hands a client's
-//! stdin, stdout and stderr to the master, so on Windows the bytes go over
-//! the pipe itself, in frames. A frame is its kind (one byte), the length of
-//! its payload (four bytes, big-endian, 1 MiB at the most) and the payload.
+//! The words of a mux of the engine on its local stream, a named pipe or a
+//! Unix socket. The bytes of a command go over the stream itself, in frames,
+//! as Windows passes no descriptor between processes. A frame is its kind
+//! (one byte), the length of its payload (four bytes, big-endian, 1 MiB at
+//! the most) and the payload.
 //!
 //! The client sends one request (a line of JSON with the version first); the
 //! daemon answers with one reply (`ok`, or `code` and `error`). For `exec`,
-//! stdin then goes as frames of input and one end of input; stdout and
-//! stderr come as frames of their own, and the command's status ends it.
-//! Reading is safe to give up between two frames, so a pump may wait on the
-//! pipe and on the session at once and lose no byte.
+//! frames of input and one end of input follow the request, with no wait for
+//! the reply; stdout and stderr come as frames of their own, and the
+//! command's status ends it. Reading is safe to give up between two frames,
+//! so a pump may wait on the stream and on the session at once and lose no
+//! byte.
+//!
+//! A client whose request says `told` also gets [`Kind::Message`] and
+//! [`Kind::Sent`], and more than the status at the end ([`Ended`]); one of an
+//! older podssh does not know them. A first byte `S` in place of a request,
+//! the start of `SSH-2.0-`, is a client that speaks SSH.
 
 use std::io;
 
@@ -40,8 +46,18 @@ pub enum Kind {
     Stdout = 5,
     /// Bytes of the command's stderr.
     Stderr = 6,
-    /// The command's exit status: four bytes, big-endian. The last frame.
+    /// The command's exit status: four bytes, big-endian, then for a client
+    /// that is told more the JSON of [`Ended`]. The last frame.
     Exit = 7,
+    /// A line for the person who waits; no byte of the command's.
+    Message = 8,
+    /// The client's terminal has another size: columns, rows, and its width
+    /// and height in pixels, four bytes each.
+    Winch = 9,
+    /// The name of a signal for the command, with no `SIG`.
+    Signal = 10,
+    /// The command goes out now: from here on it may run.
+    Sent = 11,
 }
 
 impl Kind {
@@ -54,6 +70,10 @@ impl Kind {
             5 => Kind::Stdout,
             6 => Kind::Stderr,
             7 => Kind::Exit,
+            8 => Kind::Message,
+            9 => Kind::Winch,
+            10 => Kind::Signal,
+            11 => Kind::Sent,
             _ => return None,
         })
     }
@@ -132,6 +152,44 @@ impl Frames {
     }
 }
 
+impl Frames {
+    /// The first byte of the stream, still in the buffer; `None` when the
+    /// peer closed before one came.
+    pub async fn first<R: AsyncRead + Unpin + ?Sized>(&mut self, r: &mut R) -> io::Result<Option<u8>> {
+        while self.buf.is_empty() {
+            self.buf.reserve(32 * 1024);
+            if r.read_buf(&mut self.buf).await? == 0 {
+                return Ok(None);
+            }
+        }
+        Ok(self.buf.first().copied())
+    }
+
+    /// The bytes read so far that are in no frame yet.
+    pub fn into_rest(self) -> Vec<u8> {
+        self.buf
+    }
+}
+
+/// The pty that a client asks for: its terminal as it stands.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Pty {
+    pub term: String,
+    /// Columns, rows, width and height in pixels.
+    pub size: [u32; 4],
+    /// The modes of RFC 4254, section 8: each opcode and its value.
+    pub modes: Vec<(u8, u32)>,
+}
+
+/// What `exec` asks for.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Exec {
+    pub command: String,
+    /// The client knows the kinds past [`Kind::Exit`].
+    pub told: bool,
+    pub pty: Option<Pty>,
+}
+
 /// What a client asks of the daemon.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Op {
@@ -140,7 +198,7 @@ pub enum Op {
     /// The daemon ends, and its connection.
     Stop,
     /// A command on the host, through the daemon's connection.
-    Exec { command: String },
+    Exec(Exec),
     /// A forward of `-L` or `-D` opened (`add`) or closed.
     Forward { add: bool, spec: Spec },
 }
@@ -150,7 +208,16 @@ pub fn request(op: &Op) -> Vec<u8> {
     let value = match op {
         Op::Check => json!({"schema": SCHEMA, "op": "check"}),
         Op::Stop => json!({"schema": SCHEMA, "op": "stop"}),
-        Op::Exec { command } => json!({"schema": SCHEMA, "op": "exec", "command": command}),
+        Op::Exec(exec) => {
+            let mut value = json!({"schema": SCHEMA, "op": "exec", "command": exec.command});
+            if exec.told {
+                value["told"] = true.into();
+            }
+            if let Some(pty) = &exec.pty {
+                value["pty"] = json!({"term": pty.term, "size": pty.size, "modes": pty.modes});
+            }
+            value
+        }
         Op::Forward { add, spec } => {
             let (flag, given) = match spec {
                 Spec::Local(s) => ("L", s),
@@ -175,7 +242,11 @@ pub fn parse_request(bytes: &[u8]) -> Result<Op, String> {
         "check" => Ok(Op::Check),
         "stop" => Ok(Op::Stop),
         "exec" => match text("command") {
-            Some(command) if !command.is_empty() => Ok(Op::Exec { command }),
+            Some(command) if !command.is_empty() => {
+                let told = value.get("told").and_then(Value::as_bool).unwrap_or(false);
+                let pty = value.get("pty").map(parse_pty).transpose()?;
+                Ok(Op::Exec(Exec { command, told, pty }))
+            }
             _ => Err("exec with no command".into()),
         },
         "forward-add" | "forward-rm" => {
@@ -191,6 +262,16 @@ pub fn parse_request(bytes: &[u8]) -> Result<Op, String> {
     }
 }
 
+fn parse_pty(value: &Value) -> Result<Pty, String> {
+    let read = || {
+        let term = value.get("term")?.as_str()?.to_string();
+        let size = serde_json::from_value(value.get("size")?.clone()).ok()?;
+        let modes = serde_json::from_value(value.get("modes")?.clone()).ok()?;
+        Some(Pty { term, size, modes })
+    };
+    read().ok_or_else(|| "a pty that is not one of this protocol".to_string())
+}
+
 /// A reply that says yes, with `fields`.
 pub fn ok(mut fields: Map<String, Value>) -> Vec<u8> {
     fields.insert("ok".into(), Value::Bool(true));
@@ -200,6 +281,96 @@ pub fn ok(mut fields: Map<String, Value>) -> Vec<u8> {
 /// A reply that says no: the exit code that the client gives, and why.
 pub fn failed(code: i32, why: &str) -> Vec<u8> {
     json!({"ok": false, "code": code, "error": why}).to_string().into_bytes()
+}
+
+/// Why podssh, not the command, failed: the words of the JSON contract.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Why {
+    pub text: String,
+    /// `reason_code`, a word for programs.
+    pub code: String,
+    /// `retry`, `refused` or `usage`.
+    pub kind: String,
+}
+
+impl Why {
+    pub fn new(text: impl Into<String>, code: &str, kind: &str) -> Why {
+        Why { text: text.into(), code: code.into(), kind: kind.into() }
+    }
+
+    fn of(value: &Value) -> Option<Why> {
+        let text = |name: &str| value.get(name).and_then(Value::as_str);
+        Some(Why::new(text("error")?, text("reason_code").unwrap_or("internal"), text("kind").unwrap_or("retry")))
+    }
+}
+
+/// A reply that says no with the words of the contract: nothing was sent.
+pub fn refused(code: i32, why: &Why) -> Vec<u8> {
+    let Why { text, code: reason, kind } = why;
+    json!({"ok": false, "code": code, "error": text, "reason_code": reason, "kind": kind}).to_string().into_bytes()
+}
+
+/// The words of a reply that says no, where it has them.
+pub fn refusal(bytes: &[u8]) -> Option<Why> {
+    let value: Value = serde_json::from_slice(bytes).ok()?;
+    value.get("reason_code")?;
+    Why::of(&value)
+}
+
+/// How a command ended, for a client that is told more than its status.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Ended {
+    pub code: i32,
+    /// The signal that ended the command, with no `SIG`.
+    pub signal: Option<String>,
+    /// The connection was lost: the command may still run.
+    pub lost: bool,
+    /// Why podssh failed.
+    pub why: Option<Why>,
+}
+
+impl Ended {
+    pub fn encode(&self, told: bool) -> Vec<u8> {
+        let mut out = self.code.to_be_bytes().to_vec();
+        if told {
+            let mut value = json!({"signal": self.signal, "lost": self.lost});
+            if let Some(why) = &self.why {
+                value["error"] = why.text.as_str().into();
+                value["reason_code"] = why.code.as_str().into();
+                value["kind"] = why.kind.as_str().into();
+            }
+            out.extend(value.to_string().into_bytes());
+        }
+        out
+    }
+
+    pub fn parse(payload: &[u8]) -> Option<Ended> {
+        let (code, more) = payload.split_first_chunk::<4>()?;
+        let code = i32::from_be_bytes(*code);
+        if more.is_empty() {
+            return Some(Ended { code, ..Ended::default() });
+        }
+        let value: Value = serde_json::from_slice(more).ok()?;
+        Some(Ended {
+            code,
+            signal: value.get("signal").and_then(Value::as_str).map(str::to_string),
+            lost: value.get("lost").and_then(Value::as_bool).unwrap_or(false),
+            why: Why::of(&value),
+        })
+    }
+}
+
+/// The payload of [`Kind::Winch`].
+#[allow(dead_code)]
+pub fn winch(size: [u32; 4]) -> Vec<u8> {
+    size.iter().flat_map(|n| n.to_be_bytes()).collect()
+}
+
+pub fn parse_winch(payload: &[u8]) -> Option<[u32; 4]> {
+    match payload.as_chunks::<4>() {
+        (&[cols, rows, width, height], []) => Some([cols, rows, width, height].map(u32::from_be_bytes)),
+        _ => None,
+    }
 }
 
 /// A reply as the client reads it: its fields, or the code and why.
@@ -216,11 +387,6 @@ pub fn parse_reply(bytes: &[u8]) -> Result<Map<String, Value>, (i32, String)> {
         }
         None => Err(broken("the mux's reply says neither yes nor no".into())),
     }
-}
-
-/// The status of an `Exit` frame.
-pub fn status(payload: &[u8]) -> Option<i32> {
-    <[u8; 4]>::try_from(payload).ok().map(i32::from_be_bytes)
 }
 
 #[cfg(test)]

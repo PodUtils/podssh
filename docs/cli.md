@@ -8241,7 +8241,7 @@ in the background, so that each command and each forward of that host
 reuses it, with no new handshake and no new login. Win32-OpenSSH has no
 `ControlMaster`; `podssh mux` gives one on Windows too.
 
-- **One multiplexer.** On Unix `podssh mux` is a front over the control
+- **Two multiplexers.** On Unix `podssh mux` with no home is a front over the control
   master of `podssh ssh` ("Connection sharing" above, T-039), with no
   second protocol: `start` runs `podssh ssh -f -M -N -S SOCKET -o
   ControlPersist=TIME` with the connection flags given; `exec`, `forward`,
@@ -8252,6 +8252,39 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   daemon is `start` itself, sent into the background as `-f` sends a run
   (T-380, T-383), on a named pipe; `exec` carries the command's bytes over
   the pipe in frames (`crates/podssh-cli/src/mux/frame.rs`), with no pty.
+  That daemon is the engine (`crates/podssh-cli/src/mux/engine/`), which has
+  no system in it: on Unix it runs for a mux of a home (below), on a Unix
+  socket, with the same frames.
+- **A home** (`--home DIR`, else `PODSSH_MUX_HOME`): one installation of
+  muxes, apart from this user's own and from each other home. `start` makes
+  DIR, and `DIR/run` with mode 0700; the socket is `DIR/run/KEY.sock`, mode
+  0600, or where that is too long for a socket's address a name of two
+  digests in `/tmp/podssh-UID/mux-homes`; the pipe is
+  `\\.\pipe\podssh-muxhome-USER-HOME-KEY`, HOME a digest of DIR's real
+  path. Each end reads the user of the other from the system. A socket that
+  nobody serves is replaced, and starts at once take turns by
+  `DIR/run/KEY.lock`. With a home, 69 (not 255) says that no mux of HOST
+  answers, `ssh -S` does not work with the mux, and `exec -t` is refused.
+- **Sessions open ahead** (#456): the engine keeps 3 session channels open
+  (`start --ahead N`, 0 to 8), so that a command goes out in one flight, not
+  two (`crates/podssh-ssh/src/warm/sessions.rs`). They count towards sshd's
+  `MaxSessions`: at that limit a command takes one of them, or waits for a
+  session to end, with a line each 5 s. Only a refusal while sessions of the
+  mux are open is read as the limit; another one is said at once (255), and
+  nothing is opened ahead for 60 s. The request waits for no answer: the
+  pty's request, the command and stdin follow one another, and the end of
+  stdin comes after them.
+- **Both ways at once** (#455): each end of the local stream reads on while
+  it writes, so a command that writes and reads much at once does not stop
+  the stream.
+- `exec --result FILE` (a mux of a home, and Windows): one JSON object at
+  the end, under another name and then renamed: `schema` (1), `ok`, `sent`
+  (false: surely nothing ran), `exit_code` or `signal` of the command,
+  `lost` (true: the connection was lost after the command was sent), and
+  `error`, `reason_code` and `kind` where podssh failed. A field with no
+  value is `null`. The engine tells the client that the command goes out
+  before it does, so `sent` is never false for a command that ran. A missing
+  directory is 73.
 - `podssh mux start [OPTIONS] HOST`: the connection flags of `podssh ssh`
   (`-p`, `-l`, `-i`, `-o`, `-F`, `-J`, the relay's flags, `--direct`) and
   the `Host` blocks of ssh_config. A password, a passphrase or a new host
@@ -8324,7 +8357,8 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
 - **The risk:** each program that runs as you can run commands through the
   mux, as it can with your keys. No key, password or token crosses the
   socket or the pipe.
-- Exit codes: 0; 64 a usage error; 77 a pipe of another user; 78
+- Exit codes: 0; 64 a usage error; 69 no mux of HOST in the home; 73 no
+  directory for `--result`; 77 a pipe or a socket of another user; 78
   `PODSSH_LISTEN=no` (at `start` or `forward add`), or no place for the
   socket; 255 no mux of HOST, a refused forward, a connection lost in a
   command, or a connection or a login that failed at `start`; else

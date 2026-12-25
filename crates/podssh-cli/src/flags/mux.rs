@@ -12,6 +12,12 @@ use super::{row, FlagKind, FlagRow};
 pub const MUX_FLAGS: &[FlagRow] = &[
     row(None, "control-persist", Some("yes|no|TIME"), FlagKind::Supported,
         "start: how long the mux stays with no client, as ControlPersist: a time such as 600, 10m or 1h30m; yes (the default) keeps it until stop or the end of its connection, and no is the same", None),
+    row(None, "home", Some("DIR"), FlagKind::Supported,
+        "the muxes of the installation at DIR, in place of this user's own: start makes the directory, and no two installations meet; also env PODSSH_MUX_HOME", None),
+    row(None, "ahead", Some("N"), FlagKind::Supported,
+        "start: how many sessions the mux keeps open for the next commands, from 0 to 8 (default 3): a command that finds one open takes one round trip in place of two", None),
+    row(None, "result", Some("FILE"), FlagKind::Supported,
+        "exec: write one JSON object to FILE at the end: whether the command was sent, its status or its signal, and why podssh failed", None),
     row(Some('L'), "forward-local", Some("SPEC"), FlagKind::Supported,
         "start, forward add and rm: a local forward, [bind_address:]port:host:hostport, as podssh ssh -L; the mux serves it on its connection", None),
     row(Some('D'), "dynamic-forward", Some("SPEC"), FlagKind::Supported,
