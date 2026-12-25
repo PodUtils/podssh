@@ -11,7 +11,7 @@ use std::os::unix::process::ExitStatusExt;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use mux_home_kit::{exec, runtime, wait, Lab, PROGRAM};
+use mux_home_kit::{exec, program, runtime, wait, Lab};
 use podssh_cli::mux::home::place::Who;
 
 const PLANTED: &str = "PODSSH_TEST_FAULT";
@@ -31,7 +31,7 @@ fn a_fault_in_a_thread_ends_each_command() {
         &["cp", "--timeout", "60s", "--direct", "-P", &port, "/etc/hostname", "nobody@127.0.0.1:x"],
         &["mux", "exec", "--home", &home, "m1", "sleep 60"],
     ] {
-        let mut cmd = Command::new(PROGRAM);
+        let mut cmd = Command::new(program());
         cmd.args(words).env(PLANTED, "1").env("HOME", &lab.dir).env("PODSSH_CACHE_DIR", lab.dir.join("cache"));
         for name in ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "PODSSH_MUX_HOME"] {
             cmd.env_remove(name);

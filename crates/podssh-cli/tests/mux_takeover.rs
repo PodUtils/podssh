@@ -151,7 +151,7 @@ fn the_guard_becomes_the_new_program() {
     lab.start();
     let guard = lab.pid(Who::Guard);
     let copy = lab.dir.join("podssh-new");
-    std::fs::copy(mux_home_kit::PROGRAM, &copy).unwrap();
+    std::fs::copy(mux_home_kit::program(), &copy).unwrap();
     lab.env.push(("PODSSH_MUX_TEST_VERSION".into(), "9.9.9".into()));
     let mut words = lab.command(&["restart"]);
     let mut new = std::process::Command::new(&copy);

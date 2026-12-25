@@ -15,7 +15,11 @@ use podssh_cli::mux::home::{client, wire};
 use serde_json::Value;
 
 pub const KEY: &str = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJdD7y3aLq454yWBdwLWbieU1ebz9/cu7/QEXn9OIeZJ";
-pub const PROGRAM: &str = env!("CARGO_BIN_EXE_podssh");
+/// The program of this build, or another one that is measured with the tests
+/// (`PODSSH_TEST_BINARY`, such as a release build).
+pub fn program() -> String {
+    std::env::var("PODSSH_TEST_BINARY").unwrap_or_else(|_| env!("CARGO_BIN_EXE_podssh").to_string())
+}
 
 pub struct Lab {
     pub home: Home,
@@ -96,14 +100,14 @@ impl Lab {
     pub fn new(count: usize) -> Lab {
         // The client of this process starts the program, not the test.
         // SAFETY: each test sets the one same value.
-        unsafe { std::env::set_var("PODSSH_MUX_TEST_PROGRAM", PROGRAM) };
+        unsafe { std::env::set_var("PODSSH_MUX_TEST_PROGRAM", program()) };
         let dir = std::env::temp_dir().join(format!("pmh-{:08x}", rand::random::<u32>()));
         std::fs::create_dir_all(&dir).unwrap();
         let (crash, panic) = (dir.join("crash"), dir.join("panic"));
         let mut lab =
             Lab { home: Home::open(&dir.join("home"), true).unwrap(), crash, panic, env: Vec::new(), sshd: None, dir };
         if count > 0 {
-            let mut keygen = Command::new(PROGRAM);
+            let mut keygen = Command::new(program());
             keygen.args(["keygen", "-q", "-t", "ed25519", "-N", "", "-f"]).arg(lab.dir.join("id"));
             assert!(keygen.status().unwrap().success());
             let more = "MaxStartups 200\nLogLevel ERROR\n";
@@ -136,7 +140,7 @@ impl Lab {
     }
 
     pub fn command(&self, words: &[&str]) -> Command {
-        let mut cmd = Command::new(PROGRAM);
+        let mut cmd = Command::new(program());
         cmd.arg("mux").args(["--json", "--home"]).arg(&self.home.dir).args(words);
         cmd.env("PODSSH_MUX_TEST_CRASH", &self.crash).env("PODSSH_MUX_TEST_PANIC", &self.panic).env("HOME", &self.dir);
         cmd.env_remove("PODSSH_LISTEN").env_remove("PODSSH_MUX_TEST_PROGRAM");

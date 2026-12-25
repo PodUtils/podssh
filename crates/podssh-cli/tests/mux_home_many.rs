@@ -174,7 +174,7 @@ fn a_copy_leaves_no_large_buffer_behind() {
     let data = lab.dir.join("data");
     std::fs::write(&data, vec![7u8; 48 << 20]).unwrap();
     for (what, words) in [("down", &["exec", "-n", "m1"][..]), ("both ways", &["exec", "m1"])] {
-        let mut copy = std::process::Command::new(mux_home_kit::PROGRAM);
+        let mut copy = std::process::Command::new(mux_home_kit::program());
         copy.arg("mux").arg(words[0]).arg("--home").arg(&home.dir).args(&words[1..]);
         copy.arg(if what == "down" { format!("cat {}", data.display()) } else { "cat".into() });
         copy.stdin(std::fs::File::open(&data).unwrap());

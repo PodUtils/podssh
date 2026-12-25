@@ -30,10 +30,7 @@ impl Lab {
 
     fn command(&self, words: &[&str]) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_podssh"));
-        cmd.args(["mux", "--json", "--home"])
-            .arg(&self.0)
-            .args(words)
-            .env_remove("PODSSH_LISTEN");
+        cmd.args(["mux", "--json", "--home"]).arg(&self.0).args(words).env_remove("PODSSH_LISTEN");
         cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         cmd
     }

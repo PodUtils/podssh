@@ -275,7 +275,7 @@ fn the_processes_outlive_the_starter_and_hold_nothing_of_it() {
     // A shell with a descriptor of its own, whose whole group is killed.
     let line = format!(
         "exec 7>&1; {} mux --home {} start --all; echo done; sleep 60",
-        mux_home_kit::PROGRAM,
+        mux_home_kit::program(),
         lab.home.dir.display()
     );
     let mut shell = std::process::Command::new("sh");
