@@ -8280,6 +8280,17 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
   the start for `mux start` and `podssh ssh -M -N`, else from its first client
   on; at the limit it gives the server's refusal, as OpenSSH's client then
   connects alone.
+- **A command beside a copy** (#456): a mux keeps no more of a download in
+  flight than the path holds, its rate times its own round trip, for all
+  channels together, so that a command's answer waits behind no queue
+  (`crates/podssh-ssh/src/pace/even.rs`). While the first copy of a
+  connection finds the rate, a queue can stand for about a second; the next
+  copy within 10 minutes starts from what is known. An upload's window is the
+  server's. On each connection a channel with no pty takes messages of 32 KiB
+  and one of `podssh ssh` with a pty 4 KiB; once the rate is measured, new
+  channels take 32 KiB from 20 Mbit/s on and 4 KiB under 15
+  (`crates/podssh-ssh/src/pace/packet.rs`), and the sessions that wait open
+  are replaced to fit.
 - **More commands than sessions** (#457,
   `crates/podssh-cli/src/mux/engine/inner.rs`): once fewer than 5 sessions
   are free (half of a smaller limit), the engine opens a further SSH
