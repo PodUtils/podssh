@@ -122,6 +122,11 @@ pub fn tunnel_name(text: &str) -> Result<String, String> {
     crate::ssh::cloudflare::dns_name(text)
 }
 
+/// The text of the DERP ticket that the net has for the member.
+pub fn derp_text(name: &str) -> Option<String> {
+    member(name)?.tickets.get("derp").cloned()
+}
+
 /// The member's DERP ticket, when it reads as one and names the member's
 /// own key: a ticket of another node is never dialled for this name.
 pub fn derp_ticket(name: &str) -> Option<Ticket> {

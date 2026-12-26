@@ -5,8 +5,9 @@
 //!
 //! The document is read before the first socket at the relay, never beside
 //! it, at most once a day for each host, as the offer of the layer is
-//! (`super`). With nothing read, each stream keeps the window that
-//! every relay holds.
+//! (`super`), and never from the default relay, which the user did not name:
+//! there only what a session of the forward road left in the cache counts.
+//! With nothing read, each stream keeps the window that every relay holds.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -18,11 +19,17 @@ use podssh_relay::session::Settings;
 use podssh_ws::Trust;
 use tokio::time::Instant;
 
+/// Whether a run may read the document of `host` for a pair: a host of the
+/// default deployment is none that the user named.
+fn asks(host: &str) -> bool {
+    !podssh_relay::open::offline() && !podssh_relay::relay::default_deployment(host)
+}
+
 /// Read what `relay` offers, unless a read of the last day is kept. A
 /// failure says nothing: the session goes on with the window of every relay.
 /// It gives the time from which the caller's own connection counts.
 pub(crate) async fn read(relay: &Relay, trust: &Trust) -> Instant {
-    if !podssh_relay::open::offline() && podssh_relay::forward_layer::kept::kept_now(relay).is_none() {
+    if asks(&relay.host) && podssh_relay::forward_layer::kept::kept_now(relay).is_none() {
         // On the heap: the future holds a TLS connection.
         let _ = Box::pin(crate::relay_layer::unasked(relay, trust)).await;
     }
@@ -104,6 +111,17 @@ mod tests {
     use podssh_relay::relay::UNLIMITED;
 
     const MIB: u64 = 1 << 20;
+
+    /// A pair reads the document of a relay that the user named, and none of
+    /// the default deployment.
+    #[test]
+    fn only_a_relay_that_the_user_named_is_asked() {
+        assert!(asks("relay.example.org"));
+        assert!(!asks(podssh_relay::relay::default_relay_host()));
+        for host in podssh_relay::pool::seed() {
+            assert!(!asks(host), "{host}");
+        }
+    }
 
     /// One rule for what a relay published: the window is three quarters of
     /// its queue, under an eighth of its cap, and the move is under the cap;
