@@ -1,73 +1,52 @@
 # Hand-off
 
-The facts that change from day to day, read on 2026-12-10, for a session with no memory of the last
+The facts that change from day to day, read on 2026-12-26, for a session with no memory of the last
 one. Read `AGENTS.md` first. `TODO/PROGRESS.md` holds the state, the next steps and the work order;
 each entry's `## Done` is its own record. Where this page and an entry disagree, the entry is right.
 This page keeps no history: git does.
 
 ## The state of `main`
 
-- **The gate:** from 2026-12-09 (the owner's ruling) a push to `main` queues its gate behind the one before, and each
-  gate of `main` runs to its end; off `main` a newer push still cancels. To gate a commit before it lands: `git push
-  origin SHA:refs/heads/draft/gate-SHA`, then `gh workflow run build.yml -R PodUtils/podssh --ref draft/gate-SHA`
-  (`docs/development.md`). The gate at `8d1429b` (run 48534873301 on `draft/gate-8d1429b`, 2026-12-10), after the take of podcrates `v0.93.0` and T-1270, passed each job, `macos` in 58 minutes (T-1269).
-- **A test that needs a user who is not root** runs in `suite-repeat.yml` on `ubuntu-24.04` as the runner's own user
-  (`show_output=yes` prints its lines), not in the gate: the gate runs in a container as root, where serve's helper tests
-  skip. T-1227 (done, `a9e59c93`) was proven there.
-- **COORD-184 (#423)** is open until the `windows` job of that gate passes: then close it, and mark it closed in
-  `TODO/issues.md` and `TODO/github.txt` in the same push (a close by hand before the record turns issue-sync red, as
-  #417, #418 and #421 did).
-- **The owner's rulings of 2026-12-09** (`docs/decisions.md`) settled every open question: no legacy baggage before
-  stable (T-967 closed), the public last fallbacks stay on at a user's own relay (T-1021 closed), a token's key by a
-  claim at the relay (T-1079, with T-1080), the cloud's metadata read as exception 13 of rule 2 (T-1095), `--privsep
-  auto` by default (T-1227, done), a member's login by a rule `ssh` (T-1228, to make), the next beta keeps its gates.
+- **The gate:** a push to `main` queues its gate behind the one before; off `main` a newer push cancels. To gate a
+  commit before it lands: `git push origin SHA:refs/heads/draft/gate-SHA`, then `gh workflow run build.yml -R
+  PodUtils/podssh --ref draft/gate-SHA` (`docs/development.md`).
+- **Releases:** a beta goes out whenever it is needed and waits for no migration (the owner, 2026-12-25), after its gate
+  and a black-box pass (T-809). `v1.1.0-beta.4` is the warm SSH of dot-bridge (T-1293 to T-1304, T-1312), `russh` 0.67.1
+  (T-1318), batch A of the twelfth pass and PodUtils/podcrates `v0.98.1`; its notes say what was checked
+  (`docs/releases/v1.1.0-beta.4.md`).
+- **One process for a home** (the owner, 2026-12-25): one process holds all machines of a home; one for each machine
+  stays as a setting. The full build unwinds, and its hook ends the process for each panic but one inside a machine's
+  task or where `pod_netstack::panic_is_caught()` says so; the slim build aborts.
+- **A cross build for Windows** links with rustc's `lld` (`scripts/windows-gnu.sh`), and
+  `scripts/check-pe-relocs.py` reads the file: GNU `ld` before 2.44 writes relocations that crash on a real Windows.
+- **Memory on a guest of user-mode Linux:** `/proc/PID/smaps` says 0 kB there (PodUtils/podos T-333); read `VmRSS` and
+  `RssAnon` of `/proc/PID/status`.- **A test that needs a user who is not root** runs in `suite-repeat.yml` on `ubuntu-24.04` as the runner's own user
+  (`show_output=yes` prints its lines), not in the gate. T-1227 (done, `a9e59c93`) was proven there.
 - **The record agrees** (`cargo todo check`; the counts are in `TODO/PROGRESS.md`), and `python3 scripts/check-repo.py`
   passes. `record issues` holds `TODO/github.txt` to GitHub each day: map each new issue the day it comes.
-- **Releases:** the newest beta is `v1.1.0-beta.3`; the newest stable is `v1.0.1`. A beta goes out whenever it is
-  needed (the owner, 2026-12-25), after a black-box pass on the candidate (T-809).
 - **The relay role is frozen** to fixes (the owner's ruling "Relays", `docs/decisions.md`): each fix of
-  `crates/podssh-relay/src/serve/` or `crates/podssh-cli/src/relay_serve/` is told to podcrates in COORD-169 (#405),
-  as a section "Fixes since" of its body, with the commit. The middleware `mw-lax-1` runs a static binary of the role.
-- **The owner's hostile-network pass** of 2026-12-07 (GitHub #390 to #402) is T-1152 to T-1177; its lab (symmetric NAT,
-  CGNAT, netem, a 50 ms monitor of process names) is the owner's, and each entry marks its lab numbers UNVERIFIED until
-  the lab runs again on the fix.
-- **`podssh up` (#396):** proven on fresh Debian 13 VMs of the fleet (T-1164, #418; T-1207 and T-1208's live checks,
-  #421): the service survives a logout and a reboot, a login takes 0.9 to 1.4 s, an offline node's DERP road ends at
-  15 s. The bar still needs T-1188 (the owner adds the node's DERP ticket by hand; PodUtils/podcrates@T-3856) and T-1228
-  (P1: a member logs in by a rule `ssh` of the net's policy, the owner's ruling on T-1220).
-- **One lead** works now (the first lead's session ended at its hand-off). It holds T-1229 and T-1230 (partial: their
-  proof is the `macos` job of a gate on `draft/gate-*`), COORD-184 (#423: its proof is the `windows` job), T-1228
-  (blocked on COORD-185, #424; its draft on `draft/w-t1228`), and T-1235 to T-1238 (drafted by its workers on the local
-  branches `w-t1235` and `w-t1238`). State item 8 of `TODO/PROGRESS.md` names them; read it before you touch an entry,
-  and write to another session by a COORD issue.
-- **Test machines of the fleet:** `sh scripts/test-machine.sh request --kind vm ...` gives a VM that can reboot (a
-  container cannot). Each request is an issue: map it the day it comes, and mark it closed in the record before or in
-  the push after its release.
-- **The watcher of runs** reads through `forge.web.pkgforge.dev` and gets a 403 now and then (2026-12-09); it retries.
-  `gh run list -R PodUtils/podssh` reads the same.
-- **This host's extras** (a cloud container, gone with the session): none beyond `scripts/cloud-setup.sh`. A host for
-  T-898's harnesses installs squid-openssl, Apache and iproute2 again; a kernel with no `sch_netem` measures a shaped
-  link on Actions (`feel-netem.yml`). The sshd tests skip with "did not run" until `mkdir -p /run/sshd`.
-- **What to do next** is in `TODO/PROGRESS.md` ("Next"); the work order is there too. podssh follows
-  its own work order; no order between the projects of PodUtils holds (the owner, 2026-12-01).
+  `crates/podssh-relay/src/serve/` or `crates/podssh-cli/src/relay_serve/` is told to podcrates.
+- **What to do next** is in `TODO/PROGRESS.md` ("Next"); the work order is there too. podssh follows its own work
+  order; no order between the projects of PodUtils holds (the owner, 2026-12-01).
 
-## The drafts that wait
+## Local branches (2026-12-26)
 
-Backed up on GitHub on 2026-12-10, none on `main` yet; each built nothing until the lead's merge, so each is unverified
-until its tests pass. Merge them in this order: cherry-pick the `DRAFT` commits (not the `WIP` ones) onto `main` after
-`git fetch` and a rebase. Before a squash, check that HEAD descends from `origin/main`
-(`git merge-base --is-ancestor origin/main HEAD`): a soft reset onto a newer `main` undid another session's code once
-(`71e93672` over `3e351536`, T-1283's Correction).
+Held back from the beta, each on a local branch of the lead's machine:
 
-- **Batch A** on `draft/merge-t1286` (`6af6b25b`): T-1286, T-1287 and T-1291 picked onto `main` at `c5018a7e`, with
-  clippy clean; its workspace suite was running when the session stopped. Run it again (`cargo test --workspace
-  --no-fail-fast`; the four failures of T-1226 are known), then write each Done, close the three, squash and push.
+- `w-predict` (`d196d5314`, T-1299): `--predict` against a stock sshd. It is blocked on a security review and is in no
+  build.
+- `w-keep` (`216fbb69d`, T-1305 and T-1306): a command that survives a broken connection, not finished.
+- `w-batch-b` (`02cb4d6b6`): the relay's cap (T-1084) and the older drafts below.
+- `w-bench` (`40b9085d0`): the scoreboard of the warm SSH beside other clients.
+## Older drafts that wait
+
+Backed up on GitHub on 2026-12-10; Batch A (`T-1286`, `T-1287`, `T-1291`, `T-1331`) is merged on `main` (`e62af39f3`).
+Remaining older drafts wait behind the warm-SSH beta:
+
 - **T-1290** on `draft/w-t1290` (`fba16fd0` for items 2, 6 and 7; `f3f3c5cf` for items 3 and 5): item 4 waits for the
   merge of T-1285's branch, which holds `crates/podssh-ws/src/ech.rs`; item 1 moved to T-1288.
-- **T-1285 and T-1288** on `draft/w-t1285` (`e7616ba2`: T-1285's draft and the Opus worker's state when the
-  session stopped): read its state first; T-1288 also has T-1290's item 1 (an NXDOMAIN of the HTTPS record kept as a
-  miss; the reads of the resolvers bounded in a run). Finish it, or start a worker on that branch.
-- **T-1289** (the DERP road's 6 s against the manual's 15; the role's "not here") has no draft yet.
+- **T-1285 and T-1288** on `draft/w-t1285` (`e7616ba2`).
+- **T-1289** (the DERP road's 6 s against the manual's 15; the role's "not here") has no draft as of 2026-12-26.
 
 ## Open COORD issues
 

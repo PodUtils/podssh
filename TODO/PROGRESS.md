@@ -7,17 +7,14 @@ this page keeps no history (git does).
 
 ## State
 
-Read on 2026-12-09, during a session on a cloud container; the next session may resume on another machine.
+Read on 2026-12-26; the next session may resume on another host.
 
-1. **The gate.** At `2ce6778` (run 48483015051 on `draft/gate-2ce6778`, 2026-12-10), after the take of podcrates
-   `v0.92.0`, each job of `build` passed, `macos`, both `windows`, `box` and each `gate (...)` among them. A push to `main`
-   queues its gate behind the one before and a newer push cancels it while it waits, so a commit is gated on a branch of
-   `draft/` (`docs/HANDOFF.md`).
-2. **Releases.** The newest beta is `v1.1.0-beta.3` (2026-11-05, at `6d30328`); the newest stable is `v1.0.1`
-   (2026-11-03, at `6ece1f9`). The next beta waits for the migration to PodUtils/podcrates (T-684) and a clean black-box pass
-   (T-809), under the rules of `AGENTS.md` ("Releases"); `v1.1.0` waits for the migration too (T-446). podssh stays a beta
-   until the owner calls it stable, and nothing goes to crates.io (T-687).
-3. **The milestone** is M10 (Q63, `docs/mesh.md`). Its items 0 to 3 are done but for T-106 (the operator's tailnet); of
+1. **The gate.** A push to `main` queues its gate behind the one before and off `main` a newer push cancels, so a
+   commit is gated on `draft/gate-SHA` (`docs/HANDOFF.md`).
+2. **Releases.** The newest beta is `v1.1.0-beta.4` (2026-12-26: the warm SSH of T-1293 to T-1304, `russh` 0.67.1 of
+   T-1318, PodUtils/podcrates `v0.98.1`); the newest stable is `v1.0.1` (2026-11-03, at `6ece1f9`). A beta goes out
+   whenever it is needed and waits for no migration (the owner, 2026-12-25), after its gate and a black-box pass
+   (T-809). podssh stays a beta until the owner calls it stable, and nothing goes to crates.io (T-687).3. **The milestone** is M10 (Q63, `docs/mesh.md`). Its items 0 to 3 are done but for T-106 (the operator's tailnet); of
    item 4, T-740 is blocked. On 2026-12-08 the relay role became a deployment's middleware, the operator's default route
    of the three public relays (T-1133 to T-1151: the Worker's tokens, several ACME names, DERP's feed, STUN, QAD, the
    answers of the default relay's live suite, `podssh ts` through the role). The owner's ruling "Relays" of the same day
@@ -68,11 +65,9 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
    `pod-relay-serve` last. The plan (Q101): each crate may link C and declares Rust 1.97 and edition 2024; podssh takes it by a
    git tag, not from crates.io; podssh's pure-Rust TLS provider and the RSA verifier stay behind a feature of `pod-tls`;
    `pod-relay` keeps the `blocking` facade for podvm; neither podssh's session nor podnet's edits podcrates.
-8. **Drafts and workers** (the ruling "Lead and workers", `docs/hosted-sessions.md`). No draft waits: each draft of
-   2026-12-09 is on `main`, and its history stays on its `draft/<branch>` on GitHub (the five of the second outside pass of
-   2026-12-04 on `draft/merge-1128`; the others on `draft/w-t*`). One lead works now. The first lead's session ended at its
-   hand-off (`docs/HANDOFF.md`); it holds no entry, no worktree and no worker. This lead held T-1285 to T-1291 when it stopped on 2026-12-10; its drafts are on `draft/merge-t1286` (batch A: T-1286, T-1287, T-1291), `draft/w-t1290` and `draft/w-t1285` (`docs/HANDOFF.md`, "The drafts that wait"). A session names an entry here before it touches it.
-9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
+8. **Drafts and workers (2026-12-26).** `draft/w-t1290` and `draft/w-t1285` wait on GitHub. Local branches that no beta
+   holds: `w-predict` (T-1299, blocked on a security review), `w-keep` (T-1305, T-1306), `w-batch-b` (T-1084)
+   (`docs/HANDOFF.md`, "Local branches").9. **Working rules that still hold.** Read each failed job's log before calling a red gate the place's. Never commit while
    `scripts/plant-each.sh` runs (a plant is applied in the tree then). When the disk fills, remove `target/` whole, never files
    under it. Never amend a commit that was pushed, not even on a draft branch. A merge in progress waits on a local branch
    `merge-NNN`, never on `main`. Each commit of a batch moves its own citations (`git rebase -x .work/remap-commit.sh`-style: `cargo todo remap --base
@@ -92,14 +87,11 @@ Read on 2026-12-09, during a session on a cloud container; the next session may 
 
 ## Next
 
-In order: (1) a red job of the gate is the first task, and a gate that no push cancels runs on a branch of `draft/` (`docs/HANDOFF.md`); then the warm SSH list at the top of the work order; (2) the twelfth outside pass: T-1285 (P1, the roads that strict ECH left out), T-1286 to T-1289 (P2), T-1290 and T-1291; T-1241, T-1249, T-1254 and T-1256 wait for podcrates' next tag (COORD-188 to COORD-191); then T-1228 (P1: a member logs in by a rule `ssh` of the net's policy, blocked on COORD-185); (3) the take of podcrates `v0.92.0` when it is tagged (PodUtils/podcrates#325: it drops podssh's own bound of T-1193, and its PodUtils/podcrates@T-3856 unblocks T-1188), and a live run of the flow of T-1220 on the next VM of the fleet;
-(3) watch the COORD issues (`docs/HANDOFF.md`) and take each podcrates tag that answers one (the next after `v0.93.0`
-unblocks T-1188 and T-1241, T-1249, T-1254, T-1256 as it carries their asks); (4) T-858 and T-1109 wait for a second sighting;
-(5) a next outside black-box pass (`agent` is not yet passed; the third pass of T-809 is on `main`), with
-`PODSSH_LAST_RESORT=no`, `PODSSH_TRANSIT=no` and `PODSSH_FORWARDER_FALLBACK=no` in its brief. **No beta until T-684 and
-T-809's black-box pass are clean**; the fleet's lane is podssh (`pipe` and serve's gateway, T-1094): a release that
-changes either is said to podcrates first. No operator question is open: the owner
-settled each on 2026-12-09 (`docs/decisions.md`).
+In order (2026-12-26): (1) a red job of the gate, and what testers find in `v1.1.0-beta.4`; (2) N4 on `podssh net`: T-1319
+first, then T-1320 to T-1330; (3) T-1307 to T-1310 of the warm SSH list, T-1305 and T-1306 from `w-keep`, `w-batch-b`, and
+T-1332 to T-1335; T-1299 only after its security review; (4) what is left of the twelfth pass: T-1285, T-1288, T-1289,
+T-1290; (5) the COORD issues (`docs/HANDOFF.md`), and the allocator of podcrates `v0.99.0` after a measurement of memory
+and copies with 40 machines.No operator question is open: the owner settled each on 2026-12-09 and 2026-12-25 (`docs/decisions.md`).
 
 ## Baseline
 

@@ -55,7 +55,7 @@ impl Kids {
                 false
             }
             Err(e) => {
-                ended.push((child.id(), e.to_string()));
+                ended.push((child.id(), super::place::said(&e)));
                 false
             }
         });

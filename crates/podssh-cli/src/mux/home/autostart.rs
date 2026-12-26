@@ -80,11 +80,13 @@ mod sys {
 
     /// systemd's answer to `systemctl --user WORDS`.
     fn ask(words: &[&str]) -> Result<(), String> {
+        use pod_core::process::RunFault;
         let all: Vec<&str> = std::iter::once("--user").chain(words.iter().copied()).collect();
         match pod_core::process::run_bounded("systemctl", &all, None, LIMIT) {
             Ok(ran) if ran.success() => Ok(()),
             Ok(ran) => Err(ran.said()),
-            Err(e) => Err(e.to_string()),
+            Err(RunFault::Start(e) | RunFault::Wait(e)) => Err(format!("systemctl did not run: {}", super::place::said(&e))),
+            Err(late @ RunFault::Limit(_)) => Err(late.to_string()),
         }
     }
 

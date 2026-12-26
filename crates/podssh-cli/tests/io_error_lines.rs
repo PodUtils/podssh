@@ -50,6 +50,17 @@ const NOT_IO: &[(&str, &str)] = &[
     ("keygen_tpm.rs", r#"let pem = new.to_pem().map_err(|e| format!("{} is unchanged: {e}", path.display()))?;"#),
     ("mux/frame.rs", r#"let value: Value = serde_json::from_slice(bytes).map_err(|e| format!("a request that is no JSON: {e}"))?;"#),
     ("mux/frame.rs", r#"let value: Value = serde_json::from_slice(bytes).map_err(|e| broken(format!("the mux's reply is no JSON: {e}")))?;"#),
+    // A task of tokio that did not end well, serde_json's faults of a text already read, ssh-key's of a key,
+    // pod-core's Failure, whose words are its own, and the trouble of a tunnel, said where it arose.
+    ("mux/home/client.rs", r#"let started = started.map_err(|e| Fail::internal(format!("the start of the guard: {e}")))?;"#),
+    ("mux/home/cmd.rs", r#"let fields = serde_json::to_value(&state).map_err(|e| Fail::internal(e.to_string()))?;"#),
+    ("mux/home/registry.rs", r#"Err(e) => Err(Fail::config(format!("the host key is no public key such as \"ssh-ed25519 AAAA...\": {e}"))),"#),
+    ("mux/home/registry.rs", r#"let value: Value = serde_json::from_str(&text).map_err(|e| damaged(e.to_string()))?;"#),
+    ("mux/home/registry.rs", r#"serde_json::from_value(value).map_err(|e| damaged(e.to_string()))"#),
+    ("mux/home/registry.rs", r#"let text = serde_json::to_string_pretty(&after).map_err(|e| Fail::internal(e.to_string()))?;"#),
+    ("mux/home/spawn.rs", r#"let turn = FileLock::try_lock(&turn, Mode::Exclusive).map_err(|e| io::Error::other(e.to_string()))?;"#),
+    ("mux/home/tunnel.rs", r#"let why = r.last_error.as_ref().filter(|_| !r.up).map_or_else(String::new, |e| format!("\t{e}"));"#),
+    ("mux/home/wire.rs", r#".map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("a message that is no JSON: {e}"))),"#),
     // The error is `node_iroh_health`'s, said there already.
     ("node_health.rs", r#"Some(Look { host, error: Some(error), .. }) => format!("no connection to the iroh relay {host}: {error}"),"#),
     ("net/doc.rs", r#"let value: Value = serde_json::from_slice(bytes).map_err(|e| format!("the document is not JSON: {e}"))?;"#),
