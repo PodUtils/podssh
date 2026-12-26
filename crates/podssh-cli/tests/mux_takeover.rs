@@ -54,6 +54,7 @@ fn nothing_is_cut_by_a_change_under_load() {
         assert_eq!(seen.out.lines().count(), 60, "round {round}");
         wait("the old process ended", SOON, || (!alive(old)).then_some(()));
     }
+    assert!(!lab.log().contains("a fault of the program"), "the end of a machine was taken for a fault: {}", lab.log());
     let mut ran: Vec<String> = std::fs::read_to_string(&once).unwrap().lines().map(String::from).collect();
     ran.sort();
     ran.dedup();

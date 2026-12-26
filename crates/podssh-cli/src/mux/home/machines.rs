@@ -419,14 +419,18 @@ impl Machines {
 
     /// Make no new connection: another process has the machines.
     pub fn retire(&self) {
-        self.warms().iter().for_each(|warm| warm.retire());
+        for served in self.all().values_mut() {
+            // Its end is no fault from here on.
+            served.watch.take().iter().for_each(AbortHandle::abort);
+            served.warm.iter().for_each(|warm| warm.retire());
+        }
     }
 
     /// End each machine, all at once.
     pub async fn end(&self) {
-        let all = std::mem::take(&mut *self.all());
-        let ends =
-            all.values().filter_map(|s| s.warm.as_ref().ok().cloned()).map(|warm| async move { warm.end().await });
-        futures_util::future::join_all(ends).await;
+        let warms = self.warms();
+        // With each goes what would start it again.
+        self.all().clear();
+        futures_util::future::join_all(warms.iter().map(|warm| warm.end())).await;
     }
 }

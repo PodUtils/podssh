@@ -20,7 +20,6 @@ mod machines;
 pub mod place;
 mod process;
 pub mod registry;
-mod rest;
 pub mod slots;
 mod spawn;
 pub mod status;

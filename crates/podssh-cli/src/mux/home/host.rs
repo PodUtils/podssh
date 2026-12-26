@@ -69,8 +69,6 @@ pub(super) struct Host {
     pub before_ends: AtomicBool,
     /// Clients whose request is not answered yet.
     pub clients: AtomicUsize,
-    /// A client came, for what is done at rest.
-    pub worked: Notify,
     /// This process left its name: whoever watches it looks for the new one.
     pub left: Notify,
     /// The stream to the new process, open until this one ends, so that the
@@ -144,7 +142,6 @@ async fn client(host: Arc<Host>, mut talk: Talk) {
             // To a client that speaks SSH the end of the stream is all that
             // can be said.
             if let Ok(warm) = named(&host, machine.as_deref().or(host.only.as_deref())) {
-                host.worked.notify_one();
                 warm.client(talk.stream, talk.frames, None).await;
             }
             return;
@@ -222,7 +219,6 @@ async fn of_machine(host: &Arc<Host>, name: &str, mut talk: Talk, request: &Valu
         }
         Ok(Op::Stop) => frame::failed(EX_USAGE, "a machine of a home is stopped by podssh mux stop NAME"),
         Ok(op) => {
-            host.worked.notify_one();
             return warm.client(talk.stream, talk.frames, Some(frame::request(&op))).await;
         }
     };
@@ -305,7 +301,6 @@ async fn start(home: Home, only: Option<&str>, take_over: bool, log: &Log) -> Do
         retiring: AtomicBool::new(false),
         before_ends: AtomicBool::new(false),
         clients: AtomicUsize::new(0),
-        worked: Notify::new(),
         left: Notify::new(),
         to_new: Mutex::new(None),
     });
@@ -322,7 +317,6 @@ async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, 
     let mut look = tokio::time::interval(LOOK);
     look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let guard = crate::fault::needed(tokio::spawn(keep_guard(host.clone())));
-    let rest = crate::fault::needed(tokio::spawn(super::rest::keep_small(host.clone())));
     let machines = host.machines.clone();
     let watch = async move { match host_watch::follow(|| machines.woke()).await {} };
     let watch = crate::fault::needed(tokio::spawn(watch));
@@ -343,7 +337,7 @@ async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, 
                     let _ = reply.send(republish(&mut door, address));
                 }
                 Ctl::Leave => {
-                    [guard, rest, watch].iter().for_each(tokio::task::AbortHandle::abort);
+                    [guard, watch].iter().for_each(tokio::task::AbortHandle::abort);
                     leave(&host, door).await;
                     return 0;
                 }
@@ -356,7 +350,7 @@ async fn serve(host: Arc<Host>, mut door: Door, mut asked: mpsc::Receiver<Ctl>, 
             _ = signals.next() => break,
         }
     }
-    [guard, rest, watch].iter().for_each(tokio::task::AbortHandle::abort);
+    [guard, watch].iter().for_each(tokio::task::AbortHandle::abort);
     host.log.say("stops");
     host.machines.hold_tunnels().await;
     host.machines.end().await;
