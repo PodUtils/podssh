@@ -26,10 +26,7 @@ fn parts(blob: &[u8]) -> (String, Vec<u8>) {
 
 fn components(key: &PrivateKey) -> RsaPublicKeyComponents<Vec<u8>> {
     let KeypairData::Rsa(rsa) = key.key_data() else { panic!("not an RSA key") };
-    RsaPublicKeyComponents {
-        n: rsa.public().n().as_positive_bytes().unwrap().to_vec(),
-        e: rsa.public().e().as_positive_bytes().unwrap().to_vec(),
-    }
+    RsaPublicKeyComponents { n: rsa.public().n().as_bytes().to_vec(), e: rsa.public().e().as_bytes().to_vec() }
 }
 
 #[test]

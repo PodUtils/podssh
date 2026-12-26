@@ -32,9 +32,6 @@ use super::local::{not_ours, Site};
 use crate::exitmap::sysexits::EX_UNAVAILABLE;
 use crate::pipe::listen_win::{pipe_pid, same_user, token_user};
 
-/// The stream of a client.
-pub(super) type ClientStream = NamedPipeClient;
-
 /// `SECURITY_DESCRIPTOR_REVISION` of winnt.h.
 const SD_REVISION: u32 = 1;
 
@@ -211,6 +208,22 @@ impl Listener {
         })
     }
 
+    /// One more instance of `name`, beside those of the process that is being
+    /// replaced, once that is known to be this user's.
+    pub(super) fn beside(name: &str) -> io::Result<Listener> {
+        let mut owner = owner()?;
+        if let Ok(client) = tokio::net::windows::named_pipe::ClientOptions::new().open(name) {
+            if !served_by_this_user(&client)? {
+                return Err(not_ours(name, "a process"));
+            }
+        }
+        let next = match owner.instance(name, true) {
+            Ok(first) => first,
+            Err(_) => owner.instance(name, false)?,
+        };
+        Ok(Listener { name: name.to_string(), owner, next: Some(next) })
+    }
+
     /// The next client of this user; another user's is closed, and `say`
     /// has the line.
     pub(super) async fn accept(&mut self, say: &mut (dyn FnMut(&str) + Send)) -> io::Result<NamedPipeServer> {
@@ -222,7 +235,12 @@ impl Listener {
             // The instance stays while the wait goes on: a wait that is
             // given up loses no client.
             if let Some(waiting) = self.next.as_ref() {
-                waiting.connect().await?;
+                if let Err(e) = waiting.connect().await {
+                    // A client that came and went leaves an instance that
+                    // takes no other one.
+                    self.next = self.owner.instance(&self.name, false).ok();
+                    return Err(e);
+                }
             }
             let Some(server) = self.next.take() else { continue };
             // The next instance at once: a client that comes meanwhile
@@ -235,6 +253,11 @@ impl Listener {
             }
         }
     }
+}
+
+/// The digest of this user in the names of its pipes.
+pub(super) fn user_tag() -> io::Result<String> {
+    Ok(owner()?.tag())
 }
 
 /// The pipe `name` as a client, once its server is known to run as this

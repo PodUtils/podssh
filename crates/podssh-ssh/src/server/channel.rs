@@ -3,7 +3,7 @@
 //! the channel from its open to its close.
 //!
 //! russh gives each message of a channel to the kept `Channel`, and its
-//! connection waits while 100 wait unread there: so a task reads each
+//! connection waits while 100 that are no data wait unread there: so a task reads each
 //! channel at all times, from its open, and hands the bytes to the child's
 //! stdin through a queue of its own, never waiting on the child itself.
 //!

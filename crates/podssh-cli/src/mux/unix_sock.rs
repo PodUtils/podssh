@@ -19,7 +19,7 @@ use super::place::{digest, short_dir};
 const SHORT: &str = "mux-homes";
 
 /// The stream of a client.
-pub(super) type ClientStream = UnixStream;
+type ClientStream = UnixStream;
 
 fn euid() -> u32 {
     // SAFETY: geteuid reads the process's own id and cannot fail.

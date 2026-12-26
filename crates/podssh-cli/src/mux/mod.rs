@@ -21,10 +21,11 @@
 //! asks (T-1114): the mux's own run read it at its start, not now.
 
 pub(crate) mod binding;
+pub mod home;
 mod place;
 mod took;
 
-mod frame;
+pub mod frame;
 mod outcome;
 mod turn;
 
@@ -63,7 +64,8 @@ use crate::relay_settings::Refusal;
 use crate::ssh::args::SshArgs;
 use crate::ssh::control::Persist;
 
-const SUBCOMMANDS: &str = "start, exec, forward, connect, ssh-config, check, stop or list";
+const SUBCOMMANDS: &str = "start, exec, forward, connect, ssh-config, check, stop or list; with --home also add, \
+                           change, remove, status, tunnel, restart or autostart";
 /// How long a client waits for a mux's answer to a short request.
 pub const ASK_WAIT: Duration = Duration::from_secs(5);
 
@@ -94,6 +96,8 @@ pub struct MuxArgs {
     pub ssh: SshArgs,
     /// `--control-persist yes|TIME`.
     pub control_persist: Option<String>,
+    /// The flags of the machines of a home ([`home`]).
+    pub machines: home::HomeFlags,
     /// `--home DIR`: the installation, and with it the engine.
     pub home: Option<String>,
     /// `--no-reconnect`: the mux ends with its connection.
@@ -134,6 +138,7 @@ impl MuxArgs {
             rest: m.get_many::<String>("remote-command").map(|v| v.cloned().collect()).unwrap_or_default(),
             ssh,
             control_persist: one("control-persist"),
+            machines: home::HomeFlags::from_matches(m),
             home: one("home"),
             no_reconnect: m.get_flag("no-reconnect"),
             within: None,
@@ -201,6 +206,9 @@ pub(crate) enum Ask {
 pub fn run(args: &MuxArgs, tty: Tty, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     if args.subcommand.as_deref() == Some("helper") {
         return helper(args.word.as_deref(), out, err);
+    }
+    if let Some(code) = home::front(args, out, err) {
+        return code;
     }
     let mut args = args.clone();
     outcome::taken();

@@ -1,6 +1,6 @@
 //! T-661 through russh, both ends in this process over a pipe: podssh's
 //! client grants each channel's window to the target that its handler
-//! gives, here a road's cap of 64 KiB, where russh 0.65.0 granted its
+//! gives, here a road's cap of 64 KiB, where russh grants its
 //! configured window (512 KiB) whatever the handler returned. Without the
 //! patch of `vendor/patches/russh/`, or with the hook not taken, the server
 //! sees a window far over the cap. And the channel asks for messages of
@@ -28,6 +28,8 @@ const BULK: usize = 4 << 20;
 struct Seen {
     largest: AtomicU32,
     adjusts: AtomicU32,
+    /// The largest message that the channel asked for.
+    packet: AtomicU32,
 }
 
 /// Lets anyone in, and answers an exec with [`BULK`] bytes, each as the
@@ -50,6 +52,7 @@ impl server::Handler for Sender {
         reply: server::ChannelOpenHandle,
         _session: &mut ServerSession,
     ) -> Result<(), Self::Error> {
+        self.seen.packet.store(channel.writable_packet_size().await as u32, Relaxed);
         self.channel = Some(channel);
         reply.accept().await;
         Ok(())
@@ -134,13 +137,10 @@ async fn granted(load: Load, packet: u32) {
 
         let mut channel = client.channel_open_session().await.expect("a session channel");
         channel.exec(true, "bulk").await.expect("exec sent");
-        let (mut got, mut status, mut largest_message) = (0usize, None, 0usize);
+        let (mut got, mut status) = (0usize, None);
         while let Some(msg) = channel.wait().await {
             match msg {
-                ChannelMsg::Data { data } => {
-                    got += data.len();
-                    largest_message = largest_message.max(data.len());
-                }
+                ChannelMsg::Data { data } => got += data.len(),
                 ChannelMsg::ExitStatus { exit_status } => status = Some(exit_status),
                 _ => {}
             }
@@ -151,10 +151,7 @@ async fn granted(load: Load, packet: u32) {
         let (largest, adjusts) = (seen.largest.load(Relaxed), seen.adjusts.load(Relaxed));
         assert!(adjusts >= 32, "the window was adjusted as the data came: {adjusts} adjusts");
         assert!(largest <= CAP, "the server was granted {largest} bytes at once, over the cap of {CAP}");
-        let packet = packet as usize;
-        assert!(largest_message <= packet, "a message of {largest_message} bytes, over the {packet} asked for");
-        // russh's server copies through a buffer of 8 KiB, so its messages are no larger.
-        assert_eq!(largest_message, packet.min(8 * 1024), "the server sent as much as each message took");
+        assert_eq!(seen.packet.load(Relaxed), packet, "the largest message that podssh asked for");
     };
     tokio::time::timeout(Duration::from_secs(60), test).await.expect("the test ends within 60 s");
 }

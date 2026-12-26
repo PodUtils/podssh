@@ -12,7 +12,7 @@ use super::keywords;
 // The values of the keywords, apart for the length of this file.
 #[path = "options_values.rs"]
 mod values;
-pub(super) use values::words;
+pub(crate) use values::words;
 use values::{noted_value_bad, parse_seconds, unknown, unquote};
 pub use values::{parse_port, yes_no};
 

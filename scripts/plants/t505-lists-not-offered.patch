@@ -2,7 +2,7 @@
 +++ b/crates/podssh-ssh/src/run_config.rs
 @@ -17,7 +17,6 @@
  pub(super) fn client_config(opts: &Options, policy: &Policy) -> Config {
-     let mut preferred = Preferred::default();
+     let mut preferred = crate::algorithms::preferred();
      // The lists that the keywords gave, in place of russh's (T-505).
 -    crate::algorithms::restrict(&mut preferred, &opts.algorithms);
      // Host-key algorithms already recorded for this host go first, as in

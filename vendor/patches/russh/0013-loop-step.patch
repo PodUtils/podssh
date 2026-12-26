@@ -1,9 +1,9 @@
 diff --git a/src/client/encrypted.rs b/src/client/encrypted.rs
-index 10184d3..e189153 100644
+index 9b5f93a..3341b7d 100644
 --- a/src/client/encrypted.rs
 +++ b/src/client/encrypted.rs
-@@ -653,10 +653,13 @@ impl Session {
-                     }
+@@ -663,10 +663,13 @@ impl Session {
+                     return Ok(());
                  }
  
 +                // Which wait holds the loop, if one does (podssh's patch, T-780).
@@ -15,8 +15,8 @@ index 10184d3..e189153 100644
 +                self.step.at("the handler's data");
                  client.data(channel_num, &data, self).await
              }
-             Some((&msg::CHANNEL_EXTENDED_DATA, mut r)) => {
-@@ -682,6 +685,7 @@ impl Session {
+             Some((&msg::CHANNEL_EXTENDED_DATA, r)) => {
+@@ -686,6 +689,7 @@ impl Session {
                  }
  
                  if let Some(chan) = self.channels.get(&channel_num) {
@@ -25,13 +25,13 @@ index 10184d3..e189153 100644
                          .send(ChannelMsg::ExtendedData {
                              ext: extended_code,
 diff --git a/src/client/mod.rs b/src/client/mod.rs
-index 0e82512..150afd8 100644
+index 52b9ffc..3d500b1 100644
 --- a/src/client/mod.rs
 +++ b/src/client/mod.rs
-@@ -110,6 +110,65 @@ pub struct Session {
-     ext_info_count: u8,
-     /// USERAUTH_REQUESTs sent and not yet answered with success or failure
-     pending_auth_requests: usize,
+@@ -120,6 +120,65 @@ pub struct Session {
+     /// Host key or certificate that the handler accepted last. It stays `None`
+     /// if no exchange has presented a key
+     accepted_server_key: Option<PublicKeyOrCertificate>,
 +    /// The step of the session's loop that awaits, and since when (podssh's
 +    /// patch, T-780).
 +    pub(crate) step: Step,
@@ -94,15 +94,15 @@ index 0e82512..150afd8 100644
  }
  
  impl Drop for Session {
-@@ -330,6 +389,7 @@ pub struct Handle<H: Handler> {
-     join: russh_util::runtime::JoinHandle<Result<(), H::Error>>,
+@@ -344,6 +403,7 @@ pub struct Handle<H: Handler> {
      channel_buffer_size: usize,
+     reads: UnboundedSender<crate::channels::ReadEvent>,
      agent_session_binding: Option<crate::keys::agent::AgentSessionBinding>,
 +    step: Step,
  }
  
  impl<H: Handler> Drop for Handle<H> {
-@@ -343,6 +403,12 @@ impl<H: Handler> Handle<H> {
+@@ -357,6 +417,12 @@ impl<H: Handler> Handle<H> {
          self.sender.is_closed()
      }
  
@@ -115,31 +115,31 @@ index 0e82512..150afd8 100644
      /// Return the initial key-exchange context for OpenSSH agent session
      /// binding.
      ///
-@@ -1328,6 +1394,7 @@ where
-         None => session.begin_rekey()?,
+@@ -1374,6 +1440,7 @@ where
      }
+     let reads = session.reads_sender.clone();
      let (kex_done_signal, kex_done_signal_rx) = oneshot::channel();
 +    let step = session.step.clone();
      let join = russh_util::runtime::spawn(session.run(stream, handler, Some(kex_done_signal)));
  
      let agent_session_binding = match kex_done_signal_rx.await {
-@@ -1347,6 +1414,7 @@ where
-         join,
+@@ -1394,6 +1461,7 @@ where
          channel_buffer_size,
+         reads,
          agent_session_binding,
 +        step,
      })
  }
  
-@@ -1406,6 +1474,7 @@ impl Session {
-             server_sig_algs: None,
+@@ -1459,6 +1527,7 @@ impl Session {
              ext_info_count: 0,
              pending_auth_requests: 0,
+             accepted_server_key: None,
 +            step: Step::default(),
          }
      }
  
-@@ -1535,7 +1604,10 @@ impl Session {
+@@ -1588,7 +1657,10 @@ impl Session {
                          } else {
                              self.common.received_data = true;
                              let kex_was_active = self.kex.active();
@@ -150,3 +150,11 @@ index 0e82512..150afd8 100644
                              buffer.seqn = pkt.seqn; // TODO reply changes seqn internall, find cleaner way
  
                              if kex_was_active && !self.kex.active() {
+@@ -2649,6 +2721,7 @@ mod tests {
+             channel_buffer_size: 8,
+             reads: session.reads_sender.clone(),
+             agent_session_binding: None,
++            step: session.step.clone(),
+         };
+ 
+         gssapi_recv(&mut session, msg::USERAUTH_GSSAPI_RESPONSE)

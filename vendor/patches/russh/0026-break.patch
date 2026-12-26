@@ -1,8 +1,8 @@
 diff --git a/src/channels/mod.rs b/src/channels/mod.rs
-index a7326889f..3fc55014e 100644
+index d3f0158..e2b4736 100644
 --- a/src/channels/mod.rs
 +++ b/src/channels/mod.rs
-@@ -60,6 +60,11 @@ pub enum ChannelMsg {
+@@ -63,6 +63,11 @@ pub enum ChannelMsg {
      Signal {
          signal: Sig,
      },
@@ -14,7 +14,7 @@ index a7326889f..3fc55014e 100644
      /// (client only)
      RequestSubsystem {
          want_reply: bool,
-@@ -266,6 +271,12 @@ impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> ChannelWriteHalf<
+@@ -300,6 +305,12 @@ impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> ChannelWriteHalf<
          self.send_msg(ChannelMsg::Signal { signal }).await
      }
  
@@ -27,7 +27,7 @@ index a7326889f..3fc55014e 100644
      /// Request the start of a subsystem with the given name.
      pub async fn request_subsystem<A: Into<String>>(
          &self,
-@@ -579,6 +590,11 @@ impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> Channel<S> {
+@@ -625,6 +636,11 @@ impl<S: From<(ChannelId, ChannelMsg)> + Send + Sync + 'static> Channel<S> {
          self.write_half.signal(signal).await
      }
  
@@ -40,10 +40,10 @@ index a7326889f..3fc55014e 100644
      pub async fn request_subsystem<A: Into<String>>(
          &self,
 diff --git a/src/client/mod.rs b/src/client/mod.rs
-index 81e668867..ce8dd3f93 100644
+index 7186b92..4365b1f 100644
 --- a/src/client/mod.rs
 +++ b/src/client/mod.rs
-@@ -1960,6 +1960,7 @@ impl Session {
+@@ -2019,6 +2019,7 @@ impl Session {
                  },
              ) => self.exec(id, want_reply, &command)?,
              Msg::Channel(id, ChannelMsg::Signal { signal }) => self.signal(id, signal)?,
@@ -52,7 +52,7 @@ index 81e668867..ce8dd3f93 100644
                  self.request_subsystem(want_reply, id, &name)?
              }
 diff --git a/src/client/session.rs b/src/client/session.rs
-index 14acd5a82..cf6adaccb 100644
+index 8e313ac..3760a21 100644
 --- a/src/client/session.rs
 +++ b/src/client/session.rs
 @@ -268,6 +268,22 @@ impl Session {
@@ -79,10 +79,10 @@ index 14acd5a82..cf6adaccb 100644
          &mut self,
          want_reply: bool,
 diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
-index 633bc707d..d26f03e6a 100644
+index ae49fd4..1a4fca4 100644
 --- a/src/server/encrypted.rs
 +++ b/src/server/encrypted.rs
-@@ -1986,6 +1986,20 @@ impl Session {
+@@ -2063,6 +2063,20 @@ impl Session {
                          debug!("handler.signal {channel_num:?} {signal:?}");
                          handler.signal(channel_num, signal, self).await
                      }
@@ -104,10 +104,10 @@ index 633bc707d..d26f03e6a 100644
                          warn!("unknown channel request {x}");
                          self.channel_failure(channel_num)?;
 diff --git a/src/server/mod.rs b/src/server/mod.rs
-index 1723cbf61..59850f9b9 100644
+index c63ab33..2d7650f 100644
 --- a/src/server/mod.rs
 +++ b/src/server/mod.rs
-@@ -921,6 +921,20 @@ pub trait Handler: Sized {
+@@ -967,6 +967,20 @@ pub trait Handler: Sized {
          async { Ok(()) }
      }
  

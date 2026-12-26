@@ -1,0 +1,224 @@
+//! The state of a home for programs: the types of version 1 of the
+//! contract, and the question to each machine's process. All are asked at
+//! once, each with a limit, so the answer comes within a second also when
+//! many of them hang. A question starts nothing.
+
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::place::{Home, Who};
+use super::registry::{Machine, Registry, Tunnel};
+use super::wire;
+
+/// How long a process has for its answer; the rest of the second is for
+/// the start of this one and for what it writes.
+pub const LIMIT: Duration = Duration::from_millis(600);
+
+/// One machine, as `mux status --json` gives it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MachineStatus {
+    pub name: String,
+    /// `connecting`, `up`, `silent`, `down`, `refused` or `no_answer`.
+    pub state: String,
+    pub connected: bool,
+    pub since: Option<String>,
+    pub silent_since: Option<String>,
+    pub round_trip_ms: Option<f64>,
+    pub drops: u64,
+    pub failed_tries: u64,
+    pub waiting_reason: Option<String>,
+    pub reason_code: Option<String>,
+    pub dial_exit_code: Option<i32>,
+    pub retry_at: Option<String>,
+    /// `first` or `fallback`.
+    pub way: Option<String>,
+    pub way_name: Option<String>,
+    pub sessions_open: u64,
+    pub sessions_waiting: u64,
+    pub connections: u64,
+    pub silent_limit_s: u64,
+    pub dial_limit_s: u64,
+    pub host_key: Option<String>,
+    pub version: Option<String>,
+    pub pid: Option<u32>,
+    /// How long the dial and the login of the present connection took.
+    pub dial_ms: Option<u64>,
+    pub login_ms: Option<u64>,
+    /// An older process of this machine still ends its running commands.
+    pub retiring: bool,
+    /// A new process takes over just now.
+    pub taking_over: bool,
+}
+
+/// One tunnel, as `mux tunnel list --json` gives it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TunnelStatus {
+    pub machine: String,
+    pub kind: String,
+    pub spec: String,
+    pub remote_port: Option<u16>,
+    pub local_port: Option<u16>,
+    /// `up`, `waiting` or `refused`.
+    pub state: String,
+    pub up: bool,
+    pub since: Option<String>,
+    pub last_error: Option<String>,
+    pub reason_code: Option<String>,
+    /// `own_dead_session` or `foreign`.
+    pub held_by: Option<String>,
+    pub held_by_name: Option<String>,
+    pub connections_open: u64,
+    pub connections_total: u64,
+}
+
+impl MachineStatus {
+    /// What is known of a machine without its process.
+    pub fn of(machine: &Machine) -> MachineStatus {
+        MachineStatus {
+            name: machine.name.clone(),
+            state: "down".into(),
+            silent_limit_s: machine.settings.silent_limit_s,
+            dial_limit_s: machine.settings.dial_limit_s,
+            host_key: machine.fingerprint(),
+            ..MachineStatus::default()
+        }
+    }
+
+    pub fn without(machine: &Machine, state: &str, code: &str, why: &str) -> MachineStatus {
+        MachineStatus {
+            state: state.into(),
+            waiting_reason: Some(why.into()),
+            reason_code: Some(code.into()),
+            ..MachineStatus::of(machine)
+        }
+    }
+}
+
+impl TunnelStatus {
+    /// A tunnel as it is asked for, with its ports, before anybody serves it.
+    pub fn of(tunnel: &Tunnel) -> TunnelStatus {
+        let (remote_port, local_port) = super::tunnel::ports(&tunnel.kind, &tunnel.spec);
+        TunnelStatus {
+            machine: tunnel.machine.clone(),
+            kind: tunnel.kind.clone(),
+            spec: tunnel.spec.clone(),
+            remote_port,
+            local_port,
+            state: "waiting".into(),
+            ..TunnelStatus::default()
+        }
+    }
+}
+
+/// The top of `mux status --json`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HomeStatus {
+    pub running: bool,
+    pub version: Option<String>,
+    pub pid: Option<u32>,
+    pub since: Option<String>,
+    pub home: String,
+    pub machines: Vec<MachineStatus>,
+}
+
+/// The answer to `op` of each process of the home, all asked at once: none
+/// where it does not run, and an empty one where it does not answer.
+async fn answers(home: &Home, registry: &Registry, op: &str) -> Vec<(Option<String>, Option<Value>)> {
+    let asks = registry.units(home).into_iter().map(|unit| async move {
+        let who = Who::of(unit.as_deref());
+        let answer = match home.held(who) {
+            false => None,
+            true => {
+                let answer = wire::ask(home, who, &wire::request(op, Value::Null), LIMIT).await;
+                Some(answer.ok().filter(wire::yes).unwrap_or(Value::Null))
+            }
+        };
+        (unit, answer)
+    });
+    futures_util::future::join_all(asks).await
+}
+
+/// What the processes say of `name`: that of its own, or that of all.
+fn about<'a>(all: &'a [(Option<String>, Option<Value>)], name: &str) -> Option<&'a Value> {
+    all.iter().find(|(unit, _)| unit.as_deref().is_none_or(|unit| unit == name)).and_then(|(_, a)| a.as_ref())
+}
+
+/// The rows of `field` in an answer.
+fn rows<T: serde::de::DeserializeOwned>(answer: &Value, field: &str) -> Vec<T> {
+    let rows = answer.get(field).and_then(Value::as_array).into_iter().flatten();
+    rows.filter_map(|row| serde_json::from_value(row.clone()).ok()).collect()
+}
+
+fn machine(home: &Home, registry: &Registry, machine: &Machine, answer: Option<&Value>) -> MachineStatus {
+    let who = registry.who(&machine.name);
+    let Some(answer) = answer.filter(|_| !home.off(&machine.name).exists()) else {
+        return MachineStatus::without(machine, "down", "not_running", "it was not started");
+    };
+    let known = rows::<MachineStatus>(answer, "rows").into_iter().find(|row| row.name == machine.name);
+    if let Some(mut status) = known {
+        status.taking_over = super::place::is_held(&home.take_lock(who));
+        return status;
+    }
+    // The record names the process; the lock says that it lives.
+    let record = home.read_record(who);
+    let pid = record.as_ref().and_then(|r| u32::try_from(wire::number(r, "pid")).ok()).filter(|p| *p > 0);
+    let why = match answer.is_null() {
+        true => "its process runs and does not answer",
+        false => "its process does not know it yet",
+    };
+    MachineStatus {
+        pid,
+        version: record.and_then(|r| r.get("version")?.as_str().map(String::from)),
+        ..MachineStatus::without(machine, "no_answer", "internal", why)
+    }
+}
+
+/// The state of the whole home.
+pub async fn collect(home: &Home, registry: &Registry) -> HomeStatus {
+    let guard = async {
+        if !home.held(Who::Guard) {
+            return (false, None);
+        }
+        let asked = wire::ask(home, Who::Guard, &wire::request("status", Value::Null), LIMIT).await;
+        (true, asked.ok().filter(wire::yes).or_else(|| home.read_record(Who::Guard)))
+    };
+    let ((held, guard), answers) = tokio::join!(guard, answers(home, registry, "status"));
+    let row = |m: &Machine| machine(home, registry, m, about(&answers, &m.name));
+    let machines: Vec<MachineStatus> = registry.machines.iter().map(row).collect();
+    let text = |field: &str| guard.as_ref().and_then(|g| g.get(field)?.as_str().map(String::from));
+    HomeStatus {
+        running: held || answers.iter().any(|(_, answer)| answer.is_some()),
+        version: text("version"),
+        pid: guard.as_ref().and_then(|g| u32::try_from(wire::number(g, "pid")).ok()).filter(|p| *p > 0),
+        since: text("since"),
+        home: home.dir.display().to_string(),
+        machines,
+    }
+}
+
+/// Each tunnel; one whose process gives no answer waits.
+pub async fn tunnels(home: &Home, registry: &Registry, only: Option<&str>) -> (bool, Vec<TunnelStatus>) {
+    let answers = answers(home, registry, "tunnels").await;
+    let row = |tunnel: &Tunnel| {
+        let answer = about(&answers, &tunnel.machine);
+        let known = answer.map(|a| rows::<TunnelStatus>(a, "tunnels")).unwrap_or_default();
+        let same = |k: &TunnelStatus| k.machine == tunnel.machine && k.kind == tunnel.kind && k.spec == tunnel.spec;
+        let (code, why) = match answer {
+            None => ("not_running", "the machine was not started"),
+            Some(_) => ("internal", "the process of the machine does not answer"),
+        };
+        known.into_iter().find(same).unwrap_or_else(|| TunnelStatus {
+            reason_code: Some(code.into()),
+            last_error: Some(why.into()),
+            ..TunnelStatus::of(tunnel)
+        })
+    };
+    let wanted = registry.tunnels.iter().filter(|t| only.is_none_or(|name| t.machine == name));
+    let running = home.held(Who::Guard) || answers.iter().any(|(_, answer)| answer.is_some());
+    (running, wanted.map(row).collect())
+}

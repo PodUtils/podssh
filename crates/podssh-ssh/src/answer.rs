@@ -85,7 +85,7 @@ fn unverifiable(mut to_sign: Vec<u8>, key: &AgentIdentity, hash: Option<HashAlg>
     let ecdsa = vec![0, 0, 0, 1, 1, 0, 0, 0, 1, 1];
     let (name, signature) = match public.algorithm() {
         Algorithm::Rsa { .. } => {
-            let size = public.key_data().rsa().and_then(|k| k.n().as_positive_bytes()).map_or(256, <[u8]>::len);
+            let size = public.key_data().rsa().map_or(256, |k| k.n().as_bytes().len());
             (Algorithm::Rsa { hash }.to_string(), vec![0u8; size])
         }
         algorithm @ (Algorithm::Ecdsa { .. } | Algorithm::SkEcdsaSha2NistP256) => (algorithm.to_string(), ecdsa),

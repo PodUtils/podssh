@@ -13,6 +13,13 @@ pub struct Sshd {
     pub port: u16,
 }
 
+impl Sshd {
+    #[allow(dead_code)] // Not each test binary asks it.
+    pub fn pid(&self) -> i32 {
+        i32::try_from(self.child.id()).unwrap()
+    }
+}
+
 impl Drop for Sshd {
     fn drop(&mut self) {
         let _ = self.child.kill();

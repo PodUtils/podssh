@@ -4,7 +4,6 @@
 use russh::keys::ssh_key::certificate::Builder;
 use russh::keys::ssh_key::public::{Ed25519PublicKey, KeyData, SkEd25519};
 use russh::keys::{Algorithm, EcdsaCurve, HashAlg, PrivateKey};
-use russh::Preferred;
 
 use super::*;
 
@@ -26,11 +25,50 @@ fn a_list_replaces_adds_takes_away_and_goes_first_as_in_openssh() {
     // - takes away, with patterns.
     let taken = names(Kind::Ciphers, "-aes*-ctr");
     assert!(taken.iter().all(|n| !n.ends_with("-ctr")) && !taken.is_empty(), "{taken:?}");
+    let taken = names(Kind::Kex, "-sntrup761*");
+    assert_eq!(taken[..2], ["mlkem768x25519-sha256", "curve25519-sha256"], "both names of sntrup761 go");
     // ^ puts first, and the rest follows in podssh's order.
     let first = names(Kind::Ciphers, "^aes128-ctr");
     let rest: Vec<&String> = own.iter().filter(|n| *n != "aes128-ctr").collect();
     assert_eq!(first[0], "aes128-ctr");
     assert_eq!(first[1..].iter().collect::<Vec<&String>>(), rest, "{first:?}");
+}
+
+/// Each list by name: what podssh offers, then what a list may add to it.
+/// The groups of algorithms are features of russh, and its own list changes
+/// with its releases: a server or a key that podssh reached stays in reach.
+#[test]
+fn each_name_that_podssh_offered_or_spoke_is_still_there() {
+    #[rustfmt::skip]
+    let table: &[(Kind, &[&str], &[&str])] = &[
+        (Kind::Ciphers,
+            &["chacha20-poly1305@openssh.com", "aes256-gcm@openssh.com", "aes256-ctr", "aes192-ctr", "aes128-ctr"],
+            &["aes128-gcm@openssh.com", "aes128-cbc", "aes192-cbc", "aes256-cbc"]),
+        (Kind::Macs,
+            &["hmac-sha2-512-etm@openssh.com", "hmac-sha2-256-etm@openssh.com", "hmac-sha2-512", "hmac-sha2-256"],
+            &["hmac-sha1", "hmac-sha1-etm@openssh.com"]),
+        (Kind::Kex,
+            &["mlkem768x25519-sha256", "sntrup761x25519-sha512", "sntrup761x25519-sha512@openssh.com",
+              "curve25519-sha256", "curve25519-sha256@libssh.org", "diffie-hellman-group-exchange-sha256", "diffie-hellman-group18-sha512",
+              "diffie-hellman-group17-sha512", "diffie-hellman-group16-sha512", "diffie-hellman-group15-sha512",
+              "diffie-hellman-group14-sha256"],
+            &["diffie-hellman-group-exchange-sha1", "diffie-hellman-group1-sha1", "diffie-hellman-group14-sha1",
+              "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "ecdh-sha2-nistp521"]),
+        (Kind::HostKey,
+            &["ssh-ed25519-cert-v01@openssh.com", "ecdsa-sha2-nistp256-cert-v01@openssh.com",
+              "ecdsa-sha2-nistp384-cert-v01@openssh.com", "ecdsa-sha2-nistp521-cert-v01@openssh.com",
+              "rsa-sha2-512-cert-v01@openssh.com", "rsa-sha2-256-cert-v01@openssh.com", "ssh-ed25519",
+              "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521", "rsa-sha2-512",
+              "rsa-sha2-256", "ssh-rsa"],
+            &[]),
+    ];
+    for (kind, offered, more) in table {
+        assert_eq!(own(*kind), *offered, "{}", kind.keyword());
+        let speaks = super::names::spoken(*kind);
+        for name in offered.iter().chain(*more) {
+            assert!(speaks.iter().any(|n| n == name), "{}: {name} is spoken no more: {speaks:?}", kind.keyword());
+        }
+    }
 }
 
 #[test]
@@ -42,7 +80,7 @@ fn a_name_that_podssh_does_not_speak_is_left_out_and_a_list_of_none_is_refused()
         (Kind::Ciphers, "-*"),
         (Kind::Ciphers, "none"),
         (Kind::Macs, "umac-128@openssh.com"),
-        (Kind::Kex, "sntrup761x25519-sha512@openssh.com"),
+        (Kind::Kex, "mlkem1024nistp384-sha384"),
         (Kind::Kex, "ext-info-c"),
         (Kind::Pubkey, "ssh-dss-cert-v01@openssh.com"),
         (Kind::Ciphers, ""),
@@ -69,7 +107,7 @@ fn the_lists_of_keys_name_certificates_and_the_extensions_stay() {
     chosen.set(Kind::Kex, vec!["curve25519-sha256".into()]);
     chosen.set(Kind::Ciphers, vec!["aes128-ctr".into()]);
     chosen.set(Kind::HostKey, vec!["rsa-sha2-512".into(), "ssh-ed25519-cert-v01@openssh.com".into()]);
-    let mut preferred = Preferred::default();
+    let mut preferred = preferred();
     restrict(&mut preferred, &chosen);
     let kex: Vec<&str> = preferred.kex.iter().map(|k| k.as_ref()).collect();
     assert_eq!(kex[0], "curve25519-sha256");

@@ -720,7 +720,7 @@ both ends: `crates/podssh-ssh/src/sftp/sums.rs`.
 
 A gateway is `podssh serve` that picks an upstream from the login name and
 logs in there for the user. Two questions about the pinned server
-(`vendor/russh`, 0.65.2 with podssh's patches) decide how. The research reads
+(`vendor/russh`, 0.65.2 with podssh's patches then) decide how. The research reads
 the code; nothing was built or run.
 
 **Is the query of an offered key separate from the signed attempt?** Yes,

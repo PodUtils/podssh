@@ -1,0 +1,260 @@
+//! The machines and the standing tunnels of a home, in one file. It is
+//! changed under a lock and replaced whole, so a reader sees the old text or
+//! the new one. A file that cannot be read is named and never written over.
+//! Fields that a newer podssh wrote are kept.
+
+use std::time::Duration;
+
+use pod_core::lock::{FileLock, Mode};
+use podssh_ssh::russh::keys::ssh_key;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use super::answer::{Done, Fail, SCHEMA};
+use super::place::{read, replace, said, Home, Who};
+
+/// The longest name of a machine, in characters.
+pub const NAME_MOST: usize = 64;
+/// How long a change waits for another one.
+const WAIT: Duration = Duration::from_secs(10);
+
+type Other = Map<String, Value>;
+
+/// The settings of one machine; 0 is no limit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    /// How long a machine that does not answer keeps its connection.
+    pub silent_limit_s: u64,
+    /// How long one try to reach it may take.
+    pub dial_limit_s: u64,
+    /// Sessions that are opened ahead.
+    pub spares: u32,
+    #[serde(flatten)]
+    pub other: Other,
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings { silent_limit_s: 600, dial_limit_s: 240, spares: 3, other: Other::new() }
+    }
+}
+
+/// One machine: how `podssh ssh` would be called for it, and its pin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Machine {
+    pub name: String,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    /// The words after `podssh ssh`: the connection flags and the host.
+    pub args: Vec<String>,
+    /// The words of each further way, in the order of their use.
+    #[serde(default)]
+    pub fallbacks: Vec<Vec<String>>,
+    /// The one host key that is taken, as a public key's line.
+    pub host_key: String,
+    #[serde(default)]
+    pub settings: Settings,
+    #[serde(flatten)]
+    pub other: Other,
+}
+
+impl Machine {
+    /// `SHA256:...` of the pin.
+    pub fn fingerprint(&self) -> Option<String> {
+        let key = ssh_key::PublicKey::from_openssh(&self.host_key).ok()?;
+        Some(key.fingerprint(ssh_key::HashAlg::Sha256).to_string())
+    }
+}
+
+/// One standing tunnel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tunnel {
+    pub machine: String,
+    /// `R`, `L` or `D`.
+    pub kind: String,
+    /// As after `-R`, `-L` or `-D` of `podssh ssh`.
+    pub spec: String,
+    #[serde(flatten)]
+    pub other: Other,
+}
+
+/// How the machines share processes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Processes {
+    /// One for all: little memory, and a fault that ends it ends all.
+    #[default]
+    One,
+    Each,
+}
+
+/// The whole file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Registry {
+    pub schema: u64,
+    /// `one` process for all machines, or `each` one of its own.
+    #[serde(default)]
+    pub processes: Processes,
+    #[serde(default)]
+    pub machines: Vec<Machine>,
+    #[serde(default)]
+    pub tunnels: Vec<Tunnel>,
+    #[serde(flatten)]
+    pub other: Other,
+}
+
+impl Default for Registry {
+    fn default() -> Registry {
+        Registry {
+            schema: SCHEMA,
+            processes: Processes::One,
+            machines: Vec::new(),
+            tunnels: Vec::new(),
+            other: Other::new(),
+        }
+    }
+}
+
+/// Whether two names are one; `fold`: the case does not count.
+fn same_with(fold: bool, a: &str, b: &str) -> bool {
+    if fold {
+        a.to_lowercase() == b.to_lowercase()
+    } else {
+        a == b
+    }
+}
+
+pub fn same(a: &str, b: &str) -> bool {
+    same_with(cfg!(windows), a, b)
+}
+
+/// A name as it is taken: free text of one line.
+pub fn check_name(name: &str) -> Done<()> {
+    let count = name.chars().count();
+    let why = if name.is_empty() {
+        "it is empty"
+    } else if count > NAME_MOST {
+        "it is longer than 64 characters"
+    } else if name.chars().any(char::is_control) {
+        "it holds a control character"
+    } else if name.trim() != name {
+        "it starts or ends with a space"
+    } else if name.starts_with('-') {
+        "it starts with -"
+    } else {
+        return Ok(());
+    };
+    Err(Fail::usage(format!("the name {name:?} is not taken: {why}")))
+}
+
+/// A pin as it is kept: the kind and the key, with no comment.
+pub fn check_key(text: &str) -> Done<String> {
+    let mut words = text.split_whitespace();
+    let (kind, key) = (words.next().unwrap_or_default(), words.next().unwrap_or_default());
+    let line = format!("{kind} {key}");
+    match ssh_key::PublicKey::from_openssh(&line) {
+        Ok(_) => Ok(line),
+        Err(e) => Err(Fail::config(format!("the host key is no public key such as \"ssh-ed25519 AAAA...\": {e}"))),
+    }
+}
+
+impl Registry {
+    /// The registry of `home`; an empty one where there is no file.
+    pub fn load(home: &Home) -> Done<Registry> {
+        let path = home.registry();
+        let shown = path.display();
+        let Some(text) = read(&path).map_err(|e| Fail::config(format!("{shown}: {}", said(&e))))? else {
+            return Ok(Registry::default());
+        };
+        let damaged =
+            |why: String| Fail::config(format!("{shown} is damaged ({why}); it is left as it is: repair or move it"));
+        let value: Value = serde_json::from_str(&text).map_err(|e| damaged(e.to_string()))?;
+        match value.get("schema").and_then(Value::as_u64) {
+            Some(SCHEMA) => {}
+            Some(n) => return Err(Fail::config(format!("{shown} has the version {n}; this podssh reads {SCHEMA}"))),
+            None => return Err(damaged("no schema".into())),
+        }
+        serde_json::from_value(value).map_err(|e| damaged(e.to_string()))
+    }
+
+    /// Load, change and write the registry as one step. An error of `act`
+    /// writes nothing.
+    pub fn change<T>(home: &Home, act: impl FnOnce(&mut Registry) -> Done<T>) -> Done<T> {
+        let lock = home.file("registry.lock");
+        let _held =
+            FileLock::lock_within(&lock, Mode::Exclusive, WAIT).map_err(|e| Fail::busy(podssh_ws::text::said(&e)))?;
+        let before = Registry::load(home)?;
+        let mut after = before.clone();
+        let done = act(&mut after)?;
+        if after != before || !home.registry().exists() {
+            let text = serde_json::to_string_pretty(&after).map_err(|e| Fail::internal(e.to_string()))?;
+            let path = home.registry();
+            replace(&path, format!("{text}\n").as_bytes())
+                .map_err(|e| Fail::config(format!("{}: {}", path.display(), said(&e))))?;
+        }
+        Ok(done)
+    }
+
+    /// The machine of `name`, which may be an alias.
+    pub fn find(&self, name: &str) -> Option<&Machine> {
+        let own = self.machines.iter().find(|m| same(&m.name, name));
+        own.or_else(|| self.machines.iter().find(|m| m.aliases.iter().any(|a| same(a, name))))
+    }
+
+    pub fn at(&self, name: &str) -> Done<usize> {
+        let found = self.find(name).ok_or_else(|| Fail::no_machine(name))?;
+        self.machines.iter().position(|m| m.name == found.name).ok_or_else(|| Fail::no_machine(name))
+    }
+
+    /// Whether `names` belong to no machine but the one at `but`.
+    pub fn check_free(&self, names: &[&str], but: Option<usize>) -> Done<()> {
+        for (at, name) in names.iter().enumerate() {
+            check_name(name)?;
+            if names[..at].iter().any(|n| same(n, name)) {
+                return Err(Fail::usage(format!("the name {name:?} is given twice")));
+            }
+            let taken = self.machines.iter().enumerate().find(|(n, m)| {
+                Some(*n) != but && std::iter::once(&m.name).chain(&m.aliases).any(|own| same(own, name))
+            });
+            if let Some((_, other)) = taken {
+                let text =
+                    format!("the name {name:?} belongs to the machine {:?}; podssh mux change alters it", other.name);
+                return Err(Fail { kind: super::answer::Kind::Refused, ..Fail::config(text) });
+            }
+        }
+        Ok(())
+    }
+
+    /// The process that serves the machine `name`.
+    pub fn who<'a>(&self, name: &'a str) -> Who<'a> {
+        match self.processes {
+            Processes::One => Who::All,
+            Processes::Each => Who::Machine(name),
+        }
+    }
+
+    /// The processes that this home should have: none of a name is that of
+    /// all machines.
+    pub fn units(&self, home: &Home) -> Vec<Option<String>> {
+        let names = self.machines.iter().filter(|m| !home.off(&m.name).exists()).map(|m| m.name.clone());
+        match self.processes {
+            Processes::One if self.machines.is_empty() => Vec::new(),
+            Processes::One => vec![None],
+            Processes::Each => names.map(Some).collect(),
+        }
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        self.machines.iter().map(|m| m.name.clone()).collect()
+    }
+
+    /// The tunnels of one machine.
+    pub fn tunnels_of(&self, name: &str) -> Vec<Tunnel> {
+        self.tunnels.iter().filter(|t| same(&t.machine, name)).cloned().collect()
+    }
+}
+
+#[cfg(test)]
+#[path = "registry_tests.rs"]
+mod tests;

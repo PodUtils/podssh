@@ -1,7 +1,9 @@
 //! What podssh offers of each list when no keyword gives one, and what it
-//! speaks, which a list may name: russh's own lists for the handshake, as
-//! `run_config` offers them, and the key algorithms that podssh signs a
-//! login with and checks a CA's signature with.
+//! speaks, which a list may name: podssh's key exchanges and russh's other
+//! lists for the handshake, as `run_config` offers them, and the key
+//! algorithms that podssh signs a login with and checks a CA's signature with.
+
+use std::borrow::Cow;
 
 use russh::keys::Algorithm;
 use russh::{cipher, kex, mac, Preferred};
@@ -17,6 +19,37 @@ pub(super) const KEX_EXTENSIONS: [kex::Name; 4] = [
     kex::EXTENSION_OPENSSH_STRICT_KEX_AS_CLIENT,
     kex::EXTENSION_OPENSSH_STRICT_KEX_AS_SERVER,
 ];
+
+/// The key exchanges that podssh's client offers, in its order, and the
+/// extensions. russh 0.67 took groups 15 to 18 out of its own list, for the
+/// CPU that a peer can make a server spend; a server that takes one of them
+/// alone (a hardened sshd with `diffie-hellman-group16-sha512`) must stay in
+/// reach, and a client makes one exchange with the server that its user named.
+/// sntrup761, always with X25519 beside it, is what OpenSSH 9.0 to 9.8 names
+/// first: with it such a server gets an exchange that a quantum computer does
+/// not break, and the next login's guess is right (`run_config`).
+const KEX: &[kex::Name] = &[
+    kex::MLKEM768X25519_SHA256,
+    kex::SNTRUP761X25519_SHA512,
+    kex::SNTRUP761X25519_SHA512_OPENSSH,
+    kex::CURVE25519,
+    kex::CURVE25519_PRE_RFC_8731,
+    kex::DH_GEX_SHA256,
+    kex::DH_G18_SHA512,
+    kex::DH_G17_SHA512,
+    kex::DH_G16_SHA512,
+    kex::DH_G15_SHA512,
+    kex::DH_G14_SHA256,
+    kex::EXTENSION_SUPPORT_AS_CLIENT,
+    kex::EXTENSION_SUPPORT_AS_SERVER,
+    kex::EXTENSION_OPENSSH_STRICT_KEX_AS_CLIENT,
+    kex::EXTENSION_OPENSSH_STRICT_KEX_AS_SERVER,
+];
+
+/// What each client of podssh offers where no keyword gives a list.
+pub fn preferred() -> Preferred {
+    Preferred { kex: Cow::Borrowed(KEX), ..Preferred::DEFAULT }
+}
 
 /// The key algorithms that podssh signs a login with: its key files and an
 /// agent's keys, a security key's among them; `ssh-rsa`, SHA-1, only for
@@ -69,7 +102,7 @@ pub(super) fn own(kind: Kind) -> Vec<String> {
     match kind {
         Kind::Ciphers => Preferred::DEFAULT.cipher.iter().map(text).collect(),
         Kind::Macs => Preferred::DEFAULT.mac.iter().map(text).collect(),
-        Kind::Kex => Preferred::DEFAULT.kex.iter().filter(|k| !KEX_EXTENSIONS.contains(*k)).map(text).collect(),
+        Kind::Kex => KEX.iter().filter(|k| !KEX_EXTENSIONS.contains(*k)).map(text).collect(),
         Kind::HostKey => host_key_names(),
         Kind::Pubkey => USER_KEYS.iter().map(|n| n.to_string()).collect(),
         Kind::CaSignature => CA_SIGNATURES.iter().map(|n| n.to_string()).collect(),

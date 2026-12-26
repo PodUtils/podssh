@@ -1,8 +1,8 @@
 diff --git a/src/keys/agent/client.rs b/src/keys/agent/client.rs
-index 11954ff..9697c48 100644
+index 0d84aea..4b26816 100644
 --- a/src/keys/agent/client.rs
 +++ b/src/keys/agent/client.rs
-@@ -328,6 +328,10 @@ impl<S: AgentStream + Unpin> AgentClient<S> {
+@@ -329,6 +329,10 @@ impl<S: AgentStream + Unpin> AgentClient<S> {
                  };
                  identities.push(identity);
              }
@@ -13,7 +13,7 @@ index 11954ff..9697c48 100644
          }
  
          Ok(identities)
-@@ -575,7 +579,11 @@ impl<S: AgentStream + Unpin> AgentClient<S> {
+@@ -581,7 +585,11 @@ impl<S: AgentStream + Unpin> AgentClient<S> {
          self.buf.clear();
          self.buf.resize(4, 0);
          msg::REMOVE_ALL_IDENTITIES.encode(&mut self.buf)?;
@@ -26,7 +26,7 @@ index 11954ff..9697c48 100644
          self.read_success().await
      }
  
-@@ -663,6 +671,33 @@ mod tests {
+@@ -670,6 +678,33 @@ mod tests {
          assert!(matches!(err, Error::AgentFailure));
      }
  
@@ -61,18 +61,18 @@ index 11954ff..9697c48 100644
      fn extension_accepts_success_and_extension_response() {
          with_reply(&[msg::SUCCESS], |c| Box::pin(c.extension(b"x", b""))).unwrap();
 diff --git a/src/keys/agent/server.rs b/src/keys/agent/server.rs
-index 40a557d..64fe997 100644
+index 78a0b4f..fe346a4 100644
 --- a/src/keys/agent/server.rs
 +++ b/src/keys/agent/server.rs
-@@ -282,19 +282,29 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static, A: Agent + Send + Sync
+@@ -293,19 +293,29 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static, A: Agent + Send + Sync
          }
      }
  
 -    async fn add_key<R: Reader>(
 +    async fn add_key(
          &self,
--        r: &mut R,
-+        r: &mut &[u8],
+-        r: &mut Decoder<R>,
++        r: &mut Decoder<&[u8]>,
          constrained: bool,
          writebuf: &mut Vec<u8>,
      ) -> Result<bool, Error> {
@@ -98,7 +98,7 @@ index 40a557d..64fe997 100644
          };
  
          let mut c = Vec::new();
-@@ -391,6 +401,64 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static, A: Agent + Send + Sync
+@@ -402,6 +412,67 @@ impl<S: AsyncRead + AsyncWrite + Send + Unpin + 'static, A: Agent + Send + Sync
      }
  }
  
@@ -115,11 +115,11 @@ index 40a557d..64fe997 100644
 +/// the certificate wrapped in a second string, and each listing that held it
 +/// failed (podssh's patch, T-963).
 +fn certified_keypair(
-+    r: &mut &[u8],
++    r: &mut Decoder<&[u8]>,
 +) -> Result<Option<(ssh_key::private::KeypairData, Vec<u8>)>, Error> {
 +    use ssh_key::public::KeyData;
 +
-+    let mut rest = *r;
++    let mut rest = r.clone();
 +    let kind = String::decode(&mut rest)?;
 +    if !kind.ends_with(CERT_SUFFIX) {
 +        return Ok(None);
@@ -144,8 +144,10 @@ index 40a557d..64fe997 100644
 +        _ => public.encode(&mut plain)?,
 +    }
 +    let before = plain.len();
-+    plain.extend_from_slice(rest);
-+    let mut reader = &plain[..];
++    plain.resize(before + rest.remaining_len(), 0);
++    #[allow(clippy::indexing_slicing)] // `plain` was `before` long
++    rest.clone().read(&mut plain[before..])?;
++    let mut reader = Decoder::new(&plain[..])?;
 +    let data = ssh_key::private::KeypairData::decode(&mut reader)?;
 +    if KeyData::try_from(&data)? != *public {
 +        // A private key of another key than the certificate's.
@@ -153,10 +155,11 @@ index 40a557d..64fe997 100644
 +    }
 +    // The bytes of `rest` that the private fields took; a decode that took
 +    // less than the public part is refused, never an underflow.
-+    let used = (plain.len() - reader.len())
++    let used = (plain.len() - reader.remaining_len())
 +        .checked_sub(before)
 +        .ok_or(Error::AgentProtocolError)?;
-+    *r = rest.get(used..).ok_or(Error::AgentProtocolError)?;
++    rest.read(&mut vec![0; used])?;
++    *r = rest;
 +    Ok(Some((data, blob)))
 +}
 +

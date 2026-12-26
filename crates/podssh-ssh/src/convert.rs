@@ -63,11 +63,11 @@ pub fn export(key: &PublicKey, format: Format, by: &str) -> Result<String, Strin
         }
         Format::Pem if matches!(key.key_data(), KeyData::Rsa(_)) => {
             let KeyData::Rsa(rsa) = key.key_data() else { unreachable!() };
-            Ok(armour("RSA PUBLIC KEY", &rsa_public(rsa)?))
+            Ok(armour("RSA PUBLIC KEY", &rsa_public(rsa)))
         }
         Format::Pkcs8 | Format::Pem => {
             let spki = match key.key_data() {
-                KeyData::Rsa(rsa) => seq(&[seq(&[oid(RSA_ENCRYPTION), null()]), bits(&rsa_public(rsa)?)]),
+                KeyData::Rsa(rsa) => seq(&[seq(&[oid(RSA_ENCRYPTION), null()]), bits(&rsa_public(rsa))]),
                 KeyData::Ecdsa(ec) => seq(&[seq(&[oid(EC_PUBLIC_KEY), oid(curve_of(ec))]), bits(ec.as_sec1_bytes())]),
                 _ => {
                     return Err(format!(
@@ -117,9 +117,8 @@ fn curve_of(ec: &EcdsaPublicKey) -> &'static [u8] {
 }
 
 /// PKCS#1's RSAPublicKey: the modulus and the exponent.
-fn rsa_public(rsa: &RsaPublicKey) -> Result<Vec<u8>, String> {
-    let positive = |m: &Mpint| m.as_positive_bytes().map(<[u8]>::to_vec).ok_or("an RSA key with a negative number");
-    Ok(seq(&[integer(&positive(rsa.n())?), integer(&positive(rsa.e())?)]))
+fn rsa_public(rsa: &RsaPublicKey) -> Vec<u8> {
+    seq(&[integer(rsa.n().as_bytes()), integer(rsa.e().as_bytes())])
 }
 
 /// `-i`: the public key of `text` in `format` (RFC 4716 when none is
@@ -177,8 +176,8 @@ fn pem_public(text: &str) -> Result<PublicKey, String> {
                 Ok::<_, pkcs8::der::Error>((n.as_bytes().to_vec(), e.as_bytes().to_vec()))
             })
             .map_err(|e| format!("not an RSA public key: {e}"))?;
-        let key = RsaPublicKey::new(Mpint::from_positive_bytes(&e), Mpint::from_positive_bytes(&n))
-            .map_err(|e| format!("not an RSA public key: {e}"))?;
+        let number = |bytes: &[u8]| Mpint::from_bytes(bytes).map_err(|e| format!("not an RSA public key: {e}"));
+        let key = RsaPublicKey::new(number(&e)?, number(&n)?).map_err(|e| format!("not an RSA public key: {e}"))?;
         Ok(PublicKey::new(KeyData::Rsa(key), ""))
     };
     match label {

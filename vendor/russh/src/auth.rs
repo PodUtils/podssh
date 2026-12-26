@@ -16,9 +16,8 @@
 use std::future::Future;
 use std::ops::Deref;
 use std::str::FromStr;
-use std::sync::Arc;
 
-use ssh_key::{Certificate, HashAlg, PrivateKey};
+use ssh_key::{Certificate, HashAlg};
 use thiserror::Error;
 use tokio::io::{AsyncRead, AsyncWrite};
 use zeroize::Zeroize;
@@ -281,15 +280,11 @@ pub enum Method {
     PublicKey {
         key: PrivateKeyWithHashAlg,
     },
-    /// A key whose signature goes in the first request, with no query
-    /// first (RFC 4252, section 7): for a key that the server is known to
-    /// take. A server that does not take it answers with a failure, as to a
-    /// query. podssh's patch (vendor/patches/russh/).
-    PublicKeySigned {
+    PublicKeyDirect {
         key: PrivateKeyWithHashAlg,
     },
     OpenSshCertificate {
-        key: Arc<PrivateKey>,
+        key: PrivateKeyWithHashAlg,
         cert: Certificate,
     },
     FuturePublicKey {
@@ -328,8 +323,8 @@ impl std::fmt::Debug for Method {
                 .field("password", &"<redacted>")
                 .finish(),
             Method::PublicKey { key } => f.debug_struct("PublicKey").field("key", key).finish(),
-            Method::PublicKeySigned { key } => f
-                .debug_struct("PublicKeySigned")
+            Method::PublicKeyDirect { key } => f
+                .debug_struct("PublicKeyDirect")
                 .field("key", key)
                 .finish(),
             Method::OpenSshCertificate { key, cert } => f
@@ -399,10 +394,36 @@ pub enum CurrentRequest {
         #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
         submethods: String,
     },
-    GssapiWithMic,
+    GssapiWithMic {
+        /// Reply that the server must send
+        #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+        expect: GssapiExpect,
+    },
+}
+
+/// `gssapi-with-mic` reply that the server must send
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GssapiExpect {
+    /// `SSH_MSG_USERAUTH_GSSAPI_RESPONSE`, after the request
+    Response,
+    /// A token, an error or an error token, after a client token
+    Token,
+    /// RFC 4462 Section 3.8 allows an error token after an error
+    ErrTok,
+    /// The client sends next, or the server can only send success or failure
+    Nothing,
 }
 
 impl AuthRequest {
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(crate) fn gssapi_expect(&mut self) -> Option<&mut GssapiExpect> {
+        match self.current {
+            Some(CurrentRequest::GssapiWithMic { ref mut expect }) => Some(expect),
+            _ => None,
+        }
+    }
+
     pub(crate) fn server(methods: MethodSet) -> Self {
         Self {
             initial_methods: methods.clone(),
@@ -423,7 +444,9 @@ impl AuthRequest {
                     submethods: submethods.to_string(),
                 })
             }
-            Method::GssapiWithMic { .. } => Some(CurrentRequest::GssapiWithMic),
+            Method::GssapiWithMic { .. } => Some(CurrentRequest::GssapiWithMic {
+                expect: GssapiExpect::Response,
+            }),
             _ => None,
         };
         Self {

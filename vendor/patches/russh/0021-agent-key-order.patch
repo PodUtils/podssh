@@ -1,5 +1,5 @@
 diff --git a/src/keys/agent/server.rs b/src/keys/agent/server.rs
-index aaa531e6..b64c8018 100644
+index fe346a4..35bec35 100644
 --- a/src/keys/agent/server.rs
 +++ b/src/keys/agent/server.rs
 @@ -1,4 +1,3 @@
@@ -81,19 +81,19 @@ index aaa531e6..b64c8018 100644
 +    }
 +}
 +
- #[derive(Clone)]
- struct Lock(Arc<RwLock<CryptoVec>>);
- 
-@@ -73,7 +133,7 @@ where
+ /// The lock password (empty when unlocked), and the number of consecutive
+ /// failed unlock attempts
+ #[derive(Clone, Default)]
+@@ -75,7 +135,7 @@ where
      L: Stream<Item = tokio::io::Result<S>> + Unpin,
      A: Agent + Send + Sync + 'static,
  {
 -    let keys = KeyStore(Arc::new(RwLock::new(HashMap::new())));
 +    let keys = KeyStore(Arc::new(RwLock::new(Keys::new())));
-     let lock = Lock(Arc::new(RwLock::new(CryptoVec::new())));
+     let lock = Lock::default();
      while let Some(Ok(stream)) = listener.next().await {
          russh_util::runtime::spawn(
-@@ -471,7 +531,7 @@ mod tests {
+@@ -478,7 +538,7 @@ mod tests {
      use byteorder::{BigEndian, ByteOrder};
      use tokio::io::AsyncWriteExt;
  
@@ -102,34 +102,34 @@ index aaa531e6..b64c8018 100644
      use crate::keys::Error;
  
      #[test]
-@@ -487,7 +547,7 @@ mod tests {
-                     crate::CryptoVec::new(),
-                 ))),
+@@ -492,7 +552,7 @@ mod tests {
+             let connection = Connection {
+                 lock: Lock::default(),
                  keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
 -                    std::collections::HashMap::new(),
 +                    super::Keys::new(),
                  ))),
                  agent: Some(()),
                  s: server,
-@@ -518,7 +578,7 @@ mod tests {
-                 crate::CryptoVec::new(),
-             ))),
+@@ -521,7 +581,7 @@ mod tests {
+         let connection = Connection {
+             lock: Lock::default(),
              keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
 -                std::collections::HashMap::new(),
 +                super::Keys::new(),
              ))),
              agent: Some(()),
              s: server,
-@@ -552,7 +612,7 @@ mod tests {
-                 crate::CryptoVec::new(),
-             ))),
+@@ -553,7 +613,7 @@ mod tests {
+         let mut connection = Connection {
+             lock: Lock::default(),
              keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
 -                std::collections::HashMap::new(),
 +                super::Keys::new(),
              ))),
              agent: Some(()),
              s: server,
-@@ -634,7 +694,7 @@ mod tests {
+@@ -641,7 +701,7 @@ mod tests {
          let connection = Connection {
              lock: lock.clone(),
              keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
@@ -138,7 +138,7 @@ index aaa531e6..b64c8018 100644
              ))),
              agent: Some(Delayed(entered.clone(), release.clone())),
              s: server,
-@@ -704,7 +764,7 @@ mod tests {
+@@ -713,7 +773,7 @@ mod tests {
          let mut connection = Connection {
              lock: lock.clone(),
              keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
@@ -147,27 +147,27 @@ index aaa531e6..b64c8018 100644
              ))),
              agent: Some(Delayed(entered.clone(), release.clone())),
              s: server,
-@@ -748,7 +808,7 @@ mod tests {
-                 crate::CryptoVec::new(),
-             ))),
+@@ -755,7 +815,7 @@ mod tests {
+         let connection = Connection {
+             lock: Lock::default(),
              keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
 -                std::collections::HashMap::new(),
 +                super::Keys::new(),
              ))),
              agent: Some(()),
              s: server,
-@@ -774,7 +834,7 @@ mod tests {
-                 crate::CryptoVec::new(),
-             ))),
+@@ -785,7 +845,7 @@ mod tests {
+         let mut connection = Connection {
+             lock: Lock::default(),
              keys: KeyStore(std::sync::Arc::new(std::sync::RwLock::new(
 -                std::collections::HashMap::new(),
 +                super::Keys::new(),
              ))),
              agent: Some(()),
              s: server,
-@@ -786,4 +846,22 @@ mod tests {
-         assert!(connection.lock(&mut &payload[..]).is_err());
-         assert!(connection.lock.0.read().unwrap().is_empty());
+@@ -816,4 +876,22 @@ mod tests {
+         assert!(elapsed < delay);
+         assert_eq!(request(11, b"").await.0, msg::IDENTITIES_ANSWER);
      }
 +
 +    /// The keys are listed in the order of their addition, as OpenSSH's

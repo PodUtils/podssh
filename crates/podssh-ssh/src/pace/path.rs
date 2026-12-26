@@ -370,10 +370,15 @@ impl Chan {
     }
 
     /// An adjust went out now that allows `more` bytes past those that the
-    /// windows so far allow; it is told before the bytes of its message are.
+    /// windows so far allow: the first byte that only it allows is the next.
+    /// It is told after the bytes that made room for it.
     pub(super) fn grants(&mut self, more: u64, now: Instant) {
         let allowed = self.granted;
-        self.granted += more;
+        self.granted = allowed.max(self.received) + more;
+        // A server that sent more than it may times nothing.
+        if allowed < self.received {
+            return;
+        }
         // Small steps ([`super::even`]) are not each timed: the ones that
         // are must stay until their byte comes.
         let near =
@@ -398,10 +403,6 @@ impl Chan {
                 break;
             }
             self.probes.pop_front();
-            // A server that sends more than it may times nothing.
-            if sent == now {
-                continue;
-            }
             rtt = Some(Sample { sent, took: now.saturating_duration_since(sent), behind: self.received - first });
         }
         rtt

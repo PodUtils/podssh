@@ -156,6 +156,11 @@ pub use stop::{Control, Keys, Stage};
 /// relay's own keepalive does (`docs/relay.md`).
 pub const KEEPALIVE: Duration = Duration::from_secs(60);
 
+/// The most channels of one connection: serve's own bounds, 64 sessions and
+/// 256 forwards, and the rest for the visitors of `-R`, which count too. A
+/// client that logged in can make serve hold a few KiB for each.
+pub const MAX_CHANNELS: usize = 4096;
+
 /// The server's settings: public keys alone (russh's default also offers
 /// passwords), the window of podssh's client (to start: [`window`]), no cut of an idle session
 /// (russh's default cuts at 600 s), a keepalive, the algorithms of
@@ -169,6 +174,7 @@ pub fn config(host_key: PrivateKey) -> russh::server::Config {
         keys: vec![host_key],
         preferred: algorithms::SERVED,
         window_size: crate::run::WINDOW,
+        max_channels: MAX_CHANNELS,
         inactivity_timeout: None,
         keepalive_interval: Some(KEEPALIVE),
         // OpenSSH's client asks with `none` first, to learn the methods: an

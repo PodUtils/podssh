@@ -1,5 +1,5 @@
 diff --git a/src/client/closed.rs b/src/client/closed.rs
-index ac7a9327a..8aa6b4731 100644
+index 4e36836..0cc37f1 100644
 --- a/src/client/closed.rs
 +++ b/src/client/closed.rs
 @@ -24,12 +24,17 @@ impl client::Handler for Near {
@@ -22,7 +22,7 @@ index ac7a9327a..8aa6b4731 100644
      async fn auth_none(&mut self, _user: &str) -> Result<server::Auth, Self::Error> {
          Ok(server::Auth::Accept)
      }
-@@ -56,21 +61,39 @@ where
+@@ -56,23 +61,41 @@ where
      tokio::time::timeout(Duration::from_secs(3), read).await.is_ok()
  }
  
@@ -71,11 +71,13 @@ index ac7a9327a..8aa6b4731 100644
 +        assert!(ends(given.recv().await.unwrap()).await, "the server closed it, {answers}");
 +    }
  }
+ 
+ /// A connection that stays and closes thousands of channels first keeps
 diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
-index e921a21f4..633bc707d 100644
+index 844154d..ae49fd4 100644
 --- a/src/server/encrypted.rs
 +++ b/src/server/encrypted.rs
-@@ -1581,7 +1581,11 @@ impl Session {
+@@ -1641,7 +1641,11 @@ impl Session {
                  }
                  if let Some(ref mut enc) = self.common.encrypted {
                      // Reply with CHANNEL_CLOSE per RFC 4254 Section 5.3.
@@ -89,10 +91,10 @@ index e921a21f4..633bc707d 100644
                  // Forward the close to the channel before removing it, so that
                  // consumers waiting on `Channel::wait()` receive an explicit
 diff --git a/src/server/mod.rs b/src/server/mod.rs
-index 22284e18a..1723cbf61 100644
+index 2c5cfc4..c63ab33 100644
 --- a/src/server/mod.rs
 +++ b/src/server/mod.rs
-@@ -466,6 +466,19 @@ pub trait Handler: Sized {
+@@ -511,6 +511,19 @@ pub trait Handler: Sized {
          async { Ok(None) }
      }
  
@@ -113,10 +115,10 @@ index 22284e18a..1723cbf61 100644
      #[allow(unused_variables)]
      fn channel_close(
 diff --git a/src/session.rs b/src/session.rs
-index b69ea55cd..ed8d7f601 100644
+index 6a2e3a5..3daa838 100644
 --- a/src/session.rs
 +++ b/src/session.rs
-@@ -318,6 +318,20 @@ impl Encrypted {
+@@ -338,6 +338,20 @@ impl Encrypted {
          Ok(())
      }
  

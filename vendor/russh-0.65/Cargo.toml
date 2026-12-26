@@ -1,0 +1,40 @@
+# `russh` 0.65 for a crate that still asks for that line (pod-devtunnel of
+# PodUtils/podcrates, behind the feature `devtunnel`): no code of its own, only
+# the names of `vendor/russh`, so that the tree has one russh. The version is
+# past each release of 0.65, so that no advisory of a release names it. It goes
+# once podcrates takes russh 0.67 (vendor/README.md, "russh").
+[package]
+name = "russh"
+version = "0.65.99"
+edition = "2024"
+license = "Apache-2.0"
+description = "The names of vendor/russh for a crate that asks for russh 0.65."
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+# What 0.65 had with no feature, and its features that podcrates turns on.
+[features]
+default = ["aws-lc-rs", "rsa", "flate2"]
+aws-lc-rs = ["real/aws-lc-rs"]
+flate2 = ["real/flate2"]
+ring = ["real/ring"]
+rsa = ["real/key-rsa"]
+
+[dependencies.real]
+package = "russh"
+path = "../russh"
+version = "0.67.1"
+default-features = false
+features = [
+    "cipher-aes-cbc",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "hash-sha1",
+    "kex-dh",
+    "kex-ecdh",
+    "kex-mlkem",
+    "key-ecdsa",
+    "key-encryption",
+]

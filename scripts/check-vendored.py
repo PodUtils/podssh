@@ -2,7 +2,7 @@
 """The upstreams of the vendored crates against what vendor/README.md names (T-341).
 
 Dependabot moves no path package, so nothing else says that russh (a copy
-again since T-460), ssh-key (T-609) or the Tailscale fork released again. For
+again since T-460) or the Tailscale fork released again. For
 each section of vendor/README.md that a copy under vendor/ still has, this
 reads the upstream's newest release
 (crates.io's max_stable_version, or the repository's latest release on
@@ -45,7 +45,6 @@ README = ROOT / "vendor" / "README.md"
 # manifest of the copy with the keys of its version.
 WATCHES = [
     ("russh", "crates.io", "russh", "vendor/russh/Cargo.toml", ("package", "version")),
-    ("ssh-key", "crates.io", "ssh-key", "vendor/ssh-key/Cargo.toml", ("package", "version")),
     ("tailscale-rs", "github", "tailscale/tailscale-rs", "vendor/tailscale-rs/Cargo.toml",
      ("workspace", "package", "version")),
 ]
@@ -79,7 +78,7 @@ def get(url: str) -> dict:
 
 def newest(kind: str, answer: dict, prerelease: bool = False) -> str:
     """The newest release in an API's answer, with no `v` before it. A copy
-    of a prerelease (ssh-key's 0.7.0-rc.N, T-609) is watched against the
+    of a prerelease (as ssh-key's 0.7.0-rc.N was, T-609) is watched against the
     newest version of all, as its next release is another prerelease."""
     if kind == "crates.io":
         found = answer["crate"]["max_version" if prerelease else "max_stable_version"]

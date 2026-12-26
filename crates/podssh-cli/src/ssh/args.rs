@@ -104,6 +104,9 @@ pub struct SshArgs {
     /// `--host-key-fingerprint`: the only host keys that the destination may
     /// present (T-031), unparsed.
     pub host_key_fingerprint: Option<String>,
+    /// Not a flag: the caller sets the one host key that is taken, whatever
+    /// the options say (a machine of a home of `podssh mux`).
+    pub pinned: bool,
     /// `--policy FILE`: the algorithm policy that judges the destination's
     /// KEXINIT before any login (T-838), unread.
     pub policy: Option<String>,
@@ -422,6 +425,7 @@ impl SshArgs {
             client_key: one("client-key"),
             node_key: one("node-key"),
             host_key_fingerprint: one("host-key-fingerprint"),
+            pinned: false,
             policy: one("policy"),
             no_e2e: flag("no-e2e"),
             iroh_relay: one("iroh-relay"),

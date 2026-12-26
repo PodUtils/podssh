@@ -127,7 +127,10 @@ async fn log_in(
     tokio::spawn(server::serve_with(far, host, Arc::new(set), Arc::new(settings)));
     let config = Arc::new(client::Config::default());
     let mut handle = client::connect_stream(config, near, Trusting).await.expect("the handshake");
-    let answer = handle.authenticate_openssh_cert(user, Arc::new(key), cert).await.expect("an answer");
+    let answer = handle
+        .authenticate_openssh_cert(user, PrivateKeyWithHashAlg::new(Arc::new(key), None), cert)
+        .await
+        .expect("an answer");
     let said = heard.lock().unwrap().join("\n");
     (answer.success(), said, handle)
 }

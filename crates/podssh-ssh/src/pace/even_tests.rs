@@ -137,9 +137,11 @@ impl Sim {
         self
     }
 
-    /// The order of the patched russh: the target, the room, the adjust, the bytes.
+    /// The order of the patched russh: the bytes, then, as they are read, the
+    /// target, the room and the adjust.
     fn data(&mut self, copy: usize, n: u64, now: u64) {
         let (at, channel) = (self.t0 + Duration::from_millis(now), copy as u32);
+        self.pace.received(channel, n as usize, at);
         let target = self.pace.target(channel, at);
         let low = u64::from(self.pace.low(target, at));
         self.remaining[copy] -= n;
@@ -149,7 +151,6 @@ impl Sim {
             self.remaining[copy] = u64::from(target);
             self.pace.granted(channel, more as u32, at);
         }
-        self.pace.received(channel, n as usize, at);
         self.came[copy] += n;
     }
 

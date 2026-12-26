@@ -12,11 +12,14 @@
 //!   answer (T-680): on a link whose server's bytes come late, the login
 //!   waits three of the server's answers, not four.
 
+mod late_link;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use late_link::link_late;
 use podssh_ssh::accepted::{self, KeptFile};
 use podssh_ssh::run::{connect_hops, disconnect_all};
 use podssh_ssh::{Agent, Hop, Log, LogLevel, Options, Request, RequestTty, StrictHostKeyChecking};
@@ -338,51 +341,15 @@ async fn the_pty_and_the_command_go_together() {
     disconnect_all(&handles).await;
 }
 
-/// The server's end of a link whose bytes to the client each come `late`
-/// after the server wrote them, as on a long path: a burst is not held
-/// behind the one before it.
-fn link_late(late: Duration) -> (tokio::io::DuplexStream, tokio::io::DuplexStream) {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let (client_end, near) = tokio::io::duplex(1 << 16);
-    let (far, server_end) = tokio::io::duplex(1 << 16);
-    let (mut near_read, mut near_write) = tokio::io::split(near);
-    let (mut far_read, mut far_write) = tokio::io::split(far);
-    tokio::spawn(async move {
-        let _ = tokio::io::copy(&mut near_read, &mut far_write).await;
-    });
-    let (due, mut queue) = tokio::sync::mpsc::unbounded_channel::<(tokio::time::Instant, Vec<u8>)>();
-    tokio::spawn(async move {
-        let mut buf = vec![0u8; 1 << 16];
-        loop {
-            match far_read.read(&mut buf).await {
-                Ok(0) | Err(_) => break,
-                Ok(n) => {
-                    if due.send((tokio::time::Instant::now() + late, buf[..n].to_vec())).is_err() {
-                        break;
-                    }
-                }
-            }
-        }
-    });
-    tokio::spawn(async move {
-        while let Some((at, chunk)) = queue.recv().await {
-            tokio::time::sleep_until(at).await;
-            if near_write.write_all(&chunk).await.is_err() {
-                break;
-            }
-        }
-        let _ = near_write.shutdown().await;
-    });
-    (client_end, server_end)
-}
-
 /// The server's bytes come this late in the test of the auth request: long
 /// beside the CPU of a login, so that a busy runner's CPU cannot pass for a
 /// wait (the gate's run 43726773977 took 1.44 s at 400 ms, 0.24 s of CPU).
 const FAR: Duration = Duration::from_millis(800);
 
 /// How long a login over `link_late(late)` takes, from the dial to the end of
-/// the authentication.
+/// the authentication, by tokio's clock: the test pauses it, so it moves only
+/// where each side waits for a timer, and a host that stands still for a
+/// moment adds nothing.
 async fn login_over(late: Duration) -> Duration {
     let host = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).expect("a host key");
     let (client_end, server_end) = link_late(late);
@@ -393,7 +360,7 @@ async fn login_over(late: Duration) -> Duration {
         }
     });
     let log = Arc::new(Log::new(LogLevel::Quiet));
-    let start = std::time::Instant::now();
+    let start = tokio::time::Instant::now();
     let handles = tokio::time::timeout(LIMIT, connect_hops(client_end, &options(&[]), &log))
         .await
         .expect("in time")
@@ -403,19 +370,12 @@ async fn login_over(late: Duration) -> Duration {
     took
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_auth_request_follows_the_service_request_with_no_wait() {
-    // The same login with no delay first: its time is the CPU of a login on
-    // this host, which the count of waits leaves out.
-    let cpu = login_over(Duration::ZERO).await;
     let took = login_over(FAR).await;
-    let waited = took.saturating_sub(cpu);
     // The banner with the key exchange's offer, its reply, then the service's
     // answer with the auth's: three waits; a client that waits for the
     // service's answer before its auth request waits a fourth.
-    assert!(
-        waited > FAR * 2 && waited < FAR * 7 / 2,
-        "the login took {took:?}, {cpu:?} of it with no delay: {:.1} answers late",
-        waited.as_secs_f64() / FAR.as_secs_f64()
-    );
+    let waits = took.as_secs_f64() / FAR.as_secs_f64();
+    assert!((2.95..3.05).contains(&waits), "the login waited for {waits:.2} answers");
 }

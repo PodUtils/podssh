@@ -257,12 +257,14 @@ where
 /// the key unasked, so the front refuses it (T-284). The request is read as
 /// russh's server reads it: the key, its comment, then each constraint.
 fn adds_confirmed_key(request: &[u8]) -> bool {
-    use russh::keys::ssh_encoding::Decode;
-    let Some((&ADD_CONSTRAINED, mut rest)) = request.split_first() else { return false };
-    let key = russh::keys::ssh_key::private::KeypairData::decode(&mut rest);
-    if key.is_err() || String::decode(&mut rest).is_err() {
+    use russh::keys::ssh_encoding::{Decode, Decoder};
+    let Some((&ADD_CONSTRAINED, body)) = request.split_first() else { return false };
+    let Ok(mut reader) = Decoder::from_bytes(body) else { return false };
+    let key = russh::keys::ssh_key::private::KeypairData::decode(&mut reader);
+    if key.is_err() || String::decode(&mut reader).is_err() {
         return false;
     }
+    let mut rest = &body[body.len() - reader.remaining_len()..];
     while let Some((&constraint, after)) = rest.split_first() {
         match constraint {
             CONSTRAIN_CONFIRM => return true,

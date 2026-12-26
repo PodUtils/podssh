@@ -97,3 +97,27 @@ async fn the_reader_of_a_channel_that_this_side_closed_hears_its_end() {
         assert!(ends(given.recv().await.unwrap()).await, "the server closed it, {answers}");
     }
 }
+
+/// A connection that stays and closes thousands of channels first keeps
+/// nothing of them, neither in the count nor in the table of queues.
+#[tokio::test]
+async fn nothing_stays_of_ten_thousand_channels_that_this_side_closed_first() {
+    use super::tests::{TestHandler, keyboard_interactive_session};
+
+    let (mut session, _sender, _replies) = keyboard_interactive_session();
+    session.common.encrypted.as_mut().unwrap().state = crate::session::EncryptedState::Authenticated;
+    for _ in 0..10_000 {
+        let enc = session.common.encrypted.as_mut().unwrap();
+        let id = enc.new_channel(1024, 1024);
+        enc.channels.get_mut(&id).unwrap().confirmed = true;
+        let (queue, _reader) = crate::channels::queue(1);
+        session.channels.insert(id, crate::channels::ChannelRef::new(queue));
+        session.close(id).unwrap();
+        let mut answer = vec![crate::msg::CHANNEL_CLOSE];
+        answer.extend_from_slice(&u32::from(id).to_be_bytes());
+        session.process_packet(&mut TestHandler, &answer).await.unwrap();
+        session.common.encrypted.as_mut().unwrap().write.clear();
+    }
+    let counted = session.common.encrypted.as_ref().unwrap().channels.len();
+    assert_eq!((counted, session.channels.len()), (0, 0));
+}

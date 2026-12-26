@@ -257,8 +257,7 @@ fn openssh_p256(point: &[u8], scalar: &[u8; 32]) -> String {
 /// A P-256 key whose scalar OpenSSH writes in 31 bytes, one key of 512
 /// (T-609): ssh-key 0.7.0-rc.11 refused it with "length invalid", so the
 /// interop test's key of `ssh-keygen -t ecdsa`, made anew each run, failed
-/// at random. The copy of `vendor/ssh-key` reads it, and its key is the one
-/// written.
+/// at random. ssh-key 0.7 reads it, and its key is the one written.
 #[test]
 fn an_ecdsa_key_whose_scalar_openssh_writes_short_is_read() {
     let mut rng = rand::rng();

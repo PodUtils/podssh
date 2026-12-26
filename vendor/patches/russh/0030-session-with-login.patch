@@ -1,0 +1,413 @@
+diff --git a/src/client/early_session.rs b/src/client/early_session.rs
+new file mode 100644
+index 0000000..32a417e
+--- /dev/null
++++ b/src/client/early_session.rs
+@@ -0,0 +1,134 @@
++//! A session channel that opens with the login (podssh's patch,
++//! vendor/patches/russh/): the CHANNEL_OPEN goes right behind the signed
++//! request of a key that the server is known to take, so that its answer
++//! comes with the login's and not a round trip after it. A server reads its
++//! packets in order, and is logged in when it reads the open.
++//!
++//! Where the login is refused, the server met an open before a login. Only
++//! servers that are known to go on then get one: OpenSSH's answers it with
++//! UNIMPLEMENTED, which the client passes over, and russh's passes it over.
++//! Dropbear, Go's x/crypto/ssh and others end the connection. Nor does it go
++//! where a compression starts with the login, as the server would inflate it.
++//!
++//! The application asks for no such thing: with
++//! [`Config::session_with_login`](super::Config::session_with_login), its
++//! first [`Handle::channel_open_session`](super::Handle::channel_open_session)
++//! gets the channel that is on its way, or opens one as always.
++
++use std::sync::{Mutex, PoisonError};
++
++use super::{ChannelRef, Session, WindowSizeRef};
++use crate::ChannelId;
++use crate::channels::QueueReceiver;
++use crate::compression::Compression;
++
++/// Whether the server of this identification goes on after a CHANNEL_OPEN
++/// before the login.
++fn goes_on(id: &[u8]) -> bool {
++    [&b"SSH-2.0-OpenSSH_"[..], b"SSH-2.0-podssh_", b"SSH-2.0-russh_"]
++        .iter()
++        .any(|known| id.starts_with(known))
++}
++
++/// The application's side: the channel that is on its way.
++#[derive(Default)]
++pub(super) struct OnItsWay(Mutex<Option<(QueueReceiver, WindowSizeRef)>>);
++
++impl OnItsWay {
++    pub(super) fn put(&self, channel: (QueueReceiver, WindowSizeRef)) {
++        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(channel);
++    }
++
++    pub(super) fn take(&self) -> Option<(QueueReceiver, WindowSizeRef)> {
++        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
++    }
++}
++
++impl Session {
++    /// Write the open behind the request that was just written, for
++    /// `channel`; dropped where it cannot go, and its receiver hears so.
++    pub(super) fn open_with_login(&mut self, channel: ChannelRef) -> Result<(), crate::Error> {
++        let plain = self.common.encrypted.as_ref().is_some_and(|enc| {
++            matches!(enc.client_compression, Compression::None)
++                && matches!(enc.server_compression, Compression::None)
++        });
++        if plain && goes_on(&self.common.remote_sshid) {
++            let id = self.write_channel_open(b"session", |_| Ok(()))?;
++            self.channels.insert(id, channel);
++            self.opened_with_login = Some(id);
++        }
++        Ok(())
++    }
++}
++
++/// The login was refused: the server passed the open over.
++pub(super) fn refused(
++    opened: &mut Option<ChannelId>,
++    counted: &mut std::collections::HashMap<ChannelId, crate::ChannelParams>,
++    channels: &mut std::collections::HashMap<ChannelId, ChannelRef>,
++) {
++    if let Some(id) = opened.take() {
++        counted.remove(&id);
++        channels.remove(&id);
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use std::sync::Arc;
++
++    use super::super::tests::{TestHandler, keyboard_interactive_session};
++    use super::super::{Msg, auth};
++    use super::*;
++    use crate::keys::{Algorithm, PrivateKey, PrivateKeyWithHashAlg};
++    use crate::msg;
++
++    /// The numbers of the packets that wait to go out.
++    fn sent(session: &mut Session) -> Vec<u8> {
++        let enc = session.common.encrypted.as_mut().unwrap();
++        let (mut at, mut out) = (0, Vec::new());
++        while at + 4 < enc.write.len() {
++            out.push(enc.write[at + 4]);
++            at += 4 + u32::from_be_bytes(enc.write[at..at + 4].try_into().unwrap()) as usize;
++        }
++        enc.write.clear();
++        out
++    }
++
++    fn failure() -> Vec<u8> {
++        let mut packet = vec![msg::USERAUTH_FAILURE];
++        packet.extend_from_slice(&9u32.to_be_bytes());
++        packet.extend_from_slice(b"publickey\0");
++        packet
++    }
++
++    #[tokio::test]
++    async fn the_open_goes_behind_the_signed_request_where_the_server_goes_on() {
++        let zlib = Compression::new(&crate::compression::ZLIB_LEGACY);
++        #[rustfmt::skip]
++        let table = [
++            ("SSH-2.0-OpenSSH_9.6p1 Ubuntu-3", Compression::None, true),
++            ("SSH-2.0-podssh_1.1.0", Compression::None, true),
++            ("SSH-2.0-dropbear_2025.89", Compression::None, false),
++            ("SSH-2.0-Go", Compression::None, false),
++            ("SSH-2.0-OpenSSH_9.6", zlib, false),
++        ];
++        for (id, compression, goes) in table {
++            let (mut session, _sender, _replies) = keyboard_interactive_session();
++            session.common.remote_sshid = id.into();
++            session.common.encrypted.as_mut().unwrap().server_compression = compression;
++            let key = PrivateKey::random(&mut rand::rng(), Algorithm::Ed25519).unwrap();
++            let method = auth::Method::PublicKeyDirect { key: PrivateKeyWithHashAlg::new(Arc::new(key), None) };
++            let (queue, mut heard) = crate::channels::queue(4);
++            let msg = Msg::AuthenticateAndOpen { user: "u".into(), method, channel_ref: ChannelRef::new(queue) };
++            session.handle_msg(msg).unwrap();
++            let packets = sent(&mut session);
++            assert_eq!(packets.first(), Some(&msg::USERAUTH_REQUEST), "{id}");
++            assert_eq!(packets.get(1), goes.then_some(&msg::CHANNEL_OPEN), "{id}");
++            // A refused login forgets it, and the application hears so.
++            session.process_packet(&mut TestHandler, &failure()).await.unwrap();
++            assert!(heard.recv().await.is_none(), "{id}");
++            assert!(session.channels.is_empty() && session.common.encrypted.as_ref().unwrap().channels.is_empty());
++        }
++    }
++}
+diff --git a/src/client/encrypted.rs b/src/client/encrypted.rs
+index 8cdb235..bb57d74 100644
+--- a/src/client/encrypted.rs
++++ b/src/client/encrypted.rs
+@@ -189,6 +189,11 @@ impl Session {
+                                 auth_request.current = None;
+                             }
+                             auth_request.methods = remaining_methods.clone();
++                            super::early_session::refused(
++                                &mut self.opened_with_login,
++                                &mut enc.channels,
++                                &mut self.channels,
++                            );
+ 
+                             let no_more_methods = auth_request.methods.is_empty();
+                             self.common.auth_method = None;
+diff --git a/src/client/mod.rs b/src/client/mod.rs
+index ded8098..14d1631 100644
+--- a/src/client/mod.rs
++++ b/src/client/mod.rs
+@@ -80,6 +80,7 @@ mod kex;
+ mod open_failure_text;
+ mod session;
+ mod window;
++mod early_session;
+ 
+ pub use open_failure_text::with_open_failure_text;
+ 
+@@ -135,6 +136,9 @@ pub struct Session {
+     /// The step of the session's loop that awaits, and since when (podssh's
+     /// patch, T-780).
+     pub(crate) step: Step,
++    /// The session channel whose open went with the login (podssh's patch,
++    /// vendor/patches/russh/).
++    opened_with_login: Option<ChannelId>,
+ }
+ 
+ /// The step that the session's loop awaits in, and since when; none while it
+@@ -254,6 +258,13 @@ pub enum Msg {
+     AuthGssapiExchangeComplete {
+         token: Option<Vec<u8>>,
+     },
++    /// As `Authenticate`, and a session channel opened behind the request
++    /// (podssh's patch, vendor/patches/russh/).
++    AuthenticateAndOpen {
++        user: String,
++        method: auth::Method,
++        channel_ref: ChannelRef,
++    },
+     Signed {
+         data: Vec<u8>,
+     },
+@@ -417,6 +428,9 @@ pub struct Handle<H: Handler> {
+     agent_session_binding: Option<crate::keys::agent::AgentSessionBinding>,
+     step: Step,
+     config: Arc<Config>,
++    /// A session channel that opens with the login (podssh's patch,
++    /// vendor/patches/russh/); None where the application asked for none.
++    with_login: Option<early_session::OnItsWay>,
+ }
+ 
+ impl<H: Handler> Drop for Handle<H> {
+@@ -626,14 +640,30 @@ impl<H: Handler> Handle<H> {
+         key: PrivateKeyWithHashAlg,
+     ) -> Result<AuthResult, crate::Error> {
+         let user = user.into();
++        let method = auth::Method::PublicKeyDirect { key };
++        if self.with_login.is_none() {
++            self.sender
++                .send(Msg::Authenticate { user, method })
++                .await
++                .map_err(|_| crate::Error::SendError)?;
++            return self.wait_recv_reply().await;
++        }
++        let (sender, receiver) = crate::channels::queue(self.channel_buffer_size);
++        let channel_ref = ChannelRef::new(sender);
++        let window = channel_ref.window_size().clone();
+         self.sender
+-            .send(Msg::Authenticate {
++            .send(Msg::AuthenticateAndOpen {
+                 user,
+-                method: auth::Method::PublicKeyDirect { key },
++                method,
++                channel_ref,
+             })
+             .await
+             .map_err(|_| crate::Error::SendError)?;
+-        self.wait_recv_reply().await
++        let answer = self.wait_recv_reply().await;
++        if let (Ok(AuthResult::Success), Some(with_login)) = (&answer, &self.with_login) {
++            with_login.put((receiver, window));
++        }
++        answer
+     }
+ 
+     /// Perform public OpenSSH Certificate-based SSH authentication
+@@ -1010,6 +1040,15 @@ impl<H: Handler> Handle<H> {
+     /// usable when it's confirmed by the server, as indicated by the
+     /// `confirmed` field of the corresponding `Channel`.
+     pub async fn channel_open_session(&self) -> Result<Channel<Msg>, crate::Error> {
++        // The one that went with the login, if one did (podssh's patch,
++        // vendor/patches/russh/).
++        if let Some((receiver, window)) = self.with_login.as_ref().and_then(|w| w.take()) {
++            match self.wait_channel_confirmation(receiver, window).await {
++                // It could not go: opened now.
++                Err(crate::Error::Disconnect) => {}
++                opened => return opened,
++            }
++        }
+         let (sender, receiver) = crate::channels::queue(self.channel_buffer_size);
+         let channel_ref = ChannelRef::new(sender);
+         let window_size_ref = channel_ref.window_size().clone();
+@@ -1470,6 +1509,11 @@ where
+     let reads = session.reads_sender.clone();
+     let (kex_done_signal, kex_done_signal_rx) = oneshot::channel();
+     let step = session.step.clone();
++    let with_login = session
++        .common
++        .config
++        .session_with_login
++        .then(early_session::OnItsWay::default);
+     let join = russh_util::runtime::spawn(session.run(stream, handler, Some(kex_done_signal)));
+ 
+     let agent_session_binding = match kex_done_signal_rx.await {
+@@ -1492,6 +1536,7 @@ where
+         agent_session_binding,
+         step,
+         config: handle_config,
++        with_login,
+     })
+ }
+ 
+@@ -1558,6 +1603,7 @@ impl Session {
+             pending_auth_requests: 0,
+             accepted_server_key: None,
+             step: Step::default(),
++            opened_with_login: None,
+         }
+     }
+ 
+@@ -1863,6 +1909,15 @@ impl Session {
+             Msg::Authenticate { user, method } => {
+                 self.write_auth_request_if_needed(&user, method)?;
+             }
++            Msg::AuthenticateAndOpen {
++                user,
++                method,
++                channel_ref,
++            } => {
++                if self.write_auth_request_if_needed(&user, method)? {
++                    self.open_with_login(channel_ref)?;
++                }
++            }
+             Msg::Signed { .. } | Msg::SignFailed => {}
+             Msg::AuthInfoResponse { .. } => {}
+             Msg::AuthGssapiFailed => {
+@@ -2768,6 +2823,7 @@ mod tests {
+             agent_session_binding: None,
+             config: session.common.config.clone(),
+             step: session.step.clone(),
++            with_login: None,
+         };
+ 
+         gssapi_recv(&mut session, msg::USERAUTH_GSSAPI_RESPONSE)
+@@ -3689,6 +3745,12 @@ pub struct Config {
+     /// and host key algorithm are the client's first. podssh's patch
+     /// (vendor/patches/russh/).
+     pub first_kex_follows: bool,
++    /// Open a session channel with the login of
++    /// [`Handle::authenticate_publickey_direct`], a round trip less for the
++    /// first [`Handle::channel_open_session`]: for an application that opens
++    /// one after each login, as a channel that nobody takes stays open.
++    /// podssh's patch (vendor/patches/russh/).
++    pub session_with_login: bool,
+ }
+ 
+ impl Config {
+@@ -3729,6 +3791,7 @@ impl Default for Config {
+             gex: Default::default(),
+             nodelay: false,
+             first_kex_follows: false,
++            session_with_login: false,
+         }
+     }
+ }
+diff --git a/src/client/session.rs b/src/client/session.rs
+index b50d8f0..bbc0b1d 100644
+--- a/src/client/session.rs
++++ b/src/client/session.rs
+@@ -15,41 +15,51 @@ impl Session {
+     where
+         F: FnOnce(&mut Vec<u8>) -> Result<(), crate::Error>,
+     {
+-        let result = if let Some(ref mut enc) = self.common.encrypted {
+-            match enc.state {
+-                EncryptedState::Authenticated => {
+-                    // Read once: the owner may change it (podssh's patch,
+-                    // vendor/patches/russh/).
+-                    let packet_size = self.common.config.packet_size();
+-                    let sender_channel =
+-                        enc.new_channel(self.common.config.window_size, packet_size);
+-                    push_packet!(enc.write, {
+-                        msg::CHANNEL_OPEN.encode(&mut enc.write)?;
+-                        kind.encode(&mut enc.write)?;
+-
+-                        // sender channel id.
+-                        sender_channel.encode(&mut enc.write)?;
+-
+-                        // window.
+-                        self.common
+-                            .config
+-                            .as_ref()
+-                            .window_size
+-                            .encode(&mut enc.write)?;
+-
+-                        // max packet size.
+-                        packet_size.encode(&mut enc.write)?;
+-
+-                        write_suffix(&mut enc.write)?;
+-                    });
+-                    sender_channel
+-                }
+-                _ => return Err(crate::Error::NotAuthenticated),
++        match self.common.encrypted {
++            Some(ref enc) if matches!(enc.state, EncryptedState::Authenticated) => {
++                self.write_channel_open(kind, write_suffix)
+             }
+-        } else {
++            Some(_) => Err(crate::Error::NotAuthenticated),
++            None => Err(crate::Error::Inconsistent),
++        }
++    }
++
++    /// The open's packet, whatever the login's state.
++    pub(super) fn write_channel_open<F>(
++        &mut self,
++        kind: &[u8],
++        write_suffix: F,
++    ) -> Result<ChannelId, crate::Error>
++    where
++        F: FnOnce(&mut Vec<u8>) -> Result<(), crate::Error>,
++    {
++        let Some(ref mut enc) = self.common.encrypted else {
+             return Err(crate::Error::Inconsistent);
+         };
+-        Ok(result)
++        // Read once: the owner may change it (podssh's patch,
++        // vendor/patches/russh/).
++        let packet_size = self.common.config.packet_size();
++        let sender_channel = enc.new_channel(self.common.config.window_size, packet_size);
++        push_packet!(enc.write, {
++            msg::CHANNEL_OPEN.encode(&mut enc.write)?;
++            kind.encode(&mut enc.write)?;
++
++            // sender channel id.
++            sender_channel.encode(&mut enc.write)?;
++
++            // window.
++            self.common
++                .config
++                .as_ref()
++                .window_size
++                .encode(&mut enc.write)?;
++
++            // max packet size.
++            packet_size.encode(&mut enc.write)?;
++
++            write_suffix(&mut enc.write)?;
++        });
++        Ok(sender_channel)
+     }
+ 
+     pub fn channel_open_session(&mut self) -> Result<ChannelId, crate::Error> {

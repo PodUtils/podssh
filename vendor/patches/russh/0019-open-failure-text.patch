@@ -1,8 +1,8 @@
 diff --git a/src/channels/mod.rs b/src/channels/mod.rs
-index 03e9ed2..3c8a625 100644
+index d3c6162..9f7b94d 100644
 --- a/src/channels/mod.rs
 +++ b/src/channels/mod.rs
-@@ -111,6 +111,13 @@ pub enum ChannelMsg {
+@@ -115,6 +115,13 @@ pub enum ChannelMsg {
      /// (server only)
      Failure,
      OpenFailure(ChannelOpenFailure),
@@ -17,10 +17,10 @@ index 03e9ed2..3c8a625 100644
  
  #[derive(Clone, Debug)]
 diff --git a/src/client/encrypted.rs b/src/client/encrypted.rs
-index 666df0a..dd59a8e 100644
+index c1cab85..232e29c 100644
 --- a/src/client/encrypted.rs
 +++ b/src/client/encrypted.rs
-@@ -619,9 +619,15 @@ impl Session {
+@@ -638,9 +638,15 @@ impl Session {
                      enc.channels.remove(&channel_num);
                  }
  
@@ -38,10 +38,10 @@ index 666df0a..dd59a8e 100644
                  }
  
 diff --git a/src/client/mod.rs b/src/client/mod.rs
-index f14a97c..c33287b 100644
+index 9cfedd2..48eeae8 100644
 --- a/src/client/mod.rs
 +++ b/src/client/mod.rs
-@@ -75,8 +75,13 @@ use crate::{
+@@ -75,9 +75,14 @@ use crate::{
  
  mod encrypted;
  mod kex;
@@ -49,13 +49,14 @@ index f14a97c..c33287b 100644
 +// vendor/patches/russh/).
 +mod open_failure_text;
  mod session;
+ mod window;
  
 +pub use open_failure_text::with_open_failure_text;
 +
  #[cfg(test)]
  mod test;
  
-@@ -866,6 +871,13 @@ impl<H: Handler> Handle<H> {
+@@ -909,6 +914,13 @@ impl<H: Handler> Handle<H> {
                  Some(ChannelMsg::OpenFailure(reason)) => {
                      return Err(crate::Error::ChannelOpenFailure(reason));
                  }

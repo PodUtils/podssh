@@ -138,6 +138,7 @@ where
         keepalive_interval: Some(KEEPALIVE),
         keepalive_max: 3,
         inactivity_timeout: None,
+        preferred: podssh_ssh::algorithms::preferred(),
         ..client::Config::default()
     };
     let seen = Arc::new(Mutex::new(None));

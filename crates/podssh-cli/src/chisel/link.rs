@@ -136,6 +136,7 @@ async fn connect(road: &Road, host: &str, port: u16, limit: Duration) -> Result<
         client_id: SshId::Standard(CLIENT_VERSION.into()),
         inactivity_timeout: None,
         keepalive_interval: None,
+        preferred: podssh_ssh::algorithms::preferred(),
         ..Config::default()
     });
     let peer = podssh_ws::chisel::PEER;

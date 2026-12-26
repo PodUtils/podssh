@@ -15,9 +15,10 @@ use tokio::sync::watch;
 use tokio::task::AbortHandle;
 
 use super::link::ssh::SshDialer;
-use super::link::{BoxFuture, Link, Phase, Settings, Slots, State, Ticket};
+use super::link::{BoxFuture, Link, Settings, Slots, State, Ticket};
 use super::pool::{Pool, Warmer};
 use super::replayed::Replayed;
+use super::told::Teller;
 use super::tunnels::{answer, Bind, Tunnels};
 use super::{exec, status, up};
 use crate::exitmap::sysexits::EX_USAGE;
@@ -37,7 +38,6 @@ pub(in crate::mux) struct Warm {
     name: String,
     pool: Arc<Pool>,
     tunnels: Arc<Tunnels>,
-    ahead: usize,
     log: Arc<Log>,
     /// The limits in force, and the pinned host key, for the status.
     set: Mutex<(Settings, Option<String>)>,
@@ -53,44 +53,12 @@ impl Drop for Warm {
     }
 }
 
-/// The states that a log tells apart: a try that fails and the next one are
-/// no two events.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Seen {
-    Start,
-    Up(u64),
-    Silent,
-    Away,
-    Refused,
-}
-
-/// One line for each change of the connection after the first, never the
-/// same again.
 async fn tell(mut state: watch::Receiver<State>, log: Arc<Log>) {
-    let mut last = Seen::Start;
+    let mut teller = Teller::new(false);
     loop {
-        let (now, reason) = {
-            let state = state.borrow_and_update();
-            let now = match state.phase {
-                Phase::Up => Seen::Up(state.generation),
-                Phase::Silent => Seen::Silent,
-                Phase::Refused => Seen::Refused,
-                Phase::Connecting | Phase::Down if last == Seen::Start => Seen::Start,
-                // It is asked again each minute.
-                Phase::Connecting if last == Seen::Refused => Seen::Refused,
-                Phase::Connecting | Phase::Down => Seen::Away,
-            };
-            (now, state.waiting_reason.clone().unwrap_or_default())
-        };
-        if now != last {
-            match (last, now) {
-                (Seen::Start, Seen::Up(_)) | (_, Seen::Start) => {}
-                (_, Seen::Up(generation)) => log.info(&format!("mux: connected again (connection {generation})")),
-                (_, Seen::Silent) => log.info("mux: the machine does not answer; its commands stay"),
-                (_, Seen::Away) => log.info(&format!("mux: the connection was lost: {reason}")),
-                (_, Seen::Refused) => log.info(&format!("mux: the machine refuses: {reason}")),
-            }
-            last = now;
+        let line = teller.line(&state.borrow_and_update());
+        if let Some(line) = line {
+            log.info(&format!("mux: {line}"));
         }
         if state.changed().await.is_err() {
             return;
@@ -126,13 +94,13 @@ impl Warm {
         let bind = ways.first().map_or_else(Bind::default, bind_of);
         let set = Mutex::new((settings.clone(), pin(&ways)));
         let name = settings.name.clone();
-        let ssh = SshDialer::new(within(ways, &settings));
+        let ssh = SshDialer::new(within(ways, &settings)).with_session(ahead > 0);
         let link = Link::start(Warmer { ssh, ahead, far: Arc::default() }, settings, slots);
         let pool = Arc::new(Pool::new(link, &name, &log));
         let told = tokio::spawn(tell(pool.link.watch(), log.clone())).abort_handle();
         let tunnels = Tunnels::new(&pool, bind, &log);
         pool.listens_with(&tunnels);
-        Arc::new(Warm { name, pool, tunnels, ahead, log, set, told, ssh_key: OnceLock::new() })
+        Arc::new(Warm { name, pool, tunnels, log, set, told, ssh_key: OnceLock::new() })
     }
 
     /// The standing `-R`, `-L` and `-D`, and the far listeners of the
@@ -196,15 +164,8 @@ impl Warm {
         self.watch().borrow().clone()
     }
 
-    /// Sessions in use, and clients that wait for one.
-    #[allow(dead_code)] // The process of a home asks it.
-    pub(in crate::mux) fn counts(&self) -> (usize, usize) {
-        self.pool.counts()
-    }
-
     /// The commands, the streams and the clients that wait, on each
     /// connection: at 0 nobody loses anything when it ends.
-    #[allow(dead_code)] // The process of a home asks it.
     pub(in crate::mux) fn busy(&self) -> usize {
         self.pool.busy()
     }
@@ -219,12 +180,12 @@ impl Warm {
     }
 
     /// Other settings from now on ([`Link::change`]).
-    #[allow(dead_code)] // The process of a home does it.
-    pub(in crate::mux) fn change(&self, ways: Vec<Resolved>, settings: Settings, drop_now: bool) {
+    pub(in crate::mux) fn change(&self, ways: Vec<Resolved>, settings: Settings, ahead: usize, drop_now: bool) {
         *self.set.lock().unwrap_or_else(PoisonError::into_inner) = (settings.clone(), pin(&ways));
         let ways = within(ways, &settings);
         self.pool.link.set(settings);
-        let warmer = Warmer { ssh: SshDialer::new(ways), ahead: self.ahead, far: Arc::default() };
+        let ssh = SshDialer::new(ways).with_session(ahead > 0);
+        let warmer = Warmer { ssh, ahead, far: Arc::default() };
         self.pool.link.change(warmer, drop_now);
     }
 
@@ -234,8 +195,19 @@ impl Warm {
         self.pool.link.woke();
     }
 
+    /// Other limits, and the same connection.
+    pub(in crate::mux) fn set(&self, settings: Settings) {
+        self.set.lock().unwrap_or_else(PoisonError::into_inner).0 = settings.clone();
+        self.pool.link.set(settings);
+    }
+
+    /// Somebody wants the machine: one that refused or that waits for its
+    /// time is dialed soon ([`Link::want`]).
+    pub(in crate::mux) fn want(&self) {
+        self.pool.link.want();
+    }
+
     /// Make no new connection ([`Link::retire`]).
-    #[allow(dead_code)] // The process of a home does it.
     pub(in crate::mux) fn retire(&self) {
         self.pool.link.retire();
     }

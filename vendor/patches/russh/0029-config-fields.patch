@@ -1,0 +1,28 @@
+diff --git a/src/client/mod.rs b/src/client/mod.rs
+index e4ad5ed..ded8098 100644
+--- a/src/client/mod.rs
++++ b/src/client/mod.rs
+@@ -3647,7 +3647,8 @@ impl Default for GexParams {
+ 
+ /// The configuration of clients.
+ #[derive(Debug)]
+-#[non_exhaustive]
++// `non_exhaustive` upstream: a caller could then not name the fields it sets
++// and take the rest from `default()` (podssh's patch, vendor/patches/russh/).
+ pub struct Config {
+     /// The client ID string sent at the beginning of the protocol.
+     pub client_id: SshId,
+diff --git a/src/server/mod.rs b/src/server/mod.rs
+index 2d7650f..46dbc2f 100644
+--- a/src/server/mod.rs
++++ b/src/server/mod.rs
+@@ -66,7 +66,8 @@ mod unimplemented;
+ mod host_key_signer;
+ 
+ /// Configuration of a server.
+-#[non_exhaustive]
++// `non_exhaustive` upstream: a caller could then not name the fields it sets
++// and take the rest from `default()` (podssh's patch, vendor/patches/russh/).
+ pub struct Config {
+     /// The server ID string sent at the beginning of the protocol.
+     pub server_id: SshId,

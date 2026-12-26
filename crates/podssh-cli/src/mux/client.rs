@@ -15,7 +15,7 @@ use serde_json::Value;
 
 pub(super) use self::list::list;
 use self::reach::asked;
-pub(super) use self::reach::{reach, Patience};
+pub(super) use self::reach::{ask, reach, Patience, STILL};
 pub(super) use self::start::start;
 use super::frame::{self, Op, Why};
 use super::local::{self, Home, Site};
@@ -29,11 +29,43 @@ fn no_place(e: &std::io::Error, err: &mut dyn Write) -> i32 {
     EX_UNAVAILABLE
 }
 
+/// Where a mux is found.
+#[derive(Clone)]
+pub(super) enum Found {
+    /// The place of a mux of one host.
+    At(String),
+    /// A machine of a home. Its process may start or change just now, so a
+    /// client waits for one that takes it.
+    Machine(super::home::place::Home, String),
+}
+
+impl From<&str> for Found {
+    fn from(at: &str) -> Found {
+        Found::At(at.to_string())
+    }
+}
+
+impl std::fmt::Display for Found {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Found::At(at) => f.write_str(at),
+            Found::Machine(home, _) => write!(f, "{}", home.dir.display()),
+        }
+    }
+}
+
+/// A local stream to a mux.
+pub(super) type Stream = Box<dyn super::home::wire::Duplex>;
+
 /// Where the mux of `args` listens, for a client; the end of the run, said,
 /// where there is no such place.
-pub(super) fn find(args: &MuxArgs) -> Result<String, Failed> {
+pub(super) fn find(args: &MuxArgs) -> Result<Found, Failed> {
     let host = args.host();
-    local::place(&site(args)?, &local::key(host)).map_err(|e| Failed {
+    // A machine of the home by its name.
+    if let Some((home, name)) = args.home().and_then(|dir| super::home::client::machine_of(&dir, host)) {
+        return Ok(Found::Machine(home, name));
+    }
+    local::place(&site(args)?, &local::key(host)).map(Found::At).map_err(|e| Failed {
         code: EX_UNAVAILABLE,
         line: podssh_ws::text::said(&e),
         why: Why::new(podssh_ws::text::said(&e), "internal", "retry"),
@@ -72,6 +104,11 @@ impl Failed {
     fn mismatch() -> Failed {
         let why = Why::new(binding::MISMATCH, "config_bad", "refused");
         Failed { code: EXIT_FAILURE, line: binding::MISMATCH.into(), why }
+    }
+
+    /// What a home says of one of its machines.
+    pub(super) fn of_home(fail: super::home::answer::Fail) -> Failed {
+        Failed { code: fail.exit, why: Why::new(fail.text.clone(), fail.code, fail.kind.word()), line: fail.text }
     }
 
     pub(super) fn say(&self, args: &MuxArgs, err: &mut dyn Write) -> i32 {
@@ -116,7 +153,7 @@ pub(super) fn said_no(body: &[u8], host: &str, code: i32, text: &str) -> Failed 
     Failed { code, line, why }
 }
 
-pub(super) fn no_protocol(host: &str, at: &str) -> String {
+pub(super) fn no_protocol(host: &str, at: &Found) -> String {
     format!("the mux of {host} on {at} gave no reply of this protocol")
 }
 

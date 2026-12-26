@@ -33,6 +33,11 @@ pub const EXIT_FAILURE: i32 = 255;
 /// path asks, and each road's cap, are [`crate::pace`]'s (T-661, T-662).
 pub(crate) const WINDOW: u32 = 512 * 1024;
 
+/// The most channels of one connection of podssh's client: OpenSSH's own
+/// bound (`CHANNELS_MAX_CHANNELS`), where russh's 1024 would refuse a user's
+/// busy forward. An open channel costs a few KiB.
+pub(crate) const MAX_CHANNELS: usize = 16 * 1024;
+
 /// Run `opts` over `stream`, which reaches the first `-J` hop or, without one,
 /// the destination. `relay` is the relay leg's status, when there is one, so a
 /// failure can say what the relay reported.
@@ -203,7 +208,9 @@ async fn run_inner<S>(stream: S, opts: &Options, log: &Arc<Log>) -> Result<i32, 
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let handles = connect_hops(stream, opts, log).await.map_err(|e| {
+    let session_follows = !matches!(opts.request, Request::Nothing | Request::StdioForward(_));
+    let login = Options { session_follows, ..opts.clone() };
+    let handles = connect_hops(stream, &login, log).await.map_err(|e| {
         crate::outcome::failed(e.class());
         podssh_ws::text::said(&e)
     })?;
@@ -366,6 +373,7 @@ where
     let size = crate::pace::packet::Size::new(opts.load);
     let mut config = client_config(opts, &policy);
     config.packet_size_now = Some(size.shared());
+    config.session_with_login = is_destination && opts.session_follows;
     let config = Arc::new(config);
     // Only the destination may use the agent (-A) and the display (-X),
     // never a jump hop.
@@ -382,9 +390,7 @@ where
     // What the handshake sees, for its line when it does not finish (T-588).
     let record = Record::default();
     let client = client.recording(record.clone());
-    let refusal = client.refusal();
-    let disconnect = client.disconnect();
-    let forwards = client.forwards();
+    let (refusal, disconnect, forwards) = (client.refusal(), client.disconnect(), client.forwards());
     let agent = client.agent_forward();
     if is_destination {
         crate::remote::set_destination(forwards.clone());
@@ -404,7 +410,9 @@ where
                 let why = why.unwrap_or_else(|| "the policy ended the connection".into());
                 return Err(HopError::Policy(format!("{label}: {why}")));
             }
-            return Err(HopError::HostKey(why.unwrap_or_else(|| "host key verification failed.".into())));
+            // russh refuses this one itself, before podssh's check.
+            let not_a_host = "host key verification failed: the server showed a user certificate as its host key";
+            return Err(HopError::HostKey(why.unwrap_or_else(|| not_a_host.into())));
         }
         Ok(Err(e)) => {
             // The server's own words, when it sent a disconnect, name the

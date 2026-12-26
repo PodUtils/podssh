@@ -9,13 +9,13 @@ use russh::client::Config;
 use russh::keys::{Algorithm, HashAlg};
 use russh::{Preferred, SshId};
 
-use super::WINDOW;
+use super::{MAX_CHANNELS, WINDOW};
 use crate::hostkey::Policy;
 use crate::known_hosts;
 use crate::options::Options;
 
 pub(super) fn client_config(opts: &Options, policy: &Policy) -> Config {
-    let mut preferred = Preferred::default();
+    let mut preferred = crate::algorithms::preferred();
     // The lists that the keywords gave, in place of russh's (T-505).
     crate::algorithms::restrict(&mut preferred, &opts.algorithms);
     // Host-key algorithms already recorded for this host go first, as in
@@ -72,6 +72,7 @@ pub(super) fn client_config(opts: &Options, policy: &Policy) -> Config {
         keepalive_max: opts.keepalive_max,
         inactivity_timeout: None,
         window_size: WINDOW,
+        max_channels: MAX_CHANNELS,
         // The server's messages to podssh are no larger (T-670), so a window
         // held to a slow path's round trip carries a few of them.
         maximum_packet_size: crate::pace::PACKET,
@@ -87,11 +88,21 @@ pub(super) fn client_config(opts: &Options, policy: &Policy) -> Config {
 /// last KEXINIT named first a key exchange of the client's lists, which goes
 /// first then unless KexAlgorithms gave the order, and the host key
 /// algorithm that is the client's first; never when a certificate is asked
-/// for first.
+/// for first. sntrup761 by the name without a domain stays in its place: a
+/// server that names it so first (OpenSSH 9.9) has ML-KEM too, which goes
+/// before it. The older name is of servers that have no ML-KEM.
 fn guess(preferred: &mut Preferred, opts: &Options, name: &str) -> bool {
-    let Some((kex, key)) = crate::kex_first::last(&crate::kex_first::host_id(name)) else { return false };
-    let Ok(kex) = russh::kex::Name::try_from(kex.as_str()) else { return false };
-    if opts.algorithms.kex.is_none() && preferred.kex.contains(&kex) {
+    let last = crate::kex_first::last(&crate::kex_first::host_id(name));
+    last.is_some_and(|(kex, key)| follow(preferred, opts.algorithms.kex.is_some(), &kex, &key))
+}
+
+/// [`guess`] for a host that named `kex` and `key` first; `given` where
+/// KexAlgorithms gave the order. What was remembered moves a name of the
+/// list to its front at most: it never adds one or takes one away.
+pub(super) fn follow(preferred: &mut Preferred, given: bool, kex: &str, key: &str) -> bool {
+    let Ok(kex) = russh::kex::Name::try_from(kex) else { return false };
+    let first = kex != russh::kex::SNTRUP761X25519_SHA512;
+    if first && !given && preferred.kex.contains(&kex) {
         let mut order = vec![kex];
         order.extend(preferred.kex.iter().filter(|k| **k != kex).cloned());
         preferred.kex = Cow::Owned(order);

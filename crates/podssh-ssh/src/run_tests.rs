@@ -97,6 +97,29 @@ fn the_banner_has_no_minus_sign_in_its_software_version() {
     assert_eq!(config.maximum_packet_size, crate::pace::PACKET);
 }
 
+/// What a host named first moves one name of the list to its front at most:
+/// the list keeps each of its names and gets no other, whatever the file says.
+#[test]
+fn a_remembered_name_orders_the_list_and_changes_nothing_else() {
+    let own: Vec<String> = crate::algorithms::preferred().kex.iter().map(|k| k.as_ref().to_string()).collect();
+    let spoken = russh::kex::ALL_KEX_ALGORITHMS.iter().map(|k| k.as_ref().to_string());
+    for name in spoken.chain(["none".into(), "no-such-exchange".into(), String::new()]) {
+        for given in [false, true] {
+            let mut preferred = crate::algorithms::preferred();
+            let guessed = config::follow(&mut preferred, given, &name, "ssh-ed25519");
+            let list: Vec<String> = preferred.kex.iter().map(|k| k.as_ref().to_string()).collect();
+            let moves = !given && own.contains(&name) && name != "sntrup761x25519-sha512";
+            let mut want = own.clone();
+            if moves {
+                want.retain(|k| *k != name);
+                want.insert(0, name.clone());
+            }
+            assert_eq!(list, want, "{name}, given {given}");
+            assert_eq!(guessed, own.contains(&name) && list[0] == name, "{name}, given {given}");
+        }
+    }
+}
+
 /// Each hop takes its own options when the caller resolved them, with the
 /// run's memory of its logins; else the connection's (T-290).
 #[test]

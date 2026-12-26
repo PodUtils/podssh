@@ -185,6 +185,7 @@ enum Ask<D> {
         drop_now: bool,
     },
     Set(Settings),
+    #[cfg_attr(not(test), allow(dead_code))]
     Kick,
     /// Somebody waits for a connection ([`Pace::wanted`](pace::Pace::wanted)).
     Want {
@@ -341,8 +342,16 @@ impl<D: Dialer> Link<D> {
     }
 
     /// Try now what waits for its time.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn kick(&self) {
         self.ask(Ask::Kick);
+    }
+
+    /// Somebody wants a connection, and does not wait for it: a machine that
+    /// refused is asked again too, 5 s after its last dial at the soonest.
+    pub(crate) fn want(&self) {
+        self.wants.fetch_add(1, Ordering::SeqCst);
+        self.ask(Ask::Want { sure: true });
     }
 
     /// The network changed, or the PC slept: ask each connection at once

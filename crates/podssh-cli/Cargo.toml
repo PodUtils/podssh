@@ -285,6 +285,8 @@ windows-sys = { version = "0.61", features = [
     # The job that ends a node's next binary with the one before it (T-678).
     "Win32_System_JobObjects",
     "Win32_System_Pipes",
+    # The entry of the sign-in of `podssh mux autostart`.
+    "Win32_System_Registry",
     "Win32_System_Threading",
 ] }
 
@@ -295,7 +297,7 @@ pod-testkit = { git = "https://github.com/PodUtils/podcrates", tag = "v0.93.0", 
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 # An SSH server for a node's TARGET in `tests/iroh_road.rs`; the version and
 # the features that podssh-ssh builds, so no crate is added.
-russh = { version = "0.65.4", default-features = false, features = ["aws-lc-rs", "rsa", "flate2"] }
+russh = { workspace = true }
 # The terminal oracle (T-200) of `tests/silent_notice.rs` (T-302): the
 # model terminal that the tests of podssh-ssh run, so no crate is added.
 vt100 = { workspace = true }

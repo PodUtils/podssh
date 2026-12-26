@@ -1,8 +1,8 @@
 diff --git a/src/client/encrypted.rs b/src/client/encrypted.rs
-index e189153..666df0a 100644
+index 3341b7d..c1cab85 100644
 --- a/src/client/encrypted.rs
 +++ b/src/client/encrypted.rs
-@@ -1131,6 +1131,19 @@ impl Session {
+@@ -1162,6 +1162,19 @@ impl Session {
              }
              m => {
                  debug!("unknown message received: {m:?}");
@@ -23,10 +23,10 @@ index e189153..666df0a 100644
              }
          }
 diff --git a/src/client/mod.rs b/src/client/mod.rs
-index 150afd8..f14a97c 100644
+index 3d500b1..9cfedd2 100644
 --- a/src/client/mod.rs
 +++ b/src/client/mod.rs
-@@ -85,6 +85,9 @@ mod test;
+@@ -86,6 +86,9 @@ mod test;
  #[cfg(test)]
  mod reply_data;
  
@@ -36,7 +36,7 @@ index 150afd8..f14a97c 100644
  /// Actual client session's state.
  ///
  /// It is in charge of multiplexing and keeping track of various channels
-@@ -1381,6 +1384,7 @@ where
+@@ -1424,6 +1427,7 @@ where
              strict_kex: false,
              alive_timeouts: 0,
              received_data: false,
@@ -44,7 +44,7 @@ index 150afd8..f14a97c 100644
              remote_sshid: sshid.into(),
          },
          session_receiver,
-@@ -2107,6 +2111,9 @@ async fn reply<H: Handler>(
+@@ -2183,6 +2187,9 @@ async fn reply<H: Handler>(
      >,
      pkt: &mut IncomingSshPacket,
  ) -> Result<(), H::Error> {
@@ -54,7 +54,7 @@ index 150afd8..f14a97c 100644
      if let Some(message_type) = pkt.buffer.first() {
          debug!(
              "< msg type {message_type:?}, seqn {:?}, len {}",
-@@ -2345,6 +2352,7 @@ mod tests {
+@@ -2458,6 +2465,7 @@ mod tests {
                  strict_kex: false,
                  alive_timeouts: 0,
                  received_data: false,
@@ -62,7 +62,7 @@ index 150afd8..f14a97c 100644
                  remote_sshid: b"SSH-2.0-test".to_vec(),
                  packet_writer: PacketWriter::clear(),
              },
-@@ -2689,6 +2697,7 @@ mod tests {
+@@ -3371,6 +3379,7 @@ mod tests {
                  strict_kex: false,
                  alive_timeouts: 0,
                  received_data: false,
@@ -132,10 +132,10 @@ index 0000000..c5cf990
 +    assert_eq!(written(200, u32::MAX).await, unimplemented(u32::MAX));
 +}
 diff --git a/src/msg.rs b/src/msg.rs
-index ef0f497..c9d27ab 100644
+index cf15516..c57715f 100644
 --- a/src/msg.rs
 +++ b/src/msg.rs
-@@ -174,3 +174,53 @@ const ALL_KEX_MESSAGES: &[u8] = &[
+@@ -184,3 +184,53 @@ const ALL_KEX_MESSAGES: &[u8] = &[
  pub(crate) fn is_kex_msg(msg: u8) -> bool {
      ALL_KEX_MESSAGES.contains(&msg)
  }
@@ -190,11 +190,11 @@ index ef0f497..c9d27ab 100644
 +    KNOWN.contains(&msg)
 +}
 diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
-index 82b63ac..69c3e7c 100644
+index 7888896..2e15d31 100644
 --- a/src/server/encrypted.rs
 +++ b/src/server/encrypted.rs
-@@ -157,6 +157,16 @@ impl Session {
-             (EncryptedState::Authenticated, Some((msg, mut r))) => {
+@@ -159,6 +159,16 @@ impl Session {
+                 let mut r = map_err!(Decoder::new(r))?;
                  self.server_read_authenticated(handler, *msg, &mut r).await
              }
 +            // A number that russh names no message of gets UNIMPLEMENTED
@@ -210,7 +210,7 @@ index 82b63ac..69c3e7c 100644
              _ => Ok(()),
          }
      }
-@@ -922,6 +932,7 @@ mod tests {
+@@ -973,6 +983,7 @@ mod tests {
                  strict_kex: false,
                  alive_timeouts: 0,
                  received_data: false,
@@ -218,7 +218,7 @@ index 82b63ac..69c3e7c 100644
                  remote_sshid: Vec::new(),
              },
              priority_receiver,
-@@ -2122,6 +2133,14 @@ impl Session {
+@@ -2198,6 +2209,14 @@ impl Session {
              }
              m => {
                  debug!("unknown message received: {m:?}");
@@ -234,10 +234,10 @@ index 82b63ac..69c3e7c 100644
              }
          }
 diff --git a/src/server/mod.rs b/src/server/mod.rs
-index fbfbd18..7b6a9fe 100644
+index 3348773..e0e79c6 100644
 --- a/src/server/mod.rs
 +++ b/src/server/mod.rs
-@@ -60,6 +60,8 @@ mod kex;
+@@ -60,6 +60,8 @@ pub(crate) mod kex;
  mod session;
  pub use self::session::*;
  mod encrypted;
@@ -245,8 +245,8 @@ index fbfbd18..7b6a9fe 100644
 +mod unimplemented;
  
  /// Configuration of a server.
- pub struct Config {
-@@ -1179,6 +1181,7 @@ async fn read_ssh_id<R: AsyncRead + Unpin>(
+ #[non_exhaustive]
+@@ -1291,6 +1293,7 @@ async fn read_ssh_id<R: AsyncRead + Unpin>(
          strict_kex: false,
          alive_timeouts: 0,
          received_data: false,
@@ -254,7 +254,7 @@ index fbfbd18..7b6a9fe 100644
          remote_sshid: sshid.into(),
      };
      Ok(session)
-@@ -1189,6 +1192,9 @@ async fn reply<H: Handler + Send>(
+@@ -1301,6 +1304,9 @@ async fn reply<H: Handler + Send>(
      handler: &mut H,
      pkt: &mut IncomingSshPacket,
  ) -> Result<(), H::Error> {
@@ -265,10 +265,10 @@ index fbfbd18..7b6a9fe 100644
          debug!(
              "< msg type {message_type:?}, seqn {:?}, len {}",
 diff --git a/src/server/session.rs b/src/server/session.rs
-index aa03435..d35c2af 100644
+index f079f0b..42a3afb 100644
 --- a/src/server/session.rs
 +++ b/src/server/session.rs
-@@ -1693,6 +1693,7 @@ mod tests {
+@@ -1730,6 +1730,7 @@ mod tests {
                  strict_kex: false,
                  alive_timeouts: 0,
                  received_data: false,
@@ -391,7 +391,7 @@ index 0000000..87a8c7d
 +    }
 +}
 diff --git a/src/session.rs b/src/session.rs
-index 8c21b4f..b69ea55 100644
+index ad99602..6a2e3a5 100644
 --- a/src/session.rs
 +++ b/src/session.rs
 @@ -78,6 +78,9 @@ pub(crate) struct CommonSession<Config> {
@@ -404,8 +404,8 @@ index 8c21b4f..b69ea55 100644
  }
  
  impl<C> Debug for CommonSession<C> {
-@@ -274,6 +277,17 @@ impl<C> CommonSession<C> {
-     }
+@@ -294,6 +297,17 @@ pub(crate) enum DataReceived {
+     WindowAdjusted,
  }
  
 +/// Write SSH_MSG_UNIMPLEMENTED in answer to the peer's packet of sequence

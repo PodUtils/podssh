@@ -1,5 +1,5 @@
-# T-661: vendor/russh adjusts a channel's data window to its configured
-# window again, as russh 0.65.0 did, whatever target podssh's handler gives,
+# T-661: vendor/russh adjusts a channel's window to its configured
+# window again, as the release does, whatever target podssh's handler gives,
 # so the server is granted 512 KiB where the road's cap is 64 KiB; the test
 # of the whole client against russh's server in this process must fail.
 ENTRY=T-661

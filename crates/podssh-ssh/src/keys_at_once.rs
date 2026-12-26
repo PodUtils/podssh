@@ -46,7 +46,7 @@ impl PublicKeys {
             let kind = crate::known_hosts::key_type(&public);
             self.log
                 .debug(&format!("signing at once with the {kind} key {}, which this host took last", path.display()));
-            let call = handle.authenticate_publickey_signed(user, key);
+            let call = handle.authenticate_publickey_direct(user, key);
             let result = within(self.limit, &self.host, "the signed publickey request", call)
                 .await?
                 .map_err(|e| format!("public key authentication failed: {}", podssh_ws::text::said(&e)))?;

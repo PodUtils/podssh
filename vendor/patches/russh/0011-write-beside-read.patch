@@ -1,8 +1,8 @@
 diff --git a/src/client/mod.rs b/src/client/mod.rs
-index 869625c..0e82512 100644
+index 9e4b8bc..52b9ffc 100644
 --- a/src/client/mod.rs
 +++ b/src/client/mod.rs
-@@ -1430,6 +1430,8 @@ impl Session {
+@@ -1483,6 +1483,8 @@ impl Session {
          self.receiver.close();
          self.priority_receiver.close();
          self.inbound_channel_receiver.close();
@@ -11,7 +11,7 @@ index 869625c..0e82512 100644
          map_err!(stream_write.shutdown().await)?;
          match result {
              Ok(v) => {
-@@ -1497,12 +1499,22 @@ impl Session {
+@@ -1550,12 +1552,22 @@ impl Session {
              // Keep reading the network for window adjustments, but leave
              // application output in its bounded receivers while a channel is
              // window-blocked.
@@ -36,7 +36,7 @@ index 869625c..0e82512 100644
                      let (stream_read, mut buffer, mut opening_cipher) = match r {
                          Ok((_, stream_read, buffer, opening_cipher)) => (stream_read, buffer, opening_cipher),
                          Err(e) => return Err(e.into())
-@@ -1611,12 +1623,8 @@ impl Session {
+@@ -1668,12 +1680,8 @@ impl Session {
              };
  
              self.flush()?;
@@ -52,7 +52,7 @@ index 869625c..0e82512 100644
              if let Some(ref mut enc) = self.common.encrypted
                  && let EncryptedState::InitCompression = enc.state
 diff --git a/src/lib_inner.rs b/src/lib_inner.rs
-index 5bb73a1..e94a45d 100644
+index ab05a13..22d79d7 100644
 --- a/src/lib_inner.rs
 +++ b/src/lib_inner.rs
 @@ -1,15 +1,13 @@
@@ -72,7 +72,7 @@ index 5bb73a1..e94a45d 100644
  
  #[cfg(test)]
  mod tests;
-@@ -530,19 +528,18 @@ impl ChannelParams {
+@@ -537,19 +535,18 @@ impl ChannelParams {
      }
  }
  
@@ -105,10 +105,10 @@ index 5bb73a1..e94a45d 100644
  /// Returns `f(val)` if `val` it is [Some], or a forever pending [Future] if it is [None].
  pub(crate) fn future_or_pending<R, F: Future<Output = R>, T>(
 diff --git a/src/server/session.rs b/src/server/session.rs
-index 6f838db..aa03435 100644
+index 9754c56..f079f0b 100644
 --- a/src/server/session.rs
 +++ b/src/server/session.rs
-@@ -701,7 +701,8 @@ impl Session {
+@@ -712,7 +712,8 @@ impl Session {
              // Leave application messages in the bounded receiver once a peer's
              // channel window is exhausted. Network reads remain active so a
              // window adjustment can release the queued data.
@@ -118,7 +118,7 @@ index 6f838db..aa03435 100644
                  let mut drained = 0;
                  while drained < MAX_MESSAGES_PER_BATCH {
                      // Only Empty/Disconnected end the drain; both mean "nothing
-@@ -721,12 +722,9 @@ impl Session {
+@@ -732,12 +733,9 @@ impl Session {
                  }
                  if drained > 0 {
                      self.flush()?;
@@ -134,7 +134,7 @@ index 6f838db..aa03435 100644
                  }
                  // A drained Disconnect sets this; don't block in `select!` after.
                  if self.common.disconnected {
-@@ -737,8 +735,16 @@ impl Session {
+@@ -748,8 +746,16 @@ impl Session {
              let rekey_timer = future_or_pending(self.rekey_time_remaining(), tokio::time::sleep);
              pin!(rekey_timer);
  
@@ -152,7 +152,7 @@ index 6f838db..aa03435 100644
                      let (stream_read, mut buffer, mut opening_cipher) = match r {
                          Ok((_, stream_read, buffer, opening_cipher)) => (stream_read, buffer, opening_cipher),
                          Err(e) => return Err(e.into())
-@@ -811,7 +817,7 @@ impl Session {
+@@ -836,7 +842,7 @@ impl Session {
                          }
                      }
                  }
@@ -161,7 +161,7 @@ index 6f838db..aa03435 100644
                      // Channel open replies must be dispatched before any
                      // channel traffic queued after them: `msg` may be data for
                      // a channel whose confirmation is still sitting in the
-@@ -831,12 +837,7 @@ impl Session {
+@@ -856,12 +862,7 @@ impl Session {
              }
              self.flush()?;
  
@@ -175,7 +175,7 @@ index 6f838db..aa03435 100644
  
              if self.common.received_data {
                  // Reset the number of failed keepalive attempts. We don't
-@@ -864,6 +865,13 @@ impl Session {
+@@ -889,6 +890,13 @@ impl Session {
              }
          }
          debug!("disconnected");

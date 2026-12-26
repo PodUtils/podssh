@@ -1,8 +1,8 @@
 diff --git a/src/client/encrypted.rs b/src/client/encrypted.rs
-index 5b7a676..45e1c11 100644
+index cb7bec0..5dbd9f8 100644
 --- a/src/client/encrypted.rs
 +++ b/src/client/encrypted.rs
-@@ -68,6 +68,20 @@ fn verify_hostkeys_proof(
+@@ -67,6 +67,20 @@ fn verify_hostkeys_proof(
      Ok(())
  }
  
@@ -11,7 +11,7 @@ index 5b7a676..45e1c11 100644
 +/// a server of Go's x/crypto/ssh puts data in a failure too
 +/// (`Request.Reply(false, payload)`). OpenSSH's client reads none of it and
 +/// keeps the connection, so the rest is dropped here, never an error.
-+fn drop_reply_data(reply: &str, r: &impl Reader) {
++fn drop_reply_data(reply: &str, r: &Decoder<impl Reader>) {
 +    if !r.is_finished() {
 +        debug!(
 +            "{reply}: {} bytes after the reply's type, dropped",
@@ -23,7 +23,7 @@ index 5b7a676..45e1c11 100644
  impl Session {
      pub(crate) async fn client_read_encrypted<H: Handler>(
          &mut self,
-@@ -989,15 +1003,15 @@ impl Session {
+@@ -1049,15 +1063,15 @@ impl Session {
                  trace!("Global Request Success");
                  match self.open_global_requests.pop_front() {
                      Some(GlobalRequestResponse::Keepalive) => {
@@ -42,7 +42,7 @@ index 5b7a676..45e1c11 100644
                          debug!("no-more-sessions@openssh.com requests success");
                      }
                      Some(GlobalRequestResponse::TcpIpForward(return_channel)) => {
-@@ -1007,14 +1021,8 @@ impl Session {
+@@ -1067,14 +1081,8 @@ impl Session {
                          } else {
                              match u32::decode(&mut r) {
                                  Ok(port) => {
@@ -59,7 +59,7 @@ index 5b7a676..45e1c11 100644
                                  }
                                  Err(e) => {
                                      error!("Error parsing port for TcpIpForward request: {e:?}");
-@@ -1025,15 +1033,15 @@ impl Session {
+@@ -1085,15 +1093,15 @@ impl Session {
                          let _ = return_channel.send(result);
                      }
                      Some(GlobalRequestResponse::CancelTcpIpForward(return_channel)) => {
@@ -78,9 +78,9 @@ index 5b7a676..45e1c11 100644
                          let _ = return_channel.send(true);
                      }
                      Some(GlobalRequestResponse::HostKeysProve {
-@@ -1065,7 +1073,9 @@ impl Session {
-             }
+@@ -1126,7 +1134,9 @@ impl Session {
              Some((&msg::REQUEST_FAILURE, r)) => {
+                 let r = map_err!(Decoder::new(r))?;
                  trace!("global request failure");
 -                map_err!(ensure_end(&r))?;
 +                // A failure answers each kind of request: its data, Go's
@@ -90,7 +90,7 @@ index 5b7a676..45e1c11 100644
                      Some(GlobalRequestResponse::Keepalive) => {
                          // ignore keepalives
 diff --git a/src/client/mod.rs b/src/client/mod.rs
-index 442f1c7..642fa5d 100644
+index b23e9f3..39c6d62 100644
 --- a/src/client/mod.rs
 +++ b/src/client/mod.rs
 @@ -80,6 +80,11 @@ mod session;
@@ -105,8 +105,8 @@ index 442f1c7..642fa5d 100644
  /// Actual client session's state.
  ///
  /// It is in charge of multiplexing and keeping track of various channels
-@@ -2128,7 +2133,7 @@ mod tests {
-     use crate::sshbuffer::{IncomingSshPacket, PacketWriter, SSHBuffer};
+@@ -2266,7 +2271,7 @@ mod tests {
+     use crate::sshbuffer::{PacketWriter, SSHBuffer};
      use crate::{CryptoVec, cipher, mac};
  
 -    struct TestHandler;
@@ -114,7 +114,7 @@ index 442f1c7..642fa5d 100644
  
      impl Handler for TestHandler {
          type Error = crate::Error;
-@@ -2141,7 +2146,7 @@ mod tests {
+@@ -2279,7 +2284,7 @@ mod tests {
          }
      }
  

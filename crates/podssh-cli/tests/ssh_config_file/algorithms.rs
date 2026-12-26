@@ -100,7 +100,7 @@ fn algorithms_a_list_that_leaves_nothing_is_refused_before_anything_connects() {
     for option in [
         "Ciphers=-*",
         "MACs=!hmac-sha1",
-        "KexAlgorithms=sntrup761x25519-sha512@openssh.com",
+        "KexAlgorithms=mlkem1024nistp384-sha384",
         "PubkeyAcceptedAlgorithms=ssh-dss-cert-v01@openssh.com",
         "RequiredRSASize=big",
     ] {

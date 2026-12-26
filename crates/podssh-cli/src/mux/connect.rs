@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use podssh_ssh::warm::connect;
 use podssh_ssh::warm::host_block::{host_block, Block, System};
 
-use super::client::{self, Failed};
+use super::client::{self, Failed, Found};
 use super::local::Site;
 use super::{local_key, MuxArgs};
 use crate::exitmap::sysexits::{EX_IOERR, EX_UNAVAILABLE};
@@ -62,22 +62,52 @@ pub(super) fn run(args: &MuxArgs, err: &mut dyn Write) -> i32 {
     }
 }
 
-/// The two ways are copied by two threads: no runtime to start.
+/// The two ways are copied by two threads: no runtime to start, but where a
+/// machine's process is not there yet.
 #[cfg(unix)]
-fn join(at: &str, host: &str) -> Result<std::io::Result<connect::End>, Failed> {
-    let stream = super::unix_sock::connect_now(at).map_err(|e| client::unreached(at, host, &e))?;
+fn join(at: &Found, host: &str) -> Result<std::io::Result<connect::End>, Failed> {
+    let stream = match at {
+        Found::At(at) => super::unix_sock::connect_now(at).map_err(|e| client::unreached(at, host, &e))?,
+        Found::Machine(home, name) => {
+            let mut patience = client::Patience::new(host, None);
+            loop {
+                match super::home::client::stream_now(home, name, client::STILL).map_err(Failed::of_home)? {
+                    Some(stream) => break stream,
+                    None if !patience.lasts() => patience.due().map(drop)?,
+                    None => {}
+                }
+                let runtime = super::runtime(&mut std::io::stderr());
+                let runtime = runtime.ok_or_else(|| Failed::of("no runtime".into(), super::NO_RUNTIME))?;
+                runtime.block_on(client::reach(at, host, &mut patience, &mut say))?;
+            }
+        }
+    };
     Ok(connect::threads(stream))
 }
 
+/// A line for the person at the other end of ssh.
+fn say(line: String) {
+    podssh_ssh::err_line!("podssh mux: {line}");
+}
+
 #[cfg(windows)]
-fn join(at: &str, host: &str) -> Result<std::io::Result<connect::End>, Failed> {
+fn join(at: &Found, host: &str) -> Result<std::io::Result<connect::End>, Failed> {
     let Some(runtime) = super::runtime(&mut std::io::stderr()) else {
         return Ok(Err(std::io::Error::other("no runtime")));
     };
     let done = runtime.block_on(async {
-        let mut say = |line: String| podssh_ssh::err_line!("podssh mux: {line}");
-        let stream = client::reach(at, host, &mut client::Patience::new(host, None), &mut say).await?;
-        Ok(connect::stdio(stream).await)
+        let mut patience = client::Patience::new(host, None);
+        loop {
+            let stream = client::reach(at, host, &mut patience, &mut say).await?;
+            let Found::Machine(_, name) = at else { return Ok(connect::stdio(stream).await) };
+            let taken = super::home::client::taken(stream, name, client::STILL).await.map_err(Failed::of_home)?;
+            if let Some(talk) = taken {
+                return Ok(connect::stdio(talk.stream).await);
+            }
+            if !patience.lasts() {
+                patience.due().map(drop)?;
+            }
+        }
     });
     // The thread of stdin may wait in its read still.
     runtime.shutdown_background();

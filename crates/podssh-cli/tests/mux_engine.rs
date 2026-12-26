@@ -144,6 +144,34 @@ fn far_away_a_command_takes_one_round_trip_and_a_copy_fills_the_path() {
     assert!(took < fixed.mul_f64(0.7), "{took:?} of {fixed:?}");
 }
 
+/// Far away: the first session of a mux opens with its login, so a command
+/// right after the start takes one round trip, where one with no session open
+/// ahead takes two.
+#[test]
+fn far_away_the_first_command_of_a_mux_takes_one_round_trip() {
+    let Some(k) = kit("first", "") else { return };
+    let round_trip = Duration::from_millis(400);
+    let k = k.far(round_trip / 2);
+    let first = |ahead: &str| {
+        let mut times: Vec<_> = (0..5)
+            .map(|_| {
+                k.started(&["--ahead", ahead]);
+                let begun = Instant::now();
+                assert_eq!(k.exec(&["-n", &k.host, "true"], b"").status.code(), Some(0));
+                let took = begun.elapsed();
+                assert_eq!(ran(k.mux(&["stop", &k.host]), b"").status.code(), Some(0));
+                took
+            })
+            .collect();
+        times.sort();
+        times[2]
+    };
+    let (two, one) = (first("0"), first("3"));
+    eprintln!("the first true at a round trip of {round_trip:?}: {one:?}, with none open ahead {two:?}");
+    assert!(one >= round_trip && two >= round_trip * 2, "{one:?}, {two:?}");
+    assert!(one + round_trip * 3 / 4 < two, "{one:?}, {two:?}");
+}
+
 /// A server that allows no session at all says so at once.
 #[test]
 fn a_server_that_opens_no_session_is_said_at_once() {

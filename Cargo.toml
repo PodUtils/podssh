@@ -37,11 +37,11 @@ default-members = [
 # Exclusion does not block the path dependency — `podssh-ts` still reaches
 # the fork's `tailscale` package by path. `fuzz/` is cargo-fuzz's workspace
 # (T-198), built with nightly Rust and libFuzzer, never by the gate.
-# `vendor/russh` is the release of russh with podssh's patch (T-460), and
-# `vendor/ssh-key` for the keys that russh reads (T-609), which the
-# `[patch]` below puts in their places; excluded, they are no members, so
+# `vendor/russh` is the release of russh with podssh's patches (T-460), and
+# `vendor/russh-0.65` its names for a crate that asks for 0.65 (T-1318), which
+# the `[patch]` below puts in their places; excluded, they are no members, so
 # their tests and examples are not podssh's.
-exclude = ["vendor/tailscale-rs", "vendor/russh", "vendor/ssh-key", "fuzz"]
+exclude = ["vendor/tailscale-rs", "vendor/russh", "vendor/russh-0.65", "fuzz"]
 
 # Versions below were resolved on 2026-10-01, not recalled.
 [workspace.package]
@@ -72,6 +72,15 @@ repository = "https://github.com/PodUtils/podssh"
 crates-io = false
 
 [workspace.dependencies]
+# `vendor/russh`, on aws-lc-rs. Since 0.66 each group of algorithms is a feature:
+# the list is what 0.65 built with no feature, so that no server or key that
+# podssh reached is lost, with RSA and zlib, and `kex-sntrup`, which OpenSSH
+# 9.0 to 9.8 names first. Not `key-mldsa` and `kex-mlkem-nistp`, which are new.
+russh = { version = "0.67.1", default-features = false, features = [
+  "aws-lc-rs", "flate2",
+  "cipher-aes-cbc", "cipher-aes-ctr", "cipher-aes-gcm", "hash-sha1",
+  "kex-dh", "kex-ecdh", "kex-mlkem", "kex-sntrup", "key-ecdsa", "key-encryption", "key-rsa",
+] }
 # 1.53.3 at least: AsyncFd::new and try_new are unsound before it
 # (RUSTSEC-2026-0386), and podssh registers with AsyncFd::register (T-312).
 tokio = { version = "1.53.3", default-features = false, features = [
@@ -197,8 +206,17 @@ opt-level = 2
 opt-level = "z"
 lto = true
 codegen-units = 1
-panic = "abort"
+# A home of `podssh mux` loses the task of one machine and keeps the others;
+# each other command still ends with the first panic (podssh-cli/src/fault.rs).
+panic = "unwind"
 strip = true
+
+# The slim binary of a bootstrap host (release.yml, job linux-slim): it keeps
+# no home, so it aborts at a panic and carries no unwind tables, about a fifth
+# of the full binary's size.
+[profile.slim]
+inherits = "release"
+panic = "abort"
 
 # TLS's record layer at full speed (T-1142). At "z" the pure provider's
 # AES-GCM sealed 30 to 38 MiB/s on one core of a 2.1 GHz Xeon, its blocks
@@ -236,19 +254,20 @@ opt-level = 3
 [profile.release.package.hybrid-array]
 opt-level = 3
 
-# russh 0.65.4 as published, with twenty-two patches of podssh's
+# russh 0.67.1 as published, with twenty-eight patches of podssh's
 # (`vendor/patches/russh/`, `vendor/README.md` says what each does). Three
 # of them, for example. T-460: the data of a reply
 # to a global request that the request needs none of is dropped, where russh
 # ended the whole connection on it; a server of Go's x/crypto/ssh sends such
 # data after a failure, and so after each keepalive that it does not know.
 # T-661: each channel's window goes to the target that the client's handler
-# gives at each data message, where russh used its configured window alone.
-# T-664: a public key's signature can go in the first request, with no query
-# first. The copy keeps the published version, which the crates require
-# (0.65.4, T-863); an update of russh moves the patches first, and drops each once a
-# release does what it does (`scripts/check-repo.py` fails on a patch that
-# the lock does not use).
+# gives, where russh used its configured window alone. T-680: the auth request
+# follows the service request with no wait. The copy keeps the published
+# version, which the crates require (0.67.1, T-1318); an update of russh moves
+# the patches first, and drops each once a release does what it does
+# (`scripts/check-repo.py` fails on a patch that the lock does not use).
+# `russh-0-65` holds no code: pod-devtunnel of podcrates asks for russh 0.65,
+# and gets the names of the copy, so that no build has two.
 # iroh's relay client with the patch that podssh made (T-280): its relay
 # dial speaks SOCKS5 too, where iroh-relay 1.6.0 speaks HTTP CONNECT only,
 # and iroh's HTTPS probe of the relays gets reqwest's SOCKS5. The fork is
@@ -260,7 +279,5 @@ opt-level = 3
 # cargo says so: podcrates carries the fork to that version first.
 [patch.crates-io]
 russh = { path = "vendor/russh" }
+russh-0-65 = { package = "russh", path = "vendor/russh-0.65" }
 iroh-relay = { git = "https://github.com/PodUtils/podcrates", tag = "v0.93.0" }
-# ssh-key, whose release refuses an ECDSA key of OpenSSH whose scalar has a
-# leading zero byte (T-609).
-ssh-key = { path = "vendor/ssh-key" }

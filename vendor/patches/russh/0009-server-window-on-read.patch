@@ -1,8 +1,8 @@
 diff --git a/src/server/encrypted.rs b/src/server/encrypted.rs
-index 559771e..f825b59 100644
+index 936fa0f..abc8005 100644
 --- a/src/server/encrypted.rs
 +++ b/src/server/encrypted.rs
-@@ -1565,10 +1565,16 @@ impl Session {
+@@ -1624,12 +1624,22 @@ impl Session {
                  let data = map_err!(Bytes::decode(r))?;
                  map_err!(ensure_end(r))?;
                  let target = self.target_window_size;
@@ -10,30 +10,37 @@ index 559771e..f825b59 100644
 +                // vendor/patches/russh/): counted here, opened by
 +                // `Handle::grant_window`.
 +                let on_read = handler.window_on_read(channel_num);
+                 let read = self
+                     .channels
+                     .get(&channel_num)
+                     .is_some_and(|chan| !chan.is_closed());
  
-                 #[allow(clippy::collapsible_if)]
-                 if let Some(ref mut enc) = self.common.encrypted {
--                    if enc.adjust_window_size(channel_num, &data, target)? {
-+                    if on_read {
-+                        enc.take_window(channel_num, &data);
-+                    } else if enc.adjust_window_size(channel_num, &data, target)? {
-                         let window = handler.adjust_window(channel_num, self.target_window_size);
-                         if window > 0 {
-                             self.target_window_size = window
+-                if let Some(ref mut enc) = self.common.encrypted {
++                if on_read {
++                    if let Some(ref mut enc) = self.common.encrypted
++                        && !enc.take_window(channel_num, &data)
++                    {
++                        return Ok(());
++                    }
++                } else if let Some(ref mut enc) = self.common.encrypted {
+                     match enc.data_received(channel_num, &data, target, 0, read)? {
+                         DataReceived::Dropped => return Ok(()),
+                         DataReceived::Accepted => {}
 diff --git a/src/server/mod.rs b/src/server/mod.rs
-index 1a6279d..9990db9 100644
+index a4a77fd..4edd19f 100644
 --- a/src/server/mod.rs
 +++ b/src/server/mod.rs
-@@ -543,6 +543,17 @@ pub trait Handler: Sized {
+@@ -582,6 +582,18 @@ pub trait Handler: Sized {
          current
      }
  
-+    /// Whether `channel`'s window opens only as its reader takes the data,
-+    /// through [`Handle::grant_window`], asked at each of its data messages
-+    /// (podssh's patch, vendor/patches/russh/). The default, false, keeps
-+    /// russh's rule: the window opens again as the data arrives, read or
-+    /// not, so a reader that is slower than the client is held only by the
-+    /// channel's queue, and past it the whole connection waits.
++    /// Whether `channel`'s window opens only through [`Handle::grant_window`],
++    /// asked at each of its data messages and each read (podssh's patch,
++    /// vendor/patches/russh/). The default, false, keeps russh's rule: the
++    /// window opens again as the [`Channel`]'s messages are taken. A handler
++    /// that passes them on through a queue of its own gives true, and grants
++    /// what the end of that queue took, and more where the path asks for a
++    /// larger window.
 +    #[allow(unused_variables)]
 +    fn window_on_read(&mut self, channel: ChannelId) -> bool {
 +        false
@@ -43,10 +50,10 @@ index 1a6279d..9990db9 100644
      /// specifications.
      ///
 diff --git a/src/server/session.rs b/src/server/session.rs
-index 423e64d..6f838db 100644
+index 84fef4f..9754c56 100644
 --- a/src/server/session.rs
 +++ b/src/server/session.rs
-@@ -84,6 +84,12 @@ pub enum Msg {
+@@ -89,6 +89,12 @@ pub enum Msg {
          language_tag: String,
      },
      Channel(ChannelId, ChannelMsg),
@@ -59,7 +66,7 @@ index 423e64d..6f838db 100644
      ChannelOpenReply {
          pending: PendingChannelOpen,
          result: Result<(), ChannelOpenFailure>,
-@@ -453,6 +459,18 @@ impl Handle {
+@@ -464,6 +470,18 @@ impl Handle {
              .map_err(|_| ())
      }
  
@@ -78,7 +85,7 @@ index 423e64d..6f838db 100644
      /// Allows a server to disconnect a client session
      pub async fn disconnect(
          &self,
-@@ -620,6 +638,11 @@ impl Session {
+@@ -631,6 +649,11 @@ impl Session {
              Msg::ChannelOpenReply { pending, result } => {
                  self.finalize_channel_open_reply(pending, result)?;
              }
@@ -90,24 +97,40 @@ index 423e64d..6f838db 100644
              other => {
                  // should be unreachable, since the receiver only gets
                  // messages from methods implemented within russh
+@@ -793,7 +816,10 @@ impl Session {
+                 }
+                 Some((channel, bytes)) = self.reads_receiver.recv(), if !self.kex.active() => {
+                     let target = self.target_window_size;
+-                    if let Some(ref mut enc) = self.common.encrypted
++                    // A window that `Handle::grant_window` opens is not
++                    // opened here (podssh's patch, vendor/patches/russh/).
++                    if !handler.window_on_read(channel)
++                        && let Some(ref mut enc) = self.common.encrypted
+                         && enc.data_read(channel, bytes, target, 0)?
+                     {
+                         let window = handler.adjust_window(channel, self.target_window_size);
 diff --git a/src/session.rs b/src/session.rs
-index 2b91c5f..8c21b4f 100644
+index 2c5bab7..ad99602 100644
 --- a/src/session.rs
 +++ b/src/session.rs
-@@ -366,6 +366,37 @@ impl Encrypted {
+@@ -470,6 +470,41 @@ impl Encrypted {
          Ok(false)
      }
  
 +    /// Count `data` against `channel`'s window and adjust nothing: the window
 +    /// of a channel that its reader opens with `grant_window` (podssh's
-+    /// patch, vendor/patches/russh/). Data past the window is ignored for
-+    /// the count, as `adjust_window_size_below` ignores it.
-+    pub fn take_window(&mut self, channel: ChannelId, data: &[u8]) {
-+        if let Some(channel) = self.channels.get_mut(&channel) {
-+            if data.len() as u32 <= channel.sender_window_size {
-+                channel.sender_window_size -= data.len() as u32;
-+            }
++    /// patch, vendor/patches/russh/). False when the peer had no window for
++    /// it, so that it must not be passed on, as in `data_received`.
++    #[must_use]
++    pub(crate) fn take_window(&mut self, channel: ChannelId, data: &[u8]) -> bool {
++        let Some(channel) = self.channels.get_mut(&channel) else {
++            return false;
++        };
++        match channel.sender_window_size.checked_sub(data.len() as u32) {
++            Some(left) => channel.sender_window_size = left,
++            None => return false,
 +        }
++        true
 +    }
 +
 +    /// Open `channel`'s window by `bytes`, as its reader took them (podssh's

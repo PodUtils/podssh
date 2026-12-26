@@ -234,15 +234,15 @@ async fn work_that_stands_still_is_no_silence() {
         drop(blocked);
     });
     let unread = conn.handle().channel_open_session().await.unwrap();
-    // Many small messages fill the channel's queue before its window.
-    unread.exec(true, "for i in $(seq 1000); do echo $i; sleep 0.005; done; sleep 60").await.unwrap();
+    // More than its window: it stands still, and holds its own channel alone.
+    unread.exec(true, "head -c 40000000 /dev/zero; sleep 60").await.unwrap();
     for _ in 0..12 {
         tokio::time::sleep(secs(1)).await;
         assert_eq!(state(&link).phase, Phase::Up, "{:?}", state(&link));
     }
     assert!(!filling.is_finished(), "the far command read its input");
-    let step = conn.handle().step().now();
-    assert!(step.is_some_and(|s| s.since.elapsed() > secs(3)), "the reader holds nothing up: {step:?}");
+    // A command beside both of them runs.
+    assert_eq!(run(&conn, "echo beside").await.unwrap(), "beside");
     assert_eq!((state(&link).generation, state(&link).connections), (1, 1));
     filling.abort();
     drop(unread);

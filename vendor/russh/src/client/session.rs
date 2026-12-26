@@ -15,41 +15,51 @@ impl Session {
     where
         F: FnOnce(&mut Vec<u8>) -> Result<(), crate::Error>,
     {
-        let result = if let Some(ref mut enc) = self.common.encrypted {
-            match enc.state {
-                EncryptedState::Authenticated => {
-                    // Read once: the owner may change it (podssh's patch,
-                    // vendor/patches/russh/).
-                    let packet_size = self.common.config.packet_size();
-                    let sender_channel =
-                        enc.new_channel(self.common.config.window_size, packet_size);
-                    push_packet!(enc.write, {
-                        msg::CHANNEL_OPEN.encode(&mut enc.write)?;
-                        kind.encode(&mut enc.write)?;
-
-                        // sender channel id.
-                        sender_channel.encode(&mut enc.write)?;
-
-                        // window.
-                        self.common
-                            .config
-                            .as_ref()
-                            .window_size
-                            .encode(&mut enc.write)?;
-
-                        // max packet size.
-                        packet_size.encode(&mut enc.write)?;
-
-                        write_suffix(&mut enc.write)?;
-                    });
-                    sender_channel
-                }
-                _ => return Err(crate::Error::NotAuthenticated),
+        match self.common.encrypted {
+            Some(ref enc) if matches!(enc.state, EncryptedState::Authenticated) => {
+                self.write_channel_open(kind, write_suffix)
             }
-        } else {
+            Some(_) => Err(crate::Error::NotAuthenticated),
+            None => Err(crate::Error::Inconsistent),
+        }
+    }
+
+    /// The open's packet, whatever the login's state.
+    pub(super) fn write_channel_open<F>(
+        &mut self,
+        kind: &[u8],
+        write_suffix: F,
+    ) -> Result<ChannelId, crate::Error>
+    where
+        F: FnOnce(&mut Vec<u8>) -> Result<(), crate::Error>,
+    {
+        let Some(ref mut enc) = self.common.encrypted else {
             return Err(crate::Error::Inconsistent);
         };
-        Ok(result)
+        // Read once: the owner may change it (podssh's patch,
+        // vendor/patches/russh/).
+        let packet_size = self.common.config.packet_size();
+        let sender_channel = enc.new_channel(self.common.config.window_size, packet_size);
+        push_packet!(enc.write, {
+            msg::CHANNEL_OPEN.encode(&mut enc.write)?;
+            kind.encode(&mut enc.write)?;
+
+            // sender channel id.
+            sender_channel.encode(&mut enc.write)?;
+
+            // window.
+            self.common
+                .config
+                .as_ref()
+                .window_size
+                .encode(&mut enc.write)?;
+
+            // max packet size.
+            packet_size.encode(&mut enc.write)?;
+
+            write_suffix(&mut enc.write)?;
+        });
+        Ok(sender_channel)
     }
 
     pub fn channel_open_session(&mut self) -> Result<ChannelId, crate::Error> {
@@ -503,10 +513,14 @@ impl Session {
         Ok(())
     }
 
-    /// Asks the server to prove it holds the private half of each host key it announced through `hostkeys-00@openssh.com` (`hostkeys-prove-00@openssh.com`).
+    /// Asks the server to prove it holds the private half of each host key it announced through
+    /// `hostkeys-00@openssh.com` (`hostkeys-prove-00@openssh.com`).
+    ///
+    /// Meant for
+    /// [`Handler::openssh_ext_host_keys_announced`](crate::client::Handler::openssh_ext_host_keys_announced). Returns success only if every key was proven.
     ///
     /// DANGER: reply channel may not be awaited while the Session is borrowed, as it will deadlock.
-    pub(crate) fn request_hostkeys_prove(
+    pub fn request_hostkeys_prove(
         &mut self,
         reply_channel: oneshot::Sender<Result<(), crate::Error>>,
         keys: Vec<crate::keys::PublicKey>,

@@ -257,10 +257,14 @@ impl Run {
         }
     }
 
-    /// The bulk channel's data at podssh, in the order of the patched russh:
-    /// the target and the room, the adjust, then the bytes to the handler.
+    /// The bulk channel's data at podssh, read as it comes, in the order of the
+    /// patched russh: the bytes to the handler, then, as they are read, the
+    /// target, the room and the adjust.
     fn bulk(&mut self, n: u64, now: u64) {
         let at = self.at(now);
+        if let Some(pace) = self.pace.as_mut() {
+            pace.received(BULK, n as usize, at);
+        }
         let (target, low) = match self.pace.as_mut() {
             Some(pace) => {
                 let target = pace.target(BULK, at);
@@ -279,9 +283,6 @@ impl Run {
             if let Some(pace) = self.pace.as_mut() {
                 pace.granted(BULK, more as u32, at);
             }
-        }
-        if let Some(pace) = self.pace.as_mut() {
-            pace.received(BULK, n as usize, at);
         }
         self.delivered += n;
     }
