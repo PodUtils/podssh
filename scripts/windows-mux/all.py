@@ -11,7 +11,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 TESTS = ("t1_starts", "t3_windows", "t4_life", "t5_bytes", "t6_breaks", "t7_replace", "t8_numbers",
          "t9_streams", "t10_tunnels", "t11_callers",
-         "t12_session", "t13_states", "t17_rates")
+         "t12_session", "t13_states", "t17_rates", "t18_both")
 # One process for all machines of a home: only in a program that has `mux add`.
 HOME = ("t14_home", "t15_change", "t16_many")
 LIMIT = 1300
