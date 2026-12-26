@@ -196,8 +196,8 @@ pub(super) fn forwards(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write)
         let text = |name: &str| podssh_ws::text::one_line(row[name].as_str().unwrap_or("-"));
         let count = |name: &str| row[name].as_u64().unwrap_or_default();
         let (open, total) = (count("connections_open"), count("connections_total"));
-        let (kind, spec, state, error) = (text("kind"), text("spec"), text("state"), text("last_error"));
-        let _ = writeln!(out, "-{kind} {spec}\t{state}\t{open}\t{total}\t{error}");
+        let (kind, spec, state, trouble) = (text("kind"), text("spec"), text("state"), text("last_error"));
+        let _ = writeln!(out, "-{kind} {spec}\t{state}\t{open}\t{total}\t{trouble}");
     }
     0
 }

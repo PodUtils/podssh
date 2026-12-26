@@ -293,6 +293,15 @@ impl Forwarder for EscapeForwards {
         })
     }
 
+    fn held(&self, port: u16) -> Option<String> {
+        ["127.0.0.1", "::1"].into_iter().find_map(|address| {
+            let e = std::net::TcpListener::bind((address, port)).err()?;
+            (e.kind() == io::ErrorKind::AddrInUse).then(|| {
+                format!("cannot listen on {}: {}", podssh_ws::dial::authority(address, port), podssh_ws::text::said(&e))
+            })
+        })
+    }
+
     fn remote(&self, spec: &str) -> Result<RemoteForward, String> {
         super::forward::parse_remote(spec)
     }
@@ -301,6 +310,22 @@ impl Forwarder for EscapeForwards {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A port that a program has on one loopback address alone is held,
+    /// though a listener could have the other; a host with no `::1` has one
+    /// row less.
+    #[tokio::test]
+    async fn a_port_held_on_either_loopback_address_is_held() {
+        let forwards = EscapeForwards { gateway_ports: false, unlink: false, log: Arc::new(Log::new(podssh_ssh::LogLevel::Quiet)) };
+        for address in ["127.0.0.1", "::1"] {
+            let Ok(holder) = std::net::TcpListener::bind((address, 0)) else { continue };
+            let port = holder.local_addr().unwrap().port();
+            let why = forwards.held(port).expect("it is held");
+            assert!(why.contains(&podssh_ws::dial::authority(address, port)), "{why}");
+            drop(holder);
+            assert_eq!(forwards.held(port), None, "{address}: free again");
+        }
+    }
 
     /// `~C -KL` closes a listener (T-291): its accept ends, said as closed,
     /// and its port takes no connection after it.

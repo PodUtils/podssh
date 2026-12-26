@@ -143,6 +143,13 @@ pub trait Forwarder: Send + Sync {
     /// listeners, or why there is none.
     fn local(&self, spec: &str, dynamic: bool) -> Made<'_>;
 
+    /// Which address of the loopback another program here listens on at
+    /// `port`. A listener of `-L` takes the other one alone then, and what
+    /// connects to `localhost` can find either.
+    fn held(&self, _port: u16) -> Option<String> {
+        None
+    }
+
     /// `-R SPEC`: the forward, or why the spec is refused.
     fn remote(&self, spec: &str) -> Result<RemoteForward, String>;
 }

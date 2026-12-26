@@ -91,7 +91,10 @@ fn the_helper_starts_a_program_with_no_new_privs_off_and_holds_nothing_of_its_pa
         (text, status.code(), fds)
     });
     assert!(text.contains("NoNewPrivs:\t0"), "the helper's child has no NoNewPrivs: {text:?}");
-    assert_eq!(value(&text, "SigIgn").as_deref(), Some("0000000000000000"), "it ignores no signal: {text:?}");
+    // Not 32 to 34: those are the C library's own, whose calls refuse to change them. One that the
+    // starter of this test ignored stays so.
+    let ignored = value(&text, "SigIgn").and_then(|v| u64::from_str_radix(&v, 16).ok()).expect("its signals");
+    assert_eq!(ignored & !(0b111 << 31), 0, "it ignores no signal: {text:?}");
     assert!(text.contains(&format!("PARENT-{}", helper.pid())), "its parent is the helper: {text:?}");
     assert_eq!(code, Some(7), "its exit status comes back");
     let helper_status = std::fs::read_to_string(format!("/proc/{}/status", helper.pid())).unwrap();

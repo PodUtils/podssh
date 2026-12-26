@@ -160,11 +160,17 @@ fn a_localhost_url_is_forwarded_and_opened_by_the_command_and_by_browser() {
 #[test]
 fn a_port_held_here_is_refused_and_nothing_is_opened() {
     let Some(mut s) = start("held") else { return };
-    let held = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = held.local_addr().unwrap().port();
-    s.type_line(&format!("{} open http://localhost:{port}/x", env!("CARGO_BIN_EXE_podssh")));
-    assert!(s.pty.expect("cannot be forwarded here", LIMIT), "no refusal: {}", s.pty.text());
-    assert!(!s.dir.join("opened").exists(), "the opener ran for a port that was not forwarded");
+    for address in ["127.0.0.1", "::1"] {
+        let Ok(held) = TcpListener::bind((address, 0)) else {
+            eprintln!("did not run: a port held on {address}, which this host has not");
+            continue;
+        };
+        let port = held.local_addr().unwrap().port();
+        s.type_line(&format!("{} open http://localhost:{port}/x", env!("CARGO_BIN_EXE_podssh")));
+        let refusal = format!("port {port} cannot be forwarded here");
+        assert!(s.pty.expect(&refusal, LIMIT), "{address}: no refusal: {}", s.pty.text());
+        assert!(!s.dir.join("opened").exists(), "{address}: the opener ran for a port that was not forwarded");
+    }
 }
 
 /// tmux 3.3 or later, which knows `allow-passthrough`; `None`, said, with no such tmux.
