@@ -54,7 +54,6 @@ LISTENERS = {
     # And the test of who holds a port, on the loopback.
     "TcpListener": [
         "crates/podssh-ssh/src/warm/helper/far.rs",
-        "crates/podssh-cli/src/mux/engine/tunnels/held_tests.rs",
         "crates/podssh-cli/src/mux/engine/tunnels/script_tests.rs",
         "crates/podssh-cli/src/mux/engine/link/ssh/tests.rs",
         "crates/podssh-relay/src/serve/sockets.rs",
@@ -212,7 +211,6 @@ LISTENERS = {
     # And the link's tests, as above.
     "bind(": [
         "crates/podssh-ssh/src/warm/helper/far.rs",
-        "crates/podssh-cli/src/mux/engine/tunnels/held_tests.rs",
         "crates/podssh-cli/src/mux/engine/tunnels/script_tests.rs",
         # The -L and -D that a mux keeps (#460), through ssh/local_bind.rs.
         "crates/podssh-cli/src/mux/engine/tunnels.rs",

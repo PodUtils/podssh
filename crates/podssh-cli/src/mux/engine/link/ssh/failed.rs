@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use podssh_ssh::run::{failure_lines, HopError};
 
+use super::super::actor::LOGIN_REFUSED;
 use super::super::{DialFailed, Kind};
 use super::Ends;
 use crate::exitmap::sysexits::{EX_CONFIG, EX_NOPERM, EX_USAGE};
@@ -68,7 +69,7 @@ pub(super) fn login(error: HopError, ends: &Ends, heard: Vec<String>) -> DialFai
             let code = if missing { "host_key_missing" } else { "host_key_changed" };
             failed(code, Kind::Refused, joined(&[text]))
         }
-        HopError::Auth(text) => failed("login_refused", Kind::Refused, joined(&[text])),
+        HopError::Auth(text) => failed(LOGIN_REFUSED, Kind::Refused, joined(&[text])),
         HopError::Policy(text) => failed("config_bad", Kind::Refused, joined(&[text])),
         // The port may still be held for a connection that is gone.
         HopError::Forward(text) => failed("forward_refused", Kind::Retry, joined(&[text])),

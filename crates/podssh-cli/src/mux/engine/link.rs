@@ -95,6 +95,12 @@ pub(crate) trait Dialer: Send + Sync + 'static {
     fn ways(&self) -> usize {
         1
     }
+
+    /// The state of the files that the logins read their keys from: another
+    /// number once one of them changed.
+    fn keys(&self) -> u64 {
+        0
+    }
 }
 
 /// A connection, logged in.

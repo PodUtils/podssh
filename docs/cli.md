@@ -8301,9 +8301,13 @@ reuses it, with no new handshake and no new login. Win32-OpenSSH has no
 - **A lost connection** (#458): the engine makes it again by itself
   (`crates/podssh-cli/src/mux/engine/link/`): at once, then after 0.5, 1,
   1.5 and 2 s, then after a tenth of the time that the host is away, up to a
-  minute, each a little longer at random. A login or a host key that is
-  refused, and a program of the way that ends with 77 or 78, is tried every
-  minute. Whoever wants a connection shortens the pause: a command or a
+  minute, each a little longer at random. A host key that is refused, and a
+  program of the way that ends with 77 or 78, is tried every minute. A login
+  that the SSH server refuses is tried after 1, 2, 4, 8 and then each 15
+  minutes, as fail2ban bans an address that comes more often; there a command
+  is no try and gets 77 at once, but a `start` and a changed key or
+  certificate file (seen within a minute, by a command at once) are. Else
+  whoever wants a connection shortens the pause: a command or a
   `start` is a try at once where the last one ended over 5 s ago. For a
   refused host a command that comes sooner gets the refusal at once, and a
   `start` waits for its own try. A command that was not sent waits, says why after 1.5 s and

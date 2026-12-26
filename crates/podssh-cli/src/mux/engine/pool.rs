@@ -141,6 +141,10 @@ impl Dialer for Warmer {
     fn ways(&self) -> usize {
         self.ssh.ways()
     }
+
+    fn keys(&self) -> u64 {
+        self.ssh.keys()
+    }
 }
 
 pub(super) struct Pool {

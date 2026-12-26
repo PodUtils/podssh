@@ -7,7 +7,7 @@ use super::*;
 
 const UP: Plan = Plan::Up(millis(100));
 const LOST: Plan = Plan::Fails(Duration::ZERO, Kind::Retry, "dial_failed");
-const REFUSED: Plan = Plan::Fails(Duration::ZERO, Kind::Refused, "login_refused");
+const REFUSED: Plan = Plan::Fails(Duration::ZERO, Kind::Refused, "dial_refused");
 
 fn near(took: Duration, wanted: Duration) -> bool {
     took >= wanted && took <= wanted.mul_f64(1.2) + millis(1)
@@ -78,8 +78,8 @@ async fn a_connection_with_work_that_is_killed_is_dialed_again_at_once() {
 async fn a_kick_tries_now_and_a_refusal_waits_a_minute() {
     let rig = Rig::new(Machine::new(vec![REFUSED]));
     let refused = rig.within(secs(100)).await.err().unwrap();
-    assert_eq!((refused.code, refused.kind), ("login_refused", Kind::Refused));
-    assert!(refused.text.contains("login_refused over way 0"), "{}", refused.text);
+    assert_eq!((refused.code, refused.kind), ("dial_refused", Kind::Refused));
+    assert!(refused.text.contains("dial_refused over way 0"), "{}", refused.text);
     let state = rig.state();
     assert_eq!((state.phase, state.dial_exit_code), (Phase::Refused, Some(77)));
     tokio::time::sleep(secs(1000)).await;
@@ -88,6 +88,40 @@ async fn a_kick_tries_now_and_a_refusal_waits_a_minute() {
     rig.machine.lock().usual = vec![UP];
     rig.link.kick();
     assert_eq!(rig.until("up", State::connected).await, millis(100));
+}
+
+/// A login that the SSH server refuses is tried after 1, 2, 4, 8 and then
+/// each 15 minutes, however many commands come: each hears the refusal at
+/// once. `start`, a kick and another key file ask again at once.
+#[tokio::test(start_paused = true)]
+async fn a_refused_login_is_no_reason_for_a_ban() {
+    let login = Plan::Fails(Duration::ZERO, Kind::Refused, "login_refused");
+    let rig = Rig::new(Machine::new(vec![login]));
+    rig.until("refused", |s| s.phase == Phase::Refused).await;
+    let begun = Instant::now();
+    while begun.elapsed() < secs(3600) {
+        tokio::time::sleep(secs(7)).await;
+        let asked = Instant::now();
+        let refused = rig.within(secs(5)).await.err().expect("no login");
+        // One that comes with a try waits for that alone.
+        assert!(refused.code == "login_refused" && asked.elapsed() < millis(100), "{refused:?}");
+    }
+    let minutes: Vec<f64> = pauses(&rig.machine, 0).iter().map(|p| p.as_secs_f64() / 60.0).collect();
+    let want = [1.0, 2.0, 4.0, 8.0, 15.0, 15.0];
+    let near = minutes.iter().zip(want).all(|(got, want)| (want..=want * 1.21).contains(got));
+    assert!(near && (5..=6).contains(&minutes.len()), "{minutes:?}");
+
+    let dials = rig.machine.dials();
+    assert!(rig.link.fresh(Some(Instant::now() + secs(20)), rig.say()).await.is_err());
+    assert_eq!(rig.machine.dials(), dials + 1, "start asks");
+    rig.machine.keys.store(1, std::sync::atomic::Ordering::SeqCst);
+    tokio::time::sleep(secs(60)).await;
+    assert_eq!(rig.machine.dials(), dials + 2, "another key file is one try");
+    tokio::time::sleep(secs(300)).await;
+    assert_eq!(rig.machine.dials(), dials + 2, "and one only");
+    rig.machine.keys.store(2, std::sync::atomic::Ordering::SeqCst);
+    rig.machine.lock().usual = vec![UP];
+    assert!(rig.within(secs(5)).await.is_ok(), "a command sees the new key at once");
 }
 
 /// Somebody signed in again: a command that comes over 5 s after the last

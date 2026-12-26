@@ -12,6 +12,7 @@ mod wire;
 #[cfg(all(test, unix))]
 mod tests;
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -132,6 +133,18 @@ impl Dialer for SshDialer {
 
     fn ways(&self) -> usize {
         self.ways.len()
+    }
+
+    /// The time and the size of each key and certificate file, of each hop.
+    fn keys(&self) -> u64 {
+        let mut hash = DefaultHasher::new();
+        for options in self.ways.iter().flat_map(|way| way.options.jump_options.iter().chain([&way.options])) {
+            for file in options.identity_files.iter().chain(&options.certificate_files) {
+                let meta = std::fs::metadata(file).ok();
+                meta.map(|meta| (meta.len(), meta.modified().ok())).hash(&mut hash);
+            }
+        }
+        hash.finish()
     }
 }
 
