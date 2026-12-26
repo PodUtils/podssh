@@ -7,8 +7,11 @@ use std::sync::{Arc, Mutex};
 
 use super::*;
 
-/// The waits of the probe in these tests: the loopback answers at once.
+/// How long the probe waits for a stand-in that answers nothing.
 const QUICK: Duration = Duration::from_millis(300);
+/// How long it waits for one that answers: more than a busy host needs, so
+/// that no first try runs out.
+const LONG: Duration = Duration::from_secs(60);
 
 /// An address that a trick names, which the probe must never take.
 const FAKE: &str = "203.0.113.66:666";
@@ -36,6 +39,7 @@ enum Script {
 /// request that it read.
 struct StandIn {
     addr: SocketAddr,
+    silent: bool,
     seen: Arc<Mutex<Vec<(SocketAddr, stun::TransactionId)>>>,
 }
 
@@ -77,7 +81,7 @@ async fn stand_in(script: Script) -> StandIn {
             let _ = socket.send_to(&answer, from).await;
         }
     });
-    StandIn { addr, seen }
+    StandIn { addr, silent: matches!(script, Script::Silent), seen }
 }
 
 impl StandIn {
@@ -91,11 +95,13 @@ fn servers(stand_ins: &[&StandIn]) -> Vec<Server> {
     stand_ins.iter().map(|s| Server { host: s.addr.ip().to_string(), port: s.addr.port() }).collect()
 }
 
-/// The probe as `check` runs it, with short waits: the answers, this host's
-/// own address, and the verdict.
+/// The probe as `check` runs it, with a short wait for each silent server
+/// alone: the answers, this host's own address, and the verdict.
 async fn run(stand_ins: &[&StandIn], tries: u32) -> (Vec<Asked>, Option<SocketAddr>, Verdict) {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.unwrap();
-    let asked = ask_each(&socket, &servers(stand_ins), tries, QUICK).await;
+    let silent: Vec<u16> = stand_ins.iter().filter(|s| s.silent).map(|s| s.addr.port()).collect();
+    let wait = |server: &Server| if silent.contains(&server.port) { QUICK } else { LONG };
+    let asked = ask_each(&socket, &servers(stand_ins), tries, wait).await;
     let own = own_address(&socket, &asked).await;
     let verdict = verdict(&asked, own);
     (asked, own, verdict)
@@ -169,6 +175,13 @@ async fn silence_is_unknown_and_names_the_silent_server() {
     assert!(text.starts_with("fewer than two STUN servers gave a mapped address"), "{text}");
     assert!(text.contains(&format!("{} said nothing in 2 tries of 300 ms", b.addr)), "{text}");
     assert!(text.contains(&format!("{} saw ", a.addr)), "{text}");
+    // It may read the second one after the probe gave up.
+    let read = async {
+        while b.seen().len() < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let _ = tokio::time::timeout(LONG, read).await;
     let tries = b.seen();
     assert_eq!(tries.len(), 2, "{asked:?}");
     assert_eq!(tries[0].1, tries[1].1, "a try again keeps the id");

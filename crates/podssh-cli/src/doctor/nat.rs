@@ -134,7 +134,7 @@ pub(super) async fn check(report: &mut Report<'_>, setting: &Setting) {
             return report.unknown(LINE, why);
         }
     };
-    let asked = ask_each(&socket, servers, TRIES, TRY_WAIT).await;
+    let asked = ask_each(&socket, servers, TRIES, |_| TRY_WAIT).await;
     let own = own_address(&socket, &asked).await;
     report.line(LINE, verdict(&asked, own));
 }
@@ -168,8 +168,14 @@ impl Asked {
     }
 }
 
-/// Each server in turn from `socket`, until two gave an address.
-pub(super) async fn ask_each(socket: &UdpSocket, servers: &[Server], tries: u32, wait: Duration) -> Vec<Asked> {
+/// Each server in turn from `socket`, until two gave an address; `wait` is
+/// how long each of its tries has.
+pub(super) async fn ask_each(
+    socket: &UdpSocket,
+    servers: &[Server],
+    tries: u32,
+    wait: impl Fn(&Server) -> Duration,
+) -> Vec<Asked> {
     let mut asked: Vec<Asked> = Vec::new();
     for server in servers {
         if asked.iter().filter(|a| matches!(a.answer, Answer::Mapped(_))).count() == 2 {
@@ -179,7 +185,7 @@ pub(super) async fn ask_each(socket: &UdpSocket, servers: &[Server], tries: u32,
         let (at, answer) = match address(server).await {
             Ok(at) => {
                 let id: stun::TransactionId = rand::random();
-                (Some(at), ask(socket, at, &id, tries, wait).await)
+                (Some(at), ask(socket, at, &id, tries, wait(server)).await)
             }
             Err(why) => (None, Answer::Silent(why)),
         };
