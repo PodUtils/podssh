@@ -11,7 +11,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 TESTS = ("t1_starts", "t3_windows", "t4_life", "t5_bytes", "t6_breaks", "t7_replace", "t8_numbers",
          "t9_streams", "t10_tunnels", "t11_callers",
-         "t12_session")
+         "t12_session", "t13_states", "t17_rates")
+# One process for all machines of a home: only in a program that has `mux add`.
+HOME = ("t14_home", "t15_change", "t16_many")
 LIMIT = 1300
 
 
@@ -24,8 +26,11 @@ def main():
                                    version.stdout.strip()), flush=True)
     if version.returncode != 0:
         return 1
+    has_homes = subprocess.run([exe, "mux", "--help"], capture_output=True, text=True, timeout=60).stdout.count("mux add") > 0
+    if not has_homes:
+        print("NOTE this program has no home of machines: %s left out" % ", ".join(HOME), flush=True)
     ends = []
-    for name in TESTS:
+    for name in TESTS + (HOME if has_homes else ()):
         if sys.argv[2:] and name.split("_")[0] not in sys.argv[2:]:
             continue
         begun = time.time()

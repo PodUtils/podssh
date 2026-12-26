@@ -8,6 +8,9 @@
   user A:  python t2_users.py owner EXE           alone, with administrator rights: a pipe that a
                                                   process of A made and that another user owns
 
+With PODSSH_TEST_HOME=1 each of them is about a home of machines (one process for all of them) in the
+place of the mux of one host.
+
 `hold` and `squat` end when their stdin does. Run it in both directions. The two may be any two
 users who can read these files and EXE; what a user without administrator rights gets of an
 administrator, and the other way round, is measured only where one of them has none (whoami.exe
@@ -64,6 +67,28 @@ def pipe_name(run):
     return run.out.decode().strip().splitlines()[-1]
 
 
+def kind(exe, name):
+    """The lab, and what starts its mux and gives the names of its pipes."""
+    if not os.environ.get("PODSSH_TEST_HOME"):
+        lab = Lab(exe, name)
+        return lab, lambda: [pipe_name(lab.start())]
+    from home import Home
+    lab = Home(exe, name)
+
+    def begin():
+        before = pipes()
+        lab.add("m0")
+        lab.ask_json("start", "--all", "--wait", "20", limit=40)
+        return sorted(pipes() - before)
+
+    lab.host = lambda n=0: "m0"
+    return lab, begin
+
+
+def pipes():
+    return {"\\\\.\\pipe\\" + name for name in os.listdir("\\\\.\\pipe\\") if name.startswith("podssh-mux")}
+
+
 def shown(name):
     """The name with no backslash, which each shell on the way would read its own way."""
     return name.replace("\\", "/")
@@ -71,24 +96,26 @@ def shown(name):
 
 def read(text):
     given = json.loads(text)
-    given["pipe"] = given["pipe"].replace("/", "\\")
+    given["pipes"] = [name.replace("/", "\\") for name in given["pipes"]]
     return given
 
 
 def hold(exe):
-    report, lab = Report("t2_users hold"), Lab(exe, "hold")
+    report, (lab, begin) = Report("t2_users hold"), kind(exe, "hold")
     try:
-        name = pipe_name(lab.start())
+        names = begin()
         file = lab.dir + "/ran"
         lab.exec("echo own >> %s" % file)
-        print(json.dumps({"pipe": shown(name), "home": lab.home, "host": lab.host(), "pid": lab.pid(), "dir": lab.dir,
-                          "list": sddl(name)}), flush=True)
+        print(json.dumps({"pipes": [shown(name) for name in names], "home": lab.home, "host": lab.host(), "pid": lab.pid(), "dir": lab.dir,
+                          "list": [sddl(name) for name in names]}), flush=True)
         sys.stdin.read()
         lab.exec("echo own >> %s" % file)
         with open(file) as f:
             ran = f.read().split()
-        report.check(lab.pid() is not None and ran == ["own", "own"], "the mux serves its user on, and ran nothing else",
-                     "ran %s" % ran)
+        kept = "" if not os.environ.get("PODSSH_TEST_HOME") else str([
+            (m["name"], m["state"]) for m in lab.state()["machines"]])
+        report.check(bool(lab.daemons()) and ran == ["own", "own"] and kept in ("", "[('m0', 'up')]"),
+                     "the mux serves its user on, and ran nothing else", "ran %s, machines %s" % (ran, kept))
     finally:
         lab.close()
     return report.failed
@@ -105,14 +132,26 @@ def other(exe, given):
         refused = run.returncode in (69, 77) if word != "list" else b"running" not in run.stdout
         report.check(refused, "podssh mux %s of the other user's mux is refused" % word,
                      "rc %d, %s" % (run.returncode, (run.stderr or run.stdout).decode(errors="replace").strip()[:160]))
+    if os.environ.get("PODSSH_TEST_HOME"):
+        # An administrator can write to each file, so the program itself must see whose the home is.
+        key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJdD7y3aLq454yWBdwLWbieU1ebz9/cu7/QEXn9OIeZJ"
+        for words in (["status"], ["add", "m9", "--host-key", key, "u@other"], ["change", "m0", "--dial-limit", "9"],
+                      ["remove", "m0"], ["tunnel", "add", "m0", "-R", "8022:localhost:22"], ["restart"],
+                      ["start", "--all"], ["stop", "m0"], ["stop", "--all"], ["autostart", "on"]):
+            run = subprocess.run([exe, "mux", "--json", "--home", given["home"], *words], capture_output=True,
+                                 stdin=subprocess.DEVNULL, timeout=70, env=env)
+            report.check(run.returncode in (77, 78) and b'"kind":"refused"' in run.stdout,
+                         "podssh mux %s in the other user's home is refused" % " ".join(words[:2]),
+                         "rc %d, %s" % (run.returncode, (run.stdout or run.stderr).decode(errors="replace").strip()[:200]))
     got = {}
-    for what, rights in RIGHTS.items():
-        handle, error = opened(given["pipe"], rights)
-        got[what] = "OPEN" if handle else error
-        if handle:
-            k32.CloseHandle(handle)
-    report.check(set(got.values()) == {5}, "a plain open of the pipe is refused", str(got))
-    handle = k32.CreateNamedPipeW(given["pipe"], 3, 0, 255, 4096, 4096, 0, None)
+    for name in given["pipes"]:
+        for what, rights in RIGHTS.items():
+            handle, error = opened(name, rights)
+            got[what] = "OPEN" if handle else error if got.get(what) != "OPEN" else "OPEN"
+            if handle:
+                k32.CloseHandle(handle)
+    report.check(set(got.values()) == {5}, "a plain open of each of its %d pipes is refused" % len(given["pipes"]), str(got))
+    handle = k32.CreateNamedPipeW(given["pipes"][0], 3, 0, 255, 4096, 4096, 0, None)
     error = ctypes.get_last_error()
     report.check(handle == INVALID, "no second instance of the pipe", "error %d" % error)
     files = {}
@@ -161,13 +200,13 @@ def server(name, words):
 
 def squat(given):
     """Have the name before its user: a server that lets everybody in, and says what it heard."""
-    heard = server(given["pipe"], "D:(A;;GA;;;WD)")
-    if not isinstance(heard, list):
-        print("FAIL t2_users squat: the name could not be taken: error %d" % heard, flush=True)
+    each = [server(name, "D:(A;;GA;;;WD)") for name in given["pipes"]]
+    if not each or not all(isinstance(heard, list) for heard in each):
+        print("FAIL t2_users squat: a name could not be taken: %s" % each, flush=True)
         return 1
     print("ready", flush=True)
     sys.stdin.read()
-    report = Report("t2_users squat")
+    report, heard = Report("t2_users squat"), sum(each, [])
     report.check(heard and not any(data for _, data in heard), "the one who has the name hears no byte of a client",
                  "%d clients came, bytes %s" % (len(heard), [len(d) for _, d in heard]))
     return report.failed
@@ -196,12 +235,17 @@ def owner(exe):
 
 def led(exe, home_of):
     """The user whose mux name is another's: start and exec say so, and give it nothing."""
-    report, lab = Report("t2_users led"), Lab(exe, "led")
+    report, (lab, _) = Report("t2_users led"), kind(exe, "led")
     try:
         if home_of:
             lab.home = home_of
-        start = lab.start()
-        report.check(start.rc in (69, 77) and not lab.daemons(), "start refuses a name that another user has", repr(start))
+        if os.environ.get("PODSSH_TEST_HOME"):
+            lab.add("m0")
+            rc, value, _ = lab.ask_json("start", "--all", "--wait", "8", limit=40)
+            report.check(rc not in (0, 255), "start of a home whose name another user has", "rc %s, %s" % (rc, value))
+        else:
+            start = lab.start()
+            report.check(start.rc in (69, 77) and not lab.daemons(), "start refuses a name that another user has", repr(start))
         run = lab.exec("echo secret-word", data=b"secret-stdin")
         report.check(run.rc == 77 and run.result and run.result["sent"] is False and run.result["kind"] == "refused",
                      "exec gives its command and stdin to nobody", repr(run))
@@ -217,10 +261,10 @@ def fixed_home(exe, word):
     home = os.path.join(os.environ.get("PODSSH_TEST_DIR") or os.environ["TEMP"], "podssh-t2-home").replace("\\", "/")
     if word == "led":
         return led(exe, home)
-    lab = Lab(exe, "name")
+    lab, begin = kind(exe, "name")
     try:
         lab.home = home
-        print(json.dumps({"pipe": shown(pipe_name(lab.start()))}), flush=True)
+        print(json.dumps({"pipes": [shown(name) for name in begin()]}), flush=True)
     finally:
         lab.close()
     return 0

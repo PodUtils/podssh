@@ -275,14 +275,14 @@ class Report:
         print(("NOTE %s: %s" % (self.name, what)).encode("ascii", "replace").decode(), flush=True)
 
 
-def main(name, body, limit):
+def main(name, body, limit, kind=None):
     """Run `body(lab, report)` within `limit` seconds: `python NAME.py PODSSH.EXE [--keep]`."""
     if len(sys.argv) < 2:
         raise SystemExit("usage: python %s.py PODSSH.EXE [--keep] [--out FILE]" % name)
     if "--out" in sys.argv:  # pythonw has no output
         sys.stdout = sys.stderr = open(sys.argv[sys.argv.index("--out") + 1], "w")
     report = Report(name)
-    lab = Lab(sys.argv[1], name)
+    lab = (kind or Lab)(sys.argv[1], name)
 
     def over():
         print("FAIL %s: not done within %d s; its folder stays: %s" % (name, limit, lab.dir), flush=True)
