@@ -12,9 +12,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 #[cfg(unix)]
-pub(super) use super::unix_sock::{all, connect, key, place, turn_place, ClientStream, Listener};
+pub(super) use super::unix_sock::{all, connect, key, place, turn_place, Listener};
 #[cfg(windows)]
-pub(super) use super::win_pipe::{all, connect, key, place, turn_place, ClientStream, Listener};
+pub(super) use super::win_pipe::{all, connect, key, place, turn_place, Listener};
 
 use super::place::digest;
 

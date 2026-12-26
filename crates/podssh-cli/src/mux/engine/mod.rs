@@ -19,11 +19,11 @@ mod exec;
 pub(in crate::mux) mod host_watch;
 mod inner;
 mod inner_way;
-#[allow(dead_code)] // The process of a home uses the rest.
 pub(in crate::mux) mod link;
 mod pool;
 mod replayed;
 mod status;
+pub(in crate::mux) mod told;
 mod tunnels;
 mod up;
 pub(in crate::mux) mod warm;

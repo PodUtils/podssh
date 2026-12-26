@@ -13,7 +13,7 @@ use tokio::time::Instant;
 
 use super::super::frame::{self, Frames, Kind, Op, Why};
 use super::super::{local, runtime, MuxArgs, NO_RUNTIME};
-use super::{find, no_protocol, request, said_no, unreached, Failed};
+use super::{find, no_protocol, request, said_no, unreached, Failed, Found, Stream};
 use crate::exitmap::sysexits::EX_TEMPFAIL;
 
 /// How long a client waits for a mux that says nothing.
@@ -58,6 +58,12 @@ impl Patience {
         }
     }
 
+    /// Whether a mux that said nothing just now is still waited for.
+    pub(in crate::mux) fn lasts(&self) -> bool {
+        let now = Instant::now();
+        now < self.heard + self.limit && self.end.is_none_or(|end| now < end)
+    }
+
     /// When something is due, if the mux says nothing until then.
     pub(in crate::mux) fn next(&self) -> Instant {
         let end = self.heard + self.limit;
@@ -97,16 +103,27 @@ fn is_still(e: &io::Error) -> bool {
     e.kind() == io::ErrorKind::WouldBlock || cfg!(windows) && e.raw_os_error() == Some(PIPE_BUSY)
 }
 
-/// The local stream at `at`, whose server must run as this user.
+/// The local stream to `found`, whose server must run as this user.
 pub(in crate::mux) async fn reach(
-    at: &str,
+    found: &Found,
     host: &str,
     patience: &mut Patience,
     say: &mut dyn FnMut(String),
-) -> Result<local::ClientStream, Failed> {
+) -> Result<Stream, Failed> {
+    let at = match found {
+        Found::At(at) => at,
+        Found::Machine(home, name) => loop {
+            let bound = patience.next().saturating_duration_since(Instant::now());
+            match super::super::home::client::reach(home, name, bound).await {
+                Ok(talk) => return Ok(talk.stream),
+                Err(fail) if fail.code != "busy_elsewhere" => return Err(Failed::of_home(fail)),
+                Err(_) => patience.due()?.into_iter().for_each(&mut *say),
+            }
+        },
+    };
     loop {
         match tokio::time::timeout_at(patience.next(), local::connect(at)).await {
-            Ok(Ok(stream)) => return Ok(stream),
+            Ok(Ok(stream)) => return Ok(Box::new(stream)),
             Ok(Err(e)) if is_still(&e) => tokio::time::sleep(STEP).await,
             Ok(Err(e)) => return Err(unreached(at, host, &e)),
             Err(_) => {}
@@ -134,7 +151,7 @@ async fn owed<R: AsyncRead + Unpin>(
 
 /// A short request and its reply; `within` bounds the whole of it.
 pub(in crate::mux) async fn ask(
-    at: &str,
+    at: &Found,
     host: &str,
     request: &[u8],
     within: Option<Duration>,
@@ -165,7 +182,7 @@ pub(in crate::mux) fn asked(
     args: &MuxArgs,
     op: &Op,
     err: &mut dyn Write,
-) -> Result<(String, Map<String, Value>), Failed> {
+) -> Result<(Found, Map<String, Value>), Failed> {
     let Some(runtime) = runtime(err) else { return Err(Failed::of("no runtime".into(), NO_RUNTIME)) };
     let at = find(args)?;
     let within = args.wait.map(Duration::from_secs);

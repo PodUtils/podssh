@@ -6,7 +6,7 @@ pub const VARIABLES: &[(&[&str], &str)] = &[
     (
         &["PODSSH_MUX_HOME"],
         "The directory of an installation of podssh mux, as --home DIR: its muxes are apart from those of each other \
-         directory, and from this user's own (see podssh mux). --home wins; empty is as not set.",
+         directory, and from this user's own (see podssh mux). --home wins; empty is as not set. The commands of its machines, such as mux add and mux status, need the one or the other.",
     ),
     (
         &["PODSSH_MUX_MACHINE"],

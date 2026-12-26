@@ -194,7 +194,7 @@ fn connected(
     let mut told = false;
     loop {
         let check = binding::request(Some(host), None, &Op::Check);
-        let reply = match runtime.block_on(ask(at, host, &check, until.left(), &mut say)) {
+        let reply = match runtime.block_on(ask(&at.into(), host, &check, until.left(), &mut say)) {
             Ok(reply) => reply,
             Err(failed) => match &*failed.why.code {
                 "not_running" => return Ok(None),
@@ -226,7 +226,7 @@ fn connected(
         }
         let within = until.left().map(|left| left.as_secs() + u64::from(left.subsec_nanos() > 0));
         let up = super::request(args, &Op::Up { within });
-        match runtime.block_on(ask(at, host, &up, until.left(), &mut say)) {
+        match runtime.block_on(ask(&at.into(), host, &up, until.left(), &mut say)) {
             Ok(_) => {}
             Err(failed) => match &*failed.why.code {
                 // It ended in the wait.

@@ -131,7 +131,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              pid is said. podssh session start: a session of that name runs already; its state and socket are said. podssh serve NAME: another serve NAME of this user runs here, and its pid is said. \
              podssh detached stop: the run still holds its lock after it was killed. podssh \
              verify-access: the bound of a required road passed. podssh mux start: another start of the host \
-             still connected after 120 s.",
+             still connected after 120 s. podssh mux with a home: a process did not end, or a new one did not \
+             take over and the one before goes on.",
         ),
         row(
             sysexits::EX_NOPERM,
@@ -167,7 +168,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              this host refuses UDP for a udp: TARGET. podssh each --interactive: the emergency stop cannot be armed. \
              podssh session start and serve: PODSSH_LISTEN is no, or no directory takes the session's socket. podssh \
              mux start and forward add: PODSSH_LISTEN is no; for start, also no directory that takes the mux's \
-             socket. podssh \
+             socket. podssh mux with a home: a machine without a host key, a name that is taken or not known, a \
+             registry that cannot be read, or no way to start at the sign-in. podssh \
              serve: no authorized key, or a key file or the host key that cannot be used, or no shell that runs. \
              podssh node and serve: --run-as names a user with no entry in /etc/passwd. \
              podssh agent: no terminal and no SSH_ASKPASS that runs, to ask a passphrase or a password. podssh \
