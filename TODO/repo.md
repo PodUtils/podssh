@@ -9644,6 +9644,19 @@ Each line made true, or the manual moved to the code where the code is right; it
 
 `cargo test -p podssh-cli --lib` and the CLI tests of each item (`--test each`, `--test job`, `--test cp`, `--test sftp`, `--test run`).
 
+## Done
+
+2026-12-26, `09470e845`. Each item: a line made true, or the manual moved to the code (items 1 for a reader that went,
+3, 4, 10). `~` and `~/x` name the login directory. `-P` is not refused: its note says which port stays.
+tests: 1 `each_with_a_closed_stdout_says_so_and_exits_74`; 2 `a_timeout_is_not_the_end_of_the_job`,
+`log_follow_from_the_end_and_its_timeout`; 5 `a_leading_tilde_is_the_login_directory`,
+`a_run_with_no_command_no_project_or_no_place_is_refused`; 6 `a_file_that_starts_again_is_not_counted_done`;
+7 `special_files_are_skipped_once_each_with_exit_0` (`cp -r --dry-run`);
+8 `minus_p_on_ssh_with_a_number_prints_a_notice`;
+9 `a_name_with_control_bytes_is_escaped`, `a_name_with_control_bytes_reaches_no_terminal`,
+`an_own_line_holds_no_control_byte_of_a_name`; 11 `a_master_whose_connection_is_closed_is_not_said_alive`.
+Not covered: items 3, 4 and 10 changed words alone and have no new test; item 7 has none through `podssh run`.
+
 # T-1316: Native development setup does not say which profile it made, nor fail when `--dev-tools` cannot install
 
 **Source:** GitHub #445 (2026-12-11)
@@ -9704,3 +9717,10 @@ plus 1), not with the pinned hint.
 
 `python scripts/check-relay-spec.py --plant-moved-line --offline FILE` exits 0 on a copy of the document with lines added
 above the facts, and still fails on `--plant-moved-section`.
+
+## Done
+
+2026-12-26, `b06e551c1`. The plant of a moved line first sets each hint to the line where the unplanted document has
+its fact, then adds the line (`hints_moved` in `scripts/relay_sections.py`, `scripts/check-relay-spec.py`).
+Both commands of the Prove, 2026-12-26, against the relay's document of that day, whose lines have moved again:
+`--plant-moved-line` exits 0 and notes each fact's new line, `--plant-moved-section` exits 1. CI runs both.

@@ -9093,6 +9093,17 @@ Some hosts are reached only through a program that carries the SSH bytes. `main`
 The exec proxy of the bridge works for `ssh` and for `mux`. For a file: no record gives 78; with a record it
 works; one changed argument gives 78.
 
+## Done
+
+2026-12-26, `0013356e0`, `a8333de0b`, `7e5559edb`, `07c8e59c9`. Item 1 alone: the `exec:` road of the command line
+works for `ssh` and for `mux`, and a mux says why the program failed (T-1292).
+tests: `two_pinned_servers_keep_their_own_mux_handles`, `a_command_runs_over_a_program_that_copies_bytes`,
+`config_never_selects_an_exec_road` (a file's `exec:` gives 78).
+Not done: there is no `--allow-proxy-command` and no record of a digest, so of the Prove's three cases for a file only
+the refusal holds. No time of the program's part was added to the line of the connection.
+
+What is left: items 2 and 3 of the Approach.
+
 # T-1307: A script or input does not reach the machine unchanged from each shell, with limits and one JSON result
 
 **Source:** dot-bridge's needs, 2026-12-25 (S15), no issue
@@ -9155,6 +9166,22 @@ takes the data, so the queue never fills past the window, and the loop never wai
 A test with two channels on one connection: one reader stops, the other goes on with more than the window of
 bytes and the keepalive is answered. It fails without the change. Run with `cargo test -p podssh-ssh`.
 
+## Correction
+
+2026-12-26: the Premise is of russh 0.65.4. Since T-1318 podssh runs on 0.67.1, which opens a window as the data is taken, so
+most of the repair came with it.
+
+## Done
+
+2026-12-26, `72206f874`, `69e5b6a7b`. russh 0.67.1 opens a window as the data is taken; patch 23
+(`vendor/patches/russh/`) lets a reader with a buffer of its own keep the window shut
+(`Channel::window_on_read`), which the mux, the control master and the gateway use.
+tests: `a_reader_that_stops_holds_no_other_channel`, `data_that_nobody_reads_does_not_hold_the_loop` (32 MB on a
+second channel beside an unread one), `a_reader_that_stops_slows_no_other_command`,
+`a_client_that_stops_reading_stops_no_other`.
+Not covered: no test reads a keepalive's answer beside the stopped reader. Requests on a channel that nobody reads
+have no window: `a_channel_that_nobody_reads_holds_the_loop_in_its_queue` pins that the loop then waits.
+
 # T-1318: russh 0.65.4 is behind eleven advisories: move to 0.67.1 with ssh-key 0.7.1
 
 **Source:** GitHub #451 (2026-12-23)
@@ -9184,3 +9211,13 @@ not reachable, or fixed by the move.
 
 The vendored copies are at 0.67.1 and ssh-key 0.7.1 or newer, the patch tests and the interop pass, and each
 advisory has its line in `vendor/README.md`.
+
+## Done
+
+2026-12-26, `69e5b6a7b`, `aa4f9b8dd`, `708b6519a`, `94eb5e449`, `a3af72da4`, `d9bfc3278`. `vendor/russh` is 0.67.1
+with podssh's patches, `ssh-key` is 0.7.1 of crates.io (its copy is gone), and `vendor/russh-0.65` gives the names to
+a crate that still asks for 0.65. `vendor/README.md` has a line for each of the eleven advisories.
+tests: `a_session_opens_with_the_login_a_wait_sooner`, `sshd_takes_the_open_with_the_login_and_a_refused_login_goes_on`,
+`the_constant_is_the_table`, `an_rsa_host_key_is_never_signed_by_russh`, `a_reader_that_stops_holds_no_other_channel`,
+and the interop.
+Not covered: russh's own tests of the patches run only where somebody runs them in `vendor/russh`.

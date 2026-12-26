@@ -5559,6 +5559,16 @@ test over each road (`--direct`, a forwarder, the fallbacks) with the refusing p
 
 `cargo test -p podssh-cli --test http_road_cli` (`proxy_pages`) extended to the direct road and the forwarders.
 
+## Done
+
+2026-12-26, `6eb8ad05c`. A proxy's page in the refusal of a CONNECT that names a target or a forwarder is said as a
+page, on the line of `--direct` and on that of a forwarder (`crates/podssh-cli/src/forwarder/fallback.rs`,
+`crates/podssh-cli/src/ssh/transport/after.rs`).
+tests: `a_proxy_s_page_where_the_connect_names_the_target_is_said_as_a_page` (`ssh --direct`, `ssh --forwarder`, in
+`crates/podssh-cli/tests/proxy_pages/mod.rs`), `a_proxy_s_page_in_a_forwarder_s_line_is_not_echoed`.
+Not covered: no test runs the default relay into its direct or forwarder fallback, for `ssh` or for `proxy`; they use
+the same two functions for the line.
+
 # T-1287: A failed run ends on a line that is not its failure: a public node's list, a resume that does not go on, an ECH line with no connection
 
 **Source:** the twelfth outside black-box pass of T-809 (two testers with the debug binary of `main` at `d33169ed`; the documents alone; `relay serve` (with `--relay-roads derp`), `serve`, `node`, OpenSSH's `sshd`, proxies of the testers' own (a chain that reads each ClientHello, refusals of CONNECT, a TLS-ending page) and a stand-in with no reverse road, on the loopback; the default relay briefly), 2026-12-10
@@ -5590,6 +5600,17 @@ layer's line is said only where the session goes on; doctor's ech line is `????`
 ## Prove
 
 `cargo test -p podssh-cli --lib` (the end line of the race, the layer's line, doctor's ech line) and the CLI tests of `ssh` under strict.
+
+## Done
+
+2026-12-26, `cef87f4ff`. A run that no road carried ends on the relay's failure, not on the last road tried. A list of
+public nodes, OpenTunnel and a DERP server are named as what they are. "The session goes on with no resume" is not
+said where `PODSSH_HTTP_ROAD=no` ends the run. `doctor`'s ech line is `????` where no connection was made.
+tests: `a_run_that_nothing_carried_ends_on_its_failure_and_doctor_measured_no_ech`,
+`the_end_of_a_run_that_nothing_carried_names_its_failure`, `the_http_road_follows_unless_it_is_turned_off`,
+`a_host_that_is_no_relay_is_named_by_what_it_is` (in `podssh-ws`).
+Not covered: the CLI test does not set `PODSSH_ECH=strict`, and nothing runs `ssh` or `proxy` through a page that
+ends TLS. The layer's line is tested by its predicate alone.
 
 # T-1288: Under ECH auto, each run pays a failed sealed hello again: about 3 s for each relay host where the way ends TLS
 

@@ -45,7 +45,7 @@ exclude = ["vendor/tailscale-rs", "vendor/russh", "vendor/russh-0.65", "fuzz"]
 
 # Versions below were resolved on 2026-10-01, not recalled.
 [workspace.package]
-version = "1.1.0-beta.3"
+version = "1.1.0-beta.4"
 edition = "2024"
 # The newest stable Rust of the day, for each crate (the operator, 2026-11-05;
 # T-685): 1.99, as the crates of PodUtils/podcrates declare. A session raises it

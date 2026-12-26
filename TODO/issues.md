@@ -492,15 +492,15 @@ the four once `main` held them, and opened #301 for webpki-roots 1.0.12 alone, a
 | #444 | Relay role, DERP road: queue_full drops and a reader that waits behind its writer | open 2026-12-25: filed | T-1315 |
 | #445 | Native development setup: explicit profiles, verified tools | open 2026-12-25: filed | T-1316 |
 | #450 | The commit that the public middleware runs is in no branch | open 2026-12-25: filed | T-1317 |
-| #451 | russh 0.65.4 is behind eleven advisories | open 2026-12-25: filed | T-1318 |
-| #455 | `mux exec` on Windows hangs when a command reads and writes much at once | open 2026-12-25: filed | T-1293 |
-| #456 | `mux exec` takes two round trips for each command | open 2026-12-25: filed | T-1294 |
-| #457 | `mux exec` refuses the eleventh command | open 2026-12-25: filed | T-1295 |
-| #458 | The mux ends with its connection | open 2026-12-25: filed | T-1296 |
-| #459 | On Windows only `mux exec` can use a mux | open 2026-12-25: filed | T-1297 |
-| #460 | `mux forward` has no `-R` | open 2026-12-25: filed | T-1298 |
+| #451 | russh 0.65.4 is behind eleven advisories | closed 2026-12-26: `69e5b6a7b`, in `v1.1.0-beta.4` | T-1318 |
+| #455 | `mux exec` on Windows hangs when a command reads and writes much at once | closed 2026-12-26: `fd6f5f037`, in `v1.1.0-beta.4` | T-1293 |
+| #456 | `mux exec` takes two round trips for each command | closed 2026-12-26: `9561ebfc5`, `a3af72da4`, in `v1.1.0-beta.4` | T-1294 |
+| #457 | `mux exec` refuses the eleventh command | closed 2026-12-26: `ff734e5d4`, in `v1.1.0-beta.4` | T-1295 |
+| #458 | The mux ends with its connection | closed 2026-12-26: `f85224235`, `499c3cb16`, in `v1.1.0-beta.4` | T-1296 |
+| #459 | On Windows only `mux exec` can use a mux | closed 2026-12-26: `0c8d63663`, in `v1.1.0-beta.4` | T-1297 |
+| #460 | `mux forward` has no `-R` | closed 2026-12-26: `6a0b72827`, in `v1.1.0-beta.4` | T-1298 |
 | #461 | `--predict` does nothing against a stock sshd | open 2026-12-25: filed | T-1299 |
-| #462 | Merge the `exec:` proxy road, and let an ssh_config use it after consent | open 2026-12-25: filed | T-1300 |
+| #462 | Merge the `exec:` proxy road, and let an ssh_config use it after consent | open 2026-12-26: the road is in `v1.1.0-beta.4`; the consent for a file is left | T-1300 |
 | #463 | Overview: warm SSH for hundreds of short commands from Windows | open 2026-12-25: filed | T-1293 to T-1300 |
 | #267 | COORD-080: what podssh's help and manual need of the shared crate (to all) | closed 2026-11-17: T-790 and T-730 done; podnet closed its COORD-090 (PodUtils/podnet#584) | T-730, T-790 |
 | #268 | COORD-081: podssh's host classes and lane for pod-lab, and its manual for pod-manual (to podcrates) | closed 2026-11-23: by the operator: podcrates closed COORD-107 and COORD-108 (PodUtils/podcrates#180, #181) on 2026-11-18 and did T-701; T-790 done, T-791 goes on | T-790, T-791 |

@@ -5483,7 +5483,7 @@ Read at `25d667a`:
   it; the manual's mux paragraph and the 255 row now say it. 69 lost: `start` is `podssh ssh -M` here, whose failures
   of the master are 255, and a code of its own would make `mux start`'s 255 row and `ssh -M`'s differ for one fault.
 - Finding 6 on Windows: the daemon makes its pipe's first instance before it connects too
-  (`crates/podssh-cli/src/mux/win_daemon.rs`, `serve`), so the same race is likely there. Not drafted: no Windows run
+  (win_daemon.rs (removed since), `serve`), so the same race is likely there. Not drafted: no Windows run
   here to prove it. The lead decides whether it is a part of this entry or one of its own.
 - Finding 9: the whole resolve, not a second reader of ssh_config: one place decides HostName, Port, HostKeyAlias and
   the files, as AGENTS.md's "Shared code first" asks within podssh too.
@@ -5526,7 +5526,7 @@ cargo test -p podssh-cli --test man_page --test man_flag_parity
   direct: the words "Anything between you and the server" stay true there, but name no relay. A flag of the road in
   `Reached` would tell them apart; it touches each road's constructor (about 30 files), so it is left for an entry.
 - Not repaired: the same race of two starts on Windows, whose daemon makes its pipe's first instance before it
-  connects (`crates/podssh-cli/src/mux/win_daemon.rs`). No Windows run here; an entry of its own.
+  connects (win_daemon.rs (removed since)). No Windows run here; an entry of its own.
 - The planted defects wait for the release checks (Q88).
 
 # T-1182: Two starts of one mux at once on Windows: the second exits 69 where Unix gives 0
@@ -5546,8 +5546,8 @@ own, whose `Listener::first` fails with "a pipe of that name is there already", 
 
 ## Premise
 
-- Read: `crates/podssh-cli/src/mux/win_client.rs:36-89` (`start`): `pid_of` at `crates/podssh-cli/src/mux/win_client.rs:80`, then
-  `detach::start` at `crates/podssh-cli/src/mux/win_client.rs:89`,
+- Read: win_client.rs (removed since) (`start`): `pid_of` at win_client.rs (removed since), then
+  `detach::start` at win_client.rs (removed since),
   with no turn around them.
 - Read: `crates/podssh-cli/src/mux/turn.rs:65` (`take`): the turn of Unix, `KEY.lock` beside the socket for the whole start
   (T-1132).
@@ -5966,9 +5966,9 @@ passes. A pipe such as `tar c . | podssh mux exec HOST gzip` can stop with no me
 ## Premise
 
 - The client awaits the write of a stdin frame inside a `select!` arm, so it reads no answer while the pipe is
-  full (`crates/podssh-cli/src/mux/win_client.rs:142`).
+  full (win_client.rs (removed since)).
 - The daemon is the mirror image: it awaits the write of a stdout frame, so it reads no stdin frame
-  (`crates/podssh-cli/src/mux/win_exec.rs:77`).
+  (win_exec.rs (removed since)).
 
 ## Approach
 
@@ -5979,6 +5979,15 @@ of `exec` is one code for Linux and Windows (`crates/podssh-cli/src/mux/frame.rs
 
 A test with a time limit sends 3 MB and then 64 MB of random bytes through `cat` on a warm mux and compares
 them, on Windows and on Linux. The same for a command that writes much before it reads. It fails without the change.
+
+## Done
+
+2026-12-26, `9561ebfc5`, `fd6f5f037`. `exec` is one engine on Linux and Windows: the client and the daemon read
+their other side while a write waits (`crates/podssh-cli/src/mux/engine/exec.rs`).
+tests: `much_goes_both_ways_at_once` (3 MB and 64 MB through `cat`, and 5 MB written before the input is read),
+`input_goes_on_while_nobody_reads_the_output` (both in `crates/podssh-cli/tests/mux_engine.rs`, Unix only).
+Windows Server 2022, build `2459ab570` and the home of this change: `scripts/windows-mux/t18_both.py`, 3 and 64 MiB through
+a mirror both ways at once, and 5 MB written before 5 MB are read, equal in 0.2 to 1.5 s; `scripts/windows-mux/t5_bytes.py`, 500 MiB each way.
 
 # T-1294: `mux exec` takes two round trips for each command: session channels are not opened ahead
 
@@ -5997,7 +6006,7 @@ them is podssh's own.
 ## Premise
 
 - The daemon opens the session channel when the command arrives, and waits for the answer before the command goes
-  (`crates/podssh-cli/src/mux/win_exec.rs:28`).
+  (win_exec.rs (removed since)).
 
 ## Approach
 
@@ -6009,6 +6018,17 @@ any other refusal is said at once and not tried again for 60 s.
 
 A test behind a fixed delay: warm `true` takes about one delay, its p50 at most the round trip plus 50 ms.
 It fails without the change.
+
+## Done
+
+2026-12-26, `9561ebfc5`, `fd6f5f037`, `72d0638f7`, `a3af72da4`. The engine keeps sessions open ahead (`--ahead`,
+default 3); the first opens with the login. A command beside a copy waits behind no queue.
+tests: `far_away_a_command_takes_one_round_trip_and_a_copy_fills_the_path`,
+`far_away_the_first_command_of_a_mux_takes_one_round_trip`, `an_open_session_costs_no_flight`,
+`a_refusal_with_none_open_is_said_at_once`.
+Measured, build `2459ab570`, Linux, 290 ms round trip: a warm `true` p50 300 ms, p95 308 ms.
+Not asserted by a test: the bound of round trip plus 50 ms. The test asks that the warm command be at least three
+quarters of a round trip faster than one with no session ahead.
 
 # T-1295: `mux exec` refuses the eleventh command at once: more commands than `MaxSessions` are not served
 
@@ -6027,7 +6047,7 @@ failed: connect failed", which sound like a network fault.
 ## Premise
 
 - The daemon opens one session for each command and reports the server's refusal as it is
-  (`crates/podssh-cli/src/mux/win_exec.rs:31`).
+  (win_exec.rs (removed since)).
 
 ## Approach
 
@@ -6040,6 +6060,21 @@ failed: connect failed", which sound like a network fault.
 
 28 commands at once pass against a stock sshd with `MaxSessions 10`. With `MaxSessions 3`, eight commands of two
 seconds all pass, and one line says that they waited.
+
+## Correction
+
+2026-12-26: with `MaxSessions 3` nothing waits. The further connections go inside the first one, so the eight commands of the
+Prove run beside each other; a wait, and its line, comes only where the server forbids forwards.
+
+## Done
+
+2026-12-26, `ccb292246`, `2f6e36b58`, `ff734e5d4`. Past the server's sessions the mux opens further SSH connections
+inside the first, four at most. A command that still waits says each 5 s why, and names `MaxSessions`.
+tests: `more_commands_than_sessions_all_run` (28 and 40 at once, `MaxSessions 10`),
+`more_commands_than_sessions_run_beside_each_other` (`MaxSessions 3` with 8 of 2 s, the default, no forwarding),
+`at_the_limit_a_client_waits_for_a_session_that_ends`.
+Measured, build `2459ab570`, Linux: 40 at once all done in 479 ms p50, 100 in 1605 ms, 290 ms round trip.
+Not covered: with `MaxSessions 3` the eight run beside each other and none waits; no test reads the line of a wait.
 
 # T-1296: The mux ends with its connection: it does not connect again by itself
 
@@ -6057,7 +6092,7 @@ it again. A link that is silent and not closed is not seen.
 
 ## Premise
 
-- The daemon returns when its connection ends (`crates/podssh-cli/src/mux/win_daemon.rs:155`); the manual says the same
+- The daemon returns when its connection ends (win_daemon.rs (removed since)); the manual says the same
   (`crates/podssh-cli/src/man/notes_mux.rs:10`).
 
 ## Approach
@@ -6073,6 +6108,19 @@ to a limit that is a setting for each host (default 10 minutes, 0 for ever). The
 Kill the server's session process during `sleep 30`, then run `echo back`: the first ends with 255 and its line,
 the second prints `back`. The same with the far sshd stopped by SIGSTOP (silent, not closed): the status shows
 "silent since", and a command that goes on after the stop keeps its result. Both fail without the change.
+
+## Done
+
+2026-12-26, `f85224235`, `bb68401ed`, `25704aeb8`, `460548fd1`, `b01afa8e9`, `4fc5a83a3`, `499c3cb16`. The mux's
+link connects again by itself, keeps a silent connection beside a new one, and never sends a sent command again.
+tests: `a_killed_connection_ends_its_command_and_the_next_one_runs`,
+`a_connection_that_stands_still_keeps_its_command`, `a_command_waits_for_a_machine_that_is_away`,
+`silence_begins_with_the_first_late_answer`, `a_command_shortly_after_the_way_stood_still_is_not_sent_into_it`,
+`a_silent_connection_ends_at_its_limit_and_never_with_none`; `a_break_of_45_s_loses_no_command` is ignored by
+default (needs sudo).
+Measured, build `2459ab570`, Linux: the way still for 20 s, the running command ends well. That build could still
+send a command of the first seconds into the dead connection; `4fc5a83a3` and `499c3cb16` came after it.
+"silent since" is asserted by the link's tests, not from the output of `status`.
 
 # T-1297: On Windows only `mux exec` can use a mux: a local SSH endpoint gives it to stock `ssh`, `scp`, `sftp` and `git`
 
@@ -6106,6 +6154,16 @@ and the end of input never overtakes the command.
 With only one `Host` block, stock `ssh`, `scp` both ways, `sftp -b`, `git push` and `ssh -tt HOST tty` work, and
 `-L`, `-D` and `-R` work through it. `ssh -n HOST cat` 60 times. Exit codes 0, 7 and 255.
 
+## Done
+
+2026-12-26, `4c799182d`, `fd75d6212`, `0c8d63663`, `2ddc3d73c`, `314bf4409`, `3f02f1f96`. The mux is an SSH server on
+its local stream; `podssh mux ssh-config` writes the `Host` block, whose `ProxyCommand` is `podssh mux connect`.
+tests: `ssh_scp_sftp_and_git_use_the_mux_with_the_block_alone` (exit 0, 7, 255, `-tt`, `scp` both ways, `sftp -b`,
+`git push`), `a_far_port_belongs_to_its_stock_client` (`-R`), `the_end_of_stdin_never_overtakes_the_command`
+(`ssh -n HOST cat`, 60 times), `a_client_forwards_ports_and_sockets_to_the_far_side` (`-L`, `-D`, `-W`).
+`-L` and `-D` are tested against the endpoint (`crates/podssh-ssh/tests/warm_openssh.rs`), not with a `podssh mux`
+process and its block. Windows: `scripts/mux-openssh.ps1`; both `ssh` programs passed at `3f02f1f96`.
+
 # T-1298: `mux forward` has no `-R`: no standing reverse tunnels on the one connection
 
 **Source:** GitHub #460 (2026-12-24), need S5
@@ -6135,6 +6193,17 @@ say so, in place of giving up.
 Three `-R` on one mux with a stream on the first: add and remove the others, and the stream ends whole. Kill the
 server's session: all come back with no command. The same after dropped packets, when the far sshd still holds the port.
 
+## Done
+
+2026-12-26, `6a0b72827`, `98888fcff`, `3f4176ee8`, `7d6be1cc3`, `3bbbe4dcf`. `-R`, `-L` and `-D` stand until removed,
+are asked again after each break, and a port that a dead session of this mux holds is taken back.
+tests: `tunnels_come_and_go_beside_a_stream`, `tunnels_are_back_after_their_connection_is_killed`,
+`a_port_that_a_dead_session_of_ours_holds_is_taken_back`, `a_port_of_somebody_else_is_waited_for`,
+`the_command_line_adds_lists_and_removes` (Linux only, `crates/podssh-cli/tests/mux_tunnels.rs` and
+`crates/podssh-cli/tests/mux_tunnels_held.rs`).
+Windows, build `3413b9691`: three `-R`, 5 breaks, all back after at most 2.7 s (`scripts/windows-mux/t10_tunnels.py`).
+Not measured on Windows: a port that a dead session holds.
+
 # T-1301: The mux does not live as long as the user is signed in: no start at sign-in, no hand-over to a new version
 
 **Source:** dot-bridge's needs, 2026-12-25 (S8), no issue
@@ -6151,7 +6220,7 @@ version of podssh cannot take over without cutting running commands.
 
 ## Premise
 
-- `mux start` is the only way a daemon begins (`crates/podssh-cli/src/mux/unix.rs:19`, `crates/podssh-cli/src/mux/win_daemon.rs:58`).
+- `mux start` is the only way a daemon begins (`crates/podssh-cli/src/mux/unix.rs:19`, win_daemon.rs (removed since)).
 - A child breaks away from the caller's job only where the job allows it (`crates/podssh-cli/src/detach/child.rs:154`).
 
 ## Approach
@@ -6176,6 +6245,21 @@ that relies on abort), that machine starts again and the others go on, with boun
 in the engine is a global of the process. The hand-over to a new version takes the machines of one process as a whole or
 one by one. The Prove also holds one machine frozen beside 39 that answer, a panic planted in one machine, and a
 `kill -9` of the whole process with 40 sessions, saying what is lost.
+
+## Done
+
+2026-12-26, `a1863faa0`, `20ce7cc6f`, `1a89f6d24`, `ca35cd128`. One process has all machines of a home, a guard
+starts it again, `restart` hands over to a new program, and `autostart` writes one entry for the sign-in.
+tests: `nothing_is_cut_by_a_change_under_load`, `a_tunnel_carries_and_goes_over_to_a_new_process`,
+`a_crash_at_any_step_leaves_the_machine_served`, `the_processes_outlive_the_starter_and_hold_nothing_of_it`,
+`a_machine_that_stands_still_holds_up_no_other`, `a_fault_in_one_machine_ends_no_other`,
+`a_kill_of_the_process_costs_what_runs_and_nothing_else`, `the_unit_starts_and_stops_the_home`; on Windows
+`a_home_outlives_the_job_of_its_starter`, `the_entry_of_the_sign_in_is_of_one_home`, and `t14_home.py` to
+`t16_many.py` in `scripts/windows-mux/`.
+Windows Server 2022, the engine of `ca35cd128`: a change under load takes 0.2 s at most (1106 commands, none lost, none twice),
+the old process ends 0.1 s after its last command, and two changes at once are one. 40 machines come up in 1.4 s and take
+17.3 MiB of private memory in two processes.
+Not covered: no test signs in; the entry is read, not run.
 
 # T-1302: The state of the mux is not readable by a program: no `--json` for status and tunnels
 
@@ -6215,6 +6299,16 @@ changed and removed while the mux runs, and a command on another host goes on.
 or has just started again after a panic; the number of its restarts is a field. Under the setting of one process for each
 machine, the same fields come from each process.
 
+## Done
+
+2026-12-26, `cdc2392c9`, `a1863faa0`, `20ce7cc6f`. `mux status --json` and `mux tunnel list --json` give schema 1
+with a row for each machine or tunnel; `add`, `change` and `remove` touch one machine.
+tests: `the_commands_answer_as_the_contract_says` (fields, `reason_code`, `kind`, exit codes),
+`a_row_has_each_field_of_the_contract`, `a_change_of_one_machine_does_not_touch_the_others`,
+`a_status_comes_within_a_second_also_when_processes_hang`.
+A row has `restarts`, how often a fault of the program ended the machine's tasks (`a_fault_in_one_machine_ends_no_other`).
+`docs/cli.md` lists each field of the two documents.
+
 # T-1303: The mux has no second way to a machine when the first one fails
 
 **Source:** dot-bridge's needs, 2026-12-25 (S10), no issue
@@ -6242,6 +6336,15 @@ machine at once.
 
 With the first way failing, the fourth try uses the second, `status` shows `fallback`; when the first works
 again the mux returns to it, and no running command ends.
+
+## Done
+
+2026-12-26, `25704aeb8`, `a1863faa0`, `20ce7cc6f`. `--fallback` gives a further way. After three failures the next is
+tried; the first is tried again after 2 minutes, doubled up to 30, and running commands stay where they are.
+tests: `a_further_way_is_taken_after_three_failures` (`way` is `fallback`, `way_name` is `fallback 1`),
+`every_third_failure_of_a_way_tries_the_next`, `new_work_goes_back_to_the_first_way_and_old_work_stays`,
+`a_dial_that_is_given_up_leaves_no_connection`.
+The return to the first way is tested on the link with a paused clock, not with processes.
 
 # T-1304: A new machine under an old name keeps the old connection and pin of the mux
 
@@ -6272,6 +6375,15 @@ key refuses (78).
 
 A test with two servers under one name: after `change` the old connection ends and the new key is checked; a
 wrong key is refused (77). No run accepts an unknown key.
+
+## Done
+
+2026-12-26, `a1863faa0`, `20ce7cc6f`. `mux change NAME` with another key or address ends the old connection at once;
+a command that waits runs on the new one; `add` without a key gives 78.
+tests: `a_new_key_and_address_are_used_at_once` (two servers under one name; the old key at the new address is
+`host_key_changed`), `the_commands_answer_as_the_contract_says` (`host_key_missing`, 78),
+`check_is_0_only_where_a_command_goes_out_now` (`host_key_changed` is 77).
+No one test gives exit 77 from a process for the wrong key.
 
 # T-1305: A command does not survive a broken connection: no id, no attach, no result later
 
