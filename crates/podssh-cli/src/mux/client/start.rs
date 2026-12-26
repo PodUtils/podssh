@@ -111,8 +111,25 @@ pub(in crate::mux) fn start(args: &MuxArgs, _tty: Tty, out: &mut dyn Write, err:
     let wait = std::env::var(LEFT).ok().and_then(|left| left.parse().ok()).map(Duration::from_millis);
     let wait = wait.or(until.left());
     let starter = starter::watch("mux", wait.map(|wait| wait + LATE));
-    let plan =
-        engine::Plan { resolved, log, place: at, host, binding, idle, ahead, once, home, ssh_key, wait, starter };
+    let slots: Arc<dyn engine::link::Slots> = match &site {
+        Site::Own => Arc::new(engine::warm::Alone),
+        Site::Home(home) => Arc::new(super::super::home::slots::Slots::of(home.dir())),
+    };
+    let plan = engine::Plan {
+        resolved,
+        log,
+        place: at,
+        host,
+        binding,
+        idle,
+        ahead,
+        once,
+        home,
+        slots,
+        ssh_key,
+        wait,
+        starter,
+    };
     // On the heap: the future of a road is large.
     let code = runtime.block_on(Box::pin(engine::serve(plan, err)));
     runtime.shutdown_background();

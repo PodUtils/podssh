@@ -38,17 +38,17 @@ const STEP: Duration = Duration::from_millis(50);
 /// The version of the messages; a test build may say another.
 fn version() -> u64 {
     #[cfg(debug_assertions)]
-    if let Some(other) = std::env::var("PODSSH_MUX_TEST_TAKEOVER").ok().and_then(|v| v.parse().ok()) {
+    if let Some(other) = std::env::var(super::names_tests::TAKEOVER).ok().and_then(|v| v.parse().ok()) {
         return other;
     }
     wire::TAKEOVER
 }
 
 /// In a test build, die here once when the file that
-/// `PODSSH_MUX_TEST_CRASH` names holds this step.
+/// a variable names holds this step.
 pub fn crash_at(step: &str) {
     #[cfg(debug_assertions)]
-    if let Some(file) = std::env::var_os("PODSSH_MUX_TEST_CRASH").map(std::path::PathBuf::from) {
+    if let Some(file) = std::env::var_os(super::names_tests::CRASH).map(std::path::PathBuf::from) {
         if std::fs::read_to_string(&file).is_ok_and(|text| text.trim() == step) {
             let mut done = file.clone().into_os_string();
             done.push(".done");

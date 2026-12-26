@@ -17,6 +17,10 @@ pub const VARIABLES: &[(&[&str], &str)] = &[
         &["PODSSH_MUX_WAIT"],
         "Set by podssh mux start for its own run in the background: what is left of --wait, in milliseconds. Do not set it.",
     ),
+    (
+        &["PODSSH_MUX_TAKE_OVER"],
+        "Set by the guard of a home for a new process that takes the place of the one before. Do not set it.",
+    ),
 ];
 
 pub const MUX: &[&str] = &[
@@ -46,7 +50,7 @@ pub const MUX: &[&str] = &[
      this. With no --home, a login that is refused later ends the mux, as it may need a person. A mux of a home \
      stays, tries each minute, and gives 77 to each command, or 78 for a bad setting. A command or a start that comes \
      over 5 s after the last try is a try of its own. So a new sign-in is enough, and no stop is needed. A login that \
-     the SSH server itself refuses is tried after 1, 2, 4, 8 and then each 15 minutes, as a server can ban an address \
+     the SSH server itself refuses is tried after 1, 2, 4, 8 and then each 15 minutes: a server can ban an address \
      that comes too often. There a command is no try: only a start or a changed key file is. The first start waits \
      for a host that is away, for --wait SECONDS where that is given: then it gives 75 and the reason. It gives 77 \
      for a login or a host key that is refused, and 78 for a bad setting. A start that fails, or that is killed before \

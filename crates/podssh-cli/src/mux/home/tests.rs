@@ -57,7 +57,7 @@ fn an_address_is_short_and_of_one_home() {
 #[tokio::test]
 async fn four_dials_at_once_and_the_fifth_waits() {
     let dir = scratch("slots");
-    let slots = Slots::of(&Home::open(&dir, true).unwrap());
+    let slots = Slots::of(&Home::open(&dir, true).unwrap().dir);
     let mut held: Vec<_> = (0..MOST).map(|_| slots.try_take().expect("a free place")).collect();
     assert!(slots.try_take().is_none());
     let mut queued = 0;

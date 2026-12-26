@@ -168,8 +168,8 @@ pub fn exit_codes() -> Vec<(Code, String)> {
              this host refuses UDP for a udp: TARGET. podssh each --interactive: the emergency stop cannot be armed. \
              podssh session start and serve: PODSSH_LISTEN is no, or no directory takes the session's socket. podssh \
              mux start and forward add: PODSSH_LISTEN is no; for start, also no directory that takes the mux's \
-             socket. podssh mux with a home: a machine without a host key, a name that is taken or not known, a \
-             registry that cannot be read, or no way to start at the sign-in. podssh \
+             socket. podssh mux with a home: a machine without a host key, a name that is taken or not known, or a \
+             registry that cannot be read. podssh mux autostart: no way to start at the sign-in. podssh \
              serve: no authorized key, or a key file or the host key that cannot be used, or no shell that runs. \
              podssh node and serve: --run-as names a user with no entry in /etc/passwd. \
              podssh agent: no terminal and no SSH_ASKPASS that runs, to ask a passphrase or a password. podssh \

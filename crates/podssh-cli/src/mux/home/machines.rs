@@ -105,7 +105,7 @@ impl link::Slots for Places {
 /// its link dials.
 #[cfg(debug_assertions)]
 fn planted(name: &str) {
-    let Some(file) = std::env::var_os("PODSSH_MUX_TEST_PANIC") else { return };
+    let Some(file) = std::env::var_os(super::names_tests::PANIC) else { return };
     if std::fs::read_to_string(&file).is_ok_and(|text| text.trim() == name) && std::fs::remove_file(&file).is_ok() {
         panic!("a planted fault");
     }
@@ -280,7 +280,7 @@ impl Machines {
     }
 
     fn warm(&self, machine: &Machine, ways: Vec<Resolved>) -> Arc<Warm> {
-        let slots = Arc::new(Places { slots: Slots::of(&self.home), name: machine.name.clone() });
+        let slots = Arc::new(Places { slots: Slots::of(&self.home.dir), name: machine.name.clone() });
         let log = Arc::new(SshLog::new(LogLevel::Quiet));
         let warm = Warm::start(ways, settings(machine), machine.settings.spares as usize, slots, log);
         if let Some(key) = &self.ssh_key {

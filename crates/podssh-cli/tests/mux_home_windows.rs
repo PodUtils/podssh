@@ -133,7 +133,7 @@ fn a_home_outlives_the_job_of_its_starter() {
         let pid = lab.pid();
         // Wine has no WMI: there the home ends with the job, and says so.
         if !breakaway && std::env::var_os("PODSSH_TEST_NO_WMI").is_some() {
-            assert!(lab.log().contains("the guard ends with that job"), "{}", lab.log());
+            assert!(lab.log().contains("ends with that job"), "{}", lab.log());
             continue;
         }
         drop(job);

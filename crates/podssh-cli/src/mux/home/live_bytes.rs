@@ -74,7 +74,7 @@ unsafe impl GlobalAlloc for Counting {
 
 /// Keep the place of each large piece from now on, where the variable asks.
 pub fn start() {
-    PLACES.store(std::env::var_os("PODSSH_TEST_LIVE_BYTES").is_some(), Ordering::Relaxed);
+    PLACES.store(std::env::var_os(super::names_tests::LIVE_BYTES).is_some(), Ordering::Relaxed);
 }
 
 pub fn live() -> usize {

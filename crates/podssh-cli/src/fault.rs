@@ -10,18 +10,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// such tasks.
 static GOES_ON: AtomicBool = AtomicBool::new(false);
 
-/// In a build for tests: a thread that nobody waits for breaks, 1.5 s after
-/// the start.
-#[cfg(debug_assertions)]
-const PLANTED: &str = "PODSSH_TEST_FAULT";
-
 /// At the start of the process: a fault is said, then the process aborts,
 /// but not one that [`goes_on`]. A build for tests unwinds, as it did, but
 /// where a test asks for a planted fault.
 pub fn install() {
     #[cfg(debug_assertions)]
     {
-        if std::env::var_os(PLANTED).is_none() {
+        if std::env::var_os(crate::mux::home::names_tests::FAULT).is_none() {
             return;
         }
         std::thread::spawn(|| {

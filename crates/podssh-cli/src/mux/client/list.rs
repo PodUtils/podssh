@@ -25,7 +25,11 @@ async fn who(at: &str) -> Option<(u64, Option<String>)> {
 /// place; four fields with a tab between.
 pub(in crate::mux) fn list(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
     let none = |err: &mut dyn Write| {
-        let _ = writeln!(err, "podssh mux: no mux runs");
+        let line = match args.home().is_some_and(|dir| super::super::home::has_machines(&dir)) {
+            true => "no mux of one host runs; podssh mux status shows the machines of this home",
+            false => "no mux runs",
+        };
+        let _ = writeln!(err, "podssh mux: {line}");
         0
     };
     let site = match args.home() {

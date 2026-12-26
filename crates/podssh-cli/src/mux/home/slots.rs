@@ -2,12 +2,12 @@
 //! locks from its start until the login is done. The system frees the lock
 //! of a holder that died, so no dead process keeps a place.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use pod_core::lock::{FileLock, Mode};
 
-use super::place::Home;
+use crate::mux::engine::link::{self, BoxFuture};
 
 /// The dials of a home at once.
 pub const MOST: usize = 4;
@@ -34,8 +34,9 @@ pub struct Ticket {
 }
 
 impl Slots {
-    pub fn of(home: &Home) -> Slots {
-        Slots { files: (1..=MOST).map(|n| home.file(&format!("dial-{n}.lock"))).collect() }
+    /// Those of the home at `dir`.
+    pub fn of(dir: &Path) -> Slots {
+        Slots { files: (1..=MOST).map(|n| dir.join(format!("dial-{n}.lock"))).collect() }
     }
 
     /// A place now, or none. Where the home takes no lock at all, a dial
@@ -67,5 +68,11 @@ impl Slots {
                 return ticket;
             }
         }
+    }
+}
+
+impl link::Slots for Slots {
+    fn take(&self) -> BoxFuture<'_, link::Ticket> {
+        Box::pin(async { Box::new(self.take(|| {}).await) as link::Ticket })
     }
 }

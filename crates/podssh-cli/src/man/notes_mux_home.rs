@@ -27,13 +27,13 @@ const HOME: &[&str] = &[
      is the line of the machine's public host key, or a file that holds it. Without it add gives 78: no key is \
      taken that nobody checked. A relative path in the words is read from DIR. podssh mux change NAME takes the \
      same flags and changes what is given. Another key or another host ends the old connection at once, \
-     with what runs on it, and a command that waits then runs on the new machine. podssh mux remove NAME ends its \
+     with what runs on it. A command that waits then runs on the new machine. podssh mux remove NAME ends its \
      connection and drops its tunnels. None of them touches another machine. The machines are in DIR/registry.json, which is replaced \
      whole; a file that is damaged is named and left as it is (78).",
-    "podssh mux exec NAME COMMAND, connect NAME, ssh-config NAME and check NAME take a machine by its name or by an \
-     alias, as they take the mux of a host. exec and connect start a home that was not stopped and does not run. \
-     --fallback WORDS is a further way: after three failures of a way the next one is tried, and while a further \
-     way serves, the first is tried again after 2 minutes, then ever less often, 30 minutes at most. status says \
+    "podssh mux exec NAME COMMAND, connect NAME, ssh-config NAME and check NAME take a machine by its name or \
+     by an alias. exec and connect start a home that was not stopped and does not run. \
+     --fallback WORDS is a further way. After three failures of a way the next one is tried. While a further \
+     way serves, the first is tried again after 2 minutes, then ever less often, up to 30 minutes. status says \
      first or fallback. A home dials four machines at a time.",
     "podssh mux tunnel add NAME -R SPEC keeps a standing remote forward, and -L and -D the local ones. It is there \
      again after each break and each start. podssh mux tunnel remove NAME -R SPEC, or -R PORT, ends it, and \

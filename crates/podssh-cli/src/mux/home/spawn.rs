@@ -35,7 +35,7 @@ fn command(home: &Home, program: &Path, words: Vec<std::ffi::OsString>) -> Comma
 /// its own process names the program.
 fn programs() -> Vec<PathBuf> {
     #[cfg(debug_assertions)]
-    if let Some(given) = std::env::var_os("PODSSH_MUX_TEST_PROGRAM") {
+    if let Some(given) = std::env::var_os(super::names_tests::PROGRAM) {
         return vec![given.into()];
     }
     crate::detach::binaries()

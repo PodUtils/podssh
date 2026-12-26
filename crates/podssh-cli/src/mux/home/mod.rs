@@ -17,6 +17,8 @@ pub mod listen;
 mod live_bytes;
 pub mod log;
 mod machines;
+#[cfg(debug_assertions)]
+pub(crate) mod names_tests;
 pub mod place;
 mod process;
 pub mod registry;
@@ -43,7 +45,7 @@ use super::MuxArgs;
 /// The version that this process says; a test build may say another.
 pub fn version() -> String {
     #[cfg(debug_assertions)]
-    if let Ok(other) = std::env::var("PODSSH_MUX_TEST_VERSION") {
+    if let Ok(other) = std::env::var(names_tests::VERSION) {
         return other;
     }
     crate::help::version().to_string()
@@ -98,8 +100,7 @@ pub fn front(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> Option
     // `start` and `stop` of a host that is no machine of the home are those
     // of its engine alone; so are `exec`, `forward`, `check` and `list`.
     if !own && !(shared && dir.as_deref().is_some_and(|dir| for_machines(args, dir))) {
-        let odd = *flags != HomeFlags::default() || !args.ssh.remote_forwards.is_empty();
-        if !odd {
+        if *flags == HomeFlags::default() {
             return None;
         }
     }
@@ -109,7 +110,7 @@ pub fn front(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> Option
     let asked = match &dir {
         None => Err(Fail::usage(format!("give the home of {sub}: --home DIR, or {}", place::HOME_ENV))),
         Some(_) if !own && !shared => {
-            Err(Fail::usage(format!("{sub} takes no --json, no -R and no flag of the machines of a home")))
+            Err(Fail::usage(format!("{sub} takes no --json and no flag of the machines of a home")))
         }
         Some(dir) => check(args, sub).map(|()| dir.clone()),
     };
@@ -118,6 +119,12 @@ pub fn front(args: &MuxArgs, out: &mut dyn Write, err: &mut dyn Write) -> Option
         None => Ok(super::NO_RUNTIME),
     });
     Some(done.unwrap_or_else(|fail| said.failed(&fail, Value::Null)))
+}
+
+/// Whether the home at `dir` keeps machines.
+pub(in crate::mux) fn has_machines(dir: &std::path::Path) -> bool {
+    let read = || registry::Registry::load(&Home::open(dir, false).ok()?).ok();
+    read().is_some_and(|registry| !registry.machines.is_empty())
 }
 
 /// Whether `start` or `stop` is for the machines of the home at `dir`: with

@@ -41,7 +41,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinSet;
 
 use self::link::{Phase, Settings, State};
-use self::warm::{Alone, Warm};
+use self::warm::Warm;
 use super::binding::{self, Binding};
 use super::frame::{self, Frames, Kind, Op};
 use super::local::Listener;
@@ -69,6 +69,8 @@ pub(super) struct Plan {
     pub once: bool,
     /// It is a mux of a home, which waits for a machine that is away.
     pub home: bool,
+    /// The dial places that it shares with the other muxes of its home.
+    pub slots: Arc<dyn link::Slots>,
     /// The key of its SSH server, for stock `ssh`; none closes such a client.
     pub ssh_key: Option<PrivateKey>,
     /// `--wait`: it ends where it has no connection by then.
@@ -79,7 +81,7 @@ pub(super) struct Plan {
 
 /// Serve the mux of `plan`; the exit code.
 pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
-    let Plan { mut resolved, log, place, host, binding, idle, ahead, once, home, ssh_key, wait, starter } = plan;
+    let Plan { mut resolved, log, place, host, binding, idle, ahead, once, home, slots, ssh_key, wait, starter } = plan;
     let mut listener = match Listener::first(&place, &host) {
         Ok(listener) => listener,
         Err((code, why)) => {
@@ -112,7 +114,7 @@ pub(super) async fn serve(plan: Plan, err: &mut dyn Write) -> i32 {
     }
     let port = resolved.options.destination.port;
     let judge = Judge { once, home, ready: false, away: false };
-    let warm = Warm::start(vec![resolved], settings, ahead, Arc::new(Alone), log.clone());
+    let warm = Warm::start(vec![resolved], settings, ahead, slots, log.clone());
     if let Some(key) = ssh_key {
         warm.serve_ssh(key);
     }
