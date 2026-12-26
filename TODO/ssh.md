@@ -4540,7 +4540,7 @@ gate's interop test fails at random with it.
 
 ## Approach
 
-1. Carry ssh-key 0.7.0-rc.11 as T-460 carries russh: the published crate in `vendor/ssh-key`, one
+1. Carry ssh-key 0.7.0-rc.11 as T-460 carries russh: the published crate in vendor/ssh-key, one
    patch that takes a scalar of any length up to the field's, `[patch.crates-io]` in the root and
    in `fuzz/`, the section of `vendor/README.md` and the watch of `scripts/check-vendored.py`.
 2. A test that builds a key as OpenSSH writes one, its scalar 31 bytes, and reads it.
@@ -4567,7 +4567,7 @@ copy: the test fails. A key of `ssh-keygen` with such a scalar is read by `podss
 
 2026-11-03.
 
-- `vendor/ssh-key`: ssh-key 0.7.0-rc.11, the published crate byte for byte but `.cargo-ok` and two
+- vendor/ssh-key: ssh-key 0.7.0-rc.11, the published crate byte for byte but `.cargo-ok` and two
   test keys that GitHub's push protection refused (`tests/examples/id_ed25519` and its 64-column
   copy, read by the crate's own tests alone), and
   0001-ecdsa-short-scalar.patch (ssh-key 0.7.1 has the change, T-1318); the patch over cargo's copy of the
@@ -5685,7 +5685,7 @@ client (each `podssh ssh`), its server (`podssh serve`) and its agent server (`p
   line "Upstream read" names; that line of russh's section is `vendor/README.md:101`, and named 0.65.2 (T-799).
 - `vendor/README.md` ("How to carry it to another version") gives the steps; each patch of `vendor/patches/russh/` is
   a diff of the tree before it, and the shipped tree is the published crate plus the fifteen patches.
-- russh 0.65.4 still pins `ssh-key = "=0.7.0-rc.12"` (the index of crates.io), the copy of `vendor/ssh-key`, so
+- russh 0.65.4 still pins `ssh-key = "=0.7.0-rc.12"` (the index of crates.io), the copy of vendor/ssh-key, so
   ssh-key does not move.
 
 ## Approach
@@ -9202,7 +9202,7 @@ vendored path copy. By the issue, 15 of the 22 patches do not apply on 0.67.1 as
 
 ## Approach
 
-Move `vendor/russh` and `vendor/ssh-key` in one step, with the patches still needed (`vendor/patches/russh/`).
+Move `vendor/russh` and vendor/ssh-key in one step, with the patches still needed (`vendor/patches/russh/`).
 Until then judge the four server rows against `podssh serve`, and note each advisory in `vendor/README.md` as covered,
 not reachable, or fixed by the move.
 

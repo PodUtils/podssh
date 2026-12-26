@@ -3953,7 +3953,7 @@ touch (malware on the client host with the key plugged in) logs in where sshd wo
 ## Approach
 
 Read the flags of an sk signature at login (the signature blob of the `publickey` request, before russh's check,
-or after it by a hook of `vendor/russh` or `vendor/ssh-key`, a patch beside the others). Refuse a signature with
+or after it by a hook of `vendor/russh` or vendor/ssh-key, a patch beside the others). Refuse a signature with
 bit 0 clear unless the key's line says `no-touch-required`, with the reason on serve's stderr; take
 `verify-required` where bit 2 (verified) is set. The options of T-114 then mean what sshd's do.
 

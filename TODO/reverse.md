@@ -1968,7 +1968,7 @@ settles these and none changes one: Q4 keeps the relay's tokens and the trust en
 
 1. The reader of the certificate is podssh's own (`PodUtils/podssh:crates/podssh-relay/src/grant/cert.rs`), not the `ssh-key`
    crate. Only the Ed25519 certificate is a grant, its form is a page of OpenSSH's PROTOCOL.certkeys, and the
-   crate (the patched copy in `vendor/ssh-key`) would bring its features and a change of `Cargo.lock` into a
+   crate (the patched copy in vendor/ssh-key) would bring its features and a change of `Cargo.lock` into a
    library crate that the gate builds with no C. The same bytes as `ssh-keygen -s` gives are its test. Lost:
    the crate, for those reasons.
 2. A grant's use is recorded by the SHA-256 of what its issuer signed, which holds the issuer's random nonce,

@@ -5481,7 +5481,7 @@ each free of `podssh-ws`'s types, serves the three.
 - Read: `PodUtils/podssh:crates/podssh-ws/src/crypto/rsa_sig.rs` is the one user of `rsa` 0.9, to verify RSA
   signatures; RUSTSEC-2023-0071 is a timing attack on the private key's operations.
 - Read: `Cargo.toml` sets `publish = false` for the workspace, and `vendor/russh` and
-  `vendor/ssh-key` are patched in by `[patch.crates-io]`, which a published crate cannot carry.
+  vendor/ssh-key are patched in by `[patch.crates-io]`, which a published crate cannot carry.
 - Read: crates.io holds `podssh`, `podnet` and `podvm` (0.0.0, PodUtils, 2026-11-05); each `pod-*` name
   of Q101 answered 404 at <https://index.crates.io> the same morning.
 
@@ -6367,7 +6367,7 @@ can go to crates.io as it is.
   `podssh-probe` wait in the owner's queue; the binary's package is `podssh-cli`, and
   `podssh-ws`, `podssh-relay`, `podssh-core`, `podssh-iroh`, `podssh-warp`, `podssh-tor`,
   `podssh-ts` and `podssh-todo` have no reserved name.
-- Read: `Cargo.toml`'s `[patch.crates-io]` puts `vendor/russh` and `vendor/ssh-key` in the place of
+- Read: `Cargo.toml`'s `[patch.crates-io]` puts `vendor/russh` and vendor/ssh-key in the place of
   their releases; a published crate cannot carry a patch, so a `podssh-ssh` from crates.io would
   build without them.
 - Read: `podssh-todo` and `podssh-relay` take crates of PodUtils/podcrates by a git tag (Q1); a crate
